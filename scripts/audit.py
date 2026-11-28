@@ -715,6 +715,67 @@ for p, text in sources.items():
                 )
 
 
+# ── 9j2. Every require path names a module that exists ──────────────────────
+# The bug this exists for: BacteriaMonster required `Shared.Net.Types`. The file
+# is `src/shared/Types.lua` — `Shared.Types`, which every other module in the
+# game requires — and `Shared/Net` holds only Attributes and Remotes. Indexing a
+# child that is not there throws at load, InfectedService's pcall caught it, and
+# from the day the file was written every Bacteria Monster ran on the plain
+# zombie brain: the Backrooms finale never once had its mechanic.
+#
+# Nothing here could see it. selene checks GLOBALS, and an instance index is not
+# one. Check 9i above resolves `require(Shared.X)` too, but on purpose says
+# nothing when it cannot — which was correct for a module it could not PARSE and
+# wrong for one that does not EXIST, and it could not tell those apart.
+#
+# This tells them apart, and checks relative requires the same way. Rojo turns
+# `dir/Name.lua` into a ModuleScript `Name` whose script.Parent is `dir`, and
+# `dir/init.lua` into the ModuleScript `dir` whose script.Parent is dir's parent.
+def _module_at(folder: pathlib.Path, dotted: str):
+    target = folder.joinpath(*dotted.split("."))
+    for candidate in (target.with_suffix(".lua"), target / "init.lua",
+                      target.with_suffix(".luau"), target / "init.luau"):
+        if candidate.exists():
+            return candidate
+    return None
+
+
+_REQUIRE_SHARED = re.compile(r"require\(\s*Shared\.([\w.]+)\s*\)")
+_REQUIRE_RELATIVE = re.compile(r"require\(\s*script((?:\.Parent)*)((?:\.\w+)+)\s*\)")
+
+for _rq_p, _rq_text in sources.items():
+    # Comments may quote a require as an example; strip them, keep offsets honest.
+    _rq_code = strip_comments(_rq_text)
+    for _rq_m in _REQUIRE_SHARED.finditer(_rq_code):
+        _rq_dotted = _rq_m.group(1)
+        if not _module_at(SHARED_DIR, _rq_dotted):
+            problems.append(
+                f"{rel(_rq_p)}:{lineno(_rq_code, _rq_m.start())}  requires Shared.{_rq_dotted}, and "
+                f"src/shared/{_rq_dotted.replace('.', '/')} does not exist — the require throws "
+                f"the moment this module loads, and anything that pcalls it fails silently"
+            )
+    # Where `script` sits on disk: the file's own folder for an init module,
+    # otherwise the file itself.
+    _rq_is_init = _rq_p.stem == "init"
+    _rq_here = _rq_p.parent if _rq_is_init else _rq_p.with_suffix("")
+    for _rq_m in _REQUIRE_RELATIVE.finditer(_rq_code):
+        _rq_ups = _rq_m.group(1).count(".Parent")
+        _rq_names = _rq_m.group(2).lstrip(".")
+        _rq_base = _rq_here
+        for _ in range(_rq_ups):
+            _rq_base = _rq_base.parent
+        # `script.Name` with no Parent hop means a CHILD of this module, which
+        # only an init module can have on disk.
+        if _rq_ups == 0 and not _rq_is_init:
+            continue
+        if not _module_at(_rq_base, _rq_names) and not _rq_base.joinpath(*_rq_names.split(".")).is_dir():
+            problems.append(
+                f"{rel(_rq_p)}:{lineno(_rq_code, _rq_m.start())}  requires script{_rq_m.group(1)}.{_rq_names}, "
+                f"which resolves to {rel(_rq_base)}/{_rq_names.replace('.', '/')} — no such module, so "
+                f"this throws when the file loads"
+            )
+
+
 # ── 9k. A Shared module used without being required ─────────────────────────
 # The bug this exists for: LoadoutController grew a call to
 # `Attributes.get(Workspace, ...)` in a file that had never required Attributes.

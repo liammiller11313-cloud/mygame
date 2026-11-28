@@ -199,7 +199,12 @@ end
      no floor simply does not land, which is correct — acid arcing into a void
      should not pool in midair. ]]
 local function placePool(origin: Vector3, attacker: Model)
-	local ground, normal = RaycastUtil.groundAt(origin, 40, { attacker })
+	--[[ Every body ignored, not only the Spitter's own. `origin` is the victim's
+	     root, and a search that excluded only the attacker found the victim's
+	     hat: the pool floated at head height and, under a damage band measured up
+	     from the floor, burned nobody standing in it. See
+	     Support.groundUnderBodies. ]]
+	local ground, normal = Support.groundUnderBodies(origin, 40, attacker)
 	if not ground or not normal then
 		return
 	end
@@ -219,8 +224,7 @@ local function placePool(origin: Vector3, attacker: Model)
 	part.Size = Vector3.new(POOL_HEIGHT, POOL_RADIUS * 2, POOL_RADIUS * 2)
 	--[[ Laid flat on the surface it found, so a pool on a ramp is on the ramp
 	     rather than hovering over it at an angle nobody can read. ]]
-	part.CFrame = CFrame.new(ground + normal * (POOL_HEIGHT * 0.5), ground + normal)
-		* CFrame.Angles(0, 0, math.rad(90))
+	part.CFrame = RaycastUtil.flatOn(ground + normal * (POOL_HEIGHT * 0.5), normal)
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false

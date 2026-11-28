@@ -36,6 +36,7 @@
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
@@ -393,6 +394,41 @@ end
      limits. Specials own their own vocalisations because those are the game's
      early-warning system, and a cue that gets dropped by a budget is a warning
      that did not arrive. ]]
+--[[
+	The floor under a point that has people standing on it, ignoring the people.
+
+	For a special that puts something DANGEROUS on the ground — the Spitter's
+	acid, the Bacteria Monster's colonies. Both used to search with only their
+	own body excluded, and RaycastUtil.groundAt casts with RespectCanCollide off,
+	so a search started over a survivor found that survivor's hat. The hazard
+	was laid on somebody's head, floated there, and — because every hazard's
+	damage band is measured up from the floor — hurt nobody.
+
+	Ignores `source`, the whole infected folder (live bodies and corpses), and
+	every survivor character. Returns what groundAt returns.
+]]
+function Support.groundUnderBodies(origin: Vector3, depth: number, source: Instance?): (Vector3?, Vector3?)
+	local ignore: { Instance } = {}
+	if source then
+		table.insert(ignore, source)
+	end
+	local horde = Workspace:FindFirstChild("Infected")
+	if horde then
+		table.insert(ignore, horde)
+	end
+	local survivors: any = Registry.find("SurvivorService")
+	if survivors and typeof(survivors.getSurvivorCharacters) == "function" then
+		local ok, characters = pcall(survivors.getSurvivorCharacters, survivors)
+		if ok and typeof(characters) == "table" then
+			for _, character in characters do
+				table.insert(ignore, character)
+			end
+		end
+	end
+	local ground, normal = RaycastUtil.groundAt(origin, depth, ignore)
+	return ground, normal
+end
+
 function Support.playSound(key: string, part: BasePart)
 	local audio: any = Registry.find("AudioService")
 	if audio and typeof(audio.play) == "function" then

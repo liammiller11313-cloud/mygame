@@ -76,7 +76,7 @@ local InfectedConfig = require(Shared.Config.InfectedConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local RigUtil = require(Shared.Util.RigUtil)
-local Types = require(Shared.Net.Types)
+local Types = require(Shared.Types)
 
 local Support = require(script.Parent.Support)
 
@@ -221,7 +221,12 @@ end
      MIN_SEPARATION. Both refusals are silent: a bloom that finds nowhere to grow
      is not an error, it is a shot fired over a stairwell. ]]
 local function plant(origin: Vector3, source: Model)
-	local ground, normal = RaycastUtil.groundAt(origin, 40, { source })
+	--[[ Every body ignored. A bloom lands a few studs short of the survivor being
+	     chased — in the doorway the whole team is standing in — so a search that
+	     excluded only this creature would usually find a teammate's head and
+	     plant the colony in mid-air, where its floor-measured slow touches
+	     nobody. See Support.groundUnderBodies. ]]
+	local ground, normal = Support.groundUnderBodies(origin, 40, source)
 	if not ground or not normal then
 		return
 	end
@@ -248,8 +253,7 @@ local function plant(origin: Vector3, source: Model)
 	part.Size = Vector3.new(COLONY_HEIGHT, SEED_RADIUS * 2, SEED_RADIUS * 2)
 	--[[ Laid flat on the surface it found, so growth on a ramp is on the ramp
 	     rather than hovering over it at an angle nobody can read. ]]
-	part.CFrame = CFrame.new(ground + normal * (COLONY_HEIGHT * 0.5), ground + normal)
-		* CFrame.Angles(0, 0, math.rad(90))
+	part.CFrame = RaycastUtil.flatOn(ground + normal * (COLONY_HEIGHT * 0.5), normal)
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false

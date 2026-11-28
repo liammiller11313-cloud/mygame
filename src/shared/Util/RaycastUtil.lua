@@ -221,4 +221,27 @@ function RaycastUtil.groundAt(
 	return result.Position, result.Normal, result.Instance
 end
 
+--[[
+	The CFrame that lays a Cylinder part FLAT on a surface, centred on `centre`.
+
+	A Roblox cylinder's round faces sit at the ends of its X axis, so lying one
+	flat means pointing X along the surface normal. The obvious construction —
+	a look-at frame toward the normal, then a quarter turn about Z — gets this
+	wrong on every surface there is: a look-at frame puts Z along the normal,
+	and turning about Z can never move X onto it. The disc comes out standing on
+	its edge like a wheel. The Spitter's acid pool and the Bacteria Monster's
+	colonies were both built that way.
+
+	The quarter turn is about Y instead, which swings Z's job onto X, and is the
+	construction GoreController's blood marks have always used. Checked
+	numerically on a floor, a ramp and a wall before this replaced the other.
+
+	The up vector only has to be anything not parallel to the normal; a
+	look-at along the world up axis is otherwise degenerate.
+]]
+function RaycastUtil.flatOn(centre: Vector3, normal: Vector3): CFrame
+	local up = if math.abs(normal.Y) > 0.99 then Vector3.xAxis else Vector3.yAxis
+	return CFrame.lookAt(centre, centre + normal, up) * CFrame.Angles(0, math.pi * 0.5, 0)
+end
+
 return RaycastUtil
