@@ -112,10 +112,16 @@ local spinAccumulator = 0
 local random = Random.new()
 
 local function warnOnce(key: string, message: string)
-	local seen = (EnchantService :: any)._warned
+	--[[ Through a typed alias rather than an `(EnchantService :: any)` cast at the
+	     front of a statement. A statement that opens with `(` needs a `;` before
+	     it on the line above, and the two StyLua versions this project has used
+	     disagree about whether to write one — 2.0.2 inserts it, 2.6.0 removes it
+	     — so the line flipped every time somebody formatted with the other one. ]]
+	local service: any = EnchantService
+	local seen = service._warned
 	if not seen then
-		seen = {};
-		(EnchantService :: any)._warned = seen
+		seen = {}
+		service._warned = seen
 	end
 	if seen[key] then
 		return
@@ -744,6 +750,36 @@ function EnchantService:start()
 			"nochanged",
 			"no InventoryService.changed; an enchantment will outlive the weapon it was put on"
 		)
+	end
+
+	--[[
+		── DEATH SPENDS EVERY ENCHANTMENT YOU HAD ──────────────────────────────
+		Stated here as a rule, because until now it was only an accident.
+
+		It already happened — by a route nobody chose. SurvivorService.died makes
+		InventoryService:clearAll empty every slot, each emptied slot announces
+		itself on InventoryService.changed, and onSlotChanged above sees the
+		enchanted weapon gone and drops the grant. Correct result, wrong reason:
+		it holds only for as long as clearAll keeps announcing slot by slot, and
+		only for as long as coming back from a defib means starting with the
+		basics. Change either — restore a loadout on a defib, or batch clearAll
+		into one publish — and enchantments would quietly start surviving death,
+		with nothing in this file having changed.
+
+		So death clears them directly. Being DOWNED does not: incapacitation is
+		the fight still going, the downed pistol is the same secondary you were
+		holding whenever you had one, and a revive puts you back where you were.
+		Dying is the line. A boss reward is something you keep by staying alive,
+		and losing it is most of what makes a death cost more than the thirty
+		seconds a defib takes.
+	]]
+	local survivors = Registry.find("SurvivorService")
+	if survivors and survivors.died then
+		serviceTrove:add(survivors.died:connect(function(player: Player)
+			EnchantService:clear(player)
+		end))
+	else
+		warnOnce("nosurvivordied", "no SurvivorService.died; an enchantment will survive its owner's death")
 	end
 
 	serviceTrove:connect(Players.PlayerAdded, function(player: Player)
