@@ -181,8 +181,21 @@ local pumpTokens: { [Player]: number } = {}
 
 --[[ `id` is what is CURRENTLY playing, so a weapon swap can tell "already the
      right pose" from "needs a different one" without reloading a track to find
-     out. ]]
-local holding: { [Player]: { character: Model, track: AnimationTrack?, id: number? } } = {}
+     out. `tracks` is every hold pose this body has loaded, by id: swapping
+     between a rifle and a pistol plays the track loaded the last time, rather
+     than loading a new one per swap. Each track counts against Roblox's
+     per-Animator limit (64 now, down from 256), and past it new animations
+     silently stop playing, so a long life of weapon swaps used to end with a
+     survivor whose reloads and shots no longer animated. ]]
+local holding: {
+	[Player]: {
+		character: Model,
+		track: AnimationTrack?,
+		id: number?,
+		tracks: { [number]: AnimationTrack },
+	},
+} =
+	{}
 
 --[[ Anything that would make the prop behave like a scripted object rather than
      like a decal you can see from across a room. Mirrors PlaceholderFactory's
@@ -870,30 +883,42 @@ local function setHoldPose(player: Player, wanted: boolean)
 		return
 	end
 
-	--[[ From the cache, which keeps the Animation instance alive for the life of
-	     the server. Building one here and destroying it after LoadAnimation — as
-	     this did — leaves the track unable to resolve its own asset fetch, so it
-	     plays only when the id happened to be cached already. See
-	     Shared/Util/AnimationCache. ]]
-	local track = AnimationCache.load(animator, id)
+	local tracks: { [number]: AnimationTrack } = if entry then entry.tracks else {}
+	local track = tracks[id]
+	if track and not track.Parent then
+		track = nil
+	end
 	if not track then
-		return
+		--[[ From the cache, which keeps the Animation instance alive for the life
+		     of the server. Building one here and destroying it after LoadAnimation
+		     — as this did — leaves the track unable to resolve its own asset
+		     fetch, so it plays only when the id happened to be cached already.
+		     See Shared/Util/AnimationCache. ]]
+		local loaded = AnimationCache.load(animator, id)
+		if not loaded then
+			return
+		end
+		--[[ Stated rather than inherited. Roblox's ToolNone ships at Action
+		     priority and that is what makes it win the shoulder against the walk
+		     cycle, but an idle authored in Studio defaults to Idle priority and
+		     would silently do nothing under it. ]]
+		loaded.Priority = Enum.AnimationPriority.Action
+		loaded.Looped = true
+		tracks[id] = loaded
+		track = loaded
 	end
 	if AnimationCache.hasFailed(id) then
 		--[[ A track for an unfetchable id is an ordinary track that never plays.
 		     Not worth a warning here — the cache already named the id once — but
-		     it is worth not pretending the pose is on. ]]
+		     it is worth not pretending the pose is on. Kept in `tracks` all the
+		     same, so asking again does not load another; nothing is playing, so
+		     there is no current track or id. ]]
+		holding[player] = { character = character, tracks = tracks }
 		return
 	end
-	--[[ Stated rather than inherited. Roblox's ToolNone ships at Action priority
-	     and that is what makes it win the shoulder against the walk cycle, but an
-	     idle authored in Studio defaults to Idle priority and would silently do
-	     nothing under it. ]]
-	track.Priority = Enum.AnimationPriority.Action
-	track.Looped = true
 	track:Play(0.15)
 
-	holding[player] = { character = character, track = track, id = id }
+	holding[player] = { character = character, track = track, id = id, tracks = tracks }
 
 	--[[
 		MEASURE IT ONCE, and if it turns out to be an empty upload, fall back.
@@ -934,8 +959,12 @@ local function setHoldPose(player: Player, wanted: boolean)
 				id
 			)
 		)
+		--[[ Destroyed rather than kept: holdIdleId will never choose this id
+		     again, so the track would only sit against the Animator's limit. ]]
 		track:Stop(0)
-		holding[player] = nil
+		current.tracks[id] = nil
+		track:Destroy()
+		holding[player] = { character = current.character, tracks = current.tracks }
 		setHoldPose(player, true)
 	end)
 end

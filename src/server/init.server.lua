@@ -35,6 +35,7 @@ local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
+local EngineCompat = require(Shared.Util.EngineCompat)
 local Registry = require(Shared.Util.Registry)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 -- Requiring Remotes is what creates ReplicatedStorage.FadingLightNet. It has to
@@ -304,25 +305,33 @@ local function protect<A...>(fn: (A...) -> ...any, ...: A...): (boolean, any)
 	end, ...)
 end
 
-local function setupCollisionGroups()
-	local existing: { [string]: boolean } = {}
-	local ok, groups = protect(function()
-		return PhysicsService:GetRegisteredCollisionGroups()
-	end)
-	if ok and typeof(groups) == "table" then
-		for _, group in groups do
-			existing[group.name] = true
-		end
+--[[ Where collision groups live. Roblox moved them from PhysicsService to
+     WorldRoot (Workspace) in September 2026 and deprecated the PhysicsService
+     methods, which still forward. Workspace is used when this engine has the
+     new methods, so the deprecation warnings go away without breaking an older
+     Studio. ]]
+local function collisionGroupHost(): any
+	if EngineCompat.has(Workspace, "RegisterCollisionGroup") then
+		return Workspace
 	end
+	return PhysicsService
+end
+
+local function setupCollisionGroups()
+	local host = collisionGroupHost()
 
 	for _, name in COLLISION_GROUPS do
-		if existing[name] then
+		--[[ Asked one name at a time. RegisterCollisionGroup throws when the
+		     group already exists, which it does on every Studio re-run against a
+		     place file that kept them. ]]
+		local checked, present = protect(function()
+			return host:IsCollisionGroupRegistered(name)
+		end)
+		if checked and present == true then
 			continue
 		end
-		-- RegisterCollisionGroup throws when the group already exists, which it
-		-- does on every Studio re-run against a place file that kept them.
 		local registered, err = protect(function()
-			PhysicsService:RegisterCollisionGroup(name)
+			host:RegisterCollisionGroup(name)
 		end)
 		if not registered then
 			report("collision group", name, err)
@@ -331,7 +340,7 @@ local function setupCollisionGroups()
 
 	for _, rule in COLLISION_RULES do
 		local applied, err = protect(function()
-			PhysicsService:CollisionGroupSetCollidable(rule[1], rule[2], rule[3])
+			host:CollisionGroupSetCollidable(rule[1], rule[2], rule[3])
 		end)
 		if not applied then
 			report("collision rule", string.format("%s <-> %s", tostring(rule[1]), tostring(rule[2])), err)

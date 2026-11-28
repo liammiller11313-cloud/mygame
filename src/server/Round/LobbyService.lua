@@ -64,6 +64,8 @@ local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
+local Teleport = require(script.Parent.Teleport)
+
 local MM = GameModeConfig.Matchmaking
 local MODES = GameModeConfig.Modes
 
@@ -560,7 +562,7 @@ end
 	The one moment anything leaves this server.
 
 	Reserves a server, mints a code for it and teleports the WHOLE ROSTER in one
-	call. One call matters: TeleportToPrivateServer takes a list, and Roblox
+	call. One call matters: TeleportAsync takes a list, and Roblox
 	keeps a group sent together together — teleporting four people one at a time
 	is four chances to land in a different place than the person beside you.
 
@@ -638,7 +640,7 @@ function LobbyService:launchParty(player: Player): boolean
 
 	--[[ Everybody still here, gathered before the teleport rather than during
 	     it: a member who left while the reserve was in flight must not be handed
-	     to TeleportToPrivateServer, which throws on a Player that has gone. ]]
+	     to TeleportAsync, which throws on a Player that has gone. ]]
 	local going: { Player } = {}
 	for _, member in party.members do
 		if member.Parent then
@@ -654,17 +656,10 @@ function LobbyService:launchParty(player: Player): boolean
 	     not return on success, so anything said afterwards is said to nobody. ]]
 	answer(player, "Launch", true, "ok", code)
 
-	local sent = pcall(
-		TeleportService.TeleportToPrivateServer,
-		TeleportService,
-		game.PlaceId,
-		accessCode,
-		going,
-		nil,
-		{ lobbyCode = code, lobbyMode = party.mode }
-	)
+	local sent =
+		Teleport.toReserved(game.PlaceId, accessCode, going, { lobbyCode = code, lobbyMode = party.mode })
 	if not sent then
-		warnOnce("teleportlaunch", "TeleportToPrivateServer failed for a party we just reserved")
+		warnOnce("teleportlaunch", "the teleport failed for a party we just reserved")
 		answer(player, "Launch", false, "teleport", code)
 		return false
 	end
@@ -735,25 +730,16 @@ function LobbyService:joinLobby(player: Player, rawCode: string): boolean
 
 	local sent: boolean
 	if hasAccess then
-		sent = pcall(
-			TeleportService.TeleportToPrivateServer,
-			TeleportService,
+		sent = Teleport.toReserved(
 			entry.placeId or game.PlaceId,
 			entry.accessCode,
 			{ player },
-			nil,
 			{ lobbyCode = code, lobbyMode = entry.mode }
 		)
 	else
 		--[[ A specific running instance of this place. The party is in it and has
 		     not gone anywhere yet, so this is a join rather than a reservation. ]]
-		sent = pcall(
-			TeleportService.TeleportToPlaceInstance,
-			TeleportService,
-			entry.placeId or game.PlaceId,
-			entry.jobId,
-			player
-		)
+		sent = Teleport.toInstance(entry.placeId or game.PlaceId, entry.jobId, { player })
 	end
 	if not sent then
 		warnOnce("teleportjoin", "teleport failed for an existing lobby code")

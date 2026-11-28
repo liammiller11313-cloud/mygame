@@ -835,6 +835,9 @@ function GoreService:ragdoll(model: Model, impulse: Vector3?, region: string?, l
 			joints[partName] = constraint
 		end
 	end
+	if next(joints) == nil then
+		self:_releaseUpgradedJoints(model, joints)
+	end
 	self._joints[model] = joints
 
 	--[[ A rig that yielded no constraints cannot ragdoll — there is nothing to
@@ -1008,6 +1011,28 @@ function GoreService:ragdoll(model: Model, impulse: Vector3?, region: string?, l
 	return speed
 end
 
+--[[ A limited ball socket between two attachments, with the limits GoreConfig
+     tunes for that joint's name. ]]
+local function buildSocket(
+	jointName: string,
+	a0: Attachment,
+	a1: Attachment,
+	parent: BasePart
+): BallSocketConstraint
+	local limit = JOINT_LIMITS[jointName] or DEFAULT_JOINT_LIMIT
+	local socket = Instance.new("BallSocketConstraint")
+	socket.Name = "FL_Ragdoll"
+	socket.Attachment0 = a0
+	socket.Attachment1 = a1
+	socket.LimitsEnabled = true
+	socket.TwistLimitsEnabled = true
+	socket.UpperAngle = limit.upper
+	socket.TwistLowerAngle = limit.twistLow
+	socket.TwistUpperAngle = limit.twistHigh
+	socket.Parent = parent
+	return socket
+end
+
 --[[ One Motor6D becomes one BallSocketConstraint at exactly the same place. The
      attachments are built from C0/C1 so the joint sits where the rig's author
      put it, whatever the rig type or scale. ]]
@@ -1037,24 +1062,76 @@ function GoreService:_replaceMotor(motor: Motor6D): BallSocketConstraint?
 	a1.CFrame = motor.C1
 	a1.Parent = part1
 
-	local limit = JOINT_LIMITS[motor.Name] or DEFAULT_JOINT_LIMIT
-	local socket = Instance.new("BallSocketConstraint")
-	socket.Name = "FL_Ragdoll"
-	socket.Attachment0 = a0
-	socket.Attachment1 = a1
-	socket.LimitsEnabled = true
-	socket.TwistLimitsEnabled = true
-	socket.UpperAngle = limit.upper
-	socket.TwistLowerAngle = limit.twistLow
-	socket.TwistUpperAngle = limit.twistHigh
 	-- Parented to the CHILD part so that severing that part takes its joint with
 	-- it, and so a limb reparented out of the body carries its own constraints.
 	-- On a backwards-wired rig that is Part0, not Part1 — leaving the socket on
 	-- the torso is a constraint that outlives the limb it was holding.
-	socket.Parent = child
+	local socket = buildSocket(motor.Name, a0, a1, child)
 
 	motor.Enabled = false
 	return socket
+end
+
+--[[
+	The ragdoll for an avatar on Roblox's upgraded joints, which has no Motor6Ds
+	at all.
+
+	Under StarterPlayer.AvatarJointUpgrade (on by default since mid-2026) an R15
+	avatar's joints are AnimationConstraints, which the Animator drives the way
+	it used to drive Motor6Ds, and each comes with a BallSocketConstraint for
+	the physics. Survivors ARE avatars, so every survivor body reached ragdoll
+	with nothing collectRig could find: no sockets, the "produced no ragdoll
+	joints" warning, and a dead teammate who tipped over stiff as a plank.
+
+	Only reached when the Motor6D pass produced nothing, so a rig built the old
+	way can never take this path. Freeing a joint is turning off its
+	AnimationConstraint: the BallSocketConstraint Roblox paired with it then
+	holds the limb with Roblox's own limits. One is built only where no socket
+	already joins the pair.
+
+	A joint touching the root part is left alone, judged by the parts and not
+	by name, for the same reason as ROOT_JOINTS: the root is a collision box,
+	and freeing it drops a loose brick through the floor beside the body.
+]]
+function GoreService:_releaseUpgradedJoints(model: Model, joints: { [string]: BallSocketConstraint })
+	local root = RigUtil.getRoot(model)
+	local sockets: { [BasePart]: { [BasePart]: BallSocketConstraint } } = {}
+	local animated: { AnimationConstraint } = {}
+	for _, descendant in model:GetDescendants() do
+		if descendant:IsA("BallSocketConstraint") then
+			local a0, a1 = descendant.Attachment0, descendant.Attachment1
+			local p0 = a0 and a0.Parent
+			local p1 = a1 and a1.Parent
+			if p0 and p1 and p0:IsA("BasePart") and p1:IsA("BasePart") then
+				sockets[p0] = sockets[p0] or {}
+				sockets[p0][p1] = descendant
+				sockets[p1] = sockets[p1] or {}
+				sockets[p1][p0] = descendant
+			end
+		elseif descendant:IsA("AnimationConstraint") then
+			table.insert(animated, descendant)
+		end
+	end
+
+	for _, joint in animated do
+		local a0, a1 = joint.Attachment0, joint.Attachment1
+		local part0 = a0 and a0.Parent
+		local part1 = a1 and a1.Parent
+		if not (part0 and part1 and part0:IsA("BasePart") and part1:IsA("BasePart")) then
+			continue
+		end
+		if part0 == root or part1 == root or ROOT_JOINTS[joint.Name] then
+			continue
+		end
+		local socket = sockets[part0] and sockets[part0][part1]
+		if socket then
+			socket.Enabled = true
+		else
+			socket = buildSocket(joint.Name, a0, a1, part1)
+		end
+		joint.Enabled = false
+		joints[part1.Name] = socket
+	end
 end
 
 -- ── dismemberment ───────────────────────────────────────────────────────────

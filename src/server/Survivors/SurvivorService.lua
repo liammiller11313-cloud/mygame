@@ -44,6 +44,7 @@ local SettingsConfig = require(Shared.Config.SettingsConfig)
 local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
 local Types = require(Shared.Types)
+local EngineCompat = require(Shared.Util.EngineCompat)
 
 local S = GameConfig.Survivor
 local INTERACT_RANGE = GameConfig.Interaction.Range
@@ -152,6 +153,12 @@ local awaitingRescue: { Player } = {} -- dead players queued for a closet, oldes
 	and true for every mid-round respawn, because the map has not changed.
 ]]
 local clientMap: { [Player]: string } = {}
+
+--[[ Player:LoadCharacter by its 2026 name, LoadCharacterAsync, where the engine
+     has it. The old name still works and only warns; see EngineCompat. ]]
+local function loadCharacter(player: Player)
+	EngineCompat.method(player, "LoadCharacterAsync", "LoadCharacter")(player)
+end
 
 --[[ The map the round is on, or "" in the lobby. Read from the attribute rather
      than from MapService so the hold has no dependency on it: this file needs to
@@ -1384,7 +1391,7 @@ function SurvivorService:spawnSurvivor(player: Player)
 	self:_setState(record, STATE.Healthy)
 	self:_publish(record)
 	self:_publishProgress(record, 0)
-	player:LoadCharacter()
+	loadCharacter(player)
 end
 
 --[[ Where the next LoadCharacter should put this player. Set by whatever owns
@@ -2378,7 +2385,7 @@ function SurvivorService:_respawn(player: Player, cframe: CFrame?, health: numbe
 	self:_setState(record, STATE.Healthy)
 	self:_publish(record)
 	task.spawn(function()
-		player:LoadCharacter()
+		loadCharacter(player)
 	end)
 end
 

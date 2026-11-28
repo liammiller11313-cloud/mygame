@@ -50,6 +50,9 @@
 
 local ContentProvider = game:GetService("ContentProvider")
 local MarketplaceService = game:GetService("MarketplaceService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local EngineCompat = require(ReplicatedStorage:WaitForChild("Shared").Util.EngineCompat)
 
 local ImageCheck = {}
 
@@ -161,7 +164,9 @@ local function verifyType(id: string, digits: string)
 		return
 	end
 	local ok, info = pcall(function()
-		return MarketplaceService:GetProductInfo(assetId, Enum.InfoType.Asset)
+		-- By its 2026 name where the engine has it; see EngineCompat.
+		local getInfo = EngineCompat.method(MarketplaceService, "GetProductInfoAsync", "GetProductInfo")
+		return getInfo(MarketplaceService, assetId, Enum.InfoType.Asset)
 	end)
 	if not ok or typeof(info) ~= "table" then
 		return -- the network, not the asset. See above.

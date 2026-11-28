@@ -12,7 +12,7 @@
 	     teleport, no network round trip — this is the overwhelmingly common case
 	     and it has to feel like the menu closed, not like a matchmaker ran.
 	  2. Somebody else's server, found in the MemoryStore browser and reached with
-	     TeleportToPlaceInstance.
+	     TeleportAsync (see Teleport.lua).
 	  3. Nobody's server. This one claims the mode and counts down.
 
 	── FILL SERVERS, DO NOT SPREAD THEM ────────────────────────────────────────
@@ -47,6 +47,8 @@ local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
+
+local Teleport = require(script.Parent.Teleport)
 
 local MM = GameModeConfig.Matchmaking
 local MODES = GameModeConfig.Modes
@@ -806,13 +808,7 @@ local function teleportTo(player: Player, candidates: { any }): boolean
 		end
 
 		local target = candidates[math.min(attempt, #candidates)]
-		local ok, err = pcall(
-			TeleportService.TeleportToPlaceInstance,
-			TeleportService,
-			game.PlaceId,
-			target.jobId,
-			player
-		)
+		local ok, err = Teleport.toInstance(game.PlaceId, target.jobId, { player })
 		if ok then
 			-- Still not home: the move can fail asynchronously, which is what the
 			-- TeleportInitFailed handler is for. teleporting[player] stays set
@@ -825,7 +821,7 @@ local function teleportTo(player: Player, candidates: { any }): boolean
 	end
 
 	teleporting[player] = nil
-	warnOnce("teleport", "TeleportToPlaceInstance failed every attempt: " .. tostring(lastError))
+	warnOnce("teleport", "the teleport failed every attempt: " .. tostring(lastError))
 	return false
 end
 
