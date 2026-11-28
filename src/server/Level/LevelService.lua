@@ -125,6 +125,10 @@ local cachedSurvivorFlowAt = -math.huge
 -- ── tagged instances ────────────────────────────────────────────────────────
 local spawnNodes: { BasePart } = {}
 local spawnDirty = true
+--[[ True when spawnNodes came from borrowedSpawnNodes rather than from tags.
+     Borrowed nodes are live pickups, and a pickup is destroyed the moment
+     somebody takes it, with no tag signal to say so. ]]
+local spawnBorrowed = false
 
 local bossZones: { BasePart } = {}
 local bossDirty = true
@@ -299,8 +303,10 @@ end
 local function rebuildSpawnNodes()
 	spawnDirty = false
 	spawnNodes = taggedParts(TAG_SPAWN)
+	spawnBorrowed = false
 	if #spawnNodes == 0 then
 		spawnNodes = borrowedSpawnNodes()
+		spawnBorrowed = #spawnNodes > 0
 	end
 	if #spawnNodes == 0 then
 		warnOnce(
@@ -358,6 +364,32 @@ local function sectionContainerFor(pad: Instance): Instance?
 	if not pad:IsDescendantOf(Workspace) then
 		return nil
 	end
+
+	--[[
+		Measured from the LIVE MAP'S ROOT when the pad is inside it.
+
+		The walk below finds the topmost ancestor under Workspace and then the
+		pad's ancestor directly beneath THAT — which is right for a map parented
+		straight into Workspace and wrong for every map this game loads, because
+		MapService parents the live map into the Workspace.CurrentMap folder.
+		The topmost ancestor was therefore always the folder, the child beneath
+		it was always the map clone, and every pad on the map reported the same
+		container: one section, the whole map. restockItems' "stock the section
+		the team is in" placed its two to five items on pads shuffled across the
+		entire level instead.
+	]]
+	local mapService = Registry.find("MapService")
+	local mapRoot = if mapService and typeof(mapService.getCurrentRoot) == "function"
+		then mapService:getCurrentRoot()
+		else nil
+	if mapRoot and pad:IsDescendantOf(mapRoot) then
+		local section: Instance = pad
+		while section.Parent and section.Parent ~= mapRoot do
+			section = section.Parent
+		end
+		return section
+	end
+
 	local root: Instance = pad
 	while root.Parent and root.Parent ~= Workspace do
 		root = root.Parent
@@ -544,6 +576,21 @@ end
 -- ════════════════════════════════════════════════════════════════════════════
 
 function LevelService:getSpawnNodes(): { BasePart }
+	--[[ A borrowed list goes stale on its own. Each node is a part of a map item,
+	     InventoryService destroys the model when it is picked up, and the ghost
+	     or refill that MapItemService puts back is a new instance. SpawnPlacement
+	     skips anything no longer in the world, so without this every pickup
+	     quietly removed one place the horde could come from, for as long as the
+	     map stayed loaded. Borrowing again finds the ghost or the refill
+	     standing in the same spot. ]]
+	if not spawnDirty and spawnBorrowed then
+		for _, node in spawnNodes do
+			if not node:IsDescendantOf(Workspace) then
+				spawnDirty = true
+				break
+			end
+		end
+	end
 	if spawnDirty then
 		rebuildSpawnNodes()
 	end

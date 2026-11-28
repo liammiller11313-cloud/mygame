@@ -110,6 +110,15 @@ InventoryService.pickedUp = Signal.new()
      quietly print medkits. ]]
 InventoryService.itemConsumed = Signal.new()
 
+--[[ (player) — fired when every slot was destroyed at once, with nothing put on
+     the floor: on death (clearAll) and on the way into every new body
+     (_resetForSpawn). The second is the one that is easy to miss. A round start
+     respawns everybody who is still alive, so a survivor who reached the end of
+     a round carrying a map medkit loses it there without dying, and a spot
+     waiting on `died` would go on naming them for as long as the map stays
+     loaded. ]]
+InventoryService.wiped = Signal.new()
+
 local records: { [Player]: any } = {}
 local serviceTrove = Trove.new()
 
@@ -223,6 +232,7 @@ function InventoryService:_resetForSpawn(record)
 	table.clear(record.lastRequest)
 
 	self:_publish(record)
+	self.wiped:fire(record.player)
 end
 
 function InventoryService:_destroyRecord(player: Player)
@@ -926,6 +936,7 @@ function InventoryService:clearAll(player: Player)
 	end
 	record.activeSlot = Enums.Slot.Secondary
 	self:_publish(record)
+	self.wiped:fire(player)
 end
 
 -- ─── internals ───────────────────────────────────────────────────────────────

@@ -24,10 +24,11 @@
 	it — there is no second copy to keep in sync, and nothing that can drift.
 
 	── WHEN A SPAWN POINT REFILLS ───────────────────────────────────────────────
-	When the item stops existing, and only then. Four things can empty a slot:
+	When the item stops existing, and only then. Five things can empty a slot:
 
 	    using it     destroyed   -> refill
 	    dying        destroyed   -> refill
+	    respawning   destroyed   -> refill
 	    dropping it  on the floor -> no
 	    swapping it  on the floor -> no
 
@@ -515,8 +516,9 @@ function MapItemService:_onConsumed(player: Player, _slot: string, itemId: strin
 	end
 end
 
---[[ Everything this player was carrying is gone at once — they died, and
-     InventoryService.clearAll destroyed the lot rather than dropping it. Every
+--[[ Everything this player was carrying is gone at once — they died, or a
+     new body reset their slots, and either way InventoryService destroyed the
+     lot rather than dropping it. Every
      spot naming them goes back on its clock; startRefill ignores any that
      already has a model or is already counting down. ]]
 function MapItemService:_onCarrierLostEverything(player: Player)
@@ -558,18 +560,24 @@ function MapItemService:start()
 		end))
 	end
 
-	--[[ Death, which destroys what a survivor was carrying. Connected here rather
-	     than folded into the tick because it is an EVENT with a known player: the
-	     tick's disconnect net exists only because leaving has no reliable one. ]]
-	local survivors = Registry.find("SurvivorService")
-	if survivors and survivors.died then
-		serviceTrove:add(survivors.died:connect(function(player: Player)
-			self:_onCarrierLostEverything(player)
-		end))
-	end
-
 	local inventory = Registry.find("InventoryService")
 	if inventory then
+		--[[ Every slot destroyed at once: a death, or a new body. Connected here
+		     rather than folded into the tick because it is an EVENT with a known
+		     player: the tick's disconnect net exists only because leaving has no
+		     reliable one.
+
+		     This used to listen to SurvivorService.died, which covers dying and
+		     nothing else. A round start respawns every survivor who is still
+		     alive, and the respawn wipes their slots without a death, so a kit
+		     carried out of a won round left its spot as a ghost naming a player
+		     who could never spend it — and replaying the same map never rebuilds
+		     the spots, so it stayed that way. `wiped` fires for both. ]]
+		if inventory.wiped then
+			serviceTrove:add(inventory.wiped:connect(function(player: Player)
+				self:_onCarrierLostEverything(player)
+			end))
+		end
 		if inventory.pickedUp then
 			serviceTrove:add(inventory.pickedUp:connect(function(...)
 				self:_onPickedUp(...)

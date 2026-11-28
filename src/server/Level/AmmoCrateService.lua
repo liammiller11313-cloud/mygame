@@ -45,7 +45,10 @@ type CrateRecord = {
 	model: Model,
 	index: number,
 	spentUntil: number,
-	looks: { [BasePart]: { transparency: number, color: Color3 } },
+	looks: { [BasePart]: { transparency: number, color: Color3, canCollide: boolean } },
+	--[[ Where the model lives, so a crate removed outright (LeaveGhost off) has
+	     somewhere to come back to. See setSpent. ]]
+	home: Instance?,
 }
 
 local crates: { CrateRecord } = {}
@@ -65,7 +68,13 @@ local function captureLooks(model: Model): { [BasePart]: { transparency: number,
 	local looks = {}
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") then
-			looks[part] = { transparency = part.Transparency, color = part.Color }
+			--[[ Collision too. The ghost turns it off on every part and the restore
+			     used to turn it ON on every part, so anything the modeller left
+			     non-colliding — an invisible hitbox, a glass pane, a label plane —
+			     became solid after the crate's first use: an invisible wall around
+			     every crate that had ever been opened. ]]
+			looks[part] =
+				{ transparency = part.Transparency, color = part.Color, canCollide = part.CanCollide }
 		end
 	end
 	return looks
@@ -75,13 +84,16 @@ local function setGhost(record: CrateRecord, ghost: boolean)
 	for part, look in record.looks do
 		if part.Parent then
 			if ghost then
-				part.Transparency = CRATE.GhostTransparency
+				--[[ Never MORE visible than it was. A part the modeller hid
+				     completely is a hitbox or a socket, and drawing it at the
+				     ghost's transparency put a grey box around the ghost. ]]
+				part.Transparency = math.max(look.transparency, CRATE.GhostTransparency)
 				part.Color = CRATE.GhostColor
 				part.CanCollide = false
 			else
 				part.Transparency = look.transparency
 				part.Color = look.color
-				part.CanCollide = true
+				part.CanCollide = look.canCollide
 			end
 		end
 	end
@@ -89,6 +101,14 @@ end
 
 local function setSpent(record: CrateRecord, spent: boolean)
 	local model = record.model
+	--[[ A crate the no-ghost option removed outright comes home first. The
+	     guard below used to see it unparented and return, so with LeaveGhost
+	     off a spent crate could never come back: every crate on the map was
+	     deleted by its first use, and _step called this to no effect every
+	     tick for the rest of the map's life. ]]
+	if not spent and model.Parent == nil and record.home and record.home.Parent then
+		model.Parent = record.home
+	end
 	if not model.Parent then
 		return
 	end
@@ -186,6 +206,7 @@ function AmmoCrateService:rebuild()
 			index = index,
 			spentUntil = 0,
 			looks = captureLooks(model),
+			home = model.Parent,
 		}
 
 		model:SetAttribute(Attributes.Crate.Index, index)
@@ -209,7 +230,15 @@ function AmmoCrateService:isAvailable(model: Instance): boolean
 	if not record then
 		return false
 	end
-	return record.spentUntil <= 0 or serverNow() >= record.spentUntil
+	--[[ Not spent, and nothing else. Comparing the timer too made this answer
+	     disagree with the crate under NO AMMO DROPS: that modifier holds every
+	     spent crate spent by having _step refuse to un-spend it, so past the
+	     timer the server said "available" about a crate that was still a ghost
+	     with FL_CrateSpent set. An honest client hides the prompt off that flag;
+	     a crafted one could BeginInteract the ghost and refill every respawn
+	     period. Only _step clears spentUntil, and it already honours the
+	     modifier, so this matches what every player can see. ]]
+	return record.spentUntil <= 0
 end
 
 function AmmoCrateService:isCrate(instance: Instance): boolean

@@ -1031,6 +1031,13 @@ local function disarmLoot()
 		do
 			state.weaponDrop:SetAttribute(key, nil)
 		end
+		--[[ And the tag, which is the other half of what armLoot's markPickup
+		     wrote. Left on, a map replayed without reloading found the same
+		     model still tagged FL_Pickup, and OutlineController draws every
+		     tagged instance through walls — so the reward sealed inside the vault
+		     glowed through it before the puzzle was solved, as a pickup nobody
+		     could take. ]]
+		CollectionService:RemoveTag(state.weaponDrop, Attributes.PickupTag)
 	end
 	if state.stockpile and state.stockpile.Parent then
 		CollectionService:RemoveTag(state.stockpile, PuzzleConfig.StockpileTag)
