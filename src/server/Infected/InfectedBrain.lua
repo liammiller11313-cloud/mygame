@@ -41,6 +41,9 @@
 	                                         over movement.
 	    brain:resume()                       hand control back
 	    brain:isPaused()           -> boolean
+	    brain:setClawsSurvivors(on)          false = this body's special owns its
+	                                         survivor attack; the brain still
+	                                         smashes barricades. See the method.
 	    brain:moveTo(position)               direct Humanoid:MoveTo, throttled, and
 	                                         it clears any cached path. Safe to call
 	                                         every frame while paused.
@@ -246,6 +249,11 @@ function InfectedBrain.new(model: Model, definition: any)
 		-- measured from here, so a survivor who breaks line of sight is chased
 		-- for a while rather than instantly forgotten.
 		lastAwareAt = 0,
+		-- Until when a target a special FORCED outranks the brain's own pick.
+		-- See setTarget; zero means nothing is forced.
+		forcedUntil = 0,
+		-- Whether the common claw may swing at a SURVIVOR. See setClawsSurvivors.
+		clawsSurvivors = true,
 
 		--[[ sprintChance is rolled ONCE, here. The mix of shamblers and sprinters
 		     inside one crowd is what makes a horde read as a crowd rather than a
@@ -398,6 +406,25 @@ function InfectedBrain:getTarget(): Model?
 end
 
 --[[
+	Hands this body's attack ON SURVIVORS to its special, and keeps the rest.
+
+	For a special that implements its own swing. The Tank does: an arc it has to
+	land inside, a cadence of its own, and an Exposed window when the swing hits
+	nobody. It pauses the brain while it swings — and then resumes it, and the
+	brain's own claw runs on a cooldown the Tank's swing never touches. The brain
+	updates FIRST each tick, so the moment it was resumed it landed its own
+	24-damage claw with no arc and no window, and the Tank hit twice per cycle:
+	about double the damage it was tuned for.
+
+	Barricades are untouched. The common claw is also how a body smashes the
+	boards between it and a survivor, and a Tank that could not do that would be
+	stopped by one plank.
+]]
+function InfectedBrain:setClawsSurvivors(enabled: boolean)
+	self.clawsSurvivors = enabled ~= false
+end
+
+--[[
 	Forces a victim. Passing nil clears it and drops the brain back to idle.
 
 	A forced target survives at least `definition.loseInterestTime`, even one the
@@ -405,6 +432,31 @@ end
 	special that needs a victim held indefinitely should pause() and drive.
 ]]
 function InfectedBrain:setTarget(target: Model?)
+	--[[
+		The hold this docstring has always promised, and nothing implemented.
+
+		Every special that drives a chase — Hunter, Jockey, Charger, Tank,
+		Metallic, Witch, Boomer — re-forces its own pick on a 0.25-0.5 second
+		scan, while _selectTarget re-decides on its own 0.45-0.85 second clock by
+		score alone. Whenever the two disagreed the target flipped and flipped
+		back, and every flip ran _cancelSwing: a committed claw windup thrown away
+		with no damage, waypoints dropped, a forced re-path, and the replicated
+		target attribute rewritten. A Witch hunting the person who woke her would
+		turn to whoever was shooting her and back, cancelling her own lunges.
+
+		So forcing is recorded, and _selectTarget leaves a forced target alone
+		until the hold runs out. Re-forcing refreshes it, which is what each
+		special's scan already does — the special stays the one deciding for as
+		long as it keeps deciding. Clearing (nil) ends it at once, and a forced
+		target that dies is still dropped by the validity check every tick runs.
+	]]
+	self.forcedUntil = if target then os.clock() + self.definition.loseInterestTime else 0
+	self:_assignTarget(target)
+end
+
+--[[ The assignment itself, without forcing anything. What the brain's own
+     target selection uses, so its picks never lock themselves in. ]]
+function InfectedBrain:_assignTarget(target: Model?)
 	if self.target == target then
 		return
 	end
@@ -805,6 +857,11 @@ end
 	stops the horde oscillating between two players standing together.
 ]]
 function InfectedBrain:_selectTarget(snapshot: any, now: number)
+	-- A special's choice stands while its hold lasts. See setTarget.
+	if self.target and now < self.forcedUntil then
+		return
+	end
+
 	local root = self.root
 	local origin = root.Position
 	local definition = self.definition
@@ -850,7 +907,7 @@ function InfectedBrain:_selectTarget(snapshot: any, now: number)
 	if best then
 		self.lastAwareAt = now
 		if best ~= self.target then
-			self:setTarget(best)
+			self:_assignTarget(best)
 			self:_alert()
 		end
 		return
@@ -950,7 +1007,7 @@ function InfectedBrain:_chase(target: Model, targetRoot: BasePart, now: number, 
 		end
 	end
 
-	if distance <= attack.range and now >= self.attackReadyAt then
+	if self.clawsSurvivors and distance <= attack.range and now >= self.attackReadyAt then
 		self:_beginSwing(targetRoot, now, dt)
 		return
 	end

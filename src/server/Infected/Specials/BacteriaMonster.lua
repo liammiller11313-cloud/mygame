@@ -625,4 +625,17 @@ function BacteriaMonster.onDeath(model: Model, brain: any, _ctx: any)
 	clearColonies()
 end
 
+--[[ A quiet removal takes the colonies with it, without the death cry. They are
+     parented to Workspace, not to this body and not to the map, so a round that
+     ended mid-fight would otherwise leave them sitting in the world until the
+     next Bacteria Monster spawned and cleared them — inert, since nothing sweeps
+     them while none is alive, but litter on whatever map loads next. The slow
+     they apply is already dropped by SurvivorService when it hands out a fresh
+     body. See InfectedService:despawn. ]]
+function BacteriaMonster.onDespawn(model: Model, brain: any)
+	states[model] = nil
+	Support.resumeBrain(brain)
+	clearColonies()
+end
+
 return BacteriaMonster

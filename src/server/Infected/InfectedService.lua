@@ -242,6 +242,7 @@ function InfectedService:init()
 	self._alive = {} :: { any } -- dense array of records; the round-robin walks it
 	self._priority = {} :: { any } -- specials and bosses; ticked every frame
 	self._paused = false -- see setPaused: the whole horde, stood down
+	self._pausedAt = nil :: number? -- when the current pause began; see setPaused
 	self._countByKind = {} :: { [string]: number }
 	self._cursor = 0
 
@@ -567,6 +568,36 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 	]]
 	self:_boltTogether(model, kind)
 
+	--[[
+		The server owns every infected body's physics.
+
+		Nothing used to say so, and an unanchored assembly nobody claims is
+		handed by the engine to whichever player is nearest — so the client
+		closest to each zombie was simulating it. Two consequences, both real:
+
+		  * that client could move what it owned. Teleport a horde through the
+		    floor (which _tick then culls as fallen out of the world), or park a
+		    Charger on a teammate. A Roblox server must not trust a client with
+		    the position of the thing trying to kill everyone else.
+		  * every write the server makes to move a body FOUGHT that client's
+		    simulation: the Hunter's pounce velocity, the Jockey's ride, the
+		    Metallic's charge, faceTowards, the stagger's ApplyImpulse — which a
+		    server cannot apply to an assembly it does not own. VersusService
+		    already takes ownership before a pounce for exactly this reason ("a
+		    client that keeps steering mid-charge would fight it"), and the
+		    Tongue and Charger take it for the survivors they drag; ordinary
+		    zombies were simply never covered.
+
+		After _boltTogether rather than before, because ownership belongs to an
+		assembly and welding the loose parts in is what decides what the
+		assembly is. pcall, because a body that is still anchored for any reason
+		refuses the call — that body then keeps the default rather than failing
+		the spawn.
+	]]
+	pcall(function()
+		root:SetNetworkOwner(nil)
+	end)
+
 	local record = {
 		model = model,
 		kind = kind,
@@ -712,6 +743,40 @@ function InfectedService:despawn(model: Model)
 	record.dead = true
 	self:_unlist(record)
 	self:_stopBurning(record, 0)
+
+	--[[
+		A despawn is not a death, but it still ends whatever this body was DOING
+		to somebody else — and onDeath was the only hook that ever undid it.
+
+		Several specials leave state on their VICTIM rather than on themselves.
+		The Jockey parents a LinearVelocity with real force to the survivor's
+		root; the Charger sets them PlatformStand and moves them into the Debris
+		collision group; the Hunter and the Tongue hold a pin. Destroying the
+		special's own model removes none of that, so a despawn mid-grab — the
+		round returning to the lobby, a Versus player leaving or swapping sides,
+		a body retired after repeated brain errors — left the survivor dragged
+		along a fixed heading, or platform-standing and walking through walls,
+		until their character was replaced.
+
+		onDespawn rather than onDeath, because a death hook is allowed to be a
+		DEATH: the Tongue bursts into a gas cloud and other specials play their
+		death cry. A body removed quietly should release what it holds and make
+		no sound. Opt-in per special; one without the hook despawns as before.
+
+		Before the brain goes, because releasing a victim resumes or reads the
+		brain on the way out.
+	]]
+	local hook = record.special and record.special.onDespawn
+	if typeof(hook) == "function" then
+		local ok, err = pcall(hook, model, record.brain)
+		if not ok then
+			warnOnce(
+				"onDespawn:" .. tostring(record.kind),
+				string.format("%s.onDespawn failed: %s", tostring(record.kind), tostring(err))
+			)
+		end
+	end
+
 	if record.brain then
 		record.brain:destroy()
 	end
@@ -1603,7 +1668,45 @@ end
 	come back to a corpse.
 ]]
 function InfectedService:setPaused(on: boolean)
-	self._paused = on == true
+	local wanted = on == true
+	if wanted == (self._paused == true) then
+		return
+	end
+	self._paused = wanted
+	if wanted then
+		self._pausedAt = os.clock()
+		return
+	end
+
+	--[[
+		And on the way out, every body's clocks move forward by the pause.
+
+		_step returns early while paused, but each record's lastUpdate and burn
+		clocks kept their pre-pause times — so the first tick after resuming
+		measured `now - lastUpdate` across the whole pause and handed THAT to
+		every brain and special as a single dt. A Hunter's or Jockey's phase
+		timer jumped past its windup and they launched at once; a Metallic mid
+		charge moved CHARGE_SPEED times the pause in one PivotTo, which is a
+		teleport; a Jockey's ride and a Tongue's reel timed out; and a burning
+		body was charged burnDamagePerSecond for the whole pause in one tick, so
+		a burning solo Tank could die during a coffee break. The pause this
+		exists to make safe was doing all of it to the one player it protects.
+
+		Shifted by the pause rather than set to now, so each record keeps its
+		place in its own update interval — the horde does not all tick on the
+		same frame after a resume. DirectorService keeps a pause offset for the
+		same reason.
+	]]
+	local now = os.clock()
+	local pausedFor = math.max(now - (self._pausedAt or now), 0)
+	self._pausedAt = nil
+	for _, record in self._alive do
+		record.lastUpdate += pausedFor
+		if record.burnLastAt > 0 then
+			record.burnLastAt += pausedFor
+			record.burnNextAt += pausedFor
+		end
+	end
 end
 
 function InfectedService:isPaused(): boolean

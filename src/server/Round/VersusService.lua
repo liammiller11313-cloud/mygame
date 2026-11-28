@@ -1014,7 +1014,12 @@ function VersusService:_takeControl(slot: any, model: Model, kind: string)
 		     point — but it still runs onDeath, and those handlers are load
 		     bearing: the Hunter's frees a pinned survivor, and the Tank's is the
 		     only thing that clears FL_TankActive and stops the Tank music. ]]
-		slot.silent = if slot.special then { onDeath = slot.special.onDeath } else nil
+		--[[ onDespawn rides along for the same reason: _releaseBody despawns a
+		     controlled body when its player leaves or the sides swap, which is
+		     exactly the moment a Jockey or a Charger may be holding somebody. ]]
+		slot.silent = if slot.special
+			then { onDeath = slot.special.onDeath, onDespawn = slot.special.onDespawn }
+			else nil
 		slot.record.special = slot.silent
 	else
 		warnOnce(

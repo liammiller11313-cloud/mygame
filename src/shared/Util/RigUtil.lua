@@ -103,6 +103,27 @@ end
 	not a body's root.
 ]]
 function RigUtil.getRoot(model: Model): BasePart?
+	--[[
+		The direct child first, and it is both the fast answer and the right one.
+
+		Roblox resolves a Humanoid's RootPart as the CHILD of the character named
+		HumanoidRootPart — see PlaceholderFactory's note on flattening rigs — so a
+		direct child by that name is the root by the engine's own definition.
+		FindFirstChild allocates nothing.
+
+		The walk below is the fallback for a rig that hides its root deeper, and
+		it is expensive: GetDescendants builds a fresh array of every descendant —
+		150 to 300 for a survivor wearing an avatar — and each part then pays a
+		FindFirstAncestorWhichIsA. This is called on every brain tick of every
+		chasing body and in every special's onUpdate, so it was thousands of
+		allocations a frame in the loop the brain's header says must allocate
+		nothing, to answer a question one lookup answers.
+	]]
+	local direct = model:FindFirstChild("HumanoidRootPart")
+	if direct and direct:IsA("BasePart") then
+		return direct
+	end
+
 	local torso: BasePart? = nil
 	local anyPart: BasePart? = nil
 

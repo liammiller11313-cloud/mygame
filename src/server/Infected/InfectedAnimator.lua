@@ -691,13 +691,18 @@ local function dropFailed(self)
 			if track and track.Length <= 0 and AnimationCache.isLoaded(id) then
 				warnOnce(
 					"zerolength:" .. tostring(id),
+					--[[ %s, not %d. The two diagnostics above format ids straight out of
+					     AnimationConfig, which are numbers; this one iterates trackIds,
+					     which holds Animation.AnimationId — the "rbxassetid://..." STRING —
+					     and %d on that throws, turning the one warning that explains a
+					     silent animation into an error at the moment it is needed. ]]
 					string.format(
-						"animation %d fetched but measures zero seconds on %s/%s. If that is an empty "
+						"animation %s fetched but measures zero seconds on %s/%s. If that is an empty "
 							.. "upload, open it in the Animation Editor, check the timeline actually has "
 							.. "poses on it, and publish again. The track is being left alone rather "
 							.. "than dropped, because a track that has simply not measured itself yet "
 							.. "reads exactly the same.",
-						id,
+						tostring(id),
 						self.kind,
 						role
 					)

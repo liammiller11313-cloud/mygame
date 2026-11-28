@@ -378,10 +378,21 @@ local function release(model: Model, brain: any, state: State, now: number, reco
 	clearLine(state)
 	handBack(state)
 
+	--[[ Only OUR pin. state.victim is chosen in beginAim, before this Tongue owns
+	     any pin at all — so if a Hunter, Jockey or Charger takes the same
+	     survivor during the aim, beginReel's setPinned is refused and this
+	     release runs anyway. Clearing blind wiped the other special's pin, which
+	     then saw stillPinnedBy go false on its next tick and let go: one Tongue
+	     missing its grab could free a survivor from a Hunter. The Charger, the
+	     Hunter and the Jockey all guard their release exactly like this. ]]
 	local victim = state.victim
 	if victim then
 		local survivors: any = Registry.find("SurvivorService")
-		if survivors and typeof(survivors.setPinned) == "function" then
+		if
+			survivors
+			and typeof(survivors.setPinned) == "function"
+			and Support.stillPinnedBy(survivors, victim, model)
+		then
 			pcall(survivors.setPinned, survivors, victim, nil, nil)
 		end
 	end
@@ -823,6 +834,20 @@ function Tongue.onDeath(model: Model, brain: any, _ctx: any)
 		Support.playSound("TongueBurst", root)
 	end
 
+	Support.resumeBrain(brain)
+	Support.unclaim(model)
+	states[model] = nil
+end
+
+--[[ A quiet removal lets the victim go and does nothing else. onDeath also
+     bursts into the gas cloud the team has to walk out of, which is a DEATH —
+     a body culled by the round ending must not leave one behind. See
+     InfectedService:despawn. ]]
+function Tongue.onDespawn(model: Model, brain: any)
+	local state = states[model]
+	if state then
+		release(model, brain, state, os.clock(), 0)
+	end
 	Support.resumeBrain(brain)
 	Support.unclaim(model)
 	states[model] = nil

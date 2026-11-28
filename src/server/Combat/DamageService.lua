@@ -919,8 +919,38 @@ function DamageService:applyExplosion(
 	-- than standing behind a wall, or players learn to use the horde as cover.
 	local ignore: { Instance } = table.clone(candidates :: any)
 
+	--[[
+		A blast never hits the body that made it, and one an INFECTED made never
+		hits the horde.
+
+		This function was written for the survivors' explosives — rockets, pipe
+		bombs, the airstrike — where every infected in range is the point and the
+		thrower is a Player in ctx.attacker. Two specials reuse it for their own
+		blasts so that cover works against them: the Metallic's ground pound and
+		the Tank's rock. Neither has a Player attacker, only ctx.attackerModel,
+		and the candidate list is every live body. So the pound — centred on the
+		Metallic's own root, at distance zero, in line of sight of itself — dealt
+		its full damage to the Metallic every time it landed; and both blasts
+		chewed through the Commons around their target, gibbing them as
+		Explosive, and could knock health off a mourning Witch, whose disturbance
+		check reads that as being shot and blames the nearest survivor.
+
+		Told apart by FL_Kind, which every infected carries from the moment it
+		spawns — the same test applyDamage itself uses to know what it hit.
+	]]
+	local sourceModel = context.attackerModel
+	local infectedSource = context.attacker == nil
+		and typeof(sourceModel) == "Instance"
+		and sourceModel:GetAttribute(Attributes.Infected.Kind) ~= nil
+
 	local damaged = 0
 	for _, model in candidates do
+		if model == sourceModel then
+			continue
+		end
+		if infectedSource and model:GetAttribute(Attributes.Infected.Kind) ~= nil then
+			continue
+		end
 		if not RigUtil.isAlive(model) then
 			continue
 		end

@@ -917,4 +917,10 @@ function Charger.onDeath(model: Model, brain: any, _ctx: any)
 	states[model] = nil
 end
 
+--[[ A quiet removal releases the victim exactly as a death does. This special's
+     onDeath is pure cleanup — let go, unclaim, forget — with nothing about it
+     that only a death should do, so the same function serves both. See
+     InfectedService:despawn for why the hook exists. ]]
+Charger.onDespawn = Charger.onDeath
+
 return Charger

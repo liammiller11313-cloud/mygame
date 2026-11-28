@@ -492,6 +492,14 @@ local function throwRock(model: Model, _root: BasePart, state: State, targetRoot
 	local velocity = (delta - gravity * (0.5 * flight * flight)) / flight
 
 	rock.Anchored = false
+	--[[ Server-owned in flight. Left to the default it belonged to the nearest
+	     player — very often the one it was thrown AT — who could then steer the
+	     rock they were meant to be dodging, and whose simulation the velocity
+	     below would have been arguing with. Before the velocity, so the throw is
+	     simulated by the machine that decided it. ]]
+	pcall(function()
+		rock:SetNetworkOwner(nil)
+	end)
 	rock.AssemblyLinearVelocity = velocity
 	rock.AssemblyAngularVelocity = Vector3.new(math.random(-6, 6), math.random(-6, 6), math.random(-6, 6))
 	state.rockFrom = origin
@@ -794,6 +802,13 @@ function Tank.onSpawn(model: Model, brain: any)
 	state.ignore[1] = model
 	state.probe.FilterDescendantsInstances = { model }
 	state.damage = Support.scaledDamage(model, ATTACK.damage)
+	--[[ This module's swing IS the Tank's attack on a survivor — the arc, the
+	     cadence and the Exposed window all live here — so the brain's common
+	     claw stands down for survivors. Without this it landed an extra
+	     un-arced hit every cycle. It still smashes barricades. ]]
+	if brain and typeof(brain.setClawsSurvivors) == "function" then
+		brain:setClawsSurvivors(false)
+	end
 	--[[ Written on spawn, not left to the first swing. The rigs are pooled, so a
 	     body could otherwise stand up still carrying the window the last Tank
 	     died inside of. ]]
@@ -890,6 +905,19 @@ function Tank.onDeath(model: Model, brain: any, _ctx: any)
 	local root = RigUtil.getRoot(model)
 	if root then
 		Support.playSound("TankRoar", root)
+	end
+end
+
+--[[ A quiet removal drops a rock the Tank was holding and forgets its state,
+     without the death roar. See InfectedService:despawn. FL_TankActive needs
+     nothing here: it is recomputed from the live boss count, which despawn
+     republishes on its way out. ]]
+function Tank.onDespawn(model: Model, brain: any)
+	local state = states[model]
+	if state then
+		destroyRock(state)
+		Support.resumeBrain(brain)
+		states[model] = nil
 	end
 end
 
