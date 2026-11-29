@@ -736,7 +736,7 @@ local function canAct(): boolean
 	end
 	--[[ Down means the pistol and only the pistol. BallisticsService drops
 	     anything else outright, so predicting it would only ever be a lie. ]]
-	if survivor == STATE.Incapacitated and state.weaponId ~= GameConfig.Survivor.IncapWeapon then
+	if survivor == STATE.Incapacitated and not WeaponConfig.firesWhileDowned(state.definition) then
 		return false
 	end
 	return true

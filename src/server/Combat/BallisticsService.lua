@@ -492,6 +492,14 @@ function BallisticsService:resolveShot(
 		return records
 	end
 
+	--[[ Not from a turret seat, and outside the SurvivorService block so it
+	     holds without it. Turret.lua fires the turret for whoever is manning
+	     it; a client that skipped its own WeaponController check could send
+	     FireWeapon as well and shoot its whole loadout at the same time. ]]
+	if shooter:GetAttribute(Attributes.Player.ManningTurret) == true then
+		return records
+	end
+
 	local survivors = Registry.find("SurvivorService")
 	if survivors then
 		if CANNOT_FIRE_STATES[survivors:getState(shooter)] then
@@ -504,7 +512,7 @@ function BallisticsService:resolveShot(
 			-- set of guns.
 			return records
 		end
-		if survivors:isIncapacitated(shooter) and weaponId ~= GameConfig.Survivor.IncapWeapon then
+		if survivors:isIncapacitated(shooter) and not WeaponConfig.firesWhileDowned(definition) then
 			return records
 		end
 	end
@@ -696,6 +704,20 @@ function BallisticsService:resolveShot(
 	local maxDistance = definition.maxRange * VALIDATION.MaxRangeSlack
 	local directions = ShotPattern.generate(unit, seed, definition.pellets, spread)
 	local ignore: { Instance } = { character }
+	--[[ With friendly fire off, teammates are left out of the cast altogether,
+	     as MeleeService does. isPierceable lets the shot through them, but
+	     RaycastUtil.pierce counts everything it passes through against the
+	     weapon's penetration, and the hit loop below counts a live body for the
+	     falloff. So a teammate in a doorway still halved an M1911A1's damage to
+	     the zombie behind them and used up its second body, and stopped a
+	     no-penetration round such as the flare gun's dead in their back. ]]
+	if survivors and not GameConfig.Survivor.FriendlyFireEnabled then
+		for _, other in survivors:getSurvivorCharacters() do
+			if other ~= character then
+				table.insert(ignore, other)
+			end
+		end
+	end
 
 	local tracersSent = 0
 	local impactsSent = 0

@@ -4218,6 +4218,27 @@ function WeaponConfig.get(weaponId: string): WeaponDefinition?
 	return WeaponConfig.Definitions[weaponId]
 end
 
+--[[
+	Whether a downed survivor may fire this. Any pistol, and nothing else.
+
+	One rule for the three places that need it, because they disagreed. The
+	inventory kept whatever pistol the survivor carried (a Magnum, a Glock, the
+	Berettas) and the server's fire gate allowed only the M1911A1, so going down
+	with any other sidearm disarmed you completely: every shot silently dropped.
+	InventoryService.setIncapacitated stashes anything this refuses and hands
+	over GameConfig.Survivor.IncapWeapon; BallisticsService and WeaponController
+	gate on it.
+
+	A native Tool is refused even when its class says Pistol: its own script
+	fires it, not BallisticsService, so nothing here could hold it to the rule.
+]]
+function WeaponConfig.firesWhileDowned(definition: WeaponDefinition?): boolean
+	return definition ~= nil
+		and definition.class == "Pistol"
+		and definition.fireMode ~= "Melee"
+		and (definition :: any).nativeTool ~= true
+end
+
 --[[ Every definition, keyed by weapon id. Safe to iterate. ]]
 function WeaponConfig.all(): { [string]: WeaponDefinition }
 	return WeaponConfig.Definitions

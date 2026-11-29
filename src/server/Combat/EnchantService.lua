@@ -50,6 +50,7 @@ local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
+local WeaponConfig = require(Shared.Config.WeaponConfig)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
@@ -181,7 +182,7 @@ end
 	the interesting question — which of these do I want — disappears the moment
 	the answer can be "both".
 ]]
-function EnchantService:apply(player: Player, slot: string, enchantId: string): boolean
+function EnchantService:apply(player: Player, slot: string, enchantId: string): (boolean, string?)
 	if not SLOT_ATTRIBUTE[slot] then
 		return false
 	end
@@ -200,6 +201,15 @@ function EnchantService:apply(player: Player, slot: string, enchantId: string): 
 	local ok, weaponId = pcall(inventory.getItem, inventory, player, slot)
 	if not ok or typeof(weaponId) ~= "string" or weaponId == "" then
 		return false
+	end
+	--[[ Not a weapon an enchantment can reach. Enchantments act inside
+	     DamageService, and the native Brickbattle Tools never go there: their
+	     own scripts deal the damage. Granting one used to spend the book, light
+	     the HUD tile and do nothing at all. Refused, the book stays on the
+	     floor for a weapon that can use it. ]]
+	local definition = WeaponConfig.get(weaponId)
+	if not definition or (definition :: any).nativeTool == true then
+		return false, "nativeTool"
 	end
 
 	local bySlot = grants[player]
@@ -364,7 +374,46 @@ end
 
 --[[ Drops one where a boss died. Public so a designer or a future mode can hand
      one out deliberately; the round's own drops come through onInfectedDied. ]]
-function EnchantService:dropBook(position: Vector3, enchantId: string): Model?
+--[[
+	Everything a book's placement has to look through: the body that just died,
+	every other infected, every survivor, and GoreService's gibs.
+
+	`died` fires while the boss is still standing: its body is only made debris
+	when GoreService processes the kill, after the damage call returns. groundAt
+	casts down from above the boss's root, so with only the gib folder ignored
+	the first thing it hit was the boss's own head or shoulders. Bosses are drawn
+	two to three times life size, so the book hung 15 to 21 studs up, well past
+	pickup range, and the wave's only reward expired in the air. The ring test
+	for a Harbinger's books started inside the same body.
+]]
+local function placementIgnore(source: Instance?): { Instance }
+	local ignore: { Instance } = {}
+	if source then
+		table.insert(ignore, source)
+	end
+	--[[ Asked of GoreService rather than found by folder name, so renaming the
+	     folder cannot silently stop this working. ]]
+	local gore: any = Registry.find("GoreService")
+	if gore and typeof(gore._folder) == "Instance" then
+		table.insert(ignore, gore._folder)
+	end
+	local horde = Workspace:FindFirstChild("Infected")
+	if horde then
+		table.insert(ignore, horde)
+	end
+	local survivors: any = Registry.find("SurvivorService")
+	if survivors and typeof(survivors.getSurvivorCharacters) == "function" then
+		local ok, characters = pcall(survivors.getSurvivorCharacters, survivors)
+		if ok and typeof(characters) == "table" then
+			for _, character in characters do
+				table.insert(ignore, character)
+			end
+		end
+	end
+	return ignore
+end
+
+function EnchantService:dropBook(position: Vector3, enchantId: string, source: Instance?): Model?
 	local enchant = EnchantConfig.get(enchantId)
 	if not enchant or typeof(position) ~= "Vector3" then
 		return nil
@@ -387,15 +436,9 @@ function EnchantService:dropBook(position: Vector3, enchantId: string): Model?
 		over a pit — falls back to its own position, which is at least somewhere
 		the fight happened.
 	]]
-	local ignore: { Instance } = {}
 	--[[ The corpse and its gibs are what the body LEFT, and a book resting on a
-	     Tank's chest is a book nobody can see. Asked of GoreService rather than
-	     found by folder name, so renaming the folder cannot silently stop this
-	     working. ]]
-	local gore: any = Registry.find("GoreService")
-	if gore and typeof(gore._folder) == "Instance" then
-		table.insert(ignore, gore._folder)
-	end
+	     Tank's chest is a book nobody can see. See placementIgnore. ]]
+	local ignore = placementIgnore(source)
 	local ground = RaycastUtil.groundAt(position, 60, ignore)
 	local base = if ground then ground else position
 	local home = CFrame.new(base + Vector3.new(0, DROP.Rise, 0))
@@ -498,7 +541,14 @@ function EnchantService:claimBook(player: Player, model: Instance): boolean
 	if typeof(slot) ~= "string" or not SLOT_ATTRIBUTE[slot] then
 		return false
 	end
-	if not self:apply(player, slot, book.enchantId) then
+	local applied, why = self:apply(player, slot, book.enchantId)
+	if not applied then
+		if why == "nativeTool" then
+			Remotes.Event.Notice:FireClient(player, {
+				text = "THIS WEAPON CANNOT HOLD AN ENCHANTMENT — SWITCH WEAPONS",
+				tone = "Warn",
+			})
+		end
 		return false
 	end
 
@@ -653,6 +703,8 @@ local function onInfectedDied(model: Model, kind: string, ctx: any)
 	end
 
 	local dropped = 0
+	-- Built once for the ring: the same bodies stand in the way of every point.
+	local exclude = placementIgnore(model)
 	for index = 1, count do
 		local at = position
 		if count > 1 then
@@ -674,9 +726,9 @@ local function onInfectedDied(model: Model, kind: string, ctx: any)
 				the next frame's raycast reaches the one behind. Books that
 				overlap resolve themselves one press at a time.
 			]]
-			if not RaycastUtil.hasLineOfSight(position, at, {}) then
+			if not RaycastUtil.hasLineOfSight(position, at, exclude) then
 				local half = position + out * (DROP.RingRadius * 0.5)
-				at = if RaycastUtil.hasLineOfSight(position, half, {}) then half else position
+				at = if RaycastUtil.hasLineOfSight(position, half, exclude) then half else position
 			end
 		end
 		--[[ Past the end of the deal — more survivors than there are
@@ -684,7 +736,7 @@ local function onInfectedDied(model: Model, kind: string, ctx: any)
 		     nothing. A fifth player would otherwise be the one person who got no
 		     reward for the hardest fight in the game. ]]
 		local id = deal and deal[index] or pool[random:NextInteger(1, #pool)]
-		if EnchantService:dropBook(at, id) then
+		if EnchantService:dropBook(at, id, model) then
 			dropped += 1
 		end
 	end

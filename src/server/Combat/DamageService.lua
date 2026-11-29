@@ -986,6 +986,12 @@ function DamageService:applyExplosion(
 				attackerModel = context.attackerModel,
 				weaponId = context.weaponId,
 				damageType = damageType,
+				--[[ Where the blast was, so the victim's damage arrow points at
+				     something they can move away from. Without it every blast fell
+				     back to the attacker: a survivor hit by their own pipe bomb got
+				     an arrow pointing at themselves, and a Tank rock pointed at the
+				     Tank rather than where it landed. ]]
+				sourcePosition = context.sourcePosition or position,
 				-- A blast has no aim. Charging it the 4x head multiplier because
 				-- a rig's head happened to be nearest would make grenades random.
 				region = Enums.HitRegion.Torso,

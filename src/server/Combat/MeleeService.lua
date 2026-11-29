@@ -306,6 +306,13 @@ local function validateActor(player: Player, origin: any, direction: any): Actor
 	if player:GetAttribute(Attributes.Player.IsWalrus) == true then
 		return nil
 	end
+	--[[ Nor from a turret seat. Turret.lua writes ManningTurret on the driver
+	     and fires the turret for them; only the client's own WeaponController
+	     looked at it, so a client that skipped that check swung its melee
+	     while the turret fired as well. ]]
+	if player:GetAttribute(Attributes.Player.ManningTurret) == true then
+		return nil
+	end
 	if survivors and CANNOT_ACT_STATES[survivors:getState(player)] then
 		return nil
 	end
