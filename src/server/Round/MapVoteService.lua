@@ -41,6 +41,7 @@ local serviceTrove = Trove.new()
 
 local active = false
 local endsAt = 0
+local tieRandom = Random.new()
 --[[ The cards of the vote that is open, kept so a player who joins during it
      is shown the same vote everybody else is looking at. ]]
 local currentCards: { any } = {}
@@ -157,11 +158,20 @@ local function resolve(): string
 		end
 	end
 
+	--[[ The first tied map that is not the current one, in THIS vote's order,
+	     which beginVote shuffles. In roster order, a server nobody voted on only
+	     ever alternated between the first two maps and the others never came
+	     up. Deterministic within a vote, because resolve() is asked more than
+	     once and its first answer is the map that gets prewarmed. ]]
 	if #tied > 1 and VOTE.BreakTiesAwayFromCurrent then
+		local away: { string } = {}
 		for _, id in tied do
 			if id ~= current then
-				return id
+				table.insert(away, id)
 			end
+		end
+		if #away > 0 then
+			return away[1]
 		end
 	end
 
@@ -196,7 +206,11 @@ end
 
 function MapVoteService:beginVote(): string
 	local mapService = Registry.find("MapService")
-	options = if mapService then mapService:getAvailableIds() else MapConfig.ids()
+	options = table.clone(if mapService then mapService:getAvailableIds() else MapConfig.ids())
+	for index = #options, 2, -1 do
+		local swap = tieRandom:NextInteger(1, index)
+		options[index], options[swap] = options[swap], options[index]
+	end
 
 	table.clear(votes)
 	accumulator = 0
