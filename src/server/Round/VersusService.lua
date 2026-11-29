@@ -262,6 +262,25 @@ end
 	idea where the team is, is a worse first thirty seconds than dropping them
 	into a respawn queue that was going to hand them a Hunter anyway.
 ]]
+--[[ Whether a player is in this server's match at all, as opposed to sitting in
+     the main menu having walked out. RoundService, MatchmakingService and
+     SurvivorService all read LeftMatch; a roster that ignored it put menu
+     sitters on a side, handed them ghosts and the Tank token, and counted them
+     toward MinPlayersToStart. ]]
+local function inMatch(player: Player): boolean
+	return player.Parent ~= nil and player:GetAttribute(Attributes.Player.LeftMatch) ~= true
+end
+
+local function matchHeadcount(): number
+	local count = 0
+	for _, player in Players:GetPlayers() do
+		if inMatch(player) then
+			count += 1
+		end
+	end
+	return count
+end
+
 local function assign(player: Player): any
 	local existing = slots[player]
 	if existing then
@@ -1131,6 +1150,14 @@ function VersusService:requestSpawnAs(player: Player, kind: string): boolean
 	if round and typeof(round.isRunning) == "function" and not round:isRunning() then
 		return false
 	end
+	--[[ Not in prep or the ready gate either. isRunning is true there, the round
+	     clock is frozen and the Director is off, and an infected team that
+	     materialised four seconds after conversion could attack, or wipe, a
+	     survivor team standing at the requisition screen before wave 1. ]]
+	if round and typeof(round.getState) == "function" and round:getState() ~= Enums.RoundState.InProgress then
+		self:_sendSpawnOptions(slot, true)
+		return false
+	end
 
 	-- Spawn as something unavailable: the same list the picker was sent, rebuilt
 	-- now rather than trusted from then.
@@ -1451,6 +1478,13 @@ function VersusService:wonLastRound(player: Player): boolean?
 	if not active then
 		return nil
 	end
+	--[[ A Classic round has no Versus opinion, even on a server whose sides are
+	     kept between matches. The table also clears on every unscored round
+	     end (see _onRoundEnded); this is the second guard. ]]
+	local round = Registry.find("RoundService")
+	if round and typeof(round.getMode) == "function" and round:getMode() ~= GameModeConfig.Modes.Versus then
+		return nil
+	end
 	return lastRoundWon[player]
 end
 
@@ -1501,7 +1535,7 @@ function VersusService:_applyRoles()
 				ghost timer already spent and could materialise at t=0 on a team that
 				had only just been spawned together.
 			]]
-			if running and (not slot.ghost or not slot.ghost.Parent) then
+			if running and inMatch(player) and (not slot.ghost or not slot.ghost.Parent) then
 				self:_beginGhost(slot, VERSUS.InfectedGhostTime)
 			end
 			continue
@@ -1585,6 +1619,11 @@ function VersusService:_convert(round: any)
 		half = 1
 	end
 	wavesCredited = 0
+	-- A new match starts level, whatever happened on this server before it.
+	if half == 1 then
+		scores[SIDE_A] = 0
+		scores[SIDE_B] = 0
+	end
 
 	-- RoundService publishes the absolute stamp the round ends at, so the start
 	-- is exact rather than "whenever this tick noticed".
@@ -1642,6 +1681,10 @@ end
 
 function VersusService:_onRoundEnded(outcome: string)
 	if not active or half == 0 then
+		--[[ Not a scored half. The last half's verdict used to survive here, and
+		     every Classic round after a match paid, levelled and ranked players
+		     on whether they had won that old half. ]]
+		table.clear(lastRoundWon)
 		return
 	end
 
@@ -1689,6 +1732,18 @@ function VersusService:_onRoundEnded(outcome: string)
 	local mine = generation
 	task.delay(GameModeConfig.Matchmaking.PostRoundDuration, function()
 		if mine == generation and active and not converted then
+			--[[ The board cleared first. This backstop resumes before
+			     RoundService's own restart, which is the only thing that
+			     despawns the horde, and the first half usually ends mid-wave:
+			     its Commons and specials were still standing when the second
+			     half spawned, and leftover specials used up the kinds the new
+			     infected team was allowed to pick. ]]
+			local round = Registry.find("RoundService")
+			local running = round and typeof(round.isRunning) == "function" and round:isRunning()
+			local infected = Registry.find("InfectedService")
+			if not running and infected and typeof(infected.despawnAll) == "function" then
+				infected:despawnAll()
+			end
 			self:_beginHalf()
 		end
 	end)
@@ -1758,7 +1813,7 @@ function VersusService:_slowStep()
 		and round:getMode() == GameModeConfig.Modes.Versus
 
 	if wanted and not active then
-		if #Players:GetPlayers() >= VERSUS.MinPlayersToStart then
+		if matchHeadcount() >= VERSUS.MinPlayersToStart then
 			self:startVersus()
 		end
 		return
@@ -1769,6 +1824,17 @@ function VersusService:_slowStep()
 
 	if running then
 		self:_convert(round)
+		--[[ Followed, not captured once. The ready gate and every pause push
+		     the round's end stamp forward, and a stamp taken at conversion
+		     paid the survivor side 4 points a second for standing in the
+		     ready gate. endRound overwrites RoundEndsAt only after the last
+		     running tick, so the last value read here is the right one. ]]
+		if converted then
+			local endsAt = Attributes.get(Workspace, Attributes.Game.RoundEndsAt, 0)
+			if endsAt > 0 then
+				halfStartedAt = endsAt - GameModeConfig.Classic.TotalDuration
+			end
+		end
 	elseif converted then
 		converted = false
 	end
@@ -1821,16 +1887,36 @@ end
 	seconds away is indistinguishable from a broken button.
 ]]
 function VersusService:startVersus(): boolean
+	--[[ A match already being managed is re-seated rather than skipped. Leaving
+	     takes a player out of the roster (leaveMatch), and every client leaves
+	     on the final poster, so returning early here started the next match
+	     with nobody on a side: the whole server played survivor in a round
+	     called Versus. ]]
 	if active then
+		for _, player in Players:GetPlayers() do
+			if inMatch(player) then
+				assign(player)
+			end
+		end
+		rebalance()
+		if half == 0 then
+			scores[SIDE_A] = 0
+			scores[SIDE_B] = 0
+			wavesCredited = 0
+		end
+		self:_applyRoles()
+		broadcastSpawnOptions()
 		return true
 	end
 
 	for _, player in Players:GetPlayers() do
-		assign(player)
+		if inMatch(player) then
+			assign(player)
+		end
 	end
 	rebalance()
 
-	if #Players:GetPlayers() < VERSUS.MinPlayersToStart then
+	if matchHeadcount() < VERSUS.MinPlayersToStart then
 		wanted = true
 		warnOnce(
 			"waiting",
@@ -1967,6 +2053,7 @@ function VersusService:_onPlayerAdded(player: Player)
 end
 
 function VersusService:_onPlayerRemoving(player: Player)
+	lastRoundWon[player] = nil
 	local slot = slots[player]
 	if slot then
 		self:_destroyGhost(slot)
@@ -2037,7 +2124,11 @@ function VersusService:start()
 	if round then
 		if round.phaseChanged then
 			serviceTrove:add(round.phaseChanged:connect(function(isBreather: boolean, index: number)
-				if active and isBreather then
+				--[[ Only inside a converted Versus round. `active` outlives a match
+				     by design, and this used to credit every breather of a
+				     Classic round to a Versus side, up to 14,000 points the next
+				     match opened with. ]]
+				if active and converted and isBreather and round:getMode() == GameModeConfig.Modes.Versus then
 					creditWave(index)
 					broadcastSpawnOptions()
 				end
