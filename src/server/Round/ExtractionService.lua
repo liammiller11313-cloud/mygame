@@ -46,7 +46,9 @@ local GA = Attributes.Game
 local FLARE_COLOR = Color3.fromRGB(255, 70, 50)
 local SEARCHLIGHT_COLOR = Color3.fromRGB(235, 242, 255)
 local PILLAR_HEIGHT = 140
-local SEARCHLIGHT_HEIGHT = 60
+--[[ Low enough to reach the pad: Roblox clamps every Light's Range to 60
+     studs and the light is gone at its range, so a head 60 up lit nothing. ]]
+local SEARCHLIGHT_HEIGHT = 36
 
 local ExtractionService = {}
 
@@ -135,20 +137,30 @@ local function pickPad(): Vector3?
 		return nil
 	end
 	local inBand: { Vector3 } = {}
-	local farthest, farthestDistance = nil, -1
+	local nearest, nearestMiss = nil, math.huge
 	for _, part in pads do
 		local distance = (part.Position - centre).Magnitude
 		if distance >= CONFIG.MinDistance and distance <= CONFIG.MaxDistance then
 			table.insert(inBand, part.Position)
 		end
-		if distance > farthestDistance then
-			farthest, farthestDistance = part.Position, distance
+		local miss = math.abs(distance - math.clamp(distance, CONFIG.MinDistance, CONFIG.MaxDistance))
+		if miss < nearestMiss then
+			nearest, nearestMiss = part.Position, miss
 		end
 	end
 	if #inBand > 0 then
 		return inBand[random:NextInteger(1, #inBand)]
 	end
-	return farthest
+	--[[ None in the band: the pad that misses it by least, but not one so far
+	     off it that the run is either impossible in forty seconds or free. ]]
+	if nearest and nearestMiss <= CONFIG.MinDistance * 0.5 then
+		return nearest
+	end
+	warnOnce(
+		"band",
+		"no supply-drop pad on this map is a fair run from where the team stood; no extraction this round"
+	)
+	return nil
 end
 
 --[[ An invisible anchored holder for lights and effects. Never collides, never
@@ -236,21 +248,28 @@ local function dropSearchlight(pad: Vector3)
 		return
 	end
 	local head = holder("Searchlight", pad + Vector3.new(0, SEARCHLIGHT_HEIGHT, 0), folder)
-	head.CFrame = CFrame.lookAt(head.Position, pad)
+	-- Straight down, with an up vector that is not parallel to it.
+	head.CFrame = CFrame.lookAt(head.Position, pad, Vector3.zAxis)
 	local spot = Instance.new("SpotLight")
 	spot.Face = Enum.NormalId.Front
 	spot.Color = SEARCHLIGHT_COLOR
-	spot.Angle = 28
-	spot.Range = SEARCHLIGHT_HEIGHT + 20
+	-- Wide enough that the lit circle covers the extraction radius: a half
+	-- angle of atan(14 / 36) is about 21 degrees.
+	spot.Angle = 45
+	spot.Range = 60
 	spot.Brightness = 6
 	spot.Shadows = false
 	spot.Parent = head
 
 	local from = Instance.new("Attachment")
 	from.Parent = head
+	--[[ Parented BEFORE the world position is set. An attachment with no parent
+	     stores a world position as its local one, and the beam then ended the
+	     pad's coordinates away in the head's rotated space, hundreds of studs
+	     underground. ]]
 	local to = Instance.new("Attachment")
-	to.WorldPosition = pad + Vector3.new(0, 0.5, 0)
 	to.Parent = head
+	to.WorldPosition = pad + Vector3.new(0, 0.5, 0)
 	beam(from, to, SEARCHLIGHT_COLOR, 3, CONFIG.Radius * 2)
 end
 
@@ -395,6 +414,16 @@ function ExtractionService:start()
 	if maps and maps.mapChanged then
 		serviceTrove:add(maps.mapChanged:connect(reset))
 	end
+
+	--[[ And whenever the server goes back to the lobby. A server that emptied
+	     during the final forty seconds returns there without a roundEnded, and
+	     the flare's pillar stood in the lobby and through the next prep. The
+	     payout has long since read who got out by the time this fires. ]]
+	serviceTrove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), function()
+		if Workspace:GetAttribute(GA.RoundState) == Enums.RoundState.Lobby then
+			reset()
+		end
+	end)
 
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
 		state.extracted[player] = nil
