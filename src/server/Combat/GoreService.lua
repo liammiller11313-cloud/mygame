@@ -381,7 +381,7 @@ end
 --[[ Walks a rig ONCE and returns its parts and its motors keyed by the part they
      hold on. Every path in this file that needs both would otherwise pay for two
      or three separate GetDescendants passes on every single death. ]]
-local function collectRig(model: Model): ({ BasePart }, { [string]: Motor6D })
+local function collectRig(model: Model): ({ BasePart }, { [string]: Motor6D }, { [Motor6D]: BasePart })
 	local parts: { BasePart } = {}
 	local motors: { [string]: Motor6D } = {}
 	for _, descendant in model:GetDescendants() do
@@ -395,11 +395,12 @@ local function collectRig(model: Model): ({ BasePart }, { [string]: Motor6D })
 	     for the three wirings that appear in real models and disagree. Reading
 	     Part1 filed both shoulders of a backwards rig under "Torso" and dropped
 	     one of them outright: arms that never ragdolled and never came off. ]]
-	for motor, child in RigUtil.mapMotorChildren(model) do
+	local children = RigUtil.mapMotorChildren(model)
+	for motor, child in children do
 		motors[child.Name] = motor
 	end
 
-	return parts, motors
+	return parts, motors, children
 end
 
 local GoreService = {}
@@ -654,11 +655,20 @@ function GoreService:processKill(model: Model, ctx, result)
 	-- independently force-sets Gib for every explosive kill as a backstop. That
 	-- would beat InfectedConfig.dismemberable, so the rule is re-checked on the
 	-- way in: whoever names the level, a body that cannot come apart does not.
+	--[[ Each level against its OWN flag, the way evaluate reads them. One test
+	     on `dismemberable` used to cover both, so the Boomer and the Bacteria
+	     Monster (dismemberable false, gibbable true) had every burst turned
+	     back into a plain fall here, after evaluate had decided they popped. ]]
 	local kind = model:GetAttribute(Attributes.Infected.Kind)
 	local archetype = InfectedConfig.get(kind or "")
-	if archetype and not archetype.dismemberable and level ~= LEVEL.Incinerate then
-		level = LEVEL.None
-		severed = nil
+	if archetype and level ~= LEVEL.Incinerate then
+		if level == LEVEL.Gib and archetype.gibbable == false then
+			level = LEVEL.None
+			severed = nil
+		elseif level == LEVEL.Dismember and archetype.dismemberable ~= true then
+			level = LEVEL.None
+			severed = nil
+		end
 	end
 
 	-- RigUtil.isAlive gates on this attribute, so a body that reaches here
@@ -795,7 +805,7 @@ function GoreService:ragdoll(model: Model, impulse: Vector3?, region: string?, l
 	end
 	self._ragdolled[model] = true
 
-	local parts, motors = collectRig(model)
+	local parts, motors, children = collectRig(model)
 	-- Mass is read BEFORE makeDebris, which marks parts massless. A Common and a
 	-- Charger have to answer the same shot differently, and this is the number
 	-- that makes them.
@@ -830,7 +840,10 @@ function GoreService:ragdoll(model: Model, impulse: Vector3?, region: string?, l
 		if ROOT_JOINTS[motor.Name] then
 			continue
 		end
-		local constraint = self:_replaceMotor(motor)
+		--[[ The limb end handed in from the walk collectRig already did. Asked
+		     per motor, it was a fresh walk of the whole rig for every joint of
+		     every body that died. ]]
+		local constraint = self:_replaceMotor(motor, children[motor])
 		if constraint then
 			joints[partName] = constraint
 		end
@@ -1043,14 +1056,14 @@ local function childOf(motor: Motor6D): BasePart?
 	return RigUtil.motorChild(motor)
 end
 
-function GoreService:_replaceMotor(motor: Motor6D): BallSocketConstraint?
+function GoreService:_replaceMotor(motor: Motor6D, knownChild: BasePart?): BallSocketConstraint?
 	local part0, part1 = motor.Part0, motor.Part1
 	if not part0 or not part1 then
 		return nil
 	end
 	--[[ Which end the limb is on, for the socket's parent below. The constraint
 	     itself is symmetric and works either way; where it LIVES is not. ]]
-	local child = childOf(motor) or part1
+	local child = knownChild or childOf(motor) or part1
 
 	local a0 = Instance.new("Attachment")
 	a0.Name = "FL_RagdollA0"
@@ -1513,6 +1526,20 @@ function GoreService:gib(model: Model, origin: Vector3, direction: Vector3, atta
 		part.CanCollide = false
 		part.CanQuery = false
 		part.CanTouch = false
+	end
+	--[[ And everything else that draws. collectRig leaves out accessories on
+	     purpose, and a Decal renders on a part that is invisible, so a burst
+	     body left its helmet, armour and face hanging in the air until the
+	     sweep took the model. ]]
+	for _, descendant in model:GetDescendants() do
+		if descendant:IsA("BasePart") then
+			descendant.Transparency = 1
+			descendant.CanCollide = false
+			descendant.CanQuery = false
+			descendant.CanTouch = false
+		elseif descendant:IsA("Decal") or descendant:IsA("Texture") then
+			descendant.Transparency = 1
+		end
 	end
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	if humanoid then

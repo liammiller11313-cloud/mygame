@@ -1678,10 +1678,17 @@ end
 
 --[[ Sum of every body part's mass, for impulse maths that should feel the same
      on a Common and a Tank rather than launching the light one into orbit. ]]
+--[[ The body's own mass: the sum of each part's mass. Not AssemblyMass, which is
+     the mass of the whole assembly a part belongs to, so on a rig whose joints
+     still hold every part reports the full body and the sum came out the body
+     times its part count. Ragdoll knockback divides by this, and corpses barely
+     moved. ]]
 function RigUtil.getMass(model: Model): number
 	local total = 0
 	for _, part in RigUtil.getBodyParts(model) do
-		total += part.AssemblyMass
+		if not part.Massless then
+			total += part:GetMass()
+		end
 	end
 	return math.max(total, 0.01)
 end
