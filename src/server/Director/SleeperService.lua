@@ -624,6 +624,17 @@ function SleeperService:start()
 	serviceTrove:connect(Workspace:GetAttributeChangedSignal(GA.EventId), onEvent)
 
 	serviceTrove:connect(RunService.Heartbeat, function(dt: number)
+		--[[ A paused game stands the horde down, and its sleepers' patience
+		     with it: every give-up timer is pushed back by the time paused, so
+		     nothing wakes into a pause or the moment one ends. ]]
+		local infected = Registry.find("InfectedService")
+		if infected and typeof(infected.isPaused) == "function" and infected:isPaused() then
+			for _, nest in nests do
+				nest.wakeAt += dt
+			end
+			return
+		end
+
 		scanAccumulator += dt
 		if scanAccumulator < CONFIG.ScanInterval then
 			return
