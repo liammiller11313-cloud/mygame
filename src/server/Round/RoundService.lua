@@ -1058,7 +1058,10 @@ function RoundService:startRound(requestedMode: string?)
 	if survivors then
 		local expected = {}
 		for _, player in Players:GetPlayers() do
-			if player:GetAttribute(Attributes.Player.LeftMatch) ~= true then
+			--[[ Parent re-checked per player: each spawnSurvivor yields inside
+			     LoadCharacter, and the snapshot above still holds anybody who
+			     left while an earlier spawn was running. ]]
+			if player.Parent == Players and player:GetAttribute(Attributes.Player.LeftMatch) ~= true then
 				survivors:spawnSurvivor(player)
 				table.insert(expected, player)
 			end

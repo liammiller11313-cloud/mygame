@@ -60,15 +60,26 @@ local serviceTrove = Trove.new()
 	this is the backstop for one that does not.
 ]]
 local EDIT_COOLDOWN = 0.25
-local lastEditAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+local lastEditAt: { [Player]: { [string]: number } } = setmetatable({}, { __mode = "k" }) :: any
 
-local function throttled(player: Player): boolean
+--[[ One clock per remote, so one kind of edit cannot swallow another. With a
+     single shared clock, renaming a loadout and pressing SET ACTIVE in one
+     motion lost the activation: the name box commits on FocusLost, which
+     fires on the mouse-down, and the button's Activated a tenth of a second
+     later landed inside the cooldown and was dropped, while the client had
+     already drawn the new loadout as active. ]]
+local function throttled(player: Player, key: string): boolean
+	local perPlayer = lastEditAt[player]
+	if not perPlayer then
+		perPlayer = {}
+		lastEditAt[player] = perPlayer
+	end
 	local now = os.clock()
-	local last = lastEditAt[player]
+	local last = perPlayer[key]
 	if last and now - last < EDIT_COOLDOWN then
 		return true
 	end
-	lastEditAt[player] = now
+	perPlayer[key] = now
 	return false
 end
 
@@ -209,7 +220,7 @@ function LoadoutService:start()
 	end
 
 	serviceTrove:connect(Remotes.Event.SetLoadout.OnServerEvent, function(player, payload)
-		if typeof(payload) ~= "table" or throttled(player) then
+		if typeof(payload) ~= "table" or throttled(player, "loadout") then
 			return
 		end
 		if self:setLoadout(player, payload.index, payload.slots) then
@@ -227,7 +238,7 @@ function LoadoutService:start()
 	     character. It does NOT reapply — a name is not something a survivor is
 	     holding. ]]
 	serviceTrove:connect(Remotes.Event.SetLoadoutName.OnServerEvent, function(player, payload)
-		if typeof(payload) ~= "table" or throttled(player) then
+		if typeof(payload) ~= "table" or throttled(player, "name") then
 			return
 		end
 		local store = Registry.find("ProfileService")
@@ -237,7 +248,7 @@ function LoadoutService:start()
 	end)
 
 	serviceTrove:connect(Remotes.Event.SetActiveLoadout.OnServerEvent, function(player, index)
-		if throttled(player) then
+		if throttled(player, "active") then
 			return
 		end
 		self:setActive(player, index)

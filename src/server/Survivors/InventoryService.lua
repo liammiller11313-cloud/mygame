@@ -122,6 +122,24 @@ InventoryService.wiped = Signal.new()
 local records: { [Player]: any } = {}
 local serviceTrove = Trove.new()
 
+--[[ Every pickup dropWeapon has put on the floor that is still there. Nothing
+     else owns them: they sit in Workspace rather than inside the map, so an
+     unload never reached them, and no round reset knew they existed. A map
+     replayed round after round kept every gun, kit and bottle anybody had ever
+     swapped away, while its own spots refilled on top of them, so items
+     multiplied; after a map change they floated where the old map had been.
+     sweepDrops clears them when a round starts and when the map changes. ]]
+local drops: { [Instance]: boolean } = {}
+
+local function sweepDrops()
+	for model in drops do
+		if model.Parent then
+			model:Destroy()
+		end
+	end
+	table.clear(drops)
+end
+
 --[[ `exclude` is the player who has already heard this one locally. See the
      note on leaving a listener out in AudioService: the reloading player's own
      client plays every reload cue flat and immediately on the frame they press
@@ -613,6 +631,12 @@ function InventoryService:useItem(player: Player, slot: string): boolean
 		if record.use then
 			return false
 		end
+		--[[ Refused before the five-second channel, not after it: at full
+		     health with a clean ledger the kit would heal nothing. ]]
+		if survivors and not survivors:wantsMedkit(player) then
+			Remotes.Event.Notice:FireClient(player, { text = "ALREADY AT FULL HEALTH", tone = "Warn" })
+			return false
+		end
 		local multiplier = survivors and survivors:getUseSpeedMultiplier(player) or 1
 		local duration = S.MedkitUseTime / multiplier
 		self:_endReload(record)
@@ -793,7 +817,8 @@ function InventoryService:dropWeapon(player: Player, slot: string): Model?
 	if root then
 		model:PivotTo(root.CFrame * CFrame.new(0, DROP_UP, -DROP_FORWARD))
 	end
-	model.Parent = workspace
+	model.Parent = Workspace
+	drops[model] = true
 
 	self:_clearSlot(record, slot)
 	return model
@@ -856,6 +881,7 @@ function InventoryService:pickup(player: Player, model: Instance): boolean
 	-- came from has to be able to read the model.
 	self.pickedUp:fire(player, slot, itemId, model)
 
+	drops[model] = nil
 	model:Destroy()
 	playAt(AudioConfig.UI.Pickup, rootOf(player))
 	return true
@@ -1132,6 +1158,22 @@ function InventoryService:start()
 	serviceTrove:add(survivors.died:connect(function(player)
 		self:clearAll(player)
 	end))
+
+	--[[ A new round starts on a clean floor. Starting, not wave 1: prep is where
+	     a team finds its guns, so a pistol swapped away during prep has to still
+	     be lying there when the first wave arrives. ]]
+	local lastRoundState = Workspace:GetAttribute(Attributes.Game.RoundState)
+	serviceTrove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
+		local state = Workspace:GetAttribute(Attributes.Game.RoundState)
+		if state == Enums.RoundState.Starting and lastRoundState ~= Enums.RoundState.Starting then
+			sweepDrops()
+		end
+		lastRoundState = state
+	end)
+	local maps = Registry.find("MapService")
+	if maps and maps.mapChanged then
+		serviceTrove:add(maps.mapChanged:connect(sweepDrops))
+	end
 
 	serviceTrove:connect(Remotes.Event.SwitchSlot.OnServerEvent, function(player, slot)
 		local record = records[player]

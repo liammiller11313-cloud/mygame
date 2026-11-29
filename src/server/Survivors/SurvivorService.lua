@@ -397,6 +397,15 @@ function SurvivorService:_ensureRecord(player: Player)
 	if record then
 		return record
 	end
+	--[[ Never for somebody who has already left. PlayerRemoving has torn their
+	     record down and will not fire again, so one built now is never removed.
+	     RoundService's round-start loop yields once per player inside
+	     LoadCharacter, so a player who leaves mid-loop used to be spawned anyway:
+	     a permanent Healthy survivor nobody controls, counted as alive by the
+	     wipe check for the rest of the server's life, so a dead team never lost. ]]
+	if player.Parent ~= Players then
+		return nil
+	end
 
 	record = {
 		player = player,
@@ -1160,6 +1169,9 @@ end
 
 function SurvivorService:_onCharacterAdded(player: Player, character: Model)
 	local record = self:_ensureRecord(player)
+	if not record then
+		return
+	end
 	self:_setBreathing(record, false)
 	record.charTrove:clean()
 	--[[ Dropped with the character it belonged to. The closure captures that
@@ -1345,6 +1357,9 @@ end
 ]]
 function SurvivorService:spawnSurvivor(player: Player)
 	local record = self:_ensureRecord(player)
+	if not record then
+		return
+	end
 
 	self:_cancelInteraction(record)
 	self:_cancelHelp(record)
@@ -1391,13 +1406,19 @@ function SurvivorService:spawnSurvivor(player: Player)
 	self:_setState(record, STATE.Healthy)
 	self:_publish(record)
 	self:_publishProgress(record, 0)
-	loadCharacter(player)
+	-- LoadCharacter throws on a player who has left, and nothing above yields.
+	if player.Parent == Players then
+		loadCharacter(player)
+	end
 end
 
 --[[ Where the next LoadCharacter should put this player. Set by whatever owns
      the level, since this service knows nothing about geometry. ]]
 function SurvivorService:setSpawnCFrame(player: Player, cframe: CFrame)
-	self:_ensureRecord(player).spawnCFrame = cframe
+	local record = self:_ensureRecord(player)
+	if record then
+		record.spawnCFrame = cframe
+	end
 end
 
 function SurvivorService:setReady(player: Player, ready: boolean)
@@ -1885,15 +1906,31 @@ function SurvivorService:isBiled(player: Player): boolean
 	return until_ > workspace:GetServerTimeNow()
 end
 
-function SurvivorService:applyMedkitHeal(player: Player): boolean
+--[[ Whether a medkit would do anything for this survivor: missing PERMANENT
+     health, or a down on the ledger, or black and white. Permanent rather than
+     effective, because a medkit turns temp health into the real thing — 40
+     permanent plus 60 temp reads full and is not. A kit used on somebody who
+     needs none of it used to be spent for nothing. ]]
+function SurvivorService:wantsMedkit(player: Player): boolean
 	local record = records[player]
 	if not record or not self:_isUpright(record) then
+		return false
+	end
+	return record.health < S.MaxHealth or record.incapCount > 0 or record.blackAndWhite == true
+end
+
+function SurvivorService:applyMedkitHeal(player: Player): boolean
+	local record = records[player]
+	if not record or not self:wantsMedkit(player) then
 		return false
 	end
 
 	local cap = S.MaxHealth
 	local missing = math.max(cap - record.health, 0)
 	record.health = math.min(record.health + missing * S.MedkitHealPercent, cap)
+	--[[ Total is capped, here as in heal(). Without this, 20 permanent plus 50
+	     temp from pills became 84 plus 50 after the kit: 134 health. ]]
+	record.tempHealth = math.min(record.tempHealth, math.max(cap - record.health, 0))
 
 	record.incapCount = 0
 	record.blackAndWhite = false
@@ -2059,14 +2096,26 @@ function SurvivorService:revive(player: Player, rescuer: Player?)
 		return
 	end
 
-	record.health = 0
-	record.tempHealth = 0
+	local fromLedge = record.state == STATE.LedgeHanging
 	record.incapHealth = 0
 	record.ledgeRemaining = 0
-	-- Revive health drains at the standard white-health rate; it is a loan.
-	record.tempDecay = S.PillDecayPerSecond
-	self:_setState(record, STATE.Hurt)
-	self:heal(player, S.ReviveHealth, true)
+	if fromLedge then
+		--[[ A pull-up is not a down. ledgeHang leaves health and temp health
+		     alone because the hang drains its own pool, and letting go is what
+		     costs a life; being pulled up in time is the good ending. This used
+		     to share the incap path below and stood the survivor up on 30
+		     decaying temp health whatever they had grabbed the lip with. The
+		     state is put back to upright here, and _refreshUprightState below
+		     decides Healthy or Hurt from the health they kept. ]]
+		self:_setState(record, STATE.Healthy)
+	else
+		record.health = 0
+		record.tempHealth = 0
+		-- Revive health drains at the standard white-health rate; it is a loan.
+		record.tempDecay = S.PillDecayPerSecond
+		self:_setState(record, STATE.Hurt)
+		self:heal(player, S.ReviveHealth, true)
+	end
 
 	local inventory = Registry.find("InventoryService")
 	if inventory then
@@ -2277,7 +2326,7 @@ end
 
 --[[ Closet rescue. Everyone who died is queued in the order they fell; opening a
      closet brings back whoever has been waiting longest. ]]
-function SurvivorService:rescueFromCloset(closet: Instance): Player?
+function SurvivorService:rescueFromCloset(closet: Instance, near: BasePart?): Player?
 	if not GameConfig.RespawnClosetsEnabled then
 		return nil
 	end
@@ -2286,11 +2335,27 @@ function SurvivorService:rescueFromCloset(closet: Instance): Player?
 		return nil
 	end
 
+	--[[ The closet MODEL's pivot, which is where its builder put the way out.
+	     The interaction usually names a part instead: PlaceholderFactory tags
+	     the door as well as the model, and the prompt picks the first tagged
+	     thing under the crosshair, which is the door. Its CFrame is the middle
+	     of a solid slab, so the survivor used to be built inside the door and
+	     shoved out of it by the physics, or sealed into the closet behind it.
+	     A tagged part with no tagged model above it has no way out to read, so
+	     the survivor comes back beside whoever opened it. ]]
 	local cframe
-	if closet:IsA("Model") then
+	local model: Instance? = closet
+	while model and not (model:IsA("Model") and CollectionService:HasTag(model, CLOSET_TAG)) do
+		model = model.Parent
+	end
+	if model and model:IsA("Model") then
+		cframe = model:GetPivot()
+	elseif closet:IsA("Model") then
 		cframe = closet:GetPivot()
+	elseif near then
+		cframe = near.CFrame * CFrame.new(3, 0, 0)
 	elseif closet:IsA("BasePart") then
-		cframe = closet.CFrame
+		cframe = closet.CFrame + Vector3.new(0, closet.Size.Y * 0.5 + 3, 0)
 	end
 
 	self:_releaseBody(player)
@@ -2334,7 +2399,7 @@ end
 ]]
 function SurvivorService:_respawn(player: Player, cframe: CFrame?, health: number)
 	local record = self:_ensureRecord(player)
-	if record.eliminated then
+	if not record or record.eliminated then
 		return
 	end
 	--[[ Belt to leaveRound's braces. This function's header calls itself the one
@@ -2385,7 +2450,9 @@ function SurvivorService:_respawn(player: Player, cframe: CFrame?, health: numbe
 	self:_setState(record, STATE.Healthy)
 	self:_publish(record)
 	task.spawn(function()
-		loadCharacter(player)
+		if player.Parent == Players then
+			loadCharacter(player)
+		end
 	end)
 end
 
@@ -2626,9 +2693,12 @@ function SurvivorService:_completeInteraction(record)
 			self:revive(targetPlayer, player)
 		end
 	elseif kind == INTERACT.HealAlly then
+		--[[ Asked before the kit is spent: the target can go down, or be healed
+		     by somebody else, during the hold. ]]
 		if
 			targetPlayer
 			and inventory
+			and self:wantsMedkit(targetPlayer)
 			and inventory:consumeSlot(player, Enums.Slot.Health, Enums.HealthItem.Medkit)
 		then
 			self:applyMedkitHeal(targetPlayer)
@@ -2645,8 +2715,9 @@ function SurvivorService:_completeInteraction(record)
 			end)
 		end
 	elseif kind == INTERACT.Rescue then
+		local near = record.root
 		task.spawn(function()
-			self:rescueFromCloset(target)
+			self:rescueFromCloset(target, near)
 		end)
 	elseif kind == INTERACT.Resupply then
 		local crates = Registry.find("AmmoCrateService")
@@ -2958,6 +3029,14 @@ function SurvivorService:start()
 	     samples — so what is being decided here is audible to everybody near
 	     you, not just to _computeWalkSpeed on this side. ]]
 	serviceTrove:connect(Remotes.Event.SetSprintState.OnServerEvent, function(player, wanted)
+		--[[ The same asymmetric throttle as crouch: presses are rate limited and
+		     a release never is. Sprint feeds WalkSpeed and the replicated
+		     IsSprinting attribute every Heartbeat, so a client alternating this
+		     faster than the frame rate made the server broadcast both changes to
+		     everybody, every frame. ]]
+		if wanted == true and not stateRequestAllowed(player, "sprint", STATE_REMOTE_COOLDOWN) then
+			return
+		end
 		local record = records[player]
 		if not record then
 			return
