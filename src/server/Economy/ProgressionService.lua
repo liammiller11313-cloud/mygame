@@ -384,7 +384,14 @@ local function onRoundEnded(outcome: string)
 		     count against the day it ends in, and the counters it is about to
 		     write have to be the right day's counters. ]]
 		rollDay(player)
-		awardRound(player, rows[player.Name], waveReached, wonFor(player, victory))
+		--[[ Spawned, one thread per player. awardRound ends in a flush, which is
+		     an UpdateAsync round trip, and every profile write it makes happens
+		     before that first yield. Awarded in a plain loop, the second to
+		     fourth players waited behind the first one's DataStore call, and
+		     one who closed the game on the scoreboard in those seconds was
+		     released and saved WITHOUT the round: which player lost their XP,
+		     quests and Scrip depended only on their place in GetPlayers. ]]
+		task.spawn(awardRound, player, rows[player.Name], waveReached, wonFor(player, victory))
 	end
 
 	table.clear(present)
@@ -487,9 +494,14 @@ local function onSetWorn(player: Player, kind: any, id: any)
 	if #id > 32 then
 		return
 	end
-	if profiles:setWorn(player, kind, id) then
-		profiles:flush(player)
-	end
+	--[[ No flush. setWorn marks the profile dirty, so the autosave and the
+	     release on leave both write it, and a callsign is not worth more than
+	     that. Flushing here made every accepted toggle an UpdateAsync, and the
+	     0.35 s throttle still allowed about 170 a minute per client, which is
+	     more than a full server's whole DataStore write budget. One client
+	     flipping a callsign on and off could make every other player's
+	     purchases, round-end saves and lock heartbeats fail. ]]
+	profiles:setWorn(player, kind, id)
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────

@@ -58,6 +58,7 @@
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
+local UserService = game:GetService("UserService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -134,20 +135,51 @@ local function storeFor(board: any): OrderedDataStore?
 	return store
 end
 
---[[ A UserId's display name, cached for the life of the server. Falls back to
+--[[ How many ids GetUserInfosByUserIdsAsync accepts in one request. ]]
+local USER_INFO_BATCH = 200
+
+--[[
+	Display names for every id on a page, in one request rather than one each.
+
+	This used to call GetNameFromUserIdAsync per row: up to a hundred yielding
+	web requests in a row before the first page of a board could be sent, so
+	everybody waiting on it read LOADING for many seconds. It also cached a
+	failed lookup's fallback forever, so a row that missed during a rate-limit
+	burst said "USER 123" for the rest of the server's life, and it returned
+	the username where this promised the display name. Names that resolve are
+	cached; ones that do not are asked for again on the next fetch.
+]]
+local function resolveNames(userIds: { number })
+	local missing: { number } = {}
+	for _, userId in userIds do
+		if names[userId] == nil then
+			table.insert(missing, userId)
+		end
+	end
+	for first = 1, #missing, USER_INFO_BATCH do
+		local batch = table.move(missing, first, math.min(first + USER_INFO_BATCH - 1, #missing), 1, {})
+		local ok, infos = pcall(UserService.GetUserInfosByUserIdsAsync, UserService, batch)
+		if ok and typeof(infos) == "table" then
+			for _, info in infos do
+				local userId = tonumber(info.Id)
+				local display = if typeof(info.DisplayName) == "string" and info.DisplayName ~= ""
+					then info.DisplayName
+					else info.Username
+				if userId and typeof(display) == "string" and display ~= "" then
+					names[userId] = display
+				end
+			end
+		else
+			warnOnce("names", "could not look up leaderboard names: " .. tostring(infos))
+		end
+	end
+end
+
+--[[ A UserId's display name, from the cache resolveNames fills. Falls back to
      the id itself, which is ugly and true — a row with no name at all reads as a
      bug, and the player it belongs to would rather be a number than absent. ]]
 local function nameFor(userId: number): string
-	local cached = names[userId]
-	if cached then
-		return cached
-	end
-	local ok, name = pcall(function()
-		return Players:GetNameFromUserIdAsync(userId)
-	end)
-	local resolved = if ok and typeof(name) == "string" and name ~= "" then name else ("USER " .. userId)
-	names[userId] = resolved
-	return resolved
+	return names[userId] or ("USER " .. userId)
 end
 
 -- ── publishing ──────────────────────────────────────────────────────────────
@@ -315,6 +347,15 @@ local function fetch(board: any)
 		pages[board.id] = { rows = {}, at = os.clock(), ok = false, reason = "UNAVAILABLE" }
 		return
 	end
+
+	local userIds: { number } = {}
+	for _, entry in result do
+		local userId = tonumber(entry.key)
+		if userId then
+			table.insert(userIds, userId)
+		end
+	end
+	resolveNames(userIds)
 
 	local rows = {}
 	for index, entry in result do

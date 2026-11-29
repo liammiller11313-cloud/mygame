@@ -71,6 +71,7 @@
 ]]
 
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -232,6 +233,13 @@ export type Profile = {
 	--[[ Not persisted. Set by anything that changes the profile; cleared by a
 	     successful save, so a quiet session costs no DataStore writes at all. ]]
 	dirty: boolean,
+	--[[ Not persisted. The token acquire stamped into the stored lock. Every
+	     write checks the lock still carries it, which is what makes "this
+	     session may write" a fact rather than a guess. See saveProfile. ]]
+	session: string?,
+	--[[ Not persisted. Set the moment a release begins. A release is final: no
+	     later write from this session may land after it. ]]
+	released: boolean?,
 }
 
 local serviceTrove = Trove.new()
@@ -906,6 +914,10 @@ local function acquire(player: Player): Profile?
 	     validation pass twice on every join for no reason, and it would hide the
 	     fact that these are the same object. ]]
 	local acquired: Profile? = nil
+	--[[ One per acquire, so two sessions on the SAME server (a player who
+	     leaves and rejoins before the first release lands) still tell their
+	     locks apart. JobId alone cannot. ]]
+	local session = HttpService:GenerateGUID(false)
 
 	local ok = update(key, function(old)
 		if not lockIsFree(old and old.lock) then
@@ -914,8 +926,9 @@ local function acquire(player: Player): Profile?
 			return nil
 		end
 		refused = false
-		acquired = migrate(old)
-		return serialise(acquired :: Profile, { jobId = JOB_ID, at = os.time() })
+		acquired = migrate(old);
+		(acquired :: Profile).session = session
+		return serialise(acquired :: Profile, { jobId = JOB_ID, session = session, at = os.time() })
 	end)
 
 	if not ok or refused then
@@ -923,6 +936,10 @@ local function acquire(player: Player): Profile?
 	end
 	return acquired
 end
+
+--[[ Declared ahead of loadProfile, which has to give a lock back when the
+     player left mid-load, and defined below with the rest of saving. ]]
+local saveProfile: (player: Player, profile: Profile, release: boolean, heartbeat: boolean?) -> boolean
 
 local function loadProfile(player: Player)
 	if profiles[player] or loading[player] then
@@ -949,6 +966,16 @@ local function loadProfile(player: Player)
 
 		loading[player] = nil
 		if not player.Parent then
+			--[[ They left while acquire was in flight. That write took the lock,
+			     and releaseProfile found nothing to release because the profile
+			     was not in `profiles` yet, so without this the lock stayed fresh
+			     for LOCK_TTL. The player's next server, very often the one
+			     matchmaking had just teleported them to, waited out
+			     LOAD_TIMEOUT and gave them a blank profile that never saves. ]]
+			if profile then
+				profile.released = true
+				saveProfile(player, profile, true)
+			end
 			return
 		end
 
@@ -991,7 +1018,7 @@ end
 	belongs to another server — which means ours went stale and somebody else
 	took it, and whatever they have is newer than whatever we have.
 ]]
-local function saveProfile(player: Player, profile: Profile, release: boolean, heartbeat: boolean?): boolean
+function saveProfile(player: Player, profile: Profile, release: boolean, heartbeat: boolean?): boolean
 	if profile.degraded or not storeAvailable then
 		return false
 	end
@@ -1011,23 +1038,43 @@ local function saveProfile(player: Player, profile: Profile, release: boolean, h
 	end
 
 	local lostLock = false
+	local superseded = false
 	local ok = update(keyFor(player), function(old)
+		--[[ Asked inside the transform, because update() retries it: a flush
+		     that started before the player left can still be retrying after
+		     their release has landed, and it must not write then. Before this,
+		     the late retry found no lock, took that as permission, and stamped a
+		     fresh one that nobody would ever release. ]]
+		if profile.released and not release then
+			superseded = true
+			return nil
+		end
+		--[[ The stored lock must be THIS session's, not merely "not somebody
+		     else's fresh one". The old test let three things through: a write
+		     after our own release (no lock), a write after another server stole
+		     an expired lock and then released it (no lock, newer data under it),
+		     and a write from an earlier session of the same player on this same
+		     server (same JobId). All three put an older copy over a newer one. ]]
 		local lock = old and old.lock
-		if typeof(lock) == "table" and lock.jobId ~= JOB_ID and not lockIsFree(lock) then
-			--[[ Another server holds a fresh lock on this key. Ours expired and
-			     was stolen, which means that session is authoritative now. Write
-			     nothing: our copy is the stale one. ]]
+		if typeof(lock) ~= "table" or lock.session ~= profile.session then
 			lostLock = true
 			return nil
 		end
-		return serialise(profile, if release then nil else { jobId = JOB_ID, at = os.time() })
+		return serialise(
+			profile,
+			if release then nil else { jobId = JOB_ID, session = profile.session, at = os.time() }
+		)
 	end)
 
+	if superseded then
+		return false
+	end
 	if lostLock then
 		warnOnce(
 			"lostlock",
 			string.format(
-				"another server took the session lock for %s; this server stopped saving them",
+				"the session lock for %s no longer belongs to this server (another server took it, or it "
+					.. "was released); this server stopped saving them",
 				player.Name
 			)
 		)
@@ -1046,6 +1093,7 @@ local function releaseProfile(player: Player)
 	loading[player] = nil
 	dueAt[player] = nil
 	if profile then
+		profile.released = true
 		saveProfile(player, profile, true)
 	end
 end
@@ -1874,6 +1922,9 @@ function ProfileService:start()
 		local pending = 0
 		for player, profile in profiles do
 			pending += 1
+			--[[ Final, so the autosave loop, still running through these twenty
+			     seconds, cannot land a lock-refreshing write after the release. ]]
+			profile.released = true
 			task.spawn(function()
 				saveProfile(player, profile, true)
 				pending -= 1

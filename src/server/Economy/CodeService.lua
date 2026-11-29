@@ -79,6 +79,7 @@ local REASON = table.freeze({
 	Empty = "ENTER A CODE",
 	Busy = "SLOW DOWN",
 	Failed = "COULD NOT REDEEM — TRY AGAIN",
+	Offline = "SAVING IS DOWN RIGHT NOW — REJOIN, THEN TRY AGAIN",
 })
 
 type Attempts = { readyAt: number, wrong: number, lockedUntil: number }
@@ -225,6 +226,16 @@ local function onRedeem(player: Player, raw: any)
 	local profiles: any = Registry.find("ProfileService")
 	if not profiles or not profiles:isReady(player) then
 		answer(player, false, REASON.Failed)
+		return
+	end
+	--[[ Not into a profile that is never saved. isReady is true for a degraded
+	     one, loaded blank after a DataStore failure or a lock that would not
+	     free, so a code redeemed then was marked used and paid out, and both
+	     were gone on rejoin. For a code with a window, that was the player's
+	     only chance. Refused, the code is still theirs to use once the save
+	     works again. ]]
+	if profiles:isDegraded(player) then
+		answer(player, false, REASON.Offline)
 		return
 	end
 	if profiles:hasRedeemed(player, key) then
