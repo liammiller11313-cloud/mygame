@@ -420,10 +420,11 @@ DirectorConfig.Sleepers = table.freeze({
 	BlackoutGrace = 12,
 	RiseTime = 0.6, -- the telegraph between waking and moving
 	ScanInterval = 0.25, -- one wake check per nest, not per body
-	--[[ How recent a shot must be for this scan to have heard it. One scan
-	     interval and a margin: a shot older than that was fired somewhere else
-	     and the shooter has walked here since. ]]
-	ShotMemory = 0.4,
+	--[[ A woken sleeper is kept on a survivor for up to HuntFor seconds, until
+	     it is within HuntRelease of one and its own senses take over. A forced
+	     target alone lasts six seconds, and a nest can be 220 studs out. ]]
+	HuntFor = 30,
+	HuntRelease = 40,
 })
 
 return table.freeze(DirectorConfig)

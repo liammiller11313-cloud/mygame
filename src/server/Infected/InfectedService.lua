@@ -1674,7 +1674,9 @@ function InfectedService:lureCapped(
 		if called >= budget then
 			break
 		end
-		if record.dead or record.definition.isSpecial then
+		-- A sleeper cannot answer a call, and counting it would spend the cap
+		-- on bodies that stay where they are.
+		if record.dead or record.dormant or record.definition.isSpecial then
 			continue
 		end
 		local root = record.root
@@ -1690,7 +1692,9 @@ end
 function InfectedService:lure(position: Vector3, radius: number, duration: number)
 	local radiusSquared = radius * radius
 	for _, record in self._alive do
-		if record.dead or record.definition.isBoss then
+		-- Sleepers sleep through a pipe bomb's beeping; its blast is another
+		-- matter, and wakes the nest through the damage.
+		if record.dead or record.dormant or record.definition.isBoss then
 			continue
 		end
 		local root = record.root

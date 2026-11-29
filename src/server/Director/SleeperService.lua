@@ -83,14 +83,23 @@ local CENTRE_ATTEMPTS = 12
 --[[ Tries per sleeper at a scattered spot before the body is left out. ]]
 local SCATTER_TRIES = 3
 
+--[[ Sleepers built per frame, across every nest being laid: the ceiling the
+     Director's spawn queue keeps, MAX_SPAWNS_PER_TICK, for the same reason. ]]
+local SPAWNS_PER_FRAME = 2
+
 local SleeperService = {}
 
 local serviceTrove = Trove.new()
 local random = Random.new()
 
---[[ The nests asleep right now. Each is
-     { centre, bodies = { Model }, hurt = { [Model]: number }, laidAt, wakeAt, reason } ]]
+--[[ The nests asleep right now, or still being built. Each is
+     { centre, bodies = { Model }, hurt = { [Model]: number }, pending = { Vector3 }?,
+       reason, laidAt, wakeAt, darkUntil? } ]]
 local nests: { any } = {}
+
+--[[ Woken sleepers still on their way to the team: model -> when to stop
+     re-forcing its target. See wake. ]]
+local hunters: { [Model]: number } = {}
 
 local scanAccumulator = 0
 local lastEventId = ""
@@ -270,9 +279,13 @@ local function facing(from: Vector3): CFrame
 end
 
 --[[ Lays one nest, or returns nil when there is no legal place or no room for
-     one right now. `reason` is "wave" or "dark", for the trace line and for
-     how long the nest waits before it gives up. ]]
-local function layNest(reason: string): any?
+     one right now. `reason` is "wave", "dark" or "forced", for the trace line;
+     `darkFor` is how long the lights will be out, for a nest laid in the dark.
+
+     Only the SEARCH happens here. The bodies are built from `pending` a couple
+     per frame (see buildPending), the same ceiling the Director's spawn queue
+     keeps, so a Blackout that lays two nests is not twenty rigs in one frame. ]]
+local function layNest(reason: string, darkFor: number?): any?
 	if #nests >= CONFIG.MaxNests then
 		return nil
 	end
@@ -322,71 +335,103 @@ local function layNest(reason: string): any?
 		return nil
 	end
 
-	local nest = {
-		centre = centre,
-		bodies = {},
-		hurt = {},
-		laidAt = os.clock(),
-		wakeAt = os.clock() + CONFIG.GiveUpAfter,
-		reason = reason,
-	}
-
-	for index = 1, size do
-		local spot: Vector3? = if index == 1 then centre else nil
+	--[[ Every spot decided now, while the survey the centre's search built is
+	     still the team's current view: each scattered spot is settled onto the
+	     centre's floor and must be hidden too. A spot that fails all its tries
+	     is left out, so a nest in a tight corner is simply a smaller nest. ]]
+	local spots: { Vector3 } = { centre }
+	for _ = 2, size do
 		for _ = 1, SCATTER_TRIES do
-			if spot then
-				break
-			end
 			local bearing = random:NextNumber() * math.pi * 2
 			local spread = CONFIG.NestSpread * math.sqrt(random:NextNumber())
 			local scattered = centre + Vector3.new(math.cos(bearing) * spread, 0, math.sin(bearing) * spread)
-			spot = SpawnPlacement.settle(scattered, COMMON)
-		end
-		if not spot then
-			continue
-		end
-		local model = infected:spawn(COMMON, spot, facing(spot))
-		if model then
-			if infected:setDormant(model, true) then
-				table.insert(nest.bodies, model)
-				local humanoid = model:FindFirstChildOfClass("Humanoid")
-				nest.hurt[model] = if humanoid then humanoid.Health else 0
-			else
-				infected:despawn(model)
+			local spot = SpawnPlacement.settle(scattered, COMMON)
+			if spot and not SpawnPlacement.wouldBeSeen(spot, COMMON) then
+				table.insert(spots, spot)
+				break
 			end
 		end
 	end
 
 	--[[ A nest of one is not a nest; it is a Common standing still. Two is the
 	     least that reads as a group waking. ]]
-	if #nest.bodies < 2 then
-		for _, model in nest.bodies do
-			infected:despawn(model)
-		end
+	if #spots < 2 then
 		return nil
 	end
 
-	--[[ A nest laid in the dark waits for the lights. The event's own end stamp
-	     is server time, and the timer here is os.clock, so the wait is carried
-	     across as a duration. ]]
-	if reason == "dark" then
-		local endsAt = Attributes.get(Workspace, GA.EventEndsAt, 0)
-		local remaining = if typeof(endsAt) == "number" and endsAt > 0
-			then endsAt - Workspace:GetServerTimeNow()
-			else 0
-		nest.wakeAt = os.clock() + math.max(remaining + CONFIG.BlackoutGrace, CONFIG.GiveUpAfter)
-	end
-
+	local nest = {
+		centre = centre,
+		bodies = {},
+		hurt = {},
+		pending = spots,
+		reason = reason,
+		laidAt = os.clock(),
+		wakeAt = math.huge, -- set when the last body stands; see buildPending
+		--[[ A nest laid in the dark waits for the lights. The length comes from
+		     the event's own definition rather than its published end stamp,
+		     which is written after the id this was reacting to. ]]
+		darkUntil = if darkFor then os.clock() + darkFor else nil,
+	}
 	table.insert(nests, nest)
-	trace(
-		string.format(
-			"nest of %d laid (%s), %d studs from the team",
-			#nest.bodies,
-			reason,
-			math.floor(nearestDistance(centre, characters))
-		)
-	)
 	return nest
+end
+
+--[[ Builds the bodies of every nest still being laid, at most SPAWNS_PER_FRAME
+     a frame across all of them. A nest is scanned for waking only once it is
+     whole, and its give-up timer starts then. ]]
+local function buildPending()
+	local infected = Registry.find("InfectedService")
+	if not infected then
+		return
+	end
+	local budget = SPAWNS_PER_FRAME
+	for index = #nests, 1, -1 do
+		local nest = nests[index]
+		local pending = nest and nest.pending
+		if not pending then
+			continue
+		end
+		while budget > 0 and #pending > 0 do
+			budget -= 1
+			local spot = table.remove(pending, 1)
+			local model = infected:spawn(COMMON, spot, facing(spot))
+			if model then
+				if infected:setDormant(model, true) then
+					table.insert(nest.bodies, model)
+					local humanoid = model:FindFirstChildOfClass("Humanoid")
+					nest.hurt[model] = if humanoid then humanoid.Health else 0
+				else
+					infected:despawn(model)
+				end
+			end
+		end
+		if #pending > 0 then
+			return
+		end
+
+		nest.pending = nil
+		if #nest.bodies < 2 then
+			for _, model in nest.bodies do
+				infected:despawn(model)
+			end
+			table.remove(nests, index)
+			continue
+		end
+		local now = os.clock()
+		nest.laidAt = now
+		nest.wakeAt = now + CONFIG.GiveUpAfter
+		if nest.darkUntil then
+			nest.wakeAt = math.max(nest.darkUntil + CONFIG.BlackoutGrace, nest.wakeAt)
+		end
+		trace(
+			string.format(
+				"nest of %d laid (%s), %d studs from the team",
+				#nest.bodies,
+				nest.reason,
+				math.floor(nearestDistance(nest.centre, survivorCharacters()))
+			)
+		)
+	end
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -397,12 +442,22 @@ end
      facing its own nearest survivor, and RiseTime of nothing before it moves.
      The stagger is the telegraph: it holds the body still, refuses the swing
      a rising body would otherwise get for free, and hands back to the chase
-     the moment it ends. ]]
+     the moment it ends.
+
+     Then it HUNTS. A forced target lasts one loseInterestTime (six seconds for
+     a Common), and a nest is laid out of sight and up to 220 studs away, so a
+     nest that woke on its timer or on the lights used to lose interest a third
+     of the way there and stand idle where it was, counted as horde. Each woken
+     body is re-forced onto its target every scan until it is within
+     HuntRelease of a survivor, where the brain's own senses take over, or
+     HuntFor runs out. ]]
 local function wake(nest: any, why: string)
 	local index = table.find(nests, nest)
 	if index then
 		table.remove(nests, index)
 	end
+	-- Anything not yet built stays unbuilt: the nest is up.
+	nest.pending = nil
 
 	local infected = Registry.find("InfectedService")
 	if not infected then
@@ -412,6 +467,7 @@ local function wake(nest: any, why: string)
 	local audio = Registry.find("AudioService")
 	local shrieked = false
 	local woke = 0
+	local huntUntil = os.clock() + CONFIG.HuntFor
 
 	for _, model in nest.bodies do
 		if not model.Parent or not infected:isTracked(model) then
@@ -427,6 +483,7 @@ local function wake(nest: any, why: string)
 				brain:setTarget(target)
 			end
 			brain:stagger(CONFIG.RiseTime)
+			hunters[model] = huntUntil
 			if audio and not shrieked then
 				shrieked = true
 				audio:play("Infected", "CommonAlert", root)
@@ -457,11 +514,57 @@ end
      the round's to clear. ]]
 local function forgetAll()
 	table.clear(nests)
+	table.clear(hunters)
+end
+
+--[[ Keeps every recently woken sleeper on a survivor until it is close enough
+     to see or hear one for itself. Its current target is kept while it is
+     still in the fight, so a body is never flipped between two survivors. ]]
+local function refreshHunters(now: number)
+	if next(hunters) == nil then
+		return
+	end
+	local infected = Registry.find("InfectedService")
+	if not infected then
+		table.clear(hunters)
+		return
+	end
+	local characters = survivorCharacters()
+	local releaseSquared = CONFIG.HuntRelease * CONFIG.HuntRelease
+	for model, untilAt in hunters do
+		local brain = if model.Parent and infected:isTracked(model) then infected:getBrain(model) else nil
+		local root = RigUtil.getRoot(model)
+		if not brain or not root or now >= untilAt then
+			hunters[model] = nil
+			continue
+		end
+		local target = brain:getTarget()
+		local targetRoot = if target
+				and target.Parent
+				and RigUtil.isAlive(target)
+			then RigUtil.getRoot(target)
+			else nil
+		if not targetRoot or not table.find(characters, target) then
+			target = nearestCharacter(root.Position, characters)
+			targetRoot = if target then RigUtil.getRoot(target) else nil
+		end
+		if not target or not targetRoot then
+			hunters[model] = nil
+			continue
+		end
+		local delta = targetRoot.Position - root.Position
+		if delta:Dot(delta) <= releaseSquared then
+			hunters[model] = nil
+			continue
+		end
+		brain:setTarget(target)
+	end
 end
 
 --[[ Why this nest should wake now, or nil. Hurt first, because it is the
      cheapest and the one that must never be missed: a sleeper being shot at
-     while its neighbours doze is the bug this feature would be remembered for. ]]
+     while its neighbours doze is the bug this feature would be remembered for.
+     Gunfire is not here: it wakes a nest the moment the shot lands, in onShot. ]]
 local function wakeReason(nest: any, now: number, snapshot: any): string?
 	local infected = Registry.find("InfectedService")
 	local living = 0
@@ -486,22 +589,12 @@ local function wakeReason(nest: any, now: number, snapshot: any): string?
 	if not snapshot then
 		return nil
 	end
-	local hearingSquared = CONFIG.HearingRadius * CONFIG.HearingRadius
 	for index = 1, snapshot.count do
 		local entry = snapshot.entries[index]
 		if not entry or not entry.character or not entry.character.Parent then
 			continue
 		end
 		local position = entry.position
-
-		if
-			entry.noiseAt > 0
-			and now - entry.noiseAt <= CONFIG.ShotMemory
-			and (position - nest.centre).Magnitude ^ 2 <= hearingSquared
-		then
-			return "gunfire"
-		end
-
 		local crouching = entry.player ~= nil
 			and entry.player:GetAttribute(Attributes.Player.IsCrouching) == true
 		local reach = if crouching then CONFIG.CrouchContactRadius else CONFIG.ContactRadius
@@ -517,6 +610,8 @@ local function wakeReason(nest: any, now: number, snapshot: any): string?
 end
 
 local function scan()
+	local now = os.clock()
+	refreshHunters(now)
 	if #nests == 0 then
 		return
 	end
@@ -524,13 +619,40 @@ local function scan()
 	local snapshot = if infected and typeof(infected.getSurvivorSnapshot) == "function"
 		then infected:getSurvivorSnapshot()
 		else nil
-	local now = os.clock()
 	for index = #nests, 1, -1 do
 		local nest = nests[index]
-		if nest then
+		if nest and not nest.pending then
 			local why = wakeReason(nest, now, snapshot)
 			if why then
 				wake(nest, why)
+			end
+		end
+	end
+end
+
+--[[ A shot the server accepted, from BallisticsService.fired. The real shot
+     rather than the horde's noise ping, which is an ammo count going DOWN and
+     so also fires for a weapon swap: picking up the shotgun on the very shelf
+     a nest guards would have woken it. Melee is quiet, which is the other half
+     of sneaking. ]]
+local function onShot(shooter: Player, _weaponId: string, definition: any)
+	if #nests == 0 or typeof(shooter) ~= "Instance" then
+		return
+	end
+	if typeof(definition) == "table" and definition.fireMode == "Melee" then
+		return
+	end
+	local root = shooter.Character and RigUtil.getRoot(shooter.Character)
+	if not root then
+		return
+	end
+	local hearingSquared = CONFIG.HearingRadius * CONFIG.HearingRadius
+	for index = #nests, 1, -1 do
+		local nest = nests[index]
+		if nest and not nest.pending then
+			local delta = root.Position - nest.centre
+			if delta:Dot(delta) <= hearingSquared then
+				wake(nest, "gunfire")
 			end
 		end
 	end
@@ -572,9 +694,19 @@ local function onEvent()
 		end
 	end
 	if DARK_EVENTS[current] and roundAllowsNests() then
-		for _ = 1, CONFIG.MaxNests do
+		local definition = EventConfig.get(current)
+		local darkFor = if definition and typeof(definition.duration) == "number"
+			then definition.duration
+			else 0
+		--[[ One search per frame: each is up to six anchored placement
+		     searches, and two in the same frame is a hitch nobody needs. ]]
+		for slot = 1, CONFIG.MaxNests do
 			if random:NextNumber() < CONFIG.BlackoutChance then
-				layNest("dark")
+				task.delay((slot - 1) * 0.1, function()
+					if lastEventId == current and roundAllowsNests() then
+						layNest("dark", darkFor)
+					end
+				end)
 			end
 		end
 	end
@@ -623,6 +755,13 @@ function SleeperService:start()
 
 	serviceTrove:connect(Workspace:GetAttributeChangedSignal(GA.EventId), onEvent)
 
+	local ballistics = Registry.find("BallisticsService")
+	if ballistics and ballistics.fired then
+		serviceTrove:add(ballistics.fired:connect(onShot))
+	else
+		warnOnce("noballistics", "BallisticsService.fired is missing; gunfire will not wake nests")
+	end
+
 	serviceTrove:connect(RunService.Heartbeat, function(dt: number)
 		--[[ A paused game stands the horde down, and its sleepers' patience
 		     with it: every give-up timer is pushed back by the time paused, so
@@ -634,6 +773,8 @@ function SleeperService:start()
 			end
 			return
 		end
+
+		buildPending()
 
 		scanAccumulator += dt
 		if scanAccumulator < CONFIG.ScanInterval then

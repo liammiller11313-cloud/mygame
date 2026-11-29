@@ -991,9 +991,17 @@ function DirectorService:_updateIntensity(dt: number)
 	local infected = Registry.find("InfectedService")
 	if infected and count > 0 then
 		local radiusSquared = INTENSITY.ProximityRadius * INTENSITY.ProximityRadius
+		local checkDormant = typeof(infected.isDormant) == "function"
 		for _, model in infected:getAlive() do
 			local part = model.PrimaryPart
 			if not part then
+				continue
+			end
+			--[[ A sleeper is not pressure until it wakes. Counted, a team
+			     creeping past a nest of ten read as a team in contact and drove
+			     the Director to a peak, and then a long lull, with nothing
+			     having touched anyone. ]]
+			if checkDormant and infected:isDormant(model) then
 				continue
 			end
 			local position = part.Position

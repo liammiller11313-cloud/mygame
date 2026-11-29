@@ -668,6 +668,28 @@ function SpawnPlacement.settle(point: Vector3, kind: string?): Vector3?
 	return ground
 end
 
+--[[
+	Whether a body of `kind` standing with its feet at `footPosition` would be in
+	some survivor's view: the same two samples find's sight rule takes, the top
+	of the body and chest height, against the survivors' eyes as the MOST RECENT
+	find saw them.
+
+	For a caller placing a group around a point a find has just cleared, which is
+	the one time that view is still current: a Sleepers nest's scattered bodies,
+	checked in the same frame as the search that found their centre. Anywhere
+	else the survey is stale, and the answer is about where people were.
+]]
+function SpawnPlacement.wouldBeSeen(footPosition: Vector3, kind: string?): boolean
+	if surveyCount == 0 or typeof(footPosition) ~= "Vector3" then
+		return false
+	end
+	local clearance = SPAWNING.SpawnGroundClearance
+	local size = if kind then SpawnVolume.sizeFor(kind) else SpawnVolume.largestSize()
+	local headHeight = math.max(size.Y - 0.5, clearance)
+	return isVisible(footPosition + Vector3.new(0, headHeight, 0))
+		or (headHeight > clearance and isVisible(footPosition + Vector3.new(0, clearance, 0)))
+end
+
 function SpawnPlacement.find(survivors: { Model }, options: SpawnOptions?): (Vector3?, string?)
 	local opts = options or DEFAULT_OPTIONS
 
