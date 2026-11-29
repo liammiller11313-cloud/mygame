@@ -70,6 +70,11 @@ end
      round instead of a stack trace — nothing below ever calls out at all. ]]
 local IS_LIVE = not RunService:IsStudio() and game.JobId ~= "" and game.PlaceId ~= 0
 
+--[[ A reserved or private server: a party's own, launched from the lobby. It
+     never advertises itself, because nobody can join one by its JobId, and
+     listing it sent Quick Play strangers at a server that refused them. ]]
+local IS_PRIVATE = game.PrivateServerId ~= ""
+
 --[[ 4Hz, the same clock RoundService runs. Everything in the loop is a deadline
      comparison; the countdown is a number the menu renders, so polling faster
      would buy nothing but traffic. ]]
@@ -402,6 +407,9 @@ end
 function MatchmakingService:advertise()
 	lastAdvertiseAt = os.clock()
 	advertiseDirty = false
+	if IS_PRIVATE then
+		return
+	end
 
 	local map = memoryMap()
 	if not map then
@@ -1060,7 +1068,26 @@ function MatchmakingService:start()
 	-- Both of these only mark state dirty. PlayerRemoving fires while the player
 	-- is still in Players:GetPlayers(), so any count taken here is off by one;
 	-- the tick recomputes with the real number a quarter of a second later.
+	--[[ A party launched from the lobby carries its chosen mode in the
+	     teleport data, and nothing used to read it, so the party arrived to
+	     "CHOOSE A MODE" and could vote itself into a different one. It seeds
+	     the arrival's vote; it is client-tamperable data, so only a real mode
+	     is taken. ]]
+	local function seedFromJoinData(player: Player)
+		local ok, joinData = pcall(player.GetJoinData, player)
+		local data = if ok and typeof(joinData) == "table" then joinData.TeleportData else nil
+		local mode = if typeof(data) == "table" then normalizeMode(data.lobbyMode) else nil
+		if mode and desired[player] == nil then
+			desired[player] = mode
+			refreshClaim()
+		end
+	end
+	for _, player in Players:GetPlayers() do
+		seedFromJoinData(player)
+	end
+
 	serviceTrove:connect(Players.PlayerAdded, function(player: Player)
+		seedFromJoinData(player)
 		requestAdvertise()
 		push(player)
 	end)

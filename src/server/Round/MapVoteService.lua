@@ -41,6 +41,9 @@ local serviceTrove = Trove.new()
 
 local active = false
 local endsAt = 0
+--[[ The cards of the vote that is open, kept so a player who joins during it
+     is shown the same vote everybody else is looking at. ]]
+local currentCards: { any } = {}
 --[[ Cleared when a round starts, set when a vote resolves. It is what stops the
      idle check below from reopening a vote every tick once one has been held. ]]
 local decided = false
@@ -224,6 +227,7 @@ function MapVoteService:beginVote(): string
 		})
 	end
 
+	currentCards = cards
 	Remotes.Event.MapVoteStarted:FireAllClients({ options = cards, endsAt = endsAt })
 	broadcastTally()
 
@@ -375,6 +379,21 @@ function MapVoteService:init()
 		end
 		lastCastAt[player] = now
 		self:cast(player, mapId)
+	end)
+	--[[ The vote was announced once, to whoever was here. A friend joining during
+	     the fresh-server vote, which opens exactly when friends are still
+	     arriving, got no vote screen, and still counted as undecided, so the
+	     vote could never close early. A remote to a client is queued until its
+	     listener connects, so this reaches a client that is still booting. ]]
+	serviceTrove:connect(Players.PlayerAdded, function(player)
+		if not active then
+			return
+		end
+		Remotes.Event.MapVoteStarted:FireClient(player, { options = currentCards, endsAt = endsAt })
+		Remotes.Event.MapVoteUpdated:FireClient(
+			player,
+			{ tally = tally(), voters = countVoters(), endsAt = endsAt }
+		)
 	end)
 	serviceTrove:connect(Players.PlayerRemoving, function(player)
 		if votes[player] then

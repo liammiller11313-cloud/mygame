@@ -159,6 +159,7 @@ local REASONS: { [string]: string } = {
 	busy = "THEY ARE ALREADY IN A PARTY.",
 	pending = "THEY HAVE AN INVITE WAITING ALREADY.",
 	full = "THE PARTY IS FULL.",
+	launching = "THE PARTY IS ALREADY ON ITS WAY.",
 }
 
 local PlayController = {}

@@ -271,6 +271,11 @@ type Party = {
 	     are "is this player invited" and "stop being invited", and both are one
 	     lookup. ]]
 	pending: { [Player]: boolean },
+	--[[ A launch is in flight or has been accepted. The party stays in the
+	     table after TeleportAsync while the reserved server boots, and a
+	     second LAUNCH in that window reserved another server and repointed
+	     the party's code at it, so anyone using the code went somewhere empty. ]]
+	launching: boolean?,
 }
 
 local parties = (setmetatable({}, { __mode = "k" }) :: any) :: { [Player]: Party }
@@ -585,15 +590,22 @@ function LobbyService:launchParty(player: Player): boolean
 		return false
 	end
 
+	if party.launching then
+		answer(player, "Launch", false, "launching")
+		return false
+	end
+
 	local map = lobbyMap()
 	if not map then
 		answer(player, "Launch", false, "unavailable")
 		return false
 	end
 
+	party.launching = true
 	local ok, accessCode = pcall(TeleportService.ReserveServer, TeleportService, game.PlaceId)
 	if not ok or typeof(accessCode) ~= "string" then
 		warnOnce("reserve", "TeleportService:ReserveServer failed: " .. tostring(accessCode))
+		party.launching = false
 		answer(player, "Launch", false, "unavailable")
 		return false
 	end
@@ -621,6 +633,7 @@ function LobbyService:launchParty(player: Player): boolean
 	local code = party.code
 	if code ~= "" then
 		if not repointCode(map, code, entry) then
+			party.launching = false
 			answer(player, "Launch", false, "unavailable")
 			return false
 		end
@@ -629,10 +642,14 @@ function LobbyService:launchParty(player: Player): boolean
 			local candidate = mintCode()
 			if claimCode(map, candidate, entry) then
 				code = candidate
+				-- Kept, so a retried launch repoints this code instead of
+				-- minting another and stranding this one on a dead server.
+				party.code = candidate
 				break
 			end
 		end
 		if code == "" then
+			party.launching = false
 			answer(player, "Launch", false, "unavailable")
 			return false
 		end
@@ -648,6 +665,7 @@ function LobbyService:launchParty(player: Player): boolean
 		end
 	end
 	if #going == 0 then
+		party.launching = false
 		answer(player, "Launch", false, "unavailable")
 		return false
 	end
@@ -660,6 +678,7 @@ function LobbyService:launchParty(player: Player): boolean
 		Teleport.toReserved(game.PlaceId, accessCode, going, { lobbyCode = code, lobbyMode = party.mode })
 	if not sent then
 		warnOnce("teleportlaunch", "the teleport failed for a party we just reserved")
+		party.launching = false
 		answer(player, "Launch", false, "teleport", code)
 		return false
 	end
