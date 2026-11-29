@@ -266,6 +266,17 @@ local function awardRound(player: Player, row: any, waveReached: number, victory
 	end
 
 	local xpEarned = xpForRound(row, waveReached, victory)
+	--[[ Last Light. RoundService resolved who made it into the searchlight
+	     before this round's roundEnded fired. ]]
+	local extraction = Registry.find("ExtractionService")
+	if
+		victory
+		and extraction
+		and typeof(extraction.wasExtracted) == "function"
+		and extraction:wasExtracted(player)
+	then
+		xpEarned += XP.Extraction or 0
+	end
 	local _, levels = profiles:addXp(player, xpEarned)
 
 	local scripEarned = 0

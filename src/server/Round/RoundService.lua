@@ -1212,11 +1212,28 @@ function RoundService:endRound(outcome: string)
 		end
 	end
 
+	--[[ Last Light: who was standing in the searchlight when the clock ran out.
+	     Asked here, before the result goes out, because the poster is the only
+	     place the answer is shown. ]]
+	local extracted, extraction = {}, false
+	if victory then
+		local extractionService = Registry.find("ExtractionService")
+		if extractionService and typeof(extractionService.resolve) == "function" then
+			local ok, names, happened = pcall(extractionService.resolve, extractionService)
+			if ok and typeof(names) == "table" then
+				extracted, extraction = names, happened == true
+			end
+		end
+	end
+
 	Remotes.Event.RoundEnded:FireAllClients({
 		outcome = outcome,
 		waveReached = waveIndex,
 		elapsed = elapsed,
 		scores = self:_buildScores(),
+		-- Names of the players who were extracted, and whether a flare went up.
+		extracted = extracted,
+		extraction = extraction,
 		-- The poster's way of knowing it is a scoreboard between halves, not the
 		-- end of the match: it counts down to the next half and does not leave.
 		halfTime = halfTime,

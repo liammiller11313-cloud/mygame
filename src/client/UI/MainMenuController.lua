@@ -851,6 +851,13 @@ local function showResults(payload: any)
 	local elapsed = math.max(tonumber(payload and payload.elapsed) or 0, 0)
 
 	resultOutcome.Text = if survived then "SURVIVED" else "WIPED OUT"
+	--[[ Last Light. When a flare went up, a victory is one of two things: in the
+	     searchlight at zero, or holding the line somewhere else. Both won. ]]
+	if survived and typeof(payload) == "table" and payload.extraction == true then
+		local mine = typeof(payload.extracted) == "table"
+			and table.find(payload.extracted, player.Name) ~= nil
+		resultOutcome.Text = if mine then "EXTRACTED" else "HELD THE LINE"
+	end
 	resultOutcome.TextColor3 = if survived then COLOR.TextPrimary else COLOR.Danger
 
 	if survived then

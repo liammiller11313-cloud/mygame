@@ -99,6 +99,10 @@ ProgressionConfig.Xp = table.freeze({
 	     applies to EconomyConfig.WaveBonus for the same reason. ]]
 	WaveReached = 28,
 	Victory = 400,
+	--[[ On top of Victory, for standing in the searchlight when the clock ran
+	     out (GameModeConfig.Extraction). XP rather than Dollars so the money
+	     pacing scripts/economy.py checks does not move. ]]
+	Extraction = 150,
 })
 
 --[[

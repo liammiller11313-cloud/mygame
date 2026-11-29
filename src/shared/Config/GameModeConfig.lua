@@ -860,6 +860,32 @@ GameModeConfig.Versus = table.freeze({
 })
 
 --[[ Matchmaking. One place, one round per server. See MatchmakingService. ]]
+--[[
+	LAST LIGHT — the extraction at the end of the final wave. See
+	Round/ExtractionService.
+
+	FlareAt seconds before the round ends, a red flare goes up over one of the
+	map's supply-drop pads at least MinDistance from the team, and the arrow
+	reads EVAC. At LureAt the horde turns toward the light; at SearchlightAt a
+	searchlight drops onto the pad. When the clock hits zero, every survivor on
+	their feet or downed inside Radius of the pad is EXTRACTED; everybody else
+	who held out HELD THE LINE. Victory itself is unchanged: extraction is a
+	bonus (ProgressionConfig.Xp.Extraction), not a second way to lose. Off in
+	Versus, where both halves must be measured against identical waves.
+]]
+GameModeConfig.Extraction = table.freeze({
+	Enabled = true,
+	FlareAt = 40,
+	LureAt = 15,
+	SearchlightAt = 10,
+	Radius = 14, -- studs, horizontal, from the pad's centre
+	RadiusHeight = 10, -- and within this much height of it
+	MinDistance = 80, -- from the team's centre when the flare goes up
+	MaxDistance = 320,
+	LureRadius = 220, -- Commons this close to the pad turn toward the light
+	Label = "EVAC",
+})
+
 GameModeConfig.Matchmaking = table.freeze({
 	-- A round still accepts joiners this far in, L4D style. Past it you wait for
 	-- the next one rather than being dropped into a finale you cannot survive.

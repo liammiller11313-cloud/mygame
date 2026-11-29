@@ -306,6 +306,20 @@ Chooses what to place from `DirectorConfig.ItemPlacement`, weighted by
 `SurvivorService:getTeamHealthFraction()`. `ItemPlacer:clearPlaced()` takes the
 unclaimed shelf stock off the map; it runs on `mapChanged` and at prep.
 
+### `Round/ExtractionService.lua` → `"ExtractionService"`
+```lua
+ExtractionService:resolve(): ({ string }, boolean)  -- RoundService, inside endRound on a Victory
+ExtractionService:wasExtracted(player: Player): boolean
+```
+**Last Light**: in the final wave of a co-op round, 40 s before the end a red
+flare goes up over one of the map's `Events/SupplyDrops` pads 80-320 studs from
+the team and the arrow reads EVAC; at 15 s the horde is lured toward it; at 10 s
+a searchlight drops onto it. At zero, survivors (upright or downed) within 14
+studs are EXTRACTED and earn `ProgressionConfig.Xp.Extraction`; everyone else
+who held out HELD THE LINE. Victory is unchanged. The result rides the
+`RoundEnded` payload as `extracted` (names) and `extraction` (whether a flare
+went up). Numbers in `GameModeConfig.Extraction`; off in Versus.
+
 ### `Director/SleeperService.lua` → `"SleeperService"`
 ```lua
 SleeperService:getNestCount(): number
