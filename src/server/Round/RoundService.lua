@@ -107,6 +107,14 @@ local bossRng = Random.new()
 local SAY_ANNOUNCE = 3.2
 local SAY_CALLOUT = 2.2
 
+--[[ "X has left the match." at most this often per player. Leaving is only
+     announced when somebody really left, and coming back costs a RequestMode,
+     but a client alternating the two could still fill everyone's four-line
+     subtitle queue and push the callouts that matter off it. Weak-keyed, so a
+     player who leaves the server takes their entry with them. ]]
+local LEAVE_ANNOUNCE_COOLDOWN = 10
+local leaveAnnouncedAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+
 local RoundService = {}
 
 --[[ (index: number, definition: WaveDefinition) ]]
@@ -300,7 +308,14 @@ local function setWaveBudget(
 		the living would soften the round the moment somebody went down, which
 		pays a team for losing people.
 	]]
-	local crew = GameModeConfig.headcountRow(#Players:GetPlayers())
+	--[[ The ROSTER is SurvivorService's to count: whoever is in the fight,
+	     dead or alive, and not whoever is connected. A player sitting in the
+	     menu used to scale the wave as if they were in it. ]]
+	local survivors = Registry.find("SurvivorService")
+	local roster = if survivors and typeof(survivors.getRosterCount) == "function"
+		then survivors:getRosterCount()
+		else #Players:GetPlayers()
+	local crew = GameModeConfig.headcountRow(roster)
 
 	director:setWaveBudget({
 		populationScale = populationScale * ModifierConfig.populationScale(Workspace) * crew.population,
@@ -620,6 +635,14 @@ function RoundService:_enterPrep(entry)
 
 	-- The one stocking pass that is not a breather roll: the prep window is
 	-- worthless if there is nothing on the shelves to pick up.
+	--[[ Last round's unclaimed shelf stock goes first, so a replayed map is
+	     rolled fresh rather than topped up around what was left. Called here,
+	     synchronously, rather than on the RoundState attribute, which could
+	     fire after this restock and take it away again. ]]
+	local placer = Registry.find("ItemPlacer")
+	if placer and typeof(placer.clearPlaced) == "function" then
+		placer:clearPlaced()
+	end
 	local level = Registry.find("LevelService")
 	if level and typeof(level.restockItems) == "function" then
 		level:restockItems()
@@ -795,7 +818,10 @@ function RoundService:_restock(wave)
 				if definition then
 					-- Re-giving the same weapon IS the ammo pile: full magazine,
 					-- full reserve, nothing else about the loadout disturbed.
-					inventory:giveWeapon(player, itemId, definition.magSize, definition.reserveMax)
+					-- The reserve is left for giveWeapon to work out, because
+					-- only it knows the AMMO SURPLUS ceiling: passing the base
+					-- reserveMax here undid the requisition every breather.
+					inventory:giveWeapon(player, itemId, definition.magSize)
 				end
 			end
 		end
@@ -1105,6 +1131,33 @@ function RoundService:startRound(requestedMode: string?)
 end
 
 --[[
+	Whether the round that is ending is a Versus HALF that another half follows.
+
+	A Versus match is two rounds, and the first ends the way a co-op round does,
+	usually in a wipe: downing the survivors is the infected side's whole job.
+	Everything endRound does after the scoreboard was written for the end of a
+	RUN — a wipe sends the server to the main menu, a victory opens the map vote
+	— and between halves both were wrong. The menu took every player out of the
+	match, so the second half found nobody to start for and never began; the
+	vote could move the second half to another map, which is the cross-half
+	unfairness rollModifier already refuses for modifiers.
+
+	Asked BEFORE roundEnded fires: VersusService's handler, which runs inside
+	that fire, is what puts the half back to 0 after the final one.
+]]
+local function isVersusHalfTime(): boolean
+	if mode ~= GameModeConfig.Modes.Versus then
+		return false
+	end
+	local versus = Registry.find("VersusService")
+	if not versus or typeof(versus.isActive) ~= "function" or typeof(versus.getHalf) ~= "function" then
+		return false
+	end
+	local half = versus:getHalf()
+	return versus:isActive() and half > 0 and half < GameModeConfig.Versus.Halves
+end
+
+--[[
 	Ends the round now.
 
 	A team wipe does not run out the clock: the moment the last survivor is down
@@ -1147,11 +1200,26 @@ function RoundService:endRound(outcome: string)
 		elapsed = elapsed,
 	})
 
+	local halfTime = isVersusHalfTime()
+	if halfTime then
+		--[[ The second half is played where the first one was. Pinned now, so
+		     whichever of VersusService's backstop and this file's own restart
+		     starts it, startRound finds a decision and keeps the map. ]]
+		local maps = Registry.find("MapService")
+		local current = if maps and typeof(maps.getCurrentId) == "function" then maps:getCurrentId() else ""
+		if current ~= "" then
+			pendingMap = current
+		end
+	end
+
 	Remotes.Event.RoundEnded:FireAllClients({
 		outcome = outcome,
 		waveReached = waveIndex,
 		elapsed = elapsed,
 		scores = self:_buildScores(),
+		-- The poster's way of knowing it is a scoreboard between halves, not the
+		-- end of the match: it counts down to the next half and does not leave.
+		halfTime = halfTime,
 	})
 
 	if victory then
@@ -1182,6 +1250,12 @@ function RoundService:endRound(outcome: string)
 			return
 		end
 
+		-- Half time: nobody goes home and nothing is voted on. VersusService has
+		-- already swapped the sides and starts the next half itself.
+		if halfTime then
+			return
+		end
+
 		--[[
 			A WIPE ENDS THE RUN, NOT JUST THE ROUND.
 
@@ -1201,11 +1275,17 @@ function RoundService:endRound(outcome: string)
 		]]
 		if outcome == Enums.RoundState.TeamWipe then
 			local survivors = Registry.find("SurvivorService")
+			local versus = Registry.find("VersusService")
 			for _, player in Players:GetPlayers() do
 				player:SetAttribute(Attributes.Player.LeftMatch, true)
 				player:SetAttribute(Attributes.Player.Ready, false)
 				if survivors and typeof(survivors.leaveRound) == "function" then
 					survivors:leaveRound(player)
+				end
+				-- The same exit the LeaveMatch remote takes, so a finished Versus
+				-- match does not keep a roster of people sitting in the menu.
+				if versus and typeof(versus.leaveMatch) == "function" then
+					versus:leaveMatch(player)
 				end
 			end
 			Remotes.Event.ReturnToMenu:FireAllClients({ reason = outcome })
@@ -1756,6 +1836,7 @@ function RoundService:start()
 			MatchmakingService.requestMode. Leaving is a decision, so coming back
 			is one too.
 		]]
+		local already = player:GetAttribute(Attributes.Player.LeftMatch) == true
 		player:SetAttribute(Attributes.Player.LeftMatch, true)
 
 		--[[ Their vote no longer counts toward the gate. Without this, one player
@@ -1784,9 +1865,28 @@ function RoundService:start()
 			calling it in the lobby is a no-op rather than a special case. The
 			lines below it still need a live round, and still say so.
 		]]
+		local left = false
 		local survivors = Registry.find("SurvivorService")
 		if survivors and typeof(survivors.leaveRound) == "function" then
-			survivors:leaveRound(player)
+			left = survivors:leaveRound(player) == true
+		end
+
+		--[[ And out of a Versus roster. VersusService owns the infected half of
+		     its match, which SurvivorService holds no record of, so an infected
+		     leaver used to keep a live ghost that the service rebuilt at 5 Hz,
+		     and a survivor leaver was put back in a body the next time anybody
+		     joined or left the server. ]]
+		local versus = Registry.find("VersusService")
+		if versus and typeof(versus.leaveMatch) == "function" then
+			left = versus:leaveMatch(player) == true or left
+		end
+
+		--[[ A repeat changes nothing, so it says nothing. Every later LeaveMatch
+		     used to reach the announcement below, which made the remote a way
+		     for any client to broadcast to every other client at its own send
+		     rate and flush their callouts off the screen. ]]
+		if already and not left then
+			return
 		end
 
 		if not self:isRunning() then
@@ -1796,7 +1896,11 @@ function RoundService:start()
 		if holdUntil > 0 then
 			publishReady(true)
 		end
-		say("", string.format("%s has left the match.", player.DisplayName), SAY_CALLOUT)
+		local now = os.clock()
+		if left and now - (leaveAnnouncedAt[player] or -math.huge) >= LEAVE_ANNOUNCE_COOLDOWN then
+			leaveAnnouncedAt[player] = now
+			say("", string.format("%s has left the match.", player.DisplayName), SAY_CALLOUT)
+		end
 	end)
 
 	local survivors = Registry.find("SurvivorService")

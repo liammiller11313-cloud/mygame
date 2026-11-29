@@ -86,6 +86,11 @@ export type SpawnOptions = {
 	     scaled 2.35 and needs a genuinely different opening from a Common; nil
 	     falls back to the largest body, which is the safe direction. ]]
 	kind: string?,
+	--[[ With an anchor: where the sampling ring starts, measured from the
+	     anchor. nil starts it at minDistance, which suits a panic ring; a boss
+	     arena passes 0 so its interior is sampled. The distance from survivors
+	     is still minDistance either way. ]]
+	ringMin: number?,
 }
 
 --[[ A builder for a DamageContext that fills in the boring fields. Every call

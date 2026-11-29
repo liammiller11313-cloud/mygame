@@ -296,7 +296,17 @@ local state = {
 	countdownShown = -1,
 	returnShown = -1,
 	returnAt = 0,
+	--[[ The poster up is the scoreboard between two Versus halves. Set by every
+	     showResults from the server's own say-so, so it is never stale while
+	     the poster is up, which is the only time it is read. ]]
+	halfTime = false,
 }
+
+--[[ How long past its countdown a half-time poster waits for the next half to
+     start before deciding it is not coming and leaving the normal way. The
+     server starts the half at the end of the same countdown, so this is a
+     backstop against a match that broke at half time, not a wait anybody sees. ]]
+local HALF_TIME_GRACE = 30
 
 local lobby = {
 	mode = GameModeConfig.DefaultMode,
@@ -529,7 +539,8 @@ local function refreshVisibility()
 		--[[ On PLAY AGAIN, not on the way out. A pad landing on RETURN TO LOBBY
 		     makes leaving the default action of a screen whose whole purpose is
 		     to ask whether you want another go. ]]
-		GamepadFocus.capture(resultAgainButton or resultContinueButton)
+		local again = if resultAgainButton and resultAgainButton.Visible then resultAgainButton else nil
+		GamepadFocus.capture(again or resultContinueButton)
 	elseif lobbyVisible then
 		--[[ Whichever page is up. Pointing a pad at a mode entry that PLAY has not
 		     revealed yet is pointing it at a hidden button, which eats every D-pad
@@ -887,6 +898,16 @@ local function showResults(payload: any)
 		confetti:clear()
 	end
 
+	--[[ Between Versus halves this is a scoreboard, not the end of anything. The
+	     server starts the next half itself, and the round state closing this
+	     poster is the way out. Its clock used to walk every player out of the
+	     match on the stroke of the second half, and PLAY AGAIN has nothing to
+	     offer a match that is still going. ]]
+	state.halfTime = typeof(payload) == "table" and payload.halfTime == true
+	if resultAgainButton then
+		resultAgainButton.Visible = not state.halfTime
+	end
+
 	state.results = true
 	state.open = false
 	state.returnAt = os.clock() + GameModeConfig.Matchmaking.PostRoundDuration
@@ -1179,9 +1200,15 @@ local function update(dt: number)
 	local remaining = math.max(math.ceil(state.returnAt - now), 0)
 	if remaining ~= state.returnShown then
 		state.returnShown = remaining
-		resultReturn.Text = string.format("BACK TO THE LOBBY IN %d", remaining)
+		if not state.halfTime then
+			resultReturn.Text = string.format("BACK TO THE LOBBY IN %d", remaining)
+		elseif remaining > 0 then
+			resultReturn.Text = string.format("SECOND HALF IN %d", remaining)
+		else
+			resultReturn.Text = "SECOND HALF STARTING"
+		end
 	end
-	if remaining <= 0 then
+	if remaining <= 0 and (not state.halfTime or now >= state.returnAt + HALF_TIME_GRACE) then
 		dismissResults()
 	end
 end

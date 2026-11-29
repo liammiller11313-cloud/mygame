@@ -451,7 +451,13 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 	     should not have to re-learn their weapon because somebody left. ]]
 	local burnScale = 1
 	if definition.isBoss then
-		local crew = GameModeConfig.headcountRow(#Players:GetPlayers())
+		-- The same roster RoundService scales the waves on: who is in the fight,
+		-- not who is connected.
+		local survivors = Registry.find("SurvivorService")
+		local roster = if survivors and typeof(survivors.getRosterCount) == "function"
+			then survivors:getRosterCount()
+			else #Players:GetPlayers()
+		local crew = GameModeConfig.headcountRow(roster)
 		health = math.max(math.floor(health * crew.bossHealth + 0.5), 1)
 		--[[ AND FIRE SCALES WITH IT. burnDamagePerSecond is a flat number, so the
 		     moment the line above started moving a boss's health the molotov

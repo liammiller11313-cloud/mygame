@@ -1985,6 +1985,26 @@ function VersusService:_onPlayerRemoving(player: Player)
 	broadcastSpawnOptions()
 end
 
+--[[
+	A player walking out of the match without leaving the server: RETURN TO
+	LOBBY, the pause menu's LEAVE MATCH, or the poster's PLAY AGAIN, all through
+	RoundService's LeaveMatch handler.
+
+	Nothing used to tell this service, so an infected leaver kept a live ghost
+	that _slowStep rebuilt whenever it went missing, and a survivor leaver was
+	given a fresh body by _applyRoles the next time anybody joined or left. Out
+	of the roster the same way a disconnect takes them out, which is the path
+	every case here is already tested by. Picking Versus again brings them back
+	through assignTeam. True when they were in the roster.
+]]
+function VersusService:leaveMatch(player: Player): boolean
+	if not slots[player] then
+		return false
+	end
+	self:_onPlayerRemoving(player)
+	return true
+end
+
 function VersusService:init()
 	roleOf[SIDE_A] = Enums.Team.Survivor
 	roleOf[SIDE_B] = Enums.Team.Infected

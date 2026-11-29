@@ -68,6 +68,11 @@ local GROUND_SEARCH_HEIGHT = 80
 ]]
 local GROUND_RISE = 5
 
+--[[ How far up or down a scattered body may land from the floor point its
+     batch's centre was cleared on. A scatter moves a body sideways on the same
+     floor; it must never resolve to another storey. ]]
+local SETTLE_MAX_STEP = 3
+
 --[[
 	Steeper than this and it is a wall, not a floor. Geometry sanity, not
 	balance: ~60 degrees. A rig placed on a steep face slides off it immediately
@@ -639,8 +644,15 @@ function SpawnPlacement.settle(point: Vector3, kind: string?): Vector3?
 	     the Infected folder — so a body standing where this one is going does not
 	     count as the floor, or as the thing blocking it. It is rebuilt by every
 	     `find`, and a scatter only ever happens moments after one. ]]
-	local ground, normal, floor = RaycastUtil.groundAt(point, GROUND_SEARCH_HEIGHT, ignore, GROUND_RISE)
+	--[[ Within a step of the floor the centre was cleared on. The cast used to
+	     reach 80 studs down, so a centre within a scatter of a ledge, a loading
+	     dock or a rooftop edge put the body on the storey below, at a point no
+	     distance, height, cover or sight rule had ever looked at. ]]
+	local ground, normal, floor = RaycastUtil.groundAt(point, SETTLE_MAX_STEP, ignore, GROUND_RISE)
 	if not ground or not normal or normal.Y < MIN_GROUND_NORMAL_Y then
+		return nil
+	end
+	if math.abs(ground.Y - point.Y) > SETTLE_MAX_STEP then
 		return nil
 	end
 	--[[ The scatter is small — two and a half studs — and that is exactly enough
@@ -681,7 +693,13 @@ function SpawnPlacement.find(survivors: { Model }, options: SpawnOptions?): (Vec
 	local teamFlow: number? = nil
 	local minFlowAhead = opts.minFlowAhead or SPAWNING.MinFlowAhead
 	local maxFlowAhead = opts.maxFlowAhead or SPAWNING.MaxFlowAhead
-	if level and typeof(level.getSurvivorFlow) == "function" then
+	--[[ "Cannot answer" includes a map with no flow spline. getSurvivorFlow
+	     reports 0 there rather than nil, every candidate is then 0 ahead, and a
+	     flank search (whose window ends 22 studs BEHIND the team) spent its
+	     whole first pass on candidates that could not pass, then relaxed. ]]
+	local hasFlow = level ~= nil
+		and (typeof(level.getFlowLength) ~= "function" or (tonumber(level:getFlowLength()) or 0) > 0)
+	if hasFlow and level and typeof(level.getSurvivorFlow) == "function" then
 		local ok, value = pcall(level.getSurvivorFlow, level)
 		if ok and typeof(value) == "number" then
 			teamFlow = value
@@ -952,7 +970,11 @@ function SpawnPlacement.find(survivors: { Model }, options: SpawnOptions?): (Vec
 				if not origin then
 					origin = survey[random:NextInteger(1, surveyCount)].position
 				end
-				candidate = sampleAround(origin :: Vector3, minDistance, maxDistance)
+				--[[ An anchored search may start its ring nearer the anchor than
+				     the survivor minimum (a boss arena is sampled from its
+				     centre), and the survivor minimum is still applied below. ]]
+				local ringMin = if anchor and opts.ringMin ~= nil then opts.ringMin else minDistance
+				candidate = sampleAround(origin :: Vector3, ringMin, maxDistance)
 			end
 			local point = candidate :: Vector3
 
@@ -1100,7 +1122,19 @@ function SpawnPlacement.find(survivors: { Model }, options: SpawnOptions?): (Vec
 			-- Tested at body height, not at the floor: a floor point can be hidden
 			-- behind a crate whose top half is in plain view, and it is the body the
 			-- player would see appear.
-			if requireOutOfSight and isVisible(ground + Vector3.new(0, clearance, 0)) then
+			--[[ At the TOP of the body as well as at chest height. The one sample
+			     was a fixed three studs up, which is a Common's chest and a Tank's
+			     shin, so a parked car or a low wall that hid that point passed a
+			     Tank whose head and shoulders stood in plain view above it. The
+			     head is tested first because it is the part most often seen. ]]
+			local headHeight = math.max(bodySize.Y - 0.5, clearance)
+			if
+				requireOutOfSight
+				and (
+					isVisible(ground + Vector3.new(0, headHeight, 0))
+					or (headHeight > clearance and isVisible(ground + Vector3.new(0, clearance, 0)))
+				)
+			then
 				inSight += 1
 				continue
 			end

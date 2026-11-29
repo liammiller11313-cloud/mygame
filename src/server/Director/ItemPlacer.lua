@@ -465,6 +465,35 @@ function ItemPlacer:populateSection(sectionFolder: Instance)
 	self:_stock(pads)
 end
 
+--[[
+	Takes every pad pickup off the map: unclaimed shelf stock from the last
+	round or the last map.
+
+	Pad stock is parented to Workspace rather than into the map, so unloading a
+	map destroyed the pads and left their items floating where the old map had
+	been, inside the new one, glowing and pickable for the life of the server.
+	InventoryService sweeps its own drops for exactly this reason. A pickup
+	somebody already took is gone from Workspace and skipped. SupplyDrop's
+	crates are its own and are not in this list.
+]]
+function ItemPlacer:clearPlaced()
+	for _, model in occupied do
+		if model.Parent then
+			model:Destroy()
+		end
+	end
+	table.clear(occupied)
+end
+
+function ItemPlacer:start()
+	local maps = Registry.find("MapService")
+	if maps and maps.mapChanged then
+		maps.mapChanged:connect(function()
+			self:clearPlaced()
+		end)
+	end
+end
+
 Registry.register("ItemPlacer", ItemPlacer)
 
 return ItemPlacer

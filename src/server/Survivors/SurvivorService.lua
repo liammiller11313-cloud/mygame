@@ -1356,6 +1356,12 @@ end
 	back, whatever state the last round left them in.
 ]]
 function SurvivorService:spawnSurvivor(player: Player)
+	--[[ The same door _respawn keeps: somebody who asked to leave is not put
+	     back in a body by whichever caller forgot to ask. Every path that should
+	     spawn them (picking a mode again) clears the flag first. ]]
+	if player:GetAttribute(Attributes.Player.LeftMatch) == true then
+		return
+	end
 	local record = self:_ensureRecord(player)
 	if not record then
 		return
@@ -1429,6 +1435,25 @@ end
 function SurvivorService:getState(player: Player): string
 	local record = records[player]
 	return record and record.state or STATE.Spectating
+end
+
+--[[
+	How many survivors this round is for: everybody with a record that is not
+	Spectating. The dead still count, so going down never makes a wave easier;
+	whoever walked out to the menu, a late joiner waiting in it, and Versus's
+	infected half do not, because none of them is in the fight the horde and the
+	bosses are sized against. #Players:GetPlayers() counted all of them, so two
+	players left behind by two who went back to the menu fought a four-player
+	round, bosses included.
+]]
+function SurvivorService:getRosterCount(): number
+	local count = 0
+	for player, record in records do
+		if player.Parent == Players and record.state ~= STATE.Spectating then
+			count += 1
+		end
+	end
+	return count
 end
 
 function SurvivorService:isIncapacitated(player: Player): boolean

@@ -36,6 +36,10 @@ local DirectorTemperament = {}
 
 local random = Random.new()
 
+--[[ How often a bursty Director sends its wall. Fixed, so burstiness reshapes
+     arrivals without changing their average; see getBurstScale. ]]
+local BURST_ODDS = 0.2
+
 local state = {
 	temperament = DirectorConfig.Temperaments[1],
 	waveIndex = 0,
@@ -208,7 +212,13 @@ function DirectorTemperament:getBurstScale(): number
 	end
 	-- Rolled per call so a bursty Director is bursty irregularly rather than on
 	-- a rhythm anyone could count.
-	if random:NextNumber() < burst then
+	--[[ One batch in five is the wall, whatever the burstiness. The odds used
+	     to BE the burstiness, which made the average multiplier
+	     1 - 0.55b + 2.75b²: a Patient Director (0.85) sent 2.5 times its batch
+	     and out-spawned Measured by 60%, the opposite of "same total". At one
+	     in five the two branches average to exactly 1 for every b:
+	     0.2 * (1 + 2.2b) + 0.8 * (1 - 0.55b) = 1. ]]
+	if random:NextNumber() < BURST_ODDS then
 		return 1 + burst * 2.2
 	end
 	return math.max(1 - burst * 0.55, 0.25)

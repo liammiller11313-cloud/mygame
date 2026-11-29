@@ -858,7 +858,9 @@ function DirectorService:setWaveBudget(budget: WaveBudget?)
 		-- A special enqueued a moment before the horn is still a special landing
 		-- during the calm. Population is dropped by _setState; this is the rest.
 		self:_dropQueued(SOURCE_SPECIAL)
-	elseif previous.isBreather or waveIndex ~= previous.waveIndex then
+	elseif self._active and (previous.isBreather or waveIndex ~= previous.waveIndex) then
+		-- Only for a Director that is playing: endRound parks it and then zeroes
+		-- the budget, and this used to start the scoreboard at BuildUp.
 		self:_setState(STATE.BuildUp)
 	end
 
@@ -880,9 +882,10 @@ end
 	a budget, because the Director still trickles a handful of stragglers through
 	it and still reads the team.
 
-	Intensity, pacing and the published attributes keep running while inactive:
-	the HUD and the music are still on screen during a scoreboard, and a frozen
-	TeamIntensity is worse than a decaying one.
+	Intensity and the published attributes keep running while inactive: the HUD
+	is still on screen during a scoreboard, and a frozen TeamIntensity is worse
+	than a decaying one. Pacing is held at Relax, because nothing is being paced
+	and the lobby's music follows it (see _updatePacing).
 ]]
 function DirectorService:setActive(active: boolean)
 	if self._panic == nil then
@@ -896,6 +899,12 @@ function DirectorService:setActive(active: boolean)
 	self._active = wanted
 
 	if not wanted then
+		--[[ The ledger for the phase that just ended, while its budget is still
+		     the live one. endRound parks the Director before it zeroes the
+		     budget, and that zeroing does not move the wave index, so the
+		     finale's line used to wait for the next round's prep and print
+		     "target was 0", or never print at all. Empty ledgers print nothing. ]]
+		self:_reportWave(self._budget.waveIndex, self._budget.isBreather == true)
 		-- Everything queued belongs to a phase that no longer exists.
 		self:_clearQueue()
 		self._panic.active = false
@@ -1210,10 +1219,33 @@ end
 	overwhelmed, and the Director owes them an acknowledgement of it.
 ]]
 function DirectorService:_updatePacing(now: number)
+	--[[ Nothing is being paced in prep, on the scoreboard or in the lobby. The
+	     dwell timers used to keep running there and walk an empty map from
+	     Relax up to SustainPeak every two minutes, and the lobby's music is
+	     the pacing cue, so the main menu played the horde drums on a loop.
+	     setActive(true) takes it to BuildUp at the top of the next wave. ]]
+	if not self._active then
+		if self._state ~= STATE.Relax then
+			self:_setState(STATE.Relax)
+		end
+		return
+	end
+
 	local state = self._state
 	local intensity = self._teamIntensity
 
-	if intensity >= INTENSITY.PeakThreshold and state ~= STATE.SustainPeak then
+	--[[ Not out of a fade that has not run its course. SustainPeak's maximum
+	     hands over to PeakFade with the read often still above the threshold
+	     (it saturates at 1.0 for any survivor with three bodies on them), and
+	     this override put it straight back on the next tick with a fresh
+	     timer, so the maximum never ended a peak and a team in contact was held
+	     at the peak's 46 bodies until the breather. A fade now gets its whole
+	     window before a read that is still high can call another peak. ]]
+	local fadeWindow = PACING[STATE.PeakFade]
+	local fading = state == STATE.PeakFade
+		and fadeWindow ~= nil
+		and now - self._stateEnteredAt < fadeWindow.max
+	if intensity >= INTENSITY.PeakThreshold and state ~= STATE.SustainPeak and not fading then
 		self:_setState(STATE.SustainPeak)
 		return
 	end
@@ -1687,10 +1719,14 @@ function DirectorService:_bossAnchor(flow: number): (Vector3?, number?)
 	if not zone then
 		return nil, nil
 	end
-	-- The zone's own footprint is the radius, floored at the minimum spawn
-	-- distance so the sampler always has a legal ring to draw from.
+	--[[ The zone's own footprint is the radius. It used to be floored at the
+	     survivor minimum, which is also where an anchored ring starts, so any
+	     zone up to 90 studs across was sampled on one 45-stud circle around its
+	     centre, mostly outside the arena, and never inside it. Boss searches
+	     now start their ring at the centre (see _placeFor), and the survivor
+	     minimum and the sight rule still decide where a boss may stand. ]]
 	local extent = math.max(zone.Size.X, zone.Size.Z) * 0.5
-	return zone.Position, math.max(extent, SPAWNING.MinDistanceFromSurvivor)
+	return zone.Position, math.max(extent, 1)
 end
 
 function DirectorService:_enqueueBoss(kind: string, flow: number, elite: string?)
@@ -1979,11 +2015,22 @@ function DirectorService:_placeFor(request, now: number): (Vector3?, string?)
 	-- the sight and ground tests moments ago, and a batch that walks in from one
 	-- doorway reads as a horde arriving; the same batch scattered around the
 	-- room reads as zombies appearing.
+	--[[ Keyed on the KIND and the flank as well as the anchor. The search clears
+	     a box sized for the body it was run for, and a Boomer is 1.35 Commons
+	     wide: a special dequeued in the same tick as a horde batch, or a
+	     coordinated partner behind the first special, used to reuse a point
+	     cleared for something smaller and fall back to it when the scatter
+	     failed, which put big bodies' torsos inside walls. A flank batch
+	     reusing the front batch's point split a batch that is meant to be
+	     placed once, as a whole. ]]
+	local flank = request.flank == true
 	local cached = self._placement
 	if
 		cached
 		and request.source ~= SOURCE_BOSS
 		and cached.anchor == request.anchor
+		and cached.kind == request.kind
+		and cached.flank == flank
 		and now - cached.at <= SPAWNING.VisibilityGracePeriod
 	then
 		local bearing = random:NextNumber() * math.pi * 2
@@ -2007,6 +2054,9 @@ function DirectorService:_placeFor(request, now: number): (Vector3?, string?)
 		options = ANCHORED_OPTIONS
 		options.anchor = request.anchor
 		options.maxDistance = request.radius or PANIC.SpawnRadius
+		-- A boss arena is sampled from its centre out; a panic ring keeps its
+		-- hole. Set on every call because the table is shared.
+		options.ringMin = if request.source == SOURCE_BOSS then 0 else nil
 	elseif request.flank then
 		options = FLANK_OPTIONS
 	else
@@ -2019,7 +2069,13 @@ function DirectorService:_placeFor(request, now: number): (Vector3?, string?)
 
 	local position, failure = SpawnPlacement.find(characters, options)
 	if position then
-		self._placement = { position = position, anchor = request.anchor, at = now }
+		self._placement = {
+			position = position,
+			anchor = request.anchor,
+			kind = request.kind,
+			flank = flank,
+			at = now,
+		}
 	end
 	return position, failure
 end
@@ -2037,6 +2093,31 @@ function DirectorService:_drainQueue(now: number)
 		local request = self:_dequeue()
 		if not request then
 			break
+		end
+
+		--[[ A boss whose kind is at its ceiling waits WITHOUT a search. The
+		     spawn below would refuse it anyway, and the request went straight
+		     back in the queue, so a Witch that survived wave 8, or a Metallic
+		     still alive at the finale, ran a full boss-sized placement search
+		     every tick for as long as it lived, and each search held a spawn
+		     node on cooldown that the horde could have used. Counting is the
+		     cheap half of that, and the only half that can change the answer. ]]
+		if request.source == SOURCE_BOSS then
+			local definition = InfectedConfig.get(request.kind)
+			local ceiling = if definition
+				then ModifierConfig.maxAliveFor(Workspace, request.kind, definition.maxAlive)
+				else 1
+			if infected:getCount(request.kind) >= ceiling then
+				self:_enqueue(
+					SOURCE_BOSS,
+					request.kind,
+					request.anchor,
+					request.radius,
+					request.flank,
+					request.elite
+				)
+				continue
+			end
 		end
 
 		local position, failure = self:_placeFor(request, now)

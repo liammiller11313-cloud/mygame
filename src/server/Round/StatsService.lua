@@ -200,7 +200,11 @@ local function pushLeaderboard(player: Player)
 end
 
 local function bump(player: Player?, key: string, amount: number)
-	if not player or amount == 0 then
+	--[[ Parent checked too. A kill can be credited after its owner has gone
+	     (an airstrike keeps detonating a departed caller's shells), and
+	     recordFor would recreate the rows PlayerRemoving just cleared, for a
+	     player nobody will ever clear them for again. ]]
+	if not player or player.Parent == nil or amount == 0 then
 		return
 	end
 	local record = recordFor(player)
@@ -343,11 +347,24 @@ function StatsService:start()
 	     board follows the attribute rather than waiting for the next kill. Every
 	     purchase and every payout writes it, and an IntValue only replicates when
 	     the number actually changes — so this costs a comparison per spend. ]]
+	--[[ One connection per player, kept by player so PlayerRemoving can drop
+	     it. Adding each to the service-lifetime trove grew it by one entry per
+	     join for the life of the server, with a closure holding the Player. ]]
+	local wallets: { [Player]: RBXScriptConnection } = {}
 	local function watchWallet(player: Player)
-		serviceTrove:add(player:GetAttributeChangedSignal(Attributes.Player.Dollars):Connect(function()
+		if wallets[player] then
+			return
+		end
+		wallets[player] = player:GetAttributeChangedSignal(Attributes.Player.Dollars):Connect(function()
 			pushLeaderboard(player)
-		end))
+		end)
 	end
+	serviceTrove:add(function()
+		for _, connection in wallets do
+			connection:Disconnect()
+		end
+		table.clear(wallets)
+	end)
 
 	serviceTrove:connect(Players.PlayerAdded, function(player)
 		recordFor(player)
@@ -364,6 +381,11 @@ function StatsService:start()
 		watchWallet(player)
 	end
 	serviceTrove:connect(Players.PlayerRemoving, function(player)
+		local wallet = wallets[player]
+		if wallet then
+			wallet:Disconnect()
+			wallets[player] = nil
+		end
 		stats[player] = nil
 		session[player] = nil
 	end)
