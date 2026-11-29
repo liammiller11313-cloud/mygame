@@ -244,6 +244,8 @@ function InfectedService:init()
 	self._paused = false -- see setPaused: the whole horde, stood down
 	self._pausedAt = nil :: number? -- when the current pause began; see setPaused
 	self._countByKind = {} :: { [string]: number }
+	-- Sleepers asleep right now, so the Director can leave them out of the horde.
+	self._dormantCount = 0
 	self._cursor = 0
 
 	self._specials = {} :: { [string]: any } -- module cache; false means "missing"
@@ -1311,6 +1313,10 @@ function InfectedService:_unlist(record: any)
 	if count then
 		self._countByKind[record.kind] = math.max(count - 1, 0)
 	end
+	if record.dormant then
+		record.dormant = false
+		self._dormantCount = math.max((self._dormantCount or 0) - 1, 0)
+	end
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -1521,6 +1527,46 @@ function InfectedService:getCount(kind: string?): number
 end
 
 --[[ The brain driving a model, or nil for a corpse or a stranger. ]]
+--[[
+	Puts one tracked Common to sleep, or wakes it: a Sleepers nest. Returns
+	whether the body is tracked and alive to be changed.
+
+	The count is kept here, by the only writer, so the Director can leave
+	sleepers out of the horde it is pacing. A sleeper still counts toward the
+	kind's alive ceiling, which is what keeps a nest inside the phone budget.
+]]
+function InfectedService:setDormant(model: Model, on: boolean): boolean
+	local record = self._records[model]
+	if not record or record.dead or record.unlisted then
+		return false
+	end
+	local wanted = on == true
+	if (record.dormant == true) ~= wanted then
+		record.dormant = wanted
+		self._dormantCount = math.max((self._dormantCount or 0) + (if wanted then 1 else -1), 0)
+		if not wanted then
+			-- The reaper's window opens from where it woke, not from where it
+			-- was laid a minute ago.
+			record.progressFrom = math.huge
+			record.maroonedFor = 0
+		end
+	end
+	local brain = record.brain
+	if brain and typeof(brain.setDormant) == "function" then
+		brain:setDormant(wanted)
+	end
+	return true
+end
+
+function InfectedService:isDormant(model: Model): boolean
+	local record = self._records[model]
+	return record ~= nil and record.dormant == true
+end
+
+function InfectedService:getDormantCount(): number
+	return self._dormantCount or 0
+end
+
 function InfectedService:getBrain(model: Model): any?
 	local record = self._records[model]
 	return record and record.brain
@@ -1925,7 +1971,9 @@ end
 	the opposite of what anyone wants.
 ]]
 function InfectedService:_trackMaroon(record: any, nearest: number, elapsed: number): boolean
-	if record.priority or record.dead then
+	-- A sleeper is not stuck: standing still is the whole of its job, and it
+	-- wakes and walks in on its own long before this window would close.
+	if record.priority or record.dead or record.dormant then
 		return false
 	end
 	--[[ No survivors alive means every distance is infinite and nothing can make

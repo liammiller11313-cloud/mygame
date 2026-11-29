@@ -1379,7 +1379,12 @@ function DirectorService:_updatePopulation(now: number)
 
 	-- Only commons count against the population target. Specials and bosses have
 	-- their own budgets and must never squeeze the horde out of the room.
-	local alive = infected:getCount(Enums.Infected.Common)
+	--[[ Sleepers are not part of the horde being paced. Counted, a nest of ten
+	     would have thinned the active fight by ten for as long as it slept,
+	     which is a quieter wave rather than a frightening one. Woken, they are
+	     Commons like any other and the trickle waits for the count to fall. ]]
+	local dormant = if typeof(infected.getDormantCount) == "function" then infected:getDormantCount() else 0
+	local alive = math.max(infected:getCount(Enums.Infected.Common) - dormant, 0)
 	local deficit = self:_populationTarget() - alive - self:_queuedCount(SOURCE_POPULATION)
 	if deficit <= 0 then
 		return

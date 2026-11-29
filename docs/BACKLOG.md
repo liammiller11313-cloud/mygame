@@ -688,6 +688,12 @@ generated is not evidence.** Mark it, or do not read it back.
 
 ### The Director's ambush and fake-out — **config removed 2026-09-06**
 
+> **Ambush: built 2026-11-29 as Sleepers** (`Director/SleeperService.lua`,
+> `DirectorConfig.Sleepers`), from the brief below: nests of 6-10 at full
+> strength, waking inside 46 studs, giving up after 75 seconds, and woken all at
+> once when the power comes back after a Blackout or Power Failure. The
+> fake-out half is still unbuilt.
+
 Configured, tuned per temperament, and unreachable: `DirectorConfig.Ambush`
 (seven fields), `DirectorConfig.Fakeout` (four), an `ambushChance` and a
 `fakeoutChance` on all six temperaments, and `shouldAmbush` / `shouldFakeout` /

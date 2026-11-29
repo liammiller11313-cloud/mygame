@@ -371,4 +371,59 @@ DirectorConfig.Skill = table.freeze({
 	Responsiveness = 0.12, -- how fast the read moves toward the truth
 })
 
+--[[
+	SLEEPERS — the crowd that waits in the dark. See Director/SleeperService.
+
+	A nest is a group of Commons placed ahead of time, standing asleep with their
+	heads bowed beside something the team wants: an ammo crate or an item shelf.
+	They do not see. They wake as one group, after a short rise, when a survivor
+	fires a gun within earshot, walks into one of them, or hurts one; when the
+	power comes back on after a Blackout or a Power Failure, which wakes every
+	nest on the map at once; or on their own when nobody has come near them for
+	long enough, and then they walk in as a second front. No frozen crowd is ever
+	left in the level.
+
+	The numbers are the ones BACKLOG kept from the deleted ambush, at the low end
+	of its range for a first version: groups of 6-10 at full strength (scaled by
+	the same headcount row as the horde, so a solo player meets three or four),
+	waking inside 46 studs, giving up after 75 seconds. They sit OUTSIDE the
+	wave's population count while they sleep, so a nest never thins the horde
+	the team is fighting, and inside the Commons ceiling, so the horde always
+	keeps HordeHeadroom bodies of room. Off in Versus.
+]]
+DirectorConfig.Sleepers = table.freeze({
+	Enabled = true,
+	FirstWave = 4, -- the first wave a nest can appear on
+	MaxNests = 2, -- asleep at once, map-wide
+	WaveChance = 0.35, -- a nest at the top of a wave, from FirstWave on
+	--[[ Each nest slot rolls this when the lights go out mid-wave. Darkness is
+	     what the feature is for: it is when a nest is hardest to spot and when
+	     the power coming back is a threat rather than a relief. ]]
+	BlackoutChance = 0.85,
+	NestSizeMin = 6, -- at full strength; scaled by the headcount row
+	NestSizeMax = 10,
+	NestSizeFloor = 3, -- never fewer, whatever the scaling says
+	NestSpread = 6, -- studs from the nest's centre a sleeper may stand
+	--[[ How far from the nearest survivor a nest may be laid. Near enough to be
+	     on the way somewhere, far enough to be found rather than tripped over. ]]
+	MinDistance = 70,
+	MaxDistance = 220,
+	WitchClearance = 60, -- never beside a Witch: two "be quiet" hazards at once
+	NestClearance = 50, -- and never on top of another nest
+	HordeHeadroom = 14, -- Commons the active horde always keeps room for
+	HearingRadius = 46, -- a gunshot fired this close to the centre wakes it
+	ContactRadius = 9, -- a survivor this close to any sleeper wakes the nest
+	CrouchContactRadius = 4.5, -- ...and this close while crouching
+	GiveUpAfter = 75, -- seconds asleep before a nest wakes on its own
+	--[[ A nest laid in a blackout waits for the lights, plus this, before it
+	     gives up: the lights coming back on is the moment it exists for. ]]
+	BlackoutGrace = 12,
+	RiseTime = 0.6, -- the telegraph between waking and moving
+	ScanInterval = 0.25, -- one wake check per nest, not per body
+	--[[ How recent a shot must be for this scan to have heard it. One scan
+	     interval and a margin: a shot older than that was fired somewhere else
+	     and the shooter has walked here since. ]]
+	ShotMemory = 0.4,
+})
+
 return table.freeze(DirectorConfig)

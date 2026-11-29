@@ -197,6 +197,14 @@ local ATTACK_WHIFF_TOLERANCE = 1.15
 local SWING_POSE_ANGLE = math.rad(-115)
 local SWING_POSE_PARTS = { "RightUpperArm", "LeftUpperArm", "Right Arm", "Left Arm" }
 
+--[[ A sleeper's slump: head on its chest, shoulders rolled forward. Negative
+     is forward, about the parent part's lateral axis (see _setSleepPose).
+     R15 names first; "Head" covers R6 too, whose torso has no waist joint. ]]
+local SLEEP_POSE = {
+	{ part = "Head", angle = math.rad(-34) },
+	{ part = "UpperTorso", angle = math.rad(-12) },
+}
+
 local EPSILON = 1e-4
 
 -- One shared Random for every brain in the game: 46 Random objects to jitter a
@@ -488,6 +496,69 @@ function InfectedBrain:_assignTarget(target: Model?)
 			Attributes.Infected.Target,
 			if self.targetPlayer then tostring(self.targetPlayer.UserId) else ""
 		)
+	end
+end
+
+--[[
+	Asleep where it stands: a Sleepers nest. SleeperService decides when.
+
+	A pause, with nothing driving the body. That is safe for a Common for the
+	same reason it is safe for a special mid-pounce: the brain stops deciding,
+	the animator keeps ticking above the pause guard, and damage, fire and
+	death all work on a paused body exactly as on a moving one. stop() halts
+	whatever walk was in flight, and the slump is a C0 write, which replicates
+	and composes with the client's idle Transform the way the swing pose does.
+
+	Waking resumes the brain with no target. The caller picks one, which is
+	what makes a woken nest hunt the team rather than stand up and look around.
+]]
+function InfectedBrain:setDormant(on: boolean)
+	local wanted = on == true
+	if (self.dormant == true) == wanted then
+		return
+	end
+	self.dormant = wanted
+	if wanted then
+		self:pause()
+		self:stop()
+	else
+		self:resume()
+	end
+	self:_setSleepPose(wanted)
+end
+
+function InfectedBrain:isDormant(): boolean
+	return self.dormant == true
+end
+
+--[[ The slump, as a rotation about the PARENT part's lateral axis rather than
+     C0's own X axis: some rigs (R6's neck, most of all) carry a rotation in
+     C0, and the same angle about C0's X would be a twist or a sideways tilt
+     on those. Expressed in C0's frame, the way InfectedPoseController derives
+     its hinge axes. ]]
+function InfectedBrain:_setSleepPose(on: boolean)
+	local poses = self.sleepMotors
+	if poses == nil then
+		poses = {}
+		for _, entry in SLEEP_POSE do
+			local motor = RigUtil.findMotorForPart(self.model, entry.part)
+			if motor then
+				table.insert(poses, { motor = motor, c0 = motor.C0, angle = entry.angle })
+			end
+		end
+		self.sleepMotors = poses
+	end
+
+	for _, pose in poses do
+		local motor = pose.motor
+		if motor.Parent then
+			if on then
+				local axis = pose.c0.Rotation:Inverse() * Vector3.xAxis
+				motor.C0 = pose.c0 * CFrame.fromAxisAngle(axis, pose.angle)
+			else
+				motor.C0 = pose.c0
+			end
+		end
 	end
 end
 

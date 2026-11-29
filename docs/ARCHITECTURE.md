@@ -303,7 +303,28 @@ ItemPlacer:populateSection(sectionFolder: Instance)
 ItemPlacer:spawnPickup(slot: string, itemId: string, position: Vector3): Model?
 ```
 Chooses what to place from `DirectorConfig.ItemPlacement`, weighted by
-`SurvivorService:getTeamHealthFraction()`.
+`SurvivorService:getTeamHealthFraction()`. `ItemPlacer:clearPlaced()` takes the
+unclaimed shelf stock off the map; it runs on `mapChanged` and at prep.
+
+### `Director/SleeperService.lua` → `"SleeperService"`
+```lua
+SleeperService:getNestCount(): number
+SleeperService:forceNest(): boolean   -- debug only; still obeys the rules
+```
+**Sleepers**: nests of Commons laid asleep, heads bowed, beside an ammo crate or
+an item shelf 70-220 studs from the team and out of sight. From wave 4 a wave
+start rolls for one; a Blackout or Power Failure rolls for up to two. A nest
+wakes as a group, after a 0.6 s rise, on gunfire within 46 studs, a survivor
+walking into one (closer while crouching), a sleeper being hurt, the lights
+coming back on (every nest at once), or after 75 s on its own. Numbers in
+`DirectorConfig.Sleepers`; off in Versus.
+
+A sleeper is an ordinary tracked Common put to sleep with
+`InfectedService:setDormant(model, true)` (its brain paused, its head bowed by a
+C0 write). `InfectedService:getDormantCount()` is what lets the Director leave
+sleepers out of the horde it paces, and the maroon reaper skips them. They do
+count toward the Commons ceiling, and a nest is only laid when the active horde
+keeps `HordeHeadroom` of room.
 
 ### `Level/LevelService.lua` → `"LevelService"`
 ```lua
