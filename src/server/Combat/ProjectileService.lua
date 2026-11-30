@@ -497,6 +497,22 @@ function ProjectileService:start()
 	self._trove:connect(Players.PlayerRemoving, function(player: Player)
 		self._lastThrow[player] = nil
 	end)
+
+	--[[ The round's fire goes out with the round. clearAll existed and nothing
+	     called it, so a pipe bomb thrown in the last seconds went off on the
+	     scoreboard, and a 50-second hazardous-waste zone kept luring the NEXT
+	     round's horde to the old spot, or hung where the old map had been. ]]
+	local round = Registry.find("RoundService")
+	if round and round.roundEnded then
+		self._trove:add(round.roundEnded:connect(function()
+			self:clearAll()
+		end))
+	end
+	self._trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
+		if Workspace:GetAttribute(Attributes.Game.RoundState) == Enums.RoundState.Lobby then
+			self:clearAll()
+		end
+	end)
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -536,6 +552,23 @@ function ProjectileService:throw(
 		if not survivors:isAlive(player) or survivors:isIncapacitated(player) then
 			return false
 		end
+		--[[ Pinned too, the state every other action path refuses: a survivor
+		     held by a Hunter could set the Hunter alight at their own feet, and
+		     the pin no longer needed the teammate it exists to demand. ]]
+		if
+			typeof(survivors.getState) == "function"
+			and survivors:getState(player) == Enums.SurvivorState.Pinned
+		then
+			return false
+		end
+	end
+	-- Not out of a walrus or from behind a turret either, for the reasons
+	-- BallisticsService and MeleeService give: the body is not the one acting.
+	if
+		player:GetAttribute(Attributes.Player.IsWalrus) == true
+		or player:GetAttribute(Attributes.Player.ManningTurret) == true
+	then
+		return false
 	end
 
 	local character = player.Character
@@ -567,7 +600,16 @@ function ProjectileService:throw(
 	local from = muzzle
 	if isFiniteVector(origin) then
 		local claimed = origin :: Vector3
-		if (claimed - muzzle).Magnitude <= VALIDATION.PositionTolerance then
+		--[[ And in sight of the server's own muzzle, as BallisticsService
+		     requires: a claim inside the tolerance but through a wall put the
+		     throw on the other side of a closed door or a barricade. ]]
+		if
+			(claimed - muzzle).Magnitude <= VALIDATION.PositionTolerance
+			and (
+				not VALIDATION.RequireLineOfSight
+				or RaycastUtil.hasLineOfSight(muzzle, claimed, { character :: Instance })
+			)
+		then
 			from = claimed
 		end
 	end
@@ -591,8 +633,22 @@ function ProjectileService:throw(
 		return false
 	end
 
+	--[[ Never past something between the thrower and the spawn point. The throw
+	     spawns 2.2 studs ahead, and the first contact sweep starts there, so a
+	     player with their face to a door or a barricade plank put the bottle on
+	     the far side of it. launch() fixed this for rockets; this is the same
+	     fix for the throw: stop short of the obstacle, and sweep from the eye. ]]
+	local spawnAt = from + aim * THROW_FORWARD_OFFSET
+	local gap = spawnAt - muzzle
+	if gap.Magnitude > EPSILON then
+		local blocked = Workspace:Raycast(muzzle, gap, RaycastUtil.excluding({ character :: Instance }))
+		if blocked then
+			spawnAt = blocked.Position - gap.Unit * 0.6
+		end
+	end
+
 	self._lastThrow[player] = now
-	self:_spawnProjectile(player, held, from + aim * THROW_FORWARD_OFFSET, aim, strength, character)
+	self:_spawnProjectile(player, held, spawnAt, aim, strength, character, muzzle)
 	return true
 end
 
@@ -814,7 +870,8 @@ function ProjectileService:_spawnProjectile(
 	position: Vector3,
 	aim: Vector3,
 	strength: number,
-	character: Model?
+	character: Model?,
+	sweepFrom: Vector3?
 )
 	if #self._live >= MAX_LIVE_PROJECTILES then
 		self:_evictOldest()
@@ -996,7 +1053,9 @@ function ProjectileService:_spawnProjectile(
 		light = light,
 		trove = trove,
 		params = params,
-		lastPosition = position,
+		-- The first sweep covers the gap from the thrower's eye, not just the
+		-- path from the spawn point onward.
+		lastPosition = sweepFrom or position,
 		spawnedAt = os.clock(),
 		endsAt = os.clock() + fuse,
 		lureAt = 0,
