@@ -1192,16 +1192,26 @@ end
      shotgun's shell-by-shell one, which is one attribute over several seconds —
      so the clip runs while it is true and is cut when it goes false, whether that
      was a finished reload or one the player interrupted by firing. ]]
+--[[ The reload clip that is actually playing, per player. The stop used to look
+     the track up again from whatever weapon was active by then, and every path
+     that interrupts a reload changes the weapon first, so the old clip kept
+     playing after a swap, a drop or going down. ]]
+local reloadPlaying: { [Player]: AnimationTrack } = setmetatable({}, { __mode = "k" }) :: any
+
 local function setReloading(player: Player, reloading: boolean)
-	local track = weaponTrack(player, "reload")
-	if not track then
+	local previous = reloadPlaying[player]
+	reloadPlaying[player] = nil
+	if previous then
+		previous:Stop(if reloading then 0 else 0.15)
+	end
+	if not reloading then
 		return
 	end
-	if reloading then
+	local track = weaponTrack(player, "reload")
+	if track then
 		track:Stop(0)
 		track:Play(0.1)
-	else
-		track:Stop(0.15)
+		reloadPlaying[player] = track
 	end
 end
 
@@ -1234,6 +1244,12 @@ end
 	called on every slot change of every kind. An empty string means bare.
 ]]
 local function wantedKeys(player: Player): (string, string)
+	--[[ Nothing on a walrus. The survivor inside is hidden, and a weapon or
+	     medkit mounted on them (and the gun's torch) stuck out of the walrus
+	     for everyone to see. The mounts come back when it ends. ]]
+	if player:GetAttribute(Attributes.Player.IsWalrus) == true then
+		return "", ""
+	end
 	local inventory = Registry.find("InventoryService")
 	if not inventory then
 		return "", ""
@@ -1372,6 +1388,9 @@ function CarryVisualService:start()
 		end)
 
 		serviceTrove:connect(player:GetAttributeChangedSignal(LA.ActiveSlot), function()
+			self:refresh(player)
+		end)
+		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.IsWalrus), function()
 			self:refresh(player)
 		end)
 	end

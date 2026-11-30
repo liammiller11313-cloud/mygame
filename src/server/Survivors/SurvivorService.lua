@@ -38,6 +38,7 @@ local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local MapConfig = require(Shared.Config.MapConfig)
 local Registry = require(Shared.Util.Registry)
+local AbilityConfig = require(Shared.Config.AbilityConfig)
 local Remotes = require(Shared.Net.Remotes)
 local RigUtil = require(Shared.Util.RigUtil)
 local SettingsConfig = require(Shared.Config.SettingsConfig)
@@ -830,6 +831,17 @@ function SurvivorService:_computeWalkSpeed(record): number
 		or state == STATE.Spectating
 	then
 		return 0
+	end
+
+	--[[ A walrus moves at the walrus's speed: slower than a sprint, faster than
+	     a walk. Owned here, where every other speed is, because BecomeWalrus
+	     writing WalkSpeed itself was overwritten by this within seconds. ]]
+	if record.player:GetAttribute(PA.IsWalrus) == true then
+		local walrus = AbilityConfig.get(Enums.Ability.BecomeWalrus)
+		local tuning = walrus and (walrus :: any).tuning
+		if tuning and typeof(tuning.WalkSpeed) == "number" then
+			return tuning.WalkSpeed
+		end
 	end
 
 	local speed, hurt = self:_baseWalkSpeed(record)

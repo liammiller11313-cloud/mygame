@@ -106,7 +106,11 @@ type Walrus = {
 	--[[ What each part's transparency was before it was hidden, so reverting puts
 	     back what was actually there rather than assuming zero. A survivor can be
 	     part-way through something that made them translucent. ]]
-	hidden: { [BasePart]: number },
+	hidden: { [Instance]: number },
+	--[[ Hides anything added to the character while it is a walrus: a weapon
+	     or medkit mounted by a slot press, which used to float visibly on the
+	     invisible survivor. Disconnected by undress. ]]
+	addedConnection: RBXScriptConnection?,
 	speedBefore: number,
 	sweepAt: number,
 	flameAt: number,
@@ -320,11 +324,12 @@ local function playClips(model: Model, animator: Animator?): number
 end
 
 local function dress(walrus: Walrus): Model?
+	--[[ Decals (and Textures, which are Decals) recorded too, so undress puts
+	     them back: hidden without a record, a classic avatar came out of the
+	     walrus with no face for the rest of that life. ]]
 	for _, part in walrus.character:GetDescendants() do
-		if part:IsA("BasePart") and part.Transparency < 1 then
+		if (part:IsA("BasePart") or part:IsA("Decal")) and part.Transparency < 1 then
 			walrus.hidden[part] = part.Transparency
-			part.Transparency = 1
-		elseif part:IsA("Decal") or part:IsA("Texture") then
 			part.Transparency = 1
 		end
 	end
@@ -444,10 +449,25 @@ local function dress(walrus: Walrus): Model?
 	     out to be is the difference between a walrus that lives and a walrus
 	     that slides, and it is not visible from anywhere else. ]]
 	reportRig(#motors, carrier, clips)
+
+	-- After the walrus itself is in, so the walrus is not hidden with the rest.
+	walrus.addedConnection = walrus.character.DescendantAdded:Connect(function(added)
+		if walrus.model and added:IsDescendantOf(walrus.model) then
+			return
+		end
+		if (added:IsA("BasePart") or added:IsA("Decal")) and added.Transparency < 1 then
+			walrus.hidden[added] = added.Transparency
+			added.Transparency = 1
+		end
+	end)
 	return model
 end
 
 local function undress(walrus: Walrus)
+	if walrus.addedConnection then
+		walrus.addedConnection:Disconnect()
+		walrus.addedConnection = nil
+	end
 	if walrus.model then
 		walrus.model:Destroy()
 		walrus.model = nil
@@ -472,10 +492,7 @@ local function revert(walrus: Walrus, early: boolean)
 	walruses[player] = nil
 
 	undress(walrus)
-
-	if walrus.humanoid.Parent and walrus.humanoid.Health > 0 then
-		walrus.humanoid.WalkSpeed = walrus.speedBefore
-	end
+	-- No speed to put back: SurvivorService owns WalkSpeed and reads IsWalrus.
 
 	if player.Parent then
 		player:SetAttribute(PA.IsWalrus, false)
@@ -558,7 +575,10 @@ function BecomeWalrus.activate(context: any): boolean
 
 	walruses[player] = walrus
 	walrus.model = dress(walrus)
-	humanoid.WalkSpeed = tuning.WalkSpeed
+	--[[ Not written here. SurvivorService writes WalkSpeed every frame its
+	     computed speed changes, and overwrote this within seconds (a sprinting
+	     walrus ran at 26); the restore then left a stale speed. It reads the
+	     IsWalrus attribute instead, which is set below. ]]
 
 	player:SetAttribute(PA.IsWalrus, true)
 	player:SetAttribute(PA.WalrusUntil, Workspace:GetServerTimeNow() + tuning.Duration)
@@ -784,8 +804,13 @@ function BecomeWalrus.input(player: Player, aim: any, firing: any)
 	if not walrus then
 		return
 	end
-	if typeof(aim) == "Vector3" and aim.Magnitude > 0.001 and aim.X == aim.X then
-		walrus.aim = aim.Unit
+	--[[ Finite and non-zero. An infinite aim passed the old test and its Unit
+	     was NaN, which turned the cone into a flame aura in every direction. ]]
+	if typeof(aim) == "Vector3" then
+		local magnitude = aim.Magnitude
+		if magnitude > 0.001 and magnitude < math.huge then
+			walrus.aim = aim / magnitude
+		end
 	end
 	walrus.firing = firing == true
 	walrus.heardAt = now()
@@ -827,9 +852,6 @@ end
 function BecomeWalrus.clear()
 	for _, walrus in walruses do
 		undress(walrus)
-		if walrus.humanoid.Parent and walrus.humanoid.Health > 0 then
-			walrus.humanoid.WalkSpeed = walrus.speedBefore
-		end
 		if walrus.player.Parent then
 			walrus.player:SetAttribute(PA.IsWalrus, false)
 			walrus.player:SetAttribute(PA.WalrusHealth, 0)

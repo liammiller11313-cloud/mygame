@@ -479,6 +479,8 @@ local BLADE_COLOR = Color3.fromRGB(168, 170, 176)
 local HIDDEN_STATES: { [string]: boolean } = {
 	[STATE.Incapacitated] = true,
 	[STATE.Pinned] = true,
+	-- Both hands are on the ledge: a gun in front of the camera is wrong.
+	[STATE.LedgeHanging] = true,
 	[STATE.Dead] = true,
 	[STATE.Spectating] = true,
 }

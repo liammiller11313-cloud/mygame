@@ -85,7 +85,29 @@ local MIX = AudioConfig.Mix
 -- The definition banks that share the SoundDefinition shape. Music is
 -- deliberately absent: it is a different shape (fade times, no pitch spread)
 -- and it is cross-faded on the client by MusicController, not fired as a voice.
-local CATEGORIES = { "WeaponFire", "WeaponReload", "Impact", "Gore", "Infected", "Survivor", "UI" }
+--[[ Every bank, so each is billed against its own per-category budget. Seven
+     of sixteen were listed, and the other nine (a walrus breathing fire, every
+     barricade hit, generators, events, melee) shared one "Other" pool that one
+     of them could fill alone. WeaponVoice is nested one level (weapon -> cue),
+     which init walks. ]]
+local CATEGORIES = {
+	"WeaponFire",
+	"WeaponLoop",
+	"WeaponVoice",
+	"WeaponReload",
+	"WeaponLunge",
+	"Impact",
+	"MeleeImpact",
+	"Gore",
+	"Infected",
+	"Survivor",
+	"UI",
+	"Generator",
+	"Event",
+	"Footstep",
+	"Barricade",
+	"Walrus",
+}
 
 local UNKNOWN_CATEGORY = "Other"
 
@@ -138,9 +160,27 @@ function AudioService:init()
 	for _, category in CATEGORIES do
 		local bank = (AudioConfig :: any)[category]
 		if typeof(bank) == "table" then
-			for key, definition in bank do
-				self._catalog[definition] = category
-				self._names[definition] = string.format("AudioConfig.%s.%s", category, key)
+			for key, entry in bank do
+				if typeof(entry) ~= "table" then
+					continue
+				end
+				if entry.volume ~= nil then
+					self._catalog[entry] = category
+					self._names[entry] = string.format("AudioConfig.%s.%s", category, tostring(key))
+				else
+					-- A nested bank: one more level of definitions.
+					for innerKey, definition in entry do
+						if typeof(definition) == "table" and definition.volume ~= nil then
+							self._catalog[definition] = category
+							self._names[definition] = string.format(
+								"AudioConfig.%s.%s.%s",
+								category,
+								tostring(key),
+								tostring(innerKey)
+							)
+						end
+					end
+				end
 			end
 		end
 	end
@@ -520,7 +560,10 @@ function AudioService:_evictWeakest(category: string?, priority: number): boolea
 
 	for index, voice in voices do
 		local inScope = category == nil or voice.category == category
-		if inScope and voice.priority < priority then
+		--[[ Never a loop. A generator's hum and a hurt survivor's breathing are
+		     started once by their owners and never again, so evicting one in a
+		     busy fight silenced it for the rest of the round. ]]
+		if inScope and not voice.looped and voice.priority < priority then
 			local quieter = voice.priority < weakestPriority
 			local sameButOlder = voice.priority == weakestPriority and voice.startedAt < weakestStart
 			if weakestIndex == nil or quieter or sameButOlder then
