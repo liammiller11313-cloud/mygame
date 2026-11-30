@@ -206,8 +206,20 @@ local function onRequest(player: Player, payload: any)
 		return
 	end
 
+	--[[ Not while down, which is what the refusal says. isAlive is true for a
+	     downed, hanging or pinned survivor, so a survivor held by a Hunter
+	     could call an airstrike, or turn into a walrus to get out of the pin. ]]
 	local survivors = Registry.find("SurvivorService")
 	if not survivors or typeof(survivors.isAlive) ~= "function" or not survivors:isAlive(player) then
+		refuse(player, slot, id, REFUSED.Dead)
+		return
+	end
+	local state = if typeof(survivors.getState) == "function" then survivors:getState(player) else nil
+	if
+		state == Enums.SurvivorState.Incapacitated
+		or state == Enums.SurvivorState.LedgeHanging
+		or state == Enums.SurvivorState.Pinned
+	then
 		refuse(player, slot, id, REFUSED.Dead)
 		return
 	end
@@ -240,7 +252,16 @@ local function onRequest(player: Player, payload: any)
 	local target = origin
 	if definition.targeted then
 		local wanted = payload.target
-		if typeof(wanted) ~= "Vector3" or wanted ~= wanted then
+		--[[ Finite, not just not-NaN: an infinite target passed this, and the
+		     range clamp then turned it into a NaN point that was shelled and
+		     broadcast to every client. ]]
+		if
+			typeof(wanted) ~= "Vector3"
+			or wanted ~= wanted
+			or math.abs(wanted.X) > 1e6
+			or math.abs(wanted.Y) > 1e6
+			or math.abs(wanted.Z) > 1e6
+		then
 			refuse(player, slot, id, REFUSED.Failed)
 			return
 		end
@@ -522,10 +543,22 @@ function AbilityService:start()
 	--[[ Republished on every spawn, not just on join. The attributes live on the
 	     Player rather than the Character so they survive a death, but a client
 	     that joined before its profile finished loading read empty ones. ]]
+	-- One per player, dropped when they leave rather than kept by the
+	-- server-lifetime trove for every join there ever was.
+	local characterConnections: { [Player]: RBXScriptConnection } = {}
+	trove:add(function()
+		for _, connection in characterConnections do
+			connection:Disconnect()
+		end
+		table.clear(characterConnections)
+	end)
 	local function watch(player: Player)
 		publishSlots(player)
 		clearCooldowns(player)
-		trove:connect(player.CharacterAdded, function()
+		if characterConnections[player] then
+			return
+		end
+		characterConnections[player] = player.CharacterAdded:Connect(function()
 			publishSlots(player)
 		end)
 	end
@@ -536,6 +569,11 @@ function AbilityService:start()
 	trove:connect(Players.PlayerRemoving, function(player: Player)
 		cooldowns[player] = nil
 		lastRequestAt[player] = nil
+		local connection = characterConnections[player]
+		if connection then
+			connection:Disconnect()
+			characterConnections[player] = nil
+		end
 	end)
 
 	--[[

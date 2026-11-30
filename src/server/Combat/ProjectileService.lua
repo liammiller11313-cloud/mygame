@@ -433,7 +433,12 @@ end
 local groundParams = RaycastParams.new()
 groundParams.FilterType = Enum.RaycastFilterType.Exclude
 groundParams.IgnoreWater = true
-groundParams.RespectCanCollide = false
+--[[ The world only. Searched as the Debris group, which collides with the
+     level and with nothing that walks, so a molotov that broke on a zombie's
+     head pools on the floor under the crowd rather than on their heads, where
+     its flames stayed anchored in mid-air after the bodies moved. ]]
+groundParams.CollisionGroup = "Debris"
+groundParams.RespectCanCollide = true
 
 local function groundedAt(position: Vector3, ignore: { Instance }): Vector3
 	groundParams.FilterDescendantsInstances = ignore
@@ -806,8 +811,15 @@ function ProjectileService:launch(
 	     — the same reason the classic slingshot's pellet does it this way. See
 	     ProjectileProfile. ]]
 	if spec.gravity == false then
-		local lift = Instance.new("BodyForce")
+		-- VectorForce, the constraint mover that replaced the deprecated BodyForce.
+		local anchor = Instance.new("Attachment")
+		anchor.Name = "FL_NoDropAttachment"
+		anchor.Parent = body
+		local lift = Instance.new("VectorForce")
 		lift.Name = "FL_NoDrop"
+		lift.Attachment0 = anchor
+		lift.RelativeTo = Enum.ActuatorRelativeTo.World
+		lift.ApplyAtCenterOfMass = true
 		lift.Force = Vector3.new(0, body.AssemblyMass * Workspace.Gravity, 0)
 		lift.Parent = body
 	end

@@ -767,7 +767,20 @@ function Turret.activate(context: any): boolean
 	--[[ Dropped to the floor rather than left at whatever height the ray hit.
 	     groundAt is the same helper the Director uses to keep a spawn out of the
 	     geometry, so a turret placed on a staircase sits on the stair. ]]
-	local ground = RaycastUtil.groundAt(wanted, 12, { character })
+	--[[ Bodies are not ground. The search used to land on the head of a zombie
+	     standing on the aimed spot, and the turret was left floating five studs
+	     up, out of reach, for its whole life. ]]
+	local ignore: { Instance } = { character }
+	local infectedFolder = Workspace:FindFirstChild("Infected")
+	if infectedFolder then
+		table.insert(ignore, infectedFolder)
+	end
+	for _, other in Players:GetPlayers() do
+		if other.Character then
+			table.insert(ignore, other.Character)
+		end
+	end
+	local ground = RaycastUtil.groundAt(wanted, 12, ignore)
 	if not ground then
 		return false
 	end

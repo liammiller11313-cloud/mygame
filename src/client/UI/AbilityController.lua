@@ -398,7 +398,19 @@ local function stepGhost()
 		--[[ The same floor search the server runs, so the preview stands where
 		     the real one will. Without it a turret aimed at a railing previews
 		     floating at railing height and then deploys on the floor below. ]]
-		local ground = RaycastUtil.groundAt(aimed, 12, { character })
+		-- The same list the server places with, so the preview sits where the
+		-- turret will: on the floor, never on a body standing on it.
+		local ignore: { Instance } = { character }
+		local infectedFolder = Workspace:FindFirstChild("Infected")
+		if infectedFolder then
+			table.insert(ignore, infectedFolder)
+		end
+		for _, other in Players:GetPlayers() do
+			if other.Character then
+				table.insert(ignore, other.Character)
+			end
+		end
+		local ground = RaycastUtil.groundAt(aimed, 12, ignore)
 		if ground then
 			resting = ground
 		else

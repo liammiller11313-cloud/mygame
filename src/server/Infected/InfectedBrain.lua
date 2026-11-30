@@ -1227,8 +1227,17 @@ function InfectedBrain:_stepEmplacement(now: number, dt: number, bar: number): b
 
 		local service = Registry.find("AbilityService")
 		if service and typeof(service.nearestTurret) == "function" then
-			local ok, model, part, distance =
-				pcall(service.nearestTurret, service, self.root.Position, TURRET_AGGRO, self.model)
+			local ok, model, part, distance = --[[ Searched only as far as the survivor being chased. Every
+				     body that LOOKED used to take one of the turret's attacker
+				     slots, including the ones that then stayed on their
+				     survivor, and five of those filled the cap for good. ]]
+				pcall(
+					service.nearestTurret,
+					service,
+					self.root.Position,
+					math.min(TURRET_AGGRO, bar),
+					self.model
+				)
 			--[[ The compare against `bar` happens HERE rather than every frame,
 			     so a body that committed on this look keeps walking for a quarter
 			     of a second instead of flickering between the two the moment the
