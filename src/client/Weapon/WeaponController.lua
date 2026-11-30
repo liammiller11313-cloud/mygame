@@ -103,6 +103,18 @@ local MAX_PREDICTED_TRACERS = 3
      lower count is believed immediately: the server never gives ammo back. ]]
 local RECONCILE_GRACE = 0.4
 
+--[[ The grace, stretched for a slow connection. The server's IsReloading and
+     ammo arrive a round trip after the request, and a fixed 0.4 s cancelled
+     every reload, and bounced the ammo counter, for anyone whose ping was
+     above about 350 ms. ]]
+local function reconcileGrace(): number
+	local ok, ping = pcall(function()
+		return (Players.LocalPlayer :: any):GetNetworkPing()
+	end)
+	local rtt = if ok and typeof(ping) == "number" then ping else 0
+	return math.max(RECONCILE_GRACE, rtt * 2 + 0.1)
+end
+
 --[[ When the pump happens, from WeaponConfig so the character animation on the
      server fires at the same instant this does. See WeaponConfig.PumpPoint. ]]
 local PUMP_POINT = WeaponConfig.PumpPoint
@@ -547,7 +559,7 @@ local function refreshLoadout(force: boolean)
 	elseif state.reload then
 		believeServer = false
 	else
-		believeServer = ammo < state.ammo or now - state.lastPredictAt >= RECONCILE_GRACE
+		believeServer = ammo < state.ammo or now - state.lastPredictAt >= reconcileGrace()
 	end
 
 	if believeServer then
@@ -1610,7 +1622,7 @@ function WeaponController:start()
 			     dropped rather than left to finish into a magazine that never
 			     filled. ]]
 			local serverReloading = Attributes.get(player, LA.IsReloading, false)
-			if not serverReloading and now - state.reload.startedAt > RECONCILE_GRACE then
+			if not serverReloading and now - state.reload.startedAt > reconcileGrace() then
 				endReload(false)
 				refreshLoadout(false)
 			else
@@ -1664,7 +1676,7 @@ function WeaponController:start()
 		--[[ The upward half of reconciliation. Only runs when an earlier
 		     attribute update was disbelieved, so a player who is not shooting
 		     does no work here at all. ]]
-		if state.pendingReconcile and not state.reload and now - state.lastPredictAt >= RECONCILE_GRACE then
+		if state.pendingReconcile and not state.reload and now - state.lastPredictAt >= reconcileGrace() then
 			refreshLoadout(false)
 		end
 	end)

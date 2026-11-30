@@ -458,6 +458,25 @@ function NativeToolService:refresh(player: Player)
 	     so making them then pick it out of Roblox's hotbar would be asking twice
 	     for one decision. ]]
 	humanoid:EquipTool(tool)
+
+	--[[ And kept equipped. Roblox's own hotbar (hidden on the client, but a
+	     number key or a CoreGui that came back can still reach it) could put
+	     the Tool back in the Backpack, and nothing noticed: the HUD still showed
+	     the weapon and every click did nothing. ]]
+	toolTroveFor(player):connect(tool.Unequipped, function()
+		task.defer(function()
+			local character = player.Character
+			local live = character and character:FindFirstChildOfClass("Humanoid")
+			if
+				held[player] == weaponId
+				and tool.Parent == player:FindFirstChildOfClass("Backpack")
+				and live
+				and live.Health > 0
+			then
+				live:EquipTool(tool)
+			end
+		end)
+	end)
 end
 
 function NativeToolService:init() end

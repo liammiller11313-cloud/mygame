@@ -811,11 +811,21 @@ local function onTracerEffect(payload: any)
 	--[[ BallisticsService range-culls tracers rather than excluding the shooter,
 	     so our own shots come back to us a round trip after we drew them. Drawing
 	     both makes a shotgun look like it fired twice, the second time late. ]]
-	local controller = weaponController()
-	if controller and typeof(controller.isPredictedTracer) == "function" then
-		local ok, predicted = pcall(controller.isPredictedTracer, controller, payload.origin)
-		if ok and predicted then
+	--[[ By the shooter's id when the server says who it was. Matching on the
+	     origin alone also hid the tracers of any teammate standing within four
+	     studs of you while you fired. The origin match stays as the fallback. ]]
+	local localPlayer = Players.LocalPlayer
+	if typeof(payload.shooter) == "number" then
+		if localPlayer and payload.shooter == localPlayer.UserId then
 			return
+		end
+	else
+		local controller = weaponController()
+		if controller and typeof(controller.isPredictedTracer) == "function" then
+			local ok, predicted = pcall(controller.isPredictedTracer, controller, payload.origin)
+			if ok and predicted then
+				return
+			end
 		end
 	end
 	local tint = if typeof(payload.tint) == "Color3" then payload.tint else nil

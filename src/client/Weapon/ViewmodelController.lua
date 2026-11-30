@@ -1016,7 +1016,14 @@ local function pinPivot(built: Model, host: BasePart, definition: any, supplied:
 	local grip = (rightHalf and findAttachment(rightHalf, GRIP_NAMES)) or findAttachment(built, GRIP_NAMES)
 	if grip and grip.Parent then
 		built.PrimaryPart = nil
-		built.WorldPivot = grip.WorldCFrame * spin
+		--[[ Once. A grip the asset pipeline already rotated carries the turn,
+		     and applying `spin` again doubled it: the RPG-7 Walrus Spec's
+		     half-turn fix became a full turn and pointed it backwards in first
+		     person. A raw model's own grip still gets it here. ]]
+		local gripSpin = if grip:GetAttribute("FL_ModelRotationApplied") == true
+			then CFrame.identity
+			else spin
+		built.WorldPivot = grip.WorldCFrame * gripSpin
 		return
 	end
 

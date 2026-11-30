@@ -2052,7 +2052,22 @@ function HudController:init()
 	refreshItems()
 end
 
+--[[ Roblox's own hotbar, off. The game draws its own, and the classic gamepass
+     tools are real Tools, so Roblox's tile appeared on top of this HUD and could
+     unequip the weapon behind the game's back. SetCoreGuiEnabled throws until
+     the CoreGui is up, hence the retries. ]]
+local function hideCoreBackpack()
+	local StarterGui = game:GetService("StarterGui")
+	for _ = 1, 10 do
+		if pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Backpack, false) then
+			return
+		end
+		task.wait(0.5)
+	end
+end
+
 function HudController:start()
+	task.spawn(hideCoreBackpack)
 	bindItemKeys()
 
 	trove:connect(Remotes.Event.InventoryChanged.OnClientEvent, function(payload: any)

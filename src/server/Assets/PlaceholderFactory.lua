@@ -2606,6 +2606,8 @@ local function applyModelRotation(grip: Attachment?, rotation: Vector3?)
 	     and this is what makes that true. ]]
 	grip.CFrame = grip.CFrame
 		* CFrame.Angles(math.rad(-rotation.X), math.rad(-rotation.Y), math.rad(-rotation.Z))
+	-- Marked, so the first-person build does not turn it a second time.
+	grip:SetAttribute("FL_ModelRotationApplied", true)
 end
 
 --[[

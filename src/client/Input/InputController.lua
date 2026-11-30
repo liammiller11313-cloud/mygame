@@ -545,6 +545,16 @@ end
 -- ── intents this controller forwards itself ─────────────────────────────────
 
 local function cameraRay(): (Vector3, Vector3)
+	--[[ The aim, not the rendered camera, which carries screen shake and
+	     explosion kicks: a pipe bomb thrown while a Tank stomped went wherever
+	     the shake pointed the view rather than at the crosshair. ]]
+	local aimer = Registry.find("CameraController")
+	if aimer and typeof(aimer.getAimCFrame) == "function" then
+		local ok, aim = pcall(aimer.getAimCFrame, aimer)
+		if ok and typeof(aim) == "CFrame" then
+			return aim.Position, aim.LookVector
+		end
+	end
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return Vector3.zero, Vector3.zAxis

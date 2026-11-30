@@ -829,6 +829,9 @@ function BallisticsService:resolveShot(
 				origin = origin,
 				endPosition = endPosition,
 				weaponId = weaponId,
+				-- Who fired, so the shooter's own client can skip the echo of
+				-- a tracer it already drew without guessing from where it began.
+				shooter = shooter.UserId,
 				--[[ Nil for every gun but the paintball. The shooter never sees
 				     this one — their own tracer was drawn locally from the same
 				     seed, and is already this colour — so it is here for the rest
