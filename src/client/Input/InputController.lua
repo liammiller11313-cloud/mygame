@@ -936,7 +936,13 @@ local function handle(binding: Binding)
 			return Enum.ContextActionResult.Pass
 		end
 
-		if not enabled or UserInputService:GetFocusedTextBox() ~= nil then
+		if not enabled then
+			return Enum.ContextActionResult.Pass
+		end
+		--[[ Only the PRESS is refused while somebody is typing. The release used
+		     to be refused too, so letting go of the trigger after opening chat
+		     left the gun firing through the whole magazine. ]]
+		if state == Enum.UserInputState.Begin and UserInputService:GetFocusedTextBox() ~= nil then
 			return Enum.ContextActionResult.Pass
 		end
 
@@ -952,6 +958,13 @@ local function handle(binding: Binding)
 			forward(binding.action)
 		elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
 			setDown(binding.action, false)
+		end
+		--[[ The pad's View button is shared: the walrus's Special reads it, and
+		     a tap of it opens the pause menu. Sinking it marked every press as
+		     handled, PauseController ignores handled input, and a controller
+		     player had no way into the pause menu at all. ]]
+		if _input and _input.KeyCode == Enum.KeyCode.ButtonSelect then
+			return Enum.ContextActionResult.Pass
 		end
 		return Enum.ContextActionResult.Sink
 	end
@@ -1344,6 +1357,14 @@ function InputController:start()
 		Releasing everything on focus loss is the entire fix.
 	]]
 	trove:connect(UserInputService.WindowFocusReleased, function()
+		for action, isDown in down do
+			if isDown then
+				setDown(action, false)
+			end
+		end
+	end)
+	-- And when a text box takes the keyboard, for the same reason.
+	trove:connect(UserInputService.TextBoxFocused, function()
 		for action, isDown in down do
 			if isDown then
 				setDown(action, false)

@@ -673,6 +673,11 @@ function PauseController:start()
 		if state.open or processed or input.KeyCode ~= Enum.KeyCode.ButtonSelect then
 			return
 		end
+		-- A walrus's View button breathes fire (the Special verb); it does not
+		-- also pause the game.
+		if player:GetAttribute(Attributes.Player.IsWalrus) == true then
+			return
+		end
 		local controller = Registry.find("InputController")
 		if controller and typeof(controller.consumedLayerTap) == "function" then
 			local ok, consumed = pcall(controller.consumedLayerTap, controller)

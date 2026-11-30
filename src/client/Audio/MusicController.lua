@@ -301,7 +301,9 @@ local function applyVolume(name: string, voice: Voice)
 	if not cue then
 		return
 	end
-	local base = cue.volume * MIX.MasterVolume * musicScale * duckFor(name) * voice.gain
+	-- No master trim here: the music folder lives under SoundService, and its
+	-- sounds are adopted into the master group, which already carries it.
+	local base = cue.volume * musicScale * duckFor(name) * voice.gain
 
 	for index, sound in voice.sounds do
 		local share: number

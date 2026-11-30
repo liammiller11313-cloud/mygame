@@ -165,6 +165,11 @@ Attributes.Loadout = table.freeze({
 	PrimaryReserve = "FL_PrimaryReserve", -- number, rounds in reserve
 	SecondaryId = "FL_SecondaryId",
 	SecondaryAmmo = "FL_SecondaryAmmo",
+	--[[ Rounds in reserve for the secondary. Most secondaries are infinite (-1),
+	     but the RPG-7 carries 3 and its Walrus Spec 6, and without the real
+	     number the client showed a full reserve forever and started phantom
+	     reloads with none left. ]]
+	SecondaryReserve = "FL_SecondaryReserve",
 	--[[ No ammo field, and there will not be one: a melee never runs out, which
 	     is the whole reason it is worth carrying alongside two guns. ]]
 	MeleeId = "FL_MeleeId",

@@ -725,7 +725,9 @@ local function activeWeapon(): (string, number, number)
 	if slot == SLOT.Secondary then
 		local id = Attributes.get(player, LA.SecondaryId, "")
 		local definition = WeaponConfig.get(id)
-		local reserve = if definition and definition.reserveMax < 0 then -1 else 0
+		local reserve = if definition and definition.reserveMax < 0
+			then -1
+			else Attributes.get(player, LA.SecondaryReserve, 0)
 		return id, Attributes.get(player, LA.SecondaryAmmo, 0), reserve
 	elseif slot == SLOT.Primary then
 		return Attributes.get(player, LA.PrimaryId, ""),
@@ -2017,6 +2019,7 @@ function HudController:init()
 			LA.PrimaryReserve,
 			LA.SecondaryId,
 			LA.SecondaryAmmo,
+			LA.SecondaryReserve,
 			LA.IsReloading,
 			LA.ThrowableId,
 			LA.HealthItemId,

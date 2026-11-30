@@ -239,8 +239,14 @@ local function releaseCharacter(character: Model?)
 	if not character then
 		return
 	end
+	--[[ Never the root. The SERVER anchors it on purpose (the spawn hold while a
+	     new map streams in, and a ledge hang), and this used to un-anchor it on
+	     every weapon swap, freeing the body during the exact window the hold
+	     exists for. An arm clone's stray joint anchors the body through a limb,
+	     which is what this still catches. ]]
+	local root = character:FindFirstChild("HumanoidRootPart")
 	for _, part in character:GetDescendants() do
-		if part:IsA("BasePart") and part.Anchored then
+		if part:IsA("BasePart") and part.Anchored and part ~= root then
 			part.Anchored = false
 			warn(
 				string.format(

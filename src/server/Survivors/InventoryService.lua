@@ -301,6 +301,7 @@ function InventoryService:_publish(record)
 	local secondary = slots[Enums.Slot.Secondary]
 	setAttribute(record, "sid", LA.SecondaryId, secondary and secondary.itemId or "")
 	setAttribute(record, "sammo", LA.SecondaryAmmo, secondary and secondary.ammo or 0)
+	setAttribute(record, "sres", LA.SecondaryReserve, secondary and secondary.reserve or 0)
 
 	--[[ No ammo counterpart, and there will not be one. A melee never runs out,
 	     which is most of why it is worth a slot of its own. ]]
@@ -585,6 +586,20 @@ function InventoryService:useItem(player: Player, slot: string): boolean
 	     MeleeService for the whole of the reasoning. ]]
 	if player:GetAttribute(Attributes.Player.IsWalrus) == true then
 		return false
+	end
+	-- Nor from a turret seat, or while pinned or hanging: the same states
+	-- every other action path refuses, so the use key cannot spend pills there.
+	if player:GetAttribute(Attributes.Player.ManningTurret) == true then
+		return false
+	end
+	do
+		local survivors = Registry.find("SurvivorService")
+		local current = if survivors and typeof(survivors.getState) == "function"
+			then survivors:getState(player)
+			else nil
+		if current == Enums.SurvivorState.Pinned or current == Enums.SurvivorState.LedgeHanging then
+			return false
+		end
 	end
 
 	local record = records[player]

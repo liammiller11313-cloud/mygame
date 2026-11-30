@@ -313,7 +313,10 @@ local function playLocal(definition: any)
 	end
 
 	sound.SoundId = AudioConfig.pickId(definition)
-	sound.Volume = definition.volume * AudioConfig.Mix.MasterVolume
+	-- The definition's own volume: these play under SoundService, whose master
+	-- group already carries the mix trim. Multiplying here again made your own
+	-- gun quieter than a teammate's.
+	sound.Volume = definition.volume
 	sound.PlaybackSpeed = math.random() * (definition.pitchMax - definition.pitchMin) + definition.pitchMin
 	sound:Play()
 end
@@ -407,10 +410,13 @@ local function readSlotAmmo(slot: string, definition: any): (number, number)
 		return Attributes.get(player, LA.PrimaryAmmo, 0), Attributes.get(player, LA.PrimaryReserve, 0)
 	end
 	if slot == Enums.Slot.Secondary then
-		--[[ There is no SecondaryReserve attribute and there should not be: every
-		     secondary either has infinite reserve or no magazine at all. The
-		     definition already says which, so we read it from there. ]]
-		return Attributes.get(player, LA.SecondaryAmmo, 0), if definition then definition.reserveMax else 0
+		--[[ Infinite reserves are still read off the definition. A finite one
+		     (the RPG-7 and its Walrus Spec) is the server's real count: reading
+		     reserveMax showed three spare rockets forever. ]]
+		local reserve = if definition and definition.reserveMax < 0
+			then definition.reserveMax
+			else Attributes.get(player, LA.SecondaryReserve, 0)
+		return Attributes.get(player, LA.SecondaryAmmo, 0), reserve
 	end
 	--[[ Melee lands here and should: it has no magazine and no reserve, and
 	     there is no MeleeAmmo attribute for the same reason. Zero is the honest
@@ -743,6 +749,13 @@ local function canAct(): boolean
 end
 
 local function dryFire()
+	-- A reload is already the answer to the empty click; clicking through it
+	-- kicked the viewmodel every 0.3 s for the whole reload.
+	if state.reload then
+		return
+	end
+	-- And the flamethrower's roar does not play over an empty tank.
+	setWeaponLoop(nil, false)
 	local now = os.clock()
 	if now < state.nextDryAt then
 		return
@@ -1062,6 +1075,12 @@ local function fireOnce()
 		     medkit's own use timer owns the rest and the server refuses a second
 		     use while one is running, and a thrown bomb has already emptied its
 		     slot before a second click could arrive. ]]
+		--[[ The same gate a gun has. From a turret seat the trigger belongs to
+		     the turret, and pinned or hanging a survivor cannot act: the click
+		     used to swallow the pills or start a medkit as well. ]]
+		if not canAct() then
+			return
+		end
 		useHeldConsumable()
 		return
 	end
@@ -1443,6 +1462,7 @@ function WeaponController:init()
 		LA.MeleeId,
 		LA.PrimaryAmmo,
 		LA.SecondaryAmmo,
+		LA.SecondaryReserve,
 		LA.PrimaryReserve,
 	}
 	for _, name in WATCHED do
@@ -1509,7 +1529,12 @@ function WeaponController:start()
 
 	trove:add(input:onBegan(Action.Fire):connect(function()
 		state.firing = true
-		setWeaponLoop(state.definition, true)
+		--[[ Only for a gun that can actually fire now. The roar and the hum
+		     started on every press, over dry clicks, from a turret seat and
+		     inside a walrus. ]]
+		if state.definition and state.ammo > 0 and not state.reload and not isWalrus() and canAct() then
+			setWeaponLoop(state.definition, true)
+		end
 		fireOnce()
 	end))
 	trove:add(input:onEnded(Action.Fire):connect(function()

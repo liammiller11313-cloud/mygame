@@ -1105,7 +1105,10 @@ function SettingsController:start()
 		if processed then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.O or input.KeyCode == Enum.KeyCode.ButtonSelect then
+		--[[ O only. The pad's View button opens the pause menu, whose SETTINGS
+		     entry is the pad's way in; toggling here as well opened both
+		     screens on one tap. ]]
+		if input.KeyCode == Enum.KeyCode.O then
 			SettingsController:toggle()
 		end
 	end)
