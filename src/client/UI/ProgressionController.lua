@@ -62,6 +62,9 @@ ProgressionController.awarded = Signal.new()
 
 local trove = Trove.new()
 
+-- Today's quest ids from the last sync, in the server's order. Nil until then.
+local questOrder: { string }? = nil
+
 local state = {
 	ready = false,
 	degraded = false,
@@ -215,8 +218,23 @@ export type QuestView = {
 --[[ Today's three quests, with the number to draw beside each. ]]
 function ProgressionController:questView(): { QuestView }
 	local out: { QuestView } = {}
-	local day = math.floor(os.time() / ProgressionConfig.QuestPeriod)
-	for _, quest in ProgressionConfig.questsForDay(day) do
+	--[[ The server's set, in its order. Worked out from this device's own clock
+	     a phone set a day out showed three orders the server was not tracking
+	     and would never pay. The synced server clock is only the fallback
+	     before the first sync. ]]
+	local today: { ProgressionConfig.Quest } = {}
+	if questOrder then
+		for _, id in questOrder do
+			local quest = ProgressionConfig.getQuest(id)
+			if quest then
+				table.insert(today, quest)
+			end
+		end
+	else
+		local day = math.floor(Workspace:GetServerTimeNow() / ProgressionConfig.QuestPeriod)
+		today = ProgressionConfig.questsForDay(day)
+	end
+	for _, quest in today do
 		local committed = state.quests[quest.id] or 0
 		local delta = if committed >= quest.target then 0 else liveDelta(quest, committed)
 		local progress = math.min(committed + delta, quest.target)
@@ -335,10 +353,13 @@ local function onSynced(payload: any)
 	state.passTier = tonumber(payload.passTier) or state.passTier
 
 	table.clear(state.quests)
+	questOrder = nil
 	if typeof(payload.quests) == "table" then
+		questOrder = {}
 		for _, entry in payload.quests do
 			if typeof(entry) == "table" and typeof(entry.id) == "string" then
 				state.quests[entry.id] = tonumber(entry.progress) or 0
+				table.insert(questOrder, entry.id)
 			end
 		end
 	end

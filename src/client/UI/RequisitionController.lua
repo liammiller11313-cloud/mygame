@@ -81,6 +81,8 @@ local COUNTER_HEIGHT = 34
 local ROW_HEIGHT = 62
 local ROW_HEIGHT_TOUCH = PANEL.RowHeightTouch + 14
 local BUY_WIDTH = 108
+-- The price sits LEFT of BUY: under it, the button covered three quarters of it.
+local PRICE_WIDTH = 64
 
 local PHASE_PREP = "Prep"
 local PHASE_BREATHER = "Breather"
@@ -92,6 +94,7 @@ local trove = Trove.new()
 local gui: ScreenGui
 local panel: Frame
 local closeButton: TextButton
+local scrim: TextButton? = nil
 local balanceLabel: TextLabel
 local list: ScrollingFrame
 local footRule: Frame
@@ -179,7 +182,11 @@ end
 --[[ The verbs the pre-round window refuses. Everything a player might do to the
      world with a weapon, and nothing they might do to move around it — see
      setSuppressed for why the two are separated. ]]
-local HOLD_MUTED = { "Fire", "Aim", "Reload", "Melee", "Shove", "Throw", "UseItem" }
+--[[ Backpack and Requisitions too: both open a panel, and a backpack opened
+     over this one fought it for the same suppression flags, so closing either
+     handed input back under the other. ]]
+local HOLD_MUTED =
+	{ "Fire", "Aim", "Reload", "Melee", "Shove", "Throw", "UseItem", "Backpack", "Requisitions" }
 
 --[[
 	Takes the world away from the player while this panel is up — except before
@@ -214,6 +221,14 @@ local function setSuppressed(value: boolean, soft: boolean?)
 	--[[ The crosshair goes either way. The mouse is a cursor while this is open,
 	     so a reticle in the middle of the screen is pointing at nothing. ]]
 	callController("CrosshairController", "setVisible", not value)
+
+	--[[ No click-eater during the soft hold. It covered the whole screen above
+	     the touch pad, the thumbstick and the prompts, so on a phone every tap
+	     meant for them closed the panel instead. Fire is muted, so a click into
+	     the world does not shoot. ]]
+	if scrim then
+		scrim.Visible = not wantSoft
+	end
 
 	if wantSoft then
 		callController("InputController", "setEnabled", true)
@@ -384,7 +399,10 @@ local function refresh()
 		row.frame.BackgroundTransparency = if recommended then 0.86 else 0.94
 	end
 
-	readyRoot.Visible = hold
+	if readyRoot.Visible ~= hold then
+		readyRoot.Visible = hold
+		applyTouchSizing()
+	end
 	if hold then
 		local mine = Attributes.get(player, PA.Ready, false) == true
 		local ready = tonumber(Workspace:GetAttribute(GA.ReadyCount)) or 0
@@ -421,9 +439,13 @@ function applyTouchSizing()
 		     BODY_TOP when it is not. Both the position and the height move, or
 		     the list keeps its old height and runs off the bottom. ]]
 		local top = if counterLabel and counterLabel.Visible then BODY_TOP + COUNTER_HEIGHT else BODY_TOP
+		--[[ And end above the READY button while it shows: it hangs over the
+		     bottom of the BUY column, and a tap on the last BUY readied up. ]]
+		local bottom = PANEL.FooterHeight
+			+ LAYOUT.PanelPadding
+			+ (if readyRoot and readyRoot.Visible then PANEL.RowHeightTouch else 0)
 		list.Position = UDim2.fromOffset(LAYOUT.PanelPadding, top)
-		list.Size =
-			UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -(top + PANEL.FooterHeight + LAYOUT.PanelPadding))
+		list.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -(top + bottom))
 	end
 end
 
@@ -454,21 +476,21 @@ local function buildRow(entry: any)
 
 	local title = Widgets.label(row, "Title", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
 	title.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 4, 8)
-	title.Size = UDim2.new(1, -(BUY_WIDTH + LAYOUT.PanelPadding * 3), 0, TEXT.Body + 2)
+	title.Size = UDim2.new(1, -(BUY_WIDTH + PRICE_WIDTH + LAYOUT.PanelPadding * 4), 0, TEXT.Body + 2)
 	title.TextTruncate = Enum.TextTruncate.AtEnd
 	title.Text = entry.displayName
 
 	local blurb = Widgets.label(row, "Blurb", FONT.Body, TEXT.Small, COLOR.TextSecondary)
 	blurb.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 4, 8 + TEXT.Body + 4)
-	blurb.Size = UDim2.new(1, -(BUY_WIDTH + LAYOUT.PanelPadding * 3), 0, TEXT.Small + 2)
+	blurb.Size = UDim2.new(1, -(BUY_WIDTH + PRICE_WIDTH + LAYOUT.PanelPadding * 4), 0, TEXT.Small + 2)
 	blurb.TextTruncate = Enum.TextTruncate.AtEnd
 	blurb.Text = entry.blurb
 
 	local price = Widgets.label(row, "Price", FONT.Numeric, TEXT.Small, COLOR.TextSecondary)
-	price.AnchorPoint = Vector2.new(1, 1)
-	price.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, -6)
-	price.Size = UDim2.fromOffset(BUY_WIDTH, TEXT.Small + 2)
-	price.TextXAlignment = Enum.TextXAlignment.Center
+	price.AnchorPoint = Vector2.new(1, 0.5)
+	price.Position = UDim2.new(1, -(BUY_WIDTH + LAYOUT.PanelPadding * 2), 0.5, 0)
+	price.Size = UDim2.fromOffset(PRICE_WIDTH, TEXT.Small + 2)
+	price.TextXAlignment = Enum.TextXAlignment.Right
 	price.Text = string.format("%s %d", ProgressionConfig.CurrencySymbol, entry.cost)
 
 	local button = Widgets.button(row, "Buy")
@@ -520,6 +542,7 @@ local function build()
 	end)
 	panel = chrome.frame
 	closeButton = chrome.close
+	scrim = chrome.scrim
 
 	balanceLabel = Widgets.label(panel, "Balance", FONT.Numeric, TEXT.Body, COLOR.Accent)
 	balanceLabel.AnchorPoint = Vector2.new(1, 0)
@@ -773,10 +796,16 @@ function RequisitionController:start()
 			RequisitionController:close()
 			return
 		end
+		-- During the soft hold the panel's own key is muted, so it arrives
+		-- processed; it is still the way to close what the hold auto-opened.
+		if boundToPanel(input.KeyCode) and (not processed or state.softSuppressed) then
+			RequisitionController:close()
+			return
+		end
 		if processed then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.Escape or boundToPanel(input.KeyCode) then
+		if input.KeyCode == Enum.KeyCode.Escape then
 			RequisitionController:close()
 		end
 	end)

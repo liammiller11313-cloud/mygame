@@ -115,7 +115,13 @@ local KIT_SLOTS = {
 		ammo = LA.PrimaryAmmo,
 		reserve = LA.PrimaryReserve,
 	},
-	{ slot = SLOT.Secondary, title = "SIDEARM", id = LA.SecondaryId, ammo = LA.SecondaryAmmo },
+	{
+		slot = SLOT.Secondary,
+		title = "SIDEARM",
+		id = LA.SecondaryId,
+		ammo = LA.SecondaryAmmo,
+		reserve = LA.SecondaryReserve,
+	},
 	{ slot = SLOT.Melee, title = "MELEE", id = LA.MeleeId },
 	{ slot = SLOT.Throwable, title = "THROWABLE", id = LA.ThrowableId },
 	{ slot = SLOT.Health, title = "HEALTH", id = LA.HealthItemId },
@@ -335,12 +341,14 @@ local function refreshKit()
 			local magazine = tonumber(Attributes.get(player, entry.ammo, 0)) or 0
 			--[[ The number this screen is worth opening for on a phone, where the
 			     hotbar tile is drawn at 0.75 and its count is six pixels tall. ]]
-			local spare = if entry.reserve
-				then tonumber(Attributes.get(player, entry.reserve, 0)) or 0
-				else -1
-			--[[ Only a primary has a finite reserve. Sidearms are bottomless by
-			     design, so a number there would be a lie — the infinity is what
-			     the HUD prints for the same case. ]]
+			--[[ Infinite only where the weapon says so (reserveMax < 0), which is
+			     most sidearms and the HUD's rule too. The RPG-7 and the Walrus Spec
+			     are sidearms with a few rockets, and read "1 / ∞" here before. ]]
+			local definition = WeaponConfig.get(itemId)
+			local spare = -1
+			if entry.reserve and not (definition and definition.reserveMax < 0) then
+				spare = tonumber(Attributes.get(player, entry.reserve, 0)) or 0
+			end
 			row.count.Text = if spare >= 0
 				then string.format("%d / %d", magazine, spare)
 				else string.format("%d / ∞", magazine)
@@ -355,13 +363,16 @@ end
 --[[ One row per OTHER survivor. Rebuilt rather than written into, because who is
      in the round changes and a stale row is worse than no row — "somebody has a
      medkit" is a thing a team will act on. ]]
+-- A player on their way out, still listed by GetPlayers during PlayerRemoving.
+local leaving: Player? = nil
+
 local function refreshSquad()
 	rowTrove:clean()
 
 	local rowHeight = if isTouch() then SQUAD_ROW_HEIGHT_TOUCH else SQUAD_ROW_HEIGHT
 	local order = 0
 	for _, other in Players:GetPlayers() do
-		if other == player then
+		if other == player or other == leaving then
 			continue
 		end
 		--[[ Spectators and the infected half of a Versus match are not carrying
@@ -693,6 +704,7 @@ function BackpackController:start()
 			LA.PrimaryReserve,
 			LA.SecondaryId,
 			LA.SecondaryAmmo,
+			LA.SecondaryReserve,
 			LA.MeleeId,
 			LA.ThrowableId,
 			LA.HealthItemId,
@@ -704,12 +716,18 @@ function BackpackController:start()
 
 	--[[ And the same for everybody else, connected as they arrive. A teammate's
 	     attributes live on THEIR Player, so this cannot be one connection. ]]
+	--[[ Per teammate, so their connections go when they do instead of piling
+	     up in the session trove for every player who ever joined. ]]
+	local watchers: { [Player]: any } = {}
 	local function watch(other: Player)
-		if other == player then
+		if other == player or watchers[other] then
 			return
 		end
+		local own = Trove.new()
+		watchers[other] = own
+		trove:add(own)
 		for _, name in { LA.ThrowableId, LA.HealthItemId, LA.PillItemId, PA.State } do
-			trove:connect(other:GetAttributeChangedSignal(name), squadChanged)
+			own:connect(other:GetAttributeChangedSignal(name), squadChanged)
 		end
 	end
 	for _, other in Players:GetPlayers() do
@@ -719,7 +737,18 @@ function BackpackController:start()
 		watch(other)
 		squadChanged()
 	end)
-	trove:connect(Players.PlayerRemoving, squadChanged)
+	trove:connect(Players.PlayerRemoving, function(other: Player)
+		local own = watchers[other]
+		watchers[other] = nil
+		if own then
+			trove:remove(own)
+			own:destroy()
+		end
+		-- Still in GetPlayers at this point, so named out of the redraw.
+		leaving = other
+		squadChanged()
+		leaving = nil
+	end)
 
 	local viewportConnection: RBXScriptConnection? = nil
 	local function watchViewport()

@@ -105,6 +105,10 @@ end
      Returned so a caller can recolour it on hover without looking it up. ]]
 function Widgets.stroke(parent: GuiObject, color: Color3?, thickness: number?): UIStroke
 	local stroke = Instance.new("UIStroke")
+	--[[ Border, always. Every caller means an outline, and the default
+	     (Contextual) strokes the TEXT of a TextButton or TextBox instead: on the
+	     empty-text buttons this game builds, that was no outline at all. ]]
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Color = color or COLOR.Border
 	stroke.Thickness = thickness or LAYOUT.BorderThickness
 	stroke.Parent = parent
