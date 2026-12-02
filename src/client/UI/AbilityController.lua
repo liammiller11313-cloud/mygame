@@ -34,6 +34,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ContextActionService = game:GetService("ContextActionService")
 local RunService = game:GetService("RunService")
+local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -348,8 +349,21 @@ end
 local function stepRefusal()
 	if refusalUntil > 0 and os.clock() >= refusalUntil then
 		refusalUntil = 0
-		reticle.Visible = false
 		reticleLabel.TextColor3 = COLOR.AccentBright
+		--[[ A refusal for ANOTHER slot can land mid-placement (pressing a slot
+		     that is cooling down). Hiding the reticle then took the touch CANCEL
+		     with it while the aim carried on, so the aim's own lines come back. ]]
+		local card = if state.aiming ~= 0 then cards[state.aiming] else nil
+		if card then
+			local definition = AbilityConfig.get(card.id)
+			reticleLabel.Text = if definition then definition.displayName else ""
+			local placeHint = if isTouch() then HINT_PLACE_TOUCH else HINT_PLACE
+			state.hint = placeHint
+			reticleHint.Text = placeHint
+			reticleHint.TextColor3 = COLOR.TextSecondary
+		else
+			reticle.Visible = false
+		end
 	end
 end
 
@@ -465,7 +479,30 @@ end
 --[[ Per-frame, and it writes nothing unless the WHOLE second changed. A
      countdown redrawn sixty times a second to show the same two characters is
      sixty property writes for nothing. ]]
+--[[ The cards follow the HUD rather than keeping their own flags: the main menu
+     and the end-of-round card both already tell HudController, and a separate
+     list here would be one more thing each of them had to remember. Without it
+     the cards sat over the round card reading READY and stayed tappable under
+     the main menu. ]]
+local endAim: () -> ()
+
+local function hudShown(): boolean
+	local hud = Registry.find("HudController")
+	if hud and typeof(hud.isVisible) == "function" then
+		local ok, shown = pcall(hud.isVisible, hud)
+		return not ok or shown ~= false
+	end
+	return true
+end
+
 local function step()
+	local shown = hudShown()
+	if gui.Enabled ~= shown then
+		gui.Enabled = shown
+	end
+	if not shown and state.aiming ~= 0 then
+		endAim()
+	end
 	local at = now()
 	stepGhost()
 	stepRefusal()
@@ -496,7 +533,7 @@ end
 
 -- ── aiming ──────────────────────────────────────────────────────────────────
 
-local function endAim()
+function endAim()
 	if state.aiming == 0 then
 		return
 	end
@@ -647,18 +684,18 @@ local function beginAim(slot: number)
 		ContextActionService:UnbindAction(AIM_ACTION)
 	end)
 
-	--[[ Cancelling stays a plain listener. Escape and B do not need sinking —
-	     Escape is Roblox's and B is crouch, and crouching as you back out of a
-	     placement is harmless. ]]
-	aimTrove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
-		if processed then
-			return
-		end
+	--[[ Cancelling stays a plain listener, and deliberately ignores
+	     `processed`: B is crouch, which InputController sinks, so every B press
+	     arrives processed and a pad player could never back out of a red ghost.
+	     Crouching as you back out is harmless. Escape is the Roblox menu's, and
+	     opening that menu is as good a reason to drop the aim as any. ]]
+	aimTrove:connect(UserInputService.InputBegan, function(input: InputObject)
 		if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.ButtonB then
 			endAim()
 			UiSound.play(AudioConfig.UI.MenuBack)
 		end
 	end)
+	aimTrove:connect(GuiService.MenuOpened, endAim)
 end
 
 -- ── public ──────────────────────────────────────────────────────────────────

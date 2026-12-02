@@ -98,6 +98,9 @@ local state = {
 	position = Vector3.zero,
 	label = "",
 	cinematic = false,
+	-- What the caption last said, so it is rebuilt only when it changes.
+	shownMetres = -1,
+	shownLabel = "",
 }
 
 local function build()
@@ -169,7 +172,22 @@ local function step()
 		return
 	end
 
-	local relative = camera.CFrame:PointToObjectSpace(state.position)
+	--[[ In a yaw-only frame. The full camera frame tilts with the view, so the
+	     distance shrank and the bearing skewed as a player looked down, and the
+	     arrow vanished looking at their feet with the room 100 studs away. ]]
+	local cf = camera.CFrame
+	local look = cf.LookVector
+	local forward = Vector3.new(look.X, 0, look.Z)
+	if forward.Magnitude < 1e-3 then
+		-- Straight up or down: the camera's up vector is the screen's "forward".
+		local up = cf.UpVector
+		forward = Vector3.new(up.X, 0, up.Z) * (if look.Y < 0 then 1 else -1)
+	end
+	if forward.Magnitude < 1e-3 then
+		return
+	end
+	local yaw = CFrame.lookAt(cf.Position, cf.Position + forward.Unit)
+	local relative = yaw:PointToObjectSpace(state.position)
 	--[[
 		A target you are standing on has no direction.
 
@@ -210,7 +228,12 @@ local function step()
 	     between an arrow that says "that way" and one that says "that way, and
 	     you are nearly there" — which is what stops a team giving up on a room
 	     they cannot see yet. ]]
-	caption.Text = string.format("%s  %dm", state.label, math.floor(flat.Magnitude))
+	local metres = math.floor(flat.Magnitude)
+	if metres ~= state.shownMetres or state.label ~= state.shownLabel then
+		state.shownMetres = metres
+		state.shownLabel = state.label
+		caption.Text = string.format("%s  %dm", state.label, metres)
+	end
 end
 
 -- ── public ──────────────────────────────────────────────────────────────────

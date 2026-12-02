@@ -2228,6 +2228,11 @@ function SurvivorService:kill(player: Player, ctx)
 	if record.deaths >= S.DeathsPerRound then
 		record.eliminated = true
 	end
+	--[[ Published again for the ledger. The publish above ran before it, and a
+	     bleed-out or Humanoid.Died death has no later damage() publish to carry
+	     it, so FL_Deaths and FL_Eliminated never reached anyone: the spectate
+	     card never said OUT. Same frame, so it replicates with the state. ]]
+	self:_publish(record)
 
 	if
 		GameConfig.RespawnClosetsEnabled

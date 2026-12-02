@@ -132,6 +132,7 @@ local state = {
 	]]
 	late = false,
 	lateWave = 0,
+	repickAt = 0,
 }
 
 --[[ Everyone worth watching, in a stable order.
@@ -224,9 +225,10 @@ local function redraw()
 		     early for the next round. Saying THAT is the whole point of the
 		     flag: it answers the question they are actually asking, which is
 		     whether the game failed to spawn them. ]]
-		text = if state.lateWave > 0
-			then string.format("WAVE %d IN PROGRESS", state.lateWave)
-			else "ROUND IN PROGRESS"
+		-- The live wave, not the one quoted at join: a late joiner can sit
+		-- through several of them.
+		local wave = math.max(Attributes.get(Workspace, GA.WaveIndex, 0), state.lateWave)
+		text = if wave > 0 then string.format("WAVE %d IN PROGRESS", wave) else "ROUND IN PROGRESS"
 	elseif name ~= "" then
 		text = if out then "OUT — SPECTATING  " .. name else "SPECTATING  " .. name
 	else
@@ -257,13 +259,26 @@ end
      or rescued out of a closet gets their own body back, and a camera still
      bolted to whoever they were watching would follow that person around while
      the revived player walked blind. ]]
+--[[ The card, plus the late joiner's button while it hangs under it. Claiming
+     only the card let the objective line and event banner land on the button. ]]
+local function claimTop()
+	local height = 0
+	if state.watching then
+		height = CARD_HEIGHT
+		if leaveButton and leaveButton.Visible then
+			height += LAYOUT.ElementGap + LEAVE_HEIGHT
+		end
+	end
+	TopStack.set("Spectate", height)
+end
+
 local function setWatching(on: boolean)
 	if state.watching == on then
 		return
 	end
 	state.watching = on
 	gui.Enabled = on
-	TopStack.set("Spectate", if on then CARD_HEIGHT else 0)
+	claimTop()
 
 	if on then
 		step(candidates(), 1)
@@ -348,9 +363,16 @@ local function update()
 	     and nothing at all on every other frame. ]]
 	local humanoid = subjectOf(state.target)
 	if not humanoid or WATCHING_STATES[Attributes.get(state.target, PA.State, STATE.Spectating)] then
-		step(candidates(), 1)
-		humanoid = subjectOf(state.target)
-		redraw()
+		--[[ With nobody to watch this branch is every frame, and a list, a sort
+		     and a redraw at frame rate buys nothing a quarter-second retry does
+		     not. A target that just went invalid is still re-picked at once. ]]
+		local now = os.clock()
+		if state.target ~= nil or now >= state.repickAt then
+			state.repickAt = now + 0.25
+			step(candidates(), 1)
+			humanoid = subjectOf(state.target)
+			redraw()
+		end
 	end
 
 	local camera = Workspace.CurrentCamera
@@ -474,6 +496,7 @@ function SpectateController:start()
 			leaveButton.Visible = true
 			leaveLabel.Text = "FIND ANOTHER SERVER"
 		end
+		claimTop()
 		redraw()
 	end)
 
@@ -501,6 +524,21 @@ function SpectateController:start()
 			if leaveButton then
 				leaveButton.Visible = false
 			end
+			claimTop()
+			if state.watching then
+				redraw()
+			end
+		end
+	end)
+	-- Out of lives can arrive a frame after the death that caused it.
+	trove:connect(player:GetAttributeChangedSignal(PA.Eliminated), function()
+		if state.watching then
+			redraw()
+		end
+	end)
+	trove:connect(Workspace:GetAttributeChangedSignal(GA.WaveIndex), function()
+		if state.late and state.watching then
+			redraw()
 		end
 	end)
 

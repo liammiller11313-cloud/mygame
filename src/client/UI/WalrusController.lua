@@ -270,7 +270,11 @@ end
 
 function WalrusController:start()
 	trove:connect(RunService.Heartbeat, function()
-		local active = isWalrus()
+		--[[ And only while the HUD is: a walrus under the main menu or the
+		     end-of-round card kept its reticle drawn over them. ]]
+		local hud = Registry.find("HudController")
+		local hudShown = not hud or typeof(hud.isVisible) ~= "function" or hud:isVisible() ~= false
+		local active = isWalrus() and hudShown
 		if gui.Enabled ~= active then
 			gui.Enabled = active
 			if not active then

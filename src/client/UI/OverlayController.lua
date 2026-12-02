@@ -807,7 +807,19 @@ local function updateIndicators(dt: number)
 	if not camera then
 		return
 	end
+	--[[ Yaw only. The full camera frame tilts with the view, which skewed the
+	     bearing of every hit as the player looked up or down — the same flaw
+	     the waypoint ring had. ]]
 	local cframe = camera.CFrame
+	local look = cframe.LookVector
+	local forward = Vector3.new(look.X, 0, look.Z)
+	if forward.Magnitude < 1e-3 then
+		local up = cframe.UpVector
+		forward = Vector3.new(up.X, 0, up.Z) * (if look.Y < 0 then 1 else -1)
+	end
+	if forward.Magnitude >= 1e-3 then
+		cframe = CFrame.lookAt(cframe.Position, cframe.Position + forward.Unit)
+	end
 
 	for _, entry in indicators do
 		if entry.age < INDICATOR.Duration then

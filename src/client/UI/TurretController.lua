@@ -256,6 +256,9 @@ local function attach(model: Model)
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "FL_TurretBar"
+	-- In PlayerGui, so a respawn would otherwise destroy it for good: attach
+	-- returns early for a model it already has an entry for.
+	gui.ResetOnSpawn = false
 	gui.Adornee = adornee
 	gui.AlwaysOnTop = false
 	gui.LightInfluence = 0
