@@ -659,7 +659,9 @@ local function projectDecal(
 	--[[ A pool's own lifetime, not a wall mark's. See GoreConfig.Blood.PoolLifetime
 	     for why the two differ — at the wall figure, pools alone over-subscribed
 	     the whole decal ring during a horde. ]]
-	slot.expiresAt = os.clock() + (lifetime or BLOOD.PoolLifetime)
+	-- A mark on a wall: the long-lived one. Pools are the short one, and the two
+	-- were swapped, which carpeted floors with circles and left walls clean.
+	slot.expiresAt = os.clock() + (lifetime or BLOOD.DecalLifetime)
 end
 
 --[[ A body that has stopped moving starts bleeding into the floor. It spends a
@@ -684,7 +686,7 @@ local function growPool(position: Vector3, scale: number?, lifetime: number?)
 	     seconds and visibly do nothing. ]]
 	slot.targetSize = math.max(BLOOD.PoolMaxSize * (scale or 1), BLOOD.DecalSizeMin)
 	slot.growUntil = os.clock() + BLOOD.PoolGrowTime
-	slot.expiresAt = os.clock() + (lifetime or BLOOD.DecalLifetime)
+	slot.expiresAt = os.clock() + (lifetime or BLOOD.PoolLifetime)
 end
 
 local function updateDecals(now: number)
@@ -942,6 +944,10 @@ local function retireGib(slot: GibSlot)
 	slot.trail.Enabled = false
 	local part = slot.part
 	part.Anchored = true
+	--[[ Not collidable once spent. CanQuery = false only takes effect on a part
+	     that is also CanCollide = false, so up to ninety invisible chunks kept
+	     answering raycasts, and blood landed on them and floated. ]]
+	part.CanCollide = false
 	part.Transparency = 1
 	part.AssemblyLinearVelocity = Vector3.zero
 	part.AssemblyAngularVelocity = Vector3.zero

@@ -484,8 +484,27 @@ function ImpactController:drawTracer(origin: Vector3, endPosition: Vector3, weap
 
 	local delta = endPosition - origin
 	local length = delta.Magnitude
-	if length < MIN_TRACER_LENGTH or tooFar(endPosition) then
+	if length < MIN_TRACER_LENGTH then
 		return
+	end
+	--[[ Culled by the point of the line NEAREST the eye, not by its far end.
+	     A miss into the sky ends at the gun's full range, past the cull
+	     distance, so the shooter's own tracers vanished for every shot into the
+	     open and every shot at something far away. ]]
+	local eye = cameraPosition()
+	if not eye then
+		return
+	end
+	local along = math.clamp((eye - origin):Dot(delta) / (length * length), 0, 1)
+	local nearest = origin + delta * along
+	if (nearest - eye):Dot(nearest - eye) > CULL_DISTANCE_SQUARED then
+		return
+	end
+	-- And never longer than a part can be.
+	if length > 2048 then
+		delta = delta * (2048 / length)
+		endPosition = origin + delta
+		length = 2048
 	end
 
 	local slot = tracerSlot()

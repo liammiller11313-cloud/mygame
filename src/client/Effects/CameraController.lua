@@ -70,6 +70,8 @@ local HITSTOP = GoreConfig.HitStop
 -- One past Roblox's own camera update, so we post-multiply the CFrame it just
 -- wrote rather than fighting it for the property.
 local RENDER_PRIORITY = Enum.RenderPriority.Camera.Value + 1
+--[[ Just BEFORE Roblox's camera: see undoOffsets. ]]
+local UNDO_PRIORITY = Enum.RenderPriority.Camera.Value - 1
 local RENDER_NAME = "FL_Camera"
 
 -- Roblox's default field of view. Every aimFov in WeaponConfig is expressed
@@ -176,6 +178,10 @@ local state = {
 	     and by the crosshair. ]]
 	aimCFrame = CFrame.identity,
 	lastCFrame = CFrame.identity,
+	--[[ What this controller added on top of Roblox's camera last frame, in
+	     the base's own space, and the CFrame it wrote. See undoOffsets. ]]
+	applied = CFrame.identity,
+	written = nil :: CFrame?,
 
 	downed = 0, -- eased 0-1 blend into the incapacitated camera
 	downedAnchor = 0, -- yaw the look cone is clamped around
@@ -483,7 +489,12 @@ local function clampDowned(base: CFrame, blend: number): CFrame
 	local yaw = math.atan2(-look.X, -look.Z)
 	local pitch = math.asin(math.clamp(look.Y, -1, 1))
 
-	if not state.anchored then
+	--[[ Anchored only while actually down. During the blend back out after a
+	     revive this function still runs, and used to take a fresh anchor from
+	     wherever the player was looking, which nothing ever cleared: the next
+	     time they went down the view was clamped around that stale yaw, up to
+	     85 degrees away from whatever knocked them over. ]]
+	if not state.anchored and DOWNED_STATES[state.survivorState] then
 		state.anchored = true
 		state.downedAnchor = yaw
 	end
@@ -518,6 +529,8 @@ local function update(deltaTime: number)
 	state.downed += (downedTarget - state.downed) * math.min(deltaTime * INCAP_BLEND_SPEED, 1)
 	if state.downed > 0.001 then
 		base = clampDowned(base, state.downed)
+	elseif downedTarget == 0 then
+		state.anchored = false
 	end
 
 	-- Recorded before the offsets: this is what the viewmodel sways against.
@@ -577,12 +590,22 @@ local function update(deltaTime: number)
 	     same factor everything else is stepping at means the camera does not
 	     lock solid — it crawls, which is what sells a hit instead of reading as
 	     a hitch. At TimeScale 1 this is an exact assignment and costs nothing. ]]
+	--[[ Rotation only, and at a rate that does not depend on the frame rate.
+	     Blending the whole CFrame pulled the camera's POSITION back too, so a
+	     sprinting player's view lagged behind their head through the freeze
+	     and snapped forward when it ended, and a fixed per-frame factor froze
+	     four times harder at 240 fps than at 60. ]]
 	if scale < 1 then
-		camera.CFrame = state.lastCFrame:Lerp(target, scale)
+		local alpha = 1 - (1 - scale) ^ math.max(deltaTime * 60, 0)
+		local rotation = state.lastCFrame.Rotation:Lerp(target.Rotation, alpha)
+		camera.CFrame = CFrame.new(target.Position) * rotation
 	else
 		camera.CFrame = target
 	end
 	state.lastCFrame = camera.CFrame
+	-- What was added on top of the base this frame, for undoOffsets.
+	state.applied = base:ToObjectSpace(camera.CFrame)
+	state.written = camera.CFrame
 
 	local definition = state.definition
 	local aimFov = if definition then definition.aimFov else HIP_FOV
@@ -732,8 +755,34 @@ function CameraController:start()
 		CameraController:hitStop(payload.hitStop, payload.timeScale)
 	end)
 
+	--[[
+		TAKE LAST FRAME'S OFFSETS BACK OFF before Roblox's camera reads the CFrame.
+
+		Roblox's camera builds each frame's look direction from the camera's
+		CURRENT CFrame, which is whatever this controller wrote last frame. So
+		every offset added on top (the recoil spring, the shake, an explosion's
+		impulse) was read back as the player's own aim and added again the next
+		frame: recoil never gave back and kept climbing (ALPHA_04's "guns never
+		stopped climbing"), a shake became a random walk of the view, and a
+		Tank's impulse turned the camera for good. Removing exactly what was
+		added, just before the camera module runs, makes every offset an offset
+		again. The downed clamp is folded into the base, so it stays.
+
+		Only when the camera is still where this controller left it: anything
+		else that moved it since (a menu, a spectate cut) owns it this frame.
+	]]
+	RunService:BindToRenderStep(RENDER_NAME .. "_Undo", UNDO_PRIORITY, function()
+		local camera = Workspace.CurrentCamera
+		local written = state.written
+		state.written = nil
+		if camera and written and camera.CFrame == written then
+			camera.CFrame = camera.CFrame * state.applied:Inverse()
+		end
+		state.applied = CFrame.identity
+	end)
 	RunService:BindToRenderStep(RENDER_NAME, RENDER_PRIORITY, update)
 	trove:add(function()
+		RunService:UnbindFromRenderStep(RENDER_NAME .. "_Undo")
 		RunService:UnbindFromRenderStep(RENDER_NAME)
 	end)
 end
