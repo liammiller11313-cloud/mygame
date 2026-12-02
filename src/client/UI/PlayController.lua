@@ -36,7 +36,9 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Registry = require(Shared.Util.Registry)
@@ -323,7 +325,7 @@ end
 	number it does rather than a copy of it.
 ]]
 local function listTopFor(): number
-	if state.choice ~= "Create" then
+	if state.choice ~= "Create" and state.choice ~= "Find" then
 		return CONTROL_TOP
 	end
 	local rowHeight = if isTouch() then TOUCH_HEIGHT else MODE_ROW_HEIGHT
@@ -346,6 +348,14 @@ local function applyTouchSizing()
 	end
 	if actionButton then
 		actionButton.Size = UDim2.fromOffset(210, if isTouch() then TOUCH_HEIGHT else foot - 10)
+	end
+	if modeRow then
+		modeRow.Size = UDim2.new(
+			1 - ACTION_WIDTH,
+			-(LAYOUT.PanelPadding * 2 + COLUMN_GAP),
+			0,
+			if isTouch() then TOUCH_HEIGHT else MODE_ROW_HEIGHT
+		)
 	end
 	if codeBox then
 		codeBox.Size = UDim2.new(
@@ -376,6 +386,16 @@ end
 	  * who is in the party;
 	  * who else is in this server, if you are the host and can invite them.
 ]]
+--[[ A row's hover that puts its resting card fill back. Without a restore the
+     shared helper left a row transparent after one pass of the pointer. ]]
+local function raisedHover(button: GuiButton)
+	local color, transparency = button.BackgroundColor3, button.BackgroundTransparency
+	Widgets.rowHover(rowTrove, button, function()
+		button.BackgroundColor3 = color
+		button.BackgroundTransparency = transparency
+	end)
+end
+
 local function refreshParty()
 	rowTrove:clean()
 	for _, child in serverList:GetChildren() do
@@ -423,13 +443,13 @@ local function refreshParty()
 	if party.invitedBy ~= "" then
 		caption("AN INVITATION")
 		local accept = row(party.invitedBy .. " WANTS YOU", "ACCEPT", COLOR.AccentBright)
-		Widgets.rowHover(rowTrove, accept)
+		raisedHover(accept)
 		rowTrove:connect(accept.Activated, function()
 			UiSound.play(AudioConfig.UI.MenuConfirm)
 			Remotes.Event.PartyRespond:FireServer(true)
 		end)
 		local decline = row("NO THANKS", "DECLINE", COLOR.TextDim)
-		Widgets.rowHover(rowTrove, decline)
+		raisedHover(decline)
 		rowTrove:connect(decline.Activated, function()
 			UiSound.play(AudioConfig.UI.MenuBack)
 			Remotes.Event.PartyRespond:FireServer(false)
@@ -501,7 +521,7 @@ local function refreshParty()
 	for _, other in invitable do
 		local button = row(other.Name, "INVITE", COLOR.TextPrimary)
 		local id = other.UserId
-		Widgets.rowHover(rowTrove, button)
+		raisedHover(button)
 		rowTrove:connect(button.Activated, function()
 			UiSound.play(AudioConfig.UI.MenuConfirm)
 			Remotes.Event.PartyInvite:FireServer(id)
@@ -528,11 +548,14 @@ local function refresh()
 	--[[ Only one of these three belongs to any given action, and they are
 	     mutually exclusive rather than stacked: a code box under a server list
 	     would invite typing a code into a screen that does not read one. ]]
-	modeRow.Visible = state.choice == "Create"
+	--[[ On FIND too: the browser lists one mode, and with the row only on the
+	     party page FIND only ever showed Classic rounds. ]]
+	modeRow.Visible = state.choice == "Create" or state.choice == "Find"
 	codeBox.Visible = state.choice == "Join"
 	--[[ The one list serves both pages. See refreshParty. ]]
 	serverList.Visible = state.choice == "Find" or state.choice == "Create"
-	codeLabel.Visible = state.choice == "Create" and codeLabel.Text ~= ""
+	-- The roster's own CODE row carries the code; this big label sat on top of it.
+	codeLabel.Visible = false
 
 	--[[ The button says what pressing it will actually do, which on the party
 	     page is three different things. A single verb here was fine while CREATE
@@ -550,7 +573,14 @@ local function refresh()
 		if child:IsA("TextButton") then
 			local label = child:FindFirstChild("Label") :: TextLabel?
 			if label then
-				label.TextColor3 = if child.Name == state.mode then COLOR.Accent else COLOR.TextDim
+				--[[ In a party the row shows the PARTY's mode, which is what START
+				     launches; the local choice is only what a new party opens as. ]]
+				local shown = if state.choice == "Create"
+						and party.inParty
+						and party.mode ~= ""
+					then party.mode
+					else state.mode
+				label.TextColor3 = if child.Name == shown then COLOR.Accent else COLOR.TextDim
 			end
 		end
 	end
@@ -561,7 +591,7 @@ local function refresh()
 	end
 end
 
-local function drawServers(payload: any)
+local function drawServers(payload: any, emptyText: string?)
 	--[[ clean, NOT destroy. Trove:destroy latches — a second call returns early
 	     without cleaning — so destroying a trove that is reused would disconnect
 	     the first list's rows and then silently leak every list after it. The
@@ -584,7 +614,7 @@ local function drawServers(payload: any)
 		local empty = Widgets.label(serverList, "Empty", FONT.Body, TEXT.Small, COLOR.TextDim)
 		empty.Size = UDim2.new(1, 0, 0, 40)
 		empty.TextWrapped = true
-		empty.Text = "NO OPEN ROUNDS FOUND. QUICK PLAY WILL START ONE."
+		empty.Text = emptyText or "NO OPEN ROUNDS FOUND. QUICK PLAY WILL START ONE."
 		return
 	end
 
@@ -611,7 +641,7 @@ local function drawServers(payload: any)
 			then string.format("%d PLAYING  ·  WAVE %d", tonumber(entry.players) or 0, wave)
 			else string.format("%d WAITING", tonumber(entry.players) or 0)
 
-		Widgets.rowHover(rowTrove, button)
+		raisedHover(button)
 		rowTrove:connect(button.Activated, function()
 			--[[ Joining a listed server is the same request Quick Play makes: the
 			     matchmaker's own rule is that the server you are already in wins,
@@ -812,6 +842,10 @@ local function buildAction(index: number, definition: any, top: number)
 		     server; this one does not need to. ]]
 		if definition.id == "Create" then
 			refreshParty()
+		elseif definition.id == "Find" then
+			-- The party page's rows (live INVITE/ACCEPT buttons) are not this
+			-- page's; the list is cleared until the servers are asked for.
+			drawServers(nil, "PRESS REFRESH TO LIST OPEN ROUNDS.")
 		end
 		--[[ The list's TOP moves between pages — the party page has the mode row
 		     over it — so a page change is a re-layout and not only a refill. ]]
@@ -846,8 +880,21 @@ local function buildModeRow(top: number, left: number, width: number)
 		label.Text = string.upper(id)
 
 		trove:connect(button.Activated, function()
+			if state.choice == "Create" and party.inParty and party.host ~= player.Name then
+				-- A member cannot change what the host launches.
+				UiSound.play(AudioConfig.UI.MenuBack)
+				return
+			end
 			state.mode = id
 			UiSound.play(AudioConfig.UI.MenuHover)
+			if state.choice == "Create" and party.inParty and party.host == player.Name then
+				-- The server treats a host's second create as a mode change.
+				Remotes.Event.CreateLobby:FireServer(id)
+			elseif state.choice == "Find" and not state.pending then
+				-- The list on screen is for the other mode now.
+				beginRequest()
+				Remotes.Event.RequestServerList:FireServer(id)
+			end
 			refresh()
 		end)
 	end
@@ -936,7 +983,10 @@ local function build()
 		stops a paste turning the field into a scrolling ribbon.
 	]]
 	trove:connect(codeBox:GetPropertyChangedSignal("Text"), function()
-		local wanted = string.upper(string.sub(codeBox.Text, 1, MM.LobbyCodeLength))
+		-- Separators out BEFORE clipping: "ABC-123" clipped first was "ABC-12",
+		-- which the server cleans to five characters and refuses.
+		local cleaned = string.gsub(string.upper(codeBox.Text), "[^%w]", "")
+		local wanted = string.sub(cleaned, 1, MM.LobbyCodeLength)
 		if codeBox.Text ~= wanted then
 			codeBox.Text = wanted
 		end
@@ -1051,12 +1101,30 @@ function PlayController:init()
 end
 
 function PlayController:start()
+	--[[ A round starting closes this. It opens from the lobby menu and the lobby
+	     clock runs while it is up; the menu closing under it handed input and
+	     the HUD back to a round played behind a full-screen panel. ]]
+	trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
+		local now = Workspace:GetAttribute(Attributes.Game.RoundState)
+		if state.open and (now == Enums.RoundState.Starting or now == Enums.RoundState.InProgress) then
+			PlayController:close()
+		end
+	end)
 	trove:connect(Remotes.Event.LobbyResult.OnClientEvent, onLobbyResult)
 	trove:connect(Remotes.Event.PartyState.OnClientEvent, onPartyState)
 	trove:connect(Remotes.Event.ServerListUpdated.OnClientEvent, function(payload: any)
 		state.pending = false
-		drawServers(payload)
+		-- Only onto the page it belongs to: it used to replace the party roster.
+		if state.choice == "Find" then
+			drawServers(payload)
+		end
 		refresh()
+	end)
+	-- The phone keyboard reports its size after the box is focused.
+	trove:connect(UserInputService:GetPropertyChangedSignal("OnScreenKeyboardSize"), function()
+		if state.open and codeBox:IsFocused() then
+			liftForKeyboard(true)
+		end
 	end)
 
 	local viewportConnection: RBXScriptConnection? = nil

@@ -212,6 +212,9 @@ end
 
 -- ── asking ──────────────────────────────────────────────────────────────────
 
+-- Counts purchase requests, so a timeout can tell its own from a newer one.
+local purchaseGeneration = 0
+
 --[[
 	Asks the server to sell this player something.
 
@@ -225,6 +228,8 @@ function ProfileController:buy(itemId: string): boolean
 		return false
 	end
 	state.pending = itemId
+	purchaseGeneration += 1
+	local mine = purchaseGeneration
 	Remotes.Event.PurchaseItem:FireServer(itemId)
 	ProfileController.changed:fire()
 
@@ -239,8 +244,11 @@ function ProfileController:buy(itemId: string): boolean
 		it has to survive a DataStore write — and far shorter than the session it
 		would otherwise cost.
 	]]
+	--[[ Tied to THIS request. A refused buy of X and a second press of X inside
+	     the timeout had the first timer cancel the second purchase while it
+	     was still in flight. ]]
 	task.delay(PURCHASE_TIMEOUT, function()
-		if state.pending == itemId then
+		if state.pending == itemId and purchaseGeneration == mine then
 			state.pending = ""
 			ProfileController.purchaseAnswered:fire(itemId, false, "NO ANSWER FROM THE SERVER")
 			ProfileController.changed:fire()

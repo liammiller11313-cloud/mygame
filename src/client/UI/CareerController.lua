@@ -31,7 +31,9 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local Enums = require(Shared.Enums)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
 local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local Registry = require(Shared.Util.Registry)
@@ -399,7 +401,10 @@ local function refreshStreak()
 		     or it was an hour ago. Saying "claimed" is true everywhere. ]]
 		streakButtonLabel.Text = "CLAIMED"
 		streakButtonLabel.TextColor3 = COLOR.TextDim
-		streakButton.Active = false
+		--[[ Still pressable, dimmed. An inactive GuiButton does not fire
+		     Activated, so the "already claimed" line its handler exists to say
+		     could never show. Only an in-flight claim goes properly dead. ]]
+		streakButton.Active = true
 	end
 end
 
@@ -493,7 +498,8 @@ local function refreshClaim()
 	if not reward then
 		claimLabel.Text = "TRACK COMPLETE"
 		claimLabel.TextColor3 = COLOR.TextDim
-		claimButton.Active = false
+		-- Pressable so the handler can say why; see the streak button.
+		claimButton.Active = true
 		return
 	end
 
@@ -507,7 +513,8 @@ local function refreshClaim()
 	claimLabel.Text = "CLAIM  " .. scripText(cost)
 	local affordable = store:getScrip() >= cost
 	claimLabel.TextColor3 = if affordable then COLOR.TextPrimary else COLOR.TextDim
-	claimButton.Active = affordable
+	-- Pressable when short too: the handler answers with how much more.
+	claimButton.Active = true
 end
 
 --[[ Everything whose size depends on the input scheme, applied together. Called
@@ -1028,6 +1035,15 @@ function CareerController:init()
 end
 
 function CareerController:start()
+	--[[ A round starting closes this. It opens from the lobby menu and the lobby
+	     clock runs while it is up; the menu closing under it handed input and
+	     the HUD back to a round played behind a full-screen panel. ]]
+	trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
+		local now = Workspace:GetAttribute(Attributes.Game.RoundState)
+		if state.open and (now == Enums.RoundState.Starting or now == Enums.RoundState.InProgress) then
+			CareerController:close()
+		end
+	end)
 	local store = progression()
 	if store and store.changed then
 		trove:add(store.changed:connect(refresh))
