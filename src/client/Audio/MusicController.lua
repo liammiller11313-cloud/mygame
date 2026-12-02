@@ -574,6 +574,19 @@ local function setPacing(newState: string)
 	state.pacing = newState
 end
 
+--[[ One writer for the round, because leaving play is an edge too. A panic
+     override does not hold the phase, so nothing else retires it, and a round
+     that ended within its 45 seconds played horde drums over the lobby. ]]
+local function setRound(newRound: any)
+	if typeof(newRound) ~= "string" or newRound == state.round then
+		return
+	end
+	state.round = newRound
+	if newRound == ROUND.Lobby or newRound == ROUND.Victory or newRound == ROUND.TeamWipe then
+		clearOverride()
+	end
+end
+
 local function setPhase(newPhase: string)
 	if typeof(newPhase) ~= "string" or newPhase == state.phase then
 		return
@@ -674,7 +687,7 @@ end
 
 local function readAttributes()
 	setPacing(Attributes.get(Workspace, GA.PacingState, PACING.Relax))
-	state.round = Attributes.get(Workspace, GA.RoundState, ROUND.Lobby)
+	setRound(Attributes.get(Workspace, GA.RoundState, ROUND.Lobby))
 	state.tankActive = Attributes.get(Workspace, GA.TankActive, false) == true
 	state.waveIndex = Attributes.get(Workspace, GA.WaveIndex, 0)
 	state.waveEndsAt = Attributes.get(Workspace, GA.WaveEndsAt, 0)
@@ -726,9 +739,7 @@ local function onRoundStateChanged(payload: any)
 	if typeof(payload) ~= "table" then
 		return
 	end
-	if typeof(payload.state) == "string" then
-		state.round = payload.state
-	end
+	setRound(payload.state)
 end
 
 -- ── the Witch watch ─────────────────────────────────────────────────────────
@@ -895,8 +906,8 @@ end
      join hears ambient over a tank. ]]
 function MusicController:onInitialState(payload: any)
 	readAttributes()
-	if typeof(payload) == "table" and typeof(payload.roundState) == "string" then
-		state.round = payload.roundState
+	if typeof(payload) == "table" then
+		setRound(payload.roundState)
 	end
 end
 

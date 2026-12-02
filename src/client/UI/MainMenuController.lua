@@ -2489,14 +2489,16 @@ function MainMenuController:start()
 		in the lobby is not something a player should be able to dismiss into an
 		empty screen.
 
-		`processed` is respected so Escape going to the Roblox menu is not also a
-		page change.
+		`processed` is respected for Escape so going to the Roblox menu is not
+		also a page change. Not for B: with a mode button selected the engine
+		marks B processed, which is every press on this page.
 	]]
 	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
-		if processed or not state.open or state.page ~= "Modes" then
+		if not state.open or state.page ~= "Modes" then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.ButtonB then
+		local key = input.KeyCode
+		if key == Enum.KeyCode.ButtonB or (key == Enum.KeyCode.Escape and not processed) then
 			UiSound.play(AudioConfig.UI.MenuBack)
 			setPage("Root")
 		end
@@ -2508,11 +2510,12 @@ function MainMenuController:start()
 		if typeof(payload) ~= "table" then
 			return
 		end
-		local subject = payload.player
-		local name = if typeof(subject) == "Instance" and subject:IsA("Player")
-			then subject.Name
-			else tostring(subject)
-		MainMenuStats.merge(name, payload.stats or payload)
+		-- StatsService:snapshot is keyed by player name, one record each.
+		for name, record in payload do
+			if typeof(name) == "string" and typeof(record) == "table" then
+				MainMenuStats.merge(name, record)
+			end
+		end
 	end)
 
 	--[[ Both the remote and the Workspace attribute report the same transition;

@@ -414,18 +414,20 @@ function RigUtil.clearDuplicateJoints(model: Model): (number, { string })
 					Neither rival's numbers are trusted for the axes any more than
 					for the pose; both come from the standard skeleton.
 				]]
-				local spec = RigUtil.jointSpec(model, part1.Name)
-				if spec and spec.parent == part0.Name then
-					RigUtil.frameMotor(
-						survivor,
-						part0.CFrame,
-						part1.CFrame,
-						(RigUtil.jointFrame(part0, part1, spec))
-					)
+				--[[ The SURVIVOR's own endpoints, not the duplicate's: `kept` finds
+				     it under either order, and a duplicate wired the other way
+				     round would otherwise write a C0/C1 that mirrors the limb onto
+				     the opposite side. A reversed survivor is flipped later by
+				     normalizeMotorDirection like any other backwards joint. ]]
+				local s0 = survivor.Part0 :: BasePart
+				local s1 = survivor.Part1 :: BasePart
+				local spec = RigUtil.jointSpec(model, s1.Name)
+				if spec and spec.parent == s0.Name then
+					RigUtil.frameMotor(survivor, s0.CFrame, s1.CFrame, (RigUtil.jointFrame(s0, s1, spec)))
 				else
 					--[[ A joint no standard skeleton describes. There is no basis to
 					     impose, so keep the old pose-only derivation. ]]
-					survivor.C0 = part0.CFrame:ToObjectSpace(part1.CFrame)
+					survivor.C0 = s0.CFrame:ToObjectSpace(s1.CFrame)
 					survivor.C1 = CFrame.identity
 				end
 
@@ -1373,7 +1375,10 @@ function RigUtil.buildMissingJoints(model: Model): (number, { string })
 			anywhere else is somebody's model.
 		]]
 		for _, joint in child:GetJoints() do
-			if joint:IsA("Motor6D") then
+			--[[ GetJoints also returns attachment constraints (a BallSocket on
+			     a ragdoll-ready limb, a hinge on hair), which have no Part0 and
+			     would throw out of the spawn. Only a weld can rival a motor. ]]
+			if not RigUtil.isRivalJoint(joint) then
 				continue
 			end
 			local held: any = joint

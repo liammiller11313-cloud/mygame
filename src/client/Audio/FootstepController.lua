@@ -32,6 +32,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
@@ -146,7 +147,13 @@ local function adopt(player: Player, character: Model)
 	sound.Looped = true
 	--[[ On the ROOT, so it is positional. A footstep played through SoundService
 	     would be every survivor's footsteps arriving from nowhere at full
-	     volume. ]]
+	     volume. It still joins the master bus by hand: the menu only adopts
+	     sounds under SoundService, so a footstep on the root otherwise ignored
+	     the volume slider and played louder than the rest of the mix. ]]
+	local master = SoundService:FindFirstChild("FL_Master")
+	if master and master:IsA("SoundGroup") then
+		sound.SoundGroup = master
+	end
 	sound.Parent = root
 
 	tracked[player] = {

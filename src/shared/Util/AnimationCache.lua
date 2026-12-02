@@ -64,6 +64,11 @@ local instances: { [string]: Animation } = {}
      and must not be reported as broken. ]]
 local status: { [string]: boolean } = {}
 local requested: { [string]: boolean } = {}
+--[[ Failed fetches per id. A cold server times out on perfectly good ids, so
+     one miss is not a verdict: only MAX_ATTEMPTS in a row marks an id failed,
+     which is what every consumer of hasFailed treats as permanent. ]]
+local attempts: { [string]: number } = {}
+local MAX_ATTEMPTS = 3
 
 local warned: { [string]: boolean } = {}
 local function warnOnce(key: string, message: string)
@@ -175,20 +180,31 @@ function AnimationCache.preload(ids: { number | string })
 		local ok, err = pcall(function()
 			ContentProvider:PreloadAsync(pending, function(contentString: string, fetchStatus: any)
 				local succeeded = fetchStatus == Enum.AssetFetchStatus.Success
-				status[contentString] = succeeded
-				if not succeeded then
-					warnOnce(
-						"failed:" .. contentString,
-						string.format(
-							"%s could not be fetched (%s). Roblox only plays animations owned by "
-								.. "this place's creator or by Roblox itself — an id uploaded under a "
-								.. "personal account will fail here in a group-owned game. Nothing "
-								.. "using this id will animate.",
-							contentString,
-							tostring(fetchStatus)
-						)
-					)
+				if succeeded then
+					status[contentString] = true
+					attempts[contentString] = nil
+					return
 				end
+				local tries = (attempts[contentString] or 0) + 1
+				attempts[contentString] = tries
+				if tries < MAX_ATTEMPTS then
+					-- Not failed yet: forget the request and ask again later.
+					requested[contentString] = nil
+					task.delay(2 ^ tries, AnimationCache.preload, { contentString })
+					return
+				end
+				status[contentString] = false
+				warnOnce(
+					"failed:" .. contentString,
+					string.format(
+						"%s could not be fetched (%s). Roblox only plays animations owned by "
+							.. "this place's creator or by Roblox itself — an id uploaded under a "
+							.. "personal account will fail here in a group-owned game. Nothing "
+							.. "using this id will animate.",
+						contentString,
+						tostring(fetchStatus)
+					)
+				)
 			end)
 		end)
 		if not ok then

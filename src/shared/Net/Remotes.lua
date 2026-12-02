@@ -27,6 +27,10 @@ local RunService = game:GetService("RunService")
 
 local FOLDER_NAME = "FadingLightNet"
 local IS_SERVER = RunService:IsServer()
+
+local Attributes = require(script.Parent.Attributes)
+-- Enums.SurvivorState values for a player whose camera is not on their body.
+local WATCHING = table.freeze({ Dead = true, Spectating = true })
 local WAIT_TIMEOUT = 20
 
 -- Every RemoteEvent in the game, grouped by direction for human readability.
@@ -593,9 +597,16 @@ function Remotes.fireInRange(eventName: string, position: Vector3, radius: numbe
 	assert(remote, string.format("unknown remote event %q", eventName))
 	local radiusSquared = radius * radius
 	for _, player in game:GetService("Players"):GetPlayers() do
+		--[[ Someone only watching has a camera somewhere else entirely: a
+		     mid-round join with no character, or a dead survivor following a
+		     teammate. Measuring from their body sent them no tracers, impacts or
+		     gore for the rest of the round, so they get everything and their
+		     client's own view cull decides. ]]
+		local watching = WATCHING[player:GetAttribute(Attributes.Player.State)] == true
+			and player:GetAttribute(Attributes.Player.LeftMatch) ~= true
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if root and (root.Position - position).Magnitude ^ 2 <= radiusSquared then
+		if watching or (root and (root.Position - position).Magnitude ^ 2 <= radiusSquared) then
 			remote:FireClient(player, ...)
 		end
 	end
