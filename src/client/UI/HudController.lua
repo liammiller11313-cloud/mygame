@@ -2095,10 +2095,14 @@ function HudController:start()
 		end
 		if payload.player == player then
 			local given = tonumber(payload.given) or 0
+			--[[ The bar's progress is remembered across the borrowed line and
+			     handed back with the objective. Restoring the text alone left
+			     the progress bar hidden until the objective next changed. ]]
+			local progress = if objective.bar.Visible then objective.fill.Size.X.Scale else nil
 			setObjective(string.format("RESUPPLIED  +%d ROUNDS", given), nil)
 			task.delay(2.5, function()
 				if state.objectiveText:sub(1, 11) == "RESUPPLIED " then
-					setObjective(Attributes.get(Workspace, GA.ObjectiveText, ""), nil)
+					setObjective(Attributes.get(Workspace, GA.ObjectiveText, ""), progress)
 				end
 			end)
 		end

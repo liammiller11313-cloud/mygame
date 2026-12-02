@@ -277,6 +277,10 @@ type Body = {
 	     when the server's own track never became visible here. See driveLocally. ]]
 	localTrack: AnimationTrack?,
 	localGait: string,
+	--[[ One loaded track per clip id, reused. Loading a fresh track on every
+	     gait change and only stopping the old one piled them up on the
+	     Animator past its limit on any long-lived body. ]]
+	localTracks: { [string]: AnimationTrack },
 }
 
 local bodies: { [Model]: Body } = {}
@@ -526,6 +530,7 @@ local function track(model: Instance)
 		trackCount = 0,
 		localTrack = nil,
 		localGait = "",
+		localTracks = {},
 	}
 end
 
@@ -538,6 +543,13 @@ local function untrack(model: Instance)
 	     ever stop it. The Animator goes with the corpse, so a track left running
 	     holds a dead body in a walk cycle. ]]
 	local body = bodies[model :: Model]
+	if body then
+		for _, loaded in body.localTracks do
+			loaded:Stop(0)
+			loaded:Destroy()
+		end
+		table.clear(body.localTracks)
+	end
 	if body and body.localTrack then
 		body.localTrack:Stop(0)
 		body.localTrack:Destroy()
@@ -691,9 +703,30 @@ end
 	is ALSO visible, both play the same keyframes at the same priority and blend
 	to the same pose, so the duplicate costs a track and changes nothing.
 ]]
+--[[ Stops this client's own clip on a body and frees every track it loaded.
+     For a body that has died, or whose clips the server has given up on. ]]
+local function releaseLocal(body: Body)
+	for _, loaded in body.localTracks do
+		loaded:Stop(0)
+		loaded:Destroy()
+	end
+	table.clear(body.localTracks)
+	body.localTrack = nil
+	body.localGait = ""
+end
+
 local function driveLocally(body: Body): boolean
 	local animator = body.animator
 	if not animator then
+		return false
+	end
+	--[[ Not where the server found no usable clip (Animated false): replaying
+	     the refused clip here reports IsPlaying and moves nothing, and marking
+	     the body clipped switched off the procedural walk that DOES move it. ]]
+	if Attributes.get(body.model, IA.Animated, nil :: boolean?) == false then
+		if next(body.localTracks) ~= nil then
+			releaseLocal(body)
+		end
 		return false
 	end
 	local gait = Attributes.get(body.model, IA.Gait, "")
@@ -717,18 +750,26 @@ local function driveLocally(body: Body): boolean
 		return false
 	end
 
-	if current then
+	local key = tostring(id)
+	local track = body.localTracks[key]
+	if not track then
+		track = AnimationCache.load(animator, id)
+		if not track then
+			return false
+		end
+		--[[ The same priority and looping the server uses, so a server track
+		     that IS visible and this one cannot fight: same clip, same priority,
+		     same pose. ]]
+		track.Priority = Enum.AnimationPriority.Movement
+		track.Looped = true
+		body.localTracks[key] = track
+	end
+	if current and current ~= track then
 		current:Stop(0.1)
 	end
-	local track = AnimationCache.load(animator, id)
-	if not track then
-		return false
+	if not track.IsPlaying then
+		track:Play(0.15)
 	end
-	--[[ The same priority and looping the server uses, so a server track that IS
-	     visible and this one cannot fight: same clip, same priority, same pose. ]]
-	track.Priority = Enum.AnimationPriority.Movement
-	track.Looped = true
-	track:Play(0.15)
 	body.localTrack = track
 	body.localGait = gait
 	return true
@@ -925,8 +966,19 @@ local function step(dt: number)
 			population most likely to need a clip started for it was the one
 			population guaranteed not to get one.
 		]]
-		local clipped = hasPlayingTracks(body)
-		if clipped and body.localTrack then
+		--[[ The dead are not walked. The server stops a corpse's tracks so it
+		     does not keep running, and this client then saw "no clip playing"
+		     and looped the last gait on the ragdoll for its whole lifetime. ]]
+		local humanoid = body.model:FindFirstChildOfClass("Humanoid")
+		local dead = body.model:GetAttribute(IA.IsDead) == true or (humanoid ~= nil and humanoid.Health <= 0)
+		if dead and next(body.localTracks) ~= nil then
+			releaseLocal(body)
+		end
+		-- A dead body starts nothing here; the pose code below handles death.
+		local clipped = not dead and hasPlayingTracks(body)
+		if dead then
+			clipped = false
+		elseif clipped and body.localTrack then
 			--[[ A clip THIS client started is what is playing, and it has to keep
 			     following the server's gait. Nothing else will do it: the branch
 			     below only runs while nothing is playing, and by now something is.

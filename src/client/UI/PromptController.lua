@@ -109,7 +109,10 @@ local FLOOR_CONE = math.cos(math.rad(55))
      can put a lot of parts inside arm's reach, and this runs on a phone; the
      nearest handful is all that can plausibly be the answer, and an unbounded
      query is how a spatial call becomes the thing you are optimising. ]]
-local NEAR_SWEEP_MAX = 24
+--[[ The broadphase returns the FIRST parts it finds, not the nearest, and floors
+     and walls compete for the same slots, so 24 could leave the crate out of a
+     detailed room. ]]
+local NEAR_SWEEP_MAX = 96
 
 --[[ Set by build(), called by update(). A forward declaration rather than a
      second Heartbeat connection: the stale-touch check below belongs to the
@@ -422,9 +425,13 @@ local function build()
 	--[[ Exclude, like the ray, and RespectCanCollide so a decoration part or an
 	     effect volume never answers the near sweep. Built once; the filter
 	     contents are refreshed with the ray's whenever the character changes. ]]
+	--[[ CanQuery decides, not CanCollide. Every pickup is built CanCollide
+	     false on purpose (and CanQuery true), so respecting CanCollide meant the
+	     near sweep could never find a medkit on the floor, which is the one
+	     thing it exists for on a phone. ]]
 	nearParams = OverlapParams.new()
 	nearParams.FilterType = Enum.RaycastFilterType.Exclude
-	nearParams.RespectCanCollide = true
+	nearParams.RespectCanCollide = false
 	nearParams.MaxParts = NEAR_SWEEP_MAX
 end
 
@@ -455,6 +462,25 @@ local function survivorColor(target: Player): Color3
 	return COLOR.TextPrimary
 end
 
+--[[ The server offers RESCUE only while a teammate is dead and not out of lives
+     for the round, and only when closets are on. Read from the attributes the
+     server already replicates. ]]
+local function someoneAwaitingRescue(): boolean
+	if not GameConfig.RespawnClosetsEnabled then
+		return false
+	end
+	for _, other in Players:GetPlayers() do
+		if
+			other ~= player
+			and Attributes.get(other, PA.State, "") == STATE.Dead
+			and Attributes.get(other, PA.Eliminated, false) ~= true
+		then
+			return true
+		end
+	end
+	return false
+end
+
 --[[ What holding the key on this player would mean, mirroring the server's
      classification. Returns nil when the answer is "nothing". ]]
 local function classifyPlayer(other: Player): (string?, boolean)
@@ -464,6 +490,10 @@ local function classifyPlayer(other: Player): (string?, boolean)
 	elseif otherState == STATE.LedgeHanging then
 		return "PULL UP", true
 	elseif otherState == STATE.Dead then
+		-- Out of lives this round: the server refuses the defib, so offer nothing.
+		if Attributes.get(other, PA.Eliminated, false) == true then
+			return nil, false
+		end
 		if Attributes.get(player, LA.HealthItemId, "") == Enums.HealthItem.Defibrillator then
 			return "REVIVE", true
 		end
@@ -512,7 +542,14 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 			end
 			return node, "TAKE", enchant.displayName, false, enchant.color
 		end
+		--[[ Only while somebody is actually waiting to be rescued, the server's
+		     own rule. Offered on every closet all round, the prompt never
+		     cleared (a refusal sends no reply), and on a phone it turned the
+		     PING button into a dead USE every time a closet was in view. ]]
 		if CollectionService:HasTag(node, CLOSET_TAG) then
+			if not someoneAwaitingRescue() then
+				return nil, nil, nil, false, nil
+			end
 			return node, "RESCUE", "SURVIVOR", true, COLOR.TextPrimary
 		end
 		if CollectionService:HasTag(node, AMMO_CRATE_TAG) then
@@ -639,6 +676,9 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 				return nil, nil, nil, false, nil
 			end
 			local owner = Players:FindFirstChild(node.Name)
+			if owner and owner:IsA("Player") and Attributes.get(owner, PA.Eliminated, false) == true then
+				return nil, nil, nil, false, nil
+			end
 			local color = if owner and owner:IsA("Player") then survivorColor(owner) else COLOR.TextPrimary
 			return node, "REVIVE", string.upper(node.Name), true, color
 		end
@@ -776,7 +816,10 @@ local function scan()
 		     it. Players are skipped: the sweep above already had its say, with a
 		     longer range and its own rules. ]]
 		local target, verb, subject, holdable, color = classifyInstance(part)
-		if target and verb and not Players:GetPlayerFromCharacter(target.Parent) then
+		local isCharacter = target ~= nil
+			and target:IsA("Model")
+			and Players:GetPlayerFromCharacter(target) ~= nil
+		if target and verb and not isCharacter then
 			nearBest = target
 			nearVerb = verb
 			nearSubject = subject
@@ -873,17 +916,26 @@ local function beginInteract()
 	if not state.enabled or state.cinematic or not state.target then
 		return
 	end
+	--[[ Stamped before the puzzle branch. Puzzle presses never get a hold
+	     reply, so an unstamped one was re-fired on every scan while the key
+	     was held: a lit beacon re-lit, and re-announced to the team, four
+	     times a second. ]]
+	state.lastRequest = os.clock()
 	if handlePuzzlePress() then
 		return
 	end
-	state.lastRequest = os.clock()
 	state.requestVerb = state.verb
 	Remotes.Event.BeginInteract:FireServer(state.target)
 end
 
 local function cancelInteract()
+	--[[ A request still in flight counts as a hold. Released before the
+	     server's reply arrived (a quick tap, a slow connection), nothing was
+	     cancelled and the server ran the HOLD to completion on its own, using
+	     up a medkit or a defibrillator nobody was still holding for. ]]
+	local inFlight = state.requestVerb ~= ""
 	state.requestVerb = ""
-	if state.holding then
+	if state.holding or inFlight then
 		Remotes.Event.CancelInteract:FireServer()
 	end
 end
@@ -985,6 +1037,7 @@ local function update(dt: number)
 				and state.target
 				and input
 				and os.clock() - state.lastRequest > RETRY_INTERVAL
+				and state.holdable
 				and input:isDown(input.Action.Interact)
 			then
 				beginInteract()

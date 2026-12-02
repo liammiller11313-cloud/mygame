@@ -39,6 +39,7 @@ local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
+local InfectedConfig = require(Shared.Config.InfectedConfig)
 
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiSound = require(script.Parent.UiSound)
@@ -248,7 +249,17 @@ local function killWeight(kind: string?): number
 	if typeof(kind) ~= "string" then
 		return 0
 	end
-	return KILL.Weight[kind] or 0
+	local weight = KILL.Weight[kind]
+	if weight then
+		return weight
+	end
+	--[[ A kind the table does not name yet weighs what its definition says it
+	     is, so the next boss added does not land as a Common. ]]
+	local definition = InfectedConfig.get(kind)
+	if definition then
+		return if definition.isBoss then 1 elseif definition.isSpecial then 0.4 else 0
+	end
+	return 0
 end
 
 --[[

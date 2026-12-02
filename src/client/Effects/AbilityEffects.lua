@@ -614,9 +614,12 @@ local function walrusFlame(payload: any)
 	     leave the front of the head or it looks like the walrus is on fire
 	     rather than breathing it. ]]
 	local mouth = payload.origin + direction * 3.2 + Vector3.new(0, 1.1, 0)
-	--[[ CFrame.lookAt puts -Z down the aim, and a ParticleEmitter emits down
-	     +Z on the Front face, so the node is turned to face the other way. ]]
-	node.target = CFrame.lookAt(mouth, mouth - direction)
+	--[[ Facing DOWN the aim. A Front emitter fires along the LookVector, which
+	     is what CFrame.lookAt points at the target; turning the node the other
+	     way breathed the fire out of the back of the walrus's head. The up
+	     vector is swapped when aiming straight up or down. ]]
+	local up = if math.abs(direction.Y) > 0.99 then Vector3.xAxis else Vector3.yAxis
+	node.target = CFrame.lookAt(mouth, mouth + direction, up)
 
 	--[[ First tick of a fresh breath: put it there rather than lerping to it
 	     from wherever the last breath ended, which could be across the map. ]]

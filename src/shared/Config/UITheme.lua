@@ -630,6 +630,10 @@ UITheme.KillFeedback = table.freeze({
 		Spitter = 0.3,
 		Boomer = 0.35,
 		Witch = 1,
+		-- The finale bosses. Missing, they fell back to a Common's weight: the
+		-- biggest kill of the round got the smallest mark and no shake.
+		Metallic = 1,
+		BacteriaMonster = 1,
 		Tank = 1,
 	}),
 
