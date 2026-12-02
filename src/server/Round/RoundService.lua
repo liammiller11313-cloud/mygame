@@ -702,7 +702,14 @@ function RoundService:_enterWave(entry)
 			and typeof(mapService.getCurrentId) == "function"
 			and mapService:getCurrentId()
 		local finale = MapConfig.finaleBossFor(if typeof(mapId) == "string" then mapId else nil)
-		local releases = GameModeConfig.rollBosses(wave, uprightCount(), bossRng, promotion, finale)
+		local releases = GameModeConfig.rollBosses(
+			wave,
+			uprightCount(),
+			bossRng,
+			promotion,
+			finale,
+			mode == GameModeConfig.Modes.Versus
+		)
 
 		local callout = bossCallout(releases)
 		if callout then

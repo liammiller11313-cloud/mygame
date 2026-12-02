@@ -159,8 +159,10 @@ CodeConfig.Codes = table.freeze({
 local byCode: { [string]: Code } = {}
 
 --[[ How a typed string becomes a key. Uppercased and stripped of everything
-     that is not a letter, a digit or a dash, so "og brickbattle",
-     " OG-Brickbattle " and "ogbrickbattle" all land on the same code.
+     that is not a letter or a digit, so "og brickbattle", " OG-Brickbattle "
+     and "ogbrickbattle" all land on the same code. (The dash used to be kept,
+     so the code's own display name, with a space, was refused. Stored
+     redemptions are re-keyed through this on load, so old keys still match.)
 
      Deliberately forgiving. A player who typed the code correctly and got
      REJECTED because of a trailing space learns that codes do not work, and
@@ -170,7 +172,7 @@ function CodeConfig.normalise(input: any): string
 		return ""
 	end
 	local upper = string.upper(input)
-	local cleaned = string.gsub(upper, "[^%u%d%-]", "")
+	local cleaned = string.gsub(upper, "[^%u%d]", "")
 	return cleaned
 end
 

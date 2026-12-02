@@ -98,7 +98,7 @@ PassConfig.Passes = table.freeze({
 		displayName = "BRICKBATTLER'S PACK",
 		robux = 100,
 		image = "rbxassetid://124168366933983",
-		blurb = "Seven classics out of Brickbattle Ultimate, pogo and all.",
+		blurb = "Four classics out of Brickbattle Ultimate, pogo and all.",
 		grants = {
 			"Classic Sword",
 			"Classic Paintball Gun",

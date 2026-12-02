@@ -92,7 +92,8 @@ SettingsConfig.Definitions = table.freeze({
 		kind = "choice",
 		options = { "FULL", "LOW", "OFF" },
 		default = "FULL",
-		blurb = "Dismemberment and gibbing.",
+		-- Honest about its reach: severed limbs are the server's and still fall.
+		blurb = "Blood and gibs on your screen. LOW drops the gibs; OFF drops both.",
 	},
 	--[[ The one setting most likely to be the difference between playing this
 	     game and giving up on it. AtmosphereService ends the round in the dark,

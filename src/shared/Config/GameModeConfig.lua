@@ -496,15 +496,21 @@ function GameModeConfig.rollBosses(
 	humans: number,
 	rng: Random,
 	promotion: string?,
-	finale: string?
+	finale: string?,
+	fixed: boolean?
 ): { BossRelease }
 	local releases: { BossRelease } = {}
 	if not wave or typeof(wave.bosses) ~= "table" then
 		return releases
 	end
 
-	local pool = wave.bossPool
-	local poolChance = wave.bossPoolChance or 0
+	--[[ `fixed` is Versus. Both halves must face the same fifteen waves, and
+	     every random part below (the substitution pool, the rare finale and the
+	     Tank pack, which also reads the headcount) was rolled per half: one
+	     side's wave 15 could be a plain Metallic and the other's an Apex Tank.
+	     Fixed, a wave sends exactly what it declares. ]]
+	local pool = if fixed then nil else wave.bossPool
+	local poolChance = if fixed then 0 else (wave.bossPoolChance or 0)
 
 	--[[
 		A map that ends on something of its own.
@@ -554,7 +560,7 @@ function GameModeConfig.rollBosses(
 		the feature actually is.
 	]]
 	local rare = GameModeConfig.RareFinale
-	if wave.index >= #GameModeConfig.Waves and rng:NextNumber() < rare.Chance then
+	if not fixed and wave.index >= #GameModeConfig.Waves and rng:NextNumber() < rare.Chance then
 		--[[ Everything except what this wave was already going to send. On most
 		     maps that leaves a creature nobody playing there has fought; see the
 		     config note. `declared` is read from the wave rather than from the
@@ -604,7 +610,7 @@ function GameModeConfig.rollBosses(
 
 		--[[ The pack, and only for a plain Tank. An Apex is already this wave's
 		     escalation and two of them is the same wave twice as long. ]]
-		if not override and wave.bossPack and kind == Enums.Infected.Tank and tier == nil then
+		if not fixed and not override and wave.bossPack and kind == Enums.Infected.Tank and tier == nil then
 			local row = GameModeConfig.TankPack[math.clamp(math.floor(humans), 1, #GameModeConfig.TankPack)]
 			if row and rng:NextNumber() < row[1] then
 				table.insert(releases, { kind = kind, tier = nil })

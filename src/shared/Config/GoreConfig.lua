@@ -603,7 +603,8 @@ GoreConfig.HitStop = table.freeze({
 		that does NOT kill — a lethal one already gets the bigger freeze through
 		GoreService, and stacking them would double the longest one.
 	]]
-	MeleeHitSeconds = 0.045,
+	-- Below KillSeconds, as the note says; at 0.045 a hit outweighed the kill.
+	MeleeHitSeconds = 0.03,
 	KillSeconds = 0.035,
 	HeadshotKillSeconds = 0.06,
 	GibSeconds = 0.09,

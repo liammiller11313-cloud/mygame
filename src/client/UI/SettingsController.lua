@@ -425,6 +425,7 @@ local function applyGoreBudget()
 		scale *= 0.5
 	end
 	callController("GoreController", "setEnabled", values.gore ~= "OFF")
+	callController("GoreController", "setGibs", values.gore == "FULL")
 	callController("GoreController", "setQuality", scale)
 	--[[ And the lens, which is drawn by OverlayController rather than by the gore
 	     controller — it owns the layer the vignette composites on. Without this

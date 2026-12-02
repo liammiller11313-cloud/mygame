@@ -169,14 +169,17 @@ local CATALOGUE: { Modifier } = {
 	}),
 	table.freeze({
 		id = "NoAmmo",
-		counter = "Airdrop",
-		counterLine = "The one restock this does not block. It calls the map back rather than waiting on a breather.",
+		--[[ SURPLUS, not AIRDROP. The airdrop restocks the map's item pads, and
+		     with ammo placement off under this modifier it delivered medkits and
+		     throwables and not one round. Surplus tops every reserve up now and
+		     raises the cap, which is the answer to running dry. ]]
+		counter = "Surplus",
+		counterLine = "A full top-up now and half again the reserve you can carry. The only ammo this round will give you.",
 		displayName = "NO AMMO DROPS",
-		blurb = "Nothing restocks. What you find is what you get.",
-		--[[ The breather stops resupplying the map and a spent ammo crate stays
-		     spent. The AIRDROP requisition still works, deliberately — this
-		     modifier is the one that makes it worth buying, and a rule with no
-		     counter is a rule that only takes things away. ]]
+		blurb = "Ammo crates stay spent and the breathers bring no ammo.",
+		--[[ The breather stops resupplying the map's ammo and a spent ammo crate
+		     stays spent. A rule with no counter is a rule that only takes things
+		     away, which is why the counter above exists. ]]
 		blocksRestock = true,
 		blocksCrateRespawn = true,
 	}),

@@ -787,9 +787,9 @@ local function passTankToken()
 	end
 end
 
---[[ How many player-driven bodies of this kind are alive. The AI's own copies
-     are counted separately, through InfectedConfig.maxAlive, so a Director Tank
-     and a played Tank cannot both exist. ]]
+--[[ How many player-driven bodies of this kind are alive. getAvailableKinds
+     subtracts it from InfectedService's count to find the Director's own, so a
+     Director Tank and a played Tank cannot both exist. ]]
 local function playedAlive(kind: string): number
 	local total = 0
 	for _, slot in slots do
@@ -825,6 +825,13 @@ function VersusService:getAvailableKinds(player: Player): { string }
 		-- The roster's own ceiling, so a kind the Director already filled is
 		-- never offered and then refused by InfectedService:spawn.
 		if infected and infected:getCount(kind) >= definition.maxAlive then
+			continue
+		end
+		--[[ And never a played Tank beside the Director's own. The rule above
+		     was written when the Tank ceiling was one; at three, a wave-5 Tank
+		     left room for the rotated holder to spawn a second, and the wave
+		     meant to send exactly one Tank sent two. ]]
+		if kind == Enums.Infected.Tank and infected and infected:getCount(kind) - playedAlive(kind) > 0 then
 			continue
 		end
 		table.insert(kinds, kind)
