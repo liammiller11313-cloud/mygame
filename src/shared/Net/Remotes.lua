@@ -591,22 +591,58 @@ end
 	Gore, impacts and tracers use this so a firefight across the map does not cost
 	every client bandwidth and particle budget for effects they cannot see.
 ]]
+--[[ Someone only watching has a camera somewhere else entirely: a mid-round
+     join with no character, or a dead survivor following a teammate. Measuring
+     from their body sent them no tracers, impacts or gore for the rest of the
+     round, so they get everything and their client's own view cull decides. ]]
+local function isWatching(player: Player): boolean
+	return WATCHING[player:GetAttribute(Attributes.Player.State)] == true
+		and player:GetAttribute(Attributes.Player.LeftMatch) ~= true
+end
+
+local function rootOf(player: Player): BasePart?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root else nil
+end
+
 function Remotes.fireInRange(eventName: string, position: Vector3, radius: number, ...: any)
 	assert(IS_SERVER, "Remotes.fireInRange is server-only")
 	local remote = Remotes.Event[eventName]
 	assert(remote, string.format("unknown remote event %q", eventName))
 	local radiusSquared = radius * radius
 	for _, player in game:GetService("Players"):GetPlayers() do
-		--[[ Someone only watching has a camera somewhere else entirely: a
-		     mid-round join with no character, or a dead survivor following a
-		     teammate. Measuring from their body sent them no tracers, impacts or
-		     gore for the rest of the round, so they get everything and their
-		     client's own view cull decides. ]]
-		local watching = WATCHING[player:GetAttribute(Attributes.Player.State)] == true
-			and player:GetAttribute(Attributes.Player.LeftMatch) ~= true
-		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if watching or (root and (root.Position - position).Magnitude ^ 2 <= radiusSquared) then
+		local root = rootOf(player)
+		local offset = root and root.Position - position
+		if isWatching(player) or (offset and offset:Dot(offset) <= radiusSquared) then
+			remote:FireClient(player, ...)
+		end
+	end
+end
+
+--[[ As fireInRange, but measured to the nearest point of a segment. A tracer
+     from a long rifle reaches ~1400 studs, and ranging it from its midpoint
+     left the shooter's own teammates, standing at one end, out of range. ]]
+function Remotes.fireNearSegment(eventName: string, a: Vector3, b: Vector3, radius: number, ...: any)
+	assert(IS_SERVER, "Remotes.fireNearSegment is server-only")
+	local remote = Remotes.Event[eventName]
+	assert(remote, string.format("unknown remote event %q", eventName))
+	local radiusSquared = radius * radius
+	local ab = b - a
+	local lengthSquared = ab:Dot(ab)
+	for _, player in game:GetService("Players"):GetPlayers() do
+		local send = isWatching(player)
+		if not send then
+			local root = rootOf(player)
+			if root then
+				local t = if lengthSquared > 0
+					then math.clamp((root.Position - a):Dot(ab) / lengthSquared, 0, 1)
+					else 0
+				local offset = root.Position - (a + ab * t)
+				send = offset:Dot(offset) <= radiusSquared
+			end
+		end
+		if send then
 			remote:FireClient(player, ...)
 		end
 	end

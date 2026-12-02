@@ -823,9 +823,9 @@ function BallisticsService:resolveShot(
 
 		if tracersSent < MAX_TRACER_EVENTS_PER_SHOT then
 			tracersSent += 1
-			-- Ranged from the middle of the beam: a tracer that crosses a room is
-			-- worth drawing to a client standing at either end of it.
-			Remotes.fireInRange("TracerEffect", (origin + endPosition) * 0.5, EFFECT_RADIUS, {
+			-- Ranged along the whole beam: a tracer that crosses a room is worth
+			-- drawing to a client standing anywhere near it, either end included.
+			Remotes.fireNearSegment("TracerEffect", origin, endPosition, EFFECT_RADIUS, {
 				origin = origin,
 				endPosition = endPosition,
 				weaponId = weaponId,

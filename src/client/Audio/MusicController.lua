@@ -145,11 +145,7 @@ local WAVE_COUNT = GameModeConfig.getWaveCount()
 local WITCH_DEFINITION = InfectedConfig.get(Enums.Infected.Witch)
 local WITCH_THEME_RADIUS = if WITCH_DEFINITION then WITCH_DEFINITION.hearingRange else 260
 
---[[ Ceilings for the timed overrides. The WaveCleared sting normally hands the
-     mix back the instant it actually finishes — its length is a property of the
-     asset and not something this file should claim to know — so this only ever
-     applies when the asset never loaded and never reported an end. ]]
-local WAVE_CLEARED_SECONDS = 10
+-- Ceilings for the timed overrides.
 local DEFAULT_HOLD_SECONDS = 20
 local PANIC_SECONDS = DirectorConfig.PanicEvent.Duration
 
@@ -644,7 +640,21 @@ local function mix(deltaTime: number)
 			voice.lapFrom = nil
 			voice.lapAlpha = 0
 			local sound = voice.sounds[1]
-			sound.TimePosition = 0
+			--[[ Phase-locked to any cue already playing the same track. Buildup
+			     and Horde share one drum loop, and starting Horde from the top
+			     while Buildup faded out eight seconds further in put two copies
+			     of one rhythm against each other at every wave start. ]]
+			local startAt = 0
+			for otherName, other in voices do
+				if otherName ~= name and other.started then
+					local lead = other.sounds[other.head]
+					if lead and lead.IsPlaying and lead.SoundId == sound.SoundId then
+						startAt = lead.TimePosition
+						break
+					end
+				end
+			end
+			sound.TimePosition = startAt
 			sound:Play()
 		end
 
@@ -726,13 +736,12 @@ local function onWaveChanged(payload: any)
 		return
 	end
 	readAttributes()
-
-	if payload.isBreather == true and state.round ~= ROUND.Victory then
-		setOverride(CUE.WaveCleared, WAVE_CLEARED_SECONDS, true)
-	else
-		-- A wave starting is never the moment for a sting about the last one.
-		clearOverride()
-	end
+	--[[ No sting of its own on a breather. RoundService already plays
+	     AudioConfig.UI.WaveCleared for everyone at that moment, and it is the
+	     same asset, so the music copy doubled it at every wave. Any override
+	     still standing ends here, because a phase edge retires a panic horde
+	     cue as surely as it retires a sting. ]]
+	clearOverride()
 end
 
 local function onRoundStateChanged(payload: any)

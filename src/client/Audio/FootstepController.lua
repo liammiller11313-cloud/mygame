@@ -167,11 +167,19 @@ local function adopt(player: Player, character: Model)
 	}
 end
 
+-- Per player, so a leaver's two connections go with them.
+local watchers: { [Player]: any } = {}
+
 local function watch(player: Player)
+	if watchers[player] then
+		return
+	end
+	local own = Trove.new()
+	watchers[player] = own
 	if player.Character then
 		adopt(player, player.Character)
 	end
-	trove:connect(player.CharacterAdded, function(character: Model)
+	own:connect(player.CharacterAdded, function(character: Model)
 		--[[ Waited for rather than assumed. CharacterAdded fires before the rig
 		     has finished streaming in, and the root is what everything here hangs
 		     off. ]]
@@ -181,9 +189,18 @@ local function watch(player: Player)
 			end
 		end)
 	end)
-	trove:connect(player.CharacterRemoving, function()
+	own:connect(player.CharacterRemoving, function()
 		release(player)
 	end)
+end
+
+local function unwatch(player: Player)
+	release(player)
+	local own = watchers[player]
+	watchers[player] = nil
+	if own then
+		own:destroy()
+	end
 end
 
 local function step()
@@ -228,7 +245,7 @@ function FootstepController:start()
 		watch(player)
 	end
 	trove:connect(Players.PlayerAdded, watch)
-	trove:connect(Players.PlayerRemoving, release)
+	trove:connect(Players.PlayerRemoving, unwatch)
 
 	trove:connect(RunService.Heartbeat, function(delta: number)
 		accumulator += delta
@@ -242,6 +259,10 @@ end
 
 function FootstepController:destroy()
 	trove:destroy()
+	for _, own in watchers do
+		own:destroy()
+	end
+	table.clear(watchers)
 	for player in tracked do
 		release(player)
 	end

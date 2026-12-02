@@ -288,6 +288,7 @@ local state = {
 
 	pending = "", -- the mode we asked for and have not been answered about
 	pendingUntil = 0,
+	lastRequestAt = -math.huge,
 	message = "",
 	messageUntil = 0,
 
@@ -1051,10 +1052,20 @@ local function dismissResults(explicit: boolean?)
 	MainMenuController:open()
 end
 
+--[[ The server drops a second RequestMode inside a second without answering,
+     so a double tap armed SEARCHING for a request nobody would reply to and
+     ended on "no answer from the server" after the first had already worked. ]]
+local REQUEST_DEBOUNCE = 1.1
+
 local function requestMode(mode: string)
 	if state.teleporting then
 		return
 	end
+	local now = os.clock()
+	if now - state.lastRequestAt < REQUEST_DEBOUNCE then
+		return
+	end
+	state.lastRequestAt = now
 	state.pending = mode
 	state.pendingUntil = os.clock() + MENU.PENDING_TIMEOUT
 	setMessage("")
