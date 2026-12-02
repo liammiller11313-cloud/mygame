@@ -494,6 +494,16 @@ local FUNCTIONS: { string } = {
 	"RequestInitialState", -- () -> {roundState, survivors, objective, config}
 }
 
+--[[ Cosmetic, per-bullet, and many of them: built as UnreliableRemoteEvents.
+     A dropped tracer costs nothing, but on the reliable ordered channel a
+     firefight's worth of them queued ahead of everything else the server sent,
+     round state included. Same API either side, so callers do not change. ]]
+local UNRELIABLE = table.freeze({
+	WeaponFired = true,
+	ImpactEffect = true,
+	TracerEffect = true,
+})
+
 local Remotes = {}
 Remotes.Event = {} :: { [string]: RemoteEvent }
 Remotes.Function = {} :: { [string]: RemoteFunction }
@@ -510,7 +520,7 @@ local function buildOnServer(): Folder
 	for _, name in EVENTS do
 		local existing = folder:FindFirstChild(name)
 		if not existing then
-			local remote = Instance.new("RemoteEvent")
+			local remote = Instance.new(if UNRELIABLE[name] then "UnreliableRemoteEvent" else "RemoteEvent")
 			remote.Name = name
 			remote.Parent = folder
 			existing = remote
