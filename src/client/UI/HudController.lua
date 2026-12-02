@@ -545,7 +545,17 @@ local function relayout()
 			     so in Versus two of the four survivors on screen could be drawn in
 			     the same orange, on their panels and on their outlines through
 			     walls, which is the one thing this colour exists to prevent. ]]
-			record.stripe.BackgroundColor3 = UITheme.getSurvivorColor(rank)
+			--[[ And the colour IS the identity from now on. Only the stripe used
+			     to be painted, so the next health tick repainted it from the
+			     join-order colour, and the kill feed used that one too, out of
+			     step with the outline and the subtitle. Painted through the same
+			     rule as refreshPanel, so a dead or black-and-white player's stripe
+			     does not flash back to full colour when someone else moves. ]]
+			record.identity = UITheme.getSurvivorColor(rank)
+			local greyed = Attributes.get(record.player, PA.IsBlackAndWhite, false) == true
+				or record.state == STATE.Dead
+				or record.state == STATE.Spectating
+			record.stripe.BackgroundColor3 = if greyed then desaturate(record.identity) else record.identity
 			table.insert(order, record)
 		end
 	end
