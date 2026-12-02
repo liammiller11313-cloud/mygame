@@ -1021,7 +1021,7 @@ function MainMenuController:setVoteOpen(value: boolean)
 	refreshVisibility()
 end
 
-local function dismissResults()
+local function dismissResults(explicit: boolean?)
 	if not state.results then
 		return
 	end
@@ -1036,7 +1036,15 @@ local function dismissResults()
 		straight into a match they never chose to join, mid-prep, with a menu
 		fading off their screen.
 	]]
-	Remotes.Event.LeaveMatch:FireServer()
+	--[[ ONLY when the player chose it, or a round is already running under the
+	     poster. The server marks a LeaveMatch as walking out in every state,
+	     and the poster's own 30-second clock used to send one: after every
+	     victory every client that simply waited flagged itself as gone, the
+	     next round's countdown vanished, and the team that had earned the next
+	     map was dropped back to CHOOSE A MODE. ]]
+	if explicit == true or state.roundState == ROUND.Starting or state.roundState == ROUND.InProgress then
+		Remotes.Event.LeaveMatch:FireServer()
+	end
 	state.results = false
 	confetti:clear()
 	UiSound.play(AudioConfig.UI.MenuBack)
@@ -1104,6 +1112,18 @@ local function onRoundState(newState: string)
 
 	if newState == ROUND.Starting or newState == ROUND.InProgress then
 		MainMenuStats.reset()
+		--[[ Not for a player the round is not for. Somebody who walked out is
+		     not spawned, and closing their menu dropped them into the world with
+		     no body and the HUD switched back on. A results poster still up for
+		     them becomes the menu instead. ]]
+		if player:GetAttribute(PA.LeftMatch) == true then
+			if state.results then
+				state.results = false
+				confetti:clear()
+				MainMenuController:open()
+			end
+			return
+		end
 		MainMenuController:close()
 	elseif newState == ROUND.Lobby then
 		state.committed = false
@@ -2027,7 +2047,9 @@ local function buildResults()
 	trove:connect(continue.MouseLeave, function()
 		resultContinue.TextColor3 = COLOR.TextPrimary
 	end)
-	trove:connect(continue.Activated, dismissResults)
+	trove:connect(continue.Activated, function()
+		dismissResults(true)
+	end)
 
 	resultReturn = Widgets.label(resultsLayer, "Return", FONT.Body, TEXT.Small, COLOR.TextDim)
 	resultReturn.AnchorPoint = Vector2.new(1, 1)
@@ -2423,9 +2445,33 @@ function MainMenuController:start()
 		already sends is a harmless second copy of the flag the server has
 		written. One way back to the menu rather than two that have to agree.
 	]]
+	--[[ isOpen() counts the results poster, so the old test skipped exactly the
+	     case this remote is for: the wipe poster stayed up for its whole 30
+	     seconds instead of the server's 8. ]]
 	trove:connect(Remotes.Event.ReturnToMenu.OnClientEvent, function()
-		if not MainMenuController:isOpen() then
+		if state.results then
 			dismissResults()
+		elseif not state.open then
+			MainMenuController:open()
+		end
+	end)
+
+	--[[ A join into a round already running is answered with RoundInProgress,
+	     not a lobby message, so the menu used to sit on SEARCHING and then say
+	     the server never answered, covering the spectate screen it had put the
+	     player in. ]]
+	trove:connect(Remotes.Event.RoundInProgress.OnClientEvent, function()
+		state.pending = ""
+		state.committed = true
+		refreshEntries()
+		MainMenuController:close()
+	end)
+
+	-- Walking out drops the "you're in" state with it.
+	trove:connect(player:GetAttributeChangedSignal(PA.LeftMatch), function()
+		if player:GetAttribute(PA.LeftMatch) == true then
+			state.committed = false
+			refreshLobby()
 		end
 	end)
 

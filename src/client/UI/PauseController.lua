@@ -559,6 +559,13 @@ end
      the HUD, on the same footing as it hides the touch pad. ]]
 function PauseController:setButtonVisible(value: boolean)
 	state.allowed = value ~= false
+	--[[ The main menu handing input back while THIS screen is still up (a round
+	     starting under it) re-enabled the gun, the crosshair, prompts and the
+	     touch pad behind the pause menu. Take the suppression over until it
+	     closes. ]]
+	if state.open and state.allowed then
+		setSuppressed(true)
+	end
 	refreshButton()
 end
 
