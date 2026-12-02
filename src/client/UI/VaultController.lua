@@ -31,6 +31,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -137,8 +138,12 @@ local function fontFrom(name: any): Enum.Font
 	if typeof(name) ~= "string" then
 		return Enum.Font.Code
 	end
-	local font = (Enum.Font :: any)[name]
-	return if typeof(font) == "EnumItem" then font else Enum.Font.Code
+	-- pcall'd: indexing an Enum with a name it lacks throws rather than
+	-- returning nil, so the fallback below was never reached.
+	local ok, font = pcall(function()
+		return (Enum.Font :: any)[name]
+	end)
+	return if ok and typeof(font) == "EnumItem" then font else Enum.Font.Code
 end
 
 local READER_BLUR = 18
@@ -281,6 +286,10 @@ local restore = {}
 local state = {
 	open = false,
 	mode = "",
+	-- This client sent a code and is waiting on the answer; see VaultSolved.
+	submitted = false,
+	-- ACCESS GRANTED is already up; the second of the two signals is a no-op.
+	granted = false,
 	--[[ What the player has typed, as a string of digits. A string rather than a
 	     number so a leading zero survives — 0832 is a perfectly good code and a
 	     number would silently make it 832. ]]
@@ -414,6 +423,7 @@ local function press(key: string)
 		     what it just sent, and does not clear the readout until an answer
 		     comes back — a code that vanished the instant you pressed ENTER is a
 		     code you cannot check you typed correctly. ]]
+		state.submitted = true
 		Remotes.Event.SubmitVaultCode:FireServer({ code = state.input })
 		setStatus("CHECKING\226\128\166", COLOR.TextDim)
 		UiSound.play(AudioConfig.UI.MenuConfirm)
@@ -778,13 +788,17 @@ end
 	have to know.
 ]]
 local function setPage(ink: any)
-	local screen = typeof(ink) == "Color3"
+	--[[ A dark screen only for a BRIGHT ink. The dead television is the bright
+	     one; the Backrooms wall marking is dark brown meant for a pale wall, and
+	     drawing it on the CRT made it near-invisible. ]]
+	local hasInk = typeof(ink) == "Color3"
+	local screen = hasInk and (0.299 * ink.R + 0.587 * ink.G + 0.114 * ink.B) > 0.5
 	if docAge then
 		docAge.Color = if screen
 			then ColorSequence.new(SCREEN, SCREEN_SHADE)
 			else ColorSequence.new(PAPER, PAPER_SHADE)
 	end
-	docText.TextColor3 = if screen then ink else INK
+	docText.TextColor3 = if hasInk then ink else INK
 end
 
 --[[
@@ -843,6 +857,7 @@ end
 local function show(mode: string, width: number, height: number, heading: string)
 	state.mode = mode
 	state.open = true
+	state.granted = false
 	title.Text = heading
 	state.wantWidth = width
 	state.wantHeight = height
@@ -940,6 +955,8 @@ function VaultController:close()
 	end
 	state.open = false
 	state.mode = ""
+	state.submitted = false
+	state.granted = false
 	gui.Enabled = false
 	GamepadFocus.release(nil)
 	FreeCursor.giveBack(restore)
@@ -1008,7 +1025,12 @@ function VaultController:start()
 			return
 		end
 		state.retryAt = tonumber(payload.retryAt) or 0
+		state.submitted = false
 		if payload.ok == true then
+			if state.granted then
+				return
+			end
+			state.granted = true
 			setStatus("ACCESS GRANTED", COLOR.HealthGood)
 			UiSound.play(AudioConfig.UI.MenuConfirm)
 			task.delay(1.1, function()
@@ -1277,6 +1299,31 @@ function VaultController:start()
 	     exactly this. ]]
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.VaultSolved), function()
 		if Workspace:GetAttribute(GA.VaultSolved) == true and state.open and state.mode == "keypad" then
+			--[[ Unless THIS client's code is the one that did it. The attribute
+			     replicates ahead of the reply, so closing here meant the solver
+			     never saw ACCESS GRANTED: the reply found the panel shut. ]]
+			if state.granted then
+				return
+			end
+			if state.submitted then
+				state.submitted = false
+				state.granted = true
+				setStatus("ACCESS GRANTED", COLOR.HealthGood)
+				UiSound.play(AudioConfig.UI.MenuConfirm)
+				task.delay(1.1, function()
+					if state.open and state.mode == "keypad" then
+						VaultController:close()
+					end
+				end)
+			else
+				VaultController:close()
+			end
+		end
+	end)
+
+	-- B closes, as on every other panel.
+	trove:connect(UserInputService.InputBegan, function(input: InputObject)
+		if state.open and input.KeyCode == Enum.KeyCode.ButtonB then
 			VaultController:close()
 		end
 	end)

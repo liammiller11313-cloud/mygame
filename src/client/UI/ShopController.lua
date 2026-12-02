@@ -60,7 +60,9 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local Enums = require(Shared.Enums)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
 local PassConfig = require(Shared.Config.PassConfig)
 local Registry = require(Shared.Util.Registry)
@@ -68,6 +70,7 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
+local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ImageCheck = require(script.Parent.ImageCheck)
 local ScaleLayer = require(script.Parent.ScaleLayer)
@@ -220,6 +223,7 @@ local rows: { any } = {}
 
 local state = {
 	open = false,
+	suppressed = false,
 	category = EconomyConfig.Categories[1],
 	selected = "",
 	messageUntil = 0,
@@ -257,10 +261,14 @@ local function extremesOf(stats: any, wantMelee: boolean): { [string]: { min: nu
 	for _, stat in stats do
 		out[stat.key] = { min = math.huge, max = -math.huge }
 	end
-	for _, definition in WeaponConfig.all() do
+	--[[ Over what the shop SELLS, not every weapon in the game. Vault specials
+	     and pass-only classics set ranges nothing for sale approaches, and the
+	     hardest-hitting gun on the shelf drew a two-thirds DAMAGE bar. ]]
+	for _, entry in EconomyConfig.Catalogue do
+		local definition = if entry.soon then nil else WeaponConfig.get(entry.id)
 		--[[ Neither family. A weapon that sets a range nothing else can approach
 		     is a weapon that has redefined the scale for everybody else. ]]
-		if not isLauncher(definition) and isMelee(definition) == wantMelee then
+		if definition and not isLauncher(definition) and isMelee(definition) == wantMelee then
 			for _, stat in stats do
 				local value = definition[stat.key]
 				if typeof(value) == "number" then
@@ -1047,6 +1055,29 @@ local function menuIsOpen(): boolean
 	return ok and open == true
 end
 
+--[[ This panel's own hold on input and the cursor. It used to lean on whatever
+     opened it, but a locked row in the round-start loadout editor opens it in
+     prep with no menu up: the survivor stayed live and the pointer stayed
+     pinned to the middle of a full-screen shop. Same pattern as the loadout
+     editor, and close() hands back to a menu still up. ]]
+local restore = {
+	cameraMode = nil :: any,
+	cameraZoom = nil :: any,
+	cameraMinZoom = nil :: any,
+	mouseIcon = nil :: any,
+}
+
+local function setSuppressed(value: boolean)
+	if state.suppressed == value then
+		return
+	end
+	state.suppressed = value
+	callController("InputController", "setEnabled", not value)
+	callController("CrosshairController", "setVisible", not value)
+	callController("PromptController", "setEnabled", not value)
+	callController("TouchController", "setVisible", not value)
+end
+
 -- ── public API ──────────────────────────────────────────────────────────────
 
 function ShopController:isOpen(): boolean
@@ -1078,6 +1109,8 @@ function ShopController:open(category: string?, itemId: string?)
 	end
 	state.open = true
 	gui.Enabled = true
+	setSuppressed(true)
+	FreeCursor.take(restore)
 	refreshPanelSize()
 	renderCategory(state.category)
 	focusItem()
@@ -1099,6 +1132,8 @@ function ShopController:close()
 	     menu is the definition of a frame spent on nothing. ]]
 	preview:setTurning(false)
 	GamepadFocus.release(state.firstRow)
+	FreeCursor.giveBack(restore)
+	setSuppressed(false)
 	if menuIsOpen() then
 		callController("MainMenuController", "reassertSuppression")
 	end
@@ -1122,6 +1157,16 @@ end
 function ShopController:start()
 	WeaponPreview.awaitAssets()
 
+	--[[ A round starting closes the shop. The lobby clock runs while it is
+	     open, and the menu closing under it took nothing else down: the panel
+	     sat over the spawn. ]]
+	trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
+		local now = Workspace:GetAttribute(Attributes.Game.RoundState)
+		if state.open and (now == Enums.RoundState.Starting or now == Enums.RoundState.InProgress) then
+			ShopController:close()
+		end
+	end)
+
 	--[[ Robux ownership arrives on its own schedule and not with the profile.
 	     PassService answers on join, retries a failed check, and writes straight
 	     into its cache the moment PromptGamePassPurchaseFinished fires — so the
@@ -1135,19 +1180,31 @@ function ShopController:start()
 		     so without watching for the not-owned → owned edge, the only sign
 		     anything happened is a button quietly relabelling itself. The
 		     Dollars path says PURCHASED out loud; this should too. ]]
+		--[[ Only an edge from a KNOWN not-owned counts. Ownership starts unknown
+		     and a failed check retries later, so a pass bought last week used
+		     to arrive as false -> true and play the PURCHASED fanfare. ]]
 		local ownedBefore: { [string]: boolean } = {}
+		local knownBefore: { [string]: boolean } = {}
+		local function isKnown(id: string): boolean
+			if typeof(passStore.isKnown) ~= "function" then
+				return true
+			end
+			return passStore:isKnown(id) == true
+		end
 		for _, pass in PassConfig.Passes do
 			ownedBefore[pass.id] = passStore:owns(pass.id)
+			knownBefore[pass.id] = isKnown(pass.id)
 		end
 
 		trove:add(passStore.changed:connect(function()
 			local bought = false
 			for _, pass in PassConfig.Passes do
 				local now = passStore:owns(pass.id)
-				if now and not ownedBefore[pass.id] then
+				if now and knownBefore[pass.id] and not ownedBefore[pass.id] then
 					bought = true
 				end
 				ownedBefore[pass.id] = now
+				knownBefore[pass.id] = isKnown(pass.id)
 			end
 
 			--[[ The edge is tracked even with the shop shut, so the flags cannot
