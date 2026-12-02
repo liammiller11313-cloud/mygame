@@ -180,6 +180,7 @@ local state = {
 	nextDryAt = 0,
 	pumpAt = 0,
 	nextShoveAt = 0,
+	lastShoveAt = -math.huge,
 	nextSwingAt = 0,
 	--[[ When the last melee swing went out, which is a different question from
 	     when the next one may: the gap between them is what decides whether it
@@ -1380,13 +1381,28 @@ function WeaponController:setAiming(value: boolean)
 	end
 end
 
+--[[ The last few shove times, the same ring MeleeService keeps. The server
+     slows a fatigued player to FatigueCooldown; with only the plain cooldown
+     here, a player shoving out of a horde saw arm thrusts the server had
+     refused, which moved nobody. ]]
+local shoveTimes: { number } = table.create(GameConfig.Shove.FatigueShoves, -math.huge)
+local shoveCursor = 0
+
 function WeaponController:shove()
 	local now = os.clock()
 	if now < state.nextShoveAt or not canAct() then
 		return
 	end
-	-- The local gate is the animation's, not the rule's: MeleeService owns
-	-- fatigue and will refuse a shove this side thought was fine.
+	local oldest = shoveTimes[(shoveCursor % GameConfig.Shove.FatigueShoves) + 1]
+	if
+		now - oldest < GameConfig.Shove.FatigueWindow
+		and now < state.lastShoveAt + GameConfig.Shove.FatigueCooldown
+	then
+		return
+	end
+	shoveCursor = (shoveCursor % GameConfig.Shove.FatigueShoves) + 1
+	shoveTimes[shoveCursor] = now
+	state.lastShoveAt = now
 	state.nextShoveAt = now + GameConfig.Shove.Cooldown
 
 	local origin, direction = cameraRay()

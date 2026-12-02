@@ -562,6 +562,15 @@ local function refreshRow(row: any)
 	row.value.Text = valueText(definition, value)
 	row.value.TextColor3 = COLOR.TextPrimary
 
+	--[[ PERSONAL DIFFICULTY says what the chosen level does. Its levels carry
+	     their own lines in SettingsConfig.Difficulty, which nothing showed, so
+	     FORGIVING and RELAXED were just words. ]]
+	if row.blurb and definition.key == "difficulty" then
+		local level = SettingsConfig.Difficulty[value]
+		-- The level's own line alone: both together overran the blurb column.
+		row.blurb.Text = if level and level.blurb then level.blurb else definition.blurb
+	end
+
 	if row.fill then
 		local span = (definition.max or 1) - (definition.min or 0)
 		local alpha = if span > 0 then (value - (definition.min or 0)) / span else 0
@@ -720,6 +729,7 @@ local function buildRow(definition: any, index: number): any
 	--[[ A row with a line of explanation stacks; one without centres. Two layouts
 	     rather than one with an empty second line, because a label floating above
 	     the space where a blurb would have been reads as a rendering fault. ]]
+	local blurbLabel: TextLabel? = nil
 	if definition.blurb then
 		label.Size = UDim2.new(0.55, 0, 0, TEXT.Large + 4)
 		label.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 4)
@@ -728,6 +738,7 @@ local function buildRow(definition: any, index: number): any
 		blurb.Position = UDim2.fromOffset(LAYOUT.PanelPadding, TEXT.Large + 2)
 		blurb.Size = UDim2.new(0.62, 0, 0, TEXT.Body)
 		blurb.Text = definition.blurb
+		blurbLabel = blurb
 	else
 		label.Size = UDim2.new(0.55, 0, 1, 0)
 	end
@@ -744,7 +755,14 @@ local function buildRow(definition: any, index: number): any
 	rule.Position = UDim2.new(0, 0, 1, 0)
 	rule.Size = UDim2.new(1, 0, 0, LAYOUT.BorderThickness)
 
-	local row = { definition = definition, button = holder, value = value, fill = nil, flashUntil = nil }
+	local row = {
+		definition = definition,
+		button = holder,
+		value = value,
+		blurb = blurbLabel,
+		fill = nil,
+		flashUntil = nil,
+	}
 
 	if definition.kind == "slider" then
 		--[[

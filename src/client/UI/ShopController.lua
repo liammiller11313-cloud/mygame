@@ -256,6 +256,29 @@ local state = {
 	Computed at require rather than per draw: it never changes at runtime, and
 	doing it per selection would be the same arithmetic for every row clicked.
 ]]
+--[[ The number a bar should stand for, which is not always the raw field. A
+     shell-by-shell gun's reloadTime is only the tail after the last shell, so
+     the pump shotguns drew the best RELOAD bar in the game for a four-second
+     reload; and a shotgun's damage is per pellet, so the gore weapon drew a
+     near-empty DAMAGE bar. ]]
+local function statValue(definition: any, key: string): number?
+	local value = definition[key]
+	if typeof(value) ~= "number" then
+		return nil
+	end
+	if key == "reloadTime" then
+		local perShell = tonumber(definition.reloadPerShell) or 0
+		local magSize = tonumber(definition.magSize) or 0
+		if perShell > 0 and magSize > 0 then
+			return magSize * perShell + value
+		end
+	elseif key == "damage" and not isMelee(definition) then
+		local pellets = tonumber(definition.pellets) or 1
+		return value * math.max(pellets, 1)
+	end
+	return value
+end
+
 local function extremesOf(stats: any, wantMelee: boolean): { [string]: { min: number, max: number } }
 	local out: { [string]: { min: number, max: number } } = {}
 	for _, stat in stats do
@@ -270,7 +293,7 @@ local function extremesOf(stats: any, wantMelee: boolean): { [string]: { min: nu
 		     is a weapon that has redefined the scale for everybody else. ]]
 		if definition and not isLauncher(definition) and isMelee(definition) == wantMelee then
 			for _, stat in stats do
-				local value = definition[stat.key]
+				local value = statValue(definition, stat.key)
 				if typeof(value) == "number" then
 					local range = out[stat.key]
 					range.min = math.min(range.min, value)
@@ -288,7 +311,7 @@ local MELEE_EXTREMES = extremesOf(MELEE_STATS, true)
 --[[ Where a weapon sits between its own family's worst and best for one stat,
      0-1. Inverted stats are flipped so a full bar always means "good". ]]
 local function statFraction(definition: any, stat: any): number
-	local value = definition[stat.key]
+	local value = statValue(definition, stat.key)
 	local range = (if isMelee(definition) then MELEE_EXTREMES else GUN_EXTREMES)[stat.key]
 	if typeof(value) ~= "number" or not range or range.max <= range.min then
 		return 0

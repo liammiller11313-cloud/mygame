@@ -899,9 +899,10 @@ end
      means something, then runs orange -> red over the bottom 60%. ]]
 function UITheme.getHealthColor(fraction: number): Color3
 	local clamped = math.clamp(fraction, 0, 1)
+	-- The plateau the note describes. It used to blend toward orange from the
+	-- first point of damage, so one swipe already tinted every panel.
 	if clamped > 0.6 then
-		local alpha = (clamped - 0.6) / 0.4
-		return UITheme.Color.HealthHurt:Lerp(UITheme.Color.HealthGood, alpha)
+		return UITheme.Color.HealthGood
 	end
 	local alpha = clamped / 0.6
 	return UITheme.Color.HealthCritical:Lerp(UITheme.Color.HealthHurt, alpha)

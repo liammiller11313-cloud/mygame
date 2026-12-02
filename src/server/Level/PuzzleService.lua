@@ -2283,7 +2283,19 @@ local function armBeacons(definition: any, folder: Instance?, root: Instance): b
 		list is the honest measure. beaconBurn clamps it, so a fifth watching from
 		the lobby cannot shrink the window below what four were tuned against.
 	]]
-	local crew = math.max(#Players:GetPlayers(), 1)
+	--[[ In Versus only the survivor side carries the fires. The whole server
+	     clamped to four, so a 2v2 or 3v3 got the full-crew window meant for
+	     four runners. ]]
+	local crew = 0
+	local versus = Registry.find("VersusService")
+	local versusActive = versus ~= nil and typeof(versus.isActive) == "function" and versus:isActive() == true
+	for _, player in Players:GetPlayers() do
+		if versusActive and versus:getTeam(player) ~= Enums.Team.Survivor then
+			continue
+		end
+		crew += 1
+	end
+	crew = math.max(crew, 1)
 	state.burn = PuzzleConfig.beaconBurn(set, crew)
 
 	Workspace:SetAttribute(GA.VaultPresent, true)

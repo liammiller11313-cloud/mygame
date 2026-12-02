@@ -446,7 +446,14 @@ local function collectThreats(eye: Vector3)
 			continue
 		end
 		local definition = InfectedConfig.get(Attributes.get(model, IA.Kind, "") :: string)
-		local color = if definition then definition.outlineColor else OUTLINE.PinnedColor
+		--[[ An elite tier's own colour first: an Apex or a Harbinger outlined
+		     in the plain kind colour was indistinguishable from an ordinary
+		     Tank, and the outline is the tier's whole in-world tell. ]]
+		local elite = InfectedConfig.elite(model:GetAttribute(IA.Elite))
+		local color = if elite and elite.outlineColor
+			then elite.outlineColor
+			elseif definition then definition.outlineColor
+			else OUTLINE.PinnedColor
 		pushCandidate(model, RANK_THREAT, distance, color, OUTLINE.TeammateTransparency, false)
 	end
 end

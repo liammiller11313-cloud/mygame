@@ -1272,6 +1272,18 @@ local function nameColor(name: string): Color3
 		end
 	end
 	local infected = INFECTED_BY_NAME[name]
+	if not infected then
+		--[[ An elite's kill line is "Apex Tank" or "Harbinger ...": the tier's
+		     prefix comes off so the hardest kill of the round still gets the
+		     boss colour instead of the neutral one. ]]
+		for _, tier in InfectedConfig.EliteTiers do
+			local prefix = tier.titlePrefix
+			if typeof(prefix) == "string" and string.sub(name, 1, #prefix + 1) == prefix .. " " then
+				infected = INFECTED_BY_NAME[string.sub(name, #prefix + 2)]
+				break
+			end
+		end
+	end
 	if infected then
 		return if infected.isBoss
 			then COLOR.AccentBright

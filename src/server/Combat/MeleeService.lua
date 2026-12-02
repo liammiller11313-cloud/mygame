@@ -893,7 +893,9 @@ function MeleeService:shove(player: Player, origin: Vector3, direction: Vector3)
 	local now = os.clock()
 	local state = stateFor(player)
 	local cooldown = if isFatigued(state, now) then SHOVE.FatigueCooldown else SHOVE.Cooldown
-	if now - state.lastShoveAt < cooldown then
+	-- Lenient like the swing: two packets bunched by the network are not a
+	-- player shoving faster than the client let them.
+	if now - state.lastShoveAt < cooldown * FIRE_DELAY_LENIENCY then
 		return 0
 	end
 	recordShove(state, now)
