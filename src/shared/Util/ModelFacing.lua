@@ -155,6 +155,22 @@ function ModelFacing.forwardOf(model: Model, grip: BasePart?, frame: CFrame): Ve
 	if muzzle then
 		local delta = (inverse * muzzle.WorldPosition) - centre
 		if delta.Magnitude > 0.05 then
+			--[[ Snapped to the box axis it is plainly along. A muzzle sits at
+			     the top front of the box, above a centre dragged down by grip
+			     and magazine, so the raw vector tilted every straightened gun
+			     nose-down by several degrees. A model authored at a genuine
+			     diagonal (no axis clearly dominant) keeps the raw reading. ]]
+			local ax, ay, az = math.abs(delta.X), math.abs(delta.Y), math.abs(delta.Z)
+			local biggest = math.max(ax, ay, az)
+			local others = ax + ay + az - biggest
+			if others < biggest * 0.6 then
+				if biggest == az then
+					return Vector3.zAxis * math.sign(delta.Z)
+				elseif biggest == ax then
+					return Vector3.xAxis * math.sign(delta.X)
+				end
+				return Vector3.yAxis * math.sign(delta.Y)
+			end
 			return delta.Unit
 		end
 	end

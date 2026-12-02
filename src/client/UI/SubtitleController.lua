@@ -151,7 +151,7 @@ local function lineWidth(): number
 	--[[ The wider of the two columns, applied to BOTH edges, because the line is
 	     centred and cannot be kept off one side without being kept off the
 	     other. ]]
-	local side = math.max(LAYOUT.SurvivorPanelWidth, LAYOUT.AmmoPanelWidth + LAYOUT.ScreenMargin)
+	local side = math.max(LAYOUT.SurvivorPanelWidth, LAYOUT.AmmoPanelWidth) + LAYOUT.ScreenMargin
 	return math.max(math.min(LINE_WIDTH, room - side * 2), LINE_MIN_WIDTH)
 end
 

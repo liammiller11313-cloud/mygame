@@ -256,6 +256,19 @@ local resultContinue: TextLabel
      lookup that can silently start returning the wrong thing. ]]
 local firstModeButton: TextButton? = nil
 local playButton: TextButton? = nil
+--[[ Who has a party invite out to this player, and whether the menu is in its
+     phone layout. The strapline that carries the invite is hidden on a phone,
+     so there it rides on the PLAY label instead or nobody on a phone ever saw
+     they had been invited. ]]
+local inviteFrom = ""
+local compactLayout = false
+
+local function applyPlayLabel()
+	local label = if playButton then playButton:FindFirstChild("Label") :: TextLabel? else nil
+	if label then
+		label.Text = if compactLayout and inviteFrom ~= "" then "PLAY · INVITE" else "PLAY"
+	end
+end
 local playLine: TextLabel? = nil
 local backButton: TextButton? = nil
 local resultContinueButton: TextButton? = nil
@@ -990,6 +1003,8 @@ end
 	existing.
 ]]
 function MainMenuController:refreshPlayLine(invitedBy: string?)
+	inviteFrom = if typeof(invitedBy) == "string" then invitedBy else ""
+	applyPlayLabel()
 	if not playLine then
 		return
 	end
@@ -2162,6 +2177,8 @@ local function layoutColumns(referenceHeight: number)
 			     does: in a 64-pixel button it is a second line of type sitting on
 			     the first. ]]
 			playLine.Visible = not compact
+			compactLayout = compact
+			applyPlayLabel()
 			playLine.Position = UDim2.fromOffset(
 				MENU.ENTRY_TEXT_INSET + 2,
 				LAYOUT.PanelPadding + (if label then label.TextSize else TEXT.Title) + 8
