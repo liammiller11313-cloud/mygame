@@ -144,6 +144,12 @@ function LoadoutConfig.sanitiseName(name: any, index: number): string
 	--[[ %c is every control character including tab and newline; the second
 	     pattern collapses the runs of spaces they leave behind, so "A\n\nB"
 	     becomes "A B" rather than "A  B". ]]
+	--[[ Valid UTF-8 or nothing. A DataStore refuses a string that is not, and
+	     one bad name in the profile fails EVERY later save of it, so a client
+	     that sends raw bytes gets the default rather than a broken profile. ]]
+	if utf8.len(name) == nil then
+		return LoadoutConfig.defaultName(index)
+	end
 	local cleaned = name
 	for _, pattern in BIDI_PATTERNS do
 		cleaned = string.gsub(cleaned, pattern, "")
@@ -155,10 +161,22 @@ function LoadoutConfig.sanitiseName(name: any, index: number): string
 		return LoadoutConfig.defaultName(index)
 	end
 	--[[ Bytes rather than characters, deliberately: it is what the datastore
-	     budget is measured in, and cutting a multi-byte glyph in half is a
-	     cosmetic problem where an unbounded string is a storage one. ]]
+	     budget is measured in. But cut on a CHARACTER boundary: half a
+	     multi-byte glyph is invalid UTF-8, which the DataStore refuses, and
+	     that failed every save of the profile from then on. ]]
 	if #cleaned > LoadoutConfig.MaxNameLength then
-		cleaned = string.sub(cleaned, 1, LoadoutConfig.MaxNameLength)
+		local keep = 0
+		for position, codepoint in utf8.codes(cleaned) do
+			local finish = position + #utf8.char(codepoint) - 1
+			if finish > LoadoutConfig.MaxNameLength then
+				break
+			end
+			keep = finish
+		end
+		cleaned = string.match(string.sub(cleaned, 1, keep), "^(.-)%s*$") or ""
+		if cleaned == "" then
+			return LoadoutConfig.defaultName(index)
+		end
 	end
 	return cleaned
 end

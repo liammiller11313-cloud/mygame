@@ -481,6 +481,13 @@ AudioConfig.WeaponVoice = {
 	[Enums.Weapon.FlintLock] = {
 		DryFire = sound(ID.DryFire, 0.6, 0.9, 0.96, 40, 3),
 	},
+	--[[ The flare pistol: one live shell into a break-action breech. Only the
+	     shell and the dry click, so the shared bank's magazine drop and pump
+	     rack (which it used to borrow) stay silent. ]]
+	[Enums.Weapon.FlareGun] = {
+		ShellInsert = sound(ID.ShotgunShell, 0.55, 0.9, 0.98, 60, 2),
+		DryFire = sound(ID.DryFire, 0.6, 0.98, 1.02, 40, 3),
+	},
 	[Enums.Weapon.TeslaRifle] = {
 		--[[ The capacitor spooling, on the first shot of a burst. See
 		     WeaponConfig's spinUp: this plays at the instant the trigger goes

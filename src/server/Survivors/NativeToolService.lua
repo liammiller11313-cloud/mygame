@@ -43,6 +43,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
@@ -482,6 +483,36 @@ end
 function NativeToolService:init() end
 
 function NativeToolService:start()
+	--[[
+		The pogo cap, which the Tool's own PogoServer does not have.
+
+		WeaponConfig gives the slingshot and the rocket a PogoProfile with
+		maxUpSpeed, and says why it is not optional: a stacked chain throws a
+		survivor so high the flow distance stops meaning anything and the
+		Director aims the horde at nothing. But those profiles are only read on
+		BallisticsService's path, which a native tool never takes, so the pack's
+		own launch went uncapped. Held here instead, while one of them is in
+		hand: anything rising faster than the cap is brought down to it. Falling
+		is never touched.
+	]]
+	serviceTrove:connect(RunService.Heartbeat, function()
+		for player, weaponId in held do
+			local definition = WeaponConfig.get(weaponId)
+			local cap = definition and definition.pogo and definition.pogo.maxUpSpeed
+			if typeof(cap) ~= "number" or cap <= 0 then
+				continue
+			end
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if root and root:IsA("BasePart") then
+				local velocity = root.AssemblyLinearVelocity
+				if velocity.Y > cap then
+					root.AssemblyLinearVelocity = Vector3.new(velocity.X, cap, velocity.Z)
+				end
+			end
+		end
+	end)
+
 	local function watch(player: Player)
 		serviceTrove:connect(player:GetAttributeChangedSignal(LA.ActiveSlot), function()
 			self:refresh(player)

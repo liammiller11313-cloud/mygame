@@ -772,8 +772,12 @@ WeaponConfig.Definitions = {
 		     what makes the hand carry a round to the breech rather than slap a
 		     magazine in — see AmmoConfig.Magazines.FlareShell, which is the LIVE
 		     shell, as against the spent case in Casings. ]]
-		reloadTime = 4.0,
-		reloadPerShell = 4.0,
+		--[[ reloadPerShell is the shell; reloadTime, on a per-shell weapon, is
+		     the TAIL after the last one (the breech snapping shut). It was 4.0
+		     as well, which made the reload eight seconds and ended it on a
+		     pump rack. ]]
+		reloadTime = 0.4,
+		reloadPerShell = 3.6,
 		drawTime = 0.4,
 		aimTime = 0.2,
 
@@ -3314,11 +3318,12 @@ WeaponConfig.Definitions = {
 		modelName = "FlintLock",
 		slot = Enums.Slot.Primary,
 		class = "Special",
-		--[[ Single, and it is the only one of the three loot weapons that is.
+		--[[ Semi, and it is the only one of the three loot weapons that is.
 		     Auto on a weapon that fires every 1.5 seconds would be a held
 		     trigger emptying the whole thing into the first body, which is the
-		     one outcome this design is against. ]]
-		fireMode = "Single",
+		     one outcome this design is against. ("Single" was not a mode the
+		     code knows; it only ever behaved as Semi.) ]]
+		fireMode = "Semi",
 
 		--[[ Three Commons, or two thirds of a Hunter, in one ball.
 
@@ -3375,7 +3380,10 @@ WeaponConfig.Definitions = {
 		recoilVertical = 4.2,
 		recoilHorizontal = 0.6,
 		recoilRecovery = 7.0,
-		kickback = 2.0,
+		--[[ The camera carries the hard kick (recoilVertical above). The
+		     viewmodel's kickback is studs toward the eye, and at 2.0 it drove
+		     the gun back through the camera on every hip shot. ]]
+		kickback = 0.9,
 
 		--[[ Never runs — there is no reserve to reload from — but it is a real
 		     number rather than a zero, so a future round that hands one out with
@@ -3459,7 +3467,10 @@ WeaponConfig.Definitions = {
 		     with a barrel, not a tank on a strap. It is kept out of the shop by
 		     floorOnly, which is a separate question from how it is held. ]]
 		class = "Shotgun",
-		fireMode = "Single",
+		--[[ Pump: it is one, and Pump is what racks it on the shooter's own
+		     screen and plays the rack. "Single" behaved as Semi, so teammates
+		     saw a pump the shooter never did. ]]
+		fireMode = "Pump",
 
 		--[[ Twelve a pellet against the DAO-12's fifteen, and six more pellets to
 		     put it with. Lower per hit and far higher in total, which is the
@@ -3509,7 +3520,8 @@ WeaponConfig.Definitions = {
 		recoilVertical = 3.0,
 		recoilHorizontal = 0.5,
 		recoilRecovery = 8.0,
-		kickback = 1.5,
+		-- Below the pose's distance from the eye; see the FlintLock.
+		kickback = 0.7,
 
 		--[[ Never runs, since there is no reserve to reload from, but it is a
 		     real number rather than a zero so a future round handing one out with

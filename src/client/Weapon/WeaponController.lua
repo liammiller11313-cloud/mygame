@@ -1343,8 +1343,11 @@ local function stepReload(dt: number)
 	end
 
 	if reload.phase == "Tail" and reload.timer >= reloadTimeFor(definition) then
-		playLocal(cue(definition, "Pump"))
-		if viewmodel then
+		local rack = cue(definition, "Pump")
+		playLocal(rack)
+		-- The kick goes with the sound: a weapon whose voice has no pump (the
+		-- flare pistol's tail is its breech closing) does not rack one.
+		if viewmodel and rack ~= nil then
 			viewmodel:onPump()
 		end
 		endReload(true)

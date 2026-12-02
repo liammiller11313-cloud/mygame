@@ -147,7 +147,8 @@ end
      a flam against a sound they already heard. Everyone else still hears it
      from where it happened, which is the point of playing it at all. ]]
 local function playAt(definition, part: BasePart?, exclude: Player?)
-	if not part then
+	-- Nil is a weapon whose voice leaves this cue out on purpose: silence.
+	if not part or not definition then
 		return
 	end
 	local audio = Registry.find("AudioService")
@@ -564,7 +565,10 @@ function InventoryService:beginReload(player: Player): boolean
 		timer = 0,
 	}
 	self:_publish(record)
-	playAt(AudioConfig.WeaponReload.MagOut, rootOf(player), player)
+	--[[ Through the weapon's own voice, as the shooter's client already does.
+	     Read straight from the shared bank, teammates heard a magazine drop out
+	     of a Tesla rifle and a pump rack on a flare pistol. ]]
+	playAt(AudioConfig.weaponCue(entry.itemId, "MagOut"), rootOf(player), player)
 	return true
 end
 
@@ -1029,7 +1033,7 @@ function InventoryService:_loadShell(record, entry, definition): boolean
 		entry.reserve -= 1
 	end
 	self:_publish(record)
-	playAt(AudioConfig.WeaponReload.ShellInsert, rootOf(record.player), record.player)
+	playAt(AudioConfig.weaponCue(definition.id, "ShellInsert"), rootOf(record.player), record.player)
 	return true
 end
 
@@ -1045,7 +1049,7 @@ function InventoryService:_loadMagazine(record, entry, definition)
 	end
 	entry.ammo += taken
 	self:_publish(record)
-	playAt(AudioConfig.WeaponReload.MagIn, rootOf(record.player), record.player)
+	playAt(AudioConfig.weaponCue(definition.id, "MagIn"), rootOf(record.player), record.player)
 end
 
 function InventoryService:_stepReload(record, dt: number)
@@ -1089,7 +1093,7 @@ function InventoryService:_stepReload(record, dt: number)
 	end
 
 	if reload.phase == PHASE_TAIL and reload.timer >= reloadTimeFor(definition) then
-		playAt(AudioConfig.WeaponReload.Pump, rootOf(record.player), record.player)
+		playAt(AudioConfig.weaponCue(definition.id, "Pump"), rootOf(record.player), record.player)
 		self:_endReload(record)
 	end
 end

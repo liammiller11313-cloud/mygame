@@ -1136,7 +1136,11 @@ local function playShot(player: Player)
 		track:Play(0.05)
 	end
 
-	local pump = weaponTrack(player, "pump")
+	--[[ Only a pump-action works one. The clip is declared on the whole Shotgun
+	     class, and the semi-auto, drum and sawn-off shotguns racked a pump on
+	     every teammate's screen that the shooter's own view never showed. ]]
+	local firing = activeDefinition(player)
+	local pump = if firing and firing.fireMode == "Pump" then weaponTrack(player, "pump") else nil
 	if not pump then
 		pumpTokens[player] = nil
 		return

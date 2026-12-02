@@ -352,6 +352,30 @@ AnimationConfig.Weapon = table.freeze({
 		equip = EQUIP_GUN,
 	}),
 
+	--[[ The belt-fed guns, the launchers and the loot-room specials take the
+	     rifle set too. They had no row at all, so to every teammate an M249 or
+	     an RPG fired with frozen arms and its whole five-second reload was a
+	     survivor standing still. A box or a tube is still a long gun held
+	     across the chest, and the rifle motion reads as exactly that. ]]
+	LMG = table.freeze({
+		fire = FIRE_RIFLE,
+		reload = RELOAD_RIFLE,
+		idle = IDLE_RIFLE,
+		equip = EQUIP_GUN,
+	}),
+	Launcher = table.freeze({
+		fire = FIRE_RIFLE,
+		reload = RELOAD_RIFLE,
+		idle = IDLE_RIFLE,
+		equip = EQUIP_GUN,
+	}),
+	Special = table.freeze({
+		fire = FIRE_RIFLE,
+		reload = RELOAD_RIFLE,
+		idle = IDLE_RIFLE,
+		equip = EQUIP_GUN,
+	}),
+
 	--[[ The submachine guns have their own pair now. They spent one commit on the
 	     rifle's, which was right in shape and long in the arms. ]]
 	SMG = table.freeze({
