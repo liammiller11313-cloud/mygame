@@ -72,10 +72,9 @@ export type Modifier = {
 		the same problem.
 
 		Every one of them is a real interaction, checked against what the
-		requisition actually does. NO AMMO DROPS points at AIRDROP because
-		`blocksRestock` is only tested on the breather roll — the airdrop calls
-		LevelService.restockItems directly and is genuinely the one restock the
-		modifier does not stop.
+		requisition actually does. NO AMMO DROPS points at SURPLUS, not AIRDROP:
+		the airdrop restocks the map's item pads, and with ammo placement off
+		under this modifier it delivered no ammunition at all.
 	]]
 	counter: string?, -- a RequisitionConfig id
 	counterLine: string?, -- one line, read under a clock
@@ -159,8 +158,9 @@ local CATALOGUE: { Modifier } = {
 		counter = "Drill",
 		counterLine = "Three times the boss health is a longer fight, and a longer fight is more reloads. Incendiary will not help — an Apex is too big to light.",
 		displayName = "ELITE WAVE",
-		blurb = "Every boss this round is an Apex.",
-		--[[ Waves 5, 8 and 11 get what wave 15 already had. It is the harshest
+		blurb = "Every Tank this round is an Apex.",
+		--[[ Waves 5 and 11 get what wave 15 already had (the Witch is never
+		     promoted: a tiered swing two-shots a survivor). It is the harshest
 		     modifier in the list by some distance — three times the health on
 		     four separate encounters — and it is the one a team can most
 		     directly answer, because a Tank is a movement problem and the answer
@@ -174,9 +174,12 @@ local CATALOGUE: { Modifier } = {
 		     throwables and not one round. Surplus tops every reserve up now and
 		     raises the cap, which is the answer to running dry. ]]
 		counter = "Surplus",
-		counterLine = "A full top-up now and half again the reserve you can carry. The only ammo this round will give you.",
+		counterLine = "Half again the reserve you can carry, and a full top-up now. The crates will not refill it.",
 		displayName = "NO AMMO DROPS",
-		blurb = "Ammo crates stay spent and the breathers bring no ammo.",
+		--[[ Says only what it blocks. The breather still hands everyone a full
+		     load (GameModeConfig.Classic.BreatherRestocksAmmo); the crates and
+		     the map's own restock are what stop. ]]
+		blurb = "Spent ammo crates stay spent, and the map stops restocking.",
 		--[[ The breather stops resupplying the map's ammo and a spent ammo crate
 		     stays spent. A rule with no counter is a rule that only takes things
 		     away, which is why the counter above exists. ]]

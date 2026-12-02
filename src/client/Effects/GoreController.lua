@@ -832,16 +832,15 @@ end
 	the server knows how much of the gib budget the rest of the horde has
 	already spent.
 ]]
--- GORE: LOW keeps the blood and drops the flying chunks. See setGibs.
-local gibsAllowed = true
+--[[ GORE: LOW thins a gib to its floor. Not to nothing: the server makes a
+     gibbed body invisible and relies on the chunks to stand in for it, so a
+     gib with none just blinks out of existence. See setGibs. ]]
+local fullGibs = true
 
 local function spawnGibs(position: Vector3, direction: Vector3, seed: number, count: number?)
-	if not gibsAllowed then
-		return
-	end
 	local rng = Random.new(seed)
 	local wanted = count or rng:NextInteger(GIBS.CountMin, GIBS.CountMax)
-	local total = math.clamp(wanted, GIBS.CountMin, GIBS.CountMax)
+	local total = if fullGibs then math.clamp(wanted, GIBS.CountMin, GIBS.CountMax) else GIBS.CountMin
 	local collides = resolveGibGroup() ~= nil
 
 	for _ = 1, total do
@@ -1235,11 +1234,11 @@ function GoreController:setEnabled(value: boolean)
 	enabled = value == true and GoreConfig.Enabled
 end
 
---[[ Whether gib chunks fly on this client. The GORE setting's LOW used to be
-     only half the particles, which EFFECT QUALITY already does; it now means
-     blood without the chunks. ]]
+--[[ Whether gibs fly at full count on this client. The GORE setting's LOW
+     used to be only half the particles, which EFFECT QUALITY already does; it
+     now also thins every gib to the fewest chunks that still read as one. ]]
 function GoreController:setGibs(value: boolean)
-	gibsAllowed = value == true
+	fullGibs = value == true
 end
 
 --[[

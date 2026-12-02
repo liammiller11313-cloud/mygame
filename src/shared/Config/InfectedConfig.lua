@@ -927,9 +927,10 @@ InfectedConfig.PeakBosses = table.freeze({
 export type EliteTier = {
 	id: string,
 	--[[ A PREFIX, not a name. It used to be "Apex Tank" because the finale was
-	     the only user; the ELITE WAVE modifier applies the same tier to a Witch,
-	     and a Witch announced as an Apex Tank is a callout that gets somebody
-	     killed. Composed with the kind's own displayName at every read. ]]
+	     the only user; other kinds can carry a tier too (a pool substitute, a
+	     Harbinger), and a creature announced under another's name is a callout
+	     that gets somebody killed. Composed with the kind's own displayName at
+	     every read. ]]
 	titlePrefix: string,
 	health: number, -- multiplier on the kind's health
 	damage: number, -- multiplier on the kind's attack damage
@@ -984,7 +985,10 @@ InfectedConfig.EliteTiers = table.freeze({
 		     making an Apex outrun a survivor would delete the counter rather than
 		     raise the bar. It gets health and reach; the team keeps its legs. ]]
 		speed = 1.0,
-		outlineColor = Color3.fromRGB(240, 92, 40),
+		--[[ Hot magenta. It was vermillion, the same as survivor slot 4's
+		     teammate outline, so through a wall an Apex Tank read as a friend.
+		     Clear of every survivor colour, the plain Tank red and the items. ]]
+		outlineColor = Color3.fromRGB(226, 44, 150),
 	}),
 
 	--[[

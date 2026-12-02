@@ -480,8 +480,14 @@ local function migrate(stored: any): Profile
 	     JSON gave back in a shape nobody wrote. ]]
 	if typeof(stored.redeemed) == "table" then
 		for code, value in stored.redeemed do
-			if value == true and typeof(code) == "string" and CodeConfig.get(code) then
+			local entry = if value == true and typeof(code) == "string" then CodeConfig.get(code) else nil
+			if entry then
 				profile.redeemed[CodeConfig.normalise(code)] = true
+				--[[ And the code as written ("DAVIS-13TH"). normalise stopped
+				     keeping dashes, and a server still on the previous build
+				     only recognises the dashed key: given only the new one, it
+				     drops it on load, saves, and the code pays out twice. ]]
+				profile.redeemed[entry.code] = true
 			end
 		end
 	end
@@ -1569,6 +1575,11 @@ function ProfileService:markRedeemed(player: Player, code: string): boolean
 		return false
 	end
 	profile.redeemed[key] = true
+	-- Both spellings; see the load above for why the dashed one is kept.
+	local entry = CodeConfig.get(code)
+	if entry then
+		profile.redeemed[entry.code] = true
+	end
 	markChanged(player, profile, true)
 	return true
 end

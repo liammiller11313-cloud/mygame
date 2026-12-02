@@ -293,6 +293,12 @@ local function extremesOf(stats: any, wantMelee: boolean): { [string]: { min: nu
 		     is a weapon that has redefined the scale for everybody else. ]]
 		if definition and not isLauncher(definition) and isMelee(definition) == wantMelee then
 			for _, stat in stats do
+				--[[ A multi-pellet gun's damage is a per-trigger total, and
+				     letting it set the DAMAGE scale emptied every rifle's bar.
+				     It is left out, so it simply draws full. ]]
+				if stat.key == "damage" and (tonumber(definition.pellets) or 1) > 1 then
+					continue
+				end
 				local value = statValue(definition, stat.key)
 				if typeof(value) == "number" then
 					local range = out[stat.key]

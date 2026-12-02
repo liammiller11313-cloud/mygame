@@ -1639,6 +1639,25 @@ function WeaponController:start()
 		local now = os.clock()
 		local definition = state.definition
 
+		--[[ The pogo cap, here because THIS machine owns the character's physics.
+		     The pack's slingshot and rocket launch through their own scripts,
+		     which have no cap, and a server-side clamp is overwritten by the
+		     owner's next physics packet. WeaponConfig says why the cap is not
+		     optional: launched off the map, the Director aims the horde at
+		     nothing. Only upward speed is touched. ]]
+		local pogo = definition and definition.nativeTool and definition.pogo
+		local cap = pogo and pogo.maxUpSpeed
+		if typeof(cap) == "number" and cap > 0 then
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if root and root:IsA("BasePart") then
+				local velocity = root.AssemblyLinearVelocity
+				if velocity.Y > cap then
+					root.AssemblyLinearVelocity = Vector3.new(velocity.X, cap, velocity.Z)
+				end
+			end
+		end
+
 		if state.reload then
 			--[[ The server can refuse a reload we optimistically started — a
 			     throttled request, a pickup that changed the weapon, going down
