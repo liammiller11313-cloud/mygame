@@ -46,6 +46,10 @@ Attributes.Player = table.freeze({
 	     is sitting reading the menu back into a match they walked out of. See
 	     RoundService's LeaveMatch handler. ]]
 	LeftMatch = "FL_LeftMatch", -- boolean
+	--[[ This player's spread-pattern base, issued by BallisticsService at join.
+	     Shot n's seed is ShotPattern.seedFor(base, n) on both machines, so the
+	     client can predict its pellets and can no longer choose them. ]]
+	ShotSeed = "FL_ShotSeed", -- integer
 	Health = "FL_Health", -- number, 0-100 permanent health
 	TempHealth = "FL_TempHealth", -- number, decaying pills/adrenaline buffer
 	IncapCount = "FL_IncapCount", -- number, incaps this map; drives black & white

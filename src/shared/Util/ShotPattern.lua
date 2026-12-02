@@ -8,14 +8,20 @@
 	shotgun's ten tracers will land in ten different places than the ten pellets
 	the server resolved, and the player sees pellets miss things they visibly hit.
 
-	The fix is that neither side rolls freely. The client picks one integer seed,
-	sends it with the shot, and both sides feed it to Random.new(). Roblox's
-	Random is a deterministic PRNG, so identical seeds produce identical cones on
-	both machines and the visuals are guaranteed to match the hit resolution.
+	The fix is that neither side rolls freely. Both feed the same integer seed to
+	Random.new(). Roblox's Random is a deterministic PRNG, so identical seeds
+	produce identical cones on both machines and the visuals are guaranteed to
+	match the hit resolution.
 
-	The seed is also the anti-cheat hook: a client that sends impossible seeds or
-	reuses one is trivially detectable, and it can never choose WHERE the pellets
-	go, only which of the deterministic patterns it gets.
+	── NEITHER SIDE CHOOSES THE SEED EITHER ────────────────────────────────────
+	It used to be client-picked, and choosing the pattern IS choosing where the
+	pellets go: about one seed in ten thousand fires dead centre, and nothing
+	stopped a modified client sending that one every shot. Now the server issues
+	each player a base at join (Attributes.Player.ShotSeed) and shot n's seed is
+	seedFor(base, n). Both sides count shots — the client the FireWeapon packets
+	it sends, the server the ones it receives, which a reliable ordered remote
+	keeps in step — so the client still knows every pattern in advance and
+	still cannot pick one.
 ]]
 
 local GameConfig = require(script.Parent.Parent.Config.GameConfig)
@@ -24,10 +30,18 @@ local RECOIL = GameConfig.Recoil
 
 local ShotPattern = {}
 
---[[ A seed the client generates per shot. Bounded to stay well inside the range
-     Random.new handles cleanly and to remain compact over the network. ]]
-function ShotPattern.generateSeed(): number
-	return math.random(1, 2147483646)
+ShotPattern.SEED_MIN = 1
+ShotPattern.SEED_MAX = 2147483646
+
+-- A fresh per-player base. Kept small so base + n * stride stays exact.
+function ShotPattern.newBase(): number
+	return Random.new():NextInteger(1, 2 ^ 30)
+end
+
+--[[ The seed for a player's `shotNumber`th shot. Hashed through Random rather
+     than added, so neighbouring shots do not get neighbouring patterns. ]]
+function ShotPattern.seedFor(base: number, shotNumber: number): number
+	return Random.new(base + shotNumber * 104729):NextInteger(ShotPattern.SEED_MIN, ShotPattern.SEED_MAX)
 end
 
 --[[

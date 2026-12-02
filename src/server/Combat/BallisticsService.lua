@@ -13,9 +13,10 @@
 	spread, which is the only reason ten shotgun tracers land where the ten
 	pellets resolved. That contract has two halves and this file owns the second:
 
-	  * the seed comes from the client (and is rejected unless it is an integer
-	    inside ShotPattern.generateSeed's range — a client can pick WHICH
-	    deterministic pattern it gets, never WHERE the pellets go)
+	  * the seed does not come from the client. Each player has a base issued
+	    here at join, and shot n's seed is ShotPattern.seedFor(base, n), counted
+	    off the FireWeapon packets as they arrive. The client predicts the same
+	    pattern and has no say in which one it gets.
 	  * the spread does NOT come from the client. It is recomputed here, from the
 	    weapon definition and the shooter's own accumulated bloom:
 
@@ -74,6 +75,8 @@ type ShooterState = {
 	bloomAt: number, -- when bloom was last brought up to date
 	bloomWeaponId: string?,
 	isAiming: boolean,
+	seedBase: number, -- issued at join, published as Attributes.Player.ShotSeed
+	shots: number, -- FireWeapon packets received, which numbers each shot's seed
 }
 
 local BallisticsService = {}
@@ -101,10 +104,9 @@ local RATE_WINDOW = 1.0
 ]]
 local FIRE_DELAY_LENIENCY = 0.85
 
--- Mirrors ShotPattern.generateSeed's range. A seed outside it is not a client
--- this build produced.
-local SEED_MIN = 1
-local SEED_MAX = 2147483646
+-- ShotPattern.seedFor's range. A seed outside it is not one this build issued.
+local SEED_MIN = ShotPattern.SEED_MIN
+local SEED_MAX = ShotPattern.SEED_MAX
 
 -- Held-trigger intent, from the humanoid rather than from velocity, plus a
 -- velocity fallback for being carried, shoved or falling. A shooter drifting at
@@ -206,8 +208,11 @@ local function stateFor(player: Player): ShooterState
 			bloomAt = 0,
 			bloomWeaponId = nil,
 			isAiming = false,
+			seedBase = ShotPattern.newBase(),
+			shots = 0,
 		}
 		shooters[player] = state
+		player:SetAttribute(Attributes.Player.ShotSeed, state.seedBase)
 	end
 	return state :: ShooterState
 end
@@ -352,17 +357,33 @@ function BallisticsService:init()
 	trove:add(Players.PlayerRemoving:Connect(function(player: Player)
 		shooters[player] = nil
 	end))
+	-- Issued at join so the client has its base before its first shot.
+	trove:add(Players.PlayerAdded:Connect(function(player: Player)
+		stateFor(player)
+	end))
+	for _, player in Players:GetPlayers() do
+		stateFor(player)
+	end
 end
 
 function BallisticsService:start()
 	trove:add(Remotes.Event.FireWeapon.OnServerEvent:Connect(function(player: Player, payload: any)
+		if player.Parent ~= Players then
+			return
+		end
+		--[[ Counted before anything can refuse the packet, because the client
+		     counts every one it sends: a shot dropped for its fire rate still
+		     used up its number on both sides. ]]
+		local shooter = stateFor(player)
+		shooter.shots += 1
+		local seed = ShotPattern.seedFor(shooter.seedBase, shooter.shots)
 		if typeof(payload) ~= "table" then
 			return
 		end
 		-- clientTime rides along in the payload and is deliberately ignored:
 		-- nothing in this build records a position history to rewind against, so
 		-- honouring HitValidation.MaxRewindTime would be theatre. See the report.
-		BallisticsService:resolveShot(player, payload.origin, payload.direction, payload.seed)
+		BallisticsService:resolveShot(player, payload.origin, payload.direction, seed)
 	end))
 
 	--[[

@@ -155,6 +155,8 @@ WeaponController.weaponChanged = Signal.new() -- (weaponId, definition?)
 WeaponController.ammoChanged = Signal.new() -- (ammo, reserve)
 
 local player = Players.LocalPlayer
+-- FireWeapon packets sent this session; see the shot seed in ShotPattern.
+local shotsSent = 0
 local trove = Trove.new()
 
 local state = {
@@ -1193,7 +1195,10 @@ local function fireOnce()
 	end
 
 	local origin, direction = cameraRay()
-	local seed = ShotPattern.generateSeed()
+	--[[ Numbered off the packets sent, which is how the server numbers the ones
+	     it receives. The count only moves at the FireServer below, so anything
+	     in between that stops this shot leaves both sides in step. ]]
+	local seed = ShotPattern.seedFor(Attributes.get(player, PA.ShotSeed, 0), shotsSent + 1)
 
 	decayBloom(now)
 	local spread = coneFor()
@@ -1233,6 +1238,7 @@ local function fireOnce()
 	rememberEcho(origin, now)
 	drawTracers(origin, direction, seed, spread, definition)
 
+	shotsSent += 1
 	Remotes.Event.FireWeapon:FireServer({
 		origin = origin,
 		direction = direction,
