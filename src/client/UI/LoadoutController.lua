@@ -1365,12 +1365,19 @@ local function buildPicker()
 		button.BackgroundColor3 = COLOR.Panel
 		button.BackgroundTransparency = 0.94
 		local stroke = Widgets.stroke(button, COLOR.Border)
-		-- Hover-out redraws from state: the plain helper wiped the ACTIVE and
+		-- Hover-out restores from state: the plain helper wiped the ACTIVE and
 		-- cursor outlines this same stroke carries.
 		trove:connect(button.MouseEnter, function()
 			stroke.Color = COLOR.BorderBright
 		end)
-		trove:connect(button.MouseLeave, refreshPickerButtons)
+		trove:connect(button.MouseLeave, function()
+			-- The outline only, from state; a full redraw also rewrote the
+			-- footer and wiped a refusal the player had not read yet.
+			local active = activeIndex()
+			local under = index == state.pickerCursor
+			local selected = index == active
+			stroke.Color = if under then COLOR.AccentBright elseif selected then COLOR.Accent else COLOR.Border
+		end)
 
 		local label = Widgets.label(button, "Title", FONT.Body, TEXT.Tiny, COLOR.TextSecondary)
 		label.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 4)

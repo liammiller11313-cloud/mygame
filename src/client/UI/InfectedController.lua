@@ -22,6 +22,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -167,6 +168,19 @@ local function request(kind: string)
 end
 
 local refreshRows: () -> ()
+
+--[[ Whether the player is typing. GetFocusedTextBox does not see the default
+     TextChatService bar (it is CoreGui), so that is asked separately: digits
+     typed into chat must not pick a class. ]]
+local function chatFocused(): boolean
+	if UserInputService:GetFocusedTextBox() then
+		return true
+	end
+	local ok, focused = pcall(function()
+		return TextChatService.ChatInputBarConfiguration.IsFocused
+	end)
+	return ok and focused == true
+end
 
 local function counting(): boolean
 	return state.respawnAt - Workspace:GetServerTimeNow() > 0
@@ -359,11 +373,22 @@ local function onSpawnOptions(payload: any)
 	if typeof(payload) ~= "table" then
 		return
 	end
-	state.kinds = if typeof(payload.kinds) == "table" then payload.kinds else {}
-	state.respawnAt = tonumber(payload.respawnAt) or 0
+	local respawnAt = tonumber(payload.respawnAt) or 0
+	local kinds = if typeof(payload.kinds) == "table" then payload.kinds else {}
+	--[[ Kept across resends. The server repeats these options twice a second
+	     while a ghost waits, and clearing the pick on each one threw away a
+	     queued choice and the phone's first tap. Only a new respawn clock, or
+	     the chosen class being taken, drops it. ]]
+	if respawnAt ~= state.respawnAt or (state.selected ~= "" and not table.find(kinds, state.selected)) then
+		if state.selected ~= "" then
+			state.shownClock = -1
+		end
+		state.selected = ""
+		state.queued = false
+	end
+	state.kinds = kinds
+	state.respawnAt = respawnAt
 	state.teammates = if typeof(payload.teammates) == "table" then payload.teammates else {}
-	state.selected = ""
-	state.queued = false
 
 	refreshRows()
 	refreshTeam()
@@ -512,7 +537,7 @@ function InfectedController:start()
 	     shortcut never worked. A focused text box is the real reason to ignore
 	     a key, and that is asked directly. ]]
 	trove:connect(UserInputService.InputBegan, function(input)
-		if not state.visible or UserInputService:GetFocusedTextBox() then
+		if not state.visible or chatFocused() then
 			return
 		end
 		local index = table.find(NUMBER_KEYS, input.KeyCode)

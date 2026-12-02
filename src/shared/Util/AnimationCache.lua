@@ -64,9 +64,9 @@ local instances: { [string]: Animation } = {}
      and must not be reported as broken. ]]
 local status: { [string]: boolean } = {}
 local requested: { [string]: boolean } = {}
---[[ Failed fetches per id. A cold server times out on perfectly good ids, so
-     one miss is not a verdict: only MAX_ATTEMPTS in a row marks an id failed,
-     which is what every consumer of hasFailed treats as permanent. ]]
+--[[ Failed fetches per id. A cold server times out on perfectly good ids, so a
+     miss is retried up to MAX_ATTEMPTS times; hasFailed reads true from the
+     first miss and false again if a retry succeeds. ]]
 local attempts: { [string]: number } = {}
 local MAX_ATTEMPTS = 3
 
@@ -185,15 +185,19 @@ function AnimationCache.preload(ids: { number | string })
 					attempts[contentString] = nil
 					return
 				end
+				--[[ Failed NOW, as far as anybody asking can tell: InfectedAnimator
+				     checks once, two seconds after a spawn, and a verdict held back
+				     for the retries let a refused rig keep a track that never
+				     plays. The retries still run, and a success flips this back,
+				     so the next body to ask gets the animation. ]]
+				status[contentString] = false
 				local tries = (attempts[contentString] or 0) + 1
 				attempts[contentString] = tries
 				if tries < MAX_ATTEMPTS then
-					-- Not failed yet: forget the request and ask again later.
 					requested[contentString] = nil
 					task.delay(2 ^ tries, AnimationCache.preload, { contentString })
 					return
 				end
-				status[contentString] = false
 				warnOnce(
 					"failed:" .. contentString,
 					string.format(

@@ -27,6 +27,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -210,6 +211,19 @@ local HOLD_MUTED =
 	because the cursor is free for the BUY buttons and a click that bought a
 	requisition should not also put a magazine into the floor.
 ]]
+--[[ Whether the player is typing, the default chat bar included (it is CoreGui
+     and GetFocusedTextBox does not see it). During the soft hold the panel's
+     own key is read past `processed`, and a "t" typed in chat must not close it. ]]
+local function typing(): boolean
+	if UserInputService:GetFocusedTextBox() then
+		return true
+	end
+	local ok, focused = pcall(function()
+		return TextChatService.ChatInputBarConfiguration.IsFocused
+	end)
+	return ok and focused == true
+end
+
 local function setSuppressed(value: boolean, soft: boolean?)
 	local wantSoft = value and soft == true
 	if state.suppressed == value and state.softSuppressed == wantSoft then
@@ -798,7 +812,7 @@ function RequisitionController:start()
 		end
 		-- During the soft hold the panel's own key is muted, so it arrives
 		-- processed; it is still the way to close what the hold auto-opened.
-		if boundToPanel(input.KeyCode) and (not processed or state.softSuppressed) then
+		if boundToPanel(input.KeyCode) and (not processed or (state.softSuppressed and not typing())) then
 			RequisitionController:close()
 			return
 		end

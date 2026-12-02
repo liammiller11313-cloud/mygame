@@ -1160,9 +1160,14 @@ function ShopController:start()
 	--[[ A round starting closes the shop. The lobby clock runs while it is
 	     open, and the menu closing under it took nothing else down: the panel
 	     sat over the spawn. ]]
+	-- Not for a player who left the match: their menu stays up, and so may this.
 	trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
 		local now = Workspace:GetAttribute(Attributes.Game.RoundState)
-		if state.open and (now == Enums.RoundState.Starting or now == Enums.RoundState.InProgress) then
+		if
+			state.open
+			and (now == Enums.RoundState.Starting or now == Enums.RoundState.InProgress)
+			and Players.LocalPlayer:GetAttribute(Attributes.Player.LeftMatch) ~= true
+		then
 			ShopController:close()
 		end
 	end)

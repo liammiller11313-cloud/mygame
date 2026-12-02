@@ -81,6 +81,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
+local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -2531,7 +2532,21 @@ function MainMenuController:start()
 			return
 		end
 		local key = input.KeyCode
-		if key == Enum.KeyCode.ButtonB or (key == Enum.KeyCode.Escape and not processed) then
+		if key == Enum.KeyCode.ButtonB then
+			--[[ Only when the press is the menu's: B is also how every panel
+			     opened over this page closes, and the map vote sits over it
+			     through the countdown. Taking B there reset the page and
+			     cleared the vote's pad selection. ]]
+			if state.voteOpen then
+				return
+			end
+			local selected = GuiService.SelectedObject
+			if selected ~= nil and not selected:IsDescendantOf(gui) then
+				return
+			end
+			UiSound.play(AudioConfig.UI.MenuBack)
+			setPage("Root")
+		elseif key == Enum.KeyCode.Escape and not processed then
 			UiSound.play(AudioConfig.UI.MenuBack)
 			setPage("Root")
 		end

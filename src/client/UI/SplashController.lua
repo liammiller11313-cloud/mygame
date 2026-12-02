@@ -39,6 +39,7 @@ local Registry = require(Shared.Util.Registry)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local GamepadFocus = require(script.Parent.GamepadFocus)
 local ImageCheck = require(script.Parent.ImageCheck)
 
 local COLOR = UITheme.Color
@@ -92,6 +93,8 @@ local mark: ImageLabel
      ImageLabel do not consume clicks, so the menu opened underneath was live:
      the skip tap landed on PLAY. Gone the moment the fade-out starts. ]]
 local sink: TextButton? = nil
+-- The last selection a screen asked for while the splash held selection off.
+local heldSelection: Instance? = nil
 local flare: Frame
 local scale: UIScale
 
@@ -124,11 +127,24 @@ local function finish()
 		sink:Destroy()
 		sink = nil
 	end
-	--[[ The pad's selection was held off the menu while the splash ran (an A
-	     press to skip would otherwise also press PLAY). The menu puts it back. ]]
+	--[[ The pad's selection was held off the screen while the splash ran (an A
+	     press to skip would otherwise also press PLAY). The menu puts its own
+	     back; anything else that asked in the meantime — a map vote that opened
+	     during the splash, say — gets its button back after that, if it is
+	     still on a live screen. ]]
 	local menu = Registry.find("MainMenuController")
 	if menu and typeof(menu.reassertSuppression) == "function" then
 		pcall(menu.reassertSuppression, menu)
+	end
+	local held = heldSelection
+	heldSelection = nil
+	if held and held.Parent and held:IsA("GuiObject") and held.Visible then
+		local screen = held:FindFirstAncestorWhichIsA("LayerCollector")
+		local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+		local menuGui = if playerGui then playerGui:FindFirstChild("FL_MainMenu") else nil
+		if screen and screen.Enabled and not (menuGui and held:IsDescendantOf(menuGui)) then
+			GamepadFocus.capture(held)
+		end
 	end
 
 	tween(backdrop, FADE_OUT, Enum.EasingStyle.Quad, { BackgroundTransparency = 1 })
@@ -282,6 +298,7 @@ function SplashController:init()
 	-- And the pad's selection off the menu underneath until the splash ends.
 	trove:connect(GuiService:GetPropertyChangedSignal("SelectedObject"), function()
 		if not state.finished and GuiService.SelectedObject ~= nil then
+			heldSelection = GuiService.SelectedObject
 			GuiService.SelectedObject = nil
 		end
 	end)

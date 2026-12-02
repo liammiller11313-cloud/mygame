@@ -386,6 +386,42 @@ end
 	  * who is in the party;
 	  * who else is in this server, if you are the host and can invite them.
 ]]
+--[[
+	Lobby requests, spaced past the server's cooldown.
+
+	LobbyService answers CreateLobby, JoinLobby, RequestServerList, PartyInvite
+	and PartyLaunch through one per-player cooldown and DROPS anything inside it
+	without a reply. A mode change followed by REFRESH or START, or two invites
+	in a row, used to sit on "…" and then say the server never answered. These
+	go out in order, one per cooldown.
+]]
+local LOBBY_GAP = MM.LobbyRequestCooldown + 0.1
+local lastLobbyAt = -math.huge
+local lobbyQueue: { () -> () } = {}
+local lobbyPumping = false
+
+local function lobbySend(send: () -> ())
+	table.insert(lobbyQueue, send)
+	if lobbyPumping then
+		return
+	end
+	lobbyPumping = true
+	task.spawn(function()
+		while #lobbyQueue > 0 do
+			local wait = lastLobbyAt + LOBBY_GAP - os.clock()
+			if wait > 0 then
+				task.wait(wait)
+			end
+			local nextSend = table.remove(lobbyQueue, 1)
+			lastLobbyAt = os.clock()
+			if nextSend then
+				pcall(nextSend)
+			end
+		end
+		lobbyPumping = false
+	end)
+end
+
 --[[ A row's hover that puts its resting card fill back. Without a restore the
      shared helper left a row transparent after one pass of the pointer. ]]
 local function raisedHover(button: GuiButton)
@@ -524,7 +560,9 @@ local function refreshParty()
 		raisedHover(button)
 		rowTrove:connect(button.Activated, function()
 			UiSound.play(AudioConfig.UI.MenuConfirm)
-			Remotes.Event.PartyInvite:FireServer(id)
+			lobbySend(function()
+				Remotes.Event.PartyInvite:FireServer(id)
+			end)
 		end)
 	end
 end
@@ -690,7 +728,10 @@ local function commit()
 
 	if action.id == "Find" then
 		beginRequest()
-		Remotes.Event.RequestServerList:FireServer(state.mode)
+		local mode = state.mode
+		lobbySend(function()
+			Remotes.Event.RequestServerList:FireServer(mode)
+		end)
 		refresh()
 		return
 	end
@@ -701,7 +742,9 @@ local function commit()
 		     redraws when PartyState comes back. ]]
 		if party.inParty and party.host == player.Name then
 			beginRequest()
-			Remotes.Event.PartyLaunch:FireServer()
+			lobbySend(function()
+				Remotes.Event.PartyLaunch:FireServer()
+			end)
 			refresh()
 			return
 		end
@@ -712,14 +755,20 @@ local function commit()
 		end
 		beginRequest()
 		codeLabel.Text = ""
-		Remotes.Event.CreateLobby:FireServer(state.mode)
+		local mode = state.mode
+		lobbySend(function()
+			Remotes.Event.CreateLobby:FireServer(mode)
+		end)
 		refresh()
 		return
 	end
 
 	if action.id == "Join" then
 		beginRequest()
-		Remotes.Event.JoinLobby:FireServer(codeBox.Text)
+		local code = codeBox.Text
+		lobbySend(function()
+			Remotes.Event.JoinLobby:FireServer(code)
+		end)
 		refresh()
 		return
 	end
@@ -770,7 +819,13 @@ local function onLobbyResult(payload: any)
 			     now, and saying "taking you there" — which is what this branch
 			     used to say, because a create WAS a teleport — would be the
 			     screen describing the opposite of what just happened. ]]
-			showMessage("PARTY OPEN. INVITE ANYONE IN THIS SERVER.", COLOR.Accent)
+			-- A host's second create is a mode change, not a new party.
+			showMessage(
+				if party.inParty and party.host == player.Name
+					then "PARTY MODE CHANGED."
+					else "PARTY OPEN. INVITE ANYONE IN THIS SERVER.",
+				COLOR.Accent
+			)
 		elseif payload.action == "Launch" and typeof(payload.code) == "string" then
 			--[[ The code arrives on the way OUT, not on the way in. Shown because
 			     it is the only thing anybody in another server can use, and this
@@ -889,11 +944,15 @@ local function buildModeRow(top: number, left: number, width: number)
 			UiSound.play(AudioConfig.UI.MenuHover)
 			if state.choice == "Create" and party.inParty and party.host == player.Name then
 				-- The server treats a host's second create as a mode change.
-				Remotes.Event.CreateLobby:FireServer(id)
+				lobbySend(function()
+					Remotes.Event.CreateLobby:FireServer(id)
+				end)
 			elseif state.choice == "Find" and not state.pending then
 				-- The list on screen is for the other mode now.
 				beginRequest()
-				Remotes.Event.RequestServerList:FireServer(id)
+				lobbySend(function()
+					Remotes.Event.RequestServerList:FireServer(id)
+				end)
 			end
 			refresh()
 		end)
@@ -1104,9 +1163,14 @@ function PlayController:start()
 	--[[ A round starting closes this. It opens from the lobby menu and the lobby
 	     clock runs while it is up; the menu closing under it handed input and
 	     the HUD back to a round played behind a full-screen panel. ]]
+	-- Not for a player who left the match: their menu stays up, and so may this.
 	trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
 		local now = Workspace:GetAttribute(Attributes.Game.RoundState)
-		if state.open and (now == Enums.RoundState.Starting or now == Enums.RoundState.InProgress) then
+		if
+			state.open
+			and (now == Enums.RoundState.Starting or now == Enums.RoundState.InProgress)
+			and Players.LocalPlayer:GetAttribute(Attributes.Player.LeftMatch) ~= true
+		then
 			PlayController:close()
 		end
 	end)

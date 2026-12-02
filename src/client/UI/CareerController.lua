@@ -1038,9 +1038,14 @@ function CareerController:start()
 	--[[ A round starting closes this. It opens from the lobby menu and the lobby
 	     clock runs while it is up; the menu closing under it handed input and
 	     the HUD back to a round played behind a full-screen panel. ]]
+	-- Not for a player who left the match: their menu stays up, and so may this.
 	trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
 		local now = Workspace:GetAttribute(Attributes.Game.RoundState)
-		if state.open and (now == Enums.RoundState.Starting or now == Enums.RoundState.InProgress) then
+		if
+			state.open
+			and (now == Enums.RoundState.Starting or now == Enums.RoundState.InProgress)
+			and Players.LocalPlayer:GetAttribute(Attributes.Player.LeftMatch) ~= true
+		then
 			CareerController:close()
 		end
 	end)
