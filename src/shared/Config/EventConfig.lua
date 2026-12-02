@@ -120,7 +120,10 @@ EventConfig.NoStartAfter = 900
 	was at or above this, the next roll drops everything at or above it from the
 	pool — once. The weather is always still there to be chosen.
 ]]
-EventConfig.HeavyIntensity = 0.6
+--[[ 0.5, so Blackout, Power Failure and the Surge guard each other. At 0.6
+     only the Surge was "heavy", and its own cooldown already kept it from
+     following itself: lights out straight into a Surge was never blocked. ]]
+EventConfig.HeavyIntensity = 0.5
 
 --[[
 	Where a map keeps the things events need.

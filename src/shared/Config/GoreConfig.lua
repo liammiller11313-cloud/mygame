@@ -507,7 +507,8 @@ GoreConfig.Blood = table.freeze({
 	"never" would be worse.
 ]]
 GoreConfig.Corpse = table.freeze({
-	HeadshotLifetime = 35,
+	-- Above the Common's own 35 s, or the floor did nothing for 95% of kills.
+	HeadshotLifetime = 55,
 
 	--[[
 		How much of the ragdoll ring headshot bodies may hold before they stop

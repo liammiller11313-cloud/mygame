@@ -602,7 +602,9 @@ function GameModeConfig.rollBosses(
 		     its own. Never the Metallic: it is already three times a Tank's
 		     health before any multiplier, and tripling that again is a fight no
 		     team finishes inside a wave. ]]
-		if tier == nil and promotion and kind ~= Enums.Infected.Metallic then
+		-- Nor the Witch: a tier's damage would put her swing over the
+		-- two-shot line the rare finale keeps her untiered for.
+		if tier == nil and promotion and kind ~= Enums.Infected.Metallic and kind ~= Enums.Infected.Witch then
 			tier = promotion
 		end
 
@@ -696,7 +698,9 @@ GameModeConfig.Headcount = table.freeze({
 	table.freeze({
 		population = 0.46,
 		spawnRate = 0.70,
-		specials = 0.34,
+		-- 0.29 so the finale's five round to ONE alone (0.34 gave two); a
+		-- solo pin is the end of the round, as the note above says.
+		specials = 0.29,
 		specialPace = 0.60,
 		bossHealth = 0.40,
 	}),

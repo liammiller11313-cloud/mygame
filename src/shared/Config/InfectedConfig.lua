@@ -519,7 +519,10 @@ InfectedConfig.Definitions = {
 		loseInterestTime = 25,
 
 		spawnCost = 60,
-		maxAlive = 1,
+		--[[ Two: wave 11 can roll a Witch while the wave-8 one is still sitting
+		     where the team walked around her, and at one the announced Witch
+		     never came. ]]
+		maxAlive = 2,
 
 		bodyColor = Color3.fromRGB(196, 188, 176),
 		accentColor = Color3.fromRGB(128, 42, 48),
