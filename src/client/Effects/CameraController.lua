@@ -38,7 +38,8 @@
 	a teammate's kill.
 
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
-	Exactly one render-step binding. No per-shot instances, no allocation in the
+	Two render-step bindings: the update after Roblox's camera, and a tiny undo
+	step just before it (see start). No per-shot instances, no allocation in the
 	frame beyond the CFrames the composition needs.
 ]]
 
@@ -603,8 +604,12 @@ local function update(deltaTime: number)
 		camera.CFrame = target
 	end
 	state.lastCFrame = camera.CFrame
-	-- What was added on top of the base this frame, for undoOffsets.
-	state.applied = base:ToObjectSpace(camera.CFrame)
+	--[[ What was added on top of the base this frame, for the undo step: the
+	     OFFSETS only, measured against the target rather than the written
+	     frame, so the hit-stop's freeze is not undone with them. Undoing the
+	     freeze too let look input run at full speed under it and land as a
+	     jump the frame it ended. ]]
+	state.applied = base:ToObjectSpace(target)
 	state.written = camera.CFrame
 
 	local definition = state.definition

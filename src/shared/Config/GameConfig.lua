@@ -446,17 +446,22 @@ GameConfig.Recoil = table.freeze({
 	     recoilHorizontal. Below 1 the whole roster calms down together, which
 	     beats editing fifteen pairs of numbers and losing the balance between
 	     them. ]]
-	--[[ 0.62 rather than 0.7. The pattern below now has a plateau and a ceiling,
-	     which took most of the excess out of a long spray — this takes a little
-	     off the SHOT, which is the half a player feels on a two-round tap. ]]
-	ViewScale = 0.62,
+	--[[ Back to 1. It was cut to 0.7 and then 0.62 while the camera was
+	     re-applying the whole kick every frame (CameraController's undo step
+	     fixed that), so those cuts were answering a runaway, not the kick.
+	     With the runaway gone, the ceiling and the settle curve below are
+	     what keep a long spray in check. ]]
+	ViewScale = 1.0,
 
 	--[[ How much of that kick moves where the bullets go. At 1 this is the old
 	     behaviour — the camera IS the aim. At 0 recoil is pure decoration and
 	     the gun is a laser, which is worse: climb you have to fight is most of
 	     what makes an automatic weapon a decision rather than a button. A third
 	     leaves the mechanic intact and takes the shove out of it. ]]
-	AimFollow = 0.35,
+	--[[ 0.6, up from 0.35 for the same reason as ViewScale: with the kick no
+	     longer compounding, a third of it was about half a degree on a rifle
+	     spray and the gun read as a laser. ]]
+	AimFollow = 0.6,
 
 	--[[
 		THE SHAPE OF A BURST.
