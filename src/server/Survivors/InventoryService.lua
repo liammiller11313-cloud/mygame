@@ -823,6 +823,25 @@ function InventoryService:dropWeapon(player: Player, slot: string): Model?
 		return nil
 	end
 
+	--[[ Wally is not a generic pickup. However he leaves the slot — set down,
+	     swapped for a pipe bomb off the floor, dropped by a carrier going down —
+	     WallyService builds his floor model, so he stays the one tracked Wally
+	     the horde can find and the round can count. Nil from it means "not
+	     yours to drop", and the slot is cleared all the same: a stale Wally
+	     left in a slot is worse than none. ]]
+	if entry.itemId == Enums.Throwable.Wally then
+		local wally = Registry.find("WallyService")
+		local released: Model? = nil
+		if wally and typeof(wally.releaseFromSlot) == "function" then
+			local ok, result = pcall(wally.releaseFromSlot, wally, player)
+			if ok and typeof(result) == "Instance" and result:IsA("Model") then
+				released = result
+			end
+		end
+		self:_clearSlot(record, slot)
+		return released
+	end
+
 	local model = Registry.get("PlaceholderFactory"):buildPickup(slot, entry.itemId)
 	if not model then
 		return nil
@@ -841,6 +860,19 @@ function InventoryService:dropWeapon(player: Player, slot: string): Model?
 
 	self:_clearSlot(record, slot)
 	return model
+end
+
+--[[ Takes an item out of a slot silently: no pickup on the floor, no
+     itemConsumed. For WallyService putting a round's Wally away at its end,
+     which is neither a use nor a drop. Only when the slot holds `expectedItemId`. ]]
+function InventoryService:removeItem(player: Player, slot: string, expectedItemId: string): boolean
+	local record = records[player]
+	local entry = record and record.slots[slot]
+	if not entry or entry.itemId ~= expectedItemId then
+		return false
+	end
+	self:_clearSlot(record, slot)
+	return true
 end
 
 --[[ Takes a pickup off the floor. Picking up into an occupied slot drops the old

@@ -320,6 +320,28 @@ who held out HELD THE LINE. Victory is unchanged. The result rides the
 `RoundEnded` payload as `extracted` (names) and `extraction` (whether a flare
 went up). Numbers in `GameModeConfig.Extraction`; off in Versus.
 
+### `Round/WallyService.lua` → `"WallyService"`
+```lua
+WallyService:onPrep()                              -- RoundService, between clearPlaced and the prep restock
+WallyService:resolve(): boolean                    -- RoundService, inside endRound on a Victory
+WallyService:madeIt(): boolean                     -- ProgressionService, for Xp.Wally
+WallyService:claim(player, target)                 -- SurvivorService, interact on the FL_Wally tag
+WallyService:setDown(player, aim): boolean         -- ProjectileService, THROW with him in hand
+WallyService:releaseFromSlot(player): Model?       -- InventoryService:dropWeapon, any exit from the slot
+WallyService:nearest(origin, range, claimant?)     -- InfectedBrain, the turret contract
+WallyService:damage(model, amount): number?        -- InfectedBrain, a landed claw
+```
+**Wally the Night-Light**: a small walrus night-light placed at prep on a free
+`FL_ItemSpawn` pad 80-160 studs along the route (reserved from restocks). Taken
+into the THROWABLE slot as `Enums.Throwable.Wally` (whatever was there drops);
+never spent — THROW sets him down ahead. He drops where his carrier goes down,
+is pinned, dies or leaves; a drop with no floor sends him home. On the floor
+Commons with nobody nearer claw at him (300 health, attacker cap, landing
+grace); smashed is gone for the round. His glow fades with
+`AtmosphereService:getProgress`. In one piece at Victory: `RoundEnded.wally`,
+LIGHTS ON, WALLY MADE IT on the verdict, and `ProgressionConfig.Xp.Wally` for
+everyone. Numbers in `WallyConfig`; off in Versus.
+
 ### `Director/SleeperService.lua` → `"SleeperService"`
 ```lua
 SleeperService:getNestCount(): number

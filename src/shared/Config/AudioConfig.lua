@@ -760,6 +760,33 @@ AudioConfig.Walrus = {
 	Bonk = sound(ID.WalrusBonk, 0.95, 0.9, 1.08, 180, 5),
 } :: { [string]: SoundDefinition }
 
+--[[
+	Wally the Night-Light. See WallyService.
+
+	MusicBox is the tune he plays: a LOOP on whatever he is sitting on or whoever
+	is carrying him, and how a team finds him by ear. It has no id yet (there is
+	no music box among this game's uploads), so until one is uploaded he plays
+	Chime instead — a soft one-shot every few seconds, from the same place, built
+	from an existing asset. Set MusicBox.id and the chime stops by itself.
+]]
+AudioConfig.Wally = {
+	MusicBox = {
+		id = EMPTY,
+		ids = nil,
+		volume = 0.4,
+		pitchMin = 1,
+		pitchMax = 1,
+		rollOffMin = 8,
+		rollOffMax = 70,
+		looped = true,
+		priority = 3,
+	},
+	Chime = sound(ID.PromptAppear, 0.4, 1.32, 1.42, 70, 3),
+	--[[ He breaks. Loud and far, because the whole team should know the moment
+	     it happens rather than find out at the results screen. ]]
+	Smashed = sound(ID.ImpactGlass, 0.95, 0.78, 0.86, 200, 6),
+} :: { [string]: SoundDefinition }
+
 AudioConfig.Gore = {
 	Dismember = varied({ ID.BodyShot2, ID.BodyShot3 }, 0.95, 0.66, 0.76, 170, 6),
 	Gib = varied({ ID.BodyShot1, ID.BodyShot3 }, 1.0, 0.55, 0.65, 210, 7),

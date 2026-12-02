@@ -880,11 +880,18 @@ local function showResults(payload: any)
 	end
 	resultOutcome.TextColor3 = if survived then COLOR.TextPrimary else COLOR.Danger
 
+	--[[ Wally the Night-Light made it: the verdict's last beat is his. On the
+	     verdict line rather than a new one, because on a phone the results
+	     column has no row to spare above the scoreboard. Set on every call,
+	     like everything here — the poster is built once and reused. ]]
+	local wallyMadeIt = survived and typeof(payload) == "table" and payload.wally == true
+	resultVerdict.TextColor3 = if wallyMadeIt then COLOR.AccentBright else COLOR.TextSecondary
 	if survived then
 		resultVerdict.Text = string.format(
-			"%d MINUTES. %d WAVES. STILL BREATHING.",
+			"%d MINUTES. %d WAVES. %s",
 			GameModeConfig.Classic.TotalDuration // 60,
-			waveCount
+			waveCount,
+			if wallyMadeIt then "LIGHTS ON, WALLY MADE IT." else "STILL BREATHING."
 		)
 	elseif waveReached <= 0 then
 		resultVerdict.Text = "IT WAS OVER BEFORE THE FIRST WAVE LANDED."

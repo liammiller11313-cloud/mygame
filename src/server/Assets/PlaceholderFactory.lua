@@ -3322,6 +3322,32 @@ PICKUP_BUILDERS[Enums.Throwable.HazardousWaste] = function(model)
 	pickupPart(model, "Cap", V(0.5, 0.22, 0.5), V(0, 1.36, 0), UITheme.Color.Border)
 end
 
+--[[ Wally the Night-Light: a palm-sized walrus with a lit belly. Rounded hide,
+     two tusks, two eyes and a warm Neon panel where a night-light's bulb would
+     be — the one pickup in the game that is a character rather than a tool.
+     Faces -Z, like every pickup. Assets.Throwables.Wally replaces it. ]]
+PICKUP_BUILDERS[Enums.Throwable.Wally] = function(model)
+	local hide = Color3.fromRGB(132, 98, 78)
+	local ivory = Color3.fromRGB(242, 236, 220)
+	local eye = Color3.fromRGB(22, 20, 20)
+	roundOff(pickupPart(model, "Body", V(1.3, 1.0, 1.1), V(0, 0.55, 0), hide))
+	roundOff(pickupPart(model, "Head", V(0.85, 0.75, 0.8), V(0, 1.22, -0.25), hide))
+	pickupPart(
+		model,
+		"Belly",
+		V(0.7, 0.55, 0.12),
+		V(0, 0.55, -0.56),
+		Color3.fromRGB(255, 214, 140),
+		Enum.Material.Neon
+	)
+	pickupPart(model, "TuskLeft", V(0.1, 0.42, 0.1), V(-0.14, 0.9, -0.6), ivory)
+	pickupPart(model, "TuskRight", V(0.1, 0.42, 0.1), V(0.14, 0.9, -0.6), ivory)
+	pickupPart(model, "EyeLeft", V(0.1, 0.1, 0.06), V(-0.18, 1.36, -0.63), eye)
+	pickupPart(model, "EyeRight", V(0.1, 0.1, 0.06), V(0.18, 1.36, -0.63), eye)
+	pickupPart(model, "FlipperLeft", V(0.5, 0.12, 0.32), V(-0.68, 0.12, -0.15), hide)
+	pickupPart(model, "FlipperRight", V(0.5, 0.12, 0.32), V(0.68, 0.12, -0.15), hide)
+end
+
 --[[
 	Finishes any pickup — grey-box, dropped gun or a model the user supplied.
 

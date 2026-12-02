@@ -225,6 +225,7 @@ local MODULES = {
 	"Director/DirectorService",
 	-- The final wave's extraction. Reads RoundService's signals in start().
 	"Round/ExtractionService",
+	"Round/WallyService",
 	--[[ After the Director and InfectedService, whose counts and spawns it uses,
 	     and before the round services whose signals it listens to start. ]]
 	"Director/SleeperService",

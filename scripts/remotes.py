@@ -32,6 +32,7 @@ PATTERNS = [
     # The two broadcast helpers name their event as a string literal.
     (r'Remotes\.fireAllExcept\(\s*"(\w+)"',                            fire_client),
     (r'Remotes\.fireInRange\(\s*"(\w+)"',                              fire_client),
+    (r'Remotes\.fireNearSegment\(\s*"(\w+)"',                          fire_client),
     (r"Remotes\.Event\.(\w+)\s*\.\s*OnServerEvent",                  on_server),
     (r"Remotes\.Event\.(\w+)\s*\.\s*OnClientEvent",                  on_client),
     (r"Remotes\.Function\.(\w+)\s*:\s*InvokeServer",                 invoke_server),

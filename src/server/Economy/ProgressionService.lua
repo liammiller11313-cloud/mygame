@@ -277,6 +277,12 @@ local function awardRound(player: Player, row: any, waveReached: number, victory
 	then
 		xpEarned += XP.Extraction or 0
 	end
+	--[[ Wally the Night-Light, for everybody, when he made it. Resolved by
+	     RoundService before roundEnded fired, the same way. ]]
+	local wally = Registry.find("WallyService")
+	if victory and wally and typeof(wally.madeIt) == "function" and wally:madeIt() then
+		xpEarned += XP.Wally or 0
+	end
 	local _, levels = profiles:addXp(player, xpEarned)
 
 	local scripEarned = 0

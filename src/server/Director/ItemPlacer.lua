@@ -99,6 +99,11 @@ end
 ]]
 local occupied: { [BasePart]: Model } = {}
 
+--[[ Pads another service has claimed for the round (WallyService's home pad).
+     Kept out of every restock until released, and NOT cleared by clearPlaced:
+     the claim is made between clearPlaced and the prep restock on purpose. ]]
+local reserved: { [BasePart]: boolean } = {}
+
 -- ════════════════════════════════════════════════════════════════════════════
 --  Weapon classes
 --
@@ -291,7 +296,10 @@ function ItemPlacer:_rollItem(slot: string): string?
 		     behind. ]]
 		local kinds: { string } = {}
 		for _, id in Enums.Throwable do
-			table.insert(kinds, id)
+			-- Except Wally: there is one of him a round, placed by WallyService.
+			if id ~= Enums.Throwable.Wally then
+				table.insert(kinds, id)
+			end
 		end
 		table.sort(kinds)
 		return pick(kinds)
@@ -375,6 +383,9 @@ function ItemPlacer:_availablePads(sectionFolder: Instance): { BasePart }
 		if tagged ~= sectionFolder and not tagged:IsDescendantOf(sectionFolder) then
 			continue
 		end
+		if reserved[tagged] then
+			continue
+		end
 		local existing = occupied[tagged]
 		if existing then
 			if existing.Parent then
@@ -385,6 +396,25 @@ function ItemPlacer:_availablePads(sectionFolder: Instance): { BasePart }
 		table.insert(pads, tagged)
 	end
 	return pads
+end
+
+--[[ Whether a pad holds nothing and is claimed by nobody. ]]
+function ItemPlacer:isPadFree(pad: BasePart): boolean
+	if reserved[pad] then
+		return false
+	end
+	local existing = occupied[pad]
+	return not (existing and existing.Parent)
+end
+
+--[[ Claims a pad for the round so no restock lands on it. Released by the
+     claimant; see `reserved`. ]]
+function ItemPlacer:reservePad(pad: BasePart)
+	reserved[pad] = true
+end
+
+function ItemPlacer:releasePad(pad: BasePart)
+	reserved[pad] = nil
 end
 
 --[[

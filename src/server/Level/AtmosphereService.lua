@@ -1112,6 +1112,14 @@ end
 
 --[[ What is on the sky right now, for anything that has to answer "is it
      raining" without owning the answer. ]]
+--[[ How far the round's light has gone, 0 (the opening dusk) to 1 (Last
+     Light). The underlying value rather than Lighting.Brightness, which carries
+     the flash and the gutter noise. Stale outside a running round; callers
+     that fade things with it should only ask while one is. ]]
+function AtmosphereService:getProgress(): number
+	return progress
+end
+
 function AtmosphereService:getWeather(): string?
 	return weatherActive
 end

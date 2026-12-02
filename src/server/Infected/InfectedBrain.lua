@@ -75,6 +75,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AbilityConfig = require(Shared.Config.AbilityConfig)
 local Attributes = require(Shared.Net.Attributes)
 local BarricadeConfig = require(Shared.Config.BarricadeConfig)
+local WallyConfig = require(Shared.Config.WallyConfig)
 local Enums = require(Shared.Enums)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local ModifierConfig = require(Shared.Config.ModifierConfig)
@@ -145,6 +146,14 @@ local TURRET_TUNING = (AbilityConfig.get(Enums.Ability.Turret) or {}).tuning or 
 local TURRET_AGGRO = TURRET_TUNING.AggroRadius or 22
 local TURRET_LOOK_INTERVAL = 0.25
 local TURRET_DAMAGE_SCALE = TURRET_TUNING.AttackDamageScale or 2.5
+
+--[[ Wally the Night-Light on the floor is the other emplacement, for Commons
+     only. A body chasing somebody turns to him inside WALLY_AGGRO and only if
+     he is nearer than its survivor; a body with nobody to chase hears his
+     music from WALLY_HEAR_RADIUS. See WallyConfig and WallyService. ]]
+local WALLY_AGGRO = WallyConfig.AggroRadius
+local WALLY_HEAR_RADIUS = WallyConfig.HearRadius
+local WALLY_DAMAGE_SCALE = WallyConfig.DamageScale
 
 -- ── Pathing budget ──────────────────────────────────────────────────────────
 -- Re-path between 0.6s and 1.2s, jittered per entity at construction so 46
@@ -325,6 +334,8 @@ function InfectedBrain.new(model: Model, definition: any)
 		     was already on. See _stepEmplacement. ]]
 		emplacement = nil :: Model?,
 		emplacementRoot = nil :: BasePart?,
+		-- "Turret" or "Wally": whose damage call a landed swing makes.
+		emplacementOwner = nil :: string?,
 		emplacementLookAt = 0,
 
 		staggerUntil = 0,
@@ -1126,6 +1137,7 @@ function InfectedBrain:_landSwing(target: Model, targetRoot: BasePart, now: numb
 	self.barricadeAim = nil
 	self.emplacement = nil
 	self.emplacementRoot = nil
+	self.emplacementOwner = nil
 	self:_setSwingPose(false)
 	self:_setAutoRotate(true)
 	self.attackReadyAt = now + self.definition.attack.cooldown
@@ -1224,6 +1236,24 @@ function InfectedBrain:_stepEmplacement(now: number, dt: number, bar: number): b
 		self.emplacementLookAt = now + TURRET_LOOK_INTERVAL
 		self.emplacement = nil
 		self.emplacementRoot = nil
+		self.emplacementOwner = nil
+
+		--[[ Wally first, PEEKED with no claimant, so a body that then settles
+		     on a nearer turret holds none of his attacker slots — and asked
+		     before the turret so a body that settles on Wally holds none of the
+		     turret's either. Commons only: a special or a boss has better things
+		     to do than smash a toy. ]]
+		local wally = if self.definition.isSpecial then nil else Registry.find("WallyService")
+		local wallyModel: Model? = nil
+		local wallyDistance = math.huge
+		if wally and typeof(wally.nearest) == "function" then
+			local range = if bar == math.huge then WALLY_HEAR_RADIUS else math.min(WALLY_AGGRO, bar)
+			local ok, model, part, distance = pcall(wally.nearest, wally, self.root.Position, range, nil)
+			if ok and model and part and typeof(distance) == "number" and distance < bar then
+				wallyModel = model
+				wallyDistance = distance
+			end
+		end
 
 		local service = Registry.find("AbilityService")
 		if service and typeof(service.nearestTurret) == "function" then
@@ -1235,16 +1265,28 @@ function InfectedBrain:_stepEmplacement(now: number, dt: number, bar: number): b
 					service.nearestTurret,
 					service,
 					self.root.Position,
-					math.min(TURRET_AGGRO, bar),
+					math.min(TURRET_AGGRO, bar, wallyDistance),
 					self.model
 				)
 			--[[ The compare against `bar` happens HERE rather than every frame,
 			     so a body that committed on this look keeps walking for a quarter
 			     of a second instead of flickering between the two the moment the
 			     survivor it was chasing steps a stud closer. ]]
-			if ok and model and part and distance < bar then
+			if ok and model and part and distance < bar and distance < wallyDistance then
 				self.emplacement = model
 				self.emplacementRoot = part
+				self.emplacementOwner = "Turret"
+			end
+		end
+
+		-- Wally won: booked now, so his attacker cap counts this body.
+		if not self.emplacement and wallyModel and wally then
+			local ok, model, part =
+				pcall(wally.nearest, wally, self.root.Position, wallyDistance + 0.5, self.model)
+			if ok and model == wallyModel and part then
+				self.emplacement = model
+				self.emplacementRoot = part
+				self.emplacementOwner = "Wally"
 			end
 		end
 	end
@@ -1254,6 +1296,7 @@ function InfectedBrain:_stepEmplacement(now: number, dt: number, bar: number): b
 	if not model or not part or not model.Parent then
 		self.emplacement = nil
 		self.emplacementRoot = nil
+		self.emplacementOwner = nil
 		return false
 	end
 
@@ -1290,10 +1333,27 @@ end
 	on whether Abilities/Turret.lua is installed — a build with the ability removed
 	simply never finds a turret to swing at in the first place.
 ]]
+--[[ What the direct-walk sight test looks through: this body, whoever it is
+     chasing, and the emplacement it is walking to. Wally's parts are queryable
+     (his pickup prompt needs that), so without him on the list a body heading
+     for him saw its own destination as a wall and pathfound every repath. ]]
+function InfectedBrain:_sightIgnore(): { Instance }
+	local ignore: { Instance } = { self.model }
+	if self.target then
+		table.insert(ignore, self.target)
+	end
+	if self.emplacement then
+		table.insert(ignore, self.emplacement)
+	end
+	return ignore
+end
+
 function InfectedBrain:_landEmplacementSwing(model: Model, part: BasePart, now: number)
+	local owner = self.emplacementOwner
 	self.swinging = false
 	self.emplacement = nil
 	self.emplacementRoot = nil
+	self.emplacementOwner = nil
 	self:_setSwingPose(false)
 	self:_setAutoRotate(true)
 	self.attackReadyAt = now + self.definition.attack.cooldown
@@ -1310,6 +1370,14 @@ function InfectedBrain:_landEmplacementSwing(model: Model, part: BasePart, now: 
 	     a wall, so its distance is the honest test and there is no diagonal to get
 	     wrong. ]]
 	if (part.Position - self.root.Position).Magnitude > reach then
+		return
+	end
+
+	if owner == "Wally" then
+		local wally = Registry.find("WallyService")
+		if wally and typeof(wally.damage) == "function" then
+			pcall(wally.damage, wally, model, self.attackDamage * WALLY_DAMAGE_SCALE)
+		end
 		return
 	end
 
@@ -1403,6 +1471,7 @@ function InfectedBrain:_cancelSwing()
 	self.barricadeAim = nil
 	self.emplacement = nil
 	self.emplacementRoot = nil
+	self.emplacementOwner = nil
 	self:_setSwingPose(false)
 	self:_setAutoRotate(true)
 end
@@ -1478,7 +1547,7 @@ function InfectedBrain:_travelTo(destination: Vector3, now: number)
 		local canGoDirect = now >= self.forcePathUntil
 			and delta.Magnitude <= DIRECT_CHASE_RANGE
 			and math.abs(delta.Y) <= MAX_DIRECT_HEIGHT_DELTA
-			and RaycastUtil.hasLineOfSight(root.Position, destination, { self.model, self.target })
+			and RaycastUtil.hasLineOfSight(root.Position, destination, self:_sightIgnore())
 
 		if canGoDirect then
 			self.waypoints = nil

@@ -1,0 +1,62 @@
+--!strict
+--[[
+	WallyConfig — the numbers behind Wally the Night-Light. See WallyService.
+
+	A palm-sized walrus night-light hidden on every map. Carry him through the
+	round in the throwable slot while the horde tries to smash him, and if he is
+	still in one piece at Victory the whole team gets LIGHTS ON, WALLY MADE IT
+	and ProgressionConfig.Xp.Wally.
+
+	── WHERE HE IS HIDDEN ───────────────────────────────────────────────────────
+	On one FL_ItemSpawn pad BandMin..BandMax studs along the route from the
+	survivors' spawn, measured with LevelService:getFlowDistance. Far enough that
+	finding him is a detour and near enough that a team which wants him can go
+	and get him in the first two waves. A map with no flow (or no pad in the
+	band) falls back to the pad nearest BandTarget, by flow or straight line.
+
+	── WHO GOES FOR HIM ─────────────────────────────────────────────────────────
+	Only Commons, and only while he is on the floor. A body already chasing a
+	survivor turns to him only if he is nearer than AggroRadius AND nearer than
+	the survivor; a body with nobody to chase hears the music box from
+	HearRadius. A pipe bomb outranks him. MaxAttackers keeps a whole horde from
+	piling onto one toy, and GraceSeconds is the beat after he lands — a carrier
+	who goes down in a crowd should leave the team a chance to grab him.
+
+	── DAMAGE ───────────────────────────────────────────────────────────────────
+	A Common swings for 4 every 0.9 s, times DamageScale. At 1.5 and four on him,
+	that is about twelve seconds from full to broken: long enough to notice and
+	come back, short enough that leaving him in a crowd is a choice.
+]]
+
+local WallyConfig = table.freeze({
+	-- Off in Versus regardless: both halves must face the same round.
+	Enabled = true,
+
+	MaxHealth = 300,
+
+	BandMin = 80,
+	BandMax = 160,
+	BandTarget = 120,
+
+	AggroRadius = 18,
+	HearRadius = 55,
+	MaxAttackers = 4,
+	DamageScale = 1.5,
+	GraceSeconds = 2.5,
+
+	-- How far ahead of the carrier THROW sets him down.
+	SetDownDistance = 5,
+	-- Seconds between Chime plays while AudioConfig.Wally.MusicBox has no id.
+	ChimeInterval = 5,
+
+	--[[ His glow, which fades with the sky (AtmosphereService:getProgress):
+	     bright and wide at the opening dusk, a small warm circle by Last Light.
+	     On the floor it is his own light; carried, it is on the carrier. ]]
+	GlowColor = Color3.fromRGB(255, 196, 120),
+	GlowRangeStart = 18,
+	GlowRangeEnd = 7,
+	GlowBrightnessStart = 1.8,
+	GlowBrightnessEnd = 0.7,
+})
+
+return WallyConfig

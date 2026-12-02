@@ -446,6 +446,24 @@ local function buildKitModel(itemId: string): Model?
 		local thrown = factory
 			and typeof(factory.buildThrowableModel) == "function"
 			and factory:buildThrowableModel(itemId)
+		--[[ Wally is carried visibly even without supplied art: his grey-box
+		     pickup, minus the floor marker and the pickup glow (WallyService
+		     lights the carrier instead). An invisible walrus is a bug report. ]]
+		if
+			not thrown
+			and itemId == Enums.Throwable.Wally
+			and factory
+			and typeof(factory.buildPickup) == "function"
+		then
+			thrown = factory:buildPickup(Enums.Slot.Throwable, itemId)
+			if thrown then
+				for _, descendant in thrown:GetDescendants() do
+					if descendant.Name == "Marker" or descendant:IsA("Light") then
+						descendant:Destroy()
+					end
+				end
+			end
+		end
 		if not thrown then
 			return nil
 		end

@@ -2607,6 +2607,16 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 		holding a medkit or a pipe bomb, and the answer is to switch and press
 		again rather than to lose a boss drop to a slot that cannot hold it.
 	]]
+	--[[ Wally, for the same reason a book comes first: he is not a generic
+	     pickup and WallyService decides everything about taking him, range
+	     included. ]]
+	if CollectionService:HasTag(target, Attributes.WallyTag) then
+		local wally = Registry.find("WallyService")
+		if wally and typeof(wally.claim) == "function" then
+			wally:claim(player, target)
+		end
+		return
+	end
 	if CollectionService:HasTag(target, Attributes.EnchantBookTag) then
 		local enchants = Registry.find("EnchantService")
 		if enchants and typeof(enchants.claimBook) == "function" then

@@ -60,6 +60,7 @@ local PA = Attributes.Player
 local PICKUP = Attributes.Pickup
 local ENCHANT_BOOK = Attributes.EnchantBook
 local ENCHANT_BOOK_TAG = Attributes.EnchantBookTag
+local WALLY_TAG = Attributes.WallyTag
 local STATE = Enums.SurvivorState
 
 local INTERACT_RANGE = GameConfig.Interaction.Range
@@ -535,6 +536,16 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 			HUD tile takes once it is on. Three places, one value, so they read as
 			one object.
 		]]
+		--[[ Wally. The prompt says what he displaces: he rides the throwable
+		     slot, and a pipe bomb that quietly hit the floor would be a surprise
+		     somebody finds out about in a horde. ]]
+		if CollectionService:HasTag(node, WALLY_TAG) then
+			local held = Attributes.get(player, LA.ThrowableId, "")
+			local subject = if typeof(held) == "string" and held ~= ""
+				then string.format("WALLY (drops %s)", itemLabel(held))
+				else "WALLY"
+			return node, "TAKE", subject, false, COLOR.AccentBright
+		end
 		if CollectionService:HasTag(node, ENCHANT_BOOK_TAG) then
 			local enchant = EnchantConfig.get(node:GetAttribute(ENCHANT_BOOK.Id))
 			if not enchant then

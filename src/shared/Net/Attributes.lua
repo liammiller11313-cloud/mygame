@@ -564,6 +564,15 @@ Attributes.PickupTag = "FL_Pickup"
 	name what is on the floor before anybody picks it up — "TAKE EMBER" is a
 	decision and "TAKE BOOK" is a lottery ticket.
 ]]
+--[[ Wally the Night-Light on the floor. Tagged rather than marked as a pickup
+     (no FL_Slot): taking him goes through WallyService, not the generic
+     inventory path. Health is on the model so a client could draw it. ]]
+Attributes.WallyTag = "FL_Wally"
+Attributes.Wally = table.freeze({
+	Health = "FL_WallyHealth", -- number, what is left of him
+	MaxHealth = "FL_WallyMaxHealth", -- number, WallyConfig.MaxHealth
+})
+
 Attributes.EnchantBookTag = "FL_EnchantBook"
 Attributes.EnchantBook = table.freeze({
 	Id = "FL_EnchantId", -- string, Enums.Enchant

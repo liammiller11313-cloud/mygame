@@ -103,6 +103,10 @@ ProgressionConfig.Xp = table.freeze({
 	     out (GameModeConfig.Extraction). XP rather than Dollars so the money
 	     pacing scripts/economy.py checks does not move. ]]
 	Extraction = 150,
+	--[[ On top of Victory, for everyone, when Wally the Night-Light is still in
+	     one piece at the end (WallyService). Same size and same currency as the
+	     extraction bonus, for the same reason. ]]
+	Wally = 150,
 })
 
 --[[

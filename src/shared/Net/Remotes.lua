@@ -98,7 +98,7 @@ local EVENTS: { string } = {
 
 	-- ── Round structure & matchmaking ───────────────────────────────────────
 	"WaveChanged", -- {index, name, announcement, isBreather, endsAt}
-	"RoundEnded", -- {outcome, waveReached, elapsed, scores}
+	"RoundEnded", -- {outcome, waveReached, elapsed, scores, extracted, extraction, wally, halfTime}
 	"RequestMode", -- C->S (mode: string) — main menu mode selection
 
 	-- ── Lobbies and the server browser ──────────────────────────────────────

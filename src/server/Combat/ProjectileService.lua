@@ -627,6 +627,23 @@ function ProjectileService:throw(
 		end
 	end
 
+	--[[ Wally is not thrown, he is set down: a few studs ahead, on the floor,
+	     as a pickup again. WallyService does it and he is never spent. After
+	     every refusal above (alive, upright, not pinned, not a walrus or in a
+	     turret, the throw interval) and before the spend below. ]]
+	if held == THROWABLE.Wally then
+		local wally = Registry.find("WallyService")
+		if not wally or typeof(wally.setDown) ~= "function" then
+			return false
+		end
+		local ok, placed = pcall(wally.setDown, wally, player, aim)
+		if not (ok and placed == true) then
+			return false
+		end
+		self._lastThrow[player] = now
+		return true
+	end
+
 	local strength = 1
 	if typeof(power) == "number" and power == power then
 		strength = math.clamp(power, 0, 1)

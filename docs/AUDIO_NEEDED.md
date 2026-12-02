@@ -130,6 +130,12 @@ sting — this is the reward for surviving 90 seconds of pressure, make it land)
 hitmarker tick, and a **distinct headshot hitmarker tick**. Those two little ticks
 are a surprisingly large share of why shooting feels good.
 
+**Wally the Night-Light:** `AudioConfig.Wally.MusicBox` — a short, tinny
+music-box tune that **loops cleanly** (8–15 s). It plays from Wally wherever he
+is, on the floor or in a survivor's hands, and it is how a team finds him by ear,
+so it should be quiet but unmistakable at 30–60 studs. Until it has an id he
+plays a soft chime (`AudioConfig.Wally.Chime`) every few seconds instead.
+
 ---
 
 ## MUSIC

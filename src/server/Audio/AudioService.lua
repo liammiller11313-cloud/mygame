@@ -107,6 +107,7 @@ local CATEGORIES = {
 	"Footstep",
 	"Barricade",
 	"Walrus",
+	"Wally",
 }
 
 local UNKNOWN_CATEGORY = "Other"

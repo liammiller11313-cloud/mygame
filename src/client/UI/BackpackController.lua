@@ -172,6 +172,7 @@ local ITEM_DETAIL: { [string]: string } = {
 	     should be able to tell that one of them kills the crowd and the other
 	     parks it — the long duration is the reason to carry this one. ]]
 	[THROWABLE.HazardousWaste] = "A LEAK THAT HOLDS THE HORDE WHERE YOU PUT IT",
+	[THROWABLE.Wally] = "BRING HIM HOME IN ONE PIECE. THROW SETS HIM DOWN",
 }
 
 local BackpackController = {}

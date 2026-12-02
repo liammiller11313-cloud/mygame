@@ -643,6 +643,13 @@ function RoundService:_enterPrep(entry)
 	if placer and typeof(placer.clearPlaced) == "function" then
 		placer:clearPlaced()
 	end
+	--[[ Wally the Night-Light goes out BETWEEN the clear and the restock: he
+	     reserves his pad, and the restock then leaves it alone instead of
+	     putting a medkit on top of him. ]]
+	local wally = Registry.find("WallyService")
+	if wally and typeof(wally.onPrep) == "function" then
+		pcall(wally.onPrep, wally)
+	end
 	local level = Registry.find("LevelService")
 	if level and typeof(level.restockItems) == "function" then
 		level:restockItems()
@@ -1233,6 +1240,18 @@ function RoundService:endRound(outcome: string)
 		end
 	end
 
+	--[[ Wally: still in one piece at Victory, carried or on the floor. Frozen
+	     here, like the extraction, because the poster and the XP both read it
+	     and the horde is still loose until the lobby. ]]
+	local wallyMadeIt = false
+	if victory then
+		local wallyService = Registry.find("WallyService")
+		if wallyService and typeof(wallyService.resolve) == "function" then
+			local ok, madeIt = pcall(wallyService.resolve, wallyService)
+			wallyMadeIt = ok and madeIt == true
+		end
+	end
+
 	Remotes.Event.RoundEnded:FireAllClients({
 		outcome = outcome,
 		waveReached = waveIndex,
@@ -1241,6 +1260,8 @@ function RoundService:endRound(outcome: string)
 		-- Names of the players who were extracted, and whether a flare went up.
 		extracted = extracted,
 		extraction = extraction,
+		-- LIGHTS ON, WALLY MADE IT.
+		wally = wallyMadeIt,
 		-- The poster's way of knowing it is a scoreboard between halves, not the
 		-- end of the match: it counts down to the next half and does not leave.
 		halfTime = halfTime,

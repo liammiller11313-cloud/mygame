@@ -165,6 +165,10 @@ Enums.Throwable = table.freeze({
 	PipeBomb = "PipeBomb",
 	Molotov = "Molotov",
 	HazardousWaste = "HazardousWaste",
+	--[[ Wally the Night-Light. Rides the throwable slot and is never used up:
+	     "throwing" him sets him down. One per round, placed by WallyService,
+	     and kept out of every random roll (ItemPlacer). ]]
+	Wally = "Wally",
 })
 
 Enums.HealthItem = table.freeze({
