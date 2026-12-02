@@ -37,6 +37,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Enums = require(Shared.Enums)
 local LoadoutConfig = require(Shared.Config.LoadoutConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
@@ -142,17 +143,23 @@ function LoadoutService:init() end
 	picker appears at exactly the moment a player is deciding what to spawn with
 	and their character is usually already standing there.
 
-	Refused once a round is RUNNING, deliberately and for the same reason the
+	Refused once the fight is ON, deliberately and for the same reason the
 	loadout only covers two slots: the shop is not a way to re-arm mid-fight. The
 	map's weapon pickups are.
+
+	Not during Starting, though. That is prep, and it is the only state the
+	round-start picker appears in: refusing it there meant the card said LOCKED
+	IN while the survivor kept the kit they had spawned with all round.
 ]]
 local function reapply(player: Player)
 	local round = Registry.find("RoundService")
-	if round and typeof(round.isRunning) == "function" then
-		local ok, running = pcall(round.isRunning, round)
-		if ok and running then
+	local inPrep = false
+	if round and typeof(round.getState) == "function" then
+		local ok, roundState = pcall(round.getState, round)
+		if ok and roundState == Enums.RoundState.InProgress then
 			return
 		end
+		inPrep = ok and roundState == Enums.RoundState.Starting
 	end
 
 	local inventory = Registry.find("InventoryService")
@@ -162,9 +169,19 @@ local function reapply(player: Player)
 	--[[ Only for somebody who has a body to put it in. A player still in the
 	     menu with no character gets it on their next spawn, which is the same
 	     path and one they cannot miss. ]]
-	if player.Character then
-		pcall(inventory.giveStartingLoadout, inventory, player)
+	if not player.Character then
+		return
 	end
+	--[[ And in prep, only a living survivor: in Versus half the server spends
+	     prep as infected ghosts whose body is player.Character. ]]
+	local survivors = Registry.find("SurvivorService")
+	if inPrep and survivors and typeof(survivors.isAlive) == "function" then
+		local ok, alive = pcall(survivors.isAlive, survivors, player)
+		if ok and not alive then
+			return
+		end
+	end
+	pcall(inventory.giveStartingLoadout, inventory, player)
 end
 
 function LoadoutService:start()

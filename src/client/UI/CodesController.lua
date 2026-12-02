@@ -133,11 +133,15 @@ local function setSuppressed(value: boolean)
 	callController("TouchController", "setVisible", not value)
 end
 
-local function restore()
-	if state.open then
-		CodesController:close()
-	end
-end
+--[[ This screen's slot for FreeCursor to save the camera into. It was a
+     function, which FreeCursor indexes like the table it is, so every open and
+     close of this screen threw before it could free or hand back the cursor. ]]
+local restore = {
+	cameraMode = nil :: any,
+	cameraZoom = nil :: any,
+	cameraMinZoom = nil :: any,
+	mouseIcon = nil :: any,
+}
 
 local function showMessage(text: string, color: Color3)
 	messageLabel.Text = text
