@@ -29,6 +29,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
+local Device = require(Shared.Util.Device)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
@@ -107,6 +108,8 @@ local state = {
 	kinds = {} :: { string },
 	respawnAt = 0,
 	selected = "",
+	-- Picked during the respawn clock, to be sent when it runs out.
+	queued = false,
 	teammates = {} :: { any },
 	lastSentAt = 0,
 	shownClock = -1,
@@ -115,6 +118,7 @@ local state = {
 -- A client-side echo of the server's own rate limit, so a held key never even
 -- reaches the wire.
 local REQUEST_INTERVAL = 0.35
+local QUEUE_GRACE = 0.15
 
 local function newLabel(
 	parent: Instance,
@@ -160,6 +164,49 @@ local function request(kind: string)
 	state.selected = kind
 	UiSound.play(AudioConfig.UI.MenuConfirm)
 	Remotes.Event.RequestInfectedSpawn:FireServer(kind)
+end
+
+local refreshRows: () -> ()
+
+local function counting(): boolean
+	return state.respawnAt - Workspace:GetServerTimeNow() > 0
+end
+
+--[[
+	A row was picked. Two things it used to get wrong:
+
+	* During the respawn clock the server refuses a spawn without a reply, so a
+	  pick there played the confirm sound and was lost; the clock then said
+	  READY and nothing happened. It is QUEUED now, highlighted, and sent the
+	  moment the clock runs out.
+	* On a phone the rows sit where a thumb lands to move the ghost, so a stray
+	  tap materialised a Tank wherever the ghost happened to be. A tap there
+	  only selects; tapping the selected row again confirms.
+]]
+local function choose(kind: string)
+	if kind == "" or not table.find(state.kinds, kind) then
+		return
+	end
+	local touch = UserInputService:GetLastInputType() == Enum.UserInputType.Touch
+	if touch and state.selected ~= kind then
+		state.selected = kind
+		state.queued = false
+		UiSound.play(AudioConfig.UI.MenuHover)
+		refreshRows()
+		state.shownClock = -1
+		return
+	end
+	if counting() then
+		if state.selected ~= kind or not state.queued then
+			state.selected = kind
+			state.queued = true
+			UiSound.play(AudioConfig.UI.MenuHover)
+			refreshRows()
+			state.shownClock = -1
+		end
+		return
+	end
+	request(kind)
 end
 
 --[[ Builds one row per playable kind, once. Rows are shown and hidden rather
@@ -235,12 +282,15 @@ local function buildRows()
 			end
 		end)
 		trove:connect(button.MouseLeave, function()
-			stroke.Color = if entry.available then COLOR.BorderBright else COLOR.Border
+			stroke.Color = if entry.available and state.selected == kind
+				then COLOR.Accent
+				elseif entry.available then COLOR.BorderBright
+				else COLOR.Border
 			name.TextColor3 = if entry.available then COLOR.TextPrimary else COLOR.TextDim
 		end)
 		trove:connect(button.Activated, function()
 			if entry.available then
-				request(kind)
+				choose(kind)
 			end
 		end)
 
@@ -250,12 +300,16 @@ end
 
 --[[ Greys out anything another infected player already has. The server enforces
      it; showing it is what stops four people racing for the Tank. ]]
-local function refreshRows()
+function refreshRows()
 	for _, entry in rows do
 		local available = table.find(state.kinds, entry.kind) ~= nil
+		local chosen = available and state.selected == entry.kind
 		entry.available = available
 		entry.frame.BackgroundTransparency = if available then 0.15 else 0.55
-		entry.stroke.Color = if available then COLOR.BorderBright else COLOR.Border
+		entry.stroke.Color = if chosen
+			then COLOR.Accent
+			elseif available then COLOR.BorderBright
+			else COLOR.Border
 		entry.name.TextColor3 = if available then COLOR.TextPrimary else COLOR.TextDim
 		entry.blurb.TextColor3 = if available then COLOR.TextSecondary else COLOR.TextDim
 		entry.key.TextColor3 = if available then COLOR.Accent else COLOR.TextDim
@@ -309,6 +363,7 @@ local function onSpawnOptions(payload: any)
 	state.respawnAt = tonumber(payload.respawnAt) or 0
 	state.teammates = if typeof(payload.teammates) == "table" then payload.teammates else {}
 	state.selected = ""
+	state.queued = false
 
 	refreshRows()
 	refreshTeam()
@@ -338,20 +393,58 @@ local function update()
 		return
 	end
 
-	local remaining = math.max(math.ceil(state.respawnAt - Workspace:GetServerTimeNow()), 0)
+	local serverNow = Workspace:GetServerTimeNow()
+	--[[ A queued pick, sent a beat after the clock runs out: the synced clock
+	     can lead the server's by a few milliseconds, and the server refuses an
+	     early spawn without replying. ]]
+	if state.queued and serverNow - state.respawnAt >= QUEUE_GRACE then
+		state.queued = false
+		request(state.selected)
+	end
+
+	local remaining = math.max(math.ceil(state.respawnAt - serverNow), 0)
 	if remaining == state.shownClock then
 		return
 	end
 	state.shownClock = remaining
 
+	local chosen = if state.selected ~= "" and table.find(state.kinds, state.selected)
+		then state.selected
+		else ""
+	local chosenName = ""
+	if chosen ~= "" then
+		local definition = InfectedConfig.get(chosen)
+		chosenName = string.upper(if definition then definition.displayName else chosen)
+	end
+	titleLabel.Text = "PICK YOUR INFECTED"
 	if remaining > 0 then
-		clockLabel.Text = string.format("MATERIALISING IN %d", remaining)
+		clockLabel.Text = if chosenName ~= "" and state.queued
+			then string.format("%s IN %d", chosenName, remaining)
+			elseif chosenName ~= "" then string.format("TAP %s AGAIN · %d", chosenName, remaining)
+			else string.format("MATERIALISING IN %d", remaining)
 		clockLabel.TextColor3 = COLOR.TextSecondary
-		titleLabel.Text = "PICK YOUR INFECTED"
+	elseif chosenName ~= "" and state.queued then
+		clockLabel.Text = chosenName
+		clockLabel.TextColor3 = COLOR.Accent
+	elseif chosenName ~= "" then
+		clockLabel.Text = "TAP " .. chosenName .. " AGAIN TO SPAWN"
+		clockLabel.TextColor3 = COLOR.Accent
 	else
 		clockLabel.Text = "READY — PICK ONE"
 		clockLabel.TextColor3 = COLOR.Accent
-		titleLabel.Text = "PICK YOUR INFECTED"
+	end
+end
+
+--[[ Left-centre on a desk; top-right on a phone or tablet, because left-centre
+     is exactly where the thumb lands to steer the ghost, and the rows took the
+     touch instead of the thumbstick. ]]
+local function placeRoot()
+	if Device.isHandheld() then
+		root.AnchorPoint = Vector2.new(1, 0)
+		root.Position = UDim2.new(1, -LAYOUT.ScreenMargin, 0, LAYOUT.ScreenMargin)
+	else
+		root.AnchorPoint = Vector2.new(0, 0.5)
+		root.Position = UDim2.new(0, LAYOUT.ScreenMargin, 0.5, 0)
 	end
 end
 
@@ -370,8 +463,7 @@ local function build()
 	trove:add(screen)
 
 	root = newFrame(ScaleLayer.new(screen, "Scaled"), "Root", COLOR.Background, 0.25)
-	root.AnchorPoint = Vector2.new(0, 0.5)
-	root.Position = UDim2.new(0, LAYOUT.ScreenMargin, 0.5, 0)
+	placeRoot()
 	root.Size = UDim2.fromOffset(PANEL_WIDTH, 0)
 
 	titleLabel = newLabel(root, "Title", FONT.Display, TEXT.Heading, COLOR.TextPrimary)
@@ -409,18 +501,23 @@ function InfectedController:init()
 end
 
 function InfectedController:start()
+	trove:add(Device.changed:connect(placeRoot))
 	trove:connect(Remotes.Event.InfectedSpawnOptions.OnClientEvent, onSpawnOptions)
 	trove:connect(Remotes.Event.VersusTeamChanged.OnClientEvent, onTeamChanged)
 
 	-- Number keys 1-4 mirror the rows, because under a respawn clock nobody wants
 	-- to move a mouse across the screen.
-	trove:connect(UserInputService.InputBegan, function(input, processed)
-		if processed or not state.visible then
+	--[[ `processed` is not trusted for these: InputController binds 1-4 as the
+	     weapon slots and sinks them, so every press arrived processed and the
+	     shortcut never worked. A focused text box is the real reason to ignore
+	     a key, and that is asked directly. ]]
+	trove:connect(UserInputService.InputBegan, function(input)
+		if not state.visible or UserInputService:GetFocusedTextBox() then
 			return
 		end
 		local index = table.find(NUMBER_KEYS, input.KeyCode)
 		if index and rows[index] and rows[index].available then
-			request(rows[index].kind)
+			choose(rows[index].kind)
 		end
 	end)
 

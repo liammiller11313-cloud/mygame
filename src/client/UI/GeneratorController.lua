@@ -30,15 +30,18 @@
 	button, which is the one interaction every scheme is equally good at.
 ]]
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
+local GameConfig = require(Shared.Config.GameConfig)
 local GeneratorConfig = require(Shared.Config.GeneratorConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
@@ -88,6 +91,12 @@ local CLEAR_WIDTH = 118
      read, short enough that it is not standing between a player and the next
      generator. ]]
 local DONE_DWELL = 0.9
+--[[ The server refuses an answer from out of reach without replying (PuzzleService
+     atMachine, twice the interaction range), and the panel does not stop the
+     player walking. So the panel closes at that distance, and an answer that
+     gets no reply at all frees the board again after PENDING_TIMEOUT. ]]
+local REACH = GameConfig.Interaction.Range * 2
+local PENDING_TIMEOUT = 3
 
 --[[ The gauge, in reference pixels. Tall enough that a needle inside a band is
      unambiguous on a phone at the 0.75 scale floor. ]]
@@ -153,6 +162,7 @@ local state = {
 	     player who deselects a cell while the reply is in flight can send a
 	     second answer for a generator the first one may already have powered. ]]
 	pending = false,
+	pendingAt = 0,
 	--[[ Where a pad's focus lands when the panel opens. Whichever button the
 	     current layout considers first — without it these screens are answerable
 	     only with a mouse, which on a console is the same as not answerable. ]]
@@ -401,6 +411,7 @@ local function submit()
 		return
 	end
 	state.pending = true
+	state.pendingAt = os.clock()
 	setStatus("CHECKING\226\128\166", COLOR.TextSecondary)
 	Remotes.Event.SubmitGenerator:FireServer({
 		generator = state.target,
@@ -670,7 +681,19 @@ local function buildVoltageMatch()
 		button.Position = UDim2.new(column / columns, 3, 0, gridTop + row * (gridHeight // rows))
 		button.Size = UDim2.new(1 / columns, -6, 0, (gridHeight // rows) - 6)
 		label.Text = string.format("%dV", cells[index])
-		Widgets.outlineHover(bodyTrove, button, stroke)
+		--[[ Not Widgets.outlineHover: the same stroke carries the selection,
+		     and a plain hover-out painted a picked cell back to unpicked. ]]
+		local function rest(): Color3
+			return if state.picked[index] == true then COLOR.AccentBright else COLOR.Border
+		end
+		bodyTrove:connect(button.MouseEnter, function()
+			if state.picked[index] ~= true then
+				stroke.Color = COLOR.BorderBright
+			end
+		end)
+		bodyTrove:connect(button.MouseLeave, function()
+			stroke.Color = rest()
+		end)
 		buttons[index] = button
 		strokes[index] = stroke
 		if index == 1 then
@@ -879,7 +902,18 @@ local function buildPhaseAlign()
 		button.Position = UDim2.new((index - 1) / count, 4, 0, top)
 		button.Size = UDim2.new(1 / count, -8, 0, height)
 		label.TextSize = TEXT.Display
-		Widgets.outlineHover(bodyTrove, button, stroke)
+		-- The aligned outline shares this stroke; see the VoltageMatch cells.
+		local function aligned(): boolean
+			return (state.dials[index] or 0) == target
+		end
+		bodyTrove:connect(button.MouseEnter, function()
+			if not aligned() then
+				stroke.Color = COLOR.BorderBright
+			end
+		end)
+		bodyTrove:connect(button.MouseLeave, function()
+			stroke.Color = if aligned() then COLOR.AccentBright else COLOR.Border
+		end)
 		labels[index] = label
 		strokes[index] = stroke
 		if index == 1 then
@@ -897,8 +931,9 @@ local function buildPhaseAlign()
 			     an answer the server would refuse for a reason nobody could
 			     read. ]]
 			if #state.answer >= GeneratorConfig.MaxAnswer then
-				setStatus("TOO MANY TURNS \226\128\148 CLEARED", COLOR.Warning)
+				-- Reset first: the redraw writes its own status line.
 				GeneratorController:reset()
+				setStatus("TOO MANY TURNS \226\128\148 CLEARED", COLOR.Warning)
 				return
 			end
 			table.insert(state.answer, index)
@@ -983,6 +1018,16 @@ local function redraw()
 		     than left blank, because a blank machine reads as a bug in the map
 		     and this is a version mismatch. ]]
 		setStatus("UNKNOWN PANEL TYPE", COLOR.Danger)
+	end
+
+	--[[ The body was just rebuilt, and a pad's selection was on a button in it.
+	     Destroyed with it, selection went nowhere and a fault left a controller
+	     player with no way to press anything. ]]
+	if state.open then
+		local selected = GuiService.SelectedObject
+		if selected == nil or not selected:IsDescendantOf(game) then
+			GamepadFocus.capture(state.firstButton or closeButton)
+		end
 	end
 end
 
@@ -1144,10 +1189,17 @@ function GeneratorController:start()
 
 		if payload.ok == true then
 			state.running = false
+			--[[ Locked for the dwell: nothing is left to send, and a press or a
+			     CLEAR here sent a second answer whose "already running" refusal
+			     painted red over ONLINE. The close is tied to THIS panel, so a
+			     new one opened inside the dwell is not shut by the old timer. ]]
+			state.pending = true
+			state.pendingAt = math.huge
 			setStatus("ONLINE", COLOR.HealthGood)
 			UiSound.play(AudioConfig.Generator.Solved)
+			local target = state.target
 			task.delay(DONE_DWELL, function()
-				if state.open then
+				if state.open and state.target == target then
 					self:close()
 				end
 			end)
@@ -1175,6 +1227,13 @@ function GeneratorController:start()
 	--[[ The needle, on the one puzzle that has one. Guarded on `running` rather
 	     than on the kind, so the four layouts that never set it cost one boolean
 	     test a frame and nothing else. ]]
+	-- B closes, as on every other panel.
+	trove:connect(UserInputService.InputBegan, function(input: InputObject)
+		if state.open and input.KeyCode == Enum.KeyCode.ButtonB then
+			self:close()
+		end
+	end)
+
 	trove:connect(RunService.Heartbeat, function(dt: number)
 		if state.running and gaugeStep then
 			gaugeStep(dt)
@@ -1185,6 +1244,24 @@ function GeneratorController:start()
 		     costs two math.min calls — and redrawn only on the frames it did,
 		     because every row in the body was sized against the height that just
 		     changed. ]]
+		if state.open and state.pending and os.clock() - state.pendingAt > PENDING_TIMEOUT then
+			redraw()
+			setStatus("NO RESPONSE \226\128\148 STAY AT THE MACHINE", COLOR.Danger)
+		end
+		if state.open and state.target then
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			local target = state.target
+			local at = if target:IsA("Model")
+				then target:GetBoundingBox().Position
+				elseif target:IsA("BasePart") then target.Position
+				else nil
+			if root and root:IsA("BasePart") and at and (root.Position - at).Magnitude > REACH then
+				self:close()
+				return
+			end
+		end
+
 		if state.open and panel then
 			local wanted = UDim2.fromOffset(panelSize())
 			if panel.Size ~= wanted then

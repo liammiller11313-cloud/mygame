@@ -1037,6 +1037,9 @@ end
 	message fills the subtitle in rather than restarting the fade under the
 	player's eye.
 ]]
+-- This player's Versus side, from VersusTeamChanged. Nil outside Versus.
+local localTeam: string? = nil
+
 local function showResult(outcome: string, subtitle: string)
 	if state.card and state.card.outcome == outcome then
 		cardSubtitle.Text = string.upper(subtitle)
@@ -1045,13 +1048,25 @@ local function showResult(outcome: string, subtitle: string)
 	end
 
 	local victory = outcome == ROUND.Victory
-	showCard({
-		outcome = outcome,
+	--[[ The outcome is the SURVIVORS' half. An infected player in Versus was
+	     told "YOU HELD OUT" in green on the round their side lost, so the card
+	     is read from whichever side this player was on. ]]
+	local infectedSide = localTeam == Enums.Team.Infected
+		and Attributes.get(Workspace, GA.Mode, "") == "Versus"
+	local won = victory ~= infectedSide
+	local title
+	if infectedSide then
+		title = if victory then "THE SURVIVORS HELD OUT" else "THE HORDE TOOK THEM"
+	else
 		-- Seventeen minutes and fifteen waves. There is no door to reach and
 		-- nowhere to have got to: holding out IS the win condition.
-		title = if victory then "YOU HELD OUT" else "THE SURVIVORS DIDN'T MAKE IT",
+		title = if victory then "YOU HELD OUT" else "THE SURVIVORS DIDN'T MAKE IT"
+	end
+	showCard({
+		outcome = outcome,
+		title = title,
 		subtitle = subtitle,
-		color = if victory then COLOR.Success else COLOR.Danger,
+		color = if won then COLOR.Success else COLOR.Danger,
 		titleSize = TEXT.Display,
 		persist = true,
 		takeover = true,
@@ -1303,7 +1318,9 @@ function OverlayController:init()
 	for _, attribute in { PA.Health, PA.TempHealth } do
 		trove:connect(player:GetAttributeChangedSignal(attribute), refreshHealth)
 	end
-	for _, attribute in { PA.State, PA.IsBlackAndWhite } do
+	-- Deaths and Eliminated too: the death card reads both, and they can land a
+	-- frame after the state that put it up.
+	for _, attribute in { PA.State, PA.IsBlackAndWhite, PA.Deaths, PA.Eliminated } do
 		trove:connect(player:GetAttributeChangedSignal(attribute), refreshState)
 	end
 	trove:connect(player:GetAttributeChangedSignal(PA.ReviveProgress), refreshReviveProgress)
@@ -1322,6 +1339,11 @@ function OverlayController:start()
 	end)
 
 	trove:connect(Remotes.Event.RoundEnded.OnClientEvent, onRoundEnded)
+	trove:connect(Remotes.Event.VersusTeamChanged.OnClientEvent, function(payload: any)
+		if typeof(payload) == "table" and payload.player == player and typeof(payload.team) == "string" then
+			localTeam = payload.team
+		end
+	end)
 
 	--[[ The round state is also an attribute, which is the only thing a player
 	     joining into a finished round will ever see. ]]
