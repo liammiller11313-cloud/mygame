@@ -614,12 +614,17 @@ local function entryTag(entry: any): (string, Color3)
 	return "THIS SERVER", COLOR.TextDim
 end
 
+local applyEntryVisual: (entry: any) -> ()
+
 local function refreshEntries()
 	for _, entry in modeEntries do
 		local text, color = entryTag(entry)
 		entry.tag.Text = text
 		entry.tag.TextColor3 = color
 		entry.current = lobby.mode == entry.id
+		-- Redrawn here too: otherwise the lobby's mode only showed its marker
+		-- once hovered, which on a pad or a phone is never.
+		applyEntryVisual(entry)
 	end
 end
 
@@ -1148,7 +1153,7 @@ end
 
 -- ── the one frame loop ──────────────────────────────────────────────────────
 
-local function applyEntryVisual(entry: any)
+function applyEntryVisual(entry: any)
 	local emphasis = math.max(entry.alpha, if entry.current then 0.35 else 0)
 	entry.bar.BackgroundTransparency = 1 - emphasis
 	entry.rule.BackgroundTransparency = 1 - (0.35 + 0.65 * emphasis)

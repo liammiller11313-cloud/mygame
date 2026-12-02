@@ -54,6 +54,12 @@ end
 	Returns hits in the order they were struck, which is what damage falloff and
 	penetration falloff both need.
 ]]
+--[[ One params for every pierce, reset per call. Called once per pellet at up to
+     dozens of shots a second, and a fresh RaycastParams and a cloned ignore list
+     each time was the only allocation in that loop. Safe to share because a
+     pierce never yields and isPierceable is a plain predicate. ]]
+local pierceParams = RaycastUtil.excluding({})
+
 function RaycastUtil.pierce(
 	origin: Vector3,
 	direction: Vector3,
@@ -63,8 +69,8 @@ function RaycastUtil.pierce(
 	isPierceable: (RaycastResult) -> boolean
 ): { PierceHit }
 	local hits: { PierceHit } = {}
-	local ignore = table.clone(ignoreList)
-	local params = RaycastUtil.excluding(ignore)
+	local params = pierceParams
+	params.FilterDescendantsInstances = ignoreList
 
 	local currentOrigin = origin
 	local unit = direction.Unit
@@ -108,8 +114,7 @@ function RaycastUtil.pierce(
 		currentOrigin = result.Position + unit * 0.1
 
 		-- Whatever we just pierced must not be hit twice by the same round.
-		table.insert(ignore, if model then model else result.Instance)
-		params.FilterDescendantsInstances = ignore
+		params:AddToFilter(if model then model else result.Instance)
 	end
 
 	return hits

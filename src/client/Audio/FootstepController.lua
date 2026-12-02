@@ -92,8 +92,8 @@ local function silenceEngineSounds()
 	--[[ Disabled rather than destroyed. Deleting something the engine inserted is
 	     a fight with a future engine version; disabling is the supported way to
 	     say "not in this place". ]]
-	if default and default:IsA("LuaSourceContainer") then
-		(default :: any).Disabled = true
+	if default and default:IsA("BaseScript") then
+		default.Enabled = false
 	end
 end
 

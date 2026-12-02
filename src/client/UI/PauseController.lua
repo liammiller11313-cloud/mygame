@@ -709,6 +709,13 @@ function PauseController:start()
 	trove:connect(player:GetAttributeChangedSignal(PA.State), function()
 		if state.open then
 			FreeCursor.take(restore)
+			-- Going down (or getting up) behind the menu changes its warning.
+			refreshSubtitle()
+		end
+	end)
+	trove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), function()
+		if state.open then
+			refreshSubtitle()
 		end
 	end)
 

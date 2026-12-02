@@ -67,23 +67,34 @@ local function collect(): ({ [string]: { string } }, number)
 		end
 	end
 
-	--[[ Walked from the CATEGORIES the mixer itself bills against rather than
-	     from a list written here, so a bank added to AudioConfig is checked
-	     without anybody remembering to add it. ]]
-	for _, category in
-		{ "WeaponFire", "WeaponReload", "Impact", "Gore", "Infected", "Survivor", "UI", "Event" }
-	do
-		local bank = (AudioConfig :: any)[category]
-		if typeof(bank) == "table" then
-			for key, definition in bank do
-				if typeof(definition) == "table" then
-					rows += 1
-					local label = string.format("AudioConfig.%s.%s", category, tostring(key))
-					note(definition.id, label)
-					if typeof(definition.ids) == "table" then
-						for _, id in definition.ids do
-							note(id, label)
-						end
+	--[[ Every bank in AudioConfig, walked rather than listed. A hand-kept list
+	     here had fallen to half of what AudioService plays and skipped Music
+	     entirely. Nested banks (weapon -> cue) are walked one level deeper. ]]
+	local function visit(definition: any, label: string)
+		rows += 1
+		note(definition.id, label)
+		if typeof(definition.ids) == "table" then
+			for _, id in definition.ids do
+				note(id, label)
+			end
+		end
+	end
+
+	for category, bank in AudioConfig :: any do
+		if typeof(category) ~= "string" or typeof(bank) ~= "table" then
+			continue
+		end
+		for key, entry in bank do
+			if typeof(entry) ~= "table" then
+				continue
+			end
+			local label = string.format("AudioConfig.%s.%s", category, tostring(key))
+			if entry.id ~= nil or entry.ids ~= nil then
+				visit(entry, label)
+			else
+				for inner, definition in entry do
+					if typeof(definition) == "table" and (definition.id ~= nil or definition.ids ~= nil) then
+						visit(definition, label .. "." .. tostring(inner))
 					end
 				end
 			end

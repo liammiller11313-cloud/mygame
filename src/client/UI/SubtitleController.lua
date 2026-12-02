@@ -110,8 +110,11 @@ end
 local function speakerColor(speaker: string): Color3
 	local hud = Registry.find("HudController")
 	if hud and typeof(hud.getSurvivorColor) == "function" then
+		--[[ Case-blind: requisition callouts name the buyer in capitals, which
+		     matched nobody and drew every "on me" line in the accent colour. ]]
+		local wanted = string.upper(speaker)
 		for _, other in Players:GetPlayers() do
-			if other.Name == speaker or other.DisplayName == speaker then
+			if string.upper(other.Name) == wanted or string.upper(other.DisplayName) == wanted then
 				local ok, color = pcall(hud.getSurvivorColor, hud, other)
 				if ok and typeof(color) == "Color3" then
 					return color
