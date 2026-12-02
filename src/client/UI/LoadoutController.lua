@@ -268,6 +268,10 @@ local state = {
 	--[[ Set once the player answers. The card stays up for a beat afterwards
 	     saying so, and a second press in that beat must not re-arm the timer. ]]
 	pickerLocked = false,
+	-- Whether the picker has been on top since it opened; see the countdown.
+	pickerShown = false,
+	-- EDIT opened the editor over the picker: pickerClosed waits for its close.
+	deferPickerClosed = false,
 	--[[ Where the keyboard cursor is, or 0 for "the keyboard has not been used".
 	     Zero is not index 1: a mouse player must never see a highlight they did
 	     not ask for, and the card row only starts looking like a keyboard control
@@ -659,7 +663,15 @@ local function buildPickRow(slot: string, weaponId: string, index: number)
 			     them. ]]
 			UiSound.play(AudioConfig.UI.MenuBack)
 			LoadoutController:close()
-			callController("ShopController", "open", if pass then EconomyConfig.PassCategory else nil)
+			-- The Dollars weapons too: nil left them on whatever tab was last
+			-- looked at. And the row itself is selected, not the tab's first.
+			local entry = EconomyConfig.get(weaponId)
+			callController(
+				"ShopController",
+				"open",
+				if pass then EconomyConfig.PassCategory elseif entry then entry.category else nil,
+				if pass then pass.id else weaponId
+			)
 		end
 	end)
 	--[[ Only what can be picked lights up. A LOCKED row that highlights under the
@@ -814,6 +826,18 @@ end
 
 -- ── the round-start picker ──────────────────────────────────────────────────
 
+--[[ Starts under BACK at whatever height BACK is. On touch BACK is 56 tall and
+     the list started 28 under its top, so the lower half of BACK equipped the
+     first row. ]]
+local function placePickList(touch: boolean)
+	if not pickList then
+		return
+	end
+	local backHeight = if touch then BACK_HEIGHT_TOUCH else TEXT.Large
+	pickList.Position = UDim2.new(0, 0, PREVIEW_HEIGHT, backHeight + 6)
+	pickList.Size = UDim2.new(1, 0, 1 - PREVIEW_HEIGHT, -(backHeight + 6))
+end
+
 local function refreshPickerButtons()
 	local store = profile()
 	local active = activeIndex()
@@ -928,6 +952,8 @@ local function choosePicker(index: number)
 	state.pickerUntil = os.clock() + PICKER_HOLD
 end
 
+local pickerObscured: () -> boolean
+
 local function setPickerVisible(visible: boolean)
 	if not pickerGui then
 		return
@@ -953,21 +979,31 @@ local function setPickerVisible(visible: boolean)
 		--[[ A pad lands on the first card rather than nowhere. Without this the
 		     picker was answerable only with a mouse, which on a console is the
 		     same as not being answerable. ]]
+		--[[ Only when it is actually on top. Hidden behind another screen it
+		     took that screen's selection onto an invisible card; the countdown
+		     loop captures on the edge where it comes back into view. ]]
 		local first = pickerButtons[1]
-		if first then
+		state.pickerShown = false
+		if first and not pickerObscured() then
+			state.pickerShown = true
 			GamepadFocus.capture(first.button)
 		end
 	else
 		state.pickerUntil = 0
 		state.pickerLocked = false
-		GamepadFocus.release(nil)
+		--[[ Only the picker's own selection. release(nil) wiped whatever panel
+		     a pad player had open over it when the team readied up. ]]
+		local first = pickerButtons[1]
+		if first then
+			GamepadFocus.release(first.button)
+		end
 	end
 
 	--[[ Announced so the screen that comes NEXT knows when it may. The pre-round
 	     requisition window opens on the same round-state edge this does, and two
 	     full-screen panels arriving on the same frame is one of them landing
 	     behind the other. Fired on the edge only, so a repeated hide is silent. ]]
-	if was and not visible then
+	if was and not visible and not state.deferPickerClosed then
 		LoadoutController.pickerClosed:fire()
 	end
 end
@@ -1236,8 +1272,7 @@ local function buildPanel(layer: Frame)
 	end)
 
 	pickList = Widgets.scroller(right, "PickList")
-	pickList.Position = UDim2.new(0, 0, PREVIEW_HEIGHT, TEXT.Large + 6)
-	pickList.Size = UDim2.new(1, 0, 1 - PREVIEW_HEIGHT, -(TEXT.Large + 6))
+	placePickList(isTouch())
 	pickList.Visible = false
 	Widgets.list(pickList)
 end
@@ -1308,6 +1343,10 @@ local function buildPicker()
 		--[[ The picker goes rather than sitting behind the panel counting down.
 		     A deadline running while the player is three clicks deep in an editor
 		     is a deadline that expires on them mid-decision. ]]
+		--[[ Announced when the EDITOR closes instead. Announcing now opened the
+		     pre-round requisition panel on this same frame, underneath the
+		     editor, two modals fighting for the cursor and the pad. ]]
+		state.deferPickerClosed = true
 		setPickerVisible(false)
 		LoadoutController:open()
 	end)
@@ -1326,7 +1365,12 @@ local function buildPicker()
 		button.BackgroundColor3 = COLOR.Panel
 		button.BackgroundTransparency = 0.94
 		local stroke = Widgets.stroke(button, COLOR.Border)
-		Widgets.outlineHover(trove, button, stroke)
+		-- Hover-out redraws from state: the plain helper wiped the ACTIVE and
+		-- cursor outlines this same stroke carries.
+		trove:connect(button.MouseEnter, function()
+			stroke.Color = COLOR.BorderBright
+		end)
+		trove:connect(button.MouseLeave, refreshPickerButtons)
 
 		local label = Widgets.label(button, "Title", FONT.Body, TEXT.Tiny, COLOR.TextSecondary)
 		label.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 4)
@@ -1574,9 +1618,11 @@ local COVERING_SCREENS = {
 	"CareerController",
 	"AbilityPanelController",
 	"PlayController",
+	"VaultController",
+	"GeneratorController",
 }
 
-local function pickerObscured(): boolean
+function pickerObscured(): boolean
 	if state.open or menuIsOpen() then
 		return true
 	end
@@ -1634,6 +1680,7 @@ local function applyTouchSizing()
 			then UDim2.fromOffset(120, BACK_HEIGHT_TOUCH)
 			else UDim2.fromOffset(70, TEXT.Large)
 	end
+	placePickList(touch)
 end
 
 --[[ Whether the round-start picker is on screen right now. Asked by anything
@@ -1697,7 +1744,11 @@ function LoadoutController:open()
 	end
 	state.open = true
 	gui.Enabled = true
-	setSuppressed(not menuIsOpen())
+	--[[ Always, even over the menu. Opened from the menu's LOADOUTS, the lobby
+	     clock could start the round underneath: the menu closed, handed input,
+	     crosshair and the touch pad back, and the survivor could walk and fire
+	     behind the editor. close() already hands back to a menu still up. ]]
+	setSuppressed(true)
 	FreeCursor.take(restore)
 	refreshPanelSize()
 	applyTouchSizing()
@@ -1724,6 +1775,10 @@ function LoadoutController:close()
 		callController("MainMenuController", "reassertSuppression")
 	end
 	UiSound.play(AudioConfig.UI.MenuBack)
+	if state.deferPickerClosed then
+		state.deferPickerClosed = false
+		LoadoutController.pickerClosed:fire()
+	end
 end
 
 function LoadoutController:toggle()
@@ -1840,7 +1895,7 @@ function LoadoutController:start()
 	     a step. ]]
 	trove:add(task.spawn(function()
 		while true do
-			task.wait(0.1)
+			local waited = task.wait(0.1)
 			if state.pickerUntil <= 0 then
 				continue
 			end
@@ -1855,8 +1910,20 @@ function LoadoutController:start()
 			local obscured = pickerObscured()
 			pickerRoot.Visible = not obscured
 			if obscured then
-				state.pickerUntil += 0.1
+				-- By the time actually waited: a fixed tenth let the clock run on.
+				state.pickerUntil += waited
+				state.pickerShown = false
 				continue
+			end
+			-- Back on top: a pad needs somewhere to be.
+			if not state.pickerShown then
+				state.pickerShown = true
+				if not state.pickerLocked then
+					local entry = pickerButtons[activeIndex()] or pickerButtons[1]
+					if entry then
+						GamepadFocus.capture(entry.button)
+					end
+				end
 			end
 
 			local remaining = state.pickerUntil - os.clock()

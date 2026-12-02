@@ -77,6 +77,7 @@ export type Preview = typeof(setmetatable(
 		world: WorldModel,
 		camera: Camera,
 		model: Model?,
+		weaponId: string?,
 		radius: number,
 		yaw: number,
 		connection: RBXScriptConnection?,
@@ -241,10 +242,17 @@ end
 	Returns whether anything is now on show.
 ]]
 function WeaponPreview.setWeapon(self: Preview, weaponId: string?): boolean
+	--[[ The same gun is left turning. Every profile change (a rename, a sync,
+	     a Dollars tick) asks again, and rebuilding snapped the turntable back to
+	     its start angle each time. ]]
+	if self.model and self.model.Parent and weaponId == self.weaponId then
+		return true
+	end
 	if self.model then
 		self.model:Destroy()
 		self.model = nil
 	end
+	self.weaponId = nil
 
 	local template = if typeof(weaponId) == "string" then findTemplate(weaponId) else nil
 	if not template then
@@ -273,6 +281,7 @@ function WeaponPreview.setWeapon(self: Preview, weaponId: string?): boolean
 	model:PivotTo(box:Inverse() * model:GetPivot())
 
 	self.model = model
+	self.weaponId = weaponId
 	self.radius = math.max(size.Magnitude * 0.5, 0.5)
 	self.yaw = YAW_START
 	self:aim()

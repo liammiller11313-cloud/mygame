@@ -141,7 +141,9 @@ local function padTookOver()
 	end
 	pointerActive = false
 	local button = lastCaptured
-	if button and button.Parent and button.Visible and isGamepad() then
+	-- Not onto a button whose screen has since been switched off.
+	local screen = button and button:FindFirstAncestorWhichIsA("LayerCollector")
+	if button and button.Parent and button.Visible and screen and screen.Enabled and isGamepad() then
 		GuiService.SelectedObject = button
 	end
 end
@@ -271,14 +273,25 @@ UserInputService.InputBegan:Connect(function(input: InputObject)
 end)
 
 function GamepadFocus.release(button: Instance?)
-	-- Only clear if the thing selected is ours. Two screens closing in the same
-	-- frame would otherwise have the second wipe the first's replacement.
-	if button == nil or GuiService.SelectedObject == button then
+	--[[ Only clear what is ours, so two screens closing in the same frame do
+	     not have the second wipe the first's replacement. But "ours" is the
+	     whole SCREEN the button is on, not that one button: a pad player
+	     rarely closes from the button selected at open (they walk to CLOSE,
+	     or a sub-list re-captured), and an identity test left selection on a
+	     hidden button in a disabled ScreenGui. ]]
+	local owner = if button then button:FindFirstAncestorWhichIsA("LayerCollector") else nil
+	local function ours(object: Instance?): boolean
+		if object == nil then
+			return false
+		end
+		return button == nil or object == button or (owner ~= nil and object:IsDescendantOf(owner))
+	end
+	if ours(GuiService.SelectedObject) then
 		GuiService.SelectedObject = nil
 	end
-	--[[ And forget it, so a stick nudge after this screen is gone does not
-	     select a button that closed with it. ]]
-	if button == nil or lastCaptured == button then
+	-- And forget it, so a stick nudge after this screen is gone does not
+	-- select a button that closed with it.
+	if ours(lastCaptured) then
 		lastCaptured = nil
 	end
 end

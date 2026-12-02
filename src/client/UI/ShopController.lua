@@ -1058,21 +1058,29 @@ end
      they pressed a specific locked weapon and should land where that weapon is
      sold. Ignored if it names a tab that does not exist, so a bad caller opens
      the shop rather than nothing. ]]
-function ShopController:open(category: string?)
+function ShopController:open(category: string?, itemId: string?)
 	if typeof(category) == "string" and table.find(EconomyConfig.Categories, category) then
 		state.category = category
+	end
+	-- And on the row that was pressed, when the caller says which.
+	local function focusItem()
+		if typeof(itemId) == "string" and (EconomyConfig.get(itemId) or PassConfig.get(itemId)) then
+			select(itemId)
+		end
 	end
 	if state.open then
 		--[[ Already open, and pointed at a different tab than it was: redraw it
 		     there. Without this, opening the shop from a locked row while it is
 		     somehow already up would silently ignore the request. ]]
 		renderCategory(state.category)
+		focusItem()
 		return
 	end
 	state.open = true
 	gui.Enabled = true
 	refreshPanelSize()
 	renderCategory(state.category)
+	focusItem()
 	layoutDetail()
 	refreshBalance()
 	preview:setTurning(true)
