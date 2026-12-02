@@ -167,11 +167,31 @@ local function newLabel(
 	return label
 end
 
+-- The cards' own connections, cleaned with them rather than kept for the session.
+local cardTrove = Trove.new()
+
 local function releaseCards()
+	cardTrove:clean()
 	for _, card in cards do
 		card.frame:Destroy()
 	end
 	table.clear(cards)
+end
+
+--[[ The server drops a cast inside 0.35 s of the last one it counted, so a
+     quick change of mind marked a card YOUR VOTE that was never counted. The
+     latest pick is sent on a trailing edge that respects that gap. ]]
+local CAST_GAP = 0.4
+local lastCastSent = -math.huge
+local castQueued = false
+
+local function flushVote()
+	castQueued = false
+	if state.resolved or state.myVote == "" then
+		return
+	end
+	lastCastSent = os.clock()
+	Remotes.Event.CastMapVote:FireServer(state.myVote)
 end
 
 local function castVote(mapId: string)
@@ -180,7 +200,13 @@ local function castVote(mapId: string)
 	end
 	state.myVote = mapId
 	UiSound.play(AudioConfig.UI.MenuConfirm)
-	Remotes.Event.CastMapVote:FireServer(mapId)
+	local wait = lastCastSent + CAST_GAP - os.clock()
+	if wait <= 0 then
+		flushVote()
+	elseif not castQueued then
+		castQueued = true
+		task.delay(wait, flushVote)
+	end
 	MapVoteController:_refresh()
 end
 
@@ -413,16 +439,16 @@ local function buildCard(option: any, index: number, _total: number)
 		shareTarget = 0,
 	}
 
-	trove:connect(button.MouseEnter, function()
+	cardTrove:connect(button.MouseEnter, function()
 		if not state.resolved and state.myVote ~= card.id then
 			stroke.Color = COLOR.BorderBright
 			UiSound.play(AudioConfig.UI.MenuHover)
 		end
 	end)
-	trove:connect(button.MouseLeave, function()
+	cardTrove:connect(button.MouseLeave, function()
 		MapVoteController:_refresh()
 	end)
-	trove:connect(button.Activated, function()
+	cardTrove:connect(button.Activated, function()
 		castVote(card.id)
 	end)
 
@@ -546,6 +572,8 @@ local function onVoteStarted(payload: any)
 	state.voters = 0
 	state.winner = ""
 	state.resolved = false
+	-- A backstop armed by a result that arrived while hidden must not close this.
+	state.closeAt = 0
 
 	local total = #payload.options
 	for index, option in payload.options do
@@ -608,7 +636,8 @@ local function onVoteResult(payload: any)
 		a stale card on screen; now the menu's lobby is hiding behind it, so it
 		would leave the player with no way back to the mode list at all.
 	]]
-	state.closeAt = os.clock() + RESULT_HOLD
+	-- Only for a screen that is showing; hidden, nothing needs closing later.
+	state.closeAt = if state.visible then os.clock() + RESULT_HOLD else 0
 
 	MapVoteController:_refresh()
 	UiSound.play(AudioConfig.UI.WaveCleared)

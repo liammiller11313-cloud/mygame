@@ -31,6 +31,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
+local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -87,6 +88,10 @@ local trove = Trove.new()
 local gui: ScreenGui
 local backdrop: Frame
 local mark: ImageLabel
+--[[ A transparent button over everything while the splash runs. A Frame and an
+     ImageLabel do not consume clicks, so the menu opened underneath was live:
+     the skip tap landed on PLAY. Gone the moment the fade-out starts. ]]
+local sink: TextButton? = nil
 local flare: Frame
 local scale: UIScale
 
@@ -115,6 +120,16 @@ local function finish()
 	end
 	state.finished = true
 	state.running = false
+	if sink then
+		sink:Destroy()
+		sink = nil
+	end
+	--[[ The pad's selection was held off the menu while the splash ran (an A
+	     press to skip would otherwise also press PLAY). The menu puts it back. ]]
+	local menu = Registry.find("MainMenuController")
+	if menu and typeof(menu.reassertSuppression) == "function" then
+		pcall(menu.reassertSuppression, menu)
+	end
 
 	tween(backdrop, FADE_OUT, Enum.EasingStyle.Quad, { BackgroundTransparency = 1 })
 	tween(mark, FADE_OUT * 0.7, Enum.EasingStyle.Quad, { ImageTransparency = 1 })
@@ -253,6 +268,24 @@ function SplashController:init()
 	backdrop.Size = UDim2.fromScale(1, 1)
 	backdrop.Parent = gui
 
+	local button = Instance.new("TextButton")
+	button.Name = "Sink"
+	button.BackgroundTransparency = 1
+	button.Text = ""
+	button.AutoButtonColor = false
+	button.Selectable = false
+	button.Size = UDim2.fromScale(1, 1)
+	button.ZIndex = 10
+	button.Parent = gui
+	sink = button
+
+	-- And the pad's selection off the menu underneath until the splash ends.
+	trove:connect(GuiService:GetPropertyChangedSignal("SelectedObject"), function()
+		if not state.finished and GuiService.SelectedObject ~= nil then
+			GuiService.SelectedObject = nil
+		end
+	end)
+
 	mark = Instance.new("ImageLabel")
 	mark.Name = "Mark"
 	mark.BackgroundTransparency = 1
@@ -324,6 +357,10 @@ function SplashController:start()
 	end)
 
 	task.spawn(run)
+	--[[ A backstop. The splash now holds input and the pad's selection while
+	     it runs, so a sequence that errored part-way must not keep them: well
+	     past the longest the sequence can take, it ends regardless. ]]
+	task.delay(PRELOAD_BUDGET + HOLD_BLACK + FADE_IN + HOLD + BLOOM + 3, finish)
 end
 
 --[[ Whether the splash still owns the screen. Nothing reads it yet; it is here

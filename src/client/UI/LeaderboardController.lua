@@ -245,7 +245,25 @@ end
 
 local refresh: () -> ()
 
+--[[ Spaced past the server's 0.4 s throttle, which drops a request inside it
+     without a reply: switching tabs quickly left a board on NO ANSWER for
+     good. A request inside the gap waits and goes if that board is still the
+     one being looked at. ]]
+local ASK_GAP = 0.45
+local lastAskAt = -math.huge
+
 local function ask(boardId: string)
+	local wait = lastAskAt + ASK_GAP - os.clock()
+	if wait > 0 then
+		state.askedAt[boardId] = os.clock()
+		task.delay(wait, function()
+			if state.open and state.board == boardId and not state.pages[boardId] then
+				ask(boardId)
+			end
+		end)
+		return
+	end
+	lastAskAt = os.clock()
 	state.askedAt[boardId] = os.clock()
 	Remotes.Event.RequestLeaderboard:FireServer(boardId)
 	--[[ One delayed redraw, so the LOADING line can become NO ANSWER. Nothing
@@ -447,6 +465,11 @@ end
 
 local function selectBoard(id: string)
 	if state.board == id then
+		-- Pressing the tab again re-asks a board that never answered.
+		if not state.pages[id] then
+			refresh()
+			ask(id)
+		end
 		return
 	end
 	state.board = id
@@ -664,8 +687,10 @@ function LeaderboardController:start()
 	trove:connect(Players.PlayerAdded, function()
 		refresh()
 	end)
+	-- Deferred: the leaving player is still in Players while this fires, and
+	-- an immediate redraw painted their tag straight back on.
 	trove:connect(Players.PlayerRemoving, function()
-		refresh()
+		task.defer(refresh)
 	end)
 end
 

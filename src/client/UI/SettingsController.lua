@@ -436,6 +436,49 @@ end
 --[[ Pushes one setting at whatever owns it. The single place in this file that
      knows what a particular setting MEANS; everything else treats them as
      rows. ]]
+--[[ The server drops a SetDifficulty inside a second of the last, and the row
+     is a three-way cycle: two quick presses kept the second only here, and the
+     server's difficulty and the row's disagreed for the session. The latest
+     value is sent on a trailing edge that respects the window. ]]
+-- Full panels that own the screen while up; the O hotkey leaves them alone.
+local COVERING_PANELS = {
+	"LeaderboardController",
+	"CodesController",
+	"ShopController",
+	"LoadoutController",
+	"CareerController",
+	"PlayController",
+	"BackpackController",
+	"RequisitionController",
+	"AbilityPanelController",
+	"VaultController",
+	"GeneratorController",
+}
+
+local DIFFICULTY_GAP = 1.05
+local lastDifficultySent = -math.huge
+local pendingDifficulty: any = nil
+local difficultyQueued = false
+
+local function sendDifficulty(value: any)
+	pendingDifficulty = value
+	if difficultyQueued then
+		return
+	end
+	local wait = lastDifficultySent + DIFFICULTY_GAP - os.clock()
+	if wait <= 0 then
+		lastDifficultySent = os.clock()
+		Remotes.Event.SetDifficulty:FireServer(pendingDifficulty)
+		return
+	end
+	difficultyQueued = true
+	task.delay(wait, function()
+		difficultyQueued = false
+		lastDifficultySent = os.clock()
+		Remotes.Event.SetDifficulty:FireServer(pendingDifficulty)
+	end)
+end
+
 local function applySetting(key: string, value: any)
 	if key == "quality" or key == "gore" then
 		applyGoreBudget()
@@ -466,7 +509,7 @@ local function applySetting(key: string, value: any)
 	elseif key == "difficulty" then
 		--[[ The only setting that leaves this machine. The server validates it
 		     again on arrival; this is a request, not an instruction. ]]
-		Remotes.Event.SetDifficulty:FireServer(value)
+		sendDifficulty(value)
 	elseif string.sub(key, 1, 4) == "bind" then
 		local definition = SettingsConfig.get(key)
 		local action = definition and definition.action
@@ -717,8 +760,17 @@ local function buildRow(definition: any, index: number): any
 		value.Size = UDim2.new(0, 70, 1, 0)
 
 		local track = Widgets.frame(holder, "Track", COLOR.Border, 0.2)
-		track.Position = UDim2.fromOffset(LAYOUT.PanelPadding, height - 10)
-		track.Size = UDim2.new(0.55, 0, 0, LAYOUT.BorderThickness * 2)
+		if definition.blurb then
+			--[[ Under the value and its step buttons when the row has a blurb:
+			     the left column holds the blurb, and the bar drew through it. ]]
+			track.AnchorPoint = Vector2.new(1, 1)
+			track.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, -3)
+			track.Size =
+				UDim2.fromOffset(70 + buttonSize * 2 + LAYOUT.ElementGap * 2, LAYOUT.BorderThickness * 2)
+		else
+			track.Position = UDim2.fromOffset(LAYOUT.PanelPadding, height - 10)
+			track.Size = UDim2.new(0.55, 0, 0, LAYOUT.BorderThickness * 2)
+		end
 		row.fill = Widgets.frame(track, "Fill", COLOR.Accent, 0)
 		row.fill.Size = UDim2.new(0, 0, 1, 0)
 
@@ -1109,6 +1161,25 @@ function SettingsController:start()
 		     entry is the pad's way in; toggling here as well opened both
 		     screens on one tap. ]]
 		if input.KeyCode == Enum.KeyCode.O then
+			if not state.open then
+				--[[ The pause menu's own SETTINGS entry closes it first; the
+				     hotkey opened this UNDER it, and Resume then handed the
+				     round its input back beneath an open settings panel. Any
+				     other full panel up already owns the screen. ]]
+				for _, name in COVERING_PANELS do
+					local controller = Registry.find(name)
+					if controller and typeof(controller.isOpen) == "function" then
+						local ok, open = pcall(controller.isOpen, controller)
+						if ok and open == true then
+							return
+						end
+					end
+				end
+				local pause = Registry.find("PauseController")
+				if pause and typeof(pause.isOpen) == "function" and pause:isOpen() then
+					pcall(pause.close, pause)
+				end
+			end
 			SettingsController:toggle()
 		end
 	end)
