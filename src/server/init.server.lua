@@ -47,7 +47,7 @@ local RULE = "  " .. string.rep("-", 68)
 
 -- Read by RigUtil.makeDebris and by every service that reparents a body, so the
 -- names here are a contract, not a preference.
-local COLLISION_GROUPS = { "Survivor", "Infected", "Debris", "Gib", "TurretSeat" }
+local COLLISION_GROUPS = { "Survivor", "Infected", "Debris", "Gib", "TurretSeat", "Shattered" }
 
 --[[
 	Pairs that must NOT use the Roblox default of "collides with everything".
@@ -94,6 +94,26 @@ local COLLISION_RULES: { { any } } = {
 	{ "TurretSeat", "Debris", false },
 	{ "TurretSeat", "Gib", false },
 	{ "TurretSeat", "TurretSeat", false },
+
+	--[[
+		A broken window that still keeps bodies out (DestructionConfig.Glass).
+
+		It stays CanCollide so survivors and infected cannot climb into a
+		building interior that was never built, and it leaves Default so that
+		everything else ignores it: every raycast and overlap in the game runs
+		as Default unless it says otherwise, so bullets, sight lines, thrown
+		items and blasts go through the hole, and the "Debris"-group ground
+		probes (ProjectileService.groundedAt) do not stand fire on it. A
+		CanCollide part cannot be made non-queryable any other way: CanQuery is
+		ignored while CanCollide is on.
+	]]
+	{ "Shattered", "Default", false },
+	{ "Shattered", "Debris", false },
+	{ "Shattered", "Gib", false },
+	{ "Shattered", "TurretSeat", false },
+	{ "Shattered", "Shattered", false },
+	{ "Shattered", "Survivor", true },
+	{ "Shattered", "Infected", true },
 }
 
 --[[

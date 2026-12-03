@@ -74,6 +74,14 @@ local EVENTS: { string } = {
 	"GoreEvent", -- {model, level, part, direction, force}
 	"ImpactEffect", -- {position, normal, material, damageType}
 	"TracerEffect", -- {origin, endPosition, weaponId}
+	--[[ Something in the world just broke: DestructionService (glass, designer
+	     destructibles) and BarricadeService (wood). A MOMENT, not state: the part
+	     is already hidden by replicated properties, and this only tells clients
+	     in range to throw pieces. Reliable, because it is rare and the pieces are
+	     the whole of what makes it read as a break; one blast is one event.
+	     {breaks: {{part: BasePart, position: Vector3, direction: Vector3,
+	       kind: string (DestructionConfig.Kinds), power: number, seed: number}}} ]]
+	"WorldBroken",
 
 	-- ── Server → Client: state & presentation ───────────────────────────────
 	"SurvivorStateChanged", -- {player, state, previousState}

@@ -360,6 +360,23 @@ Attributes.Barricade = table.freeze({
 })
 
 --[[
+	Written by DestructionService on world parts that can break. See
+	DestructionConfig.
+
+	`Health` on a designer destructible is also how a designer sets its health
+	in Studio: a number already there when the round arms is kept as the
+	maximum. `Broken` sits on every hidden part until the next round puts it
+	back, so a client (or a late joiner) can tell a broken window from a part
+	that was always invisible.
+]]
+Attributes.DestructibleTag = "FL_Destructible"
+Attributes.Destruction = table.freeze({
+	Health = "FL_DestructibleHealth", -- number, on the unit (a BasePart or Model)
+	MaxHealth = "FL_DestructibleMaxHealth", -- number, what the unit was armed with
+	Broken = "FL_Broken", -- boolean, on each hidden BasePart
+})
+
+--[[
 	Written on a deployed turret model by the Turret ability.
 
 	The health bar over it is a client's job and the numbers behind it are the
