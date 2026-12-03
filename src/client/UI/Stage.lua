@@ -48,7 +48,9 @@
 	small table, a few times a minute.
 
 	docs/UI_MOTION.md has the screen contract this enforces and the priorities
-	of everything that uses it.
+	of everything that uses it — and of the one thing that holds no ticket at
+	all and only asks (busy, pending, goingAt): the boss bar, waiting dark for
+	the strip.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -409,6 +411,19 @@ function Stage.pending(lane: string): boolean
 		end
 	end
 	return false
+end
+
+--[[ Whether a ticket of `priority` or higher is GOING on `lane` right now —
+     busy() without the occupants and without anything less urgent. The boss
+     bar asks it of Focus at LastLight priority: the Last Light lockup takes
+     the band for 2.5 s on the very frame the finale's boss spawns, and LIGHT
+     and the pips strike on under it with ticks of their own. busy("Focus")
+     cannot ask that question, because the countdown occupies Focus for every
+     breather and a bar must not wait out a breather. Resolved for compact
+     screens the way busy() is. ]]
+function Stage.goingAt(lane: string, priority: number): boolean
+	local compact = settle(os.clock())
+	return goingOn(resolve(laneName(lane), compact), compact, priority)
 end
 
 --[[ Every live ticket is cut and every occupant is gone. For a cinematic, which

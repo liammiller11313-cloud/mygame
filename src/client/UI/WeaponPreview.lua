@@ -32,6 +32,13 @@
 	A ViewportFrame is a second render pass, so there is exactly one of these per
 	screen and it is emptied the moment the screen closes. The turn runs off the
 	frame loop only while something is in it.
+
+	── THE ONE FLOURISH ─────────────────────────────────────────────────────────
+	`spin` throws the turntable round an extra turn that slows back into the idle
+	turn — the shop's "it's yours" for a gun just bought. It is part of the turn
+	itself rather than something laid over it: the loop below is the only writer
+	of the yaw and the camera, and an effect that tweened either would fight it
+	every frame.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -41,7 +48,10 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
+local UiMotion = require(script.Parent.UiMotion)
+
 local COLOR = UITheme.Color
+local SHOP_FX = UITheme.ShopFx
 
 --[[ Where the user's models live, and where PlaceholderFactory publishes a
      prepared one when the user has not supplied a reachable copy. See `park`
@@ -68,6 +78,12 @@ local YAW_START = math.rad(-28)
 
 local TURN_SPEED = math.rad(22) -- degrees a second, and it is slow on purpose
 
+--[[ The extra turn's curve. Cubic out leaves at three times its average speed —
+     about 1800 degrees a second for one turn over ShopFx.SpinDecay — so it reads
+     as a whip, and arrives with no speed of its own left, so the idle turn
+     simply carries on underneath it without a hitch. ]]
+local SPIN_EASE = UiMotion.ease.outCubic
+
 local WeaponPreview = {}
 WeaponPreview.__index = WeaponPreview
 
@@ -81,6 +97,12 @@ export type Preview = typeof(setmetatable(
 		radius: number,
 		yaw: number,
 		connection: RBXScriptConnection?,
+		--[[ An extra turn in progress: its whole angle, how far through its
+		     time it is, and how much of the angle the yaw has had so far. A
+		     spinTotal of 0 is no spin. ]]
+		spinTotal: number,
+		spinElapsed: number,
+		spinApplied: number,
 	},
 	WeaponPreview
 ))
@@ -210,6 +232,9 @@ function WeaponPreview.new(parent: Instance, name: string?): Preview
 		radius = 1,
 		yaw = YAW_START,
 		connection = nil,
+		spinTotal = 0,
+		spinElapsed = 0,
+		spinApplied = 0,
 	}, WeaponPreview)
 end
 
@@ -284,9 +309,34 @@ function WeaponPreview.setWeapon(self: Preview, weaponId: string?): boolean
 	self.weaponId = weaponId
 	self.radius = math.max(size.Magnitude * 0.5, 0.5)
 	self.yaw = YAW_START
+	-- A new gun starts on its own turn, not on the last one's flourish.
+	self.spinTotal = 0
 	self:aim()
 	self:setTurning(true)
 	return true
+end
+
+--[[ How far the extra turn moves the yaw this frame, in radians. 0 with no spin
+     running — and from the frame Reduce Motion comes on, when the rest of the
+     turn is simply dropped: jumping the gun to where the spin would have ended
+     is a bigger lurch than the spin was. ]]
+local function spinStep(self: Preview, dt: number): number
+	if self.spinTotal == 0 then
+		return 0
+	end
+	if UiMotion.isReduced() then
+		self.spinTotal = 0
+		return 0
+	end
+	self.spinElapsed += dt
+	local a = UiMotion.alpha(self.spinElapsed, SHOP_FX.SpinDecay)
+	local reached = self.spinTotal * SPIN_EASE(a)
+	local step = reached - self.spinApplied
+	self.spinApplied = reached
+	if a >= 1 then
+		self.spinTotal = 0
+	end
+	return step
 end
 
 --[[ Starts or stops the slow turn. Off while the screen is closed: a viewport
@@ -296,14 +346,55 @@ function WeaponPreview.setTurning(self: Preview, turning: boolean)
 	if turning and self.model then
 		if not self.connection then
 			self.connection = RunService.RenderStepped:Connect(function(dt: number)
-				self.yaw += TURN_SPEED * dt
+				self.yaw += TURN_SPEED * dt + spinStep(self, dt)
 				self:aim()
 			end)
 		end
 	elseif self.connection then
 		self.connection:Disconnect()
 		self.connection = nil
+		--[[ A spin cut off by the screen closing is not owed on the next open:
+		     it belonged to the moment it was for. ]]
+		self.spinTotal = 0
 	end
+end
+
+--[[
+	`turns` extra turns on top of the idle one, slowing over ShopFx.SpinDecay
+	back into it. A spin during a spin starts over from where the gun now is,
+	which is a second whip rather than a jump.
+
+	Only while the turntable is actually turning a model: with nothing on show
+	there is nothing to throw, and a spin stored for later would go off on some
+	unrelated open. Nothing at all under Reduce Motion.
+]]
+function WeaponPreview.spin(self: Preview, turns: number)
+	if UiMotion.isReduced() or not self.connection or not self.model or turns <= 0 then
+		return
+	end
+	self.spinTotal = turns * 2 * math.pi
+	self.spinElapsed = 0
+	self.spinApplied = 0
+end
+
+--[[
+	How far from the middle of the frame any weapon can ever be drawn, as a
+	fraction of the frame's HEIGHT.
+
+	The camera frames the model's whole bounding sphere at FRAMING_MARGIN inside
+	a vertical field of FIELD_OF_VIEW, and it orbits that sphere's centre — so
+	whatever the gun and whichever way it is turned, every pixel of it is inside
+	a circle of this radius around the middle of the frame. About 0.38. The shop
+	keeps its OWNED chip outside that circle, which is how a corner chip can be
+	promised never to land on the gun.
+
+	The 1 / sqrt(1 - s^2) is the sphere's silhouette being slightly wider than
+	its radius over its distance; it is under two percent here, and leaving it
+	out would put the promise on the wrong side of the line.
+]]
+function WeaponPreview.reach(): number
+	local spread = math.tan(math.rad(FIELD_OF_VIEW) * 0.5) / FRAMING_MARGIN
+	return 0.5 / FRAMING_MARGIN / math.sqrt(1 - spread * spread)
 end
 
 --[[ Whether a model exists for this weapon at all, without building one. The

@@ -54,6 +54,34 @@
 	connection behind a hidden frame is a frame of work per frame for something
 	nobody is looking at, and the menu is hidden for the whole seventeen minutes
 	of a round.
+
+	── AND THE MENU CAN TELL IT WHAT TO DO ─────────────────────────────────────
+	LIGHTS ON switches the title on with this bulb, and LAST TEN puts it out as a
+	round starts, so the menu needs to script the light as well as watch it. It
+	does that through one more multiplier in the level, driven by a single
+	program where the latest call wins:
+
+	    hold(level)            pinned — the splash is still up
+	    strike(flicks, on, r)  scripted flicks, then a ramp up to full
+	    ignite(seconds)        from wherever it is, up to full
+	    powerDown(s, floor)    two dips, then down to the floor, and it stays
+	    blink(level, seconds)  one dip laid OVER whatever it is doing
+
+	A strike or an ignite that reaches full hands the bulb back to itself and
+	re-arms the stutter and the brown-out exactly as setActive does, so the
+	first thing after the lights come on is a steady bulb. While a program is
+	running the bulb's own stutters and brown-outs wait: a scripted flick with a
+	random one on top of it is two people at the switch.
+
+	setSteady(true) is Reduce Motion: no stutter, no brown-out, and no flicker
+	of the scripted kind either — no flicks, no dips, no blink. The level still
+	MOVES, because a light coming on is information; it simply moves smoothly.
+	The slow breath stays, which is a light rather than a flicker.
+
+	getLevel is what the menu's own chrome breathes off — LIGHT, its rule, PLAY's
+	bar and brackets, the nav underlines (see UI/MenuIntro and UI/MenuFeel) — so
+	a brown-out takes the fixture down with the room rather than leaving it
+	burning in a dark one.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -99,6 +127,25 @@ local BREATH_DEPTH = 0.07
 -- A level change smaller than this is not worth a property write.
 local EPSILON = 0.004
 
+--[[ The lowest the bulb is ever drawn, whatever anything asks of it. A backdrop
+     that goes fully black reads as the game having crashed (docs/LOOK.md), and
+     the stutter at the bottom of a brown-out used to reach 0.03. ]]
+local LEVEL_FLOOR = 0.04
+
+--[[ powerDown's shape. Two dips, each {at, length, depth} as fractions of the
+     power-down's own length and of the level it started from, then a sag from
+     DOWN_EASE_FROM of the way through to the floor. Never below DOWN_FLOOR,
+     whatever floor is asked for: lights going out for a round are a
+     transition, not a blackout (UITheme.LastTen.PowerFloor is the same rule). ]]
+local DOWN_DIPS = table.freeze({
+	table.freeze({ 0, 0.10, 0.35 }),
+	table.freeze({ 0.28, 0.08, 0.2 }),
+})
+local DOWN_EASE_FROM = 0.5
+local DOWN_FLOOR = 0.15
+
+local NO_FLICKS = table.freeze({})
+
 local MenuBackdrop = {}
 
 local trove = Trove.new()
@@ -121,6 +168,29 @@ local state = {
 
 	nextBrownoutAt = 0,
 	brownoutAt = 0,
+
+	-- Reduce Motion: see setSteady.
+	steady = false,
+}
+
+--[[ What the menu has asked of the bulb, on top of what it does by itself. One
+     program, and the latest call wins: see the header. Times are on
+     `state.clock`, which only runs while the backdrop is active. ]]
+local program = {
+	mode = "free", -- "free" | "hold" | "strike" | "ignite" | "down"
+	startedAt = 0,
+	--[[ The multiplier the program started from: the dark a strike flicks out
+	     of, the level an ignite or a power-down leaves. ]]
+	from = 1,
+	-- A hold's level, and a power-down's floor.
+	level = 1,
+	flicks = NO_FLICKS :: { any },
+	onAt = 0,
+	-- A strike's ramp, an ignite's length, a power-down's length.
+	seconds = 0,
+	-- The blink, which is an overlay rather than a mode.
+	blinkUntil = 0,
+	blinkLevel = 1,
 }
 
 -- ── build ───────────────────────────────────────────────────────────────────
@@ -265,37 +335,130 @@ local function stutterLevel(now: number): number
 	return if step % 2 == 0 then 1 else 0.14
 end
 
-local function step(dt: number)
-	state.clock += dt
-	local now = state.clock
+--[[ Both timers from `now`, and nothing of either in flight: a steady bulb
+     first, whatever it was doing before. setActive does this on every open, and
+     a scripted light does it when it hands the bulb back. ]]
+local function rearm(now: number)
+	state.brownoutAt = 0
+	state.stutterUntil = 0
+	scheduleStutter(now)
+	scheduleBrownout(now)
+end
 
-	if now >= state.nextStutterAt then
-		state.stutterUntil = now + random:NextNumber(STUTTER_MIN, STUTTER_MAX)
-		scheduleStutter(now)
+local function outQuad(t: number): number
+	return 1 - (1 - t) * (1 - t)
+end
+
+local function inOutQuad(t: number): number
+	if t < 0.5 then
+		return 2 * t * t
 	end
-	if state.brownoutAt <= 0 and now >= state.nextBrownoutAt then
-		state.brownoutAt = now
+	local u = 2 - 2 * t
+	return 1 - u * u / 2
+end
+
+local function progress(elapsed: number, duration: number): number
+	if duration <= 0 then
+		return 1
+	end
+	return math.clamp(elapsed / duration, 0, 1)
+end
+
+--[[
+	What the program multiplies the bulb by at `now`, and whether it has run to
+	its end. No side effects, so it can be asked about the moment a new call
+	replaces it — which is where that call's `from` comes from, and why a strike
+	that interrupts a power-down starts in the dark the power-down had reached.
+
+	Steady skips every flick and dip and keeps the smooth parts: a strike under
+	Reduce Motion is its dark, then its ramp.
+]]
+local function programAt(now: number): (number, boolean)
+	local mode = program.mode
+	local t = now - program.startedAt
+	if mode == "hold" then
+		return program.level, false
+	elseif mode == "strike" then
+		if not state.steady then
+			for _, flick in program.flicks do
+				local at = flick[1]
+				if t >= at and t < at + flick[2] then
+					return flick[3], false
+				end
+			end
+		end
+		if t < program.onAt then
+			return program.from, false
+		end
+		local a = progress(t - program.onAt, program.seconds)
+		return program.from + (1 - program.from) * outQuad(a), a >= 1
+	elseif mode == "ignite" then
+		local a = progress(t, program.seconds)
+		return program.from + (1 - program.from) * outQuad(a), a >= 1
+	elseif mode == "down" then
+		local seconds = program.seconds
+		if not state.steady then
+			for _, dip in DOWN_DIPS do
+				local at = dip[1] * seconds
+				if t >= at and t < at + dip[2] * seconds then
+					return program.from * dip[3], false
+				end
+			end
+		end
+		local a = progress(t - seconds * DOWN_EASE_FROM, seconds * (1 - DOWN_EASE_FROM))
+		return program.from + (program.level - program.from) * inOutQuad(a), false
+	end
+	return 1, false
+end
+
+--[[ The level at `now`, with the program, the bulb's own flicker and the blink
+     all in it. A program that has run to its end is retired here, which is the
+     one place the bulb is handed back to itself. ]]
+local function compute(now: number): number
+	local multiplier, finished = programAt(now)
+	if finished then
+		program.mode = "free"
+		rearm(now)
+		multiplier = 1
 	end
 
-	--[[ Two sines that do not share a period, so the resting bulb never settles
-	     into a rhythm a viewer can follow. ]]
-	local breath = 1
-		- BREATH_DEPTH
-			* (0.6 + 0.4 * math.sin(now / BREATH_FAST))
-			* (0.5 + 0.5 * math.sin(now / BREATH_SLOW))
+	-- The bulb's own failures run only when nothing is scripted and Reduce Motion is off.
+	local wild = program.mode == "free" and not state.steady
+	if wild then
+		if now >= state.nextStutterAt then
+			state.stutterUntil = now + random:NextNumber(STUTTER_MIN, STUTTER_MAX)
+			scheduleStutter(now)
+		end
+		if state.brownoutAt <= 0 and now >= state.nextBrownoutAt then
+			state.brownoutAt = now
+		end
+	end
 
-	local level = math.clamp(breath * brownoutLevel(now) * stutterLevel(now), 0, 1)
+	local level
+	if program.mode == "hold" then
+		-- Pinned: not even the breath moves a hold.
+		level = multiplier
+	else
+		--[[ Two sines that do not share a period, so the resting bulb never
+		     settles into a rhythm a viewer can follow. ]]
+		local breath = 1
+			- BREATH_DEPTH
+				* (0.6 + 0.4 * math.sin(now / BREATH_FAST))
+				* (0.5 + 0.5 * math.sin(now / BREATH_SLOW))
+		level = breath * multiplier
+		if wild then
+			level *= brownoutLevel(now) * stutterLevel(now)
+		end
+	end
+	if now < program.blinkUntil and not state.steady then
+		level *= program.blinkLevel
+	end
+	return math.clamp(level, LEVEL_FLOOR, 1)
+end
+
+local function draw(level: number)
 	state.level = level
-
-	--[[ The drift, which is not part of the flicker and deliberately does not
-	     react to it: a bulb that lurched every time it stuttered would read as a
-	     camera being knocked rather than a light going. ]]
-	image.Position = UDim2.fromScale(
-		0.5 + math.sin(now / BACKDROP.DriftPeriodX) * BACKDROP.DriftAmount,
-		0.5 + math.cos(now / BACKDROP.DriftPeriodY) * BACKDROP.DriftAmount
-	)
-
-	if math.abs(level - state.drawn) < EPSILON then
+	if not image or math.abs(level - state.drawn) < EPSILON then
 		return
 	end
 	state.drawn = level
@@ -305,6 +468,42 @@ local function step(dt: number)
 	     it. Either alone reads as a picture being faded. ]]
 	image.ImageColor3 = BACKDROP.Tint:Lerp(Color3.new(), (1 - level) * BACKDROP.FlickerDepth)
 	dim.BackgroundTransparency = BACKDROP.DimDark + (BACKDROP.DimBright - BACKDROP.DimDark) * level
+end
+
+--[[ Draws a new program on the frame it was asked for, rather than on the next
+     step: the menu reads getLevel in the same frame it makes the call, and a
+     hold asked for as the menu opens has to be dark the first time it renders. ]]
+local function refresh()
+	draw(compute(state.clock))
+end
+
+--[[ Starts a program from wherever the current one has got to. ]]
+local function begin(mode: string)
+	local now = state.clock
+	program.from = programAt(now)
+	program.mode = mode
+	program.startedAt = now
+	--[[ A brown-out or a stutter caught mid-way is dropped, not resumed: the
+	     program owns the light now, and setActive's rule applies — what comes
+	     after a scripted light is a steady bulb. ]]
+	state.brownoutAt = 0
+	state.stutterUntil = 0
+end
+
+local function step(dt: number)
+	state.clock += dt
+	local now = state.clock
+	local level = compute(now)
+
+	--[[ The drift, which is not part of the flicker and deliberately does not
+	     react to it: a bulb that lurched every time it stuttered would read as a
+	     camera being knocked rather than a light going. ]]
+	image.Position = UDim2.fromScale(
+		0.5 + math.sin(now / BACKDROP.DriftPeriodX) * BACKDROP.DriftAmount,
+		0.5 + math.cos(now / BACKDROP.DriftPeriodY) * BACKDROP.DriftAmount
+	)
+
+	draw(level)
 end
 
 -- ── public API ──────────────────────────────────────────────────────────────
@@ -327,18 +526,98 @@ function MenuBackdrop:setActive(on: boolean)
 	     menu that has been closed for seventeen minutes does not come back
 	     mid-brown-out — and so the first thing a player sees on opening it is a
 	     steady bulb rather than the tail of an event they did not witness. ]]
-	state.brownoutAt = 0
-	scheduleStutter(state.clock)
-	scheduleBrownout(state.clock)
+	rearm(state.clock)
 	runTrove:connect(RunService.RenderStepped, step)
 end
 
---[[ How lit the bulb is this frame, 0 to 1. Nothing reads it yet; it is here
-     because anything in the menu that wants to breathe WITH the backdrop — an
-     accent rule, the title's glow — should breathe off the same number rather
-     than running a second clock that drifts against this one. ]]
+--[[ How lit the bulb is this frame, 0 to 1. The menu's chrome breathes off it —
+     LIGHT and its rule through MainMenuController's updateFlicker, PLAY's bar
+     and brackets and the nav underlines through UI/MenuFeel — rather than off a
+     second clock that would drift against this one. ]]
 function MenuBackdrop:getLevel(): number
 	return state.level
+end
+
+--[[ Pins the bulb at `level` — not even the breath moves it — until the next
+     call. The menu holds it nearly dark while the splash is up, so the title has
+     something to switch on. ]]
+function MenuBackdrop:hold(level: number)
+	begin("hold")
+	program.level = math.clamp(tonumber(level) or LEVEL_FLOOR, LEVEL_FLOOR, 1)
+	refresh()
+end
+
+--[[
+	Switches the bulb on like a tube that will not quite catch.
+
+	`flicks` is a list of {at, length, level}: from the start of the strike, how
+	long each flick holds and how bright it goes. Between them the bulb sits at
+	whatever it was at when this was called — a hold's dark, normally — and from
+	`onAt` it ramps to full over `ramp` seconds on outQuad. Then the bulb is its
+	own again, with the stutter and the brown-out re-armed from that moment.
+
+	Under setSteady the flicks are skipped: dark, then the ramp.
+]]
+function MenuBackdrop:strike(flicks: { any }, onAt: number, ramp: number)
+	begin("strike")
+	program.flicks = if typeof(flicks) == "table" then flicks else NO_FLICKS
+	program.onAt = math.max(tonumber(onAt) or 0, 0)
+	program.seconds = math.max(tonumber(ramp) or 0, 0)
+	refresh()
+end
+
+--[[ From wherever the bulb is up to full over `seconds`, smoothly, and then it
+     is its own again — re-armed as a strike leaves it. 0 is at once. ]]
+function MenuBackdrop:ignite(seconds: number)
+	begin("ignite")
+	program.seconds = math.max(tonumber(seconds) or 0, 0)
+	refresh()
+end
+
+--[[ The lights going out: two discrete dips, then a sag over the rest of
+     `seconds` to max(floor, DOWN_FLOOR), and it stays there until something
+     else is asked — an ignite to bring it back, normally. ]]
+function MenuBackdrop:powerDown(seconds: number, floor: number)
+	begin("down")
+	program.seconds = math.max(tonumber(seconds) or 0, 0)
+	program.level = math.clamp(math.max(tonumber(floor) or DOWN_FLOOR, DOWN_FLOOR), LEVEL_FLOOR, 1)
+	refresh()
+end
+
+--[[
+	One dip, for `seconds`, to `level` times whatever the bulb is doing: the
+	pull-chain under PLAY.
+
+	The one call that does not replace the program. A blink is a jolt of the
+	same light, not a new way of lighting it — so a pull during a power-down
+	dips the dark rather than switching the room back on. Nothing under
+	setSteady.
+]]
+function MenuBackdrop:blink(level: number, seconds: number)
+	if state.steady then
+		return
+	end
+	program.blinkLevel = math.clamp(tonumber(level) or 1, 0, 1)
+	program.blinkUntil = state.clock + math.max(tonumber(seconds) or 0, 0)
+	refresh()
+end
+
+--[[ Reduce Motion, pushed in by the menu (UI/MenuIntro reads UiMotion.isReduced
+     every frame and forwards a change). On: no stutter, no brown-out, and no
+     scripted flicker. Off again: both timers re-armed from now, so the first
+     stutter is a proper gap away rather than overdue. ]]
+function MenuBackdrop:setSteady(on: boolean)
+	local steady = on == true
+	if state.steady == steady then
+		return
+	end
+	state.steady = steady
+	state.brownoutAt = 0
+	state.stutterUntil = 0
+	if not steady then
+		rearm(state.clock)
+	end
+	refresh()
 end
 
 function MenuBackdrop:destroy()

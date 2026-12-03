@@ -10,13 +10,20 @@ all down, and the map of where each moment is allowed to draw.
 |---|---|
 | `src/client/UI/UiMotion.lua` | the toolkit: the strike, easing, `Punch`, `CountUp`, `Shake`, `Trail`, `Sweep`, small helpers |
 | `src/client/UI/Stage.lua` | the queue for the middle of the screen |
-| `src/client/UI/WaveFx.lua`, `WaveTubes.lua` | TAPE SLAM, CLEAR STAMP and the fifteen tubes — stepped by WaveController |
+| `src/client/UI/WaveFx.lua`, `WaveTubes.lua` | TAPE SLAM, CLEAR STAMP and the fifteen tubes — stepped by WaveController. Also LAST LIGHT's lockup (WaveFx) and its chain and fuse (WaveTubes) |
 | `src/client/UI/BossBreak.lua` | the boss bar's chips and shatter — stepped by BossBarController |
 | `src/client/UI/KillRun.lua` | THE RUN's rail beside the crosshair — stepped by HitmarkerController |
+| `src/client/UI/KillConfirm.lua` | CRIT & CONFIRM: the kill diamond and the struck-through kill tag — stepped by HitmarkerController |
+| `src/client/UI/BarFx.lua` | BLEED BARS: the survivor panels' damage chunk, border and stripe flashes, jolts, shine and UP — stepped by HudController |
 | `src/client/UI/MarqueeController.lua` | the boss card |
+| `src/client/UI/LastLightController.lua` | LAST LIGHT's IN THE LIGHT box, beam and team row, from the server's `Attributes.Player.InLight`; the lockup is in WaveFx, the chain and fuse in WaveTubes |
+| `src/client/UI/LifelineController.lua`, `LifelineBeacon.lua`, `LifelineStamp.lua`, `LifelineSaves.lua` | LIFELINE: off-screen beacons for teammates in trouble and for Wally, and the SAVED stamp |
 | `src/client/UI/ResultsReveal.lua` | THE DEBRIEF: the results poster's beats, light, badges and phone layout — stepped by MainMenuController |
 | `src/client/UI/LevelStamp.lua` | LEVEL UP's stamp — stepped by AwardController |
-| `src/client/UI/LastLightController.lua`, `LifelineController.lua` | stubs until LAST LIGHT and LIFELINE fill them in |
+| `src/client/UI/MenuIntro.lua`, `MenuFeel.lua` | LIGHTS ON: the title switching on, and the focus, press and pull-chain of PLAY and the nav row — stepped by MainMenuController |
+| `src/client/UI/LastTen.lua`, `VoteWinner.lua` | LAST TEN: the lobby clock's last ten seconds and the lights going out on zero — stepped by MainMenuController, which drives the chip (UI/LobbyClock) through it; the map vote's winner beat — stepped by MapVoteController |
+| `src/client/UI/Widgets.lua` (`panel`) | every modal panel rises in when its ScreenGui is enabled; `opts.door = "shutter"` gives the shop its roller door |
+| `src/client/UI/ShopFloor.lua` | SHOP FLOOR: the shop's stat bars, OWNED chip and balance roll, and Career's fills and streak pips — called by ShopController and CareerController |
 | `UITheme.Feel` … `UITheme.ShopFx` | every number, one table per feature |
 | `AudioConfig.UI`, "THE MOTION PASS: STAND-INS" | the thirteen new cues |
 | `docs/AUDIO_NEEDED.md`, "UI motion pass" | the real samples those cues want |
@@ -168,6 +175,7 @@ countdown is not a ticket: it *occupies* Focus, with no priority and no end.
 | `occupy(lane, key, on)` | a persistent occupant (the countdown) |
 | `busy(lane) → boolean` | a ticket going on it, or an occupant |
 | `pending(lane) → boolean` | a ticket still *waiting* for it — a moment on its way that `busy` cannot see yet |
+| `goingAt(lane, priority) → boolean` | a ticket of `priority` or higher *going* on it — `busy` without the occupants or anything less urgent |
 | `isCompact() → boolean` | `ViewportSize.Y / ScaleLayer.getFactor() < 620`; false before the camera has a size |
 | `clear()` | every live ticket is cut and every occupant removed — for a cinematic. Re-occupy afterwards if yours is still showing |
 
@@ -176,25 +184,30 @@ the moment. **cut** — fade it out within `Motion.FastOut` and release.
 **drop** — never show it. **done** while you think you are showing — Stage took
 the lane back after Grace; hide.
 
-The users, as the lanes are wiring them:
+Who uses it, and how:
 
 | Who | Asks for |
 |---|---|
-| WaveController (lockup — LAST LIGHT, not built yet) | `"Focus"`, LastLight, 2.5 s, `cut` |
+| WaveController, through UI/WaveFx (the Last Light lockup) | `"Focus"`, LastLight, `WaveFx.LockupTotal` (2.5 s), `cut` |
 | WaveController, through UI/WaveFx (wave start / cleared) | `"Focus"`, Wave, `WaveFx.StartTotal` / hold + `Motion.FastOut`, `cut`; the countdown `occupy`s Focus |
 | MarqueeController (boss card) | `"Top"`, Boss, `Hold` (+ `RareExtra` for a Harbinger, or `PackHold` for a re-card) + 0.4, `waitFor = {"Focus"}`, `maxWait = Marquee.MaxWait`; `extend` when a late ×N lands |
-| BossBarController | `busy("Top")` and `pending("Top")` — it claims its slot dark, waits at least 0.1 s (so a card requested a few frames after the bar still holds it) and at most `UITheme.BossBreak.IntroMaxWait` (2.5 s), and strikes on as the card leaves. A card still queued behind a poster holds it dark too. The two never call each other |
+| BossBarController | no ticket: `busy("Top")`, `pending("Top")` and `goingAt("Focus", LastLight)` — it claims its slot dark, waits at least 0.1 s (so a card requested a few frames after the bar still holds it) and at most `UITheme.BossBreak.IntroMaxWait` (2.5 s) under a card that is up, and strikes on as the card leaves. The Last Light lockup, and a card queued behind a poster or the lockup, hold it dark and start that wait over; `Marquee.MaxWait + IntroMaxWait` (5.5 s) is the ceiling. The two never call each other |
+| LastLightController (IN THE LIGHT) | no ticket: it frames the countdown, which already holds Focus (`WaveController:isCountdownShown`), and asks only `isCompact()` for its phone layout |
 
 A desktop boss card does not wait for the countdown: rule 5 — the countdown
 is an occupant of Focus, and the card only waits *for* Focus. On a phone, where
 Top is Focus, it does.
 
-The cap is the one gap left in the hand-over. A card that waits out a poster
-and then plays its own 1.6 s can outlast the bar's 2.5 s, and the bar then
-strikes on underneath the card rather than as it leaves. It cannot be seen —
-the band covers the bar — but its ticks can be heard. LAST LIGHT's lockup
-(2.5 s, then the card) will make that the finale's normal case, so that item
-owns lengthening the cap while a card is pending.
+The bar's cap counts time under a card that is UP. While the Last Light lockup
+holds the screen, or a card is still queued behind a poster or the lockup, the
+bar's wait starts over — those moments end, and the card goes up the moment
+they do — so a card that waits out the 2.5 s lockup and then plays its own
+1.6–2.4 s still hands the strip to a dark bar, and the bar's strike never
+ticks over LIGHT's. A card queued behind the countdown does not restart it:
+on a phone the countdown is the same band, it has no end, and the card is
+dropped at `Marquee.MaxWait` anyway, so the bar keeps its old 2.5 s cap there.
+Whatever the queue does, `Marquee.MaxWait + IntroMaxWait` after the bar found
+its boss it is lit.
 
 ## Reduce Motion
 
@@ -220,7 +233,14 @@ wins. No feature reads SettingsController for this.
 | punches, slides, springs, sweeps, shakes, jolts, camera trauma | nothing (springs arrive at their target) |
 | count-ups | their final value, silently |
 | typewriters | the whole line |
-| the menu backdrop's stutter and brown-outs | stopped (`MenuBackdrop:setSteady`, which the menus lane adds) |
+| the menu backdrop's stutter and brown-outs | stopped, with the menu's scripted flicks, dips and blink (`MenuBackdrop:setSteady`, pushed by UI/MenuIntro) |
+| LIGHTS ON | the intro is one 0.4 s fade of everything at its final place and scale, with the bulb igniting over the same 0.4 s and no intro sounds; focus and press change colour only; the idle surge brightens the bar in place |
+| LAST TEN | no punch, tape draw or crawl, card shrink, spring, strike or push; the ticks, the Slam, the tape, the chip's flash, the lights going down (a smooth sag), the losers dimming and the winner brightening (a 0.2 s fade) all stay |
+| BLEED BARS | no jolt, punch or shine; the chunk and its flash, the border, the stripe and UP stay |
+| CRIT & CONFIRM | no diamond and no pops; the kill tag's line is drawn whole and the tag fades where it stands; a boss stack stays where it opened and keeps counting |
+| LAST LIGHT | the lockup's slab, LAST, LIGHT and the word fade in and out, with no strike, flicker, chain or punch; the brackets fade with no snap or drop, a pip fills without popping and ALL IN does not flash; the EVAC arrow fades in on its ring |
+| LIFELINE | beacons fade in and out with no pop or breath; a death fades the cross rather than collapsing it; Wally's bulb holds steady; the SAVED stamp fades in |
+| SHOP FLOOR | every panel is at rest on its first frame (the page turn still plays); the shop has no door; bars, the balance and Career's fills are written at once; OWNED appears without its slam; the gun does not spin; the "better" and claim flashes still fade |
 
 **Information is never removed.** Fills, colours, numbers, chunks, fuses and the
 cues that carry meaning all stay. A UI jolt additionally needs SCREEN SHAKE on:
@@ -239,9 +259,11 @@ Reference px, desktop 900 tall, phone about 520.
 | Notice | bottom-anchored at 0.42, unchanged |
 | Crosshair / kill diamond | ±53 at full spread / ±59 |
 | THE RUN rail | +64 to +120 right of centre, ±35 vertically, layer 16 — clear of the rings |
-| Rings | damage 130; waypoint 156 (caption 182); Lifeline beacons 206 on layer 7, off-screen teammates only |
+| Kill tag | on the body; a tag that would enter [−60, +144] × ±40 around the crosshair sits left of −60 (the rail's mirror), layer 16. Boss damage stack: 34 above the latest hit point |
+| Rings | damage 130; waypoint 156 (caption 182); Lifeline beacons 206 on layer 7, off-screen teammates only; a beacon's whole block stays between `TopStack.top("Event") + 32` and h − 116, and its caption goes inside the ring when clamped or out of room |
+| IN THE LIGHT | the box round the countdown at 0.30, 300 × 130 (260 × 110 compact), layer 14; the team row inside it under the number, desktop only; the beam from the top edge to the box's top, layer 9 |
 | Personal lines | "+$" 0.565 (outside a run only); SAVED BY credit 0.58; SAVED stamp 0.63. The old 0.62 streak label is gone, and with it the streak/prompt collision |
-| Panels, hotbar, ammo, wallet, boss bar | animate only inside their own rectangles; boss-kill shards stay within 60 px under the bar |
+| Panels, hotbar, ammo, wallet, boss bar | animate only inside their own rectangles; boss-kill shards stay within 60 px under the bar; a survivor panel's jolt is at most 6 px either side of its slot |
 
 Personal stamps never queue: the newest replaces the current one. The menus run
 on the results clock — reveal beats, then badges, then the award card
@@ -256,7 +278,7 @@ Layers added to `UITheme.DisplayOrder`:
 | 10 / 11 / 12 | Hud / wave poster (Hud + 1) / touch pad (Hud + 2) |
 | 13 | **Marquee** — the boss card |
 | 14 | **LastLight** — IN THE LIGHT brackets and team row |
-| 15 / 16 | Crosshair / Hitmarker (THE RUN rail) |
+| 15 / 16 | Crosshair / Hitmarker (THE RUN rail, the kill diamond and tag, the boss stack) |
 
 ## Sounds
 
@@ -265,9 +287,10 @@ band clear of every other cue on that sample: **TubeStrike, PullChain, Stamp,
 Slam, CountTick, ClockTick, ClockTickFinal, LevelUp, BossBarCrack, BossArrive,
 TeammateDown, Saved, InLight.** `UiSound.play(definition, pitchScale?,
 pitchAlpha?)` takes two optional pitch arguments: `pitchAlpha` picks a point in
-the band (CountUp climbs it), `pitchScale` multiplies the result (THE RUN's kill
-ladder). Omit both and it is the call it always was. A laddered pitch has to stay
-clear of every other band on its sample too; nothing checks this automatically.
+the band (CountUp climbs it, and so does the Last Light chain), `pitchScale`
+multiplies the result (THE RUN's kill ladder). Omit both and it is the call it
+always was. A laddered pitch has to stay clear of every other band on its
+sample too; nothing checks this automatically.
 
 ## Before you add an effect
 
@@ -276,6 +299,9 @@ clear of every other band on its sample too; nothing checks this automatically.
   ones: Color, Stripe, the Hitmarker golds and the survivor colours are the set.
 - New features go in **new modules**. MainMenuController and HudController are
   near Luau's local limit; the audit warns at 165 and fails at 185.
+- A panel built with the shutter door (`Widgets.panel(..., { door = "shutter" })`)
+  covers its body at the panel's ZIndex + 5: nothing on that panel may set a
+  ZIndex of 6 or more.
 - A new ScreenGui sets `ResetOnSpawn = false` and `IgnoreGuiInset = true`, takes
   its DisplayOrder from UITheme, draws inside a ScaleLayer, and is never `Active`
   across the full screen.

@@ -888,6 +888,12 @@ local function broadcastCinematic(value: boolean)
 			     over the one moment the game is not asking the player to do
 			     anything. ]]
 			"WaypointController",
+			--[[ The boss bar and its shards, on their own two ScreenGuis, so
+			     hiding the HUD's never hid them: a Tank's bar hanging over YOU
+			     HELD OUT, still claiming its slot in the strip, and a kill's
+			     slices flying across the card. It gives the slot back while the
+			     card is up and comes back lit. ]]
+			"BossBarController",
 			--[[ The motion pass's moments: the boss card, the finale's IN THE
 			     LIGHT box and beam, and the rescue beacons. Every one of them is
 			     a moment in the round, and a card that takes the screen ends the

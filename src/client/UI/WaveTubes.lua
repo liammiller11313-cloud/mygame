@@ -51,9 +51,19 @@
 	made in build(). A strike, a bloom and a circuit allocate nothing but the
 	values they write, and write a property only when it changed.
 
+	── THE LAST WAVE ───────────────────────────────────────────────────────────
+	When the Last Light lockup lands (UI/WaveFx), every lit tube re-strikes in
+	turn, left to right, a tick on each, and settles DIM: chain(). The fourteen
+	waves behind the team stop competing for the eye, because the fifteenth
+	tube is not filling any more — it is a fuse. WaveController burns its fill
+	down from the right instead of growing it, and the live spark this file
+	parks on the fill's edge rides the burn point for free; setFuse() turns it
+	red for the last thirty seconds. It does not pulse.
+
 	REDUCE MOTION: the strike is a 0.2 s fade with no ticks (UiMotion's strike
-	does that on its own), and there is no bloom and no circuit. The tube still
-	comes on, in the same colour, at the same moment — that part is information.
+	does that on its own), and there is no bloom, no circuit and no chain — the
+	row simply settles dim. The tube still comes on, in the same colour, at the
+	same moment — that part is information.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -64,12 +74,22 @@ local UITheme = require(Shared.Config.UITheme)
 
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiMotion = require(script.Parent.UiMotion)
+local UiSound = require(script.Parent.UiSound)
 
 local COLOR = UITheme.Color
 local FEEL = UITheme.Feel
 local TUBES = UITheme.Tubes
+local WAVE = UITheme.WaveFx
 
 local CUE = AudioConfig.UI
+local MIX = AudioConfig.Mix
+
+--[[ The chain's ticks are never asked for closer together than UiSound's
+     per-sample retrigger guard, plus a hair for the frame clock and os.clock()
+     not agreeing to the microsecond. A tick asked for inside the guard is not
+     played at all, and the chain would rather keep the tick for the newest
+     tube than spend it on one the guard was always going to swallow. ]]
+local CHAIN_TICK_GAP = MIX.MinRetriggerInterval + 0.002
 
 --[[ How long an owed tube waits for its spark before it comes on by itself.
      The spark lands 0.60 s into the cleared card, and the card starts on the
@@ -80,6 +100,16 @@ local OWED_TIMEOUT = 1.5
 --[[ How long a halo stays brighter after the current has passed it. Short: it
      is a flicker running down a wire, not a row of lights blinking in turn. ]]
 local PULSE_TIME = 0.12
+
+--[[ The chain's cooling, white-hot to the dim accent, in this many steps. Built
+     once at load, so a tube cooling is a lookup into the ramp rather than a new
+     Color3 every frame for every tube in a run of fourteen — and a fill that
+     sits on one step for a frame or two is not rewritten. ]]
+local COOL_STEPS = 16
+local COOL_RAMP: { Color3 } = {}
+for step = 0, COOL_STEPS do
+	COOL_RAMP[step + 1] = COLOR.TextPrimary:Lerp(COLOR.AccentDim, step / COOL_STEPS)
+end
 
 local FULL = UDim2.fromScale(1, 1)
 local EMPTY = UDim2.fromScale(0, 1)
@@ -152,6 +182,27 @@ local circuit = {
 	y = 0,
 }
 
+--[[ The Last Light chain: the lit tubes re-striking left to right. `count` is
+     how many it runs over — the lit ones, never the last tube, which is the
+     fuse — and `heard` how many have ticked. ]]
+local chain = {
+	running = false,
+	fresh = false, -- started this frame, and not yet stepped
+	clock = 0,
+	count = 0,
+	heard = 0,
+	--[[ The chain clock of the last tick. It starts at 0, the frame chain() is
+	     called on, because that is the frame the lockup's LIGHT ticked on the
+	     same sample. ]]
+	tickAt = 0,
+}
+--[[ The row in the last wave's look: every lit tube dim, none of them the
+     newest. Set by chain() and kept until the live tube is anything but the
+     last one — which is to say, until the next round. ]]
+local dimmed = false
+-- Whether the live spark is in the fuse's red, as last written.
+local fuseHot = false
+
 -- ── writes ──────────────────────────────────────────────────────────────────
 
 local function setFill(tube: Tube, color: Color3, transparency: number)
@@ -200,14 +251,15 @@ local function haloRest(index: number): number?
 	if index > lit or index == owed or index == painted.live then
 		return nil
 	end
-	return if index == newest then TUBES.HaloNewest else TUBES.HaloOld
+	return if index == newest and not dimmed then TUBES.HaloNewest else TUBES.HaloOld
 end
 
 --[[ One tube in the look its state calls for. The tube being struck belongs to
-     the strike until the strike is done, so it is left alone. ]]
+     the strike until the strike is done, and the tubes in a running chain to
+     the chain, so those are left alone. ]]
 local function paintTube(index: number)
 	local tube = tubes[index]
-	if not tube or index == strike.index then
+	if not tube or index == strike.index or (chain.running and index <= chain.count) then
 		return
 	end
 	if index == painted.live then
@@ -223,9 +275,9 @@ local function paintTube(index: number)
 		--[[ Lit. Still lit, because seeing the waves behind you is most of what
 		     makes the next one mean anything — but every one except the newest
 		     dimmed out of the way of the pip that is running, which is the rule
-		     the row always had. ]]
+		     the row always had. In the last wave, the newest too. ]]
 		setFull(tube, true)
-		setFill(tube, if index == newest then COLOR.Accent else COLOR.AccentDim, 0)
+		setFill(tube, if index == newest and not dimmed then COLOR.Accent else COLOR.AccentDim, 0)
 		setHalo(tube, haloRest(index))
 	else
 		-- Dead: the bare track, Border at 0.3, with nothing in it.
@@ -408,6 +460,77 @@ local function stepStrike(dt: number)
 	end
 end
 
+-- ── the chain ───────────────────────────────────────────────────────────────
+
+--[[ Ends a chain on the spot and hands every tube in it back to paintTube,
+     which draws the dim row the chain was settling into. ]]
+local function endChain()
+	if not chain.running then
+		return
+	end
+	chain.running = false
+	paintAll()
+end
+
+--[[
+	One frame of the chain. Tube i's turn comes ChainStep after tube i - 1's:
+	it goes dark for one step — the off of a re-strike — then catches white-hot
+	with a tick, and cools over CoolTime to the dim accent with its halo
+	settling from HaloBloomFrom to HaloOld. A tube whose turn has not come keeps
+	whatever it showed. The ticks climb TubeStrike's own pitch band from the
+	first tube to the last, so the run sounds like a row of tubes catching down
+	a corridor rather than one tube struck fourteen times.
+
+	One tick a frame at most, for the newest tube that has caught, and never
+	inside CHAIN_TICK_GAP of the last. ChainStep is only a hair over UiSound's
+	per-sample retrigger guard, so on a real frame clock two tubes very often
+	land closer together than the guard allows: those two share a tick rather
+	than the second being swallowed, the ticks stay on the light instead of
+	queueing up behind it, and the last tube always gets the top of the pitch
+	band — a frame late if it has to.
+]]
+local function stepChain(dt: number)
+	if not chain.running then
+		return
+	end
+	if UiMotion.isReduced() then
+		endChain()
+		return
+	end
+	--[[ Not on the frame chain() was called, which is the frame the lockup's
+	     LIGHT made its own last tick on the same sample: counting from here
+	     keeps the first tube's tick a full ChainStep clear of it, past the
+	     retrigger guard, rather than a frame short of it. ]]
+	if chain.fresh then
+		chain.fresh = false
+	else
+		chain.clock += dt
+	end
+	local t = chain.clock
+	local step = WAVE.ChainStep
+	for index = 1, chain.count do
+		local tube = tubes[index]
+		local on = index * step
+		if t >= on then
+			local cool = UiMotion.alpha(t - on, TUBES.CoolTime)
+			setFill(tube, COOL_RAMP[math.floor(cool * COOL_STEPS + 0.5) + 1], 0)
+			setHalo(tube, UiMotion.lerp(TUBES.HaloBloomFrom, TUBES.HaloOld, cool))
+		elseif t >= on - step then
+			setFill(tube, tube.fillColor or COLOR.AccentDim, 1)
+			setHalo(tube, nil)
+		end
+	end
+	local caught = math.min(math.floor(t / step), chain.count)
+	if caught > chain.heard and t - chain.tickAt >= CHAIN_TICK_GAP then
+		chain.heard = caught
+		chain.tickAt = t
+		UiSound.play(CUE.TubeStrike, nil, (caught - 1) / math.max(chain.count - 1, 1))
+	end
+	if t >= chain.count * step + TUBES.CoolTime then
+		endChain()
+	end
+end
+
 -- ── public ──────────────────────────────────────────────────────────────────
 
 --[[ Fits the halos and the two sparks into WaveController's pips. `space` is the
@@ -498,6 +621,9 @@ function WaveTubes.build(pips: { Pip }, space: GuiObject)
 	strike.index = 0
 	strike.blooming = false
 	circuit.running = false
+	chain.running = false
+	dimmed = false
+	fuseHot = false
 end
 
 --[[
@@ -523,6 +649,13 @@ function WaveTubes.paint(cleared: number, current: number, active: boolean, brea
 	painted.live = live
 	painted.breather = edge
 
+	--[[ The last wave's dim row lasts exactly as long as the last tube is the
+	     live one. Anything else — the next round's prep, a round over — is the
+	     ordinary row again, and a chain still running under it stops. ]]
+	if live ~= count then
+		dimmed = false
+		chain.running = false
+	end
 	-- A strike on a tube that is no longer earned — a new round started under it — stops here.
 	if strike.index > done then
 		endStrike()
@@ -572,6 +705,7 @@ function WaveTubes.strike(index: number)
 	if count == 0 or target < 1 or target > count then
 		return
 	end
+	endChain()
 	endStrike()
 	if owed == target then
 		owed = 0
@@ -609,15 +743,17 @@ function WaveTubes.step(dt: number)
 		stepStrike(dt)
 	end
 	stepCircuit(dt)
+	stepChain(dt)
 end
 
 --[[ Everything to where it was going, now: an owed tube comes on, a strike or a
-     bloom finishes, the current stops. For a cinematic, and for a cleared card
-     that ends before its spark could land. ]]
+     bloom finishes, the current stops, a chain lands dim. For a cinematic, and
+     for a cleared card that ends before its spark could land. ]]
 function WaveTubes.settle()
 	if #tubes == 0 then
 		return
 	end
+	chain.running = false
 	endStrike()
 	if owed ~= 0 then
 		lit = math.max(lit, owed)
@@ -625,6 +761,56 @@ function WaveTubes.settle()
 	end
 	newest = lit
 	paintAll()
+end
+
+--[[
+	The Last Light chain, from UI/WaveFx's lockup: every lit tube but the last
+	re-strikes left to right, WaveFx.ChainStep apart, a tick each, and the row
+	settles dim with no newest tube — the last one is the fuse now, and the eye
+	belongs to it. `instant` (or Reduce Motion) skips straight to the dim row,
+	for a lockup that ended before its chain could run.
+
+	Lights only what is lit: a test that fires the last wave's lockup over an
+	early round re-strikes the tubes that were earned and leaves the rest dark.
+]]
+function WaveTubes.chain(instant: boolean?)
+	local count = #tubes
+	if count == 0 then
+		return
+	end
+	endChain()
+	endStrike()
+	if owed ~= 0 then
+		lit = math.max(lit, owed)
+		owed = 0
+	end
+	dimmed = true
+	local span = math.min(lit, count - 1)
+	if instant or span <= 0 or UiMotion.isReduced() then
+		paintAll()
+		return
+	end
+	chain.running = true
+	chain.fresh = true
+	chain.clock = 0
+	chain.count = span
+	chain.heard = 0
+	chain.tickAt = 0
+end
+
+--[[ The fuse's spark: AccentBright, or Danger once the last thirty seconds have
+     started. WaveController calls this every frame with what it should be;
+     the colour is written only when that changes. It is the live spark, so it
+     rides the burn point with no help from here. ]]
+function WaveTubes.setFuse(hot: boolean)
+	if hot == fuseHot then
+		return
+	end
+	fuseHot = hot
+	local spark = liveSpark
+	if spark then
+		spark.BackgroundColor3 = if hot then COLOR.Danger else COLOR.AccentBright
+	end
 end
 
 --[[ The centre of pip `index`, in `space`'s reference pixels: where a spark

@@ -2179,6 +2179,32 @@ function SurvivorService:revive(player: Player, rescuer: Player?)
 	-- Fired last, once the record is fully consistent: a listener that reads
 	-- state off this player must not see it halfway between down and standing.
 	SurvivorService.revived:fire(player, rescuer)
+	-- And the two screens that credit it, after the signal for the same reason.
+	self:_announceRescue(player, rescuer)
+end
+
+--[[
+	Tells the two people in a rescue that it happened: the rescuer's screen
+	stamps SAVED over the name of whoever they got up, and the rescued one's
+	says who did it (LifelineController, through Remotes.Rescued).
+
+	Only for a rescue a PLAYER finished. revive() and defibrillate() are both
+	reached with nobody on the other end too — RoundService standing the downed
+	back up at a breather, a debug command — and a credit with no name on it is
+	not a credit. Only to those two, because no other screen draws it, and
+	never to somebody who has already left the server and has no screen at all.
+]]
+function SurvivorService:_announceRescue(player: Player, rescuer: Player?)
+	if typeof(rescuer) ~= "Instance" or not rescuer:IsA("Player") or rescuer == player then
+		return
+	end
+	local payload = { player = player, rescuer = rescuer }
+	if player.Parent == Players then
+		Remotes.Event.Rescued:FireClient(player, payload)
+	end
+	if rescuer.Parent == Players then
+		Remotes.Event.Rescued:FireClient(rescuer, payload)
+	end
 end
 
 --[[ Death. The body stays: it is a defib target, and a team that can see where
@@ -2343,8 +2369,12 @@ function SurvivorService:getPinnedBy(player: Player): Model?
 end
 
 --[[ Brings a dead survivor back on the spot, at DefibReviveHealth. A defib also
-     clears the incap ledger — it is the second chance the item exists to sell. ]]
-function SurvivorService:defibrillate(player: Player): boolean
+     clears the incap ledger — it is the second chance the item exists to sell.
+
+     `by` is the survivor whose defibrillator it was, so the rescue can be
+     credited to them (see _announceRescue). Optional: a defib nobody used — a
+     test, a scripted moment — brings the body back and credits nobody. ]]
+function SurvivorService:defibrillate(player: Player, by: Player?): boolean
 	local record = records[player]
 	if not record or record.state ~= STATE.Dead then
 		return false
@@ -2363,6 +2393,14 @@ function SurvivorService:defibrillate(player: Player): boolean
 	end
 	self:_releaseBody(player)
 	self:_respawn(player, cframe, S.DefibReviveHealth)
+	--[[ Credited only if the body really came back. _respawn still refuses
+	     somebody who asked to leave the match, and a credit for a defib that
+	     did not happen is the one kind of wrong a SAVED stamp must never be.
+	     _respawn stands the record up before it yields to LoadCharacter, so
+	     the state already says which way it went. ]]
+	if record.state ~= STATE.Dead then
+		self:_announceRescue(player, by)
+	end
 	return true
 end
 
@@ -2761,9 +2799,10 @@ function SurvivorService:_completeInteraction(record)
 			and inventory
 			and inventory:consumeSlot(player, Enums.Slot.Health, Enums.HealthItem.Defibrillator)
 		then
-			-- LoadCharacter yields; the heartbeat must not.
+			-- LoadCharacter yields; the heartbeat must not. `player` is whoever
+			-- held the paddles, and is who the rescue is credited to.
 			task.spawn(function()
-				self:defibrillate(targetPlayer)
+				self:defibrillate(targetPlayer, player)
 			end)
 		end
 	elseif kind == INTERACT.Rescue then

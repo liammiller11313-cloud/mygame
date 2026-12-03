@@ -29,6 +29,15 @@
 	It also owns no loop of its own. MainMenuController already runs exactly one
 	RenderStepped for the whole menu and drives this from inside it, for the same
 	reason Confetti and TitleFlicker do not connect to one either.
+
+	── AND THE LAST THREE SECONDS ──────────────────────────────────────────────
+	LAST TEN (UI/LastTen) counts the end of the clock out loud, and this chip is
+	where a player browsing the shop sees it happen. From three it wears a
+	hazard tape along its foot that crawls with the one under the menu's number,
+	its edge turns AccentBright, and its fill flashes PanelRaised on each tick.
+	It still decides none of that: LastTen hands it the second, whether this
+	frame ticked, and where the tape's crawl is, so the chip and the menu change
+	on the same edge and crawl in step.
 ]]
 
 local Players = game:GetService("Players")
@@ -38,31 +47,57 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local UITheme = require(Shared.Config.UITheme)
 
+local MENU = require(script.Parent.MainMenuLayout)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
+local TEN = UITheme.LastTen
 local TEXT = UITheme.TextSize
 
--- Matches the menu's own urgent threshold, because the two are the same clock.
-local URGENT = 10
+--[[ The menu's own urgent threshold, read from where the menu reads it rather
+     than kept as a second copy, because the two are the same clock. ]]
+local URGENT = MENU.COUNTDOWN_URGENT
 
 local CHIP_WIDTH = 190
 local CHIP_HEIGHT = 46
 local NUMBER_WIDTH = 52
 local TOP_MARGIN = 14
 
+--[[ The fill's flash on a final tick, from PanelRaised back to Panel, as a
+     ramp built once: a flash written every frame of its decay is a table
+     lookup rather than a new Color3. ]]
+local FLASH_STEPS = 8
+local FLASH_RAMP = table.freeze((function(): { Color3 }
+	local ramp = {}
+	for step = 0, FLASH_STEPS do
+		ramp[step + 1] = COLOR.Panel:Lerp(COLOR.PanelRaised, step / FLASH_STEPS)
+	end
+	return ramp
+end)())
+
 local LobbyClock = {}
 
 local gui: ScreenGui? = nil
 local number: TextLabel? = nil
 local caption: TextLabel? = nil
+local chip: Frame? = nil
+local edge: UIStroke? = nil
+local tape: Frame? = nil
+local tapeGradient: UIGradient? = nil
 
 local endsAt = 0
 local armed = false
 local shown = -1
+
+--[[ LAST TEN, as last drawn, so each property is written only when it moves:
+     the tape's crawl (nil while it is down), how much flash is left to decay,
+     and which step of the flash ramp is on the fill. ]]
+local crawlShown: number? = nil
+local flashLeft = 0
+local flashShown = 0
 
 --[[ Built on first use rather than at boot. A player who never opens the menu —
      one dropped straight into a round in progress — never pays for this. ]]
@@ -91,7 +126,14 @@ local function build()
 	frame.AnchorPoint = Vector2.new(0.5, 0)
 	frame.Position = UDim2.new(0.5, 0, 0, TOP_MARGIN)
 	frame.Size = UDim2.fromOffset(CHIP_WIDTH, CHIP_HEIGHT)
-	Widgets.stroke(frame, COLOR.Border, LAYOUT.BorderThickness)
+	local stroke = Widgets.stroke(frame, COLOR.Border, LAYOUT.BorderThickness)
+
+	--[[ LAST TEN's tape along the chip's foot, inside its edge. Built here,
+	     hidden, so the last three seconds make nothing: they only show it. ]]
+	local band = Widgets.hazardBand(frame, "Tape", TEN.ChipBand)
+	band.AnchorPoint = Vector2.new(0, 1)
+	band.Position = UDim2.fromScale(0, 1)
+	band.Visible = false
 
 	local big = Widgets.label(frame, "Number", FONT.Display, TEXT.Heading, COLOR.Accent)
 	big.AnchorPoint = Vector2.new(0, 0.5)
@@ -107,6 +149,72 @@ local function build()
 	line.Text = "UNTIL IT STARTS"
 
 	gui, number, caption = screen, big, line
+	chip, edge, tape = frame, stroke, band
+	tapeGradient = band:FindFirstChildWhichIsA("UIGradient")
+end
+
+--[[ The chip as it is outside the last three seconds: no tape, the house edge,
+     the plain fill. Written only where it is not already so. ]]
+local function restChip()
+	if crawlShown ~= nil then
+		crawlShown = nil
+		if tape then
+			tape.Visible = false
+		end
+		if tapeGradient then
+			tapeGradient.Offset = Vector2.zero
+		end
+		if edge then
+			edge.Color = COLOR.Border
+		end
+	end
+	flashLeft = 0
+	if flashShown ~= 0 then
+		flashShown = 0
+		if chip then
+			chip.BackgroundColor3 = FLASH_RAMP[1]
+		end
+	end
+end
+
+--[[ LAST TEN on the chip, for this frame. `crawl` is nil outside the last three
+     seconds, which puts the chip back as it was; inside them the tape is up and
+     crawling in step with the menu's, the edge is lit, and `flash` — a final
+     tick landing this frame — puts the fill at PanelRaised, decaying back to
+     Panel over the number's own punch. A flash is a colour, not a movement, so
+     Reduce Motion keeps it; LastTen has already stilled the crawl. ]]
+local function drawLastTen(dt: number, flash: boolean, crawl: number?)
+	if crawl == nil then
+		restChip()
+		return
+	end
+	if crawlShown == nil then
+		if tape then
+			tape.Visible = true
+		end
+		if edge then
+			edge.Color = COLOR.AccentBright
+		end
+	end
+	if crawlShown ~= crawl then
+		crawlShown = crawl
+		if tapeGradient then
+			tapeGradient.Offset = Vector2.new(crawl, 0)
+		end
+	end
+
+	if flash then
+		flashLeft = TEN.PunchDecay
+	elseif flashLeft > 0 then
+		flashLeft = math.max(flashLeft - dt, 0)
+	end
+	local step = math.floor(FLASH_STEPS * flashLeft / TEN.PunchDecay + 0.5)
+	if step ~= flashShown then
+		flashShown = step
+		if chip then
+			chip.BackgroundColor3 = FLASH_RAMP[step + 1]
+		end
+	end
 end
 
 --[[
@@ -124,6 +232,8 @@ function LobbyClock.set(stamp: number, running: boolean)
 		endsAt = 0
 		armed = false
 		shown = -1
+		-- So the next clock armed starts on a plain chip, not the last one's end.
+		restChip()
 		if gui then
 			gui.Enabled = false
 		end
@@ -139,21 +249,35 @@ function LobbyClock.set(stamp: number, running: boolean)
 	LobbyClock.update()
 end
 
---[[ Driven from the menu's own RenderStepped. Writes only when the whole number
-     moves, so this allocates a string once a second rather than sixty times. ]]
-function LobbyClock.update()
+--[[
+	Driven from the menu's own RenderStepped. Writes only when the whole number
+	moves, so this allocates a string once a second rather than sixty times.
+
+	UI/LastTen drives it, once a frame, with the second the menu's own number is
+	showing, so the two views change on one edge; set() calls it bare, and then
+	the chip works the second out from its own stamp. `flash` and `crawl` are
+	LAST TEN's — see drawLastTen.
+
+	Only LastTen's call touches the last three seconds. The server re-sends the
+	lobby state every time its own count of seconds moves, and every one of
+	those lands in set(): a bare call that put the chip back would take its tape
+	down and cut its flash short a beat after every tick.
+]]
+function LobbyClock.update(dt: number?, second: number?, flash: boolean?, crawl: number?)
 	if not armed or not number then
 		return
 	end
-	local whole = math.max(math.ceil(endsAt - Workspace:GetServerTimeNow()), 0)
-	if whole == shown then
-		return
+	local whole = second or math.max(math.ceil(endsAt - Workspace:GetServerTimeNow()), 0)
+	if whole ~= shown then
+		shown = whole
+		number.Text = string.format("%d", whole)
+		number.TextColor3 = if whole <= URGENT then COLOR.AccentBright else COLOR.Accent
+		if caption then
+			caption.Text = if whole <= URGENT then "STARTING" else "UNTIL IT STARTS"
+		end
 	end
-	shown = whole
-	number.Text = string.format("%d", whole)
-	number.TextColor3 = if whole <= URGENT then COLOR.AccentBright else COLOR.Accent
-	if caption then
-		caption.Text = if whole <= URGENT then "STARTING" else "UNTIL IT STARTS"
+	if second ~= nil then
+		drawLastTen(dt or 0, flash == true, crawl)
 	end
 end
 
@@ -168,9 +292,13 @@ function LobbyClock.destroy()
 		gui:Destroy()
 	end
 	gui, number, caption = nil, nil, nil
+	chip, edge, tape, tapeGradient = nil, nil, nil, nil
 	endsAt = 0
 	armed = false
 	shown = -1
+	crawlShown = nil
+	flashLeft = 0
+	flashShown = 0
 end
 
 return LobbyClock

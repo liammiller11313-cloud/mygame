@@ -46,10 +46,12 @@
 	    on-edge. Then the name types on, the fill floods up to the health, and
 	    the count rolls up beside it. If the boss card holds the strip (Stage's
 	    Top lane, which on a phone also covers the poster and the countdown),
-	    or is queued for it, the bar claims its slot and waits there dark —
-	    for at most UITheme.BossBreak.IntroMaxWait. When the card leaves, the
-	    bar lights in the same place. The two never call each other; Stage is
-	    the only thing they share.
+	    or is queued for it, or the Last Light lockup holds the screen, the
+	    bar claims its slot and waits there dark — under a card that is up
+	    for at most UITheme.BossBreak.IntroMaxWait, and never longer than
+	    INTRO_HOLD_LIMIT in all. When the card leaves, the bar lights in the
+	    same place. The two never call each other; Stage is the only thing
+	    they share.
 	  * A HIT LEAVES A TRAIL. The slice a hit took stays on the bar for half a
 	    second as a pale chunk, then slides away (UiMotion.Trail). It flashes
 	    white only when a hit lands after a quiet gap, so a team on full auto
@@ -68,8 +70,10 @@
 	    slices fly on over it.
 
 	follow() is the only thing that shows the bar, hides it or claims its slot.
-	The one exception is the hold after a kill, which the frame loop releases
-	when it runs out. No other module writes the bar.
+	The exceptions are the hold after a kill, which the frame loop releases
+	when it runs out, and the main menu and the takeover cards (setVisible,
+	setCinematic), which take the bar, its slot and its shards off the screen
+	and give them back lit. No other module writes the bar.
 
 	REDUCE MOTION keeps the information and drops the movement. The trail, the
 	edge, the notch flash and every sound stay. There are no shards, no jolt and
@@ -107,6 +111,8 @@ local LAYOUT = UITheme.Layout
 local TEXT = UITheme.TextSize
 local BREAK = UITheme.BossBreak
 local FEEL = UITheme.Feel
+local MARQUEE = UITheme.Marquee
+local MOMENT = UITheme.Moment
 local UI = AudioConfig.UI
 local IA = Attributes.Infected
 
@@ -174,6 +180,16 @@ local INTRO_FULL = 0.99
      wait. ]]
 local INTRO_MIN_WAIT = 0.1
 
+--[[ The longest a new bar ever sits dark, from the frame it found its boss,
+     whatever the strip's queue is doing. The wait starts over while the Last
+     Light lockup holds the screen and while a card is queued behind a poster
+     or the lockup (see stepIntro), so IntroMaxWait alone no longer bounds it.
+     A queued card is dropped at Marquee.MaxWait, and IntroMaxWait is the most
+     a card that is UP may hold the bar dark: together they are the ceiling.
+     The finale — the 2.5 s lockup, then a Harbinger's 2.35 s card — is lit
+     well inside it. ]]
+local INTRO_HOLD_LIMIT = MARQUEE.MaxWait + BREAK.IntroMaxWait
+
 --[[ Reduce Motion's kill: no flash, no shards and no strike-through. The bar
      fades over this long and then gives back its slot. ]]
 local REDUCED_KILL_FADE = 0.3
@@ -196,6 +212,9 @@ local folderTrove = Trove.new()
 local targetTrove = Trove.new()
 
 local gui: ScreenGui
+--[[ FL_BossBreak, the shards' layer: kept so a menu or a takeover card can
+     take it off the screen with the bar. ]]
+local breakGui: ScreenGui? = nil
 local block: Frame
 local nameLabel: TextLabel
 local countLabel: TextLabel
@@ -226,6 +245,11 @@ local state = {
 	notchBase = 1,
 	top = 0, -- the block's resting y: TopStack.top("Boss") when last claimed
 	jolt = 0, -- the block's x offset from there, as last written
+	--[[ Whether the bar may be on screen at all: false under the main menu
+	     (setVisible, from MainMenuController's pushSuppression) and under
+	     OverlayController's takeover cards (setCinematic). ]]
+	visible = true,
+	cinematic = false,
 }
 
 --[[ What each animated property was last set to, so that a frame where nothing
@@ -251,7 +275,11 @@ local drawn = {
      its own colour. "none" when no intro is running. ]]
 local intro = {
 	phase = "none",
-	since = 0, -- os.clock() when follow() began it, for IntroMaxWait
+	began = 0, -- os.clock() when follow() began it, for INTRO_HOLD_LIMIT
+	--[[ When the wait for the strip last started over, for IntroMaxWait: when
+	     follow() began it, or the last frame the Last Light lockup held the
+	     screen or a card was queued behind a moment on the Focus band. ]]
+	since = 0,
 	age = 0, -- seconds since the strike began
 	litAt = 0, -- `age` when the strike finished and the flood began
 	heard = 0, -- on-edges already ticked
@@ -518,12 +546,27 @@ local function restingColor(model: Model, now: number): Color3
 	return accentFor(model)
 end
 
+--[[ Whether the bar is allowed on screen: not under the main menu, and not
+     under a takeover card. Asked wherever the bar would light, claim its
+     slot, throw shards or make a sound — none of which a player can see or
+     place while one of those is up. ]]
+local function shown(): boolean
+	return state.visible and not state.cinematic
+end
+
 --[[ The bar on screen with its slot claimed, and the bar gone with its slot
      given back. follow() calls both. The hold after a kill calls
-     releaseSlot, from the frame loop, when the hold runs out. Nothing else in
-     the game shows this bar, hides it or indents the strip for it. ]]
+     releaseSlot, from the frame loop, when the hold runs out, and applyShown
+     calls them for the menu and the takeover cards. Nothing else in the game
+     shows this bar, hides it or indents the strip for it. ]]
 local function claimSlot()
 	reposition()
+	--[[ Hidden, it claims neither: no layer, and no slot for the strip below
+	     to keep empty for a bar nobody can see. applyShown claims both the
+	     moment it may show again. ]]
+	if not shown() then
+		return
+	end
 	if not gui.Enabled then
 		gui.Enabled = true
 	end
@@ -645,6 +688,7 @@ end
      once the Top lane is free. ]]
 local function beginIntro(now: number)
 	intro.phase = "wait"
+	intro.began = now
 	intro.since = now
 	intro.age = 0
 	intro.heard = 0
@@ -664,6 +708,10 @@ end
      `accent`. The coordinates are BossBreak's: x from the centre of the screen,
      where the bar hangs, and y from the top. ]]
 local function shatterBar(accent: Color3, count: number)
+	-- Nothing flies over a menu or a takeover card: the slices would land on the HUD after it.
+	if not shown() then
+		return
+	end
 	BossBreak.shatter(
 		state.jolt - BAR_WIDTH / 2,
 		state.top + BLOCK_HEIGHT - BAR_HEIGHT,
@@ -685,6 +733,11 @@ local function breakBar(previous: Model, replacement: Model?, now: number)
 	local count = Device.pick(KILL_SHARDS, BREAK.KillShards)
 	if replacement then
 		shatterBar(accent, count)
+		return
+	end
+	--[[ A kill nobody can see holds no slot and breaks nothing: follow() gives
+	     the slot straight back, the way a despawn does. ]]
+	if not shown() then
 		return
 	end
 
@@ -852,8 +905,9 @@ local function follow(model: Model?)
 
 	--[[ A boss that has just arrived gets the strike-on. A re-target, a return
 	     to a damaged boss, or a boss arriving during a hold snaps on as it
-	     always did. ]]
-	if previous == nil and not holding and state.fraction >= INTRO_FULL then
+	     always did — and so does one found while the bar is hidden, since a
+	     strike-on nobody can see would still be heard ticking. ]]
+	if previous == nil and not holding and state.fraction >= INTRO_FULL and shown() then
 		beginIntro(now)
 	else
 		paint(1, 1, 1, 1)
@@ -902,6 +956,11 @@ end
      chips and jolts the block too; that jolt needs screen shake, which
      UiMotion.Shake asks about itself. ]]
 local function crack(index: number, notch: number, model: Model, now: number)
+	--[[ Hidden, the quarter still goes — stepBar has moved notchBase past it,
+	     so it never cracks late — but nothing flies, punches or sounds. ]]
+	if not shown() then
+		return
+	end
 	fx.notchUntil[index] = now + BREAK.NotchFlash
 	local enrage = notch <= NEARLY_DEAD
 	crackColors[2] = accentFor(model)
@@ -928,14 +987,38 @@ local function stepIntro(dt: number, now: number, model: Model)
 	state.shown = state.fraction
 
 	if intro.phase == "wait" then
-		local waited = now - intro.since
 		--[[ Dark while the card holds the strip, and while one is still queued
 		     for it (Stage.pending): a card waiting out a wave poster leaves the
 		     strip free, and a bar that lit then would be covered a moment later
-		     by the card it was meant to take over from. ]]
+		     by the card it was meant to take over from.
+
+		     The Last Light lockup holds it dark as well (Stage.goingAt Focus at
+		     LastLight priority). It takes the middle of the screen for 2.5 s on
+		     the very frame the finale's boss spawns, with LIGHT and the pips
+		     striking on under it, and a fourth tube ticking in the top strip
+		     would be the same sample talking over the logo.
+
+		     IntroMaxWait is how long the bar sits dark under a card that is UP.
+		     The lockup, and a card queued behind a moment on the Focus band — a
+		     poster, the cleared card, the lockup — have not used any of it, so
+		     they start the wait over: those moments end, and the card goes up
+		     the moment they do. A card queued behind the countdown does not. On
+		     a phone the countdown is the same band, it has no end, and the card
+		     is simply dropped at Marquee.MaxWait, so the bar waits it out under
+		     the old cap rather than for the card's whole MaxWait and then the
+		     cap again. With nothing queued the timing is exactly what it always
+		     was, and INTRO_HOLD_LIMIT is the ceiling, so no queue can keep the
+		     bar dark for good. ]]
+		local lockup = Stage.goingAt("Focus", MOMENT.Priority.LastLight)
+		local queued = lockup or (Stage.pending("Top") and Stage.goingAt("Focus", MOMENT.Priority.Wave))
+		if queued then
+			intro.since = now
+		end
+		local waited = now - intro.since
 		if
-			waited < BREAK.IntroMaxWait
-			and (waited < INTRO_MIN_WAIT or Stage.busy("Top") or Stage.pending("Top"))
+			now - intro.began < INTRO_HOLD_LIMIT
+			and waited < BREAK.IntroMaxWait
+			and (queued or waited < INTRO_MIN_WAIT or Stage.busy("Top") or Stage.pending("Top"))
 		then
 			return
 		end
@@ -1236,6 +1319,71 @@ local function build()
 	edgeFrame.Parent = block
 end
 
+-- ── showing and hiding ──────────────────────────────────────────────────────
+
+--[[
+	Takes the bar off the screen, or puts it back, for setVisible and
+	setCinematic.
+
+	Off: whatever is moving ends where it was going — an intro ends lit, the
+	hold after a kill lets go without breaking, the shards in the air go, and
+	the jolt and the count's punch settle — and then the bar's layer, the
+	shards' layer and the slot all go, so nothing in the strip below keeps a
+	gap for a bar nobody can see. The boss is still followed underneath and
+	the fill keeps chasing its health, so the bar that comes back is the true
+	one.
+
+	On: the shards' layer comes back, and the bar and its slot with it if there
+	is a boss to show — at once and lit. A strike-on is an arrival, and a menu
+	closing is not one.
+]]
+local function applyShown()
+	if not gui then
+		return
+	end
+	local on = shown()
+	local shards = breakGui
+	if shards and shards.Enabled ~= on then
+		shards.Enabled = on
+	end
+	if on then
+		if state.model then
+			claimSlot()
+		end
+		return
+	end
+	finishIntro()
+	if outro.active then
+		outro.shattered = true
+		endOutro()
+	end
+	BossBreak.clear()
+	jolt:settle()
+	if state.jolt ~= 0 then
+		state.jolt = 0
+		placeBlock()
+	end
+	countPunch:settle()
+	releaseSlot()
+end
+
+--[[ False while the main menu is up (MainMenuController's pushSuppression).
+     The menu's layer covers the HUD's already; the bar goes as well so that
+     nothing is left half-finished under it — a strike-on ticking, slices in
+     the air, a kill still holding the strip — and so the strip's slot is
+     given back while there is nobody to read it. ]]
+function BossBarController:setVisible(value: boolean)
+	state.visible = value ~= false
+	applyShown()
+end
+
+--[[ True while OverlayController shows a takeover card. Everything in flight
+     ends on this frame rather than under the card, the same as for the menu. ]]
+function BossBarController:setCinematic(value: boolean)
+	state.cinematic = value == true
+	applyShown()
+end
+
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 function BossBarController:init()
@@ -1243,7 +1391,11 @@ function BossBarController:init()
 	--[[ After build(), so FL_BossBreak is created after FL_BossBar. Same
 	     DisplayOrder, later ScreenGui: the shards draw over the bar they came
 	     out of, and under the wave poster. ]]
-	trove:add(BossBreak.build(player:WaitForChild("PlayerGui")))
+	local shards = BossBreak.build(player:WaitForChild("PlayerGui"))
+	breakGui = shards
+	trove:add(shards)
+	-- A menu or a card that arrived before init: start hidden with it.
+	applyShown()
 end
 
 function BossBarController:start()

@@ -22,6 +22,13 @@
 	somebody out of the red — while the permanent segment's LENGTH stays honest
 	about what is really there.
 
+	What a panel does when that health MOVES is BarFx's (BLEED BARS): the chunk
+	a hit leaves under the fill, the border and stripe flashes, the jolt when a
+	teammate goes down and UP on a revive. The panel code here keeps the truth
+	in the panel and records what it meant to show — basePosition, stripeRest,
+	statusText and statusColor — so that BarFx can put it back when an effect
+	ends. Nothing in this file animates a panel's chrome.
+
 	── WHERE THE DATA COMES FROM ───────────────────────────────────────────────
 	Attributes and their changed signals, with one exception. Nothing here polls
 	a value, and nothing here asks a service for state it could read off a
@@ -76,6 +83,7 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
+local BarFx = require(script.Parent.BarFx)
 local Glyph = require(script.Parent.Glyph)
 local KillRun = require(script.Parent.KillRun)
 local ScaleLayer = require(script.Parent.ScaleLayer)
@@ -485,7 +493,7 @@ local function createPanel(target: Player)
 		slash.Rotation = DEAD_X_ANGLE * sign
 	end
 
-	return {
+	local record = {
 		player = target,
 		index = index,
 		identity = identity,
@@ -509,7 +517,20 @@ local function createPanel(target: Player)
 		reviveCurrent = 0,
 		pulsing = false,
 		state = STATE.Spectating,
+
+		--[[ What relayout and refreshPanel last MEANT the panel to show, kept
+		     beside each of their writes. BarFx draws on top of these and ends
+		     every effect back on them: a jolt on basePosition, a stripe flash
+		     on stripeRest, UP on the status refreshPanel would have written. ]]
+		basePosition = frame.Position,
+		stripeRest = identity,
+		statusText = "",
+		statusColor = COLOR.TextSecondary,
 	}
+	--[[ BLEED BARS. The chunk, the shine and the panel's punch scale are built
+	     here, with the panel, so that a hit never creates anything. ]]
+	BarFx.attach(record)
+	return record
 end
 
 --[[ The local player's panel sits at the bottom of the stack and every teammate
@@ -561,7 +582,8 @@ local function relayout()
 			local greyed = Attributes.get(record.player, PA.IsBlackAndWhite, false) == true
 				or record.state == STATE.Dead
 				or record.state == STATE.Spectating
-			record.stripe.BackgroundColor3 = if greyed then desaturate(record.identity) else record.identity
+			record.stripeRest = if greyed then desaturate(record.identity) else record.identity
+			record.stripe.BackgroundColor3 = record.stripeRest
 			table.insert(order, record)
 		end
 	end
@@ -574,9 +596,13 @@ local function relayout()
 
 	-- Positions are anchored to the holder's BOTTOM edge, so the stack grows
 	-- upward as teammates join and nothing below the local player ever moves.
+	--[[ Kept as well as written. BarFx's jolt is an offset from this slot, so a
+	     relayout in the middle of one moves the jolt with the slot instead of
+	     leaving the panel parked beside it when the jolt ends. ]]
 	local step = LAYOUT.SurvivorPanelHeight + LAYOUT.SurvivorPanelGap
 	for row, record in order do
-		record.frame.Position = UDim2.new(0, 0, 1, -(#order - row) * step)
+		record.basePosition = UDim2.new(0, 0, 1, -(#order - row) * step)
+		record.frame.Position = record.basePosition
 	end
 end
 
@@ -628,9 +654,8 @@ local function refreshPanel(record)
 		record.perm.BackgroundColor3 = UITheme.getHealthColor(totalFraction)
 	end
 
-	record.stripe.BackgroundColor3 = if blackAndWhite or dead
-		then desaturate(record.identity)
-		else record.identity
+	record.stripeRest = if blackAndWhite or dead then desaturate(record.identity) else record.identity
+	record.stripe.BackgroundColor3 = record.stripeRest
 	record.name.TextColor3 = if dead
 		then COLOR.TextDim
 		elseif blackAndWhite then COLOR.TextSecondary
@@ -640,8 +665,15 @@ local function refreshPanel(record)
 	record.pulsing = incapacitated
 
 	local text, color = statusFor(record)
+	record.statusText = text
+	record.statusColor = color
 	record.status.Text = text
 	record.status.TextColor3 = color
+
+	--[[ Last, once everything above is written. BarFx only records here — the
+	     new total and the state — and classifies once a frame, because a hit
+	     that drains pills first arrives as two attributes and two calls. ]]
+	BarFx.note(record, health + temp)
 end
 
 local function watchPanel(record)
@@ -1560,6 +1592,9 @@ local function update(dt: number)
 		elseif record.status.TextTransparency ~= 0 then
 			record.status.TextTransparency = 0
 		end
+
+		-- BLEED BARS: the frame's hit or heal, a teammate down, a revive.
+		BarFx.step(record, dt, now)
 	end
 
 	if state.reloading then

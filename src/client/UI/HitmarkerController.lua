@@ -29,6 +29,27 @@
 	pitch, which is why the kill branch of mark() asks KillRun for the pitch
 	before it plays anything.
 
+	── CRIT & CONFIRM ──────────────────────────────────────────────────────────
+	The damage numbers say what KIND of hit it was, not only how much.
+
+	  * A headshot's number is the headshot gold, whatever it hit — and for a
+	    Common that is ALL it gets: the same Body size, the same life, the same
+	    drift, no pop. Commons die three hundred times a round and the numbers
+	    are on by default, so the floor stays flat here as everywhere.
+	  * A number that earned weight — a special's kill, a boss's hit — is drawn
+	    Large and pops.
+	  * A boss gets ONE number. Fifty rounds into a Tank used to scatter fifty
+	    numbers across the pool, which said nothing anybody could read and
+	    evicted every Common's number on the way. Its hits now add up on a label
+	    of their own that rides just above the latest hit point and lets go into
+	    the ordinary drift once the shooting stops. A Common shot in the middle
+	    of that still gets its own number from the pool.
+
+	A special's kill also gets a diamond out of the crosshair and its name,
+	crossed out — UI/KillConfirm, built into this layer and stepped from this
+	loop like the run. The crosshair flashes the gold for a headshot kill too
+	(CrosshairController.flash), so one kill is one colour everywhere it shows.
+
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	Every instance is built once at init and recycled. One RenderStepped, no
 	allocation per hit, no tweens.
@@ -49,11 +70,14 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 
+local KillConfirm = require(script.Parent.KillConfirm)
 local KillRun = require(script.Parent.KillRun)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 
 local COLOR = UITheme.Color
+local CONFIRM = UITheme.KillConfirm
 local FONT = UITheme.Font
 local KILL = UITheme.KillFeedback
 local HITSTOP = GoreConfig.HitStop
@@ -73,6 +97,26 @@ local NUMBER_POOL = 8
 local NUMBER_LIFETIME = 0.85
 local NUMBER_DRIFT = 34 -- pixels travelled upward over that lifetime
 local NUMBER_SPREAD = 26 -- pixels of scatter, so two numbers never sit exactly on each other
+--[[ Every pooled number is sized for the biggest thing it can be asked to show:
+     a heavy number at TextSize.Large, five digits and a comma. The box is
+     transparent, so it costs nothing when the number in it is a Common's
+     "12". ]]
+local NUMBER_WIDTH = 110
+local NUMBER_HEIGHT = 26
+local NUMBER_STROKE = 0.4
+
+--[[ How far above its hit point the boss stack rides, which is how far a
+     number has drifted by the end of its life.
+
+     Not ON the hit point, which is where the stack's own spec would put it
+     and where every other number starts. Those leave at once; the stack does
+     not. It stays for as long as somebody is shooting the boss, and a gun's
+     hit point is the reticle, so a stack on the hit point is a number parked
+     over the crosshair for the whole of a Tank fight. Above it, it still
+     follows every hit and the reticle stays clear. ]]
+local STACK_LIFT = NUMBER_DRIFT
+-- The stack's chase stops writing its Position once it is this close.
+local STACK_EPSILON = 0.25
 
 --[[ Where the kill cue sits inside its own pitch band while THE RUN ladders it:
      the middle. The band's random spread is wider than one step of the ladder,
@@ -101,6 +145,46 @@ local state = {
 	damageNumbers = true,
 	lastNumber = nil :: any,
 	lastNumberAt = 0,
+	--[[ Two owners of the layer's Enabled, each with a flag of its own: the
+	     main menu (setVisible) and OverlayController's takeover cards
+	     (setCinematic). The layer shows only while neither is up. ]]
+	visible = true,
+	cinematic = false,
+}
+
+--[[
+	The boss stack: one label of its own, so a boss's hits neither scatter
+	across the pool nor ever become state.lastNumber — which is what keeps a
+	Common's hit from being added to a Tank's running total, or the other way
+	round.
+
+	It adds while each hit lands within BossStackWindow of the last, chasing
+	the newest hit point (less STACK_LIFT) at BossStackChase a second, so it
+	follows the shooting without jittering between pellets. When the window
+	passes with no hit it LETS GO: what it was showing is handed to a pool
+	label at the spot it reached, which takes it through the same drift and
+	fade as any other number, and this label is free for the next burst at
+	once. A pump shotgun's next shell does not have to wait for the last
+	one's number to finish leaving.
+
+	`kick` and `kickTime` are the pop its hits asked for since the last frame;
+	see wantPop.
+]]
+local stack = {
+	label = nil :: any,
+	punch = nil :: any,
+	active = false,
+	total = 0,
+	lastHitAt = 0,
+	-- Where it is, where it is heading, and where it was last drawn.
+	x = 0,
+	y = 0,
+	targetX = 0,
+	targetY = 0,
+	shownX = 0,
+	shownY = 0,
+	kick = 0,
+	kickTime = 0,
 }
 
 -- ── construction ────────────────────────────────────────────────────────────
@@ -166,29 +250,62 @@ local function buildMark(name: string, size: number, color: Color3, rotation: nu
 	}
 end
 
+--[[ One damage-number label, centred on its position so a pop swells it in
+     place. The UIScale is the pop's, and UiMotion.Punch is the only thing
+     that writes it. ]]
+local function newNumberLabel(name: string): (TextLabel, UIScale)
+	local label = Instance.new("TextLabel")
+	label.Name = name
+	label.AnchorPoint = Vector2.new(0.5, 0.5)
+	label.BackgroundTransparency = 1
+	label.Font = FONT.Numeric
+	label.TextSize = TEXT.Body
+	label.TextColor3 = COLOR.TextPrimary
+	label.TextStrokeTransparency = NUMBER_STROKE
+	label.TextStrokeColor3 = COLOR.Background
+	label.Size = UDim2.fromOffset(NUMBER_WIDTH, NUMBER_HEIGHT)
+	label.Visible = false
+	label.Text = ""
+	label.Parent = root
+
+	local scale = Instance.new("UIScale")
+	scale.Parent = label
+	return label, scale
+end
+
 local function buildNumbers()
 	for index = 1, NUMBER_POOL do
-		local label = Instance.new("TextLabel")
-		label.Name = "Damage" .. index
-		label.AnchorPoint = Vector2.new(0.5, 0.5)
-		label.BackgroundTransparency = 1
-		label.Font = FONT.Numeric
-		label.TextSize = TEXT.Body
-		label.TextColor3 = COLOR.TextPrimary
-		label.TextStrokeTransparency = 0.4
-		label.TextStrokeColor3 = COLOR.Background
-		label.Size = UDim2.fromOffset(90, 20)
-		label.Visible = false
-		label.Text = ""
-		label.Parent = root
+		local label, scale = newNumberLabel("Damage" .. index)
 		numbers[index] = {
 			label = label,
+			punch = UiMotion.Punch.new(scale),
 			elapsed = math.huge,
 			total = 0,
 			originX = 0,
 			originY = 0,
+			--[[ What the number's hits have earned: Large and a pop for weight,
+			     and its colour — the gold if any of them was a headshot. ]]
+			heavy = false,
+			color = COLOR.TextPrimary,
+			-- What the label is showing, so each is written only when it changes.
+			shownSize = TEXT.Body,
+			shownColor = COLOR.TextPrimary,
+			-- The pop asked for since the last frame; see wantPop.
+			kick = 0,
+			kickTime = 0,
 		}
 	end
+
+	--[[ The boss stack's own label, built last so it draws over the pool: it
+	     is the one number on screen that is still counting. Always Large, and
+	     always the accent, which is this HUD's "read this first" colour: it
+	     cannot be mistaken for a body hit's white or a headshot's gold, and it
+	     is not the red that means something is hurting YOU. ]]
+	local label, scale = newNumberLabel("BossStack")
+	label.TextSize = TEXT.Large
+	label.TextColor3 = COLOR.Accent
+	stack.label = label
+	stack.punch = UiMotion.Punch.new(scale)
 end
 
 local function build()
@@ -202,6 +319,12 @@ local function build()
 	trove:add(gui)
 
 	root = ScaleLayer.new(gui, "Scaled")
+
+	--[[ CRIT & CONFIRM's diamonds and kill tags. First, so the diamonds draw
+	     under the marks: the X is the fact and the ring is its echo. The tags
+	     sit on a ZIndex of their own above everything on this layer, because
+	     a name is the one thing here that has to be read. See KillConfirm. ]]
+	KillConfirm.build(root)
 
 	marks.Hit = buildMark("Hit", MARK.Size, MARK.NormalColor, 0)
 	marks.Headshot = buildMark("Headshot", MARK.HeadshotSize, MARK.HeadshotColor, 0)
@@ -299,32 +422,242 @@ local function screenPointFor(position: Vector3?): (number, number)
 	return viewport.X * 0.5 / factor, viewport.Y * 0.5 / factor
 end
 
-local function pushNumber(damage: number, position: Vector3?)
+-- ── damage numbers ──────────────────────────────────────────────────────────
+
+--[[ A damage figure as text, thousands grouped. A boss stack runs to four and
+     five digits, and "12450" has to be counted where "12,450" is read. ]]
+local function digits(value: number): string
+	local text = tostring(math.floor(value + 0.5))
+	if #text <= 3 then
+		return text
+	end
+	local count = 1
+	while count > 0 do
+		text, count = string.gsub(text, "^(%-?%d+)(%d%d%d)", "%1,%2")
+	end
+	return text
+end
+
+--[[ Writes the size and colour a pooled number's hits have earned, each only
+     when it changed. ]]
+local function styleNumber(entry: any)
+	local size = if entry.heavy then TEXT.Large else TEXT.Body
+	if entry.shownSize ~= size then
+		entry.shownSize = size
+		entry.label.TextSize = size
+	end
+	if entry.shownColor ~= entry.color then
+		entry.shownColor = entry.color
+		entry.label.TextColor3 = entry.color
+	end
+end
+
+--[[
+	Asks for a pop on a number (a pool entry or the stack), keeping the
+	strongest any hit has asked for since the last frame; update lands it.
+
+	Not kicked here, because here is a remote handler, and a frame's
+	RenderStepped always runs between a remote and the next draw. A pop kicked
+	now would be stepped once before anyone saw it — at 60 fps that is a third
+	of a 0.06 s pop gone, and the 1.4 never on screen. Landed by update after
+	the punches already moving have stepped, it is drawn at its full peak on
+	the frame it belongs to. Ten pellets in one frame are one pop, the
+	strongest, rather than ten restarts. (THE RUN lands its punches the same
+	way, for the same reason; see KillRun.)
+]]
+local function wantPop(holder: any, peak: number, seconds: number)
+	if peak > holder.kick or (peak == holder.kick and seconds > holder.kickTime) then
+		holder.kick = peak
+		holder.kickTime = seconds
+	end
+end
+
+-- Advances a number's pop, then lands the one asked for since the last frame.
+local function stepPop(holder: any, dt: number)
+	holder.punch:step(dt)
+	if holder.kick > 0 then
+		holder.punch:kick(holder.kick, holder.kickTime)
+		holder.kick = 0
+		holder.kickTime = 0
+	end
+end
+
+--[[ The next pool label, round the ring: the oldest, which is the number a
+     player has finished reading. It is never left as the burst a later hit
+     could add itself to; the caller decides whether it becomes one. ]]
+local function takeNumber(): any
+	local entry = numbers[numberCursor]
+	numberCursor = (numberCursor % NUMBER_POOL) + 1
+	if state.lastNumber == entry then
+		state.lastNumber = nil
+	end
+	entry.kick = 0
+	entry.kickTime = 0
+	entry.punch:settle()
+	return entry
+end
+
+--[[ The stack lets go: what it shows is handed to a pool label at the spot it
+     reached, which drifts and fades it like any other number, and the stack's
+     own label is free for the next burst on this frame. ]]
+local function releaseStack()
+	stack.active = false
+	stack.kick = 0
+	stack.kickTime = 0
+	stack.punch:settle()
+	stack.label.Visible = false
+
+	local entry = takeNumber()
+	entry.total = stack.total
+	entry.elapsed = 0
+	entry.originX = stack.x
+	entry.originY = stack.y
+	entry.heavy = true
+	entry.color = COLOR.Accent
+	entry.label.Text = stack.label.Text
+	styleNumber(entry)
+	entry.label.Visible = true
+end
+
+--[[ The stack off at once, with nothing handed on: damage numbers switched
+     off, the round over, a takeover card. ]]
+local function dropStack()
+	stack.active = false
+	stack.kick = 0
+	stack.kickTime = 0
+	if stack.punch then
+		stack.punch:settle()
+	end
+	if stack.label then
+		stack.label.Visible = false
+	end
+end
+
+--[[ A hit on a boss. Adds to the stack if the last hit was inside the window
+     — opening a new one otherwise — and points it at this hit. A stack opens
+     with the heavy pop and re-punches more gently on every hit after that;
+     the kill that finishes the boss pops at full strength again. ]]
+local function pushBossHit(damage: number, position: Vector3?, heavy: boolean, now: number)
+	local x, y = screenPointFor(position)
+	y -= STACK_LIFT
+
+	if stack.active and now - stack.lastHitAt > CONFIRM.BossStackWindow then
+		-- Over, and the frame loop has not got round to saying so yet.
+		releaseStack()
+	end
+	if stack.active then
+		stack.total += damage
+		wantPop(stack, CONFIRM.BossPunch, CONFIRM.BossPunchTime)
+	else
+		stack.active = true
+		stack.total = damage
+		stack.x, stack.y = x, y
+		stack.shownX, stack.shownY = x, y
+		stack.label.Position = UDim2.fromOffset(x, y)
+		stack.label.Visible = true
+		wantPop(stack, CONFIRM.HeavyPop, CONFIRM.HeavyPopTime)
+	end
+	if heavy then
+		wantPop(stack, CONFIRM.HeavyPop, CONFIRM.HeavyPopTime)
+	end
+	stack.targetX, stack.targetY = x, y
+	stack.lastHitAt = now
+	stack.label.Text = digits(stack.total)
+end
+
+--[[ The stack's frame: let go once the window has passed, otherwise pop and
+     chase. The chase is the HUD's own exponential approach, written only once
+     it has moved a visible amount. Under Reduce Motion the stack stays where
+     it opened — still counting, still the accent, just not travelling. ]]
+local function stepStack(dt: number, now: number)
+	if not stack.active then
+		return
+	end
+	if now - stack.lastHitAt > CONFIRM.BossStackWindow then
+		releaseStack()
+		return
+	end
+	stepPop(stack, dt)
+	if UiMotion.isReduced() then
+		return
+	end
+	local follow = math.min(dt * CONFIRM.BossStackChase, 1)
+	stack.x += (stack.targetX - stack.x) * follow
+	stack.y += (stack.targetY - stack.y) * follow
+	if
+		math.abs(stack.x - stack.shownX) > STACK_EPSILON
+		or math.abs(stack.y - stack.shownY) > STACK_EPSILON
+	then
+		stack.shownX, stack.shownY = stack.x, stack.y
+		stack.label.Position = UDim2.fromOffset(stack.x, stack.y)
+	end
+end
+
+--[[
+	A damage number for one hit.
+
+	`isHeadshot` makes it the headshot gold. `heavy` — a kill KillFeedback
+	weighs above zero — makes it Large, and pops it HeavyPop over HeavyPopTime.
+	`isBoss` sends it to the stack instead of the pool.
+
+	A hit that lands inside AGGREGATE_WINDOW of the last joins that number, and
+	can only RAISE it: a headshot pellet turns the burst gold, a kill in it
+	makes it heavy. Never the other way, so the pellet that missed the head
+	does not take the gold back off the one that found it.
+]]
+local function pushNumber(
+	damage: number,
+	position: Vector3?,
+	isHeadshot: boolean,
+	isBoss: boolean,
+	heavy: boolean
+)
 	if not state.damageNumbers or damage <= 0 then
 		return
 	end
 
 	local now = os.clock()
+	if isBoss then
+		pushBossHit(damage, position, heavy, now)
+		return
+	end
+
 	local recent = state.lastNumber
 	if recent and now - state.lastNumberAt < AGGREGATE_WINDOW and recent.elapsed < NUMBER_LIFETIME then
-		-- Same burst: add to the number already on screen and re-punch it.
+		-- Same burst: add to the number already on screen.
 		recent.total += damage
 		recent.elapsed = 0
-		recent.label.Text = tostring(math.floor(recent.total + 0.5))
+		recent.label.Text = digits(recent.total)
+		if isHeadshot then
+			recent.color = MARK.HeadshotKillColor
+		end
+		if heavy then
+			recent.heavy = true
+			wantPop(recent, CONFIRM.HeavyPop, CONFIRM.HeavyPopTime)
+		end
+		styleNumber(recent)
 		state.lastNumberAt = now
 		return
 	end
 
-	local entry = numbers[numberCursor]
-	numberCursor = (numberCursor % NUMBER_POOL) + 1
-
+	local entry = takeNumber()
 	local x, y = screenPointFor(position)
 	entry.total = damage
 	entry.elapsed = 0
 	entry.originX = x + random:NextNumber(-NUMBER_SPREAD, NUMBER_SPREAD)
 	entry.originY = y + random:NextNumber(-NUMBER_SPREAD * 0.5, NUMBER_SPREAD * 0.5)
-	entry.label.Text = tostring(math.floor(damage + 0.5))
-	entry.label.TextColor3 = COLOR.TextPrimary
+	entry.label.Text = digits(damage)
+	--[[ The gold is HeadshotKillColor, the kill X's and the crosshair's gold
+	     for a headshot kill, rather than the lighter HeadshotColor of the
+	     non-lethal headshot mark. A Common's head hit is always lethal
+	     (headshotAlwaysKills), so this is the colour nearly every gold number
+	     in the game appears next to. ]]
+	entry.color = if isHeadshot then MARK.HeadshotKillColor else COLOR.TextPrimary
+	entry.heavy = heavy
+	if heavy then
+		wantPop(entry, CONFIRM.HeavyPop, CONFIRM.HeavyPopTime)
+	end
+	styleNumber(entry)
 	entry.label.Visible = true
 
 	state.lastNumber = entry
@@ -332,7 +665,13 @@ local function pushNumber(damage: number, position: Vector3?)
 end
 
 local function update(dt: number)
-	KillRun.step(dt, os.clock())
+	local now = os.clock()
+	KillRun.step(dt, now)
+	KillConfirm.step(now)
+	--[[ Before the pool: a stack that lets go this frame hands its number to a
+	     pool label, and the loop below has to draw that label on this same
+	     frame or the number blinks out for one. ]]
+	stepStack(dt, now)
 
 	for _, mark in marks do
 		if mark.elapsed < mark.duration then
@@ -357,11 +696,12 @@ local function update(dt: number)
 
 	for _, entry in numbers do
 		if entry.elapsed < NUMBER_LIFETIME then
+			stepPop(entry, dt)
 			entry.elapsed += dt
 			local alpha = math.clamp(entry.elapsed / NUMBER_LIFETIME, 0, 1)
 			entry.label.Position = UDim2.fromOffset(entry.originX, entry.originY - NUMBER_DRIFT * alpha)
 			entry.label.TextTransparency = alpha * alpha
-			entry.label.TextStrokeTransparency = 0.4 + alpha * 0.6
+			entry.label.TextStrokeTransparency = NUMBER_STROKE + alpha * (1 - NUMBER_STROKE)
 			if alpha >= 1 then
 				entry.label.Visible = false
 				if state.lastNumber == entry then
@@ -376,16 +716,23 @@ end
 
 --[[ Shows the mark that fits what happened. A kill outranks a headshot, because
      the kill is the fact the player needs; the headshot sound still carries the
-     region. ]]
+     region.
+
+     `isBoss` is HitConfirmed's own flag, on every hit and not only a kill: it
+     is what sends a boss's damage to the stack rather than the pool. Optional,
+     so a call written before the stack existed still marks exactly as it did. ]]
 function HitmarkerController:mark(
 	killed: boolean,
 	isHeadshot: boolean,
 	damage: number?,
 	position: Vector3?,
-	kind: string?
+	kind: string?,
+	isBoss: boolean?
 )
+	local now = os.clock()
+	local weight = 0
 	if killed then
-		local weight = killWeight(kind)
+		weight = killWeight(kind)
 		--[[ isHeadshot was passed all the way down here and then read only in the
 		     branch for hits that DID NOT kill — so the one outcome worth marking
 		     most was the one outcome with no mark of its own. ]]
@@ -393,7 +740,7 @@ function HitmarkerController:mark(
 		--[[ THE RUN. Every kill extends it (or starts a new one), and every kill
 		     in it is one step up the kill cue's pitch — the first two included,
 		     so the run is heard climbing before its rail appears on the third. ]]
-		local pitch = KillRun.onKill(os.clock())
+		local pitch = KillRun.onKill(now)
 		--[[ A kill sounds like a kill. It used to sound exactly like a hit, which
 		     meant the single most important fact in the game — did that thing die
 		     — had to be READ off the crosshair, and in a horde the crosshair is
@@ -426,24 +773,37 @@ function HitmarkerController:mark(
 				pcall(camera.addTrauma, camera, weight * KILL.MaxTrauma)
 			end
 		end
+		--[[ CRIT & CONFIRM: the diamond and the crossed-out name, for a kill
+		     that earned them. Asked first, so the body's screen point is only
+		     worked out for the handful of kills a round that get a tag. ]]
+		if KillConfirm.earns(kind, weight) then
+			local x, y = screenPointFor(position)
+			KillConfirm.onKill(kind, isHeadshot, x, y, now)
+		end
 	else
 		punch(if isHeadshot then marks.Headshot else marks.Hit)
 		UiSound.play(if isHeadshot then AudioConfig.UI.HeadshotMarker else AudioConfig.UI.Hitmarker)
 	end
 
 	if damage then
-		pushNumber(damage, position)
+		pushNumber(damage, position, isHeadshot == true, isBoss == true, killed == true and weight > 0)
 	end
 end
 
+--[[ The DAMAGE NUMBERS setting. Off takes every number with it, the boss stack
+     included; the diamond and the kill tag are not numbers and stay. ]]
 function HitmarkerController:setDamageNumbersEnabled(value: boolean)
 	state.damageNumbers = value
 	if not value then
 		for _, entry in numbers do
 			entry.elapsed = math.huge
+			entry.kick = 0
+			entry.kickTime = 0
+			entry.punch:settle()
 			entry.label.Visible = false
 		end
 		state.lastNumber = nil
+		dropStack()
 	end
 end
 
@@ -454,14 +814,36 @@ end
 --[[ OverlayController's takeover cards (its cinematic broadcast). The kill run
      goes at once rather than fading — a count still on screen under YOU HELD
      OUT is a count nobody is reading — and the run is forgotten with it, so
-     the next kill starts at the bottom of the ladder. Then the whole layer
-     goes, marks and damage numbers included, for as long as the card is up. ]]
+     the next kill starts at the bottom of the ladder. The diamonds, the kill
+     tags and the boss stack go with it, so the card does not end on the tail
+     of a moment from before it. Then the whole layer goes, marks and damage
+     numbers included, for as long as the card is up. ]]
 function HitmarkerController:setCinematic(value: boolean)
-	if value then
+	state.cinematic = value == true
+	if state.cinematic then
 		KillRun.flush()
+		KillConfirm.flush()
+		dropStack()
 	end
 	if gui then
-		gui.Enabled = not value
+		gui.Enabled = state.visible and not state.cinematic
+	end
+end
+
+--[[ False while the main menu is up (MainMenuController's pushSuppression).
+     The same clear-out as a takeover card, for the same reason: the menu
+     comes up at the end of a round, and a run, a crossed-out name or a boss
+     stack from before it must not be sitting there, half-finished, when the
+     next round's HUD comes back. ]]
+function HitmarkerController:setVisible(value: boolean)
+	state.visible = value ~= false
+	if not state.visible then
+		KillRun.flush()
+		KillConfirm.flush()
+		dropStack()
+	end
+	if gui then
+		gui.Enabled = state.visible and not state.cinematic
 	end
 end
 
@@ -481,7 +863,8 @@ function HitmarkerController:start()
 			payload.isHeadshot == true,
 			if typeof(payload.damage) == "number" then payload.damage else nil,
 			if typeof(payload.position) == "Vector3" then payload.position else nil,
-			if typeof(payload.kind) == "string" then payload.kind else nil
+			if typeof(payload.kind) == "string" then payload.kind else nil,
+			payload.isBoss == true
 		)
 
 		--[[
@@ -530,9 +913,12 @@ function HitmarkerController:start()
 
 	--[[ A round that ends mid-run takes the run with it, at once. The results
 	     are about to take the middle of the screen, and the next round must not
-	     open on the last one's count, or on its pitch. ]]
+	     open on the last one's count, or on its pitch. The same goes for a
+	     name still being crossed out and a boss stack still counting. ]]
 	trove:connect(Remotes.Event.RoundEnded.OnClientEvent, function()
 		KillRun.flush()
+		KillConfirm.flush()
+		dropStack()
 	end)
 
 	trove:connect(RunService.RenderStepped, update)

@@ -10,6 +10,12 @@
 	instant anyone votes, and the winner is announced rather than just happening.
 	A vote whose result appears without ceremony reads as a vote that was never
 	really counted.
+
+	The announcement is LAST TEN's (UI/VoteWinner): the losing maps shrink and go
+	dark, the winning map's art strikes on like a tube and pushes in slowly, and
+	the header slams NEXT: onto the screen with the sting. This file builds what
+	it needs — every card scales about its centre, and its art sits in a clip of
+	its own — and steps it from the one RenderStepped below.
 ]]
 
 local Players = game:GetService("Players")
@@ -30,6 +36,7 @@ local FreeCursor = require(script.Parent.FreeCursor)
 local ImageCheck = require(script.Parent.ImageCheck)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiSound = require(script.Parent.UiSound)
+local VoteWinner = require(script.Parent.VoteWinner)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
@@ -104,6 +111,9 @@ local titleLabel: TextLabel
 local clockLabel: TextLabel
 local cardsHolder: Frame
 local footLabel: TextLabel
+--[[ LAST TEN's winner beat (UI/VoteWinner), made with the screen in build()
+     and stepped from update. ]]
+local winnerFx
 
 --[[ Owned here and written by FreeCursor. Its own table rather than a shared
      one, because the vote can open over the main menu — which has already taken
@@ -172,6 +182,10 @@ local cardTrove = Trove.new()
 
 local function releaseCards()
 	cardTrove:clean()
+	-- The winner beat lets go of the old cards before they are destroyed.
+	if winnerFx then
+		winnerFx:clear()
+	end
 	for _, card in cards do
 		card.frame:Destroy()
 	end
@@ -231,9 +245,14 @@ local function layoutPanel(total: number)
 
 	cardsHolder.Size = UDim2.fromOffset(width, cardHeight)
 	root.Size = UDim2.fromOffset(math.max(width, 420), HEADER_HEIGHT + cardHeight + FOOTER_HEIGHT)
+	--[[ By centre — the same rectangles as top-left placements — because the
+	     result scales every card about its anchor: a loser shrinking gives its
+	     gaps back evenly, and the winner grows into its own two gaps, never
+	     more than about half of either, rather than across a neighbour. ]]
 	for index, card in cards do
 		card.frame.Size = UDim2.fromOffset(cardWidth, cardHeight)
-		card.frame.Position = UDim2.fromOffset((index - 1) * (cardWidth + gap), 0)
+		card.frame.Position =
+			UDim2.fromOffset((index - 1) * (cardWidth + gap) + cardWidth * 0.5, cardHeight * 0.5)
 	end
 end
 
@@ -241,13 +260,20 @@ end
      position, so the builder only has to know which index this is. ]]
 local function buildCard(option: any, index: number, _total: number)
 	local frame = newFrame(cardsHolder, option.id, COLOR.Panel, 0.12)
+	-- By its centre: see layoutPanel, which places it.
+	frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	frame.Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT)
-	frame.Position = UDim2.fromOffset((index - 1) * (CARD_WIDTH + CARD_GAP), 0)
+	frame.Position =
+		UDim2.fromOffset((index - 1) * (CARD_WIDTH + CARD_GAP) + CARD_WIDTH * 0.5, CARD_HEIGHT * 0.5)
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = COLOR.Border
 	stroke.Thickness = LAYOUT.BorderThickness
 	stroke.Parent = frame
+
+	-- The result's shrink and spring, about the centre. See UI/VoteWinner.
+	local cardScale = Instance.new("UIScale")
+	cardScale.Parent = frame
 
 	--[[
 		The map's picture, and the scrim that keeps the words on top of it legible.
@@ -278,11 +304,25 @@ local function buildCard(option: any, index: number, _total: number)
 		the subject — which on a 320x146 tile mostly full of words is the only
 		thing it can honestly be.
 	]]
+	local art: ImageLabel? = nil
+	local artPush: UIScale? = nil
 	if typeof(option.image) == "string" and option.image ~= "" then
+		--[[ In a clip of its own, the card's size, because the winner's art
+		     pushes in past the card's edges (UI/VoteWinner). The clip is this
+		     frame rather than the card: the card's hit button carries the pad
+		     highlight a few pixels outside its edge, and clipping the card
+		     would cut that off. Nothing here is rotated, so the clip holds. ]]
+		local clip = newFrame(frame, "Art", COLOR.Background, 1)
+		clip.Size = UDim2.fromScale(1, 1)
+		clip.ClipsDescendants = true
+
 		local picture = Instance.new("ImageLabel")
 		picture.Name = "Picture"
 		picture.BackgroundTransparency = 1
 		picture.BorderSizePixel = 0
+		-- By its centre, so the push grows it from the middle of the card.
+		picture.AnchorPoint = Vector2.new(0.5, 0.5)
+		picture.Position = UDim2.fromScale(0.5, 0.5)
 		picture.Size = UDim2.fromScale(1, 1)
 		--[[ Crop, not Stretch. These are 320x146 cards and a screenshot is not,
 		     so stretching would show every map through a squashed lens. ]]
@@ -298,9 +338,15 @@ local function buildCard(option: any, index: number, _total: number)
 		)
 		--[[ Dimmed a little even before the scrim. A full-brightness photograph
 		     under this interface's type reads as a web banner; this game is set
-		     at dusk and the card should look like it belongs to it. ]]
-		picture.ImageColor3 = Color3.fromRGB(168, 162, 152)
-		picture.Parent = frame
+		     at dusk and the card should look like it belongs to it. The winning
+		     map is the one exception, for the moment it is lit — and the tint
+		     lives in UI/VoteWinner because that light is measured from it. ]]
+		picture.ImageColor3 = VoteWinner.PictureTint
+		picture.Parent = clip
+
+		local push = Instance.new("UIScale")
+		push.Parent = picture
+		art, artPush = picture, push
 
 		local scrim = newFrame(frame, "Scrim", COLOR.Background, 0)
 		scrim.Size = UDim2.fromScale(1, 1)
@@ -404,6 +450,9 @@ local function buildCard(option: any, index: number, _total: number)
 	yours.Position = UDim2.new(0, LAYOUT.PanelPadding, 1, -(BAR_HEIGHT + 8))
 	yours.Size = UDim2.fromOffset(120, TEXT.Body)
 	yours.Text = ""
+	-- YOU PICKED IT's punch, from its bottom-left corner. See UI/VoteWinner.
+	local yoursScale = Instance.new("UIScale")
+	yoursScale.Parent = yours
 
 	-- The share bar. Sits flush on the bottom edge so it reads as the card
 	-- filling up rather than as a separate widget.
@@ -437,6 +486,11 @@ local function buildCard(option: any, index: number, _total: number)
 		fill = barFill,
 		share = 0,
 		shareTarget = 0,
+		-- What UI/VoteWinner animates. The picture and its push are nil on a map with no art.
+		scale = cardScale,
+		yoursScale = yoursScale,
+		picture = art,
+		push = artPush,
 	}
 
 	cardTrove:connect(button.MouseEnter, function()
@@ -469,7 +523,11 @@ function MapVoteController:_refresh()
 		local mine = state.myVote == card.id
 		local winning = state.resolved and state.winner == card.id
 
-		card.yours.Text = if mine then "YOUR VOTE" else ""
+		--[[ Not once the result is in: the winner beat turns YOUR VOTE into YOU
+		     PICKED IT, and a hover leaving a card redraws through here. ]]
+		if not state.resolved then
+			card.yours.Text = if mine then "YOUR VOTE" else ""
+		end
 		card.stroke.Color = if winning
 			then COLOR.AccentBright
 			elseif mine then COLOR.Accent
@@ -617,11 +675,6 @@ local function onVoteResult(payload: any)
 	end
 	state.resolved = true
 
-	for _, card in cards do
-		if card.id == state.winner then
-			titleLabel.Text = "NEXT: " .. card.name.Text
-		end
-	end
 	clockLabel.Text = "LOADING"
 	clockLabel.TextColor3 = COLOR.Accent
 
@@ -640,6 +693,21 @@ local function onVoteResult(payload: any)
 	state.closeAt = if state.visible then os.clock() + RESULT_HOLD else 0
 
 	MapVoteController:_refresh()
+
+	--[[ LAST TEN: the winner is announced in beats (UI/VoteWinner) — the losers
+	     going dark, the winning art striking on, then NEXT: slamming in with
+	     the sting on the same frame. A screen that is not showing has no beats
+	     to watch, so it gets the result the way it always did: the header's
+	     words, and the sting now. ]]
+	if state.visible then
+		winnerFx:resolve(state.winner, state.myVote)
+		return
+	end
+	for _, card in cards do
+		if card.id == state.winner then
+			titleLabel.Text = "NEXT: " .. card.name.Text
+		end
+	end
 	UiSound.play(AudioConfig.UI.WaveCleared)
 end
 
@@ -678,6 +746,9 @@ local function update(dt: number)
 			card.fill.Size = UDim2.new(card.share, 0, 1, 0)
 		end
 	end
+
+	-- LAST TEN's winner beat. Nothing to do until there is a result.
+	winnerFx:update(dt)
 
 	if state.resolved then
 		return
@@ -742,8 +813,10 @@ local function build()
 	root.ZIndex = 2
 
 	titleLabel = newLabel(root, "Title", FONT.Display, TEXT.Display, COLOR.TextPrimary)
-	titleLabel.AnchorPoint = Vector2.new(0.5, 0)
-	titleLabel.Position = UDim2.new(0.5, 0, 0, 0)
+	--[[ By its centre — the same rectangle as a top-centre placement — so the
+	     winner's NEXT: slams down onto its own middle. See UI/VoteWinner. ]]
+	titleLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+	titleLabel.Position = UDim2.new(0.5, 0, 0, (TEXT.Display + 6) * 0.5)
 	titleLabel.Size = UDim2.new(1, 0, 0, TEXT.Display + 6)
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Center
 	titleLabel.Text = "VOTE FOR THE NEXT MAP"
@@ -866,6 +939,17 @@ local function build()
 	footLabel.Size = UDim2.new(1, 0, 0, HINT_ROW)
 	footLabel.TextXAlignment = Enum.TextXAlignment.Center
 	footLabel.Text = ""
+
+	--[[ LAST TEN's winner beat, last, so the tape it lays under the header in
+	     the rule's row draws over the rule. The push runs over RESULT_HOLD:
+	     the card closes on that clock when nothing closes it sooner. ]]
+	winnerFx = VoteWinner.new({
+		cards = cards,
+		title = titleLabel,
+		root = root,
+		tapeY = TITLE_ROW + RULE_ROW * 0.5,
+		hold = RESULT_HOLD,
+	})
 end
 
 --[[

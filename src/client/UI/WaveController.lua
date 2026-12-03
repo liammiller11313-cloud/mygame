@@ -42,6 +42,25 @@
 	wave's poster takes the card's line instead (foldBossLine), so the wave's
 	first boss is announced once rather than twice.
 
+	── LAST LIGHT ──────────────────────────────────────────────────────────────
+	The last wave is not slammed like the others. It gets the menu's own logo:
+	LAST in white and LIGHT in the accent, the second word striking on like the
+	title's tube, while the fourteen lit pips re-strike left to right behind it
+	and settle dim (WaveFx.lockup, WaveTubes.chain). From then on the fifteenth
+	pip is a FUSE — it burns down from full rather than filling, with its spark
+	at the burn point going red for the last thirty seconds — and the line over
+	the clock reads LAST LIGHT, flickering on TitleFlicker the way the menu's
+	LIGHT does. In Versus only the lockup happens: the rest is the extraction's,
+	and Versus has none.
+
+	When the flare goes up and the arrow reads EVAC, the finale's countdown
+	starts at forty seconds instead of thirty, and its caption stops saying HOLD
+	and starts saying what to do: GET TO THE FLARE, GET IN THE LIGHT, IN THE
+	LIGHT, ALL IN. Whether you are in it is the server's answer, read through
+	LastLightController:getLightState() — which also draws the box, the beam and
+	the team row round this countdown. Without an extraction it is HOLD at
+	thirty, as it always was.
+
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	One RenderStepped. The clock and the countdown reformat their text only when
 	the whole second they are showing actually changes, so a countdown running
@@ -65,12 +84,14 @@ local UITheme = require(Shared.Config.UITheme)
 
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
+local TitleFlicker = require(script.Parent.TitleFlicker)
 local UiMotion = require(script.Parent.UiMotion)
 local WaveFx = require(script.Parent.WaveFx)
 local WaveTubes = require(script.Parent.WaveTubes)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
+local LAST = UITheme.LastLight
 local LAYOUT = UITheme.Layout
 local MOTION = UITheme.Motion
 local TEXT = UITheme.TextSize
@@ -123,8 +144,33 @@ local FOCUS_Y = 0.3
 local TENSION_WINDOW = 10
 
 --[[ Matches RoundService's own finale warning, so the screen turning red and
-     the "30 seconds! Hold on!" callout land together rather than a beat apart. ]]
+     the "30 seconds! Hold on!" callout land together rather than a beat apart.
+     With an extraction under way the countdown starts earlier, at
+     LastLight.FinaleWindow, as the flare goes up — but red still means the
+     last thirty. ]]
 local FINALE_WINDOW = 30
+
+--[[
+	Every caption the countdown can show, and the colour each is in.
+
+	The caption is drawn from a KEY rather than whenever the whole second
+	changes, because in the finale it answers to things that move between
+	seconds: you step into the light, a teammate does, the last one does. `code`
+	is the key; on a phone the IN THE LIGHT count is folded into it as well, so
+	"3/4" turning to "4/4" is a new caption too. Nothing is formatted until the
+	key moves.
+]]
+local CAPTION = table.freeze({
+	Hold = table.freeze({ code = 1, text = "HOLD", color = COLOR.Danger }),
+	Brace = table.freeze({ code = 2, text = "BRACE", color = COLOR.TextSecondary }),
+	StartsIn = table.freeze({ code = 3, text = "STARTS IN", color = COLOR.TextSecondary }),
+	FirstWave = table.freeze({ code = 4, text = "FIRST WAVE IN", color = COLOR.TextSecondary }),
+	NextWave = table.freeze({ code = 5, text = "NEXT WAVE IN", color = COLOR.TextSecondary }),
+	GetToFlare = table.freeze({ code = 6, text = "GET TO THE FLARE", color = COLOR.Accent }),
+	GetInLight = table.freeze({ code = 7, text = "GET IN THE LIGHT", color = COLOR.Danger }),
+	InLight = table.freeze({ code = 8, text = "IN THE LIGHT", color = COLOR.TextPrimary }),
+	AllIn = table.freeze({ code = 9, text = "ALL IN", color = COLOR.TextPrimary }),
+})
 
 --[[ How far the countdown number kicks on each tick, and how long the kick
      lasts. Played through UiMotion.Punch, so under Reduce Motion the number
@@ -157,6 +203,14 @@ local calloutCaption: TextLabel
 local calloutNumber: TextLabel
 local calloutPunch: UiMotion.Punch
 
+--[[ The fixture behind LAST LIGHT on the block: the same failing tube as the
+     menu's LIGHT, its own instance so the two never share a dip. ]]
+local labelFlicker = TitleFlicker.new()
+
+--[[ LastLightController, found at start(). Optional: without it there is no
+     IN THE LIGHT, and the finale is HOLD at thirty seconds as it always was. ]]
+local lightController: any = nil
+
 local state = {
 	visible = true,
 	cinematic = false,
@@ -168,6 +222,7 @@ local state = {
 	roundEndsAt = 0,
 
 	active = false, -- a round is running and the block belongs on screen
+	holding = false, -- wave 1 is waiting on the team to ready up (GA.ReadyHold)
 	phaseDuration = 0,
 	activeFill = nil :: Frame?,
 	pipFill = -1,
@@ -175,10 +230,17 @@ local state = {
 	clockWhole = -1,
 	calloutWhole = -1,
 	calloutAlpha = 0,
-	captionText = "",
+	-- The caption's key and the number's colour, as last written. See CAPTION.
+	captionKey = -1,
+	numberColor = nil :: Color3?,
 	calloutSize = 0,
 	-- Whether the countdown is holding the Focus band in UI/Stage right now.
 	occupying = false,
+
+	--[[ The last wave of a round that has an extraction to run to — anything
+	     but Versus. The fuse, the LAST LIGHT line and the red spark are its. ]]
+	lastLight = false,
+	labelAlpha = 0, -- the LAST LIGHT line's transparency, as last written
 
 	-- Non-nil while a wave card is up. The countdown waits for it to clear.
 	card = nil :: any,
@@ -399,7 +461,14 @@ local function refresh()
 	-- A zero stamp is the lobby, not a round that ended a moment ago: everything
 	-- here counts down to an absolute time, and there is nothing to count to.
 	state.active = state.phase ~= PHASE.Over and state.roundEndsAt > 0
+	state.holding = holding()
 	state.phaseDuration = phaseDuration()
+	--[[ Keyed on the wave COUNT and the mode, never on the wave's name: a
+	     renamed or reordered finale is still the last wave. ]]
+	state.lastLight = state.active
+		and state.phase == PHASE.Active
+		and state.waveIndex >= WAVE_COUNT
+		and Attributes.get(Workspace, GA.Mode, "") ~= GameModeConfig.Modes.Versus
 
 	block.Visible = state.active
 
@@ -417,6 +486,10 @@ local function refresh()
 	elseif state.phase == PHASE.Breather then
 		waveLabel.Text = string.format("WAVE %d CLEARED", state.waveIndex)
 		waveLabel.TextColor3 = COLOR.Accent
+	elseif state.lastLight then
+		-- The whole wave, flickering on labelFlicker from the frame loop.
+		waveLabel.Text = "LAST LIGHT"
+		waveLabel.TextColor3 = COLOR.Accent
 	else
 		waveLabel.Text = string.format("WAVE %d / %d", state.waveIndex, WAVE_COUNT)
 		waveLabel.TextColor3 = COLOR.TextSecondary
@@ -430,7 +503,7 @@ end
      its own (Stage.occupy). On a desktop that holds back no boss card: the
      card's strip is above this band, and a card only waits for Focus TICKETS
      (Stage's rule that an occupant never blocks a request merely waiting for
-     its lane), which is what lets a Tank in the finale's thirty-second HOLD
+     its lane), which is what lets a Tank in the finale's last forty seconds
      still get its card. On a phone, where the boss card's strip and this band
      are the same pixels, it is what makes the card wait instead of drawing
      through it. A wave card cuts straight through it, and hides it below. ]]
@@ -486,20 +559,50 @@ local function onWaveChanged(payload: any)
 
 	WaveFx.beginWave(index)
 	local wave = GameModeConfig.getWave(index)
-	--[[ The last wave belongs to LAST LIGHT, whose lockup takes this poster's
-	     place when it lands. Until then it is slammed like every other wave, so
-	     the finale is never announced by nothing. ]]
-	local shown = WaveFx.slam(
-		tostring(payload.announcement or wave.announcement),
-		string.format("WAVE %d OF %d — %s", index, WAVE_COUNT, tostring(payload.name or wave.name)),
-		if #wave.bosses > 0 then "boss" else "normal"
-	)
+	local announcement = tostring(payload.announcement or wave.announcement)
+	local shown
+	if index >= WAVE_COUNT then
+		--[[ The last wave is not a poster. It is the menu's own logo — LAST
+		     LIGHT, with the wave's announcement under it — told to stay clear
+		     of this block's bottom edge, which on a phone is right above it. In
+		     Versus too: the lockup is the last wave's, and only the extraction
+		     that follows it is not. ]]
+		shown = WaveFx.lockup(announcement, LAYOUT.ScreenMargin + BLOCK_HEIGHT)
+	else
+		shown = WaveFx.slam(
+			announcement,
+			string.format("WAVE %d OF %d — %s", index, WAVE_COUNT, tostring(payload.name or wave.name)),
+			if #wave.bosses > 0 then "boss" else "normal"
+		)
+	end
 	if shown then
 		hideCallout()
 	end
 end
 
 -- ── frame loop ──────────────────────────────────────────────────────────────
+
+--[[ LastLightController's answer, as (evac, mine, inCount, alive, standing,
+     allIn): whether the extraction finale is running at all, and if so
+     whether this player is in the light, how many of the team are, how many
+     are still in the fight, whether this player is one of them, and whether
+     every one of them is in. All false and zero when it is not running, or
+     when the controller is not there to ask. ]]
+local function readLight(): (boolean, boolean, number, number, boolean, boolean)
+	local light = lightController
+	if light and typeof(light.getLightState) == "function" then
+		local mine, inCount, alive, active, standing, allIn = light:getLightState()
+		if active == true then
+			return true,
+				mine == true,
+				tonumber(inCount) or 0,
+				tonumber(alive) or 0,
+				standing == true,
+				allIn == true
+		end
+	end
+	return false, false, 0, 0, false, false
+end
 
 local function update(dt: number)
 	--[[ The cards and the tubes first. A card that ends on this frame frees the
@@ -511,10 +614,17 @@ local function update(dt: number)
 	local now = Workspace:GetServerTimeNow()
 	local roundLeft = if state.active then math.max(state.roundEndsAt - now, 0) else 0
 	local phaseLeft = if state.active then math.max(state.waveEndsAt - now, 0) else 0
-	local finale = state.active
-		and state.phase == PHASE.Active
-		and state.waveIndex >= WAVE_COUNT
-		and roundLeft <= FINALE_WINDOW
+	local lastWave = state.active and state.phase == PHASE.Active and state.waveIndex >= WAVE_COUNT
+
+	--[[ The extraction, if there is one: LastLightController's answer, asked
+	     only in the last wave. `evac` is the finale proper — the flare up, the
+	     arrow on EVAC — and with it the countdown starts at forty. ]]
+	local evac, mine, inCount, alive, standing, allIn = false, false, 0, 0, false, false
+	if lastWave then
+		evac, mine, inCount, alive, standing, allIn = readLight()
+	end
+	local red = lastWave and roundLeft <= FINALE_WINDOW
+	local finale = lastWave and roundLeft <= (if evac then LAST.FinaleWindow else FINALE_WINDOW)
 
 	if state.active then
 		-- Ceil, so "0:01" means there is still time on the clock and 0:00 only
@@ -523,17 +633,35 @@ local function update(dt: number)
 		if whole ~= state.clockWhole then
 			state.clockWhole = whole
 			clockLabel.Text = string.format("%d:%02d", whole // 60, whole % 60)
-			clockLabel.TextColor3 = if finale then COLOR.Danger else COLOR.TextPrimary
+			clockLabel.TextColor3 = if red then COLOR.Danger else COLOR.TextPrimary
 		end
 
+		--[[ The live pip grows as its phase is spent — except the last wave's,
+		     which is a fuse: full at the start and burning down from the right,
+		     with the live spark riding the burn point. ]]
 		local fill = state.activeFill
 		if fill and state.phaseDuration > 0 then
 			local spent = math.clamp(1 - phaseLeft / state.phaseDuration, 0, 1)
-			if math.abs(spent - state.pipFill) > PIP_EPSILON then
-				state.pipFill = spent
-				fill.Size = UDim2.new(spent, 0, 1, 0)
+			local width = if state.lastLight then 1 - spent else spent
+			if math.abs(width - state.pipFill) > PIP_EPSILON then
+				state.pipFill = width
+				fill.Size = UDim2.new(width, 0, 1, 0)
 			end
 		end
+	end
+	-- The fuse's spark goes red with the clock, for the last thirty seconds. Written on change only.
+	WaveTubes.setFuse(state.lastLight and red)
+
+	--[[ LAST LIGHT over the clock, on the menu title's failing tube — rounded to
+	     a hundredth, so the slow breath under the dips is a handful of writes a
+	     second rather than one every frame. Steady under Reduce Motion. ]]
+	local labelAlpha = 0
+	if state.lastLight and not UiMotion.isReduced() then
+		labelAlpha = math.floor(labelFlicker:alphaAt(os.clock()) * 100 + 0.5) / 100
+	end
+	if labelAlpha ~= state.labelAlpha then
+		state.labelAlpha = labelAlpha
+		waveLabel.TextTransparency = labelAlpha
 	end
 
 	--[[ The countdown owns the focal point, and it waits its turn: while the
@@ -580,24 +708,62 @@ local function update(dt: number)
 			state.calloutSize = size
 			calloutNumber.TextSize = size
 		end
-		calloutNumber.TextColor3 = if finale
-			then COLOR.Danger
-			elseif tense then COLOR.AccentBright
-			else COLOR.Accent
+	end
 
-		local caption = if finale
-			then "HOLD"
-			elseif tense then "BRACE" --[[ "STARTS IN" rather than "FIRST WAVE IN" during the hold: the
-			     number underneath is when the round STOPS WAITING, and the team
-			     can end it sooner by readying. ]]
+	--[[ The number's colour and the caption have write paths of their own,
+	     checked every frame rather than on the second: in the finale they
+	     answer to the light, and stepping into it should turn the number white
+	     on the frame the server says so, not up to a second later. The finale
+	     number is the accent from forty to thirty-one, red from thirty, and
+	     white while you are in the light. ]]
+	local numberColor = if finale and mine
+		then COLOR.TextPrimary
+		elseif finale and red then COLOR.Danger
+		elseif finale then COLOR.Accent
+		elseif tense then COLOR.AccentBright
+		else COLOR.Accent
+	if numberColor ~= state.numberColor then
+		state.numberColor = numberColor
+		calloutNumber.TextColor3 = numberColor
+	end
 
-			elseif state.phase == PHASE.Prep then (if holding() then "STARTS IN" else "FIRST WAVE IN")
-			else "NEXT WAVE IN"
-		if caption ~= state.captionText then
-			state.captionText = caption
-			calloutCaption.Text = caption
-			calloutCaption.TextColor3 = if finale then COLOR.Danger else COLOR.TextSecondary
+	local caption
+	if finale then
+		if not evac then
+			caption = CAPTION.Hold
+		elseif allIn then
+			caption = CAPTION.AllIn
+		elseif mine then
+			caption = CAPTION.InLight
+		elseif not standing then
+			-- A survivor already out of the fight has no flare to run to.
+			caption = CAPTION.Hold
+		elseif red then
+			caption = CAPTION.GetInLight
+		else
+			caption = CAPTION.GetToFlare
 		end
+	elseif tense then
+		caption = CAPTION.Brace
+	elseif state.phase == PHASE.Prep then
+		--[[ "STARTS IN" rather than "FIRST WAVE IN" during the hold: the number
+		     underneath is when the round STOPS WAITING, and the team can end it
+		     sooner by readying. ]]
+		caption = if state.holding then CAPTION.StartsIn else CAPTION.FirstWave
+	else
+		caption = CAPTION.NextWave
+	end
+	--[[ On a phone there is no team row under the countdown — it would land on
+	     the Notice line — so its count rides the caption instead: IN THE LIGHT
+	     3/4. A team of one has no count, and ALL IN needs none. ]]
+	local counted = evac and finale and alive >= 2 and caption ~= CAPTION.AllIn and Stage.isCompact()
+	local key = caption.code * 10000 + (if counted then inCount * 100 + alive else 0)
+	if key ~= state.captionKey then
+		state.captionKey = key
+		calloutCaption.Text = if counted
+			then string.format("%s %d/%d", caption.text, inCount, alive)
+			else caption.text
+		calloutCaption.TextColor3 = caption.color
 	end
 
 	calloutPunch:step(dt)
@@ -610,6 +776,14 @@ end
      stack on top of each other at the same margin. ]]
 function WaveController:getReservedTopHeight(): number
 	return LAYOUT.ScreenMargin + BLOCK_HEIGHT
+end
+
+--[[ Where the focal point is, as a fraction of the screen's height: the centre
+     of the countdown and of every card that takes its place. LastLightController
+     draws the IN THE LIGHT box round the countdown, so it asks rather than
+     keeping a copy of the number. ]]
+function WaveController:getFocusY(): number
+	return FOCUS_Y
 end
 
 function WaveController:getWaveIndex(): number
@@ -645,8 +819,10 @@ end
 --[[ Whether the countdown is on screen. MarqueeController asks it on a phone,
      where the boss card and the countdown are the same pixels: the countdown
      holds its band without asking anybody (Stage.occupy), so a boss card that
-     is already up when it appears — the finale's HOLD at thirty seconds — is
-     the one that gives way. ]]
+     is already up when it appears — the finale's countdown, at forty seconds
+     with an extraction and thirty without — is the one that gives way.
+     LastLightController asks it too: the IN THE LIGHT box frames the
+     countdown, and goes up only while there is one to frame. ]]
 function WaveController:isCountdownShown(): boolean
 	return state.occupying
 end
@@ -723,6 +899,8 @@ function WaveController:start()
 	if profile and profile.earned then
 		trove:add(profile.earned:connect(WaveFx.noteEarned))
 	end
+	-- Asked every frame of the finale for the countdown's words; see readLight.
+	lightController = Registry.find("LastLightController")
 	--[[ The modifier is written once at the top of a round, which for a client
 	     already in the lobby is BEFORE the first WaveChanged and for one joining
 	     mid-round is before they arrive. Both cases are covered — the changed

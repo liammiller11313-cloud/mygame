@@ -42,6 +42,20 @@
 	a celebration becomes a loading screen, and the server's own WaveCleared
 	sting is still the sound of every one of them.
 
+	── LAST LIGHT ──────────────────────────────────────────────────────────────
+	The last wave is not a poster: it is the game's own logo. A darker slab cuts
+	in, LAST lands in white, and LIGHT strikes on beside it in the accent like
+	the menu title's tube — on StrikeSafe, the slow pattern, because a word
+	that size flashing any faster is a photosensitivity line this game does
+	not cross. Behind it the lit pips re-strike left to right and settle dim
+	(WaveTubes.chain), the wave's word punches in underneath in red, LIGHT
+	settles into the title's own failing-tube flicker, and the whole thing goes
+	in 2.5 s. It holds the Focus band at LastLight priority, the highest there
+	is, so nothing cuts it and a boss card waits for it.
+
+	On a phone the slab is cut down until it cannot reach the pip row above it
+	— about 92 px on a 520 px screen — and the type with it.
+
 	── THE BOOKS ───────────────────────────────────────────────────────────────
 	Nothing here asks the server for anything. WaveController feeds three things
 	in, and this keeps the books for the wave in progress:
@@ -79,8 +93,9 @@
 
 	REDUCE MOTION: the tapes fade in place, the title and the stamp arrive at
 	rest, nothing drops or thuds, the spark does not fly, the tube fades on, and
-	the tally shows its final numbers. Every word and every number is still
-	there, and so are the sounds that carry them.
+	the tally shows its final numbers. The lockup fades in and out with no
+	strike, no flicker, no chain and no punch. Every word and every number is
+	still there, and so are the sounds that carry them.
 ]]
 
 local Players = game:GetService("Players")
@@ -95,6 +110,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
+local TitleFlicker = require(script.Parent.TitleFlicker)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 local WaveTubes = require(script.Parent.WaveTubes)
@@ -137,6 +153,28 @@ local TALLY_GAP = 18
 -- Both jolts are one keyframe and an implied return to zero (UiMotion.Shake).
 local LAND_JOLT = table.freeze({ WAVE.LandDrop })
 local THUD_JOLT = table.freeze({ WAVE.StampThud })
+
+--[[ The lockup's slab stays this far below the round block's bottom edge, so on
+     a phone, where the block and the band at 0.30 are near neighbours, it can
+     never reach the pip row. ]]
+local LOCKUP_CLEARANCE = 4
+--[[ How much of the slab each line of the lockup may take: the logo, then the
+     wave's word, with LOCKUP_GAP between. At 140 they come out at the full
+     Title and Heading sizes; on a 92 px phone slab at Display and Heading. ]]
+local LOCKUP_TITLE_SHARE = 0.6
+local LOCKUP_WORD_SHARE = 0.34
+local LOCKUP_GAP = 4
+-- The space between LAST and LIGHT, as a fraction of the type's size.
+local LOCKUP_SPACE = 0.3
+--[[ When LIGHT's one flicker comes, in seconds into the lockup. TitleFlicker
+     opens with a dip the moment it is first asked, and at 0.82 — the instant
+     the strike finishes — that dip would put a fourth and fifth flash inside
+     the same second as the strike's last two, on a word 84 px tall. A dip can
+     buzz three times on its own, so it is held back until the strike's last
+     on-edge is more than a second (and a slow frame) behind it: no second of
+     the lockup then holds more than three. Its longest dip is still over
+     before the fade at LockupHold. ]]
+local LOCKUP_DIP_AT = 1.86
 
 local CUT: Stage.RequestOptions = table.freeze({ cut = true })
 local CENTRE = UDim2.fromScale(0.5, 0.5)
@@ -184,6 +222,13 @@ type Parts = {
 	killsQuiet: UiMotion.CountUp,
 	moneyLoud: UiMotion.CountUp,
 	moneyQuiet: UiMotion.CountUp,
+	-- The Last Light lockup, and the focal point it is centred on.
+	focusY: number,
+	lockup: Frame,
+	lockLast: TextLabel,
+	lockLight: TextLabel,
+	lockWord: TextLabel,
+	wordPunch: UiMotion.Punch,
 }
 
 local WaveFx = {}
@@ -191,10 +236,16 @@ local WaveFx = {}
 local player = Players.LocalPlayer
 local parts: Parts? = nil
 
+--[[ The tube behind the lockup's LIGHT once its strike is done: the menu
+     title's own fixture (UI/TitleFlicker), its first dip held back to
+     LOCKUP_DIP_AT every time a lockup starts. Driven off the lockup's own
+     clock, which is all a TitleFlicker needs. ]]
+local lockFlicker = TitleFlicker.new()
+
 --[[ The card on screen, if any. One at a time: a new one ends the last on the
      spot, the way a new announcement always replaced the old one. ]]
 local card = {
-	kind = "none", -- "none" | "slam" | "cleared"
+	kind = "none", -- "none" | "slam" | "cleared" | "lockup"
 	ticket = nil :: Stage.Ticket?,
 	clock = 0,
 	-- When the card starts to leave, how long its text and its tape take to, and when it is gone.
@@ -232,6 +283,11 @@ local card = {
 	moneyCount = nil :: UiMotion.CountUp?,
 	moneyText = "",
 	downShown = false,
+
+	-- the lockup
+	heard = 0, -- LIGHT's strike edges already ticked, for UiMotion.strikeTicks
+	chained = false, -- the pips have been sent down their chain
+	worded = false, -- the wave's word has punched in
 }
 
 --[[ The books on the wave in progress. See the header. ]]
@@ -321,10 +377,11 @@ local function leaving(seconds: number): number
 	return UiMotion.alpha(card.clock - card.outAt, seconds)
 end
 
---[[ The Focus band for `seconds`. False if Stage will not give it — something of
-     equal or higher priority is up — in which case the card never shows. ]]
-local function claim(seconds: number): boolean
-	local ticket = Stage.request("Focus", MOMENT.Priority.Wave, seconds, CUT)
+--[[ The Focus band for `seconds`, at Wave priority unless told otherwise. False
+     if Stage will not give it — something of equal or higher priority is up —
+     in which case the card never shows. ]]
+local function claim(seconds: number, priority: number?): boolean
+	local ticket = Stage.request("Focus", priority or MOMENT.Priority.Wave, seconds, CUT)
 	if Stage.state(ticket) ~= "go" then
 		Stage.release(ticket)
 		return false
@@ -388,12 +445,15 @@ end
 
 --[[ Takes the card down at once, wherever it had got to, and gives the band
      back. A cleared card that goes before its spark lands still owes the row a
-     light, and pays it here: a card cut short is not a wave that was not won. ]]
+     light, and pays it here: a card cut short is not a wave that was not won.
+     A lockup that goes before its chain ran owes the row its dimming, the same
+     way: the last wave's look does not depend on the lockup finishing. ]]
 local function finish(p: Parts)
 	if card.kind == "none" then
 		return
 	end
 	local owesStrike = card.kind == "cleared" and card.spark ~= "landed"
+	local owesChain = card.kind == "lockup" and not card.chained
 	card.kind = "none"
 	Stage.release(card.ticket)
 	card.ticket = nil
@@ -403,8 +463,12 @@ local function finish(p: Parts)
 	p.clearedJolt:settle()
 	p.wavePunch:settle()
 	p.downPunch:settle()
+	p.wordPunch:settle()
 	if owesStrike then
 		WaveTubes.settle()
+	end
+	if owesChain then
+		WaveTubes.chain(true)
 	end
 end
 
@@ -610,6 +674,51 @@ local function stepCleared(p: Parts, dt: number)
 	end
 end
 
+local function stepLockup(p: Parts, dt: number)
+	local t = card.clock
+	local reduced = UiMotion.isReduced()
+	-- 2.20 to 2.50: everything goes together.
+	local keep = 1 - leaving(card.outTime)
+
+	-- 0.00: the slab cuts in on the first frame. Under Reduce Motion it fades up.
+	local slab = if reduced then UiMotion.alpha(t, FEEL.ReducedFade) else 1
+	setFrameAlpha(p.slab, 1 - (1 - WAVE.LockupSlabAlpha) * slab * keep)
+
+	--[[ 0.10: LAST lands, and LIGHT strikes on StrikeSafe — on-edges at 0.10,
+	     0.42 and 0.82, a TubeStrike tick on each. From 0.82, when the strike
+	     is done, LIGHT hangs on the title's failing tube instead. Under Reduce
+	     Motion the strike is a plain fade and LIGHT then holds steady. ]]
+	if t >= WAVE.LockupLightAt then
+		local since = t - WAVE.LockupLightAt
+		local landed = if reduced then UiMotion.alpha(since, FEEL.ReducedFade) else 1
+		setTextAlpha(p.lockLast, 1 - landed * keep)
+		local lit = UiMotion.strikeAt(since, FEEL.StrikeSafe)
+		card.heard = UiMotion.strikeTicks(since, FEEL.StrikeSafe, CUE.TubeStrike, card.heard)
+		if not reduced and t >= WAVE.ChainAt then
+			lit = 1 - lockFlicker:alphaAt(t)
+		end
+		setTextAlpha(p.lockLight, 1 - lit * keep)
+	end
+
+	-- 0.82: the pips re-strike behind it, left to right, and settle dim.
+	if not card.chained and t >= WAVE.ChainAt then
+		card.chained = true
+		WaveTubes.chain()
+	end
+
+	--[[ 0.90: the wave's word, in red, punched in from SurvivePunch. Stepped
+	     before it is kicked, so the frame it lands on shows the whole punch. ]]
+	p.wordPunch:step(dt)
+	if t >= WAVE.SurviveAt then
+		if not card.worded then
+			card.worded = true
+			p.wordPunch:kick(WAVE.SurvivePunch)
+		end
+		local shown = if reduced then UiMotion.alpha(t - WAVE.SurviveAt, FEEL.ReducedFade) else 1
+		setTextAlpha(p.lockWord, 1 - shown * keep)
+	end
+end
+
 -- ── public ──────────────────────────────────────────────────────────────────
 
 --[[ Builds both cards, hidden, into WaveController's scaled layer, centred on
@@ -745,6 +854,33 @@ function WaveFx.build(root: Frame, focusY: number)
 	local downScale = Instance.new("UIScale")
 	downScale.Parent = down
 
+	--[[ ── the Last Light lockup ──
+	     The menu's FADING / LIGHT, side by side: LAST in white, LIGHT in the
+	     accent, both in the stencil face, with the wave's word under them in
+	     red. Sizes and places are set per lockup, for the screen it lands on. ]]
+	local lockup = Widgets.frame(group, "Lockup", COLOR.Background, 1)
+	lockup.AnchorPoint = Vector2.new(0.5, 0.5)
+	lockup.Position = CENTRE
+	lockup.Size = UDim2.fromScale(1, 1)
+	lockup.ZIndex = 3
+	lockup.Visible = false
+
+	local lockLast = Widgets.label(lockup, "Last", FONT.Stencil, TEXT.Title, COLOR.TextPrimary)
+	lockLast.AnchorPoint = Vector2.new(0.5, 0.5)
+	lockLast.TextXAlignment = Enum.TextXAlignment.Center
+	lockLast.Text = "LAST"
+
+	local lockLight = Widgets.label(lockup, "Light", FONT.Stencil, TEXT.Title, COLOR.Accent)
+	lockLight.AnchorPoint = Vector2.new(0.5, 0.5)
+	lockLight.TextXAlignment = Enum.TextXAlignment.Center
+	lockLight.Text = "LIGHT"
+
+	local lockWord = Widgets.label(lockup, "Word", FONT.Stencil, TEXT.Heading, COLOR.Danger)
+	lockWord.AnchorPoint = Vector2.new(0.5, 0.5)
+	lockWord.TextXAlignment = Enum.TextXAlignment.Center
+	local wordScale = Instance.new("UIScale")
+	wordScale.Parent = lockWord
+
 	--[[ The spark lives in the layer itself rather than in either card: it
 	     leaves the focal point and lands in the round block at the top of the
 	     screen, and only the layer contains both. Over everything here. ]]
@@ -783,6 +919,12 @@ function WaveFx.build(root: Frame, focusY: number)
 		killsQuiet = UiMotion.CountUp.new(kills, killsText, { ease = outCubic }),
 		moneyLoud = UiMotion.CountUp.new(money, moneyText, { tick = CUE.CountTick, ease = outCubic }),
 		moneyQuiet = UiMotion.CountUp.new(money, moneyText, { ease = outCubic }),
+		focusY = focusY,
+		lockup = lockup,
+		lockLast = lockLast,
+		lockLight = lockLight,
+		lockWord = lockWord,
+		wordPunch = UiMotion.Punch.new(wordScale),
 	}
 end
 
@@ -915,6 +1057,7 @@ function WaveFx.slam(title: string, subtitle: string, tone: string): boolean
 	p.poster.Position = CENTRE
 	p.poster.Visible = true
 	p.cleared.Visible = false
+	p.lockup.Visible = false
 
 	--[[ On a phone the tape is shorter and thinner: 640 pixels of it runs off
 	     both sides of a screen that is only about a thousand wide. ]]
@@ -1065,6 +1208,7 @@ function WaveFx.cleared(index: number, full: boolean): boolean
 	p.cleared.Position = CENTRE
 	p.cleared.Visible = true
 	p.poster.Visible = false
+	p.lockup.Visible = false
 	for _, tape in p.tapes do
 		tape.holder.Visible = false
 	end
@@ -1072,6 +1216,100 @@ function WaveFx.cleared(index: number, full: boolean): boolean
 	p.slab.Size = UDim2.new(1, 0, 0, CARD_HEIGHT)
 	p.slab.BackgroundTransparency = 1
 	p.slab.Visible = card.compact
+	p.spark.Visible = false
+	p.group.Visible = true
+	return true
+end
+
+--[[
+	LAST LIGHT: the last wave's lockup, in the poster's place. `word` is the
+	wave's announcement — SURVIVE — and `clearTop` the round block's bottom edge
+	in reference px, which the slab must never reach. Returns whether the
+	lockup is showing, which is what tells WaveController to cut the countdown.
+
+	Holds Focus at LastLight priority for LockupTotal, cutting anything below
+	it. If Stage will not give it the band — only another lockup could be
+	holding it — the pips still settle into the last wave's dim row, so the
+	fuse is the one thing lit in the row either way. A boss poster's fold never
+	lands here: this card's kind is not a slam.
+]]
+function WaveFx.lockup(word: string, clearTop: number): boolean
+	local p = parts
+	if not p then
+		return false
+	end
+	finish(p)
+	if not claim(WAVE.LockupTotal, MOMENT.Priority.LastLight) then
+		WaveTubes.chain(true)
+		return false
+	end
+	table.clear(written)
+
+	card.kind = "lockup"
+	card.clock = 0
+	card.outAt = WAVE.LockupHold
+	card.outTime = WAVE.LockupFade
+	card.tapeOut = WAVE.LockupFade
+	card.endAt = WAVE.LockupTotal
+	card.jolt = 0
+	card.boss = false
+	card.folded = false
+	card.heard = 0
+	card.chained = false
+	card.worded = false
+	-- No dip until LOCKUP_DIP_AT, on the lockup's own clock. See that constant.
+	lockFlicker.endsAt = 0
+	lockFlicker.nextAt = LOCKUP_DIP_AT
+
+	--[[ The slab: LockupSlab tall, but never so tall that it reaches the round
+	     block above it — 2 x (0.30 x 520 - 106 - 4) = 92 on a 520 px phone.
+	     Worked out on every screen; anything taller than a phone simply comes
+	     out at the full 140. The type is sized to whatever slab it gets. ]]
+	local slab = WAVE.LockupSlab
+	local height = p.root.AbsoluteSize.Y / ScaleLayer.getFactor()
+	if height > 0 then
+		slab = math.clamp(2 * (p.focusY * height - clearTop - LOCKUP_CLEARANCE), 0, WAVE.LockupSlab)
+	end
+	local largest = if Stage.isCompact() then TEXT.Display else TEXT.Title
+	local titleSize = math.clamp(math.floor(slab * LOCKUP_TITLE_SHARE), TEXT.Large, largest)
+	local wordSize = math.clamp(math.floor(slab * LOCKUP_WORD_SHARE), TEXT.Small, TEXT.Heading)
+
+	-- The logo and the word under it, centred together on the focal point.
+	local line = string.upper(word)
+	local total = titleSize + (if line ~= "" then LOCKUP_GAP + wordSize else 0)
+	local titleY = -total / 2 + titleSize / 2
+	local wordY = -total / 2 + titleSize + LOCKUP_GAP + wordSize / 2
+
+	-- LAST and LIGHT side by side, the pair centred, each as wide as its own word.
+	local lastWidth = textWidth("LAST", FONT.Stencil, titleSize)
+	local lightWidth = textWidth("LIGHT", FONT.Stencil, titleSize)
+	local across = lastWidth + titleSize * LOCKUP_SPACE + lightWidth
+	p.lockLast.TextSize = titleSize
+	p.lockLast.Size = UDim2.fromOffset(lastWidth, titleSize)
+	p.lockLast.Position = UDim2.new(0.5, -across / 2 + lastWidth / 2, 0.5, titleY)
+	p.lockLast.TextTransparency = 1
+	p.lockLight.TextSize = titleSize
+	p.lockLight.Size = UDim2.fromOffset(lightWidth, titleSize)
+	p.lockLight.Position = UDim2.new(0.5, across / 2 - lightWidth / 2, 0.5, titleY)
+	p.lockLight.TextTransparency = 1
+
+	p.lockWord.Text = line
+	p.lockWord.TextSize = wordSize
+	p.lockWord.Size = UDim2.new(1, -LAYOUT.ScreenMargin * 2, 0, wordSize)
+	p.lockWord.Position = UDim2.new(0.5, 0, 0.5, wordY)
+	p.lockWord.TextTransparency = 1
+	p.lockWord.Visible = line ~= ""
+	p.wordPunch:settle()
+
+	p.lockup.Visible = true
+	p.poster.Visible = false
+	p.cleared.Visible = false
+	for _, tape in p.tapes do
+		tape.holder.Visible = false
+	end
+	p.slab.Size = UDim2.new(1, 0, 0, slab)
+	p.slab.BackgroundTransparency = 1
+	p.slab.Visible = true
 	p.spark.Visible = false
 	p.group.Visible = true
 	return true
@@ -1103,6 +1341,8 @@ function WaveFx.step(dt: number): boolean
 	card.clock += dt
 	if card.kind == "slam" then
 		stepSlam(p, dt)
+	elseif card.kind == "lockup" then
+		stepLockup(p, dt)
 	else
 		stepCleared(p, dt)
 	end

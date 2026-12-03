@@ -335,9 +335,21 @@ end
 -- ── public API ──────────────────────────────────────────────────────────────
 
 --[[ Flashes the ticks. A kill holds longer and in the kill colour, because the
-     two events have to be distinguishable without looking directly at them. ]]
-function CrosshairController:flash(killed: boolean)
-	state.flashColor = if killed then CROSSHAIR.KillColor else CROSSHAIR.HitColor
+     two events have to be distinguishable without looking directly at them.
+
+     A HEADSHOT kill flashes the headshot gold. It used to flash the same red
+     as any other kill while the hitmarker drew that kill gold — two marks a
+     few pixels apart disagreeing about what had just happened, on the single
+     most rewarded shot in the game. The gold is the hitmarker's own
+     HeadshotKillColor, so the reticle, the X, the damage number and the kill
+     diamond all say it in one colour. A headshot that does not kill is still
+     a hit, and still flashes as one. ]]
+function CrosshairController:flash(killed: boolean, isHeadshot: boolean?)
+	if killed then
+		state.flashColor = if isHeadshot then HITMARKER.HeadshotKillColor else CROSSHAIR.KillColor
+	else
+		state.flashColor = CROSSHAIR.HitColor
+	end
 	local duration = if killed then HITMARKER.KillDuration else HITMARKER.Duration
 	state.flashUntil = os.clock() + duration
 end
@@ -374,7 +386,7 @@ function CrosshairController:start()
 		if typeof(payload) ~= "table" then
 			return
 		end
-		CrosshairController:flash(payload.killed == true)
+		CrosshairController:flash(payload.killed == true, payload.isHeadshot == true)
 	end)
 
 	trove:connect(RunService.RenderStepped, update)

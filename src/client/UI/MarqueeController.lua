@@ -589,9 +589,10 @@ local function stepCard(dt: number)
 		return
 	end
 	--[[ On a phone the countdown is the same pixels as this card, and it takes
-	     its band without asking anybody (Stage.occupy) — the finale's HOLD
-	     appearing at thirty seconds is the one way it can arrive over a card
-	     that is already up. The card yields to it. ]]
+	     its band without asking anybody (Stage.occupy) — the finale's countdown
+	     appearing (at forty seconds with an extraction, thirty without) is the
+	     one way it can arrive over a card that is already up. The card yields
+	     to it. ]]
 	local displaced = show.compact and select(2, callController("WaveController", "isCountdownShown")) == true
 	if answer == "cut" or displaced then
 		if show.compact then

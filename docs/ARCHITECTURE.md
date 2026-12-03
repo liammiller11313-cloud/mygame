@@ -143,6 +143,10 @@ SurvivorService.damaged: Signal        -- (player, amount, ctx)
 SurvivorService.died: Signal           -- (player, ctx)
 ```
 Writes every `Attributes.Player.*` field. Temp health decays on a heartbeat.
+A revive or a defib that a PLAYER finished sends `Remotes.Event.Rescued`
+`{player, rescuer}` to those two people only (LIFELINE's SAVED stamp);
+`defibrillate(player, by?)` takes who held the paddles for that credit, and a
+rescue nobody performed — a breather stand-up, a debug command — sends nothing.
 Applies `GameConfig.Survivor` verbatim — the incap/black-and-white rules are the
 L4D ones and must not be simplified.
 
@@ -329,6 +333,12 @@ who held out HELD THE LINE. Victory is unchanged. The result rides the
 `RoundEnded` payload as `extracted` (names) and `extraction` (whether a flare
 went up). Numbers in `GameModeConfig.Extraction`; off in Versus.
 
+From the flare to the bell it also publishes `Attributes.Player.InLight` on
+every survivor still in the fight (downed included), five times a second and
+only on change, from the same circle test `resolve()` uses; it goes back to
+false when the round ends, the map changes or the server returns to the lobby.
+`LastLightController` draws IN THE LIGHT from it and measures nothing itself.
+
 ### `Round/WallyService.lua` → `"WallyService"`
 ```lua
 WallyService:onPrep()                              -- RoundService, between clearPlaced and the prep restock
@@ -426,9 +436,9 @@ Same Registry pattern, same lifecycle.
 |  | | *ammo is PREDICTED here. Anything drawing a count reads `getAmmo()`/`getWeaponId()` for the slot `getActiveSlot()` reports, and repaints on `ammoChanged`/`weaponChanged`. Reading `LA.PrimaryAmmo` for the gun in hand puts the counter a round trip behind the muzzle flash — and a local Studio server has no round trip, so it looks perfect while you test it.* |
 | `Weapon/ViewmodelController.lua` | `"ViewmodelController"` | first-person model, sway, bob, recoil kick, muzzle flash |
 | `Effects/CameraController.lua` | `"CameraController"` | FOV, aim transition, shake, recoil, hit-stop |
-| `UI/HudController.lua` | `"HudController"` | survivor panels, ammo, item slots, objective |
+| `UI/HudController.lua` | `"HudController"` | survivor panels, ammo, item slots, objective; steps BLEED BARS (`UI/BarFx.lua`) |
 | `UI/CrosshairController.lua` | `"CrosshairController"` | spread-driven crosshair |
-| `UI/HitmarkerController.lua` | `"HitmarkerController"` | hit / headshot / kill marks + damage numbers; builds and steps THE RUN rail (`UI/KillRun.lua`) |
+| `UI/HitmarkerController.lua` | `"HitmarkerController"` | hit / headshot / kill marks + damage numbers (headshot gold, heavy pops, one boss damage stack); builds and steps THE RUN rail (`UI/KillRun.lua`) and CRIT & CONFIRM's kill diamond and struck-through kill tag (`UI/KillConfirm.lua`) |
 | `UI/PromptController.lua` | `"PromptController"` | interact prompts and hold progress |
 | `UI/SubtitleController.lua` | `"SubtitleController"` | callouts and captions |
 | `UI/OverlayController.lua` | `"OverlayController"` | vignette, incap/death screens, chapter cards, bile |
@@ -714,8 +724,15 @@ is not warned about — it means a grey cylinder, not a throw that does not happ
 | `UI/UiMotion.lua` | *(none — a helper)* | the motion toolkit every animated piece of UI is built on; see `docs/UI_MOTION.md` |
 | `UI/Stage.lua` | *(none — a helper)* | WHEN a transient moment may take the middle of the screen or the top strip; see `docs/UI_MOTION.md` |
 | `UI/MarqueeController.lua` | `"MarqueeController"` | the boss card: the name, tier and counter of a boss as it arrives |
-| `UI/LastLightController.lua` | `"LastLightController"` | a stub until LAST LIGHT: the finale's IN THE LIGHT box |
-| `UI/LifelineController.lua` | `"LifelineController"` | a stub until LIFELINE: beacons for a teammate down out of sight |
+| `UI/LastLightController.lua` | `"LastLightController"` | the finale's IN THE LIGHT box, the beam over it and the team row, from `Attributes.Player.InLight`; `getLightState()` feeds WaveController's countdown |
+| `UI/LifelineController.lua` | `"LifelineController"` | LIFELINE: a beacon on a ring for a teammate down, hanging or pinned out of sight, and for Wally under attack; the SAVED stamp for a revive, a defib (`Remotes.Event.Rescued`) or a pin save. Draws through `UI/LifelineBeacon.lua` and `UI/LifelineStamp.lua`; pin saves are matched in `UI/LifelineSaves.lua` |
+| `UI/BarFx.lua` | *(none — a helper)* | BLEED BARS: what a survivor panel does when its health moves — the damage chunk, border and stripe flashes, jolts, the shine and UP; stepped by HudController |
+| `UI/KillConfirm.lua` | *(none — a helper)* | CRIT & CONFIRM's kill diamond and struck-through kill tag; built and stepped by HitmarkerController |
+| `UI/LifelineBeacon.lua`, `UI/LifelineStamp.lua`, `UI/LifelineSaves.lua` | *(none — helpers)* | LIFELINE's beacon drawing, its SAVED stamp, and the pin-save matching that pairs a kill with a release |
+| `UI/MenuIntro.lua`, `UI/MenuFeel.lua` | *(none — helpers)* | LIGHTS ON: the title switching on with the bulb behind the menu, and the focus, press and pull-chain of PLAY and the nav row; stepped by MainMenuController |
+| `UI/LastTen.lua` | *(none — a helper)* | LAST TEN: the lobby countdown's last ten seconds, the chip over the shop (`UI/LobbyClock`) in step with it, and the lights going out on zero; stepped by MainMenuController |
+| `UI/VoteWinner.lua` | *(none — a helper)* | LAST TEN's map-vote winner beat; stepped by MapVoteController |
+| `UI/ShopFloor.lua` | *(none — a helper)* | the moving parts of the shop and Career: stat bars, OWNED chip, balance roll, Career's fills and streak pips; see `docs/UI_MOTION.md` |
 | `Effects/DebrisController.lua` | `"DebrisController"` | the flying pieces of broken glass, wood, stone and metal; bullet chips off hard walls |
 
 ### The pieces of a broken thing

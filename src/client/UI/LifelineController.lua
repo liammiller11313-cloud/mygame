@@ -1,50 +1,1396 @@
 --!strict
 --[[
-	LifelineController — beacons for a teammate who needs you. A STUB, on purpose.
+	LifelineController — a teammate who needs you, and the stamp that says you
+	came.
 
-	── WHAT THIS WILL BE ───────────────────────────────────────────────────────
-	A teammate who is down, hanging from a ledge or pinned somewhere you cannot
-	see gets a beacon on a ring around the crosshair: their colour says who,
-	the glyph says what, and a caption says how far. It only ever draws for
-	somebody off-screen — a teammate in view already has an outline. And when a
-	rescue lands, one SAVED stamp credits it, to the rescuer and to the rescued,
-	from the server's own record of who did it. The moments lane fills this file
-	in; UITheme.Lifeline holds its numbers and docs/UI_MOTION.md says where it is
-	allowed to draw.
+	Saving each other is what a co-op horde game IS, and until this the save had
+	no beat on the HUD at all. A teammate went down somewhere behind you and the
+	interface said so with a pulsing panel in the bottom-left corner and an
+	outline you could only see by already facing them. Whoever pulled a Hunter
+	off a friend saw exactly what they would have seen shooting one in an empty
+	room. This file is both halves of that: the BEACON that tells you who needs
+	you and which way, and the SAVED stamp that tells both people when it is
+	done.
 
-	── WHY IT EXISTS EMPTY ─────────────────────────────────────────────────────
-	Three places name this controller before it does anything, and every one of
-	them has to resolve today:
+	── THE BEACON ──────────────────────────────────────────────────────────────
+	A teammate who is DOWN, HANGING from a ledge or PINNED gets a beacon on a
+	ring around the crosshair, on the bearing they are at:
 
-	  * the client bootstrap's CONTROLLERS list, which audit check 9h fails on a
-	    path that is not there;
-	  * OverlayController's cinematic broadcast, which hides it under a chapter
-	    card;
-	  * MainMenuController's pushSuppression, which hides it under the menu —
-	    and audit check 36 fails a callController to a method nobody wrote.
+	  * a 28 px square on a dark panel, its 2 px stroke in their identity colour
+	    (HudController:getSurvivorColor) — the colour says WHO;
+	  * a glyph inside it — a medic cross for down or hanging, a red ! for
+	    pinned — which says WHAT;
+	  * a 28 x 3 bar under it that fills as somebody revives them;
+	  * and a caption outside it: their name, and DOWN · 24m, HANGING · 24m or
+	    HUNTER · 24m, the special in red because a pin is the one thing on this
+	    ring that is killing somebody right now.
 
-	Every method below does nothing, so the game behaves exactly as it did
-	before this file existed.
+	It only ever draws for somebody you CANNOT see: their head outside the
+	middle 80% of the screen, or behind you. A teammate in view already has an
+	outline through every wall in the map saying where they are, and a beacon on
+	top of it would be the same news twice. Within Lifeline.HideInside studs it
+	goes too — you are there.
+
+	Four at most, worst first: pinned, then down, then hanging, then nearest.
+	A pinned teammate breathes twice as fast as a downed one, in step with the
+	pulse on their panel.
+
+	When it ends, it ends in a way that says how. A revive scales the cross up
+	and away; a shove or a kill that frees a pin lets the beacon go; a death
+	flattens the cross to a single bar, turns the beacon red, and holds it for
+	a moment before it fades. Going down plays UI.TeammateDown, at most once
+	every Lifeline.DownCooldown so a Tank landing on three people is one sound.
+
+	── WALLY ───────────────────────────────────────────────────────────────────
+	The fifth beacon in the pool is Wally's. When the night-light on the floor is
+	being clawed (his FL_WallyHealth dropping) and you are not looking at him, a
+	beacon with a bulb in it points at him, with his health under it. The bulb
+	flickers the way the title's LIGHT does — TitleFlicker, run faster and
+	dipping deeper as he weakens — and the beacon goes Lifeline.WallyLinger
+	after the last hit, or the moment somebody picks him up. If he breaks, his
+	name is struck through in red, the bulb gutters out, and the beacon fades.
+
+	── WHERE IT DRAWS ──────────────────────────────────────────────────────────
+	On Lifeline.Radius (206): outside the damage ring (130), the waypoint arrow
+	(156) and the waypoint's caption (182). The bearing is the damage ring's own
+	— the yaw-only camera frame and the guard for something straight overhead —
+	so a mark on any ring in this game points the same way. On a short screen
+	(Stage.isCompact) the ring flattens to an ellipse CompactRy of the height
+	tall, and every beacon is clamped below the whole TopStack and above the
+	subtitles. A caption normally sits on the outside of the ring; a beacon that
+	was clamped, or that sits in the bottom quarter of the screen, or whose
+	caption would cross either clamp line, puts it on the inside instead. Two
+	beacons on nearly the same bearing are pushed a little apart, and a caption
+	that would land on a higher-ranked one's is not drawn.
+
+	On UITheme.DisplayOrder.Lifeline (7): UNDER the HUD and the wave poster, on
+	purpose. A beacon is a pointer to somebody, and wherever it happens to cross
+	something being read, the thing being read wins. Nothing on it is Active or
+	Selectable, so it never takes a tap, a click or a D-pad press.
+
+	── THE PIECES ──────────────────────────────────────────────────────────────
+	UI/LifelineBeacon is how one beacon looks; this decides who it is for, where
+	it goes and how it comes and goes.
+
+	── THE STAMP ───────────────────────────────────────────────────────────────
+	UI/LifelineStamp draws it; this decides when. Revives and defibs come from
+	Remotes.Rescued, which is the server's own record of who did it. Pin saves
+	come from UI/LifelineSaves, which puts a kill and a release together and
+	says nothing unless both halves are in. Rescuer at 0.63, rescued at 0.58,
+	and the newest replaces the one on screen.
+
+	── REDUCE MOTION ───────────────────────────────────────────────────────────
+	Fades only. A beacon fades in rather than popping, does not breathe, and
+	leaves by fading; the cross of a death fades out rather than collapsing;
+	Wally's bulb holds steady (dimmer as he weakens) instead of flickering; the
+	stamp fades in rather than slamming. Every colour, number, bar and sound
+	is unchanged.
+
+	── PERFORMANCE ─────────────────────────────────────────────────────────────
+	Five beacons and one stamp, built in init and never added to. Teammates are
+	followed through their attributes, so nothing is polled for the state of
+	somebody who is fine. The one RenderStepped returns on its first line while
+	nobody is in trouble, Wally has not been hit and no stamp is up — most of
+	every round — and while something is drawn, a property is written only when
+	its value has changed. It never writes to a survivor panel: those belong to
+	HudController and UI/BarFx.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
+local AudioConfig = require(Shared.Config.AudioConfig)
+local Enums = require(Shared.Enums)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Registry = require(Shared.Util.Registry)
+local Remotes = require(Shared.Net.Remotes)
+local Trove = require(Shared.Util.Trove)
+local UITheme = require(Shared.Config.UITheme)
+local WallyConfig = require(Shared.Config.WallyConfig)
+
+local LifelineBeacon = require(script.Parent.LifelineBeacon)
+local LifelineSaves = require(script.Parent.LifelineSaves)
+local LifelineStamp = require(script.Parent.LifelineStamp)
+local ScaleLayer = require(script.Parent.ScaleLayer)
+local Stage = require(script.Parent.Stage)
+local TitleFlicker = require(script.Parent.TitleFlicker)
+local TopStack = require(script.Parent.TopStack)
+local UiMotion = require(script.Parent.UiMotion)
+local UiSound = require(script.Parent.UiSound)
+
+local COLOR = UITheme.Color
+local FEEL = UITheme.Feel
+local INDICATOR = UITheme.DamageIndicator
+local LIFE = UITheme.Lifeline
+local MOTION = UITheme.Motion
+local OUTLINE = UITheme.Outline
+
+local CUE = AudioConfig.UI
+local GA = Attributes.Game
+local PA = Attributes.Player
+local WA = Attributes.Wally
+local STATE = Enums.SurvivorState
+
+local VERSUS = GameModeConfig.Modes.Versus
+
+local SIDES = LifelineBeacon.SIDES
+local BLOCK_ABOVE = LifelineBeacon.BLOCK_ABOVE
+local BLOCK_BELOW = LifelineBeacon.BLOCK_BELOW
+
+-- ── geometry ────────────────────────────────────────────────────────────────
+
+-- Four teammates and Wally: the last beacon in the pool is always his.
+local TEAM_SLOTS = LIFE.Pool - 1
+local WALLY_SLOT = LIFE.Pool
+
+--[[ "TopStack.top('Event') + 32": the event card is 31 tall, so this is the
+     first pixel under the whole stack whatever it is holding. A beacon's
+     square never rises above it. ]]
+local CLEAR_BELOW_STACK = 32
+
+--[[ Past this much sideways, a caption goes beside its beacon rather than
+     above or below it: about 37 degrees either side of straight up or down. ]]
+local SIDE_SPLIT = 0.6
+-- A beacon this far down the screen keeps its caption on the inside of the ring.
+local LOWER_QUARTER = 0.75
+
+--[[ How much further in a teammate's head has to come before a drawn beacon
+     lets go — on top of Lifeline.OnScreenInset. Without it, somebody lying
+     right at the edge of the frame would pop the beacon in and out with every
+     sway of the camera. ]]
+local SCREEN_HYSTERESIS = 0.02
+
+--[[ Two beacons are never drawn closer than this on the ring — about the width
+     of one, at the desktop radius. The higher-ranked one stays on its true
+     bearing; the other moves aside by the difference. ]]
+local MIN_SEPARATION = math.rad(9)
+
+-- ── timing ──────────────────────────────────────────────────────────────────
+
+-- "Revived: the cross scales 1 -> 1.8 and fades over 0.25 s."
+local REVIVE_TIME = 0.25
+local REVIVE_SCALE = 1.8
+-- "Freed from a pin: the beacon fades over 0.2 s."
+local FREED_TIME = 0.2
+-- How long a dead teammate's red beacon takes to fade once its hold is over.
+local DEAD_FADE = MOTION.Normal
+--[[ How often a beacon asks HudController for its teammate's colour again. The
+     colour follows the roster, which only moves when somebody joins or
+     leaves; once a second is soon enough and costs nothing. ]]
+local TONE_REFRESH = 1
+
+--[[ Which trouble outranks which, for the four slots: a pin is killing somebody
+     NOW, a down bleeds out over a minute, and a ledge holds for a while before
+     it becomes a down. Nearest breaks the tie. ]]
+local RANK: { [string]: number } = table.freeze({
+	Pinned = 0,
+	Incapacitated = 1,
+	LedgeHanging = 2,
+})
+
+-- ── state ───────────────────────────────────────────────────────────────────
+
+type Beacon = LifelineBeacon.Beacon
+
+--[[ One teammate, followed through their attributes from the moment they join.
+     `trouble` and `kind` are what the beacon is about; `exit` is how the
+     trouble ended, for a beacon that is still on screen to play out. The rest
+     is this frame's measurements, taken once a frame at most. ]]
+type Track = {
+	player: Player,
+	trove: Trove.Trove,
+	state: string,
+	pinned: string,
+	-- The last kind that pinned them, for the caption: PinnedBy can clear a frame before State does.
+	pinnedKind: string,
+	progress: number,
+	trouble: boolean,
+	kind: string,
+	exit: string,
+	model: Model?,
+	head: BasePart?,
+	position: Vector3,
+	located: boolean,
+	offscreen: boolean,
+	distance: number,
+	angle: number,
+	bearing: boolean,
+	measured: number,
+	wanted: boolean,
+	slot: Beacon?,
+}
 
 local LifelineController = {}
 
-function LifelineController:init() end
+local player = Players.LocalPlayer
+local trove = Trove.new()
 
-function LifelineController:start() end
+local gui: ScreenGui? = nil
 
---[[ False while the main menu is up (MainMenuController's pushSuppression). The
-     beacons will hide with the HUD. ]]
-function LifelineController:setVisible(_value: boolean) end
+local state = {
+	visible = true,
+	cinematic = false,
+	-- When UI.TeammateDown may next play.
+	downCueAt = 0,
+	-- My own PinnedBy, for the pinned side of a save.
+	ownPinned = "",
+}
 
---[[ True while OverlayController shows a full-frame card. The beacons and any
-     stamp will go with it at once. ]]
-function LifelineController:setCinematic(_value: boolean) end
+local tracks: { [Player]: Track } = {}
+-- How many tracks are in trouble right now: the frame loop's first question.
+local troubleCount = 0
+-- How many beacons are not idle: the frame loop's second.
+local busyBeacons = 0
+
+-- Every player's Versus side, from VersusTeamChanged. Empty outside Versus.
+local teams: { [Player]: string } = {}
+
+local beacons: { Beacon } = {}
+
+-- Reused every frame: the teammates who want a beacon, worst first.
+local candidates: { Track } = {}
+local candidateCount = 0
+-- Reused every frame: the beacons on screen, in rank order, and their captions' boxes.
+local drawn: { Beacon } = {}
+local captionBoxes: { number } = table.create(LIFE.Pool * 4, 0)
+
+--[[ This frame's view of the world, filled once at the top of any frame that
+     draws something. Reference pixels throughout. ]]
+local view = {
+	frame = 0,
+	viewport = Vector2.zero,
+	width = 0,
+	height = 0,
+	compact = false,
+	-- The band a beacon's block must stay inside: under the TopStack, over the subtitles.
+	top = 0,
+	bottom = 0,
+	-- Where distances are measured from: my body, or the camera when I have none.
+	eye = Vector3.zero,
+	-- The camera's yaw-only frame, for bearings.
+	yaw = CFrame.identity,
+}
+
+local wally = {
+	model = nil :: Model?,
+	connection = nil :: RBXScriptConnection?,
+	health = 0,
+	maxHealth = WallyConfig.MaxHealth,
+	-- os.clock() at which the last hit stops counting: Lifeline.WallyLinger after it.
+	armedUntil = 0,
+	-- His health reached 0 and the beacon has not yet been told.
+	smashed = false,
+	position = Vector3.zero,
+	located = false,
+	offscreen = false,
+	distance = 0,
+	flicker = TitleFlicker.new(),
+	-- TitleFlicker's clock, run faster as he weakens so the dips come sooner.
+	flickerClock = 0,
+}
+
+-- ── small pieces ────────────────────────────────────────────────────────────
+
+local function shown(): boolean
+	return state.visible and not state.cinematic
+end
+
+local function readState(target: Player): string
+	local value = target:GetAttribute(PA.State)
+	return if typeof(value) == "string" then value else STATE.Spectating
+end
+
+local function readPinned(target: Player): string
+	local value = target:GetAttribute(PA.PinnedBy)
+	return if typeof(value) == "string" then value else ""
+end
+
+local function readNumber(instance: Instance, name: string, default: number): number
+	local value = instance:GetAttribute(name)
+	if typeof(value) == "number" and value == value then
+		return value
+	end
+	return default
+end
+
+--[[ The colour that says who somebody is, everywhere: read out of
+     HudController, which owns the roster, so a beacon can never disagree with
+     the panel and the outline about which one they are. If the HUD is not
+     there, the same colour rule from arrival order. ]]
+local function survivorColor(target: Player): Color3
+	local hud = Registry.find("HudController")
+	if hud and typeof(hud.getSurvivorColor) == "function" then
+		local ok, color = pcall(hud.getSurvivorColor, hud, target)
+		if ok and typeof(color) == "Color3" then
+			return color
+		end
+	end
+	local index = table.find(Players:GetPlayers(), target) or 1
+	return UITheme.getSurvivorColor(index)
+end
+
+--[[ Whether `other` is somebody this player would go and get. Everybody but
+     me, outside Versus. In Versus, only my own side, and nobody at all while I
+     am playing the infected — a beacon pointing an infected player at every
+     downed survivor would be a wallhack with a name on it. ]]
+local function isTeammate(other: Player): boolean
+	if other == player then
+		return false
+	end
+	if Workspace:GetAttribute(GA.Mode) ~= VERSUS then
+		return true
+	end
+	local mine = teams[player]
+	if mine == Enums.Team.Infected then
+		return false
+	end
+	local theirs = teams[other]
+	return theirs == nil or theirs == mine
+end
+
+-- ── claiming and letting go ─────────────────────────────────────────────────
+
+--[[ Puts a beacon up for `track` (nil for Wally). It pops in from
+     Lifeline.Pop at full strength — the pop itself lands in the beacon's
+     stepPunch, so its first frame is the whole of it — or, under Reduce
+     Motion, fades in from nothing. Everything a previous owner left on it is
+     put back first. ]]
+local function claim(beacon: Beacon, track: Track?)
+	if beacon.mode == "idle" then
+		busyBeacons += 1
+	end
+	beacon.owner = track
+	if track then
+		track.slot = beacon
+		beacon:setName(string.upper(track.player.DisplayName))
+	end
+	beacon.mode = "live"
+	beacon.t = 0
+	beacon.toneAt = 0
+	beacon.tone = if track then COLOR.Border else COLOR.Accent
+	beacon.crossLit = 1
+	beacon:resetStatus()
+	beacon:setCrossHeight(LIFE.CrossLength)
+	beacon:setGlyphScale(1)
+	beacon:setCrossTone(COLOR.TextPrimary)
+	beacon:showStrike(false)
+	beacon:setGlyph(if track then "cross" else "bulb")
+	beacon:settle()
+	beacon.kick = not UiMotion.isReduced()
+	beacon.alpha = if beacon.kick then 1 else 0
+	beacon:setShown(true)
+end
+
+local function release(beacon: Beacon)
+	if beacon.mode ~= "idle" then
+		busyBeacons -= 1
+	end
+	local track: Track? = beacon.owner
+	if track and track.slot == beacon then
+		track.slot = nil
+	end
+	beacon.owner = nil
+	beacon.mode = "idle"
+	beacon.alpha = 0
+	beacon:settle()
+	beacon:setShown(false)
+end
+
+--[[ Starts a beacon leaving in the manner `kind` describes, from wherever its
+     fade had got to. A beacon nobody could see simply goes. ]]
+local function startExit(beacon: Beacon, kind: string)
+	if beacon.alpha <= 0 then
+		release(beacon)
+		return
+	end
+	beacon.mode = kind
+	beacon.t = 0
+	beacon.from = beacon.alpha
+	if kind == "dead" then
+		--[[ The flatline: the cross loses its upright, and what is left —
+		     the bar and the square's stroke — turns the one colour this HUD
+		     keeps for something actually wrong. ]]
+		beacon:setGlyph("cross")
+		beacon:setGlyphScale(1)
+		beacon.tone = COLOR.Danger
+		beacon:setCrossTone(COLOR.Danger)
+		beacon:writeStatus("Dead", "", 0)
+	end
+end
+
+-- ── where things are ────────────────────────────────────────────────────────
+
+--[[ Where a teammate is: their head, so "off-screen" means what a player would
+     mean by it, or their root if a rig has no head. Remembered, so a body that
+     is replaced or removed mid-exit is still pointed at where it was. ]]
+local function locate(track: Track)
+	local character = track.player.Character
+	if character ~= track.model then
+		track.model = character
+		track.head = nil
+	end
+	local head = track.head
+	if character and (head == nil or head.Parent == nil) then
+		local found = character:FindFirstChild("Head")
+		if not (found and found:IsA("BasePart")) then
+			found = character:FindFirstChild("HumanoidRootPart")
+		end
+		head = if found and found:IsA("BasePart") then found else nil
+		track.head = head
+	end
+	if head and head.Parent then
+		track.position = head.Position
+		track.located = true
+	end
+end
+
+--[[
+	Off-screen, how far, which way, and whether "which way" means anything.
+
+	Off-screen is the head behind the camera, or outside the middle of the
+	frame by Lifeline.OnScreenInset — with a little more asked of it to count
+	as back on screen while its beacon is up (SCREEN_HYSTERESIS).
+
+	The bearing is OverlayController's damage ring's, kept the same on purpose:
+	measured in the camera's yaw-only frame so looking up or down does not skew
+	it, and refused for something almost straight above or below, where atan2
+	of nothing is zero and zero is a confident arrow at the horizon.
+]]
+local function measure(position: Vector3, wasOff: boolean, camera: Camera): (boolean, number, number, boolean)
+	local point = camera:WorldToViewportPoint(position)
+	local off = true
+	if point.Z > 0 then
+		local inset = if wasOff then LIFE.OnScreenInset + SCREEN_HYSTERESIS else LIFE.OnScreenInset
+		local x = point.X / view.viewport.X
+		local y = point.Y / view.viewport.Y
+		off = x < inset or x > 1 - inset or y < inset or y > 1 - inset
+	end
+	local distance = (position - view.eye).Magnitude
+	local relative = view.yaw:PointToObjectSpace(position)
+	local flatX, flatZ = relative.X, relative.Z
+	local bearing = flatX * flatX + flatZ * flatZ >= INDICATOR.MinDistance * INDICATOR.MinDistance
+	return off, distance, math.atan2(flatX, -flatZ), bearing
+end
+
+-- Measures a teammate once a frame, however many things ask.
+local function measureTrack(track: Track, camera: Camera)
+	if track.measured == view.frame then
+		return
+	end
+	track.measured = view.frame
+	locate(track)
+	if not track.located then
+		return
+	end
+	local off, distance, angle, bearing = measure(track.position, track.offscreen, camera)
+	track.offscreen = off
+	track.distance = distance
+	track.angle = angle
+	track.bearing = bearing
+end
+
+--[[ Where distances are measured from. My own body while I have one; the
+     camera while I am dead or watching somebody else, which is where I am
+     actually looking from. ]]
+local function eyePosition(camera: Camera): Vector3
+	local mine = readState(player)
+	local character = player.Character
+	if character and mine ~= STATE.Dead and mine ~= STATE.Spectating then
+		local rootPart = character:FindFirstChild("HumanoidRootPart")
+		if rootPart and rootPart:IsA("BasePart") then
+			return rootPart.Position
+		end
+	end
+	return camera.CFrame.Position
+end
+
+-- Fills `view` for this frame.
+local function beginFrame(camera: Camera, viewport: Vector2)
+	local factor = ScaleLayer.getFactor()
+	view.frame += 1
+	view.viewport = viewport
+	view.width = viewport.X / factor
+	view.height = viewport.Y / factor
+	view.compact = Stage.isCompact()
+	view.top = TopStack.top("Event") + CLEAR_BELOW_STACK
+	view.bottom = view.height - LIFE.BottomClear
+	view.eye = eyePosition(camera)
+
+	--[[ Yaw only, exactly as the damage ring does it. The full camera frame
+	     tilts with the view; straight up or down, the camera's up vector is
+	     the screen's "forward". ]]
+	local cframe = camera.CFrame
+	local look = cframe.LookVector
+	local forward = Vector3.new(look.X, 0, look.Z)
+	if forward.Magnitude < 1e-3 then
+		local up = cframe.UpVector
+		forward = Vector3.new(up.X, 0, up.Z) * (if look.Y < 0 then 1 else -1)
+	end
+	if forward.Magnitude >= 1e-3 then
+		cframe = CFrame.lookAt(cframe.Position, cframe.Position + forward.Unit)
+	end
+	view.yaw = cframe
+end
+
+--[[ A point on the ring for `angle` (0 is straight ahead, at the top), and
+     whether the clamp had to move it. The ring is a circle on a desktop and an
+     ellipse on a short screen. Clamped so the whole block — the square, its
+     stroke and the bar — stays between the bottom of the TopStack and the top
+     of the subtitles; a screen too short for both splits the difference. ]]
+local function ringPoint(angle: number): (number, number, boolean)
+	local ry = if view.compact then LIFE.CompactRy * view.height else LIFE.Radius
+	local x = view.width * 0.5 + math.sin(angle) * LIFE.Radius
+	local y = view.height * 0.5 - math.cos(angle) * ry
+	local low = view.top + BLOCK_ABOVE
+	local high = view.bottom - BLOCK_BELOW
+	local placed = if low <= high then math.clamp(y, low, high) else (low + high) * 0.5
+	return x, placed, placed ~= y
+end
+
+local function fitsAt(side: string, y: number): boolean
+	local spec = SIDES[side]
+	return y + spec.top >= view.top and y + spec.bottom <= view.bottom
+end
+
+--[[
+	Which side of its beacon a caption goes on: outside the ring, unless the
+	beacon was clamped, sits in the bottom quarter of the screen, or the outside
+	caption would cross the TopStack or the subtitles — then inside. On a phone
+	inside is the only room there is, and it keeps the caption off the
+	subtitles and off the waypoint's own caption.
+
+	Inside a beacon above or below the crosshair is simply its other side.
+	Inside a beacon BESIDE it is under it on the top half of the ring and over
+	it on the bottom half — never across toward the crosshair, where the kill
+	rail and the rings are, and never beside it on the other side, which has
+	exactly the same lack of height as the side it just failed on. The half of
+	the RING, not of the screen: on a phone under a tall TopStack the clamp can
+	hold a top beacon below the middle of the screen, and its caption still
+	belongs under it.
+
+	And if even that does not fit — a phone with the boss bar, the spectate card
+	and the objective all up leaves a band barely two beacons tall — whichever
+	of above and below does fit wins.
+]]
+local function sideFor(angle: number, y: number, clamped: boolean): string
+	local dx = math.sin(angle)
+	local dy = -math.cos(angle)
+	local outward: string
+	if math.abs(dx) >= SIDE_SPLIT then
+		outward = if dx > 0 then "Right" else "Left"
+	else
+		outward = if dy < 0 then "Above" else "Below"
+	end
+	if fitsAt(outward, y) and not clamped and y <= view.height * LOWER_QUARTER then
+		return outward
+	end
+	local inside: string
+	if outward == "Above" then
+		inside = "Below"
+	elseif outward == "Below" then
+		inside = "Above"
+	else
+		inside = if dy < 0 then "Below" else "Above"
+	end
+	if not fitsAt(inside, y) then
+		local other = if inside == "Below" then "Above" else "Below"
+		if fitsAt(other, y) then
+			return other
+		end
+	end
+	return inside
+end
+
+-- The difference between two bearings, folded into -pi..pi.
+local function wrap(angle: number): number
+	return (angle + math.pi) % (2 * math.pi) - math.pi
+end
+
+--[[
+	Puts every beacon that can be seen where it belongs.
+
+	In rank order — the teammates the frame chose, worst first, then any still
+	fading out, then Wally — so the beacon that matters most is the one that
+	keeps its true bearing and its caption. Each later one is pushed aside to
+	MIN_SEPARATION from any already placed, and its caption is not drawn if it
+	would land on one that is.
+]]
+local function layout()
+	local count = 0
+	for _, beacon in beacons do
+		if beacon.mode ~= "idle" then
+			count += 1
+			drawn[count] = beacon
+		end
+	end
+	for index = #drawn, count + 1, -1 do
+		drawn[index] = nil
+	end
+	-- Insertion sort: five entries at most, and no closure for table.sort to be handed.
+	for i = 2, count do
+		local beacon = drawn[i]
+		local j = i - 1
+		while j >= 1 and drawn[j].order > beacon.order do
+			drawn[j + 1] = drawn[j]
+			j -= 1
+		end
+		drawn[j + 1] = beacon
+	end
+
+	local boxes = 0
+	for i = 1, count do
+		local beacon = drawn[i]
+		local angle = beacon.angle
+		for j = 1, i - 1 do
+			local delta = wrap(angle - drawn[j].drawAngle)
+			if math.abs(delta) < MIN_SEPARATION then
+				angle = drawn[j].drawAngle + (if delta >= 0 then MIN_SEPARATION else -MIN_SEPARATION)
+			end
+		end
+		beacon.drawAngle = angle
+
+		local x, y, clamped = ringPoint(angle)
+		local side = sideFor(angle, y, clamped)
+		beacon:setSide(side)
+		local px = math.floor(x * 2 + 0.5) / 2
+		local py = math.floor(y * 2 + 0.5) / 2
+		beacon:moveTo(px, py)
+
+		-- The caption's box on the screen, against every caption already drawn.
+		local spec = SIDES[side]
+		local left, right = px + spec.left, px + spec.right
+		local top, bottom = py + spec.top, py + spec.bottom
+		local clear = true
+		for k = 0, boxes - 1 do
+			local base = k * 4
+			if
+				left < captionBoxes[base + 3]
+				and right > captionBoxes[base + 1]
+				and top < captionBoxes[base + 4]
+				and bottom > captionBoxes[base + 2]
+			then
+				clear = false
+				break
+			end
+		end
+		beacon:showCaption(clear)
+		if clear then
+			local base = boxes * 4
+			captionBoxes[base + 1] = left
+			captionBoxes[base + 2] = top
+			captionBoxes[base + 3] = right
+			captionBoxes[base + 4] = bottom
+			boxes += 1
+		end
+	end
+end
+
+-- ── teammates ───────────────────────────────────────────────────────────────
+
+local function outranks(a: Track, b: Track): boolean
+	local rankA, rankB = RANK[a.kind] or 3, RANK[b.kind] or 3
+	if rankA ~= rankB then
+		return rankA < rankB
+	end
+	return a.distance < b.distance
+end
+
+--[[ Which teammates want a beacon this frame — in trouble, on my side, out of
+     sight, further than HideInside and on a bearing that means something —
+     and which four of them get one. ]]
+local function chooseTeammates(camera: Camera)
+	candidateCount = 0
+	for _, track in tracks do
+		track.wanted = false
+		if track.trouble and isTeammate(track.player) then
+			measureTrack(track, camera)
+			if track.located and track.offscreen and track.bearing and track.distance > LIFE.HideInside then
+				candidateCount += 1
+				candidates[candidateCount] = track
+			end
+		end
+	end
+	for index = #candidates, candidateCount + 1, -1 do
+		candidates[index] = nil
+	end
+	for i = 2, candidateCount do
+		local track = candidates[i]
+		local j = i - 1
+		while j >= 1 and outranks(track, candidates[j]) do
+			candidates[j + 1] = candidates[j]
+			j -= 1
+		end
+		candidates[j + 1] = track
+	end
+
+	for index = 1, math.min(candidateCount, TEAM_SLOTS) do
+		local track = candidates[index]
+		track.wanted = true
+		local beacon = track.slot
+		if beacon == nil then
+			for slot = 1, TEAM_SLOTS do
+				if beacons[slot].mode == "idle" then
+					beacon = beacons[slot]
+					claim(beacons[slot], track)
+					break
+				end
+			end
+		end
+		if beacon then
+			beacon.order = index
+		end
+	end
+end
+
+-- One teammate's beacon, one frame.
+local function stepTeammate(beacon: Beacon, dt: number, now: number, camera: Camera)
+	local track: Track? = beacon.owner
+	if not track then
+		return
+	end
+	beacon.t += dt
+	local reduced = UiMotion.isReduced()
+
+	if beacon.mode == "live" or beacon.mode == "hide" then
+		if track.exit ~= "" then
+			startExit(beacon, track.exit)
+			if beacon.owner == nil then
+				return
+			end
+		elseif track.wanted then
+			beacon.mode = "live"
+		else
+			beacon.mode = "hide"
+		end
+	end
+	if not track.wanted then
+		-- Out of the chosen four: behind them in the drawing order.
+		beacon.order = TEAM_SLOTS + beacon.index
+	end
+
+	measureTrack(track, camera)
+	beacon.angle = track.angle
+
+	local mode = beacon.mode
+	local rest = 1
+	if mode == "live" then
+		beacon.alpha = math.min(beacon.alpha + dt / (if reduced then FEEL.ReducedFade else MOTION.FastIn), 1)
+		local pinned = track.kind == "Pinned"
+		if not reduced then
+			--[[ The panel's pulse, at the panel's pace — HudController breathes
+			     a downed teammate's status at IncapPulseSpeed x pi — and twice
+			     that for a pin, which is the more urgent of the two. ]]
+			local pace = if pinned then 2 else 1
+			rest = 1 + LIFE.Breathe * math.sin(now * OUTLINE.IncapPulseSpeed * math.pi * pace)
+		end
+		beacon:setGlyph(if pinned then "bang" else "cross")
+		if now >= beacon.toneAt then
+			beacon.toneAt = now + TONE_REFRESH
+			beacon.tone = survivorColor(track.player)
+		end
+		beacon:writeStatus(track.kind, track.pinnedKind, track.distance)
+		beacon:setFill(track.progress, false)
+	elseif mode == "hide" then
+		beacon.alpha = math.max(beacon.alpha - dt / MOTION.FastOut, 0)
+		if beacon.alpha <= 0 then
+			release(beacon)
+			return
+		end
+	elseif mode == "revived" then
+		local a = UiMotion.alpha(beacon.t, REVIVE_TIME)
+		if a >= 1 then
+			release(beacon)
+			return
+		end
+		beacon.alpha = beacon.from * (1 - a)
+		beacon:setGlyphScale(if reduced then 1 else UiMotion.lerp(1, REVIVE_SCALE, UiMotion.ease.outQuad(a)))
+	elseif mode == "freed" or mode == "gone" then
+		local a = UiMotion.alpha(beacon.t, if mode == "freed" then FREED_TIME else MOTION.FastOut)
+		if a >= 1 then
+			release(beacon)
+			return
+		end
+		beacon.alpha = beacon.from * (1 - a)
+	elseif mode == "dead" then
+		local collapse = UiMotion.alpha(beacon.t, LIFE.DeadCollapse)
+		if reduced then
+			-- No collapse: the upright simply fades out of the cross.
+			beacon:setCrossHeight(LIFE.CrossLength)
+			beacon.crossLit = 1 - collapse
+		else
+			beacon:setCrossHeight(LIFE.CrossLength * (1 - UiMotion.ease.outQuad(collapse)))
+			beacon.crossLit = 1
+		end
+		local a = UiMotion.alpha(beacon.t - LIFE.DeadCollapse - LIFE.DeadHold, DEAD_FADE)
+		if a >= 1 then
+			release(beacon)
+			return
+		end
+		beacon.alpha = beacon.from * (1 - a)
+		beacon:setFill(0, false)
+	end
+
+	beacon:stepPunch(rest, dt)
+	beacon:paint(1)
+end
+
+-- ── Wally ───────────────────────────────────────────────────────────────────
+
+-- Wally's beacon, one frame.
+local function stepWally(dt: number, now: number, camera: Camera)
+	local beacon = beacons[WALLY_SLOT]
+	local model = wally.model
+	local present = model ~= nil and model.Parent ~= nil
+	if model and present then
+		wally.position = model:GetPivot().Position
+		wally.located = true
+	end
+	beacon.t += dt
+	beacon.order = TEAM_SLOTS * 2 + 1
+
+	if wally.smashed then
+		wally.smashed = false
+		wally.armedUntil = 0
+		if beacon.mode ~= "idle" and beacon.alpha > 0 then
+			beacon.mode = "struck"
+			beacon.t = 0
+			beacon.from = beacon.alpha
+			beacon:showStrike(true)
+		elseif beacon.mode ~= "idle" then
+			release(beacon)
+		end
+	end
+
+	local mode = beacon.mode
+	local armed = present and now < wally.armedUntil
+	if mode == "idle" and not armed then
+		-- Not hit lately and nothing drawn: no reason to look for him at all.
+		return
+	end
+	if wally.located then
+		local off, distance, angle, bearing = measure(wally.position, wally.offscreen, camera)
+		wally.offscreen = off
+		wally.distance = distance
+		beacon.angle = angle
+		if mode ~= "struck" and mode ~= "gone" then
+			local wanted = armed and off and bearing and distance > LIFE.HideInside
+			if mode == "idle" then
+				if wanted then
+					claim(beacon, nil)
+				end
+			elseif not present then
+				-- Picked up, or gone some other way: nothing left to point at.
+				startExit(beacon, "gone")
+			else
+				beacon.mode = if wanted then "live" else "hide"
+			end
+		end
+	end
+
+	mode = beacon.mode
+	if mode == "idle" then
+		return
+	end
+
+	local reduced = UiMotion.isReduced()
+	local damage = 1 - math.clamp(wally.health / math.max(wally.maxHealth, 1), 0, 1)
+	local lit: number
+	if reduced then
+		-- Steady, and dimmer the more he has taken: the health without the flicker.
+		lit = 1 - 0.5 * damage
+	else
+		wally.flickerClock += dt * (1 + 2 * damage)
+		local dip = wally.flicker:alphaAt(wally.flickerClock)
+		lit = 1 - dip * (0.3 + 0.7 * damage)
+	end
+
+	if mode == "live" then
+		beacon.alpha = math.min(beacon.alpha + dt / (if reduced then FEEL.ReducedFade else MOTION.FastIn), 1)
+	elseif mode == "hide" then
+		beacon.alpha = math.max(beacon.alpha - dt / MOTION.FastOut, 0)
+		if beacon.alpha <= 0 then
+			release(beacon)
+			return
+		end
+	elseif mode == "gone" then
+		local a = UiMotion.alpha(beacon.t, MOTION.FastOut)
+		if a >= 1 then
+			release(beacon)
+			return
+		end
+		beacon.alpha = beacon.from * (1 - a)
+	elseif mode == "struck" then
+		local a = UiMotion.alpha(beacon.t, LIFE.WallyStrikeFade)
+		if a >= 1 then
+			release(beacon)
+			return
+		end
+		beacon.alpha = beacon.from * (1 - a)
+		-- A light that dies: the signature strike, run backwards (a plain fade under Reduce Motion).
+		lit = UiMotion.strikeAt(beacon.t, FEEL.StrikeFast, true)
+	end
+
+	beacon:setFill(1 - damage, true)
+	beacon:writeStatus("Wally", "", wally.distance)
+	beacon:stepPunch(1, dt)
+	beacon:paint(lit)
+end
+
+local function onWallyHealth()
+	local model = wally.model
+	if not model then
+		return
+	end
+	local health = readNumber(model, WA.Health, wally.health)
+	local maxHealth = readNumber(model, WA.MaxHealth, wally.maxHealth)
+	if maxHealth > 0 then
+		wally.maxHealth = maxHealth
+	end
+	local before = wally.health
+	wally.health = health
+	if health < before then
+		wally.armedUntil = os.clock() + LIFE.WallyLinger
+		if health <= 0 then
+			wally.smashed = true
+		end
+	end
+end
+
+local function dropWally(instance: Instance)
+	if instance ~= wally.model then
+		return
+	end
+	local connection = wally.connection
+	if connection then
+		connection:Disconnect()
+	end
+	wally.connection = nil
+	wally.model = nil
+end
+
+--[[ A Wally model on the floor: a new one every time he is put down, so the
+     last one's health and hits are forgotten. Being put down is not being
+     hurt, so nothing is drawn until the health actually drops. ]]
+local function adoptWally(instance: Instance)
+	if not instance:IsA("Model") then
+		return
+	end
+	if wally.model then
+		dropWally(wally.model)
+	end
+	wally.model = instance
+	wally.health = readNumber(instance, WA.Health, 0)
+	wally.maxHealth = math.max(readNumber(instance, WA.MaxHealth, WallyConfig.MaxHealth), 1)
+	wally.armedUntil = 0
+	wally.smashed = false
+	wally.located = false
+	wally.connection = instance:GetAttributeChangedSignal(WA.Health):Connect(onWallyHealth)
+end
+
+-- ── the frame ───────────────────────────────────────────────────────────────
+
+--[[ Whether anything on the ring has work this frame: somebody in trouble, a
+     beacon still on screen or on its way off it, or Wally hit inside the last
+     WallyLinger. False for most of every round. ]]
+local function ringBusy(): boolean
+	return troubleCount > 0
+		or busyBeacons > 0
+		or wally.smashed
+		or (wally.model ~= nil and os.clock() < wally.armedUntil)
+end
+
+local function update(dt: number)
+	if not shown() then
+		return
+	end
+	LifelineStamp.step(dt)
+	if not ringBusy() then
+		return
+	end
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local viewport = camera.ViewportSize
+	if viewport.X <= 0 or viewport.Y <= 0 then
+		return
+	end
+	local now = os.clock()
+	beginFrame(camera, viewport)
+	chooseTeammates(camera)
+	for index = 1, TEAM_SLOTS do
+		stepTeammate(beacons[index], dt, now, camera)
+	end
+	stepWally(dt, now, camera)
+	layout()
+end
+
+-- ── what happens to teammates ───────────────────────────────────────────────
+
+local function recount()
+	local count = 0
+	for _, track in tracks do
+		if track.trouble then
+			count += 1
+		end
+	end
+	troubleCount = count
+end
+
+-- Standing after a pin, or about to be: a release that leaves somebody down was not a save.
+local function standing(stateName: string): boolean
+	return stateName == STATE.Healthy or stateName == STATE.Hurt or stateName == STATE.Pinned
+end
+
+local function stampSaved(rescued: Player)
+	if shown() then
+		local line = string.upper(rescued.DisplayName)
+		LifelineStamp.show(line, survivorColor(rescued), LIFE.StampY, LIFE.StampHold)
+	end
+end
+
+local function creditSaved(rescuer: Player)
+	if shown() then
+		local line = "BY " .. string.upper(rescuer.DisplayName)
+		LifelineStamp.show(line, survivorColor(rescuer), LIFE.CreditY, LIFE.CreditHold)
+	end
+end
+
+--[[
+	Reads a teammate's three attributes and works out what changed.
+
+	`live` is false for the first read, when a player is first followed: what
+	they were already doing when I started watching is state, not news, so it
+	plays no sound and saves nobody.
+
+	State and PinnedBy arrive as two separate changes. The server writes State
+	first, so a pin that ends with a teammate standing reads Pinned → Hurt
+	(still pinned by the attribute) and then PinnedBy → "" (free) — and the
+	other way round is handled too, because "standing" counts Pinned as about
+	to stand.
+]]
+local function refresh(track: Track, live: boolean)
+	local other = track.player
+	local stateName = readState(other)
+	local pinned = readPinned(other)
+	local oldState = track.state
+	local oldPinned = track.pinned
+	track.state = stateName
+	track.pinned = pinned
+	track.progress = math.clamp(readNumber(other, PA.ReviveProgress, 0), 0, 1)
+
+	local down = stateName == STATE.Incapacitated or stateName == STATE.LedgeHanging
+	local pinnedNow = stateName == STATE.Pinned or pinned ~= ""
+	local gone = stateName == STATE.Dead or stateName == STATE.Spectating
+	local trouble = (down or pinnedNow) and not gone
+
+	if trouble then
+		track.kind = if down then stateName else "Pinned"
+		if pinned ~= "" then
+			track.pinnedKind = pinned
+		end
+		track.exit = ""
+	elseif track.trouble then
+		if stateName == STATE.Dead then
+			track.exit = "dead"
+		elseif stateName == STATE.Spectating then
+			track.exit = "gone"
+		elseif track.kind == "Pinned" then
+			track.exit = "freed"
+		else
+			track.exit = "revived"
+		end
+	end
+	track.trouble = trouble
+	recount()
+
+	if not live or not isTeammate(other) then
+		return
+	end
+
+	local wasDown = oldState == STATE.Incapacitated or oldState == STATE.LedgeHanging
+	if down and not wasDown and shown() then
+		local now = os.clock()
+		if now >= state.downCueAt then
+			state.downCueAt = now + LIFE.DownCooldown
+			UiSound.play(CUE.TeammateDown)
+		end
+	end
+
+	if oldPinned ~= "" and pinned == "" and standing(stateName) then
+		-- The pinned teammate's half of a save; LifelineSaves holds it for my kill.
+		locate(track)
+		local at = if track.located then track.position else nil
+		if LifelineSaves.released(oldPinned, other, os.clock(), at) then
+			stampSaved(other)
+		end
+	elseif down or gone then
+		-- Whatever let them go a moment ago, it did not save them.
+		LifelineSaves.forget(other)
+	end
+end
+
+local function watch(other: Player)
+	if other == player or tracks[other] then
+		return
+	end
+	local track: Track = {
+		player = other,
+		trove = Trove.new(),
+		state = STATE.Spectating,
+		pinned = "",
+		pinnedKind = "",
+		progress = 0,
+		trouble = false,
+		kind = "",
+		exit = "",
+		model = nil,
+		head = nil,
+		position = Vector3.zero,
+		located = false,
+		offscreen = false,
+		distance = 0,
+		angle = 0,
+		bearing = false,
+		measured = 0,
+		wanted = false,
+		slot = nil,
+	}
+	tracks[other] = track
+	local function changed()
+		refresh(track, true)
+	end
+	track.trove:connect(other:GetAttributeChangedSignal(PA.State), changed)
+	track.trove:connect(other:GetAttributeChangedSignal(PA.PinnedBy), changed)
+	track.trove:connect(other:GetAttributeChangedSignal(PA.ReviveProgress), function()
+		track.progress = math.clamp(readNumber(other, PA.ReviveProgress, 0), 0, 1)
+	end)
+	refresh(track, false)
+end
+
+local function unwatch(other: Player)
+	teams[other] = nil
+	local track = tracks[other]
+	if not track then
+		return
+	end
+	tracks[other] = nil
+	track.trove:destroy()
+	if track.trouble then
+		track.trouble = false
+		track.exit = "gone"
+	end
+	recount()
+end
+
+--[[ My own pin ending with me on my feet: the pinned side of a save, which
+     the kill feed's row completes. ]]
+local function onOwnPin()
+	local pinned = readPinned(player)
+	local old = state.ownPinned
+	state.ownPinned = pinned
+	if old ~= "" and pinned == "" and standing(readState(player)) then
+		local killer = LifelineSaves.freed(old, os.clock())
+		if killer then
+			creditSaved(killer)
+		end
+	end
+end
+
+-- ── remotes ─────────────────────────────────────────────────────────────────
+
+-- My kills: the shooter's half of a pin save.
+local function onHitConfirmed(payload: any)
+	if typeof(payload) ~= "table" or payload.killed ~= true or typeof(payload.kind) ~= "string" then
+		return
+	end
+	local position = if typeof(payload.position) == "Vector3" then payload.position else nil
+	local saved = LifelineSaves.killed(payload.kind, os.clock(), position)
+	if saved then
+		stampSaved(saved)
+	end
+end
+
+--[[ A teammate's kill of a special: the other half of mine being freed. The
+     feed names the killer by their Name, and only a teammate's row counts. ]]
+local function onKillFeed(payload: any)
+	if
+		typeof(payload) ~= "table"
+		or typeof(payload.killer) ~= "string"
+		or typeof(payload.victim) ~= "string"
+	then
+		return
+	end
+	local kind = LifelineSaves.kindNamed(payload.victim)
+	if not kind then
+		return
+	end
+	local found = Players:FindFirstChild(payload.killer)
+	if not found or not found:IsA("Player") then
+		return
+	end
+	local killer = found :: Player
+	if not isTeammate(killer) then
+		return
+	end
+	if LifelineSaves.fedKill(kind, killer, os.clock()) then
+		creditSaved(killer)
+	end
+end
+
+--[[ A revive or a defib, from the server's own record of who did it. Only the
+     two people in it are ever sent one. ]]
+local function onRescued(payload: any)
+	if typeof(payload) ~= "table" then
+		return
+	end
+	local rescued, rescuer = payload.player, payload.rescuer
+	if typeof(rescued) ~= "Instance" or not rescued:IsA("Player") then
+		return
+	end
+	if typeof(rescuer) ~= "Instance" or not rescuer:IsA("Player") then
+		return
+	end
+	if rescuer == player then
+		stampSaved(rescued :: Player)
+	elseif rescued == player then
+		creditSaved(rescuer :: Player)
+	end
+end
+
+local function onTeamChanged(payload: any)
+	if typeof(payload) ~= "table" or typeof(payload.team) ~= "string" then
+		return
+	end
+	local who = payload.player
+	if typeof(who) == "Instance" and who:IsA("Player") then
+		teams[who :: Player] = payload.team
+	end
+end
+
+-- ── construction ────────────────────────────────────────────────────────────
+
+local function applyEnabled()
+	local screen = gui
+	if screen then
+		screen.Enabled = shown()
+	end
+end
+
+-- Everything off the screen at once: beacons, Wally's, the stamp.
+local function clearAll()
+	for _, beacon in beacons do
+		if beacon.mode ~= "idle" then
+			release(beacon)
+		end
+	end
+	wally.armedUntil = 0
+	wally.smashed = false
+	LifelineStamp.clear()
+end
+
+local function build()
+	local screen = Instance.new("ScreenGui")
+	screen.Name = "FL_Lifeline"
+	screen.ResetOnSpawn = false
+	screen.IgnoreGuiInset = true
+	--[[ Under the HUD (10) and the wave poster (11): see
+	     UITheme.DisplayOrder.Lifeline. Nothing in it is Active or Selectable;
+	     it is read, never touched. ]]
+	screen.DisplayOrder = UITheme.DisplayOrder.Lifeline
+	screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	screen.Parent = player:WaitForChild("PlayerGui")
+	trove:add(screen)
+	gui = screen
+	applyEnabled()
+
+	local root = ScaleLayer.new(screen, "Scaled")
+	for index = 1, LIFE.Pool do
+		beacons[index] = LifelineBeacon.new(root, index, index == WALLY_SLOT)
+	end
+	-- Built after the beacons, so it draws over any caption it happens to cross.
+	LifelineStamp.build(root)
+end
+
+-- ── public API ──────────────────────────────────────────────────────────────
+
+--[[ False while the main menu is up, or the settings panel over a live round
+     (MainMenuController's pushSuppression). The beacons and any stamp go with
+     the HUD; the teammates are still followed, so whoever is still down gets
+     their beacon back the moment the menu closes. ]]
+function LifelineController:setVisible(value: boolean)
+	state.visible = value ~= false
+	applyEnabled()
+	if not state.visible then
+		clearAll()
+	end
+end
+
+--[[ True while OverlayController shows a full-frame card. Everything goes at
+     once, the same as with the menu. ]]
+function LifelineController:setCinematic(value: boolean)
+	state.cinematic = value == true
+	applyEnabled()
+	if state.cinematic then
+		clearAll()
+	end
+end
+
+-- ── lifecycle ───────────────────────────────────────────────────────────────
+
+function LifelineController:init()
+	build()
+end
+
+function LifelineController:start()
+	--[[ Everybody already here is read as they are now — seeded, not news —
+	     and everybody who arrives later from the moment they do. ]]
+	for _, other in Players:GetPlayers() do
+		watch(other)
+	end
+	trove:connect(Players.PlayerAdded, watch)
+	trove:connect(Players.PlayerRemoving, unwatch)
+
+	state.ownPinned = readPinned(player)
+	trove:connect(player:GetAttributeChangedSignal(PA.PinnedBy), onOwnPin)
+
+	trove:connect(Remotes.Event.Rescued.OnClientEvent, onRescued)
+	trove:connect(Remotes.Event.HitConfirmed.OnClientEvent, onHitConfirmed)
+	trove:connect(Remotes.Event.KillFeed.OnClientEvent, onKillFeed)
+	trove:connect(Remotes.Event.VersusTeamChanged.OnClientEvent, onTeamChanged)
+	--[[ A round ending takes every beacon and stamp with it, and every half of
+	     a save still waiting: nothing in the next round is the other half of
+	     anything in this one. ]]
+	trove:connect(Remotes.Event.RoundEnded.OnClientEvent, function()
+		clearAll()
+		LifelineSaves.clear()
+	end)
+
+	for _, tagged in CollectionService:GetTagged(Attributes.WallyTag) do
+		adoptWally(tagged)
+	end
+	trove:connect(CollectionService:GetInstanceAddedSignal(Attributes.WallyTag), adoptWally)
+	trove:connect(CollectionService:GetInstanceRemovedSignal(Attributes.WallyTag), dropWally)
+
+	trove:connect(RunService.RenderStepped, update)
+end
+
+function LifelineController:destroy()
+	clearAll()
+	for _, track in tracks do
+		track.trove:destroy()
+	end
+	table.clear(tracks)
+	if wally.model then
+		dropWally(wally.model)
+	end
+	trove:destroy()
+end
 
 Registry.register("LifelineController", LifelineController)
 

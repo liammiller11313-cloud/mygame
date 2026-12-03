@@ -160,6 +160,22 @@ Attributes.Player = table.freeze({
 	     and the spectate card wants to say why there is no way back. ]]
 	Deaths = "FL_Deaths", -- number, reset at every round start
 	Eliminated = "FL_Eliminated", -- boolean, out until the next round
+	--[[
+		boolean, whether this survivor is standing in the Last Light extraction
+		circle right now. Written by ExtractionService five times a second from
+		the moment the flare goes up, only when it changes, and put back to
+		false when the round ends, the map changes or the server returns to the
+		lobby. Absent reads as false.
+
+		The SERVER'S answer rather than one each client works out for itself,
+		because the circle is a question the server already asks at the bell —
+		resolve() decides who was extracted with exactly this test — and a
+		client measuring its own distance to the pad against its own copy of
+		the radius would light IN THE LIGHT for somebody the server is about to
+		call HELD THE LINE. One test, asked in one place, read by everybody:
+		your own box, and the row of teammates under the countdown.
+	]]
+	InLight = "FL_InLight", -- boolean, inside the extraction light
 })
 
 -- Written on the Player instance, read by the ammo counter.

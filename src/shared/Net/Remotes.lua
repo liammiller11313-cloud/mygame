@@ -87,6 +87,16 @@ local EVENTS: { string } = {
 
 	-- ── Server → Client: state & presentation ───────────────────────────────
 	"SurvivorStateChanged", -- {player, state, previousState}
+	--[[ Somebody got somebody up: a revive, a pull from a ledge or a defib that
+	     a PLAYER finished. A remote rather than something a client could work
+	     out, because the one fact worth saying is WHO, and only the server
+	     knows whose hands were on the body — a teammate standing up again looks
+	     the same from outside whoever did it. Sent to the two people in it and
+	     nobody else: the rescuer is stamped SAVED over the name of the one they
+	     got up, and the rescued one is told who did it (LifelineController). A
+	     rescue nobody performed — a scripted one, a debug command — sends
+	     nothing, because a credit with no name on it is not a credit. ]]
+	"Rescued", -- {player: Player, rescuer: Player}
 	"InventoryChanged", -- {slot, itemId, ammo, reserve}
 	"InteractPromptChanged", -- {visible, verb, subject, duration}
 	"ScreenEffect", -- {effect: string, duration: number, intensity: number}

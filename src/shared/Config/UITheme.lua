@@ -915,7 +915,8 @@ UITheme.KillRun = table.freeze({
 	RingTo is 84 for a reason that is not about looks: the diamond is a square
 	turned 45 degrees, so at 84 its half-diagonal is 59 pixels and it ends inside
 	THE RUN's rail at 64. RailClear and RailBand keep the kill tag out of that
-	rail the same way. None of it fires for a Common — KillFeedback.Weight is
+	rail, and out of the diamond's own reach on the left (UI/KillConfirm's
+	keep-out box). None of it fires for a Common — KillFeedback.Weight is
 	what decides which kills have earned it.
 ]]
 UITheme.KillConfirm = table.freeze({
@@ -1230,7 +1231,6 @@ UITheme.Lifeline = table.freeze({
 	Breathe = 0.12,
 	OnScreenInset = 0.1,
 	HideInside = 6,
-	TopPad = 18,
 	BottomClear = 116,
 	DownCooldown = 1.5,
 	DeadCollapse = 0.2,
@@ -1430,10 +1430,11 @@ UITheme.MenuFeel = table.freeze({
 
 --[[
 	LAST TEN: the lobby clock's final ten seconds, the lights going down as the
-	round starts, and the winning map lighting up. Read by UI/VoteWinner,
-	LobbyClock, MapVoteController and the menu's countdown.
+	round starts, and the winning map lighting up. Read by UI/LastTen (the menu's
+	countdown), UI/LobbyClock and UI/VoteWinner.
 
-	Final is where the ticks get heavier: three, two, one.
+	Final is where the ticks get heavier: three, two, one. PushAt is when the
+	winning map's art starts its slow push in, after the header has slammed.
 ]]
 UITheme.LastTen = table.freeze({
 	Final = 3,
@@ -1463,6 +1464,7 @@ UITheme.LastTen = table.freeze({
 	HeaderPunch = 1.5,
 	HeaderTime = 0.10,
 	YouPickedPunch = 1.3,
+	PushAt = 0.20,
 	PushScale = 1.08,
 	PushDrift = 0.03,
 })

@@ -22,6 +22,18 @@
 	The arrow is shared with the puzzle rooms (PuzzleService), so this only ever
 	clears an arrow it put up itself.
 
+	── WHO IS IN THE LIGHT, BEFORE THE BELL ────────────────────────────────────
+	The circle used to be asked about exactly once, at zero, and the answer was
+	a line on the results poster: a team ran at a flare for forty seconds with
+	no way to know whether where they stood would count. So from the flare on,
+	the same test resolve() uses is asked five times a second for every
+	survivor still in the fight, and the answer is published on each of them as
+	Attributes.Player.InLight — written only when it flips. The HUD draws IN
+	THE LIGHT from it (LastLightController) and the countdown's caption reads
+	it; neither measures anything itself, so the box can never light for
+	somebody the bell is about to call HELD THE LINE. It goes back to false the
+	moment the round ends, the map changes or the server returns to the lobby.
+
 	Numbers in GameModeConfig.Extraction. Off in Versus.
 ]]
 
@@ -42,6 +54,14 @@ local Support = require(script.Parent.Parent.Events.Support)
 
 local CONFIG = GameModeConfig.Extraction
 local GA = Attributes.Game
+local PA = Attributes.Player
+
+--[[ How often the circle is asked about once the flare is down: five times a
+     second, so a survivor who steps over the line sees the box answer inside a
+     fifth of a second plus the trip to their screen. A handful of distance
+     checks and one survivor list per tick — the list is the only allocation,
+     and it is the same call resolve() makes once. ]]
+local LIGHT_INTERVAL = 0.2
 
 local FLARE_COLOR = Color3.fromRGB(255, 70, 50)
 local SEARCHLIGHT_COLOR = Color3.fromRGB(235, 242, 255)
@@ -65,7 +85,17 @@ local state = {
 	effects = nil :: any, -- a Trove of the flare and the searchlight
 	extracted = {} :: { [Player]: boolean },
 	happened = false, -- a flare went up this round
+	lightAt = 0, -- os.clock() of the next InLight pass
 }
+
+--[[ The survivors this service has published InLight = true on, and the pass
+     each one was last seen alive in. A survivor who dies in the circle drops
+     out of getAliveSurvivors, so they are never asked about again — `seen`
+     going stale is how their light is put out rather than left burning on a
+     body. Both keyed by Player and emptied when they leave. ]]
+local lit: { [Player]: boolean } = {}
+local seen: { [Player]: number } = {}
+local pass = 0
 
 local warned: { [string]: boolean } = {}
 local function warnOnce(key: string, message: string)
@@ -105,8 +135,81 @@ local function clearEffects()
 	end
 end
 
+-- ════════════════════════════════════════════════════════════════════════════
+--  The circle
+-- ════════════════════════════════════════════════════════════════════════════
+
+--[[
+	Whether `player` is standing in the light over `pad`: within Radius of its
+	centre across the ground and RadiusHeight of it up or down. On their feet or
+	on the floor, it is the same question — carrying a friend into the beam is
+	what this exists for, and a downed body's root is where the body is.
+
+	The ONE test. resolve() asks it at the bell and the InLight pass asks it
+	five times a second before that, so what the box says and what the poster
+	says cannot disagree. No character, no root: not in the light.
+]]
+local function inLight(player: Player, pad: Vector3): boolean
+	local character = player.Character
+	local root = character and RigUtil.getRoot(character)
+	if not root then
+		return false
+	end
+	local offset = root.Position - pad
+	-- Across the ground only; the height has its own, looser limit.
+	local flat = math.sqrt(offset.X * offset.X + offset.Z * offset.Z)
+	return flat <= CONFIG.Radius and math.abs(offset.Y) <= CONFIG.RadiusHeight
+end
+
+--[[ Publishes one survivor's answer, only when it is not already the answer
+     published. True is remembered in `lit` so it can be put out later. ]]
+local function setInLight(player: Player, value: boolean)
+	if (lit[player] == true) == value then
+		return
+	end
+	lit[player] = if value then true else nil
+	player:SetAttribute(PA.InLight, value)
+end
+
+--[[ One pass: every survivor still in the fight is asked, and anybody lit on an
+     earlier pass who is no longer in the fight — dead in the circle, or gone to
+     spectating — goes dark. ]]
+local function refreshLight(pad: Vector3)
+	local survivors = Registry.find("SurvivorService")
+	if not survivors or typeof(survivors.getAliveSurvivors) ~= "function" then
+		return
+	end
+	pass += 1
+	for _, player in survivors:getAliveSurvivors() do
+		seen[player] = pass
+		setInLight(player, inLight(player, pad))
+	end
+	-- Clearing a key while walking the table is the one write Lua allows mid-walk.
+	for player in lit do
+		if seen[player] ~= pass then
+			setInLight(player, false)
+		end
+	end
+end
+
+--[[ Every light out. Walks the whole server rather than only `lit`, so a player
+     somehow left showing true — whatever wrote it — is put back as well: false
+     for everybody is what the round ending, a map change and the lobby all
+     promise. A handful of reads, a few times a round. ]]
+local function clearLight()
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute(PA.InLight) == true then
+			player:SetAttribute(PA.InLight, false)
+		end
+	end
+	table.clear(lit)
+	table.clear(seen)
+	state.lightAt = 0
+end
+
 local function reset()
 	clearEffects()
+	clearLight()
 	if state.flared then
 		setWaypoint(nil)
 	end
@@ -317,6 +420,13 @@ local function step()
 		return
 	end
 
+	-- Who is in the light, five times a second from the flare to the bell.
+	local clock = os.clock()
+	if clock >= state.lightAt then
+		state.lightAt = clock + LIGHT_INTERVAL
+		refreshLight(pad)
+	end
+
 	if not state.lured and remaining <= CONFIG.LureAt then
 		state.lured = true
 		local infected = Registry.find("InfectedService")
@@ -353,14 +463,9 @@ function ExtractionService:resolve(): ({ string }, boolean)
 	local survivors = Registry.find("SurvivorService")
 	if survivors and typeof(survivors.getAliveSurvivors) == "function" then
 		for _, player in survivors:getAliveSurvivors() do
-			local root = player.Character and RigUtil.getRoot(player.Character)
-			if root then
-				local offset = root.Position - pad
-				local flat = Vector3.new(offset.X, 0, offset.Z).Magnitude
-				if flat <= CONFIG.Radius and math.abs(offset.Y) <= CONFIG.RadiusHeight then
-					state.extracted[player] = true
-					table.insert(names, player.Name)
-				end
+			if inLight(player, pad) then
+				state.extracted[player] = true
+				table.insert(names, player.Name)
 			end
 		end
 	end
@@ -397,13 +502,16 @@ function ExtractionService:start()
 		end))
 	end
 
-	--[[ The round is over either way. The light and the arrow come down; who
+	--[[ The round is over either way. The light and the arrow come down, and so
+	     does everybody's InLight — resolve() has already asked its question by
+	     the time this runs (endRound calls it before firing roundEnded). Who
 	     got out is kept until the next round starts, because the payout reads
 	     it after this handler has run. ]]
 	if round.roundEnded then
 		serviceTrove:add(round.roundEnded:connect(function()
 			state.armed = false
 			clearEffects()
+			clearLight()
 			if state.flared then
 				setWaypoint(nil)
 			end
@@ -427,6 +535,8 @@ function ExtractionService:start()
 
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
 		state.extracted[player] = nil
+		lit[player] = nil
+		seen[player] = nil
 	end)
 
 	serviceTrove:connect(RunService.Heartbeat, step)

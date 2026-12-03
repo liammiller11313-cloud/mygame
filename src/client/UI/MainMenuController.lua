@@ -20,10 +20,13 @@
 	is a number.
 
 	── WHAT IS DELIBERATELY NOT IN THIS FILE ───────────────────────────────────
-	The title flicker (UI/TitleFlicker), the victory confetti (UI/Confetti) and
-	the results poster's reveal and layout (UI/ResultsReveal, THE DEBRIEF) are
-	all driven from `update` here but live in their own modules, and that split
-	is load-bearing rather than tidiness.
+	The title flicker (UI/TitleFlicker), the victory confetti (UI/Confetti), the
+	results poster's reveal and layout (UI/ResultsReveal, THE DEBRIEF), the
+	title switching on and the feel of PLAY and the nav row (UI/MenuIntro and
+	UI/MenuFeel, LIGHTS ON), and the countdown's last ten seconds and the lights
+	going out on zero (UI/LastTen, LAST TEN) are all driven from `update` here
+	but live in their own modules, and that split is load-bearing rather than
+	tidiness.
 
 	Luau allows 200 locals per FUNCTION SCOPE and a module's top level is one
 	scope. This file once carried both subsystems' tuning constants alongside its
@@ -108,6 +111,9 @@ local Confetti = require(script.Parent.Confetti)
 local TitleFlicker = require(script.Parent.TitleFlicker)
 local MainMenuStats = require(script.Parent.MainMenuStats)
 local ResultsReveal = require(script.Parent.ResultsReveal)
+local MenuFeel = require(script.Parent.MenuFeel)
+local MenuIntro = require(script.Parent.MenuIntro)
+local LastTen = require(script.Parent.LastTen)
 local MENU = require(script.Parent.MainMenuLayout)
 
 local COLOR = UITheme.Color
@@ -321,6 +327,22 @@ local state = {
 	     the poster in buildResults. Held here rather than in a local of its
 	     own because this file's top level is a budget — see the header. ]]
 	reveal = nil :: any,
+	--[[ LIGHTS ON, held here for the same reason: the title's intro
+	     (UI/MenuIntro), the feel of PLAY and the nav row (UI/MenuFeel), and
+	     PLAY's own handle on it, all made in build(). `booted` is whether the
+	     menu has opened once — the first open is a cold start, every one after
+	     is a return from a round. ]]
+	intro = nil :: any,
+	feel = nil :: any,
+	playFeel = nil :: any,
+	booted = false,
+	-- What updateFlicker last wrote to LIGHT and its rule, so it writes only a change.
+	lightShown = -1,
+	ruleShown = -1,
+	--[[ LAST TEN: the countdown's last ten seconds — the tick, the punch, the
+	     tape — and the lights going out on zero (UI/LastTen), made with the
+	     lobby panel in buildLobby. Held here for the same reason as the rest. ]]
+	lastTen = nil :: any,
 }
 
 --[[ How long past its countdown a half-time poster waits for the next half to
@@ -480,6 +502,17 @@ local function pushSuppression(value: boolean)
 	callController("MarqueeController", "setVisible", not value)
 	callController("LastLightController", "setVisible", not value)
 	callController("LifelineController", "setVisible", not value)
+	--[[ And the three HUD layers that hiding HudController never reached,
+	     because each draws on a ScreenGui of its own: the boss bar (which also
+	     gives back its slot in the strip, and lets go of any shards in the
+	     air), the wave block with its posters and countdown, and the hitmarks
+	     with THE RUN, the kill tags and the damage numbers. This menu's layer
+	     covers all three, but "covered" is a scrim's opacity away from
+	     "showing through", and a run or a boss stack still counting under the
+	     scoreboard is one nobody is reading. ]]
+	callController("BossBarController", "setVisible", not value)
+	callController("WaveController", "setVisible", not value)
+	callController("HitmarkerController", "setVisible", not value)
 end
 
 local function setSuppressed(value: boolean)
@@ -1000,6 +1033,30 @@ local function showResults(payload: any)
 	refreshVisibility()
 end
 
+--[[
+	LIGHT and the rule under it: one tube, and this is the only thing that
+	writes either one's transparency.
+
+	It used to be TitleFlicker's alpha and nothing else. Now that is one of
+	three things UI/MenuIntro folds together — the intro while it plays, the
+	flicker after it, and the bulb behind the menu, so a brown-out takes the
+	fixture down with the room (LIGHTS ON). The flicker is asked every frame
+	whether its value is used or not, so its schedule never stalls; its dip is
+	read off it after that call, which is what moves it.
+]]
+local function updateFlicker(now: number)
+	local resting = flicker:alphaAt(now)
+	local light, rule = state.intro:fixture(resting, now < flicker.endsAt)
+	if state.lightShown ~= light then
+		state.lightShown = light
+		titleLight.TextTransparency = light
+	end
+	if state.ruleShown ~= rule then
+		state.ruleShown = rule
+		titleRule.BackgroundTransparency = rule
+	end
+end
+
 -- ── open / close ────────────────────────────────────────────────────────────
 
 function MainMenuController:open()
@@ -1012,12 +1069,32 @@ function MainMenuController:open()
 	     showing what the LAST round paid while it waits for its own remote. ]]
 	payoutShown = nil
 	state.countdownShown = -1
+	--[[ And LAST TEN with it: a menu opening on a running clock has not seen a
+	     second pass, so the first one it draws is not a tick. ]]
+	state.lastTen:reset()
 	--[[ Always back on PLAY. A menu reopened after a round that resumed on the
 	     mode list would be showing a decision the player has just finished
 	     making. ]]
 	setPage("Root")
 	refreshLobby()
 	refreshVisibility()
+
+	--[[
+		LIGHTS ON. The first open is the cold start under the splash; every one
+		after it is a return from a round, which is one flick and the lights.
+		Never a modal closing or the pause menu going away: this returns at the
+		top while the menu is already open, so none of those ever reach here.
+
+		After refreshVisibility, which is what wakes the bulb — the intro's
+		hold has to be the last thing it is told. Frame 0 is then drawn on this
+		call, PLAY and the nav row and LIGHT included, because open() can run
+		from inside the frame loop (the results clock running out) and a menu
+		drawn at rest for one frame and then dark is a flash.
+	]]
+	state.intro:play(if state.booted then "return" else "boot")
+	state.booted = true
+	state.feel:step(0, state.intro:level())
+	updateFlicker(os.clock())
 end
 
 --[[
@@ -1041,6 +1118,10 @@ function MainMenuController:close()
 	     shop and the loadout screen — so closing the menu has to take it down
 	     explicitly. Nothing else is watching. ]]
 	LobbyClock.set(0, false)
+	--[[ LAST TEN's lights stay down as the menu goes: the backdrop goes off
+	     with it, in the dark, and the next open's intro switches the room
+	     back on. Only its backstop is dropped, with the rest of its state. ]]
+	state.lastTen:reset()
 	refreshVisibility()
 end
 
@@ -1068,13 +1149,18 @@ function MainMenuController:refreshPlayLine(invitedBy: string?)
 	if not playLine then
 		return
 	end
-	if typeof(invitedBy) == "string" and invitedBy ~= "" then
-		playLine.Text = string.upper(invitedBy) .. " INVITED YOU TO A PARTY"
-		playLine.TextColor3 = COLOR.AccentBright
+	--[[ The colour goes through PLAY's MenuFeel handle, which writes every
+	     colour on PLAY. Two writers for one line is how a hover would one day
+	     paint over an invitation. ]]
+	local invited = typeof(invitedBy) == "string" and invitedBy ~= ""
+	if state.playFeel then
+		state.playFeel:setLineColor(if invited then COLOR.AccentBright else COLOR.TextSecondary)
+	end
+	if invited then
+		playLine.Text = string.upper(invitedBy :: string) .. " INVITED YOU TO A PARTY"
 		return
 	end
 	playLine.Text = "CHOOSE A MODE AND FIND A ROUND"
-	playLine.TextColor3 = COLOR.TextSecondary
 end
 
 function MainMenuController:showModes()
@@ -1215,6 +1301,11 @@ local function onRoundState(newState: string)
 				confetti:clear()
 				state.reveal:clear()
 				MainMenuController:open()
+			elseif state.open then
+				--[[ LAST TEN put the lights out for a round this player is not
+				     in, and the menu is staying up: on again now, rather than
+				     at its backstop. ]]
+				state.lastTen:relight()
 			end
 			return
 		end
@@ -1238,31 +1329,34 @@ function applyEntryVisual(entry: any)
 	entry.line.TextTransparency = 0.35 - 0.35 * entry.alpha
 end
 
-local function updateFlicker(now: number)
-	local alpha = flicker:alphaAt(now)
-	titleLight.TextTransparency = alpha
-	titleRule.BackgroundTransparency = alpha
-end
-
 --[[ The countdown is rendered from an absolute server-time stamp, so it stays
      smooth and correct with the server sending nothing per second. The text is
      only written when the whole number moves — otherwise this allocates a string
-     sixty times a second to say the same thing. ]]
-local function updateCountdown()
-	if lobby.inProgress or not (state.committed or lobby.canStart) then
-		return
-	end
+     sixty times a second to say the same thing.
 
-	local remaining = lobby.countdown
-	if lobby.endsAt > 0 then
-		remaining = lobby.endsAt - Workspace:GetServerTimeNow()
+     The second is worked out HERE, once a frame, and handed to LAST TEN
+     (UI/LastTen), which draws the number's last ten seconds and passes the
+     same second on to the chip over the shop — so the two views change on one
+     edge. It is told every frame, counting or not (-1 when not), because the
+     lights it puts out on zero have a backstop that runs on a clock that
+     stopped. ]]
+local function updateCountdown(dt: number)
+	local whole, remaining = -1, math.huge
+	if not lobby.inProgress and (state.committed or lobby.canStart) then
+		remaining = lobby.countdown
+		if lobby.endsAt > 0 then
+			remaining = lobby.endsAt - Workspace:GetServerTimeNow()
+		end
+		whole = math.max(math.ceil(remaining), 0)
+		if whole ~= state.countdownShown then
+			state.countdownShown = whole
+			lobbyBig.Text = string.format("%d", whole)
+			lobbyBig.TextColor3 = if whole <= MENU.COUNTDOWN_URGENT
+				then COLOR.AccentBright
+				else COLOR.TextPrimary
+		end
 	end
-	local whole = math.max(math.ceil(remaining), 0)
-	if whole ~= state.countdownShown then
-		state.countdownShown = whole
-		lobbyBig.Text = string.format("%d", whole)
-		lobbyBig.TextColor3 = if whole <= MENU.COUNTDOWN_URGENT then COLOR.AccentBright else COLOR.TextPrimary
-	end
+	state.lastTen:step(dt, whole, remaining, state.intro:isPlaying())
 end
 
 local function update(dt: number)
@@ -1297,12 +1391,17 @@ local function update(dt: number)
 	end
 
 	if state.open then
+		--[[ LIGHTS ON: the intro first, because it samples the bulb for the
+		     frame and sets where PLAY and the nav row are; then their feel,
+		     which writes them; then the fixture. ]]
+		state.intro:step(dt)
+		state.feel:step(dt, state.intro:level())
 		updateFlicker(now)
-		updateCountdown()
-		--[[ Driven from here rather than from a loop of its own, like Confetti and
-		     TitleFlicker: the menu already owns exactly one RenderStepped and the
-		     chip is a second view of the number updateCountdown just wrote. ]]
-		LobbyClock.update()
+		--[[ The number, and through LAST TEN the chip over the shop: driven from
+		     here rather than from a loop of their own, like Confetti and
+		     TitleFlicker, because the menu already owns exactly one RenderStepped
+		     and the chip is a second view of the number this writes. ]]
+		updateCountdown(dt)
 
 		if state.pending ~= "" and now >= state.pendingUntil then
 			state.pending = ""
@@ -1347,9 +1446,18 @@ local function buildTitle()
 
 	titleFading = Widgets.label(menuLayer, "Fading", FONT.Stencil, TEXT.Title, COLOR.TextPrimary)
 	local fading = titleFading
-	fading.Position = UDim2.new(MENU.COLUMN_X, 0, 0.13, TEXT.Body + LAYOUT.ElementGap)
+	--[[ Hung from its left-middle, so LIGHTS ON's slam grows the word out of
+	     its own line — UIScale scales about the AnchorPoint — rather than
+	     down and to the right of its top corner. layoutColumns places it the
+	     same way; the rectangle is exactly where it always was. ]]
+	fading.AnchorPoint = Vector2.new(0, 0.5)
+	fading.Position = UDim2.new(MENU.COLUMN_X, 0, 0.13, TEXT.Body + LAYOUT.ElementGap + TITLE_LINE * 0.5)
 	fading.Size = UDim2.new(0.8, 0, 0, TITLE_LINE)
 	fading.Text = "FADING"
+	-- FADING's slam, written only by UI/MenuIntro.
+	local slam = Instance.new("UIScale")
+	slam.Name = "Slam"
+	slam.Parent = fading
 
 	titleLight = Widgets.label(menuLayer, "Light", FONT.Stencil, TEXT.Title, COLOR.Accent)
 	titleLight.Position = UDim2.new(MENU.COLUMN_X, 0, 0.13, TEXT.Body + LAYOUT.ElementGap + TITLE_LINE)
@@ -1420,10 +1528,14 @@ local function buildPlay()
 		exactly these two lines for exactly this reason; buildPlay was written
 		without them.
 	]]
-	button.Position = UDim2.new(MENU.COLUMN_X, 0, 0.52, 0)
+	--[[ Hung from its centre, so LIGHTS ON's focus spring and press scale it
+	     about its middle rather than out of its top-left corner. layoutColumns
+	     places it the same way; the rectangle is exactly where it always was. ]]
+	button.AnchorPoint = Vector2.new(0.5, 0.5)
+	button.Position = UDim2.new(MENU.COLUMN_X + MENU.ENTRY_WIDTH * 0.5, 0, 0.52, MENU.PLAY_HEIGHT * 0.5)
 	button.Size = UDim2.new(MENU.ENTRY_WIDTH, 0, 0, MENU.PLAY_HEIGHT)
 
-	Widgets.rule(button, "Rule", COLOR.Accent)
+	local rule = Widgets.rule(button, "Rule", COLOR.Accent)
 
 	local bar = Widgets.frame(button, "Bar", COLOR.Accent, 0)
 	bar.Position = UDim2.fromOffset(0, LAYOUT.BorderThickness)
@@ -1432,6 +1544,11 @@ local function buildPlay()
 	--[[ Braced corners. PLAY is the largest single element in the game and it was
 	     a rule, a bar and a word — the same shape as a row in a list. ]]
 	Widgets.brackets(button, COLOR.Accent)
+	local brackets = {}
+	for index = 1, 4 do
+		table.insert(brackets, button:FindFirstChild("BracketH" .. index))
+		table.insert(brackets, button:FindFirstChild("BracketV" .. index))
+	end
 
 	local label = Widgets.label(button, "Label", FONT.Display, TEXT.Title, COLOR.TextPrimary)
 	label.Position = UDim2.fromOffset(MENU.ENTRY_TEXT_INSET, LAYOUT.PanelPadding)
@@ -1442,14 +1559,24 @@ local function buildPlay()
 	playLine.Text = "CHOOSE A MODE AND FIND A ROUND"
 	playLine.TextTransparency = 0.35
 
-	trove:connect(button.MouseEnter, function()
-		label.TextColor3 = COLOR.AccentBright
-		UiSound.play(AudioConfig.UI.MenuHover)
-	end)
-	trove:connect(button.MouseLeave, function()
-		label.TextColor3 = COLOR.TextPrimary
-	end)
+	--[[ LIGHTS ON. From here UI/MenuFeel writes every colour, scale and
+	     transparency on PLAY — focus from a mouse, a pad or a thumb alike, the
+	     press, the pull-chain, the idle surge up the bar, and the bar and
+	     brackets breathing with the bulb. The hover colour swap this used to
+	     have is gone into it. ]]
+	state.playFeel = state.feel:attach(button, {
+		label = label,
+		line = playLine,
+		bar = bar,
+		rule = rule,
+		brackets = brackets,
+	}, { kind = "Play" })
+
 	trove:connect(button.Activated, function()
+		--[[ Activated is still the only way PLAY does anything. The pull-chain
+		     is the release's look and sound; MenuConfirm is the same cue it
+		     always was, beside it. ]]
+		state.playFeel:release()
 		UiSound.play(AudioConfig.UI.MenuConfirm)
 		--[[ PLAY now asks HOW rather than assuming. The mode page is still one
 		     press away — PlayController's QUICK PLAY calls showModes below, which
@@ -1520,14 +1647,14 @@ local function buildModes()
 			alpha = 0,
 		}
 
-		trove:connect(button.MouseEnter, function()
-			entry.hovered = true
-			title.TextColor3 = COLOR.AccentBright
-			UiSound.play(AudioConfig.UI.MenuHover)
-		end)
-		trove:connect(button.MouseLeave, function()
-			entry.hovered = false
-			title.TextColor3 = COLOR.TextPrimary
+		--[[ Hovered by a mouse, a pad's selection or a finger that is down on
+		     it — UI/MenuFeel's focus, which also plays the hover tick. It used
+		     to be the mouse alone, so a pad walking down the list lit nothing
+		     but GamepadFocus's outline, and a tap on a phone left the entry lit
+		     until something else was touched. ]]
+		state.feel:track(button, function(focused: boolean)
+			entry.hovered = focused
+			title.TextColor3 = if focused then COLOR.AccentBright else COLOR.TextPrimary
 		end)
 		trove:connect(button.Activated, function()
 			requestMode(entry.id)
@@ -1659,11 +1786,21 @@ local function buildLobby()
 	rule.Position = UDim2.fromOffset(0, y)
 	advance(1)
 
+	--[[ LAST TEN's tape, which draws in under the number for the last three
+	     seconds. Made before the number, so the number draws over it on the
+	     frame a punch carries it down across the tape. ]]
+	local tape = LastTen.tape(panel, y + TITLE_LINE)
+
 	lobbyBig = Widgets.label(panel, "Countdown", FONT.Display, TEXT.Title, COLOR.Accent)
-	lobbyBig.Position = UDim2.fromOffset(0, y)
+	--[[ By its right-middle — the same rectangle as a top-left placement — so
+	     LAST TEN's punch grows the right-aligned number out of the digit
+	     rather than out of the panel's far corner. ]]
+	lobbyBig.AnchorPoint = Vector2.new(1, 0.5)
+	lobbyBig.Position = UDim2.new(1, 0, 0, y + TITLE_LINE * 0.5)
 	lobbyBig.Size = UDim2.new(1, 0, 0, TITLE_LINE)
 	lobbyBig.TextXAlignment = Enum.TextXAlignment.Right
 	lobbyBig.Text = "—"
+	state.lastTen = LastTen.new({ number = lobbyBig, tape = tape })
 	advance(TITLE_LINE, 0)
 
 	lobbyCaption = Widgets.label(panel, "Caption", FONT.Body, TEXT.Small, COLOR.TextSecondary)
@@ -1790,7 +1927,10 @@ local function buildNav()
 
 	for index, definition in NAV_ENTRIES do
 		local holder = Widgets.button(row, definition.id)
-		holder.Position = UDim2.new((index - 1) * (NAV_WIDTH + MENU.NAV_GAP), 0, 0, 0)
+		--[[ Hung from its centre, so a press and a release scale the cell about
+		     its middle (LIGHTS ON). The same rectangle as ever. ]]
+		holder.AnchorPoint = Vector2.new(0.5, 0.5)
+		holder.Position = UDim2.new((index - 1) * (NAV_WIDTH + MENU.NAV_GAP) + NAV_WIDTH * 0.5, 0, 0.5, 0)
 		holder.Size = UDim2.new(NAV_WIDTH, 0, 1, 0)
 
 		--[[
@@ -1815,7 +1955,16 @@ local function buildNav()
 			7 real pixels — the same reasoning UITheme.Scale.Min is written
 			against.
 		]]
-		local label = Widgets.label(holder, "Label", FONT.Heading, TEXT.Large, COLOR.TextPrimary)
+		--[[ Built in its resting colour — dim for an entry that is not open yet —
+		     because from here UI/MenuFeel is the only writer of it, and reads
+		     the rest it returns to off the label as built. ]]
+		local label = Widgets.label(
+			holder,
+			"Label",
+			FONT.Heading,
+			TEXT.Large,
+			if definition.soon then COLOR.TextDim else COLOR.TextPrimary
+		)
 		label.Size = UDim2.new(1, 0, 0, TEXT.Large + 2)
 		label.Text = definition.title
 		label.TextScaled = true
@@ -1823,9 +1972,6 @@ local function buildNav()
 		labelBounds.MinTextSize = 15
 		labelBounds.MaxTextSize = TEXT.Large
 		labelBounds.Parent = label
-		if definition.soon then
-			label.TextColor3 = COLOR.TextDim
-		end
 
 		--[[ NOT `tracked`, and that is the other half of the fix. Letter-spacing
 		     costs this string about eighty per cent more width, and it is the
@@ -1849,10 +1995,37 @@ local function buildNav()
 		lineBounds.MaxTextSize = TEXT.Tiny
 		lineBounds.Parent = line
 
+		--[[ The focus underline: two pixels of Accent that grow from the
+		     centre of the cell when it is focused. Built here so layoutColumns
+		     can put it under whichever line of type is the last one showing;
+		     UI/MenuFeel owns its width and its transparency. ]]
+		local underline = Widgets.frame(holder, "Underline", COLOR.Accent, 1)
+		underline.AnchorPoint = Vector2.new(0.5, 0)
+		underline.Position = UDim2.new(0.5, 0, 0, TEXT.Large + 2 + TEXT.Body + 2)
+		underline.Size = UDim2.new(0, 0, 0, LAYOUT.BorderThickness)
+		underline.Visible = false
+
+		--[[ LIGHTS ON: UI/MenuFeel writes every colour, position, scale and
+		     transparency on the cell from here — focus from a mouse, a pad or a
+		     thumb, the press, the pop on release and the rise on the intro. The
+		     hover colour swap this used to have is gone into it. ]]
+		local feel = state.feel:attach(
+			holder,
+			{ label = label, line = line, underline = underline },
+			{ kind = "Nav", inert = definition.soon == true }
+		)
+
 		--[[ The id rides along so `refreshBalance` can find the one entry whose
 		     line is live without a second top-level local — this file is already
 		     at 182 of Luau's 200-per-scope limit, which audit.py calls out. ]]
-		table.insert(navEntries, { button = holder, label = label, line = line, id = definition.id })
+		table.insert(navEntries, {
+			button = holder,
+			label = label,
+			line = line,
+			underline = underline,
+			feel = feel,
+			id = definition.id,
+		})
 
 		--[[ Reachable without a cursor: the mode entries take selection when the
 		     menu opens, and this row is what a pad walks down to from them.
@@ -1862,14 +2035,9 @@ local function buildNav()
 
 		if not definition.soon then
 			trove:connect(holder.Activated, function()
+				feel:release()
 				UiSound.play(AudioConfig.UI.MenuConfirm)
 				callController(definition.controller, "open")
-			end)
-			trove:connect(holder.MouseEnter, function()
-				label.TextColor3 = COLOR.AccentBright
-			end)
-			trove:connect(holder.MouseLeave, function()
-				label.TextColor3 = COLOR.TextPrimary
 			end)
 		end
 	end
@@ -2197,7 +2365,9 @@ local function layoutColumns(referenceHeight: number)
 
 	titleKicker.Position = UDim2.new(MENU.COLUMN_X, 0, 0, top)
 	titleFading.TextSize = titleSize
-	titleFading.Position = UDim2.new(MENU.COLUMN_X, 0, 0, top + TEXT.Body + LAYOUT.ElementGap)
+	-- By its left-middle: see buildTitle. Same rectangle as a top-left placement.
+	titleFading.Position =
+		UDim2.new(MENU.COLUMN_X, 0, 0, top + TEXT.Body + LAYOUT.ElementGap + titleLine * 0.5)
 	titleFading.Size = UDim2.new(0.8, 0, 0, titleLine)
 	titleLight.TextSize = titleSize
 	titleLight.Position = UDim2.new(MENU.COLUMN_X, 0, 0, top + TEXT.Body + LAYOUT.ElementGap + titleLine)
@@ -2229,7 +2399,10 @@ local function layoutColumns(referenceHeight: number)
 	     jumps when you press it reads as two different screens. ]]
 	if playButton then
 		local playHeight = if compact then MENU.PLAY_HEIGHT_COMPACT else MENU.PLAY_HEIGHT
-		playButton.Position = UDim2.new(MENU.COLUMN_X, 0, 0, bandTop + math.max((room - playHeight) * 0.5, 0))
+		local playTop = bandTop + math.max((room - playHeight) * 0.5, 0)
+		-- By its centre: see buildPlay. Same rectangle as a top-left placement.
+		playButton.Position =
+			UDim2.new(MENU.COLUMN_X + MENU.ENTRY_WIDTH * 0.5, 0, 0, playTop + playHeight * 0.5)
 		playButton.Size = UDim2.new(MENU.ENTRY_WIDTH, 0, 0, playHeight)
 		local label = playButton:FindFirstChild("Label") :: TextLabel?
 		if label then
@@ -2300,6 +2473,12 @@ local function layoutColumns(referenceHeight: number)
 		entry.label.Size = UDim2.new(1, 0, 0, entry.label.TextSize + 2)
 		entry.line.Visible = not compact
 		entry.line.Position = UDim2.fromOffset(0, entry.label.TextSize + 2)
+		--[[ The focus underline sits two pixels under the last line of type
+		     showing: the sub-line on a desktop, the title alone on a phone,
+		     where the sub-line has gone and an underline at the foot of the
+		     cell would belong to nothing. ]]
+		entry.underline.Position =
+			UDim2.new(0.5, 0, 0, entry.label.TextSize + 2 + (if compact then 0 else TEXT.Body) + 2)
 	end
 
 	--[[ The results poster has a phone layout of its own now, on the same
@@ -2413,6 +2592,10 @@ local function build()
 	     of the other five — they each made their own ungrouped Sound. ]]
 	UiSound.setGroup(masterGroup)
 
+	--[[ LIGHTS ON's feel, before the buttons it takes over are built: buildPlay,
+	     buildModes and buildNav hand their pieces to it as they make them. ]]
+	state.feel = MenuFeel.new(trove)
+
 	buildTitle()
 	buildPlay()
 	buildModes()
@@ -2422,6 +2605,24 @@ local function build()
 	buildBalance()
 	buildResults()
 	buildTeleport()
+
+	--[[ And the intro, after everything it switches on exists. It writes
+	     nothing until the first open() plays it. ]]
+	local navFeels = {}
+	for _, entry in navEntries do
+		table.insert(navFeels, entry.feel)
+	end
+	state.intro = MenuIntro.new({
+		kicker = titleKicker,
+		fading = titleFading,
+		fadingScale = titleFading:FindFirstChildOfClass("UIScale"),
+		rule = titleRule,
+		ruleWidth = MENU.TITLE_RULE_WIDTH,
+		navRule = navRow:FindFirstChild("Rule"),
+		feel = state.feel,
+		play = state.playFeel,
+		nav = navFeels,
+	})
 
 	--[[ The root page is the built state, not just the opened one: the mode
 	     entries are constructed visible and would show through the first frame
@@ -2632,6 +2833,12 @@ function MainMenuController:start()
 		marks B processed, which is every press on this page.
 	]]
 	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
+		--[[ LIGHTS ON: any press finishes the title's intro on the frame it
+		     happens. Nothing here sinks it, so it still lands on whatever it
+		     hit — a tap on PLAY at t 0.2 opens PLAY. ]]
+		if state.open and MenuIntro.isPress(input) then
+			state.intro:skip()
+		end
 		if not state.open or state.page ~= "Modes" then
 			return
 		end

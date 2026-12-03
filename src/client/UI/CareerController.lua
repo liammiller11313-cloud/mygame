@@ -23,6 +23,15 @@
 	redraws when the server answers. ProgressionController is the mirror and even
 	IT is not authoritative — see its header for the one number that is computed
 	locally, and why that is safe.
+
+	── IT FILLS IN ──────────────────────────────────────────────────────────────
+	On open the XP bar fills from empty and the day's three quest bars follow it
+	down, and the streak's lit pips come on left to right. Banking today's pip
+	with CLAIM TODAY punches it, flashes it and plays a pickup: the streak is the
+	thing a player came back TODAY for. All of it lands on the numbers this
+	screen always drew, and any redraw while it is moving simply writes the true
+	value over it. The moving parts are UI/ShopFloor's; under Reduce Motion
+	everything is simply there.
 ]]
 
 local Players = game:GetService("Players")
@@ -43,6 +52,7 @@ local UITheme = require(Shared.Config.UITheme)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local ShopFloor = require(script.Parent.ShopFloor)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
 
@@ -170,8 +180,9 @@ local streakButton: TextButton
 local streakButtonLabel: TextLabel
 --[[ The seven rungs, in order. The SET never changes the way the quest set
      does — it is always seven — so these are written into rather than destroyed
-     and rebuilt. ]]
-local streakPips: { Frame } = {}
+     and rebuilt. ShopFloor draws them and lights them; refreshStreak says what
+     each one is. ]]
+local streakPips: ShopFloor.Pips
 local questHolder: Frame
 local tierList: ScrollingFrame
 local claimButton: TextButton
@@ -184,6 +195,10 @@ local state = {
 	suppressed = false,
 	messageUntil = 0,
 	firstRow = nil :: GuiButton?,
+	--[[ Set when CLAIM TODAY's request goes out, and spent on the redraw that
+	     sees today's pip turn from on-offer to banked — that edge, after a
+	     claim, is what celebrates. Dropped if the claim ends any other way. ]]
+	claimArmed = false,
 }
 
 --[[ Owned here rather than shared, because these screens nest: this one opens
@@ -198,8 +213,12 @@ local restore = {
 
 --[[ Rebuilt on every refresh — three of them, once a screen opens or a round
      ends. Kept so `refresh` can write into them rather than tearing the column
-     down, which would drop a controller's selection every time a kill landed. ]]
-local questRows: { { fill: Frame, count: TextLabel, text: TextLabel } } = {}
+     down, which would drop a controller's selection every time a kill landed.
+     `tween` is the open's fill, while it runs. ]]
+local questRows: { { fill: Frame, count: TextLabel, text: TextLabel, tween: Tween? } } = {}
+--[[ The XP bar's fill from the open, while it runs. Whatever writes the bar
+     next cancels it first: see refreshBanner. ]]
+local xpTween: Tween? = nil
 local tierRows: { { button: TextButton, name: TextLabel, cost: TextLabel, mark: Frame } } = {}
 
 -- ── small helpers ───────────────────────────────────────────────────────────
@@ -326,6 +345,14 @@ local function refreshBanner()
 	local level, into, cost = store:getLevelProgress()
 	levelLabel.Text = tostring(level)
 
+	--[[ The open's fill stops where it is before this writes the bar: left
+	     running, its tail would drag the bar back toward whatever it was
+	     filling to, over the number this has just drawn. ]]
+	if xpTween then
+		xpTween:Cancel()
+		xpTween = nil
+	end
+
 	--[[ A finished curve reports a cost of 0 — see ProgressionConfig.resolve.
 	     Dividing by it would be inf, and a bar at inf draws as a bar at zero,
 	     which is the most confusing possible way to show a maxed level. ]]
@@ -367,21 +394,30 @@ local function refreshStreak()
 		then string.format("DAY %d OF 7   ·   %d-DAY STREAK", rung, login.streak)
 		else "DAY 1 OF 7"
 
-	for index, pip in streakPips do
+	local banked: number? = nil
+	for index = 1, streakPips:count() do
 		--[[ Three states, and the middle one is the point of the card: days
 		     already banked, the one on offer right now, and the ones still to
 		     come. A card that only knew "done" and "not done" would light the
 		     same pip whether the player had claimed today or merely could. ]]
-		if index < rung or (index == rung and not pending) then
-			pip.BackgroundColor3 = COLOR.Accent
-			pip.BackgroundTransparency = 0
-		elseif index == rung then
-			pip.BackgroundColor3 = COLOR.Accent
-			pip.BackgroundTransparency = 0.45
-		else
-			pip.BackgroundColor3 = COLOR.TextDim
-			pip.BackgroundTransparency = 0.6
+		local look: ShopFloor.Look = if index < rung or (index == rung and not pending)
+			then "Banked"
+			elseif index == rung then "Offer"
+			else "Ahead"
+		--[[ Today's pip going from on offer to banked, after this player
+		     pressed CLAIM TODAY: the claim landing. ]]
+		if state.claimArmed and index == rung and look == "Banked" and streakPips:look(index) == "Offer" then
+			banked = index
 		end
+		streakPips:set(index, look)
+	end
+	if banked then
+		state.claimArmed = false
+		streakPips:bank(banked)
+	elseif state.claimArmed and not store:isLoginPending() then
+		--[[ The claim ended without banking anything here — refused, or timed
+		     out — so the next edge is not this claim's to celebrate. ]]
+		state.claimArmed = false
 	end
 
 	streakReward.Text =
@@ -421,6 +457,12 @@ local function refreshQuests()
 		end
 		local quest = view.quest
 		row.text.Text = quest.text
+		-- The open's fill gives way to the true number, as the XP bar's does.
+		local tween = row.tween
+		if tween then
+			tween:Cancel()
+			row.tween = nil
+		end
 		row.fill.Size = UDim2.fromScale(math.clamp(view.progress / quest.target, 0, 1), 1)
 
 		if view.complete then
@@ -693,18 +735,10 @@ local function buildStreak()
 	local row = Widgets.list(pips, STREAK_PIP_GAP)
 	row.FillDirection = Enum.FillDirection.Horizontal
 
-	table.clear(streakPips)
-	local count = #ProgressionConfig.LoginStreak
-	for index = 1, count do
-		local pip = Widgets.frame(pips, "Pip" .. index, COLOR.TextDim, 0.6)
-		pip.LayoutOrder = index
-		--[[ Width by SCALE minus the gap it owes, so seven of them fill the row
-		     exactly at any panel width. An offset width would leave a ragged
-		     edge on a phone, where the panel is 0.75 of what this was drawn
-		     against. ]]
-		pip.Size = UDim2.new(1 / count, -STREAK_PIP_GAP * (count - 1) / count, 1, 0)
-		table.insert(streakPips, pip)
-	end
+	--[[ One pip a rung, sized by scale so the seven fill the row exactly at any
+	     panel width. ShopFloor builds them so it can light them: each is a slot
+	     the row lays out, holding a lamp that pops from its own centre. ]]
+	streakPips = ShopFloor.Pips.new(pips, #ProgressionConfig.LoginStreak, STREAK_PIP_GAP, trove)
 
 	streakReward = Widgets.label(card, "Reward", FONT.Numeric, TEXT.Small, COLOR.Accent)
 	streakReward.Position = UDim2.fromOffset(LAYOUT.PanelPadding, STREAK_REWARD_TOP)
@@ -739,6 +773,9 @@ local function buildStreak()
 			return
 		end
 		UiSound.play(AudioConfig.UI.MenuConfirm)
+		--[[ Armed only now the request is out: the redraw that sees today's pip
+		     banked is the server's answer to it. See refreshStreak. ]]
+		state.claimArmed = true
 		refreshStreak()
 	end)
 end
@@ -776,6 +813,13 @@ end
      row holding yesterday's quest text with today's counter behind it is worse
      than a rebuild nobody sees. ]]
 local function buildQuests()
+	-- An open's fills stop before the rows they fill are destroyed under them.
+	for _, row in questRows do
+		local tween = row.tween
+		if tween then
+			tween:Cancel()
+		end
+	end
 	table.clear(questRows)
 	for _, child in questHolder:GetChildren() do
 		--[[ By NAME, not by class. The streak card is a Frame in this same
@@ -974,6 +1018,36 @@ local function build()
 	refreshPanelSize()
 end
 
+--[[ The open's cascade: the XP bar from empty, the day's quests after it, each
+     CareerStagger behind the last, and the streak's lit pips left to right.
+     Called straight after refresh() has drawn every bar at its true value,
+     which is what each fill fills back to. ]]
+local function fillOnOpen()
+	xpTween = ShopFloor.fillIn(xpFill, 0)
+	for index, row in questRows do
+		row.tween = ShopFloor.fillIn(row.fill, index)
+	end
+	streakPips:light()
+end
+
+--[[ Everything the open set moving lands, now. Cancelling a fill leaves its bar
+     wherever it had got to, which is fine for a screen going away: the next
+     open draws every bar true before it fills anything. ]]
+local function settleFills()
+	if xpTween then
+		xpTween:Cancel()
+		xpTween = nil
+	end
+	for _, row in questRows do
+		local tween = row.tween
+		if tween then
+			tween:Cancel()
+			row.tween = nil
+		end
+	end
+	streakPips:settle()
+end
+
 -- ── public API ──────────────────────────────────────────────────────────────
 
 function CareerController:isOpen(): boolean
@@ -995,6 +1069,7 @@ function CareerController:open()
 	     size rather than resizing under the player's thumb. ]]
 	applyTouchSizing()
 	refresh()
+	fillOnOpen()
 	setSuppressed(not menuIsOpen())
 	claimCursor(true)
 	GamepadFocus.capture(state.firstRow)
@@ -1007,6 +1082,10 @@ function CareerController:close()
 	end
 	state.open = false
 	gui.Enabled = false
+	settleFills()
+	--[[ A claim still in flight as the screen closes is not celebrated on some
+	     later open: by then the pip is simply banked. ]]
+	state.claimArmed = false
 	GamepadFocus.release(state.firstRow)
 	setSuppressed(false)
 	claimCursor(false)
@@ -1103,6 +1182,9 @@ function CareerController:start()
 end
 
 function CareerController:destroy()
+	if streakPips then
+		settleFills()
+	end
 	table.clear(questRows)
 	table.clear(tierRows)
 	trove:destroy()

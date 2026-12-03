@@ -26,21 +26,36 @@
 	from UITheme and nothing else, because the moment one of these knows where it
 	sits it stops being reusable and becomes a copy of whichever screen it was
 	written for.
+
+	── THE ONE THING HERE THAT MOVES ────────────────────────────────────────────
+	Every modal panel rises in when its screen is switched on: a hair of scale and
+	the scrim fading up behind it, with a page turn under both. It lives in
+	`Widgets.panel` rather than in twelve `open` functions because the panel is
+	the one thing all twelve share, and twelve hand-written copies of an entrance
+	are twelve entrances that drift — see the rise, further down, for how it knows
+	when to play without any of those screens telling it.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AudioConfig = require(Shared.Config.AudioConfig)
 local UITheme = require(Shared.Config.UITheme)
 
 local GamepadFocus = require(script.Parent.GamepadFocus)
+local UiMotion = require(script.Parent.UiMotion)
+local UiSound = require(script.Parent.UiSound)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
+local MOTION = UITheme.Motion
 local PANEL = UITheme.Panel
 local BRACKET = UITheme.Bracket
 local GRIME = UITheme.Grime
+local SHOP_FX = UITheme.ShopFx
 local STRIPE = UITheme.Stripe
 local TEXT = UITheme.TextSize
 
@@ -267,7 +282,328 @@ export type Panel = {
 	rule: Frame,
 }
 
-function Widgets.panel(parent: Instance, trove: any, titleText: string, onClose: () -> ()): Panel
+export type PanelOptions = {
+	--[[ "shutter": the body below the header is behind a roller door that rolls
+	     up every time the screen opens. The shop passes it and nothing else
+	     should — it is the one screen where the metaphor is literal, and a door
+	     on every panel would be a door nobody notices by the third. ]]
+	door: string?,
+}
+
+-- ── the rise ────────────────────────────────────────────────────────────────
+
+--[[
+	How a panel arrives: from UITheme.ShopFx.RiseFrom of its size to all of it,
+	while the scrim behind it fades up from nothing to its PANEL.Scrim, and
+	UI.MenuPage turns under both — a cue that sat in AudioConfig unplayed until
+	this.
+
+	Played from the panel's OWN ScreenGui switching on, not from a call in each
+	screen's `open`. All twelve screens built on this panel show themselves the
+	same way, by setting their ScreenGui's Enabled, so watching that one property
+	from here is the whole hook: there are no twelve call sites to keep in step,
+	and a thirteenth screen written next month rises without anybody having to
+	remember that it should. It plays on the edge only, off to on, so a screen
+	that is redrawn or re-pointed while it stays open never replays it.
+
+	What it must never do is get in the way. Nothing is blocked while it plays:
+	every button on the panel is live on the first frame, the scrim eats a stray
+	click from the first frame (a TextButton does at any transparency), and a
+	gamepad's first selection lands exactly where the screen put it. Closing is
+	instant, as it always was — the rise is put back to rest at the moment the
+	screen switches off, so the next open starts clean.
+
+	TweenService rather than a frame loop: these screens have none, the rise is
+	a single fire-and-forget beat per open, and the tweens are made once per
+	panel here and replayed, so an open costs no new instance. Under Reduce
+	Motion all of it is skipped and the panel is simply there; the page turn
+	still plays, because a sound is not motion.
+]]
+local RISE_INFO = TweenInfo.new(SHOP_FX.RiseTime, MOTION.Easing, MOTION.EasingDirection)
+local SCRIM_INFO = TweenInfo.new(SHOP_FX.ScrimTime, MOTION.Easing, MOTION.EasingDirection)
+
+--[[
+	The shop's door.
+
+	A slatted shutter over everything below the header, which rolls up into the
+	header on every open while the tape above it crawls one stripe, as if the
+	roller were dragging it. When the bottom rail reaches the top it flashes
+	AccentBright for one frame — the door hitting its stop — and the whole thing
+	is gone.
+
+	── WHY IT SLIDES INSIDE A CLIP RATHER THAN SHRINKING ───────────────────────
+	The slats are one UIGradient, and a UIGradient is drawn across its frame's own
+	box: shrink the frame and the nine slats squash with it, an accordion folding
+	rather than a door rolling. So the DOOR is a clipping frame the size of the
+	body, and the SHUTTER inside it slides up and out through the door's top edge
+	at its full size. What the player sees is exactly the brief — the visible
+	shutter goes from the whole body to nothing, anchored at the top — with every
+	slat staying the size it was.
+
+	It stops ShopFx.RailThickness short of the top, so the rail is still inside
+	the clip, just under the tape, for the frame it flashes in.
+
+	── ITS PLACE IN THE STACK ──────────────────────────────────────────────────
+	At the panel's ZIndex + 5. Everything a screen builds on the panel takes the
+	default ZIndex, so the door covers all of it; the corner brackets are at +6
+	and stay crisp on top of the door, which is what keeps the panel reading as
+	one object through the whole roll. A screen that wants this door must not
+	give its own children a ZIndex of 6 or more.
+
+	It is a Frame, and a Frame never takes a click, so the rows under it are as
+	live while it rolls as they are after.
+]]
+-- In, not out: the door accelerates into its housing and stops dead at the top.
+local ROLL_INFO = TweenInfo.new(SHOP_FX.ShutterTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+local CRAWL_INFO = TweenInfo.new(SHOP_FX.ShutterTime, Enum.EasingStyle.Linear)
+
+local SHUTTER_DOWN = UDim2.fromScale(0, 0)
+local SHUTTER_UP = UDim2.new(0, 0, -1, SHOP_FX.RailThickness)
+
+--[[ The rail's flash is held for this many frame-starts. A tween finishes
+     wherever in the frame Roblox steps it, so hiding on the first one can land
+     before the flash was ever drawn; the second always comes after at least one
+     frame that showed it. ]]
+local FLASH_FRAMES = 2
+
+--[[ Roblox caps a ColorSequence at twenty keypoints and the slats spend two
+     each, so this is the most there can ever be. ]]
+local MAX_SLATS = 10
+
+--[[ A slat's lit face and the groove under it, as MULTIPLIERS on the shutter's
+     PanelRaised fill — a UIGradient's colour multiplies the frame's, exactly as
+     the tape's does. TextPrimary leaves the face at very nearly PanelRaised and
+     Border takes the groove down to about the Background black: dark metal,
+     lit from above, in the panel's own colours. No new colour, and no literal
+     one. ]]
+local SLAT_FACE = COLOR.TextPrimary
+local SLAT_GROOVE = COLOR.Border
+
+--[[
+	One stripe of the tape, as a distance in the gradient's Offset.
+
+	The tape is STRIPE.Count bands of alternating light and dark, laid along a
+	gradient turned STRIPE.Rotation degrees, so one stripe — a light band and the
+	dark one after it — is 2 / Count of the gradient's length along that turned
+	axis. Offset moves the gradient along the band's own width, so the same
+	stripe measured that way is longer by 1 / cos(Rotation). A crawl of exactly
+	that much lands the pattern on itself, which is what lets it start one stripe
+	back and end at rest with nothing to snap.
+]]
+local TAPE_STRIPE = (2 / STRIPE.Count) / math.max(math.abs(math.cos(math.rad(STRIPE.Rotation))), 0.05)
+local TAPE_BACK = Vector2.new(-TAPE_STRIPE, 0)
+
+--[[ The slats: each one a ramp from lit face to groove, then a hard edge into
+     the next — the hazard tape's STRIPE_EPSILON trick, two keypoints a slat. ]]
+local function slatSequence(count: number): ColorSequence
+	local keys: { ColorSequenceKeypoint } = {}
+	for index = 0, count - 1 do
+		local from = index / count
+		local to = (index + 1) / count
+		if index > 0 then
+			from += STRIPE_EPSILON
+		end
+		if index < count - 1 then
+			to -= STRIPE_EPSILON
+		end
+		table.insert(keys, ColorSequenceKeypoint.new(from, SLAT_FACE))
+		table.insert(keys, ColorSequenceKeypoint.new(to, SLAT_GROOVE))
+	end
+	return ColorSequence.new(keys)
+end
+
+local SLATS = slatSequence(math.clamp(SHOP_FX.ShutterSlats, 1, MAX_SLATS))
+
+type Door = {
+	play: () -> (),
+	stop: () -> (),
+}
+
+--[[ Builds the door, hidden, over `frame`'s body. `rule` is the header tape: its
+     height says where the body starts and its gradient is what crawls. ]]
+local function buildDoor(frame: Frame, rule: Frame, trove: any): Door
+	local top = PANEL.HeaderHeight + rule.Size.Y.Offset
+
+	local door = Widgets.frame(frame, "Door", COLOR.PanelRaised, 1)
+	door.Position = UDim2.fromOffset(0, top)
+	door.Size = UDim2.new(1, 0, 1, -top)
+	door.ZIndex = frame.ZIndex + 5
+	door.ClipsDescendants = true
+	door.Visible = false
+
+	local shutter = Widgets.frame(door, "Shutter", COLOR.PanelRaised, 0)
+	shutter.Size = UDim2.fromScale(1, 1)
+	shutter.Position = SHUTTER_DOWN
+	local slats = Instance.new("UIGradient")
+	slats.Name = "Slats"
+	-- Ninety degrees runs the gradient top to bottom, so the slats lie flat.
+	slats.Rotation = 90
+	slats.Color = SLATS
+	slats.Parent = shutter
+
+	-- A child of the shutter, so the slats' gradient never touches it.
+	local rail = Widgets.frame(shutter, "Rail", COLOR.Accent, 0)
+	rail.AnchorPoint = Vector2.new(0, 1)
+	rail.Position = UDim2.fromScale(0, 1)
+	rail.Size = UDim2.new(1, 0, 0, SHOP_FX.RailThickness)
+
+	local tape = rule:FindFirstChildWhichIsA("UIGradient")
+	local roll = trove:add(TweenService:Create(shutter, ROLL_INFO, { Position = SHUTTER_UP }))
+	local crawl = if tape
+		then trove:add(TweenService:Create(tape, CRAWL_INFO, { Offset = Vector2.zero }))
+		else nil
+
+	local flash: RBXScriptConnection? = nil
+	local flashFrames = 0
+
+	local function endFlash()
+		if flash then
+			flash:Disconnect()
+			flash = nil
+		end
+	end
+
+	-- Everything back at rest and out of sight. Safe to call at any point.
+	local function stop()
+		roll:Cancel()
+		if crawl then
+			crawl:Cancel()
+		end
+		endFlash()
+		door.Visible = false
+		shutter.Position = SHUTTER_DOWN
+		rail.BackgroundColor3 = COLOR.Accent
+		if tape then
+			tape.Offset = Vector2.zero
+		end
+	end
+
+	local function onFlashFrame()
+		flashFrames += 1
+		if flashFrames >= FLASH_FRAMES then
+			stop()
+		end
+	end
+
+	--[[ Only a roll that FINISHED flashes. Cancelling fires Completed too, with
+	     a different state, and a door closed mid-roll has nothing to hit. ]]
+	trove:connect(roll.Completed, function(playback: Enum.PlaybackState)
+		if playback ~= Enum.PlaybackState.Completed then
+			return
+		end
+		rail.BackgroundColor3 = COLOR.AccentBright
+		flashFrames = 0
+		endFlash()
+		flash = RunService.RenderStepped:Connect(onFlashFrame)
+	end)
+	trove:add(function()
+		roll:Cancel()
+		if crawl then
+			crawl:Cancel()
+		end
+		endFlash()
+	end)
+
+	local function play()
+		stop()
+		door.Visible = true
+		if tape then
+			tape.Offset = TAPE_BACK
+		end
+		roll:Play()
+		if crawl then
+			crawl:Play()
+		end
+	end
+
+	return { play = play, stop = stop }
+end
+
+--[[ Wires the rise (and the door, if asked for) to the ScreenGui `parent` is
+     drawn in. A panel built somewhere with no ScreenGui above it yet simply does
+     not rise: it is still a working panel, which is the part that matters. ]]
+local function riseWith(
+	parent: Instance,
+	trove: any,
+	scrim: TextButton,
+	frame: Frame,
+	rule: Frame,
+	opts: PanelOptions?
+)
+	local screen = if parent:IsA("ScreenGui") then parent else parent:FindFirstAncestorWhichIsA("ScreenGui")
+	if not screen then
+		return
+	end
+
+	--[[ Its own UIScale, at rest at 1. A panel's controller never scales the
+	     panel frame itself, so this is the only writer it has. ]]
+	local rise = Instance.new("UIScale")
+	rise.Name = "Rise"
+	rise.Parent = frame
+
+	local riseTween = trove:add(TweenService:Create(rise, RISE_INFO, { Scale = 1 }))
+	local scrimTween =
+		trove:add(TweenService:Create(scrim, SCRIM_INFO, { BackgroundTransparency = PANEL.Scrim }))
+	trove:add(function()
+		riseTween:Cancel()
+		scrimTween:Cancel()
+	end)
+
+	local door = if opts and opts.door == "shutter" then buildDoor(frame, rule, trove) else nil
+
+	-- At rest: full size, full scrim, door away. What a closed panel waits in.
+	local function settle()
+		riseTween:Cancel()
+		scrimTween:Cancel()
+		rise.Scale = 1
+		scrim.BackgroundTransparency = PANEL.Scrim
+		if door then
+			door.stop()
+		end
+	end
+
+	local function play()
+		UiSound.play(AudioConfig.UI.MenuPage)
+		if UiMotion.isReduced() then
+			settle()
+			return
+		end
+		riseTween:Cancel()
+		scrimTween:Cancel()
+		rise.Scale = SHOP_FX.RiseFrom
+		scrim.BackgroundTransparency = 1
+		riseTween:Play()
+		scrimTween:Play()
+		if door then
+			door.play()
+		end
+	end
+
+	--[[ Compared against what it last saw rather than trusted to fire only on a
+	     change, so the same value written twice — or an on and an off landing in
+	     one batch of deferred events — can never play it twice or not at all. ]]
+	local shown = screen.Enabled
+	trove:connect(screen:GetPropertyChangedSignal("Enabled"), function()
+		local now = screen.Enabled
+		if now == shown then
+			return
+		end
+		shown = now
+		if now then
+			play()
+		else
+			settle()
+		end
+	end)
+end
+
+function Widgets.panel(
+	parent: Instance,
+	trove: any,
+	titleText: string,
+	onClose: () -> (),
+	opts: PanelOptions?
+): Panel
 	local scrim = Widgets.scrim(parent, PANEL.Scrim)
 	trove:connect(scrim.Activated, onClose)
 
@@ -315,6 +651,8 @@ function Widgets.panel(parent: Instance, trove: any, titleText: string, onClose:
 	     of game this is. ]]
 	local rule = Widgets.hazardBand(frame, "HeadRule")
 	rule.Position = UDim2.fromOffset(0, PANEL.HeaderHeight)
+
+	riseWith(parent, trove, scrim, frame, rule, opts)
 
 	return { scrim = scrim, frame = frame, title = title, close = close, rule = rule }
 end
