@@ -124,6 +124,8 @@ DestructionConfig.Blast = table.freeze({
 	EdgeFalloff = 0.35,
 	-- The most parts one blast may break. The rest of its reach is untouched,
 	-- nearest first, so a pipe bomb in a glass arcade still costs one event.
+	-- Never more than Network.MaxEntriesPerEvent either, whatever this says:
+	-- every break needs a row of that event (see there).
 	MaxBreaksPerBlast = 24,
 	-- Explosion damage passed to BarricadeService:damage, before falloff.
 	-- 0 turns it off.
@@ -164,7 +166,9 @@ DestructionConfig.Props = table.freeze({
 	-- Radians/s of tumble, at most.
 	Spin = 9,
 	-- The server simulates a shoved prop for this long so every client sees the
-	-- same flight, then hands it back to automatic ownership.
+	-- same flight, then hands it back to automatic ownership. For the same span
+	-- it flies in the "Debris" collision group, through bodies rather than
+	-- into them: a server-owned chair at Speed flings whoever it meets.
 	OwnershipSeconds = 5,
 	MaxPerBlast = 24,
 })
@@ -172,7 +176,10 @@ DestructionConfig.Props = table.freeze({
 DestructionConfig.Network = table.freeze({
 	-- Same as GoreConfig.Budget.CullDistance: a break nobody can see is not sent.
 	CullDistance = 260,
-	-- Entries in one WorldBroken event. A blast batches all of its breaks.
+	-- Entries in one WorldBroken event. A blast batches all of its breaks. A
+	-- row is also what tells a client to take the bullet holes and the blood
+	-- off a broken part, so a blast breaks no more than this many things, and
+	-- when its rows run over it is a crate's extra pieces that are dropped.
 	MaxEntriesPerEvent = 24,
 })
 

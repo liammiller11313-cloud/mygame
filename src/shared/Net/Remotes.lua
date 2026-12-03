@@ -80,7 +80,9 @@ local EVENTS: { string } = {
 	     in range to throw pieces. Reliable, because it is rare and the pieces are
 	     the whole of what makes it read as a break; one blast is one event.
 	     {breaks: {{part: BasePart, position: Vector3, direction: Vector3,
-	       kind: string (DestructionConfig.Kinds), power: number, seed: number}}} ]]
+	       kind: string (DestructionConfig.Kinds), power: number, seed: number}},
+	      moved: {{cframe: CFrame, size: Vector3}}?} — `moved` is the box each
+	     prop a blast threw filled before it flew, so its marks come down too. ]]
 	"WorldBroken",
 
 	-- ── Server → Client: state & presentation ───────────────────────────────

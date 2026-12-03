@@ -402,10 +402,14 @@ local function chooseHeading(model: Model, state: State, victimCharacter: Model,
 	local best = state.heading
 	local bestScore = -math.huge
 
+	--[[ Asked as the body being driven, the victim's: a direction is open
+	     only if a survivor can be walked down it, and a shot-out window that
+	     keeps bodies out is open to a Default ray. See
+	     RaycastUtil.hasLineOfSight. ]]
 	state.ignore[2] = victimCharacter
 	for _, direction in STEER_PROBES do
 		local ahead = origin + direction * STEER_PROBE_RANGE
-		if not RaycastUtil.hasLineOfSight(origin, ahead, state.ignore) then
+		if not RaycastUtil.hasLineOfSight(origin, ahead, state.ignore, "Survivor") then
 			continue
 		end
 
@@ -710,12 +714,21 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
 		return
 	end
 
+	-- Both asked as the body that will be in the air, which a shot-out window
+	-- still stops: see RaycastUtil.hasLineOfSight.
 	state.ignore[2] = character
-	local visible = RaycastUtil.hasLineOfSight(root.Position, targetRoot.Position, state.ignore)
+	local visible = RaycastUtil.hasLineOfSight(root.Position, targetRoot.Position, state.ignore, "Infected")
 	state.ignore[2] = nil
 	if
 		not visible
-		or not Support.hasClearArc(state.ignore, root.Position, targetRoot.Position, character, ARC_CLEARANCE)
+		or not Support.hasClearArc(
+			state.ignore,
+			root.Position,
+			targetRoot.Position,
+			character,
+			ARC_CLEARANCE,
+			"Infected"
+		)
 	then
 		return
 	end

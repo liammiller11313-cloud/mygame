@@ -95,7 +95,8 @@ local MIN_SIDE = 0.05
 --[[ How far a piece may start tipped out of the plane of the face, in
      radians. A little, so a pane's shards catch the light at different angles
      from the first frame; not so much that they stop reading as the pane they
-     were a moment ago. ]]
+     were a moment ago. Less where the part is too thin to hold a piece tipped
+     that far: see throwPieces. ]]
 local TILT = 0.3
 
 --[[ How much darker than its part a piece may be. Forty pieces in exactly one
@@ -385,6 +386,16 @@ local function shapeFor(slot: Slot, wedge: boolean): BasePart
 	return piece
 end
 
+--[[ How far a piece with these sides reaches along its part's own three axes
+     (thin, mid, long), end to end, once turned by `pose` in the face's frame.
+     A turned box is wider than it is long; see throwPieces. ]]
+local function spanOf(pose: CFrame, thin: number, mid: number, long: number): (number, number, number)
+	local x, y, z = pose.XVector, pose.YVector, pose.ZVector
+	return math.abs(x.X) * thin + math.abs(y.X) * mid + math.abs(z.X) * long,
+		math.abs(x.Y) * thin + math.abs(y.Y) * mid + math.abs(z.Y) * long,
+		math.abs(x.Z) * thin + math.abs(y.Z) * mid + math.abs(z.Z) * long
+end
+
 --[[ A part's three axes, thinnest first, with their lengths. The two long ones
      are the face that broke — the side of a pane you look through, the front
      of a crate — and the short one is how deep it was. ]]
@@ -545,21 +556,43 @@ local function throwPieces(entry: Break, share: number)
 		u += (hitLong - u) * pull
 		v += (hitMid - v) * pull
 
-		--[[ Kept inside the part's box, measured as the piece will actually
-		     lie: a shard turned forty-five degrees is wider than it is long.
-		     A piece poking out of the box is a piece born inside the window
-		     frame or the floor next to it, and the solver's answer to that is
-		     to fire it out at whatever speed un-sticks it. ]]
-		local cosine, sine = math.abs(math.cos(twist)), math.abs(math.sin(twist))
-		local roomLong = math.max(long - (cosine * pieceLong + sine * pieceMid), 0) * 0.5
-		local roomMid = math.max(mid - (sine * pieceLong + cosine * pieceMid), 0) * 0.5
-		local roomThin = math.max(thin - pieceThin, 0) * 0.5
+		--[[ Kept inside the part's box, measured in the pose the piece will
+		     actually take: turned by Twist in the face AND tipped by TILT out
+		     of it. A shard turned forty-five degrees is wider than it is long,
+		     and a plank tipped a few degrees is thicker than the board it came
+		     out of. A piece poking out of the box is a piece born inside the
+		     window frame, the floor or the next board along, and the solver's
+		     answer to that is to fire it out at whatever speed un-sticks it.
+
+		     So the tip is cut first, to what the part's thickness has room for
+		     (a big shard in a thin pane leans a little, a piece as thick as its
+		     board not at all), and a piece that still does not fit as turned is
+		     made smaller until it does. Neither draws anything, so every client
+		     still builds the same piece. ]]
+		local tip = math.abs(tiltLong) * pieceMid + math.abs(tiltMid) * pieceLong
+		if tip > 0 then
+			local keep = math.clamp((thin - pieceThin) / tip, 0, 1)
+			tiltMid *= keep
+			tiltLong *= keep
+		end
+		local pose = CFrame.Angles(twist, tiltMid, tiltLong)
+		local spanThin, spanMid, spanLong = spanOf(pose, pieceThin, pieceMid, pieceLong)
+		local fit = math.min(1, thin / spanThin, mid / spanMid, long / spanLong)
+		if fit < 1 then
+			pieceThin = math.max(pieceThin * fit, MIN_SIDE)
+			pieceMid = math.max(pieceMid * fit, MIN_SIDE)
+			pieceLong = math.max(pieceLong * fit, MIN_SIDE)
+			spanThin, spanMid, spanLong = spanOf(pose, pieceThin, pieceMid, pieceLong)
+		end
+		local roomLong = math.max(long - spanLong, 0) * 0.5
+		local roomMid = math.max(mid - spanMid, 0) * 0.5
+		local roomThin = math.max(thin - spanThin, 0) * 0.5
 		local at = CFrame.new(
 			origin
 				+ longAxis * math.clamp(u, -roomLong, roomLong)
 				+ midAxis * math.clamp(v, -roomMid, roomMid)
 				+ thinAxis * (depth * roomThin)
-		) * basis * CFrame.Angles(twist, tiltMid, tiltLong)
+		) * basis * pose
 
 		local slot = takeSlot(fragments)
 		local piece = shapeFor(slot, wedge)
@@ -623,7 +656,8 @@ local function release(ring: Ring, cframe: CFrame, half: Vector3)
 end
 
 --[[
-	Everything drawn on a part that is not there any more.
+	Everything drawn in a box that is empty now: a part that broke, or the
+	place a prop stood before a blast threw it.
 
 	Bullet holes and paint are ImpactController's, blood is GoreController's,
 	and all of them are discs laid against the surface, so a window that broke
@@ -632,13 +666,7 @@ end
 	debris on or off: a hole was drawn by whoever saw the shot, and they may
 	have walked away from the window since.
 ]]
-local function forget(part: BasePart)
-	if forgotten[part] then
-		return
-	end
-	forgotten[part] = true
-	local cframe, size = part.CFrame, part.Size
-
+local function forgetBox(cframe: CFrame, size: Vector3)
 	local impacts = impactController
 	if impacts and typeof(impacts.clearHoles) == "function" then
 		pcall(impacts.clearHoles, impacts, cframe, size)
@@ -653,6 +681,15 @@ local function forget(part: BasePart)
 		release(fragments, cframe, half)
 		release(chipRing, cframe, half)
 	end
+end
+
+-- A broken part's box, once per packet however many rows or units name it.
+local function forget(part: BasePart)
+	if forgotten[part] then
+		return
+	end
+	forgotten[part] = true
+	forgetBox(part.CFrame, part.Size)
 end
 
 --[[
@@ -686,15 +723,17 @@ local function farthestFirst(a: Break, b: Break): boolean
 end
 
 --[[
-	One WorldBroken packet: every break of one shot, one swing or one blast.
+	One WorldBroken packet: every break of one shot, one swing or one blast,
+	and where each prop that blast threw was standing.
 
-	The marks come off every part first, whatever happens next. Then the breaks
-	this client can see are thrown, and they share the ring rather than race
-	for it: a pipe bomb through a glass arcade is two dozen breaks in one packet,
-	and two dozen full sets of shards from a ring of seventy would recycle the
-	first windows' glass in the same frame it was thrown. Each gets an even
-	share, never under Budget.PerBreakMin, and they go farthest first so the
-	ones nearest the player are the last into the ring and the last out of it.
+	The marks come off every part, and off every one of those places, first,
+	whatever happens next. Then the breaks this client can see are thrown, and
+	they share the ring rather than race for it: a pipe bomb through a glass
+	arcade is two dozen breaks in one packet, and two dozen full sets of shards
+	from a ring of seventy would recycle the first windows' glass in the same
+	frame it was thrown. Each gets an even share, never under
+	Budget.PerBreakMin, and they go farthest first so the ones nearest the
+	player are the last into the ring and the last out of it.
 ]]
 local function onWorldBroken(payload: any)
 	if typeof(payload) ~= "table" or typeof(payload.breaks) ~= "table" then
@@ -761,6 +800,25 @@ local function onWorldBroken(payload: any)
 		})
 	end
 	table.clear(forgotten)
+
+	--[[ Where every prop the blast threw was standing. Its holes, paint and
+	     blood are fixed in world space and the gibs and pieces on it are
+	     anchored where they settled, so they come down from the box it left
+	     — the server's box, from before the throw, because by the time this
+	     arrives the prop itself is somewhere else. Nothing is thrown for it:
+	     the prop is its own debris. ]]
+	local moved = payload.moved
+	if typeof(moved) == "table" then
+		for _, box in moved do
+			if
+				typeof(box) == "table"
+				and typeof(box.cframe) == "CFrame"
+				and typeof(box.size) == "Vector3"
+			then
+				forgetBox(box.cframe, box.size)
+			end
+		end
+	end
 
 	local count = #pending
 	if count > 1 then

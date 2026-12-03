@@ -84,7 +84,8 @@ Pipe bombs, both RPGs, the airstrike, the Tank's rock and the Metallic's pound:
 - blow out every window in reach,
 - damage destructibles and barricades (planks fly, away from the blast),
 - throw loose parts of the map (unanchored, not a seat, not part of a
-  character, mass 600 or less) across the room.
+  character, mass 600 or less) across the room. They fly through people rather
+  than into them, and are solid again once they land.
 
 A wall shields the props and destructibles behind it, as it does for bodies —
 the chairs in the next room stay put. Nearest things go first, so a window that
@@ -107,6 +108,8 @@ windows blows out both. One blast breaks at most 24 things and throws at most
   everything in it, both ends of every doorway, the loot.
 - Anything in a model listed in `MapConfig.Indestructible` (`LostTemple`).
 - `SpawnLocation`s and `TrussPart`s, and every barricade (bullets, melee).
+  A barricade inside or tagged as any of the above — a wooden crate pad, the
+  boards sealing a loot room — is out of reach of explosions as well.
 
 Names are matched the same forgiving way, so a part called `Light` counts as
 being in `Lights`. **A destructible that contains any of these does not break

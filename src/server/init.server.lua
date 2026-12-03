@@ -47,7 +47,7 @@ local RULE = "  " .. string.rep("-", 68)
 
 -- Read by RigUtil.makeDebris and by every service that reparents a body, so the
 -- names here are a contract, not a preference.
-local COLLISION_GROUPS = { "Survivor", "Infected", "Debris", "Gib", "TurretSeat", "Shattered" }
+local COLLISION_GROUPS = { "Survivor", "Infected", "Debris", "Gib", "TurretSeat", "Shattered", "Ghost" }
 
 --[[
 	Pairs that must NOT use the Roblox default of "collides with everything".
@@ -114,6 +114,26 @@ local COLLISION_RULES: { { any } } = {
 	{ "Shattered", "Shattered", false },
 	{ "Shattered", "Survivor", true },
 	{ "Shattered", "Infected", true },
+
+	--[[
+		A Versus ghost (VersusService): the infected player's body before it has
+		one. It walks the level its body will have to walk, and passes through
+		everything alive, every corpse and gib and every other ghost.
+
+		That is Debris's list, and ghosts were Debris until broken windows
+		existed. Debris passes through a broken pane — it has to, for pieces,
+		corpses and thrown props — so a Debris ghost floated through any
+		shot-out window into a building interior nobody built, and its body
+		spawned there behind a pane that keeps infected bodies out. A ghost is
+		stopped by a broken window exactly as its body would be.
+	]]
+	{ "Ghost", "Survivor", false },
+	{ "Ghost", "Infected", false },
+	{ "Ghost", "Debris", false },
+	{ "Ghost", "Gib", false },
+	{ "Ghost", "TurretSeat", false },
+	{ "Ghost", "Ghost", false },
+	{ "Ghost", "Shattered", true },
 }
 
 --[[

@@ -107,6 +107,11 @@ Collision groups to register with `PhysicsService`:
   (`DestructionConfig.Glass.KeepsBodiesOut`): it collides with `Survivor` and
   `Infected` and with **nothing else**, so every raycast and overlap that runs as
   `Default` — bullets, sightlines, blasts, thrown items — passes through the hole.
+  A question about where a BODY can go is asked in the body's own group instead
+  (`RaycastUtil.hasLineOfSight`'s `collisionGroup`; the Charger's wall probe), so
+  the horde does not take an empty frame for an open path.
+- `Ghost` is a Versus ghost: `Debris`'s rules, except that a broken window stops
+  it as it would stop the body it is about to become.
 
 ### `Audio/AudioService.lua` → `"AudioService"`
 ```lua
@@ -637,13 +642,19 @@ service costs the broken glass and never the shot:
   `Network.MaxEntriesPerEvent` rows. Each row is
   `{part, position, direction, kind, power, seed, transparency}` —
   `transparency` is the part's look before it was hidden, because its own has
-  already replicated as 1 by the time a client reads the row.
+  already replicated as 1 by the time a client reads the row. A row is also
+  what takes a part's holes and blood down on every client, so a blast breaks
+  no more than `MaxEntriesPerEvent` things and puts every break's first row
+  ahead of a crate's extra ones: only extra pieces are ever dropped. A blast's
+  event also carries `moved`, the box of every prop it threw.
 - **Blasts** use one `GetPartBoundsInRadius` filtered to the live map, nearest
   first, with a sightline to each prop and destructible when
   `Blast.RequireSight` is on (windows and barricades are part of the walls and
-  are not asked). Loose props are thrown server-owned for
-  `Props.OwnershipSeconds`, and one falling past `FallenPartsDestroyHeight` is
-  caught and put back.
+  are not asked). A barricade under any protection rule is left alone, the
+  barricade's own tag aside. Loose props are thrown server-owned for
+  `Props.OwnershipSeconds`, in the `"Debris"` collision group until they land
+  so they never fling a body, and one falling past `FallenPartsDestroyHeight`
+  is caught and put back.
 - Forgets everything on `MapService.mapChanged`, and every answer it worked out
   at each `restoreAll`.
 
@@ -728,7 +739,8 @@ DebrisController:getActiveCounts(): { fragments: number, chips: number }
   the same pieces. Settled pieces are anchored; the last `Life.FadeSeconds`
   fade every frame; gone at `Life.Seconds`.
 - A particle burst per break through `ImpactController.spawnImpact` with no
-  bullet hole, and the holes already on a part cleared when it breaks.
+  bullet hole, and the holes already on a part cleared when it breaks — and
+  off every box in a blast's `moved`, where a thrown prop stood.
 - `chip` is called by `ImpactController` for Stone, Wood and Metal impacts:
   `DebrisConfig.Chips`, rate-limited, off on phones.
 - Silent — the server plays the break. Wired into

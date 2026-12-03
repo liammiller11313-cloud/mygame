@@ -300,11 +300,18 @@ end
 	covers the frame between a humanoid reaching zero and GoreService taking the
 	body, during which a fresh corpse must not eat the bullet meant for the Common
 	standing behind it.
+
+	So does a Versus ghost (the "Ghost" group). Its root has to collide to walk
+	the level, and a part that collides answers raycasts whatever its CanQuery
+	says, so this is the line that keeps an invisible infected player from
+	stopping a survivor's rounds. Ghosts used to borrow "Debris" and were let
+	through by the test above; they have their own group now only so that a
+	broken window stops them (see the server bootstrap's COLLISION_RULES).
 ]]
 local function isPierceable(result: RaycastResult): boolean
 	local instance = result.Instance
 	local group = instance.CollisionGroup
-	if group == "Debris" or group == "Gib" then
+	if group == "Debris" or group == "Gib" or group == "Ghost" then
 		return true
 	end
 

@@ -147,7 +147,9 @@ local HOLE_OFFSET = 0.02 -- lifted off the surface so it cannot z-fight
 
      BROKEN_MARGIN pads the box. A hole sits HOLE_OFFSET off the surface, and
      a margin a little wider than that catches it without reaching the next
-     wall over. ]]
+     wall over.
+
+     BROKEN_POOL is where the list starts, not a ceiling: see clearHoles. ]]
 local BROKEN_POOL = 32
 local BROKEN_MEMORY = 2
 local BROKEN_MARGIN = 0.15
@@ -425,7 +427,6 @@ local tracerCursor = 0
 local impactCursor = 0
 local holeCursor = 0
 local flashCursor = 0
-local brokenCursor = 0
 
 --[[ The latest moment any entry in brokenBoxes is still live. Nearly every
      hole in a round is drawn with nothing broken nearby in the last two
@@ -829,16 +830,29 @@ function ImpactController:clearHoles(cframe: CFrame, size: Vector3)
 		end
 	end
 
-	-- The oldest memory goes first, like every other ring in this file.
-	brokenCursor = (brokenCursor % BROKEN_POOL) + 1
-	local until_ = os.clock() + BROKEN_MEMORY
-	local box = brokenBoxes[brokenCursor]
+	--[[ Into a slot whose two seconds are up, and only into one of those. Not
+	     a ring like every other pool in this file: a ring overwrites the
+	     oldest memory whether or not it has run out, and one packet can bring
+	     more boxes than any fixed size — a crate of forty slats is forty, and
+	     its first are its biggest parts, the ones most likely to have been
+	     shot. When every slot is still live the list grows, and slots are
+	     reused once they lapse, so it is never longer than the most boxes
+	     that were ever live at once. ]]
+	local now = os.clock()
+	local until_ = now + BROKEN_MEMORY
+	local box: BrokenBox? = nil
+	for _, candidate in brokenBoxes do
+		if candidate.until_ <= now then
+			box = candidate
+			break
+		end
+	end
 	if box then
 		box.cframe = cframe
 		box.half = half
 		box.until_ = until_
 	else
-		brokenBoxes[brokenCursor] = { cframe = cframe, half = half, until_ = until_ }
+		table.insert(brokenBoxes, { cframe = cframe, half = half, until_ = until_ })
 	end
 	brokenUntil = math.max(brokenUntil, until_)
 end

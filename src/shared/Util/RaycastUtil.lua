@@ -131,23 +131,44 @@ end
 	Reusing one looks unsafe and is not: Luau is single-threaded, and nothing
 	between the filter assignment and the cast below yields, so no other caller
 	can observe or overwrite the filter mid-cast. Only touch this from
-	hasLineOfSight, and only in those two adjacent lines.
+	hasLineOfSight, and only in the lines just before its cast.
 ]]
 local sightParams = RaycastParams.new()
 sightParams.FilterType = Enum.RaycastFilterType.Exclude
 sightParams.IgnoreWater = true
 sightParams.RespectCanCollide = false
+-- What sightParams.CollisionGroup holds, so the usual call compares a string
+-- rather than writing a property.
+local sightGroup = "Default"
 
 --[[
 	True when nothing solid sits between two points. The Director uses this to
 	keep spawns out of sight, and hit validation uses it to reject a claimed hit
 	through a wall.
+
+	`collisionGroup` is for the other question this gets asked: not "can I see
+	there" but "can this BODY go there in a straight line". They used to be the
+	same question. A broken window that keeps bodies out (DestructionConfig.
+	Glass) sits in the "Shattered" group, which a Default cast goes straight
+	through — right for eyes and bullets, wrong for feet. Asked as the body's
+	own group, the line stops on whatever would stop the body and on nothing
+	that would not. Omitted, it is Default, as every sightline in the game was.
 ]]
-function RaycastUtil.hasLineOfSight(from: Vector3, to: Vector3, ignoreList: { Instance }): boolean
+function RaycastUtil.hasLineOfSight(
+	from: Vector3,
+	to: Vector3,
+	ignoreList: { Instance },
+	collisionGroup: string?
+): boolean
 	local delta = to - from
 	local distance = delta.Magnitude
 	if distance < 0.1 then
 		return true
+	end
+	local group = collisionGroup or "Default"
+	if group ~= sightGroup then
+		sightParams.CollisionGroup = group
+		sightGroup = group
 	end
 	sightParams.FilterDescendantsInstances = ignoreList
 	local result = workspace:Raycast(from, delta.Unit * distance, sightParams)

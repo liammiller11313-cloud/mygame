@@ -1547,11 +1547,16 @@ function InfectedBrain:_travelTo(destination: Vector3, now: number)
 	if now >= self.repathAt then
 		self.repathAt = now + random:NextNumber(REPATH_MIN, REPATH_MAX)
 
+		--[[ The line is asked as this body's own collision group, because the
+		     question is whether the BODY can walk it: a shot-out window that
+		     still keeps bodies out (DestructionConfig.Glass) is open to a
+		     Default ray, and a horde told it can walk straight through one
+		     piles up against the empty frame instead of using the door. ]]
 		local delta = destination - root.Position
 		local canGoDirect = now >= self.forcePathUntil
 			and delta.Magnitude <= DIRECT_CHASE_RANGE
 			and math.abs(delta.Y) <= MAX_DIRECT_HEIGHT_DELTA
-			and RaycastUtil.hasLineOfSight(root.Position, destination, self:_sightIgnore())
+			and RaycastUtil.hasLineOfSight(root.Position, destination, self:_sightIgnore(), "Infected")
 
 		if canGoDirect then
 			self.waypoints = nil

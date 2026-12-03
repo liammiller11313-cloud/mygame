@@ -348,18 +348,23 @@ end
      pounce over a car is a Hunter that never pounces.
 
      `ignore` slot 2 is borrowed for the target and handed back, so the caller's
-     list keeps whatever it had. ]]
+     list keeps whatever it had.
+
+     `collisionGroup` is the leaping body's, passed on to both rays: the arc is
+     where that body is about to fly, and a shot-out window that keeps bodies
+     out is open to a Default ray. See RaycastUtil.hasLineOfSight. ]]
 function Support.hasClearArc(
 	ignore: { Instance },
 	from: Vector3,
 	to: Vector3,
 	targetCharacter: Model,
-	clearance: number
+	clearance: number,
+	collisionGroup: string?
 ): boolean
 	ignore[2] = targetCharacter
 	local raised = from + Vector3.new(0, clearance, 0)
-	local clear = RaycastUtil.hasLineOfSight(from, raised, ignore)
-		and RaycastUtil.hasLineOfSight(raised, to, ignore)
+	local clear = RaycastUtil.hasLineOfSight(from, raised, ignore, collisionGroup)
+		and RaycastUtil.hasLineOfSight(raised, to, ignore, collisionGroup)
 	ignore[2] = nil
 	return clear
 end

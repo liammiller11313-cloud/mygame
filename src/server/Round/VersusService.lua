@@ -30,7 +30,7 @@
 	record — a Hunter nobody can kill.
 
 	So an infected player gets a GHOST: an invisible, unshootable
-	(CanQuery = false) rig in the Debris collision group, which is the player's
+	(CanQuery = false) rig in the Ghost collision group, which is the player's
 	Character and therefore drives itself with Roblox's own control and camera
 	code at no networking cost. The infected body is a normal InfectedService
 	spawn that nothing owns but this file, anchored and pinned to the ghost's
@@ -107,6 +107,9 @@ local GHOST_TAG = "FL_VersusGhost"
 local GHOST_OWNER_ATTRIBUTE = "FL_GhostOwner" -- number, UserId
 local GHOST_KIND_ATTRIBUTE = "FL_GhostKind" -- string, last requested kind or ""
 local GHOST_READY_ATTRIBUTE = "FL_GhostReadyAt" -- number, server time it may materialise
+
+-- The ghost's collision group, registered by the server bootstrap. See buildGhost.
+local GHOST_GROUP = "Ghost"
 
 --[[ Written on a player-controlled infected body so outlines, the kill feed and
      the HUD can tell a played Hunter from a Director one. Not in
@@ -463,8 +466,10 @@ local function buildGhost(player: Player, width: number): Model
 
 	local root = buildGhostPart("HumanoidRootPart", Vector3.new(width, GHOST_ROOT_HEIGHT, width))
 	-- The one part that DOES collide, so the ghost walks the level the body will
-	-- have to walk. The Debris collision group already means "collides with the
-	-- world and with nothing alive", which is exactly a ghost.
+	-- have to walk. The Ghost collision group means "collides with the world and
+	-- with nothing alive" — broken windows that keep bodies out included, which
+	-- Debris, the group ghosts used to borrow, passes through (see the server
+	-- bootstrap's COLLISION_RULES).
 	root.CanCollide = true
 	root.Parent = model
 
@@ -495,7 +500,7 @@ local function buildGhost(player: Player, width: number): Model
 	humanoid.Parent = model
 
 	model.PrimaryPart = root
-	pcall(RigUtil.setCollisionGroup, model, "Debris")
+	pcall(RigUtil.setCollisionGroup, model, GHOST_GROUP)
 
 	model:SetAttribute(GHOST_OWNER_ATTRIBUTE, player.UserId)
 	model:SetAttribute(GHOST_KIND_ATTRIBUTE, "")
@@ -691,8 +696,8 @@ function VersusService:_reassertGhost(slot: any)
 	if humanoid.Health < GHOST_HEALTH then
 		humanoid.Health = GHOST_HEALTH
 	end
-	if root.CollisionGroup ~= "Debris" then
-		pcall(RigUtil.setCollisionGroup, slot.ghost, "Debris")
+	if root.CollisionGroup ~= GHOST_GROUP then
+		pcall(RigUtil.setCollisionGroup, slot.ghost, GHOST_GROUP)
 	end
 	if root.CanQuery then
 		root.CanQuery = false

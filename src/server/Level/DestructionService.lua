@@ -76,7 +76,9 @@
 	broke; the clients throw their own pooled fragments from it (DebrisController).
 	Nothing this file makes ever flies. The loose props a blast throws are the
 	map's OWN parts, owned by the server for their flight so every client sees
-	the same arc, and put back where they started at the next round.
+	the same arc, flown through bodies rather than into them, and put back
+	where they started at the next round. Where each one stood rides along in
+	the blast's event, so the marks on it come down with it.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -86,6 +88,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local BarricadeConfig = require(Shared.Config.BarricadeConfig)
 local DestructionConfig = require(Shared.Config.DestructionConfig)
 local MapConfig = require(Shared.Config.MapConfig)
 local PuzzleConfig = require(Shared.Config.PuzzleConfig)
@@ -152,10 +155,18 @@ type Snapshot = {
 	looks: { Look },
 }
 
--- Where a thrown prop's assembly started the round.
+--[[ Where a thrown prop's assembly started the round, and the collision group
+     each of its parts had before it first flew. See shove. ]]
 type Home = {
 	cframe: CFrame,
 	anchored: boolean,
+	groups: { [BasePart]: string },
+}
+
+-- The box a thrown assembly filled a moment before it was thrown. See boxOf.
+type Moved = {
+	cframe: CFrame,
+	size: Vector3,
 }
 
 -- One row of a WorldBroken event. See Remotes' manifest for the contract.
@@ -182,6 +193,20 @@ type Candidate = {
 local PANE: Verdict = table.freeze({ pane = true })
 
 local SHATTERED_GROUP = "Shattered"
+
+--[[ What a thrown prop flies as: the world and nothing else, the same group
+     corpses and gibs use and for the same reason (the server bootstrap's
+     COLLISION_RULES). A chair launched at seventy studs a second by a server
+     that owns it gives a survivor it meets the whole of that contact, and
+     the Metallic's pound goes off right beside the team. See shove. ]]
+local THROWN_GROUP = "Debris"
+
+--[[ The most one blast may break: its own cap, and never more than one
+     WorldBroken event has rows for. Every break needs a row of its own — a
+     client only takes the holes and the blood off a part it was told about
+     (DebrisController) — so a blast must never break what it cannot report.
+     See emit. ]]
+local MAX_BREAKS = math.min(BLAST.MaxBreaksPerBlast, NETWORK.MaxEntriesPerEvent)
 
 -- GoreService's seed range, for the same reason: any positive 31-bit integer.
 local SEED_MAX = 2 ^ 31 - 1
@@ -229,6 +254,9 @@ for _, tag in DestructionConfig.ProtectedTags do
 	PROTECTED_TAG[tag] = true
 end
 table.freeze(PROTECTED_TAG)
+
+-- The one protected tag every armed barricade carries. See barricadeProtected.
+local BARRICADE_TAG = BarricadeConfig.Tag
 
 local serviceTrove = Trove.new()
 local random = Random.new()
@@ -514,6 +542,35 @@ local function classify(node: Instance): (boolean, Instance?)
 	nodeProtected[node] = protected
 	nodeUnit[node] = unitRoot or false
 	return protected, unitRoot
+end
+
+--[[
+	Whether an armed barricade is out of a blast's reach anyway.
+
+	BarricadeService arms wood by material and size and asks nothing else, so
+	a wooden crate somebody tagged as an item pad, an ammo crate's stand or the
+	boards sealing a puzzle's loot room can all be armed — and a blast is the
+	one thing here that hurts barricades. Every rule that keeps a window or a
+	crate in one piece applies to them too.
+
+	Not classify(part): FL_Barricade is a protected tag itself, and every armed
+	part wears it, so that would answer "protected" for all of them. Its
+	ancestry, its own name and its OTHER tags are what count.
+]]
+local function barricadeProtected(part: BasePart): boolean
+	local parent = part.Parent
+	if parent and classify(parent) then
+		return true
+	end
+	if nameIsProtected(part.Name) then
+		return true
+	end
+	for _, tag in part:GetTags() do
+		if PROTECTED_TAG[tag] and tag ~= BARRICADE_TAG then
+			return true
+		end
+	end
+	return false
 end
 
 --[[ A barricade by either test. The attribute outlives the tag — a broken
@@ -906,20 +963,32 @@ local function entryFor(part: BasePart, position: Vector3, direction: Vector3, p
 	}
 end
 
---[[ One event, in range of where it happened. A blast's rows arrive nearest
-     first, so past the cap it is the farthest breaks that go without pieces —
-     they still break, and in the middle of an explosion nobody is counting
-     shards thirty studs away. Reliable: this is rare, and it is the whole of
-     what makes a part vanishing read as a break. ]]
-local function emit(entries: { Entry }, position: Vector3)
+--[[ One event, in range of where it happened. Reliable: this is rare, and it
+     is the whole of what makes a part vanishing read as a break.
+
+     Past Network.MaxEntriesPerEvent rows are dropped, and what may be dropped
+     is decided before this is called. A row is not only pieces: it is the one
+     thing that tells a client to take the bullet holes, the paint and the
+     blood off a part (DebrisController), so a break with no row at all leaves
+     them hanging where it was. A blast therefore puts every break's FIRST row
+     ahead of any crate's second (see blast), and never breaks more than there
+     are rows for (MAX_BREAKS): what goes past the cap is only a crate's extra
+     pieces, and the client clears the rest of that crate from the one row it
+     gets.
+
+     `moved` is the boxes of the props a blast threw (see boxOf), sent with
+     the breaks so their marks come down too. A blast that only threw things
+     still sends. ]]
+local function emit(entries: { Entry }, position: Vector3, moved: { Moved }?)
 	local count = #entries
-	if count == 0 then
+	local thrown = if moved and #moved > 0 then moved else nil
+	if count == 0 and not thrown then
 		return
 	end
 	for index = count, NETWORK.MaxEntriesPerEvent + 1, -1 do
 		entries[index] = nil
 	end
-	Remotes.fireInRange("WorldBroken", position, NETWORK.CullDistance, { breaks = entries })
+	Remotes.fireInRange("WorldBroken", position, NETWORK.CullDistance, { breaks = entries, moved = thrown })
 end
 
 -- The break's sound, at the break. Never twice from one thing inside
@@ -954,6 +1023,10 @@ end
 
 	`radial` is a blast, whose pieces leave each part away from the centre
 	rather than along one shot's line.
+
+	`extras`, when a blast passes one, takes every row after the first: the
+	first is the one that clears the whole unit's marks on every client, and
+	the rest are only more pieces. See emit.
 ]]
 local function breakUnit(
 	unit: Unit,
@@ -961,7 +1034,8 @@ local function breakUnit(
 	direction: Vector3,
 	power: number,
 	entries: { Entry },
-	radial: boolean
+	radial: boolean,
+	extras: { Entry }?
 )
 	unit.broken = true
 	unit.health = 0
@@ -983,7 +1057,8 @@ local function breakUnit(
 			thrown += 1
 			local at = closestPoint(part, position)
 			local heading = if radial then blastHeading(position, at, part) else direction
-			table.insert(entries, entryFor(part, at, heading, power))
+			local rows = if extras and thrown > 1 then extras else entries
+			table.insert(rows, entryFor(part, at, heading, power))
 		end
 	end
 end
@@ -1034,6 +1109,51 @@ local function propRootOf(part: BasePart, root: Instance): BasePart?
 	return assembly
 end
 
+-- Every part that flies with an assembly's root: the ones welded or jointed to it.
+local function assemblyOf(root: BasePart): { BasePart }
+	local parts = { root }
+	for _, member in root:GetConnectedParts(true) do
+		if member ~= root then
+			table.insert(parts, member)
+		end
+	end
+	return parts
+end
+
+--[[ The box an assembly fills, in its root's frame: every part's own box
+     measured along the root's axes. A thrown prop's bullet holes, paint and
+     blood are discs fixed in world space, and the gibs and pieces resting on
+     it are anchored where they settled, so every client takes them down from
+     this box (DebrisController) as it does from a broken part's — or they
+     would hang in the air where the prop stood. ]]
+local function boxOf(root: BasePart, parts: { BasePart }): Moved
+	local frame = root.CFrame
+	local low = Vector3.one * math.huge
+	local high = -low
+	for _, part in parts do
+		local relative = frame:ToObjectSpace(part.CFrame)
+		local half = part.Size * 0.5
+		local x, y, z = relative.XVector, relative.YVector, relative.ZVector
+		local reach = Vector3.new(
+			math.abs(x.X) * half.X + math.abs(y.X) * half.Y + math.abs(z.X) * half.Z,
+			math.abs(x.Y) * half.X + math.abs(y.Y) * half.Y + math.abs(z.Y) * half.Z,
+			math.abs(x.Z) * half.X + math.abs(y.Z) * half.Y + math.abs(z.Z) * half.Z
+		)
+		low = low:Min(relative.Position - reach)
+		high = high:Max(relative.Position + reach)
+	end
+	return { cframe = frame * CFrame.new((low + high) * 0.5), size = high - low }
+end
+
+-- A thrown prop's parts back in the groups they had before it first flew.
+local function regroup(home: Home)
+	for part, group in home.groups do
+		if part.Parent then
+			part.CollisionGroup = group
+		end
+	end
+end
+
 --[[ While anything thrown is still in the air: catch what is about to fall out
      of the world, and hand each one back to the engine when its time is up.
      Connected only while there is something to watch. ]]
@@ -1059,6 +1179,11 @@ local function stepFlights()
 
 		if due then
 			flights[root] = nil
+			-- Landed: furniture again, solid to bodies and cover to bullets.
+			local home = homes[root]
+			if home then
+				regroup(home)
+			end
 			if not root.Anchored then
 				pcall(function()
 					root:SetNetworkOwnershipAuto()
@@ -1088,10 +1213,27 @@ end
 	Server-owned for its flight. Left to the default it belongs to whoever is
 	nearest, every other client sees that machine's guess at the arc, and the
 	velocity set here argues with a simulation it does not own.
+
+	And it flies in THROWN_GROUP, which meets the world and no body, until
+	stepFlights hands it back: server-owned at that speed, anything it hit on
+	the way would be flung, survivors first. Each part's own group is written
+	down the first time, like its place, and put back when it lands.
+
+	Where it stood goes into `moved`; see boxOf.
 ]]
-local function shove(root: BasePart, from: Vector3, falloff: number)
-	if not homes[root] then
-		homes[root] = { cframe = root.CFrame, anchored = root.Anchored }
+local function shove(root: BasePart, from: Vector3, falloff: number, moved: { Moved })
+	local parts = assemblyOf(root)
+	local home = homes[root]
+	if not home then
+		home = { cframe = root.CFrame, anchored = root.Anchored, groups = {} }
+		homes[root] = home
+	end
+	table.insert(moved, boxOf(root, parts))
+	for _, part in parts do
+		if home.groups[part] == nil then
+			home.groups[part] = part.CollisionGroup
+		end
+		part.CollisionGroup = THROWN_GROUP
 	end
 
 	local canOwn = root:CanSetNetworkOwnership()
@@ -1118,6 +1260,12 @@ end
      when the first thing in the way is loose (props shield nothing, any more
      than bodies do) or another part of the same destructible.
 
+     Loose by its ASSEMBLY, as propRootOf judges it, not by its own Anchored:
+     a part welded or jointed to an anchored one reads Anchored = false and
+     cannot move an inch. Crossroads is built that way (see the header of
+     MapConfig.Indestructible), and so is many a free-model building, and
+     their walls have to shield like any other.
+
      Cast to the part's centre and no further. A part that does not collide is
      never hit by this ray at all, and one that went on past it would be
      "shielded" by the wall standing behind it. ]]
@@ -1131,7 +1279,8 @@ local function inSight(from: Vector3, part: BasePart, unit: Unit?): boolean
 		return true
 	end
 	local struck = result.Instance
-	if struck == part or not struck.Anchored then
+	local assembly = struck.AssemblyRootPart
+	if struck == part or not (assembly and assembly.Anchored) then
 		return true
 	end
 	if unit then
@@ -1228,8 +1377,8 @@ end
 --[[
 	The world's half of an explosion: every window in reach blown out, every
 	destructible damaged, every barricade hit, every loose prop thrown — nearest
-	first, with at most MaxBreaksPerBlast breaks and Props.MaxPerBlast throws,
-	and ONE WorldBroken event for all of it.
+	first, with at most MAX_BREAKS breaks and Props.MaxPerBlast throws, and ONE
+	WorldBroken event for all of it.
 
 	Called by DamageService AFTER its bodies, so a window still shields what is
 	behind it from this blast's own damage before this blast breaks it. And,
@@ -1267,7 +1416,9 @@ function DestructionService:blast(position: Vector3, radius: number, damage: num
 		if broken[part] then
 			continue
 		end
-		local barricade = hitsWood and barricades:isBarricade(part) == true
+		--[[ A protected barricade falls through to decide(), which refuses
+		     every barricade, and so is left alone. ]]
+		local barricade = hitsWood and barricades:isBarricade(part) == true and not barricadeProtected(part)
 		local verdict: Verdict? = nil
 		if not barricade then
 			local decision = decide(part)
@@ -1302,6 +1453,9 @@ function DestructionService:blast(position: Vector3, radius: number, damage: num
 
 	-- ── nearest first ────────────────────────────────────────────────────────
 	local entries: { Entry } = {}
+	-- A crate's rows after its first, which go to the back of the event (emit).
+	local extras: { Entry } = {}
+	local moved: { Moved } = {}
 	local cues: { { key: Instance, kind: string, position: Vector3 } } = {}
 	local heard: { [string]: boolean } = {}
 	local struckUnits: { [Unit]: boolean } = {}
@@ -1320,7 +1474,7 @@ function DestructionService:blast(position: Vector3, radius: number, damage: num
 		local unit = if verdict then verdict.unit else nil
 
 		local wantsBreak = (candidate.barricade or verdict ~= nil)
-			and breaks < BLAST.MaxBreaksPerBlast
+			and breaks < MAX_BREAKS
 			and not (unit and struckUnits[unit])
 		local prop = candidate.prop
 		local wantsThrow = prop ~= nil and throws < PROPS.MaxPerBlast and not thrownRoots[prop]
@@ -1384,7 +1538,7 @@ function DestructionService:blast(position: Vector3, radius: number, damage: num
 						unit.root:SetAttribute(DA.Health, unit.health)
 					end
 				else
-					breakUnit(unit, position, Vector3.yAxis, POWER.Blast * falloff, entries, true)
+					breakUnit(unit, position, Vector3.yAxis, POWER.Blast * falloff, entries, true, extras)
 					breaks += 1
 					if not heard[unit.kind] then
 						heard[unit.kind] = true
@@ -1401,15 +1555,21 @@ function DestructionService:blast(position: Vector3, radius: number, damage: num
 		if wantsThrow and prop and not broken[part] and not broken[prop] then
 			thrownRoots[prop] = true
 			throws += 1
-			shove(prop, position, falloff)
+			shove(prop, position, falloff, moved)
 		end
 
-		if breaks >= BLAST.MaxBreaksPerBlast and throws >= PROPS.MaxPerBlast then
+		if breaks >= MAX_BREAKS and throws >= PROPS.MaxPerBlast then
 			break
 		end
 	end
 
-	emit(entries, position)
+	--[[ Every break's own row first — one each for a pane, a barricade and a
+	     crate, and at most MAX_BREAKS of them — then the rest of the crates'
+	     pieces in whatever room is left. emit keeps the first
+	     Network.MaxEntriesPerEvent, so a crowded blast loses only pieces,
+	     never the row that takes a broken thing's marks down. ]]
+	table.move(extras, 1, #extras, #entries + 1, entries)
+	emit(entries, position, moved)
 
 	--[[ One crash per KIND of thing, nearest first, up to Sound.MaxPerBlast: a
 	     row of windows is one window breaking, loudly, and a shop front going
@@ -1453,6 +1613,8 @@ function DestructionService:restoreAll()
 	     where the round found it. ]]
 	stopFlights()
 	for root, home in homes do
+		-- Before the root's own check: a part torn off the assembly still flew.
+		regroup(home)
 		if not root.Parent then
 			continue
 		end

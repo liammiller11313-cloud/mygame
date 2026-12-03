@@ -194,6 +194,14 @@ local function ensure(model: Model): State
 		-- frame of every charge, and a params object per frame is exactly the
 		-- allocation the horde cannot afford.
 		local ignore: { Instance } = { model }
+		--[[ Searched as the body that is charging, so the probe meets what that
+		     body meets. A shot-out window keeps bodies out from the "Shattered"
+		     group, which a Default probe never sees: the Charger would grind
+		     into the empty frame until the stall check slammed — with its
+		     victim, who passes through the pane in the Debris group, already
+		     put down on the far side of it. ]]
+		local probe = RaycastUtil.excluding(ignore)
+		probe.CollisionGroup = "Infected"
 		state = {
 			phase = PHASE.Stalk,
 			phaseTime = 0,
@@ -212,7 +220,7 @@ local function ensure(model: Model): State
 			recoverFor = MISS_RECOVERY,
 			hit = {},
 			ignore = ignore,
-			probe = RaycastUtil.excluding(ignore),
+			probe = probe,
 		}
 		states[model] = state
 	end
@@ -719,9 +727,10 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
 	end
 
 	-- A charge into a wall is a wasted charge, so it needs a real sightline to
-	-- the target before it commits to one.
+	-- the target before it commits to one — asked as the charging body, which
+	-- a shot-out window still stops (see ensure).
 	state.ignore[2] = character
-	local visible = RaycastUtil.hasLineOfSight(root.Position, targetRoot.Position, state.ignore)
+	local visible = RaycastUtil.hasLineOfSight(root.Position, targetRoot.Position, state.ignore, "Infected")
 	state.ignore[2] = nil
 	if not visible then
 		return

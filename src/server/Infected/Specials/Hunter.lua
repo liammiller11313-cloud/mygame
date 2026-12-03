@@ -442,14 +442,23 @@ local function stepStalk(model: Model, brain: any, state: State, root: BasePart,
 		return
 	end
 
+	-- Both asked as the body that will be in the air, which a shot-out window
+	-- still stops: see RaycastUtil.hasLineOfSight.
 	state.ignore[2] = character
-	local visible = RaycastUtil.hasLineOfSight(root.Position, targetRoot.Position, state.ignore)
+	local visible = RaycastUtil.hasLineOfSight(root.Position, targetRoot.Position, state.ignore, "Infected")
 	state.ignore[2] = nil
 	if not visible then
 		return
 	end
 	if
-		not Support.hasClearArc(state.ignore, root.Position, targetRoot.Position, character, ARC_CLEARANCE)
+		not Support.hasClearArc(
+			state.ignore,
+			root.Position,
+			targetRoot.Position,
+			character,
+			ARC_CLEARANCE,
+			"Infected"
+		)
 	then
 		return
 	end
