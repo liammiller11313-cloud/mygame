@@ -107,7 +107,9 @@ for p, text in sources.items():
     for m in re.finditer(r"Remotes\.Function\.(\w+)", text):
         if m.group(1) not in funcs:
             problems.append(f"{rel(p)}:{lineno(text, m.start())}  Remotes.Function.{m.group(1)} is not in the manifest")
-    for m in re.finditer(r'Remotes\.fire(?:AllExcept|InRange)\(\s*"(\w+)"', code[p]):
+    # fireNearSegment is fireInRange measured to a segment (tracers); missing
+    # it here made TracerEffect read as "listened for but never fired".
+    for m in re.finditer(r'Remotes\.fire(?:AllExcept|InRange|NearSegment)\(\s*"(\w+)"', code[p]):
         used_events.add(m.group(1)); fired.add(m.group(1))
         if m.group(1) not in events:
             problems.append(f"{rel(p)}:{lineno(text, m.start())}  fired remote \"{m.group(1)}\" is not in the manifest")
