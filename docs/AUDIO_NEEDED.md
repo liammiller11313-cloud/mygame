@@ -121,6 +121,12 @@ one voice.
 most of what makes a firefight feel like it's happening in a *place* rather than in
 a shooting gallery.
 
+**Breaking:** `AudioConfig.Destruction` — Glass, Wood, Stone, Metal, Soft. A window
+shattering, a crate splintering, masonry giving way, a sheet of metal tearing, and a
+dull thud for everything else. Today all five are the impact samples above played
+louder and lower; a real **glass shatter** is the one worth finding first, because a
+window going is the break a team should hear over a firefight.
+
 **Survivor:** Hurt grunts, incap (a heavy fall plus pained breathing), death,
 revived (a gasp — relief), medkit use, pills, **looped labored breathing** that
 fades in below the hurt threshold, footsteps.

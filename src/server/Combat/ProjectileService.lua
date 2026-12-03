@@ -66,6 +66,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local DestructionConfig = require(Shared.Config.DestructionConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GoreConfig = require(Shared.Config.GoreConfig)
@@ -1410,6 +1411,31 @@ function ProjectileService:_impactRound(
 			return false
 		end
 		return true
+	end
+
+	--[[
+		Whether it broke, before anything marks it — BallisticsService asks the
+		same question in the same place for the hitscan half, for the same
+		reason: a part that just broke has no surface left for a splat or a
+		bullet hole, and the WorldBroken event is this round's effect.
+
+		A window lets the round on through, once, at Glass.PierceDamageScale,
+		exactly as it does a hitscan pellet. Returning false is the chain's own
+		"still flying": the sweep resumes from here, the pane is no longer in
+		anything a sweep can hit, and this body's "Debris" group does not
+		collide with a broken one. Anything else that broke spends the round.
+	]]
+	local destruction = Registry.find("DestructionService")
+	if destruction and typeof(destruction.hit) == "function" then
+		local broke, wasPane = destruction:hit(part, position, travel, contact.damage, "Bullet")
+		if broke then
+			if wasPane and not contact.throughGlass then
+				contact.throughGlass = true
+				contact.damage *= DestructionConfig.Glass.PierceDamageScale
+				return false
+			end
+			return true
+		end
 	end
 
 	--[[ Scenery, which is where the paint goes. PaintService answers with the

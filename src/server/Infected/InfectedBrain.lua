@@ -1458,8 +1458,10 @@ function InfectedBrain:_landBarricadeSwing(part: BasePart, now: number)
 	end
 
 	--[[ Scaled from what this body would do to a person, so the roster's own
-	     hierarchy carries over without a second damage table to keep in step. ]]
-	service:damage(part, self.attackDamage * BarricadeConfig.InfectedDamageScale)
+	     hierarchy carries over without a second damage table to keep in step.
+	     Where it is standing goes along so that, if this swing is the one that
+	     finishes the door, the planks fall in AWAY from it — into the room. ]]
+	service:damage(part, self.attackDamage * BarricadeConfig.InfectedDamageScale, origin)
 end
 
 --[[ Aborts a windup without paying its damage — used by stagger, pause and

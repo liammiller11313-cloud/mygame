@@ -778,7 +778,18 @@ local function stepDirect(model: Model, brain: any, state: State, root: BasePart
 		local blocked =
 			Workspace:Raycast(root.Position + Vector3.new(0, 1, 0), heading * DIRECT_PROBE, state.probe)
 		if blocked then
-			humanoid.Jump = true
+			--[[ A Tank does not climb over a crate it can walk through. Every
+			     step against one is a swing's worth at DamageScale.Crush, so a
+			     fence or a crate a designer made breakable is gone in a moment
+			     and the Tank keeps walking; anything that does not give is
+			     jumped, as before. ]]
+			local destruction: any = Registry.find("DestructionService")
+			local smashed = destruction ~= nil
+				and typeof(destruction.hit) == "function"
+				and destruction:hit(blocked.Instance, blocked.Position, heading, state.damage, "Crush")
+			if not (smashed and not blocked.Instance.CanCollide) then
+				humanoid.Jump = true
+			end
 		end
 	end
 

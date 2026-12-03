@@ -862,12 +862,22 @@ function MeleeService:swing(
 		-- flesh, and flesh is GoreService's to decorate.
 		local struck = if wall then (RigUtil.getCharacterFromPart(wall.Instance :: BasePart)) else nil
 		if wall and not struck then
-			Remotes.fireInRange("ImpactEffect", wall.Position, EFFECT_RADIUS, {
-				position = wall.Position,
-				normal = wall.Normal,
-				material = wall.Material,
-				damageType = Enums.DamageType.Melee,
-			})
+			--[[ A crowbar through a window, a machete through a crate: the
+			     swing's own damage, at DestructionConfig.DamageScale.Melee. A
+			     part that broke gets no impact mark — it has no surface left,
+			     and the mark would hang where the glass was. ]]
+			local destruction = Registry.find("DestructionService")
+			local broke = destruction ~= nil
+				and typeof(destruction.hit) == "function"
+				and destruction:hit(wall.Instance, wall.Position, unit, swingDamage, "Melee")
+			if not broke then
+				Remotes.fireInRange("ImpactEffect", wall.Position, EFFECT_RADIUS, {
+					position = wall.Position,
+					normal = wall.Normal,
+					material = wall.Material,
+					damageType = Enums.DamageType.Melee,
+				})
+			end
 		end
 	end
 

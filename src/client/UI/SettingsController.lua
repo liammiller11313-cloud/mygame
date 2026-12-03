@@ -418,9 +418,16 @@ end
 	come apart at all. LOW gore halves the particles as well as keeping the
 	limbs on, because "less gore" that sprays the same amount of blood is not
 	less gore.
+
+	Debris takes the quality and nothing else. A window breaking is not gore,
+	and a player who turned the blood off has not asked for glass that breaks
+	into nothing — so neither GORE setting touches it, and there is no switch
+	that turns it off: EFFECT QUALITY's LOW thins it to the fewest pieces that
+	still read as a break.
 ]]
 local function applyGoreBudget()
-	local scale = SettingsConfig.Quality[values.quality] or 1
+	local quality = SettingsConfig.Quality[values.quality] or 1
+	local scale = quality
 	if values.gore == "LOW" then
 		scale *= 0.5
 	end
@@ -432,6 +439,7 @@ local function applyGoreBudget()
 	     the setting takes the gibs away and leaves the player looking through the
 	     blood. ]]
 	callController("OverlayController", "setBloodEnabled", values.gore ~= "OFF")
+	callController("DebrisController", "setQuality", quality)
 end
 
 --[[ Pushes one setting at whatever owns it. The single place in this file that

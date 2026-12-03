@@ -46,6 +46,17 @@
 	Every pooled part is CanQuery = false. A spent tracer or a bullet hole that
 	answered a raycast would eat the next round fired through the same space,
 	and the player would never find out why their shot missed.
+
+	── WHEN THE WALL IS NOT THERE ANY MORE ─────────────────────────────────────
+	DestructionService breaks windows and props, and DebrisController throws the
+	pieces. Three things here answer to it. A hole is a disc pressed against a
+	surface, so `clearHoles` takes every one off a part that has just broken and
+	refuses new ones inside it for a moment afterwards: ImpactEffect is
+	unreliable and unordered, and a shot that landed a frame before the break
+	can arrive a frame after it. `spawnImpact` takes `noHole`, which is how the
+	break's own burst of glitter avoids drawing the very hole the break just
+	took away. And a round into a hard wall knocks a chip off it — that is
+	DebrisController's to throw; this file only says where.
 ]]
 
 local Players = game:GetService("Players")
@@ -54,6 +65,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DestructionConfig = require(Shared.Config.DestructionConfig)
 local Device = require(Shared.Util.Device)
 local Enums = require(Shared.Enums)
 local GoreConfig = require(Shared.Config.GoreConfig)
@@ -126,6 +138,25 @@ local function adoptDeviceScale()
 	HOLE_POOL = Device.pick({ Mobile = 18, Tablet = 32 }, 56)
 end
 local HOLE_OFFSET = 0.02 -- lifted off the surface so it cannot z-fight
+
+--[[ The boxes of parts that have just broken, kept for BROKEN_MEMORY seconds
+     so a late ImpactEffect cannot hang a hole in the gap they left. See
+     clearHoles. Long enough to outlast any jitter an unreliable packet can
+     carry and still arrive at all; short enough that a hole in the wall
+     behind the window, shot through the gap a moment later, is drawn.
+
+     BROKEN_MARGIN pads the box. A hole sits HOLE_OFFSET off the surface, and
+     a margin a little wider than that catches it without reaching the next
+     wall over. ]]
+local BROKEN_POOL = 32
+local BROKEN_MEMORY = 2
+local BROKEN_MARGIN = 0.15
+
+--[[ The surfaces a round chips, by DestructionConfig.kindFor. Glass shatters
+     and has no chip to give, and Soft is everything unlisted — plastic,
+     fabric, grass, mud — where a flake of the surface flying off would be a
+     lie about what it is made of. ]]
+local CHIP_KINDS: { [string]: boolean } = { Stone = true, Wood = true, Metal = true }
 
 -- A remote muzzle flash is one frame of light in somebody else's hands. Longer
 -- than this and a teammate firing an SMG looks like they are holding a torch.
@@ -382,19 +413,28 @@ type TracerSlot = { part: BasePart, until_: number }
 type ImpactSlot = { part: BasePart, spark: ParticleEmitter, dust: ParticleEmitter, class: string? }
 type HoleSlot = { part: BasePart, bornAt: number, transparency: number }
 type FlashSlot = { part: BasePart, light: PointLight, until_: number }
+type BrokenBox = { cframe: CFrame, half: Vector3, until_: number }
 
 local tracers: { TracerSlot } = table.create(TRACER_POOL)
 local impacts: { ImpactSlot } = table.create(IMPACT_POOL)
 local holes: { HoleSlot } = table.create(HOLE_POOL)
 local flashes: { FlashSlot } = table.create(FLASH_POOL)
+local brokenBoxes: { BrokenBox } = table.create(BROKEN_POOL)
 
 local tracerCursor = 0
 local impactCursor = 0
 local holeCursor = 0
 local flashCursor = 0
+local brokenCursor = 0
+
+--[[ The latest moment any entry in brokenBoxes is still live. Nearly every
+     hole in a round is drawn with nothing broken nearby in the last two
+     seconds, and this turns the check for that into one comparison. ]]
+local brokenUntil = 0
 
 -- Cached lookups, resolved lazily because controllers register in any order.
 local weapons: any = nil
+local debris: any = nil
 
 --[[ Muzzle sources for other players' guns, keyed by player. Rebuilt when
      their character changes and re-probed at most once a second, because at
@@ -431,6 +471,13 @@ local function weaponController(): any
 		weapons = Registry.find("WeaponController") or false
 	end
 	return weapons or nil
+end
+
+local function debrisController(): any
+	if debris == nil then
+		debris = Registry.find("DebrisController") or false
+	end
+	return debris or nil
 end
 
 local function newEffectPart(name: string): BasePart
@@ -626,7 +673,36 @@ end
 ]]
 local SPLAT_SIZE = 1.5
 
+local function inBox(cframe: CFrame, half: Vector3, position: Vector3): boolean
+	local offset = cframe:PointToObjectSpace(position)
+	return math.abs(offset.X) <= half.X and math.abs(offset.Y) <= half.Y and math.abs(offset.Z) <= half.Z
+end
+
+--[[ Whether a point is inside something that broke in the last BROKEN_MEMORY
+     seconds. One comparison when nothing has, which is almost every hole. ]]
+local function insideBroken(position: Vector3): boolean
+	local now = os.clock()
+	if now >= brokenUntil then
+		return false
+	end
+	for _, box in brokenBoxes do
+		if box.until_ > now and inBox(box.cframe, box.half, position) then
+			return true
+		end
+	end
+	return false
+end
+
 local function spawnHole(position: Vector3, normal: Vector3, class: any, scale: number, paint: Color3?)
+	--[[ A round that hit a pane or a crate a moment before it broke, whose
+	     ImpactEffect lost the race with the break's WorldBroken: the remotes
+	     are on different channels and only one of them is ordered. Drawing it
+	     would hang a hole in the empty frame — the exact thing clearHoles has
+	     just finished taking down. The sparks have already been drawn, and
+	     they were right: the round did hit something. ]]
+	if insideBroken(position) then
+		return
+	end
 	--[[ Paint overrides both the colour and the size, and it overrides the
 	     REFUSAL too: a class with no hole of its own still takes a splat. ]]
 	local color = paint or class.holeColor
@@ -682,7 +758,12 @@ function ImpactController:spawnImpact(
 	     Nil on every other shot in the game, and nil for a paintball round that
 	     landed on something PaintService refuses to mark — so a splat appears
 	     only where the server agreed there should be one. ]]
-	paint: Color3?
+	paint: Color3?,
+	--[[ The sparks and dust without the hole, for a surface that is not there
+	     any more. DebrisController's burst for a broken window passes it: the
+	     burst is drawn where the pane WAS, and a hole there would float in the
+	     gap. Nil on every ordinary impact, which is every other caller. ]]
+	noHole: boolean?
 )
 	if not enabled or typeof(position) ~= "Vector3" then
 		return
@@ -716,7 +797,50 @@ function ImpactController:spawnImpact(
 	slot.spark:Emit(sparks)
 	slot.dust:Emit(dust)
 
-	spawnHole(position, surface, class, scale, paint)
+	if not noHole then
+		spawnHole(position, surface, class, scale, paint)
+	end
+end
+
+--[[
+	Takes every hole and splat off a box — a part that has just broken — and
+	refuses new ones inside it for BROKEN_MEMORY seconds. DebrisController calls
+	this for every part in every WorldBroken it hears about.
+
+	A hole is a disc pressed against the surface it was shot into, and it does
+	not know what it is pressed against: when a window breaks, its holes stay
+	exactly where they were, in the air, for the rest of their twenty-six
+	seconds. A box rather than the part, because the part is already hidden and
+	its box is all that is left of it.
+
+	The memory is for the race spawnHole describes. It is short because it only
+	has to outlast a packet in flight: a broken pane is out of every raycast the
+	server makes, so once those have landed nothing new can hit it.
+]]
+function ImpactController:clearHoles(cframe: CFrame, size: Vector3)
+	if typeof(cframe) ~= "CFrame" or typeof(size) ~= "Vector3" then
+		return
+	end
+	local half = size * 0.5 + Vector3.one * BROKEN_MARGIN
+	for _, slot in holes do
+		if slot.bornAt > 0 and inBox(cframe, half, slot.part.Position) then
+			slot.bornAt = 0
+			slot.part.Transparency = 1
+		end
+	end
+
+	-- The oldest memory goes first, like every other ring in this file.
+	brokenCursor = (brokenCursor % BROKEN_POOL) + 1
+	local until_ = os.clock() + BROKEN_MEMORY
+	local box = brokenBoxes[brokenCursor]
+	if box then
+		box.cframe = cframe
+		box.half = half
+		box.until_ = until_
+	else
+		brokenBoxes[brokenCursor] = { cframe = cframe, half = half, until_ = until_ }
+	end
+	brokenUntil = math.max(brokenUntil, until_)
 end
 
 -- ── remote muzzle flashes ───────────────────────────────────────────────────
@@ -863,6 +987,23 @@ local function onImpactEffect(payload: any)
 		payload.damageType,
 		paint
 	)
+
+	--[[ A chip off the wall, for the surfaces that have one to give. Not for
+	     paint, which is a splat on the surface rather than a round into it, and
+	     not while impacts are switched off: a chip is part of the impact. The
+	     rate limit, the phone switch and the distance are DebrisController's. ]]
+	local material = payload.material
+	if
+		enabled
+		and not paint
+		and typeof(material) == "EnumItem"
+		and CHIP_KINDS[DestructionConfig.kindFor(material)]
+	then
+		local controller = debrisController()
+		if controller and typeof(controller.chip) == "function" then
+			pcall(controller.chip, controller, payload.position, payload.normal, material)
+		end
+	end
 end
 
 local function onWeaponFired(payload: any)
@@ -956,6 +1097,8 @@ function ImpactController:destroy()
 	table.clear(holes)
 	table.clear(flashes)
 	table.clear(muzzles)
+	table.clear(brokenBoxes)
+	brokenUntil = 0
 end
 
 Registry.register("ImpactController", ImpactController)

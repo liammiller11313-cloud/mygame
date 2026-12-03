@@ -128,6 +128,29 @@ DestructionConfig.Blast = table.freeze({
 	-- Explosion damage passed to BarricadeService:damage, before falloff.
 	-- 0 turns it off.
 	BarricadeScale = 1,
+	-- How much a blasted thing's pieces lean upward, added to the line from the
+	-- centre to the part before it is normalised. Without it a pane level with
+	-- the blast throws its shards flat along the floor, which reads as sliding
+	-- rather than as being blown out.
+	UpwardBias = 0.35,
+	--[[ Whether a wall shields the loose props and the destructibles behind it.
+	     The bodies' half of every blast (DamageService) already needs a
+	     sightline; without this the world's half would not, and a pipe bomb
+	     would throw the chairs in the next room and smash the crates on the
+	     floor below through the concrete in between. Nearest things go first,
+	     so a window that breaks clears the line to the crate behind it, and
+	     loose props never shield, any more than bodies do.
+
+	     Windows and barricades are exempt: they are part of the walls, and a
+	     rocket goes off ON the brickwork it hits — a line from there to the
+	     window beside it runs along the wall and would call it hidden. False
+	     is cheaper and lets every blast through every wall. ]]
+	RequireSight = true,
+	-- The most props and destructibles one blast checks a sightline to, at one
+	-- or two raycasts each. Past it the rest of them are left alone, nearest
+	-- first (windows and barricades still break), so a blast in a cluttered
+	-- room costs a bounded number of casts.
+	MaxSightChecks = 64,
 })
 
 DestructionConfig.Props = table.freeze({

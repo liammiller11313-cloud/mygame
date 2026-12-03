@@ -106,6 +106,7 @@ local CATEGORIES = {
 	"Event",
 	"Footstep",
 	"Barricade",
+	"Destruction",
 	"Walrus",
 	"Wally",
 }

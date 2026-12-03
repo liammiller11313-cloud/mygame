@@ -49,6 +49,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local DestructionConfig = require(Shared.Config.DestructionConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GoreConfig = require(Shared.Config.GoreConfig)
@@ -748,6 +749,29 @@ function BallisticsService:resolveShot(
 	local pogoAt: Vector3? = nil
 	local pogoHit = false
 
+	--[[
+		The world's half of a pellet: a window it shatters, a crate it splinters.
+
+		Found once per SHOT rather than once per pellet, and guarded the way paint
+		and pogo are: a missing DestructionService costs the broken glass and never
+		the shot. For the scenery nearly every pellet lands on, its `hit` is one
+		table read that answers false, so the loop below allocates nothing more than
+		it did before it was asked.
+	]]
+	local destruction: any = Registry.find("DestructionService")
+	if destruction and typeof(destruction.hit) ~= "function" then
+		destruction = nil
+	end
+	--[[ Except for a launcher, whose round is its blast's business rather than a
+	     bullet's. The explosion at the end of this ray breaks whatever it landed
+	     on — AFTER DamageService has let that window shield whoever stood behind
+	     it, which is exactly what the travelling rockets in ProjectileService
+	     do. A bullet's hit as well would break the pane first and let the same
+	     rocket's blast straight through it. ]]
+	if destruction and definition.blastRadius and definition.blastDamage then
+		destruction = nil
+	end
+
 	for _, pelletDirection in directions do
 		local hits = RaycastUtil.pierce(
 			origin,
@@ -761,6 +785,10 @@ function BallisticsService:resolveShot(
 		local last = hits[#hits]
 		local endPosition = if last then last.position else origin + pelletDirection * maxDistance
 		local piercedBodies = 0
+		-- What this pellet still carries, and whether it has been through a window
+		-- yet. Both only ever change on the rare pellet that breaks one.
+		local pelletDamage = definition.damage
+		local throughGlass = false
 
 		if pogoAt == nil then
 			pogoAt = endPosition
@@ -771,75 +799,154 @@ function BallisticsService:resolveShot(
 			pogoHit = last ~= nil
 		end
 
-		for _, hit in hits do
-			local model, targetHumanoid = RigUtil.getCharacterFromPart(hit.instance)
+		--[[ Once round for an ordinary pellet. A second time only when the first
+		     pass broke a window this pellet is allowed to carry on through — see
+		     THROUGH THE WINDOW below. ]]
+		while true do
+			local pane: RaycastUtil.PierceHit? = nil
 
-			if model and targetHumanoid and RigUtil.isAlive(model) then
-				local region = RigUtil.getHitRegion(hit.instance)
-				local result = damageService:applyDamage(
-					model,
-					definition.damage,
-					Types.newDamageContext({
-						attacker = shooter,
-						weaponId = weaponId,
-						damageType = damageType,
-						region = region,
-						hitPart = hit.instance,
-						hitPosition = hit.position,
-						hitNormal = hit.normal,
-						direction = pelletDirection,
-						distance = hit.distance,
-						piercedCount = piercedBodies,
-					})
-				)
+			for _, hit in hits do
+				local model, targetHumanoid = RigUtil.getCharacterFromPart(hit.instance)
 
-				if not result.blocked then
-					table.insert(records, {
-						model = model,
-						part = hit.instance,
-						position = hit.position,
-						normal = hit.normal,
-						distance = hit.distance,
-						region = region,
-						result = result,
-					})
-				end
-
-				piercedBodies += 1
-			elseif not model then
-				-- Scenery. Blood on flesh is GoreService's; sparks and dust on the
-				-- world are this one's.
-
-				--[[ And paint, for the gun that leaves some. Applied before the
-				     impact event so the answer can ride along on it: PaintService
-				     returns the colour it actually put down, or nil when the shot
-				     landed on something it refuses to recolour — a puzzle prop, a
-				     barricade, a wall too big to be a prop — and the client then
-				     draws a splat only where a real one went. A splat on a
-				     surface that did not change colour is the gun looking broken
-				     in exactly the places it is being careful. ]]
-				local splat: Color3? = nil
-				if paintColor and paint and typeof(paint.splash) == "function" then
-					splat = paint:splash(hit.instance, paintColor, definition.paint)
-				end
-
-				if impactsSent < MAX_IMPACT_EVENTS_PER_SHOT then
-					impactsSent += 1
-					Remotes.fireInRange("ImpactEffect", hit.position, EFFECT_RADIUS, {
-						position = hit.position,
-						normal = hit.normal,
-						material = hit.material,
-						damageType = damageType,
-						paint = splat,
-					})
-				end
-				if audio then
-					audio:playAt(
-						AudioConfig.Impact[MATERIAL_SOUND[hit.material] or DEFAULT_MATERIAL_SOUND],
-						hit.position
+				if model and targetHumanoid and RigUtil.isAlive(model) then
+					local region = RigUtil.getHitRegion(hit.instance)
+					local result = damageService:applyDamage(
+						model,
+						pelletDamage,
+						Types.newDamageContext({
+							attacker = shooter,
+							weaponId = weaponId,
+							damageType = damageType,
+							region = region,
+							hitPart = hit.instance,
+							hitPosition = hit.position,
+							hitNormal = hit.normal,
+							direction = pelletDirection,
+							distance = hit.distance,
+							piercedCount = piercedBodies,
+						})
 					)
+
+					if not result.blocked then
+						table.insert(records, {
+							model = model,
+							part = hit.instance,
+							position = hit.position,
+							normal = hit.normal,
+							distance = hit.distance,
+							region = region,
+							result = result,
+						})
+					end
+
+					piercedBodies += 1
+				elseif not model then
+					-- Scenery. Blood on flesh is GoreService's; sparks and dust on the
+					-- world are this one's.
+
+					--[[ Whether it broke, asked FIRST: something that just broke has
+					     no surface left to mark. The WorldBroken event is this
+					     pellet's effect and the break sound is its noise, and an
+					     impact sent as well would leave a bullet hole and a paint
+					     splat hanging in the empty window. ]]
+					local broke, wasPane = false, false
+					if destruction then
+						broke, wasPane = destruction:hit(
+							hit.instance,
+							hit.position,
+							pelletDirection,
+							pelletDamage,
+							"Bullet"
+						)
+					end
+
+					if broke then
+						-- Scenery ends a pierce, so a pane that broke is this pass's last hit.
+						if wasPane and not throughGlass then
+							pane = hit
+						end
+					else
+						--[[ And paint, for the gun that leaves some. Applied before the
+						     impact event so the answer can ride along on it: PaintService
+						     returns the colour it actually put down, or nil when the shot
+						     landed on something it refuses to recolour — a puzzle prop, a
+						     barricade, a wall too big to be a prop — and the client then
+						     draws a splat only where a real one went. A splat on a
+						     surface that did not change colour is the gun looking broken
+						     in exactly the places it is being careful. ]]
+						local splat: Color3? = nil
+						if paintColor and paint and typeof(paint.splash) == "function" then
+							splat = paint:splash(hit.instance, paintColor, definition.paint)
+						end
+
+						if impactsSent < MAX_IMPACT_EVENTS_PER_SHOT then
+							impactsSent += 1
+							Remotes.fireInRange("ImpactEffect", hit.position, EFFECT_RADIUS, {
+								position = hit.position,
+								normal = hit.normal,
+								material = hit.material,
+								damageType = damageType,
+								paint = splat,
+							})
+						end
+						if audio then
+							audio:playAt(
+								AudioConfig.Impact[MATERIAL_SOUND[hit.material] or DEFAULT_MATERIAL_SOUND],
+								hit.position
+							)
+						end
+					end
 				end
 			end
+
+			if not pane then
+				break
+			end
+
+			--[[
+				── THROUGH THE WINDOW ─────────────────────────────────────────────
+				A window that breaks does not stop the round that broke it: the zombie
+				behind it takes the shot at DestructionConfig.Glass.PierceDamageScale.
+				Once per pellet, so a glass arcade still ends a shot eventually.
+
+				NOT by letting isPierceable pass glass. RaycastUtil.pierce filters out
+				the nearest ancestor MODEL of whatever it passes through, which for a
+				body is the body and for a window is the building — the rest of the
+				ray would have gone through every wall in it. Instead a second pierce
+				starts just past the pane. The pane itself needs no filtering: broken,
+				it has left every query this cast makes (DestructionService).
+
+				The second cast starts with the filter the first one had built: the
+				bodies it already went through, which a body straddling the frame
+				would otherwise take the same pellet twice from. Its budget is what
+				was left, and its distances are counted from the muzzle, because range
+				falloff reads them. Everything here allocates, and runs only on a
+				pellet that just broke a window.
+			]]
+			throughGlass = true
+			pelletDamage *= DestructionConfig.Glass.PierceDamageScale
+
+			local skip = table.clone(ignore)
+			for index = 1, #hits - 1 do
+				local earlier = hits[index]
+				table.insert(skip, if earlier.model then earlier.model else earlier.instance)
+			end
+			local stepped = pane.distance + 0.1
+			local resumed = RaycastUtil.pierce(
+				pane.position + pelletDirection * 0.1,
+				pelletDirection,
+				maxDistance - stepped,
+				math.max(definition.penetration - (#hits - 1), 0),
+				skip,
+				isPierceable
+			)
+			for _, later in resumed do
+				later.distance += stepped
+			end
+
+			hits = resumed
+			last = hits[#hits]
+			endPosition = if last then last.position else origin + pelletDirection * maxDistance
 		end
 
 		if tracersSent < MAX_TRACER_EVENTS_PER_SHOT then

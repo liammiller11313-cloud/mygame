@@ -1008,6 +1008,27 @@ function DamageService:applyExplosion(
 		end
 	end
 
+	--[[
+		And the world: windows blown out, crates and barricades smashed, loose
+		props thrown. Every explosion in the game ends in this function — pipe
+		bomb, both RPGs, the airstrike, the Tank's rock, the Metallic's pound —
+		which is why the hook is here rather than in each of them.
+
+		AFTER the bodies, and that order is the point: the sightline test above
+		still sees every window intact, so a pane shields whoever is behind it
+		from THIS blast before this blast breaks it. The next one gets through.
+
+		Not for fire. A burning pool routed through here is heat, not a pressure
+		wave, and a molotov that threw the furniture would be throwing it on
+		every tick it burned.
+	]]
+	if damageType ~= Enums.DamageType.Fire then
+		local destruction = Registry.find("DestructionService")
+		if destruction and typeof(destruction.blast) == "function" then
+			destruction:blast(position, radius, damage)
+		end
+	end
+
 	return damaged
 end
 

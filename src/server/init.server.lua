@@ -174,6 +174,13 @@ local MODULES = {
 	     ordering only for tidiness there, since the lookup is by registry name at
 	     call time rather than at load. ]]
 	"Level/BarricadeService",
+	--[[ Beside the barricades, whose wood it leaves alone and whose blast damage
+	     it passes on, and after MapService, whose live map is the only place
+	     anything breaks. Everything that breaks the world — the guns, the
+	     blasts, the Charger, the Tank, RoundService's reset — finds it by
+	     registry name at call time, guarded, so a missing DestructionService
+	     costs the broken glass and never the shot. ]]
+	"Level/DestructionService",
 	--[[ Before anything that reads what a player owns. ProfileService is the only
 	     thing in the game that persists, and a purchase or a spawn that happened
 	     before it finished loading would be made against an empty profile. ]]

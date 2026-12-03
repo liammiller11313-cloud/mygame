@@ -86,6 +86,16 @@ grinding for half a minute is correct: a single zombie should not get through.
 survivor who can shoot through the map's carpentry opens the flanks the level
 designer closed.
 
+**Explosions do**, on purpose: a pipe bomb at a boarded door is the team
+spending a resource to open a flank, which is a different thing from a rifle
+doing it by accident. `DestructionConfig.Blast.BarricadeScale = 0` turns that
+off. And wood you have **tagged `FL_Destructible`** (or put in a
+`Destructibles` folder) is not a barricade at all — bullets break it and the
+horde ignores it. See `DESTRUCTION.md`.
+
+When a barricade breaks, every client nearby throws real planks, falling away
+from whatever broke it.
+
 **A broken barricade is hidden, not destroyed.** `MapService:ensure` is a no-op
 when the team votes to replay the map they are already on — nothing reloads, so
 anything a round destroys is still destroyed at the start of the next one. Three

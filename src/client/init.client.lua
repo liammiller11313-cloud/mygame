@@ -64,6 +64,12 @@ local CONTROLLERS = {
 	"Weapon/ViewmodelController",
 	"Effects/ImpactController",
 	"Effects/GoreController",
+	--[[ The pieces of whatever DestructionService breaks. After the two above
+	     because it spends both: ImpactController's burst and hole ring, and
+	     GoreController's marks, all of which have to come off a window that is
+	     not there any more. Tidiness rather than need — it finds them by
+	     Registry name at start(), after every controller has registered. ]]
+	"Effects/DebrisController",
 	--[[ The map is pitch dark by the finale and the atmosphere ramp was pointed at
 	     nothing until this existed. See GameConfig.Flashlight. ]]
 	"Effects/FlashlightController",

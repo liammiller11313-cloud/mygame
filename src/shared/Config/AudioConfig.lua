@@ -663,6 +663,32 @@ AudioConfig.Barricade = {
 } :: { [string]: SoundDefinition }
 
 --[[
+	Something in the world coming apart, by the kind of pieces it breaks into
+	(DestructionConfig.Kinds): a window, a crate, a wall's worth of stone, a
+	sheet of metal, and Soft for everything unlisted. Played once per break by
+	DestructionService, where the break happened.
+
+	Every row is an existing impact sample, LOUDER and LOWER than the hit it
+	borrows from, for the reason Barricade.Break gives: a break is the same
+	material making the same noise, bigger. Glass is the brightest of the five
+	on purpose — a window going is the break a team should be able to pick out
+	of a firefight without looking. Soft is the quietest, a dull knock of wood,
+	because it is the least interesting thing to hear break.
+
+	Priority 6, Barricade.Break's: one event, worth its voice when the budget is
+	full. A blast plays at most DestructionConfig.Sound.MaxPerBlast of these,
+	one per kind, so a row of windows is one crash rather than twelve. Swapping
+	in real shatter and splinter samples is five ids here and nothing else.
+]]
+AudioConfig.Destruction = {
+	Glass = sound(ID.ImpactGlass, 0.95, 0.8, 0.94, 190, 6),
+	Wood = sound(ID.ImpactWood, 0.95, 0.58, 0.7, 170, 6),
+	Stone = sound(ID.ImpactConcrete, 1.0, 0.52, 0.64, 180, 6),
+	Metal = sound(ID.ImpactMetal, 0.9, 0.6, 0.72, 180, 6),
+	Soft = sound(ID.ImpactWood, 0.7, 0.48, 0.58, 130, 5),
+} :: { [string]: SoundDefinition }
+
+--[[
 	What a melee sounds like landing on a body, by what did the landing.
 
 	Every melee hit used to play Impact.Flesh — the same generic body-shot sample

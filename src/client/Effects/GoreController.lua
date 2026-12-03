@@ -152,6 +152,13 @@ local SWEEP_INTERVAL = 1 / SWEEP_HZ
 local DECAL_THICKNESS = 0.05
 local DECAL_OFFSET = 0.03 -- lifted off the surface so it cannot z-fight
 
+--[[ How far past a broken part's faces a mark, or a chunk lying on it, still
+     counts as ON it. See clearMarks. A decal sits DECAL_OFFSET off its
+     surface; a chunk at rest on a crate's lid sits half its own height above
+     it, and the biggest gib is a little over a stud. ]]
+local MARK_MARGIN = 0.15
+local GIB_REST_MARGIN = 1.5
+
 --[[ A decal's shape. Blood does not land in circles: stretching one axis and
      spinning the disc is the whole difference between a splat and a coaster. ]]
 local DECAL_STRETCH_MIN = 0.55
@@ -1228,6 +1235,51 @@ function GoreController:spawnBlood(position: Vector3, normal: Vector3?, scale: n
 		return
 	end
 	burst(position, unitOr(normal, Vector3.yAxis), math.max(scale or 1, 0), "Blood")
+end
+
+local function insideBox(cframe: CFrame, half: Vector3, position: Vector3): boolean
+	local offset = cframe:PointToObjectSpace(position)
+	return math.abs(offset.X) <= half.X and math.abs(offset.Y) <= half.Y and math.abs(offset.Z) <= half.Z
+end
+
+--[[
+	Takes the blood off a part that has just broken, and lets go of the chunks
+	lying on it. DebrisController calls this for every part DestructionService
+	breaks, with the part's box.
+
+	A decal is a disc laid against whatever the projection hit, and a settled
+	gib is anchored wherever it stopped. Neither knows what it is resting on, so
+	a window shot out behind a zombie left that zombie's blood hanging in the
+	empty frame for the better part of a minute, and the meat on a crate's lid
+	stayed in the air where the lid used to be. Pools are decals too, and go the
+	same way. A box rather than the part, because the part is already hidden
+	and its box is all that is left of it.
+
+	Let go rather than cleared, for the chunks: they fall to the floor and settle
+	again, which is what anybody watching expects them to do.
+]]
+function GoreController:clearMarks(cframe: CFrame, size: Vector3)
+	if typeof(cframe) ~= "CFrame" or typeof(size) ~= "Vector3" then
+		return
+	end
+	local half = size * 0.5 + Vector3.one * MARK_MARGIN
+	for _, slot in decals do
+		if slot.expiresAt > 0 and insideBox(cframe, half, slot.part.Position) then
+			slot.expiresAt = 0
+			slot.growUntil = 0
+			slot.dryUntil = 0
+			slot.part.Transparency = 1
+		end
+	end
+
+	local resting = size * 0.5 + Vector3.one * GIB_REST_MARGIN
+	for _, slot in gibs do
+		local part = slot.part
+		if slot.expiresAt > 0 and part.Anchored and insideBox(cframe, resting, part.Position) then
+			part.Anchored = false
+			slot.settleAt = 0
+		end
+	end
 end
 
 function GoreController:setEnabled(value: boolean)

@@ -34,6 +34,19 @@
 	level designer closed. If that turns out to be wanted it belongs behind a
 	config flag and a deliberate decision, not as a side effect of every wall in
 	the game becoming shootable.
+
+	Explosions DO, and that was the deliberate decision: DestructionService
+	passes every blast's share to `damage` (DestructionConfig.Blast.
+	BarricadeScale, 0 to turn it off). A pipe bomb at a boarded door is the
+	team spending a resource to open a flank on purpose, which is a different
+	thing from a rifle doing it by accident.
+
+	── AND WHAT IS NOT A BARRICADE ──────────────────────────────────────────────
+	Wood a designer marked as a DESTRUCTIBLE (DestructionConfig.Destructible):
+	the tag is the more deliberate statement of the two, so the scan asks
+	DestructionService and leaves its wood alone — bullets break that, and the
+	horde does not stop to chew on it. The explicit Barricades folder still wins
+	outright over everything, tag included.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -44,9 +57,11 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local BarricadeConfig = require(Shared.Config.BarricadeConfig)
+local DestructionConfig = require(Shared.Config.DestructionConfig)
 local Enums = require(Shared.Enums)
 local MapConfig = require(Shared.Config.MapConfig)
 local Registry = require(Shared.Util.Registry)
+local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
 local BA = Attributes.Barricade
@@ -66,6 +81,10 @@ type Snapshot = {
 	canQuery: boolean,
 	broken: boolean,
 	lastHitAt: number,
+	--[[ Where the last thing that damaged it was standing, when the caller
+	     said. The planks fly away from it, which on the inside of a door the
+	     horde is coming through means into the room. ]]
+	lastFrom: Vector3?,
 }
 
 local armed: { Snapshot } = {}
@@ -86,6 +105,22 @@ probeParams.RespectCanCollide = false
 local SPLINTER_INTERVAL = 0.12
 
 local SPLINTER_COLOUR = ColorSequence.new(Color3.fromRGB(146, 108, 66), Color3.fromRGB(74, 52, 30))
+
+--[[ The break's burst, in hits' worth of splinters. It was three, when the
+     particles were the whole of what made a break read as one. The clients
+     throw real planks from the WorldBroken event now (DebrisController), so
+     this is the dust those planks leave and it is half what it was. ]]
+local BREAK_SPLINTER_BURSTS = 1.5
+
+--[[ How hard the planks leave, on DestructionConfig.Power's scale: a little
+     under a melee hit's, because a door clawed through falls in more than it
+     flies. The blast that breaks one is no exception — the planks are the
+     door's own, and the blast's violence is already in everything around it. ]]
+local PLANK_POWER = 0.9
+
+-- Seeds for the planks, in GoreService's range.
+local SEED_MAX = 2 ^ 31 - 1
+local random = Random.new()
 
 local function refreshProbeList()
 	local live = table.create(#armed)
@@ -216,7 +251,19 @@ local function qualifies(part: BasePart): boolean
 	if volume < BarricadeConfig.MinVolume or volume > BarricadeConfig.MaxVolume then
 		return false
 	end
-	return not isFloorLike(part)
+	if isFloorLike(part) then
+		return false
+	end
+	--[[ Last, because it is the only clause that is not a property read, and
+	     only wood that passed everything above gets this far. A crate somebody
+	     tagged as a destructible is DestructionService's — see the header. Off
+	     with that service missing or switched off, which puts the wood back to
+	     being a barricade rather than to being nothing at all. ]]
+	local destruction = Registry.find("DestructionService")
+	if destruction and typeof(destruction.isBreakable) == "function" and destruction:isBreakable(part) then
+		return false
+	end
+	return true
 end
 
 -- ── arming ──────────────────────────────────────────────────────────────────
@@ -307,6 +354,7 @@ function BarricadeService:arm(): number
 				canQuery = descendant.CanQuery,
 				broken = false,
 				lastHitAt = 0,
+				lastFrom = nil,
 			}
 			table.insert(armed, entry)
 			byPart[descendant] = entry
@@ -379,19 +427,54 @@ end
 
 -- ── breaking ────────────────────────────────────────────────────────────────
 
-local function breakDown(entry: Snapshot)
+--[[
+	The planks, as one row of a WorldBroken event — the same event every
+	broken window and crate sends, so the clients throw real pieces of the door
+	rather than a puff of particles where it used to be.
+
+	Away from whatever broke it when the caller said where that was, and
+	straight up when nobody did. `batch` is a blast collecting every break it
+	causes into ONE event (DestructionService); without one this sends its own.
+
+	`transparency` is what the part looked like before it was hidden, because
+	by the time a client reads this row the part's own has replicated as 1.
+]]
+local function throwPlanks(entry: Snapshot, batch: { any }?)
+	local part = entry.part
+	local from = entry.lastFrom
+	local away = if from then part.Position - from else Vector3.zero
+	local plank = {
+		part = part,
+		position = part.Position,
+		direction = if away.Magnitude > 1e-3 then away.Unit else Vector3.yAxis,
+		kind = DestructionConfig.kindFor(part.Material),
+		power = PLANK_POWER,
+		seed = random:NextInteger(1, SEED_MAX),
+		transparency = entry.transparency,
+	}
+	if batch then
+		table.insert(batch, plank)
+	else
+		Remotes.fireInRange("WorldBroken", part.Position, DestructionConfig.Network.CullDistance, {
+			breaks = { plank },
+		})
+	end
+end
+
+local function breakDown(entry: Snapshot, batch: { any }?)
 	local part = entry.part
 	entry.broken = true
 
 	local emitter = splinters(part)
 	if emitter then
-		emitter:Emit(BarricadeConfig.SplinterCount * 3)
+		emitter:Emit(math.round(BarricadeConfig.SplinterCount * BREAK_SPLINTER_BURSTS))
 		--[[ The attachment goes once the last splinter has. Left behind it is an
 		     instance per broken barricade for the rest of the round, on a part
 		     nobody can see. ]]
 		Debris:AddItem(emitter.Parent, BarricadeConfig.SplinterLifetime + 0.5)
 	end
 	playSound("Break", part)
+	throwPlanks(entry, batch)
 
 	part.CanCollide = false
 	part.CanQuery = false
@@ -408,8 +491,14 @@ end
 	Returns what is left, or nil if the part was not an armed barricade — which
 	is the answer the brain wants when the thing it swung at turned out to be
 	scenery.
+
+	Both trailing arguments are optional and only shape the break. `from` is
+	where the attacker stood — the body swinging, the centre of a blast — and
+	the planks fly away from it. `batch` is a list to ADD the break's
+	WorldBroken row to instead of sending it, which is how one explosion through
+	a boarded shopfront stays one event.
 ]]
-function BarricadeService:damage(part: BasePart, amount: number): number?
+function BarricadeService:damage(part: BasePart, amount: number, from: Vector3?, batch: { any }?): number?
 	local entry = byPart[part]
 	if not entry or entry.broken or not part.Parent then
 		return nil
@@ -417,12 +506,15 @@ function BarricadeService:damage(part: BasePart, amount: number): number?
 	if typeof(amount) ~= "number" or amount ~= amount or amount <= 0 then
 		return part:GetAttribute(BA.Health)
 	end
+	if typeof(from) == "Vector3" then
+		entry.lastFrom = from
+	end
 
 	local health = math.max((part:GetAttribute(BA.Health) or 0) - amount, 0)
 	part:SetAttribute(BA.Health, health)
 
 	if health <= 0 then
-		breakDown(entry)
+		breakDown(entry, if typeof(batch) == "table" then batch else nil)
 		return 0
 	end
 

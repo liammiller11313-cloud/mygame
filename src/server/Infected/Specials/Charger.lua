@@ -598,15 +598,34 @@ end
 
 --[[ True when the ground about to be crossed ends in a wall. Other bodies are
      not walls: charging through the horde is normal, and a Common in the way must
-     never end a charge that was aimed past it. ]]
-local function hitWall(state: State, root: BasePart, travel: number): boolean
+     never end a charge that was aimed past it.
+
+     Nor is a wall that gives. The charge hits it with what the slam would do to
+     a survivor, at DestructionConfig.DamageScale.Crush, and a fence or a crate
+     that comes apart under that is no longer in the way — the charge goes on
+     through the pieces. A broken window is the exception the part answers for
+     itself: it keeps bodies out (DestructionConfig.Glass.KeepsBodiesOut), stays
+     CanCollide, and this Charger slams into the empty frame. ]]
+local function hitWall(model: Model, state: State, root: BasePart, travel: number): boolean
 	local distance = math.max(travel, 0) + WALL_PROBE_MARGIN
 	local result = Workspace:Raycast(root.Position, state.heading * distance, state.probe)
 	if not result then
 		return false
 	end
 	local character = RigUtil.getCharacterFromPart(result.Instance)
-	return character == nil
+	if character ~= nil then
+		return false
+	end
+
+	local destruction: any = Registry.find("DestructionService")
+	if destruction and typeof(destruction.hit) == "function" then
+		local part = result.Instance
+		local crush = Support.scaledDamage(model, ATTACK.damage) * SLAM_MULTIPLIER
+		if destruction:hit(part, result.Position, state.heading, crush, "Crush") and not part.CanCollide then
+			return false
+		end
+	end
+	return true
 end
 
 --[[ The end of a carry: the victim goes into the wall and then onto the floor,
@@ -774,7 +793,7 @@ local function stepCharge(model: Model, brain: any, state: State, root: BasePart
 	end
 
 	local travelled = (root.Position - state.launchFrom).Magnitude
-	local blocked = state.stallTime >= STALL_TIME or hitWall(state, root, planar * dt)
+	local blocked = state.stallTime >= STALL_TIME or hitWall(model, state, root, planar * dt)
 	local spent = state.phaseTime >= CHARGE_MAX_TIME or travelled >= CHARGE_MAX_DISTANCE
 
 	if not blocked and not spent then

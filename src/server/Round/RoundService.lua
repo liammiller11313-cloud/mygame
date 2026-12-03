@@ -1065,6 +1065,17 @@ function RoundService:startRound(requestedMode: string?)
 	end
 	pendingMap = ""
 
+	--[[ Every window, crate and fence the last round broke, and every prop its
+	     blasts threw across a room, back where the round found them — because
+	     `ensure` above reloads nothing on a replay. Here, before anybody is
+	     placed, rather than on the Starting attribute: that fires after the
+	     survivors spawn, and a crate turning solid again around somebody
+	     standing where its pieces were is a survivor stuck inside it. ]]
+	local destruction = Registry.find("DestructionService")
+	if destruction and typeof(destruction.restoreAll) == "function" then
+		destruction:restoreAll()
+	end
+
 	-- Every crate back, so a new round never opens with half its resupply still
 	-- on cooldown from the last one.
 	local crates = Registry.find("AmmoCrateService")

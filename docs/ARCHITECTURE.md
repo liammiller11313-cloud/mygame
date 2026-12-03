@@ -103,6 +103,10 @@ Collision groups to register with `PhysicsService`:
   `Infected`, each other, or themselves.
 - `Infected` collides with `Default` and `Survivor`, and **not with itself**
   (this is essential: a 46-strong horde that self-collides jams in doorways).
+- `Shattered` is a broken window that still keeps bodies out
+  (`DestructionConfig.Glass.KeepsBodiesOut`): it collides with `Survivor` and
+  `Infected` and with **nothing else**, so every raycast and overlap that runs as
+  `Default` — bullets, sightlines, blasts, thrown items — passes through the hole.
 
 ### `Audio/AudioService.lua` → `"AudioService"`
 ```lua
@@ -588,6 +592,61 @@ would be a worse bug than the one this fixes. It samples the line between each
 body's last position and its current one, so a fast fall cannot tunnel through a
 shallow net — endpoints alone miss a 4-stud net from 82 of 115 start heights.
 
+### `Level/DestructionService.lua` → `"DestructionService"`
+
+Glass that shatters, designer destructibles that splinter, and the world's half of
+every explosion. The design is the header of `Shared/Config/DestructionConfig.lua`;
+the owner's guide is `docs/DESTRUCTION.md`.
+```lua
+DestructionService:hit(part: BasePart, position: Vector3, direction: Vector3,
+    damage: number, cause: string): (boolean, boolean)   -- broke, and was a pane
+DestructionService:blast(position: Vector3, radius: number, damage: number)
+DestructionService:restoreAll()
+DestructionService:isBroken(part: Instance): boolean
+DestructionService:isBreakable(part: Instance): boolean
+```
+`cause` is a `DestructionConfig.DamageScale` key — `Bullet`, `Melee`, `Blast`,
+`Crush`. Every caller reaches it through a guarded `Registry.find`, so a missing
+service costs the broken glass and never the shot:
+
+| Caller | Call |
+|---|---|
+| `BallisticsService.resolveShot`, scenery branch | `hit(…, "Bullet")`; a pellet that breaks a pane carries on through it once at `Glass.PierceDamageScale`, and sends no `ImpactEffect` or paint for the part that broke. Launchers are left to their blast. |
+| `ProjectileService:_impactRound`, scenery | `hit(…, "Bullet")`; a contact round carries on through a pane the same way |
+| `MeleeService:swing`, the wall ray | `hit(…, "Melee")` with the swing's damage |
+| `DamageService:applyExplosion`, **after** the body loop | `blast(…)` — every explosion in the game; not for fire |
+| `Charger` `hitWall` | `hit(…, "Crush")` with the slam's damage; the charge goes on if the part broke and no longer collides |
+| `Tank` `stepDirect` | `hit(…, "Crush")` with its swing damage on whatever blocks it |
+| `RoundService.startRound`, right after `maps:ensure` | `restoreAll()` |
+| `BarricadeService` `qualifies` | `isBreakable` — wood a designer tagged is not armed as a barricade |
+
+- **`hit` is O(1) for a part that can never break** — a weak-keyed `decided`
+  cache, like PaintService's. It sits in the pellet loop and allocates nothing
+  on that path.
+- **It hides, it never destroys.** Transparency, collisions, queries, touches,
+  shadow, collision group and every decal, light, gui, emitter and prompt on the
+  part are snapshotted, then hidden; `FL_Broken` marks the part. `restoreAll`
+  puts it all back, refills unit health and returns every thrown prop.
+- **Protection is by tag and by NAME**, walked up each part's ancestry and
+  memoised per node and per name: `DestructionConfig.ProtectedTags` and
+  `ProtectedFolders`, the `MapConfig.MapItems` folders, `MapConfig.Indestructible`
+  and everything `PuzzleConfig.forMap` names. A unit holding anything protected
+  does not break at all, and warns once.
+- **One reliable `WorldBroken` event per break, and one per blast**, sent with
+  `Remotes.fireInRange` to `Network.CullDistance`, at most
+  `Network.MaxEntriesPerEvent` rows. Each row is
+  `{part, position, direction, kind, power, seed, transparency}` —
+  `transparency` is the part's look before it was hidden, because its own has
+  already replicated as 1 by the time a client reads the row.
+- **Blasts** use one `GetPartBoundsInRadius` filtered to the live map, nearest
+  first, with a sightline to each prop and destructible when
+  `Blast.RequireSight` is on (windows and barricades are part of the walls and
+  are not asked). Loose props are thrown server-owned for
+  `Props.OwnershipSeconds`, and one falling past `FallenPartsDestroyHeight` is
+  caught and put back.
+- Forgets everything on `MapService.mapChanged`, and every answer it worked out
+  at each `restoreAll`.
+
 ### `Survivors/CarryVisualService.lua` → `"CarryVisualService"`
 
 Mirrors the Health slot onto the character, so the kit is visible on a survivor's
@@ -641,6 +700,39 @@ is not warned about — it means a grey cylinder, not a throw that does not happ
 | `UI/ImageCheck.lua` | *(none — a helper)* | fetches every image id once and warns by name when one will not draw |
 | `UI/TouchController.lua` | `"TouchController"` | the on-screen pad, only under the touch scheme |
 | `UI/SettingsController.lua` | `"SettingsController"` | every player preference, and the panel that edits them |
+| `Effects/DebrisController.lua` | `"DebrisController"` | the flying pieces of broken glass, wood, stone and metal; bullet chips off hard walls |
+
+### The pieces of a broken thing
+
+`Effects/DebrisController.lua` is the client half of destruction, built the way
+gibs are. The server hides the part and sends one `WorldBroken` event (see
+`DestructionService`); every client in range throws its **own** pooled pieces
+from it, so nothing is replicated and a late joiner sees the hole and no flying
+glass.
+
+```lua
+DebrisController:chip(position: Vector3, normal: Vector3, material: Enum.Material)
+DebrisController:setEnabled(value: boolean)
+DebrisController:setQuality(scale: number)
+DebrisController:getActiveCounts(): { fragments: number, chips: number }
+```
+
+- A ring of pooled parts in `Workspace.FL_Debris`, never under `CurrentMap`:
+  `max(floor(DebrisConfig.Budget.MaxFragments × GoreConfig.BudgetScale[class]),
+  MinFragments)` slots, re-measured on `Device.changed`, built lazily and never
+  destroyed. `CanQuery`, `CanTouch` and `CastShadow` off, collision group
+  `"Debris"` (probed with a pcall; `CanCollide = false` without it).
+- Per row: culled past `DebrisConfig.Life.CullDistance` from the camera, styled
+  by `DebrisConfig[kind]`, copying the broken part's material, colour and
+  pre-break transparency, seeded with `Random.new(seed)` so every client throws
+  the same pieces. Settled pieces are anchored; the last `Life.FadeSeconds`
+  fade every frame; gone at `Life.Seconds`.
+- A particle burst per break through `ImpactController.spawnImpact` with no
+  bullet hole, and the holes already on a part cleared when it breaks.
+- `chip` is called by `ImpactController` for Stone, Wood and Metal impacts:
+  `DebrisConfig.Chips`, rate-limited, off on phones.
+- Silent — the server plays the break. Wired into
+  `SettingsController.applyGoreBudget` like `GoreController`.
 
 ### What a survivor is carrying, on the survivor
 
