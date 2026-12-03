@@ -343,6 +343,24 @@ function StatsService:start()
 		end))
 	end
 
+	--[[
+		A snapshot on every phase edge, as well as on the five-second clock.
+
+		The cleared card tallies a player's kills for the wave just beaten by
+		subtracting two of these: the first after the wave started, and the one
+		that follows its breather. On the clock alone either could be up to five
+		seconds stale — a tally short by whatever died in the last seconds of the
+		wave, which is when the most does. RoundService fires phaseChanged right
+		after it announces the phase, so this reaches every client one remote
+		behind the WaveChanged it belongs to.
+	]]
+	local round = Registry.find("RoundService")
+	if round and round.phaseChanged then
+		serviceTrove:add(round.phaseChanged:connect(function()
+			self:broadcast()
+		end))
+	end
+
 	--[[ A live column moves without anything in this file being told, so the
 	     board follows the attribute rather than waiting for the next kill. Every
 	     purchase and every payout writes it, and an IntValue only replicates when

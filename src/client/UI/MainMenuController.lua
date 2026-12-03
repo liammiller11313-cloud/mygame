@@ -20,9 +20,10 @@
 	is a number.
 
 	── WHAT IS DELIBERATELY NOT IN THIS FILE ───────────────────────────────────
-	The title flicker (UI/TitleFlicker) and the victory confetti (UI/Confetti)
-	are both driven from `update` here but live in their own modules, and that
-	split is load-bearing rather than tidiness.
+	The title flicker (UI/TitleFlicker), the victory confetti (UI/Confetti) and
+	the results poster's reveal and layout (UI/ResultsReveal, THE DEBRIEF) are
+	all driven from `update` here but live in their own modules, and that split
+	is load-bearing rather than tidiness.
 
 	Luau allows 200 locals per FUNCTION SCOPE and a module's top level is one
 	scope. This file once carried both subsystems' tuning constants alongside its
@@ -106,6 +107,7 @@ local LobbyClock = require(script.Parent.LobbyClock)
 local Confetti = require(script.Parent.Confetti)
 local TitleFlicker = require(script.Parent.TitleFlicker)
 local MainMenuStats = require(script.Parent.MainMenuStats)
+local ResultsReveal = require(script.Parent.ResultsReveal)
 local MENU = require(script.Parent.MainMenuLayout)
 
 local COLOR = UITheme.Color
@@ -194,14 +196,14 @@ local MODE_ENTRIES = {
 	},
 }
 
+--[[ The scoreboard's columns, in order. Where they go — and which one a phone
+     drops — is UI/ResultsReveal's layout, which lays the poster out. ]]
 local STAT_COLUMNS = {
 	{ key = "kills", title = "KILLS" },
 	{ key = "headshots", title = "HEADSHOTS" },
 	{ key = "damageTaken", title = "DAMAGE TAKEN" },
 	{ key = "revives", title = "REVIVES" },
 }
-
-local COLUMN_WIDTH = (1 - MENU.NAME_WIDTH - MENU.STATUS_WIDTH) / #STAT_COLUMNS
 
 -- ── instances ───────────────────────────────────────────────────────────────
 
@@ -315,6 +317,10 @@ local state = {
 	     showResults from the server's own say-so, so it is never stale while
 	     the poster is up, which is the only time it is read. ]]
 	halfTime = false,
+	--[[ THE DEBRIEF: the results poster's reveal (UI/ResultsReveal), made with
+	     the poster in buildResults. Held here rather than in a local of its
+	     own because this file's top level is a budget — see the header. ]]
+	reveal = nil :: any,
 }
 
 --[[ How long past its countdown a half-time poster waits for the next half to
@@ -467,6 +473,13 @@ local function pushSuppression(value: boolean)
 	     in Roblox, so an untold button would sit invisible behind the menu and
 	     still be pressable. ]]
 	callController("PauseController", "setButtonVisible", not value)
+	--[[ The round's moments go with the HUD they belong to: a boss card, an IN
+	     THE LIGHT box or a beacon pointing at a teammate means nothing over a
+	     scoreboard, and every one of them draws on its own ScreenGui, so hiding
+	     the HUD does not hide them. ]]
+	callController("MarqueeController", "setVisible", not value)
+	callController("LastLightController", "setVisible", not value)
+	callController("LifelineController", "setVisible", not value)
 end
 
 local function setSuppressed(value: boolean)
@@ -553,9 +566,22 @@ local function refreshVisibility()
 	elseif state.results then
 		--[[ On PLAY AGAIN, not on the way out. A pad landing on RETURN TO LOBBY
 		     makes leaving the default action of a screen whose whole purpose is
-		     to ask whether you want another go. ]]
-		local again = if resultAgainButton and resultAgainButton.Visible then resultAgainButton else nil
-		GamepadFocus.capture(again or resultContinueButton)
+		     to ask whether you want another go.
+
+		     Not while the debrief is still revealing the poster: both buttons are
+		     hidden until their beat, so that an A mashed through the end of a
+		     round cannot fire one unseen, and the reveal calls back here itself
+		     once they are up. Until then a pad is on nothing of this menu's —
+		     the lobby's PLAY, or the last poster's PLAY AGAIN — so a press is a
+		     skip and nothing else. Only this menu's own selection is handed back:
+		     a panel open over the poster keeps its own. ]]
+		local reveal = state.reveal
+		if reveal and reveal:isRevealing() then
+			GamepadFocus.release(resultContinueButton)
+		else
+			local again = if resultAgainButton and resultAgainButton.Visible then resultAgainButton else nil
+			GamepadFocus.capture(again or resultContinueButton)
+		end
 	elseif lobbyVisible then
 		--[[ Whichever page is up. Pointing a pad at a mode entry that PLAY has not
 		     revealed yet is pointing it at a hidden button, which eats every D-pad
@@ -746,6 +772,7 @@ end
 local function hideRows()
 	for _, row in resultRows do
 		row.frame.Visible = false
+		row.who = nil
 	end
 end
 
@@ -787,6 +814,8 @@ local function fillRows(scores: any)
 		end
 		local isLocal = entry.name == player.Name
 		row.frame.Visible = true
+		-- Whose row this is, which is how the debrief finds the row a badge belongs on.
+		row.who = entry.name
 
 		--[[
 			The pass, worn where other people can see it.
@@ -839,7 +868,12 @@ end
 --[[ The result screen. SURVIVED is white and quiet; WIPED OUT is the one place
      on this screen red belongs, and it gets the poster voice — the team did not
      lose a match, the light went out on them. ]]
---[[ Draws an itemised payout, or clears the two lines when there is not one. ]]
+--[[ Draws an itemised payout, or clears the two lines when there is not one.
+
+     The text is always the final figure. WHEN it shows — hidden until its
+     beat, counted up from $0, or simply there — is the debrief's to decide,
+     so it is told after every write, whether the money landed before the
+     poster, during its reveal or after it. ]]
 local function applyPayout(payload: any)
 	if not resultPayout then
 		return
@@ -847,23 +881,32 @@ local function applyPayout(payload: any)
 	if typeof(payload) ~= "table" then
 		resultPayout.Text = ""
 		resultPayoutLine.Text = ""
-		return
-	end
-	local total = math.max(tonumber(payload.total) or 0, 0)
-	local kills = math.max(tonumber(payload.kills) or 0, 0)
-	local bonus = math.max(tonumber(payload.bonus) or 0, 0)
-	local balance = math.max(tonumber(payload.balance) or 0, 0)
+	else
+		local total = math.max(tonumber(payload.total) or 0, 0)
+		local kills = math.max(tonumber(payload.kills) or 0, 0)
+		local bonus = math.max(tonumber(payload.bonus) or 0, 0)
+		local balance = math.max(tonumber(payload.balance) or 0, 0)
 
-	resultPayout.Text = "+" .. EconomyConfig.format(total)
-	resultPayoutLine.Text = string.format(
-		"%s FROM KILLS · %s FOR THE ROUND\nBALANCE %s",
-		EconomyConfig.format(kills),
-		EconomyConfig.format(bonus),
-		EconomyConfig.format(balance)
-	)
+		resultPayout.Text = "+" .. EconomyConfig.format(total)
+		resultPayoutLine.Text = string.format(
+			"%s FROM KILLS · %s FOR THE ROUND\nBALANCE %s",
+			EconomyConfig.format(kills),
+			EconomyConfig.format(bonus),
+			EconomyConfig.format(balance)
+		)
+	end
+	if state.reveal then
+		state.reveal:payout(payload)
+	end
 end
 
 local function showResults(payload: any)
+	--[[ Whatever the last poster left behind goes first — confetti still in the
+	     air, a reveal half played, its money — so nothing of it can show
+	     through this one. ]]
+	confetti:clear()
+	state.reveal:clear()
+
 	local outcome = if typeof(payload) == "table" then tostring(payload.outcome) else ROUND.TeamWipe
 	local survived = outcome == ROUND.Victory
 	local waveCount = GameModeConfig.getWaveCount()
@@ -873,9 +916,11 @@ local function showResults(payload: any)
 	resultOutcome.Text = if survived then "SURVIVED" else "WIPED OUT"
 	--[[ Last Light. When a flare went up, a victory is one of two things: in the
 	     searchlight at zero, or holding the line somewhere else. Both won. ]]
+	local extracted = false
 	if survived and typeof(payload) == "table" and payload.extraction == true then
 		local mine = typeof(payload.extracted) == "table"
 			and table.find(payload.extracted, player.Name) ~= nil
+		extracted = mine
 		resultOutcome.Text = if mine then "EXTRACTED" else "HELD THE LINE"
 	end
 	resultOutcome.TextColor3 = if survived then COLOR.TextPrimary else COLOR.Danger
@@ -924,23 +969,29 @@ local function showResults(payload: any)
 
 	fillRows(payload and payload.scores)
 
-	-- Confetti is the one flourish this game gets, and it is earned: surviving
-	-- all fifteen waves is meant to be uncommon.
-	if survived then
-		confetti:burst()
-	else
-		confetti:clear()
-	end
-
 	--[[ Between Versus halves this is a scoreboard, not the end of anything. The
 	     server starts the next half itself, and the round state closing this
 	     poster is the way out. Its clock used to walk every player out of the
 	     match on the stroke of the second half, and PLAY AGAIN has nothing to
-	     offer a match that is still going. ]]
+	     offer a match that is still going — so the debrief never puts it up. ]]
 	state.halfTime = typeof(payload) == "table" and payload.halfTime == true
-	if resultAgainButton then
-		resultAgainButton.Visible = not state.halfTime
-	end
+
+	--[[
+		THE DEBRIEF: everything above is written, and none of it is shown yet.
+
+		UI/ResultsReveal brings the poster up in beats under its light — the
+		outcome, the verdict, the money counting up, the rows, a badge on every
+		row, and only then the buttons. Confetti is still the one flourish this
+		game gets, and it is still earned: surviving all fifteen waves is meant
+		to be uncommon. It goes up on the outcome's impact now, which the reveal
+		times, rather than on the frame the poster appears.
+	]]
+	state.reveal:play(payload, {
+		victory = survived,
+		wipe = not survived,
+		extracted = extracted,
+		halfTime = state.halfTime,
+	})
 
 	state.results = true
 	state.open = false
@@ -983,6 +1034,7 @@ function MainMenuController:close()
 	if state.results then
 		state.results = false
 		confetti:clear()
+		state.reveal:clear()
 	end
 	state.open = false
 	--[[ The chip outlives the menu's own ScreenGui by design — it draws above the
@@ -1076,6 +1128,7 @@ local function dismissResults(explicit: boolean?)
 	end
 	state.results = false
 	confetti:clear()
+	state.reveal:clear()
 	UiSound.play(AudioConfig.UI.MenuBack)
 	MainMenuController:open()
 end
@@ -1136,6 +1189,7 @@ local function playAgain()
 	Remotes.Event.LeaveMatch:FireServer()
 	state.results = false
 	confetti:clear()
+	state.reveal:clear()
 	UiSound.play(AudioConfig.UI.MenuConfirm)
 	MainMenuController:open()
 	requestMode(mode)
@@ -1159,6 +1213,7 @@ local function onRoundState(newState: string)
 			if state.results then
 				state.results = false
 				confetti:clear()
+				state.reveal:clear()
 				MainMenuController:open()
 			end
 			return
@@ -1260,8 +1315,10 @@ local function update(dt: number)
 		return
 	end
 
-	-- Result screen: the clock back to the menu, and any confetti still in the air.
+	-- Result screen: the clock back to the menu, any confetti still in the air,
+	-- and the debrief's beats.
 	confetti:update(dt)
+	state.reveal:update(dt)
 
 	local remaining = math.max(math.ceil(state.returnAt - now), 0)
 	if remaining ~= state.returnShown then
@@ -1903,14 +1960,14 @@ local function buildTeleport()
 	line.Text = "MOVING YOU TO ANOTHER SERVER"
 end
 
+--[[ One scoreboard row. Built hidden and unplaced: where it sits, how wide its
+     columns are and which of them a phone drops is UI/ResultsReveal's layout,
+     the one writer of this poster's geometry. ]]
 local function buildResultRow(index: number): any
 	local frame = Widgets.frame(resultsLayer, "Row" .. index, COLOR.Background, 1)
-	frame.Position = UDim2.new(MENU.COLUMN_X, 0, 0.5, (index - 1) * MENU.RESULT_ROW_HEIGHT)
-	frame.Size = UDim2.new(1 - MENU.COLUMN_X * 2, 0, 0, MENU.RESULT_ROW_HEIGHT)
 	frame.Visible = false
 
 	local name = Widgets.label(frame, "Name", FONT.Heading, TEXT.Large, COLOR.TextPrimary)
-	name.Size = UDim2.new(MENU.NAME_WIDTH, 0, 1, 0)
 	--[[ So a callsign can be set smaller and dimmer on the same line as the name,
 	     in one label. A second label would have to be positioned after text whose
 	     width Roblox will not tell you until it has drawn it. Safe here because
@@ -1919,31 +1976,38 @@ local function buildResultRow(index: number): any
 	name.RichText = true
 
 	local cells = {}
-	for column, definition in STAT_COLUMNS do
+	for _, definition in STAT_COLUMNS do
 		local label = Widgets.label(frame, definition.key, FONT.Numeric, TEXT.Body, COLOR.TextSecondary)
-		label.Position = UDim2.fromScale(MENU.NAME_WIDTH + COLUMN_WIDTH * (column - 1), 0)
-		label.Size = UDim2.new(COLUMN_WIDTH, 0, 1, 0)
 		label.TextXAlignment = Enum.TextXAlignment.Right
 		table.insert(cells, { key = definition.key, label = label })
 	end
 
 	local status = Widgets.label(frame, "Status", FONT.Body, TEXT.Small, COLOR.TextSecondary)
-	status.Position = UDim2.fromScale(1 - MENU.STATUS_WIDTH, 0)
-	status.Size = UDim2.new(MENU.STATUS_WIDTH, 0, 1, 0)
 	status.TextXAlignment = Enum.TextXAlignment.Right
 
 	local rule = Widgets.rule(frame, "Rule", COLOR.Border)
 	rule.Position = UDim2.new(0, 0, 1, -LAYOUT.BorderThickness)
 	rule.BackgroundTransparency = 0.55
 
-	return { frame = frame, name = name, status = status, cells = cells, rule = rule }
+	-- `who` is filled in by fillRows: the name of the player the row is showing.
+	return { frame = frame, name = name, status = status, cells = cells, rule = rule, who = nil }
 end
 
+--[[ The results poster. Every piece is made here and none of them is placed:
+     UI/ResultsReveal's layout is the one writer of this screen's geometry, on
+     a desktop and on a phone, and lays it out the moment it is handed the
+     pieces at the bottom of this function. ]]
 local function buildResults()
 	resultsRoot = Widgets.frame(gui, "Results", COLOR.Background, MENU.RESULTS_SCRIM)
 	resultsRoot.Size = UDim2.fromScale(1, 1)
 	resultsRoot.ZIndex = 2
 	resultsRoot.Visible = false
+	--[[ The light the poster is lit by, from above. Made BEFORE the content
+	     layer, and that ordering is the whole of what puts it behind every line
+	     of the poster: ZIndexBehavior is Sibling, so equal-ZIndex siblings draw
+	     in creation order. On the unscaled root, because it is a fraction of the
+	     real screen rather than of the poster's layout. ]]
+	local light = Widgets.frame(resultsRoot, "Light", COLOR.AccentDim, 1)
 	resultsLayer = newLayer(resultsRoot)
 
 	--[[ Confetti sits in its own unscaled layer directly on the results root, not
@@ -1952,28 +2016,18 @@ local function buildResults()
 	confetti = Confetti.new(resultsRoot)
 
 	resultOutcome = Widgets.label(resultsLayer, "Outcome", FONT.Stencil, TEXT.Title, COLOR.TextPrimary)
-	resultOutcome.Position = UDim2.new(MENU.COLUMN_X, 0, 0.14, 0)
-	resultOutcome.Size = UDim2.new(0.8, 0, 0, TITLE_LINE)
 	resultOutcome.ZIndex = 2
 
 	resultVerdict = Widgets.label(resultsLayer, "Verdict", FONT.Body, TEXT.Large, COLOR.TextSecondary)
-	resultVerdict.Position = UDim2.new(MENU.COLUMN_X, 0, 0.14, TITLE_LINE)
-	resultVerdict.Size = UDim2.new(0.8, 0, 0, TEXT.Large + 6)
 	resultVerdict.ZIndex = 2
 
 	local rule = Widgets.rule(resultsLayer, "Rule", COLOR.Accent)
-	rule.Position = UDim2.new(MENU.COLUMN_X, 0, 0.14, TITLE_LINE + TEXT.Large + LAYOUT.PanelPadding * 2)
-	rule.Size = UDim2.new(0, MENU.TITLE_RULE_WIDTH, 0, LAYOUT.BorderThickness)
 	rule.ZIndex = 2
 
 	resultWave = Widgets.label(resultsLayer, "Wave", FONT.Heading, TEXT.Heading, COLOR.TextPrimary)
-	resultWave.Position = UDim2.new(MENU.COLUMN_X, 0, 0.32, 0)
-	resultWave.Size = UDim2.new(0.8, 0, 0, TEXT.Heading + 6)
 	resultWave.ZIndex = 2
 
 	resultTime = Widgets.label(resultsLayer, "Time", FONT.Heading, TEXT.Heading, COLOR.TextPrimary)
-	resultTime.Position = UDim2.new(MENU.COLUMN_X, 0, 0.32, TEXT.Heading + LAYOUT.ElementGap)
-	resultTime.Size = UDim2.new(0.8, 0, 0, TEXT.Heading + 6)
 	resultTime.ZIndex = 2
 
 	--[[ What the round paid, on the right, itemised.
@@ -1984,17 +2038,11 @@ local function buildResults()
 	     after a round is how much they made, so it is the same size as the
 	     outcome rather than a footnote under it. ]]
 	resultPayout = Widgets.label(resultsLayer, "Payout", FONT.Numeric, TEXT.Display, COLOR.Accent)
-	resultPayout.AnchorPoint = Vector2.new(1, 0)
-	resultPayout.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 0.3, 0)
-	resultPayout.Size = UDim2.new(0.5, 0, 0, TEXT.Display + 6)
 	resultPayout.TextXAlignment = Enum.TextXAlignment.Right
 	resultPayout.ZIndex = 2
 	resultPayout.Text = ""
 
 	resultPayoutLine = Widgets.label(resultsLayer, "PayoutLine", FONT.Body, TEXT.Small, COLOR.TextDim)
-	resultPayoutLine.AnchorPoint = Vector2.new(1, 0)
-	resultPayoutLine.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 0.3, TEXT.Display + 4)
-	resultPayoutLine.Size = UDim2.new(0.6, 0, 0, TEXT.Body * 2)
 	resultPayoutLine.TextXAlignment = Enum.TextXAlignment.Right
 	resultPayoutLine.TextYAlignment = Enum.TextYAlignment.Top
 	resultPayoutLine.ZIndex = 2
@@ -2002,18 +2050,13 @@ local function buildResults()
 
 	-- Column headings, one row above the first player.
 	local header = Widgets.frame(resultsLayer, "Header", COLOR.Background, 1)
-	header.Position = UDim2.new(MENU.COLUMN_X, 0, 0.5, -MENU.RESULT_ROW_HEIGHT)
-	header.Size = UDim2.new(1 - MENU.COLUMN_X * 2, 0, 0, MENU.RESULT_ROW_HEIGHT)
 	header.ZIndex = 2
 
 	local headerName = Widgets.label(header, "Name", FONT.Body, TEXT.Tiny, COLOR.TextDim)
-	headerName.Size = UDim2.new(MENU.NAME_WIDTH, 0, 1, 0)
 	headerName.Text = tracked("SURVIVORS")
 
-	for column, definition in STAT_COLUMNS do
+	for _, definition in STAT_COLUMNS do
 		local label = Widgets.label(header, definition.key, FONT.Body, TEXT.Tiny, COLOR.TextDim)
-		label.Position = UDim2.fromScale(MENU.NAME_WIDTH + COLUMN_WIDTH * (column - 1), 0)
-		label.Size = UDim2.new(COLUMN_WIDTH, 0, 1, 0)
 		label.TextXAlignment = Enum.TextXAlignment.Right
 		label.Text = definition.title
 	end
@@ -2023,33 +2066,24 @@ local function buildResults()
 	end
 
 	--[[
-		Two ways out, stacked rather than side by side.
+		Two ways out: stacked on a desktop, side by side along the bottom on a
+		phone, where stacked they took the rows the scoreboard needs.
 
-		Side by side is the obvious arrangement and it collides: the countdown
-		label opposite already reaches to 0.4 of the width from the right, and a
-		second button beside this one would run under it on any screen narrower
-		than the one this poster was drawn against.
+		Side by side was once ruled out everywhere, because the countdown label
+		opposite reaches to 0.4 of the width from the right and a second button
+		ran under it. On a phone the debrief narrows that label and the two
+		buttons to fit one line between them; on a desktop they stay stacked.
 
-		PLAY AGAIN sits ON TOP because it is the one people want. Nothing about
-		the poster changes for the other button, which is what keeps the compact
-		layout below correct without knowing this exists.
+		PLAY AGAIN sits ON TOP, or first, because it is the one people want.
 	]]
-	local buttonHeight = TEXT.Display + LAYOUT.PanelPadding
-
 	local again = Widgets.button(resultsLayer, "PlayAgain")
 	resultAgainButton = again
-	again.AnchorPoint = Vector2.new(0, 1)
-	again.Position =
-		UDim2.new(MENU.COLUMN_X, 0, 1, -(LAYOUT.ScreenMargin * 2 + buttonHeight + LAYOUT.ElementGap))
-	again.Size = UDim2.new(0.3, 0, 0, buttonHeight)
 	again.ZIndex = 2
 
 	local againRule = Widgets.rule(again, "Rule", COLOR.Accent)
 	againRule.ZIndex = 2
 
 	resultAgain = Widgets.label(again, "Label", FONT.Display, TEXT.Display, COLOR.AccentBright)
-	resultAgain.Position = UDim2.fromOffset(0, LAYOUT.PanelPadding)
-	resultAgain.Size = UDim2.new(1, 0, 0, TEXT.Display + 4)
 	resultAgain.ZIndex = 2
 	resultAgain.Text = "PLAY AGAIN"
 
@@ -2063,17 +2097,12 @@ local function buildResults()
 
 	local continue = Widgets.button(resultsLayer, "Continue")
 	resultContinueButton = continue
-	continue.AnchorPoint = Vector2.new(0, 1)
-	continue.Position = UDim2.new(MENU.COLUMN_X, 0, 1, -LAYOUT.ScreenMargin * 2)
-	continue.Size = UDim2.new(0.3, 0, 0, buttonHeight)
 	continue.ZIndex = 2
 
 	local continueRule = Widgets.rule(continue, "Rule", COLOR.Border)
 	continueRule.ZIndex = 2
 
 	resultContinue = Widgets.label(continue, "Label", FONT.Display, TEXT.Display, COLOR.TextPrimary)
-	resultContinue.Position = UDim2.fromOffset(0, LAYOUT.PanelPadding)
-	resultContinue.Size = UDim2.new(1, 0, 0, TEXT.Display + 4)
 	resultContinue.ZIndex = 2
 	--[[ Named for what it does rather than where it goes. The player is being
 	     put back in the lobby, and the round — if one is somehow still running —
@@ -2091,11 +2120,38 @@ local function buildResults()
 	end)
 
 	resultReturn = Widgets.label(resultsLayer, "Return", FONT.Body, TEXT.Small, COLOR.TextDim)
-	resultReturn.AnchorPoint = Vector2.new(1, 1)
-	resultReturn.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 1, -LAYOUT.ScreenMargin * 2)
-	resultReturn.Size = UDim2.new(0.4, 0, 0, TEXT.Body)
 	resultReturn.TextXAlignment = Enum.TextXAlignment.Right
 	resultReturn.ZIndex = 2
+
+	--[[
+		THE DEBRIEF. The reveal takes the whole poster: it lays it out, lights it,
+		and brings it up in beats on every showResults, then hands the pad's
+		focus back through refreshVisibility once the buttons are up. In the
+		trove, so its one input connection goes with the menu.
+	]]
+	state.reveal = trove:add(ResultsReveal.new({
+		root = resultsRoot,
+		layer = resultsLayer,
+		light = light,
+		outcome = resultOutcome,
+		verdict = resultVerdict,
+		rule = rule,
+		wave = resultWave,
+		time = resultTime,
+		payout = resultPayout,
+		payoutLine = resultPayoutLine,
+		header = header,
+		rows = resultRows,
+		again = again,
+		againLabel = resultAgain,
+		againRule = againRule,
+		continue = continue,
+		continueLabel = resultContinue,
+		continueRule = continueRule,
+		returnLabel = resultReturn,
+		confetti = confetti,
+		onButtons = refreshVisibility,
+	}))
 end
 
 --[[ Bound to the viewport's changed signal rather than sampled per frame: a
@@ -2244,6 +2300,14 @@ local function layoutColumns(referenceHeight: number)
 		entry.label.Size = UDim2.new(1, 0, 0, entry.label.TextSize + 2)
 		entry.line.Visible = not compact
 		entry.line.Position = UDim2.fromOffset(0, entry.label.TextSize + 2)
+	end
+
+	--[[ The results poster has a phone layout of its own now, on the same
+	     COMPACT_HEIGHT line. It used to have none: at 520 reference pixels the
+	     WAVE line printed over the verdict and the third row of names ran under
+	     PLAY AGAIN. See UI/ResultsReveal. ]]
+	if state.reveal then
+		state.reveal:layout(referenceHeight)
 	end
 end
 
@@ -2426,6 +2490,39 @@ end
      without dying fifteen waves in. ]]
 function MainMenuController:showResults(payload: any)
 	showResults(payload)
+end
+
+--[[
+	When the award card may land on the results poster: (seconds from now,
+	whether the poster is in its phone layout), or nil with no poster up.
+
+	The menus run on the results clock. The debrief's beats come first, then
+	its badges; the award card waits until AwardAfterBadges after the last
+	badge and AwardAfterPayout after the money has landed, so a LEVEL stamp
+	never lands on the outcome's slam or on somebody's badge — and the vote
+	opens at ResultsDuration after all of it. Ask it when the award arrives,
+	and again each frame while waiting: the answer moves when the money lands,
+	and is 0 once the beat has passed or the poster was skipped. On a phone the
+	card docks right, in the column the poster leaves it (Reveal.CompactDockX).
+]]
+function MainMenuController:awardDelay(): (number?, boolean?)
+	local reveal = state.reveal
+	if not state.results or not reveal then
+		return nil
+	end
+	local seconds = reveal:awardDelay()
+	if seconds == nil then
+		return nil
+	end
+	return seconds, reveal:isCompact()
+end
+
+--[[ Whether the player skipped the results poster's reveal. A card counting
+     over the poster jumps to its end when this turns true, so one press means
+     "show me everything now" for the whole screen. ]]
+function MainMenuController:revealSkipped(): boolean
+	local reveal = state.reveal
+	return state.results and reveal ~= nil and reveal:wasSkipped()
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────

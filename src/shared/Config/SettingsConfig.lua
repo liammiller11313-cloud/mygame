@@ -118,6 +118,25 @@ SettingsConfig.Definitions = table.freeze({
 		default = true,
 		blurb = "Camera kick from explosions and heavy hits.",
 	},
+	--[[ A calmer interface, for anybody the motion pass is too much for: no
+	     flicker, slams, shakes or sweeps — only fades — and every number, fill
+	     and sound still arrives. See docs/UI_MOTION.md for what each effect does
+	     instead.
+
+	     Off by default, but a player who has asked Roblox for reduced motion
+	     gets it on: SettingsController seeds it from GuiService until the
+	     player sets it here, at which point their choice is the one remembered.
+
+	     The blurb is held to the length of the others because the column it
+	     draws in is not wrapped — a longer line runs under the value. ]]
+	{
+		key = "reduceMotion",
+		label = "REDUCE MOTION",
+		category = "GRAPHICS",
+		kind = "toggle",
+		default = false,
+		blurb = "No flicker, slams or shakes. Follows Roblox until you change it.",
+	},
 	{
 		key = "damageNumbers",
 		label = "DAMAGE NUMBERS",

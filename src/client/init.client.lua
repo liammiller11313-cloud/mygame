@@ -92,11 +92,22 @@ local CONTROLLERS = {
 	     else's. The ORDER still matters, for the plainer reason that TopStack
 	     measures the wave block and the wave block has to be built. ]]
 	"UI/BossBarController",
+	--[[ The boss card, and the finale's IN THE LIGHT box. Beside the boss bar
+	     because the card hands the top strip to it as it leaves — though they
+	     never call each other: both ask UI/Stage whose turn the strip is, so
+	     this order is for whoever reads the list, not for the bootstrap. ]]
+	"UI/MarqueeController",
+	"UI/LastLightController",
 	"UI/CrosshairController",
 	"UI/HitmarkerController",
 	"UI/PromptController",
 	"UI/SubtitleController",
 	"UI/OverlayController",
+	--[[ Beacons for a teammate down out of sight, and the SAVED stamp. Beside the
+	     overlay, whose damage-arrow ring its bearings are measured the same way
+	     as, and whose YOU ARE DOWN slot it credits your rescuer in once you are
+	     back up. ]]
+	"UI/LifelineController",
 	"UI/InfectedController",
 	"UI/MapVoteController",
 	-- After the HUD, because it lays itself out around where the hotbar already is.

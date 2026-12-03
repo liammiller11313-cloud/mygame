@@ -62,6 +62,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
 local FreeCursor = require(script.Parent.FreeCursor)
@@ -495,6 +496,17 @@ local function applySetting(key: string, value: any)
 		callController("OverlayController", "setBrightness", value)
 	elseif key == "screenShake" then
 		callController("CameraController", "setShakeEnabled", value == true)
+		--[[ And the interface's own jolts — a panel knocked by a Tank punch, the
+		     results slamming down. A player who turned the camera kick off has
+		     said what they think of the screen moving under them, and a HUD that
+		     kept shaking would be the same complaint in a different place.
+		     Called directly rather than through callController: UiMotion is a
+		     module this file requires, not a controller that might be missing. ]]
+		UiMotion.setShake(value == true)
+	elseif key == "reduceMotion" then
+		--[[ The only writer. Everything that animates reads it back through
+		     UiMotion.isReduced(), so no feature has to know this file exists. ]]
+		UiMotion.setReduced(value == true)
 	elseif key == "damageNumbers" then
 		callController("HitmarkerController", "setDamageNumbersEnabled", value == true)
 	elseif key == "showOrders" then
@@ -1129,6 +1141,34 @@ function SettingsController:init()
 	for _, definition in SettingsConfig.Definitions do
 		values[definition.key] =
 			SettingsConfig.coerce(definition.key, loadSetting(definition.key, definition.default))
+	end
+
+	--[[
+		REDUCE MOTION starts from the player's own Roblox setting.
+
+		Somebody who has told Roblox that motion makes them ill has already
+		answered this question once, and asking them to find it again in a game's
+		options — after the title has flickered at them — is asking too late. So
+		until there is a saved choice HERE, the value comes from GuiService. It is
+		not saved: a player who never touches the row keeps following Roblox's
+		switch from one server to the next, and the first time they do touch it,
+		setValue saves their answer and that is what they get from then on.
+
+		Asked of TeleportService directly rather than through loadSetting, which
+		cannot tell "nothing saved" from "saved false" — and that difference is the
+		whole point. Both reads are pcall'd: the teleport store throws where it is
+		unavailable, and failing to read the platform's switch must never cost the
+		player anything worse than the default. Studio reports false.
+	]]
+	local savedOk, saved =
+		pcall(TeleportService.GetTeleportSetting, TeleportService, SETTING_PREFIX .. "reduceMotion")
+	if not (savedOk and typeof(saved) == "boolean") then
+		local ok, system = pcall(function()
+			return game:GetService("GuiService").ReducedMotionEnabled
+		end)
+		if ok and system == true then
+			values.reduceMotion = true
+		end
 	end
 end
 

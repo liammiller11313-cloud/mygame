@@ -992,9 +992,12 @@ AudioConfig.UI = {
 		no longer load-bearing and the pitch is back to a natural few percent,
 		because the difference is in the recording where it belongs.
 
-		verify_feel still enforces the underlying rule: two cues that SHARE a
-		sample must not share a pitch band. It applies to nothing here today, and
-		it is what would catch a future cue quietly borrowing one of these.
+		The underlying rule still holds: two cues that SHARE a sample must not
+		share a pitch band. It applies here again — the motion pass's stand-ins at
+		the bottom of this table borrow these samples and others — and nothing in
+		the repo checks it (the verify_feel this note used to credit is not here),
+		so every band in that block was checked by hand against every other cue
+		on its sample. Do the same for the next one.
 	]]
 	KillMarker = sound(ID.KillThump, 0.5, 0.96, 1.04, 26, 4),
 
@@ -1014,6 +1017,58 @@ AudioConfig.UI = {
 	MenuHover = sound(ID.MenuHover, 0.18, 0.98, 1.04, 20, 1),
 	MenuConfirm = sound(ID.MenuConfirm, 0.5, 1.0, 1.0, 20, 4),
 	MenuBack = sound(ID.MenuBack, 0.42, 1.0, 1.0, 20, 3),
+
+	--[[
+		── THE MOTION PASS: STAND-INS ──────────────────────────────────────────
+
+		Thirteen cues for the interface's new moments, and not one of them is its
+		own recording yet. Each borrows a sample this bank already has, on a pitch
+		band clear of every other cue that uses the same sample — the rule in the
+		note on KillMarker above. It matters more for these than for most: UiSound
+		keeps ONE Sound per asset, so two UI cues on one sample share an instance,
+		and two bands that overlapped would be the same sound to the ear.
+
+		Each row is in docs/AUDIO_NEEDED.md under "UI motion pass", with the
+		sample it actually wants. Put the real id here when there is one, and the
+		band can go back to a natural few percent once it is not borrowed.
+	]]
+	-- The signature: a tick on each on-edge of a tube strike. Generator.Press is 0.95-1.07.
+	TubeStrike = sound(ID.PanelPress, 0.35, 1.22, 1.30, 20, 2),
+	-- PLAY's release, alongside MenuConfirm.
+	PullChain = sound(ID.PanelPress, 0.5, 0.80, 0.86, 20, 3),
+	--[[ CLEARED, NO ONE DOWN, the results badges, LEVEL and OWNED. In the gap
+	     between the breaking-wood cues (0.70 and below) and the wood impacts
+	     (0.86 and up) — and deliberately not on KillThump. ]]
+	Stamp = sound(ID.ImpactWood, 0.5, 0.74, 0.80, 20, 3),
+	--[[ The results outcome, FADING on the title, the lobby reaching zero. Menus
+	     only, which is what keeps it from ever meeting the in-round KillMarker
+	     (0.96-1.04, laddered up to about 1.31 by THE RUN) in the one instance
+	     UiSound keeps for the sample. ]]
+	Slam = sound(ID.KillThump, 0.55, 0.62, 0.66, 20, 4),
+	--[[ Rolling numbers: the payout, the XP, the cleared tally. UI/UiMotion's
+	     CountUp walks the pitch up this band as the number climbs. ]]
+	CountTick = sound(ID.MenuPage, 0.22, 1.18, 1.42, 20, 1),
+	-- The lobby clock from ten down to four, and heavier for three, two, one.
+	ClockTick = sound(ID.HitmarkerTick, 0.3, 0.70, 0.74, 20, 2),
+	ClockTickFinal = sound(ID.HeadshotTick, 0.45, 0.80, 0.84, 20, 3),
+	-- The LEVEL stamp, above WaveCleared's 1.0 on the same sting.
+	LevelUp = sound(ID.WaveClearedSting, 0.6, 1.12, 1.16, 30, 4),
+	--[[ The boss bar's quarter notches. Between the breaking-metal cue (0.60-0.72)
+	     and the metal impacts (0.88 and up); the 0.66-0.72 band first proposed
+	     for it sat inside the first of those. ]]
+	BossBarCrack = sound(ID.ImpactMetal, 0.5, 0.76, 0.82, 20, 3),
+	--[[ A boss arriving on its card. The gate sample pitched right down, standing
+	     in for a low braam, and the first row in this block worth replacing.
+	     Never BossKillMarker: arriving and dying must not sound alike. ]]
+	BossArrive = sound(ID.GateOpen, 0.6, 0.55, 0.60, 30, 6),
+	--[[ Two radio pips for a teammate going down. Below the radio chatter
+	     (0.9-1.0) and the objective cue (1.0) that share the sample. ]]
+	TeammateDown = sound(ID.ObjectiveChange, 0.45, 0.78, 0.82, 30, 4),
+	--[[ The SAVED stamp, and stepping into the extraction light. Both on the
+	     generator's solved chime (0.99-1.02): one under it, one well above it and
+	     above Wally's chime (1.12-1.20) too. ]]
+	Saved = sound(ID.PanelSolved, 0.5, 0.86, 0.90, 30, 4),
+	InLight = sound(ID.PanelSolved, 0.45, 1.28, 1.32, 30, 3),
 } :: { [string]: SoundDefinition }
 
 export type MusicDefinition = {

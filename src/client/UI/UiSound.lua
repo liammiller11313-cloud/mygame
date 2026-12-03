@@ -63,8 +63,23 @@ end
 	as up to ten HitConfirmed events in one frame and should tick once; a kill
 	landing in the same frame as a hit is a different asset and should still be
 	heard, because those two are the whole point of having separate cues.
+
+	── PITCH, WHEN THE CALLER HAS SOMETHING TO SAY WITH IT ───────────────────────
+	Both extra arguments are optional, and a call that passes neither is exactly
+	the call it always was: a random pitch inside the definition's band.
+
+	  * `pitchAlpha` (0-1) picks a point IN the band instead of a random one. A
+	    rolling number walks its tick from the bottom of the band to the top as it
+	    counts, so the sound climbs with the value.
+	  * `pitchScale` multiplies whatever was picked. THE RUN raises the kill cue
+	    a step per kill this way — and passes pitchAlpha 0.5 with it, because a
+	    random draw across the band would bury steps that small.
+
+	A scaled pitch can leave the band it was given, which is the point of a
+	ladder and the risk of one: AudioConfig's rule that two cues sharing a sample
+	never share a band has to hold for the LADDERED range, not just the row.
 ]]
-function UiSound.play(definition: any)
+function UiSound.play(definition: any, pitchScale: number?, pitchAlpha: number?)
 	if not AudioConfig.isConfigured(definition) then
 		return
 	end
@@ -98,7 +113,14 @@ function UiSound.play(definition: any)
 	     multiplying here too would trim the interface twice and leave the UI
 	     quieter than the world it sits over. ]]
 	sound.Volume = definition.volume
-	sound.PlaybackSpeed = random:NextNumber(definition.pitchMin, definition.pitchMax)
+	local pitch
+	if pitchAlpha ~= nil then
+		local alpha = math.clamp(pitchAlpha, 0, 1)
+		pitch = definition.pitchMin + (definition.pitchMax - definition.pitchMin) * alpha
+	else
+		pitch = random:NextNumber(definition.pitchMin, definition.pitchMax)
+	end
+	sound.PlaybackSpeed = pitch * (pitchScale or 1)
 	--[[ Rewound rather than left to finish. A cue re-triggered past the throttle
 	     is a NEW event and has to sound like one; letting it run on from where it
 	     was is how a rapid confirm turns into a stutter. ]]

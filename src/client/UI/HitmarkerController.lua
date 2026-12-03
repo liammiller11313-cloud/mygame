@@ -21,6 +21,14 @@
 	so a blast lands as a single hard punch. Damage numbers aggregate for the
 	same reason: one "112" reads, ten "11"s do not.
 
+	── THE RUN ─────────────────────────────────────────────────────────────────
+	A run of kills is counted on a rail beside the crosshair — UI/KillRun, which
+	this file builds into its own layer and steps from its own loop. It
+	replaced the "%d KILLS" line that used to sit under the crosshair at 0.62,
+	on top of the interact prompt. Every kill is also a step up the kill cue's
+	pitch, which is why the kill branch of mark() asks KillRun for the pitch
+	before it plays anything.
+
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	Every instance is built once at init and recycled. One RenderStepped, no
 	allocation per hit, no tweens.
@@ -41,6 +49,7 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 
+local KillRun = require(script.Parent.KillRun)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiSound = require(script.Parent.UiSound)
 
@@ -65,10 +74,10 @@ local NUMBER_LIFETIME = 0.85
 local NUMBER_DRIFT = 34 -- pixels travelled upward over that lifetime
 local NUMBER_SPREAD = 26 -- pixels of scatter, so two numbers never sit exactly on each other
 
---[[ The streak count fades over its last stretch rather than blinking off, for
-     the same reason every other transient here does: something that vanishes
-     was never there as far as peripheral vision is concerned. ]]
-local STREAK_FADE = 0.45
+--[[ Where the kill cue sits inside its own pitch band while THE RUN ladders it:
+     the middle. The band's random spread is wider than one step of the ladder,
+     so a random draw would bury the climb. See KillRun's header. ]]
+local LADDER_PITCH_ALPHA = 0.5
 
 local HitmarkerController = {}
 
@@ -88,19 +97,10 @@ local marks: { [string]: any } = {}
 local numbers: { any } = {}
 local numberCursor = 1
 
-local streakLabel: TextLabel
-
 local state = {
 	damageNumbers = true,
 	lastNumber = nil :: any,
 	lastNumberAt = 0,
-	--[[ The run of kills in progress. `count` keeps climbing while kills land
-	     inside KILL.StreakWindow of each other; `until_` is when the run expires
-	     and `hideAt` is when the label goes, which is later — the number is worth
-	     reading for a moment after the run it counted has ended. ]]
-	streak = 0,
-	streakUntil = 0,
-	streakHideAt = 0,
 }
 
 -- ── construction ────────────────────────────────────────────────────────────
@@ -215,26 +215,12 @@ local function build()
 	marks.HeadshotKill.baseDuration = MARK.KillDuration
 	marks.HeadshotKill.duration = MARK.KillDuration
 
-	--[[ The run counter. Centred under the crosshair, where a player already
-	     looks, and clear of the "+$" line the HUD draws just above it. It is a
-	     reward rather than a readout, so it never appears for the first two
-	     kills and never survives a lull — see KILL.StreakMin and StreakWindow. ]]
-	streakLabel = Instance.new("TextLabel")
-	streakLabel.Name = "Streak"
-	streakLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-	streakLabel.Position = UDim2.fromScale(0.5, KILL.StreakY)
-	streakLabel.Size = UDim2.fromOffset(200, TEXT.Heading + 4)
-	streakLabel.BackgroundTransparency = 1
-	streakLabel.BorderSizePixel = 0
-	streakLabel.Font = FONT.Display
-	streakLabel.TextSize = TEXT.Heading
-	streakLabel.TextColor3 = MARK.KillColor
-	streakLabel.TextXAlignment = Enum.TextXAlignment.Center
-	streakLabel.TextStrokeColor3 = COLOR.Background
-	streakLabel.TextStrokeTransparency = 0.35
-	streakLabel.Text = ""
-	streakLabel.Visible = false
-	streakLabel.Parent = root
+	--[[ THE RUN's rail, right of the crosshair at +64 to +120 — clear of the
+	     kill X, the damage arrows and the waypoint ring. It is a reward rather
+	     than a readout, so it never appears for the first two kills and never
+	     survives a lull; see KillRun. Built before the damage numbers, so a
+	     number drifting across it draws on top. ]]
+	KillRun.build(root)
 
 	buildNumbers()
 end
@@ -260,47 +246,6 @@ local function killWeight(kind: string?): number
 		return if definition.isBoss then 1 elseif definition.isSpecial then 0.4 else 0
 	end
 	return 0
-end
-
---[[
-	Extends the run, and returns whether it is worth showing.
-
-	The window is measured from the LAST kill rather than the first, so a run is
-	a run for as long as the player keeps killing and ends the moment they stop.
-	Counting from the first would cap every streak at StreakWindow seconds no
-	matter how well it was going, which is exactly backwards.
-]]
-local function bumpStreak(now: number)
-	if now > state.streakUntil then
-		state.streak = 0
-	end
-	state.streak += 1
-	state.streakUntil = now + KILL.StreakWindow
-	if state.streak < KILL.StreakMin then
-		return
-	end
-
-	state.streakHideAt = state.streakUntil + KILL.StreakHold
-	streakLabel.Text = string.format("%d KILLS", state.streak)
-	streakLabel.TextTransparency = 0
-	streakLabel.TextStrokeTransparency = 0.35
-	streakLabel.Visible = true
-end
-
-local function stepStreak(now: number)
-	if not streakLabel.Visible then
-		return
-	end
-	local remaining = state.streakHideAt - now
-	if remaining <= 0 then
-		streakLabel.Visible = false
-		return
-	end
-	if remaining < STREAK_FADE then
-		local alpha = 1 - remaining / STREAK_FADE
-		streakLabel.TextTransparency = alpha
-		streakLabel.TextStrokeTransparency = 0.35 + alpha * 0.65
-	end
 end
 
 -- ── audio ───────────────────────────────────────────────────────────────────
@@ -387,7 +332,7 @@ local function pushNumber(damage: number, position: Vector3?)
 end
 
 local function update(dt: number)
-	stepStreak(os.clock())
+	KillRun.step(dt, os.clock())
 
 	for _, mark in marks do
 		if mark.elapsed < mark.duration then
@@ -445,7 +390,10 @@ function HitmarkerController:mark(
 		     branch for hits that DID NOT kill — so the one outcome worth marking
 		     most was the one outcome with no mark of its own. ]]
 		punch(if isHeadshot then marks.HeadshotKill else marks.Kill, weight)
-		bumpStreak(os.clock())
+		--[[ THE RUN. Every kill extends it (or starts a new one), and every kill
+		     in it is one step up the kill cue's pitch — the first two included,
+		     so the run is heard climbing before its rail appears on the third. ]]
+		local pitch = KillRun.onKill(os.clock())
 		--[[ A kill sounds like a kill. It used to sound exactly like a hit, which
 		     meant the single most important fact in the game — did that thing die
 		     — had to be READ off the crosshair, and in a horde the crosshair is
@@ -454,13 +402,21 @@ function HitmarkerController:mark(
 		--[[ And it sounds like one. The boss cue still outranks everything — a Tank
 		     going down is the loudest thing in a round however it died — but below
 		     that a headshot kill gets the headshot cue rather than the plain one,
-		     which is the sound the player has been trained to want. ]]
-		UiSound.play(
-			if weight >= 1
-				then AudioConfig.UI.BossKillMarker
-				elseif isHeadshot then AudioConfig.UI.HeadshotMarker
-				else AudioConfig.UI.KillMarker
-		)
+		     which is the sound the player has been trained to want.
+
+		     The boss cue is the one kill sound the ladder leaves alone. It is a
+		     sting rather than a tick, it lands once a fight rather than three
+		     hundred times a round, and a Tank's death pitched up because the
+		     player happened to be mid-run would sound like a smaller thing. ]]
+		if weight >= 1 then
+			UiSound.play(AudioConfig.UI.BossKillMarker)
+		else
+			UiSound.play(
+				if isHeadshot then AudioConfig.UI.HeadshotMarker else AudioConfig.UI.KillMarker,
+				pitch,
+				LADDER_PITCH_ALPHA
+			)
+		end
 		--[[ And the camera. A Common kill is deliberately zero trauma — they die
 		     three hundred times a round and anything that moves the screen for
 		     them is motion sickness by wave four. ]]
@@ -493,6 +449,20 @@ end
 
 function HitmarkerController:areDamageNumbersEnabled(): boolean
 	return state.damageNumbers
+end
+
+--[[ OverlayController's takeover cards (its cinematic broadcast). The kill run
+     goes at once rather than fading — a count still on screen under YOU HELD
+     OUT is a count nobody is reading — and the run is forgotten with it, so
+     the next kill starts at the bottom of the ladder. Then the whole layer
+     goes, marks and damage numbers included, for as long as the card is up. ]]
+function HitmarkerController:setCinematic(value: boolean)
+	if value then
+		KillRun.flush()
+	end
+	if gui then
+		gui.Enabled = not value
+	end
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
@@ -556,6 +526,13 @@ function HitmarkerController:start()
 				end
 			end
 		end
+	end)
+
+	--[[ A round that ends mid-run takes the run with it, at once. The results
+	     are about to take the middle of the screen, and the next round must not
+	     open on the last one's count, or on its pitch. ]]
+	trove:connect(Remotes.Event.RoundEnded.OnClientEvent, function()
+		KillRun.flush()
 	end)
 
 	trove:connect(RunService.RenderStepped, update)

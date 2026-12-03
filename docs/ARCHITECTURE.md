@@ -428,7 +428,7 @@ Same Registry pattern, same lifecycle.
 | `Effects/CameraController.lua` | `"CameraController"` | FOV, aim transition, shake, recoil, hit-stop |
 | `UI/HudController.lua` | `"HudController"` | survivor panels, ammo, item slots, objective |
 | `UI/CrosshairController.lua` | `"CrosshairController"` | spread-driven crosshair |
-| `UI/HitmarkerController.lua` | `"HitmarkerController"` | hit / headshot / kill marks + damage numbers |
+| `UI/HitmarkerController.lua` | `"HitmarkerController"` | hit / headshot / kill marks + damage numbers; builds and steps THE RUN rail (`UI/KillRun.lua`) |
 | `UI/PromptController.lua` | `"PromptController"` | interact prompts and hold progress |
 | `UI/SubtitleController.lua` | `"SubtitleController"` | callouts and captions |
 | `UI/OverlayController.lua` | `"OverlayController"` | vignette, incap/death screens, chapter cards, bile |
@@ -711,6 +711,11 @@ is not warned about — it means a grey cylinder, not a throw that does not happ
 | `UI/ImageCheck.lua` | *(none — a helper)* | fetches every image id once and warns by name when one will not draw |
 | `UI/TouchController.lua` | `"TouchController"` | the on-screen pad, only under the touch scheme |
 | `UI/SettingsController.lua` | `"SettingsController"` | every player preference, and the panel that edits them |
+| `UI/UiMotion.lua` | *(none — a helper)* | the motion toolkit every animated piece of UI is built on; see `docs/UI_MOTION.md` |
+| `UI/Stage.lua` | *(none — a helper)* | WHEN a transient moment may take the middle of the screen or the top strip; see `docs/UI_MOTION.md` |
+| `UI/MarqueeController.lua` | `"MarqueeController"` | the boss card: the name, tier and counter of a boss as it arrives |
+| `UI/LastLightController.lua` | `"LastLightController"` | a stub until LAST LIGHT: the finale's IN THE LIGHT box |
+| `UI/LifelineController.lua` | `"LifelineController"` | a stub until LIFELINE: beacons for a teammate down out of sight |
 | `Effects/DebrisController.lua` | `"DebrisController"` | the flying pieces of broken glass, wood, stone and metal; bullet chips off hard walls |
 
 ### The pieces of a broken thing

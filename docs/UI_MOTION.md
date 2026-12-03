@@ -1,0 +1,289 @@
+# Motion
+
+The interface used to arrive in a single frame. Now it moves — and it moves one
+way, from one place. This is the guide for whoever adds the next moving thing:
+the one gesture everything shares, the two modules everything is built on, the
+queue that decides who gets the middle of the screen, the setting that turns it
+all down, and the map of where each moment is allowed to draw.
+
+| Where | What |
+|---|---|
+| `src/client/UI/UiMotion.lua` | the toolkit: the strike, easing, `Punch`, `CountUp`, `Shake`, `Trail`, `Sweep`, small helpers |
+| `src/client/UI/Stage.lua` | the queue for the middle of the screen |
+| `src/client/UI/WaveFx.lua`, `WaveTubes.lua` | TAPE SLAM, CLEAR STAMP and the fifteen tubes — stepped by WaveController |
+| `src/client/UI/BossBreak.lua` | the boss bar's chips and shatter — stepped by BossBarController |
+| `src/client/UI/KillRun.lua` | THE RUN's rail beside the crosshair — stepped by HitmarkerController |
+| `src/client/UI/MarqueeController.lua` | the boss card |
+| `src/client/UI/ResultsReveal.lua` | THE DEBRIEF: the results poster's beats, light, badges and phone layout — stepped by MainMenuController |
+| `src/client/UI/LevelStamp.lua` | LEVEL UP's stamp — stepped by AwardController |
+| `src/client/UI/LastLightController.lua`, `LifelineController.lua` | stubs until LAST LIGHT and LIFELINE fill them in |
+| `UITheme.Feel` … `UITheme.ShopFx` | every number, one table per feature |
+| `AudioConfig.UI`, "THE MOTION PASS: STAND-INS" | the thirteen new cues |
+| `docs/AUDIO_NEEDED.md`, "UI motion pass" | the real samples those cues want |
+
+## The signature: everything that switches on strikes
+
+The game is called Fading Light, and its title already has a motion: a
+fluorescent tube that will not quite catch. So anything that switches on does
+exactly that — **on .04, off .05, on .03, off .06, on** — with a dry
+`UI.TubeStrike` tick on each on-edge. The wave pips are a row of tubes and a
+cleared wave's spark lights the next one; the boss bar strikes on; the wave-15
+lockup is the menu's FADING / LIGHT logo; the title powers up with two flicks;
+the results poster is lit from above and the light dies on a wipe; the winning
+map's art lights up.
+
+Which pattern an element gets is a rule, not taste:
+
+| Pattern | For | Why |
+|---|---|---|
+| `Feel.StrikeFast` `{.04, .05, .03, .06}` | under 200 reference px in **both** directions: a pip, a bar's stroke, a short label | three on-edges in 0.18 s — reads as a tube catching |
+| `Feel.StrikeSafe` `{.12, .20, .14, .26}` | anything larger | on-edges at least 0.32 s apart: never more than three flashes a second, which is the photosensitivity line for a large area |
+
+A light that **dies** plays the same pattern backwards with `out = true`: lit,
+gutters through the pattern in reverse, dark. Under Reduce Motion a strike is a
+plain fade of `Feel.ReducedFade` (0.2 s) and makes no tick.
+
+```lua
+local FEEL = UITheme.Feel
+local UI = AudioConfig.UI
+
+-- when the strike starts
+strike.t, strike.heard = 0, 0
+
+-- every frame, from the loop you already have
+strike.t += dt
+local lit, done = UiMotion.strikeAt(strike.t, FEEL.StrikeFast)
+local want = 1 - lit -- map `lit` onto whatever this light is: 1 - lit, or lerp to 0.88
+if fill.BackgroundTransparency ~= want then
+	fill.BackgroundTransparency = want
+end
+strike.heard = UiMotion.strikeTicks(strike.t, FEEL.StrikeFast, UI.TubeStrike, strike.heard)
+```
+
+Everything else stays in the house style: stencil stamps, hazard tape, square
+frames, three colours, red only for danger, no images. There are no glints on
+titles anywhere; the one shine the game allows is `Sweep`, on a survivor bar.
+
+## The toolkit — `UiMotion`
+
+Pure. It owns no ScreenGui, no RenderStepped and no tween: build what you need
+at init and step it from the one frame loop your controller already has. Nothing
+allocates after construction, nothing writes while it is not moving, and a moving
+thing writes a property only when its value changed.
+
+**Switches** (written only by `SettingsController.applySetting`)
+
+| Export | Does |
+|---|---|
+| `setReduced(on)` / `isReduced(): boolean` | REDUCE MOTION |
+| `setShake(on)` | the SCREEN SHAKE setting, which now reaches the UI as well as the camera |
+| `shakeAllowed(): boolean` | screen shake on **and** Reduce Motion off — the test for any UI jolt |
+
+**Curves and time**
+
+| Export | Does |
+|---|---|
+| `ease.linear / outQuad / inQuad / inOutQuad / outCubic (t)` | 0→1 over 0→1, exact at both ends |
+| `ease.outBack(t, s?)` | overshoots once; `s` defaults to 1.70158 (about 10 %) |
+| `alpha(elapsed, duration): number` | `clamp(elapsed / duration, 0, 1)`; a duration ≤ 0 is already over (1) |
+| `lerp(from, to, t): number` | the one line every beat needs |
+| `stagger(index, gap, start = 0): number` | when the index-th item of a cascade starts: `start + (index − 1) · gap` |
+
+**The strike**
+
+| Export | Does |
+|---|---|
+| `strikeLength(pattern): number` | the pattern's total. Not changed by Reduce Motion — wait for `done` instead |
+| `strikeAt(t, pattern, out?): (lit, done)` | `lit` 1/0 (a fraction under Reduce Motion); `out` runs it backwards and ends dark |
+| `strikeEdges(pattern): {number}` | start of each on-segment incl. the final one: `{0, .09, .18}` for StrikeFast. Frozen, cached; `{}` under Reduce Motion |
+| `strikeTicks(t, pattern, cue, heard): number` | plays `cue` once per edge reached; keep the returned count and pass it back next frame |
+
+**Objects** — `X.new(...)` at build time, `x:step(dt)` every frame
+
+| Export | Does |
+|---|---|
+| `Punch.new(uiScale, rest = 1)` | a scale pop. Writes `rest` at once and is then the only writer of that UIScale |
+| `  :kick(peak, seconds = Feel.PunchTime)` | Scale jumps to `rest · peak`, decays to rest on outQuad; a kick during a kick restarts from the new peak. Nothing under Reduce Motion |
+| `  :setRest(rest)` / `:settle()` / `:step(dt) → moving` | move the rest (written at once when idle); jump to rest; advance |
+| `CountUp.new(label, format, {tick?, tickRate = Feel.TickRate, ease = outQuad})` | a rolling number. `format` is a `string.format` pattern **or a function** of the whole number — use a function for thousands separators or RichText |
+| `  :run(from, to, seconds)` | rolls, writing `from` at once. Under Reduce Motion, or with `seconds ≤ 0`, it is `finish()` |
+| `  :retarget(to)` | a new destination mid-roll, keeping the clock; when idle, just shows `to` |
+| `  :finish()` / `:step(dt) → running` / `:isRunning()` / `:value()` | final text with no tick (skip, cinematic); advance; state; the unrounded current value, for a bar on the same clock |
+| | Text is written only when `floor(value)` changes; each write ticks `tick` at most `tickRate` a second with `pitchAlpha` = progress, so the pitch climbs as the number does |
+| `Shake.new()` | a jolt in reference px. Returns an offset; **you** add it to a base position you store. Nothing unless `shakeAllowed()` |
+| `  :kick(px, seconds)` | `px · (1 − a) · sin(2π · Feel.ShakeCycles · a)` — starts and ends on the base |
+| `  :kickPattern(offsets, seconds)` | straight lines through keyframes such as `BarFx.DownJolt {6, −5, 3, −2, 0}`, starting on the first; a trailing 0 is implied |
+| `  :step(dt) → offset` / `:settle()` | 0 whenever idle, and from the frame shake is switched off |
+| `Trail.new(delay, chase)` | the damage chunk: where a bar was `delay` seconds ago. Ignores Reduce Motion — it is information |
+| `  :push(now, value)` / `:snap(value)` | every change (repeats ignored; a rise snaps up); reset with no history |
+| `  :step(dt, now) → value` / `:value()` | holds for `delay`, then chases at `chase`/s (the HUD's own exponential chase); never below the bar |
+| `Sweep.new(parent, color, zIndex?)` | the one shine: a hidden full-size Frame with a five-keypoint UIGradient band. Draws over the parent's children unless `zIndex` says otherwise. Only BarFx uses it |
+| `  :play(seconds)` / `:step(dt) → playing` / `:stop()` | Offset.X −1 → +1, then hidden. Nothing under Reduce Motion |
+
+**Text and springs**
+
+| Export | Does |
+|---|---|
+| `typeOn(label, elapsed, rate, length?) → done` | a typewriter on `MaxVisibleGraphemes`: `floor(elapsed · rate)` characters of the rendered text, then −1. The whole line at once under Reduce Motion |
+| `spring(initial, speed?, damping?)` | a `Shared/Util/Spring`; set its `.target` |
+| `springStep(spring, dt) → position` | advances it; under Reduce Motion it is put on its target with no travel |
+
+## Stage — who gets the middle of the screen
+
+Five moments now want the same few hundred pixels, owned by five controllers that
+cannot see each other. Stage decides **when** each may take a band; TopStack
+still decides **where** things go. It has no loop: every call settles the queue
+against `os.clock()` first, and owners poll it every frame.
+
+**Lanes.** `"Focus"` is the band at 0.30 of the height — the wave posters, the
+cleared card, the Last Light lockup, the countdown, the IN THE LIGHT box. `"Top"`
+is the TopStack strip the boss card claims. **Below 620 reference px
+(`Moment.CompactHeight`) Top is Focus**: on a 520-px phone the poster spans
+106–206 and the strip 112–215, so they are the same pixels and must take turns.
+
+**Priorities** (`UITheme.Moment.Priority`): **LastLight 5 > Wave 4 > Boss 3.** The
+countdown is not a ticket: it *occupies* Focus, with no priority and no end.
+
+**The rules**
+
+1. A request with `cut` goes at once unless something of equal or higher priority
+   is going on its lane. When it goes, every lower-priority ticket on its lane,
+   and every ticket whose `waitFor` names its lane, is **cut**.
+2. Without `cut`, a request waits while its lane, or any `waitFor` lane, has a
+   ticket going, and while its own lane has an occupant. When a lane frees, the
+   highest priority waiter goes first, then the oldest. **Top moments always wait
+   for Focus** — Stage adds it to `waitFor` if the request did not.
+3. A waiter older than `maxWait` (default 0) is **dropped**.
+4. A going ticket ends itself at start + seconds + `Moment.Grace` (1 s), so an
+   owner that errors cannot wedge a lane.
+5. Occupants never block a cutter, or a request that is only waiting *for* their
+   lane.
+
+| API | Does |
+|---|---|
+| `request(lane, priority, seconds, {maxWait = 0, cut = false, waitFor = {}}) → ticket` | asks; may already be `"go"` (or `"drop"`) on return |
+| `state(ticket) → "wait" \| "go" \| "cut" \| "drop" \| "done"` | cheap; poll it every frame. Unknown or nil tickets are `"done"` |
+| `extend(ticket, seconds)` | adds `seconds` to a waiting or going ticket, moving its automatic end |
+| `release(ticket)` | gives the lane back; the next waiter goes on this call. Harmless twice |
+| `occupy(lane, key, on)` | a persistent occupant (the countdown) |
+| `busy(lane) → boolean` | a ticket going on it, or an occupant |
+| `pending(lane) → boolean` | a ticket still *waiting* for it — a moment on its way that `busy` cannot see yet |
+| `isCompact() → boolean` | `ViewportSize.Y / ScaleLayer.getFactor() < 620`; false before the camera has a size |
+| `clear()` | every live ticket is cut and every occupant removed — for a cinematic. Re-occupy afterwards if yours is still showing |
+
+What an owner does with each answer: **wait** — draw nothing yet. **go** — play
+the moment. **cut** — fade it out within `Motion.FastOut` and release.
+**drop** — never show it. **done** while you think you are showing — Stage took
+the lane back after Grace; hide.
+
+The users, as the lanes are wiring them:
+
+| Who | Asks for |
+|---|---|
+| WaveController (lockup — LAST LIGHT, not built yet) | `"Focus"`, LastLight, 2.5 s, `cut` |
+| WaveController, through UI/WaveFx (wave start / cleared) | `"Focus"`, Wave, `WaveFx.StartTotal` / hold + `Motion.FastOut`, `cut`; the countdown `occupy`s Focus |
+| MarqueeController (boss card) | `"Top"`, Boss, `Hold` (+ `RareExtra` for a Harbinger, or `PackHold` for a re-card) + 0.4, `waitFor = {"Focus"}`, `maxWait = Marquee.MaxWait`; `extend` when a late ×N lands |
+| BossBarController | `busy("Top")` and `pending("Top")` — it claims its slot dark, waits at least 0.1 s (so a card requested a few frames after the bar still holds it) and at most `UITheme.BossBreak.IntroMaxWait` (2.5 s), and strikes on as the card leaves. A card still queued behind a poster holds it dark too. The two never call each other |
+
+A desktop boss card does not wait for the countdown: rule 5 — the countdown
+is an occupant of Focus, and the card only waits *for* Focus. On a phone, where
+Top is Focus, it does.
+
+The cap is the one gap left in the hand-over. A card that waits out a poster
+and then plays its own 1.6 s can outlast the bar's 2.5 s, and the bar then
+strikes on underneath the card rather than as it leaves. It cannot be seen —
+the band covers the bar — but its ticks can be heard. LAST LIGHT's lockup
+(2.5 s, then the card) will make that the finale's normal case, so that item
+owns lengthening the cap while a card is pending.
+
+## Reduce Motion
+
+`SettingsConfig` defines `reduceMotion` (GRAPHICS, right after SCREEN SHAKE,
+default off), so the settings panel draws the row with no panel code.
+
+```
+SettingsController:init      values.reduceMotion = saved boolean, or else
+                             GuiService.ReducedMotionEnabled (pcall'd, not saved)
+SettingsController:start  →  applySetting("reduceMotion", v)  →  UiMotion.setReduced(v)
+                             applySetting("screenShake", v)   →  CameraController:setShakeEnabled(v)
+                                                                  UiMotion.setShake(v)
+every effect              →  UiMotion.isReduced() / UiMotion.shakeAllowed()
+```
+
+It follows the player's Roblox setting until they touch the row; from then on
+their choice is saved (teleport settings, like every other preference) and
+wins. No feature reads SettingsController for this.
+
+| Under Reduce Motion | becomes |
+|---|---|
+| strikes | a 0.2 s fade, no ticks |
+| punches, slides, springs, sweeps, shakes, jolts, camera trauma | nothing (springs arrive at their target) |
+| count-ups | their final value, silently |
+| typewriters | the whole line |
+| the menu backdrop's stutter and brown-outs | stopped (`MenuBackdrop:setSteady`, which the menus lane adds) |
+
+**Information is never removed.** Fills, colours, numbers, chunks, fuses and the
+cues that carry meaning all stay. A UI jolt additionally needs SCREEN SHAKE on:
+it is the same complaint as a camera kick, answered by the same switch.
+
+## The screen contract
+
+Reference px, desktop 900 tall, phone about 520.
+
+| Moment | Where |
+|---|---|
+| Wave block | 22–106 |
+| TopStack: boss bar, objective, event | 112–215 |
+| Boss card (Top) | the band at `TopStack.top("Boss")`, 72 tall (56 compact), layer 13 |
+| Focus moments | 0.30: wave posters, cleared card, Last Light lockup (slab ≤ 140, about 92 on a 520 phone), countdown, IN THE LIGHT box |
+| Notice | bottom-anchored at 0.42, unchanged |
+| Crosshair / kill diamond | ±53 at full spread / ±59 |
+| THE RUN rail | +64 to +120 right of centre, ±35 vertically, layer 16 — clear of the rings |
+| Rings | damage 130; waypoint 156 (caption 182); Lifeline beacons 206 on layer 7, off-screen teammates only |
+| Personal lines | "+$" 0.565 (outside a run only); SAVED BY credit 0.58; SAVED stamp 0.63. The old 0.62 streak label is gone, and with it the streak/prompt collision |
+| Panels, hotbar, ammo, wallet, boss bar | animate only inside their own rectangles; boss-kill shards stay within 60 px under the bar |
+
+Personal stamps never queue: the newest replaces the current one. The menus run
+on the results clock — reveal beats, then badges, then the award card
+(`MainMenuController:awardDelay`), then the vote at 8 s.
+
+Layers added to `UITheme.DisplayOrder`:
+
+| Order | Layer |
+|---|---|
+| 7 | **Lifeline** — beacons and SAVED stamps, under the HUD and the poster |
+| 9 | **LightBeam** — the Last Light beam, light on the scene rather than a readout |
+| 10 / 11 / 12 | Hud / wave poster (Hud + 1) / touch pad (Hud + 2) |
+| 13 | **Marquee** — the boss card |
+| 14 | **LastLight** — IN THE LIGHT brackets and team row |
+| 15 / 16 | Crosshair / Hitmarker (THE RUN rail) |
+
+## Sounds
+
+Thirteen cues, all stand-ins on samples the bank already has, each on a pitch
+band clear of every other cue on that sample: **TubeStrike, PullChain, Stamp,
+Slam, CountTick, ClockTick, ClockTickFinal, LevelUp, BossBarCrack, BossArrive,
+TeammateDown, Saved, InLight.** `UiSound.play(definition, pitchScale?,
+pitchAlpha?)` takes two optional pitch arguments: `pitchAlpha` picks a point in
+the band (CountUp climbs it), `pitchScale` multiplies the result (THE RUN's kill
+ladder). Omit both and it is the call it always was. A laddered pitch has to stay
+clear of every other band on its sample too; nothing checks this automatically.
+
+## Before you add an effect
+
+- Read theme tables through a top-level alias — `local RUN = UITheme.KillRun` —
+  so audit check 3b checks every key you read. No literal colours, and no new
+  ones: Color, Stripe, the Hitmarker golds and the survivor colours are the set.
+- New features go in **new modules**. MainMenuController and HudController are
+  near Luau's local limit; the audit warns at 165 and fails at 185.
+- A new ScreenGui sets `ResetOnSpawn = false` and `IgnoreGuiInset = true`, takes
+  its DisplayOrder from UITheme, draws inside a ScaleLayer, and is never `Active`
+  across the full screen.
+- One RenderStepped per controller. Pools are built at init; nothing is created
+  per kill, hit or event. Write a property only when its value changes.
+- Every effect has a Reduce Motion branch through `UiMotion.isReduced()`, and any
+  jolt goes through `UiMotion.Shake` (or checks `shakeAllowed()`).
+- Common kills stay flat. Escalate only for what earned it.
+- Text never renders below 9 real px: `TextSize.Tiny` at the 0.75 floor.
+- Optional controllers are called through a guard, or the file's
+  `callController` — and audit check 36 fails a call to a method nobody wrote.

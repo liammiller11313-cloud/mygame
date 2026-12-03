@@ -77,6 +77,7 @@ local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local Glyph = require(script.Parent.Glyph)
+local KillRun = require(script.Parent.KillRun)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TopStack = require(script.Parent.TopStack)
 local UiSound = require(script.Parent.UiSound)
@@ -213,6 +214,11 @@ local NOTICE_FADE = 0.5
 	the noisiest thing in the game; ProfileController subtracts two attribute
 	values instead. That also means this covers the round bonus, and anything
 	else the server ever pays, without either of them knowing it exists.
+
+	Not while a kill run is live. Then the run's rail beside the crosshair
+	collects the money as one running total instead (KillRun.absorbEarned), and
+	a popup per kill climbing out of the middle of the screen would only be the
+	same number said twice. Outside a run this is exactly what it always was.
 ]]
 local EARN_Y = 0.565
 local EARN_SECONDS = 1.1
@@ -2158,11 +2164,16 @@ function HudController:start()
 	trove:connect(root:GetPropertyChangedSignal("AbsoluteSize"), layoutHotbar)
 	layoutHotbar()
 
-	--[[ Money, from the balance moving rather than from a remote. See EARN_Y. ]]
+	--[[ Money, from the balance moving rather than from a remote. See EARN_Y.
+	     A live kill run takes the popup's job (it answers true when it did),
+	     and the corner total is refreshed either way: the wallet always shows
+	     the real balance, with nothing held back and nothing in flight. ]]
 	local store = Registry.find("ProfileController")
 	if store and store.earned then
 		trove:add(store.earned:connect(function(amount: number)
-			showEarned(amount)
+			if not KillRun.absorbEarned(amount) then
+				showEarned(amount)
+			end
 			refreshWallet(true)
 		end))
 	end

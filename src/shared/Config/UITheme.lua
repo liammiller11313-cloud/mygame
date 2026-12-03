@@ -653,8 +653,10 @@ UITheme.KillFeedback = table.freeze({
 	--[[ Below this the count is not worth saying. Two kills is Tuesday; the
 	     number should only appear when something is actually going well. ]]
 	StreakMin = 3,
-	StreakHold = 1.4, -- how long the count lingers after the run ends
-	StreakY = 0.62, -- screen fraction, clear below the "+$" line at HudController.EARN_Y
+	--[[ StreakHold and StreakY went with the old streak label at 0.62. THE RUN
+	     (UI/KillRun.lua) draws the count on a rail beside the crosshair now: it
+	     still reads the two above, and everything else about the rail is
+	     UITheme.KillRun. ]]
 })
 
 -- ── Damage feedback ─────────────────────────────────────────────────────────
@@ -777,6 +779,730 @@ UITheme.Motion = table.freeze({
 	EasingDirection = Enum.EasingDirection.Out,
 })
 
+--[[
+	── THE MOTION PASS ─────────────────────────────────────────────────────────
+
+	Everything from Feel down to ShopFx is one piece of work and is kept together
+	so it reads as one: the interface learning to MOVE, after a long time of
+	arriving in a single frame. docs/UI_MOTION.md is the map; this is the dial
+	board, and UI/UiMotion and UI/Stage are the machinery every table below is
+	read through.
+
+	One rule holds it together. Anything that switches on in this game STRIKES,
+	like a failing fluorescent tube — on, off, on, off, on — because the game is
+	called Fading Light and that is the one motion its title already makes. The
+	wave pips are tubes, the boss bar strikes on, the finale lockup is the menu's
+	logo, the results poster is lit from above. Every other number here is a
+	supporting part to that one gesture: how far a stamp drops, how long a count
+	rolls, how hard a panel jolts.
+
+	Units throughout: reference pixels (see Scale below), seconds, and
+	TRANSPARENCY for anything that reads as an alpha — so the bigger number is the
+	fainter one, as it is everywhere else in this file.
+
+	Not one new colour. Every tint these effects use is a token that already
+	exists above — Color, Stripe, Hitmarker's kill golds, the survivor colours —
+	and red still means only one thing. A tuning number a single feature needs
+	and nobody else reads stays a local in that feature's own module; what is
+	here is what more than one file, or a designer, has reason to find.
+]]
+
+--[[
+	The signature, and the handful of numbers every effect shares. Read by
+	UI/UiMotion, which is where they are played.
+
+	A strike is a list of on/off durations that ends ON for good. Both patterns
+	below are the same gesture at two speeds, and which one an element gets is
+	not taste: StrikeFast is for things under 200 reference pixels in both
+	directions — a pip, a bar's stroke, a short label — and StrikeSafe is for
+	anything larger. A large area that flashes more than three times a second is
+	a photosensitivity hazard, and StrikeSafe cannot, whatever it is drawn on.
+
+	Under REDUCE MOTION a strike becomes one plain fade of ReducedFade, and the
+	punches, shakes and sweeps that use the rest of this table do nothing.
+]]
+UITheme.Feel = table.freeze({
+	-- on .04, off .05, on .03, off .06, on: three on-edges in 0.18 s.
+	StrikeFast = table.freeze({ 0.04, 0.05, 0.03, 0.06 }),
+	-- The same, slowed so the on-edges land 0.32 s and 0.40 s apart.
+	StrikeSafe = table.freeze({ 0.12, 0.20, 0.14, 0.26 }),
+	ReducedFade = 0.2,
+	--[[ A rolling number's tick, at most this many a second. Above about
+	     fifteen a run of ticks smears into a buzz, and the count stops
+	     sounding like counting. ]]
+	TickRate = 12,
+	PunchTime = 0.14,
+	-- How many swings a UI jolt makes before it settles on its base.
+	ShakeCycles = 2.5,
+	--[[ The one shine the game allows, on a survivor panel's bar (BarFx):
+	     half-width of the bright band, and its transparency at the centre.
+	     There are no glints on titles anywhere. ]]
+	SweepBand = 0.10,
+	SweepPeak = 0.25,
+})
+
+--[[
+	UI/Stage's rules for who gets the middle of the screen, and when.
+
+	Two bands are contended. Focus is the band at 0.30 of the height: the wave
+	posters, the cleared card, the Last Light lockup, the countdown and the IN
+	THE LIGHT box. Top is the TopStack strip the boss card claims. On a phone
+	those are the same pixels — at 520 tall the poster spans 106-206 and the
+	strip 112-215 — so below CompactHeight Stage folds Top into Focus rather than
+	let two moments draw over each other. 620 is the same line the main menu
+	switches to its phone layout on (MainMenuLayout's COMPACT_HEIGHT).
+
+	Priority: a higher number cuts a lower one; equal or lower waits its turn.
+	Grace is how long past its own length a moment may hold a band before Stage
+	takes it back regardless, so an owner that errors before it releases cannot
+	wedge the middle of the screen for the rest of the round.
+]]
+UITheme.Moment = table.freeze({
+	CompactHeight = 620,
+	Priority = table.freeze({ LastLight = 5, Wave = 4, Boss = 3 }),
+	Grace = 1.0,
+})
+
+--[[
+	THE RUN: the kill count that rides beside the crosshair while a streak is
+	alive. Read by UI/KillRun.
+
+	Geometry first, because everything else has to fit inside it. The rail runs
+	from RailOffset to RailOffset + RailWidth right of centre — 64 to 120 — which
+	clears the crosshair at full spread (53), the kill diamond (59), the damage
+	arrows from 124 and the waypoint ring at 156. KillFeedback.StreakWindow and
+	StreakMin still decide what a streak IS; this table only decides how one
+	looks and sounds.
+
+	Commons stay flat here too. A run is a number getting bigger and a tick
+	getting higher — never a word, never a shake, never the headshot gold.
+]]
+UITheme.KillRun = table.freeze({
+	RailOffset = 64,
+	RailWidth = 56,
+	SlideFrom = 84,
+	SlideTime = 0.08,
+	FirstPunch = 1.5,
+	StepPunch = 1.3,
+	MultiPunch = 1.6,
+	TierPunch = 1.6,
+	PunchTime = 0.10,
+	TierPunchTime = 0.16,
+	MultiWindow = 0.25,
+	MultiMin = 3,
+	Tiers = table.freeze({ 10, 25, 50 }),
+	FuseHeight = 3,
+	FuseWarn = 0.6,
+	--[[ The kill cue's ladder: up PitchStep a kill, capped at PitchCap, with
+	     PitchJitter either side so a long run does not read as a scale being
+	     played. Clear of every other cue on the same samples — see
+	     AudioConfig.UI. ]]
+	PitchStep = 0.025,
+	PitchCap = 1.30,
+	PitchJitter = 0.01,
+	MoneyPunch = 1.2,
+	MoneyPunchTime = 0.08,
+	EndPunch = 1.3,
+	FadeDelay = 0.25,
+	FadeTime = 0.30,
+})
+
+--[[
+	CRIT & CONFIRM: the kill diamond, the struck-through kill tag, and the one
+	stacked damage number a boss gets. Read by UI/KillConfirm and
+	HitmarkerController.
+
+	RingTo is 84 for a reason that is not about looks: the diamond is a square
+	turned 45 degrees, so at 84 its half-diagonal is 59 pixels and it ends inside
+	THE RUN's rail at 64. RailClear and RailBand keep the kill tag out of that
+	rail the same way. None of it fires for a Common — KillFeedback.Weight is
+	what decides which kills have earned it.
+]]
+UITheme.KillConfirm = table.freeze({
+	RingFrom = 28,
+	RingTo = 84,
+	RingTime = 0.20,
+	RingStroke = 2,
+	Pool = 3,
+	TagHold = 0.5,
+	TagRise = 10,
+	TagFade = 0.25,
+	StrikeDelay = 0.04,
+	StrikeTime = 0.08,
+	StrikeThickness = 2,
+	RailClear = 60,
+	RailBand = 40,
+	HeavyPop = 1.4,
+	HeavyPopTime = 0.06,
+	BossStackWindow = 0.6,
+	BossStackChase = 20,
+	BossPunch = 1.15,
+	BossPunchTime = 0.05,
+})
+
+--[[
+	BREAK THE TANK: the boss bar's damage trail, its quarter notches, the enrage
+	jolt, the shatter on the kill, and the strike-on intro. Read by UI/BossBreak
+	and BossBarController.
+
+	The shard counts come in pairs because a phone gets the smaller one
+	(Device.pick), and ShardPool is the ceiling on shard Frames that exist at
+	all — enough for an enrage crack and a kill landing together, and not one
+	more. Only the 25% notch jolts the bar, and only with screen shake on.
+]]
+UITheme.BossBreak = table.freeze({
+	TrailDelay = 0.5,
+	TrailChase = 12,
+	TrailAlpha = 0.45,
+	TrailFlashGap = 0.35,
+	TrailFlashTime = 0.06,
+	EdgeWidth = 2,
+	EdgeProud = 3,
+	EdgeDecay = 8,
+	EdgeRange = 12,
+	Notches = table.freeze({ 0.75, 0.5, 0.25 }),
+	NotchFlash = 0.10,
+	CrackShards = 6,
+	CrackShardsMobile = 4,
+	EnrageShards = 12,
+	EnrageShardsMobile = 8,
+	KillShards = 14,
+	KillShardsMobile = 8,
+	ShardPool = 26,
+	ShardGravity = 700,
+	ShardLife = 0.6,
+	ShardFade = 0.25,
+	--[[ A shard this far below the bar is culled. It is what keeps the
+	     shatter inside the top strip on a phone instead of raining into the
+	     middle of the screen. ]]
+	ShardFloor = 60,
+	CountPunch = 1.25,
+	CountPunchTime = 0.12,
+	EnrageJolt = 6,
+	EnrageJoltMobile = 3,
+	JoltTime = 0.18,
+	KillFlash = 0.06,
+	StrikeLine = 2,
+	StrikeWipe = 0.10,
+	StrikeHoldName = 0.6,
+	SlotHold = 0.9,
+	--[[ How long the bar may sit unlit under a boss card (Stage's Top lane)
+	     before it strikes on anyway. ]]
+	IntroMaxWait = 2.5,
+	IntroType = 0.15,
+	IntroFlood = 0.40,
+	IntroSettle = 0.25,
+})
+
+--[[
+	BLEED BARS: what a survivor panel does when its health moves. Read by
+	UI/BarFx, the only code that animates a panel's chrome.
+
+	Three thresholds, in HP, decide how loud a hit is: MinDrop grows a chunk,
+	FlashMin flashes the border, JoltMin jolts the panel. A Common's swipe stays
+	quiet, a pounce flashes, a Tank punch shakes — the escalation KillFeedback
+	gives kills, given to the hits you take. Pill decay never reaches MinDrop in
+	a frame, so it never sets any of it off.
+]]
+UITheme.BarFx = table.freeze({
+	ChunkDelay = 0.5,
+	ChunkChase = 12,
+	ChunkAlpha = 0.3,
+	ChunkAlphaWarm = 0.35,
+	FlashGap = 0.35,
+	FlashTime = 0.06,
+	MinDrop = 1,
+	FlashMin = 8,
+	JoltMin = 20,
+	JoltPx = 5,
+	JoltTime = 0.20,
+	StripeFlash = 0.10,
+	BorderFlash = 0.25,
+	BorderThick = 3,
+	ShineTime = 0.35,
+	ReviveBorder = 0.30,
+	UpTime = 1.0,
+	RevivePunch = 1.06,
+	RevivePunchTime = 0.14,
+	--[[ A teammate going down: keyframes in pixels, played across
+	     DownJoltTime. It ends on 0, so the panel always lands on its base. ]]
+	DownJolt = table.freeze({ 6, -5, 3, -2, 0 }),
+	DownJoltTime = 0.25,
+	DownFlash = 0.30,
+})
+
+--[[
+	TAPE SLAM and CLEAR STAMP: the wave posters, the cleared card and its tally,
+	and the Last Light lockup. Read by UI/WaveFx.
+
+	StartTotal is a wave poster's whole life, and it is also how long the poster
+	holds the Focus band through UI/Stage. The *At keys are beats, in seconds
+	from the poster's first frame. The *Compact keys are the tape on a phone,
+	where 640 pixels of it would run off both edges.
+]]
+UITheme.WaveFx = table.freeze({
+	TapeWidth = 640,
+	TapeHeight = 14,
+	TapeWidthCompact = 360,
+	TapeHeightCompact = 10,
+	TapeIn = 0.10,
+	TapeOut = 0.14,
+	TitleAt = 0.08,
+	TitleFrom = 1.40,
+	TitleTime = 0.16,
+	LandDrop = 3,
+	LandTime = 0.06,
+	SubtitleAt = 0.22,
+	TypeRate = 70,
+	SlabAlpha = 0.3,
+	StartTotal = 1.84,
+	ClearedTitleFrom = 1.25,
+	ClearedTitleTime = 0.14,
+	StampAt = 0.10,
+	StampFrom = 2.2,
+	StampFromShort = 1.6,
+	StampTime = 0.12,
+	StampRotation = -6,
+	StampThud = 4,
+	SparkAt = 0.25,
+	SparkTime = 0.35,
+	SparkSize = 6,
+	SparkArc = 80,
+	TallyAt = 0.30,
+	TallyTime = 0.8,
+	TallyTimeShort = 0.5,
+	TallyWait = 0.5,
+	NoneDownAt = 1.15,
+	NoneDownPunch = 1.35,
+	NoneDownTime = 0.12,
+	ClearedHold = 2.2,
+	ClearedHoldShort = 1.6,
+	--[[ The clears that get the whole ceremony: the first three, the boss
+	     waves and the last breather. Every other clear is the short version —
+	     no thud, no stamp sound, no ticks — because fifteen identical
+	     celebrations is how a celebration becomes a loading screen. ]]
+	FullClears = table.freeze({ 1, 2, 3, 5, 8, 11, 14 }),
+	--[[ The Last Light lockup's slab. On a phone WaveFx shrinks it until it
+	     cannot cover the pip row. ]]
+	LockupSlab = 140,
+	LockupSlabAlpha = 0.15,
+	LockupLightAt = 0.10,
+	ChainAt = 0.82,
+	ChainStep = 0.04,
+	SurviveAt = 0.90,
+	SurvivePunch = 1.3,
+	LockupHold = 2.2,
+	LockupFade = 0.30,
+	LockupTotal = 2.5,
+})
+
+--[[
+	FIFTEEN TUBES: the wave pips as a row of lights that the cleared card's spark
+	switches on, one a wave. Read by UI/WaveTubes.
+
+	Every number here lives inside a pip's own 13x4 footprint. The halo is a
+	child of the track and never of the row, so the row stays 251 pixels wide
+	and nothing that measures it — TopStack, the boss bar — moves a pixel.
+]]
+UITheme.Tubes = table.freeze({
+	HaloHeight = 10,
+	HaloNewest = 0.72,
+	HaloOld = 0.90,
+	HaloBloomFrom = 0.45,
+	BloomScale = 1.8,
+	BloomTime = 0.35,
+	CoolTime = 0.35,
+	SparkWidth = 2,
+	SparkHeight = 8,
+	CircuitTime = 0.25,
+	CircuitWidth = 6,
+	CircuitHeight = 2,
+	CircuitPulse = 0.15,
+})
+
+--[[
+	MARQUEE: the card a boss arrives on. Read by MarqueeController.
+
+	It waits for the Focus band (MaxWait, then it gives up), types the name,
+	holds, and slides out — and the boss bar strikes on in the same strip as it
+	goes, which is the whole hand-over: the two never touch each other, they
+	both ask UI/Stage. The edge pulse is DARK, never red, because red on this
+	screen is damage. Trauma is the camera kick on arrival and is skipped under
+	REDUCE MOTION. A second boss of the same kind inside PackWindow is a x2 on
+	the card that is up, not a second card.
+]]
+UITheme.Marquee = table.freeze({
+	BandHeight = 72,
+	BandCompact = 56,
+	BandAlpha = 0.1,
+	LineStrip = 22,
+	LineStripCompact = 18,
+	LineStripAlpha = 0.25,
+	TapeHeight = 6,
+	SlideIn = 0.12,
+	SlideOut = 0.14,
+	NameAt = 0.10,
+	TypeInterval = 0.035,
+	UnderlineHeight = 4,
+	UnderlineTime = 0.20,
+	LineAt = 0.45,
+	Hold = 1.35,
+	RareExtra = 0.6,
+	MaxWait = 3.0,
+	FoldWindow = 0.6,
+	EdgeDepth = 90,
+	EdgeSide = 120,
+	EdgePeak = 0.65,
+	EdgeTime = 0.45,
+	Trauma = 0.35,
+	PackWindow = 8,
+	PackPunch = 1.6,
+	PackPunchTime = 0.12,
+	PackHold = 1.0,
+	ResolveWindow = 0.3,
+	ResolveRadius = 30,
+})
+
+--[[
+	LAST LIGHT: the finale. Read by LastLightController — the IN THE LIGHT box,
+	its brackets, the beam and the team row — and by WaveController for the
+	clock.
+
+	FinaleWindow is the last forty seconds, when the flare is down and the clock
+	starts asking you to stand in it. The beam is drawn UNDER the HUD
+	(DisplayOrder.LightBeam) because it is light falling on the scene rather than
+	a readout, and nothing a player has to read may sit beneath it.
+]]
+UITheme.LastLight = table.freeze({
+	FinaleWindow = 40,
+	BoxWidth = 300,
+	BoxHeight = 130,
+	BoxWidthCompact = 260,
+	BoxHeightCompact = 110,
+	BracketLength = 40,
+	BracketThickness = 4,
+	BracketAllIn = 6,
+	BracketFrom = 30,
+	BracketPunch = 1.15,
+	BracketTime = 0.10,
+	LeaveDrop = 12,
+	LeaveTime = 0.15,
+	BeamWidth = 240,
+	BeamWidthCompact = 180,
+	BeamTop = 0.86,
+	BeamLit = 0.80,
+	BeamFade = 0.2,
+	PipWidth = 18,
+	PipHeight = 6,
+	PipGap = 6,
+	PipPop = 1.5,
+	PipPopTime = 0.12,
+	AllInFlash = 0.15,
+	ReArm = 0.5,
+	EvacLaunchScale = 2.0,
+	EvacLaunchTime = 0.25,
+	EvacPulse = 1.3,
+	EvacPulseTime = 0.12,
+})
+
+--[[
+	LIFELINE: a beacon for a downed teammate you cannot see, and the one SAVED
+	stamp that credits a rescue. Read by LifelineController.
+
+	Radius 206 puts the beacons outside every other ring on the screen — damage
+	130, waypoint 156, its caption 182 — and they only ever draw for someone
+	off-screen: a teammate you can see already has an outline that says where
+	they are. On a phone the ring flattens to an ellipse CompactRy of the height
+	tall. StampY and CreditY are the two places a rescue is credited: where the
+	REVIVE bar you were holding just emptied, and where YOU ARE DOWN used to be.
+]]
+UITheme.Lifeline = table.freeze({
+	Pool = 5,
+	Radius = 206,
+	CompactRy = 0.28,
+	Beacon = 28,
+	Stroke = 2,
+	CrossLength = 14,
+	CrossThickness = 4,
+	BarHeight = 3,
+	Pop = 1.6,
+	PopTime = 0.14,
+	Breathe = 0.12,
+	OnScreenInset = 0.1,
+	HideInside = 6,
+	TopPad = 18,
+	BottomClear = 116,
+	DownCooldown = 1.5,
+	DeadCollapse = 0.2,
+	DeadHold = 1.5,
+	WallyLinger = 4,
+	WallyStrikeFade = 0.6,
+	StampY = 0.63,
+	CreditY = 0.58,
+	StampFrom = 1.6,
+	StampTime = 0.12,
+	StampRotation = -3,
+	StampHold = 0.8,
+	CreditHold = 1.2,
+	StampFade = 0.2,
+	StampSlabAlpha = 0.3,
+	SaveWindow = 0.5,
+})
+
+--[[
+	THE DEBRIEF: the results poster revealed in beats rather than all at once,
+	under a working light. Read by UI/ResultsReveal.
+
+	The *At keys are seconds after RoundEnded, and StrikeShift delays the whole
+	run on a victory so the light can strike first. The poster has eight seconds
+	to itself before the vote covers it, so the beats are spent to put the
+	buttons up by 2.2 and let the award card land after the last badge. The
+	Light* keys are transparencies for the poster's top light — a win, a wipe and
+	an extraction each leave it in a different state — and the Compact* keys are
+	the phone layout this poster never had.
+]]
+UITheme.Reveal = table.freeze({
+	StrikeShift = 0.24,
+	LightHeight = 0.62,
+	LightAlpha = 0.88,
+	LightWipe = 0.92,
+	LightExtracted = 0.70,
+	LightExtractedRest = 0.90,
+	LightExtractedTime = 0.6,
+	LightDieAt = 2.2,
+	SlamScale = 2.2,
+	SlamTime = 0.12,
+	SlamJolt = 6,
+	SlamJoltTime = 0.2,
+	RuleDrop = 8,
+	RuleTilt = 3,
+	VerdictAt = 0.30,
+	VerdictRate = 60,
+	RuleAt = 0.55,
+	RuleTime = 0.2,
+	LinesAt = 0.70,
+	LineSlide = 24,
+	LineGap = 0.08,
+	LineTime = 0.14,
+	PayoutAt = 0.90,
+	CountMin = 0.8,
+	CountMax = 1.6,
+	LandPunch = 1.12,
+	LandTime = 0.2,
+	LandFlash = 0.3,
+	BreakdownTime = 0.25,
+	RowsAt = 1.00,
+	RowStagger = 0.07,
+	RowSlide = 40,
+	RowTime = 0.14,
+	CellCount = 0.35,
+	BadgesAt = 1.70,
+	BadgeGap = 0.18,
+	BadgeWidthMin = 92,
+	BadgeWidthMax = 150,
+	BadgeHeight = 20,
+	BadgeRotation = -4,
+	BadgeFromRotation = -12,
+	BadgeFrom = 1.9,
+	BadgeFromCompact = 1.5,
+	BadgeTime = 0.10,
+	BadgeFlash = 0.15,
+	BadgeNudge = 2,
+	OwnRest = 1.08,
+	ButtonsAt = 2.20,
+	ButtonRise = 10,
+	ButtonTime = 0.14,
+	AwardAfterBadges = 0.25,
+	AwardAfterPayout = 0.2,
+	ReducedAt = 0.2,
+	ReducedTime = 0.35,
+	CompactRowHeight = 26,
+	CompactNameWidth = 0.40,
+	CompactButtonHeight = 56,
+	CompactDockX = 0.58,
+})
+
+--[[
+	LEVEL UP: the award card counting its XP into the bar and stamping LEVEL N
+	on the first crossing. Read by AwardController and UI/LevelStamp.
+
+	The card lands on a spring (DropSpeed, DropDamping) once the debrief's last
+	badge has, counts, stamps once, and is gone by LeaveBy — 7.7 seconds after
+	RoundEnded, because the vote opens at eight and a toast must never sit on
+	top of it.
+
+	DropDamping is 0.7, not the 0.55 first written down beside the landing it
+	was meant to produce: one overshoot of about 6 px, settled by about 0.3 s.
+	Through Shared/Util/Spring's step over the card's real 156-px fall, 0.55
+	overshot by 15 px at 60 fps (21 at 144) and was still moving at half a
+	second — and on a phone, where the card docks 4 px above the scoreboard's
+	header, that bounce dipped it into the header. 0.7 overshoots 2.6 px at
+	60 fps and 5.3 at 144, and is at rest by about 0.35 s.
+]]
+UITheme.AwardFx = table.freeze({
+	DropSpeed = 18,
+	DropDamping = 0.7,
+	CountAt = 0.30,
+	CountMin = 0.7,
+	CountMax = 1.4,
+	CrossHold = 0.06,
+	LabelRoll = 0.14,
+	LabelSlide = 12,
+	StampWidth = 170,
+	StampHeight = 40,
+	StampFrom = 2.4,
+	StampRest = 1.25,
+	StampTime = 0.10,
+	StampHold = 0.6,
+	StampRotation = -6,
+	StampSettle = 0.2,
+	StampSlot = 0.8,
+	BumpPunch = 1.4,
+	ShockWidth = 290,
+	ShockHeight = 80,
+	ShockTime = 0.3,
+	Jolt = 4,
+	JoltTime = 0.2,
+	DetailFade = 0.14,
+	ScripCount = 0.4,
+	HoldAfter = 2.4,
+	MinShow = 1.2,
+	LeaveBy = 7.7,
+	CompactHeight = 72,
+	DockY = 92,
+})
+
+--[[
+	LIGHTS ON: the title switching on, and PLAY and the nav row feeling physical
+	under a mouse, a pad and a thumb alike. Read by UI/MenuIntro, UI/MenuFeel
+	and MenuBackdrop.
+
+	ChromeFloor is how far the fixture's chrome — LIGHT, its rule, PLAY's bar and
+	brackets — dims with the backdrop in a brown-out. The words themselves never
+	dim: FADING, PLAY and the nav labels are read, not lit.
+]]
+UITheme.MenuFeel = table.freeze({
+	FocusScale = 1.03,
+	PressScale = 0.97,
+	ReleaseScale = 1.03,
+	NavPressScale = 0.97,
+	NavReleaseScale = 1.02,
+	SpringSpeed = 22,
+	SpringDamping = 0.6,
+	BracketPush = 6,
+	BarFocusWidth = 8,
+	PullKick = 6,
+	PullBlink = 0.55,
+	PullBlinkTime = 0.05,
+	SurgeIdle = 7,
+	SurgeTime = 0.3,
+	SurgeSize = 24,
+	NavRise = 2,
+	UnderlineTime = 0.12,
+	ChromeFloor = 0.3,
+	IntroHold = 0.04,
+	--[[ {at, length, level}: when a flick fires, how long it holds, and how
+	     bright the backdrop goes for it. Two discrete flicks, not a strobe.
+	     ReturnFlick is the single one a return from a round gets. ]]
+	IntroFlicks = table.freeze({ table.freeze({ 0.12, 0.05, 0.70 }), table.freeze({ 0.34, 0.04, 0.85 }) }),
+	IntroOnAt = 0.55,
+	IntroRamp = 0.25,
+	KickerAt = 0.40,
+	KickerTime = 0.3,
+	FadingFrom = 1.10,
+	FadingTime = 0.14,
+	RuleAt = 0.70,
+	RuleTime = 0.20,
+	PlayAt = 0.80,
+	PlaySlide = 24,
+	PlayBarTime = 0.12,
+	BracketInset = 0.40,
+	BracketOvershoot = 0.06,
+	BracketTime = 0.14,
+	NavAt = 0.95,
+	NavStagger = 0.06,
+	NavRiseFrom = 10,
+	NavTime = 0.14,
+	ReturnFlick = table.freeze({ 0.06, 0.05, 0.6 }),
+	ReturnLength = 0.6,
+	ReducedFade = 0.4,
+})
+
+--[[
+	LAST TEN: the lobby clock's final ten seconds, the lights going down as the
+	round starts, and the winning map lighting up. Read by UI/VoteWinner,
+	LobbyClock, MapVoteController and the menu's countdown.
+
+	Final is where the ticks get heavier: three, two, one.
+]]
+UITheme.LastTen = table.freeze({
+	Final = 3,
+	TickPunch = 1.10,
+	FinalPunch = 1.25,
+	PunchDecay = 0.28,
+	BandHeight = 6,
+	ChipBand = 4,
+	BandDraw = 0.14,
+	BandCrawl = 0.25,
+	PowerDownLead = 0.5,
+	PowerDownTime = 0.5,
+	--[[ The lights-out never reaches black. A fully dark backdrop reads as a
+	     crash (docs/LOOK.md), so it bottoms out here, and comes back on its own
+	     after Recover if the round never starts. ]]
+	PowerFloor = 0.15,
+	Recover = 2.0,
+	IgniteTime = 0.6,
+	LoserScale = 0.95,
+	LoserDim = 0.5,
+	LoserTime = 0.14,
+	WinnerAt = 0.06,
+	WinnerScale = 1.06,
+	WinnerSpeed = 22,
+	WinnerDamping = 0.55,
+	HeaderAt = 0.10,
+	HeaderPunch = 1.5,
+	HeaderTime = 0.10,
+	YouPickedPunch = 1.3,
+	PushScale = 1.08,
+	PushDrift = 0.03,
+})
+
+--[[
+	SHOP FLOOR: panels rising in, the shop's shutter, stat bars that fill, and
+	the OWNED stamp. Read by Widgets.panel, ShopController, WeaponPreview and
+	CareerController.
+
+	ShutterSlats is nine because the slats are drawn by one hard-edged
+	UIGradient, two keypoints a slat, against Roblox's limit of twenty.
+]]
+UITheme.ShopFx = table.freeze({
+	RiseFrom = 0.97,
+	RiseTime = 0.12,
+	ScrimTime = 0.14,
+	ShutterTime = 0.20,
+	ShutterSlats = 9,
+	RailThickness = 3,
+	StatTime = 0.2,
+	StatStagger = 0.03,
+	StatFloor = 0.02,
+	StatBetter = 0.05,
+	StatFlash = 0.25,
+	OwnedFrom = 2.0,
+	OwnedTime = 0.10,
+	OwnedHeight = 26,
+	OwnedPad = 8,
+	SpinTurns = 1,
+	SpinDecay = 0.6,
+	BalanceRoll = 0.4,
+	CareerFill = 0.35,
+	CareerStagger = 0.06,
+	PipStagger = 0.05,
+	PipFrom = 1.4,
+	PipTime = 0.12,
+	ClaimPunch = 1.6,
+	ClaimFlash = 0.25,
+})
+
 UITheme.DisplayOrder = table.freeze({
 	--[[ The dread EDGES, under everything including the health vignette. They are
 	     the world closing in rather than part of the interface, so they darken the
@@ -785,7 +1511,25 @@ UITheme.DisplayOrder = table.freeze({
 	     photograph. See UITheme.Backdrop.VignetteExtent. ]]
 	Dread = 4,
 	Vignette = 5,
+	--[[ LIFELINE's beacons and SAVED stamps. UNDER the HUD and the wave poster
+	     on purpose: a beacon is a pointer to somebody, and wherever one happens
+	     to cross a readout or an announcement, the thing being read wins. ]]
+	Lifeline = 7,
+	--[[ The Last Light beam: a column of light from the top edge down to the IN
+	     THE LIGHT box. Under the HUD because it is light falling on the scene
+	     rather than something to read, and nothing on the HUD may be dimmed by
+	     standing in it. ]]
+	LightBeam = 9,
 	Hud = 10,
+	--[[ 11 and 12 are taken without being named here: WaveController draws its
+	     poster at Hud + 1 and TouchController its pad at Hud + 2.
+
+	     The boss card sits over all three — a boss arriving is the one
+	     announcement that outranks the wave poster — and under the crosshair,
+	     which nothing in a fight is allowed to cover. ]]
+	Marquee = 13,
+	-- The IN THE LIGHT brackets and the team row, over the card for the same reason.
+	LastLight = 14,
 	Crosshair = 15,
 	-- One above the crosshair rather than level with it. Two ScreenGuis on the
 	-- same DisplayOrder fall back to sibling order, which is creation order,

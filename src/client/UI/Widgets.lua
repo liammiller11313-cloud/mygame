@@ -211,14 +211,20 @@ end
      same offset, which Roblox rejects outright. ]]
 local STRIPE_EPSILON = 0.004
 
-function Widgets.hazardBand(parent: Instance, name: string, height: number?): Frame
-	local band = Widgets.frame(parent, name, STRIPE.Caution, STRIPE.Transparency)
+--[[ `tone` paints the tape in another colour — a boss's tier on its card, the
+     Danger red of a boss wave's poster. It takes Caution's place in both spots
+     Caution is used, the band's own fill and the light stripes, so the tape is
+     drawn exactly as the yellow one is (the fill and the stripe colour multiply)
+     and only the hue changes. Left out, this is the yellow tape it always was. ]]
+function Widgets.hazardBand(parent: Instance, name: string, height: number?, tone: Color3?): Frame
+	local light = tone or STRIPE.Caution
+	local band = Widgets.frame(parent, name, light, STRIPE.Transparency)
 	band.Size = UDim2.new(1, 0, 0, height or STRIPE.Height)
 
 	local keys: { ColorSequenceKeypoint } = {}
 	local count = STRIPE.Count
 	for index = 0, count - 1 do
-		local tone = if index % 2 == 0 then STRIPE.Caution else STRIPE.Dark
+		local shade = if index % 2 == 0 then light else STRIPE.Dark
 		local from = index / count
 		local to = (index + 1) / count
 		--[[ The first keypoint must sit exactly at 0 and the last exactly at 1,
@@ -229,8 +235,8 @@ function Widgets.hazardBand(parent: Instance, name: string, height: number?): Fr
 		if index < count - 1 then
 			to -= STRIPE_EPSILON
 		end
-		table.insert(keys, ColorSequenceKeypoint.new(from, tone))
-		table.insert(keys, ColorSequenceKeypoint.new(to, tone))
+		table.insert(keys, ColorSequenceKeypoint.new(from, shade))
+		table.insert(keys, ColorSequenceKeypoint.new(to, shade))
 	end
 
 	local gradient = Instance.new("UIGradient")

@@ -25,6 +25,23 @@
 	as a surprise. The last ten seconds are unmistakable, and the last thirty
 	seconds of the last wave are red, because surviving them is the whole mode.
 
+	── THE BEATS LIVE NEXT DOOR ────────────────────────────────────────────────
+	The two cards at the focal point are UI/WaveFx — TAPE SLAM as a wave starts,
+	CLEAR STAMP and the tally when it is beaten — and the pips are UI/WaveTubes,
+	a row of lights the cleared card's spark switches on one wave at a time.
+	Both are pure modules built into this file's layer and stepped from its
+	loop. They are separate files because this one is already most of the way
+	to Luau's limit on top-level locals, and because a poster's twenty-odd
+	moving parts were never the clock's business.
+
+	This file still decides WHEN: which card a WaveChanged calls for, that the
+	countdown waits for the card (state.card), and that the countdown holds the
+	Focus band in UI/Stage while it is up — which on a phone, where the boss
+	card's strip IS that band, makes a boss card wait for it too. It is
+	also the door MarqueeController knocks on before showing a boss card: a boss
+	wave's poster takes the card's line instead (foldBossLine), so the wave's
+	first boss is announced once rather than twice.
+
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	One RenderStepped. The clock and the countdown reformat their text only when
 	the whole second they are showing actually changes, so a countdown running
@@ -47,6 +64,10 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local Stage = require(script.Parent.Stage)
+local UiMotion = require(script.Parent.UiMotion)
+local WaveFx = require(script.Parent.WaveFx)
+local WaveTubes = require(script.Parent.WaveTubes)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
@@ -90,20 +111,12 @@ local PIP_ROW_MAX = BLOCK_WIDTH - 36
 local PIP_GAP = if WAVE_COUNT > 8 then 4 else LAYOUT.ElementGap
 local PIP_WIDTH = math.clamp(math.floor((PIP_ROW_MAX - (WAVE_COUNT - 1) * PIP_GAP) / WAVE_COUNT), 8, 26)
 
---[[ The one focal point. The announcement card and the countdown share it and
-     are never on screen together — the beat lands, then the clock takes over —
-     so a single position stays clear of the crosshair and of the objective line
-     the HUD draws under this block. ]]
+--[[ The one focal point. The wave cards and the countdown share it and are
+     never on screen together — the beat lands, then the clock takes over — so a
+     single position stays clear of the crosshair and of the objective line the
+     HUD draws under this block. WaveFx is handed it rather than keeping a copy:
+     one definition, two readers. ]]
 local FOCUS_Y = 0.3
-
---[[ A card that lingers is a card the player is fighting through. Long enough
-     to read three words without looking away from the fight, and gone before
-     the wave it announces is on top of them. ]]
-local CARD_HOLD = 1.7
---[[ The poster settles rather than arrives flat: it lands a touch oversized and
-     shrinks into place over the fade-in. ]]
-local CARD_OVERSHOOT = 0.06
-local CARD_RULE_WIDTH = 420
 
 --[[ Inside this many seconds the countdown stops being information and starts
      being pressure: bigger type, hotter colour, a harder tick. ]]
@@ -113,7 +126,9 @@ local TENSION_WINDOW = 10
      the "30 seconds! Hold on!" callout land together rather than a beat apart. ]]
 local FINALE_WINDOW = 30
 
--- How far the countdown number kicks on each tick, and how long the kick lasts.
+--[[ How far the countdown number kicks on each tick, and how long the kick
+     lasts. Played through UiMotion.Punch, so under Reduce Motion the number
+     changes and does not kick. ]]
 local PUNCH_CALM = 0.06
 local PUNCH_TENSE = 0.2
 local PUNCH_DECAY = 0.28
@@ -140,13 +155,7 @@ local pips: { { track: Frame, fill: Frame } } = {}
 local callout: Frame
 local calloutCaption: TextLabel
 local calloutNumber: TextLabel
-local calloutScale: UIScale
-
-local card: Frame
-local cardScale: UIScale
-local cardTitle: TextLabel
-local cardSubtitle: TextLabel
-local cardRules: { Frame } = {}
+local calloutPunch: UiMotion.Punch
 
 local state = {
 	visible = true,
@@ -168,12 +177,11 @@ local state = {
 	calloutAlpha = 0,
 	captionText = "",
 	calloutSize = 0,
-	punch = 0,
+	-- Whether the countdown is holding the Focus band in UI/Stage right now.
+	occupying = false,
 
+	-- Non-nil while a wave card is up. The countdown waits for it to clear.
 	card = nil :: any,
-	cardPhase = "idle",
-	cardClock = 0,
-	cardAlpha = 0,
 }
 
 -- ── construction helpers ────────────────────────────────────────────────────
@@ -269,6 +277,12 @@ local function buildBlock()
 
 		pips[index] = { track = track, fill = fill }
 	end
+
+	--[[ The pips become tubes: a halo inside each track and a spark on the live
+	     one's edge, none of which changes a single size above. The block, not
+	     the row, is where the current runs: the row's UIListLayout would lay
+	     out anything parented to it as one more pip. ]]
+	WaveTubes.build(pips, block)
 end
 
 -- ── the countdown ───────────────────────────────────────────────────────────
@@ -280,8 +294,9 @@ local function buildCallout()
 	callout.Size = UDim2.new(1, 0, 0, TEXT.Title + TEXT.Small + LAYOUT.ElementGap)
 	callout.Visible = false
 
-	calloutScale = Instance.new("UIScale")
+	local calloutScale = Instance.new("UIScale")
 	calloutScale.Parent = callout
+	calloutPunch = UiMotion.Punch.new(calloutScale)
 
 	calloutCaption = newLabel(callout, "Caption", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
 	calloutCaption.Position = UDim2.fromOffset(0, 0)
@@ -293,61 +308,14 @@ local function buildCallout()
 	calloutNumber.Size = UDim2.new(1, 0, 0, TEXT.Title)
 end
 
--- ── the announcement card ───────────────────────────────────────────────────
-
-local function buildCard()
-	card = newFrame(root, "Announcement", COLOR.Panel, 1)
-	card.AnchorPoint = Vector2.new(0.5, 0.5)
-	card.Position = UDim2.fromScale(0.5, FOCUS_Y)
-	card.Size = UDim2.new(1, 0, 0, TEXT.Display + TEXT.Large + LAYOUT.ElementGap * 4)
-	card.Visible = false
-
-	cardScale = Instance.new("UIScale")
-	cardScale.Parent = card
-
-	--[[ "SOMETHING IS CALLING THEM" is twenty-five characters at Display size.
-	     It fits a desktop frame and does not fit a phone, so the poster shrinks
-	     to fit rather than running off both edges of the screen. ]]
-	cardTitle = newLabel(card, "Title", FONT.Display, TEXT.Display, COLOR.TextPrimary)
-	cardTitle.AnchorPoint = Vector2.new(0.5, 0.5)
-	cardTitle.Position = UDim2.fromScale(0.5, 0.5)
-	cardTitle.Size = UDim2.new(1, -LAYOUT.ScreenMargin * 2, 0, TEXT.Display + LAYOUT.ElementGap)
-	cardTitle.TextScaled = true
-	local titleBounds = Instance.new("UITextSizeConstraint")
-	titleBounds.MaxTextSize = TEXT.Display
-	titleBounds.MinTextSize = TEXT.Heading
-	titleBounds.Parent = cardTitle
-
-	cardSubtitle = newLabel(card, "Subtitle", FONT.Heading, TEXT.Large, COLOR.TextSecondary)
-	cardSubtitle.AnchorPoint = Vector2.new(0.5, 1)
-	cardSubtitle.Position = UDim2.new(0.5, 0, 1, 0)
-	cardSubtitle.Size = UDim2.new(1, -LAYOUT.ScreenMargin * 2, 0, TEXT.Large + LAYOUT.ElementGap)
-	cardSubtitle.TextScaled = true
-	local subtitleBounds = Instance.new("UITextSizeConstraint")
-	subtitleBounds.MaxTextSize = TEXT.Large
-	subtitleBounds.MinTextSize = TEXT.Small
-	subtitleBounds.Parent = cardSubtitle
-
-	--[[ Two hairlines that wipe open around the title. They are the whole reason
-	     the card reads as a printed poster rather than as a floating string, and
-	     they cost two frames. ]]
-	for _, anchor in { 0, 1 } do
-		local rule = newFrame(card, "Rule", COLOR.Accent, 1)
-		rule.AnchorPoint = Vector2.new(0.5, anchor)
-		rule.Position = UDim2.new(0.5, 0, if anchor == 0 then 0 else 1, 0)
-		rule.Size = UDim2.fromOffset(0, LAYOUT.BorderThickness)
-		table.insert(cardRules, rule)
-	end
-end
-
 local function build()
 	gui = Instance.new("ScreenGui")
 	gui.Name = "FL_Wave"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
-	--[[ One step above the HUD: the announcement card has to cover a HUD panel
-	     rather than argue with it for the same layer, and the Overlay layer still
-	     wins so an end-of-round card is never drawn under a wave poster. ]]
+	--[[ One step above the HUD: the wave poster has to cover a HUD panel rather
+	     than argue with it for the same layer, and the Overlay layer still wins
+	     so an end-of-round card is never drawn under a wave poster. ]]
 	gui.DisplayOrder = UITheme.DisplayOrder.Hud + 1
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = player:WaitForChild("PlayerGui")
@@ -357,7 +325,9 @@ local function build()
 
 	buildBlock()
 	buildCallout()
-	buildCard()
+	--[[ Last, so the cards draw over the block: on a phone the poster's top
+	     tape crosses the block's bottom line. ]]
+	WaveFx.build(root, FOCUS_Y)
 end
 
 -- ── state ───────────────────────────────────────────────────────────────────
@@ -403,26 +373,18 @@ local function activePipIndex(): number
 	return math.clamp(state.waveIndex + 1, 1, WAVE_COUNT)
 end
 
+--[[ What every pip should show is WaveTubes' to draw: the cleared ones lit, the
+     newest brightest, the rest dimmed out of the way of the one that is
+     running, and the one a breather has just earned left dark for the cleared
+     card's spark to strike on. This side only works out the numbers, and keeps
+     the live pip's fill to grow from the frame loop — reset here, so a phase
+     always starts its pip from zero rather than inheriting the last one's
+     progress. ]]
 local function refreshPips()
 	local current = activePipIndex()
 	local cleared = if state.phase == PHASE.Active then state.waveIndex - 1 else state.waveIndex
 
-	for index, pip in pips do
-		if index <= cleared then
-			-- Done with. Still lit, because seeing four waves behind you is most
-			-- of what makes the seventh one mean anything, but dimmed out of the
-			-- way of the one that is running.
-			pip.fill.BackgroundColor3 = COLOR.AccentDim
-			pip.fill.Size = UDim2.new(1, 0, 1, 0)
-		elseif index == current and state.active then
-			-- Emptied here and filled by the frame loop, so a phase always starts
-			-- its pip from zero rather than inheriting the last one's progress.
-			pip.fill.BackgroundColor3 = COLOR.Accent
-			pip.fill.Size = UDim2.new(0, 0, 1, 0)
-		else
-			pip.fill.Size = UDim2.new(0, 0, 1, 0)
-		end
-	end
+	WaveTubes.paint(cleared, current, state.active, state.phase == PHASE.Breather)
 
 	state.activeFill = if state.active and current > cleared then pips[current].fill else nil
 	state.pipFill = -1
@@ -463,6 +425,23 @@ local function refresh()
 	refreshPips()
 end
 
+--[[ Shows or hides the countdown, and keeps its claim on the Focus band in step
+     with what is on screen. It holds the band with no priority and no end of
+     its own (Stage.occupy). On a desktop that holds back no boss card: the
+     card's strip is above this band, and a card only waits for Focus TICKETS
+     (Stage's rule that an occupant never blocks a request merely waiting for
+     its lane), which is what lets a Tank in the finale's thirty-second HOLD
+     still get its card. On a phone, where the boss card's strip and this band
+     are the same pixels, it is what makes the card wait instead of drawing
+     through it. A wave card cuts straight through it, and hides it below. ]]
+local function setCalloutShown(shown: boolean)
+	callout.Visible = shown
+	if state.occupying ~= shown then
+		state.occupying = shown
+		Stage.occupy("Focus", "Countdown", shown)
+	end
+end
+
 --[[ Cuts the countdown dead rather than fading it. Used when a card takes the
      focal point: a breather countdown reaching zero and the poster it was
      counting to are the same beat, and two things dissolving through each other
@@ -470,71 +449,11 @@ end
 local function hideCallout()
 	state.calloutAlpha = 0
 	state.calloutWhole = -1
-	state.punch = 0
-	calloutScale.Scale = 1
-	callout.Visible = false
+	calloutPunch:settle()
+	setCalloutShown(false)
 end
 
 -- ── announcements ───────────────────────────────────────────────────────────
-
-local function announce(title: string, subtitle: string, color: Color3)
-	if title == "" then
-		return
-	end
-	hideCallout()
-	state.card = true
-	state.cardPhase = "in"
-	state.cardClock = 0
-
-	cardTitle.Text = string.upper(title)
-	cardTitle.TextColor3 = color
-	cardSubtitle.Text = string.upper(subtitle)
-	cardSubtitle.Visible = subtitle ~= ""
-	card.Visible = true
-end
-
-local function hideCard()
-	state.card = nil
-	state.cardPhase = "idle"
-	state.cardAlpha = 0
-	card.Visible = false
-end
-
-local function updateCard(dt: number)
-	if not state.card then
-		return
-	end
-
-	state.cardClock += dt
-	if state.cardPhase == "in" then
-		state.cardAlpha = math.clamp(state.cardClock / MOTION.FastIn, 0, 1)
-		if state.cardAlpha >= 1 then
-			state.cardPhase = "hold"
-			state.cardClock = 0
-		end
-	elseif state.cardPhase == "hold" then
-		state.cardAlpha = 1
-		if state.cardClock >= CARD_HOLD then
-			state.cardPhase = "out"
-			state.cardClock = 0
-		end
-	else
-		state.cardAlpha = 1 - math.clamp(state.cardClock / MOTION.FastOut, 0, 1)
-		if state.cardAlpha <= 0 then
-			hideCard()
-			return
-		end
-	end
-
-	local fade = 1 - state.cardAlpha
-	cardTitle.TextTransparency = fade
-	cardSubtitle.TextTransparency = math.min(fade * 1.4, 1)
-	cardScale.Scale = 1 + CARD_OVERSHOOT * fade
-	for _, rule in cardRules do
-		rule.BackgroundTransparency = fade
-		rule.Size = UDim2.fromOffset(CARD_RULE_WIDTH * state.cardAlpha, LAYOUT.BorderThickness)
-	end
-end
 
 --[[
 	The wave that just started, or the breather that just began.
@@ -544,34 +463,50 @@ end
 	wave announces in red because "TANK INBOUND" is the one wave announcement
 	that is a warning rather than a title card, and GameModeConfig already knows
 	which waves those are.
+
+	A wave START opens WaveFx's books on it before anything is drawn, poster or
+	no poster, because the tally at its breather is measured from here.
 ]]
 local function onWaveChanged(payload: any)
 	if typeof(payload) ~= "table" then
 		return
 	end
-	local index = tonumber(payload.index) or 0
+	-- Whole, because it is printed with %d, which will not print 7.5.
+	local index = math.floor(tonumber(payload.index) or 0)
 	if index <= 0 then
 		return
 	end
 
 	if payload.isBreather == true then
-		announce(string.format("WAVE %d CLEARED", index), "", COLOR.Accent)
+		if WaveFx.cleared(index, WaveFx.isFullClear(index)) then
+			hideCallout()
+		end
 		return
 	end
 
+	WaveFx.beginWave(index)
 	local wave = GameModeConfig.getWave(index)
-	local dangerous = #wave.bosses > 0
-	announce(
+	--[[ The last wave belongs to LAST LIGHT, whose lockup takes this poster's
+	     place when it lands. Until then it is slammed like every other wave, so
+	     the finale is never announced by nothing. ]]
+	local shown = WaveFx.slam(
 		tostring(payload.announcement or wave.announcement),
 		string.format("WAVE %d OF %d — %s", index, WAVE_COUNT, tostring(payload.name or wave.name)),
-		if dangerous then COLOR.Danger else COLOR.TextPrimary
+		if #wave.bosses > 0 then "boss" else "normal"
 	)
+	if shown then
+		hideCallout()
+	end
 end
 
 -- ── frame loop ──────────────────────────────────────────────────────────────
 
 local function update(dt: number)
-	updateCard(dt)
+	--[[ The cards and the tubes first. A card that ends on this frame frees the
+	     focal point for the countdown below on the same frame, and the spark a
+	     cleared card lands this frame strikes its tube this frame. ]]
+	state.card = if WaveFx.step(dt) then true else nil
+	WaveTubes.step(dt)
 
 	local now = Workspace:GetServerTimeNow()
 	local roundLeft = if state.active then math.max(state.roundEndsAt - now, 0) else 0
@@ -617,7 +552,7 @@ local function update(dt: number)
 		local fade = 1 - state.calloutAlpha
 		calloutNumber.TextTransparency = fade
 		calloutCaption.TextTransparency = math.min(fade * 1.4, 1)
-		callout.Visible = state.calloutAlpha > 0
+		setCalloutShown(state.calloutAlpha > 0)
 		if not callout.Visible then
 			-- Nothing is left mid-punch: the next countdown starts at rest.
 			hideCallout()
@@ -638,7 +573,7 @@ local function update(dt: number)
 		-- Every tick lands, and lands harder once the window is closing. The
 		-- number moving is what a player catches out of the corner of an eye
 		-- while they are looking at a doorway.
-		state.punch = 1
+		calloutPunch:kick(1 + (if tense or finale then PUNCH_TENSE else PUNCH_CALM), PUNCH_DECAY)
 
 		local size = if finale or tense then TEXT.Title else TEXT.Display
 		if size ~= state.calloutSize then
@@ -665,10 +600,7 @@ local function update(dt: number)
 		end
 	end
 
-	if state.punch > 0 then
-		state.punch = math.max(state.punch - dt / PUNCH_DECAY, 0)
-		calloutScale.Scale = 1 + state.punch * (if tense or finale then PUNCH_TENSE else PUNCH_CALM)
-	end
+	calloutPunch:step(dt)
 end
 
 -- ── public API ──────────────────────────────────────────────────────────────
@@ -690,6 +622,33 @@ end
 
 function WaveController:isBreather(): boolean
 	return state.phase == PHASE.Breather
+end
+
+--[[
+	MARQUEE asks this before it shows a boss card. A boss wave releases its
+	first boss on the frame its poster goes up, so instead of a card landing on
+	the poster, the poster's subtitle is re-typed as the card's line — `text`,
+	"TANK · FIRE IS THE ANSWER.", in `color`, the tier's — and no card shows.
+
+	True only when a boss poster went up inside UITheme.Marquee.FoldWindow and
+	has not yet taken a line (WaveFx.foldBossLine has the rest of the rule). A
+	hidden clock folds nothing: a line typed into a poster nobody can see is a
+	boss nobody was told about, and the card can still tell them.
+]]
+function WaveController:foldBossLine(text: string, color: Color3): boolean
+	if not state.visible or state.cinematic then
+		return false
+	end
+	return WaveFx.foldBossLine(text, color)
+end
+
+--[[ Whether the countdown is on screen. MarqueeController asks it on a phone,
+     where the boss card and the countdown are the same pixels: the countdown
+     holds its band without asking anybody (Stage.occupy), so a boss card that
+     is already up when it appears — the finale's HOLD at thirty seconds — is
+     the one that gives way. ]]
+function WaveController:isCountdownShown(): boolean
+	return state.occupying
 end
 
 --[[ Seconds left in the whole round, and in the phase running right now. Both
@@ -717,14 +676,26 @@ function WaveController:setVisible(value: boolean)
 end
 
 --[[ The end-of-round cards take the whole frame; a wave clock counting down
-     under one reads as a bug. OverlayController pushes this. ]]
+     under one reads as a bug. OverlayController pushes this.
+
+     Everything in flight ends on this frame rather than fading: a card, a
+     spark, a tube halfway through striking — the tube comes on rather than
+     going out, because the wave was still won. And the middle of the screen is
+     handed back to nobody: Stage.clear cuts every moment queued or showing on
+     it, the boss card included, since none of them belongs over a result. ]]
 function WaveController:setCinematic(value: boolean)
 	state.cinematic = value
 	if gui then
 		gui.Enabled = state.visible and not value
 	end
 	if value then
-		hideCard()
+		WaveFx.clear()
+		WaveTubes.settle()
+		-- Built in init; a cinematic pushed before then has no countdown to cut.
+		if callout then
+			hideCallout()
+		end
+		Stage.clear()
 	end
 end
 
@@ -741,6 +712,17 @@ end
 
 function WaveController:start()
 	trove:connect(Remotes.Event.WaveChanged.OnClientEvent, onWaveChanged)
+	--[[ The cleared card's books: kills from StatsService's snapshots (it sends
+	     one on every phase edge, right behind the WaveChanged it belongs to),
+	     downs from the survivor state changes the server already broadcasts,
+	     and money from the same balance-moved signal the HUD's "+$" pops off.
+	     WaveFx keeps the tally; this only forwards. ]]
+	trove:connect(Remotes.Event.StatsUpdated.OnClientEvent, WaveFx.noteStats)
+	trove:connect(Remotes.Event.SurvivorStateChanged.OnClientEvent, WaveFx.noteSurvivorState)
+	local profile = Registry.find("ProfileController")
+	if profile and profile.earned then
+		trove:add(profile.earned:connect(WaveFx.noteEarned))
+	end
 	--[[ The modifier is written once at the top of a round, which for a client
 	     already in the lobby is BEFORE the first WaveChanged and for one joining
 	     mid-round is before they arrive. Both cases are covered — the changed

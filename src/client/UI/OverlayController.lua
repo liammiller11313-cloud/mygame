@@ -876,6 +876,10 @@ local function broadcastCinematic(value: boolean)
 		{
 			"HudController",
 			"CrosshairController",
+			--[[ The hitmarks, the damage numbers and the kill run beside the
+			     crosshair, which goes at once rather than fading: a count still
+			     on screen under YOU HELD OUT is a count nobody is reading. ]]
+			"HitmarkerController",
 			"PromptController",
 			"SubtitleController",
 			"WaveController",
@@ -884,6 +888,13 @@ local function broadcastCinematic(value: boolean)
 			     over the one moment the game is not asking the player to do
 			     anything. ]]
 			"WaypointController",
+			--[[ The motion pass's moments: the boss card, the finale's IN THE
+			     LIGHT box and beam, and the rescue beacons. Every one of them is
+			     a moment in the round, and a card that takes the screen ends the
+			     round's moments with it. ]]
+			"MarqueeController",
+			"LastLightController",
+			"LifelineController",
 		}
 	do
 		local controller = Registry.find(name)
