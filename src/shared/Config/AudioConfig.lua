@@ -781,7 +781,13 @@ AudioConfig.Wally = {
 		looped = true,
 		priority = 3,
 	},
-	Chime = sound(ID.PromptAppear, 0.4, 1.32, 1.42, 70, 3),
+	--[[ The generator panel's "solved" chime, low and soft. NOT PromptAppear:
+	     that sample is the pipe bomb's fuse beep, and a glowing thing on the
+	     floor beeping it every few seconds told players to back away from him. ]]
+	Chime = sound(ID.PanelSolved, 0.32, 1.12, 1.2, 70, 3),
+	--[[ A claw landing on him: a small glassy knock, so a team busy elsewhere
+	     hears that he is being hit before he is gone. Rate-limited by WallyService. ]]
+	Hurt = sound(ID.ImpactGlass, 0.5, 1.25, 1.4, 110, 4),
 	--[[ He breaks. Loud and far, because the whole team should know the moment
 	     it happens rather than find out at the results screen. ]]
 	Smashed = sound(ID.ImpactGlass, 0.95, 0.78, 0.86, 200, 6),

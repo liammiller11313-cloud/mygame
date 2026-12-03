@@ -106,6 +106,13 @@ local state = {
 	-- Where the next release puts him, when setDown chose the spot.
 	pendingDrop = nil :: Vector3?,
 	homePad = nil :: BasePart?,
+	-- Where he goes back to: his pad's top, or the fallback spot on a map
+	-- with no free pads.
+	homePosition = nil :: Vector3?,
+	-- When the next hurt knock may play, and whether this landing has already
+	-- said he is under attack.
+	hurtSoundAt = 0,
+	warnedThisLanding = false,
 	-- Bodies clawing at him, for the attacker cap. Model -> last look.
 	claims = {} :: { [Model]: number },
 	chimeAt = 0,
@@ -291,6 +298,7 @@ local function placeOnFloor(ground: Vector3): boolean
 	state.part = handle
 	state.landedAt = os.clock()
 	state.chimeAt = 0
+	state.warnedThisLanding = false
 	table.clear(state.claims)
 
 	effects:add(makeGlow(handle))
@@ -301,9 +309,9 @@ end
 --[[ Back to the pad he started on, for a drop with no floor under it. If even
      that is gone (the map changed under him), he is gone with it. ]]
 local function returnHome(): boolean
-	local pad = state.homePad
-	if pad and pad.Parent then
-		return placeOnFloor(padTop(pad))
+	local home = state.homePosition
+	if home then
+		return placeOnFloor(home)
 	end
 	destroyFloorModel()
 	state.phase = "None"
@@ -341,6 +349,8 @@ local function dropFromLostCarrier()
 end
 
 -- ── choosing his pad ────────────────────────────────────────────────────────
+
+local chooseFallbackSpot: () -> Vector3?
 
 local function choosePad(): BasePart?
 	local maps = Registry.find("MapService")
@@ -392,6 +402,50 @@ local function choosePad(): BasePart?
 	return best
 end
 
+--[[ For a map with no free FL_ItemSpawn pad: the infected spawn node nearest
+     BandTarget along the route (or as the crow flies), else a spot ahead of the
+     survivors' spawn. Always dropped to the floor; nil only when nothing in
+     the map has a floor under it. ]]
+function chooseFallbackSpot(): Vector3?
+	local level = Registry.find("LevelService")
+	if not level then
+		return nil
+	end
+	local okSpawn, spawn = pcall(level.getSurvivorSpawnCFrame, level, 1)
+	if not okSpawn or typeof(spawn) ~= "CFrame" then
+		return nil
+	end
+	local okLength, length = pcall(level.getFlowLength, level)
+	local hasFlow = okLength and typeof(length) == "number" and length > 0
+	local startFlow = if hasFlow then level:getFlowDistance(spawn.Position) else 0
+
+	local best: Vector3? = nil
+	local bestError = math.huge
+	local okNodes, nodes = pcall(level.getSpawnNodes, level)
+	if okNodes and typeof(nodes) == "table" then
+		for _, node in nodes do
+			if typeof(node) ~= "Instance" or not node:IsA("BasePart") then
+				continue
+			end
+			local along = if hasFlow
+				then level:getFlowDistance(node.Position) - startFlow
+				else (node.Position - spawn.Position).Magnitude
+			local miss = math.abs(along - WallyConfig.BandTarget)
+			if miss < bestError then
+				local ground = groundBelow(node.Position)
+				if ground then
+					best = ground
+					bestError = miss
+				end
+			end
+		end
+	end
+	if best then
+		return best
+	end
+	return groundBelow(spawn.Position + spawn.LookVector * 30) or groundBelow(spawn.Position)
+end
+
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 --[[ Takes him out of the world entirely, out of a carrier's slot included.
@@ -416,6 +470,7 @@ local function reset(keepResult: boolean?)
 	state.lastCarrierPosition = nil
 	state.pendingDrop = nil
 	state.homePad = nil
+	state.homePosition = nil
 	state.health = 0
 	state.found = false
 	if not keepResult then
@@ -499,18 +554,28 @@ function WallyService:onPrep()
 		return
 	end
 
+	local home: Vector3? = nil
 	local pad = choosePad()
-	if not pad then
-		warnOnce("nopad", "no free FL_ItemSpawn pad on this map; Wally is not placed")
-		return
+	if pad then
+		state.homePad = pad
+		local placer = Registry.find("ItemPlacer")
+		if placer and typeof(placer.reservePad) == "function" then
+			placer:reservePad(pad)
+		end
+		home = padTop(pad)
+	else
+		--[[ A map that stocks its items from named folders has no pads at all
+		     (Crossroads shipped that way). He still goes out: the fallback is a
+		     spot along the route, on the floor. ]]
+		home = chooseFallbackSpot()
+		if not home then
+			warnOnce("nospot", "no pad and no fallback spot on this map; Wally is not placed")
+			return
+		end
 	end
-	state.homePad = pad
-	local placer = Registry.find("ItemPlacer")
-	if placer and typeof(placer.reservePad) == "function" then
-		placer:reservePad(pad)
-	end
+	state.homePosition = home
 	state.health = WallyConfig.MaxHealth
-	if placeOnFloor(padTop(pad)) then
+	if placeOnFloor(home) then
 		say("", "Wally's out there somewhere. Listen for him.")
 	end
 end
@@ -567,10 +632,16 @@ function WallyService:claim(player: Player, target: Instance)
 		putDownAt(landed)
 		return
 	end
+	--[[ Said once, when he is FOUND. Every pickup used to broadcast it, and a
+	     kid setting him down and picking him up again flooded every player's
+	     caption queue and pushed the wave callouts out of it. ]]
+	local firstFind = not state.found
 	state.found = true
 	attachToCarrier(player)
 	play(AudioConfig.UI.Pickup, root)
-	say(string.upper(player.DisplayName), "Got Wally.")
+	if firstFind then
+		say(string.upper(player.DisplayName), "Got Wally.")
+	end
 end
 
 --[[ THROW with him in hand: down a few studs ahead, never through a wall.
@@ -687,6 +758,18 @@ function WallyService:damage(model: Instance, amount: number): number?
 	if state.health <= 0 then
 		smash()
 		return 0
+	end
+	--[[ Heard and told. A knock at most every 0.6 s, and once per landing a
+	     line for everybody: a team busy reviving the carrier used to learn he
+	     was being clawed only when he broke. ]]
+	local now = os.clock()
+	if now >= state.hurtSoundAt then
+		state.hurtSoundAt = now + 0.6
+		play(AudioConfig.Wally.Hurt, state.part)
+	end
+	if not state.warnedThisLanding then
+		state.warnedThisLanding = true
+		say("", "Wally's under attack!")
 	end
 	return state.health
 end
