@@ -12,7 +12,9 @@
 	survivors' spawn, measured with LevelService:getFlowDistance. Far enough that
 	finding him is a detour and near enough that a team which wants him can go
 	and get him in the first two waves. A map with no flow (or no pad in the
-	band) falls back to the pad nearest BandTarget, by flow or straight line.
+	band) falls back to the pad nearest BandTarget, by flow or straight line,
+	and a map with no free pad at all to the infected spawn node nearest it (or
+	a spot ahead of the survivors' spawn), dropped to the floor.
 
 	── WHO GOES FOR HIM ─────────────────────────────────────────────────────────
 	Only Commons, and only while he is on the floor. A body already chasing a
