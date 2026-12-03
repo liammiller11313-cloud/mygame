@@ -77,9 +77,11 @@ local CLAIM_RANGE = GameConfig.Interaction.PickupRange + 2
 -- How far down a drop looks for a floor before giving up and going home.
 local GROUND_PROBE = 60
 -- A carrier who went down, was pinned or died drops him where they are.
+--[[ Not LedgeHanging: the root then hangs out over the drop, so he fell to the
+     bottom (or went home) while the carrier was pulled up safe a moment later.
+     A hang that times out becomes Incapacitated at the lip, and drops him there. ]]
 local DROP_STATES = {
 	[STATE.Incapacitated] = true,
-	[STATE.LedgeHanging] = true,
 	[STATE.Pinned] = true,
 	[STATE.Dead] = true,
 	[STATE.Spectating] = true,
@@ -515,7 +517,10 @@ end
 
 --[[ Victory: whether he is in one piece, frozen for the poster and the payout. ]]
 function WallyService:resolve(): boolean
-	state.madeIt = state.phase == "Ground" or state.phase == "Carried"
+	--[[ Found, too. Nothing can smash a Wally nobody has picked up, so one left
+	     on his pad all round would otherwise pay out for a feature nobody
+	     played — and make ignoring him the safest way to the bonus. ]]
+	state.madeIt = state.found and (state.phase == "Ground" or state.phase == "Carried")
 	return state.madeIt
 end
 
@@ -622,9 +627,15 @@ end
 -- ── public: the horde (the turret contract; see InfectedBrain) ───────────────
 
 --[[ Him, if he is on the floor, past his landing grace, within `range` of
-     `origin`, and not already surrounded. `claimant` books one of the
-     MaxAttackers slots; nil peeks without booking. O(1): one stored part. ]]
-function WallyService:nearest(origin: Vector3, range: number, claimant: Model?): (Model?, BasePart?, number)
+     `origin`, and not already surrounded. `claimant` is checked against the
+     MaxAttackers cap and books a slot unless `book` is false (a peek that still
+     respects the cap, so a full Wally does not shadow a turret). O(1). ]]
+function WallyService:nearest(
+	origin: Vector3,
+	range: number,
+	claimant: Model?,
+	book: boolean?
+): (Model?, BasePart?, number)
 	if state.phase ~= "Ground" or not state.found then
 		return nil, nil, math.huge
 	end
@@ -653,7 +664,9 @@ function WallyService:nearest(origin: Vector3, range: number, claimant: Model?):
 				return nil, nil, math.huge
 			end
 		end
-		state.claims[claimant] = now
+		if book ~= false then
+			state.claims[claimant] = now
+		end
 	end
 	return model, part, distance
 end

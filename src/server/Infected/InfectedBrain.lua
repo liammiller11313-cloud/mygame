@@ -1238,17 +1238,19 @@ function InfectedBrain:_stepEmplacement(now: number, dt: number, bar: number): b
 		self.emplacementRoot = nil
 		self.emplacementOwner = nil
 
-		--[[ Wally first, PEEKED with no claimant, so a body that then settles
-		     on a nearer turret holds none of his attacker slots — and asked
-		     before the turret so a body that settles on Wally holds none of the
-		     turret's either. Commons only: a special or a boss has better things
-		     to do than smash a toy. ]]
+		--[[ Wally first, PEEKED (the cap is checked but no slot is booked), so a
+		     body that then settles on a nearer turret holds none of his
+		     attacker slots, and a full Wally does not shrink the turret search
+		     for a body he would refuse. Asked before the turret so a body that
+		     settles on Wally holds none of the turret's slots either. Commons
+		     only: a special or a boss has better things to do than smash a toy. ]]
 		local wally = if self.definition.isSpecial then nil else Registry.find("WallyService")
 		local wallyModel: Model? = nil
 		local wallyDistance = math.huge
 		if wally and typeof(wally.nearest) == "function" then
 			local range = if bar == math.huge then WALLY_HEAR_RADIUS else math.min(WALLY_AGGRO, bar)
-			local ok, model, part, distance = pcall(wally.nearest, wally, self.root.Position, range, nil)
+			local ok, model, part, distance =
+				pcall(wally.nearest, wally, self.root.Position, range, self.model, false)
 			if ok and model and part and typeof(distance) == "number" and distance < bar then
 				wallyModel = model
 				wallyDistance = distance
