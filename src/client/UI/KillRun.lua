@@ -24,6 +24,29 @@
 	layer. HitmarkerController builds it and steps it from the one frame loop it
 	already has. Top to bottom: the count, the word KILLS, the fuse, the money.
 
+	── WHEN IT STAYS DOWN ──────────────────────────────────────────────────────
+	Whenever the player cannot fight from the crosshair: down, hanging,
+	pinned, dead, or with no body at all. Those are the states
+	CrosshairController hides the reticle in, and HitmarkerController watches
+	the local State and passes them on through setSuppressed. A rail that
+	rides beside the crosshair has nothing to ride beside once the crosshair
+	is gone, and in three of those states something else has taken the middle
+	of the screen: OverlayController's status card, 760 by 120 at 0.58, with
+	its stencil title in the top 38 pixels and on a layer above this one. On a
+	desktop that title runs through the fuse and the money; on a phone it sits
+	on the count. The strip above was cleared of everything that draws while
+	you are fighting, and the card is the one thing that draws while you are
+	not.
+
+	Kills keep coming in those states — a pistol on the floor still fires
+	(WeaponConfig.firesWhileDowned), and a molotov thrown before the fall keeps
+	burning — so going down ends the run at once, the way a takeover card
+	does, and the money goes back to its popups. Kills after that still climb
+	the pitch ladder, because the run is heard before it is seen, but nothing
+	rises while the card is up. Getting up never brings the old run back. A
+	run built from the floor is still a run, though, so if it is alive when
+	the player stands, their next kill raises the rail on its count.
+
 	── HOW A RUN READS ─────────────────────────────────────────────────────────
 	  * Kills one and two draw nothing: two kills is Tuesday. The kill cue is
 	    already climbing (below), so the run is heard before it is seen.
@@ -161,6 +184,9 @@ local KillRun = {}
 local random = Random.new()
 local rail: Rail? = nil
 local countSizes: { number } = {}
+--[[ The player cannot fight from the crosshair, so nothing rises and nothing
+     is collected; see WHEN IT STAYS DOWN. Written only by setSuppressed. ]]
+local suppressed = false
 
 --[[
 	The run.
@@ -566,7 +592,11 @@ function KillRun.onKill(now: number): number
 	recent[recentCursor] = now
 	local multi = now - recent[recentCursor % RUN.MultiMin + 1] <= RUN.MultiWindow
 
-	if count >= KILL.StreakMin then
+	--[[ Suppressed, the kill still counts and still climbs the ladder below,
+	     but it asks for nothing on screen: no rise, no punch, no rule. A punch
+	     asked for now would sit in kickPeak until the next rail and land on it
+	     as the wrong beat. ]]
+	if count >= KILL.StreakMin and not suppressed then
 		if count == KILL.StreakMin or not run.shown or run.ended then
 			rise(now)
 			want(RUN.FirstPunch, RUN.PunchTime)
@@ -595,10 +625,13 @@ end
 	Money arrived (HudController's earned handler, before it draws a "+$").
 	Returns true when the rail took it — the run is live and on screen — and the
 	popup should not be drawn. False in every other case, including no rail at
-	all, and the HUD then behaves exactly as it did before there was a run.
+	all and the player down or dead (setSuppressed), and the HUD then behaves
+	exactly as it did before there was a run. A suppressed rail is never shown,
+	so `suppressed` is already covered by `run.shown`; it is named anyway, so
+	this answer does not hang on that staying true.
 ]]
 function KillRun.absorbEarned(amount: number): boolean
-	if rail == nil or not run.shown or run.ended then
+	if rail == nil or suppressed or not run.shown or run.ended then
 		return false
 	end
 	if typeof(amount) ~= "number" or amount <= 0 or os.clock() > run.endsAt then
@@ -654,9 +687,9 @@ function KillRun.step(dt: number, now: number)
 end
 
 --[[ Everything off, at once, and the run forgotten: the next kill starts a new
-     one at the bottom of the ladder. For the end of a round and for a
-     takeover card — a count still on screen under YOU HELD OUT is a count
-     nobody is reading. ]]
+     one at the bottom of the ladder. For the end of a round, for a takeover
+     card — a count still on screen under YOU HELD OUT is a count nobody is
+     reading — and for going down (setSuppressed). ]]
 function KillRun.flush()
 	run.count = 0
 	run.endsAt = 0
@@ -666,6 +699,29 @@ function KillRun.flush()
 	end
 	recentCursor = 0
 	hide()
+end
+
+--[[
+	True while the local player cannot fight from the crosshair; see WHEN IT
+	STAYS DOWN. HitmarkerController calls it on every change of the local
+	State, and once at start.
+
+	Turning it on flushes the run, exactly as a takeover card does, so the
+	rail goes at once rather than fading out under the status card's title,
+	and the money is a popup again from the next payment. Turning it off only
+	lifts the flag: the old run is gone already, and nothing comes back until
+	a kill asks for it. A repeat of the current answer does nothing, so being
+	pinned and then going down is one flush, not two.
+]]
+function KillRun.setSuppressed(on: boolean)
+	local value = on == true
+	if suppressed == value then
+		return
+	end
+	suppressed = value
+	if value then
+		KillRun.flush()
+	end
 end
 
 return KillRun

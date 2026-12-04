@@ -50,9 +50,12 @@
 	to MaxWait for anything on the Focus band — a poster, the cleared card, the
 	Last Light lockup — and giving up if it cannot get the strip by then. A Focus
 	moment that starts while the card is up cuts it, and the card slides out.
-	On a phone Top IS Focus, so the card waits for the countdown as well, and
-	gives way to it at once if the countdown appears while the card is up: the
-	poster, the countdown and the card never share their pixels there.
+	Where the strip runs into the Focus band (Stage.sharesTop: every phone, and
+	the short tablets and windows above one) Top IS Focus, so the card waits for
+	the countdown as well, and gives way to it at once if the countdown appears
+	while the card is up: the poster, the countdown and the card never share
+	their pixels there. A card that would only be put up for the countdown to
+	take back on its next frame is not put up at all.
 
 	The boss bar waits for the same lane, unlit, and strikes on when this card
 	gives its ticket back as it leaves. That is the whole hand-over. The two
@@ -183,14 +186,18 @@ local TIER_LINES: { [string]: { [string]: string } } = table.freeze({
 
 --[[ The four edges an arrival darkens: a strip of Background along each side
      of the screen, fading inward from the edge it hugs (the gradient's 0 end is
-     the screen edge). `side` marks the left and right strips, which a touch
-     screen leaves out — its thumbstick and its buttons live there, and a pulse
-     across them is a pulse across the player's thumbs. ]]
+     the screen edge). `thumbs` marks the strips a touch screen leaves out,
+     because its thumbstick and its buttons live under them and a pulse across
+     them is a pulse across the player's thumbs. That is the left and right
+     strips, and the bottom one too: it runs the full width, EdgeDepth deep, and
+     Roblox's thumbstick sits in its left end while TouchController's pad
+     stands ScreenMargin off its right. On touch an arrival darkens the top edge
+     alone. ]]
 local EDGES = table.freeze({
-	table.freeze({ name = "Top", rotation = 90, side = false }),
-	table.freeze({ name = "Bottom", rotation = 270, side = false }),
-	table.freeze({ name = "Left", rotation = 0, side = true }),
-	table.freeze({ name = "Right", rotation = 180, side = true }),
+	table.freeze({ name = "Top", rotation = 90, thumbs = false }),
+	table.freeze({ name = "Bottom", rotation = 270, thumbs = true }),
+	table.freeze({ name = "Left", rotation = 0, thumbs = true }),
+	table.freeze({ name = "Right", rotation = 180, thumbs = true }),
 })
 
 --[[ One boss, from the remote that announced it to the card it got, if any.
@@ -266,7 +273,8 @@ local packs: { [string]: Pack } = {}
 local show = {
 	entry = nil :: Entry?,
 	clock = 0,
-	compact = false,
+	-- On the Focus band's pixels (Stage.sharesTop), as of when the card went up.
+	shares = false,
 	top = 0,
 	-- How far home the card is, 0 to 1: slid in, or under Reduce Motion faded in.
 	level = 0,
@@ -353,9 +361,9 @@ local function callController(name: string, method: string, ...: any): (boolean,
 end
 
 --[[ Whether the player is on the touch scheme, which is the one that puts a
-     pad on the sides of the screen. Asked of InputController, which follows
-     the player's last deliberate press; without it, a screen with touch and
-     no mouse is a phone. ]]
+     thumbstick and a pad on the screen (see EDGES). Asked of InputController,
+     which follows the player's last deliberate press; without it, a screen
+     with touch and no mouse is a phone. ]]
 local function onTouch(): boolean
 	local ok, touch = callController("InputController", "isTouchScheme")
 	if ok then
@@ -474,7 +482,7 @@ local function startCard(entry: Entry)
 	show.entry = entry
 	entry.phase = "showing"
 	show.clock = 0
-	show.compact = compact
+	show.shares = Stage.sharesTop()
 	show.top = TopStack.top("Boss")
 	show.level = 0
 	show.leaving = false
@@ -565,7 +573,7 @@ local function startCard(entry: Entry)
 	local touch = onTouch()
 	for index, edge in edges do
 		edge.BackgroundTransparency = 1
-		edge.Visible = show.edges and not (touch and EDGES[index].side)
+		edge.Visible = show.edges and not (touch and EDGES[index].thumbs)
 	end
 	card.Visible = true
 
@@ -576,8 +584,9 @@ local function startCard(entry: Entry)
 end
 
 --[[ One frame of the card on screen. Its ticket is asked first: a cut slides it
-     out (on a phone it simply goes, because what cut it is landing on these
-     same pixels), and a ticket Stage has taken back ends it now. ]]
+     out (where the strip shares the Focus band it simply goes, because what
+     cut it is landing on these same pixels), and a ticket Stage has taken
+     back ends it now. ]]
 local function stepCard(dt: number)
 	local entry = show.entry
 	if not entry then
@@ -588,14 +597,16 @@ local function stepCard(dt: number)
 		finishCard()
 		return
 	end
-	--[[ On a phone the countdown is the same pixels as this card, and it takes
-	     its band without asking anybody (Stage.occupy) — the finale's countdown
-	     appearing (at forty seconds with an extraction, thirty without) is the
-	     one way it can arrive over a card that is already up. The card yields
-	     to it. ]]
-	local displaced = show.compact and select(2, callController("WaveController", "isCountdownShown")) == true
+	--[[ Where the strip shares the Focus band the countdown is the same pixels
+	     as this card, and it takes its band without asking anybody
+	     (Stage.occupy) — the finale's countdown appearing (at forty seconds with
+	     an extraction, thirty without) is the one way it can arrive over a card
+	     that is already up. The card yields to it. Asked by sharesTop, not by
+	     the phone layout: a 540-pixel tablet draws the desktop card, and the
+	     desktop card lands squarely on the countdown's caption there. ]]
+	local displaced = show.shares and select(2, callController("WaveController", "isCountdownShown")) == true
 	if answer == "cut" or displaced then
-		if show.compact then
+		if show.shares then
 			finishCard()
 			return
 		end
@@ -813,9 +824,26 @@ local function stepQueue()
 			end
 		end
 	end
-	if ready and not show.entry then
-		startCard(ready)
+	if not ready or show.entry then
+		return
 	end
+	--[[ stepCard's yield, asked before the card goes up rather than on its
+	     first frame. Where the strip shares the Focus band, a card queued
+	     behind the cleared card is let go the moment that card gives the band
+	     back — and the breather's countdown takes it a few lines later in the
+	     same WaveController frame, as an occupant, which never takes back a
+	     ticket that has already gone. Put up, the card would be displaced on
+	     its next frame without a pixel of it on screen: the BossArrive sting
+	     and the camera kick for nothing. So it goes quietly instead, with no
+	     sound, edges or kick: the ticket back, the entry free. The boss bar
+	     waiting on the strip strikes on under its own cap, as it does for any
+	     card the countdown kept out. ]]
+	if Stage.sharesTop() and select(2, callController("WaveController", "isCountdownShown")) == true then
+		Stage.release(ready.ticket)
+		freeEntry(ready)
+		return
+	end
+	startCard(ready)
 end
 
 --[[ Everything, at once: the card on screen, every card queued behind it and
@@ -844,6 +872,17 @@ local function onDirectorEvent(message: any)
 	end
 	-- Under the menu or a chapter card there is nobody to show a card to.
 	if not state.visible or state.cinematic then
+		return
+	end
+	--[[ Nor on the infected side of a Versus match. DirectorEvent goes to every
+	     client, and Versus keeps its boss waves, so a ghost picking a class
+	     would get the survivors' card for the Tank fighting on its own side:
+	     how to kill it, the sting, the edges and the kick. No card at all, then,
+	     not a quieter one. VersusRole is the server's word on the side, on the
+	     Player, so a player who joined mid-match reads it as surely as one who
+	     was there for the assignment; it is absent outside Versus. Asked as
+	     each boss arrives, so a half-time swap is answered by the next one. ]]
+	if player:GetAttribute(Attributes.Player.VersusRole) == Enums.Team.Infected then
 		return
 	end
 	local payload = message.payload
@@ -990,11 +1029,10 @@ end
 
 -- ── public API ──────────────────────────────────────────────────────────────
 
---[[ False while the main menu is up, or the settings panel over a live round
-     (MainMenuController's pushSuppression). The card goes with the HUD it
-     belongs to: a boss card means nothing over a scoreboard. Whatever was
-     showing or queued is dropped and its ticket given back, rather than
-     played to nobody. ]]
+--[[ False while the main menu or its results poster is up (MainMenuController's
+     pushSuppression). The card goes with the HUD it belongs to: a boss card
+     means nothing over a scoreboard. Whatever was showing or queued is dropped
+     and its ticket given back, rather than played to nobody. ]]
 function MarqueeController:setVisible(value: boolean)
 	state.visible = value ~= false
 	applyEnabled()

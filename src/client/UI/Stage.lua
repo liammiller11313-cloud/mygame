@@ -18,10 +18,14 @@
 	── LANES ───────────────────────────────────────────────────────────────────
 	Two. "Focus" is the band at 0.30 of the height: posters, the cleared card, the
 	lockup, the countdown, the IN THE LIGHT box. "Top" is the TopStack strip the
-	boss card claims. Below UITheme.Moment.CompactHeight (620 reference pixels)
+	boss card claims. Below UITheme.Moment.ShareHeight (860 reference pixels)
 	those are physically the same pixels, so there Top IS Focus — every ticket,
 	occupant and question about Top is answered as if it had said Focus — which
-	is what stops the poster and the card overlapping on a phone.
+	is what stops the poster, the countdown and the card overlapping on a phone,
+	and on the short tablets and windows above one. That is sharesTop(), and it
+	is not isCompact(): CompactHeight (620) is where things are drawn at their
+	phone SIZES, and between the two lines the card is still its desktop size
+	and still runs into the countdown. UITheme.Moment works out both numbers.
 
 	── THE RULES ───────────────────────────────────────────────────────────────
 	  * A request with `cut` goes at once unless something of equal or higher
@@ -133,25 +137,46 @@ local function laneName(lane: string): string
 	return FOCUS
 end
 
---[[ True on a screen too short for two bands: the reference height, viewport
-     over scale factor, below Moment.CompactHeight. False while the camera has
-     no size yet — the first frame or two of a client — rather than guessing
-     from nothing; nothing asks during those frames anyway. ]]
-function Stage.isCompact(): boolean
+--[[ This screen's height in reference pixels, viewport over scale factor, or
+     nil while the camera has no size yet — the first frame or two of a
+     client. Both questions below answer false then rather than guessing from
+     nothing; nothing asks during those frames anyway. ]]
+local function referenceHeight(): number?
 	local camera = Workspace.CurrentCamera
 	if not camera then
-		return false
+		return nil
 	end
 	local height = camera.ViewportSize.Y
 	if height <= 0 then
-		return false
+		return nil
 	end
-	return height / ScaleLayer.getFactor() < MOMENT.CompactHeight
+	return height / ScaleLayer.getFactor()
 end
 
--- The band a lane actually occupies on this screen.
-local function resolve(lane: string, compact: boolean): string
-	if compact and lane == TOP then
+--[[ True on a screen short enough for the phone layouts: the reference height
+     below Moment.CompactHeight. A question about SIZES (the card's band, the
+     IN THE LIGHT box, the poster's tape) and not about lanes. A screen can be
+     too short for the card to clear the countdown and still tall enough to
+     draw everything at its desktop size, and that is sharesTop(). ]]
+function Stage.isCompact(): boolean
+	local height = referenceHeight()
+	return height ~= nil and height < MOMENT.CompactHeight
+end
+
+--[[ True on a screen where the boss card's strip and the Focus band are the
+     same pixels: the reference height below Moment.ShareHeight, which takes
+     in every compact screen and the short tablets and windows above them.
+     There Top resolves to Focus for every ticket, occupant and question below,
+     and an owner whose moment has to give way to the countdown on those same
+     pixels asks this, not isCompact(). ]]
+function Stage.sharesTop(): boolean
+	local height = referenceHeight()
+	return height ~= nil and height < MOMENT.ShareHeight
+end
+
+-- The band a lane actually occupies on this screen. See sharesTop().
+local function resolve(lane: string, shared: boolean): string
+	if shared and lane == TOP then
 		return FOCUS
 	end
 	return lane
@@ -159,27 +184,27 @@ end
 
 --[[ Whether a ticket is going on the band `lane` at `atLeast` priority or
      higher. Pass -math.huge for "anything". ]]
-local function goingOn(lane: string, compact: boolean, atLeast: number): boolean
+local function goingOn(lane: string, shared: boolean, atLeast: number): boolean
 	for _, record in records do
-		if record.status == "go" and record.priority >= atLeast and resolve(record.lane, compact) == lane then
+		if record.status == "go" and record.priority >= atLeast and resolve(record.lane, shared) == lane then
 			return true
 		end
 	end
 	return false
 end
 
-local function occupied(lane: string, compact: boolean): boolean
+local function occupied(lane: string, shared: boolean): boolean
 	for named, keys in occupants do
-		if resolve(named, compact) == lane and next(keys) ~= nil then
+		if resolve(named, shared) == lane and next(keys) ~= nil then
 			return true
 		end
 	end
 	return false
 end
 
-local function waitsFor(record: Record, lane: string, compact: boolean): boolean
+local function waitsFor(record: Record, lane: string, shared: boolean): boolean
 	for _, other in record.waitFor do
-		if resolve(other, compact) == lane then
+		if resolve(other, shared) == lane then
 			return true
 		end
 	end
@@ -188,16 +213,16 @@ end
 
 -- ── the queue ───────────────────────────────────────────────────────────────
 
-local function eligible(record: Record, compact: boolean): boolean
-	local lane = resolve(record.lane, compact)
+local function eligible(record: Record, shared: boolean): boolean
+	local lane = resolve(record.lane, shared)
 	if record.cut then
-		return not goingOn(lane, compact, record.priority)
+		return not goingOn(lane, shared, record.priority)
 	end
-	if goingOn(lane, compact, -math.huge) or occupied(lane, compact) then
+	if goingOn(lane, shared, -math.huge) or occupied(lane, shared) then
 		return false
 	end
 	for _, other in record.waitFor do
-		if goingOn(resolve(other, compact), compact, -math.huge) then
+		if goingOn(resolve(other, shared), shared, -math.huge) then
 			return false
 		end
 	end
@@ -214,17 +239,17 @@ end
 
 --[[ A ticket takes its lane. A cutter takes it from everything below it on that
      band, and from everything that was only waiting for that band to be free. ]]
-local function start(record: Record, now: number, compact: boolean)
+local function start(record: Record, now: number, shared: boolean)
 	record.status = "go"
 	record.startedAt = now
 	if not record.cut then
 		return
 	end
-	local lane = resolve(record.lane, compact)
+	local lane = resolve(record.lane, shared)
 	for _, other in records do
 		if other ~= record and (other.status == "go" or other.status == "wait") then
-			local below = other.priority < record.priority and resolve(other.lane, compact) == lane
-			if below or waitsFor(other, lane, compact) then
+			local below = other.priority < record.priority and resolve(other.lane, shared) == lane
+			if below or waitsFor(other, lane, shared) then
 				other.status = "cut"
 				other.settledAt = now
 			end
@@ -234,13 +259,13 @@ end
 
 --[[ Lets waiters go, best first, until nobody else can. Each pass starts one
      ticket, so this ends in at most as many passes as there are waiters. ]]
-local function promote(now: number, compact: boolean)
+local function promote(now: number, shared: boolean)
 	while true do
 		local best: Record? = nil
 		for _, record in records do
 			if
 				record.status == "wait"
-				and eligible(record, compact)
+				and eligible(record, shared)
 				and (best == nil or outranks(record, best))
 			then
 				best = record
@@ -249,15 +274,16 @@ local function promote(now: number, compact: boolean)
 		if best == nil then
 			return
 		end
-		start(best, now, compact)
+		start(best, now, shared)
 	end
 end
 
 --[[ Brings every ticket up to `now` — expired, dropped, forgotten, promoted, in
-     that order — and returns whether this screen is compact, which every
-     caller needs next and which is the one thing here that reads the engine. ]]
+     that order — and returns whether Top shares the Focus band on this screen
+     (sharesTop), which every caller needs next and which is the one thing
+     here that reads the engine. ]]
 local function settle(now: number): boolean
-	local compact = Stage.isCompact()
+	local shared = Stage.sharesTop()
 	for id, record in records do
 		local status = record.status
 		if status == "go" then
@@ -273,8 +299,8 @@ local function settle(now: number): boolean
 			records[id] = nil
 		end
 	end
-	promote(now, compact)
-	return compact
+	promote(now, shared)
+	return shared
 end
 
 -- ── the API ─────────────────────────────────────────────────────────────────
@@ -386,12 +412,12 @@ end
 
 --[[ Whether anything holds `lane` right now: a ticket going on it, or an
      occupant. The boss bar asks this of "Top" to know when the card has left
-     the strip — and on a phone, where Top is Focus, the poster and the
+     the strip — and where Top is Focus (sharesTop), the poster and the
      countdown hold it too. ]]
 function Stage.busy(lane: string): boolean
-	local compact = settle(os.clock())
-	local band = resolve(laneName(lane), compact)
-	return goingOn(band, compact, -math.huge) or occupied(band, compact)
+	local shared = settle(os.clock())
+	local band = resolve(laneName(lane), shared)
+	return goingOn(band, shared, -math.huge) or occupied(band, shared)
 end
 
 --[[ Whether a ticket is WAITING for `lane`: asked for and not yet let go. busy()
@@ -400,13 +426,13 @@ end
      strip looking free, so the bar struck on in the open and the card then
      slid over a bar that was already lit. The bar asks both, and stays dark
      for a card that is on its way as well as for one that is up. Resolved for
-     compact screens the way busy() is. A waiter is dropped at its maxWait, so
+     shared screens the way busy() is. A waiter is dropped at its maxWait, so
      this is never true for longer than the longest maxWait asked for. ]]
 function Stage.pending(lane: string): boolean
-	local compact = settle(os.clock())
-	local band = resolve(laneName(lane), compact)
+	local shared = settle(os.clock())
+	local band = resolve(laneName(lane), shared)
 	for _, record in records do
-		if record.status == "wait" and resolve(record.lane, compact) == band then
+		if record.status == "wait" and resolve(record.lane, shared) == band then
 			return true
 		end
 	end
@@ -419,11 +445,11 @@ end
      the band for 2.5 s on the very frame the finale's boss spawns, and LIGHT
      and the pips strike on under it with ticks of their own. busy("Focus")
      cannot ask that question, because the countdown occupies Focus for every
-     breather and a bar must not wait out a breather. Resolved for compact
+     breather and a bar must not wait out a breather. Resolved for shared
      screens the way busy() is. ]]
 function Stage.goingAt(lane: string, priority: number): boolean
-	local compact = settle(os.clock())
-	return goingOn(resolve(laneName(lane), compact), compact, priority)
+	local shared = settle(os.clock())
+	return goingOn(resolve(laneName(lane), shared), shared, priority)
 end
 
 --[[ Every live ticket is cut and every occupant is gone. For a cinematic, which

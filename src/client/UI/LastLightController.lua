@@ -823,10 +823,10 @@ function LastLightController:getLightState(): (boolean, number, number, boolean,
 	return state.mine, state.inCount, state.alive, state.active, state.standing, state.allIn
 end
 
---[[ False while the main menu is up, or the settings panel is open over a live
-     round (MainMenuController's pushSuppression): the box and the beam go with
-     the HUD they belong to. The answer keeps being worked out underneath, so
-     the countdown's caption is right the moment the HUD comes back. ]]
+--[[ False while the main menu or its results poster is up (MainMenuController's
+     pushSuppression): the box and the beam go with the HUD they belong to. The
+     answer keeps being worked out underneath, so the countdown's caption is
+     right the moment the HUD comes back. ]]
 function LastLightController:setVisible(value: boolean)
 	state.visible = value ~= false
 	applyEnabled()

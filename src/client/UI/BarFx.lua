@@ -24,10 +24,27 @@
 	  * JoltMin (20). The panel jolts JoltPx and the identity stripe flashes
 	    white: a Tank, a Witch, a Charger slamming somebody into a wall.
 	On Normal a Common's swipe (4) is a chunk and nothing more: common hits
-	stay flat, and the escalation is kept for the hits that earned it. The
-	thresholds are HP, not attackers, on purpose — Advanced and Expert make the
-	infected hit two and five times as hard, and a swipe that takes a fifth of
-	the bar there is loud because it took a fifth of the bar.
+	stay flat, and the escalation is kept for the hits that earned it.
+
+	FlashMin and JoltMin are Normal's numbers. Each panel scales them by the
+	multiplier its own player is being hit at (hitScale): the round's
+	difficulty, never below 1, times that player's comfort setting, worked out
+	the way DamageService works out the damage and cached on the panel until
+	one of the two attributes moves. They used to be raw HP, on the theory that
+	a swipe taking a fifth of the bar is loud because it took a fifth of the
+	bar. On Expert every Common's swipe takes a fifth of the bar, so four of
+	them chewing on somebody jolted the panel four times a second, on every
+	panel in the corner at once, and the one hit worth a jolt was lost among
+	the ones that were not. Scaled, a Common is a chunk on every difficulty,
+	and the size of the chunk is still the honest size of the hit.
+	  * The comfort setting is in it because teammates read your panel. A
+	    Charger landing on you and on a friend who asked to be hit half as
+	    hard is the same news on both panels, and unscaled theirs said Common.
+	  * The difficulty stops at 1 because every panel is in the same round, so
+	    they compare with each other whatever it is. On Easy the panels keep
+	    Normal's numbers, and a round that hits softer is a quieter corner.
+	  * MinDrop is not scaled. A point is the smallest change the bar shows,
+	    on any difficulty, and a chunk is information however small it is.
 
 	── ONE FRAME IS ONE HIT ────────────────────────────────────────────────────
 	Health and TempHealth are two attributes. A twenty-point hit on somebody
@@ -78,9 +95,10 @@
 
 	── COST ────────────────────────────────────────────────────────────────────
 	Everything is built by attach(), with the panel: the chunk, the shine, a
-	UIScale, and the trail, shake and punch that drive them. step() runs for
-	every panel on every frame from HudController's one RenderStepped, and a
-	panel with nothing changed and nothing moving returns on its first test.
+	UIScale, the trail, shake and punch that drive them, and the two attribute
+	watches that keep hitScale current, on the panel's own Trove. step() runs
+	for every panel on every frame from HudController's one RenderStepped, and
+	a panel with nothing changed and nothing moving returns on its first test.
 	Nothing is written unless an effect is live, and nothing live is written
 	unless its value moved — apart from the two re-applications above, which
 	are the point of them.
@@ -99,10 +117,15 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
+local DirectorConfig = require(Shared.Config.DirectorConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
+local SettingsConfig = require(Shared.Config.SettingsConfig)
+local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local UiMotion = require(script.Parent.UiMotion)
@@ -158,6 +181,9 @@ type Fx = {
 	shake: UiMotion.Shake,
 	-- BorderBright on your own panel, Border on a teammate's, as createPanel drew it.
 	borderRest: Color3,
+	--[[ What FlashMin and JoltMin are multiplied by on this panel; see
+	     hitScale. Refreshed by attach()'s two watches, never per frame. ]]
+	hitScale: number,
 
 	primed: boolean,
 	state: string,
@@ -223,6 +249,10 @@ export type Panel = {
 	stripeRest: Color3,
 	statusText: string,
 	statusColor: Color3,
+	--[[ The panel's own Trove, destroyed with it in removePlayer. attach()
+	     puts its two attribute watches on it, so they end with the panel
+	     and this module needs no detach of its own. ]]
+	trove: Trove.Trove,
 	fx: Fx?,
 }
 
@@ -260,6 +290,44 @@ local function barValue(state: string, total: number): number
 		return 0
 	end
 	return math.clamp(total, 0, MAX_HEALTH)
+end
+
+-- ── how hard they are hit ───────────────────────────────────────────────────
+
+local function finite(value: any): boolean
+	return typeof(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
+--[[
+	The multiplier `target` takes the infected's hits at, which is what
+	FlashMin and JoltMin are scaled by on their panel; see HOW LOUD A HIT IS.
+
+	DamageService's arithmetic, read from the attributes it is published
+	through. The round's half is the DirectorConfig.Difficulty entry the
+	Workspace names (the Director's choice, which the server mirrors there),
+	Normal's when it names none, and that entry's infectedDamage when it is a
+	finite number, 1 when it is not; floored at 1 here. The player's half is
+	personalDamageScale line for line: their Difficulty attribute through
+	SettingsConfig, 1 for a name the table does not have or a value that is
+	not a number, clamped to 0..1. Copied rather than shared because both
+	halves live in a server module — if either changes there, it changes
+	here.
+]]
+local function hitScale(target: Player): number
+	local name = Workspace:GetAttribute(Attributes.Game.Difficulty)
+	local profile = if typeof(name) == "string" then DirectorConfig.Difficulty[name] else nil
+	profile = profile or DirectorConfig.Difficulty[DirectorConfig.DefaultDifficulty]
+	local round = if profile and finite(profile.infectedDamage) then profile.infectedDamage else 1
+
+	local comfort = 1
+	local choice = target:GetAttribute(Attributes.Player.Difficulty)
+	if typeof(choice) == "string" then
+		local setting = SettingsConfig.Difficulty[choice]
+		if setting and finite(setting.incomingDamage) then
+			comfort = math.clamp(setting.incomingDamage, 0, 1)
+		end
+	end
+	return math.max(round, 1) * comfort
 end
 
 -- ── drawing ─────────────────────────────────────────────────────────────────
@@ -483,10 +551,11 @@ local function classify(fx: Fx, now: number, jolted: boolean)
 		fx.pushed = value
 		fx.chunking = true
 
-		if drop >= BARFX.FlashMin - SLACK then
+		-- Scaled to what this player is being hit at; see HOW LOUD A HIT IS.
+		if drop >= BARFX.FlashMin * fx.hitScale - SLACK then
 			flashBorder(fx, COLOR.Danger, BARFX.BorderFlash, now)
 		end
-		if drop >= BARFX.JoltMin - SLACK then
+		if drop >= BARFX.JoltMin * fx.hitScale - SLACK then
 			if not jolted and UiMotion.shakeAllowed() then
 				fx.shake:kick(BARFX.JoltPx, BARFX.JoltTime)
 				startJolt(fx, BARFX.JoltTime, now, false)
@@ -629,6 +698,7 @@ function BarFx.attach(record: Panel)
 		punch = UiMotion.Punch.new(popScale),
 		shake = UiMotion.Shake.new(),
 		borderRest = borderRest,
+		hitScale = hitScale(record.player),
 
 		primed = false,
 		state = record.state,
@@ -669,6 +739,19 @@ function BarFx.attach(record: Panel)
 			baseYOffset = 0,
 		},
 	}
+
+	--[[ The scale is worked out once here and again only when the round's
+	     difficulty or this player's comfort setting changes — each at most a
+	     handful of times a round — so classify reads a number rather than two
+	     attributes and two config tables on every hit. ]]
+	local function rescale()
+		local fx = record.fx
+		if fx then
+			fx.hitScale = hitScale(record.player)
+		end
+	end
+	record.trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.Difficulty), rescale)
+	record.trove:connect(record.player:GetAttributeChangedSignal(Attributes.Player.Difficulty), rescale)
 end
 
 --[[

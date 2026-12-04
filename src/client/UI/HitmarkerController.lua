@@ -27,7 +27,9 @@
 	replaced the "%d KILLS" line that used to sit under the crosshair at 0.62,
 	on top of the interact prompt. Every kill is also a step up the kill cue's
 	pitch, which is why the kill branch of mark() asks KillRun for the pitch
-	before it plays anything.
+	before it plays anything. The rail stays down whenever the crosshair does
+	for the player's own state — down, hanging, pinned, dead — because this
+	file watches the local State and tells KillRun; see RUN_HIDDEN_STATES.
 
 	── CRIT & CONFIRM ──────────────────────────────────────────────────────────
 	The damage numbers say what KIND of hit it was, not only how much.
@@ -43,7 +45,9 @@
 	    evicted every Common's number on the way. Its hits now add up on a label
 	    of their own that rides just above the latest hit point and lets go into
 	    the ordinary drift once the shooting stops. A Common shot in the middle
-	    of that still gets its own number from the pool.
+	    of that still gets its own number from the pool. One number per BODY:
+	    HitConfirmed names the boss, so a second Tank, or a Witch shot during a
+	    Tank fight, is never added to the first one's total.
 
 	A special's kill also gets a diamond out of the crosshair and its name,
 	crossed out — UI/KillConfirm, built into this layer and stepped from this
@@ -61,6 +65,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
 local GoreConfig = require(Shared.Config.GoreConfig)
@@ -82,6 +87,7 @@ local FONT = UITheme.Font
 local KILL = UITheme.KillFeedback
 local HITSTOP = GoreConfig.HitStop
 local MARK = UITheme.Hitmarker
+local STATE = Enums.SurvivorState
 local TEXT = UITheme.TextSize
 
 -- The punch is over well before the mark is: it snaps to size in the first
@@ -122,6 +128,22 @@ local STACK_EPSILON = 0.25
      the middle. The band's random spread is wider than one step of the ladder,
      so a random draw would bury the climb. See KillRun's header. ]]
 local LADDER_PITCH_ALPHA = 0.5
+
+--[[ The local states THE RUN's rail stays down in: CrosshairController's
+     HIDDEN_STATES, entry for entry, because the rail is the thing that rides
+     beside the crosshair and has no business on screen once the crosshair
+     has gone. Three of them also put OverlayController's status card at 0.58,
+     whose title lands on the rail's rows, so this is not only tidiness; see
+     KillRun's WHEN IT STAYS DOWN. A copy rather than a shared table because
+     CrosshairController keeps its list private, and a state added there has
+     to be added here too. ]]
+local RUN_HIDDEN_STATES: { [string]: boolean } = {
+	[STATE.Incapacitated] = true,
+	[STATE.LedgeHanging] = true,
+	[STATE.Dead] = true,
+	[STATE.Spectating] = true,
+	[STATE.Pinned] = true,
+}
 
 local HitmarkerController = {}
 
@@ -169,6 +191,10 @@ local state = {
 
 	`kick` and `kickTime` are the pop its hits asked for since the last frame;
 	see wantPop.
+
+	It counts ONE body. `boss` is the model it is counting, from HitConfirmed;
+	a hit on any other boss is never added to it. See pushBossHit for where
+	such a hit goes instead, and `side` for the label that takes it.
 ]]
 local stack = {
 	label = nil :: any,
@@ -176,6 +202,17 @@ local stack = {
 	active = false,
 	total = 0,
 	lastHitAt = 0,
+	--[[ The body, or nil when no hit has named one. HitConfirmed's model
+	     resolves only if this client has it, so one that never reached us
+	     or is already gone arrives as nothing. A nil on either side counts
+	     as the stack always has, by the window alone, and the first body
+	     named after it is adopted. ]]
+	boss = nil :: Instance?,
+	--[[ A pool label counting a SECOND boss that is under the same fire, and
+	     the body it belongs to. Cleared by takeNumber when the ring takes the
+	     label back; see pushSideHit. ]]
+	side = nil :: any,
+	sideBoss = nil :: Instance?,
 	-- Where it is, where it is heading, and where it was last drawn.
 	x = 0,
 	y = 0,
@@ -491,6 +528,10 @@ local function takeNumber(): any
 	if state.lastNumber == entry then
 		state.lastNumber = nil
 	end
+	if stack.side == entry then
+		stack.side = nil
+		stack.sideBoss = nil
+	end
 	entry.kick = 0
 	entry.kickTime = 0
 	entry.punch:settle()
@@ -502,6 +543,7 @@ end
      own label is free for the next burst on this frame. ]]
 local function releaseStack()
 	stack.active = false
+	stack.boss = nil
 	stack.kick = 0
 	stack.kickTime = 0
 	stack.punch:settle()
@@ -523,6 +565,11 @@ end
      off, the round over, a takeover card. ]]
 local function dropStack()
 	stack.active = false
+	stack.boss = nil
+	--[[ The side label is a pool label and finishes like one, but it is no
+	     longer the side: a stack opened after this must not take it back. ]]
+	stack.side = nil
+	stack.sideBoss = nil
 	stack.kick = 0
 	stack.kickTime = 0
 	if stack.punch then
@@ -533,11 +580,99 @@ local function dropStack()
 	end
 end
 
---[[ A hit on a boss. Adds to the stack if the last hit was inside the window
-     — opening a new one otherwise — and points it at this hit. A stack opens
-     with the heavy pop and re-punches more gently on every hit after that;
-     the kill that finishes the boss pops at full strength again. ]]
-local function pushBossHit(damage: number, position: Vector3?, heavy: boolean, now: number)
+-- The side label, if it is still counting `boss` and still on screen.
+local function sideFor(boss: Instance?): any
+	local entry = stack.side
+	if boss ~= nil and entry ~= nil and stack.sideBoss == boss and entry.elapsed < NUMBER_LIFETIME then
+		return entry
+	end
+	return nil
+end
+
+--[[
+	A hit on a second boss while the stack is busy with the first.
+
+	Its own pool label, keyed to its body, opened with the stack's heavy pop
+	and re-punched like the stack on every hit after that. Unlike the stack it
+	does not stay: a hit adds to it without restarting its life, so it drifts
+	and fades like any other number, and the next hit on that body after it
+	has gone opens another. A body behind the one being shot gets one number
+	a second or so, rather than a label parked over it for the whole fight.
+]]
+local function pushSideHit(damage: number, x: number, y: number, heavy: boolean, boss: Instance)
+	local entry = sideFor(boss)
+	if entry then
+		entry.total += damage
+		entry.label.Text = digits(entry.total)
+		wantPop(entry, CONFIRM.BossPunch, CONFIRM.BossPunchTime)
+	else
+		entry = takeNumber()
+		entry.total = damage
+		entry.elapsed = 0
+		entry.originX = x
+		entry.originY = y
+		entry.heavy = true
+		entry.color = COLOR.Accent
+		entry.label.Text = digits(damage)
+		styleNumber(entry)
+		entry.label.Visible = true
+		stack.side = entry
+		stack.sideBoss = boss
+		wantPop(entry, CONFIRM.HeavyPop, CONFIRM.HeavyPopTime)
+	end
+	if heavy then
+		wantPop(entry, CONFIRM.HeavyPop, CONFIRM.HeavyPopTime)
+	end
+end
+
+--[[ The stack is about to count `boss`. If that body still has a side label,
+     the label's hits are the start of the stack: they join its total and the
+     label goes, so a body that spent a moment on the side does not finish
+     the fight with two numbers. Returns what the label had counted. ]]
+local function takeSide(boss: Instance?): number
+	local carried = sideFor(boss)
+	if not carried then
+		return 0
+	end
+	stack.side = nil
+	stack.sideBoss = nil
+	carried.elapsed = math.huge
+	carried.kick = 0
+	carried.kickTime = 0
+	carried.punch:settle()
+	carried.label.Visible = false
+	return carried.total
+end
+
+--[[
+	A hit on a boss. Adds to the stack if the last hit was inside the window
+	— opening a new one otherwise — and points it at this hit. A stack opens
+	with the heavy pop and re-punches more gently on every hit after that;
+	the kill that finishes the boss pops at full strength again.
+
+	`boss` is the body, and the stack only ever counts one. A Tank pack is two
+	or three Tanks at once, and a Witch can be shot in the middle of a Tank
+	fight; summing them made one number that belonged to nobody. So a hit on
+	another body goes one of two ways:
+
+	  * The player has MOVED ON to it — the stack's own body has not been hit
+	    for AGGREGATE_WINDOW, and this one has no side label — and the stack
+	    goes with them: it lets go, and a new one opens on this body.
+	  * Both bodies are under the SAME fire — the stack's body was hit inside
+	    AGGREGATE_WINDOW, or this body already has a side label — and this hit
+	    goes to the side label instead (pushSideHit). One round through two
+	    Tanks standing in line is two hits in one frame, because infected are
+	    pierceable and every pierced body is its own applyDamage, and a
+	    shotgun blast across two of them interleaves its pellets. Moving the
+	    stack on every one of those would hand a number to the pool twice a
+	    round, every round — the scatter the stack exists to prevent, at twice
+	    the rate. The side label's body takes it over once the stack lets go
+	    (takeSide).
+
+	With no body on either side (`boss` nil, or a stack that has not been
+	told one) it counts exactly as it always has, by the window alone.
+]]
+local function pushBossHit(damage: number, position: Vector3?, heavy: boolean, now: number, boss: Instance?)
 	local x, y = screenPointFor(position)
 	y -= STACK_LIFT
 
@@ -545,12 +680,24 @@ local function pushBossHit(damage: number, position: Vector3?, heavy: boolean, n
 		-- Over, and the frame loop has not got round to saying so yet.
 		releaseStack()
 	end
+	if stack.active and boss ~= nil and stack.boss ~= nil and boss ~= stack.boss then
+		if now - stack.lastHitAt < AGGREGATE_WINDOW or sideFor(boss) ~= nil then
+			pushSideHit(damage, x, y, heavy, boss)
+			return
+		end
+		releaseStack()
+	end
 	if stack.active then
 		stack.total += damage
+		if stack.boss == nil and boss ~= nil then
+			stack.boss = boss
+			stack.total += takeSide(boss)
+		end
 		wantPop(stack, CONFIRM.BossPunch, CONFIRM.BossPunchTime)
 	else
 		stack.active = true
-		stack.total = damage
+		stack.boss = boss
+		stack.total = damage + takeSide(boss)
 		stack.x, stack.y = x, y
 		stack.shownX, stack.shownY = x, y
 		stack.label.Position = UDim2.fromOffset(x, y)
@@ -598,7 +745,8 @@ end
 
 	`isHeadshot` makes it the headshot gold. `heavy` — a kill KillFeedback
 	weighs above zero — makes it Large, and pops it HeavyPop over HeavyPopTime.
-	`isBoss` sends it to the stack instead of the pool.
+	`isBoss` sends it to the stack instead of the pool, and `boss` says which
+	body's stack (see pushBossHit).
 
 	A hit that lands inside AGGREGATE_WINDOW of the last joins that number, and
 	can only RAISE it: a headshot pellet turns the burst gold, a kill in it
@@ -610,7 +758,8 @@ local function pushNumber(
 	position: Vector3?,
 	isHeadshot: boolean,
 	isBoss: boolean,
-	heavy: boolean
+	heavy: boolean,
+	boss: Instance?
 )
 	if not state.damageNumbers or damage <= 0 then
 		return
@@ -618,7 +767,7 @@ local function pushNumber(
 
 	local now = os.clock()
 	if isBoss then
-		pushBossHit(damage, position, heavy, now)
+		pushBossHit(damage, position, heavy, now, boss)
 		return
 	end
 
@@ -719,15 +868,19 @@ end
      region.
 
      `isBoss` is HitConfirmed's own flag, on every hit and not only a kill: it
-     is what sends a boss's damage to the stack rather than the pool. Optional,
-     so a call written before the stack existed still marks exactly as it did. ]]
+     is what sends a boss's damage to the stack rather than the pool. `boss`
+     is HitConfirmed's model for that boss, which keeps two bosses out of one
+     total. Both optional, so a call written before the stack existed still
+     marks exactly as it did, and a boss hit with no body counts as it always
+     has. ]]
 function HitmarkerController:mark(
 	killed: boolean,
 	isHeadshot: boolean,
 	damage: number?,
 	position: Vector3?,
 	kind: string?,
-	isBoss: boolean?
+	isBoss: boolean?,
+	boss: Instance?
 )
 	local now = os.clock()
 	local weight = 0
@@ -786,7 +939,7 @@ function HitmarkerController:mark(
 	end
 
 	if damage then
-		pushNumber(damage, position, isHeadshot == true, isBoss == true, killed == true and weight > 0)
+		pushNumber(damage, position, isHeadshot == true, isBoss == true, killed == true and weight > 0, boss)
 	end
 end
 
@@ -864,7 +1017,8 @@ function HitmarkerController:start()
 			if typeof(payload.damage) == "number" then payload.damage else nil,
 			if typeof(payload.position) == "Vector3" then payload.position else nil,
 			if typeof(payload.kind) == "string" then payload.kind else nil,
-			payload.isBoss == true
+			payload.isBoss == true,
+			if typeof(payload.boss) == "Instance" then payload.boss else nil
 		)
 
 		--[[
@@ -920,6 +1074,20 @@ function HitmarkerController:start()
 		KillConfirm.flush()
 		dropStack()
 	end)
+
+	--[[ THE RUN follows the player's own State: down for as long as the
+	     crosshair is down for it, and asked once now for whatever State is
+	     already there. No State reads as Spectating, as it does everywhere else
+	     on this HUD, so the rail starts down until the server says otherwise —
+	     a player with no body has no kills to show. Only the rail: the marks,
+	     the kill cue and its ladder, the diamond and the damage numbers carry
+	     on, because a kill from the floor is still a kill. ]]
+	local function refreshRunState()
+		local current = Attributes.get(player, Attributes.Player.State, STATE.Spectating)
+		KillRun.setSuppressed(RUN_HIDDEN_STATES[current] == true)
+	end
+	trove:connect(player:GetAttributeChangedSignal(Attributes.Player.State), refreshRunState)
+	refreshRunState()
 
 	trove:connect(RunService.RenderStepped, update)
 end

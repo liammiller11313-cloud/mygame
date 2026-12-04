@@ -846,11 +846,36 @@ UITheme.Feel = table.freeze({
 
 	Two bands are contended. Focus is the band at 0.30 of the height: the wave
 	posters, the cleared card, the Last Light lockup, the countdown and the IN
-	THE LIGHT box. Top is the TopStack strip the boss card claims. On a phone
-	those are the same pixels — at 520 tall the poster spans 106-206 and the
-	strip 112-215 — so below CompactHeight Stage folds Top into Focus rather than
-	let two moments draw over each other. 620 is the same line the main menu
-	switches to its phone layout on (MainMenuLayout's COMPACT_HEIGHT).
+	THE LIGHT box. Top is the TopStack strip the boss card claims. Below
+	ShareHeight those are the same pixels, so Stage folds Top into Focus rather
+	than let two moments draw over each other.
+
+	ShareHeight is worked out, not picked. The card's strip starts at
+	TopStack.top("Boss"): ScreenMargin 22, plus WaveController's round block
+	(BLOCK_HEIGHT 84), plus ElementGap 6 = 112. Anywhere it is not compact the
+	card is Marquee.BandHeight 72 + LineStrip 22 tall, so it ends at 206. The
+	countdown is TextSize.Title 84 + Small 14 + ElementGap 6 = 104 tall, centred
+	at 0.30, so its top is at 0.30 x height - 52. The two clear each other only
+	when 0.30 x height - 52 >= 206: a height of 860. A 540-pixel phone or a small
+	tablet is 720 at the 0.75 floor, where a card that did not wait would hide
+	the countdown's caption whole. The compact card (56 + 18) would clear it from
+	794 up, but it is only ever drawn below CompactHeight, where it cannot.
+
+	What 860 leaves alone, on purpose. The IN THE LIGHT box is 13 pixels taller
+	than the countdown at each end, so up to 903 its top brackets reach into the
+	bottom of the card's line strip; and a tense tick swells the countdown to
+	1.2, which below 883 tucks the top of its caption under the strip for about
+	an eighth of a second. At 900, the reference height of every desktop window
+	from 675 to 1215 tall, the brackets overlap the strip by one pixel. Folding
+	the lanes up there would hold every desktop's boss card behind every
+	countdown for the sake of a bracket corner, and the brackets draw over the
+	card by design (DisplayOrder.LastLight).
+
+	CompactHeight is a different line. It is where things are drawn at their
+	phone sizes: the card's smaller band, the IN THE LIGHT box with no team row,
+	the poster's short tape. 620 is the same line the main menu switches to its
+	phone layout on (MainMenuLayout's COMPACT_HEIGHT). Every compact screen
+	shares; a screen between the two shares at its desktop sizes.
 
 	Priority: a higher number cuts a lower one; equal or lower waits its turn.
 	Grace is how long past its own length a moment may hold a band before Stage
@@ -859,6 +884,7 @@ UITheme.Feel = table.freeze({
 ]]
 UITheme.Moment = table.freeze({
 	CompactHeight = 620,
+	ShareHeight = 860,
 	Priority = table.freeze({ LastLight = 5, Wave = 4, Boss = 3 }),
 	Grace = 1.0,
 })

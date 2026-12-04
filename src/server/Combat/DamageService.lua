@@ -820,6 +820,21 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 			kind = if result.killed and not isSurvivor
 				then target:GetAttribute(Attributes.Infected.Kind)
 				else nil,
+			--[[ WHICH boss, on a boss hit and never on anything else. The client
+			     adds a boss's hits into one damage number, and `isBoss` alone
+			     cannot tell it that a Tank pack is two Tanks, or that the Witch
+			     somebody just startled is not the Tank they were shooting — so a
+			     fight against two of them read as one number that belonged to
+			     neither. The model rather than a position because a charging
+			     Tank covers more ground between two slow rounds than two Tanks
+			     standing side by side are apart.
+
+			     It can arrive as nil. A client resolves the reference only if it
+			     has that model, so one that never reached it or is already gone
+			     comes through as nothing, and the client then counts that hit as
+			     it always did. Bosses only, so the other three hundred hits a
+			     round carry no reference at all. ]]
+			boss = if infectedDefinition ~= nil and infectedDefinition.isBoss == true then target else nil,
 		})
 	end
 
