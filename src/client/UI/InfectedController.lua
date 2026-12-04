@@ -27,6 +27,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
@@ -548,6 +549,19 @@ function InfectedController:start()
 
 	trove:connect(Remotes.Event.RoundEnded.OnClientEvent, function()
 		setVisible(false)
+	end)
+
+	--[[ And when this player stops being infected without a word about it.
+	     LEAVE MATCH from the pause menu takes a ghost out of the roster
+	     (VersusService.leaveMatch): the ghost goes and the role is cleared,
+	     but no VersusTeamChanged names this player, so the picker stayed up
+	     under the main menu and over whatever followed it until the round
+	     ended, its number keys still sending picks the server ignores. The
+	     role attribute is the state, and anything but Infected closes it. ]]
+	trove:connect(player:GetAttributeChangedSignal(Attributes.Player.VersusRole), function()
+		if player:GetAttribute(Attributes.Player.VersusRole) ~= Enums.Team.Infected then
+			setVisible(false)
+		end
 	end)
 
 	trove:connect(RunService.RenderStepped, update)

@@ -88,8 +88,13 @@ See `DESTRUCTION.md` for the rules and how to make things breakable.
 - [ ] On desktop, a boss card during a breather still shows in its strip while
       the countdown is up.
 - [ ] Spawn two Tanks at once. Each gets its own damage number.
-  - Swing an SMG from one to the other: the number follows within about
-    0.3 s.
+  - Kill one with an automatic and swing straight onto the other. The number
+    moves to the living Tank at once, and the kill's number drifts off with
+    its pop.
+  - Swing between two living Tanks instead: the old number stays up for about
+    half a second before it follows. That delay is deliberate, because it is
+    what keeps a shotgun blast spread across both Tanks from jumping the
+    number back and forth.
   - Fire a penetrating rifle through the front Tank into the rear one: the
     front Tank's number keeps counting, and the rear one shows its own.
 - [ ] On a phone, a boss arrival darkens only the top edge of the screen.

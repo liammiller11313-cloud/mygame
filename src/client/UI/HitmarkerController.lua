@@ -208,6 +208,10 @@ local stack = {
 	     as the stack always has, by the window alone, and the first body
 	     named after it is adopted. ]]
 	boss = nil :: Instance?,
+	--[[ The stack has counted the kill: its body is dead, and the next hit
+	     on another one moves it at once (see pushBossHit). Cleared whenever
+	     a stack lets go or opens. ]]
+	finished = false,
 	--[[ A pool label counting a SECOND boss that is under the same fire, and
 	     the body it belongs to. Cleared by takeNumber when the ring takes the
 	     label back; see pushSideHit. ]]
@@ -542,8 +546,13 @@ end
      reached, which drifts and fades it like any other number, and the stack's
      own label is free for the next burst on this frame. ]]
 local function releaseStack()
+	--[[ A pop asked for this frame and not yet played goes with the number.
+	     A round that kills one boss and pierces into the next lets go of the
+	     stack before the frame loop has played the kill's pop. ]]
+	local kick, kickTime = stack.kick, stack.kickTime
 	stack.active = false
 	stack.boss = nil
+	stack.finished = false
 	stack.kick = 0
 	stack.kickTime = 0
 	stack.punch:settle()
@@ -559,6 +568,9 @@ local function releaseStack()
 	entry.label.Text = stack.label.Text
 	styleNumber(entry)
 	entry.label.Visible = true
+	if kick > 0 then
+		wantPop(entry, kick, kickTime)
+	end
 end
 
 --[[ The stack off at once, with nothing handed on: damage numbers switched
@@ -566,6 +578,7 @@ end
 local function dropStack()
 	stack.active = false
 	stack.boss = nil
+	stack.finished = false
 	--[[ The side label is a pool label and finishes like one, but it is no
 	     longer the side: a stack opened after this must not take it back. ]]
 	stack.side = nil
@@ -656,13 +669,11 @@ end
 	another body goes one of two ways:
 
 	  * The player has MOVED ON to it — the stack's own body has not been hit
-	    for AGGREGATE_WINDOW, and this one has no side label or the stack's
-	    body has not been hit for BossSideHold either — and the stack goes
-	    with them: it lets go, and a new one opens on this body.
+	    for AGGREGATE_WINDOW, and this one has no side label — and the stack
+	    goes with them: it lets go, and a new one opens on this body.
 	  * Both bodies are under the SAME fire — the stack's body was hit inside
-	    AGGREGATE_WINDOW, or this body already has a side label and the
-	    stack's body was hit inside BossSideHold — and this hit goes to the
-	    side label instead (pushSideHit). One round through two
+	    AGGREGATE_WINDOW, or this body already has a side label — and this hit
+	    goes to the side label instead (pushSideHit). One round through two
 	    Tanks standing in line is two hits in one frame, because infected are
 	    pierceable and every pierced body is its own applyDamage, and a
 	    shotgun blast across two of them interleaves its pellets. Moving the
@@ -671,16 +682,23 @@ end
 	    the rate. The side label's body takes it over once the stack lets go
 	    (takeSide).
 
-	The side label's claim is held only for BossSideHold, a little longer
-	than an auto-shotgun's cycle. An automatic swung cleanly from one Tank to
-	the next lands its first round on the new body inside AGGREGATE_WINDOW of
-	its last on the old, and without the hold every round after it found a
-	side label and fed it until the old stack timed out at BossStackWindow:
-	half a second of a frozen total beside a drifting, fading one, before
-	the number jumped back to the crosshair. The hold halves that, and in
-	every same-fire case measured (pierced pairs, a straddling shotgun, an
-	SMG wandering over two touching Tanks) it takes no more labels than the
-	unbounded claim did.
+	Unless the stack's body is DEAD. The kill leaves its number up and popped
+	for BossStackWindow, and nothing is under the same fire as a corpse, so
+	once the stack has counted a kill (`finished`) the next hit on another
+	body moves it at once. That is where most switches happen — the first
+	Tank of a pack goes down and the gun swings to the next — and with an
+	automatic it was the slow case: the new body's first round lands inside
+	AGGREGATE_WINDOW of the kill, and every round after it fed a side label
+	until the dead body's stack timed out, half a second of a frozen total
+	beside a drifting, fading one.
+
+	Between two LIVING bodies that half second stands. A clean switch and the
+	first pass of a sweep across two Tanks look the same when the first round
+	lands on the new body, and nothing says whether the player is coming
+	back. A shorter hold on the side label's claim was tried: it moved the
+	stack on half the blasts of a semi-auto shotgun straddling two Tanks,
+	whose cycle outlasted the hold, and restarted both totals on every pass
+	of a sweep.
 
 	With no body on either side (`boss` nil, or a stack that has not been
 	told one) it counts exactly as it always has, by the window alone.
@@ -694,8 +712,7 @@ local function pushBossHit(damage: number, position: Vector3?, heavy: boolean, n
 		releaseStack()
 	end
 	if stack.active and boss ~= nil and stack.boss ~= nil and boss ~= stack.boss then
-		local since = now - stack.lastHitAt
-		if since < AGGREGATE_WINDOW or (since < CONFIRM.BossSideHold and sideFor(boss) ~= nil) then
+		if not stack.finished and (now - stack.lastHitAt < AGGREGATE_WINDOW or sideFor(boss) ~= nil) then
 			pushSideHit(damage, x, y, heavy, boss)
 			return
 		end
@@ -711,6 +728,7 @@ local function pushBossHit(damage: number, position: Vector3?, heavy: boolean, n
 	else
 		stack.active = true
 		stack.boss = boss
+		stack.finished = false
 		stack.total = damage + takeSide(boss)
 		stack.x, stack.y = x, y
 		stack.shownX, stack.shownY = x, y
@@ -720,6 +738,13 @@ local function pushBossHit(damage: number, position: Vector3?, heavy: boolean, n
 	end
 	if heavy then
 		wantPop(stack, CONFIRM.HeavyPop, CONFIRM.HeavyPopTime)
+		--[[ The kill: this body takes nothing more (a dead one is dealt 0).
+		     Only a kill that names its body — any that reaches this line is
+		     then the stack's own. One with no body could have been anybody's,
+		     and the stack goes on counting by the window, as it always has. ]]
+		if boss ~= nil then
+			stack.finished = true
+		end
 	end
 	stack.targetX, stack.targetY = x, y
 	stack.lastHitAt = now

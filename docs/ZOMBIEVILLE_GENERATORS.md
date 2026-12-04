@@ -67,7 +67,9 @@ So if the counter never appears, check the output — it will name the prop.
 4. Solve it. The counter moves to 1/5 and everybody on the team is told.
 5. Repeat to 5/5.
 6. The gate vanishes, the loot room arms, the team is paid, and **an arrow
-   appears** pointing at the loot room from wherever you are standing.
+   appears** pointing at the loot room from wherever you are standing —
+   unless the Last Light flare is already up, in which case the arrow stays on
+   EVAC until the bell.
 7. A horde spawns around the loot room. It is guarded from the moment it exists.
 
 Interacting with the wrong generator is refused by name:

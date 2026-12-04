@@ -20,8 +20,8 @@ all down, and the map of where each moment is allowed to draw.
 | `src/client/UI/LifelineController.lua`, `LifelineBeacon.lua`, `LifelineStamp.lua`, `LifelineSaves.lua` | LIFELINE: off-screen beacons for teammates in trouble and for Wally, and the SAVED stamp |
 | `src/client/UI/ResultsReveal.lua` | THE DEBRIEF: the results poster's beats, light, badges and phone layout — stepped by MainMenuController |
 | `src/client/UI/LevelStamp.lua` | LEVEL UP's stamp — stepped by AwardController |
-| `src/client/UI/MenuIntro.lua`, `MenuFeel.lua` | LIGHTS ON: the title switching on, and the focus, press and pull-chain of PLAY and the nav row — stepped by MainMenuController |
-| `src/client/UI/LastTen.lua`, `VoteWinner.lua` | LAST TEN: the lobby clock's last ten seconds and the lights going out on zero — stepped by MainMenuController, which drives the chip (UI/LobbyClock) through it; the map vote's winner beat — stepped by MapVoteController |
+| `src/client/UI/MenuIntro.lua`, `MenuFeel.lua` | LIGHTS ON: the title switching on (held while the splash's black lifts and while the map vote's card is up), and the focus, press and pull-chain of PLAY and the nav row (drawn on a face inside each button, so the hit rect never moves) — stepped by MainMenuController |
+| `src/client/UI/LastTen.lua`, `VoteWinner.lua` | LAST TEN: the lobby clock's last ten seconds and the lights going out on zero (a silent zero, lights left up, under the map vote's card) — stepped by MainMenuController, which drives the chip (UI/LobbyClock) through it; the map vote's winner beat — stepped by MapVoteController |
 | `src/client/UI/Widgets.lua` (`panel`) | every modal panel rises in when its ScreenGui is enabled; `opts.door = "shutter"` gives the shop its roller door |
 | `src/client/UI/ShopFloor.lua` | SHOP FLOOR: the shop's stat bars, OWNED chip and balance roll, and Career's fills and streak pips — called by ShopController and CareerController |
 | `UITheme.Feel` … `UITheme.ShopFx` | every number, one table per feature |
@@ -195,10 +195,11 @@ Who uses it, and how:
 | Who | Asks for |
 |---|---|
 | WaveController, through UI/WaveFx (the Last Light lockup) | `"Focus"`, LastLight, `WaveFx.LockupTotal` (2.5 s), `cut` |
-| WaveController, through UI/WaveFx (wave start / cleared) | `"Focus"`, Wave, `WaveFx.StartTotal` / hold + `Motion.FastOut`, `cut`; the countdown `occupy`s Focus |
-| MarqueeController (boss card) | `"Top"`, Boss, `Hold` (+ `RareExtra` for a Harbinger, or `PackHold` for a re-card) + 0.4, `waitFor = {"Focus"}`, `maxWait = Marquee.MaxWait`; `extend` when a late ×N lands. Asks for nothing at all when the local player's `Attributes.Player.VersusRole` is Infected |
+| WaveController, through UI/WaveFx (wave start / cleared) | `"Focus"`, Wave, `WaveFx.StartTotal` / hold + `Motion.FastOut`, `cut`; the countdown `occupy`s Focus; a viewer on the infected side of a Versus round (`Attributes.Player.VersusRole` Infected while `Attributes.Game.Mode` is Versus) gets the cleared card with no tally and no verdict (WAVE N, CLEARED and the spark into the tube only) |
+| MarqueeController (boss card) | `"Top"`, Boss, `Hold` (+ `RareExtra` for a Harbinger, or `PackHold` for a re-card) + 0.4, `waitFor = {"Focus"}`, `maxWait = Marquee.MaxWait`; `extend` when a late ×N lands. Asks for nothing at all when the local player's `Attributes.Player.VersusRole` is Infected while `Attributes.Game.Mode` is Versus (the role outlives a match, so the mode is asked first) |
 | BossBarController | no ticket: `busy("Top")`, `pending("Top")` and `goingAt("Focus", LastLight)` — it claims its slot dark, waits at least 0.1 s (so a card requested a few frames after the bar still holds it) and at most `UITheme.BossBreak.IntroMaxWait` (2.5 s) under a card that is up, and strikes on as the card leaves. The Last Light lockup, and a card queued behind a poster or the lockup, hold it dark and start that wait over; `Marquee.MaxWait + IntroMaxWait` (5.5 s) is the ceiling. The two never call each other |
 | LastLightController (IN THE LIGHT) | no ticket: it frames the countdown, which already holds Focus (`WaveController:isCountdownShown`), and asks only `isCompact()` for its phone layout |
+| WaypointController (the arrow) | no ticket: every frame it draws, it asks `WaveController:getCountdownRect()` and fades the arrow and its caption while either crosses the countdown's ink |
 
 A desktop boss card does not wait for the countdown: rule 5 — the countdown
 is an occupant of Focus, and the card only waits *for* Focus. Below `ShareHeight`,
@@ -229,12 +230,18 @@ SettingsController:init      values.reduceMotion = saved boolean, or else
 SettingsController:start  →  applySetting("reduceMotion", v)  →  UiMotion.setReduced(v)
                              applySetting("screenShake", v)   →  CameraController:setShakeEnabled(v)
                                                                   UiMotion.setShake(v)
+ReducedMotionEnabled      →  while no answer is saved: values.reduceMotion = it,
+  changed (pcall'd)          applied, not saved
 every effect              →  UiMotion.isReduced() / UiMotion.shakeAllowed()
 ```
 
-It follows the player's Roblox setting until they touch the row; from then on
-their choice is saved (teleport settings, like every other preference) and
-wins. No feature reads SettingsController for this.
+It follows the player's Roblox setting until they touch the row, mid-session
+too (GuiService's `ReducedMotionEnabled` changed signal); from then on their
+choice is saved (teleport settings, like every other preference) and wins.
+RESET DEFAULTS puts it back to following rather than to off: it saves the
+string `"roblox"` over the choice, so the next server's init seeds from
+GuiService again, and takes Roblox's switch now, applied and not saved. No
+feature reads SettingsController for this.
 
 | Under Reduce Motion | becomes |
 |---|---|
@@ -264,13 +271,13 @@ Reference px, desktop 900 tall, phone about 520.
 | Wave block | 22–106 |
 | TopStack: boss bar, objective, event | 112–215 |
 | Boss card (Top) | the band at `TopStack.top("Boss")` (112), 72 tall + a 22 line strip (56 + 18 compact), layer 13; below `Moment.ShareHeight` (860) it takes turns with the Focus band. On touch, an arrival darkens only the top edge |
-| Focus moments | 0.30: wave posters, cleared card, Last Light lockup (slab ≤ 140, about 92 on a 520 phone), countdown, IN THE LIGHT box |
+| Focus moments | 0.30: wave posters, cleared card (its slab only where its top, 0.30·h − 50, is above `TopStack.bottom()` as it goes up: under about 883 with boss bar, objective and event all up, and on every phone at a breather, where the objective line alone reaches it), Last Light lockup (slab ≤ 140, about 92 on a 520 phone), countdown, IN THE LIGHT box |
 | Notice | bottom-anchored at 0.42, unchanged |
 | Crosshair / kill diamond | ±53 at full spread / ±59 |
 | THE RUN rail | +64 to +120 right of centre, ±35 vertically, layer 16 — clear of the rings. Down in every state the crosshair hides for (Incapacitated, LedgeHanging, Pinned, Dead, Spectating): going down flushes the run as a takeover card does, "+$" goes back to its popups, and kills from the floor still climb the kill cue's ladder |
 | Status card | 760 × 120 centred at 0.58, layer 40 (Overlay), up while Incapacitated, LedgeHanging or Dead: the stencil title 0–38, line 42–66, warning 70–94, revive bar at 100. Its title crosses the rail's rows (fuse and money at 900 tall, the count at 520), so the rail is down whenever the card is up |
-| Kill tag | on the body; a tag that would enter [−60, +144] × ±40 around the crosshair sits left of −60 (the rail's mirror), layer 16. Boss damage stack: 34 above the latest hit point, one per body (HitConfirmed's boss); a second boss under the same fire gets an accent number of its own that drifts like any other |
-| Rings | damage 130; waypoint 156 (caption 182); Lifeline beacons 206 on layer 7, off-screen teammates only; a beacon's whole block stays between `TopStack.top("Event") + 32` and h − 116, and its caption goes inside the ring when clamped or out of room |
+| Kill tag | on the body; a tag that would enter [−60, +144] × ±40 around the crosshair sits left of −60 (the rail's mirror), layer 16. Boss damage stack: 34 above the latest hit point, one per body (HitConfirmed's boss); a second boss under the same fire gets an accent number of its own that drifts like any other — the same fire being a hit on the stack's own body inside the last 0.14 s (HitmarkerController's `AGGREGATE_WINDOW`), or a second body that already has its number; once the stack has counted its body's kill, the next hit on another body moves it at once; between two living bodies it stays with the first until a hit lands on the second with neither of those true, or the first's `BossStackWindow` (0.6 s) runs out |
+| Rings | damage 130; waypoint 156 (caption 182) — the arrow and its caption fade out together (`Motion.FastOut`, back over `Motion.Normal`) while either crosses the countdown's ink (`WaveController:getCountdownRect()`: as wide as the wider of its two lines and its 104 px tall, both at the 1.2 tick swell), about ±27° either side of straight up at every height up to about 1090 (narrower above, as the countdown climbs out of the ring's reach, and nothing past about 1260: a 4K screen at the 1.35 scale cap is 1600); inside the EVAC circle across the ground but more than `Extraction.RadiusHeight` over or under the pad (measured from the root, as the server does), no arrow, and the caption at the bottom of its ring reads EVAC  ABOVE 13m / EVAC  BELOW 18m; Lifeline beacons 206 on layer 7, off-screen teammates only; a beacon's whole block stays between `TopStack.top("Event") + 32` and h − 116, and its caption goes inside the ring when clamped or out of room |
 | IN THE LIGHT | the box round the countdown at 0.30, 300 × 130 (260 × 110 compact), layer 14; the team row inside it under the number, desktop only; the beam from the top edge to the box's top, layer 9 |
 | Personal lines | "+$" 0.565 (outside a run only); SAVED BY credit 0.58; SAVED stamp 0.63. The old 0.62 streak label is gone, and with it the streak/prompt collision |
 | Panels, hotbar, ammo, wallet, boss bar | animate only inside their own rectangles; boss-kill shards stay within 60 px under the bar; a survivor panel's jolt is at most 6 px either side of its slot |
@@ -278,6 +285,14 @@ Reference px, desktop 900 tall, phone about 520.
 Personal stamps never queue: the newest replaces the current one. The menus run
 on the results clock — reveal beats, then badges, then the award card
 (`MainMenuController:awardDelay`), then the vote at 8 s.
+
+The debrief (UI/ResultsReveal) jumps to its last frame on a click, a tap, Enter,
+Space, A or B, but not in a poster's first `SKIP_GRACE` (0.35 s): a press that
+early is one the fight left over, not an answer to a poster nobody has seen yet.
+A skip puts PLAY AGAIN and RETURN up at once and leaves them dead (TextButton
+`Active` false) for `SKIP_HOLD` (0.25 s), so a masher's next press cannot land
+on one; a pad's focus is handed to PLAY AGAIN only after that hold and once the
+A or B that skipped is let go.
 
 Layers added to `UITheme.DisplayOrder`:
 

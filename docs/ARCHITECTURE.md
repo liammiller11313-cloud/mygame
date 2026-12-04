@@ -338,6 +338,13 @@ every survivor still in the fight (downed included), five times a second and
 only on change, from the same circle test `resolve()` uses; it goes back to
 false when the round ends, the map changes or the server returns to the lobby.
 `LastLightController` draws IN THE LIGHT from it and measures nothing itself.
+Over the same stretch the arrow is the extraction's: PuzzleService's waypoint
+writer neither points it nor takes it down while `FL_WaypointLabel` reads
+`Extraction.Label`, because IN THE LIGHT, the beam and GET TO THE FLARE are all
+keyed on that label, and a loot room opened in the last forty seconds would
+switch them all off while the bell still extracts whoever stands in the light.
+ExtractionService takes the arrow down itself on `roundEnded`, `mapChanged`,
+the lobby and the next round's wave 1.
 
 ### `Round/WallyService.lua` → `"WallyService"`
 ```lua
@@ -513,15 +520,31 @@ VersusService:getScores(): { [string]: number }
 ```
 Infected players spawn as ghosts for `InfectedGhostTime`, pick a spot, then
 materialise. Respawn on `InfectedRespawnTime`. `InfectedMaxSameKindAlive` forces
-the team to coordinate rather than all picking Tank.
+the team to coordinate rather than all picking Tank. The class picker's options
+(`InfectedSpawnOptions`, from `_sendSpawnOptions`) go only to a player with a
+live ghost, and `_beginGhost` sends them, forced, the moment one exists: the
+picker opens on them and takes the pad's focus, `requestSpawnAs` refuses every
+pick until there is a ghost, and every join or leave broadcasts them while
+`active` is set, so without that test the scoreboard, the lobby and any Classic
+round after a match would open a dead picker on every ex-infected player.
 
 Each player's role is published twice: the `VersusTeamChanged` remote on every
 assignment and swap, and `Attributes.Player.VersusRole` (an `Enums.Team`) beside
 it, cleared when the player leaves the roster or the match is stopped. Read the
 attribute, not the event history: a remote fired before a client's listeners
 connect is queued for the first listener only, so a player who joins mid-match
-hears their own side in one controller at most. The boss card reads the
-attribute.
+hears their own side in one controller at most. The boss card, the wave report
+(WaveController's cleared card) and LIFELINE's teammate test all read the
+attribute (LifelineController does not listen to `VersusTeamChanged`). Both are
+published only while a match is being managed (`announce` returns while
+`active` is false), so the unsplit round that runs while `startVersus` waits on
+`wanted`, short of `MinPlayersToStart`, marks nobody Infected; the match's start
+announces everybody. And the role outlives a match: a finished match keeps its
+sides for the next one on the same server (`active` is never cleared, and
+`stopVersus` only runs from `destroy`), and a player who joins later is still
+given one, so it can be set during a Classic round on that server. Every reader
+therefore asks `Attributes.Game.Mode` first and reads the role only while it is
+Versus.
 
 ### `Round/MatchmakingService.lua` → `"MatchmakingService"`
 One place, one round per server. Uses `MemoryStoreService` for a cross-server
@@ -736,9 +759,9 @@ is not warned about — it means a grey cylinder, not a throw that does not happ
 | `UI/LifelineController.lua` | `"LifelineController"` | LIFELINE: a beacon on a ring for a teammate down, hanging or pinned out of sight, and for Wally under attack; the SAVED stamp for a revive, a defib (`Remotes.Event.Rescued`) or a pin save. Draws through `UI/LifelineBeacon.lua` and `UI/LifelineStamp.lua`; pin saves are matched in `UI/LifelineSaves.lua` |
 | `UI/BarFx.lua` | *(none — a helper)* | BLEED BARS: what a survivor panel does when its health moves — the damage chunk, border and stripe flashes, jolts, the shine and UP; stepped by HudController |
 | `UI/KillConfirm.lua` | *(none — a helper)* | CRIT & CONFIRM's kill diamond and struck-through kill tag; built and stepped by HitmarkerController |
-| `UI/LifelineBeacon.lua`, `UI/LifelineStamp.lua`, `UI/LifelineSaves.lua` | *(none — helpers)* | LIFELINE's beacon drawing, its SAVED stamp, and the pin-save matching that pairs a kill with a release |
-| `UI/MenuIntro.lua`, `UI/MenuFeel.lua` | *(none — helpers)* | LIGHTS ON: the title switching on with the bulb behind the menu, and the focus, press and pull-chain of PLAY and the nav row; stepped by MainMenuController |
-| `UI/LastTen.lua` | *(none — a helper)* | LAST TEN: the lobby countdown's last ten seconds, the chip over the shop (`UI/LobbyClock`) in step with it, and the lights going out on zero; stepped by MainMenuController |
+| `UI/LifelineBeacon.lua`, `UI/LifelineStamp.lua`, `UI/LifelineSaves.lua` | *(none — helpers)* | LIFELINE's beacon drawing, its SAVED stamp, and the pin-save matching that pairs a kill with a release of the same kind inside `Lifeline.SaveWindow` (0.5 s) and 12 studs of the freed teammate (`SAVE_RADIUS`; the Tongue, which holds from range, on time alone); the pinned player's BY credit comes off the kill feed, which has no position, so it is kind and time alone: given once the window after their release has closed, only if they are still Healthy or Hurt then (down, dead, hanging or pinned again: no stamp, and the answer is spent either way), and not at all when two teammates killed that kind inside it |
+| `UI/MenuIntro.lua`, `UI/MenuFeel.lua` | *(none — helpers)* | LIGHTS ON: the title switching on with the bulb behind the menu — held, dark and silent, while the splash's black lifts and while the map vote's card is up — and the focus, press and pull-chain of PLAY and the nav row, scaled on a face inside each button so its hit rect never moves; stepped by MainMenuController |
+| `UI/LastTen.lua` | *(none — a helper)* | LAST TEN: the lobby countdown's last ten seconds, the chip over the shop (`UI/LobbyClock`) in step with it, and the lights going out on zero — a silent zero with the lights left up while the map vote's card is over the menu; stepped by MainMenuController |
 | `UI/VoteWinner.lua` | *(none — a helper)* | LAST TEN's map-vote winner beat; stepped by MapVoteController |
 | `UI/ShopFloor.lua` | *(none — a helper)* | the moving parts of the shop and Career: stat bars, OWNED chip, balance roll, Career's fills and streak pips; see `docs/UI_MOTION.md` |
 | `Effects/DebrisController.lua` | `"DebrisController"` | the flying pieces of broken glass, wood, stone and metal; bullet chips off hard walls |
