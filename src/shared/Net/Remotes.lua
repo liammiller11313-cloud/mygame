@@ -68,8 +68,10 @@ local EVENTS: { string } = {
 	"WeaponFired", -- {shooter, weaponId, origin, direction, seed} — for OTHER players
 	-- damageType and isBoss are not decoration: HitmarkerController branches on
 	-- both to pick the hit-stop length, so a sender that omits them silently
-	-- downgrades a Tank hit to an ordinary one.
-	"HitConfirmed", -- {region, damage, killed, isHeadshot, position, damageType, isBoss, kind?}
+	-- downgrades a Tank hit to an ordinary one. boss is the boss's Model, on boss
+	-- hits only: HitmarkerController keys its damage stack on it, so two Tanks are
+	-- two numbers rather than one sum that belongs to neither.
+	"HitConfirmed", -- {region, damage, killed, isHeadshot, position, damageType, isBoss, kind?, boss?}
 	"DamageTaken", -- {amount, sourcePosition, damageType} — vignette + direction arrow
 	"GoreEvent", -- {model, level, part, direction, force}
 	"ImpactEffect", -- {position, normal, material, damageType}

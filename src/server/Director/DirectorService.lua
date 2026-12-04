@@ -2365,6 +2365,11 @@ function DirectorService:setDifficulty(name: string): boolean
 	end
 	self._difficulty = name
 	self._profile = profile
+	--[[ Published the moment it changes. The state snapshot mirrors it too, but
+	     only when some client asks for one, and BLEED BARS sizes its flash and
+	     jolt to the damage multiplier in force: a change nobody asked about
+	     would leave every screen escalating for the old difficulty. ]]
+	setGameAttribute(Attributes.Game.Difficulty, name)
 	return true
 end
 

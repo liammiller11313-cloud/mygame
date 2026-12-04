@@ -1002,11 +1002,12 @@ local function stepIntro(dt: number, now: number, model: Model)
 		     The lockup, and a card queued behind a moment on the Focus band — a
 		     poster, the cleared card, the lockup — have not used any of it, so
 		     they start the wait over: those moments end, and the card goes up
-		     the moment they do. A card queued behind the countdown does not. On
-		     a phone the countdown is the same band, it has no end, and the card
-		     is simply dropped at Marquee.MaxWait, so the bar waits it out under
-		     the old cap rather than for the card's whole MaxWait and then the
-		     cap again. With nothing queued the timing is exactly what it always
+		     the moment they do. A card queued behind the countdown does not. Where
+		     Top is Focus (Stage.sharesTop: below Moment.ShareHeight, a phone or a
+		     short tablet or window) the countdown is the same band, it has no
+		     end, and the card is simply dropped at Marquee.MaxWait, so the bar
+		     waits it out under the old cap rather than for the card's whole
+		     MaxWait and then the cap again. With nothing queued the timing is exactly what it always
 		     was, and INTRO_HOLD_LIMIT is the ceiling, so no queue can keep the
 		     bar dark for good. ]]
 		local lockup = Stage.goingAt("Focus", MOMENT.Priority.LastLight)

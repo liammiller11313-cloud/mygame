@@ -144,9 +144,14 @@ against `os.clock()` first, and owners poll it every frame.
 
 **Lanes.** `"Focus"` is the band at 0.30 of the height — the wave posters, the
 cleared card, the Last Light lockup, the countdown, the IN THE LIGHT box. `"Top"`
-is the TopStack strip the boss card claims. **Below 620 reference px
-(`Moment.CompactHeight`) Top is Focus**: on a 520-px phone the poster spans
-106–206 and the strip 112–215, so they are the same pixels and must take turns.
+is the TopStack strip the boss card claims. **Below 860 reference px
+(`Moment.ShareHeight`, `Stage.sharesTop()`) Top is Focus**: the desktop card runs
+112–206 and the countdown's top is at 0.30·h − 52, so below 860 they are the same
+pixels and must take turns. On a 540-px tablet (ref 720) the card would hide the
+countdown's caption whole; on a 520-px phone the poster spans 106–206 and the strip
+112–215. `Moment.CompactHeight` (620) is a different line, where things are drawn at
+their phone sizes: every compact screen shares, and between 620 and 860 the card
+shares at its desktop size.
 
 **Priorities** (`UITheme.Moment.Priority`): **LastLight 5 > Wave 4 > Boss 3.** The
 countdown is not a ticket: it *occupies* Focus, with no priority and no end.
@@ -176,7 +181,8 @@ countdown is not a ticket: it *occupies* Focus, with no priority and no end.
 | `busy(lane) → boolean` | a ticket going on it, or an occupant |
 | `pending(lane) → boolean` | a ticket still *waiting* for it — a moment on its way that `busy` cannot see yet |
 | `goingAt(lane, priority) → boolean` | a ticket of `priority` or higher *going* on it — `busy` without the occupants or anything less urgent |
-| `isCompact() → boolean` | `ViewportSize.Y / ScaleLayer.getFactor() < 620`; false before the camera has a size |
+| `isCompact() → boolean` | `ViewportSize.Y / ScaleLayer.getFactor() < 620` (`Moment.CompactHeight`): the phone SIZES; false before the camera has a size |
+| `sharesTop() → boolean` | the same reference height `< 860` (`Moment.ShareHeight`): Top resolves to Focus for every ticket, occupant and question; false before the camera has a size |
 | `clear()` | every live ticket is cut and every occupant removed — for a cinematic. Re-occupy afterwards if yours is still showing |
 
 What an owner does with each answer: **wait** — draw nothing yet. **go** — play
@@ -190,13 +196,16 @@ Who uses it, and how:
 |---|---|
 | WaveController, through UI/WaveFx (the Last Light lockup) | `"Focus"`, LastLight, `WaveFx.LockupTotal` (2.5 s), `cut` |
 | WaveController, through UI/WaveFx (wave start / cleared) | `"Focus"`, Wave, `WaveFx.StartTotal` / hold + `Motion.FastOut`, `cut`; the countdown `occupy`s Focus |
-| MarqueeController (boss card) | `"Top"`, Boss, `Hold` (+ `RareExtra` for a Harbinger, or `PackHold` for a re-card) + 0.4, `waitFor = {"Focus"}`, `maxWait = Marquee.MaxWait`; `extend` when a late ×N lands |
+| MarqueeController (boss card) | `"Top"`, Boss, `Hold` (+ `RareExtra` for a Harbinger, or `PackHold` for a re-card) + 0.4, `waitFor = {"Focus"}`, `maxWait = Marquee.MaxWait`; `extend` when a late ×N lands. Asks for nothing at all when the local player's `Attributes.Player.VersusRole` is Infected |
 | BossBarController | no ticket: `busy("Top")`, `pending("Top")` and `goingAt("Focus", LastLight)` — it claims its slot dark, waits at least 0.1 s (so a card requested a few frames after the bar still holds it) and at most `UITheme.BossBreak.IntroMaxWait` (2.5 s) under a card that is up, and strikes on as the card leaves. The Last Light lockup, and a card queued behind a poster or the lockup, hold it dark and start that wait over; `Marquee.MaxWait + IntroMaxWait` (5.5 s) is the ceiling. The two never call each other |
 | LastLightController (IN THE LIGHT) | no ticket: it frames the countdown, which already holds Focus (`WaveController:isCountdownShown`), and asks only `isCompact()` for its phone layout |
 
 A desktop boss card does not wait for the countdown: rule 5 — the countdown
-is an occupant of Focus, and the card only waits *for* Focus. On a phone, where
-Top is Focus, it does.
+is an occupant of Focus, and the card only waits *for* Focus. Below `ShareHeight`,
+where Top is Focus, it does. A card that is up gives way at once (no slide) to a
+countdown that appears, and a card let go on the very frame the countdown takes the
+band (one queued behind the cleared card into a breather) is released quietly rather
+than put up: no sting, edges or kick.
 
 The bar's cap counts time under a card that is UP. While the Last Light lockup
 holds the screen, or a card is still queued behind a poster or the lockup, the
@@ -204,7 +213,7 @@ bar's wait starts over — those moments end, and the card goes up the moment
 they do — so a card that waits out the 2.5 s lockup and then plays its own
 1.6–2.4 s still hands the strip to a dark bar, and the bar's strike never
 ticks over LIGHT's. A card queued behind the countdown does not restart it:
-on a phone the countdown is the same band, it has no end, and the card is
+below `ShareHeight` the countdown is the same band, it has no end, and the card is
 dropped at `Marquee.MaxWait` anyway, so the bar keeps its old 2.5 s cap there.
 Whatever the queue does, `Marquee.MaxWait + IntroMaxWait` after the bar found
 its boss it is lit.
@@ -254,12 +263,13 @@ Reference px, desktop 900 tall, phone about 520.
 |---|---|
 | Wave block | 22–106 |
 | TopStack: boss bar, objective, event | 112–215 |
-| Boss card (Top) | the band at `TopStack.top("Boss")`, 72 tall (56 compact), layer 13 |
+| Boss card (Top) | the band at `TopStack.top("Boss")` (112), 72 tall + a 22 line strip (56 + 18 compact), layer 13; below `Moment.ShareHeight` (860) it takes turns with the Focus band. On touch, an arrival darkens only the top edge |
 | Focus moments | 0.30: wave posters, cleared card, Last Light lockup (slab ≤ 140, about 92 on a 520 phone), countdown, IN THE LIGHT box |
 | Notice | bottom-anchored at 0.42, unchanged |
 | Crosshair / kill diamond | ±53 at full spread / ±59 |
-| THE RUN rail | +64 to +120 right of centre, ±35 vertically, layer 16 — clear of the rings |
-| Kill tag | on the body; a tag that would enter [−60, +144] × ±40 around the crosshair sits left of −60 (the rail's mirror), layer 16. Boss damage stack: 34 above the latest hit point |
+| THE RUN rail | +64 to +120 right of centre, ±35 vertically, layer 16 — clear of the rings. Down in every state the crosshair hides for (Incapacitated, LedgeHanging, Pinned, Dead, Spectating): going down flushes the run as a takeover card does, "+$" goes back to its popups, and kills from the floor still climb the kill cue's ladder |
+| Status card | 760 × 120 centred at 0.58, layer 40 (Overlay), up while Incapacitated, LedgeHanging or Dead: the stencil title 0–38, line 42–66, warning 70–94, revive bar at 100. Its title crosses the rail's rows (fuse and money at 900 tall, the count at 520), so the rail is down whenever the card is up |
+| Kill tag | on the body; a tag that would enter [−60, +144] × ±40 around the crosshair sits left of −60 (the rail's mirror), layer 16. Boss damage stack: 34 above the latest hit point, one per body (HitConfirmed's boss); a second boss under the same fire gets an accent number of its own that drifts like any other |
 | Rings | damage 130; waypoint 156 (caption 182); Lifeline beacons 206 on layer 7, off-screen teammates only; a beacon's whole block stays between `TopStack.top("Event") + 32` and h − 116, and its caption goes inside the ring when clamped or out of room |
 | IN THE LIGHT | the box round the countdown at 0.30, 300 × 130 (260 × 110 compact), layer 14; the team row inside it under the number, desktop only; the beam from the top edge to the box's top, layer 9 |
 | Personal lines | "+$" 0.565 (outside a run only); SAVED BY credit 0.58; SAVED stamp 0.63. The old 0.62 streak label is gone, and with it the streak/prompt collision |
