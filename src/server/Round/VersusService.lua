@@ -247,6 +247,10 @@ end
 
 local function announce(player: Player, slot: any)
 	local role = roleOf[slot.side]
+	-- The state beside the event; see Attributes.Player.VersusRole.
+	if player.Parent then
+		player:SetAttribute(Attributes.Player.VersusRole, role)
+	end
 	Remotes.Event.VersusTeamChanged:FireAllClients({
 		player = player,
 		team = role,
@@ -2032,6 +2036,10 @@ function VersusService:stopVersus()
 
 	local survivors = Registry.find("SurvivorService")
 	for _, player in order do
+		-- No match, no roles. The next startVersus announces them all again.
+		if player.Parent then
+			player:SetAttribute(Attributes.Player.VersusRole, nil)
+		end
 		local slot = slots[player]
 		if not slot then
 			continue
@@ -2070,6 +2078,10 @@ function VersusService:_onPlayerRemoving(player: Player)
 	if slot then
 		self:_destroyGhost(slot)
 		slots[player] = nil
+	end
+	-- Out of the roster is out of the match: leaveMatch comes through here too.
+	if player.Parent then
+		player:SetAttribute(Attributes.Player.VersusRole, nil)
 	end
 	local index = table.find(order, player)
 	if index then

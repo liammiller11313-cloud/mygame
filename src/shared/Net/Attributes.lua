@@ -176,6 +176,23 @@ Attributes.Player = table.freeze({
 		your own box, and the row of teammates under the countdown.
 	]]
 	InLight = "FL_InLight", -- boolean, inside the extraction light
+	--[[
+		string, Enums.Team: the role this player is playing in the Versus
+		match right now, Survivor or Infected. Written by VersusService beside
+		every VersusTeamChanged it sends (assignment, ghosting, half time) and
+		cleared when the player leaves the roster or the match is stopped.
+		Absent outside Versus.
+
+		An attribute as well as the remote because a remote is history and an
+		attribute is state. A RemoteEvent fired before a client's listeners are
+		connected is queued and handed to the FIRST listener only, so a player
+		who joins a Versus match in progress hears their own side, at best, in
+		one controller. Every other screen that must stay off the infected side
+		(the boss card, the wave report, the teammate beacons) read the event
+		history and saw nothing, and took a ghost for a survivor. A Player
+		attribute replicates with the Player, for everybody, late or not.
+	]]
+	VersusRole = "FL_VersusRole",
 })
 
 -- Written on the Player instance, read by the ammo counter.
