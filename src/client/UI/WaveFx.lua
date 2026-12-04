@@ -36,6 +36,11 @@
 	and your money for the wave rolling up from nothing — then NO ONE DOWN, if
 	the whole team stayed on its feet.
 
+	All of that under the stamp is the survivors' report. In Versus a player on
+	the infected side gets WAVE N, CLEARED and the spark into the tube, and none
+	of it: their kills are not the wave's, they earn nothing, and NO ONE DOWN
+	would be their own side's failure stamped in the accent.
+
 	The first three clears, the boss waves and the last breather get all of that
 	(WaveFx.FullClears). Every other clear is the short version: no thud, no
 	stamp sound, no ticks, a shorter hold. Fifteen identical celebrations is how
@@ -82,8 +87,11 @@
 	within Motion.FastOut. A card that gets no band at all does not show.
 
 	On a phone the band at 0.30 sits right on top of the boss bar, the objective
-	and the event strip, so the slab under the poster — and under the cleared
-	card too, there — is what keeps the card from being printed through them.
+	and the event strip, and with all three up it reaches them on anything under
+	about 883 reference px. The poster's slab is always there; the cleared
+	card's goes down wherever the card would land on what the stack is holding
+	as it goes up (TopStack.bottom). That slab is what keeps the card from
+	being printed through them.
 
 	── PURE ────────────────────────────────────────────────────────────────────
 	No ScreenGui and no loop. WaveController builds this into its FL_Wave layer
@@ -111,6 +119,7 @@ local UITheme = require(Shared.Config.UITheme)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
 local TitleFlicker = require(script.Parent.TitleFlicker)
+local TopStack = require(script.Parent.TopStack)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 local WaveTubes = require(script.Parent.WaveTubes)
@@ -265,7 +274,8 @@ local card = {
 	-- the cleared card
 	index = 0,
 	full = false,
-	compact = false,
+	tally = true, -- the books are shown: false for the infected side in Versus
+	slabbed = false, -- the card would land on the TopStack, so it has its slab: see cleared
 	impact = false,
 	spark = "waiting", -- "waiting" | "flying" | "skipped" | "landed"
 	x0 = 0,
@@ -634,8 +644,9 @@ local function stepCleared(p: Parts, dt: number)
 	stepSpark(p, t, reduced)
 
 	--[[ 0.30: the tally — once the snapshot that follows the breather is in, or
-	     at TallyWait without it, in which case the money rolls alone. ]]
-	if not card.tallying and t >= WAVE.TallyAt then
+	     at TallyWait without it, in which case the money rolls alone. Never on
+	     a card with no books to show (see cleared). ]]
+	if card.tally and not card.tallying and t >= WAVE.TallyAt then
 		if card.killsWanted and t >= WAVE.TallyWait then
 			card.killsWanted = false
 		end
@@ -669,7 +680,7 @@ local function stepCleared(p: Parts, dt: number)
 	end
 	p.downPunch:step(dt)
 
-	if card.compact then
+	if card.slabbed then
 		setFrameAlpha(p.slab, 1 - (1 - WAVE.SlabAlpha) * keep)
 	end
 end
@@ -1126,13 +1137,20 @@ end
 	CLEAR STAMP for wave `index`. `full` is the whole ceremony (see
 	isFullClear). Returns whether the card is showing.
 
+	`personal` false is a card with no books on it: WAVE N, CLEARED and the
+	spark into the tube, and no tally, no money and no verdict. WaveController
+	passes it for a viewer on the infected side in Versus, for whom the
+	survivors' kills are not theirs and NO ONE DOWN is their own side failing.
+	Left out, it is true.
+
 	The wave's books close here whether or not it is, and the downs are frozen:
 	somebody going down in the breather is next wave's news.
 ]]
-function WaveFx.cleared(index: number, full: boolean): boolean
+function WaveFx.cleared(index: number, full: boolean, personal: boolean?): boolean
 	local seen = ledger.open and ledger.index == index
 	ledger.open = false
 	ledger.wantBaseline = false
+	local books = personal ~= false
 
 	local p = parts
 	if not p then
@@ -1151,18 +1169,32 @@ function WaveFx.cleared(index: number, full: boolean): boolean
 	card.clock = 0
 	card.index = index
 	card.full = full
+	card.tally = books
 	card.outAt = hold
 	card.outTime = MOTION.FastOut
 	card.tapeOut = MOTION.FastOut
 	card.endAt = hold + MOTION.FastOut
 	card.jolt = 0
-	card.compact = Stage.isCompact()
+	--[[ The slab goes down only where the card would land on the TopStack —
+	     the boss bar, the objective, the event strip and a spectator's card,
+	     drawn on the HUD's layer under this one, which WAVE 9 and its stamp
+	     print straight through with nothing between them. That is a question
+	     about where the stack ends as the card goes up, not about the screen
+	     being a phone: boss bar, objective and event together run to 215,
+	     the card's top is 0.30 of the height less half the card, and the two
+	     meet on every screen under about 883 — of which the phone test only
+	     slabbed the ones under 620. Asked once, here, so a card never grows
+	     a slab halfway through its hold; a layer with no size yet gets one.
+	     Nothing on this card is sized for a phone, so its sizes do not move
+	     with it. ]]
+	local height = p.root.AbsoluteSize.Y / ScaleLayer.getFactor()
+	card.slabbed = height <= 0 or p.focusY * height - CARD_HEIGHT / 2 < TopStack.bottom()
 	card.impact = false
 	card.spark = "waiting"
-	card.baseline = if seen then ledger.baseline else nil
+	card.baseline = if seen and books then ledger.baseline else nil
 	card.killsWanted = card.baseline ~= nil
 	card.kills = nil
-	card.downs = if seen then ledger.downs else -1
+	card.downs = if seen and books then ledger.downs else -1
 	card.tallying = false
 	card.killsCount = nil
 	card.moneyCount = nil
@@ -1215,7 +1247,7 @@ function WaveFx.cleared(index: number, full: boolean): boolean
 	-- No tape on this one, and the slab only where the card would otherwise print over the TopStack.
 	p.slab.Size = UDim2.new(1, 0, 0, CARD_HEIGHT)
 	p.slab.BackgroundTransparency = 1
-	p.slab.Visible = card.compact
+	p.slab.Visible = card.slabbed
 	p.spark.Visible = false
 	p.group.Visible = true
 	return true

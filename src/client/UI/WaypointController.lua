@@ -35,11 +35,31 @@
 	appears on the crosshair at twice its size and flies out to its ring, then
 	pulses twice — the one moment in the round it is the most important thing
 	on the screen. Under Reduce Motion it fades in on its ring instead.
+
+	"In" has a height as well. The server counts a survivor in the light only
+	within RadiusHeight of the pad up or down, so a player on a balcony over it,
+	or in the street under a roof it stands on, is inside the circle across the
+	ground and still not in. Their arrow still comes down — a bearing to a spot
+	straight overhead means nothing — but not as if they had arrived: the
+	caption stays, at the bottom of its ring, to say which way and how far.
+	EVAC  BELOW 18m.
+
+	── OFF THE COUNTDOWN ───────────────────────────────────────────────────────
+	The top of the ring is where WaveController's countdown sits, at 0.30 of the
+	screen, and from the flare to the bell the countdown is up the whole time
+	and the flare is where everybody turns to look — which on a desktop put the
+	chevron and EVAC  45m on the seconds themselves for the entire run to the
+	light. So while the arrow or its caption crosses the countdown's ink
+	(WaveController:getCountdownRect) the pair fades out, and fades back as it
+	leaves. A player facing the flare needs no arrow, and the countdown is
+	already saying GET TO THE FLARE. Any arrow, any countdown: the loot room's
+	arrow over a breather's NEXT WAVE IN was the same mistake.
 ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TextService = game:GetService("TextService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -58,6 +78,7 @@ local FEEL = UITheme.Feel
 local FONT = UITheme.Font
 local INDICATOR = UITheme.DamageIndicator
 local LAST = UITheme.LastLight
+local MOTION = UITheme.Motion
 local TEXT = UITheme.TextSize
 
 local EXTRACTION = GameModeConfig.Extraction
@@ -71,11 +92,23 @@ local player = Players.LocalPlayer
 local RADIUS = INDICATOR.Radius + 26
 local ARROW_WIDTH = 26
 local ARROW_HEIGHT = 26
+--[[ How far the chevron reaches either side of its centre, at its own size,
+     pointing straight up, down or sideways: it is a 26 px square turned 45
+     degrees off its bearing, so that is half its diagonal, 18 px. On a
+     diagonal bearing it is a square standing straight and reaches half its
+     side, 13. The box the countdown test puts round it is this times the
+     larger of the bearing's sine and cosine, which is exactly both. ]]
+local ARROW_REACH = ARROW_WIDTH / math.sqrt(2)
 --[[ The caption rides just outside the arrow, on the same bearing. Far enough
      that the two do not overlap at any angle, close enough to read as one
      mark. ]]
 local CAPTION_RADIUS = RADIUS + 26
 local CAPTION_WIDTH = 190
+local CAPTION_HEIGHT = TEXT.Tiny + 4
+--[[ The caption's outline. Roblox draws a text stroke at its own transparency
+     whatever the text's, so anything that fades the caption fades this with
+     it — or the words go and leave their outline standing on the screen. ]]
+local CAPTION_STROKE = 0.4
 
 --[[
 	How close counts as arrived.
@@ -89,6 +122,26 @@ local CAPTION_WIDTH = 190
 	arrivedAt. "Nearly there" is not "in", and only "in" counts at the bell.
 ]]
 local ARRIVED = 22
+
+--[[
+	How far the camera sits above the body's root, which is where the server
+	measures the light from: ExtractionService.inLight asks for Radius across
+	the ground and RadiusHeight up or down from the HumanoidRootPart.
+
+	The camera is locked first person on Roblox's own camera, which sits it on
+	the character's head offset: 1.5 studs above the root for R6 and for an R15
+	with automatic scaling, the default (2 for an R15 with scaling off), and
+	half a stud either way with the pitch, from the 0.5 zoom. So the flare's
+	height over the root is its height over the camera plus this, and that is
+	what is held to RadiusHeight — the server's own test, not an allowance
+	round it. Padding RadiusHeight by two studs both ways would have been near
+	enough for a player standing over the pad and wrong for one under it: it
+	hid the arrow from a player up to 3.5 studs further under the pad than the
+	light reaches. A crouch lowers the camera by
+	GameConfig.Survivor.CrouchCameraDrop and this leaves it out, which is 1.6
+	studs at the edge of a band 20 tall.
+]]
+local EYE_HEIGHT = 1.5
 
 --[[ How much of the fade is left at the far end. The arrow is never fully
      opaque — it is a hint over a horde, not a piece of the HUD — and it firms up
@@ -109,8 +162,14 @@ local arrow: Frame
 local caption: TextLabel
 --[[ The arrow's size, for the EVAC launch and its two pulses. The Punch is the
      only writer of the UIScale: the launch moves its REST from double size
-     down to 1, and the pulses kick on top of that. ]]
+     down to 1, and the pulses kick on top of that. Read back, never written,
+     by the test that keeps the arrow off the countdown. ]]
 local arrowPunch: UiMotion.Punch
+local arrowScale: UIScale
+
+--[[ WaveController, found at start(), for where its countdown is (see
+     getCountdownRect). Optional: without it nothing fades off the countdown. ]]
+local wave: any = nil
 
 local state = {
 	--[[ Whether the ring is being drawn at all. Held rather than read off
@@ -124,6 +183,18 @@ local state = {
 	-- What the caption last said, so it is rebuilt only when it changes.
 	shownMetres = -1,
 	shownLabel = "",
+	shownSide = 0, -- 0 across the ground, 1 ABOVE, -1 BELOW: see overhead
+	captionInk = -1, -- the words' width, measured when first needed: see captionInk
+
+	--[[ How far the arrow and its caption have faded off the countdown, 0 to 1,
+	     and whether they were drawn last frame: marks that come back on screen
+	     take the answer at once rather than fading from where they left off.
+	     Then what was last written to the transparencies, so each is written
+	     only when it moves — the arrow and the caption's words share one. ]]
+	cover = 0,
+	drawn = false,
+	markAlpha = -1,
+	strokeAlpha = -1,
 
 	--[[ The EVAC launch: running from the frame the label turns to EVAC until
 	     the second pulse has been kicked. `clock` counts only frames the arrow
@@ -137,6 +208,74 @@ local state = {
 --[[ How close counts as arrived for whatever the arrow is pointing at now. ]]
 local function arrivedAt(label: string): number
 	return if label == EXTRACTION.Label then EXTRACTION.Radius else ARRIVED
+end
+
+--[[ Inside the radius across the ground, how far the target is still over the
+     body's root (above it, positive) or under it (negative) — or 0 when it is
+     in reach. Always 0 for a room, which has no height to be outside of; for
+     the light it is the server's own test, from the root (see EYE_HEIGHT), so
+     anything but 0 is more than RadiusHeight either way. `height` is the
+     target's height over the camera. ]]
+local function overhead(height: number): number
+	if state.label ~= EXTRACTION.Label then
+		return 0
+	end
+	local overRoot = height + EYE_HEIGHT
+	if math.abs(overRoot) <= EXTRACTION.RadiusHeight then
+		return 0
+	end
+	return overRoot
+end
+
+--[[ The countdown's ink as WaveController reports it, or nothing while there
+     is no countdown — or no WaveController to ask. ]]
+local function countdownRect(): (number?, number?, number?, number?)
+	if wave and typeof(wave.getCountdownRect) == "function" then
+		return wave:getCountdownRect()
+	end
+	return nil, nil, nil, nil
+end
+
+--[[ How wide the caption's words are, in reference pixels. The label is
+     CAPTION_WIDTH so any label can centre in it, and "EVAC  45m" is a quarter
+     of that: tested by its label, the caption would fade off the countdown at
+     twice the angle it actually crosses it. Measured once per new text (step
+     forgets the old width when it writes one), and only while there is a
+     countdown to keep off; a measure the service refuses counts as the whole
+     label. ]]
+local function captionInk(): number
+	if state.captionInk < 0 then
+		local ok, bounds = pcall(function()
+			return TextService:GetTextSize(caption.Text, TEXT.Tiny, FONT.Heading, Vector2.new(9999, 999))
+		end)
+		state.captionInk = if ok and typeof(bounds) == "Vector2" then bounds.X else CAPTION_WIDTH
+	end
+	return state.captionInk
+end
+
+--[[ Whether a box `halfWidth` by `halfHeight` either side of (x, y) crosses
+     the countdown's ink, given as getCountdownRect gives it. Everything is in
+     reference pixels from the middle of the screen, where this layer and the
+     countdown's agree. ]]
+local function crosses(
+	x: number,
+	y: number,
+	halfWidth: number,
+	halfHeight: number,
+	left: number,
+	top: number,
+	right: number,
+	bottom: number
+): boolean
+	return x + halfWidth > left and x - halfWidth < right and y + halfHeight > top and y - halfHeight < bottom
+end
+
+-- `value` moved toward `target` by at most `step`.
+local function approach(value: number, target: number, step: number): number
+	if target > value then
+		return math.min(value + step, target)
+	end
+	return math.max(value - step, target)
 end
 
 --[[ Starts the EVAC launch from the crosshair at LastLight.EvacLaunchScale. ]]
@@ -193,15 +332,15 @@ local function build()
 
 	--[[ Scales about the arrow's centre (its AnchorPoint), so the launch and the
 	     pulses swell the chevron where it stands rather than from a corner. ]]
-	local size = Instance.new("UIScale")
-	size.Parent = arrow
-	arrowPunch = UiMotion.Punch.new(size)
+	arrowScale = Instance.new("UIScale")
+	arrowScale.Parent = arrow
+	arrowPunch = UiMotion.Punch.new(arrowScale)
 
 	caption = Widgets.label(layer, "Caption", FONT.Heading, TEXT.Tiny, COLOR.AccentBright)
 	caption.AnchorPoint = Vector2.new(0.5, 0.5)
-	caption.Size = UDim2.fromOffset(CAPTION_WIDTH, TEXT.Tiny + 4)
+	caption.Size = UDim2.fromOffset(CAPTION_WIDTH, CAPTION_HEIGHT)
 	caption.TextXAlignment = Enum.TextXAlignment.Center
-	caption.TextStrokeTransparency = 0.4
+	caption.TextStrokeTransparency = CAPTION_STROKE
 	caption.Visible = false
 end
 
@@ -219,6 +358,8 @@ local function refresh()
 	if not state.active then
 		arrow.Visible = false
 		caption.Visible = false
+		-- The next arrow takes its answer off the countdown on its first frame.
+		state.drawn = false
 	end
 
 	--[[ The label turning to EVAC is the launch — whichever of the two
@@ -272,11 +413,21 @@ local function step(dt: number)
 	]]
 	local flat = Vector2.new(relative.X, relative.Z)
 	local arrived = arrivedAt(state.label)
+	--[[ Inside the radius is arrived — unless the light is still over or under
+	     you (overhead). Then there is nothing for the arrow to point at but a
+	     spot on the floor above or below, so it comes down, and the caption
+	     stays to say which way. ]]
+	local above = 0
 	if flat.Magnitude < arrived then
-		arrow.Visible = false
-		caption.Visible = false
-		return
+		above = overhead(relative.Y)
+		if above == 0 then
+			arrow.Visible = false
+			caption.Visible = false
+			state.drawn = false
+			return
+		end
 	end
+	local pointing = above == 0
 
 	--[[ The EVAC launch, on the frames the arrow is drawn. Out from the
 	     crosshair to the ring on outBack while its size comes down from double,
@@ -286,9 +437,11 @@ local function step(dt: number)
 	local radius = RADIUS
 	local shown = 1
 	local captionShown = state.label ~= ""
-	-- Stepped before the launch can kick it, so each pulse shows its peak on the frame it lands.
-	arrowPunch:step(dt)
-	if state.launching then
+	if pointing then
+		-- Stepped before the launch can kick it, so each pulse shows its peak on the frame it lands.
+		arrowPunch:step(dt)
+	end
+	if pointing and state.launching then
 		--[[ Drawn at the clock as it stands and advanced after, so the first
 		     frame the arrow is seen on is the launch's first: on the crosshair,
 		     at double size. ]]
@@ -318,34 +471,90 @@ local function step(dt: number)
 		end
 	end
 
-	arrow.Visible = true
+	arrow.Visible = pointing
 	caption.Visible = captionShown
 
 	local angle = math.atan2(relative.X, -relative.Z)
 	local sin, cos = math.sin(angle), math.cos(angle)
 
-	arrow.Position = UDim2.new(0.5, sin * radius, 0.5, -cos * radius)
-	arrow.Rotation = math.deg(angle) + 45
+	--[[ With no arrow the caption sits at the bottom of its ring, not on the
+	     bearing: from inside the circle the bearing swings with every step,
+	     and the bottom is the one part of the ring the countdown, at the top,
+	     never reaches — so ABOVE and BELOW are never faded off it. ]]
+	local captionX, captionY = 0, CAPTION_RADIUS
+	if pointing then
+		arrow.Position = UDim2.new(0.5, sin * radius, 0.5, -cos * radius)
+		arrow.Rotation = math.deg(angle) + 45
+		captionX, captionY = sin * CAPTION_RADIUS, -cos * CAPTION_RADIUS
+	end
+	caption.Position = UDim2.new(0.5, captionX, 0.5, captionY)
 
-	caption.Position = UDim2.new(0.5, sin * CAPTION_RADIUS, 0.5, -cos * CAPTION_RADIUS)
-
-	--[[ Firms up as you close. `alpha` is 1 at the far end and 0 on arrival, so
-	     the arrow is dimmest exactly when the player has the least to do about
-	     it. ]]
-	local alpha = math.clamp((flat.Magnitude - arrived) / FADE_OVER, 0, 1)
-	local transparency = NEAR_TRANSPARENCY + (FAR_TRANSPARENCY - NEAR_TRANSPARENCY) * alpha
-	transparency = 1 - (1 - transparency) * shown
-	arrow.BackgroundTransparency = transparency
-	caption.TextTransparency = transparency
 	--[[ The distance, in whole studs, under the name. It is the difference
 	     between an arrow that says "that way" and one that says "that way, and
 	     you are nearly there" — which is what stops a team giving up on a room
-	     they cannot see yet. ]]
-	local metres = math.floor(flat.Magnitude)
-	if metres ~= state.shownMetres or state.label ~= state.shownLabel then
+	     they cannot see yet. Over or under the light it is how far up or down
+	     instead, from the root as the server measures it: EVAC  BELOW 18m from
+	     a balcony over the pad. Plain words, because Oswald has no arrows. ]]
+	local side = math.sign(above)
+	local metres = math.floor(if pointing then flat.Magnitude else math.abs(above))
+	if metres ~= state.shownMetres or state.label ~= state.shownLabel or side ~= state.shownSide then
 		state.shownMetres = metres
 		state.shownLabel = state.label
-		caption.Text = string.format("%s  %dm", state.label, metres)
+		state.shownSide = side
+		state.captionInk = -1
+		caption.Text = if side == 0
+			then string.format("%s  %dm", state.label, metres)
+			else string.format("%s  %s %dm", state.label, if side > 0 then "ABOVE" else "BELOW", metres)
+	end
+
+	--[[
+		Off the countdown. The arrow, at its size this frame — the launch's
+		double size and the pulses included — and the caption, at the width of
+		its words: if either crosses the countdown's ink, the pair fades out
+		over Motion.FastOut, and back over Motion.Normal once neither does. One
+		mark, not two: a caption left floating where its arrow went is half an
+		answer, and on a phone, facing the flare, it sat on the round clock.
+
+		Tested on this frame's positions, which do not depend on the fade, so
+		an arrow on the edge cannot flicker: at worst it holds part-faded while
+		it stays there. A launch flies through the same test, so the arrow
+		leaves the crosshair visible and fades as it reaches the seconds.
+	]]
+	local covered = false
+	local left, top, right, bottom = countdownRect()
+	if left then
+		if pointing then
+			local reach = ARROW_REACH * arrowScale.Scale * math.max(math.abs(sin), math.abs(cos))
+			covered = crosses(sin * radius, -cos * radius, reach, reach, left, top, right, bottom)
+		end
+		if captionShown and not covered then
+			covered =
+				crosses(captionX, captionY, captionInk() / 2, CAPTION_HEIGHT / 2, left, top, right, bottom)
+		end
+	end
+	local cover = if covered then 1 else 0
+	if state.drawn then
+		cover = approach(state.cover, cover, dt / (if covered then MOTION.FastOut else MOTION.Normal))
+	end
+	state.cover = cover
+	state.drawn = true
+
+	--[[ Firms up as you close. `alpha` is 1 at the far end and 0 on arrival, so
+	     the arrow is dimmest exactly when the player has the least to do about
+	     it. The outline goes with the words. ]]
+	local alpha = math.clamp((flat.Magnitude - arrived) / FADE_OVER, 0, 1)
+	local transparency = NEAR_TRANSPARENCY + (FAR_TRANSPARENCY - NEAR_TRANSPARENCY) * alpha
+	local seen = shown * (1 - cover)
+	transparency = 1 - (1 - transparency) * seen
+	if transparency ~= state.markAlpha then
+		state.markAlpha = transparency
+		arrow.BackgroundTransparency = transparency
+		caption.TextTransparency = transparency
+	end
+	local stroke = 1 - (1 - CAPTION_STROKE) * seen
+	if stroke ~= state.strokeAlpha then
+		state.strokeAlpha = stroke
+		caption.TextStrokeTransparency = stroke
 	end
 end
 
@@ -366,6 +575,8 @@ function WaypointController:init()
 end
 
 function WaypointController:start()
+	-- Asked every frame the arrow is drawn for where the countdown is; see countdownRect.
+	wave = Registry.find("WaveController")
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.WaypointPosition), refresh)
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.WaypointLabel), refresh)
 	trove:connect(RunService.RenderStepped, step)

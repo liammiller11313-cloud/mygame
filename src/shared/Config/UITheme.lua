@@ -962,6 +962,7 @@ UITheme.KillConfirm = table.freeze({
 	HeavyPop = 1.4,
 	HeavyPopTime = 0.06,
 	BossStackWindow = 0.6,
+	BossSideHold = 0.3, -- how long a side label keeps a second boss's hits; see pushBossHit
 	BossStackChase = 20,
 	BossPunch = 1.15,
 	BossPunchTime = 0.05,

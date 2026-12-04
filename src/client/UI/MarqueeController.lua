@@ -880,9 +880,16 @@ local function onDirectorEvent(message: any)
 	     how to kill it, the sting, the edges and the kick. No card at all, then,
 	     not a quieter one. VersusRole is the server's word on the side, on the
 	     Player, so a player who joined mid-match reads it as surely as one who
-	     was there for the assignment; it is absent outside Versus. Asked as
-	     each boss arrives, so a half-time swap is answered by the next one. ]]
-	if player:GetAttribute(Attributes.Player.VersusRole) == Enums.Team.Infected then
+	     was there for the assignment. It outlives a match, though — the sides
+	     are kept for the next one on the same server, and a Classic round in
+	     between still has them — so the mode is asked first, or the half that
+	     finished a match infected would face every Tank of the co-op rounds
+	     after it with no card. Asked as each boss arrives, so a half-time swap
+	     is answered by the next one. ]]
+	if
+		Workspace:GetAttribute(Attributes.Game.Mode) == GameModeConfig.Modes.Versus
+		and player:GetAttribute(Attributes.Player.VersusRole) == Enums.Team.Infected
+	then
 		return
 	end
 	local payload = message.payload

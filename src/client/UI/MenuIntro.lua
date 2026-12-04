@@ -15,11 +15,10 @@
 	about 1.4 s, and a press at any point finishes it on that frame.
 
 	── THE BEATS ───────────────────────────────────────────────────────────────
-	From UITheme.MenuFeel. t = 0 is the splash ending (SplashController
-	isRunning going false); until then this holds frame 0 — the bulb at
-	IntroHold, and the title, kicker, rule, PLAY's chrome and the nav row all
-	dark. PLAY stays Visible and selectable the whole time, so a pad's focus lands
-	on it from t 0.
+	From UITheme.MenuFeel. t = 0 is the first frame nothing covers the menu (see
+	HELD, below); until then this holds frame 0 — the bulb at IntroHold, and the
+	title, kicker, rule, PLAY's chrome and the nav row all dark. PLAY stays
+	Visible and selectable the whole time, so a pad's focus lands on it from t 0.
 
 	    0.12, 0.34   the two flicks from IntroFlicks, UI.TubeStrike on each.
 	                 Two flicks, not a strobe
@@ -39,6 +38,28 @@
 	The lobby panel, the balance and the briefing are not animated: they are
 	reference, and they are there over the dark from t 0.
 
+	── HELD ────────────────────────────────────────────────────────────────────
+	The intro is there to be watched, so it waits until it can be. It holds
+	frame 0, the bulb at IntroHold and not a sound, while anything is over the
+	menu:
+
+	    the splash     while it runs, and then while its black lifts. isRunning
+	                   goes false on the first frame of the splash's fade-out,
+	                   which put both flicks behind 69% and 26% black, so t 0
+	                   waits for SplashController:getCover to come under
+	                   SPLASH_CLEAR instead, about 0.45 s into that fade
+	    the map vote   while its card is up (MapVoteController:isOpen: the card
+	                   on screen, the result's hold included). It covers the
+	                   menu for a whole lobby countdown on a fresh server and
+	                   after a wipe, and for the first seconds of the menu after
+	                   a victory; the intro starts the frame it goes
+
+	Neither can hold it for good. Every vote the server opens ends in a result,
+	the card closes RESULT_HOLD after one on its own, and it carries its own ×
+	and MAIN MENU besides, either of which ends the hold that frame. A cap would
+	only start the intro, sounds and all, under a card that is still up — the
+	one thing this waits to avoid.
+
 	── THE RETURN ──────────────────────────────────────────────────────────────
 	Coming back from a round is not a cold start and does not get one. The
 	title is already there; the bulb gives one flick (ReturnFlick) and comes on,
@@ -48,11 +69,21 @@
 	returns early while the menu is up, so closing the shop, the settings or the
 	pause menu never plays any of it again.
 
+	Unless the cold start never got out of its hold. A player who joins under a
+	map vote can have the round start, and the menu close, while the title is
+	still dark behind the card; their first "return" is the first time anybody
+	shows them the title switching on, so it is the cold start.
+
 	── SKIP ────────────────────────────────────────────────────────────────────
 	Any press — a click, a tap, a key, a pad button — finishes the intro on the
 	frame it happens, and nothing here sinks it: it still lands on whatever it
 	hit, so a tap on PLAY at t 0.2 is a tap on PLAY. A press while the splash is
-	still up skips the splash, not this.
+	still up skips the splash, not this, and one while the map vote's card is up
+	is the vote's. One while the splash's black is lifting is the menu's — the
+	splash's click sink went the moment its fade began, so that press has
+	already landed on whatever it hit — and it finishes this as a press at t 0.2
+	would. The press that skipped the splash is not one of those: it arrives
+	before any frame has seen the splash end.
 
 	── ONE FIXTURE ─────────────────────────────────────────────────────────────
 	LIGHT and the rule under it are one tube, and MainMenuController's
@@ -131,6 +162,14 @@ local LIGHT_REST = 0.05
      the exact cost the HUD's loop is written to avoid. ]]
 local LEVEL_STEPS = 100
 
+--[[ How much of the splash may still be over the screen when the cold start
+     begins. Its black lifts on a Quad Out over FADE_OUT (0.7 s), so it is down
+     to this about 0.45 s into the fade, with its mark already under 1%, and
+     the first flick 0.12 s later shows through 4% of it rather than the 69%
+     it used to. Waiting for none at all would add a quarter of a second of a
+     dark menu fading out from under a black nobody can see any more. ]]
+local SPLASH_CLEAR = 0.13
+
 --[[ The return, inside ReturnLength. The flick ends at 0.11; the bulb catches
      just after it; PLAY lands as it brightens; the nav cascade starts behind it
      and its stagger is solved so the last cell lands exactly on ReturnLength. ]]
@@ -164,6 +203,9 @@ end)()
 
 export type Kind = "boot" | "return"
 
+-- What is still over the menu while the intro holds. See heldBy.
+type Hold = "splash" | "vote" | "lifting"
+
 export type Refs = {
 	kicker: TextLabel,
 	fading: TextLabel,
@@ -188,6 +230,13 @@ export type MenuIntro = typeof(setmetatable(
 		refs: Refs,
 		phase: "idle" | "hold" | "play",
 		kind: Kind,
+		--[[ Held for nothing but the splash's black lifting: a press now has
+		     landed on the menu, so it finishes the intro. ]]
+		lifting: boolean,
+		--[[ The cold start has got out of its hold — the title has been seen
+		     switching on, or brought up whole by a press — so a return can be
+		     a return. ]]
+		booted: boolean,
 		-- The Reduce Motion fade rather than the beats. Decided at t 0.
 		calm: boolean,
 		t: number,
@@ -228,13 +277,36 @@ local function callController(name: string, method: string, ...: any)
 	end
 end
 
-local function splashRunning(): boolean
-	local splash = Registry.find("SplashController")
-	if splash and typeof(splash.isRunning) == "function" then
-		local ok, running = pcall(splash.isRunning, splash)
-		return ok and running == true
+--[[ Asks another controller something the same way: its answer, or nil when
+     it is not there or the call fails. A client with no splash and no vote
+     simply has nothing to wait for. ]]
+local function ask(name: string, method: string): any
+	local controller = Registry.find(name)
+	if controller and typeof(controller[method]) == "function" then
+		local ok, answer = pcall(controller[method], controller)
+		if ok then
+			return answer
+		end
 	end
-	return false
+	return nil
+end
+
+--[[ What is still over the menu, if anything — see HELD in the header — in
+     the order a press goes to it: the running splash takes it as its skip,
+     the vote's card takes it on its own scrim, and only a press while the
+     splash's black is lifting reaches the menu. ]]
+local function heldBy(): Hold?
+	if ask("SplashController", "isRunning") == true then
+		return "splash"
+	end
+	if ask("MapVoteController", "isOpen") == true then
+		return "vote"
+	end
+	local cover = ask("SplashController", "getCover")
+	if typeof(cover) == "number" and cover > SPLASH_CLEAR then
+		return "lifting"
+	end
+	return nil
 end
 
 -- The bulb's level, in hundredths, or full when there is no bulb.
@@ -413,12 +485,14 @@ local function draw(self: MenuIntro)
 	drawButtons(self)
 end
 
---[[ t = 0: the splash is gone, or there never was one. The bulb is given its
-     script here — the strike, or under Reduce Motion one smooth ignite — on the
-     same frame the clock starts, so the two run in step. ]]
+--[[ t = 0: nothing is over the menu any more, or nothing ever was. The bulb is
+     given its script here — the strike, or under Reduce Motion one smooth
+     ignite — on the same frame the clock starts, so the two run in step. ]]
 local function begin(self: MenuIntro)
 	self.phase = "play"
 	self.t = 0
+	self.lifting = false
+	self.booted = true
 	self.calm = UiMotion.isReduced()
 	if self.calm then
 		self.length = LIGHTS.ReducedFade
@@ -440,6 +514,9 @@ end
      left the bulb on already. ]]
 local function finish(self: MenuIntro, lightsOn: boolean)
 	self.phase = "idle"
+	-- A press during the splash's lift lands here without a begin: the title is up now all the same.
+	self.lifting = false
+	self.booted = true
 	self.calm = false
 	self.sliding = false
 	self.slide:reset(0)
@@ -499,6 +576,8 @@ function MenuIntro.new(refs: Refs): MenuIntro
 		refs = refs,
 		phase = "idle",
 		kind = "boot",
+		lifting = false,
+		booted = false,
 		calm = false,
 		t = 0,
 		length = 0,
@@ -527,9 +606,14 @@ end
 
 	Frame 0 is drawn now, on the call, and so is the bulb's hold: the menu that
 	opens this frame has to render dark the first time it renders, not one frame
-	late. While the splash is up it stays on frame 0; t = 0 is the splash ending.
+	late. While anything is over the menu it stays on frame 0 (HELD, in the
+	header); t = 0 is the first frame nothing is.
 ]]
 function MenuIntro.play(self: MenuIntro, kind: Kind)
+	-- Nobody has seen the title switch on yet: see THE RETURN.
+	if kind == "return" and not self.booted then
+		kind = "boot"
+	end
 	self.kind = kind
 	self.phase = "hold"
 	self.t = 0
@@ -554,7 +638,9 @@ function MenuIntro.play(self: MenuIntro, kind: Kind)
 	callController("MenuBackdrop", "hold", LIGHTS.IntroHold)
 	self.bulb = sampleBulb()
 
-	if not splashRunning() then
+	local held = heldBy()
+	self.lifting = held == "lifting"
+	if not held then
 		begin(self)
 	end
 	draw(self)
@@ -571,7 +657,9 @@ function MenuIntro.step(self: MenuIntro, dt: number)
 		return
 	end
 	if self.phase == "hold" then
-		if splashRunning() then
+		local held = heldBy()
+		self.lifting = held == "lifting"
+		if held then
 			return
 		end
 		begin(self)
@@ -612,14 +700,16 @@ function MenuIntro.step(self: MenuIntro, dt: number)
 end
 
 --[[ A press: the intro ends on this frame, lights and all. Nothing while the
-     splash is still up — that press was the splash's. ]]
+     splash is still up — that press was the splash's — or while the vote's
+     card is, whose press it was; but a press while the splash's black lifts
+     has landed on the menu, so it counts. See SKIP in the header. ]]
 function MenuIntro.skip(self: MenuIntro)
-	if self.phase == "play" then
+	if self.phase == "play" or (self.phase == "hold" and self.lifting) then
 		finish(self, true)
 	end
 end
 
--- While anything of the intro is still to come, the splash hold included.
+-- While anything of the intro is still to come, every hold included.
 function MenuIntro.isPlaying(self: MenuIntro): boolean
 	return self.phase ~= "idle"
 end

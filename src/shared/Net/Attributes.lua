@@ -179,9 +179,16 @@ Attributes.Player = table.freeze({
 	--[[
 		string, Enums.Team: the role this player is playing in the Versus
 		match right now, Survivor or Infected. Written by VersusService beside
-		every VersusTeamChanged it sends (assignment, ghosting, half time) and
-		cleared when the player leaves the roster or the match is stopped.
-		Absent outside Versus.
+		every VersusTeamChanged it sends (assignment, ghosting, half time)
+		while a match is being managed, and cleared when the player leaves the
+		roster or the match is stopped.
+
+		READ IT ONLY WHILE Attributes.Game.Mode IS VERSUS. A match is stopped
+		only by VersusService:destroy, so in practice the role outlives one: a
+		finished match keeps its sides for the next match on the same server,
+		and a player who joins later is still given a side. A Classic round
+		played on that server in between finds half of it still marked
+		Infected.
 
 		An attribute as well as the remote because a remote is history and an
 		attribute is state. A RemoteEvent fired before a client's listeners are

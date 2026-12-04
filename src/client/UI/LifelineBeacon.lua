@@ -327,6 +327,15 @@ function LifelineBeacon.new(parent: Instance, index: number, wally: boolean): Be
 	holder.Visible = false
 
 	local box = Widgets.frame(holder, "Box", COLOR.Panel, 1)
+	--[[ Hung from its centre, on the holder's centre, because a UIScale scales
+	     its frame about that frame's own AnchorPoint. Left at the default top
+	     corner, the pop and the breath grew the square out of that corner: at
+	     Lifeline.Pop its middle landed 8.4 px down and right of the ring point,
+	     over its own bar and into a Right caption, and every breath wobbled it
+	     diagonally while the bar and the caption held still. At rest the
+	     rectangle is the one it always was. ]]
+	box.AnchorPoint = Vector2.new(0.5, 0.5)
+	box.Position = UDim2.fromScale(0.5, 0.5)
 	box.Size = UDim2.fromScale(1, 1)
 	--[[ Mitred, not the stroke's default round join: the house corner is
 	     square, and a rounded 2 px corner on a 28 px square is an app icon. ]]
@@ -337,7 +346,7 @@ function LifelineBeacon.new(parent: Instance, index: number, wally: boolean): Be
 	boxStroke.Color = COLOR.Border
 	boxStroke.Transparency = 1
 	boxStroke.Parent = box
-	-- The pop and the breath, from the square's centre (the holder's anchor).
+	-- The pop and the breath, about the square's centre (its anchor, above).
 	local boxScale = Instance.new("UIScale")
 	boxScale.Parent = box
 

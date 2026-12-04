@@ -195,10 +195,13 @@ local state = {
 	suppressed = false,
 	messageUntil = 0,
 	firstRow = nil :: GuiButton?,
-	--[[ Set when CLAIM TODAY's request goes out, and spent on the redraw that
-	     sees today's pip turn from on-offer to banked — that edge, after a
-	     claim, is what celebrates. Dropped if the claim ends any other way. ]]
+	--[[ Set when CLAIM TODAY's request goes out, and spent on the first redraw
+	     the server's answer to it makes — see refreshStreak. Dropped if the
+	     claim ends any other way. ]]
 	claimArmed = false,
+	--[[ ProgressionAwarded has said today was paid, and the sync that draws it
+	     banked has not landed yet. See the awarded handler in start. ]]
+	claimPaid = false,
 }
 
 --[[ Owned here rather than shared, because these screens nest: this one opens
@@ -394,7 +397,6 @@ local function refreshStreak()
 		then string.format("DAY %d OF 7   ·   %d-DAY STREAK", rung, login.streak)
 		else "DAY 1 OF 7"
 
-	local banked: number? = nil
 	for index = 1, streakPips:count() do
 		--[[ Three states, and the middle one is the point of the card: days
 		     already banked, the one on offer right now, and the ones still to
@@ -404,20 +406,36 @@ local function refreshStreak()
 			then "Banked"
 			elseif index == rung then "Offer"
 			else "Ahead"
-		--[[ Today's pip going from on offer to banked, after this player
-		     pressed CLAIM TODAY: the claim landing. ]]
-		if state.claimArmed and index == rung and look == "Banked" and streakPips:look(index) == "Offer" then
-			banked = index
-		end
 		streakPips:set(index, look)
 	end
-	if banked then
-		state.claimArmed = false
-		streakPips:bank(banked)
-	elseif state.claimArmed and not store:isLoginPending() then
-		--[[ The claim ended without banking anything here — refused, or timed
-		     out — so the next edge is not this claim's to celebrate. ]]
-		state.claimArmed = false
+
+	--[[
+		The claim landing: the first redraw with nothing in flight whose row says
+		nothing is owed today. Read off the server's answer, never off a pip's
+		look. The look changes at the click — claimLogin marks the request in
+		flight and redraws before it returns, and a rung drawn against a claim in
+		flight is drawn banked — so a test for today's pip turning from on offer
+		to banked found the turn already taken by the time anything was armed,
+		and the celebration never played once.
+
+		The pip is the row's own rung, which is the one that was on offer: the
+		streak a row carries is what claiming would make it, so a claim landing
+		does not move it. A refusal is answered by the same sync, owing nothing,
+		and celebrates too: in practice it is a second press after the first
+		claim's answer outlived the timeout below, so today is banked either way.
+	]]
+	if state.claimArmed and not store:isLoginPending() then
+		if not login.pending then
+			state.claimArmed = false
+			state.claimPaid = false
+			streakPips:bank(rung)
+		elseif not state.claimPaid then
+			--[[ Nothing answered — the request's own timeout has given the
+			     button back — so a later answer is not this claim's to
+			     celebrate. Unless the award said it was paid: then this is the
+			     redraw between that and its sync, still on the old row. ]]
+			state.claimArmed = false
+		end
 	end
 
 	streakReward.Text =
@@ -773,8 +791,9 @@ local function buildStreak()
 			return
 		end
 		UiSound.play(AudioConfig.UI.MenuConfirm)
-		--[[ Armed only now the request is out: the redraw that sees today's pip
-		     banked is the server's answer to it. See refreshStreak. ]]
+		--[[ Armed only now the request is out. Every redraw until the server
+		     answers sees it in flight and decides nothing. See refreshStreak. ]]
+		state.claimPaid = false
 		state.claimArmed = true
 		refreshStreak()
 	end)
@@ -1086,6 +1105,7 @@ function CareerController:close()
 	--[[ A claim still in flight as the screen closes is not celebrated on some
 	     later open: by then the pip is simply banked. ]]
 	state.claimArmed = false
+	state.claimPaid = false
 	GamepadFocus.release(state.firstRow)
 	setSuppressed(false)
 	claimCursor(false)
@@ -1139,6 +1159,15 @@ function CareerController:start()
 			end
 			if payload.kind == "Pass" and payload.ok == false then
 				showMessage(claimRefusal(tostring(payload.reason or "")), COLOR.Danger)
+			end
+			--[[ Today's reward, paid. The server syncs before it sends this, but
+			     two remotes are two remotes: if this one lands first, the claim
+			     is no longer in flight while the row still owes today, which is
+			     exactly what a claim nobody answered looks like. Marked here,
+			     before the redraw below sees it, so refreshStreak waits for the
+			     sync instead of dropping the claim. ]]
+			if payload.kind == "Login" and state.claimArmed then
+				state.claimPaid = true
 			end
 			refresh()
 		end))

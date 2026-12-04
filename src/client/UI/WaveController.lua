@@ -36,11 +36,11 @@
 
 	This file still decides WHEN: which card a WaveChanged calls for, that the
 	countdown waits for the card (state.card), and that the countdown holds the
-	Focus band in UI/Stage while it is up — which on a phone, where the boss
-	card's strip IS that band, makes a boss card wait for it too. It is
-	also the door MarqueeController knocks on before showing a boss card: a boss
-	wave's poster takes the card's line instead (foldBossLine), so the wave's
-	first boss is announced once rather than twice.
+	Focus band in UI/Stage while it is up — which below Moment.ShareHeight,
+	where the boss card's strip IS that band, makes a boss card wait for it
+	too. It is also the door MarqueeController knocks on before showing a boss
+	card: a boss wave's poster takes the card's line instead (foldBossLine), so
+	the wave's first boss is announced once rather than twice.
 
 	── LAST LIGHT ──────────────────────────────────────────────────────────────
 	The last wave is not slammed like the others. It gets the menu's own logo:
@@ -59,7 +59,9 @@
 	LIGHT, ALL IN. Whether you are in it is the server's answer, read through
 	LastLightController:getLightState() — which also draws the box, the beam and
 	the team row round this countdown. Without an extraction it is HOLD at
-	thirty, as it always was.
+	thirty, as it always was. The arrow that points at the flare keeps off the
+	seconds: WaypointController asks getCountdownRect where they are, and fades
+	while it crosses them.
 
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	One RenderStepped. The clock and the countdown reformat their text only when
@@ -71,10 +73,12 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TextService = game:GetService("TextService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local ModifierConfig = require(Shared.Config.ModifierConfig)
 local Registry = require(Shared.Util.Registry)
@@ -236,6 +240,11 @@ local state = {
 	calloutSize = 0,
 	-- Whether the countdown is holding the Focus band in UI/Stage right now.
 	occupying = false,
+	-- The countdown's ink width, and the number, size and caption it was measured for. See inkWidth.
+	inkWidth = 0,
+	inkWhole = -1,
+	inkSize = -1,
+	inkKey = -1,
 
 	--[[ The last wave of a round that has an extraction to run to — anything
 	     but Versus. The fuse, the LAST LIGHT line and the red spark are its. ]]
@@ -349,11 +358,14 @@ end
 
 -- ── the countdown ───────────────────────────────────────────────────────────
 
+-- The countdown's height: its caption line and the number under it. Read by the build and by getCountdownRect.
+local CALLOUT_HEIGHT = TEXT.Title + TEXT.Small + LAYOUT.ElementGap
+
 local function buildCallout()
 	callout = newFrame(root, "Countdown", COLOR.Panel, 1)
 	callout.AnchorPoint = Vector2.new(0.5, 0.5)
 	callout.Position = UDim2.fromScale(0.5, FOCUS_Y)
-	callout.Size = UDim2.new(1, 0, 0, TEXT.Title + TEXT.Small + LAYOUT.ElementGap)
+	callout.Size = UDim2.new(1, 0, 0, CALLOUT_HEIGHT)
 	callout.Visible = false
 
 	local calloutScale = Instance.new("UIScale")
@@ -504,9 +516,11 @@ end
      card's strip is above this band, and a card only waits for Focus TICKETS
      (Stage's rule that an occupant never blocks a request merely waiting for
      its lane), which is what lets a Tank in the finale's last forty seconds
-     still get its card. On a phone, where the boss card's strip and this band
-     are the same pixels, it is what makes the card wait instead of drawing
-     through it. A wave card cuts straight through it, and hides it below. ]]
+     still get its card. Below UITheme.Moment.ShareHeight (Stage.sharesTop:
+     every phone, and the short tablets and windows above one), where the boss
+     card's strip and this band are the same pixels, it is what makes the card
+     wait instead of drawing through it. A wave card cuts straight through it,
+     and hides it below. ]]
 local function setCalloutShown(shown: boolean)
 	callout.Visible = shown
 	if state.occupying ~= shown then
@@ -524,6 +538,38 @@ local function hideCallout()
 	state.calloutWhole = -1
 	calloutPunch:settle()
 	setCalloutShown(false)
+end
+
+--[[ How wide the countdown's ink is, in reference pixels: the wider of its two
+     lines as they read now. The callout is the width of the screen so that
+     both lines can centre in it, which makes its own box no use to anything
+     that wants to stay off the words — at forty seconds they are about a
+     hundred pixels of it. Measured only when getCountdownRect is asked and the
+     number, its size or the caption has moved since, so a countdown nobody's
+     arrow comes near measures nothing. A measure the service refuses is
+     counted at 0.6 em a glyph, wider than either face sets. ]]
+local function inkWidth(): number
+	if
+		state.calloutWhole ~= state.inkWhole
+		or state.calloutSize ~= state.inkSize
+		or state.captionKey ~= state.inkKey
+	then
+		state.inkWhole = state.calloutWhole
+		state.inkSize = state.calloutSize
+		state.inkKey = state.captionKey
+		local widest = 0
+		for _, label in { calloutNumber, calloutCaption } do
+			local ok, bounds = pcall(function()
+				return TextService:GetTextSize(label.Text, label.TextSize, label.Font, Vector2.new(9999, 999))
+			end)
+			local width = if ok and typeof(bounds) == "Vector2"
+				then bounds.X
+				else #label.Text * label.TextSize * 0.6
+			widest = math.max(widest, width)
+		end
+		state.inkWidth = widest
+	end
+	return state.inkWidth
 end
 
 -- ── announcements ───────────────────────────────────────────────────────────
@@ -551,7 +597,21 @@ local function onWaveChanged(payload: any)
 	end
 
 	if payload.isBreather == true then
-		if WaveFx.cleared(index, WaveFx.isFullClear(index)) then
+		--[[ In Versus the cleared card's books are the survivors' report: their
+		     kills, their money, whether they all stayed up. A player on the
+		     infected side this half gets the wave, the stamp and the tube, and
+		     none of the books — "0 KILLS  +$0" is not a ghost's wave, and NO ONE
+		     DOWN is their own side failing, stamped in the accent. Read off the
+		     Player as the card is built rather than remembered from
+		     VersusTeamChanged: the attribute is the server's word on the side
+		     for a player who joined mid-match as much as for one who was there,
+		     and a half-time swap is answered by the very next breather. The
+		     mode is asked first: the role outlives a match (the sides are kept
+		     for the next one), and a Classic round played in between is
+		     everybody's books. ]]
+		local personal = Attributes.get(Workspace, GA.Mode, "") ~= GameModeConfig.Modes.Versus
+			or player:GetAttribute(Attributes.Player.VersusRole) ~= Enums.Team.Infected
+		if WaveFx.cleared(index, WaveFx.isFullClear(index), personal) then
 			hideCallout()
 		end
 		return
@@ -816,15 +876,48 @@ function WaveController:foldBossLine(text: string, color: Color3): boolean
 	return WaveFx.foldBossLine(text, color)
 end
 
---[[ Whether the countdown is on screen. MarqueeController asks it on a phone,
-     where the boss card and the countdown are the same pixels: the countdown
-     holds its band without asking anybody (Stage.occupy), so a boss card that
-     is already up when it appears — the finale's countdown, at forty seconds
-     with an extraction and thirty without — is the one that gives way.
+--[[ Whether the countdown is on screen. MarqueeController asks it wherever the
+     boss card and the countdown are the same pixels (Stage.sharesTop, below
+     UITheme.Moment.ShareHeight, not only on a phone), before it puts a card up
+     as well as while one is up: the countdown holds its band without asking
+     anybody (Stage.occupy), so a boss card that is already up when it
+     appears — the finale's countdown, at forty seconds with an extraction and
+     thirty without — is the one that gives way.
      LastLightController asks it too: the IN THE LIGHT box frames the
      countdown, and goes up only while there is one to frame. ]]
 function WaveController:isCountdownShown(): boolean
 	return state.occupying
+end
+
+--[[
+	Where the countdown's ink is while it is on screen: left, top, right and
+	bottom, in reference pixels from the middle of the screen, which every
+	ScaleLayer shares. Nothing at all while it is not.
+
+	WaypointController asks every frame its arrow is drawn, and fades the arrow
+	and its caption while either one crosses this box. At forty seconds the
+	arrow points at the flare, the flare is where everybody turns to look, and
+	on a desktop that put the chevron and EVAC on the seconds themselves for the
+	whole run to the light. The box is the words and the number as they read
+	now (inkWidth), round the callout's centre as it is laid out now, at the
+	size every finale tick swells it to — so it does not breathe once a second
+	with the punch, and nothing fading against it flickers at its edge.
+]]
+function WaveController:getCountdownRect(): (number?, number?, number?, number?)
+	if not (callout and gui.Enabled and state.occupying) then
+		return nil, nil, nil, nil
+	end
+	local factor = ScaleLayer.getFactor()
+	local centre = (
+		callout.AbsolutePosition
+		+ callout.AbsoluteSize / 2
+		- root.AbsolutePosition
+		- root.AbsoluteSize / 2
+	) / factor
+	local swell = 1 + PUNCH_TENSE
+	local halfWidth = inkWidth() / 2 * swell
+	local halfHeight = CALLOUT_HEIGHT / 2 * swell
+	return centre.X - halfWidth, centre.Y - halfHeight, centre.X + halfWidth, centre.Y + halfHeight
 end
 
 --[[ Seconds left in the whole round, and in the phase running right now. Both

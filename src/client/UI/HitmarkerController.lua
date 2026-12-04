@@ -656,11 +656,13 @@ end
 	another body goes one of two ways:
 
 	  * The player has MOVED ON to it — the stack's own body has not been hit
-	    for AGGREGATE_WINDOW, and this one has no side label — and the stack
-	    goes with them: it lets go, and a new one opens on this body.
+	    for AGGREGATE_WINDOW, and this one has no side label or the stack's
+	    body has not been hit for BossSideHold either — and the stack goes
+	    with them: it lets go, and a new one opens on this body.
 	  * Both bodies are under the SAME fire — the stack's body was hit inside
-	    AGGREGATE_WINDOW, or this body already has a side label — and this hit
-	    goes to the side label instead (pushSideHit). One round through two
+	    AGGREGATE_WINDOW, or this body already has a side label and the
+	    stack's body was hit inside BossSideHold — and this hit goes to the
+	    side label instead (pushSideHit). One round through two
 	    Tanks standing in line is two hits in one frame, because infected are
 	    pierceable and every pierced body is its own applyDamage, and a
 	    shotgun blast across two of them interleaves its pellets. Moving the
@@ -668,6 +670,17 @@ end
 	    round, every round — the scatter the stack exists to prevent, at twice
 	    the rate. The side label's body takes it over once the stack lets go
 	    (takeSide).
+
+	The side label's claim is held only for BossSideHold, a little longer
+	than an auto-shotgun's cycle. An automatic swung cleanly from one Tank to
+	the next lands its first round on the new body inside AGGREGATE_WINDOW of
+	its last on the old, and without the hold every round after it found a
+	side label and fed it until the old stack timed out at BossStackWindow:
+	half a second of a frozen total beside a drifting, fading one, before
+	the number jumped back to the crosshair. The hold halves that, and in
+	every same-fire case measured (pierced pairs, a straddling shotgun, an
+	SMG wandering over two touching Tanks) it takes no more labels than the
+	unbounded claim did.
 
 	With no body on either side (`boss` nil, or a stack that has not been
 	told one) it counts exactly as it always has, by the window alone.
@@ -681,7 +694,8 @@ local function pushBossHit(damage: number, position: Vector3?, heavy: boolean, n
 		releaseStack()
 	end
 	if stack.active and boss ~= nil and stack.boss ~= nil and boss ~= stack.boss then
-		if now - stack.lastHitAt < AGGREGATE_WINDOW or sideFor(boss) ~= nil then
+		local since = now - stack.lastHitAt
+		if since < AGGREGATE_WINDOW or (since < CONFIRM.BossSideHold and sideFor(boss) ~= nil) then
 			pushSideHit(damage, x, y, heavy, boss)
 			return
 		end

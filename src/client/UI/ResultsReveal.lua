@@ -65,9 +65,14 @@
 	── SKIP ────────────────────────────────────────────────────────────────────
 	A click, a tap, Enter, Space, A or B jumps every element to its last frame:
 	counts finish without ticking, badges are simply there, the buttons appear.
+	Not in a poster's first SKIP_GRACE: a press that early is one the fight
+	left over, and it used to skip a debrief the player never saw.
+
 	The buttons are hidden for the whole reveal, so the press that skips cannot
-	land on one — and a pad's focus is handed to PLAY AGAIN only once the A or B
-	that skipped has been let go, so the same press cannot fire it on release.
+	land on one. A skip puts them up at once but leaves them dead for SKIP_HOLD,
+	so the next press of a masher cannot either — and a pad's focus is handed to
+	PLAY AGAIN only once that has passed and the A or B that skipped has been
+	let go, so the same press cannot fire it on release.
 
 	── THE PHONE ───────────────────────────────────────────────────────────────
 	Below MENU.COMPACT_HEIGHT the poster gets the layout it never had (COMPACT,
@@ -242,6 +247,26 @@ local PAD_SKIPS: { [Enum.KeyCode]: boolean } = {
 	[Enum.KeyCode.ButtonA] = true,
 	[Enum.KeyCode.ButtonB] = true,
 }
+
+--[[ How far into a poster a press starts to count as a skip. A round ends in
+     the middle of whatever the player was doing — tapping A or Space to jump,
+     clicking, thumbing the screen — and RoundEnded puts this up on the frame
+     it lands, so a press in its first few frames is one the fight left over,
+     not an answer to a poster nobody has seen yet. A third of a second is two
+     or three more taps of a masher, and about as long as it takes anybody to
+     take in that a poster is up and decide to skip it — so a skip that was
+     meant is rarely the press this drops, and one that is costs a second
+     press. ]]
+local SKIP_GRACE = 0.35
+
+--[[ How long the buttons a skip has just put up ignore presses. Mashing is a
+     stream of presses, not one: the skip takes the first, and the next lands
+     on whatever is under it a beat later — PLAY AGAIN for a pad, and on a
+     phone either button, because the thumb is over that row. This does not
+     stop a player who keeps mashing from pressing one; it makes sure the one
+     they press has been on screen for a quarter of a second first, and the
+     poster for over half of one. ]]
+local SKIP_HOLD = 0.25
 
 -- ── badges ──────────────────────────────────────────────────────────────────
 
@@ -461,6 +486,10 @@ type State = {
 	endAt: number,
 	buttonsAt: number,
 	buttonsShown: boolean,
+	--[[ When the buttons start taking presses: buttonsAt, or SKIP_HOLD after a
+	     skip. `pressable` is what both buttons' Active was last written as. ]]
+	pressableAt: number,
+	pressable: boolean,
 	focusPending: boolean,
 	padType: Enum.UserInputType,
 	impactFired: boolean,
@@ -595,6 +624,17 @@ local function setVisible(self: Reveal, object: GuiObject, value: boolean)
 	if shown[object] ~= value then
 		shown[object] = value
 		object.Visible = value
+	end
+end
+
+--[[ Whether PLAY AGAIN and RETURN take a press. Active, because that is what
+     decides whether a GuiButton fires Activated — the only thing either is
+     wired to — and an inactive one is still drawn exactly as it was. ]]
+local function setPressable(self: Reveal, value: boolean)
+	if self.pressable ~= value then
+		self.pressable = value
+		self.refs.again.Active = value
+		self.refs.continue.Active = value
 	end
 end
 
@@ -943,6 +983,7 @@ local function applyButtons(self: Reveal)
 	setFill(self, refs.againRule, ink)
 	setFill(self, refs.continueRule, ink)
 	setText(self, refs.returnLabel, ink)
+	setPressable(self, self.t >= self.pressableAt)
 end
 
 local function apply(self: Reveal)
@@ -954,11 +995,11 @@ local function apply(self: Reveal)
 	applyButtons(self)
 end
 
---[[ PLAY AGAIN takes the pad's focus once the buttons are up — but not while
-     the A or B that skipped is still held, or letting go of it could fire the
-     button it just revealed. ]]
+--[[ PLAY AGAIN takes the pad's focus once the buttons take presses — but not
+     while the A or B that skipped is still held, or letting go of it could fire
+     the button it just revealed. ]]
 local function deliverFocus(self: Reveal)
-	if not self.focusPending then
+	if not self.focusPending or self.t < self.pressableAt then
 		return
 	end
 	local pad = self.padType
@@ -1405,6 +1446,9 @@ function ResultsReveal.new(refs: Refs): Reveal
 		endAt = 0,
 		buttonsAt = 0,
 		buttonsShown = false,
+		pressableAt = 0,
+		-- A TextButton is made Active, and nothing has written either since.
+		pressable = true,
 		focusPending = false,
 		padType = Enum.UserInputType.Gamepad1,
 		impactFired = false,
@@ -1426,9 +1470,10 @@ function ResultsReveal.new(refs: Refs): Reveal
 
 	--[[ The skip. One connection for the life of the menu, which costs one
 	     test per input while no reveal is playing. Keys are ignored while
-	     chat has them; a click, a tap or a pad button is never typing. ]]
+	     chat has them; a click, a tap or a pad button is never typing. Nothing
+	     in the first SKIP_GRACE: that press is the round's, not the poster's. ]]
 	self.trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
-		if not self.live or self.buttonsShown then
+		if not self.live or self.buttonsShown or self.t < SKIP_GRACE then
 			return
 		end
 		local key = input.KeyCode
@@ -1587,6 +1632,8 @@ function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
 			+ UiMotion.stagger(math.max(badgeCount, 1), REVEAL.BadgeGap, REVEAL.BadgesAt)
 			+ REVEAL.BadgeTime
 	end
+	-- Pressable as they rise, unless a skip puts them up first: see skip().
+	self.pressableAt = self.buttonsAt
 
 	-- When everything on this poster has stopped moving, give or take the money.
 	local last = math.max(self.buttonsAt + REVEAL.ButtonTime, self.badgesDone + REVEAL.BadgeFlash)
@@ -1721,12 +1768,14 @@ end
 
 --[[ Jumps the reveal to its last frame. The skip input calls this; anything
      else may too. Nothing once the buttons are up — by then the poster is the
-     poster, and a press is for a button. ]]
+     poster, and a press is for a button. The buttons it puts up take presses
+     SKIP_HOLD later, on the clock finish() moves to FINAL. ]]
 function ResultsReveal.skip(self: Reveal)
 	if not self.live or self.buttonsShown then
 		return
 	end
 	self.skipped = true
+	self.pressableAt = math.max(self.t, FINAL) + SKIP_HOLD
 	finish(self)
 end
 
@@ -1756,13 +1805,17 @@ function ResultsReveal.clear(self: Reveal)
 	self.refs.light.BackgroundTransparency = 1
 	table.clear(self.fillShown)
 	table.clear(self.visibleShown)
+	-- A poster left inside a skip's hold does not leave its buttons dead.
+	setPressable(self, true)
 end
 
---[[ True from play() until the buttons are up: while it is, the poster is
-     still arriving, a press skips it, and the menu leaves the pad's focus
-     alone. ]]
+--[[ True from play() until the buttons are up and the reveal has handed the
+     pad's focus over (onButtons): while it is, the poster is still arriving, or
+     its buttons are not yet taking presses, and the menu leaves the pad's focus
+     alone. Selecting PLAY AGAIN inside a skip's hold, or under the A that
+     skipped, is the reveal's to do. ]]
 function ResultsReveal.isRevealing(self: Reveal): boolean
-	return self.live and not self.buttonsShown
+	return self.live and (not self.buttonsShown or self.focusPending)
 end
 
 -- Whether the poster up now was skipped by the player.

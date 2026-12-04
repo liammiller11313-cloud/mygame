@@ -246,6 +246,16 @@ local function roleFor(player: Player): string
 end
 
 local function announce(player: Player, slot: any)
+	--[[ A match's sides, never a draft's. Short of MinPlayersToStart,
+	     startVersus seats everybody and waits on `wanted`, and the round
+	     MatchmakingService began as Versus runs unsplit meanwhile, every
+	     player a survivor. Telling half of them "Infected" then took the boss
+	     card, the wave report and the teammate beacons off players fighting
+	     beside the rest, and gave them the infected side's result card. The
+	     match's start announces everybody once `active` is set. ]]
+	if not active then
+		return
+	end
 	local role = roleOf[slot.side]
 	-- The state beside the event; see Attributes.Player.VersusRole.
 	if player.Parent then
@@ -874,6 +884,17 @@ function VersusService:_sendSpawnOptions(slot: any, force: boolean?)
 
 	local player = slot.player
 	if not player.Parent or roleFor(player) ~= Enums.Team.Infected then
+		return
+	end
+	--[[ Nothing to pick FROM without a ghost: requestSpawnAs refuses every
+	     pick until one exists. The picker opens on these options and takes the
+	     pad's focus, so options sent to a ghostless player opened a dead one.
+	     Every join or leave broadcasts them while `active`, and `active` and
+	     the old sides outlive the half and the match: the scoreboard, the
+	     lobby, and every Classic round on a server that has hosted a match
+	     had infected players with no ghost. _beginGhost sends them, forced,
+	     the moment a ghost exists. ]]
+	if not slot.ghost or not slot.ghost.Parent then
 		return
 	end
 

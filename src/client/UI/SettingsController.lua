@@ -44,6 +44,7 @@
 	because stealing it can leave that verb with nothing bound to it at all.
 ]]
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TeleportService = game:GetService("TeleportService")
@@ -109,10 +110,19 @@ local CAPTURE_GRACE = 0.2
 
 local SETTING_PREFIX = "FL_Setting_"
 
+--[[ What RESET DEFAULTS saves as REDUCE MOTION's answer: anything but a
+     boolean, which init reads as "nothing saved" and seeds from Roblox's own
+     switch again. A string rather than nil, because the teleport store takes
+     any string — keybinds are saved as their names — and whether it takes nil
+     or throws, inside the pcall, leaving the old false where it was, is not a
+     thing to find out on a player's machine. ]]
+local FOLLOWS_ROBLOX = "roblox"
+
 local SettingsController = {}
 
---[[ Fires (key, value) after a setting is stored and applied. For anything that
-     wants to react to a preference without polling this table. ]]
+--[[ Fires (key, value) after a setting is applied, and stored — all but REDUCE
+     MOTION following Roblox's switch, which is applied and never stored. For
+     anything that wants to react to a preference without polling this table. ]]
 SettingsController.changed = Signal.new()
 
 local trove = Trove.new()
@@ -145,6 +155,9 @@ local state = {
 	--[[ The keybind row waiting for an input, and when it started waiting. ]]
 	capturing = nil :: any,
 	captureAt = 0,
+	--[[ REDUCE MOTION has no saved answer and follows Roblox's own switch. Set
+	     by init and by RESET DEFAULTS, cleared by the row's first change. ]]
+	followsRoblox = false,
 }
 
 local restore = {
@@ -624,6 +637,10 @@ local function setValue(key: string, raw: any, silent: boolean?)
 	end
 	values[key] = value
 	saveSetting(key, value)
+	if key == "reduceMotion" then
+		-- An answer of the player's own, saved: Roblox's switch is not followed now.
+		state.followsRoblox = false
+	end
 	applySetting(key, value)
 	for _, row in rows do
 		if row.definition.key == key then
@@ -634,6 +651,34 @@ local function setValue(key: string, raw: any, silent: boolean?)
 		UiSound.play(AudioConfig.UI.MenuHover)
 	end
 	SettingsController.changed:fire(key, value)
+end
+
+--[[ Roblox's own Reduced Motion switch. Pcall'd: failing to read the platform's
+     switch must never cost the player anything worse than the default, and
+     Studio reports false. ]]
+local function robloxReducedMotion(): boolean
+	local ok, system = pcall(function()
+		return GuiService.ReducedMotionEnabled
+	end)
+	return ok and system == true
+end
+
+--[[ REDUCE MOTION takes Roblox's switch as it is now: applied, its row
+     redrawn, never saved — saving it would be an answer, and an answer stops
+     the following. ]]
+local function followRoblox()
+	local value = robloxReducedMotion()
+	if values.reduceMotion == value then
+		return
+	end
+	values.reduceMotion = value
+	applySetting("reduceMotion", value)
+	for _, row in rows do
+		if row.definition.key == "reduceMotion" then
+			refreshRow(row)
+		end
+	end
+	SettingsController.changed:fire("reduceMotion", value)
 end
 
 --[[ One press of a choice or a toggle. Wraps, because a list of three with no
@@ -1038,6 +1083,19 @@ function SettingsController:resetDefaults()
 			     alone rather than pretended about. ]]
 			continue
 		end
+		if definition.key == "reduceMotion" then
+			--[[ Back to following Roblox, which is what this row does until it is
+			     touched; its `default` is only what that comes to where Roblox's
+			     switch cannot be read. Setting the default saved false, and init
+			     seeds from GuiService only while nothing boolean is saved — so one
+			     press of this, to fix a sensitivity, turned every strike and shake
+			     back on for good for exactly the players who had asked Roblox for
+			     less motion. ]]
+			saveSetting(definition.key, FOLLOWS_ROBLOX)
+			state.followsRoblox = true
+			followRoblox()
+			continue
+		end
 		setValue(definition.key, definition.default, true)
 	end
 	renderCategory(state.category)
@@ -1153,22 +1211,19 @@ function SettingsController:init()
 		not saved: a player who never touches the row keeps following Roblox's
 		switch from one server to the next, and the first time they do touch it,
 		setValue saves their answer and that is what they get from then on.
+		RESET DEFAULTS puts it back to following, and while it follows, the switch
+		flipped in Roblox's own menu mid-session is followed too — see start.
 
 		Asked of TeleportService directly rather than through loadSetting, which
 		cannot tell "nothing saved" from "saved false" — and that difference is the
 		whole point. Both reads are pcall'd: the teleport store throws where it is
-		unavailable, and failing to read the platform's switch must never cost the
-		player anything worse than the default. Studio reports false.
+		unavailable, and so may the switch (robloxReducedMotion).
 	]]
 	local savedOk, saved =
 		pcall(TeleportService.GetTeleportSetting, TeleportService, SETTING_PREFIX .. "reduceMotion")
 	if not (savedOk and typeof(saved) == "boolean") then
-		local ok, system = pcall(function()
-			return game:GetService("GuiService").ReducedMotionEnabled
-		end)
-		if ok and system == true then
-			values.reduceMotion = true
-		end
+		state.followsRoblox = true
+		values.reduceMotion = robloxReducedMotion()
 	end
 end
 
@@ -1178,6 +1233,23 @@ function SettingsController:start()
 	     first time the panel is opened. ]]
 	for _, definition in SettingsConfig.Definitions do
 		applySetting(definition.key, values[definition.key])
+	end
+
+	--[[ REDUCE MOTION's blurb says it follows Roblox until it is changed, and a
+	     switch read once at init only follows Roblox to the next server: turned
+	     on in Roblox's own menu mid-round, it was ignored until then. Guarded
+	     the way OrdersController guards TopbarInset — a changed signal on a
+	     property the running engine does not have throws — and losing it costs
+	     only the mid-session follow, never the seed. ]]
+	local ok, reducedChanged = pcall(function()
+		return GuiService:GetPropertyChangedSignal("ReducedMotionEnabled")
+	end)
+	if ok and reducedChanged then
+		trove:connect(reducedChanged, function()
+			if state.followsRoblox then
+				followRoblox()
+			end
+		end)
 	end
 
 	--[[

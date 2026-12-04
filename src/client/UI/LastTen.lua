@@ -25,7 +25,8 @@
 	               draws in under the number over BandDraw and then crawls; on
 	               the chip a ChipBand tape, an AccentBright stroke, and the fill
 	               flashes PanelRaised on each tick
-	    0          FinalPunch and UI.Slam
+	    0          FinalPunch and UI.Slam (no Slam under the map vote's card —
+	               see UNDER THE MAP VOTE)
 
 	A tick is a second that went down by exactly ONE while LobbyClock is armed.
 	A re-stamp is not a second passing — a player joining a full server pulls
@@ -55,6 +56,23 @@
 	The lights are left alone while the title's own intro is playing: that is
 	the bulb being scripted ON, and a power-down on top of it would be two
 	people at the switch — a skip would then switch it straight back on.
+
+	── UNDER THE MAP VOTE ──────────────────────────────────────────────────────
+	On a fresh server, and in every lobby after a wipe, the map vote opens as
+	the countdown starts and runs as long as it does, so its card (DisplayOrder
+	Vote, over a nearly opaque scrim) is over the menu for the whole of it. The
+	chip is the one view of this clock above the card, so the ticks stay: they
+	are what it is showing. But nothing of the menu shows through. The zero is
+	silent, because RoundService finishes the vote as the round starts and the
+	winner beat (UI/VoteWinner) lands a server step and the latency after zero —
+	its TubeStrike and its WaveCleared sting on top of a Slam is three cues on
+	one beat, and the sting is the one that says what happens next. A card
+	still holding a result that landed before zero (a vote settled late in the
+	count) gets the same silent zero: its sting has already said what comes
+	next, and the chip still flashes the zero. And the lights stay up: a
+	power-down under that scrim is a sag nobody sees. A card that closes inside
+	the lead lets them go then, so the lights still go out where anybody can
+	watch them; one that closes after zero leaves them be.
 
 	── REDUCE MOTION ───────────────────────────────────────────────────────────
 	No punch, no draw and no crawl: the tape is simply there. The ticks, the
@@ -237,14 +255,19 @@ local function showTape(self: LastTen, on: boolean)
 end
 
 --[[ A second went down by one: the punch and the cue for it. Zero is the
-     Slam, three to one the heavier tick, the rest the plain one. ]]
-local function tick(self: LastTen, whole: number)
+     Slam, three to one the heavier tick, the rest the plain one — and a zero
+     under the map vote's card has no cue at all (UNDER THE MAP VOTE). ]]
+local function tick(self: LastTen, whole: number, voteOpen: boolean)
 	if whole > TEN.Final then
 		UiSound.play(CUE.ClockTick)
 		self.punch:kick(TEN.TickPunch, TEN.PunchDecay)
 		return
 	end
-	UiSound.play(if whole == 0 then CUE.Slam else CUE.ClockTickFinal)
+	if whole > 0 then
+		UiSound.play(CUE.ClockTickFinal)
+	elseif not voteOpen then
+		UiSound.play(CUE.Slam)
+	end
 	self.punch:kick(TEN.FinalPunch, TEN.PunchDecay)
 end
 
@@ -310,9 +333,19 @@ end
 	`whole` is the second both views show, or -1 when the menu is not showing a
 	running clock. `remaining` is the unrounded time to zero on the same
 	stamp. `introPlaying` is UI/MenuIntro's isPlaying: the lights are not
-	touched while the title is being switched on.
+	touched while the title is being switched on. `voteOpen` is the map vote's
+	card being over the menu (MainMenuController's state.voteOpen, which the
+	vote pushes as the card shows and goes, its result's hold included): the
+	zero is silent and the lights are not touched under it.
 ]]
-function LastTen.step(self: LastTen, dt: number, whole: number, remaining: number, introPlaying: boolean)
+function LastTen.step(
+	self: LastTen,
+	dt: number,
+	whole: number,
+	remaining: number,
+	introPlaying: boolean,
+	voteOpen: boolean
+)
 	self.clock += dt
 	local armed = whole >= 0 and LobbyClock.isRunning()
 
@@ -322,7 +355,7 @@ function LastTen.step(self: LastTen, dt: number, whole: number, remaining: numbe
 		self.shown = whole
 		if armed and fell and whole <= MENU.COUNTDOWN_URGENT then
 			ticked = true
-			tick(self, whole)
+			tick(self, whole, voteOpen)
 		end
 	end
 
@@ -352,7 +385,14 @@ function LastTen.step(self: LastTen, dt: number, whole: number, remaining: numbe
 	if restamped then
 		self.spent = false
 	end
-	if not self.spent and armed and not introPlaying and remaining > 0 and remaining <= TEN.PowerDownLead then
+	if
+		not self.spent
+		and armed
+		and not introPlaying
+		and not voteOpen
+		and remaining > 0
+		and remaining <= TEN.PowerDownLead
+	then
 		self.spent = true
 		self.down = true
 		self.downAt = self.clock

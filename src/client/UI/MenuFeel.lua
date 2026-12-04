@@ -38,6 +38,20 @@
 	and the bulb behind the menu blinks once. A nav cell pops to
 	NavReleaseScale.
 
+	── THE HIT RECT NEVER MOVES ────────────────────────────────────────────────
+	Everything a button draws sits on a face inside it — its own rectangle,
+	centred on it — and every scale here is the face's, never the button's. A
+	UIScale moves the rectangle input is tested against along with the picture,
+	so a press that shrank the button took its edge out from under the pointer:
+	a click resting in the fringe a hover had grown, or a tap near either end of
+	PLAY, was let go outside the button and never fired Activated. The press
+	looks exactly as it did; only the drawing moves, and a press that starts on
+	a button ends on it.
+
+	GamepadFocus's outline is drawn off the button's rectangle, which no longer
+	grows with focus, so the outline is scaled here with the face: the brackets'
+	push still lands on it at every scale, as it was drawn to.
+
 	── THE CHROME IS LIT BY THE BULB ───────────────────────────────────────────
 	PLAY's bar, its rule, its brackets and the nav underlines are part of the
 	fixture: their opacity is multiplied by ChromeFloor + (1 - ChromeFloor) x
@@ -53,13 +67,13 @@
 
 	── WHO WRITES WHAT ─────────────────────────────────────────────────────────
 	This is the only writer of every property it touches on these buttons: the
-	scale, the label's colour, position and transparency, the line's
-	transparency (and the colour of PLAY's line, through setLineColor), and the
-	bar, rule, brackets, underline and surge entirely. UI/MenuIntro does not
-	write any of them; it sets each handle's `intro` numbers and this composes
-	them with focus, press and the bulb. layoutColumns keeps PLAY's position and
-	size, the label's size and the sub-line's position, none of which is touched
-	here.
+	face's scale and the outline's size with it, the label's colour, position
+	and transparency, the line's transparency (and the colour of PLAY's line,
+	through setLineColor), and the bar, rule, brackets, underline and surge
+	entirely. UI/MenuIntro does not write any of them; it sets each handle's
+	`intro` numbers and this composes them with focus, press and the bulb.
+	layoutColumns keeps PLAY's position and size, the label's size and the
+	sub-line's position, none of which is touched here.
 
 	── REDUCE MOTION ───────────────────────────────────────────────────────────
 	Focus and press change colour only: no scale, no widening, no push, no rise,
@@ -69,8 +83,9 @@
 	── PURE ────────────────────────────────────────────────────────────────────
 	No ScreenGui and no loop. MainMenuController steps step(dt, level) from its
 	one RenderStepped, while the menu is open. Every connection is made into the
-	menu's trove; every instance this makes — a UIScale per button, PLAY's surge
-	— is made in attach. A button at rest costs a few comparisons a frame.
+	menu's trove; every instance this makes — a face and its UIScale per button,
+	PLAY's surge — is made in attach. A button at rest costs a few comparisons a
+	frame.
 ]]
 
 local GuiService = game:GetService("GuiService")
@@ -217,7 +232,13 @@ export type Handle = typeof(setmetatable(
 		surge: Frame?,
 		brackets: { Bracket },
 		underline: Frame?,
+		-- On the face, not the button: see THE HIT RECT NEVER MOVES.
 		scale: UIScale,
+		--[[ GamepadFocus's outline for this button, and where it rests, as the
+		     four numbers of its Position and of its Size. ]]
+		outline: GuiObject?,
+		outlineAt: { number },
+		outlineSize: { number },
 		pop: Spring.Spring<number>,
 		lean: Spring.Spring<number>,
 		-- Where the label and the button rest, as the four numbers of a UDim2.
@@ -429,18 +450,36 @@ function MenuFeel.new(trove: Trove.Trove): MenuFeel
 end
 
 --[[
-	Takes a button over. `parts` are the pieces it already has; this adds a
-	UIScale to the button and, for PLAY, the idle surge inside its bar — the bar
-	clips it, which is safe because nothing in it is rotated.
+	Takes a button over. `parts` are the pieces it already has; this moves
+	everything the button draws onto a face inside it with a UIScale on that
+	(THE HIT RECT NEVER MOVES) and, for PLAY, adds the idle surge inside its
+	bar — the bar clips it, which is safe because nothing in it is rotated.
 
 	Every rest value is read off the parts as they are now, so the menu builds
 	them exactly as it always has and this only ever moves them away from that
 	and back.
 ]]
 function MenuFeel.attach(self: MenuFeel, button: GuiButton, parts: Parts, opts: Options): Handle
+	--[[ The face is the button's own rectangle, hung from its centre so the
+	     scale works about the middle, as the button's own did. A child moved
+	     onto it keeps its place, because the two rectangles are one, and its
+	     draw order, because they move in the order they were made. A Frame is
+	     not Active, so every press still lands on the button underneath. ]]
+	local drawn = button:GetChildren()
+	local face = Widgets.frame(button, "Face", COLOR.Background, 1)
+	face.AnchorPoint = Vector2.new(0.5, 0.5)
+	face.Position = UDim2.fromScale(0.5, 0.5)
+	face.Size = UDim2.fromScale(1, 1)
+	for _, child in drawn do
+		if child:IsA("GuiObject") then
+			child.Parent = face
+		end
+	end
+
 	local scale = Instance.new("UIScale")
 	scale.Name = "Feel"
-	scale.Parent = button
+	scale.Parent = face
+	local outline = button.SelectionImageObject
 
 	local brackets: { Bracket } = {}
 	for _, frame in parts.brackets or NO_BRACKETS do
@@ -479,6 +518,9 @@ function MenuFeel.attach(self: MenuFeel, button: GuiButton, parts: Parts, opts: 
 		brackets = brackets,
 		underline = parts.underline,
 		scale = scale,
+		outline = outline,
+		outlineAt = if outline then unpackUDim2(outline.Position) else {},
+		outlineSize = if outline then unpackUDim2(outline.Size) else {},
 		pop = UiMotion.spring(1, LIGHTS.SpringSpeed, LIGHTS.SpringDamping),
 		lean = UiMotion.spring(0, LIGHTS.SpringSpeed, LIGHTS.SpringDamping),
 		labelRest = unpackUDim2(parts.label.Position),
@@ -775,6 +817,20 @@ local function stepHandle(handle: Handle, dt: number, coupling: number, reduced:
 	end
 	if changed(handle, "scale", scale) then
 		handle.scale.Scale = scale
+		--[[ The outline as if it hung on the face: its rest rectangle scaled by
+		     the same amount about the button's centre, so a pad's focus still
+		     grows it and the pushed brackets still sit on its line. ]]
+		local outline = handle.outline
+		if outline then
+			local at, size = handle.outlineAt, handle.outlineSize
+			outline.Position = UDim2.new(
+				0.5 + scale * (at[1] - 0.5),
+				scale * at[2],
+				0.5 + scale * (at[3] - 0.5),
+				scale * at[4]
+			)
+			outline.Size = UDim2.new(scale * size[1], scale * size[2], scale * size[3], scale * size[4])
+		end
 	end
 
 	-- How far into its focused pose: 0 to 1, with the spring's one overshoot.

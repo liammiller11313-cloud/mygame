@@ -273,7 +273,8 @@ local inviteFrom = ""
 local compactLayout = false
 
 local function applyPlayLabel()
-	local label = if playButton then playButton:FindFirstChild("Label") :: TextLabel? else nil
+	-- Searched for, not indexed: UI/MenuFeel hangs it on a face inside PLAY.
+	local label = if playButton then playButton:FindFirstChild("Label", true) :: TextLabel? else nil
 	if label then
 		label.Text = if compactLayout and inviteFrom ~= "" then "PLAY · INVITE" else "PLAY"
 	end
@@ -331,7 +332,8 @@ local state = {
 	     (UI/MenuIntro), the feel of PLAY and the nav row (UI/MenuFeel), and
 	     PLAY's own handle on it, all made in build(). `booted` is whether the
 	     menu has opened once — the first open is a cold start, every one after
-	     is a return from a round. ]]
+	     is a return from a round, unless the cold start never got out from
+	     under the splash or the map vote, which MenuIntro plays then instead. ]]
 	intro = nil :: any,
 	feel = nil :: any,
 	playFeel = nil :: any,
@@ -602,11 +604,13 @@ local function refreshVisibility()
 		     to ask whether you want another go.
 
 		     Not while the debrief is still revealing the poster: both buttons are
-		     hidden until their beat, so that an A mashed through the end of a
-		     round cannot fire one unseen, and the reveal calls back here itself
-		     once they are up. Until then a pad is on nothing of this menu's —
-		     the lobby's PLAY, or the last poster's PLAY AGAIN — so a press is a
-		     skip and nothing else. Only this menu's own selection is handed back:
+		     hidden until their beat, and after a skip they take no press for
+		     ResultsReveal's SKIP_HOLD, so that an A mashed through the end of a
+		     round cannot fire one unseen; the reveal calls back here itself once
+		     they take presses and the A that skipped has been let go. Until then
+		     a pad is on nothing of this menu's — the lobby's PLAY, or the last
+		     poster's PLAY AGAIN — so a press is a skip or nothing. Only this
+		     menu's own selection is handed back:
 		     a panel open over the poster keeps its own. ]]
 		local reveal = state.reveal
 		if reveal and reveal:isRevealing() then
@@ -1177,7 +1181,9 @@ end
 	It no longer changes what is drawn — see refreshVisibility — but the menu
 	still tracks it so gamepad focus can move to the vote's cards instead of
 	staying on a mode button behind them, which would eat every D-pad press the
-	vote wanted.
+	vote wanted. LAST TEN reads it too, once a frame from updateCountdown: the
+	card is pushed here as it shows and as it goes, its result's hold
+	included, so it is current for every frame the menu draws.
 ]]
 function MainMenuController:setVoteOpen(value: boolean)
 	value = value == true
@@ -1339,7 +1345,9 @@ end
      same second on to the chip over the shop — so the two views change on one
      edge. It is told every frame, counting or not (-1 when not), because the
      lights it puts out on zero have a backstop that runs on a clock that
-     stopped. ]]
+     stopped. And whether the map vote's card is over all of this: under it
+     the zero is silent and the lights stay up, so the Slam does not land on
+     the vote's own winner beat (UNDER THE MAP VOTE, in UI/LastTen). ]]
 local function updateCountdown(dt: number)
 	local whole, remaining = -1, math.huge
 	if not lobby.inProgress and (state.committed or lobby.canStart) then
@@ -1356,7 +1364,7 @@ local function updateCountdown(dt: number)
 				else COLOR.TextPrimary
 		end
 	end
-	state.lastTen:step(dt, whole, remaining, state.intro:isPlaying())
+	state.lastTen:step(dt, whole, remaining, state.intro:isPlaying(), state.voteOpen)
 end
 
 local function update(dt: number)
@@ -1528,9 +1536,11 @@ local function buildPlay()
 		exactly these two lines for exactly this reason; buildPlay was written
 		without them.
 	]]
-	--[[ Hung from its centre, so LIGHTS ON's focus spring and press scale it
-	     about its middle rather than out of its top-left corner. layoutColumns
-	     places it the same way; the rectangle is exactly where it always was. ]]
+	--[[ Hung from its centre, and layoutColumns places it the same way; the
+	     rectangle is exactly where it always was. LIGHTS ON's focus spring and
+	     press scale what it draws about that same middle, on a face inside it
+	     (UI/MenuFeel), and never the button: a scaled button moves the
+	     rectangle a click is tested against. ]]
 	button.AnchorPoint = Vector2.new(0.5, 0.5)
 	button.Position = UDim2.new(MENU.COLUMN_X + MENU.ENTRY_WIDTH * 0.5, 0, 0.52, MENU.PLAY_HEIGHT * 0.5)
 	button.Size = UDim2.new(MENU.ENTRY_WIDTH, 0, 0, MENU.PLAY_HEIGHT)
@@ -1927,8 +1937,9 @@ local function buildNav()
 
 	for index, definition in NAV_ENTRIES do
 		local holder = Widgets.button(row, definition.id)
-		--[[ Hung from its centre, so a press and a release scale the cell about
-		     its middle (LIGHTS ON). The same rectangle as ever. ]]
+		--[[ Hung from its centre. The same rectangle as ever: a press and a
+		     release scale what the cell draws about its middle, on a face
+		     inside it, never the cell itself (LIGHTS ON, UI/MenuFeel). ]]
 		holder.AnchorPoint = Vector2.new(0.5, 0.5)
 		holder.Position = UDim2.new((index - 1) * (NAV_WIDTH + MENU.NAV_GAP) + NAV_WIDTH * 0.5, 0, 0.5, 0)
 		holder.Size = UDim2.new(NAV_WIDTH, 0, 1, 0)
@@ -2404,7 +2415,8 @@ local function layoutColumns(referenceHeight: number)
 		playButton.Position =
 			UDim2.new(MENU.COLUMN_X + MENU.ENTRY_WIDTH * 0.5, 0, 0, playTop + playHeight * 0.5)
 		playButton.Size = UDim2.new(MENU.ENTRY_WIDTH, 0, 0, playHeight)
-		local label = playButton:FindFirstChild("Label") :: TextLabel?
+		-- On the face MenuFeel gives PLAY, as in applyPlayLabel.
+		local label = playButton:FindFirstChild("Label", true) :: TextLabel?
 		if label then
 			label.TextSize = if compact then TEXT.Display else TEXT.Title
 			label.Size = UDim2.new(1, -MENU.ENTRY_TEXT_INSET, 0, label.TextSize + 6)

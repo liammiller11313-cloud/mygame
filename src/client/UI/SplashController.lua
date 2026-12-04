@@ -380,11 +380,34 @@ function SplashController:start()
 	task.delay(PRELOAD_BUDGET + HOLD_BLACK + FADE_IN + HOLD + BLOOM + 3, finish)
 end
 
---[[ Whether the splash still owns the screen. Nothing reads it yet; it is here
-     because the first thing that wants to know — a menu deciding whether to
-     play its own opening sting — should ask rather than guess from a timer. ]]
+--[[ Whether the splash still owns the screen. UI/MenuIntro asks rather than
+     guessing from a timer: the title's intro holds while this is true, and a
+     press while it is true was the splash's skip, not the menu's. ]]
 function SplashController:isRunning(): boolean
 	return state.running and not state.finished
+end
+
+--[[
+	How much of the screen the splash still blacks out, 0 to 1: its black, or
+	the mark on it where that is more. 1 from the moment it is built until
+	finish() starts the fade-out, falling through FADE_OUT, 0 once it is gone.
+
+	isRunning goes false on the FIRST frame of that fade, with the black still
+	whole and the mark on top of it, and the menu's cold start used to begin
+	right there: both of its flicks were spent behind the splash. UI/MenuIntro
+	waits on this instead. It is read off the fading instances rather than
+	worked out again from a clock and a curve over there, so it follows
+	FADE_OUT and its easing wherever they go.
+]]
+function SplashController:getCover(): number
+	if not gui or not gui.Enabled or not backdrop then
+		return 0
+	end
+	local cover = 1 - backdrop.BackgroundTransparency
+	if mark then
+		cover = math.max(cover, 1 - mark.ImageTransparency)
+	end
+	return math.clamp(cover, 0, 1)
 end
 
 function SplashController:destroy()

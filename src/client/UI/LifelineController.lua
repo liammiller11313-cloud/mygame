@@ -76,8 +76,10 @@
 	UI/LifelineStamp draws it; this decides when. Revives and defibs come from
 	Remotes.Rescued, which is the server's own record of who did it. Pin saves
 	come from UI/LifelineSaves, which puts a kill and a release together and
-	says nothing unless both halves are in. Rescuer at 0.63, rescued at 0.58,
-	and the newest replaces the one on screen.
+	says nothing unless both halves are in — and for the one who was pinned,
+	nothing until the window after their release has closed, in case a
+	second teammate's kill was in it. Rescuer at 0.63, rescued at 0.58, and
+	the newest replaces the one on screen.
 
 	── REDUCE MOTION ───────────────────────────────────────────────────────────
 	Fades only. A beacon fades in rather than popping, does not breathe, and
@@ -165,6 +167,16 @@ local LOWER_QUARTER = 0.75
      sway of the camera. ]]
 local SCREEN_HYSTERESIS = 0.02
 
+--[[ And the same for Lifeline.HideInside, in studs: a beacon already up holds
+     until its teammate is inside the line, but a new one waits until they are
+     this much further out. Holding off the horde with somebody down just
+     behind you is exactly where the line sits, and a fight moves you across
+     it a step at a time; without this, every step in that outlasted the fade
+     let the beacon go, and every step back out popped it in again at
+     Lifeline.Pop. One stud, not more, because walking away from them should
+     still bring their beacon back at once. ]]
+local DISTANCE_HYSTERESIS = 1
+
 --[[ Two beacons are never drawn closer than this on the ring — about the width
      of one, at the desktop radius. The higher-ranked one stays on its true
      bearing; the other moves aside by the difference. ]]
@@ -246,9 +258,6 @@ local tracks: { [Player]: Track } = {}
 local troubleCount = 0
 -- How many beacons are not idle: the frame loop's second.
 local busyBeacons = 0
-
--- Every player's Versus side, from VersusTeamChanged. Empty outside Versus.
-local teams: { [Player]: string } = {}
 
 local beacons: { Beacon } = {}
 
@@ -334,10 +343,35 @@ local function survivorColor(target: Player): Color3
 	return UITheme.getSurvivorColor(index)
 end
 
---[[ Whether `other` is somebody this player would go and get. Everybody but
-     me, outside Versus. In Versus, only my own side, and nobody at all while I
-     am playing the infected — a beacon pointing an infected player at every
-     downed survivor would be a wallhack with a name on it. ]]
+local function stampSaved(rescued: Player)
+	if shown() then
+		local line = string.upper(rescued.DisplayName)
+		LifelineStamp.show(line, survivorColor(rescued), LIFE.StampY, LIFE.StampHold)
+	end
+end
+
+local function creditSaved(rescuer: Player)
+	if shown() then
+		local line = "BY " .. string.upper(rescuer.DisplayName)
+		LifelineStamp.show(line, survivorColor(rescuer), LIFE.CreditY, LIFE.CreditHold)
+	end
+end
+
+--[[
+	Whether `other` is somebody this player would go and get. Everybody but
+	me, outside Versus. In Versus, only my own side, and nobody at all while I
+	am playing the infected — a beacon pointing an infected player at every
+	downed survivor would be a wallhack with a name on it.
+
+	Both sides are read off Attributes.Player.VersusRole, the server's word on
+	each Player, and not from VersusTeamChanged. A remote is history: one fired
+	before this script was listening went to whichever controller connected
+	first, so a player who joined a match in progress never heard their own
+	side here, took themselves for a survivor, and as an infected ghost got a
+	name and a bearing for every survivor who went down. The mode is still
+	asked first, because the roles outlive a match ("sides kept" for the next
+	one on the same server) and a Classic round after it must not read them.
+]]
 local function isTeammate(other: Player): boolean
 	if other == player then
 		return false
@@ -345,11 +379,11 @@ local function isTeammate(other: Player): boolean
 	if Workspace:GetAttribute(GA.Mode) ~= VERSUS then
 		return true
 	end
-	local mine = teams[player]
+	local mine = player:GetAttribute(PA.VersusRole)
 	if mine == Enums.Team.Infected then
 		return false
 	end
-	local theirs = teams[other]
+	local theirs = other:GetAttribute(PA.VersusRole)
 	return theirs == nil or theirs == mine
 end
 
@@ -701,15 +735,17 @@ local function outranks(a: Track, b: Track): boolean
 end
 
 --[[ Which teammates want a beacon this frame — in trouble, on my side, out of
-     sight, further than HideInside and on a bearing that means something —
-     and which four of them get one. ]]
+     sight, further than HideInside (a stud further for one not already up:
+     DISTANCE_HYSTERESIS) and on a bearing that means something — and which
+     four of them get one. ]]
 local function chooseTeammates(camera: Camera)
 	candidateCount = 0
 	for _, track in tracks do
 		track.wanted = false
 		if track.trouble and isTeammate(track.player) then
 			measureTrack(track, camera)
-			if track.located and track.offscreen and track.bearing and track.distance > LIFE.HideInside then
+			local inside = if track.slot then LIFE.HideInside else LIFE.HideInside + DISTANCE_HYSTERESIS
+			if track.located and track.offscreen and track.bearing and track.distance > inside then
 				candidateCount += 1
 				candidates[candidateCount] = track
 			end
@@ -878,7 +914,9 @@ local function stepWally(dt: number, now: number, camera: Camera)
 		wally.distance = distance
 		beacon.angle = angle
 		if mode ~= "struck" and mode ~= "gone" then
-			local wanted = armed and off and bearing and distance > LIFE.HideInside
+			-- The teammates' line, with the same hysteresis: see DISTANCE_HYSTERESIS.
+			local inside = if mode == "idle" then LIFE.HideInside + DISTANCE_HYSTERESIS else LIFE.HideInside
+			local wanted = armed and off and bearing and distance > inside
 			if mode == "idle" then
 				if wanted then
 					claim(beacon, nil)
@@ -1005,6 +1043,23 @@ local function ringBusy(): boolean
 end
 
 local function update(dt: number)
+	local now = os.clock()
+	--[[ The pinned side of a save is answered here, once its window has
+	     closed. Asked before the visibility test so that one falling due
+	     under the menu is spent there, where creditSaved shows nothing,
+	     rather than stamped late when the menu closes. And only to a player
+	     still on their feet: one who went down, died or was left hanging
+	     inside the window has the status card where the stamp lands, and
+	     SAVED printed through YOU ARE DOWN says the opposite of what just
+	     happened; one pinned again is not saved either. The answer is spent
+	     either way. ]]
+	local rescuer = LifelineSaves.due(now)
+	if rescuer then
+		local mine = readState(player)
+		if mine == STATE.Healthy or mine == STATE.Hurt then
+			creditSaved(rescuer)
+		end
+	end
 	if not shown() then
 		return
 	end
@@ -1020,7 +1075,6 @@ local function update(dt: number)
 	if viewport.X <= 0 or viewport.Y <= 0 then
 		return
 	end
-	local now = os.clock()
 	beginFrame(camera, viewport)
 	chooseTeammates(camera)
 	for index = 1, TEAM_SLOTS do
@@ -1045,20 +1099,6 @@ end
 -- Standing after a pin, or about to be: a release that leaves somebody down was not a save.
 local function standing(stateName: string): boolean
 	return stateName == STATE.Healthy or stateName == STATE.Hurt or stateName == STATE.Pinned
-end
-
-local function stampSaved(rescued: Player)
-	if shown() then
-		local line = string.upper(rescued.DisplayName)
-		LifelineStamp.show(line, survivorColor(rescued), LIFE.StampY, LIFE.StampHold)
-	end
-end
-
-local function creditSaved(rescuer: Player)
-	if shown() then
-		local line = "BY " .. string.upper(rescuer.DisplayName)
-		LifelineStamp.show(line, survivorColor(rescuer), LIFE.CreditY, LIFE.CreditHold)
-	end
 end
 
 --[[
@@ -1174,7 +1214,6 @@ local function watch(other: Player)
 end
 
 local function unwatch(other: Player)
-	teams[other] = nil
 	local track = tracks[other]
 	if not track then
 		return
@@ -1189,15 +1228,27 @@ local function unwatch(other: Player)
 end
 
 --[[ My own pin ending with me on my feet: the pinned side of a save, which
-     the kill feed's row completes. ]]
+     the kill feed's rows complete and the frame loop answers once its window
+     has closed (LifelineSaves.due). ]]
 local function onOwnPin()
 	local pinned = readPinned(player)
 	local old = state.ownPinned
 	state.ownPinned = pinned
 	if old ~= "" and pinned == "" and standing(readState(player)) then
-		local killer = LifelineSaves.freed(old, os.clock())
-		if killer then
-			creditSaved(killer)
+		LifelineSaves.freed(old, os.clock())
+	end
+end
+
+--[[ My own Versus side changed: half time, or a rebalance moving me across.
+     A beacon for somebody now on the other side goes this frame rather than
+     over its fade, because a moment of a name and a bearing is the wallhack
+     all the same; the frame loop puts back whoever is still mine. ]]
+local function onOwnRole()
+	for index = 1, TEAM_SLOTS do
+		local beacon = beacons[index]
+		local track: Track? = beacon.owner
+		if track and not isTeammate(track.player) then
+			release(beacon)
 		end
 	end
 end
@@ -1238,9 +1289,7 @@ local function onKillFeed(payload: any)
 	if not isTeammate(killer) then
 		return
 	end
-	if LifelineSaves.fedKill(kind, killer, os.clock()) then
-		creditSaved(killer)
-	end
+	LifelineSaves.fedKill(kind, killer, os.clock())
 end
 
 --[[ A revive or a defib, from the server's own record of who did it. Only the
@@ -1260,16 +1309,6 @@ local function onRescued(payload: any)
 		stampSaved(rescued :: Player)
 	elseif rescued == player then
 		creditSaved(rescuer :: Player)
-	end
-end
-
-local function onTeamChanged(payload: any)
-	if typeof(payload) ~= "table" or typeof(payload.team) ~= "string" then
-		return
-	end
-	local who = payload.player
-	if typeof(who) == "Instance" and who:IsA("Player") then
-		teams[who :: Player] = payload.team
 	end
 end
 
@@ -1319,10 +1358,10 @@ end
 
 -- ── public API ──────────────────────────────────────────────────────────────
 
---[[ False while the main menu is up, or the settings panel over a live round
-     (MainMenuController's pushSuppression). The beacons and any stamp go with
-     the HUD; the teammates are still followed, so whoever is still down gets
-     their beacon back the moment the menu closes. ]]
+--[[ False while the main menu or its results poster is up (MainMenuController's
+     pushSuppression). The beacons and any stamp go with the HUD; the teammates
+     are still followed, so whoever is still down gets their beacon back the
+     moment the menu closes. ]]
 function LifelineController:setVisible(value: boolean)
 	state.visible = value ~= false
 	applyEnabled()
@@ -1358,11 +1397,11 @@ function LifelineController:start()
 
 	state.ownPinned = readPinned(player)
 	trove:connect(player:GetAttributeChangedSignal(PA.PinnedBy), onOwnPin)
+	trove:connect(player:GetAttributeChangedSignal(PA.VersusRole), onOwnRole)
 
 	trove:connect(Remotes.Event.Rescued.OnClientEvent, onRescued)
 	trove:connect(Remotes.Event.HitConfirmed.OnClientEvent, onHitConfirmed)
 	trove:connect(Remotes.Event.KillFeed.OnClientEvent, onKillFeed)
-	trove:connect(Remotes.Event.VersusTeamChanged.OnClientEvent, onTeamChanged)
 	--[[ A round ending takes every beacon and stamp with it, and every half of
 	     a save still waiting: nothing in the next round is the other half of
 	     anything in this one. ]]

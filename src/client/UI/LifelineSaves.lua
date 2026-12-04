@@ -17,8 +17,9 @@
 	  THE SHOOTER'S SIDE. Every kill you make comes back to you as HitConfirmed,
 	  with the kind of thing that died and where. Every teammate's pin is
 	  Attributes.Player.PinnedBy, which goes from the kind to "" the moment they
-	  are free. A kill and a release of the SAME kind inside Lifeline.SaveWindow
-	  are one event: you shot it off them.
+	  are free. A kill and a release of the SAME kind, inside
+	  Lifeline.SaveWindow and near each other, are one event: you shot it off
+	  them.
 
 	  THE PINNED SIDE. Your own PinnedBy clearing, and a KillFeed row inside the
 	  window in which a teammate killed that kind — specials are announced to
@@ -36,12 +37,21 @@
 	No match is no stamp, and that is the failure this is built to have.
 
 	  * A shove frees a teammate with no kill behind it, so it credits nobody.
+	  * A kill only answers a release near it (SAVE_RADIUS). A special that
+	    pins rides its victim, so a Hunter you killed across the room in the
+	    half second a teammate was shoved free of another is not the one that
+	    let them go. The Tongue holds from range and is matched on time alone
+	    (REACH). The kill feed says nothing about where, so the pinned side
+	    cannot ask this at all: there, a shove and somebody else's kill of the
+	    same kind inside the window still read as a save.
 	  * A pin that ends because the teammate went DOWN was not a save. The
 	    controller only writes down a release that leaves them standing, and
 	    `forget` takes back one it wrote a moment before they fell.
 	  * On the pinned side, two different teammates killing the same kind
 	    inside one window is a question this cannot answer, so it answers
-	    nothing.
+	    nothing. The second row can still be on its way when the first lands,
+	    so the pinned side answers only once the window has closed, half a
+	    second after the release (`due`).
 
 	Each half is used up by the match it makes: one kill frees one teammate,
 	and one release is credited to one shooter.
@@ -56,6 +66,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Enums = require(Shared.Enums)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local UITheme = require(Shared.Config.UITheme)
 
@@ -67,6 +78,22 @@ local LIFE = UITheme.Lifeline
      stamp, never invent one. ]]
 local LOG_SIZE = 8
 
+--[[
+	How far from a teammate's head one of my kills can land and still be the
+	kill that let them go.
+
+	A special that pins rides its victim (all but the Tongue; see REACH). The
+	furthest any of them sits is a Charger: it carries somebody 3.4 studs ahead
+	of its root and pummels them 3 ahead of it, and at its 1.25 scale a hit can
+	land 3.75 studs from that root, on a limb or where a blast's falloff puts
+	it. With the head 2 studs above the victim's own root that is about nine
+	studs; a Hunter's or a Jockey's kill lands inside seven. Twelve leaves three
+	for a body still moving when it was hit. A carry covers 44 studs a second,
+	so a kill in the middle of one can still fall outside: no stamp, which is
+	the failure this is built to have.
+]]
+local SAVE_RADIUS = 12
+
 -- One half of a save: a kill, a release, or a row of the kill feed.
 type Fact = {
 	kind: string,
@@ -74,6 +101,8 @@ type Fact = {
 	who: Player?,
 	position: Vector3?,
 	live: boolean,
+	-- My own releases only: a second, different teammate's kill has claimed it too.
+	contested: boolean,
 }
 
 type Log = {
@@ -95,9 +124,16 @@ local SPECIAL: { [string]: boolean } = {}
      happens to end in "Hunter" can never be read as one. ]]
 local KIND_BY_NAME: { [string]: string } = {}
 
+--[[ Each special's SAVE_RADIUS. The Tongue has none: it holds from the far end
+     of its tongue, catching somebody up to 165 studs off and reeling them in,
+     so where it died says nothing about whom it held. Its kills are matched
+     on time alone, as every kill was before the radius. ]]
+local REACH: { [string]: number } = {}
+
 for id, definition in InfectedConfig.Definitions do
 	if definition.isSpecial == true and definition.isBoss ~= true then
 		SPECIAL[id] = true
+		REACH[id] = if id == Enums.Infected.Tongue then math.huge else SAVE_RADIUS
 		local name = definition.displayName
 		KIND_BY_NAME[name] = id
 		for _, tier in InfectedConfig.EliteTiers do
@@ -115,6 +151,7 @@ local function newLog(): Log
 			who = nil,
 			position = nil,
 			live = false,
+			contested = false,
 		}
 	end
 	return { facts = facts, cursor = 0 }
@@ -127,6 +164,11 @@ local releases = newLog()
 local freedSelf = newLog()
 local feed = newLog()
 
+--[[ When the next of my own releases has its window close and is owed an
+     answer; math.huge while none is waiting, so `due` costs one comparison a
+     frame for the whole of most rounds. ]]
+local settleAt = math.huge
+
 local function write(log: Log, kind: string, at: number, who: Player?, position: Vector3?)
 	log.cursor = log.cursor % LOG_SIZE + 1
 	local fact = log.facts[log.cursor]
@@ -135,6 +177,7 @@ local function write(log: Log, kind: string, at: number, who: Player?, position:
 	fact.who = who
 	fact.position = position
 	fact.live = true
+	fact.contested = false
 end
 
 --[[ A half still waiting for its other half: not used up, the same kind, and
@@ -154,16 +197,27 @@ local function gap(a: Vector3?, b: Vector3?): number
 	return math.huge
 end
 
+--[[ Whether a kill at `a` can be the one that let go of somebody at `b`:
+     inside its kind's REACH. A half with no place rules nothing out, for the
+     same reason it still counts in `gap`. ]]
+local function within(kind: string, a: Vector3?, b: Vector3?): boolean
+	if a and b then
+		return (a - b).Magnitude <= REACH[kind]
+	end
+	return true
+end
+
 -- ── the shooter's side ──────────────────────────────────────────────────────
 
 --[[
 	A kill of mine. Returns the teammate it freed, or nil.
 
-	When releases of that kind are already waiting, the teammate nearest the
-	kill is the one it freed (Lifeline's spec: "if several teammates match,
-	take the one nearest the kill"), and that release is used up. When none
-	is, the kill is written down for a release that has not arrived yet — in
-	which case the release, when it lands, is matched to it on arrival.
+	When releases of that kind are already waiting inside SAVE_RADIUS of it,
+	the teammate nearest the kill is the one it freed (Lifeline's spec: "if
+	several teammates match, take the one nearest the kill"), and that release
+	is used up. When none is, the kill is written down for a release that has
+	not arrived yet — in which case the release, when it lands, is matched to
+	it on arrival.
 ]]
 function LifelineSaves.killed(kind: string, now: number, position: Vector3?): Player?
 	if not SPECIAL[kind] then
@@ -172,7 +226,7 @@ function LifelineSaves.killed(kind: string, now: number, position: Vector3?): Pl
 	local best: Fact? = nil
 	local bestGap = math.huge
 	for _, fact in releases.facts do
-		if fresh(fact, kind, now) then
+		if fresh(fact, kind, now) and within(kind, fact.position, position) then
 			local distance = gap(fact.position, position)
 			if best == nil or distance < bestGap then
 				best = fact
@@ -190,9 +244,9 @@ end
 
 --[[
 	A teammate released from `kind` and still standing. True when a kill of
-	mine is waiting for it — the one nearest where they are, if there are
-	several — which is then used up. Otherwise the release is written down for
-	a kill that has not arrived yet, and false.
+	mine inside SAVE_RADIUS of them is waiting for it — the one nearest where
+	they are, if there are several — which is then used up. Otherwise the
+	release is written down for a kill that has not arrived yet, and false.
 ]]
 function LifelineSaves.released(kind: string, who: Player, now: number, position: Vector3?): boolean
 	if not SPECIAL[kind] then
@@ -201,7 +255,7 @@ function LifelineSaves.released(kind: string, who: Player, now: number, position
 	local best: Fact? = nil
 	local bestGap = math.huge
 	for _, fact in kills.facts do
-		if fresh(fact, kind, now) then
+		if fresh(fact, kind, now) and within(kind, fact.position, position) then
 			local distance = gap(fact.position, position)
 			if best == nil or distance < bestGap then
 				best = fact
@@ -230,59 +284,88 @@ end
 
 -- ── the pinned side ─────────────────────────────────────────────────────────
 
---[[
-	My own pin ended with me standing. Returns the teammate whose kill of that
-	kind is waiting inside the window, or nil.
-
-	Exactly one teammate, or nobody: two different teammates' kills of the same
-	kind inside one window cannot be told apart, so both are used up and
-	nothing is said. With no kill waiting at all, the release is written down
-	for a feed row still on its way.
-]]
-function LifelineSaves.freed(kind: string, now: number): Player?
-	if not SPECIAL[kind] then
-		return nil
+--[[ A teammate's kill put to one of my releases: the first killer is its
+     answer, and a second, different one makes it a question with none. ]]
+local function claim(release: Fact, who: Player?)
+	if release.who == nil then
+		release.who = who
+	elseif release.who ~= who then
+		release.contested = true
 	end
-	local killer: Player? = nil
-	local ambiguous = false
-	local found = false
-	for _, fact in feed.facts do
-		if fresh(fact, kind, now) then
-			if not found then
-				killer = fact.who
-				found = true
-			elseif fact.who ~= killer then
-				ambiguous = true
-			end
-			fact.live = false
-		end
-	end
-	if not found then
-		write(freedSelf, kind, now, nil, nil)
-		return nil
-	end
-	if ambiguous then
-		return nil
-	end
-	return killer
 end
 
---[[ A teammate's kill of `kind`, off the kill feed. True when my own release
-     of that kind is waiting inside the window, which is then used up — the
-     stamp names `who`. Otherwise the row is written down for a release still
-     on its way. ]]
-function LifelineSaves.fedKill(kind: string, who: Player, now: number): boolean
+--[[
+	My own pin ended with me standing. Says nothing yet.
+
+	The answer is the one teammate whose kill of that kind lands inside the
+	window either side of this release. The rows already in are claimed and
+	used up now, fedKill claims the ones still on their way, and `due` gives
+	the answer once the window has closed. Waiting is the only way to keep
+	the promise above: when the first row lands, a second teammate's can still
+	be in flight, and a stamp that has been shown cannot be taken back.
+]]
+function LifelineSaves.freed(kind: string, now: number)
 	if not SPECIAL[kind] then
-		return false
+		return
+	end
+	write(freedSelf, kind, now, nil, nil)
+	local release = freedSelf.facts[freedSelf.cursor]
+	for _, fact in feed.facts do
+		if fresh(fact, kind, now) then
+			fact.live = false
+			claim(release, fact.who)
+		end
+	end
+	settleAt = math.min(settleAt, now + LIFE.SaveWindow)
+end
+
+--[[ A teammate's kill of `kind`, off the kill feed. Claims my own release of
+     that kind if one is waiting inside the window; otherwise the row is
+     written down for a release still on its way. Says nothing itself. ]]
+function LifelineSaves.fedKill(kind: string, who: Player, now: number)
+	if not SPECIAL[kind] then
+		return
 	end
 	for _, fact in freedSelf.facts do
 		if fresh(fact, kind, now) then
-			fact.live = false
-			return true
+			claim(fact, who)
+			return
 		end
 	end
 	write(feed, kind, now, who, nil)
-	return false
+end
+
+--[[
+	The pinned side's answer, for a release of mine whose window has closed:
+	the one teammate who killed that kind inside it, or nil, for nobody and
+	for two. One release a call; another that closed on the same frame is
+	answered on the next.
+
+	Asked every frame by the controller. Until a release of mine is waiting
+	that is one comparison.
+]]
+function LifelineSaves.due(now: number): Player?
+	if now <= settleAt then
+		return nil
+	end
+	settleAt = math.huge
+	local answer: Player? = nil
+	local answered = false
+	for _, fact in freedSelf.facts do
+		if fact.live then
+			local closes = fact.at + LIFE.SaveWindow
+			if now > closes and not answered then
+				answered = true
+				fact.live = false
+				if not fact.contested then
+					answer = fact.who
+				end
+			else
+				settleAt = math.min(settleAt, closes)
+			end
+		end
+	end
+	return answer
 end
 
 -- ── helpers for the controller ──────────────────────────────────────────────
@@ -303,6 +386,7 @@ function LifelineSaves.clear()
 			fact.position = nil
 		end
 	end
+	settleAt = math.huge
 end
 
 return LifelineSaves

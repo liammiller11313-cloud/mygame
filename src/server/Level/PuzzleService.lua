@@ -102,6 +102,7 @@ local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local GeneratorConfig = require(Shared.Config.GeneratorConfig)
 local MapConfig = require(Shared.Config.MapConfig)
 local PuzzleConfig = require(Shared.Config.PuzzleConfig)
@@ -1076,8 +1077,23 @@ end
 	it has to be an explicit call rather than a side effect of clearing the
 	puzzle, because an arrow pointing at a room in a map that is no longer loaded
 	is an arrow pointing into the skybox.
+
+	Never over the flare. From forty seconds out in the last wave the arrow is
+	the extraction's (ExtractionService), and everything the HUD draws for it —
+	the IN THE LIGHT box, the beam, GET TO THE FLARE on the countdown — is keyed
+	on the label reading EVAC. A room opened in those forty seconds turned the
+	arrow away from the light and switched all of that off, while the bell
+	still extracted whoever was standing in it. So while the label is the
+	extraction's, this neither points the arrow nor takes it down. Nothing is
+	left stranded by that: ExtractionService takes its own arrow down on every
+	way the finale ends — the round ending, a map change, the lobby, the next
+	round's first wave — and the room is still open, announced and on the
+	tracker; it is only not pointed at, with the bell under a minute away.
 ]]
 local function setWaypoint(position: Vector3?, label: string?)
+	if Workspace:GetAttribute(GA.WaypointLabel) == GameModeConfig.Extraction.Label then
+		return
+	end
 	Workspace:SetAttribute(GA.WaypointPosition, position)
 	Workspace:SetAttribute(GA.WaypointLabel, if position then label or "" else "")
 end

@@ -119,6 +119,22 @@ function TopStack.top(key: string): number
 	return y + LAYOUT.ElementGap
 end
 
+--[[ Where the whole stack ends right now, in ScaleLayer pixels: the bottom of
+     the lowest slot claiming anything, or the wave block's own bottom edge
+     when none is. Read-only, for something drawn OVER this strip from a
+     higher layer that has to know whether it would land on any of it — the
+     cleared card asks before it decides on its slab (UI/WaveFx). ]]
+function TopStack.bottom(): number
+	local y = base()
+	for _, slot in ORDER do
+		local height = heights[slot]
+		if height and height > 0 then
+			y += LAYOUT.ElementGap + height
+		end
+	end
+	return y
+end
+
 --[[ How tall `key` is drawing right now. Pass 0 (or nothing) when the card is
      hidden — that is what frees the space for everything below it. ]]
 function TopStack.set(key: string, height: number?)
