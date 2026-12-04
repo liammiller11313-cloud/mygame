@@ -438,7 +438,7 @@ Same Registry pattern, same lifecycle.
 | `Effects/CameraController.lua` | `"CameraController"` | FOV, aim transition, shake, recoil, hit-stop |
 | `UI/HudController.lua` | `"HudController"` | survivor panels, ammo, item slots, objective; steps BLEED BARS (`UI/BarFx.lua`) |
 | `UI/CrosshairController.lua` | `"CrosshairController"` | spread-driven crosshair |
-| `UI/HitmarkerController.lua` | `"HitmarkerController"` | hit / headshot / kill marks + damage numbers (headshot gold, heavy pops, one boss damage stack); builds and steps THE RUN rail (`UI/KillRun.lua`) and CRIT & CONFIRM's kill diamond and struck-through kill tag (`UI/KillConfirm.lua`) |
+| `UI/HitmarkerController.lua` | `"HitmarkerController"` | hit / headshot / kill marks + damage numbers (headshot gold, heavy pops, one boss damage stack per body); builds and steps THE RUN rail (`UI/KillRun.lua`) and CRIT & CONFIRM's kill diamond and struck-through kill tag (`UI/KillConfirm.lua`) |
 | `UI/PromptController.lua` | `"PromptController"` | interact prompts and hold progress |
 | `UI/SubtitleController.lua` | `"SubtitleController"` | callouts and captions |
 | `UI/OverlayController.lua` | `"OverlayController"` | vignette, incap/death screens, chapter cards, bile |
@@ -514,6 +514,14 @@ VersusService:getScores(): { [string]: number }
 Infected players spawn as ghosts for `InfectedGhostTime`, pick a spot, then
 materialise. Respawn on `InfectedRespawnTime`. `InfectedMaxSameKindAlive` forces
 the team to coordinate rather than all picking Tank.
+
+Each player's role is published twice: the `VersusTeamChanged` remote on every
+assignment and swap, and `Attributes.Player.VersusRole` (an `Enums.Team`) beside
+it, cleared when the player leaves the roster or the match is stopped. Read the
+attribute, not the event history: a remote fired before a client's listeners
+connect is queued for the first listener only, so a player who joins mid-match
+hears their own side in one controller at most. The boss card reads the
+attribute.
 
 ### `Round/MatchmakingService.lua` → `"MatchmakingService"`
 One place, one round per server. Uses `MemoryStoreService` for a cross-server
