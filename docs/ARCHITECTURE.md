@@ -1041,7 +1041,7 @@ ReplicatedStorage/Assets/
   random pick is what makes a horde read as a crowd instead of a clone army.
 - Weapon models are found by `WeaponConfig` **`modelName`**, not by the enum key —
   `"(71 Mag) PPSh-41"` is not a valid Luau identifier.
-- The supplied rigs are a mix: **Commons, Hunter, Jockey and Tank are R6; Rusher is
-  R15.** `RigUtil` and `GoreConfig.Dismemberment.Severable` already cover both.
-  Never look a Humanoid up by name — the Rusher's is named `Zombie`.
+- The supplied rigs are a mix: **Commons, Hunter, Jockey and Tank are R6; the Charger
+  (once the Rusher) is R15.** `RigUtil` and `GoreConfig.Dismemberment.Severable` already cover both.
+  Never look a Humanoid up by name — the Charger's is named `Zombie`.
 - Hunter has both `Head` and `FakeHead`; treat a hit on either as a headshot.

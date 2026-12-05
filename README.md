@@ -20,7 +20,7 @@ server in half and lets the other side play the special infected.
 | **Ballistics** | Hitscan with per-region damage (4× headshots), penetration, distance falloff, per-shot bloom and deterministic shotgun spread that guarantees tracers land where pellets land. |
 | **Gore** | Ragdolls, dismemberment with correct limb chains, gibbing, three-layer blood, wall decals, and hit-stop on kills. |
 | **Survivors** | The full L4D health model: temp health that decays, incapacitation, bleed-out, revives, black-and-white, ledge hangs, friendly fire. |
-| **Infected** | A common horde built from 13 rig variants, plus the Hunter (pounces and pins), Jockey (rides you and steers), Rusher (charges in a straight line you can dodge), Witch (summons the horde and hunts you) and Tank. |
+| **Infected** | A common horde built from 13 rig variants, plus the Hunter (pounces and pins), Jockey (rides you and steers), Charger (charges in a straight line you can dodge), Witch (summons the horde and hunts you) and Tank. |
 | **Atmosphere** | The round opens at dusk and is pitch dark by wave 7, driven off the round clock rather than a free-running timer — so the light level always reads as how far through the round you are. The title is meant literally. |
 | **UI** | A Left 4 Dead HUD in black, white and orange — survivor bars bottom-left, ammo bottom-right, teammate silhouettes through walls, a wave clock up top, and almost nothing else. |
 
@@ -101,7 +101,7 @@ playable today. Replacing them is deliberately a drop-in, not a refactor.
 ### Zombie models
 
 Put rigs in `ReplicatedStorage.Assets.Infected.<Kind>/` — `Common`, `Hunter`,
-`Jockey`, `Rusher`, `Witch`, `Tank`. Each is a **folder**, and if it holds several
+`Jockey`, `Charger`, `Witch`, `Tank` (and the rest of `Enums.Infected`). Each is a **folder**, and if it holds several
 rigs one is picked at random per spawn. That's why `Common/` holds thirteen
 variants: it's what makes a horde read as a crowd instead of a clone army.
 
@@ -110,7 +110,7 @@ Each rig needs:
 - Either R6 or R15 part naming — both work, and the supplied models mix them
 - `Motor6D` joints between the parts — **this is what dismemberment cuts**, so a
   rig welded together instead of jointed won't come apart
-- A `Humanoid` (any name — the Rusher's is called `Zombie`) and a `HumanoidRootPart`
+- A `Humanoid` (any name — the Charger's is called `Zombie`) and a `HumanoidRootPart`
 
 Stats, speeds and behaviour come from `src/shared/Config/InfectedConfig.lua`, not
 from the model.

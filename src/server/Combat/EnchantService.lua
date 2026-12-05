@@ -303,6 +303,34 @@ local function buildBook(enchant: EnchantConfig.Enchant): Model
 	if factory and typeof(factory.buildSuppliedModel) == "function" then
 		local ok, supplied = pcall(factory.buildSuppliedModel, factory, "Enchantments", enchant.displayName)
 		if ok and typeof(supplied) == "Instance" and supplied:IsA("Model") then
+			--[[ Set up the way the slab below is, so a book dropped into the
+			     folder needs nothing done to it in Studio: the factory only
+			     cleans a supplied model. Every part is pinned (the book is
+			     moved by PivotTo, never by physics), walked through, and
+			     QUERYABLE ON THE DEBRIS GROUP — the slab's comment says why
+			     both. A book with no light of its own gets the slab's glow:
+			     it has to be found at the far end of a dark arena. ]]
+			local lit = false
+			for _, descendant in supplied:GetDescendants() do
+				if descendant:IsA("BasePart") then
+					descendant.Anchored = true
+					descendant.CanCollide = false
+					descendant.CanTouch = false
+					descendant.CanQuery = true
+					descendant.CollisionGroup = "Debris"
+				elseif descendant:IsA("Light") then
+					lit = true
+				end
+			end
+			local core = supplied.PrimaryPart or supplied:FindFirstChildWhichIsA("BasePart", true)
+			if not lit and core then
+				local glow = Instance.new("PointLight")
+				glow.Color = enchant.color
+				glow.Range = 14
+				glow.Brightness = 2
+				glow.Shadows = false
+				glow.Parent = core
+			end
 			return supplied
 		end
 	end

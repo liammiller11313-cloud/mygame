@@ -11,7 +11,7 @@
 	            Common/    <- every common variant, Male and Female flattened together
 	            Hunter/    <- one folder per special, each holding its rig(s)
 	            Jockey/
-	            Rusher/
+	            Charger/   <- a rig still called "Rusher" is renamed to "Charger"
 	            Tank/
 	            Witch/     <- "WitchZombie" is renamed to "Witch" here
 	        Weapons/       <- every gun model (third-person / world)
@@ -31,7 +31,9 @@ local ServerStorage = game:GetService("ServerStorage")
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
 
 -- Source folder name in Workspace -> what we do with it.
-local SPECIAL_RENAMES = { WitchZombie = "Witch" }
+--[[ The game reads Infected/Charger: the special was called the Rusher when
+     these models were made, and a Rusher/ folder is never looked at. ]]
+local SPECIAL_RENAMES = { WitchZombie = "Witch", Rusher = "Charger" }
 
 local recording = ChangeHistoryService:TryBeginRecording("OrganizeAssets")
 
@@ -58,7 +60,7 @@ local function note(text)
 end
 
 -- A rig is a Model with a Humanoid. Some rigs name their Humanoid something else
--- (your Rusher calls it "Zombie"), so never look it up by name.
+-- (your Charger, once the Rusher, calls it "Zombie"), so never look it up by name.
 local function isRig(instance)
 	return instance:IsA("Model") and instance:FindFirstChildOfClass("Humanoid") ~= nil
 end

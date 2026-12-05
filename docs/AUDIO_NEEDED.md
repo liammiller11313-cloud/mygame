@@ -82,8 +82,8 @@ Each needs to be identifiable in under half a second through a firefight.
 | **Hunter pounce** | A shriek, launched. Doppler-ish. |
 | **Jockey idle** | High, unhinged giggling. Genuinely unpleasant. It should make players turn around. |
 | **Jockey ride** | Cackling laughter that continues while it's steering someone — that's how teammates locate the victim. |
-| **Rusher idle** | Fast, ragged, panting breath. Something moving quickly toward you. |
-| **Rusher charge** | A bellow as it commits. **This is the dodge cue** — it needs a hard, unmistakable transient at the front. |
+| **Charger idle** | Fast, ragged, panting breath. Something moving quickly toward you. |
+| **Charger charge** | A bellow as it commits. **This is the dodge cue** — it needs a hard, unmistakable transient at the front. |
 | **Adrenaline shot** | A stand-in today — the survivor's gasp, pitched down. Wanted: the injector itself. A hard click and a hiss, then the gasp on top. It carries further than the pill bottle on purpose, because a teammate hearing it has learned that somebody is about to run at something. |
 | **Witch cry** | Distant, quiet sobbing. Audible from very far away, and genuinely unsettling. This one should make players *slow down*. |
 | **Witch summon** | A rising wail that resolves into a scream — the moment she calls the horde. Everyone in the round should know what just happened. |
@@ -284,7 +284,7 @@ Two things to check on every result before you commit to it:
 | **Hunter** growl | `creature growl`, `monster growl low`, `predator growl`, `beast snarl` |
 | **Hunter** pounce | `monster scream`, `creature shriek`, `beast attack` |
 | **Jockey** | `insane laugh`, `creepy laugh`, `evil giggle`, `maniacal laugh` |
-| **Rusher** | `heavy breathing monster`, `creature pant`, `monster bellow`, `beast roar` |
+| **Charger** | `heavy breathing monster`, `creature pant`, `monster bellow`, `beast roar` |
 | **Witch** cry | `woman crying`, `girl sobbing`, `creepy crying`, `female weeping` |
 | **Witch** scream | `woman scream`, `female shriek`, `horror scream` |
 | **Tank** roar | `monster roar`, `giant roar`, `beast roar deep`, `demon roar` |

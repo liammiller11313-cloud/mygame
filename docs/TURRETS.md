@@ -91,7 +91,8 @@ It does not draw through walls, and it stops drawing past 90 studs.
 
 ## Giving it your own model
 
-`ServerStorage → Assets → Abilities → Turret`. See `docs/ABILITY_MODELS.md` for
+`ReplicatedStorage → Assets → Abilities → Turret` (one in ServerStorage still
+deploys, but the placement preview cannot use it). See `docs/ABILITY_MODELS.md` for
 the parts it looks for (`base`, `gun`, `Muzzle`…). Two things are new:
 
 - **A `Seat` anywhere in your model is used as the gunner's seat.** Model a stool
