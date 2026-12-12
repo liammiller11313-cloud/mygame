@@ -85,6 +85,7 @@ local AbilityConfig = require(Shared.Config.AbilityConfig)
 local LeaderboardConfig = require(Shared.Config.LeaderboardConfig)
 local LoadoutConfig = require(Shared.Config.LoadoutConfig)
 local ProgressionConfig = require(Shared.Config.ProgressionConfig)
+local RecordConfig = require(Shared.Config.RecordConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Signal = require(Shared.Util.Signal)
@@ -227,6 +228,10 @@ export type Profile = {
 	codeWeapons: { [string]: boolean },
 	callsign: string,
 	accent: string,
+	--[[ The one Dollar item this player is saving for, or "". A preference, not
+	     an unlock: never written for an owner, cleared when the item is bought,
+	     dropped on load once it is owned or no longer for sale. ]]
+	goal: string,
 	--[[ Not persisted. True when this profile could not be read and must never
 	     be written — see THE ONE RULE. ]]
 	degraded: boolean,
@@ -307,6 +312,7 @@ local function blankProfile(): Profile
 		codeWeapons = {},
 		callsign = "",
 		accent = "",
+		goal = "",
 		degraded = false,
 		dirty = false,
 	}
@@ -357,7 +363,25 @@ local function syncAbilityMirror(profile: Profile)
 		LoadoutConfig.abilitiesOf(profile.loadouts[LoadoutConfig.clampIndex(profile.active)])
 end
 
-local function migrate(stored: any): Profile
+--[[ Whether `id` may be pinned on this profile: a priced, for-sale Dollar item it
+     does not own yet. Shared by migrate and setGoal, so a pin the server accepts
+     is a pin the next load keeps. ]]
+local function goalAllowed(profile: Profile, id: string): boolean
+	local entry = EconomyConfig.get(id)
+	if entry then
+		return entry.price > 0
+			and not entry.soon
+			and entry.category ~= EconomyConfig.PassCategory
+			and not profile.owned[id]
+	end
+	local ability = AbilityConfig.get(id)
+	return ability ~= nil and not ability.codeOnly and ability.price > 0 and not profile.abilities[id]
+end
+
+--[[ `isOwner` is passed in rather than looked up because the profile does not
+     know whose it is. It decides two things only: an owner wears any earned
+     title by derivation, and an owner never keeps a purchase goal. ]]
+local function migrate(stored: any, isOwner: boolean?): Profile
 	local profile = blankProfile()
 	if typeof(stored) ~= "table" then
 		return profile
@@ -545,10 +569,31 @@ local function migrate(stored: any): Profile
 		local id = stored[field]
 		if typeof(id) == "string" and id ~= "" then
 			local tier = ProgressionConfig.rewardTier(kind, id)
-			if tier > 0 and tier <= profile.passTier then
+			local keep = tier > 0 and tier <= profile.passTier
+			--[[ An earned title (RecordConfig) is a callsign with no tier, kept on the
+			     test setWorn applies: earned from the lifetime row read above, or held
+			     by derivation for an owner. ]]
+			if not keep and tier == 0 and kind == "Callsign" and RecordConfig.getTitle(id) then
+				keep = isOwner == true or RecordConfig.titleEarned(id, profile.lifetime)
+			end
+			if keep then
 				profile[field] = id
 			end
 		end
+	end
+
+	--[[ Last, because it reads `owned` and `abilities` above: a pin on something
+	     bought since (on another server, or by a code) is dropped here rather
+	     than drawn as a goal the player has already reached. ]]
+	local goal = stored.goal
+	if
+		not isOwner
+		and typeof(goal) == "string"
+		and goal ~= ""
+		and #goal <= 32
+		and goalAllowed(profile, goal)
+	then
+		profile.goal = goal
 	end
 
 	return profile
@@ -581,6 +626,8 @@ local function serialise(profile: Profile, lock: any): any
 		codeWeapons = profile.codeWeapons,
 		callsign = profile.callsign,
 		accent = profile.accent,
+		-- Omitted when empty: most profiles never pin, and nine bytes on every save buys nothing.
+		goal = if profile.goal ~= "" then profile.goal else nil,
 		lock = lock,
 	}
 end
@@ -875,6 +922,7 @@ function ProfileService:sync(player: Player)
 		     equip the one they are testing. See abilitySet. ]]
 		abilities = abilitySet(player, profile),
 		abilitySlots = profile.abilitySlots,
+		goal = profile.goal,
 		degraded = profile.degraded,
 	})
 end
@@ -932,7 +980,7 @@ local function acquire(player: Player): Profile?
 			return nil
 		end
 		refused = false
-		acquired = migrate(old);
+		acquired = migrate(old, GameConfig.isOwner(player));
 		(acquired :: Profile).session = session
 		return serialise(acquired :: Profile, { jobId = JOB_ID, session = session, at = os.time() })
 	end)
@@ -1488,7 +1536,11 @@ function ProfileService:claimNextPassTier(player: Player): (boolean, string)
 	local reward = ProgressionConfig.PassTrack[wanted]
 	if reward.kind == "Accent" then
 		profile.accent = reward.id
-	else
+	elseif not RecordConfig.getTitle(profile.callsign) then
+		--[[ ...except over an earned title. Titles are never put on for a player;
+		     one that is worn was chosen from the service record, and a tier bought
+		     for the next pass reward is not a reason to take it off. The new
+		     callsign waits in CAREER, one tap away. ]]
 		profile.callsign = reward.id
 	end
 
@@ -1520,7 +1572,14 @@ function ProfileService:setWorn(player: Player, kind: string, id: string): boole
 		     an unknown id through, because an unknown id scores 0 and 0 is not
 		     greater than anything. ]]
 		local tier = ProgressionConfig.rewardTier(kind, id)
-		if tier <= 0 or tier > profile.passTier then
+		local allowed = tier > 0 and tier <= profile.passTier
+		--[[ The one way past the track: an earned title (RecordConfig), worn on the
+		     lifetime row this profile already keeps, or by an owner, who holds
+		     every title by derivation and has nothing written for it. ]]
+		if not allowed and tier == 0 and kind == "Callsign" and RecordConfig.getTitle(id) then
+			allowed = GameConfig.isOwner(player) or RecordConfig.titleEarned(id, profile.lifetime)
+		end
+		if not allowed then
 			return false
 		end
 	end
@@ -1529,6 +1588,31 @@ function ProfileService:setWorn(player: Player, kind: string, id: string): boole
 	end
 	profile[field] = id
 	publishProgression(player, profile)
+	markChanged(player, profile, false)
+	return true
+end
+
+function ProfileService:getGoal(player: Player): string
+	local profile = profiles[player]
+	return if profile then profile.goal else ""
+end
+
+--[[ Pins one Dollar item as what this player is saving for, or unpins with "".
+     Not flushed, for setWorn's reason: a preference rides the autosave. Never
+     written for an owner, who holds everything by derivation and has nothing
+     to save for. ]]
+function ProfileService:setGoal(player: Player, id: string): boolean
+	local profile = profiles[player]
+	if not profile or typeof(id) ~= "string" or #id > 32 or GameConfig.isOwner(player) then
+		return false
+	end
+	if id ~= "" and not goalAllowed(profile, id) then
+		return false
+	end
+	if profile.goal == id then
+		return false
+	end
+	profile.goal = id
 	markChanged(player, profile, false)
 	return true
 end
@@ -1542,6 +1626,10 @@ function ProfileService:grant(player: Player, itemId: string): boolean
 		return false
 	end
 	profile.owned[itemId] = true
+	-- Reached. The shop says SAVED FOR IT from its own memory of the pin.
+	if profile.goal == itemId then
+		profile.goal = ""
+	end
 	markChanged(player, profile, true)
 	return true
 end
@@ -1652,6 +1740,9 @@ function ProfileService:grantAbility(player: Player, id: string): boolean
 		return false
 	end
 	profile.abilities[id] = true
+	if profile.goal == id then
+		profile.goal = ""
+	end
 	markChanged(player, profile, true)
 	return true
 end

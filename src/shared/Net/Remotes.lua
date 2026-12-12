@@ -161,6 +161,11 @@ local EVENTS: { string } = {
 	     of Shared/Net/Attributes. These carry the things balance cannot: what
 	     you own, what you tried to buy, and what happened. ]]
 	"PurchaseItem", -- C->S (itemId: string)
+	--[[ Pins one Dollar item as what this player is saving for, or "" to unpin.
+	     A preference, not a purchase: ProfileService:setGoal checks it is priced,
+	     for sale and not owned, marks the profile dirty and does NOT flush.
+	     Throttled 0.35 s in EconomyService. ]]
+	"SetPurchaseGoal", -- C->S (id: string)
 	"PurchaseResult", -- {itemId, ok: boolean, reason: string, price: number?}
 	--[[ The OTHER currency. Robux passes never touch the profile — Roblox owns
 	     that record and PassService asks it once a session — so these two carry
@@ -180,7 +185,7 @@ local EVENTS: { string } = {
 	     anything changes it. One event rather than four because the shop and the
 	     loadout screen both need all of it and a partial profile is a screen
 	     that draws half a truth. ]]
-	"ProfileSynced", -- {dollars, owned: {[id]: true}, loadouts: {...}, active: number}
+	"ProfileSynced", -- {dollars, owned: {[id]: true}, loadouts: {...}, active: number, abilities, abilitySlots, goal: string, degraded}
 	--[[ The client asking for that push. A profile can finish loading before the
 	     client has finished booting, in which case the sync fired into a listener
 	     that did not exist yet — so the client asks once when it is ready rather
@@ -203,7 +208,7 @@ local EVENTS: { string } = {
 	     every OTHER player's screen wants them — see Shared/Net/Attributes. These
 	     three carry what only the owner needs: today's quest counters, how far
 	     the pass has been claimed, and what a round just paid. ]]
-	"ProgressionSynced", -- {xp, level, into, cost, scrip, passTier, quests, login}
+	"ProgressionSynced", -- {xp, level, into, cost, scrip, passTier, degraded, quests, login, day: number, lifetime: {[stat]: number}}
 	--[[ The client asking for that push, for the same reason RequestProfile
 	     exists: progression can finish loading before the client is listening. ]]
 	"RequestProgression", -- C->S ()
@@ -211,7 +216,7 @@ local EVENTS: { string } = {
 	     round's XP totalled. Sent rather than derived from the sync, because
 	     "your level changed" and "here is your level" are different messages and
 	     a client cannot tell a level-up from a fresh join by comparing numbers. ]]
-	"ProgressionAwarded", -- {kind: "Level"|"Quest"|"Round", ...}
+	"ProgressionAwarded", -- {kind: "Round"|"Pass"|"Login", ...}
 	--[[ Buys the NEXT pass tier. Carries no tier number on purpose — the track is
 	     sequential and a tier that crosses the wire is a tier somebody sets to
 	     20. See ProfileService.claimNextPassTier. ]]

@@ -51,6 +51,10 @@ local GA = Attributes.Game
 --[[ How often one client may attempt a purchase. See the handler: every refusal
      costs a FireClient, and this is what stops that being unbounded. ]]
 local PURCHASE_COOLDOWN = 0.25
+--[[ The pin is a preference that rides the autosave, never a flush, so the only
+     thing this throttle protects is the corrective sync a refused pin sends. ]]
+local GOAL_COOLDOWN = 0.35
+local GOAL_MAX_LENGTH = 32
 
 local EconomyService = {}
 
@@ -390,6 +394,31 @@ function EconomyService:start()
 		end
 		lastPurchaseAt[player] = now
 		onPurchase(player, itemId)
+	end)
+
+	--[[
+		What a player is saving for (SetPurchaseGoal). ProfileService:setGoal
+		owns every rule: priced, for sale, not owned, never for an owner. The
+		client predicts the pin locally, so a refusal answers with one sync to
+		put its screen back, which is the traffic the throttle bounds.
+	]]
+	local lastGoalAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+	serviceTrove:connect(Remotes.Event.SetPurchaseGoal.OnServerEvent, function(player, id)
+		local now = os.clock()
+		if lastGoalAt[player] and now - lastGoalAt[player] < GOAL_COOLDOWN then
+			return
+		end
+		lastGoalAt[player] = now
+		if typeof(id) ~= "string" or #id > GOAL_MAX_LENGTH then
+			return
+		end
+		local profiles = Registry.find("ProfileService")
+		if not profiles then
+			return
+		end
+		if not profiles:setGoal(player, id) and profiles:getGoal(player) ~= id then
+			profiles:sync(player)
+		end
 	end)
 
 	--[[ Anyone joining while a round is already running counts as present for

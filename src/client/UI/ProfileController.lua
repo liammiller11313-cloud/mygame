@@ -40,6 +40,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
+local GameConfig = require(Shared.Config.GameConfig)
 local AbilityConfig = require(Shared.Config.AbilityConfig)
 local LoadoutConfig = require(Shared.Config.LoadoutConfig)
 local Registry = require(Shared.Util.Registry)
@@ -52,6 +53,11 @@ local PA = Attributes.Player
 --[[ How long a purchase may sit unanswered before the button comes back. See
      `buy` — without it a dropped remote locks the shop for the session. ]]
 local PURCHASE_TIMEOUT = 6
+--[[ A hair over EconomyService's 0.35 s SetPurchaseGoal throttle. Sends are
+     trailing, so the LAST pin a player taps is the one the server hears even
+     when they tap faster than this. ]]
+local GOAL_SEND_GAP = 0.4
+local GOAL_MAX_LENGTH = 32
 
 local ProfileController = {}
 
@@ -93,7 +99,16 @@ local state = {
 	     button rather than letting somebody press it four times while a
 	     DataStore write is in flight. ]]
 	pending = "",
+	--[[ The one Dollar item this player is saving for, or "". Predicted locally
+	     like `active`; the server's copy arrives on every sync. ]]
+	goal = "",
 }
+
+--[[ What the server was last told, or last said, the goal is; and whether a
+     trailing send is waiting out GOAL_SEND_GAP. ]]
+local goalSent = ""
+local goalSentAt = -math.huge
+local goalSendQueued = false
 
 -- ── reading ─────────────────────────────────────────────────────────────────
 
@@ -285,6 +300,71 @@ function ProfileController:setActive(index: number)
 	ProfileController.changed:fire()
 end
 
+-- ── the purchase goal ───────────────────────────────────────────────────────
+
+function ProfileController:getGoal(): string
+	return state.goal
+end
+
+--[[ Whether `id` may be pinned: the client copy of ProfileService's goalAllowed,
+     a priced, for-sale Dollar item this player does not own yet. Checked before
+     anything is drawn, so a pin the server would refuse never appears. Reads
+     the merged owned sets, so an owner, who holds everything, can pin nothing. ]]
+function ProfileController:canPin(id: string): boolean
+	if not state.ready or typeof(id) ~= "string" or id == "" or #id > GOAL_MAX_LENGTH then
+		return false
+	end
+	if GameConfig.isOwner(player) then
+		return false
+	end
+	local entry = EconomyConfig.get(id)
+	if entry then
+		return entry.price > 0
+			and not entry.soon
+			and entry.category ~= EconomyConfig.PassCategory
+			and state.owned[id] ~= true
+	end
+	local ability = AbilityConfig.get(id)
+	return ability ~= nil and not ability.codeOnly and ability.price > 0 and state.abilities[id] ~= true
+end
+
+local function sendGoal()
+	goalSendQueued = false
+	if state.goal == goalSent then
+		return
+	end
+	goalSent = state.goal
+	goalSentAt = os.clock()
+	Remotes.Event.SetPurchaseGoal:FireServer(state.goal)
+end
+
+--[[ Pins one item as what this player is saving for, or unpins with "". Drawn
+     immediately, for setActive's reason: a preference rather than a balance.
+     The send waits out GOAL_SEND_GAP when the last one was recent, and then
+     carries whatever is pinned BY THEN, so a quick pin-unpin-pin can never leave
+     the server holding a different answer from the screen. ]]
+function ProfileController:setGoal(id: string): boolean
+	if not state.ready or typeof(id) ~= "string" or #id > GOAL_MAX_LENGTH then
+		return false
+	end
+	if id ~= "" and not ProfileController:canPin(id) then
+		return false
+	end
+	if state.goal == id then
+		return false
+	end
+	state.goal = id
+	local wait = goalSentAt + GOAL_SEND_GAP - os.clock()
+	if wait <= 0 then
+		sendGoal()
+	elseif not goalSendQueued then
+		goalSendQueued = true
+		task.delay(wait, sendGoal)
+	end
+	ProfileController.changed:fire()
+	return true
+end
+
 -- ── receiving ───────────────────────────────────────────────────────────────
 
 local function onSynced(payload: any)
@@ -305,6 +385,13 @@ local function onSynced(payload: any)
 	state.abilities = if typeof(payload.abilities) == "table" then payload.abilities else {}
 	-- Same reasoning as the loadouts above: the shape has to be right to index.
 	state.abilitySlots = AbilityConfig.sanitiseSlots(payload.abilitySlots, nil)
+	--[[ The server's pin, unless a send is still waiting: then the player's
+	     newer choice stands and goes out when the wait ends. ]]
+	local goal = if typeof(payload.goal) == "string" then payload.goal else ""
+	goalSent = goal
+	if not goalSendQueued then
+		state.goal = goal
+	end
 	state.ready = true
 	--[[ `pending` is deliberately NOT cleared here. A sync fires for any
 	     structural change — a loadout edited on another screen — and clearing it

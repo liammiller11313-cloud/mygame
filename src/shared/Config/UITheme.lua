@@ -1531,6 +1531,106 @@ UITheme.ShopFx = table.freeze({
 	ClaimFlash = 0.25,
 })
 
+--[[ The live ledger on the in-round orders card: pending XP, the level it will
+     bank, and the moments (a level, an order, a mark) that light it one at a
+     time. Everything it shows is unbanked until the round ends, so it is drawn
+     in the pending colours and says PENDING or AT ROUND END in words. ]]
+UITheme.Ledger = table.freeze({
+	LevelWidth = 70,
+	LevelMinText = 10,
+	PendingWidth = 60,
+	MomentSeconds = 3.0,
+	MomentQueue = 3,
+	CueGap = 1.0,
+})
+
+--[[ The service tag: a level in a box, styled by RecordConfig.gradeFor. Shape
+     carries the grade as well as colour (outline, then filled, then barred), so
+     it still reads for a player who cannot tell the oranges apart. Heights are
+     per surface: debrief rows, RANKS, the menu nameplate and world nametags. ]]
+UITheme.ServiceTag = table.freeze({
+	Height = 18,
+	HeightSmall = 16,
+	HeightPlate = 22,
+	HeightNametag = 14,
+	MinWidth = 22,
+	Pad = 8,
+	Gap = 6,
+	Stroke = 1,
+	BarHeight = 2,
+	Grades = table.freeze({
+		wick = table.freeze({ stroke = UITheme.Color.TextDim, text = UITheme.Color.TextSecondary }),
+		candle = table.freeze({ stroke = UITheme.Color.TextSecondary, text = UITheme.Color.TextPrimary }),
+		torch = table.freeze({ stroke = UITheme.Color.Accent, text = UITheme.Color.AccentBright }),
+		lantern = table.freeze({
+			fill = UITheme.Color.AccentDim,
+			stroke = UITheme.Color.Accent,
+			text = UITheme.Color.TextPrimary,
+		}),
+		bonfire = table.freeze({ fill = UITheme.Color.Accent, text = UITheme.Color.Background }),
+		lighthouse = table.freeze({
+			fill = UITheme.Color.AccentBright,
+			text = UITheme.Color.Background,
+			barAbove = UITheme.Color.Accent,
+		}),
+		daybreak = table.freeze({
+			fill = UITheme.Color.TextPrimary,
+			text = UITheme.Color.Background,
+			barAbove = UITheme.Color.AccentBright,
+			barBelow = UITheme.Color.AccentBright,
+		}),
+	}),
+})
+
+--[[ The menu nameplate, top-right, in reference px: who you are on the left,
+     the wallet on the right. Below CompactBelow (reference height) it is one
+     row, chip and wallet only, which ends at Top + CompactHeight = 70 and so
+     clears the lobby panel's top at 0.15 x 480 = 72 on the smallest phone. ]]
+UITheme.Nameplate = table.freeze({
+	Top = 44,
+	Width = 460,
+	Height = 56,
+	WalletWidth = 220,
+	CareerWidth = 216,
+	RuleGap = 12,
+	RuleHeight = 40,
+	ChipHeight = 22,
+	BarY = 31,
+	BarHeight = 3,
+	LineY = 38,
+	CompactBelow = 720,
+	CompactHeight = 26,
+})
+
+--[[ The service record inside CAREER's right column: eight ladder rows, then
+     the earned titles. ]]
+UITheme.Record = table.freeze({
+	RowHeight = 46,
+	TitleRowHeight = 34,
+	BarHeight = 4,
+	ToggleWidth = 150,
+	HintWidth = 0.40,
+})
+
+--[[ Teammate nametags, in studs and px. Calm = prep, breathers and the end of
+     a round: the full tag, far. Active = a wave: chip and name only, near, and
+     faded where it would sit on the crosshair. ]]
+UITheme.Nametag = table.freeze({
+	Width = 200,
+	Height = 34,
+	ChipHeight = 14,
+	StudsUp = 2.4,
+	CalmRange = 90,
+	CalmFadeFrom = 70,
+	ActiveRange = 50,
+	ActiveFadeFrom = 35,
+	HideWithin = 4,
+	ReticleRadius = 64,
+	ReticleAlpha = 0.35,
+	TickHz = 10,
+	MinText = 12,
+})
+
 UITheme.DisplayOrder = table.freeze({
 	--[[ The dread EDGES, under everything including the health vignette. They are
 	     the world closing in rather than part of the interface, so they darken the
