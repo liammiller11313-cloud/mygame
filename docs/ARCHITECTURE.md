@@ -122,6 +122,13 @@ AudioService:stopAll()
 ```
 Returns nil and warns exactly once per unconfigured id (`AudioConfig.isConfigured`).
 Enforces `AudioConfig.Mix` voice limits. Never errors on a missing id.
+A `playForPlayer` sound is billed to that listener's own copy of its category
+(`UI@<UserId>`), not the server-wide one: it plays in one PlayerGui and is heard
+by one client, and a cue played for all eight players at once used to fill the
+shared UI budget by itself. `MaxConcurrent` still caps everything together.
+A definition built with AudioConfig's `trimmed` plays `length` seconds of its
+sample, fades over the last `fadeOut`, and is stopped (`_scheduleCut`, on every
+play path).
 
 ### `Survivors/SurvivorService.lua` → `"SurvivorService"`
 Owns survivor health, temp health, stamina, incapacitation, revive, death.

@@ -641,9 +641,11 @@ local function mix(deltaTime: number)
 			voice.lapAlpha = 0
 			local sound = voice.sounds[1]
 			--[[ Phase-locked to any cue already playing the same track. Buildup
-			     and Horde share one drum loop, and starting Horde from the top
-			     while Buildup faded out eight seconds further in put two copies
-			     of one rhythm against each other at every wave start. ]]
+			     and Horde used to share one drum loop, and starting Horde from
+			     the top while Buildup faded out eight seconds further in put two
+			     copies of one rhythm against each other at every wave start.
+			     They are separate tracks now, so this only acts when a map or a
+			     later change gives two cues the same id again. ]]
 			local startAt = 0
 			for otherName, other in voices do
 				if otherName ~= name and other.started then

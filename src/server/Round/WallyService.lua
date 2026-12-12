@@ -119,6 +119,8 @@ local state = {
 	stepAt = 0,
 	-- His light right now, on the floor model or on the carrier.
 	glow = nil :: PointLight?,
+	-- The music box loop that is playing, if its start was let through.
+	music = nil :: Sound?,
 	-- Frozen by `resolve` at Victory and read by the payout after it.
 	madeIt = false,
 	--[[ Whether anybody has picked him up yet this round. Until then he is
@@ -169,9 +171,28 @@ local function startMusic(part: BasePart)
 		return
 	end
 	local sound = play(AudioConfig.Wally.MusicBox, part)
+	state.music = sound
 	if sound then
 		effects:add(sound)
 	end
+end
+
+--[[ The music box again, when its start was refused. AudioService turns a
+     voice down when its budget is full of louder sounds, and the box used to
+     be started once per landing or pickup, so one that missed its start in a
+     busy fight stayed silent until he moved again: the team lost the sound
+     they find him by. Tried at the chime's interval, and only while the box
+     has an id; with none, the chime itself is the retry. ]]
+local function keepMusic(now: number, part: BasePart?)
+	if not part or now < state.chimeAt or not AudioConfig.isConfigured(AudioConfig.Wally.MusicBox) then
+		return
+	end
+	local music = state.music
+	if music and music.Parent then
+		return
+	end
+	state.chimeAt = now + WallyConfig.ChimeInterval
+	startMusic(part)
 end
 
 local function glowFraction(): number
@@ -461,6 +482,7 @@ local function reset(keepResult: boolean?)
 	end
 	destroyFloorModel()
 	effects:clean()
+	state.music = nil
 	local placer = Registry.find("ItemPlacer")
 	if state.homePad and placer and typeof(placer.releasePad) == "function" then
 		placer:releasePad(state.homePad)
@@ -513,6 +535,7 @@ local function step()
 				return
 			end
 		end
+		keepMusic(now, root)
 	elseif state.phase == "Ground" then
 		local model = state.model
 		if not model or not model.Parent then
@@ -525,6 +548,7 @@ local function step()
 				state.claims[claimant] = nil
 			end
 		end
+		keepMusic(now, state.part)
 		if now >= state.chimeAt and not AudioConfig.isConfigured(AudioConfig.Wally.MusicBox) then
 			state.chimeAt = now + WallyConfig.ChimeInterval
 			play(AudioConfig.Wally.Chime, state.part)

@@ -1256,7 +1256,11 @@ function InfectedService:_retire(record: any, ctx: any)
 	if not record.definition.isSpecial and record.root.Parent then
 		local audio = Registry.find("AudioService")
 		if audio then
-			audio:play("Infected", "CommonDeath", record.root)
+			--[[ At the spot rather than on the root. GoreService sweeps a
+			     gibbed body 0.2 s after the kill (every explosive kill gibs),
+			     and a sound parented to it went with it: the death cry was a
+			     click. ]]
+			audio:play("Infected", "CommonDeath", record.root.Position)
 		end
 	end
 

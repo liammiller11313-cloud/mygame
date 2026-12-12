@@ -625,10 +625,13 @@ function Spitter.onDeath(model: Model, brain: any, _ctx: any)
 
 	--[[ Its own death cry. A special's death is its module's to voice:
 	     InfectedService plays CommonDeath only for bodies that are not
-	     specials, so without this a Spitter died silent. ]]
+	     specials, so without this a Spitter died silent. Played at the spot,
+	     not on the body: a gibbed corpse is swept 0.2 s after the kill, and
+	     a sound parented to it would go with it. ]]
 	local root = RigUtil.getRoot(model)
-	if root then
-		Support.playSound("SpitterDeath", root)
+	local audio: any = Registry.find("AudioService")
+	if root and audio and typeof(audio.play) == "function" then
+		audio:play("Infected", "SpitterDeath", root.Position)
 	end
 end
 

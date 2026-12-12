@@ -1342,9 +1342,13 @@ _weapons = {
     if re.search(r'class = "(\w+)"', m.group(2))
 }
 if _weapons:
-    _fire_block = _ac[_ac.index("AudioConfig.WeaponFire"):_ac.index("AudioConfig.WeaponReload")]
-    # sound(...) or varied({...}): a gun with several recordings is still a row.
-    _fire = set(re.findall(r"\[Enums\.Weapon\.(\w+)\] = (?:sound|varied)\(", _fire_block))
+    # Comments out, and only the WeaponFire table itself (it used to run on
+    # through WeaponLoop and WeaponVoice): a commented-out row is a silent gun,
+    # which is exactly what this check exists to catch.
+    _ac_code = strip_comments_only(_ac)
+    _fire_block = _ac_code[_ac_code.index("AudioConfig.WeaponFire = {"):_ac_code.index("AudioConfig.WeaponLoop = {")]
+    # sound(...), varied({...}) or trimmed(...): each of them is a row.
+    _fire = set(re.findall(r"\[Enums\.Weapon\.(\w+)\] = (?:sound|varied|trimmed)\(", _fire_block))
     _ammo = set(re.findall(r"\[Enums\.Weapon\.(\w+)\] = \{ casing", _mc))
     _shop = set(re.findall(r"id = Enums\.Weapon\.(\w+),", _ec))
     _pose_block = _vm[_vm.index("local CLASS_POSE"):_vm.index("local WEAPON_POSE")]
@@ -1639,7 +1643,7 @@ _audio_src = (ROOT / "src/shared/Config/AudioConfig.lua").read_text(encoding="ut
 _audio_groups = {}
 for _m in re.finditer(r"^AudioConfig\.(\w+)\s*=\s*\{(.*?)^\}", _audio_src, re.S | re.M):
     _g, _body = _m.group(1), _m.group(2)
-    _keys = set(re.findall(r"^\t(\w+)\s*=\s*(?:sound|varied)\(", _body, re.M))
+    _keys = set(re.findall(r"^\t(\w+)\s*=\s*(?:sound|varied|trimmed)\(", _body, re.M))
     _keys |= set(re.findall(r"^\t(\w+)\s*=\s*\{", _body, re.M))
     _audio_groups[_g] = _keys
 

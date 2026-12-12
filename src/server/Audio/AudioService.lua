@@ -528,6 +528,16 @@ function AudioService:_admit(definition: any, scope: any): string?
 	end
 
 	local category = self._catalog[definition] or UNKNOWN_CATEGORY
+	--[[ A sound in one player's PlayerGui is heard by that client alone, so
+	     it is billed to that listener's own copy of its category rather than
+	     the server-wide one. Billed together, one wave start asked a single
+	     14-voice UI bucket for a roar and a siren per player (priority 6,
+	     and a tie never evicts) and then an objective tick per player: from
+	     five players up some lost the tick, and at eight two never heard the
+	     siren and nobody heard the tick. MaxConcurrent still caps the total. ]]
+	if typeof(scope) == "Instance" and scope:IsA("Player") then
+		category = category .. "@" .. tostring(scope.UserId)
+	end
 	if not self:_reserveVoice(category, definition.priority or 1) then
 		return nil
 	end
@@ -587,9 +597,21 @@ function AudioService:_evictWeakest(category: string?, priority: number): boolea
 	end
 
 	local voice = table.remove(voices, weakestIndex) :: Voice
-	self._categoryCounts[voice.category] = math.max((self._categoryCounts[voice.category] or 1) - 1, 0)
+	self:_release(voice.category)
 	self:_destroyVoice(voice)
 	return true
+end
+
+--[[ Gives a voice's slot back to its category. A listener's own bucket (see
+     _admit) goes when it empties, so a long-lived server does not keep one
+     for every player who ever joined. ]]
+function AudioService:_release(category: string)
+	local left = math.max((self._categoryCounts[category] or 1) - 1, 0)
+	if left == 0 and string.find(category, "@", 1, true) then
+		self._categoryCounts[category] = nil
+	else
+		self._categoryCounts[category] = left
+	end
 end
 
 --[[ `id` and `pitch` are passed in only by the per-listener path, which has to
@@ -709,8 +731,7 @@ function AudioService:_sweep()
 		end
 
 		if finished then
-			self._categoryCounts[voice.category] =
-				math.max((self._categoryCounts[voice.category] or 1) - 1, 0)
+			self:_release(voice.category)
 			self:_destroyVoice(voice)
 		else
 			voices[write] = voice

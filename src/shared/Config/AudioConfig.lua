@@ -85,9 +85,14 @@ end
      is half a minute of recording and a wave start is a few seconds of it;
      left whole, it would run into the fight and then be chopped mid-wail
      when its Debris lifetime ran out. ]]
+--[[ At most 11 s: AudioService takes back a voice whose length the server
+     cannot know after 12 s, and Debris collects any one-shot at 16, both with
+     no fade. A longer cut would end on that instead of on its own fade. ]]
+local TRIM_MAX = 11
+
 local function trimmed(definition: SoundDefinition, length: number, fadeOut: number): SoundDefinition
-	definition.length = length
-	definition.fadeOut = fadeOut
+	definition.length = math.min(length, TRIM_MAX)
+	definition.fadeOut = math.min(fadeOut, definition.length or length)
 	return definition
 end
 
@@ -365,9 +370,9 @@ AudioConfig.WeaponFire = {
 	[Enums.Weapon.KrissVector] = sound(ID.SmgFire, 0.6, 1.0, 1.1, 330, 4),
 	[Enums.Weapon.MP7A1] = sound(ID.SmgFire, 0.55, 1.08, 1.18, 310, 4),
 	--[[ The starting gun, so the most-heard gun in the game: three recordings.
-	     The band sits just under the Vector's (1.0-1.1), which shares SmgFire,
+	     The band sits clear under the Vector's (1.0-1.1), which shares SmgFire,
 	     so the one sample they have in common still reads as two guns. ]]
-	[Enums.Weapon.UMP45] = varied({ ID.SmgFire, ID.UmpShot2, ID.UmpShot3 }, 0.68, 0.93, 1.0, 380, 4),
+	[Enums.Weapon.UMP45] = varied({ ID.SmgFire, ID.UmpShot2, ID.UmpShot3 }, 0.68, 0.92, 0.99, 380, 4),
 	[Enums.Weapon.AKS74U] = sound(ID.AkShot, 0.78, 1.04, 1.12, 420, 4),
 
 	-- Rifles: the AR family off one sample, the Kalashnikovs off another.
@@ -397,8 +402,8 @@ AudioConfig.WeaponFire = {
 	     texture. ]]
 	[Enums.Weapon.M24] = sound(ID.SniperShot, 1.0, 0.88, 0.94, 780, 5),
 
-	--[[ The launch, not the blast — ProjectileService plays Impact.Explosion at
-	     the far end when the rocket lands. Without a row here the loudest weapon
+	--[[ The launch, not the blast — ProjectileService plays AudioConfig.Explosion
+	     at the far end when the rocket lands. Without a row here the loudest weapon
 	     in the game left the tube in total silence. ]]
 	[Enums.Weapon.RPG7] = sound(ID.ShotgunBlast, 1.0, 0.7, 0.76, 900, 6),
 	--[[ Its own sample, unpitched. Everything else in this table is an existing
@@ -886,10 +891,16 @@ AudioConfig.Wally = {
 	the map that it happened. Each is its own recording, so the bands sit
 	either side of 1.0 rather than dragging a shotgun an octave down, which is
 	what every explosion was before these.
+
+	The boom is one step under the blast (8 against 9). The bank's voice
+	budget only lets a sound evict a STRICTLY quieter one, so at equal rank an
+	airstrike's ten ringing layers left every rocket fired after them silent;
+	one step down, a fresh blast always gets through by taking the oldest
+	boom's tail.
 ]]
 AudioConfig.Explosion = {
 	Blast = sound(ID.ExplosionBlast, 0.9, 0.95, 1.05, 500, 9),
-	Boom = sound(ID.ExplosionBoom, 1.0, 0.95, 1.05, 900, 9),
+	Boom = sound(ID.ExplosionBoom, 1.0, 0.95, 1.05, 900, 8),
 } :: { [string]: SoundDefinition }
 
 AudioConfig.Gore = {
@@ -1121,12 +1132,13 @@ AudioConfig.UI = {
 	--[[
 		── THE MOTION PASS: STAND-INS ──────────────────────────────────────────
 
-		Thirteen cues for the interface's new moments, and not one of them is its
-		own recording yet. Each borrows a sample this bank already has, on a pitch
-		band clear of every other cue that uses the same sample — the rule in the
-		note on KillMarker above. It matters more for these than for most: UiSound
-		keeps ONE Sound per asset, so two UI cues on one sample share an instance,
-		and two bands that overlapped would be the same sound to the ear.
+		Thirteen cues for the interface's new moments. BossArrive has its own
+		recording now; each of the other twelve borrows a sample this bank
+		already has, on a pitch band clear of every other cue that uses the same
+		sample — the rule in the note on KillMarker above. It matters more for
+		these than for most: UiSound keeps ONE Sound per asset, so two UI cues on
+		one sample share an instance, and two bands that overlapped would be the
+		same sound to the ear.
 
 		Each row is in docs/AUDIO_NEEDED.md under "UI motion pass", with the
 		sample it actually wants. Put the real id here when there is one, and the
