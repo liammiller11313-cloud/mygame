@@ -19,16 +19,35 @@
 	not something a player acts on with a horde on them, and the card is small
 	because a corner of a shooter is not a menu.
 
-	The XP bar does not move during a round, and that is correct rather than
-	broken — ProgressionService commits XP once, at the end. What moves is the
-	ORDERS, which ProgressionController computes live from StatsUpdated. So the
-	bar is context and the orders are the reason to look.
+	── THE LEDGER ───────────────────────────────────────────────────────────────
+	The committed bar does not move during a round, and that is correct rather
+	than broken — ProgressionService commits XP once, at the end. What moves is
+	what the round has earned SO FAR, which ProgressionController.pendingRound
+	works out from StatsUpdated with the payout's own arithmetic: a bright
+	+412 XP in the header, a dim segment running on along the bar past the
+	committed fill, and LEVEL 7 +1 once the round has earned a whole level.
+
+	None of it is banked until the award, and the card never pretends otherwise.
+	It is all in the pending colours — AccentBright figures, the AccentDim
+	segment — and every moment that announces part of it says AT ROUND END or
+	PENDING in words. Victory, extraction and Wally are never in it, because the
+	middle of a round cannot know them; the award card adds them. So for a
+	player still here when the round ends, the award is never less than the
+	last figure this showed.
 
 	── IT IS QUIET UNTIL SOMETHING HAPPENS ──────────────────────────────────────
 	A permanent bright block in the corner of a horde shooter is noise for the
 	fifteen minutes nothing is happening to it. This sits dim, and brightens for
 	a couple of seconds when an order actually advances — which is the only
 	moment the information is worth a player's attention. See `pulse`.
+
+	Three things get more than a pulse, because they are the moments the round
+	becomes worth something new: a level it will bank, an order it has
+	finished, and a mark on the service record it has passed. Each is a MOMENT —
+	three seconds of words in the card, one at a time, from a short queue (see
+	`moments`). None of them lands on an opened panel or under the main menu: a
+	moment nobody can see is dropped, not saved for later, and the numbers carry
+	on updating underneath it.
 
 	── AND IT IS NOT THE CAREER PANEL ───────────────────────────────────────────
 	It reads ProgressionController exactly like every other screen and decides
@@ -46,20 +65,29 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
 local ProgressionConfig = require(Shared.Config.ProgressionConfig)
+local RecordConfig = require(Shared.Config.RecordConfig)
 local Registry = require(Shared.Util.Registry)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local Covering = require(script.Parent.Covering)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local UiMotion = require(script.Parent.UiMotion)
+local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
+local LEDGER = UITheme.Ledger
+local MOTION = UITheme.Motion
+local SHOP_FX = UITheme.ShopFx
 local TEXT = UITheme.TextSize
 
+local CUE = AudioConfig.UI
 local GA = Attributes.Game
 local ROUND = Enums.RoundState
 
@@ -91,6 +119,20 @@ local LEVEL_HEIGHT = 18
 local BAR_HEIGHT = 4
 local ORDER_HEIGHT = 26
 local ORDER_GAP = 3
+
+--[[ The header row, left to right: the level (UITheme.Ledger.LevelWidth), the
+     pending XP right-aligned against the Scrip, and the Scrip at the right
+     edge. 70 + 60 + 58 is the inner width of the card, 188, so the three tile
+     it; the pending label's right edge sits PENDING_INSET in from the right,
+     2 px clear of the Scrip's box.
+
+     Measured against the real faces (Oswald, Roboto Condensed): every LEVEL n
+     and LEVEL n +k up to 200 draws at the full TEXT.Small in its 70 px, so the
+     level's TextScaled is a guard that never shrinks it, and +9,999 XP is
+     48 px of the pending label's 60. The closest the level text and the
+     pending text get is about 13 px. ]]
+local SCRIP_WIDTH = 58
+local PENDING_INSET = SCRIP_WIDTH + 2
 
 --[[ The header plus however many orders the track hands out, written out of the
      same numbers the rows are built from rather than typed — the last three
@@ -161,12 +203,33 @@ local card: CanvasGroup
 local levelLabel: TextLabel
 local scripLabel: TextLabel
 local barFill: Frame
+--[[ The ledger's pieces: the round's XP so far, the bar's pending segment
+     (behind barFill, so the banked part always reads on top), and the one line
+     a level or mark moment writes across the header while it is up. ]]
+local pendingLabel: TextLabel
+local pendingFill: Frame
+local momentLabel: TextLabel
+--[[ Built once with its fill, the way ShopFloor's pips build theirs: a flash
+     sets AccentBright and plays this back to the resting colour. ]]
+local pendingFlash: Tween
 
 type Row = {
 	frame: Frame,
 	text: TextLabel,
 	count: TextLabel,
 	fill: Frame,
+	--[[ The fill's flash back to Accent: the resting colour of the only kind of
+	     row a moment lights, an order this round has finished. ]]
+	flash: Tween,
+	-- The quest this row drew last, so an order moment can find it by id.
+	quest: string?,
+	--[[ What the row's text says when no moment holds it, and in what colour.
+	     Kept current by refresh even while a moment does, so the row comes back
+	     exactly as it would have been drawn. ]]
+	label: string,
+	labelColor: Color3,
+	-- The fill's resting colour, written whenever its flash is not playing.
+	rest: Color3,
 }
 local rows: { Row } = {}
 
@@ -185,12 +248,100 @@ local state = {
 	     true, and collapsing them into one boolean is how a HUD element ends up
 	     switched off by a round ending. ]]
 	allowed = true,
+	--[[ The pending XP the header last drew, so a moment that hands the header
+	     back can put the label back as it was without a redraw. ]]
+	pendingXp = 0,
+}
+
+--[[
+	What the ledger has already shown this round, so a moment fires on a CHANGE
+	and never on the first look — the rule `shown` keeps for the pulse.
+
+	`primed` is false until the first draw of a live round, which records
+	everything and fires nothing: a player who joins mid-round, turns the card
+	back on, or simply watches the first wave land has not just earned what is
+	already there. Forgotten whenever the round is not live, or the card is not
+	on screen to have shown anything.
+
+	`level` is the highest post-round level seen, not a count of levels.
+	pendingRound counts its levels from the committed XP, which a sync can move
+	mid-round, and a level is news only when the round itself takes the player
+	somewhere they have not been told about. Orders and marks are sets of ids:
+	both only grow inside a round (ProgressionController keeps a pending mark
+	listed once it has appeared), so an id seen once is never news again.
+]]
+local ledger = {
+	primed = false,
+	level = 0,
+	orders = {} :: { [string]: boolean },
+	marks = {} :: { [string]: boolean },
+}
+
+--[[ One moment: its words, and where they go. A level or a mark takes the
+     header; an order takes its own row. `cue` rides on the first moment of a
+     batch only (see noteMoments). ]]
+type Moment = {
+	kind: string, -- "level" | "mark" | "order"
+	text: string,
+	quest: string?,
+	cue: any?,
+}
+
+--[[
+	The moments, one on screen at a time for Ledger.MomentSeconds each, with the
+	card held at LIVE for as long as one is up.
+
+	A queue rather than a replacement, because the three kinds arrive together:
+	the boss that finishes an order is also the FIRST BOSS mark, and often the
+	XP that tips a level. Each is worth its three seconds. The queue holds at
+	most Ledger.MomentQueue, the one on screen included, so the card is never
+	more than about nine seconds behind the round, and a batch is queued most
+	important first, so the cap drops the least of it.
+]]
+local moments = {
+	queue = {} :: { Moment }, -- [1] is the one on screen while `showing`
+	showing = false,
+	endsAt = 0,
+	header = false, -- a level or mark moment has the header
+	row = nil :: Row?, -- the row an order moment has taken over
+	lastCueAt = -math.huge,
 }
 
 -- ── helpers ─────────────────────────────────────────────────────────────────
 
 local function progression(): any
 	return Registry.find("ProgressionController")
+end
+
+local function hex(color: Color3): string
+	return string.format(
+		"#%02X%02X%02X",
+		math.floor(color.R * 255 + 0.5),
+		math.floor(color.G * 255 + 0.5),
+		math.floor(color.B * 255 + 0.5)
+	)
+end
+
+--[[ The +1 in LEVEL 7 +1, in the pending colour, through RichText so the
+     level beside it keeps the label's own TextPrimary. ]]
+local PENDING_HEX = hex(COLOR.AccentBright)
+
+--[[ ShopFx.ClaimFlash, the claim flash CAREER's pips use, so a level the round
+     has earned and a day the player has banked light up the same way. ]]
+local FLASH_INFO = TweenInfo.new(SHOP_FX.ClaimFlash, MOTION.Easing, MOTION.EasingDirection)
+
+--[[ Thousands separators, the same few lines CareerController and
+     AwardController carry: +2,960 XP, not +2960. ]]
+local function commas(value: number): string
+	local out = tostring(math.max(math.floor(value), 0))
+	while true do
+		local replaced: number
+		out, replaced = string.gsub(out, "^(%-?%d+)(%d%d%d)", "%1,%2")
+		if replaced == 0 then
+			break
+		end
+	end
+	return out
 end
 
 --[[ Whether a round is actually being played. The card is for the round, so it
@@ -201,11 +352,13 @@ local function inRound(): boolean
 	return round == ROUND.InProgress or round == ROUND.Starting
 end
 
---[[ Brightens the card and sets it to fade again. Called when an order moves
-     and on nothing else: a pulse for a thing the player did not do teaches them
-     to stop looking. ]]
-local function pulse()
-	state.brightUntil = os.clock() + PULSE_SECONDS
+--[[ Brightens the card and sets it to fade again, `seconds` from now or
+     PULSE_SECONDS. Called when an order moves and when a moment goes up, and
+     on nothing else: a pulse for a thing the player did not do teaches them to
+     stop looking. It never shortens a hold already running, so an order moving
+     under a moment does not dim the card before the moment is over. ]]
+local function pulse(seconds: number?)
+	state.brightUntil = math.max(state.brightUntil, os.clock() + (seconds or PULSE_SECONDS))
 	TweenService:Create(card, TweenInfo.new(0.12), { GroupTransparency = LIVE_TRANSPARENCY }):Play()
 end
 
@@ -214,7 +367,285 @@ local function dim()
 	TweenService:Create(card, TweenInfo.new(FADE_SECONDS), { GroupTransparency = IDLE_TRANSPARENCY }):Play()
 end
 
+-- ── moments ─────────────────────────────────────────────────────────────────
+
+--[[ Whether a moment may land now: the player wants the card, it is on
+     screen, and nothing is drawn over it — a covering panel, or the main menu
+     through Covering's includeMenu. A toast never lands on an opened panel. ]]
+local function momentsAllowed(): boolean
+	return state.allowed and state.visible and not Covering.anyOpen(true)
+end
+
+--[[ AccentBright, played back to the fill's resting colour over ClaimFlash.
+     Not under Reduce Motion: in the corner of a firefight that setting means
+     nothing that blinks, and the words and the cue carry the moment alone. ]]
+local function flash(fill: Frame, tween: Tween)
+	if UiMotion.isReduced() then
+		return
+	end
+	tween:Cancel()
+	fill.BackgroundColor3 = COLOR.AccentBright
+	tween:Play()
+end
+
+--[[ Puts back whatever the moment on screen had taken over: the header's three
+     labels, or an order row's own text, from what refresh last drew. ]]
+local function release()
+	if moments.header then
+		moments.header = false
+		momentLabel.Visible = false
+		levelLabel.Visible = true
+		scripLabel.Visible = true
+		pendingLabel.Visible = state.pendingXp > 0
+	end
+	local row = moments.row
+	if row then
+		moments.row = nil
+		row.text.Text = row.label
+		row.text.TextColor3 = row.labelColor
+	end
+	moments.showing = false
+end
+
+-- The row drawing quest `id`, if it is on the card.
+local function rowFor(id: string?): Row?
+	if not id then
+		return nil
+	end
+	for _, row in rows do
+		if row.quest == id and row.frame.Visible then
+			return row
+		end
+	end
+	return nil
+end
+
+--[[ Puts one moment up. False when there is nothing to put it on — an order
+     whose row has gone, which a quest set changing under a round can do — so
+     the queue moves straight on to the next. ]]
+local function show(moment: Moment): boolean
+	if moment.kind == "order" then
+		local row = rowFor(moment.quest)
+		if not row then
+			return false
+		end
+		moments.row = row
+		row.text.Text = moment.text
+		row.text.TextColor3 = COLOR.AccentBright
+		flash(row.fill, row.flash)
+	else
+		moments.header = true
+		momentLabel.Text = moment.text
+		momentLabel.Visible = true
+		levelLabel.Visible = false
+		pendingLabel.Visible = false
+		scripLabel.Visible = false
+		if moment.kind == "level" then
+			--[[ Both fills flash, in that the moment is the whole bar's — but
+			     barFill rests at AccentBright already, and with a level pending
+			     it is empty, so the flash there is to see is the pending
+			     segment's. ]]
+			flash(pendingFill, pendingFlash)
+		end
+	end
+	local now = os.clock()
+	if moment.cue and now - moments.lastCueAt >= LEDGER.CueGap then
+		moments.lastCueAt = now
+		UiSound.play(moment.cue)
+	end
+	moments.showing = true
+	moments.endsAt = now + LEDGER.MomentSeconds
+	pulse(LEDGER.MomentSeconds)
+	return true
+end
+
+--[[ Puts the next queued moment up, if one may land. A moment that cannot be
+     seen right now is not kept for later: the whole queue goes, the way a
+     moment over an opened panel never happens at all. ]]
+local function nextMoment()
+	while moments.queue[1] do
+		if not momentsAllowed() then
+			table.clear(moments.queue)
+			return
+		end
+		if show(moments.queue[1]) then
+			return
+		end
+		table.remove(moments.queue, 1)
+	end
+end
+
+local function finishMoment()
+	table.remove(moments.queue, 1)
+	release()
+	nextMoment()
+end
+
+--[[ Ends the moment on screen and forgets the rest, with every flash put back
+     to rest: for the card going away, a panel opening over it, or the round
+     ending. Nothing to do on all but a handful of calls — refresh asks on every
+     change while the card is hidden — so it says so first. ]]
+local function clearMoments()
+	if not moments.showing and not moments.queue[1] then
+		return
+	end
+	table.clear(moments.queue)
+	if moments.showing then
+		release()
+	end
+	pendingFlash:Cancel()
+	pendingFill.BackgroundColor3 = COLOR.AccentDim
+	for _, row in rows do
+		if row.flash.PlaybackState == Enum.PlaybackState.Playing then
+			row.flash:Cancel()
+			row.fill.BackgroundColor3 = row.rest
+		end
+	end
+end
+
+-- Forgets what the ledger has shown, so its next live draw records and does not fire.
+local function forgetLedger()
+	ledger.primed = false
+	ledger.level = 0
+	table.clear(ledger.orders)
+	table.clear(ledger.marks)
+end
+
+--[[ A finished order's reward as its row reads it for the moment: +350 XP ·
+     ◈ 50 PENDING. Measured: the largest order in the table comes to 120 px of
+     the row's 136 at TEXT.Tiny. ]]
+local function orderText(order: any): string
+	local text = "+" .. commas(order.xp) .. " XP"
+	if (order.scrip or 0) > 0 then
+		text ..= " · " .. ProgressionConfig.CurrencySymbol .. " " .. commas(order.scrip)
+	end
+	return text .. " PENDING"
+end
+
+--[[
+	Compares this draw's pending round with what the ledger has already shown,
+	and queues a moment for each thing that is new: a level the round will bank,
+	then each mark (pendingRound hands them most significant first), then each
+	finished order. That is the priority, so it is the order they queue in and
+	the order a full queue drops them from the back.
+
+	ONE cue for a batch, on its first moment, because that is the most important
+	thing in it: a level's TubeStrike outranks a mark's Stamp, which outranks an
+	order's Pickup, and three sounds for one kill is a slot machine. It plays as
+	its moment goes up, so the sound arrives with the words, and never within
+	Ledger.CueGap of the last one.
+
+	Everything is recorded whether or not it can be shown. A moment that lands
+	while the card is covered is dropped for good, not fired when the panel
+	closes, over news whose moment has passed.
+
+	Marks come only from the five counters a round moves one kill at a time
+	(RecordConfig.LiveStats). Rounds, victories and the furthest wave are
+	announced at the end, where the wave poster and the LAST LIGHT lockup
+	already own those moments.
+]]
+local function noteMoments(pending: any)
+	-- No live round: nothing in the queue is about a round that is still going.
+	if not pending then
+		clearMoments()
+		forgetLedger()
+		return
+	end
+	local primed = ledger.primed
+	ledger.primed = true
+	local fresh: { Moment } = {}
+
+	if primed and pending.levels > 0 and pending.level > ledger.level then
+		table.insert(fresh, {
+			kind = "level",
+			text = string.format("LEVEL %d AT ROUND END", pending.level),
+			cue = CUE.TubeStrike,
+		})
+	end
+	ledger.level = math.max(ledger.level, pending.level)
+
+	for _, mark in pending.marks do
+		if not ledger.marks[mark.key] then
+			ledger.marks[mark.key] = true
+			if primed then
+				--[[ A rung that earns a title is named by the title, with the mark
+				     every earned title wears: ◆ BIG GAME, not 10 BOSSES. ]]
+				local name = if mark.title then RecordConfig.EarnedMark .. mark.title.label else mark.label
+				table.insert(fresh, { kind = "mark", text = name .. " · AT ROUND END", cue = CUE.Stamp })
+			end
+		end
+	end
+
+	for _, order in pending.orders do
+		if not ledger.orders[order.id] then
+			ledger.orders[order.id] = true
+			if primed then
+				table.insert(
+					fresh,
+					{ kind = "order", text = orderText(order), quest = order.id, cue = CUE.Pickup }
+				)
+			end
+		end
+	end
+
+	if #fresh == 0 or not momentsAllowed() then
+		return
+	end
+	for index, moment in fresh do
+		if index > 1 then
+			moment.cue = nil
+		end
+		if #moments.queue < LEDGER.MomentQueue then
+			table.insert(moments.queue, moment)
+		end
+	end
+	if not moments.showing then
+		nextMoment()
+	end
+end
+
 -- ── drawing ─────────────────────────────────────────────────────────────────
+
+--[[
+	The header and the bar.
+
+	The committed fill is getLevelProgress, as it always was. While a round is
+	live the pending segment runs on behind it to where the round's XP would
+	take it. Once the round has earned a whole level the committed fill empties
+	and the segment shows the way into the level after — the bar the player
+	will come back to — while the header says LEVEL 7 +1. At MAX LEVEL the bar
+	is full, committed or pending.
+
+	The level drawn is the one pendingRound counted its levels from, so LEVEL
+	7 +1 and LEVEL 8 AT ROUND END can never disagree. It is the Level
+	attribute's number too, except in the moment a code's XP grant has moved
+	the attribute ahead of the last sync.
+]]
+local function drawLedger(level: number, into: number, cost: number, pending: any)
+	local levels = if pending then pending.levels else 0
+	local base = if pending then pending.level - levels else level
+	levelLabel.Text = if levels > 0
+		then string.format('LEVEL %d <font color="%s">+%d</font>', base, PENDING_HEX, levels)
+		else string.format("LEVEL %d", base)
+
+	local xp = if pending then pending.xp else 0
+	state.pendingXp = xp
+	pendingLabel.Text = "+" .. commas(xp) .. " XP"
+	pendingLabel.Visible = xp > 0 and not moments.header
+
+	--[[ Clamped, not asserted. `cost` is zero at the top of the track and a bar
+	     that divided by it would be a full-screen error over a firefight. ]]
+	local committed = if cost > 0 then math.clamp(into / cost, 0, 1) else 1
+	local ahead = 0
+	if pending then
+		ahead = if pending.cost > 0 then math.clamp(pending.into / pending.cost, 0, 1) else 1
+		if levels > 0 then
+			committed = 0
+		end
+	end
+	barFill.Size = UDim2.fromScale(committed, 1)
+	pendingFill.Size = UDim2.fromScale(ahead, 1)
+end
 
 local function refresh()
 	local store = progression()
@@ -229,14 +660,17 @@ local function refresh()
 		gui.Enabled = wanted
 	end
 	if not wanted then
+		--[[ A card nobody can see shows no moments and keeps no record of them:
+		     whatever happened while it was away is old news by the time it is
+		     back, and its first draw then records without firing. ]]
+		clearMoments()
+		forgetLedger()
 		return
 	end
 
 	local level, into, cost = store:getLevelProgress()
-	levelLabel.Text = string.format("LEVEL %d", level)
-	--[[ Clamped, not asserted. `cost` is zero at the top of the track and a bar
-	     that divided by it would be a full-screen error over a firefight. ]]
-	barFill.Size = UDim2.fromScale(if cost > 0 then math.clamp(into / cost, 0, 1) else 1, 1)
+	local pending = if typeof(store.pendingRound) == "function" then store:pendingRound() else nil
+	drawLedger(level, into, cost, pending)
 	scripLabel.Text = string.format("%s %d", ProgressionConfig.CurrencySymbol, store:getScrip())
 
 	local views = store:questView()
@@ -244,21 +678,35 @@ local function refresh()
 	for index, row in rows do
 		local view = views[index]
 		row.frame.Visible = view ~= nil
+		row.quest = if view then view.quest.id else nil
 		if not view then
 			continue
 		end
 		local quest = view.quest
-		row.text.Text = string.upper(quest.text)
+		--[[ An order finished THIS round is done but not paid, so it says DONE
+		     in the pending colour on an accent bar, and only an order the
+		     server has written down turns HealthGood. Green for a reward the
+		     round has not banked was the card claiming more than it knows: a
+		     player who leaves before the end is never paid it. ]]
+		local banked = view.complete and not view.pending
+		row.label = string.upper(quest.text)
+		row.labelColor = if view.complete then COLOR.TextDim else COLOR.TextSecondary
+		if row ~= moments.row then
+			row.text.Text = row.label
+			row.text.TextColor3 = row.labelColor
+		end
 		row.count.Text = if view.complete
 			then "DONE"
 			else string.format("%d / %d", view.progress, quest.target)
-		row.count.TextColor3 = if view.complete
+		row.count.TextColor3 = if banked
 			then COLOR.HealthGood
 			elseif view.pending then COLOR.AccentBright
 			else COLOR.TextDim
 		row.fill.Size = UDim2.fromScale(math.clamp(view.progress / math.max(quest.target, 1), 0, 1), 1)
-		row.fill.BackgroundColor3 = if view.complete then COLOR.HealthGood else COLOR.Accent
-		row.text.TextColor3 = if view.complete then COLOR.TextDim else COLOR.TextSecondary
+		row.rest = if banked then COLOR.HealthGood else COLOR.Accent
+		if row.flash.PlaybackState ~= Enum.PlaybackState.Playing then
+			row.fill.BackgroundColor3 = row.rest
+		end
 
 		--[[ The pulse fires on an order that MOVED, and the first draw of a
 		     round is not a move: `shown` starts empty, so the initial pass
@@ -273,13 +721,28 @@ local function refresh()
 	if advanced then
 		pulse()
 	end
+	-- After the rows, so an order moment finds its row by the quest it now draws.
+	noteMoments(pending)
 end
 
---[[ The only per-frame work here, and it does nothing on all but one frame in
-     a couple of hundred: it exists to end a pulse. A tween cannot schedule its
-     own reversal without a second tween that would fight the first if two
-     orders advanced a second apart. ]]
+--[[ The only per-frame work here, and on nearly every frame it is two
+     comparisons: it exists to end a moment and to end a pulse. A tween cannot
+     schedule its own reversal without a second tween that would fight the
+     first if two orders advanced a second apart.
+
+     While a moment is up it also asks whether a panel has opened over the
+     card, a dozen pcall'd lookups for at most nine seconds, so a moment is
+     never left running under one to be found half-over when it closes. The
+     moment is ended before the pulse is checked, because the next moment
+     extends the hold the last one set. ]]
 local function step()
+	if moments.showing then
+		if not momentsAllowed() then
+			clearMoments()
+		elseif os.clock() >= moments.endsAt then
+			finishMoment()
+		end
+	end
 	if state.brightUntil > 0 and os.clock() >= state.brightUntil then
 		dim()
 	end
@@ -312,7 +775,17 @@ local function buildRow(parent: Instance, index: number)
 	local fill = Widgets.frame(track, "Fill", COLOR.Accent, 0)
 	fill.Size = UDim2.fromScale(0, 1)
 
-	rows[index] = { frame = frame, text = text, count = count, fill = fill }
+	rows[index] = {
+		frame = frame,
+		text = text,
+		count = count,
+		fill = fill,
+		flash = TweenService:Create(fill, FLASH_INFO, { BackgroundColor3 = COLOR.Accent }),
+		quest = nil,
+		label = "",
+		labelColor = COLOR.TextSecondary,
+		rest = COLOR.Accent,
+	}
 end
 
 local function build()
@@ -347,21 +820,65 @@ local function build()
 	inner.Position = UDim2.fromOffset(LAYOUT.PanelPadding, LAYOUT.PanelPadding)
 	inner.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -LAYOUT.PanelPadding * 2)
 
+	--[[ RichText for the +N in the pending colour. TextScaled down to
+	     Ledger.LevelMinText so a number that did not fit would shrink rather than
+	     run under the pending figure; measured, nothing up to LEVEL 200 needs it
+	     (see SCRIP_WIDTH). ]]
 	levelLabel = Widgets.label(inner, "Level", FONT.Heading, TEXT.Small, COLOR.TextPrimary)
-	levelLabel.Size = UDim2.new(1, -60, 0, LEVEL_HEIGHT)
+	levelLabel.Size = UDim2.fromOffset(LEDGER.LevelWidth, LEVEL_HEIGHT)
+	levelLabel.RichText = true
+	levelLabel.TextScaled = true
+	local levelBounds = Instance.new("UITextSizeConstraint")
+	levelBounds.MaxTextSize = TEXT.Small
+	levelBounds.MinTextSize = LEDGER.LevelMinText
+	levelBounds.Parent = levelLabel
+
+	--[[ What the round has earned so far: +412 XP, in the pending colour, gone
+	     at zero. Right-aligned against the Scrip, so the two numbers read as a
+	     pair and the gap to the level is on the side that can afford it. ]]
+	pendingLabel = Widgets.label(inner, "Pending", FONT.Numeric, TEXT.Tiny, COLOR.AccentBright)
+	pendingLabel.AnchorPoint = Vector2.new(1, 0)
+	pendingLabel.Position = UDim2.new(1, -PENDING_INSET, 0, 2)
+	pendingLabel.Size = UDim2.fromOffset(LEDGER.PendingWidth, LEVEL_HEIGHT)
+	pendingLabel.TextXAlignment = Enum.TextXAlignment.Right
+	pendingLabel.Visible = false
 
 	scripLabel = Widgets.label(inner, "Scrip", FONT.Numeric, TEXT.Tiny, COLOR.Accent)
 	scripLabel.AnchorPoint = Vector2.new(1, 0)
 	scripLabel.Position = UDim2.new(1, 0, 0, 2)
-	scripLabel.Size = UDim2.fromOffset(58, LEVEL_HEIGHT)
+	scripLabel.Size = UDim2.fromOffset(SCRIP_WIDTH, LEVEL_HEIGHT)
 	scripLabel.TextXAlignment = Enum.TextXAlignment.Right
+
+	--[[ A level or a mark moment: one line across the whole header, over the
+	     three labels it hides while it is up. TextScaled down to TEXT.Tiny,
+	     because the longest marks (250,000 HEADSHOTS · AT ROUND END, ◆ GUARDIAN
+	     ANGEL · AT ROUND END) run a few px past 188 at TEXT.Small and fit at 13.
+	     The same row as the header, so the card does not grow by a pixel:
+	     VaultController stacks the clue counter on getBottom. ]]
+	momentLabel = Widgets.label(inner, "Moment", FONT.Heading, TEXT.Small, COLOR.AccentBright)
+	momentLabel.Size = UDim2.new(1, 0, 0, LEVEL_HEIGHT)
+	momentLabel.TextScaled = true
+	local momentBounds = Instance.new("UITextSizeConstraint")
+	momentBounds.MaxTextSize = TEXT.Small
+	momentBounds.MinTextSize = TEXT.Tiny
+	momentBounds.Parent = momentLabel
+	momentLabel.Visible = false
 
 	local barTrack = Widgets.frame(inner, "Bar", COLOR.Background, 0.35)
 	barTrack.Position = UDim2.fromOffset(0, LEVEL_HEIGHT)
 	barTrack.Size = UDim2.new(1, 0, 0, BAR_HEIGHT)
 
+	--[[ The round's pending XP, under the committed fill, so the part already
+	     banked always reads on top of the part that is not. Explicit ZIndex
+	     rather than build order: the two are siblings on a Sibling-sorted gui. ]]
+	pendingFill = Widgets.frame(barTrack, "Pending", COLOR.AccentDim, 0)
+	pendingFill.Size = UDim2.fromScale(0, 1)
+	pendingFill.ZIndex = 1
+	pendingFlash = TweenService:Create(pendingFill, FLASH_INFO, { BackgroundColor3 = COLOR.AccentDim })
+
 	barFill = Widgets.frame(barTrack, "Fill", COLOR.AccentBright, 0)
 	barFill.Size = UDim2.fromScale(0, 1)
+	barFill.ZIndex = 2
 
 	--[[ The orders sit under the bar in their own laid-out column, so adding a
 	     fourth daily quest is a config change rather than three more offsets. ]]
@@ -392,7 +909,10 @@ end
 	Coming back on clears the pulse memory for the same reason a round starting
 	does. The orders may well have advanced while the card was away, and lighting
 	it up for progress the player made ten minutes ago would be announcing old
-	news as though it had just happened.
+	news as though it had just happened. The ledger's moments go the same way:
+	refresh forgets them while the card is hidden, so the first draw back
+	records what the round has reached and fires nothing. The numbers, pending
+	XP included, are simply right again.
 ]]
 function OrdersController:setEnabled(value: boolean)
 	local wanted = value == true
@@ -469,10 +989,13 @@ function OrdersController:start()
 	--[[ Rounds starting and ending are what put it on screen and take it off,
 	     and the orders are cleared with the round: last round's counters are not
 	     this round's, and `shown` holding them would swallow the first pulse of
-	     the next one. ]]
+	     the next one. The ledger goes with them, and a moment still queued is
+	     dropped rather than played over the results. ]]
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), function()
 		if not inRound() then
 			table.clear(state.shown)
+			clearMoments()
+			forgetLedger()
 			state.brightUntil = 0
 			card.GroupTransparency = IDLE_TRANSPARENCY
 		end
@@ -485,6 +1008,12 @@ end
 
 function OrdersController:destroy()
 	trove:destroy()
+	-- The gui went with the trove, so the moment state is dropped without writing to it.
+	table.clear(moments.queue)
+	moments.showing = false
+	moments.header = false
+	moments.row = nil
+	forgetLedger()
 	table.clear(rows)
 	table.clear(state.shown)
 end

@@ -50,6 +50,10 @@
 	before either number alone would say.
 ]]
 
+--[[ For getReward's fall-through to earned titles. A leaf that requires
+     nothing, so LeaderboardConfig, which requires this file, gains no cycle. ]]
+local RecordConfig = require(script.Parent.RecordConfig)
+
 local ProgressionConfig = {}
 
 --[[ What it is called everywhere a player can read it. One place, because a
@@ -108,6 +112,65 @@ ProgressionConfig.Xp = table.freeze({
 	     extraction bonus, for the same reason. ]]
 	Wally = 150,
 })
+
+--[[
+	One counter out of a StatsService row, made safe to multiply: a whole number,
+	never below zero, and 0 for anything that is not a number, NaN included.
+
+	Checked on every read because the row is built by another service from
+	counters this file does not own, and on the client it has crossed a remote.
+	A field that was renamed should award nothing rather than throw on the frame
+	a round ends, when half the game is already tearing down. It lived in
+	ProgressionService until the client needed to read the same row the same
+	way.
+]]
+function ProgressionConfig.statOf(row: any, key: string): number
+	if typeof(row) ~= "table" then
+		return 0
+	end
+	local value = row[key]
+	if typeof(value) ~= "number" or value ~= value then
+		return 0
+	end
+	return math.max(math.floor(value), 0)
+end
+
+--[[
+	What one player's round has earned so far, before the bonuses only the end
+	can decide: every kill, headshot and revive in a StatsService row, plus the
+	waves reached. Victory, Extraction and Wally are not in here because nothing
+	in the middle of a round can know them.
+
+	ONE function for both halves of the ledger. ProgressionService pays this
+	plus Victory at round end; ProgressionController draws it as pending XP
+	while the round runs, and WaveFx stamps each wave's share of it. Two copies
+	of this sum would be two numbers a player can catch disagreeing, and the one
+	on screen is the one they would believe.
+
+	Commons are the REMAINDER (total kills minus the specials and bosses),
+	because StatsService's `kills` counts every death including those two, and
+	paying the flat rate on the total would pay a Tank at the Common rate on top
+	of the Boss rate it already earned.
+
+	`waveReached` may be the raw WaveIndex attribute: anything that is not a
+	usable number counts as no waves, the same way statOf treats a counter.
+]]
+function ProgressionConfig.fieldXp(row: any, waveReached: number?): number
+	local rates = ProgressionConfig.Xp
+	local kills = ProgressionConfig.statOf(row, "kills")
+	local specials = ProgressionConfig.statOf(row, "specialKills")
+	local bosses = ProgressionConfig.statOf(row, "bossKills")
+	local waves = 0
+	if typeof(waveReached) == "number" and waveReached == waveReached then
+		waves = math.max(math.floor(waveReached), 0)
+	end
+	return math.max(kills - specials - bosses, 0) * rates.Common
+		+ specials * rates.Special
+		+ bosses * rates.Boss
+		+ ProgressionConfig.statOf(row, "headshots") * rates.Headshot
+		+ ProgressionConfig.statOf(row, "revives") * rates.Revive
+		+ waves * rates.WaveReached
+end
 
 --[[
 	What the NEXT level costs, at the level you are now.
@@ -532,6 +595,10 @@ export type PassTier = {
 	label: string,
 	--[[ Accent tiers only. The colour the player's name is drawn in. ]]
 	color: Color3?,
+	--[[ True only on an earned title that getReward resolved (RecordConfig): a
+	     callsign with no tier, worn because a lifetime counter reached its rung
+	     rather than because Scrip was spent. Nil on every row of the track. ]]
+	earned: boolean?,
 }
 
 --[[
@@ -600,14 +667,43 @@ function ProgressionConfig.unlockedRewards(tier: number): ({ PassTier }, { PassT
 	return callsigns, accents
 end
 
---[[ A reward by kind and id, or nil. Used when a saved profile names a callsign
-     or accent the track no longer carries — see ProfileService.migrate, which
-     drops rather than keeps anything this cannot resolve. ]]
+--[[
+	The twelve earned titles (RecordConfig), as rewards getReward can return.
+
+	A title is worn in the callsign slot, so everything that turns a worn
+	callsign id into a name (describe, LeaderboardConfig.tagFor, the CAREER
+	banner, the debrief rows) has to resolve one, and through getReward each of
+	them does without being edited. Built once and frozen like the track's own
+	rows, so every caller gets the same table and none can write to it. The
+	label carries the mark, because the diamond is how a title reads as earned
+	rather than claimed on every one of those screens at once.
+]]
+local EARNED_TITLES: { [string]: PassTier } = {}
+for _, title in RecordConfig.Titles do
+	EARNED_TITLES[title.id] = table.freeze({
+		kind = "Callsign",
+		id = title.id,
+		label = RecordConfig.EarnedMark .. title.label,
+		earned = true,
+	})
+end
+
+--[[ A reward by kind and id, or nil: what every screen asks to turn a worn id
+     into a name and a colour. Nil for an id nothing carries any more, which a
+     caller draws as nothing.
+
+     A callsign the track does not carry may be an earned title, and resolves
+     to its row above. Accents never fall through, because no accent is earned.
+     rewardTier below does NOT fall through: a title has no tier, so the pass
+     stays sequential and a tier-based check can never be satisfied by one. ]]
 function ProgressionConfig.getReward(kind: string, id: string): PassTier?
 	for _, reward in PASS_TRACK do
 		if reward.kind == kind and reward.id == id then
 			return reward
 		end
+	end
+	if kind == "Callsign" then
+		return EARNED_TITLES[id]
 	end
 	return nil
 end

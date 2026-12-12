@@ -73,6 +73,15 @@
 	numbers they always drew, the chip follows the same ownership the row
 	already shows, the roll ends on the server's balance, and every control is
 	live the whole time. Under Reduce Motion all of it simply arrives.
+
+	── SAVE FOR IT ──────────────────────────────────────────────────────────────
+	A gun the player cannot afford yet is still a choice they can make, so its
+	button offers SAVE FOR IT and names the gap rather than sitting dead. That
+	pins it as the one thing they are saving for (ProfileController:setGoal;
+	the server checks it and never flushes for it), and the menu's wallet line
+	and the debrief follow it from then on — GoalBook says what they say. The
+	footer counts the roster the way scripts/economy.py does, and the purchase
+	that completes it, or that lands the pinned gun, says so in words.
 ]]
 
 local Players = game:GetService("Players")
@@ -93,6 +102,7 @@ local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
+local GoalBook = require(script.Parent.GoalBook)
 local ImageCheck = require(script.Parent.ImageCheck)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local ShopFloor = require(script.Parent.ShopFloor)
@@ -224,6 +234,10 @@ end
 -- How long a refusal stays under the buy button before the button comes back.
 local MESSAGE_SECONDS = 3.0
 
+--[[ The footer's promise. It follows the roster count (see footerText), and
+     stands alone until the profile has arrived to count from. ]]
+local PERMANENT = "EVERYTHING YOU BUY IS YOURS PERMANENTLY."
+
 local ShopController = {}
 
 local trove = Trove.new()
@@ -283,6 +297,12 @@ local state = {
 	     out: what the OWNED chip measures its room beside the gun against. ]]
 	pictureWidth = 0,
 	pictureHeight = 0,
+	--[[ The id of a purchase in flight that was the pinned goal when BUY was
+	     pressed, or "". Remembered at the press because the server clears the
+	     pin as it grants the item, and the sync saying so lands before the
+	     answer — so by then the profile can no longer say it was being saved
+	     for. Read once, by the answer, for SAVED FOR IT. ]]
+	savedFor = "",
 }
 
 -- ── the roster's extremes, computed once ────────────────────────────────────
@@ -444,13 +464,11 @@ end
 
 --[[ The name to print for a catalogue entry: the weapon's own if it is real,
      the placeholder's if it is not. Two copies of a weapon's name is one copy
-     too many, so a real entry never carries one. ]]
+     too many, so a real entry never carries one. The rule itself lives in
+     GoalBook.nameOf, so the menu's wallet line and the debrief name a gun
+     exactly as its row here does. ]]
 local function displayNameOf(entry: any): string
-	local definition = WeaponConfig.get(entry.id)
-	if definition then
-		return string.upper(definition.displayName)
-	end
-	return entry.displayName or string.upper(entry.id)
+	return GoalBook.nameOf(entry)
 end
 
 --[[ Swaps the detail column between the two families. Everything a weapon draws
@@ -511,6 +529,12 @@ local function rowStatus(entry: any): (string, Color3)
 		return "FREE", COLOR.TextSecondary
 	end
 	local affordable = store and store:canAfford(entry.id)
+	--[[ The one row being saved for says so from the list, in the colour a
+	     price you can pay is drawn in: it is the row the player chose to come
+	     back to. Once it is affordable it reads as any affordable price. ]]
+	if not affordable and store and store:getGoal() == entry.id then
+		return "SAVING " .. EconomyConfig.format(entry.price), COLOR.Accent
+	end
 	return EconomyConfig.format(entry.price), if affordable then COLOR.Accent else COLOR.TextDim
 end
 
@@ -543,6 +567,23 @@ local function dollarsNow(): number
 	return if store then store:getDollars() else 0
 end
 
+--[[ What the footer says when nothing is wrong: how much of the roster is this
+     player's, then the promise that it stays theirs. The count is GoalBook's,
+     which is scripts/economy.py's "purchasable" set — the same 32 the pacing
+     report is written about, so a weapon added to the shop moves both. Once
+     every one is theirs, the line says only that. ]]
+local function footerText(): string
+	local store = profile()
+	if not store or not store:isReady() then
+		return PERMANENT
+	end
+	local owned, total = GoalBook.ownedCount()
+	if owned >= total then
+		return "ROSTER COMPLETE"
+	end
+	return string.format("%d OF %d OWNED · %s", owned, total, PERMANENT)
+end
+
 local function refreshBalance()
 	local store = profile()
 	--[[ Held while a purchase is in flight. The server takes the money (the
@@ -560,6 +601,7 @@ local function refreshBalance()
 	warningLabel.Visible = degraded == true
 	warningLabel.Text = if degraded then "OFFLINE — NOTHING BOUGHT NOW WILL BE SAVED" else ""
 	hintLabel.Visible = not degraded
+	hintLabel.Text = footerText()
 end
 
 local function refreshRows()
@@ -618,7 +660,21 @@ local function refreshBuy()
 	elseif store:canAfford(entry.id) then
 		text, color, pressable = "BUY  " .. EconomyConfig.format(entry.price), COLOR.AccentBright, true
 	else
-		text, color = "NEED " .. EconomyConfig.format(entry.price), COLOR.TextDim
+		--[[ Short of it: the button offers to SAVE for it rather than sitting
+		     dead, and names the gap rather than the price, because the gap is
+		     the number that changes as the player earns. Pressing it pins the
+		     item (ProfileController:setGoal) and the menu follows it from then
+		     on; pressing SAVING takes the pin off. canPin is the server's rule,
+		     so an owner, or anything the server would refuse, is never offered
+		     the button and keeps the old dead NEED line. ]]
+		local short = EconomyConfig.format(entry.price - store:getDollars()) .. " SHORT"
+		if store:getGoal() == entry.id then
+			text, color, pressable = "SAVING · " .. short, COLOR.Accent, true
+		elseif store:canPin(entry.id) then
+			text, color, pressable = "SAVE FOR IT · " .. short, COLOR.TextPrimary, true
+		else
+			text, color = "NEED " .. EconomyConfig.format(entry.price), COLOR.TextDim
+		end
 	end
 
 	buyLabel.Text = text
@@ -856,6 +912,42 @@ local function showMessage(text: string, color: Color3)
 	end)
 end
 
+--[[
+	What a purchase that went through says, and how it sounds.
+
+	PURCHASED on the WaveCleared sting, as it always was, except for two
+	purchases that are bigger than that and say so instead:
+	  * the one that completes the roster — ROSTER COMPLETE · 32 OF 32, in
+	    AccentBright and on UI.LevelUp rather than the shop's own sting,
+	    because it ends a ladder about sixty-five won rounds long;
+	  * the one that was pinned when BUY was pressed — SAVED FOR IT · THE M4A1
+	    IS YOURS, the payoff for having said so in advance.
+	The roster outranks the pin when one purchase is both. Words in a message,
+	no motion, so Reduce Motion has nothing to take away.
+]]
+local function announcePurchase(itemId: string, wasPinned: boolean)
+	local store = profile()
+	local roster = GoalBook.inRoster(itemId)
+	local owned, total = GoalBook.ownedCount()
+	--[[ The server syncs the new unlock as it grants it and answers after, so
+	     the gun is normally counted already. If the sync is behind the
+	     answer, it is counted here, so the 32nd gun is never mistaken for the
+	     31st. ]]
+	if roster and store and not store:owns(itemId) then
+		owned += 1
+	end
+	if roster and owned >= total then
+		UiSound.play(AudioConfig.UI.LevelUp)
+		showMessage(string.format("ROSTER COMPLETE · %d OF %d", total, total), COLOR.AccentBright)
+	elseif wasPinned then
+		UiSound.play(AudioConfig.UI.WaveCleared)
+		showMessage("SAVED FOR IT · THE " .. GoalBook.nameOf(itemId) .. " IS YOURS", COLOR.Accent)
+	else
+		UiSound.play(AudioConfig.UI.WaveCleared)
+		showMessage("PURCHASED", COLOR.Accent)
+	end
+end
+
 local function attemptBuy()
 	local pass = selectedPass()
 	if pass then
@@ -876,7 +968,26 @@ local function attemptBuy()
 	if not store or not entry or entry.soon or store:owns(entry.id) then
 		return
 	end
+
+	--[[ Short of it, the press pins or unpins instead of asking for a purchase
+	     the server would only refuse. A preference rather than a sale, so it
+	     is drawn at once (ProfileController predicts it, and the redraw rides
+	     its `changed`). A purchase still in flight, or a profile still loading,
+	     falls through to buy(), which refuses both as it always has. ]]
+	if store:isReady() and not store:isPending(entry.id) and not store:canAfford(entry.id) then
+		if store:getGoal() == entry.id then
+			if store:setGoal("") then
+				UiSound.play(AudioConfig.UI.MenuBack)
+			end
+		elseif store:setGoal(entry.id) then
+			UiSound.play(AudioConfig.UI.MenuConfirm)
+		end
+		return
+	end
+
+	local pinned = store:getGoal() == entry.id
 	if store:buy(entry.id) then
+		state.savedFor = if pinned then entry.id else ""
 		UiSound.play(AudioConfig.UI.MenuConfirm)
 		refreshBuy()
 	end
@@ -990,13 +1101,32 @@ local function buildDetail(parent: Frame)
 	buyLabel = Widgets.label(buyButton, "Label", FONT.Heading, TEXT.Body, COLOR.AccentBright)
 	buyLabel.Size = UDim2.fromScale(1, 1)
 	buyLabel.TextXAlignment = Enum.TextXAlignment.Center
+	--[[ Scaled down, never up: Body unless a line does not fit, and never below
+	     Small. Only one does not — SAVE FOR IT · $24,000 SHORT is about 187 px
+	     at Body against the 170-px button a phone gets (layoutDetail's
+	     compact), where it steps down to about 14. Padded so no state's text
+	     ever runs into the button's stroke. ]]
+	buyLabel.TextScaled = true
+	local buyBounds = Instance.new("UITextSizeConstraint")
+	buyBounds.MinTextSize = TEXT.Small
+	buyBounds.MaxTextSize = TEXT.Body
+	buyBounds.Parent = buyLabel
+	local buyPadding = Instance.new("UIPadding")
+	buyPadding.PaddingLeft = UDim.new(0, LAYOUT.ElementGap)
+	buyPadding.PaddingRight = UDim.new(0, LAYOUT.ElementGap)
+	buyPadding.Parent = buyLabel
 
 	trove:connect(buyButton.Activated, attemptBuy)
 
+	--[[ Wrapped, and sized by layoutDetail to the room left of the buy button.
+	     SAVED FOR IT names the gun, and the longest of those lines (about 276
+	     px) runs under the button in any window narrower than a phone held
+	     sideways; a second line is better than text under a control. ]]
 	messageLabel = Widgets.label(detail, "Message", FONT.Body, TEXT.Small, COLOR.Danger)
 	messageLabel.AnchorPoint = Vector2.new(0, 1)
 	messageLabel.Position = UDim2.new(0, 0, 1, 0)
 	messageLabel.Size = UDim2.new(0.6, 0, 0, 40)
+	messageLabel.TextWrapped = true
 
 	--[[ OWNED, in the top-left corner of the picture — which is the column's own
 	     top-left, because the picture starts there. A chip and never a
@@ -1068,12 +1198,13 @@ local function build()
 
 	--[[ What the footer says when there is nothing wrong. It occupies the same
 	     line as the warning and gives way to it, because a player who is about to
-	     lose a purchase does not also need to be told purchases are permanent. ]]
+	     lose a purchase does not also need to be told purchases are permanent.
+	     refreshBalance puts the roster count in front of it (footerText). ]]
 	hintLabel = Widgets.label(panel, "Hint", FONT.Body, TEXT.Small, COLOR.TextDim)
 	hintLabel.AnchorPoint = Vector2.new(0, 1)
 	hintLabel.Position = UDim2.new(0, LAYOUT.PanelPadding, 1, 0)
 	hintLabel.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, FOOTER_HEIGHT)
-	hintLabel.Text = "EVERYTHING YOU BUY IS YOURS PERMANENTLY. EQUIP IT FROM LOADOUTS."
+	hintLabel.Text = PERMANENT
 
 	tabHolder = Widgets.frame(panel, "Tabs", COLOR.Panel, 1)
 	tabHolder.Position = UDim2.fromOffset(0, HEADER_HEIGHT + 2)
@@ -1206,8 +1337,9 @@ local function layoutDetail()
 	     needed. ]]
 	refreshStats(WeaponConfig.get(state.selected))
 
-	buyButton.Size = UDim2.fromOffset(if compact then 170 else 220, buyHeight)
-	messageLabel.Size = UDim2.new(0.6, 0, 0, buyHeight)
+	local buyWidth = if compact then 170 else 220
+	buyButton.Size = UDim2.fromOffset(buyWidth, buyHeight)
+	messageLabel.Size = UDim2.new(1, -(buyWidth + LAYOUT.ElementGap), 0, buyHeight)
 end
 
 --[[
@@ -1458,12 +1590,15 @@ function ShopController:start()
 		end))
 
 		trove:add(store.purchaseAnswered:connect(function(itemId: string, ok: boolean, reason: string)
+			--[[ Taken before the open check, so an answer that lands on a closed
+			     shop still ends the purchase it was remembered for. ]]
+			local savedFor = state.savedFor
+			state.savedFor = ""
 			if not state.open then
 				return
 			end
 			if ok then
-				UiSound.play(AudioConfig.UI.WaveCleared)
-				showMessage("PURCHASED", COLOR.Accent)
+				announcePurchase(itemId, savedFor == itemId)
 				--[[ Re-selected rather than merely redrawn: buying the thing you
 				     are looking at changes its price line, its buy button and its
 				     row all at once, and one path that does all three is one path

@@ -1380,6 +1380,19 @@ function LifelineController:setCinematic(value: boolean)
 	end
 end
 
+--[[ Whether `other` is somebody this player would go and get: the same-side
+     rule above, made public so NametagController tags exactly the players
+     this ring would point at. One copy of the rule, because a nametag over an
+     infected player's head — or any nametag at all while playing the
+     infected — is the same wallhack the rule exists to prevent here, and two
+     copies are how one of them stops agreeing. ]]
+function LifelineController:isTeammate(other: Player): boolean
+	if typeof(other) ~= "Instance" or not other:IsA("Player") then
+		return false
+	end
+	return isTeammate(other)
+end
+
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 function LifelineController:init()

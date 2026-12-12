@@ -55,6 +55,7 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
+local Covering = require(script.Parent.Covering)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
@@ -1604,45 +1605,20 @@ end
 	cursor on a card nobody could see.
 
 	EVERY panel on the Settings layer draws above the picker, which sits on Vote,
-	and this list named three of the eight. The five that were missing are not
-	edge cases — the backpack, requisitions, career, abilities and play are the
-	screens a player actually opens during the pick window, each with its own
-	full-screen scrim, and every one of them left the picker taking gamepad input
-	underneath it.
+	and the list this file used to keep named three of the eight. The five that
+	were missing are not edge cases — the backpack, requisitions, career,
+	abilities and play are the screens a player actually opens during the pick
+	window, each with its own full-screen scrim, and every one of them left the
+	picker taking gamepad input underneath it.
 
-	Asked by method rather than tracked, because these are independent screens and
-	a flag mirrored from each is one more thing to keep in sync. Listed rather
-	than derived from DisplayOrder because a controller does not expose the layer
-	it drew on, and inventing that accessor across eight files to save a line here
-	is the more expensive answer.
+	That list now lives in UI/Covering, because the orders card has to ask the
+	same question before it lights a moment, and two copies of a list of panels
+	is how the first one ended up three names long. This panel is asked first,
+	from its own state, and the main menu through Covering's `includeMenu`, so
+	the answer is the one this function always gave.
 ]]
-local COVERING_SCREENS = {
-	"ShopController",
-	"SettingsController",
-	"PauseController",
-	"BackpackController",
-	"RequisitionController",
-	"CareerController",
-	"AbilityPanelController",
-	"PlayController",
-	"VaultController",
-	"GeneratorController",
-}
-
 function pickerObscured(): boolean
-	if state.open or menuIsOpen() then
-		return true
-	end
-	for _, name in COVERING_SCREENS do
-		local controller = Registry.find(name)
-		if controller and typeof(controller.isOpen) == "function" then
-			local ok, open = pcall(controller.isOpen, controller)
-			if ok and open == true then
-				return true
-			end
-		end
-	end
-	return false
+	return state.open or Covering.anyOpen(true)
 end
 
 -- ── public API ──────────────────────────────────────────────────────────────

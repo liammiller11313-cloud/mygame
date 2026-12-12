@@ -108,21 +108,6 @@ local function currentWave(): number
 	return math.max(math.floor(value), 0)
 end
 
---[[ A number out of a stats snapshot. The snapshot is built by another service
-     from counters this one does not own, so every read is checked: a field that
-     was renamed should award nothing rather than throw on the frame a round
-     ends, when half the game is already tearing down. ]]
-local function statValue(row: any, key: string): number
-	if typeof(row) ~= "table" then
-		return 0
-	end
-	local value = row[key]
-	if typeof(value) ~= "number" or value ~= value then
-		return 0
-	end
-	return math.max(math.floor(value), 0)
-end
-
 --[[ Everything one client needs to draw its own progression, and nothing anybody
      else needs. Level, Scrip and the two worn rewards are NOT in here — they are
      attributes, because every other player's scoreboard wants them too. ]]
@@ -135,9 +120,12 @@ local function snapshotFor(player: Player): any?
 	local xp = profiles:getXp(player)
 	local level, into, cost = ProgressionConfig.resolve(xp)
 	local stored = profiles:getQuests(player)
+	--[[ Read once, so the quest set, the streak and `day` below all describe the
+	     same day even when this runs across midnight. ]]
+	local day = today()
 
 	local quests = {}
-	for _, quest in ProgressionConfig.questsForDay(today()) do
+	for _, quest in ProgressionConfig.questsForDay(day) do
 		table.insert(quests, { id = quest.id, progress = stored[quest.id] or 0 })
 	end
 
@@ -149,7 +137,7 @@ local function snapshotFor(player: Player): any?
 	     a player on a six-day streak with today unclaimed is shown day seven and
 	     the day-seven reward, because that is the one they are about to get. ]]
 	local heldStreak, claimedDay = profiles:getLoginStreak(player)
-	local pending, streak = ProgressionConfig.loginStateFor(today(), claimedDay, heldStreak)
+	local pending, streak = ProgressionConfig.loginStateFor(day, claimedDay, heldStreak)
 	local reward = ProgressionConfig.loginReward(streak)
 
 	return {
@@ -161,6 +149,12 @@ local function snapshotFor(player: Player): any?
 		passTier = profiles:getPassTier(player),
 		degraded = profiles:isDegraded(player),
 		quests = quests,
+		--[[ The day `quests` belongs to. The client's pending XP counts a
+		     finished order only while the server clock is still on this day:
+		     onRoundEnded rolls the day BEFORE it pays, so across UTC midnight
+		     the old day's orders are never paid, and drawing them as pending
+		     would promise XP the award then leaves out. ]]
+		day = day,
 		login = {
 			streak = streak,
 			pending = pending,
@@ -168,6 +162,32 @@ local function snapshotFor(player: Player): any?
 			dollars = reward.dollars,
 			scrip = reward.scrip,
 		},
+		--[[
+			The eight lifetime counters, for the service record and for the
+			feats the client announces by comparing one sync's row with the
+			last (ProgressionController.takeFeats).
+
+			Cloned because getLifetime hands out the profile's own table, the
+			one LeaderboardService folds every round into. A snapshot is a
+			value; nothing that holds this payload should hold a live view of a
+			table another service keeps writing.
+
+			The sync awardRound sends after its flush already carries THIS
+			round, and that is an ordering, not luck. RoundService fires
+			roundEnded with Signal.fire, which starts each handler in its own
+			thread, in connection order, without yielding in between, so
+			LeaderboardService's handler (connected after this file's; see
+			MODULES in init.server.lua) starts inside the same fire. awardRound
+			yields at its flush, an UpdateAsync, for any profile it has just
+			paid, and nothing can resume it until that fire has returned;
+			LeaderboardService folds the round into lifetime before its first
+			yield. A degraded profile neither yields here nor gets folded there,
+			so the two still agree. A profile with nothing to write (a round
+			that paid no XP, just after an autosave) does not yield, so its sync
+			goes out before the fold and the feats ride the next sync instead:
+			one sync late, never lost.
+		]]
+		lifetime = table.clone(profiles:getLifetime(player)),
 	}
 end
 
@@ -199,25 +219,18 @@ end
 -- ── awarding ────────────────────────────────────────────────────────────────
 
 --[[
-	Turns one player's round into experience.
+	Turns one player's round into experience: everything the row earned, plus
+	Victory when this player won. Extraction and Wally are added by awardRound,
+	which is where those two are known.
 
-	Commons are the REMAINDER — total kills minus the specials and bosses —
-	because StatsService's `kills` counts every death including those two, and
-	paying the flat rate on the total would pay a Tank at the Common rate on top
-	of the Boss rate it already earned.
+	The row's part is ProgressionConfig.fieldXp, the same function the client
+	draws as pending XP while the round runs. That is the whole point of it
+	living there: the number a player watched climb and the number this pays
+	are one sum, so the award can only ever be the pending figure plus what the
+	end added, never a different count of the same round.
 ]]
 local function xpForRound(row: any, waveReached: number, victory: boolean): number
-	local kills = statValue(row, "kills")
-	local specials = statValue(row, "specialKills")
-	local bosses = statValue(row, "bossKills")
-	local commons = math.max(kills - specials - bosses, 0)
-
-	local earned = commons * XP.Common
-		+ specials * XP.Special
-		+ bosses * XP.Boss
-		+ statValue(row, "headshots") * XP.Headshot
-		+ statValue(row, "revives") * XP.Revive
-		+ waveReached * XP.WaveReached
+	local earned = ProgressionConfig.fieldXp(row, waveReached)
 	if victory then
 		earned += XP.Victory
 	end
@@ -246,7 +259,7 @@ local function questDelta(
 	if quest.stat == VICTORY_STAT then
 		return if victory then 1 else 0
 	end
-	return statValue(row, quest.stat)
+	return ProgressionConfig.statOf(row, quest.stat)
 end
 
 --[[

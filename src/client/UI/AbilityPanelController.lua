@@ -24,6 +24,13 @@
 	this panel never predicts an outcome, and a refusal simply means the screen
 	does not change. The server is the only thing that knows whether a purchase
 	happened.
+
+	── A PRICE YOU CANNOT PAY YET ──────────────────────────────────────────────
+	Pressing one used to send a purchase the server dropped without a word.
+	Now it pins that ability as what the player is saving for, and pressing it
+	again takes the pin off: ProfileController:setGoal, the same pin the shop's
+	SAVE FOR IT sets, so there is only ever one goal and the hint says which.
+	A preference rather than a purchase, so ProfileController draws it at once.
 ]]
 
 local Players = game:GetService("Players")
@@ -42,6 +49,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
+local GoalBook = require(script.Parent.GoalBook)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
@@ -80,6 +88,13 @@ local ACTION_WIDTH = 116
 local ACTION_INSET = 16
 local ACTION_INSET_TOUCH = 8
 
+--[[ The footer when nothing is pinned. The pin replaces it with what is being
+     saved for (see hintFor), because that is the line worth reading then. ]]
+local DEFAULT_HINT = "PICK A SLOT, THEN EQUIP. ABILITIES ARE YOURS FOR GOOD ONCE BOUGHT."
+--[[ How long SAVED FOR IT holds the footer. The shop's message time, so the
+     two places a pinned thing can be bought celebrate it for as long. ]]
+local SAVED_SECONDS = 3.0
+
 local AbilityPanelController = {}
 
 local trove = Trove.new()
@@ -113,6 +128,13 @@ local state = {
 	     nothing until you have first chosen a slot is a panel that looks
 	     broken. ]]
 	chosen = 1,
+	--[[ The ability that was the pinned goal when its price was pressed, or "".
+	     The server clears the pin as it grants, so by the time the sync shows
+	     it owned, only this remembers it was saved for. ]]
+	savingFor = "",
+	--[[ SAVED FOR IT holds the footer until this os.clock(). ]]
+	savedUntil = 0,
+	savedText = "",
 }
 
 local restore = {
@@ -191,6 +213,47 @@ local function dollars(): number
 	return if ok and typeof(value) == "number" then value else 0
 end
 
+--[[ A ProfileController method's answer, or nil when the controller or the
+     method is missing or throws: the same guard as the three above, once, for
+     the pin's three calls (getGoal, canPin, setGoal). ]]
+local function askProfile(method: string, ...: any): any
+	local store = profile()
+	if not store or typeof(store[method]) ~= "function" then
+		return nil
+	end
+	local ok, result = pcall(store[method], store, ...)
+	return if ok then result else nil
+end
+
+-- What the player is saving for, or "".
+local function pinnedGoal(): string
+	local id = askProfile("getGoal")
+	return if typeof(id) == "string" then id else ""
+end
+
+--[[ The footer's line and its colour. SAVED FOR IT while it holds; then the
+     goal, whichever screen pinned it — a gun pinned in the shop shows here
+     too, because pressing a price on this panel replaces it and the player
+     should see what they are swapping; then the plain instructions. ]]
+local function hintFor(balance: number, pinned: string): (string, Color3)
+	if os.clock() < state.savedUntil then
+		return state.savedText, COLOR.Accent
+	end
+	if pinned ~= "" and askProfile("canPin", pinned) == true then
+		local ability = AbilityConfig.get(pinned)
+		local price = if ability then ability.price else EconomyConfig.priceOf(pinned)
+		if price then
+			local name = GoalBook.nameOf(pinned)
+			if balance >= price then
+				return string.format("SAVING FOR %s · IN REACH", name), COLOR.TextSecondary
+			end
+			return string.format("SAVING FOR %s · %s TO GO", name, EconomyConfig.format(price - balance)),
+				COLOR.TextSecondary
+		end
+	end
+	return DEFAULT_HINT, COLOR.TextDim
+end
+
 -- ── drawing ─────────────────────────────────────────────────────────────────
 
 local function refresh()
@@ -199,6 +262,7 @@ local function refresh()
 	end
 
 	local balance = dollars()
+	local pinned = pinnedGoal()
 	-- format() already carries EconomyConfig.Symbol; prefixing it again doubles it.
 	balanceLabel.Text = EconomyConfig.format(balance)
 
@@ -243,8 +307,15 @@ local function refresh()
 
 		if not owned then
 			local affordable = balance >= row.entry.price
-			row.action.Text = EconomyConfig.format(row.entry.price)
-			row.action.TextColor3 = if affordable then COLOR.TextPrimary else COLOR.Danger
+			--[[ The one being saved for says so, in Accent, the shop's colour for
+			     the same row; pressing it again takes the pin off. ]]
+			if not affordable and pinned == id then
+				row.action.Text = "SAVING " .. EconomyConfig.format(row.entry.price)
+				row.action.TextColor3 = COLOR.Accent
+			else
+				row.action.Text = EconomyConfig.format(row.entry.price)
+				row.action.TextColor3 = if affordable then COLOR.TextPrimary else COLOR.Danger
+			end
 			row.stroke.Color = COLOR.Border
 			row.title.TextColor3 = COLOR.TextSecondary
 		elseif slot > 0 then
@@ -259,6 +330,23 @@ local function refresh()
 			row.title.TextColor3 = COLOR.TextPrimary
 		end
 	end
+
+	--[[ The ability that was being saved for has arrived. An ability purchase
+	     has no answer remote — the sync that lists it IS the answer — so this
+	     is where it lands, and the footer says SAVED FOR IT for as long as the
+	     shop would. Words only; nothing here moves. ]]
+	if state.savingFor ~= "" and ownsAbility(state.savingFor) then
+		local bought = AbilityConfig.get(state.savingFor)
+		state.savingFor = ""
+		if bought then
+			state.savedText = string.format("SAVED FOR IT · THE %s IS YOURS", bought.displayName)
+			state.savedUntil = os.clock() + SAVED_SECONDS
+			task.delay(SAVED_SECONDS, refresh)
+		end
+	end
+	local text, color = hintFor(balance, pinned)
+	hint.Text = text
+	hint.TextColor3 = color
 end
 
 --[[ One button, three meanings, decided by what the player has rather than by a
@@ -269,8 +357,25 @@ local function activate(row: Row)
 	local id = row.entry.id
 
 	if not ownsAbility(id) then
-		Remotes.Event.PurchaseAbility:FireServer(id)
-		UiSound.play(AudioConfig.UI.MenuConfirm)
+		if dollars() >= row.entry.price then
+			-- Remembered for SAVED FOR IT: the grant clears the pin before anything here hears of it.
+			state.savingFor = if pinnedGoal() == id then id else ""
+			Remotes.Event.PurchaseAbility:FireServer(id)
+			UiSound.play(AudioConfig.UI.MenuConfirm)
+			return
+		end
+		--[[ Short of it. This used to fire the purchase anyway, and AbilityService
+		     dropped it without a word, so the button simply did nothing. Now it
+		     pins the ability as the goal, or takes the pin off if it was already
+		     the goal; the row and the footer redraw off the `changed` that
+		     ProfileController:setGoal fires. ]]
+		if pinnedGoal() == id then
+			if askProfile("setGoal", "") == true then
+				UiSound.play(AudioConfig.UI.MenuBack)
+			end
+		elseif askProfile("setGoal", id) == true then
+			UiSound.play(AudioConfig.UI.MenuConfirm)
+		end
 		return
 	end
 
@@ -450,7 +555,7 @@ local function build()
 	hint.AnchorPoint = Vector2.new(0, 1)
 	hint.Position = UDim2.new(0, LAYOUT.PanelPadding, 1, 0)
 	hint.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, PANEL.FooterHeight)
-	hint.Text = "PICK A SLOT, THEN EQUIP. ABILITIES ARE YOURS FOR GOOD ONCE BOUGHT."
+	hint.Text = DEFAULT_HINT
 
 	applyTouchSizing()
 	refreshPanelSize()
@@ -483,6 +588,10 @@ function AbilityPanelController:close()
 	end
 	state.open = false
 	gui.Enabled = false
+	--[[ A purchase that lands after the panel shut is not celebrated on the next
+	     open, minutes later; the row simply reads EQUIP. ]]
+	state.savingFor = ""
+	state.savedUntil = 0
 	GamepadFocus.release(closeButton)
 	setSuppressed(false)
 	FreeCursor.giveBack(restore)

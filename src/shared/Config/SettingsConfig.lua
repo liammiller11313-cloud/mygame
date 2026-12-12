@@ -156,6 +156,21 @@ SettingsConfig.Definitions = table.freeze({
 		default = true,
 		blurb = "Level and today's orders, top-left, during a round.",
 	},
+	--[[ Teammates' service tags over their heads (NametagController): the chip,
+	     the name and, between waves, the title. COMPACT keeps the chip and the
+	     name and never the title; OFF hands the heads back to Roblox's own
+	     names. Beside ORDERS CARD because both are optional readouts a player
+	     may want off a busy screen. The blurb is held under GORE's, the longest,
+	     for the unwrapped column REDUCE MOTION's note describes. ]]
+	{
+		key = "nametags",
+		label = "NAMETAGS",
+		category = "GRAPHICS",
+		kind = "choice",
+		options = { "FULL", "COMPACT", "OFF" },
+		default = "FULL",
+		blurb = "Teammates' level and name overhead. COMPACT drops the title.",
+	},
 
 	-- ── audio ───────────────────────────────────────────────────────────────
 	{

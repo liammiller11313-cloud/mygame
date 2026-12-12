@@ -524,6 +524,11 @@ local function applySetting(key: string, value: any)
 		callController("HitmarkerController", "setDamageNumbersEnabled", value == true)
 	elseif key == "showOrders" then
 		callController("OrdersController", "setEnabled", value == true)
+	elseif key == "nametags" then
+		--[[ FULL, COMPACT or OFF, already coerced to one of the three. Replayed
+		     by start() with every other setting, so a saved OFF is in force
+		     before the first prep rather than after the panel is opened. ]]
+		callController("NametagController", "setMode", value)
 	elseif key == "masterVolume" then
 		callController("MainMenuController", "setMasterVolume", value)
 	elseif key == "musicVolume" then

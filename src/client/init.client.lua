@@ -108,6 +108,8 @@ local CONTROLLERS = {
 	     as, and whose YOU ARE DOWN slot it credits your rescuer in once you are
 	     back up. ]]
 	"UI/LifelineController",
+	-- Teammate tags in prep and breathers; asks LifelineController who is a teammate.
+	"UI/NametagController",
 	"UI/InfectedController",
 	"UI/MapVoteController",
 	-- After the HUD, because it lays itself out around where the hotbar already is.
@@ -137,6 +139,14 @@ local CONTROLLERS = {
 	-- Beside ProfileController and for the same reason: a mirror of server state
 	-- that several screens read, loaded before any of them.
 	"UI/ProgressionController",
+	--[[ Modules every progression screen reads, registered so the menu can
+	     reach them without a require of its own: ServiceTag draws a level as a
+	     graded chip; GoalBook names the next thing to buy, claim or reach, and
+	     its start() samples each round's pay for the ~N ROUNDS estimates - so it
+	     stays above MainMenuController, whose `paid` handler builds the payout
+	     line after GoalBook has sampled that round. ]]
+	"UI/ServiceTag",
+	"UI/GoalBook",
 	--[[ After ProgressionController, whose Scrip mirror it reads to decide what
 	     the player can afford. A panel like the shop, on the same layer, and
 	     never open at the same time as one. ]]

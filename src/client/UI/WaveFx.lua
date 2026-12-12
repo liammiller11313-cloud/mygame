@@ -32,9 +32,17 @@
 	── CLEAR STAMP ─────────────────────────────────────────────────────────────
 	A wave beaten is a form being stamped. WAVE 7, then CLEARED slammed down
 	beside it in a box; a spark leaves the stamp and arcs up into the seventh
-	pip, which strikes on (UI/WaveTubes); and under it, what YOU did — your kills
-	and your money for the wave rolling up from nothing — then NO ONE DOWN, if
-	the whole team stayed on its feet.
+	pip, which strikes on (UI/WaveTubes); and under it, what YOU did — your kills,
+	your money and the XP the wave put on your round, rolling up from nothing —
+	then NO ONE DOWN, if the whole team stayed on its feet.
+
+	The XP is the one figure on the line that is not yours yet: progression
+	commits once, when the round ends. So it is drawn a step dimmer than the
+	kills and the money (TextSecondary, against TextPrimary and the accent) and
+	counts in silence. The colour is the only mark it carries, by design: the
+	tally has no room for a word, and the words live on the orders card in the
+	corner, where the same XP is adding up and its moments read AT ROUND END
+	and PENDING.
 
 	All of that under the stamp is the survivors' report. In Versus a player on
 	the infected side gets WAVE N, CLEARED and the spark into the tube, and none
@@ -74,6 +82,12 @@
 	  * MONEY is every ProfileController.earned since the wave started, which is
 	    exactly what the "+$" popups added up to. Money that lands while the
 	    tally is rolling bends the roll toward the new total.
+	  * XP is ProgressionConfig.fieldXp of the same two snapshots the kills are
+	    measured from — the end's less the baseline's — plus the wave's own
+	    WaveReached, which the round pays for every wave it reaches. One
+	    function for this stamp, the orders card and the payout, so the three
+	    cannot disagree about what a wave was worth. It rides with the kills:
+	    measured off the same snapshots, it is shown exactly when they are.
 	  * DOWNS are survivors who went Incapacitated, LedgeHanging or Dead between
 	    the wave starting and its breather, counted once each, off the same
 	    SurvivorStateChanged the server sends for every state change there is.
@@ -114,6 +128,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AudioConfig = require(Shared.Config.AudioConfig)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
 local Enums = require(Shared.Enums)
+local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local UITheme = require(Shared.Config.UITheme)
 
 local ScaleLayer = require(script.Parent.ScaleLayer)
@@ -219,6 +234,7 @@ type Parts = {
 	stampWidth: number,
 	kills: TextLabel,
 	money: TextLabel,
+	xp: TextLabel,
 	down: TextLabel,
 	spark: Frame,
 	posterJolt: UiMotion.Shake,
@@ -231,6 +247,8 @@ type Parts = {
 	killsQuiet: UiMotion.CountUp,
 	moneyLoud: UiMotion.CountUp,
 	moneyQuiet: UiMotion.CountUp,
+	-- Only ever quiet: see startTally.
+	xpCount: UiMotion.CountUp,
 	-- The Last Light lockup, and the focal point it is centred on.
 	focusY: number,
 	lockup: Frame,
@@ -285,8 +303,10 @@ local card = {
 	x2 = 0,
 	y2 = 0,
 	baseline = nil :: number?,
+	xpBase = nil :: number?, -- the baseline row's fieldXp, taken with `baseline`
 	killsWanted = false,
 	kills = nil :: number?,
+	xp = nil :: number?, -- the wave's XP, set with `kills` and only with it
 	downs = -1, -- -1: this client did not see the wave start, so no verdict
 	tallying = false,
 	killsCount = nil :: UiMotion.CountUp?,
@@ -305,6 +325,7 @@ local ledger = {
 	index = 0, -- the wave whose start this client saw
 	open = false, -- between that start and its breather
 	baseline = nil :: number?,
+	xpBase = nil :: number?,
 	wantBaseline = false,
 	earned = 0,
 	downed = {} :: { [Instance]: boolean },
@@ -333,6 +354,20 @@ end
 -- The same "+$4" the HUD pops for every kill, totalled.
 local function moneyText(amount: number): string
 	return "+" .. EconomyConfig.format(amount)
+end
+
+--[[ The XP the wave put on the round: "+84 XP". Grouped like the money beside
+     it, because a wave with bosses in it can pass a thousand. ]]
+local function xpText(amount: number): string
+	local text = tostring(math.max(math.floor(amount), 0))
+	while true do
+		local grouped, count = string.gsub(text, "^(%d+)(%d%d%d)", "%1,%2")
+		text = grouped
+		if count == 0 then
+			break
+		end
+	end
+	return "+" .. text .. " XP"
 end
 
 --[[ Every animated number on the cards, written only when it changes — and
@@ -422,18 +457,29 @@ end
 
 --[[ The tally line, laid out from what it will END on, so nothing on it moves
      while the numbers roll: the kills right-aligned against the money, the
-     money left-aligned, the verdict after them, the whole line centred.
-     Measured once a card, and again only if money arriving mid-roll makes the
-     figure longer. ]]
+     money and then the XP left-aligned, the verdict after them, the whole line
+     centred. Measured once a card, and again only if money arriving mid-roll
+     makes the figure longer.
+
+     All four slots far past their widest — 999 KILLS, +$99,999, +9,999 XP and
+     NO ONE DOWN — come to about 500 px. A 640 x 360 phone held sideways, the
+     narrowest landscape screen there is any reason to expect, is 853 wide at
+     the 0.75 floor. ]]
 local function layoutTally(p: Parts)
 	local kills = card.kills
+	-- The XP rides with the kills: measured off the same two snapshots, it is known exactly when they are.
+	local xp = if kills then card.xp else nil
 	local killsWidth = if kills then textWidth(killsText(kills), FONT.Numeric, TEXT.Large) else 0
 	local moneyWidth = textWidth(card.moneyText, FONT.Numeric, TEXT.Large)
+	local xpWidth = if xp then textWidth(xpText(xp), FONT.Numeric, TEXT.Large) else 0
 	local downWidth = if card.downs >= 0 then textWidth(p.down.Text, p.down.Font, p.down.TextSize) else 0
 
 	local total = moneyWidth
 	if kills then
 		total += killsWidth + TALLY_GAP
+	end
+	if xp then
+		total += xpWidth + TALLY_GAP
 	end
 	if card.downs >= 0 then
 		total += downWidth + TALLY_GAP
@@ -446,10 +492,15 @@ local function layoutTally(p: Parts)
 	end
 	place(p.money, left, moneyWidth)
 	left += moneyWidth + TALLY_GAP
+	if xp then
+		place(p.xp, left, xpWidth)
+		left += xpWidth + TALLY_GAP
+	end
 	if card.downs >= 0 then
 		place(p.down, left, downWidth)
 	end
 	p.kills.Visible = kills ~= nil
+	p.xp.Visible = xp ~= nil
 	p.down.Visible = card.downs >= 0
 end
 
@@ -503,6 +554,13 @@ local function startTally(p: Parts)
 		killsCount:run(0, kills, seconds)
 	end
 	moneyCount:run(0, earned, seconds)
+	--[[ The XP rolls on the same clock and never ticks. One tick for the pair is
+	     already the budget, and a number the round has not banked yet is the
+	     last thing on this card that should be heard. ]]
+	local xp = card.xp
+	if kills and xp then
+		p.xpCount:run(0, xp, seconds)
+	end
 end
 
 --[[ 0.25 to 0.60: a spark leaves the stamp and arcs up into the pip it has just
@@ -663,8 +721,12 @@ local function stepCleared(p: Parts, dt: number)
 		if moneyCount then
 			moneyCount:step(dt)
 		end
+		if card.kills and card.xp then
+			p.xpCount:step(dt)
+		end
 		setTextAlpha(p.kills, 1 - keep)
 		setTextAlpha(p.money, 1 - keep)
+		setTextAlpha(p.xp, 1 - keep)
 	end
 
 	-- 1.15: the verdict. NO ONE DOWN is stamped on a full clear; anything else just appears.
@@ -859,6 +921,12 @@ function WaveFx.build(root: Frame, focusY: number)
 	money.AnchorPoint = Vector2.new(0.5, 0.5)
 	money.TextXAlignment = Enum.TextXAlignment.Left
 
+	-- A step dimmer than the kills and the money: not banked until the round ends. See the header.
+	local xp = Widgets.label(cleared, "Xp", FONT.Numeric, TEXT.Large, COLOR.TextSecondary)
+	xp.AnchorPoint = Vector2.new(0.5, 0.5)
+	xp.TextXAlignment = Enum.TextXAlignment.Left
+	xp.Visible = false
+
 	local down = Widgets.label(cleared, "Down", FONT.Stencil, TEXT.Heading, COLOR.AccentBright)
 	down.AnchorPoint = Vector2.new(0.5, 0.5)
 	down.TextXAlignment = Enum.TextXAlignment.Center
@@ -920,6 +988,7 @@ function WaveFx.build(root: Frame, focusY: number)
 		stampWidth = stampWidth,
 		kills = kills,
 		money = money,
+		xp = xp,
 		down = down,
 		spark = spark,
 		posterJolt = UiMotion.Shake.new(),
@@ -930,6 +999,7 @@ function WaveFx.build(root: Frame, focusY: number)
 		killsQuiet = UiMotion.CountUp.new(kills, killsText, { ease = outCubic }),
 		moneyLoud = UiMotion.CountUp.new(money, moneyText, { tick = CUE.CountTick, ease = outCubic }),
 		moneyQuiet = UiMotion.CountUp.new(money, moneyText, { ease = outCubic }),
+		xpCount = UiMotion.CountUp.new(xp, xpText, { ease = outCubic }),
 		focusY = focusY,
 		lockup = lockup,
 		lockLast = lockLast,
@@ -951,6 +1021,7 @@ function WaveFx.beginWave(index: number)
 	ledger.index = index
 	ledger.open = true
 	ledger.baseline = nil
+	ledger.xpBase = nil
 	ledger.wantBaseline = true
 	ledger.earned = 0
 	table.clear(ledger.downed)
@@ -959,7 +1030,14 @@ end
 
 --[[ A StatsUpdated snapshot: {[playerName] = {kills = n, ...}}, the shape
      StatsService:snapshot builds. The first after a wave starts is its
-     baseline; the first after its breather is its end. ]]
+     baseline; the first after its breather is its end.
+
+     The XP is read off the same two rows through ProgressionConfig.fieldXp,
+     the function the round's payout uses, with no waves in it (0): the
+     difference is the wave's kills, specials, bosses, headshots and revives,
+     and the wave's own WaveReached is added once on top, because reaching it is
+     what that part of the payout pays for. Taken only where a kill count is,
+     so the two always come from one pair of snapshots. ]]
 function WaveFx.noteStats(payload: any)
 	if typeof(payload) ~= "table" then
 		return
@@ -969,12 +1047,18 @@ function WaveFx.noteStats(payload: any)
 	if ledger.wantBaseline then
 		ledger.wantBaseline = false
 		ledger.baseline = total
+		ledger.xpBase = if total then ProgressionConfig.fieldXp(row, 0) else nil
 	end
 	if card.kind == "cleared" and card.killsWanted then
 		card.killsWanted = false
 		local baseline = card.baseline
 		if total and baseline then
 			card.kills = math.max(math.floor(total - baseline), 0)
+			local xpBase = card.xpBase
+			if xpBase then
+				card.xp = math.max(ProgressionConfig.fieldXp(row, 0) - xpBase, 0)
+					+ ProgressionConfig.Xp.WaveReached
+			end
 		end
 	end
 end
@@ -1192,8 +1276,10 @@ function WaveFx.cleared(index: number, full: boolean, personal: boolean?): boole
 	card.impact = false
 	card.spark = "waiting"
 	card.baseline = if seen and books then ledger.baseline else nil
+	card.xpBase = if seen and books then ledger.xpBase else nil
 	card.killsWanted = card.baseline ~= nil
 	card.kills = nil
+	card.xp = nil
 	card.downs = if seen and books then ledger.downs else -1
 	card.tallying = false
 	card.killsCount = nil
@@ -1221,6 +1307,8 @@ function WaveFx.cleared(index: number, full: boolean, personal: boolean?): boole
 
 	p.kills.TextTransparency = 1
 	p.kills.Visible = false
+	p.xp.TextTransparency = 1
+	p.xp.Visible = false
 	p.money.TextTransparency = 1
 
 	--[[ The verdict's words are known now, so the tally line can be laid out

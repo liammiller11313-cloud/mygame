@@ -2181,6 +2181,327 @@ for _path in files:
         )
 
 
+# ── 40. The service record: titles nobody can mistake, on rungs that exist ───
+#
+# The bug this exists for has not happened yet, and its shape is known. An
+# earned title is worn in the callsign slot, the very string a pass callsign is
+# stored in, and ProfileService decides which of the two an id is by asking the
+# pass FIRST (rewardTier) and RecordConfig only when the pass says no. So a
+# title whose id is also a pass id is not a title at all: the server lets
+# anybody who bought that tier wear it, the counter meant to earn it is never
+# read — and ServiceTag, which resolves titles first, draws it with the earned
+# mark on every one of them. Nothing errors anywhere. A label that repeats a
+# pass label, a grade or a debrief badge word is the same confusion on the
+# screen: "◆ MEDIC" beside the MEDIC badge a debrief just stamped reads as one
+# thing when it is two.
+#
+# The lengths are budgets other files spend. The id is saved in the profile's
+# callsign slot, so its length is bytes in every save that wears it; eleven is
+# the budget the progression build set, against the pass track's ten. The
+# label is drawn after the mark in AwardController's "NEW TITLE · ◆ <LABEL>",
+# which has thirty characters while the LEVEL chip is on the card; fourteen
+# (GUARDIAN ANGEL) leaves that line two spare.
+#
+# The rest is the arithmetic RecordConfig and its readers lean on, all of it
+# silent when wrong:
+#   * a title's `at` must be a rung of its own stat's ladder, and no two titles
+#     may share one — titleEarned reads the counter, but the feats and the
+#     record view find a title BY ITS RUNG (titleAt, first match), so an
+#     off-ladder or second title is earned and never announced;
+#   * every ladder stat must be a LeaderboardConfig.blankLifetime key — a ladder
+#     on a counter nobody keeps reads 0 for everybody, forever;
+#   * rungs strictly ascending — reached() and nextRung() walk them in order;
+#   * Significance names every ladder exactly once, and LiveStats names only
+#     ladders — crossed() ranks by the one, the pending marks walk the other;
+#   * grades start at level 1 and ascend — gradeFor takes the LAST band at or
+#     below a level, so a band out of order swallows the ones after it;
+#   * every grade has a UITheme.ServiceTag.Grades style with a `text` colour —
+#     ServiceTag indexes the style by grade id on every chip it draws.
+#
+# Every table this reads is found by name. One that has moved is a problem, not
+# a pass: a check that cannot find what it compares against is not checking.
+_RECORD_PATH = SRC / "shared/Config/RecordConfig.lua"
+_TITLE_ID_MAX = 11
+_TITLE_LABEL_MAX = 14
+
+
+def _balanced40(text: str, open_at: int):
+    """The { ... } opening at text[open_at], braces inside strings ignored."""
+    depth, i, n = 0, open_at, len(text)
+    while i < n:
+        c = text[i]
+        if c in "\"'":
+            j = i + 1
+            while j < n and text[j] != c:
+                j += 2 if text[j] == "\\" else 1
+            i = j + 1
+            continue
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return text[open_at : i + 1]
+        i += 1
+    return None
+
+
+def _table40(text: str, marker: str):
+    """(body, offset) of the table assigned after `marker`, or (None, -1). Anchored
+    on the `=`, because `local PASS_TRACK: { PassTier } = ...` opens a brace in
+    its type annotation before the table itself begins."""
+    at = text.find(marker)
+    if at < 0:
+        return None, -1
+    equals = text.find("=", at + len(marker) - 1)
+    brace = text.find("{", equals) if equals >= 0 else -1
+    if brace < 0:
+        return None, -1
+    body = _balanced40(text, brace)
+    return (body, brace) if body else (None, -1)
+
+
+def _rows40(body: str, key: str):
+    """Split a table of rows at each `key = "..."`: [(value, start, chunk)]."""
+    starts = list(re.finditer(r'\b%s = "([^"]*)"' % key, body))
+    out = []
+    for n, m in enumerate(starts):
+        end = starts[n + 1].start() if n + 1 < len(starts) else len(body)
+        out.append((m.group(1), m.start(), body[m.start() : end]))
+    return out
+
+
+def _numbers40(text: str):
+    return [int(x.replace("_", "")) for x in re.findall(r"\d[\d_]*", text)]
+
+
+if _RECORD_PATH in code:
+    _rc = code[_RECORD_PATH]
+    _rc_rel = rel(_RECORD_PATH)
+
+    def _missing40(what: str, why: str):
+        problems.append(
+            f"audit.py check 40 cannot find {what} — {why}. Point the check at wherever it "
+            f"lives now; a check that cannot find what it compares against passes everything"
+        )
+
+    # ── what the record is compared against ──
+    _pc_text = code.get(SRC / "shared/Config/ProgressionConfig.lua", "")
+    _pass_body, _ = _table40(_pc_text, "local PASS_TRACK")
+    _pass_ids, _pass_labels = set(), set()
+    if _pass_body:
+        _pass_ids = set(re.findall(r'\bid = "([^"]*)"', _pass_body))
+        _pass_labels = set(re.findall(r'\blabel = "([^"]*)"', _pass_body))
+    else:
+        _missing40("ProgressionConfig's PASS_TRACK", "title ids and labels cannot be checked against the pass")
+
+    _rr_text = code.get(SRC / "client/UI/ResultsReveal.lua", "")
+    _rules_body, _ = _table40(_rr_text, "local RULES")
+    _badge_words = set()
+    if _rules_body:
+        _badge_words = set(re.findall(r'\btitle = "([^"]+)"', _rules_body))
+        # The two fallbacks (SURVIVOR, FELL FIGHTING) are constants badgesFor hands out.
+        _hands_out = re.search(r"function ResultsReveal\.badgesFor\b.*?\nend\b", _rr_text, re.S)
+        if _hands_out:
+            for _const, _word in re.findall(r'^local ([A-Z][A-Z0-9_]*) = "([^"]+)"$', _rr_text, re.M):
+                if re.search(r"\b%s\b" % _const, _hands_out.group(0)):
+                    _badge_words.add(_word)
+    else:
+        _missing40("ResultsReveal's badge RULES", "title labels cannot be checked against the debrief's words")
+
+    # The row the function returns: `return {` has no `=` to anchor on.
+    _lb_text = code.get(SRC / "shared/Config/LeaderboardConfig.lua", "")
+    _lb_fn = _lb_text.find("function LeaderboardConfig.blankLifetime")
+    _lb_ret = _lb_text.find("return", _lb_fn) if _lb_fn >= 0 else -1
+    _lb_brace = _lb_text.find("{", _lb_ret) if _lb_ret >= 0 else -1
+    _blank_body = _balanced40(_lb_text, _lb_brace) if _lb_brace >= 0 else None
+    _blank = set(re.findall(r"^\s*(\w+)\s*=", _blank_body, re.M)) if _blank_body else set()
+    if not _blank:
+        _missing40("LeaderboardConfig.blankLifetime's keys", "no ladder can be checked against a counter")
+
+    _ut_text = code.get(SRC / "shared/Config/UITheme.lua", "")
+    _st_body, _ = _table40(_ut_text, "UITheme.ServiceTag =")
+    _styles = {}
+    if _st_body:
+        _gs_body, _ = _table40(_st_body, "Grades =")
+        for _m in re.finditer(r"^\t\t(\w+) = table\.freeze\(\{", _gs_body or "", re.M):
+            _styles[_m.group(1)] = _balanced40(_gs_body, _m.end() - 1) or ""
+    if not _styles:
+        _missing40("UITheme.ServiceTag.Grades", "no grade can be checked for a chip style")
+
+    # ── the record itself ──
+    _ladders = {}  # stat -> (rungs, line)
+    _lad_body, _lad_at = _table40(_rc, "RecordConfig.Ladders =")
+    if not _lad_body:
+        _missing40("RecordConfig.Ladders", "no mark or title can be checked")
+    for _stat, _start, _chunk in _rows40(_lad_body or "", "stat"):
+        _line = lineno(_rc, _lad_at + _start)
+        _rm = re.search(r"\brungs = (?:table\.freeze\()?\{([^}]*)\}", _chunk)
+        _rungs = _numbers40(_rm.group(1)) if _rm else []
+        if _stat in _ladders:
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig has two ladders on {_stat!r} — reached() and "
+                f"nextRung() find the first by stat, so the second's marks are counted in total() "
+                f"and can never be reached"
+            )
+        _ladders.setdefault(_stat, (_rungs, _line))
+        if _blank and _stat not in _blank:
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig ladder {_stat!r} is not a "
+                f"LeaderboardConfig.blankLifetime key — nothing counts it, so every player reads 0 "
+                f"on it forever and its marks cannot be earned"
+            )
+        if not _rungs:
+            problems.append(f"{_rc_rel}:{_line}  RecordConfig ladder {_stat!r} has no rungs audit.py can read")
+        elif any(b <= a for a, b in zip(_rungs, _rungs[1:])):
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig ladder {_stat!r} rungs {_rungs} are not strictly "
+                f"ascending — reached() and nextRung() walk them in order, so the bar and the "
+                f"next-rung line go wrong past the first one out of place"
+            )
+
+    for _name in ("Significance", "LiveStats"):
+        _list_body, _list_at = _table40(_rc, f"RecordConfig.{_name} =")
+        if not _list_body:
+            _missing40(f"RecordConfig.{_name}", "its stats cannot be checked against the ladders")
+            continue
+        _stats = re.findall(r'"(\w+)"', _list_body)
+        _line = lineno(_rc, _list_at)
+        for _stat in sorted(set(_stats)):
+            if _ladders and _stat not in _ladders:
+                problems.append(f"{_rc_rel}:{_line}  RecordConfig.{_name} names {_stat!r}, which has no ladder")
+        if _name == "Significance":
+            for _stat in sorted(set(_stats)):
+                if _stats.count(_stat) > 1:
+                    problems.append(f"{_rc_rel}:{_line}  RecordConfig.Significance names {_stat!r} twice")
+            for _stat in sorted(set(_ladders) - set(_stats)):
+                problems.append(
+                    f"{_rc_rel}:{_line}  RecordConfig.Significance leaves out {_stat!r} — crossed() "
+                    f"sorts it after everything, so a round's one named mark is never that ladder's"
+                )
+
+    _grade_labels = set()
+    _gr_body, _gr_at = _table40(_rc, "RecordConfig.Grades =")
+    if not _gr_body:
+        _missing40("RecordConfig.Grades", "no grade can be checked")
+    _previous_from = 0
+    for _gid, _start, _chunk in _rows40(_gr_body or "", "id"):
+        _line = lineno(_rc, _gr_at + _start)
+        _lm = re.search(r'\blabel = "([^"]*)"', _chunk)
+        if _lm:
+            _grade_labels.add(_lm.group(1))
+        _fm = re.search(r"\bfrom = (\d[\d_]*)", _chunk)
+        _from = _numbers40(_fm.group(1))[0] if _fm else None
+        if _from is None or _from <= _previous_from or (_previous_from == 0 and _from != 1):
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig grade {_gid!r} starts at {_from} after "
+                f"{_previous_from} — grades must start at level 1 and ascend, because gradeFor takes "
+                f"the last band at or below a level"
+            )
+        _previous_from = _from if _from is not None else _previous_from
+        _style = _styles.get(_gid)
+        if _styles and _style is None:
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig grade {_gid!r} has no UITheme.ServiceTag.Grades "
+                f"style — every chip at that grade draws in ServiceTag's fallback instead of its own"
+            )
+        elif _style is not None and re.search(r"\btext\s*=", _style) is None:
+            problems.append(
+                f"src/shared/Config/UITheme.lua  UITheme.ServiceTag.Grades.{_gid} has no `text` — "
+                f"ServiceTag colours every chip's figure from it"
+            )
+
+    _ti_body, _ti_at = _table40(_rc, "RecordConfig.Titles =")
+    if not _ti_body:
+        _missing40("RecordConfig.Titles", "no title can be checked")
+    _seen_ids, _seen_labels, _seen_rungs = {}, {}, {}
+    for _tid, _start, _chunk in _rows40(_ti_body or "", "id"):
+        _line = lineno(_rc, _ti_at + _start)
+        _lm = re.search(r'\blabel = "([^"]*)"', _chunk)
+        _sm = re.search(r'\bstat = "(\w+)"', _chunk)
+        _am = re.search(r"\bat = (\d[\d_]*)", _chunk)
+        _label = _lm.group(1) if _lm else ""
+        _stat = _sm.group(1) if _sm else ""
+        _at = _numbers40(_am.group(1))[0] if _am else None
+
+        if _tid == "":
+            problems.append(
+                f"{_rc_rel}:{_line}  a RecordConfig title has an empty id — getTitle reads an "
+                f"empty id as no title, so it can never be worn"
+            )
+        if _tid in _seen_ids:
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig title id {_tid!r} is used twice (line "
+                f"{_seen_ids[_tid]}) — getTitle answers with the last row, so the first is never "
+                f"the one worn, checked or announced"
+            )
+        _seen_ids.setdefault(_tid, _line)
+        if len(_tid) > _TITLE_ID_MAX:
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig title id {_tid!r} is {len(_tid)} characters; the "
+                f"budget is {_TITLE_ID_MAX} — it is saved in the callsign slot of every profile that wears it"
+            )
+        if _tid in _pass_ids:
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig title id {_tid!r} is a pass id — ProfileService asks "
+                f"the pass first, so anybody who bought that tier can wear it, nobody earns it, and "
+                f"ServiceTag draws it with the earned mark"
+            )
+
+        if not _label:
+            problems.append(f"{_rc_rel}:{_line}  RecordConfig title {_tid!r} has no label")
+        elif len(_label) > _TITLE_LABEL_MAX:
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig title {_tid!r} label {_label!r} is {len(_label)} "
+                f"characters; the budget is {_TITLE_LABEL_MAX} — \"NEW TITLE · ◆ {_label}\" no longer "
+                f"fits the award card's thirty while the LEVEL chip is up"
+            )
+        if _label and _label in _seen_labels:
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig title label {_label!r} is used twice (line "
+                f"{_seen_labels[_label]}) — two titles nobody can tell apart"
+            )
+        if _label:
+            _seen_labels.setdefault(_label, _line)
+        if _label in _pass_labels:
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig title label {_label!r} is a pass label — the earned "
+                f"one and the bought one read as the same callsign everywhere but the ◆"
+            )
+        if _label in _grade_labels:
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig title label {_label!r} is a grade — a title that "
+                f"reads like the chip beside it"
+            )
+        for _word in sorted(_badge_words):
+            if _label and re.search(r"(?<![A-Z])%s(?![A-Z])" % re.escape(_word), _label):
+                problems.append(
+                    f"{_rc_rel}:{_line}  RecordConfig title label {_label!r} carries the debrief "
+                    f"badge {_word!r} — on the poster the earned title and this round's badge "
+                    f"read as one thing"
+                )
+
+        _ladder = _ladders.get(_stat)
+        if _ladders and _ladder is None:
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig title {_tid!r} is earned on {_stat!r}, which has no "
+                f"ladder — the record view cannot show its progress and no feat names it"
+            )
+        elif _ladder is not None and _at not in _ladder[0]:
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig title {_tid!r} is earned at {_stat} {_at}, which is "
+                f"not a rung of that ladder {_ladder[0]} — titleAt finds titles by rung, so it is "
+                f"earned and never announced"
+            )
+        _key = (_stat, _at)
+        if _ladder is not None and _key in _seen_rungs:
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig titles {_seen_rungs[_key]!r} and {_tid!r} share "
+                f"the rung {_stat} {_at} — titleAt returns the first, so this one is never announced"
+            )
+        _seen_rungs.setdefault(_key, _tid)
+
+
 print(f"audited {len(files)} Luau files\n")
 if problems:
     print(f"── {len(problems)} PROBLEM(S) ──")

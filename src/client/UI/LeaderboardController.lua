@@ -20,6 +20,10 @@
 	you recognise on a global board are exactly the four that light up, which is
 	the thing a leaderboard is for. See LeaderboardConfig.tagFor.
 
+	The same rule puts a service-tag chip (UI/ServiceTag) in front of the tag:
+	the player's level in a box shaped by its grade, read off the same Player
+	the tag is, so it lights up for exactly the same rows.
+
 	── YOUR LINE IS PINNED, AND IT IS HONEST ABOUT WHAT IT KNOWS ───────────────
 	Under the list, always, is your own number. It has a RANK on it only when you
 	are somewhere on the page — because there is no request on an
@@ -57,6 +61,7 @@ local UITheme = require(Shared.Config.UITheme)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local ServiceTag = require(script.Parent.ServiceTag)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
 
@@ -64,6 +69,7 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local SERVICE_TAG = UITheme.ServiceTag
 local TEXT = UITheme.TextSize
 local PA = Attributes.Player
 
@@ -105,6 +111,29 @@ local SELF_HEIGHT = PANEL.RowHeightTouch
 local RANK_WIDTH = 0.09
 local TAG_WIDTH = 0.22
 local VALUE_WIDTH = 0.20
+
+--[[ The list row's own columns. The fractions above are the pinned row's (see
+     buildSelfRow), which is drawn larger and keeps them.
+
+     A list row now carries a service-tag chip before the tag, and at the
+     panel's 280-px floor the fractions above left nothing for it: "#100" is
+     wider than 9% of that row and ran into the tag, and a seven-digit body
+     count was wider than its 20% and ran into the name. So the rank and the
+     value are fixed widths that fit their widest content — "#100", and a body
+     count into eight figures at Small (nine shrink toward Tiny and still fit,
+     and even the MaxValue clamp only reaches into the gap) — and the tag
+     column (chip, then callsign) takes a share of the row between them, with
+     the name taking the rest. The tag and the name truncate; nothing else can
+     grow. At the floor that is rank 32, tag column 68 (a three-figure chip and
+     35 of callsign), name 60 and value 62, with a gap between each; at 720 the
+     tag column is 182 and the name 386. ]]
+local LIST_RANK = 32
+local LIST_VALUE = 62
+local LIST_TAG_SHARE = 0.26
+local LIST_GAP = LAYOUT.ElementGap
+local LIST_TAG_LEFT = LAYOUT.PanelPadding + LIST_RANK + LIST_GAP
+-- Everything fixed in a list row except the tag column: both paddings, three gaps, rank and value.
+local LIST_FIXED = LIST_TAG_LEFT + LIST_GAP + LIST_GAP + LIST_VALUE + LAYOUT.PanelPadding
 
 --[[ A request the server never answered. The panel says so rather than sitting
      on LOADING forever, which reads as a board with nobody on it. ]]
@@ -203,14 +232,19 @@ local function commas(value: number): string
 	return out
 end
 
---[[ The tag and colour for a name, when that player is in this server. See the
-     header: for anybody else there is nothing to look up and the honest answer
-     is no tag rather than an invented one. ]]
-local function tagFor(name: string): (string, Color3?)
+--[[ The player a row names, when they are in this server. See the header: for
+     anybody else there is nothing to look up, and the honest answer is no tag
+     and no chip rather than invented ones. ]]
+local function inServer(name: string): Player?
 	local other = Players:FindFirstChild(name)
-	if not other or not other:IsA("Player") then
-		return "", nil
+	if other and other:IsA("Player") then
+		return other
 	end
+	return nil
+end
+
+-- The tag and colour for a player who is here.
+local function tagFor(other: Player): (string, Color3?)
 	return LeaderboardConfig.tagFor(
 		tostring(other:GetAttribute(PA.Callsign) or ""),
 		tostring(other:GetAttribute(PA.Accent) or "")
@@ -287,25 +321,56 @@ local function buildRow(index: number)
 
 	local rank = Widgets.label(row, "Rank", FONT.Numeric, TEXT.Small, COLOR.TextDim)
 	rank.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 0)
-	rank.Size = UDim2.new(RANK_WIDTH, 0, 1, 0)
+	rank.Size = UDim2.new(0, LIST_RANK, 1, 0)
+
+	--[[ The service tag leads the tag column, for players in this server only —
+	     the same rule as the tag, and for the same reason. Hidden until a row
+	     names somebody here; see drawRow. ]]
+	local chip = ServiceTag.chip(row, SERVICE_TAG.HeightSmall)
+	chip.frame.AnchorPoint = Vector2.new(0, 0.5)
+	chip.frame.Position = UDim2.new(0, LIST_TAG_LEFT, 0.5, 0)
+	chip.frame.Visible = false
 
 	local tag = Widgets.label(row, "Tag", FONT.Heading, TEXT.Tiny, COLOR.Accent)
-	tag.Position = UDim2.new(RANK_WIDTH, LAYOUT.PanelPadding, 0, 0)
-	tag.Size = UDim2.new(TAG_WIDTH, 0, 1, 0)
 	tag.TextTruncate = Enum.TextTruncate.AtEnd
 
 	local name = Widgets.label(row, "Name", FONT.Body, TEXT.Small, COLOR.TextPrimary)
-	name.Position = UDim2.new(RANK_WIDTH + TAG_WIDTH, LAYOUT.PanelPadding, 0, 0)
-	name.Size = UDim2.new(1 - RANK_WIDTH - TAG_WIDTH - VALUE_WIDTH, 0, 1, 0)
+	name.Position = UDim2.new(LIST_TAG_SHARE, LIST_TAG_LEFT + LIST_GAP, 0, 0)
+	name.Size = UDim2.new(1 - LIST_TAG_SHARE, -LIST_FIXED, 1, 0)
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 
+	--[[ Scales itself toward Tiny rather than run into the name: a body count
+	     past eight figures is wider than the column at Small. Nothing honest
+	     gets there, but a value at LeaderboardConfig.MaxValue is a bug made
+	     visible, and it should be visible in its own column. ]]
 	local value = Widgets.label(row, "Value", FONT.Numeric, TEXT.Small, COLOR.Accent)
 	value.AnchorPoint = Vector2.new(1, 0)
 	value.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, 0)
-	value.Size = UDim2.new(VALUE_WIDTH, 0, 1, 0)
+	value.Size = UDim2.new(0, LIST_VALUE, 1, 0)
 	value.TextXAlignment = Enum.TextXAlignment.Right
+	value.TextScaled = true
+	value.TextWrapped = false
+	local valueBounds = Instance.new("UITextSizeConstraint")
+	valueBounds.MaxTextSize = TEXT.Small
+	valueBounds.MinTextSize = TEXT.Tiny
+	valueBounds.Parent = value
 
-	rowFrames[index] = { row = row, rank = rank, tag = tag, name = name, value = value }
+	rowFrames[index] =
+		{ row = row, rank = rank, chip = chip, tag = tag, name = name, value = value, chipWidth = -1 }
+end
+
+--[[ The chip and the tag in the tag column. With a chip, the tag starts
+     ServiceTag.Gap after it and gives up that much width; without one it has
+     the whole column. Written only when the width changes: every level under
+     100 is MinWidth wide, so a redraw usually changes nothing here. ]]
+local function placeTag(views: any, chipWidth: number)
+	if views.chipWidth == chipWidth then
+		return
+	end
+	views.chipWidth = chipWidth
+	local lead = if chipWidth > 0 then chipWidth + SERVICE_TAG.Gap else 0
+	views.tag.Position = UDim2.new(0, LIST_TAG_LEFT + lead, 0, 0)
+	views.tag.Size = UDim2.new(LIST_TAG_SHARE, -lead, 1, 0)
 end
 
 --[[ Writes one row, or hides it. Rows are built once and written into rather
@@ -328,9 +393,27 @@ local function drawRow(index: number, entry: any?)
 	views.name.Text = tostring(entry.name)
 	views.value.Text = commas(entry.value)
 
-	local tag, accent = tagFor(tostring(entry.name))
+	local other = inServer(tostring(entry.name))
+	local tag, accent = "", nil
+	if other then
+		tag, accent = tagFor(other)
+	end
 	views.tag.Text = tag
 	views.tag.TextColor3 = accent or COLOR.Accent
+
+	--[[ The level each of them has right now, read off their Player the same
+	     way the tag is. Redrawn with the rest of the row — a page, a tab, a
+	     join or a leave — which is often enough for a number that moves once
+	     a round. ]]
+	local service = if other then ServiceTag.read(other) else nil
+	if service then
+		views.chip.set(service.level)
+		views.chip.frame.Visible = true
+		placeTag(views, views.chip.getWidth())
+	else
+		views.chip.frame.Visible = false
+		placeTag(views, 0)
+	end
 
 	--[[ Your own row is lit wherever it lands. A player scrolling to eightieth
 	     should be able to find themselves without reading eighty names. ]]

@@ -26,6 +26,29 @@
 	This is the one place the client computes anything, and it is safe precisely
 	because it is not authoritative: the worst a wrong live number can do is show
 	a bar slightly ahead of itself for a few seconds. It never grants anything.
+
+	── THE LEDGER: PENDING XP, OUT OF THE SAME ROW ──────────────────────────────
+	pendingRound applies the same move to experience. ProgressionConfig.fieldXp
+	is one function, called by ProgressionService on the final snapshot to pay
+	and by this file on the live row to draw, so the figure a player watches
+	climb is the payout minus only what the end decides (Victory, Extraction,
+	Wally, the victory order). Counters only grow, so the award is never below
+	the last pending figure. Everything it returns is unbanked, and every screen
+	that draws it says PENDING or AT ROUND END.
+
+	The live row is only ever this round's. onStats takes a StatsUpdated row
+	while a round is being played and its first wave has begun, and nowhere
+	else: StatsService re-broadcasts the finished round whenever somebody joins
+	during the results, and taking that row after the award had cleared it drew
+	the round twice on every quest bar.
+
+	── THE SERVICE RECORD: LIFETIME, AND FEATS SYNC TO SYNC ─────────────────────
+	ProgressionSynced carries the eight lifetime counters. The first sync of a
+	session is a baseline; every later one is compared with the one before
+	(RecordConfig.crossed), and each rung it passed becomes a feat for the award
+	card (takeFeats) and a NEW MARK or NEW TITLE marker for the menu (newMarks).
+	Comparing sync to sync rather than trusting any one sync's timing means a
+	feat can arrive a sync late but cannot be lost or announced twice.
 ]]
 
 local Players = game:GetService("Players")
@@ -34,7 +57,9 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local Enums = require(Shared.Enums)
 local ProgressionConfig = require(Shared.Config.ProgressionConfig)
+local RecordConfig = require(Shared.Config.RecordConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Signal = require(Shared.Util.Signal)
@@ -42,6 +67,7 @@ local Trove = require(Shared.Util.Trove)
 
 local PA = Attributes.Player
 local GA = Attributes.Game
+local ROUND = Enums.RoundState
 
 local player = Players.LocalPlayer
 
@@ -79,9 +105,34 @@ local state = {
 	--[[ { [questId] = committed progress }. What the SERVER has written down;
 	     see questView for the number actually drawn. ]]
 	quests = {} :: { [string]: number },
-	--[[ This client's row out of the last StatsUpdated, and the wave it was
-	     taken at. The live half of the sum. ]]
+	--[[ This client's row out of the last StatsUpdated taken during this round
+	     (see onStats for which ones count). The live half of the sum. ]]
 	round = {} :: { [string]: number },
+	--[[ The day the synced quest set belongs to (ProgressionService's today()),
+	     or nil until a sync has said. pendingRound counts an order only while
+	     the server clock is still on it. ]]
+	day = nil :: number?,
+	--[[ The lifetime counters from the last sync that carried them, frozen and
+	     replaced wholesale, so a caller may hold it and nobody can write it.
+	     `hasLifetime` is false until the first such sync, which is the
+	     baseline: feats and pending marks are measured from it, never from an
+	     empty row that would make a veteran's 100 INFECTED look new. ]]
+	lifetime = table.freeze({}) :: { [string]: number },
+	hasLifetime = false,
+	--[[ Rungs passed between two syncs, waiting for the award card (takeFeats).
+	     Bounded without a cap: lifetime only grows, so each of the 71 marks
+	     can be passed once a session at most. ]]
+	feats = {} :: { any },
+	--[[ Session flags for the menu's NEW MARK / NEW TITLE marker. Set when a
+	     feat lands, cleared when the record view opens (clearNewMarks). ]]
+	newMark = false,
+	newTitle = false,
+	--[[ This round's pending marks by "stat:at", kept once seen so each is one
+	     entry with one first-seen time for the whole round. Wiped when a new
+	     round starts and when the round's award arrives. ]]
+	marks = {} :: { [string]: any },
+	--[[ isLive() as of the last time it was announced; see noteLive. ]]
+	live = false,
 	claimPending = false,
 	claimAt = 0,
 	--[[ The login streak, exactly as the server described it. Nothing here is
@@ -99,10 +150,117 @@ local state = {
 	loginAt = 0,
 }
 
+-- ── the round in progress ───────────────────────────────────────────────────
+
+--[[ The wave the round is on: 0 in prep, in the lobby, and for anything that
+     is not a usable number. ]]
+local function waveIndex(): number
+	local wave = Attributes.get(Workspace, GA.WaveIndex, 0)
+	if typeof(wave) ~= "number" or wave ~= wave then
+		return 0
+	end
+	return math.max(math.floor(wave), 0)
+end
+
+--[[
+	Whether a StatsUpdated row is this round's: a round is being played and its
+	first wave has begun.
+
+	Prep is excluded because its rows are the zeroed board from the round
+	start, and everything after the round is excluded because StatsService
+	keeps the finished round's counters until the next one starts and
+	re-broadcasts them whenever anybody joins (its PlayerAdded marks the board
+	dirty for the next Heartbeat). The RoundState attribute leaves InProgress
+	before roundEnded fires, so it has already moved by the time any of those
+	rows, or the award, can arrive.
+]]
+local function inRoundWindow(): boolean
+	local round = Attributes.get(Workspace, GA.RoundState, ROUND.Lobby)
+	return (round == ROUND.Starting or round == ROUND.InProgress) and waveIndex() >= 1
+end
+
+--[[ RecordConfig's order for naming one mark: the rarer kind of feat first,
+     then the higher rung. Feats and pending marks are both handed out in it,
+     so [1] is always the one to name. ]]
+local SIGNIFICANCE: { [string]: number } = {}
+for rank, stat in RecordConfig.Significance do
+	SIGNIFICANCE[stat] = rank
+end
+
+local function bySignificance(a: any, b: any): boolean
+	local ra, rb = SIGNIFICANCE[a.stat] or math.huge, SIGNIFICANCE[b.stat] or math.huge
+	if ra ~= rb then
+		return ra < rb
+	end
+	return a.at > b.at
+end
+
 -- ── reading ─────────────────────────────────────────────────────────────────
 
 function ProgressionController:isReady(): boolean
 	return state.ready
+end
+
+--[[ Whether a round is live for the ledger: the mirror has synced, a round is
+     being played (Starting or InProgress) and its first wave has begun. The
+     one test pendingRound and every pending segment hang off. ]]
+function ProgressionController:isLive(): boolean
+	return state.ready and inRoundWindow()
+end
+
+--[[ Total committed XP, from the last sync. The base pendingRound adds to. ]]
+function ProgressionController:getXp(): number
+	return state.xp
+end
+
+--[[ The lifetime counters, { [stat] = n } with LeaderboardConfig's eight keys,
+     as of the last sync that carried them. Frozen and replaced wholesale on
+     each sync, so a caller may keep the table but never write to it. Empty
+     until the first sync. ]]
+function ProgressionController:getLifetime(): { [string]: number }
+	return state.lifetime
+end
+
+--[[ Whether a mark, and whether a title, has been earned this session since
+     the record view last opened. Drives the menu's NEW MARK / NEW TITLE. A
+     title is a mark too, so `title` never comes without `mark`. ]]
+function ProgressionController:newMarks(): (boolean, boolean)
+	return state.newMark, state.newTitle
+end
+
+--[[ Called when the record view opens: the player has seen what is new.
+     Fires `changed` so the menu line drops its marker. ]]
+function ProgressionController:clearNewMarks()
+	if not state.newMark and not state.newTitle then
+		return
+	end
+	state.newMark = false
+	state.newTitle = false
+	ProgressionController.changed:fire()
+end
+
+--[[
+	Hands over the feats earned since the last call, and forgets them.
+
+	Each is { stat, at, label, title?, t }: the rung, its name
+	(RecordConfig.label), the RecordConfig title it earns if any, and the
+	os.clock() it was seen at. Most significant first. With `maxAge`, feats
+	older than that many seconds are dropped rather than returned: the award
+	card asks for the ones its own round's sync just brought, not a feat that
+	arrived a sync late and has already been on the menu for minutes. Every feat
+	is cleared either way, so each is handed out once.
+]]
+function ProgressionController:takeFeats(maxAge: number?): { any }
+	local now = os.clock()
+	local out = {}
+	for _, feat in state.feats do
+		if typeof(maxAge) ~= "number" or now - feat.t <= maxAge then
+			table.insert(out, feat)
+		end
+	end
+	table.clear(state.feats)
+	table.sort(out, bySignificance)
+	return out
 end
 
 --[[ Whether this session's profile is running in memory only. The panel says so
@@ -137,7 +295,8 @@ end
 
 	Returns nil and "" for somebody who has claimed nothing, who has left, or
 	whose saved reward is no longer on the track. A caller that draws whatever it
-	gets is correct in all three cases.
+	gets is correct in all three cases. An earned title comes back with its mark
+	(◆ LIFELINE), because getReward resolves titles too.
 ]]
 function ProgressionController:describe(name: string): (Color3?, string)
 	local other = Players:FindFirstChild(name)
@@ -162,14 +321,26 @@ function ProgressionController:summaryLine(): string
 		return ""
 	end
 	local line = string.format("LEVEL %d   %s %d", state.level, ProgressionConfig.CurrencySymbol, state.scrip)
-	--[[ The only nudge the streak gets outside the panel it lives on, and it
-	     needs one: a daily reward nobody is told about is a daily reward that
-	     sits unclaimed until the streak it was counting has already broken. The
-	     menu redraws this line off `changed`, which every sync fires, so the
-	     marker appears the moment the server says there is something owed and
-	     disappears the moment it is taken. ]]
+	--[[ The only nudge CAREER gets outside its own panel, so it names the one
+	     thing most worth opening it for, and only one: four markers on a line
+	     that already scales down to fit is a line nobody reads.
+
+	     The streak first, because it is the one that expires: a daily reward
+	     nobody is told about sits unclaimed until the streak it was counting
+	     has broken. Then a tier the Scrip already covers, which is waiting on
+	     one tap. Then what the service record has earned since it was last
+	     opened, a title above a mark because a title is the rarer of the two.
+	     The menu redraws this line off `changed`, which every sync and
+	     clearNewMarks fire, so a marker appears the moment its reason does and
+	     goes the moment it is dealt with. ]]
 	if state.login.pending then
 		line ..= "   •  DAILY READY"
+	elseif self:canClaim() then
+		line ..= "   •  TIER READY"
+	elseif state.newTitle then
+		line ..= "   •  NEW TITLE"
+	elseif state.newMark then
+		line ..= "   •  NEW MARK"
 	end
 	return line
 end
@@ -189,17 +360,31 @@ local function liveDelta(quest: ProgressionConfig.Quest, committed: number): num
 		return 0
 	end
 	if quest.stat == "wave" then
-		local wave = Attributes.get(Workspace, GA.WaveIndex, 0)
-		if typeof(wave) ~= "number" or wave ~= wave then
-			return 0
+		return math.max(waveIndex() - committed, 0)
+	end
+	--[[ Read through statOf, the function ProgressionService.questDelta pays
+	     with, so the bar and the payout read the row identically. ]]
+	return ProgressionConfig.statOf(state.round, quest.stat)
+end
+
+--[[ Today's quest set: the server's, in its order. Worked out from this
+     device's own clock, a phone set a day out showed three orders the server
+     was not tracking and would never pay. The synced server clock is only the
+     fallback before the first sync. ]]
+local function todaysQuests(): { ProgressionConfig.Quest }
+	local today: { ProgressionConfig.Quest } = {}
+	if questOrder then
+		for _, id in questOrder do
+			local quest = ProgressionConfig.getQuest(id)
+			if quest then
+				table.insert(today, quest)
+			end
 		end
-		return math.max(math.floor(wave) - committed, 0)
+	else
+		local day = math.floor(Workspace:GetServerTimeNow() / ProgressionConfig.QuestPeriod)
+		today = ProgressionConfig.questsForDay(day)
 	end
-	local value = state.round[quest.stat]
-	if typeof(value) ~= "number" or value ~= value then
-		return 0
-	end
-	return math.max(math.floor(value), 0)
+	return today
 end
 
 export type QuestView = {
@@ -218,23 +403,7 @@ export type QuestView = {
 --[[ Today's three quests, with the number to draw beside each. ]]
 function ProgressionController:questView(): { QuestView }
 	local out: { QuestView } = {}
-	--[[ The server's set, in its order. Worked out from this device's own clock
-	     a phone set a day out showed three orders the server was not tracking
-	     and would never pay. The synced server clock is only the fallback
-	     before the first sync. ]]
-	local today: { ProgressionConfig.Quest } = {}
-	if questOrder then
-		for _, id in questOrder do
-			local quest = ProgressionConfig.getQuest(id)
-			if quest then
-				table.insert(today, quest)
-			end
-		end
-	else
-		local day = math.floor(Workspace:GetServerTimeNow() / ProgressionConfig.QuestPeriod)
-		today = ProgressionConfig.questsForDay(day)
-	end
-	for _, quest in today do
+	for _, quest in todaysQuests() do
 		local committed = state.quests[quest.id] or 0
 		local delta = if committed >= quest.target then 0 else liveDelta(quest, committed)
 		local progress = math.min(committed + delta, quest.target)
@@ -246,6 +415,176 @@ function ProgressionController:questView(): { QuestView }
 		})
 	end
 	return out
+end
+
+-- ── the ledger ──────────────────────────────────────────────────────────────
+
+--[[ One of today's orders this round has finished and the round end will pay:
+     the quest's id and text, and the XP and Scrip it adds. ]]
+export type PendingOrder = {
+	id: string,
+	text: string,
+	xp: number,
+	scrip: number,
+}
+
+--[[ One rung a live counter has passed this round. `key` is "stat:at", stable
+     for the round, so a screen announces a mark the first time its key shows
+     up and never again. `title` is the RecordConfig title the rung earns, if
+     any (its label is drawn after RecordConfig.EarnedMark). `t` is the
+     os.clock() this client first saw it. Frozen, because the same entry is
+     handed to every caller for the rest of the round. ]]
+export type PendingMark = {
+	key: string,
+	stat: string,
+	at: number,
+	label: string,
+	title: RecordConfig.Title?,
+	t: number,
+}
+
+export type PendingRound = {
+	xp: number,
+	field: number,
+	ordersXp: number,
+	ordersScrip: number,
+	orders: { PendingOrder },
+	levels: number,
+	level: number,
+	into: number,
+	cost: number,
+	scrip: number,
+	marks: { PendingMark },
+	live: { [string]: number },
+}
+
+--[[
+	The rungs this round has carried a live counter past: lifetime as of the
+	last sync, plus this round's row, for RecordConfig.LiveStats only. Rounds,
+	victories and the furthest wave are left to the end, where the wave poster
+	and the LAST LIGHT lockup already own those moments.
+
+	Kept once seen (state.marks), so each mark is one entry with one first-seen
+	time for the rest of the round however often this is asked, and handed out
+	most significant first. Nothing while degraded: that lifetime is a blank
+	row the server never folds, and AT ROUND END would be a promise nothing
+	keeps. Nothing before the first lifetime sync either, which is the only
+	baseline that is not an empty row.
+]]
+local function pendingMarks(): { PendingMark }
+	local out: { PendingMark } = {}
+	if state.degraded or not state.hasLifetime then
+		return out
+	end
+	local reached: { [string]: number } = {}
+	for _, stat in RecordConfig.LiveStats do
+		reached[stat] = ProgressionConfig.statOf(state.lifetime, stat)
+			+ ProgressionConfig.statOf(state.round, stat)
+	end
+	local now = os.clock()
+	for _, crossing in RecordConfig.crossed(state.lifetime, reached) do
+		local key = crossing.stat .. ":" .. tostring(crossing.at)
+		if not state.marks[key] then
+			state.marks[key] = table.freeze({
+				key = key,
+				stat = crossing.stat,
+				at = crossing.at,
+				label = RecordConfig.label(crossing.stat, crossing.at),
+				title = RecordConfig.titleAt(crossing.stat, crossing.at),
+				t = now,
+			})
+		end
+	end
+	for _, mark in state.marks do
+		table.insert(out, mark)
+	end
+	table.sort(out, bySignificance)
+	return out
+end
+
+--[[ This round's own count of each live stat, for a screen that shows the
+     round's share beside a lifetime total (the record view's dim +14). ]]
+local function liveCounts(): { [string]: number }
+	local out: { [string]: number } = {}
+	for _, stat in RecordConfig.LiveStats do
+		out[stat] = ProgressionConfig.statOf(state.round, stat)
+	end
+	return out
+end
+
+--[[
+	What the round in progress will bank when it ends, as far as anything in the
+	middle of it can know. Nil unless isLive(), so a screen that draws it cannot
+	draw last round's figure in a lobby or over the results.
+
+	  field          fieldXp of this client's live row at the current wave
+	  orders         today's orders the round has finished: {id, text, xp,
+	                 scrip}, counted with questView's own arithmetic
+	  ordersXp       their XP;  ordersScrip  their Scrip
+	  xp             field + ordersXp, the pending XP
+	  level, into, cost
+	                 ProgressionConfig.resolve(committed XP + xp): the level the
+	                 round leaves this player on, the XP into it and what it
+	                 costs (0 at MAX LEVEL). Post-round, not the committed bar,
+	                 which is getLevelProgress.
+	  levels         how many levels that is above the committed one
+	  scrip          what those levels pay, plus ordersScrip
+	  marks          pendingMarks
+	  live           liveCounts
+
+	Never pending: Victory, Extraction, Wally and the victory order, none of
+	which the middle of a round can know. Orders are left out entirely once the
+	server clock has passed the synced day, because the round end rolls the day
+	before it pays and the old day's orders are then never paid. With those
+	out, the server pays the final snapshot through the same fieldXp and the
+	same quest test, and counters only grow, so for any player present at the
+	end the award is never below the last figure this returned.
+]]
+function ProgressionController:pendingRound(): PendingRound?
+	if not self:isLive() then
+		return nil
+	end
+	local field = ProgressionConfig.fieldXp(state.round, waveIndex())
+
+	local orders: { PendingOrder } = {}
+	local ordersXp, ordersScrip = 0, 0
+	local serverDay = math.floor(Workspace:GetServerTimeNow() / ProgressionConfig.QuestPeriod)
+	if state.day ~= nil and serverDay == state.day then
+		for _, quest in todaysQuests() do
+			local committed = state.quests[quest.id] or 0
+			if committed < quest.target and committed + liveDelta(quest, committed) >= quest.target then
+				table.insert(orders, { id = quest.id, text = quest.text, xp = quest.xp, scrip = quest.scrip })
+				ordersXp += quest.xp
+				ordersScrip += quest.scrip
+			end
+		end
+	end
+
+	local xp = field + ordersXp
+	--[[ Both ends from state.xp, so the levels counted between them are the ones
+	     this XP crosses even if the Level attribute has moved ahead of the last
+	     sync. ]]
+	local from = ProgressionConfig.resolve(state.xp)
+	local level, into, cost = ProgressionConfig.resolve(state.xp + xp)
+	local scrip = ordersScrip
+	for crossed = from + 1, level do
+		scrip += ProgressionConfig.scripForLevel(crossed)
+	end
+
+	return {
+		xp = xp,
+		field = field,
+		ordersXp = ordersXp,
+		ordersScrip = ordersScrip,
+		orders = orders,
+		levels = math.max(level - from, 0),
+		level = level,
+		into = into,
+		cost = cost,
+		scrip = scrip,
+		marks = pendingMarks(),
+		live = liveCounts(),
+	}
 end
 
 --[[ The next tier and what it costs, or nil once the track is finished. One
@@ -339,6 +678,50 @@ end
 
 -- ── receiving ───────────────────────────────────────────────────────────────
 
+--[[
+	Takes a sync's lifetime row and turns what moved into feats.
+
+	The first row of the session is only a baseline: a join is not an
+	achievement, and a client cannot tell a rung passed a minute ago from one
+	passed last year by looking at one row. Every later row is compared with the
+	last, so whichever sync first carries a round's fold is the one that
+	announces it, normally the one awardRound sends just ahead of the award.
+	A sync without a lifetime row (a server older than this client) changes
+	nothing rather than reading as a row of zeroes.
+]]
+local function takeLifetime(lifetime: any)
+	if typeof(lifetime) ~= "table" then
+		return
+	end
+	local row: { [string]: number } = {}
+	for key in lifetime do
+		if typeof(key) == "string" then
+			row[key] = ProgressionConfig.statOf(lifetime, key)
+		end
+	end
+	if state.hasLifetime then
+		local now = os.clock()
+		for _, crossing in RecordConfig.crossed(state.lifetime, row) do
+			local title = RecordConfig.titleAt(crossing.stat, crossing.at)
+			--[[ Not frozen, unlike a pending mark: takeFeats hands each one over
+			     and keeps no copy, so the caller owns it. ]]
+			table.insert(state.feats, {
+				stat = crossing.stat,
+				at = crossing.at,
+				label = RecordConfig.label(crossing.stat, crossing.at),
+				title = title,
+				t = now,
+			})
+			state.newMark = true
+			if title then
+				state.newTitle = true
+			end
+		end
+	end
+	state.lifetime = table.freeze(row)
+	state.hasLifetime = true
+end
+
 local function onSynced(payload: any)
 	if typeof(payload) ~= "table" then
 		return
@@ -351,6 +734,14 @@ local function onSynced(payload: any)
 	state.cost = tonumber(payload.cost) or ProgressionConfig.xpForLevel(state.level)
 	state.scrip = tonumber(payload.scrip) or state.scrip
 	state.passTier = tonumber(payload.passTier) or state.passTier
+	--[[ Replaced on every sync, with the quest set it names. A sync that does
+	     not say leaves it nil, and nil counts no orders as pending: an order
+	     drawn that the award then leaves out is the one failure the ledger is
+	     built to never have. ]]
+	state.day = if typeof(payload.day) == "number" and payload.day == payload.day
+		then math.floor(payload.day)
+		else nil
+	takeLifetime(payload.lifetime)
 
 	table.clear(state.quests)
 	questOrder = nil
@@ -388,10 +779,19 @@ local function onSynced(payload: any)
 end
 
 --[[ This client's own row out of the broadcast. Everybody else's is ignored:
-     the only thing this table feeds is the live half of a quest number, and that
-     is by definition about this player. ]]
+     the only thing this table feeds is the live half of a quest number and the
+     pending XP, and both are by definition about this player.
+
+     Taken only inside the round window (inRoundWindow), and left alone outside
+     it rather than cleared, so the quest bars hold their live part from the
+     round's end until the award folds it into the committed half. The award
+     clears the row and nothing after it can refill it: every broadcast between
+     then and the next round's first wave is refused here. ]]
 local function onStats(payload: any)
 	if typeof(payload) ~= "table" then
+		return
+	end
+	if not inRoundWindow() then
 		return
 	end
 	local row = payload[player.Name]
@@ -420,6 +820,26 @@ local function readAttributes()
 	state.accent = tostring(Attributes.get(player, PA.Accent, "") or "")
 end
 
+--[[ Forgets the round: its live row and the marks it had passed. Called when a
+     new round starts and when a round's award lands, the two moments the live
+     half stops being anything the committed half does not already hold. ]]
+local function resetRound()
+	table.clear(state.round)
+	table.clear(state.marks)
+end
+
+--[[ Fires `changed` when pendingRound's answer can move without a StatsUpdated
+     to say so: the round went live or stopped being live (a round that ends
+     sends no broadcast), the wave moved under a live round (WaveReached is
+     part of the field XP), or `force`, for a new round wiping the live row. ]]
+local function noteLive(force: boolean)
+	local live = ProgressionController:isLive()
+	if force or live or live ~= state.live then
+		state.live = live
+		ProgressionController.changed:fire()
+	end
+end
+
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 function ProgressionController:init()
@@ -437,11 +857,28 @@ function ProgressionController:init()
 			     quest number is now ALSO in the committed half, and leaving it
 			     here would draw the round twice — a bar that jumps to double on
 			     the results screen and then quietly halves when the next round
-			     resets the stats broadcast. ]]
-			table.clear(state.round)
+			     resets the stats broadcast. onStats refuses every row from here
+			     to the next round's first wave, so nothing puts it back. ]]
+			resetRound()
 		end
 		ProgressionController.awarded:fire(payload)
 		ProgressionController.changed:fire()
+	end)
+
+	--[[ A new round wipes the live row as it starts, as well as at the award: a
+	     player who was owed no award (or whose award never arrived) must not
+	     carry last round's row into this one's quest bars. Prep publishes
+	     WaveIndex 0 before RoundState, so the round is not live again until its
+	     first wave, and that wave's own broadcast refills the row. ]]
+	trove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), function()
+		local starting = Attributes.get(Workspace, GA.RoundState, ROUND.Lobby) == ROUND.Starting
+		if starting then
+			resetRound()
+		end
+		noteLive(starting)
+	end)
+	trove:connect(Workspace:GetAttributeChangedSignal(GA.WaveIndex), function()
+		noteLive(false)
 	end)
 
 	for _, name in { PA.Level, PA.Scrip, PA.Callsign, PA.Accent } do

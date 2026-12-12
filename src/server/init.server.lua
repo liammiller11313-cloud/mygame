@@ -224,9 +224,24 @@ local MODULES = {
 	--[[ After ProfileService, whose redeemed set is what makes a code exclusive. ]]
 	"Economy/CodeService",
 	--[[ After ProfileService, which owns the lifetime totals it publishes, and
-	     after StatsService, whose round snapshot it folds into them. Registered
-	     rather than required by either: this is the only file that knows a
-	     DataStore is involved, and neither of those two should. ]]
+	     before StatsService, whose round snapshot it folds into them; both are
+	     reached through Registry when called, so the order between them is
+	     tidiness. Registered rather than required by either: this is the only
+	     file that knows a DataStore is involved, and neither of those two should.
+
+	     The service record leans on WHEN this folds. This file and
+	     ProgressionService both handle RoundService.roundEnded, and Signal.fire
+	     starts every handler in its own thread, in connection order (this
+	     list), without yielding in between. ProgressionService's awardRound
+	     runs first, up to its flush, an UpdateAsync that yields for any profile
+	     it has just paid; this file's handler then folds the round into
+	     lifetime before its own first yield, inside the same fire. So the
+	     ProgressionSynced that awardRound sends after the flush already carries
+	     the folded lifetime, and the award card can name the marks the round
+	     earned. A degraded profile neither yields there nor is folded here, so
+	     the two still agree. Keep the fold ahead of any yield in this file's
+	     roundEnded handler. If it ever slips, a feat is announced one sync
+	     late, never lost: the client compares lifetime sync to sync. ]]
 	"Economy/LeaderboardService",
 	--[[ After ProfileService, whose ability set and slot list it reads and writes,
 	     and after ProgressionService for tidiness rather than need. Abilities are
