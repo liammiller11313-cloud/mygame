@@ -1,0 +1,104 @@
+--[[
+	BuildHelicopter — paste into the Roblox Studio COMMAND BAR and press Enter.
+
+	Builds the game's default rescue helicopter (src/server/Assets/
+	HelicopterModel.lua) into the Workspace, standing on the ground about 45
+	studs in front of your camera with its open door turned toward you. It is
+	selected when it appears, so F frames it.
+
+	── MAKING IT YOURS ─────────────────────────────────────────────────────────
+	Edit the copy however you like, then drag it into ReplicatedStorage >
+	Assets > Objectives and name it Helicopter, exactly. A model there always
+	wins over the built-in one.
+
+	Keep these names, because the cutscene looks for them:
+	    Base          the invisible plate under the skids (keep it at the bottom)
+	    Main Rotor    a Model; it spins about its own pivot's up axis
+	    Tail Rotor    a Model; it spins about its own pivot's up axis, which
+	                  points across the tail
+	    Searchlight   the lens under the nose, with the SpotLight inside it
+	    Door          the invisible plate outside the open door
+	    Cabin         the invisible box the rescued ride in
+	The nose must point down the model's -Z (its front), as this one does.
+
+	Set LIT = true below and run it again to see the searchlight on and the
+	rotor blur showing. The cutscene does the flying; this is only the look.
+]]
+
+local LIT = false
+
+local ServerScriptService = game:GetService("ServerScriptService")
+local ServerStorage = game:GetService("ServerStorage")
+local Selection = game:GetService("Selection")
+
+local server = ServerScriptService:FindFirstChild("Server")
+local assets = server and server:FindFirstChild("Assets")
+local source = assets and assets:FindFirstChild("HelicopterModel")
+if not (source and source:IsA("ModuleScript")) then
+	warn(
+		"[BuildHelicopter] ServerScriptService.Server.Assets.HelicopterModel is missing. Is Rojo connected and synced?"
+	)
+	return
+end
+
+--[[ The command bar caches require() for the whole Studio session, so a fresh
+     clone is required instead, then destroyed. ]]
+local copy = source:Clone()
+copy.Parent = ServerStorage
+local ok, HelicopterModel = pcall(require, copy)
+copy:Destroy()
+if not ok then
+	warn("[BuildHelicopter] HelicopterModel failed to load: " .. tostring(HelicopterModel))
+	return
+end
+
+local model = HelicopterModel.build()
+
+local camera = workspace.CurrentCamera
+local look = camera.CFrame.LookVector
+local flat = Vector3.new(look.X, 0, look.Z)
+if flat.Magnitude < 0.01 then
+	flat = Vector3.new(0, 0, -1)
+end
+flat = flat.Unit
+local probe = camera.CFrame.Position + flat * 45
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+params.FilterDescendantsInstances = { model }
+local hit = workspace:Raycast(probe + Vector3.new(0, 200, 0), Vector3.new(0, -1000, 0), params)
+local ground = if hit then hit.Position else Vector3.new(probe.X, 0, probe.Z)
+
+--[[ The open door is on the model's -X side. Turning -X toward the camera,
+     then 35 degrees on, shows the door and the nose together. ]]
+local yaw = math.atan2(-flat.Z, flat.X) + math.rad(35)
+model:PivotTo(CFrame.new(ground) * CFrame.Angles(0, yaw, 0))
+
+if LIT then
+	local lens = model:FindFirstChild("Searchlight", true)
+	if lens then
+		for _, light in lens:GetChildren() do
+			if light:IsA("Light") then
+				light.Enabled = true
+			end
+		end
+		if lens:IsA("BasePart") then
+			lens.Material = Enum.Material.Neon
+		end
+	end
+	local blur = model:FindFirstChild("Rotor Blur", true)
+	if blur and blur:IsA("BasePart") then
+		blur.Transparency = 0.8
+	end
+end
+
+model.Parent = workspace
+Selection:Set({ model })
+print(
+	string.format(
+		"[BuildHelicopter] Built the helicopter at %.0f, %.0f, %.0f. Press F to frame it. To make it the game's, "
+			.. "edit it, then move it into ReplicatedStorage > Assets > Objectives and name it Helicopter.",
+		ground.X,
+		ground.Y,
+		ground.Z
+	)
+)
