@@ -1343,7 +1343,8 @@ _weapons = {
 }
 if _weapons:
     _fire_block = _ac[_ac.index("AudioConfig.WeaponFire"):_ac.index("AudioConfig.WeaponReload")]
-    _fire = set(re.findall(r"\[Enums\.Weapon\.(\w+)\] = sound", _fire_block))
+    # sound(...) or varied({...}): a gun with several recordings is still a row.
+    _fire = set(re.findall(r"\[Enums\.Weapon\.(\w+)\] = (?:sound|varied)\(", _fire_block))
     _ammo = set(re.findall(r"\[Enums\.Weapon\.(\w+)\] = \{ casing", _mc))
     _shop = set(re.findall(r"id = Enums\.Weapon\.(\w+),", _ec))
     _pose_block = _vm[_vm.index("local CLASS_POSE"):_vm.index("local WEAPON_POSE")]

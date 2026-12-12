@@ -37,6 +37,12 @@ export type SoundDefinition = {
 	rollOffMax: number,
 	looped: boolean,
 	priority: number, -- higher survives when the voice budget is exhausted
+	--[[ A sample longer than its moment: play `length` seconds of it, the last
+	     `fadeOut` of them fading to nothing, then stop. See `trimmed` below.
+	     Honoured by AudioService's play paths (the server); UiSound, which
+	     keeps one rewound Sound per asset, ignores them. ]]
+	length: number?,
+	fadeOut: number?,
 }
 
 local function sound(
@@ -75,6 +81,16 @@ local function varied(
 	return definition
 end
 
+--[[ Cuts a long sample down to the part that is the cue. An air-raid siren
+     is half a minute of recording and a wave start is a few seconds of it;
+     left whole, it would run into the fight and then be chopped mid-wail
+     when its Debris lifetime ran out. ]]
+local function trimmed(definition: SoundDefinition, length: number, fadeOut: number): SoundDefinition
+	definition.length = length
+	definition.fadeOut = fadeOut
+	return definition
+end
+
 -- ── Source ids ───────────────────────────────────────────────────────────────
 -- Named so the mapping below reads as intent rather than as digits.
 local ID = table.freeze({
@@ -95,6 +111,16 @@ local ID = table.freeze({
 	     is ever added, that entry needs splitting rather than sharing. ]]
 	ShotgunShell = "rbxassetid://799917192",
 	SmgFire = "rbxassetid://97897507846837",
+	--[[ The UMP-45's own two. It keeps SmgFire as its third, under the other
+	     SMGs' pitch bands, so the starting gun is three recordings rather than
+	     one sample shared four ways. ]]
+	UmpShot2 = "rbxassetid://138440041610306",
+	UmpShot3 = "rbxassetid://85108739054935",
+	--[[ An explosion is two recordings played together: the BLAST is the hard,
+	     close crack, the BOOM the low body and debris tail that carries across
+	     the map. See AudioConfig.Explosion. ]]
+	ExplosionBlast = "rbxassetid://138533090376585",
+	ExplosionBoom = "rbxassetid://139810215781954",
 	--[[ Two halves of one weapon, because the flamethrower is the only thing in
 	     the game that makes a CONTINUOUS noise. The burst is per shot the way
 	     every other gun's is; the loop is a sustained bed under it that starts
@@ -150,9 +176,23 @@ local ID = table.freeze({
 	BodyShot2 = "rbxassetid://91154136355795",
 	BodyShot3 = "rbxassetid://132778245632023",
 
+	--[[ The horde's voice: four groans, three snarls, four deaths. A horde is
+	     the one place a single sample is heard dozens of times a minute, so
+	     every Common cue is a set. The first groan was the old single idle;
+	     the Boomer still borrows it, pitched well down. ]]
 	ZombieGroan = "rbxassetid://127809799844346",
+	ZombieGroan2 = "rbxassetid://109819443674858",
+	ZombieGroan3 = "rbxassetid://113713954334350",
+	ZombieGroan4 = "rbxassetid://106129958887908",
+	ZombieSnarl1 = "rbxassetid://121066883602737",
+	ZombieSnarl2 = "rbxassetid://130156156621885",
+	ZombieSnarl3 = "rbxassetid://129294628821291",
+	ZombieDeath1 = "rbxassetid://84892469442735",
+	ZombieDeath2 = "rbxassetid://118138153239742",
+	ZombieDeath3 = "rbxassetid://99859807184160",
+	ZombieDeath4 = "rbxassetid://79157036204206",
+	SpitterDeath = "rbxassetid://132903139071556",
 	ZombieHorde = "rbxassetid://99818660648586",
-	ZombieGrowl = "rbxassetid://133090070543313",
 	CreatureGrowl = "rbxassetid://71812773864351",
 	InsaneLaugh = "rbxassetid://83409194562601",
 	MonsterBellow = "rbxassetid://105926319962443",
@@ -187,6 +227,11 @@ local ID = table.freeze({
 	ImpactGlass = "rbxassetid://124695435769496",
 	ImpactWater = "rbxassetid://126105529228330",
 	ImpactDirt = "rbxassetid://9114109952",
+	--[[ A body landing. Three, because nearly every kill ends in one; it was
+	     the dirt impact above pitched down, which read as a sack of gravel. ]]
+	BodyFall1 = "rbxassetid://112444846023457",
+	BodyFall2 = "rbxassetid://9113480915",
+	BodyFall3 = "rbxassetid://80915031705558",
 
 	--[[ Melee. One swing per weapon rather than one shared whoosh pitched five
 	     ways, which is what these replaced — an axe and a knife cutting air are
@@ -216,6 +261,15 @@ local ID = table.freeze({
 	     see AudioConfig.Event, which is where to put real ids when there are
 	     any. ]]
 	EventSiren = "rbxassetid://121756878891042",
+	--[[ The wave starting. A long recording, so UI.WaveSiren plays the head of
+	     it and fades; it goes out WITH the horde's roar (UI.WaveIncoming), not
+	     instead of it. ]]
+	AirRaidSiren = "rbxassetid://9113073742",
+	--[[ A boss arriving on its card: one low braam, the cue the gate sample
+	     pitched to the floor had been standing in for. ]]
+	BossBraam = "rbxassetid://18990043450",
+	--[[ Wally's tune. About thirty seconds, looped where he sits or rides. ]]
+	MusicBox = "rbxassetid://9043210085",
 
 	--[[ Footsteps. Two ids, because a walk and a run are different sounds rather
 	     than the same sound played faster — see AudioConfig.Footstep. ]]
@@ -224,6 +278,9 @@ local ID = table.freeze({
 
 	HorrorAmbience = "rbxassetid://118673335791387",
 	ActionDrums = "rbxassetid://1837842521",
+	--[[ The build-up's own track. It used to be ActionDrums turned down, so the
+	     last seconds of a breather were the horde music arriving early. ]]
+	BuildupPulse = "rbxassetid://1837834717",
 	BossBattle = "rbxassetid://132347366936691",
 	CreepyStrings = "rbxassetid://9041756897",
 	FailureSting = "rbxassetid://131207736624108",
@@ -307,7 +364,10 @@ AudioConfig.WeaponFire = {
 	[Enums.Weapon.PPSh41] = sound(ID.SmgFire, 0.58, 1.04, 1.14, 340, 4),
 	[Enums.Weapon.KrissVector] = sound(ID.SmgFire, 0.6, 1.0, 1.1, 330, 4),
 	[Enums.Weapon.MP7A1] = sound(ID.SmgFire, 0.55, 1.08, 1.18, 310, 4),
-	[Enums.Weapon.UMP45] = sound(ID.SmgFire, 0.68, 0.9, 0.99, 380, 4),
+	--[[ The starting gun, so the most-heard gun in the game: three recordings.
+	     The band sits just under the Vector's (1.0-1.1), which shares SmgFire,
+	     so the one sample they have in common still reads as two guns. ]]
+	[Enums.Weapon.UMP45] = varied({ ID.SmgFire, ID.UmpShot2, ID.UmpShot3 }, 0.68, 0.93, 1.0, 380, 4),
 	[Enums.Weapon.AKS74U] = sound(ID.AkShot, 0.78, 1.04, 1.12, 420, 4),
 
 	-- Rifles: the AR family off one sample, the Kalashnikovs off another.
@@ -790,14 +850,13 @@ AudioConfig.Walrus = {
 	Wally the Night-Light. See WallyService.
 
 	MusicBox is the tune he plays: a LOOP on whatever he is sitting on or whoever
-	is carrying him, and how a team finds him by ear. It has no id yet (there is
-	no music box among this game's uploads), so until one is uploaded he plays
-	Chime instead — a soft one-shot every few seconds, from the same place, built
-	from an existing asset. Set MusicBox.id and the chime stops by itself.
+	is carrying him, and how a team finds him by ear. WallyService plays Chime
+	instead — a soft one-shot every few seconds from the same place — only while
+	MusicBox has no id, so clearing the id brings the chime back.
 ]]
 AudioConfig.Wally = {
 	MusicBox = {
-		id = EMPTY,
+		id = ID.MusicBox,
 		ids = nil,
 		volume = 0.4,
 		pitchMin = 1,
@@ -819,11 +878,25 @@ AudioConfig.Wally = {
 	Smashed = sound(ID.ImpactGlass, 0.95, 0.78, 0.86, 200, 6),
 } :: { [string]: SoundDefinition }
 
+--[[
+	An explosion: pipe bombs, both RPG-7s (ProjectileService) and every shell
+	of the airstrike (Airstrike). Two layers fired together at the blast, not a
+	choice between them. The BLAST is the close, hard crack and rolls off
+	sooner; the BOOM is the low body and the debris that tells somebody across
+	the map that it happened. Each is its own recording, so the bands sit
+	either side of 1.0 rather than dragging a shotgun an octave down, which is
+	what every explosion was before these.
+]]
+AudioConfig.Explosion = {
+	Blast = sound(ID.ExplosionBlast, 0.9, 0.95, 1.05, 500, 9),
+	Boom = sound(ID.ExplosionBoom, 1.0, 0.95, 1.05, 900, 9),
+} :: { [string]: SoundDefinition }
+
 AudioConfig.Gore = {
 	Dismember = varied({ ID.BodyShot2, ID.BodyShot3 }, 0.95, 0.66, 0.76, 170, 6),
 	Gib = varied({ ID.BodyShot1, ID.BodyShot3 }, 1.0, 0.55, 0.65, 210, 7),
 	Decapitate = sound(ID.Headshot, 0.95, 0.7, 0.8, 180, 6),
-	BodyFall = sound(ID.ImpactDirt, 0.55, 0.7, 0.82, 95, 2),
+	BodyFall = varied({ ID.BodyFall1, ID.BodyFall2, ID.BodyFall3 }, 0.55, 0.94, 1.06, 95, 2),
 	Squelch = varied({ ID.BodyShot1, ID.BodyShot2 }, 0.4, 0.8, 1.0, 60, 1),
 } :: { [string]: SoundDefinition }
 
@@ -835,10 +908,28 @@ AudioConfig.Gore = {
 	gets dropped in favour of a common's groan.
 ]]
 AudioConfig.Infected = {
-	CommonIdle = sound(ID.ZombieGroan, 0.35, 0.82, 1.18, 90, 1),
+	--[[ Sets, not samples, and the bands narrowed to match. The wide windows
+	     (0.82-1.18 on the groan) were one recording stretched to fake a crowd;
+	     with four groans that much shift only smears them. The death was the
+	     snarl pitched down. ]]
+	CommonIdle = varied(
+		{ ID.ZombieGroan, ID.ZombieGroan2, ID.ZombieGroan3, ID.ZombieGroan4 },
+		0.35,
+		0.9,
+		1.1,
+		90,
+		1
+	),
 	CommonAlert = sound(ID.ZombieHorde, 0.65, 0.92, 1.08, 220, 4),
-	CommonAttack = sound(ID.ZombieGrowl, 0.55, 0.85, 1.15, 90, 3),
-	CommonDeath = sound(ID.ZombieGrowl, 0.5, 0.68, 0.84, 110, 2),
+	CommonAttack = varied({ ID.ZombieSnarl1, ID.ZombieSnarl2, ID.ZombieSnarl3 }, 0.55, 0.92, 1.08, 90, 3),
+	CommonDeath = varied(
+		{ ID.ZombieDeath1, ID.ZombieDeath2, ID.ZombieDeath3, ID.ZombieDeath4 },
+		0.5,
+		0.94,
+		1.06,
+		110,
+		2
+	),
 
 	HunterIdle = sound(ID.CreatureGrowl, 0.75, 0.97, 1.03, 320, 6),
 	HunterPounce = sound(ID.CreatureGrowl, 0.9, 1.18, 1.26, 340, 7),
@@ -888,6 +979,10 @@ AudioConfig.Infected = {
 
 	SpitterIdle = sound(ID.CreatureGrowl, 0.7, 1.24, 1.34, 320, 6),
 	SpitterSpit = sound(ID.CreatureGrowl, 0.9, 1.36, 1.48, 380, 7),
+	--[[ Its own death, from Spitter.onDeath: a special's death is the module's
+	     to voice, and CommonDeath is never played for one. Carries like its
+	     idle, because "the Spitter is down" is news for the whole team. ]]
+	SpitterDeath = sound(ID.SpitterDeath, 0.8, 0.97, 1.03, 300, 6),
 
 	WitchCry = sound(ID.WomanCrying, 0.8, 0.99, 1.01, 460, 7),
 	WitchSummon = sound(ID.ZombieHorde, 0.95, 0.86, 0.94, 520, 8),
@@ -974,6 +1069,11 @@ AudioConfig.UI = {
 	PromptAppear = sound(ID.PromptAppear, 0.28, 1.0, 1.0, 30, 1),
 	ObjectiveChange = sound(ID.ObjectiveChange, 0.55, 1.0, 1.0, 30, 4),
 	WaveIncoming = sound(ID.ZombieHorde, 0.55, 0.88, 0.94, 30, 6),
+	--[[ An air-raid siren under the roar, from the same moment (RoundService
+	     plays both). Seven seconds of a half-minute recording, the last two
+	     fading: the wind-up is the cue, and the fight is louder than the rest.
+	     To use a different stretch, change the 7 and the 2 here. ]]
+	WaveSiren = trimmed(sound(ID.AirRaidSiren, 0.45, 1.0, 1.0, 30, 6), 7, 2),
 	WaveCleared = sound(ID.WaveClearedSting, 0.7, 1.0, 1.0, 30, 6),
 	Hitmarker = sound(ID.HitmarkerTick, 0.3, 0.97, 1.05, 20, 2),
 	HeadshotMarker = sound(ID.HeadshotTick, 0.38, 0.99, 1.03, 20, 3),
@@ -1057,10 +1157,10 @@ AudioConfig.UI = {
 	     and the metal impacts (0.88 and up); the 0.66-0.72 band first proposed
 	     for it sat inside the first of those. ]]
 	BossBarCrack = sound(ID.ImpactMetal, 0.5, 0.76, 0.82, 20, 3),
-	--[[ A boss arriving on its card. The gate sample pitched right down, standing
-	     in for a low braam, and the first row in this block worth replacing.
-	     Never BossKillMarker: arriving and dying must not sound alike. ]]
-	BossArrive = sound(ID.GateOpen, 0.6, 0.55, 0.60, 30, 6),
+	--[[ A boss arriving on its card: a low braam of its own, at its own pitch
+	     now that it is no longer the gate sample dragged down to sound like
+	     one. Never BossKillMarker: arriving and dying must not sound alike. ]]
+	BossArrive = sound(ID.BossBraam, 0.6, 0.98, 1.02, 30, 6),
 	--[[ Two radio pips for a teammate going down. Below the radio chatter
 	     (0.9-1.0) and the objective cue (1.0) that share the sample. ]]
 	TeammateDown = sound(ID.ObjectiveChange, 0.45, 0.78, 0.82, 30, 4),
@@ -1093,7 +1193,7 @@ AudioConfig.Music = {
 		loopCrossfade = 2.5,
 	},
 	Buildup = {
-		id = ID.ActionDrums,
+		id = ID.BuildupPulse,
 		volume = 0.3,
 		fadeIn = 1.5,
 		fadeOut = 2.0,

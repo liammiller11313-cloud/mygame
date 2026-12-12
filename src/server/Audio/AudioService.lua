@@ -55,6 +55,7 @@ local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -98,6 +99,7 @@ local CATEGORIES = {
 	"WeaponLunge",
 	"Impact",
 	"MeleeImpact",
+	"Explosion",
 	"Gore",
 	"Infected",
 	"Survivor",
@@ -237,6 +239,7 @@ function AudioService:playAt(
 	sound.Parent = holder
 	holder.Parent = parent or Workspace
 	sound:Play()
+	self:_scheduleCut(sound, definition)
 
 	if not sound.Looped then
 		Debris:AddItem(holder, DEBRIS_LIFETIME)
@@ -271,6 +274,7 @@ function AudioService:playOn(definition: SoundDefinition, part: BasePart, exclud
 	local sound = self:_buildSound(definition)
 	sound.Parent = part
 	sound:Play()
+	self:_scheduleCut(sound, definition)
 
 	if not sound.Looped then
 		Debris:AddItem(sound, DEBRIS_LIFETIME)
@@ -355,6 +359,7 @@ function AudioService:_playExcluding(definition: SoundDefinition, position: Vect
 		sound.Parent = holder
 		holder.Parent = playerGui
 		sound:Play()
+		self:_scheduleCut(sound, definition)
 		table.insert(holders, holder)
 		if not sound.Looped then
 			Debris:AddItem(holder, DEBRIS_LIFETIME)
@@ -409,6 +414,7 @@ function AudioService:playForPlayer(player: Player, definition: SoundDefinition)
 	local sound = self:_buildSound(definition)
 	sound.Parent = playerGui
 	sound:Play()
+	self:_scheduleCut(sound, definition)
 
 	if not sound.Looped then
 		Debris:AddItem(sound, DEBRIS_LIFETIME)
@@ -607,6 +613,46 @@ function AudioService:_buildSound(definition: SoundDefinition, id: string?, pitc
 	sound.RollOffMaxDistance = definition.rollOffMax or 200
 	sound.PlayOnRemove = false
 	return sound
+end
+
+--[[
+	A trimmed definition (AudioConfig's `trimmed`): the sound plays `length`
+	seconds of its sample, fades over the last `fadeOut` of them, and is then
+	stopped and destroyed. Counted in the sample's own seconds, so the wait is
+	divided by the pitch it was given. Untrimmed sounds are not touched.
+
+	The fade is a Volume tween here on the server, replicated like every other
+	property of these instances. A sound already gone by then (stopAll, or a
+	holder destroyed with its part) is left alone.
+]]
+function AudioService:_scheduleCut(sound: Sound, definition: SoundDefinition)
+	local length = definition.length
+	if typeof(length) ~= "number" or length <= 0 then
+		return
+	end
+	local fade = math.clamp(definition.fadeOut or 0, 0, length)
+	local speed = math.max(sound.PlaybackSpeed, 0.01)
+	task.delay((length - fade) / speed, function()
+		if not sound.Parent then
+			return
+		end
+		if fade > 0 then
+			--[[ Quad Out: most of the drop comes first and the tail is long,
+			     which is how a fade sounds even rather than holding and then
+			     falling off a cliff at the end. ]]
+			local tween = TweenService:Create(
+				sound,
+				TweenInfo.new(fade / speed, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Volume = 0 }
+			)
+			tween:Play()
+			tween.Completed:Wait()
+		end
+		if sound.Parent then
+			sound:Stop()
+			sound:Destroy()
+		end
+	end)
 end
 
 function AudioService:_track(

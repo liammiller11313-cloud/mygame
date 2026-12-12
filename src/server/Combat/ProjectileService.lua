@@ -337,11 +337,10 @@ end
 local EPSILON = 1e-4
 
 --[[
-	The bank has no explosion, no glass-shatter and no beep sample yet. Rather
-	than stay silent, each of these borrows the closest thing in AudioConfig.Id
-	and re-shapes it: a shotgun blast dropped more than an octave reads as an
-	explosion, and the impact-glass sample is already exactly a bottle breaking.
-	When real samples are uploaded, only the ids here change.
+	The explosion is AudioConfig.Explosion's two layers. The beep has no sample
+	of its own yet, so it borrows the closest thing in AudioConfig.Id and
+	re-shapes it; the impact-glass sample is already exactly a bottle breaking.
+	When a beep is uploaded, only its id here changes.
 ]]
 local function localSound(
 	id: string,
@@ -365,7 +364,8 @@ local function localSound(
 end
 
 local SOUND = table.freeze({
-	Explosion = localSound(AudioConfig.Id.ShotgunBlast, 1.0, 0.42, 0.5, 900, 9),
+	Explosion = AudioConfig.Explosion.Blast,
+	ExplosionBoom = AudioConfig.Explosion.Boom,
 	Beep = localSound(AudioConfig.Id.PromptAppear, 0.55, 1.5, 1.55, 150, 5),
 	Shatter = AudioConfig.Impact.Glass,
 	HordeCall = AudioConfig.Infected.CommonAlert,
@@ -1537,7 +1537,9 @@ function ProjectileService:detonate(
 	end
 
 	self:_blastEffect(position)
+	-- Both layers, together: the crack and the boom are one explosion.
 	playAt(SOUND.Explosion, position)
+	playAt(SOUND.ExplosionBoom, position)
 
 	--[[ Scaled per player rather than fired in range: a blast twenty studs away
 	     and one eighty studs away are different events, and a flat shake for

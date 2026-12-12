@@ -682,7 +682,9 @@ function RoundService:_enterWave(entry)
 	self.phaseChanged:fire(false, entry.index)
 
 	broadcastDirectorEvent(DIRECTOR_EVENT.HordeIncoming, { waveIndex = entry.index })
+	-- The roar and the air-raid siren, together: one wave starting.
 	playUi(AudioConfig.UI.WaveIncoming)
+	playUi(AudioConfig.UI.WaveSiren)
 
 	setObjective(string.format("Wave %d of %d — %s", entry.index, GameModeConfig.getWaveCount(), wave.name))
 	say("", wave.announcement, SAY_ANNOUNCE)

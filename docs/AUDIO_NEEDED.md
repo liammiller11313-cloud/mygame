@@ -1,9 +1,17 @@
 # Sound & Music Brief — Fading Light
 
-**Most of this bank is filled in now.** Sixty-eight ids in
-`src/shared/Config/AudioConfig.lua` are real; a handful of rows are still `""`
-and a few more are stand-ins wearing the wrong sample. This document is the list
-of what is still wanted, not a brief for an empty bank.
+**Most of this bank is filled in now.** 105 named ids in
+`src/shared/Config/AudioConfig.lua` are real; one row that plays is still `""`
+(the rain loop) and many more are stand-ins wearing another cue's sample. This document is
+the list of what is still wanted, not a brief for an empty bank.
+
+**Filled from your own uploads:** the Common infected's death (four), idle groan
+(four) and attack snarl (three); the Spitter's death; the body fall (three); the
+explosion (`AudioConfig.Explosion`: a blast and a boom played together, for pipe
+bombs, both RPG-7s and the airstrike); the UMP-45 (three); an air-raid siren at
+wave start (`UI.WaveSiren`, the first 7 s of a long recording, under the roar);
+the boss arrival braam; the build-up track; and Wally's music box. Rows marked
+**filled** below are those.
 
 An empty row is silent on purpose and warns once at startup, then stays quiet.
 
@@ -38,7 +46,7 @@ By an enormous margin the sound you hear most. Each of your guns gets its own.
 | **PPSh-41** | Frantic, tinny, high-cyclic. A sewing machine. 71 rounds of it. |
 | **Kriss Vector** | Very fast, flat, almost no low end. Reads as a blur rather than individual shots. |
 | **MP7A1** | Light, papery, high-pitched. Small caliber energy. |
-| **UMP-45** | Slower, meatier, thumpier than the other SMGs. You should hear the .45. |
+| **UMP-45** | **Filled** (three recordings, one shared with the other SMGs). Slower, meatier, thumpier than the other SMGs. You should hear the .45. |
 | **AKS-74U** | Sharp bark with a distinctive metallic ring. Louder than it should be for its size. |
 | **AKM** | Deep, heavy, throaty. The most *aggressive* sounding gun in the set. |
 | **AK-12** | Tighter, cleaner, more modern than the AKM. Same family, less snarl. |
@@ -66,7 +74,7 @@ Only two sounds, and they carry an enormous amount of weight:
 - **Dismember** — a wet tearing rip. Fabric and meat.
 - **Gib** — a burst. Heavier, lower, with debris scatter in the tail.
 - **Decapitate** — a clean sharp *shk* plus a wet aftermath.
-- **Body fall** — a limp, boneless flop. No impact "thud" — bodies aren't rocks.
+- **Body fall** — **filled** (three). A limp, boneless flop. No impact "thud" — bodies aren't rocks.
 
 ---
 
@@ -108,7 +116,8 @@ is open, and the whole fight is unreadable without them.
 | **Metallic step** | Slower and heavier than the Tank's, with servo and metal in it. This is how you hear one coming through a wall. |
 
 ### Common infected
-`Idle`, `Alert`, `Attack`, `Death` — **get many variants of each.** These play
+`Idle`, `Alert`, `Attack`, `Death` — **get many variants of each.** Idle (four),
+Attack (three) and Death (four) are **filled**; Alert is still one recording. These play
 forty times a minute. Idle should be a low background murmur of groaning; Alert is
 the moment a crowd notices you and turns, and it should be a genuine *chorus*, not
 one voice.
@@ -139,15 +148,16 @@ are a surprisingly large share of why shooting feels good.
 **Wally the Night-Light:** `AudioConfig.Wally.MusicBox` — a short, tinny
 music-box tune that **loops cleanly** (8–15 s). It plays from Wally wherever he
 is, on the floor or in a survivor's hands, and it is how a team finds him by ear,
-so it should be quiet but unmistakable at 30–60 studs. Until it has an id he
-plays a soft chime (`AudioConfig.Wally.Chime`) every few seconds instead.
+so it should be quiet but unmistakable at 30–60 studs. **Filled**, so the
+stand-in chime (`AudioConfig.Wally.Chime`) no longer plays; clear the id and it
+comes back.
 
 ---
 
-## UI motion pass — thirteen stand-ins
+## UI motion pass — twelve stand-ins (BossArrive is filled)
 
 The interface learned to move (see `docs/UI_MOTION.md`), and its new moments have
-cues. None of the thirteen is its own recording yet: each one **borrows a sample
+cues. BossArrive now has its own braam; the other twelve **borrow a sample
 the bank already has**, pitched onto a band no other cue on that sample uses, so
 they all play today and none of them is right. They live at the bottom of
 `AudioConfig.UI`, under "THE MOTION PASS: STAND-INS".
@@ -159,7 +169,7 @@ row has its own recording, its pitch band can go back to a natural few percent.
 
 | Cue | Plays when | Stand-in today | What it should be |
 |---|---|---|---|
-| **BossArrive** — **do this one first** | A boss's name card lands | The gate opening, pitched far down | A low **braam**: one deep, dark brass-and-sub hit with a short tail. Today it is a gate sample slowed to 0.55 and sounds exactly like that. Must never resemble the boss-kill sting. |
+| **BossArrive** — **filled** | A boss's name card lands | Its own braam now (it was the gate opening, pitched far down) | A low **braam**: one deep, dark brass-and-sub hit with a short tail. Today it is a gate sample slowed to 0.55 and sounds exactly like that. Must never resemble the boss-kill sting. |
 | **TubeStrike** | Anything switching on: the wave pips, the boss bar, LIGHT on the title and in the finale, the finale's row of pips re-striking (climbing its band as it runs), the results light, the winning map | The generator panel press, pitched up | A **fluorescent tube's starter tick** — the dry electrical tick of a tube trying to catch. Under 0.1 s, no ring. |
 | **Stamp** | CLEARED, NO ONE DOWN, the results badges, LEVEL, OWNED, a boss card's ×2 | A wood impact, pitched down | A **rubber stamp** hitting paper on a desk: a soft, flat thud. |
 | **Slam** | The results outcome word, FADING on the title, the lobby reaching zero | The kill thump, pitched far down | A **poster slammed** flat onto a wall or a table: big, flat, papery. No metal, no reverb. |
@@ -188,7 +198,7 @@ will sound wrong every time it fades up mid-round.
 | Cue | When | Character |
 |---|---|---|
 | **Ambient** | During a breather | Barely music. Sparse drones, distant sirens, wind. Texture that makes the silence uncomfortable. |
-| **Buildup** | Last 8s of a breather | A pulse enters. Low, insistent, accelerating. Something is coming and everyone knows it. |
+| **Buildup** — **filled** | Last 8s of a breather | A pulse enters. Low, insistent, accelerating. Something is coming and everyone knows it. |
 | **Horde** | Wave active | Full percussion-led drive. Relentless rather than melodic — this plays for two minutes at a time and a tune would wear out. |
 | **Tank theme** | Tank alive | The big one. Heavy, brass-and-drums, unmistakable. Everything else ducks under it automatically. |
 | **Witch theme** | Near the Witch | Strings, detuned, wrong-sounding. Quiet. It should make players uneasy rather than aggressive. |

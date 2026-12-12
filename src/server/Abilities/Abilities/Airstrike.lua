@@ -84,6 +84,15 @@ local function detonate(shot: Pending)
 		position = at,
 		radius = shot.radius,
 	})
+
+	--[[ Heard, as well as seen. Every shell drew its blast and made no sound
+	     at all, so three thousand dollars' worth of strike landed in silence.
+	     The same two layers a pipe bomb plays, from each crater. ]]
+	local audio: any = Registry.find("AudioService")
+	if audio and typeof(audio.play) == "function" then
+		audio:play("Explosion", "Blast", at)
+		audio:play("Explosion", "Boom", at)
+	end
 end
 
 function Airstrike.activate(context: any): boolean

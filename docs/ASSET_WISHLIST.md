@@ -34,21 +34,21 @@ The code is ready for every asset on this list. Today each one falls back to a g
 
 Ranked by impact, then by effort. Sounds rank high because they play constantly and each one is a quick swap. The model, render, animation and level jobs are numbers 2, 3, 9, 10, 11 and 12.
 
-1. **The Common infected's voice.** A real death sound for `AudioConfig.Infected.CommonDeath` (src/shared/Config/AudioConfig.lua:841), plus 4–6 variants for `CommonIdle` (:838) and 3–5 for `CommonAttack` (:840).
+1. **Done.** ~~**The Common infected's voice.**~~ Four deaths, four groans and three snarls are in. A real death sound for `AudioConfig.Infected.CommonDeath`, plus 4–6 variants for `CommonIdle` and 3–5 for `CommonAttack`.
    - Why: Commons die hundreds of times a round, and every death is the attack snarl slowed down. Impact 5 · effort S · docs/AUDIO_NEEDED.md (Common infected).
 2. **An R6 zombie attack swing, 2–3 variants (check first).** Send Claude the ids for `attack` in `ZOMBIE_R6` (src/shared/Config/AnimationConfig.lua:112-128), or write them into `Assets/Infected/Common/<variant>/FL_Animations/attack` with `studio-scripts/AddClips.lua`. Its `CLIPS` template has no `attack` line, so add `attack = <id>,`; set `OVERWRITE = true` to replace a clip a rig already has.
    - Why: a Common with no attack clip swings a code-driven arm flap, and any attack clip switches it off (src/server/Infected/InfectedBrain.lua:1496-1503). Some of your rigs may already carry one, because a stock Animate script's `toolslash` counts as an attack, and a config clip only fills a role the rig left empty. Check with `studio-scripts/WhichClips.lua` or the boot line `(N other rig(s) use theirs)`. Impact 5 · M · docs/ARCHITECTURE.md (Infected animation).
 3. **The experience icon.** One 512 × 512 square image, uploaded on the Creator Dashboard (not in Studio).
    - Why: it is the first picture every new player sees, before the game draws anything. Skip it if you already made a real one. Impact 5 · M · look: docs/LOOK.md.
-4. **A body-fall sound.** `AudioConfig.Gore.BodyFall` (AudioConfig.lua:826), 3–4 variants.
+4. **Done.** ~~**A body-fall sound.**~~ Three recordings. `AudioConfig.Gore.BodyFall`, 3–4 variants.
    - Why: it plays on nearly every kill, and today it is the dirt bullet-impact pitched down. Impact 4 · S · docs/AUDIO_NEEDED.md (Gore).
-5. **A real explosion.** One sound for `SOUND.Explosion` at src/server/Combat/ProjectileService.lua:368. Send Claude the id; it is a one-line change.
+5. **Done.** ~~**A real explosion.**~~ `AudioConfig.Explosion` plays a blast and a boom together, for pipe bombs, both RPG-7s and every airstrike shell.
    - Why: every pipe bomb, RPG-7 and Walrus Spec blast is the shotgun sample pitched down about an octave. Impact 4 · S · no doc lists it; spec under Sound below.
-6. **Voices for four specials.** `AudioConfig.Infected.TongueIdle`, `TongueGrab`, `TongueDrag`, `TongueBurst`, `BoomerIdle`, `BoomerBurst`, `HunterPounce`, `HunterClaw`, `SpitterIdle`, `SpitterSpit` (AudioConfig.lua:844-890).
+6. **Voices for four specials.** `AudioConfig.Infected.TongueIdle`, `TongueGrab`, `TongueDrag`, `TongueBurst`, `BoomerIdle`, `BoomerBurst`, `HunterPounce`, `HunterClaw`, `SpitterIdle`, `SpitterSpit`.
    - Why: they share three borrowed samples (a creature growl, a monster bellow and the Common's groan) told apart only by pitch, and hearing a special is how players counter it. Impact 4 · S each · only `HunterPounce` is in docs/AUDIO_NEEDED.md (Tier 2); the rest are specced under Sound below.
-7. **The round's three big cues.** `AudioConfig.Music.Buildup` (:1095), `AudioConfig.UI.BossArrive` (:1063), `AudioConfig.UI.WaveIncoming` (:976).
+7. **Done.** ~~**The round's three big cues.**~~ The build-up has its own track, the boss card its own braam, and the wave start adds an air-raid siren (`UI.WaveSiren`, trimmed to 7 s) under the roar. `AudioConfig.Music.Buildup`, `AudioConfig.UI.BossArrive`, `AudioConfig.UI.WaveIncoming`.
    - Why: the build-up is the horde track turned down, the boss card is the loot gate slowed down, and wave start is the sound a Common makes when it spots you. Impact 4 · S each · docs/AUDIO_NEEDED.md (MUSIC; UI motion pass).
-8. **Wally's music box.** A looping tune for `AudioConfig.Wally.MusicBox` (AudioConfig.lua:799-800, today `id = EMPTY`).
+8. **Done.** ~~**Wally's music box.**~~ His tune loops, and the stand-in chime is off. `AudioConfig.Wally.MusicBox`.
    - Why: it is how the team finds Wally by ear; today a borrowed chime plays every 5 s instead. Impact 4 · S · docs/AUDIO_NEEDED.md (Wally).
 9. **Four enchantment books.** `Assets/Enchantments/EMBER`, `FROSTBITE`, `LEECH`, `SAVAGE`. One book recoloured four ways is fine.
    - Why: the first boss killed on each boss wave (5, 8, 11 and 15) drops one, and today it is a glowing slab. Impact 4 · S · no doc; spec under Weapons below.
@@ -241,63 +241,63 @@ The map item folders and ammo crates are under Survivor gear; map music under So
 
 ## Sound and music
 
-Every sound is a row in `src/shared/Config/AudioConfig.lua`. A Sound placed inside an Assets model is deleted on load, so sounds go in by id.
-- To swap one: upload it (or pick one on the Creator Store) under the place owner, add a named entry to the `ID` table (AudioConfig.lua:80-231), and point the row at it. Or just send Claude the id.
+Every sound is a row in `src/shared/Config/AudioConfig.lua`, cited here by its key (search the file for it). A Sound placed inside an Assets model is deleted on load, so sounds go in by id.
+- To swap one: upload it (or pick one on the Creator Store) under the place owner, add a named entry to the `ID` table, and point the row at it. Or just send Claude the id.
 - For variants, change `sound(ID.X, …)` to `varied({ ID.X1, ID.X2, … }, …)`. Music, footsteps, the rain loop and weapon loops take one id only.
 - Once a borrowed row has its own sound, reset its pitch band to about 0.95–1.05.
 - Use a new id rather than editing a shared one: `ID.ShotgunBlast` alone feeds 11 cues.
 - Creator Store search terms for every cue: docs/AUDIO_NEEDED.md (Roblox Creator Store — search terms).
 
 **Infected**
-- [ ] **5 · S** `AudioConfig.Infected.CommonDeath` (:841), today the attack snarl pitched down
+- [x] **5 · S** `AudioConfig.Infected.CommonDeath`, today the attack snarl pitched down
   - 4–6 short, wet death gurgles or exhales with a collapse, 0.4–1.2 s, mono, dry. Doc: docs/AUDIO_NEEDED.md (Common infected).
-- [ ] **4 · S** Variants for `Infected.CommonIdle` (:838) and `Infected.CommonAttack` (:840)
+- [x] **4 · S** Variants for `Infected.CommonIdle` and `Infected.CommonAttack`
   - Idle: 4–6 low groans, 1–3 s. Attack: 3–5 snarls, 0.3–0.8 s, with a hard start. Today one sample each, and the Boomer borrows the groan.
-- [ ] **4 · S** Tongue: `Infected.TongueIdle` (:876), `TongueGrab` (:877), `TongueDrag` (:870), `TongueBurst` (:884)
+- [ ] **4 · S** Tongue: `Infected.TongueIdle`, `TongueGrab`, `TongueDrag`, `TongueBurst`
   - Idle: a wet, rattling cough, 1–2 s; it carries 420 studs and hearing it is the counter. Grab: a lash and a choke, under 1 s. Drag: strained choking while it reels someone in. Burst: a wet pop and a gas hiss.
-- [ ] **4 · S** Boomer: `Infected.BoomerIdle` (:886), `BoomerBurst` (:887)
+- [ ] **4 · S** Boomer: `Infected.BoomerIdle`, `BoomerBurst`
   - Idle: a bloated, wet gurgle or belch that says "about to vomit", 1–2 s. Burst: a big wet splatter with a gassy tail, 1–1.5 s.
-- [ ] **4 · S** Hunter: `Infected.HunterPounce` (:844), `HunterClaw` (:868). Keep `HunterIdle`.
+- [ ] **4 · S** Hunter: `Infected.HunterPounce`, `HunterClaw`. Keep `HunterIdle`.
   - Pounce: a launched shriek, under 1 s. Claw: frenzied clawing and screeching while it pins someone, 1–2 s. Doc: docs/AUDIO_NEEDED.md (Tier 2).
-- [ ] **4 · S** Spitter: `Infected.SpitterIdle` (:889), `SpitterSpit` (:890)
+- [ ] **4 · S** Spitter: `Infected.SpitterIdle`, `SpitterSpit`
   - Idle: a gurgling, acidic hiss or cackle, 1–2 s. Spit: a hocking wind-up and spit, under 1 s; it marks the dodge window.
-- [ ] **3 · S** Charger: `Infected.ChargerIdle` (:849, fast ragged panting) and `ChargerPummel` (:869, heavy slams and grunts). Keep `ChargerCharge`.
-- [ ] **3 · S** Witch: `Infected.WitchStartle` (:894, a sharp shriek, about 1 s) and `WitchSummon` (:893, a rising wail into a scream, 2–3 s). Keep `WitchCry`.
-- [ ] **3 · S** `Infected.TankStagger` (:904): a strained, winded heave when a Tank whiffs. It means "hit it now".
+- [ ] **3 · S** Charger: `Infected.ChargerIdle` (fast ragged panting) and `ChargerPummel` (heavy slams and grunts). Keep `ChargerCharge`.
+- [ ] **3 · S** Witch: `Infected.WitchStartle` (a sharp shriek, about 1 s) and `WitchSummon` (a rising wail into a scream, 2–3 s). Keep `WitchCry`.
+- [ ] **3 · S** `Infected.TankStagger`: a strained, winded heave when a Tank whiffs. It means "hit it now".
 - [ ] **3 · S** Tank rock landing: a boulder crash with debris, 1–2 s. It needs its own row (today `Impact.Concrete`, src/server/Infected/Specials/Tank.lua:418-421), so send Claude the id.
-- [ ] **3 · S** Metallic: `Infected.MetallicWind` (:919, drills spinning up, about 1 s; its only charge warning) and `MetallicVent` (:922, a long steam hiss, 1.5–3 s; the damage window). Doc: docs/AUDIO_NEEDED.md (Metallic).
-- [ ] **3 · S** More `Infected.CommonAlert` variants (:839): 2–3 crowd choruses turning on you, 1–2 s.
-- [ ] **3 · M** Metallic: `Infected.MetallicRoar` (:917), `MetallicStep` (:918), `MetallicCharge` (:920), `MetallicSlam` (:921). Mechanical, and never mistakable for the Tank.
-- [ ] **2 · S** Bacteria Monster: `Infected.BacteriaRoar` (:935), `BacteriaBloom` (:937), `BacteriaDeath` (:938). Everything wet and low.
-- [ ] **2 · S** `Infected.JockeyRide` (:847): manic cackling while it steers someone, 1.5–3 s.
+- [ ] **3 · S** Metallic: `Infected.MetallicWind` (drills spinning up, about 1 s; its only charge warning) and `MetallicVent` (a long steam hiss, 1.5–3 s; the damage window). Doc: docs/AUDIO_NEEDED.md (Metallic).
+- [ ] **3 · S** More `Infected.CommonAlert` variants: 2–3 crowd choruses turning on you, 1–2 s.
+- [ ] **3 · M** Metallic: `Infected.MetallicRoar`, `MetallicStep`, `MetallicCharge`, `MetallicSlam`. Mechanical, and never mistakable for the Tank.
+- [ ] **2 · S** Bacteria Monster: `Infected.BacteriaRoar`, `BacteriaBloom`, `BacteriaDeath`. Everything wet and low.
+- [ ] **2 · S** `Infected.JockeyRide`: manic cackling while it steers someone, 1.5–3 s.
 
 **Weapons, gore and breaking**
-- [ ] **4 · S** Explosion: a new `ID.Explosion` for `SOUND.Explosion` at src/server/Combat/ProjectileService.lua:368 (a one-line change; send Claude the id)
+- [x] **4 · S** Explosion: a new `ID.Explosion` for `SOUND.Explosion` at src/server/Combat/ProjectileService.lua:368 (a one-line change; send Claude the id)
   - A 2–4 s blast: hard transient, low boom, debris tail, mono. 2–3 variants welcome.
-- [ ] **4 · S** `AudioConfig.Gore.BodyFall` (:826): a limp, boneless flop, 0.4–0.9 s, 3–4 variants. Doc: docs/AUDIO_NEEDED.md (Gore).
-- [ ] **3 · S** Gore: `Gore.Gib` (:824, a heavy wet burst, 0.8–1.5 s), `Gore.Dismember` (:823, a wet tearing rip), `Gore.Decapitate` (:825, a clean "shk" and a wet aftermath, unlike the headshot crack).
-- [ ] **3 · S** `WeaponReload.MagIn` (:578): a magazine seating with a click, 0.3–0.6 s. Today it is MagOut's sample, so every reload starts and ends on one sound.
-- [ ] **3 · S** `WeaponFire.UMP45` (:310): a meatier .45 SMG, 3–5 variants under 0.35 s. It is the starting gun, and today it shares one SMG sample with three others.
-- [ ] **3 · S** `WeaponFire.FlareGun` (:297): a hollow thump and a flare's sizzle, 0.5–1 s. It also fires the extraction flare.
+- [x] **4 · S** `AudioConfig.Gore.BodyFall`: a limp, boneless flop, 0.4–0.9 s, 3–4 variants. Doc: docs/AUDIO_NEEDED.md (Gore).
+- [ ] **3 · S** Gore: `Gore.Gib` (a heavy wet burst, 0.8–1.5 s), `Gore.Dismember` (a wet tearing rip), `Gore.Decapitate` (a clean "shk" and a wet aftermath, unlike the headshot crack).
+- [ ] **3 · S** `WeaponReload.MagIn`: a magazine seating with a click, 0.3–0.6 s. Today it is MagOut's sample, so every reload starts and ends on one sound.
+- [x] **3 · S** `WeaponFire.UMP45`: a meatier .45 SMG, 3–5 variants under 0.35 s. It is the starting gun, and today it shares one SMG sample with three others.
+- [ ] **3 · S** `WeaponFire.FlareGun`: a hollow thump and a flare's sizzle, 0.5–1 s. It also fires the extraction flare.
 - [ ] **3 · S** Pipe-bomb beep: a sharp chirp under 0.1 s with no tail, for `SOUND.Beep` at ProjectileService.lua:369 (send Claude the id).
-- [ ] **3 · S** `Destruction.Glass` (:684, a window shattering, 1–2 s), and `Barricade.Hit` / `Barricade.Break` (:661-662, a claw on boards in 2–3 variants, then planks splintering loose). Doc: docs/BARRICADES.md.
+- [ ] **3 · S** `Destruction.Glass` (a window shattering, 1–2 s), and `Barricade.Hit` / `Barricade.Break` (a claw on boards in 2–3 variants, then planks splintering loose). Doc: docs/BARRICADES.md.
 - [ ] **3 · M** Gun families, 3–5 variants each (optional): the 12-gauge guns (`Shotgun`, `TacticalShotty`, `M1014`, `DAO12`, `SawnOff`, on new ids), the other SMGs (`PPSh41`, `KrissVector`, `MP7A1`), the AR family (`M4A1`, `HK416A5`, `Mk18CQBR`, `M16A4`, `HK416D`, `M249`) and the AK family (`AKS74U`, `AK12`, `AKM`). Doc: docs/AUDIO_NEEDED.md (Weapon fire).
-- [ ] **2 · S** `WeaponFire.RPG7` (:343, a back-blast and a whoosh) and `WeaponFire.FlintLock` (:273, a flint snap, a pan whoosh, a black-powder boom).
-- [ ] **2 · S** `Destruction.Wood`, `Stone`, `Metal`, `Soft` (:685-688): a crate splintering, masonry giving way, sheet metal tearing, a dull thud.
+- [ ] **2 · S** `WeaponFire.RPG7` (a back-blast and a whoosh) and `WeaponFire.FlintLock` (a flint snap, a pan whoosh, a black-powder boom).
+- [ ] **2 · S** `Destruction.Wood`, `Stone`, `Metal`, `Soft`: a crate splintering, masonry giving way, sheet metal tearing, a dull thud.
 - [ ] **2 · S** The hazardous-waste drum splitting: today a glass bottle (ProjectileService.lua:1881). It needs its own row.
-- [ ] **2 · S** Optional: `WeaponFire.NostalgicPump` (:280) as the classic Roblox shotgun blast (your own upload), M1911 variants, the 9mm pistols (`M9`, `DualBerettas`, `Glock18`), 7.62 (`HK417`, `M60E4`) and the marksman rifles (`ScopedMk18`, `M1AEBR`, `MK11`, `M24`).
+- [ ] **2 · S** Optional: `WeaponFire.NostalgicPump` as the classic Roblox shotgun blast (your own upload), M1911 variants, the 9mm pistols (`M9`, `DualBerettas`, `Glock18`), 7.62 (`HK417`, `M60E4`) and the marksman rifles (`ScopedMk18`, `M1AEBR`, `MK11`, `M24`).
 
 **Round, events and survivors**
-- [ ] **4 · S** `AudioConfig.Music.Buildup` (:1095): a low, quickening pulse, 20–40 s, seamless, ideally in the Horde track's tempo and key. One id only. Doc: docs/AUDIO_NEEDED.md (MUSIC).
-- [ ] **4 · S** `AudioConfig.UI.BossArrive` (:1063): one low brass-and-sub braam, 1–2 s. Doc: docs/AUDIO_NEEDED.md (UI motion pass).
-- [ ] **4 · S** `AudioConfig.UI.WaveIncoming` (:976): a wave-start alarm, 1–2 s (a distant air-raid horn, or a deep hit and a far crowd roar).
-- [ ] **4 · S** `AudioConfig.Wally.MusicBox` (:799-800, `id = EMPTY`): a tinny music-box tune, 8–15 s, seamless loop. The stand-in chime stops by itself once it is set. Doc: docs/AUDIO_NEEDED.md (Wally).
-- [ ] **3 · S** `Event.RainLoop` (:634, empty): a seamless rain bed, 10–30 s, no thunder. Doc: docs/RANDOM_EVENTS.md (Sounds).
-- [ ] **3 · S** `Event.Radio` (:633): a squelch and a static burst, 0.5–1.5 s. It plays at every extraction flare.
-- [ ] **3 · S** `Survivor.Incap` (:946): a heavy fall, a pained cry and a breath, 1–2 s, not the death scream.
-- [ ] **3 · S** `UI.TubeStrike` (:1036, a dry fluorescent-starter tick under 0.1 s) and `UI.TeammateDown` (:1066, two radio pips). Doc: docs/AUDIO_NEEDED.md (UI motion pass).
-- [ ] **2 · S** The other UI motion-pass stings: `UI.Stamp`, `Slam`, `CountTick`, `ClockTick`, `ClockTickFinal`, `LevelUp`, `BossBarCrack`, `Saved`, `InLight` (AudioConfig.lua:1042-1071). Specs: docs/AUDIO_NEEDED.md (UI motion pass).
-- [ ] **2 · S** `Event.Thunder` (:632, a crack and a long rumble, 2–3 variants), `Survivor.AdrenalineUse` (:961, an injector click and hiss with a gasp; docs/ADRENALINE.md), and `Wally.Hurt` / `Wally.Smashed` (:816, :819, a toy night-light knocked, then breaking).
+- [x] **4 · S** `AudioConfig.Music.Buildup`: a low, quickening pulse, 20–40 s, seamless, ideally in the Horde track's tempo and key. One id only. Doc: docs/AUDIO_NEEDED.md (MUSIC).
+- [x] **4 · S** `AudioConfig.UI.BossArrive`: one low brass-and-sub braam, 1–2 s. Doc: docs/AUDIO_NEEDED.md (UI motion pass).
+- [x] **4 · S** `AudioConfig.UI.WaveIncoming`: a wave-start alarm, 1–2 s (a distant air-raid horn, or a deep hit and a far crowd roar).
+- [x] **4 · S** `AudioConfig.Wally.MusicBox` (`id = EMPTY`): a tinny music-box tune, 8–15 s, seamless loop. The stand-in chime stops by itself once it is set. Doc: docs/AUDIO_NEEDED.md (Wally).
+- [ ] **3 · S** `Event.RainLoop` (empty): a seamless rain bed, 10–30 s, no thunder. Doc: docs/RANDOM_EVENTS.md (Sounds).
+- [ ] **3 · S** `Event.Radio`: a squelch and a static burst, 0.5–1.5 s. It plays at every extraction flare.
+- [ ] **3 · S** `Survivor.Incap`: a heavy fall, a pained cry and a breath, 1–2 s, not the death scream.
+- [ ] **3 · S** `UI.TubeStrike` (a dry fluorescent-starter tick under 0.1 s) and `UI.TeammateDown` (two radio pips). Doc: docs/AUDIO_NEEDED.md (UI motion pass).
+- [ ] **2 · S** The other UI motion-pass stings: `UI.Stamp`, `Slam`, `CountTick`, `ClockTick`, `ClockTickFinal`, `LevelUp`, `BossBarCrack`, `Saved`, `InLight`. Specs: docs/AUDIO_NEEDED.md (UI motion pass).
+- [ ] **2 · S** `Event.Thunder` (a crack and a long rumble, 2–3 variants), `Survivor.AdrenalineUse` (an injector click and hiss with a gasp; docs/ADRENALINE.md), and `Wally.Hurt` / `Wally.Smashed` (a toy night-light knocked, then breaking).
 - [ ] **2 · S** Objective sounds that need their own row: a beacon catching fire (src/server/Level/PuzzleService.lua:3509-3513, today a generator start-up) and Clinton's vault door opening (PuzzleService.lua:2485-2491, today the menu tick).
 - [ ] **2 · S** Ambience beds for `Zombieville` and `Clinton`: one Sound as a direct child of each map model in `ServerStorage/Maps`
   - A seamless 1–3 minute bed (wind, sirens, dogs; building hum, HVAC, creaks). The game loops it under the wave music. Doc: docs/MAPS_AND_CRATES.md (A map with its own music).
@@ -308,9 +308,9 @@ Every sound is a row in `src/shared/Config/AudioConfig.lua`. A Sound placed insi
 - [ ] The Flamethrower, melee swings and hits, bullet impacts, the reload bank, the infected cues that own their sample (`HunterIdle`, `JockeyIdle`, `ChargerCharge`, `WitchCry`, `TankRoar`, `TankFootstep`), survivor voice and footsteps, the core UI sounds, the round music, the Walrus sounds, the Crossroads and Backrooms map tracks, and the Brickbattler's Pack Tools' own sounds (you may already have this)
 
 **Polish**
-- [ ] `UI.PullChain` (:1038): a bulb pull-chain clack, under 0.3 s.
+- [ ] `UI.PullChain`: a bulb pull-chain clack, under 0.3 s.
 - [ ] Optional own rows: a breaker clunk for the Backrooms fuse boxes (PuzzleService.lua:3310-3314) and a book thud for the enchant drop (src/server/Combat/EnchantService.lua:472-475).
-- [ ] `WeaponFire.Magnum357` variants (:282).
+- [ ] `WeaponFire.Magnum357` variants.
 
 ## UI art and the store page
 
@@ -345,4 +345,4 @@ Each of these needs a small code hook as well as the art.
 5. **Gore decals and meshes:** blood splat and pool decals (white on transparency, so the code can tint them), 6–10 small gib meshes and a stump cap. A blood decal is a plain Part today (`FL_BloodDecal`, src/client/Effects/GoreController.lua:563), and gibs are code-built parts. The droplet sprite is already a hook (Weapons, Effect textures).
 6. **Icons and badges:** white hotbar silhouettes for the 8 items and 3 weapon slots, glyphs for the phone buttons, 6 ability icons, and 512 × 512 badge icons for milestones the profile already tracks (first victory, 100 revives, first boss kill). The HUD is text-only, and nothing calls BadgeService yet.
 7. **Finale and objective props:** a supply-drop crate, a road-flare stand, a burning flare where the Flare Gun's shot lands, a lamp and exhaust on each generator, real flames in the Crossroads beacons, and the defibrillator shown on whoever carries it.
-8. **Sounds with no hook yet:** the airstrike's five blasts are silent (src/server/Abilities/Abilities/Airstrike.lua:57-90; the explosion sound above could be reused with a one-line hook), the Metallic and the Bacteria Monster play the Tank's theme (AudioConfig.lua:1111) and could each have their own, per-surface footsteps, a molotov fire crackle, the airstrike jet and incoming shells, a defib charge and zap, shield, cryo, heal and turret sounds, and a second survivor voice set.
+8. **Sounds with no hook yet:** the Metallic and the Bacteria Monster play the Tank's theme and could each have their own, per-surface footsteps, a molotov fire crackle, the airstrike jet and incoming shells, a defib charge and zap, shield, cryo, heal and turret sounds, and a second survivor voice set.

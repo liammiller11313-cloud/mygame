@@ -622,6 +622,14 @@ function Spitter.onDeath(model: Model, brain: any, _ctx: any)
 	end
 	Support.resumeBrain(brain)
 	states[model] = nil
+
+	--[[ Its own death cry. A special's death is its module's to voice:
+	     InfectedService plays CommonDeath only for bodies that are not
+	     specials, so without this a Spitter died silent. ]]
+	local root = RigUtil.getRoot(model)
+	if root then
+		Support.playSound("SpitterDeath", root)
+	end
 end
 
 return Spitter
