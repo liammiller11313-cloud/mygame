@@ -248,7 +248,6 @@ local lobbyMode: TextLabel
 local lobbyMap: TextLabel
 local lobbyPlayers: TextLabel
 local lobbyMessage: TextLabel
-local balanceLabel: TextLabel
 
 local resultOutcome: TextLabel
 local resultVerdict: TextLabel
@@ -893,6 +892,29 @@ local function fillRows(scores: any)
 		end
 		row.name.Text = shown
 		row.name.TextColor3 = accent or (if isLocal then COLOR.Accent else COLOR.TextPrimary)
+
+		--[[ The service tag (UI/ServiceTag): the level each player brought into
+		     the round, read here once and never again while this poster is up.
+		     The award card stamps the new level, and a chip that moved under it
+		     would say it first. Nobody who has left gets one — there is no
+		     attribute left to read — and ResultsReveal gives the name back the
+		     room. Through the Registry, like the callsign, for this file's
+		     budget of top-level locals. ]]
+		local rank = row.rank
+		if rank then
+			local serviceTag = Registry.find("ServiceTag")
+			local other = Players:FindFirstChild(entry.name)
+			local tag = nil
+			if serviceTag and other then
+				local ok, read = pcall(serviceTag.read, other)
+				tag = if ok then read else nil
+			end
+			rank.frame.Visible = tag ~= nil
+			if tag then
+				rank.set(tag.level)
+			end
+		end
+
 		row.status.Text = if entry.alive then "STANDING" else "DIED"
 		row.status.TextColor3 = if entry.alive then COLOR.TextSecondary else COLOR.Danger
 		for _, cell in row.cells do
@@ -925,11 +947,37 @@ local function applyPayout(payload: any)
 		local balance = math.max(tonumber(payload.balance) or 0, 0)
 
 		resultPayout.Text = "+" .. EconomyConfig.format(total)
+
+		--[[ The second line says what the money is for: the balance, then
+		     GoalBook's line about the next thing to buy, worked out against
+		     this payout's own balance so the two halves cannot disagree.
+		     GoalBook has already counted this payout into its estimate — it
+		     hears `paid` first. Through the Registry: no local of its own.
+
+		     The phone poster's box is Tiny type in a third of the width; at
+		     640x360 that is 281 px, which every line of 50 characters or fewer
+		     fits (measured from the font, the widest at 278). So on a phone
+		     GoalBook gets 50 less the balance's own share, and drops the
+		     estimate, then the roster count, to stay inside it. A desktop gets
+		     GoalBook's own 38, with half the screen to put it in. ]]
+		local held = "BALANCE " .. EconomyConfig.format(balance)
+		local book = Registry.find("GoalBook")
+		if book and typeof(book.purchase) == "function" then
+			local budget = nil
+			if state.reveal and state.reveal:isCompact() then
+				local phoneChars = 50
+				budget = phoneChars - (utf8.len(held .. " · ") or 0)
+			end
+			local ok, goal = pcall(book.purchase, balance, budget)
+			if ok and typeof(goal) == "string" and goal ~= "" then
+				held ..= " · " .. goal
+			end
+		end
 		resultPayoutLine.Text = string.format(
-			"%s FROM KILLS · %s FOR THE ROUND\nBALANCE %s",
+			"%s FROM KILLS · %s FOR THE ROUND\n%s",
 			EconomyConfig.format(kills),
 			EconomyConfig.format(bonus),
-			EconomyConfig.format(balance)
+			held
 		)
 	end
 	if state.reveal then
@@ -2026,9 +2074,9 @@ local function buildNav()
 			{ kind = "Nav", inert = definition.soon == true }
 		)
 
-		--[[ The id rides along so `refreshBalance` can find the one entry whose
-		     line is live without a second top-level local — this file is already
-		     at 182 of Luau's 200-per-scope limit, which audit.py calls out. ]]
+		--[[ The id rides along so `refreshCareerLine` can find the one entry
+		     whose line is live without a second top-level local — this file's
+		     top level is a budget, which audit.py calls out. ]]
 		table.insert(navEntries, {
 			button = holder,
 			label = label,
@@ -2054,40 +2102,15 @@ local function buildNav()
 	end
 end
 
---[[ The balance, top-right, in the one place a player looks before opening the
-     shop. Driven by ProfileController's `changed` rather than polled. ]]
-local function buildBalance()
-	balanceLabel = Widgets.label(menuLayer, "Balance", FONT.Numeric, TEXT.Heading, COLOR.Accent)
-	balanceLabel.AnchorPoint = Vector2.new(1, 0)
-	balanceLabel.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 0, LAYOUT.ScreenMargin * 2)
-	balanceLabel.Size = UDim2.fromOffset(240, TEXT.Heading + 4)
-	balanceLabel.TextXAlignment = Enum.TextXAlignment.Right
-	balanceLabel.Text = ""
+--[[ The CAREER entry's second line, which is the only one on this row that is
+     not a fixed string. Silently left as its built default if progression has
+     not synced yet: "LEVEL 0" for the second before a profile lands would be a
+     worse first impression than the words it replaces.
 
-	local caption = Widgets.label(menuLayer, "BalanceCaption", FONT.Body, TEXT.Tiny, COLOR.TextDim)
-	caption.AnchorPoint = Vector2.new(1, 0)
-	caption.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 0, LAYOUT.ScreenMargin * 2 + TEXT.Heading + 2)
-	caption.Size = UDim2.fromOffset(240, TEXT.Body)
-	caption.TextXAlignment = Enum.TextXAlignment.Right
-	caption.Text = tracked("DOLLARS")
-end
-
-local function refreshBalance()
-	if not balanceLabel then
-		return
-	end
-	local store = Registry.find("ProfileController")
-	if not store or typeof(store.getDollars) ~= "function" then
-		balanceLabel.Text = ""
-		return
-	end
-	local ok, dollars = pcall(store.getDollars, store)
-	balanceLabel.Text = if ok then EconomyConfig.format(dollars) else ""
-
-	--[[ The CAREER entry's second line, which is the only one on this row that
-	     is not a fixed string. Silently left as its built default if progression
-	     has not synced yet: "LEVEL 0" for the second before a profile lands would
-	     be a worse first impression than the words it replaces. ]]
+     The balance this function was once named for moved into the nameplate in
+     the same corner (UI/MenuNameplate), which draws the Dollars beside the
+     level, the callsign and what they are being saved for. ]]
+local function refreshCareerLine()
 	local career = Registry.find("ProgressionController")
 	if not career or typeof(career.summaryLine) ~= "function" then
 		return
@@ -2168,8 +2191,22 @@ local function buildResultRow(index: number): any
 	rule.Position = UDim2.new(0, 0, 1, -LAYOUT.BorderThickness)
 	rule.BackgroundTransparency = 0.55
 
+	--[[ The service tag before the name: the player's level as a graded chip
+	     (UI/ServiceTag), set by fillRows and placed by ResultsReveal. Found
+	     through the Registry, for this file's local budget, and guarded: a
+	     chip that cannot be made costs the row its chip, never the poster. ]]
+	local rank = nil
+	local serviceTag = Registry.find("ServiceTag")
+	if serviceTag and typeof(serviceTag.chip) == "function" then
+		local ok, made = pcall(serviceTag.chip, frame, UITheme.ServiceTag.Height)
+		if ok and made then
+			rank = made
+			rank.frame.Visible = false
+		end
+	end
+
 	-- `who` is filled in by fillRows: the name of the player the row is showing.
-	return { frame = frame, name = name, status = status, cells = cells, rule = rule, who = nil }
+	return { frame = frame, name = name, status = status, cells = cells, rule = rule, rank = rank, who = nil }
 end
 
 --[[ The results poster. Every piece is made here and none of them is placed:
@@ -2493,6 +2530,12 @@ local function layoutColumns(referenceHeight: number)
 			UDim2.new(0.5, 0, 0, entry.label.TextSize + 2 + (if compact then 0 else TEXT.Body) + 2)
 	end
 
+	--[[ The nameplate, top right (UI/MenuNameplate): its own module, laid out
+	     from here because this is where the menu learns how tall it is. One
+	     row below UITheme.Nameplate.CompactBelow, so it ends above the lobby
+	     panel on the smallest phone. ]]
+	callController("MenuNameplate", "layout", referenceHeight)
+
 	--[[ The results poster has a phone layout of its own now, on the same
 	     COMPACT_HEIGHT line. It used to have none: at 520 reference pixels the
 	     WAVE line printed over the verdict and the third row of names ran under
@@ -2614,7 +2657,10 @@ local function build()
 	buildBriefing()
 	buildLobby()
 	buildNav()
-	buildBalance()
+	--[[ Who the player is and what they hold, top right, where the balance
+	     used to be: UI/MenuNameplate. Reached through the Registry, the way the
+	     backdrop is and for the same reason, and placed by layoutColumns. ]]
+	callController("MenuNameplate", "attach", menuLayer)
 	buildResults()
 	buildTeleport()
 
@@ -2755,20 +2801,18 @@ function MainMenuController:start()
 	end
 	trove:connect(SoundService.DescendantAdded, adopt)
 
-	--[[ The CAREER line lives inside refreshBalance, and progression does NOT
-	     move on ProfileController's signal — XP and Scrip ride their own remote
-	     and their own attributes. Without this the level under CAREER would be
-	     right only until the round that changed it. ]]
+	--[[ The CAREER line, and progression does NOT move on ProfileController's
+	     signal — XP and Scrip ride their own remote and their own attributes.
+	     Without this the level under CAREER would be right only until the round
+	     that changed it. ProfileController's own signal fed the balance, which
+	     the nameplate now draws and listens for itself. ]]
 	local career = Registry.find("ProgressionController")
 	if career and career.changed then
-		trove:add(career.changed:connect(refreshBalance))
+		trove:add(career.changed:connect(refreshCareerLine))
 	end
 
 	local store = Registry.find("ProfileController")
 	if store then
-		if store.changed then
-			trove:add(store.changed:connect(refreshBalance))
-		end
 		--[[ RoundPayout and RoundEnded are fired a moment apart with no ordering
 		     guarantee between them. Whichever lands first draws what it has; this
 		     is the case where the money arrives after the scoreboard is already
@@ -2782,7 +2826,7 @@ function MainMenuController:start()
 			end))
 		end
 	end
-	refreshBalance()
+	refreshCareerLine()
 
 	trove:connect(Remotes.Event.LobbyStateChanged.OnClientEvent, onLobbyState)
 	trove:connect(Remotes.Event.RoundEnded.OnClientEvent, showResults)

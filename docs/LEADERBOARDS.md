@@ -46,6 +46,12 @@ recognise on a global board are exactly the ones that light up.
 
 ---
 
+A tag can also be an earned title, drawn with ◆ (`RecordConfig.EarnedMark`).
+For kind Callsign, `ProgressionConfig.getReward` falls through to the titles,
+so `tagFor`, `describe` and the CAREER banner show one with no change of their
+own. RANKS rows for players in the same server also carry the level chip
+(`UI/ServiceTag`).
+
 ## How it works
 
 ### Publishing
@@ -92,6 +98,14 @@ OrderedDataStore that answers "what rank is this one player" without walking the
 whole thing, and inventing an answer is worse than not having one.
 
 ---
+
+`lifetime` is synced to its owner in ProgressionSynced (a copy of the profile's
+row, sent with every progression sync). The 71 marks and 12 titles are worked
+out from it by RecordConfig and never stored. The sync after a round already
+carries that round's fold, because LeaderboardService folds synchronously
+inside the same `roundEnded` fire while the award waits on its flush (see
+MODULES in `init.server.lua`). If that ever slipped, a feat would be announced
+one sync late, never lost.
 
 ## Resetting a board
 

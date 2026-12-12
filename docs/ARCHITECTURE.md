@@ -771,6 +771,11 @@ is not warned about — it means a grey cylinder, not a throw that does not happ
 | `UI/LastTen.lua` | *(none — a helper)* | LAST TEN: the lobby countdown's last ten seconds, the chip over the shop (`UI/LobbyClock`) in step with it, and the lights going out on zero — a silent zero with the lights left up while the map vote's card is over the menu; stepped by MainMenuController |
 | `UI/VoteWinner.lua` | *(none — a helper)* | LAST TEN's map-vote winner beat; stepped by MapVoteController |
 | `UI/ShopFloor.lua` | *(none — a helper)* | the moving parts of the shop and Career: stat bars, OWNED chip, balance roll, Career's fills and streak pips; see `docs/UI_MOTION.md` |
+| `UI/ServiceTag.lua` | `"ServiceTag"` | a level as a graded chip, a title as RichText; see **Progression on screen** |
+| `UI/NametagController.lua` | `"NametagController"` | teammate nametags in prep and breathers |
+| `UI/GoalBook.lua` | `"GoalBook"` | what the player is working toward, in words, with `~N ROUNDS` estimates |
+| `UI/MenuNameplate.lua` | `"MenuNameplate"` | the menu's top-right plate: chip, name, XP bar, career line, wallet |
+| `UI/ServiceRecord.lua`, `UI/Covering.lua` | *(none — helpers)* | CAREER's SERVICE RECORD view; the list of screens that draw over the round |
 | `Effects/DebrisController.lua` | `"DebrisController"` | the flying pieces of broken glass, wood, stone and metal; bullet chips off hard walls |
 
 ### The pieces of a broken thing
@@ -939,6 +944,52 @@ the same treatment for free.
 the floor of the map: the scavenging loop is most of what makes a level worth
 walking slowly through, and a loadout that could carry a kit turns Dollars into a
 purchase of survivability rather than of preference.
+
+### Progression on screen
+
+XP, Scrip, levels, orders and the pass were already true on the server. This
+is the part a player sees while it happens, and the service record that makes
+a long career look like one.
+
+| File | Owns |
+|---|---|
+| `Shared/Config/RecordConfig.lua` | the service record: eight ladders of 71 marks, 12 earned titles and the seven grades (WICK, CANDLE, TORCH, LANTERN, BONFIRE, LIGHTHOUSE, DAYBREAK). Pure and derived from `lifetime`; nothing in it is stored. Audit check 40 guards its ids, rungs and labels |
+| `Client/UI/ProgressionController.lua` | the mirror, plus `pendingRound()` (what this round has earned so far, by the payout's own arithmetic in `ProgressionConfig.fieldXp`), `takeFeats` / `newMarks` / `clearNewMarks` for the marks a sync newly carries, and the menu's one marker (`summaryLine`) |
+| `Client/UI/OrdersController.lua` | the orders card's ledger: `+N XP`, `LEVEL n AT ROUND END`, marks and orders as they land, one cue per batch, held behind wave cards |
+| `Client/UI/Covering.lua` | the one list of screens that draw over the round; LoadoutController's picker and the orders card both read it. A pure module, not registered and not in CONTROLLERS |
+| `Client/UI/ServiceTag.lua` | a level drawn as a graded chip and a title as RichText, read from `FL_Level`, `FL_Callsign` and `FL_Accent`. Registered and in CONTROLLERS, with no init or start |
+| `Client/UI/NametagController.lua` | teammate tags in prep and breathers (chip, name, title), compact during a wave; NAMETAGS FULL / COMPACT / OFF in Settings. It asks `LifelineController:isTeammate`, so Versus never tags the other side |
+| `Client/UI/GoalBook.lua` | what the player is working toward, in words: the purchase pin while `ProfileController:canPin` holds, else the cheapest unowned roster weapon or buyable ability, else the RPG-7, else ARSENAL COMPLETE; the roster count; the next-tier, next-level and nearest-mark lines; and `~N ROUNDS` estimates from this session's last five Round awards and RoundPayouts. It stores and sends nothing. In CONTROLLERS for its `start`, above MainMenuController |
+| `Client/UI/ServiceRecord.lua` | the SERVICE RECORD view in CAREER's right column, swapped with the pass by the footer toggle: eight ladders with the next rung, a dim `+N PENDING` while a round is live, and the twelve titles, worn through SetWornReward. On screen it clears the menu's NEW MARK / NEW TITLE. A pure module required by CareerController |
+| `Client/UI/MenuNameplate.lua` | the menu's top-right plate: chip, display name in the worn accent, XP bar, career line, wallet and GoalBook's purchase line. Attached by MainMenuController's build; redraws at most once a frame and not while the menu is disabled. In CONTROLLERS (before MenuBackdrop) with no init or start |
+
+**Nothing in a round is banked until the award.** Everything the round has
+earned so far is drawn in the pending colours (AccentBright figures, the
+AccentDim segment, TextDim words) and says AT ROUND END or PENDING. Victory,
+extraction and Wally are never in it, because the middle of a round cannot
+know them; the award card adds them. The lane's port ran 40,000 simulated
+rounds: the award is never less than the last pending figure.
+
+**Titles are earned, never bought.** A title is a Callsign id at tier 0.
+`ProfileService.setWorn` accepts one only while
+`RecordConfig.titleEarned(id, lifetime)` holds (owners may wear any),
+`migrate` drops a worn title that no longer qualifies, and a pass claim never
+replaces a worn title: CAREER says CLAIMED · TAP TO WEAR instead.
+`ProgressionConfig.getReward("Callsign", id)` falls through to the titles, so
+every place that already showed a callsign shows a title unchanged.
+
+**The one new saved field is `profile.goal`**, the purchase pin. It is sent
+with `Remotes.Event.SetPurchaseGoal` (C→S) and checked by `goalAllowed`: the
+item must be priced, not `soon`, not a pass and not owned, and owners cannot
+pin. The server throttles it at 0.35 s; the client predicts and sends a
+trailing update. It clears when the item is bought, and it is left out of the
+save when empty, so most profiles gain no bytes.
+
+**When lifetime folds matters.** LeaderboardService folds the round into
+`lifetime` inside the same `roundEnded` fire, before ProgressionService's
+award flush yields, so the ProgressionSynced after the award already carries
+the round's marks. The ordering note in `init.server.lua`'s MODULES says how
+to keep it that way.
 
 ### The menu at phone height
 

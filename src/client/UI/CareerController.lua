@@ -32,10 +32,52 @@
 	screen always drew, and any redraw while it is moving simply writes the true
 	value over it. The moving parts are UI/ShopFloor's; under Reduce Motion
 	everything is simply there.
+
+	── CLAIMS LAND WHERE THEY ARE MADE ──────────────────────────────────────────
+	A tier bought here is celebrated here: its row is banked in the streak
+	pip's own vocabulary (ShopFloor.RowBank — UI.Pickup, the ClaimFlash, the
+	ClaimPunch pop), the banner's callsign pops when the claim put it on, and
+	the footer names what happened. AwardController holds its TIER and STREAK
+	cards back while this is open, because they draw on the Award layer UNDER
+	this panel: before, a claim's only answer was a card nobody could see.
+
+	A claimed callsign is worn at once — except over an earned title, which the
+	server leaves on (ProfileService.claimNextPassTier). The footer then says
+	CLAIMED · TAP TO WEAR instead of NOW WORN, and nothing pops on the banner,
+	because nothing on it changed.
+
+	── WHO YOU ARE ──────────────────────────────────────────────────────────────
+	Beside the level, the grade it puts the player in (RecordConfig.gradeFor)
+	and the callsign or title they wear, in its accent (UI/ServiceTag's own
+	title text, so this reads exactly as RANKS and the debrief do). Under the
+	number, a 2-px rule in the grade's colour, the banner's version of the
+	service-tag chip every other screen draws: the number is already here at
+	display size, and a second copy of it in a box would only repeat it.
+
+	── OVER A LIVE ROUND ────────────────────────────────────────────────────────
+	Opened from the pause menu mid-round, the banner shows what the round has
+	earned so far (ProgressionController.pendingRound) as a dim segment running
+	on behind the XP fill, the words "+2,960 PENDING" or "LEVEL 8 AT ROUND
+	END", and the Scrip it will pay beside the balance. All of it in this
+	screen's pending colours, TextDim and AccentDim — the quest rows' rule —
+	because none of it is banked until the round ends, and a player who leaves
+	first is paid none of it. The bar follows the orders card's: once a whole
+	level is pending the committed fill empties and the segment shows the way
+	into the next one.
+
+	── THE SERVICE RECORD ───────────────────────────────────────────────────────
+	The right column is the pass or the record (UI/ServiceRecord), swapped by
+	the footer toggle beside CLAIM. Each open shows the record once the pass is
+	finished, and the pass before that, except that an open the menu's NEW
+	TITLE / NEW MARK marker sent the player to lands on the record, which is
+	what clears it. The first time the player picks one it is what every later
+	open shows, for the rest of the session; the toggle then carries the
+	marker's dot while the record has something new.
 ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -45,6 +87,7 @@ local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
 local ProgressionConfig = require(Shared.Config.ProgressionConfig)
+local RecordConfig = require(Shared.Config.RecordConfig)
 local Registry = require(Shared.Util.Registry)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
@@ -52,6 +95,8 @@ local UITheme = require(Shared.Config.UITheme)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local ServiceRecord = require(script.Parent.ServiceRecord)
+local ServiceTag = require(script.Parent.ServiceTag)
 local ShopFloor = require(script.Parent.ShopFloor)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
@@ -60,6 +105,8 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local RECORD = UITheme.Record
+local TAG = UITheme.ServiceTag
 local TEXT = UITheme.TextSize
 
 local player = Players.LocalPlayer
@@ -163,6 +210,32 @@ local BAR_HEIGHT = 6
      it. ]]
 local MESSAGE_SECONDS = 3.2
 
+--[[ The footer's two buttons, right to left: CLAIM, then the view toggle
+     (UITheme.Record.ToggleWidth), a padding apart. The hint gets what is left
+     of Record.HintWidth of the panel once both are placed; on a phone that is
+     285-344 px, and the longest message wraps to two lines of the touch
+     footer's three. ]]
+local CLAIM_WIDTH = 200
+local BUTTON_GAP = LAYOUT.PanelPadding
+
+--[[ The level number's box, and the grade rule under it: the digits' baseline
+     falls at about y 60-67 of the banner (Oswald's line box at Display size,
+     measured from the font file), so a rule two below the box clears them and
+     still sits twelve px above the banner's bottom edge. ]]
+local LEVEL_TOP = 16
+local LEVEL_RULE_TOP = LEVEL_TOP + TEXT.Display + 2
+
+--[[ The grade-and-callsign line beside the level. Anchored on its left middle
+     so the claim's pop grows out of its first letter and stays clear of the XP
+     bar under it: 1.6 times 19 px about y 23.5 spans y 8-39, and the bar is at
+     44. ]]
+local SUB_TOP = 14
+local SUB_HEIGHT = TEXT.Body + 2
+local SUB_SEPARATOR = "  ·  "
+
+-- One line, as wide as it likes. GetTextSize wraps at the bound it is given.
+local MEASURE_BOUND = Vector2.new(9999, 200)
+
 local CareerController = {}
 
 local trove = Trove.new()
@@ -170,9 +243,18 @@ local trove = Trove.new()
 local gui: ScreenGui
 local panel: Frame
 local levelLabel: TextLabel
+--[[ The 2-px rule under the level number, in the grade's colour, as wide as
+     the number. ]]
+local levelRule: Frame
 local levelSub: TextLabel
+-- levelSub's pop, for a claim that puts a callsign on.
+local levelPop: ShopFloor.Pop
 local xpFill: Frame
+--[[ The round in progress, behind xpFill: AccentDim from the bar's start to
+     where the pending XP would take it. Empty outside a live round. ]]
+local pendingFill: Frame
 local xpLabel: TextLabel
+local scripCaption: TextLabel
 local scripLabel: TextLabel
 local streakLabel: TextLabel
 local streakReward: TextLabel
@@ -184,9 +266,14 @@ local streakButtonLabel: TextLabel
      each one is. ]]
 local streakPips: ShopFloor.Pips
 local questHolder: Frame
+local passCaption: TextLabel
 local tierList: ScrollingFrame
+-- The service record, in the tier list's rect. See UI/ServiceRecord.
+local record: any
 local claimButton: TextButton
 local claimLabel: TextLabel
+local toggleButton: TextButton
+local toggleLabel: TextLabel
 local footRule: Frame
 local hint: TextLabel
 
@@ -195,6 +282,11 @@ local state = {
 	suppressed = false,
 	messageUntil = 0,
 	firstRow = nil :: GuiButton?,
+	--[[ What the right column shows: "pass" or "record". `chosen` is the
+	     player's own pick, nil until they first press the toggle and then kept
+	     for the session; until then each open picks (see defaultView). ]]
+	view = "pass",
+	chosen = nil :: string?,
 	--[[ Set when CLAIM TODAY's request goes out, and spent on the first redraw
 	     the server's answer to it makes — see refreshStreak. Dropped if the
 	     claim ends any other way. ]]
@@ -222,7 +314,16 @@ local questRows: { { fill: Frame, count: TextLabel, text: TextLabel, tween: Twee
 --[[ The XP bar's fill from the open, while it runs. Whatever writes the bar
      next cancels it first: see refreshBanner. ]]
 local xpTween: Tween? = nil
-local tierRows: { { button: TextButton, name: TextLabel, cost: TextLabel, mark: Frame } } = {}
+--[[ `bank` is the row's claim landing (ShopFloor.RowBank): a wash under the
+     row and a pop on its name. ]]
+type TierRow = {
+	button: TextButton,
+	name: TextLabel,
+	cost: TextLabel,
+	mark: Frame,
+	bank: ShopFloor.RowBank,
+}
+local tierRows: { TierRow } = {}
 
 -- ── small helpers ───────────────────────────────────────────────────────────
 
@@ -315,6 +416,52 @@ local function scripText(value: number): string
 	return ProgressionConfig.CurrencySymbol .. " " .. commas(value)
 end
 
+--[[ A run of RichText in `color`. Everything this screen tints is a number, a
+     fixed word or a grade label, none of which can hold a reserved character;
+     a worn callsign goes through ServiceTag.titleText, which escapes. ]]
+local function tint(text: string, color: Color3): string
+	return string.format(
+		'<font color="#%02X%02X%02X">%s</font>',
+		math.floor(color.R * 255 + 0.5),
+		math.floor(color.G * 255 + 0.5),
+		math.floor(color.B * 255 + 0.5),
+		text
+	)
+end
+
+--[[ How wide the level number is set, so the grade rule under it is exactly as
+     wide. Two hundred strings at most, so every real measurement is kept; one
+     TextService would not give is guessed at half an em a figure (Oswald's run
+     0.39-0.5) and asked again next time. ]]
+local numberWidths: { [string]: number } = {}
+local function numberWidth(text: string): number
+	local cached = numberWidths[text]
+	if cached then
+		return cached
+	end
+	local ok, bounds = pcall(function()
+		return TextService:GetTextSize(text, TEXT.Display, FONT.Display, MEASURE_BOUND)
+	end)
+	if ok and typeof(bounds) == "Vector2" then
+		local measured = math.ceil(bounds.X)
+		numberWidths[text] = measured
+		return measured
+	end
+	return math.ceil(#text * TEXT.Display * 0.5)
+end
+
+--[[ The grade's colour for the rule: its chip's outline, else its fill. Outline
+     first so a promotion never dims the rule — LANTERN's fill is AccentDim,
+     darker than the Accent outline TORCH wore — and the sequence runs TextDim,
+     TextSecondary, Accent, Accent, Accent, AccentBright, TextPrimary. ]]
+local function gradeColor(grade: RecordConfig.Grade): Color3
+	local style = (TAG.Grades :: any)[grade.id]
+	if style then
+		return style.stroke or style.fill or style.text or COLOR.TextDim
+	end
+	return COLOR.TextDim
+end
+
 local function showMessage(text: string, color: Color3)
 	hint.Text = text
 	hint.TextColor3 = color
@@ -346,7 +493,21 @@ local function refreshBanner()
 	end
 
 	local level, into, cost = store:getLevelProgress()
+	--[[ The round in progress, or nil outside a live one. While there is one
+	     the number drawn is the level pendingRound counted its levels from, as
+	     on the orders card, so "7" and "LEVEL 8 AT ROUND END" cannot disagree.
+	     It is the Level attribute's number too, except in the moment a code's
+	     XP grant has moved the attribute ahead of the last sync. ]]
+	local pending = if typeof(store.pendingRound) == "function" then store:pendingRound() else nil
+	local levels = if pending then pending.levels else 0
+	if pending then
+		level = pending.level - levels
+	end
 	levelLabel.Text = tostring(level)
+
+	local _, grade = RecordConfig.gradeFor(level)
+	levelRule.BackgroundColor3 = gradeColor(grade)
+	levelRule.Size = UDim2.fromOffset(numberWidth(tostring(level)), LAYOUT.BorderThickness)
 
 	--[[ The open's fill stops where it is before this writes the bar: left
 	     running, its tail would drag the bar back toward whatever it was
@@ -358,18 +519,46 @@ local function refreshBanner()
 
 	--[[ A finished curve reports a cost of 0 — see ProgressionConfig.resolve.
 	     Dividing by it would be inf, and a bar at inf draws as a bar at zero,
-	     which is the most confusing possible way to show a maxed level. ]]
-	if cost <= 0 then
-		xpFill.Size = UDim2.fromScale(1, 1)
-		xpLabel.Text = "MAX LEVEL"
-	else
-		xpFill.Size = UDim2.fromScale(math.clamp(into / cost, 0, 1), 1)
-		xpLabel.Text = commas(into) .. " / " .. commas(cost) .. " XP"
-	end
+	     which is the most confusing possible way to show a maxed level.
 
-	local callsign = select(1, store:getWorn())
-	local reward = if callsign ~= "" then ProgressionConfig.getReward("Callsign", callsign) else nil
-	levelSub.Text = if reward then reward.label else "UNRANKED"
+	     The pending segment runs from the bar's start to where the round would
+	     take it; the committed fill draws over its first part. Once a whole
+	     level is pending the committed fill empties and the segment shows the
+	     way into the level after — the bar the player will come back to. Full
+	     at MAX LEVEL, committed or pending. ]]
+	local committed = if cost > 0 then math.clamp(into / cost, 0, 1) else 1
+	local ahead = 0
+	if pending then
+		ahead = if pending.cost > 0 then math.clamp(pending.into / pending.cost, 0, 1) else 1
+		if levels > 0 then
+			committed = 0
+		end
+	end
+	xpFill.Size = UDim2.fromScale(committed, 1)
+	pendingFill.Size = UDim2.fromScale(ahead, 1)
+
+	local banked = if cost <= 0 then "MAX LEVEL" else commas(into) .. " / " .. commas(cost) .. " XP"
+	if pending and pending.xp > 0 then
+		--[[ The banked half in the label's own colour, everything the round has
+		     not banked in TextDim, and every pending figure says PENDING or AT
+		     ROUND END in words: colour alone is not a promise anybody reads. ]]
+		local tail = " · +" .. commas(pending.xp) .. " PENDING"
+		xpLabel.Text = if levels > 0
+			then tint(string.format("LEVEL %d AT ROUND END", pending.level) .. tail, COLOR.TextDim)
+			else banked .. tint(tail, COLOR.TextDim)
+	else
+		xpLabel.Text = banked
+	end
+	scripCaption.Text = if pending and pending.scrip > 0
+		then ProgressionConfig.CurrencyName .. " · +" .. commas(pending.scrip) .. " PENDING"
+		else ProgressionConfig.CurrencyName
+
+	--[[ "TORCH  ·  STEADY HAND": the grade dim, then the worn callsign or
+	     earned title in its accent, else in the line's own Accent. ServiceTag
+	     resolves it, so a title arrives with its mark and RichText escaped. ]]
+	local title = ServiceTag.titleText(ServiceTag.read(player), nil, COLOR.Accent)
+	levelSub.Text = tint(grade.label .. SUB_SEPARATOR, COLOR.TextDim)
+		.. (if title ~= "" then title else tint("NO CALLSIGN", COLOR.TextDim))
 
 	scripLabel.Text = scripText(store:getScrip())
 end
@@ -483,13 +672,30 @@ local function refreshQuests()
 		end
 		row.fill.Size = UDim2.fromScale(math.clamp(view.progress / quest.target, 0, 1), 1)
 
-		if view.complete then
+		if view.complete and view.pending then
+			--[[ Finished this round and not paid until it ends. The banner's
+			     +N PENDING already counts it, so the row says the same thing in
+			     the same colours: a player who leaves before the bell never
+			     banks it, and a banked-looking DONE would have promised it. ]]
+			row.count.Text = "DONE  +" .. quest.xp .. " XP  " .. scripText(quest.scrip) .. "  PENDING"
+			row.count.TextColor3 = COLOR.TextDim
+			row.fill.BackgroundColor3 = COLOR.AccentDim
+			row.text.TextColor3 = COLOR.TextSecondary
+		elseif view.complete then
 			row.count.Text = "DONE  +" .. quest.xp .. " XP  " .. scripText(quest.scrip)
 			row.count.TextColor3 = COLOR.Accent
 			row.fill.BackgroundColor3 = COLOR.Accent
 			row.text.TextColor3 = COLOR.TextSecondary
 		else
-			row.count.Text = view.progress .. " / " .. quest.target
+			--[[ The reward on the row before it is reached, so an order says
+			     what it is worth while there is still time to go after it. ]]
+			row.count.Text = view.progress
+				.. " / "
+				.. quest.target
+				.. " · +"
+				.. quest.xp
+				.. " XP "
+				.. scripText(quest.scrip)
 			--[[ Dimmer while part of the number is this round's and has not been
 			     written down yet. "You have done this" and "you will have done
 			     this when the round ends" are different promises and the screen
@@ -513,6 +719,7 @@ local function refreshTiers()
 		local reward = ProgressionConfig.PassTrack[index]
 		local worn = (reward.kind == "Accent" and accent == reward.id)
 			or (reward.kind == "Callsign" and callsign == reward.id)
+		local swatch = if reward.kind == "Accent" then reward.color else nil
 
 		row.name.Text = string.format("%02d  %s", index, reward.label)
 
@@ -534,14 +741,19 @@ local function refreshTiers()
 			row.cost.TextColor3 = if store:getScrip() >= ProgressionConfig.passCost(index)
 				then COLOR.Accent
 				else COLOR.TextDim
-			row.mark.BackgroundColor3 = COLOR.Accent
+			--[[ An accent not yet bought shows its colour on the row's edge, full
+			     on the next tier and faint further on, so a player can see what
+			     they are saving for before they have it. The name stays in the
+			     interface's colours: a colour you can wear is the claimed row's
+			     preview, not this one's. ]]
+			row.mark.BackgroundColor3 = if swatch then swatch else COLOR.Accent
 			row.mark.BackgroundTransparency = 0
 			row.button.Active = true
 		else
 			row.name.TextColor3 = COLOR.TextDim
 			row.cost.Text = scripText(ProgressionConfig.passCost(index))
 			row.cost.TextColor3 = COLOR.TextDim
-			row.mark.BackgroundColor3 = COLOR.Border
+			row.mark.BackgroundColor3 = if swatch then swatch else COLOR.Border
 			row.mark.BackgroundTransparency = 0.6
 			row.button.Active = false
 		end
@@ -570,40 +782,82 @@ local function refreshClaim()
 		return
 	end
 
-	claimLabel.Text = "CLAIM  " .. scripText(cost)
-	local affordable = store:getScrip() >= cost
-	claimLabel.TextColor3 = if affordable then COLOR.TextPrimary else COLOR.TextDim
+	local scrip = store:getScrip()
+	if scrip >= cost then
+		claimLabel.Text = "CLAIM  " .. scripText(cost)
+		claimLabel.TextColor3 = COLOR.TextPrimary
+	else
+		--[[ Short, it says by how much and for which tier — the goal, in the
+		     place the player looks to reach it — rather than a price to do the
+		     subtraction against. ]]
+		claimLabel.Text =
+			string.format("TIER %02d · %s SHORT", store:getPassTier() + 1, scripText(cost - scrip))
+		claimLabel.TextColor3 = COLOR.TextDim
+	end
 	-- Pressable when short too: the handler answers with how much more.
 	claimButton.Active = true
+end
+
+--[[
+	The footer, from the right: CLAIM, the view toggle beside it, and the hint
+	in what is left. Here rather than in applyTouchSizing alone because the
+	hint's width follows the panel's, which changes with the viewport.
+
+	The hint is Record.HintWidth of the panel, never past the toggle, and wraps.
+	At every phone width the longest message fits at Small in two lines of the
+	touch footer's three; below a phone's width (a desktop window under about
+	650 reference px) it shrinks toward Tiny rather than spill out of the
+	footer — see build.
+]]
+local function layoutFooter()
+	if not (panel and footRule and hint and claimButton and toggleButton) then
+		return
+	end
+	local touch = isTouch()
+	local foot = footerHeight()
+	--[[ The full touch height on a phone, inset only on a desktop where the
+	     pointer is exact. ]]
+	local buttonHeight = if touch then PANEL.RowHeightTouch else foot - 10
+	footRule.Position = UDim2.new(0, 0, 1, -foot)
+	claimButton.Size = UDim2.fromOffset(CLAIM_WIDTH, buttonHeight)
+	toggleButton.Size = UDim2.fromOffset(RECORD.ToggleWidth, buttonHeight)
+
+	local width = panel.Size.X.Offset
+	local room = width - (LAYOUT.PanelPadding * 2 + CLAIM_WIDTH + RECORD.ToggleWidth + BUTTON_GAP * 2)
+	hint.Size = UDim2.fromOffset(math.max(math.min(RECORD.HintWidth * width, room), 0), foot)
 end
 
 --[[ Everything whose size depends on the input scheme, applied together. Called
      from build so the first frame is right, and from open so a scheme change
      between two openings is picked up. ]]
 local function applyTouchSizing()
-	local rowHeight = if isTouch() then TIER_ROW_HEIGHT_TOUCH else TIER_ROW_HEIGHT
+	local touch = isTouch()
+	local rowHeight = if touch then TIER_ROW_HEIGHT_TOUCH else TIER_ROW_HEIGHT
 	for _, row in tierRows do
 		row.button.Size = UDim2.new(1, -PANEL.ScrollBarWidth - 2, 0, rowHeight)
 	end
+	if record then
+		record:setTouch(touch)
+	end
 
 	local foot = footerHeight()
-	if footRule then
-		footRule.Position = UDim2.new(0, 0, 1, -foot)
-	end
-	if hint then
-		hint.Size = UDim2.new(0.58, 0, 0, foot)
-	end
-	if claimButton then
-		--[[ The full touch height on a phone, inset only on a desktop where the
-		     pointer is exact. ]]
-		claimButton.Size = UDim2.fromOffset(200, if isTouch() then PANEL.RowHeightTouch else foot - 10)
-	end
+	layoutFooter()
 	if tierList then
 		tierList.Size = UDim2.new(
 			1 - QUEST_WIDTH,
 			-(LAYOUT.PanelPadding * 2 + COLUMN_GAP),
 			1,
 			-(BODY_TOP + foot + LAYOUT.PanelPadding + SECTION_LABEL_HEIGHT)
+		)
+	end
+	if record then
+		--[[ The tier list's rect plus the caption row above it, which the
+		     record's counts share with the column caption. ]]
+		record.root.Size = UDim2.new(
+			1 - QUEST_WIDTH,
+			-(LAYOUT.PanelPadding * 2 + COLUMN_GAP),
+			1,
+			-(BODY_TOP + foot + LAYOUT.PanelPadding)
 		)
 	end
 	if questHolder then
@@ -614,6 +868,32 @@ local function applyTouchSizing()
 			-(BODY_TOP + foot + LAYOUT.PanelPadding + SECTION_LABEL_HEIGHT)
 		)
 	end
+end
+
+--[[ What the footer says on the pass when nothing else is being said: how
+     to wear a tier, led by when the next one comes within reach once this
+     session has paid a round to measure by (GoalBook.rounds). Nothing is
+     promised before then — an estimate needs a rate, and a guess from the
+     economy model would be wrong for everyone who does not play like it. ]]
+local function passHint(store: any): string
+	local wear = "TAP A CLAIMED TIER TO WEAR IT"
+	local reward, cost = store:nextTier()
+	local short = cost - store:getScrip()
+	local goals = Registry.find("GoalBook")
+	if not reward or short <= 0 or not goals or typeof(goals.rounds) ~= "function" then
+		return wear
+	end
+	local rounds = goals.rounds("scrip", short)
+	if typeof(rounds) ~= "number" then
+		return wear
+	end
+	return string.format(
+		"TIER %02d IN ~%d ROUND%s · %s",
+		store:getPassTier() + 1,
+		rounds,
+		if rounds == 1 then "" else "S",
+		wear
+	)
 end
 
 local function refresh()
@@ -628,17 +908,137 @@ local function refresh()
 
 	if os.clock() >= state.messageUntil then
 		local store = progression()
+		local onRecord = state.view == "record"
 		if store and store:isDegraded() then
 			--[[ Said on this screen and not only in the shop. Scrip spent against
 			     a profile that will not save is Scrip gone at the next join, and
-			     the pass is the slowest thing in the game to earn back. ]]
-			hint.Text = "OFFLINE — NOTHING EARNED THIS SESSION WILL BE SAVED"
+			     the pass is the slowest thing in the game to earn back. On the
+			     record it is the counters: a degraded profile never folds a
+			     round into its lifetime row, so nothing played now will show. ]]
+			hint.Text = if onRecord
+				then "OFFLINE — THIS SESSION IS NOT RECORDED"
+				else "OFFLINE — NOTHING EARNED THIS SESSION WILL BE SAVED"
 			hint.TextColor3 = COLOR.Warning
 		else
-			hint.Text = "TAP A CLAIMED TIER TO WEAR IT"
+			hint.Text = if onRecord
+				then "TAP AN EARNED TITLE TO WEAR IT"
+				elseif store then passHint(store)
+				else "TAP A CLAIMED TIER TO WEAR IT"
 			hint.TextColor3 = COLOR.TextDim
 		end
 	end
+
+	--[[ The toggle carries the menu marker's dot while the record has something
+	     new, so a player whose pick for the session is the pass can still see
+	     where NEW TITLE / NEW MARK leads. Here rather than in applyView, because
+	     a sync can earn a mark while the panel is open. ]]
+	if state.view ~= "record" then
+		local store = progression()
+		local mark, title = false, false
+		if store and typeof(store.newMarks) == "function" then
+			mark, title = store:newMarks()
+		end
+		toggleLabel.Text = if mark or title then "SERVICE RECORD  •" else "SERVICE RECORD"
+	end
+
+	--[[ Last: on screen, the record puts out the menu's NEW MARK, which fires
+	     `changed`, and this redraws from inside that. ]]
+	if record then
+		record:refresh()
+	end
+end
+
+--[[ The right column shows `view`: the pass's tier list or the record, with
+     the caption over it and the toggle's label following. Draws nothing; the
+     caller refreshes. ]]
+local function applyView(view: string)
+	state.view = view
+	local onRecord = view == "record"
+	tierList.Visible = not onRecord
+	record:setVisible(onRecord)
+	passCaption.Text = if onRecord then "SERVICE RECORD" else "THE PASS"
+	toggleLabel.Text = if onRecord then "THE PASS" else "SERVICE RECORD"
+end
+
+--[[ The view an open starts on: the player's own pick once they have made one
+     this session; else the record when the pass is finished, since nothing is
+     left on it to buy and the record keeps moving; else the record when it is
+     what the menu's marker sent the player here for; else the pass.
+
+     The marker reads NEW TITLE or NEW MARK only once neither the daily nor a
+     tier outranks it (ProgressionController.summaryLine), and the same test is
+     made here: while a claim is the marker the pass stays first, because a
+     claim's celebration plays on its row and the record view hides the rows.
+     Landing on the record is what clears the marker, through ServiceRecord. ]]
+local function defaultView(): string
+	if state.chosen then
+		return state.chosen
+	end
+	local store = progression()
+	if store and store:getPassTier() >= #ProgressionConfig.PassTrack then
+		return "record"
+	end
+	if store and typeof(store.newMarks) == "function" then
+		local mark, title = store:newMarks()
+		if (mark or title) and not store:getLogin().pending and not store:canClaim() then
+			return "record"
+		end
+	end
+	return "pass"
+end
+
+--[[
+	A pass claim the server accepted, celebrated where it was made.
+
+	The row is banked: cue, flash, pop. A callsign goes on at once unless an
+	earned title was worn when it was claimed, which the server leaves on; the
+	footer says which, and only a callsign that went on pops the banner, the
+	one time the banner changed. Read off the worn callsign as it stands: the
+	server publishes the attributes before it answers, so the new one is
+	normally already here — and if it is not, the old one being a title or not
+	is exactly the server's own test.
+
+	No row, no flourish, but still the words: a claim is never silent.
+]]
+local function celebrateTier(tier: number?)
+	local reward = if tier then ProgressionConfig.PassTrack[tier] else nil
+	if not reward then
+		showMessage("TIER CLAIMED", COLOR.Accent)
+		return
+	end
+	local store = progression()
+	local callsign = if store then store:getWorn() else ""
+	local worn = reward.kind ~= "Callsign" or callsign == reward.id or RecordConfig.getTitle(callsign) == nil
+
+	local row = tierRows[tier]
+	if row then
+		row.bank:bank()
+	end
+	if worn and reward.kind == "Callsign" then
+		levelPop:kick()
+	end
+	showMessage(
+		string.format(
+			"TIER %02d · %s — %s",
+			tier,
+			reward.label,
+			if worn then "NOW WORN" else "CLAIMED · TAP TO WEAR"
+		),
+		COLOR.Accent
+	)
+end
+
+--[[ Today's reward in words, once it is paid: "12 DAY STREAK · $1,200 ◈ 28
+     BANKED". The pip banks on the sync (refreshStreak); this is what it was
+     worth, said where the claim was made rather than on a card under it. ]]
+local function dailyLine(payload: any): string
+	return string.format(
+		"%d DAY STREAK · %s%s %s BANKED",
+		math.max(math.floor(tonumber(payload.streak) or 1), 1),
+		EconomyConfig.Symbol,
+		commas(tonumber(payload.dollars) or 0),
+		scripText(tonumber(payload.scrip) or 0)
+	)
 end
 
 -- ── build ───────────────────────────────────────────────────────────────────
@@ -658,6 +1058,8 @@ local function refreshPanelSize()
 	local height =
 		math.min(PANEL_MAX_HEIGHT, (if viewport then viewport.Y else PANEL_MAX_HEIGHT) * PANEL.HeightScale)
 	panel.Size = UDim2.fromOffset(width, height)
+	-- The hint's share of the footer follows the panel's width.
+	layoutFooter()
 end
 
 local function buildBanner()
@@ -678,27 +1080,42 @@ local function buildBanner()
 	caption.Text = "LEVEL"
 
 	levelLabel = Widgets.label(banner, "Level", FONT.Display, TEXT.Display, COLOR.TextPrimary)
-	levelLabel.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 4, 16)
+	levelLabel.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 4, LEVEL_TOP)
 	levelLabel.Size = UDim2.fromOffset(120, TEXT.Display)
 	levelLabel.Text = "1"
 
+	-- Written by refreshBanner: the grade's colour, as wide as the number.
+	levelRule = Widgets.frame(banner, "GradeRule", COLOR.TextDim, 0)
+	levelRule.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 4, LEVEL_RULE_TOP)
+	levelRule.Size = UDim2.fromOffset(TAG.MinWidth, LAYOUT.BorderThickness)
+
+	--[[ RichText: the grade in TextDim, then the callsign in its accent. Accent
+	     is the line's own colour, which the callsign takes when no accent is
+	     worn. ]]
 	levelSub = Widgets.label(banner, "Callsign", FONT.Heading, TEXT.Body, COLOR.Accent)
-	levelSub.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 132, 14)
-	levelSub.Size = UDim2.new(0.5, 0, 0, TEXT.Body + 2)
-	levelSub.Text = "UNRANKED"
+	levelSub.AnchorPoint = Vector2.new(0, 0.5)
+	levelSub.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 132, SUB_TOP + SUB_HEIGHT / 2)
+	levelSub.Size = UDim2.new(0.5, 0, 0, SUB_HEIGHT)
+	levelSub.RichText = true
+	levelSub.Text = ""
+	levelPop = ShopFloor.Pop.new(levelSub, trove)
 
 	local track = Widgets.frame(banner, "XpTrack", COLOR.Background, 0.25)
 	track.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 132, 44)
 	track.Size = UDim2.new(1, -(LAYOUT.PanelPadding * 2 + 132 + 150), 0, BAR_HEIGHT)
+	-- Made first, so the committed fill draws over it.
+	pendingFill = Widgets.frame(track, "Pending", COLOR.AccentDim, 0)
+	pendingFill.Size = UDim2.fromScale(0, 1)
 	xpFill = Widgets.frame(track, "Fill", COLOR.Accent, 0)
 	xpFill.Size = UDim2.fromScale(0, 1)
 
 	xpLabel = Widgets.label(banner, "Xp", FONT.Numeric, TEXT.Small, COLOR.TextSecondary)
 	xpLabel.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 132, 44 + BAR_HEIGHT + 4)
 	xpLabel.Size = UDim2.new(0.5, 0, 0, TEXT.Small + 2)
+	xpLabel.RichText = true
 	xpLabel.Text = ""
 
-	local scripCaption = Widgets.label(banner, "ScripCaption", FONT.Body, TEXT.Tiny, COLOR.TextDim)
+	scripCaption = Widgets.label(banner, "ScripCaption", FONT.Body, TEXT.Tiny, COLOR.TextDim)
 	scripCaption.AnchorPoint = Vector2.new(1, 0)
 	scripCaption.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, 12)
 	scripCaption.Size = UDim2.fromOffset(140, TEXT.Tiny + 2)
@@ -886,8 +1303,13 @@ local function buildTierRow(index: number, reward: ProgressionConfig.PassTier)
 	mark.Position = UDim2.fromScale(0, 0.5)
 	mark.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 0.6, 0)
 
+	--[[ Anchored on its left middle: the claim's pop (RowBank, below) grows the
+	     name out of its own first letter, and at the full ClaimPunch the
+	     longest name still ends some 130 px short of the cost on the narrowest
+	     phone. ]]
 	local name = Widgets.label(button, "Name", FONT.Heading, TEXT.Body, COLOR.TextDim)
-	name.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 0)
+	name.AnchorPoint = Vector2.new(0, 0.5)
+	name.Position = UDim2.new(0, LAYOUT.PanelPadding, 0.5, 0)
 	name.Size = UDim2.new(0.62, 0, 1, 0)
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 	--[[ Written here as well as in refreshTiers so the track reads correctly on
@@ -915,7 +1337,13 @@ local function buildTierRow(index: number, reward: ProgressionConfig.PassTier)
 	if index == 1 then
 		state.firstRow = button
 	end
-	table.insert(tierRows, { button = button, name = name, cost = cost, mark = mark })
+	table.insert(tierRows, {
+		button = button,
+		name = name,
+		cost = cost,
+		mark = mark,
+		bank = ShopFloor.RowBank.new(button, name, trove),
+	})
 end
 
 local function build()
@@ -957,7 +1385,8 @@ local function build()
 
 	buildStreak()
 
-	local passCaption = Widgets.label(panel, "PassCaption", FONT.Heading, TEXT.Small, COLOR.TextDim)
+	-- Follows the view: THE PASS or SERVICE RECORD. See applyView.
+	passCaption = Widgets.label(panel, "PassCaption", FONT.Heading, TEXT.Small, COLOR.TextDim)
 	passCaption.Position = UDim2.new(QUEST_WIDTH, LAYOUT.PanelPadding + COLUMN_GAP, 0, top)
 	passCaption.Size = UDim2.new(1 - QUEST_WIDTH, 0, 0, SECTION_LABEL_HEIGHT)
 	passCaption.Text = "THE PASS"
@@ -977,21 +1406,70 @@ local function build()
 		buildTierRow(index, reward)
 	end
 
+	--[[ The record, over the same rect plus the caption row: its counts share
+	     that row with the column caption. Hidden until the view says.
+	     applyTouchSizing sizes it with the tier list. ]]
+	record = ServiceRecord.new(panel, trove, {
+		say = showMessage,
+		captionHeight = SECTION_LABEL_HEIGHT,
+	})
+	record.root.Position = UDim2.new(QUEST_WIDTH, LAYOUT.PanelPadding + COLUMN_GAP, 0, top)
+
 	footRule = Widgets.frame(panel, "FootRule", COLOR.Border, 0)
 	footRule.AnchorPoint = Vector2.new(0, 1)
 	footRule.Position = UDim2.new(0, 0, 1, -FOOTER_HEIGHT)
 	footRule.Size = UDim2.new(1, 0, 0, LAYOUT.BorderThickness)
 
+	--[[ Wrapped, and scaled down only when it must: the size constraint keeps
+	     it at Small wherever it fits (every phone, every desktop), and lets a
+	     window narrower than a phone shrink it toward Tiny instead of running
+	     the lines out of the footer. Sized by layoutFooter. ]]
 	hint = Widgets.label(panel, "Hint", FONT.Body, TEXT.Small, COLOR.TextDim)
 	hint.AnchorPoint = Vector2.new(0, 1)
 	hint.Position = UDim2.new(0, LAYOUT.PanelPadding, 1, 0)
-	hint.Size = UDim2.new(0.58, 0, 0, FOOTER_HEIGHT)
+	hint.Size = UDim2.fromOffset(0, FOOTER_HEIGHT)
+	hint.TextWrapped = true
+	hint.TextScaled = true
+	local hintBounds = Instance.new("UITextSizeConstraint")
+	hintBounds.MaxTextSize = TEXT.Small
+	hintBounds.MinTextSize = TEXT.Tiny
+	hintBounds.Parent = hint
 	hint.Text = ""
+
+	--[[ The view toggle, left of CLAIM. It names the view it would show, the
+	     way a door is labelled with the room behind it. A surface you pick
+	     rather than one that spends (RaisedFill, not CLAIM's ActionFill), so
+	     the one button that commits Scrip stays the loudest thing here. ]]
+	toggleButton = Widgets.button(panel, "View")
+	toggleButton.AnchorPoint = Vector2.new(1, 1)
+	toggleButton.Position = UDim2.new(1, -(LAYOUT.PanelPadding + CLAIM_WIDTH + BUTTON_GAP), 1, -6)
+	toggleButton.Size = UDim2.fromOffset(RECORD.ToggleWidth, FOOTER_HEIGHT - 10)
+	toggleButton.BackgroundColor3 = COLOR.PanelRaised
+	toggleButton.BackgroundTransparency = PANEL.RaisedFill
+	local toggleStroke = Widgets.stroke(toggleButton, COLOR.Border)
+
+	toggleLabel = Widgets.label(toggleButton, "Label", FONT.Heading, TEXT.Body, COLOR.TextSecondary)
+	toggleLabel.Size = UDim2.fromScale(1, 1)
+	toggleLabel.TextXAlignment = Enum.TextXAlignment.Center
+	toggleLabel.Text = "SERVICE RECORD"
+	Widgets.outlineHover(trove, toggleButton, toggleStroke)
+
+	trove:connect(toggleButton.Activated, function()
+		--[[ The player's pick, kept for the session: from here on every open
+		     shows what they last chose rather than what defaultView would. ]]
+		state.chosen = if state.view == "record" then "pass" else "record"
+		applyView(state.chosen)
+		refresh()
+		if state.view == "record" then
+			record:fillIn()
+		end
+		UiSound.play(AudioConfig.UI.MenuConfirm)
+	end)
 
 	claimButton = Widgets.button(panel, "Claim")
 	claimButton.AnchorPoint = Vector2.new(1, 1)
 	claimButton.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, -6)
-	claimButton.Size = UDim2.fromOffset(200, FOOTER_HEIGHT - 10)
+	claimButton.Size = UDim2.fromOffset(CLAIM_WIDTH, FOOTER_HEIGHT - 10)
 	claimButton.BackgroundColor3 = COLOR.PanelRaised
 	claimButton.BackgroundTransparency = PANEL.ActionFill
 	local claimStroke = Widgets.stroke(claimButton, COLOR.Border)
@@ -1047,6 +1525,10 @@ local function fillOnOpen()
 		row.tween = ShopFloor.fillIn(row.fill, index)
 	end
 	streakPips:light()
+	-- The record's bars cascade down the right column at the same time.
+	if record:isVisible() then
+		record:fillIn()
+	end
 end
 
 --[[ Everything the open set moving lands, now. Cancelling a fill leaves its bar
@@ -1065,6 +1547,11 @@ local function settleFills()
 		end
 	end
 	streakPips:settle()
+	for _, row in tierRows do
+		row.bank:settle()
+	end
+	levelPop:settle()
+	record:settle()
 end
 
 -- ── public API ──────────────────────────────────────────────────────────────
@@ -1087,11 +1574,15 @@ function CareerController:open()
 	--[[ Before refresh, so the first frame after an open is already at the right
 	     size rather than resizing under the player's thumb. ]]
 	applyTouchSizing()
+	applyView(defaultView())
 	refresh()
 	fillOnOpen()
 	setSuppressed(not menuIsOpen())
 	claimCursor(true)
-	GamepadFocus.capture(state.firstRow)
+	--[[ A pad lands on the first tier, or on the toggle when the record is up:
+	     the record's first title sits below its eight ladders, and selecting
+	     it would scroll them out of sight on open. ]]
+	GamepadFocus.capture(if state.view == "record" then toggleButton else state.firstRow)
 	UiSound.play(AudioConfig.UI.MenuConfirm)
 end
 
@@ -1157,17 +1648,29 @@ function CareerController:start()
 			if not state.open or typeof(payload) ~= "table" then
 				return
 			end
-			if payload.kind == "Pass" and payload.ok == false then
-				showMessage(claimRefusal(tostring(payload.reason or "")), COLOR.Danger)
+			--[[ Both answers are said here, before the redraw below, so the
+			     redraw leaves the message up rather than writing the idle hint
+			     over it. With this screen open, AwardController holds the TIER
+			     and STREAK cards back: this is the only place either is told. ]]
+			if payload.kind == "Pass" then
+				if payload.ok == false then
+					showMessage(claimRefusal(tostring(payload.reason or "")), COLOR.Danger)
+				elseif payload.ok == true then
+					celebrateTier(tonumber(payload.tier))
+				end
 			end
-			--[[ Today's reward, paid. The server syncs before it sends this, but
-			     two remotes are two remotes: if this one lands first, the claim
-			     is no longer in flight while the row still owes today, which is
-			     exactly what a claim nobody answered looks like. Marked here,
-			     before the redraw below sees it, so refreshStreak waits for the
-			     sync instead of dropping the claim. ]]
-			if payload.kind == "Login" and state.claimArmed then
-				state.claimPaid = true
+			if payload.kind == "Login" then
+				--[[ Today's reward, paid. The server syncs before it sends this,
+				     but two remotes are two remotes: if this one lands first, the
+				     claim is no longer in flight while the row still owes today,
+				     which is exactly what a claim nobody answered looks like.
+				     Marked here, before the redraw below sees it, so
+				     refreshStreak waits for the sync instead of dropping the
+				     claim. ]]
+				if state.claimArmed then
+					state.claimPaid = true
+				end
+				showMessage(dailyLine(payload), COLOR.Accent)
 			end
 			refresh()
 		end))

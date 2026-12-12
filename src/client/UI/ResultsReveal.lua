@@ -28,6 +28,12 @@
 	    S + 1.70  one badge stamped on each row, BadgeGap apart
 	    S + 2.20  PLAY AGAIN and RETURN rise in, and a pad lands on PLAY AGAIN
 
+	Every row also carries its player's service tag before the name — the level
+	as a graded chip, made by MainMenuController and set once when the rows
+	fill (UI/ServiceTag) — which slides and fades in with its row and is never
+	redrawn while the poster is up: it is the level the player brought into the
+	round, and the award card is the one that stamps the new one.
+
 	A wipe does not slam. WIPED OUT fails on like a tube that will not catch and
 	holds on its last on, which is when UI.Slam is heard; once the rule under it
 	is drawn, the rule drops and tilts like a sign that lost a nail. No
@@ -123,6 +129,7 @@ local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local MOTION = UITheme.Motion
 local REVEAL = UITheme.Reveal
+local TAG = UITheme.ServiceTag
 local TEXT = UITheme.TextSize
 
 local CUE = AudioConfig.UI
@@ -345,12 +352,25 @@ end
 
 type Cell = { key: string, label: TextLabel }
 
+--[[ What the poster reads of a row's service tag (UI/ServiceTag's chip): its
+     box, to place; its width, for the name beside it; and its fade, to come in
+     with the row. Typed by shape rather than required: the poster places the
+     chip and never draws it. ]]
+type RankChip = {
+	frame: Frame,
+	getWidth: (...any) -> number,
+	fade: (...any) -> (),
+}
+
 export type Row = {
 	frame: Frame,
 	name: TextLabel,
 	status: TextLabel,
 	cells: { Cell },
 	rule: Frame,
+	--[[ The service tag before the name, or nil when ServiceTag could not make
+	     one. Shown by fillRows only for a player still in the server. ]]
+	rank: RankChip?,
 	--[[ The player this row is showing, written by MainMenuController's
 	     fillRows. How a badge finds its row: by name, never by position. ]]
 	who: string?,
@@ -944,6 +964,12 @@ local function applyRows(self: Reveal)
 		for _, cell in row.cells do
 			setText(self, cell.label, ink)
 		end
+		--[[ The service tag comes in with its row's words. Its fade keeps its
+		     own last value and writes nothing when that has not moved. ]]
+		local rank = row.rank
+		if rank then
+			rank.fade(ink)
+		end
 		setFill(self, row.rule, lerp(1, fx.ruleAlpha, progress))
 		--[[ Your own row's hairline is drawn across it once the row has landed,
 		     while its numbers count — the one thing on the board that says
@@ -1225,7 +1251,21 @@ local function layoutRows(self: Reveal)
 		--[[ A row with a badge gives its name the chip's width and a gap, and the
 		     name truncates rather than running under the stamp. ]]
 		local inset = if fx.title then fx.chipWidth + CHIP_GAP else 0
-		row.name.Size = UDim2.new(nameWidth, -inset, 1, 0)
+		--[[ And a row with a service tag starts its name after the tag and
+		     ServiceTag.Gap, at the left of the name column, centred on the row.
+		     On a phone the name column is narrow, so the callsign at the end of
+		     the line is what truncates first. ]]
+		local lead = 0
+		local rank = row.rank
+		if rank then
+			rank.frame.AnchorPoint = Vector2.new(0, 0.5)
+			rank.frame.Position = UDim2.fromScale(0, 0.5)
+			if rank.frame.Visible then
+				lead = rank.getWidth() + TAG.Gap
+			end
+		end
+		row.name.Position = UDim2.fromOffset(lead, 0)
+		row.name.Size = UDim2.new(nameWidth, -(inset + lead), 1, 0)
 		for _, cell in row.cells do
 			placeColumn(cell.label, cell.key)
 		end

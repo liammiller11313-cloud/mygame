@@ -39,6 +39,11 @@
 	UI.Pickup — the streak is the one thing on that screen a player came back
 	TODAY for, so it is the one thing that celebrates.
 
+	A pass tier bought from the same screen lands in the same words: its row is
+	banked (RowBank) with the pip's cue, the pip's ClaimFlash and the pip's
+	ClaimPunch, so a tier and a day read as one kind of event. The pop is a Pop,
+	which the banner's callsign uses too.
+
 	── HOW IT MOVES ─────────────────────────────────────────────────────────────
 	Fills, flashes and the stamp are TweenService: one-shot beats on screens with
 	no frame loop, and a tween writes from the engine with nothing allocated per
@@ -74,6 +79,7 @@ local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
+local FEEL = UITheme.Feel
 local FONT = UITheme.Font
 local MOTION = UITheme.Motion
 local SHOP_FX = UITheme.ShopFx
@@ -689,5 +695,127 @@ function Pips.settle(self: Pips)
 end
 
 ShopFloor.Pips = Pips
+
+-- ── Career: a claim landing on a row ────────────────────────────────────────
+
+--[[ The pop's decay: Feel.PunchTime on a quad out, the curve and length a
+     UiMotion.Punch kick decays on, so a row's pop and a pip's pop are the same
+     beat. A tween rather than a Punch because a pop here never overlaps a
+     second one on the same element: nothing needs a frame loop for it. ]]
+local POP_INFO = TweenInfo.new(FEEL.PunchTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+--[[
+	How far from clear a banked row's wash starts. The pip flashes solid
+	AccentBright, and a row cannot: its name is drawn on top of the wash, and
+	TextPrimary on solid AccentBright is about 1.5:1 for the first frames of
+	the one moment that name is the point. At 0.45 over the panel the wash
+	blends to roughly (150, 106, 43), which keeps the name at 4:1 while the
+	row still visibly lights.
+]]
+local WASH_FROM = 0.45
+
+local Pop = {}
+Pop.__index = Pop
+
+export type Pop = typeof(setmetatable(
+	{} :: {
+		scale: UIScale,
+		-- Made once and replayed: it always lands on 1.
+		decay: Tween,
+	},
+	Pop
+))
+
+--[[ A pop for `target`, which must be anchored where it should grow from: a
+     UIScale scales a GuiObject about its AnchorPoint, so a left-aligned label
+     anchored on its left middle grows out of its own first letter. The tween
+     goes in `trove` with the screen. ]]
+function Pop.new(target: GuiObject, trove: any): Pop
+	local popScale = Instance.new("UIScale")
+	popScale.Parent = target
+	return setmetatable({
+		scale = popScale,
+		decay = trove:add(TweenService:Create(popScale, POP_INFO, { Scale = 1 })),
+	}, Pop) :: any
+end
+
+--[[ Up to ClaimPunch at once, then back to its own size. Nothing at all under
+     Reduce Motion: a pop is movement and carries no information the flash and
+     the cue beside it do not. ]]
+function Pop.kick(self: Pop)
+	if UiMotion.isReduced() then
+		return
+	end
+	self.decay:Cancel()
+	self.scale.Scale = SHOP_FX.ClaimPunch
+	self.decay:Play()
+end
+
+-- Ends a pop and puts the element at its own size. For the screen closing.
+function Pop.settle(self: Pop)
+	self.decay:Cancel()
+	if self.scale.Scale ~= 1 then
+		self.scale.Scale = 1
+	end
+end
+
+ShopFloor.Pop = Pop
+
+local RowBank = {}
+RowBank.__index = RowBank
+
+export type RowBank = typeof(setmetatable(
+	{} :: {
+		wash: Frame,
+		-- Made once and replayed, like a pip's flash: it always ends clear.
+		flash: Tween,
+		pop: Pop,
+	},
+	RowBank
+))
+
+--[[
+	A claim's landing on `row`, a list row, with the pop on `lamp`: the part of
+	the row that names what was bought, anchored where it should grow from (see
+	Pop.new).
+
+	The wash fills the row UNDER its contents (ZIndex 0, below siblings at the
+	default 1, whatever order they were made in) and rests fully clear, so it
+	is never one of the colours the row's owner redraws. The owner can repaint
+	the row mid-flash and neither write lands on the other.
+]]
+function RowBank.new(row: GuiObject, lamp: GuiObject, trove: any): RowBank
+	local wash = Widgets.frame(row, "Bank", COLOR.AccentBright, 1)
+	wash.Size = UDim2.fromScale(1, 1)
+	wash.ZIndex = 0
+	return setmetatable({
+		wash = wash,
+		flash = trove:add(TweenService:Create(wash, CLAIM_INFO, { BackgroundTransparency = 1 })),
+		pop = Pop.new(lamp, trove),
+	}, RowBank) :: any
+end
+
+--[[ The row was just claimed: UI.Pickup, the wash from AccentBright back to
+     the row's resting look over ClaimFlash, and a ClaimPunch pop. Pips.bank's
+     three beats. Under Reduce Motion the pop is skipped and the flash and the
+     cue still play, exactly as they do for a pip. ]]
+function RowBank.bank(self: RowBank)
+	UiSound.play(AudioConfig.UI.Pickup)
+	self.flash:Cancel()
+	self.wash.BackgroundTransparency = WASH_FROM
+	self.flash:Play()
+	Pop.kick(self.pop)
+end
+
+-- Everything lands now: clear, unpopped. For the screen closing.
+function RowBank.settle(self: RowBank)
+	self.flash:Cancel()
+	if self.wash.BackgroundTransparency ~= 1 then
+		self.wash.BackgroundTransparency = 1
+	end
+	Pop.settle(self.pop)
+end
+
+ShopFloor.RowBank = RowBank
 
 return ShopFloor

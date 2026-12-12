@@ -211,6 +211,8 @@ local CONTROLLERS = {
 	     — but a module found by Registry should be listed before the one that
 	     looks for it, or the next person has to prove the bootstrap for
 	     themselves. ]]
+	-- Attached by MainMenuController's build, like the backdrop; no init or start of its own.
+	"UI/MenuNameplate",
 	"UI/MenuBackdrop",
 	"UI/PauseController",
 	"UI/MainMenuController",

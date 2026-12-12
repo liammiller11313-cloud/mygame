@@ -75,6 +75,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local Covering = require(script.Parent.Covering)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local Stage = require(script.Parent.Stage)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
@@ -83,6 +84,7 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local LEDGER = UITheme.Ledger
+local MOMENT = UITheme.Moment
 local MOTION = UITheme.Motion
 local SHOP_FX = UITheme.ShopFx
 local TEXT = UITheme.TextSize
@@ -461,11 +463,21 @@ end
 
 --[[ Puts the next queued moment up, if one may land. A moment that cannot be
      seen right now is not kept for later: the whole queue goes, the way a
-     moment over an opened panel never happens at all. ]]
+     moment over an opened panel never happens at all.
+
+     One that would land on a wave poster, a cleared card or the Last Light
+     lockup is HELD instead, queue intact, until that card gives the middle of
+     the screen back (step asks every frame). Those cards play cues of their
+     own, a stamp and the pips' strike ticks, and two cues stacked a fifth of a
+     second apart on one moment read as one noise. The hold is at most the
+     card's length, about 2.5 s, and MomentQueue still caps the backlog. ]]
 local function nextMoment()
 	while moments.queue[1] do
 		if not momentsAllowed() then
 			table.clear(moments.queue)
+			return
+		end
+		if Stage.goingAt("Focus", MOMENT.Priority.Wave) then
 			return
 		end
 		if show(moments.queue[1]) then
@@ -742,6 +754,9 @@ local function step()
 		elseif os.clock() >= moments.endsAt then
 			finishMoment()
 		end
+	elseif moments.queue[1] then
+		-- A moment held behind a wave card goes up the frame the card is done.
+		nextMoment()
 	end
 	if state.brightUntil > 0 and os.clock() >= state.brightUntil then
 		dim()
