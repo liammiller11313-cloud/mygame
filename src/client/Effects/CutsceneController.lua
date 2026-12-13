@@ -848,13 +848,23 @@ end
 
      It stands StandInMastDistance from the landing zone, on the first of
      STAND_IN_BEARINGS (straight on beyond the landing zone from the team, then
-     turning out either way) with level ground and open sky where the whole
-     flight, from the Sighting to the end, passes it clear: the rotor's hub
-     never within MastClearance of it while the helicopter is lower than its
-     top light, and the team MastFromTeam from it. If no bearing does, the level
-     one the flight passes furthest off, those leaving the team that room
-     first; with no level ground at all, the bearing it passes furthest off. ]]
-local STAND_IN_BEARINGS = { 0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180 }
+     turning out either way, 15 degrees at a time) with level ground and open
+     sky where the whole flight, from the Sighting to the end, passes it
+     clear: the rotor's hub never within MastClearance of it while the
+     helicopter is lower than its top light; with the team MastFromTeam from
+     it, and MastFromCamera from every place a later shot's camera stands
+     still (Inbound to DustOff, with Reduce Motion on or off), the Inbound
+     and DustOff cameras standing where they would with the mast there, since
+     they step round a mast in their way. If no bearing does, the level one
+     the flight passes furthest off, those leaving the team and the cameras
+     that room first; with no level ground at all, the bearing it passes
+     furthest off. ]]
+local STAND_IN_BEARINGS = { 0 } -- then 15, -15, 30, -30 and on to 165, -165, and 180
+for step = 1, 11 do
+	table.insert(STAND_IN_BEARINGS, step * 15)
+	table.insert(STAND_IN_BEARINGS, -step * 15)
+end
+table.insert(STAND_IN_BEARINGS, 180)
 
 local function buildStandInMast(state, frame): (Model, { Instance })
 	local height = CUT.StandInMastHeight
@@ -862,6 +872,25 @@ local function buildStandInMast(state, frame): (Model, { Instance })
 	local away = -flat(frame.board - frame.lz)
 	local hub = if state.parts.mainRest then state.parts.mainRest.Position else ROTOR_HUB
 	local path = flightPath(frame, hub, SHOT.Sighting.from, CUT.Duration)
+	-- Whether a mast at `at` leaves the team and every fixed camera their room.
+	local function roomAt(at: Vector3): boolean
+		if flatDistance(at, frame.board) < CUT.MastFromTeam then
+			return false
+		end
+		local trial = table.clone(frame)
+		trial.beaconFoot = at
+		trial.beacon = at + UP * topLight
+		for _, name in { "Inbound", "Spotted", "Touchdown", "Boarding", "DustOff" } do
+			local shot = SHOT[name]
+			for _, reduced in { false, true } do
+				local stand = CutsceneTimeline.camera((shot.from + shot.to) / 2, trial, reduced, trial.lz)
+				if flatDistance(at, stand) < CUT.MastFromCamera then
+					return false
+				end
+			end
+		end
+		return true
+	end
 	local base, fallback, fallbackScore = nil, nil, -math.huge
 	local furthest, furthestClear = away, -math.huge
 	for _, angle in STAND_IN_BEARINGS do
@@ -877,7 +906,7 @@ local function buildStandInMast(state, frame): (Model, { Instance })
 			furthest, furthestClear = direction, clear
 		end
 		if stands and ground then
-			local roomy = flatDistance(ground, frame.board) >= CUT.MastFromTeam
+			local roomy = roomAt(ground)
 			if clear >= CUT.MastClearance and roomy then
 				base = ground
 				break
@@ -1395,12 +1424,26 @@ end
 	every off-switch an owner threw while its screen was already off, and
 	forced the screen back on over whatever came next.
 
+	For the whole flight, not only its first frame. A screen that is off as
+	the cutscene starts, or is put into PlayerGui while it plays, is watched
+	and lifted the moment its owner switches it on: the vault's clue tracker
+	when the server gives it a line, say, or the orders card once a profile
+	that was slow to load arrives. (The walrus clock and the spectate bar
+	never come on in the flight: one follows the HUD and the other has a
+	cinematic switch of its own.) Its owner goes on writing Enabled as ever;
+	the screen just has nowhere to draw until the cutscene gives the screen
+	back. (The panels that could open in the flight, which would take the
+	cursor too, refuse to while a cutscene runs: the pause menu, settings, a
+	generator's and the vault's.) The watches are on the run's trove, which
+	restore() empties before anything is returned.
+
 	None of this game's screens is found again by name, rebuilt by a respawn or
 	measured while it is away: ScaleLayer works from the camera's viewport, and
 	the AbsoluteSize readers (the HUD, the wave poster) answer the cinematic
-	switch and are never lifted. Kept in the order they were found, because two
-	screens on one DisplayOrder draw in sibling order. Roblox's own screens
-	(the touch thumbstick's, say) stay where they are: see canLift.
+	switch, which keeps them off for the whole flight, so they are never
+	lifted. Roblox's own screens (the touch thumbstick's, say) stay where they
+	are (see canLift), and so do this cutscene's own screen and the last one's
+	fade back up.
 ]]
 local function hideOtherScreens(state)
 	state.heldScreens = {}
@@ -1413,19 +1456,77 @@ local function hideOtherScreens(state)
 	hold.Parent = player
 	state.screenHold = hold
 	local own = state.screen and state.screen.gui
-	for _, child in playerGui:GetChildren() do
-		if child:IsA("ScreenGui") and child.Enabled and child ~= own and canLift(child) then
-			if pcall(function()
-				child.Parent = hold
-			end) then
-				table.insert(state.heldScreens, child)
+	--[[ Where each screen stood among PlayerGui's children as the cutscene
+	     began, then the ones added during it in the order they came: the
+	     order returnScreens puts them back in. ]]
+	local rank: { [Instance]: number } = {}
+	state.screenRank = rank
+	local watched: { [Instance]: boolean } = {}
+
+	local function liftable(screen: Instance): boolean
+		return screen:IsA("ScreenGui")
+			and screen ~= own
+			-- fadeBackUp's screen, the last cutscene's way back from black.
+			and screen.Name ~= "FL_CutsceneFade"
+			and canLift(screen)
+	end
+	local function lift(screen: Instance)
+		if state.done or state.screenHold ~= hold or screen.Parent ~= playerGui then
+			return
+		end
+		if not liftable(screen) or not (screen :: ScreenGui).Enabled then
+			return
+		end
+		if pcall(function()
+			screen.Parent = hold
+		end) and not table.find(state.heldScreens, screen) then
+			table.insert(state.heldScreens, screen)
+		end
+	end
+	local function watch(screen: Instance)
+		if watched[screen] then
+			return
+		end
+		watched[screen] = true
+		state.trove:connect(screen:GetPropertyChangedSignal("Enabled"), function()
+			lift(screen)
+		end)
+	end
+
+	local children = playerGui:GetChildren()
+	for index, child in children do
+		rank[child] = index
+		if liftable(child) then
+			if (child :: ScreenGui).Enabled then
+				lift(child)
+			else
+				watch(child)
 			end
 		end
 	end
+	local arrivals = #children
+	state.trove:connect(playerGui.ChildAdded, function(child: Instance)
+		if state.done or not child:IsA("ScreenGui") or child == own then
+			return
+		end
+		if not rank[child] then
+			arrivals += 1
+			rank[child] = arrivals
+		end
+		watch(child)
+		--[[ Deferred: a parent is not changed again from inside the signal
+		     that reported the last change, and an owner that parents its
+		     screen and switches it on in one go has done both by then. ]]
+		task.defer(lift, child)
+	end)
 end
 
---[[ Puts every lifted screen back into PlayerGui, in the order it was found,
-     unless its owner has taken it somewhere else or destroyed it since. ]]
+--[[ Puts every lifted screen back into PlayerGui unless its owner has taken it
+     somewhere else or destroyed it since: in the order the screens stood in
+     PlayerGui as the cutscene began, however late in the flight each one was
+     lifted, and the ones added during it after those, in the order they came.
+     Two screens on one DisplayOrder draw in sibling order, so one switched on
+     mid-flight must not come back over a screen it used to sit under. ]]
 local function returnScreens(state)
 	local hold = state.screenHold
 	if not hold then
@@ -1433,6 +1534,10 @@ local function returnScreens(state)
 	end
 	state.screenHold = nil
 	local playerGui = player:FindFirstChildOfClass("PlayerGui")
+	local rank = state.screenRank or {}
+	table.sort(state.heldScreens, function(a, b)
+		return (rank[a] or math.huge) < (rank[b] or math.huge)
+	end)
 	for _, screen in state.heldScreens do
 		if playerGui and screen.Parent == hold then
 			pcall(function()
@@ -2381,18 +2486,34 @@ end
 	all stand still until it is released. In company the server refuses and
 	the round goes on around the preview.
 
-	PauseService drops a second request from one player inside 0.2 s, and a
-	dropped release would leave a solo round frozen with nothing holding it.
-	So requests go out at least PAUSE_SPACING apart, and what was asked for is
-	checked against the server's own answer (Attributes.Game.Paused) and asked
-	again until the two agree: a request can still be dropped when the pause
-	menu asked just before, or the network bunched two together, and the
-	answer can be stale (the menu's own release still on its way when a
-	preview starts behind it). So the pause is watched for as long as a preview
-	wants it, and asked for again whenever the server stops agreeing (a second
-	player who came and went lifts it, for one), and a release is watched for
-	PAUSE_WATCH after it is sent, in case a grant still on its way lands after
-	it.
+	PauseService drops an ask FOR a pause that comes within 0.2 s of the same
+	player's last ask for one. A release is never held to that and never
+	counted against it: it is taken whenever it arrives, so a release from
+	here is never lost. The asks are what need looking after. Everything this
+	sends goes out at least PAUSE_SPACING apart, which keeps two of its asks
+	further apart than the server's 0.2 s even with a release between them (a
+	release waits its turn too, which can keep the round still up to
+	PAUSE_SPACING longer and costs nothing else). An ask can still be dropped,
+	when the pause menu asked just before (opening it asks) or the network
+	bunched two asks together. So what was asked for is checked against the
+	server's own answer (Attributes.Game.Paused) for as long as a preview
+	wants the pause, and asked for again whenever the two disagree:
+	PAUSE_RETRY after the last send, the round trip an answer takes, so a
+	stale read (the menu's own release still on its way when a preview starts
+	behind it) is waited out rather than answered; only where the server
+	would say yes; and no more than PAUSE_TRIES times running without an
+	answer. That also takes the pause back after a second player who came and
+	went lifted it.
+
+	A release is watched for PAUSE_WATCH after it is sent, and only because of
+	the read. Nothing sent before it can undo it: one client's remotes reach
+	the server in order, so no ask that went first can land after it. But for
+	a round trip FL_Paused answers an earlier message, still showing the pause
+	because the release has not come back yet, or not showing it yet because
+	the grant had not come back before the release went. So the keeper does
+	not stop on a read that agrees too early, and if the attribute still shows
+	the pause once PAUSE_RETRY has passed it sends the release again, which
+	the server takes as a no-op once the pause is gone.
 
 	Released only by a run that asked, and not at all once the pause menu has
 	opened over the end of one: the menu holds the pause from then on, and
@@ -2598,11 +2719,11 @@ local function restore(state)
 	pcall(returnScreens, state)
 	pcall(fadeBackUp, from)
 
+	--[[ The torch and the outlines come back through this too (see play), and
+	     only if no end-of-round card is still up. ]]
 	callController("OverlayController", "setCutscene", false)
 	callController("ViewmodelController", "setCinematic", false)
 	callController("SpectateController", "setCinematic", false)
-	callController("FlashlightController", "setCinematic", false)
-	callController("OutlineController", "setCinematic", false)
 	--[[ Input back only to a round with nothing over it. A menu opened over the
 	     cutscene holds input itself and hands it back as it closes; switching it
 	     on here would have the gun live under the menu. ]]
@@ -2869,12 +2990,14 @@ function CutsceneController:play(spec): boolean
 	--[[ Take the screen. The torch and the outlines go too: the torch is posed
 	     on whatever the camera is every frame, after this cutscene places it,
 	     so it would light every shot from the lens; and the outlines are drawn
-	     from the camera through walls, which here is a lens on a mast. ]]
+	     from the camera through walls, which here is a lens on a mast. Both
+	     ride OverlayController's cinematic switch with the HUD and the ability
+	     aim, pushed to all of them before setCutscene returns, so they are off
+	     in this frame, before the first shot; and given back only once neither
+	     this nor an end-of-round card still has the screen. ]]
 	callController("OverlayController", "setCutscene", true)
 	callController("ViewmodelController", "setCinematic", true)
 	callController("SpectateController", "setCinematic", true)
-	callController("FlashlightController", "setCinematic", true)
-	callController("OutlineController", "setCinematic", true)
 	callController("InputController", "setEnabled", false)
 	pcall(hideOtherScreens, state)
 	if state.preview then

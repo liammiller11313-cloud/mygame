@@ -95,6 +95,11 @@ local EFFECT = table.freeze({
 -- a reaction, slow enough that a stream of small hits does not strobe.
 local VIGNETTE_CHASE = 7
 local GRADE_CHASE = 3.5
+--[[ How fast the grade clears as a cutscene takes the screen: all but gone
+     inside the 0.3 s of full black a cutscene opens on (the first half of
+     CampaignConfig.Cutscene.Dip), rather than draining off the first shot.
+     It comes back at GRADE_CHASE. See updateGrade. ]]
+local CUTSCENE_GRADE_CHASE = 12
 
 -- A hit punches the vignette briefly on top of whatever the health level says.
 local HIT_FLASH = 0.28
@@ -718,7 +723,27 @@ local function updateGrade(dt: number, now: number)
 		brightness += 0.03 * adrenaline
 	end
 
-	local alpha = math.min(dt * GRADE_CHASE, 1)
+	--[[ Neutral while a cutscene holds the screen (setCutscene). This grade is
+	     this player's own state, and the cutscene grades its shots already
+	     (CutsceneController's FL_CutsceneGrade): stacked on that, being down or
+	     black and white, bile, smoke or adrenaline would tint every shot of an
+	     escape the whole team is watching. It clears under the opening black
+	     and eases back afterwards to whatever the state is by then; the
+	     effects' clocks run on meanwhile, so one the flight outlasted stays
+	     gone. The wash, the tint and the edges need nothing here: they draw on
+	     FL_Vignette, which the cutscene lifts out of PlayerGui with every
+	     other screen. The brightness setting (personalGrade) stays on, being a
+	     preference about this screen rather than a state, and a night flight
+	     needs it as much as the round does. ]]
+	local chase = GRADE_CHASE
+	if state.cutscene then
+		saturation = 0
+		tint = Color3.new(1, 1, 1)
+		brightness = 0
+		chase = CUTSCENE_GRADE_CHASE
+	end
+
+	local alpha = math.min(dt * chase, 1)
 	state.saturation += (saturation - state.saturation) * alpha
 	state.brightness += (brightness - state.brightness) * alpha
 	state.tint = state.tint:Lerp(tint, alpha)
@@ -889,6 +914,13 @@ local function broadcastCinematic(value: boolean)
 			"SubtitleController",
 			"WaveController",
 			"TouchController",
+			--[[ A placement in progress, which ends at once and cannot start
+			     again until the screen comes back. Its ghost stands in the world
+			     where the camera's centre ray lands, which in a cutscene is
+			     wherever the lens points, and its confirm is bound above
+			     InputController, which a cutscene holding input off never
+			     reaches. The cards themselves follow the HUD. ]]
+			"AbilityController",
 			--[[ The loot-room arrow. A chevron over a chapter card is a chevron
 			     over the one moment the game is not asking the player to do
 			     anything. ]]
@@ -916,6 +948,16 @@ local function broadcastCinematic(value: boolean)
 			     card. The tags followed the HUD a tick late; the bars never did. ]]
 			"NametagController",
 			"TurretController",
+			--[[ The torch on the camera and the outlines drawn through walls,
+			     both measured from the camera: in a cutscene that is a lens on a
+			     mast or beside a helicopter, so the torch would light every shot
+			     and teammates would show as silhouettes through the mast. Under
+			     the end-of-round card the outlines went on drawing through walls.
+			     Switched here rather than by CutsceneController itself, so that
+			     whichever of the cutscene and the card lets go last is the one
+			     that hands them back. ]]
+			"FlashlightController",
+			"OutlineController",
 			--[[ Only for Roblox's player list, which the menu already takes down
 			     while it is up and stays the one writer of: CoreGui, drawn over
 			     every card and over the cutscene's letterbox. ]]
@@ -1290,7 +1332,10 @@ end
 
 --[[ The helicopter cutscene's hold on the screen: everything the takeover
      cards hide, hidden for as long as it runs. Kept apart from the cards so
-     that whichever of the two lets go last is the one that gives the HUD back. ]]
+     that whichever of the two lets go last is the one that gives the HUD back.
+     Pushed to every controller in broadcastCinematic's list before this
+     returns, so whatever the cutscene does next is already off screen. The
+     grade goes neutral for it too: see updateGrade. ]]
 function OverlayController:setCutscene(value: boolean)
 	state.cutscene = value == true
 	local card = state.card

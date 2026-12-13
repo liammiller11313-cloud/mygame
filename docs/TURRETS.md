@@ -87,7 +87,11 @@ in a map "which one is being torn apart" is a question about *where*. It shows:
 - **AUTO** or **MANUAL**.
 - **WALK IN TO TAKE CONTROL**, within 15 studs, when nobody is in it.
 
-It does not draw through walls, and it stops drawing past 90 studs.
+It does not draw through walls, and it stops drawing past 90 studs. It also
+hides while a cutscene or the end-of-round card has the screen, and comes back
+when neither does: it hangs in the world rather than on your screen, so nothing
+that clears the screen reached it, and it used to float over the turret in the
+helicopter's shots and through the card that ends the round.
 
 ## Giving it your own model
 

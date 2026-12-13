@@ -166,6 +166,9 @@ local state = {
 	     blindly: stepGhost runs every frame, and re-setting a TextLabel to the
 	     string it already holds is a layout pass sixty times a second. ]]
 	hint = "",
+	--[[ A cutscene or an end-of-round card has the screen. No press does
+	     anything while it is set. See setCinematic. ]]
+	cinematic = false,
 }
 
 -- ── helpers ─────────────────────────────────────────────────────────────────
@@ -703,6 +706,12 @@ end
 --[[ A slot's key was pressed. The single entry point InputController uses; it
      knows a slot number and nothing else about abilities. ]]
 function AbilityController:press(slot: number)
+	--[[ Nothing starts under a cutscene or the end-of-round card, aimed or
+	     not, and nothing is said about it: the reticle a refusal is written
+	     on is not on screen. See setCinematic. ]]
+	if state.cinematic then
+		return
+	end
 	local card = cards[slot]
 	if not card or not card.frame.Visible then
 		return
@@ -749,6 +758,26 @@ end
 
 function AbilityController:isAiming(): boolean
 	return state.aiming ~= 0
+end
+
+--[[
+	True while a cutscene or an end-of-round card has the screen, pushed by
+	OverlayController's cinematic switch as it is to the HUD.
+
+	A placement in progress ends on the spot, and none can start until it lets
+	go (see press). The ghost is a model in Workspace, posed every frame where
+	the camera's centre ray lands, and in a cutscene that is wherever the lens
+	is pointing. The confirm is bound above InputController's own priority, so
+	the cutscene holding InputController off never reaches it: a click in the
+	flight would place the ability under the lens. The HUD going dark ended
+	the aim too, but only on step's next frame, and it never stopped a new one
+	starting.
+]]
+function AbilityController:setCinematic(value: boolean)
+	state.cinematic = value == true
+	if state.cinematic then
+		endAim()
+	end
 end
 
 -- ── build ───────────────────────────────────────────────────────────────────

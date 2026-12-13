@@ -10,14 +10,16 @@ numbers the game plays.
         every cut (and under Reduce Motion every dip) keeps the helicopter
         facing the same way on screen and is never a jump cut, the opening cut
         is made under full black, the Sighting stays near enough to read
-        through the finale's fog without its lens whipping round, and the
-        dust-off is never watched from behind the mast; and the mast: the
-        rotor never passes through it nor lands beside it. It checks an
-        example frame in each layout the preview plays in (on a map with a
-        Finale Beacon, and on one where it puts up a stand-in mast), then
-        sweeps the shot rules over every team bearing, both outbounds, two
-        hovers, every inbound a built-up map can force, landing zones hemmed
-        in round the team and masts 40 to 200 studs tall. Needs only Python 3.
+        through the finale's fog without its lens whipping round, and neither
+        the approach, the hover nor the dust-off is watched through the mast;
+        and the mast: the rotor never passes through it nor lands beside it,
+        and a stand-in mast never goes up beside the team or a camera. It
+        checks an example frame in each layout the preview plays in (on a map
+        with a Finale Beacon, and on one where it puts up a stand-in mast),
+        then sweeps the shot rules over every team bearing, both outbounds,
+        two hovers, every inbound a built-up map can force, landing zones
+        hemmed in round the team, a team the preview could not move to its
+        mast, and masts 40 to 200 studs tall. Needs only Python 3.
 
     python3 scripts/cutscene_previz.py --animate cutscene.mp4 [--fps 10]
         renders the whole cutscene as a video from the same numbers: every
@@ -348,42 +350,150 @@ def door_ground(fr):
     return [fr["door"][0], fr["lz"][1] + fr["hover"], fr["door"][2]]
 
 
-INBOUND_ANGLES = (90, 40, 130)  # round the landing zone from the arrival heading, in order of preference
+MAST_GAP = 8  # studs the radio mast keeps from a shot's line of sight (CutsceneTimeline's MAST_GAP)
+SAMPLES = 12  # moments through a shot the mast test looks at (CutsceneTimeline's SAMPLES)
+MAST_SHARE = 0.25  # of them, the most the mast may stand in the way at (CutsceneTimeline's MAST_SHARE)
+_SHOT_FIELDS = {}  # a shot's name: the frame's fields helicopter() reads at its SAMPLES moments
+_SHOT_PATHS = {}
+
+
+def shot_path(fr, name):
+    """CutsceneTimeline's shotPath: where the helicopter's pivot is at SAMPLES
+    even moments through the shot `name`. Kept by the fields helicopter()
+    reads at those moments (learnt the first time, as flight_segments learns
+    a flight's): the checks ask for it for every camera spot tried."""
+    a, b = SHOT[name]
+    times = [a + (b - a) * (k + 0.5) / SAMPLES for k in range(SAMPLES)]
+    fields = _SHOT_FIELDS.get(name)
+    if fields is None:
+        noted = set()
+        probe = _Noting(fr, noted)
+        for t in times:
+            helicopter(t, probe)
+        fields = _SHOT_FIELDS[name] = tuple(sorted(noted))
+    key = (name,) + tuple(tuple(v) if isinstance(v, list) else v for v in (fr[f] for f in fields))
+    path = _SHOT_PATHS.get(key)
+    if path is None:
+        path = _SHOT_PATHS[key] = [helicopter(t, fr).p for t in times]
+    return path
+
+
+def mast_in_the_way(fr, position, path, gap):
+    """CutsceneTimeline's mastInTheWay: how much of a shot the radio mast
+    stands in the way of a camera at position, 0 to 1: the share of the
+    helicopter's places through it (shot_path) at which the mast's foot is
+    within gap studs of the line from the camera to the helicopter, seen from
+    above, where that line passes the mast below its top light."""
+    foot, top = fr["beaconFoot"], fr["beacon"][1]
+    px, py, pz = position
+    fx, fz = foot[0] - px, foot[2] - pz
+    hidden = 0
+    for heli in path:
+        dx, dz = heli[0] - px, heli[2] - pz
+        run = dx * dx + dz * dz
+        if run > 1e-6:
+            s = (fx * dx + fz * dz) / run
+            if 0 < s < 1 and py + (heli[1] - py) * s < top and math.hypot(fx - dx * s, fz - dz * s) < gap:
+                hidden += 1
+    return hidden / len(path)
+
+
+# Round the landing zone from the arrival heading, in order of preference
+# (CutsceneTimeline's): side-on, toward the nose, toward the tail, and last
+# nearly head-on, for a team ruling out two of the first three and the mast
+# in front of the helicopter from the third.
+INBOUND_ANGLES = (90, 40, 130, 15)
 INBOUND_CLEAR = 35  # degrees round the landing zone the Inbound camera keeps from the team
 
 
 def inbound_point(fr):
     """CutsceneTimeline's inboundPoint: low, 36 studs out from the landing
     zone, on the team's side of the line it arrives along, side-on unless the
-    team stands there."""
+    team stands there; of the angles clear of the team, the first the radio
+    mast is in the way from for no more than MAST_SHARE of the shot, failing
+    them all the one it is in the way least from."""
     _, arrival = approach(fr, 1)
     across = cross(arrival, UP)
     to_team = flat(sub(fr["board"], fr["lz"]))
     side = 1 if dot(to_team, across) >= 0 else -1
     team_angle = math.degrees(math.atan2(dot(to_team, across) * side, dot(to_team, arrival)))
-    angle = INBOUND_ANGLES[0]
-    for candidate in INBOUND_ANGLES:
-        if abs(candidate - team_angle) >= INBOUND_CLEAR:
-            angle = candidate
-            break
-    out = add(mul(arrival, math.cos(math.radians(angle))), mul(across, side * math.sin(math.radians(angle))))
-    return add(add(fr["lz"], mul(out, 36)), [0, 4, 0])
+
+    def spot_at(angle):
+        out = add(mul(arrival, math.cos(math.radians(angle))), mul(across, side * math.sin(math.radians(angle))))
+        return add(add(fr["lz"], mul(out, 36)), [0, 4, 0])
+
+    path = shot_path(fr, "Inbound")
+    best, least = None, math.inf
+    for angle in INBOUND_ANGLES:
+        if abs(angle - team_angle) >= INBOUND_CLEAR:
+            spot = spot_at(angle)
+            share = mast_in_the_way(fr, spot, path, MAST_GAP)
+            if share <= MAST_SHARE:
+                return spot
+            if share < least:
+                best, least = spot, share
+    return best if best is not None else spot_at(INBOUND_ANGLES[0])
 
 
-MAST_GAP = 8  # studs the radio mast keeps from a shot's line of sight (CutsceneTimeline's MAST_GAP)
+DUSTOFF_TURNS = (0, 15, 30, 45, 60)  # degrees further round than 27 off straight back (CutsceneTimeline's)
 
 
-def mast_in_the_way(fr, position, gap):
-    """CutsceneTimeline's mastInTheWay: the radio mast's foot within gap studs
-    of the line from a camera at position through the landing zone and on,
-    seen from above."""
-    ahead = [fr["lz"][0] - position[0], 0.0, fr["lz"][2] - position[2]]
-    if length(ahead) < 1e-3:
-        return False
-    ahead = unit(ahead)
-    to_foot = [fr["beaconFoot"][0] - position[0], 0.0, fr["beaconFoot"][2] - position[2]]
-    out = dot(to_foot, ahead)
-    return out > 0 and length(sub(to_foot, mul(ahead, out))) < gap
+def dust_off_point(fr):
+    """CutsceneTimeline's dustOffPoint: back from the way it leaves and out to
+    the side its door was parked toward, whichever way it leaves; where the
+    radio mast is in the way of that for more than MAST_SHARE of the shot,
+    stepped round the landing zone, 54 studs out, from 27 degrees off
+    straight back 15 degrees further at a time, to the nearest spot clearly
+    on the team's side that keeps the mast out of the way (of two at one
+    step, the further round toward them), failing all the one it is in the
+    way least from. Returns where, and whether it stepped round."""
+    right = cross(fr["facing"], UP)
+    position = add(add(sub(fr["lz"], mul(fr["outbound"], 48)), mul(right, -24)), [0, 5, 0])
+    path = shot_path(fr, "DustOff")
+    least = mast_in_the_way(fr, position, path, MAST_GAP)
+    if least <= MAST_SHARE:
+        return position, False
+    across = cross(fr["outbound"], UP)
+    radius = math.hypot(48, 24)
+    stepped = False
+    for turn in DUSTOFF_TURNS:
+        angle = math.atan2(24, 48) + math.radians(turn)
+        spots = []
+        for sign in (1, -1):
+            each = mul(add(mul(fr["outbound"], -math.cos(angle)), mul(across, sign * math.sin(angle))), radius)
+            side = dot(each, mul(right, -1)) / radius
+            if side > 0.3:
+                spots.append((add(add(fr["lz"], each), [0, 5, 0]), side))
+        if len(spots) == 2 and spots[1][1] > spots[0][1] + 0.01:
+            spots.reverse()
+        for spot, _ in spots:
+            share = mast_in_the_way(fr, spot, path, MAST_GAP)
+            if share <= MAST_SHARE:
+                return spot, True
+            if share < least:
+                position, least, stepped = spot, share, True
+    return position, stepped
+
+
+_SPOTS = {}
+_SPOT_FIELDS = {}
+
+
+def kept(spot, fr):
+    """spot(fr) (inbound_point or dust_off_point), kept by the frame's fields
+    it reads, learnt the first time: where a fixed shot's camera stands is
+    worked out once a frame, however often the checks look through it."""
+    fields = _SPOT_FIELDS.get(spot)
+    if fields is None:
+        noted = set()
+        value = spot(_Noting(fr, noted))
+        fields = _SPOT_FIELDS[spot] = tuple(sorted(noted))
+    else:
+        value = None
+    key = (spot,) + tuple(tuple(v) if isinstance(v, list) else v for v in (fr[f] for f in fields))
+    if key not in _SPOTS:
+        _SPOTS[key] = value if value is not None else spot(fr)
+    return _SPOTS[key]
 
 
 def camera(t, fr, reduced, heli):
@@ -419,7 +529,7 @@ def camera(t, fr, reduced, heli):
         return (position, add(position, mul(direction, reach)),
                 CUT["BeaconFov"] + (CUT["SightingFov"] - CUT["BeaconFov"]) * zoom, True, True)
     if name == "Inbound":
-        position = inbound_point(fr)
+        position = kept(inbound_point, fr)
         if reduced:
             return position, lerp(hover_point(fr), start_point(fr), 0.15), fov, False, False
         return position, heli, fov, True, False
@@ -440,20 +550,13 @@ def camera(t, fr, reduced, heli):
         position = add(add(add(door, mul(right, -13)), mul(fr["facing"], -9)), mul(UP, 4.5))
         look = add(add(add(door, mul(right, 0.5)), fr["facing"]), mul(UP, 4.6))
         return position, look, fov, False, False
-    # Out to the side the door was parked toward, whichever way it leaves;
-    # where that looks out along the line through the mast, to a side of the
-    # way out that keeps the mast clear and is still clearly the team's.
-    back = mul(fr["outbound"], -48)
-    position = add(add(add(fr["lz"], back), mul(right, -24)), mul(UP, 5))
-    if mast_in_the_way(fr, position, MAST_GAP):
-        across = mul(cross(fr["outbound"], UP), 24)
-        best = -math.inf
-        for each in (add(back, across), sub(back, across)):
-            spot = add(add(fr["lz"], each), mul(UP, 5))
-            side = dot(each, mul(right, -1)) / length(each)
-            if side > 0.3 and side > best + 0.01 and not mast_in_the_way(fr, spot, MAST_GAP):
-                position, best = spot, side
+    # DustOff, Fade and after: back from the way it leaves (dust_off_point);
+    # under Reduce Motion, framing where it goes, or from a camera stepped
+    # round, halfway between that and the middle of the lift.
+    position, stepped = kept(dust_off_point, fr)
     if reduced:
+        if stepped:
+            return position, add(add(fr["lz"], mul(fr["outbound"], 60)), mul(UP, 40)), fov, False, False
         return position, add(add(fr["lz"], mul(fr["outbound"], 120)), mul(UP, 60)), fov, False, False
     a, b = SHOT["DustOff"]
     zoom = smooth(along(t, a + CUT["LiftSeconds"], b))
@@ -601,7 +704,9 @@ def flat_distance(a, b):
 
 ROTOR_HUB = [0.0, 13.6, 0.4]  # its ROTOR_HUB: HelicopterModel's main rotor, over the pivot
 MAST_STEP = 0.05  # its MAST_STEP
-STAND_IN_BEARINGS = (0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180)  # buildStandInMast's
+# buildStandInMast's: straight on, then out either way 15 degrees at a time.
+STAND_IN_BEARINGS = (0,) + tuple(a for step in range(1, 12) for a in (step * 15, -step * 15)) + (180,)
+FIXED_SHOTS = ("Inbound", "Spotted", "Touchdown", "Boarding", "DustOff")  # the shots whose camera stands still
 LANDING_DISTANCES = (32, 40, 26, 48)  # pickLanding's
 # pickLanding candidates (distance, compass step from straight ahead) a
 # built-up map can hem in, for the sweep: the far half (a flank wins), and the
@@ -626,33 +731,51 @@ class _Noting(dict):
         return dict.get(self, key, default)
 
 
-_FLIGHT_FIELDS = []  # the frame's fields helicopter() reads, learnt on the first flight
-_FLIGHTS = {}
+_SEGMENTS = {}  # (t0, t1): that flight's samples split where the shot changes, with what each stretch reads
+_PIECES = {}
+
+
+def flight_segments(fr, t0, t1):
+    """The samples of a flight from t0 to t1, every MAST_STEP, split where the
+    shot changes: (first, last + 1, the frame's fields helicopter() reads over
+    them), learnt the first time that flight is flown. helicopter() reads by
+    the time alone, so a field it starts reading splits the stretches by
+    itself."""
+    segments = _SEGMENTS.get((t0, t1))
+    if segments is None:
+        steps = int(math.floor((t1 - t0) / MAST_STEP + 0.5))
+        segments, first = [], 0
+        for k in range(1, steps + 2):
+            if k > steps or shot_at(t0 + k * MAST_STEP) != shot_at(t0 + first * MAST_STEP):
+                noted = set()
+                probe = _Noting(fr, noted)
+                for j in range(first, k):
+                    helicopter(t0 + j * MAST_STEP, probe)
+                segments.append((first, k, tuple(sorted(noted))))
+                first = k
+        _SEGMENTS[(t0, t1)] = segments
+    return segments
 
 
 def flight_path(fr, t0, t1):
     """CutsceneController.flightPath: the helicopter's pivot height and its
-    rotor hub (ROTOR_HUB) every MAST_STEP from t0 to t1, as (y, x, z). Kept by
-    everything the flight is made of (the fields helicopter() was seen to
-    read, so a field it starts reading splits the flights by itself): the
-    layouts and masts the sweep tries on one flight fly it once."""
-    steps = int(math.floor((t1 - t0) / MAST_STEP + 0.5))
-    if not _FLIGHT_FIELDS:
-        noted = set()
-        probe = _Noting(fr, noted)
-        start = SHOT["Sighting"][0]
-        for k in range(int(math.floor((CUT["Duration"] - start) / MAST_STEP + 0.5)) + 1):
-            helicopter(start + k * MAST_STEP, probe)
-        _FLIGHT_FIELDS.extend(sorted(noted))
-    key = (t0, t1) + tuple(tuple(v) if isinstance(v, list) else v for v in (fr[f] for f in _FLIGHT_FIELDS))
-    path = _FLIGHTS.get(key)
-    if path is None:
-        path = []
-        for k in range(steps + 1):
-            cf = helicopter(t0 + k * MAST_STEP, fr)
-            hub = cf * ROTOR_HUB
-            path.append((cf.p[1], hub[0], hub[2]))
-        _FLIGHTS[key] = path
+    rotor hub (ROTOR_HUB) every MAST_STEP from t0 to t1, as (y, x, z). Each
+    shot's stretch of it is kept by what that stretch is made of
+    (flight_segments), so the frames, layouts and masts the sweep tries fly
+    each stretch once: a hover or a way out changes only the stretches it is
+    part of."""
+    path = []
+    for first, last, fields in flight_segments(fr, t0, t1):
+        key = (t0, first, last) + tuple(tuple(v) if isinstance(v, list) else v for v in (fr[f] for f in fields))
+        piece = _PIECES.get(key)
+        if piece is None:
+            piece = []
+            for k in range(first, last):
+                cf = helicopter(t0 + k * MAST_STEP, fr)
+                hub = cf * ROTOR_HUB
+                piece.append((cf.p[1], hub[0], hub[2]))
+            _PIECES[key] = piece
+        path.extend(piece)
     return path
 
 
@@ -675,13 +798,35 @@ def mast_clearance(path, axis, top):
     return nearest
 
 
+def fixed_cameras(fr, base, crown):
+    """Where every fixed shot's camera stands (FIXED_SHOTS, Reduce Motion off
+    and on) with the radio mast at `base`, its top light `crown` over it: the
+    Inbound and DustOff cameras step round a mast in their way, so where they
+    stand depends on where it goes up."""
+    trial = dict(fr, beaconFoot=base, beacon=add(base, [0, crown, 0]))
+    cameras = []
+    for name in FIXED_SHOTS:
+        a, b = SHOT[name]
+        for reduced in (False, True):
+            cameras.append(camera((a + b) / 2, trial, reduced, trial["lz"])[0])
+    return cameras
+
+
+def stand_in_room(fr, base, crown):
+    """buildStandInMast's roomAt: a mast at `base` leaves the team at least
+    MastFromTeam and every fixed camera at least MastFromCamera, flat."""
+    return flat_distance(base, fr["board"]) >= CUT["MastFromTeam"] and all(
+        flat_distance(base, spot) >= CUT["MastFromCamera"] for spot in fixed_cameras(fr, base, crown))
+
+
 def stand_in_foot(fr):
     """CutsceneController.buildStandInMast's spot on level open ground:
     StandInMastDistance from the landing zone on the first of
     STAND_IN_BEARINGS (straight on beyond it from the team, then out either
     way) that the whole flight passes clear, the hub at least MastClearance
-    from it, with the team at least MastFromTeam from it; failing every one,
-    the clearest, those leaving the team that room first."""
+    from it, with room round it for the team and every fixed camera
+    (stand_in_room); failing every one, the clearest, those with that room
+    first."""
     away = mul(flat(sub(fr["board"], fr["lz"])), -1)
     path = whole_flight(fr)
     crown = CUT["StandInMastHeight"] + 0.9  # the top light's centre
@@ -689,7 +834,7 @@ def stand_in_foot(fr):
     for angle in STAND_IN_BEARINGS:
         base = add(fr["lz"], mul(rotate_y(away, angle), CUT["StandInMastDistance"]))
         clear = mast_clearance(path, base, base[1] + crown)
-        roomy = flat_distance(base, fr["board"]) >= CUT["MastFromTeam"]
+        roomy = stand_in_room(fr, base, crown)
         if clear >= CUT["MastClearance"] and roomy:
             return base
         score = clear + (1e6 if roomy else 0.0)
@@ -805,8 +950,8 @@ def example_frame(door_rest, layout="beacon", team=EXAMPLE_TEAM, out_choice=None
     keeps LandingFromMast from its foot, and the ways in and out pass it clear
     (preview_picks). fr["past_mast"] is False for a frame it would never fly:
     an inbound or outbound forced on it here that passes the mast. With none,
-    the stand-in mast goes up where the flight passes it clear
-    (stand_in_foot)."""
+    the stand-in mast goes up where the flight passes it clear, with room
+    round it for the team and every fixed camera (stand_in_foot)."""
     to_team = bearing(team)
     board = mul(to_team, 32)
     lz = [0.0, 0.0, 0.0]
@@ -930,20 +1075,43 @@ JUMP_MOVE = 15.0
 SIGHTING_FAR = 380.0
 SIGHTING_NEAR = 300.0
 PAN_LIMIT = 45.0
-# The radio mast in the dust-off. The camera's own clearance checks look
-# straight through the mast, so it is the Timeline's to keep the DustOff
-# camera from watching the helicopter leave behind it: the mast's axis within
-# MAST_CLEAR studs of the line to the airframe's centre cuts through the middle
-# of it on screen, and over a quarter of the shot like that hides it. (The
-# Inbound shot's own trouble with the mast, an approach flown in over it, is
-# for whatever picks the inbound to avoid.)
+# The radio mast in front of the helicopter. The camera's own checks only
+# look from what a shot must see out to where its camera stands, never along
+# the line to the helicopter as it flies; and even there they stop a fixed
+# shot's camera in front of a Finale Beacon's huts, legs and columns (a stud
+# or more across) but see through its thin and invisible parts, a lattice's
+# struts or a guy wire, and through all of a stand-in mast. So it is the
+# Timeline's to keep the shots that follow the helicopter from watching it
+# through the mast (mastInTheWay): the mast's axis within MAST_CLEAR studs of
+# the line to the airframe's centre cuts through the middle of it on screen,
+# and over a quarter of a shot like that hides it. MAST_SHOTS are held to it:
+# the approach, the hover over the team, the dust-off. (Not yet Touchdown,
+# whose camera does not step round a mast in its way: where the preview could
+# not move you to the mast, it can stand right beside it.)
 MAST_CLEAR = 3.0
+MAST_SHOTS = ("Inbound", "Spotted", "DustOff")
+
+
+_AT_FIELDS = {}  # a moment: the frame's fields helicopter() reads at it
+_AT = {}
 
 
 def view(t, fr, centre, reduced=False):
-    """The helicopter's CFrame and centre at t, and the camera on it."""
-    cf = helicopter(t, fr)
-    heli = cf * centre
+    """The helicopter's CFrame and centre at t, and the camera on it. The
+    helicopter is kept by the fields helicopter() reads at t, learnt the
+    first time t is flown: the checks look at the same moments in every
+    frame, and the frames the sweep tries share most of their flight."""
+    fields = _AT_FIELDS.get(t)
+    if fields is None:
+        noted = set()
+        helicopter(t, _Noting(fr, noted))
+        fields = _AT_FIELDS[t] = tuple(sorted(noted))
+    key = (t, tuple(centre)) + tuple(tuple(v) if isinstance(v, list) else v for v in (fr[f] for f in fields))
+    flown = _AT.get(key)
+    if flown is None:
+        cf = helicopter(t, fr)
+        flown = _AT[key] = (cf, cf * centre)
+    cf, heli = flown
     pos, look, fov, _, _ = camera(t, fr, reduced, heli)
     return cf, heli, pos, look, fov
 
@@ -1019,7 +1187,8 @@ def check_flight(times, frames):
 def check_framing(fr, centre):
     """Each shot's subject in frame and its camera above ground, under
     Reduce Motion each fixed framing holding its subject at least half the
-    shot, and the dust-off not watched from behind the mast (MAST_CLEAR)."""
+    shot, and none of MAST_SHOTS watching the helicopter through the mast
+    (MAST_CLEAR) for over a quarter of it."""
     problems = []
     for name, a, b in CUT["Shots"]:
         if name == "Fade":
@@ -1028,12 +1197,16 @@ def check_framing(fr, centre):
         for reduced in (False, True):
             shown = hidden = 0
             for t in samples:
+                if name == "Boarding":
+                    # About the people (check() frames them): here only the
+                    # camera, which never looks for the helicopter.
+                    if camera(t, fr, reduced, None)[0][1] < fr["lz"][1] + 1.5:
+                        problems.append("%s camera underground at t=%.2f" % (name, t))
+                    continue
                 cf, heli, pos, look, fov = view(t, fr, centre, reduced)
                 if pos[1] < fr["lz"][1] + 1.5:
                     problems.append("%s camera underground at t=%.2f" % (name, t))
-                if name == "Boarding":
-                    continue
-                if name == "DustOff" and not reduced:
+                if name in MAST_SHOTS and not reduced:
                     gap = mast_between(fr, pos, heli)
                     if gap is not None and gap < MAST_CLEAR:
                         hidden += 1
@@ -1055,7 +1228,16 @@ def check_framing(fr, centre):
                 )
             if hidden > len(samples) // 4:
                 problems.append(
-                    "DustOff: the mast stands in front of the helicopter for %d of %d samples" % (hidden, len(samples))
+                    "%s: the mast stands in front of the helicopter for %d of %d samples" % (name, hidden, len(samples))
+                )
+            elif hidden and name == "DustOff" and fr.get("layout") == "standin":
+                # A stand-in mast goes up where the whole flight passes it
+                # clear (stand_in_foot), so the helicopter never leaves behind
+                # it at all; one standing straight on beyond the landing zone
+                # did, for a sample or two.
+                problems.append(
+                    "DustOff: the stand-in mast stands in front of the helicopter leaving for %d of %d samples"
+                    % (hidden, len(samples))
                 )
     return problems
 
@@ -1152,14 +1334,17 @@ def check_mast(fr):
     top light, from the Sighting to the end (CutsceneController's
     mastClearance), in every frame the preview flies: previewFrame drops a way
     in or out that would, past a mast it knows of, so a frame forced on it
-    here that does (fr["past_mast"] False) is never flown. And beside a Finale
-    Beacon, the landing zone at least LandingFromMast from its foot. Returns
-    the problems, the hub's clearance (None for a frame never flown) and the
-    landing zone's distance from the foot."""
+    here that does (fr["past_mast"] False) is never flown. Beside a Finale
+    Beacon, the landing zone at least LandingFromMast from its foot. And a
+    stand-in mast at least MastFromTeam from the team and MastFromCamera from
+    every place a fixed shot's camera stands, Reduce Motion on or off.
+    Returns the problems, the hub's clearance (None for a frame never flown),
+    the landing zone's distance from the foot, and a stand-in mast's from the
+    nearest fixed camera (None beside a Finale Beacon)."""
     problems = []
     foot = fr["beaconFoot"]
     gap = flat_distance(fr["lz"], foot)
-    clear = None
+    clear = room = None
     if fr.get("past_mast", True):
         clear = mast_clearance(whole_flight(fr), foot, fr["beacon"][1])
         if clear < CUT["MastClearance"]:
@@ -1168,7 +1353,19 @@ def check_mast(fr):
     if fr.get("layout") == "beacon" and gap < CUT["LandingFromMast"]:
         problems.append("the landing zone is %.1f studs from the Finale Beacon's foot (at least %.0f)"
                         % (gap, CUT["LandingFromMast"]))
-    return problems, clear, gap
+    if fr.get("layout") == "standin":
+        team = flat_distance(foot, fr["board"])
+        if team < CUT["MastFromTeam"]:
+            problems.append("the stand-in mast stands %.1f studs from the team (at least %.0f)"
+                            % (team, CUT["MastFromTeam"]))
+        names = ["%s%s" % (name, " (Reduce Motion)" if reduced else "") for name in FIXED_SHOTS
+                 for reduced in (False, True)]
+        spots = fixed_cameras(fr, foot, fr["beacon"][1] - foot[1])
+        room, nearest = min(zip((flat_distance(foot, spot) for spot in spots), names))
+        if room < CUT["MastFromCamera"]:
+            problems.append("the stand-in mast stands %.1f studs from the %s camera (at least %.0f)"
+                            % (room, nearest, CUT["MastFromCamera"]))
+    return problems, clear, gap, room
 
 
 def check(fr, centre, plans, nose=(0.0, 6.0, -13.0)):
@@ -1219,14 +1416,22 @@ def check(fr, centre, plans, nose=(0.0, 6.0, -13.0)):
     problems += check_cuts(fr, centre, nose)
     sighting, far, near, pan = check_sighting(fr, centre)
     problems += sighting
-    passing, clear, gap = check_mast(fr)
+    passing, clear, gap, room = check_mast(fr)
     problems += passing
     return problems, {"fastest": max(moves) / dt, "hardest": max(turns) / dt, "far": far, "near": near, "pan": pan,
-                      "mast": clear, "lz_foot": gap}
+                      "mast": clear, "lz_foot": gap, "room": room}
 
 
 SWEEP_TEAMS = [k * 15.0 for k in range(24)]
 SWEEP_MASTS = (40.0, 70.0, 120.0, 160.0, 200.0)
+
+
+# The sweep tries team bearings 15 degrees apart and one stand-off from a
+# Finale Beacon; a finer sweep finds the Sighting's lens up to 2 degrees a
+# second faster than this one does. So the fastest this one finds is held a
+# tenth inside PAN_LIMIT, which also keeps a small change elsewhere from
+# tipping a frame it does not try over the limit.
+PAN_SWEPT = PAN_LIMIT * 0.9
 
 
 def sweep(door_rest, centre, nose):
@@ -1234,24 +1439,27 @@ def sweep(door_rest, centre, nose):
     example: every team bearing (15 degrees apart), for both layouts. On open
     ground, with either outbound previewFrame chooses between and hovering 0
     and 6 studs: every cut and every shot's framing. With each other inbound
-    a built-up map can force: the same. And the Sighting's distance for every
-    Finale Beacon from 40 to 200 studs tall. In all of them, the flight past
-    the mast (check_mast). And beside a Finale Beacon with the landing zone
-    hemmed in round the team (FAR_WALLED, ALL_BUT_MAST_SIDE), which moves it
-    to a flank or back toward the mast: the cuts, the framing and the mast.
-    And where previewFrame's mast rule picks the way in or out (walls leaving
-    only the way in over the team open; you not moved to the mast, the
-    landing zone on its side of you): the mast.
+    a built-up map can force: the same, and the Sighting. And the Sighting
+    for every Finale Beacon from 40 to 200 studs tall. In all of them, the
+    flight past the mast and a stand-in mast's room (check_mast). And beside
+    a Finale Beacon with the landing zone hemmed in round the team
+    (FAR_WALLED, ALL_BUT_MAST_SIDE), which moves it to a flank or back toward
+    the mast: the cuts, the framing and the mast. And with you not moved to
+    the mast (no standing room near it), the landing zone wherever you were
+    looking, once with its way in forced round as well: the cuts, the
+    framing and the mast. And where walls leave only the way in over the
+    team open, so previewFrame's mast rule picks it: the mast.
     Only the times each rule needs are flown, so this stays quick.
     Returns the problems (each kind of problem once per layout, with how
     often), the frame count, the Sighting's worst distances and pan, and the
     mast's numbers: the nearest the hub passes it in each layout, the nearest
-    a landing zone is to a Finale Beacon's foot, and how many forced frames
-    previewFrame would not fly past the mast it knew of."""
+    a landing zone is to a Finale Beacon's foot, the nearest a stand-in mast
+    is to a fixed camera, and how many forced frames previewFrame would not
+    fly past the mast it knew of."""
     found = {}
     count = 0
-    far = near = pan = 0.0
-    masts = {"clear": {}, "gap": math.inf, "unflown": 0}
+    worst = {"far": 0.0, "near": 0.0, "pan": 0.0, "fastest": None}
+    masts = {"clear": {}, "gap": math.inf, "room": math.inf, "unflown": 0}
 
     def note(label, problems):
         for problem in problems:
@@ -1260,14 +1468,26 @@ def sweep(door_rest, centre, nose):
             entry[0] += 1
 
     def past_mast(fr):
-        problems, clear, gap = check_mast(fr)
+        problems, clear, gap, room = check_mast(fr)
         if clear is None:
             masts["unflown"] += 1
         else:
             masts["clear"][fr["layout"]] = min(masts["clear"].get(fr["layout"], math.inf), clear)
         if fr["layout"] == "beacon":
             masts["gap"] = min(masts["gap"], gap)
+        if room is not None:
+            masts["room"] = min(masts["room"], room)
         return problems
+
+    def sighting(fr, label):
+        problems, far, near, pan = check_sighting(fr, centre)
+        worst["far"], worst["near"] = max(worst["far"], far), max(worst["near"], near)
+        if pan > worst["pan"]:
+            worst["pan"], worst["fastest"] = pan, label
+        return problems
+
+    def shots(fr):
+        return check_cuts(fr, centre, nose) + check_framing(fr, centre)
 
     for k, team in enumerate(SWEEP_TEAMS):
         for layout in LAYOUTS:
@@ -1275,48 +1495,59 @@ def sweep(door_rest, centre, nose):
             for out_choice in (0, 1):
                 for hover in (0.0, 6.0):
                     fr = example_frame(door_rest, layout, team, out_choice, hover, height)
-                    note((layout, team, "outbound %d" % out_choice, "hover %g" % hover),
-                         check_cuts(fr, centre, nose) + check_framing(fr, centre) + past_mast(fr))
+                    note((layout, team, "outbound %d" % out_choice, "hover %g" % hover), shots(fr) + past_mast(fr))
                     count += 1
             for step in range(1, 8):
                 fr = example_frame(door_rest, layout, team, None, 0.0, height, inbound_step=step)
-                note((layout, team, "inbound %d steps round" % step),
-                     check_cuts(fr, centre, nose) + check_framing(fr, centre) + past_mast(fr))
+                label = (layout, team, "inbound %d steps round" % step, "mast %g" % height)
+                note(label, shots(fr) + sighting(fr, label) + past_mast(fr))
                 count += 1
             for mast in (SWEEP_MASTS if layout == "beacon" else (None,)):
                 fr = example_frame(door_rest, layout, team, None, 0.0, mast or EXAMPLE_MAST)
-                problems, f, n, p = check_sighting(fr, centre)
-                far, near, pan = max(far, f), max(near, n), max(pan, p)
-                note((layout, team, "mast %s" % (mast or "stand-in")), problems + past_mast(fr))
+                label = (layout, team, "mast %s" % (mast or "stand-in"))
+                note(label, sighting(fr, label) + past_mast(fr))
                 count += 1
             if layout == "beacon":
                 for walled, where in ((FAR_WALLED, "far side"), (ALL_BUT_MAST_SIDE, "all but the mast side")):
                     fr = example_frame(door_rest, layout, team, None, 0.0, height, walled=walled)
-                    note((layout, team, "landing zone hemmed in on the %s" % where),
-                         check_cuts(fr, centre, nose) + check_framing(fr, centre) + past_mast(fr))
+                    note((layout, team, "landing zone hemmed in on the %s" % where), shots(fr) + past_mast(fr))
                     count += 1
-                # Where previewFrame's mast rule decides the way in or out, so a
-                # port of it that forgot the mast would fly past it: walls leaving
-                # only the way in over the team (and the mast) open, and you not
-                # moved to the mast (no standing room), the landing zone on its
-                # side of you. The flight past the mast only: walled like that the
-                # picks are the open-ground ones checked above, and the shots are
-                # not designed round a team standing away from its mast.
-                over = max(range(8), key=lambda step: dot(compass(step), bearing(team)))
-                for where, options in (
-                    ("only the way in over the team open",
-                     {"open_": tuple(1.0 if step == over else 0.0 for step in range(8))}),
-                    ("you not moved, 40 studs off the mast, looking back past it", {"stand": 40.0, "look": 135.0}),
-                    ("you not moved, 60 studs off the mast, facing it", {"stand": 60.0, "look": 180.0}),
+                # You not moved to the mast (no standing room near it): the
+                # landing zone goes where you were looking, so it can sit
+                # beside the mast with any shot looking past it. The last is
+                # also built up, its way in forced round, which can leave the
+                # Inbound camera only its last angle clear of team and mast.
+                for where, stand, look, step in (
+                    ("you not moved, 25 studs off the mast, looking back past it", 25.0, 135.0, 0),
+                    ("you not moved, 40 studs off the mast, looking back past it", 40.0, 135.0, 0),
+                    ("you not moved, 40 studs off the mast, looking back past its other side", 40.0, 225.0, 0),
+                    ("you not moved, 60 studs off the mast, facing it", 60.0, 180.0, 0),
+                    ("you not moved, 40 studs off the mast, looking back past it, inbound 6 steps round", 40.0, 135.0,
+                     6),
                 ):
-                    fr = example_frame(door_rest, layout, team, None, 0.0, height, **options)
-                    note((layout, team, where), past_mast(fr))
+                    fr = example_frame(door_rest, layout, team, None, 0.0, height, stand=stand, look=look,
+                                       inbound_step=step)
+                    note((layout, team, where), shots(fr) + past_mast(fr))
                     count += 1
+                # Walls leaving only the way in over the team (and the mast)
+                # open, so a port of previewFrame's mast rule that forgot the
+                # mast would fly past it. The flight past the mast only:
+                # walled like that the picks are the open-ground ones checked
+                # above.
+                over = max(range(8), key=lambda step: dot(compass(step), bearing(team)))
+                fr = example_frame(door_rest, layout, team, None, 0.0, height,
+                                   open_=tuple(1.0 if step == over else 0.0 for step in range(8)))
+                note((layout, team, "only the way in over the team open"), past_mast(fr))
+                count += 1
     problems = []
     for (layout, _), (times, example, label) in sorted(found.items()):
         problems.append("%s (%s; %d frame%s like it)" % (example, ", ".join(str(x) for x in label), times,
                                                         "" if times == 1 else "s"))
-    return problems, count, far, near, pan, masts
+    if worst["pan"] > PAN_SWEPT:
+        problems.append("the Sighting's lens turns at %.1f degrees a second (%s): the sweep keeps it under %.1f, a"
+                        " tenth inside %.0f, for the frames it does not try"
+                        % (worst["pan"], ", ".join(str(x) for x in worst["fastest"]), PAN_SWEPT, PAN_LIMIT))
+    return problems, count, worst["far"], worst["near"], worst["pan"], masts
 
 
 # ── the storyboard ──────────────────────────────────────────────────────────
@@ -1672,21 +1903,24 @@ def main():
                   "%.0f once the pilot sees it, the lens at most %.0f deg/s"
                   % (stats["fastest"], stats["hardest"], stats["far"], stats["near"], stats["pan"]))
             print("    the rotor's hub at least %.1f studs from the mast's axis below its top; the landing zone %.1f"
-                  " from its foot" % (stats["mast"], stats["lz_foot"]))
+                  " from its foot" % (stats["mast"], stats["lz_foot"])
+                  + ("" if stats["room"] is None else "; the nearest fixed camera %.1f from it" % stats["room"]))
 
     found, count, far, near, pan, masts = sweep(door_rest, centre, nose)
     problems += ["sweep: " + p for p in found]
     print("  swept %d frames: %d team bearings, both layouts, both outbounds, hover 0 and 6, every inbound a"
           % (count, len(SWEEP_TEAMS)))
-    print("    built-up map can force, Finale Beacons %.0f-%.0f studs tall; in the Sighting at most %.0f studs out,"
-          % (SWEEP_MASTS[0], SWEEP_MASTS[-1], far))
-    print("    %.0f once the pilot sees it (limits %.0f and %.0f), the lens at most %.0f deg/s"
-          % (near, SIGHTING_FAR, SIGHTING_NEAR, pan))
-    print("    the rotor's hub at least %.1f studs from a Finale Beacon's axis below its top and %.1f from the"
-          % (masts["clear"].get("beacon", math.inf), masts["clear"].get("standin", math.inf)))
-    print("    stand-in mast's (limit %.0f); landing zones, hemmed in too, at least %.1f from the Finale Beacon's"
-          % (CUT["MastClearance"], masts["gap"]))
-    print("    foot (limit %.0f); %d forced frame%s past the mast previewFrame would not fly"
+    print("    built-up map can force, you not moved to the mast, Finale Beacons %.0f-%.0f studs tall; in the"
+          % (SWEEP_MASTS[0], SWEEP_MASTS[-1]))
+    print("    Sighting at most %.0f studs out, %.0f once the pilot sees it (limits %.0f and %.0f), the lens at"
+          % (far, near, SIGHTING_FAR, SIGHTING_NEAR))
+    print("    most %.0f deg/s (held under %.1f); the rotor's hub at least %.1f studs from a Finale Beacon's axis"
+          % (pan, PAN_SWEPT, masts["clear"].get("beacon", math.inf)))
+    print("    below its top and %.1f from the stand-in mast's (limit %.0f); the stand-in mast at least %.1f from"
+          % (masts["clear"].get("standin", math.inf), CUT["MastClearance"], masts["room"]))
+    print("    every fixed camera (limit %.0f); landing zones, hemmed in too, at least %.1f from the Finale"
+          % (CUT["MastFromCamera"], masts["gap"]))
+    print("    Beacon's foot (limit %.0f); %d forced frame%s past the mast previewFrame would not fly"
           % (CUT["LandingFromMast"], masts["unflown"], "" if masts["unflown"] == 1 else "s"))
     if problems:
         for p in problems[:30]:
@@ -1696,8 +1930,9 @@ def main():
         sys.exit(1)
     print("  no jumps; the camera stays above ground; each shot's subject is in frame; all sat before the dust-off;")
     print("  every cut keeps the helicopter facing the same way and moves the camera enough not to jump; the")
-    print("  opening cut is made under full black; the Sighting reads through fog and never whips; the dust-off")
-    print("  is not watched from behind the mast; the rotor never passes through the mast, nor lands beside it")
+    print("  opening cut is made under full black; the Sighting reads through fog and never whips; the approach,")
+    print("  the hover and the dust-off are not watched through the mast; the rotor never passes through the mast,")
+    print("  nor lands beside it; a stand-in mast leaves the team and every camera their room")
 
     if "--render" in sys.argv or "--animate" in sys.argv:
         tower = load("light_tower_model")

@@ -136,9 +136,9 @@ local trove = Trove.new()
 
 local folder: Folder
 local enabled = true
---[[ A cutscene's own switch, apart from `enabled`: drawn only when both say
-     so, so a cutscene ending never brings back outlines something else had
-     turned off. ]]
+--[[ The cinematic switch (a cutscene or the end-of-round card has the screen),
+     apart from `enabled`: drawn only when both say so, so the screen coming
+     back never brings back outlines something else had turned off. ]]
 local cinematic = false
 
 type Record = {
@@ -627,11 +627,13 @@ function OutlineController:isEnabled(): boolean
 	return enabled
 end
 
---[[ Off while a cutscene has the camera. Every outline is measured from the
+--[[ Off while a cutscene or the end-of-round card has the screen, pushed by
+     OverlayController's cinematic switch. Every outline is measured from the
      camera and drawn through walls, and during a cutscene the camera is a
      lens on a radio mast or beside a helicopter: teammates would show as
      solid silhouettes through the mast, and pickups and spotted specials
-     would light up around wherever the shot happens to stand. ]]
+     would light up around wherever the shot happens to stand. Under the card
+     they went on drawing through walls behind the round's result. ]]
 function OutlineController:setCinematic(value: boolean)
 	local wanted = value == true
 	if wanted == cinematic then

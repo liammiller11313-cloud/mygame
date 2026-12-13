@@ -338,6 +338,23 @@ local function menuIsOpen(): boolean
 	return ok and open == true
 end
 
+--[[ Whether the escape cutscene has the screen, asked as the pause menu asks
+     it. Neither page opens over one. The keypad cannot be asked for then (the
+     interact prompt is off), but a clue's page comes down a round trip after
+     the press that found it and can land in the flight: drawn over the shot,
+     with the reader's blur over every shot after it, or, once the cutscene
+     lifts this screen, open where nobody can see it, holding the cursor and a
+     gamepad's focus. The clue still counts and the counter still moves; the
+     page is there to read again afterwards. ]]
+local function cutsceneRunning(): boolean
+	local cutscene = Registry.find("CutsceneController")
+	if not cutscene or typeof(cutscene.isRunning) ~= "function" then
+		return false
+	end
+	local ok, running = pcall(cutscene.isRunning, cutscene)
+	return ok and running == true
+end
+
 local function callController(name: string, method: string, ...: any)
 	local controller = Registry.find(name)
 	if controller and typeof(controller[method]) == "function" then
@@ -853,8 +870,13 @@ end
 
 --[[ Shared by both entry points, because opening a screen is the same job
      whichever screen it is: size it, suppress the world, take the cursor, put a
-     gamepad's focus somewhere it can act. ]]
+     gamepad's focus somewhere it can act. Never while the escape cutscene
+     plays (see cutsceneRunning); what a caller wrote into the page first is
+     rewritten by the next open. ]]
 local function show(mode: string, width: number, height: number, heading: string)
+	if cutsceneRunning() then
+		return
+	end
 	state.mode = mode
 	state.open = true
 	state.granted = false

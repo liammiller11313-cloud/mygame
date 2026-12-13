@@ -35,7 +35,9 @@
 	round a radio mast and a helicopter, and this runs after it every frame, so
 	the torch would ride the lens and light every shot. That is its own switch
 	(setCinematic) rather than setEnabled, so a cutscene ending never switches
-	back on a torch something else had turned off.
+	back on a torch something else had turned off. OverlayController's
+	cinematic switch pushes it, for a cutscene and for the end-of-round card
+	alike, so the torch comes back only once neither has the screen.
 ]]
 
 local Players = game:GetService("Players")
@@ -151,7 +153,8 @@ function FlashlightController:isEnabled(): boolean
 	return enabled
 end
 
---[[ Off while a cutscene has the camera. See WHEN IT IS OFF. ]]
+--[[ Off while a cutscene or the end-of-round card has the screen, pushed by
+     OverlayController's cinematic switch. See WHEN IT IS OFF. ]]
 function FlashlightController:setCinematic(value: boolean)
 	cinematic = value == true
 end

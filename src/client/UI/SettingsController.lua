@@ -27,7 +27,8 @@
 	From the main menu's SETTINGS entry, from the pause menu, and from `O` on a
 	keyboard. It used to draw its own button in the top-right corner on phones;
 	PauseController owns that corner now and settings is one press inside it, so
-	there is one button there rather than two fighting over it.
+	there is one button there rather than two fighting over it. Not from any of
+	them while the escape cutscene is playing: see cutsceneRunning.
 
 	── PERSONAL DIFFICULTY ─────────────────────────────────────────────────────
 	The one setting with a server side, and the only one that leaves this
@@ -1008,14 +1009,31 @@ local function menuIsOpen(): boolean
 	return ok and open == true
 end
 
+--[[ Whether the escape cutscene has the screen, asked exactly as the pause
+     menu asks it. This panel does not open over one. It would draw over the
+     shot, or, lifted out of PlayerGui by the cutscene with every other screen
+     switched on during the flight, sit open where nobody can see it, holding
+     the cursor and a gamepad's focus; and closing it would hand the gun its
+     input back behind the camera and put the camera mode back mid-flight. ]]
+local function cutsceneRunning(): boolean
+	local cutscene = Registry.find("CutsceneController")
+	if not cutscene or typeof(cutscene.isRunning) ~= "function" then
+		return false
+	end
+	local ok, running = pcall(cutscene.isRunning, cutscene)
+	return ok and running == true
+end
+
 -- ── public API ──────────────────────────────────────────────────────────────
 
 function SettingsController:isOpen(): boolean
 	return state.open
 end
 
+--[[ Refused while the escape cutscene runs, whoever asks (see
+     cutsceneRunning). Closing is never refused. ]]
 function SettingsController:open()
-	if state.open then
+	if state.open or cutsceneRunning() then
 		return
 	end
 	state.open = true
@@ -1306,6 +1324,12 @@ function SettingsController:start()
 		     screens on one tap. ]]
 		if input.KeyCode == Enum.KeyCode.O then
 			if not state.open then
+				--[[ Not over the escape cutscene, and before anything below is
+				     touched: open() would refuse anyway, but only after this had
+				     shut a pause menu still holding the solo pause. ]]
+				if cutsceneRunning() then
+					return
+				end
 				--[[ The pause menu's own SETTINGS entry closes it first; the
 				     hotkey opened this UNDER it, and Resume then handed the
 				     round its input back beneath an open settings panel. Any

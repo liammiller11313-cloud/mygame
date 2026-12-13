@@ -272,6 +272,22 @@ local function menuIsOpen(): boolean
 	return ok and open == true
 end
 
+--[[ Whether the escape cutscene has the screen, asked as the pause menu asks
+     it. A panel the server deals while one plays (an interact pressed just
+     before it started, answered a round trip into the flight) is not opened:
+     it would draw over the shot, or sit open where nobody can see it once the
+     cutscene lifts its screen, holding the cursor and a gamepad's focus. The
+     server holds nothing for a panel it dealt, so pressing interact again
+     afterwards deals it again. ]]
+local function cutsceneRunning(): boolean
+	local cutscene = Registry.find("CutsceneController")
+	if not cutscene or typeof(cutscene.isRunning) ~= "function" then
+		return false
+	end
+	local ok, running = pcall(cutscene.isRunning, cutscene)
+	return ok and running == true
+end
+
 local function callController(name: string, method: string, ...: any)
 	local controller = Registry.find(name)
 	if controller and typeof(controller[method]) == "function" then
@@ -1057,10 +1073,11 @@ end
 
 	Only ever called from the GeneratorPanel remote — there is no way to open
 	this from the client, because whether this is the next generator in the order
-	is a fact only the server has.
+	is a fact only the server has. Not while the escape cutscene plays: see
+	cutsceneRunning.
 ]]
 function GeneratorController:open(payload: any)
-	if state.open or typeof(payload) ~= "table" then
+	if state.open or typeof(payload) ~= "table" or cutsceneRunning() then
 		return
 	end
 	local target = payload.generator

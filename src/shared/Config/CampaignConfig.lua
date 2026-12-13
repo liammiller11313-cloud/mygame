@@ -385,7 +385,10 @@ CampaignConfig.Cutscene = table.freeze({
 	     CruiseSpeed, banks SightingBank degrees through a SightingTurn-degree
 	     turn that ends where the approach starts. (The hold keeps the light in
 	     the shot for the first half of the swing even when a tall mast looks
-	     steeply down on the helicopter.)
+	     steeply down on the helicopter.) The swing takes 1.4 s, so the lens
+	     turns at most about 37 degrees a second, even from a 200-stud mast
+	     onto an approach a built-up map has forced round toward it; over the
+	     1.2 s it took before, that reached 44 of the 45 the eye can follow.
 	     The finale is fought in night fog that thickens toward 500 studs, so
 	     the whole Sighting stays within about 300 studs of the camera, even
 	     from a 200-stud mast: a slow cruise through a tight turn close to the
@@ -397,8 +400,8 @@ CampaignConfig.Cutscene = table.freeze({
 	BeaconOffset = 2,
 	BeaconFov = 42,
 	SightingFov = 28,
-	SightingHold = 0.2,
-	SightingPan = 1.4,
+	SightingHold = 0.1,
+	SightingPan = 1.5,
 	SightingZoom = 2.0,
 	CruiseSpeed = 60, -- studs a second: searching, not passing through
 	SightingTurn = 125, -- degrees
@@ -414,10 +417,13 @@ CampaignConfig.Cutscene = table.freeze({
 	     margin) whenever the helicopter is lower than the mast's top light;
 	     the landing zone is LandingFromMast studs from its foot (the plan asks
 	     20 at least); and a stand-in mast stands MastFromTeam studs from the
-	     team. scripts/cutscene_previz.py flies the same test. ]]
+	     team and MastFromCamera from wherever a later shot's camera stands
+	     still, so no shot is filmed from right beside the mast or its hut.
+	     scripts/cutscene_previz.py flies the same test. ]]
 	MastClearance = 24,
 	LandingFromMast = 30,
 	MastFromTeam = 15,
+	MastFromCamera = 20,
 	ApproachDistance = 120, -- where the approach starts: close, for the Sighting's sake
 	ApproachHeight = 85,
 	HoverHeight = 26,
