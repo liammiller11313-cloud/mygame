@@ -48,36 +48,54 @@
 	── BOARDING ────────────────────────────────────────────────────────────────
 	Each person boarding gets a stand-in: a copy of their character with its
 	scripts and effects stripped and its root anchored, borrowing the run,
-	walk, jump and sit clips from their own Animate script. No more than
+	walk and sit clips from their own Animate script, and holding the gun in
+	its hands up as the real character does (SurvivorHold). No more than
 	PassengerCap board, and the cap leaves others out, never you (they fade
 	out where they stand). Who takes which place goes by where each stands,
 	so the runs cross as little as they can (CutsceneTimeline.boardOrder):
 	inside first, then the door's two seats, so on your own screen the last
 	one in, you, sits in the open door.
-	Each run is one way along the real ground, planned again every frame
-	until it starts (planRun, CutsceneTimeline.routeRun): round the
-	airframe's footprint by its nose or tail, FootClear out; square to the
-	door for its last ApproachRun; and bent round everybody still standing
-	where they were, the Boarding camera's lens and the runs already under
-	way, all weighed together, its start moved so it still arrives on time.
-	At the door it hops up in through it (from hanging by the hands off its
-	floor, where that is high), across onto its way in inside as it rises,
-	and walks on to its seat ("Seat 1", "Seat 2" and on, from the model),
-	turns round (the walk clip, slowed) and sits back onto it; or to its
-	standing place in the aisle (STANDING), facing the way it walked there.
+	Each run is one way along the real ground, planned again whenever what
+	it goes by has moved, until it starts, and once more from where the body
+	stands as it starts (planRun, startRun, CutsceneTimeline.routeRun):
+	round the airframe's footprint by its nose or tail, FootClear out, and
+	the radio mast's foot, MastRunClear out from the parts of it a running
+	body would meet (planBoarding's mastFoot); square to the door for its
+	last ApproachRun, or as little as ApproachMin where a teammate waits by
+	it; bent round everybody still standing where they were, the Boarding
+	camera's lens and the runs already under way, all weighed together; and
+	timed never to be quicker than RunSprint, a long way round starting up
+	to RunLongest early, so it still arrives on time.
+	Half a second before its run ends it puts the gun away (StowAhead): the
+	hold clip blends out and the gun fades out, its torch dimming with it,
+	and is gone before it could meet the door (a real body's own gun is
+	never touched). At the door it hops up in through it, across onto its
+	way in inside as it rises, its arms down (no clip: the jump clip would
+	throw them into the door's edges); where the door is high, from hanging
+	by the hands off its floor, the arms swinging up at the sides through
+	the jump there, leaning ReachTilt toward the hull at the hang and coming
+	back down at the sides as the hop on rises (the copy's shoulders, R15 or
+	R6, set by CutsceneTimeline.reachAt). It walks on to its seat ("Seat 1",
+	"Seat 2" and on, from the model), turns round (the walk clip, slowed)
+	and sits back onto it; or to its standing place in the aisle
+	(STANDING), facing the way it walked there.
 	A door seat's sitter turns round outside, a step further out, and hops
 	back up onto it. Each step is timed and placed for the checks
-	scripts/cutscene_previz.py makes of it: in full 3D, no body into the
-	airframe, nor, inside the hull, into anybody else; outside it, nobody
-	within two studs of anybody else; and everybody sat SitMargin before
-	the dust-off at every door height up to DoorRiseMax. A body the camera
-	comes within LENS_FADE_FAR of fades out (lensFade), so the lens never
-	looks out from inside anybody.
+	scripts/cutscene_previz.py makes of it: in full 3D, the gun put away
+	first, no body into the airframe (a reaching hand onto the floor's edge
+	only, as a grip), nor into anybody else inside the hull or, at a door
+	one hop up, anywhere near the door; elsewhere outside it, nobody within
+	two studs of anybody else (at a door high enough to hang from, that is
+	all that keeps the queue at the door apart); and everybody sat
+	SitMargin before the dust-off at every door height up to DoorRiseMax.
+	A body the camera comes within LENS_FADE_FAR of fades out (lensFade),
+	waiting, as a stand-in, with no stand-in or as yourself, so the lens
+	never looks out from inside anybody.
 	The real character is never moved: it is hidden while its stand-in is
-	out (its gun's torch with it; the stand-in carries the beam) and handed
-	back as it was. One that cannot be copied gets a body built from its
-	avatar instead, and failing that boards out of sight; your own boards as
-	itself as a last resort.
+	out (its gun's torch with it; the stand-in carries the beam until it
+	puts the gun away) and handed back as it was. One that cannot be copied
+	gets a body built from its avatar instead, and failing that boards out
+	of sight; your own boards as itself as a last resort.
 
 	── THE RADIO MAST ──────────────────────────────────────────────────────────
 	The opening climbs the mast whose red lights the helicopter comes for: the
@@ -94,20 +112,24 @@
 	Nor is the helicopter filmed through the mast. The Inbound, Touchdown and
 	DustOff cameras step round the landing zone from a mast in their way, or
 	at their spot, and the Spotted camera steps round the team, who can be
-	gathered at its foot (CutsceneTimeline). The landing zone is never
-	straight past it while anywhere else will do (pickLanding). Beside a
-	Finale Beacon the way in is one whose Sighting reads from up by its top
+	gathered at its foot (CutsceneTimeline). A landing zone straight past it
+	is scored down (pickLanding), so one is taken only where every place off
+	that line is clearly worse, as under something where it is open. Beside
+	a Finale Beacon the way in is one whose Sighting reads from up by its top
 	light whenever one does: near enough to make out in the finale's fog,
 	the lens never whipping round onto it, the light and then the helicopter
 	in the frame through the swing, and the cut into Inbound on the same
-	side of the line (previewFrame); and the climb previewFrame weighs that
+	side of the line, and under Reduce Motion the dips into and out of the
+	Sighting too (previewFrame); and the climb previewFrame weighs that
 	with is the one resolveBeacon flies, turned round anything in the way of
 	it (climbStandOff). A team left far from the mast needs all of that
 	most, and that is the real finale's usual case: it plays wherever the
 	team stands after the last horde. Out to 200 studs from masts up to 200
 	tall, a way in reads: for the farthest, between two compass bearings or
-	with the approach raised under the light; where none does, the preview
-	flies the most open and says so.
+	with the approach raised under the light, never higher than
+	ApproachRaiseMax over the landing zone (a mast on a hill over the team
+	would otherwise dive it in); where none does, the preview flies the most
+	open and says so.
 
 	── THE PREVIEW ─────────────────────────────────────────────────────────────
 	CampaignConfig.Debug.PreviewCutscene plays it shortly after a round
@@ -538,11 +560,16 @@ local LANDING_WIDE = 12
      rotor and sky overhead, preferring in front of the player, and never
      within LandingFromMast of the radio mast's `foot` when that is known, or
      the rotor would turn through the mast from the hover to the dust-off.
-     Nor past the mast: a place whose line from `origin` passes within
-     LANDING_WIDE of the foot before reaching it is not taken while any other
-     is, however much more room and sky it has, since room and sky outscore
-     the small lean toward the front and a map hemmed in to either side
-     would otherwise put the landing zone straight past the mast.
+     A place past the mast, whose line from `origin` passes within
+     LANDING_WIDE of the foot before reaching it, is scored down by
+     LandingPast rather than ruled out. Spotted, from just behind the team,
+     looks along that line at the hover, but steps round the team when the
+     mast is in its way (CutsceneTimeline's spottedPoint), so the mark only
+     settles places otherwise about as good: it is short of what sky
+     overhead is worth by more than the whole lean toward the front, so a
+     place hemmed in under something never wins over an open one past the
+     mast, however the two lean, and more than that lean, so of two places
+     alike but for it, the one off the mast's line wins.
      Never fails: the least bad candidate wins, and uneven ground is hovered
      over. ]]
 local function pickLanding(origin: Vector3, forward: Vector3, foot: Vector3?)
@@ -566,7 +593,6 @@ local function pickLanding(origin: Vector3, forward: Vector3, foot: Vector3?)
 		return s > 1e-3 and s < 1 and (toFoot - line * s).Magnitude < LANDING_WIDE - 1e-3
 	end
 	local best, bestScore, bestHover = nil, -math.huge, 0
-	local past, pastScore, pastHover = nil, -math.huge, 0
 	for _, distance in { 32, 40, 26, 48 } do
 		for step = 0, 11 do
 			local direction = (CFrame.Angles(0, math.rad(step * 30), 0) * forward).Unit
@@ -588,20 +614,15 @@ local function pickLanding(origin: Vector3, forward: Vector3, foot: Vector3?)
 				end
 				local front = math.cos(math.rad(step * 30))
 				local score = rotorClear * 3 + (if overhead then 8 else 0) - deviation * 2 + front * 1.5
-				local hover = if deviation > 1.5 then math.min(deviation + 1.5, 6) else 0
 				if pastMast(ground) then
-					if score > pastScore then
-						past, pastScore, pastHover = ground, score, hover
-					end
-				elseif score > bestScore then
+					score -= CUT.LandingPast
+				end
+				local hover = if deviation > 1.5 then math.min(deviation + 1.5, 6) else 0
+				if score > bestScore then
 					best, bestScore, bestHover = ground, score, hover
 				end
 			end
 		end
-	end
-	if not best and past then
-		-- Every place is past the mast: the best of them, rather than none.
-		best, bestHover = past, pastHover
 	end
 	if not best then
 		best = origin + forward * 32
@@ -631,10 +652,11 @@ local lightAt: (top: Vector3) -> Instance?
      mast ahead of the team, nearer than the furthest landing zone pickLanding
      tries and within LANDING_WIDE of the line ahead, turns that line off it,
      just far enough, or Spotted (from just behind the team) would watch the
-     helicopter hover through it; and pickLanding takes no place whose own
-     line passes that near the mast while it has any other. Only a team left
-     where it stood can face its mast like that; one moved to it looks away
-     from it.
+     helicopter hover through it; and pickLanding scores down any place whose
+     own line passes that near the mast (LandingPast), so one is taken only
+     where every place off that line is clearly worse, as under something
+     where it is open. Only a team left where it stood can face its mast
+     like that; one moved to it looks away from it.
      A way in or out is not flown if it takes the rotor's hub within
      MastClearance of the mast's axis while the helicopter is lower than its
      top light. If every way in does, the one passing the mast furthest off
@@ -649,7 +671,8 @@ local lightAt: (top: Vector3) -> Instance?
      one it reads for only from a view turned or stood back for it. Where
      none of the compass's eight reads, the bearings halfway between them are
      weighed too, and then the approach raised to ApproachBelowTop under the
-     light (weighIn): a team far out from a very tall mast. The Sighting
+     light, at most ApproachRaiseMax over the landing zone (weighIn): a team
+     far out from a very tall mast. The Sighting
      outranks openness on purpose. Openness is three rays that run below the
      flight path, a guess at what the helicopter flies past; a Sighting that
      does not read is a definite broken shot. A stand-in mast is put up
@@ -769,9 +792,12 @@ local function previewFrame(root: BasePart, prefer: Vector3?, mast: { foot: Vect
 	     the Sighting's swing loses one or the other from the frame. So the
 	     approach, and the cruise before it, is raised to ApproachBelowTop
 	     under the top light, and the ways in weighed again; the higher
-	     approach is flown if one of them reads. ]]
+	     approach is flown if one of them reads. Never higher than
+	     ApproachRaiseMax over the landing zone, though: a mast on a hill
+	     over the team would dive the helicopter in steeper than a helicopter
+	     flies, and cross the line into Inbound under Reduce Motion. ]]
 	if mast and inbound and reading == 0 then
-		local raised = mast.top.Y - lz.Y - CUT.ApproachBelowTop
+		local raised = math.min(mast.top.Y - lz.Y - CUT.ApproachBelowTop, CUT.ApproachRaiseMax)
 		if raised > CUT.ApproachHeight then
 			local higher, higherReading = weighIn(raised)
 			if higher and higherReading > 0 then
@@ -1276,7 +1302,10 @@ end
      light itself, never the rest of the mast. Returns the bearing, the
      scale on those distances, and how the Sighting reads from there: 2 from
      the first clear view, 1 only from a later one, 0 from none (the first
-     clear view, or with none clear the ideal). ]]
+     clear view, or with none clear the ideal). Once the first clear view is
+     found, a view turned past READ_TURN can no longer be returned, so its
+     rays are not cast: for a far team previewFrame weighs this for up to 32
+     ways in, and that skips over half the rays. ]]
 local READ_TURN = 45
 
 local function chooseBeaconView(
@@ -1293,6 +1322,9 @@ local function chooseBeaconView(
 	local first: Vector3?, firstScale = nil, 1
 	for _, scale in { 1, 1.5, 2.2 } do
 		for _, angle in { 0, 15, -15, 30, -30, 45, -45, 60, -60, 90, -90, 120, -120, 150, -150, 180 } do
+			if first and math.abs(angle) > READ_TURN then
+				continue
+			end
 			local view = (CFrame.Angles(0, math.rad(angle), 0) * ideal).Unit
 			local side = view:Cross(UP)
 			local clear = true
@@ -1807,7 +1839,9 @@ end
 --[[ Roblox's own Animate clips, for a character whose Animate script has none
      to lend. A stand-in never runs Animate (every script is stripped from it),
      so it borrows the clips by id: the character's own where it has them,
-     these where it does not. ]]
+     these where it does not. A copy takes no jump clip (its hops play none,
+     and its arms reach up by its shoulders); your own avatar boarding as
+     itself plays its jump as it reaches up from a high door's hang. ]]
 local DEFAULT_CLIPS = table.freeze({
 	R15 = table.freeze({ run = 913376220, walk = 913402848, jump = 507765000, sit = 2506281703 }),
 	R6 = table.freeze({ run = 180426354, walk = 180426354, jump = 125750702, sit = 178130996 }),
@@ -1815,7 +1849,8 @@ local DEFAULT_CLIPS = table.freeze({
 --[[ The Animation each Animate role keeps its clip under. ]]
 local CLIP_CHILD = table.freeze({ run = "RunAnim", walk = "WalkAnim", jump = "JumpAnim", sit = "SitAnim" })
 --[[ CarryVisualService's hands mount. A stand-in carrying something holds it
-     up the way the real character does, rather than swinging it at its side. ]]
+     up the way the real character does, rather than swinging it at its side,
+     and puts it away before its run ends (driveStandInNow, StowAhead). ]]
 local HANDS_MOUNT = "FL_CarriedHands"
 --[[ What every one of CarryVisualService's mounts is called by (the gun in
      the hands, the kit on the back), and the torch it hangs on a wielded gun. ]]
@@ -1964,9 +1999,10 @@ end
 	Turns a copy of a boarder's character into their stand-in: scripts and
 	effects stripped, root anchored so it goes exactly where it is put and
 	nothing about it reaches the server, parked out of sight under the camera
-	with its own clips loaded. It runs to the door, hops up onto the sill,
-	steps to a seat and sits; the real character is never moved, only hidden
-	while its stand-in is out, and handed back as it was.
+	with its own clips loaded and its shoulders found (for its arms to reach
+	up at a high door). It runs to the door, puts its gun away, hops in
+	through the door, steps to a seat and sits; the real character is never
+	moved, only hidden while its stand-in is out, and handed back as it was.
 
 	Nil and the reason when the copy is not a body that can stand (no root,
 	no Humanoid, or in pieces), and the copy is destroyed.
@@ -2054,11 +2090,36 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 			tracks[role] = track
 		end
 	end
+	-- No jump clip: a hop plays none, its arms hanging (driveStandInNow).
+	clips.jump = nil
 	load("run", true, "Movement")
 	load("walk", true, "Movement")
-	load("jump", false, "Action")
 	load("sit", true, "Action")
 	load("hold", true, "Action2")
+
+	--[[ The shoulders, for the arms to reach up at a high door
+	     (driveStandInNow): each arm's joint to the torso (R15's upper arms,
+	     R6's arms), its C0 at rest, the top of the arm in the torso's frame,
+	     which it is turned about, and its side (1 right). The copy is
+	     destroyed afterwards, so nothing is put back. ]]
+	local shoulders = {}
+	for _, joint in copy:GetDescendants() do
+		local arm = if joint:IsA("Motor6D") then joint.Part1 else nil
+		local side = if not arm
+			then nil
+			elseif arm.Name == "RightUpperArm" or arm.Name == "Right Arm" then 1
+			elseif arm.Name == "LeftUpperArm" or arm.Name == "Left Arm" then -1
+			else nil
+		if arm and side and joint.Part0 then
+			local rest = joint.C0 * joint.C1:Inverse()
+			table.insert(shoulders, {
+				joint = joint,
+				c0 = joint.C0,
+				pivot = rest:PointToWorldSpace(Vector3.new(0, arm.Size.Y / 2, 0)),
+				side = side,
+			})
+		end
+	end
 
 	return {
 		model = copy,
@@ -2067,6 +2128,7 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 		tracks = tracks,
 		visuals = visuals,
 		lights = lights,
+		shoulders = shoulders,
 		pose = nil,
 		-- The root's height above the floor standing, and above a seat sitting.
 		height = if rig == "R6" then 2 + root.Size.Y / 2 else humanoid.HipHeight + root.Size.Y / 2,
@@ -2093,7 +2155,8 @@ local function makeStandIn(character: Model, camera: Camera)
 	return prepareStandIn(copy, character, camera)
 end
 
---[[ Plays one clip, letting go of the last; the hold pose, if any, stays. ]]
+--[[ Plays one clip, letting go of the last; the hold pose, if any, stays
+     until the stow before the door stops it (driveStandInNow). ]]
 local function setPose(standIn, role: string, speed: number?)
 	local tracks = standIn.tracks
 	local key = if tracks[role] then role elseif role == "walk" then "run" else role
@@ -2279,12 +2342,107 @@ end
      (CutsceneTimeline.boardingPlan), for a team standing at `spots` (you
      last), from this helicopter's parts and the ground at its door; and who
      takes which place (CutsceneTimeline.boardOrder: for each place in turn,
-     the index in `spots` of who takes it). ]]
+     the index in `spots` of who takes it). And what the runs keep round
+     (CutsceneTimeline.routeRun): the airframe's footprint (footprintOf), and
+     the radio mast's foot (state.mastFoot): every part of the mast
+     resolveBeacon climbed (what its top light stands on, structureOf; else
+     the map's Finale Beacon; else the stand-in mast buildStandInMast put up)
+     that a running body would meet there, between a step and a head over
+     the ground at its foot and within a reach of its axis (BAND), seen from
+     above as {cf, rect}: a box {x0, x1, z0, z1} in a frame at the foot
+     turned as the mast is; nil where there are none, and the runs keep
+     MastRunRadius round its axis instead. ]]
 local function planBoarding(state, spots: { Vector3 }): ({ any }, { number })
 	local parts = state.parts
 	local frame = state.frame
 	frame.doorFloor = doorFloorOf(state)
 	state.footprint = footprintOf(state)
+	local function mastFoot()
+		local BAND = { 1.5, 6, 8 } -- studs over the foot a body meets a part between, and how far out
+		local foot: Vector3? = frame.beaconFoot
+		if not foot then
+			return nil
+		end
+		local roots: { Instance } = {}
+		local light = lightAt(frame.beacon)
+		local camera = Workspace.CurrentCamera
+		if light then
+			roots = structureOf(light)
+		elseif findFinaleBeacon() then
+			roots = { findFinaleBeacon() :: Instance }
+		elseif state.standInMast and camera and camera:FindFirstChild("FL_StandInMast") then
+			roots = { camera:FindFirstChild("FL_StandInMast") :: Instance }
+		end
+		local turn = CFrame.new()
+		if roots[1] and roots[1]:IsA("PVInstance") then
+			local look = (roots[1] :: any):GetPivot().LookVector
+			if Vector3.new(look.X, 0, look.Z).Magnitude > 1e-3 then
+				turn = CFrame.lookAt(Vector3.zero, Vector3.new(look.X, 0, look.Z))
+			end
+		end
+		local cf = CFrame.new(foot) * turn
+		local low, high, reach = foot.Y + BAND[1], foot.Y + BAND[2], BAND[3]
+		local x0, x1, z0, z1 = math.huge, -math.huge, math.huge, -math.huge
+		for _, root in roots do
+			for _, part in partsOf(root) do
+				if part.Transparency < INVISIBLE then
+					-- Where the box is between low and high: its corners there, and
+					-- where its edges cross them; from above, in the mast's frame.
+					local half = part.Size / 2
+					local corners = {}
+					for _, sx in { -1, 1 } do
+						for _, sy in { -1, 1 } do
+							for _, sz in { -1, 1 } do
+								table.insert(
+									corners,
+									part.CFrame:PointToWorldSpace(
+										Vector3.new(sx * half.X, sy * half.Y, sz * half.Z)
+									)
+								)
+							end
+						end
+					end
+					local points = {}
+					for i, a in corners do
+						if a.Y >= low and a.Y <= high then
+							table.insert(points, a)
+						end
+						for _, bit in { 1, 2, 4 } do
+							local b = corners[bit32.bxor(i - 1, bit) + 1]
+							if bit32.band(i - 1, bit) == 0 then
+								for _, y in { low, high } do
+									if (a.Y - y) * (b.Y - y) < 0 then
+										table.insert(points, a:Lerp(b, (y - a.Y) / (b.Y - a.Y)))
+									end
+								end
+							end
+						end
+					end
+					local px0, px1, pz0, pz1 = math.huge, -math.huge, math.huge, -math.huge
+					for _, point in points do
+						local at = cf:PointToObjectSpace(point)
+						px0, px1 = math.min(px0, at.X), math.max(px1, at.X)
+						pz0, pz1 = math.min(pz0, at.Z), math.max(pz1, at.Z)
+					end
+					px0, px1 = math.max(px0, -reach), math.min(px1, reach)
+					pz0, pz1 = math.max(pz0, -reach), math.min(pz1, reach)
+					if px0 <= px1 and pz0 <= pz1 then
+						x0, x1 = math.min(x0, px0), math.max(x1, px1)
+						z0, z1 = math.min(z0, pz0), math.max(z1, pz1)
+					end
+				end
+			end
+		end
+		return if x0 <= x1 then { cf = cf, rect = { x0, x1, z0, z1 } } else nil
+	end
+	local found, mast = pcall(mastFoot)
+	state.mastFoot = if found then mast else nil
+	if not found then
+		warnOnce(
+			"mastFoot",
+			"the radio mast's foot could not be read, the runs keep a radius round it: " .. tostring(mast)
+		)
+	end
 	local spec = {
 		doorRest = parts.doorRest or Vector3.new(-4, 0, 0),
 		seats = parts.seats,
@@ -2348,20 +2506,22 @@ end
 
 -- Seconds before the soonest a run could start that it is planned again from.
 local RUN_AHEAD = 0.1
--- A run starts on no way longer than RunSpeed this much over the time left.
-local RUN_FIT = 1.25
+-- Studs the ins of a run's plan are told apart to (planRun's key): a body
+-- standing still but drifting a hair (physics, replication) is not planned
+-- again every frame.
+local RUN_KEY = 0.01
 
 --[[ The run, planned again every frame until it starts: from where the
      boarder is now, no further than RunFromMax from where they hop in, the
      one way there along the ground (CutsceneTimeline.routeRun): round the
-     airframe, bent round everybody still standing where they were at `t`
-     (waitingSpots), the Boarding lens and the runs under way
-     (runsUnderWay); and when it has to start to get there at their time,
-     the bends included, so no run is timed for a shorter way than it takes.
-     Someone who moves while they wait still arrives on time: their run
-     starts sooner, or later. The same ins give the same way, so it is
-     worked out again only when they change. The last way planned that
-     could still be run in the time left (RUN_FIT) is kept, for startRun. ]]
+     airframe and the radio mast's foot, bent round everybody still standing
+     where they were at `t` (waitingSpots), the Boarding lens and the runs
+     under way (runsUnderWay), in the time left from `t`; and when it has to
+     start to get there at their time, the bends included, so no run is timed
+     for a shorter way than it takes. Someone who moves while they wait still
+     arrives on time: their run starts sooner, or later. The same ins (to
+     RUN_KEY of a stud) give the same way, so it is worked out again only
+     when they change from the last. ]]
 local function planRun(state, boarder, t: number)
 	local plan = boarder.plan
 	local take = CutsceneTimeline.parked(state.frame):PointToWorldSpace(plan.takeOff)
@@ -2373,32 +2533,38 @@ local function planRun(state, boarder, t: number)
 	end
 	local spots = waitingSpots(state, boarder, t)
 	local runs, whose = runsUnderWay(state, boarder, t)
-	local key = { string.format("%.9g %.9g %.9g", from.X, from.Y, from.Z) }
+	local function told(point: Vector3): string
+		return string.format(
+			"%d %d %d",
+			math.floor(point.X / RUN_KEY + 0.5),
+			math.floor(point.Y / RUN_KEY + 0.5),
+			math.floor(point.Z / RUN_KEY + 0.5)
+		)
+	end
+	local key = { told(from) }
 	for _, spot in spots do
-		table.insert(key, string.format("%.9g %.9g %.9g", spot.X, spot.Y, spot.Z))
+		table.insert(key, told(spot))
 	end
 	for _, index in whose do
 		table.insert(key, "#" .. index)
 	end
 	local signature = table.concat(key, "|")
 	if boarder.runKey ~= signature then
-		local path =
-			CutsceneTimeline.routeRun(state.frame, state.footprint, from, take, spots, runs, boarder.at)
+		local path = CutsceneTimeline.routeRun(
+			state.frame,
+			state.footprint,
+			state.mastFoot,
+			from,
+			take,
+			spots,
+			runs,
+			boarder.at,
+			t
+		)
 		boarder.runKey = signature
 		boarder.runFrom = CutsceneTimeline.runPlan(CutsceneTimeline.pathLength(path), boarder.at)
 		boarder.path = path
 		boarder.take = take
-	end
-	--[[ Only from the Heartbeat's window on (RUN_AHEAD before the soonest it
-	     could start), as scripts/cutscene_previz.py plans it: planBoarder's
-	     first plan, as play() builds the boarders, would pass against the
-	     twenty seconds still to go, and startRun would fall back on a way from
-	     where they stood then, bent round nobody under way. ]]
-	if
-		t >= boarder.at - CUT.RunMaxSeconds - RUN_AHEAD
-		and CutsceneTimeline.pathLength(boarder.path) <= (boarder.at - t) * CUT.RunSpeed * RUN_FIT
-	then
-		boarder.fitPath = boarder.path
 	end
 end
 
@@ -2552,13 +2718,11 @@ end
 local function startRun(state, boarder, t: number)
 	local standIn = boarder.standIn
 	local root = standIn.root
+	--[[ Planned once more, from where they stand now: of the ways round the
+	     runs under way, one that can still be run in the time left
+	     (CutsceneTimeline.routeRun), and from the body itself, so the
+	     stand-in starts exactly where the body it replaces stands. ]]
 	planRun(state, boarder, t)
-	local fit = boarder.fitPath
-	if fit and CutsceneTimeline.pathLength(boarder.path) > (boarder.at - t) * CUT.RunSpeed * RUN_FIT then
-		-- A way round a run that started late, too long for the time left:
-		-- the last one that was not.
-		boarder.path = fit
-	end
 	--[[ It starts now, so it takes the time left: no more than it needs,
 	     since it is planned again every frame until now (planRun), its bend
 	     round those still waiting included. ]]
@@ -2636,28 +2800,96 @@ local function driveStandInNow(state, boarder, t: number, dt: number, cf: CFrame
 		if Vector3.new(heading.X, 0, heading.Z).Magnitude > 0.2 then
 			boarder.yaw = turnToward(boarder.yaw, yawOf(heading), dt, 0.08)
 		end
-		root.CFrame = CFrame.new(spot.X, y, spot.Z) * CFrame.Angles(0, boarder.yaw, 0)
+		--[[ Over the run's last RunFaceIn seconds its facing eases onto in at
+		     the door (the climb's first yaw: the parked helicopter's +X), so
+		     the hand-over to the climb never snaps round, however short the
+		     square approach (ApproachMin) and however far turnToward lags. ]]
+		local inward = yawOf(CutsceneTimeline.parked(state.frame).RightVector)
+		local delta = (inward - boarder.yaw + math.pi) % (2 * math.pi) - math.pi
+		local yaw = boarder.yaw + delta * smoothstep(1 - (boarder.at - t) / CUT.RunFaceIn)
+		root.CFrame = CFrame.new(spot.X, y, spot.Z) * CFrame.Angles(0, yaw, 0)
 		setPose(standIn, "run", math.clamp(boarder.speed / CLIP_PACE, 0.6, 1.6))
 		showStandIn(state, boarder, 0)
-		return
+	else
+		local placed, pose, fade =
+			CutsceneTimeline.boarderRoot(boarder.plan, t, standIn.height, standIn.seatHeight)
+		root.CFrame = cf * placed
+		-- As quick on its feet as the plan has it (boardingPlan's hurry).
+		local pace = CUT.StepSpeed / CLIP_PACE * 1.4 / (boarder.plan.hurry or 1)
+		if pose == "walk" then
+			setPose(standIn, "walk", pace)
+		elseif pose == "turn" then
+			-- A step round on the spot: the walk, slowed.
+			setPose(standIn, "walk", pace * TURN_PACE)
+		elseif pose == "jump" or (pose == "reach" and not standIn.real) then
+			--[[ A hop plays no clip, its arms hanging as the previz has them
+			     (the jump clip throws them up into the door's edges); reaching
+			     up from a high door's hang, the shoulders lift them (below). ]]
+			setPose(standIn, "stand")
+		else
+			-- "stand" has no clip: it stops the others and stands, holding on.
+			-- A real body reaching up (the last resort) plays its own jump.
+			setPose(standIn, if pose == "reach" then "jump" else pose)
+		end
+		--[[ The arms at a high door (CutsceneTimeline.reachAt): up at the
+		     sides through the jump to hang, leant toward the hull at the
+		     hang, and back down at the sides as the hop on rises; each turned
+		     about the top of the arm in the torso's frame, so R15 and R6 move
+		     alike, and set back to rest as they come down. ]]
+		local path, toward = CutsceneTimeline.reachAt(boarder.plan, t)
+		if standIn.shoulders and (path > 0 or standIn.reached) then
+			local raise = math.rad(math.min(path, 180))
+			local lean = math.rad(math.max(path - 180, 0)) * toward
+			for _, shoulder in standIn.shoulders do
+				local turn = CFrame.Angles(-lean, 0, 0) * CFrame.Angles(0, 0, shoulder.side * raise)
+				shoulder.joint.C0 = CFrame.new(shoulder.pivot)
+					* turn
+					* CFrame.new(-shoulder.pivot)
+					* shoulder.c0
+			end
+			standIn.reached = path > 0
+		end
+		-- Nowhere to go (a supplied helicopter with no room left): out of sight.
+		showStandIn(state, boarder, fade)
 	end
 
-	local placed, pose, fade =
-		CutsceneTimeline.boarderRoot(boarder.plan, t, standIn.height, standIn.seatHeight)
-	root.CFrame = cf * placed
-	-- As quick on its feet as the plan has it (boardingPlan's hurry).
-	local pace = CUT.StepSpeed / CLIP_PACE * 1.4 / (boarder.plan.hurry or 1)
-	if pose == "walk" then
-		setPose(standIn, "walk", pace)
-	elseif pose == "turn" then
-		-- A step round on the spot: the walk, slowed.
-		setPose(standIn, "walk", pace * TURN_PACE)
-	else
-		-- "stand" has no clip: it stops the others and stands, holding on.
-		setPose(standIn, pose)
+	--[[ The gun, put away before the door: from StowAhead before the run
+	     ends the hold clip blends out and the gun in the hands fades out
+	     over StowFade, its torch dimming with it, then it is gone; done
+	     here, after showStandIn, so it wins over the stand-in's own fade. A
+	     copy's only: a real body's gun is never touched. ]]
+	local stow = boarder.stow
+	if stow == nil and not standIn.real and t >= boarder.at - CUT.StowAhead then
+		stow = { mount = standIn.model:FindFirstChild(HANDS_MOUNT), parts = {}, lights = {} }
+		boarder.stow = stow
+		if standIn.tracks.hold then
+			standIn.tracks.hold:Stop(CUT.StowFade)
+		end
+		if stow.mount then
+			for _, descendant in stow.mount:GetDescendants() do
+				if descendant:IsA("BasePart") or descendant:IsA("Decal") then
+					table.insert(stow.parts, descendant)
+				elseif descendant:IsA("Light") then
+					table.insert(stow.lights, { light = descendant, brightness = descendant.Brightness })
+				end
+			end
+		end
 	end
-	-- Nowhere to go (a supplied helicopter with no room left): out of sight.
-	showStandIn(state, boarder, fade)
+	if stow and stow.mount and stow.mount.Parent then
+		local gone = math.clamp((t - (boarder.at - CUT.StowAhead)) / CUT.StowFade, 0, 1)
+		if gone >= 1 then
+			stow.mount:Destroy()
+		else
+			local alpha = math.max(standIn.shown or 0, gone)
+			for _, part in stow.parts do
+				part.LocalTransparencyModifier = alpha
+			end
+			for _, torch in stow.lights do
+				torch.light.Brightness = torch.brightness * (1 - gone)
+				torch.light.Enabled = alpha < 1
+			end
+		end
+	end
 end
 
 --[[ driveStandInNow, its errors kept to the one boarder: said once, and that
@@ -3548,13 +3780,23 @@ function CutsceneController:play(spec): boolean
 		end
 		--[[ Each run planned again every frame until it starts (planRun), from
 		     wherever its boarder has moved to, so it still arrives on time:
-		     from RUN_AHEAD before the soonest it could start (RunMaxSeconds
-		     before its time) on, since until then nothing it plans is used. ]]
+		     from RUN_AHEAD before the soonest a run usually starts
+		     (RunMaxSeconds before its time) on, since until then nothing it
+		     plans is used; and once from RUN_AHEAD before RunLongest, and on
+		     from there while that plan says it starts sooner (a long way round,
+		     which CutsceneTimeline.runPlan starts early so it is never run
+		     faster than RunSprint). ]]
 		state.trove:connect(RunService.Heartbeat, function()
 			local now = serverNow() - state.startedAt
 			for _, boarder in state.boarders do
-				local soon = now >= boarder.at - CUT.RunMaxSeconds - RUN_AHEAD
+				local usual = boarder.at - CUT.RunMaxSeconds - RUN_AHEAD
+				local soon = now >= usual
+					or (
+						now >= boarder.at - CUT.RunLongest - RUN_AHEAD
+						and (not boarder.probed or (boarder.runFrom or math.huge) < usual)
+					)
 				if boarder.standIn and not boarder.started and not boarder.failed and soon then
+					boarder.probed = true
 					local replanned, failure = pcall(planRun, state, boarder, now)
 					if not replanned then
 						warnOnce(

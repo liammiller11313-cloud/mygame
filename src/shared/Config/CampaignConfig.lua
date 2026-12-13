@@ -414,7 +414,8 @@ CampaignConfig.Cutscene = table.freeze({
 	     line is up the helicopter within SightingReach studs of the camera,
 	     the lens swinging no faster than SightingSwing degrees a second, the
 	     light and then the helicopter in the frame through the swing, and
-	     the cut into Inbound keeping it facing the same way. Both numbers sit
+	     the cut into Inbound keeping it facing the same way (under Reduce
+	     Motion the dips into and out of the Sighting too). Both numbers sit
 	     just inside what scripts/cutscene_previz.py holds every Sighting to:
 	     300 studs, and a 40.5-degree swing, a tenth inside the 45 the eye can
 	     follow. A team far out from a mast as tall as 200 studs can find no
@@ -423,10 +424,22 @@ CampaignConfig.Cutscene = table.freeze({
 	     other from the frame. There the preview raises the whole approach,
 	     and the cruise before it, to ApproachBelowTop under the top light,
 	     which leaves room between the two (it reads for every team out to
-	     200 studs from masts 70 to 200 tall; only the tallest need it). ]]
+	     200 studs from masts 70 to 200 tall; only the tallest need it), but
+	     never higher than ApproachRaiseMax over the landing zone: a mast on
+	     a hill over the team would otherwise start the approach 160-280
+	     studs up, a 48-65 degree dive at up to 215 studs a second, and from
+	     a raise of about 152 up the Reduce Motion framing of Inbound, looking
+	     up from beside the landing zone, catches the helicopter nearly head
+	     on and tips its nose to the other side of the screen from the
+	     Sighting's. 140 keeps a margin under that: a 44-degree dive at most,
+	     which scripts/cutscene_previz.py holds every raised approach to
+	     (45). Where even 140 does not read (a top more than about 230 studs
+	     over the landing zone), the preview flies the most open way in at
+	     ApproachHeight, and says so. ]]
 	SightingReach = 295,
 	SightingSwing = 40,
 	ApproachBelowTop = 80,
+	ApproachRaiseMax = 140,
 	-- A map with no Finale Beacon gets a stand-in mast in the preview, this
 	-- tall and this far from the landing zone.
 	StandInMastHeight = 70,
@@ -445,6 +458,18 @@ CampaignConfig.Cutscene = table.freeze({
 	LandingFromMast = 30,
 	MastFromTeam = 15,
 	MastFromCamera = 20,
+	--[[ A landing zone straight past the radio mast from the team (its line
+	     from them passing within 12 studs of the foot) is scored down by
+	     LandingPast, not ruled out: Spotted, filmed from just behind the
+	     team, steps round them when the mast is in its way, so this only
+	     tips the choice between places otherwise about as good. More than
+	     the whole lean toward the front (3), so of two places alike but for
+	     that lean the one off the mast's line wins; and short of sky
+	     overhead's 8 by more than that lean, so a place under something
+	     (which the helicopter would come down through) never beats an open
+	     one past the mast, however the two lean. One and a half of the
+	     rotor's eight clear rays (3 each). ]]
+	LandingPast = 4.5,
 	ApproachDistance = 120, -- where the approach starts: close, for the Sighting's sake
 	ApproachHeight = 85,
 	HoverHeight = 26,
@@ -504,24 +529,42 @@ CampaignConfig.Cutscene = table.freeze({
 	RunSpeed = 18, -- studs a second, the run to the door
 	RunMinSeconds = 0.6,
 	RunMaxSeconds = 3.2,
+	RunSprint = 26.5, -- studs a second: no run is quicker at its quickest, however long its way round...
+	RunLongest = 4.5, -- ...so a long one starts sooner than RunMaxSeconds before its time, up to this
+	RunFaceIn = 0.35, -- seconds: a run's facing eases onto in at the door over its last this, for the climb
 	RunFromMax = 50, -- a stand-in starts no further than this from where it hops in
 	HopSeconds = 0.45, -- a hop up of HopRise studs; a higher one takes longer, as a jump does
 	StepSpeed = 9, -- studs a second, walking inside the cabin
 	SitSeconds = 0.35,
 	LateSeat = 1.5, -- a character arriving later than this is seated but not faded
+	--[[ The gun. A stand-in copied with a gun in its hands (every teammate's
+	     has a torch) runs holding it up, as the real character does, and puts
+	     it away StowAhead before its run ends at the door: the hold clip
+	     blends out and the gun fades out over StowFade, its torch dimming
+	     with it, and then it is gone, before anything of it could meet the
+	     door's edges, the cabin or anybody inside. A real character's own gun
+	     is never touched. ]]
+	StowAhead = 0.55,
+	StowFade = 0.2,
 	--[[ The climb in. A hop rises first and moves in after, so the feet are
 	     over the sill before they cross the hull, the body leaning HopDuck
 	     degrees in from the hips (HopDuckPivot over the feet) to pass under
-	     the door's top. No hop climbs more than HopMaxRise (an avatar's own
-	     jump reaches 7.2): a door higher than that is climbed in two, a jump
-	     to hang by the hands from its floor (HangReach over the root, HangIn
-	     nearer the hull than the take-off), a HopPause beat, and the hop in
-	     from there. A hop leaves HopTakeOff outside the Door marker and lands
-	     HopLandIn inside it. The two door seats' sitters turn round on the
-	     ground first, DoorTurnOut further out than that, where their arms
-	     swing clear of the hull, stepping back to it as the turn ends
-	     (TurnSeconds, and the step at StepSpeed), and hop back up onto their
-	     seats. ]]
+	     the door's top, its arms down. No hop climbs more than HopMaxRise
+	     (an avatar's own jump reaches 7.2): a door higher than that is
+	     climbed in two, a jump to hang by the hands from its floor (HangReach
+	     over the root, HangIn nearer the hull than the take-off), a HopPause
+	     beat, and the hop in from there. Through that jump the arms swing up
+	     at the sides, and at the hang they lean ReachTilt degrees toward the
+	     hull, the hands reaching for the floor's edge; they come back down at
+	     the sides as the hop in rises, before it moves in. The hang is
+	     barely nearer the hull than the take-off so that the raised arms
+	     clear the door's edges, which the previz checks with them anywhere
+	     within 15 degrees of where they are set. A hop leaves HopTakeOff
+	     outside the Door marker and lands HopLandIn inside it. The two door
+	     seats' sitters turn round on the ground first, DoorTurnOut further
+	     out than that, where their arms swing clear of the hull, stepping
+	     back to it as the turn ends (TurnSeconds, and the step at
+	     StepSpeed), and hop back up onto their seats. ]]
 	HopRise = 3.5,
 	HopMaxRise = 6.5,
 	HopArc = 0.35, -- studs the feet pass over the straight line up
@@ -530,8 +573,9 @@ CampaignConfig.Cutscene = table.freeze({
 	HopTakeOff = 0.5,
 	HopLandIn = 2.2,
 	HangReach = 2.6,
-	HangIn = 0.6,
+	HangIn = 0.1,
 	HopPause = 0.05,
+	ReachTilt = 15,
 	TurnSeconds = 0.25,
 	DoorTurnOut = 0.75,
 	--[[ The most the cabin floor may stand over the ground at the door: the
@@ -563,18 +607,26 @@ CampaignConfig.Cutscene = table.freeze({
 	KneeRoom = 1.1,
 	--[[ The run: one way, worked out with every clearance at once
 	     (CutsceneTimeline.routeRun). Round the airframe's footprint, FootClear
-	     out from it, by the nose or the tail where it is in the way; its last
-	     ApproachRun studs square to the door; bent to pass LensBend from the
+	     out from it (from a start inside that, out by the nearest side
+	     first), and the radio mast's foot, MastRunClear out from the parts
+	     of it a running body would meet (or from MastRunRadius round its axis
+	     where those are not known; a run that starts nearer comes no nearer
+	     than it starts), by their corners where they are in the way; its
+	     last ApproachRun studs square to the door, or as few as ApproachMin
+	     where a teammate still waits by them; bent to pass LensBend from the
 	     Boarding camera where it would pass nearer than LensClear, PassBend
 	     from a teammate still standing where they were where nearer than
 	     PassClear, and where it would come within RunRoom of a run already
 	     under way, RunBend from where that run is then (RunClear). ]]
 	ApproachRun = 3,
+	ApproachMin = 1,
 	LensClear = 3,
 	LensBend = 4,
 	PassClear = 2.4,
 	PassBend = 2.8,
 	FootClear = 2,
+	MastRunClear = 2,
+	MastRunRadius = 1,
 	RunRoom = 2.2,
 	RunClear = 2.4,
 	RunBend = 2.8,
