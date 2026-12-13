@@ -2,10 +2,16 @@
 """
 The escape helicopter: Campaign's ride out, built in code.
 
-A utility helicopter in olive drab with an amber stripe: a hollow cabin with
-its left door slid open onto two red benches, a rounded nose with a tinted
-canopy, a searchlight under the chin, a four-blade main rotor and a two-blade
-tail rotor, each a child model that spins about its own pivot.
+A military utility helicopter in olive drab over a darker belly, with an amber
+stripe and a red cross on its doors. The airframe is a rounded hull: every
+long edge is a cylinder, and the nose, the tail cone and the engine cowling are
+planes with rounded edges between them, so the cabin's cross-section flows
+unbroken into a raked windscreen and a tail cone that tapers onto a stepped
+boom. The left cabin door is slid back onto two red canvas troop seats; the
+cockpit behind the windscreen has its instrument panel lit and both seats
+EMPTY (the only people aboard are the players' own avatars). A searchlight
+hangs under the chin; the four-blade main rotor and the four-blade tail rotor
+are child models that spin about their own pivots.
 
     python3 scripts/helicopter_model.py --luau src/shared/Models/HelicopterModel.lua
     python3 scripts/helicopter_model.py --render helicopter.png
@@ -23,7 +29,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from modelkit import D, Kit, Ref, along, ang, at, axis_y, axis_z, emit_luau, render  # noqa: E402
+from modelkit import CF, Kit, Ref, along, ang, at, axis_y, axis_z, emit_luau, render_frames  # noqa: E402
 
 kit = Kit()
 group = kit.group
@@ -35,24 +41,41 @@ def part(*args, **kw):
     return kit.part(*args, **kw)
 
 
-OLIVE = kit.color("OLIVE", (66, 72, 46))
-OLIVE_DARK = kit.color("OLIVE_DARK", (46, 51, 33))
+# ── Colours ─────────────────────────────────────────────────────────────────
+OLIVE = kit.color("OLIVE", (78, 85, 54))
+OLIVE_DARK = kit.color("OLIVE_DARK", (52, 57, 38))
+OLIVE_LIGHT = kit.color("OLIVE_LIGHT", (90, 97, 64))
+FRAME = kit.color("FRAME", (33, 36, 27))
 GUNMETAL = kit.color("GUNMETAL", (46, 47, 50))
 STEEL = kit.color("STEEL", (128, 131, 136))
-BLADE = kit.color("BLADE", (28, 28, 30))
+BLADE = kit.color("BLADE", (30, 31, 33))
 BLACK = kit.color("BLACK", (20, 20, 22))
-GLASS = kit.color("GLASS", (38, 50, 58))
+SOOT = kit.color("SOOT", (34, 31, 29))
+GLASS = kit.color("GLASS", (70, 96, 108))  # the see-through glass's tint
+GLASS_DARK = kit.color("GLASS_DARK", (52, 68, 78))  # opaque glass
 AMBER = kit.color("AMBER", (226, 148, 44))
-WHITE = kit.color("WHITE", (230, 230, 230))
+YELLOW = kit.color("YELLOW", (232, 188, 40))
+WHITE = kit.color("WHITE", (230, 230, 226))
 CROSS = kit.color("CROSS", (188, 32, 28))
-INTERIOR = kit.color("INTERIOR", (36, 38, 30))
+INTERIOR = kit.color("INTERIOR", (40, 42, 34))
+PADDING = kit.color("PADDING", (62, 66, 52))
 SEAT = kit.color("SEAT", (118, 36, 30))
+TUBE = kit.color("TUBE", (150, 152, 150))
+STRAP = kit.color("STRAP", (150, 124, 62))
+NET = kit.color("NET", (92, 88, 64))
+PANEL = kit.color("PANEL", (26, 28, 29))
+CUSHION = kit.color("CUSHION", (54, 58, 50))
 CHROME = kit.color("CHROME", (196, 198, 202))
 LENS = kit.color("LENS", (230, 236, 240))
+SCREEN_GREEN = kit.color("SCREEN_GREEN", (70, 230, 150))
+SCREEN_AMBER = kit.color("SCREEN_AMBER", (255, 172, 56))
+SCREEN_BLUE = kit.color("SCREEN_BLUE", (90, 196, 255))
+FORMATION = kit.color("FORMATION", (104, 136, 74))
 NAV_RED = kit.color("NAV_RED", (255, 46, 40))
 NAV_GREEN = kit.color("NAV_GREEN", (48, 255, 96))
 NAV_WHITE = kit.color("NAV_WHITE", (255, 248, 236))
 
+# ── Lights ──────────────────────────────────────────────────────────────────
 SEARCH_COLOR = (235, 242, 255)
 kit.light(
     "search",
@@ -70,126 +93,859 @@ kit.light("navgreen", "PointLight", Color=NAV_GREEN, Range=6, Brightness=1.5, Sh
 kit.light("tail", "PointLight", Color=NAV_WHITE, Range=5, Brightness=1, Shadows=False, Enabled=True)
 kit.light("collision", "PointLight", Color=NAV_RED, Range=12, Brightness=2, Shadows=False, Enabled=False)
 kit.light("cabin", "PointLight", Color=(255, 214, 160), Range=9, Brightness=0.8, Shadows=False, Enabled=True)
+kit.light("cockpit", "PointLight", Color=(150, 255, 200), Range=6, Brightness=1, Shadows=False, Enabled=True)
+
+
+# ── Geometry helpers ────────────────────────────────────────────────────────
+def vadd(a, b, k=1.0):
+    return [a[i] + k * b[i] for i in range(3)]
+
+
+def vsub(a, b):
+    return [a[i] - b[i] for i in range(3)]
+
+
+def vdot(a, b):
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def vcross(a, b):
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+def vunit(a):
+    n = math.sqrt(vdot(a, a))
+    return [v / n for v in a]
+
+
+def vlerp(a, b, t):
+    return [a[i] + (b[i] - a[i]) * t for i in range(3)]
+
+
+def frame(origin, xdir, ydir):
+    """A CFrame at origin whose local X runs along xdir and local Y along ydir
+    (made perpendicular to X)."""
+    x = vunit(xdir)
+    y = vunit(vadd(ydir, x, -vdot(ydir, x)))
+    z = vcross(x, y)
+    return CF([[x[0], y[0], z[0]], [x[1], y[1], z[1]], [x[2], y[2], z[2]]], origin)
+
+
+def plane(normal, point):
+    """A plane as (outward unit normal, offset): the points p with n.p = d."""
+    n = vunit(normal)
+    return (n, vdot(n, point))
+
+
+def yz_plane(a, b, outward):
+    """The plane through the X-parallel lines at (z, y) = a and b."""
+    (za, ya), (zb, yb) = a, b
+    n = [0.0, -(zb - za), yb - ya]
+    if vdot(n, outward) < 0:
+        n = [-v for v in n]
+    return plane(n, (0.0, ya, za))
+
+
+def inset(pl, r):
+    return (pl[0], pl[1] - r)
+
+
+def meet(p1, p2, p3):
+    """The point on all three planes."""
+    (a, d1), (b, d2), (c, d3) = p1, p2, p3
+    det = vdot(a, vcross(b, c))
+    assert abs(det) > 1e-9, "parallel planes"
+    v = vadd(vadd([x * d1 for x in vcross(b, c)], [x * d2 for x in vcross(c, a)]), [x * d3 for x in vcross(a, b)])
+    return [x / det for x in v]
+
+
+def zcut(z):
+    return plane((0, 0, 1), (0, 0, z))
+
+
+def xcut(x):
+    return plane((1, 0, 0), (x, 0, 0))
 
 
 def tube(name, p0, p1, d, color, material="Metal", **kw):
     """A cylinder from p0 to p1."""
-    frame, length = along(p0, p1)
-    return part(name, (length, d, d), frame * ang(0, 0, 90), color, material, shape="Cylinder", **kw)
+    fr, length = along(p0, p1)
+    return part(name, (length, d, d), fr * ang(0, 0, 90), color, material, shape="Cylinder", **kw)
 
 
-# ── The cabin: hollow, with the left door open ──────────────────────────────
-CAB_Z0, CAB_Z1 = -3.6, 4.0  # the passenger cabin
-COCKPIT_Z0 = -6.0
-Y0, Y1 = 3.2, 9.4
-HALF = 3.6
-DOOR_Z0, DOOR_Z1 = -3.5, 1.0
+def zcyl(name, x, y, z0, z1, d, color, material="SmoothPlastic", **kw):
+    return part(name, (abs(z1 - z0), d, d), at(x, y, (z0 + z1) / 2) * axis_z(), color, material, shape="Cylinder",
+                **kw)
+
+
+def ball(name, p, d, color, material="SmoothPlastic", **kw):
+    return part(name, (d, d, d), at(*p), color, material, shape="Ball", **kw)
+
+
+def box(name, x0, x1, y0, y1, z0, z1, color, material="SmoothPlastic", **kw):
+    return part(name, (abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)), at((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2),
+                color, material, **kw)
+
+
+def edge(name, pa, pb, r, end0, end1, color, material="SmoothPlastic", **kw):
+    """The rounded edge between faces pa and pb: a cylinder of radius r tangent
+    to both, from where it meets plane end0 to where it meets end1."""
+    a0 = meet(inset(pa, r), inset(pb, r), end0)
+    a1 = meet(inset(pa, r), inset(pb, r), end1)
+    tube(name, a0, a1, 2 * r, color, material, **kw)
+    return a0, a1
+
+
+def corner(name, pa, pb, pc, r, color, material="SmoothPlastic", **kw):
+    """The rounded corner where three faces meet: a ball tangent to all three."""
+    c = meet(inset(pa, r), inset(pb, r), inset(pc, r))
+    ball(name, c, 2 * r, color, material, **kw)
+    return c
+
+
+# A convex polygon in a plane, covered by rectangles that stay inside it.
+def _extent(poly, s):
+    ys = []
+    n = len(poly)
+    for i in range(n):
+        (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % n]
+        if abs(x1 - x0) > 1e-12 and (x0 - s) * (x1 - s) <= 0:
+            ys.append(y0 + (s - x0) / (x1 - x0) * (y1 - y0))
+    return (min(ys), max(ys)) if ys else None
+
+
+def _inside(poly, p):
+    n = len(poly)
+    sign = 0
+    for i in range(n):
+        (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % n]
+        c = (x1 - x0) * (p[1] - y0) - (y1 - y0) * (p[0] - x0)
+        if abs(c) < 1e-12:
+            continue
+        if sign == 0:
+            sign = 1 if c > 0 else -1
+        elif (c > 0) != (sign > 0):
+            return False
+    return True
+
+
+def _popcount(x):
+    return bin(x).count("1")
+
+
+def cover(poly, k=3, steps=18, grid=34, beam=12, target=None):
+    """Up to k rectangles (centre, unit axis, length, depth) inside the convex
+    2D polygon, each aligned with one of its edges: a beam search over every
+    edge-aligned rectangle that fits, for the set that covers the most of it
+    (or of `target`, a smaller polygon inside it, when given)."""
+    tgt = target or poly
+    xs = [p[0] for p in tgt]
+    ys = [p[1] for p in tgt]
+    pts = []
+    for i in range(grid):
+        for j in range(grid):
+            p = (min(xs) + (max(xs) - min(xs)) * (i + 0.5) / grid, min(ys) + (max(ys) - min(ys)) * (j + 0.5) / grid)
+            if _inside(tgt, p):
+                pts.append(p)
+    dirs = []
+    for i in range(len(poly)):
+        (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % len(poly)]
+        L = math.hypot(x1 - x0, y1 - y0)
+        if L > 1e-6:
+            u = ((x1 - x0) / L, (y1 - y0) / L)
+            if all(abs(u[0] * d[1] - u[1] * d[0]) > 1e-4 for d in dirs):
+                dirs.append(u)
+    cands = []
+    for u in dirs:
+        w = (-u[1], u[0])
+        local = [(p[0] * u[0] + p[1] * u[1], p[0] * w[0] + p[1] * w[1]) for p in poly]
+        lp = [(p[0] * u[0] + p[1] * u[1], p[0] * w[0] + p[1] * w[1]) for p in pts]
+        lo, hi = min(p[0] for p in local), max(p[0] for p in local)
+        ss = [lo + (hi - lo) * min(max(i / steps, 1e-5), 1 - 1e-5) for i in range(steps + 1)]
+        ext = [_extent(local, s) for s in ss]
+        for a in range(len(ss)):
+            for b in range(a + 1, len(ss)):
+                if ext[a] is None or ext[b] is None:
+                    continue
+                t0, t1 = max(ext[a][0], ext[b][0]), min(ext[a][1], ext[b][1])
+                if t1 - t0 < 1e-3:
+                    continue
+                s0, s1 = ss[a], ss[b]
+                bits = 0
+                for n, (ps, pt) in enumerate(lp):
+                    if s0 - 1e-9 <= ps <= s1 + 1e-9 and t0 - 1e-9 <= pt <= t1 + 1e-9:
+                        bits |= 1 << n
+                cs, ct = (s0 + s1) / 2, (t0 + t1) / 2
+                cands.append((bits, ((cs * u[0] + ct * w[0], cs * u[1] + ct * w[1]), u, s1 - s0, t1 - t0)))
+    # keep only the candidates no bigger one contains (checked against the
+    # biggest few hundred, which is where the containers are)
+    cands.sort(key=lambda c: -_popcount(c[0]))
+    kept = []
+    for bits, rect in cands:
+        if not any(bits & ~other == 0 for other, _ in kept[:400]):
+            kept.append((bits, rect))
+    states = [(0, [])]
+    full = (1 << len(pts)) - 1
+    for _ in range(k):
+        nxt = {}
+        for bits, rects in states:
+            if bits == full:
+                nxt.setdefault(bits, rects)
+                continue
+            for cb, rect in kept:
+                nb = bits | cb
+                if nb != bits and nb not in nxt:
+                    nxt[nb] = rects + [rect]
+        if not nxt:
+            break
+        states = sorted(nxt.items(), key=lambda kv: -_popcount(kv[0]))[:beam]
+    return states[0][1]
+
+
+def grown(poly, g):
+    """The convex polygon with every edge pushed out by g."""
+    area = sum(poly[i][0] * poly[(i + 1) % len(poly)][1] - poly[(i + 1) % len(poly)][0] * poly[i][1]
+               for i in range(len(poly)))
+    sign = 1 if area > 0 else -1
+    lines = []
+    for i in range(len(poly)):
+        (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % len(poly)]
+        L = math.hypot(x1 - x0, y1 - y0)
+        if L < 1e-6:
+            continue
+        d = ((x1 - x0) / L, (y1 - y0) / L)
+        lines.append(((x0 + sign * d[1] * g, y0 - sign * d[0] * g), d))
+    out = []
+    for i in range(len(lines)):
+        (p, d), (q, e) = lines[i - 1], lines[i]
+        den = d[0] * e[1] - d[1] * e[0]
+        if abs(den) < 1e-6:
+            out.append(q)
+            continue
+        t = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / den
+        out.append((p[0] + t * d[0], p[1] + t * d[1]))
+    return out
+
+
+COVERAGE = []  # (face, fraction of its polygon the blocks cover, blocks, transparency): checked by the preview
+
+
+def _covered(poly, rects, grid=60):
+    xs = [p[0] for p in poly]
+    ys = [p[1] for p in poly]
+    inside = hit = 0
+    for i in range(grid):
+        for j in range(grid):
+            p = (min(xs) + (max(xs) - min(xs)) * (i + 0.5) / grid, min(ys) + (max(ys) - min(ys)) * (j + 0.5) / grid)
+            if not _inside(poly, p):
+                continue
+            inside += 1
+            for (cx, cy), u, L, h in rects:
+                dx, dy = p[0] - cx, p[1] - cy
+                if abs(dx * u[0] + dy * u[1]) <= L / 2 + 1e-9 and abs(-dx * u[1] + dy * u[0]) <= h / 2 + 1e-9:
+                    hit += 1
+                    break
+    return hit / max(inside, 1)
+
+
+def face(name, pts, pl, color, material="SmoothPlastic", thick=0.25, k=3, grow=0.1, fine=False, **kw):
+    """Skin the flat convex polygon pts (on plane pl, whose normal points out)
+    with up to k blocks whose outer faces lie in the plane. The polygon is
+    first grown a little: past a rounded edge's tangent line a block sits a
+    few hundredths of a stud proud of the curve at most, and it closes the
+    slivers the rectangles leave in the corners. fine=True searches harder,
+    scoring the blocks on the polygon itself rather than the grown one: for
+    faces with acute corners."""
+    n = pl[0]
+    e0 = vunit(vadd(vsub(pts[1], pts[0]), n, -vdot(vsub(pts[1], pts[0]), n)))
+    e1 = vcross(n, e0)
+    o = pts[0]
+    poly = [(vdot(vsub(p, o), e0), vdot(vsub(p, o), e1)) for p in pts]
+    turns = [(poly[i][0] - poly[i - 1][0]) * (poly[(i + 1) % len(poly)][1] - poly[i][1])
+             - (poly[i][1] - poly[i - 1][1]) * (poly[(i + 1) % len(poly)][0] - poly[i][0]) for i in range(len(poly))]
+    assert all(t > -1e-9 for t in turns) or all(t < 1e-9 for t in turns), "%s: not convex" % name
+    shape = grown(poly, grow) if grow else poly
+    rects = cover(shape, k, steps=28, grid=40, beam=24, target=poly) if fine else cover(shape, k)
+    COVERAGE.append((name, _covered(poly, rects), len(rects), kw.get("transparency") or 0))
+    rows = []
+    for (cx, cy), u, L, h in rects:
+        centre = vadd(vadd(vadd(o, e0, cx), e1, cy), n, -thick / 2)
+        xdir = vadd([v * u[0] for v in e0], [v * u[1] for v in e1])
+        rows.append(part(name, (L, thick, h), frame(centre, xdir, n), color, material, **kw))
+    return rows
+
+
+GLASS_PANES = []  # (face, polygon in 3D, plane, its blocks): every see-through face, checked by the preview
+
+
+def _span(poly, w0, w1):
+    """The (u, w) polygon's extent in u anywhere across the strip w0..w1."""
+    us = [u for u, w in poly if w0 - 1e-9 <= w <= w1 + 1e-9]
+    n = len(poly)
+    for wc in (w0, w1):
+        for i in range(n):
+            (ua, wa), (ub, wb) = poly[i], poly[(i + 1) % n]
+            if abs(wb - wa) > 1e-12 and (wa - wc) * (wb - wc) <= 0:
+                us.append(ua + (wc - wa) / (wb - wa) * (ub - ua))
+    return min(us), max(us)
+
+
+def bands(name, pts, pl, color, material, n, edge, recess, thick, grow_w=0.05, grow_u=0.0, **kw):
+    """Glaze the flat convex polygon pts (on plane pl, normal out) with n blocks
+    that never overlap: strips parallel to its edge pts[edge] -> pts[edge+1],
+    stacked away from that edge, each as long as the polygon is anywhere
+    across its strip, so every point of it is behind exactly one layer of
+    glass (Roblox draws each transparent part on its own, so two coplanar
+    blocks read twice as dense where they overlap). The strips stand past the
+    polygon's slanted sides; they sit `recess` behind the plane so that what
+    sticks out is buried in the rounded frame round the pane. grow_w pushes
+    the first and last strips past the polygon's ends into the frame, and
+    grow_u the strips' ends; the preview's glass check confirms none shows."""
+    nrm = pl[0]
+    a, b = pts[edge], pts[(edge + 1) % len(pts)]
+    e0 = vunit(vadd(vsub(b, a), nrm, -vdot(vsub(b, a), nrm)))
+    e1 = vcross(nrm, e0)
+    o = a
+    poly = [(vdot(vsub(p, o), e0), vdot(vsub(p, o), e1)) for p in pts]
+    wmin, wmax = min(w for _, w in poly), max(w for _, w in poly)
+    cuts = [wmin + (wmax - wmin) * i / n for i in range(n + 1)]
+    rows = []
+    for i in range(n):
+        w0, w1 = cuts[i], cuts[i + 1]
+        u0, u1 = _span(poly, w0, w1)
+        u0, u1 = u0 - grow_u, u1 + grow_u
+        if i == 0:
+            w0 -= grow_w
+        if i == n - 1:
+            w1 += grow_w
+        centre = vadd(vadd(vadd(o, e0, (u0 + u1) / 2), e1, (w0 + w1) / 2), nrm, -(recess + thick / 2))
+        rows.append(part(name, (u1 - u0, thick, w1 - w0), frame(centre, e0, nrm), color, material, **kw))
+    GLASS_PANES.append((name, [list(p) for p in pts], pl, rows))
+    COVERAGE.append((name, 1.0, len(rows), kw.get("transparency") or 0))
+    return rows
+
+
+def side_box(name, sx, z0, z1, y0, y1, color, material="SmoothPlastic", thick=0.2, out=0.0, **kw):
+    """An axis-aligned panel on the flat side wall, outer face at x = sx*(W+out)."""
+    xo = sx * (W + out)
+    return box(name, xo, xo - sx * thick, y0, y1, z0, z1, color, material, **kw)
+
+
+# ── The hull ────────────────────────────────────────────────────────────────
+W = 3.6  # half-width of the cabin, outside
+# the roof, and the radius of its edges: YT - 2*RT is the cabin's clear height
+# under the roof edges, kept at 8.9 so a standing avatar's head clears them
+YT, RT = 9.6, 0.35
+YB, RB = 2.5, 0.5  # the belly, and the radius of its edges
+FLOOR = 3.5  # the cabin floor's top
+CAB_Z0, CAB_Z1 = -3.6, 4.0  # the passenger cabin as the Cabin marker spans it, bulkhead to CAB_Z1
+# The open left door. Its two sitters sit 3.2 apart (DOOR_ZC -/+ 1.6), which
+# keeps each one's arms out of the other's 2-wide torso with 0.2 to spare, and
+# each torso (seat z -/+ 1) is inside the opening with 0.05 to spare at both
+# ends: an opening of 3.2 + 2 + 2 x 0.05 = 5.3 from DOOR_Z0, which cannot move
+# forward (the bulkhead is at CAB_Z0)
+DOOR_Z0, DOOR_Z1 = -3.5, 1.8
 DOOR_Y0, DOOR_Y1 = 3.5, 8.4
 DOOR_ZC = (DOOR_Z0 + DOOR_Z1) / 2
-DOOR_W = DOOR_Z1 - DOOR_Z0
+DOOR_SEAT_DZ = 1.6  # each door seat's distance from DOOR_ZC
+Z_AFT = 5.0  # where the parallel cabin section ends and the tail cone begins
+# The cabin's rear wall stands aft of CAB_Z1, near the end of the parallel
+# section, so the rear troop seat can sit far enough back: its sitters' hands
+# then clear the aft door sitter's torso, and their shins clear the side seat's
+# knees (see SEATS)
+REAR_Z = 4.75  # the rear wall's face
+Z_TC = 12.6  # where the tail cone has shrunk inside the boom
+NOSE_TAPER = 0.2  # how fast the nose's sides close in, across per along
 
-group("Cabin")
-part("Belly", (6.6, 0.5, CAB_Z1 - COCKPIT_Z0 - 0.6), at(0, 3.0, (CAB_Z1 + COCKPIT_Z0) / 2), OLIVE_DARK, shadow=True)
-part("Floor", (7.0, 0.3, CAB_Z1 - CAB_Z0), at(0, 3.35, (CAB_Z0 + CAB_Z1) / 2), INTERIOR, "DiamondPlate")
-part("Roof", (2 * HALF, 0.3, CAB_Z1 - COCKPIT_Z0), at(0, Y1 - 0.15, (CAB_Z1 + COCKPIT_Z0) / 2), OLIVE, shadow=True)
-part("Cockpit", (2 * HALF, Y1 - Y0, CAB_Z0 - COCKPIT_Z0), at(0, (Y0 + Y1) / 2, (CAB_Z0 + COCKPIT_Z0) / 2), OLIVE,
-     shadow=True)
-part("Bulkhead", (7.0, 6.0, 0.1), at(0, (Y0 + Y1) / 2, CAB_Z0 + 0.06), INTERIOR)
-part("Rear Wall", (7.0, Y1 - Y0, 0.2), at(0, (Y0 + Y1) / 2, CAB_Z1 - 0.1), OLIVE, shadow=True)
-part("Right Wall", (0.2, Y1 - Y0, CAB_Z1 - CAB_Z0), at(HALF - 0.1, (Y0 + Y1) / 2, (CAB_Z0 + CAB_Z1) / 2), OLIVE,
-     shadow=True)
-# the left wall, around the open door
-part("Left Wall", (0.2, Y1 - Y0, CAB_Z1 - DOOR_Z1), at(-HALF + 0.1, (Y0 + Y1) / 2, (DOOR_Z1 + CAB_Z1) / 2), OLIVE,
-     shadow=True)
-part("Left Wall", (0.2, Y1 - DOOR_Y1, DOOR_W), at(-HALF + 0.1, (DOOR_Y1 + Y1) / 2, DOOR_ZC), OLIVE)
-part("Door Sill", (0.2, DOOR_Y0 - Y0, DOOR_W), at(-HALF + 0.1, (Y0 + DOOR_Y0) / 2, DOOR_ZC), OLIVE)
-part("Left Wall", (0.2, Y1 - Y0, DOOR_Z0 - CAB_Z0), at(-HALF + 0.1, (Y0 + Y1) / 2, (CAB_Z0 + DOOR_Z0) / 2), OLIVE)
-# the slid-back door and its rail
-part("Sliding Door", (0.15, DOOR_Y1 - DOOR_Y0, DOOR_W), at(-HALF - 0.1, (DOOR_Y0 + DOOR_Y1) / 2, 2.6), OLIVE,
-     shadow=True)
-part("Door Window", (0.05, 1.2, 2.4), at(-HALF - 0.2, 7.5, 2.6), GLASS, "Glass")
-part("Door Rail", (0.12, 0.12, 9.4), at(-HALF - 0.06, DOOR_Y1 + 0.15, 0.2), GUNMETAL, "Metal")
-part("Door Rail", (0.12, 0.12, 9.4), at(-HALF - 0.06, DOOR_Y0 - 0.1, 0.2), GUNMETAL, "Metal")
-# the closed right door
+ROOF = plane((0, 1, 0), (0, YT, 0))
+BELLY = plane((0, -1, 0), (0, YB, 0))
+SIDE = {1: plane((1, 0, 0), (W, 0, 0)), -1: plane((-1, 0, 0), (-W, 0, 0))}
+# the nose: a raked windscreen down to a rounded lip, a lower face swept back to
+# the chin, a chin rising from the belly, and sides closing in from a crease
+# just ahead of the cockpit doors
+WIND = yz_plane((-7.6, YT), (-11.2, 7.45), (0, 1, -1))
+LOWER = yz_plane((-12.3, 6.6), (-11.05, 3.6), (0, -0.3, -1))
+WIND_TOP_R = 0.3  # the windscreen's top frame, where it meets the roof
+J_ROOF = {sx: meet(inset(ROOF, RT), inset(SIDE[sx], RT), inset(WIND, RT)) for sx in (1, -1)}
+# the crease is placed so the roof edge, the A-pillar and the crease all meet
+# in the one rounded joint
+_n = vunit((1.0, 0.0, -NOSE_TAPER))
+Z_CR = J_ROOF[1][2] + RT * (1 - _n[0]) / _n[2]
+NOSE_SIDE = {sx: plane((sx * 1.0, 0, -NOSE_TAPER), (sx * W, 0, Z_CR)) for sx in (1, -1)}
+CHIN = yz_plane((Z_CR, YB), (-10.9, 3.45), (0, -1, 0))
+# the tail cone: sides closing in, the belly sweeping up, the roof flat
+TC_SIDE = {1: plane((Z_TC - Z_AFT, 0, W - 1.0), (W, 0, Z_AFT)),
+           -1: plane((-(Z_TC - Z_AFT), 0, W - 1.0), (-W, 0, Z_AFT))}
+TC_BELLY = yz_plane((Z_AFT, YB), (Z_TC, 6.95), (0, -1, 0.5))
+
+
+def tangent(p, pl, r):
+    """Where a rounded edge whose axis passes through p touches face pl."""
+    return vadd(p, pl[0], r)
+
+
+group("Hull")
+J_ROOF_AFT = {sx: meet(inset(ROOF, RT), inset(SIDE[sx], RT), inset(TC_SIDE[sx], RT)) for sx in (1, -1)}
+J_CHIN = {sx: meet(inset(CHIN, RB), inset(SIDE[sx], RB), inset(NOSE_SIDE[sx], RB)) for sx in (1, -1)}
+J_BELLY_AFT = {sx: meet(inset(BELLY, RB), inset(SIDE[sx], RB), inset(TC_SIDE[sx], RB)) for sx in (1, -1)}
+NOSE_TOP = {sx: meet(inset(WIND, RT), inset(NOSE_SIDE[sx], RT), inset(LOWER, RT)) for sx in (1, -1)}
+NOSE_EDGE_BOT = {sx: meet(inset(LOWER, RT), inset(NOSE_SIDE[sx], RT), inset(CHIN, RT)) for sx in (1, -1)}
+NOSE_BOT = {sx: meet(inset(LOWER, RB), inset(NOSE_SIDE[sx], RB), inset(CHIN, RB)) for sx in (1, -1)}
+for sx in (1, -1):
+    # the long edges: the roof's into the A-pillars, the belly's into the chin
+    tube("Roof Edge", J_ROOF[sx], J_ROOF_AFT[sx], 2 * RT, OLIVE, "SmoothPlastic", shadow=True)
+    tube("Belly Edge", (sx * (W - RB), YB + RB, J_CHIN[sx][2]), J_BELLY_AFT[sx], 2 * RB, OLIVE_DARK,
+         "SmoothPlastic", shadow=True)
+    ball("A-Pillar Joint", J_ROOF[sx], 2 * RT, OLIVE)
+    tube("A-Pillar", J_ROOF[sx], NOSE_TOP[sx], 2 * RT, OLIVE, "SmoothPlastic", shadow=True)
+    ball("Nose Corner", NOSE_TOP[sx], 2 * RT, OLIVE)
+    tube("Nose Edge", NOSE_TOP[sx], NOSE_EDGE_BOT[sx], 2 * RT, OLIVE, "SmoothPlastic")
+    ball("Chin Corner", NOSE_EDGE_BOT[sx], 2 * RT, OLIVE)
+    tube("Chin Edge", NOSE_BOT[sx], vadd(J_CHIN[sx], vunit(vsub(J_CHIN[sx], NOSE_BOT[sx])), 0.25), 2 * RB, OLIVE_DARK,
+         "SmoothPlastic")
+tube("Nose Lip", NOSE_TOP[-1], NOSE_TOP[1], 2 * RT, OLIVE, "SmoothPlastic", shadow=True)
+tube("Chin Lip", NOSE_BOT[-1], NOSE_BOT[1], 2 * RB, OLIVE_DARK, "SmoothPlastic")
+# the roof and the belly between them, and the windscreen's top frame
+J_WTOP = meet(inset(ROOF, WIND_TOP_R), inset(WIND, WIND_TOP_R), xcut(0))
+# (on past the cabin a little, over the front of the tail cone's top)
+box("Roof", -(W - RT), W - RT, YT - 0.25, YT, J_WTOP[2] + 0.1, Z_AFT + 0.22, OLIVE, shadow=True)
+box("Belly", -(W - RB), W - RB, YB, YB + 0.7, J_CHIN[1][2], Z_AFT, OLIVE_DARK, shadow=True)
+part("Windscreen Frame", (2 * (W - RT), 2 * WIND_TOP_R, 2 * WIND_TOP_R), at(0, J_WTOP[1], J_WTOP[2]), FRAME,
+     shape="Cylinder")
+
+# The faces between the nose's edges.
+ws = [tangent(J_ROOF[-1], WIND, RT), tangent(J_ROOF[1], WIND, RT), tangent(NOSE_TOP[1], WIND, RT),
+      tangent(NOSE_TOP[-1], WIND, RT)]
+# three bands across, each as wide as its top: set 0.22 behind the frame, the
+# most a band stands past the A-pillar's tangent line (0.30) is inside the tube
+WS_RECESS = 0.22
+bands("Windscreen", ws, WIND, GLASS, "Glass", 3, 0, WS_RECESS, 0.08, grow_w=0.05, transparency=0.8)
+lw = [tangent(NOSE_TOP[-1], LOWER, RT), tangent(NOSE_TOP[1], LOWER, RT), tangent(NOSE_BOT[1], LOWER, RB),
+      tangent(NOSE_BOT[-1], LOWER, RB)]
+face("Lower Nose", lw, LOWER, OLIVE, k=3, shadow=True)
+ch = [tangent(NOSE_BOT[-1], CHIN, RB), tangent(NOSE_BOT[1], CHIN, RB), tangent(J_CHIN[1], CHIN, RB),
+      tangent(J_CHIN[-1], CHIN, RB)]
+face("Chin", ch, CHIN, OLIVE_DARK, k=3, fine=True)
+
+
+def on_line_at_y(a, b, y):
+    t = (y - a[1]) / (b[1] - a[1])
+    return vlerp(a, b, t)
+
+
+def lines_meet(a0, a1, b0, b1):
+    """Where the line a0-a1 meets the line b0-b1 (two lines in one plane)."""
+    da, db, w = vsub(a1, a0), vsub(b1, b0), vsub(b0, a0)
+    aa, ab, bb = vdot(da, da), vdot(da, db), vdot(db, db)
+    t = (vdot(w, da) * bb - vdot(w, db) * ab) / (aa * bb - ab * ab)
+    return vadd(a0, da, t)
+
+
+SILL = 6.15  # the cockpit windows' sill
+CK_Z0 = -4.2  # the back of the cockpit door's window
+FLANK_T, PANE_RECESS, PANE_T = 0.2, 0.13, 0.06  # the glass lies inside the flank's thickness
+pane_aft = Z_CR
+for sx in (1, -1):
+    ns = NOSE_SIDE[sx]
+    crease_sill = [sx * W, SILL, Z_CR]
+    sill_front = on_line_at_y(tangent(NOSE_TOP[sx], ns, RT), tangent(NOSE_EDGE_BOT[sx], ns, RT), SILL)
+    # the nose's flank: painted below the sill, glass above it under the A-pillar.
+    # Its lower front corner is where the nose edge's tangent line meets the
+    # chin edge's: the two edges have different radii, so their own end points
+    # do not line up, and a polygon through both is not convex (face() would
+    # then skin only part of it)
+    chin_t = tangent(J_CHIN[sx], ns, RB)
+    corner_t = lines_meet(sill_front, tangent(NOSE_EDGE_BOT[sx], ns, RT), tangent(NOSE_BOT[sx], ns, RB), chin_t)
+    flank = [crease_sill, sill_front, corner_t, chin_t]
+    face("Nose Flank", flank, ns, OLIVE, thick=FLANK_T, k=3, grow=0.15, shadow=True)
+    # the glass under the A-pillar: two strips along it. What they stand past
+    # the pane is buried: below the sill in the flank (the glass lies inside
+    # its thickness), in front in the nose edge's tube, and behind the crease
+    # in the door's front post
+    pane = [crease_sill, sill_front, tangent(NOSE_TOP[sx], ns, RT), tangent(J_ROOF[sx], ns, RT)]
+    for row in bands("Cockpit Window", pane, ns, GLASS, "Glass", 2, 2, PANE_RECESS, PANE_T, grow_w=0.05, grow_u=0.03,
+                     transparency=0.8):
+        pane_aft = max(pane_aft, max(p[2] for p in kit.corners(row)))
+# the front of the door's window: the post ahead of it is as long as the
+# panes reach past the crease
+CK_Z1 = pane_aft + 0.04
+for sx in (1, -1):
+    # the cockpit door: painted below the sill, a big window above it, a post
+    # each side (the front one over the crease)
+    side_box("Cockpit Side", sx, Z_CR, -3.5 if sx < 0 else -3.55, YB + RB, SILL, OLIVE, shadow=True)
+    side_box("Cockpit Side", sx, -3.5 if sx < 0 else -3.55, CK_Z0, SILL, YT - RT, OLIVE)
+    # (painted like the airframe, as the rear post is: it is broad, the panes' backs are buried in it)
+    side_box("Window Frame", sx, CK_Z1, Z_CR - 0.1, SILL - 0.05, YT - RT, OLIVE, thick=0.25, out=0.03)
+    side_box("Cockpit Window", sx, CK_Z0, CK_Z1, SILL, YT - RT, GLASS, "Glass", thick=0.08, out=-0.04,
+             transparency=0.8)
+
+# the cabin's sides: the right wall round its door's window, the left round the
+# open door
+RW_Z0, RW_Z1, RW_Y0, RW_Y1 = DOOR_ZC - 1.2, DOOR_ZC + 1.2, 6.9, 8.15  # the right door's window
+side_box("Right Wall", 1, -3.55, Z_AFT, YB + RB, RW_Y0, OLIVE, shadow=True)
+side_box("Right Wall", 1, -3.55, Z_AFT, RW_Y1, YT - RT, OLIVE, shadow=True)
+side_box("Right Wall", 1, -3.55, RW_Z0, RW_Y0, RW_Y1, OLIVE)
+side_box("Right Wall", 1, RW_Z1, Z_AFT, RW_Y0, RW_Y1, OLIVE)
+side_box("Door Window", 1, RW_Z0, RW_Z1, RW_Y0, RW_Y1, GLASS, "Glass", thick=0.08, out=-0.03, transparency=0.8)
+side_box("Left Wall", -1, DOOR_Z1, Z_AFT, YB + RB, YT - RT, OLIVE, shadow=True)
+side_box("Left Wall", -1, DOOR_Z0, DOOR_Z1, DOOR_Y1, YT - RT, OLIVE)
+side_box("Door Sill", -1, DOOR_Z0, DOOR_Z1, YB + RB, DOOR_Y0, OLIVE_DARK)
+
+
+# The tail boom, a stepped tube tapering aft (built with the tail, below).
+def boom_y(z):
+    return 8.2 + 0.018 * (z - 8.0)
+
+
+def boom_r(z):
+    return 1.4 if z <= Z_TC else 1.4 - (z - Z_TC) * 0.042
+
+
+BOOM_END = 25.0
+BOOM_CUTS = [8.0, Z_TC, 14.6, 16.6, 18.6, 20.6, 22.8, BOOM_END]
+
+
+def boom_seg(z):
+    """The boom segment z lies on, as built: (z0, z1, radius, axis height)."""
+    for z0, z1 in zip(BOOM_CUTS, BOOM_CUTS[1:]):
+        if z0 <= z < z1:
+            return z0, z1, boom_r(z0), boom_y((z0 + z1) / 2)
+    raise ValueError(z)
+
+
+# The tail cone: the sides close in, the belly sweeps up, until it is all
+# inside the boom. It is cut where even its top edges have dived in, so no
+# end of a rounded edge shows on the boom.
+def _tc_top_inside(z, margin=0.03):
+    axis = meet(inset(ROOF, RT), inset(TC_SIDE[1], RT), zcut(z))
+    _, _, r, yc = boom_seg(z)
+    return math.hypot(axis[0], axis[1] - yc) + RT <= r - margin
+
+
+Z_TC_CUT = Z_TC
+while not _tc_top_inside(Z_TC_CUT):
+    Z_TC_CUT = round(Z_TC_CUT + 0.05, 2)
+TC_END = zcut(Z_TC_CUT)  # the top edges
+TC_END_LOW = zcut(Z_TC)  # the bottom edges are inside the boom by here
+TC_GROW = 0.15  # the faces' blocks reach this far past the edges' tangent lines, closing the corners
+group("Tail cone")
+TC_TOP = {}
+TC_BOT = {}
+for sx in (1, -1):
+    a0, a1 = edge("Tail Cone Edge", ROOF, TC_SIDE[sx], RT, inset(SIDE[sx], RT), TC_END, OLIVE)
+    b0, b1 = edge("Tail Cone Edge", TC_BELLY, TC_SIDE[sx], RB, inset(SIDE[sx], RB), TC_END_LOW, OLIVE_DARK)
+    TC_TOP[sx], TC_BOT[sx] = (a0, a1), (b0, b1)
+    ball("Tail Cone Joint", J_ROOF_AFT[sx], 2 * RT, OLIVE)
+    pl = TC_SIDE[sx]
+    face("Tail Cone", [tangent(a0, pl, RT), tangent(a1, pl, RT), tangent(b1, pl, RB), tangent(b0, pl, RB)], pl,
+         OLIVE, k=4, grow=TC_GROW, fine=True, shadow=True)
+pl = TC_BELLY
+face("Tail Cone", [tangent(TC_BOT[-1][0], pl, RB), tangent(TC_BOT[1][0], pl, RB), tangent(TC_BOT[1][1], pl, RB),
+                   tangent(TC_BOT[-1][1], pl, RB)], pl, OLIVE_DARK, k=4, grow=TC_GROW)
+# (the top is mostly under the dorsal fairing, its narrow end inside the boom)
+face("Tail Cone", [tangent(TC_TOP[-1][1], ROOF, RT), tangent(TC_TOP[1][1], ROOF, RT), tangent(TC_TOP[1][0], ROOF, RT),
+                   tangent(TC_TOP[-1][0], ROOF, RT)], ROOF, OLIVE, k=4, grow=TC_GROW)
+# a belly crease where the cabin's flat belly meets the tail cone's upsweep
+J_TCB = meet(inset(BELLY, 0.4), inset(TC_BELLY, 0.4), xcut(0))
+part("Belly Crease", (2 * (W - RB), 0.8, 0.8), at(0, J_TCB[1], J_TCB[2]), OLIVE_DARK, shape="Cylinder")
+
+
+# ── Doors, windows and rails ────────────────────────────────────────────────
+group("Doors")
+# the left cabin door, slid back along its rails over the aft wall. It is
+# shorter than the opening it closes (3.18 to 5.3): it stops where the parallel
+# section does. A rigid door cannot bend round the tail cone; a flat one run on
+# past Z_AFT would stand off the cone's side by a third of a stud for every stud
+# aft (0.73 at full length), and one angled onto the cone would leave its side
+# 0.8 aft, where the belly's sweep lifts the side above the door's bottom edge.
+# So it stays flush on the wall
+SLIDE_X = -W - 0.07
+SLIDE_Z0 = DOOR_Z1 + 0.02  # its leading edge, just aft of the opening
+SLIDE_ZC = (SLIDE_Z0 + Z_AFT) / 2
+box("Sliding Door", SLIDE_X - 0.07, SLIDE_X + 0.07, DOOR_Y0 - 0.05, DOOR_Y1 + 0.1, SLIDE_Z0, Z_AFT, OLIVE,
+    shadow=True)
+# its window centred on it, its handle by its leading edge: as short as the
+# cockpit doors' and close to the edge, so it stops clear of the cross plate
+# (centred on the door too, from SLIDE_ZC - 0.8), and on the door's face
+box("Sliding Door Window", SLIDE_X - 0.1, SLIDE_X - 0.06, 6.95, 8.2, SLIDE_ZC - 1.025, SLIDE_ZC + 1.025, GLASS_DARK,
+    "Glass")
+box("Door Handle", SLIDE_X - 0.15, SLIDE_X - 0.07, 5.8, 5.94, SLIDE_Z0 + 0.12, SLIDE_Z0 + 0.62, CHROME, "Metal")
+for y0, y1 in ((DOOR_Y1 + 0.12, DOOR_Y1 + 0.26), (DOOR_Y0 - 0.2, DOOR_Y0 - 0.08)):
+    box("Door Rail", -W - 0.02, -W - 0.13, y0, y1, DOOR_Z0 - 0.1, Z_AFT, GUNMETAL, "Metal")
+# the closed right door: its outline, handle and top rail, round the window in the
+# wall. The seams stand a hundredth proud of the stripe (outer face W + 0.02), so
+# they cut across it like the panel lines they are instead of flickering with it
+SEAM_OUT = W + 0.03
 for zz in (DOOR_Z0, DOOR_Z1):
-    part("Door Seam", (0.04, DOOR_Y1 - DOOR_Y0, 0.05), at(HALF + 0.01, (DOOR_Y0 + DOOR_Y1) / 2, zz), BLACK)
+    box("Door Seam", W - 0.01, SEAM_OUT, DOOR_Y0, DOOR_Y1, zz - 0.03, zz + 0.03, FRAME)
 for yy in (DOOR_Y0, DOOR_Y1):
-    part("Door Seam", (0.04, 0.05, DOOR_W), at(HALF + 0.01, yy, DOOR_ZC), BLACK)
-part("Door Window", (0.05, 1.6, 2.4), at(HALF + 0.02, 7.3, DOOR_ZC), GLASS, "Glass")
-part("Door Handle", (0.08, 0.14, 0.6), at(HALF + 0.05, 5.8, DOOR_Z1 - 0.6), CHROME, "Metal")
-# inside: two red benches and a warm cabin light
-part("Bench", (6.0, 0.9, 1.4), at(0, 3.95, CAB_Z1 - 1.0), SEAT, "Fabric")
-part("Bench Back", (6.0, 2.6, 0.4), at(0, 5.55, CAB_Z1 - 0.4), SEAT, "Fabric")
-part("Bench", (1.3, 0.9, 5.4), at(HALF - 0.85, 3.95, -0.6), SEAT, "Fabric")
-part("Bench Back", (0.4, 2.6, 5.4), at(HALF - 0.4, 5.55, -0.6), SEAT, "Fabric")
-part("Cabin Light", (0.8, 0.12, 0.8), at(0, Y1 - 0.36, 0.4), NAV_WHITE, "Neon", lights=["cabin"])
+    box("Door Seam", W - 0.01, SEAM_OUT, yy - 0.03, yy + 0.03, DOOR_Z0, DOOR_Z1, FRAME)
+box("Door Handle", W + 0.02, W + 0.09, 5.8, 5.94, DOOR_Z1 - 0.85, DOOR_Z1 - 0.25, CHROME, "Metal")
+box("Door Rail", W + 0.02, W + 0.11, DOOR_Y1 + 0.13, DOOR_Y1 + 0.25, DOOR_Z0 - 0.1, Z_AFT, GUNMETAL, "Metal")
+# the cockpit doors: outline and handle
+for sx in (1, -1):
+    box("Door Seam", sx * (W - 0.01), sx * SEAM_OUT, 3.4, SILL, CK_Z0 + 0.25, CK_Z0 + 0.31, FRAME)
+    box("Door Handle", sx * (W + 0.02), sx * (W + 0.08), 5.55, 5.67, CK_Z0 - 0.15, CK_Z0 - 0.65, CHROME, "Metal")
+# the windscreen's centre post and wipers, and the chin windows
+wn = WIND[0]
+w_top, w_bot = vlerp(ws[0], ws[1], 0.5), vlerp(ws[2], ws[3], 0.5)
+wdir = vunit(vsub(w_bot, w_top))
+# (both stand on the recessed glass, their ends in the frame and the lip)
+part("Windscreen Post", (math.dist(w_top, w_bot), 0.1, 0.16),
+     frame(vadd(vlerp(w_top, w_bot, 0.5), wn, 0.05 - WS_RECESS), wdir, wn), FRAME)
+for sx in (1, -1):
+    base = vadd(vadd(w_bot, wdir, -0.3), [sx * 1.45, 0, 0])
+    tip = vadd(base, vunit(vadd([-sx * 0.45, 0, 0], wdir, -0.9)), 1.5)
+    part("Wiper", (math.dist(base, tip), 0.05, 0.06),
+         frame(vadd(vlerp(base, tip, 0.5), wn, 0.025 - WS_RECESS), vsub(tip, base), wn), BLACK)
+ln = LOWER[0]
+l_top, l_bot = vlerp(lw[0], lw[1], 0.5), vlerp(lw[2], lw[3], 0.5)
+for sx in (1, -1):
+    part("Chin Window", (1.45, 0.06, 1.3), frame(vadd(vadd(vlerp(l_top, l_bot, 0.55), [sx * 1.2, 0, 0]), ln, 0.02),
+                                                  (1, 0, 0), ln), GLASS_DARK, "Glass")
 
-# ── The nose ────────────────────────────────────────────────────────────────
-group("Nose")
-part("Nose", (6.4, 5.2, 9.4), at(0, 5.8, -8.3), OLIVE, shape="Ellipsoid", shadow=True)
-# The windshield is the top of a glass ellipsoid that rises out of the nose's
-# upper front; the chin windows are two small ones out of its lower front.
-part("Canopy", (5.8, 3.8, 7.2), at(0, 7.4, -9.3), GLASS, "Glass", shape="Ellipsoid")
-part("Canopy Frame", (0.18, 2.6, 0.18), at(0, 8.2, -11.9) * ang(-45, 0, 0), OLIVE_DARK)
-for sx in (-1, 1):
-    part("Chin Window", (1.5, 1.2, 2.2), at(sx * 1.3, 4.3, -11.4), GLASS, "Glass", shape="Ellipsoid")
-for sx in (-1, 1):
-    part("Cockpit Window", (0.08, 2.6, 2.2), at(sx * (HALF + 0.02), 7.3, -4.8), GLASS, "Glass")
-part("Pitot Tube", (1.2, 0.08, 0.08), at(0.9, 5.6, -13.1) * axis_z(), CHROME, "Metal", shape="Cylinder")
+# ── Cockpit: a lit panel and two EMPTY seats ────────────────────────────────
+group("Cockpit")
+box("Cockpit Floor", -3.05, 3.05, 3.2, FLOOR, -8.9, CAB_Z0 - 0.02, INTERIOR, "DiamondPlate")
+PANEL_CF = at(0, 5.9, -8.8) * ang(-16, 0, 0)
+part("Instrument Panel", (5.5, 1.7, 0.24), PANEL_CF, PANEL)
+part("Glare Shield", (5.7, 0.14, 1.0), at(0, 6.84, -8.55) * ang(-4, 0, 0), PANEL, lights=["cockpit"])
+for x, colour in ((-2.0, SCREEN_GREEN), (-0.95, SCREEN_AMBER), (0.95, SCREEN_GREEN), (2.0, SCREEN_BLUE)):
+    part("Display", (0.86, 0.66, 0.04), PANEL_CF * at(x, 0.05, 0.13), colour, "Neon")
+# the console between the seats: its top climbs from seat height at the back to
+# the panel's bottom edge, so the panel stands on it (its foot is in the floor)
+CON_Z0, CON_Z1, CON_Y1 = -8.7, -5.6, 4.55  # its front and back, and its top at the back
+_pb = PANEL_CF * [0, -0.85, 0.12]  # the panel's bottom edge, at its back
+_slope = (_pb[1] - CON_Y1) / (CON_Z1 - _pb[2])
+_top0 = CON_Y1 + (CON_Z1 - CON_Z0) * _slope
+CONSOLE_CF = at(0, (_top0 + CON_Y1) / 2, (CON_Z0 + CON_Z1) / 2) * ang(math.degrees(math.atan(_slope)), 0, 0)
+_con_len = math.hypot(CON_Z1 - CON_Z0, _top0 - CON_Y1)
+part("Console", (1.0, 1.75, _con_len), CONSOLE_CF * at(0, -0.875, 0), PANEL)
+part("Console Display", (0.62, 0.04, 0.9), CONSOLE_CF * at(0, 0.02, -0.15), SCREEN_GREEN, "Neon")
+for sx in (1, -1):
+    x = sx * 1.55
+    box("Cockpit Seat", x - 0.75, x + 0.75, FLOOR, 4.92, -5.55, -4.15, CUSHION, "Fabric")  # on the floor
+    part("Cockpit Seat", (1.5, 2.9, 0.3), at(x, 6.3, -4.05) * ang(8, 0, 0), CUSHION, "Fabric")
+    part("Seat Armour", (0.12, 2.5, 1.05), at(x + sx * 0.82, 5.85, -4.4) * ang(8, 0, 0), OLIVE_DARK)
+    for dx in (-0.32, 0.32):
+        part("Harness", (0.14, 1.9, 0.04), at(x + dx, 6.35, -4.23) * ang(8, 0, 0), STRAP, "Fabric")
+    tube("Cyclic", (x, FLOOR, -6.0), (x, 5.45, -6.2), 0.12, BLACK)
 
-# ── The engine and the tail ─────────────────────────────────────────────────
+# ── Cabin: two red canvas troop seats, kit on the walls ─────────────────────
+group("Cabin")
+# Where the boarders sit (the Seat markers, below), spaced for the previz's
+# seated stand-in: its arms reach 1.93 either side of the seat, its torso 1.0,
+# and in the cabin its legs run 2.08 forward, shins down to the floor. A real
+# avatar's shoulders are a little wider (its arms reach 2.0), so two sitters
+# side by side need 3.0 for neither one's arm to reach into the other's torso.
+# The door pair is 3.2 apart (DOOR_SEAT_DZ). Inside:
+#   * the side seat's two places are 3.0 apart (the stand-in's arm clears its
+#     neighbour's torso by 0.075, an avatar's touches it);
+#   * so are the rear seat's two, which takes the cabin's whole width: the
+#     stand-in's outer arms reach 0.025 into the walls (an avatar's 0.1, still
+#     inside the 0.2 wall);
+#   * the rear seat stands back on REAR_Z, so its sitters' hands clear the aft
+#     door sitter's torso (by 0.8) and their shins clear the side seat's aft
+#     sitter's legs (by 0.025); the side seat's forward place is then as far aft
+#     as that leaves room for (its outer arm still reaches 0.39 into the
+#     bulkhead, where the original's reached 0.415).
+SIDE_X, SIDE_Z = W - 1.1, (-1.975, 1.025)  # the side seat's places, facing -X
+# the face of the rear seat's canvas backrest, on a frame 0.15 off the rear wall
+# (a sitter's head, above it, is 0.125 deeper than its back)
+REAR_BACK = REAR_Z - 0.15
+REAR_X, REAR_SEAT_Z = (-1.5, 1.5), REAR_BACK - 0.5  # its places, a sitter's back on the canvas, facing -Z
+box("Floor", -W + 0.2, W - 0.2, 3.2, FLOOR, CAB_Z0, REAR_Z, INTERIOR, "DiamondPlate")
+box("Bulkhead", -W + 0.2, W - 0.2, FLOOR, YT - 0.25, CAB_Z0 - 0.02, CAB_Z0 + 0.09, INTERIOR)
+box("Rear Wall", -W + 0.2, W - 0.2, FLOOR, YT - 0.25, REAR_Z, REAR_Z + 0.1, INTERIOR)
+box("Ceiling", -(W - RT), W - RT, YT - 0.33, YT - 0.25, CAB_Z0 + 0.09, REAR_Z, PADDING, "Fabric")
+# the rear troop seat, across the back wall: a canvas pan on a tube, a canvas backrest
+REAR_PAN = REAR_SEAT_Z - 0.6  # the pan's front edge
+box("Bench", -3.0, 3.0, 4.28, 4.4, REAR_PAN, REAR_Z, SEAT, "Fabric")
+box("Bench Back", -3.0, 3.0, 4.4, 6.9, REAR_BACK, REAR_Z, SEAT, "Fabric")
+part("Seat Tube", (6.1, 0.13, 0.13), at(0, 4.33, REAR_PAN), TUBE, "Metal", shape="Cylinder")
+tube("Seat Strut", (0.0, FLOOR, REAR_PAN + 0.12), (0.0, 4.3, REAR_PAN + 0.06), 0.1, TUBE)
+# the side troop seat, along the right wall, facing the door. Its frame ends at
+# the aft sitter's outer hip, short of the rear sitters' shins, and the canvas
+# 0.05 inside the frame's tube at both ends
+SIDE_Z0, SIDE_Z1 = -3.3, SIDE_Z[1] + 0.975 - 0.05
+box("Bench", 2.1, W - 0.25, 4.28, 4.4, SIDE_Z0, SIDE_Z1, SEAT, "Fabric")
+box("Bench Back", W - 0.6, W - 0.2, 4.4, 6.9, SIDE_Z0, SIDE_Z1, SEAT, "Fabric")  # (the same, for seats 3 and 4)
+zcyl("Seat Tube", 2.1, 4.33, SIDE_Z0 - 0.05, SIDE_Z1 + 0.05, 0.13, TUBE, "Metal")
+SIDE_MID = (SIDE_Z[0] + SIDE_Z[1]) / 2
+tube("Seat Strut", (2.22, FLOOR, SIDE_MID), (2.16, 4.3, SIDE_MID), 0.1, TUBE)
+# seat belts hanging between the places
+box("Seat Belt", W - 0.63, W - 0.6, 4.9, 6.85, SIDE_MID - 0.07, SIDE_MID + 0.07, STRAP, "Fabric")
+REAR_MID = (REAR_X[0] + REAR_X[1]) / 2
+box("Seat Belt", REAR_MID - 0.07, REAR_MID + 0.07, 4.9, 6.85, REAR_BACK - 0.03, REAR_BACK, STRAP, "Fabric")
+# quilted padding on the right wall either side of its window
+box("Wall Padding", W - 0.27, W - 0.2, 6.95, YT - RT, CAB_Z0 + 0.1, RW_Z0, PADDING, "Fabric")
+box("Wall Padding", W - 0.27, W - 0.2, 6.95, YT - RT, RW_Z1, REAR_Z, PADDING, "Fabric")
+# a cargo net on the bulkhead, the first-aid box and the extinguisher
+NET_Z = CAB_Z0 + 0.09  # the bulkhead's face
+for x in (0.1, 1.05, 2.0):
+    box("Cargo Net", x - 0.04, x + 0.04, 5.15, 8.55, NET_Z, NET_Z + 0.04, NET)
+for y in (5.35, 6.75, 8.15):
+    box("Cargo Net", -0.05, 2.15, y - 0.04, y + 0.04, NET_Z + 0.04, NET_Z + 0.08, NET)
+box("First Aid Kit", -1.75, -0.65, 7.55, 8.4, CAB_Z0 + 0.09, CAB_Z0 + 0.42, CROSS)
+box("First Aid Cross", -1.32, -1.08, 7.7, 8.25, CAB_Z0 + 0.42, CAB_Z0 + 0.44, WHITE)
+box("First Aid Cross", -1.48, -0.92, 7.86, 8.09, CAB_Z0 + 0.42, CAB_Z0 + 0.44, WHITE)
+part("Extinguisher", (1.05, 0.38, 0.38), at(-1.75, FLOOR + 0.525, NET_Z + 0.19) * axis_y(), CROSS, "Metal",
+     shape="Cylinder")
+part("Cabin Light", (0.12, 0.85, 0.85), at(0, YT - 0.4, 0.2) * axis_y(), NAV_WHITE, "Neon", shape="Cylinder",
+     lights=["cabin"])
+
+# ── The engine cowling ──────────────────────────────────────────────────────
 group("Engine")
-part("Cowling", (5.0, 1.9, 8.0), at(0, 10.45, 0.2), OLIVE, shadow=True)
-part("Cowling Nose", (5.0, 1.9, 3.0), at(0, 10.45, -3.8), OLIVE, shape="Ellipsoid", shadow=True)
-for sx in (-1, 1):
-    part("Intake", (0.1, 0.9, 1.6), at(sx * 2.52, 10.5, -1.8), BLACK)
-    part("Exhaust", (1.6, 0.7, 0.7), at(sx * 1.2, 10.8, 4.6) * ang(-15, 0, 0) * axis_z(), GUNMETAL, "CorrodedMetal",
-         shape="Cylinder")
-part("Mast", (1.6, 0.5, 0.5), at(0, 12.2, 0.4) * axis_y(), STEEL, "Metal", shape="Cylinder")
-part("Swashplate", (0.3, 1.1, 1.1), at(0, 11.85, 0.4) * axis_y(), GUNMETAL, "Metal", shape="Cylinder")
-part("Antenna", (1.4, 0.06, 0.06), at(1.6, 10.0, 3.2) * ang(30, 0, 0) * axis_y(), BLACK, shape="Cylinder")
-part("Anti-Collision Light", (0.42, 0.42, 0.42), at(0, 11.55, 3.6), NAV_RED, "Neon", shape="Ball",
+CW, CY1, RC = 2.6, 11.7, 0.8
+C_TOP = plane((0, 1, 0), (0, CY1, 0))
+C_SIDE = {1: plane((1, 0, 0), (CW, 0, 0)), -1: plane((-1, 0, 0), (-CW, 0, 0))}
+C_FRONT = yz_plane((-4.9, YT), (-4.3, CY1), (0, 0.3, -1))
+C_BACK = yz_plane((4.7, YT), (4.0, CY1), (0, 0.3, 1))
+ON_ROOF = plane((0, -1, 0), (0, YT, 0))
+cf = {}
+for sx in (1, -1):
+    edge("Cowling", C_TOP, C_SIDE[sx], RC, inset(C_FRONT, RC), inset(C_BACK, RC), OLIVE, shadow=True)
+    for key, pl in (("f", C_FRONT), ("b", C_BACK)):
+        a0, a1 = edge("Cowling", C_SIDE[sx], pl, RC, ON_ROOF, inset(C_TOP, RC), OLIVE)
+        cf[key, sx] = (a0, corner("Cowling", C_TOP, C_SIDE[sx], pl, RC, OLIVE))
+for key, pl in (("f", C_FRONT), ("b", C_BACK)):
+    edge("Cowling", C_TOP, pl, RC, inset(C_SIDE[-1], RC), inset(C_SIDE[1], RC), OLIVE, shadow=True)
+top = [tangent(cf["f", -1][1], C_TOP, RC), tangent(cf["f", 1][1], C_TOP, RC), tangent(cf["b", 1][1], C_TOP, RC),
+       tangent(cf["b", -1][1], C_TOP, RC)]
+face("Cowling", top, C_TOP, OLIVE, k=1, shadow=True)
+for sx in (1, -1):
+    pl = C_SIDE[sx]
+    face("Cowling", [tangent(cf["f", sx][0], pl, RC), tangent(cf["f", sx][1], pl, RC), tangent(cf["b", sx][1], pl, RC),
+                     tangent(cf["b", sx][0], pl, RC)], pl, OLIVE, k=2, fine=True, shadow=True)
+for key, pl in (("f", C_FRONT), ("b", C_BACK)):
+    face("Cowling", [tangent(cf[key, -1][0], pl, RC), tangent(cf[key, 1][0], pl, RC), tangent(cf[key, 1][1], pl, RC),
+                     tangent(cf[key, -1][1], pl, RC)], pl, OLIVE, k=1)
+# the engine air intake across the cowling's face, with its grille
+fn = C_FRONT[0]
+fc = tangent(vlerp(vlerp(cf["f", -1][0], cf["f", 1][0], 0.5), vlerp(cf["f", -1][1], cf["f", 1][1], 0.5), 0.55),
+             C_FRONT, RC + 0.01)
+fup = vunit(vsub(cf["f", 1][1], cf["f", 1][0]))
+part("Intake", (3.3, 1.05, 0.06), frame(fc, (1, 0, 0), fup), BLACK)
+part("Intake Grille", (3.24, 0.09, 0.08), frame(vadd(fc, fn, 0.03), (1, 0, 0), fup), GUNMETAL, "Metal")
+# louvred grilles on the cowling's flanks
+for sx in (1, -1):
+    xo = sx * (CW + 0.01)
+    box("Side Grille", xo, xo - sx * 0.05, 10.0, 10.75, -2.9, -1.1, BLACK)
+# the transmission fairing round the mast, the mast and the fixed swashplate
+part("Transmission Fairing", (2.3, 0.9, 2.5), at(0, CY1, 0.4), OLIVE, shape="Ellipsoid", shadow=True)
+part("Mast", (1.5, 0.52, 0.52), at(0, 12.65, 0.4) * axis_y(), STEEL, "Metal", shape="Cylinder")
+part("Swashplate", (0.16, 1.5, 1.5), at(0, 12.42, 0.4) * axis_y(), GUNMETAL, "Metal", shape="Cylinder")
+# the exhausts, out of the cowling's back and canted up and out
+for sx in (1, -1):
+    p0, p1 = (sx * 0.95, 10.45, 3.7), (sx * 1.3, 11.35, 5.15)
+    tube("Exhaust", p0, p1, 0.78, GUNMETAL, "CorrodedMetal")
+    d = vunit(vsub(p1, p0))
+    tube("Exhaust Soot", vadd(p1, d, -0.06), vadd(p1, d, 0.02), 0.56, SOOT, "SmoothPlastic")
+# the anti-collision beacon, on the cowling's back where the original had it
+_tb = meet(inset(C_TOP, RC), inset(C_BACK, RC), xcut(0))
+_ty = _tb[1] + math.sqrt(max(RC * RC - (3.6 - _tb[2]) ** 2, 0.0)) if 3.6 > _tb[2] else CY1
+part("Anti-Collision Light", (0.42, 0.42, 0.42), at(0, _ty + 0.17, 3.6), NAV_RED, "Neon", shape="Ball",
      lights=["collision"])
 
+# ── The tail: a dorsal fairing onto a stepped boom, fin, stabiliser ─────────
 group("Tail")
-part("Tail Fairing", (5.4, 4.6, 9.0), at(0, 7.6, 4.2), OLIVE, shape="Ellipsoid", shadow=True)
-part("Tail Boom", (9.5, 2.6, 2.6), at(0, 7.8, 10.5) * axis_z(), OLIVE, shape="Cylinder", shadow=True)
-part("Boom Collar", (0.4, 2.3, 2.3), at(0, 7.9, 15.2) * axis_z(), OLIVE_DARK, shape="Cylinder")
-part("Tail Boom", (9.5, 1.8, 1.8), at(0, 8.0, 19.4) * axis_z(), OLIVE, shape="Cylinder", shadow=True)
-part("Stabilizer", (6.4, 0.22, 1.5), at(0, 8.0, 18.0), OLIVE_DARK, shadow=True)
-part("Tail Fin", (0.45, 5.6, 2.8), at(0, 10.4, 23.4) * ang(22, 0, 0), OLIVE, shadow=True)
-part("Ventral Fin", (0.35, 1.8, 1.6), at(0, 6.9, 23.0) * ang(-20, 0, 0), OLIVE_DARK)
-part("Gearbox", (0.6, 0.7, 0.8), at(-0.3, 12.2, 24.0), OLIVE_DARK)
-part("Nav Light", (0.36, 0.36, 0.36), at(-3.25, 8.0, 18.0), NAV_RED, "Neon", shape="Ball", lights=["navred"])
-part("Nav Light", (0.36, 0.36, 0.36), at(3.25, 8.0, 18.0), NAV_GREEN, "Neon", shape="Ball", lights=["navgreen"])
-part("Tail Light", (0.3, 0.3, 0.3), at(0, 8.0, 24.25), NAV_WHITE, "Neon", shape="Ball", lights=["tail"])
+# pitched nose-up so that over the cabin it stays above the roof (its belly would
+# otherwise hang into the cabin over the rear seat) and aft it lands on the boom
+part("Dorsal Fairing", (4.2, 1.8, 9.8), at(0, 10.0, 7.6) * ang(4.8, 0, 0), OLIVE, shape="Ellipsoid", shadow=True)
+for z0, z1 in zip(BOOM_CUTS, BOOM_CUTS[1:]):
+    _, _, r, yc = boom_seg(z0)
+    zcyl("Tail Boom", 0, yc, z0, z1, 2 * r, OLIVE, shadow=True)
+tube("Drive Shaft Cover", (0, boom_y(11.0) + boom_r(11.0) - 0.08, 11.0),
+     (0, boom_y(21.0) + boom_r(18.6) - 0.08, 21.0), 0.44, OLIVE_LIGHT, "SmoothPlastic")
+# black and yellow bands ahead of the tail rotor
+for i, colour in enumerate((YELLOW, BLACK, YELLOW)):
+    z0 = 18.95 + 0.45 * i
+    zcyl("Warning Band", 0, boom_y(z0 + 0.225), z0, z0 + 0.45, 2 * boom_r(18.6) + 0.05, colour)
+# the fin: swept, its leading edge rounded, the gearbox fairing on top
+FIN_LE0, FIN_LE1 = (21.1, boom_y(21.1) + boom_r(20.6) - 0.15), (23.55, 13.55)
+FIN_TE0, FIN_TE1 = (BOOM_END + 0.1, boom_y(BOOM_END) + 0.15), (25.75, 13.55)
+fin = [(0.2, FIN_LE0[1], FIN_LE0[0]), (0.2, FIN_TE0[1], FIN_TE0[0]), (0.2, FIN_TE1[1], FIN_TE1[0]),
+       (0.2, FIN_LE1[1], FIN_LE1[0])]
+face("Tail Fin", [list(p) for p in fin], plane((1, 0, 0), (0.2, 0, 0)), OLIVE, thick=0.4, k=4, grow=0.05, fine=True,
+     shadow=True)
+tube("Fin Leading Edge", (0, FIN_LE0[1], FIN_LE0[0]), (0, FIN_LE1[1], FIN_LE1[0]), 0.42, OLIVE, "SmoothPlastic")
+tube("Fin Cap", (0, FIN_LE1[1], FIN_LE1[0] - 0.05), (0, FIN_TE1[1], FIN_TE1[0]), 0.42, OLIVE_DARK, "SmoothPlastic")
+part("Gearbox Fairing", (0.8, 1.0, 1.7), at(-0.2, 12.25, 24.1), OLIVE_DARK, shape="Ellipsoid")
+for sx in (1, -1):
+    box("Formation Light", sx * 0.2, sx * 0.24, 10.4, 12.3, 24.45, 24.6, FORMATION, "Neon")
+# the stabiliser, with end plates carrying the navigation lights
+STAB_Z, STAB_Y = 17.6, boom_y(17.6)
+part("Stabilizer", (6.8, 0.22, 1.35), at(0, STAB_Y, STAB_Z), OLIVE, shadow=True)
+for sx in (1, -1):
+    part("End Plate", (0.1, 1.3, 1.45), at(sx * 3.45, STAB_Y + 0.12, STAB_Z + 0.05) * ang(-10, 0, 0), OLIVE_DARK)
+    ball("Nav Light", (sx * 3.52, STAB_Y, STAB_Z - 0.72), 0.32, NAV_GREEN if sx > 0 else NAV_RED, "Neon",
+         lights=["navgreen" if sx > 0 else "navred"])
+# under the tail: a ventral fin and the tail skid
+part("Ventral Fin", (0.24, 1.6, 1.1), at(0, boom_y(24.0) - boom_r(24.0) - 0.45, 24.15) * ang(-30, 0, 0), OLIVE_DARK)
+tube("Tail Skid", (0, boom_y(24.0) - boom_r(24.0) - 1.05, 24.5), (0, boom_y(24.0) - boom_r(24.0) - 1.15, 25.25),
+     0.14, STEEL)
+ball("Tail Light", (0, boom_y(BOOM_END), BOOM_END + 0.12), 0.3, NAV_WHITE, "Neon", lights=["tail"])
 
-# ── Markings ────────────────────────────────────────────────────────────────
+# ── Markings, formation lights, antennas ────────────────────────────────────
 group("Markings")
-for sx in (-1, 1):
-    part("Stripe", (0.06, 0.45, CAB_Z1 - COCKPIT_Z0), at(sx * (HALF + 0.03), 4.6, (CAB_Z1 + COCKPIT_Z0) / 2), AMBER)
-part("Cross Plate", (0.06, 2.2, 2.2), at(HALF + 0.03, 6.6, 2.6), WHITE)
-part("Cross", (0.06, 1.7, 0.56), at(HALF + 0.05, 6.6, 2.6), CROSS)
-part("Cross", (0.06, 0.56, 1.7), at(HALF + 0.05, 6.6, 2.6), CROSS)
-part("Cross Plate", (0.06, 2.2, 2.2), at(-HALF - 0.2, 5.3, 2.6), WHITE)
-part("Cross", (0.06, 1.7, 0.56), at(-HALF - 0.22, 5.3, 2.6), CROSS)
-part("Cross", (0.06, 0.56, 1.7), at(-HALF - 0.22, 5.3, 2.6), CROSS)
+STRIPE_Y0, STRIPE_Y1 = 4.35, 4.75
+for sx in (1, -1):
+    # (on the left it stops a hair short of the door, not flush with the wall's edge there)
+    side_box("Stripe", sx, Z_CR, Z_AFT if sx > 0 else DOOR_Z0 - 0.01, STRIPE_Y0, STRIPE_Y1, AMBER, thick=0.04, out=0.02)
+    # on round the nose's flank, as far as its rounded front edge
+    ns = NOSE_SIDE[sx]
+    front = on_line_at_y(tangent(NOSE_TOP[sx], ns, RT), tangent(NOSE_EDGE_BOT[sx], ns, RT), STRIPE_Y1)
+    a = vadd([sx * W, (STRIPE_Y0 + STRIPE_Y1) / 2, Z_CR], ns[0], 0.02)
+    b = vadd([front[0], (STRIPE_Y0 + STRIPE_Y1) / 2, front[2]], ns[0], 0.02)
+    part("Stripe", (math.dist(a, b) - 0.1, STRIPE_Y1 - STRIPE_Y0, 0.04), frame(vlerp(a, b, 0.5), vsub(b, a), (0, 1, 0)),
+         AMBER)
+# (and on the slid door from its leading edge: the stripe never crosses the opening)
+box("Stripe", SLIDE_X - 0.11, SLIDE_X - 0.07, STRIPE_Y0, STRIPE_Y1, SLIDE_Z0, Z_AFT, AMBER)
+# a red cross on each door: centred on the closed right one and on the slid left one
+for xo, sx in ((W + 0.02, 1), (SLIDE_X - 0.07, -1)):
+    zc = DOOR_ZC if sx > 0 else SLIDE_ZC
+    box("Cross Plate", xo, xo + sx * 0.04, 5.0, 6.6, zc - 0.8, zc + 0.8, WHITE)
+    box("Cross", xo + sx * 0.04, xo + sx * 0.06, 5.18, 6.42, zc - 0.21, zc + 0.21, CROSS)
+    box("Cross", xo + sx * 0.04, xo + sx * 0.06, 5.59, 6.01, zc - 0.62, zc + 0.62, CROSS)
+# formation lights: dim green strips that draw the airframe at night
+for sx in (1, -1):
+    # over the cabin doors, 0.2 in from each end
+    side_box("Formation Light", sx, DOOR_Z0 + 0.2, DOOR_Z1 - 0.2, 8.64, 8.78, FORMATION, "Neon", thick=0.04, out=0.03)
+    # along the boom: kept on the one segment it lies on, at that segment's
+    # radius, so it stands proud of the skin along all its length
+    z0, z1, r, yc = boom_seg(15.6)
+    box("Formation Light", sx * (r - 0.02), sx * (r + 0.02), yc - 0.07, yc + 0.07, z0 + 0.1, z1 - 0.1, FORMATION,
+        "Neon")
+part("Antenna", (0.06, 0.75, 0.55), at(0, boom_y(15.6) + boom_r(14.6) + 0.33, 15.6) * ang(-18, 0, 0), GUNMETAL)
+# the wire cutter over the windscreen
+part("Wire Cutter", (0.08, 0.75, 1.1), at(0, YT + 0.3, J_WTOP[2] + 0.55) * ang(-30, 0, 0), GUNMETAL, "Metal")
+# pitot tubes on the nose
+for sx in (1, -1):
+    lip, out = vadd(NOSE_TOP[sx], [-sx * 1.1, 0, 0]), vunit(vadd(WIND[0], LOWER[0]))
+    tube("Pitot", vadd(lip, out, RT - 0.05), vadd(vadd(lip, out, RT), [0, 0.05, -0.85]), 0.08, CHROME)
 
 # ── Skids ───────────────────────────────────────────────────────────────────
 group("Skids")
-SKID_X = 3.3
-for sx in (-1, 1):
-    part("Skid", (15.0, 0.45, 0.45), at(sx * SKID_X, 0.225, -0.6) * axis_z(), GUNMETAL, "Metal", shape="Cylinder",
-         shadow=True)
-    tube("Skid Tip", (sx * SKID_X, 0.225, -8.05), (sx * SKID_X, 1.0, -9.4), 0.45, GUNMETAL)
-    for z in (-4.2, 2.6):
-        tube("Skid Leg", (sx * 3.5, 2.62, z), (sx * SKID_X, 0.35, z), 0.36, GUNMETAL)
-for z in (-4.2, 2.6):
-    part("Cross Tube", (7.2, 0.4, 0.4), at(0, 2.62, z), GUNMETAL, "Metal", shape="Cylinder")
+SKID_X = 3.45
+for sx in (1, -1):
+    x = sx * SKID_X
+    zcyl("Skid", x, 0.225, -8.0, 6.2, 0.45, GUNMETAL, "Metal", shadow=True)
+    tube("Skid Tip", (x, 0.21, -7.85), (x, 0.95, -9.45), 0.45, GUNMETAL)  # its tilted end stays above y = 0
+    leg_top, leg_foot = (sx * 2.12, YB + 0.08), (x, 0.4)
+    for z in (-4.4, 2.6):
+        tube("Cross Tube", (leg_top[0], leg_top[1], z), (leg_foot[0], leg_foot[1], z), 0.36, GUNMETAL)
+    # a step bolted to the front leg, for climbing into the cockpit
+    t = (leg_top[1] - 1.3) / (leg_top[1] - leg_foot[1])
+    leg_x = leg_top[0] + (leg_foot[0] - leg_top[0]) * t
+    box("Skid Step", leg_x, leg_x + sx * 0.6, 1.22, 1.3, -4.68, -4.12, GUNMETAL, "DiamondPlate")
+for z in (-4.4, 2.6):
+    part("Cross Tube", (4.6, 0.36, 0.36), at(0, YB - 0.05, z), GUNMETAL, "Metal", shape="Cylinder")
 
-# ── The searchlight ─────────────────────────────────────────────────────────
+# ── The searchlight under the chin ──────────────────────────────────────────
 group("Searchlight")
-part("Searchlight Mount", (0.5, 0.6, 0.5), at(0, 2.95, -9.8), GUNMETAL, "Metal")
+CHIN_Y = meet(CHIN, xcut(0), zcut(-9.95))[1]
+part("Searchlight Mount", (CHIN_Y - 2.8, 0.42, 0.42), at(0, (CHIN_Y + 2.8) / 2, -9.95) * axis_y(), GUNMETAL,
+     "Metal", shape="Cylinder")
 housing = at(0, 2.45, -9.95) * ang(-25, 0, 0) * axis_z()
 part("Searchlight Housing", (1.1, 1.0, 1.0), housing, GUNMETAL, "Metal", shape="Cylinder", shadow=True)
 part("Searchlight", (0.08, 0.88, 0.88), housing * at(0.56, 0, 0), LENS, "Glass", shape="Cylinder", lamp=True,
@@ -200,56 +956,76 @@ ROTOR = at(0, 13.6, 0.4)
 BLADE_LEN = 19.0
 kit.submodel("Main Rotor", ROTOR, "Main Rotor Hub")
 group("Main rotor")
-part("Main Rotor Hub", (0.6, 1.4, 1.4), ROTOR * axis_y(), STEEL, "Metal", shape="Cylinder", parent="Main Rotor")
-part("Hub Cap", (0.7, 0.7, 0.7), ROTOR * at(0, 0.35, 0), GUNMETAL, "Metal", shape="Ball", parent="Main Rotor")
+part("Main Rotor Hub", (0.45, 1.7, 1.7), ROTOR * axis_y(), STEEL, "Metal", shape="Cylinder", parent="Main Rotor")
+part("Hub Cap", (1.0, 0.55, 1.0), ROTOR * at(0, 0.36, 0), GUNMETAL, "Metal", shape="Ellipsoid", parent="Main Rotor")
+TIP = 0.7 + BLADE_LEN
 for k in range(4):
     arm = ROTOR * ang(0, 45 + 90 * k, 0)
-    part("Rotor Blade", (BLADE_LEN, 0.12, 1.05), arm * at(0.7 + BLADE_LEN / 2, 0, 0) * ang(4, 0, 0), BLADE,
+    pitch = ang(4, 0, 0)
+    part("Blade Grip", (1.3, 0.44, 0.44), arm * at(1.2, 0, 0), STEEL, "Metal", shape="Cylinder", parent="Main Rotor")
+    tube("Pitch Link", arm * [0.5, -1.1, -0.42], arm * [0.85, -0.12, -0.42], 0.09, STEEL, parent="Main Rotor")
+    part("Blade Root", (1.3, 0.2, 0.8), arm * at(2.4, 0, 0) * pitch, BLADE, parent="Main Rotor")
+    part("Rotor Blade", (TIP - 0.75 - 3.0, 0.12, 1.05), arm * at((3.0 + TIP - 0.75) / 2, 0, 0) * pitch, BLADE,
          shadow=True, parent="Main Rotor")
-    part("Blade Tip", (0.8, 0.13, 1.06), arm * at(0.7 + BLADE_LEN - 0.4, 0, 0) * ang(4, 0, 0), AMBER,
-         parent="Main Rotor")
-    part("Blade Grip", (1.0, 0.3, 0.5), arm * at(0.9, 0, 0), STEEL, "Metal", parent="Main Rotor")
-part("Rotor Blur", (2 * (0.7 + BLADE_LEN), 0.06, 2 * (0.7 + BLADE_LEN)), ROTOR, (40, 40, 42), shape="Ellipsoid",
-     transparency=1.0, parent="Main Rotor")
+    part("Blade Tip", (0.75, 0.13, 1.06), arm * at(TIP - 0.375, 0, 0) * pitch, AMBER, parent="Main Rotor")
+part("Rotor Blur", (2 * TIP, 0.06, 2 * TIP), ROTOR, (40, 40, 42), shape="Ellipsoid", transparency=1.0,
+     parent="Main Rotor")
 
 # ── The tail rotor: a child model whose pivot's Y axis points across ───────
 TAIL = at(-0.62, 12.2, 24.0) * ang(0, 0, 90)
 kit.submodel("Tail Rotor", TAIL, "Tail Rotor Hub")
 group("Tail rotor")
-part("Tail Rotor Hub", (0.5, 0.6, 0.6), TAIL * axis_y(), STEEL, "Metal", shape="Cylinder", parent="Tail Rotor")
-part("Tail Rotor Blade", (0.45, 0.1, 4.8), TAIL * at(0, 0.18, 0), BLADE, parent="Tail Rotor")
-part("Tail Rotor Blade", (4.8, 0.1, 0.45), TAIL * at(0, 0.18, 0), BLADE, parent="Tail Rotor")
+part("Tail Rotor Hub", (0.5, 0.62, 0.62), TAIL * axis_y(), STEEL, "Metal", shape="Cylinder", parent="Tail Rotor")
+# the blades end 2.39 out, a hundredth inside the white tips (which reach 2.4, and
+# with them the model's top and its tail: the bounding box the camera follows)
+part("Tail Rotor Blade", (0.45, 0.1, 4.78), TAIL * at(0, 0.18, 0), BLADE, parent="Tail Rotor")
+part("Tail Rotor Blade", (4.78, 0.1, 0.45), TAIL * at(0, 0.18, 0), BLADE, parent="Tail Rotor")
+for dx, dz in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+    size = (0.46, 0.11, 0.42) if dx == 0 else (0.42, 0.11, 0.46)
+    part("Tail Rotor Tip", size, TAIL * at(dx * 2.19, 0.18, dz * 2.19), WHITE, parent="Tail Rotor")
 
 # ── Markers for the cutscene ────────────────────────────────────────────────
 group("Markers")
-part("Door", (2.0, 0.2, 2.0), at(-HALF - 1.0, 3.4, DOOR_ZC), WHITE, transparency=1.0)
+part("Door", (2.0, 0.2, 2.0), at(-W - 1.0, 3.4, DOOR_ZC), WHITE, transparency=1.0)
 part("Cabin", (6.4, 4.8, CAB_Z1 - CAB_Z0 - 1.6), at(0, 6.0, (CAB_Z0 + CAB_Z1) / 2 - 0.4), WHITE, transparency=1.0)
+# where the original model's nose was: scripts/cutscene_previz.py tells which
+# way the helicopter faces on screen from this point's offset from its centre
+part("Nose", (1.0, 1.0, 1.0), at(0, 5.8, -8.3), WHITE, transparency=1.0)
 # Where the people boarding sit: thin plates whose tops are the seats and whose
 # fronts face the way the sitter does. 1 and 2 are on the open door's sill with
-# their legs out over the side; 3 to 6 are on the two benches inside.
+# their legs out over the side; 3 to 6 are on the two benches inside (spaced as
+# the Cabin group explains).
 SEATS = (
-    (-HALF + 0.55, 3.5, DOOR_ZC - 1.15, 90),  # 1: the door, forward
-    (-HALF + 0.55, 3.5, DOOR_ZC + 1.15, 90),  # 2: the door, aft
-    (HALF - 1.1, 4.4, -2.0, 90),  # 3: the side bench, forward
-    (HALF - 1.1, 4.4, 0.6, 90),  # 4: the side bench, aft
-    (-1.5, 4.4, CAB_Z1 - 1.1, 0),  # 5: the rear bench, left
-    (1.1, 4.4, CAB_Z1 - 1.1, 0),  # 6: the rear bench, right
+    (-W + 0.55, 3.5, DOOR_ZC - DOOR_SEAT_DZ, 90),  # 1: the door, forward
+    (-W + 0.55, 3.5, DOOR_ZC + DOOR_SEAT_DZ, 90),  # 2: the door, aft
+    (SIDE_X, 4.4, SIDE_Z[0], 90),  # 3: the side bench, forward
+    (SIDE_X, 4.4, SIDE_Z[1], 90),  # 4: the side bench, aft
+    (REAR_X[0], 4.4, REAR_SEAT_Z, 0),  # 5: the rear bench, left
+    (REAR_X[1], 4.4, REAR_SEAT_Z, 0),  # 6: the rear bench, right
 )
 for number, (sx_, sy_, sz_, yaw) in enumerate(SEATS, 1):
     part("Seat %d" % number, (1.0, 0.2, 1.0), at(sx_, sy_ - 0.1, sz_) * ang(0, yaw, 0), WHITE, transparency=1.0)
 
 # ── The seat ───────────────────────────────────────────────────────────────
+# The invisible plate it stands on, exactly the original's, so the pivot and the
+# bounding box the cutscene camera follows do not move.
 group("Seat")
 SEAT_Z = -0.6
-part("Base", (2 * SKID_X + 0.6, 0.2, 18.0), at(0, 0.1, SEAT_Z), (90, 90, 90), transparency=1.0, base=True)
+part("Base", (7.2, 0.2, 18.0), at(0, 0.1, SEAT_Z), (90, 90, 90), transparency=1.0, base=True)
 
 DOC = """\tHelicopterModel — the Campaign escape helicopter, as built when nobody has
 \tsupplied one.
 
-\tA utility helicopter in olive drab with an amber stripe: a hollow cabin with
-\tits left door slid open onto two red benches, a rounded nose with a tinted
-\tcanopy, a searchlight under the chin, a four-blade main rotor and a
-\ttwo-blade tail rotor.
+\tA military utility helicopter in olive drab over a darker belly, with an
+\tamber stripe and a red cross on its doors. The airframe is a rounded hull:
+\tthe cabin's long edges are cylinders, and the nose, the tail cone and the
+\tengine cowling are flat panels with rounded edges between them, so the
+\tcabin's cross-section flows into a raked windscreen and a tail cone that
+\ttapers onto a stepped boom. The left cabin door is slid back onto two red
+\tcanvas troop seats; behind the windscreen the instrument panel is lit and
+\tboth cockpit seats are EMPTY (the only people aboard are the players' own
+\tavatars). A searchlight hangs under the chin; dim green formation lights
+\tdraw the airframe at night.
 
 \tGenerated by scripts/helicopter_model.py, which also renders the previews.
 \tChange the geometry THERE and regenerate. A model saved as
@@ -267,23 +1043,28 @@ DOC = """\tHelicopterModel — the Campaign escape helicopter, as built when nob
 \t  Tail Rotor   a child Model, spun the same way about its own pivot's Y axis
 \t               (that axis points across the tail, not up)
 \t  Searchlight  the lens under the chin, holding a SpotLight on its Right face
-\t               aimed forward and down, built DISABLED
+\t               aimed forward and down, built DISABLED. "Searchlight Housing"
+\t               is the cylinder it sits on, turned with it
 \t  Door         an invisible plate just outside the open left door, level
 \t               with the cabin floor: where somebody boarding steps up to
 \t  Cabin        an invisible box filling the cabin, where the boarded ride
 \t  Seat 1 to 6  invisible plates, the top of each a seat and its front the way
 \t               the sitter faces. 1 and 2 are on the open door's sill, legs
-\t               out over the side; the rest are the benches inside. The
-\t               cutscene fills the inside first and the door last
+\t               out over the side, 3.2 apart; the rest are the troop seats
+\t               inside. The cutscene fills the inside first and the door last
+\t  Nose         an invisible plate where the nose's middle is; the cutscene
+\t               preview (scripts/cutscene_previz.py) reads it
 \t  Anti-Collision Light  a red lamp on the cowling; its PointLight is built
 \t               disabled so a cutscene can blink it
-\tThe navigation lights and the cabin light are built ON.
+\tThe navigation lights, the tail light, the cabin light and the cockpit's
+\tpanel light are built ON.
 
 \t── WHAT IT IS ─────────────────────────────────────────────────────────────
 \t{count} parts, {length} studs from nose to tail, {height} studs to the rotor
 \thub, {span} studs across the rotor. Everything is anchored, nothing
 \tcollides and nothing can be hit by a ray: it is flown by PivotTo in a
-\tcutscene, never stood on or shot.
+\tcutscene, never stood on or shot. The cockpit and cabin windows are glass
+\tat 0.8 transparency, so what is behind them shows.
 
 \tNothing runs at require time. build() returns a fresh, unparented Model."""
 
@@ -302,7 +1083,7 @@ def luau(path):
         count=len(kit.parts),
         length="%.1f" % (z1 - z0),
         height="%.1f" % ROTOR.p[1],
-        span="%.1f" % (2 * (0.7 + BLADE_LEN)),
+        span="%.1f" % (2 * TIP),
     )
     emit_luau(
         kit,
@@ -313,21 +1094,148 @@ def luau(path):
         constants=CONSTANTS,
         pivot=at(0, -0.1, -SEAT_Z),
     )
-    print("wrote %s: %d parts, %.1f long, rotor span %.1f" % (path, len(kit.parts), z1 - z0, 2 * (0.7 + BLADE_LEN)))
+    print("wrote %s: %d parts, %.1f long, rotor span %.1f" % (path, len(kit.parts), z1 - z0, 2 * TIP))
 
 
+# The preview sheet: the four original views, then the angles the cutscene
+# actually uses. "BOARDING" is CutsceneTimeline.camera's Boarding shot in the
+# model's own frame (13 left of and 9 behind the ground under the Door marker,
+# (-W - 1, 0, DOOR_ZC), looking at it), so it follows the door.
 VIEWS = [
     (False, (-27.0, 11.0, -24.0), (0.0, 6.5, 2.0), 48, "THE RIDE OUT  -  door open"),
     (True, (-30.0, 12.0, -30.0), (0.0, 4.0, -8.0), 50, "NIGHT  -  searchlight on"),
     (False, (36.0, 8.0, 4.0), (0.0, 7.5, 5.0), 50, "RIGHT SIDE"),
     (False, (24.0, 26.0, 36.0), (0.0, 9.0, 6.0), 48, "ROTORS"),
+    (False, (-W - 14.0, 4.5, DOOR_ZC + 9.0), (-W - 0.5, 4.6, DOOR_ZC - 1.0), 60, "BOARDING  -  the cutscene's camera"),
+    (False, (-11.5, 6.8, -11.0), (-2.4, 5.8, 0.2), 46, "THE DOOR  -  looking back into the cabin"),
+    (False, (-6.5, 11.5, -18.0), (0.0, 6.6, -7.6), 34, "COCKPIT  -  through the canopy, both seats empty"),
+    (True, (-26.0, 7.0, 8.0), (0.0, 6.0, -1.0), 50, "NIGHT  -  door side"),
+    (False, (7.0, 6.5, -34.0), (0.0, 6.5, -4.0), 40, "FRONT  -  coming in"),
+    (False, (-13.0, 13.0, 34.0), (0.0, 9.0, 17.0), 42, "TAIL"),
 ]
+
+
+def see_through(row):
+    return abs((row.get("transparency") or 0) - 0.8) < 1e-9
+
+
+def _to_local(row, p):
+    R, c = row["cf"].R, row["cf"].p
+    d = [p[i] - c[i] for i in range(3)]
+    return [R[0][k] * d[0] + R[1][k] * d[1] + R[2][k] * d[2] for k in range(3)]
+
+
+def _in_part(row, p):
+    x, y, z = _to_local(row, p)
+    sx, sy, sz = row["size"]
+    if row["shape"] == "Block":
+        return abs(x) <= sx / 2 and abs(y) <= sy / 2 and abs(z) <= sz / 2
+    if row["shape"] == "Cylinder":
+        r = min(sy, sz) / 2
+        return abs(x) <= sx / 2 and y * y + z * z <= r * r
+    if row["shape"] == "Ball":
+        r = min(sx, sy, sz) / 2
+        return x * x + y * y + z * z <= r * r
+    return (2 * x / sx) ** 2 + (2 * y / sy) ** 2 + (2 * z / sz) ** 2 <= 1
+
+
+def glass_report(step=0.05):
+    """What the preview's 20% blend cannot show about the see-through glass:
+      * two see-through blocks in one slab (faces parallel, planes closer than
+        their thicknesses) whose footprints overlap: double glazing, which
+        Roblox draws twice as dense since it composites each part on its own;
+      * glass that bands() let stand past its pane and that no opaque part
+        buries: a glass edge showing.
+    Returns notes, empty when the glass is right."""
+    notes = []
+    see = [r for r in kit.parts if see_through(r) and r["shape"] == "Block"]
+    for i, a in enumerate(see):
+        ta = min(range(3), key=lambda k: a["size"][k])
+        na = [a["cf"].R[j][ta] for j in range(3)]
+        for b in see[i + 1:]:
+            tb = min(range(3), key=lambda k: b["size"][k])
+            nb = [b["cf"].R[j][tb] for j in range(3)]
+            gap = abs(vdot(vsub(b["cf"].p, a["cf"].p), na))
+            if abs(vdot(na, nb)) < 0.9999 or gap > (a["size"][ta] + b["size"][tb]) / 2:
+                continue
+            u, v = [k for k in range(3) if k != ta]
+            hits = 0
+            for iu in range(int(a["size"][u] / step)):
+                for iv in range(int(a["size"][v] / step)):
+                    loc = [0.0, 0.0, 0.0]
+                    loc[u] = -a["size"][u] / 2 + (iu + 0.5) * step
+                    loc[v] = -a["size"][v] / 2 + (iv + 0.5) * step
+                    q = _to_local(b, a["cf"] * loc)
+                    q[tb] = 0.0
+                    if all(abs(q[k]) <= b["size"][k] / 2 for k in range(3)):
+                        hits += 1
+            if hits:
+                notes.append("%s and %s overlap over %.3f sq studs: double glazing"
+                             % (a["name"], b["name"], hits * step * step))
+    opaque = [r for r in kit.parts if not r.get("base") and not (r.get("transparency") or 0)]
+    for name, pts, pl, rows in GLASS_PANES:
+        nrm = pl[0]
+        e0 = vunit(vsub(pts[1], pts[0]))
+        e1 = vcross(nrm, e0)
+        poly = [(vdot(vsub(p, pts[0]), e0), vdot(vsub(p, pts[0]), e1)) for p in pts]
+        for row in rows:
+            reach = math.hypot(*row["size"]) / 2 + 1.0
+            near = [o for o in opaque if math.dist(o["cf"].p, row["cf"].p) < reach + math.hypot(*o["size"]) / 2]
+            sx, sy, sz = row["size"]
+            bare = 0
+            for side in (-1, 1):  # the block's outer and inner faces
+                for iu in range(int(sx / step)):
+                    for iw in range(int(sz / step)):
+                        p = row["cf"] * [-sx / 2 + (iu + 0.5) * step, side * sy / 2, -sz / 2 + (iw + 0.5) * step]
+                        q = vsub(p, pts[0])
+                        if _inside(poly, (vdot(q, e0), vdot(q, e1))):
+                            continue  # the pane itself: meant to be seen
+                        if not any(_in_part(o, p) for o in near):
+                            bare += 1
+            if bare:
+                notes.append("%s: %.3f sq studs of glass past its pane show" % (name, bare * step * step))
+    return notes
+
+
+def render_preview(path, views, tile=(960, 760)):
+    """The kit's renderer draws every part that is not fully clear as solid,
+    which would hide the cockpit behind its windscreen. So the sheet is drawn
+    twice, with and without the see-through glass (transparency 0.8), and the
+    two blended 20/80: one layer of glass at the opacity Roblox gives it. That
+    is only true where the glass IS one layer, which the blend cannot show, so
+    glass_report() checks it (and that no glass edge shows) and any problem is
+    printed as a note."""
+    import contextlib
+    import io
+    import tempfile
+
+    from PIL import Image
+
+    clear = Kit()
+    clear.palette, clear.lights, clear.submodels = kit.palette, kit.lights, kit.submodels
+    clear.parts = [r for r in kit.parts if not see_through(r)]
+    with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+        solid, open_ = os.path.join(tmp, "solid.png"), os.path.join(tmp, "open.png")
+        render_frames([(kit,) + tuple(v) for v in views], solid, lit_color=SEARCH_COLOR, tile=tile)
+        render_frames([(clear,) + tuple(v) for v in views], open_, lit_color=SEARCH_COLOR, tile=tile)
+        Image.blend(Image.open(open_).convert("RGB"), Image.open(solid).convert("RGB"), 0.2).save(path)
+    # a gap in an opaque skin shows as a hole; one in see-through glass hardly shows
+    thin = [(n, c) for n, c, _, t in COVERAGE if c < 0.92 and t < 0.5]
+    for n, c in thin:
+        print("note: %s is only %.0f%% skinned" % (n, c * 100))
+    glass = glass_report()
+    for line in glass:
+        print("note:", line)
+    if not glass:
+        print("glass: every see-through pane is one layer thick and no glass edge shows")
+    print("rendered", path)
+
 
 if __name__ == "__main__":
     args = sys.argv[1:]
     if "--luau" in args:
         luau(args[args.index("--luau") + 1])
     if "--render" in args:
-        render(kit, args[args.index("--render") + 1], VIEWS, lit_color=SEARCH_COLOR)
+        render_preview(args[args.index("--render") + 1], VIEWS)
     if not args:
         print(__doc__)
