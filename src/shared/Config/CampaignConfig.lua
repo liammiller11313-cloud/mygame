@@ -44,12 +44,18 @@ CampaignConfig.SidePuzzles = true
 CampaignConfig.Debug = table.freeze({
 	QuickTest = false,
 	DrawSites = false,
-	--[[ PREVIEW: the helicopter cutscene plays on YOUR screen the moment you
-	     enter any round (Classic and Versus too), wherever you are standing,
-	     and then hands you back to the round. Client-only and visual only:
-	     nothing on the server moves and nobody else sees it, so it is safe to
-	     leave on while the look is being tuned. ReplayKey plays it again
-	     mid-round. Turn PreviewCutscene off before publishing. ]]
+	--[[ PREVIEW: the helicopter cutscene plays on YOUR screen 1.5 s into any
+	     round (Classic and Versus too) and then fades back to the round. It
+	     holds the round still while it plays, with the solo pause the pause
+	     menu asks for (see PauseService): granted only to a player alone in
+	     the server, it stops the horde, the Director and the round clock. So
+	     it only starts by itself when you are alone; in company
+	     PreviewReplayKey plays it, the round goes on around you while it does,
+	     and you cannot move or shoot until it ends. Never for the infected side
+	     of Versus. On a map with a Finale Beacon your own character is first
+	     moved beside the mast, which everybody sees, as they would see you walk
+	     there; the helicopter, the stand-ins and the camera are this screen
+	     only. Turn PreviewCutscene off before publishing. ]]
 	PreviewCutscene = true,
 	PreviewReplayKey = Enum.KeyCode.F8,
 })
@@ -373,25 +379,35 @@ CampaignConfig.Cutscene = table.freeze({
 	--[[ The opening. Beacon climbs the radio mast from BeaconStandOff studs out
 	     at its foot to BeaconStandIn beside its top light, BeaconOffset to one
 	     side so the light sits off-centre, the lens narrowing to BeaconFov. In
-	     Sighting the lens swings off the light onto the helicopter over
-	     SightingPan seconds and closes to SightingFov over SightingZoom, while
-	     the helicopter, cruising at CruiseSpeed, banks SightingBank degrees
-	     through a SightingTurn-degree turn that ends where the approach starts. ]]
+	     Sighting the lens holds on the light for SightingHold seconds, has
+	     swung off it onto the helicopter by SightingPan seconds in, and closes
+	     to SightingFov over SightingZoom, while the helicopter, cruising at
+	     CruiseSpeed, banks SightingBank degrees through a SightingTurn-degree
+	     turn that ends where the approach starts. (The hold keeps the light in
+	     the shot for the first half of the swing even when a tall mast looks
+	     steeply down on the helicopter.)
+	     The finale is fought in night fog that thickens toward 500 studs, so
+	     the whole Sighting stays within about 300 studs of the camera, even
+	     from a 200-stud mast: a slow cruise through a tight turn close to the
+	     approach's start, and SightingFov just narrow enough to hold the
+	     helicopter at about two fifths of the screen's height.
+	     scripts/cutscene_previz.py fails if the distance creeps back up. ]]
 	BeaconStandOff = 18,
 	BeaconStandIn = 14,
 	BeaconOffset = 2,
 	BeaconFov = 42,
-	SightingFov = 16,
+	SightingFov = 28,
+	SightingHold = 0.2,
 	SightingPan = 1.4,
 	SightingZoom = 2.0,
-	CruiseSpeed = 110, -- studs a second
-	SightingTurn = 75, -- degrees
-	SightingBank = 22, -- degrees
+	CruiseSpeed = 60, -- studs a second: searching, not passing through
+	SightingTurn = 125, -- degrees
+	SightingBank = 28, -- degrees
 	-- A map with no Finale Beacon gets a stand-in mast in the preview, this
 	-- tall and this far from the landing zone.
 	StandInMastHeight = 70,
 	StandInMastDistance = 34,
-	ApproachDistance = 240, -- near enough to read through a foggy night
+	ApproachDistance = 120, -- where the approach starts: close, for the Sighting's sake
 	ApproachHeight = 85,
 	HoverHeight = 26,
 	LiftHeight = 40,
@@ -404,7 +420,7 @@ CampaignConfig.Cutscene = table.freeze({
 	     away with a little bank. All angles in degrees. ]]
 	CruiseNoseDown = 8,
 	Flare = 6,
-	ApproachCurve = 40, -- studs the approach bows to one side
+	ApproachCurve = 24, -- studs the approach bows to one side, a fifth of its length
 	MaxBank = 14,
 	LiftSeconds = 2.0,
 	PeelBank = 10,

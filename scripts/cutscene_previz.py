@@ -6,7 +6,15 @@ numbers the game plays.
     python3 scripts/cutscene_previz.py
         checks the flight and the boarding: no jumps in the helicopter or in
         anybody boarding, the camera never underground, what each shot is about
-        in frame, everybody sat down before the dust-off. Needs only Python 3.
+        in frame, everybody sat down before the dust-off; and the shot design:
+        every cut keeps the helicopter facing the same way on screen and is
+        never a jump cut, the opening cut is made under full black, and the
+        Sighting stays near enough to read through the finale's fog without
+        its lens whipping round. It checks an example frame in each layout
+        the preview plays in (on a map with a Finale Beacon, and on one where
+        it puts up a stand-in mast), then sweeps the shot rules over every
+        team bearing, both outbounds, two hovers, every inbound a built-up map
+        can force and masts 40 to 200 studs tall. Needs only Python 3.
 
     python3 scripts/cutscene_previz.py --animate cutscene.mp4 [--fps 10]
         renders the whole cutscene as a video from the same numbers: every
@@ -18,6 +26,10 @@ numbers the game plays.
         also draws a storyboard of the key moments (needs numpy and pillow):
         a radio mast with its red lights, a four-player team boarding, and a lit
         light tower beside them for scale.
+
+    --render and --animate draw both layouts: the Finale Beacon one to the
+    path given, the stand-in one beside it with "_standin" added to the name.
+    Add --layout beacon or --layout standin for just one.
 
 It ports src/client/Effects/CutsceneTimeline.lua function for function, and the
 stand-ins' run, hop, step and sit from CutsceneController.lua, and reads
@@ -244,8 +256,8 @@ def cruise(fr, t):
     position = sub(add(finish, mul(inward, radius)), mul(add(mul(inward, math.cos(phi)), mul(ahead, math.sin(phi))), radius))
     if t < sa:
         position = sub(position, mul(heading, CUT["CruiseSpeed"] * (sa - t)))
-    right = cross(heading, UP)
-    roll = (-1 if dot(inward, right) > 0 else 1) * CUT["SightingBank"] * math.sin(math.pi * u)
+    # The turn's centre stays on one side of it all the way round.
+    roll = (-1 if dot(inward, cross(ahead, UP)) > 0 else 1) * CUT["SightingBank"] * math.sin(math.pi * u)
     return position, heading, roll
 
 
@@ -317,6 +329,28 @@ def door_ground(fr):
     return [fr["door"][0], fr["lz"][1] + fr["hover"], fr["door"][2]]
 
 
+INBOUND_ANGLES = (90, 40, 130)  # round the landing zone from the arrival heading, in order of preference
+INBOUND_CLEAR = 35  # degrees round the landing zone the Inbound camera keeps from the team
+
+
+def inbound_point(fr):
+    """CutsceneTimeline's inboundPoint: low, 36 studs out from the landing
+    zone, on the team's side of the line it arrives along, side-on unless the
+    team stands there."""
+    _, arrival = approach(fr, 1)
+    across = cross(arrival, UP)
+    to_team = flat(sub(fr["board"], fr["lz"]))
+    side = 1 if dot(to_team, across) >= 0 else -1
+    team_angle = math.degrees(math.atan2(dot(to_team, across) * side, dot(to_team, arrival)))
+    angle = INBOUND_ANGLES[0]
+    for candidate in INBOUND_ANGLES:
+        if abs(candidate - team_angle) >= INBOUND_CLEAR:
+            angle = candidate
+            break
+    out = add(mul(arrival, math.cos(math.radians(angle))), mul(across, side * math.sin(math.radians(angle))))
+    return add(add(fr["lz"], mul(out, 36)), [0, 4, 0])
+
+
 def camera(t, fr, reduced, heli):
     """(position, look, fov, tracks, moves), as CutsceneTimeline.camera."""
     name = shot_at(t)
@@ -342,7 +376,7 @@ def camera(t, fr, reduced, heli):
             return position, far, CUT["SightingFov"] + 8, False, True
         to_light = unit(sub(fr["beacon"], position))
         to_heli = sub(heli, position)
-        swing = smooth(along(t, a, a + CUT["SightingPan"]))
+        swing = smooth(along(t, a + CUT["SightingHold"], a + CUT["SightingPan"]))
         direction = turn_direction(to_light, unit(to_heli), swing) if length(to_heli) > 1e-3 else to_light
         zoom = smooth(along(t, a, a + CUT["SightingZoom"]))
         light_distance = length(sub(fr["beacon"], position))
@@ -350,10 +384,9 @@ def camera(t, fr, reduced, heli):
         return (position, add(position, mul(direction, reach)),
                 CUT["BeaconFov"] + (CUT["SightingFov"] - CUT["BeaconFov"]) * zoom, True, True)
     if name == "Inbound":
-        side = cross(fr["inbound"], UP)
-        position = add(add(sub(fr["lz"], mul(fr["inbound"], 20)), mul(side, -30)), mul(UP, 4))
+        position = inbound_point(fr)
         if reduced:
-            return position, lerp(start_point(fr), hover_point(fr), 0.5), fov, False, False
+            return position, lerp(hover_point(fr), start_point(fr), 0.15), fov, False, False
         return position, heli, fov, True, False
     if name == "Spotted":
         position = add(add(fr["board"], mul(flat(sub(fr["board"], fr["lz"])), 6)), mul(UP, 2.5))
@@ -361,18 +394,19 @@ def camera(t, fr, reduced, heli):
             return position, hover_point(fr), fov, False, False
         return position, heli, fov, True, False
     if name == "Touchdown":
+        # On the door side, the team's side (right points away from them).
         if reduced:
-            position = add(add(add(fr["lz"], mul(fr["facing"], 50)), mul(right, 26)), mul(UP, 10))
+            position = add(add(add(fr["lz"], mul(fr["facing"], 50)), mul(right, -26)), mul(UP, 10))
             return position, add(fr["lz"], mul(UP, 18)), fov, False, False
-        position = add(add(add(fr["lz"], mul(fr["facing"], 34)), mul(right, 18)), mul(UP, 8))
+        position = add(add(add(fr["lz"], mul(fr["facing"], 34)), mul(right, -18)), mul(UP, 8))
         return position, lerp(heli, add(fr["lz"], mul(UP, 6)), 0.3), fov, True, False
     if name == "Boarding":
         door = door_ground(fr)
         position = add(add(add(door, mul(right, -13)), mul(fr["facing"], -9)), mul(UP, 4.5))
         look = add(add(add(door, mul(right, 0.5)), fr["facing"]), mul(UP, 4.6))
         return position, look, fov, False, False
-    out_right = cross(fr["outbound"], UP)
-    position = add(add(sub(fr["lz"], mul(fr["outbound"], 48)), mul(out_right, -24)), mul(UP, 5))
+    # Out to the side the door was parked toward, whichever way it leaves.
+    position = add(add(sub(fr["lz"], mul(fr["outbound"], 48)), mul(right, -24)), mul(UP, 5))
     if reduced:
         return position, add(add(fr["lz"], mul(fr["outbound"], 120)), mul(UP, 60)), fov, False, False
     a, b = SHOT["DustOff"]
@@ -489,36 +523,106 @@ def stand_in_at(plan, t, cf):
 
 # ── a frame like the preview picks ──────────────────────────────────────────
 
+# The two layouts the preview plays in. "beacon": a map with a Finale Beacon,
+# as the game's own maps have. standNearMast puts you STAND studs from the
+# mast's foot, facing it, and previewFrame lands the helicopter 32 studs on
+# your far side, so you stand between the mast and the landing zone.
+# "standin": a map with none, where the preview puts up its own mast
+# StandInMastDistance beyond the landing zone from you.
+LAYOUTS = ("beacon", "standin")
+STAND = 12.0  # standNearMast tries 10, 13, 16 and 20 studs, nearest first
+EXAMPLE_TEAM = 160.0  # the example's bearing from the landing zone to you
+EXAMPLE_MAST = 70.0  # and its Finale Beacon's height to the top light
 
-def example_frame(door_rest):
-    board = [0.0, 0.0, 32.0]
-    lz = [0.0, 0.0, 0.0]
-    to_team = flat(sub(board, lz))
-    facing = unit(cross(to_team, UP))
-    fr = {
-        "lz": lz,
-        "facing": facing,
-        "inbound": unit([0.55, 0.0, -0.83]),
-        "outbound": unit([-0.85, 0.0, -0.53]),
-        "hover": 0.0,
-        "board": board,
-    }
-    fr["door"] = parked(fr) * door_rest
-    # The radio mast: where the preview's stand-in goes, behind the landing
-    # zone from the team, its top light the signal.
-    away = mul(flat(sub(fr["board"], fr["lz"])), -1)
-    foot = add(fr["lz"], mul(away, CUT["StandInMastDistance"]))
-    fr["beacon"] = add(foot, [0, CUT["StandInMastHeight"] + 0.9, 0])
+
+def bearing(degrees):
+    """A horizontal direction `degrees` clockwise from -Z, seen from above."""
+    r = math.radians(degrees)
+    return [math.sin(r), 0.0, -math.cos(r)]
+
+
+def compass(step):
+    """previewFrame's candidate bearings: CFrame.Angles(0, step * 45 degrees,
+    0) * Vector3.xAxis."""
+    return rotate_y([1.0, 0.0, 0.0], step * 45)
+
+
+def preview_picks(to_team):
+    """previewFrame's inbound and outbound on open ground, where every bearing
+    is equally open: the inbound is the compass bearing nearest the far side
+    (-toTeam), the first of a tie; the outbound is one of the two at right
+    angles to it, the one leaning further from the team (the first of a tie).
+    Returns the compass step of the inbound, the outbound picked, and both
+    outbounds it chose between."""
+    away = mul(to_team, -1)
+    k_in, best = 0, -1e9
+    for step in range(8):
+        score = 4 + dot(compass(step), away) * 1.5
+        if score > best:
+            k_in, best = step, score
+    inbound = compass(k_in)
+    picked, best = None, -1e9
+    for step in range(8):
+        direction = compass(step)
+        score = 4 + dot(direction, away) * 0.8 - max(dot(direction, inbound), 0) * 3
+        if score > best:
+            picked, best = direction, score
+    return k_in, picked, [compass((k_in + 2) % 8), compass((k_in + 6) % 8)]
+
+
+def resolve_beacon(fr, top, foot):
+    """CutsceneController.resolveBeacon with nothing in the way: the camera
+    stands off the mast away from the helicopter halfway through the
+    Sighting, its distances grown with the mast's height."""
+    fr["beacon"] = top
     fr["beaconFoot"] = foot
     sa, sb = SHOT["Sighting"]
     far = helicopter((sa + sb) / 2, fr).p
-    fr["beaconView"] = flat(sub(fr["beacon"], far))
-    # The stand-off grows with the mast (CutsceneController.resolveBeacon).
-    height = max(fr["beacon"][1] - foot[1], 8)
+    fr["beaconView"] = flat(sub(top, far))
+    height = max(top[1] - foot[1], 8)
     near = max(CUT["BeaconStandIn"], min(50, height * 0.18))
     fr["beaconIn"] = near
     fr["beaconOut"] = near + max(CUT["BeaconStandOff"] - CUT["BeaconStandIn"], min(40, height * 0.12))
     fr["beaconOffset"] = CUT["BeaconOffset"] * near / CUT["BeaconStandIn"]
+
+
+def example_frame(door_rest, layout="beacon", team=EXAMPLE_TEAM, out_choice=None, hover=0.0,
+                  height=EXAMPLE_MAST, stand=STAND, inbound_step=0):
+    """A frame as the preview builds one on open ground, in `layout`.
+
+    team: the bearing from the landing zone to you, in degrees. out_choice:
+    None for previewFrame's own outbound, or 0 or 1 for either of the two it
+    chooses between. height: the Finale Beacon's top light above its foot
+    (the stand-in mast is always StandInMastHeight). inbound_step: 0 for
+    previewFrame's open-ground inbound; any other step round the compass
+    from it is the pick a built-up map can force, where a bearing nearer the
+    far side is walled in."""
+    lz = [0.0, 0.0, 0.0]
+    to_team = bearing(team)
+    board = add(lz, mul(to_team, 32))
+    k_in, picked, outbounds = preview_picks(to_team)
+    if inbound_step:
+        k_in = (k_in + inbound_step) % 8
+        outbounds = [compass((k_in + 2) % 8), compass((k_in + 6) % 8)]
+        # Off open ground the outbound depends on the walls; never over the
+        # team's heads (see CutsceneTimeline.camera's DustOff).
+        picked = min(outbounds, key=lambda d: dot(d, to_team))
+    fr = {
+        "lz": lz,
+        "facing": unit(cross(to_team, UP)),
+        "inbound": compass(k_in),
+        "outbound": picked if out_choice is None else outbounds[out_choice],
+        "hover": float(hover),
+        "board": board,
+    }
+    fr["door"] = parked(fr) * door_rest
+    if layout == "standin":
+        foot = add(lz, mul(to_team, -CUT["StandInMastDistance"]))
+        top = add(foot, [0, CUT["StandInMastHeight"] + 0.9, 0])
+    else:
+        foot = add(board, mul(to_team, stand))
+        top = add(foot, [0, height, 0])
+    resolve_beacon(fr, top, foot)
     return fr
 
 
@@ -572,15 +676,73 @@ def pops(series, floor):
     return [i for i in range(1, len(series) - 1) if series[i] > 3 * max(series[i - 1], series[i + 1]) + floor]
 
 
-def check(fr, centre, plans):
-    """Every problem found, and the flight's numbers for the report."""
-    problems = []
-    dt = 0.005
-    times = [i * dt for i in range(int(CUT["Duration"] / dt) + 1)]
-    frames = [helicopter(t, fr) for t in times]
-    if any(math.isnan(v) for cf in frames for v in cf.p):
-        return ["the helicopter's position goes NaN"], {}
+# The shot-design rules, and why these numbers.
+#
+# Screen direction. The 180-degree rule: across a cut the helicopter keeps
+# facing the same way on screen, or the audience reads it as turned round.
+# screen_side() measures which way it faces as the nose's offset from the
+# airframe's centre across the screen, over what that offset would be seen
+# side-on. Under NEUTRAL (a fifth: within about 12 degrees of head-on or
+# tail-on) the view sets no direction, and a neutral shot may be cut to from
+# either side, as the rule allows.
+NEUTRAL = 0.2
+# Jump cuts. The 30-degree rule: two shots of the same subject cut together
+# read as a jump unless the angle on it changes by about 30 degrees, or the
+# framing changes clearly. JUMP_ANGLE is 30 less a margin for the look
+# target not sitting exactly on the subject; JUMP_MOVE is 15 studs, which
+# from the 30 to 40 studs these cameras stand off their subjects swings the
+# angle on it by 20 to 27 degrees, or, along the line of sight, changes its
+# size on screen by a quarter or more.
+JUMP_ANGLE = 25.0
+JUMP_MOVE = 15.0
+# The Sighting through the finale's night fog (FogEnd about 500): the
+# helicopter within SIGHTING_FAR studs of the camera before the pilot's line
+# and SIGHTING_NEAR from it on, and the lens swinging onto it no faster
+# than PAN_LIMIT degrees a second, a pan the eye follows, never a whip.
+SIGHTING_FAR = 380.0
+SIGHTING_NEAR = 300.0
+PAN_LIMIT = 45.0
 
+
+def view(t, fr, centre, reduced=False):
+    """The helicopter's CFrame and centre at t, and the camera on it."""
+    cf = helicopter(t, fr)
+    heli = cf * centre
+    pos, look, fov, _, _ = camera(t, fr, reduced, heli)
+    return cf, heli, pos, look, fov
+
+
+def angle_between(a, b):
+    return math.degrees(math.acos(max(-1.0, min(1.0, dot(unit(a), unit(b))))))
+
+
+def screen_side(cf, heli, pos, look, fov, nose):
+    """Which way the helicopter faces on screen: +1 nose right, -1 nose left,
+    near 0 head-on or tail-on (see NEUTRAL). None when its centre is out of
+    frame."""
+    if not in_frame(pos, look, fov, heli, 1.0):
+        return None
+    a = on_screen(pos, look, fov, heli)
+    tip = cf * nose
+    b = on_screen(pos, look, fov, tip)
+    if b is None:
+        # The nose is behind the lens: any point toward it lies the same way.
+        tip = lerp(heli, tip, 0.25)
+        b = on_screen(pos, look, fov, tip)
+        if b is None:
+            return None
+    depth = dot(sub(heli, pos), unit(sub(look, pos)))
+    side_on = length(sub(tip, heli)) / depth / math.tan(math.radians(fov) / 2) / ASPECT
+    return (b[0] - a[0]) / side_on
+
+
+def check_flight(times, frames):
+    """No jumps or snaps in the helicopter or its searchlight, and the
+    opening cut made under full black. Returns the problems and the
+    helicopter's step and turn between frames (None when it goes NaN)."""
+    problems = []
+    if any(math.isnan(v) for cf in frames for v in cf.p):
+        return ["the helicopter's position goes NaN"], None, None
     moves = [length(sub(frames[i + 1].p, frames[i].p)) for i in range(len(frames) - 1)]
     turns = [rotation_between(frames[i], frames[i + 1]) for i in range(len(frames) - 1)]
     for i in pops(moves, 0.05):
@@ -592,18 +754,22 @@ def check(fr, centre, plans):
     for i in pops([abs(aims[i + 1] - aims[i]) for i in range(len(aims) - 1)], 0.02):
         problems.append("the searchlight snaps between the team and rest at t=%.3f" % times[i])
 
-    # Each boarder: a smooth path from the moment the stand-in appears, and
-    # sat down before the dust-off lifts.
-    for plan in plans:
-        path = [(t, stand_in_at(plan, t, cf)[0]) for t, cf in zip(times, frames) if t >= plan["run_from"]]
-        steps = [length(sub(path[i + 1][1].p, path[i][1].p)) for i in range(len(path) - 1)]
-        for i in pops(steps, 0.08):
-            problems.append("boarder %d jumps %.2f studs at t=%.3f" % (plan["index"], steps[i], path[i][0]))
-        if plan["sit_end"] > SHOT["DustOff"][0]:
-            problems.append(
-                "boarder %d is still boarding when the dust-off starts (sat at %.2f)" % (plan["index"], plan["sit_end"])
-            )
+    # The cut from play to the mast happens under full black, held for a
+    # moment (the real finale clears its horde under it), and the picture is
+    # up by the time the climb starts.
+    dip = CUT["Dip"]
+    if min(black(t) for t in times if t <= dip / 2) < 0.999:
+        problems.append("the opening dip is not fully black for its first %.2f s" % (dip / 2))
+    if black(SHOT["Beacon"][0]) > 0.001:
+        problems.append("the opening dip is still dark when the climb starts")
+    return problems, moves, turns
 
+
+def check_framing(fr, centre):
+    """Each shot's subject in frame and its camera above ground, and under
+    Reduce Motion each fixed framing holding its subject at least half the
+    shot."""
+    problems = []
     for name, a, b in CUT["Shots"]:
         if name == "Fade":
             continue
@@ -611,9 +777,7 @@ def check(fr, centre, plans):
         for reduced in (False, True):
             shown = 0
             for t in samples:
-                cf = helicopter(t, fr)
-                heli = cf * centre
-                pos, look, fov, _, _ = camera(t, fr, reduced, heli)
+                cf, heli, pos, look, fov = view(t, fr, centre, reduced)
                 if pos[1] < fr["lz"][1] + 1.5:
                     problems.append("%s camera underground at t=%.2f" % (name, t))
                 if name == "Boarding":
@@ -634,6 +798,103 @@ def check(fr, centre, plans):
                     "%s (Reduce Motion): the subject is in frame for only %d of %d samples"
                     % (name, shown, len(samples))
                 )
+    return problems
+
+
+def check_cuts(fr, centre, nose):
+    """At every cut: the helicopter facing the same way on screen either
+    side of it whenever it is in frame on both, and the camera moved or
+    turned enough that the cut is not a jump. A change of shot the camera
+    flows straight through (the climb into the Sighting, the dust-off into
+    the fade) is not a cut; the climb must flow into the Sighting."""
+    problems = []
+    shots = CUT["Shots"]
+    for index in range(1, len(shots)):
+        before, name, t = shots[index - 1][0], shots[index][0], shots[index][1]
+        cf0, heli0, p0, l0, f0 = view(t - 1e-3, fr, centre)
+        cf1, heli1, p1, l1, f1 = view(t, fr, centre)
+        moved = length(sub(p1, p0))
+        turned = angle_between(sub(l0, p0), sub(l1, p1))
+        if moved < 0.5 and turned < 1.0 and abs(f1 - f0) < 0.5:
+            continue
+        if name == "Sighting":
+            problems.append(
+                "Beacon to Sighting is a cut (%.1f studs, %.1f degrees): the climb should flow into the Sighting"
+                % (moved, turned)
+            )
+            continue
+        if moved < JUMP_MOVE and turned < JUMP_ANGLE:
+            problems.append(
+                "%s to %s is a jump cut at t=%.2f: the camera moves %.1f studs and turns %.1f degrees"
+                % (before, name, t, moved, turned)
+            )
+        a = screen_side(cf0, heli0, p0, l0, f0, nose)
+        b = screen_side(cf1, heli1, p1, l1, f1, nose)
+        if a is not None and b is not None and min(abs(a), abs(b)) >= NEUTRAL and (a > 0) != (b > 0):
+            problems.append(
+                "%s to %s crosses the line at t=%.2f: the nose goes from screen %s to screen %s"
+                % (before, name, t, "right" if a > 0 else "left", "right" if b > 0 else "left")
+            )
+    return problems
+
+
+def check_sighting(fr, centre):
+    """The Sighting reads through fog (SIGHTING_FAR, SIGHTING_NEAR) and its
+    lens never whips (PAN_LIMIT). Returns the problems, and the farthest the
+    helicopter is before the pilot's line and from it on, and the fastest the
+    lens turns."""
+    a, b = SHOT["Sighting"]
+    line = a + CUT["SightingPan"]
+    dt = 0.05
+    far = near = pan = 0.0
+    previous = None
+    for k in range(int(round((b - a) / dt))):
+        t = a + k * dt
+        _, heli, pos, look, _ = view(t, fr, centre)
+        distance = length(sub(heli, pos))
+        if t < line:
+            far = max(far, distance)
+        else:
+            near = max(near, distance)
+        direction = sub(look, pos)
+        if previous is not None:
+            pan = max(pan, angle_between(previous, direction) / dt)
+        previous = direction
+    problems = []
+    if far > SIGHTING_FAR:
+        problems.append("Sighting: the helicopter is %.0f studs out before the pilot's line (fog: at most %.0f)"
+                        % (far, SIGHTING_FAR))
+    if near > SIGHTING_NEAR:
+        problems.append("Sighting: the helicopter is %.0f studs out once the pilot sees it (fog: at most %.0f)"
+                        % (near, SIGHTING_NEAR))
+    if pan > PAN_LIMIT:
+        problems.append("Sighting: the lens whips round at %.0f degrees a second (at most %.0f)" % (pan, PAN_LIMIT))
+    return problems, far, near, pan
+
+
+def check(fr, centre, plans, nose=(0.0, 6.0, -13.0)):
+    """Every problem found in one frame, and the flight's numbers for the
+    report."""
+    dt = 0.005
+    times = [i * dt for i in range(int(CUT["Duration"] / dt) + 1)]
+    frames = [helicopter(t, fr) for t in times]
+    problems, moves, turns = check_flight(times, frames)
+    if moves is None:
+        return problems, {}
+
+    # Each boarder: a smooth path from the moment the stand-in appears, and
+    # sat down before the dust-off lifts.
+    for plan in plans:
+        path = [(t, stand_in_at(plan, t, cf)[0]) for t, cf in zip(times, frames) if t >= plan["run_from"]]
+        steps = [length(sub(path[i + 1][1].p, path[i][1].p)) for i in range(len(path) - 1)]
+        for i in pops(steps, 0.08):
+            problems.append("boarder %d jumps %.2f studs at t=%.3f" % (plan["index"], steps[i], path[i][0]))
+        if plan["sit_end"] > SHOT["DustOff"][0]:
+            problems.append(
+                "boarder %d is still boarding when the dust-off starts (sat at %.2f)" % (plan["index"], plan["sit_end"])
+            )
+
+    problems += check_framing(fr, centre)
 
     # The boarding shot is about the people: each is in frame from reaching
     # the helicopter until they are sat, as long as the shot lasts.
@@ -655,7 +916,62 @@ def check(fr, centre, plans):
                         "Boarding: boarder %d's %s is out of frame at t=%.2f (%s)"
                         % (plan["index"], what, t, "behind the camera" if xy is None else "at %.2f, %.2f" % xy)
                     )
-    return problems, {"fastest": max(moves) / dt, "hardest": max(turns) / dt}
+
+    problems += check_cuts(fr, centre, nose)
+    sighting, far, near, pan = check_sighting(fr, centre)
+    problems += sighting
+    return problems, {"fastest": max(moves) / dt, "hardest": max(turns) / dt, "far": far, "near": near, "pan": pan}
+
+
+SWEEP_TEAMS = [k * 15.0 for k in range(24)]
+SWEEP_MASTS = (40.0, 70.0, 120.0, 160.0, 200.0)
+
+
+def sweep(door_rest, centre, nose):
+    """The shot rules over the frames the preview can play, not only the
+    example: every team bearing (15 degrees apart), for both layouts. On open
+    ground, with either outbound previewFrame chooses between and hovering 0
+    and 6 studs: every cut and every shot's framing. With each other inbound
+    a built-up map can force: the same. And the Sighting's distance for every
+    Finale Beacon from 40 to 200 studs tall. Only the times each rule needs
+    are flown, so this stays quick. Returns the problems (each kind of
+    problem once per layout, with how often), the frame count, and the
+    Sighting's worst distances and pan."""
+    found = {}
+    count = 0
+    far = near = pan = 0.0
+
+    def note(label, problems):
+        for problem in problems:
+            kind = re.sub(r"-?\d+(\.\d+)?", "#", problem)
+            entry = found.setdefault((label[0], kind), [0, problem, label])
+            entry[0] += 1
+
+    for k, team in enumerate(SWEEP_TEAMS):
+        for layout in LAYOUTS:
+            height = SWEEP_MASTS[k % len(SWEEP_MASTS)]
+            for out_choice in (0, 1):
+                for hover in (0.0, 6.0):
+                    fr = example_frame(door_rest, layout, team, out_choice, hover, height)
+                    note((layout, team, "outbound %d" % out_choice, "hover %g" % hover),
+                         check_cuts(fr, centre, nose) + check_framing(fr, centre))
+                    count += 1
+            for step in range(1, 8):
+                fr = example_frame(door_rest, layout, team, None, 0.0, height, inbound_step=step)
+                note((layout, team, "inbound %d steps round" % step),
+                     check_cuts(fr, centre, nose) + check_framing(fr, centre))
+                count += 1
+            for mast in (SWEEP_MASTS if layout == "beacon" else (None,)):
+                fr = example_frame(door_rest, layout, team, None, 0.0, mast or EXAMPLE_MAST)
+                problems, f, n, p = check_sighting(fr, centre)
+                far, near, pan = max(far, f), max(near, n), max(pan, p)
+                note((layout, team, "mast %s" % (mast or "stand-in")), problems)
+                count += 1
+    problems = []
+    for (layout, _), (times, example, label) in sorted(found.items()):
+        problems.append("%s (%s; %d frame%s like it)" % (example, ", ".join(str(x) for x in label), times,
+                                                        "" if times == 1 else "s"))
+    return problems, count, far, near, pan
 
 
 # ── the storyboard ──────────────────────────────────────────────────────────
@@ -797,14 +1113,17 @@ def make_scene(fr, heli_kit, tower_kit, plans):
     return scene_kit
 
 
-def storyboard(path, fr, heli_kit, tower_kit, plans, centre):
+LAYOUT_NAMES = {"beacon": "Finale Beacon", "standin": "stand-in mast"}
+
+
+def storyboard(path, fr, heli_kit, tower_kit, plans, centre, layout="beacon"):
     from modelkit import render_frames
 
     scene_kit = make_scene(fr, heli_kit, tower_kit, plans)
     moments = [
-        (1.3, "BEACON  -  up the radio mast"),
+        (1.3, "BEACON  -  up the radio mast (%s)" % LAYOUT_NAMES[layout]),
         (3.9, "BEACON  -  the red lights"),
-        (5.6, "SIGHTING  -  far out over the map"),
+        (5.6, "SIGHTING  -  out over the map"),
         (7.3, "SIGHTING  -  it sees the signal"),
         (9.2, "INBOUND  -  banking in"),
         (11.2, "INBOUND  -  the flare"),
@@ -836,11 +1155,11 @@ def storyboard(path, fr, heli_kit, tower_kit, plans, centre):
 
 
 def black(t):
-    """CutsceneTimeline.black without Reduce Motion: the opening dip and the
-    closing fade."""
+    """CutsceneTimeline.black without Reduce Motion: the opening dip, held
+    black for its first half and then up on the mast, and the closing fade."""
     dip = CUT["Dip"]
     if t < dip:
-        return 1 - abs(t - dip / 2) / (dip / 2)
+        return 1 - smooth(along(t, dip / 2, dip))
     a, b = SHOT["Fade"]
     if t >= a:
         return smooth(along(t, a, b))
@@ -960,36 +1279,78 @@ def airframe_centre(kit):
     return [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]
 
 
+def output_path(path, layout, layouts):
+    """Where `layout` renders when `path` was asked for: the path itself for
+    the first layout, and the path with the layout's name added for another."""
+    if layout == layouts[0]:
+        return path
+    stem, extension = os.path.splitext(path)
+    return "%s_%s%s" % (stem, layout, extension)
+
+
 def main():
     heli = load("helicopter_model")
-    door_row = next(r for r in heli.kit.parts if r["name"] == "Door")
-    fr = example_frame(door_row["cf"].p)
-    plans = plan_boarders(fr, team_starts(fr), heli.kit)
+    rows = {r["name"]: r for r in heli.kit.parts}
+    door_rest = rows["Door"]["cf"].p
+    nose = rows["Nose"]["cf"].p
     centre = airframe_centre(heli.kit)
+    layouts = list(LAYOUTS)
+    if "--layout" in sys.argv:
+        layouts = [sys.argv[sys.argv.index("--layout") + 1]]
+        if layouts[0] not in LAYOUTS:
+            sys.exit("--layout is one of: %s" % ", ".join(LAYOUTS))
 
-    problems, stats = check(fr, centre, plans)
-    print("cutscene: %.1f s, %d shots, %d boarding" % (CUT["Duration"], len(CUT["Shots"]), len(plans)))
-    for plan in plans:
-        print(
-            "  boarder %d: runs from %.2f, at the door %.2f, sat by %.2f"
-            % (plan["index"], plan["run_from"], plan["at"], plan["sit_end"])
-        )
+    print("cutscene: %.1f s, %d shots" % (CUT["Duration"], len(CUT["Shots"])))
+    problems = []
+    examples = {}
+    for layout in LAYOUTS:
+        fr = example_frame(door_rest, layout)
+        plans = plan_boarders(fr, team_starts(fr), heli.kit)
+        examples[layout] = (fr, plans)
+        found, stats = check(fr, centre, plans, nose)
+        problems += ["%s layout: %s" % (layout, p) for p in found]
+        print("  %s layout, %d boarding:" % (LAYOUT_NAMES[layout], len(plans)))
+        for plan in plans:
+            print(
+                "    boarder %d: runs from %.2f, at the door %.2f, sat by %.2f"
+                % (plan["index"], plan["run_from"], plan["at"], plan["sit_end"])
+            )
+        if stats:
+            print("    top speed %.0f studs/s, fastest turn %.0f deg/s; in the Sighting at most %.0f studs out, "
+                  "%.0f once the pilot sees it, the lens at most %.0f deg/s"
+                  % (stats["fastest"], stats["hardest"], stats["far"], stats["near"], stats["pan"]))
+
+    found, count, far, near, pan = sweep(door_rest, centre, nose)
+    problems += ["sweep: " + p for p in found]
+    print("  swept %d frames: %d team bearings, both layouts, both outbounds, hover 0 and 6, every inbound a"
+          % (count, len(SWEEP_TEAMS)))
+    print("    built-up map can force, Finale Beacons %.0f-%.0f studs tall; in the Sighting at most %.0f studs out,"
+          % (SWEEP_MASTS[0], SWEEP_MASTS[-1], far))
+    print("    %.0f once the pilot sees it (limits %.0f and %.0f), the lens at most %.0f deg/s"
+          % (near, SIGHTING_FAR, SIGHTING_NEAR, pan))
     if problems:
         for p in problems[:30]:
             print("  PROBLEM:", p)
         if len(problems) > 30:
             print("  ... and %d more" % (len(problems) - 30))
         sys.exit(1)
-    print("  top speed %.0f studs/s, fastest turn %.0f deg/s" % (stats["fastest"], stats["hardest"]))
-    print("  no jumps; the camera stays above ground; each shot's subject is in frame; all sat before the dust-off")
+    print("  no jumps; the camera stays above ground; each shot's subject is in frame; all sat before the dust-off;")
+    print("  every cut keeps the helicopter facing the same way and moves the camera enough not to jump; the")
+    print("  opening cut is made under full black; the Sighting reads through fog and never whips")
 
+    if "--render" in sys.argv or "--animate" in sys.argv:
+        tower = load("light_tower_model")
     if "--render" in sys.argv:
-        tower = load("light_tower_model")
-        storyboard(sys.argv[sys.argv.index("--render") + 1], fr, heli.kit, tower.kit, plans, centre)
+        path = sys.argv[sys.argv.index("--render") + 1]
+        for layout in layouts:
+            fr, plans = examples[layout]
+            storyboard(output_path(path, layout, layouts), fr, heli.kit, tower.kit, plans, centre, layout)
     if "--animate" in sys.argv:
-        tower = load("light_tower_model")
+        path = sys.argv[sys.argv.index("--animate") + 1]
         fps = int(sys.argv[sys.argv.index("--fps") + 1]) if "--fps" in sys.argv else 10
-        animate(sys.argv[sys.argv.index("--animate") + 1], fr, heli.kit, tower.kit, plans, centre, fps=fps)
+        for layout in layouts:
+            fr, plans = examples[layout]
+            animate(output_path(path, layout, layouts), fr, heli.kit, tower.kit, plans, centre, fps=fps)
 
 
 if __name__ == "__main__":

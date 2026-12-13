@@ -136,6 +136,10 @@ local trove = Trove.new()
 
 local folder: Folder
 local enabled = true
+--[[ A cutscene's own switch, apart from `enabled`: drawn only when both say
+     so, so a cutscene ending never brings back outlines something else had
+     turned off. ]]
+local cinematic = false
 
 type Record = {
 	highlight: Highlight,
@@ -593,23 +597,49 @@ end
 
 -- ── public API ──────────────────────────────────────────────────────────────
 
---[[ Turned off during a cinematic or a chapter card, where a silhouette through
-     the wall is a hole in the shot. ]]
-function OutlineController:setEnabled(value: boolean)
-	local wanted = value == true
-	if wanted == enabled then
+--[[ Releases everything when drawing stops and rescans on the next frame when
+     it starts again, whichever of the two switches moved. ]]
+local function applySwitches(wasDrawing: boolean)
+	local drawing = enabled and not cinematic
+	if drawing == wasDrawing then
 		return
 	end
-	enabled = wanted
-	if not enabled then
+	if not drawing then
 		releaseAll()
 	else
 		scanAccumulator = SCAN_INTERVAL
 	end
 end
 
+--[[ Turned off during a chapter card, where a silhouette through the wall is
+     a hole in the shot. ]]
+function OutlineController:setEnabled(value: boolean)
+	local wanted = value == true
+	if wanted == enabled then
+		return
+	end
+	local wasDrawing = enabled and not cinematic
+	enabled = wanted
+	applySwitches(wasDrawing)
+end
+
 function OutlineController:isEnabled(): boolean
 	return enabled
+end
+
+--[[ Off while a cutscene has the camera. Every outline is measured from the
+     camera and drawn through walls, and during a cutscene the camera is a
+     lens on a radio mast or beside a helicopter: teammates would show as
+     solid silhouettes through the mast, and pickups and spotted specials
+     would light up around wherever the shot happens to stand. ]]
+function OutlineController:setCinematic(value: boolean)
+	local wanted = value == true
+	if wanted == cinematic then
+		return
+	end
+	local wasDrawing = enabled and not cinematic
+	cinematic = wanted
+	applySwitches(wasDrawing)
 end
 
 --[[ Forces the next frame to rescan the roster. Anything that changes who is on
@@ -626,7 +656,7 @@ end
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 local function update(deltaTime: number)
-	if not enabled then
+	if not enabled or cinematic then
 		return
 	end
 

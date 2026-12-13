@@ -33,16 +33,21 @@
 	              the config's BeaconStand* numbers when absent)
 
 	── THE SHOTS (CampaignConfig.Cutscene.Shots) ───────────────────────────────
-	  Dip        0.0–0.6   black, then back
+	  Dip        0.0–0.6   held black, then up on the foot of the mast
 	  Beacon     0.6–4.4   the camera climbs the mast to its blazing red lights
-	  Sighting   4.4–7.6   over the top light it finds the helicopter far out,
-	                       banking round toward the signal
+	  Sighting   4.4–7.6   over the top light it finds the helicopter out over
+	                       the map, banking round toward the signal
 	  Inbound    7.6–11.6  it comes in low over the rooftops, banking, and flares
 	  Spotted    11.6–15.2 it hovers, turns to the team, the searchlight finds them
 	  Touchdown  15.2–19.0 it sets down and turns its door to them
 	  Boarding   19.0–23.4 the team climbs in
 	  DustOff    23.4–28.4 it lifts, noses over and goes, faster and faster
 	  Fade       28.4–30.0 black
+
+	Every cut keeps the helicopter facing the same way on screen: from
+	Inbound on, each camera stands on the side of it the team is on, so the
+	shots never cross the line between them. scripts/cutscene_previz.py checks
+	that at every cut, and that no cut is a small shift of the same picture.
 
 	The helicopter's pivot is on the ground under its rotor with the nose down
 	-Z, so every CFrame here is a position and a nose direction, then pitch
@@ -210,11 +215,12 @@ local function dustOffRun(frame: Frame, t: number): Vector3
 	return liftPoint(frame):Lerp(goal, e)
 end
 
---[[ Before the approach: cruising across the far side of the map, then a long
-     banking turn toward the signal that ends exactly where the approach
+--[[ Before the approach: cruising across the far side of the map, then a
+     tight banking turn toward the signal that ends exactly where the approach
      starts, already heading down it. The turn goes the way the approach goes
-     on turning, so the two read as one sweep. Returns the position, the
-     heading, and the roll in degrees. ]]
+     on turning, so the two read as one sweep, and it is tight so the whole
+     of it stays near enough to the mast to read through fog. Returns the
+     position, the heading, and the roll in degrees. ]]
 local function cruise(frame: Frame, t: number): (Vector3, Vector3, number)
 	local sighting = SHOT.Sighting
 	local angle = math.rad(CUT.SightingTurn)
@@ -231,9 +237,12 @@ local function cruise(frame: Frame, t: number): (Vector3, Vector3, number)
 	if t < sighting.from then
 		position -= heading * (CUT.CruiseSpeed * (sighting.from - t))
 	end
-	-- Banked into the turn: level before it, and level again as it lines up.
-	local right = heading:Cross(UP)
-	local roll = (if inward:Dot(right) > 0 then -1 else 1) * CUT.SightingBank * math.sin(math.pi * u)
+	--[[ Banked into the turn: level before it, and level again as it lines up.
+	     The turn's centre stays on one side of it all the way round (the side
+	     `inward` is of the heading it ends on), so the bank does too. ]]
+	local roll = (if inward:Dot(ahead:Cross(UP)) > 0 then -1 else 1)
+		* CUT.SightingBank
+		* math.sin(math.pi * u)
 	return position, heading, roll
 end
 
@@ -244,6 +253,38 @@ local function sightingPoint(frame: Frame): Vector3
 		+ frame.beaconView * (frame.beaconIn or CUT.BeaconStandIn)
 		+ frame.beaconView:Cross(UP) * (frame.beaconOffset or CUT.BeaconOffset)
 		+ UP * 0.5
+end
+
+--[[ Where the camera stands for the approach, as angles round the landing
+     zone from the heading the helicopter arrives on, in order of preference:
+     side-on, then toward its nose, then toward its tail. ]]
+local INBOUND_ANGLES = { 90, 40, 130 }
+--[[ How far round the landing zone (degrees) the camera stays from the team.
+     35 keeps it at least 20 studs from them, and across the cut to the next
+     shot, taken from just behind them, moves the camera over 20 studs and
+     turns it over 25 degrees (both look up at it hovering, which takes a
+     little off the 35): never a jump cut. ]]
+local INBOUND_CLEAR = 35
+
+--[[ The approach's camera: low, 36 studs out from the landing zone, on the
+     same side of the line it arrives along as the team. The next shot looks
+     at it over the team's shoulders, so from here it faces the same way on
+     screen as it does there, and the cut does not cross the line. ]]
+local function inboundPoint(frame: Frame): Vector3
+	local _, arrival = approach(frame, 1)
+	local across = arrival:Cross(UP)
+	local toTeam = flat(frame.board - frame.lz)
+	local side = if toTeam:Dot(across) >= 0 then 1 else -1
+	local teamAngle = math.deg(math.atan2(toTeam:Dot(across) * side, toTeam:Dot(arrival)))
+	local angle = INBOUND_ANGLES[1]
+	for _, candidate in INBOUND_ANGLES do
+		if math.abs(candidate - teamAngle) >= INBOUND_CLEAR then
+			angle = candidate
+			break
+		end
+	end
+	local out = arrival * math.cos(math.rad(angle)) + across * (side * math.sin(math.rad(angle)))
+	return frame.lz + out * 36 + UP * 4
 end
 
 --[[ The helicopter's pivot CFrame at time t. ]]
@@ -385,8 +426,8 @@ function CutsceneTimeline.camera(
 
 	if name == "Sighting" then
 		--[[ Hanging beside the top light, the lens swings off it onto the
-		     helicopter far out over the map and closes in as it banks round
-		     toward the signal: the light, and then what it brought. ]]
+		     helicopter out over the map and closes in as it banks round toward
+		     the signal: the light, and then what it brought. ]]
 		local shot = SHOT.Sighting
 		local position = sightingPoint(frame)
 		if reduced then
@@ -395,7 +436,8 @@ function CutsceneTimeline.camera(
 		end
 		local toLight = (frame.beacon - position).Unit
 		local toHeli = heli - position
-		local swing = smooth(along(t, shot.from, shot.from + CUT.SightingPan))
+		-- A beat on the light the climb arrived at, then the swing.
+		local swing = smooth(along(t, shot.from + CUT.SightingHold, shot.from + CUT.SightingPan))
 		local direction = if toHeli.Magnitude > 1e-3
 			then turnDirection(toLight, toHeli.Unit, swing)
 			else toLight
@@ -412,13 +454,14 @@ function CutsceneTimeline.camera(
 	end
 
 	if name == "Inbound" then
-		--[[ Low, off to the side the approach curves away from: it comes in
-		     nearly head-on with its light toward us, banks round, and flares
-		     side-on in three-quarter view. ]]
-		local side = frame.inbound:Cross(UP)
-		local position = frame.lz - frame.inbound * 20 - side * 30 + UP * 4
+		--[[ Low beside the landing zone on the team's side (inboundPoint): it
+		     comes in nearly head-on with its light toward us, banks round, and
+		     flares beside us. ]]
+		local position = inboundPoint(frame)
 		if reduced then
-			return position, startPoint(frame):Lerp(hoverPoint(frame), 0.5), fov, false, false
+			-- Just out along the approach from where it hovers: it flies into
+			-- the frame and settles there.
+			return position, hoverPoint(frame):Lerp(startPoint(frame), 0.15), fov, false, false
 		end
 		return position, heli, fov, true, false
 	end
@@ -432,15 +475,18 @@ function CutsceneTimeline.camera(
 	end
 
 	if name == "Touchdown" then
+		--[[ Off the nose on its door side, the team's side (`right` points
+		     away from them), where Boarding looks from next: across that cut
+		     the nose stays on the same side of the screen. ]]
 		if reduced then
 			-- Wide enough to hold the whole descent without moving.
-			return frame.lz + frame.facing * 50 + right * 26 + UP * 10, frame.lz + UP * 18, fov, false, false
+			return frame.lz + frame.facing * 50 - right * 26 + UP * 10, frame.lz + UP * 18, fov, false, false
 		end
-		--[[ Low and off the nose, tilting down with it as it settles: the look
-		     leads from the helicopter toward the spot it lands on, so the ground
-		     comes up into the frame as it does. ]]
+		--[[ Low, tilting down with it as it settles: the look leads from the
+		     helicopter toward the spot it lands on, so the ground comes up into
+		     the frame as it does. ]]
 		local spot = frame.lz + UP * 6
-		return frame.lz + frame.facing * 34 + right * 18 + UP * 8, heli:Lerp(spot, 0.3), fov, true, false
+		return frame.lz + frame.facing * 34 - right * 18 + UP * 8, heli:Lerp(spot, 0.3), fov, true, false
 	end
 
 	if name == "Boarding" then
@@ -452,10 +498,14 @@ function CutsceneTimeline.camera(
 	end
 
 	--[[ DustOff, Fade and after: low, back from the way it leaves and out to
-	     its door side, so whoever is sat in the door is seen as it lifts
-	     before it noses over and shrinks away. ]]
-	local outRight = frame.outbound:Cross(UP)
-	local position = frame.lz - frame.outbound * 48 - outRight * 24 + UP * 5
+	     the side its door was parked toward, so whoever is sat in the door is
+	     seen as it lifts before it noses over and shrinks away. The side comes
+	     from how it stood, not from where it goes: it is still facing that way
+	     at the cut, and Boarding looked from that side, so the nose stays on
+	     the same side of the screen. That holds for any way out except over
+	     the team's heads, so whatever builds the frame should not choose
+	     an outbound toward them. ]]
+	local position = frame.lz - frame.outbound * 48 - right * 24 + UP * 5
 	if reduced then
 		return position, frame.lz + frame.outbound * 120 + UP * 60, fov, false, false
 	end
@@ -509,7 +559,12 @@ end
 function CutsceneTimeline.black(t: number, reduced: boolean): number
 	local dip = CUT.Dip
 	if t < dip then
-		return 1 - math.abs(t - dip / 2) / (dip / 2)
+		--[[ Fully black from the first frame and held there for half the dip,
+		     so the cut from play to the mast happens out of sight, and the
+		     real finale's horde, cleared under it by the server, has a moment
+		     to vanish on every screen (the server's word arrives a little
+		     late) before the picture comes up on the foot of the mast. ]]
+		return 1 - smooth(along(t, dip / 2, dip))
 	end
 	local fade = SHOT.Fade
 	if t >= fade.from then

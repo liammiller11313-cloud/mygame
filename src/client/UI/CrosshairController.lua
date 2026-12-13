@@ -278,9 +278,14 @@ local function aimOffset(): (number, number)
 end
 
 local function update(dt: number)
+	--[[ Written whenever the screen disagrees, not only when the answer changes.
+	     Anything else that touches Enabled is corrected on the next frame: a
+	     cutscene used to switch every screen it had hidden back on as it ended,
+	     and a reticle switched on behind this cache's back stayed over a downed
+	     player, or through a round's result card, until the answer next changed. ]]
 	local show = shouldShow()
-	if show ~= state.shown then
-		state.shown = show
+	state.shown = show
+	if gui.Enabled ~= show then
 		gui.Enabled = show
 	end
 	if not show then

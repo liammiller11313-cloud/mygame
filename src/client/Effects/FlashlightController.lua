@@ -30,6 +30,12 @@
 	Dead and spectating. A free camera flying over the map trailing a spotlight
 	is not a survivor with a torch, it is a bug — and a dead player lighting the
 	room for the living would be one too.
+
+	And for a cutscene, for the same reason: CutsceneController flies the camera
+	round a radio mast and a helicopter, and this runs after it every frame, so
+	the torch would ride the lens and light every shot. That is its own switch
+	(setCinematic) rather than setEnabled, so a cutscene ending never switches
+	back on a torch something else had turned off.
 ]]
 
 local Players = game:GetService("Players")
@@ -71,6 +77,7 @@ local trove = Trove.new()
 local host: BasePart? = nil
 local light: SpotLight? = nil
 local enabled = true
+local cinematic = false
 
 local function build()
 	local part = Instance.new("Part")
@@ -113,7 +120,7 @@ local function update()
 	end
 
 	local camera = Workspace.CurrentCamera
-	if not camera or not enabled or DARK_STATES[survivorState()] then
+	if not camera or not enabled or cinematic or DARK_STATES[survivorState()] then
 		spot.Enabled = false
 		--[[ Unparented as well as switched off. A disabled light still costs the
 		     renderer a light in its budget, and the whole point of the state
@@ -142,6 +149,11 @@ end
 
 function FlashlightController:isEnabled(): boolean
 	return enabled
+end
+
+--[[ Off while a cutscene has the camera. See WHEN IT IS OFF. ]]
+function FlashlightController:setCinematic(value: boolean)
+	cinematic = value == true
 end
 
 function FlashlightController:init()

@@ -357,6 +357,19 @@ local function refreshHints(seated: Model?)
 	end
 end
 
+--[[ Whether a cutscene has the camera. The aim below is read straight off the
+     camera, and a cutscene's camera is flying round a radio mast and a
+     helicopter: followed, it would swing the turret after them on the server,
+     where everybody sees it. ]]
+local function cutsceneRunning(): boolean
+	local cutscene = Registry.find("CutsceneController")
+	if not cutscene or typeof(cutscene.isRunning) ~= "function" then
+		return false
+	end
+	local ok, running = pcall(cutscene.isRunning, cutscene)
+	return ok and running == true
+end
+
 local TurretController = {}
 
 function TurretController:init()
@@ -380,6 +393,27 @@ end
 function TurretController:start()
 	trove:connect(RunService.RenderStepped, function()
 		local now = os.clock()
+
+		--[[ Nothing turned and nothing sent while a cutscene has the camera
+		     (see cutsceneRunning): the server holds the last aim, the barrel
+		     stays where it was, and sending resumes from the camera the cutscene
+		     hands back. One trigger-up first, along the barrel's own heading, so
+		     a gun that was firing as it began does not wait out the server's
+		     grace on the last flag it heard. ]]
+		if cutsceneRunning() then
+			if wasFiring then
+				wasFiring = false
+				local seated = seatedTurret()
+				if seated then
+					local pivot = (aimPartOf(seated) or seated):GetPivot()
+					Remotes.Event.TurretInput:FireServer({
+						point = pivot.Position + pivot.LookVector * AIM_DISTANCE,
+						firing = false,
+					})
+				end
+			end
+			return
+		end
 
 		--[[
 			The barrel first, and OUTSIDE the send throttle.

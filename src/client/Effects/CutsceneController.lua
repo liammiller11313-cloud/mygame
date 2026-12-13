@@ -22,15 +22,22 @@
 	── TAKING THE SCREEN, AND GIVING IT BACK ───────────────────────────────────
 	A cutscene borrows nearly everything the player sees: the HUD (through
 	OverlayController's cinematic switch), the viewmodel, the spectate camera,
-	input and the camera itself. Each is handed back by restore(), and restore
-	runs from FIVE independent places, because a scripted camera that never
-	lets go is a broken game:
-	  1. the clock: Duration + ClientPad after the start, whatever else happened;
+	the torch on the camera, the outlines drawn through walls, every other
+	screen this game draws (lifted out of PlayerGui, so their owners stay in
+	charge of them), input and the camera itself; a preview also holds the
+	solo pause. Each is handed back by restore(), and restore runs from FIVE
+	independent places, because a scripted camera that never lets go is a
+	broken game:
+	  1. the clock: Duration after the start for a preview, which ends on its
+	     own fade to black; Duration + ClientPad for the real finale, whose
+	     round the server ends at about Duration, whatever else happened;
 	  2. the round leaving InProgress (it ended, or the server went to the lobby);
 	  3. stop(), for the code that started it;
 	  4. any error in the frame function, which is caught, reported once and
 	     ends the cutscene rather than repeating sixty times a second;
 	  5. this controller's own destroy().
+	However it ends, whatever black was on screen lifts over half a second
+	rather than vanishing in one frame.
 
 	── BOARDING ────────────────────────────────────────────────────────────────
 	Each person boarding gets a stand-in: a copy of their character with its
@@ -39,9 +46,10 @@
 	onto the sill, steps to a seat — the model's "Seat 1", "Seat 2" and on, the
 	door's two filled last, so on your own screen the last one in, you, sits in
 	the open door — and rides out with the helicopter. The real character is
-	never moved: it is hidden while its stand-in is out and handed back as it
-	was. One that cannot be copied fades out where it stands, and a five-block
-	figure takes its seat.
+	never moved: it is hidden while its stand-in is out (its gun's torch with
+	it; the stand-in carries the beam) and handed back as it was. One that
+	cannot be copied gets a body built from its avatar instead, and failing
+	that boards out of sight; your own boards as itself as a last resort.
 
 	── THE RADIO MAST ──────────────────────────────────────────────────────────
 	The opening climbs the mast whose red lights the helicopter comes for: the
@@ -52,17 +60,24 @@
 	them itself and puts every property back after.
 
 	── THE PREVIEW ─────────────────────────────────────────────────────────────
-	CampaignConfig.Debug.PreviewCutscene plays it the moment a round begins,
-	wherever the local player is standing, so the look can be judged in Studio
-	before Campaign exists around it. On a map with a Finale Beacon you are
-	first moved about ten studs from the mast's foot, where the team stands at
-	the real finale; on one without, it plays where you are. The landing zone
-	is picked near you from what the map actually has there (flat, open, sky
-	overhead, on your far side from the mast), the whole team boards — you and
-	everybody on your side, wherever they are — and at the end the camera
-	comes back and the round carries on from there. Nothing on
-	the server moves: the preview is this screen only. PreviewReplayKey plays
-	it again.
+	CampaignConfig.Debug.PreviewCutscene plays it shortly after a round
+	begins, so the look can be judged in Studio before Campaign exists around
+	it. It holds the round still while it plays, through the solo pause the
+	pause menu uses: the server grants that only to a player alone in the
+	server, and then the horde, the Director and the round clock stand still.
+	So it only starts by itself for a player who is alone; in company it plays
+	only on PreviewReplayKey, and the round carries on around you while it
+	does. Never for the infected side of Versus.
+
+	On a map with a Finale Beacon you are first moved about ten studs from the
+	mast's foot, where the team stands at the real finale. That move is your
+	own character's, so everybody sees it, as they would see you walk there;
+	on a map without one it plays where you are. The landing zone is picked
+	near you from what the map actually has there (flat, open, sky overhead, on
+	your far side from the mast), the whole team boards — you and everybody on
+	your side, wherever they are — and at the end it fades back up on the round,
+	which carries on from there. The helicopter, the stand-ins and the camera
+	are this screen only.
 
 	── WHAT THE REAL FINALE CALLS ──────────────────────────────────────────────
 	play(spec) with the server's start time, the landing-zone frame and the
@@ -73,6 +88,7 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -86,6 +102,7 @@ local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local HelicopterModel = require(Shared.Models.HelicopterModel)
 local Registry = require(Shared.Util.Registry)
+local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
@@ -123,6 +140,22 @@ local STAND_IN_ROTOR_VOLUME = 0.9
 local PILOT_TYPE_RATE = 42 -- characters a second
 local BEAM_COLOR = Color3.fromRGB(235, 242, 255)
 local DUST_COLOR = Color3.fromRGB(150, 138, 120)
+
+--[[ The shallow focus. DepthOfFieldEffect.FocusDistance is believed to stop
+     at 200 studs (not confirmed), and past that a helicopter several hundred
+     studs out would sit in the far blur however the focus was aimed. So the
+     focus is held to DOF_FOCUS_LIMIT, and the far blur eases away to nothing
+     as the subject goes from DOF_FADE_FROM out to it, which costs nothing if
+     there is no such limit. Within a shot it follows over DOF_EASE seconds;
+     a cut sets it outright. ]]
+local DOF_FAR = 0.3
+local DOF_FOCUS_LIMIT = 200
+local DOF_FADE_FROM = 150
+local DOF_EASE = 0.35
+
+--[[ How long the screen takes to come back up from full black once the
+     cutscene lets go: the end of a preview, which finishes on black. ]]
+local FADE_UP_SECONDS = 0.5
 
 local CutsceneController = {}
 
@@ -200,7 +233,12 @@ end
 --[[ A copy to fly: the player's model if there is one, else the built-in.
      Scripts are destroyed (a free model's Script, or a RunContext = Client
      one, would otherwise run on this machine), everything is anchored and
-     made ghostly, and a model far off the built-in's size is scaled to it. ]]
+     made ghostly, and a model far off the built-in's size is scaled to it.
+
+     A supplied model with no PrimaryPart is left without one. It is flown by
+     its pivot, and giving it a PrimaryPart would move that pivot to the
+     part's own centre and axes, throwing away wherever its author put it
+     (at the skids, nose along -Z): it would land half sunk and fly sideways. ]]
 local function buildHelicopter(): Model
 	local supplied = suppliedHelicopter()
 	local model: Model
@@ -217,23 +255,6 @@ local function buildHelicopter(): Model
 			descendant.CanCollide = false
 			descendant.CanQuery = false
 			descendant.CanTouch = false
-		end
-	end
-	if not model.PrimaryPart then
-		local base = findNamed(model, "Base")
-		if base and base:IsA("BasePart") then
-			model.PrimaryPart = base
-		else
-			local largest, volume = nil, -1
-			for _, descendant in model:GetDescendants() do
-				if descendant:IsA("BasePart") then
-					local v = descendant.Size.X * descendant.Size.Y * descendant.Size.Z
-					if v > volume then
-						largest, volume = descendant, v
-					end
-				end
-			end
-			model.PrimaryPart = largest
 		end
 	end
 	if supplied then
@@ -324,7 +345,26 @@ local function resolveParts(model: Model)
 		parts.anti = anti
 		parts.antiLight = anti:FindFirstChildWhichIsA("Light")
 	end
+	--[[ What the rotor sound plays from, and nothing else: the PrimaryPart,
+	     else a part called Base, else the largest part. Only read here, so the
+	     model's pivot is never touched by choosing it. ]]
 	parts.base = model.PrimaryPart
+	if not parts.base then
+		local base = findNamed(model, "Base")
+		if base and base:IsA("BasePart") then
+			parts.base = base
+		else
+			local volume = -1
+			for _, descendant in model:GetDescendants() do
+				if descendant:IsA("BasePart") then
+					local v = descendant.Size.X * descendant.Size.Y * descendant.Size.Z
+					if v > volume then
+						parts.base, volume = descendant, v
+					end
+				end
+			end
+		end
+	end
 	-- What the camera follows: the middle of the airframe, not its pivot on
 	-- the ground under the skids.
 	local box = model:GetBoundingBox()
@@ -1015,30 +1055,84 @@ local function buildScreen(preview: boolean, standInMast: boolean?)
 	return { gui = gui, top = top, bottom = bottom, line = line, caption = caption, black = black }
 end
 
---[[ Every other ScreenGui on this player's screen goes for the length of the
-     cutscene: the orders card, the objective counters, the event banner, the
-     hotbar and whatever is added later, not only the pieces that answer the
-     overlay's cinematic switch. Only the ones that were showing are put back,
-     and each is held down every frame in case its owner re-enables it. ]]
+--[[ Whether a screen can be lifted out of PlayerGui and put back safely: one of
+     this game's own (every one is named FL_), whose owners hold it by reference
+     and never look it up again. Not one with a script inside, which would stop
+     when it left and start again from the top when it came back, nor one Roblox
+     replaces on a respawn (ResetOnSpawn), which would come back as a second copy.
+     Anybody else's screen is left exactly where it is: Roblox's own scripts find
+     theirs by name and build a new one when it is missing (the prompts' screen
+     does), and switching it off instead would take its Enabled from its owner. ]]
+local function canLift(screen: ScreenGui): boolean
+	local ok, safe = pcall(function()
+		return string.sub(screen.Name, 1, 3) == "FL_"
+			and not screen.ResetOnSpawn
+			and screen:FindFirstChildWhichIsA("LuaSourceContainer", true) == nil
+	end)
+	return ok and safe == true
+end
+
+--[[
+	Every other ScreenGui on this player's screen goes for the length of the
+	cutscene: the orders card, the objective counters, the event banner, the
+	hotbar and whatever is added later, not only the pieces that answer the
+	overlay's cinematic switch.
+
+	They are lifted out of PlayerGui into a folder on the player rather than
+	switched off, so each screen's owner stays in charge of it. Whatever an
+	owner does with Enabled in the meantime (the orders card going as the round
+	ends, the vault's tracker emptying, the crosshair hiding for a downed
+	player) is exactly what comes back. Switching them off and on again lost
+	every off-switch an owner threw while its screen was already off, and
+	forced the screen back on over whatever came next.
+
+	None of this game's screens is found again by name, rebuilt by a respawn or
+	measured while it is away: ScaleLayer works from the camera's viewport, and
+	the AbsoluteSize readers (the HUD, the wave poster) answer the cinematic
+	switch and are never lifted. Kept in the order they were found, because two
+	screens on one DisplayOrder draw in sibling order. Roblox's own screens
+	(the touch thumbstick's, say) stay where they are: see canLift.
+]]
 local function hideOtherScreens(state)
-	state.hiddenScreens = {}
+	state.heldScreens = {}
 	local playerGui = player:FindFirstChildOfClass("PlayerGui")
 	if not playerGui then
 		return
 	end
+	local hold = Instance.new("Folder")
+	hold.Name = "FL_CutsceneHeldScreens"
+	hold.Parent = player
+	state.screenHold = hold
+	local own = state.screen and state.screen.gui
 	for _, child in playerGui:GetChildren() do
-		if child:IsA("ScreenGui") and child.Enabled and child.Name ~= "FL_Cutscene" then
-			child.Enabled = false
-			state.hiddenScreens[child] = true
+		if child:IsA("ScreenGui") and child.Enabled and child ~= own and canLift(child) then
+			if pcall(function()
+				child.Parent = hold
+			end) then
+				table.insert(state.heldScreens, child)
+			end
 		end
 	end
 end
 
-local function holdScreensDown(state)
-	for screen in state.hiddenScreens do
-		if screen.Enabled then
-			screen.Enabled = false
+--[[ Puts every lifted screen back into PlayerGui, in the order it was found,
+     unless its owner has taken it somewhere else or destroyed it since. ]]
+local function returnScreens(state)
+	local hold = state.screenHold
+	if not hold then
+		return
+	end
+	state.screenHold = nil
+	local playerGui = player:FindFirstChildOfClass("PlayerGui")
+	for _, screen in state.heldScreens do
+		if playerGui and screen.Parent == hold then
+			pcall(function()
+				screen.Parent = playerGui
+			end)
 		end
+	end
+	if #hold:GetChildren() == 0 then
+		hold:Destroy()
 	end
 end
 
@@ -1057,6 +1151,10 @@ local CLIP_CHILD = table.freeze({ run = "RunAnim", walk = "WalkAnim", jump = "Ju
 --[[ CarryVisualService's hands mount. A stand-in carrying something holds it
      up the way the real character does, rather than swinging it at its side. ]]
 local HANDS_MOUNT = "FL_CarriedHands"
+--[[ What every one of CarryVisualService's mounts is called by (the gun in
+     the hands, the kit on the back), and the torch it hangs on a wielded gun. ]]
+local CARRIED_PREFIX = "FL_Carried"
+local GUN_TORCH = "FL_Torch"
 --[[ The speed, studs a second, the run and walk clips are played at 1x for, so
      a stand-in's legs keep pace with how fast it is actually moving. ]]
 local CLIP_PACE = 16
@@ -1083,11 +1181,13 @@ local function floorAt(position: Vector3, params: RaycastParams): number?
 end
 
 --[[ What a copy keeps none of: anything that runs, sounds, glows, labels or
-     pushes. ]]
+     pushes. Except the torch on a wielded gun: the real body's goes dark
+     while it is hidden, so the beam runs to the door with the stand-in, as it
+     does on every teammate's gun. ]]
 local function strippedFromStandIn(instance: Instance): boolean
 	return instance:IsA("LuaSourceContainer")
 		or instance:IsA("Sound")
-		or instance:IsA("Light")
+		or (instance:IsA("Light") and instance.Name ~= GUN_TORCH)
 		or instance:IsA("ParticleEmitter")
 		or instance:IsA("Trail")
 		or instance:IsA("Beam")
@@ -1107,6 +1207,12 @@ local function fadeStandIn(standIn, alpha: number)
 	for _, visual in standIn.visuals do
 		if visual.Parent then
 			visual.LocalTransparencyModifier = alpha
+		end
+	end
+	-- Its torch shines while any of it can be seen, and not from a body that cannot.
+	for _, light in standIn.lights or {} do
+		if light.Parent then
+			light.Enabled = alpha < 1
 		end
 	end
 end
@@ -1228,7 +1334,7 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 		pcall(copy.PivotTo, copy, realRoot.CFrame)
 	end
 
-	local visuals = {}
+	local visuals, lights = {}, {}
 	for _, descendant in copy:GetDescendants() do
 		if strippedFromStandIn(descendant) then
 			descendant:Destroy()
@@ -1243,6 +1349,13 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 		elseif descendant:IsA("Decal") then
 			descendant.LocalTransparencyModifier = 1
 			table.insert(visuals, descendant)
+		elseif descendant:IsA("Light") then
+			--[[ The gun's torch, off while the copy waits out of sight where the
+			     real body stands, and lit with it when its run starts. Lit then
+			     whatever the original's was: your own is switched off for you
+			     alone in first person, and here you are seen from outside. ]]
+			descendant.Enabled = false
+			table.insert(lights, descendant)
 		end
 	end
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
@@ -1285,6 +1398,7 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 		clips = clips,
 		tracks = tracks,
 		visuals = visuals,
+		lights = lights,
 		pose = nil,
 		-- The root's height above the floor standing, and above a seat sitting.
 		height = if rig == "R6" then 2 + root.Size.Y / 2 else humanoid.HipHeight + root.Size.Y / 2,
@@ -1331,11 +1445,52 @@ local function setPose(standIn, role: string, speed: number?)
 	end
 end
 
+--[[ Whether `light` hangs off one of CarryVisualService's mounts on
+     `character` (in practice the torch on the gun in its hands). ]]
+local function onCarried(light: Instance, character: Model): boolean
+	local parent = light.Parent
+	while parent and parent ~= character do
+		if string.sub(parent.Name, 1, #CARRIED_PREFIX) == CARRIED_PREFIX then
+			return true
+		end
+		parent = parent.Parent
+	end
+	return false
+end
+
+--[[
+	Shows or hides a real character on this screen alone, with its lights.
+
+	Transparency leaves a light shining, so a hidden body takes its lights
+	with it: every teammate's gun has a torch, and hidden for its stand-in's
+	run it would leave a beam standing where the body is, aimed by nobody.
+	Your own body, shown beside the camera, gets its gun's torch back for the
+	same reason it gets its gun back: in first person both are switched off
+	for you alone (ViewmodelController stands down for the length of the
+	cutscene), and here you are seen from outside, as everybody else sees you.
+
+	Every light touched is written down the first time and put back by
+	restore().
+]]
 local function setCharacterFade(state, character: Model, alpha: number)
+	local mine = character == player.Character
 	for _, descendant in character:GetDescendants() do
 		if descendant:IsA("BasePart") or descendant:IsA("Decal") then
 			descendant.LocalTransparencyModifier = alpha
 			state.touched[descendant] = true
+		elseif descendant:IsA("Light") then
+			local wanted = nil
+			if alpha >= 1 then
+				wanted = false
+			elseif mine and alpha <= 0 and onCarried(descendant, character) then
+				wanted = true
+			end
+			if wanted ~= nil and descendant.Enabled ~= wanted then
+				if state.lights[descendant] == nil then
+					state.lights[descendant] = descendant.Enabled
+				end
+				descendant.Enabled = wanted
+			end
 		end
 	end
 end
@@ -1379,9 +1534,12 @@ end
 	way, your real character boards. It is yours to move, so it is anchored
 	and walked the same path a stand-in is, playing its own clips at Action
 	priority over the Animate script still running in it; restore() stops
-	them, unanchors it and puts it back exactly where it stood.
+	them, unanchors it and puts it back exactly where it stood when its run
+	began (driveStandIn writes that down as it anchors it). Nothing is written
+	down here: a body that turns out to be too late to board is never touched,
+	and must not be put back anywhere.
 ]]
-local function realStandIn(state, character: Model)
+local function realStandIn(character: Model)
 	local root = character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
@@ -1402,13 +1560,6 @@ local function realStandIn(state, character: Model)
 			tracks[role] = track
 		end
 	end
-	state.realBoarder = {
-		character = character,
-		root = root,
-		cframe = root.CFrame,
-		anchored = root.Anchored,
-		tracks = tracks,
-	}
 	return {
 		model = character,
 		root = root,
@@ -1452,7 +1603,7 @@ local function standInLater(state, boarder, character: Model, camera: Camera, se
 	local who = if boarder.player then boarder.player.Name else character.Name
 	if not standIn and character == player.Character then
 		-- Your own avatar is in the helicopter whatever happens: you board.
-		standIn = realStandIn(state, character)
+		standIn = realStandIn(character)
 	end
 	if not standIn then
 		warnOnce(
@@ -1481,7 +1632,10 @@ local function standInLater(state, boarder, character: Model, camera: Camera, se
 		)
 		return
 	end
-	if not standIn.real then
+	if standIn.real then
+		-- Boarding for certain now, so restore() has a body to hand back.
+		state.realBoarder = { character = character, root = standIn.root, tracks = standIn.tracks }
+	else
 		state.trove:add(standIn.model)
 	end
 	boarder.standIn = standIn
@@ -1515,6 +1669,14 @@ local function driveStandIn(state, boarder, t: number, dt: number, cf: CFrame)
 		boarder.yaw = yawOf(look)
 		fadeStandIn(standIn, 0)
 		if standIn.real then
+			--[[ Where it stands as the cutscene takes hold of it, which is where
+			     restore() puts it back: anything that moved it before now (a
+			     Smoker's drag, a fall) was real and stays. ]]
+			local record = state.realBoarder
+			if record and record.cframe == nil then
+				record.cframe = root.CFrame
+				record.anchored = root.Anchored
+			end
 			root.Anchored = true
 			root.AssemblyLinearVelocity = Vector3.zero
 		end
@@ -1607,13 +1769,14 @@ local function placeCamera(state, t: number, dt: number, heliPosition: Vector3)
 		CutsceneTimeline.camera(t, state.frame, state.reduced, heliPosition)
 
 	local shot = CutsceneTimeline.shotAt(t)
-	if shot ~= state.shot or not state.look or not tracks then
+	local cut = shot ~= state.shot
+	if cut or not state.look or not tracks then
 		state.look = target
 	else
 		local alpha = 1 - math.exp(-dt / math.max(CUT.LookSmoothing, 1e-3))
 		state.look = state.look:Lerp(target, alpha)
 	end
-	if shot ~= state.shot then
+	if cut then
 		state.shot = shot
 		state.cameraPosition = nil
 	end
@@ -1661,7 +1824,16 @@ local function placeCamera(state, t: number, dt: number, heliPosition: Vector3)
 	camera.FieldOfView = fov
 
 	if state.dof then
-		state.dof.FocusDistance = (state.look - position).Magnitude
+		-- See DOF_FOCUS_LIMIT: no far blur on a subject too far out to focus on.
+		local focus = (state.look - position).Magnitude
+		local far = DOF_FAR * (1 - smoothstep((focus - DOF_FADE_FROM) / (DOF_FOCUS_LIMIT - DOF_FADE_FROM)))
+		if cut or not state.dofFar then
+			state.dofFar = far
+		else
+			state.dofFar += (far - state.dofFar) * (1 - math.exp(-dt / DOF_EASE))
+		end
+		state.dof.FocusDistance = math.min(focus, DOF_FOCUS_LIMIT)
+		state.dof.FarIntensity = state.dofFar
 	end
 end
 
@@ -1771,6 +1943,10 @@ end
 local function driveScreen(state, t: number)
 	local screen = state.screen
 	local black = CutsceneTimeline.black(t, state.reduced)
+	if state.openBlack > 0 and t < CUT.Dip then
+		-- Started during the last one's fade back up: its black carries on into this opening rather than jumping.
+		black = math.max(black, state.openBlack * (1 - t / CUT.Dip))
+	end
 	screen.black.BackgroundTransparency = 1 - black
 	local bars = CUT.Letterbox * math.clamp((t - 0.2) / 0.6, 0, 1)
 	screen.top.Size = UDim2.fromScale(1, bars)
@@ -1822,6 +1998,176 @@ local function driveBoarding(state, t: number, dt: number, cf: CFrame)
 	end
 end
 
+-- ── the solo pause ──────────────────────────────────────────────────────────
+
+local function inRound(): boolean
+	return Attributes.get(Workspace, GA.RoundState, ROUND.Lobby) == ROUND.InProgress
+end
+
+local function alone(): boolean
+	return #Players:GetPlayers() == 1
+end
+
+local function pauseMenuOpen(): boolean
+	local menu = Registry.find("PauseController")
+	if not menu or typeof(menu.isOpen) ~= "function" then
+		return false
+	end
+	local ok, open = pcall(menu.isOpen, menu)
+	return ok and open == true
+end
+
+--[[
+	A preview holds the round still while it plays, with the same solo pause
+	the pause menu asks for: PauseService grants it only to a player alone in
+	a running round, and then the horde, the Director and the round's clock
+	all stand still until it is released. In company the server refuses and
+	the round goes on around the preview.
+
+	PauseService drops a second request from one player inside 0.2 s, and a
+	dropped release would leave a solo round frozen with nothing holding it.
+	So requests go out at least PAUSE_SPACING apart, and what was asked for is
+	checked against the server's own answer (Attributes.Game.Paused) and asked
+	again until the two agree: a request can still be dropped when the pause
+	menu asked just before, or the network bunched two together, and the
+	answer can be stale (the menu's own release still on its way when a
+	preview starts behind it). So the pause is watched for as long as a preview
+	wants it, and asked for again whenever the server stops agreeing (a second
+	player who came and went lifts it, for one), and a release is watched for
+	PAUSE_WATCH after it is sent, in case a grant still on its way lands after
+	it.
+
+	Released only by a run that asked, and not at all once the pause menu has
+	opened over the end of one: the menu holds the pause from then on, and
+	releases it as it closes.
+]]
+local PAUSE_SPACING = 0.35
+local PAUSE_RETRY = 0.7 -- a round trip for the answer before asking again
+local PAUSE_WATCH = 2
+local PAUSE_TRIES = 4 -- unanswered asks in a row before giving up
+
+local pause = {
+	wanted = false,
+	owed = false, -- `wanted` changed and has not been sent since
+	tries = 0,
+	sentAt = -math.huge,
+	keeping = false,
+}
+
+local function keepPause()
+	if pause.keeping then
+		return
+	end
+	pause.keeping = true
+	task.spawn(function()
+		-- Caught, so a fault can never leave `keeping` set and every later release unsent.
+		local ok, err = pcall(function()
+			while true do
+				local wanted = pause.wanted
+				if not wanted and pauseMenuOpen() then
+					pause.owed = false
+					break
+				end
+				local agreed = (Workspace:GetAttribute(GA.Paused) == true) == wanted
+				local now = os.clock()
+				local since = now - pause.sentAt
+				if agreed and not pause.owed and since >= PAUSE_RETRY then
+					pause.tries = 0
+				end
+				local due = pause.owed
+					or (
+						not agreed
+						and pause.tries < PAUSE_TRIES
+						and since >= PAUSE_RETRY
+						-- Asked again only where the server would say yes.
+						and (not wanted or (alone() and inRound()))
+					)
+				if due then
+					if since >= PAUSE_SPACING then
+						pause.owed = false
+						pause.tries += 1
+						pause.sentAt = now
+						Remotes.Event.SetPause:FireServer(wanted)
+					end
+				elseif not wanted and since >= PAUSE_WATCH and (agreed or pause.tries >= PAUSE_TRIES) then
+					-- Released, and watched long enough to be sure (or past asking).
+					break
+				end
+				task.wait(0.1)
+			end
+		end)
+		pause.keeping = false
+		if not ok then
+			warnOnce("pause", "the preview's hold on the solo pause stopped on an error: " .. tostring(err))
+		end
+	end)
+end
+
+local function holdPause(value: boolean)
+	if pause.wanted ~= value then
+		pause.wanted = value
+		pause.owed = true
+		pause.tries = 0
+	end
+	keepPause()
+end
+
+-- ── the way back from black ─────────────────────────────────────────────────
+
+local fadeUp: ScreenGui? = nil
+
+--[[ Takes the fade back up off the screen, saying how black it still was. ]]
+local function endFadeUp(): number
+	local gui = fadeUp
+	fadeUp = nil
+	if not gui then
+		return 0
+	end
+	local black = gui:FindFirstChild("Black")
+	local level = if black and black:IsA("Frame") then 1 - black.BackgroundTransparency else 0
+	gui:Destroy()
+	return level
+end
+
+--[[ Lifts whatever black was on screen as the cutscene let go (all of it at
+     the end of a preview, which finishes on black; none mid-shot) over
+     FADE_UP_SECONDS, on a screen of its own that outlives the cutscene's,
+     rather than dropping it in a single frame. A cutscene that starts
+     meanwhile (a replay pressed during the fade) takes over from it at once,
+     opening from that same black: see play(). ]]
+local function fadeBackUp(from: number)
+	if from >= 0.99 then
+		return
+	end
+	endFadeUp()
+	local playerGui = player:FindFirstChildOfClass("PlayerGui")
+	if not playerGui then
+		return
+	end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "FL_CutsceneFade"
+	gui.IgnoreGuiInset = true
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = UITheme.DisplayOrder.Overlay + 2
+	local black = Instance.new("Frame")
+	black.Name = "Black"
+	black.BorderSizePixel = 0
+	black.BackgroundColor3 = Color3.new(0, 0, 0)
+	black.BackgroundTransparency = from
+	black.Size = UDim2.fromScale(1, 1)
+	black.Parent = gui
+	gui.Parent = playerGui
+	fadeUp = gui
+	local seconds = FADE_UP_SECONDS * (1 - from)
+	local info = TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+	TweenService:Create(black, info, { BackgroundTransparency = 1 }):Play()
+	task.delay(seconds, function()
+		if fadeUp == gui then
+			endFadeUp()
+		end
+	end)
+end
+
 -- ── giving everything back ──────────────────────────────────────────────────
 
 local function restore(state)
@@ -1835,6 +2181,9 @@ local function restore(state)
 	pcall(function()
 		RunService:UnbindFromRenderStep(RENDER_NAME)
 	end)
+	-- How black the screen was as it let go, which the fade back up starts from.
+	local black = state.screen and state.screen.black
+	local from = if state.drawn and black then black.BackgroundTransparency else 1
 	state.trove:destroy()
 
 	for instance in state.touched do
@@ -1842,13 +2191,21 @@ local function restore(state)
 			instance.LocalTransparencyModifier = 0
 		end
 	end
-	-- Your own character, if it boarded as itself: back where it stood.
+	-- The real characters' lights (their guns' torches), as they were.
+	for light, enabled in state.lights or {} do
+		if light.Parent then
+			light.Enabled = enabled
+		end
+	end
+	--[[ Your own character, if it boarded as itself: unanchored and back where
+	     it stood as its run began. One that never got as far as its run was
+	     never touched, and is left exactly where it is. ]]
 	local boarded = state.realBoarder
 	if boarded then
 		for _, track in boarded.tracks do
 			pcall(track.Stop, track, 0)
 		end
-		if boarded.root.Parent then
+		if boarded.cframe and boarded.root.Parent then
 			boarded.root.Anchored = boarded.anchored
 			pcall(boarded.character.PivotTo, boarded.character, boarded.cframe)
 			boarded.root.AssemblyLinearVelocity = Vector3.zero
@@ -1866,6 +2223,13 @@ local function restore(state)
 
 	local camera = Workspace.CurrentCamera
 	if camera then
+		--[[ Facing the way it faced before the cutscene took it. Roblox's camera
+		     carries on from the look of whatever CFrame it is handed, and the
+		     cutscene's last one is the sky behind a departing helicopter, which
+		     a first-person character would then turn to face. ]]
+		if state.savedCFrame then
+			camera.CFrame = state.savedCFrame
+		end
 		camera.CameraType = Enum.CameraType.Custom
 		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 		if humanoid then
@@ -1874,22 +2238,27 @@ local function restore(state)
 		camera.FieldOfView = state.savedFov or 70
 	end
 
-	for screen in state.hiddenScreens or {} do
-		if screen.Parent then
-			screen.Enabled = true
-		end
-	end
+	pcall(returnScreens, state)
+	pcall(fadeBackUp, from)
 
 	callController("OverlayController", "setCutscene", false)
 	callController("ViewmodelController", "setCinematic", false)
 	callController("SpectateController", "setCinematic", false)
-	if state.preview or Attributes.get(Workspace, GA.RoundState, ROUND.Lobby) == ROUND.InProgress then
+	callController("FlashlightController", "setCinematic", false)
+	callController("OutlineController", "setCinematic", false)
+	--[[ Input back only to a round with nothing over it. A menu opened over the
+	     cutscene holds input itself and hands it back as it closes; switching it
+	     on here would have the gun live under the menu. ]]
+	if (state.preview or inRound()) and not Covering.anyOpen(true) then
 		callController("InputController", "setEnabled", true)
 	end
 	if state.controls then
 		pcall(function()
 			state.controls:Enable()
 		end)
+	end
+	if state.askedPause then
+		holdPause(false)
 	end
 	if state.onDone then
 		task.spawn(state.onDone)
@@ -1908,7 +2277,8 @@ end
 			lz, facing, inbound, outbound: Vector3, hover: number, board: Vector3,
 		},
 		boarders: { { model: Model, player: Player? } }?,   -- in boarding order
-		preview: boolean?,     -- this screen only; frees the player's controls after
+		preview: boolean?,     -- the debug preview: ends at Duration, holds the solo pause while
+		                       -- it plays (see holdPause) and frees the player's controls after
 		onDone: (() -> ())?,   -- after restore, however it ended
 	}
 ]]
@@ -1924,6 +2294,7 @@ function CutsceneController:play(spec): boolean
 	local state = {
 		trove = Trove.new(),
 		touched = {},
+		lights = {},
 		redSaved = {},
 		boarders = {},
 		startedAt = spec.startedAt or serverNow(),
@@ -1934,6 +2305,8 @@ function CutsceneController:play(spec): boolean
 		mainAngle = 0,
 		tailAngle = 0,
 		savedFov = camera.FieldOfView,
+		savedCFrame = camera.CFrame,
+		openBlack = 0,
 	}
 	run = state
 
@@ -2069,7 +2442,7 @@ function CutsceneController:play(spec): boolean
 		if not state.handheld then
 			local dof = Instance.new("DepthOfFieldEffect")
 			dof.Name = "FL_CutsceneFocus"
-			dof.FarIntensity = 0.3
+			dof.FarIntensity = DOF_FAR
 			dof.NearIntensity = 0.15
 			dof.InFocusRadius = 22
 			dof.FocusDistance = 40
@@ -2130,19 +2503,32 @@ function CutsceneController:play(spec): boolean
 		restore(state)
 		return false
 	end
+	--[[ A replay pressed during the last one's fade back up takes the screen
+	     from it here, once it is built (a build that fails leaves that fade to
+	     finish), and opens from the black it had reached. ]]
+	local faded, level = pcall(endFadeUp)
+	state.openBlack = if faded then level else 0
 
-	-- Take the screen.
+	--[[ Take the screen. The torch and the outlines go too: the torch is posed
+	     on whatever the camera is every frame, after this cutscene places it,
+	     so it would light every shot from the lens; and the outlines are drawn
+	     from the camera through walls, which here is a lens on a mast. ]]
 	callController("OverlayController", "setCutscene", true)
 	callController("ViewmodelController", "setCinematic", true)
 	callController("SpectateController", "setCinematic", true)
+	callController("FlashlightController", "setCinematic", true)
+	callController("OutlineController", "setCinematic", true)
 	callController("InputController", "setEnabled", false)
-	hideOtherScreens(state)
+	pcall(hideOtherScreens, state)
 	if state.preview then
 		pcall(function()
 			local module = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule", 5))
 			state.controls = module:GetControls()
 			state.controls:Disable()
 		end)
+		-- The round holds still while it plays, if the server agrees: see holdPause.
+		state.askedPause = true
+		holdPause(true)
 	end
 	camera.CameraType = Enum.CameraType.Scriptable
 
@@ -2159,8 +2545,11 @@ function CutsceneController:play(spec): boolean
 		local dt = math.min(now - last, 0.1)
 		last = now
 		local t = serverNow() - state.startedAt
-		-- Exit 1: the clock, whatever else happened.
-		if t > CUT.Duration + CUT.ClientPad then
+		--[[ Exit 1: the clock, whatever else happened. A preview ends as its
+		     fade reaches black, since nothing else will end it; the real finale
+		     is ended by the server's round about then, and ClientPad is only the
+		     watchdog for a round that never ends. ]]
+		if t > CUT.Duration + (if state.preview then 0 else CUT.ClientPad) then
 			restore(state)
 			return
 		end
@@ -2169,9 +2558,13 @@ function CutsceneController:play(spec): boolean
 			local cf = driveHelicopter(state, math.max(t, 0), dt)
 			placeCamera(state, math.max(t, 0), dt, cf:PointToWorldSpace(state.parts.centre))
 			driveScreen(state, math.max(t, 0))
+			state.drawn = true
 			driveBoarding(state, t, dt, cf)
 			pulseRedLights(state)
-			holdScreensDown(state)
+			--[[ Held off every frame, not only at the start: a menu opened over
+			     the cutscene (settings, the backpack) hands input back as it
+			     closes, which would have the gun live behind the camera. ]]
+			callController("InputController", "setEnabled", false)
 		end)
 		if not stepped then
 			warnOnce("frame", "the cutscene stopped on an error: " .. tostring(failure))
@@ -2206,15 +2599,25 @@ local function onYourSide(other: Player): boolean
 	return theirs == nil or theirs == player:GetAttribute(PA.VersusRole)
 end
 
-local function inRound(): boolean
-	return Attributes.get(Workspace, GA.RoundState, ROUND.Lobby) == ROUND.InProgress
-end
+--[[
+	Waits for a body standing on its own feet and for any screen over the round
+	(the round-start loadout picker, the pause menu) to close, then plays it on
+	this screen, with the local player boarding and every other survivor in
+	sight.
 
---[[ Waits for a body to stand on and for any screen over the round (the
-     round-start loadout picker, say) to close, then plays it for this screen
-     only, with the local player boarding and every other survivor in sight. ]]
-local function previewWhenReady()
+	Waiting out the pause menu matters twice over: a preview started under it
+	would find the pause already taken, and the menu's close would then release
+	it halfway through the flight (and it cannot open over a running cutscene:
+	see PauseController.open). `automatic` is the round-start preview, which
+	plays only for a player alone in the server, because only they can have the
+	round held still for it; in company it stands down, and only the replay key
+	plays one.
+]]
+local function previewWhenReady(automatic: boolean?)
 	if previewPending or run then
+		return
+	end
+	if automatic and not alone() then
 		return
 	end
 	previewPending = true
@@ -2223,10 +2626,29 @@ local function previewWhenReady()
 		while os.clock() < deadline do
 			local character = player.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart")
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 			if not inRound() then
 				break
 			end
-			if root and not Covering.anyOpen(true) then
+			--[[ Never for the infected side of Versus: its ghost is no survivor
+			     to put in a helicopter, and the spawn picker the preview would
+			     hold off the screen is how that side plays. The mode is asked
+			     first because the role outlives a match: the sides are kept for
+			     the next one, through any Classic round in between. ]]
+			if
+				Attributes.get(Workspace, GA.Mode, "") == GameModeConfig.Modes.Versus
+				and player:GetAttribute(PA.VersusRole) == Enums.Team.Infected
+			then
+				break
+			end
+			-- Somebody joined: nothing can be held still for them now.
+			if automatic and not alone() then
+				break
+			end
+			--[[ Not from a seat (a turret's, say): the move to the mast would
+			     drag the seat along with the body sat in it. ]]
+			local seated = humanoid ~= nil and humanoid.SeatPart ~= nil
+			if root and humanoid and not seated and not Covering.anyOpen(true) then
 				--[[ The whole team boards, wherever they are on the map: a stand-in
 				     starts no further than RunFromMax from the door, so a teammate
 				     across the map runs in from the edge of the shot. ]]
@@ -2254,6 +2676,15 @@ local function previewWhenReady()
 					local moved, foot = standNearMast(character, beacon)
 					if moved and foot then
 						prefer = flat(root.Position - foot)
+						--[[ The camera turned the way the body was, toward the mast,
+						     so that is the way the round resumes facing: play()
+						     keeps the camera's look for after, and the one it had
+						     before the move means nothing at the mast. ]]
+						local camera = Workspace.CurrentCamera
+						if camera then
+							local eye = camera.CFrame.Position
+							camera.CFrame = CFrame.lookAt(eye, eye - prefer)
+						end
 					else
 						warnOnce(
 							"mastRoom",
@@ -2285,7 +2716,8 @@ function CutsceneController:start()
 	local function onRoundState()
 		local now = inRound()
 		if now and not wasInRound then
-			task.delay(1.5, previewWhenReady)
+			-- On its own only for a player alone in the server: see previewWhenReady.
+			task.delay(1.5, previewWhenReady, true)
 		end
 		wasInRound = now
 	end
@@ -2293,7 +2725,7 @@ function CutsceneController:start()
 	onRoundState()
 	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
 		if not processed and input.KeyCode == DEBUG.PreviewReplayKey and inRound() then
-			previewWhenReady()
+			previewWhenReady(false)
 		end
 	end)
 end

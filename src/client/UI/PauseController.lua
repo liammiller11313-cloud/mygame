@@ -181,6 +181,20 @@ local function menuIsOpen(): boolean
 	return ok and open == true
 end
 
+--[[ Whether the escape cutscene has the screen. This menu does not open over
+     one: a preview holds the solo pause itself for the length of the flight,
+     and close() releases a pause unconditionally, so a menu opened and shut
+     halfway through would hand the horde back to a player who cannot move,
+     and close() would hand gameplay input back behind the camera too. ]]
+local function cutsceneRunning(): boolean
+	local cutscene = Registry.find("CutsceneController")
+	if not cutscene or typeof(cutscene.isRunning) ~= "function" then
+		return false
+	end
+	local ok, running = pcall(cutscene.isRunning, cutscene)
+	return ok and running == true
+end
+
 --[[
 	Whether the corner button is drawn.
 
@@ -570,7 +584,7 @@ function PauseController:setButtonVisible(value: boolean)
 end
 
 function PauseController:open()
-	if state.open then
+	if state.open or cutsceneRunning() then
 		return
 	end
 	state.open = true

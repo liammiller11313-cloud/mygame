@@ -2581,8 +2581,20 @@ local function update(deltaTime: number)
 
 	--[[ Every frame, because Roblox's TransparencyController writes the same
 	     property on the same parts and whoever writes last wins. Two or three
-	     parts on one model; the cost is noise next to the pose below. ]]
-	hideOwnWorldWeapon(not thirdPerson)
+	     parts on one model; the cost is noise next to the pose below.
+
+	     Except during a cutscene. The camera is out of the head, and
+	     CutsceneController owns this character's transparency and its torch
+	     for exactly as long as the cinematic flag is up: it shows your body
+	     with its gun while you wait to board and hides all of it while your
+	     stand-in runs. This runs after it (Camera + 3 against its Camera + 2),
+	     so writing here emptied the hands it had shown and left a medkit
+	     floating where the body it had hidden stood. It puts back what it
+	     touched before it lowers the flag, and this takes over again on the
+	     next frame. ]]
+	if not hiddenByCinematic then
+		hideOwnWorldWeapon(not thirdPerson)
+	end
 	applyHidden()
 
 	if not model or current.hidden then
