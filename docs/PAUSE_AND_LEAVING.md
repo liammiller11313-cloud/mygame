@@ -65,6 +65,17 @@ carries on around you while it does.
 the pause, and closing the menu releases one unconditionally — a menu opened and
 shut halfway through would hand the horde back to a player who cannot move.
 
+**Nor do settings, the generator panel or the vault.** Settings refuses while a
+cutscene runs however it is asked for — `O`, the pause menu's entry or the main
+menu's — and `O` refuses before it touches anything else, so it never shuts a
+pause menu that is holding the pause on its way. The generator panel and both of
+the vault's pages, the keypad and the document reader, refuse too. Each would
+draw over the shot, or sit open where nobody can see it once the cutscene has
+lifted the game's screens, holding the cursor and a gamepad's focus. Nothing is
+lost by the refusal: a generator panel the server deals mid-flight is dealt
+again by pressing interact afterwards, and a clue found just before the
+cutscene still counts, its page there to read again afterwards.
+
 **A quick open and close never leaves the round frozen.** The server still
 ignores a request *for* a pause that comes within 0.2 s of the same player's
 last one, so a client cannot stop and start the horde at frame rate. Releases

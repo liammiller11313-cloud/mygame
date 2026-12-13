@@ -297,8 +297,11 @@ local state = {
 	results = false,
 	suppressed = false,
 	--[[ A cutscene or an end-of-round card has the screen (setCinematic). Only
-	     Roblox's player list reads it: see setSuppressed. ]]
+	     Roblox's CoreGui reads it: see applyCoreGui. ]]
 	cinematic = false,
+	--[[ The emote menu is down for a cinematic and was on before it went:
+	     the one case applyCoreGui ever switches it back on. ]]
+	emotesHeld = false,
 	committed = false, -- the server has admitted this player to the round
 	--[[ Which page of the menu is up: "Root" is PLAY plus the nav row, "Modes"
 	     is the mode list. One field rather than a pile of booleans, so the menu
@@ -519,6 +522,69 @@ local function pushSuppression(value: boolean)
 	callController("HitmarkerController", "setVisible", not value)
 end
 
+--[[
+	Roblox's own CoreGui over this game's screens: the player list and the
+	emote menu. This is the one place in the game that writes either, and it
+	reads every reason afresh each time, so no two reasons can fight over one.
+	pcall'd because SetCoreGuiEnabled throws if the CoreGui is not up yet, and
+	a player list that stayed visible is not worth failing a menu open over.
+	GetService inline rather than as a file-level local: this file has run
+	short of Luau's 200 top-level locals before (audit.py counts them), and
+	GetService is a cached lookup.
+
+	THE PLAYER LIST goes away while any of three things has the screen:
+	  1. This menu (setSuppressed). The list draws in the top-right corner of
+	     the real screen, which is where the Dollars readout is, and it is not
+	     a small element: StatsService puts four columns in it — Level, Kills,
+	     Wipeouts, Dollars — so it reaches a long way in from the edge. Two
+	     things claiming that corner is not a layout that can be tuned; one of
+	     them has to go. This one, because the menu already answers what it
+	     would tell you: the lobby panel says how many survivors are here and
+	     the results screen names every one of them with their numbers, so the
+	     platform list on top of that is a second, worse copy. It comes
+	     straight back for the round, which is where it is actually read.
+	  2. A cutscene or an end-of-round card (setCinematic). It is CoreGui, so
+	     the escape lifting this game's own screens never reaches it, and it
+	     would sit over the letterbox for the whole flight.
+	  3. The cutscene's fade back up (CutsceneController:isFadingUp): the half
+	     second its last black takes to lift once it has handed back the
+	     screen and the cinematic switch. The list used to come back at once,
+	     over a screen still black. The cutscene starts that fade before it
+	     lets go of the switch, so setCinematic(false) already finds it here,
+	     and it says when the fade has gone (cutsceneFadeEnded).
+
+	THE EMOTE MENU (the "." wheel and its topbar entry) goes for the last two,
+	which it draws over just as the list does, and never for this menu. It
+	comes back exactly as it was: switched on again only if it was on when it
+	went, so anything else in the game that has turned emotes off keeps them
+	off. (A switch-off made while a cinematic holds them cannot be told from
+	this file's own, so anything that ever turns emotes off belongs here too.)
+	Chat is left alone: the team keeps talking through the escape.
+]]
+local function applyCoreGui()
+	local fading = false
+	local cutscene = Registry.find("CutsceneController")
+	if cutscene and typeof(cutscene.isFadingUp) == "function" then
+		local ok, value = pcall(cutscene.isFadingUp, cutscene)
+		fading = ok and value == true
+	end
+	local cinematic = state.cinematic or fading
+	local listDown = state.suppressed or cinematic
+	local starterGui = game:GetService("StarterGui")
+	pcall(starterGui.SetCoreGuiEnabled, starterGui, Enum.CoreGuiType.PlayerList, not listDown)
+	local emotes = Enum.CoreGuiType.EmotesMenu
+	if cinematic and not state.emotesHeld then
+		local ok, on = pcall(starterGui.GetCoreGuiEnabled, starterGui, emotes)
+		if ok and on == true then
+			-- Held only if the switch-off took; a later write tries again.
+			state.emotesHeld = pcall(starterGui.SetCoreGuiEnabled, starterGui, emotes, false)
+		end
+	elseif not cinematic and state.emotesHeld then
+		state.emotesHeld = false
+		pcall(starterGui.SetCoreGuiEnabled, starterGui, emotes, true)
+	end
+end
+
 local function setSuppressed(value: boolean)
 	if state.suppressed == value then
 		return
@@ -527,38 +593,8 @@ local function setSuppressed(value: boolean)
 
 	pushSuppression(value)
 
-	--[[
-		Roblox's own player list goes away while this screen is up.
-
-		It draws in the top-right corner of the real screen, which is where the
-		Dollars readout is, and it is not a small element: StatsService puts four
-		columns in it — Level, Kills, Wipeouts, Dollars — so it reaches a long way
-		in from the edge. Two things claiming that corner is not a layout that can
-		be tuned; one of them has to go.
-
-		This one, because the menu already answers what it would tell you. The
-		lobby panel says how many survivors are here and the results screen names
-		every one of them with their numbers, so the platform list on top of that
-		is a second, worse copy. It comes straight back for the round, which is
-		where it is actually read.
-
-		It also stays down while a cutscene or an end-of-round card has the
-		screen, its second reason (setCinematic): it is CoreGui, so the escape
-		lifting this game's own screens never reaches it, and it would sit over
-		the letterbox for the whole flight. This file stays its only writer, so
-		the two reasons can never fight over it.
-
-		pcall'd because SetCoreGuiEnabled throws if the CoreGui is not up yet, and
-		a player list that stayed visible is not worth failing a menu open over.
-	]]
-	--[[ GetService inline rather than as a file-level local, which is not a
-	     style choice: audit.py reports this file at 182 of Luau's 200
-	     top-level locals and one more require is a real cost. GetService is a
-	     cached lookup and this runs twice per menu open. ]]
-	local listDown = value or state.cinematic
-	pcall(function()
-		game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, not listDown)
-	end)
+	-- Roblox's own player list goes away while this screen is up: see applyCoreGui.
+	applyCoreGui()
 
 	state.blurTarget = if value then MENU.BLUR_SIZE else 0
 
@@ -1253,19 +1289,26 @@ function MainMenuController:setVoteOpen(value: boolean)
 end
 
 --[[ A cutscene or an end-of-round card has the screen: OverlayController's
-     cinematic switch, pushed here as it is to the HUD. Its one effect is the
-     player list's second reason to stay down (see setSuppressed); the list is
-     up only while neither this menu nor a cinematic has the screen. ]]
+     cinematic switch, pushed here as it is to the HUD. Its one effect is on
+     Roblox's CoreGui, which the escape lifting this game's own screens never
+     reaches: the player list's second reason to stay down, and the emote
+     menu's reason to go (see applyCoreGui). ]]
 function MainMenuController:setCinematic(value: boolean)
 	value = value == true
 	if state.cinematic == value then
 		return
 	end
 	state.cinematic = value
-	local listDown = value or state.suppressed
-	pcall(function()
-		game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, not listDown)
-	end)
+	applyCoreGui()
+end
+
+--[[ The cutscene's fade back up has gone: lifted all the way, or cut short
+     by a replay taking the screen from it. Said by CutsceneController, whose
+     isFadingUp is the list's third reason to stay down and can be the last
+     thing holding the emote menu; this only asks for them to be read again
+     (see applyCoreGui). ]]
+function MainMenuController:cutsceneFadeEnded()
+	applyCoreGui()
 end
 
 local function dismissResults(explicit: boolean?)

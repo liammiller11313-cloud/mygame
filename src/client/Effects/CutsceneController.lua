@@ -2594,7 +2594,12 @@ end
 
 local fadeUp: ScreenGui? = nil
 
---[[ Takes the fade back up off the screen, saying how black it still was. ]]
+--[[ Takes the fade back up off the screen, saying how black it still was.
+     However it went (run out, cut short by a replay taking the screen in
+     play(), or replaced by a newer fade), MainMenuController is told, since
+     it keeps Roblox's player list and emote menu down while a fade is up
+     (see isFadingUp). Told a beat later, on task.defer: a replay has taken
+     the cinematic switch by then, so the list never comes up between runs. ]]
 local function endFadeUp(): number
 	local gui = fadeUp
 	fadeUp = nil
@@ -2604,7 +2609,15 @@ local function endFadeUp(): number
 	local black = gui:FindFirstChild("Black")
 	local level = if black and black:IsA("Frame") then 1 - black.BackgroundTransparency else 0
 	gui:Destroy()
+	task.defer(callController, "MainMenuController", "cutsceneFadeEnded")
 	return level
+end
+
+--[[ Whether the fade back up is still on screen. MainMenuController, the one
+     writer of Roblox's player list and emote menu, reads it: both are CoreGui,
+     drawn over this black too, and stay down until it has gone. ]]
+function CutsceneController:isFadingUp(): boolean
+	return fadeUp ~= nil
 end
 
 --[[ Lifts whatever black was on screen as the cutscene let go (all of it at
@@ -2637,13 +2650,15 @@ local function fadeBackUp(from: number)
 	gui.Parent = playerGui
 	fadeUp = gui
 	local seconds = FADE_UP_SECONDS * (1 - from)
-	local info = TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-	TweenService:Create(black, info, { BackgroundTransparency = 1 }):Play()
+	--[[ Its end is booked before its tween starts, so nothing can leave it up:
+	     Roblox's player list and emote menu wait for it (isFadingUp). ]]
 	task.delay(seconds, function()
 		if fadeUp == gui then
 			endFadeUp()
 		end
 	end)
+	local info = TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+	TweenService:Create(black, info, { BackgroundTransparency = 1 }):Play()
 end
 
 -- ── giving everything back ──────────────────────────────────────────────────
@@ -2717,6 +2732,9 @@ local function restore(state)
 	end
 
 	pcall(returnScreens, state)
+	--[[ Before the cinematic switch lets go (below): MainMenuController reads
+	     isFadingUp as setCinematic(false) reaches it, so Roblox's player list
+	     and emote menu stay down until this black has lifted. ]]
 	pcall(fadeBackUp, from)
 
 	--[[ The torch and the outlines come back through this too (see play), and
