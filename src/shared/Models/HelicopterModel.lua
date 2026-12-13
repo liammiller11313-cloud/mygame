@@ -1,6 +1,6 @@
 --!strict
 --[[
-	HelicopterModel — the Campaign rescue helicopter, as built when nobody has
+	HelicopterModel — the Campaign escape helicopter, as built when nobody has
 	supplied one.
 
 	A utility helicopter in olive drab with an amber stripe: a hollow cabin with

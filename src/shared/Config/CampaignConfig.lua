@@ -61,7 +61,6 @@ CampaignConfig.Models = table.freeze({
 	Category = "Objectives",
 	LightTower = "Light Tower",
 	Helicopter = "Helicopter",
-	Survivor = "Survivor", -- phase 2
 
 	-- Placed in the map by its author; found inside the live map only.
 	FinaleBeacon = "Finale Beacon",
@@ -350,7 +349,7 @@ CampaignConfig.Landing = table.freeze({
 
 CampaignConfig.Cutscene = table.freeze({
 	Enabled = true, -- false: Victory 1 s after the finale, no flight
-	Duration = 24,
+	Duration = 30,
 	ServerGrace = 1,
 	ClientPad = 3, -- the client gives up this long after Duration whatever happens
 	Watchdog = 10, -- RoundService ends the round this long after Duration regardless
@@ -362,15 +361,38 @@ CampaignConfig.Cutscene = table.freeze({
 	SeatOffset = 3,
 	Dip = 0.6,
 	Shots = table.freeze({
-		table.freeze({ name = "Inbound", from = 0.6, to = 5.0 }),
-		table.freeze({ name = "Spotted", from = 5.0, to = 9.0 }),
-		table.freeze({ name = "Touchdown", from = 9.0, to = 13.0 }),
-		table.freeze({ name = "Boarding", from = 13.0, to = 17.5 }),
-		table.freeze({ name = "DustOff", from = 17.5, to = 22.5 }),
-		table.freeze({ name = "Fade", from = 22.5, to = 24.0 }),
+		table.freeze({ name = "Beacon", from = 0.6, to = 4.4 }),
+		table.freeze({ name = "Sighting", from = 4.4, to = 7.6 }),
+		table.freeze({ name = "Inbound", from = 7.6, to = 11.6 }),
+		table.freeze({ name = "Spotted", from = 11.6, to = 15.2 }),
+		table.freeze({ name = "Touchdown", from = 15.2, to = 19.0 }),
+		table.freeze({ name = "Boarding", from = 19.0, to = 23.4 }),
+		table.freeze({ name = "DustOff", from = 23.4, to = 28.4 }),
+		table.freeze({ name = "Fade", from = 28.4, to = 30.0 }),
 	}),
-	ApproachDistance = 420,
-	ApproachHeight = 120,
+	--[[ The opening. Beacon climbs the radio mast from BeaconStandOff studs out
+	     at its foot to BeaconStandIn beside its top light, BeaconOffset to one
+	     side so the light sits off-centre, the lens narrowing to BeaconFov. In
+	     Sighting the lens swings off the light onto the helicopter over
+	     SightingPan seconds and closes to SightingFov over SightingZoom, while
+	     the helicopter, cruising at CruiseSpeed, banks SightingBank degrees
+	     through a SightingTurn-degree turn that ends where the approach starts. ]]
+	BeaconStandOff = 18,
+	BeaconStandIn = 14,
+	BeaconOffset = 2,
+	BeaconFov = 42,
+	SightingFov = 16,
+	SightingPan = 1.4,
+	SightingZoom = 2.0,
+	CruiseSpeed = 110, -- studs a second
+	SightingTurn = 75, -- degrees
+	SightingBank = 22, -- degrees
+	-- A map with no Finale Beacon gets a stand-in mast in the preview, this
+	-- tall and this far from the landing zone.
+	StandInMastHeight = 70,
+	StandInMastDistance = 34,
+	ApproachDistance = 240, -- near enough to read through a foggy night
+	ApproachHeight = 85,
 	HoverHeight = 26,
 	LiftHeight = 40,
 	FlyOutDistance = 900,
@@ -401,7 +423,7 @@ CampaignConfig.Cutscene = table.freeze({
 	     away, and turned onto the team for Spotted and Touchdown. SearchFind is
 	     how long the turn takes either way; by SearchRelease it is back. ]]
 	SearchFind = 0.8,
-	SearchRelease = 13.2,
+	SearchRelease = 19.2, -- just after the Boarding shot starts
 	AntiCollisionPeriod = 1.0,
 	AntiCollisionOn = 0.15,
 	Fov = 60,
@@ -414,8 +436,8 @@ CampaignConfig.Cutscene = table.freeze({
 	     the sill, steps to a seat and sits, then rides out with the helicopter.
 	     BoardStart is when the first reaches the door; the rest follow
 	     BoardMaxInterval apart, all of them within BoardSpread, so the last is
-	     at the door by 16.1 and sat well before the dust-off at 17.5. ]]
-	BoardStart = 13.9,
+	     at the door by 22.1 and sat well before the dust-off at 23.4. ]]
+	BoardStart = 19.9,
 	BoardSpread = 2.2,
 	BoardMaxInterval = 0.45,
 	BoardFade = 0.35, -- a boarder with no stand-in fades out over this instead
@@ -427,6 +449,7 @@ CampaignConfig.Cutscene = table.freeze({
 	StepSpeed = 7, -- studs a second, inside the cabin
 	SitSeconds = 0.35,
 	LateSeat = 1.5, -- a character arriving later than this is seated but not faded
+	PilotSighting = "I SEE YOUR SIGNAL — INBOUND!",
 	PilotSpotted = "THERE YOU ARE — COMING DOWN!",
 	PilotBoarding = "EVERYBODY IN!",
 	PilotDustOff = "HOLD ON TO SOMETHING.",
@@ -445,11 +468,6 @@ CampaignConfig.Join = table.freeze({
 CampaignConfig.Hud = table.freeze({
 	Refresh = 0.25,
 	StampSeconds = 1.6,
-})
-
--- Phase 2. Present so the rescue build flips one switch; see build_list §14.
-CampaignConfig.Rescue = table.freeze({
-	Enabled = false,
 })
 
 CampaignConfig.Copy = table.freeze({
@@ -484,7 +502,7 @@ CampaignConfig.Copy = table.freeze({
 	VictorySay = "Chopper's away. We made it.",
 
 	ResultTitle = "YOU MADE IT OUT",
-	PosterRescued = "RESCUED",
+	PosterEscaped = "ESCAPED",
 	PosterVerdictWin = "LIGHT TOWERS %d/%d. THE CHOPPER GOT YOU OUT.",
 	PosterVerdictLoss = "THE DARK TOOK YOU ON WAVE %d. LIGHT TOWERS %d/%d.",
 	PosterVerdictFinale = "THE DARK TOOK YOU AT THE MAST. LIGHT TOWERS %d/%d.",

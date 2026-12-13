@@ -1,7 +1,7 @@
 --[[
 	BuildHelicopter — paste into the Roblox Studio COMMAND BAR and press Enter.
 
-	Builds the game's default rescue helicopter (src/shared/Models/
+	Builds the game's default escape helicopter (src/shared/Models/
 	HelicopterModel.lua) into the Workspace, standing on the ground about 45
 	studs in front of your camera with its open door turned toward you. It is
 	selected when it appears, so F frames it.
@@ -18,7 +18,7 @@
 	                  points across the tail
 	    Searchlight   the lens under the nose, with the SpotLight inside it
 	    Door          the invisible plate outside the open door
-	    Cabin         the invisible box the rescued ride in
+	    Cabin         the invisible box the team rides in
 	The nose must point down the model's -Z (its front), as this one does.
 
 	Set LIT = true below and run it again to see the searchlight on and the

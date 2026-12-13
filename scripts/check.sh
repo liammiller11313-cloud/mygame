@@ -134,7 +134,7 @@ if command -v python3 >/dev/null 2>&1 && [ -f scripts/economy.py ]; then
   echo "economy pacing within target"
 fi
 
-# The rescue cutscene is twenty-four seconds of flight and camera worked out from
+# The escape cutscene is thirty seconds of flight and camera worked out from
 # a handful of numbers in CampaignConfig.Cutscene, and any one of them can spoil
 # a shot without an error: a hover set too high leaves an empty frame while the
 # helicopter is above it, a boarding window too late has somebody still climbing

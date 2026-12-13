@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-cutscene_previz: the rescue cutscene, checked and storyboarded from the same
+cutscene_previz: the escape cutscene, checked and storyboarded from the same
 numbers the game plays.
 
     python3 scripts/cutscene_previz.py
@@ -9,8 +9,9 @@ numbers the game plays.
         in frame, everybody sat down before the dust-off. Needs only Python 3.
 
     python3 scripts/cutscene_previz.py --render storyboard.png
-        also draws a storyboard of the key moments (needs numpy and pillow),
-        with two survivors boarding and a lit light tower beside them for scale.
+        also draws a storyboard of the key moments (needs numpy and pillow):
+        a radio mast with its red lights, a four-player team boarding, and a lit
+        light tower beside them for scale.
 
 It ports src/client/Effects/CutsceneTimeline.lua function for function, and the
 stand-ins' run, hop, step and sit from CutsceneController.lua, and reads
@@ -220,6 +221,33 @@ def dust_off_run(fr, t):
     return lerp(lift_point(fr), goal, e)
 
 
+def cruise(fr, t):
+    """Before the approach: a straight cruise, then a banking turn toward the
+    signal that ends where the approach starts, heading down it."""
+    sa, sb = SHOT["Sighting"]
+    angle = math.radians(CUT["SightingTurn"])
+    radius = CUT["CruiseSpeed"] * (sb - sa) / angle
+    finish = start_point(fr)
+    _, ahead = approach(fr, 0)
+    inward = mul(cross(fr["inbound"], UP), -1)
+    inward = sub(inward, mul(ahead, dot(inward, ahead)))
+    inward = unit(inward) if length(inward) > 1e-4 else cross(ahead, UP)
+    u = along(t, sa, sb)
+    phi = angle * (1 - u)
+    heading = sub(mul(ahead, math.cos(phi)), mul(inward, math.sin(phi)))
+    position = sub(add(finish, mul(inward, radius)), mul(add(mul(inward, math.cos(phi)), mul(ahead, math.sin(phi))), radius))
+    if t < sa:
+        position = sub(position, mul(heading, CUT["CruiseSpeed"] * (sa - t)))
+    right = cross(heading, UP)
+    roll = (-1 if dot(inward, right) > 0 else 1) * CUT["SightingBank"] * math.sin(math.pi * u)
+    return position, heading, roll
+
+
+def sighting_point(fr):
+    side = cross(fr["beaconView"], UP)
+    return add(add(add(fr["beacon"], mul(fr["beaconView"], CUT["BeaconStandIn"])), mul(side, CUT["BeaconOffset"])), [0, 0.5, 0])
+
+
 def helicopter(t, fr):
     ia, ib = SHOT["Inbound"]
     sa, sb = SHOT["Spotted"]
@@ -227,8 +255,8 @@ def helicopter(t, fr):
     ba, bb = SHOT["Boarding"]
     da, db = SHOT["DustOff"]
     if t < ia:
-        position, travel = approach(fr, 0)
-        return body(position, travel, -CUT["CruiseNoseDown"], 0)
+        position, heading, roll = cruise(fr, t)
+        return body(position, heading, -CUT["CruiseNoseDown"], roll)
     if t < ib:
         u = along(t, ia, ib)
         position, travel = approach(fr, u)
@@ -268,7 +296,7 @@ def helicopter(t, fr):
 
 def searchlight(t):
     sa, _ = SHOT["Spotted"]
-    if t < SHOT["Inbound"][0]:
+    if t < CUT["Dip"]:
         return False, 0.0, 0.0
     find = smooth(along(t, sa, sa + CUT["SearchFind"]))
     release = 1 - smooth(along(t, CUT["SearchRelease"] - CUT["SearchFind"], CUT["SearchRelease"]))
@@ -283,38 +311,60 @@ def door_ground(fr):
 
 
 def camera(t, fr, reduced, heli):
+    """(position, look, fov, tracks, moves), as CutsceneTimeline.camera."""
     name = shot_at(t)
     right = cross(fr["facing"], UP)
     fov = CUT["Fov"]
-    if name in ("Dip", "Inbound"):
+    if name in ("Dip", "Beacon"):
+        a, b = SHOT["Beacon"]
+        u = 0.55 if reduced else ease_in_out(along(t, a, b))
+        height = fr["beacon"][1] - fr["beaconFoot"][1]
+        out = CUT["BeaconStandOff"] + (CUT["BeaconStandIn"] - CUT["BeaconStandOff"]) * u
+        side = cross(fr["beaconView"], UP)
+        position = add(add(add(fr["beaconFoot"], mul(fr["beaconView"], out)), mul(side, CUT["BeaconOffset"])),
+                       [0, 4 + (height + 0.5 - 4) * u, 0])
+        return position, fr["beacon"], fov + (CUT["BeaconFov"] - fov) * u, False, not reduced
+    if name == "Sighting":
+        a, b = SHOT["Sighting"]
+        position = sighting_point(fr)
+        if reduced:
+            far, _, _ = cruise(fr, (a + b) / 2)
+            return position, far, CUT["SightingFov"] + 8, False, False
+        to_light = unit(sub(fr["beacon"], position))
+        to_heli = sub(heli, position)
+        swing = smooth(along(t, a, a + CUT["SightingPan"]))
+        direction = turn_direction(to_light, unit(to_heli), swing) if length(to_heli) > 1e-3 else to_light
+        zoom = smooth(along(t, a, a + CUT["SightingZoom"]))
+        return position, add(position, mul(direction, 100)), CUT["BeaconFov"] + (CUT["SightingFov"] - CUT["BeaconFov"]) * zoom, True, False
+    if name == "Inbound":
         side = cross(fr["inbound"], UP)
         position = add(add(sub(fr["lz"], mul(fr["inbound"], 20)), mul(side, -30)), mul(UP, 4))
         if reduced:
-            return position, lerp(start_point(fr), hover_point(fr), 0.5), fov, False
-        return position, heli, fov, True
+            return position, lerp(start_point(fr), hover_point(fr), 0.5), fov, False, False
+        return position, heli, fov, True, False
     if name == "Spotted":
         position = add(add(fr["board"], mul(flat(sub(fr["board"], fr["lz"])), 6)), mul(UP, 2.5))
         if reduced:
-            return position, hover_point(fr), fov, False
-        return position, heli, fov, True
+            return position, hover_point(fr), fov, False, False
+        return position, heli, fov, True, False
     if name == "Touchdown":
         if reduced:
             position = add(add(add(fr["lz"], mul(fr["facing"], 50)), mul(right, 26)), mul(UP, 10))
-            return position, add(fr["lz"], mul(UP, 18)), fov, False
+            return position, add(fr["lz"], mul(UP, 18)), fov, False, False
         position = add(add(add(fr["lz"], mul(fr["facing"], 34)), mul(right, 18)), mul(UP, 8))
-        return position, lerp(heli, add(fr["lz"], mul(UP, 6)), 0.3), fov, True
+        return position, lerp(heli, add(fr["lz"], mul(UP, 6)), 0.3), fov, True, False
     if name == "Boarding":
         door = door_ground(fr)
         position = add(add(add(door, mul(right, -13)), mul(fr["facing"], -9)), mul(UP, 4.5))
         look = add(add(add(door, mul(right, 0.5)), fr["facing"]), mul(UP, 4.6))
-        return position, look, fov, False
+        return position, look, fov, False, False
     out_right = cross(fr["outbound"], UP)
     position = add(add(sub(fr["lz"], mul(fr["outbound"], 48)), mul(out_right, -24)), mul(UP, 5))
     if reduced:
-        return position, add(add(fr["lz"], mul(fr["outbound"], 120)), mul(UP, 60)), fov, False
+        return position, add(add(fr["lz"], mul(fr["outbound"], 120)), mul(UP, 60)), fov, False, False
     a, b = SHOT["DustOff"]
     zoom = smooth(along(t, a + CUT["LiftSeconds"], b))
-    return position, heli, fov + (CUT["FovFar"] - fov) * zoom, True
+    return position, heli, fov + (CUT["FovFar"] - fov) * zoom, True, False
 
 
 def run_plan(distance, at_time):
@@ -441,12 +491,26 @@ def example_frame(door_rest):
         "board": board,
     }
     fr["door"] = parked(fr) * door_rest
+    # The radio mast: where the preview's stand-in goes, behind the landing
+    # zone from the team, its top light the signal.
+    away = mul(flat(sub(fr["board"], fr["lz"])), -1)
+    foot = add(fr["lz"], mul(away, CUT["StandInMastDistance"]))
+    fr["beacon"] = add(foot, [0, CUT["StandInMastHeight"] + 0.9, 0])
+    fr["beaconFoot"] = foot
+    sa, sb = SHOT["Sighting"]
+    far = helicopter((sa + sb) / 2, fr).p
+    fr["beaconView"] = flat(sub(fr["beacon"], far))
     return fr
 
 
 def team_starts(fr):
-    """A teammate a few studs off to one side, then you: you board last."""
-    return [add(fr["board"], [-3.5, 0.0, 1.5]), list(fr["board"])]
+    """A full team: three teammates spread round you, then you; you board last."""
+    return [
+        add(fr["board"], [-3.5, 0.0, 1.5]),
+        add(fr["board"], [4.0, 0.0, 3.0]),
+        add(fr["board"], [-1.0, 0.0, 7.5]),
+        list(fr["board"]),
+    ]
 
 
 # ── checks ──────────────────────────────────────────────────────────────────
@@ -530,22 +594,25 @@ def check(fr, centre, plans):
             for t in samples:
                 cf = helicopter(t, fr)
                 heli = cf * centre
-                pos, look, fov, _ = camera(t, fr, reduced, heli)
+                pos, look, fov, _, _ = camera(t, fr, reduced, heli)
                 if pos[1] < fr["lz"][1] + 1.5:
                     problems.append("%s camera underground at t=%.2f" % (name, t))
                 if name == "Boarding":
                     continue
-                if in_frame(pos, look, fov, heli):
+                subject, what = heli, "helicopter"
+                if name == "Beacon" or (name == "Sighting" and t < a + CUT["SightingPan"] * 0.5 and not reduced):
+                    subject, what = fr["beacon"], "mast's light"
+                if in_frame(pos, look, fov, subject):
                     shown += 1
                 elif not reduced:
-                    xy = on_screen(pos, look, fov, heli)
+                    xy = on_screen(pos, look, fov, subject)
                     problems.append(
-                        "%s: the helicopter is out of frame at t=%.2f (%s)"
-                        % (name, t, "behind the camera" if xy is None else "at %.2f, %.2f" % xy)
+                        "%s: the %s is out of frame at t=%.2f (%s)"
+                        % (name, what, t, "behind the camera" if xy is None else "at %.2f, %.2f" % xy)
                     )
             if reduced and name != "Boarding" and shown < len(samples) // 2:
                 problems.append(
-                    "%s (Reduce Motion): the helicopter is in frame for only %d of %d samples"
+                    "%s (Reduce Motion): the subject is in frame for only %d of %d samples"
                     % (name, shown, len(samples))
                 )
 
@@ -561,7 +628,7 @@ def check(fr, centre, plans):
             root, _, fade = stand_in_at(plan, t, cf)
             if fade >= 1:
                 continue
-            pos, look, fov, _ = camera(t, fr, False, cf * centre)
+            pos, look, fov, _, _ = camera(t, fr, False, cf * centre)
             for point, what in ((root.p, "body"), (add(root.p, [0, 1.8, 0]), "head")):
                 if not in_frame(pos, look, fov, point):
                     xy = on_screen(pos, look, fov, point)
@@ -615,6 +682,33 @@ def figure(kit, root, pose, colour, fade):
         )
 
 
+RED = (255, 34, 24)
+
+
+def mast(kit, fr):
+    """The stand-in radio mast the preview puts up (CutsceneController's
+    buildStandInMast): orange and white bands, a hut, red lights up it."""
+    foot = fr["beaconFoot"]
+    height = fr["beacon"][1] - foot[1] - 0.9
+    bands = max(int(height // 10), 1)
+    tall = height / bands
+    away = mul(flat(sub(fr["board"], fr["lz"])), -1)
+    for band in range(bands):
+        kit.parts.append(dict(name="Mast", size=(1.4, tall, 1.4), cf=at(foot[0], foot[1] + tall * (band + 0.5), foot[2]),
+                              color=(214, 74, 40) if band % 2 == 0 else (226, 226, 222), material="Metal",
+                              shape="Block", group=""))
+    hut = add(add(foot, [0, 2.5, 0]), mul(away, -4))
+    kit.parts.append(dict(name="Hut", size=(6, 5, 5), cf=at(*hut), color=(226, 226, 222), material="Concrete",
+                          shape="Block", group=""))
+    kit.lights["redbeacon"] = {"cls": "PointLight", "props": {"Color": RED, "Range": 40, "Brightness": 6}}
+    for fraction, size in ((0.5, 1.4), (0.75, 1.4)):
+        spot = add(add(foot, [0, height * fraction, 0]), mul(away, 0.9))
+        kit.parts.append(dict(name="Red Beacon Light", size=(size, size, size), cf=at(*spot), color=RED,
+                              material="Neon", shape="Ball", group="", lights=["redbeacon"]))
+    kit.parts.append(dict(name="Red Beacon Light", size=(1.8, 1.8, 1.8), cf=at(*fr["beacon"]), color=RED,
+                          material="Neon", shape="Ball", group="", lights=["redbeacon"]))
+
+
 def storyboard(path, fr, heli_kit, tower_kit, plans, centre):
     from modelkit import render_frames
 
@@ -625,7 +719,7 @@ def storyboard(path, fr, heli_kit, tower_kit, plans, centre):
     lens_rest = rows["Searchlight"]["cf"]
     lens_on_housing = inverse(housing_rest) * lens_rest
     tower_at = at(fr["board"][0] - 22, 0, fr["board"][2] - 4) * ang(0, 160, 0)
-    colours = [(60, 110, 170), (214, 128, 40)]
+    colours = [(60, 110, 170), (70, 150, 80), (140, 80, 170), (214, 128, 40)]
 
     def scene_kit(t):
         cf = helicopter(t, fr)
@@ -666,29 +760,30 @@ def storyboard(path, fr, heli_kit, tower_kit, plans, centre):
             copy = dict(row)
             copy["cf"] = tower_at * row["cf"]
             kit.parts.append(copy)
+        mast(kit, fr)
         for plan, colour in zip(plans, colours):
             root, pose, fade = stand_in_at(plan, t, cf)
             figure(kit, root, pose, colour, fade)
         return kit, cf
 
     moments = [
-        (3.4, "INBOUND  -  banking in, light on"),
-        (4.7, "INBOUND  -  the flare"),
-        (6.0, "SPOTTED  -  the searchlight hunts"),
-        (7.6, "SPOTTED  -  it finds you"),
-        (10.4, "TOUCHDOWN  -  setting down"),
-        (12.7, "TOUCHDOWN  -  run for it"),
-        (13.7, "BOARDING  -  to the door"),
-        (14.5, "BOARDING  -  climbing in"),
-        (16.9, "BOARDING  -  everybody in"),
-        (18.6, "DUST OFF  -  lifting away"),
-        (20.0, "DUST OFF  -  nose over"),
-        (21.4, "DUST OFF  -  into the dark"),
+        (1.3, "BEACON  -  up the radio mast"),
+        (3.9, "BEACON  -  the red lights"),
+        (5.6, "SIGHTING  -  far out over the map"),
+        (7.3, "SIGHTING  -  it sees the signal"),
+        (9.2, "INBOUND  -  banking in"),
+        (11.2, "INBOUND  -  the flare"),
+        (13.6, "SPOTTED  -  it finds you"),
+        (16.6, "TOUCHDOWN  -  setting down"),
+        (19.5, "BOARDING  -  run for it"),
+        (20.8, "BOARDING  -  climbing in"),
+        (22.9, "BOARDING  -  the whole team in"),
+        (25.0, "DUST OFF  -  lifting away"),
     ]
     frames = []
     for t, label in moments:
         kit, cf = scene_kit(t)
-        pos, look, fov, _ = camera(t, fr, False, cf * centre)
+        pos, look, fov, _, _ = camera(t, fr, False, cf * centre)
         frames.append((kit, True, tuple(pos), tuple(look), fov, "%.1fs  %s" % (t, label)))
     # Fine asphalt round the landing zone, coarse out to where the fog takes it.
     ground = [

@@ -1,7 +1,7 @@
 --!strict
 --[[
 	CutsceneTimeline — where the helicopter is, and where the camera looks, at
-	any moment of the rescue cutscene.
+	any moment of the escape cutscene.
 
 	Pure: Vector3 and CFrame arithmetic on a Frame and a time, and nothing
 	else. No instance is read and nothing is written, so CutsceneController
@@ -9,28 +9,36 @@
 	check every shot without Roblox.
 
 	── THE FRAME ───────────────────────────────────────────────────────────────
-	Everything is placed relative to the landing zone, so the same 24 seconds
-	play on any map from any direction:
+	Everything is placed relative to the landing zone and the radio mast, so
+	the same thirty seconds play on any map from any direction:
 
-	  lz        the point on the ground the helicopter sets down on
-	  facing    the nose's direction once it has landed (horizontal, unit).
-	            The open door is on the LEFT, so `facing` is chosen to put the
-	            door toward the people boarding
-	  inbound   where it comes from: the approach starts out along +inbound
-	  outbound  where it leaves along
-	  hover     skid height above lz when "landed" (0 = skids on the ground;
-	            a little more where the ground under it is not flat)
-	  board     the centre of the people boarding
-	  door      where the open door is once it has landed
+	  lz          the point on the ground the helicopter sets down on
+	  facing      the nose's direction once it has landed (horizontal, unit).
+	              The open door is on the LEFT, so `facing` is chosen to put
+	              the door toward the people boarding
+	  inbound     where it comes from: the approach starts out along +inbound
+	  outbound    where it leaves along
+	  hover       skid height above lz when "landed" (0 = skids on the ground;
+	              a little more where the ground under it is not flat)
+	  board       the centre of the people boarding
+	  door        where the open door is once it has landed
+	  beacon      the radio mast's top red light: the signal it comes for
+	  beaconFoot  the ground straight below that light
+	  beaconView  which way the camera stands off the mast (horizontal, unit):
+	              away from where the helicopter turns toward it, so the light
+	              and the helicopter line up in one shot
 
 	── THE SHOTS (CampaignConfig.Cutscene.Shots) ───────────────────────────────
 	  Dip        0.0–0.6   black, then back
-	  Inbound    0.6–5.0   it comes in low over the rooftops, banking, and flares
-	  Spotted    5.0–9.0   it hovers, turns to the team, the searchlight finds them
-	  Touchdown  9.0–13.0  it sets down and turns its door to them
-	  Boarding   13.0–17.5 everybody climbs in
-	  DustOff    17.5–22.5 it lifts, noses over and goes, faster and faster
-	  Fade       22.5–24.0 black
+	  Beacon     0.6–4.4   the camera climbs the mast to its blazing red lights
+	  Sighting   4.4–7.6   over the top light it finds the helicopter far out,
+	                       banking round toward the signal
+	  Inbound    7.6–11.6  it comes in low over the rooftops, banking, and flares
+	  Spotted    11.6–15.2 it hovers, turns to the team, the searchlight finds them
+	  Touchdown  15.2–19.0 it sets down and turns its door to them
+	  Boarding   19.0–23.4 the team climbs in
+	  DustOff    23.4–28.4 it lifts, noses over and goes, faster and faster
+	  Fade       28.4–30.0 black
 
 	The helicopter's pivot is on the ground under its rotor with the nose down
 	-Z, so every CFrame here is a position and a nose direction, then pitch
@@ -53,6 +61,9 @@ export type Frame = {
 	hover: number,
 	board: Vector3,
 	door: Vector3,
+	beacon: Vector3,
+	beaconFoot: Vector3,
+	beaconView: Vector3,
 }
 
 local CutsceneTimeline = {}
@@ -109,6 +120,21 @@ local function body(position: Vector3, forward: Vector3, pitch: number, roll: nu
 	return CFrame.lookAt(position, position + flat(forward))
 		* CFrame.Angles(math.rad(pitch), 0, 0)
 		* CFrame.Angles(0, 0, math.rad(roll))
+end
+
+--[[ Part of the way from one direction to another, along the arc between. ]]
+local function turnDirection(from: Vector3, to: Vector3, alpha: number): Vector3
+	local cosine = math.clamp(from:Dot(to), -1, 1)
+	local angle = math.acos(cosine)
+	if angle < 1e-3 then
+		return to
+	end
+	local sine = math.sin(angle)
+	if sine < 1e-3 then
+		local mixed = from:Lerp(to, alpha)
+		return if mixed.Magnitude > 1e-3 then mixed.Unit else from
+	end
+	return (from * math.sin((1 - alpha) * angle) + to * math.sin(alpha * angle)) / sine
 end
 
 -- ── the shots ───────────────────────────────────────────────────────────────
@@ -177,6 +203,42 @@ local function dustOffRun(frame: Frame, t: number): Vector3
 	return liftPoint(frame):Lerp(goal, e)
 end
 
+--[[ Before the approach: cruising across the far side of the map, then a long
+     banking turn toward the signal that ends exactly where the approach
+     starts, already heading down it. The turn goes the way the approach goes
+     on turning, so the two read as one sweep. Returns the position, the
+     heading, and the roll in degrees. ]]
+local function cruise(frame: Frame, t: number): (Vector3, Vector3, number)
+	local sighting = SHOT.Sighting
+	local angle = math.rad(CUT.SightingTurn)
+	local radius = CUT.CruiseSpeed * (sighting.to - sighting.from) / angle
+	local finish = startPoint(frame)
+	local _, ahead = approach(frame, 0)
+	local inward = -frame.inbound:Cross(UP)
+	inward -= ahead * inward:Dot(ahead)
+	inward = if inward.Magnitude > 1e-4 then inward.Unit else ahead:Cross(UP)
+	local u = along(t, sighting.from, sighting.to)
+	local phi = angle * (1 - u)
+	local heading = ahead * math.cos(phi) - inward * math.sin(phi)
+	local position = finish + inward * radius - (inward * math.cos(phi) + ahead * math.sin(phi)) * radius
+	if t < sighting.from then
+		position -= heading * (CUT.CruiseSpeed * (sighting.from - t))
+	end
+	-- Banked into the turn: level before it, and level again as it lines up.
+	local right = heading:Cross(UP)
+	local roll = (if inward:Dot(right) > 0 then -1 else 1) * CUT.SightingBank * math.sin(math.pi * u)
+	return position, heading, roll
+end
+
+--[[ Where the camera hangs for the sighting: beside the mast's top light, on
+     the side away from the helicopter, a little off the line through it. ]]
+local function sightingPoint(frame: Frame): Vector3
+	return frame.beacon
+		+ frame.beaconView * CUT.BeaconStandIn
+		+ frame.beaconView:Cross(UP) * CUT.BeaconOffset
+		+ UP * 0.5
+end
+
 --[[ The helicopter's pivot CFrame at time t. ]]
 function CutsceneTimeline.helicopter(t: number, frame: Frame): CFrame
 	local inbound = SHOT.Inbound
@@ -186,8 +248,8 @@ function CutsceneTimeline.helicopter(t: number, frame: Frame): CFrame
 	local dustOff = SHOT.DustOff
 
 	if t < inbound.from then
-		local position, travel = approach(frame, 0)
-		return body(position, travel, -CUT.CruiseNoseDown, 0)
+		local position, heading, roll = cruise(frame, t)
+		return body(position, heading, -CUT.CruiseNoseDown, roll)
 	end
 
 	if t < inbound.to then
@@ -250,12 +312,12 @@ end
      and the yaw in degrees it hunts by either side of them, wide at first and
      narrowing to nothing by SweepHold, when it has found them and holds.
 
-     On from the first shot, so the approach reads as a light in the sky and
-     the departure as one going away into the dark. On the team from Spotted
-     until SearchRelease, when they are running to it. ]]
+     On from the first frame, so the far helicopter reads as a light in the sky
+     and the departing one as a light going away into the dark. On the team
+     from Spotted until SearchRelease, when they are running to it. ]]
 function CutsceneTimeline.searchlight(t: number): (boolean, number, number)
 	local spotted = SHOT.Spotted
-	if t < SHOT.Inbound.from then
+	if t < CUT.Dip then
 		return false, 0, 0
 	end
 	local find = smooth(along(t, spotted.from, spotted.from + CUT.SearchFind))
@@ -277,8 +339,10 @@ end
 -- ── the camera ──────────────────────────────────────────────────────────────
 
 --[[ The camera for time t: where it stands, what it looks at, its field of
-     view, and whether it TRACKS (its look target moves and is worth smoothing)
-     or is a fixed framing. `heli` is the helicopter's position this frame.
+     view, whether it TRACKS (its look target moves and is worth smoothing),
+     and whether it MOVES (where it stands changes through the shot, so it is
+     put fresh every frame rather than once). `heli` is the helicopter's
+     position this frame.
 
      Under Reduce Motion every shot is a fixed framing: the helicopter still
      flies through it, but nothing about the camera moves. ]]
@@ -287,41 +351,79 @@ function CutsceneTimeline.camera(
 	frame: Frame,
 	reduced: boolean,
 	heli: Vector3
-): (Vector3, Vector3, number, boolean)
+): (Vector3, Vector3, number, boolean, boolean)
 	local name = CutsceneTimeline.shotAt(t)
 	local right = frame.facing:Cross(UP)
 	local fov = CUT.Fov
 
-	if name == "Dip" or name == "Inbound" then
+	if name == "Dip" or name == "Beacon" then
+		--[[ The climb: from low beside the mast's foot up to its top light,
+		     closing in as it rises and narrowing the lens, looking up at the
+		     light the whole way. ]]
+		local u = if reduced then 0.55 else easeInOut(along(t, SHOT.Beacon.from, SHOT.Beacon.to))
+		local height = frame.beacon.Y - frame.beaconFoot.Y
+		local out = CUT.BeaconStandOff + (CUT.BeaconStandIn - CUT.BeaconStandOff) * u
+		local position = frame.beaconFoot
+			+ frame.beaconView * out
+			+ frame.beaconView:Cross(UP) * CUT.BeaconOffset
+			+ UP * (4 + (height + 0.5 - 4) * u)
+		return position, frame.beacon, fov + (CUT.BeaconFov - fov) * u, false, not reduced
+	end
+
+	if name == "Sighting" then
+		--[[ Hanging beside the top light, the lens swings off it onto the
+		     helicopter far out over the map and closes in as it banks round
+		     toward the signal: the light, and then what it brought. ]]
+		local shot = SHOT.Sighting
+		local position = sightingPoint(frame)
+		if reduced then
+			local far = cruise(frame, (shot.from + shot.to) / 2)
+			return position, far, CUT.SightingFov + 8, false, false
+		end
+		local toLight = (frame.beacon - position).Unit
+		local toHeli = heli - position
+		local swing = smooth(along(t, shot.from, shot.from + CUT.SightingPan))
+		local direction = if toHeli.Magnitude > 1e-3
+			then turnDirection(toLight, toHeli.Unit, swing)
+			else toLight
+		local zoom = smooth(along(t, shot.from, shot.from + CUT.SightingZoom))
+		return position,
+			position + direction * 100,
+			CUT.BeaconFov + (CUT.SightingFov - CUT.BeaconFov) * zoom,
+			true,
+			false
+	end
+
+	if name == "Inbound" then
 		--[[ Low, off to the side the approach curves away from: it comes in
 		     nearly head-on with its light toward us, banks round, and flares
 		     side-on in three-quarter view. ]]
 		local side = frame.inbound:Cross(UP)
 		local position = frame.lz - frame.inbound * 20 - side * 30 + UP * 4
 		if reduced then
-			return position, startPoint(frame):Lerp(hoverPoint(frame), 0.5), fov, false
+			return position, startPoint(frame):Lerp(hoverPoint(frame), 0.5), fov, false, false
 		end
-		return position, heli, fov, true
+		return position, heli, fov, true, false
 	end
 
 	if name == "Spotted" then
 		local position = frame.board + flat(frame.board - frame.lz) * 6 + UP * 2.5
 		if reduced then
-			return position, hoverPoint(frame), fov, false
+			return position, hoverPoint(frame), fov, false, false
 		end
-		return position, heli, fov, true
+		return position, heli, fov, true, false
 	end
 
 	if name == "Touchdown" then
 		if reduced then
 			-- Wide enough to hold the whole descent without moving.
-			return frame.lz + frame.facing * 50 + right * 26 + UP * 10, frame.lz + UP * 18, fov, false
+			return frame.lz + frame.facing * 50 + right * 26 + UP * 10, frame.lz + UP * 18, fov, false, false
 		end
 		--[[ Low and off the nose, tilting down with it as it settles: the look
 		     leads from the helicopter toward the spot it lands on, so the ground
 		     comes up into the frame as it does. ]]
 		local spot = frame.lz + UP * 6
-		return frame.lz + frame.facing * 34 + right * 18 + UP * 8, heli:Lerp(spot, 0.3), fov, true
+		return frame.lz + frame.facing * 34 + right * 18 + UP * 8, heli:Lerp(spot, 0.3), fov, true, false
 	end
 
 	if name == "Boarding" then
@@ -329,7 +431,7 @@ function CutsceneTimeline.camera(
 		     us and away into the open door, and whoever sits in it faces us. ]]
 		local door = CutsceneTimeline.doorGround(frame)
 		local position = door - right * 13 - frame.facing * 9 + UP * 4.5
-		return position, door + right * 0.5 + frame.facing + UP * 4.6, fov, false
+		return position, door + right * 0.5 + frame.facing + UP * 4.6, fov, false, false
 	end
 
 	--[[ DustOff, Fade and after: low, back from the way it leaves and out to
@@ -338,19 +440,23 @@ function CutsceneTimeline.camera(
 	local outRight = frame.outbound:Cross(UP)
 	local position = frame.lz - frame.outbound * 48 - outRight * 24 + UP * 5
 	if reduced then
-		return position, frame.lz + frame.outbound * 120 + UP * 60, fov, false
+		return position, frame.lz + frame.outbound * 120 + UP * 60, fov, false, false
 	end
 	local dust = SHOT.DustOff
 	local zoom = smooth(along(t, dust.from + CUT.LiftSeconds, dust.to))
-	return position, heli, fov + (CUT.FovFar - fov) * zoom, true
+	return position, heli, fov + (CUT.FovFar - fov) * zoom, true, false
 end
 
 --[[ What the camera must be able to see from where it stands. The camera is
      put once per shot, and pulled in front of anything between this point and
-     where the shot wants it: the landing zone for the wide shots, the team for
-     the shot over their shoulders, the door for the boarding. ]]
+     where the shot wants it: the mast's light for the opening, the landing zone
+     for the wide shots, the team for the shot over their shoulders, the door
+     for the boarding. ]]
 function CutsceneTimeline.cameraAnchor(t: number, frame: Frame): Vector3
 	local name = CutsceneTimeline.shotAt(t)
+	if name == "Dip" or name == "Beacon" or name == "Sighting" then
+		return frame.beacon
+	end
 	if name == "Spotted" then
 		return frame.board + UP * 3
 	end
@@ -408,6 +514,12 @@ end
 --[[ The pilot's line on screen at t, or nil. ]]
 function CutsceneTimeline.line(t: number): (string?, number)
 	local windows: { { from: number, to: number, text: string } } = {
+		-- As it banks round toward the signal, carried over the cut.
+		{
+			from = SHOT.Sighting.from + CUT.SightingPan,
+			to = SHOT.Sighting.to + 0.6,
+			text = CUT.PilotSighting,
+		},
 		-- The moment the searchlight settles on them, held into the descent.
 		{
 			from = SHOT.Spotted.from + CUT.SweepHold - 0.1,
@@ -425,7 +537,7 @@ function CutsceneTimeline.line(t: number): (string?, number)
 	return nil, 0
 end
 
---[[ When boarder `index` of `count` fades out, in seconds from T0. ]]
+--[[ When boarder `index` of `count` reaches the door, in seconds from T0. ]]
 function CutsceneTimeline.boardAt(index: number, count: number): number
 	local interval = math.min(CUT.BoardMaxInterval, CUT.BoardSpread / math.max(count, 1))
 	return CUT.BoardStart + (index - 1) * interval

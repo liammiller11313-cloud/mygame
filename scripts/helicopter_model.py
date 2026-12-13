@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-The rescue helicopter: Campaign's ride out, built in code.
+The escape helicopter: Campaign's ride out, built in code.
 
 A utility helicopter in olive drab with an amber stripe: a hollow cabin with
 its left door slid open onto two red benches, a rounded nose with a tinted
@@ -243,7 +243,7 @@ group("Seat")
 SEAT_Z = -0.6
 part("Base", (2 * SKID_X + 0.6, 0.2, 18.0), at(0, 0.1, SEAT_Z), (90, 90, 90), transparency=1.0, base=True)
 
-DOC = """\tHelicopterModel — the Campaign rescue helicopter, as built when nobody has
+DOC = """\tHelicopterModel — the Campaign escape helicopter, as built when nobody has
 \tsupplied one.
 
 \tA utility helicopter in olive drab with an amber stripe: a hollow cabin with
