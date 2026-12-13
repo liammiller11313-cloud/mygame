@@ -471,7 +471,7 @@ def render(kit, path, views, *, lit_color=(255, 224, 172), tile=(960, 760)):
 
 
 def render_frames(frames, path, *, lit_color=(255, 224, 172), tile=(960, 760), cols=2, ground=None, letterbox=0.0,
-                  fog=None):
+                  fog=None, labels=True):
     """Like render, but each frame brings its own kit: (kit, lit, camera, target,
     fov, label). For storyboards, where the model moves between panels.
 
@@ -479,7 +479,8 @@ def render_frames(frames, path, *, lit_color=(255, 224, 172), tile=(960, 760), c
     small lot the model previews stand on. letterbox: the fraction of each
     panel's height blacked out top and bottom, as a cutscene frames it. fog:
     the night fog's density per stud (0.03 by default, thick enough to hide a
-    lot's edges; a storyboard of a whole map wants far less)."""
+    lot's edges; a storyboard of a whole map wants far less). labels=False
+    leaves off each panel's caption bar, for animation frames."""
     ground_rects = ground or [(-40, 46, -40, 40, 2.0)]
     night_fog = 0.030 if fog is None else fog
     import numpy as np
@@ -763,16 +764,18 @@ def render_frames(frames, path, *, lit_color=(255, 224, 172), tile=(960, 760), c
             bar = int(round(H * letterbox))
             d.rectangle([0, 0, W, bar], fill=(0, 0, 0))
             d.rectangle([0, H - bar, W, H], fill=(0, 0, 0))
-        try:
-            font = ImageFont.truetype("DejaVuSans-Bold.ttf", 26)
-        except Exception:
-            font = ImageFont.load_default()
-        d.rectangle([0, H - 46, W, H], fill=(11, 10, 8))
-        d.text((18, H - 40), label, fill=(255, 176, 66), font=font)
+        if labels:
+            try:
+                font = ImageFont.truetype("DejaVuSans-Bold.ttf", 26)
+            except Exception:
+                font = ImageFont.load_default()
+            d.rectangle([0, H - 46, W, H], fill=(11, 10, 8))
+            d.text((18, H - 40), label, fill=(255, 176, 66), font=font)
         tiles.append(im)
     rows = (len(tiles) + cols - 1) // cols
     sheet = Image.new("RGB", (W * cols, H * rows), (11, 10, 8))
     for i, im in enumerate(tiles):
         sheet.paste(im, ((i % cols) * W, (i // cols) * H))
     sheet.save(path)
-    print("rendered", path)
+    if labels:
+        print("rendered", path)

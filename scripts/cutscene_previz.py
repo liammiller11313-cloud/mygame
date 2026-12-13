@@ -8,6 +8,12 @@ numbers the game plays.
         anybody boarding, the camera never underground, what each shot is about
         in frame, everybody sat down before the dust-off. Needs only Python 3.
 
+    python3 scripts/cutscene_previz.py --animate cutscene.mp4 [--fps 10]
+        renders the whole cutscene as a video from the same numbers: every
+        frame drawn like the storyboard, with the opening dip and closing fade,
+        the letterbox and the pilot's lines typed on as the game types them
+        (needs numpy, pillow and ffmpeg; frames render on every core).
+
     python3 scripts/cutscene_previz.py --render storyboard.png
         also draws a storyboard of the key moments (needs numpy and pillow):
         a radio mast with its red lights, a four-player team boarding, and a lit
@@ -709,9 +715,18 @@ def mast(kit, fr):
                           material="Neon", shape="Ball", group="", lights=["redbeacon"]))
 
 
-def storyboard(path, fr, heli_kit, tower_kit, plans, centre):
-    from modelkit import render_frames
+# Fine asphalt round the landing zone, coarse out to where the fog takes it.
+GROUND = [
+    (-60, 60, -60, 60, 2.0),
+    (-200, 200, -200, -60, 20.0),
+    (-200, 200, 60, 200, 20.0),
+    (-200, -60, -60, 60, 20.0),
+    (60, 200, -60, 60, 20.0),
+]
 
+
+def make_scene(fr, heli_kit, tower_kit, plans):
+    """A function of t giving (kit, helicopter CFrame): the whole world at t."""
     main_pivot = next(p for n, p, _ in heli_kit.submodels if n == "Main Rotor")
     tail_pivot = next(p for n, p, _ in heli_kit.submodels if n == "Tail Rotor")
     rows = {r["name"]: r for r in heli_kit.parts}
@@ -766,6 +781,13 @@ def storyboard(path, fr, heli_kit, tower_kit, plans, centre):
             figure(kit, root, pose, colour, fade)
         return kit, cf
 
+    return scene_kit
+
+
+def storyboard(path, fr, heli_kit, tower_kit, plans, centre):
+    from modelkit import render_frames
+
+    scene_kit = make_scene(fr, heli_kit, tower_kit, plans)
     moments = [
         (1.3, "BEACON  -  up the radio mast"),
         (3.9, "BEACON  -  the red lights"),
@@ -785,24 +807,130 @@ def storyboard(path, fr, heli_kit, tower_kit, plans, centre):
         kit, cf = scene_kit(t)
         pos, look, fov, _, _ = camera(t, fr, False, cf * centre)
         frames.append((kit, True, tuple(pos), tuple(look), fov, "%.1fs  %s" % (t, label)))
-    # Fine asphalt round the landing zone, coarse out to where the fog takes it.
-    ground = [
-        (-60, 60, -60, 60, 2.0),
-        (-200, 200, -200, -60, 20.0),
-        (-200, 200, 60, 200, 20.0),
-        (-200, -60, -60, 60, 20.0),
-        (60, 200, -60, 60, 20.0),
-    ]
     render_frames(
         frames,
         path,
         lit_color=(255, 224, 172),
         tile=(800, 450),
         cols=3,
-        ground=ground,
+        ground=GROUND,
         letterbox=CUT["Letterbox"],
         fog=0.008,
     )
+
+
+# ── the animated preview ────────────────────────────────────────────────────
+
+
+def black(t):
+    """CutsceneTimeline.black without Reduce Motion: the opening dip and the
+    closing fade."""
+    dip = CUT["Dip"]
+    if t < dip:
+        return 1 - abs(t - dip / 2) / (dip / 2)
+    a, b = SHOT["Fade"]
+    if t >= a:
+        return smooth(along(t, a, b))
+    return 0.0
+
+
+def pilot_line(t):
+    """CutsceneTimeline.line: the pilot's line on screen at t, and how long it
+    has been up."""
+    windows = [
+        (SHOT["Sighting"][0] + CUT["SightingPan"], SHOT["Sighting"][1] + 0.6, CUT["PilotSighting"]),
+        (SHOT["Spotted"][0] + CUT["SweepHold"] - 0.1, SHOT["Touchdown"][0] + 1.2, CUT["PilotSpotted"]),
+        (CUT["BoardStart"] - 0.4, SHOT["Boarding"][1] - 0.2, CUT["PilotBoarding"]),
+        (SHOT["DustOff"][0] + 0.3, SHOT["DustOff"][1] - 0.1, CUT["PilotDustOff"]),
+    ]
+    for a, b, text in windows:
+        if a <= t < b:
+            return text, t - a
+    return None, 0.0
+
+
+TYPE_RATE = 42  # characters a second, as CutsceneController types the pilot
+
+
+_ANIMATION = {}
+
+
+def _render_frame(job):
+    from PIL import Image, ImageDraw, ImageFont
+    from modelkit import render_frames
+
+    index, t, pos, look, fov, bars = job
+    a = _ANIMATION
+    kit, _ = a["scene"](t)
+    path = os.path.join(a["dir"], "f%04d.png" % index)
+    render_frames([(kit, True, tuple(pos), tuple(look), fov, "")], path, lit_color=(255, 224, 172),
+                  tile=a["tile"], cols=1, ground=GROUND, letterbox=bars, fog=0.008, labels=False)
+    im = Image.open(path).convert("RGB")
+    W, H = im.size
+    text, elapsed = pilot_line(t)
+    if text and bars > 0:
+        d = ImageDraw.Draw(im)
+        size = max(int(H * bars * 0.42), 9)
+        try:
+            bold = ImageFont.truetype("DejaVuSans-Bold.ttf", size)
+        except Exception:
+            bold = ImageFont.load_default()
+        shown = text[: int(elapsed * TYPE_RATE)]
+        tag = "PILOT   "
+        width = d.textlength(tag + text, font=bold)
+        x = (W - width) / 2
+        y = H - H * bars / 2 - size / 2 - 1
+        d.text((x, y), tag, fill=(255, 176, 66), font=bold)
+        d.text((x + d.textlength(tag, font=bold), y), shown, fill=(236, 236, 236), font=bold)
+    shade = black(t)
+    if shade > 0:
+        im = Image.blend(im, Image.new("RGB", im.size, (0, 0, 0)), min(shade, 1.0))
+    im.save(path)
+    return index
+
+
+def animate(path, fr, heli_kit, tower_kit, plans, centre, fps=10, tile=(640, 360)):
+    import multiprocessing
+    import shutil
+    import subprocess
+    import tempfile
+
+    scene = make_scene(fr, heli_kit, tower_kit, plans)
+    # The camera is worked out in order, with the game's lag on the tracking
+    # shots' look target (CutsceneController.placeCamera), then every frame is
+    # drawn on its own.
+    jobs = []
+    look_state, shot_state = None, None
+    count = int(CUT["Duration"] * fps)
+    for index in range(count):
+        t = index / fps
+        cf = helicopter(t, fr)
+        pos, target, fov, tracks, _ = camera(t, fr, False, cf * centre)
+        shot = shot_at(t)
+        if shot != shot_state or look_state is None or not tracks:
+            look_state = target
+        else:
+            alpha = 1 - math.exp(-(1 / fps) / max(CUT["LookSmoothing"], 1e-3))
+            look_state = lerp(look_state, target, alpha)
+        shot_state = shot
+        bars = CUT["Letterbox"] * clamp01((t - 0.2) / 0.6)
+        jobs.append((index, t, pos, look_state, fov, bars))
+
+    work = tempfile.mkdtemp(prefix="cutscene_frames_")
+    _ANIMATION.update(scene=scene, dir=work, tile=tile)
+    done = 0
+    with multiprocessing.get_context("fork").Pool(os.cpu_count() or 1) as pool:
+        for _ in pool.imap_unordered(_render_frame, jobs):
+            done += 1
+            if done % 25 == 0 or done == count:
+                print("  frame %d / %d" % (done, count), flush=True)
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(fps), "-i", os.path.join(work, "f%04d.png"),
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-movflags", "+faststart", path],
+        check=True,
+    )
+    shutil.rmtree(work, ignore_errors=True)
+    print("rendered", path)
 
 
 def load(name):
@@ -845,6 +973,10 @@ def main():
     if "--render" in sys.argv:
         tower = load("light_tower_model")
         storyboard(sys.argv[sys.argv.index("--render") + 1], fr, heli.kit, tower.kit, plans, centre)
+    if "--animate" in sys.argv:
+        tower = load("light_tower_model")
+        fps = int(sys.argv[sys.argv.index("--fps") + 1]) if "--fps" in sys.argv else 10
+        animate(sys.argv[sys.argv.index("--animate") + 1], fr, heli.kit, tower.kit, plans, centre, fps=fps)
 
 
 if __name__ == "__main__":
