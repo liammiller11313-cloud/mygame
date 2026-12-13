@@ -58,8 +58,10 @@
 	Lights, else (a preview on a map with none yet) a stand-in mast near the
 	landing zone, where the flight passes it clear. In a real Campaign round
 	the lights are already blazing and pulsing; a preview lights and pulses
-	their lenses itself and puts every property back after. The camera sees
-	through the mast's guy wires and cables, never its hut or legs.
+	their lenses itself and puts every property back after. Round the landing
+	zone the camera sees through the mast's guy wires and cables, never its
+	hut or legs; on the climb and the Sighting, beside the mast itself, it is
+	never set down on any part of it.
 
 	── THE PREVIEW ─────────────────────────────────────────────────────────────
 	CampaignConfig.Debug.PreviewCutscene plays it shortly after a round
@@ -849,14 +851,14 @@ end
      turning out either way) with level ground and open sky where the whole
      flight, from the Sighting to the end, passes it clear: the rotor's hub
      never within MastClearance of it while the helicopter is lower than its
-     top light, and the team MastFromTeam from it. If no bearing does, the one
-     the flight passes furthest off, among those leaving the team that room
-     first. ]]
+     top light, and the team MastFromTeam from it. If no bearing does, the level
+     one the flight passes furthest off, those leaving the team that room
+     first; with no level ground at all, the bearing it passes furthest off. ]]
 local STAND_IN_BEARINGS = { 0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180 }
 
 local function buildStandInMast(state, frame): (Model, { Instance })
 	local height = CUT.StandInMastHeight
-	local crown = height + 0.9 -- the top light's centre, over the ground
+	local topLight = height + 0.9 -- the crown's centre, over the ground
 	local away = -flat(frame.board - frame.lz)
 	local hub = if state.parts.mainRest then state.parts.mainRest.Position else ROTOR_HUB
 	local path = flightPath(frame, hub, SHOT.Sighting.from, CUT.Duration)
@@ -870,7 +872,7 @@ local function buildStandInMast(state, frame): (Model, { Instance })
 			and math.abs(ground.Y - frame.lz.Y) < 12
 			and not Workspace:Raycast(ground + UP * 3, UP * (height + 4), state.params)
 		local at = if stands and ground then ground else spot
-		local clear = mastClearance(path, at, at.Y + crown)
+		local clear = mastClearance(path, at, at.Y + topLight)
 		if clear > furthestClear then
 			furthest, furthestClear = direction, clear
 		end
@@ -1081,12 +1083,12 @@ end
        2. the map's Finale Beacon, its Red Beacon Lights lit by a preview;
        3. in a preview, a stand-in mast (buildStandInMast).
      The foot is straight down from the top light through the whole mast. The
-     climb's checks see through all of the mast too: its line of sight to the
-     light is cleared here (chooseBeaconView, with the mast solid but for the
-     top light), and nothing of the mast may then lift the lens onto itself on
-     the way up. Every other shot sees through the mast's thin parts only
-     (seenThrough): a guy wire across a shot is no reason to drop the camera
-     onto the wire, but a hut, a leg or a fence stops it in front. ]]
+     climb's line of sight to the light is cleared here, with the mast solid
+     but for the top light (chooseBeaconView); on the way up its ground check
+     then sees through the whole mast (climbParams), so no platform or hut roof
+     lifts the lens onto itself. Every other shot sees through the mast's thin
+     parts only (seenThrough): a guy wire across a shot is no reason to drop
+     the camera onto the wire, but a hut, a leg or a fence stops it in front. ]]
 local function resolveBeacon(state, frame)
 	local lights = {}
 	local tagged = {}

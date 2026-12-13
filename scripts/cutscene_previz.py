@@ -722,18 +722,23 @@ def landing(board, forward, foot=None, walled=frozenset()):
     return best
 
 
-def preview_picks(to_team, clear_in=None, clear_out=None):
-    """previewFrame's inbound and outbound under open sky, where every bearing
-    is equally open: the inbound is the compass bearing nearest the far side
-    (-toTeam), the first of a tie; the outbound, never over the team's heads,
-    is one of the two at right angles to it, the one leaning further from the
-    team (the first of a tie). With a mast known beforehand, clear_in(step)
-    and clear_out(step) are how near the rotor passes it flying in or out
-    along a compass step: a bearing passing under MastClearance is not flown
-    unless every one does, and then the clearest is. Returns the compass step
-    of the inbound, the outbound picked, and the two at right angles to the
-    inbound."""
+def preview_picks(to_team, clear_in=None, clear_out=None, open_=None):
+    """previewFrame's inbound and outbound. Under open sky, where every
+    bearing is equally open, the inbound is the compass bearing nearest the
+    far side (-toTeam), the first of a tie; the outbound, never over the
+    team's heads, is one of the two at right angles to it, the one leaning
+    further from the team (the first of a tie). Where walls make some
+    bearings less open, open_ is each compass step's openness, 0 to 1 (None:
+    all open), and is scored as previewFrame scores it. With a mast known
+    beforehand, clear_in(step) and clear_out(step) are how near the rotor
+    passes it flying in or out along a compass step: a bearing passing under
+    MastClearance is not flown unless every one does, and then the clearest
+    is. Returns the compass step of the inbound, the outbound picked, and the
+    two at right angles to the inbound."""
     away = mul(to_team, -1)
+
+    def sky(step):
+        return 4.0 if open_ is None else open_[step] * 4
 
     def first_clear(scores, clear):
         # The best score passing the mast, the first of a tie as previewFrame
@@ -746,10 +751,10 @@ def preview_picks(to_team, clear_in=None, clear_out=None):
                 return step
         return max((step for step, _ in scores), key=clear)
 
-    k_in = first_clear([(step, 4 + dot(compass(step), away) * 1.5) for step in range(8)], clear_in)
+    k_in = first_clear([(step, sky(step) + dot(compass(step), away) * 1.5) for step in range(8)], clear_in)
     inbound = compass(k_in)
     outs = [step for step in range(8) if dot(compass(step), to_team) <= 0.01]
-    k_out = first_clear([(step, 4 + dot(compass(step), away) * 0.8 - max(dot(compass(step), inbound), 0) * 3)
+    k_out = first_clear([(step, sky(step) + dot(compass(step), away) * 0.8 - max(dot(compass(step), inbound), 0) * 3)
                          for step in outs], clear_out)
     return k_in, compass(k_out), [compass((k_in + 2) % 8), compass((k_in + 6) % 8)]
 
@@ -777,7 +782,7 @@ def window(path, t0, t1):
 
 
 def example_frame(door_rest, layout="beacon", team=EXAMPLE_TEAM, out_choice=None, hover=0.0,
-                  height=EXAMPLE_MAST, stand=STAND, inbound_step=0, walled=frozenset()):
+                  height=EXAMPLE_MAST, stand=STAND, inbound_step=0, walled=frozenset(), open_=None, look=None):
     """A frame as the preview builds one on open ground, in `layout`.
 
     team: the bearing from the landing zone to you, in degrees. out_choice:
@@ -789,7 +794,12 @@ def example_frame(door_rest, layout="beacon", team=EXAMPLE_TEAM, out_choice=None
     far side is walled in. walled: pickLanding's candidates hemmed in round
     you (FAR_WALLED, ALL_BUT_MAST_SIDE), which move the landing zone off your
     far side from a Finale Beacon; `team` is then your bearing from where it
-    would have been.
+    would have been. open_: how open each compass step's sky is (see
+    preview_picks), None for open ground. look: None when standNearMast moved
+    you `stand` studs from the Finale Beacon's foot (previewFrame prefers your
+    far side from it); degrees when it found no room and left you `stand`
+    studs off it, previewFrame looking ahead of where your camera looks, that
+    many degrees round from straight away from the mast.
 
     Beside a Finale Beacon previewFrame knows the mast first: the landing zone
     keeps LandingFromMast from its foot, and the ways in and out pass it clear
@@ -804,8 +814,9 @@ def example_frame(door_rest, layout="beacon", team=EXAMPLE_TEAM, out_choice=None
     if layout == "beacon":
         foot = add(board, mul(to_team, stand))
         top = add(foot, [0, height, 0])
-        if walled:
-            lz = landing(board, mul(to_team, -1), foot, walled)
+        if walled or look is not None:
+            forward = mul(to_team, -1) if look is None else rotate_y(mul(to_team, -1), look)
+            lz = landing(board, forward, foot, walled)
             to_team = flat(sub(board, lz))
     fr = {"lz": lz, "facing": unit(cross(to_team, UP)), "hover": float(hover), "board": board}
     clear_in = clear_out = None
@@ -819,7 +830,7 @@ def example_frame(door_rest, layout="beacon", team=EXAMPLE_TEAM, out_choice=None
         def clear_out(step):
             return mast_clearance(flight_path(trial(step), SHOT["DustOff"][0], CUT["Duration"]), foot, top[1])
 
-    k_in, picked, outbounds = preview_picks(to_team, clear_in, clear_out)
+    k_in, picked, outbounds = preview_picks(to_team, clear_in, clear_out, open_)
     if inbound_step:
         k_in = (k_in + inbound_step) % 8
         outbounds = [compass((k_in + 2) % 8), compass((k_in + 6) % 8)]
@@ -1228,6 +1239,9 @@ def sweep(door_rest, centre, nose):
     the mast (check_mast). And beside a Finale Beacon with the landing zone
     hemmed in round the team (FAR_WALLED, ALL_BUT_MAST_SIDE), which moves it
     to a flank or back toward the mast: the cuts, the framing and the mast.
+    And where previewFrame's mast rule picks the way in or out (walls leaving
+    only the way in over the team open; you not moved to the mast, the
+    landing zone on its side of you): the mast.
     Only the times each rule needs are flown, so this stays quick.
     Returns the problems (each kind of problem once per layout, with how
     often), the frame count, the Sighting's worst distances and pan, and the
@@ -1280,6 +1294,23 @@ def sweep(door_rest, centre, nose):
                     fr = example_frame(door_rest, layout, team, None, 0.0, height, walled=walled)
                     note((layout, team, "landing zone hemmed in on the %s" % where),
                          check_cuts(fr, centre, nose) + check_framing(fr, centre) + past_mast(fr))
+                    count += 1
+                # Where previewFrame's mast rule decides the way in or out, so a
+                # port of it that forgot the mast would fly past it: walls leaving
+                # only the way in over the team (and the mast) open, and you not
+                # moved to the mast (no standing room), the landing zone on its
+                # side of you. The flight past the mast only: walled like that the
+                # picks are the open-ground ones checked above, and the shots are
+                # not designed round a team standing away from its mast.
+                over = max(range(8), key=lambda step: dot(compass(step), bearing(team)))
+                for where, options in (
+                    ("only the way in over the team open",
+                     {"open_": tuple(1.0 if step == over else 0.0 for step in range(8))}),
+                    ("you not moved, 40 studs off the mast, looking back past it", {"stand": 40.0, "look": 135.0}),
+                    ("you not moved, 60 studs off the mast, facing it", {"stand": 60.0, "look": 180.0}),
+                ):
+                    fr = example_frame(door_rest, layout, team, None, 0.0, height, **options)
+                    note((layout, team, where), past_mast(fr))
                     count += 1
     problems = []
     for (layout, _), (times, example, label) in sorted(found.items()):
