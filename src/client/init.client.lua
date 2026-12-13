@@ -103,6 +103,9 @@ local CONTROLLERS = {
 	"UI/PromptController",
 	"UI/SubtitleController",
 	"UI/OverlayController",
+	--[[ The helicopter cutscene. After the overlay, whose cinematic switch it
+	     borrows to clear the HUD; it hands everything back however it ends. ]]
+	"Effects/CutsceneController",
 	--[[ Beacons for a teammate down out of sight, and the SAVED stamp. Beside the
 	     overlay, whose damage-arrow ring its bearings are measured the same way
 	     as, and whose YOU ARE DOWN slot it credits your rescuer in once you are

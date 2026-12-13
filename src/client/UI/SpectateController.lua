@@ -133,6 +133,9 @@ local state = {
 	late = false,
 	lateWave = 0,
 	repickAt = 0,
+	--[[ A cutscene owns the camera (setCinematic). Nothing here writes to it,
+	     and the watching label stays down, until the cutscene lets go. ]]
+	cinematic = false,
 }
 
 --[[ Everyone worth watching, in a stable order.
@@ -353,6 +356,9 @@ local function refreshWatching()
 end
 
 local function update()
+	if state.cinematic then
+		return
+	end
 	refreshWatching()
 	if not state.watching then
 		return
@@ -543,6 +549,16 @@ function SpectateController:start()
 	end)
 
 	trove:connect(RunService.RenderStepped, update)
+end
+
+--[[ The next frame after the cutscene lets go picks the watching state up
+     again from scratch, so a dead player is put back on a teammate without
+     anything here remembering who they were on before. ]]
+function SpectateController:setCinematic(value: boolean)
+	state.cinematic = value == true
+	if state.cinematic then
+		setWatching(false)
+	end
 end
 
 function SpectateController:destroy()

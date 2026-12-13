@@ -520,6 +520,16 @@ local function update(deltaTime: number)
 		return
 	end
 
+	--[[ A cutscene owns the camera outright: no recoil, shake or aim on top of
+	     a scripted shot, and nothing written for the undo step to take back
+	     once it lets go. The next frame after it ends starts clean. ]]
+	local cutscene = Registry.find("CutsceneController")
+	if cutscene and typeof(cutscene.isRunning) == "function" and cutscene:isRunning() then
+		state.written = nil
+		state.applied = CFrame.identity
+		return
+	end
+
 	-- Everything on this controller's clock, which hit-stop scales.
 	local scale = CameraController:getTimeScale()
 	local dt = deltaTime * scale

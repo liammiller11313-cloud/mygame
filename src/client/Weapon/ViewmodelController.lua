@@ -2365,8 +2365,12 @@ end
      screen opening, and either alone is enough to hide. ]]
 local hiddenByState = false
 
+--[[ And a cutscene's: while the camera is flying round a helicopter, a rifle
+     glued to the bottom of the screen would be glued to nothing. ]]
+local hiddenByCinematic = false
+
 local function applyHidden()
-	setHidden(hiddenByState or cameraIsThirdPerson())
+	setHidden(hiddenByState or hiddenByCinematic or cameraIsThirdPerson())
 end
 
 local function refreshHidden()
@@ -2376,6 +2380,13 @@ local function refreshHidden()
 	     telling you something untrue about what the trigger does. ]]
 	hiddenByState = HIDDEN_STATES[Attributes.get(player, PA.State, STATE.Spectating)] == true
 		or Attributes.get(player, PA.ManningTurret, false) == true
+	applyHidden()
+end
+
+--[[ Down for a cutscene, back up after it. Defined here, below applyHidden,
+     because a method above it would see no such local. ]]
+function ViewmodelController:setCinematic(value: boolean)
+	hiddenByCinematic = value == true
 	applyHidden()
 end
 

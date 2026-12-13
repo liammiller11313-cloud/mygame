@@ -7,10 +7,12 @@ its left door slid open onto two red benches, a rounded nose with a tinted
 canopy, a searchlight under the chin, a four-blade main rotor and a two-blade
 tail rotor, each a child model that spins about its own pivot.
 
-    python3 scripts/helicopter_model.py --luau src/server/Assets/HelicopterModel.lua
+    python3 scripts/helicopter_model.py --luau src/shared/Models/HelicopterModel.lua
     python3 scripts/helicopter_model.py --render helicopter.png
 
 Edit the geometry below and regenerate; never hand-edit HelicopterModel.lua.
+It lives in Shared (ReplicatedStorage.Shared.Models) because the cutscene is
+played by each CLIENT on its own copy: the server never builds one.
 A model saved as ReplicatedStorage > Assets > Objectives > Helicopter wins.
 
 Origin: on the ground under the main rotor, skids standing on it. The nose
@@ -222,6 +224,19 @@ part("Tail Rotor Blade", (4.8, 0.1, 0.45), TAIL * at(0, 0.18, 0), BLADE, parent=
 group("Markers")
 part("Door", (2.0, 0.2, 2.0), at(-HALF - 1.0, 3.4, DOOR_ZC), WHITE, transparency=1.0)
 part("Cabin", (6.4, 4.8, CAB_Z1 - CAB_Z0 - 1.6), at(0, 6.0, (CAB_Z0 + CAB_Z1) / 2 - 0.4), WHITE, transparency=1.0)
+# Where the people boarding sit: thin plates whose tops are the seats and whose
+# fronts face the way the sitter does. 1 and 2 are on the open door's sill with
+# their legs out over the side; 3 to 6 are on the two benches inside.
+SEATS = (
+    (-HALF + 0.55, 3.5, DOOR_ZC - 1.15, 90),  # 1: the door, forward
+    (-HALF + 0.55, 3.5, DOOR_ZC + 1.15, 90),  # 2: the door, aft
+    (HALF - 1.1, 4.4, -2.0, 90),  # 3: the side bench, forward
+    (HALF - 1.1, 4.4, 0.6, 90),  # 4: the side bench, aft
+    (-1.5, 4.4, CAB_Z1 - 1.1, 0),  # 5: the rear bench, left
+    (1.1, 4.4, CAB_Z1 - 1.1, 0),  # 6: the rear bench, right
+)
+for number, (sx_, sy_, sz_, yaw) in enumerate(SEATS, 1):
+    part("Seat %d" % number, (1.0, 0.2, 1.0), at(sx_, sy_ - 0.1, sz_) * ang(0, yaw, 0), WHITE, transparency=1.0)
 
 # ── The seat ───────────────────────────────────────────────────────────────
 group("Seat")
@@ -253,9 +268,13 @@ DOC = """\tHelicopterModel — the Campaign rescue helicopter, as built when nob
 \t               (that axis points across the tail, not up)
 \t  Searchlight  the lens under the chin, holding a SpotLight on its Right face
 \t               aimed forward and down, built DISABLED
-\t  Door         an invisible plate on the ground outside the open left door,
-\t               where somebody boarding walks to
+\t  Door         an invisible plate just outside the open left door, level
+\t               with the cabin floor: where somebody boarding steps up to
 \t  Cabin        an invisible box filling the cabin, where the boarded ride
+\t  Seat 1 to 6  invisible plates, the top of each a seat and its front the way
+\t               the sitter faces. 1 and 2 are on the open door's sill, legs
+\t               out over the side; the rest are the benches inside. The
+\t               cutscene fills the inside first and the door last
 \t  Anti-Collision Light  a red lamp on the cowling; its PointLight is built
 \t               disabled so a cutscene can blink it
 \tThe navigation lights and the cabin light are built ON.

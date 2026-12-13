@@ -236,6 +236,10 @@ local state = {
 	cardClock = 0,
 	cardAlpha = 0,
 	cinematic = false,
+	--[[ A cutscene holds the screen in its own right (setCutscene), apart from
+	     the takeover cards: a card that ends during the helicopter's flight must
+	     not hand the HUD back over the top of it. ]]
+	cutscene = false,
 
 	roundState = ROUND.Lobby,
 
@@ -868,6 +872,7 @@ end
 -- ── cards ───────────────────────────────────────────────────────────────────
 
 local function broadcastCinematic(value: boolean)
+	value = value or state.cutscene
 	if state.cinematic == value then
 		return
 	end
@@ -901,6 +906,8 @@ local function broadcastCinematic(value: boolean)
 			"MarqueeController",
 			"LastLightController",
 			"LifelineController",
+			-- Campaign's card in the top strip, when there is one.
+			"CampaignController",
 		}
 	do
 		local controller = Registry.find(name)
@@ -1267,6 +1274,15 @@ end
 
 function OverlayController:isCinematic(): boolean
 	return state.cinematic
+end
+
+--[[ The helicopter cutscene's hold on the screen: everything the takeover
+     cards hide, hidden for as long as it runs. Kept apart from the cards so
+     that whichever of the two lets go last is the one that gives the HUD back. ]]
+function OverlayController:setCutscene(value: boolean)
+	state.cutscene = value == true
+	local card = state.card
+	broadcastCinematic(card ~= nil and card.takeover == true)
 end
 
 --[[ Points an arrow at a world position for UITheme.DamageIndicator.Duration.

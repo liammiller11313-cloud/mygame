@@ -133,3 +133,21 @@ if command -v python3 >/dev/null 2>&1 && [ -f scripts/economy.py ]; then
   echo
   echo "economy pacing within target"
 fi
+
+# The rescue cutscene is twenty-four seconds of flight and camera worked out from
+# a handful of numbers in CampaignConfig.Cutscene, and any one of them can spoil
+# a shot without an error: a hover set too high leaves an empty frame while the
+# helicopter is above it, a boarding window too late has somebody still climbing
+# in as it lifts off. cutscene_previz.py flies it from the real config and fails
+# on a jump, a camera underground, a subject out of frame or a late boarder.
+if command -v python3 >/dev/null 2>&1 && [ -f scripts/cutscene_previz.py ]; then
+  if ! python3 -I scripts/cutscene_previz.py > /tmp/fl_cutscene.$$ 2>&1; then
+    echo
+    cat /tmp/fl_cutscene.$$ >&2
+    rm -f /tmp/fl_cutscene.$$
+    exit 1
+  fi
+  rm -f /tmp/fl_cutscene.$$
+  echo
+  echo "cutscene: every shot framed, no jumps, everybody aboard before the dust-off"
+fi

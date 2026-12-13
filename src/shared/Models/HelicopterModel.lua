@@ -25,15 +25,19 @@
 	               (that axis points across the tail, not up)
 	  Searchlight  the lens under the chin, holding a SpotLight on its Right face
 	               aimed forward and down, built DISABLED
-	  Door         an invisible plate on the ground outside the open left door,
-	               where somebody boarding walks to
+	  Door         an invisible plate just outside the open left door, level
+	               with the cabin floor: where somebody boarding steps up to
 	  Cabin        an invisible box filling the cabin, where the boarded ride
+	  Seat 1 to 6  invisible plates, the top of each a seat and its front the way
+	               the sitter faces. 1 and 2 are on the open door's sill, legs
+	               out over the side; the rest are the benches inside. The
+	               cutscene fills the inside first and the door last
 	  Anti-Collision Light  a red lamp on the cowling; its PointLight is built
 	               disabled so a cutscene can blink it
 	The navigation lights and the cabin light are built ON.
 
 	── WHAT IT IS ─────────────────────────────────────────────────────────────
-	97 parts, 45.7 studs from nose to tail, 13.6 studs to the rotor
+	103 parts, 45.7 studs from nose to tail, 13.6 studs to the rotor
 	hub, 39.4 studs across the rotor. Everything is anchored, nothing
 	collides and nothing can be hit by a ray: it is flown by PivotTo in a
 	cutscene, never stood on or shot.
@@ -424,6 +428,12 @@ local PARTS: { { any } } = {
 	-- Markers
 	{ "Door", V(2, 0.2, 2), at(-4.6, 3.4, -1.25), WHITE, M.SmoothPlastic, "clear ghost" },
 	{ "Cabin", V(6.4, 4.8, 6), at(0, 6, -0.2), WHITE, M.SmoothPlastic, "clear ghost" },
+	{ "Seat 1", V(1, 0.2, 1), at(-3.05, 3.4, -2.4, 0, 90, 0), WHITE, M.SmoothPlastic, "clear ghost" },
+	{ "Seat 2", V(1, 0.2, 1), at(-3.05, 3.4, -0.1, 0, 90, 0), WHITE, M.SmoothPlastic, "clear ghost" },
+	{ "Seat 3", V(1, 0.2, 1), at(2.5, 4.3, -2, 0, 90, 0), WHITE, M.SmoothPlastic, "clear ghost" },
+	{ "Seat 4", V(1, 0.2, 1), at(2.5, 4.3, 0.6, 0, 90, 0), WHITE, M.SmoothPlastic, "clear ghost" },
+	{ "Seat 5", V(1, 0.2, 1), at(-1.5, 4.3, 2.9), WHITE, M.SmoothPlastic, "clear ghost" },
+	{ "Seat 6", V(1, 0.2, 1), at(1.1, 4.3, 2.9), WHITE, M.SmoothPlastic, "clear ghost" },
 	-- Seat
 	{ "Base", V(7.2, 0.2, 18), at(0, 0.1, -0.6), rgb(90, 90, 90), M.SmoothPlastic, "clear ghost" },
 }

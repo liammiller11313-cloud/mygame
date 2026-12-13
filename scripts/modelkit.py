@@ -467,6 +467,21 @@ def emit_luau(kit, path, *, module, model_name, doc, constants="", pivot=None):
 def render(kit, path, views, *, lit_color=(255, 224, 172), tile=(960, 760)):
     """views: (lit, camera, target, fov, label). Lit views switch every light on
     and make every row with lamp=True glow; Neon rows always glow."""
+    render_frames([(kit,) + tuple(view) for view in views], path, lit_color=lit_color, tile=tile)
+
+
+def render_frames(frames, path, *, lit_color=(255, 224, 172), tile=(960, 760), cols=2, ground=None, letterbox=0.0,
+                  fog=None):
+    """Like render, but each frame brings its own kit: (kit, lit, camera, target,
+    fov, label). For storyboards, where the model moves between panels.
+
+    ground: (x0, x1, z0, z1, step) rectangles of asphalt tiles; by default the
+    small lot the model previews stand on. letterbox: the fraction of each
+    panel's height blacked out top and bottom, as a cutscene frames it. fog:
+    the night fog's density per stud (0.03 by default, thick enough to hide a
+    lot's edges; a storyboard of a whole map wants far less)."""
+    ground_rects = ground or [(-40, 46, -40, 40, 2.0)]
+    night_fog = 0.030 if fog is None else fog
     import numpy as np
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -548,7 +563,7 @@ def render(kit, path, views, *, lit_color=(255, 224, 172), tile=(960, 760)):
 
     lit_rgb = srgb_to_lin(lit_color)
 
-    def scene(lit, W, H, cam, target, fov):
+    def scene(kit, lit, W, H, cam, target, fov):
         cam = np.array(cam, float)
         target = np.array(target, float)
         fwd = target - cam
@@ -611,16 +626,16 @@ def render(kit, path, views, *, lit_color=(255, 224, 172), tile=(960, 760)):
             spec[y0 : y1 + 1, x0 : x1 + 1][m] = sp
 
         # the ground: asphalt with painted lines, tiled so near tiles can be clipped
-        g = 2.0
         ground = srgb_to_lin((52, 52, 55))
         line = srgb_to_lin((150, 140, 110))
-        for gx in np.arange(-40, 46, g):
-            for gz in np.arange(-40, 40, g):
-                col = line if (abs((gz + 17) % 10 - 5) < 0.12 or abs(gx - 18) < 0.12) else ground
-                q = [(gx, 0, gz), (gx + g, 0, gz), (gx + g, 0, gz + g), (gx, 0, gz + g)]
-                n = (0, 1, 0)
-                raster((q[0], q[1], q[2], n, n, n), col, (0, 0, 0), 0.05)
-                raster((q[0], q[2], q[3], n, n, n), col, (0, 0, 0), 0.05)
+        for x0, x1, z0, z1, g in ground_rects:
+            for gx in np.arange(x0, x1, g):
+                for gz in np.arange(z0, z1, g):
+                    col = line if (abs((gz + 17) % 10 - 5) < 0.12 or abs(gx - 18) < 0.12) else ground
+                    q = [(gx, 0, gz), (gx + g, 0, gz), (gx + g, 0, gz + g), (gx, 0, gz + g)]
+                    n = (0, 1, 0)
+                    raster((q[0], q[1], q[2], n, n, n), col, (0, 0, 0), 0.05)
+                    raster((q[0], q[2], q[3], n, n, n), col, (0, 0, 0), 0.05)
 
         shine = {"Metal": 0.35, "Glass": 0.6, "SmoothPlastic": 0.25, "DiamondPlate": 0.3, "Rubber": 0.03,
                  "CorrodedMetal": 0.08}
@@ -697,7 +712,7 @@ def render(kit, path, views, *, lit_color=(255, 224, 172), tile=(960, 760)):
         yy = np.linspace(0, 1, H)[:, None]
         if lit:
             top, bot = np.array([0.004, 0.006, 0.014]), np.array([0.030, 0.034, 0.050])
-            fog_col, fog_k = np.array([0.020, 0.024, 0.036]), 0.030
+            fog_col, fog_k = np.array([0.020, 0.024, 0.036]), night_fog
         else:
             top, bot = np.array([0.18, 0.24, 0.40]), np.array([0.95, 0.62, 0.38])
             fog_col, fog_k = np.array([0.55, 0.45, 0.40]), 0.016
@@ -741,9 +756,13 @@ def render(kit, path, views, *, lit_color=(255, 224, 172), tile=(960, 760)):
 
     W, H = tile
     tiles = []
-    for lit, cam, target, fov, label in views:
-        im = scene(lit, W, H, cam, target, fov)
+    for kit, lit, cam, target, fov, label in frames:
+        im = scene(kit, lit, W, H, cam, target, fov)
         d = ImageDraw.Draw(im)
+        if letterbox > 0:
+            bar = int(round(H * letterbox))
+            d.rectangle([0, 0, W, bar], fill=(0, 0, 0))
+            d.rectangle([0, H - bar, W, H], fill=(0, 0, 0))
         try:
             font = ImageFont.truetype("DejaVuSans-Bold.ttf", 26)
         except Exception:
@@ -751,7 +770,6 @@ def render(kit, path, views, *, lit_color=(255, 224, 172), tile=(960, 760)):
         d.rectangle([0, H - 46, W, H], fill=(11, 10, 8))
         d.text((18, H - 40), label, fill=(255, 176, 66), font=font)
         tiles.append(im)
-    cols = 2
     rows = (len(tiles) + cols - 1) // cols
     sheet = Image.new("RGB", (W * cols, H * rows), (11, 10, 8))
     for i, im in enumerate(tiles):

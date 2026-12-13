@@ -1,7 +1,7 @@
 --[[
 	BuildHelicopter — paste into the Roblox Studio COMMAND BAR and press Enter.
 
-	Builds the game's default rescue helicopter (src/server/Assets/
+	Builds the game's default rescue helicopter (src/shared/Models/
 	HelicopterModel.lua) into the Workspace, standing on the ground about 45
 	studs in front of your camera with its open door turned toward you. It is
 	selected when it appears, so F frames it.
@@ -27,16 +27,16 @@
 
 local LIT = false
 
-local ServerScriptService = game:GetService("ServerScriptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local Selection = game:GetService("Selection")
 
-local server = ServerScriptService:FindFirstChild("Server")
-local assets = server and server:FindFirstChild("Assets")
-local source = assets and assets:FindFirstChild("HelicopterModel")
+local shared = ReplicatedStorage:FindFirstChild("Shared")
+local models = shared and shared:FindFirstChild("Models")
+local source = models and models:FindFirstChild("HelicopterModel")
 if not (source and source:IsA("ModuleScript")) then
 	warn(
-		"[BuildHelicopter] ServerScriptService.Server.Assets.HelicopterModel is missing. Is Rojo connected and synced?"
+		"[BuildHelicopter] ReplicatedStorage.Shared.Models.HelicopterModel is missing. Is Rojo connected and synced?"
 	)
 	return
 end

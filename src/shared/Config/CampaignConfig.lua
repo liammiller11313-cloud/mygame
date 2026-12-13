@@ -1,0 +1,534 @@
+--!strict
+--[[
+	CampaignConfig — every number Campaign is tuned by.
+
+	CAMPAIGN is the third mode. Light the LIGHT TOWERS along the route one after
+	another; once every one has been lit, power flows to the map's RADIO MAST
+	(the "Finale Beacon" model the map's author places). Power it on, survive the
+	finale horde, and leave on the helicopter. There is no seventeen-minute
+	clock: the wave ladder keeps climbing until the team gets out or goes down.
+
+	── WHY THIS IS NOT IN GameModeConfig ───────────────────────────────────────
+	scripts/economy.py reads every wave row after `GameModeConfig.Waves = {`, and
+	audit rule 17 reads every duration/breather pair in that file. The finale
+	rows below would be counted as Classic waves by both. Nothing parses this
+	file but the game and scripts/campaign_*.py.
+
+	── WORDS ───────────────────────────────────────────────────────────────────
+	Player-facing text lives in Copy. A light tower is never called a beacon in
+	any string: the Crossroads side puzzle owns that word, and two "light the
+	beacons" objectives on one screen is one too many. The Finale Beacon is the
+	RADIO MAST on screen for the same reason.
+]]
+
+local Enums = require(script.Parent.Parent.Enums)
+
+local CampaignConfig = {}
+
+-- Off hides the mode on the menu and refuses it in matchmaking. Classic and
+-- Versus never read anything in this file.
+CampaignConfig.Enabled = true
+
+-- Must equal GameModeConfig.Modes.Campaign and MapConfig.CampaignMode;
+-- scripts/campaign_ladder.py fails the build if the three ever disagree.
+CampaignConfig.Mode = "Campaign"
+
+--[[ The map's own side objectives (Zombieville's generators, Clinton's vault)
+     stay on as optional loot detours. Crossroads' beacon puzzle is off in
+     Campaign whatever this says: see PuzzleService.arm. ]]
+CampaignConfig.SidePuzzles = true
+
+--[[ Playtesting only. QuickTest lights towers four times faster and makes each
+     finale wave 20 s. DrawSites leaves a small coloured marker at every
+     candidate tower site and at the landing zone, in Workspace.FL_Campaign. ]]
+CampaignConfig.Debug = table.freeze({
+	QuickTest = false,
+	DrawSites = false,
+	--[[ PREVIEW: the helicopter cutscene plays on YOUR screen the moment you
+	     enter any round (Classic and Versus too), wherever you are standing,
+	     and then hands you back to the round. Client-only and visual only:
+	     nothing on the server moves and nobody else sees it, so it is safe to
+	     leave on while the look is being tuned. ReplayKey plays it again
+	     mid-round. Turn PreviewCutscene off before publishing. ]]
+	PreviewCutscene = true,
+	PreviewReplayKey = Enum.KeyCode.F8,
+})
+
+--[[ The model contract. See docs/CAMPAIGN.md. Names are matched forgivingly
+     (case, spaces, punctuation and one trailing "s" folded; digits kept). ]]
+CampaignConfig.Models = table.freeze({
+	-- ReplicatedStorage > Assets > Category > <name>, then ServerStorage > Assets.
+	Category = "Objectives",
+	LightTower = "Light Tower",
+	Helicopter = "Helicopter",
+	Survivor = "Survivor", -- phase 2
+
+	-- Placed in the map by its author; found inside the live map only.
+	FinaleBeacon = "Finale Beacon",
+	RedBeaconLight = "Red Beacon Light",
+	PowerSwitch = "Power Switch",
+	HelicopterPad = "Helicopter Pad",
+	TowerSpot = "Light Tower Spot",
+
+	-- A tower's named children.
+	Base = "Base",
+	Lamp = "Lamp",
+	Strobe = "Strobe",
+	Panel = "Panel",
+
+	-- Where Campaign puts what it builds: outside the map, so nothing that
+	-- searches the map (the puzzles, the events, destruction) ever finds it.
+	WorldFolder = "FL_Campaign",
+	RuntimeFolder = "FL_CampaignRuntime", -- in ReplicatedStorage
+	PlacedTowerName = "FL Light Tower %d",
+
+	TowerMinHeight = 6, -- a supplied tower outside this band is scaled
+	TowerMaxHeight = 30,
+	TowerTarget = 13,
+	HelicopterMinLength = 20, -- likewise, on the longest side
+	HelicopterMaxLength = 90,
+	HelicopterTarget = 46,
+})
+
+CampaignConfig.Ladder = table.freeze({
+	-- Waves 1 to 14 of GameModeConfig.Waves, as written there. Retuning
+	-- Classic retunes these: same horde, same bosses on 5, 8 and 11.
+	Rows = 14,
+	-- FL_WaveIndex never shows more than this before the finale.
+	StageCap = 14,
+	BuildAhead = 6, -- overtime waves built at round start
+	ExtendWhenLeft = 3, -- entries left before more are appended
+	ExtendBy = 4,
+	OvertimePopulationStep = 0.06,
+	OvertimePopulationCap = 0.60,
+	OvertimeSpawnStep = 0.04,
+	OvertimeSpawnCap = 0.40,
+	OvertimeSpecialEvery = 3,
+	OvertimeSpecialCap = 2,
+	OvertimeIntervalStep = 1,
+	OvertimeIntervalFloor = 14,
+	OvertimeTankEvery = 3,
+	OvertimeName = "Overtime",
+	OvertimeAnnouncement = "THE DARK IS WINNING",
+	OvertimeTankAnnouncement = "TANK INBOUND",
+})
+
+CampaignConfig.Clock = table.freeze({
+	--[[ FL_RoundEndsAt before the finale. Campaign has no end time, but every
+	     client reads 0 as "no round" (WaveController hides on it), so this
+	     far-future stamp is published instead and nothing displays it. ]]
+	NoClockHorizon = 86400,
+})
+
+CampaignConfig.Towers = table.freeze({
+	Count = 3,
+	LongRouteCount = 4,
+	LongRoute = 900, -- studs of FL_FlowNode route
+	MaxTowers = 5,
+
+	Radius = 14, -- the ring, EVAC's circle size
+	RadiusHeight = 10,
+	Tick = 0.2,
+
+	BaseSeconds = { 12, 16, 20, 24, 28 }, -- by tower order
+	WorkerStep = 0.5,
+	MaxWorkers = 4,
+	ContestBase = 2,
+	BossContestWeight = 6,
+	ProgressQuantum = 0.02,
+	UnlockDelay = 3,
+
+	KindleLure = table.freeze({ Radius = 150, Seconds = 10 }),
+	HalfLure = table.freeze({ Radius = 180, Seconds = 10 }),
+	LureLimit = { 4, 6, 8, 10, 10, 10, 10, 10 }, -- by roster
+	HalfPanicWaves = { 0, 0, 1, 1, 1, 2, 2, 2 }, -- by roster; towers 2+, first lighting
+
+	-- What the first lighting drops, by tower order: { slot, item } pairs.
+	Cache = table.freeze({
+		table.freeze({ table.freeze({ Enums.Slot.Pills, Enums.PillItem.PainPills }) }),
+		table.freeze({
+			table.freeze({ Enums.Slot.Health, Enums.HealthItem.Medkit }),
+			table.freeze({ Enums.Slot.Throwable, Enums.Throwable.PipeBomb }),
+		}),
+		table.freeze({
+			table.freeze({ Enums.Slot.Health, Enums.HealthItem.Medkit }),
+			table.freeze({ Enums.Slot.Throwable, Enums.Throwable.Molotov }),
+		}),
+		table.freeze({
+			table.freeze({ Enums.Slot.Health, Enums.HealthItem.Medkit }),
+			table.freeze({ Enums.Slot.Pills, Enums.PillItem.PainPills }),
+		}),
+		table.freeze({
+			table.freeze({ Enums.Slot.Health, Enums.HealthItem.Medkit }),
+			table.freeze({ Enums.Slot.Pills, Enums.PillItem.PainPills }),
+		}),
+	}),
+	CacheRing = 3,
+
+	KnockEnabled = true,
+	KnockSeconds = 2.5,
+	KnockWarnAt = 1.2,
+	KnockKinds = table.freeze({
+		[Enums.Infected.Tank] = true,
+		[Enums.Infected.Metallic] = true,
+		[Enums.Infected.BacteriaMonster] = true,
+	}),
+	ThreatSayCooldown = 20,
+	OverrunEnabled = true,
+	OverrunCount = { 6, 7, 8, 9, 10, 10, 10, 10 }, -- by roster
+	OverrunSeconds = 8,
+	BlownCooldown = 6,
+	RelightFactor = 0.5,
+
+	-- The dark spreads: per tower that has been lit and is out now.
+	DarkPopulation = 0.10,
+	DarkSpawn = 0.10,
+	DarkCap = 0.30,
+	DarkSky = 0.04,
+	DarkSkyCap = 0.12,
+
+	NestClearance = 80,
+	RespawnRing = 7,
+
+	BrightnessMin = 1.8,
+	BrightnessMax = 3.4,
+	BrightnessRefresh = 10,
+	BeamHeight = 140,
+	LocatorBeamWidth = 0.6,
+	LitBeamWidth = 2.4,
+	RingTransparency = 0.6,
+
+	-- Phones keep the spotlights of this many lit towers, nearest first, and
+	-- none past LightCullDistance. Lenses stay Neon either way.
+	MobileLitLights = 2,
+	LightCullDistance = 260,
+})
+
+CampaignConfig.Sites = table.freeze({
+	Fractions = table.freeze({
+		[3] = { 0.20, 0.50, 0.80 },
+		[4] = { 0.15, 0.40, 0.65, 0.90 },
+		[5] = { 0.12, 0.31, 0.50, 0.69, 0.88 },
+	}),
+	NoFlowTargets = { 100, 220, 340, 460, 580 },
+	FirstBandMin = 50,
+	FirstBandMax = 160,
+	MinSpacing = 90,
+	MaxHop = 300,
+	SpawnClearance = 40,
+	WallyClearance = 20,
+	FlowLeash = 60,
+	NoFlowReach = 250,
+	Jitter = 20,
+	SourcePenalty = table.freeze({
+		SupplyDrop = 0,
+		Pad = 5,
+		Flow = 10,
+		SpawnNode = 15,
+		Crate = 15,
+		Ring = 25,
+	}),
+	CrateOffset = 8,
+	RingRadii = { 60, 120, 180, 240, 300 },
+	RingBearings = 12,
+	FloorDrop = 12,
+	OpenRays = 8,
+	OpenHeight = 3,
+	OpenStrict = { 6, 10 }, -- rays, studs
+	OpenRelaxed = { 4, 6 },
+	OpenPenaltyRelaxed = 15,
+	OpenPenaltyAny = 30,
+	HeadroomNeed = 16,
+	HeadroomPenalty = 25,
+	Footprint = Vector3.new(13, 5, 9),
+	FootprintLift = 3,
+	FootprintLargest = 2,
+})
+
+CampaignConfig.Finale = table.freeze({
+	PowerOnSeconds = { 3, 3.5, 4, 4, 4, 4, 4, 4 }, -- by roster
+	-- Where the prompt goes when the Finale Beacon has no Power Switch.
+	SwitchDistances = { 5, 8, 11 },
+	SwitchBearings = 8,
+	SwitchUp = 3,
+	SwitchBox = Vector3.new(2, 4, 2),
+
+	RedColor = Color3.fromRGB(255, 34, 24),
+	RedRange = 40,
+	RedBrightness = 6,
+	StandbyTransparency = 0.5,
+	-- An aviation obstruction light: 40 flashes a minute, never fully off.
+	PulsePeriod = 1.5,
+	PulseOn = 0.5,
+	PulseFloor = 0.25,
+	StandbyPeriod = 3.0,
+	StandbyOn = 0.2,
+	StandbyFloor = 0.2,
+	ProceduralRedSize = 1.2,
+	ProceduralRedLift = 1.5,
+
+	PowerLure = table.freeze({ Radius = 220, Seconds = 12 }),
+	LureEvery = 15,
+	Lure = table.freeze({ Radius = 180, Seconds = 10 }),
+	LureBase = 8,
+	LurePerPlayer = 2,
+	LureCap = 24,
+	PowerPanicWaves = { 0, 0, 1, 1, 1, 2, 2, 2 }, -- by roster
+
+	ChopperCallAt = 60,
+	LastCallAt = 10,
+	SkyFloor = 0.85,
+	UnlockFallbackStage = 6, -- when no tower could be placed
+	QuickWaveSeconds = 20, -- Debug.QuickTest
+	PowerFlowSeconds = 6,
+})
+
+--[[ The finale horde. Shaped like GameModeConfig.WaveDefinition so the round
+     can hand them to the Director and to GameModeConfig.rollBosses unchanged.
+     `index` is the STAGE each publishes, and index 15 is what lets the last
+     one take Classic's rare-finale roll. No breathers: it is one fight. ]]
+CampaignConfig.FinaleWaves = table.freeze({
+	table.freeze({
+		index = 13,
+		name = "They Heard That",
+		duration = 40,
+		breather = 0,
+		populationScale = 1.46,
+		spawnRateScale = 1.28,
+		maxSpecialsAlive = 4,
+		specialInterval = 20,
+		bosses = table.freeze({}),
+		itemDropChance = 0,
+		announcement = "THEY HEARD THAT",
+	}),
+	table.freeze({
+		index = 14,
+		name = "Hold The Mast",
+		duration = 50,
+		breather = 0,
+		populationScale = 1.54,
+		spawnRateScale = 1.32,
+		maxSpecialsAlive = 4,
+		specialInterval = 20,
+		bosses = table.freeze({ Enums.Infected.Tank }),
+		itemDropChance = 0,
+		announcement = "HOLD THE MAST",
+	}),
+	table.freeze({
+		index = 15,
+		name = "Chopper Inbound",
+		duration = 60,
+		breather = 0,
+		populationScale = 1.70,
+		spawnRateScale = 1.40,
+		maxSpecialsAlive = 5,
+		specialInterval = 16,
+		bosses = table.freeze({ Enums.Infected.Tank }),
+		bossTier = "Apex",
+		bossPool = table.freeze({ Enums.Infected.Metallic }),
+		bossPoolChance = 0.5,
+		itemDropChance = 0,
+		announcement = "CHOPPER INBOUND",
+	}),
+})
+
+CampaignConfig.Landing = table.freeze({
+	SearchRadius = 120,
+	RingRadii = { 30, 45, 60, 80, 100 },
+	Bearings = 12,
+	Clearance = 14, -- open sky this far round the centre
+	SkyCheck = 150,
+	MaxStep = 4, -- the ground within the clearance stays within this height
+	FloorBand = 12, -- and the LZ within this of the mast's own ground
+	MinFromMast = 20,
+	PreferDistance = 40,
+	SourcePenalty = table.freeze({ Pad = 0, SupplyDrop = 10, Ring = 20 }),
+	HoverPad = 6,
+	HoverMax = 40,
+	OutboundTurn = 35, -- degrees from the way it came in
+})
+
+CampaignConfig.Cutscene = table.freeze({
+	Enabled = true, -- false: Victory 1 s after the finale, no flight
+	Duration = 24,
+	ServerGrace = 1,
+	ClientPad = 3, -- the client gives up this long after Duration whatever happens
+	Watchdog = 10, -- RoundService ends the round this long after Duration regardless
+	BringBackDead = true,
+	RespawnHealth = 50,
+	SeatSpacing = 3.2,
+	SeatColumns = 2,
+	SeatsPerColumn = 7,
+	SeatOffset = 3,
+	Dip = 0.6,
+	Shots = table.freeze({
+		table.freeze({ name = "Inbound", from = 0.6, to = 5.0 }),
+		table.freeze({ name = "Spotted", from = 5.0, to = 9.0 }),
+		table.freeze({ name = "Touchdown", from = 9.0, to = 13.0 }),
+		table.freeze({ name = "Boarding", from = 13.0, to = 17.5 }),
+		table.freeze({ name = "DustOff", from = 17.5, to = 22.5 }),
+		table.freeze({ name = "Fade", from = 22.5, to = 24.0 }),
+	}),
+	ApproachDistance = 420,
+	ApproachHeight = 120,
+	HoverHeight = 26,
+	LiftHeight = 40,
+	FlyOutDistance = 900,
+	FlyOutClimb = 220,
+	NoseDown = 12, -- degrees
+	--[[ The flying itself. The approach comes in nose-down and bowed into a
+	     gentle arc, banking into it, and flares nose-up as it slows over the
+	     spot; the dust-off lifts for LiftSeconds before it noses over and peels
+	     away with a little bank. All angles in degrees. ]]
+	CruiseNoseDown = 8,
+	Flare = 6,
+	ApproachCurve = 40, -- studs the approach bows to one side
+	MaxBank = 14,
+	LiftSeconds = 2.0,
+	PeelBank = 10,
+	SweepHold = 2.0, -- seconds into Spotted the searchlight stops hunting and holds on the team
+	FovFar = 45, -- the dust-off zoom, so it stays readable as it shrinks
+	Shake = 0.35, -- degrees of rotor-wash shake near the ground (none under Reduce Motion)
+	LookSmoothing = 0.15, -- seconds of lag on the tracking shots' look-at
+	RotorDegreesPerSecond = 1440,
+	TailDegreesPerSecond = 2880,
+	BlurTransparency = 0.8,
+	SweepDegrees = 14, -- how wide it hunts at first, narrowing to nothing by SweepHold
+	SweepPeriod = 1.6,
+	--[[ The searchlight is on from the first shot: pointing where it was built
+	     (forward and down, a landing light) on the way in and the way out, so
+	     the approach reads as a light in the sky and the departure as one going
+	     away, and turned onto the team for Spotted and Touchdown. SearchFind is
+	     how long the turn takes either way; by SearchRelease it is back. ]]
+	SearchFind = 0.8,
+	SearchRelease = 13.2,
+	AntiCollisionPeriod = 1.0,
+	AntiCollisionOn = 0.15,
+	Fov = 60,
+	Letterbox = 0.11, -- of screen height, top and bottom
+	ReduceMotionCut = 0.3,
+	Passengers = true,
+	PassengerCap = 8, -- boarders given a stand-in; any beyond fade out where they stand
+	--[[ Boarding. Each boarder is a stand-in, a copy of their character (the
+	     real one is hidden, never moved), that runs to the door, hops up onto
+	     the sill, steps to a seat and sits, then rides out with the helicopter.
+	     BoardStart is when the first reaches the door; the rest follow
+	     BoardMaxInterval apart, all of them within BoardSpread, so the last is
+	     at the door by 16.1 and sat well before the dust-off at 17.5. ]]
+	BoardStart = 13.9,
+	BoardSpread = 2.2,
+	BoardMaxInterval = 0.45,
+	BoardFade = 0.35, -- a boarder with no stand-in fades out over this instead
+	RunSpeed = 18, -- studs a second, the run to the door
+	RunMinSeconds = 0.6,
+	RunMaxSeconds = 3.2,
+	RunFromMax = 50, -- a stand-in starts no further than this from the door
+	HopSeconds = 0.35, -- up onto the door sill
+	StepSpeed = 7, -- studs a second, inside the cabin
+	SitSeconds = 0.35,
+	LateSeat = 1.5, -- a character arriving later than this is seated but not faded
+	PilotSpotted = "THERE YOU ARE — COMING DOWN!",
+	PilotBoarding = "EVERYBODY IN!",
+	PilotDustOff = "HOLD ON TO SOMETHING.",
+})
+
+CampaignConfig.Events = table.freeze({
+	Enabled = true, -- false: no random events in Campaign at all
+	ClockCap = 830, -- just under the smallest maxTime in EventConfig
+})
+
+CampaignConfig.Join = table.freeze({
+	UntilFinale = true,
+	DropInAtBreather = true,
+})
+
+CampaignConfig.Hud = table.freeze({
+	Refresh = 0.25,
+	StampSeconds = 1.6,
+})
+
+-- Phase 2. Present so the rescue build flips one switch; see build_list §14.
+CampaignConfig.Rescue = table.freeze({
+	Enabled = false,
+})
+
+CampaignConfig.Copy = table.freeze({
+	ModeTitle = "CAMPAIGN",
+	ModeLine = "Light the towers. Power the mast. Get out.",
+	Radio = "RADIO",
+	Pilot = "PILOT",
+
+	PrepSay = "Light towers are dark up the road. Get them burning and the radio mast gets power.",
+	ClausePrep = "light tower 1 is up the road",
+	ClauseTower = "light tower %d",
+	ClauseMast = "power up the radio mast",
+	ClauseSignal = "send the signal from light tower %d",
+	ClauseFinaleMast = "hold the radio mast — chopper inbound",
+	ClauseFinaleSignal = "hold light tower %d — chopper inbound",
+	ClauseCutscene = "get to the chopper",
+
+	SayUnlock = "Light tower %d's got power. Stand in the circle to fire it up.",
+	SayKindle = "That thing's loud. They'll hear it!",
+	SayLit = "Light tower %d is lit. We can regroup there.",
+	SayThreat = "The %s is on light tower %d!",
+	SayBlown = "We lost light tower %d. The dark's spreading!",
+	SayRelit = "Light tower %d is back on.",
+	SayAllLit = "That's every light tower. Power's flowing to the radio mast. Get it switched on.",
+	SayAllLitSignal = "That's every light tower. Send the signal from light tower %d.",
+	SayPowerOn = "The mast is live! Chopper's two and a half minutes out. Hold them off!",
+	SaySignalOn = "Signal's out! Chopper's two and a half minutes out. Hold them off!",
+	SayChopperClose = "Chopper's a minute out!",
+	SayLastCall = "Chopper's here. Hold on!",
+	SayNoSites = "There's no room for light towers here. The radio mast powers up on wave %d.",
+	VictoryLine = "You made it out.",
+	VictorySay = "Chopper's away. We made it.",
+
+	ResultTitle = "YOU MADE IT OUT",
+	PosterRescued = "RESCUED",
+	PosterVerdictWin = "LIGHT TOWERS %d/%d. THE CHOPPER GOT YOU OUT.",
+	PosterVerdictLoss = "THE DARK TOOK YOU ON WAVE %d. LIGHT TOWERS %d/%d.",
+	PosterVerdictFinale = "THE DARK TOOK YOU AT THE MAST. LIGHT TOWERS %d/%d.",
+	PosterVerdictWally = "LIGHT TOWERS %d/%d. YOU AND WALLY GOT OUT.",
+	PosterReached = "REACHED   WAVE %d",
+
+	HudTowers = "LIGHT TOWERS",
+	HudMast = "POWER UP THE RADIO MAST",
+	HudSignal = "SEND THE SIGNAL",
+	HudChopper = "CHOPPER",
+	RingIdle = "STAND HERE TO LIGHT IT",
+	RingLighting = "LIGHTING %d%%",
+	RingBlocked = "BLOCKED — CLEAR THE RING",
+	RingLit = "LIT — YOUR CHECKPOINT",
+	RingRelight = "STAND HERE TO RELIGHT IT",
+	StampLit = "LIGHT TOWER %d LIT",
+	StampLost = "LIGHT TOWER %d LOST",
+	StampPower = "POWER AT THE RADIO MAST",
+	StampLive = "RADIO MAST LIVE",
+	StampSignal = "SIGNAL SENT",
+	StampChopper = "CHOPPER ONE MINUTE OUT",
+	PromptVerb = "POWER ON",
+	PromptMast = "RADIO MAST",
+	PromptSignal = "SIGNAL",
+	ArrowTower = "LIGHT TOWER %d",
+	ArrowMast = "RADIO MAST",
+	WaveLabel = "WAVE %d",
+	FinaleLabel = "FINALE %d/3",
+})
+
+-- A per-roster table's row for this headcount, clamped into the table.
+function CampaignConfig.perRoster(row: { number }, roster: number?): number
+	local count = math.clamp(math.floor(tonumber(roster) or 1), 1, #row)
+	return row[count]
+end
+
+-- 1 + WorkerStep for every worker past the first, capped at MaxWorkers; 0 for none.
+function CampaignConfig.crewRate(workers: number): number
+	local towers = CampaignConfig.Towers
+	local n = math.min(math.floor(tonumber(workers) or 0), towers.MaxWorkers)
+	if n <= 0 then
+		return 0
+	end
+	return 1 + towers.WorkerStep * (n - 1)
+end
+
+return table.freeze(CampaignConfig)
