@@ -715,33 +715,47 @@ local function pulseRedLights(state)
 	end
 end
 
---[[ Which way to stand off the mast for the climb: away from where the
-     helicopter will be (`ideal`), so its light and the helicopter line up,
-     turned as little as it takes to keep the light in sight the whole way
-     up — clear of guy wires, the hut and anything else. ]]
-local function chooseBeaconView(state, top: Vector3, foot: Vector3, ideal: Vector3): Vector3
+--[[ Which way, and how far, to stand off the mast for the climb: away from
+     where the helicopter will be (`ideal`), so its light and the helicopter
+     line up, turned as little as it takes to keep the light in sight the whole
+     way up — past guy wires, the hut and anything else — and stood further
+     back only when no bearing is clear close in. `near`, `far` and `offset`
+     are the distances the climb ends at, starts at, and sits to one side by;
+     `params` lets the rays through the top light itself, never the rest of
+     the mast. Returns the bearing and the scale on those distances. ]]
+local function chooseBeaconView(
+	top: Vector3,
+	foot: Vector3,
+	ideal: Vector3,
+	near: number,
+	far: number,
+	offset: number,
+	params: RaycastParams
+): (Vector3, number)
 	local height = top.Y - foot.Y
-	for _, angle in { 0, 15, -15, 30, -30, 45, -45, 60, -60, 90, -90, 120, -120, 150, -150, 180 } do
-		local view = (CFrame.Angles(0, math.rad(angle), 0) * ideal).Unit
-		local side = view:Cross(UP)
-		local clear = true
-		for _, k in { 0, 0.2, 0.4, 0.6, 0.8, 1 } do
-			local out = CUT.BeaconStandOff + (CUT.BeaconStandIn - CUT.BeaconStandOff) * k
-			local spot = foot + view * out + side * CUT.BeaconOffset + UP * (4 + (height + 0.5 - 4) * k)
-			local toward = spot - top
-			if toward.Magnitude > 3 then
-				local start = top + toward.Unit * 2.5
-				if Workspace:Raycast(start, spot - start, state.params) then
-					clear = false
-					break
+	for _, scale in { 1, 1.5, 2.2 } do
+		for _, angle in { 0, 15, -15, 30, -30, 45, -45, 60, -60, 90, -90, 120, -120, 150, -150, 180 } do
+			local view = (CFrame.Angles(0, math.rad(angle), 0) * ideal).Unit
+			local side = view:Cross(UP)
+			local clear = true
+			for _, k in { 0, 0.2, 0.4, 0.6, 0.8, 1 } do
+				local out = (far + (near - far) * k) * scale
+				local spot = foot + view * out + side * (offset * scale) + UP * (4 + (height + 0.5 - 4) * k)
+				local toward = spot - top
+				if toward.Magnitude > 1 then
+					local start = top + toward.Unit * 1.5
+					if Workspace:Raycast(start, spot - start, params) then
+						clear = false
+						break
+					end
 				end
 			end
-		end
-		if clear then
-			return view
+			if clear then
+				return view, scale
+			end
 		end
 	end
-	return ideal
+	return ideal, 1
 end
 
 --[[ Fills in the frame's mast: where its top light is, the ground under it,
@@ -790,11 +804,11 @@ local function resolveBeacon(state, frame)
 		end
 	end
 
-	local top, highest = nil, -math.huge
+	local top, highest, topLight = nil, -math.huge, nil
 	for _, each in lights do
 		local centre = centreOf(each)
 		if centre and centre.Y > highest then
-			top, highest = centre, centre.Y
+			top, highest, topLight = centre, centre.Y, each
 		end
 	end
 	if not top then
@@ -810,9 +824,32 @@ local function resolveBeacon(state, frame)
 	frame.beacon = top
 	frame.beaconFoot =
 		Vector3.new(top.X, if below then below.Position.Y else top.Y - CUT.StandInMastHeight, top.Z)
+	--[[ The camera stands off a tall mast further than a short one, so a
+	     lattice tower is framed whole and its climb is not a blur: the
+	     distances grow with its height from the config's minimums. ]]
+	local height = math.max(top.Y - frame.beaconFoot.Y, 8)
+	local near = math.clamp(height * 0.18, CUT.BeaconStandIn, 50)
+	local far = near + math.clamp(height * 0.12, CUT.BeaconStandOff - CUT.BeaconStandIn, 40)
+	local offset = CUT.BeaconOffset * near / CUT.BeaconStandIn
 	local sighting = SHOT.Sighting
-	local far = CutsceneTimeline.helicopter((sighting.from + sighting.to) / 2, frame).Position
-	frame.beaconView = chooseBeaconView(state, top, frame.beaconFoot, flat(top - far))
+	local heliMid = CutsceneTimeline.helicopter((sighting.from + sighting.to) / 2, frame).Position
+	local view, scale = chooseBeaconView(
+		top,
+		frame.beaconFoot,
+		flat(top - heliMid),
+		near,
+		far,
+		offset,
+		rayParams({ state.model, topLight })
+	)
+	frame.beaconView = view
+	frame.beaconIn = near * scale
+	frame.beaconOut = far * scale
+	frame.beaconOffset = offset * scale
+	--[[ The camera's own checks look straight through the mast: a guy wire
+	     between the landing zone and a shot is no reason to drop the camera
+	     onto the wire. Walls and buildings still count. ]]
+	state.cameraParams = rayParams(if beacon then { state.model, beacon } else { state.model })
 	if light then
 		lightRedLights(state, lights)
 	end
@@ -1075,23 +1112,9 @@ local function fadeStandIn(standIn, alpha: number)
 	end
 end
 
---[[
-	A stand-in for one boarder: a copy of their character, with its scripts
-	and effects stripped and its root anchored, so it goes exactly where it is
-	put and nothing about it reaches the server. It runs to the door, hops up
-	onto the sill, steps to a seat and sits; the real character is never moved,
-	only hidden while its stand-in is out, and handed back as it was.
-
-	Nil when the character cannot be copied or is not standing up (dead, or in
-	pieces): that boarder fades out where they stand and a figure takes their
-	seat instead, which is how every boarder went before stand-ins.
-]]
-local function makeStandIn(character: Model, camera: Camera)
-	local realRoot = character:FindFirstChild("HumanoidRootPart")
-	local realHumanoid = character:FindFirstChildOfClass("Humanoid")
-	if not (realRoot and realRoot:IsA("BasePart") and realHumanoid) or realHumanoid.Health <= 0 then
-		return nil
-	end
+--[[ The clips a stand-in borrows from `character`'s own Animate script, by
+     role, with Roblox's defaults for the rig where it has none. ]]
+local function clipsOf(character: Model): { [string]: any }
 	local rig = AnimationConfig.rigOf(character)
 	local defaults = DEFAULT_CLIPS[rig] or DEFAULT_CLIPS.R15
 	local animate = character:FindFirstChild("Animate")
@@ -1106,28 +1129,104 @@ local function makeStandIn(character: Model, camera: Camera)
 			then animation.AnimationId
 			else defaults[role]
 	end
-	if character:FindFirstChild(HANDS_MOUNT) then
-		clips.hold = AnimationConfig.SurvivorHold[rig]
-	end
+	return clips
+end
 
-	local archivable = character.Archivable
-	character.Archivable = true
-	local copied, copy = pcall(character.Clone, character)
-	character.Archivable = archivable
-	if not copied or not copy then
-		return nil
+--[[ A straight copy of `character`. A player's character is built
+     non-archivable, and Clone() silently leaves out whatever is — a missing
+     root or Humanoid is a copy that cannot stand — so the model AND
+     everything in it is made archivable for the moment of the copy, and put
+     back straight after. ]]
+local function copyCharacter(character: Model): (Model?, string?)
+	local changed = {}
+	local function allow(instance: Instance)
+		-- Guarded one by one: an engine-owned object inside a character may
+		-- refuse, and one refusal must not lose the whole copy.
+		if not instance.Archivable and pcall(function()
+			instance.Archivable = true
+		end) then
+			table.insert(changed, instance)
+		end
 	end
+	allow(character)
+	for _, descendant in character:GetDescendants() do
+		allow(descendant)
+	end
+	local ok, copy = pcall(character.Clone, character)
+	for _, instance in changed do
+		pcall(function()
+			instance.Archivable = false
+		end)
+	end
+	if not ok then
+		return nil, "Clone failed: " .. tostring(copy)
+	end
+	if not copy then
+		return nil, "Clone returned nothing"
+	end
+	return copy, nil
+end
+
+--[[ A fresh body built from `character`'s avatar description: the second way,
+     for a character that would not copy. Yields while the avatar loads. ]]
+local function bodyFromDescription(character: Model): (Model?, string?)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then
+		return nil, "no Humanoid to read an avatar from"
+	end
+	local okDescription, description = pcall(humanoid.GetAppliedDescription, humanoid)
+	if not okDescription or not description then
+		return nil, "GetAppliedDescription: " .. tostring(description)
+	end
+	local okBody, body = pcall(function()
+		return Players:CreateHumanoidModelFromDescription(description, humanoid.RigType)
+	end)
+	if not okBody or not body then
+		return nil, "CreateHumanoidModelFromDescription: " .. tostring(body)
+	end
+	return body, nil
+end
+
+--[[
+	Turns a copy of a boarder's character into their stand-in: scripts and
+	effects stripped, root anchored so it goes exactly where it is put and
+	nothing about it reaches the server, parked out of sight under the camera
+	with its own clips loaded. It runs to the door, hops up onto the sill,
+	steps to a seat and sits; the real character is never moved, only hidden
+	while its stand-in is out, and handed back as it was.
+
+	Nil and the reason when the copy is not a body that can stand (no root,
+	no Humanoid, or in pieces), and the copy is destroyed.
+]]
+local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 	local root = copy:FindFirstChild("HumanoidRootPart")
 	local humanoid = copy:FindFirstChildOfClass("Humanoid")
+	if not (root and root:IsA("BasePart")) then
+		copy:Destroy()
+		return nil, "the copy has no HumanoidRootPart"
+	end
+	if not humanoid then
+		copy:Destroy()
+		return nil, "the copy has no Humanoid"
+	end
 	local joints = 0
 	for _, descendant in copy:GetDescendants() do
 		if descendant:IsA("Motor6D") and descendant.Enabled and descendant.Part0 and descendant.Part1 then
 			joints += 1
 		end
 	end
-	if not (root and root:IsA("BasePart") and humanoid) or joints < 4 then
+	if joints < 4 then
 		copy:Destroy()
-		return nil
+		return nil, string.format("the copy has only %d working joints", joints)
+	end
+	local rig = AnimationConfig.rigOf(character)
+	local clips = clipsOf(character)
+	if copy:FindFirstChild(HANDS_MOUNT) then
+		clips.hold = AnimationConfig.SurvivorHold[rig]
+	end
+	local realRoot = character:FindFirstChild("HumanoidRootPart")
+	if realRoot and realRoot:IsA("BasePart") then
+		pcall(copy.PivotTo, copy, realRoot.CFrame)
 	end
 
 	local visuals = {}
@@ -1192,6 +1291,25 @@ local function makeStandIn(character: Model, camera: Camera)
 		height = if rig == "R6" then 2 + root.Size.Y / 2 else humanoid.HipHeight + root.Size.Y / 2,
 		seatHeight = root.Size.Y / 2 + 0.5,
 	}
+end
+
+--[[ A stand-in for one boarder, the quick way: a copy of their character,
+     made now. Nil and the reason when the character is not standing up (dead,
+     or in pieces) or will not copy. ]]
+local function makeStandIn(character: Model, camera: Camera)
+	local realRoot = character:FindFirstChild("HumanoidRootPart")
+	local realHumanoid = character:FindFirstChildOfClass("Humanoid")
+	if not (realRoot and realRoot:IsA("BasePart") and realHumanoid) then
+		return nil, "the character has no HumanoidRootPart or Humanoid"
+	end
+	if realHumanoid.Health <= 0 then
+		return nil, "the character is dead"
+	end
+	local copy, reason = copyCharacter(character)
+	if not copy then
+		return nil, reason
+	end
+	return prepareStandIn(copy, character, camera)
 end
 
 --[[ Plays one clip, letting go of the last; the hold pose, if any, stays. ]]
@@ -1295,6 +1413,68 @@ local function planBoarder(state, boarder, standIn, seat: CFrame?)
 	boarder.hopEnd = boarder.at + CUT.HopSeconds
 	boarder.stepEnd = boarder.hopEnd + math.max(step / CUT.StepSpeed, 0.15)
 	boarder.sitEnd = boarder.stepEnd + CUT.SitSeconds
+end
+
+--[[ Takes a made stand-in on for a boarder. ]]
+local function adoptStandIn(state, boarder, standIn, seat: CFrame?)
+	planBoarder(state, boarder, standIn, seat)
+	state.trove:add(standIn.model)
+	boarder.standIn = standIn
+	local ids = {}
+	for _, id in standIn.clips do
+		table.insert(ids, id)
+	end
+	AnimationCache.preload(ids)
+end
+
+--[[ The second way, off the frame: a fresh body built from the boarder's
+     avatar description, taken on if it is ready before their run starts. If
+     neither way works, the output says why, in their name. ]]
+local function standInLater(state, boarder, character: Model, camera: Camera, seat: CFrame?, first: string)
+	local body, reason = bodyFromDescription(character)
+	if state.done then
+		if body then
+			body:Destroy()
+		end
+		return
+	end
+	local standIn = nil
+	if body then
+		standIn, reason = prepareStandIn(body, character, camera)
+	end
+	local who = if boarder.player then boarder.player.Name else character.Name
+	if not standIn then
+		warnOnce(
+			"standIn:" .. who,
+			string.format(
+				"%s's avatar could not be copied for the cutscene (%s; then %s), so a figure takes their seat",
+				who,
+				first,
+				tostring(reason)
+			)
+		)
+		return
+	end
+	planBoarder(state, boarder, standIn, seat)
+	if serverNow() - state.startedAt >= boarder.runFrom - 0.1 then
+		standIn.model:Destroy()
+		warnOnce(
+			"standInLate:" .. who,
+			string.format(
+				"%s's avatar was ready too late for the cutscene (%s), so a figure takes their seat",
+				who,
+				first
+			)
+		)
+		return
+	end
+	state.trove:add(standIn.model)
+	boarder.standIn = standIn
+	local ids = {}
+	for _, id in standIn.clips do
+		table.insert(ids, id)
+	end
+	AnimationCache.preload(ids)
 end
 
 --[[ One stand-in, one frame: the run to the door in the world, then the hop,
@@ -1423,7 +1603,7 @@ local function placeCamera(state, t: number, dt: number, heliPosition: Vector3)
 		--[[ The climb up the mast moves every frame. Its path was checked for a
 		     clear view of the light when the cutscene started (chooseBeaconView),
 		     so only the ground is kept out of it here. ]]
-		local below = Workspace:Raycast(position + UP * 8, -UP * 30, state.params)
+		local below = Workspace:Raycast(position + UP * 8, -UP * 30, state.cameraParams or state.params)
 		if below and position.Y < below.Position.Y + 2 then
 			position = Vector3.new(position.X, below.Position.Y + 2, position.Z)
 		end
@@ -1436,12 +1616,12 @@ local function placeCamera(state, t: number, dt: number, heliPosition: Vector3)
 			local anchor = CutsceneTimeline.cameraAnchor(t, state.frame)
 			local away = position - anchor
 			if away.Magnitude > 0.1 then
-				local hit = Workspace:Raycast(anchor, away, state.params)
+				local hit = Workspace:Raycast(anchor, away, state.cameraParams or state.params)
 				if hit then
 					position = hit.Position - away.Unit * 1
 				end
 			end
-			local below = Workspace:Raycast(position + UP * 8, -UP * 30, state.params)
+			local below = Workspace:Raycast(position + UP * 8, -UP * 30, state.cameraParams or state.params)
 			if below and position.Y < below.Position.Y + 2 then
 				position = Vector3.new(position.X, below.Position.Y + 2, position.Z)
 			end
@@ -1894,13 +2074,13 @@ function CutsceneController:play(spec): boolean
 		local count = #order
 		local seats = state.parts.seats
 		local doorSeats = math.min(count, 2, #seats)
-		local clips = {}
 		for index, entry in order do
 			local seat = if index > count - doorSeats
 				then seats[index - (count - doorSeats)]
 				else seats[2 + index]
 			local boarder = {
 				model = entry.model,
+				player = entry.player,
 				index = index,
 				at = CutsceneTimeline.boardAt(index, count),
 				seat = seat,
@@ -1908,21 +2088,17 @@ function CutsceneController:play(spec): boolean
 				seated = false,
 			}
 			if index <= CUT.PassengerCap then
-				local made, standIn = pcall(makeStandIn, entry.model, camera)
+				local made, standIn, reason = pcall(makeStandIn, entry.model, camera)
 				if made and standIn then
-					state.trove:add(standIn.model)
-					boarder.standIn = standIn
-					planBoarder(state, boarder, standIn, seat)
-					for _, id in standIn.clips do
-						table.insert(clips, id)
-					end
-				elseif not made then
-					warnOnce("standIn", "a boarder's stand-in could not be made: " .. tostring(standIn))
+					adoptStandIn(state, boarder, standIn, seat)
+				else
+					-- The second way, a body from their avatar, built off the frame.
+					local why = tostring(if made then reason else standIn)
+					task.spawn(standInLater, state, boarder, entry.model, camera, seat, why)
 				end
 			end
 			table.insert(state.boarders, boarder)
 		end
-		AnimationCache.preload(clips)
 	end)
 	if not ok then
 		warnOnce("build", "the cutscene could not be built: " .. tostring(err))

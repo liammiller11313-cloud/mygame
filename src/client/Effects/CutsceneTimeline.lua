@@ -27,6 +27,10 @@
 	  beaconView  which way the camera stands off the mast (horizontal, unit):
 	              away from where the helicopter turns toward it, so the light
 	              and the helicopter line up in one shot
+	  beaconIn, beaconOut, beaconOffset
+	              how far from the mast the climb ends and starts, and how far
+	              to one side it sits: grown with the mast's height (optional;
+	              the config's BeaconStand* numbers when absent)
 
 	── THE SHOTS (CampaignConfig.Cutscene.Shots) ───────────────────────────────
 	  Dip        0.0–0.6   black, then back
@@ -64,6 +68,9 @@ export type Frame = {
 	beacon: Vector3,
 	beaconFoot: Vector3,
 	beaconView: Vector3,
+	beaconIn: number?,
+	beaconOut: number?,
+	beaconOffset: number?,
 }
 
 local CutsceneTimeline = {}
@@ -234,8 +241,8 @@ end
      the side away from the helicopter, a little off the line through it. ]]
 local function sightingPoint(frame: Frame): Vector3
 	return frame.beacon
-		+ frame.beaconView * CUT.BeaconStandIn
-		+ frame.beaconView:Cross(UP) * CUT.BeaconOffset
+		+ frame.beaconView * (frame.beaconIn or CUT.BeaconStandIn)
+		+ frame.beaconView:Cross(UP) * (frame.beaconOffset or CUT.BeaconOffset)
 		+ UP * 0.5
 end
 
@@ -362,12 +369,18 @@ function CutsceneTimeline.camera(
 		     light the whole way. ]]
 		local u = if reduced then 0.55 else easeInOut(along(t, SHOT.Beacon.from, SHOT.Beacon.to))
 		local height = frame.beacon.Y - frame.beaconFoot.Y
-		local out = CUT.BeaconStandOff + (CUT.BeaconStandIn - CUT.BeaconStandOff) * u
+		local near = frame.beaconIn or CUT.BeaconStandIn
+		local far = frame.beaconOut or CUT.BeaconStandOff
+		local out = far + (near - far) * u
 		local position = frame.beaconFoot
 			+ frame.beaconView * out
-			+ frame.beaconView:Cross(UP) * CUT.BeaconOffset
+			+ frame.beaconView:Cross(UP) * (frame.beaconOffset or CUT.BeaconOffset)
 			+ UP * (4 + (height + 0.5 - 4) * u)
-		return position, frame.beacon, fov + (CUT.BeaconFov - fov) * u, false, not reduced
+		--[[ "Moves": put exactly here every frame. Its line of sight to the light
+		     was cleared when the cutscene started; the usual pull toward the
+		     subject would start inside the light's own housing and drop the
+		     camera onto the mast. ]]
+		return position, frame.beacon, fov + (CUT.BeaconFov - fov) * u, false, true
 	end
 
 	if name == "Sighting" then
@@ -378,7 +391,7 @@ function CutsceneTimeline.camera(
 		local position = sightingPoint(frame)
 		if reduced then
 			local far = cruise(frame, (shot.from + shot.to) / 2)
-			return position, far, CUT.SightingFov + 8, false, false
+			return position, far, CUT.SightingFov + 8, false, true
 		end
 		local toLight = (frame.beacon - position).Unit
 		local toHeli = heli - position
@@ -387,11 +400,15 @@ function CutsceneTimeline.camera(
 			then turnDirection(toLight, toHeli.Unit, swing)
 			else toLight
 		local zoom = smooth(along(t, shot.from, shot.from + CUT.SightingZoom))
+		-- The look point travels out with the swing, so focus follows from the
+		-- light to the helicopter.
+		local lightDistance = (frame.beacon - position).Magnitude
+		local reach = lightDistance + (toHeli.Magnitude - lightDistance) * swing
 		return position,
-			position + direction * 100,
+			position + direction * reach,
 			CUT.BeaconFov + (CUT.SightingFov - CUT.BeaconFov) * zoom,
 			true,
-			false
+			true
 	end
 
 	if name == "Inbound" then

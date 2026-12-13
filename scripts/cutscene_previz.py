@@ -251,7 +251,8 @@ def cruise(fr, t):
 
 def sighting_point(fr):
     side = cross(fr["beaconView"], UP)
-    return add(add(add(fr["beacon"], mul(fr["beaconView"], CUT["BeaconStandIn"])), mul(side, CUT["BeaconOffset"])), [0, 0.5, 0])
+    return add(add(add(fr["beacon"], mul(fr["beaconView"], fr.get("beaconIn", CUT["BeaconStandIn"]))),
+                   mul(side, fr.get("beaconOffset", CUT["BeaconOffset"]))), [0, 0.5, 0])
 
 
 def helicopter(t, fr):
@@ -325,23 +326,29 @@ def camera(t, fr, reduced, heli):
         a, b = SHOT["Beacon"]
         u = 0.55 if reduced else ease_in_out(along(t, a, b))
         height = fr["beacon"][1] - fr["beaconFoot"][1]
-        out = CUT["BeaconStandOff"] + (CUT["BeaconStandIn"] - CUT["BeaconStandOff"]) * u
+        near = fr.get("beaconIn", CUT["BeaconStandIn"])
+        far = fr.get("beaconOut", CUT["BeaconStandOff"])
+        out = far + (near - far) * u
         side = cross(fr["beaconView"], UP)
-        position = add(add(add(fr["beaconFoot"], mul(fr["beaconView"], out)), mul(side, CUT["BeaconOffset"])),
+        position = add(add(add(fr["beaconFoot"], mul(fr["beaconView"], out)),
+                           mul(side, fr.get("beaconOffset", CUT["BeaconOffset"]))),
                        [0, 4 + (height + 0.5 - 4) * u, 0])
-        return position, fr["beacon"], fov + (CUT["BeaconFov"] - fov) * u, False, not reduced
+        return position, fr["beacon"], fov + (CUT["BeaconFov"] - fov) * u, False, True
     if name == "Sighting":
         a, b = SHOT["Sighting"]
         position = sighting_point(fr)
         if reduced:
             far, _, _ = cruise(fr, (a + b) / 2)
-            return position, far, CUT["SightingFov"] + 8, False, False
+            return position, far, CUT["SightingFov"] + 8, False, True
         to_light = unit(sub(fr["beacon"], position))
         to_heli = sub(heli, position)
         swing = smooth(along(t, a, a + CUT["SightingPan"]))
         direction = turn_direction(to_light, unit(to_heli), swing) if length(to_heli) > 1e-3 else to_light
         zoom = smooth(along(t, a, a + CUT["SightingZoom"]))
-        return position, add(position, mul(direction, 100)), CUT["BeaconFov"] + (CUT["SightingFov"] - CUT["BeaconFov"]) * zoom, True, False
+        light_distance = length(sub(fr["beacon"], position))
+        reach = light_distance + (length(to_heli) - light_distance) * swing
+        return (position, add(position, mul(direction, reach)),
+                CUT["BeaconFov"] + (CUT["SightingFov"] - CUT["BeaconFov"]) * zoom, True, True)
     if name == "Inbound":
         side = cross(fr["inbound"], UP)
         position = add(add(sub(fr["lz"], mul(fr["inbound"], 20)), mul(side, -30)), mul(UP, 4))
@@ -506,6 +513,12 @@ def example_frame(door_rest):
     sa, sb = SHOT["Sighting"]
     far = helicopter((sa + sb) / 2, fr).p
     fr["beaconView"] = flat(sub(fr["beacon"], far))
+    # The stand-off grows with the mast (CutsceneController.resolveBeacon).
+    height = max(fr["beacon"][1] - foot[1], 8)
+    near = max(CUT["BeaconStandIn"], min(50, height * 0.18))
+    fr["beaconIn"] = near
+    fr["beaconOut"] = near + max(CUT["BeaconStandOff"] - CUT["BeaconStandIn"], min(40, height * 0.12))
+    fr["beaconOffset"] = CUT["BeaconOffset"] * near / CUT["BeaconStandIn"]
     return fr
 
 
