@@ -406,6 +406,19 @@ CampaignConfig.Cutscene = table.freeze({
 	CruiseSpeed = 60, -- studs a second: searching, not passing through
 	SightingTurn = 125, -- degrees
 	SightingBank = 28, -- degrees
+	--[[ The way in has to suit the Sighting too. A team left away from the
+	     mast, the landing zone beyond them, put the helicopter up to 345 studs
+	     out from a 200-stud mast flying in from the far side; so beside a
+	     Finale Beacon the preview flies in along a way whose Sighting reads
+	     whenever one does (CutsceneTimeline.sightingReads): once the pilot's
+	     line is up the helicopter within SightingReach studs of the camera,
+	     the lens swinging no faster than SightingSwing degrees a second, and
+	     the cut into Inbound keeping it facing the same way. Both sit just
+	     inside what scripts/cutscene_previz.py holds every Sighting to: 300
+	     studs, and a 40.5-degree swing, a tenth inside the 45 the eye can
+	     follow. ]]
+	SightingReach = 295,
+	SightingSwing = 40,
 	-- A map with no Finale Beacon gets a stand-in mast in the preview, this
 	-- tall and this far from the landing zone.
 	StandInMastHeight = 70,
@@ -465,11 +478,14 @@ CampaignConfig.Cutscene = table.freeze({
 	Passengers = true,
 	PassengerCap = 8, -- boarders given a stand-in; any beyond fade out where they stand
 	--[[ Boarding. Each boarder is a stand-in, a copy of their character (the
-	     real one is hidden, never moved), that runs to the door, hops up onto
-	     the sill, steps to a seat and sits, then rides out with the helicopter.
-	     BoardStart is when the first reaches the door; the rest follow
-	     BoardMaxInterval apart, all of them within BoardSpread, so the last is
-	     at the door by 22.1 and sat well before the dust-off at 23.4. ]]
+	     real one is hidden, never moved), that runs to the door, hops in,
+	     walks to a seat and sits, then rides out with the helicopter
+	     (CutsceneTimeline.boardingPlan). BoardStart is when the first reaches
+	     the door; the rest follow BoardMaxInterval apart, all of them within
+	     BoardSpread, each a little later if the cabin is not yet clear for
+	     them, and everybody earlier at a high door, whose climb takes
+	     longer: a team of eight is sat by 23.25 at the latest, before the
+	     dust-off at 23.4, at a door up to 6 studs off the ground. ]]
 	BoardStart = 19.9,
 	BoardSpread = 2.2,
 	BoardMaxInterval = 0.45,
@@ -477,11 +493,60 @@ CampaignConfig.Cutscene = table.freeze({
 	RunSpeed = 18, -- studs a second, the run to the door
 	RunMinSeconds = 0.6,
 	RunMaxSeconds = 3.2,
-	RunFromMax = 50, -- a stand-in starts no further than this from the door
-	HopSeconds = 0.35, -- up onto the door sill
-	StepSpeed = 7, -- studs a second, inside the cabin
+	RunFromMax = 50, -- a stand-in starts no further than this from where it hops in
+	HopSeconds = 0.45, -- a hop up of HopRise studs; a higher one takes longer, as a jump does
+	StepSpeed = 9, -- studs a second, walking inside the cabin
 	SitSeconds = 0.35,
 	LateSeat = 1.5, -- a character arriving later than this is seated but not faded
+	--[[ The climb in. A hop rises first and moves in after, so the feet are
+	     over the sill before they cross the hull, the body leaning HopDuck
+	     degrees in from the hips (HopDuckPivot over the feet) to pass under
+	     the door's top. No hop climbs more than HopMaxRise (an avatar's own
+	     jump reaches 7.2): a door higher than that is climbed in two, a jump
+	     to hang by the hands from its floor (HangReach over the root, HangIn
+	     nearer the hull than the take-off), a HopPause beat, and the hop in
+	     from there. A hop leaves HopTakeOff outside the Door marker and lands
+	     HopLandIn inside it; the two door seats' sitters turn round on the
+	     ground (TurnSeconds) and hop back up onto their seats. ]]
+	HopRise = 3.5,
+	HopMaxRise = 6.5,
+	HopArc = 0.35, -- studs the feet pass over the straight line up
+	HopDuck = 32,
+	HopDuckPivot = 1,
+	HopTakeOff = 0.5,
+	HopLandIn = 2.2,
+	HangReach = 2.6,
+	HangIn = 0.6,
+	HopPause = 0.05,
+	TurnSeconds = 0.25,
+	--[[ The most the cabin floor may stand over the ground at the door: the
+	     boarding is timed for no more (a team of eight is sat by 23.33 at
+	     10). CutsceneController keeps the ground it finds there within it,
+	     short of what a climb could reach (CutsceneTimeline.climbReach,
+	     12.1), which the dust-off at 23.4 leaves no time for. ]]
+	DoorRiseMax = 10,
+	--[[ Inside. Two ways in, DoorLane either side of the door's middle, each
+	     boarder taking the one on their seat's side, no two hopping in within
+	     HopStagger of each other. Each walks down the cabin before turning
+	     off to their seat, turns round StandOff in front of it (no nearer the
+	     cabin's far side than TurnRoom, nor nearer another sitter's shins
+	     than KneeRoom) and sits back onto it. Past the six seats, the
+	     seventh and eighth of a team stand on the cabin's floor by the door,
+	     holding on. ]]
+	DoorLane = 1.1,
+	HopStagger = 0.25,
+	StandOff = 1.75,
+	TurnRoom = 2.35,
+	KneeRoom = 1.1,
+	--[[ The run. Its last ApproachRun studs square to the door; bent to pass
+	     LensBend from the Boarding camera where it would pass nearer than
+	     LensClear, and PassBend from a teammate still standing where they
+	     were where it would pass nearer than PassClear. ]]
+	ApproachRun = 3,
+	LensClear = 3,
+	LensBend = 4,
+	PassClear = 2.4,
+	PassBend = 2.8,
 	PilotSighting = "I SEE YOUR SIGNAL — INBOUND!",
 	PilotSpotted = "THERE YOU ARE — COMING DOWN!",
 	PilotBoarding = "EVERYBODY IN!",

@@ -31,6 +31,8 @@
 	              how far from the mast the climb ends and starts, and how far
 	              to one side it sits: grown with the mast's height (optional;
 	              the config's BeaconStand* numbers when absent)
+	  doorFloor   the height of the ground outside the open door (optional;
+	              lz's when absent)
 
 	── THE SHOTS (CampaignConfig.Cutscene.Shots) ───────────────────────────────
 	  Dip        0.0–0.6   held black, then up on the foot of the mast
@@ -76,6 +78,7 @@ export type Frame = {
 	beaconIn: number?,
 	beaconOut: number?,
 	beaconOffset: number?,
+	doorFloor: number?,
 }
 
 local CutsceneTimeline = {}
@@ -385,9 +388,15 @@ end
      `position`, 0 to 1: the share of the helicopter's places through it
      (shotPath) at which the mast's foot is within `gap` studs of the line
      from the camera to the helicopter, seen from above, where that line
-     passes the mast below its top light. ]]
+     passes the mast below its top light. A camera within `gap` of the mast's
+     axis has it at the lens, in front of all of the shot whichever way it
+     looks (or inside a lattice's legs): the test along the line cannot see
+     a mast level with the camera or just behind it, so that counts as all. ]]
 local function mastInTheWay(frame: Frame, position: Vector3, path: { Vector3 }, gap: number): number
 	local toFoot = Vector3.new(frame.beaconFoot.X - position.X, 0, frame.beaconFoot.Z - position.Z)
+	if toFoot.Magnitude < gap then
+		return 1
+	end
 	local hidden = 0
 	for _, heli in path do
 		local line = Vector3.new(heli.X - position.X, 0, heli.Z - position.Z)
@@ -521,6 +530,54 @@ local function dustOffPoint(frame: Frame): (Vector3, boolean)
 	return position, stepped
 end
 
+--[[ Where the touchdown's camera may step to when the radio mast is in its
+     way, as angles round the landing zone from the helicopter's nose toward
+     the team (who stand at 90), in order of preference; its own spot is about
+     28 degrees round. Further round toward the team first (50, still 40 from
+     them, so the cut in from just behind them moves the camera over 20
+     studs), then nearer the nose (8: it ends nearly nose-on, which sets no
+     screen direction for the cut out), then off the tail (140, 160). All on
+     the door side, the side Boarding looks from next. ]]
+local TOUCHDOWN_ANGLES = { 50, 8, 140, 160 }
+
+--[[ The touchdown's camera: off the nose on its door side, the team's side
+     (`right` points away from them), low, 38 studs out from the landing zone
+     (56 out and higher under Reduce Motion, wide enough to hold the whole
+     descent without moving). Boarding looks from the same side next, so
+     across that cut the nose stays on the same side of the screen.
+     Where the radio mast would be in the way of that spot for more than
+     MAST_SHARE of the shot (a team left where it stood, away from the mast,
+     can have it beside the landing zone on just that side), the camera steps
+     round the landing zone, as far out and as high, to the first of
+     TOUCHDOWN_ANGLES that keeps it out of the way; failing all of them, the
+     one it is in the way least from. ]]
+local function touchdownPoint(frame: Frame, reduced: boolean): Vector3
+	local right = frame.facing:Cross(UP)
+	local ahead, across, up = 34, 18, 8
+	if reduced then
+		ahead, across, up = 50, 26, 10
+	end
+	local position = frame.lz + frame.facing * ahead - right * across + UP * up
+	local path = shotPath(frame, SHOT.Touchdown)
+	local least = mastInTheWay(frame, position, path, MAST_GAP)
+	if least <= MAST_SHARE then
+		return position
+	end
+	local radius = math.sqrt(ahead * ahead + across * across)
+	for _, angle in TOUCHDOWN_ANGLES do
+		local out = frame.facing * math.cos(math.rad(angle)) - right * math.sin(math.rad(angle))
+		local spot = frame.lz + out * radius + UP * up
+		local share = mastInTheWay(frame, spot, path, MAST_GAP)
+		if share <= MAST_SHARE then
+			return spot
+		end
+		if share < least then
+			position, least = spot, share
+		end
+	end
+	return position
+end
+
 --[[ The camera for time t: where it stands, what it looks at, its field of
      view, whether it TRACKS (its look target moves and is worth smoothing),
      and whether it MOVES (where it stands changes through the shot, so it is
@@ -610,26 +667,30 @@ function CutsceneTimeline.camera(
 	end
 
 	if name == "Touchdown" then
-		--[[ Off the nose on its door side, the team's side (`right` points
-		     away from them), where Boarding looks from next: across that cut
-		     the nose stays on the same side of the screen. ]]
+		--[[ Off the nose on its door side, the team's side, where Boarding
+		     looks from next (touchdownPoint): across that cut the nose stays on
+		     the same side of the screen. ]]
 		if reduced then
 			-- Wide enough to hold the whole descent without moving.
-			return frame.lz + frame.facing * 50 - right * 26 + UP * 10, frame.lz + UP * 18, fov, false, false
+			return touchdownPoint(frame, true), frame.lz + UP * 18, fov, false, false
 		end
 		--[[ Low, tilting down with it as it settles: the look leads from the
 		     helicopter toward the spot it lands on, so the ground comes up into
 		     the frame as it does. ]]
 		local spot = frame.lz + UP * 6
-		return frame.lz + frame.facing * 34 - right * 18 + UP * 8, heli:Lerp(spot, 0.3), fov, true, false
+		return touchdownPoint(frame, false), heli:Lerp(spot, 0.3), fov, true, false
 	end
 
 	if name == "Boarding" then
 		--[[ Out on the team's side and back toward the tail, low: they run past
-		     us and away into the open door, and whoever sits in it faces us. ]]
+		     us and away into the open door, and whoever sits in it faces us.
+		     Low over the ground at the door, a hover or not, and looking up
+		     by half what the door stands over it, so a high door's climb
+		     stays in the frame (boardingView, the same for the runs). ]]
 		local door = CutsceneTimeline.doorGround(frame)
+		local over = math.max(frame.door.Y + 0.1 - door.Y - 3.5, 0)
 		local position = door - right * 13 - frame.facing * 9 + UP * 4.5
-		return position, door + right * 0.5 + frame.facing + UP * 4.6, fov, false, false
+		return position, door + right * 0.5 + frame.facing + UP * (4.6 + 0.5 * over), fov, false, false
 	end
 
 	-- DustOff, Fade and after: back from the way it leaves (dustOffPoint).
@@ -647,6 +708,90 @@ function CutsceneTimeline.camera(
 	local dust = SHOT.DustOff
 	local zoom = smooth(along(t, dust.from + CUT.LiftSeconds, dust.to))
 	return position, heli, fov + (CUT.FovFar - fov) * zoom, true, false
+end
+
+-- ── weighing the Sighting before it is flown ────────────────────────────────
+
+--[[ About the middle of the airframe over its pivot, where the camera
+     follows it (the model's bounding box): HelicopterModel's, which
+     scripts/cutscene_previz.py checks. previewFrame weighs a Sighting before
+     the model is built (sightingReads). ]]
+local AIRFRAME = Vector3.new(0, 7.3, 3.55)
+--[[ sightingReads steps through the Sighting this often, as finely as
+     scripts/cutscene_previz.py checks it. ]]
+local READ_STEP = 0.05
+--[[ How far toward side-on (a share of it) the helicopter must face either
+     way on screen to set a direction across the cut into Inbound: a tenth,
+     inside the fifth scripts/cutscene_previz.py lets go as neither way, as
+     this measures along the nose from the pivot and the previz where the
+     nose lands on the screen. ]]
+local SIDE_NEUTRAL = 0.1
+
+--[[ Which way the helicopter (at `cf`) faces on screen from a camera at
+     `position` looking at it: plus with its nose to the right, minus to the
+     left, the sine of the angle between the nose and the line of sight; 0
+     head-on or tail-on. ]]
+local function screenSide(cf: CFrame, position: Vector3): number
+	local across = (cf.Position - position):Cross(UP)
+	if across.Magnitude < 1e-3 then
+		return 0
+	end
+	return cf.LookVector:Dot(across.Unit)
+end
+
+--[[ The camera's stand-off from the radio mast as resolveBeacon takes it on
+     open ground: the bearing away from where the helicopter is halfway
+     through the Sighting, and the distances grown with the mast's height (a
+     lattice tower framed whole, its climb not a blur). Returns beaconView,
+     beaconIn, beaconOut and beaconOffset, for a frame whose beacon and
+     beaconFoot are set. previewFrame weighs each way in with it before the
+     mast is resolved; resolveBeacon must grow the distances alike, and then
+     turns the bearing round anything in the way of the climb. ]]
+function CutsceneTimeline.standOff(frame: Frame): (Vector3, number, number, number)
+	local height = math.max(frame.beacon.Y - frame.beaconFoot.Y, 8)
+	local near = math.clamp(height * 0.18, CUT.BeaconStandIn, 50)
+	local far = near + math.clamp(height * 0.12, CUT.BeaconStandOff - CUT.BeaconStandIn, 40)
+	local sighting = SHOT.Sighting
+	local heliMid = CutsceneTimeline.helicopter((sighting.from + sighting.to) / 2, frame).Position
+	return flat(frame.beacon - heliMid), near, far, CUT.BeaconOffset * near / CUT.BeaconStandIn
+end
+
+--[[ Whether the Sighting reads, for a frame whose radio mast is resolved, or
+     stood off as standOff has it. The camera's own path through the shot
+     (CutsceneTimeline.camera, every READ_STEP seconds, on the airframe's
+     middle) keeps the helicopter within CUT.SightingReach studs once the
+     pilot's line is up, for the finale's fog, and never swings the lens
+     faster than CUT.SightingSwing degrees a second; and across the cut into
+     Inbound the helicopter faces the same way on screen, or neither way from
+     one side of it. It stops at the first sign it does not. previewFrame
+     flies in along a way it reads for whenever one does: a way in from far
+     round the mast can carry the helicopter out of the fog, whip the lens
+     round onto it, or show it from the other side of the line. ]]
+function CutsceneTimeline.sightingReads(frame: Frame): boolean
+	local shot = SHOT.Sighting
+	local line = shot.from + CUT.SightingPan
+	local previous: Vector3? = nil
+	for k = 0, math.floor((shot.to - shot.from) / READ_STEP + 0.5) - 1 do
+		local t = shot.from + k * READ_STEP
+		local heli = CutsceneTimeline.helicopter(t, frame):PointToWorldSpace(AIRFRAME)
+		local position, look = CutsceneTimeline.camera(t, frame, false, heli)
+		if t >= line and (heli - position).Magnitude > CUT.SightingReach then
+			return false
+		end
+		local direction = (look - position).Unit
+		if previous then
+			local turned = math.deg(math.acos(math.clamp(previous:Dot(direction), -1, 1)))
+			if turned / READ_STEP > CUT.SightingSwing then
+				return false
+			end
+		end
+		previous = direction
+	end
+	local cut = SHOT.Inbound.from
+	local cf = CutsceneTimeline.helicopter(cut, frame)
+	local before = screenSide(cf, sightingPoint(frame))
+	local after = screenSide(cf, (CutsceneTimeline.camera(cut, frame, false, cf.Position)))
+	return math.min(math.abs(before), math.abs(after)) < SIDE_NEUTRAL or (before > 0) == (after > 0)
 end
 
 --[[ What the camera must be able to see from where it stands. The camera is
@@ -762,9 +907,736 @@ function CutsceneTimeline.parked(frame: Frame): CFrame
 	return body(parkedPoint(frame), frame.facing, 0, 0)
 end
 
---[[ The ground outside the open door, where the people boarding run to. ]]
+--[[ The ground outside the open door, where the people boarding run to: the
+     ground's own height there, which a hover leaves below the door. ]]
 function CutsceneTimeline.doorGround(frame: Frame): Vector3
-	return Vector3.new(frame.door.X, frame.lz.Y + frame.hover, frame.door.Z)
+	return Vector3.new(frame.door.X, frame.doorFloor or frame.lz.Y, frame.door.Z)
+end
+
+--[[ The Boarding shot's camera and where it looks, as camera() has them:
+     out on the team's side and back toward the tail, low over the ground at
+     the door, the look raised by half what the door stands over that ground,
+     so a high door's climb stays in the frame. ]]
+function CutsceneTimeline.boardingView(frame: Frame): (Vector3, Vector3)
+	local right = frame.facing:Cross(UP)
+	local door = CutsceneTimeline.doorGround(frame)
+	local over = math.max(frame.door.Y + 0.1 - door.Y - 3.5, 0)
+	local position = door - right * 13 - frame.facing * 9 + UP * 4.5
+	return position, door + right * 0.5 + frame.facing + UP * (4.6 + 0.5 * over)
+end
+
+-- ── the boarding ────────────────────────────────────────────────────────────
+--[[ Where each of the people boarding goes, the way there and when, and where
+     their stand-in is from reaching the door until it is sat, all relative to
+     the helicopter's pivot, which stands parked through it. Pure, like the
+     rest: CutsceneController walks the runs over the real ground and drives
+     the stand-ins from these, and scripts/cutscene_previz.py ports them and
+     checks every team size at doors up to 6 studs off the ground. ]]
+
+local ROOT_HEIGHT = 3 -- an R15 root over its feet standing: what the plan is timed for
+local SEAT_HEIGHT = 1.5 -- and over a seat sitting; each stand-in places its own
+local UP_LEADS = 0.6 -- a hop is all the way up this far through it...
+local IN_LAGS = 0.4 -- ...and only starts in this far through, so the feet are over the sill first
+local HOP_POSE = 0.65 -- a hop in lands on its feet, walking, from here
+local SIT_POSE = 0.5 -- a hop back up onto a seat sits from here
+local SIT_ARC = 0.25 -- studs that hop's root passes over the straight line
+local GROUND_DUCK = { 0.1, 0.4 } -- when a hop from the ground starts leaning in, and over how long
+local HANG_DUCK = { 0.3, 0.2 } -- and a hop in from hanging: once the body is past the door's floor
+local CLIMB_CLEAR = 0.55 -- a single hop has left its take-off point clear this far through
+local BOARD_GAP = 0.1 -- and the next one in by that way in starts this long after
+local BOARD_CLEAR = 2.95 -- two turning points nearer than this: the later waits for the earlier to sit
+local PASS_NEAR = 2.2 -- and likewise a way in passing a turning point nearer than this
+local DOOR_NEAR = 1.5 -- a door seat this near a way in waits for everybody in by it
+local WALK_CORNER = 0.5 -- studs either side of a corner a walk turns over
+--[[ A sitter's shins in the seat's own frame (forward is -Z): x within
+     SHINS[1] either side, z from SHINS[2] to SHINS[3]. ]]
+local SHINS = { 0.975, -2.075, -1.125 }
+local EXTRA_ROOM = { 2, 1.5 } -- a standing place this clear of every seat, and of its sitter's knees
+local YAW_IN = -math.pi / 2 -- facing the helicopter's +X: in at the door
+local YAW_OUT = math.pi / 2
+
+local function turnYaw(a: number, b: number, alpha: number): number
+	local delta = (b - a + math.pi) % (2 * math.pi) - math.pi
+	return a + delta * clamp01(alpha)
+end
+
+local function yawOf(direction: Vector3): number
+	return math.atan2(-direction.X, -direction.Z)
+end
+
+--[[ How far under the cabin's floor the ground at the door can be and still
+     be climbed: a jump to hang by the hands from the floor, then the hop in. ]]
+function CutsceneTimeline.climbReach(): number
+	return CUT.HopMaxRise + ROOT_HEIGHT + CUT.HangReach
+end
+
+--[[ How long a hop up `rise` studs takes: HopSeconds for HopRise, longer for
+     a higher one, by the square root, as a jump does. ]]
+function CutsceneTimeline.hopSeconds(rise: number): number
+	return CUT.HopSeconds * math.max(1, math.sqrt(math.max(rise, 0) / CUT.HopRise))
+end
+
+--[[ A hop, u of the way through: how far up (0 to 1, leading), how far in (0
+     to 1, lagging), how far over the line between the two the feet pass
+     (studs), and how far leant in (0 to 1 of HopDuck): from `duckFrom`
+     through it over `duckOver`, and upright again as it lands. ]]
+function CutsceneTimeline.hop(u: number, duckFrom: number, duckOver: number): (number, number, number, number)
+	local up = smooth(u / UP_LEADS)
+	local inward = smooth((u - IN_LAGS) / (1 - IN_LAGS))
+	local arc = CUT.HopArc * math.sin(math.pi * inward)
+	local duck = smooth((u - duckFrom) / duckOver) * (1 - smooth((inward - 0.45) / 0.55))
+	return up, inward, arc, duck
+end
+
+--[[ The root of a body with its feet at `feet`, facing `yaw`, leant in by
+     `lean` degrees about a point HopDuckPivot over the feet (the hips), the
+     root `height` over the feet standing. ]]
+function CutsceneTimeline.leanRoot(feet: Vector3, yaw: number, lean: number, height: number): CFrame
+	local pivot = CUT.HopDuckPivot
+	return CFrame.new(feet + UP * pivot)
+		* CFrame.Angles(0, yaw, 0)
+		* CFrame.Angles(-math.rad(lean), 0, 0)
+		* CFrame.new(0, height - pivot, 0)
+end
+
+--[[ The length of a path along the ground, flat across. ]]
+function CutsceneTimeline.pathLength(points: { Vector3 }): number
+	local total = 0
+	for index = 1, #points - 1 do
+		local leg = points[index + 1] - points[index]
+		total += math.sqrt(leg.X * leg.X + leg.Z * leg.Z)
+	end
+	return total
+end
+
+--[[ Where a body is `f` (0 to 1) of the way along a path, flat across, and
+     the way that leg of it heads. ]]
+function CutsceneTimeline.alongPath(points: { Vector3 }, f: number): (Vector3, Vector3)
+	local goal = clamp01(f) * CutsceneTimeline.pathLength(points)
+	for index = 1, #points - 1 do
+		local a, b = points[index], points[index + 1]
+		local leg = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
+		local size = leg.Magnitude
+		if goal <= size or index == #points - 1 then
+			return a:Lerp(b, if size < 1e-9 then 0 else math.min(goal / size, 1)), leg
+		end
+		goal -= size
+	end
+	return points[#points], -Vector3.zAxis
+end
+
+--[[ The way a body walking a path faces `f` of the way along it: turning
+     over WALK_CORNER studs either side of each corner, and over the first
+     WALK_CORNER from `startYaw`, the way it came in. ]]
+function CutsceneTimeline.walkYaw(points: { Vector3 }, f: number, startYaw: number): number
+	local yaws: { number }, sizes: { number } = {}, {}
+	local total = 0
+	for index = 1, #points - 1 do
+		local leg = points[index + 1] - points[index]
+		local size = math.sqrt(leg.X * leg.X + leg.Z * leg.Z)
+		sizes[index] = size
+		yaws[index] = yawOf(Vector3.new(leg.X, 0, leg.Z))
+		total += size
+	end
+	local goal = clamp01(f) * total
+	if goal < WALK_CORNER then
+		return turnYaw(startYaw, yaws[1], smooth(goal / WALK_CORNER))
+	end
+	local done = 0
+	for index = 1, #sizes do
+		local size = sizes[index]
+		if goal <= done + size or index == #sizes then
+			local yaw = yaws[index]
+			if index < #yaws and goal > done + size - WALK_CORNER then
+				yaw = turnYaw(
+					yaws[index],
+					yaws[index + 1],
+					smooth((goal - (done + size - WALK_CORNER)) / (2 * WALK_CORNER))
+				)
+			end
+			if index > 1 and goal < done + WALK_CORNER then
+				yaw = turnYaw(yaws[index - 1], yaws[index], smooth(0.5 + (goal - done) / (2 * WALK_CORNER)))
+			end
+			return yaw
+		end
+		done += size
+	end
+	return yaws[#yaws]
+end
+
+--[[ How near, flat across, a path passes a point. ]]
+local function flatGap(points: { Vector3 }, spot: Vector3): number
+	local best = math.huge
+	for index = 1, #points - 1 do
+		local a, b = points[index], points[index + 1]
+		local legX, legZ = b.X - a.X, b.Z - a.Z
+		local size2 = legX * legX + legZ * legZ
+		local s = if size2 < 1e-9 then 0 else clamp01(((spot.X - a.X) * legX + (spot.Z - a.Z) * legZ) / size2)
+		local dx, dz = a.X + legX * s - spot.X, a.Z + legZ * s - spot.Z
+		best = math.min(best, math.sqrt(dx * dx + dz * dz))
+	end
+	return best
+end
+
+local function joined(a: Vector3, corners: { Vector3 }, b: Vector3): { Vector3 }
+	local path = { a }
+	for _, corner in corners do
+		table.insert(path, corner)
+	end
+	table.insert(path, b)
+	return path
+end
+
+--[[ The corners for one leg of a path, from a to b, so it passes every spot
+     at least `clear` off. Each run of spots it passes too near, taken
+     together, gets a stretch `push` past the furthest of them, from `clear`
+     before the first to `clear` after the last, all on whichever side of the
+     leg leaves fewest still too near, then is shorter; in order along the
+     leg, so the way never turns back on itself. ]]
+local function cornersPast(
+	a: Vector3,
+	b: Vector3,
+	spots: { Vector3 },
+	clear: number,
+	push: number
+): { Vector3 }
+	local legX, legZ = b.X - a.X, b.Z - a.Z
+	local size = math.sqrt(legX * legX + legZ * legZ)
+	if size < 1e-6 then
+		return {}
+	end
+	local dx, dz = legX / size, legZ / size
+	local nx, nz = -dz, dx
+	local best: { Vector3 }?, bestLeft, bestLength = nil, math.huge, math.huge
+	for _, side in { 1, -1 } do
+		local blocking: { [number]: { number } } = {}
+		local corners: { Vector3 } = {}
+		for _ = 1, 3 do
+			local path = joined(a, corners, b)
+			local added = false
+			for k, spot in spots do
+				if not blocking[k] and flatGap(path, spot) < clear then
+					local rx, rz = spot.X - a.X, spot.Z - a.Z
+					local alongLeg = rx * dx + rz * dz
+					if alongLeg > 0 and alongLeg < size then
+						blocking[k] = { alongLeg, rx * nx + rz * nz }
+						added = true
+					end
+				end
+			end
+			if not added then
+				break
+			end
+			local sorted: { { number } } = {}
+			for _, entry in blocking do
+				table.insert(sorted, entry)
+			end
+			table.sort(sorted, function(p, q)
+				if p[1] ~= q[1] then
+					return p[1] < q[1]
+				end
+				return p[2] < q[2]
+			end)
+			local stretches: { { number } } = {}
+			for _, entry in sorted do
+				local lo, hi = math.max(entry[1] - clear, 0), math.min(entry[1] + clear, size)
+				local offset = entry[2] + side * push
+				local last = stretches[#stretches]
+				if last and lo <= last[2] then
+					last[2] = math.max(last[2], hi)
+					last[3] = if side > 0 then math.max(last[3], offset) else math.min(last[3], offset)
+				else
+					table.insert(stretches, { lo, hi, offset })
+				end
+			end
+			corners = {}
+			for _, stretch in stretches do
+				for _, s in { stretch[1], stretch[2] } do
+					table.insert(
+						corners,
+						Vector3.new(a.X + dx * s + nx * stretch[3], a.Y, a.Z + dz * s + nz * stretch[3])
+					)
+				end
+			end
+		end
+		local path = joined(a, corners, b)
+		local left = 0
+		for _, spot in spots do
+			if flatGap(path, spot) < clear then
+				left += 1
+			end
+		end
+		local size2 = CutsceneTimeline.pathLength(path)
+		if best == nil or left < bestLeft or (left == bestLeft and size2 < bestLength) then
+			best, bestLeft, bestLength = corners, left, size2
+		end
+	end
+	return best or {}
+end
+
+--[[ `points` with corners put into each of its legs but the last `keep`, so
+     it passes every one of `spots` at least `clear` off, flat across
+     (cornersPast): a run's way round the Boarding shot's lens, or round
+     teammates still standing where they were. ]]
+function CutsceneTimeline.bendPast(
+	points: { Vector3 },
+	spots: { Vector3 },
+	clear: number,
+	push: number,
+	keep: number
+): { Vector3 }
+	local out = { points[1] }
+	for index = 1, #points - 1 do
+		if index <= #points - 1 - keep then
+			for _, corner in cornersPast(points[index], points[index + 1], spots, clear, push) do
+				table.insert(out, corner)
+			end
+		end
+		table.insert(out, points[index + 1])
+	end
+	return out
+end
+
+--[[ Sitting back from standing, the root at `from`, onto a seat, the root at
+     `to`, the body facing `yaw`: back and down together, and any step
+     sideways into line with the seat at the end. ]]
+function CutsceneTimeline.sitBack(from: Vector3, to: Vector3, yaw: number, u: number): Vector3
+	local back = Vector3.new(math.sin(yaw), 0, math.cos(yaw))
+	local d = to - from
+	local behind = d.X * back.X + d.Z * back.Z
+	local side = Vector3.new(d.X - back.X * behind, 0, d.Z - back.Z * behind)
+	local k = smooth(u)
+	return from + back * (behind * k) + side * smooth((u - 0.7) / 0.3) + UP * (d.Y * k)
+end
+
+--[[ The run's way along the ground from `from` to the take-off point: its
+     last ApproachRun studs square to the door, and bent to pass LensBend
+     from the Boarding camera wherever it would pass nearer than LensClear. ]]
+function CutsceneTimeline.runPath(frame: Frame, from: Vector3, takeOff: Vector3): { Vector3 }
+	local outward = flat(-CutsceneTimeline.parked(frame).RightVector)
+	local approach = takeOff + outward * CUT.ApproachRun
+	local points = { from, Vector3.new(approach.X, from.Y, approach.Z), takeOff }
+	return CutsceneTimeline.bendPast(
+		points,
+		{ (CutsceneTimeline.boardingView(frame)) },
+		CUT.LensClear,
+		CUT.LensBend,
+		1
+	)
+end
+
+--[[ A turning point eased out of the reach of an earlier seat's sitter's
+     shins (KneeRoom round them), out by the nearest side. ]]
+local function clearOfKnees(stand: Vector3, seats: { CFrame }, own: CFrame): Vector3
+	for _, seat in seats do
+		if seat ~= own then
+			local loc = seat:PointToObjectSpace(stand)
+			local loX, hiX = -SHINS[1] - CUT.KneeRoom, SHINS[1] + CUT.KneeRoom
+			local loZ, hiZ = SHINS[2] - CUT.KneeRoom, SHINS[3] + CUT.KneeRoom
+			if loc.X > loX and loc.X < hiX and loc.Z > loZ and loc.Z < hiZ then
+				-- How far out each side is, and the point there.
+				local outs: { { gap: number, at: Vector3 } } = {
+					{ gap = loc.X - loX, at = Vector3.new(loX, loc.Y, loc.Z) },
+					{ gap = hiX - loc.X, at = Vector3.new(hiX, loc.Y, loc.Z) },
+					{ gap = loc.Z - loZ, at = Vector3.new(loc.X, loc.Y, loZ) },
+					{ gap = hiZ - loc.Z, at = Vector3.new(loc.X, loc.Y, hiZ) },
+				}
+				local nearest = outs[1]
+				for _, out in outs do
+					if out.gap < nearest.gap then
+						nearest = out
+					end
+				end
+				stand = seat:PointToWorldSpace(nearest.at)
+			end
+		end
+	end
+	return stand
+end
+
+--[[ The `k` places inside: the seats past the door's two nearest the landing
+     (by where each sitter turns round), then the standing places with room;
+     boarded the seats facing along the cabin first, its far end first, then
+     those facing across it, front to back, then the standing places. ]]
+local function fillPlaces(spec: { [string]: any }, land: Vector3, k: number): { { [string]: any } }
+	local seats: { CFrame } = spec.seats
+	local candidates: { { number } } = {}
+	for index = 3, #seats do
+		local front = seats[index] * CFrame.new(0, 0, -CUT.StandOff)
+		local x = front.X
+		if spec.cabin then
+			x = math.min(spec.cabin.X + spec.cabinSize.X / 2 - CUT.TurnRoom, x)
+		end
+		local dx, dz = x - land.X, front.Z - land.Z
+		table.insert(candidates, { math.sqrt(dx * dx + dz * dz), index })
+	end
+	table.sort(candidates, function(p, q)
+		if p[1] ~= q[1] then
+			return p[1] < q[1]
+		end
+		return p[2] < q[2]
+	end)
+	local alongs: { number }, acrosses: { number } = {}, {}
+	for n = 1, math.min(k, #candidates) do
+		local index = candidates[n][2]
+		local look = seats[index].LookVector
+		table.insert(if math.abs(look.Z) > math.abs(look.X) then alongs else acrosses, index)
+	end
+	table.sort(alongs, function(p, q)
+		local a, b = -(seats[p].X - land.X), -(seats[q].X - land.X)
+		if a ~= b then
+			return a < b
+		end
+		return p < q
+	end)
+	table.sort(acrosses, function(p, q)
+		if seats[p].Z ~= seats[q].Z then
+			return seats[p].Z < seats[q].Z
+		end
+		return p < q
+	end)
+	local places: { { [string]: any } } = {}
+	for _, list in { alongs, acrosses } do
+		for _, index in list do
+			table.insert(places, { kind = "seat", cframe = seats[index], number = index })
+		end
+	end
+	for _, extra: CFrame in spec.extras do
+		if #places >= k then
+			break
+		end
+		local room = true
+		for _, seat in seats do
+			local knee = seat:PointToWorldSpace(Vector3.new(0, 0, -1.6))
+			local toSeat = Vector3.new(extra.X - seat.X, 0, extra.Z - seat.Z).Magnitude
+			local toKnee = Vector3.new(extra.X - knee.X, 0, extra.Z - knee.Z).Magnitude
+			if toSeat < EXTRA_ROOM[1] or toKnee < EXTRA_ROOM[2] then
+				room = false
+			end
+		end
+		if room then
+			table.insert(places, { kind = "stand", cframe = extra })
+		end
+	end
+	return places
+end
+
+--[[ A climb from the ground at the door, timed from 0: the door seats'
+     sitters turn round on the ground and hop back up onto their seat, and
+     everybody else hops in; from hanging by the hands off the door's floor
+     when that is more than HopMaxRise up. Feet positions, in the
+     helicopter's frame. ]]
+local function climbStages(
+	plan: { [string]: any },
+	seat: CFrame?,
+	floor: number,
+	floorY: number
+): { { [string]: any } }
+	local take, land = plan.takeOff, plan.land
+	local stages: { { [string]: any } } = {}
+	local clock = 0
+	local function push(stage: { [string]: any })
+		stage.t0 = clock
+		clock += stage.seconds
+		stage.t1 = clock
+		table.insert(stages, stage)
+	end
+	local ground = Vector3.new(take.X, floor, take.Z)
+	local hang = Vector3.new(take.X + CUT.HangIn, floorY - (ROOT_HEIGHT + CUT.HangReach), take.Z)
+	if seat then
+		push({ kind = "turn", seconds = CUT.TurnSeconds, at = ground, yaw0 = YAW_IN, yaw1 = YAW_OUT })
+		local start = ground
+		local top = seat.Y + SEAT_HEIGHT
+		if top - (floor + ROOT_HEIGHT) > CUT.HopMaxRise then
+			local up = CutsceneTimeline.hopSeconds(hang.Y - floor)
+			push({ kind = "hop", seconds = up, from = ground, to = hang, yaw = YAW_OUT })
+			push({ kind = "pause", seconds = CUT.HopPause, at = hang, yaw = YAW_OUT })
+			start = hang
+		end
+		local seconds = CutsceneTimeline.hopSeconds(top - (start.Y + ROOT_HEIGHT))
+		push({ kind = "sithop", seconds = seconds, from = start, seat = seat })
+		return stages
+	end
+	local from, duck = ground, GROUND_DUCK
+	if floorY - floor > CUT.HopMaxRise then
+		local up = CutsceneTimeline.hopSeconds(hang.Y - floor)
+		push({ kind = "hop", seconds = up, from = ground, to = hang, yaw = YAW_IN })
+		push({ kind = "pause", seconds = CUT.HopPause, at = hang, yaw = YAW_IN })
+		from, duck = hang, HANG_DUCK
+	end
+	local seconds = CutsceneTimeline.hopSeconds(land.Y - from.Y)
+	push({
+		kind = "hop",
+		seconds = seconds,
+		from = from,
+		to = land,
+		yaw = YAW_IN,
+		duck = duck,
+		pose = HOP_POSE,
+	})
+	return stages
+end
+
+--[[ When a climb has left its take-off point clear for the next one in by
+     its way: CLIMB_CLEAR through a single hop, or as the second of two
+     starts. ]]
+local function clearTime(stages: { { [string]: any } }): number
+	local hops: { { [string]: any } } = {}
+	for _, stage in stages do
+		if stage.kind == "hop" or stage.kind == "sithop" then
+			table.insert(hops, stage)
+		end
+	end
+	if #hops > 1 then
+		return hops[#hops].t0
+	end
+	return hops[1].t0 + (hops[1].t1 - hops[1].t0) * CLIMB_CLEAR
+end
+
+--[[
+	Where each of `spec.count` boarders goes, the way there and when, in the
+	helicopter's frame. spec: doorRest (the Door marker's middle), seats (the
+	seats' tops, 1 and 2 in the door), extras (standing places on the cabin's
+	floor, facing the way to stand), cabin and cabinSize (the Cabin marker,
+	or nil), floor (the ground at the door's height in that frame).
+
+	Boarding order: everybody inside first (fillPlaces), the door's two seats
+	last. Each takes the way in on their place's side of the door's middle
+	(the door seats', in line with the seat), and reaches the door at
+	boardAt, earlier at a high door by what the longer climb and the queue
+	it makes in each way in take, or a little later where the cabin is not
+	yet clear for them: after the last one in by the same way has left the
+	take-off point clear (CLIMB_CLEAR, BOARD_GAP), HopStagger from anybody
+	else's hop in, and not reaching a turning point, or passing one, before
+	whoever turns there has sat (BOARD_CLEAR, PASS_NEAR). Never before the
+	helicopter has landed. A boarder with no place left (none fits) climbs in
+	and fades, the last resort.
+]]
+function CutsceneTimeline.boardingPlan(spec: { [string]: any }): { { [string]: any } }
+	local doorRest: Vector3, seats: { CFrame } = spec.doorRest, spec.seats
+	local floor: number, count: number = spec.floor, spec.count
+	local floorY = doorRest.Y + 0.1
+	local landX = doorRest.X + CUT.HopLandIn
+	local doorCount = math.min(count, 2, #seats)
+	local insideCount = count - doorCount
+	local places = fillPlaces(spec, Vector3.new(landX, floorY, doorRest.Z), insideCount)
+	local plans: { { [string]: any } } = {}
+	for index = 1, count do
+		local seat: CFrame? = nil
+		local lane = doorRest.Z + (if index % 2 == 1 then -CUT.DoorLane else CUT.DoorLane)
+		local place: { [string]: any }? = nil
+		if index > insideCount then
+			local number = math.min(2, #seats)
+			if doorCount == 2 then
+				local first = if insideCount % 2 == 0 then 0 else 1
+				number = (first + index - insideCount - 1) % 2 + 1
+			end
+			seat = seats[number]
+			place = { kind = "door", cframe = seats[number], number = number }
+			lane = seats[number].Z
+		else
+			place = places[index]
+		end
+		local plan: { [string]: any } =
+			{ index = index, nominal = CutsceneTimeline.boardAt(index, count), place = place }
+		if place and place.kind ~= "door" then
+			local target: CFrame = place.cframe
+			local spot = if place.kind == "seat"
+				then (target * CFrame.new(0, 0, -CUT.StandOff)).Position
+				else target.Position
+			local standX = spot.X
+			if spec.cabin then
+				standX = math.min(spec.cabin.X + spec.cabinSize.X / 2 - CUT.TurnRoom, standX)
+			end
+			local earlier: { CFrame } = {}
+			for _, q in plans do
+				if q.place and q.place.kind == "seat" then
+					table.insert(earlier, q.place.cframe)
+				end
+			end
+			local stand = clearOfKnees(Vector3.new(standX, floorY, spot.Z), earlier, target)
+			stand = Vector3.new(stand.X, floorY, stand.Z)
+			local look = target.LookVector
+			lane = doorRest.Z + (if stand.Z < doorRest.Z then -CUT.DoorLane else CUT.DoorLane)
+			local route = { Vector3.new(landX, floorY, lane) }
+			if math.abs(look.Z) > math.abs(look.X) then
+				-- Down the cabin first, then off to the seat.
+				table.insert(route, Vector3.new(stand.X, floorY, lane))
+			end
+			table.insert(route, stand)
+			plan.route = route
+			plan.stand = stand
+			plan.settleYaw = yawOf(Vector3.new(look.X, 0, look.Z))
+			plan.walk = math.max(CutsceneTimeline.pathLength(route) / CUT.StepSpeed, 0.15)
+			plan.sit = if place.kind == "seat" then CUT.SitSeconds else 0
+		end
+		plan.lane = lane
+		plan.takeOff = Vector3.new(doorRest.X - CUT.HopTakeOff, floor, lane)
+		plan.land = Vector3.new(landX, floorY, lane)
+		plan.climb = climbStages(plan, seat, floor, floorY)
+		plan.climbTime = plan.climb[#plan.climb].t1
+		plan.clear = clearTime(plan.climb)
+		table.insert(plans, plan)
+	end
+
+	local inside: { { [string]: any } } = {}
+	for _, p in plans do
+		if p.place and p.place.kind ~= "door" then
+			table.insert(inside, p)
+		end
+	end
+	local lead = 0
+	if #inside > 0 then
+		local longest, widest = 0, 0
+		for _, p in plans do
+			if p.place == nil or p.place.kind ~= "door" then
+				longest = math.max(longest, p.climbTime)
+				widest = math.max(widest, p.clear)
+			end
+		end
+		lead = math.max(0, longest - CUT.HopSeconds)
+			+ math.max(0, widest - CUT.HopSeconds * CLIMB_CLEAR) * (math.ceil(#inside / 2) - 1)
+	end
+	for _, p in plans do
+		local t = math.max(p.nominal - lead, SHOT.Boarding.from + 0.1)
+		local mine = table.find(inside, p)
+		if mine then
+			for m = 1, mine - 1 do
+				local q = inside[m]
+				if math.abs(q.lane - p.lane) < 0.5 then
+					t = math.max(t, q.at + q.clear + BOARD_GAP)
+				end
+				if math.abs(t - q.at) < CUT.HopStagger then
+					t = q.at + CUT.HopStagger
+				end
+				local apart = Vector3.new(p.stand.X - q.stand.X, 0, p.stand.Z - q.stand.Z).Magnitude
+				if
+					apart < BOARD_CLEAR
+					or flatGap(p.route, q.stand) < PASS_NEAR
+					or flatGap(q.route, p.stand) < PASS_NEAR
+				then
+					t = math.max(t, q.sitEnd - p.climbTime - p.walk)
+				end
+			end
+		elseif p.place and p.place.kind == "door" then
+			local seatAt = p.place.cframe.Position
+			for _, q in inside do
+				if math.abs(q.lane - p.lane) < DOOR_NEAR then
+					t = math.max(t, q.at + q.clear + BOARD_GAP)
+				elseif math.abs(t - q.at) < CUT.HopStagger then
+					t = q.at + CUT.HopStagger
+				end
+				if Vector3.new(q.stand.X - seatAt.X, 0, q.stand.Z - seatAt.Z).Magnitude < BOARD_CLEAR then
+					t = math.max(t, q.sitEnd - p.climbTime)
+				end
+			end
+		end
+		p.at = t
+		for _, stage in p.climb do
+			stage.t0 += t
+			stage.t1 += t
+		end
+		p.climbEnd = t + p.climbTime
+		p.sitEnd = p.climbEnd
+		if p.route then
+			p.walkEnd = p.climbEnd + p.walk
+			p.turnEnd = p.walkEnd + CUT.TurnSeconds
+			p.sitEnd = p.turnEnd + p.sit
+		end
+	end
+	return plans
+end
+
+--[[ The root (in the helicopter's frame) and the pose u of the way through
+     one stage of a climb, for a body `height` over its feet standing and
+     `seatHeight` over a seat sitting. ]]
+local function climbRoot(
+	stage: { [string]: any },
+	u: number,
+	height: number,
+	seatHeight: number
+): (CFrame, string)
+	if stage.kind == "hop" then
+		local duck = stage.duck
+		local up, inward, arc, lean =
+			CutsceneTimeline.hop(u, if duck then duck[1] else 1, if duck then duck[2] else 1)
+		local from, to = stage.from, stage.to
+		local feet = Vector3.new(
+			from.X + (to.X - from.X) * inward,
+			from.Y + (to.Y - from.Y) * up + arc,
+			from.Z + (to.Z - from.Z) * inward
+		)
+		local pose = if stage.pose and u >= stage.pose then "walk" else "jump"
+		return CutsceneTimeline.leanRoot(feet, stage.yaw, if duck then CUT.HopDuck * lean else 0, height),
+			pose
+	elseif stage.kind == "pause" then
+		return CFrame.new(stage.at + UP * height) * CFrame.Angles(0, stage.yaw, 0), "jump"
+	elseif stage.kind == "turn" then
+		local yaw = turnYaw(stage.yaw0, stage.yaw1, smooth(u))
+		return CFrame.new(stage.at + UP * height) * CFrame.Angles(0, yaw, 0), "walk"
+	end
+	-- Back up onto a seat.
+	local seated = stage.seat * CFrame.new(0, seatHeight, 0)
+	local start = stage.from + UP * height
+	local up, inward = CutsceneTimeline.hop(u, 1, 1)
+	local position = Vector3.new(
+		start.X + (seated.X - start.X) * inward,
+		start.Y + (seated.Y - start.Y) * up + SIT_ARC * math.sin(math.pi * inward),
+		start.Z + (seated.Z - start.Z) * inward
+	)
+	return seated.Rotation + position, if u < SIT_POSE then "jump" else "sit"
+end
+
+--[[ A boarder from reaching the door on (boardingPlan's `plan`): the root in
+     the helicopter's frame, the pose ("jump", "walk", "stand" or "sit"), and
+     how faded (1 gone), for a body `height` over its feet standing and
+     `seatHeight` over a seat sitting. ]]
+function CutsceneTimeline.boarderRoot(
+	plan: { [string]: any },
+	t: number,
+	height: number,
+	seatHeight: number
+): (CFrame, string, number)
+	for _, stage in plan.climb do
+		if t < stage.t1 then
+			local u = if stage.t1 > stage.t0 then clamp01((t - stage.t0) / (stage.t1 - stage.t0)) else 1
+			local root, pose = climbRoot(stage, u, height, seatHeight)
+			return root, pose, 0
+		end
+	end
+	local place = plan.place
+	if place == nil then
+		-- Nowhere to go: on in and out of sight, the last resort.
+		local fade = clamp01((t - plan.climbEnd) / CUT.SitSeconds)
+		return CFrame.new(plan.land + UP * height) * CFrame.Angles(0, YAW_IN, 0), "walk", fade
+	end
+	if place.kind == "door" then
+		return place.cframe * CFrame.new(0, seatHeight, 0), "sit", 0
+	end
+	local route = plan.route
+	if t < plan.walkEnd then
+		local u = clamp01((t - plan.climbEnd) / (plan.walkEnd - plan.climbEnd))
+		local spot = CutsceneTimeline.alongPath(route, u)
+		local yaw = CutsceneTimeline.walkYaw(route, u, YAW_IN)
+		return CFrame.new(spot + UP * height) * CFrame.Angles(0, yaw, 0), "walk", 0
+	end
+	local stand = plan.stand + UP * height
+	if t < plan.turnEnd then
+		local u = smooth((t - plan.walkEnd) / CUT.TurnSeconds)
+		local yaw = turnYaw(CutsceneTimeline.walkYaw(route, 1, YAW_IN), plan.settleYaw, u)
+		return CFrame.new(stand) * CFrame.Angles(0, yaw, 0), "stand", 0
+	end
+	if place.kind == "stand" then
+		-- Where the turn ended: the place, or the nearest point to it clear of
+		-- an earlier sitter's shins (clearOfKnees).
+		return CFrame.new(stand) * CFrame.Angles(0, plan.settleYaw, 0), "stand", 0
+	end
+	local seated = place.cframe * CFrame.new(0, seatHeight, 0)
+	if t < plan.sitEnd then
+		local u = clamp01((t - plan.turnEnd) / CUT.SitSeconds)
+		return seated.Rotation + CutsceneTimeline.sitBack(stand, seated.Position, plan.settleYaw, u), "sit", 0
+	end
+	return seated, "sit", 0
 end
 
 return CutsceneTimeline
