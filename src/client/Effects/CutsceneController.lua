@@ -53,11 +53,13 @@
 
 	── THE RADIO MAST ──────────────────────────────────────────────────────────
 	The opening climbs the mast whose red lights the helicopter comes for: the
-	red lights Campaign tagged when it powered the mast, else the map's own
-	Finale Beacon and its Red Beacon Lights, else (a preview on a map with
-	none yet) a stand-in mast near the landing zone. In a real Campaign round
+	red lights Campaign tagged when it powered the mast (and the structure
+	they stand on), else the map's own Finale Beacon and its Red Beacon
+	Lights, else (a preview on a map with none yet) a stand-in mast near the
+	landing zone, where the flight passes it clear. In a real Campaign round
 	the lights are already blazing and pulsing; a preview lights and pulses
-	them itself and puts every property back after.
+	their lenses itself and puts every property back after. The camera sees
+	through the mast's guy wires and cables, never its hut or legs.
 
 	── THE PREVIEW ─────────────────────────────────────────────────────────────
 	CampaignConfig.Debug.PreviewCutscene plays it shortly after a round
@@ -74,7 +76,8 @@
 	own character's, so everybody sees it, as they would see you walk there;
 	on a map without one it plays where you are. The landing zone is picked
 	near you from what the map actually has there (flat, open, sky overhead, on
-	your far side from the mast), the whole team boards — you and everybody on
+	your far side from the mast and clear of it, and flown into and out of
+	clear of it too), the whole team boards — you and everybody on
 	your side, wherever they are — and at the end it fades back up on the round,
 	which carries on from there. The helicopter, the stand-ins and the camera
 	are this screen only.
@@ -101,6 +104,7 @@ local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local HelicopterModel = require(Shared.Models.HelicopterModel)
+local MapConfig = require(Shared.Config.MapConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
@@ -383,6 +387,10 @@ end
 
 -- ── the landing zone, for the preview ───────────────────────────────────────
 
+--[[ The cutscene's rays see the map and nothing that moves through it: every
+     character, the camera and the props kept under it, the horde (a zombie is
+     never a wall or a floor; the real finale clears it, and a preview plays
+     among it), and whatever else is passed in. ]]
 local function rayParams(extra: { Instance }?): RaycastParams
 	local ignore = {}
 	for _, other in Players:GetPlayers() do
@@ -393,6 +401,10 @@ local function rayParams(extra: { Instance }?): RaycastParams
 	local camera = Workspace.CurrentCamera
 	if camera then
 		table.insert(ignore, camera)
+	end
+	local horde = Workspace:FindFirstChild("Infected")
+	if horde then
+		table.insert(ignore, horde)
 	end
 	for _, instance in extra or {} do
 		table.insert(ignore, instance)
@@ -409,11 +421,25 @@ local function groundAt(position: Vector3, params: RaycastParams): Vector3?
 	return hit and hit.Position or nil
 end
 
---[[ How open the sky is along `direction` from `lz`: a few rays out to where
-     the approach starts, 0 (walled in) to 1 (clear). ]]
+local function flatDistance(a: Vector3, b: Vector3): number
+	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
+end
+
+--[[ How open the sky is along `direction` from `lz`, 0 (walled in) to 1
+     (clear): three rays rising outward from over the landing zone. The far
+     one reaches a second's cruise (CruiseSpeed) past where the approach
+     starts (ApproachDistance): beyond the furthest out along the bearing that
+     the Sighting's turn carries the helicopter (about 160 studs), at nine
+     tenths of the height it flies there, so a building tall enough to stand
+     in its way out there closes the bearing. The other two look lower and
+     nearer in, under the turn and the descent. ]]
 local function openness(lz: Vector3, direction: Vector3, params: RaycastParams): number
 	local clear = 0
-	local samples = { { 30, 260, CUT.ApproachHeight * 0.9 }, { 20, 160, 60 }, { 12, 90, 30 } }
+	local samples = {
+		{ 30, CUT.ApproachDistance + CUT.CruiseSpeed, CUT.ApproachHeight * 0.9 },
+		{ 20, 160, 60 },
+		{ 12, 90, 30 },
+	}
 	for _, sample in samples do
 		local from = lz + UP * sample[1]
 		local to = lz + direction * sample[2] + UP * sample[3]
@@ -424,17 +450,54 @@ local function openness(lz: Vector3, direction: Vector3, params: RaycastParams):
 	return clear / #samples
 end
 
+--[[ ── The flight past the mast ──
+     The flight is pure arithmetic on the frame (CutsceneTimeline), so whatever
+     chooses where the stand-in mast stands, or which ways in and out to fly
+     past a Finale Beacon, flies it first. flightPath is where the helicopter's
+     pivot is and where its rotor hub is (`hub`, in the helicopter's own frame),
+     every MAST_STEP seconds from `from` to `to`; mastClearance is how near,
+     flat across, that hub passes the axis of a mast standing at `axis` while
+     the helicopter is lower than the mast's top light (a stud of margin for
+     the light), and math.huge when it never is. ]]
+local MAST_STEP = 0.05
+local ROTOR_HUB = Vector3.new(0, 13.6, 0.4) -- HelicopterModel's main rotor, over the pivot
+
+local function flightPath(frame, hub: Vector3, from: number, to: number): { { y: number, hub: Vector3 } }
+	local path = {}
+	for k = 0, math.floor((to - from) / MAST_STEP + 0.5) do
+		local cf = CutsceneTimeline.helicopter(from + k * MAST_STEP, frame)
+		table.insert(path, { y = cf.Position.Y, hub = cf:PointToWorldSpace(hub) })
+	end
+	return path
+end
+
+local function mastClearance(path: { { y: number, hub: Vector3 } }, axis: Vector3, top: number): number
+	local nearest = math.huge
+	for _, sample in path do
+		if sample.y < top + 1 then
+			nearest = math.min(nearest, flatDistance(sample.hub, axis))
+		end
+	end
+	return nearest
+end
+
 --[[ A place near `origin` a helicopter could set down: flat, with room for the
-     rotor and sky overhead, preferring in front of the player. Never fails:
-     the least bad candidate wins, and uneven ground is hovered over. ]]
-local function pickLanding(origin: Vector3, forward: Vector3)
+     rotor and sky overhead, preferring in front of the player, and never
+     within LandingFromMast of the radio mast's `foot` when that is known, or
+     the rotor would turn through the mast from the hover to the dust-off.
+     Never fails: the least bad candidate wins, and uneven ground is hovered
+     over. ]]
+local function pickLanding(origin: Vector3, forward: Vector3, foot: Vector3?)
 	local params = rayParams()
+	local function nearMast(point: Vector3): boolean
+		return foot ~= nil and flatDistance(point, foot) < CUT.LandingFromMast
+	end
 	local best, bestScore, bestHover = nil, -math.huge, 0
 	for _, distance in { 32, 40, 26, 48 } do
 		for step = 0, 11 do
 			local direction = (CFrame.Angles(0, math.rad(step * 30), 0) * forward).Unit
 			local ground = groundAt(origin + direction * distance, params)
-			if ground and math.abs(ground.Y - origin.Y) < 14 then
+			if ground and math.abs(ground.Y - origin.Y) < 14 and not nearMast(ground) then
 				local deviation = 0
 				for k = 0, 5 do
 					local around = ground + (CFrame.Angles(0, math.rad(k * 60), 0) * Vector3.xAxis) * 6
@@ -460,6 +523,10 @@ local function pickLanding(origin: Vector3, forward: Vector3)
 	end
 	if not best then
 		best = origin + forward * 32
+		if foot and nearMast(best) then
+			-- Off the mast even then: straight on out from it past the origin.
+			best = origin + flat(origin - foot) * 32
+		end
 		bestHover = 4
 	end
 	return best, bestHover
@@ -467,44 +534,100 @@ end
 
 --[[ The whole frame for a preview: the landing zone, the door turned toward
      the player, the approach from the most open sky beyond the landing zone,
-     and the way out along the next most open. ]]
-local function previewFrame(root: BasePart, prefer: Vector3?)
+     and the way out along the next most open, never over the team's heads
+     (CutsceneTimeline.camera's DustOff films from their side).
+
+     `mast` is the radio mast when it is known beforehand (a Finale Beacon: the
+     ground at its foot and its top light). The landing zone keeps
+     LandingFromMast from its foot, and a way in or out is not flown if it
+     takes the rotor's hub within MastClearance of the mast's axis while the
+     helicopter is lower than its top light. If every way in does, the one
+     passing the mast furthest off is flown, and likewise every way out (of
+     those not over the team); the output says so once. A stand-in mast is
+     put up afterwards, clear of whatever this picks (buildStandInMast). ]]
+local function previewFrame(root: BasePart, prefer: Vector3?, mast: { foot: Vector3, top: Vector3 }?)
 	local camera = Workspace.CurrentCamera
 	local forward = prefer or flat(if camera then camera.CFrame.LookVector else root.CFrame.LookVector)
 	local board = root.Position - UP * 2.5
-	local lz, hover = pickLanding(board, forward)
+	local lz, hover = pickLanding(board, forward, if mast then mast.foot else nil)
 	local toTeam = flat(board - lz)
 	-- The door is on the left: a nose along toTeam x up puts it facing the team.
 	local facing = toTeam:Cross(UP).Unit
-
-	local params = rayParams()
-	local bestIn, bestInScore = -toTeam, -math.huge
-	local bestOut, bestOutScore = toTeam:Cross(UP).Unit, -math.huge
-	for step = 0, 7 do
-		local direction = (CFrame.Angles(0, math.rad(step * 45), 0) * Vector3.xAxis).Unit
-		local open = openness(lz, direction, params)
-		local inScore = open * 4 + direction:Dot(-toTeam) * 1.5
-		if inScore > bestInScore then
-			bestIn, bestInScore = direction, inScore
-		end
-	end
-	for step = 0, 7 do
-		local direction = (CFrame.Angles(0, math.rad(step * 45), 0) * Vector3.xAxis).Unit
-		local open = openness(lz, direction, params)
-		local outScore = open * 4 + direction:Dot(-toTeam) * 0.8 - math.max(direction:Dot(bestIn), 0) * 3
-		if outScore > bestOutScore then
-			bestOut, bestOutScore = direction, outScore
-		end
-	end
-	return {
+	local frame = {
 		lz = lz,
 		facing = facing,
-		inbound = bestIn,
-		outbound = bestOut,
 		hover = hover,
 		board = board,
 		door = lz, -- replaced once the model is known
 	}
+
+	-- Each compass bearing: how open its sky is, and how near the rotor passes
+	-- the mast flying in along it (the Sighting's turn and the approach) and
+	-- out along it (the dust-off).
+	local params = rayParams()
+	local directions, open, inClear, outClear = {}, {}, {}, {}
+	for step = 0, 7 do
+		local direction = (CFrame.Angles(0, math.rad(step * 45), 0) * Vector3.xAxis).Unit
+		directions[step] = direction
+		open[step] = openness(lz, direction, params)
+		inClear[step], outClear[step] = math.huge, math.huge
+		if mast then
+			local trial = table.clone(frame)
+			trial.inbound, trial.outbound = direction, direction
+			local inbound = flightPath(trial, ROTOR_HUB, SHOT.Sighting.from, SHOT.Inbound.to)
+			local outbound = flightPath(trial, ROTOR_HUB, SHOT.DustOff.from, CUT.Duration)
+			inClear[step] = mastClearance(inbound, mast.foot, mast.top.Y)
+			outClear[step] = mastClearance(outbound, mast.foot, mast.top.Y)
+		end
+	end
+
+	local bestIn, bestInScore = nil, -math.huge
+	for step = 0, 7 do
+		local inScore = open[step] * 4 + directions[step]:Dot(-toTeam) * 1.5
+		if inClear[step] >= CUT.MastClearance and inScore > bestInScore then
+			bestIn, bestInScore = step, inScore
+		end
+	end
+	if not bestIn then
+		bestIn = 0
+		for step = 1, 7 do
+			if inClear[step] > inClear[bestIn] then
+				bestIn = step
+			end
+		end
+		warnOnce(
+			"inboundMast",
+			"every way in passes the radio mast: the preview flies the one furthest off it"
+		)
+	end
+	local inbound = directions[bestIn]
+
+	local bestOut, bestOutScore, furthestOut = nil, -math.huge, nil
+	for step = 0, 7 do
+		local direction = directions[step]
+		if direction:Dot(toTeam) <= 0.01 then
+			if furthestOut == nil or outClear[step] > outClear[furthestOut] then
+				furthestOut = step
+			end
+			local outScore = open[step] * 4
+				+ direction:Dot(-toTeam) * 0.8
+				- math.max(direction:Dot(inbound), 0) * 3
+			if outClear[step] >= CUT.MastClearance and outScore > bestOutScore then
+				bestOut, bestOutScore = step, outScore
+			end
+		end
+	end
+	if not bestOut then
+		bestOut = furthestOut or 0
+		warnOnce(
+			"outboundMast",
+			"every way out passes the radio mast: the preview flies the one furthest off it"
+		)
+	end
+
+	frame.inbound = inbound
+	frame.outbound = directions[bestOut]
+	return frame
 end
 
 -- ── the radio mast ──────────────────────────────────────────────────────────
@@ -605,6 +728,96 @@ local function redLightsIn(root: Instance): { Instance }
 	return lights
 end
 
+--[[ The box round a mast: a model's bounding box, a part's own, and nothing
+     for a folder. ]]
+local function boundsOf(instance: Instance): (CFrame?, Vector3?)
+	local ok, box, size = pcall(function()
+		if instance:IsA("Model") then
+			return instance:GetBoundingBox()
+		elseif instance:IsA("BasePart") then
+			return instance.CFrame, instance.Size
+		end
+		return nil, nil
+	end)
+	if ok and box and size then
+		return box, size
+	end
+	return nil, nil
+end
+
+--[[ The top of a radio mast: its highest red light, else where a preview puts
+     one on a mast with none named, ProceduralRedLift over its bounding box
+     (resolveBeacon). ]]
+local function mastTop(beacon: Instance): Vector3?
+	local top, highest = nil, -math.huge
+	for _, light in redLightsIn(beacon) do
+		local centre = centreOf(light)
+		if centre and centre.Y > highest then
+			top, highest = centre, centre.Y
+		end
+	end
+	if top then
+		return top
+	end
+	local box, size = boundsOf(beacon)
+	if box and size then
+		return box.Position + UP * (size.Y / 2 + FINALE.ProceduralRedLift)
+	end
+	return centreOf(beacon)
+end
+
+--[[ The parts of a mast the camera's own rays pass through: a guy wire, a
+     cable, a thin strut, anything under THIN studs across BOTH of its smaller
+     sides, and anything nobody can see. A wire across a shot is no reason to
+     move the camera onto it. A hut, a fence, a leg or a base pad stays solid
+     however thin its walls are, since a wall is thin one way only, so a
+     camera is stopped in front of it rather than put inside it. ]]
+local THIN = 1
+local INVISIBLE = 0.95
+
+local function seenThrough(part: BasePart): boolean
+	if part.Transparency >= INVISIBLE then
+		return true
+	end
+	local size = part.Size
+	local middle = size.X
+		+ size.Y
+		+ size.Z
+		- math.min(size.X, size.Y, size.Z)
+		- math.max(size.X, size.Y, size.Z)
+	return middle < THIN
+end
+
+--[[ What a light Campaign tagged stands on, which the cutscene takes for the
+     radio mast: the map's Finale Beacon when the light is inside it. A light
+     Campaign put up itself (in Workspace.FL_Campaign) stands on something
+     Campaign built there too, the light tower it crowns or the switch box's
+     pole, so that whole folder; and, when the map has a Finale Beacon, the
+     beacon as well, since then the light is the one Campaign puts over a
+     beacon with no red light of its own. Otherwise the outermost model the
+     light is part of, short of the live map itself (Workspace.CurrentMap's
+     map), or the light alone when it is in no model. ]]
+local function structureOf(light: Instance): { Instance }
+	local finale = findFinaleBeacon()
+	if finale and (light == finale or light:IsDescendantOf(finale)) then
+		return { finale }
+	end
+	local world = Workspace:FindFirstChild(MODELS.WorldFolder)
+	if world and light:IsDescendantOf(world) then
+		return if finale then { world, finale } else { world }
+	end
+	local live = Workspace:FindFirstChild(MapConfig.LiveFolder)
+	local outermost = nil
+	local node = light.Parent
+	while node and node ~= Workspace and node ~= live and not (live and node.Parent == live) do
+		if node:IsA("Model") then
+			outermost = node
+		end
+		node = node.Parent
+	end
+	return { outermost or light }
+end
+
 local function prop(
 	name: string,
 	size: Vector3,
@@ -629,24 +842,54 @@ end
 
 --[[ For a preview on a map with no Finale Beacon yet: a banded mast with red
      lights near the landing zone, so the opening still has something to
-     climb. Local to this screen, and gone with the cutscene. ]]
+     climb. Local to this screen, and gone with the cutscene.
+
+     It stands StandInMastDistance from the landing zone, on the first of
+     STAND_IN_BEARINGS (straight on beyond the landing zone from the team, then
+     turning out either way) with level ground and open sky where the whole
+     flight, from the Sighting to the end, passes it clear: the rotor's hub
+     never within MastClearance of it while the helicopter is lower than its
+     top light, and the team MastFromTeam from it. If no bearing does, the one
+     the flight passes furthest off, among those leaving the team that room
+     first. ]]
+local STAND_IN_BEARINGS = { 0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180 }
+
 local function buildStandInMast(state, frame): (Model, { Instance })
 	local height = CUT.StandInMastHeight
+	local crown = height + 0.9 -- the top light's centre, over the ground
 	local away = -flat(frame.board - frame.lz)
-	local base = nil
-	for _, angle in { 0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180 } do
+	local hub = if state.parts.mainRest then state.parts.mainRest.Position else ROTOR_HUB
+	local path = flightPath(frame, hub, SHOT.Sighting.from, CUT.Duration)
+	local base, fallback, fallbackScore = nil, nil, -math.huge
+	local furthest, furthestClear = away, -math.huge
+	for _, angle in STAND_IN_BEARINGS do
 		local direction = CFrame.Angles(0, math.rad(angle), 0) * away
-		local ground = groundAt(frame.lz + direction * CUT.StandInMastDistance, state.params)
-		if
-			ground
+		local spot = frame.lz + direction * CUT.StandInMastDistance
+		local ground = groundAt(spot, state.params)
+		local stands = ground ~= nil
 			and math.abs(ground.Y - frame.lz.Y) < 12
 			and not Workspace:Raycast(ground + UP * 3, UP * (height + 4), state.params)
-		then
-			base = ground
-			break
+		local at = if stands and ground then ground else spot
+		local clear = mastClearance(path, at, at.Y + crown)
+		if clear > furthestClear then
+			furthest, furthestClear = direction, clear
+		end
+		if stands and ground then
+			local roomy = flatDistance(ground, frame.board) >= CUT.MastFromTeam
+			if clear >= CUT.MastClearance and roomy then
+				base = ground
+				break
+			end
+			local score = clear + (if roomy then 1e6 else 0)
+			if score > fallbackScore then
+				fallback, fallbackScore = ground, score
+			end
 		end
 	end
-	base = base or (frame.lz + away * CUT.StandInMastDistance)
+	base = base or fallback or (frame.lz + furthest * CUT.StandInMastDistance)
+	-- Its hut toward the landing zone and its lights on the far side, as seen
+	-- from there.
+	local out = flat(base - frame.lz)
 
 	local model = Instance.new("Model")
 	model.Name = "FL_StandInMast"
@@ -664,14 +907,14 @@ local function buildStandInMast(state, frame): (Model, { Instance })
 		).Parent =
 			model
 	end
-	prop("Hut", Vector3.new(6, 5, 5), CFrame.new(base + UP * 2.5 - away * 4), white, Enum.Material.Concrete).Parent =
+	prop("Hut", Vector3.new(6, 5, 5), CFrame.new(base + UP * 2.5 - out * 4), white, Enum.Material.Concrete).Parent =
 		model
 	local lights = {}
 	for _, fraction in { 0.5, 0.75 } do
 		local light = prop(
 			"Red Beacon Light",
 			Vector3.new(1.4, 1.4, 1.4),
-			CFrame.new(base + UP * (height * fraction) + away * 0.9),
+			CFrame.new(base + UP * (height * fraction) + out * 0.9),
 			FINALE.RedColor,
 			Enum.Material.Neon,
 			true
@@ -696,37 +939,70 @@ end
 
 --[[ The red lights blazing as they will once the mast is powered — red Neon,
      solid, one strong light each — for a preview, where nothing has powered
-     them. Everything touched is written down first and put back by restore(). ]]
+     them. Only each light's lens is lit and pulsed: its visible parts already
+     Neon or Glass, or failing those its largest visible part. A housing or a
+     cage round it stays as the map has it, and an invisible helper part
+     (INVISIBLE or more) stays invisible. The light goes in the largest lens
+     (in the largest part, unrestyled, of a light with nothing visible). Every
+     part restyled is written down first, once however many lights share it,
+     and put back by restore(). ]]
 local function lightRedLights(state, lights: { Instance })
 	state.redLights = {}
+	local function volumeOf(part: BasePart): number
+		return part.Size.X * part.Size.Y * part.Size.Z
+	end
+	local saved = {}
 	for _, light in lights do
 		local parts = partsOf(light)
-		local largest, volume = nil, -1
+		local lens, largest = {}, nil
 		for _, part in parts do
-			table.insert(state.redSaved, {
-				part = part,
-				material = part.Material,
-				color = part.Color,
-				transparency = part.Transparency,
-			})
+			if part.Transparency < INVISIBLE then
+				if part.Material == Enum.Material.Neon or part.Material == Enum.Material.Glass then
+					table.insert(lens, part)
+				end
+				if not largest or volumeOf(part) > volumeOf(largest) then
+					largest = part
+				end
+			end
+		end
+		if #lens == 0 and largest then
+			lens = { largest }
+		end
+		local holder = nil
+		for _, part in lens do
+			if not saved[part] then
+				saved[part] = true
+				table.insert(state.redSaved, {
+					part = part,
+					material = part.Material,
+					color = part.Color,
+					transparency = part.Transparency,
+				})
+			end
 			part.Material = Enum.Material.Neon
 			part.Color = FINALE.RedColor
 			part.Transparency = 0
-			local size = part.Size.X * part.Size.Y * part.Size.Z
-			if size > volume then
-				largest, volume = part, size
+			if not holder or volumeOf(part) > volumeOf(holder) then
+				holder = part
 			end
 		end
-		if largest then
+		if not holder then
+			for _, part in parts do
+				if not holder or volumeOf(part) > volumeOf(holder) then
+					holder = part
+				end
+			end
+		end
+		if holder then
 			local glow = Instance.new("PointLight")
 			glow.Name = "FL_CutsceneRedLight"
 			glow.Color = FINALE.RedColor
 			glow.Range = FINALE.RedRange
 			glow.Brightness = FINALE.RedBrightness
 			glow.Shadows = false
-			glow.Parent = largest
+			glow.Parent = holder
 			state.trove:add(glow)
-			table.insert(state.redLights, { parts = parts, glow = glow })
+			table.insert(state.redLights, { parts = lens, glow = glow })
 		end
 	end
 end
@@ -798,31 +1074,56 @@ local function chooseBeaconView(
 end
 
 --[[ Fills in the frame's mast: where its top light is, the ground under it,
-     and which way the camera stands off it. ]]
+     and which way the camera stands off it. The mast is, first match wins:
+       1. what the lights Campaign tagged stand on (structureOf), lit and
+          pulsing already in a real round; a preview lights and pulses them
+          itself, and puts them back after;
+       2. the map's Finale Beacon, its Red Beacon Lights lit by a preview;
+       3. in a preview, a stand-in mast (buildStandInMast).
+     The foot is straight down from the top light through the whole mast. The
+     climb's checks see through all of the mast too: its line of sight to the
+     light is cleared here (chooseBeaconView, with the mast solid but for the
+     top light), and nothing of the mast may then lift the lens onto itself on
+     the way up. Every other shot sees through the mast's thin parts only
+     (seenThrough): a guy wire across a shot is no reason to drop the camera
+     onto the wire, but a hut, a leg or a fence stops it in front. ]]
 local function resolveBeacon(state, frame)
 	local lights = {}
-	for _, tagged in CollectionService:GetTagged(RED_LIGHT_TAG) do
-		if tagged:IsDescendantOf(Workspace) then
-			table.insert(lights, tagged)
+	local tagged = {}
+	local everyTagged = CollectionService:GetTagged(RED_LIGHT_TAG)
+	for _, each in everyTagged do
+		if each:IsDescendantOf(Workspace) then
+			tagged[each] = true
 		end
 	end
-	local beacon = nil
+	for _, each in everyTagged do
+		-- One light, however many of the parts inside it are tagged too.
+		local outermost = tagged[each] == true
+		local parent = each.Parent
+		while outermost and parent and parent ~= Workspace do
+			outermost = not tagged[parent]
+			parent = parent.Parent
+		end
+		if outermost then
+			table.insert(lights, each)
+		end
+	end
+	local fromCampaign = #lights > 0
+	local mast = {} -- what the mast is built of
 	local light = false -- whether this cutscene lights them (a preview) or Campaign already has
-	if #lights == 0 then
-		beacon = findFinaleBeacon()
+	if fromCampaign then
+		light = state.preview
+	else
+		local beacon = findFinaleBeacon()
 		if beacon then
+			mast = { beacon }
 			lights = redLightsIn(beacon)
 			light = state.preview
 			if #lights == 0 and state.preview then
-				-- A mast with no red light named: one where Campaign would put its own.
-				local ok, box, size = pcall(function()
-					if beacon:IsA("Model") then
-						return beacon:GetBoundingBox()
-					end
-					local part = beacon :: BasePart
-					return part.CFrame, part.Size
-				end)
-				if ok and box then
+				-- A mast with no red light named: one where Campaign would put
+				-- its own (mastTop).
+				local box, size = boundsOf(beacon)
+				if box and size then
 					local ball = prop(
 						"Red Beacon Light",
 						Vector3.one * FINALE.ProceduralRedSize,
@@ -837,7 +1138,9 @@ local function resolveBeacon(state, frame)
 				end
 			end
 		elseif state.preview then
-			beacon, lights = buildStandInMast(state, frame)
+			local standIn
+			standIn, lights = buildStandInMast(state, frame)
+			mast = { standIn }
 			light = true
 			state.standInMast = true
 		end
@@ -850,14 +1153,17 @@ local function resolveBeacon(state, frame)
 			top, highest, topLight = centre, centre.Y, each
 		end
 	end
+	if fromCampaign and topLight then
+		mast = structureOf(topLight)
+	end
 	if not top then
 		-- Nothing at all to climb: a point high over the landing zone keeps
 		-- every shot framed on something.
 		top = frame.lz - flat(frame.board - frame.lz) * CUT.StandInMastDistance + UP * CUT.StandInMastHeight
 	end
 	local exclude = { state.model }
-	if beacon then
-		table.insert(exclude, beacon)
+	for _, each in mast do
+		table.insert(exclude, each)
 	end
 	local below = Workspace:Raycast(top - UP, -UP * 2000, rayParams(exclude))
 	frame.beacon = top
@@ -885,32 +1191,32 @@ local function resolveBeacon(state, frame)
 	frame.beaconIn = near * scale
 	frame.beaconOut = far * scale
 	frame.beaconOffset = offset * scale
-	--[[ The camera's own checks look straight through the mast: a guy wire
-	     between the landing zone and a shot is no reason to drop the camera
-	     onto the wire. Walls and buildings still count. ]]
-	state.cameraParams = rayParams(if beacon then { state.model, beacon } else { state.model })
+	-- The climb sees through the whole mast; every other shot, its thin parts.
+	state.climbParams = rayParams(exclude)
+	local seeThrough = { state.model }
+	for _, each in mast do
+		for _, part in partsOf(each) do
+			if seenThrough(part) then
+				table.insert(seeThrough, part)
+			end
+		end
+	end
+	state.cameraParams = rayParams(seeThrough)
 	if light then
 		lightRedLights(state, lights)
 	end
 end
 
---[[ The ground at the foot of the radio mast: straight down from its top red
-     light (the mast's own parts let the ray through), or from the middle of
-     the whole model when it has no red light named. ]]
-local function mastFoot(beacon: Instance): Vector3?
-	local top, highest = nil, -math.huge
-	for _, light in redLightsIn(beacon) do
-		local centre = centreOf(light)
-		if centre and centre.Y > highest then
-			top, highest = centre, centre.Y
-		end
-	end
-	top = top or centreOf(beacon)
+--[[ The radio mast's top (mastTop) and the ground straight under it, the
+     mast's own parts letting the ray through. ]]
+local function mastFoot(beacon: Instance): (Vector3?, Vector3?)
+	local top = mastTop(beacon)
 	if not top then
-		return nil
+		return nil, nil
 	end
 	local below = Workspace:Raycast(top - UP, -UP * 2000, rayParams({ beacon }))
-	return if below then below.Position else nil
+	local foot = if below then below.Position else nil
+	return foot, top
 end
 
 --[[
@@ -923,17 +1229,18 @@ end
 	and is searched from the side you are already on outward, nearest first.
 	Your own character is yours to move, so this replicates like walking
 	there would. Returns false, and leaves you where you were, when there is
-	no room near it at all.
+	no room near it at all; and either way the mast's foot and top, when it
+	has them, for the landing zone and the flight to keep clear of.
 ]]
-local function standNearMast(character: Model, beacon: Instance): (boolean, Vector3?)
+local function standNearMast(character: Model, beacon: Instance): (boolean, Vector3?, Vector3?)
 	local root = character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if not (root and root:IsA("BasePart") and humanoid) then
-		return false, nil
+		return false, nil, nil
 	end
-	local foot = mastFoot(beacon)
+	local foot, top = mastFoot(beacon)
 	if not foot then
-		return false, nil
+		return false, nil, nil
 	end
 	local rays = rayParams()
 	local overlap = OverlapParams.new()
@@ -966,13 +1273,13 @@ local function standNearMast(character: Model, beacon: Instance): (boolean, Vect
 						character:PivotTo(CFrame.lookAt(at, at + flat(foot - stand)))
 						root.AssemblyLinearVelocity = Vector3.zero
 						root.AssemblyAngularVelocity = Vector3.zero
-						return true, foot
+						return true, foot, top
 					end
 				end
 			end
 		end
 	end
-	return false, foot
+	return false, foot, top
 end
 
 -- ── the screen ──────────────────────────────────────────────────────────────
@@ -1760,6 +2067,43 @@ local function turnDirection(from: Vector3, to: Vector3, alpha: number): Vector3
 	return (from * math.sin((1 - alpha) * angle) + to * math.sin(alpha * angle)) / sine
 end
 
+--[[ The camera at least 2 studs over the ground. The ground is the first
+     thing under it looking down from 8 studs above it, unless something is
+     over it within those 8 studs (a porch roof, an awning, a tree's canopy):
+     then from just above the camera, so the cover is never taken for the
+     floor and the camera never lifted onto it. ]]
+local function aboveGround(position: Vector3, params: RaycastParams): Vector3
+	local from = position + UP * 8
+	if Workspace:Raycast(position, UP * 8, params) then
+		from = position + UP * 0.5
+	end
+	local below = Workspace:Raycast(from, -UP * (from.Y - position.Y + 22), params)
+	if below and position.Y < below.Position.Y + 2 then
+		return Vector3.new(position.X, below.Position.Y + 2, position.Z)
+	end
+	return position
+end
+
+--[[ A fixed shot's camera stands no nearer than this to what it must see,
+     and never past it. ]]
+local MIN_STAND_OFF = 2.5
+
+--[[ How far out along `offset` from `anchor` a fixed shot's camera can stand:
+     all the way when nothing is in the way, else a stud short of what is, and
+     nil when that is nearer than MIN_STAND_OFF. Also how far the way is
+     clear. ]]
+local function standOff(anchor: Vector3, offset: Vector3, params: RaycastParams): (number?, number)
+	local hit = Workspace:Raycast(anchor, offset, params)
+	if not hit then
+		return offset.Magnitude, offset.Magnitude
+	end
+	local stand = hit.Distance - 1
+	if stand < MIN_STAND_OFF then
+		return nil, hit.Distance
+	end
+	return stand, hit.Distance
+end
+
 local function placeCamera(state, t: number, dt: number, heliPosition: Vector3)
 	local camera = Workspace.CurrentCamera
 	if not camera then
@@ -1784,29 +2128,40 @@ local function placeCamera(state, t: number, dt: number, heliPosition: Vector3)
 	if moving then
 		--[[ The climb up the mast moves every frame. Its path was checked for a
 		     clear view of the light when the cutscene started (chooseBeaconView),
-		     so only the ground is kept out of it here. ]]
-		local below = Workspace:Raycast(position + UP * 8, -UP * 30, state.cameraParams or state.params)
-		if below and position.Y < below.Position.Y + 2 then
-			position = Vector3.new(position.X, below.Position.Y + 2, position.Z)
-		end
+		     so only the ground is kept out of it here, and nothing of the mast
+		     itself counts as ground (climbParams), or a platform or the hut's
+		     roof would lift the lens onto it on the way up. ]]
+		position = aboveGround(position, state.climbParams or state.params)
 	else
 		--[[ Put once per shot — the tracking shots turn to follow, they never
 		     move — where the shot wants it, unless something stands between
-		     there and what it must see (CutsceneTimeline.cameraAnchor): then just
-		     in front of that. Never under the ground. ]]
+		     there and what it must see (CutsceneTimeline.cameraAnchor): then a
+		     stud in front of that. Never nearer it than MIN_STAND_OFF (inside
+		     the team, say, backed against a wall): the same shot from the
+		     open side instead. Never under the ground. ]]
 		if not state.cameraPosition then
+			local params = state.cameraParams or state.params
 			local anchor = CutsceneTimeline.cameraAnchor(t, state.frame)
 			local away = position - anchor
 			if away.Magnitude > 0.1 then
-				local hit = Workspace:Raycast(anchor, away, state.cameraParams or state.params)
-				if hit then
-					position = hit.Position - away.Unit * 1
+				local stand, reach = standOff(anchor, away, params)
+				if stand then
+					position = anchor + away.Unit * stand
+				else
+					local mirrored = Vector3.new(-away.X, away.Y, -away.Z)
+					local other, otherReach = standOff(anchor, mirrored, params)
+					if other then
+						position = anchor + mirrored.Unit * other
+					elseif math.max(reach, otherReach) - 0.5 >= MIN_STAND_OFF then
+						-- Tight both ways: as near as it may stand on the roomier
+						-- side, still in front of what is there.
+						local roomier = if otherReach > reach then mirrored else away
+						position = anchor + roomier.Unit * MIN_STAND_OFF
+					end
+					-- Walled in closer than that both ways: where the shot has it.
 				end
 			end
-			local below = Workspace:Raycast(position + UP * 8, -UP * 30, state.cameraParams or state.params)
-			if below and position.Y < below.Position.Y + 2 then
-				position = Vector3.new(position.X, below.Position.Y + 2, position.Z)
-			end
+			position = aboveGround(position, params)
 			state.cameraPosition = position
 		end
 		position = state.cameraPosition
@@ -2669,11 +3024,15 @@ local function previewWhenReady(automatic: boolean?)
 				end
 				--[[ At the radio mast, as the team would be at the real finale: you
 				     are moved about ten studs from its foot, and the landing zone
-				     is picked on your far side from it, clear of its guy wires. ]]
-				local prefer = nil
+				     is picked on your far side from it, clear of its guy wires,
+				     with the flight in and out kept off the mast (previewFrame). ]]
+				local prefer, mast = nil, nil
 				local beacon = findFinaleBeacon()
 				if beacon then
-					local moved, foot = standNearMast(character, beacon)
+					local moved, foot, top = standNearMast(character, beacon)
+					if foot and top then
+						mast = { foot = foot, top = top }
+					end
 					if moved and foot then
 						prefer = flat(root.Position - foot)
 						--[[ The camera turned the way the body was, toward the mast,
@@ -2694,7 +3053,7 @@ local function previewWhenReady(automatic: boolean?)
 				end
 				CutsceneController:play({
 					startedAt = serverNow(),
-					frame = previewFrame(root, prefer),
+					frame = previewFrame(root, prefer, mast),
 					boarders = boarders,
 					preview = true,
 				})

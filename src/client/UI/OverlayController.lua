@@ -908,6 +908,18 @@ local function broadcastCinematic(value: boolean)
 			"LifelineController",
 			-- Campaign's card in the top strip, when there is one.
 			"CampaignController",
+			--[[ The teammates' name tags and the turrets' health bars:
+			     BillboardGuis in the world, under every ScreenGui, so a cutscene
+			     lifting the screens out of PlayerGui never reaches them. A name
+			     over a teammate (or over the body a cutscene hides while its
+			     stand-in runs) and a bar over a turret, in a shot or through a
+			     card. The tags followed the HUD a tick late; the bars never did. ]]
+			"NametagController",
+			"TurretController",
+			--[[ Only for Roblox's player list, which the menu already takes down
+			     while it is up and stays the one writer of: CoreGui, drawn over
+			     every card and over the cutscene's letterbox. ]]
+			"MainMenuController",
 		}
 	do
 		local controller = Registry.find(name)

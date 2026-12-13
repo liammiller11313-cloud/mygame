@@ -407,6 +407,17 @@ CampaignConfig.Cutscene = table.freeze({
 	-- tall and this far from the landing zone.
 	StandInMastHeight = 70,
 	StandInMastDistance = 34,
+	--[[ Keeping the helicopter off the radio mast. Wherever the preview puts
+	     the stand-in mast, and whichever landing zone and ways in and out it
+	     picks beside a Finale Beacon, the rotor hub stays MastClearance studs
+	     from the mast's axis (the 19.7-stud rotor, the mast's half width and a
+	     margin) whenever the helicopter is lower than the mast's top light;
+	     the landing zone is LandingFromMast studs from its foot (the plan asks
+	     20 at least); and a stand-in mast stands MastFromTeam studs from the
+	     team. scripts/cutscene_previz.py flies the same test. ]]
+	MastClearance = 24,
+	LandingFromMast = 30,
+	MastFromTeam = 15,
 	ApproachDistance = 120, -- where the approach starts: close, for the Sighting's sake
 	ApproachHeight = 85,
 	HoverHeight = 26,

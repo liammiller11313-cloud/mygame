@@ -20,6 +20,12 @@
 	picture of it. AlwaysOnTop is deliberately off: a bar showing through a wall
 	would tell you where a turret is from somewhere you cannot see it.
 
+	And it goes while a cutscene or an end-of-round card has the screen
+	(setCinematic, OverlayController's cinematic switch). A billboard is in the
+	world, not on a ScreenGui, so neither the HUD hiding nor a cutscene lifting
+	every screen out of PlayerGui ever reached it: a bar hung over the turret in
+	the helicopter's shots, and through the card that says the round is over.
+
 	── THE NUMBERS COME FROM ATTRIBUTES ────────────────────────────────────────
 	Health, MaxHealth and Manned are attributes on the model, written by the
 	Turret ability. So a player who spawns in halfway through a round sees a
@@ -160,6 +166,9 @@ type Bar = {
 }
 
 local bars: { [Model]: Bar } = {}
+--[[ A cutscene or a takeover card has the screen: every bar is off, and one
+     built meanwhile starts off. See setCinematic. ]]
+local cinematic = false
 local nextSendAt = 0
 --[[ What we last told the server, so leaving the seat sends one final
      trigger-up rather than leaving the gun firing on the last flag it heard.
@@ -270,6 +279,7 @@ local function attach(model: Model)
 	local boxCFrame, boxSize = model:GetBoundingBox()
 	local top = boxCFrame.Position.Y + boxSize.Y * 0.5
 	gui.StudsOffsetWorldSpace = Vector3.new(0, math.max(top - adornee.Position.Y, 0) + BAR_LIFT, 0)
+	gui.Enabled = not cinematic
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	local caption = Instance.new("TextLabel")
@@ -473,6 +483,18 @@ function TurretController:start()
 
 		Remotes.Event.TurretInput:FireServer({ point = aimPoint(camera, seated), firing = firing })
 	end)
+end
+
+--[[ Pushed by OverlayController's cinematic switch, for a cutscene and for the
+     end-of-round cards, the same as the HUD: every bar off while it is up and
+     back as it lets go. The bars only. What keeps the gun itself off a
+     cutscene's camera is the early return in the frame loop above, which asks
+     CutsceneController directly and is untouched by this. ]]
+function TurretController:setCinematic(value: boolean)
+	cinematic = value == true
+	for _, bar in bars do
+		bar.gui.Enabled = not cinematic
+	end
 end
 
 function TurretController:destroy()

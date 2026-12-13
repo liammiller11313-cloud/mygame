@@ -386,6 +386,27 @@ end
 
 -- ── the camera ──────────────────────────────────────────────────────────────
 
+--[[ How near the radio mast may stand to a shot's line of sight, in studs. The
+     camera's own checks look straight through the mast (a guy wire is no
+     reason to drop the camera onto it), so this is the Timeline's to keep:
+     nearer than this, the mast stands in front of the middle of an airframe
+     some 46 studs long. ]]
+local MAST_GAP = 8
+
+--[[ Whether the radio mast stands in the way of a camera at `position`
+     looking out over the landing zone: its foot within `gap` studs of the line
+     from the camera through the landing zone and on, seen from above. ]]
+local function mastInTheWay(frame: Frame, position: Vector3, gap: number): boolean
+	local ahead = Vector3.new(frame.lz.X - position.X, 0, frame.lz.Z - position.Z)
+	if ahead.Magnitude < 1e-3 then
+		return false
+	end
+	ahead = ahead.Unit
+	local toFoot = Vector3.new(frame.beaconFoot.X - position.X, 0, frame.beaconFoot.Z - position.Z)
+	local out = toFoot:Dot(ahead)
+	return out > 0 and (toFoot - ahead * out).Magnitude < gap
+end
+
 --[[ The camera for time t: where it stands, what it looks at, its field of
      view, whether it TRACKS (its look target moves and is worth smoothing),
      and whether it MOVES (where it stands changes through the shot, so it is
@@ -504,8 +525,26 @@ function CutsceneTimeline.camera(
 	     at the cut, and Boarding looked from that side, so the nose stays on
 	     the same side of the screen. That holds for any way out except over
 	     the team's heads, so whatever builds the frame should not choose
-	     an outbound toward them. ]]
-	local position = frame.lz - frame.outbound * 48 - right * 24 + UP * 5
+	     an outbound toward them.
+	     A way out nearly straight away from the team puts that spot behind
+	     them, looking out along the line through the radio mast, and the
+	     helicopter would leave behind the mast. Then the camera stands off to
+	     a side of the way out instead: one that keeps the mast out of its view
+	     and is still clearly the team's side, over 17 degrees off the line the
+	     helicopter stood along (the further round toward them, if both are). ]]
+	local back = -frame.outbound * 48
+	local position = frame.lz + back - right * 24 + UP * 5
+	if mastInTheWay(frame, position, MAST_GAP) then
+		local across = frame.outbound:Cross(UP) * 24
+		local best = -math.huge
+		for _, each in { back + across, back - across } do
+			local spot = frame.lz + each + UP * 5
+			local side = each:Dot(-right) / each.Magnitude
+			if side > 0.3 and side > best + 0.01 and not mastInTheWay(frame, spot, MAST_GAP) then
+				position, best = spot, side
+			end
+		end
+	end
 	if reduced then
 		return position, frame.lz + frame.outbound * 120 + UP * 60, fov, false, false
 	end

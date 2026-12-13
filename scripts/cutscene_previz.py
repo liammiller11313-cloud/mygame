@@ -7,14 +7,17 @@ numbers the game plays.
         checks the flight and the boarding: no jumps in the helicopter or in
         anybody boarding, the camera never underground, what each shot is about
         in frame, everybody sat down before the dust-off; and the shot design:
-        every cut keeps the helicopter facing the same way on screen and is
-        never a jump cut, the opening cut is made under full black, and the
-        Sighting stays near enough to read through the finale's fog without
-        its lens whipping round. It checks an example frame in each layout
-        the preview plays in (on a map with a Finale Beacon, and on one where
-        it puts up a stand-in mast), then sweeps the shot rules over every
-        team bearing, both outbounds, two hovers, every inbound a built-up map
-        can force and masts 40 to 200 studs tall. Needs only Python 3.
+        every cut (and under Reduce Motion every dip) keeps the helicopter
+        facing the same way on screen and is never a jump cut, the opening cut
+        is made under full black, the Sighting stays near enough to read
+        through the finale's fog without its lens whipping round, and the
+        dust-off is never watched from behind the mast; and the mast: the
+        rotor never passes through it nor lands beside it. It checks an
+        example frame in each layout the preview plays in (on a map with a
+        Finale Beacon, and on one where it puts up a stand-in mast), then
+        sweeps the shot rules over every team bearing, both outbounds, two
+        hovers, every inbound a built-up map can force, landing zones hemmed
+        in round the team and masts 40 to 200 studs tall. Needs only Python 3.
 
     python3 scripts/cutscene_previz.py --animate cutscene.mp4 [--fps 10]
         renders the whole cutscene as a video from the same numbers: every
@@ -32,7 +35,9 @@ numbers the game plays.
     Add --layout beacon or --layout standin for just one.
 
 It ports src/client/Effects/CutsceneTimeline.lua function for function, and the
-stand-ins' run, hop, step and sit from CutsceneController.lua, and reads
+stand-ins' run, hop, step and sit from CutsceneController.lua, and how it keeps
+the flight off the radio mast there (where the stand-in mast goes up, the
+landing zone, the ways in and out beside a Finale Beacon), and reads
 CampaignConfig.Cutscene out of src/shared/Config/CampaignConfig.lua, so what it
 checks and draws is what the game plays. Keep the port in step with the Luau.
 """
@@ -189,7 +194,21 @@ def turn(frm, to, alpha):
 
 
 def body(position, forward, pitch, roll):
-    return look_at(position, add(position, flat(forward))) * ang(pitch, 0, 0) * ang(0, 0, roll)
+    """CFrame.lookAt(position, position + flat(forward)) * CFrame.Angles(pitch,
+    0, 0) * CFrame.Angles(0, 0, roll), degrees, with the product written out:
+    the checks fly hundreds of thousands of these, and the general matrix
+    product made the run slow. The same matrix as look_at(...) * ang(pitch, 0,
+    0) * ang(0, 0, roll) to within 1e-13."""
+    f = flat(forward)
+    r = unit(cross(f, UP))
+    u = cross(r, f)
+    cp, sp = math.cos(math.radians(pitch)), math.sin(math.radians(pitch))
+    cr, sr = math.cos(math.radians(roll)), math.sin(math.radians(roll))
+    # look_at's columns are r, u and -f; times Rx(pitch) * Rz(roll).
+    c0 = [r[i] * cr + u[i] * cp * sr - f[i] * sp * sr for i in range(3)]
+    c1 = [-r[i] * sr + u[i] * cp * cr - f[i] * sp * cr for i in range(3)]
+    c2 = [-u[i] * sp - f[i] * cp for i in range(3)]
+    return CF([[c0[i], c1[i], c2[i]] for i in range(3)], position)
 
 
 def shot_at(t):
@@ -351,6 +370,22 @@ def inbound_point(fr):
     return add(add(fr["lz"], mul(out, 36)), [0, 4, 0])
 
 
+MAST_GAP = 8  # studs the radio mast keeps from a shot's line of sight (CutsceneTimeline's MAST_GAP)
+
+
+def mast_in_the_way(fr, position, gap):
+    """CutsceneTimeline's mastInTheWay: the radio mast's foot within gap studs
+    of the line from a camera at position through the landing zone and on,
+    seen from above."""
+    ahead = [fr["lz"][0] - position[0], 0.0, fr["lz"][2] - position[2]]
+    if length(ahead) < 1e-3:
+        return False
+    ahead = unit(ahead)
+    to_foot = [fr["beaconFoot"][0] - position[0], 0.0, fr["beaconFoot"][2] - position[2]]
+    out = dot(to_foot, ahead)
+    return out > 0 and length(sub(to_foot, mul(ahead, out))) < gap
+
+
 def camera(t, fr, reduced, heli):
     """(position, look, fov, tracks, moves), as CutsceneTimeline.camera."""
     name = shot_at(t)
@@ -405,8 +440,19 @@ def camera(t, fr, reduced, heli):
         position = add(add(add(door, mul(right, -13)), mul(fr["facing"], -9)), mul(UP, 4.5))
         look = add(add(add(door, mul(right, 0.5)), fr["facing"]), mul(UP, 4.6))
         return position, look, fov, False, False
-    # Out to the side the door was parked toward, whichever way it leaves.
-    position = add(add(sub(fr["lz"], mul(fr["outbound"], 48)), mul(right, -24)), mul(UP, 5))
+    # Out to the side the door was parked toward, whichever way it leaves;
+    # where that looks out along the line through the mast, to a side of the
+    # way out that keeps the mast clear and is still clearly the team's.
+    back = mul(fr["outbound"], -48)
+    position = add(add(add(fr["lz"], back), mul(right, -24)), mul(UP, 5))
+    if mast_in_the_way(fr, position, MAST_GAP):
+        across = mul(cross(fr["outbound"], UP), 24)
+        best = -math.inf
+        for each in (add(back, across), sub(back, across)):
+            spot = add(add(fr["lz"], each), mul(UP, 5))
+            side = dot(each, mul(right, -1)) / length(each)
+            if side > 0.3 and side > best + 0.01 and not mast_in_the_way(fr, spot, MAST_GAP):
+                position, best = spot, side
     if reduced:
         return position, add(add(fr["lz"], mul(fr["outbound"], 120)), mul(UP, 60)), fov, False, False
     a, b = SHOT["DustOff"]
@@ -547,27 +593,165 @@ def compass(step):
     return rotate_y([1.0, 0.0, 0.0], step * 45)
 
 
-def preview_picks(to_team):
-    """previewFrame's inbound and outbound on open ground, where every bearing
+def flat_distance(a, b):
+    return math.hypot(a[0] - b[0], a[2] - b[2])
+
+
+# ── the flight past the mast, ported from CutsceneController ────────────────
+
+ROTOR_HUB = [0.0, 13.6, 0.4]  # its ROTOR_HUB: HelicopterModel's main rotor, over the pivot
+MAST_STEP = 0.05  # its MAST_STEP
+STAND_IN_BEARINGS = (0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180)  # buildStandInMast's
+LANDING_DISTANCES = (32, 40, 26, 48)  # pickLanding's
+# pickLanding candidates (distance, compass step from straight ahead) a
+# built-up map can hem in, for the sweep: the far half (a flank wins), and the
+# far half and both flanks (only the side back toward the mast is left).
+FAR_WALLED = frozenset((d, s) for d in LANDING_DISTANCES for s in (0, 1, 2, 10, 11))
+ALL_BUT_MAST_SIDE = frozenset((d, s) for d in LANDING_DISTANCES for s in (0, 1, 2, 3, 9, 10, 11))
+
+
+class _Noting(dict):
+    """A frame that notes which of its fields are read."""
+
+    def __init__(self, fr, noted):
+        super().__init__(fr)
+        self.noted = noted
+
+    def __getitem__(self, key):
+        self.noted.add(key)
+        return dict.__getitem__(self, key)
+
+    def get(self, key, default=None):
+        self.noted.add(key)
+        return dict.get(self, key, default)
+
+
+_FLIGHT_FIELDS = []  # the frame's fields helicopter() reads, learnt on the first flight
+_FLIGHTS = {}
+
+
+def flight_path(fr, t0, t1):
+    """CutsceneController.flightPath: the helicopter's pivot height and its
+    rotor hub (ROTOR_HUB) every MAST_STEP from t0 to t1, as (y, x, z). Kept by
+    everything the flight is made of (the fields helicopter() was seen to
+    read, so a field it starts reading splits the flights by itself): the
+    layouts and masts the sweep tries on one flight fly it once."""
+    steps = int(math.floor((t1 - t0) / MAST_STEP + 0.5))
+    if not _FLIGHT_FIELDS:
+        noted = set()
+        probe = _Noting(fr, noted)
+        start = SHOT["Sighting"][0]
+        for k in range(int(math.floor((CUT["Duration"] - start) / MAST_STEP + 0.5)) + 1):
+            helicopter(start + k * MAST_STEP, probe)
+        _FLIGHT_FIELDS.extend(sorted(noted))
+    key = (t0, t1) + tuple(tuple(v) if isinstance(v, list) else v for v in (fr[f] for f in _FLIGHT_FIELDS))
+    path = _FLIGHTS.get(key)
+    if path is None:
+        path = []
+        for k in range(steps + 1):
+            cf = helicopter(t0 + k * MAST_STEP, fr)
+            hub = cf * ROTOR_HUB
+            path.append((cf.p[1], hub[0], hub[2]))
+        _FLIGHTS[key] = path
+    return path
+
+
+def whole_flight(fr):
+    """The flight every mast is tested against: the Sighting to the end."""
+    return flight_path(fr, SHOT["Sighting"][0], CUT["Duration"])
+
+
+def mast_clearance(path, axis, top):
+    """CutsceneController.mastClearance: how near, flat across, the hub passes
+    the axis of a mast standing at `axis` while the helicopter is lower than
+    its top light `top` (a stud of margin for the light); math.inf if never."""
+    nearest = math.inf
+    ax, az, limit = axis[0], axis[2], top + 1
+    for y, x, z in path:
+        if y < limit:
+            gap = math.hypot(x - ax, z - az)
+            if gap < nearest:
+                nearest = gap
+    return nearest
+
+
+def stand_in_foot(fr):
+    """CutsceneController.buildStandInMast's spot on level open ground:
+    StandInMastDistance from the landing zone on the first of
+    STAND_IN_BEARINGS (straight on beyond it from the team, then out either
+    way) that the whole flight passes clear, the hub at least MastClearance
+    from it, with the team at least MastFromTeam from it; failing every one,
+    the clearest, those leaving the team that room first."""
+    away = mul(flat(sub(fr["board"], fr["lz"])), -1)
+    path = whole_flight(fr)
+    crown = CUT["StandInMastHeight"] + 0.9  # the top light's centre
+    best, best_score = None, -math.inf
+    for angle in STAND_IN_BEARINGS:
+        base = add(fr["lz"], mul(rotate_y(away, angle), CUT["StandInMastDistance"]))
+        clear = mast_clearance(path, base, base[1] + crown)
+        roomy = flat_distance(base, fr["board"]) >= CUT["MastFromTeam"]
+        if clear >= CUT["MastClearance"] and roomy:
+            return base
+        score = clear + (1e6 if roomy else 0.0)
+        if score > best_score:
+            best, best_score = base, score
+    return best
+
+
+def landing(board, forward, foot=None, walled=frozenset()):
+    """CutsceneController.pickLanding on level ground under open sky, with the
+    candidates in `walled` hemmed in (half the rotor's rays blocked, no sky
+    overhead), and never within LandingFromMast of the mast's foot."""
+    def near_mast(point):
+        return foot is not None and flat_distance(point, foot) < CUT["LandingFromMast"]
+
+    best, best_score = None, -math.inf
+    for distance in LANDING_DISTANCES:
+        for step in range(12):
+            ground = add(board, mul(rotate_y(forward, step * 30), distance))
+            if near_mast(ground):
+                continue
+            room = 4 * 3 if (distance, step) in walled else 8 * 3 + 8
+            score = room + math.cos(math.radians(step * 30)) * 1.5
+            if score > best_score:
+                best, best_score = ground, score
+    if best is None:
+        best = add(board, mul(forward, 32))
+        if near_mast(best):
+            best = add(board, mul(flat(sub(board, foot)), 32))
+    return best
+
+
+def preview_picks(to_team, clear_in=None, clear_out=None):
+    """previewFrame's inbound and outbound under open sky, where every bearing
     is equally open: the inbound is the compass bearing nearest the far side
-    (-toTeam), the first of a tie; the outbound is one of the two at right
-    angles to it, the one leaning further from the team (the first of a tie).
-    Returns the compass step of the inbound, the outbound picked, and both
-    outbounds it chose between."""
+    (-toTeam), the first of a tie; the outbound, never over the team's heads,
+    is one of the two at right angles to it, the one leaning further from the
+    team (the first of a tie). With a mast known beforehand, clear_in(step)
+    and clear_out(step) are how near the rotor passes it flying in or out
+    along a compass step: a bearing passing under MastClearance is not flown
+    unless every one does, and then the clearest is. Returns the compass step
+    of the inbound, the outbound picked, and the two at right angles to the
+    inbound."""
     away = mul(to_team, -1)
-    k_in, best = 0, -1e9
-    for step in range(8):
-        score = 4 + dot(compass(step), away) * 1.5
-        if score > best:
-            k_in, best = step, score
+
+    def first_clear(scores, clear):
+        # The best score passing the mast, the first of a tie as previewFrame
+        # takes it; if none passes, the clearest, the first of a tie.
+        ranked = sorted(scores, key=lambda pair: (-pair[1], pair[0]))
+        if clear is None:
+            return ranked[0][0]
+        for step, _ in ranked:
+            if clear(step) >= CUT["MastClearance"]:
+                return step
+        return max((step for step, _ in scores), key=clear)
+
+    k_in = first_clear([(step, 4 + dot(compass(step), away) * 1.5) for step in range(8)], clear_in)
     inbound = compass(k_in)
-    picked, best = None, -1e9
-    for step in range(8):
-        direction = compass(step)
-        score = 4 + dot(direction, away) * 0.8 - max(dot(direction, inbound), 0) * 3
-        if score > best:
-            picked, best = direction, score
-    return k_in, picked, [compass((k_in + 2) % 8), compass((k_in + 6) % 8)]
+    outs = [step for step in range(8) if dot(compass(step), to_team) <= 0.01]
+    k_out = first_clear([(step, 4 + dot(compass(step), away) * 0.8 - max(dot(compass(step), inbound), 0) * 3)
+                         for step in outs], clear_out)
+    return k_in, compass(k_out), [compass((k_in + 2) % 8), compass((k_in + 6) % 8)]
 
 
 def resolve_beacon(fr, top, foot):
@@ -586,42 +770,75 @@ def resolve_beacon(fr, top, foot):
     fr["beaconOffset"] = CUT["BeaconOffset"] * near / CUT["BeaconStandIn"]
 
 
+def window(path, t0, t1):
+    """The part of a whole_flight path from t0 to t1."""
+    start = SHOT["Sighting"][0]
+    return path[int(round((t0 - start) / MAST_STEP)):int(round((t1 - start) / MAST_STEP)) + 1]
+
+
 def example_frame(door_rest, layout="beacon", team=EXAMPLE_TEAM, out_choice=None, hover=0.0,
-                  height=EXAMPLE_MAST, stand=STAND, inbound_step=0):
+                  height=EXAMPLE_MAST, stand=STAND, inbound_step=0, walled=frozenset()):
     """A frame as the preview builds one on open ground, in `layout`.
 
     team: the bearing from the landing zone to you, in degrees. out_choice:
-    None for previewFrame's own outbound, or 0 or 1 for either of the two it
-    chooses between. height: the Finale Beacon's top light above its foot
-    (the stand-in mast is always StandInMastHeight). inbound_step: 0 for
-    previewFrame's open-ground inbound; any other step round the compass
+    None for previewFrame's own outbound, or 0 or 1 for either of the two at
+    right angles to its inbound. height: the Finale Beacon's top light above
+    its foot (the stand-in mast is always StandInMastHeight). inbound_step: 0
+    for previewFrame's open-ground inbound; any other step round the compass
     from it is the pick a built-up map can force, where a bearing nearer the
-    far side is walled in."""
-    lz = [0.0, 0.0, 0.0]
+    far side is walled in. walled: pickLanding's candidates hemmed in round
+    you (FAR_WALLED, ALL_BUT_MAST_SIDE), which move the landing zone off your
+    far side from a Finale Beacon; `team` is then your bearing from where it
+    would have been.
+
+    Beside a Finale Beacon previewFrame knows the mast first: the landing zone
+    keeps LandingFromMast from its foot, and the ways in and out pass it clear
+    (preview_picks). fr["past_mast"] is False for a frame it would never fly:
+    an inbound or outbound forced on it here that passes the mast. With none,
+    the stand-in mast goes up where the flight passes it clear
+    (stand_in_foot)."""
     to_team = bearing(team)
-    board = add(lz, mul(to_team, 32))
-    k_in, picked, outbounds = preview_picks(to_team)
+    board = mul(to_team, 32)
+    lz = [0.0, 0.0, 0.0]
+    foot = top = None
+    if layout == "beacon":
+        foot = add(board, mul(to_team, stand))
+        top = add(foot, [0, height, 0])
+        if walled:
+            lz = landing(board, mul(to_team, -1), foot, walled)
+            to_team = flat(sub(board, lz))
+    fr = {"lz": lz, "facing": unit(cross(to_team, UP)), "hover": float(hover), "board": board}
+    clear_in = clear_out = None
+    if foot is not None:
+        def trial(step):
+            return dict(fr, inbound=compass(step), outbound=compass(step))
+
+        def clear_in(step):
+            return mast_clearance(flight_path(trial(step), SHOT["Sighting"][0], SHOT["Inbound"][1]), foot, top[1])
+
+        def clear_out(step):
+            return mast_clearance(flight_path(trial(step), SHOT["DustOff"][0], CUT["Duration"]), foot, top[1])
+
+    k_in, picked, outbounds = preview_picks(to_team, clear_in, clear_out)
     if inbound_step:
         k_in = (k_in + inbound_step) % 8
         outbounds = [compass((k_in + 2) % 8), compass((k_in + 6) % 8)]
         # Off open ground the outbound depends on the walls; never over the
         # team's heads (see CutsceneTimeline.camera's DustOff).
         picked = min(outbounds, key=lambda d: dot(d, to_team))
-    fr = {
-        "lz": lz,
-        "facing": unit(cross(to_team, UP)),
-        "inbound": compass(k_in),
-        "outbound": picked if out_choice is None else outbounds[out_choice],
-        "hover": float(hover),
-        "board": board,
-    }
+    fr["inbound"] = compass(k_in)
+    fr["outbound"] = picked if out_choice is None else outbounds[out_choice]
     fr["door"] = parked(fr) * door_rest
+    fr["layout"] = layout
+    fr["past_mast"] = True
+    if foot is not None and (inbound_step or out_choice is not None):
+        path = whole_flight(fr)
+        flown_in = mast_clearance(window(path, SHOT["Sighting"][0], SHOT["Inbound"][1]), foot, top[1])
+        flown_out = mast_clearance(window(path, SHOT["DustOff"][0], CUT["Duration"]), foot, top[1])
+        fr["past_mast"] = min(flown_in, flown_out) >= CUT["MastClearance"]
     if layout == "standin":
-        foot = add(lz, mul(to_team, -CUT["StandInMastDistance"]))
+        foot = stand_in_foot(fr)
         top = add(foot, [0, CUT["StandInMastHeight"] + 0.9, 0])
-    else:
-        foot = add(board, mul(to_team, stand))
-        top = add(foot, [0, height, 0])
     resolve_beacon(fr, top, foot)
     return fr
 
@@ -702,6 +919,14 @@ JUMP_MOVE = 15.0
 SIGHTING_FAR = 380.0
 SIGHTING_NEAR = 300.0
 PAN_LIMIT = 45.0
+# The radio mast in the dust-off. The camera's own clearance checks look
+# straight through the mast, so it is the Timeline's to keep the DustOff
+# camera from watching the helicopter leave behind it: the mast's axis within
+# MAST_CLEAR studs of the line to the airframe's centre cuts through the middle
+# of it on screen, and over a quarter of the shot like that hides it. (The
+# Inbound shot's own trouble with the mast, an approach flown in over it, is
+# for whatever picks the inbound to avoid.)
+MAST_CLEAR = 3.0
 
 
 def view(t, fr, centre, reduced=False):
@@ -736,6 +961,21 @@ def screen_side(cf, heli, pos, look, fov, nose):
     return (b[0] - a[0]) / side_on
 
 
+def mast_between(fr, pos, point):
+    """How far the radio mast's axis passes from the line from pos to point,
+    seen from above, where that line passes the mast below its top light;
+    None where it does not."""
+    foot = fr["beaconFoot"]
+    dx, dz = point[0] - pos[0], point[2] - pos[2]
+    run = dx * dx + dz * dz
+    if run < 1e-9:
+        return None
+    s = ((foot[0] - pos[0]) * dx + (foot[2] - pos[2]) * dz) / run
+    if not 0.0 < s < 1.0 or pos[1] + (point[1] - pos[1]) * s > fr["beacon"][1]:
+        return None
+    return math.hypot(pos[0] + dx * s - foot[0], pos[2] + dz * s - foot[2])
+
+
 def check_flight(times, frames):
     """No jumps or snaps in the helicopter or its searchlight, and the
     opening cut made under full black. Returns the problems and the
@@ -766,22 +1006,26 @@ def check_flight(times, frames):
 
 
 def check_framing(fr, centre):
-    """Each shot's subject in frame and its camera above ground, and under
+    """Each shot's subject in frame and its camera above ground, under
     Reduce Motion each fixed framing holding its subject at least half the
-    shot."""
+    shot, and the dust-off not watched from behind the mast (MAST_CLEAR)."""
     problems = []
     for name, a, b in CUT["Shots"]:
         if name == "Fade":
             continue
         samples = [a + (b - a) * (k + 0.5) / 12 for k in range(12)]
         for reduced in (False, True):
-            shown = 0
+            shown = hidden = 0
             for t in samples:
                 cf, heli, pos, look, fov = view(t, fr, centre, reduced)
                 if pos[1] < fr["lz"][1] + 1.5:
                     problems.append("%s camera underground at t=%.2f" % (name, t))
                 if name == "Boarding":
                     continue
+                if name == "DustOff" and not reduced:
+                    gap = mast_between(fr, pos, heli)
+                    if gap is not None and gap < MAST_CLEAR:
+                        hidden += 1
                 subject, what = heli, "helicopter"
                 if name == "Beacon" or (name == "Sighting" and t < a + CUT["SightingPan"] * 0.5 and not reduced):
                     subject, what = fr["beacon"], "mast's light"
@@ -798,6 +1042,10 @@ def check_framing(fr, centre):
                     "%s (Reduce Motion): the subject is in frame for only %d of %d samples"
                     % (name, shown, len(samples))
                 )
+            if hidden > len(samples) // 4:
+                problems.append(
+                    "DustOff: the mast stands in front of the helicopter for %d of %d samples" % (hidden, len(samples))
+                )
     return problems
 
 
@@ -806,7 +1054,10 @@ def check_cuts(fr, centre, nose):
     side of it whenever it is in frame on both, and the camera moved or
     turned enough that the cut is not a jump. A change of shot the camera
     flows straight through (the climb into the Sighting, the dust-off into
-    the fade) is not a cut; the climb must flow into the Sighting."""
+    the fade) is not a cut; the climb must flow into the Sighting. Under
+    Reduce Motion each change of shot is a short dip to black between two
+    fixed framings, and the helicopter keeps facing the same way across that
+    too."""
     problems = []
     shots = CUT["Shots"]
     for index in range(1, len(shots)):
@@ -833,6 +1084,18 @@ def check_cuts(fr, centre, nose):
         if a is not None and b is not None and min(abs(a), abs(b)) >= NEUTRAL and (a > 0) != (b > 0):
             problems.append(
                 "%s to %s crosses the line at t=%.2f: the nose goes from screen %s to screen %s"
+                % (before, name, t, "right" if a > 0 else "left", "right" if b > 0 else "left")
+            )
+    # Reduce Motion: the last clear frame before each dip (CutsceneTimeline.black
+    # dips at every shot's start but the first and the fade) and the first after.
+    half = CUT["ReduceMotionCut"] / 2
+    for index in range(1, len(shots) - 1):
+        before, name, t = shots[index - 1][0], shots[index][0], shots[index][1]
+        a = screen_side(*view(t - half, fr, centre, True), nose)
+        b = screen_side(*view(t + half, fr, centre, True), nose)
+        if a is not None and b is not None and min(abs(a), abs(b)) >= NEUTRAL and (a > 0) != (b > 0):
+            problems.append(
+                "%s to %s (Reduce Motion) crosses the line at t=%.2f: the nose goes from screen %s to screen %s"
                 % (before, name, t, "right" if a > 0 else "left", "right" if b > 0 else "left")
             )
     return problems
@@ -870,6 +1133,31 @@ def check_sighting(fr, centre):
     if pan > PAN_LIMIT:
         problems.append("Sighting: the lens whips round at %.0f degrees a second (at most %.0f)" % (pan, PAN_LIMIT))
     return problems, far, near, pan
+
+
+def check_mast(fr):
+    """The flight past the radio mast. The rotor's hub never within
+    MastClearance of the mast's axis while the helicopter is lower than its
+    top light, from the Sighting to the end (CutsceneController's
+    mastClearance), in every frame the preview flies: previewFrame drops a way
+    in or out that would, past a mast it knows of, so a frame forced on it
+    here that does (fr["past_mast"] False) is never flown. And beside a Finale
+    Beacon, the landing zone at least LandingFromMast from its foot. Returns
+    the problems, the hub's clearance (None for a frame never flown) and the
+    landing zone's distance from the foot."""
+    problems = []
+    foot = fr["beaconFoot"]
+    gap = flat_distance(fr["lz"], foot)
+    clear = None
+    if fr.get("past_mast", True):
+        clear = mast_clearance(whole_flight(fr), foot, fr["beacon"][1])
+        if clear < CUT["MastClearance"]:
+            problems.append("the rotor's hub passes %.1f studs from the radio mast's axis below its top (at least %.0f)"
+                            % (clear, CUT["MastClearance"]))
+    if fr.get("layout") == "beacon" and gap < CUT["LandingFromMast"]:
+        problems.append("the landing zone is %.1f studs from the Finale Beacon's foot (at least %.0f)"
+                        % (gap, CUT["LandingFromMast"]))
+    return problems, clear, gap
 
 
 def check(fr, centre, plans, nose=(0.0, 6.0, -13.0)):
@@ -920,7 +1208,10 @@ def check(fr, centre, plans, nose=(0.0, 6.0, -13.0)):
     problems += check_cuts(fr, centre, nose)
     sighting, far, near, pan = check_sighting(fr, centre)
     problems += sighting
-    return problems, {"fastest": max(moves) / dt, "hardest": max(turns) / dt, "far": far, "near": near, "pan": pan}
+    passing, clear, gap = check_mast(fr)
+    problems += passing
+    return problems, {"fastest": max(moves) / dt, "hardest": max(turns) / dt, "far": far, "near": near, "pan": pan,
+                      "mast": clear, "lz_foot": gap}
 
 
 SWEEP_TEAMS = [k * 15.0 for k in range(24)]
@@ -933,19 +1224,36 @@ def sweep(door_rest, centre, nose):
     ground, with either outbound previewFrame chooses between and hovering 0
     and 6 studs: every cut and every shot's framing. With each other inbound
     a built-up map can force: the same. And the Sighting's distance for every
-    Finale Beacon from 40 to 200 studs tall. Only the times each rule needs
-    are flown, so this stays quick. Returns the problems (each kind of
-    problem once per layout, with how often), the frame count, and the
-    Sighting's worst distances and pan."""
+    Finale Beacon from 40 to 200 studs tall. In all of them, the flight past
+    the mast (check_mast). And beside a Finale Beacon with the landing zone
+    hemmed in round the team (FAR_WALLED, ALL_BUT_MAST_SIDE), which moves it
+    to a flank or back toward the mast: the cuts, the framing and the mast.
+    Only the times each rule needs are flown, so this stays quick.
+    Returns the problems (each kind of problem once per layout, with how
+    often), the frame count, the Sighting's worst distances and pan, and the
+    mast's numbers: the nearest the hub passes it in each layout, the nearest
+    a landing zone is to a Finale Beacon's foot, and how many forced frames
+    previewFrame would not fly past the mast it knew of."""
     found = {}
     count = 0
     far = near = pan = 0.0
+    masts = {"clear": {}, "gap": math.inf, "unflown": 0}
 
     def note(label, problems):
         for problem in problems:
             kind = re.sub(r"-?\d+(\.\d+)?", "#", problem)
             entry = found.setdefault((label[0], kind), [0, problem, label])
             entry[0] += 1
+
+    def past_mast(fr):
+        problems, clear, gap = check_mast(fr)
+        if clear is None:
+            masts["unflown"] += 1
+        else:
+            masts["clear"][fr["layout"]] = min(masts["clear"].get(fr["layout"], math.inf), clear)
+        if fr["layout"] == "beacon":
+            masts["gap"] = min(masts["gap"], gap)
+        return problems
 
     for k, team in enumerate(SWEEP_TEAMS):
         for layout in LAYOUTS:
@@ -954,24 +1262,30 @@ def sweep(door_rest, centre, nose):
                 for hover in (0.0, 6.0):
                     fr = example_frame(door_rest, layout, team, out_choice, hover, height)
                     note((layout, team, "outbound %d" % out_choice, "hover %g" % hover),
-                         check_cuts(fr, centre, nose) + check_framing(fr, centre))
+                         check_cuts(fr, centre, nose) + check_framing(fr, centre) + past_mast(fr))
                     count += 1
             for step in range(1, 8):
                 fr = example_frame(door_rest, layout, team, None, 0.0, height, inbound_step=step)
                 note((layout, team, "inbound %d steps round" % step),
-                     check_cuts(fr, centre, nose) + check_framing(fr, centre))
+                     check_cuts(fr, centre, nose) + check_framing(fr, centre) + past_mast(fr))
                 count += 1
             for mast in (SWEEP_MASTS if layout == "beacon" else (None,)):
                 fr = example_frame(door_rest, layout, team, None, 0.0, mast or EXAMPLE_MAST)
                 problems, f, n, p = check_sighting(fr, centre)
                 far, near, pan = max(far, f), max(near, n), max(pan, p)
-                note((layout, team, "mast %s" % (mast or "stand-in")), problems)
+                note((layout, team, "mast %s" % (mast or "stand-in")), problems + past_mast(fr))
                 count += 1
+            if layout == "beacon":
+                for walled, where in ((FAR_WALLED, "far side"), (ALL_BUT_MAST_SIDE, "all but the mast side")):
+                    fr = example_frame(door_rest, layout, team, None, 0.0, height, walled=walled)
+                    note((layout, team, "landing zone hemmed in on the %s" % where),
+                         check_cuts(fr, centre, nose) + check_framing(fr, centre) + past_mast(fr))
+                    count += 1
     problems = []
     for (layout, _), (times, example, label) in sorted(found.items()):
         problems.append("%s (%s; %d frame%s like it)" % (example, ", ".join(str(x) for x in label), times,
                                                         "" if times == 1 else "s"))
-    return problems, count, far, near, pan
+    return problems, count, far, near, pan, masts
 
 
 # ── the storyboard ──────────────────────────────────────────────────────────
@@ -1027,7 +1341,9 @@ def mast(kit, fr):
     height = fr["beacon"][1] - foot[1] - 0.9
     bands = max(int(height // 10), 1)
     tall = height / bands
-    away = mul(flat(sub(fr["board"], fr["lz"])), -1)
+    # Its hut toward the landing zone and its lights on the far side, as seen
+    # from there, whichever bearing it went up on.
+    away = flat(sub(foot, fr["lz"]))
     for band in range(bands):
         kit.parts.append(dict(name="Mast", size=(1.4, tall, 1.4), cf=at(foot[0], foot[1] + tall * (band + 0.5), foot[2]),
                               color=(214, 74, 40) if band % 2 == 0 else (226, 226, 222), material="Metal",
@@ -1302,6 +1618,11 @@ def main():
 
     print("cutscene: %.1f s, %d shots" % (CUT["Duration"], len(CUT["Shots"])))
     problems = []
+    # The rotor hub the mast is kept from is CutsceneController's ROTOR_HUB.
+    hub = next(p for n, p, _ in heli.kit.submodels if n == "Main Rotor").p
+    if max(abs(hub[i] - ROTOR_HUB[i]) for i in range(3)) > 1e-6:
+        problems.append("the model's main rotor is at %s, but ROTOR_HUB here and in CutsceneController is %s"
+                        % (hub, ROTOR_HUB))
     examples = {}
     for layout in LAYOUTS:
         fr = example_frame(door_rest, layout)
@@ -1319,8 +1640,10 @@ def main():
             print("    top speed %.0f studs/s, fastest turn %.0f deg/s; in the Sighting at most %.0f studs out, "
                   "%.0f once the pilot sees it, the lens at most %.0f deg/s"
                   % (stats["fastest"], stats["hardest"], stats["far"], stats["near"], stats["pan"]))
+            print("    the rotor's hub at least %.1f studs from the mast's axis below its top; the landing zone %.1f"
+                  " from its foot" % (stats["mast"], stats["lz_foot"]))
 
-    found, count, far, near, pan = sweep(door_rest, centre, nose)
+    found, count, far, near, pan, masts = sweep(door_rest, centre, nose)
     problems += ["sweep: " + p for p in found]
     print("  swept %d frames: %d team bearings, both layouts, both outbounds, hover 0 and 6, every inbound a"
           % (count, len(SWEEP_TEAMS)))
@@ -1328,6 +1651,12 @@ def main():
           % (SWEEP_MASTS[0], SWEEP_MASTS[-1], far))
     print("    %.0f once the pilot sees it (limits %.0f and %.0f), the lens at most %.0f deg/s"
           % (near, SIGHTING_FAR, SIGHTING_NEAR, pan))
+    print("    the rotor's hub at least %.1f studs from a Finale Beacon's axis below its top and %.1f from the"
+          % (masts["clear"].get("beacon", math.inf), masts["clear"].get("standin", math.inf)))
+    print("    stand-in mast's (limit %.0f); landing zones, hemmed in too, at least %.1f from the Finale Beacon's"
+          % (CUT["MastClearance"], masts["gap"]))
+    print("    foot (limit %.0f); %d forced frame%s past the mast previewFrame would not fly"
+          % (CUT["LandingFromMast"], masts["unflown"], "" if masts["unflown"] == 1 else "s"))
     if problems:
         for p in problems[:30]:
             print("  PROBLEM:", p)
@@ -1336,7 +1665,8 @@ def main():
         sys.exit(1)
     print("  no jumps; the camera stays above ground; each shot's subject is in frame; all sat before the dust-off;")
     print("  every cut keeps the helicopter facing the same way and moves the camera enough not to jump; the")
-    print("  opening cut is made under full black; the Sighting reads through fog and never whips")
+    print("  opening cut is made under full black; the Sighting reads through fog and never whips; the dust-off")
+    print("  is not watched from behind the mast; the rotor never passes through the mast, nor lands beside it")
 
     if "--render" in sys.argv or "--animate" in sys.argv:
         tower = load("light_tower_model")

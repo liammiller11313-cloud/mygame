@@ -296,6 +296,9 @@ local state = {
 	open = false,
 	results = false,
 	suppressed = false,
+	--[[ A cutscene or an end-of-round card has the screen (setCinematic). Only
+	     Roblox's player list reads it: see setSuppressed. ]]
+	cinematic = false,
 	committed = false, -- the server has admitted this player to the round
 	--[[ Which page of the menu is up: "Root" is PLAY plus the nav row, "Modes"
 	     is the mode list. One field rather than a pile of booleans, so the menu
@@ -539,6 +542,12 @@ local function setSuppressed(value: boolean)
 		is a second, worse copy. It comes straight back for the round, which is
 		where it is actually read.
 
+		It also stays down while a cutscene or an end-of-round card has the
+		screen, its second reason (setCinematic): it is CoreGui, so the escape
+		lifting this game's own screens never reaches it, and it would sit over
+		the letterbox for the whole flight. This file stays its only writer, so
+		the two reasons can never fight over it.
+
 		pcall'd because SetCoreGuiEnabled throws if the CoreGui is not up yet, and
 		a player list that stayed visible is not worth failing a menu open over.
 	]]
@@ -546,8 +555,9 @@ local function setSuppressed(value: boolean)
 	     style choice: audit.py reports this file at 182 of Luau's 200
 	     top-level locals and one more require is a real cost. GetService is a
 	     cached lookup and this runs twice per menu open. ]]
+	local listDown = value or state.cinematic
 	pcall(function()
-		game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, not value)
+		game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, not listDown)
 	end)
 
 	state.blurTarget = if value then MENU.BLUR_SIZE else 0
@@ -1240,6 +1250,22 @@ function MainMenuController:setVoteOpen(value: boolean)
 	end
 	state.voteOpen = value
 	refreshVisibility()
+end
+
+--[[ A cutscene or an end-of-round card has the screen: OverlayController's
+     cinematic switch, pushed here as it is to the HUD. Its one effect is the
+     player list's second reason to stay down (see setSuppressed); the list is
+     up only while neither this menu nor a cinematic has the screen. ]]
+function MainMenuController:setCinematic(value: boolean)
+	value = value == true
+	if state.cinematic == value then
+		return
+	end
+	state.cinematic = value
+	local listDown = value or state.suppressed
+	pcall(function()
+		game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, not listDown)
+	end)
 end
 
 local function dismissResults(explicit: boolean?)

@@ -67,7 +67,8 @@ local serviceTrove = Trove.new()
 local owner: Player? = nil
 
 --[[
-	The floor between one player's pause requests.
+	The floor between one player's requests FOR a pause. A release is not held
+	to it and does not count against it: see onRequest.
 
 	A pause is three service calls and an attribute write, and a client that
 	sends the toggle every frame would have the horde stopping and starting at
@@ -75,6 +76,7 @@ local owner: Player? = nil
 	to check something — is genuinely fast.
 ]]
 local TOGGLE_INTERVAL = 0.2
+-- When each player last asked for a pause. Releases are never written here.
 local lastToggle: { [Player]: number } = {}
 
 local function isPaused(): boolean
@@ -135,12 +137,29 @@ local function onRequest(player: Player, wanted: any)
 		return
 	end
 
-	local now = os.clock()
-	if now - (lastToggle[player] or 0) < TOGGLE_INTERVAL then
-		return
-	end
-	lastToggle[player] = now
+	--[[
+		A release is honoured whenever it arrives. It is never held to
+		TOGGLE_INTERVAL, and it is not stamped as a request, so it never makes
+		the next ask for a pause wait either.
 
+		It used to be counted like any other request, which dropped exactly the
+		one that mattered: opening the menu and shutting it again inside 0.2 s
+		sends true and then false, the false was dropped, and a solo round stayed
+		frozen with the menu shut and nothing left to lift it.
+
+		Always safe to honour, because of all it can do:
+		  * It only lifts. The most a release can do is put the round back the
+		    way every Roblox server runs anyway, horde and Director and clock
+		    moving, which is where a second player arriving, the pauser leaving
+		    and the round ending all put it too.
+		  * Only the owner's does anything. Anybody else's is the no-op below, so
+		    nobody can lift a pause they do not hold.
+		  * It cannot be turned into the churn the interval is there for. A
+		    release only does work while its sender holds a pause, holding one
+		    takes a grant, and grants are still held to TOGGLE_INTERVAL: the
+		    horde stops and starts at most once per interval whatever a client
+		    sends. A release with no pause behind it costs one comparison.
+	]]
 	if not wanted then
 		--[[ Only the player who paused can unpause, and anybody at all can fail
 		     to: a release from someone who does not hold the pause is a no-op
@@ -151,6 +170,12 @@ local function onRequest(player: Player, wanted: any)
 		end
 		return
 	end
+
+	local now = os.clock()
+	if now - (lastToggle[player] or 0) < TOGGLE_INTERVAL then
+		return
+	end
+	lastToggle[player] = now
 
 	if isPaused() or not mayPause(player) then
 		return

@@ -52,6 +52,29 @@ A **second player joining lifts the pause immediately** — from that moment the
 honest answer changed. So does the pauser leaving, and the round ending under
 them.
 
+### Cutscenes, and a menu shut in a hurry
+
+**The cutscene preview holds the solo pause while it plays.** It asks for the
+same pause the menu does, and the server answers it the same way: granted alone,
+refused in company. So it only starts by itself for a player who is alone in the
+server, and then the horde, the Director and the round clock stand still for the
+whole flight. In company it plays only on the replay key (`F8`), and the round
+carries on around you while it does.
+
+**The pause menu does not open over a cutscene.** The cutscene is already holding
+the pause, and closing the menu releases one unconditionally — a menu opened and
+shut halfway through would hand the horde back to a player who cannot move.
+
+**A quick open and close never leaves the round frozen.** The server still
+ignores a request *for* a pause that comes within 0.2 s of the same player's
+last one, so a client cannot stop and start the horde at frame rate. Releases
+are never held to that and do not count against it. They used to be, and
+shutting the menu a moment after opening it had its release dropped: a solo
+round stayed frozen with the menu shut and nothing left to lift it. A release is
+always safe to honour, because all it can do is put the round back the way it
+runs anyway, and only the player holding the pause can send one that does
+anything.
+
 ## Leaving a match means it now
 
 `RETURN TO MAIN MENU` takes you out of the round. It does not leave the server:

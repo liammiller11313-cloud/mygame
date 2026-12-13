@@ -56,6 +56,15 @@
 	the camera once I am dead or watching. AlwaysOnTop is off, so a wall hides a
 	tag, and a tag never says where somebody is that you could not see anyway.
 
+	Down altogether while a cutscene or an end-of-round card has the screen
+	(setCinematic, OverlayController's cinematic switch): every tag at once, and
+	none shown until it lets go, when the next tick decides as it always does.
+	A tag is a BillboardGui in the world, so a cutscene lifting every screen out
+	of PlayerGui never touches it, and the HUD going dark took tags down only a
+	tick late and only while there was a HUD to ask. In the escape a tag is a
+	name over the shot, and over a teammate's real body, hidden while a stand-in
+	with no tag runs to the door.
+
 	The crosshair test projects the TAG, not the head under it. It is the tag
 	that would sit on the reticle, and the head is 2.4 studs below it — about
 	150 px at ten studs — so a head on the crosshair has its tag well clear.
@@ -69,6 +78,11 @@
 	the menu up): a Roblox name popping in whenever ours fades would be two
 	systems arguing over one head. The server writes None only on bodies it
 	builds that way — ghosts, the horde, placeholders — and none is ever tagged.
+
+	While a cutscene or a card has the screen, every teammate's Roblox name is
+	quieted the same way, NAMETAGS OFF included: a hidden tag is kept for each
+	of them, so the shot carries no names at all, and OFF hands them back on the
+	first tick after the cinematic lets go.
 
 	── THE SETTING ─────────────────────────────────────────────────────────────
 	NAMETAGS, in GRAPHICS (SettingsConfig): FULL, COMPACT (never the title) or
@@ -199,6 +213,8 @@ local playerGui: Instance? = nil
 local state = {
 	mode = MODE.Full,
 	nextTickAt = 0,
+	-- A cutscene or a takeover card has the screen. See setCinematic.
+	cinematic = false,
 }
 
 -- Every other player in the server; who of them is tagged is decided per tick.
@@ -508,9 +524,11 @@ end
 -- ── the tick ────────────────────────────────────────────────────────────────
 
 local function step()
-	-- Who: everybody the lifeline would go and get, unless NAMETAGS is OFF.
+	--[[ Who: everybody the lifeline would go and get, unless NAMETAGS is OFF.
+	     Under a cinematic, OFF too: no tag is shown then, but holding one is
+	     what keeps that teammate's Roblox name off the shot (see the header). ]]
 	for other in everyone do
-		local wanted = state.mode ~= MODE.Off and isTeammate(other)
+		local wanted = (state.mode ~= MODE.Off or state.cinematic) and isTeammate(other)
 		if wanted and not entries[other] then
 			build(other)
 		elseif not wanted and entries[other] then
@@ -522,7 +540,7 @@ local function step()
 	end
 
 	local camera = Workspace.CurrentCamera
-	local shown = camera ~= nil and hudVisible()
+	local shown = not state.cinematic and camera ~= nil and hudVisible()
 	local active = Workspace:GetAttribute(GA.WavePhase) == PHASE_ACTIVE
 	local range = if active then NAMETAG.ActiveRange else NAMETAG.CalmRange
 	local fadeFrom = if active then NAMETAG.ActiveFadeFrom else NAMETAG.CalmFadeFrom
@@ -552,17 +570,40 @@ end
 
 --[[ FULL, COMPACT or OFF (SettingsConfig's NAMETAGS). Safe before start():
      the mode is only remembered until the first tick reads it. OFF takes every
-     tag down at once and gives every head its Roblox name back. ]]
+     tag down at once and gives every head its Roblox name back — except under
+     a cinematic, where every tag is already down and a name handed back now
+     would land in the shot: the first tick after it lets go does it then. ]]
 function NametagController:setMode(mode: string)
 	if mode ~= MODE.Full and mode ~= MODE.Compact and mode ~= MODE.Off then
 		return
 	end
 	state.mode = mode
-	if mode == MODE.Off then
+	if mode == MODE.Off and not state.cinematic then
 		for other in entries do
 			drop(other)
 		end
 	end
+end
+
+--[[ Pushed by OverlayController's cinematic switch, for a cutscene and for the
+     end-of-round cards, the same as the HUD: every tag goes at once and none is
+     shown while it is up. Hidden, not dropped, so no Roblox name comes back
+     over the shot (see the header). Unset, the next tick decides everything
+     afresh, exactly as it would have. ]]
+function NametagController:setCinematic(value: boolean)
+	local wanted = value == true
+	if wanted == state.cinematic then
+		return
+	end
+	state.cinematic = wanted
+	if wanted then
+		for _, entry in entries do
+			if entry.gui.Enabled then
+				entry.gui.Enabled = false
+			end
+		end
+	end
+	state.nextTickAt = 0
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
