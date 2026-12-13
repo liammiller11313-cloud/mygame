@@ -123,7 +123,6 @@ local STAND_IN_ROTOR_VOLUME = 0.9
 local PILOT_TYPE_RATE = 42 -- characters a second
 local BEAM_COLOR = Color3.fromRGB(235, 242, 255)
 local DUST_COLOR = Color3.fromRGB(150, 138, 120)
-local SKIN = Color3.fromRGB(205, 168, 140)
 
 local CutsceneController = {}
 
@@ -1332,35 +1331,6 @@ local function setPose(standIn, role: string, speed: number?)
 	end
 end
 
---[[ A passenger for a boarder with no stand-in: five blocks, sat down on
-     `seat` (a seat's top, relative to the pivot), in the boarder's colour. ]]
-local function seatFigure(state, seat: CFrame, color: Color3)
-	local at = state.model:GetPivot() * seat
-	local figure = Instance.new("Model")
-	figure.Name = "FL_Passenger"
-	local function block(name: string, blockSize: Vector3, offset: CFrame, blockColor: Color3, ball: boolean?)
-		local part = Instance.new("Part")
-		part.Name = name
-		part.Shape = if ball then Enum.PartType.Ball else Enum.PartType.Block
-		part.Size = blockSize
-		part.CFrame = at * offset
-		part.Color = blockColor
-		part.Material = Enum.Material.SmoothPlastic
-		part.Anchored = true
-		part.CanCollide = false
-		part.CanQuery = false
-		part.CanTouch = false
-		part.CastShadow = false
-		part.Parent = figure
-	end
-	block("Torso", Vector3.new(1.5, 1.7, 0.85), CFrame.new(0, 0.85, 0.2), color)
-	block("Head", Vector3.new(1, 1, 1), CFrame.new(0, 2.25, 0.2), SKIN, true)
-	block("Arms", Vector3.new(2.1, 0.55, 0.6), CFrame.new(0, 1.15, -0.05), color)
-	block("Leg", Vector3.new(0.6, 0.55, 1.5), CFrame.new(-0.38, 0.27, -0.35), Color3.fromRGB(52, 54, 58))
-	block("Leg", Vector3.new(0.6, 0.55, 1.5), CFrame.new(0.38, 0.27, -0.35), Color3.fromRGB(52, 54, 58))
-	figure.Parent = state.model
-end
-
 local function setCharacterFade(state, character: Model, alpha: number)
 	for _, descendant in character:GetDescendants() do
 		if descendant:IsA("BasePart") or descendant:IsA("Decal") then
@@ -1368,17 +1338,6 @@ local function setCharacterFade(state, character: Model, alpha: number)
 			state.touched[descendant] = true
 		end
 	end
-end
-
-local function boarderColor(target: Player?): Color3
-	local hud = Registry.find("HudController")
-	if target and hud and typeof(hud.getSurvivorColor) == "function" then
-		local ok, color = pcall(hud.getSurvivorColor, hud, target)
-		if ok and typeof(color) == "Color3" then
-			return color
-		end
-	end
-	return COLOR.Accent
 end
 
 --[[ Everything a boarder's stand-in will do, worked out once at the start so
@@ -1415,6 +1374,54 @@ local function planBoarder(state, boarder, standIn, seat: CFrame?)
 	boarder.sitEnd = boarder.stepEnd + CUT.SitSeconds
 end
 
+--[[
+	The last resort, for your own avatar only: when it would not copy either
+	way, your real character boards. It is yours to move, so it is anchored
+	and walked the same path a stand-in is, playing its own clips at Action
+	priority over the Animate script still running in it; restore() stops
+	them, unanchors it and puts it back exactly where it stood.
+]]
+local function realStandIn(state, character: Model)
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+	if not (root and root:IsA("BasePart") and humanoid and animator) then
+		return nil
+	end
+	local rig = AnimationConfig.rigOf(character)
+	local clips = clipsOf(character)
+	local tracks = {}
+	for role, looped in { run = true, walk = true, jump = false, sit = true } do
+		local id = clips[role]
+		local track = if id then AnimationCache.load(animator, id) else nil
+		if track then
+			track.Looped = looped
+			pcall(function()
+				track.Priority = Enum.AnimationPriority.Action
+			end)
+			tracks[role] = track
+		end
+	end
+	state.realBoarder = {
+		character = character,
+		root = root,
+		cframe = root.CFrame,
+		anchored = root.Anchored,
+		tracks = tracks,
+	}
+	return {
+		model = character,
+		root = root,
+		clips = clips,
+		tracks = tracks,
+		visuals = {},
+		pose = nil,
+		real = true,
+		height = if rig == "R6" then 2 + root.Size.Y / 2 else humanoid.HipHeight + root.Size.Y / 2,
+		seatHeight = root.Size.Y / 2 + 0.5,
+	}
+end
+
 --[[ Takes a made stand-in on for a boarder. ]]
 local function adoptStandIn(state, boarder, standIn, seat: CFrame?)
 	planBoarder(state, boarder, standIn, seat)
@@ -1443,11 +1450,15 @@ local function standInLater(state, boarder, character: Model, camera: Camera, se
 		standIn, reason = prepareStandIn(body, character, camera)
 	end
 	local who = if boarder.player then boarder.player.Name else character.Name
+	if not standIn and character == player.Character then
+		-- Your own avatar is in the helicopter whatever happens: you board.
+		standIn = realStandIn(state, character)
+	end
 	if not standIn then
 		warnOnce(
 			"standIn:" .. who,
 			string.format(
-				"%s's avatar could not be copied for the cutscene (%s; then %s), so a figure takes their seat",
+				"%s's avatar could not be copied for the cutscene (%s; then %s), so they board out of sight",
 				who,
 				first,
 				tostring(reason)
@@ -1457,18 +1468,22 @@ local function standInLater(state, boarder, character: Model, camera: Camera, se
 	end
 	planBoarder(state, boarder, standIn, seat)
 	if serverNow() - state.startedAt >= boarder.runFrom - 0.1 then
-		standIn.model:Destroy()
+		if not standIn.real then
+			standIn.model:Destroy()
+		end
 		warnOnce(
 			"standInLate:" .. who,
 			string.format(
-				"%s's avatar was ready too late for the cutscene (%s), so a figure takes their seat",
+				"%s's avatar was ready too late for the cutscene (%s), so they board out of sight",
 				who,
 				first
 			)
 		)
 		return
 	end
-	state.trove:add(standIn.model)
+	if not standIn.real then
+		state.trove:add(standIn.model)
+	end
 	boarder.standIn = standIn
 	local ids = {}
 	for _, id in standIn.clips do
@@ -1499,6 +1514,10 @@ local function driveStandIn(state, boarder, t: number, dt: number, cf: CFrame)
 			else flat(boarder.door - from)
 		boarder.yaw = yawOf(look)
 		fadeStandIn(standIn, 0)
+		if standIn.real then
+			root.Anchored = true
+			root.AssemblyLinearVelocity = Vector3.zero
+		end
 		if standIn.tracks.hold then
 			standIn.tracks.hold:Play(0.1)
 		end
@@ -1787,20 +1806,15 @@ local function driveBoarding(state, t: number, dt: number, cf: CFrame)
 				end
 			else
 				if present then
-					setCharacterFade(state, real, 1)
+					-- Hidden while its stand-in is out; shown when it IS the stand-in.
+					setCharacterFade(state, real, if boarder.standIn.real then 0 else 1)
 				end
 				driveStandIn(state, boarder, t, dt, cf)
 			end
 		elseif present then
-			-- No stand-in: a fade where they stand, and a figure in their seat.
+			-- No stand-in at all: they fade out where they stand.
 			if t >= boarder.at then
 				setCharacterFade(state, real, math.clamp((t - boarder.at) / CUT.BoardFade, 0, 1))
-				if not boarder.seated then
-					boarder.seated = true
-					if boarder.seat then
-						seatFigure(state, boarder.seat, boarder.color)
-					end
-				end
 			elseif real == character then
 				setCharacterFade(state, real, 0)
 			end
@@ -1826,6 +1840,18 @@ local function restore(state)
 	for instance in state.touched do
 		if instance.Parent then
 			instance.LocalTransparencyModifier = 0
+		end
+	end
+	-- Your own character, if it boarded as itself: back where it stood.
+	local boarded = state.realBoarder
+	if boarded then
+		for _, track in boarded.tracks do
+			pcall(track.Stop, track, 0)
+		end
+		if boarded.root.Parent then
+			boarded.root.Anchored = boarded.anchored
+			pcall(boarded.character.PivotTo, boarded.character, boarded.cframe)
+			boarded.root.AssemblyLinearVelocity = Vector3.zero
 		end
 	end
 	-- The mast's red lights, as the map had them (a preview lit them).
@@ -2084,7 +2110,6 @@ function CutsceneController:play(spec): boolean
 				index = index,
 				at = CutsceneTimeline.boardAt(index, count),
 				seat = seat,
-				color = boarderColor(entry.player),
 				seated = false,
 			}
 			if index <= CUT.PassengerCap then
