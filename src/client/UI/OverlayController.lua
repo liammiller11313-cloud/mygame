@@ -958,9 +958,11 @@ local function broadcastCinematic(value: boolean)
 			     that hands them back. ]]
 			"FlashlightController",
 			"OutlineController",
-			--[[ Only for Roblox's player list, which the menu already takes down
-			     while it is up and stays the one writer of: CoreGui, drawn over
-			     every card and over the cutscene's letterbox. ]]
+			--[[ Only for Roblox's player list and emote menu: CoreGui, drawn
+			     over every card and over the cutscene's letterbox. The menu is
+			     the only writer of both (it already takes the list down while
+			     it is up), and brings them back only once a cutscene's fade
+			     back up has lifted. ]]
 			"MainMenuController",
 		}
 	do
