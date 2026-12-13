@@ -54,10 +54,13 @@
 	── THE PREVIEW ─────────────────────────────────────────────────────────────
 	CampaignConfig.Debug.PreviewCutscene plays it the moment a round begins,
 	wherever the local player is standing, so the look can be judged in Studio
-	before Campaign exists around it. The landing zone is picked near the
-	player from what the map actually has there (flat, open, sky overhead), the
-	whole team boards — you and everybody on your side, wherever they are —
-	and at the end the camera comes back and the round carries on. Nothing on
+	before Campaign exists around it. On a map with a Finale Beacon you are
+	first moved about ten studs from the mast's foot, where the team stands at
+	the real finale; on one without, it plays where you are. The landing zone
+	is picked near you from what the map actually has there (flat, open, sky
+	overhead, on your far side from the mast), the whole team boards — you and
+	everybody on your side, wherever they are — and at the end the camera
+	comes back and the round carries on from there. Nothing on
 	the server moves: the preview is this screen only. PreviewReplayKey plays
 	it again.
 
@@ -426,9 +429,9 @@ end
 --[[ The whole frame for a preview: the landing zone, the door turned toward
      the player, the approach from the most open sky beyond the landing zone,
      and the way out along the next most open. ]]
-local function previewFrame(root: BasePart)
+local function previewFrame(root: BasePart, prefer: Vector3?)
 	local camera = Workspace.CurrentCamera
-	local forward = flat(if camera then camera.CFrame.LookVector else root.CFrame.LookVector)
+	local forward = prefer or flat(if camera then camera.CFrame.LookVector else root.CFrame.LookVector)
 	local board = root.Position - UP * 2.5
 	local lz, hover = pickLanding(board, forward)
 	local toTeam = flat(board - lz)
@@ -813,6 +816,87 @@ local function resolveBeacon(state, frame)
 	if light then
 		lightRedLights(state, lights)
 	end
+end
+
+--[[ The ground at the foot of the radio mast: straight down from its top red
+     light (the mast's own parts let the ray through), or from the middle of
+     the whole model when it has no red light named. ]]
+local function mastFoot(beacon: Instance): Vector3?
+	local top, highest = nil, -math.huge
+	for _, light in redLightsIn(beacon) do
+		local centre = centreOf(light)
+		if centre and centre.Y > highest then
+			top, highest = centre, centre.Y
+		end
+	end
+	top = top or centreOf(beacon)
+	if not top then
+		return nil
+	end
+	local below = Workspace:Raycast(top - UP, -UP * 2000, rayParams({ beacon }))
+	return if below then below.Position else nil
+end
+
+--[[
+	For the preview: puts you about ten studs from the radio mast's foot, on
+	open level ground and facing it, as the team stands at the real finale, so
+	the climb up the mast, the landing and the boarding all happen together.
+
+	The spot has to be ground level with the foot (not the hut's roof), clear
+	of everything for a body's height (not inside the hut, not in a guy wire),
+	and is searched from the side you are already on outward, nearest first.
+	Your own character is yours to move, so this replicates like walking
+	there would. Returns false, and leaves you where you were, when there is
+	no room near it at all.
+]]
+local function standNearMast(character: Model, beacon: Instance): (boolean, Vector3?)
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not (root and root:IsA("BasePart") and humanoid) then
+		return false, nil
+	end
+	local foot = mastFoot(beacon)
+	if not foot then
+		return false, nil
+	end
+	local rays = rayParams()
+	local overlap = OverlapParams.new()
+	overlap.FilterType = Enum.RaycastFilterType.Exclude
+	overlap.FilterDescendantsInstances = rays.FilterDescendantsInstances
+	local rig = AnimationConfig.rigOf(character)
+	local height = if rig == "R6" then 2 + root.Size.Y / 2 else humanoid.HipHeight + root.Size.Y / 2
+	local from = flat(root.Position - foot)
+	for _, level in { 2.5, 7 } do
+		for _, distance in { 10, 13, 16, 20 } do
+			for _, angle in { 0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180 } do
+				local spot = foot + (CFrame.Angles(0, math.rad(angle), 0) * from) * distance
+				local hit = Workspace:Raycast(spot + UP * 14, -UP * 40, rays)
+				if
+					hit
+					and hit.Normal.Y > 0.7
+					and math.abs(hit.Position.Y - foot.Y) < level
+					-- Ground, not the mast's own hut roof or guy-wire anchors.
+					and hit.Instance ~= beacon
+					and not hit.Instance:IsDescendantOf(beacon)
+				then
+					local stand = hit.Position
+					local room = Workspace:GetPartBoundsInBox(
+						CFrame.new(stand + UP * 3.3),
+						Vector3.new(3, 5.2, 3),
+						overlap
+					)
+					if #room == 0 then
+						local at = stand + UP * height
+						character:PivotTo(CFrame.lookAt(at, at + flat(foot - stand)))
+						root.AssemblyLinearVelocity = Vector3.zero
+						root.AssemblyAngularVelocity = Vector3.zero
+						return true, foot
+					end
+				end
+			end
+		end
+	end
+	return false, foot
 end
 
 -- ── the screen ──────────────────────────────────────────────────────────────
@@ -1960,9 +2044,25 @@ local function previewWhenReady()
 						table.insert(boarders, { model = body, player = other })
 					end
 				end
+				--[[ At the radio mast, as the team would be at the real finale: you
+				     are moved about ten studs from its foot, and the landing zone
+				     is picked on your far side from it, clear of its guy wires. ]]
+				local prefer = nil
+				local beacon = findFinaleBeacon()
+				if beacon then
+					local moved, foot = standNearMast(character, beacon)
+					if moved and foot then
+						prefer = flat(root.Position - foot)
+					else
+						warnOnce(
+							"mastRoom",
+							"no standing room was found near the Finale Beacon, so the preview plays where you are"
+						)
+					end
+				end
 				CutsceneController:play({
 					startedAt = serverNow(),
-					frame = previewFrame(root),
+					frame = previewFrame(root, prefer),
 					boarders = boarders,
 					preview = true,
 				})
