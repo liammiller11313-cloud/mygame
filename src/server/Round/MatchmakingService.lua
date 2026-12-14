@@ -242,10 +242,10 @@ local function normalizeMode(value: any): string?
 		return nil
 	end
 	local mode = MODES[value]
-	--[[ Campaign is a real mode that can be switched off, and is while it is
-	     being built (CampaignConfig.Enabled). Off, it is refused like a mode that
-	     does not exist: from RequestMode, from a party's teleport data and from
-	     the server browser alike. ]]
+	--[[ Campaign is a real mode that can be switched off (CampaignConfig.Enabled,
+	     on since alpha52). Off, it is refused like a mode that does not exist:
+	     from RequestMode, from a party's teleport data and from the server
+	     browser alike. ]]
 	if mode == MODES.Campaign and not CampaignConfig.Enabled then
 		return nil
 	end

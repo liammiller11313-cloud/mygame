@@ -1089,6 +1089,39 @@ function WaveController:getCountdownRect(): (number?, number?, number?, number?)
 	return centre.X - halfWidth, centre.Y - halfHeight, centre.X + halfWidth, centre.Y + halfHeight
 end
 
+--[[ The countdown's two lines of type, in the same terms as getCountdownRect
+     (reference pixels from the middle of the screen): from the top of the
+     caption's line to the foot of the number's, each a line of its own
+     TextSize centred in its label, as wide as the wider of them, swollen by
+     the punch the seconds are kicked to now (PUNCH_TENSE with the Title-sized
+     number of the last ten, PUNCH_CALM before). getCountdownRect is the room
+     the countdown can take at its largest, which an arrow swinging round the
+     ring has to keep out of; this is only what is printed, for a card that
+     steps aside while the words are really on it. At the kick's size rather
+     than this frame's, so the answer holds through each second's punch and a
+     card on the edge does not dip once a second. Campaign's card sits under
+     the objective line, which on a phone and in a short window is where the
+     focal point is (CampaignController's stepCover). Nothing while the
+     countdown is not up. ]]
+function WaveController:getCountdownInk(): (number?, number?, number?, number?)
+	if not (callout and gui.Enabled and state.occupying) then
+		return nil, nil, nil, nil
+	end
+	local factor = ScaleLayer.getFactor()
+	local centre = (
+		callout.AbsolutePosition
+		+ callout.AbsoluteSize / 2
+		- root.AbsolutePosition
+		- root.AbsoluteSize / 2
+	) / factor
+	local size = calloutNumber.TextSize
+	local swell = 1 + (if size >= TEXT.Title then PUNCH_TENSE else PUNCH_CALM)
+	local halfWidth = inkWidth() / 2 * swell
+	local top = centre.Y + (LAYOUT.ElementGap / 2 - CALLOUT_HEIGHT / 2) * swell
+	local bottom = centre.Y + (CALLOUT_HEIGHT / 2 - TEXT.Title / 2 + size / 2) * swell
+	return centre.X - halfWidth, top, centre.X + halfWidth, bottom
+end
+
 --[[ Seconds left in the whole round, and in the phase running right now. Both
      are derived from the same absolute stamps the block renders, so anything
      asking gets exactly what the player is looking at. ]]

@@ -139,6 +139,11 @@ local SETTLE_STEP = 0.05
      own rise, which it adds itself) down to SPOT_DROP under it, so a spot
      beside a car, a crate stack or a low wall finds the floor, not its top. ]]
 local SPOT_DROP = 12
+--[[ A spot off the respawn line (spotFor's last tries, to either side) is
+     used only this near the board's own floor, up or down: a cross-slope
+     6.4 studs out drops under 4 at 30 degrees, a balcony is a storey
+     further, and a spot past its edge is no spot beside the team. ]]
+local OFF_LINE_STEP = 4
 --[[ Room for a body on a floor, the preview's own test (standNearMast): a
      box this big, this far up, with nothing solid in it. ]]
 local ROOM_SIZE = Vector3.new(3, 5.2, 3)
@@ -481,14 +486,27 @@ local function fitBoard(landing: Landing, standing: { BasePart }): (Vector3, Vec
 		     SPOT_DROP past it: a team on a roof or a ridge pulls the line in
 		     high over open ground (on a 15-stud roof 60 studs out, 12.8 up),
 		     and a board left in the air would hang the shot behind the team,
-		     and every body brought back (spotFor), up there with it. A floor
-		     within SPOT_DROP is the same floor as before: only a search that
-		     found nothing reaches further. ]]
-		board = lz:Lerp(board, CUT.RunFromMax / away)
-		local floor = ModelKit.groundBelow(board, {}, math.max(board.Y - lz.Y, 0) + SPOT_DROP)
-		if floor then
-			board = floor + UP * BOARD_LIFT
+		     and every body brought back (spotFor), up there with it.
+		     Looked for from the team's own height first when the line falls
+		     toward the landing zone: lerped, the point is under the team's
+		     floor, inside a building whose roof reaches out that far, and the
+		     board would stand on a floor inside it (the Spotted shot and the
+		     searchlight pointed into the building, the bodies brought back
+		     in there with it). Only what collides stops either search: leaves
+		     a body walks through do not, but a colliding canopy, awning or
+		     van roof at the point does, and one standing between the team's
+		     height and the line (a bush on the slope below a team on a hill)
+		     is met from the team's height before the ground the line finds.
+		     A surface groundBelow refuses (a part named Roof) falls back to
+		     the search from the line. ]]
+		local pulled = lz:Lerp(board, CUT.RunFromMax / away)
+		local floor: Vector3? = nil
+		if board.Y > pulled.Y then
+			floor =
+				ModelKit.groundBelow(Vector3.new(pulled.X, board.Y, pulled.Z), {}, board.Y - lz.Y + SPOT_DROP)
 		end
+		floor = floor or ModelKit.groundBelow(pulled, {}, math.max(pulled.Y - lz.Y, 0) + SPOT_DROP)
+		board = if floor then floor + UP * BOARD_LIFT else pulled
 	end
 	if flat(board - lz).Magnitude < LANDING.Clearance then
 		return site, siteFacing
@@ -504,21 +522,23 @@ end
      somebody else's already; one that is blocked (a prop, a light tower's
      trailer under the team) is tried a spacing and two further along the
      line, and one with no floor collapses toward the board, then to either
-     side of the slot and of the board. `taken` holds
-     the spots already handed out, and `living` where the team on its feet
+     side of the slot and of the board (those to the side only on the
+     board's own floor and in sight of it, see below). `taken` holds the
+     spots already handed out, and `living` where the team on its feet
      stands: the room test sees through every character (a dead player's
      corpse included, which is about to go), so a body brought back keeps the
      same spacing off a teammate standing on the line as off another body
      brought back, rather than arriving inside them. With none of those
      usable, the first spot with room that is only too near a teammate on
-     their feet (`beside`); else the first floor found, else the board's own.
-     Beside a teammate before the first floor, because the first floor is
-     taken without the room test: with a car along the line and the team
-     huddled behind it, every spot ahead is in the car and the board is
-     among the team, and the first floor would put the body inside the car:
-     embedded for the flight, or thrown out of it by the physics, and thrown
-     further than PLACED it is never held. Two bodies too close are only
-     shoved apart. ]]
+     their feet (`beside`); else the first to the side refused only for
+     being out of the board's sight (`unseen`, see below); else the first
+     floor found, else the board's own. Either before the first floor,
+     because the first floor is taken without the room test: with a car
+     along the line and the team huddled behind it, every spot ahead is in
+     the car and the board is among the team, and the first floor would put
+     the body inside the car: embedded for the flight, or thrown out of it
+     by the physics, and thrown further than PLACED it is never held. Two
+     bodies too close are only shoved apart. ]]
 local function spotFor(
 	board: Vector3,
 	lz: Vector3,
@@ -535,11 +555,14 @@ local function spotFor(
 	local along = CUT.SeatOffset + (slot % perColumn) * CUT.SeatSpacing
 	local aside = (slot // perColumn) * CUT.SeatSpacing
 	--[[ Along the line first, then collapsing toward the board, then the
-	     board; and only then a spacing to either side of the slot and of the
-	     board, then two either side of the board, for a line a car or a
-	     trailer fills from end to end, where every spot on it is in the prop
-	     or beside a body already placed (two spacings clear a team huddled
-	     round the board). ]]
+	     board; and only then (from try OFF_LINE on) a spacing to either side
+	     of the slot and of the board, then two either side of the board, for
+	     a line a car or a trailer fills from end to end, where every spot on
+	     it is in the prop or beside a body already placed (two spacings clear
+	     a team huddled round the board). `side` is toward:Cross(UP), the
+	     right hand of somebody at the board facing the helicopter, so the
+	     second column stands to the right of the first, and a second-column
+	     slot's spacing to the left is back on the first column's line. ]]
 	local tries = {
 		{ along, aside },
 		{ along + CUT.SeatSpacing, aside },
@@ -555,9 +578,33 @@ local function spotFor(
 		{ 0, 2 * CUT.SeatSpacing },
 		{ 0, -2 * CUT.SeatSpacing },
 	}
+	local OFF_LINE = 8
+	--[[ A spot off the line also has to be on the board's own floor (to
+	     OFF_LINE_STEP) and in sight of it: nothing solid between the team's
+	     roots (the board, BOARD_DROP up) and where the body's root will
+	     stand. The spots along the line have always been free to step down
+	     a slope toward the helicopter, SPOT_DROP at most, and to stand past a
+	     hut's wall on the way to it; a spot to the side is on the way to
+	     nothing. Beside a walkway or a balcony it is the floor below, up to
+	     SPOT_DROP under the team, and in a corridor it is the next room,
+	     through the wall: a body brought back out of the team's sight, its
+	     stand-in running to the door through that wall. Without this either
+	     would beat `beside`, a spot with room on the team's own floor. A
+	     spot that only the sight refused is still kept (`unseen`), for
+	     after `beside` and before the first floor found: the board is the
+	     team's centre, and for two standing either side of a van along the
+	     line that is in the van's cabin, its panels between it and every
+	     spot beside the van, while every spot on the line is in the van.
+	     Room out of the centre's sight beats a body in the van. One ray
+	     more, cast only for a spot to the side with room, off the landing
+	     zone and every body already placed, and on the board's floor: six a
+	     body at most. ]]
+	local eye = board + UP * BOARD_DROP
+	local sight: RaycastParams? = nil
 	local fallback: Vector3? = nil
 	local beside: Vector3? = nil
-	for _, try in tries do
+	local unseen: Vector3? = nil
+	for index, try in tries do
 		local point = board + toward * try[1] + side * try[2]
 		local floor = ModelKit.groundBelow(point, {}, SPOT_DROP)
 		if floor then
@@ -570,7 +617,18 @@ local function spotFor(
 					free = false
 				end
 			end
-			-- Room, and off every other body brought back: the last resort but one.
+			if free and index >= OFF_LINE then
+				free = math.abs(floor.Y - (board.Y - BOARD_LIFT)) <= OFF_LINE_STEP
+				if free then
+					local stand = floor + UP * STAND_HEIGHT
+					sight = sight or footParams()
+					if Workspace:Raycast(eye, stand - eye, sight) ~= nil then
+						free = false
+						unseen = unseen or floor
+					end
+				end
+			end
+			-- Room, and off every other body brought back: the first of the last resorts.
 			if free and not beside then
 				beside = floor
 			end
@@ -584,7 +642,7 @@ local function spotFor(
 			end
 		end
 	end
-	return beside or fallback or (board - UP * BOARD_LIFT)
+	return beside or unseen or fallback or (board - UP * BOARD_LIFT)
 end
 
 --[[ The thread start() spawns: steps 1 to 7 (see the header). Stops short,

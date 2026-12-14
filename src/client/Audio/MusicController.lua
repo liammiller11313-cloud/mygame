@@ -522,6 +522,20 @@ local function resolveCue(now: number): string
 	if mapOwnsMusic() then
 		return ""
 	end
+	--[[ Campaign's escape. The round holds on the finale's last wave until it
+	     ends (FL_WavePhase stays Active through the flight), but the horde is
+	     gone and the drums are not the helicopter coming in: the Director's
+	     word has the say, as between rounds (Calm, sent at the hold). Ahead of
+	     the panic override as well, which between rounds has gone with the
+	     round (setRound): only a phase edge retires one inside a round, and
+	     none comes before the round ends, so a panic called in the finale's
+	     last seconds (a Witch's summons, a crescendo) would hold the drums
+	     over the flight for the rest of its PANIC_SECONDS. Read here at every
+	     mix rather than watched, which is often enough; only Campaign ever
+	     writes "Cutscene" there. ]]
+	if Attributes.get(Workspace, GA.CampaignState, "") == "Cutscene" then
+		return PACING_CUE[state.pacing] or CUE.Ambient
+	end
 	if state.overrideCue ~= "" and now < state.overrideUntil then
 		return state.overrideCue
 	end

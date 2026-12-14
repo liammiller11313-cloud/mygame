@@ -26,10 +26,10 @@ local Enums = require(script.Parent.Parent.Enums)
 local CampaignConfig = {}
 
 -- Off hides the mode on the menu and refuses it in matchmaking. Classic and
--- Versus never read anything in this file. Off while the mode is being built,
--- so a half-built Campaign never shows on a live menu; on once it plays end
--- to end (the cutscene preview reads Debug and Cutscene, never this).
-CampaignConfig.Enabled = false
+-- Versus never read anything in this file. On from alpha52, when the mode went
+-- on the menu; off again hides it everywhere at once without touching anything
+-- else (the cutscene preview reads Debug and Cutscene, never this).
+CampaignConfig.Enabled = true
 
 -- Must equal GameModeConfig.Modes.Campaign and MapConfig.CampaignMode;
 -- scripts/campaign_ladder.py fails the build if the three ever disagree.
@@ -46,18 +46,20 @@ CampaignConfig.SidePuzzles = true
 CampaignConfig.Debug = table.freeze({
 	QuickTest = false,
 	DrawSites = false,
-	--[[ PREVIEW: the helicopter cutscene plays on YOUR screen 1.5 s into any
-	     round (Classic and Versus too) and then fades back to the round. It
-	     holds the round still while it plays, with the solo pause the pause
-	     menu asks for (see PauseService): granted only to a player alone in
-	     the server, it stops the horde, the Director and the round clock. So
-	     it only starts by itself when you are alone; in company
-	     PreviewReplayKey plays it, the round goes on around you while it does,
-	     and you cannot move or shoot until it ends. Never for the infected side
-	     of Versus. On a map with a Finale Beacon your own character is first
-	     moved beside the mast, which everybody sees, as they would see you walk
-	     there; the helicopter, the stand-ins and the camera are this screen
-	     only. Turn PreviewCutscene off before publishing. ]]
+	--[[ PREVIEW: the helicopter cutscene plays on YOUR screen 1.5 s into a
+	     Classic or Versus round (never by itself in Campaign, which flies the
+	     real one at its end; PreviewReplayKey still plays it there) and then
+	     fades back to the round. It holds the round still while it plays,
+	     with the solo pause the pause menu asks for (see PauseService):
+	     granted only to a player alone in the server, it stops the horde, the
+	     Director and the round clock. So it only starts by itself when you are
+	     alone; in company PreviewReplayKey plays it, the round goes on around
+	     you while it does, and you cannot move or shoot until it ends. Never
+	     for the infected side of Versus. On a map with a Finale Beacon your
+	     own character is first moved beside the mast, which everybody sees,
+	     as they would see you walk there; the helicopter, the stand-ins and
+	     the camera are this screen only. Turn PreviewCutscene off before
+	     publishing. ]]
 	PreviewCutscene = true,
 	PreviewReplayKey = Enum.KeyCode.F8,
 })

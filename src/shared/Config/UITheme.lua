@@ -1746,11 +1746,14 @@ UITheme.Scale = table.freeze({
 	     the interface lands at exactly 9px and TextSize.Small at 10.5px, which is
 	     the point of the whole exercise.
 
-	     It cannot go much higher: the main menu's mode entries are fixed-height
-	     and stack downward from 52% of the screen, and above roughly 0.8 the
-	     second one runs off the bottom of a small phone. (A THIRD mode would
-	     overflow at any floor, including the old one — worth knowing before one
-	     is added.) ]]
+	     It cannot go higher: the main menu fits its mode entries into the band
+	     between the title and the nav row, never shorter than
+	     ENTRY_HEIGHT_COMPACT (48), and on a 640x360 phone at this floor that
+	     band is about 116 reference pixels, exactly two such entries and their
+	     gap. Campaign's third entry fits only because the menu lays three out
+	     side by side where they cannot stack at a thumb's height
+	     (MainMenuController's layout; scripts/campaign_lobby.py checks every
+	     height). ]]
 	Min = 0.75,
 	Max = 1.35,
 })

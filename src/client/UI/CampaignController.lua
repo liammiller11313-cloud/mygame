@@ -44,6 +44,12 @@
 	On a phone (Stage.isCompact) the card is one row, the pips and 1/3 (or
 	CHOPPER 1:42), and the ring readout or a stamp takes the row's place.
 
+	The prep's and the breathers' centre countdown is printed over this card
+	on a phone, in a window under about 650 pixels tall, and on a desktop
+	wherever a boss bar or the spectate card pushes the card down onto it.
+	While it is, the card steps aside, unless it is stamping or reading out
+	a ring you are lighting (stepCover).
+
 	── WHAT IT READS ───────────────────────────────────────────────────────────
 	What the server publishes and nothing else: the FL_Campaign* attributes on
 	Workspace, each tower's own (Attributes.LightTower), the tags, and the
@@ -198,6 +204,13 @@ local CARD = table.freeze({
 	ChimeGap = 1.5,
 	Filled = "●",
 	Empty = "○",
+	--[[ How long the round's centre countdown has to be printed over the card
+	     before it steps aside, and gone from it before the card comes back
+	     (stepCover), so nothing momentary blinks it. A second's punch never
+	     moves the answer at all (the countdown is measured at its kick's
+	     size), and the number growing for the last ten moves it once. ]]
+	CoverIn = 0.12,
+	CoverOut = 0.3,
 })
 
 --[[ Fixed while it is up, bar or no bar, like the objective line over it:
@@ -306,6 +319,12 @@ local state = {
 	flickerAt = 0,
 	flickerSeed = 0,
 	line = nil :: any, -- the power line while it runs
+	--[[ Whether the card has stepped aside for the countdown, how long the
+	     answer has wanted to change, and when it last came on screen: a card
+	     that has only just come back takes the answer at once. See stepCover. ]]
+	coverHidden = false,
+	coverWait = 0,
+	coverSince = nil :: number?,
 }
 
 --[[ The round as the last refresh read it (HUD.Refresh, and at once after any
@@ -535,6 +554,11 @@ local function build()
 
 	local layer = ScaleLayer.new(gui, "Scaled")
 
+	--[[ A plain Frame. It steps aside for the countdown by hiding (stepCover)
+	     rather than fading: a fade would make it a CanvasGroup, whose text
+	     Roblox renders soft at low graphics quality (most phones) and which
+	     would redraw every frame under the breathing pips, all round, for a
+	     moment that only comes in the prep and the breathers. ]]
 	local card = Widgets.frame(layer, "Campaign", COLOR.Panel, 0.25)
 	card.AnchorPoint = Vector2.new(0.5, 0)
 	card.Position = UDim2.new(0.5, 0, 0, TopStack.top("Campaign"))
@@ -657,6 +681,7 @@ local function setShown(shown: boolean)
 	else
 		-- A moment that happened while nobody could see the card is not owed later.
 		clearStamps()
+		state.coverSince = nil
 	end
 end
 
@@ -999,6 +1024,74 @@ local function paintRows(now: number)
 	put(ui.row, "Visible", not compact or not (stamped or inRing))
 end
 
+--[[ Off the countdown. WaveController's centre countdown, the prep's and
+     every breather's, stands at the focal point, 0.3 of the screen down. On
+     a phone that is this card's own strip, right under the objective line,
+     its seconds printed over the pips from the first second of the prep; in
+     a window under about 650 pixels tall (860 reference pixels) it reaches
+     the card's lower rows; on a desktop it clears the card by a few pixels,
+     until a boss bar or the spectate card above pushes the card down onto
+     it. So while the countdown's ink (getCountdownInk) crosses the card,
+     the card steps aside, CARD.CoverIn after it first does, and comes back
+     CARD.CoverOut after it last did. Not while the card has something to
+     say this moment, a stamp or the readout of a ring this player is
+     working in (one that is not lit: LIT — YOUR CHECKPOINT is where a team
+     stands through a breather, and says nothing the countdown has to wait
+     for): that is the card speaking, at once, and the countdown will still
+     be there when it has finished. The countdown is measured at the size
+     each second's punch kicks it to, and the card where it stands, hidden
+     or not: a card on the edge stays as it is through every tick rather
+     than blinking with each one. ]]
+local function stepCover(dt: number)
+	local covered = false
+	local ring = state.ring
+	local working = ring ~= nil and ring.Parent ~= nil and ring:GetAttribute(TA.State) ~= "Lit"
+	if state.stamp == nil and not working then
+		local wave = Registry.find("WaveController")
+		if wave and typeof(wave.getCountdownInk) == "function" then
+			local ok, left, top, right, bottom = pcall(wave.getCountdownInk, wave)
+			local card = ui.card
+			local layer = card.Parent
+			if ok and typeof(left) == "number" and layer and layer:IsA("GuiObject") then
+				--[[ Where the card stands, in the same terms (reference pixels
+				     from the middle of the screen), worked out from its own
+				     Position and Size on the scaled layer (the size applyLayout
+				     gives it, the place TopStack leaves it) rather than read off
+				     AbsolutePosition, which need not follow a card that is
+				     hidden. ]]
+				local extent = layer.AbsoluteSize / ScaleLayer.getFactor()
+				local size = Vector2.new(card.Size.X.Offset, card.Size.Y.Offset)
+				local corner = Vector2.new(
+					card.Position.X.Scale * extent.X + card.Position.X.Offset - card.AnchorPoint.X * size.X,
+					card.Position.Y.Scale * extent.Y + card.Position.Y.Offset - card.AnchorPoint.Y * size.Y
+				) - extent / 2
+				covered = corner.X + size.X > left
+					and corner.X < right
+					and corner.Y + size.Y > top
+					and corner.Y < bottom
+			end
+		end
+	end
+	--[[ Just come on screen: the countdown it came on with may be a frame
+	     behind it (WaveController steps on its own RenderStepped, in no set
+	     order with this one), so for CARD.CoverIn it takes the answer at once. ]]
+	local since = state.coverSince or state.clock
+	state.coverSince = since
+	if state.clock - since < CARD.CoverIn or state.stamp ~= nil or working then
+		state.coverHidden = covered
+		state.coverWait = 0
+	elseif covered ~= state.coverHidden then
+		state.coverWait += dt
+		if state.coverWait >= (if covered then CARD.CoverIn else CARD.CoverOut) then
+			state.coverHidden = covered
+			state.coverWait = 0
+		end
+	else
+		state.coverWait = 0
+	end
+	put(ui.card, "Visible", not state.coverHidden)
+end
+
 local function stepCard(dt: number)
 	state.clock += dt
 	local wanted = cardWanted()
@@ -1059,6 +1152,7 @@ local function stepCard(dt: number)
 	paintMast(now, reduced)
 	stepStamp(dt)
 	paintRows(now)
+	stepCover(dt)
 end
 
 -- ── the world: the red lights ───────────────────────────────────────────────

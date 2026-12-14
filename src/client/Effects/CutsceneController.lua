@@ -164,7 +164,8 @@
 	server, and then the horde, the Director and the round clock stand still.
 	So it only starts by itself for a player who is alone; in company it plays
 	only on PreviewReplayKey, and the round carries on around you while it
-	does. Never for the infected side of Versus.
+	does. Never for the infected side of Versus, and never by itself in a
+	Campaign round, which flies the real one at its end (previewWhenReady).
 
 	On a map with a Finale Beacon you are first moved about ten studs from the
 	mast's foot, where the team stands at the real finale. That move is your
@@ -4365,6 +4366,15 @@ local function previewWhenReady(automatic: boolean?)
 		return
 	end
 	if automatic and not alone() then
+		return
+	end
+	--[[ Never by itself in a Campaign round, which ends in the real escape.
+	     Its first wave is what starts a round-start preview, and a lone
+	     player would be carried to the radio mast, past every light tower
+	     the round asks them to light, to watch the finale's own flight
+	     before any of it. The replay key still plays one there, as it does
+	     anywhere: that is somebody asking for it. ]]
+	if automatic and Attributes.get(Workspace, GA.Mode, "") == GameModeConfig.Modes.Campaign then
 		return
 	end
 	previewPending = true

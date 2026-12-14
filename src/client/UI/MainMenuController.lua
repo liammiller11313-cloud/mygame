@@ -4,9 +4,9 @@
 
 	This is the first thing anybody sees, so it is not a game UI. It is a worn
 	movie poster: a black field, a handful of white words, and exactly one orange
-	thing telling you where to look. Two mode entries, a countdown, one line into
-	the settings, and nothing else. Every box that is not on this screen was left
-	off on purpose.
+	thing telling you where to look. Three mode entries, a countdown, one line
+	into the settings, and nothing else. Every box that is not on this screen was
+	left off on purpose.
 
 	── THE TITLE ───────────────────────────────────────────────────────────────
 	FADING in white, LIGHT in orange underneath it, both in UITheme.Font.Stencil
@@ -202,9 +202,9 @@ local MODE_ENTRIES = {
 		line = "Half of you are the infected.",
 	},
 }
---[[ Campaign, only while CampaignConfig.Enabled. It is off while the mode is
-     being built, and then this list is the two entries above and nothing on the
-     page moves. Pressing it sends RequestMode("Campaign") like the others. ]]
+--[[ Campaign, only while CampaignConfig.Enabled (on since alpha52). Switched
+     off, this list is the two entries above and nothing on the page moves.
+     Pressing it sends RequestMode("Campaign") like the others. ]]
 if CampaignConfig.Enabled then
 	table.insert(MODE_ENTRIES, {
 		id = MODES.Campaign,
@@ -784,6 +784,17 @@ local function refreshLobby()
 
 	if lobby.inProgress then
 		local wave = math.max(lobby.waveIndex, 0)
+		--[[ A Campaign round's wave index is its stage, which holds at 14
+		     through overtime and reads 13 to 15 in the finale, so the count of
+		     waves fought is read off its own attribute, as the spectate card a
+		     joiner lands on reads it. Only in a Campaign round: the count is
+		     not zeroed until the lobby. ]]
+		local fought = if Attributes.get(Workspace, GA.Mode, "") == MODES.Campaign
+			then math.floor(tonumber(Workspace:GetAttribute(GA.CampaignWave)) or 0)
+			else 0
+		if fought > 0 then
+			wave = fought
+		end
 		lobbyBig.Text = if wave > 0 then string.format("%d", wave) else "—"
 		lobbyBig.TextColor3 = COLOR.TextPrimary
 		lobbyCaption.Text = if wave > 0 then "WAVE, IN PROGRESS" else "ROUND IN PROGRESS"
@@ -2036,14 +2047,15 @@ end
 --[[
 	The row along the bottom: everything that is not a mode.
 
-	Four compact entries rather than four more of the big mode blocks, because
-	UITheme's own header warns that a THIRD mode entry runs off the bottom of a
-	small phone at any scale floor — and these are not modes anyway. A mode is a
-	thing you commit to; these are places you visit first.
+	Seven compact entries rather than seven more of the big mode blocks: the
+	band between the title and this row is the mode stack's, fitted to its three
+	entries (stacked, or side by side on a phone, see the layout), and has no
+	room for seven more — and these are not modes anyway. A mode is a thing you
+	commit to; these are places you visit first.
 
 	CAREER took the slot GUNSMITH was holding. A coming-soon entry reads as a
 	plan and was worth drawing while there were four things and only three of
-	them existed; it is not worth a quarter of this row now that there is a real
+	them existed; it is not worth a seventh of this row now that there is a real
 	panel to put there. Its line is the one entry here that changes — it carries
 	the level and the Scrip balance, so the number sits on the button that opens
 	the screen explaining it rather than in a fifth corner of the menu.
@@ -2634,10 +2646,11 @@ local function layoutColumns(referenceHeight: number)
 
 		It wanted a row of its own and it cannot have one. On the smallest phone
 		this game supports — 480 reference pixels tall — the whole band between
-		the title and the nav row is about 109 pixels, and two mode entries with
-		30-pixel titles already need every one of them. Taking MENU.BACK_HEIGHT plus a
-		gap out of that pushed the second entry straight through the nav row, which
-		is what verify_menu caught.
+		the title and the nav row is about 116 pixels (116.6), and the mode
+		entries already need every one of them (two stacked with 30-pixel titles
+		take 116; three lie side by side there). Taking MENU.BACK_HEIGHT plus a
+		gap out of that pushed the second entry straight through the nav row,
+		which is what verify_menu caught.
 
 		The margin gap is exactly ScreenMargin on every viewport, so a MENU.BACK_HEIGHT
 		under that always fits with room either side. It is wide rather than tall

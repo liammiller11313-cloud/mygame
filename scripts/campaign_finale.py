@@ -51,10 +51,11 @@ one rule, ranksAbove, with the same body on the server (Campaign/Cutscene) and
 on every screen (CutsceneController), and Landing.mastFoot and both of the
 screen's mast finders rank by it; the real finale plays only in a Campaign
 round with a start time, never for a player who walked out or one sitting in
-the main menu; a preview leaves a powered mast's lights to CampaignController,
-and lets them go if POWER ON lands mid-preview; nobody is hurt while the
-escape plays; only the escape lifts _respawn's refusal of the eliminated; and
-the Campaign card shows only in a Campaign round.
+the main menu; the round-start preview never starts by itself in Campaign; a
+preview leaves a powered mast's lights to CampaignController, and lets them go
+if POWER ON lands mid-preview; no horde drums play under the flight; nobody is
+hurt while the escape plays; only the escape lifts _respawn's refusal of the
+eliminated; and the Campaign card shows only in a Campaign round.
 
 Nothing here reads CampaignConfig.Enabled: the finale is the same switched on
 or off. Needs only Python 3, and runs isolated (python3 -I), as check.sh runs
@@ -85,6 +86,7 @@ PROMPT_PATH = ("src", "client", "UI", "PromptController.lua")
 ATTRIBUTES_PATH = ("src", "shared", "Net", "Attributes.lua")
 ESCAPE_PATH = ("src", "server", "Round", "Campaign", "Cutscene.lua")
 CARD_PATH = ("src", "client", "UI", "CampaignController.lua")
+MUSIC_PATH = ("src", "client", "Audio", "MusicController.lua")
 CAMPAIGN_MODULES = os.path.join("src", "server", "Round", "Campaign") + os.sep
 
 
@@ -1140,6 +1142,28 @@ ESCAPE_SCREEN_GUARDS = (
         "after the round",
     ),
 )
+# The round-start preview never starts by itself in Campaign, which flies the real
+# escape at its end (a lone player would be moved to the radio mast in wave 1).
+ESCAPE_PREVIEW_GUARDS = (
+    (
+        "if automatic and not alone() then return end if automatic and Attributes.get(Workspace, GA.Mode, \"\") == "
+        "GameModeConfig.Modes.Campaign then return end previewPending = true",
+        "previewWhenReady no longer refuses to start a preview by itself in a Campaign round: a lone player would "
+        "watch the finale's flight, and be moved to the radio mast, a second and a half into wave 1",
+    ),
+)
+# The escape's music: no horde drums under the flight (FL_WavePhase stays Active through it,
+# and no phase edge comes to retire a panic called in the finale's last seconds).
+ESCAPE_MUSIC_GUARDS = (
+    (
+        'if Attributes.get(Workspace, GA.CampaignState, "") == "Cutscene" then return PACING_CUE[state.pacing] '
+        'or CUE.Ambient end if state.overrideCue ~= "" and now < state.overrideUntil then return '
+        "state.overrideCue end local phase = state.phase if phase == PHASE.Active then return CUE.Horde end",
+        "MusicController no longer hands Campaign's escape to the Director's pacing cue ahead of the panic "
+        "override and the wave phases, so the horde's drums play under the flight (a wave's, or those of a "
+        "panic called in the finale's last seconds, which no phase edge retires before the round ends)",
+    ),
+)
 ESCAPE_SURVIVOR_GUARDS = (
     (
         'local campaign = Registry.find("CampaignService") if campaign and typeof(campaign.isCutscene) == '
@@ -1182,6 +1206,11 @@ def escape_checks():
     screen = tight(screen_source)
     for snippet, what in ESCAPE_SCREEN_GUARDS:
         check(snippet in screen, f"CutsceneController: {what}")
+    for snippet, what in ESCAPE_PREVIEW_GUARDS:
+        check(snippet in screen, f"CutsceneController: {what}")
+    music = tight(read(*MUSIC_PATH))
+    for snippet, what in ESCAPE_MUSIC_GUARDS:
+        check(snippet in music, what)
     survivor = tight(read(*SURVIVOR_PATH))
     for snippet, what in ESCAPE_SURVIVOR_GUARDS:
         check(snippet in survivor, f"SurvivorService: {what}")
@@ -1203,10 +1232,11 @@ def escape_checks():
 
     # Only the escape lifts the refusal: every other _respawn call passes three arguments,
     # whatever they are, so nothing else can hand it a fourth (`mode == CAMPAIGN` included).
+    # Rojo syncs .luau files from src exactly as it does .lua ones.
     lifted, unread = [], []
     for folder, _, files in os.walk(os.path.join(ROOT, "src")):
         for name in files:
-            if not name.endswith(".lua"):
+            if not name.endswith((".lua", ".luau")):
                 continue
             path = os.path.join(folder, name)
             relative = os.path.relpath(path, ROOT)
@@ -1227,8 +1257,17 @@ def escape_checks():
     check(
         not unread,
         f"_respawn is handed on as a value in {unread} in a way this script cannot count the arguments of "
-        f"(it reads x:_respawn(...), x._respawn(...) and pcall/task.spawn/task.defer(x._respawn, ...))",
+        f"(it reads x:_respawn(...), x._respawn(...) and pcall/task.spawn/task.defer(x._respawn, ...), each "
+        f"ending in a single value: `...` or a call as the last argument can hand it any number, so put that "
+        f"call in parentheses, (f()), or in a local; and never the string \"_respawn\", as in "
+        f"x[\"_respawn\"] or rawget(x, \"_respawn\"))",
     )
+
+
+LUAU_KEYWORDS = frozenset(
+    "and break continue do else elseif end false for function if in local nil not or repeat return then true "
+    "until while".split()
+)
 
 
 def respawn_calls(source):
@@ -1236,12 +1275,54 @@ def respawn_calls(source):
     x:_respawn(a, b, c) is a method call; x._respawn(x, a, b, c) and pcall(x._respawn, x, a, b,
     c) (or task.spawn / task.defer) pass self first. The definition, typeof(x._respawn) and any
     mention in a string or comment are not calls. Anything else handing the function on is
-    `unread`, with no count."""
+    `unread`, with no count, and so are two forms that name or call it in a way a count of
+    commas would misread: "_respawn" as a string of its own (the key of x["_respawn"](...) or
+    rawget(x, "_respawn"), which tokenizes as a string, never as the name), and a call whose
+    last argument is `...` or itself a call (f(), x:f(), f"s", f{...}), which Luau spreads into
+    every value it gives, none or many, so commas that say three can be four arguments. Such a
+    call whose commas already say four or more, the spreading one counted as one, is counted as
+    that many: it can pass a fourth. In parentheses, (f()), a call is one value, as Luau has it;
+    so is one under an operator (h + f(), if a then b else f()), which this still reads as a
+    spread, and so fails safe. Built to read what somebody would write, not to outwit somebody
+    hiding a call (a key built with .., say)."""
     toks = [t for t in tokens(source) if t[0] not in ("space", "comment", "longcomment")]
 
+    def literal(kind, value):
+        if kind == "string":
+            return unquote(value)
+        body = re.match(r"\[(=*)\[(.*)\]\1\]$", value, re.S).group(2)
+        return body[1:] if body.startswith("\n") else body
+
+    def ends_in_call(last):
+        """Whether the argument whose last token is toks[last] ends in a call: that token closes
+        a (...) or {...} opened straight after a name, a `)`, a `]` or a string, or is itself a
+        string straight after one of those (f"s")."""
+        at = last
+        if toks[at][1] in (")", "}"):
+            depth = 0
+            while at >= 0:
+                if toks[at][1] in (")", "}", "]"):
+                    depth += 1
+                elif toks[at][1] in ("(", "{", "["):
+                    depth -= 1
+                    if depth == 0:
+                        break
+                at -= 1
+        elif toks[at][0] not in ("string", "longstring"):
+            return False
+        if at <= 0:
+            return False
+        kind, value = toks[at - 1][0], toks[at - 1][1]
+        if kind == "name":
+            return value not in LUAU_KEYWORDS  # f(...), never `and (...)` or `not (...)`
+        return value in (")", "]") or kind in ("string", "longstring")
+
     def arguments(open_at):
+        """(how many arguments the call whose `(` is toks[open_at] is given, whether its last one
+        can spread into more), or None when it is never closed."""
         depth, count, empty = 0, 0, True
-        for kind, value, _, _ in toks[open_at:]:
+        for at in range(open_at, len(toks)):
+            value = toks[at][1]
             if value in ("(", "{", "["):
                 depth += 1
                 if depth == 1:
@@ -1249,7 +1330,10 @@ def respawn_calls(source):
             elif value in (")", "}", "]"):
                 depth -= 1
                 if depth == 0:
-                    return 0 if empty else count + 1
+                    if empty:
+                        return 0, False
+                    vararg = toks[at - 1][1] == "..." and toks[at - 2][1] in (",", "(")
+                    return count + 1, vararg or ends_in_call(at - 1)
             elif value == "," and depth == 1:
                 count += 1
                 continue
@@ -1258,22 +1342,40 @@ def respawn_calls(source):
 
     calls = []
     for i, (kind, value, _, _) in enumerate(toks):
+        if kind in ("string", "longstring") and literal(kind, value) == "_respawn":
+            calls.append(("unread", None))  # x["_respawn"](...), rawget(x, "_respawn"): handed on by name
+            continue
         if kind != "name" or value != "_respawn":
             continue
         before = [t[1] for t in toks[max(i - 4, 0):i]]
         after = toks[i + 1][1] if i + 1 < len(toks) else ""
-        if "function" in before[-3:]:
-            continue  # function SurvivorService:_respawn(...), the definition
+        # The definition: `function` and then only names, dots and colons up to this one
+        # (function SurvivorService:_respawn(...), local function _respawn(...)). Not a bare
+        # call opening a function's body, function() _respawn(...), which has `)` between.
+        back = i - 1
+        while back >= 0 and (
+            toks[back][1] in (".", ":") or (toks[back][0] == "name" and toks[back][1] not in LUAU_KEYWORDS)
+        ):
+            back -= 1
+        if back >= 0 and toks[back][1] == "function":
+            continue
         if after == "(" and before[-1:] == [":"]:
-            calls.append(("method", arguments(i + 1)))
+            form, opened, own = "method", i + 1, 0
         elif after == "(" and before[-1:] == ["."]:
-            calls.append(("dot", (arguments(i + 1) or 1) - 1))
+            form, opened, own = "dot", i + 1, 1
         elif before[-1:] == ["."] and len(before) == 4 and before[1] == "(" and before[0] in ("pcall", "spawn", "defer"):
-            calls.append((before[0], (arguments(i - 3) or 2) - 2))
+            form, opened, own = before[0], i - 3, 2
         elif before[-1:] == ["."] and len(before) == 4 and before[1] == "(" and before[0] == "typeof":
             continue  # typeof(x._respawn) ~= "function", a check
         else:
             calls.append(("unread", None))
+            continue
+        read = arguments(opened)
+        if read is None:
+            calls.append(("unread", None))
+            continue
+        count, spreads = max(read[0] - own, 0), read[1]
+        calls.append(("unread", None) if spreads and count <= 3 else (form, count))
     return calls
 
 

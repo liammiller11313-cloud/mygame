@@ -5,8 +5,8 @@ main menu's mode entries checked against the layout they must keep.
 
     python3 -I scripts/campaign_lobby.py
 
-Campaign is a third mode, switched off while it is built
-(CampaignConfig.Enabled). What it added to the menu, the map vote, matchmaking,
+Campaign is a third mode, on the menu since alpha52 (CampaignConfig.Enabled
+off hides it again). What it added to the menu, the map vote, matchmaking,
 the spectate card and the solo pause has to leave Classic and Versus exactly as
 they were, and this holds the lines that make it so.
 
@@ -274,7 +274,7 @@ def menu_checks():
     aspects = {"4:3": 4 / 3, "3:2": 1.5, "16:10": 1.6, "16:9": 16 / 9, "19.5:9": 19.5 / 9, "21:9": 21 / 9}
     found = {}
     for name, aspect in aspects.items():
-        for R in frange(480, 1000, 0.5):
+        for R in frange(480, 1600, 0.5):
             g = layout(R, 3)
             W = R * aspect
             entries = g["entries"]
@@ -338,6 +338,10 @@ GUARDS = (
     (MAIN_MENU, 'if typeof(payload) == "table" and typeof(payload.campaign) == "table" then',
      "the results poster's Campaign lines no longer wait for RoundEnded.campaign, which Classic and Versus "
      "never carry"),
+    (MAIN_MENU, 'local fought = if Attributes.get(Workspace, GA.Mode, "") == MODES.Campaign then '
+     "math.floor(tonumber(Workspace:GetAttribute(GA.CampaignWave)) or 0) else 0 if fought > 0 then wave = fought end",
+     "the lobby panel's count of waves fought is no longer read off FL_CampaignWave only in a Campaign round "
+     "(the count is not zeroed until the lobby, so a Classic round would show a Campaign number)"),
     (MAIN_MENU, "local row = count > 2 and tight and",
      "the mode row is no longer for three entries only: the menu without Campaign would change"),
     # Where the model (B) puts the nav row's rule: PanelPadding above the row, nav_top + PanelPadding.
