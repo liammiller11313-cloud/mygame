@@ -707,28 +707,47 @@ local lightAt: (top: Vector3) -> Instance?
      outranks openness on purpose. Openness is three rays that run below the
      flight path, a guess at what the helicopter flies past; a Sighting that
      does not read is a definite broken shot. A stand-in mast is put up
-     afterwards, clear of whatever this picks (buildStandInMast). ]]
-local function previewFrame(root: BasePart, prefer: Vector3?, mast: { foot: Vector3, top: Vector3 }?)
-	local camera = Workspace.CurrentCamera
-	local forward = prefer or flat(if camera then camera.CFrame.LookVector else root.CFrame.LookVector)
-	local board = root.Position - UP * 2.5
-	if mast then
-		-- pickLanding looks no further out than 48 studs.
-		local reach, wide = 48, LANDING_WIDE
-		local toFoot = Vector3.new(mast.foot.X - board.X, 0, mast.foot.Z - board.Z)
-		local along = toFoot:Dot(forward)
-		local beside = toFoot:Dot(forward:Cross(UP))
-		if along > 0 and along < reach and math.abs(beside) < wide then
-			local turn = math.asin(math.min(1, wide / toFoot.Magnitude))
-			-- A foot dead ahead (to a thousandth of a stud, well past any
-			-- rounding) turns it the same way every time.
-			forward = CFrame.Angles(0, if beside > -1e-3 then turn else -turn, 0) * toFoot.Unit
+     afterwards, clear of whatever this picks (buildStandInMast).
+
+     `fixed` is the real finale's (the wiring in start()): the landing zone,
+     the hover, the boarding's centre and the nose the server published
+     (FL_CampaignLZ, FL_CampaignHover, FL_CampaignBoard, FL_CampaignLZFacing).
+     Given it, those four are taken as they are, with no forward, no turn off
+     the mast and no pickLanding (the server's landing zone already keeps
+     LandingFromMast from the mast's foot), and neither `root` nor `prefer` is
+     read; the ways in and out are weighed for them below exactly as for a
+     preview, so the real finale flies what a preview would. ]]
+local function previewFrame(
+	root: BasePart?,
+	prefer: Vector3?,
+	mast: { foot: Vector3, top: Vector3 }?,
+	fixed: { lz: Vector3, hover: number, board: Vector3, facing: Vector3 }?
+)
+	local lz, hover, board
+	if fixed then
+		lz, hover, board = fixed.lz, fixed.hover, fixed.board
+	else
+		local camera = Workspace.CurrentCamera
+		local forward = prefer or flat(if camera then camera.CFrame.LookVector else root.CFrame.LookVector)
+		board = root.Position - UP * 2.5
+		if mast then
+			-- pickLanding looks no further out than 48 studs.
+			local reach, wide = 48, LANDING_WIDE
+			local toFoot = Vector3.new(mast.foot.X - board.X, 0, mast.foot.Z - board.Z)
+			local along = toFoot:Dot(forward)
+			local beside = toFoot:Dot(forward:Cross(UP))
+			if along > 0 and along < reach and math.abs(beside) < wide then
+				local turn = math.asin(math.min(1, wide / toFoot.Magnitude))
+				-- A foot dead ahead (to a thousandth of a stud, well past any
+				-- rounding) turns it the same way every time.
+				forward = CFrame.Angles(0, if beside > -1e-3 then turn else -turn, 0) * toFoot.Unit
+			end
 		end
+		lz, hover = pickLanding(board, forward, if mast then mast.foot else nil)
 	end
-	local lz, hover = pickLanding(board, forward, if mast then mast.foot else nil)
 	local toTeam = flat(board - lz)
 	-- The door is on the left: a nose along toTeam x up puts it facing the team.
-	local facing = toTeam:Cross(UP).Unit
+	local facing = if fixed then fixed.facing else toTeam:Cross(UP).Unit
 	local frame = {
 		lz = lz,
 		facing = facing,
@@ -853,7 +872,7 @@ local function previewFrame(root: BasePart, prefer: Vector3?, mast: { foot: Vect
 	if inbound and reading == 0 then
 		warnOnce(
 			"inboundSighting",
-			"no way in clear of the radio mast keeps the Sighting readable from its top light: the preview flies the most open of them"
+			"no way in clear of the radio mast keeps the Sighting readable from its top light: the cutscene flies the most open of them"
 		)
 	end
 	if not inbound then
@@ -866,7 +885,7 @@ local function previewFrame(root: BasePart, prefer: Vector3?, mast: { foot: Vect
 		inbound = directions[bestIn]
 		warnOnce(
 			"inboundMast",
-			"every way in passes the radio mast: the preview flies the one furthest off it"
+			"every way in passes the radio mast: the cutscene flies the one furthest off it"
 		)
 	end
 
@@ -889,7 +908,7 @@ local function previewFrame(root: BasePart, prefer: Vector3?, mast: { foot: Vect
 		bestOut = furthestOut or 0
 		warnOnce(
 			"outboundMast",
-			"every way out passes the radio mast: the preview flies the one furthest off it"
+			"every way out passes the radio mast: the cutscene flies the one furthest off it"
 		)
 	end
 
@@ -1311,6 +1330,21 @@ local function pulseRedLights(state)
 	if not state.redLights then
 		return
 	end
+	--[[ POWER ON landed during a preview of Campaign's own lights: from now on
+	     they are the server's powered look and CampaignController's pulse.
+	     They are let go as they are, with nothing put back by restore() and no
+	     second light left in them. One more write of this preview's would be
+	     taken by CampaignController for the server's own value, and put back
+	     over the authored look once the round was over (a half-transparent
+	     mast in the next round on this screen). ]]
+	if state.campaignRed and Workspace:GetAttribute(GA.CampaignPowered) == true then
+		for _, light in state.redLights do
+			light.glow:Destroy()
+		end
+		state.redLights = nil
+		table.clear(state.redSaved)
+		return
+	end
 	local v = 1
 	if not state.reduced then
 		local phase = serverNow() % FINALE.PulsePeriod
@@ -1448,6 +1482,32 @@ function lightAt(top: Vector3): Instance?
 	return nil
 end
 
+--[[ Whether red light centre `a` is the mast's top light rather than `b`: the
+     higher, heights read to a tenth of a stud; of two that high, the one
+     further toward -X, then toward -Z, to the same tenth. Campaign's tagged
+     lights reach every screen, and the server, in whatever order
+     CollectionService hands them over, so the first of two equally high ones
+     could be one light here, another on the next screen and a third where the
+     server kept the landing zone off the mast's foot. Every screen ranks them
+     by this (resolveBeacon's tagged path, and the real finale's mast in
+     start()), and the server by Campaign/Cutscene's ranksAbove, the same rule:
+     the two are kept in step. A field on the controller rather than a local:
+     this file is near Luau's limit on those (see the audit). ]]
+function CutsceneController.ranksAbove(a: Vector3, b: Vector3): boolean
+	local function tenth(value: number): number
+		return math.floor(value * 10 + 0.5)
+	end
+	local ay, by = tenth(a.Y), tenth(b.Y)
+	if ay ~= by then
+		return ay > by
+	end
+	local ax, bx = tenth(a.X), tenth(b.X)
+	if ax ~= bx then
+		return ax < bx
+	end
+	return tenth(a.Z) < tenth(b.Z)
+end
+
 --[[ Fills in the frame's mast: where its top light is, the ground under it,
      and which way the camera stands off it. The mast is, first match wins:
        1. what the lights Campaign tagged stand on (structureOf), lit and
@@ -1487,7 +1547,12 @@ local function resolveBeacon(state, frame)
 	local mast = {} -- what the mast is built of
 	local light = false -- whether this cutscene lights them (a preview) or Campaign already has
 	if fromCampaign then
-		light = state.preview
+		--[[ Not a powered mast's: Campaign has them blazing, one PointLight
+		     each, and CampaignController pulses them, so a preview lighting
+		     them too would add a second light and fight the pulse. ]]
+		light = state.preview and Workspace:GetAttribute(GA.CampaignPowered) ~= true
+		-- Lit by this preview, so let go if POWER ON lands during it (pulseRedLights).
+		state.campaignRed = light
 	else
 		local beacon = findFinaleBeacon()
 		if beacon then
@@ -1524,7 +1589,14 @@ local function resolveBeacon(state, frame)
 	local top, highest, topLight = nil, -math.huge, nil
 	for _, each in lights do
 		local centre = centreOf(each)
-		if centre and centre.Y > highest then
+		-- Campaign's lights by ranksAbove, as every screen and the server rank them.
+		local above = centre ~= nil
+			and (
+				if fromCampaign and top
+					then CutsceneController.ranksAbove(centre, top)
+					else centre.Y > highest
+			)
+		if above then
 			top, highest, topLight = centre, centre.Y, each
 		end
 	end
@@ -3718,11 +3790,14 @@ end
      FADE_UP_SECONDS, on a screen of its own that outlives the cutscene's,
      rather than dropping it in a single frame. A cutscene that starts
      meanwhile (a replay pressed during the fade) takes over from it at once,
-     opening from that same black: see play(). ]]
-local function fadeBackUp(from: number)
+     opening from that same black: see play(). `hold` keeps the black that
+     long before it starts to lift (restore: the round's result card coming
+     in underneath). ]]
+local function fadeBackUp(from: number, hold: number?)
 	if from >= 0.99 then
 		return
 	end
+	local held = math.max(tonumber(hold) or 0, 0)
 	endFadeUp()
 	local playerGui = player:FindFirstChildOfClass("PlayerGui")
 	if not playerGui then
@@ -3745,12 +3820,12 @@ local function fadeBackUp(from: number)
 	local seconds = FADE_UP_SECONDS * (1 - from)
 	--[[ Its end is booked before its tween starts, so nothing can leave it up:
 	     Roblox's player list and emote menu wait for it (isFadingUp). ]]
-	task.delay(seconds, function()
+	task.delay(held + seconds, function()
 		if fadeUp == gui then
 			endFadeUp()
 		end
 	end)
-	local info = TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+	local info = TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, false, held)
 	TweenService:Create(black, info, { BackgroundTransparency = 1 }):Play()
 end
 
@@ -3827,8 +3902,16 @@ local function restore(state)
 	pcall(returnScreens, state)
 	--[[ Before the cinematic switch lets go (below): MainMenuController reads
 	     isFadingUp as setCinematic(false) reaches it, so Roblox's player list
-	     and emote menu stay down until this black has lifted. ]]
-	pcall(fadeBackUp, from)
+	     and emote menu stay down until this black has lifted.
+	     The real finale lets go as its round ends, under the black its last
+	     shot faded to, just as OverlayController's result card starts to come
+	     in under this fade (DisplayOrder Overlay, this Overlay + 2) over its
+	     own MOTION.Cinematic. Lifted at once, the black would open on the
+	     round behind a card still arriving, so it is held until the card is
+	     whole and the fade opens on the card. ]]
+	local ended = Attributes.get(Workspace, GA.RoundState, ROUND.Lobby)
+	local cardComing = not state.preview and (ended == ROUND.Victory or ended == ROUND.TeamWipe)
+	pcall(fadeBackUp, from, if cardComing then UITheme.Motion.Cinematic else 0)
 
 	--[[ The torch and the outlines come back through this too (see play), and
 	     only if no end-of-round card is still up. ]]
@@ -4374,6 +4457,221 @@ end
 function CutsceneController:init() end
 
 function CutsceneController:start()
+	--[[
+		THE REAL FINALE. Once the team has survived the finale's last wave,
+		Campaign's server stands everybody up (the dead brought back first),
+		gives each player who boards a seat (FL_CampaignSeat), writes where the
+		helicopter lands and who it turns its door to (FL_CampaignLZ and
+		FL_CampaignHover at unlock, FL_CampaignBoard and FL_CampaignLZFacing
+		again now) and then the start time, FL_CampaignCutsceneAt. Every screen
+		fits the flight to those four itself, with the preview's own
+		previewFrame, and plays it from that shared clock; a screen that starts
+		up mid-cutscene comes in at the current shot (read once, below). Not
+		for a player sitting in the menu, whether they walked out to it
+		(LeftMatch) or joined too late to drop in: the cutscene lifts every
+		other screen out of PlayerGui, the menu's with it. The start time going
+		back to 0 (the round's teardown, or a command bar) stops it.
+
+		Ahead of the preview's early return, since the real finale plays with
+		PreviewCutscene off. Everything it needs lives in here or on the
+		controller table: this file is near Luau's limit on top-level locals.
+	]]
+	local GuiService = game:GetService("GuiService")
+
+	--[[ The radio mast the climb will take, as resolveBeacon finds it: the
+	     highest of the lights Campaign tagged (ranksAbove, as every screen and
+	     the server rank them) and the ground straight under it, through what it
+	     stands on; else the map's Finale Beacon, found as the preview's
+	     standNearMast finds it (mastFoot) but with nobody moved; else none,
+	     and previewFrame weighs openness alone. ]]
+	local function finaleMast(): { foot: Vector3, top: Vector3 }?
+		local every = CollectionService:GetTagged(RED_LIGHT_TAG)
+		local tagged = {}
+		for _, each in every do
+			if each:IsDescendantOf(Workspace) then
+				tagged[each] = true
+			end
+		end
+		local top, topLight = nil, nil
+		for _, each in every do
+			-- One light, however many of the parts inside it are tagged too.
+			local outermost = tagged[each] == true
+			local parent = each.Parent
+			while outermost and parent and parent ~= Workspace do
+				outermost = not tagged[parent]
+				parent = parent.Parent
+			end
+			local centre = if outermost then centreOf(each) else nil
+			if centre and (not top or CutsceneController.ranksAbove(centre, top)) then
+				top, topLight = centre, each
+			end
+		end
+		if top and topLight then
+			local below = Workspace:Raycast(top - UP, -UP * 2000, rayParams(structureOf(topLight)))
+			local ground = if below then below.Position.Y else top.Y - CUT.StandInMastHeight
+			return { foot = Vector3.new(top.X, ground, top.Z), top = top }
+		end
+		local beacon = findFinaleBeacon()
+		if beacon then
+			local foot, beaconTop = mastFoot(beacon)
+			if foot and beaconTop then
+				return { foot = foot, top = beaconTop }
+			end
+		end
+		return nil
+	end
+
+	--[[ Plays the real finale on this screen when it should, from wherever its
+	     clock has got to. Everything the server chose is read first, and the
+	     flight fitted to it, before anything is taken: a piece missing or a
+	     fit that fails is said once and plays nothing (the server's own clock
+	     and RoundService's watchdog still end the round). ]]
+	local function playFinale()
+		local startedAt = tonumber(Workspace:GetAttribute(GA.CampaignCutsceneAt)) or 0
+		if startedAt <= 0 or (run ~= nil and not run.preview) then
+			return
+		end
+		if Attributes.get(Workspace, GA.Mode, "") ~= GameModeConfig.Modes.Campaign or not inRound() then
+			return
+		end
+		if player:GetAttribute(PA.LeftMatch) == true then
+			return
+		end
+		--[[ Nor for a player sitting in the main menu, which nobody in the
+		     round has open (walking out to it is LeftMatch, above): one who
+		     joined too late to drop in waits there for the next round, and the
+		     escape is the team's. Played, it would lift their menu, and shut
+		     whatever panel they had open in it, for a flight they had no part
+		     in. The results poster still reaches them as the round ends. ]]
+		local menu = Registry.find("MainMenuController")
+		if menu and typeof(menu.isOpen) == "function" then
+			local asked, open = pcall(menu.isOpen, menu)
+			if asked and open == true then
+				return
+			end
+		end
+		-- A very late joiner: it is over, whatever the round is doing.
+		if serverNow() - startedAt > CUT.Duration + CUT.ClientPad then
+			return
+		end
+		local fixed = {
+			lz = Workspace:GetAttribute(GA.CampaignLZ),
+			hover = Workspace:GetAttribute(GA.CampaignHover),
+			board = Workspace:GetAttribute(GA.CampaignBoard),
+			facing = Workspace:GetAttribute(GA.CampaignLZFacing),
+		}
+		if
+			typeof(fixed.lz) ~= "Vector3"
+			or typeof(fixed.hover) ~= "number"
+			or typeof(fixed.board) ~= "Vector3"
+			or typeof(fixed.facing) ~= "Vector3"
+		then
+			warnOnce(
+				"finaleLanding",
+				"the escape's landing zone was not published (FL_CampaignLZ, FL_CampaignHover, FL_CampaignBoard, "
+					.. "FL_CampaignLZFacing), so this screen plays no cutscene"
+			)
+			return
+		end
+		local framed, frame = pcall(function()
+			return previewFrame(nil, nil, finaleMast(), fixed)
+		end)
+		if not framed or typeof(frame) ~= "table" then
+			warnOnce(
+				"finaleFrame",
+				"the escape's flight could not be fitted, so this screen plays no cutscene: "
+					.. tostring(frame)
+			)
+			return
+		end
+
+		-- A preview still playing gives the screen up to it.
+		if run then
+			CutsceneController:stop()
+		end
+		--[[ And every panel that covers the round, closed first. The real
+		     finale does not wait for them as a preview does, and one lifted out
+		     of PlayerGui with the rest would stay modal through the flight and
+		     after it: the cursor and a gamepad's focus held, input suppressed,
+		     the vault reader's blur left in Lighting. Each close() gives those
+		     back itself. ]]
+		for _, name in Covering.Screens do
+			local panel = Registry.find(name)
+			if panel and typeof(panel.isOpen) == "function" and typeof(panel.close) == "function" then
+				local asked, open = pcall(panel.isOpen, panel)
+				if asked and open == true then
+					local closed, why = pcall(panel.close, panel)
+					if not closed then
+						warnOnce(
+							"finaleClose" .. name,
+							name .. ":close failed as the escape began: " .. tostring(why)
+						)
+					end
+				end
+			end
+		end
+
+		-- Who boards: every player with a seat and a living body, in seat order.
+		local seated = {}
+		for _, other in Players:GetPlayers() do
+			local seat = tonumber(other:GetAttribute(PA.CampaignSeat)) or 0
+			local body = other.Character
+			local humanoid = body and body:FindFirstChildOfClass("Humanoid")
+			if
+				seat > 0
+				and body
+				and body:FindFirstChild("HumanoidRootPart")
+				and humanoid
+				and humanoid.Health > 0
+			then
+				table.insert(seated, { seat = seat, model = body, player = other })
+			end
+		end
+		table.sort(seated, function(a, b)
+			return a.seat < b.seat
+		end)
+		local boarders = {}
+		for _, row in seated do
+			table.insert(boarders, { model = row.model, player = row.player })
+		end
+
+		--[[ The touch thumbstick has nothing to steer in the flight (the
+		     server holds every boarder still), so it goes for the length of it
+		     and comes back as it was, however the cutscene ends. A preview
+		     leaves it alone. ]]
+		local touchControls = GuiService.TouchControlsEnabled
+		local played = CutsceneController:play({
+			startedAt = startedAt,
+			frame = frame,
+			boarders = boarders,
+			onDone = function()
+				pcall(function()
+					GuiService.TouchControlsEnabled = touchControls
+				end)
+			end,
+		})
+		if played then
+			pcall(function()
+				GuiService.TouchControlsEnabled = false
+			end)
+		end
+	end
+
+	trove:connect(Workspace:GetAttributeChangedSignal(GA.CampaignCutsceneAt), function()
+		if (tonumber(Workspace:GetAttribute(GA.CampaignCutsceneAt)) or 0) > 0 then
+			playFinale()
+		elseif run and not run.preview then
+			-- Exit 3: the start time gone (the round's teardown, or a command bar).
+			CutsceneController:stop()
+		end
+	end)
+	--[[ A screen starting up mid-cutscene never sees the start time change.
+	     Read once the rest of the client has started (deferred), from the shot
+	     the shared clock has reached. A player who has just joined is sitting
+	     in the main menu by then, so it plays for them only if that menu is
+	     not up. ]]
+	task.defer(playFinale)
+
 	if not DEBUG.PreviewCutscene then
 		return
 	end

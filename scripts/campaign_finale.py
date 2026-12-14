@@ -46,6 +46,16 @@ floor with nothing solid in it, never in the air. And the lens rule Finale
 lights the mast by is the cutscene preview's (the same INVISIBLE, the same
 Neon-or-Glass test), as section 16.4 asks.
 
+And the escape's (sections 16.6, 16.7 and 18.3): the radio mast's top light is
+one rule, ranksAbove, with the same body on the server (Campaign/Cutscene) and
+on every screen (CutsceneController), and Landing.mastFoot and both of the
+screen's mast finders rank by it; the real finale plays only in a Campaign
+round with a start time, never for a player who walked out or one sitting in
+the main menu; a preview leaves a powered mast's lights to CampaignController,
+and lets them go if POWER ON lands mid-preview; nobody is hurt while the
+escape plays; only the escape lifts _respawn's refusal of the eliminated; and
+the Campaign card shows only in a Campaign round.
+
 Nothing here reads CampaignConfig.Enabled: the finale is the same switched on
 or off. Needs only Python 3, and runs isolated (python3 -I), as check.sh runs
 it. The Luau reader below is campaign_ladder.py's, copied rather than imported
@@ -73,6 +83,8 @@ CUTSCENE_PATH = ("src", "client", "Effects", "CutsceneController.lua")
 SURVIVOR_PATH = ("src", "server", "Survivors", "SurvivorService.lua")
 PROMPT_PATH = ("src", "client", "UI", "PromptController.lua")
 ATTRIBUTES_PATH = ("src", "shared", "Net", "Attributes.lua")
+ESCAPE_PATH = ("src", "server", "Round", "Campaign", "Cutscene.lua")
+CARD_PATH = ("src", "client", "UI", "CampaignController.lua")
 CAMPAIGN_MODULES = os.path.join("src", "server", "Round", "Campaign") + os.sep
 
 
@@ -1073,6 +1085,136 @@ PROMPT_GUARDS = (
 )
 
 
+# The escape (sections 16.6, 16.7 and 18.3), each line with the condition in front of it.
+# The radio mast's top light is one rule on the server and every screen, so the landing
+# zone the server keeps off the mast's foot is off the foot every screen's climb starts at.
+ESCAPE_LANDING_GUARDS = (
+    (
+        "local Cutscene = require(script.Parent.Cutscene)",
+        "Landing no longer requires Campaign/Cutscene, whose ranksAbove mastFoot ranks the red lights by",
+    ),
+    (
+        "if centre and (not top or Cutscene.ranksAbove(centre, top)) then top, topLight = centre, light end",
+        "Landing.mastFoot no longer ranks the tagged red lights by Cutscene.ranksAbove, the rule every screen "
+        "ranks them by: two lights about as high could give the server one mast foot and every screen another, "
+        "and the landing zone could stand inside LandingFromMast of the foot the climb starts at",
+    ),
+)
+ESCAPE_SCREEN_GUARDS = (
+    (
+        "local centre = if outermost then centreOf(each) else nil if centre and (not top or "
+        "CutsceneController.ranksAbove(centre, top)) then top, topLight = centre, each end",
+        "the real finale's mast (finaleMast) no longer ranks the tagged red lights by ranksAbove",
+    ),
+    (
+        "local above = centre ~= nil and (if fromCampaign and top then CutsceneController.ranksAbove(centre, top) "
+        "else centre.Y > highest)",
+        "resolveBeacon no longer ranks Campaign's tagged lights by ranksAbove (the climb and the fitted flight "
+        "must take the same top light), or no longer keeps the strict height test for every other mast",
+    ),
+    (
+        'local startedAt = tonumber(Workspace:GetAttribute(GA.CampaignCutsceneAt)) or 0 if startedAt <= 0 or '
+        '(run ~= nil and not run.preview) then return end if Attributes.get(Workspace, GA.Mode, "") ~= '
+        "GameModeConfig.Modes.Campaign or not inRound() then return end if player:GetAttribute(PA.LeftMatch) == "
+        'true then return end local menu = Registry.find("MainMenuController") if menu and typeof(menu.isOpen) '
+        '== "function" then local asked, open = pcall(menu.isOpen, menu) if asked and open == true then return '
+        "end end",
+        "playFinale no longer plays only in a Campaign round with a start time, never for a player who walked "
+        "out (LeftMatch) or one sitting in the main menu",
+    ),
+    (
+        "light = state.preview and Workspace:GetAttribute(GA.CampaignPowered) ~= true state.campaignRed = light",
+        "resolveBeacon no longer leaves a powered mast's lights to CampaignController (a preview would add a "
+        "second light and fight the pulse), or no longer marks the lights a preview lit as Campaign's",
+    ),
+    (
+        "if state.campaignRed and Workspace:GetAttribute(GA.CampaignPowered) == true then for _, light in "
+        "state.redLights do light.glow:Destroy() end state.redLights = nil table.clear(state.redSaved) return end",
+        "pulseRedLights no longer lets Campaign's lights go when POWER ON lands during a preview: its next write "
+        "would be taken for the server's value and put back over the authored look after the round",
+    ),
+)
+ESCAPE_SURVIVOR_GUARDS = (
+    (
+        'local campaign = Registry.find("CampaignService") if campaign and typeof(campaign.isCutscene) == '
+        '"function" then local ok, cutscene = pcall(campaign.isCutscene, campaign) if ok and cutscene == true '
+        "then return Types.blockedResult(self:_effective(record)) end end ctx = ctx or Types.newDamageContext()",
+        "SurvivorService:damage no longer refuses every hit while Campaign's escape plays (CampaignService:"
+        "isCutscene), ahead of everything else: an acid pool or a fire under a held boarder would down them "
+        "mid-run in the cutscene",
+    ),
+    (
+        "function SurvivorService:_respawn(player: Player, cframe: CFrame?, health: number, forCutscene: "
+        "boolean?) local record = self:_ensureRecord(player) if not record or (record.eliminated and "
+        "forCutscene ~= true) then return end",
+        "_respawn's refusal of the eliminated is no longer lifted by forCutscene == true alone",
+    ),
+)
+CARD_GUARDS = (
+    (
+        "local function cardWanted(): boolean if not state.visible or state.cinematic then return false end if "
+        "Workspace:GetAttribute(GA.Mode) ~= CAMPAIGN then return false end local round = "
+        "Workspace:GetAttribute(GA.RoundState) if round ~= ROUND.Starting and round ~= ROUND.InProgress then "
+        "return false end",
+        "CampaignController's card no longer shows only in a Campaign round that is starting or under way",
+    ),
+    ("local CAMPAIGN = GameModeConfig.Modes.Campaign", "CampaignController's CAMPAIGN is no longer the Campaign mode"),
+)
+
+
+def ranks_rule(text, header):
+    """ranksAbove's body under its header, as tight() text: the rule, not its name."""
+    body = body_of(text, header)
+    return None if body is None else tight(body[len(header):] + "\nend")
+
+
+def escape_checks():
+    landing = tight(read(*LANDING_PATH))
+    for snippet, what in ESCAPE_LANDING_GUARDS:
+        check(snippet in landing, f"Landing: {what}")
+    screen_source = read(*CUTSCENE_PATH)
+    screen = tight(screen_source)
+    for snippet, what in ESCAPE_SCREEN_GUARDS:
+        check(snippet in screen, f"CutsceneController: {what}")
+    survivor = tight(read(*SURVIVOR_PATH))
+    for snippet, what in ESCAPE_SURVIVOR_GUARDS:
+        check(snippet in survivor, f"SurvivorService: {what}")
+    card = tight(read(*CARD_PATH))
+    for snippet, what in CARD_GUARDS:
+        check(snippet in card, what)
+
+    # The one rule, on the server and on every screen.
+    server_rule = ranks_rule(read(*ESCAPE_PATH), "function Cutscene.ranksAbove(")
+    screen_rule = ranks_rule(screen_source, "function CutsceneController.ranksAbove(")
+    if check(server_rule is not None, "Campaign/Cutscene.lua has no `function Cutscene.ranksAbove(`") and check(
+        screen_rule is not None, "CutsceneController.lua has no `function CutsceneController.ranksAbove(`"
+    ):
+        check(
+            server_rule == screen_rule,
+            "Cutscene.ranksAbove and CutsceneController.ranksAbove no longer rank the red lights by the same "
+            f"rule, so the server and the screens can take different top lights. {first_difference(server_rule, screen_rule)}",
+        )
+
+    # Only the escape lifts the refusal: every other _respawn caller passes no fourth argument.
+    lifted = []
+    for folder, _, files in os.walk(os.path.join(ROOT, "src")):
+        for name in files:
+            if not name.endswith(".lua"):
+                continue
+            path = os.path.join(folder, name)
+            relative = os.path.relpath(path, ROOT)
+            with open(path, encoding="utf-8") as handle:
+                code = code_of(handle.read())
+            for match in re.finditer(r"_respawn\b([^()]*)(\(([^()]*)\))?", code):
+                if re.search(r"\btrue\b", (match.group(1) or "") + (match.group(3) or "")):
+                    lifted.append(relative)
+    check(
+        sorted(set(lifted)) == [os.path.join("src", "server", "Round", "Campaign", "Cutscene.lua")],
+        f"_respawn is passed `true` (lifting the refusal of the eliminated) in {lifted}, not only by Campaign's "
+        f"escape cutscene",
+    )
+
+
 def guard_checks():
     survivor_source = read(*SURVIVOR_PATH)
     survivor = tight(survivor_source)
@@ -1221,6 +1363,7 @@ def main():
         pulse_checks()
         name_checks()
         guard_checks()
+        escape_checks()
         lens_checks()
         port_checks()
     except (ConfigError, OSError, KeyError, ValueError, AttributeError, IndexError, TypeError, ZeroDivisionError) as err:

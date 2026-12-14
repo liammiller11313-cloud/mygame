@@ -734,6 +734,11 @@ CampaignConfig.Copy = table.freeze({
 	PosterVerdictLoss = "THE DARK TOOK YOU ON WAVE %d. LIGHT TOWERS %d/%d.",
 	PosterVerdictFinale = "THE DARK TOOK YOU AT THE MAST. LIGHT TOWERS %d/%d.",
 	PosterVerdictWally = "LIGHT TOWERS %d/%d. YOU AND WALLY GOT OUT.",
+	-- The same four on a map with no room for light towers (F9), with no count to give.
+	PosterVerdictWinNoTowers = "THE CHOPPER GOT YOU OUT.",
+	PosterVerdictLossNoTowers = "THE DARK TOOK YOU ON WAVE %d.",
+	PosterVerdictFinaleNoTowers = "THE DARK TOOK YOU AT THE MAST.",
+	PosterVerdictWallyNoTowers = "YOU AND WALLY GOT OUT.",
 	PosterReached = "REACHED   WAVE %d",
 
 	HudTowers = "LIGHT TOWERS",

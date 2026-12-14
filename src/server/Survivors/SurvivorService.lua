@@ -1690,6 +1690,19 @@ function SurvivorService:damage(player: Player, amount: number, ctx): any
 	if record.state == STATE.Dead or record.state == STATE.Spectating then
 		return Types.blockedResult(0)
 	end
+	--[[ Nobody is hurt while Campaign's escape plays, from the hold that stands
+	     the team up to the round's end. The horde is gone by then and every
+	     boarder is held still where they stood, so an acid pool or a fire
+	     still burning under one would down them mid-run in the cutscene, or
+	     kill them with the flight half flown. Asked through the Registry and
+	     guarded, as the shield is below; false in every other mode. ]]
+	local campaign = Registry.find("CampaignService")
+	if campaign and typeof(campaign.isCutscene) == "function" then
+		local ok, cutscene = pcall(campaign.isCutscene, campaign)
+		if ok and cutscene == true then
+			return Types.blockedResult(self:_effective(record))
+		end
+	end
 
 	ctx = ctx or Types.newDamageContext()
 	amount = tonumber(amount) or 0
@@ -2479,10 +2492,18 @@ end
 
 	Anything added later that wants to revive somebody arrives through this door
 	too, and gets the same answer without knowing the rule exists.
+
+	One caller is let past the eliminated check, and only that check:
+	Campaign's escape cutscene (`forCutscene`), which puts the WHOLE team on
+	the helicopter, the out-of-lives included. Nothing is handed back that
+	could be spent: the body is anchored where it stands the moment it
+	arrives, and the round ends with the cutscene, about thirty seconds later.
+	`eliminated` itself is left as it was. Every other caller passes nothing
+	and is refused exactly as before; LeftMatch below still refuses everybody.
 ]]
-function SurvivorService:_respawn(player: Player, cframe: CFrame?, health: number)
+function SurvivorService:_respawn(player: Player, cframe: CFrame?, health: number, forCutscene: boolean?)
 	local record = self:_ensureRecord(player)
-	if not record or record.eliminated then
+	if not record or (record.eliminated and forCutscene ~= true) then
 		return
 	end
 	--[[ Belt to leaveRound's braces. This function's header calls itself the one

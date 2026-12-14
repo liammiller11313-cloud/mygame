@@ -87,6 +87,7 @@ local MapConfig = require(Shared.Config.MapConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 
+local Cutscene = require(script.Parent.Cutscene)
 local ModelKit = require(script.Parent.ModelKit)
 local Types = require(script.Parent.Types)
 local Support = require(script.Parent.Parent.Parent.Events.Support)
@@ -281,7 +282,9 @@ end
      Campaign tagged, a light nested in another tagged one counting once as
      the outermost, and the ground straight below its centre, the ray passing
      through what it stands on, every character and the horde. Nil with no
-     tagged light. ]]
+     tagged light. Two lights about as high are ranked by Cutscene.ranksAbove,
+     the rule every client ranks them by, so the foot kept clear here is the
+     one the climb starts from on every screen. ]]
 function Landing.mastFoot(beacon: Instance?): Vector3?
 	local every = CollectionService:GetTagged(Attributes.CampaignRedLightTag)
 	local tagged = {}
@@ -300,7 +303,7 @@ function Landing.mastFoot(beacon: Instance?): Vector3?
 		end
 		if outermost then
 			local centre = centreOf(light)
-			if centre and (not top or centre.Y > top.Y) then
+			if centre and (not top or Cutscene.ranksAbove(centre, top)) then
 				top, topLight = centre, light
 			end
 		end

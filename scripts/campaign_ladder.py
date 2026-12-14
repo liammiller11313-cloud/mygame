@@ -40,7 +40,8 @@ holds every Classic objective line and callout verbatim, each in the arm of its
 schedule's end, Classic's seventeen-minute clock and the Classic-only modifier
 roll; and every Campaign edit to a shared system is still behind its guard (in
 RoundService every branch and every Campaign-only method's refusal, see
-ROUND_GUARDS), so Classic and Versus are untouched. Checking the code as text
+ROUND_GUARDS, and in WaveController and OverlayController the HUD's, see
+WAVE_HUD_GUARDS and OVERLAY_GUARDS), so Classic and Versus are untouched. Checking the code as text
 is crude, but it is what fails the build the day somebody drops a guard, and
 Studio is the only other place that would notice.
 
@@ -75,6 +76,8 @@ EVENTS_PATH = ("src", "server", "Events", "RandomEventDirector.lua")
 ATMOSPHERE_PATH = ("src", "server", "Level", "AtmosphereService.lua")
 SLEEPER_PATH = ("src", "server", "Director", "SleeperService.lua")
 PAUSE_PATH = ("src", "server", "Round", "PauseService.lua")
+WAVE_HUD_PATH = ("src", "client", "UI", "WaveController.lua")
+OVERLAY_PATH = ("src", "client", "UI", "OverlayController.lua")
 
 
 # ── a small reader for Luau table constructors ──────────────────────────────
@@ -1083,6 +1086,63 @@ ROUND_FALLBACK = (
 )
 
 
+# WaveController's Campaign edits, as tight() text, each with its guard.
+WAVE_HUD_GUARDS = (
+    (
+        'local function isCampaign(): boolean return Attributes.get(Workspace, GA.Mode, "") == '
+        "GameModeConfig.Modes.Campaign end",
+        "isCampaign is no longer FL_Mode == Campaign",
+    ),
+    ("pipsShown = true,", "the pip row no longer starts shown, so Classic would lose it"),
+    (
+        "local campaign = isCampaign() local powered = campaign and Attributes.get(Workspace, GA.CampaignPowered, "
+        "false) == true",
+        "refresh's campaign and powered are no longer read off FL_Mode and FL_CampaignPowered",
+    ),
+    (
+        "state.lastLight = state.active and state.phase == PHASE.Active and state.waveIndex >= WAVE_COUNT and "
+        'Attributes.get(Workspace, GA.Mode, "") ~= GameModeConfig.Modes.Versus and not campaign',
+        "LAST LIGHT is no longer Classic's last wave outside Versus, never Campaign's",
+    ),
+    (
+        "clockLabel.Visible = not campaign or powered",
+        "the clock is no longer always shown outside Campaign, and in Campaign only once powered (no 1440:00)",
+    ),
+    ("showPips(not campaign) refreshPips() end", "refresh no longer shows the pip row outside Campaign"),
+    (
+        "local function showPips(shown: boolean) if state.pipsShown == shown then return end state.pipsShown = shown "
+        "WaveTubes.settle()",
+        "showPips is no longer a no-op when nothing changes (Classic, every refresh)",
+    ),
+    (
+        "if state.pipsShown then WaveTubes.step(dt) end",
+        "the tubes no longer step whenever the pip row is shown (every frame in Classic and Versus), or step "
+        "under a hidden Campaign row, ticking UI.TubeStrike for pips nobody can see",
+    ),
+    (
+        "local lastWave = state.active and state.phase == PHASE.Active and state.waveIndex >= WAVE_COUNT and not "
+        "isCampaign()",
+        "the last-wave countdown and red clock are no longer Classic's and Versus's last wave alone, never "
+        "Campaign's finale wave 3",
+    ),
+    (
+        "if payload.campaign == true then campaignWaveChanged(payload, index) return end",
+        "onWaveChanged no longer hands only a Campaign payload to campaignWaveChanged",
+    ),
+)
+# OverlayController's result card: Campaign's subtitle and title behind their guards.
+OVERLAY_GUARDS = (
+    (
+        'local campaign = payload.campaign if typeof(campaign) == "table" then',
+        "resultSubtitle's Campaign branch no longer needs RoundEnded.campaign, which only Campaign sends",
+    ),
+    (
+        'if victory and Attributes.get(Workspace, GA.Mode, "") == GameModeConfig.Modes.Campaign then',
+        "showResult's Campaign title is no longer for a Campaign victory alone",
+    ),
+)
+
+
 def guarded(code, pattern, what):
     check(re.search(pattern, code) is not None, what)
 
@@ -1238,6 +1298,16 @@ def invariant_checks():
         r"then return false end end",
         "PauseService's cutscene refusal no longer rests on CampaignService:isCutscene(), false outside Campaign",
     )
+
+    # The wave HUD (section 7.18): Campaign's label, pips, clock and poster each behind
+    # FL_Mode == Campaign or payload.campaign, both false in Classic and Versus. pipsShown
+    # starts true, so showPips is a no-op there and the tubes step every frame.
+    wave_hud = tight(read(*WAVE_HUD_PATH))
+    for snippet, what in WAVE_HUD_GUARDS:
+        check(snippet in wave_hud, f"WaveController: {what}")
+    overlay = tight(read(*OVERLAY_PATH))
+    for snippet, what in OVERLAY_GUARDS:
+        check(snippet in overlay, f"OverlayController: {what}")
 
     # The port in step with the Luau: Ladder.lua reads the keys the port does,
     # RoundService reads the two it owns, and nothing in CampaignConfig.Ladder

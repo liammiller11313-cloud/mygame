@@ -1102,6 +1102,22 @@ local function resultSubtitle(payload: any): string
 	local elapsed = math.max(tonumber(payload.elapsed) or 0, 0)
 	local clock = string.format("%d:%02d", elapsed // 60, math.floor(elapsed % 60))
 
+	--[[ Campaign has no fifteenth wave and no clock to beat (RoundEnded.campaign,
+	     which only a Campaign round carries): a win counts the light towers,
+	     a loss the true count of waves fought, which passes fifteen in
+	     overtime. A map with no room for a tower (towersTotal 0) never says
+	     "LIGHT TOWERS 0/0": its win counts the waves too. ]]
+	local campaign = payload.campaign
+	if typeof(campaign) == "table" then
+		local wave = math.max(math.floor(tonumber(campaign.wave) or 0), 0)
+		local total = math.max(math.floor(tonumber(campaign.towersTotal) or 0), 0)
+		if payload.outcome == ROUND.Victory and total > 0 then
+			local lit = math.clamp(math.floor(tonumber(campaign.towersLit) or 0), 0, total)
+			return string.format("LIGHT TOWERS %d/%d — %s", lit, total, clock)
+		end
+		return string.format("WAVE %d — %s", wave, clock)
+	end
+
 	if payload.outcome == ROUND.Victory then
 		return string.format("ALL %d WAVES — %s", waves, clock)
 	end
@@ -1141,6 +1157,11 @@ local function showResult(outcome: string, subtitle: string)
 		-- Seventeen minutes and fifteen waves. There is no door to reach and
 		-- nowhere to have got to: holding out IS the win condition.
 		title = if victory then "YOU HELD OUT" else "THE SURVIVORS DIDN'T MAKE IT"
+		--[[ Campaign's win is the other way round: a helicopter, not a clock.
+		     Required here, the one place this file speaks Campaign. ]]
+		if victory and Attributes.get(Workspace, GA.Mode, "") == GameModeConfig.Modes.Campaign then
+			title = require(Shared.Config.CampaignConfig).Copy.ResultTitle
+		end
 	end
 	showCard({
 		outcome = outcome,

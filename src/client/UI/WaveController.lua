@@ -63,6 +63,19 @@
 	seconds: WaypointController asks getCountdownRect where they are, and fades
 	while it crosses them.
 
+	── CAMPAIGN ────────────────────────────────────────────────────────────────
+	A Campaign round (FL_Mode) has no seventeen minutes and no fifteen waves:
+	the ladder climbs until the team gets out. So in Campaign the label is the
+	true count of waves fought (FL_CampaignWave: WAVE 23, never "/ 15"), the
+	finale's three waves read FINALE 1/3 to 3/3, and the pip row is gone. The
+	clock is hidden until POWER ON, because until then FL_RoundEndsAt is a
+	far-future stamp that would read 1440:00; through the finale it is the real
+	end of the last wave, the chopper's arrival, and shows. There is no LAST
+	LIGHT and no lockup: FL_WaveIndex is the STAGE there, and the finale's
+	last wave publishing 15 is not Classic's last wave. Every Campaign line is
+	behind a mode check (isCampaign, or the payload's own `campaign`), so
+	Classic and Versus draw exactly what they always did.
+
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	One RenderStepped. The clock and the countdown reformat their text only when
 	the whole second they are showing actually changes, so a countdown running
@@ -78,6 +91,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local ModifierConfig = require(Shared.Config.ModifierConfig)
@@ -101,6 +115,9 @@ local MOTION = UITheme.Motion
 local TEXT = UITheme.TextSize
 
 local GA = Attributes.Game
+
+-- Campaign's words for the label and the posters: WAVE n and FINALE k/3.
+local CAMPAIGN_COPY = CampaignConfig.Copy
 
 -- The values RoundService writes to Attributes.Game.WavePhase.
 local PHASE = table.freeze({
@@ -250,6 +267,9 @@ local state = {
 	     but Versus. The fuse, the LAST LIGHT line and the red spark are its. ]]
 	lastLight = false,
 	labelAlpha = 0, -- the LAST LIGHT line's transparency, as last written
+
+	-- Whether the pip row is drawn: always, but in Campaign. See showPips.
+	pipsShown = true,
 
 	-- Non-nil while a wave card is up. The countdown waits for it to clear.
 	card = nil :: any,
@@ -464,11 +484,66 @@ local function refreshPips()
 	state.pipFill = -1
 end
 
+-- ── Campaign ────────────────────────────────────────────────────────────────
+
+--[[ Whether this round is Campaign. Read off Workspace on every refresh, like
+     the Versus check under it: RoundService writes FL_Mode at the top of the
+     round, in the same step as the FL_RoundEndsAt that refreshes this. ]]
+local function isCampaign(): boolean
+	return Attributes.get(Workspace, GA.Mode, "") == GameModeConfig.Modes.Campaign
+end
+
+--[[ Which of the finale's three waves a stage is. Each finale row publishes
+     its own index as the stage (13, 14 and 15), so it is looked up rather
+     than worked out, and only falls back to the arithmetic for a stage no
+     row claims. ]]
+local function campaignFinaleOrder(stage: number): number
+	local rows = CampaignConfig.FinaleWaves
+	for order, row in rows do
+		if row.index == stage then
+			return order
+		end
+	end
+	return math.clamp(stage - 12, 1, #rows)
+end
+
+--[[ The pip row on or off: off in Campaign, where there are no fifteen waves
+     to light. Hiding the row is not enough on its own: a hidden pip still has
+     a centre, and the cleared card's spark (WaveFx) and the tubes' current
+     (WaveTubes) would fly to a pip nobody can see, the current on a wire
+     parented to the block rather than the row. So the tracks go to nothing
+     as well, which WaveTubes.pipCentre reads as no pip at all, and come back
+     to their size with the row. Found by name rather than held, so the
+     block's build is exactly what it was. The tubes are not stepped while the
+     row is off (update): the cleared card still strikes its rung's tube, and
+     a strike nobody can see would still tick UI.TubeStrike. Whatever they
+     had under way is settled, silently, each way the row goes. ]]
+local function showPips(shown: boolean)
+	if state.pipsShown == shown then
+		return
+	end
+	state.pipsShown = shown
+	WaveTubes.settle()
+	local row = block:FindFirstChild("Pips")
+	if row and row:IsA("GuiObject") then
+		row.Visible = shown
+	end
+	local size = if shown then UDim2.fromOffset(PIP_WIDTH, PIP_HEIGHT) else UDim2.fromOffset(0, 0)
+	for _, pip in pips do
+		pip.track.Size = size
+	end
+end
+
 local function refresh()
 	state.waveIndex = Attributes.get(Workspace, GA.WaveIndex, 0)
 	state.phase = Attributes.get(Workspace, GA.WavePhase, PHASE.Over)
 	state.waveEndsAt = Attributes.get(Workspace, GA.WaveEndsAt, 0)
 	state.roundEndsAt = Attributes.get(Workspace, GA.RoundEndsAt, 0)
+	--[[ Campaign (see the header), and whether its finale is running: POWER ON
+	     sets FL_CampaignPowered one step after the finale's first wave is
+	     published, and its own changed signal refreshes this again. ]]
+	local campaign = isCampaign()
+	local powered = campaign and Attributes.get(Workspace, GA.CampaignPowered, false) == true
 
 	-- A zero stamp is the lobby, not a round that ended a moment ago: everything
 	-- here counts down to an absolute time, and there is nothing to count to.
@@ -476,13 +551,18 @@ local function refresh()
 	state.holding = holding()
 	state.phaseDuration = phaseDuration()
 	--[[ Keyed on the wave COUNT and the mode, never on the wave's name: a
-	     renamed or reordered finale is still the last wave. ]]
+	     renamed or reordered finale is still the last wave. Never Campaign's,
+	     whose finale publishes the stage 15 with no extraction to run to. ]]
 	state.lastLight = state.active
 		and state.phase == PHASE.Active
 		and state.waveIndex >= WAVE_COUNT
 		and Attributes.get(Workspace, GA.Mode, "") ~= GameModeConfig.Modes.Versus
+		and not campaign
 
 	block.Visible = state.active
+	--[[ Campaign's clock shows only once the finale gives it a real end: until
+	     POWER ON, FL_RoundEndsAt is a stamp a day away. Always on otherwise. ]]
+	clockLabel.Visible = not campaign or powered
 
 	--[[ Read off Workspace rather than tracked, so a player who joined mid-round
 	     is correct on their first frame. RoundService writes it once at the top
@@ -495,6 +575,24 @@ local function refresh()
 	if state.phase == PHASE.Prep then
 		waveLabel.Text = if holding() then "READY UP" else "PREPARE"
 		waveLabel.TextColor3 = COLOR.TextSecondary
+	elseif campaign then
+		--[[ The true count, never "of fifteen" (FL_WaveIndex stops at the
+		     stage); FL_CampaignWave lands after the wave's other three, and its
+		     own changed signal refreshes this. ]]
+		local rung = math.floor(tonumber(Attributes.get(Workspace, GA.CampaignWave, 0)) or 0)
+		if rung <= 0 then
+			rung = state.waveIndex
+		end
+		if state.phase == PHASE.Breather then
+			waveLabel.Text = string.format("WAVE %d CLEARED", rung)
+			waveLabel.TextColor3 = COLOR.Accent
+		elseif powered then
+			waveLabel.Text = string.format(CAMPAIGN_COPY.FinaleLabel, campaignFinaleOrder(state.waveIndex))
+			waveLabel.TextColor3 = COLOR.Accent
+		else
+			waveLabel.Text = string.format(CAMPAIGN_COPY.WaveLabel, rung)
+			waveLabel.TextColor3 = COLOR.TextSecondary
+		end
 	elseif state.phase == PHASE.Breather then
 		waveLabel.Text = string.format("WAVE %d CLEARED", state.waveIndex)
 		waveLabel.TextColor3 = COLOR.Accent
@@ -507,6 +605,7 @@ local function refresh()
 		waveLabel.TextColor3 = COLOR.TextSecondary
 	end
 
+	showPips(not campaign)
 	refreshPips()
 end
 
@@ -574,6 +673,61 @@ end
 
 -- ── announcements ───────────────────────────────────────────────────────────
 
+--[[ Whether a Campaign wave brings a boss, for the poster's red tape. Read off
+     the same rows the round fights: the finale's own (CampaignConfig), the
+     ladder's up to its last Classic row, and past that the overtime row,
+     whose Tank waves are exactly the ones announced as such (Campaign/Ladder
+     gives the row its Tank and that announcement together). ]]
+local function campaignBosses(rung: number, finale: number?, announcement: string): boolean
+	if finale then
+		local row = CampaignConfig.FinaleWaves[finale]
+		return row ~= nil and #row.bosses > 0
+	end
+	local ladder = CampaignConfig.Ladder
+	if rung <= ladder.Rows then
+		return #GameModeConfig.getWave(rung).bosses > 0
+	end
+	return announcement == ladder.OvertimeTankAnnouncement
+end
+
+--[[
+	A Campaign wave or breather (the payload says `campaign`). Its `index` is
+	the STAGE, so the poster and the books are told the true count, `rung`,
+	instead: WAVE 23 and its tally, never "of fifteen". The finale's three are
+	FINALE 1/3 to 3/3. Never the lockup: the finale publishing the stage 15 is
+	not Classic's last wave. Every Campaign player is a survivor, with no
+	Versus side to sit out the books.
+]]
+local function campaignWaveChanged(payload: any, index: number)
+	local rung = math.max(math.floor(tonumber(payload.rung) or index), 1)
+	if payload.isBreather == true then
+		if WaveFx.cleared(rung, WaveFx.isFullClear(rung), true) then
+			hideCallout()
+		end
+		return
+	end
+
+	WaveFx.beginWave(rung)
+	local finale = tonumber(payload.finale)
+	local order = if finale then math.floor(finale) else nil
+	local name = tostring(payload.name or "")
+	local announcement = tostring(payload.announcement or "")
+	if announcement == "" then
+		announcement = string.upper(name)
+	end
+	local heading = if order
+		then string.format(CAMPAIGN_COPY.FinaleLabel, order)
+		else string.format(CAMPAIGN_COPY.WaveLabel, rung)
+	local shown = WaveFx.slam(
+		announcement,
+		heading .. " — " .. name,
+		if campaignBosses(rung, order, announcement) then "boss" else "normal"
+	)
+	if shown then
+		hideCallout()
+	end
+end
+
 --[[
 	The wave that just started, or the breather that just began.
 
@@ -593,6 +747,11 @@ local function onWaveChanged(payload: any)
 	-- Whole, because it is printed with %d, which will not print 7.5.
 	local index = math.floor(tonumber(payload.index) or 0)
 	if index <= 0 then
+		return
+	end
+	-- Campaign's waves are told by their true count (campaignWaveChanged).
+	if payload.campaign == true then
+		campaignWaveChanged(payload, index)
 		return
 	end
 
@@ -669,12 +828,22 @@ local function update(dt: number)
 	     focal point for the countdown below on the same frame, and the spark a
 	     cleared card lands this frame strikes its tube this frame. ]]
 	state.card = if WaveFx.step(dt) then true else nil
-	WaveTubes.step(dt)
+	-- Only while the pip row is drawn: always, but in Campaign (see showPips).
+	if state.pipsShown then
+		WaveTubes.step(dt)
+	end
 
 	local now = Workspace:GetServerTimeNow()
 	local roundLeft = if state.active then math.max(state.roundEndsAt - now, 0) else 0
 	local phaseLeft = if state.active then math.max(state.waveEndsAt - now, 0) else 0
-	local lastWave = state.active and state.phase == PHASE.Active and state.waveIndex >= WAVE_COUNT
+	--[[ Never in Campaign, where stage 15 is finale wave 3 and the Campaign
+	     card already counts the chopper down: Classic's centre HOLD and red
+	     clock would be the same number a third time, and would read 0 through
+	     the cutscene's hold before the flight takes the screen. ]]
+	local lastWave = state.active
+		and state.phase == PHASE.Active
+		and state.waveIndex >= WAVE_COUNT
+		and not isCampaign()
 
 	--[[ The extraction, if there is one: LastLightController's answer, asked
 	     only in the last wave. `evac` is the finale proper — the flare up, the
@@ -1004,6 +1173,13 @@ function WaveController:start()
 	     denominator all at once. Without this the banner sits on "READY UP"
 	     through the whole of prep. ]]
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.ReadyHold), refresh)
+	--[[ Campaign's two, written only in a Campaign round: the true count,
+	     which lands after the wave's other three attributes, and POWER ON,
+	     which lands a step after the finale's first wave. Without them the
+	     label would read the previous wave, and the finale would wait for
+	     its next phase edge to say FINALE and show its clock. ]]
+	trove:connect(Workspace:GetAttributeChangedSignal(GA.CampaignWave), refresh)
+	trove:connect(Workspace:GetAttributeChangedSignal(GA.CampaignPowered), refresh)
 	trove:connect(RunService.RenderStepped, update)
 end
 

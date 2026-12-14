@@ -1117,16 +1117,26 @@ local function showResults(payload: any)
 			then copy.PosterEscaped
 			elseif survived then "SURVIVED"
 			else "WIPED OUT"
-		if survived then
+		-- A map with no room for light towers (F9) has no count to give: never "LIGHT TOWERS 0/0".
+		local towers = total > 0
+		if survived and towers then
 			resultVerdict.Text = string.format(
 				if wallyMadeIt then copy.PosterVerdictWally else copy.PosterVerdictWin,
 				lit,
 				total
 			)
+		elseif survived then
+			resultVerdict.Text = if wallyMadeIt
+				then copy.PosterVerdictWallyNoTowers
+				else copy.PosterVerdictWinNoTowers
 		elseif (tonumber(campaign.finaleWave) or 0) > 0 then
-			resultVerdict.Text = string.format(copy.PosterVerdictFinale, lit, total)
+			resultVerdict.Text = if towers
+				then string.format(copy.PosterVerdictFinale, lit, total)
+				else copy.PosterVerdictFinaleNoTowers
 		elseif wave > 0 then
-			resultVerdict.Text = string.format(copy.PosterVerdictLoss, wave, lit, total)
+			resultVerdict.Text = if towers
+				then string.format(copy.PosterVerdictLoss, wave, lit, total)
+				else string.format(copy.PosterVerdictLossNoTowers, wave)
 		end
 		if wave > 0 then
 			resultWave.Text = string.format(copy.PosterReached, wave)
