@@ -1,0 +1,1059 @@
+# Campaign — what to build, how it plays, how to test it
+
+Campaign is the third mode, on the main menu beside CLASSIC and VERSUS since
+alpha52. The team lights the **light towers** along the route, one after
+another. Once every tower has been lit, power reaches the **radio mast**. Switch
+it on, hold out for two and a half minutes, and the whole team leaves on a
+helicopter.
+
+Nothing has to be built for it to work. The light tower and the helicopter are
+built by the code, and a map with no radio mast sends the signal from its last
+light tower instead. What makes it yours is one model per map, the
+`Finale Beacon`: the radio mast, which players only ever see called RADIO MAST.
+
+In this doc, in order:
+
+1. How a round goes
+2. What to put in a map
+3. Testing it in Studio
+4. What the Output warnings mean
+5. Tuning
+6. The Studio playtest checklist
+
+---
+
+## 1. How a round goes
+
+There is no seventeen-minute clock. The waves keep coming, harder and harder,
+until the team gets out or goes down. The numbers here are the committed ones,
+most of them from `src/shared/Config/CampaignConfig.lua`; section 5 says which
+ones you can change.
+
+### Step by step
+
+1. **Prep.** The ready gate (up to 45 s) and the 15-second prep are Classic's.
+   Every light tower is already standing down the route, dark and locked, so you
+   can see the whole journey. The arrow points at `LIGHT TOWER 1`, usually 50 to
+   160 studs from where you start. RADIO: *"Light towers are dark up the road.
+   Get them burning and the radio mast gets power."*
+2. **Wave 1 unlocks tower 1.** A white ring appears on the ground round it, 14
+   studs out, and a thin white beam stands over it. RADIO: *"Light tower 1's got
+   power. Stand in the circle to fire it up."*
+3. **Stand in the ring.** The first person in starts the bar. The generator
+   cranks loud enough to hear 260 studs away, and the horde nearby comes for it.
+   With the whole team in the ring, tower 1 takes 12 seconds.
+4. **It lights.** The lamps blaze warm white, a thick beam goes 140 studs up, the
+   generator hums, and supplies drop on the ground in front of its control panel.
+   RADIO: *"Light tower 1 is lit. We can regroup there."* **Three seconds later
+   the next tower unlocks.**
+5. **On to the last tower.** Tower 2 and later towers call a second crowd when
+   the bar is half full, and a panic horde for a team of three or more. The waves
+   keep coming the whole time.
+6. **Every tower lit.** The radio mast's red lights come on dim and breathing
+   (standby), a glowing power line runs from the last tower to the mast's switch
+   for 6 seconds, and the arrow reads `RADIO MAST`. RADIO: *"That's every light
+   tower. Power's flowing to the radio mast. Get it switched on."* From here on
+   nobody can join mid-round. The waves still come while you walk there.
+7. **POWER ON.** Hold interact at the mast's `Power Switch`: 3 seconds alone, 3.5
+   for two, 4 for three or more. A hit cancels the hold. The red lights blaze and
+   flash like an airport mast, the breaker slams in, any random event that is
+   running stops, the horde within 220 studs streams toward the mast, and a team
+   of three or more gets a panic horde on top. RADIO: *"The mast is live!
+   Chopper's two and a half minutes out. Hold them off!"*
+8. **The finale.** 150 seconds, three waves back to back, no breathers (below).
+9. **The escape.** If the team has not been wiped out when the third finale wave
+   ends, the helicopter comes: 30 seconds of film, and everybody boards (below).
+10. **ESCAPED, the vote, the menu.** The results poster says ESCAPED for 8
+    seconds, then the map vote (never the Backrooms), then the main menu, 30
+    seconds after the round ended. A Campaign round never runs straight into
+    another.
+
+A team wipe at any point loses the round, as in Classic. Nothing about a tower,
+the mast or the helicopter can lose it.
+
+### Lighting a tower
+
+You are working a tower when you are on your feet (not down, hanging, pinned,
+dead or watching) inside its ring: within 14 studs of the middle across, and 10
+studs up or down. Standing on the trailer counts.
+
+| Tower | With the whole team in the ring (up to four) |
+|---|---|
+| 1 | 12 s |
+| 2 | 16 s |
+| 3 | 20 s |
+| 4 | 24 s |
+| 5 | 28 s |
+
+Fewer people in the ring is slower. In a team of four, three in the ring take
+1.25 times as long, two take 1.7 times and one takes 2.5 times. In a team of
+two, one alone takes 1.5 times as long. Alone, you are the whole team. In a team
+of five to eight, any four in the ring light it at full speed, so the rest can
+guard.
+
+- **The bar never goes back down.** A tower left half lit is still half lit when
+  you come back to it.
+- **BLOCKED.** The bar stops while the horde in the ring is 2 or more ahead of
+  the people in it. A Common or a special counts 1, a Tank, Metallic or Bacteria
+  Monster counts 6, and a Witch or a sleeping Common never counts. Alone, 3
+  zombies stop you; four of you are stopped by 6. One Tank stops a crew of four.
+- **It is loud.** The moment the bar starts, live Commons within 150 studs come
+  for it: up to 4 for a solo player, 6 for two, 8 for three, 10 for four or more.
+  On towers 1 and 2 (not on a relight), RADIO says *"That thing's loud. They'll
+  hear it!"*
+- **Half way**, on tower 2 and later (the first time only), another crowd comes
+  from 180 studs, and a panic horde starts: one wave for three to five players,
+  two for six to eight, none for one or two.
+- **Supplies**, the first time each tower lights, on the ground 3 studs out from
+  its control panel:
+
+| Tower | Drops |
+|---|---|
+| 1 | Pain Pills |
+| 2 | Medkit and Pipe Bomb |
+| 3 | Medkit and Molotov |
+| 4 and 5 | Medkit and Pain Pills |
+
+**How many, and where.** Three towers, or four when the map's route is 900 studs
+or longer, or exactly one per `Light Tower Spot` marker you place (up to five;
+section 2). Without markers the game spreads them along the route, aiming at
+about a fifth, a half and four fifths of the way (three towers): tower 1 50 to
+160 studs from the start, every tower at least 90 studs from every other, each
+further along the route than the last, and no more than 300 studs of route
+between neighbours. It always stands them on floor (never on anything named
+`Roof`, `Wall` or `Ceiling`), never within 40 studs of the start or 20 of Wally,
+and it prefers open, level ground with sky overhead and room for the trailer. A
+map with no route is measured straight out from the start instead (aiming at
+100, 220 and 340 studs), from its supply-drop parts, item pads and a ring of
+spots round the start out to 250 studs (rings 60, 120, 180 and 240 studs out),
+plus infected spawn nodes and the ground in front of ammo crates. A slot where
+nothing fits is skipped, and the round has one tower fewer.
+
+### When a light goes out
+
+A lit tower can be put out two ways:
+
+- **Knocked out:** a Tank, Metallic or Bacteria Monster stands in its ring for
+  2.5 seconds. The tower's pip on the card flashes red from the moment it steps
+  in, and at 1.2 seconds RADIO warns (*"The Tank is on light tower 2!"*, at most
+  once every 20 seconds per tower). Pull the boss away.
+- **Overrun:** Commons crowd its ring with nobody standing in it, for 8 seconds:
+  6 of them for a solo player, 7 for two, 8 for three, 9 for four, 10 for five
+  or more.
+
+When it goes out, the lamps, beam and hum stop, sparks fly, RADIO says *"We lost
+light tower 2. The dark's spreading!"* and the card stamps `LIGHT TOWER 2 LOST`.
+Six seconds later the ring is white again and you can relight it in **half** the
+time (6 seconds for tower 1 with the whole team). A relight still draws a crowd,
+but never a panic horde, and drops no second set of supplies.
+
+**A tower that has been lit counts toward the finale for good.** Losing it never
+locks the radio mast again. It only makes the night harder: for every tower that
+is out, the horde is 10 % bigger and spawns 10 % faster (30 % at most), and the
+sky goes a notch darker, until you relight it.
+
+### Lit towers are your checkpoints
+
+- **Respawns.** At each breather, dead teammates come back with 50 health beside
+  the lit tower nearest the team, or at the map's start when none is lit.
+- **Joining mid-round.** A newcomer watches until the next breather, then drops
+  in at full health beside the lit tower nearest the team (at the start if none
+  is lit); their screen says `YOU JOIN AT THE NEXT BREATHER`. Joining stays
+  open until every tower has been lit. After that a newcomer is told *"This
+  Campaign round is too far in. You are in the next one."*
+- **Leaving is final.** Somebody who uses LEAVE MATCH after wave 1 has started is
+  not dropped back in; they play the next round. (Leaving during the prep with
+  nothing spent, they come back at the first breather.)
+- **No sleeper nest** is laid within 80 studs of a lit tower.
+- **Light.** Lit towers and the radio mast stay lit through a Blackout or a Power
+  Failure: islands of light.
+
+### The finale
+
+| Finale wave | Announced as | Length | Boss |
+|---|---|---|---|
+| 1/3 | THEY HEARD THAT | 40 s | none |
+| 2/3 | HOLD THE MAST | 50 s | a Tank |
+| 3/3 | CHOPPER INBOUND | 60 s | Classic's last-wave roll: an Apex Tank or a Metallic (an even chance), and about one round in six a rare Harbinger boss instead |
+
+- The waves scale with the size of the team, like every other wave.
+- Every 15 seconds the horde within 180 studs is pulled toward the mast.
+- At 60 seconds left RADIO says *"Chopper's a minute out!"* and the card stamps
+  `CHOPPER ONE MINUTE OUT`; at 10 seconds, *"Chopper's here. Hold on!"*
+- No random event starts, and the sky stays close to full night.
+- Finishing POWER ON during a breather ends the breather at once.
+- A wipe in the finale loses the round: *THE DARK TOOK YOU AT THE MAST.*
+
+### The escape
+
+When the third finale wave ends with the team alive:
+
+- the horde vanishes, anyone down or hanging is stood up, and every pin is let go;
+- the dead are brought back first, even a teammate who was out of lives, on the
+  ground between the team and the helicopter;
+- everybody is held still where they stand, and nobody can be hurt.
+
+Then 30 seconds of film, on every screen at once, with the HUD hidden, black bars
+top and bottom and calm music:
+
+| Shot | What you see | The pilot says |
+|---|---|---|
+| Opening | the camera climbs the radio mast to its blazing red lights | |
+| Sighting | far out over the map, the helicopter sees the signal and banks toward it | I SEE YOUR SIGNAL — INBOUND! |
+| Inbound | it comes in low over the rooftops | |
+| Spotted | its searchlight hunts for the team, then settles on them | THERE YOU ARE — COMING DOWN! |
+| Touchdown | it sets down with its open door toward you | |
+| Boarding | the whole team runs to it and climbs in | EVERYBODY IN! |
+| Dust-off | it lifts away into the dark | HOLD ON TO SOMETHING. |
+| Fade | black | |
+
+The helicopter has six seats; a seventh and an eighth player stand in the aisle.
+On your own screen you are the last aboard and sit in the open door. The
+helicopter and the people running to it are drawn on each screen; your real
+character never moves. With Reduce Motion on, the camera holds still through each
+shot (the helicopter still flies through it), and each cut is a short dip to
+black.
+
+### After
+
+The black holds while the result card comes up (`YOU MADE IT OUT`, and
+`LIGHT TOWERS 3/3 — 11:42`), then the results poster:
+
+- `ESCAPED` for everyone who boarded (`SURVIVED` for a winner who did not, such
+  as somebody sitting in the main menu; `WIPED OUT` for a loss);
+- the verdict: `LIGHT TOWERS 3/3. THE CHOPPER GOT YOU OUT.`, or
+  `LIGHT TOWERS 3/3. YOU AND WALLY GOT OUT.` when Wally made it too. A loss reads
+  `THE DARK TOOK YOU ON WAVE 9. LIGHT TOWERS 2/3.`, or in the finale
+  `THE DARK TOOK YOU AT THE MAST. LIGHT TOWERS 3/3.`;
+- `REACHED   WAVE n` (the true number of waves fought) and the time.
+
+After a win, the map vote and then the main menu, as after every round. After a
+wipe there is no vote: once the poster has had its 8 seconds, everybody goes
+straight back to the main menu.
+
+### Overtime
+
+Waves 1 to 14 are Classic's own, at the same times, with the same bosses on waves
+5, 8 and 11. After wave 14 comes **overtime**: wave 14 again and again, a little
+harder each time. Each overtime wave adds 6 % to the horde and 4 % to its spawn
+rate (up to 60 % and 40 %), one more special every third wave (up to two more),
+and a Tank every third wave. It is called `Overtime` and announced
+`THE DARK IS WINNING` (`TANK INBOUND` on the Tank waves). Rewards that count
+waves stop counting at 14, so stalling earns nothing.
+
+### What the screen shows
+
+**The Campaign card**, at the top of the screen, under the objective line:
+
+| When | Top row | Bar | Bottom row |
+|---|---|---|---|
+| Prep and the towers | `LIGHT TOWERS 1/3` and a pip per tower | the next tower's bar, once it has started (a relight shows only in the ring readout) | `GET TO LIGHT TOWER 2`, or `LIGHT TOWER 1 IS OUT — RELIGHT IT FOR THE CHECKPOINT` |
+| Every tower lit | `POWER UP THE RADIO MAST` and the pips, with no count (a phone shows the pips and `3/3`) | — | `HOLD POWER ON AT THE SWITCH` |
+| The finale | `CHOPPER 1:42`, red under 0:10 | the finale so far | `HOLD OUT — FINALE 2/3` |
+| The escape | hidden | | |
+
+The pips: grey with a lock (not unlocked yet), an outline that breathes (the one
+to light next), amber filling (being lit), warm (lit), flashing red (a boss or a
+crowd is putting it out), a red cross (just went out), a red outline (out, ready
+to relight). After them a diamond stands for the radio mast: hollow, then
+breathing with the red lights on standby, then flashing with them once powered.
+The count is the towers that have ever been lit, the ones that count toward the
+finale.
+
+**The ring readout.** Standing in a ring, the bottom row tells you what that
+tower is doing: `STAND HERE TO LIGHT IT`, `LIGHTING 63% ●●○○` (a dot for each
+person in the ring, out of the crew your team can bring, four at most),
+`BLOCKED — CLEAR THE RING` in red, `LIT — YOUR CHECKPOINT`, or
+`STAND HERE TO RELIGHT IT`. A chime plays as you step in.
+
+**Stamps** flash in the card for 1.6 seconds each, one after another:
+`LIGHT TOWER 2 LIT` (a relight too), `LIGHT TOWER 1 LOST`,
+`POWER AT THE RADIO MAST`, `RADIO MAST LIVE` and `CHOPPER ONE MINUTE OUT`.
+
+**The wave box** reads `WAVE n`, the true count (never "of 15"), `WAVE n CLEARED`
+in a breather, and `FINALE 1/3` to `FINALE 3/3` once the mast is on. Its row of
+wave pips is hidden in Campaign. Its clock is hidden until POWER ON, then counts
+down to the end of the finale. Classic's LAST LIGHT and its last-wave HOLD
+countdown in the middle of the screen never show. Each new wave lands with its
+announcement and a line like `WAVE 6 — Aftermath` or `FINALE 2/3 — Hold The Mast`.
+
+**The objective line**: `Gear up — light tower 1 is up the road`,
+`Light tower 2 · wave 5`, `Light tower 2 — wave 6 in 12 seconds`,
+`Power up the radio mast · wave 9`,
+`Hold the radio mast — chopper inbound · finale 2/3`, and `Get to the chopper`.
+
+**The arrow** points at the next tower to light, labelled `LIGHT TOWER 2`, then
+at the Power Switch, labelled `RADIO MAST`, and is gone in the escape. When a side
+puzzle opens its loot room, the loot room's arrow takes over until the next
+breather; then the arrow goes back to the towers.
+
+**The prompt** at the switch reads `HOLD  POWER ON RADIO MAST`, with E in a box
+on a keyboard, X on a gamepad, and the USE button on a phone.
+
+**On a phone** the card is one row: the pips and `1/3`, or `CHOPPER 1:42`. The
+ring readout or a stamp takes that row while it has something to say.
+
+On a map with no radio mast, the words change: `SEND THE SIGNAL` on the card,
+`HOLD POWER ON AT LIGHT TOWER 3`, `POWER ON SIGNAL` on the prompt, the stamp
+`SIGNAL SENT`, and the arrow labelled with that tower (section 2, *When a piece
+is missing*).
+
+### Everything else in a Campaign round
+
+- **Random events** happen, by Campaign's rules. The event clock stops at 830
+  seconds, so a long round never runs out of them. The heavy ones (Blackout,
+  Power Failure, Zombie Surge) wait while a tower is being lit: the tower you are
+  lighting for the first time, from its first sliver of bar until it is lit, and
+  a relight only while somebody is in its ring. POWER ON stops any event that is
+  running, and none start after it.
+- **Wally** is in, exactly as in Classic. Find him and keep him in one piece to
+  the end (carried or set down) and the poster says `YOU AND WALLY GOT OUT.`
+- **Side puzzles.** Zombieville's generators and Clinton's vault stay on, as
+  optional detours for their loot. Crossroads' beacon puzzle is always off in
+  Campaign: its `Beacon 1` to `Beacon 4` are scenery there. The Backrooms never
+  hosts Campaign, so its fuse hunt never comes up.
+- **Last Light**, the EVAC flare, never happens in Campaign: the helicopter is
+  the way out.
+- **Round modifiers** are never rolled in Campaign.
+- **Solo** is the same round with one person's horde: the tower times in the
+  table, 3 zombies to block you, smaller crowds, no panic hordes, a 3-second
+  POWER ON, and a pause that really pauses (section 3).
+- **Up to eight players.** Bigger teams get bigger hordes and bigger crowds at
+  the towers, and everybody boards.
+
+---
+
+## 2. What to put in a map
+
+Rules for everything in this section:
+
+- **All of it is optional.**
+- **You never tag anything.** The game tags what it finds when a Campaign round
+  starts and takes the tags off when it ends. Never put the
+  `FL_CampaignRedLight` tag on anything yourself: the highest light carrying it,
+  anywhere, is taken as the top of the radio mast.
+- **Names are forgiving.** Case, spaces, punctuation and one trailing "s" are
+  ignored, so `power switch`, `PowerSwitch`, `Power_Switch` and
+  `Red Beacon Lights` all work. Only a single "s" comes off: `Power Switches` is
+  not a Power Switch. Digits are not ignored: `Light Tower Spot 2` is a numbered
+  marker, and `Finale Beacon 2` is not a Finale Beacon. An exact name always beats
+  a loose one. Type the names exactly anyway: the escape's own code is stricter
+  (the cutscene preview does not forgive `Finale Beacons`, and the `Helicopter` and
+  its parts never get the trailing "s" forgiven).
+- **Your map is put back.** Everything Campaign changes on your mast (anchoring,
+  colours, lights, tags) is undone when the round ends, so a Classic round on the
+  same map sees it exactly as you built it. The light towers are built outside
+  your map, in `Workspace > FL_Campaign`, and removed after the round.
+
+### Where everything goes
+
+```
+ServerStorage
+└── Maps
+    └── Clinton                      ← any map but the Backrooms
+        ├── Finale Beacon            ← the radio mast: a Model
+        │   ├── Red Beacon Light     ← one or more, up the mast
+        │   ├── Red Beacon Light 2
+        │   ├── Power Switch         ← at the hut door
+        │   └── …                    the mast, the hut, guy wires: anything
+        ├── Helicopter Pad           optional: open, level ground 30–120 studs from the mast
+        ├── Light Tower Spot 1       optional: place the towers yourself, up to five
+        ├── Light Tower Spot 2
+        └── Light Tower Spot 3
+
+ReplicatedStorage
+└── Assets
+    └── Objectives
+        ├── Light Tower              optional: replaces the built-in tower
+        └── Helicopter               optional: replaces the built-in helicopter
+```
+
+The pad and the markers can sit anywhere inside the map model, in any folder (the
+pad outside the `Finale Beacon`). Only the red lights and the switch have to be
+inside it.
+
+### The radio mast: `Finale Beacon`
+
+A Model named `Finale Beacon`, anywhere inside the map model in
+`ServerStorage > Maps > <Map>`. A Model, not a Folder: a Folder of that name is
+never found, and the last light tower sends the signal instead (select the
+mast's parts and group them with Cmd+G to make a Model). Picture a very tall
+guyed radio mast with a small equipment hut at its base. It is your geometry: the
+game never moves it or scales it. For the round it anchors every part of it and
+keeps explosions and paint off it, then puts every property back afterwards.
+
+- **One per map.** With two, the first one found is used and the Output says so.
+- **Size:** any. The escape's opening is tuned for masts about 40 to 200 studs
+  tall. A top light more than about 320 studs above where the helicopter lands
+  can leave it no good way in, and the Output says so.
+- **Put the highest `Red Beacon Light` at the very top, over the foot of the
+  mast.** The ground straight below the highest red light is what the game calls
+  the mast's foot: the opening shot climbs from there, the helicopter always lands
+  at least 30 studs from it, and the boarding runs go round it.
+- **Keep guy wires and cables thin**: under 1 stud across on both short sides.
+  Thin parts and invisible parts are seen through by the camera and by the
+  landing search; the hut, the legs, fences and the plinth count as solid.
+- **Leave room round the foot.** The team fights the finale there, and the
+  preview stands you about 10 studs from it.
+- A single Part named `Finale Beacon` works too: it gets the stand-in red light on
+  top and the stand-in switch box at its foot (below).
+
+#### `Red Beacon Light`
+
+The aviation warning lights up the mast. Any number, Models or Parts, anywhere
+inside the `Finale Beacon`: `Red Beacon Light`, `Red Beacon Light 2`,
+`Red Beacon Light 3` and on. A light inside another light counts once. Avoid a
+plural with a number (`Red Beacon Lights 3`): the round finds it, but the
+cutscene preview does not.
+
+**Only the lens changes.** A light's lens is its visible Neon or Glass parts; with
+none, its single largest visible part. A part at 0.95 transparency or more is
+never touched. So build the lens from Neon or Glass and the housing, cage and
+bracket from anything else, and only the lens glows.
+
+| | Before the last tower is lit | Every tower lit (standby) | Powered on |
+|---|---|---|---|
+| The lens | exactly as you built it | red Neon, half see-through | bright red Neon, solid |
+| A light inside | whatever you built | none added | one strong red light (range 40, brightness 6, no shadows) |
+| How it moves | — | breathes slowly: one breath every 3 seconds | all of them flash together like an airport mast: about 40 flashes a minute, never fully dark |
+| With Reduce Motion on | — | steady | steady |
+
+The breathing and the flashing are drawn on each player's own screen, in step with
+everyone else's. On a phone, at most 12 lens parts per light flash (the largest
+first); the rest hold steady.
+
+**Missing:** a red glass ball 1.2 studs across goes 1.5 studs above the top of the
+mast, and the Output says so. It lights and flashes like a real one.
+
+#### `Power Switch`
+
+A Part or a Model inside the `Finale Beacon`. Put it at the hut door, where
+somebody standing on the ground can reach it and aim at it: the hold only starts
+within 14 studs of the switch's middle, or of its pivot when it is a Model, so
+keep a Model's pivot on the switch itself.
+
+- Until every tower is lit it is scenery.
+- Then it is the POWER ON target. The arrow and the power line point at it, and
+  the game makes sure it can be aimed at, even if you switched its CanQuery off.
+- The prompt reads `HOLD  POWER ON RADIO MAST` (E on a keyboard, X on a gamepad,
+  USE on a phone): 3 seconds alone, 3.5 for two, 4 for three or more. A hit
+  cancels it, and Adrenaline shortens it, as with every hold. Two people finishing
+  together start one finale.
+- After POWER ON the prompt goes away. Nothing else about the switch changes.
+
+**Missing:** a small hazard-striped switch box (2 studs wide, 3 tall, 1 deep, with
+a red lever and a green light) stands on the ground by the mast's foot, on the
+side the team comes from (toward the last light tower), facing them. It tries 5,
+8 and 11 studs out, round eight directions, for the first spot with floor, room
+and a clear line to the foot; failing that, the first spot it can stand on (the
+mast's plinth included); failing that, the foot itself. It never floats. The
+Output says which.
+
+#### `Helicopter Pad` (optional)
+
+A Part (or a Model) named `Helicopter Pad`, anywhere in the map **but not inside
+the `Finale Beacon`**: the landing search looks straight through everything in the
+mast's model, so a pad in there is never stood on. More than one is fine
+(`Helicopter Pad 2` …): of those that pass, the one nearest the mast's foot wins.
+
+The helicopter lands on a pad when all of these hold:
+
+- its middle is **within 120 studs** of the mast's foot, measured flat (a pad
+  further out is ignored, with one line in the Output);
+- it is **at least 30 studs** from the mast's foot, measured flat;
+- the **sky is open**: nothing for 150 studs straight up from its middle, nor from
+  four points 14 studs out to each side;
+- the **ground is level**: those four points are within 4 studs of the middle's
+  height;
+- it is within 12 studs, up or down, of the ground at the mast's foot (so not on
+  a rooftop).
+
+In short: a clear, level circle about 28 studs across with nothing overhead, 30
+to 120 studs from the mast. The pad is never hidden or changed, so it can be a
+real painted helipad, and only its middle counts, so its size and shape are up to
+you. A pad that fails a test is passed over without a word: turn on
+`Debug.DrawSites` (section 3) to see where the helicopter will land.
+
+Strictly, the 120-stud and 12-stud tests are measured from the middle of the
+mast's upper half, dropped to the ground (what the Output calls the finale
+site), and the 30-stud test from the ground under the highest red light. On a
+straight mast with its top light over its base, as above, the two are the same
+spot.
+
+**Without a pad,** or when none passes, the game looks for itself, round the
+mast's foot from 30 to 100 studs out and at the map's `Events/SupplyDrops` parts
+within 120 studs of it, by the same tests, and takes the place that scores best:
+nearest to 40 studs from the mast, with a supply-drop part preferred over a spot
+it sampled itself (by 10 studs' worth). If nothing passes, the helicopter
+**hovers** over the best spot it found, its skids 6 studs above the highest thing
+within 20 studs, never more than 40 studs up. So a hover is never under 6 studs,
+and one much over that looks wrong in the escape (the team climbs in from a floor
+in the air): if you see the helicopter hover, add a pad.
+
+### `Light Tower Spot` markers (optional)
+
+Use them where an automatic tower lands somewhere odd, and on a map with no route
+(Crossroads, unless you have run `studio-scripts/TagMap.lua` on it since).
+
+- A small Part (or Model) named `Light Tower Spot`, or numbered
+  `Light Tower Spot 1` to `Light Tower Spot 5`, anywhere in the map.
+- **All or nothing.** With even one marker in the map, the game places one tower
+  per marker and chooses no spots of its own: two markers mean two towers. More
+  than five, and the first five are used.
+- **Order.** Numbered markers come first, in number order; unnumbered ones
+  follow, by how far along the route they are from the start (straight-line
+  distance on a map with no route). The first is tower 1.
+- **Facing.** The tower stands on the floor under its marker (up to 50 studs
+  down), centred over it, with its control panel facing the way the marker's
+  **front face** points. Point it back toward where the team comes from. A Decal
+  on the marker's Front face shows you which way that is.
+- **You are trusted.** None of the automatic checks apply to a marker, so leave
+  the tower room: the trailer is about 12 × 8 studs, and the ring is the ground
+  14 studs all round the marker, which the team has to be able to stand on. Never
+  put a marker over a part named `Roof`, `Wall` or `Ceiling` (or a part inside a
+  model of that name): to the game that is not a floor, and the tower floats where
+  the marker is.
+- **Hide them**: Transparency 1, CanCollide off. The game hides them during the
+  round anyway, and puts them back as you left them afterwards.
+
+### The light tower: `Assets/Objectives/Light Tower` (optional)
+
+The built-in tower is a portable work-light trailer: an amber generator with a
+control panel, a telescoping mast, and four floodlights aimed out to the four
+sides. About 13 studs to the top of the lights, a 12 × 7.5-stud footprint, 189
+parts.
+
+To make your own, paste `studio-scripts/BuildLightTower.lua` into the command bar
+(Rojo must be connected and synced). It builds a copy about 30 studs in front of
+your camera with its control panel toward you, and selects it (press F to frame
+it). Set `LIT = true` at its top and run it again to see it lit, but keep a copy
+built with `LIT = false`: the game takes your lenses and strobe exactly as saved
+for the tower's dark look, so a copy saved lit glows even while the tower is dark.
+Edit it however you like, then move it into `ReplicatedStorage > Assets >
+Objectives` and name it `Light Tower`. `ServerStorage > Assets > Objectives`
+works too. The folder names `Assets` and `Objectives` must be exact.
+
+```
+ReplicatedStorage
+└── Assets
+    └── Objectives
+        └── Light Tower        ← one Model
+            ├── Base           the invisible plate at the bottom
+            ├── Lamp           a floodlight lens, its light inside
+            ├── Lamp 2
+            ├── Lamp 3
+            ├── Lamp 4
+            ├── Strobe         the amber dome on the roof
+            └── Panel          the control panel, on the +Z side
+```
+
+| Part | Locked | Next to light (white ring) | Being lit | Lit | Out | If missing |
+|---|---|---|---|---|---|---|
+| `Lamp`, `Lamp 2` … (every part whose name starts with Lamp) | as built | as built | flickers faintly, more as the bar fills (on your screen) | glowing Neon in warm white, and every light in the model on, brighter as the night gets darker | as built, lights off, sparks | an invisible lamp with a downward floodlight is added at the top |
+| `Strobe` | as built | a slow amber breath | fast amber flashing | a steady amber glow | red flashes for 3 s, then as built | no strobe |
+| `Panel` | | | | the supplies drop 3 studs out from it | | the middle of the model's +Z side is used |
+| `Base` | | | | | | nothing changes: the tower is seated by its bounding box anyway |
+| everything else | decoration, colliding as you built it | | | | | |
+
+- **Facing.** Build it with the control panel on the model's +Z side (its back;
+  the front is −Z). The game turns every tower so the panel faces back down the
+  route, toward the tower before it (the start, for tower 1), or the way a
+  marker's front face points.
+- **Size.** Anything 6 to 30 studs tall is used as it is. Outside that it is
+  scaled to 13 studs tall, and the Output says so. Keep the footprint inside about
+  13 × 9 studs, so the 28-stud ring surrounds it and the spot test (which looks for
+  room that size) matches what stands there.
+- **Lights.** Every light inside it (SpotLight, PointLight, SurfaceLight) is off
+  until the tower is lit, then on, with shadows off, so do not put in a light you
+  want on all the time. Nothing else may start with `Lamp`: a part called
+  `Lamp Post` would turn into a lens.
+- **Seated by its bounding box:** its lowest point stands on the floor and the
+  middle of the box sits over the spot, wherever its pivot is.
+- **Stripped:** scripts, sounds, ProximityPrompts, ClickDetectors, BodyMovers and
+  Cameras are removed, and every part is anchored.
+- **One model.** A folder of several versions uses only the first.
+- **Not part of your model** (the game adds them beside it): the ring on the
+  ground (white, amber while being lit, warm when lit, red when out), the thin
+  white beam while it is the tower to light next, the thick warm beam 140 studs up
+  while it is lit, and the sparks.
+- **Missing:** an empty model is ignored and the built-in tower is used, with a
+  line in the Output.
+
+### The helicopter: `Assets/Objectives/Helicopter` (optional)
+
+The built-in is a utility helicopter in olive drab, its left door slid open onto
+two seats in the doorway and four troop seats inside, both cockpit seats empty.
+45.7 studs nose to tail, a 39.4-stud rotor, 281 parts.
+
+To make your own, paste `studio-scripts/BuildHelicopter.lua` into the command bar.
+It builds a copy about 45 studs in front of your camera, its open door toward you.
+`LIT = true` shows the searchlight on and the rotor blur. Edit it, move it into
+`ReplicatedStorage > Assets > Objectives` and name it `Helicopter`.
+
+Keep it in **ReplicatedStorage**: every player's screen builds its own copy from
+there. One kept only in `ServerStorage > Assets > Objectives` is copied across
+when a Campaign round starts, so until then the preview (section 3) shows the
+built-in one.
+
+```
+ReplicatedStorage
+└── Assets
+    └── Objectives
+        └── Helicopter                 ← one Model, nose toward −Z, door on the left
+            ├── Base                   the invisible plate under the skids
+            ├── Main Rotor             a Model, with Rotor Blur inside
+            ├── Tail Rotor             a Model
+            ├── Searchlight            the lens under the chin (Searchlight Housing optional)
+            ├── Door                   an invisible plate outside the open door
+            ├── Cabin                  an invisible box filling the cabin
+            ├── Seat 1 … Seat 6        invisible plates, one per seat
+            └── Anti-Collision Light   a red lamp
+```
+
+| Part | What the escape does with it | If missing |
+|---|---|---|
+| `Base` | the invisible plate under the skids, and the model's PrimaryPart; the pivot sits on the ground under the main rotor | the model flies by its own pivot, PrimaryPart or not |
+| `Main Rotor` (a Model), with `Rotor Blur` inside | spins 4 turns a second about its own pivot's up axis; `Rotor Blur` shown at 0.8 see-through | no spin (you still hear it) |
+| `Tail Rotor` (a Model) | spins 8 turns a second about its own pivot's Y axis, which points across the tail | no spin |
+| `Searchlight` | the lens, with a SpotLight on its Right face, built off: on from the first shot as a landing light, turned onto the team for Spotted and Touchdown, then back. `Searchlight Housing` turns with it | no searchlight |
+| `Door` | an invisible plate just outside the open door, level with the cabin floor: where the runs end and the climb in starts | a point 4 studs out on the left |
+| `Cabin` | an invisible box filling the cabin: keeps the sitters' turns off its walls, and gives a seventh and eighth person their places in the aisle | no aisle places; somebody with no seat fades out as they climb in |
+| `Seat 1` … `Seat 6` | the top of each plate is a seat, its front the way the sitter faces. 1 and 2 are in the open door, legs over the side; 3 to 6 inside. The inside fills first, the door last | read in order up to the first gap; with none, two seats are made on the cabin floor by the door; with no `Cabin` either, everyone climbs in and fades |
+| `Anti-Collision Light` | a red lamp whose PointLight is built off: it blinks once a second | no blinking |
+
+- **The nose points down the model's −Z** (its front), and **the open door is on
+  its left** (−X). The game turns the door toward the team when it lands.
+- **The pivot sits on the ground under the main rotor.** A pivot off the ground
+  flies the helicopter at the wrong height. Leave it with no PrimaryPart rather
+  than the wrong one: setting one moves the pivot.
+- **Size.** A longest side of 20 to 90 studs is used as it is; outside that it is
+  scaled to 46 studs.
+- Nothing in it collides, can be shot or touched, and no script in it runs.
+  Navigation, cabin and cockpit lights stay as you built them.
+- The boarding is fitted to the built-in's door and seats. A different cabin
+  works, but watch it in the preview.
+- **Never leave an empty `Helicopter` model in ReplicatedStorage**: the escape uses
+  it as it is and has nothing to fly. An empty one in ServerStorage is refused,
+  and the built-in flies instead.
+
+### Which maps host Campaign
+
+- Zombieville, Clinton and Crossroads. **Never the Backrooms**: its row in
+  `src/shared/Config/MapConfig.lua` says `campaign = false`.
+- A new map hosts Campaign as soon as it has its MapConfig row (Claude adds it),
+  unless that row says `campaign = false`.
+- After a Campaign round the vote only offers maps that host it. If no map that
+  hosts it is in `ServerStorage > Maps`, a Campaign round starts as Classic
+  instead, with a line in the Output.
+
+### When a piece is missing
+
+| Missing | What happens |
+|---|---|
+| your `Light Tower` | the built-in work-light trailer |
+| a tower's `Lamp`, `Strobe` or `Panel` | an invisible lamp at the top; no strobe; the middle of its +Z side |
+| your `Helicopter` | the built-in helicopter |
+| the `Finale Beacon` | **the last light tower sends the signal.** POWER ON moves to that tower's control panel (or an invisible plate on its +Z side), a red glass ball sits 1.5 studs above its lights, the screen says SEND THE SIGNAL instead of RADIO MAST, and the helicopter lands near that tower. (Known: a wipe in the finale still reads THE DARK TOOK YOU AT THE MAST on the poster.) |
+| a `Red Beacon Light` | a red ball 1.5 studs over the top of the mast |
+| the `Power Switch` | the hazard-striped switch box at the mast's foot |
+| a `Helicopter Pad` | the game's own search, then the hover |
+| room for any light tower | **the finale opens at wave 6 instead.** RADIO at prep: *"There's no room for light towers here. The radio mast powers up on wave 6."* The card reads `NO ROOM FOR LIGHT TOWERS` and `THE FINALE OPENS ON WAVE 6`. POWER ON is at the radio mast if there is one, otherwise at a switch box 8 studs in front of the start with a red light on a 12-stud pole. The poster gives no tower count. |
+| a route | towers aimed straight out from the start (100, 220 and 340 studs), on supply-drop parts, item pads or a ring of spots round it; markers do better |
+| markers | the automatic picks |
+
+The sounds are stand-ins for now, eight of them: docs/AUDIO_NEEDED.md (Campaign).
+
+---
+
+## 3. Testing it in Studio
+
+### Starting a round
+
+- Press Play and pick **CAMPAIGN** on the main menu (it is in the Play panel's mode
+  row too). **Solo works**: one player is enough to start a Campaign round.
+- The map vote only offers maps that host Campaign.
+- With more players: Test tab > Clients and Servers, 2 to 4 players.
+
+### The debug switches
+
+All four are in `CampaignConfig.Debug`, in `src/shared/Config/CampaignConfig.lua`
+(change the word and let Rojo sync, or ask Claude).
+
+| Switch | As committed | What it does |
+|---|---|---|
+| `QuickTest` | `false` | Towers light four times faster (tower 1 in 3 seconds with the whole team), and each finale wave lasts 20 seconds, so the finale is a minute (`CHOPPER 1:00`). The waves before it are unchanged. |
+| `DrawSites` | `false` | At prep, a 1-stud cube at every spot the game weighed for a tower, green where it put one and grey where it did not. When the last tower lights, a red disc 28 studs across on the landing spot. They are in `Workspace > FL_Campaign > Debug`, and go when the round ends. |
+| `PreviewCutscene` | `true` | Plays the escape on your screen 1.5 seconds into a Classic or Versus round when you are alone in the server, holding the round still while it plays. **It never starts by itself in a Campaign round**, which flies the real one at its end. |
+| `PreviewReplayKey` | `F8` | With `PreviewCutscene` on, plays the preview whenever you press it, in any round, Campaign included. With others in the server the round carries on around you and you cannot move until it ends. |
+
+On a map with a Finale Beacon the preview first moves your character to about 10
+studs from the mast's foot (everybody sees you move there). On a map without one
+it plays where you are, climbs a stand-in mast, and says so in its caption. It
+never plays for the infected side of Versus. Turn `QuickTest` and `DrawSites` off
+again when you are done, and `PreviewCutscene` off before you publish.
+
+### Pausing
+
+Alone in the server, the pause menu really pauses (docs/PAUSE_AND_LEAVING.md): the
+horde, the Director and the round clock stop, and every Campaign timer with them:
+the tower bars, a boss's knock, an overrun, the 3-second unlock, the 6-second
+cooldown, the finale's pulls and its clock. Not during the escape: the pause is
+refused for those 30 seconds.
+
+### Getting a light knocked out or overrun
+
+- **Knocked out:** wave 5 sends a Tank, and so does every third overtime wave.
+  Wave 11 usually sends a Tank or a Metallic, but now and then a Witch, who never
+  puts a light out. Wait for it inside a lit tower's ring.
+- **Overrun:** during a wave, throw a Hazardous Waste into a lit tower's ring and
+  step out of the ring. The drum holds the wave there; once 6 or more Commons are
+  crowding the ring (more with more players), the tower goes out 8 seconds later.
+
+### The card steps aside in a small window
+
+The big countdown in the middle of the screen, in the prep and every breather,
+sits on the Campaign card's strip on a phone and in any window under about 650
+pixels tall. Studio's docked game view is often that small, so there the card
+**steps aside for the whole prep and every breather, and comes back when the wave
+starts. That is by design**, not a bug. It stays up while it shows a stamp, or
+while you stand in a ring that is being lit. Undock the game view, or make it
+taller, to see the card through the countdown.
+
+### Seeing a warning again
+
+Each Output warning prints once per play session (some once per map), so stop and
+press Play again after you fix something.
+
+---
+
+## 4. What the Output warnings mean
+
+Each line starts with the part of the game that printed it. In Studio every line
+shows in the Output window; in a live game, open the console with F9. The
+`[CutsceneController]` lines come from a player's own screen.
+
+### Your models
+
+| Output says | What it means | What to do |
+|---|---|---|
+| `[Campaign.Finale] Clinton has 2 models called "Finale Beacon"; the radio mast is the first one found, …` | two radio masts in one map | Delete or rename the spare. |
+| `[Campaign.Finale] the Finale Beacon in Clinton has no "Red Beacon Light" inside it; a red light is put up over its top instead` | no red lights were found inside the mast | Name them `Red Beacon Light`, `Red Beacon Light 2` … and put them inside the `Finale Beacon` model. |
+| `[Campaign.Finale] the Finale Beacon in Clinton has no "Power Switch" inside it; a switch box is put at its foot, on the side the team comes from instead` | no switch inside the mast, so the stand-in box is used | Add a Part named `Power Switch` inside the mast, at the hut door. |
+| the same, ending `right beside its foot (no clear room round it) instead` | as above, and there was no clear floor 5 to 11 studs from the foot | Add the switch, or clear some floor round the foot. |
+| `[Campaign.Landing] a Helicopter Pad in Clinton stands more than 120 studs from the finale site and is not used` | a pad is too far from the mast's foot | Move it within 120 studs of the foot, and at least 30. |
+| `[Campaign.Sites] Workspace.CurrentMap.Crossroads.Light Tower Spot 2 has no floor a tower may stand on within 50 studs under it; the tower stands where it is` | that marker is over nothing solid, over a part you can walk through, or over something named Roof, Wall or Ceiling | Move it over walkable ground. |
+| `[Campaign.Towers] the supplied "Light Tower" is not 6 to 30 studs tall, so it was scaled to 13` | your tower is too small or too big | Resize it in Studio to 6–30 studs tall. |
+| `[Campaign.Towers] the supplied "Light Tower" has no part named Lamp; it gets an invisible one` | no lenses were found in your tower | Name the lens parts `Lamp`, `Lamp 2` … (Parts, not Models). |
+| `[ModelKit] the supplied "Light Tower" has no parts in it; using the built-in one instead` | an empty model in `Assets/Objectives` | Put the real model there, or delete the empty one. |
+| `[ModelKit] could not scale "Light Tower": …` | your tower was the wrong size and could not be scaled | Resize it yourself, to 6–30 studs tall. |
+| `[Campaign.Cutscene] ServerStorage > Assets > Objectives > Helicopter has no parts, so every screen flies the built-in helicopter` | an empty helicopter model | Put the real model in ReplicatedStorage. |
+| `[Campaign.Cutscene] the supplied Helicopter could not be copied for the clients: …` | the helicopter in ServerStorage could not be copied across | Move it to `ReplicatedStorage > Assets > Objectives` yourself. |
+| `[CutsceneController] the cutscene could not be built: …` | the escape could not start on that screen, most often because of a broken supplied helicopter | Take your `Helicopter` out of `Assets/Objectives` and try again, and send Claude the line. |
+| `[BuildLightTower] ServerScriptService.Server.Assets.LightTowerModel is missing. Is Rojo connected and synced?` (or `[BuildHelicopter] ReplicatedStorage.Shared.Models.HelicopterModel is missing …`) | the studio-script could not find the game's code in your place | Connect Rojo and sync, then paste it again. |
+| `[BuildLightTower] LightTowerModel failed to load: …` (or `[BuildHelicopter] HelicopterModel failed to load: …`) | the game's model code has an error | Send Claude the line. |
+
+### The map
+
+| Output says | What it means | What to do |
+|---|---|---|
+| `[RoundService] Campaign needs a map other than the Backrooms; starting Classic` | no map that hosts Campaign is in `ServerStorage > Maps` | Check that Zombieville, Clinton or Crossroads is there, under its exact name. |
+| `[RoundService] Campaign is switched off (CampaignConfig.Enabled); starting Classic` | Campaign was asked for while it is switched off | Set `CampaignConfig.Enabled = true`. |
+| `[CampaignService] no map is loaded at prep, so this Campaign round has no light towers` | the map did not load | Read the map lines above it in the Output. |
+| `[Campaign.Finale] no Finale Beacon, no light tower and no survivor spawn: nothing to send the signal from` | the map has no mast, no room for a tower and no start point | Add a `Finale Beacon`, or SpawnLocations and route markup (docs/MAPS_AND_CRATES.md). |
+| `[Campaign.Finale] the finale unlocked with nothing to switch on; POWER ON cannot be pressed this round` | nothing to hold POWER ON at: follows the line above, or the switch was deleted mid-round | The round cannot be won. Fix the line above. |
+| `[Campaign.Landing] no red light is tagged; the landing zone keeps its distance from the finale site instead` | there was no red light anywhere when the landing spot was chosen (only after the line above) | As above. |
+
+### The escape's flight
+
+| Output says | What it means | What to do |
+|---|---|---|
+| `[CutsceneController] no way in clear of the radio mast keeps the Sighting readable from its top light: the cutscene flies the most open of them` | the helicopter has no way in that reads well from the top of the mast: a very tall mast, or a crowded spot | Usually fine to leave. A lower top light, or a `Helicopter Pad` in the open, helps. |
+| `[CutsceneController] every way in passes the radio mast: …` or `every way out passes the radio mast: …` | the mast is in the way of every path in or out | Put a `Helicopter Pad` in the open, 40 or more studs from the mast, on the side the team comes from. |
+| `[CutsceneController] no standing room was found near the Finale Beacon, so the preview plays where you are` | preview only: no clear floor about 10 studs from the mast's foot to stand you on | Clear some ground round the foot. |
+| `[CutsceneController] Name's avatar could not be copied for the cutscene (…), so they board out of sight` or `… was ready too late for the cutscene …` | that player's avatar could not be copied for the escape | Nothing to do with your map. Send Claude the line. |
+
+### Something broke in the code
+
+These mean a bug, not your map. The round carries on as best it can (a piece is
+skipped, or the round is won on time). Copy the whole line and send it to Claude.
+
+- `[CampaignService]` lines ending `threw: …`: `Finale.arm`, `Finale.unlock`,
+  `Finale.step`, `Finale.powerOn`, `Finale.reset`, `Cutscene.prepare`,
+  `Cutscene.start`, `Cutscene.step`, `Cutscene.reset`, `the Campaign tick`, and a
+  call into another part of the game (`RoundService:…`, `RoundService:endRound`,
+  `SurvivorService:…`, `InfectedService:…` and so on); also
+  `Sites.gather threw, so this round has no light towers: …` (or `Sites.pick`)
+  and `RoundService:beginCampaignFinale refused; the finale's waves did not start`.
+- `[CampaignService] a light tower could not be built: …`. If you supplied a
+  `Light Tower`, try once without it first.
+- `[Campaign.Finale] could not choose the landing zone: …`
+- `[Campaign.Cutscene] SurvivorService has no _respawn, so the dead stay down and do
+  not board`, `a dead player could not be brought back to board: …`,
+  `the escape has no landing zone to fly to, so the round ends without it`,
+  `the escape stopped on an error: …`, and any line ending `threw: …`.
+- `[ModelKit] … has no property …; the journal left it alone`
+- `[RoundService] CampaignService:onPrep threw: …` and
+  `[RoundService] the Campaign cutscene never ended the round; ending it now`.
+- `[CutsceneController]` lines with `could not be planned`, `could not be swept`,
+  `stopped on an error`, `could not start`, `was not published`,
+  `could not be fitted`, `close failed as the escape began`, `failed: …`, and
+  `the radio mast's foot could not be read …`.
+
+### Quiet on purpose
+
+These print nothing. Look for them on screen instead:
+
+- fewer towers than you expected (a slot where nothing fits is skipped):
+  `Debug.DrawSites` shows what was weighed;
+- no room for any tower at all: RADIO and the card say so;
+- a map with no route (the `[LevelService] … flow nodes …` line as the map loads
+  says 0): the towers are aimed straight out from the start;
+- a `Helicopter Pad` within 120 studs that fails a test, and the hover;
+- more than five markers (the first five are used).
+
+---
+
+## 5. Tuning
+
+Every number is in `src/shared/Config/CampaignConfig.lua`, and Classic and Versus
+never read it. Change a number, let Rojo sync, and play. After changing one, ask
+Claude to run its checks: several of these numbers are held to limits there, the
+escape's especially.
+
+### Turning it off
+
+| Setting | As committed | Set to `false` and … |
+|---|---|---|
+| `Enabled` | `true` | **Campaign is hidden again**: off the main menu and the Play panel, refused by matchmaking, and a Campaign round asked for anyway starts as Classic. Nothing else changes. |
+| `SidePuzzles` | `true` | Zombieville's generators and Clinton's vault are off in Campaign (they stay on in Classic). |
+| `Events.Enabled` | `true` | no random events in Campaign. |
+| `Towers.KnockEnabled` | `true` | bosses never put a tower out. |
+| `Towers.OverrunEnabled` | `true` | crowds never put a tower out. |
+| `Cutscene.Enabled` | `true` | no escape: the round is won 1 second after the finale, straight to the results. |
+| `Cutscene.BringBackDead` | `true` | the dead stay down and do not board. |
+| `Debug.PreviewCutscene` | `true` | no preview at round start and no F8. **Set it to `false` before you publish.** |
+| `WallyConfig.Enabled` (in `src/shared/Config/WallyConfig.lua`) | `true` | no Wally, in any mode. |
+
+### The numbers worth trying
+
+| Setting | As committed | What it changes |
+|---|---|---|
+| `Towers.Count`, `LongRouteCount`, `LongRoute` | 3, 4, 900 | towers on a map without markers: 3, or 4 when the route is 900 studs or longer |
+| `Towers.MaxTowers` | 5 | the most markers used |
+| `Towers.BaseSeconds` | {12, 16, 20, 24, 28} | seconds to light towers 1 to 5 with the whole team in the ring |
+| `Towers.WorkerStep`, `MaxWorkers` | 0.5, 4 | how much each extra person in the ring speeds it up, and how many count |
+| `Towers.ContestBase`, `BossContestWeight` | 2, 6 | how many more zombies than people block a ring, and what a boss counts as |
+| `Towers.UnlockDelay` | 3 | seconds from a tower lighting to the next one unlocking |
+| `Towers.KnockSeconds`, `KnockWarnAt` | 2.5, 1.2 | how long a boss must stand in a lit ring to put it out, and when RADIO warns |
+| `Towers.OverrunCount`, `OverrunSeconds` | {6, 7, 8, 9, 10, 10, 10, 10}, 8 | Commons needed to overrun an empty lit ring, by team size from 1 to 8, and for how long |
+| `Towers.BlownCooldown`, `RelightFactor` | 6, 0.5 | seconds before an out tower can be relit, and how much of the work a relight takes |
+| `Towers.DarkPopulation`, `DarkSpawn`, `DarkCap` | 0.10, 0.10, 0.30 | how much bigger and quicker the horde gets per tower out, and the most it can grow |
+| `Towers.DarkSky`, `DarkSkyCap` | 0.04, 0.12 | how much darker the sky goes per tower out, and the most |
+| `Towers.Cache` | section 1 | what each tower drops the first time it lights |
+| `Towers.LureLimit`, `HalfPanicWaves` | {4, 6, 8, 10, …}, {0, 0, 1, 1, 1, 2, 2, 2} | Commons a tower's noise draws, and the half-way panic horde, by team size |
+| `Towers.Radius` | 14 | the ring's size |
+| `Towers.NestClearance` | 80 | how near a lit tower no sleeper nest is laid |
+| `Towers.MobileLitLights`, `LightCullDistance` | 2, 260 | on phones, how many lit towers keep their floodlights on, and out to how far |
+| `Sites.FirstBandMin`, `FirstBandMax` | 50, 160 | how far from the start tower 1 may stand |
+| `Sites.MinSpacing`, `MaxHop` | 90, 300 | the least distance between towers, and the most route between neighbours |
+| `Sites.Fractions`, `NoFlowTargets` | {0.20, 0.50, 0.80} for three …, {100, 220, 340, 460, 580} | where along the route the towers aim, or how far out on a map with no route |
+| `Finale.PowerOnSeconds` | {3, 3.5, 4, 4, 4, 4, 4, 4} | the POWER ON hold, by team size |
+| `Finale.PowerPanicWaves` | {0, 0, 1, 1, 1, 2, 2, 2} | the panic horde at POWER ON, by team size |
+| `Finale.LureEvery` | 15 | seconds between the finale's pulls toward the mast |
+| `Finale.ChopperCallAt`, `LastCallAt` | 60, 10 | seconds left when the two chopper lines play |
+| `Finale.UnlockFallbackStage` | 6 | the wave the finale opens on when no tower fits |
+| `Finale.RedColor`, `RedRange`, `RedBrightness` | (255, 34, 24), 40, 6 | the red lights' colour, and how far and how bright they shine |
+| `Finale.PulsePeriod`, `PulseOn`, `PulseFloor` | 1.5, 0.5, 0.25 | the flash: one every 1.5 seconds, full for 0.5, never under a quarter |
+| `FinaleWaves` | 40, 50 and 60 s | the three finale waves: their length, their horde and their bosses |
+| `Landing.SearchRadius` | 120 | how far from the mast a `Helicopter Pad`, and the search, may be |
+| `Landing.HoverMax` | 40 | the highest the helicopter will hover |
+| `Ladder` | | overtime: how much harder each wave gets, and how often a Tank comes |
+| `Copy` | | every word Campaign puts on screen. Keep the word "beacon" out of it: the Crossroads puzzle owns that word, and the mast is RADIO MAST on screen |
+
+---
+
+## 6. The Studio playtest checklist
+
+Tick a box when it behaves. When one does not, note the screen size and what you
+saw.
+
+**Before you start**
+
+- Sync with Rojo and press Play. The Output shows no errors.
+- Use three sizes: a normal window; a short one, about 540 pixels tall; and a
+  phone (Device Emulator, landscape, 844 × 390, and 640 × 360 for the menu).
+- `Debug.QuickTest = true` makes the passes quick and `Debug.DrawSites = true`
+  shows the sites; turn both off afterwards. `Debug.PreviewCutscene` is on as
+  committed: turn it off for the Classic and Versus checks.
+
+### Menu and start
+
+- [ ] The main menu shows CLASSIC, VERSUS and CAMPAIGN ("Light the towers. Power
+      the mast. Get out."). Pick CAMPAIGN with the mouse, with a gamepad (A) and on
+      a phone (640 × 360): all three entries are easy to tap, side by side on the
+      phone, and none overlap. (Known: in a very small, squarish 4:3 window, the
+      word CAMPAIGN can spill out of its entry.)
+- [ ] CAMPAIGN is in the Play panel's mode row too.
+- [ ] Alone, a Campaign round starts.
+- [ ] It is on Zombieville, Clinton or Crossroads, never the Backrooms, and its map
+      vote never shows BACKROOMS.
+- [ ] In the prep the dark towers stand down the route, the card reads
+      `LIGHT TOWERS 0/3`, the objective reads `Gear up — light tower 1 is up the
+      road` once the ready gate lets go (`Requisition and ready up — the round is
+      waiting on you` before that), and the arrow reads `LIGHT TOWER 1` and stays
+      up through wave 1 (it may blink off for a moment as the round starts).
+- [ ] No cutscene preview plays in wave 1 of a solo Campaign round; F8 still plays
+      one.
+- [ ] The wave box reads `WAVE 1` (no "/ 15", no row of pips) and shows no clock:
+      never `1440:00`.
+- [ ] The card hides under the pause menu, the backpack and the settings, and never
+      shows in Classic or Versus.
+
+### Towers
+
+- [ ] Wave 1 brings tower 1's white ring and thin white beam, and RADIO's
+      *"Light tower 1's got power …"*.
+- [ ] Alone in the ring: `STAND HERE TO LIGHT IT` and a chime, then
+      `LIGHTING n% ●`; the bar fills in about 12 seconds (3 with QuickTest); the
+      crank draws zombies, and RADIO says *"That thing's loud …"*.
+- [ ] With a friend it fills faster, and the readout shows a dot for each of you.
+- [ ] Alone, with 3 or more zombies in the ring: `BLOCKED — CLEAR THE RING` in red,
+      and the bar stops. It never goes back down.
+- [ ] When it lights: the lamps blaze, the beam goes up, the hum starts, Pain Pills
+      appear in front of the control panel, RADIO speaks, the card stamps
+      `LIGHT TOWER 1 LIT`, and 3 seconds later tower 2 unlocks. Its strobe breathes
+      slow amber while it is next, flashes fast while being lit, and glows steady
+      once lit.
+- [ ] No item ever spawns inside a trailer, and the item pads that were under
+      towers stay empty through the round.
+- [ ] With a friend (alone, dying is a wipe), die in a wave: at the next breather
+      you come back beside the lit tower, outside the trailer, not at the start.
+- [ ] Let wave 5's Tank stand in a lit ring: the pip flashes red as it steps in,
+      *"The Tank is on light tower n!"* comes 1.2 seconds later, and 2.5 seconds
+      after it stepped in the tower goes out (sparks, the `LIGHT TOWER n LOST`
+      stamp, the strobe flashing red for 3 seconds). The horde grows and the sky
+      darkens. Out of the ring the card says
+      `LIGHT TOWER n IS OUT — RELIGHT IT FOR THE CHECKPOINT` (while there is still
+      a tower to light); 6 seconds later the ring is white, the readout in it says
+      `STAND HERE TO RELIGHT IT`, and it relights in half the time.
+- [ ] During a wave, throw a Hazardous Waste into a lit ring and step out: 8 seconds
+      after 6 or more Commons crowd the ring, the tower goes out.
+- [ ] `Light Tower Spot` markers are invisible during the round.
+- [ ] DrawSites: green cubes where towers stand, grey where they did not; tower 1
+      is 50 to 160 studs from the start.
+- [ ] On a map with no route (Crossroads, unless tagged since): three towers still
+      appear somewhere sensible round the start (with no other markup, on rings
+      60 to 240 studs out). Where one lands somewhere odd, place markers.
+- [ ] In the MicroProfiler, no big hitch at the prep, or when the last tower
+      first lights.
+
+### Mast and finale
+
+- [ ] When the last tower lights: the red lights go dim and breathe, a glowing
+      power line runs from that tower to the switch for 6 seconds, the arrow reads
+      `RADIO MAST`, the card stamps `POWER AT THE RADIO MAST` and then reads
+      `POWER UP THE RADIO MAST` (no count; a phone shows the pips and `3/3`) and
+      `HOLD POWER ON AT THE SWITCH`, and RADIO speaks.
+- [ ] DrawSites: a red disc on open, level ground at least 30 studs from the mast's
+      foot. A `Helicopter Pad` you placed within 120 studs of the mast is the one
+      used.
+- [ ] At the switch: `HOLD  POWER ON RADIO MAST` (E on a keyboard, X on a gamepad,
+      USE on a phone). A hit cancels it. Alone it takes 3 seconds.
+- [ ] POWER ON: every red light turns bright red and flashes about 40 times a
+      minute, never fully off; the breaker and the hum play; zombies stream to the
+      mast; *"The mast is live! …"*; the stamp `RADIO MAST LIVE`; the wave box reads
+      `FINALE 1/3` and its clock appears now; the card counts down from
+      `CHOPPER 2:30` (red under 0:10).
+- [ ] `FINALE 2/3` brings a Tank and `FINALE 3/3` the big one; *"Chopper's a minute
+      out!"* with the stamp `CHOPPER ONE MINUTE OUT`, then *"Chopper's here. Hold
+      on!"*; no HOLD countdown in the middle of the screen in finale 3, and no
+      random event starts.
+- [ ] Take the `Power Switch` out: a hazard-striped switch box stands on the floor
+      at the mast's foot, on the team's side, and the Output says so.
+- [ ] Take the whole `Finale Beacon` out: POWER ON moves to the last tower's control
+      panel (aim at its bare face, not the gauges in front of it), a red light sits
+      on top of that tower, and the screen says `SEND THE SIGNAL`, then
+      `SIGNAL SENT`.
+- [ ] Settings > REDUCE MOTION on: the red lights hold steady, the strobes glow
+      steady amber, and a tower being lit does not flicker.
+
+### Escape and after
+
+- [ ] Survive the finale: black, the camera climbs the mast to its red lights, the
+      helicopter sees the signal far out and banks in, its searchlight finds you,
+      it lands with its door toward you, the whole team runs in and sits (you last,
+      in the open door), and it flies off. (Known: for up to a second and a half
+      before the black, you may see the horde vanish and the dead stand up.)
+- [ ] The HUD is hidden the whole time, and the music is calm, not drums.
+- [ ] Black, then the result card `YOU MADE IT OUT`, then the poster `ESCAPED` and
+      `LIGHT TOWERS 3/3. THE CHOPPER GOT YOU OUT.`, with no frame of gameplay in
+      between.
+- [ ] After the poster, the map vote (no BACKROOMS), then the main menu.
+- [ ] The next round's camera is normal first person.
+
+### Phone and accessibility
+
+- [ ] Phone: the card is one row (the pips and `1/3`, later `CHOPPER` and the
+      time); the ring readout or a stamp takes that row while it shows.
+- [ ] Phone: in the prep and the breathers the card steps aside under the
+      countdown, comes back when the wave lands, and stays up while you light a
+      tower.
+- [ ] Studio's docked game view (often under 650 pixels tall): the card steps aside
+      for the whole prep and every breather. That is by design.
+- [ ] Phone: only the two nearest lit towers keep their floodlights on (every lit
+      lens still glows).
+- [ ] Phone: the escape runs smoothly, no thumbstick shows during the flight, and it
+      comes back afterwards.
+- [ ] Gamepad: X holds POWER ON.
+
+### Classic and Versus after Campaign
+
+With `Debug.PreviewCutscene` off:
+
+- [ ] After a Campaign round, a Classic round on the same map: the mast looks
+      exactly as you built it (test one lens built at Transparency 0 and one at
+      0.3), the markers are as you left them, no towers remain, items are back on
+      the pads that were under towers, no arrow is left over,
+      `Workspace > FL_Campaign` holds only its three empty folders (Towers, Props,
+      Debug), there is no Campaign card, and the wave pips and the clock are back.
+- [ ] Classic still shows `Wave 3 of 15 — …`, the 17:00 clock,
+      `30 seconds! Hold on!` at 16:30, and the EVAC flare at 16:20.
+- [ ] The Classic vote still offers BACKROOMS.
+- [ ] Versus with 4 players (Clients and Servers) still splits the teams and swaps
+      halves.
+
+### Edge cases with several players
+
+- [ ] A dead teammate, a downed one, a pinned one and one out of lives all board.
+      The dead come back on the floor between the team and the helicopter (not on a
+      car roof, not inside a teammate), and cannot walk off while they hold W.
+- [ ] An acid pool under the team as the finale ends hurts nobody during the
+      escape.
+- [ ] A settings or vault panel left open as the escape starts closes cleanly.
+- [ ] A friend leaves during the escape: it carries on.
+- [ ] A friend joins mid-round: they watch (`YOU JOIN AT THE NEXT BREATHER`), then
+      drop in at full health beside a lit tower at the next breather.
+- [ ] Once every tower is lit, a newcomer is told the round is too far in. One who
+      joins during the finale keeps the main menu through the escape and sees the
+      poster.
+- [ ] A friend uses LEAVE MATCH after wave 1 starts: they are not dropped back in
+      this round, and the main menu's lobby panel shows them the number of waves
+      fought, which passes 14 in overtime.
+- [ ] Two of you finish POWER ON at the same moment: one finale.
+- [ ] Eight players: everybody boards, the seventh and eighth standing in the
+      aisle.
+- [ ] Two `Red Beacon Light`s at exactly the same height at the top of the mast:
+      with DrawSites on, the red disc is still 30 or more studs from the foot the
+      opening climb starts at.
+- [ ] With `Debug.PreviewCutscene` on, two players: one presses F8 while the mast
+      is on standby, the other holds POWER ON while it plays. After the round the
+      mast is as you built it.
+- [ ] Optional: during the escape, with the Test tab's view switched to Server, run
+      `workspace:SetAttribute("FL_CampaignCutsceneAt", nil)` in the command bar.
+      Every camera comes back, and the round still ends about 31 seconds after the
+      escape began.
+
+### Before you publish
+
+- [ ] `Debug.QuickTest = false`, `Debug.DrawSites = false` and
+      `Debug.PreviewCutscene = false`.

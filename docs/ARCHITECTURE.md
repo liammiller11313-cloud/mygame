@@ -338,7 +338,8 @@ a searchlight drops onto it. At zero, survivors (upright or downed) within 14
 studs are EXTRACTED and earn `ProgressionConfig.Xp.Extraction`; everyone else
 who held out HELD THE LINE. Victory is unchanged. The result rides the
 `RoundEnded` payload as `extracted` (names) and `extraction` (whether a flare
-went up). Numbers in `GameModeConfig.Extraction`; off in Versus.
+went up). Numbers in `GameModeConfig.Extraction`; off in Versus and in Campaign,
+whose way out is its helicopter.
 
 From the flare to the bell it also publishes `Attributes.Player.InLight` on
 every survivor still in the fight (downed included), five times a second and
@@ -386,7 +387,9 @@ start rolls for one; a Blackout or Power Failure rolls for up to two. A nest
 wakes as a group, after a 0.6 s rise, on gunfire within 46 studs, a survivor
 walking into one (closer while crouching), a sleeper being hurt, the lights
 coming back on (every nest at once), or after 75 s on its own. Numbers in
-`DirectorConfig.Sleepers`; off in Versus.
+`DirectorConfig.Sleepers`; off in Versus. In Campaign no nest is laid within
+`CampaignConfig.Towers.NestClearance` (80 studs) of a lit light tower
+(`CampaignService:getLitPositions`).
 
 A sleeper is an ordinary tracked Common put to sleep with
 `InfectedService:setDormant(model, true)` (its brain paused, its head bowed by a
@@ -475,9 +478,13 @@ Client rules:
 
 # Addendum — round-based modes, matchmaking, atmosphere
 
-This supersedes the campaign/safe-room model in the sections above. **There are no
-safe rooms and no chapters.** A round is a fixed 17 minutes of holding out against
-seven escalating waves, defined in `Shared/Config/GameModeConfig.lua`.
+This supersedes the campaign/safe-room model in the sections above (the old
+chapters, not today's Campaign mode). **There are no safe rooms and no
+chapters.** A Classic round is a fixed 17 minutes of holding out against fifteen
+escalating waves, defined in `Shared/Config/GameModeConfig.lua`. A Campaign round
+has no clock: it climbs Classic's first fourteen waves and then overtime, until
+POWER ON swaps what is left for the finale's three waves, and it ends when the
+team escapes or is wiped (see `Round/CampaignService.lua` below).
 
 That changes what the Director is *for*, but not what it *does*. The wave schedule
 decides WHEN pressure happens; the Director still decides WHAT and HOW MUCH inside
@@ -488,7 +495,10 @@ inside a wave's budget instead of inventing its own pacing.
 ## New server modules
 
 ### `Round/RoundService.lua` → `"RoundService"`
-Owns the Classic round lifecycle. Replaces LevelService's campaign loop entirely.
+Owns the round lifecycle in every mode. Replaces LevelService's old chapter loop
+entirely. Versus rides its clock (VersusService), and Campaign is a handful of
+branches behind `getMode() == "Campaign"`; CampaignService (below) owns the
+objectives and tells it what to say, how hard to lean and when the finale begins.
 ```lua
 RoundService:startRound(mode: string)
 RoundService:endRound(outcome: string)          -- Enums.RoundState
@@ -510,7 +520,16 @@ RoundService.roundEnded: Signal                  -- (outcome)
 - Applies `GameModeConfig.Classic`: prep window, per-wave population and spawn-rate
   scaling handed to the Director, boss releases at wave start, breather restock and
   dead-player respawn.
-- Team wipe ends the round immediately. Surviving wave 7 is a Victory.
+- Team wipe ends the round immediately. Surviving the last wave is a Classic
+  Victory; a Campaign round is won only by its escape, when CampaignService ends
+  it.
+- `getMode(): string` names the mode the round is running. Campaign only (each
+  refuses, or answers neutrally, in any other mode): `beginCampaignFinale():
+  boolean` (POWER ON swaps the rest of the schedule for the three finale waves),
+  `refreshObjective()`, `refreshBudget()`, `isCampaignCutscene(): boolean`,
+  `getCampaignWave(): number` (the true count of waves fought; `FL_WaveIndex` is
+  the stage, capped at 14 until the finale's 13, 14 and 15) and
+  `isCampaignReturner(player): boolean`.
 - Announces via `DirectorEvent` and `Subtitle` — **`Subtitle` currently has no
   server sender at all; RoundService becomes its producer.**
 
@@ -562,13 +581,59 @@ MatchmakingService:getLobbyState(): { mode: string, countdown: number, players: 
 MatchmakingService:advertise()
 ```
 - If this server is idle, or already running the requested mode and is inside
-  `JoinInProgressUntilWave`, the player joins here.
+  `JoinInProgressUntilWave`, the player joins here. In Campaign the door is the
+  finale, not a wave: a round takes joiners until every light tower has been lit
+  (`FL_CampaignState` past `Towers`), and a joiner watches until the next breather,
+  then drops in beside a lit tower (at the map's spawn when none is lit).
+  `requestMode` refuses `"Campaign"` while
+  `CampaignConfig.Enabled` is false.
 - Otherwise query the MemoryStore sorted map for a server running that mode with
   room, and `TeleportToPlaceInstance`.
 - If none exists, this server claims the mode and starts a lobby countdown.
 - **Must degrade gracefully.** MemoryStore is unavailable in Studio and throws;
   wrap every call in `pcall` and fall back to "run it on this server". A developer
   pressing Play must always get a round, never a matchmaking error.
+
+### `Round/CampaignService.lua` → `"CampaignService"`
+The third mode's objectives: the light towers, the radio mast (the map's
+`Finale Beacon`) and the escape. RoundService drives the round; this owns the
+objectives and is asked by it.
+```lua
+CampaignService:onPrep()                                    -- RoundService's prep, in Wally's slot
+CampaignService:getClause(): string?                        -- the objective line's clause
+CampaignService:getRespawnCFrame(slot: number): CFrame?     -- breather respawns and drop-ins
+CampaignService:getPressureScale(): (number, number)        -- the dark spreading, at the budget seam
+CampaignService:onFinaleSurvived()                          -- the escape
+CampaignService:resolve(victory: boolean): CampaignVerdict? -- inside endRound: RoundEnded.campaign
+CampaignService:isCutscene(): boolean                       -- PauseService, SurvivorService:damage
+CampaignService:isActive(): boolean
+CampaignService:getState(): string        -- "" | Prep | Towers | Unlocked | Finale | Cutscene | Ended
+CampaignService:getSkyElapsed(elapsed: number, total: number): number  -- AtmosphereService
+CampaignService:refusesEvent(intensity: number): boolean    -- RandomEventDirector
+CampaignService:getLitPositions(): { Vector3 }              -- SleeperService
+CampaignService:canPowerOn(target: Instance): boolean       -- SurvivorService, the POWER ON hold
+CampaignService:getPowerSeconds(): number
+CampaignService:onPowerOn(player: Player, target: Instance)
+CampaignService:getVerdict(): CampaignVerdict?              -- kept until the next Campaign prep
+CampaignService:hasEscaped(player: Player): boolean
+CampaignService.towerLit, .towerBlown, .finaleUnlocked, .powered: Signal
+```
+- Every read but `getPowerSeconds` gives its neutral answer outside a Campaign
+  round (nil, `{}`, `false`, `""`, `(1, 1)`, or the elapsed time unchanged), so
+  callers need no mode check of their own.
+- The work is in plain modules under `Round/Campaign/`, not services: `Sites`
+  (where the towers stand), `Towers` (one tower's rule and look), `Finale` (the
+  radio mast), `Landing` (where the helicopter sets down), `Cutscene` (the server
+  side of the escape), `Ladder` (the wave schedule), `ModelKit` (names, ground,
+  supplied models, and the journal that puts every borrowed map property back)
+  and `Types`. Towers are built outside the map, in `Workspace.FL_Campaign`.
+- State reaches clients as attributes (`Attributes.Game.Campaign*`,
+  `Attributes.LightTower` on each tower model, `Attributes.Player.CampaignSeat`);
+  moments as `Remotes.Event.CampaignBeat`. Its tags (`FL_CampaignProp`,
+  `FL_CampaignPower`, `FL_CampaignRedLight`, and the towers' `FL_LightTower`,
+  `FL_TowerLamp` and `FL_TowerStrobe`) are only ever set in Campaign.
+- Numbers in `Shared/Config/CampaignConfig.lua` (`Enabled` hides the whole mode);
+  the map author's contracts and the Studio checklist are in `docs/CAMPAIGN.md`.
 
 ### Infected animation
 
@@ -726,6 +791,10 @@ Interpolates `Lighting.ClockTime`, `Ambient`, `OutdoorAmbient`, `Brightness`,
 Tune it dark and cold. Keep `FogEnd` short enough to hide draw distance and long
 enough that a Tank is visible before it reaches you.
 
+In Campaign the elapsed time goes through `CampaignService:getSkyElapsed` first: a
+notch darker for every light tower that has gone out, and never lighter than
+`CampaignConfig.Finale.SkyFloor` of the arc once the radio mast is powered.
+
 ### `Combat/ProjectileService.lua` → `"ProjectileService"` — **built**
 ```lua
 ProjectileService:throw(player: Player, itemId: string?, origin: Vector3?, direction: Vector3?, power: number?)
@@ -777,6 +846,9 @@ is not warned about — it means a grey cylinder, not a throw that does not happ
 | `UI/MenuNameplate.lua` | `"MenuNameplate"` | the menu's top-right plate: chip, name, XP bar, career line, wallet |
 | `UI/ServiceRecord.lua`, `UI/Covering.lua` | *(none — helpers)* | CAREER's SERVICE RECORD view; the list of screens that draw over the round |
 | `Effects/DebrisController.lua` | `"DebrisController"` | the flying pieces of broken glass, wood, stone and metal; bullet chips off hard walls |
+| `UI/CampaignController.lua` | `"CampaignController"` | the Campaign card (the light towers, the radio mast, the CHOPPER countdown, the ring readout and the stamps) and Campaign's world effects on this screen: the red lights' pulse, the tower strobes, the kindling flicker, phone light culling and the power line |
+| `Effects/CutsceneController.lua` | `"CutsceneController"` | Campaign's escape, flown on every client from `FL_CampaignCutsceneAt`, and its preview (`CampaignConfig.Debug.PreviewCutscene`); takes the camera and gives it back by five independent exits |
+| `Effects/CutsceneTimeline.lua` | *(none — a helper)* | the escape's flight, camera and boarding: pure arithmetic on a landing-zone frame and a time |
 
 ### The pieces of a broken thing
 

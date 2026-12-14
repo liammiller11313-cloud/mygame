@@ -171,16 +171,16 @@ row has its own recording, its pitch band can go back to a natural few percent.
 |---|---|---|---|
 | **BossArrive** — **filled** | A boss's name card lands | Its own braam now (it was the gate opening, pitched far down) | A low **braam**: one deep, dark brass-and-sub hit with a short tail. Today it is a gate sample slowed to 0.55 and sounds exactly like that. Must never resemble the boss-kill sting. |
 | **TubeStrike** | Anything switching on: the wave pips, the boss bar, LIGHT on the title and in the finale, the finale's row of pips re-striking (climbing its band as it runs), the results light, the winning map | The generator panel press, pitched up | A **fluorescent tube's starter tick** — the dry electrical tick of a tube trying to catch. Under 0.1 s, no ring. |
-| **Stamp** | CLEARED, NO ONE DOWN, the results badges, LEVEL, OWNED, a boss card's ×2 | A wood impact, pitched down | A **rubber stamp** hitting paper on a desk: a soft, flat thud. |
+| **Stamp** | CLEARED, NO ONE DOWN, the results badges, LEVEL, OWNED, a boss card's ×2, and LIGHT TOWER n LIT on the Campaign card | A wood impact, pitched down | A **rubber stamp** hitting paper on a desk: a soft, flat thud. |
 | **Slam** | The results outcome word, FADING on the title, the lobby reaching zero | The kill thump, pitched far down | A **poster slammed** flat onto a wall or a table: big, flat, papery. No metal, no reverb. |
 | **CountTick** | The payout, XP and the cleared tally rolling up | The menu page turn, pitched up (and climbing as it counts) | A **soft counter tick** — a tally counter's wheel. Tiny; it is heard up to twelve times a second. |
 | **ClockTick** | The lobby clock, ten down to four | The hitmarker tick, pitched down | A **clock tick**: a wall clock's escapement, dry. |
 | **ClockTickFinal** | Three, two, one | The headshot tick, pitched down | The **same clock, heavier** — a deeper tock with more body, so the last three are felt. |
 | **LevelUp** | The LEVEL stamp on the award card | The wave-cleared sting, pitched up | A **short level-up chime**, half a second to a second. Warm and bright, never arcade or casino. |
 | **BossBarCrack** | The boss bar crossing 75 %, 50 % and 25 % | A metal impact, pitched down | A **metal crack** — a plate splitting, short. |
-| **TeammateDown** | A teammate goes down or is left hanging from a ledge (not for a pin, unless it ends in a down); at most once every 1.5 s | The objective-change cue, pitched down | **Two radio pips** — a short two-tone squelch alert. |
-| **Saved** | The SAVED stamp after a rescue: a revive, a defib, or a kill that frees a pinned teammate | The generator's solved chime, pitched down | A **warm, low chime**: relief rather than victory. |
-| **InLight** | Stepping into the extraction light | The generator's solved chime, pitched up | A bright **relay chime** — a relay closing with a clean ping, the sound of lights coming on. |
+| **TeammateDown** | A teammate goes down or is left hanging from a ledge (not for a pin, unless it ends in a down); at most once every 1.5 s. Also LIGHT TOWER n LOST on the Campaign card | The objective-change cue, pitched down | **Two radio pips** — a short two-tone squelch alert. |
+| **Saved** | The SAVED stamp after a rescue: a revive, a defib, or a kill that frees a pinned teammate; and RADIO MAST LIVE (or SIGNAL SENT) on the Campaign card | The generator's solved chime, pitched down | A **warm, low chime**: relief rather than victory. |
+| **InLight** | Stepping into the extraction light, or into a light tower's ring in Campaign | The generator's solved chime, pitched up | A bright **relay chime** — a relay closing with a clean ping, the sound of lights coming on. |
 | **PullChain** | Releasing PLAY on the title screen | The generator panel press, pitched down | A **pull-chain clack** — the chain on a bare bulb's switch. |
 
 Creator Store terms that tend to find these: `fluorescent flicker`, `light
@@ -195,9 +195,12 @@ Campaign, the third mode, has its own cues in `AudioConfig.Campaign`: the light
 towers, the radio mast and the helicopter. Every one of them **borrows a sample
 the bank already has** — the puzzle generator's start-up and hum, the loot-room
 gate, a metal and a glass impact — pitched away from the cue each one borrows
-from, so they all play and none of them is right. `RotorLoop` already plays in the escape
-cutscene (and in its preview); the other seven play once the light towers and
-the radio mast are in.
+from, so they all play and none of them is right. All eight are live in Campaign
+rounds (on the menu since alpha52): `TowerThreat` and `TowerBlown` only when a
+boss or a crowd goes for a lit tower, and `RotorLoop` in the escape and in the
+cutscene preview. The Campaign card also borrows four cues from the UI motion
+pass above: `Stamp`, `TeammateDown`, `Saved` and `InLight`. How a round plays:
+`docs/CAMPAIGN.md`.
 
 Replace the `id` in that row. The three loops (`TowerRun`, `MastHum`,
 `RotorLoop`) must **loop seamlessly**, with no fade at either end; the rest are
