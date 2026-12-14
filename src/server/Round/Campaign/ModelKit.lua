@@ -33,6 +33,9 @@
 	    any model it sits inside up to the live map, as LevelService's
 	    blockedSurface asks. The top of a wall is the best-looking floor in any
 	    map, and a light tower standing on one is a tower nobody can reach.
+	A caller that sees past a whole model can still name what inside it is a
+	floor (`keep`): the landing search sees past the Finale Beacon, all but
+	the Helicopter Pads a map's author built into the mast's model.
 
 	── SUPPLIED MODELS ─────────────────────────────────────────────────────────
 	`resolve` asks PlaceholderFactory for ReplicatedStorage (then ServerStorage)
@@ -388,8 +391,24 @@ end
      below it, and the part that is the floor. Nil when there is none, or when
      what is there is a surface nothing may stand on (see the header). `exclude`
      is anything else the ray should see past; the caller's list is not
-     changed. ]]
-function ModelKit.groundBelow(position: Vector3, exclude: { Instance }, drop: number): (Vector3?, BasePart?)
+     changed.
+
+     `keep` is what inside `exclude` is a floor all the same: the Helicopter
+     Pads inside a Finale Beacon, which the landing search otherwise sees
+     straight through with the rest of the mast (Landing.gather lists them
+     once a search). A second ray, along the same line, sees only those, by
+     the same CanCollide rule, and whichever of the two meets something first
+     is the floor. So a kept pad is stood on wherever it is the first thing a
+     body coming down would land on, under anything else that is not seen
+     past, and everything else in `exclude` (the mast's hut, legs and plinth)
+     stays seen past. The NeverStandOn rule then asks of whichever won. Nil or
+     empty: the one ray, as ever. ]]
+function ModelKit.groundBelow(
+	position: Vector3,
+	exclude: { Instance },
+	drop: number,
+	keep: { Instance }?
+): (Vector3?, BasePart?)
 	local ignore = table.clone(exclude or {})
 	local world = Workspace:FindFirstChild(MODELS.WorldFolder)
 	if world then
@@ -409,7 +428,17 @@ function ModelKit.groundBelow(position: Vector3, exclude: { Instance }, drop: nu
 	local params = RaycastUtil.excluding(ignore)
 	params.RespectCanCollide = true
 	local reach = GROUND_RISE + math.max(tonumber(drop) or 0, 0)
-	local result = Workspace:Raycast(position + Vector3.yAxis * GROUND_RISE, Vector3.yAxis * -reach, params)
+	local origin = position + Vector3.yAxis * GROUND_RISE
+	local direction = Vector3.yAxis * -reach
+	local result = Workspace:Raycast(origin, direction, params)
+	if keep and #keep > 0 then
+		local among = RaycastUtil.including(keep)
+		among.RespectCanCollide = true
+		local kept = Workspace:Raycast(origin, direction, among)
+		if kept and (not result or kept.Distance < result.Distance) then
+			result = kept
+		end
+	end
 	if not result or blockedSurface(result.Instance) then
 		return nil, nil
 	end

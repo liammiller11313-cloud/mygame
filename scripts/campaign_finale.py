@@ -41,10 +41,14 @@ hold and PromptController's prompt are each behind the FL_CampaignPower tag,
 held here as text with the condition in front of them, and only Campaign's own
 modules ever put that tag on anything, so Classic and Versus never see either.
 Landing keeps only the Helicopter Pads within SearchRadius of the finale site
-(a passing pad wins outright), and the fallback switch box always stands on a
-floor with nothing solid in it, never in the air. And the lens rule Finale
-lights the mast by is the cutscene preview's (the same INVISIBLE, the same
-Neon-or-Glass test), as section 16.4 asks.
+(a passing pad wins outright), stands on only those of them inside the Finale
+Beacon where it sees past the mast, and explains a hover in the Output by
+pick's own four tests (failedTests, each of pick's conditions negated); the
+radio mast is found in ModelKit.findFirst's order over a Part, or a Model or
+a Folder with a part in it (findBeacon); and the fallback switch box always
+stands on a floor with nothing solid in it, never in the air. And the lens
+rule Finale lights the mast by is the cutscene preview's (the same INVISIBLE,
+the same Neon-or-Glass test), as section 16.4 asks.
 
 And the escape's (sections 16.6, 16.7 and 18.3): the radio mast's top light is
 one rule, ranksAbove, with the same body on the server (Campaign/Cutscene) and
@@ -996,12 +1000,15 @@ def name_checks():
         "ModelKit.findAll(beacon, MODELS.RedBeaconLight)" in finale,
         "Finale.lua no longer finds the Red Beacon Lights with ModelKit.findAll, the rule ported here",
     )
+    tight_finale = tight(finale)
     check(
-        "ModelKit.findFirst(root, MODELS.FinaleBeacon)" in finale
+        "local beacon, empty = nil, nil if root then beacon, empty = findBeacon(root) end" in tight_finale
         and "ModelKit.childNamed(beacon, MODELS.PowerSwitch)" in finale,
-        "Finale.lua no longer finds the Finale Beacon (findFirst, live map) and its Power Switch (childNamed, "
+        "Finale.lua no longer finds the Finale Beacon (findBeacon, live map) and its Power Switch (childNamed, "
         "inside it) the section 16.3 way",
     )
+    for snippet, what in BEACON_GUARDS:
+        check(snippet in tight_finale, f"Finale: {what}")
     # Crossroads' puzzle finds "Beacon <n>" by folded name: nothing Finale puts up may answer to it.
     named = set(re.findall(r'\bprop\(\s*"([^"]+)"', finale))
     named |= set(re.findall(r'\.Name = "([^"]+)"', finale))
@@ -1055,8 +1062,55 @@ LANDING_GUARDS = (
         "wins outright when it passes, so one across the map would take the landing zone",
     ),
     (
-        'for _, pad in pads do local centre = centreOf(pad) if centre then add(centre.X, centre.Z, "Pad") end end',
+        "for _, pad in pads do local centre = centreOf(pad) if centre then table.insert(tried, {pad = pad, "
+        'candidate = add(centre.X, centre.Z, "Pad")}) end end',
         "Landing.gather's Pad candidates no longer come from the pads kept within SearchRadius",
+    ),
+    # Where the ground test sees past the Finale Beacon, only the pads kept above that are inside it are
+    # ground: never the mast's hut, legs or plinth, and never a pad the search does not measure.
+    (
+        "local keep: {Instance} = {} if beacon then for _, pad in pads do if pad:IsDescendantOf(beacon) then "
+        "table.insert(keep, pad) end end end",
+        "Landing.gather no longer stands only on the kept Helicopter Pads that are inside the Finale Beacon "
+        "where it sees past the mast: the mast's own parts could be landed on, or a pad in it never stood on",
+    ),
+    (
+        "local ground = ModelKit.groundBelow(start, through, FLOOR_FROM - 3 + LANDING.FloorBand + 1, keep)",
+        "Landing's groundAt no longer sees past the Finale Beacon but for the pads inside it (ModelKit.groundBelow's "
+        "keep)",
+    ),
+)
+# report explains a hover by pick's own tests: failedTests is each of pick's four conditions, negated,
+# so the Output never blames a test pick does not apply, nor misses one it does.
+PICK_TESTS = (
+    "math.abs(position.Y - input.siteGround) <= LANDING.FloorBand",
+    "flatDistance(position, foot) >= CUTSCENE.LandingFromMast",
+    "candidate.skyClear",
+    "candidate.maxStep <= LANDING.MaxStep",
+)
+# The radio mast: ModelKit's name rule (fold, ported above) in findFirst's order, the exact name anywhere
+# first, over what the cutscene preview's findFinaleBeacon takes, a Part or a Model or a Folder, and only
+# one with a part in it (an empty one's box is a point, an empty Folder's the world's origin).
+BEACON_GUARDS = (
+    (
+        "local function findBeacon(root: Instance): (Instance?, Instance?) local wanted = "
+        "ModelKit.fold(MODELS.FinaleBeacon) local descendants = root:GetDescendants() local empty: Instance? = nil "
+        "for pass = 1, 2 do for _, instance in descendants do local named = if pass == 1 then instance.Name == "
+        "MODELS.FinaleBeacon else ModelKit.fold(instance.Name) == wanted if named and mastShaped(instance) then "
+        "return instance, nil",
+        "findBeacon no longer finds the radio mast in ModelKit.findFirst's order (the exact name anywhere first, "
+        "then ModelKit.fold's) over what mastShaped takes",
+    ),
+    (
+        'local function mastShaped(instance: Instance): boolean if instance:IsA("BasePart") then return true end '
+        'return (instance:IsA("Model") or instance:IsA("Folder")) and '
+        'instance:FindFirstChildWhichIsA("BasePart", true) ~= nil end',
+        "mastShaped no longer takes a Part, or a Model or a Folder with a part in it, for the radio mast: a Folder "
+        "the cutscene preview climbs would be skipped by the round, or an empty one taken, its box a point",
+    ),
+    (
+        "if ModelKit.fold(instance.Name) == wanted and mastShaped(instance) then",
+        "countBeacons no longer counts what findBeacon takes, so a second radio mast could pass without a warning",
     ),
 )
 # placeSwitch's last resort: the box stands on a floor with nothing solid in it, never SwitchUp over the
@@ -1140,6 +1194,27 @@ ESCAPE_SCREEN_GUARDS = (
         "(FL_CampaignState Finale, which lands before the server's lens writes, or FL_CampaignPowered) during a "
         "preview: its next write would be taken for the server's value and put back over the authored look "
         "after the round",
+    ),
+    # The radio mast is one rule on the server and every screen: these are the screen's half of
+    # BEACON_GUARDS (Finale's findBeacon and mastShaped), so the preview climbs the mast a round
+    # powers, and structureOf takes the one the server lit.
+    (
+        "local function findFinaleBeacon(): Instance? local camera = Workspace.CurrentCamera local function "
+        "usable(instance: Instance): boolean if camera ~= nil and instance:IsDescendantOf(camera) then return "
+        'false end if instance:IsA("BasePart") then return true end return (instance:IsA("Model") or '
+        'instance:IsA("Folder")) and instance:FindFirstChildWhichIsA("BasePart", true) ~= nil end',
+        "findFinaleBeacon no longer takes for the radio mast what Campaign/Finale's mastShaped takes (a Part, or a "
+        "Model or a Folder with a part in it), never anything under the camera: the preview could climb an empty "
+        "one the round passes over, or skip a Folder mast the round powers",
+    ),
+    (
+        "if name == MODELS.FinaleBeacon then if usable(descendant) then return descendant end elseif not loose "
+        "and #name >= shortest and MapConfig.folderMatches(name, MODELS.FinaleBeacon) and usable(descendant) then "
+        "loose = descendant end end return loose end",
+        "findFinaleBeacon no longer falls back from the exact name to the round's name rule (MapConfig."
+        "folderMatches, ModelKit.fold's: case, spaces, punctuation and one trailing \"s\", digits kept), the exact "
+        "name winning outright: the preview would miss a \"Finale Beacons\" the round powers, or take a different "
+        "mast from it",
     ),
 )
 # The round-start preview never starts by itself in Campaign, which flies the real
@@ -1397,6 +1472,31 @@ def guard_checks():
         landing.count("padsIn(") == 2,
         "Landing reads padsIn() somewhere besides its definition and gather's SearchRadius filter",
     )
+    landing_source = read(*LANDING_PATH)
+    pick_body = body_of(landing_source, "function Landing.pick(")
+    failed_body = body_of(landing_source, "local function failedTests(")
+    if check(
+        pick_body is not None and failed_body is not None,
+        "Landing.lua has no `function Landing.pick(` or no `local function failedTests(`, which report's "
+        "reasons for a hover are held to",
+    ):
+        picked, failed = tight(pick_body + "\nend"), tight(failed_body + "\nend")
+        for test in PICK_TESTS:
+            negated = f"if not ({test}) then" if " " in test else f"if not {test} then"
+            check(
+                test in picked,
+                f"Landing.pick no longer tests `{test}`: report's failedTests explains a hover by it, so change "
+                f"failedTests, and PICK_TESTS here, with pick",
+            )
+            check(
+                negated in failed,
+                f"failedTests no longer has `{negated}`, pick's own test negated: the Output would explain a "
+                f"hover by a test pick does not apply",
+            )
+        check(
+            failed.count("table.insert(failed,") == len(PICK_TESTS),
+            "failedTests gives a reason besides pick's four tests",
+        )
     finale = tight(read(*FINALE_PATH))
     for snippet, what in SWITCH_GUARDS:
         check(snippet in finale, f"Finale: {what}")

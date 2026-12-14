@@ -64,12 +64,31 @@
 	── WHAT THE RAYS SEE ───────────────────────────────────────────────────────
 	The ground (ModelKit.groundBelow) is what a body could stand on: it sees
 	past Workspace.FL_Campaign, every character, the horde, the gore and the
-	Finale Beacon, whose hut roof is never a landing zone. The sky and the
-	hover's obstacle rays see everything a helicopter would hit, the light
-	towers and the mast's hut and legs included, and see past what it would
-	not: characters, the horde, the gore, the props and markers Campaign put
-	up, the pads and drop markers themselves, and the mast's guy wires and
-	invisible parts (the cutscene's own seenThrough rule).
+	Finale Beacon, whose hut roof is never a landing zone, all but any
+	Helicopter Pad inside it. A map's author may build the mast, its hut and
+	its helipad as one model, and a pad in there is ground like a pad
+	anywhere else (groundBelow's `keep`: the pads gather kept that are inside
+	the beacon, listed once a search), while the hut, the legs and the plinth
+	round it stay seen past. That is the landing places' own ground only: the
+	site's ground and the mast's foot still see past the whole beacon, as
+	every client's foot does. The sky and the hover's obstacle rays see
+	everything a helicopter would hit, the light towers and the mast's hut
+	and legs included, and see past what it would not: characters, the horde,
+	the gore, the props and markers Campaign put up, the pads and drop
+	markers themselves, and the mast's guy wires and invisible parts (the
+	cutscene's own seenThrough rule).
+
+	── WHAT IT TELLS THE MAP'S AUTHOR ──────────────────────────────────────────
+	Nothing on screen shows where the helicopter sets down before the escape,
+	so report, once the finale's landing is chosen (Finale's chooseLanding,
+	the kept one only), says it in the Output, once a map each: that the
+	helicopter will hover, how many of the places tried failed which of
+	pick's tests (the two that failed most) and what to build instead; and
+	each Helicopter Pad within SearchRadius that is passed over for a test
+	it failed, by name, with what was measured there. failedTests is pick's
+	four tests, each negated as pick writes it, and scripts/campaign_finale.py
+	holds the two to the same four conditions: change a rule in pick and
+	change it there too. Nothing report does changes the landing.
 
 	A plain module its owner requires, not a registered service. Nothing runs
 	at require time.
@@ -120,6 +139,14 @@ export type Candidate = {
 	skyClear: boolean, -- all five sky rays clear
 	maxStep: number, -- the largest height difference from the centre at the four points (math.huge: no ground)
 	obstacleTop: number, -- the highest thing within 20 studs (measured where it can matter, else the ground)
+	skyHit: Instance?, -- the first thing a sky ray met (nil when skyClear), for report
+	skyAt: Vector3?, -- where that ray met it, for report
+}
+
+-- A Helicopter Pad gather measured, for report.
+export type PadTried = {
+	pad: Instance, -- a Helicopter Pad within SearchRadius of the site
+	candidate: Candidate?, -- what was measured at its middle; nil where it has no ground
 }
 
 export type LandingInput = {
@@ -127,6 +154,8 @@ export type LandingInput = {
 	siteGround: number,
 	foot: Vector3, -- the mast's foot: the ground straight below the highest tagged red light
 	candidates: { Candidate },
+	pads: { PadTried }?, -- every pad gather measured, for report; pick never reads it
+	tried: number?, -- how many places gather measured, ground or none, for report; pick never reads it
 }
 
 local Landing = {}
@@ -412,38 +441,49 @@ local function seenThrough(part: BasePart): boolean
 end
 
 --[[ The ground at (x, z): from FLOOR_FROM over the site's ground down to
-     FloorBand under it, through the Finale Beacon. Nil where there is none,
-     or it is a surface nothing may stand on. ]]
-local function groundAt(x: number, z: number, siteGround: number, beacon: Instance?): Vector3?
+     FloorBand under it, seeing past `through` (the Finale Beacon) but for
+     `keep` (the Helicopter Pads inside it), both made once a search. Nil
+     where there is none, or it is a surface nothing may stand on. ]]
+local function groundAt(
+	x: number,
+	z: number,
+	siteGround: number,
+	through: { Instance },
+	keep: { Instance }
+): Vector3?
 	local start = Vector3.new(x, siteGround + FLOOR_FROM - 3, z)
-	local ground =
-		ModelKit.groundBelow(start, if beacon then { beacon } else {}, FLOOR_FROM - 3 + LANDING.FloorBand + 1)
+	local ground = ModelKit.groundBelow(start, through, FLOOR_FROM - 3 + LANDING.FloorBand + 1, keep)
 	return ground
 end
 
 --[[ Builds a candidate at (x, z): the ground under it and the four points
-     round it, the sky over all five, and (only where it can matter, a place
-     that fails the sky or the flatness, which pick may hover over) the
-     highest thing within 20 studs (OBSTACLE_RINGS). Nil where there is no ground. ]]
+     round it, the sky over all five (and the first thing a sky ray met, and
+     where, for report), and (only where it can matter, a place that fails
+     the sky or the flatness, which pick may hover over) the highest thing
+     within 20 studs (OBSTACLE_RINGS). Nil where there is no ground. ]]
 local function measure(
 	x: number,
 	z: number,
 	source: string,
 	input: LandingInput,
-	beacon: Instance?,
+	through: { Instance },
+	keep: { Instance },
 	skyParams: RaycastParams
 ): Candidate?
 	local siteGround = input.siteGround
-	local centre = groundAt(x, z, siteGround, beacon)
+	local centre = groundAt(x, z, siteGround, through, keep)
 	if not centre then
 		return nil
 	end
 	local clearance = LANDING.Clearance
 	local maxStep = 0
-	local skyClear = Workspace:Raycast(centre + UP, UP * LANDING.SkyCheck, skyParams) == nil
+	local over = Workspace:Raycast(centre + UP, UP * LANDING.SkyCheck, skyParams)
+	local skyClear = over == nil
+	local skyHit = if over then over.Instance else nil
+	local skyAt = if over then over.Position else nil
 	for _, offset in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
 		local point = centre + offset * clearance
-		local ground = groundAt(point.X, point.Z, siteGround, beacon)
+		local ground = groundAt(point.X, point.Z, siteGround, through, keep)
 		if ground then
 			maxStep = math.max(maxStep, math.abs(ground.Y - centre.Y))
 		else
@@ -451,7 +491,10 @@ local function measure(
 		end
 		if skyClear then
 			local from = if ground then ground + UP else Vector3.new(point.X, centre.Y + 1, point.Z)
-			skyClear = Workspace:Raycast(from, UP * LANDING.SkyCheck, skyParams) == nil
+			over = Workspace:Raycast(from, UP * LANDING.SkyCheck, skyParams)
+			skyClear = over == nil
+			skyHit = if over then over.Instance else nil
+			skyAt = if over then over.Position else nil
 		end
 	end
 	-- Only a place that fails can be hovered over, so only there is it worth the rays.
@@ -484,6 +527,8 @@ local function measure(
 		skyClear = skyClear,
 		maxStep = maxStep,
 		obstacleTop = obstacleTop,
+		skyHit = skyHit,
+		skyAt = skyAt,
 	}
 end
 
@@ -493,8 +538,10 @@ function Landing.gather(ctx: Ctx, site: Vector3): LandingInput
 	local finale = ctx and ctx.finale
 	local beacon = finale and finale.beacon
 	local root = ctx and ctx.root
+	-- What every ground test sees past, made once a search (see the header).
+	local through = if beacon then { beacon } else {}
 
-	local siteGroundPoint = ModelKit.groundBelow(site, if beacon then { beacon } else {}, LANDING.FloorBand)
+	local siteGroundPoint = ModelKit.groundBelow(site, through, LANDING.FloorBand)
 	local siteGround = if siteGroundPoint then siteGroundPoint.Y else site.Y
 	local foot = Landing.mastFoot(beacon)
 	if not foot then
@@ -504,7 +551,9 @@ function Landing.gather(ctx: Ctx, site: Vector3): LandingInput
 		)
 		foot = Vector3.new(site.X, siteGround, site.Z)
 	end
-	local input: LandingInput = { site = site, siteGround = siteGround, foot = foot, candidates = {} }
+	local tried: { PadTried } = {}
+	local input: LandingInput =
+		{ site = site, siteGround = siteGround, foot = foot, candidates = {}, pads = tried, tried = 0 }
 
 	--[[ A pad wins outright when it passes, so it has to be one the team can
 	     run to: further out than SearchRadius from the site, the flight and the
@@ -524,6 +573,18 @@ function Landing.gather(ctx: Ctx, site: Vector3): LandingInput
 					LANDING.SearchRadius
 				)
 			)
+		end
+	end
+	--[[ The pads among those that are inside the Finale Beacon: ground all
+	     the same, where the rest of the mast is seen past (see the header).
+	     Listed once here, so a ground test costs one short ray more, and only
+	     on a map whose mast holds a pad. ]]
+	local keep: { Instance } = {}
+	if beacon then
+		for _, pad in pads do
+			if pad:IsDescendantOf(beacon) then
+				table.insert(keep, pad)
+			end
 		end
 	end
 	local drops = {}
@@ -564,17 +625,21 @@ function Landing.gather(ctx: Ctx, site: Vector3): LandingInput
 	end
 	local skyParams = RaycastUtil.excluding(ignore)
 
-	local function add(x: number, z: number, source: string)
-		local candidate = measure(x, z, source, input, beacon, skyParams)
+	local places = 0
+	local function add(x: number, z: number, source: string): Candidate?
+		places += 1
+		local candidate = measure(x, z, source, input, through, keep, skyParams)
 		if candidate then
 			table.insert(input.candidates, candidate)
 		end
+		return candidate
 	end
 
+	-- Each pad with what was measured at its middle (nil: no ground there), for report.
 	for _, pad in pads do
 		local centre = centreOf(pad)
 		if centre then
-			add(centre.X, centre.Z, "Pad")
+			table.insert(tried, { pad = pad, candidate = add(centre.X, centre.Z, "Pad") })
 		end
 	end
 	for _, drop in drops do
@@ -591,7 +656,321 @@ function Landing.gather(ctx: Ctx, site: Vector3): LandingInput
 			add(site.X + direction.X * radius, site.Z + direction.Z * radius, "Ring")
 		end
 	end
+	input.tried = places
 	return input
+end
+
+-- ── what it tells the map's author (impure: the Output) ─────────────────────
+
+--[[ PURE. Which of pick's four tests `candidate` fails, in pick's order:
+     "band" (its ground more than FloorBand above or below the site's),
+     "mast" (nearer than LandingFromMast to the mast's foot, measured flat),
+     "sky" (a sky ray met something) and "level" (the ground at the four
+     points more than MaxStep off its middle's, or missing). Each is pick's
+     own condition, negated, and scripts/campaign_finale.py holds the two to
+     the same four: change a rule in pick and change it here too. Empty: it
+     passes every test. ]]
+local function failedTests(input: LandingInput, candidate: Candidate): { string }
+	local failed = {}
+	local position, foot = candidate.position, input.foot
+	if not (math.abs(position.Y - input.siteGround) <= LANDING.FloorBand) then
+		table.insert(failed, "band")
+	end
+	if not (flatDistance(position, foot) >= CUTSCENE.LandingFromMast) then
+		table.insert(failed, "mast")
+	end
+	if not candidate.skyClear then
+		table.insert(failed, "sky")
+	end
+	if not (candidate.maxStep <= LANDING.MaxStep) then
+		table.insert(failed, "level")
+	end
+	return failed
+end
+
+--[[ How report breaks a tie between two reasons that failed as many places:
+     the one a map's author can most often fix by moving or clearing
+     something first. "ground" is a place with no floor at all. ]]
+local REASON_RANK = table.freeze({ sky = 1, level = 2, band = 3, mast = 4, ground = 5 })
+
+--[[ A measurement to a tenth of a stud, rounded away from the limit it broke
+     (`up` for one over its limit, down for one under it), so it never reads
+     as the limit itself. ]]
+local function studs(value: number, up: boolean): string
+	local tenths = value * 10
+	return string.format("%.1f", (if up then math.ceil(tenths) else math.floor(tenths)) / 10)
+end
+
+--[[ What the finale is fought round, in a map builder's words: the radio
+     mast; with no Finale Beacon, the light tower that sends the signal; with
+     no tower either, the signal pole Campaign puts up at the start. ]]
+local function placeName(ctx: Ctx): string
+	local finale = ctx and ctx.finale
+	if finale and finale.beacon then
+		return "the radio mast"
+	elseif finale and (tonumber(finale.signalTower) or 0) > 0 then
+		return "the light tower that sends the signal"
+	end
+	return "the signal pole at the start"
+end
+
+--[[ One test a pad failed, in a map builder's words: what was measured
+     there, the limit, and what to do. `place` is placeName's. `advise` puts
+     the Finale Beacon's look-through on the end, for a pad inside it (report
+     says which of its reasons carries that): the four points round such a
+     pad find the ground through the mast's own parts, so a pad on a deck,
+     a platform or a roof of the mast reads as standing over a drop (the
+     level test) and, where the deck stands clear of the ground, as having
+     that deck over the points (the sky test), unless the pad itself reaches
+     them. ]]
+local function padWhy(
+	key: string,
+	input: LandingInput,
+	candidate: Candidate,
+	place: string,
+	advise: boolean
+): string
+	local position = candidate.position
+	local why
+	if key == "band" then
+		local rise = position.Y - input.siteGround
+		why = string.format(
+			"the ground there is %s studs %s the foot of %s, and may be at most %d above or below it "
+				.. "(keep it about level with the foot, not up on a roof or down in a dip)",
+			studs(math.abs(rise), true),
+			if rise > 0 then "above" else "below",
+			place,
+			LANDING.FloorBand
+		)
+	elseif key == "mast" then
+		why = string.format(
+			"its middle is %s studs from the foot of %s, and must be at least %d (move it further out)",
+			studs(flatDistance(position, input.foot), false),
+			place,
+			CUTSCENE.LandingFromMast
+		)
+	elseif key == "sky" then
+		local what = candidate.skyHit
+		why = string.format(
+			"something stands over it%s, and nothing may, for %d studs straight up from its middle and from "
+				.. "four points %d studs out to each side (move it into the open, clear of roofs, trees, wires "
+				.. "and the mast)",
+			if what then " (" .. what:GetFullName() .. ")" else "",
+			LANDING.SkyCheck,
+			LANDING.Clearance
+		)
+	elseif candidate.maxStep == math.huge then
+		why = string.format(
+			"one of the four points %d studs out from its middle has no floor under it (an edge, a drop, or "
+				.. "a part named Roof, Wall or Ceiling)",
+			LANDING.Clearance
+		)
+	else
+		why = string.format(
+			"the ground %d studs out from its middle is up to %s studs higher or lower than its middle, and "
+				.. "may be at most %d (give it level ground %d studs all round)",
+			LANDING.Clearance,
+			studs(candidate.maxStep, true),
+			LANDING.MaxStep,
+			LANDING.Clearance
+		)
+	end
+	if advise then
+		why ..= string.format(
+			"; the landing search looks through the %s's own parts round a pad inside it, as if they were "
+				.. "not there, so on a deck, a platform or a roof that is part of the mast, make the pad itself "
+				.. "wider than %d studs, or move what it stands on out of the %s",
+			MODELS.FinaleBeacon,
+			LANDING.Clearance * 2,
+			MODELS.FinaleBeacon
+		)
+	end
+	return why
+end
+
+-- How many of the places tried failed one reason, in a map builder's words.
+local function tallyWhy(key: string, count: number, place: string): string
+	local have = if count == 1 then "has" else "have"
+	local are = if count == 1 then "is" else "are"
+	if key == "sky" then
+		return string.format(
+			"%d %s something overhead (the sky must be clear %d studs up, %d studs all round)",
+			count,
+			have,
+			LANDING.SkyCheck,
+			LANDING.Clearance
+		)
+	elseif key == "level" then
+		return string.format(
+			"%d %s on ground that is not level (it rises or falls more than %d studs, or ends, within %d studs)",
+			count,
+			are,
+			LANDING.MaxStep,
+			LANDING.Clearance
+		)
+	elseif key == "band" then
+		return string.format(
+			"%d %s more than %d studs above or below the foot of %s",
+			count,
+			are,
+			LANDING.FloorBand,
+			place
+		)
+	elseif key == "mast" then
+		return string.format(
+			"%d %s closer than %d studs to the foot of %s",
+			count,
+			are,
+			CUTSCENE.LandingFromMast,
+			place
+		)
+	end
+	return string.format(
+		"%d %s no floor under %s to land on (nothing with CanCollide on, or a part named Roof, Wall or Ceiling)",
+		count,
+		have,
+		if count == 1 then "it" else "them"
+	)
+end
+
+--[[ Impure: the lines in the Output the header promises, once a map each,
+     for `landing`, what pick made of `input` (gather's):
+       * each Helicopter Pad within SearchRadius that it does not land on
+         and that fails one of pick's tests, or has no ground under its
+         middle, by name, with every test it failed and what was measured
+         there. A pad that passes but loses to one nearer the foot says
+         nothing: it failed none;
+       * a hover: how many of the places tried failed which test, the two
+         that failed most, and what to build instead. ]]
+function Landing.report(ctx: Ctx, input: LandingInput, landing: Landing)
+	if typeof(input) ~= "table" or typeof(landing) ~= "table" then
+		return
+	end
+	local root = ctx and ctx.root
+	local map = if root then root.Name else "the map"
+	local beacon = ctx and ctx.finale and ctx.finale.beacon
+	local place = placeName(ctx)
+	local hovering = landing.source == "Hover"
+	local pads = input.pads or {}
+
+	local used: Instance? = nil
+	for _, each in pads do
+		local candidate = each.candidate
+		if landing.source == "Pad" and candidate and candidate.position == landing.position then
+			used = each.pad
+			break
+		end
+	end
+	local instead = if hovering
+		then "hovers instead"
+		elseif used then string.format("lands on %s instead", used:GetFullName())
+		else "sets down where the game found room itself"
+
+	-- Every pad but the one it lands on.
+	for _, each in pads do
+		local why = {}
+		local candidate = each.candidate
+		if each.pad ~= used and not candidate then
+			table.insert(
+				why,
+				string.format(
+					"there is no floor under its middle the helicopter may land on (nothing with CanCollide on "
+						.. "between %d studs above and %d studs below the foot of %s, or only a part named Roof, "
+						.. "Wall or Ceiling, or one inside a model of that name)",
+					FLOOR_FROM,
+					LANDING.FloorBand,
+					place
+				)
+			)
+		elseif each.pad ~= used and candidate then
+			local failed = failedTests(input, candidate)
+			--[[ The look-through (padWhy's `advise`), once, for a pad inside
+			     the Finale Beacon: on the level reason when it failed that,
+			     else on a sky reason whose first hit is part of the mast lower
+			     than the pad's own middle, so under it rather than over it. A
+			     deck on legs under MaxStep high passes the level test and
+			     fails only the sky (the four points' rays start on the ground
+			     under it and meet it), the deck itself named as standing over
+			     the pad, which without this would read as nonsense. A part of
+			     the mast that is over the pad is just that, and gets nothing. ]]
+			local advise: string? = nil
+			if beacon and each.pad:IsDescendantOf(beacon) then
+				local hit, at = candidate.skyHit, candidate.skyAt
+				if table.find(failed, "level") then
+					advise = "level"
+				elseif
+					table.find(failed, "sky")
+					and hit
+					and at
+					and hit:IsDescendantOf(beacon)
+					and at.Y < candidate.position.Y
+				then
+					advise = "sky"
+				end
+			end
+			for _, key in failed do
+				table.insert(why, padWhy(key, input, candidate, place, key == advise))
+			end
+		end
+		if #why > 0 then
+			warnOnce(
+				"pad:" .. each.pad:GetFullName(),
+				string.format(
+					"%s is passed over: %s. The helicopter %s",
+					each.pad:GetFullName(),
+					table.concat(why, "; and "),
+					instead
+				)
+			)
+		end
+	end
+
+	if not hovering then
+		return
+	end
+	local counts = { sky = 0, level = 0, band = 0, mast = 0, ground = 0 }
+	for _, candidate in input.candidates do
+		for _, key in failedTests(input, candidate) do
+			counts[key] += 1
+		end
+	end
+	local tried = math.max(tonumber(input.tried) or 0, #input.candidates)
+	counts.ground = tried - #input.candidates
+	local order = { "sky", "level", "band", "mast", "ground" }
+	table.sort(order, function(a: string, b: string): boolean
+		if counts[a] ~= counts[b] then
+			return counts[a] > counts[b]
+		end
+		return REASON_RANK[a] < REASON_RANK[b]
+	end)
+	local said = {}
+	for _, key in order do
+		if counts[key] > 0 and #said < 2 then
+			table.insert(said, tallyWhy(key, counts[key], place))
+		end
+	end
+	if #said == 0 then
+		table.insert(said, "none passes every test")
+	end
+	warnOnce(
+		"hover:" .. map,
+		string.format(
+			"the helicopter finds nowhere to land near %s in %s, so it will hover %d studs up and the team "
+				.. "climbs in from the air. Of the %d places it tried, %s. Put a %s on a flat, open spot %d to "
+				.. "%d studs from %s, about level with its foot: a level circle %d studs across with nothing "
+				.. "overhead",
+			place,
+			map,
+			math.floor(landing.hover + 0.5),
+			tried,
+			table.concat(said, ", and "),
+			MODELS.HelicopterPad,
+			CUTSCENE.LandingFromMast,
+			LANDING.SearchRadius,
+			place,
+			LANDING.Clearance * 2
+		)
+	)
 end
 
 return Landing

@@ -18,14 +18,39 @@
 
 	── WHERE IT LOOKS ──────────────────────────────────────────────────────────
 	In the live map only (ctx.root), by ModelKit's forgiving names:
-	  * the Finale Beacon: ModelKit.findFirst, the exact name first; two or
-	    more is a warning and the first is used. A lone Part is its own model;
+	  * the Finale Beacon: findBeacon, in ModelKit.findFirst's order (the
+	    exact name anywhere first, then a forgiving one) over a Model, a lone
+	    Part (its own model) or a Folder of parts, the three the cutscene
+	    preview's findFinaleBeacon takes. One with no part in it is passed
+	    over, and named in the Output when nothing else is found; two or more
+	    is a warning and the first is used;
 	  * its Red Beacon Lights: ModelKit.findAll inside it ("Red Beacon Light",
 	    "Red Beacon Lights", "Red Beacon Light 3", outermost only). None: a
 	    ProceduralRedSize ball ProceduralRedLift over its bounding box;
-	  * its Power Switch: ModelKit.childNamed inside it. None: a hazard-striped
-	    switch box at the mast's foot, on the side the team comes from;
-	  * the Helicopter Pad: Landing.gather, at unlock.
+	  * its Power Switch: ModelKit.childNamed inside it. None, or a Model with
+	    no part in it to aim at: a hazard-striped switch box at the mast's
+	    foot, on the side the team comes from (the warning says which, and
+	    names a Folder of the name, which can never be the switch). One
+	    nobody standing by it could hold is kept, and the Output says why
+	    (checkSwitch);
+	  * the Helicopter Pad: Landing.gather, at unlock, which says in the
+	    Output when the helicopter will hover and which pads it passed over
+	    (Landing.report).
+
+	── A FOLDER FOR A MAST ─────────────────────────────────────────────────────
+	Nothing the server does with the beacon needs it to be a Model: its parts
+	(ModelKit.partsOf), its box (ModelKit.bounds, which for a Folder is the
+	world-aligned box round its parts, and never an empty one's: findBeacon
+	takes none without a part), the journal's anchoring and its tag, the
+	filters of every ray and box test (which take any instance and all
+	inside it), columnFoot, placeSwitch, and Landing's mastFoot (structureOf
+	asks IsDescendantOf) and ground test all read a Folder as they read a
+	Model. So do the tag's readers, DestructionService's classify and
+	PaintService's isProtected, which climb every ancestor, a Folder among
+	them; and every client's cutscene takes a Folder of the name too
+	(CutsceneController.findFinaleBeacon). A PrimaryPart or a pivot is only
+	ever asked of the switch (soundPart, checkSwitch), never of the beacon.
+
 	With no Finale Beacon at all, the last light tower sends the signal (F8):
 	the prompt on its Panel, a red ball over its crown, the copy SIGNAL. With
 	no light tower either (F9), the survivor spawn, with a switch box in front
@@ -69,6 +94,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
+local GameConfig = require(Shared.Config.GameConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
@@ -110,6 +136,27 @@ local SPAWN_SWITCH = 8
 local SIGNAL_POLE = 12
 -- F8 with no Panel: an invisible plate this big on the tower's +Z face.
 local PANEL_PLATE = Vector3.new(4, 4, 1)
+--[[ The POWER ON hold's reach, as SurvivorService measures it (its
+     INTERACT_RANGE, the same GameConfig number): from the body's root to the
+     switch's reach point (its pivotOf: a Part's middle, a Model's pivot), to
+     start the hold and to keep it going. A standing body's root is
+     STAND_HEIGHT over its floor, the default rig's stand (Cutscene's
+     STAND_HEIGHT: R15's HipHeight of 2 and half its 2-stud root, R6's 2-stud
+     legs and the same). ]]
+local INTERACT_RANGE = GameConfig.Interaction.Range
+local STAND_HEIGHT = 3
+--[[ A Model switch whose pivot is further than half the reach outside the box
+     round its parts is not on the switch: somebody standing at the switch on
+     its far side, their root a few studs from it, is that far again from the
+     pivot, and out of reach. ]]
+local PIVOT_SLACK = INTERACT_RANGE / 2
+--[[ Where checkSwitch looks for a floor somebody could reach the switch from:
+     straight under its reach point, and REACH_BEARINGS round it at each of
+     REACH_RINGS studs out (inside INTERACT_RANGE, so a root there can be in
+     reach). FLOOR_LOOK is how far down it looks for the floor it reports. ]]
+local REACH_RINGS = { 5, 10 }
+local REACH_BEARINGS = 8
+local FLOOR_LOOK = 500
 
 local UNLIT_RED = Color3.fromRGB(92, 20, 16)
 local SWITCH_BODY = Color3.fromRGB(64, 68, 72)
@@ -614,12 +661,159 @@ local function placeSwitch(beacon: Instance, foot: Vector3, approach: Vector3): 
 	return foot, false
 end
 
+--[[ Whether `instance` can be the radio mast: a lone Part, or a Model or a
+     Folder with a part in it, the three the cutscene preview's
+     findFinaleBeacon takes. A Folder is Finale's alone: ModelKit.findFirst
+     stays Models and Parts for every other name. One with no part has
+     nothing to anchor or light, and its box is a point (an empty Folder's at
+     the world's origin) that would put the finale site, the switch box and
+     the landing zone there. ]]
+local function mastShaped(instance: Instance): boolean
+	if instance:IsA("BasePart") then
+		return true
+	end
+	return (instance:IsA("Model") or instance:IsA("Folder"))
+		and instance:FindFirstChildWhichIsA("BasePart", true) ~= nil
+end
+
+--[[ The map's Finale Beacon, in ModelKit.findFirst's order: the exact name
+     anywhere first, then a forgiving one, over what mastShaped takes. The
+     second value, when none is found, is the first Model or Folder of the
+     name passed over for having no part in it, for arm to name. ]]
+local function findBeacon(root: Instance): (Instance?, Instance?)
+	local wanted = ModelKit.fold(MODELS.FinaleBeacon)
+	local descendants = root:GetDescendants()
+	local empty: Instance? = nil
+	for pass = 1, 2 do
+		for _, instance in descendants do
+			local named = if pass == 1
+				then instance.Name == MODELS.FinaleBeacon
+				else ModelKit.fold(instance.Name) == wanted
+			if named and mastShaped(instance) then
+				return instance, nil
+			elseif named and not empty and (instance:IsA("Model") or instance:IsA("Folder")) then
+				empty = instance
+			end
+		end
+	end
+	return nil, empty
+end
+
+-- The first Folder anywhere in `scope` with this name, forgivingly (ModelKit.fold).
+local function folderNamed(scope: Instance, wanted: string): Instance?
+	local folded = ModelKit.fold(wanted)
+	for _, instance in scope:GetDescendants() do
+		if instance:IsA("Folder") and ModelKit.fold(instance.Name) == folded then
+			return instance
+		end
+	end
+	return nil
+end
+
+-- A measurement over its limit, to a tenth of a stud rounded up, so it never reads as the limit itself.
+local function studsUp(value: number): string
+	return string.format("%.1f", math.ceil(value * 10) / 10)
+end
+
+--[[ Says so in the Output, once a map, when the map's own Power Switch is
+     one nobody standing by it gets to hold, since nothing on screen would:
+     the prompt shows whenever the crosshair meets the switch within
+     INTERACT_RANGE, but SurvivorService only starts the hold, and keeps it
+     going, with the body's root within INTERACT_RANGE of the switch's reach
+     point (a Part's middle, a Model's pivot).
+       * A Model whose pivot is more than PIVOT_SLACK outside the box round
+         its parts: the reach is measured from somewhere that is not the
+         switch. A Model's pivot stays put when the parts inside it are
+         moved on their own, which is how one gets left behind.
+       * A reach point no standing body gets its root within INTERACT_RANGE
+         of: no floor straight under it, or REACH_RINGS round it, puts a
+         root that close. A floor is ModelKit.groundBelow's (CanCollide parts
+         and terrain, the mast's own hut floor and plinth among them; bodies,
+         the horde and what Campaign put up aside, and here the switch
+         itself), so a switch up the mast, or over a drop, is out of reach.
+     Only the first that applies is said: with the pivot off the switch, the
+     second would measure the wrong point. Nothing changes either way: the
+     switch stays the POWER ON target. ]]
+local function checkSwitch(root: Instance, switch: Instance)
+	local point: Vector3
+	local what: string
+	if switch:IsA("BasePart") then
+		point, what = switch.Position, "its middle"
+	elseif switch:IsA("Model") then
+		point, what = switch:GetPivot().Position, "its pivot"
+		local frame, size = ModelKit.bounds(switch)
+		local offset = frame:PointToObjectSpace(point)
+		local half = size / 2
+		local onBox = Vector3.new(
+			math.clamp(offset.X, -half.X, half.X),
+			math.clamp(offset.Y, -half.Y, half.Y),
+			math.clamp(offset.Z, -half.Z, half.Z)
+		)
+		local gap = (offset - onBox).Magnitude
+		if gap > PIVOT_SLACK then
+			warnOnce(
+				"switchpivot:" .. root.Name,
+				string.format(
+					"the %s in %s is a Model whose pivot is %s studs from its parts. The hold to POWER ON is "
+						.. "measured from that pivot and only starts within %d studs of it, so somebody at the "
+						.. "switch may never get it to start: put the pivot back on the switch (right-click the "
+						.. "model > Reset Pivot, or set its PrimaryPart to one of its parts)",
+					MODELS.PowerSwitch,
+					root.Name,
+					studsUp(gap),
+					INTERACT_RANGE
+				)
+			)
+			return
+		end
+	else
+		return
+	end
+
+	local function reaches(x: number, z: number): boolean
+		local floor =
+			ModelKit.groundBelow(Vector3.new(x, point.Y, z), { switch }, INTERACT_RANGE + STAND_HEIGHT)
+		return floor ~= nil and (floor + UP * STAND_HEIGHT - point).Magnitude <= INTERACT_RANGE
+	end
+	if reaches(point.X, point.Z) then
+		return
+	end
+	for _, radius in REACH_RINGS do
+		for k = 0, REACH_BEARINGS - 1 do
+			local angle = k * 2 * math.pi / REACH_BEARINGS
+			if reaches(point.X + math.cos(angle) * radius, point.Z + math.sin(angle) * radius) then
+				return
+			end
+		end
+	end
+	local below = ModelKit.groundBelow(point, { switch }, FLOOR_LOOK)
+	warnOnce(
+		"switchreach:" .. root.Name,
+		string.format(
+			"the %s in %s is out of reach: the hold to POWER ON only starts within %d studs of %s, measured "
+				.. "from a player's waist, and nobody standing near it gets that close (%s). Put it at the hut "
+				.. "door, where somebody standing on the ground can reach it",
+			MODELS.PowerSwitch,
+			root.Name,
+			INTERACT_RANGE,
+			what,
+			if below
+				then string.format(
+					"the floor under it is %s studs below %s",
+					studsUp(point.Y - below.Y),
+					what
+				)
+				else "there is no floor under it to stand on"
+		)
+	)
+end
+
 -- How many Finale Beacons the map has, outermost only (a part of that name inside one is the same mast).
 local function countBeacons(root: Instance): number
 	local wanted = ModelKit.fold(MODELS.FinaleBeacon)
 	local count = 0
 	for _, instance in root:GetDescendants() do
-		if (instance:IsA("Model") or instance:IsA("BasePart")) and ModelKit.fold(instance.Name) == wanted then
+		if ModelKit.fold(instance.Name) == wanted and mastShaped(instance) then
 			local nested = false
 			local parent = instance.Parent
 			while parent and parent ~= root do
@@ -756,15 +950,18 @@ end
 
 --[[ The landing zone (Landing.gather, then Landing.pick) for the finale
      site. With `keep`, it is the finale's: kept in ctx.finale.landing,
-     published (LZ and Hover, and Board and LZFacing from the site) and, with
-     Debug.DrawSites, drawn as a red disc. ]]
+     published (LZ and Hover, and Board and LZFacing from the site), told to
+     the map's author (Landing.report: a hover, a pad passed over) and, with
+     Debug.DrawSites, drawn as a red disc. One worked out before unlock, not
+     kept, says nothing: its site may not be the finale's yet. ]]
 local function chooseLanding(ctx: Ctx, state: any, keep: boolean): Types.Landing?
 	local site = Finale.getSite(ctx)
 	if not site then
 		return nil
 	end
-	local ok, landing = pcall(function()
-		return Landing.pick(Landing.gather(ctx, site))
+	local ok, landing, input = pcall(function()
+		local measured = Landing.gather(ctx, site)
+		return Landing.pick(measured), measured
 	end)
 	if not ok or typeof(landing) ~= "table" then
 		warnOnce("landing", "could not choose the landing zone: " .. tostring(landing))
@@ -778,6 +975,11 @@ local function chooseLanding(ctx: Ctx, state: any, keep: boolean): Types.Landing
 	publish(GA.CampaignHover, landing.hover)
 	publish(GA.CampaignBoard, landing.board)
 	publish(GA.CampaignLZFacing, landing.facing)
+	-- Only ever lines in the Output: a fault in them must never cost the finale its landing.
+	local told, why = pcall(Landing.report, ctx, input, landing)
+	if not told then
+		warnOnce("landingreport", "could not explain the landing zone: " .. tostring(why))
+	end
 	if DEBUG.DrawSites then
 		local world = ModelKit.worldFolder()
 		local disc = prop(
@@ -823,8 +1025,27 @@ function Finale.arm(ctx: Ctx)
 	finale.saidLast = false
 
 	local root = ctx.root
-	local beacon = if root then ModelKit.findFirst(root, MODELS.FinaleBeacon) else nil
+	local beacon, empty = nil, nil
+	if root then
+		beacon, empty = findBeacon(root)
+	end
 	if not beacon then
+		--[[ Which stand-in sends the signal is already known: CampaignService
+		     builds the light towers before it arms the finale, and unlock
+		     takes the last of them (F8), or the switch box at the start when
+		     there is none (F9). ]]
+		if root and empty then
+			warnOnce(
+				"emptybeacon:" .. root.Name,
+				string.format(
+					"%s has no parts in it, so it is not the radio mast and the round plays as if %s had "
+						.. "none (%s sends the signal): put the mast's parts inside it",
+					empty:GetFullName(),
+					root.Name,
+					if #(ctx.towers or {}) > 0 then "the last light tower" else "a switch box at the start"
+				)
+			)
+		end
 		finale.label = COPY.PromptSignal
 		return
 	end
@@ -875,22 +1096,49 @@ function Finale.arm(ctx: Ctx)
 	finale.site = foot
 
 	local switch = ModelKit.childNamed(beacon, MODELS.PowerSwitch)
+	--[[ A switch the map's author did put in that cannot be one, said in the
+	     warning below: a Model with no part in it, which nobody can aim at
+	     (POWER ON could never be held and the round never won, so the switch
+	     box stands in for it, as for none), or a Folder of the name, which
+	     childNamed passes over (SurvivorService measures the hold's reach
+	     from a Part's middle or a Model's pivot, and a Folder has neither).
+	     Cmd+G on the parts inside the Folder makes a Model called "Model"
+	     in there, which is still not the name, hence the rename: a Model of
+	     the name inside the Folder is found (childNamed looks through it). ]]
+	local missing = string.format("no %q inside it", MODELS.PowerSwitch)
+	if switch and #ModelKit.partsOf(switch) == 0 then
+		switch = nil
+		missing = string.format("a %q with no parts in it", MODELS.PowerSwitch)
+	elseif not switch and folderNamed(beacon, MODELS.PowerSwitch) then
+		missing = string.format(
+			"a %q that is a Folder, not a Part or a Model (select its parts, group them with Cmd+G and "
+				.. "name that Model %q)",
+			MODELS.PowerSwitch,
+			MODELS.PowerSwitch
+		)
+	end
 	if not switch then
 		local approach = Landing.approach(ctx, foot)
 		local floor, placed = placeSwitch(beacon, foot, approach)
 		warnOnce(
 			"noswitch:" .. root.Name,
 			string.format(
-				"the %s in %s has no %q inside it; a switch box is put %s instead",
+				"the %s in %s has %s; a switch box is put %s instead",
 				MODELS.FinaleBeacon,
 				root.Name,
-				MODELS.PowerSwitch,
+				missing,
 				if placed
 					then "at its foot, on the side the team comes from"
 					else "right beside its foot (no clear room round it)"
 			)
 		)
 		switch = buildSwitchBox(ctx, floor, approach)
+	else
+		-- Only ever a line in the Output: a fault in it must never cost the round its switch.
+		local checked, why = pcall(checkSwitch, root, switch)
+		if not checked then
+			warnOnce("checkswitch", "could not check the Power Switch: " .. tostring(why))
+		end
 	end
 	finale.switch = switch
 end

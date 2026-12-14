@@ -17,7 +17,7 @@
 
 	The model is the player's own if they made one — ReplicatedStorage > Assets
 	> Objectives > Helicopter, stripped of every script on the way in — and the
-	built-in HelicopterModel otherwise.
+	built-in HelicopterModel otherwise, or when theirs has no parts in it.
 
 	── TAKING THE SCREEN, AND GIVING IT BACK ───────────────────────────────────
 	A cutscene borrows nearly everything the player sees: the HUD (through
@@ -292,16 +292,46 @@ local function foldName(name: string): string
 end
 
 --[[ A child (or, failing that, a descendant) whose name matches, forgivingly:
-     a model made by hand calls things "main rotor", "MainRotor" or "Main_Rotor". ]]
-local function findNamed(root: Instance, name: string): Instance?
+     a model made by hand calls things "main rotor", "MainRotor" or "Main_Rotor".
+
+     With `loose`, one trailing "s" is forgiven as well, by the rule the
+     server finds a map author's models by (MapConfig.folderMatches, which is
+     ModelKit.matches, folding as ModelKit.fold folds: case, spaces,
+     punctuation and one trailing "s", digits kept), so "Helicopters" and an
+     "Objective" folder are found. But only once nothing under `root` matches
+     without it, children and then descendants, so whatever matched before
+     still wins: the Objectives folder Campaign/Cutscene makes to copy a
+     ServerStorage helicopter into is never passed over for an "Objective"
+     beside it, and a "Helicopter" model kept inside a "Helicopters" folder is
+     still found ahead of the folder. Only for the models a map's author names
+     and puts in place (suppliedHelicopter's folder and model). Never the
+     helicopter's own parts (resolveParts): a part called "Doors" (a sliding
+     panel) or "Anti-Collision Lights" (a bar of them) can be a different thing
+     from the "Door" plate or the blinking lamp, and would be taken for it
+     whenever the real one is missing. ]]
+local function findNamed(root: Instance, name: string, loose: boolean?): Instance?
 	local wanted = foldName(name)
 	for _, child in root:GetChildren() do
 		if foldName(child.Name) == wanted then
 			return child
 		end
 	end
-	for _, descendant in root:GetDescendants() do
+	local descendants = root:GetDescendants()
+	for _, descendant in descendants do
 		if foldName(descendant.Name) == wanted then
+			return descendant
+		end
+	end
+	if not loose then
+		return nil
+	end
+	for _, child in root:GetChildren() do
+		if MapConfig.folderMatches(child.Name, name) then
+			return child
+		end
+	end
+	for _, descendant in descendants do
+		if MapConfig.folderMatches(descendant.Name, name) then
 			return descendant
 		end
 	end
@@ -320,17 +350,58 @@ end
 
 -- ── the helicopter ──────────────────────────────────────────────────────────
 
+--[[ The player's own helicopter: ReplicatedStorage > Assets > Objectives >
+     Helicopter, the folder and the model each found by findNamed's forgiving
+     names and, failing those, with one trailing "s" forgiven as well, as
+     ModelKit forgives it in a supplied model's name: a "Helicopters", an
+     "Objective" folder.
+
+     A Model with no part anywhere inside it is not a helicopter: flown, it
+     would be nothing at all, and the escape would play round an empty sky,
+     no rotor, no searchlight, no door to climb in at. So it is refused, said
+     once in the Output with the model's full name, and the built-in flies
+     instead, as Campaign/Cutscene's prepare refuses to copy an empty one
+     across from ServerStorage. Nothing looks past it for another: the server
+     sees it as ReplicatedStorage's helicopter too, and copies nothing over
+     it, so the builder's fix is the one the line asks for.
+
+     Nor is anything of the name that is not a Model (a Folder of its parts,
+     a single MeshPart): it has no pivot to fly by and no rotors to find, so
+     the built-in flies, as Campaign/Cutscene's helicopterIn takes only a
+     Model, and the line says what to do. ]]
 local function suppliedHelicopter(): Model?
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local folder = assets and findNamed(assets, MODELS.Category)
-	local found = folder and findNamed(folder, MODELS.Helicopter)
-	if found and found:IsA("Model") then
-		return found
+	local folder = assets and findNamed(assets, MODELS.Category, true)
+	local found = folder and findNamed(folder, MODELS.Helicopter, true)
+	if not found then
+		return nil
 	end
-	return nil
+	if not found:IsA("Model") then
+		warnOnce(
+			"notModelHelicopter",
+			found:GetFullName()
+				.. " is a "
+				.. found.ClassName
+				.. ", not a Model, so the escape flies the built-in helicopter instead: select your "
+				.. "helicopter's parts, group them with Cmd+G and name that Model "
+				.. MODELS.Helicopter
+		)
+		return nil
+	end
+	if not found:FindFirstChildWhichIsA("BasePart", true) then
+		warnOnce(
+			"emptyHelicopter",
+			found:GetFullName()
+				.. " has no parts in it, so the escape flies the built-in helicopter instead: put your "
+				.. "helicopter's parts inside that model, or delete it"
+		)
+		return nil
+	end
+	return found
 end
 
---[[ A copy to fly: the player's model if there is one, else the built-in.
+--[[ A copy to fly: the player's model if there is one with parts in it
+     (suppliedHelicopter), else the built-in.
      Scripts are destroyed (a free model's Script, or a RunContext = Client
      one, would otherwise run on this machine), everything is anchored and
      made ghostly, and a model far off the built-in's size is scaled to it.
@@ -938,25 +1009,58 @@ local function isRedLightName(name: string): boolean
 	return rest == "" or rest == "s" or string.match(rest, "^%d+$") ~= nil
 end
 
---[[ The map's Finale Beacon: the exact name first, then forgivingly. Never
-     anything under the camera, where the cutscene keeps its own props. ]]
+--[[ The map's Finale Beacon, found as Campaign/Finale finds the radio mast,
+     so the preview climbs the mast a real round powers, and every screen
+     takes the one the server lit (structureOf asks this of the lights the
+     server tagged): the exact name first, then forgivingly by the server's
+     own rule (MapConfig.folderMatches, which is ModelKit.matches, folding as
+     ModelKit.fold folds: case, spaces, punctuation and one trailing "s", so
+     "Finale Beacons" too; digits kept, so never "Finale Beacon 2"). A Part,
+     or a Model or a Folder with a part somewhere inside it: one left empty is
+     no mast (nothing to climb, light or stand a foot under: an empty Model's
+     box is a point, and an empty Folder has none), so it is passed over and
+     the search goes on, as Campaign/Finale's findBeacon passes it over. Never
+     anything under the camera, where the cutscene keeps its own props.
+     On a miss, one walk of everything, in GetDescendants' order: the first
+     usable one of the exact name wins outright, else the first usable loose
+     one. A name shorter than `shortest` is never folded, since folding only
+     takes characters away (one less than the mast's folded name, for the
+     trailing "s" the rule may take off that name itself): nearly every name
+     in a map is that short, and this walks the whole of it. ]]
 local function findFinaleBeacon(): Instance?
 	local camera = Workspace.CurrentCamera
 	local function usable(instance: Instance): boolean
-		return (instance:IsA("Model") or instance:IsA("BasePart") or instance:IsA("Folder"))
-			and not (camera ~= nil and instance:IsDescendantOf(camera))
+		if camera ~= nil and instance:IsDescendantOf(camera) then
+			return false
+		end
+		if instance:IsA("BasePart") then
+			return true
+		end
+		return (instance:IsA("Model") or instance:IsA("Folder"))
+			and instance:FindFirstChildWhichIsA("BasePart", true) ~= nil
 	end
 	local exact = Workspace:FindFirstChild(MODELS.FinaleBeacon, true)
 	if exact and usable(exact) then
 		return exact
 	end
-	local wanted = foldName(MODELS.FinaleBeacon)
+	local shortest = #foldName(MODELS.FinaleBeacon) - 1
+	local loose: Instance? = nil
 	for _, descendant in Workspace:GetDescendants() do
-		if foldName(descendant.Name) == wanted and usable(descendant) then
-			return descendant
+		local name = descendant.Name
+		if name == MODELS.FinaleBeacon then
+			if usable(descendant) then
+				return descendant
+			end
+		elseif
+			not loose
+			and #name >= shortest
+			and MapConfig.folderMatches(name, MODELS.FinaleBeacon)
+			and usable(descendant)
+		then
+			loose = descendant
 		end
 	end
-	return nil
+	return loose
 end
 
 local function partsOf(instance: Instance): { BasePart }
@@ -1016,14 +1120,34 @@ local function redLightsIn(root: Instance): { Instance }
 	return lights
 end
 
---[[ The box round a mast: a model's bounding box, a part's own, and nothing
-     for a folder. ]]
+--[[ The box round a mast: a model's bounding box, a part's own, and for a
+     Folder of parts the world-aligned box round them all, as ModelKit.bounds
+     gives the server. Campaign puts its red light over a Folder mast with
+     none of its own by that box, so a preview's stand-in light and mastTop's
+     top stand where the round's would; nothing for a folder with no parts
+     (findFinaleBeacon never takes one). ]]
 local function boundsOf(instance: Instance): (CFrame?, Vector3?)
 	local ok, box, size = pcall(function()
 		if instance:IsA("Model") then
 			return instance:GetBoundingBox()
 		elseif instance:IsA("BasePart") then
 			return instance.CFrame, instance.Size
+		end
+		local low: Vector3? = nil
+		local high: Vector3? = nil
+		for _, part in partsOf(instance) do
+			local frame, half = part.CFrame, part.Size / 2
+			local right, up, look = frame.RightVector, frame.UpVector, frame.LookVector
+			local reach = Vector3.new(
+				math.abs(right.X) * half.X + math.abs(up.X) * half.Y + math.abs(look.X) * half.Z,
+				math.abs(right.Y) * half.X + math.abs(up.Y) * half.Y + math.abs(look.Y) * half.Z,
+				math.abs(right.Z) * half.X + math.abs(up.Z) * half.Y + math.abs(look.Z) * half.Z
+			)
+			low = if low then low:Min(frame.Position - reach) else frame.Position - reach
+			high = if high then high:Max(frame.Position + reach) else frame.Position + reach
+		end
+		if low and high then
+			return CFrame.new((low + high) / 2), high - low
 		end
 		return nil, nil
 	end)

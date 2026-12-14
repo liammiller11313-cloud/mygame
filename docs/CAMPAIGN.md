@@ -333,13 +333,17 @@ Rules for everything in this section:
   `FL_CampaignRedLight` tag on anything yourself: the highest light carrying it,
   anywhere, is taken as the top of the radio mast.
 - **Names are forgiving.** Case, spaces, punctuation and one trailing "s" are
-  ignored, so `power switch`, `PowerSwitch`, `Power_Switch` and
-  `Red Beacon Lights` all work. Only a single "s" comes off: `Power Switches` is
-  not a Power Switch. Digits are not ignored: `Light Tower Spot 2` is a numbered
-  marker, and `Finale Beacon 2` is not a Finale Beacon. An exact name always beats
-  a loose one. Type the names exactly anyway: the escape's own code is stricter
-  (the cutscene preview does not forgive `Finale Beacons`, and the `Helicopter` and
-  its parts never get the trailing "s" forgiven).
+  ignored, so `power switch`, `PowerSwitch`, `Power_Switch`, `Red Beacon Lights`
+  and `Finale Beacons` all work, in the round and in the cutscene preview alike.
+  Only a single "s" comes off: `Power Switches` is not a Power Switch. Digits are
+  not ignored: `Light Tower Spot 2` is a numbered marker, and `Finale Beacon 2` is
+  not a Finale Beacon. An exact name always beats a loose one. Type the names
+  exactly anyway, as a few places forgive less: the parts inside your
+  `Helicopter` never get the trailing "s" forgiven (a part called `Doors` is not
+  the `Door`); a `Helicopters`, or an `Objective` folder, is found only in
+  ReplicatedStorage (one in ServerStorage is not copied across); the light
+  tower's folders must be exactly `Assets` and `Objectives`; and the cutscene
+  preview misses a numbered plural like `Red Beacon Lights 3`.
 - **Your map is put back.** Everything Campaign changes on your mast (anchoring,
   colours, lights, tags) is undone when the round ends, so a Classic round on the
   same map sees it exactly as you built it. The light towers are built outside
@@ -351,7 +355,7 @@ Rules for everything in this section:
 ServerStorage
 └── Maps
     └── Clinton                      ← any map but the Backrooms
-        ├── Finale Beacon            ← the radio mast: a Model
+        ├── Finale Beacon            ← the radio mast: a Model (or a Folder of parts)
         │   ├── Red Beacon Light     ← one or more, up the mast
         │   ├── Red Beacon Light 2
         │   ├── Power Switch         ← at the hut door
@@ -368,19 +372,20 @@ ReplicatedStorage
         └── Helicopter               optional: replaces the built-in helicopter
 ```
 
-The pad and the markers can sit anywhere inside the map model, in any folder (the
-pad outside the `Finale Beacon`). Only the red lights and the switch have to be
-inside it.
+The pad and the markers can sit anywhere inside the map model, in any folder, and
+the pad inside the `Finale Beacon` too. Only the red lights and the switch have to
+be inside it.
 
 ### The radio mast: `Finale Beacon`
 
 A Model named `Finale Beacon`, anywhere inside the map model in
-`ServerStorage > Maps > <Map>`. A Model, not a Folder: a Folder of that name is
-never found, and the last light tower sends the signal instead (select the
-mast's parts and group them with Cmd+G to make a Model). Picture a very tall
-guyed radio mast with a small equipment hut at its base. It is your geometry: the
-game never moves it or scales it. For the round it anchors every part of it and
-keeps explosions and paint off it, then puts every property back afterwards.
+`ServerStorage > Maps > <Map>`. A Folder of that name holding the mast's parts
+works just the same. One with no parts in it is not the mast: the round plays as
+if the map had none (the last light tower sends the signal), and the Output says
+so. Picture a very tall guyed radio mast with a small equipment hut at its base.
+It is your geometry: the game never moves it or scales it. For the round it
+anchors every part of it and keeps explosions and paint off it, then puts every
+property back afterwards.
 
 - **One per map.** With two, the first one found is used and the Output says so.
 - **Size:** any. The escape's opening is tuned for masts about 40 to 200 studs
@@ -429,8 +434,17 @@ mast, and the Output says so. It lights and flashes like a real one.
 
 A Part or a Model inside the `Finale Beacon`. Put it at the hut door, where
 somebody standing on the ground can reach it and aim at it: the hold only starts
-within 14 studs of the switch's middle, or of its pivot when it is a Model, so
-keep a Model's pivot on the switch itself.
+within 14 studs of the switch's middle, or of its pivot when it is a Model,
+measured from the player's waist (about 3 studs above their feet), so keep a
+Model's pivot on the switch itself. When the round starts the game checks the
+switch, and the Output says so (section 4) when a Model's pivot is more than 7
+studs from its parts, or when nobody standing on a floor near the switch gets
+within 14 studs of that point. Either way the switch stays the switch.
+
+A Folder named `Power Switch`, or a Model with no parts in it, cannot be the
+switch: the switch box below stands in for it, and the Output says why. Select
+the switch's parts and group them with Cmd+G, then name the Model
+`Power Switch`.
 
 - Until every tower is lit it is scenery.
 - Then it is the POWER ON target. The arrow and the power line point at it, and
@@ -451,10 +465,19 @@ Output says which.
 
 #### `Helicopter Pad` (optional)
 
-A Part (or a Model) named `Helicopter Pad`, anywhere in the map **but not inside
-the `Finale Beacon`**: the landing search looks straight through everything in the
-mast's model, so a pad in there is never stood on. More than one is fine
-(`Helicopter Pad 2` …): of those that pass, the one nearest the mast's foot wins.
+A Part (or a Model) named `Helicopter Pad`, anywhere in the map, inside the
+`Finale Beacon` too. More than one is fine (`Helicopter Pad 2` …): of those that
+pass, the one nearest the mast's foot wins.
+
+Inside the mast's model, the pad itself is the only part of it the helicopter
+stands on: the landing search looks straight through the rest of the mast, so
+its hut, legs and plinth are never a landing spot. So a pad on a raised deck, a
+platform or a roof that is part of the mast fails the tests below unless the pad
+itself is wider than 28 studs: the four points 14 studs out look through the deck
+to the ground under it, which is lower than the pad (the level test) and has the
+deck over it (the open-sky test). Make the pad that wide, so those points land on
+it, or move the deck out of the `Finale Beacon`. A pad on the ground, or on a low
+slab lying on the ground, is fine.
 
 The helicopter lands on a pad when all of these hold:
 
@@ -471,8 +494,10 @@ The helicopter lands on a pad when all of these hold:
 In short: a clear, level circle about 28 studs across with nothing overhead, 30
 to 120 studs from the mast. The pad is never hidden or changed, so it can be a
 real painted helipad, and only its middle counts, so its size and shape are up to
-you. A pad that fails a test is passed over without a word: turn on
-`Debug.DrawSites` (section 3) to see where the helicopter will land.
+you. A pad within 120 studs that fails a test is passed over, and when the last
+tower lights the Output names it, with every test it failed and what was
+measured there (section 4). `Debug.DrawSites` (section 3) shows where the
+helicopter will land.
 
 Strictly, the 120-stud and 12-stud tests are measured from the middle of the
 mast's upper half, dropped to the ground (what the Output calls the finale
@@ -488,7 +513,8 @@ it sampled itself (by 10 studs' worth). If nothing passes, the helicopter
 **hovers** over the best spot it found, its skids 6 studs above the highest thing
 within 20 studs, never more than 40 studs up. So a hover is never under 6 studs,
 and one much over that looks wrong in the escape (the team climbs in from a floor
-in the air): if you see the helicopter hover, add a pad.
+in the air). The Output says so as soon as the last tower lights, with the two
+tests that failed most (section 4): when you see that line, add a pad.
 
 ### `Light Tower Spot` markers (optional)
 
@@ -632,9 +658,16 @@ ReplicatedStorage
   Navigation, cabin and cockpit lights stay as you built them.
 - The boarding is fitted to the built-in's door and seats. A different cabin
   works, but watch it in the preview.
-- **Never leave an empty `Helicopter` model in ReplicatedStorage**: the escape uses
-  it as it is and has nothing to fly. An empty one in ServerStorage is refused,
-  and the built-in flies instead.
+- **An empty `Helicopter` is never flown.** A model with no parts anywhere in it
+  is refused and the built-in flies instead, with a line in the Output (section
+  4): from every player's screen for one in ReplicatedStorage, from the server for
+  one in ServerStorage. Delete an empty one rather than leave it: while it sits in
+  ReplicatedStorage, a `Helicopter` you keep in ServerStorage is not copied across.
+- **It must be a Model.** A Folder of its parts, or a single MeshPart, named
+  `Helicopter` is never flown either: the built-in flies, and every player's
+  screen says so for one in ReplicatedStorage (one in ServerStorage is passed over
+  without a word). Select its parts, group them with Cmd+G and name that Model
+  `Helicopter`.
 
 ### Which maps host Campaign
 
@@ -652,10 +685,10 @@ ReplicatedStorage
 |---|---|
 | your `Light Tower` | the built-in work-light trailer |
 | a tower's `Lamp`, `Strobe` or `Panel` | an invisible lamp at the top; no strobe; the middle of its +Z side |
-| your `Helicopter` | the built-in helicopter |
-| the `Finale Beacon` | **the last light tower sends the signal.** POWER ON moves to that tower's control panel (or an invisible plate on its +Z side), a red glass ball sits 1.5 studs above its lights, the screen says SEND THE SIGNAL instead of RADIO MAST, and the helicopter lands near that tower. (Known: a wipe in the finale still reads THE DARK TOOK YOU AT THE MAST on the poster.) |
+| your `Helicopter`, one with no parts in it, or one that is not a Model | the built-in helicopter (an empty one also prints a line in the Output, and so does one in ReplicatedStorage that is not a Model) |
+| the `Finale Beacon`, or one with no parts in it | **the last light tower sends the signal.** POWER ON moves to that tower's control panel (or an invisible plate on its +Z side), a red glass ball sits 1.5 studs above its lights, the screen says SEND THE SIGNAL instead of RADIO MAST, and the helicopter lands near that tower. (Known: a wipe in the finale still reads THE DARK TOOK YOU AT THE MAST on the poster.) |
 | a `Red Beacon Light` | a red ball 1.5 studs over the top of the mast |
-| the `Power Switch` | the hazard-striped switch box at the mast's foot |
+| the `Power Switch`, or one that is a Folder or an empty Model | the hazard-striped switch box at the mast's foot |
 | a `Helicopter Pad` | the game's own search, then the hover |
 | room for any light tower | **the finale opens at wave 6 instead.** RADIO at prep: *"There's no room for light towers here. The radio mast powers up on wave 6."* The card reads `NO ROOM FOR LIGHT TOWERS` and `THE FINALE OPENS ON WAVE 6`. POWER ON is at the radio mast if there is one, otherwise at a switch box 8 studs in front of the start with a red light on a 12-stud pole. The poster gives no tower count. |
 | a route | towers aimed straight out from the start (100, 220 and 340 studs), on supply-drop parts, item pads or a ring of spots round it; markers do better |
@@ -737,20 +770,48 @@ shows in the Output window; in a live game, open the console with F9. The
 | Output says | What it means | What to do |
 |---|---|---|
 | `[Campaign.Finale] Clinton has 2 models called "Finale Beacon"; the radio mast is the first one found, …` | two radio masts in one map | Delete or rename the spare. |
+| `[Campaign.Finale] Workspace.CurrentMap.Clinton.Finale Beacon has no parts in it, so it is not the radio mast and the round plays as if Clinton had none (the last light tower sends the signal): put the mast's parts inside it` (on a map with no room for a light tower, `a switch box at the start sends the signal`) | your `Finale Beacon` is a Model or a Folder with nothing in it, so the map plays as if it had no mast | Put the mast's parts inside it, or delete it. |
 | `[Campaign.Finale] the Finale Beacon in Clinton has no "Red Beacon Light" inside it; a red light is put up over its top instead` | no red lights were found inside the mast | Name them `Red Beacon Light`, `Red Beacon Light 2` … and put them inside the `Finale Beacon` model. |
 | `[Campaign.Finale] the Finale Beacon in Clinton has no "Power Switch" inside it; a switch box is put at its foot, on the side the team comes from instead` | no switch inside the mast, so the stand-in box is used | Add a Part named `Power Switch` inside the mast, at the hut door. |
 | the same, ending `right beside its foot (no clear room round it) instead` | as above, and there was no clear floor 5 to 11 studs from the foot | Add the switch, or clear some floor round the foot. |
+| the same, with `has a "Power Switch" with no parts in it` in place of `has no "Power Switch" inside it` | your `Power Switch` is a Model with nothing in it, so the stand-in box is used | Put the switch's parts inside it, or delete it. |
+| the same, with `has a "Power Switch" that is a Folder, not a Part or a Model (select its parts, group them with Cmd+G and name that Model "Power Switch")` | your `Power Switch` is a Folder, which can never be the switch, so the stand-in box is used | Select its parts, group them with Cmd+G, and name the Model `Power Switch` (it can stay inside the Folder). |
+| `[Campaign.Finale] the Power Switch in Clinton is a Model whose pivot is 37.2 studs from its parts. The hold to POWER ON is measured from that pivot and only starts within 14 studs of it, so somebody at the switch may never get it to start: put the pivot back on the switch (right-click the model > Reset Pivot, or set its PrimaryPart to one of its parts)` | printed as the round starts: the switch model's pivot is more than 7 studs from its parts, so the prompt shows at the switch but holding it may do nothing | Right-click the `Power Switch` model and choose Reset Pivot, or set its PrimaryPart to one of its parts. |
+| `[Campaign.Finale] the Power Switch in Clinton is out of reach: the hold to POWER ON only starts within 14 studs of its middle, measured from a player's waist, and nobody standing near it gets that close (the floor under it is 21.5 studs below its middle). Put it at the hut door, where somebody standing on the ground can reach it` (for a Model, `of its pivot` and `below its pivot`; over nothing, `(there is no floor under it to stand on)`) | printed as the round starts: the switch is too high, or over a drop, for anybody standing on a floor near it | Move it down to the hut door, about 3 to 5 studs above the ground. |
 | `[Campaign.Landing] a Helicopter Pad in Clinton stands more than 120 studs from the finale site and is not used` | a pad is too far from the mast's foot | Move it within 120 studs of the foot, and at least 30. |
+| `[Campaign.Landing] Workspace.CurrentMap.Clinton.Helicopter Pad is passed over: …. The helicopter hovers instead` (or `lands on Workspace.CurrentMap.Clinton.Helicopter Pad 2 instead`, or `sets down where the game found room itself`) | printed when the last tower lights: that pad, within 120 studs, failed a landing test. The `…` is one or more of the reasons below, joined by `; and` | Do what the reason says. |
 | `[Campaign.Sites] Workspace.CurrentMap.Crossroads.Light Tower Spot 2 has no floor a tower may stand on within 50 studs under it; the tower stands where it is` | that marker is over nothing solid, over a part you can walk through, or over something named Roof, Wall or Ceiling | Move it over walkable ground. |
 | `[Campaign.Towers] the supplied "Light Tower" is not 6 to 30 studs tall, so it was scaled to 13` | your tower is too small or too big | Resize it in Studio to 6–30 studs tall. |
 | `[Campaign.Towers] the supplied "Light Tower" has no part named Lamp; it gets an invisible one` | no lenses were found in your tower | Name the lens parts `Lamp`, `Lamp 2` … (Parts, not Models). |
 | `[ModelKit] the supplied "Light Tower" has no parts in it; using the built-in one instead` | an empty model in `Assets/Objectives` | Put the real model there, or delete the empty one. |
 | `[ModelKit] could not scale "Light Tower": …` | your tower was the wrong size and could not be scaled | Resize it yourself, to 6–30 studs tall. |
 | `[Campaign.Cutscene] ServerStorage > Assets > Objectives > Helicopter has no parts, so every screen flies the built-in helicopter` | an empty helicopter model | Put the real model in ReplicatedStorage. |
+| `[CutsceneController] ReplicatedStorage.Assets.Objectives.Helicopter has no parts in it, so the escape flies the built-in helicopter instead: put your helicopter's parts inside that model, or delete it` | your helicopter model in ReplicatedStorage is empty, so that screen flies the built-in one (the line names the model as you spelled it) | Put your helicopter's parts inside that model, or delete it. |
+| `[CutsceneController] ReplicatedStorage.Assets.Objectives.Helicopter is a Folder, not a Model, so the escape flies the built-in helicopter instead: select your helicopter's parts, group them with Cmd+G and name that Model Helicopter` (or `is a MeshPart`, `is a Part` …) | your `Helicopter` in ReplicatedStorage is not a Model, so that screen flies the built-in one | Select its parts, group them with Cmd+G, and name the Model `Helicopter`. |
 | `[Campaign.Cutscene] the supplied Helicopter could not be copied for the clients: …` | the helicopter in ServerStorage could not be copied across | Move it to `ReplicatedStorage > Assets > Objectives` yourself. |
 | `[CutsceneController] the cutscene could not be built: …` | the escape could not start on that screen, most often because of a broken supplied helicopter | Take your `Helicopter` out of `Assets/Objectives` and try again, and send Claude the line. |
 | `[BuildLightTower] ServerScriptService.Server.Assets.LightTowerModel is missing. Is Rojo connected and synced?` (or `[BuildHelicopter] ReplicatedStorage.Shared.Models.HelicopterModel is missing …`) | the studio-script could not find the game's code in your place | Connect Rojo and sync, then paste it again. |
 | `[BuildLightTower] LightTowerModel failed to load: …` (or `[BuildHelicopter] HelicopterModel failed to load: …`) | the game's model code has an error | Send Claude the line. |
+
+A passed-over pad's reasons, word for word (the numbers are what was measured):
+
+- `something stands over it (Workspace.CurrentMap.Clinton.Finale Beacon.Hut.Roof), and nothing may, for 150 studs straight up from its middle and from four points 14 studs out to each side (move it into the open, clear of roofs, trees, wires and the mast)`:
+  the bracket names the first thing found over it, or over one of the four points.
+- `the ground 14 studs out from its middle is up to 6.5 studs higher or lower than its middle, and may be at most 4 (give it level ground 14 studs all round)`,
+  or `one of the four points 14 studs out from its middle has no floor under it (an edge, a drop, or a part named Roof, Wall or Ceiling)`.
+- `the ground there is 14.2 studs above the foot of the radio mast, and may be at most 12 above or below it (keep it about level with the foot, not up on a roof or down in a dip)` (or `below`).
+- `its middle is 22.9 studs from the foot of the radio mast, and must be at least 30 (move it further out)`.
+- `there is no floor under its middle the helicopter may land on (nothing with CanCollide on between 200 studs above and 12 studs below the foot of the radio mast, or only a part named Roof, Wall or Ceiling, or one inside a model of that name)`.
+
+For a pad inside the mast's model, the level reason (or, when it passed that test,
+a sky reason that names a part of the mast lower than the pad) goes on:
+`; the landing search looks through the Finale Beacon's own parts round a pad inside it, as if they were not there, so on a deck, a platform or a roof that is part of the mast, make the pad itself wider than 28 studs, or move what it stands on out of the Finale Beacon`.
+The same look-through is why a pad on a deck on legs under 4 studs high passes the
+level test but fails the sky one, with the deck itself named as standing over it.
+
+On a map with no `Finale Beacon`, `the radio mast` reads `the light tower that sends the
+signal` (or `the signal pole at the start` with no tower either), here and in the hover
+line below.
 
 ### The map
 
@@ -762,6 +823,14 @@ shows in the Output window; in a live game, open the console with F9. The
 | `[Campaign.Finale] no Finale Beacon, no light tower and no survivor spawn: nothing to send the signal from` | the map has no mast, no room for a tower and no start point | Add a `Finale Beacon`, or SpawnLocations and route markup (docs/MAPS_AND_CRATES.md). |
 | `[Campaign.Finale] the finale unlocked with nothing to switch on; POWER ON cannot be pressed this round` | nothing to hold POWER ON at: follows the line above, or the switch was deleted mid-round | The round cannot be won. Fix the line above. |
 | `[Campaign.Landing] no red light is tagged; the landing zone keeps its distance from the finale site instead` | there was no red light anywhere when the landing spot was chosen (only after the line above) | As above. |
+| `[Campaign.Landing] the helicopter finds nowhere to land near the radio mast in Clinton, so it will hover 14 studs up and the team climbs in from the air. Of the 62 places it tried, 38 have something overhead (the sky must be clear 150 studs up, 14 studs all round), and 15 are on ground that is not level (it rises or falls more than 4 studs, or ends, within 14 studs). Put a Helicopter Pad on a flat, open spot 30 to 120 studs from the radio mast, about level with its foot: a level circle 28 studs across with nothing overhead` | printed when the last tower lights: no pad and no place the game tried round the mast passes the landing tests, so the escape's helicopter hovers. The two reasons it gives are the two that failed most places, out of the five below | Put a `Helicopter Pad` where the line says. |
+
+The hover line's reasons, word for word (`has`, `is` and `it` when the count is 1):
+`38 have something overhead (the sky must be clear 150 studs up, 14 studs all round)`,
+`15 are on ground that is not level (it rises or falls more than 4 studs, or ends, within 14 studs)`,
+`9 are more than 12 studs above or below the foot of the radio mast`,
+`4 are closer than 30 studs to the foot of the radio mast`, and
+`6 have no floor under them to land on (nothing with CanCollide on, or a part named Roof, Wall or Ceiling)`.
 
 ### The escape's flight
 
@@ -786,7 +855,9 @@ skipped, or the round is won on time). Copy the whole line and send it to Claude
   and `RoundService:beginCampaignFinale refused; the finale's waves did not start`.
 - `[CampaignService] a light tower could not be built: …`. If you supplied a
   `Light Tower`, try once without it first.
-- `[Campaign.Finale] could not choose the landing zone: …`
+- `[Campaign.Finale] could not choose the landing zone: …`,
+  `could not explain the landing zone: …` and `could not check the Power Switch: …`
+  (after either of the last two, the round plays on as normal).
 - `[Campaign.Cutscene] SurvivorService has no _respawn, so the dead stay down and do
   not board`, `a dead player could not be brought back to board: …`,
   `the escape has no landing zone to fly to, so the round ends without it`,
@@ -808,7 +879,6 @@ These print nothing. Look for them on screen instead:
 - no room for any tower at all: RADIO and the card say so;
 - a map with no route (the `[LevelService] … flow nodes …` line as the map loads
   says 0): the towers are aimed straight out from the start;
-- a `Helicopter Pad` within 120 studs that fails a test, and the hover;
 - more than five markers (the first five are used).
 
 ---
@@ -956,7 +1026,7 @@ saw.
       `HOLD POWER ON AT THE SWITCH`, and RADIO speaks.
 - [ ] DrawSites: a red disc on open, level ground at least 30 studs from the mast's
       foot. A `Helicopter Pad` you placed within 120 studs of the mast is the one
-      used.
+      used, or the Output names it and says which test it failed.
 - [ ] At the switch: `HOLD  POWER ON RADIO MAST` (E on a keyboard, X on a gamepad,
       USE on a phone). A hit cancels it. Alone it takes 3 seconds.
 - [ ] POWER ON: every red light turns bright red and flashes about 40 times a

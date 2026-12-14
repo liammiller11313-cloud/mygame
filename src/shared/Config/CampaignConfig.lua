@@ -690,6 +690,15 @@ CampaignConfig.Events = table.freeze({
 })
 
 CampaignConfig.Join = table.freeze({
+	--[[ true: a Campaign round takes newcomers until the finale unlocks (every
+	     light tower lit; MatchmakingService's acceptsJoinInProgress). false
+	     keeps it open after that too, but a newcomer only ever joins the team
+	     at a breather (DropInAtBreather, in RoundService's breather), and
+	     the finale has none: from POWER ON its three waves run back to back
+	     (Ladder.finale), then the escape, so anybody let in after POWER ON
+	     only watches, to the poster. Between the unlock and POWER ON the
+	     ladder's waves and breathers still run, so one let in then joins only
+	     if a breather comes before somebody switches the mast on. ]]
 	UntilFinale = true,
 	DropInAtBreather = true,
 })

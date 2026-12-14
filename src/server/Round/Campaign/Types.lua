@@ -103,7 +103,7 @@ export type Ctx = {
 	journal: any, -- ModelKit.Journal: every property changed on a map instance, restored at reset
 	trove: any, -- everything built this round
 	finale: {
-		beacon: Instance?, -- the Finale Beacon (Model or BasePart) in the map
+		beacon: Instance?, -- the Finale Beacon (a Model, a BasePart, or a Folder of parts) in the map
 		redLights: { Instance }, -- each Red Beacon Light (Model or BasePart), or the procedural one
 		switch: Instance?, -- the Power Switch part/model, or the fallback prop
 		site: Vector3?, -- where the finale is fought: the mast foot, or the last tower's ring centre
