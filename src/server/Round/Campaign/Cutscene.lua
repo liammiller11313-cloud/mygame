@@ -476,9 +476,16 @@ local function fitBoard(landing: Landing, standing: { BasePart }): (Vector3, Vec
 	local board = sum / #standing - UP * BOARD_DROP
 	local away = flat(board - lz).Magnitude
 	if away > CUT.RunFromMax then
-		-- Pulled in along the line to the landing zone, onto the floor there.
+		--[[ Pulled in along the line to the landing zone, onto the floor there,
+		     looked for as far down as the landing zone's own ground and
+		     SPOT_DROP past it: a team on a roof or a ridge pulls the line in
+		     high over open ground (on a 15-stud roof 60 studs out, 12.8 up),
+		     and a board left in the air would hang the shot behind the team,
+		     and every body brought back (spotFor), up there with it. A floor
+		     within SPOT_DROP is the same floor as before: only a search that
+		     found nothing reaches further. ]]
 		board = lz:Lerp(board, CUT.RunFromMax / away)
-		local floor = ModelKit.groundBelow(board, {}, SPOT_DROP)
+		local floor = ModelKit.groundBelow(board, {}, math.max(board.Y - lz.Y, 0) + SPOT_DROP)
 		if floor then
 			board = floor + UP * BOARD_LIFT
 		end
@@ -496,13 +503,22 @@ end
      for a body, stays off the landing zone (Landing.Clearance) and is not
      somebody else's already; one that is blocked (a prop, a light tower's
      trailer under the team) is tried a spacing and two further along the
-     line, and one with no floor collapses toward the board. With none of
-     those usable, the first floor found, else the board's own. `taken` holds
+     line, and one with no floor collapses toward the board, then to either
+     side of the slot and of the board. `taken` holds
      the spots already handed out, and `living` where the team on its feet
      stands: the room test sees through every character (a dead player's
      corpse included, which is about to go), so a body brought back keeps the
      same spacing off a teammate standing on the line as off another body
-     brought back, rather than arriving inside them. ]]
+     brought back, rather than arriving inside them. With none of those
+     usable, the first spot with room that is only too near a teammate on
+     their feet (`beside`); else the first floor found, else the board's own.
+     Beside a teammate before the first floor, because the first floor is
+     taken without the room test: with a car along the line and the team
+     huddled behind it, every spot ahead is in the car and the board is
+     among the team, and the first floor would put the body inside the car:
+     embedded for the flight, or thrown out of it by the physics, and thrown
+     further than PLACED it is never held. Two bodies too close are only
+     shoved apart. ]]
 local function spotFor(
 	board: Vector3,
 	lz: Vector3,
@@ -518,6 +534,12 @@ local function spotFor(
 	local slot = (k - 1) % (perColumn * math.max(CUT.SeatColumns, 1))
 	local along = CUT.SeatOffset + (slot % perColumn) * CUT.SeatSpacing
 	local aside = (slot // perColumn) * CUT.SeatSpacing
+	--[[ Along the line first, then collapsing toward the board, then the
+	     board; and only then a spacing to either side of the slot and of the
+	     board, then two either side of the board, for a line a car or a
+	     trailer fills from end to end, where every spot on it is in the prop
+	     or beside a body already placed (two spacings clear a team huddled
+	     round the board). ]]
 	local tries = {
 		{ along, aside },
 		{ along + CUT.SeatSpacing, aside },
@@ -526,8 +548,15 @@ local function spotFor(
 		{ along * 0.5, aside * 0.5 },
 		{ along * 0.25, aside * 0.25 },
 		{ 0, 0 },
+		{ along, aside + CUT.SeatSpacing },
+		{ along, aside - CUT.SeatSpacing },
+		{ 0, CUT.SeatSpacing },
+		{ 0, -CUT.SeatSpacing },
+		{ 0, 2 * CUT.SeatSpacing },
+		{ 0, -2 * CUT.SeatSpacing },
 	}
 	local fallback: Vector3? = nil
+	local beside: Vector3? = nil
 	for _, try in tries do
 		local point = board + toward * try[1] + side * try[2]
 		local floor = ModelKit.groundBelow(point, {}, SPOT_DROP)
@@ -536,11 +565,18 @@ local function spotFor(
 			local free = flat(floor - lz).Magnitude >= LANDING.Clearance
 				and #Workspace:GetPartBoundsInBox(CFrame.new(floor + UP * ROOM_LIFT), ROOM_SIZE, room)
 					== 0
-			for _, others in { taken, living } do
-				for _, other in others do
-					if free and flat(floor - other).Magnitude < CUT.SeatSpacing * 0.75 then
-						free = false
-					end
+			for _, other in taken do
+				if free and flat(floor - other).Magnitude < CUT.SeatSpacing * 0.75 then
+					free = false
+				end
+			end
+			-- Room, and off every other body brought back: the last resort but one.
+			if free and not beside then
+				beside = floor
+			end
+			for _, other in living do
+				if free and flat(floor - other).Magnitude < CUT.SeatSpacing * 0.75 then
+					free = false
 				end
 			end
 			if free then
@@ -548,7 +584,7 @@ local function spotFor(
 			end
 		end
 	end
-	return fallback or (board - UP * BOARD_LIFT)
+	return beside or fallback or (board - UP * BOARD_LIFT)
 end
 
 --[[ The thread start() spawns: steps 1 to 7 (see the header). Stops short,

@@ -1336,8 +1336,20 @@ local function pulseRedLights(state)
 	     second light left in them. One more write of this preview's would be
 	     taken by CampaignController for the server's own value, and put back
 	     over the authored look once the round was over (a half-transparent
-	     mast in the next round on this screen). ]]
-	if state.campaignRed and Workspace:GetAttribute(GA.CampaignPowered) == true then
+	     mast in the next round on this screen).
+	     Let go at POWER ON's first sign, not its last. CampaignService writes
+	     FL_CampaignState "Finale" before Finale.powerOn writes the lenses, and
+	     FL_CampaignPowered after them, all in one server step. A step that
+	     reaches this screen in two pieces would otherwise leave this preview
+	     writing over the server's lens until FL_CampaignPowered came, and its
+	     last write would be the one CampaignController took for the server's. ]]
+	if
+		state.campaignRed
+		and (
+			Workspace:GetAttribute(GA.CampaignPowered) == true
+			or Workspace:GetAttribute(GA.CampaignState) == "Finale"
+		)
+	then
 		for _, light in state.redLights do
 			light.glow:Destroy()
 		end

@@ -1108,6 +1108,12 @@ WAVE_HUD_GUARDS = (
         "clockLabel.Visible = not campaign or powered",
         "the clock is no longer always shown outside Campaign, and in Campaign only once powered (no 1440:00)",
     ),
+    (
+        'waveLabel.Text = if holding() then "READY UP" else "PREPARE" waveLabel.TextColor3 = COLOR.TextSecondary '
+        "elseif campaign then",
+        "refresh's Campaign label (WAVE n, FINALE k/3) is no longer behind FL_Mode == Campaign, straight after "
+        "the prep's, so Classic and Versus would read it",
+    ),
     ("showPips(not campaign) refreshPips() end", "refresh no longer shows the pip row outside Campaign"),
     (
         "local function showPips(shown: boolean) if state.pipsShown == shown then return end state.pipsShown = shown "

@@ -1127,11 +1127,17 @@ ESCAPE_SCREEN_GUARDS = (
         "resolveBeacon no longer leaves a powered mast's lights to CampaignController (a preview would add a "
         "second light and fight the pulse), or no longer marks the lights a preview lit as Campaign's",
     ),
+    # Anchored on the function's head: the let-go has to come before the frame's writes, or the
+    # frame POWER ON lands on still writes once, and that write is the one taken for the server's.
     (
-        "if state.campaignRed and Workspace:GetAttribute(GA.CampaignPowered) == true then for _, light in "
-        "state.redLights do light.glow:Destroy() end state.redLights = nil table.clear(state.redSaved) return end",
-        "pulseRedLights no longer lets Campaign's lights go when POWER ON lands during a preview: its next write "
-        "would be taken for the server's value and put back over the authored look after the round",
+        "local function pulseRedLights(state) if not state.redLights then return end if state.campaignRed and "
+        "(Workspace:GetAttribute(GA.CampaignPowered) == true or Workspace:GetAttribute(GA.CampaignState) == "
+        '"Finale") then for _, light in state.redLights do light.glow:Destroy() end state.redLights = nil '
+        "table.clear(state.redSaved) return end",
+        "pulseRedLights no longer lets Campaign's lights go, ahead of its writes, at POWER ON's first sign "
+        "(FL_CampaignState Finale, which lands before the server's lens writes, or FL_CampaignPowered) during a "
+        "preview: its next write would be taken for the server's value and put back over the authored look "
+        "after the round",
     ),
 )
 ESCAPE_SURVIVOR_GUARDS = (
@@ -1195,8 +1201,9 @@ def escape_checks():
             f"rule, so the server and the screens can take different top lights. {first_difference(server_rule, screen_rule)}",
         )
 
-    # Only the escape lifts the refusal: every other _respawn caller passes no fourth argument.
-    lifted = []
+    # Only the escape lifts the refusal: every other _respawn call passes three arguments,
+    # whatever they are, so nothing else can hand it a fourth (`mode == CAMPAIGN` included).
+    lifted, unread = [], []
     for folder, _, files in os.walk(os.path.join(ROOT, "src")):
         for name in files:
             if not name.endswith(".lua"):
@@ -1204,15 +1211,70 @@ def escape_checks():
             path = os.path.join(folder, name)
             relative = os.path.relpath(path, ROOT)
             with open(path, encoding="utf-8") as handle:
-                code = code_of(handle.read())
-            for match in re.finditer(r"_respawn\b([^()]*)(\(([^()]*)\))?", code):
-                if re.search(r"\btrue\b", (match.group(1) or "") + (match.group(3) or "")):
-                    lifted.append(relative)
+                source = handle.read()
+            if "_respawn" not in source:
+                continue
+            for form, count in respawn_calls(source):
+                if form == "unread":
+                    unread.append(relative)
+                elif count > 3:
+                    lifted.append(f"{relative} ({form}, {count} arguments)")
     check(
-        sorted(set(lifted)) == [os.path.join("src", "server", "Round", "Campaign", "Cutscene.lua")],
-        f"_respawn is passed `true` (lifting the refusal of the eliminated) in {lifted}, not only by Campaign's "
-        f"escape cutscene",
+        len(lifted) == 1 and lifted[0].startswith(os.path.join("src", "server", "Round", "Campaign", "Cutscene.lua")),
+        f"_respawn is given a fourth argument (forCutscene, lifting the refusal of the eliminated) in {lifted}, "
+        f"not once and only by Campaign's escape cutscene",
     )
+    check(
+        not unread,
+        f"_respawn is handed on as a value in {unread} in a way this script cannot count the arguments of "
+        f"(it reads x:_respawn(...), x._respawn(...) and pcall/task.spawn/task.defer(x._respawn, ...))",
+    )
+
+
+def respawn_calls(source):
+    """Every call of _respawn in a Luau source, as (form, arguments not counting self).
+    x:_respawn(a, b, c) is a method call; x._respawn(x, a, b, c) and pcall(x._respawn, x, a, b,
+    c) (or task.spawn / task.defer) pass self first. The definition, typeof(x._respawn) and any
+    mention in a string or comment are not calls. Anything else handing the function on is
+    `unread`, with no count."""
+    toks = [t for t in tokens(source) if t[0] not in ("space", "comment", "longcomment")]
+
+    def arguments(open_at):
+        depth, count, empty = 0, 0, True
+        for kind, value, _, _ in toks[open_at:]:
+            if value in ("(", "{", "["):
+                depth += 1
+                if depth == 1:
+                    continue
+            elif value in (")", "}", "]"):
+                depth -= 1
+                if depth == 0:
+                    return 0 if empty else count + 1
+            elif value == "," and depth == 1:
+                count += 1
+                continue
+            empty = False
+        return None
+
+    calls = []
+    for i, (kind, value, _, _) in enumerate(toks):
+        if kind != "name" or value != "_respawn":
+            continue
+        before = [t[1] for t in toks[max(i - 4, 0):i]]
+        after = toks[i + 1][1] if i + 1 < len(toks) else ""
+        if "function" in before[-3:]:
+            continue  # function SurvivorService:_respawn(...), the definition
+        if after == "(" and before[-1:] == [":"]:
+            calls.append(("method", arguments(i + 1)))
+        elif after == "(" and before[-1:] == ["."]:
+            calls.append(("dot", (arguments(i + 1) or 1) - 1))
+        elif before[-1:] == ["."] and len(before) == 4 and before[1] == "(" and before[0] in ("pcall", "spawn", "defer"):
+            calls.append((before[0], (arguments(i - 3) or 2) - 2))
+        elif before[-1:] == ["."] and len(before) == 4 and before[1] == "(" and before[0] == "typeof":
+            continue  # typeof(x._respawn) ~= "function", a check
+        else:
+            calls.append(("unread", None))
+    return calls
 
 
 def guard_checks():
