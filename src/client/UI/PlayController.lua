@@ -38,6 +38,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
@@ -921,6 +922,10 @@ local function buildModeRow(top: number, left: number, width: number)
 	modeRow.Visible = false
 
 	local ids = { MODES.Classic, MODES.Versus }
+	-- Only while it is switched on, as on the main menu; the buttons share the row.
+	if CampaignConfig.Enabled then
+		table.insert(ids, MODES.Campaign)
+	end
 	for index, id in ids do
 		local button = Widgets.button(modeRow, id)
 		button.Position = UDim2.new((index - 1) / #ids, 0, 0, 0)

@@ -40,6 +40,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local Registry = require(Shared.Util.Registry)
 local Trove = require(Shared.Util.Trove)
@@ -132,6 +133,10 @@ local state = {
 	]]
 	late = false,
 	lateWave = 0,
+	--[[ Late for a Campaign round that takes them at its next breather (the
+	     server says so: RoundInProgress.dropIn), so the promise is that
+	     breather rather than the next round. ]]
+	dropIn = false,
 	repickAt = 0,
 	--[[ A cutscene owns the camera (setCinematic). Nothing here writes to it,
 	     and the watching label stays down, until the cutscene lets go. ]]
@@ -230,7 +235,17 @@ local function redraw()
 		     whether the game failed to spawn them. ]]
 		-- The live wave, not the one quoted at join: a late joiner can sit
 		-- through several of them.
-		local wave = math.max(Attributes.get(Workspace, GA.WaveIndex, 0), state.lateWave)
+		-- Campaign's count of waves fought where there is one: its wave index
+		-- is the stage, which stops at 14. Read in a Campaign round only: the
+		-- count is zeroed on the way back to the lobby, and a round started
+		-- before that (the command bar, a Versus half's restart) would keep it.
+		local live = if Attributes.get(Workspace, GA.Mode, "") == CampaignConfig.Mode
+			then Attributes.get(Workspace, GA.CampaignWave, 0)
+			else 0
+		if live <= 0 then
+			live = Attributes.get(Workspace, GA.WaveIndex, 0)
+		end
+		local wave = math.max(live, state.lateWave)
 		text = if wave > 0 then string.format("WAVE %d IN PROGRESS", wave) else "ROUND IN PROGRESS"
 	elseif name ~= "" then
 		text = if out then "OUT — SPECTATING  " .. name else "SPECTATING  " .. name
@@ -243,7 +258,11 @@ local function redraw()
 	end
 	--[[ The promise, and it is the load-bearing half. Somebody who has just been
 	     told they are not playing needs to know they will be, and when. ]]
-	local hint = if state.late then "YOU ARE IN THE NEXT ROUND" elseif target then hintText() else ""
+	local hint = if state.late and state.dropIn
+		then CampaignConfig.Copy.DropInHint
+		elseif state.late then "YOU ARE IN THE NEXT ROUND"
+		elseif target then hintText()
+		else ""
 	if hint ~= state.shownHint then
 		state.shownHint = hint
 		hintLabel.Text = hint
@@ -335,6 +354,24 @@ end
 ]]
 local function refreshWatching()
 	if not WATCHING_STATES[Attributes.get(player, PA.State, STATE.Spectating)] then
+		--[[ A body again, so whatever this player was late for is over:
+		     Campaign drops a mid-round joiner in at a breather, and a death
+		     later in the same round has to read as one (SPECTATING, the rescue
+		     hint), not as the late card with FIND ANOTHER SERVER under it.
+		     Elsewhere a late joiner's next body is nearly always the next
+		     round's, and the round state has cleared all of this by then. The
+		     exceptions were shown that same wrong card and are not now: a
+		     Versus survivor slot filled mid-match (VersusService gives the
+		     body before RoundInProgress arrives), and a mode picked while the
+		     round was still spawning, which can spawn the picker too. ]]
+		if state.late then
+			state.late = false
+			state.lateWave = 0
+			state.dropIn = false
+			if leaveButton then
+				leaveButton.Visible = false
+			end
+		end
 		setWatching(false)
 		return
 	end
@@ -497,6 +534,7 @@ function SpectateController:start()
 		end
 		state.late = true
 		state.lateWave = tonumber(payload.wave) or 0
+		state.dropIn = payload.dropIn == true
 		state.shownHint = ""
 		if leaveButton then
 			leaveButton.Visible = true
@@ -527,6 +565,7 @@ function SpectateController:start()
 		if Attributes.get(Workspace, GA.RoundState, "") ~= Enums.RoundState.InProgress then
 			state.late = false
 			state.lateWave = 0
+			state.dropIn = false
 			if leaveButton then
 				leaveButton.Visible = false
 			end
@@ -542,11 +581,14 @@ function SpectateController:start()
 			redraw()
 		end
 	end)
-	trove:connect(Workspace:GetAttributeChangedSignal(GA.WaveIndex), function()
-		if state.late and state.watching then
-			redraw()
-		end
-	end)
+	-- Campaign's count moves on past the stage's 14, so it is heard too.
+	for _, key in { GA.WaveIndex, GA.CampaignWave } do
+		trove:connect(Workspace:GetAttributeChangedSignal(key), function()
+			if state.late and state.watching then
+				redraw()
+			end
+		end)
+	end
 
 	trove:connect(RunService.RenderStepped, update)
 end

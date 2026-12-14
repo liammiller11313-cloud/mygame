@@ -45,6 +45,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local DirectorConfig = require(Shared.Config.DirectorConfig)
 local Enums = require(Shared.Enums)
 local EventConfig = require(Shared.Config.EventConfig)
@@ -214,6 +215,19 @@ local function candidateAnchors(characters: { Model }): { Vector3 }
 		end
 	end
 
+	--[[ Campaign's lit light towers are the team's ground: no nest is laid
+	     within Towers.NestClearance of one. Empty in every other mode, so the
+	     clearance below is exactly the one it always was. ]]
+	local lit: { Vector3 } = {}
+	local round = Registry.find("RoundService")
+	if round and typeof(round.getMode) == "function" and round:getMode() == GameModeConfig.Modes.Campaign then
+		local campaign = Registry.find("CampaignService")
+		if campaign and typeof(campaign.getLitPositions) == "function" then
+			local ok, positions = pcall(campaign.getLitPositions, campaign)
+			lit = if ok and typeof(positions) == "table" then positions else {}
+		end
+	end
+
 	local found: { Vector3 } = {}
 	for _, tag in { AMMO_CRATE_TAG, ITEM_SPAWN_TAG } do
 		for _, tagged in CollectionService:GetTagged(tag) do
@@ -237,6 +251,15 @@ local function candidateAnchors(characters: { Model }): { Vector3 }
 			end
 			for _, nest in nests do
 				if clear and (nest.centre - position).Magnitude < CONFIG.NestClearance then
+					clear = false
+				end
+			end
+			for _, light in lit do
+				if
+					clear
+					and typeof(light) == "Vector3"
+					and (light - position).Magnitude < CampaignConfig.Towers.NestClearance
+				then
 					clear = false
 				end
 			end

@@ -28,12 +28,14 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local MapConfig = require(Shared.Config.MapConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
 local VOTE = MapConfig.Vote
+local CAMPAIGN = GameModeConfig.Modes.Campaign
 
 local MapVoteService = {}
 
@@ -49,6 +51,8 @@ local currentCards: { any } = {}
      idle check below from reopening a vote every tick once one has been held. ]]
 local decided = false
 local lastWinner = ""
+--[[ The mode the open vote's options were filtered for (see upcomingMode). ]]
+local voteMode = ""
 local options: { string } = {}
 local votes: { [Player]: string } = {}
 local accumulator = 0
@@ -57,6 +61,51 @@ local TICK_INTERVAL = 0.25
 
 local function serverNow(): number
 	return Workspace:GetServerTimeNow()
+end
+
+-- RoundService's state, or "" when there is no RoundService to ask.
+local function roundState(): string
+	local round = Registry.find("RoundService")
+	if round and typeof(round.getState) == "function" then
+		local ok, state = pcall(round.getState, round)
+		if ok and typeof(state) == "string" then
+			return state
+		end
+	end
+	return ""
+end
+
+--[[ The mode of the round this vote picks a map for. While a round runs or its
+     results are up, that is the round's own: the vote after a round is held
+     before anybody has claimed the next one, and the mode it was played in is
+     the best guess there is, so a Campaign victory is never offered the
+     Backrooms. In the lobby it is the mode the lobby has claimed (the default
+     while nobody has chosen, which is what getLobbyState reports then), and with
+     no matchmaking at all, the default.
+
+     The second value says whether that is settled: false for the stand-in
+     default of a lobby where nobody has chosen, or whose state cannot be read.
+     Nobody choosing is not a change of mind, so it never reopens a vote. ]]
+local function upcomingMode(): (string, boolean)
+	local state = roundState()
+	if state ~= "Lobby" and state ~= "" then
+		local round = Registry.find("RoundService")
+		if round and typeof(round.getMode) == "function" then
+			local ok, mode = pcall(round.getMode, round)
+			if ok and typeof(mode) == "string" then
+				return mode, true
+			end
+		end
+	end
+	local matchmaking = Registry.find("MatchmakingService")
+	if matchmaking and matchmaking.started and typeof(matchmaking.getLobbyState) == "function" then
+		local ok, lobby = pcall(matchmaking.getLobbyState, matchmaking)
+		if ok and typeof(lobby) == "table" and typeof(lobby.mode) == "string" then
+			return lobby.mode, lobby.awaitingChoice ~= true
+		end
+		return GameModeConfig.DefaultMode, false
+	end
+	return GameModeConfig.DefaultMode, true
 end
 
 local function tally(): { [string]: number }
@@ -204,9 +253,16 @@ function MapVoteService:hasDecided(): boolean
 	return decided
 end
 
-function MapVoteService:beginVote(): string
+--[[ `mode` is the mode of the round being voted for; nil works it out (see
+     upcomingMode), which is what RoundService and the idle vote both pass. The
+     options are only the maps that mode may use: the Backrooms is never on a
+     Campaign vote (MapConfig.allowsMode), and every map is on any other. ]]
+function MapVoteService:beginVote(mode: string?): string
+	voteMode = mode or upcomingMode()
 	local mapService = Registry.find("MapService")
-	options = table.clone(if mapService then mapService:getAvailableIds() else MapConfig.ids())
+	local available = if mapService then mapService:getAvailableIds() else MapConfig.ids()
+	-- A fresh list in the order given, which the shuffle below may reorder.
+	options = MapConfig.idsForMode(voteMode, available)
 	for index = #options, 2, -1 do
 		local swap = tieRandom:NextInteger(1, index)
 		options[index], options[swap] = options[swap], options[index]
@@ -370,6 +426,19 @@ function MapVoteService:_step()
 	if not active then
 		self:_maybeOpenIdleVote()
 		return
+	end
+	--[[ The lobby's claim flipped under an open vote, onto Campaign or off it:
+	     the two pools differ by the Backrooms, so the vote opens again on the
+	     new mode's maps. Only the idle vote can meet this (the one after a round
+	     closes before the lobby returns), and a flip between Classic and Versus
+	     changes no option, so it never throws away a vote. ]]
+	local state = roundState()
+	if state == "Lobby" or state == "" then
+		local upcoming, settled = upcomingMode()
+		if settled and upcoming ~= voteMode and (upcoming == CAMPAIGN or voteMode == CAMPAIGN) then
+			self:beginVote()
+			return
+		end
 	end
 	if serverNow() >= endsAt then
 		self:_finish(resolve())

@@ -510,7 +510,7 @@ local EVENTS: { string } = {
 		"join another round", and why the server answers with a failure the
 		client can show rather than leaving somebody staring at a dead button.
 	]]
-	"RoundInProgress", -- S->asker {wave: number, mode: string}
+	"RoundInProgress", -- S->asker {wave: number, mode: string, dropIn: true?}
 	"FindAnotherServer", -- C->S ()
 	"TeleportFailed", -- S->asker {reason: string}
 

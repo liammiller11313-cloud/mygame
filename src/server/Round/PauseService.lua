@@ -128,8 +128,32 @@ local function mayPause(player: Player): boolean
 	if #here ~= 1 or here[1] ~= player then
 		return false
 	end
+	--[[ Never in Campaign's escape cutscene: it is thirty seconds of film on
+	     the server's clock that ends the round, and there is nothing in it to
+	     stop for. isCutscene is false in every other mode. ]]
+	local campaign = Registry.find("CampaignService")
+	if campaign and typeof(campaign.isCutscene) == "function" then
+		local ok, cutscene = pcall(campaign.isCutscene, campaign)
+		if ok and cutscene == true then
+			return false
+		end
+	end
 	local round = Registry.find("RoundService")
-	return round ~= nil and round:isRunning()
+	if round == nil or not round:isRunning() then
+		return false
+	end
+	--[[ Nor while the round holds still for it. RoundService stamps the hold
+	     before CampaignService has the film running and keeps it until the
+	     round ends, and _step steps no pause during it, so one granted there
+	     would freeze CampaignService's clock until the watchdog ended the
+	     round. The stamp is only ever set in Campaign. ]]
+	if typeof(round.isCampaignCutscene) == "function" then
+		local ok, holding = pcall(round.isCampaignCutscene, round)
+		if ok and holding == true then
+			return false
+		end
+	end
+	return true
 end
 
 local function onRequest(player: Player, wanted: any)

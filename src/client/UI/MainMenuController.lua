@@ -92,6 +92,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
@@ -201,6 +202,16 @@ local MODE_ENTRIES = {
 		line = "Half of you are the infected.",
 	},
 }
+--[[ Campaign, only while CampaignConfig.Enabled. It is off while the mode is
+     being built, and then this list is the two entries above and nothing on the
+     page moves. Pressing it sends RequestMode("Campaign") like the others. ]]
+if CampaignConfig.Enabled then
+	table.insert(MODE_ENTRIES, {
+		id = MODES.Campaign,
+		title = CampaignConfig.Copy.ModeTitle,
+		line = CampaignConfig.Copy.ModeLine,
+	})
+end
 
 --[[ The scoreboard's columns, in order. Where they go — and which one a phone
      drops — is UI/ResultsReveal's layout, which lays the poster out. ]]
@@ -1084,6 +1095,42 @@ local function showResults(payload: any)
 			waveCount,
 			string.upper(GameModeConfig.getWave(waveReached).name)
 		)
+	end
+
+	--[[ Campaign's poster, from the verdict the server froze as the round ended
+	     (RoundEnded.campaign, which Classic and Versus never carry). It has no
+	     clock and no fifteenth wave: the verdict counts the light towers, and
+	     the wave is the true count of waves fought, which passes fifteen in
+	     overtime, so it is never "OF 15" and never a Classic wave's name.
+	     ESCAPED is for the players who boarded, matched by Name as `extracted`
+	     is. A wipe before the first wave keeps the two no-wave lines above. ]]
+	if typeof(payload) == "table" and typeof(payload.campaign) == "table" then
+		local campaign = payload.campaign
+		local copy = CampaignConfig.Copy
+		local lit = math.max(math.floor(tonumber(campaign.towersLit) or 0), 0)
+		local total = math.max(math.floor(tonumber(campaign.towersTotal) or 0), 0)
+		local wave = math.max(math.floor(tonumber(campaign.wave) or 0), 0)
+		local escaped = typeof(campaign.escaped) == "table"
+			and table.find(campaign.escaped, player.Name) ~= nil
+
+		resultOutcome.Text = if survived and escaped
+			then copy.PosterEscaped
+			elseif survived then "SURVIVED"
+			else "WIPED OUT"
+		if survived then
+			resultVerdict.Text = string.format(
+				if wallyMadeIt then copy.PosterVerdictWally else copy.PosterVerdictWin,
+				lit,
+				total
+			)
+		elseif (tonumber(campaign.finaleWave) or 0) > 0 then
+			resultVerdict.Text = string.format(copy.PosterVerdictFinale, lit, total)
+		elseif wave > 0 then
+			resultVerdict.Text = string.format(copy.PosterVerdictLoss, wave, lit, total)
+		end
+		if wave > 0 then
+			resultWave.Text = string.format(copy.PosterReached, wave)
+		end
 	end
 	resultTime.Text = string.format("TIME SURVIVED   %s", clockText(elapsed))
 
@@ -2506,6 +2553,27 @@ local function layoutColumns(referenceHeight: number)
 		MENU.ENTRY_HEIGHT
 	)
 	local stack = count * height + (count - 1) * MENU.ENTRY_GAP
+	--[[ An entry too short for its pitch line drops it and takes the phone's
+	     smaller title, phone or not. Off a phone only a third entry gets that
+	     short: in a small window (620 to 712 reference pixels) three come out
+	     under 73, and the line, which ends 93 below an entry's top, would print
+	     over the entry beneath. Two entries are 79 or taller at every height
+	     that is not compact, so for them this is exactly `compact`. ]]
+	local tight = compact or height + MENU.ENTRY_GAP < LAYOUT.PanelPadding + TEXT.Display + 8 + TEXT.Body + 4
+	--[[ And entries that cannot stack at a thumb's height lay out side by side
+	     instead: Campaign's third entry on a phone, where the band holds two
+	     (2 x 48 + 20 = 116 of 116.6 at 480 reference pixels) and three need
+	     208 (3 x MENU.ENTRY_TAP_MIN + 2 x 20). Never with two entries: below
+	     480 (a viewport under 360 tall) two do not fit either, and they keep the stack they always had, so the
+	     menu without Campaign is the one it always was at every height. The
+	     row is one entry tall, as tall as the band allows up to a desktop
+	     entry, and is centred in it the same way; its width is
+	     MENU.ROW_WIDTH_COMPACT, which stops short of the lobby panel. ]]
+	local row = count > 2 and tight and count * MENU.ENTRY_TAP_MIN + (count - 1) * MENU.ENTRY_GAP > room
+	if row then
+		height = math.clamp(room, MENU.ENTRY_HEIGHT_COMPACT, MENU.ENTRY_HEIGHT)
+		stack = height
+	end
 	--[[ Centred in the room rather than pinned to the top of it, so a desktop
 	     keeps the deliberate gap under the title that the 0.52 anchor gave it. ]]
 	local bandTop = titleBottom + LAYOUT.ScreenMargin
@@ -2565,20 +2633,53 @@ local function layoutColumns(referenceHeight: number)
 	end
 
 	for index, entry in modeEntries do
+		if row then
+			--[[ Across the row, a gap apart. The title is TEXT.Large here: at
+			     640x360 an entry is 135 reference pixels wide, and CAMPAIGN at
+			     TEXT.Heading measures 118 against the 115 the inset leaves. The
+			     tag moves under the title into the pitch line's place, because
+			     in the top-right corner of an entry this narrow it ran into the
+			     title. ]]
+			local width = (MENU.ROW_WIDTH_COMPACT - (count - 1) * MENU.ROW_GAP_COMPACT) / count
+			entry.button.Position =
+				UDim2.new(MENU.COLUMN_X + (index - 1) * (width + MENU.ROW_GAP_COMPACT), 0, 0, entryTop)
+			entry.button.Size = UDim2.new(width, 0, 0, height)
+			entry.title.TextSize = TEXT.Large
+			entry.title.Size = UDim2.new(1, -MENU.ENTRY_TEXT_INSET, 0, entry.title.TextSize + 6)
+			entry.line.Visible = false
+			entry.inRow = true
+			entry.tag.AnchorPoint = Vector2.zero
+			entry.tag.Position =
+				UDim2.fromOffset(MENU.ENTRY_TEXT_INSET + 2, LAYOUT.PanelPadding + entry.title.TextSize + 8)
+			entry.tag.Size = UDim2.new(1, -MENU.ENTRY_TEXT_INSET, 0, TEXT.Body)
+			entry.tag.TextXAlignment = Enum.TextXAlignment.Left
+			continue
+		end
+		if entry.inRow then
+			-- Back from the row (a window resized, a phone turned): the tag goes
+			-- back to the top-right corner buildModes gave it.
+			entry.inRow = false
+			entry.tag.AnchorPoint = Vector2.new(1, 0)
+			entry.tag.Position = UDim2.new(1, 0, 0, LAYOUT.PanelPadding + 6)
+			entry.tag.Size = UDim2.new(0.5, 0, 0, TEXT.Body)
+			entry.tag.TextXAlignment = Enum.TextXAlignment.Right
+		end
 		entry.button.Position =
 			UDim2.new(MENU.COLUMN_X, 0, 0, entryTop + (index - 1) * (height + MENU.ENTRY_GAP))
 		entry.button.Size = UDim2.new(MENU.ENTRY_WIDTH, 0, 0, height)
-		entry.title.TextSize = if compact then TEXT.Heading else TEXT.Display
+		entry.title.TextSize = if tight then TEXT.Heading else TEXT.Display
 		entry.title.Size = UDim2.new(1, -MENU.ENTRY_TEXT_INSET, 0, entry.title.TextSize + 6)
 		--[[ The pitch line is the first thing to go: it is flavour, and on a
 		     phone it is flavour sitting on top of the next entry's title. ]]
-		entry.line.Visible = not compact
+		entry.line.Visible = not tight
 		entry.line.Position =
 			UDim2.fromOffset(MENU.ENTRY_TEXT_INSET + 2, LAYOUT.PanelPadding + entry.title.TextSize + 8)
 	end
 
 	if briefingColumn then
-		briefingColumn.Visible = not compact
+		-- Nor beside the row: just off a phone (620 to 654 reference pixels)
+		-- its third entry reaches the column in a window narrower than 16:10.
+		briefingColumn.Visible = not compact and not row
 		briefingColumn.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 0, entryTop + stack * 0.5)
 	end
 

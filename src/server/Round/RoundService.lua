@@ -50,6 +50,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
@@ -62,7 +63,14 @@ local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
+-- Campaign's wave schedule: Classic's waves 1 to 14, then overtime, then the finale.
+local Ladder = require(script.Parent.Campaign.Ladder)
+
 local CLASSIC = GameModeConfig.Classic
+--[[ The third mode. Every Campaign line in this file sits behind
+     `mode == CAMPAIGN`, or asks campaignService() below, which answers nil
+     in every other mode; Classic and Versus run exactly as they always have. ]]
+local CAMPAIGN = GameModeConfig.Modes.Campaign
 
 --[[ The four values of Attributes.Game.WavePhase. "Over" covers both the lobby
      and the result screen: it answers "what is the wave doing", and
@@ -147,6 +155,45 @@ local generation = 0 -- invalidates every delayed callback from an older round
      file can announce it and read its flags without a lookup per wave; the
      ATTRIBUTE is what every other file reads. ]]
 local activeModifier: any = nil
+
+--[[ Campaign's hold on the clock. A Campaign round has no seventeen-minute
+     end: its schedule is the Ladder, extended as it runs, until power-on
+     replaces the rest of it with the finale's three waves; when the last of
+     those ends with the team alive the round holds still for the escape
+     cutscene, and CampaignService ends it. All four are reset with every
+     round and mean nothing in any other mode. ]]
+local campaignFinale = false -- the finale's waves have replaced the ladder
+local campaignCutsceneAt = 0 -- serverNow() the round began holding for the cutscene, 0 none
+local lastBudget: { any }? = nil -- the last setWaveBudget arguments, for refreshBudget
+local lastLine: { any }? = nil -- { kind, entry, seconds } the objective line was last composed from
+--[[ Who LEAVE MATCH took out of the Campaign round running now, with a body
+     or a corpse to their name. Leaving is final for the round, as it is in
+     Classic: MatchmakingService asks (isCampaignReturner) and never admits
+     them back for a breather drop-in, where spawnSurvivor would hand them
+     full health and every life they had spent. Filled only in Campaign,
+     cleared as each round starts, weak-keyed. ]]
+local campaignLeavers: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+--[[ CampaignService, in a Campaign round, and nil in every other. Every call
+     this file makes into it goes through here, so outside Campaign none is
+     made at all. ]]
+local function campaignService(): any
+	return if mode == CAMPAIGN then Registry.find("CampaignService") else nil
+end
+
+--[[ Where Campaign puts a survivor coming back at a breather: beside the lit
+     light tower nearest the team. Nil when none is lit, or outside Campaign,
+     and the map's own spawn is used as before. ]]
+local function campaignSpot(slot: number): CFrame?
+	local campaign = campaignService()
+	if campaign and typeof(campaign.getRespawnCFrame) == "function" then
+		local ok, spot = pcall(campaign.getRespawnCFrame, campaign, slot)
+		if ok and typeof(spot) == "CFrame" then
+			return spot
+		end
+	end
+	return nil
+end
 
 --[[
 	The pre-round ready gate.
@@ -240,6 +287,50 @@ local function setObjective(text: string)
 	end
 end
 
+--[[
+	Campaign's objective line. Classic and Versus never call this.
+
+	This file stays the line's only writer and Classic's strings are untouched;
+	CampaignService only supplies the CLAUSE, what the team is meant to be doing
+	right now ("light tower 2", "power up the radio mast"), lowercase, and this
+	puts it into the moment: `Gear up — <clause>` when the gate lets go,
+	`<Clause> · wave <n>` in a wave, `<Clause> — wave <n+1> in <s> seconds` in a
+	breather, `<Clause> · finale <k>/3` in the finale, and the clause alone for
+	anything else (the cutscene). With no clause it falls back to the ladder's
+	own words. `n` is the rung, the true count of waves fought.
+]]
+local function campaignLine(kind: string, entry: any, seconds: number?): string
+	local campaign = campaignService()
+	local clause = nil
+	if campaign and typeof(campaign.getClause) == "function" then
+		local ok, text = pcall(campaign.getClause, campaign)
+		clause = if ok and typeof(text) == "string" and text ~= "" then text else nil
+	end
+	local rung = if entry then entry.rung or entry.index else 0
+	local function cap(text: string): string
+		return string.upper(string.sub(text, 1, 1)) .. string.sub(text, 2)
+	end
+	if kind == "release" then
+		return if clause then "Gear up — " .. clause else "Gear up — the first wave is coming"
+	elseif kind == "wave" then
+		if entry and entry.finale then
+			return string.format("%s · finale %d/3", if clause then cap(clause) else "Hold on", entry.finale)
+		end
+		local name = if entry and entry.wave then entry.wave.name else ""
+		return if clause
+			then string.format("%s · wave %d", cap(clause), rung)
+			else string.format("Wave %d — %s", rung, name)
+	elseif kind == "breather" then
+		return string.format(
+			"%s — wave %d in %d seconds",
+			if clause then cap(clause) else "Regroup",
+			rung + 1,
+			seconds or 0
+		)
+	end
+	return if clause then cap(clause) else ""
+end
+
 -- ════════════════════════════════════════════════════════════════════════════
 --  Driving the Director
 --
@@ -271,6 +362,11 @@ local function setWaveBudget(
 	specialInterval: number,
 	isBreather: boolean
 )
+	-- Kept for refreshBudget, which re-applies it when Campaign's dark spreads.
+	if mode == CAMPAIGN then
+		lastBudget = { populationScale, spawnRateScale, maxSpecials, specialInterval, isBreather }
+	end
+
 	local director = Registry.find("DirectorService")
 	if not director then
 		return
@@ -317,9 +413,28 @@ local function setWaveBudget(
 		else #Players:GetPlayers()
 	local crew = GameModeConfig.headcountRow(roster)
 
+	--[[ And Campaign's dark spreading: every light tower that has been lit and
+	     is out again leans on the horde a little harder (CampaignService
+	     .getPressureScale). Exactly 1 and 1 in every other mode, and x * 1 is
+	     x, so Classic's numbers are the same to the last bit. ]]
+	local darkPopulation, darkSpawn = 1, 1
+	local campaign = campaignService()
+	if campaign and typeof(campaign.getPressureScale) == "function" then
+		local ok, population, spawn = pcall(campaign.getPressureScale, campaign)
+		if ok and typeof(population) == "number" and typeof(spawn) == "number" then
+			darkPopulation, darkSpawn = population, spawn
+		end
+	end
+
 	director:setWaveBudget({
-		populationScale = populationScale * ModifierConfig.populationScale(Workspace) * crew.population,
-		spawnRateScale = spawnRateScale * ModifierConfig.spawnRateScale(Workspace) * crew.spawnRate,
+		populationScale = populationScale
+			* ModifierConfig.populationScale(Workspace)
+			* crew.population
+			* darkPopulation,
+		spawnRateScale = spawnRateScale
+			* ModifierConfig.spawnRateScale(Workspace)
+			* crew.spawnRate
+			* darkSpawn,
 		--[[ Floored at one. A wave that declared specials must be able to send
 		     one of them, or a solo round quietly loses the entire special
 		     roster and becomes a Common simulator. ]]
@@ -467,6 +582,12 @@ end
 	a round is to change that file.
 ]]
 local function buildSchedule(): { any }
+	--[[ Campaign's schedule has no last wave: the Ladder, which RoundService
+	     extends as it runs and the finale cuts short. Classic and Versus get
+	     the fifteen waves below, as ever. ]]
+	if mode == CAMPAIGN then
+		return Ladder.build(CLASSIC.PrepDuration)
+	end
 	local entries = {}
 	local at = 0
 
@@ -514,6 +635,12 @@ function RoundService:_publishPhase(entry)
 	setGameAttribute(Attributes.Game.WaveIndex, waveIndex)
 	setGameAttribute(Attributes.Game.WavePhase, phase)
 	setGameAttribute(Attributes.Game.WaveEndsAt, phaseEndsAt)
+	--[[ In Campaign FL_WaveIndex is the STAGE, which never passes 15 (see
+	     Campaign/Ladder); the true count of waves fought goes here, and only
+	     the HUD reads it. ]]
+	if mode == CAMPAIGN then
+		setGameAttribute(Attributes.Game.CampaignWave, entry.rung or 0)
+	end
 end
 
 function RoundService:_publishRoundState(state: string, payload: { [string]: any }?)
@@ -527,13 +654,23 @@ end
      "WAVE 3 CLEARED — 0:25". ]]
 function RoundService:_announceWave(entry, isBreather: boolean)
 	local wave = entry.wave
-	Remotes.Event.WaveChanged:FireAllClients({
+	local payload = {
 		index = entry.index,
 		name = if wave then wave.name else "",
 		announcement = if wave then wave.announcement else "",
 		isBreather = isBreather,
 		endsAt = phaseEndsAt,
-	})
+	}
+	--[[ Campaign's three more: `index` is the stage there, so the HUD is also
+	     told the true count (`rung`), which finale wave this is (1..3, nil on
+	     the ladder) and that it is Campaign at all. Classic's payload is the
+	     five fields above, unchanged. ]]
+	if mode == CAMPAIGN then
+		payload.rung = entry.rung
+		payload.finale = entry.finale
+		payload.campaign = true
+	end
+	Remotes.Event.WaveChanged:FireAllClients(payload)
 end
 
 --[[
@@ -616,14 +753,20 @@ function RoundService:_enterPrep(entry)
 	     clock on screen is counting the cap. _releaseHold puts the prep line
 	     back when the wait is actually over. ]]
 	setObjective("Requisition and ready up — the round is waiting on you")
-	say(
-		"",
-		string.format(
-			"%d minutes until the lights come back on. Spend what you have, then call it.",
-			math.floor(CLASSIC.TotalDuration / 60)
-		),
-		SAY_ANNOUNCE
-	)
+	--[[ Campaign has no seventeen minutes to promise, so its opener is the
+	     radio's instead: what the towers are for. ]]
+	if mode == CAMPAIGN then
+		say(CampaignConfig.Copy.Radio, CampaignConfig.Copy.PrepSay, SAY_ANNOUNCE)
+	else
+		say(
+			"",
+			string.format(
+				"%d minutes until the lights come back on. Spend what you have, then call it.",
+				math.floor(CLASSIC.TotalDuration / 60)
+			),
+			SAY_ANNOUNCE
+		)
+	end
 
 	--[[ And what is different about tonight. After the opening line rather than
 	     instead of it: the first says what the round IS and is the same every
@@ -649,6 +792,17 @@ function RoundService:_enterPrep(entry)
 	local wally = Registry.find("WallyService")
 	if wally and typeof(wally.onPrep) == "function" then
 		pcall(wally.onPrep, wally)
+	end
+	--[[ Campaign's light towers go up in the same slot and for the same
+	     reason: a tower standing on an item pad reserves it before the restock
+	     below can stock it. After Wally, so his pad is already taken when the
+	     towers pick their sites. Nil, and nothing called, in any other mode. ]]
+	local campaign = campaignService()
+	if campaign and typeof(campaign.onPrep) == "function" then
+		local ok, err = pcall(campaign.onPrep, campaign)
+		if not ok then
+			warnOnce("campaignprep", "CampaignService:onPrep threw: " .. tostring(err))
+		end
 	end
 	local level = Registry.find("LevelService")
 	if level and typeof(level.restockItems) == "function" then
@@ -686,7 +840,15 @@ function RoundService:_enterWave(entry)
 	playUi(AudioConfig.UI.WaveIncoming)
 	playUi(AudioConfig.UI.WaveSiren)
 
-	setObjective(string.format("Wave %d of %d — %s", entry.index, GameModeConfig.getWaveCount(), wave.name))
+	if mode == CAMPAIGN then
+		-- There is no "of 15" to count toward; see campaignLine.
+		lastLine = { "wave", entry }
+		setObjective(campaignLine("wave", entry))
+	else
+		setObjective(
+			string.format("Wave %d of %d — %s", entry.index, GameModeConfig.getWaveCount(), wave.name)
+		)
+	end
 	say("", wave.announcement, SAY_ANNOUNCE)
 
 	--[[ Boss releases are staggered and generation-guarded: a Tank requested for
@@ -764,8 +926,20 @@ function RoundService:_enterBreather(entry)
 	playUi(AudioConfig.UI.WaveCleared)
 
 	local seconds = math.floor(wave.breather + 0.5)
-	setObjective(string.format("Regroup — wave %d in %d seconds", entry.index + 1, seconds))
-	say("", string.format("Wave %d down. %d seconds — reload.", entry.index, seconds), SAY_ANNOUNCE)
+	if mode == CAMPAIGN then
+		--[[ Counted by the rung, the waves actually fought: the stage stops at
+		     14 and "Wave 14 down" eight times running would be a lie. ]]
+		lastLine = { "breather", entry, seconds }
+		setObjective(campaignLine("breather", entry, seconds))
+		say(
+			"",
+			string.format("Wave %d down. %d seconds — reload.", entry.rung or entry.index, seconds),
+			SAY_ANNOUNCE
+		)
+	else
+		setObjective(string.format("Regroup — wave %d in %d seconds", entry.index + 1, seconds))
+		say("", string.format("Wave %d down. %d seconds — reload.", entry.index, seconds), SAY_ANNOUNCE)
+	end
 
 	-- Off the tick: respawning yields on LoadCharacter and the shared loop must
 	-- not be held open waiting for four characters to stream in.
@@ -852,6 +1026,40 @@ function RoundService:_restock(wave)
 		if isGone and CLASSIC.BreatherRespawnsDead then
 			self:_respawnSurvivor(survivors, player, slot)
 			say(player.DisplayName, "I'm back.", SAY_CALLOUT)
+		elseif
+			mode == CAMPAIGN
+			and CampaignConfig.Join.DropInAtBreather
+			and state == Enums.SurvivorState.Spectating
+			and player:GetAttribute(Attributes.Player.LeftMatch) ~= true
+		then
+			--[[
+				Campaign's drop-in. A Campaign round stays joinable until the
+				finale unlocks, and somebody MatchmakingService let in mid-round
+				has been watching since; the breather is where they join the
+				team, at full health (a fresh arrival, so spawnSurvivor and not
+				the dead's RespawnHealth) beside the lit light tower nearest the
+				team, or at the map's spawn when none is lit.
+
+				Only somebody admitted to THIS round: not a player sitting in the
+				menu (LeftMatch), and never a Versus ghost, which this mode
+				guard rules out and the isGone branch above already would.
+				isAdmitted is MatchmakingService's, and until it exists nobody
+				drops in: they wait for the next round, as in Classic.
+			]]
+			local matchmaking = Registry.find("MatchmakingService")
+			local admitted = false
+			if matchmaking and typeof(matchmaking.isAdmitted) == "function" then
+				local ok, answer = pcall(matchmaking.isAdmitted, matchmaking, player)
+				admitted = ok and answer == true
+			end
+			if admitted then
+				local spot = campaignSpot(slot)
+				if spot then
+					survivors:setSpawnCFrame(player, spot)
+				end
+				survivors:spawnSurvivor(player)
+				say(player.DisplayName, "I'm here!", SAY_CALLOUT)
+			end
 		elseif CLASSIC.BreatherHealsIncapped and survivors:isIncapacitated(player) then
 			survivors:revive(player)
 		end
@@ -874,10 +1082,15 @@ end
 	future-proofing.
 ]]
 function RoundService:_respawnSurvivor(survivors, player: Player, slot: number)
-	local cframe: CFrame? = nil
-	local level = Registry.find("LevelService")
-	if level and typeof(level.getSurvivorSpawnCFrame) == "function" then
-		cframe = level:getSurvivorSpawnCFrame(slot)
+	--[[ In Campaign, beside the lit light tower nearest the team. Nil outside
+	     Campaign and when no tower is lit, and the map's spawn below is used
+	     exactly as before. ]]
+	local cframe: CFrame? = campaignSpot(slot)
+	if not cframe then
+		local level = Registry.find("LevelService")
+		if level and typeof(level.getSurvivorSpawnCFrame) == "function" then
+			cframe = level:getSurvivorSpawnCFrame(slot)
+		end
 	end
 
 	if typeof(survivors._respawn) == "function" then
@@ -971,9 +1184,34 @@ function RoundService:startRound(requestedMode: string?)
 		pcall(temperament.beginRound, temperament)
 	end
 
+	-- The last round's leavers are this round's players again (campaignLeavers).
+	table.clear(campaignLeavers)
+
 	mode = if typeof(requestedMode) == "string" and GameModeConfig.Modes[requestedMode]
 		then requestedMode
 		else GameModeConfig.DefaultMode
+
+	--[[ A Campaign round needs the mode switched on and a map that allows it
+	     (every map but the Backrooms). Matchmaking refuses the first and the
+	     vote never offers the second, so this is the last word rather than the
+	     usual one: without either, the round is played as Classic, and says so
+	     once in the log. ]]
+	if mode == CAMPAIGN then
+		local maps = Registry.find("MapService")
+		local available = if maps and typeof(maps.getAvailableIds) == "function"
+			then maps:getAvailableIds()
+			else MapConfig.ids()
+		if not CampaignConfig.Enabled then
+			warnOnce("campaignoff", "Campaign is switched off (CampaignConfig.Enabled); starting Classic")
+			mode = GameModeConfig.Modes.Classic
+		elseif #MapConfig.idsForMode(mode, available) == 0 then
+			warnOnce("nocampaignmap", "Campaign needs a map other than the Backrooms; starting Classic")
+			mode = GameModeConfig.Modes.Classic
+		end
+	end
+	campaignFinale = false
+	campaignCutsceneAt = 0
+	lastLine = nil
 
 	generation += 1
 	rollModifier()
@@ -982,7 +1220,11 @@ function RoundService:startRound(requestedMode: string?)
 	cursor = 1
 	pausedSince = 0
 	startedAt = serverNow()
-	roundEndsAt = startedAt + CLASSIC.TotalDuration
+	--[[ Campaign has no end time, but every client reads 0 as "no round", so a
+	     far-future stamp nothing displays stands in for one until the finale
+	     sets the real end (beginCampaignFinale). ]]
+	roundEndsAt = startedAt
+		+ (if mode == CAMPAIGN then CampaignConfig.Clock.NoClockHorizon else CLASSIC.TotalDuration)
 	sawLivingSurvivor = false
 	downSince = 0
 	warnedFinal = false
@@ -1026,7 +1268,15 @@ function RoundService:startRound(requestedMode: string?)
 
 	local maps = Registry.find("MapService")
 	if maps then
-		maps:ensure(if pendingMap ~= "" then pendingMap else MapConfig.DefaultMap)
+		local target = if pendingMap ~= "" then pendingMap else MapConfig.DefaultMap
+		--[[ A map Campaign may not be played on (a vote held under Classic can
+		     land on the Backrooms) gives way to the map already loaded, else the
+		     default, else the first that allows it. ]]
+		if mode == CAMPAIGN then
+			target = MapConfig.resolveForMode(target, mode, maps:getCurrentId(), maps:getAvailableIds())
+				or target
+		end
+		maps:ensure(target)
 	end
 	pendingMap = ""
 
@@ -1228,6 +1478,22 @@ function RoundService:endRound(outcome: string)
 		end
 	end
 
+	--[[ Campaign: the light towers, the mast and who got out, frozen here,
+	     win or lose, before the poster goes out (it is all the poster has to
+	     say on a Campaign round). Nil in every other mode, so the payload's
+	     `campaign` key is simply absent from theirs. ]]
+	local campaignVerdict = nil
+	local campaign = campaignService()
+	if campaign and typeof(campaign.resolve) == "function" then
+		local ok, verdict = pcall(campaign.resolve, campaign, victory)
+		if ok and typeof(verdict) == "table" then
+			campaignVerdict = verdict
+		end
+	end
+	-- The cutscene hold is over with the round, whichever way it ended.
+	campaignFinale = false
+	campaignCutsceneAt = 0
+
 	Remotes.Event.RoundEnded:FireAllClients({
 		outcome = outcome,
 		waveReached = waveIndex,
@@ -1241,9 +1507,15 @@ function RoundService:endRound(outcome: string)
 		-- The poster's way of knowing it is a scoreboard between halves, not the
 		-- end of the match: it counts down to the next half and does not leave.
 		halfTime = halfTime,
+		-- Campaign's verdict (towers lit, the mast, the finale, the waves fought,
+		-- who escaped); nil, and so absent, in every other mode.
+		campaign = campaignVerdict,
 	})
 
-	if victory then
+	if victory and mode == CAMPAIGN then
+		setObjective(CampaignConfig.Copy.VictoryLine)
+		say("", CampaignConfig.Copy.VictorySay, SAY_ANNOUNCE)
+	elseif victory then
 		setObjective("You held out.")
 		say("", "That's it. We held.", SAY_ANNOUNCE)
 	else
@@ -1387,10 +1659,18 @@ function RoundService:_returnToLobby()
 	pausedSince = 0
 	publishReady(false)
 
+	campaignFinale = false
+	campaignCutsceneAt = 0
+	lastLine = nil
+
 	setGameAttribute(Attributes.Game.WaveIndex, 0)
 	setGameAttribute(Attributes.Game.WavePhase, phase)
 	setGameAttribute(Attributes.Game.WaveEndsAt, 0)
 	setGameAttribute(Attributes.Game.RoundEndsAt, 0)
+	-- Campaign's count of waves fought goes back to none with the round.
+	if mode == CAMPAIGN then
+		setGameAttribute(Attributes.Game.CampaignWave, 0)
+	end
 
 	local infected = Registry.find("InfectedService")
 	if infected then
@@ -1649,7 +1929,13 @@ function RoundService:_releaseHold()
 	end
 	phaseEndsAt = startedAt + entry.endsAt
 	setGameAttribute(Attributes.Game.WaveEndsAt, phaseEndsAt)
-	setObjective(string.format("Gear up — first wave in %d seconds", math.floor(CLASSIC.PrepDuration)))
+	if mode == CAMPAIGN then
+		-- Where to go rather than how long until: "Gear up — light tower 1 is up the road".
+		lastLine = { "release" }
+		setObjective(campaignLine("release", nil))
+	else
+		setObjective(string.format("Gear up — first wave in %d seconds", math.floor(CLASSIC.PrepDuration)))
+	end
 	say("", "Move out.", SAY_ANNOUNCE)
 end
 
@@ -1663,6 +1949,23 @@ function RoundService:_step()
 	-- dropping into the middle of one nobody played.
 	if #Players:GetPlayers() == 0 then
 		self:_returnToLobby()
+		return
+	end
+
+	--[[ Campaign's escape cutscene. The finale's last wave has ended with the
+	     team alive, the horde is gone and nothing is scheduled: the round holds
+	     here, with no pause, no wipe check and no schedule, and CampaignService
+	     ends it when the helicopter has gone. The watchdog is the guarantee that
+	     a broken cutscene cannot hold the server forever. Always 0 outside
+	     Campaign. ]]
+	if campaignCutsceneAt > 0 then
+		if
+			serverNow() - campaignCutsceneAt
+			> CampaignConfig.Cutscene.Duration + CampaignConfig.Cutscene.Watchdog
+		then
+			warnOnce("cutscenewatchdog", "the Campaign cutscene never ended the round; ending it now")
+			self:endRound(Enums.RoundState.Victory)
+		end
 		return
 	end
 
@@ -1684,9 +1987,21 @@ function RoundService:_step()
 
 	local elapsed = serverNow() - startedAt
 
-	if not warnedFinal and CLASSIC.TotalDuration - elapsed <= FINAL_WARNING then
+	-- Classic's and Versus's alone: Campaign has no clock to run out.
+	if mode ~= CAMPAIGN and not warnedFinal and CLASSIC.TotalDuration - elapsed <= FINAL_WARNING then
 		warnedFinal = true
 		say("", string.format("%d seconds! Hold on!", FINAL_WARNING), SAY_ANNOUNCE)
+	end
+
+	--[[ Campaign's ladder never runs out: a few more overtime waves go on the
+	     end whenever it gets short, until power-on replaces the rest with the
+	     finale. ]]
+	if
+		mode == CAMPAIGN
+		and not campaignFinale
+		and #schedule - cursor < CampaignConfig.Ladder.ExtendWhenLeft
+	then
+		Ladder.extend(schedule, CampaignConfig.Ladder.ExtendBy)
 	end
 
 	-- Phase boundaries are compared against the SCHEDULE, never accumulated, so a
@@ -1697,6 +2012,12 @@ function RoundService:_step()
 		end
 		cursor += 1
 		if cursor > #schedule then
+			-- Campaign never wins on the clock: its schedule ends in the finale's
+			-- hand-over to the escape (or, after a monstrous hitch, more ladder).
+			if mode == CAMPAIGN then
+				self:_campaignScheduleEnd()
+				return
+			end
 			-- Reaching the end of the last wave alive is the win, at four survivors
 			-- or at one. Unconditional, and deliberately: GameModeConfig has a
 			-- VictoryRequiresAllAlive flag set false, but nothing reads it, so
@@ -1782,6 +2103,135 @@ function RoundService:getElapsed(): number
 		return 0
 	end
 	return math.max(serverNow() - startedAt, 0)
+end
+
+-- ════════════════════════════════════════════════════════════════════════════
+--  Campaign
+--
+--  What only the clock's owner can safely do for Campaign: end its schedule
+--  in the escape rather than a Victory, replace what is left of the ladder
+--  with the finale, and re-say the objective or re-apply the budget when
+--  CampaignService's answers change. CampaignService owns everything about
+--  the objectives themselves. Every method here does nothing outside a
+--  Campaign round.
+-- ════════════════════════════════════════════════════════════════════════════
+
+--[[ The schedule has run out, which in Campaign only the finale's last wave
+     ending can mean: the team survived it. The round holds still from here
+     (see the top of _step), the horde stops, and CampaignService takes over
+     with the cutscene and ends the round when the helicopter has gone; if it
+     cannot, the round is won now. ]]
+function RoundService:_campaignScheduleEnd()
+	if not campaignFinale then
+		-- The ladder ran dry between extensions: hitch insurance, not a path.
+		Ladder.extend(schedule, CampaignConfig.Ladder.ExtendBy)
+		cursor = math.min(cursor, #schedule)
+		self:_enter(schedule[cursor])
+		return
+	end
+	campaignCutsceneAt = serverNow()
+	-- The objective is the clause alone from here ("Get to the chopper").
+	lastLine = { "cutscene" }
+	setDirectorActive(false)
+	setWaveBudget(0, 1, 0, 0, false)
+	broadcastDirectorEvent(DIRECTOR_EVENT.Calm, { waveIndex = waveIndex })
+	local campaign = campaignService()
+	local ok = campaign ~= nil
+		and typeof(campaign.onFinaleSurvived) == "function"
+		and pcall(campaign.onFinaleSurvived, campaign)
+	if not ok then
+		self:endRound(Enums.RoundState.Victory)
+	end
+end
+
+--[[
+	POWER ON: the finale starts now. Whatever is left of the ladder, the wave or
+	breather under way included, is replaced by the finale's three waves from
+	this moment, back to back, and the round's end becomes the end of the last
+	of them (FL_RoundEndsAt, which the Campaign card counts down and a pause
+	moves like any other stamp). Called by CampaignService when the mast is
+	powered; refuses outside a running Campaign round and after the first time.
+]]
+function RoundService:beginCampaignFinale(): boolean
+	if mode ~= CAMPAIGN or campaignFinale or not self:isRunning() or cursor < 1 or cursor > #schedule then
+		return false
+	end
+	--[[ Only the command bar can get here during the ready gate (the mast
+	     cannot be powered before the towers it needs exist), and a gate left
+	     up would freeze the finale's first wave and then say "Gear up" over
+	     it. So it is let go first. ]]
+	if holdUntil > 0 then
+		self:_releaseHold()
+	end
+	--[[ And whatever the replaced wave still had coming goes with it: a pack
+	     boss staggered behind its first release (waves 8 and 11 can roll one)
+	     would otherwise walk into the finale's first wave seconds late. The
+	     breather's restock never waits on this, so it is not cut short. ]]
+	generation += 1
+	local afterRung = schedule[cursor].rung or 0
+	local at = math.max(serverNow() - startedAt, 0)
+	for index = #schedule, cursor, -1 do
+		table.remove(schedule, index)
+	end
+	for _, entry in Ladder.finale(at, CampaignConfig.Debug.QuickTest, afterRung) do
+		table.insert(schedule, entry)
+	end
+	campaignFinale = true
+	roundEndsAt = startedAt + schedule[#schedule].endsAt
+	setGameAttribute(Attributes.Game.RoundEndsAt, roundEndsAt)
+	self:_enter(schedule[cursor])
+	return true
+end
+
+--[[ Says the objective line again with CampaignService's clause as it is now.
+     CampaignService calls this when its clause changes (a tower unlocks,
+     every tower is lit, the mast is powered, the cutscene starts); the line's
+     shape is whatever it was last composed for. A breather's seconds are
+     what is left of it, not what it began with. ]]
+function RoundService:refreshObjective()
+	if mode ~= CAMPAIGN or not self:isRunning() or not lastLine then
+		return
+	end
+	local kind, entry, seconds = lastLine[1], lastLine[2], lastLine[3]
+	if kind == "breather" then
+		seconds = math.max(math.floor(phaseEndsAt - serverNow() + 0.5), 0)
+	end
+	local text = campaignLine(kind, entry, seconds)
+	if text ~= "" then
+		setObjective(text)
+	end
+end
+
+--[[ Hands the Director the current phase's budget again, so a change in
+     CampaignService.getPressureScale (a light tower going out, or coming back)
+     reaches the horde now rather than at the next phase. Not once the round is
+     holding for the cutscene, whose budget is nothing. ]]
+function RoundService:refreshBudget()
+	if mode ~= CAMPAIGN or not self:isRunning() or not lastBudget or campaignCutsceneAt > 0 then
+		return
+	end
+	setWaveBudget(table.unpack(lastBudget))
+end
+
+-- Whether the round is holding still for Campaign's escape cutscene.
+function RoundService:isCampaignCutscene(): boolean
+	return campaignCutsceneAt > 0
+end
+
+--[[ Whether LEAVE MATCH took this player, with a body or a corpse, out of
+     the Campaign round running now (campaignLeavers). MatchmakingService
+     reads it before admitting anyone mid-round. False outside a running
+     Campaign round. ]]
+function RoundService:isCampaignReturner(player: Player): boolean
+	return mode == CAMPAIGN and self:isRunning() and campaignLeavers[player] == true
+end
+
+--[[ The true count of waves fought this Campaign round (FL_CampaignWave):
+     the rung of the wave or breather under way, or of the finale's last wave
+     once it is over. 0 outside Campaign and between rounds. ]]
+function RoundService:getCampaignWave(): number
+	local entry = if cursor >= 1 then schedule[math.min(cursor, #schedule)] else nil
+	return if mode == CAMPAIGN and entry then entry.rung or 0 else 0
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -1890,6 +2340,18 @@ function RoundService:start()
 		local survivors = Registry.find("SurvivorService")
 		if survivors and typeof(survivors.leaveRound) == "function" then
 			left = survivors:leaveRound(player) == true
+		end
+
+		--[[ Campaign remembers who walked out, so a trip to the menu and back is
+		     never a way into a fresh body at the next breather. Asked here, while
+		     `left` is SurvivorService's answer alone, which is true only when a
+		     body, or a corpse, was taken: a watcher who never had one can come
+		     back and still drop in. Not after the Versus call below: VersusService
+		     keeps its roster when a match ends (sides kept for the next one) and
+		     gives a slot to everybody who joins after it, so on a server that
+		     has hosted Versus its leaveMatch says true for a bodiless watcher. ]]
+		if left and mode == CAMPAIGN and self:isRunning() then
+			campaignLeavers[player] = true
 		end
 
 		--[[ And out of a Versus roster. VersusService owns the infected half of

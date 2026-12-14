@@ -62,6 +62,25 @@ local MainMenuLayout = table.freeze({
 	compact, so this has to clear 30 plus its padding — and a 640x360 phone,
 	which is 480 reference pixels, needs every one of the studs between. ]]
 	ENTRY_HEIGHT_COMPACT = 48,
+	--[[ Three mode entries that cannot stack at ENTRY_TAP_MIN (below) go side by
+	side: on a phone at 480 reference pixels the band under the title is 116
+	tall, and three stacked entries need 3 x 56 + 2 x 20 = 208 of it (phones up
+	to 585 and windows 620 to 654 tall are the same story). Two still stack,
+	exactly as before.
+
+	The row starts at COLUMN_X and is ROW_WIDTH_COMPACT wide, so it ends at 0.59:
+	short of the lobby panel, which is 0.3 wide and right-aligned to 1 - COLUMN_X,
+	and whose players and map lines share the row's height on a phone. Widen that
+	panel and this has to shrink with it. ROW_GAP_COMPACT is the gap between two
+	entries, as a fraction of the screen's width like the row itself. ]]
+	ROW_WIDTH_COMPACT = 0.5,
+	ROW_GAP_COMPACT = 0.012,
+	--[[ And the shortest three STACKED entries may be before they take the row
+	instead: 56 reference pixels is the project's 42 real ones at the phone's
+	0.75 floor (UITheme.Panel.RowHeightTouch is the same number), so the tall
+	phones that leave room for three stubby 48s get the row's taller entries.
+	Two entries never use the row, so this changes nothing without Campaign. ]]
+	ENTRY_TAP_MIN = 56,
 })
 
 return MainMenuLayout

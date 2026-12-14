@@ -1,0 +1,1302 @@
+#!/usr/bin/env python3
+"""
+campaign_ladder: Campaign's wave ladder, checked against the real config,
+and the Classic and Versus paths the Campaign edits must leave alone.
+
+    python3 -I scripts/campaign_ladder.py
+
+It ports src/server/Round/Campaign/Ladder.lua function for function (rowFor,
+stageOf, extend, build, finale) and runs the port against GameModeConfig and
+CampaignConfig as they are written, so what it checks is the schedule the
+round plays:
+
+  * rungs 1 to 14 are GameModeConfig.Waves[1..14] field for field, and start
+    and end on exactly Classic's seconds, breathers included;
+  * the stage (FL_WaveIndex) never passes StageCap before the finale, so the
+    wave bonus, wave XP, quests, events, sleepers and joining all see a number
+    in Classic's range however long a team stalls;
+  * overtime stays inside its caps and gets harder (never easier) wave by
+    wave, with a plain Tank on every OvertimeTankEvery-th overtime wave and no
+    substitute or pack;
+  * the schedule stays contiguous and monotonic through every extension, and
+    RoundService's extension rule never lets a hitch of up to ExtendWhenLeft
+    phases run the ladder dry;
+  * the finale is three back-to-back waves summing to 150 s (60 with
+    QuickTest) on stages 13, 14 and 15, the last on Classic's last wave index,
+    wherever it replaces the ladder;
+  * the three spellings of the mode name agree, and the config numbers the
+    round leans on (the no-clock horizon, the event clock cap, the cutscene
+    watchdog) still make sense against the config they are measured against.
+
+A port vouches only for the code it was ported from, so each function of
+Ladder.lua is also held to the exact Luau the port was written from (comments
+and line wrapping aside, see LUAU_PORTED): change one without the other and
+this fails, rather than passing on a Python copy of a rule the game no longer
+plays.
+
+Then the Classic invariants (the build plan's section 15.5): RoundService still
+holds every Classic objective line and callout verbatim, each in the arm of its
+`mode == CAMPAIGN` branch that Classic takes, the unconditional Victory at the
+schedule's end, Classic's seventeen-minute clock and the Classic-only modifier
+roll; and every Campaign edit to a shared system is still behind its guard (in
+RoundService every branch and every Campaign-only method's refusal, see
+ROUND_GUARDS), so Classic and Versus are untouched. Checking the code as text
+is crude, but it is what fails the build the day somebody drops a guard, and
+Studio is the only other place that would notice.
+
+Nothing here reads CampaignConfig.Enabled: the ladder is the same switched on
+or off. Needs only Python 3, and runs isolated (python3 -I), as check.sh runs
+it.
+"""
+import math
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+
+def read(*parts):
+    with open(os.path.join(ROOT, *parts), encoding="utf-8") as handle:
+        return handle.read()
+
+
+GAME_MODE_PATH = ("src", "shared", "Config", "GameModeConfig.lua")
+CAMPAIGN_PATH = ("src", "shared", "Config", "CampaignConfig.lua")
+MAP_PATH = ("src", "shared", "Config", "MapConfig.lua")
+EVENT_PATH = ("src", "shared", "Config", "EventConfig.lua")
+ENUMS_PATH = ("src", "shared", "Enums", "init.lua")
+LADDER_PATH = ("src", "server", "Round", "Campaign", "Ladder.lua")
+ROUND_PATH = ("src", "server", "Round", "RoundService.lua")
+EXTRACTION_PATH = ("src", "server", "Round", "ExtractionService.lua")
+PUZZLE_PATH = ("src", "server", "Level", "PuzzleService.lua")
+EVENTS_PATH = ("src", "server", "Events", "RandomEventDirector.lua")
+ATMOSPHERE_PATH = ("src", "server", "Level", "AtmosphereService.lua")
+SLEEPER_PATH = ("src", "server", "Director", "SleeperService.lua")
+PAUSE_PATH = ("src", "server", "Round", "PauseService.lua")
+
+
+# ── a small reader for Luau table constructors ──────────────────────────────
+#
+# Enough of the language for the config tables this reads: numbers, strings,
+# booleans, nil, nested tables, dotted names, calls (table.freeze(x) is x) and
+# + - * / arithmetic. Anything else is a ConfigError naming where it stopped,
+# rather than a guess.
+
+
+class ConfigError(Exception):
+    pass
+
+
+class Sym(str):
+    """A dotted name that resolved to nothing this reader knows (Enum.KeyCode.F8)."""
+
+
+class Call:
+    def __init__(self, name, args):
+        self.name, self.args = name, args
+
+    def __repr__(self):
+        return f"{self.name}({', '.join(map(repr, self.args))})"
+
+
+_TOKEN = re.compile(
+    r"""
+    (?P<space>\s+)
+    |(?P<longcomment>--\[(?P<level>=*)\[.*?\](?P=level)\])
+    |(?P<comment>--[^\n]*)
+    |(?P<longstring>\[(?P<slevel>=*)\[.*?\](?P=slevel)\])
+    |(?P<string>"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')
+    |(?P<number>0[xX][0-9a-fA-F_]+|(?:\d[\d_]*(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)
+    |(?P<name>[A-Za-z_]\w*)
+    |(?P<op>::|\.\.\.|\.\.|==|~=|<=|>=|//|->|\S)
+    """,
+    re.S | re.X,
+)
+_KINDS = ("space", "longcomment", "comment", "longstring", "string", "number", "name", "op")
+
+
+def tokens(text, start=0):
+    """(kind, value, start, end) for every token from `start`, comments and spaces included."""
+    pos = start
+    while pos < len(text):
+        match = _TOKEN.match(text, pos)
+        if not match:
+            raise ConfigError(f"cannot read {text[pos:pos + 30]!r}")
+        kind = next(k for k in _KINDS if match.group(k) is not None)
+        yield kind, match.group(0), match.start(), match.end()
+        pos = match.end()
+
+
+def unquote(literal):
+    body = literal[1:-1]
+    out, index = [], 0
+    escapes = {"n": "\n", "t": "\t", "r": "\r", "\\": "\\", '"': '"', "'": "'"}
+    while index < len(body):
+        char = body[index]
+        if char == "\\" and index + 1 < len(body):
+            out.append(escapes.get(body[index + 1], body[index + 1]))
+            index += 2
+            continue
+        out.append(char)
+        index += 1
+    return "".join(out)
+
+
+def number(literal):
+    literal = literal.replace("_", "")
+    if literal.lower().startswith("0x"):
+        return int(literal, 16)
+    if re.fullmatch(r"\d+", literal):
+        return int(literal)
+    return float(literal)
+
+
+class Parser:
+    def __init__(self, toks, resolve):
+        self.toks = [(k, v) for k, v, _, _ in toks if k not in ("space", "comment", "longcomment")]
+        self.at = 0
+        self.resolve = resolve
+
+    def peek(self, ahead=0):
+        index = self.at + ahead
+        return self.toks[index] if index < len(self.toks) else (None, None)
+
+    def take(self, value=None):
+        token = self.peek()
+        if token[0] is None or (value is not None and token[1] != value):
+            raise ConfigError(f"expected {value!r}, found {token[1]!r}")
+        self.at += 1
+        return token
+
+    def expression(self):
+        left = self.term()
+        while self.peek()[1] in ("+", "-"):
+            op = self.take()[1]
+            right = self.term()
+            left = left + right if op == "+" else left - right
+        return left
+
+    def term(self):
+        left = self.unary()
+        while self.peek()[1] in ("*", "/"):
+            op = self.take()[1]
+            right = self.unary()
+            left = left * right if op == "*" else left / right
+        return left
+
+    def unary(self):
+        if self.peek()[1] == "-":
+            self.take()
+            return -self.unary()
+        return self.primary()
+
+    def primary(self):
+        kind, value = self.peek()
+        if kind == "number":
+            self.take()
+            return number(value)
+        if kind == "string":
+            self.take()
+            return unquote(value)
+        if kind == "name":
+            self.take()
+            if value in ("true", "false"):
+                return value == "true"
+            if value == "nil":
+                return None
+            name = value
+            while self.peek()[1] in (".", ":") and self.peek(1)[0] == "name":
+                self.take()
+                name += "." + self.take()[1]
+            if self.peek()[1] == "(":
+                self.take("(")
+                args = []
+                while self.peek()[1] != ")":
+                    args.append(self.expression())
+                    if self.peek()[1] == ",":
+                        self.take()
+                self.take(")")
+                if name == "table.freeze" and args:
+                    return args[0]
+                return Call(name, args)
+            return self.resolve(name)
+        if value == "{":
+            return self.table()
+        if value == "(":
+            self.take()
+            inner = self.expression()
+            self.take(")")
+            return inner
+        raise ConfigError(f"cannot read a value at {value!r}")
+
+    def table(self):
+        self.take("{")
+        array, record = [], {}
+        while self.peek()[1] != "}":
+            kind, value = self.peek()
+            if value == "[":
+                self.take()
+                key = self.expression()
+                self.take("]")
+                self.take("=")
+                record[key] = self.expression()
+            elif kind == "name" and self.peek(1)[1] == "=":
+                self.take()
+                self.take("=")
+                record[value] = self.expression()
+            else:
+                array.append(self.expression())
+            if self.peek()[1] in (",", ";"):
+                self.take()
+            elif self.peek()[1] != "}":
+                raise ConfigError(f"expected ',' or '}}', found {self.peek()[1]!r}")
+        self.take("}")
+        if not record:
+            return array
+        for index, item in enumerate(array, start=1):
+            record[index] = item
+        return record
+
+
+def resolver(enums):
+    def resolve(name):
+        parts = name.split(".")
+        if len(parts) == 3 and parts[0] == "Enums" and parts[1] in enums:
+            values = enums[parts[1]]
+            if parts[2] not in values:
+                raise ConfigError(f"{name} is not an enum value")
+            return values[parts[2]]
+        return Sym(name)
+
+    return resolve
+
+
+def table_after(text, marker, resolve):
+    """The table constructor that starts at the first '{' of `marker`."""
+    at = text.find(marker)
+    if at < 0:
+        raise ConfigError(f"{marker!r} not found")
+    start = text.index("{", at)
+    collected, depth = [], 0
+    for token in tokens(text, start):
+        collected.append(token)
+        if token[1] == "{":
+            depth += 1
+        elif token[1] == "}":
+            depth -= 1
+            if depth == 0:
+                break
+    return Parser(collected, resolve).table()
+
+
+def block_after(text, marker):
+    """The source of the table constructor that starts at the first '{' of `marker`."""
+    at = text.find(marker)
+    if at < 0:
+        raise ConfigError(f"{marker!r} not found")
+    start, depth = text.index("{", at), 0
+    for _, value, _, end in tokens(text, start):
+        if value == "{":
+            depth += 1
+        elif value == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start:end]
+    raise ConfigError(f"{marker!r} never closes")
+
+
+def numbers_in(text, marker, *keys):
+    """Top-level `Key = <number>,` fields of one table, read alone: the rest of the
+    table can hold anything (it is not this script's to read)."""
+    block = block_after(text, marker)
+    out = {}
+    for key in keys:
+        match = re.search(rf"^\t{key} = (-?[\d.]+),", block, re.M)
+        if not match:
+            raise ConfigError(f"{key} not found in {marker!r}")
+        out[key] = number(match.group(1))
+    return out
+
+
+def scalar_string(text, name):
+    match = re.search(rf'^{re.escape(name)} = "([^"]*)"', text, re.M)
+    if not match:
+        raise ConfigError(f"{name} = \"...\" not found")
+    return match.group(1)
+
+
+def code_of(text):
+    """The source with its comments blanked and every run of whitespace one space."""
+    out, last = [], 0
+    for kind, _, start, end in tokens(text):
+        if kind in ("comment", "longcomment"):
+            out.append(text[last:start])
+            out.append(" ")
+            last = end
+    out.append(text[last:])
+    return re.sub(r"\s+", " ", "".join(out))
+
+
+def tight(text):
+    """code_of, and blind to how stylua wraps a line as well: no space just inside a
+    bracket and no trailing comma before a closing one, so a call or a table folded onto
+    one line or spread over several reads the same."""
+    code = code_of(text)
+    code = re.sub(r"([(\[{]) ", r"\1", code)
+    code = re.sub(r" ([)\]}])", r"\1", code)
+    code = re.sub(r",\s*([)\]}])", r"\1", code)
+    return code.strip()
+
+
+def body_of(text, header):
+    """A top-level function, from its header to the `end` in column 0 that closes it."""
+    start = text.find(header)
+    if start < 0:
+        return None
+    end = text.find("\nend\n", start)
+    return text[start:end if end >= 0 else len(text)]
+
+
+# ── the config, read from the Luau ──────────────────────────────────────────
+
+try:
+    GM = read(*GAME_MODE_PATH)
+    CC = read(*CAMPAIGN_PATH)
+    MC = read(*MAP_PATH)
+    EC = read(*EVENT_PATH)
+
+    ENUMS = {"Infected": table_after(read(*ENUMS_PATH), "Enums.Infected = table.freeze({", lambda name: Sym(name))}
+    RESOLVE = resolver(ENUMS)
+
+    WAVES = table_after(GM, "GameModeConfig.Waves = {", RESOLVE)
+    CLASSIC = table_after(GM, "GameModeConfig.Classic = table.freeze({", RESOLVE)
+    MODES = table_after(GM, "GameModeConfig.Modes = table.freeze({", RESOLVE)
+    GM_CAMPAIGN_BLOCK = GM[GM.find("GameModeConfig.Campaign = table.freeze({") :]
+    GM_CAMPAIGN_BLOCK = GM_CAMPAIGN_BLOCK[: GM_CAMPAIGN_BLOCK.find("\n})")]
+
+    LADDER = table_after(CC, "CampaignConfig.Ladder = table.freeze({", RESOLVE)
+    CLOCK = table_after(CC, "CampaignConfig.Clock = table.freeze({", RESOLVE)
+    FINALE = numbers_in(CC, "CampaignConfig.Finale = table.freeze({", "QuickWaveSeconds")
+    FINALE_WAVES = table_after(CC, "CampaignConfig.FinaleWaves = table.freeze({", RESOLVE)
+    CUTSCENE = numbers_in(
+        CC, "CampaignConfig.Cutscene = table.freeze({", "Duration", "ServerGrace", "Watchdog", "LateSeat"
+    )
+    EVENTS = table_after(CC, "CampaignConfig.Events = table.freeze({", RESOLVE)
+
+    CAMPAIGN_MODE = scalar_string(CC, "CampaignConfig.Mode")
+    MAP_CAMPAIGN_MODE = scalar_string(MC, "MapConfig.CampaignMode")
+
+    NO_START_AFTER = int(re.search(r"^EventConfig\.NoStartAfter = (\d+)", EC, re.M).group(1))
+    EVENT_MAX_TIMES = [int(v) for v in re.findall(r"^\s+maxTime = (\d+),", EC, re.M)]
+
+    PREP = CLASSIC["PrepDuration"]
+    TANK = ENUMS["Infected"]["Tank"]
+    WAVE_COUNT = len(WAVES)
+except (ConfigError, OSError, KeyError, ValueError, AttributeError, IndexError, TypeError) as err:
+    print(f"campaign ladder: FAILED\n  - could not read the config this checks: {type(err).__name__}: {err}", file=sys.stderr)
+    sys.exit(1)
+
+
+# ── the port of Ladder.lua ──────────────────────────────────────────────────
+#
+# Every function below is a line-for-line port of the Luau one named beside it,
+# and LUAU_PORTED is that Luau exactly as this port was written from it (comments
+# dropped, spacing collapsed: see tight). A port can only vouch for the Luau it
+# was ported from, so invariant_checks fails the build the moment a function in
+# Ladder.lua stops reading as its entry here, comments aside. Changing the ladder
+# is changing both: the Luau, the Python beside it, and the entry.
+
+LUAU_PORTED = (
+    (
+        "local function overtimeRow(",
+        "overtime_row",
+        "local function overtimeRow(rung: number): any local base = GameModeConfig.Waves[LADDER.Rows] "
+        "local k = rung - LADDER.Rows local tank = k % LADDER.OvertimeTankEvery == 0 "
+        "local row = table.clone(base) row.name = LADDER.OvertimeName "
+        "row.populationScale = base.populationScale "
+        "* (1 + math.min(LADDER.OvertimePopulationStep * k, LADDER.OvertimePopulationCap)) "
+        "row.spawnRateScale = base.spawnRateScale * (1 + math.min(LADDER.OvertimeSpawnStep * k, LADDER.OvertimeSpawnCap)) "
+        "row.maxSpecialsAlive = base.maxSpecialsAlive "
+        "+ math.min(math.floor(k / LADDER.OvertimeSpecialEvery), LADDER.OvertimeSpecialCap) "
+        "row.specialInterval = math.max(base.specialInterval - LADDER.OvertimeIntervalStep * k, "
+        "LADDER.OvertimeIntervalFloor) "
+        "row.bosses = table.freeze(if tank then {Enums.Infected.Tank} else {}) row.bossPool = nil "
+        "row.bossPoolChance = nil row.bossPack = false "
+        "row.announcement = if tank then LADDER.OvertimeTankAnnouncement else LADDER.OvertimeAnnouncement "
+        "return table.freeze(row) end",
+    ),
+    (
+        "function Ladder.rowFor(",
+        "row_for",
+        "function Ladder.rowFor(rung: number): any if rung <= LADDER.Rows then "
+        "return GameModeConfig.Waves[math.max(rung, 1)] end local row = overtimeRows[rung] "
+        "if not row then row = overtimeRow(rung) overtimeRows[rung] = row end return row end",
+    ),
+    (
+        "function Ladder.stageOf(",
+        "stage_of",
+        "function Ladder.stageOf(rung: number): number return math.min(rung, LADDER.StageCap) end",
+    ),
+    (
+        "function Ladder.extend(",
+        "extend",
+        "function Ladder.extend(schedule: {Entry}, count: number) local last = schedule[#schedule] "
+        "if not last or last.finale ~= nil then return end local rung = last.rung or 0 local at = last.endsAt "
+        "for _ = 1, math.max(math.floor(count), 0) do rung += 1 local wave = Ladder.rowFor(rung) "
+        "local stage = Ladder.stageOf(rung) table.insert(schedule, {phase = Ladder.PHASE.Active, "
+        "index = stage, rung = rung, wave = wave, startsAt = at, endsAt = at + wave.duration, finale = nil, "
+        "campaign = true}) at += wave.duration if wave.breather > 0 then table.insert(schedule, "
+        "{phase = Ladder.PHASE.Breather, index = stage, rung = rung, wave = wave, startsAt = at, "
+        "endsAt = at + wave.breather, finale = nil, campaign = true}) at += wave.breather end end end",
+    ),
+    (
+        "function Ladder.build(",
+        "build",
+        "function Ladder.build(prepDuration: number): {Entry} local schedule: {Entry} = {{phase = "
+        "Ladder.PHASE.Prep, index = 0, rung = 0, wave = nil, startsAt = 0, endsAt = prepDuration, "
+        "finale = nil, campaign = true}} Ladder.extend(schedule, LADDER.Rows + LADDER.BuildAhead) "
+        "return schedule end",
+    ),
+    (
+        "function Ladder.finale(",
+        "finale",
+        "function Ladder.finale(at: number, quick: boolean?, afterRung: number?): {Entry} "
+        "local entries: {Entry} = {} local start = at local rung = afterRung or 0 "
+        "for order, row in CampaignConfig.FinaleWaves do local wave: any = row if quick then "
+        "wave = table.clone(row) wave.duration = CampaignConfig.Finale.QuickWaveSeconds end "
+        "table.insert(entries, {phase = Ladder.PHASE.Active, index = row.index, rung = rung + order, "
+        "wave = wave, startsAt = start, endsAt = start + wave.duration, finale = order, campaign = true}) "
+        "start += wave.duration end return entries end",
+    ),
+)
+
+PHASE = {"Prep": "Prep", "Active": "Active", "Breather": "Breather"}
+_overtime_rows = {}
+
+
+def overtime_row(rung):
+    base = WAVES[LADDER["Rows"] - 1]
+    k = rung - LADDER["Rows"]
+    tank = k % LADDER["OvertimeTankEvery"] == 0
+    row = dict(base)
+    row["name"] = LADDER["OvertimeName"]
+    row["populationScale"] = base["populationScale"] * (
+        1 + min(LADDER["OvertimePopulationStep"] * k, LADDER["OvertimePopulationCap"])
+    )
+    row["spawnRateScale"] = base["spawnRateScale"] * (
+        1 + min(LADDER["OvertimeSpawnStep"] * k, LADDER["OvertimeSpawnCap"])
+    )
+    row["maxSpecialsAlive"] = base["maxSpecialsAlive"] + min(
+        math.floor(k / LADDER["OvertimeSpecialEvery"]), LADDER["OvertimeSpecialCap"]
+    )
+    row["specialInterval"] = max(
+        base["specialInterval"] - LADDER["OvertimeIntervalStep"] * k, LADDER["OvertimeIntervalFloor"]
+    )
+    row["bosses"] = [TANK] if tank else []
+    row.pop("bossPool", None)
+    row.pop("bossPoolChance", None)
+    row["bossPack"] = False
+    row["announcement"] = LADDER["OvertimeTankAnnouncement"] if tank else LADDER["OvertimeAnnouncement"]
+    return row
+
+
+def row_for(rung):
+    if rung <= LADDER["Rows"]:
+        return WAVES[max(rung, 1) - 1]
+    if rung not in _overtime_rows:
+        _overtime_rows[rung] = overtime_row(rung)
+    return _overtime_rows[rung]
+
+
+def stage_of(rung):
+    return min(rung, LADDER["StageCap"])
+
+
+def entry(phase, index, rung, wave, starts, ends, finale=None):
+    return {
+        "phase": phase,
+        "index": index,
+        "rung": rung,
+        "wave": wave,
+        "startsAt": starts,
+        "endsAt": ends,
+        "finale": finale,
+        "campaign": True,
+    }
+
+
+def extend(schedule, count):
+    last = schedule[-1] if schedule else None
+    if last is None or last["finale"] is not None:
+        return
+    rung, at = last["rung"] or 0, last["endsAt"]
+    for _ in range(max(math.floor(count), 0)):
+        rung += 1
+        wave = row_for(rung)
+        stage = stage_of(rung)
+        schedule.append(entry(PHASE["Active"], stage, rung, wave, at, at + wave["duration"]))
+        at += wave["duration"]
+        if wave["breather"] > 0:
+            schedule.append(entry(PHASE["Breather"], stage, rung, wave, at, at + wave["breather"]))
+            at += wave["breather"]
+
+
+def build(prep):
+    schedule = [entry(PHASE["Prep"], 0, 0, None, 0, prep)]
+    extend(schedule, LADDER["Rows"] + LADDER["BuildAhead"])
+    return schedule
+
+
+def finale(at, quick=False, after_rung=0):
+    entries, start = [], at
+    for order, row in enumerate(FINALE_WAVES, start=1):
+        wave = row
+        if quick:
+            wave = dict(row)
+            wave["duration"] = FINALE["QuickWaveSeconds"]
+        entries.append(
+            entry(PHASE["Active"], row["index"], (after_rung or 0) + order, wave, start, start + wave["duration"], order)
+        )
+        start += wave["duration"]
+    return entries
+
+
+def classic_schedule():
+    """RoundService.buildSchedule as Classic plays it: (phase, index, startsAt, endsAt, wave)."""
+    out, at = [(PHASE["Prep"], 0, 0, PREP, None)], PREP
+    for wave in WAVES:
+        out.append((PHASE["Active"], wave["index"], at, at + wave["duration"], wave))
+        at += wave["duration"]
+        if wave["breather"] > 0:
+            out.append((PHASE["Breather"], wave["index"], at, at + wave["breather"], wave))
+            at += wave["breather"]
+    return out
+
+
+# ── the checks ──────────────────────────────────────────────────────────────
+
+problems = []
+
+
+def check(ok, message):
+    if not ok:
+        problems.append(message)
+    return ok
+
+
+WAVE_FIELDS = (
+    "index",
+    "name",
+    "duration",
+    "breather",
+    "populationScale",
+    "spawnRateScale",
+    "maxSpecialsAlive",
+    "specialInterval",
+    "bosses",
+    "bossTier",
+    "bossPool",
+    "bossPoolChance",
+    "bossPack",
+    "itemDropChance",
+    "announcement",
+)
+# What RoundService reads off a wave it enters (_enterWave, _enterBreather, _restock).
+ENTERED_FIELDS = (
+    "name",
+    "duration",
+    "breather",
+    "populationScale",
+    "spawnRateScale",
+    "maxSpecialsAlive",
+    "specialInterval",
+    "bosses",
+    "itemDropChance",
+    "announcement",
+)
+
+
+def config_checks():
+    check(
+        CAMPAIGN_MODE == MODES.get("Campaign") == MAP_CAMPAIGN_MODE,
+        f"the mode is spelled three ways: CampaignConfig.Mode {CAMPAIGN_MODE!r}, "
+        f"GameModeConfig.Modes.Campaign {MODES.get('Campaign')!r}, MapConfig.CampaignMode "
+        f"{MAP_CAMPAIGN_MODE!r} — every gate compares against one of them, so they must agree",
+    )
+    check(
+        MODES.get("Classic") == "Classic" and MODES.get("Versus") == "Versus",
+        "GameModeConfig.Modes no longer has Classic and Versus under their own names",
+    )
+
+    # GameModeConfig.Waves is Classic's and is not edited for Campaign.
+    check(WAVE_COUNT == 15, f"GameModeConfig.Waves has {WAVE_COUNT} rows, not 15")
+    for position, wave in enumerate(WAVES, start=1):
+        check(wave.get("index") == position, f"GameModeConfig.Waves[{position}] says index {wave.get('index')}")
+    total = PREP + sum(w["duration"] + w["breather"] for w in WAVES)
+    check(
+        total == CLASSIC["TotalDuration"] == 1020,
+        f"Classic's schedule is prep {PREP} + waves and breathers = {total}s against TotalDuration "
+        f"{CLASSIC['TotalDuration']}s; it must still be the seventeen minutes (1020 s)",
+    )
+    check(WAVES[-1]["breather"] == 0, "Classic's last wave has a breather; the schedule must end on it")
+    for word in ("duration", "breather", "populationScale"):
+        check(
+            re.search(rf"\b{word}\s*=", GM_CAMPAIGN_BLOCK) is None,
+            f"GameModeConfig.Campaign has a `{word} =` line: economy.py and audit rule 17 read every such "
+            f"line in that file as a Classic wave. Campaign's numbers live in CampaignConfig",
+        )
+
+    rows, cap = LADDER["Rows"], LADDER["StageCap"]
+    check(
+        1 <= rows < WAVE_COUNT,
+        f"Ladder.Rows is {rows}: the ladder plays Classic's waves 1..Rows and never its last wave "
+        f"({WAVE_COUNT}), whose index is what arms EVAC and Classic's finale roll",
+    )
+    check(
+        1 <= cap < WAVE_COUNT,
+        f"Ladder.StageCap is {cap}: a ladder stage must stay below Classic's last wave ({WAVE_COUNT}), "
+        f"which only the finale's last wave may publish",
+    )
+    for key in ("BuildAhead", "ExtendWhenLeft", "ExtendBy", "OvertimeTankEvery", "OvertimeSpecialEvery"):
+        check(LADDER[key] >= 1, f"Ladder.{key} is {LADDER[key]}; it must be at least 1")
+    for key in (
+        "OvertimePopulationStep",
+        "OvertimePopulationCap",
+        "OvertimeSpawnStep",
+        "OvertimeSpawnCap",
+        "OvertimeSpecialCap",
+        "OvertimeIntervalStep",
+    ):
+        check(LADDER[key] >= 0, f"Ladder.{key} is {LADDER[key]}: overtime may never get easier")
+    check(LADDER["OvertimeIntervalFloor"] > 0, "Ladder.OvertimeIntervalFloor must be above 0 seconds")
+
+    horizon = CLOCK["NoClockHorizon"]
+    check(
+        horizon >= 3600,
+        f"Clock.NoClockHorizon is {horizon}s: FL_RoundEndsAt before the finale is a sentinel no round may "
+        f"ever reach (and never 0, which every client reads as no round); keep it hours out",
+    )
+
+    cap_seconds, smallest = EVENTS["ClockCap"], min(EVENT_MAX_TIMES) if EVENT_MAX_TIMES else None
+    check(smallest is not None, "EventConfig has no maxTime rows this script can read")
+    if smallest is not None:
+        check(
+            0 < cap_seconds < smallest and cap_seconds <= NO_START_AFTER,
+            f"Events.ClockCap is {cap_seconds}s: it must sit under the smallest event maxTime ({smallest}s) and "
+            f"NoStartAfter ({NO_START_AFTER}s), or a long Campaign round closes event windows for good",
+        )
+
+    grace, late, watchdog = CUTSCENE["ServerGrace"], CUTSCENE["LateSeat"], CUTSCENE["Watchdog"]
+    check(
+        CUTSCENE["Duration"] > 0 and watchdog > grace + late,
+        f"Cutscene.Watchdog ({watchdog}s) must outlast ServerGrace + LateSeat ({grace + late}s): the cutscene "
+        f"starts up to LateSeat after the round holds and ends ServerGrace after Duration, and the watchdog "
+        f"must never end a cutscene that is still running properly",
+    )
+
+    check(len(FINALE_WAVES) == 3, f"CampaignConfig.FinaleWaves has {len(FINALE_WAVES)} rows, not 3")
+    for order, row in enumerate(FINALE_WAVES, start=1):
+        missing = [field for field in ENTERED_FIELDS if field not in row]
+        check(not missing, f"FinaleWaves[{order}] lacks {', '.join(missing)}, which RoundService reads off a wave")
+        check(row.get("breather") == 0, f"FinaleWaves[{order}] has a breather; the finale is one fight")
+    quick = FINALE["QuickWaveSeconds"]
+    check(quick > 0, f"Finale.QuickWaveSeconds is {quick}")
+
+
+def ladder_checks():
+    schedule = build(PREP)
+    classic = classic_schedule()
+    rows = LADDER["Rows"]
+
+    first = schedule[0]
+    check(
+        first["phase"] == PHASE["Prep"] and first["startsAt"] == 0 and first["endsAt"] == PREP and first["rung"] == 0,
+        f"the ladder does not open on Classic's prep (0 to {PREP}s, rung 0): {first}",
+    )
+    waves = [e for e in schedule if e["phase"] == PHASE["Active"]]
+    check(
+        len(waves) == rows + LADDER["BuildAhead"],
+        f"build() made {len(waves)} waves, not Rows + BuildAhead = {rows + LADDER['BuildAhead']}",
+    )
+
+    # Rungs 1..Rows: Classic's own waves, to the second, breathers and all.
+    classic_by_key = {(phase, index): (s, e, w) for phase, index, s, e, w in classic}
+    for item in schedule[1:]:
+        if item["rung"] > rows:
+            break
+        key = (item["phase"], item["rung"])
+        if not check(key in classic_by_key, f"rung {item['rung']}'s {item['phase']} has no Classic twin"):
+            continue
+        starts, ends, wave = classic_by_key[key]
+        check(
+            (item["startsAt"], item["endsAt"]) == (starts, ends),
+            f"rung {item['rung']}'s {item['phase']} runs {item['startsAt']}-{item['endsAt']}s, Classic's "
+            f"{starts}-{ends}s: waves 1 to {rows} must start exactly where Classic's do",
+        )
+        for field in WAVE_FIELDS:
+            check(
+                item["wave"].get(field) == wave.get(field),
+                f"rung {item['rung']}'s {field} is {item['wave'].get(field)!r}, GameModeConfig.Waves"
+                f"[{item['rung']}] says {wave.get(field)!r}",
+            )
+        check(item["index"] == item["rung"], f"rung {item['rung']} publishes stage {item['index']}")
+
+    # Overtime, k = 1..60.
+    base = WAVES[rows - 1]
+    previous = base
+    for k in range(1, 61):
+        rung = rows + k
+        row = row_for(rung)
+        tag = f"overtime k={k} (rung {rung})"
+        check(row is row_for(rung), f"{tag}: rowFor does not hand back the same cached row")
+        check(row["index"] == base["index"] < WAVE_COUNT, f"{tag}: index {row['index']}, not wave {rows}'s")
+        check(row["name"] == LADDER["OvertimeName"], f"{tag}: named {row['name']!r}")
+        population_cap = base["populationScale"] * (1 + LADDER["OvertimePopulationCap"])
+        spawn_cap = base["spawnRateScale"] * (1 + LADDER["OvertimeSpawnCap"])
+        check(row["populationScale"] <= population_cap, f"{tag}: population {row['populationScale']} over its cap")
+        check(row["spawnRateScale"] <= spawn_cap, f"{tag}: spawn rate {row['spawnRateScale']} over its cap")
+        check(
+            row["maxSpecialsAlive"] <= base["maxSpecialsAlive"] + LADDER["OvertimeSpecialCap"],
+            f"{tag}: {row['maxSpecialsAlive']} specials alive, over the cap",
+        )
+        check(
+            LADDER["OvertimeIntervalFloor"] <= row["specialInterval"] <= base["specialInterval"],
+            f"{tag}: a special every {row['specialInterval']}s, outside "
+            f"{LADDER['OvertimeIntervalFloor']}..{base['specialInterval']}s",
+        )
+        for field in ("populationScale", "spawnRateScale", "maxSpecialsAlive"):
+            check(row[field] >= previous[field], f"{tag}: {field} fell from {previous[field]} to {row[field]}")
+        check(
+            row["specialInterval"] <= previous["specialInterval"],
+            f"{tag}: specials came less often than the wave before",
+        )
+        tank = k % LADDER["OvertimeTankEvery"] == 0
+        check(
+            row["bosses"] == ([TANK] if tank else []),
+            f"{tag}: bosses {row['bosses']}; a plain Tank on every OvertimeTankEvery-th "
+            f"({LADDER['OvertimeTankEvery']}) overtime wave and no boss otherwise",
+        )
+        check(
+            row.get("bossPool") is None and row.get("bossPoolChance") is None and row.get("bossPack") is False,
+            f"{tag}: an overtime Tank must not be substituted or bring a pack",
+        )
+        check(
+            row["announcement"]
+            == (LADDER["OvertimeTankAnnouncement"] if tank else LADDER["OvertimeAnnouncement"]),
+            f"{tag}: announces {row['announcement']!r}",
+        )
+        for field in ("duration", "breather", "itemDropChance"):
+            check(row[field] == base[field], f"{tag}: {field} {row[field]} is not wave {rows}'s {base[field]}")
+        previous = row
+    capped = rows + math.ceil(LADDER["OvertimePopulationCap"] / LADDER["OvertimePopulationStep"]) + 1
+    check(
+        row_for(capped)["populationScale"] == base["populationScale"] * (1 + LADDER["OvertimePopulationCap"]),
+        "overtime's population never reaches its cap",
+    )
+
+    # Extending, as RoundService's _step does it, through a hitch of up to
+    # ExtendWhenLeft phases at once: contiguous, monotonic, never dry.
+    left_rule, by = LADDER["ExtendWhenLeft"], LADDER["ExtendBy"]
+    for hitch in range(1, left_rule + 1):
+        walk = build(PREP)
+        cursor = 1  # Lua's index of the entry being played
+        dry = False
+        while walk[-1]["rung"] < 80:
+            if len(walk) - cursor < left_rule:
+                extend(walk, by)
+            cursor += hitch
+            if cursor > len(walk):
+                dry = True
+                break
+        check(
+            not dry,
+            f"a hitch of {hitch} phase(s) ran the ladder dry: ExtendWhenLeft {left_rule} and ExtendBy {by} "
+            f"leave RoundService on its insurance path",
+        )
+        contiguity(walk, f"the ladder extended through a {hitch}-phase hitch")
+
+    # Nothing follows the finale.
+    tail = build(PREP)[:5] + finale(500.0, False, 2)
+    before = len(tail)
+    extend(tail, by)
+    check(len(tail) == before, "extend() appended waves after the finale")
+
+
+def contiguity(schedule, what):
+    for before, after in zip(schedule, schedule[1:]):
+        if not check(
+            after["startsAt"] == before["endsAt"],
+            f"{what}: rung {after['rung']} {after['phase']} starts at {after['startsAt']}s, "
+            f"the entry before ends at {before['endsAt']}s",
+        ):
+            return
+    for item in schedule:
+        if not check(item["endsAt"] > item["startsAt"], f"{what}: an entry of no length at rung {item['rung']}"):
+            return
+        if item["finale"] is None:
+            check(
+                item["index"] == stage_of(item["rung"]) <= LADDER["StageCap"],
+                f"{what}: rung {item['rung']} publishes stage {item['index']}, over StageCap",
+            )
+    ladder = [e for e in schedule if e["phase"] == PHASE["Active"] and e["finale"] is None]
+    check(
+        [e["rung"] for e in ladder] == list(range(1, len(ladder) + 1)),
+        f"{what}: the rungs do not count 1, 2, 3, ...",
+    )
+    for item, after in zip(schedule, schedule[1:]):
+        if item["phase"] == PHASE["Active"] and item["finale"] is None and item["wave"]["breather"] > 0:
+            check(
+                after["phase"] == PHASE["Breather"] and after["rung"] == item["rung"],
+                f"{what}: rung {item['rung']}'s wave is not followed by its breather",
+            )
+
+
+def finale_checks():
+    for quick in (False, True):
+        for at, after in ((0.0, 0), (431.5, 9), (2048.25, 31)):
+            entries = finale(at, quick, after)
+            tag = f"finale({at}, quick={quick}, afterRung={after})"
+            check(len(entries) == 3, f"{tag}: {len(entries)} entries, not 3")
+            check(all(e["phase"] == PHASE["Active"] for e in entries), f"{tag}: has a breather")
+            check(entries[0]["startsAt"] == at, f"{tag}: starts at {entries[0]['startsAt']}, not {at}")
+            contiguity(entries, tag)
+            length = entries[-1]["endsAt"] - at
+            want = 3 * FINALE["QuickWaveSeconds"] if quick else 150
+            check(length == want, f"{tag}: lasts {length}s, not {want}s")
+            check([e["index"] for e in entries] == [13, 14, 15], f"{tag}: stages {[e['index'] for e in entries]}")
+            check(
+                entries[-1]["index"] == WAVE_COUNT,
+                f"{tag}: the last finale wave is stage {entries[-1]['index']}, not Classic's last ({WAVE_COUNT}): "
+                f"it takes Classic's last-wave boss roll (Apex, Metallic or the rare Harbinger) by that index",
+            )
+            check([e["finale"] for e in entries] == [1, 2, 3], f"{tag}: finale numbers {[e['finale'] for e in entries]}")
+            check(
+                [e["rung"] for e in entries] == [after + 1, after + 2, after + 3],
+                f"{tag}: the count of waves fought does not carry on through the finale",
+            )
+            for item, row in zip(entries, FINALE_WAVES):
+                check(
+                    item["wave"]["duration"] == item["endsAt"] - item["startsAt"],
+                    f"{tag}: finale {item['finale']}'s row says {item['wave']['duration']}s, the entry "
+                    f"{item['endsAt'] - item['startsAt']}s",
+                )
+                for field in ENTERED_FIELDS:
+                    if field != "duration":
+                        check(item["wave"].get(field) == row.get(field), f"{tag}: finale {item['finale']}'s {field}")
+
+    # The finale replacing the ladder wherever power-on lands, as
+    # RoundService:beginCampaignFinale does it: the current entry and the rest
+    # go, the finale goes in from now.
+    ladder = build(PREP)
+    extend(ladder, LADDER["ExtendBy"])
+    for cursor in range(1, len(ladder) + 1):
+        current = ladder[cursor - 1]
+        now = (current["startsAt"] + current["endsAt"]) / 2
+        replaced = ladder[: cursor - 1] + finale(now, False, current["rung"])
+        contiguity_before = cursor == 1 or replaced[cursor - 2]["endsAt"] <= now
+        check(
+            contiguity_before,
+            f"a finale begun in rung {current['rung']}'s {current['phase']} starts before the entry it follows ends",
+        )
+        check(
+            replaced[-1]["endsAt"] - now == 150,
+            f"a finale begun in rung {current['rung']}'s {current['phase']} does not end 150 s later",
+        )
+
+
+# ── the Classic invariants, and the guards on every shared edit ─────────────
+
+CLASSIC_STRINGS = (
+    '"Wave %d of %d — %s"',
+    '"Regroup — wave %d in %d seconds"',
+    '"Gear up — first wave in %d seconds"',
+    '"Requisition and ready up — the round is waiting on you"',
+    '"%d minutes until the lights come back on. Spend what you have, then call it."',
+    '"%d seconds! Hold on!"',
+    '"Wave %d down. %d seconds — reload."',
+    '"You held out."',
+    '"That\'s it. We held."',
+)
+
+# Every other Campaign branch in RoundService, read as tight() code. A Classic string
+# being somewhere in the file is not enough on its own: with its branch's condition
+# flipped it would still be there, in the arm Classic no longer takes. So each line
+# is held here together with the condition in front of it, and each Campaign-only
+# method with the refusal that keeps it inert outside Campaign. The last few are the
+# RoundService half of what the port above checks (the finale splice, the hitch path,
+# the published count and the cutscene watchdog).
+ROUND_GUARDS = (
+    (
+        "if mode == CAMPAIGN then lastBudget = {populationScale, spawnRateScale, maxSpecials, specialInterval, "
+        "isBreather} end",
+        "setWaveBudget keeps refreshBudget's copy outside a Campaign round",
+    ),
+    (
+        "setGameAttribute(Attributes.Game.WaveEndsAt, phaseEndsAt) if mode == CAMPAIGN then "
+        "setGameAttribute(Attributes.Game.CampaignWave, entry.rung or 0) end end",
+        "_publishPhase writes FL_CampaignWave outside Campaign, or no longer writes the rung in it (R4)",
+    ),
+    (
+        'local payload = {index = entry.index, name = if wave then wave.name else "", announcement = if wave '
+        'then wave.announcement else "", isBreather = isBreather, endsAt = phaseEndsAt} if mode == CAMPAIGN then '
+        "payload.rung = entry.rung payload.finale = entry.finale payload.campaign = true end "
+        "Remotes.Event.WaveChanged:FireAllClients(payload)",
+        "WaveChanged is no longer Classic's five fields with Campaign's three added in Campaign only",
+    ),
+    (
+        'setObjective("Requisition and ready up — the round is waiting on you") if mode == CAMPAIGN then '
+        "say(CampaignConfig.Copy.Radio, CampaignConfig.Copy.PrepSay, SAY_ANNOUNCE) else say(\"\", "
+        'string.format("%d minutes until the lights come back on. Spend what you have, then call it.", '
+        "math.floor(CLASSIC.TotalDuration / 60)), SAY_ANNOUNCE) end",
+        "_enterPrep's opening line is no longer Classic's outside Campaign (and the gate's line in every mode)",
+    ),
+    (
+        'if mode == CAMPAIGN then lastLine = {"wave", entry} setObjective(campaignLine("wave", entry)) else '
+        'setObjective(string.format("Wave %d of %d — %s", entry.index, GameModeConfig.getWaveCount(), '
+        "wave.name)) end",
+        "_enterWave's objective is no longer `Wave %d of %d — %s` outside Campaign",
+    ),
+    (
+        'if mode == CAMPAIGN then lastLine = {"breather", entry, seconds} setObjective(campaignLine("breather", '
+        'entry, seconds)) say("", string.format("Wave %d down. %d seconds — reload.", entry.rung or entry.index, '
+        'seconds), SAY_ANNOUNCE) else setObjective(string.format("Regroup — wave %d in %d seconds", '
+        'entry.index + 1, seconds)) say("", string.format("Wave %d down. %d seconds — reload.", entry.index, '
+        "seconds), SAY_ANNOUNCE) end",
+        "_enterBreather's line and callout are no longer Classic's outside Campaign",
+    ),
+    (
+        "elseif mode == CAMPAIGN and CampaignConfig.Join.DropInAtBreather and state == "
+        "Enums.SurvivorState.Spectating and player:GetAttribute(Attributes.Player.LeftMatch) ~= true then",
+        "_restock's drop-in is no longer Campaign's alone: in Classic and Versus a mid-round joiner waits "
+        "for the next round",
+    ),
+    (
+        "local function campaignSpot(slot: number): CFrame? local campaign = campaignService()",
+        "campaignSpot no longer asks campaignService(), which is nil outside Campaign",
+    ),
+    (
+        'local cframe: CFrame? = campaignSpot(slot) if not cframe then local level = Registry.find("LevelService") '
+        'if level and typeof(level.getSurvivorSpawnCFrame) == "function" then cframe = '
+        "level:getSurvivorSpawnCFrame(slot) end end",
+        "_respawnSurvivor no longer falls through to the map's spawn whenever Campaign gives no spot",
+    ),
+    (
+        'local target = if pendingMap ~= "" then pendingMap else MapConfig.DefaultMap if mode == CAMPAIGN then '
+        "target = MapConfig.resolveForMode(target, mode, maps:getCurrentId(), maps:getAvailableIds()) or target end "
+        "maps:ensure(target)",
+        "startRound's map is no longer the vote's outside Campaign",
+    ),
+    (
+        "if victory and mode == CAMPAIGN then setObjective(CampaignConfig.Copy.VictoryLine) say(\"\", "
+        'CampaignConfig.Copy.VictorySay, SAY_ANNOUNCE) elseif victory then setObjective("You held out.") '
+        "say(\"\", \"That's it. We held.\", SAY_ANNOUNCE) else",
+        "endRound's victory line is no longer Classic's outside Campaign",
+    ),
+    (
+        "if mode == CAMPAIGN then setGameAttribute(Attributes.Game.CampaignWave, 0) end",
+        "_returnToLobby writes FL_CampaignWave outside Campaign",
+    ),
+    (
+        'if mode == CAMPAIGN then lastLine = {"release"} setObjective(campaignLine("release", nil)) else '
+        'setObjective(string.format("Gear up — first wave in %d seconds", math.floor(CLASSIC.PrepDuration))) end',
+        "_releaseHold's line is no longer `Gear up — first wave in %d seconds` outside Campaign",
+    ),
+    (
+        "if campaignCutsceneAt > 0 then if serverNow() - campaignCutsceneAt > CampaignConfig.Cutscene.Duration "
+        "+ CampaignConfig.Cutscene.Watchdog then",
+        "_step's cutscene hold is not the stamp-guarded hold with its Duration + Watchdog watchdog",
+    ),
+    (
+        "function RoundService:_campaignScheduleEnd() if not campaignFinale then Ladder.extend(schedule, "
+        "CampaignConfig.Ladder.ExtendBy) cursor = math.min(cursor, #schedule) self:_enter(schedule[cursor]) "
+        "return end campaignCutsceneAt = serverNow()",
+        "_campaignScheduleEnd's hitch path no longer extends the ladder and enters its next entry before "
+        "anything can hold the round for a cutscene",
+    ),
+    (
+        "function RoundService:beginCampaignFinale(): boolean if mode ~= CAMPAIGN or campaignFinale or not "
+        "self:isRunning() or cursor < 1 or cursor > #schedule then return false end",
+        "beginCampaignFinale no longer refuses outside a running Campaign round",
+    ),
+    (
+        "generation += 1 local afterRung = schedule[cursor].rung or 0 local at = math.max(serverNow() - startedAt, 0) "
+        "for index = #schedule, cursor, -1 do table.remove(schedule, index) end for _, entry in "
+        "Ladder.finale(at, CampaignConfig.Debug.QuickTest, afterRung) do table.insert(schedule, entry) end "
+        "campaignFinale = true roundEndsAt = startedAt + schedule[#schedule].endsAt "
+        "setGameAttribute(Attributes.Game.RoundEndsAt, roundEndsAt) self:_enter(schedule[cursor]) return true end",
+        "beginCampaignFinale no longer splices the finale in the way this script checks it (from now, the "
+        "current entry and the rest replaced, the rung carried on, QuickTest honoured, FL_RoundEndsAt published)",
+    ),
+    (
+        "function RoundService:refreshObjective() if mode ~= CAMPAIGN or not self:isRunning() or not lastLine "
+        "then return end",
+        "refreshObjective no longer refuses outside a running Campaign round",
+    ),
+    (
+        "function RoundService:refreshBudget() if mode ~= CAMPAIGN or not self:isRunning() or not lastBudget "
+        "or campaignCutsceneAt > 0 then return end",
+        "refreshBudget no longer refuses outside a running Campaign round, or during the cutscene",
+    ),
+    (
+        "function RoundService:isCampaignCutscene(): boolean return campaignCutsceneAt > 0 end",
+        "isCampaignCutscene no longer reads the stamp that is 0 outside Campaign",
+    ),
+    (
+        "return if mode == CAMPAIGN and entry then entry.rung or 0 else 0 end",
+        "getCampaignWave no longer answers 0 outside Campaign",
+    ),
+    (
+        "left = survivors:leaveRound(player) == true end if left and mode == CAMPAIGN and self:isRunning() then "
+        'campaignLeavers[player] = true end local versus = Registry.find("VersusService")',
+        "the LeaveMatch handler no longer remembers a Campaign leaver (only in a running Campaign round, and "
+        "only when SurvivorService took a body or a corpse, asked before VersusService's leaveMatch, which says "
+        "true for any watcher holding a Versus slot), so a trip to the menu could buy a fresh body at a "
+        "breather, or a watcher who never had one could lose the drop-in on a server that has hosted Versus",
+    ),
+    (
+        "table.clear(campaignLeavers) mode = if typeof(requestedMode)",
+        "startRound no longer forgets the last round's Campaign leavers before the new round's mode is set",
+    ),
+    (
+        "function RoundService:isCampaignReturner(player: Player): boolean return mode == CAMPAIGN and "
+        "self:isRunning() and campaignLeavers[player] == true end",
+        "isCampaignReturner no longer answers false outside a running Campaign round",
+    ),
+)
+# startRound's fallback, as a pattern so its two warnings can be reworded freely.
+ROUND_FALLBACK = (
+    r'if mode == CAMPAIGN then local maps = Registry\.find\("MapService"\) local available = .*? '
+    r'if not CampaignConfig\.Enabled then warnOnce\("[^"]*", "[^"]*"\) mode = GameModeConfig\.Modes\.Classic '
+    r'elseif #MapConfig\.idsForMode\(mode, available\) == 0 then warnOnce\("[^"]*", "[^"]*"\) '
+    r"mode = GameModeConfig\.Modes\.Classic end end campaignFinale = false campaignCutsceneAt = 0 lastLine = nil "
+    r"generation \+= 1 rollModifier\(\)"
+)
+
+
+def guarded(code, pattern, what):
+    check(re.search(pattern, code) is not None, what)
+
+
+def invariant_checks():
+    # Read here rather than at import, so a missing file is reported rather than raised.
+    round_source = read(*ROUND_PATH)
+    round_code = code_of(round_source)
+    for literal in CLASSIC_STRINGS:
+        check(literal in round_source, f"RoundService no longer says {literal} — Classic's line, which must not change")
+    check(
+        "self:endRound(Enums.RoundState.Victory)" in round_source,
+        "RoundService no longer ends the round as a Victory anywhere — Classic wins at the schedule's end",
+    )
+    check(
+        "else CLASSIC.TotalDuration" in round_source,
+        "RoundService no longer sets Classic's round end from CLASSIC.TotalDuration",
+    )
+    roll = body_of(round_source, "local function rollModifier()")
+    check(
+        roll is not None and "if mode == GameModeConfig.Modes.Classic then" in roll,
+        "rollModifier no longer rolls only in Classic",
+    )
+
+    step = code_of(body_of(round_source, "function RoundService:_step()") or "")
+    guarded(
+        step,
+        r"if cursor > #schedule then if mode == CAMPAIGN then self:_campaignScheduleEnd\(\) return end "
+        r"[^}]*?self:endRound\(Enums\.RoundState\.Victory\) return end",
+        "RoundService:_step's end of schedule is not `Campaign: hand over, else Victory` — Classic must still "
+        "win at the end of wave 15, and Campaign must never",
+    )
+    guarded(
+        step,
+        r"if mode ~= CAMPAIGN and not warnedFinal and CLASSIC\.TotalDuration - elapsed <= FINAL_WARNING then",
+        "the 30-second warning is no longer Classic's alone (it must be guarded with `mode ~= CAMPAIGN`)",
+    )
+    guarded(
+        step,
+        r"if mode == CAMPAIGN and not campaignFinale and #schedule - cursor < CampaignConfig\.Ladder\.ExtendWhenLeft "
+        r"then Ladder\.extend\(schedule, CampaignConfig\.Ladder\.ExtendBy\) end",
+        "RoundService:_step extends the schedule outside a Campaign ladder",
+    )
+    guarded(
+        round_code,
+        r'local function campaignService\(\): any return if mode == CAMPAIGN then Registry\.find\("CampaignService"\) '
+        r"else nil end",
+        "campaignService() must answer nil outside Campaign: every CampaignService call in RoundService "
+        "goes through it, and that nil is what keeps Classic and Versus untouched",
+    )
+    guarded(
+        round_code,
+        r"local function buildSchedule\(\): \{ any \} if mode == CAMPAIGN then return Ladder\.build\(CLASSIC\.PrepDuration\) "
+        r"end local entries = \{\}.*?for _, wave in GameModeConfig\.Waves do",
+        "buildSchedule is no longer Classic's schedule behind a Campaign early return",
+    )
+    guarded(
+        round_code,
+        r"local darkPopulation, darkSpawn = 1, 1 local campaign = campaignService\(\)",
+        "setWaveBudget's dark-spread factors no longer default to exactly 1 outside Campaign",
+    )
+    guarded(
+        round_code,
+        r"\* crew\.population \* darkPopulation.*?\* crew\.spawnRate \* darkSpawn",
+        "setWaveBudget no longer applies the dark-spread factors at its one seam",
+    )
+    guarded(
+        round_code,
+        r"roundEndsAt = startedAt \+ \(if mode == CAMPAIGN then CampaignConfig\.Clock\.NoClockHorizon else "
+        r"CLASSIC\.TotalDuration\)",
+        "startRound's round end is no longer Classic's seventeen minutes outside Campaign",
+    )
+    # Every Campaign-only call RoundService makes is behind the mode or campaignService().
+    for method in ("onPrep", "getClause", "getRespawnCFrame", "getPressureScale", "onFinaleSurvived", "resolve"):
+        for match in re.finditer(rf"campaign\.{method}\b", round_code):
+            window = round_code[max(0, match.start() - 400) : match.start()]
+            check(
+                "campaignService()" in window,
+                f"RoundService calls CampaignService's {method} without asking campaignService() first",
+            )
+    round_tight = tight(round_source)
+    for snippet, what in ROUND_GUARDS:
+        check(snippet in round_tight, f"RoundService: {what}")
+    guarded(
+        round_tight,
+        ROUND_FALLBACK,
+        "RoundService: startRound's fallback to Classic is not behind `mode == CAMPAIGN` (without it a "
+        "switched-off Campaign turns every Versus round into Classic), or the Campaign state is no longer "
+        "reset ahead of the modifier roll",
+    )
+    check(
+        round_tight.count("campaignCutsceneAt = serverNow()") == 1,
+        "RoundService stamps campaignCutsceneAt somewhere besides _campaignScheduleEnd's finale path, the one "
+        "place only a Campaign finale reaches; anywhere else it could hold a Classic round still",
+    )
+
+    extraction = code_of(read(*EXTRACTION_PATH))
+    guarded(
+        extraction,
+        r"if current == GameModeConfig\.Modes\.Versus or current == GameModeConfig\.Modes\.Campaign then return end "
+        r"state\.armed = true",
+        "ExtractionService's arming guard must name both Versus and Campaign: a Campaign finale's last wave "
+        "publishes Classic's last wave index, and EVAC would arm on it",
+    )
+
+    puzzle = code_of(read(*PUZZLE_PATH))
+    guarded(
+        puzzle,
+        r'if round and typeof\(round\.getMode\) == "function" and round:getMode\(\) == GameModeConfig\.Modes\.Campaign '
+        r"then if kind == PuzzleConfig\.Kind\.Beacons or not CampaignConfig\.SidePuzzles then return false end end",
+        "PuzzleService.arm's Campaign refusal (Crossroads' beacons, and SidePuzzles) is not behind the mode",
+    )
+
+    events = code_of(read(*EVENTS_PATH))
+    guarded(
+        events,
+        r"local function isCampaign\(\): boolean return Workspace:GetAttribute\(GA\.Mode\) == CampaignConfig\.Mode end",
+        "RandomEventDirector's isCampaign() no longer reads the round's mode",
+    )
+    guarded(
+        events,
+        r"local seconds = elapsed\(\) if isCampaign\(\) then seconds = math\.min\(seconds, CampaignConfig\.Events\.ClockCap\) end",
+        "RandomEventDirector's event clock cap is not Campaign's alone",
+    )
+    guarded(
+        events,
+        r"if active then return false end if isCampaign\(\) then if not CampaignConfig\.Events\.Enabled then return false end",
+        "RandomEventDirector's Campaign refusals are not behind isCampaign()",
+    )
+
+    atmosphere = code_of(read(*ATMOSPHERE_PATH))
+    guarded(
+        atmosphere,
+        r'if typeof\(round\.getMode\) == "function" and round:getMode\(\) == GameModeConfig\.Modes\.Campaign then '
+        r'local campaign = Registry\.find\("CampaignService"\).*?end end self:setPhaseFromRound\(elapsed, TOTAL_DURATION\)',
+        "AtmosphereService's sky is no longer Classic's setPhaseFromRound(elapsed, TOTAL_DURATION) with a "
+        "Campaign-only adjustment",
+    )
+
+    sleeper = code_of(read(*SLEEPER_PATH))
+    guarded(
+        sleeper,
+        r'local lit: \{ Vector3 \} = \{\} local round = Registry\.find\("RoundService"\) if round and '
+        r'typeof\(round\.getMode\) == "function" and round:getMode\(\) == GameModeConfig\.Modes\.Campaign then',
+        "SleeperService's lit-tower clearance list is no longer empty outside Campaign",
+    )
+
+    pause = code_of(read(*PAUSE_PATH))
+    guarded(
+        pause,
+        r'local campaign = Registry\.find\("CampaignService"\) if campaign and typeof\(campaign\.isCutscene\) == '
+        r'"function" then local ok, cutscene = pcall\(campaign\.isCutscene, campaign\) if ok and cutscene == true '
+        r"then return false end end",
+        "PauseService's cutscene refusal no longer rests on CampaignService:isCutscene(), false outside Campaign",
+    )
+
+    # The port in step with the Luau: Ladder.lua reads the keys the port does,
+    # RoundService reads the two it owns, and nothing in CampaignConfig.Ladder
+    # is left unread.
+    ladder_source = read(*LADDER_PATH)
+    for key in LADDER:
+        used = f"LADDER.{key}" in ladder_source or f"CampaignConfig.Ladder.{key}" in round_source
+        check(used, f"CampaignConfig.Ladder.{key} is read by neither Ladder.lua nor RoundService")
+    for needle in (
+        "GameModeConfig.Waves[math.max(rung, 1)]",
+        "CampaignConfig.FinaleWaves",
+        "CampaignConfig.Finale.QuickWaveSeconds",
+        "Enums.Infected.Tank",
+    ):
+        check(needle in ladder_source, f"Ladder.lua no longer uses {needle}, which this port assumes")
+    phase_luau = dict(re.findall(r'^\t(Prep|Active|Breather) = "(\w+)",', ladder_source, re.M))
+    round_phase = dict(re.findall(r'^\t(Prep|Active|Breather) = "(\w+)",', round_source, re.M))
+    check(
+        phase_luau == round_phase == PHASE,
+        f"Ladder.PHASE {phase_luau} and RoundService's PHASE {round_phase} must be the same strings",
+    )
+    # And every function the port mirrors is still the Luau it was ported from.
+    for header, ported_as, luau in LUAU_PORTED:
+        body = body_of(ladder_source, header)
+        if not check(body is not None, f"Ladder.lua has no `{header}`, which this script ports as {ported_as}()"):
+            continue
+        actual = tight(body + "\nend")
+        check(
+            actual == luau,
+            f"Ladder.lua's {header[:-1]} is no longer the code this script ports as {ported_as}(), so "
+            f"nothing here vouches for it: port the change to {ported_as}() and copy the function's new "
+            f"tight() text into LUAU_PORTED. {first_difference(luau, actual)}",
+        )
+
+
+def first_difference(expected, actual):
+    """Where two tight() texts part, as a few words of each either side."""
+    at = next((i for i, (a, b) in enumerate(zip(expected, actual)) if a != b), min(len(expected), len(actual)))
+    low = max(at - 40, 0)
+    return f"The port has …{expected[low:at + 50]}… where Ladder.lua has …{actual[low:at + 50]}…"
+
+
+def main():
+    try:
+        config_checks()
+        ladder_checks()
+        finale_checks()
+        invariant_checks()
+    except (ConfigError, OSError, KeyError, ValueError, AttributeError, IndexError, TypeError) as err:
+        problems.append(f"could not read what this checks: {type(err).__name__}: {err}")
+
+    if problems:
+        print("campaign ladder: FAILED", file=sys.stderr)
+        for problem in problems:
+            print(f"  - {problem}", file=sys.stderr)
+        return 1
+
+    rows = LADDER["Rows"]
+    print(
+        f"campaign ladder: rungs 1-{rows} are Classic's waves to the second; overtime stays in its caps "
+        f"(a Tank every {LADDER['OvertimeTankEvery']} waves); stage <= {LADDER['StageCap']} until the finale's "
+        f"{'/'.join(str(r['index']) for r in FINALE_WAVES)} "
+        f"({sum(r['duration'] for r in FINALE_WAVES)} s, {3 * FINALE['QuickWaveSeconds']} quick); "
+        f"Classic invariants and every Campaign guard hold"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

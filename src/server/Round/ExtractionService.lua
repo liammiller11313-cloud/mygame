@@ -495,7 +495,11 @@ function ExtractionService:start()
 			if not CONFIG.Enabled or index ~= GameModeConfig.getWaveCount() then
 				return
 			end
-			if typeof(round.getMode) == "function" and round:getMode() == GameModeConfig.Modes.Versus then
+			--[[ Off in Versus, and off in Campaign, whose finale's last wave
+			     publishes this same index as its stage but ends in the
+			     helicopter rather than on the clock. ]]
+			local current = if typeof(round.getMode) == "function" then round:getMode() else ""
+			if current == GameModeConfig.Modes.Versus or current == GameModeConfig.Modes.Campaign then
 				return
 			end
 			state.armed = true

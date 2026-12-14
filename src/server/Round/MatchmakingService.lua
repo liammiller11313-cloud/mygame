@@ -42,6 +42,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Registry = require(Shared.Util.Registry)
@@ -122,6 +123,12 @@ local lobbyHoldUntil = 0 -- the post-round scoreboard window; no countdown until
 local desired: { [Player]: string } = {} -- the last mode each player asked for
 local lastRequestAt: { [Player]: number } = {}
 local teleporting: { [Player]: boolean } = {}
+--[[ Who admit() let into a round already under way, to watch it: somebody new
+     to the server, or back from the main menu. Cleared as each round starts,
+     so it only ever names this round's joiners. Only Campaign reads it
+     (isAdmitted): RoundService drops them in at the next breather. Weak-keyed,
+     and cleared on PlayerRemoving as well. ]]
+local admittedMidRound: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 -- ── cross-server state ──────────────────────────────────────────────────────
 local sortedMap: any = nil
@@ -139,6 +146,7 @@ local lastAdvertiseAt = -MM.AdvertiseInterval
 local accumulator = 0
 local wasRunning = false
 local lastWaveIndex = -1
+local lastCampaignState: any = nil
 local warned: { [string]: boolean } = {}
 
 local sentMode = ""
@@ -196,9 +204,14 @@ end
 
 --[[ Each mode carries its own headcount rules — Versus needs four people to be a
      mode at all. An unknown mode falls back to Classic's, which is the permissive
-     pair, so a new mode added to the config without limits still starts. ]]
+     pair, so a new mode added to the config without limits still starts.
+     Campaign's live beside the other two (GameModeConfig.Campaign: Classic's
+     eight, from one player). ]]
 local function modeConfig(mode: string): any
-	return if mode == MODES.Versus then GameModeConfig.Versus else GameModeConfig.Classic
+	return if mode == MODES.Versus
+		then GameModeConfig.Versus
+		elseif mode == MODES.Campaign then GameModeConfig.Campaign
+		else GameModeConfig.Classic
 end
 
 local function maxPlayersFor(mode: string): number
@@ -216,7 +229,15 @@ local function normalizeMode(value: any): string?
 	if typeof(value) ~= "string" then
 		return nil
 	end
-	return MODES[value]
+	local mode = MODES[value]
+	--[[ Campaign is a real mode that can be switched off, and is while it is
+	     being built (CampaignConfig.Enabled). Off, it is refused like a mode that
+	     does not exist: from RequestMode, from a party's teleport data and from
+	     the server browser alike. ]]
+	if mode == MODES.Campaign and not CampaignConfig.Enabled then
+		return nil
+	end
+	return mode
 end
 
 -- ── RoundService, read defensively ──────────────────────────────────────────
@@ -271,6 +292,16 @@ end
      newcomer arrives with a pistol, no team and a Tank, which is not a game, so
      they wait for the next round instead. ]]
 local function acceptsJoinInProgress(): boolean
+	--[[ Campaign is open until its finale unlocks, whatever the wave: its
+	     FL_WaveIndex is the stage, and a slow team is past wave 4 long before
+	     the radio mast has power. CampaignService writes FL_CampaignState, and
+	     an absent or empty one (before prep, or the stub) counts as open. The
+	     joiner watches, then drops in at the next breather (RoundService). ]]
+	if roundMode() == MODES.Campaign then
+		local state = Workspace:GetAttribute(Attributes.Game.CampaignState)
+		local open = state == nil or state == "" or state == "Prep" or state == "Towers"
+		return roundIsRunning() and (not CampaignConfig.Join.UntilFinale or open)
+	end
 	return roundIsRunning() and roundWaveIndex() <= MM.JoinInProgressUntilWave
 end
 
@@ -355,6 +386,14 @@ local function isEntryJoinable(entry: any, mode: string): boolean
 		return true
 	end
 	if state == Enums.RoundState.InProgress then
+		--[[ Campaign's door is its finale, not a wave, and its waveIndex is the
+		     stage, which passes JoinInProgressUntilWave long before then. Its
+		     server applies the Campaign rule itself (acceptsJoinInProgress) and
+		     takes its entry down when the door closes (see _step), so a Campaign
+		     entry still listed was open when it was written. ]]
+		if mode == MODES.Campaign then
+			return true
+		end
 		return typeof(entry.waveIndex) == "number" and entry.waveIndex <= MM.JoinInProgressUntilWave
 	end
 	-- TeamWipe and Victory are result screens. Sending someone into one lands
@@ -739,10 +778,40 @@ local function admit(player: Player, mode: string)
 			They stay admitted. `desired` and setReady above are untouched, so
 			the next round starts with them in it and they never touch a menu
 			again.
+
+			Campaign does not make them wait that long: RoundService drops an
+			admitted joiner in at the next breather, and this is how it knows
+			one (isAdmitted). Never somebody this round has eliminated: out of
+			lives is out, and a walk to the menu and back must not undo it
+			(spawning them would reset the lives they ran out of). Nor anybody
+			LEAVE MATCH took out of this round with a body or a corpse to their
+			name (RoundService remembers, in Campaign only): leaving is final
+			for the round, as in Classic, and a fresh body at full health would
+			be a heal, and their spent lives back, for a trip to the menu.
 		]]
+		local eliminated = false
+		if survivors and typeof(survivors.isEliminated) == "function" then
+			local ok, out = pcall(survivors.isEliminated, survivors, player)
+			eliminated = ok and out == true
+		end
+		local returning = false
+		local service = round()
+		if service and typeof(service.isCampaignReturner) == "function" then
+			local ok, out = pcall(service.isCampaignReturner, service, player)
+			returning = ok and out == true
+		end
+		admittedMidRound[player] = if eliminated or returning then nil else true
 		Remotes.Event.RoundInProgress:FireClient(player, {
 			wave = math.max(roundWaveIndex(), 1),
 			mode = roundMode(),
+			--[[ Whether this player joins the team at the next breather
+			     (Campaign's drop-in) rather than at the next round, so the
+			     spectate card can say which. Absent in every other mode. ]]
+			dropIn = if roundMode() == MODES.Campaign
+					and CampaignConfig.Join.DropInAtBreather
+					and admittedMidRound[player] == true
+				then true
+				else nil,
 		})
 		return
 	end
@@ -761,6 +830,10 @@ local function beginRound(mode: string)
 		countdownEndsAt = serverNow() + MM.LobbyCountdown
 		return
 	end
+
+	-- Everyone the new round starts with is in it from the start: the last
+	-- round's mid-round joiners are not joiners of this one.
+	table.clear(admittedMidRound)
 
 	local ok, err = pcall(service.startRound, service, mode)
 	if not ok then
@@ -864,6 +937,14 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 	     asking to play again is the decision that undoes it. See RoundService's
 	     LeaveMatch handler. ]]
 	player:SetAttribute(Attributes.Player.LeftMatch, false)
+	--[[ And the admission is decided again with it. Clearing LeftMatch is what
+	     lets RoundService's Campaign drop-in take a watcher at the next
+	     breather, so an earlier admission must not outlive this ask: admit()
+	     below marks the player again if this request lets them into the running
+	     round, and one it refuses (another mode, or a Campaign past its door)
+	     leaves them waiting for the next round, which is what the menu tells
+	     them. Only Campaign reads the set (isAdmitted). ]]
+	admittedMidRound[player] = nil
 
 	desired[player] = mode
 	refreshClaim()
@@ -930,6 +1011,13 @@ end
 
 function MatchmakingService:getLobbyState(): { [string]: any }
 	return buildPayload()
+end
+
+--[[ Whether admit() let this player into the round that is running now, to
+     watch it (never one it has eliminated). RoundService's Campaign drop-in
+     reads it at each breather. ]]
+function MatchmakingService:isAdmitted(player: Player): boolean
+	return admittedMidRound[player] == true
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -1010,6 +1098,16 @@ function MatchmakingService:_step()
 	if wave ~= lastWaveIndex then
 		lastWaveIndex = wave
 		requestAdvertise()
+	end
+	--[[ Campaign's door closes when its finale unlocks, which is no wave at
+	     all (overtime holds the stage at 14), so the browser hears about each
+	     Campaign state change the same way. ]]
+	if running and roundMode() == MODES.Campaign then
+		local campaignState = Workspace:GetAttribute(Attributes.Game.CampaignState)
+		if campaignState ~= lastCampaignState then
+			lastCampaignState = campaignState
+			requestAdvertise()
+		end
 	end
 
 	if not running then
@@ -1096,6 +1194,7 @@ function MatchmakingService:start()
 		desired[player] = nil
 		lastRequestAt[player] = nil
 		teleporting[player] = nil
+		admittedMidRound[player] = nil
 		requestAdvertise()
 	end)
 

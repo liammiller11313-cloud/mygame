@@ -758,6 +758,8 @@ CampaignConfig.Copy = table.freeze({
 	ArrowMast = "RADIO MAST",
 	WaveLabel = "WAVE %d",
 	FinaleLabel = "FINALE %d/3",
+	-- The spectate card's promise to a mid-round joiner (Join.DropInAtBreather).
+	DropInHint = "YOU JOIN AT THE NEXT BREATHER",
 })
 
 -- A per-roster table's row for this headcount, clamped into the table.

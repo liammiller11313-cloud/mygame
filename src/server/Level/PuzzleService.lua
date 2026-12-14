@@ -100,6 +100,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
@@ -2372,6 +2373,16 @@ function PuzzleService:arm(random: Random?)
 
 	local rng = random or Random.new()
 	local kind = PuzzleConfig.kindOf(definition)
+	local round = Registry.find("RoundService")
+	if round and typeof(round.getMode) == "function" and round:getMode() == GameModeConfig.Modes.Campaign then
+		--[[ Campaign has its own light-the-things objective; a second one on
+		     Crossroads reads as the same order twice. The others stay on as
+		     optional loot detours, unless CampaignConfig.SidePuzzles says
+		     not. `clear` has already run, so nothing is left half-armed. ]]
+		if kind == PuzzleConfig.Kind.Beacons or not CampaignConfig.SidePuzzles then
+			return false
+		end
+	end
 	local armed
 	if kind == PuzzleConfig.Kind.Generators then
 		armed = armGenerators(definition, folder, root, rng)

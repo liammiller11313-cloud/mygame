@@ -58,6 +58,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local EventConfig = require(Shared.Config.EventConfig)
 local Registry = require(Shared.Util.Registry)
@@ -126,6 +127,13 @@ local function waveIndex(): number
 	return service:getWaveIndex()
 end
 
+--[[ Whether this is a Campaign round, which keeps events but plays them by
+     its own rules (see `eligible` and `pool`). Every Campaign rule in this
+     file is behind this, so Classic and Versus draw exactly as before. ]]
+local function isCampaign(): boolean
+	return Workspace:GetAttribute(GA.Mode) == CampaignConfig.Mode
+end
+
 --[[ Whether the round is in a state that can host an event at all. InProgress
      rather than isRunning: `Starting` is the prep window, and an event landing
      while the team is still reading a loadout screen is one nobody sees. ]]
@@ -173,6 +181,22 @@ end
 local function eligible(definition: any, now: number, seconds: number, wave: number): boolean
 	if active then
 		return false
+	end
+
+	--[[ Campaign's own refusals: none at all if Campaign's events are switched
+	     off, and none that CampaignService turns down — after power-on, or a
+	     heavy one while a light tower is being lit. ]]
+	if isCampaign() then
+		if not CampaignConfig.Events.Enabled then
+			return false
+		end
+		local campaign = Registry.find("CampaignService")
+		if campaign and typeof(campaign.refusesEvent) == "function" then
+			local ok, refused = pcall(campaign.refusesEvent, campaign, definition.intensity)
+			if ok and refused == true then
+				return false
+			end
+		end
 	end
 
 	if seconds < definition.minTime or seconds > definition.maxTime then
@@ -241,6 +265,13 @@ end
 local function pool(now: number): ({ any }, number)
 	local out, total = {}, 0
 	local seconds = elapsed()
+	--[[ A Campaign round has no seventeen minutes and can run well past them,
+	     where every event's window has closed. Its event clock stops at
+	     Events.ClockCap, just inside them all, so a long round keeps getting
+	     events. ]]
+	if isCampaign() then
+		seconds = math.min(seconds, CampaignConfig.Events.ClockCap)
+	end
 	local wave = waveIndex()
 	for _, definition in EventConfig.Definitions do
 		if eligible(definition, now, seconds, wave) then

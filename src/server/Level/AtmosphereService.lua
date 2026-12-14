@@ -1200,6 +1200,19 @@ function AtmosphereService:_step(now: number)
 	if round then
 		if isRoundRunning(round) then
 			local elapsed = typeof(round.getElapsed) == "function" and round:getElapsed() or 0
+			--[[ A Campaign round runs the same dusk-to-night arc over its first
+			     seventeen minutes (its ladder is Classic's schedule) and holds full
+			     dark after them; CampaignService only darkens it a notch per light
+			     tower that has gone out, and floors it once the mast is powered. ]]
+			if typeof(round.getMode) == "function" and round:getMode() == GameModeConfig.Modes.Campaign then
+				local campaign = Registry.find("CampaignService")
+				if campaign and typeof(campaign.getSkyElapsed) == "function" then
+					local ok, adjusted = pcall(campaign.getSkyElapsed, campaign, elapsed, TOTAL_DURATION)
+					if ok and typeof(adjusted) == "number" then
+						elapsed = adjusted
+					end
+				end
+			end
 			self:setPhaseFromRound(elapsed, TOTAL_DURATION)
 		elseif mode == MODE.Round then
 			-- The round is over. Hand the place back exactly as we found it and
