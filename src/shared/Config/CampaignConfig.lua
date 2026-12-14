@@ -433,13 +433,26 @@ CampaignConfig.Cutscene = table.freeze({
 	     on and tips its nose to the other side of the screen from the
 	     Sighting's. 140 keeps a margin under that: a 44-degree dive at most,
 	     which scripts/cutscene_previz.py holds every raised approach to
-	     (45). Where even 140 does not read (a top more than about 230 studs
-	     over the landing zone), the preview flies the most open way in at
-	     ApproachHeight, and says so. ]]
+	     (45). Over a top higher than ApproachRaiseMax + ApproachBelowTop
+	     over the landing zone, the cruise before the approach still flies
+	     at ApproachBelowTop under the light, and comes down through the
+	     Sighting's turn onto the approach's start (frame.cruiseHeight), at
+	     most CruiseDropMax: 100 studs over the 3.2-second turn is at the
+	     steepest a 38-degree descending turn, which
+	     scripts/cutscene_previz.py holds every cruise to (40), and the
+	     first half of the swing, which keeps the light in the frame, finds
+	     the helicopter only a little further under it than ApproachBelowTop
+	     (it is eased, a seventh of the way down by then). That reads for
+	     tops up to about 320 studs over the landing zone, for a team out to
+	     100 studs from the mast and most out to 160, where reading ended at
+	     about 240 without it. Where none reads even so, the preview flies
+	     the most open way in at ApproachHeight, its cruise level with it,
+	     and says so. ]]
 	SightingReach = 295,
 	SightingSwing = 40,
 	ApproachBelowTop = 80,
 	ApproachRaiseMax = 140,
+	CruiseDropMax = 100,
 	-- A map with no Finale Beacon gets a stand-in mast in the preview, this
 	-- tall and this far from the landing zone.
 	StandInMastHeight = 70,
@@ -531,6 +544,7 @@ CampaignConfig.Cutscene = table.freeze({
 	RunMaxSeconds = 3.2,
 	RunSprint = 26.5, -- studs a second: no run is quicker at its quickest, however long its way round...
 	RunLongest = 4.5, -- ...so a long one starts sooner than RunMaxSeconds before its time, up to this
+	RunWatch = 0.3, -- seconds: from RunLongest on, a run is planned every frame while it would start this near the usual window (or its body moves)
 	RunFaceIn = 0.35, -- seconds: a run's facing eases onto in at the door over its last this, for the climb
 	RunFromMax = 50, -- a stand-in starts no further than this from where it hops in
 	HopSeconds = 0.45, -- a hop up of HopRise studs; a higher one takes longer, as a jump does
@@ -542,10 +556,17 @@ CampaignConfig.Cutscene = table.freeze({
 	     it away StowAhead before its run ends at the door: the hold clip
 	     blends out and the gun fades out over StowFade, its torch dimming
 	     with it, and then it is gone, before anything of it could meet the
-	     door's edges, the cabin or anybody inside. A real character's own gun
-	     is never touched. ]]
+	     door's edges, the cabin or anybody inside. Sooner where it would
+	     meet anybody on the way, the airframe or a prop the runs go round:
+	     every StowStep from the run's start, it is put away there and then
+	     if it would meet one StowLook later (or sooner, as the run starts),
+	     so it has faded before it gets there; a gun already in somebody as
+	     the run starts (as it was in play) goes at once. A real character's
+	     own gun is never touched. ]]
 	StowAhead = 0.55,
 	StowFade = 0.2,
+	StowStep = 0.05,
+	StowLook = 0.3,
 	--[[ The climb in. A hop rises first and moves in after, so the feet are
 	     over the sill before they cross the hull, the body leaning HopDuck
 	     degrees in from the hips (HopDuckPivot over the feet) to pass under
@@ -554,17 +575,20 @@ CampaignConfig.Cutscene = table.freeze({
 	     climbed in two, a jump to hang by the hands from its floor (HangReach
 	     over the root, HangIn nearer the hull than the take-off), a HopPause
 	     beat, and the hop in from there. Through that jump the arms swing up
-	     at the sides, and at the hang they lean ReachTilt degrees toward the
-	     hull, the hands reaching for the floor's edge; they come back down at
-	     the sides as the hop in rises, before it moves in. The hang is
-	     barely nearer the hull than the take-off so that the raised arms
-	     clear the door's edges, which the previz checks with them anywhere
-	     within 15 degrees of where they are set. A hop leaves HopTakeOff
-	     outside the Door marker and lands HopLandIn inside it. The two door
-	     seats' sitters turn round on the ground first, DoorTurnOut further
-	     out than that, where their arms swing clear of the hull, stepping
-	     back to it as the turn ends (TurnSeconds, and the step at
-	     StepSpeed), and hop back up onto their seats. ]]
+	     at the sides (a door seat's sitter, facing out, swings them up in
+	     front of it), and at the hang they lean ReachTilt degrees toward the
+	     hull, the hands reaching for the floor's edge; they come back down
+	     the way they went up as the hop in rises, before it moves in. The
+	     hang is barely nearer the hull than the take-off, and the lean no
+	     more than 12 degrees, so that the raised arms clear the door's
+	     edges, which the previz checks for an R6 avatar's arms and an R15
+	     one's, anywhere within 10 degrees of where they are set (at 15
+	     degrees of lean the R6 hand goes into the Sliding Door). A hop
+	     leaves HopTakeOff outside the Door marker and lands HopLandIn inside
+	     it. The two door seats' sitters turn round on the ground first,
+	     DoorTurnOut further out than that, where their arms swing clear of
+	     the hull, stepping back to it as the turn ends (TurnSeconds, and the
+	     step at StepSpeed), and hop back up onto their seats. ]]
 	HopRise = 3.5,
 	HopMaxRise = 6.5,
 	HopArc = 0.35, -- studs the feet pass over the straight line up
@@ -575,7 +599,7 @@ CampaignConfig.Cutscene = table.freeze({
 	HangReach = 2.6,
 	HangIn = 0.1,
 	HopPause = 0.05,
-	ReachTilt = 15,
+	ReachTilt = 12,
 	TurnSeconds = 0.25,
 	DoorTurnOut = 0.75,
 	--[[ The most the cabin floor may stand over the ground at the door: the
@@ -611,13 +635,16 @@ CampaignConfig.Cutscene = table.freeze({
 	     first), and the radio mast's foot, MastRunClear out from the parts
 	     of it a running body would meet (or from MastRunRadius round its axis
 	     where those are not known; a run that starts nearer comes no nearer
-	     than it starts), by their corners where they are in the way; its
-	     last ApproachRun studs square to the door, or as few as ApproachMin
-	     where a teammate still waits by them; bent to pass LensBend from the
-	     Boarding camera where it would pass nearer than LensClear, PassBend
-	     from a teammate still standing where they were where nearer than
-	     PassClear, and where it would come within RunRoom of a run already
-	     under way, RunBend from where that run is then (RunClear). ]]
+	     than it starts), and the props on the way (Obstacle* below), by
+	     their corners where they are in the way; its last ApproachRun studs
+	     square to the door, or as few as ApproachMin where a teammate still
+	     waits by them or a prop comes within ObstacleClear of them; bent to
+	     pass LensBend from the Boarding camera where it would pass nearer
+	     than LensClear, PassBend from a teammate still standing where they
+	     were where nearer than PassClear, and where it would come within
+	     RunRoom of a run already under way, RunBend from where that run is
+	     then (RunClear), round the keep-outs' corners too; of the ways tried,
+	     the one that passes nearest anybody is weighed worst. ]]
 	ApproachRun = 3,
 	ApproachMin = 1,
 	LensClear = 3,
@@ -630,6 +657,23 @@ CampaignConfig.Cutscene = table.freeze({
 	RunRoom = 2.2,
 	RunClear = 2.4,
 	RunBend = 2.8,
+	--[[ Props on the way (the controller's planRun): each leg of a run but
+	     the square approach is swept for what a body would run into, at a
+	     knee (ObstacleKnee) and at a chest (ObstacleChest) over the ground,
+	     ObstacleWidth across, and along its middle (which sees a prop right
+	     beside where the run starts). A part met there whose top stands
+	     more than ObstacleStep over the floor just short of it (a step a run
+	     cannot take; anything lower it steps up onto) is kept ObstacleClear
+	     round, its box seen from above, its corners cut, and the way found
+	     again: no more than ObstacleMax of them for one run, and none wider
+	     than ObstacleSpan across (the ground or a building, not a prop). ]]
+	ObstacleClear = 1.5,
+	ObstacleStep = 2,
+	ObstacleKnee = 1.5,
+	ObstacleChest = 3.5,
+	ObstacleWidth = 2.5,
+	ObstacleMax = 4,
+	ObstacleSpan = 60,
 	PilotSighting = "I SEE YOUR SIGNAL — INBOUND!",
 	PilotSpotted = "THERE YOU ARE — COMING DOWN!",
 	PilotBoarding = "EVERYBODY IN!",

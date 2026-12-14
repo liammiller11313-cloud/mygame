@@ -4,9 +4,11 @@
 	any moment of the escape cutscene.
 
 	Pure: Vector3 and CFrame arithmetic on a Frame and a time, and nothing
-	else. No instance is read and nothing is written, so CutsceneController
-	can sample it every frame and scripts/cutscene_previz.py can port it and
-	check every shot without Roblox.
+	else. No instance is read and nothing is written (but spottedKept, a
+	weak-keyed memo of spottedPoint's answer for each frame table, which
+	never changes an answer), so CutsceneController can sample it every
+	frame and scripts/cutscene_previz.py can port it and check every shot
+	without Roblox.
 
 	── THE FRAME ───────────────────────────────────────────────────────────────
 	Everything is placed relative to the landing zone and the radio mast, so
@@ -21,6 +23,13 @@
 	              how high over lz the approach starts, and the Sighting cruises
 	              (optional; the config's ApproachHeight when absent): raised
 	              for a team far out from a very tall mast (previewFrame)
+	  cruiseHeight
+	              how high over lz it cruises before the Sighting, coming down
+	              through the Sighting's turn onto the approach's start
+	              (optional; level with that when absent): over a raised
+	              approach, for a top light more than ApproachRaiseMax +
+	              ApproachBelowTop over lz (previewFrame), at most
+	              CruiseDropMax over the approach's start
 	  outbound    where it leaves along
 	  hover       skid height above lz when "landed" (0 = skids on the ground;
 	              a little more where the ground under it is not flat)
@@ -73,6 +82,7 @@ export type Frame = {
 	facing: Vector3,
 	inbound: Vector3,
 	approachHeight: number?,
+	cruiseHeight: number?,
 	outbound: Vector3,
 	hover: number,
 	board: Vector3,
@@ -227,7 +237,12 @@ end
      tight banking turn toward the signal that ends exactly where the approach
      starts, already heading down it. The turn goes the way the approach goes
      on turning, so the two read as one sweep, and it is tight so the whole
-     of it stays near enough to the mast to read through fog. Returns the
+     of it stays near enough to the mast to read through fog. Where the frame
+     sets a cruiseHeight (a raised approach under a top light very high over
+     the landing zone, previewFrame), it cruises that high and comes down
+     through the turn onto the approach's start, smoothly from level and
+     onto it, so the first half of the Sighting's swing, which keeps the
+     light in the frame, finds it not far below the light. Returns the
      position, the heading, and the roll in degrees. ]]
 local function cruise(frame: Frame, t: number): (Vector3, Vector3, number)
 	local sighting = SHOT.Sighting
@@ -244,6 +259,11 @@ local function cruise(frame: Frame, t: number): (Vector3, Vector3, number)
 	local position = finish + inward * radius - (inward * math.cos(phi) + ahead * math.sin(phi)) * radius
 	if t < sighting.from then
 		position -= heading * (CUT.CruiseSpeed * (sighting.from - t))
+	end
+	-- At most CruiseDropMax down, at its steepest under 40 degrees.
+	local high = frame.cruiseHeight
+	if high then
+		position += UP * ((high - (frame.approachHeight or CUT.ApproachHeight)) * (1 - smooth(u)))
 	end
 	--[[ Banked into the turn: level before it, and level again as it lines up.
 	     The turn's centre stays on one side of it all the way round (the side
@@ -592,13 +612,19 @@ local inFrame: (position: Vector3, look: Vector3, fov: number, point: Vector3) -
 --[[ Where the Spotted camera may step to round the team when the radio mast
      is in its way, in order of preference: how far out from the team, and
      how many degrees round from straight behind them. Each is tried on the
-     side away from the mast first. Out to 40 degrees and 9 studs it is still
+     side away from the mast first. Out to 40 degrees round it is still
      behind them, looking past them at the helicopter: further round, the
-     team falls out of the frame. The last two, between the others, are for
-     a team hugging a thin pole, which can leave only the 9-stud steps clear
-     of it, and from 9 studs their heads, just over the lens, drop below the
-     frame as it looks steeply up at the hover. ]]
-local SPOTTED_STEPS = { { 6, 20 }, { 6, 40 }, { 9, 20 }, { 9, 40 }, { 7.5, 20 }, { 7.5, 40 } }
+     team falls out of the frame. The two 7.5-stud steps, between the others,
+     are for a team hugging a thin pole, which can leave only the 9-stud
+     steps clear of it, and from 9 studs their heads, just over the lens,
+     drop below the frame as it looks steeply up at the hover. The last,
+     further back, is for a landing zone straight through the mast from the
+     team (pickLanding takes one only where every other place is much
+     worse): from a mast 13 to 18 studs out, between the team and a landing
+     zone 48 out, every nearer step still has it in the way, and 12 studs
+     out 40 degrees round leaves it 4 studs off the line, their heads well
+     in the frame. ]]
+local SPOTTED_STEPS = { { 6, 20 }, { 6, 40 }, { 9, 20 }, { 9, 40 }, { 7.5, 20 }, { 7.5, 40 }, { 12, 40 } }
 --[[ The team's heads over the point they board from (about five studs over
      the ground), which the Spotted camera looks up past at the helicopter:
      a step keeps them in the frame (inFrame) as long as the spot straight
@@ -628,11 +654,14 @@ local SPOTTED_GAP = 3.5
      them least, and failing all of them, the one it is in the way least
      from. That is a team gathered within a few studs of the mast's foot,
      which the real finale can leave anywhere: no landing zone helps there,
-     since the camera stands among them. Every step keeps the camera behind
-     the team, a few studs from where it stood, so the team stays in the
-     frame as the light finds them, and the cuts in from the approach and out
-     to the touchdown keep the helicopter's direction on screen and are never
-     jump cuts. ]]
+     since the camera stands among them; or a landing zone straight through
+     the mast from them, which pickLanding takes where every other place is
+     much worse. Every step keeps the camera behind the team, within 12
+     studs of them, so the team stays in the frame as the light finds them,
+     and the cuts in from the approach and out to the touchdown keep the
+     helicopter's direction on screen and are never jump cuts. Its answer
+     hangs on the frame alone, so camera() works it out once a frame table
+     (spottedKept), not every frame of the shot. ]]
 local function spottedPoint(frame: Frame): Vector3
 	local back = flat(frame.board - frame.lz)
 	local position = frame.board + back * 6 + UP * 2.5
@@ -684,6 +713,43 @@ local function spottedPoint(frame: Frame): Vector3
 		end
 	end
 	return kept or position
+end
+
+--[[ spottedPoint's answer for each frame table camera() has asked about,
+     kept with the fields it hangs on: lz, board, inbound and approachHeight
+     (the hover and the helicopter's turn to the team), and the mast's foot
+     and top light. camera() asks for it every frame of Spotted, and play()
+     flies its own copy of the frame, so it is worked out once a play (when
+     the stepping places the airframe at every moment and weighs the team's
+     heads, that is a fraction of a millisecond), and again only if one of
+     those fields has changed. Weak keys: a frame nothing holds any more is
+     let go with its answer. ]]
+local spottedKept: { [Frame]: { any } } = setmetatable({}, { __mode = "k" }) :: any
+
+local function keptSpottedPoint(frame: Frame): Vector3
+	local kept = spottedKept[frame]
+	if
+		kept
+		and kept[1] == frame.lz
+		and kept[2] == frame.board
+		and kept[3] == frame.inbound
+		and kept[4] == frame.approachHeight
+		and kept[5] == frame.beaconFoot
+		and kept[6] == frame.beacon
+	then
+		return kept[7]
+	end
+	local position = spottedPoint(frame)
+	spottedKept[frame] = {
+		frame.lz,
+		frame.board,
+		frame.inbound,
+		frame.approachHeight,
+		frame.beaconFoot,
+		frame.beacon,
+		position,
+	}
+	return position
 end
 
 --[[ The camera for time t: where it stands, what it looks at, its field of
@@ -768,8 +834,8 @@ function CutsceneTimeline.camera(
 
 	if name == "Spotted" then
 		--[[ Just behind the team, looking past them at the hover, stepped round
-		     them from a mast in the way (spottedPoint). ]]
-		local position = spottedPoint(frame)
+		     them from a mast in the way (spottedPoint, once a play). ]]
+		local position = keptSpottedPoint(frame)
 		if reduced then
 			return position, hoverPoint(frame), fov, false, false
 		end
@@ -807,12 +873,18 @@ function CutsceneTimeline.camera(
 	local position, stepped = dustOffPoint(frame)
 	if reduced then
 		--[[ Where it goes. From a camera stepped round to a side of the way
-		     out that would hold only the end of the run, so there halfway
-		     between that and the middle of the lift: the lift and the start
-		     of the run both play in the frame. ]]
-		local goal = if stepped
-			then frame.lz + frame.outbound * 60 + UP * 40
-			else frame.lz + frame.outbound * 120 + UP * 60
+		     out, which would hold only the end of the run, halfway round from
+		     the middle of the lift to that as seen from where it stands (the
+		     two directions' bisector): the lift and the start of the run both
+		     play in the frame, however far round it stepped. Halfway between
+		     the two points instead leaned the look past the lift from a
+		     camera stepped nearly beside the way out, and lost it. ]]
+		local goal = frame.lz + frame.outbound * 120 + UP * 60
+		if stepped then
+			local toLift = frame.lz + UP * 20 - position
+			local toGoal = goal - position
+			goal = position + (toLift.Unit + toGoal.Unit).Unit * ((toLift.Magnitude + toGoal.Magnitude) / 2)
+		end
 		return position, goal, fov, false, false
 	end
 	local dust = SHOT.DustOff
@@ -1159,8 +1231,8 @@ local IN_LAGS = 0.4 -- ...and only starts in this far through, so the feet are o
 local HOP_POSE = 0.65 -- a hop in lands on its feet, walking, from here
 local SIT_POSE = 0.5 -- a hop back up onto a seat sits from here
 local SIT_ARC = 0.25 -- studs that hop's root passes over the straight line
-local SIT_SIDE = 0.75 -- a sit's step sideways into line with the seat starts this far through
-local GROUND_DUCK = { 0.1, 0.4 } -- when a hop from the ground starts leaning in, and over how long
+local SIT_SIDE = 0.76 -- a sit's step sideways into line with the seat starts this far through
+local GROUND_DUCK = { 0.25, 0.3 } -- when a hop from the ground starts leaning in, and over how long
 local HANG_DUCK = { 0.3, 0.2 } -- and a hop in from hanging: once the body is past the door's floor
 local CLIMB_CLEAR = 0.55 -- a single hop has left its take-off point clear this far through
 local CLEAR_ROOM = 2.05 -- and not before its root stays this far from where it stood there
@@ -1174,13 +1246,20 @@ local ACROSS_LEADS = 0.25 -- a hop is across onto the way in inside this far thr
 local TURN_STEP = 0.6 -- a door sitter's turn steps back to the take-off point from this far through
 local REACH_UP = 0.5 -- a jump to hang has its arms up at its sides this far through, then leans them in
 local REACH_DOWN = 0.4 -- and the hop on from the hang has them down at its sides this far through
+local REACH_FRONT = 90 -- a door sitter (facing out) raises its arms this far round toward its front
 local ENTER_AT = 0.45 -- a climb is in past the hull this far through its last hop
 local LEAVE_RISE = 2 -- and has left the ground at the door once it stands this far up
 local ENTER_CLEAR = 1.65 -- in only once the last one in has walked this far on
 local ENTRY_REACH = 2.9 -- and only once sat, where it turns this near where the next lands
 local PASS_GAP = 0.1 -- a turning point an earlier walk passes, turned at this long after
 local DOOR_LEAD = 0.12 -- a door sitter arrives this long after the climber beside it has left the ground
-local DOOR_CLEAR = 0.2 -- and at a door one hop up, after every climber and the other door sitter has
+local DOOR_CLEAR = 0.2 -- and after the other door sitter has (at a high door, if one at a time there), and
+-- at a door one hop up after every climber has
+--[[ At a door high enough to hang from, each climb waits for every earlier
+     one's root to be this far in from where it left the ground (outTime:
+     out of the door's way), the furthest of these that leaves everybody sat
+     in time (boardingPlan). ]]
+local HANG_ROOMS = { 1.5, 1.2, 0.9, 0.6 }
 local DOOR_SIT_GAP = 0.1 -- and is sat this long after the last one in has walked off the door
 local DOOR_REACH = 3 -- and after anybody sitting this near its seat has sat
 local HURRY_MIN = 0.6 -- walks, turns and sits as quick as this share of their time, at the last
@@ -1207,6 +1286,8 @@ local RUN_SAMPLE = 0.05 -- seconds between the moments a run is weighed against 
 local RUN_TRIES = 3 -- bends tried round runs under way
 local START_SLACK = 0.1 -- a spot a leg starts within its clear of counts once it comes this much nearer
 local ROUND_MARKS = 2 -- times the way round the keep-outs is found again round the marks it passes
+local EXIT_TURNS = { 30, -30, 60, -60, 90, -90 } -- degrees off its first leg a run may leave its start by...
+local EXIT_REACH = { 3, 4.5 } -- ...to a corner this far out (cornersRound's exits)
 local MARK_LEAST = 0.5 -- a mark is kept out of no less than this round (else left to the bends)
 
 local function turnYaw(a: number, b: number, alpha: number): number
@@ -1378,18 +1459,26 @@ type Shape = { corners: { Vector3 }, normals: { Vector3 } }
      have always gone round it); and the radio mast's foot, MastRunClear
      round it, its corners cut (no nearer than that to any part of it):
      `mast` ({cf, rect}, the parts of the mast a running body would meet: the
-     controller's planBoarding, its mastFoot), or, where those are not known,
-     a square MastRunRadius either side of frame.beaconFoot, square to the
-     airframe.
+     controller's planBoarding, its mastFootprint), or, where those are not
+     known, a square MastRunRadius either side of frame.beaconFoot, square to
+     the airframe.
      A run that starts within the mast's clear, outside its core, keeps out
      of it only as far out as it starts (by START_SLACK), so it never steps
      sideways first; one that starts within the airframe's steps out of it
-     by the nearest side (roundAirframe), as the runs always have. ]]
+     by the nearest side (roundAirframe), as the runs always have.
+     And the props on the way (`props`, {cf, rect} each: the box of a part
+     the run would have run into, seen from above, the controller's
+     planRun), ObstacleClear round each, their corners cut, kept out of as
+     the mast is; one that also takes in where the square approach starts
+     (`goal`) only as far out as that; one the run starts on or in, or that
+     covers that start, not at all: there is no way round it. ]]
 local function keepOuts(
 	frame: Frame,
 	footprint: { number }?,
 	mast: { cf: CFrame, rect: { number } }?,
-	from: Vector3
+	from: Vector3,
+	props: { { cf: CFrame, rect: { number } } }?,
+	goal: Vector3?
 ): { KeepOut }
 	local parked = CutsceneTimeline.parked(frame)
 	local outs: { KeepOut } = {}
@@ -1406,6 +1495,21 @@ local function keepOuts(
 			clear = CUT.MastRunClear,
 			round = true,
 		})
+	end
+	for _, prop in props or {} do
+		local clear, covered = CUT.ObstacleClear, false
+		for _, point in { from, goal or from } do
+			local at = prop.cf:PointToObjectSpace(point)
+			local r = prop.rect
+			local dx = math.max(r[1] - at.X, 0, at.X - r[2])
+			local dz = math.max(r[3] - at.Z, 0, at.Z - r[4])
+			local reach = math.sqrt(dx * dx + dz * dz)
+			covered = covered or reach <= 0
+			clear = math.min(clear, math.max(reach - START_SLACK, 0))
+		end
+		if not covered then
+			table.insert(outs, { cf = prop.cf, core = prop.rect, clear = clear, round = true })
+		end
 	end
 	for _, keep in outs do
 		local at = keep.cf:PointToObjectSpace(from)
@@ -1528,6 +1632,22 @@ local function shortest(a: Vector3, goal: Vector3, shapes: { Shape }, nodesOf: {
 	for k = 1, #nodes do
 		best[k] = math.huge
 		done[k] = false
+		-- A corner well inside another keep-out is never reached (every way to
+		-- it cuts in): left out from the start, the same answer, sooner.
+		if k > 1 and k < #nodes then
+			local p = nodes[k]
+			for _, shape in shapes do
+				local depth = math.huge
+				for i, v in shape.corners do
+					local n = shape.normals[i]
+					depth = math.min(depth, n.X * (v.X - p.X) + n.Z * (v.Z - p.Z))
+				end
+				if depth > 1e-4 then
+					done[k] = true
+					break
+				end
+			end
+		end
 	end
 	best[1] = 0
 	for _ = 1, #nodes do
@@ -1537,14 +1657,18 @@ local function shortest(a: Vector3, goal: Vector3, shapes: { Shape }, nodesOf: {
 				i = k
 			end
 		end
+		if i == 0 then
+			break -- (never: the goal is always there to settle last)
+		end
 		done[i] = true
 		if i == #nodes then
 			break -- the goal's way is settled
 		end
 		for j = 1, #nodes do
-			if not done[j] and not cutsAny(shapes, nodes[i], nodes[j]) then
+			if not done[j] then
+				-- (Whether the leg is clear is asked only of one that would be shorter.)
 				local d = best[i] + math.sqrt((nodes[j].X - nodes[i].X) ^ 2 + (nodes[j].Z - nodes[i].Z) ^ 2)
-				if d < best[j] - 1e-12 then
+				if d < best[j] - 1e-12 and not cutsAny(shapes, nodes[i], nodes[j]) then
 					best[j], prev[j] = d, i
 				end
 			end
@@ -1662,13 +1786,20 @@ end
      of spots it passes too near, taken together, gets a stretch past the
      furthest of them by its `push`, from `clear` before the first to `clear`
      after the last, all on whichever side of the leg leaves the way least
-     short of those clearances, all told (a way that cuts into a keep-out,
-     `shapes`, counted worse than any), then is shorter; or no corners at
-     all, where neither side does better than the leg as it is (a bend that
-     only trades one teammate run past for another is no help). In order
-     along the leg, so the way never
+     short of the clearance it misses most (one run straight through a
+     teammate is worse than two near passes), then of those clearances all
+     told (a way that cuts into a keep-out, `shapes`, counted worse than
+     any), then is shorter; or no corners at all, where neither side does
+     better than the leg as it is (a bend that only trades one teammate run
+     past for another is no help). In order along the leg, so the way never
      turns back on itself. ]]
-local function cornersRound(a: Vector3, b: Vector3, spots: { { any } }, shapes: { Shape }): { Vector3 }
+local function cornersRound(
+	a: Vector3,
+	b: Vector3,
+	spots: { { any } },
+	shapes: { Shape },
+	exits: boolean?
+): { Vector3 }
 	local legX, legZ = b.X - a.X, b.Z - a.Z
 	local size = math.sqrt(legX * legX + legZ * legZ)
 	if size < 1e-6 then
@@ -1686,22 +1817,26 @@ local function cornersRound(a: Vector3, b: Vector3, spots: { { any } }, shapes: 
 			math.sqrt((spot.X - b.X) ^ 2 + (spot.Z - b.Z) ^ 2) - START_SLACK
 		)
 	end
-	-- A way for the leg, weighed: its legs that cut into a keep-out, how
-	-- short of their clearances it passes the spots, all told, and its length.
-	local function worth(path: { Vector3 }): (number, number, number)
-		local cuts, short = 0, 0
+	-- A way for the leg, weighed: its legs that cut into a keep-out, how far
+	-- short of its clearance it passes the spot it passes nearest that (one
+	-- run straight through somebody is worse than two near passes), how short
+	-- of theirs it passes them all, all told, and its length.
+	local function worth(path: { Vector3 }): (number, number, number, number)
+		local cuts, worst, short = 0, 0, 0
 		for index = 1, #path - 1 do
 			if cutsAny(shapes, path[index], path[index + 1]) then
 				cuts += 1
 			end
 		end
 		for k, mark in spots do
-			short += math.max(near[k] - flatGap(path, mark[1]), 0)
+			local miss = math.max(near[k] - flatGap(path, mark[1]), 0)
+			worst = math.max(worst, miss)
+			short += miss
 		end
-		return cuts, short, CutsceneTimeline.pathLength(path)
+		return cuts, worst, short, CutsceneTimeline.pathLength(path)
 	end
 	local best: { Vector3 } = {}
-	local bestCuts, bestShort, bestLength = worth({ a, b })
+	local bestCuts, bestWorst, bestShort, bestLength = worth({ a, b })
 	if bestCuts == 0 and bestShort == 0 then
 		return best -- nobody too near: no side could do better
 	end
@@ -1759,12 +1894,59 @@ local function cornersRound(a: Vector3, b: Vector3, spots: { { any } }, shapes: 
 				end
 			end
 		end
-		local cuts, short, length = worth(joined(a, corners, b))
+		local cuts, worst, short, length = worth(joined(a, corners, b))
 		if
 			cuts < bestCuts
-			or (cuts == bestCuts and (short < bestShort or (short == bestShort and length < bestLength)))
+			or (
+				cuts == bestCuts
+				and (
+					worst < bestWorst
+					or (
+						worst == bestWorst
+						and (short < bestShort or (short == bestShort and length < bestLength))
+					)
+				)
+			)
 		then
-			best, bestCuts, bestShort, bestLength = corners, cuts, short, length
+			best, bestCuts, bestWorst, bestShort, bestLength = corners, cuts, worst, short, length
+		end
+	end
+	--[[ And for the leg a run starts on (`exits`), one corner EXIT_REACH out
+	     from where it starts, EXIT_TURNS off the leg, weighed the same way:
+	     one starting hemmed in by teammates (a cluster, a huddle) leaves
+	     between two of them, where bending round one side only takes it
+	     through the next. Never one the way would turn back through by more
+	     than bendRound's 120 degrees (only on a short leg): bendRound cuts
+	     such a corner, but not where the run starts inside a keep-out, by
+	     the door, and there the run would double back. ]]
+	if exits then
+		for _, turn in EXIT_TURNS do
+			local c, s = math.cos(math.rad(turn)), math.sin(math.rad(turn))
+			local ex, ez = dx * c - dz * s, dx * s + dz * c
+			for _, reach in EXIT_REACH do
+				local w = Vector3.new(a.X + ex * reach, a.Y, a.Z + ez * reach)
+				local vx, vz = b.X - w.X, b.Z - w.Z
+				local lv = math.sqrt(vx * vx + vz * vz)
+				if lv > 1e-6 and (ex * vx + ez * vz) / lv < -0.5 then
+					continue
+				end
+				local cuts, worst, short, length = worth({ a, w, b })
+				if
+					cuts < bestCuts
+					or (
+						cuts == bestCuts
+						and (
+							worst < bestWorst
+							or (
+								worst == bestWorst
+								and (short < bestShort or (short == bestShort and length < bestLength))
+							)
+						)
+					)
+				then
+					best, bestCuts, bestWorst, bestShort, bestLength = { w }, cuts, worst, short, length
+				end
+			end
 		end
 	end
 	return best
@@ -1772,7 +1954,8 @@ end
 
 --[[ `points` with corners put into each of its legs but the last `keep`, so
      it passes each of `spots` ({point, clear, push}) at least its `clear`
-     off, flat across, and stays out of the keep-outs, `outs` (cornersRound). ]]
+     off, flat across, and stays out of the keep-outs, `outs` (cornersRound;
+     its first leg, from where the run starts, with its exits too). ]]
 local function bendRound(
 	outs: { KeepOut },
 	points: { Vector3 },
@@ -1786,7 +1969,7 @@ local function bendRound(
 	local out = { points[1] }
 	for index = 1, #points - 1 do
 		if index <= #points - 1 - keep then
-			for _, corner in cornersRound(points[index], points[index + 1], spots, shapes) do
+			for _, corner in cornersRound(points[index], points[index + 1], spots, shapes, index == 1) do
 				table.insert(out, corner)
 			end
 		end
@@ -1874,11 +2057,47 @@ local function runConflict(
 	return spot, worst
 end
 
+--[[ A whole way weighed as cornersRound weighs a leg's: its legs that cut
+     into a keep-out (`shapes`), how far short of its clearance it passes the
+     mark ({point, clear, push}) it misses most (no nearer than its start or
+     end, by START_SLACK), how short of theirs all told, and its length. ]]
+local function wayWorth(
+	path: { Vector3 },
+	marks: { { any } },
+	shapes: { Shape }
+): (number, number, number, number)
+	local cuts, worst, short = 0, 0, 0
+	for index = 1, #path - 1 do
+		if cutsAny(shapes, path[index], path[index + 1]) then
+			cuts += 1
+		end
+	end
+	local a, b = path[1], path[#path]
+	for _, mark in marks do
+		local spot: Vector3, clear: number = mark[1], mark[2]
+		local near = math.min(
+			clear,
+			math.sqrt((spot.X - a.X) ^ 2 + (spot.Z - a.Z) ^ 2) - START_SLACK,
+			math.sqrt((spot.X - b.X) ^ 2 + (spot.Z - b.Z) ^ 2) - START_SLACK
+		)
+		local miss = math.max(near - flatGap(path, spot), 0)
+		worst = math.max(worst, miss)
+		short += miss
+	end
+	return cuts, worst, short, CutsceneTimeline.pathLength(path)
+end
+
 --[[ How far out from the take-off point a run comes in square to the door:
      ApproachRun, or less, down to ApproachMin, where a teammate still
      waiting (`spots`) stands within PassClear of that, so the run can bend
-     round them to it. ]]
-local function approachRoom(takeOff: Vector3, outward: Vector3, spots: { Vector3 }): number
+     round them to it, or a prop on the way (`props`, keepOuts) comes within
+     ObstacleClear of it, so the run comes in clear of it. ]]
+local function approachRoom(
+	takeOff: Vector3,
+	outward: Vector3,
+	spots: { Vector3 },
+	props: { { cf: CFrame, rect: { number } } }?
+): number
 	local length = CUT.ApproachRun
 	local c = CUT.PassClear
 	for _, spot in spots do
@@ -1889,26 +2108,54 @@ local function approachRoom(takeOff: Vector3, outward: Vector3, spots: { Vector3
 			length = math.min(length, along - math.sqrt(c * c - side * side))
 		end
 	end
+	for _, prop in props or {} do
+		-- Where the approach, out from the take-off point, comes into its clear.
+		local shape =
+			keepShape({ cf = prop.cf, core = prop.rect, clear = CUT.ObstacleClear, round = true }, 0)
+		local lo, hi = 0, 1
+		for i, v in shape.corners do
+			local n = shape.normals[i]
+			local num = n.X * (v.X - takeOff.X) + n.Z * (v.Z - takeOff.Z)
+			local den = (n.X * outward.X + n.Z * outward.Z) * CUT.ApproachRun
+			if math.abs(den) < 1e-12 then
+				if num <= 0 then
+					lo = 1
+				end
+			elseif den < 0 then
+				lo = math.max(lo, num / den)
+			else
+				hi = math.min(hi, num / den)
+			end
+		end
+		if hi - lo > 1e-9 then
+			length = math.min(length, lo * CUT.ApproachRun)
+		end
+	end
 	return math.max(length, CUT.ApproachMin)
 end
 
 --[[ The run's one way along the ground from `from` to the take-off point:
      round the keep-outs (keepOuts: the airframe's footprint FootClear round
-     it, the radio mast's foot MastRunClear round it) by their corners where
-     they are in the way; its last ApproachRun studs square to the door, or
-     fewer where a teammate waits by them (approachRoom); and bent to pass
-     each of `spots` (teammates still standing where they were) PassBend off
-     where it would pass nearer than PassClear, the Boarding camera LensBend
-     off where nearer than LensClear, and, on its way to the door at `at`,
-     wherever it would come within RunRoom of a run under way (`runners`,
-     runConflict), that run's point then RunBend off (RunClear): every bend
-     weighed together, so no later one undoes an earlier. Of the ways tried
-     round runs under way (RUN_TRIES more), the first clear of them that can
-     still be run in the time left from `now` (no quicker than RunSprint at
-     its quickest: the stand-in starts from the body itself, never from an
-     older way), else, of those that can, the one that comes least near them
-     (else the shortest). `footprint` is the airframe's (the controller's
-     footprintOf), `mast` the radio mast's (planBoarding's mastFoot). ]]
+     it, the radio mast's foot MastRunClear round it, the props on the way
+     ObstacleClear round each) by their corners where they are in the way
+     (roundAirframe, with squares round the marks by its corners, or without
+     them where the way round the keep-outs alone, bent, passes the marks
+     better: wayWorth); its last ApproachRun studs square to the door, or
+     fewer where a teammate waits by them or a prop comes near (approachRoom);
+     and bent to pass each of `spots` (teammates still standing where they
+     were) PassBend off where it would pass nearer than PassClear, the
+     Boarding camera LensBend off where nearer than LensClear, and, on its way
+     to the door at `at`, wherever it would come within RunRoom of a run
+     under way (`runners`, runConflict), that run's point then RunBend off
+     (RunClear), by the keep-outs' corners too: every bend weighed together,
+     so no later one undoes an earlier. Of the ways tried round runs under
+     way (RUN_TRIES more), the first clear of them that can still be run in
+     the time left from `now` (no quicker than RunSprint at its quickest: the
+     stand-in starts from the body itself, never from an older way), else, of
+     those that can, the one that comes least near them (else the shortest).
+     `footprint` is the airframe's (the controller's footprintOf), `mast` the
+     radio mast's (planBoarding's mastFootprint), `props` the props found on
+     the way (keepOuts: the controller's planRun). ]]
 function CutsceneTimeline.routeRun(
 	frame: Frame,
 	footprint: { number }?,
@@ -1918,12 +2165,13 @@ function CutsceneTimeline.routeRun(
 	spots: { Vector3 },
 	runners: { { any } }?,
 	at: number?,
-	now: number?
+	now: number?,
+	props: { { cf: CFrame, rect: { number } } }?
 ): { Vector3 }
-	local outs = keepOuts(frame, footprint, mast, from)
 	local outward = flat(-CutsceneTimeline.parked(frame).RightVector)
-	local approach = takeOff + outward * approachRoom(takeOff, outward, spots)
+	local approach = takeOff + outward * approachRoom(takeOff, outward, spots, props)
 	local goal = Vector3.new(approach.X, from.Y, approach.Z)
+	local outs = keepOuts(frame, footprint, mast, from, props, goal)
 	-- {point, clear, push} each: typed, since a point and two numbers in one
 	-- table is no array strict mode can infer.
 	local marks: { { any } } = {}
@@ -1936,6 +2184,28 @@ function CutsceneTimeline.routeRun(
 	local base = joined(from, roundAirframe(frame, outs, from, goal, marks), goal)
 	table.insert(base, takeOff)
 	local path = bendRound(outs, base, marks, 1)
+	--[[ And the way round the keep-outs alone (no squares round the marks),
+	     bent the same: where that passes the marks better (wayWorth), it.
+	     Squares round a crowd by the mast can make a maze, longer and nearer
+	     them than the bends would pass. ]]
+	local plain = joined(from, roundAirframe(frame, outs, from, goal, {}), goal)
+	table.insert(plain, takeOff)
+	local same = #plain == #base
+	for index = 1, #plain do
+		same = same and plain[index].X == base[index].X and plain[index].Z == base[index].Z
+	end
+	if not same then
+		local shapes: { Shape } = {}
+		for _, keep in outs do
+			table.insert(shapes, keepShape(keep, 0))
+		end
+		local other = bendRound(outs, plain, marks, 1)
+		local c0, w0, s0, l0 = wayWorth(path, marks, shapes)
+		local c1, w1, s1, l1 = wayWorth(other, marks, shapes)
+		if c1 < c0 or (c1 == c0 and (w1 < w0 or (w1 == w0 and (s1 < s0 or (s1 == s0 and l1 < l0))))) then
+			base, path = plain, other
+		end
+	end
 	if not (at and runners and #runners > 0) then
 		return path
 	end
@@ -1961,6 +2231,11 @@ function CutsceneTimeline.routeRun(
 		end
 		local around: { any } = { spot, CUT.RunClear, CUT.RunBend }
 		table.insert(marks, around)
+		-- Round it by the keep-outs' corners too (roundAirframe's marks), not
+		-- only by bends: two runs timed to the door together otherwise meet
+		-- on the same corner of the mast or the airframe.
+		base = joined(from, roundAirframe(frame, outs, from, goal, marks), goal)
+		table.insert(base, takeOff)
 		path = bendRound(outs, base, marks, 1)
 	end
 	return best or path
@@ -2118,8 +2393,9 @@ end
      back up onto their seat; everybody else hops in; from hanging by the
      hands off the door's floor when that is more than HopMaxRise up, the
      arms reaching up through the jump there, the hang and the start of the
-     hop on (each stage's `reach`, toward the hull by `toward`: see
-     reachAngle). Feet positions, in the helicopter's frame. ]]
+     hop on (each stage's `reach`, toward the hull by `toward`, in the plane
+     `plane`: see reachAngle; a door sitter, facing out, raises them in front
+     of it). Feet positions, in the helicopter's frame. ]]
 local function climbStages(
 	plan: { [string]: any },
 	seat: CFrame?,
@@ -2160,6 +2436,7 @@ local function climbStages(
 				yaw = YAW_OUT,
 				reach = "up",
 				toward = -1,
+				plane = REACH_FRONT,
 			})
 			push({
 				kind = "pause",
@@ -2168,11 +2445,20 @@ local function climbStages(
 				yaw = YAW_OUT,
 				reach = "hold",
 				toward = -1,
+				plane = REACH_FRONT,
 			})
 			start, reach = hang, "down"
 		end
 		local seconds = CutsceneTimeline.hopSeconds(top - (start.Y + ROOT_HEIGHT))
-		push({ kind = "sithop", seconds = seconds, from = start, seat = seat, reach = reach, toward = -1 })
+		push({
+			kind = "sithop",
+			seconds = seconds,
+			from = start,
+			seat = seat,
+			reach = reach,
+			toward = -1,
+			plane = REACH_FRONT,
+		})
 		return stages
 	end
 	local from, duck = ground, GROUND_DUCK
@@ -2199,16 +2485,19 @@ local function climbStages(
 end
 
 --[[ How a stage of a climb holds the arms, u of the way through it: the way
-     along the path they take (degrees: up at the sides, 180 straight up,
-     then leant over toward the hull, forward for a body facing in, back for
-     a door sitter facing out: `toward`, 1 or -1), or nil where they hang
-     down. Through a jump to hang (stage.reach "up") they swing up at the
-     sides, clear of the skid and the hull's edge in front, and lean
-     ReachTilt in as the body arrives, the hands reaching for the floor's
-     edge; they hold that through the hang ("hold"), and come back down at
-     the sides through the start of the hop on from there ("down"), before
-     it moves in. ]]
-function CutsceneTimeline.reachAngle(stage: { [string]: any }, u: number): (number?, number)
+     along the path they take (degrees: 180 straight up, then leant over
+     toward the hull, forward for a body facing in, back for a door sitter
+     facing out: `toward`, 1 or -1), and the plane they swing up in (degrees
+     round from out at the sides toward the front: `plane`), or nil where
+     they hang down. Through a jump to hang (stage.reach "up") they swing up
+     at the sides, clear of the skid and the hull's edge in front (a door
+     sitter, facing out, swings them up in front of it, REACH_FRONT, where
+     they cannot reach the other door seat), and lean ReachTilt in as the
+     body arrives, the hands reaching for the floor's edge; they hold that
+     through the hang ("hold"), and come back down the way they went up
+     through the start of the hop on from there ("down"), before it moves
+     in. ]]
+function CutsceneTimeline.reachAngle(stage: { [string]: any }, u: number): (number?, number, number)
 	local reach: string? = stage.reach
 	local path: number
 	if reach == "up" then
@@ -2218,9 +2507,9 @@ function CutsceneTimeline.reachAngle(stage: { [string]: any }, u: number): (numb
 	elseif reach == "down" and u < REACH_DOWN then
 		path = (180 + CUT.ReachTilt) * (1 - smooth(u / REACH_DOWN))
 	else
-		return nil, 1
+		return nil, 1, 0
 	end
-	return path, stage.toward or 1
+	return path, stage.toward or 1, stage.plane or 0
 end
 
 --[[ How long into a climb its feet first stand `rise` over where they left
@@ -2279,6 +2568,31 @@ local function clearTime(stages: { { [string]: any } }): number
 		end
 	end
 	return math.max(base, last)
+end
+
+--[[ When a climb is out of the door's way for the next one there: the last
+     moment its root is nearer than `room`, flat across, to where it leaves
+     the ground (sampled CLEAR_SAMPLES times a stage); 0 if never. ]]
+local function outTime(stages: { { [string]: any } }, room: number): number
+	local base: Vector3? = nil
+	for _, stage in stages do
+		if base == nil and (stage.kind == "hop" or stage.kind == "sithop") then
+			base = stage.from
+		end
+	end
+	local from = base :: Vector3
+	local last = 0
+	for _, stage in stages do
+		for k = 0, CLEAR_SAMPLES do
+			local u = k / CLEAR_SAMPLES
+			local root = climbRoot(stage, u, ROOT_HEIGHT, SEAT_HEIGHT)
+			local dx, dz = root.X - from.X, root.Z - from.Z
+			if math.sqrt(dx * dx + dz * dz) < room then
+				last = stage.t0 + (stage.t1 - stage.t0) * u
+			end
+		end
+	end
+	return last
 end
 
 --[[ Where each of `spec.count` boarders goes and the way there, timed from 0
@@ -2385,8 +2699,11 @@ local function boardLayout(spec: { [string]: any }, hurry: number): { { [string]
 end
 
 --[[ When each of the laid-out boarders reaches the door, and from that the
-     rest of their times. See boardingPlan. ]]
-local function boardTimes(plans: { { [string]: any } }): { { [string]: any } }
+     rest of their times, relative to each one's own (boardingPlan sets the
+     climbs' stages by them); at a door high enough to hang from with a
+     `room`, each climb once every earlier one is that far in (outTime), the
+     door sitters as at a door one hop up. See boardingPlan. ]]
+local function boardTimes(plans: { { [string]: any } }, room: number?): { { [string]: any } }
 	local inside: { { [string]: any } } = {}
 	local seated: { [{ [string]: any }]: boolean } = {}
 	for _, p in plans do
@@ -2422,6 +2739,16 @@ local function boardTimes(plans: { { [string]: any } }): { { [string]: any } }
 				oneHop = false
 			end
 		end
+	end
+	-- A door high enough to hang from, with a room: one at the door at a time,
+	-- each out of the door's way once that far in (outTime).
+	local outs: { [number]: number }? = nil
+	if room and not oneHop then
+		local found: { [number]: number } = {}
+		for _, p in plans do
+			found[p.index] = outTime(p.climb, room)
+		end
+		outs = found
 	end
 	for attempt = 1, 2 do
 		for _, p in plans do
@@ -2460,13 +2787,22 @@ local function boardTimes(plans: { { [string]: any } }): { { [string]: any } }
 							t = math.max(t, q.climbEnd + q.walk * f + PASS_GAP - p.climbTime - p.walk)
 						end
 					end
+					if outs then
+						-- One at a high door at a time: once q is out of its way.
+						t = math.max(t, q.at + outs[q.index])
+					end
 				end
 			elseif p.place and p.place.kind == "door" then
 				local seatAt = p.place.cframe.Position
 				for _, q in plans do
-					-- At a door one hop up, once the other door sitter is up off
-					-- the ground: their arms would cross, turning side by side.
-					if oneHop and q.index < p.index and q.place and q.place.kind == "door" then
+					-- Once the other door sitter is up off the ground: their arms
+					-- would cross, turning side by side.
+					if
+						(oneHop or outs ~= nil)
+						and q.index < p.index
+						and q.place
+						and q.place.kind == "door"
+					then
 						t = math.max(t, q.at + q.leave + DOOR_CLEAR)
 					end
 				end
@@ -2480,6 +2816,8 @@ local function boardTimes(plans: { { [string]: any } }): { { [string]: any } }
 					end
 					if oneHop then
 						t = math.max(t, q.at + q.leave + DOOR_CLEAR)
+					elseif outs then
+						t = math.max(t, q.at + outs[q.index])
 					end
 					t = math.max(t, q.climbEnd + q.walk + DOOR_SIT_GAP - p.climbTime)
 					if Vector3.new(q.stand.X - seatAt.X, 0, q.stand.Z - seatAt.Z).Magnitude < DOOR_REACH then
@@ -2507,12 +2845,6 @@ local function boardTimes(plans: { { [string]: any } }): { { [string]: any } }
 		-- Everybody earlier, as far as the helicopter having landed allows.
 		shift = math.min(late, early)
 	end
-	for _, p in plans do
-		for _, stage in p.climb do
-			stage.t0 += p.at
-			stage.t1 += p.at
-		end
-	end
 	return plans
 end
 
@@ -2535,28 +2867,82 @@ end
 	where another turns before it has sat, nor turning where another walks
 	past before it has passed (PASS_NEAR, PASS_GAP). The door sitters come
 	once whoever climbs beside them is up off the ground (LEAVE_RISE,
-	DOOR_LEAD), at a door one hop up once everybody climbing and the other
-	door sitter is (DOOR_CLEAR), and are sat once the last one in has walked
-	off the door (DOOR_SIT_GAP, DOOR_REACH). Where the last would still not be sat
-	SitMargin before the dust-off, everybody comes earlier, as early as the
-	helicopter having landed allows; then everybody is quicker on their feet
-	inside, walks, turns and sits, down to HURRY_MIN of their usual time. A
-	boarder with no place left (none fits) climbs in and fades, the last
-	resort.
+	DOOR_LEAD), once the other door sitter is (DOOR_CLEAR; at a high door,
+	only one at a time, below), at a door one hop up once everybody climbing
+	is too, and are sat once the last one in has walked off the door
+	(DOOR_SIT_GAP, DOOR_REACH). At a door high enough to hang from, where
+	each climber hangs over the ground the next one would stand on, one at
+	the door at a time: each climb, a door sitter's turn on the ground
+	included, waits until every earlier climber is out of the door's way
+	(outTime: the first of HANG_ROOMS that leaves everybody sat in time),
+	else (most teams of six or more) not: the climbs overlap there, each
+	door sitter waiting only for whoever climbs beside it.
+	Where the last would still not be sat SitMargin before the dust-off,
+	everybody comes earlier, as early as the helicopter having landed
+	allows; then everybody is quicker on their feet inside, walks, turns and
+	sits, down to HURRY_MIN of their usual time. A boarder with no place left
+	(none fits) climbs in and fades, the last resort.
 ]]
 function CutsceneTimeline.boardingPlan(spec: { [string]: any }): { { [string]: any } }
-	local hurry = 1
-	local plans: { { [string]: any } } = {}
-	for _ = 1, HURRY_STEPS + 1 do
-		plans = boardTimes(boardLayout(spec, hurry))
+	local hurries: { number } = { 1 }
+	for _ = 1, HURRY_STEPS do
+		table.insert(hurries, math.max(HURRY_MIN, hurries[#hurries] - (1 - HURRY_MIN) / HURRY_STEPS))
+	end
+	local last = #hurries
+	-- Laid out once a hurry: boardTimes sets only the times.
+	local layouts: { [number]: { { [string]: any } } } = { [1] = boardLayout(spec, hurries[1]) }
+	local function times(k: number, room: number?): ({ { [string]: any } }, boolean)
+		local layout = layouts[k]
+		if not layout then
+			layout = boardLayout(spec, hurries[k])
+			layouts[k] = layout
+		end
+		local timed = boardTimes(layout, room)
 		local finish = 0
-		for _, p in plans do
+		for _, p in timed do
 			finish = math.max(finish, p.sitEnd)
 		end
-		if finish <= SHOT.DustOff.from - CUT.SitMargin or hurry <= HURRY_MIN + 1e-9 then
+		return timed, finish <= SHOT.DustOff.from - CUT.SitMargin
+	end
+	local hang = false
+	for _, p in layouts[1] do
+		for _, stage in p.climb do
+			if stage.kind == "pause" then
+				hang = true
+			end
+		end
+	end
+	local plans: { { [string]: any } } = layouts[1]
+	-- Each room (the last, past the end of HANG_ROOMS, none: not one at a
+	-- time), at the least hurry in time.
+	for n = if hang then 1 else #HANG_ROOMS + 1, #HANG_ROOMS + 1 do
+		local room: number? = HANG_ROOMS[n]
+		local timed, fits = times(1, room)
+		plans = timed
+		local search = not fits
+		if search and room ~= nil then
+			-- A room not in time even at the quickest is passed over.
+			local _, quickest = times(last, room)
+			search = quickest
+		end
+		if search then
+			for k = 2, last do
+				timed, fits = times(k, room)
+				plans = timed
+				if fits then
+					break
+				end
+			end
+		end
+		if fits or room == nil then
 			break
 		end
-		hurry = math.max(HURRY_MIN, hurry - (1 - HURRY_MIN) / HURRY_STEPS)
+	end
+	for _, p in plans do
+		for _, stage in p.climb do
+			stage.t0 += p.at
+			stage.t1 += p.at
+		end
 	end
 	return plans
 end
@@ -2761,17 +3147,134 @@ function CutsceneTimeline.boarderRoot(
 end
 
 --[[ A boarder's arms at `t` (boardingPlan's `plan`): how far along the way
-     up they are and toward which side, as reachAngle has them; 0 (down)
-     outside a high door's climb. ]]
-function CutsceneTimeline.reachAt(plan: { [string]: any }, t: number): (number, number)
+     up they are, toward which side and in which plane, as reachAngle has
+     them; 0 (down) outside a high door's climb. ]]
+function CutsceneTimeline.reachAt(plan: { [string]: any }, t: number): (number, number, number)
 	for _, stage in plan.climb do
 		if t < stage.t1 then
 			local u = if stage.t1 > stage.t0 then clamp01((t - stage.t0) / (stage.t1 - stage.t0)) else 1
-			local path, toward = CutsceneTimeline.reachAngle(stage, u)
-			return path or 0, toward
+			local path, toward, plane = CutsceneTimeline.reachAngle(stage, u)
+			return path or 0, toward, plane
 		end
 	end
-	return 0, 1
+	return 0, 1, 0
+end
+
+-- ── the gun held up on the run ──────────────────────────────────────────────
+--[[ The held gun seen from above, for when it goes (the controller's stow:
+     gunMeets): its line `line[1]` out to the right of the root, from
+     `line[2]` behind it to `line[3]` ahead, `line[4]` either side (the
+     previz figure's gun box: the biggest gun); and anybody else's body from
+     above: standing or running, the box round it in its own frame
+     (`stander`, {x0, x1, z0, z1}, forward is -Z; with its gun up, its arm
+     out ahead is within the gun's line either side of it); at the door on,
+     how far out from its root it reaches, by pose (`body`, else `bodyElse`:
+     a hop's lean, a sitter's shins and the raised arms included). ]]
+local GUN = table.freeze({
+	line = { 1.45, 0.55, 6.55, 0.25 },
+	stander = { -1.925, 1.925, -0.5, 0.5 },
+	body = table.freeze({ reach = 3.95, sit = 2.5 }) :: { [string]: number },
+	bodyElse = 2.2,
+})
+
+-- How near, flat across, `p` comes to the segment a-b.
+local function segmentGap(p: Vector3, a: Vector3, b: Vector3): number
+	local dx, dz = b.X - a.X, b.Z - a.Z
+	local size2 = dx * dx + dz * dz
+	local f = if size2 < 1e-12 then 0 else math.clamp(((p.X - a.X) * dx + (p.Z - a.Z) * dz) / size2, 0, 1)
+	local ex, ez = p.X - a.X - dx * f, p.Z - a.Z - dz * f
+	return math.sqrt(ex * ex + ez * ez)
+end
+
+-- Whether the segment a-b comes within `pad` of `box` ({x0, x1, z0, z1} in
+-- cf's own frame, cf turned about the vertical only), flat across: the box
+-- `pad` bigger every way.
+local function segmentInBox(a: Vector3, b: Vector3, cf: CFrame, box: { number }, pad: number): boolean
+	local ra, rb = cf:PointToObjectSpace(a), cf:PointToObjectSpace(b)
+	local lo, hi = 0, 1
+	for axis = 1, 2 do
+		local p0 = if axis == 1 then ra.X else ra.Z
+		local d = (if axis == 1 then rb.X else rb.Z) - p0
+		local low, high = box[2 * axis - 1] - pad, box[2 * axis] + pad
+		if math.abs(d) < 1e-12 then
+			if p0 < low or p0 > high then
+				return false
+			end
+		else
+			local t0, t1 = (low - p0) / d, (high - p0) / d
+			if t0 > t1 then
+				t0, t1 = t1, t0
+			end
+			lo, hi = math.max(lo, t0), math.min(hi, t1)
+			if lo > hi then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- Whether the segments a-b and c-d cross, flat across.
+local function crosses(a: Vector3, b: Vector3, c: Vector3, d: Vector3): boolean
+	local function side(p: Vector3, q: Vector3, r: Vector3): number
+		return (q.X - p.X) * (r.Z - p.Z) - (q.Z - p.Z) * (r.X - p.X)
+	end
+	return side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0
+end
+
+--[[ The held gun's line from above for a body at `cf` (turned about the
+     vertical only): its two ends. ]]
+function CutsceneTimeline.gunLine(cf: CFrame): (Vector3, Vector3)
+	local line = GUN.line
+	local middle = cf.Position + cf.RightVector * line[1]
+	return middle - cf.LookVector * line[2], middle + cf.LookVector * line[3]
+end
+
+--[[ Whether a held gun whose line is a-b (gunLine) meets any of `bodies`
+     ({cf, pose, holds} each, the root turned about the vertical only):
+     standing or running ("stand", "run"), its box, else how far its pose
+     reaches; and where it `holds` its gun up, that gun (its arm out ahead
+     within the gun's line either side of it); or the airframe's footprint
+     (`foot`, {x0, x1, z0, z1} in `cf`, the parked frame), wherever it is
+     open; or any of `props` ({cf, rect} each, a prop's box seen from above
+     as routeRun keeps out of it: the runs pass ObstacleClear off one, and
+     the gun reaches further out to the side than that). ]]
+function CutsceneTimeline.gunMeets(
+	a: Vector3,
+	b: Vector3,
+	bodies: { { cf: CFrame, pose: string, holds: boolean } },
+	foot: { number }?,
+	cf: CFrame?,
+	props: { { cf: CFrame, rect: { number } } }?
+): boolean
+	local pad = GUN.line[4]
+	if foot and cf and segmentInBox(a, b, cf, foot, pad) then
+		return true
+	end
+	for _, prop in props or {} do
+		if segmentInBox(a, b, prop.cf, prop.rect, pad) then
+			return true
+		end
+	end
+	for _, body in bodies do
+		local cf, pose = body.cf, body.pose
+		if pose == "stand" or pose == "run" then
+			if segmentInBox(a, b, cf, GUN.stander, pad) then
+				return true
+			end
+		elseif segmentGap(cf.Position, a, b) < pad + (GUN.body[pose] or GUN.bodyElse) then
+			return true
+		end
+		if body.holds then
+			local c, d = CutsceneTimeline.gunLine(cf)
+			local gap =
+				math.min(segmentGap(c, a, b), segmentGap(d, a, b), segmentGap(a, c, d), segmentGap(b, c, d))
+			if gap < 2 * pad or crosses(a, b, c, d) then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 return CutsceneTimeline
