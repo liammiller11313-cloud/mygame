@@ -144,6 +144,11 @@ export type MapDefinition = {
 		tracks arguing rather than one rising over the other.
 	]]
 	replacesMusic: boolean?,
+
+	--[[ Whether Campaign may be played here. Absent means yes. The Backrooms
+	     says no: its maze, its Bacteria Monster finale and its fuse hunt are a
+	     Classic map's whole identity. ]]
+	campaign: boolean?,
 }
 
 MapConfig.Maps = {
@@ -196,6 +201,8 @@ MapConfig.Maps = {
 		     cues stand down for it. Bosses still get their themes. See the field
 		     for what is kept and what is dropped. ]]
 		replacesMusic = true,
+		-- Never in Campaign: see `campaign` above.
+		campaign = false,
 	},
 } :: { MapDefinition }
 
@@ -784,6 +791,47 @@ function MapConfig.ids(): { string }
 		table.insert(ids, map.id)
 	end
 	return ids
+end
+
+-- Must equal GameModeConfig.Modes.Campaign; scripts/campaign_ladder.py checks it.
+-- A literal rather than a require: this file requires Enums and nothing else.
+MapConfig.CampaignMode = "Campaign"
+
+function MapConfig.allowsMode(mapId: string?, mode: string?): boolean
+	if mode ~= MapConfig.CampaignMode then
+		return true
+	end
+	local map = if typeof(mapId) == "string" then MapConfig.get(mapId) else nil
+	return map ~= nil and map.campaign ~= false
+end
+
+-- `available` in order, keeping only maps `mode` may use.
+function MapConfig.idsForMode(mode: string?, available: { string }?): { string }
+	local out = {}
+	for _, id in available or MapConfig.ids() do
+		if MapConfig.allowsMode(id, mode) then
+			table.insert(out, id)
+		end
+	end
+	return out
+end
+
+--[[ The map a round of `mode` should load: what was asked for if it may, else
+     the map already loaded, else the default, else the first allowed one. Nil
+     only when nothing available allows the mode at all. ]]
+function MapConfig.resolveForMode(
+	wanted: string?,
+	mode: string?,
+	current: string?,
+	available: { string }
+): string?
+	local allowed = MapConfig.idsForMode(mode, available)
+	for _, candidate in { wanted, current, MapConfig.DefaultMap } do
+		if typeof(candidate) == "string" and table.find(allowed, candidate) then
+			return candidate
+		end
+	end
+	return allowed[1]
 end
 
 return MapConfig

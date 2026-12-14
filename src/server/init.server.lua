@@ -288,6 +288,12 @@ local MODULES = {
 	-- The final wave's extraction. Reads RoundService's signals in start().
 	"Round/ExtractionService",
 	"Round/WallyService",
+	--[[ Campaign's objectives: the light towers, the radio mast, the helicopter.
+	     Inert in every other mode. After Wally because RoundService's prep calls
+	     both in that order; it pays nothing on roundEnded, so its place relative
+	     to VersusService does not matter. Reaches the Director, InfectedService,
+	     ItemPlacer and LevelService by registry name at call time. ]]
+	"Round/CampaignService",
 	--[[ After the Director and InfectedService, whose counts and spawns it uses,
 	     and before the round services whose signals it listens to start. ]]
 	"Director/SleeperService",

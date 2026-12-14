@@ -62,8 +62,12 @@ local TopStack = {}
 
 --[[ Top to bottom. A name not in this list is refused rather than silently
      dropped on the floor at y = base: a typo'd key would otherwise draw its card
-     over the clock and look exactly like the bug this file replaced. ]]
-local ORDER = table.freeze({ "Boss", "Spectate", "Objective", "Event" })
+     over the clock and look exactly like the bug this file replaced.
+
+     Campaign is the light towers' card, under the objective line it explains
+     and above the transient banner. It claims 0 in every other mode, and a
+     slot claiming 0 costs nothing, so Classic's strip is the one it was. ]]
+local ORDER = table.freeze({ "Boss", "Spectate", "Objective", "Campaign", "Event" })
 
 local ALLOWED: { [string]: boolean } = {}
 for _, key in ORDER do

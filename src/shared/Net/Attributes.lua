@@ -200,6 +200,12 @@ Attributes.Player = table.freeze({
 		attribute replicates with the Player, for everybody, late or not.
 	]]
 	VersusRole = "FL_VersusRole",
+	--[[ number, this player's place in the Campaign escape: 1..n is the order
+	     the team boards the helicopter in, the order of every client's boarders
+	     list, and 0 is not boarding. Written for every surviving team member
+	     before the cutscene's start time is, so a client that sees the cutscene
+	     begin already knows who gets on; put back to 0 when the round ends. ]]
+	CampaignSeat = "FL_CampaignSeat",
 })
 
 -- Written on the Player instance, read by the ammo counter.
@@ -574,6 +580,49 @@ Attributes.Game = table.freeze({
 	     the spawner, the crates and the HUD, which is exactly why it lives on
 	     Workspace rather than being handed to each of them. ]]
 	Modifier = "FL_Modifier", -- string, a ModifierConfig id or ""
+
+	--[[
+		Campaign: the light towers, the radio mast and the escape.
+
+		All STATE, never a moment — the moments are Remotes.CampaignBeat — so a
+		player who joins mid-round, respawns or alt-tabs back in reads where the
+		team has got to for free. Each tower's own state is on its model (see
+		Attributes.LightTower). Written only when a value changes, by
+		CampaignService, apart from CampaignWave, which is RoundService's.
+		In Classic and Versus they stay unset or empty ("", 0, false, nil), so
+		read them with a default: that default means there is no Campaign.
+
+		In Campaign FL_WaveIndex is the STAGE, which never passes 15, so
+		everything that prices or schedules by wave number stays in Classic's
+		range. CampaignWave is the true count, and only the HUD reads it.
+
+		No attribute says which way the helicopter comes in or leaves. The
+		server picks where it lands and who boards; every client fits the
+		flight to LZ, LZFacing, Hover and Board itself, with the cutscene
+		preview's own previewFrame.
+	]]
+	CampaignState = "FL_CampaignState", -- string, "" | Prep | Towers | Unlocked | Finale | Cutscene | Ended
+	CampaignWave = "FL_CampaignWave", -- number, the true count of waves fought
+	CampaignTowersLit = "FL_CampaignTowersLit", -- number, towers lit right now
+	CampaignTowersEver = "FL_CampaignTowersEver", -- number, towers ever lit: the finale gate
+	CampaignTowersTotal = "FL_CampaignTowersTotal", -- number, 0 when there is no Campaign
+	CampaignTarget = "FL_CampaignTarget", -- number, the tower to light next, 0 for none
+	CampaignMast = "FL_CampaignMast", -- Vector3?, the power prompt, nil until the finale unlocks
+	CampaignMastLabel = "FL_CampaignMastLabel", -- string, "RADIO MAST" or "SIGNAL"
+	CampaignPowered = "FL_CampaignPowered", -- boolean, the finale is running
+	CampaignCutsceneAt = "FL_CampaignCutsceneAt", -- number, server time the cutscene began, 0 for none
+	--[[ Where the helicopter sets down, written when the finale unlocks. LZ is
+	     the ground point under its pivot (the cutscene frame's `lz`) and Hover
+	     the height above it the pivot stops at, 0 for skids down. Board is the
+	     centre of the team boarding (the frame's `board`, which the searchlight
+	     and the shot behind the team aim at), and LZFacing the flat unit nose
+	     direction once landed, flat(Board - LZ):Cross(Vector3.yAxis).Unit,
+	     which turns the open LEFT door toward the team. Board and LZFacing are
+	     written again from where the team stands, before CampaignCutsceneAt. ]]
+	CampaignLZ = "FL_CampaignLZ", -- Vector3?, the landing ground point
+	CampaignLZFacing = "FL_CampaignLZFacing", -- Vector3?, flat unit nose direction when landed
+	CampaignHover = "FL_CampaignHover", -- number, pivot height over the LZ when landed
+	CampaignBoard = "FL_CampaignBoard", -- Vector3?, the centre of the team boarding
 })
 
 --[[ Written on an ammo crate model. The client reads Spent to grey out a crate
@@ -633,6 +682,48 @@ Attributes.Wally = table.freeze({
 Attributes.EnchantBookTag = "FL_EnchantBook"
 Attributes.EnchantBook = table.freeze({
 	Id = "FL_EnchantId", -- string, Enums.Enchant
+})
+
+--[[
+	Campaign's tags. Only Campaign ever sets them, so in Classic and Versus
+	every one of them finds nothing.
+
+	  LightTowerTag      every placed light tower model.
+	  CampaignPropTag    what Campaign put in the world or borrowed from the map:
+	                     the towers, the Finale Beacon (in Campaign only) and
+	                     the fallback props. DestructionConfig.ProtectedTags
+	                     lists it because the lenses and most warning lights are
+	                     Glass, and a stray burst would shatter the very lamp
+	                     the objective is lighting; PaintService, because their
+	                     colour is what says lit, out or powered.
+	  CampaignPowerTag   the POWER ON target, and only while it can be pressed.
+	  CampaignRedLightTag  each Red Beacon Light up the radio mast, or the one
+	                     put up when there is none. CutsceneController finds the
+	                     mast it climbs by this exact literal (its RED_LIGHT_TAG),
+	                     so the two must never differ.
+	  TowerLampTag       each lamp lens, which the client flickers and culls.
+	  TowerStrobeTag     the strobe dome.
+]]
+Attributes.LightTowerTag = "FL_LightTower"
+Attributes.CampaignPropTag = "FL_CampaignProp"
+Attributes.CampaignPowerTag = "FL_CampaignPower"
+Attributes.CampaignRedLightTag = "FL_CampaignRedLight"
+Attributes.TowerLampTag = "FL_TowerLamp"
+Attributes.TowerStrobeTag = "FL_TowerStrobe"
+
+--[[ Written on each light tower model by CampaignService, only on change, so
+     the card's pips, the ring readout and the strobes read a tower from the
+     tower itself. ]]
+Attributes.LightTower = table.freeze({
+	Index = "FL_TowerIndex", -- number, 1..N
+	State = "FL_TowerState", -- string, Locked | Dark | Kindling | Lit | Blown
+	Progress = "FL_TowerProgress", -- number, 0-1, in 0.02 steps and always at 0 and 1
+	Workers = "FL_TowerWorkers", -- number, survivors in the ring counting toward it
+	Contested = "FL_TowerContested", -- boolean, enough of the horde in the ring to stop it
+	EverLit = "FL_TowerEverLit", -- boolean, lit at least once this round
+	Threat = "FL_TowerThreat", -- number, 0-1, how close a knock or an overrun is
+	Radius = "FL_TowerRadius", -- number, the ring's radius in studs
+	Relight = "FL_TowerRelight", -- boolean, this cycle is a relight
 })
 
 --[[

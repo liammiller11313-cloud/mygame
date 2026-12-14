@@ -254,6 +254,11 @@ DestructionConfig.ProtectedTags = table.freeze({
 	"FL_MolotovPickup",
 	"FL_PipeBombPickup",
 	"FL_HazardousWastePickup",
+	--[[ Attributes.CampaignPropTag: Campaign's light towers, the radio mast
+	     and the fallback props, set only in Campaign. The tower lenses and
+	     strobe are Glass, and so are most authored warning lights, so without
+	     it a stray burst would shatter the very lamps the objective lights. ]]
+	"FL_CampaignProp",
 })
 
 --[[ Folders (and Models) whose whole subtree is out of reach, matched with

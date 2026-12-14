@@ -151,3 +151,17 @@ if command -v python3 >/dev/null 2>&1 && [ -f scripts/cutscene_previz.py ]; then
   echo
   echo "cutscene: every shot framed, no jumps, everybody aboard before the dust-off"
 fi
+
+# Campaign's pure modules, ported to Python and run against the real config:
+# the ladder and the Classic invariants, tower capture and site choice, and the
+# landing zone and the switch fallback. (The cutscene is cutscene_previz.py, above.)
+# Each runs isolated (python3 -I), as the cutscene's does: no PYTHON* variables,
+# no user site-packages, and not even its own folder on the import path, so a
+# campaign_*.py that imports a sibling puts scripts/ on sys.path itself.
+if command -v python3 >/dev/null 2>&1; then
+  for f in scripts/campaign_*.py; do
+    [ -f "$f" ] || continue
+    echo
+    python3 -I "$f" || exit 1
+  done
+fi

@@ -513,6 +513,13 @@ local EVENTS: { string } = {
 	"RoundInProgress", -- S->asker {wave: number, mode: string}
 	"FindAnotherServer", -- C->S ()
 	"TeleportFailed", -- S->asker {reason: string}
+
+	-- ── Campaign ─────────────────────────────────────────────────────────────
+	--[[ The moments of a Campaign round, for the card's stamps. The STATE is all
+	     attributes (Attributes.Game.Campaign*, and each tower model's own), so a
+	     player who joins late reads it for free; this only says what just
+	     happened. ]]
+	"CampaignBeat", -- S->all {kind, index?, position?, name?, seconds?}
 }
 
 -- Every RemoteFunction. Keep this list SHORT: remote functions block and can be

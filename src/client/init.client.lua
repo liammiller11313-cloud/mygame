@@ -195,6 +195,10 @@ local CONTROLLERS = {
 	     reason the keypad is — a world interaction opens them, not a keybind. ]]
 	"UI/GeneratorController",
 	"UI/WaypointController",
+	--[[ The Campaign card, in TopStack's "Campaign" slot under the objective
+	     line, and Campaign's world effects on this screen. Beside the arrow,
+	     which points where its card says to go. Draws nothing outside Campaign. ]]
+	"UI/CampaignController",
 	--[[ The bar over a deployed turret, and the trigger while you are sitting in
 	     one. After InputController, which it asks whether the fire button is
 	     down — by registry name at tick time rather than at load, so the ordering

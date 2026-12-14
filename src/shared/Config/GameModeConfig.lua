@@ -25,6 +25,7 @@ local GameModeConfig = {}
 GameModeConfig.Modes = table.freeze({
 	Classic = "Classic",
 	Versus = "Versus",
+	Campaign = "Campaign",
 })
 
 GameModeConfig.DefaultMode = GameModeConfig.Modes.Classic
@@ -867,6 +868,18 @@ GameModeConfig.Versus = table.freeze({
 	ScorePerWaveCleared = 1000,
 	ScorePerSecondSurvived = 4,
 	ScorePerSurvivorAlive = 500, -- awarded at the end, so protecting each other pays
+})
+
+--[[
+	CAMPAIGN — light the towers, power the radio mast, survive the finale, leave on
+	the helicopter. Everything that tunes it is in Shared/Config/CampaignConfig;
+	only the headcount rules matchmaking reads live here, beside the other two.
+	No duration, breather or population line belongs in this block: economy.py
+	and audit rule 17 would read them as Classic waves.
+]]
+GameModeConfig.Campaign = table.freeze({
+	MaxPlayers = 8,
+	MinPlayersToStart = 1,
 })
 
 --[[ Matchmaking. One place, one round per server. See MatchmakingService. ]]

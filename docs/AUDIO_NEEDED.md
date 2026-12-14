@@ -189,6 +189,39 @@ click`, `radio beep`, `metal crack`, `braam`, `trailer hit`, `level up chime`.
 
 ---
 
+## Campaign — eight stand-ins
+
+Campaign, the third mode, has its own cues in `AudioConfig.Campaign`: the light
+towers, the radio mast and the helicopter. Every one of them **borrows a sample
+the bank already has** — the puzzle generator's start-up and hum, the loot-room
+gate, a metal and a glass impact — pitched away from the cue each one borrows
+from, so they all play and none of them is right. `RotorLoop` already plays in the escape
+cutscene (and in its preview); the other seven play once the light towers and
+the radio mast are in.
+
+Replace the `id` in that row. The three loops (`TowerRun`, `MastHum`,
+`RotorLoop`) must **loop seamlessly**, with no fade at either end; the rest are
+one-shots. Each tower and the mast play from where they stand, so a team hears
+a tower start up streets away.
+
+| Cue | Plays when | Stand-in today | Length | What it should be |
+|---|---|---|---|---|
+| **TowerStart** | The team steps into a light tower's ring and its bar starts to fill; carries 260 studs, and the horde nearby comes for it | The generator start-up, pitched up | 2–3 s | A **light tower cranking up**: a small diesel turning over and catching, rising as it takes. Loud on purpose. |
+| **TowerRun** | Loops at a lit tower for as long as it stays lit | The generator hum, pitched up | 2–4 s loop | The **hum of the lights**: a steady generator under a faint electric buzz from four floodlights. Quiet and short-range; five can run at once. |
+| **TowerLit** | A tower's lamps blaze on | The loot-room gate opening, pitched up | 1–2 s | A **"lights on" clunk**: a heavy contactor slamming in as four floodlights strike, with the ballast's whine rising under it. |
+| **TowerThreat** | A Tank (or a Metallic, or the Bacteria Monster) is standing on a lit tower and about to knock it out | A metal impact, pitched down | under 1 s | A **metal clang**: something huge hitting the trailer's steel. It has to cut through a Tank fight. |
+| **TowerBlown** | A tower is knocked out or overrun and goes dark | A glass impact, pitched down | 1–2 s | A **sputter and pop**: the generator coughing out and a lamp bursting, then nothing. |
+| **MastPowerOn** | POWER ON at the radio mast: the finale starts; carries 420 studs | The generator start-up, pitched far down | 3–5 s | The **radio mast powering on**: a heavy breaker slam, then a rising transformer hum. Heavy, low and far-carrying. |
+| **MastHum** | Loops at the radio mast through the finale | The generator hum, pitched far down | 3–6 s loop | A **transformer hum**: low mains hum with a little crackle in it, heard from 160 studs. |
+| **RotorLoop** | The helicopter in the escape cutscene, from the helicopter itself | The generator hum, pitched down to a thump | 3–6 s loop | A **helicopter rotor**: the heavy beat of the blades over a turbine's whine, close enough to feel. |
+
+Creator Store terms that tend to find these: `generator start`, `diesel engine
+start`, `engine idle loop`, `light switch clunk`, `breaker switch`, `power on`,
+`electrical hum`, `transformer hum`, `metal clang`, `light bulb pop`, `power
+down`, `helicopter loop`, `rotor loop`.
+
+---
+
 ## MUSIC
 
 All looped and cross-faded by the Director, never cut. Each cue gets faded in and

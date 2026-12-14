@@ -26,8 +26,10 @@ local Enums = require(script.Parent.Parent.Enums)
 local CampaignConfig = {}
 
 -- Off hides the mode on the menu and refuses it in matchmaking. Classic and
--- Versus never read anything in this file.
-CampaignConfig.Enabled = true
+-- Versus never read anything in this file. Off while the mode is being built,
+-- so a half-built Campaign never shows on a live menu; on once it plays end
+-- to end (the cutscene preview reads Debug and Cutscene, never this).
+CampaignConfig.Enabled = false
 
 -- Must equal GameModeConfig.Modes.Campaign and MapConfig.CampaignMode;
 -- scripts/campaign_ladder.py fails the build if the three ever disagree.

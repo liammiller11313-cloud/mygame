@@ -884,6 +884,62 @@ AudioConfig.Wally = {
 } :: { [string]: SoundDefinition }
 
 --[[
+	Campaign. Every row is a STAND-IN wearing another cue's sample until the real
+	one arrives; see docs/AUDIO_NEEDED.md, "Campaign". The three loops have a
+	lifetime: whoever starts one holds it in a trove and destroys it with the
+	round, the same rule AudioConfig.Generator.Run follows.
+]]
+AudioConfig.Campaign = {
+	-- A light tower's generator cranking over. Pitched up off the puzzle
+	-- generator's so the two never read as one machine on Zombieville.
+	TowerStart = sound(ID.GeneratorStart, 0.85, 1.12, 1.18, 260, 5),
+	TowerRun = {
+		id = ID.GeneratorRun,
+		ids = nil,
+		volume = 0.25,
+		pitchMin = 1.1,
+		pitchMax = 1.14,
+		rollOffMin = 10,
+		rollOffMax = 80,
+		looped = true,
+		priority = 2,
+	},
+	TowerLit = sound(ID.GateOpen, 0.8, 1.08, 1.12, 300, 6),
+	TowerThreat = sound(ID.ImpactMetal, 0.6, 0.8, 0.9, 140, 4),
+	TowerBlown = sound(ID.ImpactGlass, 0.95, 0.7, 0.78, 260, 6),
+	-- The radio mast's breaker going in: heavy, low and far-carrying.
+	MastPowerOn = sound(ID.GeneratorStart, 1.0, 0.78, 0.84, 420, 8),
+	MastHum = {
+		id = ID.GeneratorRun,
+		ids = nil,
+		volume = 0.35,
+		pitchMin = 0.68,
+		pitchMax = 0.72,
+		rollOffMin = 12,
+		rollOffMax = 160,
+		looped = true,
+		priority = 3,
+	},
+	--[[ The helicopter, played by the CLIENT on its own copy during the
+	     cutscene, at this row's own pitch and volume, from 30 to 700 studs
+	     whatever the row says (CutsceneController's rotor). Until this row
+	     existed the cutscene played Generator.Run pitched to 0.48 at 0.9 of its
+	     0.3, so the same thump at 0.27 here changes nothing anybody hears; a
+	     real rotor loop replaces the id and retunes the volume with it. ]]
+	RotorLoop = {
+		id = ID.GeneratorRun,
+		ids = nil,
+		volume = 0.27,
+		pitchMin = 0.46,
+		pitchMax = 0.5,
+		rollOffMin = 30,
+		rollOffMax = 700,
+		looped = true,
+		priority = 9,
+	},
+} :: { [string]: SoundDefinition }
+
+--[[
 	An explosion: pipe bombs, both RPG-7s (ProjectileService) and every shell
 	of the airstrike (Airstrike). Two layers fired together at the blast, not a
 	choice between them. The BLAST is the close, hard crack and rolls off

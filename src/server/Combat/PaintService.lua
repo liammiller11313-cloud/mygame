@@ -108,6 +108,9 @@ local PROTECTED: { string } = {
 	Attributes.PickupTag,
 	InfectedConfig.HazardTag,
 	AbilityConfig.TurretTag,
+	--[[ Campaign's light towers and radio mast, whose lenses say lit, out or
+	     powered by their colour. Set only in Campaign. ]]
+	Attributes.CampaignPropTag,
 }
 
 --[[
