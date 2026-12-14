@@ -39,17 +39,36 @@ export type Tower = {
 	relight: boolean, -- this cycle is a relight (work x RelightFactor, no panic, no cache)
 	knock: number, -- seconds a knock-capable boss has stood in the ring
 	overrun: number, -- seconds the overrun condition has held
-	blownAt: number, -- os.clock() of the last blow, 0 never
-	unlockAt: number, -- os.clock() it unlocks, 0 = now/never
-	lastThreatSay: number,
+	--[[ The three stamps below are tick-accumulated clocks, never os.clock():
+	     blownAt and lastThreatSay on the tower's own `age`, unlockAt on the
+	     orchestrator's clock, so a solo pause freezes them (plan §8, Pause). ]]
+	blownAt: number, -- `age` at the last blow, 0 never
+	unlockAt: number, -- the orchestrator's clock when it unlocks, 0 = now/never
+	lastThreatSay: number, -- `age` at the last threat line, -math.huge never
 	lamps: { BasePart },
 	lights: { Light },
 	strobe: BasePart?,
 	panel: BasePart?,
-	ring: BasePart,
+	ring: BasePart, -- the sibling holder part "FL Light Tower n Ring" (ring, beam, sparks)
 	beam: Beam?,
 	cache: { Model },
-	trove: any, -- Trove: ring, beam, hum, sparks
+	trove: any, -- Trove: the model, the ring holder, beam, hum, sparks
+
+	-- Set by Towers.build beyond the plan's list:
+	age: number, -- seconds this tower has been stepped (paused time excluded)
+	threat: number, -- 0..1: how close a knock or an overrun is to blowing it (FL_TowerThreat)
+	isTarget: boolean, -- the tower the objective and the arrow point at
+	pads: { BasePart }, -- item pads reserved under its footprint, released by Towers.destroy
+	clearance: number, -- half-diagonal + margin (the pad radius); the respawn ring is max(RespawnRing, it)
+	crown: Vector3, -- just over the middle of the lamps, where the beam rises from
+	adornment: any, -- the CylinderHandleAdornment "Ring"
+	sparks: ParticleEmitter?,
+	lensLook: any, -- each lens part's authored look, put back when it goes dark
+	brightness: any, -- each light's built brightness, scaled by lightFactor while lit
+	hum: Sound?, -- the TowerRun loop while lit, owned by `trove`
+	look: string?, -- the look `apply` last put on, so it only writes on a change
+	beamLook: string?,
+	lightFactor: number, -- the brightness scale refreshBrightness last applied
 }
 
 -- Where it lands and where the team boards (who boards is Attributes.Player.CampaignSeat),

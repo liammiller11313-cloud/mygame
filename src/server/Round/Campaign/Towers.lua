@@ -1,0 +1,911 @@
+--!nonstrict
+--[[
+	Towers — one Campaign light tower: putting it up, the rule that fills it and
+	knocks it out, and how it looks in each state.
+
+	A plain module CampaignService requires, not a registered service. Nothing
+	runs at require time.
+
+	── THE STATES ──────────────────────────────────────────────────────────────
+	  Locked    built and standing down the route from prep, dark, no ring. It
+	            can never be captured.
+	  Dark      unlocked: a white ring on the ground. A survivor on their feet
+	            inside it is a worker, and the first worker starts it filling.
+	  Kindling  filling. Progress never decays: a tower left at half is half
+	            done when the team comes back to it.
+	  Lit       lamps blazing, a warm beam into the sky, the generator humming.
+	            A boss standing in the ring for KnockSeconds, or a crowd of
+	            Commons in it with nobody to hold it for OverrunSeconds, puts
+	            it out.
+	  Blown     out. Sparks, the lights off, and after BlownCooldown it is Dark
+	            again, relit at RelightFactor of the work. Once lit, a tower
+	            always counts toward the finale, so this never takes the
+	            finale away; it only makes the night harder (see `pressure`).
+
+	── WHAT IS PURE ────────────────────────────────────────────────────────────
+	`step` is the whole of the rule above as one function of the tower, what is
+	in its ring this tick, the roster and the tick's length: no instance, no
+	clock, no service. Every duration in it is accumulated from `dt`, so a
+	pause (which stops the ticks) freezes every timer with it, and so is
+	`tower.age`, the tower's own clock that the threat line's cooldown and the
+	blow's cooldown are measured on. `workSeconds`, `hostiles`, `outCount`,
+	`pressure` and `skyShift` are pure too. scripts/campaign_towers.py ports
+	all of them line for line, runs them against the real CampaignConfig, and
+	holds each to the exact Luau it was ported from, so change both or neither.
+
+	── WHAT IT BUILDS ──────────────────────────────────────────────────────────
+	The tower is LightTowerModel.build() unless the map's author supplied one
+	(ModelKit.resolve: ReplicatedStorage, then ServerStorage > Assets >
+	Objectives > Light Tower). It is seated on its site by its bounding box and
+	turned so its Panel (+Z) faces back down the route, named FL Light Tower n,
+	tagged FL_LightTower and FL_CampaignProp (destruction and paint leave it
+	alone), and parented to Workspace.FL_Campaign.Towers, outside the map.
+	Its pivot is then moved to the middle of its ring on the floor, facing the
+	way it was turned, so anything that wants "where is this tower" reads
+	GetPivot() and gets the ring's centre whatever the model's own pivot was.
+
+	Beside it, never inside it (a 140-stud beam inside the model would make its
+	bounding box 140 studs tall): one invisible part, FL Light Tower n Ring, at
+	the ring's centre. It holds the ring (a CylinderHandleAdornment: a flat
+	band on the ground, unlit, cheap on a phone), the two attachments the beam
+	runs between (the crown, and BeamHeight above it), the beam, the sparks,
+	and the sounds, which play from it.
+]]
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
+local AudioConfig = require(Shared.Config.AudioConfig)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
+local RaycastUtil = require(Shared.Util.RaycastUtil)
+local Registry = require(Shared.Util.Registry)
+local Trove = require(Shared.Util.Trove)
+
+local LightTowerModel = require(script.Parent.Parent.Parent.Assets.LightTowerModel)
+local ModelKit = require(script.Parent.ModelKit)
+local Types = require(script.Parent.Types)
+
+type Tower = Types.Tower
+type Site = Types.Site
+
+-- What `step` is told about a ring each tick. `hostiles` is `hostiles()` of
+-- InfectedService:countNear's answer; `bossKind` is the boss it found, if any.
+export type Census = {
+	workers: number,
+	hostiles: number,
+	commons: number,
+	bossKind: string?,
+}
+
+local TOWERS = CampaignConfig.Towers
+local MODELS = CampaignConfig.Models
+local TA = Attributes.LightTower
+
+-- Thresholds are compared this far short, so a timer that has accumulated
+-- 0.2 thirteen times is past 2.6 and not short of it by a rounding error.
+local EPSILON = 1e-6
+-- Debug.QuickTest lights towers this many times faster.
+local QUICK_FACTOR = 4
+-- The progress at which a first lighting of tower 2 or later calls the horde.
+local HALF = 0.5
+
+-- How far over the floor a respawned root is put: LevelService's own height
+-- for a survivor spawn, which drops the body onto the floor rather than into it.
+local SPAWN_ROOT_HEIGHT = 6
+-- Respawn spots: this many bearings round the ring, kept this far clear of the
+-- trailer's corners, and on ground no higher or lower than this off the ring's.
+local RESPAWN_BEARINGS = 8
+local RESPAWN_MARGIN = 1.5
+local RESPAWN_STEP = 4
+
+-- The ring on the ground: a band this wide, lifted this far off the floor so it
+-- does not flicker into it.
+local RING_WIDTH = 0.6
+local RING_HEIGHT = 0.12
+local RING_LIFT = 0.15
+local RING_COLOR = table.freeze({
+	Dark = Color3.fromRGB(240, 240, 236),
+	Kindling = Color3.fromRGB(255, 170, 60),
+	Lit = LightTowerModel.LightColor,
+	Blown = Color3.fromRGB(220, 52, 40),
+})
+local LOCATOR_COLOR = Color3.fromRGB(235, 242, 255)
+
+-- The cache: the first item straight out from the Panel, the rest this many
+-- degrees either side round the ring.
+local CACHE_SPREAD = 28
+
+-- Sparks when a tower blows.
+local SPARK_COUNT = 40
+local SPARK_COLOR = ColorSequence.new(Color3.fromRGB(255, 236, 170), Color3.fromRGB(255, 120, 40))
+
+-- With no Lamp in a supplied model: one invisible lamp this far under the top.
+local FALLBACK_LAMP_DROP = 0.6
+
+-- Item spawn pads (ItemPlacer's tag), and how far over the ring's floor one may
+-- sit and still be under the trailer: a shelf beside it is not.
+local TAG_PAD = "FL_ItemSpawn"
+local PAD_REACH_UP = 6
+
+local Towers = {}
+
+local warned: { [string]: boolean } = {}
+
+local function warnOnce(key: string, message: string)
+	if warned[key] then
+		return
+	end
+	warned[key] = true
+	warn("[Campaign.Towers] " .. message)
+end
+
+local function flat(vector: Vector3): Vector3
+	return Vector3.new(vector.X, 0, vector.Z)
+end
+
+local function flatUnit(vector: Vector3, fallback: Vector3): Vector3
+	local level = flat(vector)
+	return if level.Magnitude > 1e-3 then level.Unit else fallback
+end
+
+-- ════════════════════════════════════════════════════════════════════════════
+--  The rule (pure; ported to scripts/campaign_towers.py)
+-- ════════════════════════════════════════════════════════════════════════════
+
+--[[ How long this tower's current cycle takes with the whole team in its ring
+     (up to MaxWorkers): BaseSeconds by tower order, times the crew rate of the
+     roster, so that four in the ring of a four-player team, two of a two and
+     one of a one all take exactly BaseSeconds. Recomputed every tick, so a
+     player leaving changes only the rate. A relight is RelightFactor of it. ]]
+function Towers.workSeconds(tower: Tower, roster: number): number
+	local base = TOWERS.BaseSeconds
+	local seconds = base[math.clamp(tower.index, 1, #base)] * CampaignConfig.crewRate(math.max(roster, 1))
+	if tower.relight then
+		seconds *= TOWERS.RelightFactor
+	end
+	if CampaignConfig.Debug.QuickTest then
+		seconds /= QUICK_FACTOR
+	end
+	return seconds
+end
+
+--[[ How much of the horde is in a ring, for the contest: a Common or a special
+     each count one and a boss that can knock a tower counts BossContestWeight,
+     so one Tank stops a full crew. InfectedService.countNear never reports a
+     Witch or a sleeper, which is why neither counts. ]]
+function Towers.hostiles(commons: number, specials: number, bossKind: string?): number
+	local boss = if bossKind == nil
+		then 0
+		elseif TOWERS.KnockKinds[bossKind] then TOWERS.BossContestWeight
+		else 1
+	return commons + specials + boss
+end
+
+--[[
+	One tick of one tower. Returns what happened, at most one thing:
+
+	  "Kindled"  the first worker set it filling this cycle
+	  "Half"     a first lighting of tower 2 or later passed halfway
+	  "Lit"      it came on (tower.relight says whether it was a relight)
+	  "Threat"   a boss has stood in its lit ring for KnockWarnAt seconds,
+	             at most once every ThreatSayCooldown of the tower's clock
+	  "Blown"    knocked out, or overrun
+	  "Dark"     its cooldown is over and it can be relit
+
+	When two of them land on one tick (only a hitch could do it), the later
+	one wins: Lit over Half over Kindled, Blown over Threat. A Locked tower
+	does nothing; unlocking it is `unlock`'s job.
+]]
+function Towers.step(tower: Tower, census: Census, roster: number, dt: number): string?
+	tower.age += dt
+	local state = tower.state
+	if state == "Locked" then
+		return nil
+	end
+
+	if state == "Blown" then
+		-- Nobody can work a blown tower, so its readout says so for the cooldown.
+		tower.workers = 0
+		if tower.age - tower.blownAt >= TOWERS.BlownCooldown - EPSILON then
+			tower.state = "Dark"
+			tower.progress = 0
+			tower.kindled = false
+			tower.relight = true
+			return "Dark"
+		end
+		return nil
+	end
+
+	tower.workers = census.workers
+
+	if state == "Lit" then
+		tower.contested = false
+		local before = tower.knock
+		if TOWERS.KnockEnabled and census.bossKind ~= nil and TOWERS.KnockKinds[census.bossKind] then
+			tower.knock += dt
+		else
+			tower.knock = 0
+		end
+		local crowd = CampaignConfig.perRoster(TOWERS.OverrunCount, roster)
+		if TOWERS.OverrunEnabled and census.workers == 0 and census.commons >= crowd then
+			tower.overrun += dt
+		else
+			tower.overrun = 0
+		end
+		tower.threat = math.clamp(
+			math.max(tower.knock / TOWERS.KnockSeconds, tower.overrun / TOWERS.OverrunSeconds),
+			0,
+			1
+		)
+		if
+			tower.knock >= TOWERS.KnockSeconds - EPSILON
+			or tower.overrun >= TOWERS.OverrunSeconds - EPSILON
+		then
+			tower.state = "Blown"
+			tower.blownAt = tower.age
+			tower.knock = 0
+			tower.overrun = 0
+			tower.threat = 0
+			return "Blown"
+		end
+		if
+			before < TOWERS.KnockWarnAt - EPSILON
+			and tower.knock >= TOWERS.KnockWarnAt - EPSILON
+			and tower.age - tower.lastThreatSay >= TOWERS.ThreatSayCooldown - EPSILON
+		then
+			tower.lastThreatSay = tower.age
+			return "Threat"
+		end
+		return nil
+	end
+
+	-- Dark or Kindling: the ring fills while somebody is in it and the horde
+	-- in it is short of ContestBase more than the workers.
+	tower.contested = census.hostiles >= TOWERS.ContestBase + census.workers
+	if census.workers <= 0 or tower.contested then
+		return nil
+	end
+	tower.progress = math.min(
+		tower.progress + dt * CampaignConfig.crewRate(census.workers) / Towers.workSeconds(tower, roster),
+		1
+	)
+	local event = nil
+	if not tower.kindled and tower.progress > 0 then
+		tower.kindled = true
+		tower.state = "Kindling"
+		event = "Kindled"
+	end
+	if not tower.relight and not tower.halfDone and tower.index >= 2 and tower.progress >= HALF - EPSILON then
+		tower.halfDone = true
+		event = "Half"
+	end
+	if tower.progress >= 1 - EPSILON then
+		tower.progress = 1
+		tower.state = "Lit"
+		tower.everLit = true
+		tower.knock = 0
+		tower.overrun = 0
+		tower.threat = 0
+		event = "Lit"
+	end
+	return event
+end
+
+-- Towers that have been lit and are out now: how far the dark has spread.
+function Towers.outCount(towers: { Tower }): number
+	local out = 0
+	for _, tower in towers do
+		if tower.everLit and tower.state ~= "Lit" then
+			out += 1
+		end
+	end
+	return out
+end
+
+--[[ The dark spreading, as the population and spawn-rate multipliers
+     RoundService puts into its one budget seam: DarkPopulation and DarkSpawn
+     more for every tower out, up to DarkCap more. (1, 1) with none out. ]]
+function Towers.pressure(out: number): (number, number)
+	local population = 1 + math.min(TOWERS.DarkPopulation * out, TOWERS.DarkCap)
+	local spawn = 1 + math.min(TOWERS.DarkSpawn * out, TOWERS.DarkCap)
+	return population, spawn
+end
+
+-- And the sky: how much further into the night it reads, as a fraction of the round.
+function Towers.skyShift(out: number): number
+	return math.min(TOWERS.DarkSky * out, TOWERS.DarkSkyCap)
+end
+
+-- ════════════════════════════════════════════════════════════════════════════
+--  Building
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- A named piece as one part: the part itself, or a model's primary or largest part.
+local function asPart(instance: Instance?): BasePart?
+	if not instance then
+		return nil
+	end
+	if instance:IsA("BasePart") then
+		return instance
+	end
+	if instance:IsA("Model") and instance.PrimaryPart then
+		return instance.PrimaryPart
+	end
+	local best, bestVolume = nil, -1
+	for _, part in ModelKit.partsOf(instance) do
+		local volume = part.Size.X * part.Size.Y * part.Size.Z
+		if volume > bestVolume then
+			best, bestVolume = part, volume
+		end
+	end
+	return best
+end
+
+-- An invisible anchored holder that nothing collides with, shoots or touches.
+local function holderPart(name: string, cframe: CFrame): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Size = Vector3.new(0.2, 0.2, 0.2)
+	part.Transparency = 1
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Locked = true
+	part.CFrame = cframe
+	return part
+end
+
+--[[ The lamp a supplied model with no Lamp in it is given: invisible, just
+     under the top of its box, with a floodlight pointing down and a fill
+     light, both built off like the placeholder's. ]]
+local function fallbackLamp(model: Model): BasePart
+	local box, size = model:GetBoundingBox()
+	local lamp =
+		holderPart("Lamp", CFrame.new(box.Position + Vector3.yAxis * (size.Y / 2 - FALLBACK_LAMP_DROP)))
+	lamp.Locked = false
+	local spot = Instance.new("SpotLight")
+	spot.Face = Enum.NormalId.Bottom
+	spot.Color = LightTowerModel.LightColor
+	spot.Range = LightTowerModel.LightRange
+	spot.Angle = LightTowerModel.LightAngle
+	spot.Brightness = LightTowerModel.LightBrightness
+	spot.Shadows = false
+	spot.Enabled = false
+	spot.Parent = lamp
+	local fill = Instance.new("PointLight")
+	fill.Color = LightTowerModel.LightColor
+	fill.Range = LightTowerModel.FillRange
+	fill.Brightness = LightTowerModel.FillBrightness
+	fill.Shadows = false
+	fill.Enabled = false
+	fill.Parent = lamp
+	lamp.Parent = model
+	return lamp
+end
+
+--[[ Moves a model's pivot, and nothing else, to `frame`. A model with a
+     primary part keeps its pivot as that part's PivotOffset; one without, as
+     its WorldPivot. ]]
+local function setPivot(model: Model, frame: CFrame)
+	local primary = model.PrimaryPart
+	if primary then
+		primary.PivotOffset = primary.CFrame:ToObjectSpace(frame)
+	else
+		model.WorldPivot = frame
+	end
+end
+
+local function setAttribute(instance: Instance, name: string, value: any)
+	if instance:GetAttribute(name) ~= value then
+		instance:SetAttribute(name, value)
+	end
+end
+
+--[[
+	Builds tower `index` on `site`, Locked, and parents it into `folder`
+	(Workspace.FL_Campaign.Towers). Everything it makes goes in the tower's
+	trove, so `destroy` takes it all down.
+]]
+function Towers.build(index: number, site: Site, folder: Folder): Tower
+	local trove = Trove.new()
+	local model, supplied = ModelKit.resolve(MODELS.LightTower, LightTowerModel.build)
+	trove:add(model)
+	if supplied then
+		local factor =
+			ModelKit.fitHeight(model, MODELS.TowerMinHeight, MODELS.TowerMaxHeight, MODELS.TowerTarget)
+		if factor ~= 1 then
+			warnOnce(
+				"scaled",
+				string.format(
+					"the supplied %q is not %d to %d studs tall, so it was scaled to %d",
+					MODELS.LightTower,
+					MODELS.TowerMinHeight,
+					MODELS.TowerMaxHeight,
+					MODELS.TowerTarget
+				)
+			)
+		end
+	end
+	model.Name = string.format(MODELS.PlacedTowerName, index)
+
+	local heading = flatUnit(site.heading, Vector3.zAxis)
+	ModelKit.seatCentred(model, site.position, heading)
+	setPivot(model, CFrame.lookAt(site.position, site.position + heading))
+
+	local lamps = ModelKit.childrenPrefixed(model, MODELS.Lamp)
+	if #lamps == 0 then
+		warnOnce(
+			"nolamp",
+			string.format(
+				"the supplied %q has no part named Lamp; it gets an invisible one",
+				MODELS.LightTower
+			)
+		)
+		table.insert(lamps, fallbackLamp(model))
+	end
+	local strobe = asPart(ModelKit.childNamed(model, MODELS.Strobe))
+	local panel = asPart(ModelKit.childNamed(model, MODELS.Panel))
+
+	-- What each lens and light looked like as built, to go back to when it is not lit.
+	local lensLook = {}
+	for _, lamp in lamps do
+		lensLook[lamp] = { material = lamp.Material, color = lamp.Color }
+		CollectionService:AddTag(lamp, Attributes.TowerLampTag)
+	end
+	local lights = {}
+	local brightness = {}
+	for _, descendant in model:GetDescendants() do
+		if descendant:IsA("Light") then
+			table.insert(lights, descendant)
+			brightness[descendant] = descendant.Brightness
+			descendant.Enabled = false
+			-- Shadowless, as every light the placeholder carries: four towers lit is
+			-- twenty lights on a phone.
+			descendant.Shadows = false
+		end
+	end
+	if strobe then
+		CollectionService:AddTag(strobe, Attributes.TowerStrobeTag)
+	end
+	CollectionService:AddTag(model, Attributes.LightTowerTag)
+	CollectionService:AddTag(model, Attributes.CampaignPropTag)
+
+	-- The crown the beam rises from: just over the middle of the lamps.
+	local _, size = model:GetBoundingBox()
+	local crown = Vector3.zero
+	for _, lamp in lamps do
+		crown += lamp.Position
+	end
+	crown = crown / #lamps + Vector3.yAxis * 0.6
+
+	-- The ring, the beam and the sparks, beside the model rather than in it.
+	local holder = holderPart(model.Name .. " Ring", CFrame.new(site.position))
+	trove:add(holder)
+	local ring = Instance.new("CylinderHandleAdornment")
+	ring.Name = "Ring"
+	ring.Adornee = holder
+	ring.Radius = TOWERS.Radius
+	-- A band, not a disc. Guarded: on an engine without it the ring is a disc, not a missing tower.
+	pcall(function()
+		ring.InnerRadius = math.max(TOWERS.Radius - RING_WIDTH, 0)
+	end)
+	ring.Height = RING_HEIGHT
+	-- A handle cylinder's axis is its Z; a quarter turn about X stands it up.
+	ring.CFrame = CFrame.new(0, RING_LIFT, 0) * CFrame.Angles(math.rad(90), 0, 0)
+	ring.Color3 = RING_COLOR.Dark
+	ring.Transparency = TOWERS.RingTransparency
+	ring.AlwaysOnTop = false
+	ring.ZIndex = 0
+	ring.Visible = false
+	ring.Parent = holder
+
+	--[[ Parented BEFORE their world positions are set, as ExtractionService
+	     learned: an attachment with no parent stores a world position as its
+	     local one. ]]
+	local low = Instance.new("Attachment")
+	low.Name = "Crown"
+	low.Parent = holder
+	low.WorldPosition = crown
+	local high = Instance.new("Attachment")
+	high.Name = "Sky"
+	high.Parent = holder
+	high.WorldPosition = crown + Vector3.yAxis * TOWERS.BeamHeight
+
+	local beam = Instance.new("Beam")
+	beam.Name = "Beam"
+	beam.Attachment0 = low
+	beam.Attachment1 = high
+	beam.FaceCamera = true
+	beam.Segments = 1
+	beam.LightEmission = 1
+	beam.LightInfluence = 0
+	beam.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.25),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	beam.Enabled = false
+	beam.Parent = holder
+
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Name = "Sparks"
+	sparks.Enabled = false
+	sparks.Color = SPARK_COLOR
+	sparks.LightEmission = 1
+	sparks.Size = NumberSequence.new(0.18, 0)
+	sparks.Lifetime = NumberRange.new(0.4, 0.9)
+	sparks.Speed = NumberRange.new(14, 26)
+	sparks.SpreadAngle = Vector2.new(180, 180)
+	sparks.Acceleration = Vector3.new(0, -60, 0)
+	sparks.Drag = 2
+	sparks.Parent = low
+
+	-- Respawn spots stand off the trailer's corners as well as the 7-stud ring.
+	local clearance = math.sqrt((size.X / 2) ^ 2 + (size.Z / 2) ^ 2) + RESPAWN_MARGIN
+
+	--[[ T3: the item pad the tower stands on, and any other free one under its
+	     footprint, reserved for the round, so no restock (the prep's, right
+	     after this, or a breather's) puts a medkit inside the trailer. Released
+	     by `destroy`. ]]
+	local pads = {}
+	local placer = Registry.find("ItemPlacer")
+	if placer and typeof(placer.reservePad) == "function" then
+		for _, pad in CollectionService:GetTagged(TAG_PAD) do
+			if pad:IsA("BasePart") and pad:IsDescendantOf(Workspace) then
+				local offset = pad.Position - site.position
+				local under = math.abs(offset.Y) <= PAD_REACH_UP
+					and offset.X * offset.X + offset.Z * offset.Z <= clearance * clearance
+				-- Asked only of a pad under it, and a pad nobody can vouch for is left alone.
+				local free = false
+				if under then
+					free = typeof(placer.isPadFree) ~= "function"
+					if not free then
+						local ok, answer = pcall(placer.isPadFree, placer, pad)
+						free = ok and answer == true
+					end
+				end
+				if pad == site.pad or (under and free) then
+					pcall(placer.reservePad, placer, pad)
+					table.insert(pads, pad)
+				end
+			end
+		end
+	end
+
+	model.Parent = folder
+	holder.Parent = folder
+
+	local tower = {
+		index = index,
+		site = site,
+		model = model,
+		supplied = supplied,
+		state = "Locked",
+		progress = 0,
+		workers = 0,
+		contested = false,
+		everLit = false,
+		kindled = false,
+		halfDone = false,
+		relight = false,
+		knock = 0,
+		overrun = 0,
+		blownAt = 0,
+		unlockAt = 0,
+		lastThreatSay = -math.huge,
+		lamps = lamps,
+		lights = lights,
+		strobe = strobe,
+		panel = panel,
+		ring = holder,
+		beam = beam,
+		cache = {},
+		trove = trove,
+
+		-- Beyond Types.Tower: the tower's own clock, how close a knock or an
+		-- overrun is, whether it is the arrow's target, the pads it holds, and
+		-- what `apply` and `refreshBrightness` need to put things back.
+		age = 0,
+		pads = pads,
+		threat = 0,
+		isTarget = false,
+		clearance = clearance,
+		crown = crown,
+		adornment = ring,
+		sparks = sparks,
+		lensLook = lensLook,
+		brightness = brightness,
+		hum = nil,
+		look = nil,
+		beamLook = nil,
+		lightFactor = 1,
+	}
+	--[[ The pads are reserved and the model is in the world by now: a throw
+	     past this point would leave both behind for every later round, Classic
+	     included, because the caller's pcall drops the tower table. ]]
+	local finished, why = pcall(function()
+		setAttribute(model, TA.Index, index)
+		setAttribute(model, TA.Radius, TOWERS.Radius)
+		Towers.apply(tower)
+	end)
+	if not finished then
+		Towers.destroy(tower)
+		error(why, 0)
+	end
+	return tower
+end
+
+-- ════════════════════════════════════════════════════════════════════════════
+--  The look
+-- ════════════════════════════════════════════════════════════════════════════
+
+local function quantised(value: number): number
+	if value <= 0 then
+		return 0
+	elseif value >= 1 then
+		return 1
+	end
+	local quantum = TOWERS.ProgressQuantum
+	return math.floor(value / quantum + 1e-9) * quantum
+end
+
+local function startHum(tower)
+	if tower.hum then
+		return
+	end
+	local audio = Registry.find("AudioService")
+	if not audio or typeof(audio.playOn) ~= "function" then
+		return
+	end
+	-- A loop, so it lives in the tower's trove: destroying it is what stops it
+	-- (and frees its voice), the rule AudioConfig.Campaign's header sets.
+	local ok, sound = pcall(audio.playOn, audio, AudioConfig.Campaign.TowerRun, tower.ring)
+	if ok and typeof(sound) == "Instance" then
+		tower.hum = tower.trove:add(sound)
+	end
+end
+
+local function stopHum(tower)
+	local hum = tower.hum
+	tower.hum = nil
+	if hum then
+		tower.trove:remove(hum)
+	end
+end
+
+local function applyLit(tower, lit: boolean)
+	for _, lamp in tower.lamps do
+		local look = tower.lensLook[lamp]
+		if lit then
+			lamp.Material = Enum.Material.Neon
+			lamp.Color = LightTowerModel.LightColor
+		elseif look then
+			lamp.Material = look.material
+			lamp.Color = look.color
+		end
+	end
+	for _, light in tower.lights do
+		if light.Parent then
+			light.Enabled = lit
+			if lit then
+				light.Brightness = (tower.brightness[light] or light.Brightness) * tower.lightFactor
+			end
+		end
+	end
+	if lit then
+		startHum(tower)
+	else
+		stopHum(tower)
+	end
+end
+
+--[[
+	Writes the tower's attributes, and its look when that has changed: the
+	lenses and lights, the ring's colour, the beam and the hum. Attributes are
+	written only when they change (Progress and Threat in ProgressQuantum
+	steps, and always exactly 0 and 1), so ticking five times a second costs
+	nothing on the wire while nothing moves.
+]]
+function Towers.apply(tower: Tower)
+	local model = tower.model
+	if not model or not model.Parent then
+		return
+	end
+	setAttribute(model, TA.State, tower.state)
+	setAttribute(model, TA.Progress, quantised(tower.progress))
+	setAttribute(model, TA.Workers, tower.workers)
+	setAttribute(model, TA.Contested, tower.contested)
+	setAttribute(model, TA.EverLit, tower.everLit)
+	setAttribute(model, TA.Threat, quantised(tower.threat))
+	setAttribute(model, TA.Relight, tower.relight)
+
+	local state = tower.state
+	if state ~= tower.look then
+		local was = tower.look
+		tower.look = state
+		if state == "Lit" or was == "Lit" or was == nil then
+			applyLit(tower, state == "Lit")
+		end
+		local ring = tower.adornment
+		if ring then
+			ring.Visible = state ~= "Locked"
+			ring.Color3 = RING_COLOR[state] or RING_COLOR.Dark
+		end
+	end
+
+	local beamLook = if state == "Lit"
+		then "Lit"
+		elseif tower.isTarget and (state == "Dark" or state == "Kindling") then "Locator"
+		else "Off"
+	if beamLook ~= tower.beamLook then
+		tower.beamLook = beamLook
+		local beam = tower.beam
+		if beam then
+			beam.Enabled = beamLook ~= "Off"
+			if beamLook == "Lit" then
+				beam.Color = ColorSequence.new(LightTowerModel.LightColor)
+				beam.Width0 = TOWERS.LitBeamWidth
+				beam.Width1 = TOWERS.LitBeamWidth * 2
+			elseif beamLook == "Locator" then
+				beam.Color = ColorSequence.new(LOCATOR_COLOR)
+				beam.Width0 = TOWERS.LocatorBeamWidth
+				beam.Width1 = TOWERS.LocatorBeamWidth
+			end
+		end
+	end
+end
+
+--[[ The lit lights' brightness for how dark the sky is: BrightnessMin at dusk
+     to BrightnessMax at full night, as a factor on each light's own built
+     brightness (so the placeholder's floodlights read exactly Min to Max and
+     its fill light keeps its share). Called on lighting and every
+     BrightnessRefresh seconds. ]]
+function Towers.refreshBrightness(tower: Tower, skyProgress: number)
+	local target = TOWERS.BrightnessMin
+		+ (TOWERS.BrightnessMax - TOWERS.BrightnessMin) * math.clamp(tonumber(skyProgress) or 0, 0, 1)
+	tower.lightFactor = target / LightTowerModel.LightBrightness
+	if tower.state ~= "Lit" then
+		return
+	end
+	for _, light in tower.lights do
+		if light.Parent then
+			light.Brightness = (tower.brightness[light] or light.Brightness) * tower.lightFactor
+		end
+	end
+end
+
+-- The sparks a blown tower throws off its crown.
+function Towers.sparks(tower: Tower)
+	local sparks = tower.sparks
+	if sparks and sparks.Parent then
+		sparks:Emit(SPARK_COUNT)
+	end
+end
+
+-- Locked to Dark: the ring appears. Nothing else; the orchestrator decides when.
+function Towers.unlock(tower: Tower)
+	if tower.state == "Locked" then
+		tower.state = "Dark"
+		tower.progress = 0
+		tower.kindled = false
+	end
+end
+
+-- ════════════════════════════════════════════════════════════════════════════
+--  Around it
+-- ════════════════════════════════════════════════════════════════════════════
+
+local function worldIgnore(): { Instance }
+	local ignore = {}
+	local world = Workspace:FindFirstChild(MODELS.WorldFolder)
+	if world then
+		table.insert(ignore, world)
+	end
+	for _, name in { "Infected", "FL_Gore" } do
+		local folder = Workspace:FindFirstChild(name)
+		if folder then
+			table.insert(ignore, folder)
+		end
+	end
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(ignore, player.Character)
+		end
+	end
+	return ignore
+end
+
+--[[ Where survivor `slot` comes back at this tower: on the RespawnRing round
+     the ring's centre (further out when the trailer's corners reach past it),
+     on the floor, facing out. The slot picks the bearing, and the next
+     bearings round are tried when one has no floor, a step too high or low,
+     or a wall between it and the tower. Nil when none will do, and the round
+     uses the map's spawn. ]]
+function Towers.ringPoint(tower: Tower, slot: number): CFrame?
+	local centre = tower.site.position
+	local radius = math.max(TOWERS.RespawnRing, tower.clearance or 0)
+	local first = (math.max(math.floor(tonumber(slot) or 1), 1) - 1) % RESPAWN_BEARINGS
+	local params = RaycastUtil.excluding(worldIgnore())
+	params.RespectCanCollide = true
+	local eye = centre + Vector3.yAxis * 3
+	for step = 0, RESPAWN_BEARINGS - 1 do
+		local bearing = ((first + step) % RESPAWN_BEARINGS) * (math.pi * 2 / RESPAWN_BEARINGS)
+		local out = Vector3.new(math.cos(bearing), 0, math.sin(bearing))
+		local point = centre + out * radius
+		local floor = ModelKit.groundBelow(point + Vector3.yAxis * RESPAWN_STEP, {}, RESPAWN_STEP * 2)
+		if floor and math.abs(floor.Y - centre.Y) <= RESPAWN_STEP then
+			local reach = (floor + Vector3.yAxis * 3) - eye
+			if not Workspace:Raycast(eye, reach, params) then
+				local at = floor + Vector3.yAxis * SPAWN_ROOT_HEIGHT
+				return CFrame.lookAt(at, at + out)
+			end
+		end
+	end
+	return nil
+end
+
+--[[ The first lighting's supplies, by tower order (Towers.Cache), on a
+     CacheRing-stud ring out from the Panel toward where the team comes from:
+     the first straight out, the next either side. Through ItemPlacer's
+     spawnPickup, which does not own them, so the tower keeps them and
+     `destroy` takes away whatever nobody picked up. ]]
+function Towers.dropCache(tower: Tower): number
+	local placer = Registry.find("ItemPlacer")
+	if not placer or typeof(placer.spawnPickup) ~= "function" then
+		return 0
+	end
+	local rows = TOWERS.Cache
+	local row = rows[math.clamp(tower.index, 1, #rows)]
+	local front = -flatUnit(tower.site.heading, Vector3.zAxis)
+	local anchor: Vector3
+	if tower.panel then
+		anchor = tower.panel.Position
+	else
+		-- No Panel: the middle of the model's +Z face, as the contract says.
+		local box, size = tower.model:GetBoundingBox()
+		anchor = box.Position + front * (size.Z / 2)
+	end
+	anchor = Vector3.new(anchor.X, tower.site.position.Y, anchor.Z)
+	local placed = 0
+	for order, pair in row do
+		local offset = (order - 1) * CACHE_SPREAD * (if order % 2 == 0 then 1 else -1)
+		local direction = CFrame.Angles(0, math.rad(offset), 0):VectorToWorldSpace(front)
+		local point = anchor + direction * TOWERS.CacheRing
+		local floor = ModelKit.groundBelow(point + Vector3.yAxis * 4, {}, 12) or point
+		local ok, model = pcall(placer.spawnPickup, placer, pair[1], pair[2], floor)
+		if ok and typeof(model) == "Instance" then
+			table.insert(tower.cache, model)
+			placed += 1
+		end
+	end
+	return placed
+end
+
+-- Everything the tower made: the model, the ring and beam, the hum, the
+-- supplies nobody took, and the item pad it was holding.
+function Towers.destroy(tower: Tower)
+	for _, model in tower.cache do
+		if model.Parent then
+			model:Destroy()
+		end
+	end
+	table.clear(tower.cache)
+	tower.hum = nil
+	if tower.trove then
+		tower.trove:destroy()
+	end
+	local placer = Registry.find("ItemPlacer")
+	if placer and typeof(placer.releasePad) == "function" then
+		for _, pad in tower.pads or {} do
+			pcall(placer.releasePad, placer, pad)
+		end
+	end
+	tower.pads = {}
+end
+
+return Towers

@@ -1708,6 +1708,63 @@ function InfectedService:lure(position: Vector3, radius: number, duration: numbe
 	end
 end
 
+--[[
+	Who is standing in a ring: the Commons, the specials, and the kind of one
+	boss that is inside `radius` of `position` across the ground and within
+	`height` of it up or down. Campaign's light towers ask it five times a
+	second for every ring that is unlocked: enough of the horde in a ring
+	stops it filling, a boss on a lit one knocks it out, and a crowd left
+	alone in one overruns it.
+
+	A cylinder rather than a sphere, the same shape the towers count their
+	workers in, so a Hunter on the trailer's roof is in the ring and one on
+	the balcony above the street is not.
+
+	The dead and the sleepers count for nothing: a corpse cannot stop a light
+	coming on, and a nest laid near a ring before it was lit is not a crowd
+	in it. Nor does the Witch — she sits where she sits and is nobody's
+	reason to leave a tower dark. Every boss is a special too, so the boss
+	test comes first; the boss returned is the first one found, by kind.
+
+	Read-only, O(alive), allocates nothing. Used by Campaign only, so a
+	Classic or Versus round never calls it.
+]]
+function InfectedService:countNear(
+	position: Vector3,
+	radius: number,
+	height: number
+): (number, number, string?)
+	if typeof(position) ~= "Vector3" then
+		return 0, 0, nil
+	end
+	local radiusSquared = radius * radius
+	local commons, specials, boss = 0, 0, nil
+	for _, record in self._alive do
+		if record.dead or record.dormant then
+			continue
+		end
+		local root = record.root
+		if not root or not root.Parent then
+			continue
+		end
+		local offset = root.Position - position
+		if math.abs(offset.Y) > height or offset.X * offset.X + offset.Z * offset.Z > radiusSquared then
+			continue
+		end
+		local definition = record.definition
+		if definition.isBoss then -- every boss is also isSpecial, so this test comes first
+			if record.kind ~= Enums.Infected.Witch and boss == nil then
+				boss = record.kind
+			end
+		elseif definition.isSpecial then
+			specials += 1
+		else
+			commons += 1
+		end
+	end
+	return commons, specials, boss
+end
+
 -- ════════════════════════════════════════════════════════════════════════════
 --  The shared update loop
 -- ════════════════════════════════════════════════════════════════════════════

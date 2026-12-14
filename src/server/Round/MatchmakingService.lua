@@ -136,6 +136,11 @@ local admittedMidRound: { [Player]: boolean } = setmetatable({}, { __mode = "k" 
      throws or TeleportInitFailed reports it later. Cleared with the
      admissions as each round starts, so it never reaches another round. ]]
 local movingAdmitted: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+--[[ Whose FIND ANOTHER SERVER TeleportAsync has not come back yet. A second
+     press in that wait is not sent: Roblox can refuse it because the first
+     move is still going, and that refusal would hand back the admission the
+     first one withdrew while it carries the player away. Weak-keyed. ]]
+local findYielding: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 -- ── cross-server state ──────────────────────────────────────────────────────
 local sortedMap: any = nil
@@ -747,6 +752,9 @@ end
 	way to tell whether it is broken or slow.
 ]]
 local function findAnotherServer(player: Player)
+	if findYielding[player] then
+		return
+	end
 	--[[ Withdrawn BEFORE the call: TeleportAsync yields until Roblox accepts
 	     the move, and a breather can land in that wait as well as in the
 	     seconds after it. A second press keeps what the first one withdrew.
@@ -755,9 +763,11 @@ local function findAnotherServer(player: Player)
 		movingAdmitted[player] = admittedMidRound[player] == true
 	end
 	admittedMidRound[player] = nil
+	findYielding[player] = true
 	local ok, err = pcall(function()
 		TeleportService:TeleportAsync(game.PlaceId, { player })
 	end)
+	findYielding[player] = nil
 	if ok then
 		return
 	end
@@ -1170,6 +1180,14 @@ function MatchmakingService:start()
 	serviceTrove:connect(Remotes.Event.FindAnotherServer.OnServerEvent, function(player: Player)
 		local now = serverNow()
 		if now - (teleportedAt[player] or 0) < 5 then
+			--[[ Answered while nothing is moving them: the late card put
+			     LOOKING up for this press, and a press dropped in silence
+			     leaves it there. A move still out answers for itself. ]]
+			if movingAdmitted[player] == nil then
+				Remotes.Event.TeleportFailed:FireClient(player, {
+					reason = "Give it a few seconds, then try again.",
+				})
+			end
 			return
 		end
 		teleportedAt[player] = now
@@ -1232,13 +1250,16 @@ function MatchmakingService:start()
 		function(player: Player, result: any, message: any)
 			--[[ FIND ANOTHER SERVER's move, failed after TeleportAsync took it:
 			     the admission back, and the late card told, so its button is
-			     not left saying LOOKING and its promise is true again. ]]
+			     not left saying LOOKING and its promise is true again. Not
+			     returned from: the event does not say WHICH move failed, and
+			     with requestMode's teleport out as well, stopping here would
+			     leave `teleporting` set and refuse every later mode pick
+			     without a word. ]]
 			if movingAdmitted[player] ~= nil then
 				restoreAdmission(player)
 				Remotes.Event.TeleportFailed:FireClient(player, {
 					reason = "Could not find another server. Staying here.",
 				})
-				return
 			end
 			if not teleporting[player] then
 				return

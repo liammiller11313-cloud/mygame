@@ -74,6 +74,9 @@ local INTERACT = table.freeze({
 	Defib = "Defib",
 	Rescue = "Rescue",
 	Resupply = "Resupply",
+	-- Campaign's radio mast (or signal tower): only ever offered on the
+	-- FL_CampaignPower target, which only Campaign tags.
+	PowerOn = "PowerOn",
 })
 
 --[[ Stamina hysteresis: without it, a survivor who empties the bar stutters
@@ -2595,6 +2598,28 @@ function SurvivorService:_classify(record, target: Instance)
 		end
 	end
 
+	--[[ POWER ON at Campaign's radio mast. The tag is Campaign's alone, put on
+	     the target only while it can be pressed, and CampaignService has the
+	     last word (the finale unlocked, this the target, the round running),
+	     so in Classic and Versus this finds nothing. Reach, uprightness and
+	     the cancel on a hit are every hold's. ]]
+	if CollectionService:HasTag(target, Attributes.CampaignPowerTag) then
+		local campaign = Registry.find("CampaignService")
+		if campaign and typeof(campaign.canPowerOn) == "function" then
+			local ok, can = pcall(campaign.canPowerOn, campaign, target)
+			if ok and can == true then
+				local seconds = 4 -- a full team's hold, should getPowerSeconds ever fail
+				if typeof(campaign.getPowerSeconds) == "function" then
+					local read, value = pcall(campaign.getPowerSeconds, campaign)
+					if read and typeof(value) == "number" and value > 0 then
+						seconds = value
+					end
+				end
+				return INTERACT.PowerOn, nil, seconds, "Power On"
+			end
+		end
+	end
+
 	if
 		GameConfig.RespawnClosetsEnabled
 		and #awaitingRescue > 0
@@ -2711,10 +2736,16 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 		elapsed = 0,
 	}
 
+	--[[ POWER ON names what it powers, as the prompt before the hold did
+	     (RADIO MAST, or SIGNAL), never the name of the part being held. ]]
+	local subject = targetPlayer and targetPlayer.Name or target.Name
+	if kind == INTERACT.PowerOn then
+		subject = tostring(Workspace:GetAttribute(Attributes.Game.CampaignMastLabel) or subject)
+	end
 	Remotes.Event.InteractPromptChanged:FireClient(player, {
 		visible = true,
 		verb = verb,
-		subject = targetPlayer and targetPlayer.Name or target.Name,
+		subject = subject,
 		duration = record.interaction.duration,
 	})
 end
@@ -2814,6 +2845,17 @@ function SurvivorService:_completeInteraction(record)
 		local crates = Registry.find("AmmoCrateService")
 		if crates and target then
 			crates:consume(player, target)
+		end
+	elseif kind == INTERACT.PowerOn then
+		--[[ Spawned: POWER ON yields in nothing today, but it hands the round
+		     a new schedule, which has no business running inside the
+		     heartbeat that stepped the hold. CampaignService checks again
+		     first, so only the first finished hold powers the mast. ]]
+		local campaign = Registry.find("CampaignService")
+		if campaign and typeof(campaign.onPowerOn) == "function" then
+			task.spawn(function()
+				pcall(campaign.onPowerOn, campaign, player, target)
+			end)
 		end
 	end
 end

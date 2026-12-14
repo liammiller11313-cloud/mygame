@@ -571,6 +571,32 @@ function LevelService:getFlowLength(): number
 	return flowTotal
 end
 
+--[[ The point on the level spline `distance` studs along it from its first
+     node: getFlowDistance the other way round. Clamped to the spline, so a
+     distance past either end answers that end. Nil on a map with no route
+     (fewer than two flow nodes, or all of them in one place), which every
+     caller has to read as "unknown" rather than as the origin. Campaign's
+     light towers use it to look for sites at the points along the route the
+     towers are meant to stand at. ]]
+function LevelService:getPointAtFlow(distance: number): Vector3?
+	if flowDirty then
+		rebuildFlow()
+	end
+	local count = #flowPoints
+	if count < 2 or flowTotal <= 0 or typeof(distance) ~= "number" or distance ~= distance then
+		return nil
+	end
+	local along = math.clamp(distance, 0, flowTotal)
+	for index = 1, count - 1 do
+		local length = flowSegment[index]
+		if along <= flowStart[index] + length or index == count - 1 then
+			local alpha = if length > 1e-6 then math.clamp((along - flowStart[index]) / length, 0, 1) else 0
+			return flowPoints[index]:Lerp(flowPoints[index + 1], alpha)
+		end
+	end
+	return flowPoints[count]
+end
+
 -- ════════════════════════════════════════════════════════════════════════════
 --  Tagged geometry the Director asks for
 -- ════════════════════════════════════════════════════════════════════════════

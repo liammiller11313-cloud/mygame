@@ -35,6 +35,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local EnchantConfig = require(Shared.Config.EnchantConfig)
 local Enums = require(Shared.Enums)
 local MapConfig = require(Shared.Config.MapConfig)
@@ -552,6 +553,15 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 				return nil, nil, nil, false, nil
 			end
 			return node, "TAKE", enchant.displayName, false, enchant.color
+		end
+		--[[ POWER ON at Campaign's radio mast (or the light tower that sends
+		     the signal): HOLD, the label the server published with it. The
+		     server tags the target only while it can be pressed, so this never
+		     offers a hold it will refuse, and in Classic and Versus nothing
+		     carries the tag at all. ]]
+		if CollectionService:HasTag(node, Attributes.CampaignPowerTag) then
+			local label = Attributes.get(Workspace, GA.CampaignMastLabel, CampaignConfig.Copy.PromptMast)
+			return node, CampaignConfig.Copy.PromptVerb, label, true, COLOR.Danger
 		end
 		--[[ Only while somebody is actually waiting to be rescued, the server's
 		     own rule. Offered on every closet all round, the prompt never

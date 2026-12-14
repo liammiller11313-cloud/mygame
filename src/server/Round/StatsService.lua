@@ -225,6 +225,29 @@ local function bump(player: Player?, key: string, amount: number)
 	end
 end
 
+--[[ Counters a mode's own objectives credit, outside the combat signals
+     above: Campaign's "lights", one for every survivor standing in a light
+     tower's ring when it first comes on (the data a later XP row reads, see
+     ProgressionConfig.statOf). Not in blank(), on purpose: the key appears in
+     a snapshot only for a player who was credited, so a Classic or Versus
+     snapshot is byte for byte what it always was. Anything not listed here is
+     refused, so this is never a back door into the combat counters. ]]
+local CREDITABLE = table.freeze({ lights = true })
+
+function StatsService:credit(player: Player, key: string, amount: number)
+	if not CREDITABLE[key] or typeof(amount) ~= "number" or amount == 0 then
+		return
+	end
+	-- Parent checked for bump's reason: a credit for a player who has gone
+	-- would recreate the row PlayerRemoving just cleared.
+	if not player or player.Parent == nil then
+		return
+	end
+	local record = recordFor(player)
+	record[key] = (record[key] or 0) + amount
+	dirty = true
+end
+
 --[[ Name-keyed snapshot, which is the shape both `StatsUpdated` and
      `RoundEnded.scores` are read in. Incaps come from the attribute rather than
      a counter here, because SurvivorService already owns that number and two

@@ -363,8 +363,10 @@ GUARDS = (
      "the server browser no longer keeps the wave rule for every entry but Campaign's"),
     (MATCHMAKING, "if running and roundMode() == MODES.Campaign then",
      "the browser's re-advertise on a Campaign state change is no longer Campaign's alone"),
-    (MATCHMAKING, "player:SetAttribute(Attributes.Player.LeftMatch, false) admittedMidRound[player] = nil",
-     "requestMode no longer decides a mid-round admission again when it clears LeftMatch"),
+    (MATCHMAKING, "player:SetAttribute(Attributes.Player.LeftMatch, false) admittedMidRound[player] = nil "
+     "movingAdmitted[player] = nil",
+     "requestMode no longer decides a mid-round admission again when it clears LeftMatch, or leaves FIND "
+     "ANOTHER SERVER's withdrawn admission for a late failure to hand back over what this ask decided"),
     (MATCHMAKING, 'local eliminated = false if survivors and typeof(survivors.isEliminated) == "function" then '
      "local ok, out = pcall(survivors.isEliminated, survivors, player) eliminated = ok and out == true end "
      'local returning = false local service = round() if service and typeof(service.isCampaignReturner) == '
@@ -376,15 +378,30 @@ GUARDS = (
     (MATCHMAKING, "dropIn = if roundMode() == MODES.Campaign and CampaignConfig.Join.DropInAtBreather and "
      "admittedMidRound[player] == true then true else nil",
      "RoundInProgress.dropIn is no longer Campaign's alone"),
-    (MATCHMAKING, "if movingAdmitted[player] == nil then movingAdmitted[player] = admittedMidRound[player] == "
-     "true end admittedMidRound[player] = nil local ok, err = pcall(function() "
-     "TeleportService:TeleportAsync(game.PlaceId, {player}) end) if ok then return end restoreAdmission(player)",
+    (MATCHMAKING, "local function findAnotherServer(player: Player) if findYielding[player] then return end "
+     "if movingAdmitted[player] == nil then movingAdmitted[player] = admittedMidRound[player] == "
+     "true end admittedMidRound[player] = nil findYielding[player] = true local ok, err = pcall(function() "
+     "TeleportService:TeleportAsync(game.PlaceId, {player}) end) findYielding[player] = nil "
+     "if ok then return end restoreAdmission(player)",
      "FIND ANOTHER SERVER no longer withdraws a mid-round admission before its teleport (a breather during it "
      "would drop the player in just before they vanish), or no longer hands it back when TeleportAsync throws"),
-    (MATCHMAKING, "if movingAdmitted[player] ~= nil then restoreAdmission(player) "
+    (MATCHMAKING, "TeleportService.TeleportInitFailed, function(player: Player, result: any, message: any) "
+     "if movingAdmitted[player] ~= nil then restoreAdmission(player) "
      "Remotes.Event.TeleportFailed:FireClient(player, {",
      "a FIND ANOTHER SERVER move that fails after TeleportAsync took it (TeleportInitFailed) no longer hands "
      "the admission back and tells the late card, which would go on promising a breather it cannot keep"),
+    (MATCHMAKING, "local function restoreAdmission(player: Player) local was = movingAdmitted[player] "
+     "movingAdmitted[player] = nil if was and roundIsRunning() then admittedMidRound[player] = true end end",
+     "restoreAdmission no longer hands back exactly what FIND ANOTHER SERVER withdrew: a failed move would "
+     "admit a player admit() refused (eliminated, or a Campaign leaver: a fresh body and their lives back), "
+     "keep the admission it withdrew, or leave the move marked after answering it"),
+    (MATCHMAKING, "}) end if not teleporting[player] then return end teleporting[player] = nil",
+     "the late-failure branch returns before requestMode's own teleport is answered, so a failure while both "
+     "are out would leave `teleporting` set and refuse every later mode pick in silence"),
+    (MATCHMAKING, "if now - (teleportedAt[player] or 0) < 5 then if movingAdmitted[player] == nil then "
+     "Remotes.Event.TeleportFailed:FireClient(player, {",
+     "a FIND ANOTHER SERVER press inside the five-second throttle is dropped in silence again, leaving the "
+     "late card on LOOKING"),
     (MATCHMAKING, "table.clear(admittedMidRound) table.clear(movingAdmitted)",
      "a round starting no longer forgets FIND ANOTHER SERVER's withdrawn admissions, so a late failure could "
      "hand one into the next round"),

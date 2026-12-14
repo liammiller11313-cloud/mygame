@@ -2,28 +2,56 @@
 --[[
 	CampaignService — the light towers, the radio mast and the escape.
 
-	── THIS IS THE STUB ────────────────────────────────────────────────────────
-	Every member the round and the other systems will call is here, and each
-	gives the answer that changes nothing: no clause (the round's own line),
-	no respawn spot (the map's spawn), no extra pressure (1, 1), no state (""),
-	nothing lit, nothing refused, no verdict. So RoundService's Campaign
-	branches and every system's gate can be written, merged and played
-	against it before the objectives exist. The real orchestrator —
-	the towers' state machine, the finale, the cutscene's server side —
-	replaces this file and keeps every signature.
+	The orchestrator of a Campaign round's objectives. RoundService drives the
+	round (the ladder of waves, the finale's three, the hold for the cutscene)
+	and asks this what to say, how hard to lean and where the dead come back;
+	this owns everything about the objectives themselves and tells the round
+	when the finale begins.
 
-	It is inert. Nothing runs at require time, start() connects nothing, and
-	the only member that acts on a round is onFinaleSurvived, which
-	RoundService calls only when a Campaign round's last finale wave ends with
-	the team alive: it ends the round as a Victory, which is what the escape
-	will do once it has a helicopter to do it in. In a Classic or Versus round
-	it does nothing. (getContext, for the submodules and tests, makes the empty
-	Workspace.FL_Campaign the first time it is asked; nothing asks in the stub.)
+	── THE ROUND, AS THIS SEES IT ──────────────────────────────────────────────
+	  Prep      RoundService's prep calls onPrep in Wally's slot: the towers'
+	            sites are chosen and every tower is built, Locked, down the
+	            route (Campaign/Sites, Campaign/Towers); the radio mast is found
+	            (Campaign/Finale.arm) and the helicopter readied
+	            (Campaign/Cutscene.prepare). The arrow points at LIGHT TOWER 1.
+	  Towers    wave 1 unlocks tower 1. A tower lit for the first time unlocks
+	            the next one UnlockDelay later. Five times a second every
+	            unlocked tower is stepped with who is in its ring (Towers.step)
+	            and what it does is acted on here: the lures, the panics, the
+	            radio, the cache, the beats, the arrow, the objective's clause.
+	  Unlocked  every tower has been lit at least once (or, with no tower on
+	            the map at all, the stage reached Finale.UnlockFallbackStage):
+	            Finale.unlock puts the mast on standby and makes its switch
+	            the POWER ON target.
+	  Finale    the first POWER ON to finish (SurvivorService calls onPowerOn)
+	            hands RoundService the finale's three waves.
+	  Cutscene  the finale's last wave ended with the team alive
+	            (onFinaleSurvived): Campaign/Cutscene starts the escape, and
+	            when it says so this ends the round as a Victory.
+	  Ended     resolve() froze the verdict inside endRound.
+	Then roundEnded, the lobby or a map change tears it all down: the towers,
+	their rings and beams and uncollected caches, the mast's borrowed look (the
+	journal), the arrow and every FL_Campaign* attribute. The verdict alone is
+	kept, until the next Campaign prep.
+
+	A tower that has been lit once counts toward the finale for good; one that
+	goes out only makes the night harder (getPressureScale, getSkyElapsed)
+	until it is lit again, and a relight is half the work. Nothing about a
+	tower, the mast or the helicopter can lose a round.
+
+	── TIME ────────────────────────────────────────────────────────────────────
+	The tick runs on Heartbeat every Towers.Tick seconds, with the time since
+	the last one (never more than MAX_STEP, so a long hitch costs a second, not
+	a blown tower). Every timer in here and in Towers is accumulated from
+	those ticks, and the ticks stop while FL_Paused is on, so a solo pause
+	freezes a fill, a knock, an overrun, an unlock and a cooldown alike.
 
 	── HOW EVERYTHING ELSE TALKS TO IT ─────────────────────────────────────────
-	By Registry name at call time, guarded with typeof and pcall, like every
-	other service. Outside Campaign the real one answers exactly as the stub
-	does, so a caller needs no mode check of its own.
+	By Registry name at call time, guarded with typeof and pcall. Every public
+	read gives the neutral answer outside a Campaign round — no clause, no
+	respawn spot, (1, 1), "", nothing lit, nothing refused, no verdict — so a
+	caller needs no mode check of its own (`live` below is the check). Every
+	call this makes into another system is guarded the same way.
 
 	The moments of a round go to every client as Remotes.CampaignBeat (see
 	`beat`); its state is all attributes (Attributes.Game.Campaign*, and each
@@ -31,24 +59,49 @@
 	nothing from the remote.
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
+local EventConfig = require(Shared.Config.EventConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
+local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
 
+local Cutscene = require(script.Parent.Campaign.Cutscene)
+local Finale = require(script.Parent.Campaign.Finale)
 local ModelKit = require(script.Parent.Campaign.ModelKit)
+local Sites = require(script.Parent.Campaign.Sites)
+local Towers = require(script.Parent.Campaign.Towers)
 local Types = require(script.Parent.Campaign.Types)
 
 type Ctx = Types.Ctx
+type Tower = Types.Tower
 type CampaignVerdict = Types.CampaignVerdict
 
 local CAMPAIGN = GameModeConfig.Modes.Campaign
+local GA = Attributes.Game
+local COPY = CampaignConfig.Copy
+local TOWERS = CampaignConfig.Towers
+local FINALE = CampaignConfig.Finale
+local CUTSCENE = CampaignConfig.Cutscene
+
+-- The longest tick: a hitch longer than this is counted as this long.
+local MAX_STEP = 1
+-- How long a radio line holds (RoundService's own for an announcement).
+local SAY_SECONDS = 3.2
+-- With no cutscene to play, the round ends this long after the finale.
+local END_WITHOUT_CUTSCENE = 1
+-- How far over a tower's ring the arrow points: about a survivor's chest.
+local ARROW_LIFT = 3
 
 local CampaignService = {}
 
@@ -57,8 +110,23 @@ CampaignService.towerBlown = Signal.new() -- (index: number, position: Vector3)
 CampaignService.finaleUnlocked = Signal.new() -- ()
 CampaignService.powered = Signal.new() -- (player: Player)
 
--- The round's shared state, built the first time somebody asks for it.
+-- The round's shared state, built the first time a Campaign round asks for it.
 local context: Ctx? = nil
+
+-- Seconds this round's objectives have been ticked (pauses excluded).
+local clock = 0
+local accumulator = 0
+-- The tower the objective's clause names: the target, and between one tower
+-- lighting and the next unlocking, the one before (so the line does not flicker).
+local clauseTower = 0
+-- What the arrow points at ("tower n" or "mast") and the label it was given.
+local arrowKey: string? = nil
+local arrowLabel: string? = nil
+-- How many lit towers were out at the last budget refresh.
+local lastOut = 0
+local nextBrightnessAt = 0
+-- serverNow() the round is ended at when there is no cutscene to wait for, 0 none.
+local endAt = 0
 
 local warned: { [string]: boolean } = {}
 
@@ -70,6 +138,11 @@ local function warnOnce(key: string, message: string)
 	warn("[CampaignService] " .. message)
 end
 
+local function serverNow(): number
+	return Workspace:GetServerTimeNow()
+end
+
+-- RoundService, but only while it is running a Campaign round.
 local function campaignRound(): any?
 	local round = Registry.find("RoundService")
 	if not round or typeof(round.getMode) ~= "function" then
@@ -77,6 +150,52 @@ local function campaignRound(): any?
 	end
 	local ok, mode = pcall(round.getMode, round)
 	return if ok and mode == CAMPAIGN then round else nil
+end
+
+-- The one gate every public read goes through: a Campaign round, armed by its prep.
+local function live(): boolean
+	return context ~= nil and context.active and campaignRound() ~= nil
+end
+
+local function roundCall(method: string, ...: any): any
+	local round = campaignRound()
+	if not round or typeof(round[method]) ~= "function" then
+		return nil
+	end
+	local ok, result = pcall(round[method], round, ...)
+	if not ok then
+		warnOnce("round:" .. method, "RoundService:" .. method .. " threw: " .. tostring(result))
+		return nil
+	end
+	return result
+end
+
+local function serviceCall(name: string, method: string, ...: any): (boolean, any)
+	local service = Registry.find(name)
+	if not service or typeof(service[method]) ~= "function" then
+		return false, nil
+	end
+	local ok, result = pcall(service[method], service, ...)
+	if not ok then
+		warnOnce(name .. ":" .. method, name .. ":" .. method .. " threw: " .. tostring(result))
+	end
+	return ok, result
+end
+
+-- Attributes replicate on write, so an unchanged value is never written.
+local function setGame(name: string, value: any)
+	if Workspace:GetAttribute(name) ~= value then
+		Workspace:SetAttribute(name, value)
+	end
+end
+
+-- Back to neutral, but only an attribute a Campaign round has written: a Classic
+-- server never gains an FL_Campaign attribute from this.
+local function clearGame(name: string, neutral: any)
+	local current = Workspace:GetAttribute(name)
+	if current ~= nil and current ~= neutral then
+		Workspace:SetAttribute(name, neutral)
+	end
 end
 
 --[[ A moment, to every client: TowerUnlocked, TowerKindled, TowerLit,
@@ -89,117 +208,1024 @@ local function beat(kind: string, payload: { [string]: any }?)
 	Remotes.Event.CampaignBeat:FireAllClients(payload)
 end
 
--- ── read by RoundService (Campaign only) ────────────────────────────────────
-
--- RoundService's prep, in Wally's slot: build the towers, find the mast.
-function CampaignService:onPrep() end
-
--- The objective line's clause, lowercase. Nil: the round's own fallback line.
-function CampaignService:getClause(): string?
-	return nil
+-- The radio, through RoundService, the one voice of the round.
+local function say(text: string)
+	local round = Registry.find("RoundService")
+	if round and typeof(round.announce) == "function" then
+		pcall(round.announce, round, COPY.Radio, text, SAY_SECONDS)
+	end
 end
 
--- Where a respawned survivor stands. Nil: the map's spawn, as in Classic.
-function CampaignService:getRespawnCFrame(_slot: number): CFrame?
-	return nil
+local function rosterCount(): number
+	local _, count = serviceCall("SurvivorService", "getRosterCount")
+	return math.max(math.floor(tonumber(count) or 1), 1)
 end
 
--- Population and spawn-rate multipliers for the dark spreading. (1, 1) outside Campaign.
-function CampaignService:getPressureScale(): (number, number)
-	return 1, 1
+local function playAt(tower: Tower, key: string)
+	if tower.ring and tower.ring.Parent then
+		serviceCall("AudioService", "play", "Campaign", key, tower.ring)
+	end
 end
 
---[[ The last finale wave ended with the team alive. The real service starts
-     the cutscene here and ends the round when it lands; the stub has no
-     helicopter, so it ends the round as a Victory now. Only in Campaign. ]]
-function CampaignService:onFinaleSurvived()
-	local round = campaignRound()
-	if not round or typeof(round.endRound) ~= "function" then
+local function lure(position: Vector3, spec: { Radius: number, Seconds: number }, limit: number)
+	serviceCall("InfectedService", "lureCapped", position, spec.Radius, spec.Seconds, limit)
+end
+
+local function panic(position: Vector3, waves: number)
+	if waves > 0 then
+		serviceCall("DirectorService", "triggerPanicEvent", position, waves)
+	end
+end
+
+local function freshFinale()
+	return {
+		beacon = nil,
+		redLights = {},
+		switch = nil,
+		site = nil,
+		label = COPY.PromptMast,
+		signalTower = 0,
+		landing = nil,
+		unlockedAt = 0,
+		poweredAt = 0,
+		nextLureAt = 0,
+		saidClose = false,
+		saidLast = false,
+	}
+end
+
+-- ════════════════════════════════════════════════════════════════════════════
+--  Publishing: the attributes, the target and the arrow
+-- ════════════════════════════════════════════════════════════════════════════
+
+--[[ The tower to light next: the lowest-numbered one that is unlocked and has
+     never been lit, 0 for none. At most one ever is, since each unlocks only
+     after the one before it first lights. ]]
+local function updateTarget()
+	local ctx = context :: Ctx
+	local target = 0
+	for _, tower in ctx.towers do
+		if tower.state ~= "Locked" and not tower.everLit then
+			target = tower.index
+			break
+		end
+	end
+	ctx.target = target
+	for _, tower in ctx.towers do
+		tower.isTarget = tower.index == target
+	end
+	if target > 0 then
+		clauseTower = target
+	end
+end
+
+local function publish()
+	local ctx = context :: Ctx
+	local lit, ever = 0, 0
+	for _, tower in ctx.towers do
+		if tower.state == "Lit" then
+			lit += 1
+		end
+		if tower.everLit then
+			ever += 1
+		end
+		Towers.apply(tower)
+	end
+	setGame(GA.CampaignState, ctx.state)
+	setGame(GA.CampaignTowersLit, lit)
+	setGame(GA.CampaignTowersEver, ever)
+	setGame(GA.CampaignTowersTotal, #ctx.towers)
+	setGame(GA.CampaignTarget, ctx.target)
+end
+
+--[[ The arrow (FL_WaypointPosition and FL_WaypointLabel). Never written over
+     the extraction's EVAC, and only ever taken down when the label on it is
+     still ours: a loot room's arrow is the puzzle's to take down. ]]
+local function writeArrow(position: Vector3?, label: string?)
+	local current = Workspace:GetAttribute(GA.WaypointLabel)
+	if current == GameModeConfig.Extraction.Label then
 		return
 	end
-	local ok, err = pcall(round.endRound, round, Enums.RoundState.Victory)
-	if not ok then
-		warnOnce("endRound", "RoundService:endRound threw: " .. tostring(err))
+	if position and label then
+		Workspace:SetAttribute(GA.WaypointPosition, position)
+		Workspace:SetAttribute(GA.WaypointLabel, label)
+		arrowLabel = label
+	elseif arrowLabel ~= nil then
+		if current == arrowLabel then
+			Workspace:SetAttribute(GA.WaypointPosition, nil)
+			Workspace:SetAttribute(GA.WaypointLabel, "")
+		end
+		arrowLabel = nil
 	end
 end
 
--- Inside endRound, before RoundEnded: the frozen verdict, or nil (no Campaign).
-function CampaignService:resolve(_victory: boolean): CampaignVerdict?
+local function finaleSite(ctx: Ctx): Vector3?
+	local ok, site = pcall(Finale.getSite, ctx)
+	return if ok and typeof(site) == "Vector3" then site else nil
+end
+
+--[[ Whether the finale is a signal rather than the radio mast: no Finale
+     Beacon in the map, so the last tower sends it (F8, signalTower is its
+     index) or, with no tower either, a switch box at the spawn does (F9,
+     Finale.unlock labels it SIGNAL with no tower to name). ]]
+local function isSignal(ctx: Ctx): boolean
+	return ctx.finale.signalTower > 0 or ctx.finale.label == COPY.PromptSignal
+end
+
+--[[ Where the arrow points now: the next tower to light (tower 1 through
+     prep, the target once it is unlocked, and the one about to unlock in
+     between), then the power prompt (RADIO MAST, or LIGHT TOWER n for a
+     signal tower) through the finale, and nothing in the cutscene. ]]
+local function arrowTarget(ctx: Ctx): (string?, Vector3?, string?)
+	local state = ctx.state
+	if state == "Prep" or state == "Towers" then
+		for _, tower in ctx.towers do
+			if not tower.everLit then
+				return "tower" .. tower.index,
+					tower.site.position + Vector3.yAxis * ARROW_LIFT,
+					string.format(COPY.ArrowTower, tower.index)
+			end
+		end
+	elseif state == "Unlocked" or state == "Finale" then
+		local mast = Workspace:GetAttribute(GA.CampaignMast)
+		local position = if typeof(mast) == "Vector3" then mast else finaleSite(ctx)
+		local signal = ctx.finale.signalTower
+		local label = if signal > 0
+			then string.format(COPY.ArrowTower, signal)
+			elseif isSignal(ctx) then COPY.PromptSignal
+			else COPY.ArrowMast
+		return "mast", position, label
+	end
+	return nil, nil, nil
+end
+
+-- `force` re-asserts it even unchanged: each breather takes the arrow back.
+local function refreshArrow(force: boolean?)
+	local ctx = context :: Ctx
+	local key, position, label = arrowTarget(ctx)
+	if key == arrowKey and not force then
+		return
+	end
+	arrowKey = key
+	writeArrow(position, label)
+end
+
+--[[ The arrow put back when something took it down without putting its own
+     up: PuzzleService clears the waypoint every time a round starts (on the
+     RoundState attribute), and with deferred signals that lands after onPrep
+     has pointed it at light tower 1, so the team would walk prep and wave 1
+     with no arrow. Another system's own arrow (a loot room's) is not empty
+     and keeps the screen until the next breather takes it back (T15). ]]
+local function healArrow()
+	if arrowLabel ~= nil and (Workspace:GetAttribute(GA.WaypointLabel) or "") == "" then
+		refreshArrow(true)
+	end
+end
+
+local function clearAttributes()
+	clearGame(GA.CampaignState, "")
+	clearGame(GA.CampaignTowersLit, 0)
+	clearGame(GA.CampaignTowersEver, 0)
+	clearGame(GA.CampaignTowersTotal, 0)
+	clearGame(GA.CampaignTarget, 0)
+	clearGame(GA.CampaignPowered, false)
+	--[[ The mast's and the cutscene's own, which Finale.reset and
+	     Cutscene.reset clear first; here as the backstop, so a round that
+	     ended any way at all leaves nothing behind. CampaignWave is
+	     RoundService's and is left to it. ]]
+	clearGame(GA.CampaignMast, nil)
+	clearGame(GA.CampaignMastLabel, "")
+	clearGame(GA.CampaignCutsceneAt, 0)
+	clearGame(GA.CampaignLZ, nil)
+	clearGame(GA.CampaignLZFacing, nil)
+	clearGame(GA.CampaignHover, 0)
+	clearGame(GA.CampaignBoard, nil)
+end
+
+-- ════════════════════════════════════════════════════════════════════════════
+--  Arming and tearing down
+-- ════════════════════════════════════════════════════════════════════════════
+
+--[[ Everything a round built, taken down, and every map instance it borrowed
+     put back. Safe to call any number of times, and from Classic: it touches
+     nothing unless a Campaign prep armed the context, and the first teardown
+     disarms it, so a Classic or Versus round ending on a server that once ran
+     Campaign never reaches Finale.reset or Cutscene.reset. Nothing Campaign
+     builds exists while the context is disarmed (only onPrep arms it, before
+     building). The verdict is kept: it is read after the round, until the
+     next Campaign prep. ]]
+local function teardown()
+	local ctx = context
+	if not ctx or not ctx.active then
+		return
+	end
+	local ok, err = pcall(Cutscene.reset, ctx)
+	if not ok then
+		warnOnce("cutscenereset", "Cutscene.reset threw: " .. tostring(err))
+	end
+	ok, err = pcall(Finale.reset, ctx)
+	if not ok then
+		warnOnce("finalereset", "Finale.reset threw: " .. tostring(err))
+	end
+	for _, tower in ctx.towers do
+		pcall(Towers.destroy, tower)
+	end
+	table.clear(ctx.towers)
+	pcall(function()
+		ctx.journal:restore()
+	end)
+	ctx.trove:destroy()
+	ctx.trove = Trove.new()
+
+	writeArrow(nil, nil)
+	arrowKey = nil
+	clearAttributes()
+
+	ctx.active = false
+	ctx.state = ""
+	ctx.root = nil
+	ctx.target = 0
+	ctx.finale = freshFinale()
+	ctx.cutscene = { running = false, startedAt = 0, seats = {} }
+
+	clock = 0
+	accumulator = 0
+	clauseTower = 0
+	lastOut = 0
+	nextBrightnessAt = 0
+	endAt = 0
+end
+
+--[[ An author's Light Tower Spot markers are hidden for the round (they should
+     be invisible and non-colliding anyway; this makes sure), through the
+     journal, so a Classic round on the same map finds them as they were. ]]
+local function hideMarkers(ctx: Ctx, root: Instance)
+	for _, marker in ModelKit.findAll(root, CampaignConfig.Models.TowerSpot) do
+		for _, part in ModelKit.partsOf(marker.instance) do
+			ctx.journal:set(part, "Transparency", 1)
+			ctx.journal:set(part, "CanCollide", false)
+			ctx.journal:set(part, "CanQuery", false)
+			ctx.journal:set(part, "CanTouch", false)
+		end
+	end
+end
+
+local function buildTowers(ctx: Ctx, root: Instance)
+	local ok, input = pcall(Sites.gather, root)
+	if not ok then
+		warnOnce("gather", "Sites.gather threw, so this round has no light towers: " .. tostring(input))
+		return
+	end
+	local picked, sites = pcall(Sites.pick, input)
+	if not picked then
+		warnOnce("pick", "Sites.pick threw, so this round has no light towers: " .. tostring(sites))
+		return
+	end
+	local folder = ctx.folder:FindFirstChild("Towers") or ctx.folder
+	for _, site in sites do
+		local built, tower = pcall(Towers.build, #ctx.towers + 1, site, folder)
+		if built then
+			table.insert(ctx.towers, tower)
+		else
+			warnOnce("build", "a light tower could not be built: " .. tostring(tower))
+		end
+	end
+	if CampaignConfig.Debug.DrawSites then
+		local debug = ctx.folder:FindFirstChild("Debug") or ctx.folder
+		local drawn, parts = pcall(Sites.draw, input, sites, debug)
+		if drawn then
+			for _, part in parts do
+				ctx.trove:add(part)
+			end
+		end
+	end
+end
+
+-- ════════════════════════════════════════════════════════════════════════════
+--  The towers
+-- ════════════════════════════════════════════════════════════════════════════
+
+local function skyProgress(): number
+	local _, progress = serviceCall("AtmosphereService", "getProgress")
+	return tonumber(progress) or 0
+end
+
+local function refreshObjective()
+	roundCall("refreshObjective")
+end
+
+--[[ A tower's ring comes on. `refresh` says the objective again with the new
+     clause; wave 1's unlock passes false, because it happens inside
+     RoundService's waveChanged, just before the round says the wave's own
+     line (with this clause in it), and saying it twice plays the objective
+     sound twice. ]]
+local function unlockTower(tower: Tower, refresh: boolean)
+	Towers.unlock(tower)
+	updateTarget()
+	beat("TowerUnlocked", { index = tower.index, position = tower.site.position })
+	say(string.format(COPY.SayUnlock, tower.index))
+	refreshArrow()
+	publish()
+	if refresh then
+		refreshObjective()
+	end
+end
+
+-- Wave 1 has begun: the towers stage starts, and tower 1 with it.
+local function beginTowers(refresh: boolean)
+	local ctx = context :: Ctx
+	if ctx.state ~= "Prep" then
+		return
+	end
+	ctx.state = "Towers"
+	local first = ctx.towers[1]
+	if first then
+		unlockTower(first, refresh)
+	else
+		publish()
+		if refresh then
+			refreshObjective()
+		end
+	end
+end
+
+--[[ §16.1: every tower has been lit (or there are none and the stage got
+     there). The state flips first, so matchmaking stops admitting joiners at
+     once; then the mast goes to standby and its switch becomes the target
+     (Finale.unlock), the beat and the radio, the arrow and the line. ]]
+local function unlockFinale()
+	local ctx = context :: Ctx
+	if ctx.state ~= "Towers" then
+		return
+	end
+	ctx.state = "Unlocked"
+	publish()
+	local ok, err = pcall(Finale.unlock, ctx)
+	if not ok then
+		warnOnce("finaleunlock", "Finale.unlock threw: " .. tostring(err))
+	end
+	CampaignService.finaleUnlocked:fire()
+	beat("FinaleUnlocked", { position = finaleSite(ctx) })
+	if #ctx.towers > 0 then
+		local signal = ctx.finale.signalTower
+		say(if signal > 0 then string.format(COPY.SayAllLitSignal, signal) else COPY.SayAllLit)
+	end
+	refreshArrow()
+	refreshObjective()
+end
+
+local function everLitCount(ctx: Ctx): number
+	local count = 0
+	for _, tower in ctx.towers do
+		if tower.everLit then
+			count += 1
+		end
+	end
+	return count
+end
+
+-- The kind's display name, for "The Tank is on light tower 2!".
+local function bossName(kind: string?): string
+	local definition = if kind then InfectedConfig.get(kind) else nil
+	return if definition then definition.displayName else "big one"
+end
+
+--[[ What a tower's step said, acted on: T8 to T12. `workers` are the players
+     in its ring this tick (credited when it first lights) and `census` what
+     else is in it (the boss named in a threat). ]]
+local function onTowerEvent(tower: Tower, event: string, workers: { Player }, census: any, roster: number)
+	local ctx = context :: Ctx
+	local index, position = tower.index, tower.site.position
+	if event == "Kindled" then
+		playAt(tower, "TowerStart")
+		lure(position, TOWERS.KindleLure, CampaignConfig.perRoster(TOWERS.LureLimit, roster))
+		-- The first two towers only, so the line stays fresh.
+		if not tower.relight and index <= 2 then
+			say(COPY.SayKindle)
+		end
+		beat("TowerKindled", { index = index, position = position })
+	elseif event == "Half" then
+		lure(position, TOWERS.HalfLure, CampaignConfig.perRoster(TOWERS.LureLimit, roster))
+		panic(position, CampaignConfig.perRoster(TOWERS.HalfPanicWaves, roster))
+	elseif event == "Lit" then
+		local relit = tower.relight
+		Towers.refreshBrightness(tower, skyProgress())
+		Towers.apply(tower)
+		playAt(tower, "TowerLit")
+		if not relit then
+			--[[ Credited for the first lighting only. A relight is the same
+			     tower again, and paying for it would pay a team for letting
+			     a crowd put its own light out and standing back in it. ]]
+			for _, player in workers do
+				serviceCall("StatsService", "credit", player, "lights", 1)
+			end
+			Towers.dropCache(tower)
+			local following = ctx.towers[index + 1]
+			if following and following.state == "Locked" and following.unlockAt == 0 then
+				following.unlockAt = clock + TOWERS.UnlockDelay
+			end
+		end
+		beat(if relit then "TowerRelit" else "TowerLit", { index = index, position = position })
+		say(string.format(if relit then COPY.SayRelit else COPY.SayLit, index))
+		CampaignService.towerLit:fire(index, position)
+		updateTarget()
+		if ctx.state == "Towers" and #ctx.towers > 0 and everLitCount(ctx) == #ctx.towers then
+			unlockFinale() -- which turns the arrow to the mast itself
+		else
+			-- On to the next tower (still Locked for UnlockDelay); a relight changes nothing.
+			refreshArrow()
+		end
+	elseif event == "Threat" then
+		local name = bossName(census and census.bossKind)
+		playAt(tower, "TowerThreat")
+		beat("TowerThreat", { index = index, position = position, name = name })
+		say(string.format(COPY.SayThreat, name, index))
+	elseif event == "Blown" then
+		Towers.apply(tower)
+		Towers.sparks(tower)
+		playAt(tower, "TowerBlown")
+		beat("TowerBlown", { index = index, position = position })
+		say(string.format(COPY.SayBlown, index))
+		CampaignService.towerBlown:fire(index, position)
+	end
+end
+
+local function inRing(tower: Tower, position: Vector3): boolean
+	local offset = position - tower.site.position
+	return math.abs(offset.Y) <= TOWERS.RadiusHeight
+		and offset.X * offset.X + offset.Z * offset.Z <= TOWERS.Radius * TOWERS.Radius
+end
+
+--[[ T5: who is a worker in which ring. On their feet (Healthy or Hurt) with
+     a root inside the ring's cylinder; the downed, the hanging, the pinned,
+     the dead and the watching never count. ]]
+local function gatherWorkers(ctx: Ctx): { [any]: { Player } }
+	local found = {}
+	local survivors = Registry.find("SurvivorService")
+	if not survivors or typeof(survivors.getState) ~= "function" then
+		return found
+	end
+	for _, player in Players:GetPlayers() do
+		local ok, state = pcall(survivors.getState, survivors, player)
+		if ok and (state == Enums.SurvivorState.Healthy or state == Enums.SurvivorState.Hurt) then
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if root and root:IsA("BasePart") then
+				for _, tower in ctx.towers do
+					if tower.state ~= "Locked" and inRing(tower, root.Position) then
+						found[tower] = found[tower] or {}
+						table.insert(found[tower], player)
+						break
+					end
+				end
+			end
+		end
+	end
+	return found
+end
+
+-- T7: the horde in one ring, as Towers.step wants it.
+local function censusOf(tower: Tower, workers: { Player }): Towers.Census
+	local commons, specials, boss = 0, 0, nil
+	local infected = Registry.find("InfectedService")
+	if infected and typeof(infected.countNear) == "function" then
+		local ok, c, s, b =
+			pcall(infected.countNear, infected, tower.site.position, TOWERS.Radius, TOWERS.RadiusHeight)
+		if ok then
+			commons, specials, boss =
+				tonumber(c) or 0, tonumber(s) or 0, if typeof(b) == "string" then b else nil
+		end
+	end
+	return {
+		workers = #workers,
+		hostiles = Towers.hostiles(commons, specials, boss),
+		commons = commons,
+		bossKind = boss,
+	}
+end
+
+local function stepTowers(ctx: Ctx, dt: number)
+	-- The next tower's unlock, UnlockDelay after the one before first lit.
+	for _, tower in ctx.towers do
+		if tower.state == "Locked" and tower.unlockAt > 0 and clock >= tower.unlockAt then
+			tower.unlockAt = 0
+			unlockTower(tower, true)
+		end
+	end
+
+	-- F9: no tower could be placed, so the finale unlocks on the stage instead.
+	if ctx.state == "Towers" and #ctx.towers == 0 then
+		local stage = tonumber(roundCall("getWaveIndex")) or 0
+		if stage >= FINALE.UnlockFallbackStage then
+			unlockFinale()
+		end
+	end
+
+	local roster = rosterCount()
+	local workers = gatherWorkers(ctx)
+	local none = {}
+	for _, tower in ctx.towers do
+		local state = tower.state
+		if state ~= "Locked" then
+			local inside = workers[tower] or none
+			local census = if state == "Blown"
+				then { workers = 0, hostiles = 0, commons = 0, bossKind = nil }
+				else censusOf(tower, inside)
+			local event = Towers.step(tower, census, roster, dt)
+			if event then
+				onTowerEvent(tower, event, inside, census, roster)
+			end
+		end
+	end
+
+	-- T13: the dark spreads, or recedes, at the round's one budget seam.
+	local out = Towers.outCount(ctx.towers)
+	if out ~= lastOut then
+		lastOut = out
+		roundCall("refreshBudget")
+	end
+
+	if clock >= nextBrightnessAt then
+		nextBrightnessAt = clock + TOWERS.BrightnessRefresh
+		local progress = skyProgress()
+		for _, tower in ctx.towers do
+			Towers.refreshBrightness(tower, progress)
+		end
+	end
+end
+
+-- ════════════════════════════════════════════════════════════════════════════
+--  The cutscene and the end
+-- ════════════════════════════════════════════════════════════════════════════
+
+local function endRound()
+	endAt = 0
+	local round = campaignRound()
+	if round and typeof(round.endRound) == "function" then
+		local ok, err = pcall(round.endRound, round, Enums.RoundState.Victory)
+		if not ok then
+			warnOnce("endRound", "RoundService:endRound threw: " .. tostring(err))
+		end
+	end
+end
+
+local function stepCutscene(ctx: Ctx)
+	local now = serverNow()
+	if endAt > 0 then
+		if now >= endAt then
+			endRound()
+		end
+		return
+	end
+	if not ctx.cutscene.running then
+		return
+	end
+	local ok, done = pcall(Cutscene.step, ctx, now)
+	if ok and done == true then
+		endRound()
+	elseif not ok then
+		--[[ A broken step must not hold the round to the watchdog: it ends on
+		     the cutscene's own clock instead, from the start it published. ]]
+		warnOnce("cutscenestep", "Cutscene.step threw: " .. tostring(done))
+		local startedAt = tonumber(ctx.cutscene.startedAt) or 0
+		if startedAt > 0 and now >= startedAt + CUTSCENE.Duration + CUTSCENE.ServerGrace then
+			endRound()
+		end
+	end
+end
+
+local function step(dt: number)
+	local ctx = context :: Ctx
+	clock += dt
+	local state = ctx.state
+	if state == "Prep" then
+		-- The waves began without waveChanged reaching this (it is the backstop).
+		local phase = roundCall("getPhase")
+		if phase == "Active" or phase == "Breather" then
+			beginTowers(true)
+		end
+		healArrow()
+		return
+	end
+	if state == "Cutscene" then
+		stepCutscene(ctx)
+		return
+	end
+	if state ~= "Towers" and state ~= "Unlocked" and state ~= "Finale" then
+		return
+	end
+	stepTowers(ctx, dt)
+	if ctx.state == "Finale" then
+		local ok, err = pcall(Finale.step, ctx, dt)
+		if not ok then
+			warnOnce("finalestep", "Finale.step threw: " .. tostring(err))
+		end
+	end
+	publish()
+	healArrow()
+end
+
+-- Who got out: every player given a seat who is still here, in seat order.
+local function escapedNames(ctx: Ctx): { string }
+	local seated = {}
+	for _, player in Players:GetPlayers() do
+		local seat = tonumber(ctx.cutscene.seats[player])
+			or tonumber(player:GetAttribute(Attributes.Player.CampaignSeat))
+			or 0
+		if seat > 0 then
+			table.insert(seated, { name = player.Name, seat = seat })
+		end
+	end
+	local names = {}
+	if #seated > 0 then
+		table.sort(seated, function(a, b)
+			return a.seat < b.seat
+		end)
+		for _, row in seated do
+			table.insert(names, row.name)
+		end
+		return names
+	end
+	--[[ No cutscene ran (Cutscene.Enabled off, or it could not start): the
+	     team that would have boarded, everybody still in the round who is not
+	     sitting in the menu. ]]
+	local survivors = Registry.find("SurvivorService")
+	if not survivors or typeof(survivors.getState) ~= "function" then
+		return names
+	end
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute(Attributes.Player.LeftMatch) ~= true then
+			local ok, state = pcall(survivors.getState, survivors, player)
+			if ok and state ~= Enums.SurvivorState.Spectating then
+				table.insert(names, player.Name)
+			end
+		end
+	end
+	return names
+end
+
+-- ════════════════════════════════════════════════════════════════════════════
+--  Read by RoundService (Campaign only)
+-- ════════════════════════════════════════════════════════════════════════════
+
+--[[ RoundService's prep, in Wally's slot (after him, before the restock, so
+     a tower on an item pad reserves it first). Builds the round from
+     nothing: the towers' sites and the towers, all Locked; the mast; the
+     helicopter. Never yields. ]]
+function CampaignService:onPrep()
+	if not campaignRound() then
+		return
+	end
+	local ctx = self:getContext()
+	teardown()
+	ctx.verdict = nil
+	ctx.active = true
+	ctx.state = "Prep"
+	ctx.folder = ModelKit.worldFolder()
+	local maps = Registry.find("MapService")
+	local ok, root = false, nil
+	if maps and typeof(maps.getCurrentRoot) == "function" then
+		ok, root = pcall(maps.getCurrentRoot, maps)
+	end
+	ctx.root = if ok and typeof(root) == "Instance" then root else nil
+
+	if ctx.root then
+		hideMarkers(ctx, ctx.root)
+		buildTowers(ctx, ctx.root)
+	else
+		warnOnce("nomap", "no map is loaded at prep, so this Campaign round has no light towers")
+	end
+	updateTarget()
+
+	local armed, err = pcall(Finale.arm, ctx)
+	if not armed then
+		warnOnce("finalearm", "Finale.arm threw: " .. tostring(err))
+	end
+	local prepared, why = pcall(Cutscene.prepare, ctx)
+	if not prepared then
+		warnOnce("cutsceneprepare", "Cutscene.prepare threw: " .. tostring(why))
+	end
+
+	setGame(GA.CampaignPowered, false)
+	publish()
+	refreshArrow()
+	if #ctx.towers == 0 then
+		say(string.format(COPY.SayNoSites, FINALE.UnlockFallbackStage))
+	end
+end
+
+--[[ The objective line's clause, lowercase, for RoundService to put in the
+     moment ("Gear up — light tower 1 is up the road", "Light tower 2 · wave
+     5"). Nil: the round's own fallback line. ]]
+function CampaignService:getClause(): string?
+	if not live() then
+		return nil
+	end
+	local ctx = context :: Ctx
+	local state = ctx.state
+	local signal = ctx.finale.signalTower
+	if state == "Prep" then
+		return if #ctx.towers > 0 then COPY.ClausePrep else nil
+	elseif state == "Towers" then
+		return if clauseTower > 0 then string.format(COPY.ClauseTower, clauseTower) else nil
+	elseif state == "Unlocked" then
+		if signal > 0 then
+			return string.format(COPY.ClauseSignal, signal)
+		end
+		-- F9 with no mast either: a signal with no tower to name ("send the signal").
+		return if isSignal(ctx) then string.lower(COPY.HudSignal) else COPY.ClauseMast
+	elseif state == "Finale" then
+		if signal > 0 then
+			return string.format(COPY.ClauseFinaleSignal, signal)
+		end
+		-- F9's signal has no place to name, so the round's own "Hold on · finale k/3".
+		return if isSignal(ctx) then nil else COPY.ClauseFinaleMast
+	elseif state == "Cutscene" then
+		return COPY.ClauseCutscene
+	end
 	return nil
 end
 
-function CampaignService:isCutscene(): boolean
-	return false
+-- R7: where a survivor comes back — beside the lit tower nearest the team. Nil: the map's spawn.
+function CampaignService:getRespawnCFrame(slot: number): CFrame?
+	if not live() then
+		return nil
+	end
+	local ctx = context :: Ctx
+	local centre, count = Vector3.zero, 0
+	local _, characters = serviceCall("SurvivorService", "getSurvivorCharacters")
+	if typeof(characters) == "table" then
+		for _, character in characters do
+			local root = character:FindFirstChild("HumanoidRootPart")
+			if root and root:IsA("BasePart") then
+				centre += root.Position
+				count += 1
+			end
+		end
+	end
+	local lit = {}
+	for _, tower in ctx.towers do
+		if tower.state == "Lit" then
+			-- With nobody standing, the furthest-along lit tower first.
+			local distance = if count > 0
+				then (tower.site.position - centre / count).Magnitude
+				else -tower.index
+			table.insert(lit, { tower = tower, distance = distance })
+		end
+	end
+	table.sort(lit, function(a, b)
+		return a.distance < b.distance
+	end)
+	--[[ The nearest lit tower whose ring has a spot to stand on (Towers.ringPoint
+	     refuses one with no floor, or a wall between it and the tower), then the
+	     next nearest: the map's spawn only when no lit tower has one. ]]
+	for _, entry in lit do
+		local ok, frame = pcall(Towers.ringPoint, entry.tower, slot)
+		if ok and typeof(frame) == "CFrame" then
+			return frame
+		end
+	end
+	return nil
 end
 
--- ── read by other systems (all neutral outside Campaign) ────────────────────
+--[[ T13: population and spawn-rate multipliers for the dark spreading, one
+     notch for every tower that has been lit and is out now. (1, 1) outside
+     Campaign. ]]
+function CampaignService:getPressureScale(): (number, number)
+	if not live() then
+		return 1, 1
+	end
+	return Towers.pressure(Towers.outCount((context :: Ctx).towers))
+end
+
+--[[ The last finale wave ended with the team alive (RoundService has already
+     stopped the horde and is holding the round). The escape: Campaign/Cutscene
+     starts it and says when it is over, and this ends the round then; with no
+     cutscene to play it ends the round END_WITHOUT_CUTSCENE later. Only in
+     Campaign. ]]
+function CampaignService:onFinaleSurvived()
+	local round = campaignRound()
+	if not round then
+		return
+	end
+	local ctx = self:getContext()
+	if not ctx.active then
+		-- Nothing was armed (a round this never prepped): win it now, as the stub did.
+		endRound()
+		return
+	end
+	ctx.state = "Cutscene"
+	endAt = 0
+	publish()
+	writeArrow(nil, nil)
+	arrowKey = nil
+	refreshObjective()
+
+	local okLanding, landing = pcall(Finale.getLanding, ctx)
+	local started = false
+	if okLanding and typeof(landing) == "table" then
+		ctx.finale.landing = landing
+		local ok, result = pcall(Cutscene.start, ctx, landing)
+		if not ok then
+			warnOnce("cutscenestart", "Cutscene.start threw: " .. tostring(result))
+		end
+		started = ok and result == true
+	end
+	if started then
+		ctx.cutscene.running = true
+	else
+		endAt = serverNow() + END_WITHOUT_CUTSCENE
+	end
+end
+
+--[[ Inside endRound, before RoundEnded: the verdict, frozen and kept until
+     the next prep. `escaped` (Victory only) holds player.Name, never the
+     display name: the poster matches it the way it matches `extracted`. ]]
+function CampaignService:resolve(victory: boolean): CampaignVerdict?
+	if not live() then
+		return nil
+	end
+	local ctx = context :: Ctx
+	local powered = ctx.finale.poweredAt > 0 or ctx.state == "Finale" or ctx.state == "Cutscene"
+	local finaleWave = 0
+	if powered then
+		local stage = tonumber(roundCall("getWaveIndex")) or 0
+		for order, row in CampaignConfig.FinaleWaves do
+			if row.index == stage then
+				finaleWave = order
+			end
+		end
+	end
+	ctx.verdict = {
+		towersLit = everLitCount(ctx),
+		towersTotal = #ctx.towers,
+		powered = powered,
+		finaleWave = finaleWave,
+		wave = tonumber(roundCall("getCampaignWave")) or 0,
+		escaped = if victory then escapedNames(ctx) else {},
+	}
+	ctx.state = "Ended"
+	ctx.cutscene.running = false
+	endAt = 0
+	setGame(GA.CampaignState, ctx.state)
+	return ctx.verdict
+end
+
+--[[ From the hold for the cutscene until endRound, and never outside a
+     Campaign round: Campaign's state, or RoundService's own stamp for the
+     instant between its hold and onFinaleSurvived. Never the client's
+     cutscene, nor the preview's. ]]
+function CampaignService:isCutscene(): boolean
+	if not live() then
+		return false
+	end
+	if (context :: Ctx).state == "Cutscene" then
+		return true
+	end
+	return roundCall("isCampaignCutscene") == true
+end
+
+-- ════════════════════════════════════════════════════════════════════════════
+--  Read by other systems (all neutral outside Campaign)
+-- ════════════════════════════════════════════════════════════════════════════
 
 function CampaignService:isActive(): boolean
-	return false
+	return live()
 end
 
 -- "" (no Campaign) | Prep | Towers | Unlocked | Finale | Cutscene | Ended
 function CampaignService:getState(): string
-	return ""
+	return if live() then (context :: Ctx).state else ""
 end
 
--- AtmosphereService: the round's elapsed seconds as the sky should read them.
-function CampaignService:getSkyElapsed(elapsed: number, _total: number): number
-	return elapsed
+--[[ AtmosphereService: the round's elapsed seconds as the sky should read
+     them. A notch darker (DarkSky of the round) for every tower out, up to
+     DarkSkyCap, and never short of SkyFloor of the night once the mast is
+     powered. ]]
+function CampaignService:getSkyElapsed(elapsed: number, total: number): number
+	if not live() or typeof(elapsed) ~= "number" or typeof(total) ~= "number" then
+		return elapsed
+	end
+	local ctx = context :: Ctx
+	local adjusted = elapsed + Towers.skyShift(Towers.outCount(ctx.towers)) * total
+	if ctx.state == "Finale" or ctx.state == "Cutscene" then
+		adjusted = math.max(adjusted, FINALE.SkyFloor * total)
+	end
+	return adjusted
 end
 
--- RandomEventDirector: whether an event of this intensity may not start now.
-function CampaignService:refusesEvent(_intensity: number): boolean
+--[[ E1, RandomEventDirector: whether an event of this intensity may not start
+     now. None from the finale on, and no heavy one while a tower is being lit:
+     the tower lighting for the first time, from its first progress until it
+     is lit, or any tower with a crew working it (a relight). ]]
+function CampaignService:refusesEvent(intensity: number): boolean
+	if not live() then
+		return false
+	end
+	local ctx = context :: Ctx
+	local state = ctx.state
+	if state == "Finale" or state == "Cutscene" or state == "Ended" then
+		return true
+	end
+	if (tonumber(intensity) or 0) >= EventConfig.HeavyIntensity then
+		--[[ Progress never decays, so a relight left half-done stays Kindling
+		     for the rest of the round: it counts only while somebody works it.
+		     The target (a first lighting the team has to finish to go on)
+		     counts until it is lit, crew or not, as E1 has it. ]]
+		for _, tower in ctx.towers do
+			if tower.state == "Kindling" and ((tower.workers or 0) > 0 or tower.isTarget) then
+				return true
+			end
+		end
+	end
 	return false
 end
 
--- SleeperService: the lit towers, where no nest is laid.
+-- SleeperService: the lit towers' ring centres, where no nest is laid.
 function CampaignService:getLitPositions(): { Vector3 }
-	return {}
+	local positions = {}
+	if not live() then
+		return positions
+	end
+	for _, tower in (context :: Ctx).towers do
+		if tower.state == "Lit" then
+			table.insert(positions, tower.site.position)
+		end
+	end
+	return positions
 end
 
--- SurvivorService._classify: whether holding interact on this is POWER ON.
-function CampaignService:canPowerOn(_target: Instance): boolean
-	return false
+--[[ SurvivorService._classify: whether holding interact on this is POWER ON.
+     Only while the finale is unlocked and not yet powered, only on the
+     current power target (Finale.canPowerOn), and only in a running round. ]]
+function CampaignService:canPowerOn(target: Instance): boolean
+	if not live() or (context :: Ctx).state ~= "Unlocked" or typeof(target) ~= "Instance" then
+		return false
+	end
+	if roundCall("isRunning") ~= true then
+		return false
+	end
+	local ok, can = pcall(Finale.canPowerOn, context, target)
+	return ok and can == true
 end
 
 -- SurvivorService._classify: how long the POWER ON hold takes for this team.
 function CampaignService:getPowerSeconds(): number
-	local roster = 1
-	local survivors = Registry.find("SurvivorService")
-	if survivors and typeof(survivors.getRosterCount) == "function" then
-		local ok, count = pcall(survivors.getRosterCount, survivors)
-		if ok and typeof(count) == "number" then
-			roster = count
-		end
-	end
-	return CampaignConfig.perRoster(CampaignConfig.Finale.PowerOnSeconds, roster)
+	return CampaignConfig.perRoster(FINALE.PowerOnSeconds, rosterCount())
 end
 
---[[ SurvivorService._completeInteraction: the hold finished. Checked again
-     first, because only the first finished hold may power the mast; the
-     stub's canPowerOn refuses everything, so nothing below it runs. ]]
+--[[ §16.2, SurvivorService._completeInteraction: the hold finished. Checked
+     again first, and the state flips before anything is granted, so a second
+     hold finishing on the same frame finds the mast already powered. Then the
+     mast (Finale.powerOn), any running event stopped, the finale's three
+     waves handed to the round, and the word put out. ]]
 function CampaignService:onPowerOn(player: Player, target: Instance)
 	if not self:canPowerOn(target) then
 		return
 	end
-	beat("PowerOn", { name = player.DisplayName })
+	local ctx = context :: Ctx
+	ctx.state = "Finale"
+	setGame(GA.CampaignState, ctx.state)
+
+	-- ctx.finale's stamps (poweredAt, unlockedAt) are Finale's to write.
+	local ok, err = pcall(Finale.powerOn, ctx, player)
+	if not ok then
+		warnOnce("poweron", "Finale.powerOn threw: " .. tostring(err))
+	end
+	serviceCall("RandomEventDirector", "reset")
+	if roundCall("beginCampaignFinale") ~= true then
+		warnOnce("finale", "RoundService:beginCampaignFinale refused; the finale's waves did not start")
+	end
+
+	setGame(GA.CampaignPowered, true)
+	beat("PowerOn", { name = if typeof(player) == "Instance" then player.DisplayName else "" })
+	say(if isSignal(ctx) then COPY.SaySignalOn else COPY.SayPowerOn)
+	CampaignService.powered:fire(player)
+	refreshObjective()
+	refreshArrow()
+	publish()
 end
 
 -- For payouts (a later lane): the verdict resolve() froze, until the next prep.
 function CampaignService:getVerdict(): CampaignVerdict?
-	return nil
+	if not campaignRound() or not context then
+		return nil
+	end
+	return context.verdict
 end
 
 -- For XP (a later lane): whether this player boarded the helicopter.
-function CampaignService:hasEscaped(_player: Player): boolean
-	return false
+function CampaignService:hasEscaped(player: Player): boolean
+	local verdict = self:getVerdict()
+	if not verdict or typeof(player) ~= "Instance" then
+		return false
+	end
+	return table.find(verdict.escaped, player.Name) ~= nil
 end
 
 --[[ The round's shared state, for the Campaign/* submodules and tests only.
-     Nothing has been armed in the stub, so it is the empty round: no map, no
-     towers, no mast. Asking for it makes Workspace.FL_Campaign, which nothing
-     in Classic or Versus ever does. ]]
+     Asking for it makes Workspace.FL_Campaign, which nothing in Classic or
+     Versus ever does: only a Campaign prep asks. ]]
 function CampaignService:getContext(): Ctx
 	if not context then
 		context = {
@@ -211,20 +1237,7 @@ function CampaignService:getContext(): Ctx
 			target = 0,
 			journal = ModelKit.Journal.new(),
 			trove = Trove.new(),
-			finale = {
-				beacon = nil,
-				redLights = {},
-				switch = nil,
-				site = nil,
-				label = CampaignConfig.Copy.PromptMast,
-				signalTower = 0,
-				landing = nil,
-				unlockedAt = 0,
-				poweredAt = 0,
-				nextLureAt = 0,
-				saidClose = false,
-				saidLast = false,
-			},
+			finale = freshFinale(),
 			cutscene = { running = false, startedAt = 0, seats = {} },
 			verdict = nil,
 		}
@@ -234,10 +1247,72 @@ end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
--- The stub listens to nothing and builds nothing.
 function CampaignService:init() end
 
-function CampaignService:start() end
+function CampaignService:start()
+	local round = Registry.find("RoundService")
+	if round then
+		--[[ After resolve (endRound calls it first), whichever way the round
+		     ended: everything down, the verdict kept. ]]
+		if round.roundEnded then
+			round.roundEnded:connect(function()
+				teardown()
+			end)
+		end
+		--[[ Wave 1 unlocks tower 1. Inside RoundService's _enterWave, which
+		     says the wave's line right after this returns, with the new clause
+		     already in it. Nothing here may hand the round a new schedule. ]]
+		if round.waveChanged then
+			round.waveChanged:connect(function(index)
+				if live() and (context :: Ctx).state == "Prep" and (tonumber(index) or 0) >= 1 then
+					beginTowers(false)
+				end
+			end)
+		end
+		-- Each breather takes the arrow back from a loot room's (T15).
+		if round.phaseChanged then
+			round.phaseChanged:connect(function(isBreather)
+				if isBreather and live() then
+					refreshArrow(true)
+				end
+			end)
+		end
+	end
+
+	-- Everyone left (no endRound), or the round is over: down with it all.
+	Workspace:GetAttributeChangedSignal(GA.RoundState):Connect(function()
+		if Workspace:GetAttribute(GA.RoundState) == Enums.RoundState.Lobby then
+			teardown()
+		end
+	end)
+	local maps = Registry.find("MapService")
+	if maps and maps.mapChanged then
+		maps.mapChanged:connect(function()
+			teardown()
+		end)
+	end
+
+	RunService.Heartbeat:Connect(function(dt)
+		if not context or not context.active then
+			accumulator = 0
+			return
+		end
+		accumulator += dt
+		if accumulator < TOWERS.Tick then
+			return
+		end
+		local elapsed = math.min(accumulator, MAX_STEP)
+		accumulator = 0
+		-- A solo pause stops every tower clock with the round's.
+		if Workspace:GetAttribute(GA.Paused) == true or not campaignRound() then
+			return
+		end
+		local ok, err = pcall(step, elapsed)
+		if not ok then
+			warnOnce("tick", "the Campaign tick threw: " .. tostring(err))
+		end
+	end)
+end
 
 Registry.register("CampaignService", CampaignService)
 
