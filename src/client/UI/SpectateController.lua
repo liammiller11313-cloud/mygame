@@ -257,8 +257,12 @@ local function redraw()
 		nameLabel.Text = text
 	end
 	--[[ The promise, and it is the load-bearing half. Somebody who has just been
-	     told they are not playing needs to know they will be, and when. ]]
-	local hint = if state.late and state.dropIn
+	     told they are not playing needs to know they will be, and when. A
+	     Campaign drop-in's breather is only promised until the finale starts:
+	     its waves run back to back, with no breather left to join at, so from
+	     POWER ON they are in the next round like anybody else. ]]
+	local joinsAtBreather = state.dropIn and Attributes.get(Workspace, GA.CampaignPowered, false) ~= true
+	local hint = if state.late and joinsAtBreather
 		then CampaignConfig.Copy.DropInHint
 		elseif state.late then "YOU ARE IN THE NEXT ROUND"
 		elseif target then hintText()
@@ -581,8 +585,9 @@ function SpectateController:start()
 			redraw()
 		end
 	end)
-	-- Campaign's count moves on past the stage's 14, so it is heard too.
-	for _, key in { GA.WaveIndex, GA.CampaignWave } do
+	-- Campaign's count moves on past the stage's 14, so it is heard too, and
+	-- the finale starting takes back the promise of a breather.
+	for _, key in { GA.WaveIndex, GA.CampaignWave, GA.CampaignPowered } do
 		trove:connect(Workspace:GetAttributeChangedSignal(key), function()
 			if state.late and state.watching then
 				redraw()

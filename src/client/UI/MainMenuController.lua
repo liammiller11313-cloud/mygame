@@ -2555,11 +2555,19 @@ local function layoutColumns(referenceHeight: number)
 	local stack = count * height + (count - 1) * MENU.ENTRY_GAP
 	--[[ An entry too short for its pitch line drops it and takes the phone's
 	     smaller title, phone or not. Off a phone only a third entry gets that
-	     short: in a small window (620 to 712 reference pixels) three come out
-	     under 73, and the line, which ends 93 below an entry's top, would print
-	     over the entry beneath. Two entries are 79 or taller at every height
-	     that is not compact, so for them this is exactly `compact`. ]]
-	local tight = compact or height + MENU.ENTRY_GAP < LAYOUT.PanelPadding + TEXT.Display + 8 + TEXT.Body + 4
+	     short: in a small window (620 to 726 reference pixels) three come out
+	     under 77. The line ends 93 below an entry's top, so under 73 it would
+	     print over the entry beneath; and the bottom entry, with the stack
+	     filling the band, ends ElementGap above navTop. navTop is two
+	     PanelPaddings above the nav row and the row's rule hangs one above it
+	     (buildNav), so the rule is PanelPadding under navTop, and under 77 the
+	     bottom entry's line would run into it. Two entries are 79 or taller at
+	     every height that is not compact, so for them this is exactly
+	     `compact`. ]]
+	local tight = compact
+		or height + MENU.ENTRY_GAP < LAYOUT.PanelPadding + TEXT.Display + 8 + TEXT.Body + 4
+		or height + LAYOUT.ElementGap + LAYOUT.PanelPadding
+			< LAYOUT.PanelPadding + TEXT.Display + 8 + TEXT.Body + 4
 	--[[ And entries that cannot stack at a thumb's height lay out side by side
 	     instead: Campaign's third entry on a phone, where the band holds two
 	     (2 x 48 + 20 = 116 of 116.6 at 480 reference pixels) and three need

@@ -17,8 +17,8 @@ they were, and this holds the lines that make it so.
      A. two entries (the menu without Campaign) lay out exactly as the base
         formula did, at every reference height from 300 to 1600;
      B. three entries never run past the nav row, overlap, print a pitch line
-        over the next entry, meet the lobby panel, or meet the briefing column
-        while it shows, at 4:3 to 21:9;
+        over the next entry or into the nav row's rule, meet the lobby panel,
+        or meet the briefing column while it shows, at 4:3 to 21:9;
      C. three entries are thumb-sized: 42 real pixels on the short side at
         640x360, and never shorter than MENU.ENTRY_TAP_MIN where they stack,
         which is itself 42 real pixels or more at UITheme.Scale.Min.
@@ -282,6 +282,13 @@ def menu_checks():
                 faults = []
                 if e["y"] + e["h"] > g["nav_top"] + 1e-6:
                     faults.append(f"entry {i + 1} runs past the nav row")
+                # A pitch line overhangs a short entry; it must stop above the nav
+                # row's rule, which hangs PanelPadding above the nav row's top.
+                if not g["row"] and e["line"]:
+                    line_end = (line_bottom if e["title"] == TEXT["Display"]
+                                else LAYOUT["PanelPadding"] + e["title"] + 8 + TEXT["Body"] + 4)
+                    if e["y"] + line_end > g["nav_top"] + LAYOUT["PanelPadding"] + 1e-6:
+                        faults.append(f"entry {i + 1}'s pitch line runs into the nav row's rule")
                 if not g["row"] and i + 1 < len(entries):
                     if e["line"]:
                         content = (line_bottom if e["title"] == TEXT["Display"]
@@ -333,6 +340,11 @@ GUARDS = (
      "never carry"),
     (MAIN_MENU, "local row = count > 2 and tight and",
      "the mode row is no longer for three entries only: the menu without Campaign would change"),
+    # Where the model (B) puts the nav row's rule: PanelPadding above the row, nav_top + PanelPadding.
+    (MAIN_MENU, 'local rule = Widgets.rule(row, "Rule", COLOR.Border) '
+     "rule.Position = UDim2.fromOffset(0, -LAYOUT.PanelPadding)",
+     "the nav row's rule no longer hangs PanelPadding above the row, which is where the mode-entry model "
+     "checks that no pitch line runs into it: move the model's rule with it"),
     (PLAY, "if CampaignConfig.Enabled then table.insert(ids, MODES.Campaign) end",
      "the play panel's Campaign button is no longer behind CampaignConfig.Enabled"),
     # Matchmaking: refused while off, Campaign's own rules only for Campaign.
@@ -364,6 +376,18 @@ GUARDS = (
     (MATCHMAKING, "dropIn = if roundMode() == MODES.Campaign and CampaignConfig.Join.DropInAtBreather and "
      "admittedMidRound[player] == true then true else nil",
      "RoundInProgress.dropIn is no longer Campaign's alone"),
+    (MATCHMAKING, "if movingAdmitted[player] == nil then movingAdmitted[player] = admittedMidRound[player] == "
+     "true end admittedMidRound[player] = nil local ok, err = pcall(function() "
+     "TeleportService:TeleportAsync(game.PlaceId, {player}) end) if ok then return end restoreAdmission(player)",
+     "FIND ANOTHER SERVER no longer withdraws a mid-round admission before its teleport (a breather during it "
+     "would drop the player in just before they vanish), or no longer hands it back when TeleportAsync throws"),
+    (MATCHMAKING, "if movingAdmitted[player] ~= nil then restoreAdmission(player) "
+     "Remotes.Event.TeleportFailed:FireClient(player, {",
+     "a FIND ANOTHER SERVER move that fails after TeleportAsync took it (TeleportInitFailed) no longer hands "
+     "the admission back and tells the late card, which would go on promising a breather it cannot keep"),
+    (MATCHMAKING, "table.clear(admittedMidRound) table.clear(movingAdmitted)",
+     "a round starting no longer forgets FIND ANOTHER SERVER's withdrawn admissions, so a late failure could "
+     "hand one into the next round"),
     (MATCHMAKING, "function MatchmakingService:isAdmitted(player: Player): boolean return "
      "admittedMidRound[player] == true end",
      "isAdmitted no longer reads the admissions alone"),
@@ -380,9 +404,16 @@ GUARDS = (
      "leaveButton.Visible = false end end setWatching(false) return end",
      "the spectate card no longer drops the late card when the player has a body again (a Campaign drop-in "
      "who dies later would be offered FIND ANOTHER SERVER)"),
-    (SPECTATE, "local hint = if state.late and state.dropIn then CampaignConfig.Copy.DropInHint elseif "
+    (SPECTATE, "local joinsAtBreather = state.dropIn and Attributes.get(Workspace, GA.CampaignPowered, false) "
+     "~= true local hint = if state.late and joinsAtBreather then CampaignConfig.Copy.DropInHint elseif "
      'state.late then "YOU ARE IN THE NEXT ROUND" elseif target then hintText() else ""',
-     "the late card's promise is no longer Classic's unless the server said dropIn"),
+     "the late card's promise is no longer Classic's unless the server said dropIn, or it still promises a "
+     "breather once the finale (which has none) has started"),
+    (SPECTATE, "for _, key in { GA.WaveIndex, GA.CampaignWave, GA.CampaignPowered } do "
+     "trove:connect(Workspace:GetAttributeChangedSignal(key), function() if state.late and state.watching then "
+     "redraw() end end) end",
+     "the late card no longer redraws when the finale starts: POWER ON publishes FL_CampaignPowered after "
+     "beginCampaignFinale's wave, so the card would go on promising a breather until the next wave"),
     (SPECTATE, "state.dropIn = payload.dropIn == true",
      "the spectate card no longer reads RoundInProgress.dropIn strictly"),
     (SPECTATE, 'local live = if Attributes.get(Workspace, GA.Mode, "") == CampaignConfig.Mode then '

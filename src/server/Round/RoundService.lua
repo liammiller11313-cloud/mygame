@@ -2315,6 +2315,14 @@ function RoundService:start()
 		     denominator drops with them, but only if it is recounted. ]]
 		player:SetAttribute(Attributes.Player.Ready, false)
 
+		--[[ What the body has spent this round, read before leaveRound takes
+		     it: health under what it was spawned with, a fall, a death. The
+		     prep is not always free of it: a molotov or a pipe bomb hurts its
+		     own thrower, and the void kills (see the Campaign mark below). ]]
+		local spent = (player:GetAttribute(Attributes.Player.Health) or 0) < GameConfig.Survivor.StartHealth
+			or (player:GetAttribute(Attributes.Player.IncapCount) or 0) > 0
+			or (player:GetAttribute(Attributes.Player.Deaths) or 0) > 0
+
 		--[[
 			And out of the survivor roster, in EVERY state.
 
@@ -2349,8 +2357,19 @@ function RoundService:start()
 		     back and still drop in. Not after the Versus call below: VersusService
 		     keeps its roster when a match ends (sides kept for the next one) and
 		     gives a slot to everybody who joins after it, so on a server that
-		     has hosted Versus its leaveMatch says true for a bodiless watcher. ]]
-		if left and mode == CAMPAIGN and self:isRunning() then
+		     has hosted Versus its leaveMatch says true for a bodiless watcher.
+		     And only once the first wave is under way, or in the prep for a
+		     body that has already spent something there: otherwise nothing can
+		     be had back before wave 1, and somebody who leaves in the prep (or
+		     while the round is still spawning, when every body is about to be
+		     made new anyway) and comes back joins at the first breather rather
+		     than missing the whole run. ]]
+		if
+			left
+			and mode == CAMPAIGN
+			and self:isRunning()
+			and (phase == PHASE.Active or phase == PHASE.Breather or (phase == PHASE.Prep and spent))
+		then
 			campaignLeavers[player] = true
 		end
 

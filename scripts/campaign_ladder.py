@@ -1048,10 +1048,18 @@ ROUND_GUARDS = (
         "getCampaignWave no longer answers 0 outside Campaign",
     ),
     (
-        "left = survivors:leaveRound(player) == true end if left and mode == CAMPAIGN and self:isRunning() then "
+        "local spent = (player:GetAttribute(Attributes.Player.Health) or 0) < GameConfig.Survivor.StartHealth or "
+        "(player:GetAttribute(Attributes.Player.IncapCount) or 0) > 0 or "
+        "(player:GetAttribute(Attributes.Player.Deaths) or 0) > 0 local left = false "
+        'local survivors = Registry.find("SurvivorService") if survivors and typeof(survivors.leaveRound) == '
+        '"function" then '
+        "left = survivors:leaveRound(player) == true end if left and mode == CAMPAIGN and self:isRunning() and "
+        "(phase == PHASE.Active or phase == PHASE.Breather or (phase == PHASE.Prep and spent)) then "
         'campaignLeavers[player] = true end local versus = Registry.find("VersusService")',
-        "the LeaveMatch handler no longer remembers a Campaign leaver (only in a running Campaign round, and "
-        "only when SurvivorService took a body or a corpse, asked before VersusService's leaveMatch, which says "
+        "the LeaveMatch handler no longer remembers a Campaign leaver (only in a running Campaign round once its "
+        "first wave is under way, or in its prep for a body already hurt, downed or dead there, read before "
+        "leaveRound, and only when SurvivorService took a body or a corpse, asked before "
+        "VersusService's leaveMatch, which says "
         "true for any watcher holding a Versus slot), so a trip to the menu could buy a fresh body at a "
         "breather, or a watcher who never had one could lose the drop-in on a server that has hosted Versus",
     ),

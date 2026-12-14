@@ -129,6 +129,13 @@ local teleporting: { [Player]: boolean } = {}
      (isAdmitted): RoundService drops them in at the next breather. Weak-keyed,
      and cleared on PlayerRemoving as well. ]]
 local admittedMidRound: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+--[[ Whom FIND ANOTHER SERVER is moving, and whether admit() had let each into
+     the running round. The admission is withdrawn while the move is in flight,
+     so a breather cannot drop them in on their way out (a body, "I'm here!",
+     then gone), and handed back if the move fails, whether TeleportAsync
+     throws or TeleportInitFailed reports it later. Cleared with the
+     admissions as each round starts, so it never reaches another round. ]]
+local movingAdmitted: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 -- ── cross-server state ──────────────────────────────────────────────────────
 local sortedMap: any = nil
@@ -714,6 +721,16 @@ end
 --  Putting a player into a round
 -- ════════════════════════════════════════════════════════════════════════════
 
+--[[ A failed FIND ANOTHER SERVER hands back the admission it withdrew, while
+     the round it was withdrawn from is still running. ]]
+local function restoreAdmission(player: Player)
+	local was = movingAdmitted[player]
+	movingAdmitted[player] = nil
+	if was and roundIsRunning() then
+		admittedMidRound[player] = true
+	end
+end
+
 --[[
 	Somewhere else to be, for a player who does not want to watch.
 
@@ -730,12 +747,21 @@ end
 	way to tell whether it is broken or slow.
 ]]
 local function findAnotherServer(player: Player)
+	--[[ Withdrawn BEFORE the call: TeleportAsync yields until Roblox accepts
+	     the move, and a breather can land in that wait as well as in the
+	     seconds after it. A second press keeps what the first one withdrew.
+	     Only Campaign reads the admissions. ]]
+	if movingAdmitted[player] == nil then
+		movingAdmitted[player] = admittedMidRound[player] == true
+	end
+	admittedMidRound[player] = nil
 	local ok, err = pcall(function()
 		TeleportService:TeleportAsync(game.PlaceId, { player })
 	end)
 	if ok then
 		return
 	end
+	restoreAdmission(player)
 	warnOnce("teleport", "TeleportAsync threw for a joiner: " .. tostring(err))
 	Remotes.Event.TeleportFailed:FireClient(player, {
 		reason = "Could not find another server. Staying here.",
@@ -834,6 +860,7 @@ local function beginRound(mode: string)
 	-- Everyone the new round starts with is in it from the start: the last
 	-- round's mid-round joiners are not joiners of this one.
 	table.clear(admittedMidRound)
+	table.clear(movingAdmitted)
 
 	local ok, err = pcall(service.startRound, service, mode)
 	if not ok then
@@ -945,6 +972,7 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 	     leaves them waiting for the next round, which is what the menu tells
 	     them. Only Campaign reads the set (isAdmitted). ]]
 	admittedMidRound[player] = nil
+	movingAdmitted[player] = nil
 
 	desired[player] = mode
 	refreshClaim()
@@ -1195,12 +1223,23 @@ function MatchmakingService:start()
 		lastRequestAt[player] = nil
 		teleporting[player] = nil
 		admittedMidRound[player] = nil
+		movingAdmitted[player] = nil
 		requestAdvertise()
 	end)
 
 	serviceTrove:connect(
 		TeleportService.TeleportInitFailed,
 		function(player: Player, result: any, message: any)
+			--[[ FIND ANOTHER SERVER's move, failed after TeleportAsync took it:
+			     the admission back, and the late card told, so its button is
+			     not left saying LOOKING and its promise is true again. ]]
+			if movingAdmitted[player] ~= nil then
+				restoreAdmission(player)
+				Remotes.Event.TeleportFailed:FireClient(player, {
+					reason = "Could not find another server. Staying here.",
+				})
+				return
+			end
 			if not teleporting[player] then
 				return
 			end
