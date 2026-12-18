@@ -377,7 +377,8 @@ CampaignConfig.Cutscene = table.freeze({
 		table.freeze({ name = "Spotted", from = 11.6, to = 15.2 }),
 		table.freeze({ name = "Touchdown", from = 15.2, to = 19.0 }),
 		table.freeze({ name = "Boarding", from = 19.0, to = 23.4 }),
-		table.freeze({ name = "DustOff", from = 23.4, to = 28.4 }),
+		table.freeze({ name = "DustOff", from = 23.4, to = 25.9 }),
+		table.freeze({ name = "Away", from = 25.9, to = 28.4 }),
 		table.freeze({ name = "Fade", from = 28.4, to = 30.0 }),
 	}),
 	--[[ The opening. Beacon climbs the radio mast from BeaconStandOff studs out
@@ -493,6 +494,7 @@ CampaignConfig.Cutscene = table.freeze({
 	LiftHeight = 40,
 	FlyOutDistance = 900,
 	FlyOutClimb = 220,
+	FlyOutSeconds = 5.0, -- from DustOff's start the flight is FlyOutDistance out this long after, and goes on
 	NoseDown = 12, -- degrees
 	--[[ The flying itself. The approach comes in nose-down and bowed into a
 	     gentle arc, banking into it, and flares nose-up as it slows over the
@@ -513,13 +515,79 @@ CampaignConfig.Cutscene = table.freeze({
 	BlurTransparency = 0.8,
 	SweepDegrees = 14, -- how wide it hunts at first, narrowing to nothing by SweepHold
 	SweepPeriod = 1.6,
-	--[[ The searchlight is on from the first shot: pointing where it was built
-	     (forward and down, a landing light) on the way in and the way out, so
-	     the approach reads as a light in the sky and the departure as one going
-	     away, and turned onto the team for Spotted and Touchdown. SearchFind is
-	     how long the turn takes either way; by SearchRelease it is back. ]]
+	--[[ The searchlight is on from the first shot, pointing where it was built
+	     (forward and down, a landing light), so the departure reads as a light
+	     going away into the dark; turned onto the team for Spotted and
+	     Touchdown. SearchFind is how long the turn takes either way; by
+	     SearchRelease it is back. On the way in it hunts: from the Sighting's
+	     start, eased in over HuntEase, it swings HuntDegrees either way of
+	     where it was built, about the airframe's own up axis, there and back
+	     every HuntPeriod, and dips and rises HuntDip as it goes (twice a
+	     swing, so it traces a lazy eight on the ground ahead), until it swings
+	     off wherever that has it onto the team at Spotted, the hunt easing out
+	     over the same SearchFind. Up to 300 studs out in the night fog the
+	     helicopter itself is a dark speck: a beam swinging 60 degrees through
+	     the fog is what reads. Unhurried: at its quickest, crossing the middle,
+	     it turns about 55 degrees a second, and 7.2 seconds after the Sighting
+	     starts (two whole swings) it is crossing the middle as Spotted begins.
+	     While it hunts, its Beam reaches BeamReach studs, eased back to
+	     BeamReachNear (what it always reached) over the turn onto the team:
+	     from the 85 studs the approach starts at, a 140-stud beam ends in
+	     mid-air short of the ground whenever it points less than 37 degrees
+	     down, which is most of the hunt (33 degrees, the built 25 and the
+	     cruise's nose-down 8, give or take HuntDip); at 230 it reaches the
+	     ground or fades out on its way there. Its far end is BeamWidth studs
+	     across at BeamReach as it is BeamWidthNear at BeamReachNear, so the
+	     cone is the same, only longer, and a beam swinging past a camera close
+	     by spreads over the screen no more than before. The SpotLight's own
+	     range, angle and brightness never change. ]]
 	SearchFind = 0.8,
 	SearchRelease = 19.2, -- just after the Boarding shot starts
+	HuntDegrees = 30,
+	HuntPeriod = 3.6, -- seconds
+	HuntDip = 6, -- degrees
+	HuntEase = 1.2, -- seconds
+	BeamReach = 230,
+	BeamWidth = 18,
+	BeamReachNear = 140,
+	BeamWidthNear = 11,
+	--[[ The last shot. DustOff films the lift off the landing zone from the
+	     ground; at Away's start it cuts to a camera riding with the helicopter
+	     just outside its open door, aft of it and a little above, looking
+	     forward and down across the door's two sitters (on your own screen,
+	     you, legs over the side, and the teammate beside you) with the ground
+	     falling away below them, and the Fade ends on it. It is placed from
+	     the model's door seats, Seat 1 and 2, each within RideDoorReach studs
+	     of its Door marker: RideOut studs out from their middle the way their
+	     sitters face, RideUp over the seats and RideAft back toward the tail,
+	     looking toward the point RideLookOut out, RideLookUp up and
+	     RideLookAhead toward the nose from that middle, from as far off as
+	     the sitters, so the focus falls on them; through a RideFov lens. It
+	     floats up to RideFloat studs either way for life, never under Reduce
+	     Motion. Mounted on the airframe, it is steady at any frame rate, and
+	     its horizon stays level as the helicopter banks. These numbers keep
+	     the two sitters whole in the frame, heads (a hat on them) under the
+	     letterbox and legs hanging over the side above it, 11 and 13 studs
+	     off; the camera 4 studs and more from the airframe, 3 under the
+	     blades and 2 under the rotor's lowest part, the frame never looking
+	     up into the disc; and its look far enough forward along the
+	     airframe that the helicopter points into the screen
+	     (scripts/cutscene_previz.py holds it inside the band it lets go as
+	     facing neither way), since by the cut the dust-off's camera can be on
+	     the far side of a helicopter that turned more than a right angle to
+	     leave, which a camera out beside the door would cross the line from.
+	     A model without a Door marker or those two seats, or one that would
+	     put this camera in one of its parts, a rotor's sweep or over its
+	     main rotor, keeps the distant shot to the end. ]]
+	RideOut = 8,
+	RideUp = 7,
+	RideAft = 7,
+	RideLookOut = 4,
+	RideLookUp = 0,
+	RideLookAhead = 5.5,
+	RideFov = 60,
+	RideFloat = 0.12,
+	RideDoorReach = 6,
 	AntiCollisionPeriod = 1.0,
 	AntiCollisionOn = 0.15,
 	Fov = 60,

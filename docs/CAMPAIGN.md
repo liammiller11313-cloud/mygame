@@ -199,20 +199,21 @@ top and bottom and calm music:
 | Shot | What you see | The pilot says |
 |---|---|---|
 | Opening | the camera climbs the radio mast to its blazing red lights | |
-| Sighting | far out over the map, the helicopter sees the signal and banks toward it | I SEE YOUR SIGNAL — INBOUND! |
-| Inbound | it comes in low over the rooftops | |
+| Sighting | far out over the map, the helicopter sees the signal and banks toward it, its searchlight sweeping the ground | I SEE YOUR SIGNAL — INBOUND! |
+| Inbound | it comes in low over the rooftops, the searchlight still hunting | |
 | Spotted | its searchlight hunts for the team, then settles on them | THERE YOU ARE — COMING DOWN! |
 | Touchdown | it sets down with its open door toward you | |
 | Boarding | the whole team runs to it and climbs in | EVERYBODY IN! |
-| Dust-off | it lifts away into the dark | HOLD ON TO SOMETHING. |
-| Fade | black | |
+| Dust-off | it lifts off in its rotor wash | HOLD ON TO SOMETHING. |
+| Away | riding with it just outside the open door: you sit in the door, legs over the side, a teammate beside you, as it noses over and the ground falls away below | |
+| Fade | to black on that | |
 
 The helicopter has six seats; a seventh and an eighth player stand in the aisle.
 On your own screen you are the last aboard and sit in the open door. The
 helicopter and the people running to it are drawn on each screen; your real
 character never moves. With Reduce Motion on, the camera holds still through each
-shot (the helicopter still flies through it), and each cut is a short dip to
-black.
+shot (the helicopter still flies through it; the ride out holds still on the
+helicopter, with no float), and each cut is a short dip to black.
 
 ### After
 
@@ -641,10 +642,10 @@ ReplicatedStorage
 | `Base` | the invisible plate under the skids, and the model's PrimaryPart; the pivot sits on the ground under the main rotor | the model flies by its own pivot, PrimaryPart or not |
 | `Main Rotor` (a Model), with `Rotor Blur` inside | spins 4 turns a second about its own pivot's up axis; `Rotor Blur` shown at 0.8 see-through | no spin (you still hear it) |
 | `Tail Rotor` (a Model) | spins 8 turns a second about its own pivot's Y axis, which points across the tail | no spin |
-| `Searchlight` | the lens, with a SpotLight on its Right face, built off: on from the first shot as a landing light, turned onto the team for Spotted and Touchdown, then back. `Searchlight Housing` turns with it | no searchlight |
-| `Door` | an invisible plate just outside the open door, level with the cabin floor: where the runs end and the climb in starts | a point 4 studs out on the left |
+| `Searchlight` | the lens, with a SpotLight on its Right face, built off: on from the first shot; on the way in it sweeps the ground ahead and to either side, turned about the helicopter's own up axis, then turns onto the team for Spotted and Touchdown, and points where you built it (forward and down, a landing light) on the way out. `Searchlight Housing` turns with it | no searchlight |
+| `Door` | an invisible plate just outside the open door, level with the cabin floor: where the runs end and the climb in starts; with `Seat 1` and `Seat 2` beside it, where the last shot rides | a point 4 studs out on the left, and the last shot stays on the ground |
 | `Cabin` | an invisible box filling the cabin: keeps the sitters' turns off its walls, and gives a seventh and eighth person their places in the aisle | no aisle places; somebody with no seat fades out as they climb in |
-| `Seat 1` … `Seat 6` | the top of each plate is a seat, its front the way the sitter faces. 1 and 2 are in the open door, legs over the side; 3 to 6 inside. The inside fills first, the door last | read in order up to the first gap; with none, two seats are made on the cabin floor by the door; with no `Cabin` either, everyone climbs in and fades |
+| `Seat 1` … `Seat 6` | the top of each plate is a seat, its front the way the sitter faces. 1 and 2 are in the open door, legs over the side; 3 to 6 inside. The inside fills first, the door last. The last shot rides beside 1 and 2 (each within 6 studs of the `Door`), outside the door, aft and a little above, looking forward across them | read in order up to the first gap; with none, two seats are made on the cabin floor by the door; with no `Cabin` either, everyone climbs in and fades. Without 1 and 2, or where that camera would stand inside one of your parts or a rotor's sweep, or over the main rotor, the last shot stays on the ground watching it fly off |
 | `Anti-Collision Light` | a red lamp whose PointLight is built off: it blinks once a second | no blinking |
 
 - **The nose points down the model's −Z** (its front), and **the open door is on
@@ -1050,10 +1051,16 @@ saw.
 ### Escape and after
 
 - [ ] Survive the finale: black, the camera climbs the mast to its red lights, the
-      helicopter sees the signal far out and banks in, its searchlight finds you,
-      it lands with its door toward you, the whole team runs in and sits (you last,
-      in the open door), and it flies off. (Known: for up to a second and a half
-      before the black, you may see the horde vanish and the dead stand up.)
+      helicopter sees the signal far out and banks in, its searchlight sweeping
+      the ground side to side, then finds you, it lands with its door toward you,
+      the whole team runs in and sits (you last, in the open door), it lifts off,
+      and the last shot rides beside the open door: you with your legs over the
+      side and a teammate beside you, the ground falling away below, until the
+      fade. (Known: for up to a second and a half before the black, you may see
+      the horde vanish and the dead stand up.)
+- [ ] The ride out is steady (no shake, no blade across the picture, nobody cut
+      off at the top), and with Reduce Motion on it holds still on the helicopter
+      after a short dip to black.
 - [ ] The HUD is hidden the whole time, and the music is calm, not drums.
 - [ ] Black, then the result card `YOU MADE IT OUT`, then the poster `ESCAPED` and
       `LIGHT TOWERS 3/3. THE CHOPPER GOT YOU OUT.`, with no frame of gameplay in

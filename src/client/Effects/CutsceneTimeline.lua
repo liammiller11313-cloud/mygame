@@ -46,23 +46,36 @@
 	              the config's BeaconStand* numbers when absent)
 	  doorFloor   the height of the ground outside the open door (optional;
 	              lz's when absent)
+	  rideEye, rideLook
+	              where the Away shot's camera rides and the point it looks at,
+	              both over the helicopter's pivot (optional: rideView's, set
+	              for a model with door seats to ride beside; without them the
+	              dust-off's distant shot holds to the end)
 
 	── THE SHOTS (CampaignConfig.Cutscene.Shots) ───────────────────────────────
 	  Dip        0.0–0.6   held black, then up on the foot of the mast
 	  Beacon     0.6–4.4   the camera climbs the mast to its blazing red lights
 	  Sighting   4.4–7.6   over the top light it finds the helicopter out over
-	                       the map, banking round toward the signal
-	  Inbound    7.6–11.6  it comes in low over the rooftops, banking, and flares
+	                       the map, banking round toward the signal, its
+	                       searchlight hunting the ground ahead
+	  Inbound    7.6–11.6  it comes in low over the rooftops, banking, and flares,
+	                       the searchlight still hunting
 	  Spotted    11.6–15.2 it hovers, turns to the team, the searchlight finds them
 	  Touchdown  15.2–19.0 it sets down and turns its door to them
 	  Boarding   19.0–23.4 the team climbs in
-	  DustOff    23.4–28.4 it lifts, noses over and goes, faster and faster
-	  Fade       28.4–30.0 black
+	  DustOff    23.4–25.9 it lifts off the landing zone in its rotor wash
+	  Away       25.9–28.4 riding with it just outside the open door, the team
+	                       sat in it, legs over the side, the ground falling
+	                       away below them as it noses over and goes
+	  Fade       28.4–30.0 to black on that
 
 	Every cut keeps the helicopter facing the same way on screen: from
 	Inbound on, each camera stands on the side of it the team is on, so the
-	shots never cross the line between them. scripts/cutscene_previz.py checks
-	that at every cut, and that no cut is a small shift of the same picture.
+	shots never cross the line between them; and the ride out looks forward
+	along the airframe from beside its door, so the helicopter points into
+	that screen, and the cut into it keeps the line however far the dust-off
+	turned it to leave. scripts/cutscene_previz.py checks that at every cut,
+	and that no cut is a small shift of the same picture.
 
 	The helicopter's pivot is on the ground under its rotor with the nose down
 	-Z, so every CFrame here is a position and a nose direction, then pitch
@@ -94,6 +107,8 @@ export type Frame = {
 	beaconOut: number?,
 	beaconOffset: number?,
 	doorFloor: number?,
+	rideEye: Vector3?,
+	rideLook: Vector3?,
 }
 
 local CutsceneTimeline = {}
@@ -174,6 +189,11 @@ for _, shot in CUT.Shots do
 	SHOT[shot.name] = shot
 end
 
+--[[ The dust-off's flight keeps a window of its own, whichever shots film
+     it: from DustOff's start, FlyOutDistance out FlyOutSeconds later, and on
+     through the fade. ]]
+local FLIGHT_OUT = { from = SHOT.DustOff.from, to = SHOT.DustOff.from + CUT.FlyOutSeconds }
+
 --[[ The name of the shot at t: "Dip" before the first, "Done" after the last. ]]
 function CutsceneTimeline.shotAt(t: number): string
 	if t < CUT.Shots[1].from then
@@ -225,9 +245,8 @@ end
 --[[ Where the dust-off run is at time t, extrapolating past its end so the
      helicopter keeps going into the fade. ]]
 local function dustOffRun(frame: Frame, t: number): Vector3
-	local shot = SHOT.DustOff
-	local accelFrom = shot.from + CUT.LiftSeconds
-	local u = (t - accelFrom) / (shot.to - accelFrom)
+	local accelFrom = FLIGHT_OUT.from + CUT.LiftSeconds
+	local u = (t - accelFrom) / (FLIGHT_OUT.to - accelFrom)
 	local e = if u <= 0 then 0 else u * u * u
 	local goal = frame.lz + frame.outbound * CUT.FlyOutDistance + UP * CUT.FlyOutClimb
 	return liftPoint(frame):Lerp(goal, e)
@@ -343,7 +362,7 @@ function CutsceneTimeline.helicopter(t: number, frame: Frame): CFrame
 		local heading = turn(frame.facing, frame.outbound, smooth(u))
 		return body(position, heading, -3 * smooth(u), 0)
 	end
-	local u = (t - liftEnd) / (dustOff.to - liftEnd)
+	local u = (t - liftEnd) / (FLIGHT_OUT.to - liftEnd)
 	local pitch = -3 - (CUT.NoseDown - 3) * smooth(u / 0.25)
 	local roll = CUT.PeelBank * math.sin(math.pi * clamp01(u / 1.4))
 	return body(dustOffRun(frame, t), frame.outbound, pitch, roll)
@@ -351,25 +370,52 @@ end
 
 -- ── the searchlight ─────────────────────────────────────────────────────────
 
---[[ The searchlight at t: whether it is on; how far it is turned from where
-     it was built (forward and down, a landing light) onto the team, 0 to 1;
-     and the yaw in degrees it hunts by either side of them, wide at first and
-     narrowing to nothing by SweepHold, when it has found them and holds.
+--[[ The searchlight at t: whether it is on; how far it is turned onto the
+     team, 0 to 1; the yaw in degrees it hunts by either side of them, wide at
+     first and narrowing to nothing by SweepHold, when it has found them and
+     holds; and the yaw and the dip in degrees it hunts the ground by on the
+     way in, either side of where it was built (forward and down, a landing
+     light): the yaw about the airframe's own up axis, the dip (down is
+     positive) about the light's own level axis.
 
-     On from the first frame, so the far helicopter reads as a light in the sky
-     and the departing one as a light going away into the dark. On the team
-     from Spotted until SearchRelease, when they are running to it. ]]
-function CutsceneTimeline.searchlight(t: number): (boolean, number, number)
+     On from the first frame, so the departing helicopter reads as a light
+     going away into the dark. From the Sighting on it hunts the ground ahead
+     and to either side, eased in over HuntEase, HuntDegrees either way over
+     HuntPeriod and dipping HuntDip twice a swing, so far out over the map it
+     reads as a beam sweeping through the fog. At Spotted it turns onto the
+     team from wherever that hunt has it, the hunt easing out over the same
+     SearchFind the turn takes, so it never snaps; on the team until
+     SearchRelease, when they are running to it, and back where it was built
+     after that. ]]
+function CutsceneTimeline.searchlight(t: number): (boolean, number, number, number, number)
 	local spotted = SHOT.Spotted
 	if t < CUT.Dip then
-		return false, 0, 0
+		return false, 0, 0, 0, 0
 	end
 	local find = smooth(along(t, spotted.from, spotted.from + CUT.SearchFind))
 	local release = 1 - smooth(along(t, CUT.SearchRelease - CUT.SearchFind, CUT.SearchRelease))
 	local hold = spotted.from + CUT.SweepHold
 	local amplitude = CUT.SweepDegrees * (1 - smooth(along(t, spotted.from, hold)))
 	local sweep = amplitude * math.sin((t - spotted.from) * (2 * math.pi / CUT.SweepPeriod))
-	return true, find * release, sweep
+	local from = SHOT.Sighting.from
+	local hunting = smooth(along(t, from, from + CUT.HuntEase)) * (1 - find)
+	local phase = (t - from) * (2 * math.pi / CUT.HuntPeriod)
+	return true,
+		find * release,
+		sweep,
+		CUT.HuntDegrees * hunting * math.sin(phase),
+		CUT.HuntDip * hunting * math.sin(2 * phase)
+end
+
+--[[ How far the searchlight's beam reaches at t, in studs, and how wide its
+     far end is: BeamReach and BeamWidth while it hunts on the way in, eased
+     to BeamReachNear and BeamWidthNear over the turn onto the team, and held
+     there for the rest (the team, then the way out). ]]
+function CutsceneTimeline.beam(t: number): (number, number)
+	local spotted = SHOT.Spotted
+	local near = smooth(along(t, spotted.from, spotted.from + CUT.SearchFind))
+	return CUT.BeamReach + (CUT.BeamReachNear - CUT.BeamReach) * near,
+		CUT.BeamWidth + (CUT.BeamWidthNear - CUT.BeamWidth) * near
 end
 
 --[[ The red anti-collision lamp: a short flash once a period. ]]
@@ -501,14 +547,17 @@ local DUSTOFF_TURNS = { 0, 15, 30, 45, 60 }
 
 --[[ The dust-off's camera: low, back from the way it leaves and out to the
      side its door was parked toward, so whoever is sat in the door is seen
-     as it lifts before it noses over and shrinks away. The side comes from
+     as it lifts before it noses over (and, with no door seats to ride
+     beside, shrinks away). The side comes from
      how it stood, not from where it goes: it is still facing that way at the
      cut, and Boarding looked from that side, so the nose stays on the same
      side of the screen. That holds for any way out except over the team's
      heads, so whatever builds the frame should not choose an outbound toward
      them.
      Where the radio mast would be in the way of that spot for more than
-     MAST_SHARE of the shot (a way out straight away from the team puts it
+     MAST_SHARE of the flight out (FLIGHT_OUT, the whole of it, which the
+     shot films to the end where there is no riding beside the door; a way
+     out straight away from the team puts it
      behind them, looking out along the line through the mast; a mast close
      beside the landing zone can be anywhere), the camera steps round the
      landing zone instead, 54 studs out: to a side of the way out, 27 degrees
@@ -521,7 +570,7 @@ local DUSTOFF_TURNS = { 0, 15, 30, 45, 60 }
 local function dustOffPoint(frame: Frame): (Vector3, boolean)
 	local right = frame.facing:Cross(UP)
 	local position = frame.lz - frame.outbound * 48 - right * 24 + UP * 5
-	local path = shotPath(frame, SHOT.DustOff)
+	local path = shotPath(frame, FLIGHT_OUT)
 	local least = mastInTheWay(frame, position, path, MAST_GAP)
 	if least <= MAST_SHARE then
 		return position, false
@@ -759,7 +808,8 @@ end
      position this frame.
 
      Under Reduce Motion every shot is a fixed framing: the helicopter still
-     flies through it, but nothing about the camera moves. ]]
+     flies through it, but nothing about the camera moves (the Away shot's
+     rides with the helicopter, held still on it, without its float). ]]
 function CutsceneTimeline.camera(
 	t: number,
 	frame: Frame,
@@ -869,8 +919,54 @@ function CutsceneTimeline.camera(
 		return position, door + right * 0.5 + frame.facing + UP * (4.6 + 0.5 * over), fov, false, false
 	end
 
-	-- DustOff, Fade and after: back from the way it leaves (dustOffPoint).
+	local rideEye, rideLook = frame.rideEye, frame.rideLook
+	if rideEye and rideLook and CutsceneTimeline.rides(t, frame) then
+		--[[ Away, and the Fade ends on it: riding with the helicopter just
+		     outside its open door, aft of it and a little above, looking
+		     forward and down across the door's sitters as the ground falls
+		     away below them (rideView). Forward enough along the airframe
+		     that the helicopter points into the screen, so the cut in from
+		     the dust-off keeps the line whichever way it turned to leave,
+		     which can put its far side to the dust-off's camera by now. Put
+		     on the airframe's own frame every frame, so it is as steady as
+		     the airframe at any frame rate, and looked along with the world's
+		     up, so its horizon stays level as the helicopter banks. A slow
+		     float of a tenth of a stud or so for life, never under Reduce
+		     Motion, where it is the same shot held still on the airframe. ]]
+		local cf = CutsceneTimeline.helicopter(t, frame)
+		local eye = rideEye
+		if not reduced then
+			local float = CUT.RideFloat
+			eye += Vector3.new(
+				float * math.sin(t * 1.7),
+				0.8 * float * math.sin(t * 2.2 + 1.3),
+				0.5 * float * math.sin(t * 1.3 + 2.1)
+			)
+		end
+		return cf:PointToWorldSpace(eye), cf:PointToWorldSpace(rideLook), CUT.RideFov, false, true
+	end
+
+	-- DustOff (and with no door seats to ride beside, Away, the Fade and
+	-- after): back from the way it leaves (dustOffPoint).
 	local position, stepped = dustOffPoint(frame)
+	if reduced and rideEye and rideLook and SHOT.Away then
+		--[[ Riding beside the door from Away's start, this shot holds only
+		     the lift: from where it sits to where it hangs at the cut (the
+		     middle of the airframe about seven studs over its pivot), halfway
+		     round between the two as seen from where it stands (the two
+		     directions' bisector), the lens opened 12 degrees so the whole
+		     airframe stays in the frame from the ground to the dip. Framed for
+		     where it goes, below, it would rise off the top of the frame for
+		     the last second before the dip. ]]
+		local toParked = parkedPoint(frame) + UP * 7 - position
+		local toLifted = liftPoint(frame) + UP * 7 - position
+		local aim = (toParked.Unit + toLifted.Unit).Unit
+		return position,
+			position + aim * ((toParked.Magnitude + toLifted.Magnitude) / 2),
+			fov + 12,
+			false,
+			false
+	end
 	if reduced then
 		--[[ Where it goes. From a camera stepped round to a side of the way
 		     out, which would hold only the end of the run, halfway round from
@@ -887,9 +983,55 @@ function CutsceneTimeline.camera(
 		end
 		return position, goal, fov, false, false
 	end
-	local dust = SHOT.DustOff
-	local zoom = smooth(along(t, dust.from + CUT.LiftSeconds, dust.to))
+	local zoom = smooth(along(t, FLIGHT_OUT.from + CUT.LiftSeconds, FLIGHT_OUT.to))
 	return position, heli, fov + (CUT.FovFar - fov) * zoom, true, false
+end
+
+--[[ Whether the camera at t rides with the helicopter (camera's Away): from
+     the Away shot's start on, for a frame whose model has door seats to ride
+     beside (rideEye). ]]
+function CutsceneTimeline.rides(t: number, frame: Frame): boolean
+	local away = SHOT.Away
+	return away ~= nil and t >= away.from and frame.rideEye ~= nil and frame.rideLook ~= nil
+end
+
+--[[ Where the Away shot's camera rides and the point it looks at, both over
+     the helicopter's pivot, for a model whose door seats are `first` and
+     `second` (Seat 1 and 2: each a CFrame on the seat's top, its front the
+     way its sitter faces, over the pivot) beside its Door marker `door`:
+     RideOut studs out from the seats' middle the way their sitters face,
+     RideUp over it and RideAft back toward the tail, looking toward the point
+     RideLookOut out, RideLookUp up and RideLookAhead toward the nose (down
+     the pivot's -Z) from that middle. Nil, nil where they are no door seats
+     to ride beside: either further than RideDoorReach across from the Door
+     marker, or the two facing nowhere out of the side of the airframe (a
+     door at the back). ]]
+function CutsceneTimeline.rideView(door: Vector3, first: CFrame, second: CFrame): (Vector3?, Vector3?)
+	for _, seat in { first, second } do
+		local gap = seat.Position - door
+		if Vector3.new(gap.X, 0, gap.Z).Magnitude > CUT.RideDoorReach then
+			return nil, nil
+		end
+	end
+	local middle = (first.Position + second.Position) / 2
+	local facing = first.LookVector + second.LookVector
+	local out = Vector3.new(facing.X, 0, facing.Z)
+	if out.Magnitude < 1e-3 then
+		return nil, nil
+	end
+	out = out.Unit
+	local nose = -Vector3.zAxis
+	local ahead = nose - out * nose:Dot(out)
+	if ahead.Magnitude < 0.5 then
+		return nil, nil
+	end
+	ahead = ahead.Unit
+	local eye = middle + out * CUT.RideOut + UP * CUT.RideUp - ahead * CUT.RideAft
+	local aim = middle + out * CUT.RideLookOut + UP * CUT.RideLookUp + ahead * CUT.RideLookAhead
+	-- Looked at that way from as far off as the sitters' chests, two studs over
+	-- the seats, so the focus (where it looks) falls on them.
+	local chest = middle + UP * 2
+	return eye, eye + (aim - eye).Unit * (chest - eye).Magnitude
 end
 
 -- ── weighing the Sighting before it is flown ────────────────────────────────
@@ -1118,8 +1260,10 @@ end
 
 --[[ How black the screen is at t, 0 to 1: the opening dip, the closing fade,
      and under Reduce Motion a short dip at every change of shot in place of a
-     hard cut. ]]
-function CutsceneTimeline.black(t: number, reduced: boolean): number
+     hard cut, but where the camera goes straight on through it: into Away
+     for a frame with no door seats to ride beside (rides), whose dust-off
+     shot holds to the end. ]]
+function CutsceneTimeline.black(t: number, reduced: boolean, frame: Frame?): number
 	local dip = CUT.Dip
 	if t < dip then
 		--[[ Fully black from the first frame and held there for half the dip,
@@ -1136,10 +1280,12 @@ function CutsceneTimeline.black(t: number, reduced: boolean): number
 	if reduced then
 		local half = CUT.ReduceMotionCut / 2
 		for index = 2, #CUT.Shots - 1 do
-			local edge = CUT.Shots[index].from
-			local distance = math.abs(t - edge)
-			if distance < half then
-				return 1 - distance / half
+			local shot = CUT.Shots[index]
+			if shot.name ~= "Away" or (frame ~= nil and CutsceneTimeline.rides(shot.from, frame)) then
+				local distance = math.abs(t - shot.from)
+				if distance < half then
+					return 1 - distance / half
+				end
 			end
 		end
 	end
@@ -1162,7 +1308,8 @@ function CutsceneTimeline.line(t: number): (string?, number)
 			text = CUT.PilotSpotted,
 		},
 		{ from = CUT.BoardStart - 0.4, to = SHOT.Boarding.to - 0.2, text = CUT.PilotBoarding },
-		{ from = SHOT.DustOff.from + 0.3, to = SHOT.DustOff.to - 0.1, text = CUT.PilotDustOff },
+		-- Over the lift and the ride out, carried over the cut, gone before the fade.
+		{ from = SHOT.DustOff.from + 0.3, to = SHOT.Fade.from - 0.1, text = CUT.PilotDustOff },
 	}
 	for _, window in windows do
 		if t >= window.from and t < window.to then

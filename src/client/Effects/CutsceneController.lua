@@ -2,9 +2,10 @@
 --[[
 	CutsceneController — the escape. The camera climbs the radio mast to its
 	blazing red lights; far out, a helicopter sees the signal and banks toward
-	it, comes in low over the rooftops, finds the team with its searchlight,
-	sets down with its door toward them, takes the whole team aboard and flies
-	off into the dark.
+	it, its searchlight sweeping the ground, comes in low over the rooftops,
+	finds the team with that light, sets down with its door toward them, takes
+	the whole team aboard and flies off into the dark, the last shot riding out
+	beside its open door with whoever sits in it.
 
 	── ONE COPY PER CLIENT ──────────────────────────────────────────────────────
 	Every client builds its own helicopter, parented under its own camera, and
@@ -494,6 +495,7 @@ local function resolveParts(model: Model)
 		end
 		parts.seats[number] = pivot:ToObjectSpace(seat.CFrame * CFrame.new(0, seat.Size.Y / 2, 0))
 	end
+	local doorSeats = #parts.seats >= 2
 	if #parts.seats == 0 and parts.cabinRest then
 		local size = parts.cabinSize
 		local floor = parts.cabinRest * CFrame.new(0, -size.Y / 2, 0)
@@ -540,6 +542,65 @@ local function resolveParts(model: Model)
 	-- the ground under the skids.
 	local box = model:GetBoundingBox()
 	parts.centre = pivot:PointToObjectSpace(box.Position)
+	--[[ The Away shot rides beside the door seats (CutsceneTimeline.rideView):
+	     only for a model with a Door marker and its own Seat 1 and 2 by it
+	     (seats made on a bare Cabin's floor are no door seats), and only where
+	     that leaves the camera a stud clear of every part it can see (each
+	     part's box) and a stud and a half clear of the disc each rotor sweeps
+	     (out as far as a corner of its parts reaches round its own axis, as
+	     deep as they go either side of it), under the main rotor's, so no
+	     hull fills the lens and no blade crosses it. Otherwise the dust-off's
+	     distant shot holds to the end. ]]
+	if parts.doorRest and doorSeats then
+		local eye, look = CutsceneTimeline.rideView(parts.doorRest, parts.seats[1], parts.seats[2])
+		local clear = eye ~= nil
+		for _, descendant in model:GetDescendants() do
+			if clear and descendant:IsA("BasePart") and descendant.Transparency < 0.99 then
+				local inside = pivot:ToObjectSpace(descendant.CFrame):PointToObjectSpace(eye)
+				local half = descendant.Size / 2 + Vector3.one
+				clear = math.abs(inside.X) > half.X
+					or math.abs(inside.Y) > half.Y
+					or math.abs(inside.Z) > half.Z
+			end
+		end
+		for _, rotor in { { parts.mainRotor, parts.mainRest }, { parts.tailRotor, parts.tailRest } } do
+			local instance, rest = rotor[1], rotor[2]
+			if clear and instance and rest then
+				local reach, low, high = 0, math.huge, -math.huge
+				local pieces = if instance:IsA("BasePart") then { instance } else instance:GetDescendants()
+				for _, piece in pieces do
+					if piece:IsA("BasePart") then
+						local onRotor = rest:Inverse() * pivot:ToObjectSpace(piece.CFrame)
+						for corner = 0, 7 do
+							local at = onRotor:PointToWorldSpace(
+								piece.Size
+									* Vector3.new(
+										if corner % 2 == 0 then -0.5 else 0.5,
+										if corner % 4 < 2 then -0.5 else 0.5,
+										if corner < 4 then -0.5 else 0.5
+									)
+							)
+							reach = math.max(reach, Vector3.new(at.X, 0, at.Z).Magnitude)
+							low, high = math.min(low, at.Y), math.max(high, at.Y)
+						end
+					end
+				end
+				local inRotor = rest:PointToObjectSpace(eye)
+				if instance == parts.mainRotor then
+					-- Under the main rotor's disc, however far round: over a low one
+					-- the shot would look down through its blades at the sitters.
+					clear = inRotor.Y < low - 1.5
+				else
+					clear = Vector3.new(inRotor.X, 0, inRotor.Z).Magnitude > reach + 1.5
+						or inRotor.Y < low - 1.5
+						or inRotor.Y > high + 1.5
+				end
+			end
+		end
+		if clear then
+			parts.rideEye, parts.rideLook = eye, look
+		end
+	end
 	return parts
 end
 
@@ -3509,6 +3570,15 @@ local function placeCamera(state, t: number, dt: number, heliPosition: Vector3)
 
 	local shot = CutsceneTimeline.shotAt(t)
 	local cut = shot ~= state.shot
+	if cut and not moving and state.shotFrom and (position - state.shotFrom).Magnitude < 0.01 then
+		--[[ The camera goes straight on through this change of shot, standing
+		     where it stood (the dust-off into Away and the fade, for a model
+		     with no door seats to ride beside): no cut. It stays where it was
+		     put, and its look keeps easing. ]]
+		state.shot = shot
+		cut = false
+	end
+	state.shotFrom = if moving then nil else position
 	if cut or not state.look or not tracks then
 		state.look = target
 	else
@@ -3525,8 +3595,15 @@ local function placeCamera(state, t: number, dt: number, heliPosition: Vector3)
 		     clear view of the light when the cutscene started (chooseBeaconView),
 		     so only the ground is kept out of it here, and nothing of the mast
 		     itself counts as ground (climbParams), or a platform or the hut's
-		     roof would lift the lens onto it on the way up. ]]
-		position = aboveGround(position, state.climbParams or state.params)
+		     roof would lift the lens onto it on the way up.
+		     Riding with the helicopter (Away and the Fade), it goes exactly where
+		     camera puts it, on the airframe, every frame, with no rays at all:
+		     it rides clear of the airframe (resolveParts saw to that) and far
+		     over the ground, and lifting it off anything under the flight would
+		     shake it loose of its mount. ]]
+		if not CutsceneTimeline.rides(t, state.frame) then
+			position = aboveGround(position, state.climbParams or state.params)
+		end
 	else
 		--[[ Put once per shot — the tracking shots turn to follow, they never
 		     move — where the shot wants it, unless something stands between
@@ -3614,18 +3691,30 @@ local function driveHelicopter(state, t: number, dt: number): CFrame
 	spin(parts.mainRotor, parts.mainRest, state.mainAngle)
 	spin(parts.tailRotor, parts.tailRest, state.tailAngle)
 
-	--[[ The searchlight: a landing light, forward and down, on the way in and
-	     the way out; turned onto the team in between, hunting either side of
-	     them until it holds. ]]
-	local on, aim, sweep = CutsceneTimeline.searchlight(t)
+	--[[ The searchlight: hunting the ground ahead and to either side on the
+	     way in, about the airframe's own up axis; turned off wherever that
+	     has it onto the team, hunting either side of them until it holds; a
+	     landing light, forward and down, on the way out. ]]
+	local on, aim, sweep, huntYaw, huntDip = CutsceneTimeline.searchlight(t)
 	if parts.lens then
 		local restLens = cf * parts.lensRest
 		local restHousing = if parts.housing then cf * parts.housingRest else nil
-		if aim > 0.001 then
+		if aim > 0.001 or huntYaw ~= 0 or huntDip ~= 0 then
 			local mount = (restHousing or restLens).Position
 			local rest = restLens.RightVector
-			local toTeam = CFrame.Angles(0, math.rad(sweep), 0) * (state.frame.board + UP * 1.5 - mount)
-			local direction = if toTeam.Magnitude > 0.01 then turnDirection(rest, toTeam.Unit, aim) else rest
+			-- The hunt: tipped about the light's own level axis, then turned about the airframe's up.
+			local level = rest:Cross(cf.UpVector)
+			local hunt = if level.Magnitude > 1e-3
+				then CFrame.fromAxisAngle(level.Unit, -math.rad(huntDip)) * rest
+				else rest
+			hunt = CFrame.fromAxisAngle(cf.UpVector, math.rad(huntYaw)) * hunt
+			local direction = hunt
+			if aim > 0.001 then
+				local toTeam = CFrame.Angles(0, math.rad(sweep), 0) * (state.frame.board + UP * 1.5 - mount)
+				if toTeam.Magnitude > 0.01 then
+					direction = turnDirection(hunt, toTeam.Unit, aim)
+				end
+			end
 			local aimed = CFrame.lookAt(mount, mount + direction) * CFrame.Angles(0, math.rad(90), 0)
 			if parts.housing then
 				parts.housing.CFrame = aimed
@@ -3653,10 +3742,15 @@ local function driveHelicopter(state, t: number, dt: number): CFrame
 			end
 		end
 		if on and state.beam then
+			-- Out to the ground, or fading out on its way there; longer and wider while it hunts.
+			local reach, width = CutsceneTimeline.beam(t)
 			local origin = parts.lens.Position
 			local direction = parts.lens.CFrame.RightVector
-			local hit = Workspace:Raycast(origin, direction * 140, state.params)
-			state.beamEnd.Position = if hit then hit.Position else origin + direction * 140
+			local hit = Workspace:Raycast(origin, direction * reach, state.params)
+			state.beamEnd.Position = if hit then hit.Position else origin + direction * reach
+			if width ~= state.beam.Width1 then
+				state.beam.Width1 = width
+			end
 		end
 	end
 
@@ -3692,7 +3786,7 @@ end
 
 local function driveScreen(state, t: number)
 	local screen = state.screen
-	local black = CutsceneTimeline.black(t, state.reduced)
+	local black = CutsceneTimeline.black(t, state.reduced, state.frame)
 	if state.openBlack > 0 and t < CUT.Dip then
 		-- Started during the last one's fade back up: its black carries on into this opening rather than jumping.
 		black = math.max(black, state.openBlack * (1 - t / CUT.Dip))
@@ -4132,6 +4226,8 @@ function CutsceneController:play(spec): boolean
 		frame.door = if state.parts.doorRest
 			then parked:PointToWorldSpace(state.parts.doorRest)
 			else parked.Position - parked.RightVector * 4
+		-- The Away shot's camera beside the door seats, where the model has them (resolveParts).
+		frame.rideEye, frame.rideLook = state.parts.rideEye, state.parts.rideLook
 		state.frame = frame
 		resolveBeacon(state, frame)
 
@@ -4143,7 +4239,8 @@ function CutsceneController:play(spec): boolean
 		end
 
 		-- The searchlight's shaft through the dark: a camera-facing beam from
-		-- the lens to wherever it lands.
+		-- the lens to wherever it lands, as long and as wide at its far end as
+		-- CutsceneTimeline.beam has it (driveHelicopter).
 		if state.parts.lens then
 			local start = Instance.new("Attachment")
 			start.Name = "FL_BeamStart"
@@ -4169,7 +4266,7 @@ function CutsceneController:play(spec): boolean
 				NumberSequenceKeypoint.new(1, 1),
 			})
 			beam.Width0 = 0.9
-			beam.Width1 = 11
+			beam.Width1 = CUT.BeamWidth
 			beam.LightEmission = 1
 			beam.LightInfluence = 0
 			beam.FaceCamera = true
