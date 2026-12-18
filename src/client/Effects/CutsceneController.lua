@@ -160,7 +160,8 @@
 	── THE PREVIEW ─────────────────────────────────────────────────────────────
 	CampaignConfig.Debug.PreviewCutscene plays it shortly after a round
 	begins, so the look can be judged in Studio before Campaign exists around
-	it. It holds the round still while it plays, through the solo pause the
+	it; only in Studio, so a published game never plays it, switch or not.
+	It holds the round still while it plays, through the solo pause the
 	pause menu uses: the server grants that only to a player alone in the
 	server, and then the horde, the Director and the round clock stand still.
 	So it only starts by itself for a player who is alone; in company it plays
@@ -549,8 +550,15 @@ local function resolveParts(model: Model)
 	     part's box) and a stud and a half clear of the disc each rotor sweeps
 	     (out as far as a corner of its parts reaches round its own axis, as
 	     deep as they go either side of it), under the main rotor's, so no
-	     hull fills the lens and no blade crosses it. Otherwise the dust-off's
-	     distant shot holds to the end. ]]
+	     hull fills the lens and no blade crosses it; and then only where the
+	     cut into it keeps the line, which play() weighs once the frame is
+	     known (CutsceneTimeline.rideKeepsLine), measuring the ride's side
+	     from rideMiddle, a point on the airframe's centreline for the riding
+	     camera to see: the Cabin's middle, else the model's (the built-in's
+	     sits beside that lens, out of its frame, and a model without a Cabin
+	     whose middle does so never rides). Otherwise the dust-off's distant
+	     shot holds to the end. ]]
+	parts.rideMiddle = if parts.cabinRest then parts.cabinRest.Position else parts.centre
 	if parts.doorRest and doorSeats then
 		local eye, look = CutsceneTimeline.rideView(parts.doorRest, parts.seats[1], parts.seats[2])
 		local clear = eye ~= nil
@@ -804,7 +812,13 @@ local lightAt: (top: Vector3) -> Instance?
 --[[ The whole frame for a preview: the landing zone, the door turned toward
      the player, the approach from the most open sky beyond the landing zone,
      and the way out along the next most open, never over the team's heads
-     (CutsceneTimeline.camera's DustOff films from their side).
+     (CutsceneTimeline.camera's DustOff films from their side), leaning
+     along the nose (OutboundNose): of the ways out with the most open sky,
+     it favours one ahead over turning round (on open ground it leaves
+     ahead, unless the mast stands in the way ahead or forces the way in
+     from elsewhere; where the way in alone has the most open sky ahead, it
+     may leave back along it), and the last shot can then cut to the camera
+     beside the door (CutsceneTimeline.rideKeepsLine, play()).
 
      `mast` is the radio mast when it is known beforehand (a Finale Beacon: the
      ground at its foot and its top light). The landing zone keeps
@@ -1022,6 +1036,13 @@ local function previewFrame(
 		)
 	end
 
+	-- The most open sky of the ways out that may be flown: only those lean along the nose.
+	local bestOpen = -math.huge
+	for step = 0, 7 do
+		if directions[step]:Dot(toTeam) <= 0.01 and outClear[step] >= CUT.MastClearance then
+			bestOpen = math.max(bestOpen, open[step])
+		end
+	end
 	local bestOut, bestOutScore, furthestOut = nil, -math.huge, nil
 	for step = 0, 7 do
 		local direction = directions[step]
@@ -1029,9 +1050,13 @@ local function previewFrame(
 			if furthestOut == nil or outClear[step] > outClear[furthestOut] then
 				furthestOut = step
 			end
+			-- Along the nose (OutboundNose), of the ways out with the most open sky:
+			-- it favours leaving ahead over turning round, and never trades sky for it.
+			local nose = if open[step] >= bestOpen then math.max(direction:Dot(facing), 0) else 0
 			local outScore = open[step] * 4
 				+ direction:Dot(-toTeam) * 0.8
 				- math.max(direction:Dot(inbound), 0) * 3
+				+ nose * CUT.OutboundNose
 			if outClear[step] >= CUT.MastClearance and outScore > bestOutScore then
 				bestOut, bestOutScore = step, outScore
 			end
@@ -3572,9 +3597,9 @@ local function placeCamera(state, t: number, dt: number, heliPosition: Vector3)
 	local cut = shot ~= state.shot
 	if cut and not moving and state.shotFrom and (position - state.shotFrom).Magnitude < 0.01 then
 		--[[ The camera goes straight on through this change of shot, standing
-		     where it stood (the dust-off into Away and the fade, for a model
-		     with no door seats to ride beside): no cut. It stays where it was
-		     put, and its look keeps easing. ]]
+		     where it stood (the dust-off into Away and the fade, for a frame
+		     with no ride beside the door): no cut. It stays where it was put,
+		     and its look keeps easing. ]]
 		state.shot = shot
 		cut = false
 	end
@@ -4230,6 +4255,15 @@ function CutsceneController:play(spec): boolean
 		frame.rideEye, frame.rideLook = state.parts.rideEye, state.parts.rideLook
 		state.frame = frame
 		resolveBeacon(state, frame)
+		--[[ And only where the cut into it keeps the line, Reduce Motion on and
+		     off alike (CutsceneTimeline.rideKeepsLine), weighed once, now that
+		     the mast the dust-off's camera keeps out of its view is known: a
+		     helicopter that turned round to leave can cut from one side of the
+		     screen to the other. There the dust-off's shot holds to the end,
+		     as for a model without door seats. ]]
+		if frame.rideEye and not CutsceneTimeline.rideKeepsLine(frame, state.parts.rideMiddle) then
+			frame.rideEye, frame.rideLook = nil, nil
+		end
 
 		if state.parts.blur then
 			state.parts.blur.Transparency = CUT.BlurTransparency
@@ -4915,7 +4949,8 @@ function CutsceneController:start()
 	     not up. ]]
 	task.defer(playFinale)
 
-	if not DEBUG.PreviewCutscene then
+	-- Studio only: a published game never plays the preview, even with the switch left on.
+	if not DEBUG.PreviewCutscene or not RunService:IsStudio() then
 		return
 	end
 	local wasInRound = false

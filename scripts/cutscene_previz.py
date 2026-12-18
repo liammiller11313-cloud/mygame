@@ -40,13 +40,16 @@ numbers the game plays.
         behind them; an approach raised for the Sighting dives no steeper
         than a helicopter flies, nor its cruise comes down onto it steeper
         or further; the searchlight's hunt and its sweep either side of the
-        team never snap; the ride out beside the door (Away and the Fade)
-        stands clear of the airframe and both rotors' sweep, keeps the door's
-        two sitters whole in its frame, in focus and never faded by the lens,
-        and never looks up into the main rotor's disc, the Reduce Motion
-        dust-off before it holding the helicopter in its frame from the
-        ground to the dip, and a model without door seats keeps the
-        dust-off's shot to the end, every rule holding for it too;
+        team never snap; the ride out beside the door (Away and the Fade),
+        which a frame takes only where the cut into it keeps the line
+        (ride_keeps_line, as play() does), stands clear of the airframe and
+        both rotors' sweep, keeps the door's two sitters whole in its frame,
+        in focus and never faded by the lens, and never looks up into the
+        main rotor's disc, the Reduce Motion dust-off before it holding the
+        helicopter in its frame from the ground to the dip, and a frame
+        without it (a model without door seats, or a cut that would cross
+        the line) keeps the dust-off's shot to the end, every rule holding
+        for it too;
         and the mast: the rotor never passes through it nor lands beside it,
         nor straight past it unless every place off that line is worse by
         LandingPast, and a stand-in mast never goes up beside the team
@@ -100,7 +103,8 @@ numbers the game plays.
 It ports src/client/Effects/CutsceneTimeline.lua function for function (the
 boarding's order, plan, runs, climb, walk and sit among them), and from
 CutsceneController.lua the searchlight's aim and Beam, the ride out's door
-seats and its clearance of the airframe, the stand-ins' run (planned again
+seats, its clearance of the airframe and play()'s test of the cut into it,
+the stand-ins' run (planned again
 every frame from RunLongest before its time until it starts, its way swept
 for props: the Blockcasts and rays as boxes and points against boxes), who
 boards past the cap, the lens fade,
@@ -574,8 +578,8 @@ def dust_off_point(fr):
     """CutsceneTimeline's dustOffPoint: back from the way it leaves and out to
     the side its door was parked toward, whichever way it leaves; where the
     radio mast is in the way of that for more than MAST_SHARE of the flight
-    out (FLIGHT_OUT, all of it, which the shot films to the end with no door
-    seats to ride beside),
+    out (FLIGHT_OUT, all of it, which the shot films to the end with no ride
+    beside the door),
     stepped round the landing zone, 54 studs out, from 27 degrees off
     straight back 15 degrees further at a time, to the nearest spot clearly
     on the team's side that keeps the mast out of the way (of two at one
@@ -791,8 +795,8 @@ def camera(t, fr, reduced, heli):
             k = CUT["RideFloat"]
             eye = add(eye, [k * math.sin(t * 1.7), 0.8 * k * math.sin(t * 2.2 + 1.3), 0.5 * k * math.sin(t * 1.3 + 2.1)])
         return cf * eye, cf * fr["rideLook"], CUT["RideFov"], False, True
-    # DustOff (and with no door seats to ride beside, Away, the Fade and
-    # after): back from the way it leaves (dust_off_point); under Reduce
+    # DustOff (and with no ride beside the door, Away, the Fade and after):
+    # back from the way it leaves (dust_off_point); under Reduce
     # Motion, framing where it goes, or from a camera stepped round, halfway
     # round from the middle of the lift to that as seen from where it stands
     # (the two directions' bisector, at their mean distance).
@@ -820,8 +824,8 @@ def camera(t, fr, reduced, heli):
 
 def rides(t, fr):
     """CutsceneTimeline.rides: whether the camera at t rides with the
-    helicopter, from Away's start on, for a frame with door seats to ride
-    beside (rideEye)."""
+    helicopter, from Away's start on, for a frame with a ride beside the
+    door (rideEye: door seats, where the cut to them keeps the line)."""
     return "Away" in SHOT and t >= SHOT["Away"][0] and fr.get("rideEye") is not None and fr.get("rideLook") is not None
 
 
@@ -852,20 +856,25 @@ def ride_view(door, first, second):
     return eye, add(eye, mul(unit(sub(aim, eye)), length(sub(chest, eye))))
 
 
-# The built-in helicopter's ride beside its door seats, and those seats' tops
-# over the pivot, as resolveParts finds them (ride_from_kit): set by main(),
-# and taken by every frame example_frame builds unless it is told the model
-# has none (ride=False), as a supplied one without door seats would.
+# The built-in helicopter's ride beside its door seats, those seats' tops over
+# the pivot, and the point its facing on screen is weighed from, as
+# resolveParts finds them (ride_from_kit): set by main(), and taken by every
+# frame example_frame builds whose cut into it keeps the line
+# (ride_keeps_line), unless it is told the model has none (ride=False), as a
+# supplied one without door seats would.
 RIDE = {}
 
 
 def ride_from_kit(kit):
     """The ride view for a model kit, from its Door marker and its Seat 1 and
-    2 (each seat's top, as resolveParts takes it), with those tops."""
+    2 (each seat's top, as resolveParts takes it), with those tops, and
+    resolveParts' rideMiddle, the point on the airframe's centreline the
+    ride's side is measured from: the Cabin's middle, else the model's."""
     rows = {r["name"]: r for r in kit.parts}
     seats = [rows[name]["cf"] * at(0, rows[name]["size"][1] / 2, 0) for name in ("Seat 1", "Seat 2")]
     eye, look = ride_view(rows["Door"]["cf"].p, seats[0], seats[1])
-    return {"eye": eye, "look": look, "seats": [seat.p for seat in seats]}
+    middle = list(rows["Cabin"]["cf"].p) if "Cabin" in rows else airframe_centre(kit)
+    return {"eye": eye, "look": look, "seats": [seat.p for seat in seats], "middle": middle}
 
 
 # ── weighing the Sighting before it is flown (CutsceneTimeline's) ───────────
@@ -875,7 +884,7 @@ READ_STEP = 0.05  # its READ_STEP: as finely as check_sighting
 SIDE_NEUTRAL = 0.1  # its SIDE_NEUTRAL: inside NEUTRAL, measured along the nose from the pivot
 FRAME_MARGIN = 0.92  # its FRAME_MARGIN (and ASPECT, the letterbox): the frame in_frame checks
 NOSE = [0.0, 5.8, -8.3]  # its NOSE: HelicopterModel's Nose marker over the pivot (main checks it)
-DIP_NEUTRAL = 0.2  # its DIP_NEUTRAL: NEUTRAL, as check_cuts weighs a Reduce Motion dip
+DIP_NEUTRAL = 0.2  # its DIP_NEUTRAL: NEUTRAL, as check_cuts weighs a Reduce Motion dip (and the cut into the ride)
 
 
 def facing_on_screen(cf, position):
@@ -1051,6 +1060,40 @@ def sighting_reads(fr):
     if key not in _READS:
         _READS[key] = value if value is not None else _sighting_reads(fr)
     return _READS[key]
+
+
+# ── weighing the cut into the ride (CutsceneTimeline's) ─────────────────────
+
+
+def ride_keeps_line(fr, middle):
+    """CutsceneTimeline.rideKeepsLine, which play() sets the ride by: for a
+    frame with a ride beside the door, whether the helicopter faces the same
+    way on screen a millisecond before Away starts (the dust-off) as when it
+    starts (the ride), or neither way in one of them (DIP_NEUTRAL, check_cuts'
+    NEUTRAL), and likewise under Reduce Motion across the dip, from half
+    ReduceMotionCut before Away's start to half after, each with that mode's
+    framing (_facing_on_screen: the dust-off's from AIRFRAME, the ride's from
+    `middle`, a point over the pivot on the airframe's centreline for its
+    camera to see, RIDE's). Both settings, so a frame rides or not whatever
+    the player's. A side that cannot be measured (None: its middle out of
+    the frame, or its nose and the point a quarter of the way to it both
+    behind the lens) counts against the ride, as there: the dust-off's shot
+    going straight on never crosses the line."""
+    if "Away" not in SHOT or fr.get("rideEye") is None or fr.get("rideLook") is None:
+        return False
+    a = SHOT["Away"][0]
+    half = CUT["ReduceMotionCut"] / 2
+    for reduced in (False, True):
+        sides = []
+        for t in ((a - half, a + half) if reduced else (a - 0.001, a)):
+            cf = helicopter(t, fr)
+            pos, look, fov, _, _ = camera(t, fr, reduced, cf * AIRFRAME)
+            sides.append(_facing_on_screen(cf, cf * (middle if rides(t, fr) else AIRFRAME), pos, look, fov))
+        if None in sides:
+            return False
+        if min(abs(sides[0]), abs(sides[1])) >= DIP_NEUTRAL and (sides[0] > 0) != (sides[1] > 0):
+            return False
+    return True
 
 
 RUN_PEAK = 1.15  # CutsceneTimeline's RUN_PEAK: a run is this much quicker than its average at its quickest (run_ease)
@@ -3515,12 +3558,18 @@ def landing(board, forward, foot=None, walled=frozenset()):
 HALF_STEPS = tuple(k + 0.5 for k in range(8))
 
 
-def preview_picks(to_team, clear_in=None, clear_out=None, open_=None, reads_in=None):
+def preview_picks(to_team, clear_in=None, clear_out=None, open_=None, reads_in=None, facing=None):
     """previewFrame's inbound and outbound. Under open sky, where every
     bearing is equally open, the inbound is the compass bearing nearest the
     far side (-toTeam), the first of a tie; the outbound, never over the
-    team's heads, is one of the two at right angles to it, the one leaning
-    further from the team (the first of a tie). Where walls make some
+    team's heads, is the one along the nose at right angles to it, or where
+    that leans toward the team, the next one round, 45 degrees off the way
+    in, so it leaves ahead rather than turning round (each of the most open
+    ways out that may be flown scored up to OutboundNose more the further
+    along the nose it lies, OutboundNose times its cosine with the nose,
+    nothing for one over the tail, and a less open one nothing either way;
+    `facing` is the nose the helicopter lands with, None for previewFrame's
+    own, toTeam x up). Where walls make some
     bearings less open, open_ is each compass step's openness, 0 to 1 (None:
     all open), and is scored as previewFrame scores it. With a mast known
     beforehand, clear_in(step) and clear_out(step) are how near the rotor
@@ -3575,9 +3624,18 @@ def preview_picks(to_team, clear_in=None, clear_out=None, open_=None, reads_in=N
         k_in = next((step for step, _ in halves if reads_in(step, True) == 2),
                     next((step for step, _ in halves if reads_in(step) > 0), k_in))
     inbound = compass(k_in)
+    nose = unit(cross(to_team, UP)) if facing is None else facing
     outs = [step for step in range(8) if dot(compass(step), to_team) <= 0.01]
-    k_out = first_clear([(step, sky(step) + dot(compass(step), away) * 0.8 - max(dot(compass(step), inbound), 0) * 3)
-                         for step in outs], clear_out)
+    # previewFrame's bestOpen: the most open sky of the ways out that may be
+    # flown; only those lean along the nose, so it never trades sky for it.
+    best_open = max((sky(step) for step in outs if clear_out is None or clear_out(step) >= CUT["MastClearance"]),
+                    default=-math.inf)
+
+    def along_nose(step):
+        return max(dot(compass(step), nose), 0) if sky(step) >= best_open else 0
+
+    k_out = first_clear([(step, sky(step) + dot(compass(step), away) * 0.8 - max(dot(compass(step), inbound), 0) * 3
+                          + along_nose(step) * CUT["OutboundNose"]) for step in outs], clear_out)
     return k_in, compass(k_out), [compass((k_in + 2) % 8), compass((k_in + 6) % 8)]
 
 
@@ -3710,7 +3768,9 @@ def example_frame(door_rest, layout="beacon", team=EXAMPLE_TEAM, out_choice=None
     Finale Beacon's foot stands above the landing zone and you (a mast on a
     hill, a team left in a valley below it), 0 on level ground. ride: whether
     the model has door seats the Away shot rides beside (RIDE, the built-in's;
-    False for a model without them, whose dust-off shot holds to the end).
+    False for a model without them, whose dust-off shot holds to the end),
+    taken only where the cut into it keeps the line (ride_keeps_line), as
+    play() takes it, once the mast is known.
 
     Beside a Finale Beacon previewFrame knows the mast first: the landing zone
     keeps LandingFromMast from its foot and is not looked for straight past it
@@ -3758,7 +3818,7 @@ def example_frame(door_rest, layout="beacon", team=EXAMPLE_TEAM, out_choice=None
         def reads_in(step, quick=False):
             return climb_stand_off(dict(trial(step), beacon=top, beaconFoot=foot), blocked, quick)
 
-    k_in, picked, outbounds = preview_picks(to_team, clear_in, clear_out, open_, reads_in)
+    k_in, picked, outbounds = preview_picks(to_team, clear_in, clear_out, open_, reads_in, fr["facing"])
     if reads_in is not None and clear_in(k_in) >= CUT["MastClearance"] and reads_in(k_in) == 0:
         # None reads: the approach raised to ApproachBelowTop under the top light, if one then does;
         # never higher than ApproachRaiseMax over the landing zone (a mast on a hill over the team).
@@ -3770,7 +3830,7 @@ def example_frame(door_rest, layout="beacon", team=EXAMPLE_TEAM, out_choice=None
             fr["approachHeight"] = raised
             if wanted > raised:
                 fr["cruiseHeight"] = min(wanted, raised + CUT["CruiseDropMax"])
-            higher = preview_picks(to_team, clear_in, clear_out, open_, reads_in)
+            higher = preview_picks(to_team, clear_in, clear_out, open_, reads_in, fr["facing"])
             if clear_in(higher[0]) >= CUT["MastClearance"] and reads_in(higher[0]) > 0:
                 k_in, picked, outbounds = higher
             else:
@@ -3815,6 +3875,10 @@ def example_frame(door_rest, layout="beacon", team=EXAMPLE_TEAM, out_choice=None
     resolve_beacon(fr, top, foot, blocked)
     if ride and RIDE.get("eye") is not None:
         fr["rideEye"], fr["rideLook"] = RIDE["eye"], RIDE["look"]
+        # As play(): only where the cut into it keeps the line, now the mast
+        # is known; else the dust-off's shot to the end.
+        if not ride_keeps_line(fr, RIDE["middle"]):
+            del fr["rideEye"], fr["rideLook"]
     return fr
 
 
@@ -5173,7 +5237,7 @@ PAN_LIMIT = 45.0
 # the approach, the hover over the team, the descent, the dust-off; Reduce
 # Motion on or off where its camera stands somewhere else (Touchdown's), and
 # the ride out (Away, from beside the door, or from the dust-off's spot with
-# no door seats to ride beside).
+# no ride beside the door).
 MAST_CLEAR = 3.0
 MAST_SHOTS = ("Inbound", "Spotted", "Touchdown", "DustOff", "Away")
 # The searchlight finding the team in Spotted: their heads (about five studs
@@ -5294,8 +5358,8 @@ def check_framing(fr, centre):
     finds in frame (TEAM_HEADS) for as much of the shot from a camera
     stepped round them as from straight behind them, Reduce Motion off and
     on. Away's subject, riding beside the door, is the door's two sitters
-    (RIDE's seats, a sitter's chest over each), both of them; with no door
-    seats to ride beside, the helicopter, as the dust-off's."""
+    (RIDE's seats, a sitter's chest over each), both of them; with no ride
+    beside the door, the helicopter, as the dust-off's."""
     problems = []
     for name, a, b in CUT["Shots"]:
         if name == "Fade":
@@ -5381,7 +5445,7 @@ def check_cuts(fr, centre, nose):
     side of it whenever it is in frame on both, and the camera moved or
     turned enough that the cut is not a jump. A change of shot the camera
     flows straight through (the climb into the Sighting, the ride out into
-    the fade, or the dust-off into both with no door seats to ride beside)
+    the fade, or the dust-off into both with no ride beside the door)
     is not a cut; the climb must flow into the Sighting. Under Reduce Motion
     each change of shot is a short dip to black between two fixed framings
     (but where the camera goes straight on, CutsceneTimeline.black), and the
@@ -5393,19 +5457,24 @@ def check_cuts(fr, centre, nose):
     speed it is going by then, so whether it flows straight through a change
     of shot is measured on the helicopter's own frame, where it holds still;
     and the airframe's middle, beside its lens, is out of its frame, so the
-    way the helicopter faces on its screen is taken from the Door marker it
-    rides beside to the nose, which it sees."""
+    way the helicopter faces on its screen is taken from a point on the
+    airframe's centreline that it sees (RIDE's middle: the Cabin's middle,
+    HelicopterModel's Cabin part) to the nose. Not from the Door marker it
+    rides beside: that is off the centreline, near enough in line with the
+    nose from back there to read as facing neither way, when from the
+    centreline it plainly faces left. A frame rides only where
+    ride_keeps_line, the game's own test, finds the cut into Away keeping
+    the line by this same measure."""
     problems = []
     if max(abs(nose[i] - NOSE[i]) for i in range(3)) > 1e-6:
         # The nose sightingReads weighs the Reduce Motion dips by: CutsceneTimeline's NOSE.
         problems.append("the model's nose is at %s, but NOSE here and in CutsceneTimeline is %s" % (list(nose), NOSE))
     shots = CUT["Shots"]
-    door = inverse(parked(fr)) * fr["door"]
 
     def side(t, reduced=False):
-        """screen_side at t, from the Door marker for a riding camera."""
+        """screen_side at t, from RIDE's middle for a riding camera."""
         cf, heli, pos, look, fov = view(t, fr, centre, reduced)
-        return screen_side(cf, cf * door if rides(t, fr) else heli, pos, look, fov, nose)
+        return screen_side(cf, cf * RIDE["middle"] if rides(t, fr) else heli, pos, look, fov, nose)
 
     for index in range(1, len(shots)):
         before, name, t = shots[index - 1][0], shots[index][0], shots[index][1]
@@ -5439,7 +5508,7 @@ def check_cuts(fr, centre, nose):
             )
     # Reduce Motion: the last clear frame before each dip (CutsceneTimeline.black
     # dips at every shot's start but the first and the fade, and Away's with no
-    # door seats to ride beside) and the first after.
+    # ride beside the door) and the first after.
     half = CUT["ReduceMotionCut"] / 2
     for index in range(1, len(shots) - 1):
         before, name, t = shots[index - 1][0], shots[index][0], shots[index][1]
@@ -5690,6 +5759,9 @@ def check_ride(fr, kit):
     problems = []
     if RIDE.get("eye") is None:
         return ["the built-in helicopter's door seats give the ride out nowhere to stand (rideView)"]
+    if not rides(SHOT["Away"][0], fr):
+        return ["Away: the example keeps the dust-off's shot to the end (its cut into the ride would cross the line,"
+                " ride_keeps_line), so the ride out goes unchecked"]
     eye, look = RIDE["eye"], RIDE["look"]
     for row in kit.parts:
         if row.get("base") or (row.get("transparency") or 0) >= 0.99:
@@ -6286,7 +6358,9 @@ def make_scene(fr, heli_kit, tower_kit, plans):
     lens_rest = rows["Searchlight"]["cf"]
     lens_on_housing = inverse(housing_rest) * lens_rest
     tower_at = at(fr["board"][0] - 22, 0, fr["board"][2] - 4) * ang(0, 160, 0)
-    colours = [(60, 110, 170), (70, 150, 80), (140, 80, 170), (214, 128, 40)]
+    # One for each place a stand-in can take (PassengerCap, eight).
+    colours = [(60, 110, 170), (70, 150, 80), (140, 80, 170), (214, 128, 40),
+               (190, 60, 60), (50, 160, 160), (200, 180, 60), (150, 150, 150)]
     set_stows(fr, plans, footprint_of(heli_kit))  # each gun put away when the controller would (gun_out)
 
     def scene_kit(t):
@@ -6714,8 +6788,9 @@ def main():
     print("  opening cut is made under full black; the Sighting reads through fog and never whips; the approach,")
     print("  the hover, the descent and the dust-off are not watched through the mast; the searchlight never")
     print("  snaps; the ride out stands clear of the airframe and the rotors, the door's sitters whole and in")
-    print("  focus in its frame (and without door seats the dust-off's shot to the end); the rotor never passes")
-    print("  through the mast, nor lands beside it; a stand-in mast leaves the team and every camera their room;")
+    print("  focus in its frame (and without door seats, or where the cut into it would cross the line, the")
+    print("  dust-off's shot to the end); the rotor never passes through the mast, nor lands beside it; a")
+    print("  stand-in mast leaves the team and every camera their room;")
     print("  every boarder has a place (you always), hops no higher than HopMaxRise with the feet over the sill")
     print("  and the head under the door's top, never moves faster than %.0f studs/s, keeps %.0f studs from"
           % (SPRINT_MAX, ROOM))

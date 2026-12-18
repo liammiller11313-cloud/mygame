@@ -58,8 +58,8 @@ CampaignConfig.Debug = table.freeze({
 	     for the infected side of Versus. On a map with a Finale Beacon your
 	     own character is first moved beside the mast, which everybody sees,
 	     as they would see you walk there; the helicopter, the stand-ins and
-	     the camera are this screen only. Turn PreviewCutscene off before
-	     publishing. ]]
+	     the camera are this screen only. Only in Studio: a published game
+	     never plays it, even with this left on. ]]
 	PreviewCutscene = true,
 	PreviewReplayKey = Enum.KeyCode.F8,
 })
@@ -570,15 +570,18 @@ CampaignConfig.Cutscene = table.freeze({
 	     letterbox and legs hanging over the side above it, 11 and 13 studs
 	     off; the camera 4 studs and more from the airframe, 3 under the
 	     blades and 2 under the rotor's lowest part, the frame never looking
-	     up into the disc; and its look far enough forward along the
-	     airframe that the helicopter points into the screen
-	     (scripts/cutscene_previz.py holds it inside the band it lets go as
-	     facing neither way), since by the cut the dust-off's camera can be on
-	     the far side of a helicopter that turned more than a right angle to
-	     leave, which a camera out beside the door would cross the line from.
-	     A model without a Door marker or those two seats, or one that would
-	     put this camera in one of its parts, a rotor's sweep or over its
-	     main rotor, keeps the distant shot to the end. ]]
+	     up into the disc. From beside the door the helicopter faces left on
+	     screen, its nose ahead past the sitters, as it does from the
+	     dust-off's camera on the door's side while it leaves ahead, which
+	     the way out leans it to (OutboundNose, below): there the cut keeps
+	     the line. One that turned round to leave often shows the dust-off
+	     its other side by the cut, nose to the right, and the cut to the door
+	     would cross the line, so the ride is taken only where the cut keeps
+	     it, with Reduce Motion on and off (CutsceneTimeline.rideKeepsLine);
+	     elsewhere the distant shot holds to the end, as it does for a model
+	     without a Door marker or those two seats, or one that would put
+	     this camera in one of its parts, a rotor's sweep or over its main
+	     rotor. ]]
 	RideOut = 8,
 	RideUp = 7,
 	RideAft = 7,
@@ -588,6 +591,29 @@ CampaignConfig.Cutscene = table.freeze({
 	RideFov = 60,
 	RideFloat = 0.12,
 	RideDoorReach = 6,
+	--[[ The way out leans along the nose. Of the ways out with the most open
+	     sky that may be flown (never over the team's heads, clear of the
+	     mast), previewFrame scores each up to OutboundNose more the further
+	     it lies along the nose the helicopter landed with (OutboundNose
+	     times its cosine with the nose), so on open ground it lifts and
+	     flies on ahead rather than turning round in the air (walls, or the
+	     mast standing in the way ahead or forcing the way in from
+	     elsewhere, can still turn it round), and the last shot can cut to
+	     the door (CutsceneTimeline.rideKeepsLine: where that cut would flip
+	     the helicopter across the screen, as turning round to leave often
+	     does, the distant shot holds). Only those, and never a pull against
+	     a bearing over the tail, so a way out with less sky gains nothing
+	     from it either way: it never trades a ray of sky for leaving ahead.
+	     Strong enough to take a way out 45 degrees off the way in, which
+	     costs 2.1, over one turning round over the tail: where the way in
+	     comes from a little round toward the nose from straight across the
+	     landing zone from the team (the compass's eight bearings are 45
+	     degrees apart), the bearing ahead at right angles to it leans toward
+	     the team and is ruled out, and the next one round is 45 degrees off
+	     the way in. Anything under about 2.3 would still turn some of those
+	     round, and under about 2.19 all of them: on open ground, about half
+	     the bearings a team can stand at. ]]
+	OutboundNose = 2.5,
 	AntiCollisionPeriod = 1.0,
 	AntiCollisionOn = 0.15,
 	Fov = 60,

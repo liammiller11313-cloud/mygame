@@ -205,7 +205,7 @@ top and bottom and calm music:
 | Touchdown | it sets down with its open door toward you | |
 | Boarding | the whole team runs to it and climbs in | EVERYBODY IN! |
 | Dust-off | it lifts off in its rotor wash | HOLD ON TO SOMETHING. |
-| Away | riding with it just outside the open door: you sit in the door, legs over the side, a teammate beside you, as it noses over and the ground falls away below | |
+| Away | riding with it just outside the open door: you sit in the door, legs over the side, a teammate beside you, as it noses over and the ground falls away below. When it turns so far round to leave that cutting to the door would flip it from one side of the screen to the other, the camera stays on the ground watching it fly off instead | |
 | Fade | to black on that | |
 
 The helicopter has six seats; a seventh and an eighth player stand in the aisle.
@@ -644,8 +644,8 @@ ReplicatedStorage
 | `Tail Rotor` (a Model) | spins 8 turns a second about its own pivot's Y axis, which points across the tail | no spin |
 | `Searchlight` | the lens, with a SpotLight on its Right face, built off: on from the first shot; on the way in it sweeps the ground ahead and to either side, turned about the helicopter's own up axis, then turns onto the team for Spotted and Touchdown, and points where you built it (forward and down, a landing light) on the way out. `Searchlight Housing` turns with it | no searchlight |
 | `Door` | an invisible plate just outside the open door, level with the cabin floor: where the runs end and the climb in starts; with `Seat 1` and `Seat 2` beside it, where the last shot rides | a point 4 studs out on the left, and the last shot stays on the ground |
-| `Cabin` | an invisible box filling the cabin: keeps the sitters' turns off its walls, and gives a seventh and eighth person their places in the aisle | no aisle places; somebody with no seat fades out as they climb in |
-| `Seat 1` … `Seat 6` | the top of each plate is a seat, its front the way the sitter faces. 1 and 2 are in the open door, legs over the side; 3 to 6 inside. The inside fills first, the door last. The last shot rides beside 1 and 2 (each within 6 studs of the `Door`), outside the door, aft and a little above, looking forward across them | read in order up to the first gap; with none, two seats are made on the cabin floor by the door; with no `Cabin` either, everyone climbs in and fades. Without 1 and 2, or where that camera would stand inside one of your parts or a rotor's sweep, or over the main rotor, the last shot stays on the ground watching it fly off |
+| `Cabin` | an invisible box filling the cabin: keeps the sitters' turns off its walls, gives a seventh and eighth person their places in the aisle, and its middle is where the last shot's camera, beside the door, judges which way the helicopter faces on screen | no aisle places; somebody with no seat fades out as they climb in; and the last shot judges by the middle of the whole model, and stays on the ground if that is out of its view |
+| `Seat 1` … `Seat 6` | the top of each plate is a seat, its front the way the sitter faces. 1 and 2 are in the open door, legs over the side; 3 to 6 inside. The inside fills first, the door last. The last shot rides beside 1 and 2 (each within 6 studs of the `Door`), outside the door, aft and a little above, looking forward across them | read in order up to the first gap; with none, two seats are made on the cabin floor by the door; with no `Cabin` either, everyone climbs in and fades. Without 1 and 2, or where that camera would stand inside one of your parts or a rotor's sweep, or over the main rotor, the last shot stays on the ground watching it fly off; and so it does in any escape where the helicopter turns so far round to leave that cutting to the door would flip it from one side of the screen to the other |
 | `Anti-Collision Light` | a red lamp whose PointLight is built off: it blinks once a second | no blinking |
 
 - **The nose points down the model's −Z** (its front), and **the open door is on
@@ -717,14 +717,15 @@ All four are in `CampaignConfig.Debug`, in `src/shared/Config/CampaignConfig.lua
 |---|---|---|
 | `QuickTest` | `false` | Towers light four times faster (tower 1 in 3 seconds with the whole team), and each finale wave lasts 20 seconds, so the finale is a minute (`CHOPPER 1:00`). The waves before it are unchanged. |
 | `DrawSites` | `false` | At prep, a 1-stud cube at every spot the game weighed for a tower, green where it put one and grey where it did not. When the last tower lights, a red disc 28 studs across on the landing spot. They are in `Workspace > FL_Campaign > Debug`, and go when the round ends. |
-| `PreviewCutscene` | `true` | Plays the escape on your screen 1.5 seconds into a Classic or Versus round when you are alone in the server, holding the round still while it plays. **It never starts by itself in a Campaign round**, which flies the real one at its end. |
-| `PreviewReplayKey` | `F8` | With `PreviewCutscene` on, plays the preview whenever you press it, in any round, Campaign included. With others in the server the round carries on around you and you cannot move until it ends. |
+| `PreviewCutscene` | `true` | Plays the escape on your screen 1.5 seconds into a Classic or Versus round when you are alone in the server, holding the round still while it plays. **It never starts by itself in a Campaign round**, which flies the real one at its end. **Only in Studio:** a published game never plays it, even with this left on. |
+| `PreviewReplayKey` | `F8` | With `PreviewCutscene` on, plays the preview whenever you press it in Studio, in any round, Campaign included. With others in the server the round carries on around you and you cannot move until it ends. |
 
 On a map with a Finale Beacon the preview first moves your character to about 10
 studs from the mast's foot (everybody sees you move there). On a map without one
 it plays where you are, climbs a stand-in mast, and says so in its caption. It
-never plays for the infected side of Versus. Turn `QuickTest` and `DrawSites` off
-again when you are done, and `PreviewCutscene` off before you publish.
+never plays for the infected side of Versus, and never outside Studio. Turn
+`QuickTest` and `DrawSites` off again when you are done, and `PreviewCutscene` off
+before you publish (a published game never plays it either way).
 
 ### Pausing
 
@@ -902,7 +903,7 @@ escape's especially.
 | `Towers.OverrunEnabled` | `true` | crowds never put a tower out. |
 | `Cutscene.Enabled` | `true` | no escape: the round is won 1 second after the finale, straight to the results. |
 | `Cutscene.BringBackDead` | `true` | the dead stay down and do not board. |
-| `Debug.PreviewCutscene` | `true` | no preview at round start and no F8. **Set it to `false` before you publish.** |
+| `Debug.PreviewCutscene` | `true` | no preview at round start and no F8. It only ever plays in Studio, but set it to `false` before you publish anyway. |
 | `WallyConfig.Enabled` (in `src/shared/Config/WallyConfig.lua`) | `true` | no Wally, in any mode. |
 
 ### The numbers worth trying
@@ -1056,8 +1057,11 @@ saw.
       the whole team runs in and sits (you last, in the open door), it lifts off,
       and the last shot rides beside the open door: you with your legs over the
       side and a teammate beside you, the ground falling away below, until the
-      fade. (Known: for up to a second and a half before the black, you may see
-      the horde vanish and the dead stand up.)
+      fade. Where it turns so far round to leave that cutting to the door would
+      flip it from one side of the screen to the other, the camera stays on the
+      ground watching it fly off instead, on purpose. (Known: for up to a
+      second and a half before the black, you may see the horde vanish and the
+      dead stand up.)
 - [ ] The ride out is steady (no shake, no blade across the picture, nobody cut
       off at the top), and with Reduce Motion on it holds still on the helicopter
       after a short dip to black.

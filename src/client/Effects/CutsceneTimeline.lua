@@ -49,7 +49,8 @@
 	  rideEye, rideLook
 	              where the Away shot's camera rides and the point it looks at,
 	              both over the helicopter's pivot (optional: rideView's, set
-	              for a model with door seats to ride beside; without them the
+	              for a model with door seats to ride beside where the cut
+	              into it keeps the line, rideKeepsLine; without them the
 	              dust-off's distant shot holds to the end)
 
 	── THE SHOTS (CampaignConfig.Cutscene.Shots) ───────────────────────────────
@@ -71,11 +72,14 @@
 
 	Every cut keeps the helicopter facing the same way on screen: from
 	Inbound on, each camera stands on the side of it the team is on, so the
-	shots never cross the line between them; and the ride out looks forward
-	along the airframe from beside its door, so the helicopter points into
-	that screen, and the cut into it keeps the line however far the dust-off
-	turned it to leave. scripts/cutscene_previz.py checks that at every cut,
-	and that no cut is a small shift of the same picture.
+	shots never cross the line between them. The ride out sees it from
+	beside its open door, facing left on screen as it does from the
+	dust-off's camera on that side while it leaves ahead; one that turned
+	round to leave often shows the dust-off its other side, and the cut
+	would cross the line, so a frame rides only where the cut into it keeps
+	the line (rideKeepsLine), and elsewhere the dust-off's shot holds to
+	the end. scripts/cutscene_previz.py checks that at every cut, and that no
+	cut is a small shift of the same picture.
 
 	The helicopter's pivot is on the ground under its rotor with the nose down
 	-Z, so every CFrame here is a position and a nose direction, then pitch
@@ -547,8 +551,8 @@ local DUSTOFF_TURNS = { 0, 15, 30, 45, 60 }
 
 --[[ The dust-off's camera: low, back from the way it leaves and out to the
      side its door was parked toward, so whoever is sat in the door is seen
-     as it lifts before it noses over (and, with no door seats to ride
-     beside, shrinks away). The side comes from
+     as it lifts before it noses over (and, with no ride beside the door
+     to cut to, shrinks away). The side comes from
      how it stood, not from where it goes: it is still facing that way at the
      cut, and Boarding looked from that side, so the nose stays on the same
      side of the screen. That holds for any way out except over the team's
@@ -924,15 +928,14 @@ function CutsceneTimeline.camera(
 		--[[ Away, and the Fade ends on it: riding with the helicopter just
 		     outside its open door, aft of it and a little above, looking
 		     forward and down across the door's sitters as the ground falls
-		     away below them (rideView). Forward enough along the airframe
-		     that the helicopter points into the screen, so the cut in from
-		     the dust-off keeps the line whichever way it turned to leave,
-		     which can put its far side to the dust-off's camera by now. Put
-		     on the airframe's own frame every frame, so it is as steady as
-		     the airframe at any frame rate, and looked along with the world's
-		     up, so its horizon stays level as the helicopter banks. A slow
-		     float of a tenth of a stud or so for life, never under Reduce
-		     Motion, where it is the same shot held still on the airframe. ]]
+		     away below them (rideView), for a frame whose cut in from the
+		     dust-off keeps the line (rideKeepsLine: play() sets rideEye only
+		     then). Put on the airframe's own frame every frame, so it is as
+		     steady as the airframe at any frame rate, and looked along with
+		     the world's up, so its horizon stays level as the helicopter
+		     banks. A slow float of a tenth of a stud or so for life, never
+		     under Reduce Motion, where it is the same shot held still on the
+		     airframe. ]]
 		local cf = CutsceneTimeline.helicopter(t, frame)
 		local eye = rideEye
 		if not reduced then
@@ -946,8 +949,8 @@ function CutsceneTimeline.camera(
 		return cf:PointToWorldSpace(eye), cf:PointToWorldSpace(rideLook), CUT.RideFov, false, true
 	end
 
-	-- DustOff (and with no door seats to ride beside, Away, the Fade and
-	-- after): back from the way it leaves (dustOffPoint).
+	-- DustOff (and with no ride beside the door, Away, the Fade and after):
+	-- back from the way it leaves (dustOffPoint).
 	local position, stepped = dustOffPoint(frame)
 	if reduced and rideEye and rideLook and SHOT.Away then
 		--[[ Riding beside the door from Away's start, this shot holds only
@@ -988,8 +991,9 @@ function CutsceneTimeline.camera(
 end
 
 --[[ Whether the camera at t rides with the helicopter (camera's Away): from
-     the Away shot's start on, for a frame whose model has door seats to ride
-     beside (rideEye). ]]
+     the Away shot's start on, for a frame with a ride beside the door
+     (rideEye: its model has door seats, and the cut to them keeps the
+     line). ]]
 function CutsceneTimeline.rides(t: number, frame: Frame): boolean
 	local away = SHOT.Away
 	return away ~= nil and t >= away.from and frame.rideEye ~= nil and frame.rideLook ~= nil
@@ -1060,7 +1064,8 @@ local FRAME_MARGIN = 0.92
      scripts/cutscene_previz.py checks and measures which way the helicopter
      faces on screen by at a cut. sightingReads weighs the Reduce Motion dips
      into and out of the Sighting by it (facingOnScreen), as the previz does,
-     with DIP_NEUTRAL the share of side-on it lets go as neither way. ]]
+     and rideKeepsLine the cut into the ride and its dip, with DIP_NEUTRAL
+     the share of side-on it lets go as neither way (the previz's NEUTRAL). ]]
 local NOSE = Vector3.new(0, 5.8, -8.3)
 local DIP_NEUTRAL = 0.2
 
@@ -1095,11 +1100,17 @@ end
 --[[ Which way the helicopter (at `cf`) faces on the screen of a camera at
      `position` looking at `look` (vertical field of view `fov`), as
      scripts/cutscene_previz.py measures it at a cut: how far right of its
-     middle (AIRFRAME) its nose (NOSE) lands on the screen, as a share of
-     how far it would land side-on; nil with its middle out of the frame
-     (letterbox and all), or the nose and the point a quarter of the way to
-     it both behind the lens. ]]
-local function facingOnScreen(cf: CFrame, position: Vector3, look: Vector3, fov: number): number?
+     middle (AIRFRAME, or `from` over the pivot) its nose (NOSE) lands on the
+     screen, as a share of how far it would land side-on; nil with its
+     middle out of the frame (letterbox and all), or the nose and the point
+     a quarter of the way to it both behind the lens. ]]
+local function facingOnScreen(
+	cf: CFrame,
+	position: Vector3,
+	look: Vector3,
+	fov: number,
+	from: Vector3?
+): number?
 	local forward = (look - position).Unit
 	local right = forward:Cross(UP).Unit
 	local up = right:Cross(forward)
@@ -1112,7 +1123,7 @@ local function facingOnScreen(cf: CFrame, position: Vector3, look: Vector3, fov:
 		end
 		return offset:Dot(right) / depth / spread / ASPECT, offset:Dot(up) / depth / spread
 	end
-	local middle = cf:PointToWorldSpace(AIRFRAME)
+	local middle = cf:PointToWorldSpace(from or AIRFRAME)
 	local x, y = across(middle)
 	if not x or math.abs(x) > 1 or math.abs(y) > 1 - 2 * CUT.Letterbox then
 		return nil
@@ -1219,6 +1230,66 @@ function CutsceneTimeline.sightingReads(frame: Frame): boolean
 	return true
 end
 
+-- ── weighing the cut into the ride ──────────────────────────────────────────
+
+--[[ Whether the cut into the Away shot keeps the line, for a frame with a
+     ride beside the door (rideEye, rideLook): the helicopter faces the same
+     way on screen in the dust-off a millisecond before Away starts as in the
+     ride as it starts, or neither way in one of them (less than DIP_NEUTRAL
+     of side-on, near head-on or tail-on); and likewise under Reduce Motion,
+     across the dip from the dust-off's framing half ReduceMotionCut before
+     Away's start to the ride's half after it. The dust-off's way is
+     facingOnScreen's, from the airframe's middle (AIRFRAME) to its nose;
+     the ride's is from `middle` to the nose, `middle` a point over the
+     pivot on the airframe's centreline for the riding camera to see (play()
+     passes the Cabin's middle, else the model's): AIRFRAME sits beside its
+     lens, out of its frame, and the Door marker it rides beside is off the
+     centreline, near enough in line with the nose from back there to read
+     as neither way.
+     Reduce Motion on and off are both weighed, whichever the player has,
+     so a frame rides or not on every screen alike, and
+     scripts/cutscene_previz.py checks the one frame both ways, as it
+     checks every other shot.
+     A side that cannot be measured (facingOnScreen's nil: its middle out
+     of the frame, or its nose and the point a quarter of the way to it
+     both behind the lens) counts against the ride: going straight on with
+     the dust-off's shot never crosses the line, and a cut to a ride whose
+     screen direction was not weighed might. The built-in helicopter's
+     Cabin is in the ride's frame, and the dust-off frames its airframe, so
+     that falls to a supplied model: one without a Cabin, whose middle sits
+     where the built-in's does, beside the lens, never rides.
+     scripts/cutscene_previz.py's check_cuts holds every cut to this rule,
+     measured the same way, wherever both sides can be measured, and its
+     frames ride through this same test (ride_keeps_line). ]]
+function CutsceneTimeline.rideKeepsLine(frame: Frame, middle: Vector3): boolean
+	local away = SHOT.Away
+	if not (away and frame.rideEye and frame.rideLook) then
+		return false
+	end
+	local half = CUT.ReduceMotionCut / 2
+	for _, reduced in { false, true } do
+		local times = if reduced
+			then { away.from - half, away.from + half }
+			else { away.from - 0.001, away.from }
+		local sides: { number? } = {}
+		for index, t in times do
+			local cf = CutsceneTimeline.helicopter(t, frame)
+			local position, look, fov =
+				CutsceneTimeline.camera(t, frame, reduced, cf:PointToWorldSpace(AIRFRAME))
+			local from = if CutsceneTimeline.rides(t, frame) then middle else nil
+			sides[index] = facingOnScreen(cf, position, look, fov, from)
+		end
+		local a, b = sides[1], sides[2]
+		if not a or not b then
+			return false
+		end
+		if math.min(math.abs(a), math.abs(b)) >= DIP_NEUTRAL and (a > 0) ~= (b > 0) then
+			return false
+		end
+	end
+	return true
+end
+
 --[[ What the camera must be able to see from where it stands. The camera is
      put once per shot, and pulled in front of anything between this point and
      where the shot wants it: the mast's light for the opening, the landing zone
@@ -1261,8 +1332,8 @@ end
 --[[ How black the screen is at t, 0 to 1: the opening dip, the closing fade,
      and under Reduce Motion a short dip at every change of shot in place of a
      hard cut, but where the camera goes straight on through it: into Away
-     for a frame with no door seats to ride beside (rides), whose dust-off
-     shot holds to the end. ]]
+     for a frame with no ride beside the door (rides), whose dust-off shot
+     holds to the end. ]]
 function CutsceneTimeline.black(t: number, reduced: boolean, frame: Frame?): number
 	local dip = CUT.Dip
 	if t < dip then
