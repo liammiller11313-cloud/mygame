@@ -100,10 +100,13 @@ kit.light("navgreen", "PointLight", Color=NAV_GREEN, Range=6, Brightness=1.5, Sh
 kit.light("tail", "PointLight", Color=NAV_WHITE, Range=5, Brightness=1, Shadows=False, Enabled=True)
 kit.light("collision", "PointLight", Color=NAV_RED, Range=12, Brightness=2, Shadows=False, Enabled=False)
 kit.light("cabin", "PointLight", Color=(255, 214, 160), Range=9, Brightness=0.8, Shadows=False, Enabled=True)
-# the loading light over the open door: a warm pool down over the door's sitters
-# and the ground the runners come in over (the cockpit has no light of its own:
-# its panel's Neon reads by itself, and the count stays at seven for a phone)
-kit.light("door", "SpotLight", Face="Bottom", Color=(255, 226, 180), Range=12, Angle=110, Brightness=1.6, Shadows=False,
+# the loading light over the open door: a warm pool on the door's sitters, their
+# heads to their laps, and the sill (the cockpit has no light of its own: its
+# panel's Neon reads by itself, and the count stays at seven for a phone). It
+# casts no shadow, so it would light through the floor: its Range ends just past
+# the ground under it (8.4 down), which leaves the ground under the belly all
+# but dark
+kit.light("door", "SpotLight", Face="Bottom", Color=(255, 226, 180), Range=9, Angle=130, Brightness=2.4, Shadows=False,
           Enabled=True)
 
 
@@ -833,8 +836,9 @@ part("Cabin Light", (0.12, 0.85, 0.85), at(0, YT - 0.4, 0.2) * axis_y(), NAV_WHI
      lights=["cabin"])
 # Close-up dressing, which a lean build leaves out: what the door shows of the
 # cabin. The bulkhead quilted in four padded panels round its kit (the lower one
-# on the door side stops short of the forward door sitter's arm)
-for x0, x1, y0, y1 in ((-2.45, -0.04, 4.9, 6.95), (-3.35, -0.04, 7.03, 9.15), (0.04, 3.35, 4.9, 6.95),
+# on the door side stops short of the forward door sitter's arm, and the other
+# lower one of the arm of Seat 3's sitter beside it, which rests on the bulkhead)
+for x0, x1, y0, y1 in ((-2.45, -0.04, 4.9, 6.95), (-3.35, -0.04, 7.03, 9.15), (0.04, 0.85, 4.9, 6.95),
                        (0.04, 3.35, 7.03, 9.15)):
     box("Quilt", x0, x1, y0, y1, QUILT_Z, QUILT_Z + 0.05, PADDING, "Fabric", detail=True)
 # three frames across the ceiling
@@ -1034,15 +1038,15 @@ for xo, sx in ((W + 0.02, 1), (SLIDE_X - 0.07, -1)):
     box("Cross", xo + sx * 0.04, xo + sx * 0.06, 5.18, 6.42, zc - 0.21, zc + 0.21, CROSS)
     box("Cross", xo + sx * 0.04, xo + sx * 0.06, 5.59, 6.01, zc - 0.62, zc + 0.62, CROSS)
 # lettering, as SurfaceGui text: RESCUE along each side of the tail cone, the
-# tail number on each face of the fin's front, full-thickness part (clear of its
-# leading edge and of the step down to its trailing part). Each is on an
-# invisible plate a couple of hundredths proud of the skin, on the plate's side
-# face that looks outward, so it stands upright (the plate's +Y) and reads left
-# to right from outside
+# tail number on the right face of the fin's front, full-thickness part (clear of
+# its leading edge and of the step down to its trailing part); on the left, the
+# door side, it would sit inside the tail rotor's sweep, behind its blur disc and
+# its blades. Each is on an invisible plate a couple of hundredths proud of the
+# skin, on the plate's side face that looks outward, so it stands upright (the
+# plate's +Y) and reads left to right from outside
 kit.label("rescueright", "Right", "RESCUE", WHITE)
 kit.label("rescueleft", "Left", "RESCUE", WHITE)
 kit.label("numberright", "Right", "FL-205", WHITE)
-kit.label("numberleft", "Left", "FL-205", WHITE)
 
 
 def lettering(key, normal, centre, length, height):
@@ -1058,7 +1062,7 @@ for sx in (1, -1):
     pl = TC_SIDE[sx]
     zc, yc = 7.0, 7.15
     lettering("rescueright" if sx > 0 else "rescueleft", pl[0], ((pl[1] - pl[0][2] * zc) / pl[0][0], yc, zc), 3.4, 0.95)
-    lettering("numberright" if sx > 0 else "numberleft", (sx, 0, 0), (sx * 0.2, 10.1, 22.79), 1.7, 0.55)
+lettering("numberright", (1, 0, 0), (0.2, 10.1, 22.79), 1.7, 0.55)
 # formation lights: dim green strips that draw the airframe at night
 for sx in (1, -1):
     # over the cabin doors, 0.2 in from each end
@@ -1078,12 +1082,12 @@ for z0, z1 in ((12.0, 15.15), (16.05, 20.0)):
                                                                   (0, 1, 0)), FORMATION, "Neon")
 # and a step strip along the open door's sill, below the door rail
 box("Step Strip", -W + 0.01, -W - 0.04, 3.08, 3.18, DOOR_Z0 + 0.15, DOOR_Z1 - 0.15, FORMATION, "Neon")
-# the loading light, under the lintel over the middle of the door and turned 15
-# degrees outboard, so it lights the sitters' heads and laps as well as the
-# ground. Its inboard top edge is in the lintel, it stops short of the door rail
+# the loading light, under the lintel over the middle of the door and turned 10
+# degrees outboard, its wide cone taking in both sitters' heads as well as their
+# laps. Its inboard top edge is in the lintel, it stops short of the door rail
 # above it, and its outer face stays inside x = -3.8 (the slid door's handle sets
 # the airframe's footprint there, at -3.82)
-DOOR_LAMP = at(-3.68, 8.37, DOOR_ZC) * ang(0, 0, -15)
+DOOR_LAMP = at(-3.68, 8.37, DOOR_ZC) * ang(0, 0, -10)
 part("Door Light", (0.2, 0.16, 0.5), DOOR_LAMP, GUNMETAL, "Metal", lights=["door"])
 part("Door Light Lens", (0.18, 0.03, 0.44), DOOR_LAMP * at(0, -0.095, 0), LENS, "Neon")
 part("Antenna", (0.06, 0.75, 0.55), at(0, boom_y(15.6) + boom_r(14.6) + 0.33, 15.6) * ang(-18, 0, 0), GUNMETAL)

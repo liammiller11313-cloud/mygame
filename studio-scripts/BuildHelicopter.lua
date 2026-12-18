@@ -12,14 +12,29 @@
 	wins over the built-in one.
 
 	Keep these names, because the cutscene looks for them:
-	    Base          the invisible plate under the skids (keep it at the bottom)
-	    Main Rotor    a Model; it spins about its own pivot's up axis
-	    Tail Rotor    a Model; it spins about its own pivot's up axis, which
-	                  points across the tail
-	    Searchlight   the lens under the nose, with the SpotLight inside it
-	    Door          the invisible plate outside the open door
-	    Cabin         the invisible box the team rides in
+	    Base                  the invisible plate under the skids (keep it at
+	                          the bottom)
+	    Main Rotor            a Model; it spins about its own pivot's up axis,
+	                          with Rotor Blur, its blur disc, inside
+	    Tail Rotor            a Model; it spins about its own pivot's up axis,
+	                          which points across the tail, with Tail Rotor
+	                          Blur inside
+	    Searchlight           the lens under the nose, with the SpotLight
+	                          inside it; Searchlight Housing turns with it
+	    Door                  the invisible plate outside the open door
+	    Cabin                 the invisible box the team rides in
+	    Cabin Light           the lamp over the cabin, its light directly inside
+	    Seat 1 to Seat 6      the invisible seat plates, 1 and 2 in the door
+	    Anti-Collision Light  the red lamps that blink (more than one is fine)
 	The nose must point down the model's -Z (its front), as this one does.
+
+	The copy carries the attribute FL_BuiltInFit. While it does, the escape
+	fits it as it fits the built-in: the door sitters fold in their outer
+	arms, which would reach through the hull beside the door, and come alive
+	in the last shot. That is a promise the door and the seats are where the
+	built-in has them, so remove the attribute if you move either. Phones
+	fly every part of a copy (they build the built-in without its close-up
+	detail).
 
 	Set LIT = true below and run it again to see the searchlight on and both
 	rotors' blur discs showing. The cutscene does the flying; this is only the
@@ -54,6 +69,8 @@ if not ok then
 end
 
 local model = HelicopterModel.build()
+-- The built-in's door and seats, kept by this copy until somebody moves them (see the top).
+model:SetAttribute("FL_BuiltInFit", true)
 
 local camera = workspace.CurrentCamera
 local look = camera.CFrame.LookVector

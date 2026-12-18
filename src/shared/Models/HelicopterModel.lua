@@ -51,7 +51,7 @@
 	over the open door are built ON; the cockpit has no light of its own.
 
 	── WHAT IT IS ─────────────────────────────────────────────────────────────
-	397 parts (320 in a lean build), 45.7 studs from nose to tail,
+	396 parts (320 in a lean build), 45.7 studs from nose to tail,
 	13.6 studs to the rotor hub, 39.4 studs across the rotor. Everything
 	is anchored, nothing collides and nothing can be hit by a ray: it is flown
 	by PivotTo in a cutscene, never stood on or shot. The cockpit and cabin
@@ -166,9 +166,9 @@ local LIGHTS: { [string]: { class: string, props: { [string]: any } } } = {
 		props = {
 			Face = Enum.NormalId.Bottom,
 			Color = rgb(255, 226, 180),
-			Range = 12,
-			Angle = 110,
-			Brightness = 1.6,
+			Range = 9,
+			Angle = 130,
+			Brightness = 2.4,
 			Shadows = false,
 			Enabled = true,
 		},
@@ -201,7 +201,6 @@ local LABELS: { [string]: { face: Enum.NormalId, text: string, color: Color3, fo
 	rescueright = { face = Enum.NormalId.Right, text = "RESCUE", color = WHITE, font = Enum.Font.Oswald },
 	rescueleft = { face = Enum.NormalId.Left, text = "RESCUE", color = WHITE, font = Enum.Font.Oswald },
 	numberright = { face = Enum.NormalId.Right, text = "FL-205", color = WHITE, font = Enum.Font.Oswald },
-	numberleft = { face = Enum.NormalId.Left, text = "FL-205", color = WHITE, font = Enum.Font.Oswald },
 }
 
 local PARTS: { { any } } = {
@@ -859,7 +858,7 @@ local PARTS: { { any } } = {
 	},
 	{ "Quilt", V(2.41, 2.05, 0.05), at(-1.245, 5.925, -3.485), PADDING, M.Fabric, "detail ghost" },
 	{ "Quilt", V(3.31, 2.12, 0.05), at(-1.695, 8.09, -3.485), PADDING, M.Fabric, "detail ghost" },
-	{ "Quilt", V(3.31, 2.05, 0.05), at(1.695, 5.925, -3.485), PADDING, M.Fabric, "detail ghost" },
+	{ "Quilt", V(0.81, 2.05, 0.05), at(0.445, 5.925, -3.485), PADDING, M.Fabric, "detail ghost" },
 	{ "Quilt", V(3.31, 2.12, 0.05), at(1.695, 8.09, -3.485), PADDING, M.Fabric, "detail ghost" },
 	{ "Ceiling Frame", V(6.4, 0.14, 0.18), at(0, 9.2, -2.2), OLIVE_DARK, M.SmoothPlastic, "detail ghost" },
 	{ "Ceiling Frame", V(6.4, 0.14, 0.18), at(0, 9.2, 0.9), OLIVE_DARK, M.SmoothPlastic, "detail ghost" },
@@ -1368,14 +1367,6 @@ local PARTS: { { any } } = {
 	},
 	{
 		"Lettering",
-		V(0.02, 0.55, 1.7),
-		at(0.22, 10.1, 22.79),
-		WHITE,
-		M.SmoothPlastic,
-		"clear detail ghost label=numberright",
-	},
-	{
-		"Lettering",
 		V(0.02, 0.95, 3.4),
 		at(-2.935, 7.15, 7.006, 0, 18.89, 0),
 		WHITE,
@@ -1385,10 +1376,10 @@ local PARTS: { { any } } = {
 	{
 		"Lettering",
 		V(0.02, 0.55, 1.7),
-		at(-0.22, 10.1, 22.79),
+		at(0.22, 10.1, 22.79),
 		WHITE,
 		M.SmoothPlastic,
-		"clear detail ghost label=numberleft",
+		"clear detail ghost label=numberright",
 	},
 	{ "Formation Light", V(0.04, 0.14, 4.9), at(3.61, 8.71, -0.85), FORMATION, M.Neon, "ghost" },
 	{ "Formation Light", V(0.04, 0.14, 1.8), at(1.316, 8.337, 15.6), FORMATION, M.Neon, "ghost" },
@@ -1401,12 +1392,12 @@ local PARTS: { { any } } = {
 	{
 		"Door Light",
 		V(0.2, 0.16, 0.5),
-		at(-3.68, 8.37, -0.85, 0, 0, -15),
+		at(-3.68, 8.37, -0.85, 0, 0, -10),
 		GUNMETAL,
 		M.Metal,
 		"ghost light=door",
 	},
-	{ "Door Light Lens", V(0.18, 0.03, 0.44), at(-3.705, 8.278, -0.85, 0, 0, -15), LENS, M.Neon, "ghost" },
+	{ "Door Light Lens", V(0.18, 0.03, 0.44), at(-3.696, 8.276, -0.85, 0, 0, -10), LENS, M.Neon, "ghost" },
 	{ "Antenna", V(0.06, 0.75, 0.55), at(0, 9.983, 15.6, -18, 0, 0), GUNMETAL, M.SmoothPlastic, "ghost" },
 	{ "Wire Cutter", V(0.08, 0.75, 1.1), at(0, 9.9, -6.967, -30, 0, 0), GUNMETAL, M.Metal, "ghost" },
 	{ "Pitot", V(0.9, 0.08, 0.08), at(1.266, 6.736, -12.658, 4.19, 90, 0), CHROME, M.Metal, "cyl ghost" },

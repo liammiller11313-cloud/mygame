@@ -97,9 +97,11 @@
 	(STANDING), facing the way it walked there.
 	A door seat's sitter turns round outside, a step further out, and hops
 	back up onto it; in the built-in helicopter its outer arm, which would
-	reach through the hull beside the door, fades out as it sits (the previz
-	weighs it without that arm from then), and in the last shot beside the
-	door (not under Reduce Motion) its legs swing and its head tips down
+	reach through the hull beside the door, folds in as it sits (an R15 arm
+	turned in across its front, its forearm onto its thigh, as the previz
+	weighs it from then; an R6 arm, which its sit holds out level, lowered
+	to hang at its side), and in the last shot beside the door (not under
+	Reduce Motion) its legs swing over the side and its head tips down
 	toward the ground, which the previz neither draws nor checks. Each step
 	is timed and placed for the checks
 	scripts/cutscene_previz.py makes of it: in full 3D, no gun held up into
@@ -419,9 +421,13 @@ end
      part's own centre and axes, throwing away wherever its author put it
      (at the skids, nose along -Z): it would land half sunk and fly sideways.
 
-     Also whether it is the built-in, which the door sitters' tucked arms
-     are fitted to (driveStandInNow). A phone builds the built-in lean,
-     without the rows HelicopterModel marks as close-up detail. ]]
+     Also whether it is the built-in, which the door sitters' folded arms
+     and the last shot's life are fitted to (driveStandInNow), or a copy of
+     it that still carries FL_BuiltInFit, which studio-scripts/
+     BuildHelicopter.lua sets: a promise that its door and seats are the
+     built-in's, for whoever moves either to remove. A phone builds the
+     built-in lean, without the rows HelicopterModel marks as close-up
+     detail; a copy, like any model of the player's, flies every part. ]]
 local function buildHelicopter(): (Model, boolean)
 	local supplied = suppliedHelicopter()
 	local model: Model
@@ -450,7 +456,7 @@ local function buildHelicopter(): (Model, boolean)
 		end
 	end
 	model.Name = "FL_CutsceneHelicopter"
-	return model, supplied == nil
+	return model, supplied == nil or supplied:GetAttribute("FL_BuiltInFit") == true
 end
 
 --[[ The named parts the cutscene drives, each optional: a model missing one
@@ -2295,16 +2301,6 @@ local function fadeStandIn(standIn, alpha: number)
 			visual.LocalTransparencyModifier = alpha
 		end
 	end
-	-- A door sitter's outer arm, once it is tucked away, stays hidden through
-	-- whatever fades the rest of the body (driveStandInNow).
-	if standIn.tuck then
-		local hidden = math.max(alpha, standIn.tuck)
-		for _, visual in standIn.tucked do
-			if visual.Parent then
-				visual.LocalTransparencyModifier = hidden
-			end
-		end
-	end
 	-- Its torch shines while any of it can be seen, and not from a body that cannot.
 	for _, light in standIn.lights or {} do
 		if light.Parent then
@@ -2399,9 +2395,10 @@ end
 	effects stripped, root anchored so it goes exactly where it is put and
 	nothing about it reaches the server, parked out of sight under the camera
 	with its own clips loaded and its shoulders found (for its arms to reach
-	up at a high door). It runs to the door, puts its gun away, hops in
-	through the door, steps to a seat and sits; the real character is never
-	moved, only hidden while its stand-in is out, and handed back as it was.
+	up at a high door, and a door sitter's outer arm to fold in). It runs to
+	the door, puts its gun away, hops in through the door, steps to a seat
+	and sits; the real character is never moved, only hidden while its
+	stand-in is out, and handed back as it was.
 
 	Nil and the reason when the copy is not a body that can stand (no root,
 	no Humanoid, or in pieces), and the copy is destroyed.
@@ -2496,11 +2493,12 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 	load("sit", true, "Action")
 	load("hold", true, "Action2")
 
-	--[[ The shoulders, for the arms to reach up at a high door
-	     (driveStandInNow): each arm's joint to the torso (R15's upper arms,
-	     R6's arms), its C0 at rest, the top of the arm in the torso's frame,
-	     which it is turned about, and its side (1 right). The copy is
-	     destroyed afterwards, so nothing is put back. ]]
+	--[[ The shoulders, for the arms to reach up at a high door and for a
+	     door sitter's outer arm to fold in (driveStandInNow): each arm's
+	     joint to the torso (R15's upper arms, R6's arms), its C0 at rest,
+	     the top of the arm in the torso's frame, which a reach turns it
+	     about, its side (1 right) and whether its sit holds it out level
+	     (R6's). The copy is destroyed afterwards, so nothing is put back. ]]
 	local shoulders = {}
 	for _, joint in copy:GetDescendants() do
 		local arm = if joint:IsA("Motor6D") then joint.Part1 else nil
@@ -2516,61 +2514,8 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 				c0 = joint.C0,
 				pivot = rest:PointToWorldSpace(Vector3.new(0, arm.Size.Y / 2, 0)),
 				side = side,
+				level = arm.Name == "Right Arm" or arm.Name == "Left Arm",
 			})
-		end
-	end
-
-	--[[ Each arm's parts by side (1 right): R15's upper arm, lower arm and
-	     hand, R6's arm, with any decal on them and every part of an
-	     accessory or a tool welded to one (a watch, a glove, a sword in the
-	     hand), each of them among `visuals`. A door sitter in the built-in
-	     helicopter hides its outer arm once it sits (driveStandInNow). ]]
-	local armSides = {
-		RightUpperArm = 1,
-		RightLowerArm = 1,
-		RightHand = 1,
-		["Right Arm"] = 1,
-		LeftUpperArm = -1,
-		LeftLowerArm = -1,
-		LeftHand = -1,
-		["Left Arm"] = -1,
-	}
-	local arms, sideOf, worn = { [1] = {}, [-1] = {} }, {}, {}
-	for _, part in copy:GetChildren() do
-		local side = armSides[part.Name]
-		if side and part:IsA("BasePart") then
-			sideOf[part] = side
-			table.insert(arms[side], part)
-			for _, decal in part:GetDescendants() do
-				if decal:IsA("Decal") then
-					table.insert(arms[side], decal)
-				end
-			end
-		end
-	end
-	local function wear(arm: Instance?, other: Instance?)
-		local side = if arm then sideOf[arm] else nil
-		local held = if side and other
-			then other:FindFirstAncestorWhichIsA("Accoutrement") or other:FindFirstAncestorWhichIsA("Tool")
-			else nil
-		if held and not worn[held] then
-			worn[held] = true
-			for _, piece in held:GetDescendants() do
-				if piece:IsA("BasePart") or piece:IsA("Decal") then
-					table.insert(arms[side], piece)
-				end
-			end
-		end
-	end
-	for _, joint in copy:GetDescendants() do
-		if joint:IsA("JointInstance") or joint:IsA("WeldConstraint") then
-			wear(joint.Part0, joint.Part1)
-			wear(joint.Part1, joint.Part0)
-		elseif joint:IsA("RigidConstraint") then
-			local a = if joint.Attachment0 then joint.Attachment0.Parent else nil
-			local b = if joint.Attachment1 then joint.Attachment1.Parent else nil
-			wear(a, b)
-			wear(b, a)
 		end
 	end
 
@@ -2606,7 +2551,6 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 		visuals = visuals,
 		lights = lights,
 		shoulders = shoulders,
-		arms = arms,
 		limbs = limbs,
 		pose = nil,
 		-- The root's height above the floor standing, and above a seat sitting.
@@ -3525,34 +3469,67 @@ local function driveStandInNow(state, boarder, t: number, dt: number, cf: CFrame
 		end
 		-- Nowhere to go (a supplied helicopter with no room left): out of sight.
 		showStandIn(state, boarder, fade)
-		--[[ A door sitter in the built-in helicopter, once it sits. Its outer
-		     arm (on the side away from the door's middle, as it faces out)
-		     would reach through the hull beside the door, so it fades out
-		     over TuckSeconds, and fadeStandIn keeps it hidden after. ]]
+		--[[ A door sitter in the built-in helicopter, from the moment it sits
+		     (halfway up its hop back onto the seat). Its outer arm (on the
+		     side away from the door's middle, as it faces out) would reach
+		     through the hull beside the door, so it folds in: an R15 arm
+		     turns FoldDegrees in about the forward axis through its shoulder
+		     joint, across the front of the body until its forearm lies on
+		     its thigh, eased in over FoldSeconds, before it gets there (the
+		     fold the previz weighs; when it sat is found from its plan, so a
+		     frame that comes late folds from then too); an R6 arm, which its
+		     sit holds out level, is lowered FoldDownR6 as far as the sit clip
+		     has come in, so it never rises from its side, where it hangs
+		     behind the door's post. Each is turned about the joint's own
+		     origin on top of the sit clip, as the knees and the neck are
+		     below: a pose, so under Reduce Motion as well. ]]
 		local place = boarder.plan.place
 		if
 			pose == "sit"
 			and state.builtIn
 			and not standIn.real
-			and standIn.arms
 			and place
 			and place.kind == "door"
 			and state.parts.doorRest
 		then
-			if not standIn.tucked then
+			if not standIn.outer then
 				local seat: CFrame = place.cframe
 				local outer = (seat.Position - state.parts.doorRest):Dot(seat.RightVector)
 				standIn.outer = if outer >= 0 then 1 else -1
-				standIn.tucked = standIn.arms[standIn.outer]
-				standIn.tuckFrom = t
+				standIn.foldFrom = t
+				for _, stage in boarder.plan.climb do
+					if stage.kind == "sithop" then
+						-- The first moment its hop back reads "sit" (boarderRoot).
+						local early, late = stage.t0, math.clamp(t, stage.t0, stage.t1)
+						for _ = 1, 12 do
+							local mid = (early + late) / 2
+							local _, posed = CutsceneTimeline.boarderRoot(
+								boarder.plan,
+								mid,
+								standIn.height,
+								standIn.seatHeight
+							)
+							if posed == "sit" then
+								late = mid
+							else
+								early = mid
+							end
+						end
+						standIn.foldFrom = late
+					end
+				end
 			end
-			local tuck = math.clamp((t - standIn.tuckFrom) / math.max(CUT.TuckSeconds, 1e-3), 0, 1)
-			if tuck ~= standIn.tuck then
-				standIn.tuck = tuck
-				local hidden = math.max(standIn.shown or 0, tuck)
-				for _, visual in standIn.tucked do
-					if visual.Parent then
-						visual.LocalTransparencyModifier = hidden
+			local fold = smoothstep((t - standIn.foldFrom) / math.max(CUT.FoldSeconds, 1e-3))
+			local lowered = if standIn.tracks.sit then standIn.tracks.sit.WeightCurrent else 0
+			if standIn.shoulders and (fold ~= standIn.fold or lowered ~= standIn.lowered) then
+				standIn.fold, standIn.lowered = fold, lowered
+				for _, shoulder in standIn.shoulders do
+					if shoulder.side == standIn.outer then
+						local turn = if shoulder.level
+							then CFrame.Angles(-math.rad(CUT.FoldDownR6) * lowered, 0, 0)
+							else CFrame.Angles(0, 0, -shoulder.side * math.rad(CUT.FoldDegrees) * fold)
+						local pivot = shoulder.c0.Position
+						shoulder.joint.C0 = CFrame.new(pivot) * turn * CFrame.new(-pivot) * shoulder.c0
 					end
 				end
 			end
@@ -4764,14 +4741,19 @@ function CutsceneController:play(spec): boolean
 			--[[ Through the master bus, as FootstepController's positional sound
 			     goes: MainMenuController only adopts sounds under SoundService,
 			     and this one plays from the helicopter, so it would otherwise
-			     ignore the volume slider and the mix's trim. ]]
+			     ignore the volume slider and the mix's trim. With no bus yet
+			     (MainMenuController builds it in its own start, which can come
+			     after this), the trim is taken by hand, so it is never louder
+			     than through the bus. ]]
 			local master = game:GetService("SoundService"):FindFirstChild("FL_Master")
+			local trim = AudioConfig.Mix.MasterVolume
 			if master and master:IsA("SoundGroup") then
 				sound.SoundGroup = master
+				trim = 1
 			end
 			sound.Parent = state.parts.base
 			state.sound = sound
-			state.soundVolume = (definition.volume or 0.5) * volume
+			state.soundVolume = (definition.volume or 0.5) * volume * trim
 			sound:Play()
 		end
 

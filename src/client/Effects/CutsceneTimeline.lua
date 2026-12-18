@@ -377,7 +377,11 @@ function CutsceneTimeline.helicopter(t: number, frame: Frame): CFrame
 		return body(position, heading, -3 * smooth(u), 0)
 	end
 	local u = (t - liftEnd) / (FLIGHT_OUT.to - liftEnd)
-	local pitch = -3 - (CUT.NoseDown - 3) * smooth(u / 0.25)
+	--[[ Nosed over to NoseDown as it speeds up, and back up to ClimbNoseDown
+	     over the second after it reaches FlyOutSpeed (dustOffRun): the
+	     attitude of a helicopter holding its speed, not gaining it. ]]
+	local holding = smooth(along(t, liftEnd + CUT.FlyOutRamp, liftEnd + CUT.FlyOutRamp + 1))
+	local pitch = -3 - (CUT.NoseDown - 3) * smooth(u / 0.25) + (CUT.NoseDown - CUT.ClimbNoseDown) * holding
 	local roll = CUT.PeelBank * math.sin(math.pi * clamp01(u / 1.4))
 	return body(dustOffRun(frame, t), frame.outbound, pitch, roll)
 end
@@ -825,10 +829,10 @@ local function keptSpottedPoint(frame: Frame): Vector3
 end
 
 --[[ The camera for time t: where it stands, what it looks at, its field of
-     view, whether it TRACKS (its look target moves and is worth smoothing),
-     and whether it MOVES (where it stands changes through the shot, so it is
-     put fresh every frame rather than once). `heli` is the helicopter's
-     position this frame.
+     view, whether it TRACKS (its look target moves and is worth smoothing:
+     placeCamera chases it with LookSmoothing), and whether it MOVES (where
+     it stands changes through the shot, so it is put fresh every frame
+     rather than once). `heli` is the helicopter's position this frame.
 
      Under Reduce Motion every shot is a fixed framing: the helicopter still
      flies through it, but nothing about the camera moves (the Away shot's
@@ -1012,9 +1016,18 @@ function CutsceneTimeline.camera(
 	end
 	--[[ Opening on DustOffFov, whoever sits in the door readable as it lifts,
 	     and closing to FovFar as it leaves: all the way only for a shot held
-	     to the end, with no ride beside the door to cut to. ]]
+	     to the end, with no ride beside the door to cut to. Looking
+	     DustOffLookUp over the airframe's middle, which leaves it room to
+	     rise into: from back here its tail, the part nearest the camera,
+	     stands tallest on screen once it is up. And looking there every
+	     frame, not smoothed (the fourth return): placeCamera's LookSmoothing
+	     trails the climb, which let the tail ride up out over the top bar. ]]
 	local zoom = smooth(along(t, FLIGHT_OUT.from + CUT.LiftSeconds, FLIGHT_OUT.to))
-	return position, heli, CUT.DustOffFov + (CUT.FovFar - CUT.DustOffFov) * zoom, true, false
+	return position,
+		heli + UP * CUT.DustOffLookUp,
+		CUT.DustOffFov + (CUT.FovFar - CUT.DustOffFov) * zoom,
+		false,
+		false
 end
 
 --[[ Whether the camera at t rides with the helicopter (camera's Away): from

@@ -204,8 +204,8 @@ top and bottom and calm music:
 | Spotted | its searchlight hunts for the team, then settles on them, the camera easing in a little as it does | THERE YOU ARE — COMING DOWN! |
 | Touchdown | it sets down with its open door toward you | |
 | Boarding | the whole team runs to it and climbs in | EVERYBODY IN! |
-| Dust-off | it lifts off in its rotor wash, close enough to see who sits in the door | HOLD ON TO SOMETHING. |
-| Away | riding with it just outside the open door: you sit in the door, legs over the side, a teammate beside you, as it noses over and the ground falls away below, climbing away at a helicopter's speed, so the ground is still in sight under you as the picture fades. When it turns so far round to leave that cutting to the door would flip it from one side of the screen to the other, the camera stays on the ground watching it fly off instead, closing in on it with a long lens | |
+| Dust-off | it lifts off in its rotor wash, close enough to see who sits in the door, the whole helicopter (all but its blades) staying in the picture as it rises | HOLD ON TO SOMETHING. |
+| Away | riding with it just outside the open door: you sit in the door, legs over the side, a teammate beside you, as it noses over to pick up speed and the ground falls away below, climbing away at a helicopter's speed, its nose easing back up a little once it has that speed, so the ground is still in sight under you as the picture fades. When it turns so far round to leave that cutting to the door would flip it from one side of the screen to the other, the camera stays on the ground watching it fly off instead, closing in on it with a long lens | |
 | Fade | to black on that | |
 
 The helicopter has six seats; a seventh and an eighth player stand in the aisle.
@@ -214,10 +214,14 @@ helicopter and the people running to it are drawn on each screen; your real
 character never moves. The stand-ins always sit in Roblox's default sit for their
 rig (R15 or R6), whatever animation pack the player wears, because the seats are
 fitted to it; their run and walk are their own. In the built-in helicopter each
-door sitter's outer arm (Seat 1's right, Seat 2's left) fades out as they sit,
-where it would reach through the hull beside the door, and in the last shot,
-riding beside the door, their legs swing over the side and their heads tip down
-and out. A helicopter of your own keeps both arms and its sitters sit still.
+door sitter's outer arm (Seat 1's right, Seat 2's left), which would reach
+through the hull beside the door, folds in as they sit: an R15 arm turns in at
+the shoulder until its forearm lies across the thigh, and an R6 arm, which its sit
+holds out level, is lowered to hang at its side behind the door's post. In the
+last shot, riding beside the door, their legs swing over the side and their heads
+tip down and out. A helicopter of your own leaves the arms as the sit holds them,
+and its sitters sit still, unless it is a copy of the built-in that still carries
+`FL_BuiltInFit` (see the helicopter, section 2).
 
 From the approach until the ride out the camera sways very slightly, as if
 hand-held, and the rotor wash buffets it near the ground; both stop with SCREEN
@@ -226,7 +230,9 @@ down, settles to a light idle within a second of touchdown so the runs read, and
 surges at lift-off; its colour follows the ground (grey off paving, brown off
 grass and earth, pale off sand, white off snow, ice and water). Phones get no
 dust, and build the built-in helicopter without its close-up detail. The rotor
-plays through the master volume. Each pilot line fades out when its moment ends.
+plays through the master volume (and at the master bus's trim on a screen whose
+escape starts before the menu has built it). Each pilot line fades out when its
+moment ends.
 
 Each screen opens from its own black, so one that starts late fades up on the shot
 under way instead of cutting straight into it, and the black bars are whole from
@@ -635,10 +641,13 @@ ReplicatedStorage
 The built-in is a utility helicopter in olive drab, its left door slid open onto
 two seats in the doorway and four troop seats inside, both cockpit seats empty.
 Its navigation, tail, cabin and door lights are on (the door's is a warm loading
-light over the sitters); the cockpit has no light, its panel glowing by itself.
-The windows are glass at 0.6 see-through, with a little reflection. RESCUE and
-FL-205 are lettered on the tail. 45.7 studs nose to tail, a 39.4-stud rotor, 397
-parts; a phone builds it without the 77 that are only close-up dressing (the
+light on the door sitters and the sill, reaching only just past the ground, so the
+ground under the belly stays dark); the cockpit has no light, its panel glowing by
+itself. The windows are glass at 0.6 see-through, with a little reflection. RESCUE
+is lettered on both sides of the tail cone, and FL-205 on the fin's right face (on
+the door side it would sit behind the tail rotor). 45.7 studs nose to tail, a
+39.4-stud rotor, 396 parts; a phone builds it without the 76 that are only
+close-up dressing (the
 cockpit's and the cabin's fittings, the cargo hook, the lettering and their
 like), with the same lights, size and named parts.
 
@@ -646,6 +655,12 @@ To make your own, paste `studio-scripts/BuildHelicopter.lua` into the command ba
 It builds a copy about 45 studs in front of your camera, its open door toward you.
 `LIT = true` shows the searchlight on and both rotors' blur. Edit it, move it into
 `ReplicatedStorage > Assets > Objectives` and name it `Helicopter`.
+
+The copy carries the attribute `FL_BuiltInFit`, a promise that its door and seats
+are the built-in's. While it has it, the escape fits it as the built-in: its door
+sitters fold their outer arms in, and come alive in the last shot. Delete the
+attribute if you move the door or the seats. A phone flies every part of a copy,
+though it builds the built-in itself without its close-up dressing.
 
 Keep it in **ReplicatedStorage**: every player's screen builds its own copy from
 there. One kept only in `ServerStorage > Assets > Objectives` is copied across
@@ -691,7 +706,8 @@ ReplicatedStorage
   Navigation and cockpit lights stay as you built them; a `Cabin Light` turns red
   over the lift.
 - The boarding is fitted to the built-in's door and seats. A different cabin
-  works, but watch it in the preview.
+  works, but watch it in the preview. A copy of the built-in keeps that fit while
+  it carries `FL_BuiltInFit`.
 - **An empty `Helicopter` is never flown.** A model with no parts anywhere in it
   is refused and the built-in flies instead, with a line in the Output (section
   4): from every player's screen for one in ReplicatedStorage, from the server for
@@ -1104,22 +1120,42 @@ saw.
 - [ ] From the approach to the lift-off the camera sways very slightly and the
       rotor wash shakes it softly near the ground; with SCREEN SHAKE off or Reduce
       Motion on it is dead still.
+- [ ] Touchdown and the dust-off keep the whole helicopter in the picture: only the
+      blades cross the black bars. The dust-off opens with the helicopter low in
+      the frame and the door sitters readable, and it rises into the room above
+      it, the tail and the rotor head staying under the top bar.
 - [ ] The door sitters' outer arms (Seat 1's right, Seat 2's left; you sit in
-      Seat 2, or in Seat 1 when the teammate beside you stood aft of you) fade as
-      they sit and never poke through the hull, on R15 and R6 (a layered jacket's
-      sleeve is the torso's clothing and stays: a known limit); in the last shot
+      Seat 2, or in Seat 1 when the teammate beside you stood aft of you) fold in
+      smoothly as they land on the sill. On R15 the arm crosses the front of the
+      body and the forearm rests on the thigh; on R6 it is lowered to hang at the
+      side behind the door's post, without rising first. On neither does any of it
+      poke out through the hull, and a watch, glove or layered sleeve stays with
+      the arm; with Reduce Motion on they fold just the same. In the last shot
       their legs swing gently and their heads tip down and out (not under Reduce
       Motion). Two players with the same avatar side by side: their arms do not
       flicker where they overlap.
-- [ ] At 30 fps (or the phone emulator) both rotors read as a blur, with no
-      backward strobe, and their blades cast no moving shadows on the sitters.
+- [ ] In the last shot, about a second before the fade, the nose comes back up a
+      little as the helicopter reaches its speed: the cabin and the sitters tip
+      back a touch, the horizon stays level, and the sitters' feet stay clear of
+      the bottom bar.
+- [ ] A BuildHelicopter copy moved into ReplicatedStorage > Assets > Objectives as
+      Helicopter: its door sitters fold their arms in as the built-in's do. Delete
+      its `FL_BuiltInFit` attribute and they keep the sit's arms and sit still in
+      the last shot.
+- [ ] At 30 fps (or the phone emulator) both rotors read mostly as a blur (any
+      backward strobe faint), with no shimmer where the blades cross their blur
+      disc, and their blades cast no moving shadows on the sitters.
 - [ ] At night (F8 late in a round, or a real finale): the cabin light turns red
       over the lift, before the cut to the door; the two anti-collision lamps blink
       together (steady under Reduce Motion); the door light makes a warm pool on
-      the door sitters with no glare in the last shot; the glass reads as glass.
-- [ ] The lettering: RESCUE on both sides of the tail and FL-205 on both faces of
-      the fin stand upright and read left to right, in the escape and with
-      BuildHelicopter.
+      the door sitters, heads to laps, and on the sill, with no glare in the last
+      shot, and the ground under the belly stays dark; the glass reads as glass.
+- [ ] The lettering, judged by daylight (at night it is as dark as the hull): RESCUE
+      on both sides of the tail and FL-205 on the fin's right face stand upright and
+      read left to right, in the escape and with BuildHelicopter, and the fin's left
+      face, behind the tail rotor, is clean.
+- [ ] Settings > SCREEN SHAKE reads "Kick from blasts and heavy hits; the escape's
+      hand-held camera." on one line, clear of its ON/OFF, on desktop and a phone.
 - [ ] The rotor wash: thin through the runs, a burst at the lift-off, its colour
       matching the ground. Pilot lines fade out, tagged PILOT.
 - [ ] The HUD is hidden the whole time, and the music is calm, not drums.

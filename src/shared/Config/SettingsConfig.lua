@@ -110,13 +110,16 @@ SettingsConfig.Definitions = table.freeze({
 		max = 1.6,
 		blurb = "Lifts the picture without opening the fog. 100% is as designed.",
 	},
+	--[[ Also stills the escape's hand-held sway and its rotor wash's buffet
+	     (CutsceneController's placeCamera). The blurb is held under GORE's
+	     for the unwrapped column REDUCE MOTION's note describes. ]]
 	{
 		key = "screenShake",
 		label = "SCREEN SHAKE",
 		category = "GRAPHICS",
 		kind = "toggle",
 		default = true,
-		blurb = "Camera kick from explosions and heavy hits.",
+		blurb = "Kick from blasts and heavy hits; the escape's hand-held camera.",
 	},
 	--[[ A calmer interface, for anybody the motion pass is too much for: no
 	     flicker, slams, shakes or sweeps — only fades — and every number, fill

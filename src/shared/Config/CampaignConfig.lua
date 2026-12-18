@@ -500,13 +500,18 @@ CampaignConfig.Cutscene = table.freeze({
 	     way out and FlyOutClimb up, which now only sets its direction (a
 	     climb of about 11 degrees), not how far it gets. FlyOutSeconds is
 	     the window from DustOff's start that the nose-over, the peel's bank
-	     and the dust-off's zoom are timed over. ]]
+	     and the dust-off's zoom are timed over. It noses over to NoseDown
+	     degrees as it speeds up, and back up to ClimbNoseDown over the
+	     second after it reaches FlyOutSpeed, holding its speed.
+	     scripts/cutscene_previz.py holds the flight to 160 studs a second
+	     and, from the dust-off on, 160 studs a second per second. ]]
 	FlyOutDistance = 900,
 	FlyOutClimb = 220,
 	FlyOutSpeed = 140,
 	FlyOutRamp = 2.0,
 	FlyOutSeconds = 5.0,
 	NoseDown = 12, -- degrees
+	ClimbNoseDown = 6, -- degrees
 	--[[ The flying itself. The approach comes in nose-down and bowed into a
 	     gentle arc, banking into it, and flares nose-up as it slows over the
 	     spot; the dust-off lifts for LiftSeconds before it noses over and peels
@@ -528,20 +533,35 @@ CampaignConfig.Cutscene = table.freeze({
 	     door readable as it lifts, and closes to FovFar as it leaves, which
 	     only a dust-off shot held to the end reaches (no ride beside the
 	     door: a model without door seats, or a cut that would cross the
-	     line). Boarding stays on Fov, and the ride on RideFov. ]]
+	     line). The dust-off looks DustOffLookUp studs over the airframe's
+	     middle, and is not smoothed by LookSmoothing, so the helicopter
+	     rises into its frame: seen from behind, its tail stands tallest on
+	     screen once it is up. Boarding stays on Fov, and the ride on
+	     RideFov. scripts/cutscene_previz.py holds each lens within a range
+	     for what it films, and the whole airframe (its rotors' blades
+	     aside) between the bars through Touchdown and the dust-off, as
+	     placeCamera aims and shakes the camera, on open ground with the
+	     team every 15 degrees round and the way out previewFrame picks. At
+	     48 degrees, looking 6 studs up, the dust-off keeps it in on every
+	     way out the previz sweeps too (walls forcing it toward the door,
+	     turning round, the camera stepped round the mast), where 42 lost
+	     the tail over the top bar for up to a second. ]]
 	InboundFov = 44,
 	SpottedFovEnd = 54,
-	TouchdownFov = 50,
-	DustOffFov = 42,
+	TouchdownFov = 54,
+	DustOffFov = 48,
+	DustOffLookUp = 6, -- studs over the airframe's middle that the dust-off looks (Reduce Motion off)
 	FovFar = 26,
 	Shake = 0.35, -- degrees of rotor-wash buffet near the ground (none under Reduce Motion or with SCREEN SHAKE off)
 	Drift = 0.22, -- degrees: the slow handheld sway from Inbound to Away's start (none under Reduce Motion or with SCREEN SHAKE off)
-	LookSmoothing = 0.15, -- seconds of lag on the tracking shots' look-at
+	LookSmoothing = 0.15, -- seconds of lag on the tracking shots' look-at (not the dust-off's)
 	RotorDegreesPerSecond = 1440,
 	TailDegreesPerSecond = 2880,
 	BlurTransparency = 0.8,
 	BladeFade = 0.55, -- how see-through spinning blades go over their rotor's blur disc (no disc: kept as built)
-	TuckSeconds = 0.15, -- how long a door sitter's outer arm takes to fade once seated (built-in helicopter only)
+	FoldSeconds = 0.1, -- how long a door sitter's outer arm (R15) takes to fold in as it sits (built-in helicopter only)
+	FoldDegrees = 75, -- and how far it turns in at the shoulder, across its front, so its forearm lies on its thigh
+	FoldDownR6 = 90, -- an R6 one, which the sit raises this far, out level, is lowered back as the sit comes in, to hang
 	CabinRed = Color3.fromRGB(255, 52, 40), -- the optional Cabin Light's colour over the lift, red for night flying
 	CabinRedFrom = 1.0, -- seconds after DustOff's start that the cabin light starts to turn red
 	CabinRedFade = 0.8, -- seconds it takes to turn
@@ -549,7 +569,7 @@ CampaignConfig.Cutscene = table.freeze({
 	OpenHold = 0.15, -- each screen holds full black this long after its own first frame of the cutscene
 	OpenLift = 0.3, -- and then lifts that black over this long, however late it started
 	WashIdle = 18, -- rotor-wash puffs a second with the skids down, through Boarding
-	WashPeak = 140, -- puffs a second as it settles, easing to WashIdle once it has
+	WashPeak = 140, -- puffs a second as it settles, easing to WashIdle once it has (parked more than 3 studs up, from the lower rate it came down to)
 	WashSurge = 170, -- puffs a second as it lifts off
 	WashFrom = 16, -- the height in studs below which the wash thickens as it comes down
 	WashGone = 45, -- no wash with the skids higher than this, in studs
