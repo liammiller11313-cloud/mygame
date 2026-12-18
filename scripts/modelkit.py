@@ -143,6 +143,7 @@ class Kit:
         self.palette = {}  # rgb tuple -> Luau local name, in declaration order
         self.lights = {}  # key -> {"cls": str, "props": {name: value}}
         self.submodels = []  # (name, pivot CF, primary part name or None)
+        self.labels = {}  # key -> {"face", "text", "color", "font"}: lettering on a part's side face
         self._group = ""
 
     def color(self, name, rgb):
@@ -160,6 +161,13 @@ class Kit:
     def submodel(self, name, pivot, primary=None):
         self.submodels.append((name, pivot, primary))
 
+    def label(self, key, face, text, color, font="Oswald"):
+        """Lettering a row can carry ("labels=[key]"): a SurfaceGui on the row's
+        Left or Right face, the text scaled to fill it. Only side faces, so the
+        text's up is the part's +Y and it reads left to right from outside."""
+        assert key.isalnum() and face in ("Left", "Right"), (key, face)
+        self.labels[key] = {"face": face, "text": text, "color": tuple(color), "font": font}
+
     def part(self, name, size, frame, color, material="SmoothPlastic", shape="Block", **kw):
         assert shape in ("Block", "Cylinder", "Ball", "Ellipsoid"), shape
         row = dict(
@@ -174,6 +182,8 @@ class Kit:
         row.update(kw)
         for key in row.get("lights", ()):
             assert key in self.lights, key
+        for key in row.get("labels", ()):
+            assert key in self.labels, key
         self.parts.append(row)
         return row
 
@@ -274,16 +284,20 @@ local SUBMODELS: {{ {{ any }} }} = {{
        round        an ellipsoid: a Sphere mesh filling the Size, colliding as the box
        solid        it collides; trim does not
        shadow       it casts one; only the big pieces do
-       tint / faint / clear  0.2 / 0.8 / 1 transparency
+       tint / glaze / faint / clear  0.2 / 0.6 / 0.8 / 1 transparency
+       shine        a Reflectance of 0.3, for glass
+       detail       close-up dressing only: a lean build leaves it out
        ghost        not queryable: rays and bullets pass through it
        light=<key>  carries that light from LIGHTS ]]
 local M = Enum.Material
 
-local PARTS: {{ {{ any }} }} = {{
+{labels_decl}local PARTS: {{ {{ any }} }} = {{
 {rows}
 }}
 {pivot_decl}
-function {module}.build(): Model
+--[[ A fresh, unparented copy. A lean one (build(true)) leaves out the rows
+     flagged "detail", for a small screen that would not show them. ]]
+function {module}.build(lean: boolean?): Model
 	local model = Instance.new("Model")
 	model.Name = "{model_name}"
 
@@ -302,6 +316,9 @@ function {module}.build(): Model
 		local function has(flag: string): boolean
 			return string.find(flags, " " .. flag .. " ", 1, true) ~= nil
 		end
+		if lean and has("detail") then
+			continue
+		end
 
 		local part = Instance.new("Part")
 		part.Name = name
@@ -313,7 +330,15 @@ function {module}.build(): Model
 		part.CFrame = row[3] :: CFrame
 		part.Color = row[4] :: Color3
 		part.Material = row[5] :: Enum.Material
-		part.Transparency = if has("clear") then 1 elseif has("faint") then 0.8 elseif has("tint") then 0.2 else 0
+		part.Transparency = if has("clear")
+			then 1
+			elseif has("faint") then 0.8
+			elseif has("glaze") then 0.6
+			elseif has("tint") then 0.2
+			else 0
+		if has("shine") then
+			part.Reflectance = 0.3
+		end
 		part.Anchored = true
 		part.CanCollide = has("solid")
 		part.CanTouch = false
@@ -335,7 +360,7 @@ function {module}.build(): Model
 				light.Parent = part
 			end
 		end
-		if has("ghost") then
+{labels_loop}		if has("ghost") then
 			part.CanQuery = false
 		end
 		if name == "Base" then
@@ -393,13 +418,23 @@ def emit_luau(kit, path, *, module, model_name, doc, constants="", pivot=None):
             flags.append("clear")
         elif abs(t - 0.8) < 1e-9:
             flags.append("faint")
+        elif abs(t - 0.6) < 1e-9:
+            flags.append("glaze")
         elif t > 0:
             assert abs(t - 0.2) < 1e-9, (row["name"], t)
             flags.append("tint")
+        reflectance = row.get("reflectance") or 0
+        if reflectance:
+            assert abs(reflectance - 0.3) < 1e-9, (row["name"], reflectance)
+            flags.append("shine")
+        if row.get("detail"):
+            flags.append("detail")
         if row.get("ghost"):
             flags.append("ghost")
         for key in row.get("lights", ()):
             flags.append("light=%s" % key)
+        for key in row.get("labels", ()):
+            flags.append("label=%s" % key)
         sx, sy, sz = row["size"]
         fields = [
             '"%s"' % row["name"],
@@ -421,6 +456,8 @@ def emit_luau(kit, path, *, module, model_name, doc, constants="", pivot=None):
         for v in spec["props"].values():
             if isinstance(v, tuple):
                 used.add(v)
+    for spec in kit.labels.values():
+        used.add(spec["color"])
     palette = ["local %s = rgb(%d, %d, %d)" % ((name,) + rgb) for rgb, name in kit.palette.items() if rgb in used]
 
     lights = []
@@ -443,6 +480,45 @@ def emit_luau(kit, path, *, module, model_name, doc, constants="", pivot=None):
         pivot_decl = ""
         pivot_set = ""
 
+    # Lettering is written only for a kit that has some, so a model without
+    # any comes out exactly as it did before labels existed.
+    labels_decl = labels_loop = ""
+    if kit.labels:
+        entries = [
+            '\t%s = { face = Enum.NormalId.%s, text = "%s", color = %s, font = Enum.Font.%s },'
+            % (key, spec["face"], spec["text"], lua_value(kit, spec["color"]), spec["font"])
+            for key, spec in kit.labels.items()
+        ]
+        labels_decl = (
+            "--[[ Lettering a row can carry, by key: \"label=<key>\" in its flags. Each is a\n"
+            "     SurfaceGui on that side face of its (invisible) part, the text scaled to\n"
+            "     fill it, lit by the scene. ]]\n"
+            "local LABELS: { [string]: { face: Enum.NormalId, text: string, color: Color3, font: Enum.Font } } = {\n"
+            + "\n".join(entries)
+            + "\n}\n\n"
+        )
+        labels_loop = """\t\tfor key in string.gmatch(flags, "label=(%w+)") do
+\t\t\tlocal spec = LABELS[key]
+\t\t\tif spec then
+\t\t\t\tlocal gui = Instance.new("SurfaceGui")
+\t\t\t\tgui.Name = "Lettering"
+\t\t\t\tgui.Face = spec.face
+\t\t\t\tgui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+\t\t\t\tgui.PixelsPerStud = 40
+\t\t\t\tgui.LightInfluence = 1
+\t\t\t\tgui.MaxDistance = 160
+\t\t\t\tlocal text = Instance.new("TextLabel")
+\t\t\t\ttext.Size = UDim2.fromScale(1, 1)
+\t\t\t\ttext.BackgroundTransparency = 1
+\t\t\t\ttext.Text = spec.text
+\t\t\t\ttext.TextColor3 = spec.color
+\t\t\t\ttext.Font = spec.font
+\t\t\t\ttext.TextScaled = true
+\t\t\t\ttext.Parent = gui
+\t\t\t\tgui.Parent = part
+\t\t\tend
+\t\tend
+"""
     out = TEMPLATE.format(
         doc=doc.rstrip("\n"),
         module=module,
@@ -454,6 +530,8 @@ def emit_luau(kit, path, *, module, model_name, doc, constants="", pivot=None):
         rows="\n".join(rows),
         pivot_decl=pivot_decl,
         pivot_set=pivot_set,
+        labels_decl=labels_decl,
+        labels_loop=labels_loop,
     )
     with open(path, "w") as fh:
         fh.write(out)
@@ -580,8 +658,9 @@ def render_frames(frames, path, *, lit_color=(255, 224, 172), tile=(960, 760), c
         pos = np.zeros((H, W, 3))
         emis = np.zeros((H, W, 3))
         spec = np.zeros((H, W))
+        refl = np.zeros((H, W))
 
-        def raster(tri, col, em, sp):
+        def raster(tri, col, em, sp, rf=0.0):
             P = np.array(tri[:3], float)
             N = np.array(tri[3:], float)
             d = P - cam
@@ -625,6 +704,7 @@ def render_frames(frames, path, *, lit_color=(255, 224, 172), tile=(960, 760), c
             albedo[y0 : y1 + 1, x0 : x1 + 1][m] = col
             emis[y0 : y1 + 1, x0 : x1 + 1][m] = em
             spec[y0 : y1 + 1, x0 : x1 + 1][m] = sp
+            refl[y0 : y1 + 1, x0 : x1 + 1][m] = rf
 
         # the ground: asphalt with painted lines, tiled so near tiles can be clipped
         ground = srgb_to_lin((52, 52, 55))
@@ -669,7 +749,91 @@ def render_frames(frames, path, *, lit_color=(255, 224, 172), tile=(960, 760), c
                     elif spec_l["cls"] == "PointLight":
                         lights.append(("point", np.array(row["cf"].p), None, 0.0, rng_l, bright, colour))
             for tri in tess(row):
-                raster(tri, col, em, sp)
+                raster(tri, col, em, sp, float(row.get("reflectance") or 0.0))
+
+        def letter(row, lab):
+            """A label as its SurfaceGui draws it: the text, as big as fits
+            (TextScaled), on the carrier's side face, upright (the part's +Y)
+            and reading left to right from outside the face."""
+            n = FACES[lab["face"]]
+            text_up = (0.0, 1.0, 0.0)
+            looking = (-n[0], -n[1], -n[2])  # at the face, from outside it
+            across = (looking[1] * text_up[2] - looking[2] * text_up[1], looking[2] * text_up[0] - looking[0] * text_up[2],
+                      looking[0] * text_up[1] - looking[1] * text_up[0])
+            half = [v / 2 for v in row["size"]]
+            hn = sum(abs(n[i]) * half[i] for i in range(3))
+            ha = sum(abs(across[i]) * half[i] for i in range(3))
+            hu = sum(abs(text_up[i]) * half[i] for i in range(3))
+
+            def corner(a, b):
+                return row["cf"] * [n[i] * (hn + 0.004) + across[i] * a * ha + text_up[i] * b * hu for i in range(3)]
+
+            quad = [corner(-1, 1), corner(1, 1), corner(1, -1), corner(-1, -1)]
+            uvs = [(0, 0), (1, 0), (1, 1), (0, 1)]
+            per_stud = 90
+            tw, th = max(int(2 * ha * per_stud), 8), max(int(2 * hu * per_stud), 8)
+            mask = Image.new("L", (tw, th), 0)
+            pen = ImageDraw.Draw(mask)
+            size = th
+            while True:
+                try:
+                    fnt = ImageFont.truetype("DejaVuSansCondensed-Bold.ttf", size)
+                except Exception:
+                    fnt = ImageFont.truetype("DejaVuSans-Bold.ttf", size)
+                box = pen.textbbox((0, 0), lab["text"], font=fnt)
+                if size <= 6 or (box[2] - box[0] <= tw * 0.98 and box[3] - box[1] <= th * 0.9):
+                    break
+                size -= 2
+            pen.text(((tw - (box[2] - box[0])) / 2 - box[0], (th - (box[3] - box[1])) / 2 - box[1]), lab["text"],
+                     fill=255, font=fnt)
+            ink = np.asarray(mask) > 110
+            nrm = np.array(row["cf"].axis(n), float)
+            col = srgb_to_lin(lab["color"])
+            for tri in ((0, 1, 2), (0, 2, 3)):
+                P3 = np.array([quad[i] for i in tri], float)
+                UV = np.array([uvs[i] for i in tri], float)
+                d = P3 - cam
+                z = d @ fwd
+                if np.any(z < 0.3):
+                    continue
+                sx = (d @ right / z * f / aspect * 0.5 + 0.5) * W
+                sy = (0.5 - d @ up / z * f * 0.5) * H
+                x0, x1 = max(int(math.floor(sx.min())), 0), min(int(math.ceil(sx.max())), W - 1)
+                y0, y1 = max(int(math.floor(sy.min())), 0), min(int(math.ceil(sy.max())), H - 1)
+                if x0 > x1 or y0 > y1:
+                    continue
+                area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0])
+                if abs(area) < 1e-9:
+                    continue
+                px, py = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+                w0 = ((sx[1] - px) * (sy[2] - py) - (sx[2] - px) * (sy[1] - py)) / area
+                w1 = ((sx[2] - px) * (sy[0] - py) - (sx[0] - px) * (sy[2] - py)) / area
+                w2 = 1 - w0 - w1
+                inside = (w0 >= -1e-6) & (w1 >= -1e-6) & (w2 >= -1e-6)
+                iz = w0 / z[0] + w1 / z[1] + w2 / z[2]
+                zp = 1 / np.where(iz > 0, iz, 1e-9)
+                k0, k1, k2 = w0 / z[0] * zp, w1 / z[1] * zp, w2 / z[2] * zp
+                u = np.clip(k0 * UV[0, 0] + k1 * UV[1, 0] + k2 * UV[2, 0], 0, 0.9999)
+                v = np.clip(k0 * UV[0, 1] + k1 * UV[1, 1] + k2 * UV[2, 1], 0, 0.9999)
+                on = ink[(v * th).astype(int), (u * tw).astype(int)]
+                sub = depth[y0 : y1 + 1, x0 : x1 + 1]
+                m = inside & on & (zp < sub + 0.02)
+                if not m.any():
+                    continue
+                sub[m] = zp[m]
+                albedo[y0 : y1 + 1, x0 : x1 + 1][m] = col
+                normal[y0 : y1 + 1, x0 : x1 + 1][m] = nrm
+                pos[y0 : y1 + 1, x0 : x1 + 1][m] = (k0[..., None] * P3[0] + k1[..., None] * P3[1]
+                                                    + k2[..., None] * P3[2])[m]
+                emis[y0 : y1 + 1, x0 : x1 + 1][m] = 0
+                spec[y0 : y1 + 1, x0 : x1 + 1][m] = 0.1
+                refl[y0 : y1 + 1, x0 : x1 + 1][m] = 0
+
+        lettering = getattr(kit, "labels", {})
+        for row in kit.parts:
+            for key in row.get("labels", ()):
+                if key in lettering:
+                    letter(row, lettering[key])
 
         hit = np.isfinite(depth)
         if lit:
@@ -709,6 +873,21 @@ def render_frames(frames, path, *, lit_color=(255, 224, 172), tile=(960, 760), c
             cone = cone_of(dirn, d, angle) if kind == "spot" else 1.0
             color += albedo * colour[None, None, :] * (bright * 2.2 * cone * att * nl)[..., None]
         color += emis
+        # Reflectance: the sky (or the ground) mirrored, more of it at a glancing angle
+        if refl.any():
+            nv = np.clip(np.einsum("ijk,ijk->ij", normal, view), 0, 1)
+            mirrored = 2 * nv[..., None] * normal - view
+            if lit:
+                s_top, s_bot, s_gnd = np.array([0.004, 0.006, 0.014]), np.array([0.030, 0.034, 0.050]), np.array(
+                    [0.01, 0.01, 0.012])
+            else:
+                s_top, s_bot, s_gnd = np.array([0.18, 0.24, 0.40]), np.array([0.95, 0.62, 0.38]), np.array(
+                    [0.06, 0.06, 0.065])
+            upward = np.clip(mirrored[..., 1], 0, 1)[..., None]
+            env = np.where(mirrored[..., 1:2] >= 0, s_top * upward + s_bot * (1 - upward), s_gnd)
+            fresnel = refl + (1 - refl) * (1 - nv) ** 5
+            fresnel = np.where(refl > 0, fresnel, 0.0)[..., None]
+            color = color * (1 - fresnel) + env * fresnel
 
         yy = np.linspace(0, 1, H)[:, None]
         if lit:

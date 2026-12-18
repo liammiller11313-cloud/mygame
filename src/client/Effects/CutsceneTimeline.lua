@@ -194,8 +194,9 @@ for _, shot in CUT.Shots do
 end
 
 --[[ The dust-off's flight keeps a window of its own, whichever shots film
-     it: from DustOff's start, FlyOutDistance out FlyOutSeconds later, and on
-     through the fade. ]]
+     it: from DustOff's start, FlyOutSeconds long, over which it noses over
+     and peels away and the dust-off's lens closes in on it. It flies on
+     through the fade at FlyOutSpeed (dustOffRun). ]]
 local FLIGHT_OUT = { from = SHOT.DustOff.from, to = SHOT.DustOff.from + CUT.FlyOutSeconds }
 
 --[[ The name of the shot at t: "Dip" before the first, "Done" after the last. ]]
@@ -246,14 +247,23 @@ local function faceTeam(frame: Frame): Vector3
 	return flat(frame.board - hoverPoint(frame))
 end
 
---[[ Where the dust-off run is at time t, extrapolating past its end so the
-     helicopter keeps going into the fade. ]]
+--[[ Where the run out from the top of the lift is at time t: toward the
+     point FlyOutDistance out along the way out and FlyOutClimb up, which
+     only sets its direction, speeding up from a standstill to FlyOutSpeed
+     over FlyOutRamp seconds (the speed eased in and out, so it leaves the
+     lift as gently as it settles at full speed) and holding that through
+     the fade. ]]
 local function dustOffRun(frame: Frame, t: number): Vector3
-	local accelFrom = FLIGHT_OUT.from + CUT.LiftSeconds
-	local u = (t - accelFrom) / (FLIGHT_OUT.to - accelFrom)
-	local e = if u <= 0 then 0 else u * u * u
+	local after = math.max(t - (FLIGHT_OUT.from + CUT.LiftSeconds), 0)
+	local ramp, speed = CUT.FlyOutRamp, CUT.FlyOutSpeed
+	local x = math.min(after / ramp, 1)
+	local run = speed * ramp * (x ^ 3 - x ^ 4 / 2)
+	if after > ramp then
+		run = speed * ramp / 2 + speed * (after - ramp)
+	end
+	local lift = liftPoint(frame)
 	local goal = frame.lz + frame.outbound * CUT.FlyOutDistance + UP * CUT.FlyOutClimb
-	return liftPoint(frame):Lerp(goal, e)
+	return lift + (goal - lift).Unit * run
 end
 
 --[[ Before the approach: cruising across the far side of the map, then a
@@ -680,8 +690,9 @@ local inFrame: (position: Vector3, look: Vector3, fov: number, point: Vector3) -
 local SPOTTED_STEPS = { { 6, 20 }, { 6, 40 }, { 9, 20 }, { 9, 40 }, { 7.5, 20 }, { 7.5, 40 }, { 12, 40 } }
 --[[ The team's heads over the point they board from (about five studs over
      the ground), which the Spotted camera looks up past at the helicopter:
-     a step keeps them in the frame (inFrame) as long as the spot straight
-     behind them would, as scripts/cutscene_previz.py checks. ]]
+     a step keeps them in the frame (inFrame, through the lens the shot has
+     then) as long as the spot straight behind them would, as
+     scripts/cutscene_previz.py checks. ]]
 local TEAM_HEADS = 4.5
 --[[ How near the radio mast may stand to Spotted's line of sight. Its camera
      stands among a team that can be gathered at the mast's foot, where
@@ -695,6 +706,12 @@ local TEAM_HEADS = 4.5
      or not on rounding alone. ]]
 local SPOTTED_GAP = 3.5
 
+--[[ Spotted's lens at t with Reduce Motion off: from Fov creeping in to
+     SpottedFovEnd over the shot, as the light finds the team. ]]
+local function spottedFov(t: number): number
+	return CUT.Fov + (CUT.SpottedFovEnd - CUT.Fov) * smooth(along(t, SHOT.Spotted.from, SHOT.Spotted.to))
+end
+
 --[[ The Spotted camera: low, six studs behind the team from the landing zone,
      looking up past them at the helicopter as it hovers, turns to them and
      its searchlight comes down onto them. Where the radio mast would be in
@@ -702,8 +719,9 @@ local SPOTTED_GAP = 3.5
      steps round the team, as low, to the first of SPOTTED_STEPS that keeps
      it out of the way (SPOTTED_GAP) and the team's heads (TEAM_HEADS) in the
      frame at as many of the shot's SAMPLES moments as the spot straight
-     behind them would, looking at the helicopter's middle, and under Reduce
-     Motion at the hover; failing that, the step out of the way that loses
+     behind them would, looking at the helicopter's middle through the lens
+     the shot has at each (spottedFov), and under Reduce Motion at the
+     hover through Fov; failing that, the step out of the way that loses
      them least, and failing all of them, the one it is in the way least
      from. That is a team gathered within a few studs of the mast's foot,
      which the real finale can leave anywhere: no landing zone helps there,
@@ -726,17 +744,18 @@ local function spottedPoint(frame: Frame): Vector3
 	local shot = SHOT.Spotted
 	local heads = frame.board + UP * TEAM_HEADS
 	local hover = hoverPoint(frame)
-	local middles: { Vector3 } = {}
+	local middles: { Vector3 }, lenses: { number } = {}, {}
 	for k = 0, SAMPLES - 1 do
 		local t = shot.from + (shot.to - shot.from) * (k + 0.5) / SAMPLES
 		table.insert(middles, CutsceneTimeline.helicopter(t, frame):PointToWorldSpace(AIRFRAME))
+		table.insert(lenses, spottedFov(t))
 	end
 	-- How many of the moments lose the heads from a camera at `spot`:
 	-- looking at the helicopter, and under Reduce Motion at the hover.
 	local function lost(spot: Vector3): (number, number)
 		local plain = 0
-		for _, middle in middles do
-			if not inFrame(spot, middle, CUT.Fov, heads) then
+		for k, middle in middles do
+			if not inFrame(spot, middle, lenses[k], heads) then
 				plain += 1
 			end
 		end
@@ -813,7 +832,10 @@ end
 
      Under Reduce Motion every shot is a fixed framing: the helicopter still
      flies through it, but nothing about the camera moves (the Away shot's
-     rides with the helicopter, held still on it, without its float). ]]
+     rides with the helicopter, held still on it, without its float), and
+     each keeps the lens it was sized for (Fov for most), where with it off
+     Inbound, Spotted, Touchdown and the dust-off each have their own
+     (InboundFov, SpottedFovEnd, TouchdownFov, DustOffFov to FovFar). ]]
 function CutsceneTimeline.camera(
 	t: number,
 	frame: Frame,
@@ -883,7 +905,8 @@ function CutsceneTimeline.camera(
 			-- the frame and settles there.
 			return position, hoverPoint(frame):Lerp(startPoint(frame), 0.15), fov, false, false
 		end
-		return position, heli, fov, true, false
+		-- On a long lens: it comes in big and fills the frame as it flares.
+		return position, heli, CUT.InboundFov, true, false
 	end
 
 	if name == "Spotted" then
@@ -893,7 +916,8 @@ function CutsceneTimeline.camera(
 		if reduced then
 			return position, hoverPoint(frame), fov, false, false
 		end
-		return position, heli, fov, true, false
+		-- The lens creeping in as the light finds them (spottedFov).
+		return position, heli, spottedFov(t), true, false
 	end
 
 	if name == "Touchdown" then
@@ -908,7 +932,7 @@ function CutsceneTimeline.camera(
 		     helicopter toward the spot it lands on, so the ground comes up into
 		     the frame as it does. ]]
 		local spot = frame.lz + UP * 6
-		return touchdownPoint(frame, false), heli:Lerp(spot, 0.3), fov, true, false
+		return touchdownPoint(frame, false), heli:Lerp(spot, 0.3), CUT.TouchdownFov, true, false
 	end
 
 	if name == "Boarding" then
@@ -986,8 +1010,11 @@ function CutsceneTimeline.camera(
 		end
 		return position, goal, fov, false, false
 	end
+	--[[ Opening on DustOffFov, whoever sits in the door readable as it lifts,
+	     and closing to FovFar as it leaves: all the way only for a shot held
+	     to the end, with no ride beside the door to cut to. ]]
 	local zoom = smooth(along(t, FLIGHT_OUT.from + CUT.LiftSeconds, FLIGHT_OUT.to))
-	return position, heli, fov + (CUT.FovFar - fov) * zoom, true, false
+	return position, heli, CUT.DustOffFov + (CUT.FovFar - CUT.DustOffFov) * zoom, true, false
 end
 
 --[[ Whether the camera at t rides with the helicopter (camera's Away): from
@@ -1309,22 +1336,44 @@ function CutsceneTimeline.cameraAnchor(t: number, frame: Frame): Vector3
 	return frame.lz + UP * 6
 end
 
---[[ A small rotor-wash shake, in degrees of pitch and yaw, for the moments the
-     helicopter is close to the ground with its blades biting. Zero otherwise. ]]
+--[[ The seconds before Away's start over which shake's sway eases out. ]]
+local SWAY_EASE = 0.6
+
+--[[ Handheld life, in degrees of pitch and yaw. From Inbound's start, a slow
+     sway, as from an operator breathing: two slow sines each way (from
+     about a tenth to a fifth of a cycle a second), never more than Drift,
+     eased out over the dust-off's last SWAY_EASE so that it is still by
+     Away's start, where the ride floats on its own and a dust-off shot held
+     to the end, with no ride beside the door to cut to, goes straight on
+     without a jolt. While the helicopter is close to the ground with its
+     blades biting (the end of the descent, and the lift), the rotor wash
+     buffets it as well: gusts of two to three a second whose size itself
+     breathes, up to Shake. Nothing on the climb and the Sighting, whose
+     long lenses would magnify it. The controller adds none of it under
+     Reduce Motion or with SCREEN SHAKE off (UiMotion.shakeAllowed). ]]
 function CutsceneTimeline.shake(t: number): (number, number)
 	local touchdown = SHOT.Touchdown
 	local dustOff = SHOT.DustOff
+	local stop = if SHOT.Away then SHOT.Away.from else dustOff.to
+	if t < SHOT.Inbound.from or t >= stop then
+		return 0, 0
+	end
+	local drift = CUT.Drift * (1 - smooth(along(t, stop - SWAY_EASE, stop)))
+	local pitch = drift * (0.6 * math.sin(t * 0.83 + 0.4) + 0.4 * math.sin(t * 1.37 + 2.1))
+	local yaw = drift * (0.6 * math.sin(t * 0.61 + 1.7) + 0.4 * math.sin(t * 1.19 + 0.3))
 	local strength = 0
 	if t >= touchdown.from + 2.0 and t < touchdown.to then
 		strength = smooth(along(t, touchdown.from + 2.0, touchdown.from + 3.0))
 	elseif t >= dustOff.from and t < dustOff.from + CUT.LiftSeconds then
 		strength = 1 - smooth(along(t, dustOff.from + 0.6, dustOff.from + CUT.LiftSeconds))
 	end
-	if strength <= 0 then
-		return 0, 0
+	if strength > 0 then
+		-- Gusts: no two seconds alike, the size swelling and easing.
+		local gust = CUT.Shake * strength * (0.65 + 0.35 * math.sin(t * 2.3 + 0.7))
+		pitch += gust * (0.7 * math.sin(t * 13.1) + 0.3 * math.sin(t * 19.7 + 1.1))
+		yaw += gust * (0.7 * math.sin(t * 14.6 + 2.0) + 0.3 * math.sin(t * 18.2))
 	end
-	local a = CUT.Shake * strength
-	return a * math.sin(t * 37.3) * math.sin(t * 11.1), a * math.sin(t * 29.7 + 1.3) * math.sin(t * 7.9)
+	return pitch, yaw
 end
 
 -- ── the screen ──────────────────────────────────────────────────────────────
@@ -2673,6 +2722,7 @@ local function climbStages(
 			seconds = seconds,
 			from = start,
 			seat = seat,
+			number = plan.place.number,
 			reach = reach,
 			toward = -1,
 			plane = REACH_FRONT,
@@ -3270,6 +3320,22 @@ function CutsceneTimeline.boardingTeam(others: { any }, mine: any?, cap: number)
 	return team, left
 end
 
+--[[ A sitter's root on seat number `seatNumber` (the seat's top, `seat`),
+     `seatHeight` over it, and a few hundredths of a stud higher, and on
+     the even seats further back, by number: two sitters side by side with
+     the same rig and the same sit then never share a face, which would
+     flicker between the two (z-fighting). Seats 1 to 6 sit 0, 0.03 and
+     0.06 up in turn, and the even ones 0.02 back into the seat, so every
+     pair side by side (1 and 2, 3 and 4, 5 and 6) and 4 and 6, at right
+     angles, differ both ways, and nothing in front of a sitter comes
+     nearer. Only where a sitter ends up moves (the sit back and the hop
+     back up onto a seat land there): never a stand point, a way or a
+     time. ]]
+local function seatedRoot(seat: CFrame, seatNumber: number, seatHeight: number): CFrame
+	local n = seatNumber - 1
+	return seat * CFrame.new(0, seatHeight + 0.03 * (n % 3), 0.02 * (n % 2))
+end
+
 --[[ The root (in the helicopter's frame) and the pose u of the way through
      one stage of a climb, for a body `height` over its feet standing and
      `seatHeight` over a seat sitting: "jump" for a hop (no clip: the arms
@@ -3300,7 +3366,7 @@ function climbRoot(stage: { [string]: any }, u: number, height: number, seatHeig
 		return CFrame.new(spot + UP * height) * CFrame.Angles(0, yaw, 0), "walk"
 	end
 	-- Back up onto a seat.
-	local seated = stage.seat * CFrame.new(0, seatHeight, 0)
+	local seated = seatedRoot(stage.seat, stage.number, seatHeight)
 	local start = stage.from + UP * height
 	local up, inward = CutsceneTimeline.hop(u, 1, 1)
 	local position = Vector3.new(
@@ -3336,7 +3402,7 @@ function CutsceneTimeline.boarderRoot(
 		return CFrame.new(plan.land + UP * height) * CFrame.Angles(0, YAW_IN, 0), "walk", fade
 	end
 	if place.kind == "door" then
-		return place.cframe * CFrame.new(0, seatHeight, 0), "sit", 0
+		return seatedRoot(place.cframe, place.number, seatHeight), "sit", 0
 	end
 	local route = plan.route
 	if t < plan.walkEnd then
@@ -3356,7 +3422,7 @@ function CutsceneTimeline.boarderRoot(
 		-- an earlier sitter's shins (clearOfKnees).
 		return CFrame.new(stand) * CFrame.Angles(0, plan.settleYaw, 0), "stand", 0
 	end
-	local seated = place.cframe * CFrame.new(0, seatHeight, 0)
+	local seated = seatedRoot(place.cframe, place.number, seatHeight)
 	if t < plan.sitEnd then
 		local u = clamp01((t - plan.turnEnd) / plan.sit)
 		return seated.Rotation + CutsceneTimeline.sitBack(stand, seated.Position, plan.settleYaw, u), "sit", 0

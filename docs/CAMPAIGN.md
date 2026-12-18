@@ -200,20 +200,44 @@ top and bottom and calm music:
 |---|---|---|
 | Opening | the camera climbs the radio mast to its blazing red lights | |
 | Sighting | far out over the map, the helicopter sees the signal and banks toward it, its searchlight sweeping the ground | I SEE YOUR SIGNAL — INBOUND! |
-| Inbound | it comes in low over the rooftops, the searchlight still hunting | |
-| Spotted | its searchlight hunts for the team, then settles on them | THERE YOU ARE — COMING DOWN! |
+| Inbound | it comes in low over the rooftops, the searchlight still hunting, filling the picture as it flares | |
+| Spotted | its searchlight hunts for the team, then settles on them, the camera easing in a little as it does | THERE YOU ARE — COMING DOWN! |
 | Touchdown | it sets down with its open door toward you | |
 | Boarding | the whole team runs to it and climbs in | EVERYBODY IN! |
-| Dust-off | it lifts off in its rotor wash | HOLD ON TO SOMETHING. |
-| Away | riding with it just outside the open door: you sit in the door, legs over the side, a teammate beside you, as it noses over and the ground falls away below. When it turns so far round to leave that cutting to the door would flip it from one side of the screen to the other, the camera stays on the ground watching it fly off instead | |
+| Dust-off | it lifts off in its rotor wash, close enough to see who sits in the door | HOLD ON TO SOMETHING. |
+| Away | riding with it just outside the open door: you sit in the door, legs over the side, a teammate beside you, as it noses over and the ground falls away below, climbing away at a helicopter's speed, so the ground is still in sight under you as the picture fades. When it turns so far round to leave that cutting to the door would flip it from one side of the screen to the other, the camera stays on the ground watching it fly off instead, closing in on it with a long lens | |
 | Fade | to black on that | |
 
 The helicopter has six seats; a seventh and an eighth player stand in the aisle.
 On your own screen you are the last aboard and sit in the open door. The
 helicopter and the people running to it are drawn on each screen; your real
-character never moves. With Reduce Motion on, the camera holds still through each
-shot (the helicopter still flies through it; the ride out holds still on the
-helicopter, with no float), and each cut is a short dip to black.
+character never moves. The stand-ins always sit in Roblox's default sit for their
+rig (R15 or R6), whatever animation pack the player wears, because the seats are
+fitted to it; their run and walk are their own. In the built-in helicopter each
+door sitter's outer arm (Seat 1's right, Seat 2's left) fades out as they sit,
+where it would reach through the hull beside the door, and in the last shot their
+legs swing over the side and their heads tip down and out. A helicopter of your
+own keeps both arms and its sitters sit still.
+
+From the approach until the ride out the camera sways very slightly, as if
+hand-held, and the rotor wash buffets it near the ground; both stop with SCREEN
+SHAKE off. The rotor wash is a haze under the hover that thickens as it comes
+down, settles to a light idle within a second of touchdown so the runs read, and
+surges at lift-off; its colour follows the ground (grey off paving, brown off
+grass and earth, pale off sand, white off snow, ice and water). Phones get no
+dust, and build the built-in helicopter without its close-up detail. The rotor
+plays through the master volume. Each pilot line fades out when its moment ends.
+
+Each screen opens from its own black, so one that starts late never opens
+mid-shot, and the black bars are whole from the first frame. On a screen narrower
+than 16:9 (a 4:3 tablet, a 16:10 laptop) the lens widens and the bars thicken, so
+the picture between them is the same 16:9 one; wider screens keep the lens and see
+a little more at the sides.
+
+With Reduce Motion on, the camera holds still through each shot on one fixed lens
+(the helicopter still flies through it; the ride out holds still on the
+helicopter, with no float), each cut is a short dip to black, the anti-collision
+lamps hold steady instead of blinking, and the door sitters sit still.
 
 ### After
 
@@ -610,11 +634,17 @@ ReplicatedStorage
 
 The built-in is a utility helicopter in olive drab, its left door slid open onto
 two seats in the doorway and four troop seats inside, both cockpit seats empty.
-45.7 studs nose to tail, a 39.4-stud rotor, 281 parts.
+Its navigation, tail, cabin and door lights are on (the door's is a warm loading
+light over the sitters); the cockpit has no light, its panel glowing by itself.
+The windows are glass at 0.6 see-through, with a little reflection. RESCUE and
+FL-205 are lettered on the tail. 45.7 studs nose to tail, a 39.4-stud rotor, 397
+parts; a phone builds it without the 77 that are only close-up dressing (the
+cockpit's and the cabin's fittings, the cargo hook, the lettering and their
+like), with the same lights, size and named parts.
 
 To make your own, paste `studio-scripts/BuildHelicopter.lua` into the command bar.
 It builds a copy about 45 studs in front of your camera, its open door toward you.
-`LIT = true` shows the searchlight on and the rotor blur. Edit it, move it into
+`LIT = true` shows the searchlight on and both rotors' blur. Edit it, move it into
 `ReplicatedStorage > Assets > Objectives` and name it `Helicopter`.
 
 Keep it in **ReplicatedStorage**: every player's screen builds its own copy from
@@ -629,24 +659,26 @@ ReplicatedStorage
         └── Helicopter                 ← one Model, nose toward −Z, door on the left
             ├── Base                   the invisible plate under the skids
             ├── Main Rotor             a Model, with Rotor Blur inside
-            ├── Tail Rotor             a Model
+            ├── Tail Rotor             a Model, with Tail Rotor Blur inside (optional)
             ├── Searchlight            the lens under the chin (Searchlight Housing optional)
             ├── Door                   an invisible plate outside the open door
             ├── Cabin                  an invisible box filling the cabin
+            ├── Cabin Light            a lamp with its light inside (optional)
             ├── Seat 1 … Seat 6        invisible plates, one per seat
-            └── Anti-Collision Light   a red lamp
+            └── Anti-Collision Light   a red lamp (more than one is fine)
 ```
 
 | Part | What the escape does with it | If missing |
 |---|---|---|
 | `Base` | the invisible plate under the skids, and the model's PrimaryPart; the pivot sits on the ground under the main rotor | the model flies by its own pivot, PrimaryPart or not |
-| `Main Rotor` (a Model), with `Rotor Blur` inside | spins 4 turns a second about its own pivot's up axis; `Rotor Blur` shown at 0.8 see-through | no spin (you still hear it) |
-| `Tail Rotor` (a Model) | spins 8 turns a second about its own pivot's Y axis, which points across the tail | no spin |
+| `Main Rotor` (a Model), with `Rotor Blur` inside | spins 4 turns a second about its own pivot's up axis; `Rotor Blur` shown at 0.8 see-through, and over it the blades (every part reaching out further than 35% of the rotor's reach, so not the hub, grips or links) go more see-through and cast no shadow, so they read as a blur at any frame rate | no spin (you still hear it); a rotor without `Rotor Blur` keeps its blades as you built them |
+| `Tail Rotor` (a Model), with `Tail Rotor Blur` inside (optional) | spins 8 turns a second about its own pivot's Y axis, which points across the tail; `Tail Rotor Blur` is its blur disc, built invisible like `Rotor Blur` and shown the same way, its blades going see-through like the main rotor's | no spin; without `Tail Rotor Blur`, its blades as you built them |
 | `Searchlight` | the lens, with a SpotLight on its Right face, built off: on from the first shot; on the way in it sweeps the ground ahead and to either side, turned about the helicopter's own up axis, then turns onto the team for Spotted and Touchdown, and points where you built it (forward and down, a landing light) on the way out. `Searchlight Housing` turns with it | no searchlight |
 | `Door` | an invisible plate just outside the open door, level with the cabin floor: where the runs end and the climb in starts; with `Seat 1` and `Seat 2` beside it, where the last shot rides | a point 4 studs out on the left, and the last shot stays on the ground |
 | `Cabin` | an invisible box filling the cabin: keeps the sitters' turns off its walls, gives a seventh and eighth person their places in the aisle, and its middle is where the last shot's camera, beside the door, judges which way the helicopter faces on screen | no aisle places; somebody with no seat fades out as they climb in; and the last shot judges by the middle of the whole model, and stays on the ground if that is out of its view |
 | `Seat 1` … `Seat 6` | the top of each plate is a seat, its front the way the sitter faces. 1 and 2 are in the open door, legs over the side; 3 to 6 inside. The inside fills first, the door last. The last shot rides beside 1 and 2 (each within 6 studs of the `Door`), outside the door, aft and a little above, looking forward across them | read in order up to the first gap; with none, two seats are made on the cabin floor by the door; with no `Cabin` either, everyone climbs in and fades. Without 1 and 2, or where that camera would stand inside one of your parts or a rotor's sweep, or over the main rotor, the last shot stays on the ground watching it fly off; and so it does in any escape where the helicopter turns so far round to leave that cutting to the door would flip it from one side of the screen to the other |
-| `Anti-Collision Light` | a red lamp whose PointLight is built off: it blinks once a second | no blinking |
+| `Cabin Light` (optional) | a lamp with its light inside: over the lift, from a second into the dust-off, it and its light turn red, the light a little brighter, red before the cut to the door | the cabin light stays as you built it |
+| `Anti-Collision Light` | a red lamp whose PointLight is built off: every lamp of that name blinks once a second, all together (the built-in has two: the cowling's, with the light, and an unlit one under the belly); under Reduce Motion they hold steady, lit, casting no light | no blinking |
 
 - **The nose points down the model's −Z** (its front), and **the open door is on
   its left** (−X). The game turns the door toward the team when it lands.
@@ -656,7 +688,8 @@ ReplicatedStorage
 - **Size.** A longest side of 20 to 90 studs is used as it is; outside that it is
   scaled to 46 studs.
 - Nothing in it collides, can be shot or touched, and no script in it runs.
-  Navigation, cabin and cockpit lights stay as you built them.
+  Navigation and cockpit lights stay as you built them; a `Cabin Light` turns red
+  over the lift.
 - The boarding is fitted to the built-in's door and seats. A different cabin
   works, but watch it in the preview.
 - **An empty `Helicopter` is never flown.** A model with no parts anywhere in it
@@ -1065,6 +1098,28 @@ saw.
 - [ ] The ride out is steady (no shake, no blade across the picture, nobody cut
       off at the top), and with Reduce Motion on it holds still on the helicopter
       after a short dip to black.
+- [ ] In the last shot the ground stays in view under the door sitters right up to
+      the fade (the helicopter climbs away at about 140 studs a second), and its
+      rotor is still heard.
+- [ ] From the approach to the lift-off the camera sways very slightly and the
+      rotor wash shakes it softly near the ground; with SCREEN SHAKE off or Reduce
+      Motion on it is dead still.
+- [ ] The door sitters' outer arms (yours in Seat 2, a teammate's right arm in
+      Seat 1) fade as they sit and never poke through the hull, on R15 and R6; in
+      the last shot their legs swing gently and their heads tip down and out (not
+      under Reduce Motion). Two players with the same avatar side by side: their
+      arms do not flicker where they overlap.
+- [ ] At 30 fps (or the phone emulator) both rotors read as a blur, with no
+      backward strobe, and their blades cast no moving shadows on the sitters.
+- [ ] At night (F8 late in a round, or a real finale): the cabin light turns red
+      over the lift, before the cut to the door; the two anti-collision lamps blink
+      together (steady under Reduce Motion); the door light makes a warm pool on
+      the door sitters with no glare in the last shot; the glass reads as glass.
+- [ ] The lettering: RESCUE on both sides of the tail and FL-205 on both faces of
+      the fin stand upright and read left to right, in the escape and with
+      BuildHelicopter.
+- [ ] The rotor wash: thin through the runs, a burst at the lift-off, its colour
+      matching the ground. Pilot lines fade out, tagged PILOT.
 - [ ] The HUD is hidden the whole time, and the music is calm, not drums.
 - [ ] Black, then the result card `YOU MADE IT OUT`, then the poster `ESCAPED` and
       `LIGHT TOWERS 3/3. THE CHOPPER GOT YOU OUT.`, with no frame of gameplay in
@@ -1084,7 +1139,12 @@ saw.
 - [ ] Phone: only the two nearest lit towers keep their floodlights on (every lit
       lens still glows).
 - [ ] Phone: the escape runs smoothly, no thumbstick shows during the flight, and it
-      comes back afterwards.
+      comes back afterwards. The helicopter is the lean build: no cockpit or cabin
+      fittings, lettering or cargo hook, and nothing structural missing.
+- [ ] A 4:3 tablet (an iPad in the Device Emulator) and a 16:10 window: the escape
+      shows the same picture between thicker bars, with nobody cut off in the last
+      shot and no rotor showing at the top of it.
+- [ ] The master volume slider turns the rotor down with everything else.
 - [ ] Gamepad: X holds POWER ON.
 
 ### Classic and Versus after Campaign

@@ -922,14 +922,16 @@ AudioConfig.Campaign = {
 	},
 	--[[ The helicopter, played by the CLIENT on its own copy during the
 	     cutscene, at this row's own pitch and volume, from 30 to 700 studs
-	     whatever the row says (CutsceneController's rotor). Until this row
-	     existed the cutscene played Generator.Run pitched to 0.48 at 0.9 of its
-	     0.3, so the same thump at 0.27 here changes nothing anybody hears; a
-	     real rotor loop replaces the id and retunes the volume with it. ]]
+	     whatever the row says (CutsceneController's rotor). It plays through
+	     the master bus (FL_Master), so it follows the master volume and takes
+	     the bus's trim (Mix.MasterVolume, 0.55): 0.49 here is the 0.27 it
+	     played at before it went through the bus, so at full volume it sounds
+	     as it did. A real rotor loop replaces the id and retunes the volume
+	     with it. ]]
 	RotorLoop = {
 		id = ID.GeneratorRun,
 		ids = nil,
-		volume = 0.27,
+		volume = 0.49,
 		pitchMin = 0.46,
 		pitchMax = 0.5,
 		rollOffMin = 30,

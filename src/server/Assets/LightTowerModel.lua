@@ -117,7 +117,9 @@ local SUBMODELS: { { any } } = {}
        round        an ellipsoid: a Sphere mesh filling the Size, colliding as the box
        solid        it collides; trim does not
        shadow       it casts one; only the big pieces do
-       tint / faint / clear  0.2 / 0.8 / 1 transparency
+       tint / glaze / faint / clear  0.2 / 0.6 / 0.8 / 1 transparency
+       shine        a Reflectance of 0.3, for glass
+       detail       close-up dressing only: a lean build leaves it out
        ghost        not queryable: rays and bullets pass through it
        light=<key>  carries that light from LIGHTS ]]
 local M = Enum.Material
@@ -349,7 +351,9 @@ local PARTS: { { any } } = {
 --[[ The model's pivot, relative to the Base plate's centre. ]]
 local PIVOT_OFFSET = at(-3.32, -0.1, 0)
 
-function LightTowerModel.build(): Model
+--[[ A fresh, unparented copy. A lean one (build(true)) leaves out the rows
+     flagged "detail", for a small screen that would not show them. ]]
+function LightTowerModel.build(lean: boolean?): Model
 	local model = Instance.new("Model")
 	model.Name = "Light Tower"
 
@@ -368,6 +372,9 @@ function LightTowerModel.build(): Model
 		local function has(flag: string): boolean
 			return string.find(flags, " " .. flag .. " ", 1, true) ~= nil
 		end
+		if lean and has("detail") then
+			continue
+		end
 
 		local part = Instance.new("Part")
 		part.Name = name
@@ -382,8 +389,12 @@ function LightTowerModel.build(): Model
 		part.Transparency = if has("clear")
 			then 1
 			elseif has("faint") then 0.8
+			elseif has("glaze") then 0.6
 			elseif has("tint") then 0.2
 			else 0
+		if has("shine") then
+			part.Reflectance = 0.3
+		end
 		part.Anchored = true
 		part.CanCollide = has("solid")
 		part.CanTouch = false

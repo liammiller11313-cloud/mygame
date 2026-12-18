@@ -48,8 +48,9 @@
 
 	── BOARDING ────────────────────────────────────────────────────────────────
 	Each person boarding gets a stand-in: a copy of their character with its
-	scripts and effects stripped and its root anchored, borrowing the run,
-	walk and sit clips from their own Animate script, and holding the gun in
+	scripts and effects stripped and its root anchored, borrowing the run
+	and walk clips from their own Animate script (the sit is always the
+	rig's default, which the seats are fitted to), and holding the gun in
 	its hands up as the real character does (SurvivorHold). No more than
 	PassengerCap board, and the cap leaves others out, never you (they fade
 	out where they stand). Who takes which place goes by where each stands,
@@ -95,7 +96,11 @@
 	and sits back onto it; or to its standing place in the aisle
 	(STANDING), facing the way it walked there.
 	A door seat's sitter turns round outside, a step further out, and hops
-	back up onto it. Each step is timed and placed for the checks
+	back up onto it; in the built-in helicopter its outer arm, which would
+	reach through the hull beside the door, fades out as it sits, and in the
+	last shot beside the door (but under Reduce Motion) its legs swing and
+	its head tips down toward the ground. Each step is timed and placed for
+	the checks
 	scripts/cutscene_previz.py makes of it: in full 3D, no gun held up into
 	anybody or the airframe on the run (but one put away as the run starts,
 	already in somebody or meeting somebody before it could fade, which is
@@ -411,14 +416,18 @@ end
      A supplied model with no PrimaryPart is left without one. It is flown by
      its pivot, and giving it a PrimaryPart would move that pivot to the
      part's own centre and axes, throwing away wherever its author put it
-     (at the skids, nose along -Z): it would land half sunk and fly sideways. ]]
-local function buildHelicopter(): Model
+     (at the skids, nose along -Z): it would land half sunk and fly sideways.
+
+     Also whether it is the built-in, which the door sitters' tucked arms
+     are fitted to (driveStandInNow). A phone builds the built-in lean,
+     without the rows HelicopterModel marks as close-up detail. ]]
+local function buildHelicopter(): (Model, boolean)
 	local supplied = suppliedHelicopter()
 	local model: Model
 	if supplied then
 		model = supplied:Clone()
 	else
-		model = HelicopterModel.build()
+		model = HelicopterModel.build(handheld())
 	end
 	for _, descendant in model:GetDescendants() do
 		if descendant:IsA("LuaSourceContainer") then
@@ -440,7 +449,7 @@ local function buildHelicopter(): Model
 		end
 	end
 	model.Name = "FL_CutsceneHelicopter"
-	return model
+	return model, supplied == nil
 end
 
 --[[ The named parts the cutscene drives, each optional: a model missing one
@@ -514,10 +523,44 @@ local function resolveParts(model: Model)
 	end
 	local blur = findNamed(model, "Rotor Blur")
 	parts.blur = if blur and blur:IsA("BasePart") then blur else nil
+	-- The tail rotor's own blur disc, where it has one: inside it, so it turns with it.
+	local tailBlur = if parts.tailRotor then findNamed(parts.tailRotor, "Tail Rotor Blur") else nil
+	parts.tailBlur = if tailBlur and tailBlur:IsA("BasePart") then tailBlur else nil
+	--[[ Every part called Anti-Collision Light blinks (driveHelicopter), the
+	     one the name finds first (parts.anti) and any others after it (a
+	     second lamp under the belly). ]]
 	local anti = findNamed(model, "Anti-Collision Light")
+	parts.antis = {}
 	if anti and anti:IsA("BasePart") then
 		parts.anti = anti
 		parts.antiLight = anti:FindFirstChildWhichIsA("Light")
+		table.insert(parts.antis, { part = anti, light = parts.antiLight })
+	end
+	for _, descendant in model:GetDescendants() do
+		if
+			descendant ~= anti
+			and descendant:IsA("BasePart")
+			and foldName(descendant.Name) == "anticollisionlight"
+		then
+			table.insert(
+				parts.antis,
+				{ part = descendant, light = descendant:FindFirstChildWhichIsA("Light") }
+			)
+		end
+	end
+	--[[ The cabin's lamp, where there is one: its part and its light, with
+	     the colours and brightness they were built with, which turn red over
+	     the lift (driveHelicopter). ]]
+	local cabinLamp = findNamed(model, "Cabin Light")
+	if cabinLamp and cabinLamp:IsA("BasePart") then
+		parts.cabinLamp = cabinLamp
+		parts.cabinLampColor = cabinLamp.Color
+		local glow = cabinLamp:FindFirstChildWhichIsA("Light")
+		if glow then
+			parts.cabinGlow = glow
+			parts.cabinGlowColor = glow.Color
+			parts.cabinGlowBrightness = glow.Brightness
+		end
 	end
 	--[[ What the rotor sound plays from, and nothing else: the PrimaryPart,
 	     else a part called Base, else the largest part. Only read here, so the
@@ -2251,6 +2294,16 @@ local function fadeStandIn(standIn, alpha: number)
 			visual.LocalTransparencyModifier = alpha
 		end
 	end
+	-- A door sitter's outer arm, once it is tucked away, stays hidden through
+	-- whatever fades the rest of the body (driveStandInNow).
+	if standIn.tuck then
+		local hidden = math.max(alpha, standIn.tuck)
+		for _, visual in standIn.tucked do
+			if visual.Parent then
+				visual.LocalTransparencyModifier = hidden
+			end
+		end
+	end
 	-- Its torch shines while any of it can be seen, and not from a body that cannot.
 	for _, light in standIn.lights or {} do
 		if light.Parent then
@@ -2260,7 +2313,12 @@ local function fadeStandIn(standIn, alpha: number)
 end
 
 --[[ The clips a stand-in borrows from `character`'s own Animate script, by
-     role, with Roblox's defaults for the rig where it has none. ]]
+     role, with Roblox's defaults for the rig where it has none. The sit is
+     always the rig's default: the previz's seated figure, the seats'
+     spacing and the door sitters' legs hanging over the side are all fitted
+     to it, and an animation pack's sit (floating, cross-legged) would fold
+     the legs into the sill or the next seat. The run and the walk stay the
+     player's own. ]]
 local function clipsOf(character: Model): { [string]: any }
 	local rig = AnimationConfig.rigOf(character)
 	local defaults = DEFAULT_CLIPS[rig] or DEFAULT_CLIPS.R15
@@ -2276,6 +2334,7 @@ local function clipsOf(character: Model): { [string]: any }
 			then animation.AnimationId
 			else defaults[role]
 	end
+	clips.sit = defaults.sit
 	return clips
 end
 
@@ -2460,6 +2519,77 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 		end
 	end
 
+	--[[ Each arm's parts by side (1 right): R15's upper arm, lower arm and
+	     hand, R6's arm, with any decal on them and every part of an
+	     accessory or a tool welded to one (a watch, a glove, a sword in the
+	     hand), each of them among `visuals`. A door sitter in the built-in
+	     helicopter hides its outer arm once it sits (driveStandInNow). ]]
+	local armSides = {
+		RightUpperArm = 1,
+		RightLowerArm = 1,
+		RightHand = 1,
+		["Right Arm"] = 1,
+		LeftUpperArm = -1,
+		LeftLowerArm = -1,
+		LeftHand = -1,
+		["Left Arm"] = -1,
+	}
+	local arms, sideOf, worn = { [1] = {}, [-1] = {} }, {}, {}
+	for _, part in copy:GetChildren() do
+		local side = armSides[part.Name]
+		if side and part:IsA("BasePart") then
+			sideOf[part] = side
+			table.insert(arms[side], part)
+			for _, decal in part:GetDescendants() do
+				if decal:IsA("Decal") then
+					table.insert(arms[side], decal)
+				end
+			end
+		end
+	end
+	local function wear(arm: Instance?, other: Instance?)
+		local side = if arm then sideOf[arm] else nil
+		local held = if side and other
+			then other:FindFirstAncestorWhichIsA("Accoutrement") or other:FindFirstAncestorWhichIsA("Tool")
+			else nil
+		if held and not worn[held] then
+			worn[held] = true
+			for _, piece in held:GetDescendants() do
+				if piece:IsA("BasePart") or piece:IsA("Decal") then
+					table.insert(arms[side], piece)
+				end
+			end
+		end
+	end
+	for _, joint in copy:GetDescendants() do
+		if joint:IsA("JointInstance") or joint:IsA("WeldConstraint") then
+			wear(joint.Part0, joint.Part1)
+			wear(joint.Part1, joint.Part0)
+		elseif joint:IsA("RigidConstraint") then
+			local a = if joint.Attachment0 then joint.Attachment0.Parent else nil
+			local b = if joint.Attachment1 then joint.Attachment1.Parent else nil
+			wear(a, b)
+			wear(b, a)
+		end
+	end
+
+	--[[ The knees (R15's; an R6 leg bends only at the hip, so its hips) and
+	     the neck, for a door sitter's last shot (driveStandInNow): each
+	     joint, its C0 at rest and its side (1 right, -1 left, 0 the neck). ]]
+	local limbs = {}
+	for _, joint in copy:GetDescendants() do
+		local part = if joint:IsA("Motor6D") and joint.Part0 then joint.Part1 else nil
+		local side = if not part
+			then nil
+			elseif part.Name == "RightLowerLeg" or part.Name == "Right Leg" then 1
+			elseif part.Name == "LeftLowerLeg" or part.Name == "Left Leg" then -1
+			elseif part.Name == "Head" then 0
+			else nil
+		if side then
+			table.insert(limbs, { joint = joint, c0 = joint.C0, side = side })
+		end
+	end
+
 	return {
 		model = copy,
 		root = root,
@@ -2468,6 +2598,8 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 		visuals = visuals,
 		lights = lights,
 		shoulders = shoulders,
+		arms = arms,
+		limbs = limbs,
 		pose = nil,
 		-- The root's height above the floor standing, and above a seat sitting.
 		height = if rig == "R6" then 2 + root.Size.Y / 2 else humanoid.HipHeight + root.Size.Y / 2,
@@ -3385,6 +3517,63 @@ local function driveStandInNow(state, boarder, t: number, dt: number, cf: CFrame
 		end
 		-- Nowhere to go (a supplied helicopter with no room left): out of sight.
 		showStandIn(state, boarder, fade)
+		--[[ A door sitter in the built-in helicopter, once it sits. Its outer
+		     arm (on the side away from the door's middle, as it faces out)
+		     would reach through the hull beside the door, so it fades out
+		     over TuckSeconds, and fadeStandIn keeps it hidden after. ]]
+		local place = boarder.plan.place
+		if
+			pose == "sit"
+			and state.builtIn
+			and not standIn.real
+			and standIn.arms
+			and place
+			and place.kind == "door"
+			and state.parts.doorRest
+		then
+			if not standIn.tucked then
+				local seat: CFrame = place.cframe
+				local outer = (seat.Position - state.parts.doorRest):Dot(seat.RightVector)
+				standIn.outer = if outer >= 0 then 1 else -1
+				standIn.tucked = standIn.arms[standIn.outer]
+				standIn.tuckFrom = t
+			end
+			local tuck = math.clamp((t - standIn.tuckFrom) / math.max(CUT.TuckSeconds, 1e-3), 0, 1)
+			if tuck ~= standIn.tuck then
+				standIn.tuck = tuck
+				local hidden = math.max(standIn.shown or 0, tuck)
+				for _, visual in standIn.tucked do
+					if visual.Parent then
+						visual.LocalTransparencyModifier = hidden
+					end
+				end
+			end
+			--[[ And in the last shot, riding beside the door, it comes alive:
+			     its legs swing over the side, SwingDegrees either way
+			     SwingHz times a second, one leg against the other and each
+			     sitter on its own beat (R15 at the knee, R6 at the hip), and
+			     its head tips LookDown toward the ground falling away and
+			     turns LookOut to its outer side, all eased in over the
+			     shot's first 0.8 s, so the cut into it shows them at rest.
+			     Each joint is turned about its own place in the part it hangs
+			     from, on top of the sit clip. Never under Reduce Motion. ]]
+			if standIn.limbs and not state.reduced and CutsceneTimeline.rides(t, state.frame) then
+				local ease = smoothstep((t - SHOT.Away.from) / 0.8)
+				for _, limb in standIn.limbs do
+					local turn
+					if limb.side == 0 then
+						turn = CFrame.Angles(0, -standIn.outer * math.rad(CUT.LookOut) * ease, 0)
+							* CFrame.Angles(-math.rad(CUT.LookDown) * ease, 0, 0)
+					else
+						local phase = boarder.index * 1.9 + (if limb.side == 1 then 0 else math.pi)
+						local swing = math.sin(2 * math.pi * CUT.SwingHz * t + phase)
+						turn = CFrame.Angles(math.rad(CUT.SwingDegrees) * ease * swing, 0, 0)
+					end
+					local pivot = limb.c0.Position
+					limb.joint.C0 = CFrame.new(pivot) * turn * CFrame.new(-pivot) * limb.c0
+				end
+			end
+		end
 	end
 
 	--[[ When the gun goes: every StowStep from the run's start, until
@@ -3665,11 +3854,24 @@ local function placeCamera(state, t: number, dt: number, heliPosition: Vector3)
 	end
 
 	local frame = CFrame.lookAt(position, state.look)
-	if not state.reduced then
+	-- The rotor wash's shake: only with SCREEN SHAKE on, as every other shake in the game.
+	if not state.reduced and UiMotion.shakeAllowed() then
 		local pitch, yaw = CutsceneTimeline.shake(t)
 		if pitch ~= 0 or yaw ~= 0 then
 			frame *= CFrame.Angles(math.rad(pitch), math.rad(yaw), 0)
 		end
+	end
+	--[[ Every shot is composed, and checked by scripts/cutscene_previz.py, on
+	     a 16:9 screen. Roblox keeps the height of the view whatever the
+	     screen's shape, so a narrower one (a tablet's 4:3, a laptop's 16:10)
+	     would lose the sides of each shot: there the lens widens to keep
+	     16:9's width, and driveScreen thickens the bars to match, so the
+	     picture between them is the 16:9 one. A wider screen (a phone) keeps
+	     the lens and sees a little more at either side. ]]
+	local size = camera.ViewportSize
+	if size.X > 1 and size.Y > 1 and size.X / size.Y < 16 / 9 then
+		fov =
+			math.min(math.deg(2 * math.atan(math.tan(math.rad(fov) / 2) * (16 / 9) / (size.X / size.Y))), 120)
 	end
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.CFrame = frame
@@ -3779,25 +3981,67 @@ local function driveHelicopter(state, t: number, dt: number): CFrame
 		end
 	end
 
-	if parts.anti then
-		local blink = CutsceneTimeline.antiCollision(t)
+	--[[ The anti-collision lamps, every one together: a short flash once a
+	     period, each lamp's light with it. Under Reduce Motion they hold
+	     steady, lit and casting nothing, rather than flash. ]]
+	if parts.antis[1] then
+		local blink = state.reduced or CutsceneTimeline.antiCollision(t)
 		if blink ~= state.antiOn then
 			state.antiOn = blink
-			parts.anti.Material = if blink then Enum.Material.Neon else Enum.Material.SmoothPlastic
-			if parts.antiLight then
-				parts.antiLight.Enabled = blink
+			for _, lamp in parts.antis do
+				lamp.part.Material = if blink then Enum.Material.Neon else Enum.Material.SmoothPlastic
+				if lamp.light then
+					lamp.light.Enabled = blink and not state.reduced
+				end
 			end
 		end
 	end
 
-	-- Dust off the ground while the blades are close to it: a haze round the
-	-- team under the hover, thickening as it comes down.
+	--[[ The cabin's lamp turns red over the lift, a dim flight light for the
+	     night: from CabinRedFrom into the dust-off, over CabinRedFade (as
+	     set, red by 25.2 s, before the cut to the door), its light ending
+	     CabinRedBrightness times as bright as it was built. ]]
+	if parts.cabinLamp then
+		local red = smoothstep((t - SHOT.DustOff.from - CUT.CabinRedFrom) / math.max(CUT.CabinRedFade, 1e-3))
+		if red ~= state.cabinRed then
+			state.cabinRed = red
+			parts.cabinLamp.Color = parts.cabinLampColor:Lerp(CUT.CabinRed, red)
+			if parts.cabinGlow then
+				parts.cabinGlow.Color = parts.cabinGlowColor:Lerp(CUT.CabinRed, red)
+				parts.cabinGlow.Brightness = parts.cabinGlowBrightness
+					* (1 + (CUT.CabinRedBrightness - 1) * red)
+			end
+		end
+	end
+
+	--[[ Dust off the ground while the blades are close to it, in puffs a
+	     second by height and moment: a haze under the hover, thickening from
+	     WashFrom studs up to WashPeak 13 studs lower; easing from that to
+	     WashIdle over the first second on the ground, so the runs to the door
+	     read through it; a surge to WashSurge over the lift's first quarter
+	     second, falling back to WashIdle as it climbs from 10 to 40 studs; and
+	     none with the skids higher than WashGone, nor from a second and a
+	     half after the lift's LiftSeconds. ]]
 	if state.dust then
 		local height = cf.Position.Y - state.frame.lz.Y
-		local near = t >= SHOT.Spotted.from and t < SHOT.DustOff.from + CUT.LiftSeconds + 0.5 and height < 32
+		local near = t >= SHOT.Spotted.from
+			and t < SHOT.DustOff.from + CUT.LiftSeconds + 1.5
+			and height <= CUT.WashGone
 		state.dust.Enabled = near
 		if near then
-			state.dust.Rate = 30 + (32 - height) * 4
+			local haze = 25 -- puffs a second under the hover
+			local rate
+			if t < SHOT.Touchdown.to then
+				rate = haze + (CUT.WashPeak - haze) * smoothstep((CUT.WashFrom - height) / 13)
+			elseif t < SHOT.DustOff.from then
+				rate = CUT.WashIdle + (CUT.WashPeak - CUT.WashIdle) * (1 - smoothstep(t - SHOT.Touchdown.to))
+			else
+				rate = CUT.WashIdle
+					+ (CUT.WashSurge - CUT.WashIdle)
+						* smoothstep((t - SHOT.DustOff.from) / 0.25)
+						* (1 - smoothstep((height - 10) / 30))
+			end
+			state.dust.Rate = rate
 		end
 	end
 
@@ -3816,23 +4060,62 @@ local function driveScreen(state, t: number)
 		-- Started during the last one's fade back up: its black carries on into this opening rather than jumping.
 		black = math.max(black, state.openBlack * (1 - t / CUT.Dip))
 	end
+	--[[ And every screen opens from its own black, whenever it starts: full
+	     for OpenHold from its own first frame, then lifting over OpenLift. A
+	     screen whose first frame comes within about 0.15 s of the start is
+	     darker than that throughout anyway (the opening dip); one that
+	     starts later, or takes a while to build the helicopter and the
+	     stand-ins, no longer opens on a picture already half up, nor cuts
+	     hard into a shot mid-flight. ]]
+	local own = (os.clock() - state.openedAt - CUT.OpenHold) / math.max(CUT.OpenLift, 1e-3)
+	black = math.max(black, 1 - smoothstep(own))
 	screen.black.BackgroundTransparency = 1 - black
-	local bars = CUT.Letterbox * math.clamp((t - 0.2) / 0.6, 0, 1)
-	screen.top.Size = UDim2.fromScale(1, bars)
-	screen.bottom.Size = UDim2.fromScale(1, bars)
+	--[[ The letterbox, whole from the first frame under that black, so the
+	     picture comes up already framed; thicker on a screen narrower than
+	     16:9, where placeCamera widens the lens, so that exactly the 16:9
+	     picture shows between the bars. Written only as it changes. ]]
+	local camera = Workspace.CurrentCamera
+	local size = if camera then camera.ViewportSize else Vector2.zero
+	local bars = CUT.Letterbox
+	if size.X > 1 and size.Y > 1 and size.X / size.Y < 16 / 9 then
+		bars = (1 - (1 - 2 * CUT.Letterbox) * (size.X / size.Y) * 9 / 16) / 2
+	end
+	if bars ~= state.bars then
+		state.bars = bars
+		screen.top.Size = UDim2.fromScale(1, bars)
+		screen.bottom.Size = UDim2.fromScale(1, bars)
+	end
 
+	--[[ The pilot's line, typed on behind the tag Copy.Pilot gives; once its
+	     moment has passed it stays as it was and fades out over LineFade,
+	     rather than going in a single frame. ]]
 	local text, elapsed = CutsceneTimeline.line(t)
 	if text ~= state.lineText then
-		state.lineText = text
 		if text then
-			screen.line.Text =
-				string.format('<font color="#%s">PILOT</font>   %s', COLOR.Accent:ToHex(), text)
-		else
-			screen.line.Text = ""
+			screen.line.Text = string.format(
+				'<font color="#%s">%s</font>   %s',
+				COLOR.Accent:ToHex(),
+				CampaignConfig.Copy.Pilot,
+				text
+			)
+			screen.line.TextTransparency = 0
+			state.lineGone = nil
+		elseif state.lineText then
+			state.lineGone = t
 		end
+		state.lineText = text
 	end
 	if text then
 		UiMotion.typeOn(screen.line, elapsed, PILOT_TYPE_RATE)
+	elseif state.lineGone then
+		local gone = math.clamp((t - state.lineGone) / math.max(CUT.LineFade, 1e-3), 0, 1)
+		if gone >= 1 then
+			state.lineGone = nil
+			screen.line.Text = ""
+			screen.line.TextTransparency = 0
+		else
+			screen.line.TextTransparency = gone
+		end
 	end
 end
 
@@ -4240,8 +4523,9 @@ function CutsceneController:play(spec): boolean
 	run = state
 
 	local ok, err = pcall(function()
-		local model = buildHelicopter()
+		local model, builtIn = buildHelicopter()
 		state.model = model
+		state.builtIn = builtIn
 		state.trove:add(model)
 		state.parts = resolveParts(model)
 		state.params = rayParams({ model })
@@ -4267,6 +4551,54 @@ function CutsceneController:play(spec): boolean
 
 		if state.parts.blur then
 			state.parts.blur.Transparency = CUT.BlurTransparency
+		end
+		if state.parts.tailBlur then
+			state.parts.tailBlur.Transparency = CUT.BlurTransparency
+		end
+		--[[ Over its blur disc a spinning rotor's blades go BladeFade more
+		     see-through and cast no shadow, so they read as a blur at any
+		     frame rate rather than as a strobing cross (the last shot rides
+		     just under the main rotor). The blades are every part of the
+		     rotor Model, but its disc, reaching out round its own pivot's up
+		     axis further than 35% of the furthest reach of any (the disc left
+		     out of that too): not the hub, the grips or the pitch links. A
+		     rotor with no disc keeps its blades as they were built. Done after
+		     resolveParts, which measures the rotors as built. ]]
+		for _, rotor in
+			{ { state.parts.mainRotor, state.parts.blur }, { state.parts.tailRotor, state.parts.tailBlur } }
+		do
+			local instance, disc = rotor[1], rotor[2]
+			if instance and disc and instance:IsA("Model") then
+				local axis = instance:GetPivot()
+				local pieces, reach = {}, 0
+				for _, piece in instance:GetDescendants() do
+					if piece:IsA("BasePart") and piece ~= disc then
+						local onRotor = axis:ToObjectSpace(piece.CFrame)
+						local out = 0
+						for corner = 0, 7 do
+							local at = onRotor:PointToWorldSpace(
+								piece.Size
+									* Vector3.new(
+										if corner % 2 == 0 then -0.5 else 0.5,
+										if corner % 4 < 2 then -0.5 else 0.5,
+										if corner < 4 then -0.5 else 0.5
+									)
+							)
+							out = math.max(out, Vector3.new(at.X, 0, at.Z).Magnitude)
+						end
+						table.insert(pieces, { part = piece, out = out })
+						reach = math.max(reach, out)
+					end
+				end
+				if reach >= 0.5 then
+					for _, entry in pieces do
+						if entry.out > 0.35 * reach then
+							entry.part.Transparency = 1 - (1 - entry.part.Transparency) * (1 - CUT.BladeFade)
+							entry.part.CastShadow = false
+						end
+					end
+				end
+			end
 		end
 		if state.parts.spot and state.handheld then
 			state.parts.spot.Shadows = false
@@ -4326,9 +4658,49 @@ function CutsceneController:play(spec): boolean
 			pad.CFrame = CFrame.new(frame.lz + UP * 0.6)
 			pad.Parent = Workspace.CurrentCamera
 			state.trove:add(pad)
+			--[[ The dust is the ground's own: grey off paving, brown off grass
+			     and earth, pale off sand, white spray off snow, ice and water,
+			     by the name of the material under the landing zone (one ray,
+			     now); and DUST_COLOR off anything else (a map's plastic). ]]
+			local paved = Color3.fromRGB(118, 120, 124)
+			local dirt = Color3.fromRGB(124, 106, 82)
+			local sand = Color3.fromRGB(190, 172, 138)
+			local snow = Color3.fromRGB(224, 228, 234)
+			local dustOf = {
+				Concrete = paved,
+				Asphalt = paved,
+				Pavement = paved,
+				Brick = paved,
+				Cobblestone = paved,
+				Slate = paved,
+				Rock = paved,
+				Basalt = paved,
+				Granite = paved,
+				Limestone = paved,
+				Marble = paved,
+				Pebble = paved,
+				Metal = paved,
+				CorrodedMetal = paved,
+				DiamondPlate = paved,
+				Wood = paved,
+				WoodPlanks = paved,
+				Grass = dirt,
+				LeafyGrass = dirt,
+				Ground = dirt,
+				Mud = dirt,
+				Sand = sand,
+				Sandstone = sand,
+				Snow = snow,
+				Ice = snow,
+				Glacier = snow,
+				Water = Color3.fromRGB(210, 220, 228),
+			}
+			local ground = Workspace:Raycast(frame.lz + UP * 4, -UP * 12, state.params)
 			local dust = Instance.new("ParticleEmitter")
 			dust.Texture = "rbxasset://textures/particles/smoke_main.dds"
-			dust.Color = ColorSequence.new(DUST_COLOR)
+			dust.Color = ColorSequence.new(ground and dustOf[ground.Material.Name] or DUST_COLOR)
+			-- Lit by the scene, but not all the way: at night it still reads, without glowing.
+			dust.LightInfluence = 0.65
 			dust.Transparency = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 1),
 				NumberSequenceKeypoint.new(0.15, 0.55),
@@ -4366,6 +4738,14 @@ function CutsceneController:play(spec): boolean
 			sound.RollOffMinDistance = 30
 			sound.RollOffMaxDistance = 700
 			sound.Volume = 0
+			--[[ Through the master bus, as FootstepController's positional sound
+			     goes: MainMenuController only adopts sounds under SoundService,
+			     and this one plays from the helicopter, so it would otherwise
+			     ignore the volume slider and the mix's trim. ]]
+			local master = game:GetService("SoundService"):FindFirstChild("FL_Master")
+			if master and master:IsA("SoundGroup") then
+				sound.SoundGroup = master
+			end
 			sound.Parent = state.parts.base
 			state.sound = sound
 			state.soundVolume = (definition.volume or 0.5) * volume
@@ -4543,6 +4923,8 @@ function CutsceneController:play(spec): boolean
 	end)
 
 	local last = os.clock()
+	-- This screen's own start, which its opening black is held from (driveScreen).
+	state.openedAt = last
 	RunService:BindToRenderStep(RENDER_NAME, RENDER_PRIORITY, function()
 		local now = os.clock()
 		local dt = math.min(now - last, 0.1)

@@ -11,7 +11,9 @@ boom. The left cabin door is slid back onto two red canvas troop seats; the
 cockpit behind the windscreen has its instrument panel lit and both seats
 EMPTY (the only people aboard are the players' own avatars). A searchlight
 hangs under the chin; the four-blade main rotor and the four-blade tail rotor
-are child models that spin about their own pivots.
+are child models that spin about their own pivots. Rows flagged detail=True are
+close-up dressing that a lean build (build(true), for a phone) leaves out; they
+never carry a light or set the model's size.
 
     python3 scripts/helicopter_model.py --luau src/shared/Models/HelicopterModel.lua
     python3 scripts/helicopter_model.py --render helicopter.png
@@ -45,13 +47,18 @@ def part(*args, **kw):
 OLIVE = kit.color("OLIVE", (78, 85, 54))
 OLIVE_DARK = kit.color("OLIVE_DARK", (52, 57, 38))
 OLIVE_LIGHT = kit.color("OLIVE_LIGHT", (90, 97, 64))
+OLIVE_SHADE = kit.color("OLIVE_SHADE", (70, 76, 48))  # a shade darker: the fin's trailing part
 FRAME = kit.color("FRAME", (33, 36, 27))
 GUNMETAL = kit.color("GUNMETAL", (46, 47, 50))
 STEEL = kit.color("STEEL", (128, 131, 136))
 BLADE = kit.color("BLADE", (30, 31, 33))
 BLACK = kit.color("BLACK", (20, 20, 22))
 SOOT = kit.color("SOOT", (34, 31, 29))
-GLASS = kit.color("GLASS", (70, 96, 108))  # the see-through glass's tint
+GLASS = kit.color("GLASS", (30, 46, 52))  # the see-through glass's tint
+GLASS_GREEN = kit.color("GLASS_GREEN", (34, 78, 54))  # the windscreen's tinted top band
+# the see-through glass: as see-through as this, and as reflective, so it reads as
+# glass by day (the sky in it) and as a dark gloss at night, not as an empty frame
+GLASS_T, GLASS_R = 0.6, 0.3
 GLASS_DARK = kit.color("GLASS_DARK", (52, 68, 78))  # opaque glass
 AMBER = kit.color("AMBER", (226, 148, 44))
 YELLOW = kit.color("YELLOW", (232, 188, 40))
@@ -93,7 +100,11 @@ kit.light("navgreen", "PointLight", Color=NAV_GREEN, Range=6, Brightness=1.5, Sh
 kit.light("tail", "PointLight", Color=NAV_WHITE, Range=5, Brightness=1, Shadows=False, Enabled=True)
 kit.light("collision", "PointLight", Color=NAV_RED, Range=12, Brightness=2, Shadows=False, Enabled=False)
 kit.light("cabin", "PointLight", Color=(255, 214, 160), Range=9, Brightness=0.8, Shadows=False, Enabled=True)
-kit.light("cockpit", "PointLight", Color=(150, 255, 200), Range=6, Brightness=1, Shadows=False, Enabled=True)
+# the loading light over the open door: a warm pool down over the door's sitters
+# and the ground the runners come in over (the cockpit has no light of its own:
+# its panel's Neon reads by itself, and the count stays at seven for a phone)
+kit.light("door", "SpotLight", Face="Bottom", Color=(255, 226, 180), Range=12, Angle=110, Brightness=1.6, Shadows=False,
+          Enabled=True)
 
 
 # ── Geometry helpers ────────────────────────────────────────────────────────
@@ -519,7 +530,9 @@ ws = [tangent(J_ROOF[-1], WIND, RT), tangent(J_ROOF[1], WIND, RT), tangent(NOSE_
 # three bands across, each as wide as its top: set 0.22 behind the frame, the
 # most a band stands past the A-pillar's tangent line (0.30) is inside the tube
 WS_RECESS = 0.22
-bands("Windscreen", ws, WIND, GLASS, "Glass", 3, 0, WS_RECESS, 0.08, grow_w=0.05, transparency=0.8)
+windscreen = bands("Windscreen", ws, WIND, GLASS, "Glass", 3, 0, WS_RECESS, 0.08, grow_w=0.05, transparency=GLASS_T,
+                   reflectance=GLASS_R)
+windscreen[0]["color"] = GLASS_GREEN  # the top band, along the roof: a green sun band
 lw = [tangent(NOSE_TOP[-1], LOWER, RT), tangent(NOSE_TOP[1], LOWER, RT), tangent(NOSE_BOT[1], LOWER, RB),
       tangent(NOSE_BOT[-1], LOWER, RB)]
 face("Lower Nose", lw, LOWER, OLIVE, k=3, shadow=True)
@@ -564,7 +577,7 @@ for sx in (1, -1):
     # in the door's front post
     pane = [crease_sill, sill_front, tangent(NOSE_TOP[sx], ns, RT), tangent(J_ROOF[sx], ns, RT)]
     for row in bands("Cockpit Window", pane, ns, GLASS, "Glass", 2, 2, PANE_RECESS, PANE_T, grow_w=0.05, grow_u=0.03,
-                     transparency=0.8):
+                     transparency=GLASS_T, reflectance=GLASS_R):
         pane_aft = max(pane_aft, max(p[2] for p in kit.corners(row)))
 # the front of the door's window: the post ahead of it is as long as the
 # panes reach past the crease
@@ -577,7 +590,7 @@ for sx in (1, -1):
     # (painted like the airframe, as the rear post is: it is broad, the panes' backs are buried in it)
     side_box("Window Frame", sx, CK_Z1, Z_CR - 0.1, SILL - 0.05, YT - RT, OLIVE, thick=0.25, out=0.03)
     side_box("Cockpit Window", sx, CK_Z0, CK_Z1, SILL, YT - RT, GLASS, "Glass", thick=0.08, out=-0.04,
-             transparency=0.8)
+             transparency=GLASS_T, reflectance=GLASS_R)
 
 # the cabin's sides: the right wall round its door's window, the left round the
 # open door
@@ -586,7 +599,8 @@ side_box("Right Wall", 1, -3.55, Z_AFT, YB + RB, RW_Y0, OLIVE, shadow=True)
 side_box("Right Wall", 1, -3.55, Z_AFT, RW_Y1, YT - RT, OLIVE, shadow=True)
 side_box("Right Wall", 1, -3.55, RW_Z0, RW_Y0, RW_Y1, OLIVE)
 side_box("Right Wall", 1, RW_Z1, Z_AFT, RW_Y0, RW_Y1, OLIVE)
-side_box("Door Window", 1, RW_Z0, RW_Z1, RW_Y0, RW_Y1, GLASS, "Glass", thick=0.08, out=-0.03, transparency=0.8)
+side_box("Door Window", 1, RW_Z0, RW_Z1, RW_Y0, RW_Y1, GLASS, "Glass", thick=0.08, out=-0.03, transparency=GLASS_T,
+         reflectance=GLASS_R)
 side_box("Left Wall", -1, DOOR_Z1, Z_AFT, YB + RB, YT - RT, OLIVE, shadow=True)
 side_box("Left Wall", -1, DOOR_Z0, DOOR_Z1, DOOR_Y1, YT - RT, OLIVE)
 side_box("Door Sill", -1, DOOR_Z0, DOOR_Z1, YB + RB, DOOR_Y0, OLIVE_DARK)
@@ -709,7 +723,7 @@ group("Cockpit")
 box("Cockpit Floor", -3.05, 3.05, 3.2, FLOOR, -8.9, CAB_Z0 - 0.02, INTERIOR, "DiamondPlate")
 PANEL_CF = at(0, 5.9, -8.8) * ang(-16, 0, 0)
 part("Instrument Panel", (5.5, 1.7, 0.24), PANEL_CF, PANEL)
-part("Glare Shield", (5.7, 0.14, 1.0), at(0, 6.84, -8.55) * ang(-4, 0, 0), PANEL, lights=["cockpit"])
+part("Glare Shield", (5.7, 0.14, 1.0), at(0, 6.84, -8.55) * ang(-4, 0, 0), PANEL)
 for x, colour in ((-2.0, SCREEN_GREEN), (-0.95, SCREEN_AMBER), (0.95, SCREEN_GREEN), (2.0, SCREEN_BLUE)):
     part("Display", (0.86, 0.66, 0.04), PANEL_CF * at(x, 0.05, 0.13), colour, "Neon")
 # the console between the seats: its top climbs from seat height at the back to
@@ -730,6 +744,26 @@ for sx in (1, -1):
     for dx in (-0.32, 0.32):
         part("Harness", (0.14, 1.9, 0.04), at(x + dx, 6.35, -4.23) * ang(8, 0, 0), STRAP, "Fabric")
     tube("Cyclic", (x, FLOOR, -6.0), (x, 5.45, -6.2), 0.12, BLACK)
+    # (close-up dressing, which a lean build leaves out) the cyclic's grip, a
+    # headrest, the collective at the seat's left, raised a little as at a hover,
+    # the pedals, and a headset hung over the seat's back
+    part("Cyclic Grip", (0.17, 0.42, 0.2), at(x, 5.62, -6.23) * ang(-6, 0, 0), BLACK, "Rubber", detail=True)
+    part("Headrest", (0.95, 0.55, 0.32), at(x, 7.95, -3.83) * ang(8, 0, 0), CUSHION, "Fabric", detail=True)
+    cx = x - 0.95
+    tube("Collective", (cx, 4.0, -4.55), (cx, 4.62, -5.75), 0.11, BLACK, detail=True)
+    part("Collective Grip", (0.2, 0.2, 0.5), at(cx, 4.68, -5.95) * ang(-27, 0, 0), BLACK, "Rubber", detail=True)
+    for dx in (-0.36, 0.36):
+        part("Pedal", (0.3, 0.5, 0.08), at(x + dx, 3.95, -7.7) * ang(-22, 0, 0), GUNMETAL, "DiamondPlate", detail=True)
+    for dx in (-0.575, 0.575):
+        part("Headset", (0.2, 0.42, 0.42), at(x + dx, 7.9, -3.86) * ang(8, 0, 0), BLACK, shape="Cylinder", detail=True)
+    part("Headset", (1.25, 0.08, 0.14), at(x, 8.3, -3.8) * ang(8, 0, 0), BLACK, detail=True)
+# (and dressing too) the overhead console between the seats, its switch panels
+# backlit, and the compass on the glare shield
+part("Overhead Console", (1.1, 0.34, 2.6), at(0, 9.18, -6.3), PANEL, detail=True)
+for z, colour in ((-7.15, SCREEN_AMBER), (-6.45, SCREEN_GREEN), (-5.75, SCREEN_AMBER)):
+    part("Overhead Panel", (0.86, 0.03, 0.42), at(0, 9.0, z), colour, "Neon", detail=True)
+part("Compass", (0.34, 0.26, 0.26), at(0, 7.04, -8.55), BLACK, detail=True)
+part("Compass Face", (0.2, 0.16, 0.03), at(0, 7.04, -8.41), WHITE, "Neon", detail=True)
 
 # ── Cabin: two red canvas troop seats, kit on the walls ─────────────────────
 group("Cabin")
@@ -781,18 +815,45 @@ box("Seat Belt", REAR_MID - 0.07, REAR_MID + 0.07, 4.9, 6.85, REAR_BACK - 0.03, 
 box("Wall Padding", W - 0.27, W - 0.2, 6.95, YT - RT, CAB_Z0 + 0.1, RW_Z0, PADDING, "Fabric")
 box("Wall Padding", W - 0.27, W - 0.2, 6.95, YT - RT, RW_Z1, REAR_Z, PADDING, "Fabric")
 # a cargo net on the bulkhead, the first-aid box and the extinguisher
-NET_Z = CAB_Z0 + 0.09  # the bulkhead's face
+QUILT_Z = CAB_Z0 + 0.09  # the bulkhead's face, which the quilting (below) stands 0.05 off
+NET_Z = QUILT_Z + 0.05  # the net hangs on the quilting...
 for x in (0.1, 1.05, 2.0):
-    box("Cargo Net", x - 0.04, x + 0.04, 5.15, 8.55, NET_Z, NET_Z + 0.04, NET)
+    # ...its upright cords going back to the bulkhead, so a lean build, which has
+    # no quilting, still has the net on the wall
+    box("Cargo Net", x - 0.04, x + 0.04, 5.15, 8.55, QUILT_Z, NET_Z + 0.04, NET)
 for y in (5.35, 6.75, 8.15):
     box("Cargo Net", -0.05, 2.15, y - 0.04, y + 0.04, NET_Z + 0.04, NET_Z + 0.08, NET)
 box("First Aid Kit", -1.75, -0.65, 7.55, 8.4, CAB_Z0 + 0.09, CAB_Z0 + 0.42, CROSS)
 box("First Aid Cross", -1.32, -1.08, 7.7, 8.25, CAB_Z0 + 0.42, CAB_Z0 + 0.44, WHITE)
 box("First Aid Cross", -1.48, -0.92, 7.86, 8.09, CAB_Z0 + 0.42, CAB_Z0 + 0.44, WHITE)
-part("Extinguisher", (1.05, 0.38, 0.38), at(-1.75, FLOOR + 0.525, NET_Z + 0.19) * axis_y(), CROSS, "Metal",
+part("Extinguisher", (1.05, 0.38, 0.38), at(-1.75, FLOOR + 0.525, QUILT_Z + 0.19) * axis_y(), CROSS, "Metal",
      shape="Cylinder")
 part("Cabin Light", (0.12, 0.85, 0.85), at(0, YT - 0.4, 0.2) * axis_y(), NAV_WHITE, "Neon", shape="Cylinder",
      lights=["cabin"])
+# Close-up dressing, which a lean build leaves out: what the door shows of the
+# cabin. The bulkhead quilted in four padded panels round its kit (the lower one
+# on the door side stops short of the forward door sitter's arm)
+for x0, x1, y0, y1 in ((-2.45, -0.04, 4.9, 6.95), (-3.35, -0.04, 7.03, 9.15), (0.04, 3.35, 4.9, 6.95),
+                       (0.04, 3.35, 7.03, 9.15)):
+    box("Quilt", x0, x1, y0, y1, QUILT_Z, QUILT_Z + 0.05, PADDING, "Fabric", detail=True)
+# three frames across the ceiling
+for z in (-2.2, 0.9, 3.4):
+    box("Ceiling Frame", -(W - RT) + 0.05, W - RT - 0.05, YT - 0.47, YT - 0.33, z - 0.09, z + 0.09, OLIVE_DARK,
+        detail=True)
+# a grab rail along the door side, hung under the frames: just inboard of the roof
+# edge (any further out it would be inside it), and as high as it goes
+zcyl("Grab Rail", -2.85, YT - 0.52, CAB_Z0 + 0.4, REAR_Z - 0.3, 0.1, TUBE, "Metal", detail=True)
+# the troop seats' backs hung from the ceiling on straps
+for z in (SIDE_Z0 + 0.1, SIDE_MID, SIDE_Z1 - 0.1):
+    box("Seat Strap", W - 0.31, W - 0.27, 6.9, YT - 0.33, z - 0.07, z + 0.07, STRAP, "Fabric", detail=True)
+for x in (-2.9, 0.0, 2.9):
+    box("Seat Strap", x - 0.07, x + 0.07, 6.9, YT - 0.33, REAR_Z - 0.04, REAR_Z, STRAP, "Fabric", detail=True)
+# two red night lamps either side of the cabin light
+for z in (-1.6, 2.2):
+    part("Night Lamp", (0.06, 0.36, 0.36), at(0, YT - 0.36, z) * axis_y(), NAV_RED, "Neon", shape="Cylinder",
+         detail=True)
+# and the left wall padded aft of the door, as the right one is
+box("Wall Padding", -W + 0.2, -W + 0.27, 6.95, YT - RT, DOOR_Z1, REAR_Z, PADDING, "Fabric", detail=True)
 
 # ── The engine cowling ──────────────────────────────────────────────────────
 group("Engine")
@@ -827,20 +888,38 @@ fc = tangent(vlerp(vlerp(cf["f", -1][0], cf["f", 1][0], 0.5), vlerp(cf["f", -1][
 fup = vunit(vsub(cf["f", 1][1], cf["f", 1][0]))
 part("Intake", (3.3, 1.05, 0.06), frame(fc, (1, 0, 0), fup), BLACK)
 part("Intake Grille", (3.24, 0.09, 0.08), frame(vadd(fc, fn, 0.03), (1, 0, 0), fup), GUNMETAL, "Metal")
-# louvred grilles on the cowling's flanks
+# an air intake on each of the cowling's flanks: a dark opening, and (close-up
+# dressing, which a lean build leaves out) a frame standing 0.04 proud round it,
+# so the opening reads as recessed, with three louvres across it
+INTAKE_Y, INTAKE_Z = (10.0, 10.75), (-2.9, -1.1)
 for sx in (1, -1):
     xo = sx * (CW + 0.01)
-    box("Side Grille", xo, xo - sx * 0.05, 10.0, 10.75, -2.9, -1.1, BLACK)
+    box("Side Grille", xo, xo - sx * 0.05, INTAKE_Y[0], INTAKE_Y[1], INTAKE_Z[0], INTAKE_Z[1], BLACK)
+    (y0, y1), (z0, z1), rim = INTAKE_Y, INTAKE_Z, 0.08
+    for frame_y, frame_z in (((y1, y1 + rim), (z0 - rim, z1 + rim)), ((y0 - rim, y0), (z0 - rim, z1 + rim)),
+                             ((y0, y1), (z0 - rim, z0)), ((y0, y1), (z1, z1 + rim))):
+        box("Intake Frame", sx * (CW - 0.01), sx * (CW + 0.04), *frame_y, *frame_z, FRAME, detail=True)
+    for k in range(3):
+        yc = y0 + (y1 - y0) * (k + 0.5) / 3
+        part("Louvre", (0.025, 0.06, z1 - z0), at(sx * (CW + 0.005), yc, (z0 + z1) / 2) * ang(0, 0, sx * 35), GUNMETAL,
+             "Metal", detail=True)
 # the transmission fairing round the mast, the mast and the fixed swashplate
 part("Transmission Fairing", (2.3, 0.9, 2.5), at(0, CY1, 0.4), OLIVE, shape="Ellipsoid", shadow=True)
 part("Mast", (1.5, 0.52, 0.52), at(0, 12.65, 0.4) * axis_y(), STEEL, "Metal", shape="Cylinder")
 part("Swashplate", (0.16, 1.5, 1.5), at(0, 12.42, 0.4) * axis_y(), GUNMETAL, "Metal", shape="Cylinder")
+# three servo rods from the fairing up to the fixed swashplate
+for bearing in (30, 150, 270):
+    rod_x, rod_z = 0.62 * math.cos(math.radians(bearing)), 0.4 + 0.62 * math.sin(math.radians(bearing))
+    tube("Servo", (rod_x, 11.95, rod_z), (rod_x, 12.36, rod_z), 0.12, STEEL, detail=True)
 # the exhausts, out of the cowling's back and canted up and out
 for sx in (1, -1):
     p0, p1 = (sx * 0.95, 10.45, 3.7), (sx * 1.3, 11.35, 5.15)
     tube("Exhaust", p0, p1, 0.78, GUNMETAL, "CorrodedMetal")
     d = vunit(vsub(p1, p0))
     tube("Exhaust Soot", vadd(p1, d, -0.06), vadd(p1, d, 0.02), 0.56, SOOT, "SmoothPlastic")
+    # (dressing) a collar where the pipe leaves the cowling's back
+    out = vadd(p0, d, (C_BACK[1] - vdot(C_BACK[0], p0)) / vdot(C_BACK[0], d))
+    tube("Exhaust Collar", vadd(out, d, -0.06), vadd(out, d, 0.06), 0.92, GUNMETAL, detail=True)
 # the anti-collision beacon, on the cowling's back where the original had it
 _tb = meet(inset(C_TOP, RC), inset(C_BACK, RC), xcut(0))
 _ty = _tb[1] + math.sqrt(max(RC * RC - (3.6 - _tb[2]) ** 2, 0.0)) if 3.6 > _tb[2] else CY1
@@ -851,28 +930,74 @@ part("Anti-Collision Light", (0.42, 0.42, 0.42), at(0, _ty + 0.17, 3.6), NAV_RED
 group("Tail")
 # pitched nose-up so that over the cabin it stays above the roof (its belly would
 # otherwise hang into the cabin over the rear seat) and aft it lands on the boom
-part("Dorsal Fairing", (4.2, 1.8, 9.8), at(0, 10.0, 7.6) * ang(4.8, 0, 0), OLIVE, shape="Ellipsoid", shadow=True)
+DORSAL = at(0, 10.0, 7.6) * ang(4.8, 0, 0)
+DORSAL_HALF = (2.1, 0.9, 4.9)
+part("Dorsal Fairing", tuple(2 * v for v in DORSAL_HALF), DORSAL, OLIVE, shape="Ellipsoid", shadow=True)
+# (dressing) soot on the fairing aft of each exhaust: a thin streak centred on
+# its skin, so it stands a few hundredths proud there and its tapering edges
+# dip under the curve
+for sx in (1, -1):
+    lx, lz = sx * 1.3, -1.25  # on the fairing, in its own frame
+    a, b, c = DORSAL_HALF
+    ly = b * math.sqrt(1 - (lx / a) ** 2 - (lz / c) ** 2)
+    skin = DORSAL * [lx, ly, lz]
+    normal = vunit(DORSAL.axis([lx / (a * a), ly / (b * b), lz / (c * c)]))
+    part("Exhaust Stain", (0.42, 0.07, 1.7), frame(skin, vcross(normal, (0, 0, 1)), normal), SOOT, shape="Ellipsoid",
+         detail=True)
 for z0, z1 in zip(BOOM_CUTS, BOOM_CUTS[1:]):
     _, _, r, yc = boom_seg(z0)
     zcyl("Tail Boom", 0, yc, z0, z1, 2 * r, OLIVE, shadow=True)
-tube("Drive Shaft Cover", (0, boom_y(11.0) + boom_r(11.0) - 0.08, 11.0),
-     (0, boom_y(21.0) + boom_r(18.6) - 0.08, 21.0), 0.44, OLIVE_LIGHT, "SmoothPlastic")
+# a darker band over each step aft of the tail cone, 0.03 proud of the wider
+# segment: the riveted joints between the boom's sections
+for z in BOOM_CUTS[2:-1]:
+    r = max(boom_seg(z - 0.01)[2], boom_seg(z)[2])
+    zcyl("Boom Joint", 0, boom_y(z), z - 0.06, z + 0.06, 2 * (r + 0.03), OLIVE_DARK)
+SHAFT0 = (0, boom_y(11.0) + boom_r(11.0) - 0.08, 11.0)  # the drive shaft cover's axis, from here...
+SHAFT1 = (0, boom_y(21.0) + boom_r(18.6) - 0.08, 21.0)  # ...to here
+tube("Drive Shaft Cover", SHAFT0, SHAFT1, 0.44, OLIVE_LIGHT, "SmoothPlastic")
 # black and yellow bands ahead of the tail rotor
 for i, colour in enumerate((YELLOW, BLACK, YELLOW)):
     z0 = 18.95 + 0.45 * i
     zcyl("Warning Band", 0, boom_y(z0 + 0.225), z0, z0 + 0.45, 2 * boom_r(18.6) + 0.05, colour)
-# the fin: swept, its leading edge rounded, the gearbox fairing on top
+# the fin: swept, its leading edge rounded, the gearbox fairing on top. In section
+# an airfoil: full thickness (0.4) for the front 60% of its chord, then a thinner
+# trailing part (0.24), a shade darker, behind a hinge line. Its trailing edge is
+# where it was: it is the end of the airframe's footprint (z 25.78)
 FIN_LE0, FIN_LE1 = (21.1, boom_y(21.1) + boom_r(20.6) - 0.15), (23.55, 13.55)
 FIN_TE0, FIN_TE1 = (BOOM_END + 0.1, boom_y(BOOM_END) + 0.15), (25.75, 13.55)
-fin = [(0.2, FIN_LE0[1], FIN_LE0[0]), (0.2, FIN_TE0[1], FIN_TE0[0]), (0.2, FIN_TE1[1], FIN_TE1[0]),
-       (0.2, FIN_LE1[1], FIN_LE1[0])]
-face("Tail Fin", [list(p) for p in fin], plane((1, 0, 0), (0.2, 0, 0)), OLIVE, thick=0.4, k=4, grow=0.05, fine=True,
-     shadow=True)
-tube("Fin Leading Edge", (0, FIN_LE0[1], FIN_LE0[0]), (0, FIN_LE1[1], FIN_LE1[0]), 0.42, OLIVE, "SmoothPlastic")
-tube("Fin Cap", (0, FIN_LE1[1], FIN_LE1[0] - 0.05), (0, FIN_TE1[1], FIN_TE1[0]), 0.42, OLIVE_DARK, "SmoothPlastic")
-part("Gearbox Fairing", (0.8, 1.0, 1.7), at(-0.2, 12.25, 24.1), OLIVE_DARK, shape="Ellipsoid")
+FIN_SPLIT = 0.6
+le0, te0, te1, le1 = ([0.0, p[1], p[0]] for p in (FIN_LE0, FIN_TE0, FIN_TE1, FIN_LE1))
+split0, split1 = vlerp(le0, te0, FIN_SPLIT), vlerp(le1, te1, FIN_SPLIT)
+
+
+def fin_section(pts, thick, colour):
+    """A part of the fin as thick as `thick`, centred on x = 0."""
+    face("Tail Fin", [[thick / 2, p[1], p[2]] for p in pts], plane((1, 0, 0), (thick / 2, 0, 0)), colour, thick=thick,
+         k=3, grow=0.05, fine=True, shadow=True)
+
+
+fin_section([le0, split0, split1, le1], 0.4, OLIVE)
+fin_section([split0, te0, te1, split1], 0.24, OLIVE_SHADE)
+# (dressing) the hinge line, on both faces just aft of the step
+along_split = vunit(vsub(split1, split0))
+aft = vcross((1, 0, 0), along_split)
 for sx in (1, -1):
-    box("Formation Light", sx * 0.2, sx * 0.24, 10.4, 12.3, 24.45, 24.6, FORMATION, "Neon")
+    part("Fin Hinge", (math.dist(split0, split1), 0.06, 0.08),
+         frame(vadd(vadd(vlerp(split0, split1, 0.5), aft, 0.09), (sx * 0.15, 0, 0)), along_split, (sx, 0, 0)), FRAME,
+         detail=True)
+tube("Fin Leading Edge", (0, FIN_LE0[1], FIN_LE0[0]), (0, FIN_LE1[1], FIN_LE1[0]), 0.5, OLIVE, "SmoothPlastic")
+tube("Fin Cap", (0, FIN_LE1[1], FIN_LE1[0] - 0.05), (0, FIN_TE1[1], FIN_TE1[0]), 0.42, OLIVE_DARK, "SmoothPlastic")
+# the tail rotor's gearbox: its drum stands out of the fin's left face into the
+# hub, under a fairing that bulges a little either side of the fin, painted like
+# it (a darker one reads as a dark disc on the right face)
+part("Gearbox Fairing", (0.66, 1.05, 2.1), at(0, 12.25, 24.15), OLIVE, shape="Ellipsoid")
+part("Tail Gearbox", (0.5, 0.92, 0.92), at(-0.2, 12.2, 24.0), GUNMETAL, "Metal", shape="Cylinder")
+# and the intermediate gearbox, a hump where the drive shaft turns up the fin
+part("Intermediate Gearbox", (0.62, 0.6, 1.3), at(0, boom_y(21.0) + boom_r(20.6) - 0.02, 20.95) * ang(-12, 0, 0),
+     OLIVE_DARK, shape="Ellipsoid")
+for sx in (1, -1):
+    # (on the fin's trailing part, stopping short of the fairing)
+    box("Formation Light", sx * 0.11, sx * 0.15, 10.4, 11.6, 24.45, 24.6, FORMATION, "Neon")
 # the stabiliser, with end plates carrying the navigation lights
 STAB_Z, STAB_Y = 17.6, boom_y(17.6)
 part("Stabilizer", (6.8, 0.22, 1.35), at(0, STAB_Y, STAB_Z), OLIVE, shadow=True)
@@ -907,6 +1032,32 @@ for xo, sx in ((W + 0.02, 1), (SLIDE_X - 0.07, -1)):
     box("Cross Plate", xo, xo + sx * 0.04, 5.0, 6.6, zc - 0.8, zc + 0.8, WHITE)
     box("Cross", xo + sx * 0.04, xo + sx * 0.06, 5.18, 6.42, zc - 0.21, zc + 0.21, CROSS)
     box("Cross", xo + sx * 0.04, xo + sx * 0.06, 5.59, 6.01, zc - 0.62, zc + 0.62, CROSS)
+# lettering, as SurfaceGui text: RESCUE along each side of the tail cone, the
+# tail number on each face of the fin's front, full-thickness part (clear of its
+# leading edge and of the step down to its trailing part). Each is on an
+# invisible plate a couple of hundredths proud of the skin, on the plate's side
+# face that looks outward, so it stands upright (the plate's +Y) and reads left
+# to right from outside
+kit.label("rescueright", "Right", "RESCUE", WHITE)
+kit.label("rescueleft", "Left", "RESCUE", WHITE)
+kit.label("numberright", "Right", "FL-205", WHITE)
+kit.label("numberleft", "Left", "FL-205", WHITE)
+
+
+def lettering(key, normal, centre, length, height):
+    """The plate carrying label `key` on the skin at `centre`, whose plane
+    looks out along the level `normal`; `length` across and `height` tall."""
+    n = vunit(normal)
+    xdir = n if kit.labels[key]["face"] == "Right" else [-v for v in n]
+    return part("Lettering", (0.02, height, length), frame(vadd(centre, n, 0.02), xdir, (0, 1, 0)), WHITE,
+                transparency=1.0, labels=[key], detail=True)
+
+
+for sx in (1, -1):
+    pl = TC_SIDE[sx]
+    zc, yc = 7.0, 7.15
+    lettering("rescueright" if sx > 0 else "rescueleft", pl[0], ((pl[1] - pl[0][2] * zc) / pl[0][0], yc, zc), 3.4, 0.95)
+    lettering("numberright" if sx > 0 else "numberleft", (sx, 0, 0), (sx * 0.2, 10.1, 22.79), 1.7, 0.55)
 # formation lights: dim green strips that draw the airframe at night
 for sx in (1, -1):
     # over the cabin doors, 0.2 in from each end
@@ -916,6 +1067,24 @@ for sx in (1, -1):
     z0, z1, r, yc = boom_seg(15.6)
     box("Formation Light", sx * (r - 0.02), sx * (r + 0.02), yc - 0.07, yc + 0.07, z0 + 0.1, z1 - 0.1, FORMATION,
         "Neon")
+# and along the spine, for the airframe's outline from above at night: down the
+# middle of the cowling's top, and along the drive shaft cover's top (in two,
+# either side of the antenna standing on it)
+box("Formation Light", -0.05, 0.05, CY1, CY1 + 0.03, -3.0, 3.0, FORMATION, "Neon")
+for z0, z1 in ((12.0, 15.15), (16.05, 20.0)):
+    ends = [vadd(vlerp(SHAFT0, SHAFT1, (z - SHAFT0[2]) / (SHAFT1[2] - SHAFT0[2])), (0, 1, 0), 0.23) for z in (z0, z1)]
+    part("Formation Light", (math.dist(*ends), 0.04, 0.1), frame(vlerp(ends[0], ends[1], 0.5), vsub(ends[1], ends[0]),
+                                                                  (0, 1, 0)), FORMATION, "Neon")
+# and a step strip along the open door's sill, below the door rail
+box("Step Strip", -W + 0.01, -W - 0.04, 3.08, 3.18, DOOR_Z0 + 0.15, DOOR_Z1 - 0.15, FORMATION, "Neon")
+# the loading light, under the lintel over the middle of the door and turned 15
+# degrees outboard, so it lights the sitters' heads and laps as well as the
+# ground. Its inboard top edge is in the lintel, it stops short of the door rail
+# above it, and its outer face stays inside x = -3.8 (the slid door's handle sets
+# the airframe's footprint there, at -3.82)
+DOOR_LAMP = at(-3.68, 8.37, DOOR_ZC) * ang(0, 0, -15)
+part("Door Light", (0.2, 0.16, 0.5), DOOR_LAMP, GUNMETAL, "Metal", lights=["door"])
+part("Door Light Lens", (0.18, 0.03, 0.44), DOOR_LAMP * at(0, -0.095, 0), LENS, "Neon")
 part("Antenna", (0.06, 0.75, 0.55), at(0, boom_y(15.6) + boom_r(14.6) + 0.33, 15.6) * ang(-18, 0, 0), GUNMETAL)
 # the wire cutter over the windscreen
 part("Wire Cutter", (0.08, 0.75, 1.1), at(0, YT + 0.3, J_WTOP[2] + 0.55) * ang(-30, 0, 0), GUNMETAL, "Metal")
@@ -931,6 +1100,12 @@ for sx in (1, -1):
     x = sx * SKID_X
     zcyl("Skid", x, 0.225, -8.0, 6.2, 0.45, GUNMETAL, "Metal", shadow=True)
     tube("Skid Tip", (x, 0.21, -7.85), (x, 0.95, -9.45), 0.45, GUNMETAL)  # its tilted end stays above y = 0
+    # the bend rounded, both ends capped, and a wear shoe along the underside
+    # (from y = 0 up: the skids are the model's bottom, and stay so)
+    ball("Skid Elbow", (x, 0.225, -7.9), 0.45, GUNMETAL, "Metal")
+    for end in ((x, 0.95, -9.45), (x, 0.225, 6.2)):
+        ball("Skid Cap", end, 0.45, GUNMETAL, "Metal")
+    box("Skid Shoe", x - 0.1, x + 0.1, 0.0, 0.06, -8.0, 6.2, GUNMETAL, "Metal", detail=True)
     leg_top, leg_foot = (sx * 2.12, YB + 0.08), (x, 0.4)
     for z in (-4.4, 2.6):
         tube("Cross Tube", (leg_top[0], leg_top[1], z), (leg_foot[0], leg_foot[1], z), 0.36, GUNMETAL)
@@ -940,6 +1115,22 @@ for sx in (1, -1):
     box("Skid Step", leg_x, leg_x + sx * 0.6, 1.22, 1.3, -4.68, -4.12, GUNMETAL, "DiamondPlate")
 for z in (-4.4, 2.6):
     part("Cross Tube", (4.6, 0.36, 0.36), at(0, YB - 0.05, z), GUNMETAL, "Metal", shape="Cylinder")
+
+# ── Under the belly: a second beacon, the cargo hook, antennas, a wire cutter ─
+group("Belly")
+# the lower anti-collision beacon, aft on the belly: a red lamp with no light of
+# its own, under the dark airframe. It shares the cowling's name, so whatever
+# blinks every lamp of that name blinks it too, and comes after it, so a search
+# for the name still finds the cowling's first
+part("Anti-Collision Light", (0.36, 0.36, 0.36), at(0, YB - 0.1, 3.9), NAV_RED, shape="Ball")
+# the cargo hook under the mast, slung in its frame
+box("Hook Frame", -0.55, 0.55, YB - 0.22, YB, -0.15, 0.95, GUNMETAL, "Metal", detail=True)
+part("Cargo Hook", (0.5, 0.16, 0.16), at(0, YB - 0.5, 0.4) * axis_y(), STEEL, "Metal", shape="Cylinder", detail=True)
+part("Hook Keeper", (0.14, 0.3, 0.42), at(0, YB - 0.78, 0.48), STEEL, "Metal", detail=True)
+# two blade antennas, and the lower wire cutter ahead of the front cross tube
+for x, z, h in ((-1.2, -2.2, 0.62), (1.2, 1.9, 0.5)):
+    part("Antenna", (0.05, h, 0.42), at(x, YB - h / 2 + 0.02, z) * ang(14, 0, 0), GUNMETAL, detail=True)
+part("Wire Cutter", (0.08, 0.7, 1.0), at(0, YB - 0.3, -7.2) * ang(32, 0, 0), GUNMETAL, "Metal", detail=True)
 
 # ── The searchlight under the chin ──────────────────────────────────────────
 group("Searchlight")
@@ -956,15 +1147,32 @@ ROTOR = at(0, 13.6, 0.4)
 BLADE_LEN = 19.0
 kit.submodel("Main Rotor", ROTOR, "Main Rotor Hub")
 group("Main rotor")
-part("Main Rotor Hub", (0.45, 1.7, 1.7), ROTOR * axis_y(), STEEL, "Metal", shape="Cylinder", parent="Main Rotor")
-part("Hub Cap", (1.0, 0.55, 1.0), ROTOR * at(0, 0.36, 0), GUNMETAL, "Metal", shape="Ellipsoid", parent="Main Rotor")
+# the hub: a core on the mast, a yoke of two crossed arms the grips turn on, and
+# the mast nut with its cap on top (whose top, 14.44, stays under the tail
+# rotor's tip: the model's top)
+part("Main Rotor Hub", (0.5, 1.05, 1.05), ROTOR * axis_y(), STEEL, "Metal", shape="Cylinder", parent="Main Rotor")
+for k in range(2):
+    part("Yoke", (2.3, 0.32, 0.6), ROTOR * ang(0, 45 + 90 * k, 0), GUNMETAL, "Metal", parent="Main Rotor")
+part("Mast Nut", (0.34, 0.66, 0.66), ROTOR * at(0, 0.42, 0) * axis_y(), STEEL, "Metal", shape="Cylinder",
+     parent="Main Rotor")
+part("Hub Cap", (0.5, 0.36, 0.5), ROTOR * at(0, 0.66, 0), GUNMETAL, "Metal", shape="Ellipsoid", parent="Main Rotor")
+# the rotating swashplate, just over the fixed one, and the link that turns it.
+# The ring is the rotor's lowest part (12.51): the last shot's camera, beside the
+# door, has to stay 1.5 under all of it (CutsceneController.resolveParts)
+SWASH_Y = 12.58 - ROTOR.p[1]
+part("Swashplate Ring", (0.14, 1.3, 1.3), ROTOR * at(0, SWASH_Y, 0) * axis_y(), STEEL, "Metal", shape="Cylinder",
+     parent="Main Rotor")
+tube("Drive Link", ROTOR * [0.18, SWASH_Y + 0.07, 0.52], ROTOR * [0.2, -0.3, 0.34], 0.1, STEEL, parent="Main Rotor",
+     detail=True)
 TIP = 0.7 + BLADE_LEN
 for k in range(4):
     arm = ROTOR * ang(0, 45 + 90 * k, 0)
     pitch = ang(4, 0, 0)
     part("Blade Grip", (1.3, 0.44, 0.44), arm * at(1.2, 0, 0), STEEL, "Metal", shape="Cylinder", parent="Main Rotor")
-    tube("Pitch Link", arm * [0.5, -1.1, -0.42], arm * [0.85, -0.12, -0.42], 0.09, STEEL, parent="Main Rotor")
-    part("Blade Root", (1.3, 0.2, 0.8), arm * at(2.4, 0, 0) * pitch, BLADE, parent="Main Rotor")
+    # a pitch horn off each grip's leading side, its link down to the rotating ring
+    part("Pitch Horn", (0.16, 0.14, 0.46), arm * at(0.9, -0.08, -0.36), GUNMETAL, "Metal", parent="Main Rotor")
+    tube("Pitch Link", arm * [0.58, SWASH_Y + 0.07, -0.56], arm * [0.9, -0.14, -0.56], 0.1, STEEL, parent="Main Rotor")
+    part("Blade Root", (1.2, 0.16, 0.7), arm * at(2.4, 0, 0) * pitch, BLADE, parent="Main Rotor")
     part("Rotor Blade", (TIP - 0.75 - 3.0, 0.12, 1.05), arm * at((3.0 + TIP - 0.75) / 2, 0, 0) * pitch, BLADE,
          shadow=True, parent="Main Rotor")
     part("Blade Tip", (0.75, 0.13, 1.06), arm * at(TIP - 0.375, 0, 0) * pitch, AMBER, parent="Main Rotor")
@@ -976,13 +1184,28 @@ TAIL = at(-0.62, 12.2, 24.0) * ang(0, 0, 90)
 kit.submodel("Tail Rotor", TAIL, "Tail Rotor Hub")
 group("Tail rotor")
 part("Tail Rotor Hub", (0.5, 0.62, 0.62), TAIL * axis_y(), STEEL, "Metal", shape="Cylinder", parent="Tail Rotor")
-# the blades end 2.39 out, a hundredth inside the white tips (which reach 2.4, and
-# with them the model's top and its tail: the bounding box the camera follows)
-part("Tail Rotor Blade", (0.45, 0.1, 4.78), TAIL * at(0, 0.18, 0), BLADE, parent="Tail Rotor")
-part("Tail Rotor Blade", (4.78, 0.1, 0.45), TAIL * at(0, 0.18, 0), BLADE, parent="Tail Rotor")
-for dx, dz in ((0, 1), (0, -1), (1, 0), (-1, 0)):
-    size = (0.46, 0.11, 0.42) if dx == 0 else (0.42, 0.11, 0.46)
-    part("Tail Rotor Tip", size, TAIL * at(dx * 2.19, 0.18, dz * 2.19), WHITE, parent="Tail Rotor")
+# the pitch-change plate, and a cap on the hub's outboard face
+part("Pitch Plate", (0.06, 0.95, 0.95), TAIL * at(0, 0.36, 0) * axis_y(), GUNMETAL, "Metal", shape="Cylinder",
+     parent="Tail Rotor")
+part("Tail Rotor Cap", (0.34, 0.4, 0.4), TAIL * at(0, 0.5, 0) * axis_y(), STEEL, "Metal", shape="Cylinder",
+     parent="Tail Rotor")
+# four blades, each pitched 14 degrees about its own span, with a red band and a
+# white tip. The tips end exactly 2.4 out: with them the model's top and its
+# tail, the bounding box the camera follows (the pitch turns about the span, so
+# it never reaches past that)
+TR_IN, TR_BAND, TR_TIP, TR_OUT = 0.3, 1.72, 1.98, 2.4
+for k in range(4):
+    spoke = TAIL * at(0, 0.18, 0) * ang(0, 90 * k, 0)  # its local Z runs out along the blade
+    pitch = ang(0, 0, 14)
+    part("Tail Rotor Blade", (0.42, 0.07, TR_BAND - TR_IN), spoke * at(0, 0, (TR_IN + TR_BAND) / 2) * pitch, BLADE,
+         parent="Tail Rotor")
+    part("Tail Rotor Band", (0.43, 0.08, TR_TIP - TR_BAND), spoke * at(0, 0, (TR_BAND + TR_TIP) / 2) * pitch, CROSS,
+         parent="Tail Rotor")
+    part("Tail Rotor Tip", (0.43, 0.08, TR_OUT - TR_TIP), spoke * at(0, 0, (TR_TIP + TR_OUT) / 2) * pitch, WHITE,
+         parent="Tail Rotor")
+# its blur, built invisible like the main rotor's, as wide as the tips reach
+part("Tail Rotor Blur", (2 * TR_OUT, 0.05, 2 * TR_OUT), TAIL * at(0, 0.18, 0), (40, 40, 42), shape="Ellipsoid",
+     transparency=1.0, parent="Tail Rotor")
 
 # ── Markers for the cutscene ────────────────────────────────────────────────
 group("Markers")
@@ -1024,8 +1247,9 @@ DOC = """\tHelicopterModel — the Campaign escape helicopter, as built when nob
 \ttapers onto a stepped boom. The left cabin door is slid back onto two red
 \tcanvas troop seats; behind the windscreen the instrument panel is lit and
 \tboth cockpit seats are EMPTY (the only people aboard are the players' own
-\tavatars). A searchlight hangs under the chin; dim green formation lights
-\tdraw the airframe at night.
+\tavatars). A searchlight hangs under the chin, a loading light over the open
+\tdoor, and dim green formation lights draw the airframe at night. RESCUE and
+\tthe tail number are lettered on the tail (SurfaceGui text).
 
 \tGenerated by scripts/helicopter_model.py, which also renders the previews.
 \tChange the geometry THERE and regenerate. A model saved as
@@ -1041,7 +1265,8 @@ DOC = """\tHelicopterModel — the Campaign escape helicopter, as built when nob
 \t               Its "Rotor Blur" disc is built invisible; set its Transparency
 \t               to about 0.8 while the blades turn fast.
 \t  Tail Rotor   a child Model, spun the same way about its own pivot's Y axis
-\t               (that axis points across the tail, not up)
+\t               (that axis points across the tail, not up). Its "Tail Rotor
+\t               Blur" disc is built invisible too, for the same use
 \t  Searchlight  the lens under the chin, holding a SpotLight on its Right face
 \t               aimed forward and down, built DISABLED. "Searchlight Housing"
 \t               is the cylinder it sits on, turned with it
@@ -1055,18 +1280,25 @@ DOC = """\tHelicopterModel — the Campaign escape helicopter, as built when nob
 \t  Nose         an invisible plate where the nose's middle is; the cutscene
 \t               preview (scripts/cutscene_previz.py) reads it
 \t  Anti-Collision Light  a red lamp on the cowling; its PointLight is built
-\t               disabled so a cutscene can blink it
-\tThe navigation lights, the tail light, the cabin light and the cockpit's
-\tpanel light are built ON.
+\t               disabled so a cutscene can blink it. A second, under the belly,
+\t               has no light and is built dark (SmoothPlastic); it comes second
+\t               in the model, so a search for the name finds the cowling's
+\tThe navigation lights, the tail light, the cabin light and the loading light
+\tover the open door are built ON; the cockpit has no light of its own.
 
 \t── WHAT IT IS ─────────────────────────────────────────────────────────────
-\t{count} parts, {length} studs from nose to tail, {height} studs to the rotor
-\thub, {span} studs across the rotor. Everything is anchored, nothing
-\tcollides and nothing can be hit by a ray: it is flown by PivotTo in a
-\tcutscene, never stood on or shot. The cockpit and cabin windows are glass
-\tat 0.8 transparency, so what is behind them shows.
+\t{count} parts ({lean} in a lean build), {length} studs from nose to tail,
+\t{height} studs to the rotor hub, {span} studs across the rotor. Everything
+\tis anchored, nothing collides and nothing can be hit by a ray: it is flown
+\tby PivotTo in a cutscene, never stood on or shot. The cockpit and cabin
+\twindows are glass at 0.6 transparency with a 0.3 Reflectance, so what is
+\tbehind them shows.
 
-\tNothing runs at require time. build() returns a fresh, unparented Model."""
+\tNothing runs at require time. build() returns a fresh, unparented Model;
+\tbuild(true) a lean one, without the close-up dressing (the rows flagged
+\t"detail": cockpit and cabin fittings, the cargo hook and its like), for a
+\tsmall screen. Both have the same lights, the same size and every part
+\tnamed above."""
 
 CONSTANTS = """--[[ The searchlight: a cold white pencil beam, the one hard light in the
      scene. Range is capped at 60 by Roblox. ]]
@@ -1079,8 +1311,15 @@ HelicopterModel.SearchBrightness = 8
 
 def luau(path):
     x0, x1, y0, y1, z0, z1 = kit.bounds()
+    # A lean build has the full one's lights and size: no detail row may carry a
+    # light or reach past the rest
+    lean = Kit()
+    lean.parts = [r for r in kit.parts if not r.get("detail")]
+    assert not any(r.get("lights") for r in kit.parts if r.get("detail")), "a detail row carries a light"
+    assert lean.bounds(include_base=True) == kit.bounds(include_base=True), "a detail row sets the model's size"
     doc = DOC.format(
         count=len(kit.parts),
+        lean=len(lean.parts),
         length="%.1f" % (z1 - z0),
         height="%.1f" % ROTOR.p[1],
         span="%.1f" % (2 * TIP),
@@ -1116,7 +1355,7 @@ VIEWS = [
 
 
 def see_through(row):
-    return abs((row.get("transparency") or 0) - 0.8) < 1e-9
+    return abs((row.get("transparency") or 0) - GLASS_T) < 1e-9
 
 
 def _to_local(row, p):
@@ -1140,7 +1379,7 @@ def _in_part(row, p):
 
 
 def glass_report(step=0.05):
-    """What the preview's 20% blend cannot show about the see-through glass:
+    """What the preview's blend cannot show about the see-through glass:
       * two see-through blocks in one slab (faces parallel, planes closer than
         their thicknesses) whose footprints overlap: double glazing, which
         Roblox draws twice as dense since it composites each part on its own;
@@ -1200,11 +1439,11 @@ def glass_report(step=0.05):
 def render_preview(path, views, tile=(960, 760)):
     """The kit's renderer draws every part that is not fully clear as solid,
     which would hide the cockpit behind its windscreen. So the sheet is drawn
-    twice, with and without the see-through glass (transparency 0.8), and the
-    two blended 20/80: one layer of glass at the opacity Roblox gives it. That
-    is only true where the glass IS one layer, which the blend cannot show, so
-    glass_report() checks it (and that no glass edge shows) and any problem is
-    printed as a note."""
+    twice, with and without the see-through glass (transparency GLASS_T), and
+    the two blended as that glass would be: one layer of glass at the opacity
+    Roblox gives it. That is only true where the glass IS one layer, which the
+    blend cannot show, so glass_report() checks it (and that no glass edge
+    shows) and any problem is printed as a note."""
     import contextlib
     import io
     import tempfile
@@ -1212,13 +1451,13 @@ def render_preview(path, views, tile=(960, 760)):
     from PIL import Image
 
     clear = Kit()
-    clear.palette, clear.lights, clear.submodels = kit.palette, kit.lights, kit.submodels
+    clear.palette, clear.lights, clear.submodels, clear.labels = kit.palette, kit.lights, kit.submodels, kit.labels
     clear.parts = [r for r in kit.parts if not see_through(r)]
     with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
         solid, open_ = os.path.join(tmp, "solid.png"), os.path.join(tmp, "open.png")
         render_frames([(kit,) + tuple(v) for v in views], solid, lit_color=SEARCH_COLOR, tile=tile)
         render_frames([(clear,) + tuple(v) for v in views], open_, lit_color=SEARCH_COLOR, tile=tile)
-        Image.blend(Image.open(open_).convert("RGB"), Image.open(solid).convert("RGB"), 0.2).save(path)
+        Image.blend(Image.open(open_).convert("RGB"), Image.open(solid).convert("RGB"), 1 - GLASS_T).save(path)
     # a gap in an opaque skin shows as a hole; one in see-through glass hardly shows
     thin = [(n, c) for n, c, _, t in COVERAGE if c < 0.92 and t < 0.5]
     for n, c in thin:

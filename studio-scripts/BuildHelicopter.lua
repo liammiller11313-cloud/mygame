@@ -21,8 +21,9 @@
 	    Cabin         the invisible box the team rides in
 	The nose must point down the model's -Z (its front), as this one does.
 
-	Set LIT = true below and run it again to see the searchlight on and the
-	rotor blur showing. The cutscene does the flying; this is only the look.
+	Set LIT = true below and run it again to see the searchlight on and both
+	rotors' blur discs showing. The cutscene does the flying; this is only the
+	look.
 ]]
 
 local LIT = false
@@ -85,9 +86,11 @@ if LIT then
 			lens.Material = Enum.Material.Neon
 		end
 	end
-	local blur = model:FindFirstChild("Rotor Blur", true)
-	if blur and blur:IsA("BasePart") then
-		blur.Transparency = 0.8
+	for _, name in { "Rotor Blur", "Tail Rotor Blur" } do
+		local blur = model:FindFirstChild(name, true)
+		if blur and blur:IsA("BasePart") then
+			blur.Transparency = 0.8
+		end
 	end
 end
 

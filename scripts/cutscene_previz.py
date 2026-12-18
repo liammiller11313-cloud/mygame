@@ -27,8 +27,10 @@ numbers the game plays.
         the floor's edge as a grip) or into anybody else inside the hull or
         near the door (a door high enough to hang from taken one at a time,
         but by a team of six or more), from the end of its run until it is
-        placed, a sit's knees coming up as its clip comes in; and the shot
-        design:
+        placed, a sit's knees coming up as its clip comes in, nor anybody
+        sat at rest into the hull's skin (a door seat's sitter without its
+        outer arm, which CutsceneController hides on the built-in
+        helicopter once it sits); and the shot design:
         every cut (and under Reduce Motion every dip) keeps the helicopter
         facing the same way on screen and is never a jump cut, the opening cut
         is made under full black, the Sighting stays near enough to read
@@ -40,16 +42,17 @@ numbers the game plays.
         behind them; an approach raised for the Sighting dives no steeper
         than a helicopter flies, nor its cruise comes down onto it steeper
         or further; the searchlight's hunt and its sweep either side of the
-        team never snap; the ride out beside the door (Away and the Fade),
-        which a frame takes only where the cut into it keeps the line
-        (ride_keeps_line, as play() does), stands clear of the airframe and
-        both rotors' sweep, keeps the door's two sitters whole in its frame,
-        in focus and never faded by the lens, and never looks up into the
-        main rotor's disc, the Reduce Motion dust-off before it holding the
-        helicopter in its frame from the ground to the dip, and a frame
-        without it (a model without door seats, or a cut that would cross
-        the line) keeps the dust-off's shot to the end, every rule holding
-        for it too;
+        team never snap, nor the camera's handheld sway, which is still
+        until Inbound and from Away's start; the ride out beside the door
+        (Away and the Fade), which a frame takes only where the cut into it
+        keeps the line (ride_keeps_line, as play() does), stands clear of
+        the airframe and both rotors' sweep, keeps the door's two sitters
+        whole in its frame, in focus and never faded by the lens, and never
+        looks up into the main rotor's disc, the Reduce Motion dust-off
+        before it holding the helicopter in its frame from the ground to
+        the dip, and a frame without it (a model without door seats, or a
+        cut that would cross the line) keeps the dust-off's shot to the
+        end, every rule holding for it too;
         and the mast: the rotor never passes through it nor lands beside it,
         nor straight past it unless every place off that line is worse by
         LandingPast, and a stand-in mast never goes up beside the team
@@ -326,17 +329,26 @@ def face_team(fr):
 
 
 # CutsceneTimeline's FLIGHT_OUT: the dust-off's flight keeps a window of its own,
-# whichever shots film it, FlyOutDistance out FlyOutSeconds after DustOff starts.
+# whichever shots film it, FlyOutSeconds from DustOff's start, over which it
+# noses over and peels away and the dust-off's lens closes in; it flies on
+# through the fade at FlyOutSpeed (dust_off_run).
 FLIGHT_OUT = (SHOT["DustOff"][0], SHOT["DustOff"][0] + CUT["FlyOutSeconds"])
 
 
 def dust_off_run(fr, t):
-    a, b = FLIGHT_OUT
-    accel = a + CUT["LiftSeconds"]
-    u = (t - accel) / (b - accel)
-    e = 0 if u <= 0 else u ** 3
+    """CutsceneTimeline's dustOffRun: from the top of the lift toward the
+    point FlyOutDistance out and FlyOutClimb up (only its direction), the
+    speed eased up from nothing to FlyOutSpeed over FlyOutRamp and held."""
+    a, _ = FLIGHT_OUT
+    after = max(t - (a + CUT["LiftSeconds"]), 0.0)
+    ramp, speed = CUT["FlyOutRamp"], CUT["FlyOutSpeed"]
+    x = min(after / ramp, 1.0)
+    run = speed * ramp * (x ** 3 - x ** 4 / 2)
+    if after > ramp:
+        run = speed * ramp / 2 + speed * (after - ramp)
     goal = add(add(fr["lz"], mul(fr["outbound"], CUT["FlyOutDistance"])), mul(UP, CUT["FlyOutClimb"]))
-    return lerp(lift_point(fr), goal, e)
+    lift = lift_point(fr)
+    return add(lift, mul(unit(sub(goal, lift)), run))
 
 
 def cruise(fr, t):
@@ -446,6 +458,33 @@ def beam(t):
     near = smooth(along(t, sa, sa + CUT["SearchFind"]))
     return (CUT["BeamReach"] + (CUT["BeamReachNear"] - CUT["BeamReach"]) * near,
             CUT["BeamWidth"] + (CUT["BeamWidthNear"] - CUT["BeamWidth"]) * near)
+
+
+SWAY_EASE = 0.6  # its SWAY_EASE: the seconds before Away's start the sway eases out over
+
+
+def shake(t):
+    """CutsceneTimeline.shake: the camera's handheld sway at t, from
+    Inbound's start, eased out to nothing by Away's, and the rotor wash's
+    buffet near the ground, in degrees of pitch and yaw (check_shake)."""
+    ta, tb = SHOT["Touchdown"]
+    da, db = SHOT["DustOff"]
+    stop = SHOT["Away"][0] if "Away" in SHOT else db
+    if t < SHOT["Inbound"][0] or t >= stop:
+        return 0.0, 0.0
+    drift = CUT["Drift"] * (1 - smooth(along(t, stop - SWAY_EASE, stop)))
+    pitch = drift * (0.6 * math.sin(t * 0.83 + 0.4) + 0.4 * math.sin(t * 1.37 + 2.1))
+    yaw = drift * (0.6 * math.sin(t * 0.61 + 1.7) + 0.4 * math.sin(t * 1.19 + 0.3))
+    strength = 0.0
+    if ta + 2.0 <= t < tb:
+        strength = smooth(along(t, ta + 2.0, ta + 3.0))
+    elif da <= t < da + CUT["LiftSeconds"]:
+        strength = 1 - smooth(along(t, da + 0.6, da + CUT["LiftSeconds"]))
+    if strength > 0:
+        gust = CUT["Shake"] * strength * (0.65 + 0.35 * math.sin(t * 2.3 + 0.7))
+        pitch += gust * (0.7 * math.sin(t * 13.1) + 0.3 * math.sin(t * 19.7 + 1.1))
+        yaw += gust * (0.7 * math.sin(t * 14.6 + 2.0) + 0.3 * math.sin(t * 18.2))
+    return pitch, yaw
 
 
 def rotate_about(v, axis, degrees):
@@ -666,6 +705,13 @@ SPOTTED_GAP = 3.5
 SPOTTED_HEADS = 4.5  # its TEAM_HEADS: the team's heads over the boarding point, which a step keeps in the frame
 
 
+def spotted_fov(t):
+    """CutsceneTimeline's spottedFov: Spotted's lens at t with Reduce Motion
+    off, from Fov creeping in to SpottedFovEnd over the shot."""
+    sa, sb = SHOT["Spotted"]
+    return CUT["Fov"] + (CUT["SpottedFovEnd"] - CUT["Fov"]) * smooth(along(t, sa, sb))
+
+
 def spotted_point(fr):
     """CutsceneTimeline's spottedPoint: low, six studs behind the team from the
     landing zone; where the radio mast is in the way of that for more than
@@ -673,9 +719,10 @@ def spotted_point(fr):
     the first of SPOTTED_STEPS, the side away from the mast first, that keeps
     it out of the way and the team's heads (SPOTTED_HEADS) in the frame at
     as many of the shot's SAMPLES moments as the spot straight behind them
-    would (looking at the helicopter's middle, and under Reduce Motion at the
-    hover); failing that, the step out of the way that loses them least;
-    failing them all, the one it is in the way least from."""
+    would (looking at the helicopter's middle through the lens the shot has
+    then, spotted_fov, and under Reduce Motion at the hover through Fov);
+    failing that, the step out of the way that loses them least; failing
+    them all, the one it is in the way least from."""
     back = flat(sub(fr["board"], fr["lz"]))
     position = add(add(fr["board"], mul(back, 6)), [0, 2.5, 0])
     path = shot_path(fr, "Spotted")
@@ -685,11 +732,12 @@ def spotted_point(fr):
     a, b = SHOT["Spotted"]
     heads = add(fr["board"], [0, SPOTTED_HEADS, 0])
     hover = hover_point(fr)
-    middles = [helicopter(a + (b - a) * (k + 0.5) / SAMPLES, fr) * AIRFRAME for k in range(SAMPLES)]
+    moments = [a + (b - a) * (k + 0.5) / SAMPLES for k in range(SAMPLES)]
+    middles = [(helicopter(t, fr) * AIRFRAME, spotted_fov(t)) for t in moments]
 
     def lost(spot):
         # The moments that lose the heads: looking at the helicopter, and under Reduce Motion at the hover.
-        plain = sum(not in_frame(spot, middle, CUT["Fov"], heads) for middle in middles)
+        plain = sum(not in_frame(spot, middle, lens, heads) for middle, lens in middles)
         return plain, 0 if in_frame(spot, hover, CUT["Fov"], heads) else SAMPLES
 
     straight_plain, straight_still = lost(position)
@@ -770,18 +818,19 @@ def camera(t, fr, reduced, heli):
         position = kept(inbound_point, fr)
         if reduced:
             return position, lerp(hover_point(fr), start_point(fr), 0.15), fov, False, False
-        return position, heli, fov, True, False
+        return position, heli, CUT["InboundFov"], True, False
     if name == "Spotted":
         # Just behind the team, stepped round them from a mast in the way (spotted_point).
         position = kept(spotted_point, fr)
         if reduced:
             return position, hover_point(fr), fov, False, False
-        return position, heli, fov, True, False
+        # The lens creeping in from Fov to SpottedFovEnd as the light finds them.
+        return position, heli, spotted_fov(t), True, False
     if name == "Touchdown":
         # On the door side, the team's side (touchdown_point).
         if reduced:
             return kept(touchdown_point_reduced, fr), add(fr["lz"], mul(UP, 18)), fov, False, False
-        return kept(touchdown_point, fr), lerp(heli, add(fr["lz"], mul(UP, 6)), 0.3), fov, True, False
+        return kept(touchdown_point, fr), lerp(heli, add(fr["lz"], mul(UP, 6)), 0.3), CUT["TouchdownFov"], True, False
     if name == "Boarding":
         position, look = boarding_view(fr)
         return position, look, fov, False, False
@@ -817,9 +866,10 @@ def camera(t, fr, reduced, heli):
             aim = unit(add(unit(to_lift), unit(to_goal)))
             goal = add(position, mul(aim, (length(to_lift) + length(to_goal)) / 2))
         return position, goal, fov, False, False
+    # From DustOffFov closing to FovFar, all the way only for a shot held to the end.
     a, b = FLIGHT_OUT
     zoom = smooth(along(t, a + CUT["LiftSeconds"], b))
-    return position, heli, fov + (CUT["FovFar"] - fov) * zoom, True, False
+    return position, heli, CUT["DustOffFov"] + (CUT["FovFar"] - CUT["DustOffFov"]) * zoom, True, False
 
 
 def rides(t, fr):
@@ -1201,6 +1251,28 @@ def _raised(cf, height):
     """cf * CFrame.new(0, height, 0), unrolled."""
     R = cf.R
     return CF(R, [cf.p[0] + R[0][1] * height, cf.p[1] + R[1][1] * height, cf.p[2] + R[2][1] * height])
+
+
+def seated_root(seat, number, seat_height):
+    """CutsceneTimeline's seatedRoot: a sitter's root on seat `number` (its
+    top, `seat`), seat_height over it, and 0, 0.03 or 0.06 higher in turn
+    by number and on the even seats 0.02 back into the seat, so no two
+    sitters side by side share a face (z-fighting)."""
+    n = number - 1
+    up, back = seat_height + 0.03 * (n % 3), 0.02 * (n % 2)
+    R = seat.R
+    return CF(R, [seat.p[k] + R[k][1] * up + R[k][2] * back for k in range(3)])
+
+
+def door_outer(seat, door):
+    """Which arm of a door seat's sitter is its outer one, out by the door's
+    post: 1 its right, -1 its left, as its seat (a CFrame on the seat's top,
+    facing the way its sitter does) lies to its own right or left of the
+    Door marker `door` (Seat 1 right, Seat 2 left). CutsceneController
+    hides that arm on the built-in helicopter once its sitter sits, and the
+    previz leaves it off from then (body_obbs' doorsit body, figure)."""
+    right = [seat.R[0][0], seat.R[1][0], seat.R[2][0]]
+    return 1 if dot(sub(seat.p, door), right) > 0 else -1
 
 
 def climb_reach():
@@ -2055,8 +2127,8 @@ def climb_stages(plan, seat, floor, floor_y):
                  reach="up", toward=-1, plane=REACH_FRONT)
             push("pause", CUT["HopPause"], at=hang, yaw=YAW_OUT, reach="hold", toward=-1, plane=REACH_FRONT)
             start, reach = hang, "down"
-        push("sithop", hop_seconds(top - (start[1] + ROOT_HEIGHT)), frm=start, seat=seat, reach=reach, toward=-1,
-             plane=REACH_FRONT)
+        push("sithop", hop_seconds(top - (start[1] + ROOT_HEIGHT)), frm=start, seat=seat,
+             number=plan["place"]["number"], reach=reach, toward=-1, plane=REACH_FRONT)
         return stages
     frm, duck, reach = ground, GROUND_DUCK, None
     if floor_y - floor > CUT["HopMaxRise"]:
@@ -2114,7 +2186,7 @@ def clear_time(stages):
     or as the second of two starts, and not before its root stays CLEAR_ROOM
     from where it stood there (climb_root, CLEAR_SAMPLES times a stage)."""
     key = tuple((s["kind"], tuple(s.get("frm") or s.get("at")), tuple(s.get("to") or ()), s.get("yaw"),
-                 s.get("duck"), s.get("pose"), id(s.get("seat"))) for s in stages)
+                 s.get("duck"), s.get("pose"), id(s.get("seat")), s.get("number")) for s in stages)
     if key not in _CLEAR:
         _CLEAR[key] = _clear_marks(stages)
     (bi, bu), (li, lu) = _CLEAR[key]
@@ -2149,7 +2221,7 @@ def out_time(stages, room):
     across, to where it leaves the ground (climb_root, CLEAR_SAMPLES times a
     stage); 0 if never."""
     key = tuple((s["kind"], tuple(s.get("frm") or s.get("at")), tuple(s.get("to") or ()), s.get("yaw"),
-                 s.get("duck"), s.get("pose"), id(s.get("seat"))) for s in stages)
+                 s.get("duck"), s.get("pose"), id(s.get("seat")), s.get("number")) for s in stages)
     marks = _OUT.get(key)
     if marks is None:
         base = next(s for s in stages if s["kind"] in ("hop", "sithop"))["frm"]
@@ -2410,7 +2482,7 @@ def climb_root(stage, u, height, seat_height):
         spot = lerp(stage["at"], stage["to"], smooth((u - TURN_STEP) / (1 - TURN_STEP)))
         return _yaw(add(spot, [0, height, 0]), turn_yaw(stage["yaw0"], stage["yaw1"], smooth(u))), "walk"
     # sithop: back up onto a seat
-    seated = _raised(stage["seat"], seat_height)
+    seated = seated_root(stage["seat"], stage["number"], seat_height)
     start = add(stage["frm"], [0, height, 0])
     up, inward, _, _ = hop(u, 1.0, 1.0)
     position = [start[0] + (seated.p[0] - start[0]) * inward,
@@ -2433,7 +2505,7 @@ def boarder_root(plan, t, height, seat_height):
         fade = clamp01((t - plan["climb_end"]) / CUT["SitSeconds"])
         return _yaw(add(plan["land"], [0, height, 0]), YAW_IN), "walk", fade
     if place["kind"] == "door":
-        return _raised(place["cframe"], seat_height), "sit", 0.0
+        return seated_root(place["cframe"], place["number"], seat_height), "sit", 0.0
     route = plan["route"]
     if t < plan["walk_end"]:
         u = clamp01((t - plan["climb_end"]) / (plan["walk_end"] - plan["climb_end"]))
@@ -2447,7 +2519,7 @@ def boarder_root(plan, t, height, seat_height):
         # Where the turn ended: the place, or the nearest point to it clear of
         # an earlier sitter's shins (clear_of_knees).
         return _yaw(stand, plan["settle_yaw"]), "stand", 0.0
-    seated = _raised(place["cframe"], seat_height)
+    seated = seated_root(place["cframe"], place["number"], seat_height)
     if t < plan["sit_end"]:
         u = clamp01((t - plan["turn_end"]) / plan["sit"])
         return CF(seated.R, sit_back(stand, seated.p, plan["settle_yaw"], u)), "sit", 0.0
@@ -2971,6 +3043,8 @@ def plan_boarders(fr, starts, heli_kit):
         plan["take_world"] = cf * plan["take_off"]
         plan["yaw_in"] = yaw_of(flat(cf.axis([1.0, 0.0, 0.0])))  # the climb's first yaw: in at the door
         plan["run_from"] = math.inf
+        place = plan["place"]
+        plan["outer"] = door_outer(place["cframe"], door_rest) if place and place["kind"] == "door" else None
     # Frame by frame, as the game: whoever's time has come starts, planned
     # once more from where they are (driveBoarding, startRun); then everybody
     # still waiting is planned again (the Heartbeat's planRun). The same ins
@@ -3754,10 +3828,14 @@ def example_frame(door_rest, layout="beacon", team=EXAMPLE_TEAM, out_choice=None
     its foot (the stand-in mast is always StandInMastHeight). inbound_step: 0
     for previewFrame's open-ground inbound; any other step round the compass
     from it is the pick a built-up map can force, where a bearing nearer the
-    far side is walled in. walled: pickLanding's candidates hemmed in round
-    you (FAR_WALLED, ALL_BUT_MAST_SIDE), which move the landing zone off your
-    far side from a Finale Beacon; `team` is then your bearing from where it
-    would have been. open_: how open each compass step's sky is (see
+    far side is walled in, forced through preview_picks' own ranking as the
+    only way in whose Sighting reads (passing the mast or not: whether it is
+    flown is weighed after), so the way out is previewFrame's own pick for
+    it, along the nose where it can, and clear of the mast. walled:
+    pickLanding's candidates hemmed in round you (FAR_WALLED,
+    ALL_BUT_MAST_SIDE), which move the landing zone off your far side from
+    a Finale Beacon; `team` is then your bearing from where it would have
+    been. open_: how open each compass step's sky is (see
     preview_picks), None for open ground. look: None when standNearMast moved
     you `stand` studs from the Finale Beacon's foot (previewFrame prefers your
     far side from it); degrees when it found no room and left you `stand`
@@ -3837,11 +3915,13 @@ def example_frame(door_rest, layout="beacon", team=EXAMPLE_TEAM, out_choice=None
                 fr["approachHeight"] = CUT["ApproachHeight"]
                 fr.pop("cruiseHeight", None)
     if inbound_step:
-        k_in = (k_in + inbound_step) % 8
-        outbounds = [compass((k_in + 2) % 8), compass((k_in + 6) % 8)]
-        # Off open ground the outbound depends on the walls; never over the
-        # team's heads (see CutsceneTimeline.camera's DustOff).
-        picked = min(outbounds, key=lambda d: dot(d, to_team))
+        forced = (k_in + inbound_step) % 8
+
+        def reads_forced(step, quick=False):
+            return 2 if step == forced else 0
+
+        k_in, picked, outbounds = preview_picks(to_team, lambda step: math.inf, clear_out, open_, reads_forced,
+                                                fr["facing"])
     fr["inbound"] = compass(k_in)
     fr["outbound"] = picked if out_choice is None else outbounds[out_choice]
     fr["door"] = parked(fr) * door_rest
@@ -3969,10 +4049,13 @@ def pops(series, floor):
 # ARM_BRUSH, and two settling onto neighbouring seats by SETTLE_PAIR more
 # than they do sat (their arms slide past each other into place); two at
 # rest, one of them standing, by TOL; sitters at rest are as the seats
-# place them. Elsewhere outside the hull ROOM keeps their roots apart; so it
-# does at a door high enough to hang from, whose queue (each climber below
-# the one hanging over it) the Boarding shot has no time to space out for a
-# big team.
+# place them (seated_root's few hundredths apart), but none deeper than TOL
+# into the hull's skin (HULL_SKIN): a door seat's sitter is weighed, from
+# the moment it sits, without the outer arm the controller hides (the
+# doorsit body, door_outer). Elsewhere outside the hull ROOM keeps their
+# roots apart; so it does at a door high enough to hang from, whose queue
+# (each climber below the one hanging over it) the Boarding shot has no
+# time to space out for a big team.
 SPRINT_MAX = 1.5 * CUT["RunSpeed"]
 TEAM_LAYOUTS_NAMES = ("cluster", "spread", "near", "far")  # board_starts' spread teams (team_layout)
 ROOM = 2.0
@@ -3983,6 +4066,10 @@ BRUSH = 0.3
 GRAZE = 0.1
 TOL = 0.05
 FOOT_SINK = 0.1
+# The hull's skin round the cabin and the door: a sitter at rest goes no
+# deeper than TOL into any of these (check_bodies), as nothing of it may be
+# seen through the side of the helicopter.
+HULL_SKIN = frozenset(("Cockpit Side", "Left Wall", "Right Wall", "Sliding Door", "Door Seam", "Stripe", "Cross Plate"))
 FLOORS = frozenset(("Floor", "Belly Edge", "Door Sill", "Cockpit Floor"))
 GRIP = 0.1  # a hand reaching up from the hang may rest on the floor's edge at the door (EDGE) by this
 EDGE = frozenset(("Floor", "Door Sill", "Door Rail", "Belly Edge"))
@@ -4494,13 +4581,15 @@ def air_parts(heli_kit, region=BODY_REGION):
     return out
 
 
-def body_obbs(root, pose, floor=None, reach=None, rising=None):
+def body_obbs(root, pose, floor=None, reach=None, rising=None, outer=None):
     """The figure in full 3D at `root` (its whole rotation, a lean's pitch
     too): (what, boxes, low, high) each. Legs standing, walking or running
     stop at the soles; a sitter's shins at `floor`; the head is two boxes
     crossed about the vertical (rounded); "reach", the arms reach_arms has
     for reach_at's `reach` (path, toward); a sit `rising` of the way into
-    its clip, the legs rising_legs has."""
+    its clip, the legs rising_legs has; and with `outer` (door_outer: 1 its
+    right, -1 its left) that arm left off, the doorsit body of a door
+    seat's sitter, whose outer arm the controller hides."""
     R, p = root.R, root.p
     axes = ((R[0][0], R[1][0], R[2][0]), (R[0][1], R[1][1], R[2][1]), (R[0][2], R[1][2], R[2][2]))
     out = []
@@ -4523,6 +4612,8 @@ def body_obbs(root, pose, floor=None, reach=None, rising=None):
     if rows:
         figure = [row for row in figure if row[0] not in ("Thigh", "Shin")] + [
             (what, c[0], c[1], c[2], h) for what, c, h in rows]
+    if outer:
+        figure = [row for row in figure if not (row[0] == "Arm" and row[1] * outer > 0)]
     e00, e01, e02, e10, e11, e12, e20, e21, e22 = (abs(r00), abs(r01), abs(r02), abs(r10), abs(r11), abs(r12),
                                                    abs(r20), abs(r21), abs(r22))
     for what, x, cy, z, half in figure:
@@ -4568,15 +4659,18 @@ def body_of(plan, t, root, pose, floor=None):
     """A boarder's figure at t in full 3D (body_obbs): holding its gun up
     until its stow is done (gun_out), its arms reaching up through a high
     door's climb (reach_at), its knees coming up as it starts to sit
-    (rising_legs, through SIT_FADE)."""
+    (rising_legs, through SIT_FADE), and a door seat's sitter without its
+    outer arm from the moment it sits (the doorsit body: plan "outer")."""
     if pose in ("stand", "run") and gun_out(plan, t):
         return body_obbs(root, "gun", floor)
     if pose == "reach":
         return body_obbs(root, pose, floor, reach_at(plan, t))
     if pose == "sit":
+        outer = plan.get("outer")
         since = t - sit_from(plan)
         if 0.0 <= since < SIT_FADE:
-            return body_obbs(root, pose, floor, rising=since / SIT_FADE)
+            return body_obbs(root, pose, floor, rising=since / SIT_FADE, outer=outer)
+        return body_obbs(root, pose, floor, outer=outer)
     return body_obbs(root, pose, floor)
 
 
@@ -5009,8 +5103,9 @@ def check_bodies(fr, plans, geometry, step=BODY_STEP):
     """The boarding's 3D body rules for one frame (see TOL above): from the
     last RUN_END of each run until placed, every body against the airframe
     and against everybody else inside the hull or, at any door height,
-    inside or out near the door (DOOR_PAIR), and everybody standing at rest
-    against both."""
+    inside or out near the door (DOOR_PAIR), everybody standing at rest
+    against both, and everybody sat at rest against the hull's skin
+    (HULL_SKIN)."""
     parts, floor, hull = geometry["air"], geometry["sill_top"], geometry["hull_x"][0]
     cf = parked(fr)
     inv = inverse(cf)
@@ -5118,7 +5213,8 @@ def check_bodies(fr, plans, geometry, step=BODY_STEP):
         if plan["place"] is None:
             continue
         root, pose, _ = boarder_root(plan, plan["sit_end"] + 0.05, ROOT_HEIGHT, SEAT_HEIGHT)
-        body = body_obbs(root, pose, floor if pose == "sit" else None)
+        sat = pose == "sit"
+        body = body_obbs(root, pose, floor if sat else None, outer=plan.get("outer") if sat else None)
         placed[plan["index"]] = (root.p, body)
         rest_air[plan["index"]] = {n: d for n, (d, _) in against_air(body, parts, lambda w, n: 0.0).items()}
     rest_pair = {}
@@ -5140,6 +5236,15 @@ def check_bodies(fr, plans, geometry, step=BODY_STEP):
             dep, wa, wb, over = between_bodies(body, theirs, lambda a, b: TOL)
             note(("rest", index, other), over, "boarder %d's %s goes %.2f into boarder %d's %s, both at rest"
                  % (index, wa and wa.lower(), dep, other, wb and wb.lower()))
+    # Everybody sat, at rest, no deeper than TOL into the hull's skin
+    # (HULL_SKIN), a door seat's sitter without its outer arm (doorsit).
+    for index, (_, body) in placed.items():
+        if kinds[index] not in ("seat", "door"):
+            continue
+        for name, (dep, what) in against_air(body, parts, lambda w, n: TOL).items():
+            if name in HULL_SKIN:
+                note(("rest skin", index, name), dep - TOL, "boarder %d's %s goes %.2f into the %s, sat at rest"
+                     % (index, what.lower(), dep, name))
     t0 = min([p["at"] for p in plans if p["place"] is not None] or [0.0]) - RUN_END
     t1 = max([p["sit_end"] for p in plans if p["place"] is not None] or [0.0])
     for k in range(int((t1 - t0) / step) + 2):
@@ -5347,6 +5452,37 @@ def check_flight(times, frames):
     if black(SHOT["Beacon"][0]) > 0.001:
         problems.append("the opening dip is still dark when the climb starts")
     return problems, moves, turns
+
+
+def check_shake():
+    """The camera's handheld sway and the rotor wash's buffet (shake), which
+    placeCamera adds with Reduce Motion off: nothing before Inbound starts
+    nor from Away's (the ride floats on its own, and a dust-off shot held
+    to the end goes straight on through that change of shot, so the sway
+    has eased out by then), never more than Drift and Shake together either
+    way, and never a snap but at a cut every frame makes (Inbound's,
+    Spotted's, Touchdown's, Boarding's and the dust-off's starts)."""
+    problems = []
+    dt = 0.005
+    times = [i * dt for i in range(int(CUT["Duration"] / dt) + 1)]
+    sway = [shake(t) for t in times]
+    first, last = SHOT["Inbound"][0], SHOT["Away"][0]
+    loud = CUT["Drift"] + CUT["Shake"]
+    for t, (pitch, yaw) in zip(times, sway):
+        if (t < first or t >= last) and (pitch or yaw):
+            problems.append("the camera sways at t=%.3f, outside Inbound's start to Away's" % t)
+            break
+        if max(abs(pitch), abs(yaw)) > loud + 1e-9:
+            problems.append("the camera sways %.2f degrees at t=%.3f, more than Drift and Shake (%.2f)"
+                            % (max(abs(pitch), abs(yaw)), t, loud))
+            break
+    cuts = [SHOT[name][0] for name in ("Inbound", "Spotted", "Touchdown", "Boarding", "DustOff")]
+    for k, what in ((0, "pitch"), (1, "yaw")):
+        steps = [abs(sway[i + 1][k] - sway[i][k]) for i in range(len(sway) - 1)]
+        for i in pops(steps, 0.01):
+            if not any(times[i] < cut <= times[i + 1] for cut in cuts):
+                problems.append("the camera's sway snaps %.2f degrees of %s at t=%.3f" % (steps[i], what, times[i]))
+    return problems
 
 
 def check_framing(fr, centre):
@@ -6029,7 +6165,9 @@ def sweep(door_rest, centre, nose):
     example: every team bearing (15 degrees apart), for both layouts. On open
     ground, with either outbound previewFrame chooses between and hovering 0
     and 6 studs: every cut and every shot's framing. With each other inbound
-    a built-up map can force: the same, and the Sighting. And the Sighting
+    a built-up map can force (through previewFrame's own ranking, so it
+    leaves the way previewFrame picks for it, along the nose where it can:
+    example_frame's inbound_step): the same, and the Sighting. And the Sighting
     for every Finale Beacon from 40 to 200 studs tall. Wherever the Sighting
     is held and previewFrame chose the way in beside a Finale Beacon, its
     ranking too, re-derived (check_ranking). In all of them, the
@@ -6260,10 +6398,12 @@ SKIN = (205, 168, 140)
 TROUSERS = (52, 54, 58)
 
 
-def figure(kit, root, pose, colour, fade, reach=None, gun=False):
+def figure(kit, root, pose, colour, fade, reach=None, gun=False, outer=None):
     """A block survivor at `root` (an R15 root's CFrame) in `pose`: in a hop
-    its arms down (no clip), reaching as reach_at has them (`reach`), and
-    holding its gun up while it has it out (`gun`, gun_out)."""
+    its arms down (no clip), reaching as reach_at has them (`reach`),
+    holding its gun up while it has it out (`gun`, gun_out), and sat in a
+    door seat without its outer arm (`outer`, door_outer), which the
+    controller hides."""
     if fade >= 1:
         return
     rows = [
@@ -6276,9 +6416,9 @@ def figure(kit, root, pose, colour, fade, reach=None, gun=False):
             ("Thigh", (0.95, 0.95, 2.0), at(0.5, -1.0, -0.8), TROUSERS),
             ("Shin", (0.95, 2.0, 0.95), at(-0.5, -2.2, -1.6), TROUSERS),
             ("Shin", (0.95, 2.0, 0.95), at(0.5, -2.2, -1.6), TROUSERS),
-            ("Arm", (0.95, 0.95, 1.9), at(-1.45, -0.2, -0.6), colour),
-            ("Arm", (0.95, 0.95, 1.9), at(1.45, -0.2, -0.6), colour),
         ]
+        rows += [("Arm", (0.95, 0.95, 1.9), at(x, -0.2, -0.6), colour) for x in (-1.45, 1.45)
+                 if not (outer and x * outer > 0)]
     else:
         swing = 28 if pose == "run" else (12 if pose == "walk" else 0)
         hip = at(0, -1.0, 0)
@@ -6404,7 +6544,7 @@ def make_scene(fr, heli_kit, tower_kit, plans):
         for plan, colour in zip(plans, colours):
             root, pose, fade = stand_in_at(plan, t, cf)
             figure(kit, root, pose, colour, fade, reach_at(plan, t) if pose == "reach" else None,
-                   pose in ("stand", "run") and gun_out(plan, t))
+                   pose in ("stand", "run") and gun_out(plan, t), plan.get("outer") if pose == "sit" else None)
         return kit, cf
 
     return scene_kit
@@ -6647,7 +6787,10 @@ def animate(path, fr, heli_kit, tower_kit, plans, centre, fps=10, tile=(640, 360
             alpha = 1 - math.exp(-(1 / fps) / max(CUT["LookSmoothing"], 1e-3))
             look_state = lerp(look_state, target, alpha)
         shot_state = shot
-        bars = CUT["Letterbox"] * clamp01((t - 0.2) / 0.6)
+        # The bars whole from the first frame, under the opening black, as
+        # CutsceneController's driveScreen draws them: the picture comes up
+        # already framed.
+        bars = CUT["Letterbox"]
         jobs.append((index, t, pos, look_state, fov, bars))
 
     work = tempfile.mkdtemp(prefix="cutscene_frames_")
@@ -6714,6 +6857,7 @@ def main():
     if max(abs(centre[i] - AIRFRAME[i]) for i in range(3)) > 1e-6:
         problems.append("the model's middle is at %s, but AIRFRAME here and in CutsceneTimeline is %s"
                         % (centre, AIRFRAME))
+    problems += check_shake()
     examples = {}
     door = door_geometry(heli.kit)
     for layout in LAYOUTS:
@@ -6786,11 +6930,11 @@ def main():
     print("  no jumps; the camera stays above ground; each shot's subject is in frame; all sat before the dust-off;")
     print("  every cut keeps the helicopter facing the same way and moves the camera enough not to jump; the")
     print("  opening cut is made under full black; the Sighting reads through fog and never whips; the approach,")
-    print("  the hover, the descent and the dust-off are not watched through the mast; the searchlight never")
-    print("  snaps; the ride out stands clear of the airframe and the rotors, the door's sitters whole and in")
-    print("  focus in its frame (and without door seats, or where the cut into it would cross the line, the")
-    print("  dust-off's shot to the end); the rotor never passes through the mast, nor lands beside it; a")
-    print("  stand-in mast leaves the team and every camera their room;")
+    print("  the hover, the descent and the dust-off are not watched through the mast; the searchlight and the")
+    print("  camera's sway never snap; the ride out stands clear of the airframe and the rotors, the door's")
+    print("  sitters whole and in focus in its frame (and without door seats, or where the cut into it would")
+    print("  cross the line, the dust-off's shot to the end); the rotor never passes through the mast, nor lands")
+    print("  beside it; a stand-in mast leaves the team and every camera their room;")
     print("  every boarder has a place (you always), hops no higher than HopMaxRise with the feet over the sill")
     print("  and the head under the door's top, never moves faster than %.0f studs/s, keeps %.0f studs from"
           % (SPRINT_MAX, ROOM))

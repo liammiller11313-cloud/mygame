@@ -492,9 +492,20 @@ CampaignConfig.Cutscene = table.freeze({
 	ApproachHeight = 85,
 	HoverHeight = 26,
 	LiftHeight = 40,
+	--[[ The flight out. From the top of the lift it speeds up smoothly to
+	     FlyOutSpeed studs a second, a helicopter's climb-out, over
+	     FlyOutRamp seconds, and holds that through the fade, so the last
+	     shot keeps the ground under it: about 275 studs out and 95 up as the
+	     fade starts. It flies toward the point FlyOutDistance out along the
+	     way out and FlyOutClimb up, which now only sets its direction (a
+	     climb of about 11 degrees), not how far it gets. FlyOutSeconds is
+	     the window from DustOff's start that the nose-over, the peel's bank
+	     and the dust-off's zoom are timed over. ]]
 	FlyOutDistance = 900,
 	FlyOutClimb = 220,
-	FlyOutSeconds = 5.0, -- from DustOff's start the flight is FlyOutDistance out this long after, and goes on
+	FlyOutSpeed = 140,
+	FlyOutRamp = 2.0,
+	FlyOutSeconds = 5.0,
 	NoseDown = 12, -- degrees
 	--[[ The flying itself. The approach comes in nose-down and bowed into a
 	     gentle arc, banking into it, and flares nose-up as it slows over the
@@ -507,8 +518,24 @@ CampaignConfig.Cutscene = table.freeze({
 	LiftSeconds = 2.0,
 	PeelBank = 10,
 	SweepHold = 2.0, -- seconds into Spotted the searchlight stops hunting and holds on the team
-	FovFar = 45, -- the dust-off zoom, so it stays readable as it shrinks
-	Shake = 0.35, -- degrees of rotor-wash shake near the ground (none under Reduce Motion)
+	--[[ A lens for each of four shots, as vertical fields of view in
+	     degrees, with Reduce Motion off (with it on, each still framing
+	     keeps the lens it was sized on: Fov, below, but for the lift before
+	     the ride, 12 degrees wider). Inbound is long, so the helicopter
+	     comes in big and fills the frame as it flares; Spotted creeps in
+	     from Fov to SpottedFovEnd as the light finds the team; Touchdown is
+	     a little long; the dust-off opens on DustOffFov, whoever sits in the
+	     door readable as it lifts, and closes to FovFar as it leaves, which
+	     only a dust-off shot held to the end reaches (no ride beside the
+	     door: a model without door seats, or a cut that would cross the
+	     line). Boarding stays on Fov, and the ride on RideFov. ]]
+	InboundFov = 44,
+	SpottedFovEnd = 54,
+	TouchdownFov = 50,
+	DustOffFov = 42,
+	FovFar = 26,
+	Shake = 0.35, -- degrees of rotor-wash buffet near the ground (none under Reduce Motion or with SCREEN SHAKE off)
+	Drift = 0.22, -- degrees: the slow handheld sway from Inbound to Away's start (none under Reduce Motion or with SCREEN SHAKE off)
 	LookSmoothing = 0.15, -- seconds of lag on the tracking shots' look-at
 	RotorDegreesPerSecond = 1440,
 	TailDegreesPerSecond = 2880,
@@ -527,7 +554,7 @@ CampaignConfig.Cutscene = table.freeze({
 	WashFrom = 16, -- the height in studs below which the wash thickens as it comes down
 	WashGone = 45, -- no wash with the skids higher than this, in studs
 	LineFade = 0.25, -- seconds a pilot's line takes to fade out
-	SwingDegrees = 7, -- how far the door sitters' legs swing in the last shot
+	SwingDegrees = 7, -- how far the door sitters' legs swing in the last shot (built-in helicopter only, never under Reduce Motion)
 	SwingHz = 0.6, -- how often they swing, in swings a second
 	LookDown = 15, -- degrees the door sitters' heads tip down in the last shot
 	LookOut = 10, -- and turn outboard
@@ -635,7 +662,7 @@ CampaignConfig.Cutscene = table.freeze({
 	AntiCollisionPeriod = 1.0,
 	AntiCollisionOn = 0.15,
 	Fov = 60,
-	Letterbox = 0.11, -- of screen height, top and bottom
+	Letterbox = 0.11, -- of screen height, top and bottom, on a 16:9 screen (thicker on a narrower one, whose lens widens to show the same picture)
 	ReduceMotionCut = 0.3,
 	Passengers = true,
 	PassengerCap = 8, -- boarders given a stand-in; any beyond fade out where they stand
