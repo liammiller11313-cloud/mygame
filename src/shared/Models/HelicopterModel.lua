@@ -719,8 +719,22 @@ local PARTS: { { any } } = {
 		"cyl detail ghost",
 	},
 	{ "Collective Grip", V(0.2, 0.2, 0.5), at(0.6, 4.68, -5.95, -27, 0, 0), BLACK, M.Rubber, "detail ghost" },
-	{ "Pedal", V(0.3, 0.5, 0.08), at(1.19, 3.95, -7.7, -22, 0, 0), GUNMETAL, M.DiamondPlate, "detail ghost" },
-	{ "Pedal", V(0.3, 0.5, 0.08), at(1.91, 3.95, -7.7, -22, 0, 0), GUNMETAL, M.DiamondPlate, "detail ghost" },
+	{
+		"Pedal",
+		V(0.3, 0.5, 0.08),
+		at(1.19, 3.747, -7.7, -22, 0, 0),
+		GUNMETAL,
+		M.DiamondPlate,
+		"detail ghost",
+	},
+	{
+		"Pedal",
+		V(0.3, 0.5, 0.08),
+		at(1.91, 3.747, -7.7, -22, 0, 0),
+		GUNMETAL,
+		M.DiamondPlate,
+		"detail ghost",
+	},
 	{
 		"Headset",
 		V(0.2, 0.42, 0.42),
@@ -772,7 +786,7 @@ local PARTS: { { any } } = {
 	{
 		"Pedal",
 		V(0.3, 0.5, 0.08),
-		at(-1.91, 3.95, -7.7, -22, 0, 0),
+		at(-1.91, 3.747, -7.7, -22, 0, 0),
 		GUNMETAL,
 		M.DiamondPlate,
 		"detail ghost",
@@ -780,7 +794,7 @@ local PARTS: { { any } } = {
 	{
 		"Pedal",
 		V(0.3, 0.5, 0.08),
-		at(-1.19, 3.95, -7.7, -22, 0, 0),
+		at(-1.19, 3.747, -7.7, -22, 0, 0),
 		GUNMETAL,
 		M.DiamondPlate,
 		"detail ghost",
@@ -2001,7 +2015,7 @@ function HelicopterModel.build(lean: boolean?): Model
 				gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 				gui.PixelsPerStud = 40
 				gui.LightInfluence = 1
-				gui.MaxDistance = 160
+				gui.MaxDistance = 1000
 				local text = Instance.new("TextLabel")
 				text.Size = UDim2.fromScale(1, 1)
 				text.BackgroundTransparency = 1

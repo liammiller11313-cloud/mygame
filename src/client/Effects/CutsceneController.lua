@@ -97,10 +97,11 @@
 	(STANDING), facing the way it walked there.
 	A door seat's sitter turns round outside, a step further out, and hops
 	back up onto it; in the built-in helicopter its outer arm, which would
-	reach through the hull beside the door, fades out as it sits, and in the
-	last shot beside the door (but under Reduce Motion) its legs swing and
-	its head tips down toward the ground. Each step is timed and placed for
-	the checks
+	reach through the hull beside the door, fades out as it sits (the previz
+	weighs it without that arm from then), and in the last shot beside the
+	door (not under Reduce Motion) its legs swing and its head tips down
+	toward the ground, which the previz neither draws nor checks. Each step
+	is timed and placed for the checks
 	scripts/cutscene_previz.py makes of it: in full 3D, no gun held up into
 	anybody or the airframe on the run (but one put away as the run starts,
 	already in somebody or meeting somebody before it could fade, which is
@@ -2575,7 +2576,9 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 
 	--[[ The knees (R15's; an R6 leg bends only at the hip, so its hips) and
 	     the neck, for a door sitter's last shot (driveStandInNow): each
-	     joint, its C0 at rest and its side (1 right, -1 left, 0 the neck). ]]
+	     joint, its C0 at rest, its side (1 right, -1 left, 0 the neck) and
+	     whether it only lifts: an R6 leg, which sits straight out along the
+	     seat, resting on the sill under it. ]]
 	local limbs = {}
 	for _, joint in copy:GetDescendants() do
 		local part = if joint:IsA("Motor6D") and joint.Part0 then joint.Part1 else nil
@@ -2586,7 +2589,12 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 			elseif part.Name == "Head" then 0
 			else nil
 		if side then
-			table.insert(limbs, { joint = joint, c0 = joint.C0, side = side })
+			table.insert(limbs, {
+				joint = joint,
+				c0 = joint.C0,
+				side = side,
+				lifts = part.Name == "Right Leg" or part.Name == "Left Leg",
+			})
 		end
 	end
 
@@ -3551,12 +3559,14 @@ local function driveStandInNow(state, boarder, t: number, dt: number, cf: CFrame
 			--[[ And in the last shot, riding beside the door, it comes alive:
 			     its legs swing over the side, SwingDegrees either way
 			     SwingHz times a second, one leg against the other and each
-			     sitter on its own beat (R15 at the knee, R6 at the hip), and
-			     its head tips LookDown toward the ground falling away and
-			     turns LookOut to its outer side, all eased in over the
-			     shot's first 0.8 s, so the cut into it shows them at rest.
-			     Each joint is turned about its own place in the part it hangs
-			     from, on top of the sit clip. Never under Reduce Motion. ]]
+			     sitter on its own beat (R15 at the knee; an R6 leg, straight
+			     out on the sill, lifts at the hip up to SwingDegrees and back,
+			     never down into the sill), and its head tips LookDown toward
+			     the ground falling away and turns LookOut to its outer side,
+			     all eased in over the shot's first 0.8 s, so the cut into it
+			     shows them at rest. Each joint is turned about its own place
+			     in the part it hangs from, on top of the sit clip. Never under
+			     Reduce Motion. ]]
 			if standIn.limbs and not state.reduced and CutsceneTimeline.rides(t, state.frame) then
 				local ease = smoothstep((t - SHOT.Away.from) / 0.8)
 				for _, limb in standIn.limbs do
@@ -3567,6 +3577,9 @@ local function driveStandInNow(state, boarder, t: number, dt: number, cf: CFrame
 					else
 						local phase = boarder.index * 1.9 + (if limb.side == 1 then 0 else math.pi)
 						local swing = math.sin(2 * math.pi * CUT.SwingHz * t + phase)
+						if limb.lifts then
+							swing = (swing + 1) / 2 -- a positive turn lifts it
+						end
 						turn = CFrame.Angles(math.rad(CUT.SwingDegrees) * ease * swing, 0, 0)
 					end
 					local pivot = limb.c0.Position
@@ -3854,7 +3867,8 @@ local function placeCamera(state, t: number, dt: number, heliPosition: Vector3)
 	end
 
 	local frame = CFrame.lookAt(position, state.look)
-	-- The rotor wash's shake: only with SCREEN SHAKE on, as every other shake in the game.
+	-- The hand-held sway and the rotor wash's buffet (CutsceneTimeline.shake): only with SCREEN SHAKE
+	-- on and Reduce Motion off, as every other shake in the game.
 	if not state.reduced and UiMotion.shakeAllowed() then
 		local pitch, yaw = CutsceneTimeline.shake(t)
 		if pitch ~= 0 or yaw ~= 0 then
@@ -4016,12 +4030,13 @@ local function driveHelicopter(state, t: number, dt: number): CFrame
 
 	--[[ Dust off the ground while the blades are close to it, in puffs a
 	     second by height and moment: a haze under the hover, thickening from
-	     WashFrom studs up to WashPeak 13 studs lower; easing from that to
-	     WashIdle over the first second on the ground, so the runs to the door
-	     read through it; a surge to WashSurge over the lift's first quarter
-	     second, falling back to WashIdle as it climbs from 10 to 40 studs; and
-	     none with the skids higher than WashGone, nor from a second and a
-	     half after the lift's LiftSeconds. ]]
+	     WashFrom studs up to WashPeak 13 studs lower; easing from what that
+	     reached (less where it parks hovering high) to WashIdle over the
+	     first second parked, so the runs to the door read through it; a
+	     surge to WashSurge over the lift's first quarter second, falling back
+	     to WashIdle as it climbs from 10 to 40 studs; and none with the skids
+	     higher than WashGone, nor from a second and a half after the lift's
+	     LiftSeconds. ]]
 	if state.dust then
 		local height = cf.Position.Y - state.frame.lz.Y
 		local near = t >= SHOT.Spotted.from
@@ -4030,11 +4045,13 @@ local function driveHelicopter(state, t: number, dt: number): CFrame
 		state.dust.Enabled = near
 		if near then
 			local haze = 25 -- puffs a second under the hover
+			local settling = haze + (CUT.WashPeak - haze) * smoothstep((CUT.WashFrom - height) / 13)
 			local rate
 			if t < SHOT.Touchdown.to then
-				rate = haze + (CUT.WashPeak - haze) * smoothstep((CUT.WashFrom - height) / 13)
+				rate = settling
 			elseif t < SHOT.DustOff.from then
-				rate = CUT.WashIdle + (CUT.WashPeak - CUT.WashIdle) * (1 - smoothstep(t - SHOT.Touchdown.to))
+				-- Parked, from the rate it came down to (no jump at the cut, whatever its hover).
+				rate = CUT.WashIdle + (settling - CUT.WashIdle) * (1 - smoothstep(t - SHOT.Touchdown.to))
 			else
 				rate = CUT.WashIdle
 					+ (CUT.WashSurge - CUT.WashIdle)
@@ -4556,8 +4573,8 @@ function CutsceneController:play(spec): boolean
 			state.parts.tailBlur.Transparency = CUT.BlurTransparency
 		end
 		--[[ Over its blur disc a spinning rotor's blades go BladeFade more
-		     see-through and cast no shadow, so they read as a blur at any
-		     frame rate rather than as a strobing cross (the last shot rides
+		     see-through and cast no shadow, so at a low frame rate they read
+		     more as a blur than as a strobing cross (the last shot rides
 		     just under the main rotor). The blades are every part of the
 		     rotor Model, but its disc, reaching out round its own pivot's up
 		     axis further than 35% of the furthest reach of any (the disc left
@@ -4695,7 +4712,13 @@ function CutsceneController:play(spec): boolean
 				Glacier = snow,
 				Water = Color3.fromRGB(210, 220, 228),
 			}
-			local ground = Workspace:Raycast(frame.lz + UP * 4, -UP * 12, state.params)
+			-- Stopping at terrain water, which state.params passes through (as the
+			-- landing's own rays do, standing the landing zone on the bed under it).
+			local wet = RaycastParams.new()
+			wet.FilterType = Enum.RaycastFilterType.Exclude
+			wet.FilterDescendantsInstances = state.params.FilterDescendantsInstances
+			wet.IgnoreWater = false
+			local ground = Workspace:Raycast(frame.lz + UP * 4, -UP * 12, wet)
 			local dust = Instance.new("ParticleEmitter")
 			dust.Texture = "rbxasset://textures/particles/smoke_main.dds"
 			dust.Color = ColorSequence.new(ground and dustOf[ground.Material.Name] or DUST_COLOR)

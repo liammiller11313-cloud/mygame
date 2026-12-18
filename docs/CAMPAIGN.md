@@ -215,9 +215,9 @@ character never moves. The stand-ins always sit in Roblox's default sit for thei
 rig (R15 or R6), whatever animation pack the player wears, because the seats are
 fitted to it; their run and walk are their own. In the built-in helicopter each
 door sitter's outer arm (Seat 1's right, Seat 2's left) fades out as they sit,
-where it would reach through the hull beside the door, and in the last shot their
-legs swing over the side and their heads tip down and out. A helicopter of your
-own keeps both arms and its sitters sit still.
+where it would reach through the hull beside the door, and in the last shot,
+riding beside the door, their legs swing over the side and their heads tip down
+and out. A helicopter of your own keeps both arms and its sitters sit still.
 
 From the approach until the ride out the camera sways very slightly, as if
 hand-held, and the rotor wash buffets it near the ground; both stop with SCREEN
@@ -228,11 +228,11 @@ grass and earth, pale off sand, white off snow, ice and water). Phones get no
 dust, and build the built-in helicopter without its close-up detail. The rotor
 plays through the master volume. Each pilot line fades out when its moment ends.
 
-Each screen opens from its own black, so one that starts late never opens
-mid-shot, and the black bars are whole from the first frame. On a screen narrower
-than 16:9 (a 4:3 tablet, a 16:10 laptop) the lens widens and the bars thicken, so
-the picture between them is the same 16:9 one; wider screens keep the lens and see
-a little more at the sides.
+Each screen opens from its own black, so one that starts late fades up on the shot
+under way instead of cutting straight into it, and the black bars are whole from
+the first frame. On a screen narrower than 16:9 (a 4:3 tablet, a 16:10 laptop) the
+lens widens and the bars thicken, so the picture between them is the same 16:9
+one; wider screens keep the lens and see a little more at the sides.
 
 With Reduce Motion on, the camera holds still through each shot on one fixed lens
 (the helicopter still flies through it; the ride out holds still on the
@@ -663,7 +663,7 @@ ReplicatedStorage
             ├── Searchlight            the lens under the chin (Searchlight Housing optional)
             ├── Door                   an invisible plate outside the open door
             ├── Cabin                  an invisible box filling the cabin
-            ├── Cabin Light            a lamp with its light inside (optional)
+            ├── Cabin Light            a lamp with its light directly inside (optional)
             ├── Seat 1 … Seat 6        invisible plates, one per seat
             └── Anti-Collision Light   a red lamp (more than one is fine)
 ```
@@ -671,13 +671,13 @@ ReplicatedStorage
 | Part | What the escape does with it | If missing |
 |---|---|---|
 | `Base` | the invisible plate under the skids, and the model's PrimaryPart; the pivot sits on the ground under the main rotor | the model flies by its own pivot, PrimaryPart or not |
-| `Main Rotor` (a Model), with `Rotor Blur` inside | spins 4 turns a second about its own pivot's up axis; `Rotor Blur` shown at 0.8 see-through, and over it the blades (every part reaching out further than 35% of the rotor's reach, so not the hub, grips or links) go more see-through and cast no shadow, so they read as a blur at any frame rate | no spin (you still hear it); a rotor without `Rotor Blur` keeps its blades as you built them |
+| `Main Rotor` (a Model), with `Rotor Blur` inside | spins 4 turns a second about its own pivot's up axis; `Rotor Blur` shown at 0.8 see-through, and over it the blades (every part reaching out further than 35% of the rotor's reach, so not the hub, grips or links) go 55% of the way to invisible and cast no shadow, so at a low frame rate they read more as a blur than as a strobing cross | no spin (you still hear it); a rotor without `Rotor Blur` keeps its blades as you built them |
 | `Tail Rotor` (a Model), with `Tail Rotor Blur` inside (optional) | spins 8 turns a second about its own pivot's Y axis, which points across the tail; `Tail Rotor Blur` is its blur disc, built invisible like `Rotor Blur` and shown the same way, its blades going see-through like the main rotor's | no spin; without `Tail Rotor Blur`, its blades as you built them |
 | `Searchlight` | the lens, with a SpotLight on its Right face, built off: on from the first shot; on the way in it sweeps the ground ahead and to either side, turned about the helicopter's own up axis, then turns onto the team for Spotted and Touchdown, and points where you built it (forward and down, a landing light) on the way out. `Searchlight Housing` turns with it | no searchlight |
 | `Door` | an invisible plate just outside the open door, level with the cabin floor: where the runs end and the climb in starts; with `Seat 1` and `Seat 2` beside it, where the last shot rides | a point 4 studs out on the left, and the last shot stays on the ground |
 | `Cabin` | an invisible box filling the cabin: keeps the sitters' turns off its walls, gives a seventh and eighth person their places in the aisle, and its middle is where the last shot's camera, beside the door, judges which way the helicopter faces on screen | no aisle places; somebody with no seat fades out as they climb in; and the last shot judges by the middle of the whole model, and stays on the ground if that is out of its view |
 | `Seat 1` … `Seat 6` | the top of each plate is a seat, its front the way the sitter faces. 1 and 2 are in the open door, legs over the side; 3 to 6 inside. The inside fills first, the door last. The last shot rides beside 1 and 2 (each within 6 studs of the `Door`), outside the door, aft and a little above, looking forward across them | read in order up to the first gap; with none, two seats are made on the cabin floor by the door; with no `Cabin` either, everyone climbs in and fades. Without 1 and 2, or where that camera would stand inside one of your parts or a rotor's sweep, or over the main rotor, the last shot stays on the ground watching it fly off; and so it does in any escape where the helicopter turns so far round to leave that cutting to the door would flip it from one side of the screen to the other |
-| `Cabin Light` (optional) | a lamp with its light inside: over the lift, from a second into the dust-off, it and its light turn red, the light a little brighter, red before the cut to the door | the cabin light stays as you built it |
+| `Cabin Light` (optional) | a lamp with its light directly inside it (not in an Attachment): over the lift, from a second into the dust-off, it and its light turn red, the light a little brighter, red before the cut to the door | the cabin light stays as you built it |
 | `Anti-Collision Light` | a red lamp whose PointLight is built off: every lamp of that name blinks once a second, all together (the built-in has two: the cowling's, with the light, and an unlit one under the belly); under Reduce Motion they hold steady, lit, casting no light | no blinking |
 
 - **The nose points down the model's −Z** (its front), and **the open door is on
@@ -1104,11 +1104,13 @@ saw.
 - [ ] From the approach to the lift-off the camera sways very slightly and the
       rotor wash shakes it softly near the ground; with SCREEN SHAKE off or Reduce
       Motion on it is dead still.
-- [ ] The door sitters' outer arms (yours in Seat 2, a teammate's right arm in
-      Seat 1) fade as they sit and never poke through the hull, on R15 and R6; in
-      the last shot their legs swing gently and their heads tip down and out (not
-      under Reduce Motion). Two players with the same avatar side by side: their
-      arms do not flicker where they overlap.
+- [ ] The door sitters' outer arms (Seat 1's right, Seat 2's left; you sit in
+      Seat 2, or in Seat 1 when the teammate beside you stood aft of you) fade as
+      they sit and never poke through the hull, on R15 and R6 (a layered jacket's
+      sleeve is the torso's clothing and stays: a known limit); in the last shot
+      their legs swing gently and their heads tip down and out (not under Reduce
+      Motion). Two players with the same avatar side by side: their arms do not
+      flicker where they overlap.
 - [ ] At 30 fps (or the phone emulator) both rotors read as a blur, with no
       backward strobe, and their blades cast no moving shadows on the sitters.
 - [ ] At night (F8 late in a round, or a real finale): the cabin light turns red

@@ -497,6 +497,8 @@ def emit_luau(kit, path, *, module, model_name, doc, constants="", pivot=None):
             + "\n".join(entries)
             + "\n}\n\n"
         )
+        # MaxDistance past the escape's long-lens shots (the Sighting's, and the
+        # fly-off's, out to about 560 studs), so no lettering pops in or out mid-shot.
         labels_loop = """\t\tfor key in string.gmatch(flags, "label=(%w+)") do
 \t\t\tlocal spec = LABELS[key]
 \t\t\tif spec then
@@ -506,7 +508,7 @@ def emit_luau(kit, path, *, module, model_name, doc, constants="", pivot=None):
 \t\t\t\tgui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 \t\t\t\tgui.PixelsPerStud = 40
 \t\t\t\tgui.LightInfluence = 1
-\t\t\t\tgui.MaxDistance = 160
+\t\t\t\tgui.MaxDistance = 1000
 \t\t\t\tlocal text = Instance.new("TextLabel")
 \t\t\t\ttext.Size = UDim2.fromScale(1, 1)
 \t\t\t\ttext.BackgroundTransparency = 1

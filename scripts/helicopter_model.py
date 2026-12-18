@@ -746,14 +746,15 @@ for sx in (1, -1):
     tube("Cyclic", (x, FLOOR, -6.0), (x, 5.45, -6.2), 0.12, BLACK)
     # (close-up dressing, which a lean build leaves out) the cyclic's grip, a
     # headrest, the collective at the seat's left, raised a little as at a hover,
-    # the pedals, and a headset hung over the seat's back
+    # the pedals, their lower edges on the floor, and a headset hung over the
+    # seat's back
     part("Cyclic Grip", (0.17, 0.42, 0.2), at(x, 5.62, -6.23) * ang(-6, 0, 0), BLACK, "Rubber", detail=True)
     part("Headrest", (0.95, 0.55, 0.32), at(x, 7.95, -3.83) * ang(8, 0, 0), CUSHION, "Fabric", detail=True)
     cx = x - 0.95
     tube("Collective", (cx, 4.0, -4.55), (cx, 4.62, -5.75), 0.11, BLACK, detail=True)
     part("Collective Grip", (0.2, 0.2, 0.5), at(cx, 4.68, -5.95) * ang(-27, 0, 0), BLACK, "Rubber", detail=True)
     for dx in (-0.36, 0.36):
-        part("Pedal", (0.3, 0.5, 0.08), at(x + dx, 3.95, -7.7) * ang(-22, 0, 0), GUNMETAL, "DiamondPlate", detail=True)
+        part("Pedal", (0.3, 0.5, 0.08), at(x + dx, 3.747, -7.7) * ang(-22, 0, 0), GUNMETAL, "DiamondPlate", detail=True)
     for dx in (-0.575, 0.575):
         part("Headset", (0.2, 0.42, 0.42), at(x + dx, 7.9, -3.86) * ang(8, 0, 0), BLACK, shape="Cylinder", detail=True)
     part("Headset", (1.25, 0.08, 0.14), at(x, 8.3, -3.8) * ang(8, 0, 0), BLACK, detail=True)
