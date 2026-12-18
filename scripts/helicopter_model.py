@@ -837,7 +837,8 @@ part("Cabin Light", (0.12, 0.85, 0.85), at(0, YT - 0.4, 0.2) * axis_y(), NAV_WHI
 # Close-up dressing, which a lean build leaves out: what the door shows of the
 # cabin. The bulkhead quilted in four padded panels round its kit (the lower one
 # on the door side stops short of the forward door sitter's arm, and the other
-# lower one of the arm of Seat 3's sitter beside it, which rests on the bulkhead)
+# lower one short of the arm of Seat 3's sitter beside it, which goes into the
+# bulkhead there)
 for x0, x1, y0, y1 in ((-2.45, -0.04, 4.9, 6.95), (-3.35, -0.04, 7.03, 9.15), (0.04, 0.85, 4.9, 6.95),
                        (0.04, 3.35, 7.03, 9.15)):
     box("Quilt", x0, x1, y0, y1, QUILT_Z, QUILT_Z + 0.05, PADDING, "Fabric", detail=True)

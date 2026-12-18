@@ -20,7 +20,8 @@
 	                          which points across the tail, with Tail Rotor
 	                          Blur inside
 	    Searchlight           the lens under the nose, with the SpotLight
-	                          inside it; Searchlight Housing turns with it
+	                          directly inside it; Searchlight Housing turns
+	                          with it
 	    Door                  the invisible plate outside the open door
 	    Cabin                 the invisible box the team rides in
 	    Cabin Light           the lamp over the cabin, its light directly inside

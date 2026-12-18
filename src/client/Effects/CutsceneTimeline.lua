@@ -675,6 +675,9 @@ end
      frames the team's heads with them. ]]
 local AIRFRAME: Vector3
 local inFrame: (position: Vector3, look: Vector3, fov: number, point: Vector3) -> boolean
+--[[ And the still framing a Reduce Motion dust-off holds the whole airframe
+     in (camera's), below with inFrame. ]]
+local stillFraming: (position: Vector3, points: { Vector3 }) -> (Vector3, number)
 
 --[[ Where the Spotted camera may step to round the team when the radio mast
      is in its way, in order of preference: how far out from the team, and
@@ -828,6 +831,16 @@ local function keptSpottedPoint(frame: Frame): Vector3
 	return position
 end
 
+--[[ The two ends of the built-in helicopter that stand lowest and highest
+     in the dust-off's picture, seen from behind it as it lifts, over its
+     pivot: the back of its skids, between them (HelicopterModel's Skid
+     Caps), and the top of its fin (its Fin Cap), as
+     scripts/cutscene_previz.py checks. A Reduce Motion dust-off frames the
+     whole airframe by them (camera's stillFraming). A helicopter of your
+     own is framed by them too, as if it were the built-in's size. ]]
+local SKIDS = Vector3.new(0, 0, 6.425)
+local FIN = Vector3.new(0, 13.76, 25.75)
+
 --[[ The camera for time t: where it stands, what it looks at, its field of
      view, whether it TRACKS (its look target moves and is worth smoothing:
      placeCamera chases it with LookSmoothing), and whether it MOVES (where
@@ -837,7 +850,8 @@ end
      Under Reduce Motion every shot is a fixed framing: the helicopter still
      flies through it, but nothing about the camera moves (the Away shot's
      rides with the helicopter, held still on it, without its float), and
-     each keeps the lens it was sized for (Fov for most), where with it off
+     each keeps the lens it was sized for (Fov for most, and the dust-off's
+     one wide enough to hold all of it: stillFraming), where with it off
      Inbound, Spotted, Touchdown and the dust-off each have their own
      (InboundFov, SpottedFovEnd, TouchdownFov, DustOffFov to FovFar). ]]
 function CutsceneTimeline.camera(
@@ -979,40 +993,38 @@ function CutsceneTimeline.camera(
 
 	-- DustOff (and with no ride beside the door, Away, the Fade and after):
 	-- back from the way it leaves (dustOffPoint).
-	local position, stepped = dustOffPoint(frame)
-	if reduced and rideEye and rideLook and SHOT.Away then
-		--[[ Riding beside the door from Away's start, this shot holds only
-		     the lift: from where it sits to where it hangs at the cut (the
-		     middle of the airframe about seven studs over its pivot), halfway
-		     round between the two as seen from where it stands (the two
-		     directions' bisector), the lens opened 12 degrees so the whole
-		     airframe stays in the frame from the ground to the dip. Framed for
-		     where it goes, below, it would rise off the top of the frame for
-		     the last second before the dip. ]]
-		local toParked = parkedPoint(frame) + UP * 7 - position
-		local toLifted = liftPoint(frame) + UP * 7 - position
-		local aim = (toParked.Unit + toLifted.Unit).Unit
-		return position,
-			position + aim * ((toParked.Magnitude + toLifted.Magnitude) / 2),
-			fov + 12,
-			false,
-			false
-	end
+	local position = dustOffPoint(frame)
 	if reduced then
-		--[[ Where it goes. From a camera stepped round to a side of the way
-		     out, which would hold only the end of the run, halfway round from
-		     the middle of the lift to that as seen from where it stands (the
-		     two directions' bisector): the lift and the start of the run both
-		     play in the frame, however far round it stepped. Halfway between
-		     the two points instead leaned the look past the lift from a
-		     camera stepped nearly beside the way out, and lost it. ]]
-		local goal = frame.lz + frame.outbound * 120 + UP * 60
-		if stepped then
-			local toLift = frame.lz + UP * 20 - position
-			local toGoal = goal - position
-			goal = position + (toLift.Unit + toGoal.Unit).Unit * ((toLift.Magnitude + toGoal.Magnitude) / 2)
+		--[[ One still framing that holds the whole airframe (stillFraming):
+		     the back of its skids where it sits, and the top of its fin at
+		     five moments from halfway up the lift to where it hangs nosing
+		     over off the top of it, half ReduceMotionCut before Away's
+		     start, where the dip into the ride begins (SKIDS and FIN: from
+		     back here the lowest and the highest of it on screen; turning
+		     round on the way up, its fin can stand highest before the top).
+		     Riding beside the door from Away's start, that is all this shot
+		     holds. Held to the end, with no ride beside the door, it holds
+		     the run out as well, to where the helicopter is as the fade is
+		     half over, however far round the camera stepped: the run is
+		     straight, so on screen it runs straight between the two. Framed
+		     on the middle of the lift, or on where it goes, the fin, the
+		     part of it nearest the camera, rose out over the top bar in
+		     every lift, for up to a second and a half (two and a half held
+		     to the end). ]]
+		local cut = if SHOT.Away then SHOT.Away.from else SHOT.DustOff.to
+		local dip = cut - CUT.ReduceMotionCut / 2
+		local halfway = SHOT.DustOff.from + CUT.LiftSeconds / 2
+		local points = { CutsceneTimeline.helicopter(SHOT.DustOff.from, frame):PointToWorldSpace(SKIDS) }
+		for k = 0, 4 do
+			local at = halfway + (dip - halfway) * k / 4
+			table.insert(points, CutsceneTimeline.helicopter(at, frame):PointToWorldSpace(FIN))
 		end
-		return position, goal, fov, false, false
+		if not (rideEye and rideLook and SHOT.Away) then
+			local fading = (SHOT.Fade.from + SHOT.Fade.to) / 2
+			table.insert(points, CutsceneTimeline.helicopter(fading, frame):PointToWorldSpace(AIRFRAME))
+		end
+		local look, lens = stillFraming(position, points)
+		return position, look, lens, false, false
 	end
 	--[[ Opening on DustOffFov, whoever sits in the door readable as it lifts,
 	     and closing to FovFar as it leaves: all the way only for a shot held
@@ -1123,6 +1135,43 @@ function inFrame(position: Vector3, look: Vector3, fov: number, point: Vector3):
 	local spread = math.tan(math.rad(fov) / 2)
 	return math.abs(offset:Dot(right) / depth / spread / ASPECT) <= FRAME_MARGIN
 		and math.abs(offset:Dot(up) / depth / spread) <= (1 - 2 * CUT.Letterbox) * FRAME_MARGIN
+end
+
+--[[ A still framing from `position` that holds every one of `points`
+     (camera's Reduce Motion dust-off): looking at the middle of their
+     spread, in heading and in height as seen from there, through the
+     narrowest lens that keeps each of them FRAME_MARGIN of the way out from
+     the middle of the picture at most, between the bars and inside its
+     sides, and never a narrower one than Fov. Returns the point it looks at
+     (as far out as the points are on average, for the focus) and the lens. ]]
+function stillFraming(position: Vector3, points: { Vector3 }): (Vector3, number)
+	local first = flat(points[1] - position)
+	local side = first:Cross(UP)
+	local lowYaw, highYaw, lowPitch, highPitch, reach = math.huge, -math.huge, math.huge, -math.huge, 0
+	for _, point in points do
+		local offset = point - position
+		local level = flat(offset)
+		local yaw = math.atan2(level:Dot(side), level:Dot(first))
+		local pitch = math.atan2(offset.Y, Vector3.new(offset.X, 0, offset.Z).Magnitude)
+		lowYaw, highYaw = math.min(lowYaw, yaw), math.max(highYaw, yaw)
+		lowPitch, highPitch = math.min(lowPitch, pitch), math.max(highPitch, pitch)
+		reach += offset.Magnitude / #points
+	end
+	local yaw, pitch = (lowYaw + highYaw) / 2, (lowPitch + highPitch) / 2
+	local forward = (first * math.cos(yaw) + side * math.sin(yaw)) * math.cos(pitch) + UP * math.sin(pitch)
+	local right = forward:Cross(UP).Unit
+	local up = right:Cross(forward)
+	local spread = 0
+	for _, point in points do
+		local offset = point - position
+		local depth = math.max(offset:Dot(forward), 0.5)
+		spread = math.max(
+			spread,
+			math.abs(offset:Dot(up)) / depth / (1 - 2 * CUT.Letterbox),
+			math.abs(offset:Dot(right)) / depth / ASPECT
+		)
+	end
+	return position + forward * reach, math.max(CUT.Fov, 2 * math.deg(math.atan(spread / FRAME_MARGIN)))
 end
 
 --[[ Which way the helicopter (at `cf`) faces on screen from a camera at

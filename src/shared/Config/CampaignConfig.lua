@@ -525,8 +525,12 @@ CampaignConfig.Cutscene = table.freeze({
 	SweepHold = 2.0, -- seconds into Spotted the searchlight stops hunting and holds on the team
 	--[[ A lens for each of four shots, as vertical fields of view in
 	     degrees, with Reduce Motion off (with it on, each still framing
-	     keeps the lens it was sized on: Fov, below, but for the lift before
-	     the ride, 12 degrees wider). Inbound is long, so the helicopter
+	     keeps the lens it was sized on: Fov, below, but the dust-off's,
+	     which opens as wide as it takes to hold the whole airframe between
+	     the bars from where it sits to the dip into the ride, and the run
+	     out too with no ride beside the door: about 66 to 91 degrees, as
+	     CutsceneTimeline's stillFraming sizes it and
+	     scripts/cutscene_previz.py checks it). Inbound is long, so the helicopter
 	     comes in big and fills the frame as it flares; Spotted creeps in
 	     from Fov to SpottedFovEnd as the light finds the team; Touchdown is
 	     a little long; the dust-off opens on DustOffFov, whoever sits in the
@@ -541,11 +545,12 @@ CampaignConfig.Cutscene = table.freeze({
 	     for what it films, and the whole airframe (its rotors' blades
 	     aside) between the bars through Touchdown and the dust-off, as
 	     placeCamera aims and shakes the camera, on open ground with the
-	     team every 15 degrees round and the way out previewFrame picks. At
-	     48 degrees, looking 6 studs up, the dust-off keeps it in on every
-	     way out the previz sweeps too (walls forcing it toward the door,
-	     turning round, the camera stepped round the mast), where 42 lost
-	     the tail over the top bar for up to a second. ]]
+	     team every 15 degrees round and the way out previewFrame picks,
+	     and with --wide on every way out its sweep flies (walls forcing it
+	     toward the door, turning round, the camera stepped round the
+	     mast). At 48 degrees, looking 6 studs up, the dust-off keeps it in
+	     on all of them, where 42 lost the tail over the top bar for up to
+	     a second on those ways out. ]]
 	InboundFov = 44,
 	SpottedFovEnd = 54,
 	TouchdownFov = 54,
@@ -559,8 +564,8 @@ CampaignConfig.Cutscene = table.freeze({
 	TailDegreesPerSecond = 2880,
 	BlurTransparency = 0.8,
 	BladeFade = 0.55, -- how see-through spinning blades go over their rotor's blur disc (no disc: kept as built)
-	FoldSeconds = 0.1, -- how long a door sitter's outer arm (R15) takes to fold in as it sits (built-in helicopter only)
-	FoldDegrees = 75, -- and how far it turns in at the shoulder, across its front, so its forearm lies on its thigh
+	FoldSeconds = 0.1, -- a door sitter's outer arm (the built-in helicopter or a FL_BuiltInFit copy): how long it takes to fold in (R15), and to hide through its hop back and come back
+	FoldDegrees = 75, -- how far an R15 one turns in at the shoulder, so its hand comes to rest on its thigh
 	FoldDownR6 = 90, -- an R6 one, which the sit raises this far, out level, is lowered back as the sit comes in, to hang
 	CabinRed = Color3.fromRGB(255, 52, 40), -- the optional Cabin Light's colour over the lift, red for night flying
 	CabinRedFrom = 1.0, -- seconds after DustOff's start that the cabin light starts to turn red
@@ -574,7 +579,7 @@ CampaignConfig.Cutscene = table.freeze({
 	WashFrom = 16, -- the height in studs below which the wash thickens as it comes down
 	WashGone = 45, -- no wash with the skids higher than this, in studs
 	LineFade = 0.25, -- seconds a pilot's line takes to fade out
-	SwingDegrees = 7, -- how far the door sitters' legs swing in the last shot (built-in helicopter only, never under Reduce Motion)
+	SwingDegrees = 7, -- how far the door sitters' legs swing in the last shot (the built-in helicopter or a FL_BuiltInFit copy, never under Reduce Motion)
 	SwingHz = 0.6, -- how often they swing, in swings a second
 	LookDown = 15, -- degrees the door sitters' heads tip down in the last shot
 	LookOut = 10, -- and turn outboard

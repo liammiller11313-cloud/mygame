@@ -216,11 +216,13 @@ rig (R15 or R6), whatever animation pack the player wears, because the seats are
 fitted to it; their run and walk are their own. In the built-in helicopter each
 door sitter's outer arm (Seat 1's right, Seat 2's left), which would reach
 through the hull beside the door, folds in as they sit: an R15 arm turns in at
-the shoulder until its forearm lies across the thigh, and an R6 arm, which its sit
-holds out level, is lowered to hang at its side behind the door's post. In the
-last shot, riding beside the door, their legs swing over the side and their heads
-tip down and out. A helicopter of your own leaves the arms as the sit holds them,
-and its sitters sit still, unless it is a copy of the built-in that still carries
+the shoulder, its upper arm into the body, until its hand rests on the thigh, and
+an R6 arm, which its sit holds out level, is lowered to hang at its side behind
+the door's post. That arm is hidden for the moment their hop back onto the seat
+carries it in past the post, and comes back once they have landed. In the last
+shot, riding beside the door, their legs swing over the side and their heads tip
+down and out. A helicopter of your own leaves the arms as the sit holds them, and
+its sitters sit still, unless it is a copy of the built-in that still carries
 `FL_BuiltInFit` (see the helicopter, section 2).
 
 From the approach until the ride out the camera sways very slightly, as if
@@ -230,9 +232,7 @@ down, settles to a light idle within a second of touchdown so the runs read, and
 surges at lift-off; its colour follows the ground (grey off paving, brown off
 grass and earth, pale off sand, white off snow, ice and water). Phones get no
 dust, and build the built-in helicopter without its close-up detail. The rotor
-plays through the master volume (and at the master bus's trim on a screen whose
-escape starts before the menu has built it). Each pilot line fades out when its
-moment ends.
+plays through the master volume. Each pilot line fades out when its moment ends.
 
 Each screen opens from its own black, so one that starts late fades up on the shot
 under way instead of cutting straight into it, and the black bars are whole from
@@ -241,9 +241,11 @@ lens widens and the bars thicken, so the picture between them is the same 16:9
 one; wider screens keep the lens and see a little more at the sides.
 
 With Reduce Motion on, the camera holds still through each shot on one fixed lens
-(the helicopter still flies through it; the ride out holds still on the
-helicopter, with no float), each cut is a short dip to black, the anti-collision
-lamps hold steady instead of blinking, and the door sitters sit still.
+(the helicopter still flies through it, the dust-off's lens wide enough to keep
+all of it in the picture from the ground to the dip into the ride, or as it flies
+off; the ride out holds still on the helicopter, with no float), each cut is a
+short dip to black, the anti-collision lamps hold steady instead of blinking, and
+the door sitters sit still.
 
 ### After
 
@@ -701,7 +703,9 @@ ReplicatedStorage
   flies the helicopter at the wrong height. Leave it with no PrimaryPart rather
   than the wrong one: setting one moves the pivot.
 - **Size.** A longest side of 20 to 90 studs is used as it is; outside that it is
-  scaled to 46 studs.
+  scaled to 46 studs. The escape's lenses are fitted to the built-in's
+  size: one much longer than about 50 studs can lose its top over the black bars
+  in Touchdown and the lift.
 - Nothing in it collides, can be shot or touched, and no script in it runs.
   Navigation and cockpit lights stay as you built them; a `Cabin Light` turns red
   over the lift.
@@ -1123,17 +1127,25 @@ saw.
 - [ ] Touchdown and the dust-off keep the whole helicopter in the picture: only the
       blades cross the black bars. The dust-off opens with the helicopter low in
       the frame and the door sitters readable, and it rises into the room above
-      it, the tail and the rotor head staying under the top bar.
+      it, the tail and the rotor head staying under the top bar. With Reduce
+      Motion on too: there the dust-off is one wide still shot that holds all of
+      it from the ground to the dip into the ride (with no ride, as it flies off).
 - [ ] The door sitters' outer arms (Seat 1's right, Seat 2's left; you sit in
       Seat 2, or in Seat 1 when the teammate beside you stood aft of you) fold in
-      smoothly as they land on the sill. On R15 the arm crosses the front of the
-      body and the forearm rests on the thigh; on R6 it is lowered to hang at the
-      side behind the door's post, without rising first. On neither does any of it
-      poke out through the hull, and a watch, glove or layered sleeve stays with
-      the arm; with Reduce Motion on they fold just the same. In the last shot
-      their legs swing gently and their heads tip down and out (not under Reduce
-      Motion). Two players with the same avatar side by side: their arms do not
-      flicker where they overlap.
+      smoothly as they land on the sill. On R15 the arm turns in at the shoulder
+      and the hand rests on the thigh in front of the belly (on a block avatar
+      most of the forearm and half the upper arm are inside the body: judge that
+      it reads, and that the chest does not flicker where the arm lies in it); on
+      R6 it is lowered to hang at the side behind the door's post, without rising
+      first. As the hop back carries them in past the door's post, that arm fades
+      out, and back in once they have landed (about a third of a second in all),
+      so none of it slides through the post, and at rest none of it pokes out
+      through the hull. A watch or glove goes and comes back with the arm, and a
+      layered sleeve follows the folded arm (through that moment of the hop it
+      stays, without the arm: known); with Reduce Motion on they fold just the
+      same. In the last shot their legs swing gently and their heads tip down and
+      out (not under Reduce Motion). Two players with the same avatar side by
+      side: their arms do not flicker where they overlap.
 - [ ] In the last shot, about a second before the fade, the nose comes back up a
       little as the helicopter reaches its speed: the cabin and the sitters tip
       back a touch, the horizon stays level, and the sitters' feet stay clear of
