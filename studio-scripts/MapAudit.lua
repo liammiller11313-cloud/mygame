@@ -1932,12 +1932,28 @@ local function auditMap(root: Model)
 		else
 			local count = 0
 			for _, child in folder:GetChildren() do
-				if child:IsA("Model") or child:IsA("BasePart") then
+				if child:IsA("BasePart") then
 					count += 1
+				elseif child:IsA("Model") then
+					-- MapItemService skips a Model with no part in it: it is never a
+					-- spawn point and never the item's look.
+					if child:FindFirstChildWhichIsA("BasePart", true) then
+						count += 1
+					else
+						local thing = string.lower(family.modelName)
+						todo(
+							string.format(
+								"%s/%s has no parts; the game skips it (delete it, or put the %s parts in it)",
+								folder.Name,
+								child.Name,
+								if string.sub(thing, -1) == "s" then thing .. "'" else thing .. "'s"
+							)
+						)
+					end
 				end
 			end
 			if count == 0 then
-				todo(string.format("%q folder is empty", family.folderName))
+				todo(string.format("%q folder has no item with parts in it", family.folderName))
 			else
 				ok(string.format("%-18s %d", family.folderName, count))
 			end
