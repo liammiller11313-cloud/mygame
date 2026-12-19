@@ -309,7 +309,11 @@ export type FuseSet = {
 	object: string,
 	count: number,
 	prompt: string,
-	face: string,
+	--[[ The face of each box's PrimaryPart the number is printed on, or a list
+	     of faces to print it on every one of them (one SurfaceGui each). A
+	     list is for a box whose two broad panels look alike: whichever one
+	     faces the room shows the number, and the other is against the wall. ]]
+	face: string | { string },
 	pixelsPerStud: number,
 	textSize: number,
 	--[[ A part inside the box whose colour says whether it is live — matched
@@ -881,7 +885,14 @@ local DEFINITIONS: { PuzzleDefinition } = {
 			object = "Fuse Box",
 			count = 4,
 			prompt = "FUSE BOX",
-			face = "Front",
+			--[[ Left and Right, the mesh's two broad panels. Each box is one mesh
+			     (the boxes' PrimaryPart) hung with one of them to the room and the
+			     other against the wall; its Front is a 1.8-stud edge against the
+			     corner wall, which is where the number used to go and nobody could
+			     see it. Both, so a box hung the other way round still shows its
+			     number with nothing rotated in the map. The copy against the wall
+			     is never seen: a SurfaceGui draws only on its own side. ]]
+			face = table.freeze({ "Left", "Right" }),
 			pixelsPerStud = 60,
 			textSize = 40,
 			indicator = "Light",

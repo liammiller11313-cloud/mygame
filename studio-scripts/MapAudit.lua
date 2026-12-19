@@ -157,22 +157,96 @@ local function findFolder(root: Instance?, wanted: string): Instance?
 	return nil
 end
 
--- PuzzleService.findNamed: the puzzle folder's children first, then anything
--- anywhere in the map.
-local function findNamed(scope: Instance?, root: Instance, wanted: string): Instance?
+-- PuzzleService.insideFamily: the member of `family` (the objective's props,
+-- PuzzleService.propFamily) that `instance` sits inside below `root`, if any.
+-- A family name the instance answers to itself is skipped, and only a Model or
+-- a Part ancestor counts: a Folder named like a prop is filing, never a prop.
+local function insideFamily(instance: Instance, root: Instance?, family: { string }?): Instance?
+	if not family then
+		return nil
+	end
+	local ancestor = instance.Parent
+	while ancestor and ancestor ~= root do
+		if ancestor:IsA("Model") or ancestor:IsA("BasePart") then
+			for _, name in family do
+				if matches(ancestor.Name, name) and not matches(instance.Name, name) then
+					return ancestor
+				end
+			end
+		end
+		ancestor = ancestor.Parent
+	end
+	return nil
+end
+
+-- PuzzleService.findNamed, rule for rule. Every match is weighed: never a part
+-- inside ANOTHER of the objective's props (`family`); the puzzle folder's own
+-- children first; a Model inside another prop only when nothing else answers;
+-- then a Model over a Part over anything else, then the first in the tree. So
+-- two copies of the same class are decided by tree order, as they always were.
+-- Returns the pick and every match, each with the prop it sits inside
+-- (`owner`), so a line can say what was passed over and why.
+local function weighNamed(
+	scope: Instance?,
+	root: Instance,
+	wanted: string,
+	family: { string }?
+): (any, { any })
+	local all, seen, verdicts = {}, {}, {}
+	local function consider(instance: Instance, tier: number)
+		local name = instance.Name
+		if verdicts[name] == nil then
+			verdicts[name] = matches(name, wanted)
+		end
+		if seen[instance] or not verdicts[name] then
+			return
+		end
+		seen[instance] = true
+		local owner = insideFamily(instance, root, family)
+		-- A prop lookup takes only what can be a prop, as the game does: never a
+		-- Folder, a GUI or a value that happens to have the name.
+		local unusable = family ~= nil and not (instance:IsA("Model") or instance:IsA("BasePart"))
+		table.insert(all, {
+			instance = instance,
+			tier = tier,
+			nested = if owner then 1 else 0,
+			class = if instance:IsA("Model") then 0 elseif instance:IsA("BasePart") then 1 else 2,
+			order = #all + 1,
+			owner = owner,
+			unusable = unusable,
+			-- a part (or anything but a Model) inside another prop, or something
+			-- that can't be a prop at all: never taken
+			barred = unusable or (owner ~= nil and not instance:IsA("Model")),
+		})
+	end
 	if scope then
 		for _, child in scope:GetChildren() do
-			if matches(child.Name, wanted) then
-				return child
-			end
+			consider(child, 0)
 		end
 	end
 	for _, descendant in root:GetDescendants() do
-		if matches(descendant.Name, wanted) then
-			return descendant
+		consider(descendant, 1)
+	end
+	local function beats(a: any, b: any): boolean
+		for _, key in { "tier", "nested", "class" } do
+			if a[key] ~= b[key] then
+				return a[key] < b[key]
+			end
+		end
+		return a.order < b.order
+	end
+	local best = nil
+	for _, entry in all do
+		if not entry.barred and (best == nil or beats(entry, best)) then
+			best = entry
 		end
 	end
-	return nil
+	return best, all
+end
+
+local function findNamed(scope: Instance?, root: Instance, wanted: string, family: { string }?): Instance?
+	local best = weighNamed(scope, root, wanted, family)
+	return best and best.instance
 end
 
 -- PuzzleService.findWithin: inside one assembly and nowhere else.
@@ -339,10 +413,92 @@ local function auditPuzzle(root: Model, id: string)
 		)
 	)
 
+	-- PuzzleService.propFamily: every name the objective takes as a prop (clues,
+	-- generators, fuse boxes, beacons). A part inside one of these is a piece of
+	-- it and never taken for another; the keypad, room and loot are not in it.
+	local family = {}
+	for _, clue in definition.clues or {} do
+		table.insert(family, clue.object)
+	end
+	for _, numbered in
+		{
+			{ definition.generators, PuzzleConfig.generatorName },
+			{ definition.fuses, PuzzleConfig.fuseName },
+			{ definition.beacons, PuzzleConfig.beaconName },
+		}
+	do
+		local set, nameOf = numbered[1], numbered[2]
+		if set then
+			for order = 1, set.count do
+				table.insert(family, nameOf(set, order))
+			end
+		end
+	end
+
+	-- What else answers to the name, and why the game passed it over. A second
+	-- copy that loses to the one taken is listed first, since that is the one
+	-- worth a look; then a part of another prop. A piece of the one taken (a
+	-- part inside it with its name) is the same prop and is not listed.
+	local function passedOver(best: any, all: { any }, wanted: string)
+		local copies, pieces = {}, {}
+		for _, entry in all do
+			local instance = entry.instance
+			if entry == best or (best and instance:IsDescendantOf(best.instance)) then
+				continue
+			end
+			if entry.unusable then
+				table.insert(
+					pieces,
+					string.format(
+						"%s (a %s, which can't be a prop)",
+						instance:GetFullName(),
+						instance.ClassName
+					)
+				)
+				continue
+			end
+			if entry.barred then
+				table.insert(
+					pieces,
+					string.format("%s (a part of %q, another prop)", instance:GetFullName(), entry.owner.Name)
+				)
+				continue
+			end
+			local why = "later in the map"
+			if entry.owner then
+				why = string.format("inside %q, another prop", entry.owner.Name)
+			elseif best and entry.tier > best.tier then
+				why = if folder and instance:IsDescendantOf(folder)
+					then "deeper in the puzzle folder, not directly in it"
+					else "outside the puzzle folder"
+			elseif best and entry.class > best.class then
+				why = string.format("a %s", instance.ClassName)
+			end
+			table.insert(copies, string.format("%s (a second copy, %s)", instance:GetFullName(), why))
+		end
+		local reasons = table.move(pieces, 1, #pieces, #copies + 1, copies)
+		if #reasons == 0 then
+			return
+		end
+		local shown = table.concat(reasons, "; ", 1, math.min(#reasons, 3))
+		info(
+			string.format(
+				"  %d other(s) named %q passed over: %s%s",
+				#reasons,
+				wanted,
+				shown,
+				if #reasons > 3 then string.format("; and %d more", #reasons - 3) else ""
+			)
+		)
+	end
+
 	-- `asProp`: the game takes this one only as a Model or a Part (PuzzleService's
 	-- asModel), and calls anything else, such as a Folder of parts, missing.
-	local function need(wanted: string, label: string, asProp: boolean?): Instance?
-		local found = findNamed(folder, root, wanted)
+	-- `props`: `family`, for a clue, generator, fuse box or beacon, which the game
+	-- never takes as a part of another of those (PuzzleService.findNamed).
+	local function need(wanted: string, label: string, asProp: boolean?, props: { string }?): Instance?
+		local best, all = weighNamed(folder, root, wanted, props)
+		local found = best and best.instance
 		if found and asProp and not (found:IsA("Model") or found:IsA("BasePart")) then
 			todo(
 				string.format(
@@ -354,13 +510,38 @@ local function auditPuzzle(root: Model, id: string)
 					wanted
 				)
 			)
+			passedOver(best, all, wanted)
 			return nil
 		end
 		if found then
 			ok(string.format("%s %q -> %s", label, wanted, found:GetFullName()))
+			if best.owner then
+				info(
+					string.format(
+						"  it sits inside %q, another prop; the game takes it only because nothing else is called %q",
+						best.owner.Name,
+						wanted
+					)
+				)
+			end
+		elseif #all > 0 then
+			todo(
+				string.format(
+					"%s %q not found anywhere in %s: the %d thing(s) with that name are parts of other props "
+						.. "(below), and the game never takes a part of one prop for another. Move it out of that "
+						.. "prop, or group it into a Model of its own named %q, or add the real %q",
+					label,
+					wanted,
+					id,
+					#all,
+					wanted,
+					wanted
+				)
+			)
 		else
 			todo(string.format("%s %q not found anywhere in %s", label, wanted, id))
 		end
+		passedOver(best, all, wanted)
 		return found
 	end
 
@@ -433,11 +614,11 @@ local function auditPuzzle(root: Model, id: string)
 		end
 	elseif kind == PuzzleConfig.Kind.Generators then
 		for order = 1, definition.generators.count do
-			need(PuzzleConfig.generatorName(definition.generators, order), "generator", true)
+			need(PuzzleConfig.generatorName(definition.generators, order), "generator", true, family)
 		end
 	elseif kind == PuzzleConfig.Kind.Fuses then
 		for order = 1, definition.fuses.count do
-			local box = need(PuzzleConfig.fuseName(definition.fuses, order), "fuse box", true)
+			local box = need(PuzzleConfig.fuseName(definition.fuses, order), "fuse box", true, family)
 			surfaceCheck(box, "painted number", false)
 			if box and partNamedIn(box, definition.fuses.indicator) == 0 then
 				info(
@@ -451,7 +632,7 @@ local function auditPuzzle(root: Model, id: string)
 		end
 	elseif kind == PuzzleConfig.Kind.Beacons then
 		for order = 1, definition.beacons.count do
-			local beacon = need(PuzzleConfig.beaconName(definition.beacons, order), "beacon", true)
+			local beacon = need(PuzzleConfig.beaconName(definition.beacons, order), "beacon", true, family)
 			surfaceCheck(beacon, "column of light", false)
 			if beacon and partNamedIn(beacon, definition.beacons.light) == 0 then
 				info(
@@ -467,7 +648,7 @@ local function auditPuzzle(root: Model, id: string)
 
 	if definition.clues then
 		for _, clue in definition.clues do
-			local found = need(clue.object, string.format("clue %d", clue.order), true)
+			local found = need(clue.object, string.format("clue %d", clue.order), true, family)
 			surfaceCheck(found, "document text", true)
 		end
 	end

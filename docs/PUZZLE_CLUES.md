@@ -34,6 +34,49 @@ Naming is forgiving: case, spaces, punctuation and a trailing plural are all
 folded away, so `IDCard`, `id card` and `ID Cards` are the same object. You do
 not tag anything; the game tags them itself when a round starts.
 
+### When two things have the same name
+
+This applies on every map with a side objective, not just Clinton. When more
+than one thing in the map answers to a prop's name, the game takes the real
+prop by these rules, in this order:
+
+1. **Never a part of another of the objective's props.** The props are the
+   clues, generators, fuse boxes and beacons, and only a Model or a Part can
+   be one. A part named `Fuse Box 2` inside the model `Fuse Box 1` is part of
+   box 1, so it is never taken for box 2. A whole *model* inside another prop
+   (say a `Note` model grouped into the `Clipboard`) is still taken, but only
+   if nothing else has the name. A Folder (or a GUI, or a value) is never a
+   prop and is never taken for one, whatever it is called: clues kept in a
+   folder named `Notes` are found as normal, even when that folder sits right
+   in the `Puzzle` folder. The
+   keypad, the loot room and the loot are not props in this sense either:
+   things inside them, such as the vault door, the real `Fuse Box 2` in the
+   Backrooms loot room, or the loot weapon, are found as normal.
+2. **The `Puzzle` folder's own children first.**
+3. **A Model before a lone Part**, and a Part before anything else, such as a
+   Folder (which the game cannot use).
+4. **Then the first one the search reaches**, which is how the game always
+   chose. Two copies of the same kind (two Models, say) are still decided that
+   way, so a spare copy somewhere else in the map never takes over from the
+   one earlier rounds used. That order is not always the Explorer's, so if
+   MapAudit lists a `second copy`, rename or remove the one you do not want
+   rather than count on it.
+
+The first rule is there because of the Backrooms. All four fuse boxes are
+copies of one mesh, and that mesh is called `Fuse Box 2` inside every box. The
+game used to take the mesh inside `Fuse Box 1` as box 2. Box 1 then showed a
+2, and the real Fuse Box 2 showed no number at all. A lone Part is still
+wrapped in a Model of its own, as before, but never a part out of another
+prop's model.
+
+`studio-scripts/MapAudit.lua` prints the thing the game takes. When other things
+share the name, it also prints a `passed over` line listing them, with the
+reason for each one. A `second copy` in that list is worth a look: make sure the
+game took the right one. If only parts of other props carry a name, MapAudit
+reports the prop as not found and says why. If that part really is the prop,
+move it out of the other prop, or group it into a Model of its own with the
+prop's name; renaming it does not help. Otherwise add the real prop.
+
 ---
 
 ## The four clues, in order
@@ -72,14 +115,34 @@ room, the counter and the sequence would be decoration.
 
 | Prop | Has a TextLabel already? | What happens |
 |---|---|---|
-| `Note` | yes — `Post Note > SurfaceGui > TextLabel` | **your label is used**, only `.Text` is written |
-| `House Number` | yes — `SurfaceGui > SIGN` | **your label is used**, only `.Text` is written |
+| `Note` | yes — `Post Note > SurfaceGui > TextLabel` | **your label is used**: the page goes in `.Text` and is shrunk to fit |
+| `House Number` | yes — `SurfaceGui > SIGN` | **your label is used**: the page goes in `.Text` and is shrunk to fit |
 | `Clipboard` | no | a SurfaceGui is made on the **Top** face |
 | `ID Card` | no | a SurfaceGui is made on the **Front** face |
 
 A label you built always wins — it is positioned against geometry the code has
 never seen, and covering it would throw away the only work that knew where the
 text should sit.
+
+**The text shrinks to fit your label.** A label is usually sized for the few
+words typed into it, and a round writes a whole page, often ten lines or more.
+Without help the rest ran off the bottom: the note showed its first few lines,
+and the Backrooms' television cut off the line that holds the box number. So
+the game turns on `TextWrapped` and `TextScaled` on your label and adds one
+`UITextSizeConstraint` called `FL_ClueFit`. The text gets **no bigger than your
+label's own `TextSize`**, so a short page keeps the size you chose. It gets no
+smaller than a quarter of that size, and that floor is never above 6. A label
+that showed two lines holds about eight at the floor, so the lines with the
+digits in always fit. On a very small label the last line or two of a long
+page (usually the signature) can still be cut off.
+
+The constraint is added once and reused every round, never doubled. If your
+label already has `TextScaled` on, only wrapping is turned on. If it has a
+`UITextSizeConstraint` of your own, the game uses yours instead of adding
+`FL_ClueFit`, and turns `TextScaled` on so that it applies. The labels the game
+makes itself (`FL_Clue`, on the Clipboard and the ID Card) keep the fixed text
+size in `PuzzleConfig.lua`. The close-up reader always shows the whole page, at
+any size.
 
 For the two that need one made: set the model's `PrimaryPart` to the flat part
 you want the text printed on. If the face comes out wrong, change `face = "Top"`
@@ -268,6 +331,26 @@ The code is checked on the server. The client's keypad has never seen the
 answer.
 
 ---
+
+## The Backrooms fuse boxes' numbers
+
+The Backrooms has no vault, but its fuse boxes use the same text rules. Each of
+`Fuse Box 1` to `Fuse Box 4` gets its number printed on the box's `PrimaryPart`,
+on the faces set by `face` in the Backrooms `fuses` table in
+`src/shared/Config/PuzzleConfig.lua`. That is **`Left` and `Right`**, the
+supplied mesh's two broad panels. Whichever of them faces the room shows the
+number, so a box hung the other way round needs no rotating, and the copy
+pressed against the wall is never seen (a SurfaceGui only draws on its own
+side). `Front` is a 1.8-stud edge against the wall, where the number used to go
+and nobody could see it.
+
+- Set each box's `PrimaryPart` to its mesh. That includes the real `Fuse Box 2`
+  in `Backrooms Lootroom`, which was never checked before, because the game used
+  to take box 1's mesh for it. MapAudit flags it if its PrimaryPart is missing.
+- `face` takes one face (`face = "Left"`) or a list of them
+  (`face = { "Left", "Right" }`), and the number is printed once on each. A box
+  only needs turning in the map if it hangs edge-on, with neither broad panel
+  facing the room.
 
 ## Turning it off
 

@@ -404,21 +404,160 @@ end
 	Descendants rather than children on the fallback, because a designer's own
 	organisation is theirs — the prop might be three folders deep and it is still
 	the prop.
+
+	── WHEN MORE THAN ONE THING ANSWERS TO THE NAME ────────────────────────────
+	The first match the tree reached used to win, and on the Backrooms that was
+	the wrong one. Its four fuse boxes are one mesh, imported once and copied,
+	and the mesh is called "Fuse Box 2" inside every box — so the first "Fuse
+	Box 2" in the tree was the mesh inside the model "Fuse Box 1". Box 1 was
+	printed with a 2, and the real Fuse Box 2 in the loot room got nothing.
+
+	So every match is weighed and the real prop wins:
+
+	  · Never a PART inside another of the objective's props (`family`: the
+	    clues, generators, fuse boxes and beacons this round looks for — see
+	    propFamily). A "Fuse Box 2" mesh inside the model "Fuse Box 1" is a
+	    piece of box 1. A part inside a model of its OWN name is still in the
+	    running: it is a piece of the right prop, and the rules below pick the
+	    prop over it. Only a Model or a Part can be that other prop, because
+	    asModel takes nothing else: a Folder called "Notes" is somebody's
+	    filing, and the clues kept in it are still the clues. Nor is such a
+	    Folder (or a GUI, or a value) ever taken FOR a prop: bestNamed skips
+	    whatever asModel would refuse, so "Notes" in the puzzle folder never
+	    stands in for the Note.
+	  · The puzzle folder's own children first, as ever. Putting a prop there
+	    is the plainest thing a designer can say about it.
+	  · A MODEL inside another prop only when nothing else answers to the
+	    name. A note somebody grouped into the clipboard is still the note, and
+	    turning a working round off over how a designer grouped two props
+	    would be a worse bug than the one this fixes.
+	  · Then a Model over a lone Part, and a Part over anything else (which
+	    asModel refuses). A prop is an assembly, and a part carrying the
+	    prop's name is usually one of its pieces.
+	  · Then the first in the tree, which is all the old rule ever looked at:
+	    two copies of the same class are decided exactly as they always were,
+	    so a spare copy somewhere else in the map never takes over from the
+	    one every earlier round used.
+
+	The room a gate seals and the loot in it are never in `family`: the real
+	Fuse Box 2 stands inside the Backrooms loot room's model and every loot
+	weapon inside its room's, and a thing inside a CONTAINER is still itself.
+	studio-scripts/MapAudit.lua copies these rules, so the audit and the round
+	name the same prop.
 ]]
-local function findNamed(scope: Instance?, root: Instance, wanted: string): Instance?
-	if scope then
-		for _, child in scope:GetChildren() do
-			if MapConfig.folderMatches(child.Name, wanted) then
-				return child
+--[[ The member of `family` that `instance` sits inside, if any, below `root`.
+     A family name the instance answers to itself is skipped — inside a model
+     of its own name, a part is a piece of the right prop. Only a Model or a
+     Part ancestor counts: those are all asModel ever takes as a prop, so a
+     Folder named like one is filing, never another prop. ]]
+local function insideFamily(instance: Instance, root: Instance?, family: { string }?): Instance?
+	if not family then
+		return nil
+	end
+	local ancestor = instance.Parent
+	while ancestor and ancestor ~= root do
+		if ancestor:IsA("Model") or ancestor:IsA("BasePart") then
+			for _, name in family do
+				if
+					MapConfig.folderMatches(ancestor.Name, name)
+					and not MapConfig.folderMatches(instance.Name, name)
+				then
+					return ancestor
+				end
+			end
+		end
+		ancestor = ancestor.Parent
+	end
+	return nil
+end
+
+--[[ How much a match looks like a prop rather than a piece of one: a Model,
+     then a lone Part, then anything else. Lower wins. ]]
+local function propClass(instance: Instance): number
+	if instance:IsA("Model") then
+		return 0
+	elseif instance:IsA("BasePart") then
+		return 1
+	end
+	return 2
+end
+
+--[[ Whether rank `a` beats rank `b`: field by field, lower wins, and a tie
+     keeps the one found first. ]]
+local function outranks(a: { number }, b: { number }?): boolean
+	if not b then
+		return true
+	end
+	for i, value in a do
+		if value ~= b[i] then
+			return value < b[i]
+		end
+	end
+	return false
+end
+
+--[[ The best of `list` by the rules above, or nil. Every match is looked at
+     now, so the fold is remembered per name STRING (DestructionService does
+     the same): a map is thousands of parts called Part and Wall, and each of
+     those names is folded once rather than once per part. ]]
+local function bestNamed(list: { Instance }, root: Instance, wanted: string, family: { string }?): Instance?
+	local verdicts: { [string]: boolean } = {}
+	local best: Instance?, bestRank: { number }? = nil, nil
+	for _, instance in list do
+		local name = instance.Name
+		local named = verdicts[name]
+		if named == nil then
+			named = MapConfig.folderMatches(name, wanted)
+			verdicts[name] = named
+		end
+		--[[ A prop lookup (one with a family) takes only what asModel can make a
+		     prop of. A Folder, a GUI or a value with the prop's name is somebody's
+		     filing or label, never the prop, and taking it would call the prop
+		     missing while the real one stands in the map: a folder called "Notes"
+		     answers to "Note". ]]
+		if named and (not family or instance:IsA("Model") or instance:IsA("BasePart")) then
+			local owner = insideFamily(instance, root, family)
+			if not owner or instance:IsA("Model") then
+				local rank = { if owner then 1 else 0, propClass(instance) }
+				if outranks(rank, bestRank) then
+					best, bestRank = instance, rank
+				end
 			end
 		end
 	end
-	for _, descendant in root:GetDescendants() do
-		if MapConfig.folderMatches(descendant.Name, wanted) then
-			return descendant
+	return best
+end
+
+local function findNamed(scope: Instance?, root: Instance, wanted: string, family: { string }?): Instance?
+	if scope then
+		local found = bestNamed(scope:GetChildren(), root, wanted, family)
+		if found then
+			return found
 		end
 	end
-	return nil
+	return bestNamed(root:GetDescendants(), root, wanted, family)
+end
+
+--[[ Every name this round's objective takes as a PROP — its clues, generators,
+     fuse boxes and beacons — so findNamed can refuse a match that is a piece of
+     another one. Never the keypad, the room or the loot: those hold other
+     things by design (the vault door, the real Fuse Box 2, the weapon). ]]
+local function propFamily(definition: any): { string }
+	local names: { string } = {}
+	for _, clue in definition.clues or {} do
+		table.insert(names, clue.object)
+	end
+	local function numbered(set: any, nameOf: (any, number) -> string)
+		if set then
+			for order = 1, set.count do
+				table.insert(names, nameOf(set, order))
+			end
+		end
+	end
+	numbered(definition.generators, PuzzleConfig.generatorName)
+	numbered(definition.fuses, PuzzleConfig.fuseName)
+	numbered(definition.beacons, PuzzleConfig.beaconName)
+	return names
 end
 
 --[[
@@ -490,12 +629,29 @@ end
 	interaction system's own pivot helper handles only BasePart and Model — so a
 	lone part is wrapped once, here, rather than every caller checking. Copied
 	from AmmoCrateService, which wraps crates for exactly the same reason.
+
+	Never a part out of ANOTHER prop of `family`, though. That is how Fuse Box
+	1's mesh became a second prop: it answered to "Fuse Box 2", was wrapped in a
+	new model inside box 1, and both "boxes" then shared one surface and one
+	printed number. findNamed already refuses such a match; this refuses it
+	again, so no caller can hand one in.
 ]]
-local function asModel(child: Instance, parent: Instance): Model?
+local function asModel(child: Instance, parent: Instance, family: { string }?): Model?
 	if child:IsA("Model") then
 		return child
 	end
 	if not child:IsA("BasePart") then
+		return nil
+	end
+	local owner = insideFamily(child, nil, family)
+	if owner then
+		warn(
+			string.format(
+				"[PuzzleService] %q is a part of %q, another prop, so it is not taken as a prop of its own",
+				child:GetFullName(),
+				owner.Name
+			)
+		)
 		return nil
 	end
 	local wrapper = Instance.new("Model")
@@ -579,6 +735,50 @@ local function surfaceOf(model: Model, what: string): BasePart?
 end
 
 --[[
+	Makes a designer's own label hold the document.
+
+	Their label was sized for the words they typed into it, and the round writes
+	a page into it, often ten lines or more, at the size they picked for two.
+	The rest ran off the bottom — Clinton's note and the Backrooms' note and
+	television showed their first two to four lines, and on the television the
+	line cut off was the one with the box number in it ("...AND THE SECOND IS").
+
+	So the text scales down to fit the label, capped at the label's own
+	TextSize so a short page is never blown up past what the designer chose.
+	The floor is a quarter of that size and never more than CLUE_MIN_TEXT. A
+	label that was showing two lines holds about eight at that floor, so the
+	lines with the digits in always fit; on a very small label the last line
+	or two of a long page, usually the signature, can still run off. Small
+	type beats a cut-off digit, and the close-up reader prints the page whole
+	either way.
+
+	It is their instance, so as little as possible changes and nothing doubles:
+	one constraint, made the first time under its own name and found every
+	round after. A label the designer already scales only gains wrapping. One
+	that carries a size constraint of their own keeps it: theirs is used
+	instead of adding FL_ClueFit, and TextScaled is turned on so that it
+	applies. The FL_Clue document the game builds itself never comes through
+	here.
+]]
+local CLUE_FIT = "FL_ClueFit"
+local CLUE_MIN_TEXT = 6
+
+local function fitOwnLabel(label: TextLabel)
+	label.TextWrapped = true
+	if label.TextScaled and not label:FindFirstChild(CLUE_FIT) then
+		return
+	end
+	if not label:FindFirstChildWhichIsA("UITextSizeConstraint") then
+		local fit = Instance.new("UITextSizeConstraint")
+		fit.Name = CLUE_FIT
+		fit.MaxTextSize = math.clamp(math.floor(label.TextSize + 0.5), 1, 100)
+		fit.MinTextSize = math.clamp(math.floor(fit.MaxTextSize / 4), 1, CLUE_MIN_TEXT)
+		fit.Parent = label
+	end
+	label.TextScaled = true
+end
+
+--[[
 	Puts a document's text onto the prop itself.
 
 	The whole design of this feature rests on the information being ON the
@@ -608,7 +808,8 @@ local function paint(model: Model, clue: any, text: string)
 		note's paper and the sign's face. Covering those with a generated one
 		would throw away the only person's work that knew where the text should
 		sit. So: if the prop already has a TextLabel under a SurfaceGui, this
-		writes into it and touches nothing else.
+		writes into it and, beyond making the page fit (fitOwnLabel), touches
+		nothing else.
 
 		Only the props with nowhere to print get one made for them.
 	]]
@@ -617,6 +818,7 @@ local function paint(model: Model, clue: any, text: string)
 	if suppliedLabel and supplied.Name ~= "FL_Clue" then
 		suppliedLabel.Text = text
 		suppliedLabel.RichText = false
+		fitOwnLabel(suppliedLabel)
 		model:SetAttribute(PZ.ClueText, text)
 		model:SetAttribute(PZ.CluePrompt, clue.prompt)
 		model:SetAttribute(PZ.ClueFont, clue.font)
@@ -708,6 +910,78 @@ local FUSE_LIVE = Color3.fromRGB(126, 232, 160)
      is the one combination that would be less legible than before. ]]
 local FUSE_PLATE = Color3.fromRGB(18, 26, 20)
 
+--[[
+	A box's number on one face of its surface, found or made.
+
+	Reused rather than replaced, unlike a clue's. A clue is re-printed with new
+	words every round and a stale SurfaceGui underneath would leave two legible;
+	this one only ever changes colour, and rebuilding it on every throw would
+	flicker the number the player is looking at.
+
+	One per face, and every one of them is called FL_Fuse, because clear()
+	destroys them by that name: a box numbered on two faces is wiped as cleanly
+	as a box numbered on one. They are told apart by their Face, so asking again
+	for a face finds the gui already on it rather than stacking a second.
+]]
+local function fuseGui(surface: BasePart, face: Enum.NormalId): SurfaceGui
+	for _, child in surface:GetChildren() do
+		if child.Name == "FL_Fuse" and child:IsA("SurfaceGui") and child.Face == face then
+			return child
+		end
+	end
+
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "FL_Fuse"
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.LightInfluence = 0
+	--[[ Off, like a clue's. A number that draws through the wall the box is
+	     bolted to is a HUD element wearing a prop's clothes. ]]
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = 90
+
+	--[[
+		A plate behind the number, and the reason it exists.
+
+		The optional indicator part is the good version of "this box is live",
+		and a fuse box that is one mesh grouped into a model has nowhere to put
+		one — which is the commonest way a designer builds a prop. On those, a
+		digit changing from grey to green is the entire state change, and a
+		digit is a few strokes of colour at twenty studs in a corridor with no
+		landmarks.
+
+		So the panel lights up as well. Invisible while the box is dead, so a
+		cold box is a number printed on a mesh and nothing else; a dark plate
+		with the live colour on it once it is thrown, which is a shape rather
+		than a glyph and reads from the far end of a hall. Inside the
+		SurfaceGui, so it costs the map no parts and works on a prop built any
+		way at all.
+	]]
+	local plate = Instance.new("Frame")
+	plate.Name = "Plate"
+	plate.Size = UDim2.fromScale(1, 1)
+	plate.BorderSizePixel = 0
+	plate.BackgroundTransparency = 1
+	plate.Parent = gui
+
+	local label = Instance.new("TextLabel")
+	label.Name = "Number"
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.Code
+	label.TextXAlignment = Enum.TextXAlignment.Center
+	label.TextYAlignment = Enum.TextYAlignment.Center
+	label.RichText = false
+	--[[ Above the plate. Both are children of the same SurfaceGui and Roblox
+	     draws siblings in tree order, so this would be true anyway — said
+	     explicitly because "anyway" is the kind of thing that stops being
+	     true when somebody reorders two lines. ]]
+	label.ZIndex = 2
+	label.Parent = gui
+	gui.Parent = surface
+	return gui
+end
+
 local function markFuse(model: Model, set: any, order: number, live: boolean)
 	local surface = surfaceOf(model, "number")
 	if not surface then
@@ -716,78 +990,29 @@ local function markFuse(model: Model, set: any, order: number, live: boolean)
 
 	local colour = if live then FUSE_LIVE else FUSE_DEAD
 
-	--[[ Reused rather than replaced, unlike a clue's. A clue is re-printed with
-	     new words every round and a stale SurfaceGui underneath would leave two
-	     legible; this one only ever changes colour, and rebuilding it on every
-	     throw would flicker the number the player is looking at. ]]
-	local gui = surface:FindFirstChild("FL_Fuse") :: SurfaceGui?
-	if not gui then
-		gui = Instance.new("SurfaceGui")
-		gui.Name = "FL_Fuse"
-		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		gui.LightInfluence = 0
-		--[[ Off, like a clue's. A number that draws through the wall the box is
-		     bolted to is a HUD element wearing a prop's clothes. ]]
-		gui.AlwaysOnTop = false
-		gui.MaxDistance = 90
+	--[[ On every face the config names: `face` is one face or a list of them.
+	     The Backrooms names both broad panels, so the number shows whichever
+	     way round a box hangs, and the copy pressed to the wall is never seen,
+	     because a SurfaceGui draws only on its own side. ]]
+	local faces = if typeof(set.face) == "table" then set.face else { set.face }
+	for _, name in faces do
+		local gui = fuseGui(surface, faceFrom(name))
+		gui.PixelsPerStud = set.pixelsPerStud
+		local label = gui:FindFirstChild("Number") :: TextLabel?
+		if label then
+			label.TextSize = set.textSize
+			label.Text = tostring(order)
+			--[[ Dark on a lit plate, bright on nothing. A green digit on a green
+			     panel is a digit nobody can read, and the number is still the
+			     thing that says WHICH box this is after it has been thrown. ]]
+			label.TextColor3 = if live then FUSE_PLATE else colour
+		end
 
-		--[[
-			A plate behind the number, and the reason it exists.
-
-			The optional indicator part is the good version of "this box is live",
-			and a fuse box that is one mesh grouped into a model has nowhere to put
-			one — which is the commonest way a designer builds a prop. On those, a
-			digit changing from grey to green is the entire state change, and a
-			digit is a few strokes of colour at twenty studs in a corridor with no
-			landmarks.
-
-			So the panel lights up as well. Invisible while the box is dead, so a
-			cold box is a number printed on a mesh and nothing else; a dark plate
-			with the live colour on it once it is thrown, which is a shape rather
-			than a glyph and reads from the far end of a hall. Inside the
-			SurfaceGui, so it costs the map no parts and works on a prop built any
-			way at all.
-		]]
-		local plate = Instance.new("Frame")
-		plate.Name = "Plate"
-		plate.Size = UDim2.fromScale(1, 1)
-		plate.BorderSizePixel = 0
-		plate.BackgroundTransparency = 1
-		plate.Parent = gui
-
-		local label = Instance.new("TextLabel")
-		label.Name = "Number"
-		label.Size = UDim2.fromScale(1, 1)
-		label.BackgroundTransparency = 1
-		label.Font = Enum.Font.Code
-		label.TextXAlignment = Enum.TextXAlignment.Center
-		label.TextYAlignment = Enum.TextYAlignment.Center
-		label.RichText = false
-		--[[ Above the plate. Both are children of the same SurfaceGui and Roblox
-		     draws siblings in tree order, so this would be true anyway — said
-		     explicitly because "anyway" is the kind of thing that stops being
-		     true when somebody reorders two lines. ]]
-		label.ZIndex = 2
-		label.Parent = gui
-		gui.Parent = surface
-	end
-
-	gui.Face = faceFrom(set.face)
-	gui.PixelsPerStud = set.pixelsPerStud
-	local label = gui:FindFirstChild("Number") :: TextLabel?
-	if label then
-		label.TextSize = set.textSize
-		label.Text = tostring(order)
-		--[[ Dark on a lit plate, bright on nothing. A green digit on a green
-		     panel is a digit nobody can read, and the number is still the thing
-		     that says WHICH box this is after it has been thrown. ]]
-		label.TextColor3 = if live then FUSE_PLATE else colour
-	end
-
-	local plate = gui:FindFirstChild("Plate") :: Frame?
-	if plate then
-		plate.BackgroundColor3 = colour
-		plate.BackgroundTransparency = if live then 0.25 else 1
+		local plate = gui:FindFirstChild("Plate") :: Frame?
+		if plate then
+			plate.BackgroundColor3 = colour
+			plate.BackgroundTransparency = if live then 0.25 else 1
+		end
 	end
 
 	--[[
@@ -1507,7 +1732,8 @@ function PuzzleService:clear()
 		end
 	end
 
-	--[[ And the boxes, which additionally have a NUMBER printed on them.
+	--[[ And the boxes, which additionally have a NUMBER printed on them — on
+	     every face the config names, each an FL_Fuse, all destroyed by name.
 
 	     Destroyed rather than blanked, unlike a designer's own clue surface: this
 	     one was made here and the next round makes its own. Leaving a green 3 on
@@ -1703,9 +1929,10 @@ end
 local function armClues(definition: any, folder: Instance?, root: Instance): number
 	local ordered = PuzzleConfig.kindOf(definition) == PuzzleConfig.Kind.Investigation
 	local painted = 0
+	local family = propFamily(definition)
 	for _, clue in definition.clues do
-		local child = findNamed(folder, root, clue.object)
-		local model = child and asModel(child, child.Parent or root)
+		local child = findNamed(folder, root, clue.object, family)
+		local model = child and asModel(child, child.Parent or root, family)
 		if model then
 			--[[ Anchored, collision left alone. A document has to still be on the
 			     desk at wave twelve, and a room sign may be part of a wall. ]]
@@ -1903,11 +2130,12 @@ local function armGenerators(definition: any, folder: Instance?, root: Instance,
 		makes between props that stay put and documents that never repeat.
 	]]
 	local kinds = Pack.assign(random, set.count)
+	local family = propFamily(definition)
 
 	for order = 1, set.count do
 		local wanted = PuzzleConfig.generatorName(set, order)
-		local child = findNamed(folder, root, wanted)
-		local model = child and asModel(child, child.Parent or root)
+		local child = findNamed(folder, root, wanted, family)
+		local model = child and asModel(child, child.Parent or root, family)
 		if not model then
 			warn(
 				string.format(
@@ -2075,10 +2303,13 @@ local function armFuses(definition: any, folder: Instance?, root: Instance, rand
 		return false
 	end
 
+	--[[ Never a piece of another box: every box's mesh is called "Fuse Box 2",
+	     and the first of them used to be taken for box 2. See findNamed. ]]
+	local family = propFamily(definition)
 	for order = 1, set.count do
 		local wanted = PuzzleConfig.fuseName(set, order)
-		local child = findNamed(folder, root, wanted)
-		local model = child and asModel(child, child.Parent or root)
+		local child = findNamed(folder, root, wanted, family)
+		local model = child and asModel(child, child.Parent or root, family)
 		if not model then
 			warn(
 				string.format(
@@ -2103,9 +2334,10 @@ local function armFuses(definition: any, folder: Instance?, root: Instance, rand
 		--[[ The box's identity, in three places that cannot disagree because one
 		     line writes all three: the attribute a designer can bind a light to,
 		     the words the interact prompt says, and the number markFuse prints on
-		     the front. None of it is secret — a box a player cannot identify is a
-		     clue they cannot act on. What IS secret is the ORDER, and that lives
-		     in `sequence` and nowhere a client can reach. ]]
+		     the panels (the faces PuzzleConfig's fuses names). None of it is
+		     secret — a box a player cannot identify is a clue they cannot act
+		     on. What IS secret is the ORDER, and that lives in `sequence` and
+		     nowhere a client can reach. ]]
 		model:SetAttribute(PZ.FuseOrder, order)
 		model:SetAttribute(PZ.FuseLive, false)
 		model:SetAttribute(PZ.CluePrompt, string.format("%s %d", set.prompt, order))
@@ -2216,10 +2448,11 @@ local function armBeacons(definition: any, folder: Instance?, root: Instance): b
 		return false
 	end
 
+	local family = propFamily(definition)
 	for order = 1, set.count do
 		local wanted = PuzzleConfig.beaconName(set, order)
-		local child = findNamed(folder, root, wanted)
-		local model = child and asModel(child, child.Parent or root)
+		local child = findNamed(folder, root, wanted, family)
+		local model = child and asModel(child, child.Parent or root, family)
 		if not model then
 			warn(
 				string.format(
