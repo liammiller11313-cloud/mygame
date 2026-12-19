@@ -907,6 +907,11 @@ AudioConfig.Campaign = {
 	TowerLit = sound(ID.GateOpen, 0.8, 1.08, 1.12, 300, 6),
 	TowerThreat = sound(ID.ImpactMetal, 0.6, 0.8, 0.9, 140, 4),
 	TowerBlown = sound(ID.ImpactGlass, 0.95, 0.7, 0.78, 260, 6),
+	-- A light tower's puzzle, at its junction box or its fuse: a fuse or a
+	-- switch going home, a wrong answer, and the tower ready to light.
+	PuzzleClunk = sound(ID.ImpactMetal, 0.75, 0.62, 0.7, 90, 3),
+	PuzzleFault = sound(ID.PanelFault, 0.7, 0.92, 0.98, 60, 3),
+	PuzzleReady = sound(ID.PanelSolved, 0.85, 0.86, 0.9, 140, 4),
 	-- The radio mast's breaker going in: heavy, low and far-carrying.
 	MastPowerOn = sound(ID.GeneratorStart, 1.0, 0.78, 0.84, 420, 8),
 	MastHum = {

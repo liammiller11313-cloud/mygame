@@ -22,7 +22,74 @@ export type Site = {
 	open: string, -- "Strict" | "Relaxed" | "Any"
 }
 
-export type TowerState = "Locked" | "Dark" | "Kindling" | "Lit" | "Blown"
+-- Sealed: unlocked, with its puzzle still to solve. Towers.step never sees a
+-- Sealed tower, and once solved it goes Dark and never comes back to Sealed.
+export type TowerState = "Locked" | "Sealed" | "Dark" | "Kindling" | "Lit" | "Blown"
+
+--[[ Where a light tower's puzzle goes: TowerPuzzleSpots.plan's answer at prep,
+     before the item restock (CampaignConfig.TowerPuzzles). Nothing is built
+     from it until the tower unlocks; then TowerPuzzles.arm checks the spot
+     again, then the spares, and falls back to the junction box. Every spot
+     is a floor point: what the fuse's case, the note or the tag stands on. ]]
+export type PuzzlePlan = {
+	kind: string, -- "Fuse" | "Code" | "Switches" | "Panel"
+	-- "Marker" (an author's Light Tower Puzzle Spot), "Open", "Covered" (an awning, a shed or a
+	-- detour on the way), "Near" (just outside the ring) or "Junction" (on the box itself); a Panel
+	-- is always "Junction", with nothing to find
+	tier: string,
+	spot: Vector3?, -- nil on the Junction tier
+	spares: { Vector3 }, -- more spots that passed, best first: SpotKeep - 1 at most
+	rejected: { { position: Vector3, reason: string } }, -- measured and refused, for Debug.DrawSites
+	front: Vector3, -- flat unit from the ring's centre toward the team: the Panel's side
+	axis: Vector3, -- flat unit along the tower's longer side, the trailer's length
+	junction: CFrame, -- the junction box's centre, its front facing out
+	mount: string, -- "Face" (on the generator housing), "Ground" (standing in front) or "Plate"
+	pads: { BasePart }, -- FL_ItemSpawn pads it reserved, released at teardown
+	rays: number, -- raycasts and box queries it spent, against TowerPuzzles.RayBudget
+}
+
+--[[ A light tower's puzzle as the round plays it: Tower.puzzle, from prep
+     until teardown. Campaign/TowerPuzzles owns it and nothing else writes
+     it. Its timers run on `clock`, which only the Campaign tick advances,
+     so a solo pause freezes them; the cooldowns and lockouts in `tries`
+     are server time, which is enough for anti-spam. The values, the answer,
+     the order and the deal never leave the server: no payload and no
+     attribute carries them. ]]
+export type TowerPuzzle = {
+	kind: string, -- "Fuse" | "Code" | "Switches" | "Panel"
+	plan: PuzzlePlan,
+	-- "Idle" until it is armed at the unlock; then a fuse goes Find, Carry (back to Find when
+	-- dropped), a code Find, Enter, the switches Find, Throw, a panel Open; "Done" once solved
+	step: string,
+	solved: boolean,
+	reported: boolean, -- step has returned "Solved", which it does once
+	armed: boolean, -- its props are up
+	clock: number, -- Campaign seconds since it was armed (paused time excluded)
+	props: any, -- Trove: every prop, the marker and the fuse at a carrier's hip
+	box: any, -- TowerPuzzleProps.junction's handle, {model, plate}; nil until armed
+	home: CFrame?, -- where the fuse's case, the note or the tag stands
+	thing: Model?, -- the fuse on the floor, the note or the tag: the Model it tags (nil while carried)
+	hip: Model?, -- the fuse at the carrier's hip
+	marker: Instance?, -- the amber circle and its column; nil while none shows
+	search: { centre: Vector3, radius: number }?, -- that circle
+	searchVersion: number, -- one up whenever the circle moves, for the arrow's key
+	values: any, -- TowerCode's or TowerOrder's roll (server only)
+	answer: string?, -- the code (server only)
+	order: { number }?, -- the switches' bank positions in throw order (server only)
+	colours: { string }?, -- the switch bank's names, left to right, as the box shows them
+	panelKind: string?, -- the GeneratorConfig.Kind dealt to a Panel
+	deal: any, -- that panel's Pack.deal, solution and all (server only)
+	shown: string?, -- the code or the order as said, once read (FL_TowerPuzzleShown)
+	read: boolean, -- somebody has read the note or the tag
+	calledOut: boolean, -- and the reader has said it
+	carrier: Player?, -- who carries the fuse (Attributes.Player.CarryingFuse)
+	lastAt: Vector3?, -- the carrier's last known position, where a lost fuse drops
+	idleFrom: Vector3?, -- where the carrier stood when `idle` began
+	idle: number, -- seconds the carrier has stayed within FuseIdleMove of it
+	onGround: number, -- seconds a dropped fuse has lain untouched away from home
+	saidAt: number, -- `clock` at the last "Got the fuse.", -math.huge never
+	tries: { [Player]: { at: number, wrong: number, lockedUntil: number } }, -- codes and switches, per player
+}
 
 export type Tower = {
 	index: number,
@@ -69,6 +136,9 @@ export type Tower = {
 	look: string?, -- the look `apply` last put on, so it only writes on a change
 	beamLook: string?,
 	lightFactor: number, -- the brightness scale refreshBrightness last applied
+
+	-- Set by TowerPuzzles.prepare: nil for a tower without one, and with TowerPuzzles.Enabled off.
+	puzzle: TowerPuzzle?,
 }
 
 -- Where it lands and where the team boards (who boards is Attributes.Player.CampaignSeat),

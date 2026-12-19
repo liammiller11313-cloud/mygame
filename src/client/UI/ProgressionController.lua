@@ -202,10 +202,14 @@ function ProgressionController:isReady(): boolean
 end
 
 --[[ Whether a round is live for the ledger: the mirror has synced, a round is
-     being played (Starting or InProgress) and its first wave has begun. The
-     one test pendingRound and every pending segment hang off. ]]
+     being played (Starting or InProgress), its first wave has begun, and this
+     player has not walked out of it. Whoever still carries FL_LeftMatch when a
+     round ends is paid none of it (EconomyService, ProgressionService and
+     LeaderboardService skip them), so CAREER opened from the main menu must
+     not show them a PENDING the end never pays. The one test pendingRound and
+     every pending segment hang off. ]]
 function ProgressionController:isLive(): boolean
-	return state.ready and inRoundWindow()
+	return state.ready and inRoundWindow() and player:GetAttribute(PA.LeftMatch) ~= true
 end
 
 --[[ Total committed XP, from the last sync. The base pendingRound adds to. ]]
@@ -400,12 +404,15 @@ export type QuestView = {
 	pending: boolean,
 }
 
---[[ Today's three quests, with the number to draw beside each. ]]
+--[[ Today's three quests, with the number to draw beside each. Nothing live
+     for a player who walked out (FL_LeftMatch): the round end pays them no
+     quest progress, so CAREER must not draw a PENDING it never pays. ]]
 function ProgressionController:questView(): { QuestView }
 	local out: { QuestView } = {}
+	local left = player:GetAttribute(PA.LeftMatch) == true
 	for _, quest in todaysQuests() do
 		local committed = state.quests[quest.id] or 0
-		local delta = if committed >= quest.target then 0 else liveDelta(quest, committed)
+		local delta = if committed >= quest.target or left then 0 else liveDelta(quest, committed)
 		local progress = math.min(committed + delta, quest.target)
 		table.insert(out, {
 			quest = quest,
@@ -538,7 +545,8 @@ end
 	before it pays and the old day's orders are then never paid. With those
 	out, the server pays the final snapshot through the same fieldXp and the
 	same quest test, and counters only grow, so for any player present at the
-	end the award is never below the last figure this returned.
+	end, and still in the match, the award is never below the last figure this
+	returned.
 ]]
 function ProgressionController:pendingRound(): PendingRound?
 	if not self:isLive() then
@@ -878,6 +886,10 @@ function ProgressionController:init()
 		noteLive(starting)
 	end)
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.WaveIndex), function()
+		noteLive(false)
+	end)
+	-- Walking out, and picking a mode again, move isLive with no broadcast to say so.
+	trove:connect(player:GetAttributeChangedSignal(PA.LeftMatch), function()
 		noteLive(false)
 	end)
 

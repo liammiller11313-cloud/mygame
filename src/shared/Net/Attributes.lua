@@ -206,6 +206,12 @@ Attributes.Player = table.freeze({
 	     before the cutscene's start time is, so a client that sees the cutscene
 	     begin already knows who gets on; put back to 0 when the round ends. ]]
 	CampaignSeat = "FL_CampaignSeat",
+	--[[ number?, the light tower whose fuse this player is carrying back to
+	     its junction box (Campaign's tower puzzles), nil when they carry none.
+	     Written only by Campaign/TowerPuzzles, cleared when the fuse is fitted
+	     or dropped and when the round ends. The fuse is in no inventory slot:
+	     nothing else about the player changes while they carry it. ]]
+	CarryingFuse = "FL_CarryingFuse",
 })
 
 -- Written on the Player instance, read by the ammo counter.
@@ -709,6 +715,20 @@ Attributes.EnchantBook = table.freeze({
 	                     the name.
 	  TowerLampTag       each lamp lens, which the client flickers and culls.
 	  TowerStrobeTag     the strobe dome.
+
+	The light towers' puzzles, each only while its puzzle is live. The
+	server's Campaign/TowerPuzzles tags and untags them (the props never tag
+	themselves), and PromptController sends a press on any of them to
+	TowerPuzzleController, never to PuzzleService: none of them is one of
+	PuzzleConfig's FL_Puzzle* tags.
+
+	  TowerFuseTag       the fuse lying in its case, or where it was dropped:
+	                     the Model, whose PrimaryPart is the hit box.
+	  TowerNoteTag       the note or the switch tag: the Model, which carries
+	                     Attributes.Puzzle ClueText (the page), CluePrompt and
+	                     ClueFont for the reader.
+	  TowerPanelTag      the junction box's front plate, with FL_TowerPuzzle,
+	                     FL_TowerIndex and, for a code, FL_PuzzleDigits.
 ]]
 Attributes.LightTowerTag = "FL_LightTower"
 Attributes.CampaignPropTag = "FL_CampaignProp"
@@ -717,13 +737,16 @@ Attributes.CampaignRedLightTag = "FL_CampaignRedLight"
 Attributes.CampaignBeaconTag = "FL_CampaignBeacon"
 Attributes.TowerLampTag = "FL_TowerLamp"
 Attributes.TowerStrobeTag = "FL_TowerStrobe"
+Attributes.TowerFuseTag = "FL_TowerFuse"
+Attributes.TowerNoteTag = "FL_TowerNote"
+Attributes.TowerPanelTag = "FL_TowerPanel"
 
 --[[ Written on each light tower model by CampaignService, only on change, so
      the card's pips, the ring readout and the strobes read a tower from the
      tower itself. ]]
 Attributes.LightTower = table.freeze({
 	Index = "FL_TowerIndex", -- number, 1..N
-	State = "FL_TowerState", -- string, Locked | Dark | Kindling | Lit | Blown
+	State = "FL_TowerState", -- string, Locked | Sealed | Dark | Kindling | Lit | Blown
 	Progress = "FL_TowerProgress", -- number, 0-1, in 0.02 steps and always at 0 and 1
 	Workers = "FL_TowerWorkers", -- number, survivors in the ring counting toward it
 	Contested = "FL_TowerContested", -- boolean, enough of the horde in the ring to stop it
@@ -731,6 +754,16 @@ Attributes.LightTower = table.freeze({
 	Threat = "FL_TowerThreat", -- number, 0-1, how close a knock or an overrun is
 	Radius = "FL_TowerRadius", -- number, the ring's radius in studs
 	Relight = "FL_TowerRelight", -- boolean, this cycle is a relight
+	--[[ Its puzzle (CampaignConfig.TowerPuzzles), by Campaign/TowerPuzzles:
+	     written when it unlocks Sealed, and left at Done once solved, which
+	     a relight never undoes. Puzzle and Index are on the junction box's
+	     plate as well. Step goes Find, Carry (and back to Find if the fuse is
+	     dropped), Done for a fuse; Find, Enter, Done for a code; Find, Throw,
+	     Done for the switches; Open, Done for a panel. Shown is set by the
+	     first player to read the note or the tag, for every teammate's card. ]]
+	Puzzle = "FL_TowerPuzzle", -- string?, Fuse | Code | Switches | Panel
+	PuzzleStep = "FL_TowerPuzzleStep", -- string?, Find | Carry | Enter | Throw | Open | Done
+	PuzzleShown = "FL_TowerPuzzleShown", -- string?, the code ("4 1 7") or the switch order, as said
 })
 
 --[[

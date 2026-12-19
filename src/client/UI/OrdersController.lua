@@ -32,8 +32,8 @@
 	segment — and every moment that announces part of it says AT ROUND END or
 	PENDING in words. Victory, extraction and Wally are never in it, because the
 	middle of a round cannot know them; the award card adds them. So for a
-	player still here when the round ends, the award is never less than the
-	last figure this showed.
+	player still in the match when the round ends, the award is never less
+	than the last figure this showed (one who walked out is shown none).
 
 	── IT IS QUIET UNTIL SOMETHING HAPPENS ──────────────────────────────────────
 	A permanent bright block in the corner of a horde shooter is noise for the

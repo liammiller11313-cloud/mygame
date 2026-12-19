@@ -830,12 +830,14 @@ refused for those 30 seconds.
 ### The card steps aside in a small window
 
 The big countdown in the middle of the screen, in the prep and every breather,
-sits on the Campaign card's strip on a phone and in any window under about 650
-pixels tall. Studio's docked game view is often that small, so there the card
-**steps aside for the whole prep and every breather, and comes back when the wave
-starts. That is by design**, not a bug. It stays up while it shows a stamp, or
-while you stand in a ring that is being lit. Undock the game view, or make it
-taller, to see the card through the countdown.
+sits on the Campaign card on a phone under about 410 pixels tall (844 × 390
+included), and in a window under about 480 pixels tall. A boss bar or the
+spectate card above the card pushes it down onto the countdown in a window under
+about 600 pixels tall too. There the card **steps aside for the countdown and
+comes back when the wave starts. That is by design**, not a bug. It stays up
+while it shows a stamp, or while you stand in a ring that is being lit. Studio's
+docked game view, usually 540 to 650 pixels tall, keeps the card up through the
+countdown unless a boss bar or the spectate card is up.
 
 ### Seeing a warning again
 
@@ -1124,6 +1126,9 @@ saw.
       out!"* with the stamp `CHOPPER ONE MINUTE OUT`, then *"Chopper's here. Hold
       on!"*; no HOLD countdown in the middle of the screen in finale 3, and no
       random event starts.
+- [ ] POWER ON late, during wave 14 or in overtime: the wave box and the card's
+      `HOLD OUT — FINALE 1/3` still say 1/3 through the first finale wave, as the
+      poster and the objective line do, then 2/3 and 3/3.
 - [ ] Take the `Power Switch` out: a hazard-striped switch box stands on the floor
       at the mast's foot, on the team's side, and the Output says so.
 - [ ] Take the whole `Finale Beacon` out: POWER ON moves to the last tower's control
@@ -1211,11 +1216,15 @@ saw.
 
 - [ ] Phone: the card is one row (the pips and `1/3`, later `CHOPPER` and the
       time); the ring readout or a stamp takes that row while it shows.
-- [ ] Phone: in the prep and the breathers the card steps aside under the
-      countdown, comes back when the wave lands, and stays up while you light a
+- [ ] Phone (844 × 390): in the prep and the breathers the card steps aside under
+      the countdown, comes back when the wave lands, and stays up while you light a
       tower.
-- [ ] Studio's docked game view (often under 650 pixels tall): the card steps aside
-      for the whole prep and every breather. That is by design.
+- [ ] Studio's docked game view (540 to 650 pixels tall): the card stays up through
+      the prep and the breathers, clear of the countdown, and steps aside only while
+      a boss bar or the spectate card stands above it. That is by design.
+- [ ] Phone: walking straight at a light tower, the arrow and its distance fade
+      off the objective line and the card instead of printing over them, and come
+      back as you turn away from it.
 - [ ] Phone: only the two nearest lit towers keep their floodlights on (every lit
       lens still glows).
 - [ ] Phone: the escape runs smoothly, no thumbstick shows during the flight, and it

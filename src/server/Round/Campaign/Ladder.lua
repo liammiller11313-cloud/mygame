@@ -29,7 +29,10 @@
 	  campaign  always true
 
 	`index` is the STAGE that FL_WaveIndex publishes: the rung, capped at
-	StageCap, on the ladder, then each finale row's own index (13, 14 and 15).
+	StageCap, on the ladder, then each finale row's own index (13, 14 and 15),
+	never under the stage the team was on at POWER ON (14, 14 and 15 after a
+	POWER ON in rung 14 or later). The finale's number is `finale`, never the
+	stage.
 	Everything that prices or schedules by wave number (the wave bonus, wave XP,
 	quests, events, sleepers, joining) sees a number in Classic's range, so a
 	team that stalls in overtime farms nothing.
@@ -187,7 +190,8 @@ end
 
 --[[ The finale: CampaignConfig.FinaleWaves from offset `at`, back to back
      with no breathers, finale = 1..3, each publishing its own row's index as
-     the stage. `afterRung` is the rung the finale replaces, so the count of
+     the stage, or the stage the team was on when that is higher (see the
+     entry below). `afterRung` is the rung the finale replaces, so the count of
      waves fought carries on through it. `quick` (Debug.QuickTest) makes each
      wave Finale.QuickWaveSeconds long, on a copy of its row whose duration
      says so. ]]

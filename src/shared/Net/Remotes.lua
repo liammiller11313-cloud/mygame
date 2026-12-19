@@ -525,6 +525,18 @@ local EVENTS: { string } = {
 	     the server clears the horde and brings the dead back under every
 	     screen's black (Campaign/Cutscene waits for it, BlackWait at most). ]]
 	"CampaignBlack", -- C->S ()
+	--[[ The light towers' puzzles (Campaign/TowerPuzzles): one act for each
+	     press on a tagged prop, which is one of take (the fuse), read (the
+	     note or the tag), fit (the fuse), code, open (the switches or a
+	     panel), and switches and panel (their answers). A malformed act, an
+	     unknown target or a second act inside the packet floor gets no
+	     answer at all. The answer goes to the asker alone, and open's carries
+	     the board to draw; a refused take or fit is also said as a Notice.
+	     The code, the switch order and a panel's solution are never in
+	     either payload: what a client learns is what the note and the tag
+	     print. retryAt is absolute server time. ]]
+	"TowerPuzzleAct", -- C->S {target: Instance, act: string, code: string?, answer: {number}?}
+	"TowerPuzzleResult", -- S->asker {ok, act, index, reason?, retryAt?, kind?, challenge?, title?}
 }
 
 -- Every RemoteFunction. Keep this list SHORT: remote functions block and can be

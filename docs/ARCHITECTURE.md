@@ -528,8 +528,10 @@ RoundService.roundEnded: Signal                  -- (outcome)
   boolean` (POWER ON swaps the rest of the schedule for the three finale waves),
   `refreshObjective()`, `refreshBudget()`, `isCampaignCutscene(): boolean`,
   `getCampaignWave(): number` (the true count of waves fought; `FL_WaveIndex` is
-  the stage, capped at 14 until the finale's 13, 14 and 15) and
-  `isCampaignReturner(player): boolean`.
+  the stage, capped at 14 until the finale's 13, 14 and 15, and never under the
+  stage at POWER ON: 14, 14 and 15 after one in wave 14 or later),
+  `getCampaignFinale(): number` (which finale wave is under way, 1 to 3, off the
+  schedule; 0 before POWER ON) and `isCampaignReturner(player): boolean`.
 - Announces via `DirectorEvent` and `Subtitle` — **`Subtitle` currently has no
   server sender at all; RoundService becomes its producer.**
 

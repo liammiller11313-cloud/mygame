@@ -46,6 +46,13 @@ CampaignConfig.SidePuzzles = true
 CampaignConfig.Debug = table.freeze({
 	QuickTest = false,
 	DrawSites = false,
+	--[[ true: no light tower asks for its puzzle (TowerPuzzles, below), so each
+	     unlocks straight to its white ring, as it did before the puzzles. The
+	     spots are still chosen at prep, warned about and drawn by DrawSites:
+	     orange the chosen spot, yellow its spares, grey the spots refused (the
+	     reason in the cube's name), cyan the junction box. QuickTest never
+	     touches the puzzles. Off before you publish. ]]
+	SkipPuzzles = false,
 	--[[ THE ESCAPE'S PREVIEW: the helicopter cutscene on YOUR screen, which then
 	     fades back to the round. Only in Studio: a published game never plays
 	     it, whatever these two say.
@@ -84,6 +91,10 @@ CampaignConfig.Models = table.freeze({
 	PowerSwitch = "Power Switch",
 	HelicopterPad = "Helicopter Pad",
 	TowerSpot = "Light Tower Spot",
+	-- Optional, numbered by tower like the spots above: where that tower's fuse,
+	-- note or tag goes (TowerPuzzles). An unnumbered one goes to the nearest
+	-- tower. Hidden for the round.
+	PuzzleSpot = "Light Tower Puzzle Spot",
 
 	-- A tower's named children.
 	Base = "Base",
@@ -96,6 +107,14 @@ CampaignConfig.Models = table.freeze({
 	WorldFolder = "FL_Campaign",
 	RuntimeFolder = "FL_CampaignRuntime", -- in ReplicatedStorage
 	PlacedTowerName = "FL Light Tower %d",
+	-- What a light tower's puzzle puts up, numbered by tower (Campaign/TowerPuzzleProps).
+	JunctionName = "FL Junction Box %d",
+	CaseName = "FL Fuse Case %d",
+	FuseName = "FL Fuse %d",
+	CarriedName = "FL Carried Fuse", -- at the carrier's hip, inside their character
+	NoteName = "FL Code Note %d",
+	TagName = "FL Switch Tag %d",
+	MarkerName = "FL Puzzle Marker %d", -- the amber circle and its column
 
 	TowerMinHeight = 6, -- a supplied tower outside this band is scaled
 	TowerMaxHeight = 30,
@@ -258,6 +277,149 @@ CampaignConfig.Sites = table.freeze({
 	Footprint = Vector3.new(13, 5, 9),
 	FootprintLift = 3,
 	FootprintLargest = 2,
+})
+
+--[[ Each light tower's puzzle: the job a team clears before its ring takes
+     workers (docs/CAMPAIGN.md, Lighting a tower). A tower that unlocks with
+     one is SEALED, its ring blue-grey, while a junction box bolted beside
+     its Panel says what is wrong; solved, it goes Dark and charges exactly
+     as before. By tower order, so a round with fewer towers never reaches
+     the later rows, and a relight never asks again. Random events go on as
+     ever while a team works one. Debug.SkipPuzzles turns them off for a
+     playtest.
+
+     No answer lives here (this file is Shared): the code and the switch
+     order are rolled on the server, by Level/Puzzles/TowerCode and
+     TowerOrder, from the same values the note and the tag are printed
+     from. ]]
+CampaignConfig.TowerPuzzles = table.freeze({
+	Enabled = true, -- false: every tower unlocks straight to its white ring
+	-- By tower order, wrapping past the end: the fuse, the code and the switches,
+	-- as asked for, then one generator panel each for towers 4 and 5, dealt from
+	-- PanelKinds every round without repeats, so the two never match.
+	Kinds = { "Fuse", "Code", "Switches", "Panel", "Panel" },
+	-- Never BreakerOrder (too like the switches) or PressureValve (a reflex,
+	-- with no Reduce Motion version).
+	PanelKinds = { "WireMatch", "VoltageMatch", "PhaseAlign" },
+
+	--[[ Where the fuse, the note and the tag go, chosen at prep
+	     (Campaign/TowerPuzzleSpots) and built only when the tower unlocks.
+	     An author's numbered Light Tower Puzzle Spot wins. Otherwise the
+	     candidates are free item pads and ring samples SpotMin to SpotMax
+	     flat studs from the ring's centre, scored toward SpotTarget and the
+	     side the team comes from, and measured cheapest test first. With
+	     none passing, the ring just outside the tower's (NearRadii), then
+	     the junction box itself: a tower is never sealed for good. ]]
+	SpotMin = 20,
+	SpotMax = 50,
+	SpotTarget = 32,
+	SpotRadii = { 24, 30, 36, 42, 48 },
+	SpotBearings = 16,
+	NearRadii = { 16, 18 }, -- the fallback, just outside the ring
+	SpotBudget = 40, -- most candidates measured per tower
+	SpotKeep = 6, -- passing spots kept: the chosen one and its spares for the unlock
+	RayBudget = 1500, -- most raycasts and box queries per tower, so the prep never hitches
+	SpotRise = 6, -- floor within this of the ring's: never a roof, a ledge or under the map
+	SpotRoom = Vector3.new(3, 4, 3), -- nothing solid in it: never in a wall or a prop
+	SpotSky = 40, -- open air this high over it for the "in the open" tier
+	SpotPathStep = 3, -- a floor probe this often on the way from the ring's edge
+	SpotStepUp = 2.5, -- more is a wall or a fence
+	SpotStepDown = 4, -- more is a gap or a drop
+	SpotKnee = 1.5, -- the heights the way is swept at between probes
+	SpotChest = 3.5,
+	DetourAngle = 25, -- a blocked way may bend once, this many degrees either side,
+	DetourAt = 0.6, -- at this fraction of the way out
+	SpotFromOther = 22, -- from another tower's ring centre
+	SpotFromMast = 14, -- from the radio mast's foot, and outside its bounds
+	SpotFromWally = 10,
+	SpotFromSpawn = 12,
+	SpotFromSpot = 10, -- from another tower's puzzle spot
+	SpotApproachPenalty = 8, -- per 90 degrees from the side the team comes from
+	SpotPadBonus = 4,
+	SpotJitter = 6,
+	MarkerReach = 60, -- an unnumbered Light Tower Puzzle Spot goes to the nearest tower this near
+	MarkerDrop = 50, -- the thing stands on the floor up to this far under its marker
+
+	-- The junction box, on the generator housing beside the tower's Panel.
+	JunctionSize = Vector3.new(2, 2.6, 0.9),
+	JunctionFromPanel = 3.2,
+	JunctionHeight = 3.4, -- its centre over the ring's floor, under the housing's roof
+
+	-- The marker: an amber circle round a point near the thing, never on it.
+	SearchRadius = 9,
+	SearchOffset = { 3, 7 }, -- the circle's centre is this far from the thing
+	DroppedRadius = 5, -- a dropped fuse's circle, centred on it
+	SearchBeam = 14, -- the amber column's height
+	ItemGlow = 8, -- the range of the fuse's light, and the note's and the tag's
+
+	-- 1 the fuse: carried at the hip, in no inventory slot.
+	FuseClaimRange = 12, -- PickupRange + 2, as Wally's
+	FuseIdleSeconds = 45, -- a carrier who moves less than FuseIdleMove for this long puts it down
+	FuseIdleMove = 3,
+	FuseReturnSeconds = 45, -- a dropped fuse left this long goes back to its case
+	FuseSayGap = 10, -- the carrier says "Got the fuse." at most this often per tower
+
+	-- 2 the code. Cooldowns and lockouts are each player's own.
+	CodeDigits = 3,
+	CodeCooldown = 1,
+	CodeLockAfter = 5, -- wrong codes in a row...
+	CodeLockSeconds = 10, -- ...lock that player out for this long
+
+	-- 3 the switches, in GeneratorConfig.Wires colours, the same way.
+	SwitchCount = 4,
+	SwitchCooldown = 1.5,
+	SwitchLockAfter = 3,
+	SwitchLockSeconds = 8,
+
+	-- 4 and 5 one generator panel each: after a FAULT the same deal comes back.
+	PanelCooldown = 1.5,
+
+	-- One act per player this often, any more dropped unanswered: under every cooldown.
+	PacketFloor = 0.25,
+
+	--[[ The note (tower 2) and the tag (tower 3). `print` is what the paper
+	     itself shows, short enough to read in the world (at most 3 lines of
+	     28 characters, scaled to fit the paper); `texts` are the whole page
+	     a reader opens, one picked each round. Both are filled from one
+	     roll: {tower} the tower's number, {code} the code as it is said
+	     ("4 1 7"), {sequence} the colours in throw order, {tech} one of
+	     PuzzleConfig's technicians, {date} and {line}. ]]
+	Note = table.freeze({
+		face = "Front",
+		paper = Vector3.new(1.6, 2.0, 0.05),
+		pixelsPerStud = 100,
+		textSize = 28,
+		font = "SpecialElite",
+		prompt = "PANEL NOTE",
+		print = "LIGHT TOWER {tower}\nPANEL CODE\n{code}",
+		texts = {
+			"LIGHT TOWER {tower}\nJUNCTION BOX CODE\n\n{code}\n\n{line}\n\n- {tech}, MAINTENANCE",
+			"NOTE TO NIGHT SHIFT ({date})\n\nTHE BOX ON TOWER {tower} IS LOCKED.\nCODE IS {code}.\n\n{line}\n\n{tech}",
+			"TOWER {tower} - PANEL\n\nCODE: {code}\n\nDON'T LEAVE THIS LYING AROUND.\n\n{tech}, {date}",
+		},
+	}),
+	Tag = table.freeze({
+		face = "Front",
+		paper = Vector3.new(1.2, 1.6, 0.05),
+		pixelsPerStud = 100,
+		textSize = 28,
+		font = "SpecialElite",
+		prompt = "SWITCH TAG",
+		print = "TOWER {tower} SWITCHES\n{sequence}",
+		texts = {
+			"TOWER {tower} SWITCHES\n\nTHROW IN THIS ORDER:\n{sequence}\n\nGET IT WRONG AND THEY ALL\nSNAP BACK.\n\n- {tech}",
+			"DO NOT TOUCH\nUNLESS YOU KNOW THE ORDER\n\n{sequence}\n\n{line}\n\n{tech}, {date}",
+			"START-UP ORDER, TOWER {tower}\n\n{sequence}\n\n{tech}",
+		},
+	}),
+	-- What a page's {line} says: flavour, never a colour or a digit.
+	Lines = {
+		"KEEP IT LOCKED. PEOPLE KEEP STEALING THE DIESEL.",
+		"IF THE LIGHTS GO, THEY COME. KEEP THEM ON.",
+		"CHANGED IT AFTER THE LAST SHIFT. TELL NOBODY.",
+		"THE GENERATOR IS LOUD. WORK FAST.",
+		"RADIO SAYS A CHOPPER CAN SEE THESE FROM MILES OUT.",
+	},
 })
 
 CampaignConfig.Finale = table.freeze({
@@ -974,6 +1136,73 @@ CampaignConfig.Copy = table.freeze({
 	FinaleLabel = "FINALE %d/3",
 	-- The spectate card's promise to a mid-round joiner (Join.DropInAtBreather).
 	DropInHint = "YOU JOIN AT THE NEXT BREATHER",
+
+	-- The light towers' puzzles (TowerPuzzles). RADIO, in place of SayUnlock, as
+	-- a tower with one unlocks; SayUnlock follows once it is solved.
+	SayFuse = "Light tower %d is missing its fuse. There's a spare close by. Find it.",
+	SayCode = "Light tower %d's panel is locked. Somebody left the code on a note nearby.",
+	SaySwitches = "Light tower %d's switches go in a set order. It's on a tag nearby.",
+	SayPanel = "Light tower %d's wiring is shot. Fix it at the junction box.",
+	-- Said by the player who took the fuse, or who first read the note or the tag.
+	SayGotFuse = "Got the fuse.",
+	SayReadCode = "The code's %s.",
+	SayReadOrder = "Switch order: %s.",
+	-- The objective while the tower is sealed, in place of ClauseTower.
+	ClauseFuse = "fit a fuse in light tower %d",
+	ClauseCode = "crack light tower %d's panel code",
+	ClauseSwitches = "set light tower %d's switches",
+	ClausePanel = "fix the wiring at light tower %d",
+	-- The card's bottom row while the target is sealed; %s is the carrier's name, the code or the order.
+	HintFuse = "FIND THE FUSE FOR LIGHT TOWER %d",
+	HintFuseCarry = "BRING THE FUSE TO LIGHT TOWER %d",
+	HintFuseHeld = "%s HAS THE FUSE",
+	HintCode = "FIND THE CODE FOR LIGHT TOWER %d",
+	HintCodeKnown = "ENTER %s AT LIGHT TOWER %d",
+	HintSwitches = "FIND THE SWITCH ORDER FOR LIGHT TOWER %d",
+	HintSwitchesKnown = "THROW %s AT LIGHT TOWER %d",
+	HintPanel = "FIX THE WIRING AT LIGHT TOWER %d",
+	-- The ring readout in a sealed tower's ring; RingSealed when there is nothing more to say.
+	RingSealed = "THIS LIGHT TOWER NEEDS FIXING FIRST",
+	RingFuse = "FIND THE FUSE — FOLLOW THE AMBER MARKER",
+	RingFuseCarry = "FIT THE FUSE AT THE JUNCTION BOX",
+	RingFuseHeld = "%s HAS THE FUSE",
+	RingCode = "FIND THE NOTE WITH THE CODE",
+	RingCodeKnown = "ENTER %s AT THE JUNCTION BOX",
+	RingSwitches = "FIND THE TAG WITH THE ORDER",
+	RingSwitchesKnown = "THROW %s",
+	RingPanel = "FIX THE WIRING AT THE JUNCTION BOX",
+	StampReady = "LIGHT TOWER %d READY",
+	StampFuseDropped = "THE FUSE IS DOWN",
+	-- The team arrow while it points at an amber circle; ArrowTower again after.
+	ArrowFuse = "FUSE",
+	ArrowNote = "CODE NOTE",
+	ArrowTag = "SWITCH TAG",
+	PromptFuse = "FUSE", -- TAKE FUSE, and FIT FUSE at the junction box
+	-- The keypad, and the switch and generator panels, opened at the junction box.
+	PadHeading = "LIGHT TOWER %d — PANEL",
+	PadStatus = "ENTER THE CODE FROM THE NOTE",
+	SwitchTitle = "LIGHT TOWER %d — SWITCHES",
+	SwitchInstruction = "THROW THE SWITCHES IN THE ORDER ON THE TAG",
+	PanelTitle = "LIGHT TOWER %d — %s", -- %s: GeneratorConfig.Presentation's title for the panel
+	-- The junction box's screen.
+	BoxNoFuse = "NO FUSE",
+	BoxLocked = "LOCKED",
+	BoxSwitches = "SWITCH FAULT",
+	BoxWiring = "WIRING FAULT",
+	BoxReady = "READY",
+	-- What the server answers a press with; a refused TAKE or FIT also comes as a Notice.
+	ReplyStepUp = "STEP UP TO IT",
+	ReplyWait = "WAIT",
+	ReplyLocked = "PANEL LOCKED",
+	ReplyWrongCode = "WRONG CODE",
+	ReplyUnlocked = "PANEL UNLOCKED",
+	ReplyWrongOrder = "WRONG ORDER — THE SWITCHES SNAP BACK",
+	ReplySwitchesSet = "SWITCHES SET",
+	ReplyFault = "FAULT — TRY AGAIN",
+	ReplyFixed = "WIRING FIXED",
+	ReplyDone = "ALREADY DONE",
+	ReplyFuseTaken = "SOMEBODY ALREADY HAS THE FUSE",
+	ReplyPutDown = "YOU PUT THE FUSE DOWN",
 })
 
 -- A per-roster table's row for this headcount, clamped into the table.

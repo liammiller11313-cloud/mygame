@@ -45,8 +45,10 @@
 	CHOPPER 1:42), and the ring readout or a stamp takes the row's place.
 
 	The prep's and the breathers' centre countdown is printed over this card
-	on a phone, in a window under about 650 pixels tall, and on a desktop
-	wherever a boss bar or the spectate card pushes the card down onto it.
+	on a phone under about 410 pixels tall, in a window under about 480, and
+	under about 600 wherever a boss bar or the spectate card pushes the card
+	down onto it (the prep and the breathers always come before POWER ON, so
+	the wave block over it is its label alone: WaveController's short block).
 	While it is, the card steps aside, unless it is stamping or reading out
 	a ring you are lighting (stepCover).
 
@@ -323,8 +325,8 @@ local view = {
 	ever = 0,
 	target = 0,
 	label = "",
-	stage = 0,
 	roundEndsAt = 0,
+	waveEndsAt = 0,
 	roster = 1,
 	towers = {} :: { [number]: any },
 	title = nil :: string?,
@@ -423,16 +425,20 @@ local function rosterCount(): number
 	return math.max(count, 1)
 end
 
---[[ Which of the finale's three waves a stage is: each finale row publishes
-     its own index as the stage (13, 14, 15). ]]
-local function finaleOrder(stage: number): number
+--[[ Which of the finale's three waves is under way, from how much of the
+     finale is still to come after it (FL_RoundEndsAt less FL_WaveEndsAt, as
+     WaveController's label reads it). Never from the stage: a POWER ON in
+     rung 14 or later publishes 14 for the first two (Campaign/Ladder.finale). ]]
+local function finaleOrder(after: number): number
 	local rows = CampaignConfig.FinaleWaves
-	for order, row in rows do
-		if row.index == stage then
+	local tail = 0
+	for order = #rows, 1, -1 do
+		if after <= tail + 1 then
 			return order
 		end
+		tail += if CampaignConfig.Debug.QuickTest then FINALE.QuickWaveSeconds else rows[order].duration
 	end
-	return math.clamp(stage - 12, 1, #rows)
+	return 1
 end
 
 -- The finale's whole length, for its bar: its three rows, or QuickTest's short ones.
@@ -699,8 +705,8 @@ local function readRound()
 	view.ever = math.max(math.floor(tonumber(Workspace:GetAttribute(GA.CampaignTowersEver)) or 0), 0)
 	view.target = math.floor(tonumber(Workspace:GetAttribute(GA.CampaignTarget)) or 0)
 	view.label = Attributes.get(Workspace, GA.CampaignMastLabel, "")
-	view.stage = math.floor(tonumber(Workspace:GetAttribute(GA.WaveIndex)) or 0)
 	view.roundEndsAt = tonumber(Workspace:GetAttribute(GA.RoundEndsAt)) or 0
+	view.waveEndsAt = tonumber(Workspace:GetAttribute(GA.WaveEndsAt)) or 0
 	view.roster = rosterCount()
 	table.clear(view.towers)
 	for model in towers do
@@ -730,7 +736,8 @@ local function hintFor(): (string, Color3)
 		end
 		return COPY.HintPowerOn, COLOR.TextSecondary
 	elseif phase == "Finale" then
-		return string.format(COPY.HintHoldOut, finaleOrder(view.stage)), COLOR.TextSecondary
+		return string.format(COPY.HintHoldOut, finaleOrder(view.roundEndsAt - view.waveEndsAt)),
+			COLOR.TextSecondary
 	elseif view.total <= 0 then
 		return string.format(COPY.HintNoSites, FINALE.UnlockFallbackStage), COLOR.TextSecondary
 	end
@@ -1013,13 +1020,16 @@ local function paintRows(now: number)
 end
 
 --[[ Off the countdown. WaveController's centre countdown, the prep's and
-     every breather's, stands at the focal point, 0.3 of the screen down. On
-     a phone that is this card's own strip, right under the objective line,
-     its seconds printed over the pips from the first second of the prep; in
-     a window under about 650 pixels tall (860 reference pixels) it reaches
-     the card's lower rows; on a desktop it clears the card by a few pixels,
-     until a boss bar or the spectate card above pushes the card down onto
-     it. So while the countdown's ink (getCountdownInk) crosses the card,
+     every breather's, stands at the focal point, 0.3 of the screen down.
+     The prep and the breathers come before POWER ON, so the wave block is
+     its label alone and the card sits 66 reference pixels higher than it
+     will in the finale. On a phone under about 410 pixels tall (546
+     reference pixels) the countdown's caption is printed over the card's
+     one row; in a window under about 480 (643 reference pixels, 666 for a
+     tense second) it reaches the card's lower rows; above that it clears
+     the card, until a boss bar or the spectate card above pushes the card
+     down onto it (under about 600). So while the countdown's ink
+     (getCountdownInk) crosses the card,
      the card steps aside, CARD.CoverIn after it first does, and comes back
      CARD.CoverOut after it last did. Not while the card has something to
      say this moment, a stamp or the readout of a ring this player is
@@ -1756,6 +1766,7 @@ function CampaignController:start()
 			GA.RoundState,
 			GA.WaveIndex,
 			GA.RoundEndsAt,
+			GA.WaveEndsAt,
 			GA.CampaignState,
 			GA.CampaignTowersEver,
 			GA.CampaignTowersTotal,

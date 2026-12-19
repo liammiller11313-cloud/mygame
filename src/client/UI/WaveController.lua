@@ -245,6 +245,7 @@ local state = {
 
 	active = false, -- a round is running and the block belongs on screen
 	short = false, -- Campaign before POWER ON: the block is its label alone (getReservedTopHeight)
+	clockOnly = false, -- Campaign's finale: its label and clock, never a pip row or a modifier under them
 	holding = false, -- wave 1 is waiting on the team to ready up (GA.ReadyHold)
 	phaseDuration = 0,
 	activeFill = nil :: Frame?,
@@ -495,18 +496,25 @@ local function isCampaign(): boolean
 	return Attributes.get(Workspace, GA.Mode, "") == GameModeConfig.Modes.Campaign
 end
 
---[[ Which of the finale's three waves a stage is. Each finale row publishes
-     its own index as the stage (13, 14 and 15), so it is looked up rather
-     than worked out, and only falls back to the arithmetic for a stage no
-     row claims. ]]
-local function campaignFinaleOrder(stage: number): number
+--[[ Which of the finale's three waves is under way, from how much of the
+     finale is still to come after it: FL_RoundEndsAt less FL_WaveEndsAt,
+     which a pause moves together. 110 seconds of rows after it is the first
+     (40 with QuickTest), 60 the second, none the third. Never from the
+     stage: a POWER ON in rung 14 or later holds FL_WaveIndex at 14 through
+     the first two (Campaign/Ladder.finale), and a stage lookup read the
+     first as FINALE 2/3. ]]
+local function campaignFinaleOrder(after: number): number
 	local rows = CampaignConfig.FinaleWaves
-	for order, row in rows do
-		if row.index == stage then
+	local tail = 0
+	for order = #rows, 1, -1 do
+		if after <= tail + 1 then
 			return order
 		end
+		tail += if CampaignConfig.Debug.QuickTest
+			then CampaignConfig.Finale.QuickWaveSeconds
+			else rows[order].duration
 	end
-	return math.clamp(stage - 12, 1, #rows)
+	return 1
 end
 
 --[[ The pip row on or off: off in Campaign, where there are no fifteen waves
@@ -550,8 +558,10 @@ local function refresh()
 	     (no clock, no pips, no modifier), so the strip below starts under the
 	     label and moves down once, as the clock comes in for the finale. ]]
 	local short = campaign and not powered
-	if short ~= state.short then
+	local clockOnly = campaign and powered
+	if short ~= state.short or clockOnly ~= state.clockOnly then
 		state.short = short
+		state.clockOnly = clockOnly
 		TopStack.baseChanged()
 	end
 
@@ -597,7 +607,10 @@ local function refresh()
 			waveLabel.Text = string.format("WAVE %d CLEARED", rung)
 			waveLabel.TextColor3 = COLOR.Accent
 		elseif powered then
-			waveLabel.Text = string.format(CAMPAIGN_COPY.FinaleLabel, campaignFinaleOrder(state.waveIndex))
+			waveLabel.Text = string.format(
+				CAMPAIGN_COPY.FinaleLabel,
+				campaignFinaleOrder(state.roundEndsAt - state.waveEndsAt)
+			)
 			waveLabel.TextColor3 = COLOR.Accent
 		else
 			waveLabel.Text = string.format(CAMPAIGN_COPY.WaveLabel, rung)
@@ -1025,7 +1038,14 @@ end
      drops its objective line below whatever this returns, so the two never
      stack on top of each other at the same margin. ]]
 function WaveController:getReservedTopHeight(): number
-	return LAYOUT.ScreenMargin + (if state.short then LABEL_HEIGHT else BLOCK_HEIGHT)
+	if state.short then
+		return LAYOUT.ScreenMargin + LABEL_HEIGHT
+	end
+	-- Campaign's finale draws no pips and has no modifier: the strip starts under the clock.
+	if state.clockOnly then
+		return LAYOUT.ScreenMargin + LABEL_HEIGHT + LAYOUT.ElementGap + CLOCK_HEIGHT
+	end
+	return LAYOUT.ScreenMargin + BLOCK_HEIGHT
 end
 
 --[[ Where the focal point is, as a fraction of the screen's height: the centre

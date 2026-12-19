@@ -185,14 +185,24 @@ end
      one: a preview holds the solo pause itself for the length of the flight,
      and close() releases a pause unconditionally, so a menu opened and shut
      halfway through would hand the horde back to a player who cannot move,
-     and close() would hand gameplay input back behind the camera too. ]]
+     and close() would hand gameplay input back behind the camera too. Nor
+     over its black (isFadingUp): Campaign's escape holds the screen black
+     before the flight starts, the server pauses nothing then, and the flight
+     would shut the menu a moment later, LEAVE MATCH and all. ]]
 local function cutsceneRunning(): boolean
 	local cutscene = Registry.find("CutsceneController")
 	if not cutscene or typeof(cutscene.isRunning) ~= "function" then
 		return false
 	end
 	local ok, running = pcall(cutscene.isRunning, cutscene)
-	return ok and running == true
+	if ok and running == true then
+		return true
+	end
+	if typeof(cutscene.isFadingUp) ~= "function" then
+		return false
+	end
+	local asked, fading = pcall(cutscene.isFadingUp, cutscene)
+	return asked and fading == true
 end
 
 --[[

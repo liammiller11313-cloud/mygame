@@ -53,7 +53,11 @@
 	(WaveController:getCountdownRect) the pair fades out, and fades back as it
 	leaves. A player facing the flare needs no arrow, and the countdown is
 	already saying GET TO THE FLARE. Any arrow, any countdown: the loot room's
-	arrow over a breather's NEXT WAVE IN was the same mistake.
+	arrow over a breather's NEXT WAVE IN was the same mistake. The strip at the
+	top of the screen gets the same answer (TopStack.bottom): on a phone the
+	ring's top reaches the round clock and the cards under it, and an arrow
+	pointing straight ahead at a light tower sat on Campaign's card, its
+	caption on the objective line that already named the tower.
 ]]
 
 local Players = game:GetService("Players")
@@ -70,6 +74,7 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local TopStack = require(script.Parent.TopStack)
 local UiMotion = require(script.Parent.UiMotion)
 local Widgets = require(script.Parent.Widgets)
 
@@ -522,15 +527,28 @@ local function step(dt: number)
 	]]
 	local covered = false
 	local left, top, right, bottom = countdownRect()
+	local reach = ARROW_REACH * arrowScale.Scale * math.max(math.abs(sin), math.abs(cos))
 	if left then
 		if pointing then
-			local reach = ARROW_REACH * arrowScale.Scale * math.max(math.abs(sin), math.abs(cos))
 			covered = crosses(sin * radius, -cos * radius, reach, reach, left, top, right, bottom)
 		end
 		if captionShown and not covered then
 			covered =
 				crosses(captionX, captionY, captionInk() / 2, CAPTION_HEIGHT / 2, left, top, right, bottom)
 		end
+	end
+	--[[ And off the strip at the top: the round clock and every card TopStack
+	     hangs under it (the objective line, Campaign's light-tower card, a
+	     boss bar), which are centred and wider than the ring, so only how far
+	     up the mark reaches is asked. On a phone the ring's top reaches them:
+	     walking straight at a light tower put the chevron on the card's pips
+	     and its caption on the objective line, both naming what the arrow
+	     points at. The caption is tested at its label's height alone, so
+	     nothing is measured for it. ]]
+	if not covered then
+		local strip = TopStack.bottom() - camera.ViewportSize.Y / ScaleLayer.getFactor() / 2
+		covered = (pointing and -cos * radius - reach < strip)
+			or (captionShown and captionY - CAPTION_HEIGHT / 2 < strip)
 	end
 	local cover = if covered then 1 else 0
 	if state.drawn then
