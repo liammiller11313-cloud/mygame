@@ -103,7 +103,7 @@ The puzzle goes by the tower's number:
 | 1 | `NO FUSE` | *"Light tower 1 is missing its fuse. There's a spare close by. Find it."* | **The fuse.** A spare fuse, a small glowing cartridge, lies in an olive case marked SPARES. `TAKE FUSE`, carry it back, and `FIT FUSE` at the junction box (only whoever carries it is offered FIT). It takes no slot and changes nothing else: you keep your guns, your items, Wally and your speed, teammates see it glowing at your hip, and their card says `NAME HAS THE FUSE`. Go down, get pinned, die or use LEAVE MATCH and it drops where you were, with a small amber circle on it and the stamp `THE FUSE IS DOWN`; hanging from a ledge keeps it. A respawn or a defib, or leaving the server, drops it where you were last seen. Over water, or with no floor under you, it goes straight back to its case, and so does a fuse left on the ground for 45 seconds. Stay within 3 studs of one spot for 45 seconds with it and you put it down: `YOU PUT THE FUSE DOWN`. |
 | 2 | `LOCKED` | *"Light tower 2's panel is locked. Somebody left the code on a note nearby."* | **The code.** A note on a clipboard has the box's 3-digit code. `READ PANEL NOTE` opens it on your screen (the world stays sharp behind it); the first to read it calls the code out (*"The code's 4 1 7."*), and every card shows it. Then `UNLOCK LIGHT TOWER 2` at the box opens a keypad, `LIGHT TOWER 2 — PANEL`: type the code on it, or with your keyboard's number keys and Enter. A wrong code says `WRONG CODE` and makes you wait a second; five wrong in a row say `PANEL LOCKED` and lock the keypad for you, and only you, for 10 seconds. The right code from anybody opens it, read or not: `PANEL UNLOCKED`. |
 | 3 | `SWITCH FAULT` | *"Light tower 3's switches go in a set order. It's on a tag nearby."* | **The switches.** A tag on a stake lists four switch colours in the order to throw them. `READ SWITCH TAG` (the first reader calls the order out, *"Switch order: BLUE, RED, YELLOW, GREEN."*, and every card shows it), then `SWITCHES LIGHT TOWER 3` at the box opens four switches, each in its colour with its name on it: `LIGHT TOWER 3 — SWITCHES`. Throw them in the tag's order (keys 1 to 4 work too): `SWITCHES SET`, and the box's own handles go down. A wrong order says `WRONG ORDER — THE SWITCHES SNAP BACK` and makes you wait 1.5 seconds, and never says which one was wrong; three wrong in a row lock them for you for 8 seconds. |
-| 4 and 5 | `WIRING FAULT` | *"Light tower 4's wiring is shot. Fix it at the junction box."* | **The wiring.** One generator panel at the box, as on Zombieville: `REWIRE LIGHT TOWER 4` opens `LIGHT TOWER 4 — LOOM SPLICE`, `BUS VOLTAGE` or `PHASE ALIGN`, a different one at each tower. A wrong answer says `FAULT — TRY AGAIN` and brings the same panel back, to try again after 1.5 seconds; the right one says `WIRING FIXED`. There is nothing to find, so the arrow stays on the tower. Tower 4 only comes on a route of 900 studs or more, or with four markers; tower 5 only with five. |
+| 4 and 5 | `WIRING FAULT` | *"Light tower 4's wiring is shot. Fix it at the junction box."* | **The wiring.** One generator panel at the box, as on Zombieville: `REWIRE LIGHT TOWER 4` opens `LIGHT TOWER 4 · LOOM SPLICE`, `BUS VOLTAGE` or `PHASE ALIGN`, a different one at each tower. A wrong answer says `FAULT — TRY AGAIN` and brings the same panel back, to try again after 1.5 seconds; the right one says `WIRING FIXED`. There is nothing to find, so the arrow stays on the tower. Tower 4 only comes on a route of 900 studs or more, or with four markers; tower 5 only with five. |
 
 A wrong answer at the box also flashes its lamp and screen and buzzes. The waits
 and lockouts are each player's own, so a teammate can try while you wait. A press
@@ -453,7 +453,9 @@ phone it reads `TAP` and takes the USE button.
 **On a phone** the card is one row: the route and `1/3`, or `CHOPPER` and the
 route over a thin strip of finale segments. The ring readout, a stamp, a puzzle
 step or `UNDER ATTACK` takes that row while it has something to say; the other
-step lines stay off a phone.
+step lines stay off a phone. To fit that row, the switch order leaves out its
+tower there (`THROW BLUE, RED, YELLOW, GREEN`, as in the ring; the objective line
+names the tower), and a name longer than 18 characters is cut short with `…`.
 
 **The main menu's lobby panel**, during a Campaign round, has the waves fought as
 its big number, with `WAVE · LIGHT TOWERS 2/3` under it while the round still
@@ -1326,7 +1328,7 @@ saw.
       `WRONG ORDER — THE SWITCHES SNAP BACK`, waits 1.5 seconds and never says which
       was wrong; three wrong in a row lock you out for 8 seconds.
 - [ ] Tower 4 (a route of 900 studs or more, or four `Light Tower Spot` markers):
-      `PRESS  REWIRE LIGHT TOWER 4` opens `LIGHT TOWER 4 — LOOM SPLICE`,
+      `PRESS  REWIRE LIGHT TOWER 4` opens `LIGHT TOWER 4 · LOOM SPLICE`,
       `BUS VOLTAGE` or `PHASE ALIGN`; a wrong answer says `FAULT — TRY AGAIN` and
       brings the same panel back; the right one says `WIRING FIXED`. With five
       markers, tower 5's panel is a different one.

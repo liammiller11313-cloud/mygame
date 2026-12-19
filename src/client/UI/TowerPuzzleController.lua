@@ -25,7 +25,8 @@
 	The code, the switch order and a panel's solution never reach this side
 	(Remotes.lua, TowerPuzzleAct): every act goes up as a press, and the server
 	answers (TowerPuzzleResult) with ok, the words, and for "open" the board.
-	A refused TAKE or FIT also comes as a Notice, so here it is only a sound.
+	A refused TAKE, FIT or OPEN (out of reach) also comes as a Notice, so here
+	it is only a sound.
 
 	── CLOSING WHAT IT OPENED ──────────────────────────────────────────────────
 	A tower's pad or board closes when its junction box loses its tag, which is
@@ -141,9 +142,9 @@ end
 
 --[[ TowerPuzzleResult: the server's answer to this client's last act, sent to
      whatever that act opened. A pad's and a board's words go on the pad or
-     the board; everything else is a sound, the words of a refused TAKE or FIT
-     arriving as a Notice. A READ answered yes is silent: the page opening was
-     its sound. ]]
+     the board; everything else is a sound, the words of a refused TAKE, FIT
+     or OPEN (out of reach) arriving as a Notice. A READ answered yes is
+     silent: the page opening was its sound. ]]
 local function onResult(payload: any)
 	if typeof(payload) ~= "table" then
 		return

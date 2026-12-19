@@ -531,7 +531,8 @@ local EVENTS: { string } = {
 	     panel), and switches and panel (their answers). A malformed act, an
 	     unknown target or a second act inside the packet floor gets no
 	     answer at all. The answer goes to the asker alone, and open's carries
-	     the board to draw; a refused take or fit is also said as a Notice.
+	     the board to draw; a refused take, fit or open (out of reach) is
+	     also said as a Notice.
 	     The code, the switch order and a panel's solution are never in
 	     either payload: what a client learns is what the note and the tag
 	     print. retryAt is absolute server time. ]]

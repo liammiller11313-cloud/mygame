@@ -354,7 +354,10 @@ local function buildSwitches(box: any, model: Model, base: CFrame)
 	local gui = surface(strip, SCREEN_PIXELS, SCREEN_DISTANCE)
 	box.switches = {}
 	for slot = 1, count do
-		local x = -span / 2 + span * (slot - 0.5) / count
+		--[[ Slot 1 at the box's +X: that is the left of a player facing its
+		     front (-Z), where the strip's Front-face gui draws the first name
+		     and the board its first tile, so all three read left to right. ]]
+		local x = span / 2 - span * (slot - 0.5) / count
 		local pivot = base * CFrame.new(x, 0.08, -0.02)
 		local slit = piece(
 			"Slot",

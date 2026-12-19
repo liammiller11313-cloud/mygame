@@ -32,7 +32,10 @@
 	     A tower is never sealed for good.
 	The pad a spot came from, and any free pad within PAD_NEAR of it, is
 	reserved (ItemPlacer:reservePad) and listed in plan.pads, which
-	TowerPuzzles releases at teardown.
+	TowerPuzzles releases at teardown; a plan that throws releases its own
+	first. A spare's are not: TowerPuzzles reserves them (`reserve`) only if
+	it takes that spare at the unlock, so the unlock's recheck looks for an
+	item on it too.
 
 	── WHAT A SPOT MUST BE (`judge`, in this order) ────────────────────────────
 	A floor (never a Roof, Wall or Ceiling: ModelKit.groundBelow), within
@@ -1064,16 +1067,18 @@ end
 --  The public functions
 -- ════════════════════════════════════════════════════════════════════════════
 
---[[ Tower `tower`'s plan, at prep: its spot, the spares, the junction box's
-     mount, and the pads it reserved itself (plan.pads, released at
+--[[ plan's body: tower `tower`'s plan, at prep: its spot, the spares, the
+     junction box's mount, and the pads it reserved itself (plan.pads, which
+     is `pads`, so plan still holds them if this throws; released at
      teardown). `taken` holds the spots already chosen for other towers.
      See the header for the order of things. Never yields. ]]
-function TowerPuzzleSpots.plan(
+local function planInto(
 	ctx: Ctx,
 	tower: Tower,
 	kind: string,
 	taken: { Vector3 },
-	random: Random
+	random: Random,
+	pads: { BasePart }
 ): PuzzlePlan
 	local centre = tower.site.position
 	local front = flatUnit(-tower.site.heading) or Vector3.zAxis
@@ -1093,7 +1098,7 @@ function TowerPuzzleSpots.plan(
 		axis = axis,
 		junction = CFrame.lookAt(centre, centre + front),
 		mount = "Plate",
-		pads = {},
+		pads = pads,
 		rays = 0,
 	}
 	local mapName = if ctx.root then ctx.root.Name else "the map"
@@ -1213,9 +1218,49 @@ function TowerPuzzleSpots.plan(
 	return plan
 end
 
+--[[ Tower `tower`'s plan, at prep (planInto). One that throws leaves no pad
+     reserved: every pad it took is released before the error goes on to
+     TowerPuzzles.prepare's warning. ItemPlacer's reservations outlive
+     clearPlaced, so a pad left held would get no item in any mode, Classic
+     and Versus included, until the server restarts. Never yields. ]]
+function TowerPuzzleSpots.plan(
+	ctx: Ctx,
+	tower: Tower,
+	kind: string,
+	taken: { Vector3 },
+	random: Random
+): PuzzlePlan
+	local pads: { BasePart } = {}
+	local ok, plan = pcall(planInto, ctx, tower, kind, taken, random, pads)
+	if ok then
+		return plan
+	end
+	local placer = Registry.find("ItemPlacer")
+	if placer and typeof(placer.releasePad) == "function" then
+		for _, pad in pads do
+			pcall(placer.releasePad, placer, pad)
+		end
+	end
+	error(plan, 0)
+end
+
+--[[ After the plan: the free item pads at the floor point `point` reserved
+     for `plan` as its spot's were (reserveAround) and listed in plan.pads,
+     which the teardown releases. TowerPuzzles', for a spare it takes at the
+     unlock and for the floor beside the junction box, neither of which
+     plan reserves. ]]
+function TowerPuzzleSpots.reserve(ctx: Ctx, plan: PuzzlePlan, point: Vector3)
+	if not ctx or typeof(plan) ~= "table" or typeof(plan.pads) ~= "table" or typeof(point) ~= "Vector3" then
+		return
+	end
+	reserveAround(ctx.root, plan, point, nil)
+end
+
 --[[ At the unlock: is the floor point `position` still a spot? The floor
-     straight down within RECHECK_STEP of where it was, and the SpotRoom box
-     over it still clear (debris, a destroyed floor, a prop moved in). ]]
+     straight down within RECHECK_STEP of where it was, the SpotRoom box over
+     it still clear (debris, a destroyed floor, a prop moved in), and no item
+     in that box either: a pickup never collides, so the clear test sees past
+     one, and a spare is often an item pad a restock has filled since. ]]
 function TowerPuzzleSpots.recheck(position: Vector3): boolean
 	if typeof(position) ~= "Vector3" then
 		return false
@@ -1234,8 +1279,17 @@ function TowerPuzzleSpots.recheck(position: Vector3): boolean
 	overlap.FilterDescendantsInstances = ignore
 	overlap.RespectCanCollide = true
 	local room = PUZZLES.SpotRoom
-	return #Workspace:GetPartBoundsInBox(CFrame.new(floor + UP * (room.Y / 2 + ROOM_LIFT)), room, overlap)
-		== 0
+	local box = CFrame.new(floor + UP * (room.Y / 2 + ROOM_LIFT))
+	if #Workspace:GetPartBoundsInBox(box, room, overlap) > 0 then
+		return false
+	end
+	--[[ Every pickup's Model carries PickupTag; its parts are CanCollide off,
+	     so this one leaves RespectCanCollide off, and the parts a player sees
+	     are queryable (only its invisible handle and floor ring are not). ]]
+	local items = OverlapParams.new()
+	items.FilterType = Enum.RaycastFilterType.Include
+	items.FilterDescendantsInstances = CollectionService:GetTagged(Attributes.PickupTag)
+	return #Workspace:GetPartBoundsInBox(box, room, items) == 0
 end
 
 --[[ The centre of the amber circle round `thing`, a floor point: SearchOffset

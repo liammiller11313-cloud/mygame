@@ -202,7 +202,15 @@ local CARD = table.freeze({
 	BarWidth = 220,
 	BarHeight = 3,
 	Hint = TEXT.Small + 4, -- row C: the step line, the readout, a stamp
+	--[[ Only a net, for text the copy cannot foresee (a name in another
+	     alphabet). Every line the card prints is written to fit its row at
+	     TEXT.Tiny or more, the phone's one row of 224 included (12 there is
+	     the 9 real pixels of the 0.75 floor). ]]
 	HintMin = 9,
+	--[[ On a phone a display name is cut to this many characters, the last an
+	     ellipsis: eighteen W's (the widest capital) and HAS THE FUSE are 259
+	     px at TEXT.Small, so even that line stays at TEXT.Tiny in the 224. ]]
+	NameChars = 18,
 	--[[ The route. A pip holds its tower's number at TEXT.Tiny, which is 9
 	     real pixels at the phone's 0.75 floor, the smallest text may go; the
 	     road between two pips is as long as the gap they leave. Five towers
@@ -750,6 +758,8 @@ end
      the stamps and the urgent steps take the row's place. ]]
 local function applyLayout(compact: boolean)
 	state.compact = compact
+	-- The puzzle lines' words depend on it (carrierOf, puzzleWords): rebuilt this frame, not a refresh later.
+	state.dirty = true
 	ui.card.Size = UDim2.fromOffset(if compact then CARD.CompactWidth else CARD.Width, cardHeight())
 	local y = if compact then CARD.Pad else CARD.Pad + CARD.Row + CARD.Gap + CARD.BarHeight + CARD.Gap
 	local height = if compact then CARD.Row else CARD.Hint
@@ -858,12 +868,17 @@ local function readRound()
 end
 
 --[[ Who is carrying light tower `index`'s fuse back to its junction box
-     (Attributes.Player.CarryingFuse), by the name the card gives them; nil
-     while nobody is. ]]
+     (Attributes.Player.CarryingFuse), by the name the card gives them: in
+     capitals, and on a phone no longer than CARD.NameChars; nil while
+     nobody is. ]]
 local function carrierOf(index: number): string?
 	for _, other in Players:GetPlayers() do
 		if tonumber(other:GetAttribute(PA.CarryingFuse)) == index then
-			return other.DisplayName
+			local name = string.upper(other.DisplayName)
+			if state.compact and (utf8.len(name) or 0) > CARD.NameChars then
+				name = string.sub(name, 1, (utf8.offset(name, CARD.NameChars) or 1) - 1) .. "…"
+			end
+			return name
 		end
 	end
 	return nil
@@ -874,9 +889,14 @@ end
      where the junction box is right there (true). The steps are the tower's
      own attributes (Attributes.LightTower Puzzle, PuzzleStep, PuzzleShown),
      and the code or the switch order is shown once anybody has read the note
-     or the tag. A fuse on its way back is yours to fit, or a teammate's to
-     cover. A kind or a step this does not know, or one that has not
-     replicated yet, says only that the tower needs fixing first. ]]
+     or the tag. On a phone the order goes without its tower, as in the ring:
+     with it the line is too long for the phone's one row, and the objective
+     line over the card names the tower. A fuse on its way back is yours to
+     fit, or a teammate's to cover. Done is the moment between a solve and
+     the next tick, which turns the tower Dark and stamps LIGHT TOWER n
+     READY: it says that already. A kind or a step this does not know, or
+     one that has not replicated yet, says only that the tower needs fixing
+     first. ]]
 local function puzzleWords(
 	index: number,
 	puzzle: string,
@@ -886,7 +906,9 @@ local function puzzleWords(
 ): (string, Color3)
 	local text = COPY.RingSealed
 	local color = COLOR.TextPrimary
-	if puzzle == "Fuse" and step == "Find" then
+	if step == "Done" then
+		text, color = string.format(COPY.StampReady, index), COLOR.AccentBright
+	elseif puzzle == "Fuse" and step == "Find" then
 		text = if inRing then COPY.RingFuse else string.format(COPY.HintFuse, index)
 	elseif puzzle == "Fuse" and step == "Carry" then
 		if tonumber(player:GetAttribute(PA.CarryingFuse)) == index then
@@ -894,10 +916,7 @@ local function puzzleWords(
 		else
 			local carrier = carrierOf(index)
 			if carrier then
-				text = string.format(
-					if inRing then COPY.RingFuseHeld else COPY.HintFuseHeld,
-					string.upper(carrier)
-				)
+				text = string.format(if inRing then COPY.RingFuseHeld else COPY.HintFuseHeld, carrier)
 				color = COLOR.TextSecondary
 			end
 		end
@@ -908,7 +927,7 @@ local function puzzleWords(
 	elseif puzzle == "Code" and (step == "Find" or step == "Enter") then
 		text = if inRing then COPY.RingCode else string.format(COPY.HintCode, index)
 	elseif puzzle == "Switches" and step == "Throw" and shown ~= "" then
-		text = if inRing
+		text = if inRing or state.compact
 			then string.format(COPY.RingSwitchesKnown, shown)
 			else string.format(COPY.HintSwitchesKnown, shown, index)
 	elseif puzzle == "Switches" and (step == "Find" or step == "Throw") then
@@ -1094,9 +1113,14 @@ end
 
 --[[ One pip, every frame it is drawn. `ink` is the number's colour where the
      fill is not under it; under the fill the number is always Background,
-     8:1 on Accent and 10.9:1 on AccentBright, so no number ever sits on a
-     fill in a colour that fails it. The road in lights once this tower and
-     the one before it are both lit (`roadLit`). ]]
+     8:1 on Accent and 10.9:1 on AccentBright. The red ones are weaker:
+     Background on a threatened pip's Danger fill (steady under Reduce
+     Motion), and a Danger number on the pip's own ground (out, blocked), are
+     about 3.8:1, which passes the 3:1 a part of the interface needs but not
+     the 4.5:1 that text this small does. Red stays, as the HUD's one colour
+     for something going wrong, and a pip's place on the route says which
+     tower it is as well as its number. The road in lights once this tower
+     and the one before it are both lit (`roadLit`). ]]
 local function paintPip(pip: any, info: any, reduced: boolean, roadLit: boolean)
 	local kind = towerKind(info, view.target)
 	local edge, edgeAlpha, edgeWidth = COLOR.Border, 0.5, 1

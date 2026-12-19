@@ -144,7 +144,9 @@ map.
 **Dollar Stackpile** — one interaction, pays the whole team, once. The same
 function as Clinton's stockpile. Note the spelling: the config says
 `Dollar Stackpile`, with an A, because that is what the model is called. The
-matcher folds case and spaces but not letters.
+matcher folds case and spaces but not letters. `Dollar Stockpile`, with an O,
+works too: the config lists it as the other name, so a pile renamed to it
+still pays.
 
 ### If the Tesla Rifle greyboxes
 

@@ -18,12 +18,14 @@
 	── WHEN ────────────────────────────────────────────────────────────────────
 	  prepare   at prep, inside CampaignService:onPrep after Finale.arm: each
 	            tower's kind, and where its thing goes (TowerPuzzleSpots.plan,
-	            which reserves the item pads under it before the restock).
-	            Nothing is built, so nothing can be read or taken early.
-	  arm       at the unlock: the spot measured again (then its spares, then
-	            the junction box itself), the code, the order or the panel
-	            rolled, the props built (TowerPuzzleProps) and tagged, and the
-	            amber circle put round a point near the thing.
+	            which reserves the item pads under it before the restock, as
+	            this does those beside the junction box). Nothing is built, so
+	            nothing can be read or taken early.
+	  arm       at the unlock: the spot measured again (then its spares, whose
+	            pads are reserved once one is taken, then the junction box
+	            itself), the code, the order or the panel rolled, the props
+	            built (TowerPuzzleProps) and tagged, and the amber circle put
+	            round a point near the thing.
 	  onAct     a press on a tagged prop (Remotes.TowerPuzzleAct).
 	  step      five times a second while the tower is Sealed: the fuse's
 	            carrier watched, a fuse left lying sent home, the attributes.
@@ -1025,6 +1027,10 @@ local function build(ctx: Ctx, tower: Tower, puzzle: TowerPuzzle): (boolean, str
 		if spot then
 			-- On the spot, looking flat toward the ring's centre: the paper's print faces the tower.
 			floor, frame = spot, facing(spot, tower.site.position)
+			if tier == "Spare" then
+				-- A spare's item pads were left to the restocks at prep; from now they are held, as the spot's were.
+				guarded("TowerPuzzleSpots.reserve", TowerPuzzleSpots.reserve, ctx, plan, spot)
+			end
 		else
 			floor, frame = besideBox(tower, plan)
 		end
@@ -1093,7 +1099,9 @@ end
      the rest do this as it happens; this is the backstop). Hanging from a
      ledge holds everything still. Otherwise their position is noted for the
      exits that leave no body, and a carrier who has not moved FuseIdleMove
-     in FuseIdleSeconds puts it down at their feet. ]]
+     across in FuseIdleSeconds puts it down at their feet. Across, because a
+     jump lifts the root more than FuseIdleMove: hopping on the spot is not
+     moving, or an anti-idle key would hold the fuse all round. ]]
 local function stepCarried(tower: Tower, puzzle: TowerPuzzle, dt: number)
 	local carrier = puzzle.carrier :: Player
 	if carrier.Parent ~= Players then
@@ -1112,7 +1120,7 @@ local function stepCarried(tower: Tower, puzzle: TowerPuzzle, dt: number)
 	local position = root.Position
 	puzzle.lastAt = position
 	local from = puzzle.idleFrom
-	if from and (position - from).Magnitude <= PUZZLES.FuseIdleMove then
+	if from and flat(position - from).Magnitude <= PUZZLES.FuseIdleMove then
 		puzzle.idle += dt
 		if puzzle.idle >= PUZZLES.FuseIdleSeconds - EPSILON then
 			dropFuse(tower, puzzle, position)
@@ -1147,16 +1155,18 @@ function TowerPuzzles.setHooks(given: { beat: any })
 	hooks.beat = if typeof(given) == "table" then given.beat else nil
 end
 
---[[ Prep: every tower's kind and plan (TowerPuzzleSpots), each in its own
-     pcall, the panel kinds dealt so towers 4 and 5 never match, and
-     Debug.DrawSites' cubes into the round's trove. Nothing is built. Does
-     nothing with TowerPuzzles.Enabled off; Debug.SkipPuzzles still plans
-     (and draws, and warns), and `needs` turns the puzzles down. ]]
+--[[ Prep: the authors' Light Tower Puzzle Spot markers hidden, every tower's
+     kind and plan (TowerPuzzleSpots), each in its own pcall, the panel kinds
+     dealt so towers 4 and 5 never match, and Debug.DrawSites' cubes into the
+     round's trove. Nothing is built. With TowerPuzzles.Enabled off it only
+     hides the markers, which go for every Campaign round as the tower
+     markers do; Debug.SkipPuzzles still plans (and draws, and warns), and
+     `needs` turns the puzzles down. ]]
 function TowerPuzzles.prepare(ctx: Ctx)
+	TowerPuzzleSpots.hideMarkers(ctx)
 	if not PUZZLES.Enabled then
 		return
 	end
-	TowerPuzzleSpots.hideMarkers(ctx)
 	local random = Random.new()
 	local kinds = {}
 	local panels = 0
@@ -1196,6 +1206,16 @@ function TowerPuzzles.prepare(ctx: Ctx)
 			tower.puzzle = freshPuzzle(kind, plan, panelKind)
 			if typeof(plan.spot) == "Vector3" then
 				table.insert(taken, plan.spot)
+			end
+			--[[ Where the thing goes with no spot, or every spot blocked at the
+			     unlock (besideBox): its item pads are held from now, so no
+			     restock puts a medkit there first. An author's marker is never
+			     blocked, so its tower never goes there. ]]
+			if kind ~= "Panel" and plan.tier ~= "Marker" then
+				local beside = guarded("besideBox", besideBox, tower, plan)
+				if typeof(beside) == "Vector3" then
+					guarded("TowerPuzzleSpots.reserve", TowerPuzzleSpots.reserve, ctx, plan, beside)
+				end
 			end
 			table.insert(plans, plan)
 		else
@@ -1363,9 +1383,10 @@ function TowerPuzzles.onAct(ctx: Ctx?, player: Player, payload: any)
 	end
 	--[[ A fuse somebody took a moment ago, or one sent home: gone, so nothing
 	     to measure the reach to. The second of two presses on one frame is
-	     told who won. ]]
+	     told who won, unless the winner pressed it: their own second press (a
+	     double tap on a slow link) goes unanswered, as the fuse is on their hip. ]]
 	if not row.live then
-		if act == "take" and puzzle.carrier then
+		if act == "take" and puzzle.carrier and puzzle.carrier ~= player then
 			sendResult(player, act, index, false, COPY.ReplyFuseTaken)
 			notice(player, COPY.ReplyFuseTaken)
 		end

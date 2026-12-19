@@ -1187,14 +1187,16 @@ CampaignConfig.Copy = table.freeze({
 	PadStatus = "ENTER THE CODE FROM THE NOTE",
 	SwitchTitle = "LIGHT TOWER %d — SWITCHES",
 	SwitchInstruction = "THROW THE SWITCHES IN THE ORDER ON THE TAG",
-	PanelTitle = "LIGHT TOWER %d — %s", -- %s: GeneratorConfig.Presentation's title for the panel
+	-- %s: GeneratorConfig.Presentation's title for the panel. A dot, not a dash: with the dash
+	-- LOOM SPLICE, BUS VOLTAGE and PHASE ALIGN ran into CLOSE on the 500-px board.
+	PanelTitle = "LIGHT TOWER %d · %s",
 	-- The junction box's screen.
 	BoxNoFuse = "NO FUSE",
 	BoxLocked = "LOCKED",
 	BoxSwitches = "SWITCH FAULT",
 	BoxWiring = "WIRING FAULT",
 	BoxReady = "READY",
-	-- What the server answers a press with; a refused TAKE or FIT also comes as a Notice.
+	-- What the server answers a press with; a refused TAKE, FIT or OPEN (out of reach) also comes as a Notice.
 	ReplyStepUp = "STEP UP TO IT",
 	ReplyWait = "WAIT",
 	ReplyLocked = "PANEL LOCKED",
