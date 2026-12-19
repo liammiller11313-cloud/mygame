@@ -477,7 +477,8 @@ LUAU_PORTED = (
         "local entries: {Entry} = {} local start = at local rung = afterRung or 0 "
         "for order, row in CampaignConfig.FinaleWaves do local wave: any = row if quick then "
         "wave = table.clone(row) wave.duration = CampaignConfig.Finale.QuickWaveSeconds end "
-        "table.insert(entries, {phase = Ladder.PHASE.Active, index = row.index, rung = rung + order, "
+        "table.insert(entries, {phase = Ladder.PHASE.Active, index = math.max(row.index, Ladder.stageOf(rung)), "
+        "rung = rung + order, "
         "wave = wave, startsAt = start, endsAt = start + wave.duration, finale = order, campaign = true}) "
         "start += wave.duration end return entries end",
     ),
@@ -568,7 +569,15 @@ def finale(at, quick=False, after_rung=0):
             wave = dict(row)
             wave["duration"] = FINALE["QuickWaveSeconds"]
         entries.append(
-            entry(PHASE["Active"], row["index"], (after_rung or 0) + order, wave, start, start + wave["duration"], order)
+            entry(
+                PHASE["Active"],
+                max(row["index"], stage_of(after_rung or 0)),
+                (after_rung or 0) + order,
+                wave,
+                start,
+                start + wave["duration"],
+                order,
+            )
         )
         start += wave["duration"]
     return entries
@@ -889,7 +898,17 @@ def finale_checks():
             length = entries[-1]["endsAt"] - at
             want = 3 * FINALE["QuickWaveSeconds"] if quick else 150
             check(length == want, f"{tag}: lasts {length}s, not {want}s")
-            check([e["index"] for e in entries] == [13, 14, 15], f"{tag}: stages {[e['index'] for e in entries]}")
+            # The rows' own 13/14/15, never under the stage the team was on at POWER ON.
+            want_stages = [max(row["index"], stage_of(after)) for row in FINALE_WAVES]
+            check(
+                [e["index"] for e in entries] == want_stages,
+                f"{tag}: stages {[e['index'] for e in entries]}, not {want_stages}",
+            )
+            check(
+                all(b["index"] >= a["index"] for a, b in zip(entries, entries[1:]))
+                and entries[0]["index"] >= stage_of(after),
+                f"{tag}: the stage drops somewhere in the finale (FL_WaveIndex, and the waves paid, would fall)",
+            )
             check(
                 entries[-1]["index"] == WAVE_COUNT,
                 f"{tag}: the last finale wave is stage {entries[-1]['index']}, not Classic's last ({WAVE_COUNT}): "
@@ -1070,6 +1089,12 @@ ROUND_GUARDS = (
     (
         "return if mode == CAMPAIGN and entry then entry.rung or 0 else 0 end",
         "getCampaignWave no longer answers 0 outside Campaign",
+    ),
+    (
+        "function RoundService:getCampaignFinale(): number local entry = if cursor >= 1 then "
+        "schedule[math.min(cursor, #schedule)] else nil return if mode == CAMPAIGN and entry then "
+        "entry.finale or 0 else 0 end",
+        "getCampaignFinale no longer reads the finale number off the schedule entry under way, 0 outside Campaign",
     ),
     (
         "local spent = (player:GetAttribute(Attributes.Player.Health) or 0) < GameConfig.Survivor.StartHealth or "
@@ -1397,7 +1422,8 @@ def main():
         f"campaign ladder: rungs 1-{rows} are Classic's waves to the second; overtime stays in its caps "
         f"(a Tank every {LADDER['OvertimeTankEvery']} waves); stage <= {LADDER['StageCap']} until the finale's "
         f"{'/'.join(str(r['index']) for r in FINALE_WAVES)} "
-        f"({sum(r['duration'] for r in FINALE_WAVES)} s, {3 * FINALE['QuickWaveSeconds']} quick); "
+        f"({sum(r['duration'] for r in FINALE_WAVES)} s, {3 * FINALE['QuickWaveSeconds']} quick, never under the "
+        f"stage at POWER ON); "
         f"Classic invariants and every Campaign guard hold"
     )
     return 0

@@ -203,7 +203,12 @@ function Ladder.finale(at: number, quick: boolean?, afterRung: number?): { Entry
 		end
 		table.insert(entries, {
 			phase = Ladder.PHASE.Active,
-			index = row.index,
+			--[[ The row's own stage (13/14/15), never under the one the team
+			     was on: POWER ON in rung 14 or later (a late team, overtime)
+			     would otherwise drop FL_WaveIndex 14 -> 13 for finale wave 1,
+			     and with it the waves paid. The boss roll reads the row's own
+			     index (wave.index), not this one. ]]
+			index = math.max(row.index, Ladder.stageOf(rung)),
 			rung = rung + order,
 			wave = wave,
 			startsAt = start,

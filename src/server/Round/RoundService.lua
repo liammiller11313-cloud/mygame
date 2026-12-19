@@ -2234,6 +2234,15 @@ function RoundService:getCampaignWave(): number
 	return if mode == CAMPAIGN and entry then entry.rung or 0 else 0
 end
 
+--[[ Which finale wave is under way (1..3), or of the last once it is over;
+     0 before POWER ON, outside Campaign and between rounds. Read off the
+     schedule, never matched from the stage: a late POWER ON holds the stage
+     at 14 into the finale (Ladder.finale). ]]
+function RoundService:getCampaignFinale(): number
+	local entry = if cursor >= 1 then schedule[math.min(cursor, #schedule)] else nil
+	return if mode == CAMPAIGN and entry then entry.finale or 0 else 0
+end
+
 -- ════════════════════════════════════════════════════════════════════════════
 --  Boot
 -- ════════════════════════════════════════════════════════════════════════════

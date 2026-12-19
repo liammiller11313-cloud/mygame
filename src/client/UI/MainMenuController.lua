@@ -3195,8 +3195,13 @@ function MainMenuController:start()
 
 	trove:connect(RunService.RenderStepped, update)
 
-	-- The menu is what a player arrives to, whatever this server is doing.
-	self:open()
+	--[[ The menu is what a player arrives to, whatever this server is doing,
+	     unless the server has already let them into its round: a player
+	     another server's matchmaker sent here for it is admitted as they
+	     arrive, and that RoundInProgress can land while this was starting. ]]
+	if not state.committed then
+		self:open()
+	end
 end
 
 --[[ The join-time snapshot. A player who loaded into a server that is already

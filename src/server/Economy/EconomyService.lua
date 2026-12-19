@@ -216,6 +216,13 @@ local function onRoundEnded(outcome: string)
 		if not present[player] then
 			continue
 		end
+		--[[ Nor anybody who walked out (LEAVE MATCH) and sat the end out in the
+		     menu: the flag outlives the round they left, so this also skips a
+		     whole round watched from the menu. A wipe sets it for everybody, but
+		     only once the scoreboard has had its seconds, after this. ]]
+		if player:GetAttribute(Attributes.Player.LeftMatch) == true then
+			continue
+		end
 		local entry = tallyFor(player)
 		local base = if wonFor(player) then EconomyConfig.VictoryBonus else EconomyConfig.DefeatBonus
 		local total = base + EconomyConfig.WaveBonus * waves

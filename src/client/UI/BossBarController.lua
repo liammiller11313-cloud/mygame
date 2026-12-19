@@ -1401,6 +1401,9 @@ end
 
 function BossBarController:start()
 	reposition()
+	--[[ And again whenever the strip moves under it: the wave block above it
+	     grows as Campaign's finale brings its clock in, with a bar maybe up. ]]
+	trove:add(TopStack.onChanged(reposition))
 
 	local existing = Workspace:FindFirstChild("Infected")
 	if existing then

@@ -107,6 +107,14 @@ player. It outlives the round, and round start skips anybody carrying it.
 **Coming back is a decision too.** Picking a mode from the main menu clears the
 flag. Nothing else does.
 
+**Leaving forfeits the round's end rewards.** Whoever still carries the flag
+when a round ends gets none of its end-of-round money, XP or leaderboard share,
+win or lose: the round's bonus, its wave bonus, the Victory and escape XP, its
+quests. Before, anybody sitting in the menu was paid the whole round the others
+won. Money for kills made before leaving was paid as they happened and stays.
+Pick the mode again and you are back in, and paid at the end like everybody
+else.
+
 A round is never started when every player in the server has left one — it stays
 in the lobby instead. Without that guard the round would have no survivors to
 spawn, `sawLivingSurvivor` would never become true, the wipe check would read

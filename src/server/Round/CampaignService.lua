@@ -1040,12 +1040,8 @@ function CampaignService:resolve(victory: boolean): CampaignVerdict?
 	local powered = ctx.finale.poweredAt > 0 or ctx.state == "Finale" or ctx.state == "Cutscene"
 	local finaleWave = 0
 	if powered then
-		local stage = tonumber(roundCall("getWaveIndex")) or 0
-		for order, row in CampaignConfig.FinaleWaves do
-			if row.index == stage then
-				finaleWave = order
-			end
-		end
+		-- Off the schedule: the stage alone cannot say which (a late POWER ON holds it at 14).
+		finaleWave = tonumber(roundCall("getCampaignFinale")) or 0
 	end
 	ctx.verdict = {
 		towersLit = everLitCount(ctx),

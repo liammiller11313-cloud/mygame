@@ -413,8 +413,9 @@ local function onRoundEnded(outcome: string)
 	end
 
 	for _, player in Players:GetPlayers() do
-		--[[ Not here for the round, not paid for it. See the header. ]]
-		if not present[player] then
+		--[[ Not here for the round, not paid for it. See the header. Nor
+		     anybody who walked out of it (LEAVE MATCH), as EconomyService. ]]
+		if not present[player] or player:GetAttribute(Attributes.Player.LeftMatch) == true then
 			continue
 		end
 		--[[ Before awarding, not after: a round that ends after midnight must

@@ -103,6 +103,7 @@ local UITheme = require(Shared.Config.UITheme)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
 local TitleFlicker = require(script.Parent.TitleFlicker)
+local TopStack = require(script.Parent.TopStack)
 local UiMotion = require(script.Parent.UiMotion)
 local WaveFx = require(script.Parent.WaveFx)
 local WaveTubes = require(script.Parent.WaveTubes)
@@ -243,6 +244,7 @@ local state = {
 	roundEndsAt = 0,
 
 	active = false, -- a round is running and the block belongs on screen
+	short = false, -- Campaign before POWER ON: the block is its label alone (getReservedTopHeight)
 	holding = false, -- wave 1 is waiting on the team to ready up (GA.ReadyHold)
 	phaseDuration = 0,
 	activeFill = nil :: Frame?,
@@ -544,6 +546,14 @@ local function refresh()
 	     published, and its own changed signal refreshes this again. ]]
 	local campaign = isCampaign()
 	local powered = campaign and Attributes.get(Workspace, GA.CampaignPowered, false) == true
+	--[[ Until POWER ON a Campaign block draws its label and nothing under it
+	     (no clock, no pips, no modifier), so the strip below starts under the
+	     label and moves down once, as the clock comes in for the finale. ]]
+	local short = campaign and not powered
+	if short ~= state.short then
+		state.short = short
+		TopStack.baseChanged()
+	end
 
 	-- A zero stamp is the lobby, not a round that ended a moment ago: everything
 	-- here counts down to an absolute time, and there is nothing to count to.
@@ -1015,7 +1025,7 @@ end
      drops its objective line below whatever this returns, so the two never
      stack on top of each other at the same margin. ]]
 function WaveController:getReservedTopHeight(): number
-	return LAYOUT.ScreenMargin + BLOCK_HEIGHT
+	return LAYOUT.ScreenMargin + (if state.short then LABEL_HEIGHT else BLOCK_HEIGHT)
 end
 
 --[[ Where the focal point is, as a fraction of the screen's height: the centre

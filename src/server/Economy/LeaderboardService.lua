@@ -277,7 +277,12 @@ local function onRoundEnded(outcome: string)
 	end
 
 	for _, player in Players:GetPlayers() do
-		if not present[player] or not profiles:isReady(player) then
+		-- Walked out (LEAVE MATCH): no share of a round they did not finish, as EconomyService.
+		if
+			not present[player]
+			or not profiles:isReady(player)
+			or player:GetAttribute(Attributes.Player.LeftMatch) == true
+		then
 			continue
 		end
 		--[[ A profile that could not be read must not be published FROM. Its

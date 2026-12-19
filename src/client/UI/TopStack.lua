@@ -78,6 +78,19 @@ local heights: { [string]: number } = {}
 local listeners: { [any]: () -> () } = {}
 local nextToken = 0
 
+--[[ Tells every listener the strip moved. Copied before iterating: a listener
+     is free to claim its own slot in response (a card that resizes as it moves
+     is normal), and mutating the table being walked would be undefined. ]]
+local function announce()
+	local snapshot = table.clone(listeners)
+	for _, fn in snapshot do
+		local ok, err = pcall(fn)
+		if not ok then
+			warn(string.format("[TopStack] a listener errored: %s", tostring(err)))
+		end
+	end
+end
+
 --[[ The bottom of the wave block, which is where the stack starts.
 
      Re-read on every query rather than cached at build time, because the wave
@@ -151,17 +164,14 @@ function TopStack.set(key: string, height: number?)
 		return
 	end
 	heights[key] = claimed
+	announce()
+end
 
-	--[[ Copied before iterating. A listener is free to claim its own slot in
-	     response — a card that resizes as it moves is normal — and mutating the
-	     table being walked would be undefined. ]]
-	local snapshot = table.clone(listeners)
-	for _, fn in snapshot do
-		local ok, err = pcall(fn)
-		if not ok then
-			warn(string.format("[TopStack] a listener errored: %s", tostring(err)))
-		end
-	end
+--[[ The wave block the stack hangs from changed height (WaveController:
+     Campaign's block is only its label until POWER ON brings the clock in):
+     every card under it moves with it, as when a slot above it resizes. ]]
+function TopStack.baseChanged()
+	announce()
 end
 
 --[[ Called whenever a slot above the caller's changes size. Returns a function

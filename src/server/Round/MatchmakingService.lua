@@ -930,7 +930,7 @@ end
 	same place: the player back at the menu with a sentence. Someone left staring
 	at a loading screen with nothing behind it is the worst outcome in this file.
 ]]
-local function teleportTo(player: Player, candidates: { any }): boolean
+local function teleportTo(player: Player, candidates: { any }, mode: string): boolean
 	if remoteDisabled or #candidates == 0 then
 		return false
 	end
@@ -946,7 +946,12 @@ local function teleportTo(player: Player, candidates: { any }): boolean
 		end
 
 		local target = candidates[math.min(attempt, #candidates)]
-		local ok, err = Teleport.toInstance(game.PlaceId, target.jobId, { player })
+		--[[ The mode goes with them, as a party's does: the other server seeds
+		     their vote from it and, with a round of it running that still
+		     takes joiners, lets them in as they arrive (seedFromJoinData), so
+		     a Campaign arrival drops in at the next breather rather than
+		     sitting in the menu until they pick it a second time. ]]
+		local ok, err = Teleport.toInstance(game.PlaceId, target.jobId, { player }, { lobbyMode = mode })
 		if ok then
 			-- Still not home: the move can fail asynchronously, which is what the
 			-- TeleportInitFailed handler is for. teleporting[player] stays set
@@ -1019,7 +1024,7 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 
 	-- 2. Somebody else's server. This is the only yielding branch.
 	local candidates = browse(mode)
-	if #candidates > 0 and teleportTo(player, candidates) then
+	if #candidates > 0 and teleportTo(player, candidates, mode) then
 		return true
 	end
 
@@ -1251,6 +1256,13 @@ function MatchmakingService:start()
 		if mode and desired[player] == nil then
 			desired[player] = mode
 			refreshClaim()
+			--[[ Sent here by another server's matchmaker for the round this one is
+			     running: let them in now, as picking it here would (admit; never
+			     a teleport onward from here). A round past its door, or of
+			     another mode, leaves them the seeded vote and the menu. ]]
+			if roundIsRunning() and isJoinableHere(mode) then
+				admit(player, mode)
+			end
 		end
 	end
 	for _, player in Players:GetPlayers() do
