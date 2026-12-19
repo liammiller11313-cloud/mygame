@@ -351,6 +351,15 @@ GUARDS = (
      "CampaignConfig.Copy.LobbyFinale elseif lobby.joinable and total > 0 then",
      "the lobby panel no longer says THE FINALE from every tower lit, or counts light towers for a round that "
      "no longer takes joiners or has none to count"),
+    (MAIN_MENU, "local total = math.floor(tonumber(Workspace:GetAttribute(GA.CampaignTowersTotal)) or 0)",
+     "the lobby panel no longer reads FL_CampaignTowersTotal, the count its LIGHT TOWERS caption clamps the towers "
+     "lit to and shows after the slash"),
+    (MAIN_MENU, "local ever = math.floor(tonumber(Workspace:GetAttribute(GA.CampaignTowersEver)) or 0) caption = "
+     "string.format(CampaignConfig.Copy.LobbyTowers, math.clamp(ever, 0, total), total) end end "
+     'lobbyCaption.Text = if wave > 0 then caption else "ROUND IN PROGRESS"',
+     "the lobby panel no longer fills CampaignConfig.Copy.LobbyTowers' two %d with the towers ever lit (clamped to "
+     "the total) and the total, or no longer shows its caption under a wave number: a missing argument throws in "
+     "refreshLobby every time the panel redraws while a Campaign round still takes joiners"),
     (MAIN_MENU, "for _, key in {GA.CampaignTowersEver, GA.CampaignState} do "
      "trove:connect(Workspace:GetAttributeChangedSignal(key), refreshLobby) end",
      "the lobby panel no longer redraws as a tower is lit or the door shuts: LobbyStateChanged is not re-sent "

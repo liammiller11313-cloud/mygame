@@ -35,20 +35,32 @@ the other and this fails, naming the function and where the two part.
 
 Then the config (Kinds' first three are the user's, the bands nest, the
 marker reaches past the arrow's arrival, every cooldown over the packet
-floor), every new Copy line's format arguments and length, the name test (no
-name the puzzles place or ask an author for folds to Crossroads' Beacon 1..4),
-pacing (a slow team's last tower lit before overtime, with the worst puzzle
-budgets) and brute force (guessing is never quicker than reading).
+floor), the format arguments and length of every Campaign Copy line that
+takes any (COPY_ARGS), the phone card's one row (every line that can take it,
+a stamp, a ring readout or an urgent step, fits its 224 px at TextSize.Tiny
+with its widest values, measured in Oswald's advances; a name cut to
+CARD.NameChars), the name test (no name the puzzles place or ask an author for
+folds to Crossroads' Beacon 1..4), pacing (a slow team's last tower lit before
+overtime, with the worst puzzle budgets) and brute force (one player guessing
+is never quicker than reading; four taking turns can match a reader on the
+switches, which the design accepts, and the summary prints that figure).
 
 Last, the wiring the lanes merged (lead_checks, THE LEAD'S HOOK below):
 Towers.unlock, Towers.seal, Towers.solve and TowerPuzzles.needs ported and
 pinned like the rest, and the unlock CampaignService makes of them run over
 every switch; and guards over the merged files: a Sealed tower stepped by
 its puzzle and never by Towers.step, never counting workers, abandoned and
-solved when its arm fails, its solve said and torn down with the round; the
-act handler behind live(); onAct's packet floor ahead of any answer, and no
-answer in any payload; the client's tower prompts, its two panels' routes,
-its controller list and the remote pair.
+solved when its arm fails or its step throws, its solve said and torn down
+with the round (props, tags, pads, FL_CarryingFuse, throttle); a leaver's
+rows dropped; the act handler behind live(); onAct's packet floor and its
+unknown-prop drop ahead of any answer, and no answer in any payload; the
+fuse, the note, the tag and the plate aimable while armed and not after; the
+fix round's fuse, spot and pad rules; the client's tower prompts, acts and
+boards, its two panels' routes, the card's phone lines, its controller list
+and the remote pair. And what the server and the card share by name
+(contract_checks): the puzzle's step words, the beats the card stamps, and
+every string.format of a Campaign Copy line, its argument count and, where a
+line takes a %s and a %d, which argument is the tower.
 
 Needs only Python 3, runs isolated (python3 -I), and borrows campaign_ladder.py's
 Luau reader, putting scripts/ on sys.path itself.
@@ -74,6 +86,8 @@ PUZZLE_PATH = ("src", "shared", "Config", "PuzzleConfig.lua")
 MAP_PATH = ("src", "shared", "Config", "MapConfig.lua")
 GAME_PATH = ("src", "shared", "Config", "GameConfig.lua")
 WAYPOINT_PATH = ("src", "client", "UI", "WaypointController.lua")
+CARD_UI_PATH = ("src", "client", "UI", "CampaignController.lua")
+THEME_PATH = ("src", "shared", "Config", "UITheme.lua")
 MODEL_PATH = ("src", "server", "Assets", "LightTowerModel.lua")
 SPOTS_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleSpots.lua")
 PROPS_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleProps.lua")
@@ -1744,8 +1758,8 @@ def deal_checks():
 
 # ── Copy and names ──────────────────────────────────────────────────────────
 
-# Each new line and the arguments the code passes it, in order (d: the tower's number,
-# s: a name, the spoken code or the spoken order). "" takes none.
+# Each new line and the arguments the code passes it, in order (d: a number, the tower's unless
+# said; s: a name, the spoken code or the spoken order, a boss or a panel's title). "" takes none.
 COPY_ARGS = {
     "SayFuse": "d", "SayCode": "d", "SaySwitches": "d", "SayPanel": "d", "SayGotFuse": "", "SayReadCode": "s",
     "SayReadOrder": "s", "ClauseFuse": "d", "ClauseCode": "d", "ClauseSwitches": "d", "ClausePanel": "d",
@@ -1757,7 +1771,19 @@ COPY_ARGS = {
     "SwitchInstruction": "", "PanelTitle": "ds", "BoxNoFuse": "", "BoxLocked": "", "BoxSwitches": "",
     "BoxWiring": "", "BoxReady": "", "ReplyStepUp": "", "ReplyWait": "", "ReplyLocked": "", "ReplyWrongCode": "",
     "ReplyUnlocked": "", "ReplyWrongOrder": "", "ReplySwitchesSet": "", "ReplyFault": "", "ReplyFixed": "",
-    "ReplyDone": "", "ReplyFuseTaken": "", "ReplyPutDown": "",
+    "ReplyDone": "", "ReplyFuseTaken": "", "ReplyPutDown": "", "ReplyNoFuse": "",
+    # Every other Campaign line that takes an argument, and two the lobby and the finale show bare. A wave
+    # (LobbyTowers, SayNoSites, SayNoSitesSignal, Poster*, HintNoSites, WaveLabel, FinaleLabel), a count
+    # (LobbyTowers' and the posters' towers lit and total), a percentage (RingLighting) or the boss's name
+    # (SayThreat) where it is not the tower. HintHoldOut takes none, though the card passes it the finale
+    # wave all the same (COPY_SPARE_ARGS).
+    "LobbyTowers": "dd", "LobbyFinale": "", "ClauseTower": "d", "ClauseSignal": "d", "ClauseFinaleSignal": "d",
+    "SayUnlock": "d", "SayLit": "d", "SayThreat": "sd", "SayBlown": "d", "SayRelit": "d", "SayAllLitSignal": "d",
+    "SayNoSites": "d", "SayNoSitesSignal": "d", "PosterVerdictWin": "dd", "PosterVerdictLoss": "ddd",
+    "PosterVerdictFinale": "dd", "PosterVerdictWally": "dd", "PosterVerdictLossNoTowers": "d",
+    "PosterVerdictFinaleSignal": "dd", "PosterReached": "d", "HintGetTo": "d", "HintOut": "d",
+    "HintPowerOnTower": "d", "HintThreat": "d", "HintHoldOut": "", "HintNoSites": "d", "RingLighting": "d",
+    "StampLit": "d", "StampLost": "d", "ArrowTower": "d", "WaveLabel": "d", "FinaleLabel": "d",
 }
 # A player's name on the card: Roblox display names run to 20 characters.
 LONGEST_NAME = "W" * 20
@@ -1783,6 +1809,149 @@ def copy_checks():
             for value in values:
                 shown = re.sub(r"%[ds]", lambda _m, v=value: v, shown, count=1)
             check(len(shown) <= 52, f"Copy.{key} is {len(shown)} characters with its longest values (at most 52): {shown!r}")
+
+
+# ── the phone card's one row ────────────────────────────────────────────────
+#
+# On a phone the Campaign card is one row, CompactWidth less two Pad (224 reference px), drawn at the 0.75
+# floor, where TextSize.Tiny (12) is the 9 real px no text may go under (docs/UI_MOTION.md). A stamp, the
+# readout of the ring a player stands in or an urgent step line takes it, TextScaled (CampaignController's
+# newLine), so a line too wide for 224 px at 12 is drawn smaller than that. The 52-character cap above is the
+# desktop's proxy; this measures.
+
+# Oswald Regular (UITheme.Font.Heading, the face of every line that can take the row), thousandths of an em
+# per character, read from the TTF's hmtx table. No kerning, so a sum is never narrower than Roblox draws it
+# (checked against a kerned layout of every line below: 0 to 143 per mille wider). Anything else counts a
+# whole em, as a fallback glyph would.
+OSWALD_EM = {
+    " ": 229, "A": 492, "B": 524, "C": 515, "D": 527, "E": 407, "F": 391, "G": 535, "H": 561, "I": 248,
+    "J": 301, "K": 495, "L": 397, "M": 660, "N": 528, "O": 539, "P": 480, "Q": 541, "R": 519, "S": 473,
+    "T": 413, "U": 543, "V": 505, "W": 729, "X": 482, "Y": 481, "Z": 417, "0": 517, "1": 378, "2": 478,
+    "3": 477, "4": 483, "5": 476, "6": 503, "7": 386, "8": 499, "9": 502, ",": 187, ".": 188, "'": 127,
+    "%": 891, "—": 1030, "–": 559, "-": 303, ":": 197, "·": 176, "…": 553, "?": 483, "!": 208,
+}
+# Every Copy line that can take the row: the stamps (onBeat), the ring readouts (readoutFor, RingLighting
+# measured with its dots below) and the urgent step lines (stepFor: the target's puzzle, a tower under
+# attack). puzzleWords' lines are all here, the ring's and the step line's, but for HintSwitchesKnown, which
+# is measured only if the code builds a phone's step line with it (phone_row_checks asks).
+PHONE_LINES = (
+    "StampLit", "StampLost", "StampReady", "StampFuseDropped", "StampPower", "HudSignal", "StampLive",
+    "StampSignal", "StampChopper", "RingIdle", "RingBlocked", "RingLit", "RingRelight", "RingSealed", "RingFuse",
+    "RingFuseCarry", "RingFuseHeld", "RingCode", "RingCodeKnown", "RingSwitches", "RingSwitchesKnown",
+    "RingPanel", "HintFuse", "HintFuseCarry", "HintFuseHeld", "HintCode", "HintCodeKnown", "HintSwitches",
+    "HintPanel", "HintThreat",
+)
+# What each %s on the row is filled with: a display name, the spoken code or the spoken order.
+PHONE_TEXT = {
+    "RingFuseHeld": "name", "HintFuseHeld": "name", "RingCodeKnown": "code", "HintCodeKnown": "code",
+    "RingSwitchesKnown": "order", "HintSwitchesKnown": "order",
+}
+FORMAT_FIELD = re.compile(r"%[-+ #0]*\d*(?:\.\d+)?[a-zA-Z]")
+
+
+def oswald_em(text):
+    return sum(OSWALD_EM.get(ch, 1000) for ch in text) / 1000
+
+
+def format_fields(line):
+    """A format string's fields, by letter, in order (%% is no field)."""
+    return [field[-1] for field in FORMAT_FIELD.findall(line.replace("%%", ""))]
+
+
+def formatted(line, values):
+    """`line` as string.format draws it with `values`, in order."""
+    queue = list(values)
+    return re.sub(r"%%|" + FORMAT_FIELD.pattern, lambda m: "%" if m.group(0) == "%%" else str(queue.pop(0)), line)
+
+
+def scoped(path, header):
+    """luau.tight() of the top-level function `header` in the file at `path`, or None when it has none."""
+    body = luau.body_of(luau.read(*path), header)
+    return luau.tight(body + "\nend") if body is not None else None
+
+
+def phone_row_checks():
+    """Every line that can take the phone card's one row fits it at TextSize.Tiny with its widest values.
+    Returns how many lines it measured."""
+    card = luau.read(*CARD_UI_PATH)
+    sizes = luau.numbers_in(card, "local CARD = table.freeze({", "CompactWidth", "Pad")
+    cut = re.search(r"^\tNameChars = (\d+),", luau.block_after(card, "local CARD = table.freeze({"), re.M)
+    # A display name runs to 20 characters; on a phone, carrierOf keeps NameChars of a longer one (the last an
+    # ellipsis, narrower than a W). No NameChars: no name is cut.
+    name_chars = min(int(cut.group(1)), 20) if cut else 20
+    theme = luau.read(*THEME_PATH)
+    tiny = luau.numbers_in(theme, "UITheme.TextSize = table.freeze({", "Tiny")["Tiny"]
+    row = sizes["CompactWidth"] - 2 * sizes["Pad"]
+    room = row / tiny
+    check(
+        re.search(r"^\tHeading = Enum\.Font\.Oswald,", luau.block_after(theme, "UITheme.Font = table.freeze({"), re.M)
+        is not None,
+        "UITheme.Font.Heading is no longer Oswald, the face OSWALD_EM measures the phone card's row in",
+    )
+    layout = scoped(CARD_UI_PATH, "local function applyLayout(") or ""
+    check(
+        "UDim2.fromOffset(if compact then CARD.CompactWidth else CARD.Width, cardHeight())" in layout
+        and "label.Size = UDim2.new(1, -CARD.Pad * 2, 0, height)" in layout,
+        "applyLayout no longer makes the phone's row CompactWidth less two Pad wide, the width phone_row_checks "
+        "measures every line that can take it against",
+    )
+
+    # Which lines can take the row, from the code that builds them.
+    words = scoped(CARD_UI_PATH, "local function puzzleWords(") or ""
+    lines = list(PHONE_LINES)
+    if not re.search(r"\bif inRing or state\.compact then string\.format\(COPY\.RingSwitchesKnown, shown\)", words):
+        lines.append("HintSwitchesKnown")  # a phone builds the switch order's step line as the desktop does
+    named = set(re.findall(r"\bCOPY\.(\w+)", words))
+    for header in ("local function onBeat(", "local function readoutFor("):
+        named |= set(re.findall(r"\bCOPY\.(\w+)", scoped(CARD_UI_PATH, header) or ""))
+    steps = scoped(CARD_UI_PATH, "local function stepFor(") or ""
+    for urgent in re.findall(r"\breturn ((?:(?!\breturn\b).)*?), FONT\.\w+, true\b", steps):
+        named |= set(re.findall(r"\bCOPY\.(\w+)", urgent))
+    if "HintSwitchesKnown" not in lines:
+        named.discard("HintSwitchesKnown")
+    for key in sorted(named - set(lines) - {"RingLighting"}):
+        check(
+            False,
+            f"Copy.{key} can take the phone card's one row (a stamp, a ring readout or an urgent step line) but "
+            "phone_row_checks does not measure it: add it to PHONE_LINES",
+        )
+    check(
+        len(named) >= 25, f"the phone row's producers named only {len(named)} Copy lines; their patterns stopped matching"
+    )
+
+    # Each at its widest: the widest tower number, code and switch bank by advance, the widest name.
+    tower = max((str(n) for n in range(1, TOWERS["MaxTowers"] + 1)), key=oswald_em)
+    digit = int(max("0123456789", key=oswald_em))
+    count = PUZZLES["SwitchCount"]
+    bank = sorted(WIRES, key=oswald_em, reverse=True)[:count]
+    fills = {
+        "name": "W" * name_chars,
+        "code": code_spoken({"digits": [digit] * PUZZLES["CodeDigits"]}),
+        "order": order_spoken({"bank": bank, "order": list(range(1, count + 1))}),
+    }
+    for key in lines:
+        line = COPY.get(key)
+        if not check(isinstance(line, str), f"Copy.{key} is missing"):
+            continue
+        values = [tower if field == "d" else fills.get(PHONE_TEXT.get(key)) for field in format_fields(line)]
+        if not check(
+            None not in values, f"phone_row_checks does not know what fills Copy.{key}'s %s: add it to PHONE_TEXT"
+        ):
+            continue
+        shown = formatted(line, values)
+        check(
+            oswald_em(shown) <= room,
+            f"Copy.{key} is {oswald_em(shown):.2f} em with its widest values, over the {room:.2f} that fit the phone "
+            f"card's {row}-px row at TextSize.Tiny ({tiny}): TextScaled would draw it under 9 real px: {shown!r}",
+        )
+    # The readout while a ring fills: the percentage and a dot per worker out of MaxWorkers, an em each (not Oswald's).
+    lighting = formatted(COPY.get("RingLighting", ""), [100]) + " " + "●" * TOWERS["MaxWorkers"]
+    check(
+        oswald_em(lighting) <= room,
+        f"the ring readout {lighting!r} is {oswald_em(lighting):.2f} em, over the {room:.2f} that fit the phone "
+        "card's row",
+    )
+    return len(lines) + 1
 
 
 def fold(name):
@@ -1887,7 +2056,18 @@ def brute_force_checks():
         switches >= 2 * TYPICAL["Switches"],
         f"guessing the switches averages {switches:.0f} s for one player, under twice the reading budget ({2 * TYPICAL['Switches']} s)",
     )
-    return solo, switches
+    # Information, not a check: four players taking turns on their own boards, each with their own tries and
+    # lockout (TowerPuzzles keeps them per player), so the squad's k-th try is in round ceil(k / 4). The mean
+    # over where the answer lies, each try thrown in full (SwitchCount presses) before it is sent. Under the
+    # reading budget, and the design accepts it: a coordinated squad can match a reader on the switches, and
+    # the code (solo / 4 above) still takes them minutes.
+    squad = 4
+    first = PUZZLES["SwitchCount"] * press
+    times = []
+    for k in range(1, orders + 1):
+        locks, tries = divmod((k - 1) // squad, PUZZLES["SwitchLockAfter"])
+        times.append(first + locks * cycle + tries * per_try)
+    return solo, switches, sum(times) / len(times)
 
 
 # ── the pins ────────────────────────────────────────────────────────────────
@@ -1939,7 +2119,15 @@ PIN_SOURCES = (
 #   LEAD_GUARDS       (path, scope, regex over luau.tight() text, message[, present])
 #                     rows. `scope` is the header of the top-level function the
 #                     regex is run on (body_of), or None for the whole file;
-#                     `present` False is a pattern that must NOT match.
+#                     `present` False is a pattern that must NOT match. Inside a
+#                     scope a gap is tempered ((?:(?!...).)*) rather than a bare
+#                     .*, so it cannot reach a sibling's copy of the same line.
+#                     The first pass held the merge; the second the reviewers'
+#                     lifecycle, exploit, contract and route findings and the fix
+#                     round's changes, each row proven red on a mutant of what it
+#                     holds.
+#   contract_checks() what the server and the card share by name: the step words,
+#                     the beats the card stamps, every Copy call's arguments.
 
 SERVICE_PATH = ("src", "server", "Round", "CampaignService.lua")
 TOWERS_PATH = ("src", "server", "Round", "Campaign", "Towers.lua")
@@ -1949,6 +2137,8 @@ VAULT_UI_PATH = ("src", "client", "UI", "VaultController.lua")
 GENERATOR_UI_PATH = ("src", "client", "UI", "GeneratorController.lua")
 CLIENT_INIT_PATH = ("src", "client", "init.client.lua")
 REMOTES_PATH = ("src", "shared", "Net", "Remotes.lua")
+TOWER_UI_PATH = ("src", "client", "UI", "TowerPuzzleController.lua")
+FINALE_PATH = ("src", "server", "Round", "Campaign", "Finale.lua")
 
 TOWER_STATES = ("Locked", "Sealed", "Dark", "Kindling", "Lit", "Blown")  # Types.TowerState
 
@@ -2095,6 +2285,60 @@ LEAD_GUARDS = (
         "TowerPuzzles.onAct is called somewhere besides the TowerPuzzleAct handler behind live()",
         False,
     ),
+    (
+        SERVICE_PATH,
+        "local function stepTowers(",
+        r'if state == "Sealed" then local ok, event = pcall\(TowerPuzzles\.step, ctx, tower, dt, roster\) '
+        r'if not ok then (?:(?!elseif event == "Solved").)*pcall\(TowerPuzzles\.abandon, ctx, tower\) '
+        r'onPuzzleSolved\(tower\) elseif event == "Solved" then onPuzzleSolved\(tower\)',
+        "stepTowers no longer abandons a puzzle whose step threw before it solves the tower (or no longer solves it "
+        "on Solved): its props would stay tagged, its plate would keep taking aim and its carrier would keep "
+        "FL_CarryingFuse and the cartridge all round",
+    ),
+    (
+        SERVICE_PATH,
+        "local function stepTowers(",
+        r'local state = tower\.state if state == "Sealed" then (?:(?!\bfor _, tower in\b).)*\bend end refreshArrow\(\) '
+        r"local out = Towers\.outCount\(ctx\.towers\)",
+        "stepTowers no longer re-points the arrow after its loop over the towers: a fuse taken, dropped or sent home, "
+        "or a note read, would leave the arrow on the old spot until something else moved it",
+    ),
+    (
+        SERVICE_PATH,
+        "function CampaignService:onPrep(",
+        r"local (\w+), \w+ = pcall\(TowerPuzzles\.prepare, ctx\) if not \1 then (?:(?!\bend\b).)*"
+        r"pcall\(TowerPuzzles\.reset, ctx\) end",
+        "onPrep no longer resets the puzzles when TowerPuzzles.prepare throws: the towers planned before the throw "
+        "would keep their puzzles and their reserved pads",
+    ),
+    (
+        SERVICE_PATH,
+        "function CampaignService:getClause(",
+        r'local tower = ctx\.towers\[clauseTower\] if tower and tower\.state == "Sealed" then local ok, clause = '
+        r'pcall\(TowerPuzzles\.clauseFor, tower\) if ok and typeof\(clause\) == "string" then return clause end end '
+        r"return string\.format\(COPY\.ClauseTower, clauseTower\)",
+        "getClause no longer names a Sealed tower's job (\"fit a fuse in light tower 1\") ahead of ClauseTower: the "
+        "objective line would tell the team to fire up a ring that takes no workers",
+    ),
+    (
+        SERVICE_PATH,
+        "function CampaignService:start(",
+        r"Players\.PlayerRemoving:Connect\(function\(player: Player\) pcall\(TowerPuzzles\.onLeft, context, player\) "
+        r"end\)",
+        "the PlayerRemoving hook no longer hands every leaver, Campaign round or not, to TowerPuzzles.onLeft: their "
+        "throttle row and tries would outlive them, and a fuse they carried would wait for the next tick's backstop",
+    ),
+    (
+        SERVICE_PATH,
+        "function CampaignService:start(",
+        r"stateChanged:connect\(function\(player: Player, newState: string\) if live\(\) then "
+        r"pcall\(TowerPuzzles\.onState, context, player, newState\) end end\)(?:(?!PlayerRemoving).)*"
+        r"wiped:connect\(function\(player: Player\) if live\(\) then pcall\(TowerPuzzles\.onLost, context, player\) "
+        r"end end\)",
+        "SurvivorService.stateChanged no longer reaches TowerPuzzles.onState, or InventoryService.wiped "
+        "TowerPuzzles.onLost, behind live(): a carrier who respawns or is defibbed keeps the fuse with no cartridge "
+        "on them (stepCarried's backstop only drops it for the downed and the bodiless)",
+    ),
     # TowerPuzzles (Lane 1)
     (
         PUZZLES_PATH,
@@ -2146,6 +2390,215 @@ LEAD_GUARDS = (
         "onOpen reads the order, the answer, the roll, the spoken code or a solution into what it sends",
         False,
     ),
+    (
+        PUZZLES_PATH,
+        "local function onOpen(",
+        r'if puzzle\.kind == "Switches" then sendResult\(player, "open", index, true, nil, nil, '
+        r'\{kind = "TowerSwitches", challenge = \{colours = table\.clone\(puzzle\.colours or \{\}\)\}, '
+        r"title = string\.format\(COPY\.SwitchTitle, index\)\}\) return end",
+        'onOpen no longer opens the switches as kind "TowerSwitches" with the bank\'s colours alone: that is the only '
+        "kind GeneratorController's BUILDERS and TowerPuzzleController draw as the switch bank, so light tower 3's "
+        "board would never open",
+    ),
+    (
+        PUZZLES_PATH,
+        "function TowerPuzzles.onAct(",
+        r"^function TowerPuzzles\.onAct\((?:(?!sendResult\(|notice\(|callout\(|FireClient\().)*"
+        r"local row = lookup\[target\] if not row then return end",
+        "TowerPuzzles.onAct answers (sendResult, notice, a callout) before it drops a target that is no prop of this "
+        "round's, or answers that target: a crafted client would get a reply for any instance it names",
+    ),
+    (
+        PUZZLES_PATH,
+        "function TowerPuzzles.onAct(",
+        r'if not row\.live then if act == "take" and puzzle\.carrier and puzzle\.carrier ~= player then '
+        r"sendResult\(player, act, index, false, COPY\.ReplyFuseTaken\) notice\(player, COPY\.ReplyFuseTaken\) end "
+        r"return end",
+        "onAct's gone-fuse branch no longer tells only somebody else SOMEBODY ALREADY HAS THE FUSE: the carrier's own "
+        "double tap would be told somebody has their fuse",
+    ),
+    (
+        PUZZLES_PATH,
+        "function TowerPuzzles.onAct(",
+        r"sendResult\(player, act, index, false, COPY\.ReplyStepUp\) if act == \"take\" or act == \"fit\" or "
+        r"act == \"open\" then notice\(player, COPY\.ReplyStepUp\) end return end",
+        "onAct no longer says STEP UP TO IT as a Notice for a take, a fit or an open out of reach, which Remotes, "
+        "Copy's Reply comment and TowerPuzzleController say it does (the client plays only a sound for them)",
+    ),
+    (
+        PUZZLES_PATH,
+        "local function sendResult(",
+        r"Remotes\.Event\.TowerPuzzleResult:FireClient\(player, \{ok = ok, act = act, index = index, reason = reason, "
+        r"retryAt = retryAt, kind = if board then board\.kind else nil, challenge = if board then board\.challenge "
+        r"else nil, title = if board then board\.title else nil\}\) end$",
+        "sendResult's TowerPuzzleResult payload is no longer exactly ok, act, index, reason, retryAt and the board's "
+        "kind, challenge and title: without index the client opens no board (only one for the box it asked), and "
+        "any other key could carry what the puzzle keeps",
+    ),
+    (
+        PUZZLES_PATH,
+        "local function onTake(",
+        r'puzzle\.carrier = player puzzle\.step = "Carry" (?:(?!\bsendResult\().)*'
+        r"setAttribute\(player, PA\.CarryingFuse, tower\.index\)",
+        "onTake no longer sets FL_CarryingFuse to the tower's index: PromptController offers FIT, and letGo and the "
+        "card find the carrier, only where it equals the box's FL_TowerIndex",
+    ),
+    (
+        PUZZLES_PATH,
+        "local function solvePuzzle(",
+        r'^local function solvePuzzle\([^)]*\) puzzle\.solved = true puzzle\.step = "Done" '
+        r"sendResult\(player, act, tower\.index, true, reason\) retireAll\(puzzle\)",
+        "solvePuzzle no longer flips the state and answers the asker before it untags anything: their panel would "
+        "close on its tag going before it says PANEL UNLOCKED",
+    ),
+    (
+        PUZZLES_PATH,
+        "local function solvePuzzle(",
+        r"retireAll\(puzzle\) local plate = plateOf\(puzzle\) if plate then plate\.CanQuery = false end "
+        r"hideSearch\(puzzle\) letGo\(tower, puzzle\)",
+        "a solve no longer untags every prop, stops the junction box's plate taking aim, hides the circle and lets "
+        "the carrier go: with no Finale Beacon (F8) the last tower's plate would swallow the POWER ON ray at its Panel",
+    ),
+    (
+        PUZZLES_PATH,
+        "function TowerPuzzles.abandon(",
+        r"retireAll\(puzzle\) local plate = plateOf\(puzzle\) if plate then plate\.CanQuery = false end "
+        r"hideSearch\(puzzle\) letGo\(tower, puzzle\)",
+        "TowerPuzzles.abandon no longer untags every prop, stops the plate taking aim, hides the circle and lets the "
+        "carrier go: a puzzle given up on would leave its props pressable and the fuse on a hip",
+    ),
+    (
+        PUZZLES_PATH,
+        "function TowerPuzzles.reset(",
+        r"for _, tower in ctx\.towers do local puzzle = tower\.puzzle if puzzle then tower\.puzzle = nil "
+        r"pcall\(letGo, tower, puzzle\) pcall\(function\(\) puzzle\.props:destroy\(\) end\) "
+        r"(?:(?!\bfor _, tower in\b).)*for _, pad in pads do pcall\(placer\.releasePad, placer, pad\) end",
+        "TowerPuzzles.reset no longer takes each tower's puzzle off it, lets its carrier go, destroys its props and "
+        "releases the item pads its plan holds: props, a cartridge or held pads would outlive the round into Classic "
+        "and Versus (ItemPlacer's reservations outlive clearPlaced)",
+    ),
+    (
+        PUZZLES_PATH,
+        "function TowerPuzzles.reset(",
+        r"for instance, row in lookup do pcall\(CollectionService\.RemoveTag, CollectionService, instance, row\.tag\) "
+        r"end table\.clear\(lookup\) for _, player in Players:GetPlayers\(\) do "
+        r"if player:GetAttribute\(PA\.CarryingFuse\) ~= nil then player:SetAttribute\(PA\.CarryingFuse, nil\) end end "
+        r"table\.clear\(throttle\)",
+        "TowerPuzzles.reset no longer untags and forgets every row, clears FL_CarryingFuse on every player and empties "
+        "the throttle: a tag, a fuse attribute or a throttle row would outlive the round into Classic and Versus",
+    ),
+    (
+        PUZZLES_PATH,
+        "function TowerPuzzles.onLeft(",
+        r"^function TowerPuzzles\.onLeft\(ctx: Ctx\?, player: Player\) throttle\[player\] = nil if not ctx then return "
+        r"end for _, tower in ctx\.towers do local puzzle = tower\.puzzle if puzzle then puzzle\.tries\[player\] = nil",
+        "TowerPuzzles.onLeft no longer drops a leaver's throttle row first, with or without a round, and their tries "
+        "in one: the rows would hold the Player that left until the teardown",
+    ),
+    (
+        PUZZLES_PATH,
+        "local function stepCarried(",
+        r"local from = puzzle\.idleFrom if from and flat\(position - from\)\.Magnitude <= PUZZLES\.FuseIdleMove then",
+        "stepCarried measures the carrier's idle drift with its height in again: a hop on the spot would restart the "
+        "AFK put-down, and an anti-idle key would hold the fuse all round",
+    ),
+    (
+        PUZZLES_PATH,
+        "function TowerPuzzles.prepare(",
+        r"^function TowerPuzzles\.prepare\(ctx: Ctx\) TowerPuzzleSpots\.hideMarkers\(ctx\) "
+        r"if not PUZZLES\.Enabled then return end",
+        "TowerPuzzles.prepare no longer hides the authors' Light Tower Puzzle Spot markers ahead of its Enabled "
+        "check: with TowerPuzzles.Enabled off they would stand in the street, seen and solid, all round",
+    ),
+    (
+        PUZZLES_PATH,
+        "function TowerPuzzles.prepare(",
+        r'if kind ~= "Panel" and plan\.tier ~= "Marker" then local (\w+) = guarded\("besideBox", besideBox, tower, '
+        r'plan\) if typeof\(\1\) == "Vector3" then guarded\("TowerPuzzleSpots\.reserve", TowerPuzzleSpots\.reserve, '
+        r"ctx, plan, \1\)",
+        "TowerPuzzles.prepare no longer reserves the item pads beside the junction box (besideBox) for a tower whose "
+        "thing may go there: a restock could stock an item where the case or the paper then stands",
+    ),
+    (
+        PUZZLES_PATH,
+        "local function build(",
+        r'if tier == "Spare" then guarded\("TowerPuzzleSpots\.reserve", TowerPuzzleSpots\.reserve, ctx, plan, '
+        r"spot\) end",
+        "build no longer reserves a spare's item pads when the unlock falls back to it: the next restock could stock "
+        "an item under the case or the paper",
+    ),
+    (
+        PUZZLES_PATH,
+        "local function build(",
+        r'plate\.CanQuery = true register\(plate, tower, puzzle, "plate", Attributes\.TowerPanelTag\)',
+        "build no longer makes the junction box's plate take aim as it tags it: a player could not aim FIT, a code, "
+        "OPEN or an answer at the box",
+    ),
+    # TowerPuzzleSpots and TowerPuzzleProps (the fix round)
+    (
+        SPOTS_PATH,
+        "function TowerPuzzleSpots.plan(",
+        r"local pads: \{BasePart\} = \{\} local ok, plan = pcall\(planInto, ctx, tower, kind, taken, random, pads\) "
+        r"if ok then return plan end (?:(?!\breturn\b).)*for _, pad in pads do "
+        r"pcall\(placer\.releasePad, placer, pad\) end end error\(plan, 0\) end$",
+        "TowerPuzzleSpots.plan no longer runs planInto in a pcall and releases every pad it reserved before the error "
+        "goes on: a plan that throws would keep them out of every restock until the server restarts",
+    ),
+    (
+        SPOTS_PATH,
+        "local function planInto(",
+        r'mount = "Plate", pads = pads, rays = 0\}',
+        "planInto's plan no longer keeps its reserved pads in the `pads` list plan() hands it: a throw would lose them",
+    ),
+    (
+        SPOTS_PATH,
+        "function TowerPuzzleSpots.recheck(",
+        r"local (\w+) = OverlapParams\.new\(\) \1\.FilterType = Enum\.RaycastFilterType\.Include "
+        r"\1\.FilterDescendantsInstances = CollectionService:GetTagged\(Attributes\.PickupTag\) "
+        r"return #Workspace:GetPartBoundsInBox\(\w+, room, \1\) == 0 end$",
+        "TowerPuzzleSpots.recheck no longer ends on a box query over the pickups alone (Include, PickupTag, CanCollide "
+        "not respected): a spare a restock has filled since the prep would pass, and the case or the paper would go "
+        "up over the item",
+    ),
+    (
+        SPOTS_PATH,
+        "function TowerPuzzleSpots.reserve(",
+        r"reserveAround\(ctx\.root, plan, point, nil\) end$",
+        "TowerPuzzleSpots.reserve no longer reserves through reserveAround into plan.pads: the teardown would not "
+        "release what it holds",
+    ),
+    (
+        PROPS_PATH,
+        "local function buildSwitches(",
+        r"local x = span / 2 - span \* \(slot - 0\.5\) / count (?:(?!table\.insert\(box\.switches).)*"
+        r"UDim2\.fromScale\(\(slot - 1\) / count, 0\)",
+        "buildSwitches no longer puts switch 1 at the box's +X, the left of a player facing its front, where the "
+        "names strip's Front-face gui draws the first name: the handles would read mirrored against their names and "
+        "the board",
+    ),
+    (
+        PROPS_PATH,
+        "function TowerPuzzleProps.fuse(",
+        r'local hit = piece\("Hit", (?:(?!\blocal\b).)*hit\.CanQuery = true hit\.Parent = model '
+        r"(?:(?!hit\.CanQuery).)*model\.PrimaryPart = hit return finish\(",
+        "TowerPuzzleProps.fuse's hit box is no longer queryable and the model's PrimaryPart: TAKE could not be aimed "
+        "at the fuse, or the server would measure the reach from somewhere else, and tower 1 stays Sealed",
+    ),
+    (
+        PROPS_PATH,
+        "function TowerPuzzleProps.paper(",
+        r'local hit = piece\("Hit", (?:(?!\blocal\b).)*hit\.CanQuery = true hit\.Parent = model '
+        r"(?:(?!hit\.CanQuery).)*model\.PrimaryPart = hit return finish\(",
+        "TowerPuzzleProps.paper's hit part is no longer queryable and the model's PrimaryPart: READ could not be "
+        "aimed at the note or the tag, or the server would measure the reach from somewhere else",
+    ),
+    (
+        PROPS_PATH,
+        "function TowerPuzzleProps.junction(",
+        r'local plate = piece\("Plate", (?:(?!\blocal\b).)*plate\.CanQuery = true plate\.Parent = model',
+        "TowerPuzzleProps.junction no longer builds the plate as the one part of the box that takes aim, as its "
+        "header promises",
+    ),
     # PromptController (Lane 3)
     (
         PROMPT_PATH,
@@ -2181,6 +2634,14 @@ LEAD_GUARDS = (
         r"HasTag\(node, AMMO_CRATE_TAG\)",
         "classifyInstance tests a tower tag ahead of the ammo crate's",
         False,
+    ),
+    (
+        PROMPT_PATH,
+        "local function classifyInstance(",
+        r'if kind == "Fuse" then if tonumber\(Attributes\.get\(player, PA\.CarryingFuse, 0\)\) ~= index then '
+        r'return nil, nil, nil, false, nil end return node, "FIT", ',
+        "the junction box offers FIT FUSE to somebody not carrying that tower's fuse: a press the server refuses "
+        "with YOU'RE NOT CARRYING THE FUSE, and on a phone a dead USE button",
     ),
     # VaultController and GeneratorController (Lane 3)
     (
@@ -2226,6 +2687,120 @@ LEAD_GUARDS = (
         r"GeneratorConfig\.Kind = table\.freeze\(\{(?:(?!\}\)).)*TowerSwitches",
         "GeneratorConfig.Kind has a TowerSwitches: Pack could deal light tower 3's board to a generator",
         False,
+    ),
+    (
+        VAULT_UI_PATH,
+        "function VaultController:isOpenFor(",
+        r'return state\.open and state\.mode == "keypad" and state\.route == "tower" and target ~= nil and '
+        r"state\.target == target end$",
+        "VaultController:isOpenFor no longer asks for the tower route and that very box: a tower's code answer "
+        "(padResult) could land on the vault's keypad, or on another tower's",
+    ),
+    (
+        VAULT_UI_PATH,
+        "function VaultController:padResult(",
+        r'if typeof\(payload\) ~= "table" or not self:isOpenFor\(target\) then return end answer\(payload\)',
+        "VaultController:padResult no longer acts only through isOpenFor: a tower's code answer could land on the "
+        "vault's keypad, or on another tower's",
+    ),
+    (
+        VAULT_UI_PATH,
+        "function VaultController:start(",
+        r'InputBegan, function\(input: InputObject, processed: boolean\) if processed or not state\.open or '
+        r'state\.mode ~= "keypad" then return end local key = TYPED\[input\.KeyCode\]',
+        "the keypad's keyboard typing, on either route, no longer skips input the game already took: a code typed "
+        "into the chat would also type into a tower's pad or the vault's",
+    ),
+    (
+        GENERATOR_UI_PATH,
+        "function GeneratorController:panelResult(",
+        r'if typeof\(payload\) ~= "table" or not state\.open or state\.route ~= "tower" or state\.target ~= target '
+        r"then return end",
+        "GeneratorController:panelResult no longer acts only on the tower route and the box that asked: a tower's "
+        "answer could settle a generator's board, or another tower's",
+    ),
+    (
+        GENERATOR_UI_PATH,
+        "function GeneratorController:closeFor(",
+        r'if not state\.open or state\.route ~= "tower" or state\.target ~= target then return end',
+        "GeneratorController:closeFor no longer closes only the tower board open for that box: a junction box solved "
+        "elsewhere could shut a generator's panel, or another tower's board",
+    ),
+    (
+        GENERATOR_UI_PATH,
+        "function GeneratorController:start(",
+        r"local index = SWITCH_KEYS\[input\.KeyCode\] if processed or not index or not state\.open or not switchKey "
+        r"then return end switchKey\(index\)",
+        "the switch bank's number keys no longer skip input the game already took: a number typed into the chat "
+        "would throw tower 3's switches",
+    ),
+    # TowerPuzzleController (Lane 3): what it sends and what it opens
+    (
+        TOWER_UI_PATH,
+        "function TowerPuzzleController:press(",
+        r'act\(target, "take"\)(?:(?!\bact\().)*act\(target, "read"\)(?:(?!\bact\().)*act\(target, "fit"\)'
+        r'(?:(?!\bact\().)*act\(target, "code", code\)(?:(?!\bact\().)*act\(target, "open"\)',
+        "TowerPuzzleController no longer names the tagged instance itself as the target of TAKE, READ, FIT, a code "
+        "and OPEN: the server answers only a press on the instance its lookup holds, so the press would do nothing",
+    ),
+    (
+        TOWER_UI_PATH,
+        "local function openBoard(",
+        r'local switches = kind == "TowerSwitches" (?:(?!\bact\().)*submit = function\(answer: \{number\}\) '
+        r'act\(target, if switches then "switches" else "panel", nil, answer\) end',
+        'TowerPuzzleController no longer takes kind "TowerSwitches" for the switch bank and sends its answer as '
+        '"switches" on the tagged box: tower 3\'s answer would go up as a panel\'s, which the server never takes '
+        "for switches",
+    ),
+    (
+        TOWER_UI_PATH,
+        "local function onResult(",
+        r'elseif verb == "open" then local target = state\.asked state\.asked = nil local index = '
+        r"math\.floor\(tonumber\(payload\.index\) or 0\) if ok and target and payload\.kind ~= nil and "
+        r"towerOf\(target\) == index then openBoard\(target, payload\)",
+        "TowerPuzzleController opens a board for an OPEN answer without checking that it carries a board and is for "
+        "the box it asked",
+    ),
+    # CampaignController (Lane 3): the card's puzzle lines
+    (
+        CARD_UI_PATH,
+        "local function puzzleWords(",
+        r'local text = COPY\.RingSealed local color = COLOR\.TextPrimary if step == "Done" then text, color = '
+        r"string\.format\(COPY\.StampReady, index\), COLOR\.AccentBright elseif ",
+        "puzzleWords no longer reads step Done as LIGHT TOWER n READY ahead of every kind's own steps: for the tick "
+        "between a solve and the tower going Dark the card says THIS LIGHT TOWER NEEDS FIXING FIRST",
+    ),
+    (
+        CARD_UI_PATH,
+        "local function puzzleWords(",
+        r'elseif puzzle == "Switches" and step == "Throw" and shown ~= "" then text = if inRing or state\.compact '
+        r"then string\.format\(COPY\.RingSwitchesKnown, shown\) else string\.format\(COPY\.HintSwitchesKnown, ",
+        "puzzleWords names the tower in the switch order on a phone too: THROW, four colours and AT LIGHT TOWER n "
+        "shrink under TextSize.Tiny in the phone's 224-px row (a phone takes RingSwitchesKnown)",
+    ),
+    (
+        CARD_UI_PATH,
+        "local function applyLayout(",
+        r"^local function applyLayout\(compact: boolean\) state\.compact = compact state\.dirty = true ",
+        "applyLayout no longer marks the card dirty as the layout flips: the phone's row keeps the desktop's words "
+        "(the switch order with its tower, an uncut name) until the next refresh",
+    ),
+    (
+        CARD_UI_PATH,
+        "local function carrierOf(",
+        r"local name = string\.upper\(other\.DisplayName\) if state\.compact and \(utf8\.len\(name\) or 0\) > "
+        r'CARD\.NameChars then name = string\.sub\(name, 1, \(utf8\.offset\(name, CARD\.NameChars\) or 1\) - 1\) '
+        r'\.\. "…" end return name',
+        "carrierOf no longer cuts a display name to CARD.NameChars on a phone, the last an ellipsis: twenty W's and "
+        "HAS THE FUSE shrink under TextSize.Tiny in the phone's 224-px row",
+    ),
+    # CampaignConfig (the fix round)
+    (
+        CAMPAIGN_PATH,
+        None,
+        r'PanelTitle = "LIGHT TOWER %d · %s",',
+        "Copy.PanelTitle is no longer LIGHT TOWER %d · %s: with the dash, LOOM SPLICE, BUS VOLTAGE and PHASE ALIGN "
+        "run 12 to 18 px into CLOSE on the 500-px generator board (towers 4 and 5)",
     ),
     # The client's controller list and the remotes
     (
@@ -2326,6 +2901,161 @@ def lead_checks():
     check(isinstance(DEBUG.get("SkipPuzzles"), bool), "Debug.SkipPuzzles is not true or false")
 
 
+# ── what the server and the card share by name ──────────────────────────────
+
+# Copy lines a call formats with more arguments than they have fields, on purpose, and how many it passes:
+# stepFor formats HintHoldOut with the finale wave, so a HintHoldOut that names it reads whole; HOLD OUT
+# alone ignores it.
+COPY_SPARE_ARGS = {"HintHoldOut": 1}
+# Where a line takes a %s and a %d, the %d is the tower's number, passed as one of these (index, tower.index,
+# towerOf(target)); the text never is.
+TOWER_ARG = re.compile(r"(?:\w+\.)?index|towerOf\(\w+\)")
+
+
+def call_args(code, open_at):
+    """The arguments of the call whose '(' is at `open_at` in code_of text, split at the commas of its own
+    depth (never one inside a string, a nested call or a table)."""
+    depth, at, start, args = 0, open_at, open_at + 1, []
+    while at < len(code):
+        ch = code[at]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+            if depth == 0:
+                args.append(code[start:at].strip())
+                return args if args != [""] else []
+        elif ch == "," and depth == 1:
+            args.append(code[start:at].strip())
+            start = at + 1
+        elif ch in "\"'`":
+            at += 1
+            while at < len(code) and code[at] != ch:
+                at += 2 if code[at] == "\\" else 1
+        at += 1
+    raise ConfigError(f"the call at {code[max(open_at - 30, 0):open_at + 30]!r} never closes")
+
+
+def copy_call_checks():
+    """Every file under src that reads CampaignConfig.Copy, by that name or a local alias (COPY, CAMPAIGN_COPY,
+    copy): every key it names is in Copy, and every string.format of a line passes as many arguments as the line
+    has fields, since one short throws where the line is built; and in a line with a %s and a %d, the tower's
+    index goes in its %d (swapped, the %d gets text and throws). Returns how many calls it read."""
+    calls = 0
+    for folder, dirs, names in os.walk(os.path.join(luau.ROOT, "src")):
+        dirs.sort()
+        for name in sorted(names):
+            if not name.endswith(".lua"):
+                continue
+            path = os.path.join(folder, name)
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            if "CampaignConfig.Copy" not in text:
+                continue
+            code = luau.code_of(text)
+            aliases = [re.escape(alias) for alias in re.findall(r"\blocal (\w+) = CampaignConfig\.Copy\b(?!\.)", code)]
+            ref = re.compile(r"(?<![\w.])(?:" + "|".join([r"CampaignConfig\.Copy"] + aliases) + r")\.([A-Z]\w*)")
+            where = os.path.relpath(path, luau.ROOT).replace(os.sep, "/")
+            for key in sorted(set(ref.findall(code)) - set(COPY)):
+                check(False, f"{where} names Copy.{key}, which CampaignConfig.Copy does not have: it reads nil there")
+            for match in re.finditer(r"\bstring\.format\(", code):
+                args = call_args(code, match.end() - 1)
+                keys = ref.findall(args[0]) if args else []
+                if not keys:
+                    continue
+                calls += 1
+                given = args[1:]
+                call = f"string.format({', '.join(args)})"
+                for key in keys:
+                    line = COPY.get(key)
+                    if not isinstance(line, str):
+                        continue  # named above as a key Copy does not have
+                    fields = format_fields(line)
+                    spare = COPY_SPARE_ARGS.get(key)
+                    check(
+                        len(given) == len(fields) or (spare is not None and len(fields) < len(given) == spare),
+                        f"{where}: {call} passes {len(given)} argument(s) to Copy.{key}, which takes {len(fields)} "
+                        f"({line!r}): one short throws where the line is built, one over is a field the line lost",
+                    )
+                    if "s" in fields and "d" in fields and len(given) == len(fields):
+                        for field, arg in zip(fields, given):
+                            check(
+                                (TOWER_ARG.fullmatch(arg) is not None) == (field == "d"),
+                                f"{where}: {call} puts {arg} in Copy.{key}'s %{field} ({line!r}): its %d takes the "
+                                "tower's index (TOWER_ARG) and its %s the text, or the %d gets text and "
+                                "the line throws where it is built",
+                            )
+    return calls
+
+
+def contract_checks():
+    """What the server and the card share by name: FL_TowerPuzzleStep's words, the beats the card stamps, and
+    every Copy call (copy_call_checks). Returns how many Copy calls it read."""
+    puzzles = luau.code_of(luau.read(*PUZZLES_PATH))
+
+    def steps_in(name):
+        found = re.search(rf"\blocal {name} = table\.freeze\(\{{([^{{}}]*)\}}\)", puzzles)
+        if not found:
+            raise ConfigError(f"TowerPuzzles has no {name} table")
+        return dict(re.findall(r'\b(\w+) = "(\w+)"', found.group(1)))
+
+    # The steps: TowerPuzzles writes them (FIRST_STEP, READ_STEP, every `step = "..."`); puzzleWords reads them.
+    # Not read: what publishPuzzle never publishes (Idle), and the steps of a kind whose branch asks no step
+    # (Panel's Open: every panel step but Done says FIX THE WIRING).
+    first, read = steps_in("FIRST_STEP"), steps_in("READ_STEP")
+    written = set(first.values()) | set(read.values()) | set(re.findall(r'\bstep = "(\w+)"', puzzles))
+    words = scoped(CARD_UI_PATH, "local function puzzleWords(") or ""
+    tested = set(re.findall(r'\bstep == "(\w+)"', luau.code_of(luau.read(*CARD_UI_PATH))))
+    publish = scoped(PUZZLES_PATH, "local function publishPuzzle(") or ""
+    unpublished = set(re.findall(r'\bpuzzle\.step == "(\w+)"', publish))
+    kind_only = set(re.findall(r'\bpuzzle == "(\w+)" then', words))
+    by_kind = {first[kind] for kind in kind_only if kind in first} | {read[kind] for kind in kind_only if kind in read}
+    for step in sorted(tested - written):
+        check(
+            False,
+            f"CampaignController tests FL_TowerPuzzleStep {step!r}, which TowerPuzzles never writes (it writes "
+            f"{', '.join(sorted(written))}): that card line can never show",
+        )
+    for step in sorted(written - unpublished - by_kind - tested):
+        check(
+            False,
+            f"TowerPuzzles writes FL_TowerPuzzleStep {step!r}, which no card line tests: a tower on that step reads "
+            "THIS LIGHT TOWER NEEDS FIXING FIRST",
+        )
+    check(
+        len(written) >= 5 and len(tested) >= 4 and unpublished,
+        f"the step words read only {sorted(written)}, {sorted(tested)} and {sorted(unpublished)}; their patterns "
+        "stopped matching",
+    )
+
+    # The beats: CampaignBeat goes out through CampaignService's beat and Finale's, and TowerPuzzles' through
+    # the beat CampaignService hands it (setHooks); the card stamps what onBeat tests.
+    sent = set()
+    for path in (SERVICE_PATH, FINALE_PATH):
+        code = luau.code_of(luau.read(*path))
+        for match in re.finditer(r"(?<![\w.:])beat\(", code):
+            args = call_args(code, match.end() - 1)
+            sent |= set(re.findall(r'"(\w+)"', args[0])) if args else set()
+    start = scoped(SERVICE_PATH, "function CampaignService:start(") or ""
+    if re.search(r"\bTowerPuzzles\.setHooks\(\{beat = beat\}\)", start):
+        sent |= set(re.findall(r'\bpcall\(hooks\.beat, "(\w+)"', puzzles))
+    heard = set(re.findall(r'\bkind == "(\w+)"', scoped(CARD_UI_PATH, "local function onBeat(") or ""))
+    for kind in sorted(heard - sent):
+        check(
+            False,
+            f"CampaignController stamps the {kind} beat, which neither CampaignService, Finale nor TowerPuzzles "
+            "(through the beat setHooks hands it) sends: that stamp never shows",
+        )
+    for kind in ("TowerReady", "FuseDropped"):
+        check(
+            kind in sent,
+            f"no server code sends the {kind} beat any more (CampaignService, Finale, or TowerPuzzles through the beat "
+            "setHooks hands it): the card's stamp for it never shows",
+        )
+        check(kind in heard, f"CampaignController no longer stamps the {kind} beat the server sends")
+    return copy_call_checks()
+
+
 def first_difference(expected, actual):
     at = next((i for i, (a, b) in enumerate(zip(expected, actual)) if a != b), min(len(expected), len(actual)))
     low = max(at - 40, 0)
@@ -2373,7 +3103,7 @@ def main():
     if "--pins" in sys.argv[1:]:
         print_pins()
         return 0
-    margins, brute = [], (0, 0)
+    margins, brute, phone, calls = [], (0, 0, 0), 0, 0
     try:
         config_checks()
         template_checks()
@@ -2382,11 +3112,14 @@ def main():
         junction_checks()
         search_checks()
         copy_checks()
+        phone = phone_row_checks()
         name_checks()
         margins = pacing_checks()
         brute = brute_force_checks()
         pin_checks()
         lead_checks()
+        calls = contract_checks()
+        check(calls >= 40, f"the Copy call scan read only {calls} string.format calls; its patterns stopped matching")
     except (ConfigError, OSError, KeyError, ValueError, AttributeError, IndexError, TypeError, ZeroDivisionError) as err:
         problems.append(f"could not run what this checks: {type(err).__name__}: {err}")
 
@@ -2402,9 +3135,12 @@ def main():
     print(
         f"campaign puzzles: Kinds {list(PUZZLES['Kinds'])}; codes and switch orders read back from 5,000 rolls each; "
         f"spots in the band, reachable and clear on {len(SCENARIOS)} synthetic worlds within RayBudget "
-        f"{PUZZLES['RayBudget']}; the junction box lands on the housing; a slow team with the worst puzzles lights its "
-        f"last tower at {pace}; guessing takes {brute[0]:.0f} s for a code and {brute[1]:.0f} s for the switches; "
-        f"{len(LUAU_PORTED) + len(LEAD_PORTED)} ports pinned; {len(LEAD_GUARDS)} wiring guards hold"
+        f"{PUZZLES['RayBudget']}; the junction box lands on the housing; {phone} lines fit the phone card's row at "
+        f"TextSize.Tiny; a slow team with the worst puzzles lights its last tower at {pace}; one player guessing takes "
+        f"{brute[0]:.0f} s for a code and {brute[1]:.0f} s for the switches (a squad of four taking turns, about "
+        f"{brute[2]:.0f} s for the switches, as the design accepts); {len(LUAU_PORTED) + len(LEAD_PORTED)} ports "
+        f"pinned; {len(LEAD_GUARDS)} wiring guards hold; the step words and beats agree, and {calls} Copy calls "
+        "match their lines"
     )
     return 0
 

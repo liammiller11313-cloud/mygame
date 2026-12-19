@@ -45,6 +45,18 @@ WAVE_HUD_GUARDS and OVERLAY_GUARDS), so Classic and Versus are untouched. Checki
 is crude, but it is what fails the build the day somebody drops a guard, and
 Studio is the only other place that would notice.
 
+And three edits the Campaign wire-up made to systems every mode plays, each held
+in the function that makes it (SHARED_GUARDS): the Emergency Broadcast leaves
+every script that says nobody is coming (deniesTransport) out of a Campaign
+round, where a chopper does come; the vault's cash pile is found, and kept out
+of a blast's reach, by each of its aliases as well as its object name; and the
+objective line drops in only when the objective changes, and under Reduce Motion
+fades in where it rests instead. With the two configs they lean on: every
+EventConfig broadcast whose words deny transport is flagged, and Campaign keeps
+at least one; and every PuzzleConfig stockpile row takes both spellings of the
+pile, Dollar Stackpile and Dollar Stockpile, as its object or an alias, folded
+as MapConfig.folderMatches folds names (ported and pinned, see MAP_PORTED).
+
 Nothing here reads CampaignConfig.Enabled: the ladder is the same switched on
 or off. Needs only Python 3, and runs isolated (python3 -I), as check.sh runs
 it.
@@ -78,6 +90,10 @@ SLEEPER_PATH = ("src", "server", "Director", "SleeperService.lua")
 PAUSE_PATH = ("src", "server", "Round", "PauseService.lua")
 WAVE_HUD_PATH = ("src", "client", "UI", "WaveController.lua")
 OVERLAY_PATH = ("src", "client", "UI", "OverlayController.lua")
+BROADCAST_PATH = ("src", "server", "Events", "Events", "EmergencyBroadcast.lua")
+DESTRUCTION_PATH = ("src", "server", "Level", "DestructionService.lua")
+PUZZLE_CONFIG_PATH = ("src", "shared", "Config", "PuzzleConfig.lua")
+HUD_PATH = ("src", "client", "UI", "HudController.lua")
 
 
 # ── a small reader for Luau table constructors ──────────────────────────────
@@ -1240,6 +1256,125 @@ OVERLAY_GUARDS = (
     ),
 )
 
+# The wire-up's edits to systems every mode plays (the radio, the vault's cash pile, the
+# objective line), as (path, scope, regex over tight() text, message[, present]) rows: `scope`
+# is the header of the top-level function the regex runs on (body_of), or None for the whole
+# file, and `present` False is a pattern that must NOT match. A gap inside a body is GAP, which
+# cannot run past a nested function's header.
+GAP = r"(?:(?!\bfunction [\w.:]+\().)*?"
+SHARED_GUARDS = (
+    (
+        BROADCAST_PATH,
+        "function EmergencyBroadcast.start(",
+        r"local campaign = Workspace:GetAttribute\(Attributes\.Game\.Mode\) == CampaignConfig\.Mode local pool = \{\} "
+        r"for _, message in EventConfig\.Broadcasts do if not \(campaign and message\.deniesTransport\) then "
+        r"table\.insert\(pool, message\) end end if #pool == 0 then return end",
+        "start no longer leaves every deniesTransport script out of a Campaign round's pool (FL_Mode == "
+        "CampaignConfig.Mode), or no longer stops when that leaves the pool empty: RADIO would tell the team "
+        "there is no transport in the one mode a chopper comes for them",
+    ),
+    (
+        BROADCAST_PATH,
+        "function EmergencyBroadcast.start(",
+        r"state\.message = pool\[random:NextInteger\(1, #pool\)\]",
+        "start no longer draws its script from the pool it filtered, so Campaign's deniesTransport filter would "
+        "filter nothing",
+    ),
+    (
+        BROADCAST_PATH,
+        None,
+        r"EventConfig\.Broadcasts.*EventConfig\.Broadcasts",
+        "EventConfig.Broadcasts is read somewhere besides start's pool loop: a script taken from the whole list "
+        "skips Campaign's deniesTransport filter",
+        False,
+    ),
+    (
+        PUZZLE_PATH,
+        "local function resolveLoot(",
+        r"local pile = if loot then loot\.stockpile else nil state\.stockpile = if pile then "
+        r"findNamed\(folder, root, pile\.object\) else nil if pile and not state\.stockpile then "
+        r"for _, alias in pile\.aliases or \{\} do state\.stockpile = findNamed\(folder, root, alias\) "
+        r"if state\.stockpile then break end end end",
+        "resolveLoot no longer looks for the cash pile by its object name and then by each alias in turn, keeping "
+        "the first it finds: a pile spelled the other way (Dollar Stockpile, Dollar Stackpile) would be scenery "
+        "that pays nothing",
+    ),
+    (
+        DESTRUCTION_PATH,
+        "local function protectedNameList(",
+        r"if puzzle\.loot\.stockpile then table\.insert\(wanted, puzzle\.loot\.stockpile\.object\) "
+        r"for _, alias in puzzle\.loot\.stockpile\.aliases or \{\} do table\.insert\(wanted, alias\) end"
+        + GAP
+        + r' for _, name in wanted do if typeof\(name\) == "string" and name ~= "" then table\.insert\(names, name\)',
+        "protectedNameList no longer protects the cash pile by each of its aliases as well as its object name: a "
+        "pile spelled the other way could be blasted apart before the vault opens and tags it",
+    ),
+    (
+        HUD_PATH,
+        "local function setObjective(",
+        r"local rest = UDim2\.new\(0\.5, 0, 0, 0\) objective\.label\.TextTransparency = 1 if UiMotion\.isReduced\(\) "
+        r"then objective\.label\.Position = rest TweenService:Create\(objective\.label, "
+        r"TweenInfo\.new\(FEEL\.ReducedFade, Enum\.EasingStyle\.Linear\), \{TextTransparency = 0\}\):Play\(\) "
+        r"else objective\.label\.Position = UDim2\.new\(0\.5, 0, 0, -6\)",
+        "setObjective's Reduce Motion form is gone: under UiMotion.isReduced() a new objective is written where it "
+        "rests and only fades in, over FEEL.ReducedFade with Linear easing, and only with motion on does it take "
+        "the 6-px drop",
+    ),
+    (
+        HUD_PATH,
+        "local function setObjective(",
+        r"local changed = text ~= state\.objectiveText state\.objectiveText = text"
+        + GAP
+        + r'if changed and text ~= "" then',
+        "setObjective no longer punches the line in only when the objective changes: it arrives as both the "
+        "attribute and the remote, and campaignLine sends the same goal at every phase edge, so it would drop in "
+        "again each time",
+    ),
+)
+# What a broadcast says when it tells the team nobody is coming for them, which is what
+# deniesTransport marks: "There is no transport", "Do not wait for rescue", "Nobody is coming".
+NO_TRANSPORT = re.compile(
+    r"\bno (?:transport|rescue|evac\w*|extraction|pick-?up|helicopters?|choppers?)\b"
+    r"|\b(?:do not|don['’]t|never) (?:wait|hope) for (?:transport|rescue|evac\w*|extraction|pick-?up|help|a ride"
+    r"|the (?:helicopter|chopper))\b"
+    r"|\bno(?:body| one|-one)(?: is|['’]s)? coming\b"
+    r"|\b(?:help|rescue|transport|evac\w*|the (?:helicopter|chopper)) (?:(?:is|are) not|isn['’]t|aren['’]t) coming\b",
+    re.I,
+)
+# The two names the cash pile goes by in the built places; every map's row must take both.
+PILE_SPELLINGS = ("Dollar Stackpile", "Dollar Stockpile")
+
+
+def fold_folder_name(name):  # MapConfig.lua foldFolderName
+    folded = re.sub(r"[^0-9A-Za-z]", "", name).lower()
+    if len(folded) > 1 and folded[-1] == "s":
+        folded = folded[:-1]
+    return folded
+
+
+def folder_matches(name, wanted):  # MapConfig.folderMatches
+    if not isinstance(name, str) or not isinstance(wanted, str):
+        return False
+    return fold_folder_name(name) == fold_folder_name(wanted)
+
+
+# The MapConfig functions those two port, LUAU_PORTED's shape (header, ported_as, tight() text).
+MAP_PORTED = (
+    (
+        "local function foldFolderName(",
+        "fold_folder_name",
+        'local function foldFolderName(name: string): string local folded = string.lower(string.gsub(name, "[^%w]", '
+        '"")) if #folded > 1 and string.sub(folded, -1) == "s" then folded = string.sub(folded, 1, -2) end '
+        "return folded end",
+    ),
+    (
+        "function MapConfig.folderMatches(",
+        "folder_matches",
+        'function MapConfig.folderMatches(name: string, wanted: string): boolean if typeof(name) ~= "string" or '
+        'typeof(wanted) ~= "string" then return false end return foldFolderName(name) == foldFolderName(wanted) end',
+    ),
+)
+
 
 def guarded(code, pattern, what):
     check(re.search(pattern, code) is not None, what)
@@ -1441,11 +1576,102 @@ def invariant_checks():
         )
 
 
-def first_difference(expected, actual):
+def shared_checks():
+    """SHARED_GUARDS over the Luau, and the two configs they lean on, read as the game reads them."""
+    sources, codes = {}, {}
+    for row in SHARED_GUARDS:
+        path, scope, pattern, what = row[0], row[1], row[2], row[3]
+        present = row[4] if len(row) > 4 else True
+        name = os.path.splitext(path[-1])[0]
+        source = sources.setdefault(path, read(*path))
+        if scope is None:
+            code = codes.setdefault((path, None), tight(source))
+        else:
+            body = body_of(source, scope)
+            if not check(body is not None, f"{name} has no `{scope}`, which a guard here holds: {what}"):
+                continue
+            code = codes.setdefault((path, scope), tight(body + "\nend"))
+        check((re.search(pattern, code, re.S) is not None) == present, f"{name}: {what}")
+
+    # The broadcasts' flag follows their words. EmergencyBroadcast.start leaves a deniesTransport
+    # script out of Campaign, so one that says nobody is coming must carry it, every script must
+    # say true or false rather than leave it to chance, and Campaign must keep one to play.
+    broadcasts = table_after(EC, "EventConfig.Broadcasts = table.freeze({", RESOLVE)
+    if check(
+        isinstance(broadcasts, list) and all(isinstance(script, dict) for script in broadcasts) and broadcasts,
+        "EventConfig.Broadcasts is not a list of scripts this script can read",
+    ):
+        for number, script in enumerate(broadcasts, start=1):
+            lines, flag = script.get("lines"), script.get("deniesTransport")
+            if not check(
+                isinstance(lines, list) and all(isinstance(line, str) for line in lines),
+                f"EventConfig.Broadcasts[{number}] has no lines this script can read",
+            ):
+                continue
+            check(
+                isinstance(flag, bool),
+                f"EventConfig.Broadcasts[{number}] does not say deniesTransport = true or false: every script "
+                f"decides whether Campaign, where a chopper does come, may play it",
+            )
+            said = next((line for line in lines if NO_TRANSPORT.search(line)), None)
+            check(
+                said is None or flag is True,
+                f"EventConfig.Broadcasts[{number}] says {said!r} but is not deniesTransport = true: Campaign would "
+                f"play it, and RADIO would tell the team nobody is coming in the one mode a chopper does",
+            )
+        check(
+            any(not script.get("deniesTransport") for script in broadcasts),
+            "every EventConfig.Broadcasts script is deniesTransport: Campaign's pool would be empty and the "
+            "Emergency Broadcast would never say a word there",
+        )
+
+    # Every map's cash pile is found by both spellings, by its object name or an alias, as
+    # MapConfig.folderMatches compares names: resolveLoot tries each, protectedNameList keeps each.
+    puzzle_code = code_of(read(*PUZZLE_CONFIG_PATH))
+    rows = 0
+    for match in re.finditer(r"\bstockpile = ", puzzle_code):
+        rows += 1
+        maps = re.findall(r'\bmap = "([^"]*)"', puzzle_code[: match.start()])
+        where = f"the stockpile row for {maps[-1]}" if maps else f"stockpile row {rows}"
+        rest = puzzle_code[match.end() :]
+        readable = rest.startswith(("table.freeze({", "{"))
+        if not check(readable, f"PuzzleConfig: {where} is not a table this script can read"):
+            continue
+        pile = table_after(rest, "{", RESOLVE)
+        pile = pile if isinstance(pile, dict) else {}
+        aliases = pile.get("aliases")
+        names = [pile.get("object")] + (aliases if isinstance(aliases, list) else [])
+        for spelling in PILE_SPELLINGS:
+            check(
+                any(folder_matches(spelling, candidate) for candidate in names),
+                f"PuzzleConfig: {where} ({' / '.join(map(str, names))}) is not found by {spelling!r}, as its object or "
+                f"an alias: the matcher folds case and spacing, never letters, and the pile is called Stockpile on one "
+                f"build and Stackpile on another, so a pile spelled that way would pay nothing and could be blasted "
+                f"before the vault opens",
+            )
+    check(rows > 0, "PuzzleConfig has no `stockpile = ` row this script can find, so the two spellings went unchecked")
+
+    # And the fold those rows were judged by is still MapConfig's.
+    map_source = read(*MAP_PATH)
+    for header, ported_as, luau in MAP_PORTED:
+        body = body_of(map_source, header)
+        if not check(body is not None, f"MapConfig.lua has no `{header}`, which this script ports as {ported_as}()"):
+            continue
+        actual = tight(body + "\nend")
+        check(
+            actual == luau,
+            f"MapConfig.lua's {header[:-1]} is no longer the code this script ports as {ported_as}(), so the "
+            f"stockpile rows above are judged by a fold the game no longer uses: port the change to {ported_as}() "
+            f"and copy the function's new tight() text into MAP_PORTED. "
+            f"{first_difference(luau, actual, 'MapConfig.lua')}",
+        )
+
+
+def first_difference(expected, actual, where="Ladder.lua"):
     """Where two tight() texts part, as a few words of each either side."""
     at = next((i for i, (a, b) in enumerate(zip(expected, actual)) if a != b), min(len(expected), len(actual)))
     low = max(at - 40, 0)
-    return f"The port has …{expected[low:at + 50]}… where Ladder.lua has …{actual[low:at + 50]}…"
+    return f"The port has …{expected[low:at + 50]}… where {where} has …{actual[low:at + 50]}…"
 
 
 def main():
@@ -1454,6 +1680,7 @@ def main():
         ladder_checks()
         finale_checks()
         invariant_checks()
+        shared_checks()
     except (ConfigError, OSError, KeyError, ValueError, AttributeError, IndexError, TypeError) as err:
         problems.append(f"could not read what this checks: {type(err).__name__}: {err}")
 
@@ -1470,7 +1697,8 @@ def main():
         f"{'/'.join(str(r['index']) for r in FINALE_WAVES)} "
         f"({sum(r['duration'] for r in FINALE_WAVES)} s, {3 * FINALE['QuickWaveSeconds']} quick, never under the "
         f"stage at POWER ON); "
-        f"Classic invariants and every Campaign guard hold"
+        f"Classic invariants and every Campaign guard hold; RADIO never denies transport in Campaign, the cash pile "
+        f"pays and is protected under both spellings, and the objective line fades in place under Reduce Motion"
     )
     return 0
 
