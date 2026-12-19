@@ -15,34 +15,56 @@
 	told it to hide (setCinematic, setVisible). Never in Classic, in Versus, in
 	the lobby, under a menu or a card, or through the escape cutscene.
 
-	  Prep, Towers  LIGHT TOWERS  1/3 with a pip per tower: grey and locked,
-	                the target's outline pulsing, amber filling while it is
-	                lit, warm once it is, flashing red while something is
-	                putting it out, a red cross once it is out. The target's
-	                bar under it once it has started. GET TO LIGHT TOWER 2, or
-	                LIGHT TOWER 1 IS OUT — RELIGHT IT FOR THE CHECKPOINT.
+	  Prep, Towers  LIGHT TOWERS  1/3 and the ROUTE: a numbered pip per tower,
+	                a road between two that lights once both ends are lit, and
+	                the radio mast's diamond last. The target's bar under it
+	                once it has started. Under it the STEP LINE (below).
 	  Unlocked      POWER UP THE RADIO MAST (SEND THE SIGNAL without one), the
 	                mast's pip pulsing with the red lights' own standby pulse.
 	                HOLD POWER ON AT THE SWITCH.
-	  Finale        CHOPPER  1:42, counted to FL_RoundEndsAt, the mast's pip red
-	                and pulsing with the lights. The finale's progress as the
-	                bar. HOLD OUT — FINALE 2/3.
+	  Finale        CHOPPER and the route, the mast's pip red and pulsing with
+	                the lights, and no clock: the wave box's is the finale's
+	                one clock. The bar is a segment per finale wave, as long as
+	                that wave runs: done ones lit, the one under way filling
+	                (red in the last call, Finale.LastCallAt), the rest empty
+	                slots, each striking on as its wave starts. HOLD OUT.
+
+	A pip says its tower's number: grey (not unlocked yet); the number and an
+	outline breathing amber (the one to light next); the same in white, with
+	a bar across its foot, while its puzzle comes first (Sealed); amber
+	rising behind it (being lit); a red outline pulsing over a stalled fill
+	(BLOCKED: enough of the horde in the ring to stop it); warm all over
+	(lit); flashing red (a boss or a crowd is putting it out); a red cross
+	(just went out); a red outline and number (out, ready to relight). A
+	number over a fill is drawn in the dark Background, so it reads on amber.
+
+	THE STEP LINE, the bottom row when nobody is standing in a ring, says the
+	one next step the objective, the arrow and the pips do not already say,
+	the first of: the target's puzzle (FIND THE FUSE FOR LIGHT TOWER 1, ENTER
+	4 1 7 AT LIGHT TOWER 2...), LIGHT TOWER 3 UNDER ATTACK, the phase's own
+	line (HOLD POWER ON AT THE SWITCH, HOLD OUT), LIGHT TOWER 1 IS OUT —
+	RELIGHT IT while the target is not being lit, GET TO LIGHT TOWER 2.
 
 	Standing in a light tower's ring, the bottom line becomes the RING READOUT:
 	STAND HERE TO LIGHT IT, LIGHTING 63% ●●○○ (a dot per worker, out of the
 	crew the roster can bring), BLOCKED — CLEAR THE RING, LIT — YOUR
-	CHECKPOINT or STAND HERE TO RELIGHT IT, worked out here from this player's
-	own root against the tower's pivot (its ring's centre) and its attributes,
+	CHECKPOINT or STAND HERE TO RELIGHT IT, or a sealed tower's puzzle (FIT
+	THE FUSE AT THE JUNCTION BOX...), worked out here from this player's own
+	root against the tower's pivot (its ring's centre) and its attributes,
 	with UI.InLight once on the way in.
 
 	The round's moments (Remotes.CampaignBeat) are STAMPS inside the card —
-	LIGHT TOWER 2 LIT, LIGHT TOWER 1 LOST, POWER AT THE RADIO MAST, RADIO MAST
-	LIVE, CHOPPER ONE MINUTE OUT — HUD.StampSeconds each, one after another,
-	so none of them ever argues with the wave poster or the boss card for a
-	lane in UI/Stage.
+	LIGHT TOWER 2 LIT, LIGHT TOWER 1 LOST, LIGHT TOWER 1 READY (its puzzle
+	solved), THE FUSE IS DOWN, POWER AT THE RADIO MAST, RADIO MAST LIVE,
+	CHOPPER ONE MINUTE OUT — HUD.StampSeconds each, one after another, so
+	none of them ever argues with the wave poster or the boss card for a lane
+	in UI/Stage.
 
-	On a phone (Stage.isCompact) the card is one row, the pips and 1/3 (or
-	CHOPPER 1:42), and the ring readout or a stamp takes the row's place.
+	On a phone (Stage.isCompact) the card is one row, the route and 1/3 (or
+	CHOPPER and the route, the finale's segments a thin strip under it), and
+	the ring readout, a stamp, or the step line's two urgent steps (a puzzle,
+	UNDER ATTACK) take the row's place; the others would hide the route for
+	minutes, and a red number already says a tower is out.
 
 	The prep's and the breathers' centre countdown is printed over this card
 	on a phone under about 410 pixels tall, in a window under about 480, and
@@ -54,12 +76,13 @@
 
 	── WHAT IT READS ───────────────────────────────────────────────────────────
 	What the server publishes and nothing else: the FL_Campaign* attributes on
-	Workspace, each tower's own (Attributes.LightTower), the tags, and the
-	beats for the stamps and the power line. A tower's state is read before
-	its workers, which are 0 while it is Blown. TowerThreat's `name` is the
-	boss's, not a player's, and nothing here prints it. The state is all
-	attributes, so a player who joins late reads it all on their first
-	refresh.
+	Workspace, each tower's own (Attributes.LightTower, its puzzle's steps
+	among them), who carries a tower's fuse (Attributes.Player.CarryingFuse),
+	the tags, and the beats for the stamps and the power line. A tower's
+	state is read before its workers, which are 0 while it is Blown.
+	TowerThreat's `name` is the boss's, not a player's, and nothing here
+	prints it. The state is all attributes, so a player who joins late reads
+	it all on their first refresh.
 
 	── THE WORLD EFFECTS ───────────────────────────────────────────────────────
 	All local, so none of it replicates, and none of it hides with the card:
@@ -80,9 +103,10 @@
 	                   5 beyond, and on a handheld at most LENS.Cap parts a
 	                   light, largest first.
 	  the strobes      each tower's FL_TowerStrobe: a slow amber breath on the
-	                   target, fast amber while it is lit, steady amber once it
-	                   is, red flashes for three seconds after it goes out.
-	                   Steady amber (red for those three) under Reduce Motion.
+	                   target (sealed or not), fast amber while it is lit,
+	                   steady amber once it is, red flashes for three seconds
+	                   after it goes out. Steady amber (red for those three)
+	                   under Reduce Motion.
 	  the kindling     a filling tower's FL_TowerLamp lenses within
 	                   FLICKER.Range flicker faintly, more as its bar fills.
 	                   None under Reduce Motion.
@@ -149,6 +173,7 @@ local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
+local FEEL = UITheme.Feel
 local FONT = UITheme.Font
 local TEXT = UITheme.TextSize
 
@@ -176,14 +201,27 @@ local CARD = table.freeze({
 	Row = TEXT.Small + 6, -- row A: the title, the pips, the count
 	BarWidth = 220,
 	BarHeight = 3,
-	Hint = TEXT.Small + 4, -- row C: the hint, the readout, a stamp
+	Hint = TEXT.Small + 4, -- row C: the step line, the readout, a stamp
 	HintMin = 9,
-	Pip = 12,
-	PipGap = 5,
-	Mast = 9, -- the mast's diamond, before its quarter turn
+	--[[ The route. A pip holds its tower's number at TEXT.Tiny, which is 9
+	     real pixels at the phone's 0.75 floor, the smallest text may go; the
+	     road between two pips is as long as the gap they leave. Five towers
+	     and the mast take 5 x 16 + 5 x 6 + 16 = 126, beside the longest title
+	     in the desktop row and the count in the phone's. ]]
+	Pip = 16,
+	PipGap = 6,
+	Road = 2, -- the road's thickness
+	Mast = 11, -- the mast's diamond, before its quarter turn
+	Seal = 3, -- the bar across a sealed tower's pip, at its foot
 	-- The target's outline breathes over this many seconds; a threatened tower flashes this often.
 	TargetPeriod = 1.2,
 	ThreatFlashes = 4,
+	BlockedPulse = 2, -- a blocked ring's red outline, pulses a second
+	--[[ The finale's bar: a segment per finale wave, this far apart, as long as
+	     its wave runs (40, 50 and 60 seconds: 57, 71 and 86 of the 220). On a
+	     phone they are a strip this thin in the card's bottom padding. ]]
+	SegmentGap = 3,
+	Strip = 2,
 	StampPeak = 1.18,
 	StampKick = 0.3,
 	StampFade = 0.3,
@@ -284,9 +322,9 @@ local player = Players.LocalPlayer
 local trove = Trove.new()
 
 --[[ The card's instances, made once in init: gui, card, row, title, pips (one
-     per possible tower), mast and mastEdge, count, bar and fill, hint, stamp
-     and punch. ]]
-local ui: any = { pips = {} }
+     per possible tower), mast, mastEdge and mastRoad, count, bar and fill,
+     finale and its segments (one per finale wave), hint, stamp and punch. ]]
+local ui: any = { pips = {}, segments = {} }
 
 local state = {
 	visible = true,
@@ -302,8 +340,10 @@ local state = {
 	readout = "",
 	readoutColor = COLOR.TextPrimary,
 	stamp = nil :: any,
-	countWhole = -1,
-	countText = "",
+	--[[ The finale wave the segments last drew as under way: 0 before the
+	     finale, -1 while unknown (the card has just come on screen), when
+	     the wave it finds is taken as it is rather than struck on. ]]
+	order = -1,
 	cullAt = 0,
 	flickerAt = 0,
 	flickerSeed = 0,
@@ -331,8 +371,11 @@ local view = {
 	towers = {} :: { [number]: any },
 	title = nil :: string?,
 	count = nil :: string?,
+	-- The step line (stepFor), and whether it is one of the two that take a phone's row.
 	hint = "",
 	hintColor = COLOR.TextSecondary,
+	hintFont = FONT.Body,
+	urgent = false,
 }
 
 -- What the tags say is in the world right now.
@@ -425,31 +468,35 @@ local function rosterCount(): number
 	return math.max(count, 1)
 end
 
+-- How long the finale's `order`th wave runs: its row's duration, or QuickTest's short one.
+local function waveSeconds(order: number): number
+	local row = CampaignConfig.FinaleWaves[order]
+	if CampaignConfig.Debug.QuickTest then
+		return FINALE.QuickWaveSeconds
+	end
+	return if row then row.duration else 0
+end
+
 --[[ Which of the finale's three waves is under way, from how much of the
      finale is still to come after it (FL_RoundEndsAt less FL_WaveEndsAt, as
      WaveController's label reads it). Never from the stage: a POWER ON in
      rung 14 or later publishes 14 for the first two (Campaign/Ladder.finale). ]]
 local function finaleOrder(after: number): number
-	local rows = CampaignConfig.FinaleWaves
 	local tail = 0
-	for order = #rows, 1, -1 do
+	for order = #CampaignConfig.FinaleWaves, 1, -1 do
 		if after <= tail + 1 then
 			return order
 		end
-		tail += if CampaignConfig.Debug.QuickTest then FINALE.QuickWaveSeconds else rows[order].duration
+		tail += waveSeconds(order)
 	end
 	return 1
 end
 
--- The finale's whole length, for its bar: its three rows, or QuickTest's short ones.
+-- The finale's whole length, which its segments share out: its rows, or QuickTest's short ones.
 local function finaleSeconds(): number
-	local rows = CampaignConfig.FinaleWaves
-	if CampaignConfig.Debug.QuickTest then
-		return math.max(#rows * FINALE.QuickWaveSeconds, 1)
-	end
 	local total = 0
-	for _, row in rows do
-		total += row.duration
+	for order = 1, #CampaignConfig.FinaleWaves do
+		total += waveSeconds(order)
 	end
 	return math.max(total, 1)
 end
@@ -474,35 +521,55 @@ local function newList(parent: Instance, padding: number): UIListLayout
 	return layout
 end
 
---[[ One tower's pip: an outline, a fill that rises from the bottom, a padlock
-     for a tower still locked, and a cross for one that has been put out. All
-     drawn from frames, so nothing waits on an image. ]]
+-- A pip's number, centred in a pip-sized box.
+local function newNumber(parent: Instance, order: number, color: Color3): TextLabel
+	local label = Widgets.label(parent, "Number", FONT.Numeric, TEXT.Tiny, color)
+	label.Size = UDim2.fromOffset(CARD.Pip, CARD.Pip)
+	label.TextXAlignment = Enum.TextXAlignment.Center
+	label.Text = tostring(order)
+	return label
+end
+
+-- The road in from the pip before, in the gap the row leaves on this one's left.
+local function newRoad(parent: Instance): Frame
+	local road = Widgets.frame(parent, "Road", COLOR.Border, 0.4)
+	road.AnchorPoint = Vector2.new(1, 0.5)
+	road.Position = UDim2.fromScale(0, 0.5)
+	road.Size = UDim2.fromOffset(CARD.PipGap, CARD.Road)
+	return road
+end
+
+--[[ One tower's pip: an outline, its number, a fill that rises from the
+     bottom, a bar across its foot while its puzzle comes first, and a cross
+     for one that has been put out; the road in from the one before (none
+     before the first). The fill clips a second copy of the number, drawn in
+     the dark Background, so whatever height it has reached the number reads:
+     dark over the fill, its own colour above it. All drawn from frames, so
+     nothing waits on an image. ]]
 local function newPip(parent: Instance, order: number): any
 	local frame = Widgets.frame(parent, "Pip" .. order, COLOR.Background, 0.35)
 	frame.Size = UDim2.fromOffset(CARD.Pip, CARD.Pip)
 	frame.LayoutOrder = order
 	local outline = Widgets.stroke(frame, COLOR.Border, 1)
+	local road = if order > 1 then newRoad(frame) else nil
+
+	local number = newNumber(frame, order, COLOR.TextDim)
 
 	local fill = Widgets.frame(frame, "Fill", COLOR.Accent, 0)
 	fill.AnchorPoint = Vector2.new(0, 1)
 	fill.Position = UDim2.fromScale(0, 1)
 	fill.Size = UDim2.fromScale(1, 0)
+	fill.ClipsDescendants = true
 	fill.Visible = false
+	local inked = newNumber(fill, order, COLOR.Background)
+	inked.AnchorPoint = Vector2.new(0, 1)
+	inked.Position = UDim2.fromScale(0, 1)
 
-	local lock = Widgets.frame(frame, "Lock", COLOR.Panel, 1)
-	lock.Size = UDim2.fromScale(1, 1)
-	local body = Widgets.frame(lock, "Body", COLOR.TextDim, 0)
-	body.AnchorPoint = Vector2.new(0.5, 1)
-	body.Position = UDim2.new(0.5, 0, 1, -2)
-	body.Size = UDim2.fromOffset(6, 4)
-	local shackle = Widgets.frame(lock, "Shackle", COLOR.TextDim, 1)
-	shackle.AnchorPoint = Vector2.new(0.5, 1)
-	shackle.Position = UDim2.new(0.5, 0, 1, -5)
-	shackle.Size = UDim2.fromOffset(4, 4)
-	Widgets.stroke(shackle, COLOR.TextDim, 1)
-	local hoop = Instance.new("UICorner")
-	hoop.CornerRadius = UDim.new(0.5, 0)
-	hoop.Parent = shackle
+	local seal = Widgets.frame(frame, "Seal", COLOR.TextSecondary, 0)
+	seal.AnchorPoint = Vector2.new(0, 1)
+	seal.Position = UDim2.fromScale(0, 1)
+	seal.Size = UDim2.new(1, 0, 0, CARD.Seal)
+	seal.Visible = false
 
 	local cross = Widgets.frame(frame, "Cross", COLOR.Panel, 1)
 	cross.Size = UDim2.fromScale(1, 1)
@@ -515,10 +582,51 @@ local function newPip(parent: Instance, order: number): any
 		slash.Rotation = angle
 	end
 
-	return { frame = frame, outline = outline, fill = fill, lock = lock, cross = cross }
+	return {
+		frame = frame,
+		outline = outline,
+		road = road,
+		number = number,
+		fill = fill,
+		seal = seal,
+		cross = cross,
+	}
 end
 
--- Row C's two labels: the hint (or the readout) and the stamp over it. Shrunk to fit, never past HintMin.
+--[[ The finale's bar: a slot per finale wave, as long as its share of the
+     finale, CARD.SegmentGap apart, each with an outline and a fill. A
+     segment's strike (t, heard, striking) is its own, since each starts as
+     its own wave does. The last takes whatever rounding left, so the row is
+     exactly BarWidth long. ]]
+local function newSegments(parent: Instance)
+	local box = Widgets.frame(parent, "Finale", COLOR.Panel, 1)
+	box.AnchorPoint = Vector2.new(0.5, 0)
+	box.Visible = false
+	ui.finale = box
+	local count = #CampaignConfig.FinaleWaves
+	local room = CARD.BarWidth - CARD.SegmentGap * (count - 1)
+	local x = 0
+	for order = 1, count do
+		local width = if order == count
+			then CARD.BarWidth - x
+			else math.floor(room * waveSeconds(order) / FINALE_SECONDS + 0.5)
+		local track = Widgets.frame(box, "Segment" .. order, COLOR.Background, 0.2)
+		track.Position = UDim2.fromOffset(x, 0)
+		track.Size = UDim2.new(0, width, 1, 0)
+		local fill = Widgets.frame(track, "Fill", COLOR.Accent, 0)
+		fill.Size = UDim2.fromScale(0, 1)
+		ui.segments[order] = {
+			edge = Widgets.stroke(track, COLOR.Border, 1),
+			fill = fill,
+			t = 0,
+			heard = 0,
+			striking = false,
+		}
+		x += width + CARD.SegmentGap
+	end
+end
+
+-- Row C's two labels: the step line (or the readout) and the stamp over it. Shrunk to fit, never past HintMin.
 local function newLine(name: string, font: Enum.Font, color: Color3): TextLabel
 	local label = Widgets.label(ui.card, name, font, TEXT.Small, color)
 	label.AnchorPoint = Vector2.new(0.5, 0)
@@ -559,7 +667,7 @@ local function build()
 	Widgets.stroke(card, COLOR.Border)
 	ui.card = card
 
-	-- Row A: what the round is about now, the pips, and the count (or the chopper's time).
+	-- Row A: what the round is about now, the route, and the count.
 	local row = Widgets.frame(card, "Row", COLOR.Panel, 1)
 	row.Position = UDim2.fromOffset(0, CARD.Pad)
 	row.Size = UDim2.new(1, 0, 0, CARD.Row)
@@ -582,11 +690,12 @@ local function build()
 	end
 
 	--[[ The radio mast's pip: a diamond after the towers, the one thing they
-	     all lead to. It pulses with the red lights' own pulse once there is
-	     power at the mast. ]]
+	     all lead to, on the end of the road. It pulses with the red lights'
+	     own pulse once there is power at the mast. ]]
 	local mast = Widgets.frame(pipBox, "Mast", COLOR.Panel, 1)
-	mast.Size = UDim2.fromOffset(CARD.Pip + 4, CARD.Pip)
+	mast.Size = UDim2.fromOffset(CARD.Pip, CARD.Pip)
 	mast.LayoutOrder = MAX_PIPS + 1
+	ui.mastRoad = newRoad(mast)
 	local diamond = Widgets.frame(mast, "Diamond", FINALE.RedColor, 1)
 	diamond.AnchorPoint = Vector2.new(0.5, 0.5)
 	diamond.Position = UDim2.fromScale(0.5, 0.5)
@@ -601,7 +710,7 @@ local function build()
 	count.LayoutOrder = 3
 	ui.count = count
 
-	-- Row B: the target's progress, or the finale's.
+	-- Row B: the target's progress, or the finale's segments (placed by applyLayout).
 	local bar = Widgets.frame(card, "Bar", COLOR.Background, 0.2)
 	bar.AnchorPoint = Vector2.new(0.5, 0)
 	bar.Position = UDim2.new(0.5, 0, 0, CARD.Pad + CARD.Row + CARD.Gap)
@@ -611,8 +720,9 @@ local function build()
 	local fill = Widgets.frame(bar, "Fill", COLOR.Accent, 0)
 	fill.Size = UDim2.fromScale(0, 1)
 	ui.fill = fill
+	newSegments(card)
 
-	-- Row C: the hint, or the ring readout; and the stamp over both.
+	-- Row C: the step line, or the ring readout; and the stamp over both.
 	ui.hint = newLine("Hint", FONT.Body, COLOR.TextSecondary)
 	local stamp = newLine("Stamp", FONT.Heading, COLOR.AccentBright)
 	stamp.Visible = false
@@ -635,8 +745,9 @@ local function place()
 	end
 end
 
---[[ The desktop card, or the phone's one row: on a phone the hint goes, the
-     bar goes, and the readout and the stamps take the row's place. ]]
+--[[ The desktop card, or the phone's one row: on a phone the bar goes, the
+     finale's segments become a strip in the bottom padding, and the readout,
+     the stamps and the urgent steps take the row's place. ]]
 local function applyLayout(compact: boolean)
 	state.compact = compact
 	ui.card.Size = UDim2.fromOffset(if compact then CARD.CompactWidth else CARD.Width, cardHeight())
@@ -646,6 +757,13 @@ local function applyLayout(compact: boolean)
 		label.Position = UDim2.new(0.5, 0, 0, y)
 		label.Size = UDim2.new(1, -CARD.Pad * 2, 0, height)
 	end
+	ui.finale.Position = UDim2.new(
+		0.5,
+		0,
+		0,
+		CARD.Pad + CARD.Row + (if compact then (CARD.Pad - CARD.Strip) / 2 else CARD.Gap)
+	)
+	ui.finale.Size = UDim2.fromOffset(CARD.BarWidth, if compact then CARD.Strip else CARD.BarHeight)
 	if state.shown then
 		TopStack.set("Campaign", cardHeight())
 		place()
@@ -670,7 +788,11 @@ local function setShown(shown: boolean)
 	place()
 	if shown then
 		state.dirty = true
-		state.countWhole = -1
+		-- Nor is a wave that started meanwhile struck on now: the segments take the finale as they find it.
+		state.order = -1
+		for _, segment in ui.segments do
+			segment.striking = false
+		end
 	else
 		-- A moment that happened while nobody could see the card is not owed later.
 		clearStamps()
@@ -699,6 +821,12 @@ end
 
 -- ── the card: reading the round ─────────────────────────────────────────────
 
+-- A string attribute, or "" when it is missing or something else.
+local function wordsOf(instance: Instance, name: string): string
+	local value = instance:GetAttribute(name)
+	return if typeof(value) == "string" then value else ""
+end
+
 local function readRound()
 	view.phase = Attributes.get(Workspace, GA.CampaignState, "")
 	view.total = math.max(math.floor(tonumber(Workspace:GetAttribute(GA.CampaignTowersTotal)) or 0), 0)
@@ -720,33 +848,128 @@ local function readRound()
 				progress = math.clamp(tonumber(model:GetAttribute(TA.Progress)) or 0, 0, 1),
 				everLit = model:GetAttribute(TA.EverLit) == true,
 				threat = tonumber(model:GetAttribute(TA.Threat)) or 0,
+				contested = model:GetAttribute(TA.Contested) == true,
+				puzzle = wordsOf(model, TA.Puzzle),
+				step = wordsOf(model, TA.PuzzleStep),
+				shown = wordsOf(model, TA.PuzzleShown),
 			}
 		end
 	end
 end
 
---[[ Row C when nobody is standing in a ring: where to go, what to fix, or
-     what to hold. A tower that is out is named only while the target is not
-     being lit, so the hint never pulls the team off the job in hand. ]]
-local function hintFor(): (string, Color3)
+--[[ Who is carrying light tower `index`'s fuse back to its junction box
+     (Attributes.Player.CarryingFuse), by the name the card gives them; nil
+     while nobody is. ]]
+local function carrierOf(index: number): string?
+	for _, other in Players:GetPlayers() do
+		if tonumber(other:GetAttribute(PA.CarryingFuse)) == index then
+			return other.DisplayName
+		end
+	end
+	return nil
+end
+
+--[[ What a sealed tower's puzzle asks of the team next: on the step line,
+     naming the tower (`inRing` false), or as the readout of its own ring,
+     where the junction box is right there (true). The steps are the tower's
+     own attributes (Attributes.LightTower Puzzle, PuzzleStep, PuzzleShown),
+     and the code or the switch order is shown once anybody has read the note
+     or the tag. A fuse on its way back is yours to fit, or a teammate's to
+     cover. A kind or a step this does not know, or one that has not
+     replicated yet, says only that the tower needs fixing first. ]]
+local function puzzleWords(
+	index: number,
+	puzzle: string,
+	step: string,
+	shown: string,
+	inRing: boolean
+): (string, Color3)
+	local text = COPY.RingSealed
+	local color = COLOR.TextPrimary
+	if puzzle == "Fuse" and step == "Find" then
+		text = if inRing then COPY.RingFuse else string.format(COPY.HintFuse, index)
+	elseif puzzle == "Fuse" and step == "Carry" then
+		if tonumber(player:GetAttribute(PA.CarryingFuse)) == index then
+			text = if inRing then COPY.RingFuseCarry else string.format(COPY.HintFuseCarry, index)
+		else
+			local carrier = carrierOf(index)
+			if carrier then
+				text = string.format(
+					if inRing then COPY.RingFuseHeld else COPY.HintFuseHeld,
+					string.upper(carrier)
+				)
+				color = COLOR.TextSecondary
+			end
+		end
+	elseif puzzle == "Code" and step == "Enter" and shown ~= "" then
+		text = if inRing
+			then string.format(COPY.RingCodeKnown, shown)
+			else string.format(COPY.HintCodeKnown, shown, index)
+	elseif puzzle == "Code" and (step == "Find" or step == "Enter") then
+		text = if inRing then COPY.RingCode else string.format(COPY.HintCode, index)
+	elseif puzzle == "Switches" and step == "Throw" and shown ~= "" then
+		text = if inRing
+			then string.format(COPY.RingSwitchesKnown, shown)
+			else string.format(COPY.HintSwitchesKnown, shown, index)
+	elseif puzzle == "Switches" and (step == "Find" or step == "Throw") then
+		text = if inRing then COPY.RingSwitches else string.format(COPY.HintSwitches, index)
+	elseif puzzle == "Panel" then
+		text = if inRing then COPY.RingPanel else string.format(COPY.HintPanel, index)
+	end
+	return text, color
+end
+
+--[[ THE STEP LINE: row C when nobody is standing in a ring. The one next
+     step the objective, the arrow and the pips do not already say, the first
+     of:
+       1. the target's puzzle while it is sealed, the job in hand;
+       2. LIGHT TOWER n UNDER ATTACK: a boss or a crowd is putting a lit tower
+          out (its pip flashes red, and this says which);
+       3. the phase's own line: HOLD POWER ON, HOLD OUT (the wave box says
+          which finale wave), or why there are no towers at all;
+       4. a tower that is out, named only while the target is not being lit,
+          so the line never pulls the team off the job in hand;
+       5. the next tower never lit.
+     The first two are urgent: set in Oswald, and they take a phone's one row
+     (the fourth return). The rest stay off a phone, where they would hide the
+     route for minutes on end, and a red pip number already says a tower is
+     out. ]]
+local function stepFor(): (string, Color3, Enum.Font, boolean)
 	local phase = view.phase
+	local target = view.towers[view.target]
+	if (phase == "Prep" or phase == "Towers") and target and target.state == "Sealed" then
+		local text, color = puzzleWords(target.index, target.puzzle, target.step, target.shown, false)
+		return text, color, FONT.Heading, true
+	end
+	for index = 1, view.total do
+		local info = view.towers[index]
+		if info and info.state == "Lit" and info.threat > 0 then
+			return string.format(COPY.HintThreat, index), COLOR.Danger, FONT.Heading, true
+		end
+	end
 	if phase == "Unlocked" then
 		if view.label == COPY.PromptSignal and view.total > 0 then
-			return string.format(COPY.HintPowerOnTower, view.total), COLOR.TextSecondary
+			return string.format(COPY.HintPowerOnTower, view.total), COLOR.TextSecondary, FONT.Body, false
 		end
-		return COPY.HintPowerOn, COLOR.TextSecondary
+		return COPY.HintPowerOn, COLOR.TextSecondary, FONT.Body, false
 	elseif phase == "Finale" then
+		--[[ Formatted with the wave all the same, so a HintHoldOut that still
+		     says FINALE %d/3 reads whole; HOLD OUT alone ignores it. ]]
 		return string.format(COPY.HintHoldOut, finaleOrder(view.roundEndsAt - view.waveEndsAt)),
-			COLOR.TextSecondary
+			COLOR.TextSecondary,
+			FONT.Body,
+			false
 	elseif view.total <= 0 then
-		return string.format(COPY.HintNoSites, FINALE.UnlockFallbackStage), COLOR.TextSecondary
+		return string.format(COPY.HintNoSites, FINALE.UnlockFallbackStage),
+			COLOR.TextSecondary,
+			FONT.Body,
+			false
 	end
-	local target = view.towers[view.target]
 	if not (target and target.state == "Kindling") then
 		for index = 1, view.total do
 			local info = view.towers[index]
 			if info and info.everLit and info.state ~= "Lit" then
-				return string.format(COPY.HintOut, index), COLOR.Warning
+				return string.format(COPY.HintOut, index), COLOR.Warning, FONT.Body, false
 			end
 		end
 	end
@@ -754,10 +977,10 @@ local function hintFor(): (string, Color3)
 	for index = 1, view.total do
 		local info = view.towers[index]
 		if info and not info.everLit then
-			return string.format(COPY.HintGetTo, index), COLOR.TextSecondary
+			return string.format(COPY.HintGetTo, index), COLOR.TextSecondary, FONT.Body, false
 		end
 	end
-	return "", COLOR.TextSecondary
+	return "", COLOR.TextSecondary, FONT.Body, false
 end
 
 local function refreshView()
@@ -775,7 +998,7 @@ local function refreshView()
 		view.title = COPY.HudTowers
 		view.count = string.format("%d/%d", view.ever, view.total)
 	end
-	view.hint, view.hintColor = hintFor()
+	view.hint, view.hintColor, view.hintFont, view.urgent = stepFor()
 end
 
 -- ── the card: the ring readout ──────────────────────────────────────────────
@@ -808,7 +1031,16 @@ end
 
 local function readoutFor(model: Model): (string, Color3)
 	local towerState = model:GetAttribute(TA.State)
-	if towerState == "Lit" then
+	if towerState == "Sealed" then
+		-- Its puzzle first: the ring takes no workers until the junction box says READY.
+		return puzzleWords(
+			math.floor(tonumber(model:GetAttribute(TA.Index)) or 0),
+			wordsOf(model, TA.Puzzle),
+			wordsOf(model, TA.PuzzleStep),
+			wordsOf(model, TA.PuzzleShown),
+			true
+		)
+	elseif towerState == "Lit" then
 		return COPY.RingLit, COLOR.AccentBright
 	elseif towerState == "Blown" then
 		-- Out, and on its cooldown: it can be relit in a moment, from right here.
@@ -833,13 +1065,19 @@ end
 
 -- ── the card: drawing it ────────────────────────────────────────────────────
 
--- What a tower's pip should say. See the header.
+--[[ What a tower's pip should say. See the header. BLOCKED is the server's
+     own Contested on a ring being lit, where it has stopped the fill; on a
+     ring nobody has started, two of the horde wandering through would blink
+     the target's "come here" red and back, so there it is left to the
+     readout. A sealed tower's ring takes no workers at all. ]]
 local function towerKind(info: any, target: number): string
 	local towerState = info.state
 	if towerState == "Lit" then
 		return if info.threat > 0 then "Threat" else "Lit"
-	elseif towerState == "Kindling" or towerState == "Blown" or towerState == "Locked" then
+	elseif towerState == "Blown" or towerState == "Locked" or towerState == "Sealed" then
 		return towerState
+	elseif towerState == "Kindling" then
+		return if info.contested then "Blocked" else "Kindling"
 	elseif info.index == target then
 		return "Target"
 	elseif info.everLit then
@@ -848,16 +1086,28 @@ local function towerKind(info: any, target: number): string
 	return "Dark"
 end
 
-local function paintPip(pip: any, info: any, reduced: boolean)
+-- The road's look: lit warm once power runs along it, a quiet line until then.
+local function paintRoad(road: Frame, lit: boolean)
+	put(road, "BackgroundColor3", if lit then COLOR.AccentBright else COLOR.Border)
+	put(road, "BackgroundTransparency", if lit then 0 else 0.4)
+end
+
+--[[ One pip, every frame it is drawn. `ink` is the number's colour where the
+     fill is not under it; under the fill the number is always Background,
+     8:1 on Accent and 10.9:1 on AccentBright, so no number ever sits on a
+     fill in a colour that fails it. The road in lights once this tower and
+     the one before it are both lit (`roadLit`). ]]
+local function paintPip(pip: any, info: any, reduced: boolean, roadLit: boolean)
 	local kind = towerKind(info, view.target)
 	local edge, edgeAlpha, edgeWidth = COLOR.Border, 0.5, 1
 	local fillColor, fillHeight = COLOR.Accent, 0
-	local locked, out = false, false
-	if kind == "Locked" then
-		locked = true
-	elseif kind == "Target" then
-		-- "Come here": the outline breathes.
-		edge, edgeWidth = COLOR.AccentBright, 1.5
+	local ink = COLOR.TextDim
+	local sealed, out = false, false
+	if kind == "Target" or kind == "Sealed" then
+		-- "Come here": the outline breathes. Sealed, in the white of the Locator beam over it, with a bar across its foot.
+		sealed = kind == "Sealed"
+		edge = if sealed then COLOR.TextPrimary else COLOR.AccentBright
+		ink, edgeWidth = edge, 1.5
 		edgeAlpha = if reduced
 			then 0
 			else 0.55 * (0.5 + 0.5 * math.cos(state.clock * math.pi * 2 / CARD.TargetPeriod))
@@ -865,6 +1115,14 @@ local function paintPip(pip: any, info: any, reduced: boolean)
 		-- A relight (a tower that has been lit before) keeps the red edge of a tower that is out.
 		edge, edgeAlpha = if info.everLit then COLOR.Danger else COLOR.Accent, 0
 		fillColor, fillHeight = COLOR.Accent, math.max(info.progress, 0.08)
+		ink = COLOR.TextPrimary
+	elseif kind == "Blocked" then
+		-- The fill stalls where the horde stopped it; the red outline pulses, steady under Reduce Motion.
+		edge, edgeWidth, ink = COLOR.Danger, 1.5, COLOR.Danger
+		edgeAlpha = if reduced
+			then 0
+			else 0.6 * (0.5 - 0.5 * math.cos(state.clock * math.pi * 2 * CARD.BlockedPulse))
+		fillHeight = math.max(info.progress, 0.08)
 	elseif kind == "Lit" then
 		edge, edgeAlpha = COLOR.AccentBright, 0
 		fillColor, fillHeight = COLOR.AccentBright, 1
@@ -876,25 +1134,31 @@ local function paintPip(pip: any, info: any, reduced: boolean)
 		out = true
 		edge, edgeAlpha = COLOR.Danger, 0.45
 	elseif kind == "Out" then
-		edge, edgeAlpha = COLOR.Danger, 0
-	else
-		edge, edgeAlpha = COLOR.TextSecondary, 0.2
+		edge, edgeAlpha, ink = COLOR.Danger, 0, COLOR.Danger
+	elseif kind == "Dark" then
+		edge, edgeAlpha, ink = COLOR.TextSecondary, 0.2, COLOR.TextSecondary
 	end
 	put(pip.outline, "Color", edge)
 	put(pip.outline, "Transparency", edgeAlpha)
 	put(pip.outline, "Thickness", edgeWidth)
+	put(pip.number, "TextColor3", ink)
 	put(pip.fill, "Visible", fillHeight > 0)
 	if fillHeight > 0 then
 		put(pip.fill, "Size", UDim2.fromScale(1, fillHeight))
 		put(pip.fill, "BackgroundColor3", fillColor)
 	end
-	put(pip.lock, "Visible", locked)
+	put(pip.seal, "Visible", sealed)
 	put(pip.cross, "Visible", out)
+	if pip.road then
+		paintRoad(pip.road, roadLit)
+	end
 end
 
 --[[ The mast's pip: hollow until every tower has been lit, then the red
      lights' own standby breath, then their aviation pulse once powered, on
-     the same clock as the lights themselves. ]]
+     the same clock as the lights themselves. The road into it lights once
+     power is on its way to the mast (every tower lit), and is not drawn
+     with no tower to come from (F9). ]]
 local function paintMast(now: number, reduced: boolean)
 	local phase = view.phase
 	local fillAlpha, edge, edgeAlpha = 1, COLOR.Border, 0.5
@@ -910,17 +1174,59 @@ local function paintMast(now: number, reduced: boolean)
 	put(ui.mast, "BackgroundTransparency", fillAlpha)
 	put(ui.mastEdge, "Color", edge)
 	put(ui.mastEdge, "Transparency", edgeAlpha)
+	put(ui.mastRoad, "Visible", view.total > 0)
+	paintRoad(ui.mastRoad, phase == "Unlocked" or phase == "Finale")
 end
 
--- The chopper's countdown, reformatted only when its whole second moves.
-local function chopperText(now: number): (string, Color3)
-	local left = math.max(view.roundEndsAt - now, 0)
-	local whole = math.ceil(left)
-	if whole ~= state.countWhole then
-		state.countWhole = whole
-		state.countText = string.format("%d:%02d", whole // 60, whole % 60)
+--[[ The finale's segments. The wave under way is read off the clock as the
+     step line reads it; the ones before it are done (AccentBright), the ones
+     after it empty slots (Background with a Border outline), and it fills in
+     Accent with its outline lit, both Danger in the last call
+     (Finale.LastCallAt). A segment strikes on as its wave starts
+     (Feel.StrikeFast: a slot 3 pixels tall and under 90 long, well inside
+     the small-light rule), from the empty slot's look to its own, with
+     UI.TubeStrike on each on-edge; under Reduce Motion the same change is a
+     Feel.ReducedFade fade with no tick (UiMotion.strikeAt and strikeTicks). ]]
+local function paintFinale(now: number, dt: number)
+	local order = finaleOrder(view.roundEndsAt - view.waveEndsAt)
+	if order ~= state.order then
+		local segment = ui.segments[order]
+		if state.order >= 0 and segment then
+			segment.t, segment.heard, segment.striking = 0, 0, true
+		end
+		state.order = order
 	end
-	return state.countText, if left <= FINALE.LastCallAt then COLOR.Danger else COLOR.TextPrimary
+	local lastCall = view.roundEndsAt - now <= FINALE.LastCallAt
+	local seconds = waveSeconds(order)
+	local share = if seconds > 0
+		then math.clamp(1 - math.max(view.waveEndsAt - now, 0) / seconds, 0, 1)
+		else 1
+	for index, segment in ui.segments do
+		local lit = 1
+		if segment.striking then
+			segment.t += dt
+			local done
+			lit, done = UiMotion.strikeAt(segment.t, FEEL.StrikeFast)
+			segment.heard = UiMotion.strikeTicks(segment.t, FEEL.StrikeFast, CUE.TubeStrike, segment.heard)
+			segment.striking = not done
+		end
+		local fill, fillColor, edge, edgeAlpha = 0, COLOR.Accent, COLOR.Border, 0
+		if index < order then
+			fill, fillColor, edgeAlpha = 1, COLOR.AccentBright, 1
+		elseif index == order then
+			fill = share
+			fillColor = if lastCall then COLOR.Danger else COLOR.Accent
+			edge = if lit >= 1 then fillColor else COLOR.Border:Lerp(fillColor, lit)
+		end
+		put(segment.edge, "Color", edge)
+		put(segment.edge, "Transparency", edgeAlpha)
+		put(segment.fill, "Visible", fill > 0)
+		if fill > 0 then
+			put(segment.fill, "Size", UDim2.fromScale(fill, 1))
+			put(segment.fill, "BackgroundColor3", fillColor)
+			put(segment.fill, "BackgroundTransparency", 1 - lit)
+		end
+	end
 end
 
 local function pushStamp(text: string, color: Color3, cue: any?)
@@ -960,54 +1266,55 @@ local function stepStamp(dt: number)
 	ui.punch:step(dt)
 end
 
-local function paintRows(now: number)
+local function paintRows(now: number, dt: number)
 	local phase = view.phase
 	local compact = state.compact
 
-	-- Row A. On a phone the title shows only beside the chopper's time, or with no towers to count (F9).
+	--[[ Row A. On a phone the title shows only in the finale, or with no towers
+	     to count (F9). No clock in the finale, on either: the wave box's is
+	     the one. ]]
 	local title = view.title
 	put(ui.title, "Visible", title ~= nil and (not compact or phase == "Finale" or view.total <= 0))
 	if title then
 		put(ui.title, "Text", title)
 	end
-	local count, countColor = view.count, COLOR.TextSecondary
-	if phase == "Finale" then
-		count, countColor = chopperText(now)
-	elseif phase == "Unlocked" and not compact then
-		count = nil
-	end
+	local count = if phase == "Unlocked" and not compact then nil else view.count
 	put(ui.count, "Visible", count ~= nil)
 	if count then
 		put(ui.count, "Text", count)
-		put(ui.count, "TextColor3", countColor)
 	end
 
-	-- Row B: the target's progress once it has started, or the finale's.
+	-- Row B: the target's progress once it has started (not on a phone), or the finale's segments.
 	local fill: number? = nil
-	if not compact then
-		if phase == "Finale" then
-			fill = math.clamp(1 - math.max(view.roundEndsAt - now, 0) / FINALE_SECONDS, 0, 1)
-		elseif phase == "Prep" or phase == "Towers" then
-			local target = view.towers[view.target]
-			if target and target.progress > 0 then
-				fill = target.progress
-			end
+	if not compact and (phase == "Prep" or phase == "Towers") then
+		local target = view.towers[view.target]
+		if target and target.progress > 0 then
+			fill = target.progress
 		end
 	end
 	put(ui.bar, "Visible", fill ~= nil)
 	if fill then
 		put(ui.fill, "Size", UDim2.fromScale(fill, 1))
-		put(ui.fill, "BackgroundColor3", if phase == "Finale" then COLOR.Danger else COLOR.Accent)
+	end
+	put(ui.finale, "Visible", phase == "Finale")
+	if phase == "Finale" then
+		paintFinale(now, dt)
+	else
+		state.order = 0
 	end
 
-	-- Row C: a stamp over everything, else the readout in a ring, else the hint.
+	--[[ Row C: a stamp over everything, else the readout in a ring, else the
+	     step line. On a phone it takes the one row from the route, and only
+	     for a stamp, the readout or an urgent step. ]]
 	local stamped = state.stamp ~= nil
 	local inRing = state.ring ~= nil
 	local text, color, font = "", COLOR.TextSecondary, FONT.Body
+	local takesRow = inRing
 	if inRing then
 		text, color, font = state.readout, state.readoutColor, FONT.Heading
-	elseif not compact then
-		text, color = view.hint, view.hintColor
+	elseif not compact or view.urgent then
+		text, color, font = view.hint, view.hintColor, view.hintFont
+		takesRow = view.urgent
 	end
 	local showLine = not stamped and text ~= ""
 	put(ui.hint, "Visible", showLine)
@@ -1016,7 +1323,7 @@ local function paintRows(now: number)
 		put(ui.hint, "TextColor3", color)
 		put(ui.hint, "Font", font)
 	end
-	put(ui.row, "Visible", not compact or not (stamped or inRing))
+	put(ui.row, "Visible", not compact or not (stamped or (showLine and takesRow)))
 end
 
 --[[ Off the countdown. WaveController's centre countdown, the prep's and
@@ -1133,23 +1440,23 @@ local function stepCard(dt: number)
 	end
 
 	local reduced = UiMotion.isReduced()
+	local litBefore = false
 	for order = 1, MAX_PIPS do
 		local pip = ui.pips[order]
 		local drawn = order <= view.total
 		put(pip.frame, "Visible", drawn)
 		if drawn then
 			-- A tower the total counts that has not replicated yet is drawn locked.
-			paintPip(
-				pip,
-				view.towers[order] or { index = order, state = "Locked", progress = 0, threat = 0 },
-				reduced
-			)
+			local info = view.towers[order] or { index = order, state = "Locked", progress = 0, threat = 0 }
+			local lit = info.state == "Lit"
+			paintPip(pip, info, reduced, litBefore and lit)
+			litBefore = lit
 		end
 	end
 	local now = Workspace:GetServerTimeNow()
 	paintMast(now, reduced)
 	stepStamp(dt)
-	paintRows(now)
+	paintRows(now, dt)
 	stepCover(dt)
 end
 
@@ -1368,8 +1675,12 @@ local function stepStrobes(now: number)
 			elseif towerState == "Kindling" then
 				local on = reduced or (now * STROBE.Fast) % 1 < 0.5
 				color, transparency = STROBE.Amber, if on then 0 else nil
-			elseif towerState == "Dark" and tower and tower:GetAttribute(TA.Index) == target then
-				-- "Come here": the target breathes, slowly.
+			elseif
+				(towerState == "Dark" or towerState == "Sealed")
+				and tower
+				and tower:GetAttribute(TA.Index) == target
+			then
+				-- "Come here": the target breathes, slowly, its puzzle first or not.
 				local breath = 0.5 + 0.5 * math.sin(now * math.pi * 2 / STROBE.Breath)
 				color = STROBE.Amber
 				transparency = if reduced
@@ -1687,7 +1998,9 @@ end
 --[[ A moment of the round (Remotes.CampaignBeat). The state it changed is in
      the attributes, so this only stamps it on the card, and starts the power
      line, which is a moment too. TowerUnlocked, TowerKindled and TowerThreat
-     earn no stamp: the pips already say them. ]]
+     earn no stamp: the pips already say them. TowerReady is a tower's puzzle
+     solved, its ring taking workers from now on. FuseDropped goes up with no
+     cue: most drops are a carrier going down, which has one of its own. ]]
 local function onBeat(payload: any)
 	if typeof(payload) ~= "table" then
 		return
@@ -1699,6 +2012,10 @@ local function onBeat(payload: any)
 		pushStamp(string.format(COPY.StampLit, index), COLOR.AccentBright, CUE.Stamp)
 	elseif kind == "TowerBlown" and index > 0 then
 		pushStamp(string.format(COPY.StampLost, index), COLOR.Danger, CUE.TeammateDown)
+	elseif kind == "TowerReady" and index > 0 then
+		pushStamp(string.format(COPY.StampReady, index), COLOR.AccentBright, CUE.Stamp)
+	elseif kind == "FuseDropped" then
+		pushStamp(COPY.StampFuseDropped, COLOR.Warning, nil)
 	elseif kind == "FinaleUnlocked" then
 		startPowerLine(if typeof(payload.position) == "Vector3" then payload.position else nil)
 		pushStamp(if isSignal() then COPY.HudSignal else COPY.StampPower, COLOR.AccentBright, nil)

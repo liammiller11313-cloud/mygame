@@ -7,6 +7,14 @@
 	out. Sharing a panel means they share the suppression, the cursor and the
 	touch sizing, and there is exactly one way in and one way out of both.
 
+	── TWO ROUTES ──────────────────────────────────────────────────────────────
+	The keypad serves the vault and Campaign's light towers. The vault's route
+	is the one it always had: openKeypad, SubmitVaultCode, VaultCodeResult and
+	the VaultSolved watcher, none of which ever touch a tower's pad. A tower's
+	comes through openPad from TowerPuzzleController, with a spec saying what
+	the pad reads and where a code goes, and its answers come back through
+	padResult. Both pads take the keyboard's digits, Enter and Backspace.
+
 	── IT KNOWS NOTHING ────────────────────────────────────────────────────────
 	This file cannot tell you whether a code is right. It has never seen the
 	answer, the generated values or the order — none of those exist outside
@@ -249,6 +257,39 @@ local KEYS = {
 	{ "CLR", "0", "ENTER" },
 }
 
+--[[ The keyboard on the pad: both rows of digits, Enter, and Backspace (BACK,
+     which takes the last digit off; the pad itself has only CLR). ]]
+local TYPED: { [Enum.KeyCode]: string } = {
+	[Enum.KeyCode.Zero] = "0",
+	[Enum.KeyCode.One] = "1",
+	[Enum.KeyCode.Two] = "2",
+	[Enum.KeyCode.Three] = "3",
+	[Enum.KeyCode.Four] = "4",
+	[Enum.KeyCode.Five] = "5",
+	[Enum.KeyCode.Six] = "6",
+	[Enum.KeyCode.Seven] = "7",
+	[Enum.KeyCode.Eight] = "8",
+	[Enum.KeyCode.Nine] = "9",
+	[Enum.KeyCode.KeypadZero] = "0",
+	[Enum.KeyCode.KeypadOne] = "1",
+	[Enum.KeyCode.KeypadTwo] = "2",
+	[Enum.KeyCode.KeypadThree] = "3",
+	[Enum.KeyCode.KeypadFour] = "4",
+	[Enum.KeyCode.KeypadFive] = "5",
+	[Enum.KeyCode.KeypadSix] = "6",
+	[Enum.KeyCode.KeypadSeven] = "7",
+	[Enum.KeyCode.KeypadEight] = "8",
+	[Enum.KeyCode.KeypadNine] = "9",
+	[Enum.KeyCode.Return] = "ENTER",
+	[Enum.KeyCode.KeypadEnter] = "ENTER",
+	[Enum.KeyCode.Backspace] = "BACK",
+}
+
+--[[ How long a pad sits on its success before it closes itself: long enough
+     to read ACCESS GRANTED or PANEL UNLOCKED, short enough not to stand
+     between a player and the next thing. ]]
+local GRANT_DWELL = 1.1
+
 local VaultController = {}
 
 local trove = Trove.new()
@@ -286,6 +327,12 @@ local restore = {}
 local state = {
 	open = false,
 	mode = "",
+	--[[ Whose keypad is up: "vault" (openKeypad) or "tower" (openPad); the
+	     spec it was opened with (digits, heading, status, done, denied, blur,
+	     submit) and the instance it was opened on. Cleared on close. ]]
+	route = "",
+	spec = nil :: any,
+	target = nil :: Instance?,
 	-- This client sent a code and is waiting on the answer; see VaultSolved.
 	submitted = false,
 	-- ACCESS GRANTED is already up; the second of the two signals is a no-op.
@@ -297,8 +344,10 @@ local state = {
 	digits = 4,
 	--[[ Absolute server-time stamp the keypad will take another answer at, from
 	     the server. Never a countdown: the client subtracts its own clock, so it
-	     cannot drift and cannot arrive stale. ]]
+	     cannot drift and cannot arrive stale. `retryFor` is the keypad it came
+	     from: one machine's wait is not another's. ]]
 	retryAt = 0,
+	retryFor = nil :: Instance?,
 	suppressed = false,
 	--[[ Absolute clock the counter stops being bright at, or 0. It sits faded
 	     the rest of the time: a permanent panel at the top of the screen for a
@@ -412,15 +461,29 @@ local function waitingFor(): number
 end
 
 local function press(key: string)
-	if state.mode ~= "keypad" then
+	--[[ Nor once it says the lock is open: it is closing itself, and an ENTER
+	     here (a second tap, a key held down) would send the code again and
+	     paint CHECKING over the success. ]]
+	if state.mode ~= "keypad" or state.granted then
 		return
 	end
+	local spec = state.spec or {}
 
 	if key == "CLR" then
 		state.input = ""
 		refreshReadout()
-		setStatus("ENTER SECURITY CODE", COLOR.TextSecondary)
+		setStatus(tostring(spec.status or ""), COLOR.TextSecondary)
 		UiSound.play(AudioConfig.UI.MenuBack)
+		return
+	end
+
+	-- Backspace, from the keyboard: the last digit off.
+	if key == "BACK" then
+		if state.input ~= "" then
+			state.input = string.sub(state.input, 1, -2)
+			refreshReadout()
+			UiSound.play(AudioConfig.UI.MenuHover)
+		end
 		return
 	end
 
@@ -436,12 +499,17 @@ local function press(key: string)
 			UiSound.play(AudioConfig.UI.MenuBack)
 			return
 		end
-		--[[ Sent and then forgotten. The panel does not decide anything about
-		     what it just sent, and does not clear the readout until an answer
-		     comes back — a code that vanished the instant you pressed ENTER is a
-		     code you cannot check you typed correctly. ]]
+		--[[ Sent and then forgotten, wherever the spec sends it (the vault's
+		     SubmitVaultCode, or a tower's TowerPuzzleAct). The panel does not
+		     decide anything about what it just sent, and does not clear the
+		     readout until an answer comes back — a code that vanished the
+		     instant you pressed ENTER is a code you cannot check you typed
+		     correctly. ]]
+		if typeof(spec.submit) ~= "function" then
+			return
+		end
 		state.submitted = true
-		Remotes.Event.SubmitVaultCode:FireServer({ code = state.input })
+		spec.submit(state.input)
 		setStatus("CHECKING\226\128\166", COLOR.TextDim)
 		UiSound.play(AudioConfig.UI.MenuConfirm)
 		return
@@ -872,8 +940,10 @@ end
      whichever screen it is: size it, suppress the world, take the cursor, put a
      gamepad's focus somewhere it can act. Never while the escape cutscene
      plays (see cutsceneRunning); what a caller wrote into the page first is
-     rewritten by the next open. ]]
-local function show(mode: string, width: number, height: number, heading: string)
+     rewritten by the next open. `blur` false keeps the world sharp behind it:
+     a light tower's note and pad are opened with a horde around the reader,
+     and the round has not stopped for them. ]]
+local function show(mode: string, width: number, height: number, heading: string, blur: boolean)
 	if cutsceneRunning() then
 		return
 	end
@@ -893,7 +963,7 @@ local function show(mode: string, width: number, height: number, heading: string
 	     Suppressing unconditionally means the close below hands the round back
 	     even when the main menu is still up over it. ]]
 	setSuppressed(not menuIsOpen())
-	setBlur(true)
+	setBlur(blur)
 	FreeCursor.take(restore)
 	--[[ A pad lands on a key rather than nowhere. Without this the keypad was
 	     answerable only with a mouse, which on a console is the same as not being
@@ -903,26 +973,145 @@ local function show(mode: string, width: number, height: number, heading: string
 end
 
 --[[
+	The keypad, on either route, from a spec: digits, heading, status (the line
+	it reads while it waits, and after CLR), done and denied (what it says to
+	an answer that brings no words of its own), blur (false keeps the world
+	sharp) and submit(code), which sends what was typed. Refused while a page
+	is open or the escape plays, before anything here is touched. A wait the
+	server set on another keypad is not carried over to this one.
+]]
+local function openPadOn(route: string, target: Instance?, spec: any)
+	if state.open or cutsceneRunning() or typeof(spec) ~= "table" then
+		return
+	end
+	if target ~= state.retryFor then
+		state.retryAt = 0
+	end
+	state.route = route
+	state.spec = spec
+	state.target = target
+	state.digits = math.clamp(math.floor(tonumber(spec.digits) or 4), 1, 8)
+	state.input = ""
+	refreshReadout()
+	setStatus(tostring(spec.status or ""), COLOR.TextSecondary)
+
+	local height = if isTouch() then PANEL_HEIGHT + PANEL.RowHeightTouch else PANEL_HEIGHT
+	show("keypad", PANEL_WIDTH, height, tostring(spec.heading or ""), spec.blur ~= false)
+end
+
+--[[ The pad's success: the words, the confirm, and the pad closing itself
+     GRANT_DWELL later, if it is still the same pad (one opened inside the
+     dwell is not shut by the old timer). ]]
+local function grant(text: string)
+	state.submitted = false
+	state.granted = true
+	setStatus(text, COLOR.HealthGood)
+	UiSound.play(AudioConfig.UI.MenuConfirm)
+	local route, target = state.route, state.target
+	task.delay(GRANT_DWELL, function()
+		if state.open and state.mode == "keypad" and state.route == route and state.target == target then
+			VaultController:close()
+		end
+	end)
+end
+
+--[[ The server's answer to a code, on either route: the VaultCodeResult
+     handler's for the vault, padResult's for a tower. A refusal keeps the
+     panel open with the code still in the readout so the player can see what
+     they typed; success closes it, because there is nothing left to type.
+     Once the pad says it is open, nothing paints over that: the next answer
+     to arrive (a second code, or the reply to a code the door had already
+     opened for) is the same news or stale. A tower's success says what the
+     server said (PANEL UNLOCKED, ALREADY DONE); the vault's is its own. ]]
+local function answer(payload: any)
+	local spec = state.spec or {}
+	state.retryAt = tonumber(payload.retryAt) or 0
+	state.retryFor = state.target
+	state.submitted = false
+	if state.granted then
+		return
+	end
+	if payload.ok == true then
+		local said = payload.reason
+		grant(
+			if state.route == "tower"
+					and typeof(said) == "string"
+					and said ~= ""
+				then said
+				else tostring(spec.done or "")
+		)
+		return
+	end
+	setStatus(tostring(payload.reason or spec.denied or ""), COLOR.Danger)
+	state.input = ""
+	refreshReadout()
+	UiSound.play(AudioConfig.UI.MenuBack)
+end
+
+-- Where the vault's keypad sends a code: PuzzleService, the only thing that decides.
+local function submitVaultCode(code: string)
+	Remotes.Event.SubmitVaultCode:FireServer({ code = code })
+end
+
+--[[
 	The keypad, from a player pressing the interact key on the vault door.
 
 	Opening it is not an achievement and is not checked: the door is the thing
 	that is locked, and it stays locked until PuzzleService says otherwise.
 ]]
 function VaultController:openKeypad(keypad: Instance?)
-	if state.open then
-		return
-	end
 	if Attributes.get(Workspace, GA.VaultSolved, false) == true then
 		return
 	end
-	local digits = tonumber(keypad and keypad:GetAttribute(PUZZLE.Digits)) or 4
-	state.digits = math.clamp(math.floor(digits), 1, 8)
-	state.input = ""
-	refreshReadout()
-	setStatus("ENTER SECURITY CODE", COLOR.TextSecondary)
+	openPadOn("vault", keypad, {
+		digits = tonumber(keypad and keypad:GetAttribute(PUZZLE.Digits)) or 4,
+		heading = "SECURITY VAULT",
+		status = "ENTER SECURITY CODE",
+		done = "ACCESS GRANTED",
+		denied = "ACCESS DENIED",
+		submit = submitVaultCode,
+	})
+end
 
-	local height = if isTouch() then PANEL_HEIGHT + PANEL.RowHeightTouch else PANEL_HEIGHT
-	show("keypad", PANEL_WIDTH, height, "SECURITY VAULT")
+--[[ The keypad on the tower route: Campaign's light tower junction box, from
+     TowerPuzzleController, with the spec openPadOn describes. Its answers
+     come back through padResult; the vault's remotes never see it. ]]
+function VaultController:openPad(target: Instance?, spec: any)
+	openPadOn("tower", target, spec)
+end
+
+-- Whether the tower route's keypad is up for `target`.
+function VaultController:isOpenFor(target: Instance?): boolean
+	return state.open
+		and state.mode == "keypad"
+		and state.route == "tower"
+		and target ~= nil
+		and state.target == target
+end
+
+--[[ A tower's answer to a code (TowerPuzzleResult, act "code"), handed on by
+     TowerPuzzleController: acted on only by the pad open for that box. ]]
+function VaultController:padResult(target: Instance?, payload: any)
+	if typeof(payload) ~= "table" or not self:isOpenFor(target) then
+		return
+	end
+	answer(payload)
+end
+
+--[[ Closes the tower pad open for `target`, if it is. `solved`: somebody
+     solved that box's puzzle. The box's tag can come down ahead of the reply,
+     so a pad whose own code is still unanswered takes it as its success and
+     says so before it closes, as the vault's VaultSolved watcher does. A pad
+     already saying it closes on its own. ]]
+function VaultController:closeFor(target: Instance?, solved: boolean?)
+	if not self:isOpenFor(target) or state.granted then
+		return
+	end
+	if solved and state.submitted then
+		grant(tostring(state.spec.done or ""))
+		return
+	end
+	self:close()
 end
 
 --[[
@@ -932,8 +1121,11 @@ end
 	painted the surface. Reading it from the SurfaceGui's TextLabel instead would
 	mean digging through a designer's instance tree by name, which breaks the
 	first time somebody renames a part.
+
+	`opts.blur` false keeps the world sharp behind the page (a light tower's
+	note, read with the horde about).
 ]]
-function VaultController:openDocument(clue: Instance?)
+function VaultController:openDocument(clue: Instance?, opts: any?)
 	if state.open or not clue then
 		return
 	end
@@ -944,7 +1136,13 @@ function VaultController:openDocument(clue: Instance?)
 	docText.Text = text
 	docText.Font = fontFrom(clue:GetAttribute(PUZZLE.ClueFont))
 	setPage(nil)
-	show("document", DOC_WIDTH, DOC_HEIGHT, tostring(clue:GetAttribute(PUZZLE.CluePrompt) or "DOCUMENT"))
+	show(
+		"document",
+		DOC_WIDTH,
+		DOC_HEIGHT,
+		tostring(clue:GetAttribute(PUZZLE.CluePrompt) or "DOCUMENT"),
+		not (typeof(opts) == "table" and opts.blur == false)
+	)
 end
 
 --[[
@@ -977,6 +1175,9 @@ function VaultController:close()
 	end
 	state.open = false
 	state.mode = ""
+	state.route = ""
+	state.spec = nil
+	state.target = nil
 	state.submitted = false
 	state.granted = false
 	gui.Enabled = false
@@ -1039,33 +1240,18 @@ function VaultController:start()
 	end)
 
 	--[[ The server's answer, and the only thing that decides what this screen
-	     says after ENTER. A refusal keeps the panel open with the code still in
-	     the readout so the player can see what they typed; success closes it,
-	     because the door is open and there is nothing left to type. ]]
+	     says after ENTER (see answer). The vault's keypad only: a tower's pad
+	     hears its own answers through padResult. ]]
 	trove:connect(Remotes.Event.VaultCodeResult.OnClientEvent, function(payload: any)
-		if typeof(payload) ~= "table" or not state.open or state.mode ~= "keypad" then
+		if
+			typeof(payload) ~= "table"
+			or not state.open
+			or state.mode ~= "keypad"
+			or state.route ~= "vault"
+		then
 			return
 		end
-		state.retryAt = tonumber(payload.retryAt) or 0
-		state.submitted = false
-		if payload.ok == true then
-			if state.granted then
-				return
-			end
-			state.granted = true
-			setStatus("ACCESS GRANTED", COLOR.HealthGood)
-			UiSound.play(AudioConfig.UI.MenuConfirm)
-			task.delay(1.1, function()
-				if state.open and state.mode == "keypad" then
-					VaultController:close()
-				end
-			end)
-			return
-		end
-		setStatus(tostring(payload.reason or "ACCESS DENIED"), COLOR.Danger)
-		state.input = ""
-		refreshReadout()
-		UiSound.play(AudioConfig.UI.MenuBack)
+		answer(payload)
 	end)
 
 	--[[
@@ -1124,7 +1310,7 @@ function VaultController:start()
 			     config decides it and this screen only renders. ]]
 			docText.Font = fontFrom(payload.font)
 			setPage(payload.ink)
-			show("document", DOC_WIDTH, DOC_HEIGHT, tostring(payload.headline or "DOCUMENT"))
+			show("document", DOC_WIDTH, DOC_HEIGHT, tostring(payload.headline or "DOCUMENT"), true)
 		end
 		if payload.repeated ~= true then
 			UiSound.play(AudioConfig.UI.MenuConfirm)
@@ -1319,8 +1505,15 @@ function VaultController:start()
 	     for a door that is already open — and the closing IS the notification,
 	     because a player staring at a number pad is a player who was working on
 	     exactly this. ]]
+	--[[ The vault's keypad only: a light tower's pad is another lock, and the
+	     vault opening says nothing about it. ]]
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.VaultSolved), function()
-		if Workspace:GetAttribute(GA.VaultSolved) == true and state.open and state.mode == "keypad" then
+		if
+			Workspace:GetAttribute(GA.VaultSolved) == true
+			and state.open
+			and state.mode == "keypad"
+			and state.route == "vault"
+		then
 			--[[ Unless THIS client's code is the one that did it. The attribute
 			     replicates ahead of the reply, so closing here meant the solver
 			     never saw ACCESS GRANTED: the reply found the panel shut. ]]
@@ -1328,18 +1521,24 @@ function VaultController:start()
 				return
 			end
 			if state.submitted then
-				state.submitted = false
-				state.granted = true
-				setStatus("ACCESS GRANTED", COLOR.HealthGood)
-				UiSound.play(AudioConfig.UI.MenuConfirm)
-				task.delay(1.1, function()
-					if state.open and state.mode == "keypad" then
-						VaultController:close()
-					end
-				end)
+				grant(tostring(state.spec.done or ""))
 			else
 				VaultController:close()
 			end
+		end
+	end)
+
+	--[[ The keyboard types into the keypad, on either route (TYPED). Never
+	     input the game already took, so a code typed into the chat stays in
+	     the chat; and the weapon slots on the same keys stay quiet, since
+	     InputController is switched off while a page is open (setSuppressed). ]]
+	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
+		if processed or not state.open or state.mode ~= "keypad" then
+			return
+		end
+		local key = TYPED[input.KeyCode]
+		if key then
+			press(key)
 		end
 	end)
 

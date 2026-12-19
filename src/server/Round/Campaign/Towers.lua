@@ -9,6 +9,10 @@
 	── THE STATES ──────────────────────────────────────────────────────────────
 	  Locked    built and standing down the route from prep, dark, no ring. It
 	            can never be captured.
+	  Sealed    unlocked with a puzzle still to solve (Campaign/TowerPuzzles):
+	            a blue-grey ring that takes no workers, and the thin white beam
+	            while it is the target. `step` never sees it; solved, it goes
+	            Dark (`solve`) and is never Sealed again, relit or not.
 	  Dark      unlocked: a white ring on the ground. A survivor on their feet
 	            inside it is a worker, and the first worker starts it filling.
 	  Kindling  filling. Progress never decays: a tower left at half is half
@@ -108,6 +112,7 @@ local RING_WIDTH = 0.6
 local RING_HEIGHT = 0.12
 local RING_LIFT = 0.15
 local RING_COLOR = table.freeze({
+	Sealed = Color3.fromRGB(122, 146, 186),
 	Dark = Color3.fromRGB(240, 240, 236),
 	Kindling = Color3.fromRGB(255, 170, 60),
 	Lit = LightTowerModel.LightColor,
@@ -740,7 +745,7 @@ function Towers.apply(tower: Tower)
 
 	local beamLook = if state == "Lit"
 		then "Lit"
-		elseif tower.isTarget and (state == "Dark" or state == "Kindling") then "Locator"
+		elseif tower.isTarget and (state == "Sealed" or state == "Dark" or state == "Kindling") then "Locator"
 		else "Off"
 	if beamLook ~= tower.beamLook then
 		tower.beamLook = beamLook
@@ -790,6 +795,28 @@ end
 -- Locked to Dark: the ring appears. Nothing else; the orchestrator decides when.
 function Towers.unlock(tower: Tower)
 	if tower.state == "Locked" then
+		tower.state = "Dark"
+		tower.progress = 0
+		tower.kindled = false
+	end
+end
+
+--[[ Locked to Sealed: the ring appears blue-grey, with the tower's puzzle
+     still to solve (Campaign/TowerPuzzles). It takes no workers, and `step`
+     never sees it: the orchestrator steps its puzzle instead. ]]
+function Towers.seal(tower: Tower)
+	if tower.state == "Locked" then
+		tower.state = "Sealed"
+		tower.progress = 0
+		tower.kindled = false
+	end
+end
+
+--[[ Sealed to Dark: the puzzle is solved, and the ring goes white to be lit
+     like any other. Never touches `relight` or `everLit`, and nothing goes
+     back to Sealed: a relight is Blown to Dark inside `step`. ]]
+function Towers.solve(tower: Tower)
+	if tower.state == "Sealed" then
 		tower.state = "Dark"
 		tower.progress = 0
 		tower.kindled = false

@@ -19,6 +19,8 @@
 	            unlocked tower is stepped with who is in its ring (Towers.step)
 	            and what it does is acted on here: the lures, the panics, the
 	            radio, the cache, the beats, the arrow, the objective's clause.
+	            A tower with a puzzle unlocks Sealed instead, and its puzzle is
+	            stepped (Campaign/TowerPuzzles) until it is solved and goes Dark.
 	  Unlocked  every tower has been lit at least once (or, with no tower on
 	            the map at all, the stage reached Finale.UnlockFallbackStage):
 	            Finale.unlock puts the mast on standby and makes its switch
@@ -79,6 +81,7 @@ local Cutscene = require(script.Parent.Campaign.Cutscene)
 local Finale = require(script.Parent.Campaign.Finale)
 local ModelKit = require(script.Parent.Campaign.ModelKit)
 local Sites = require(script.Parent.Campaign.Sites)
+local TowerPuzzles = require(script.Parent.Campaign.TowerPuzzles)
 local Towers = require(script.Parent.Campaign.Towers)
 local Types = require(script.Parent.Campaign.Types)
 
@@ -192,10 +195,12 @@ local function clearGame(name: string, neutral: any)
 	end
 end
 
---[[ A moment, to every client: TowerUnlocked, TowerKindled, TowerLit,
-     TowerThreat, TowerBlown, TowerRelit, FinaleUnlocked, PowerOn (`name`, who
-     threw it) or ChopperClose, with `index`, `position` and `seconds` where
-     they mean something. Moments only: the state is in attributes. ]]
+--[[ A moment, to every client: TowerUnlocked, TowerReady (its puzzle solved),
+     FuseDropped (sent by Campaign/TowerPuzzles through the hook start() hands
+     it), TowerKindled, TowerLit, TowerThreat, TowerBlown, TowerRelit,
+     FinaleUnlocked, PowerOn (`name`, who threw it) or ChopperClose, with
+     `index`, `position` and `seconds` where they mean something. Moments
+     only: the state is in attributes. ]]
 local function beat(kind: string, payload: { [string]: any }?)
 	payload = payload or {}
 	payload.kind = kind
@@ -328,13 +333,19 @@ end
 
 --[[ Where the arrow points now: the next tower to light (tower 1 through
      prep, the target once it is unlocked, and the one about to unlock in
-     between), then the power prompt (RADIO MAST, or LIGHT TOWER n for a
-     signal tower) through the finale, and nothing in the cutscene. ]]
+     between; while its puzzle shows an amber circle, the circle, labelled
+     FUSE, CODE NOTE or SWITCH TAG), then the power prompt (RADIO MAST, or
+     LIGHT TOWER n for a signal tower) through the finale, and nothing in the
+     cutscene. ]]
 local function arrowTarget(ctx: Ctx): (string?, Vector3?, string?)
 	local state = ctx.state
 	if state == "Prep" or state == "Towers" then
 		for _, tower in ctx.towers do
 			if not tower.everLit then
+				local ok, key, position, label = pcall(TowerPuzzles.arrowFor, tower)
+				if ok and key then
+					return key, position, label
+				end
 				return "tower" .. tower.index,
 					tower.site.position + Vector3.yAxis * ARROW_LIFT,
 					string.format(COPY.ArrowTower, tower.index)
@@ -412,6 +423,11 @@ local function teardown()
 	local ctx = context
 	if not ctx or not ctx.active then
 		return
+	end
+	-- The puzzles' props, tags and pads first, while every tower they hang off is still there.
+	local puzzled, problem = pcall(TowerPuzzles.reset, ctx)
+	if not puzzled then
+		warnOnce("puzzlereset", "TowerPuzzles.reset threw: " .. tostring(problem))
 	end
 	local ok, err = pcall(Cutscene.reset, ctx)
 	if not ok then
@@ -519,21 +535,60 @@ local function refreshObjective()
 	roundCall("refreshObjective")
 end
 
---[[ A tower's ring comes on. `refresh` says the objective again with the new
-     clause; wave 1's unlock passes false, because it happens inside
+--[[ A tower's ring comes on: Sealed, blue-grey, when it has a puzzle to solve
+     first (its props go up now: TowerPuzzles.arm), else Dark. A puzzle that
+     cannot be armed is given up on and the tower unlocks Dark all the same,
+     so none is ever sealed for good. `refresh` says the objective again with
+     the new clause; wave 1's unlock passes false, because it happens inside
      RoundService's waveChanged, just before the round says the wave's own
      line (with this clause in it), and saying it twice plays the objective
      sound twice. ]]
 local function unlockTower(tower: Tower, refresh: boolean)
-	Towers.unlock(tower)
+	if TowerPuzzles.needs(tower) then
+		Towers.seal(tower)
+		local ok, armed, why = pcall(TowerPuzzles.arm, context, tower)
+		if not ok or armed ~= true then
+			pcall(TowerPuzzles.abandon, context, tower)
+			Towers.solve(tower)
+			warnOnce(
+				"puzzlearm" .. tower.index,
+				string.format(
+					"light tower %d unlocked without its puzzle, because TowerPuzzles.arm %s: %s",
+					tower.index,
+					if ok then "failed" else "threw",
+					tostring(if ok then why else armed)
+				)
+			)
+		end
+	else
+		Towers.unlock(tower)
+	end
 	updateTarget()
 	beat("TowerUnlocked", { index = tower.index, position = tower.site.position })
-	say(string.format(COPY.SayUnlock, tower.index))
+	-- From the state it ended in: a puzzle that failed to arm says the plain line.
+	say(
+		if tower.state == "Sealed"
+			then TowerPuzzles.sayFor(tower)
+			else string.format(COPY.SayUnlock, tower.index)
+	)
 	refreshArrow()
 	publish()
 	if refresh then
 		refreshObjective()
 	end
+end
+
+--[[ A Sealed tower's puzzle is done (TowerPuzzles.step said so, or gave up):
+     its ring turns white and it is lit like any other. The card stamps LIGHT
+     TOWER n READY, and RADIO says the line an unlock without a puzzle says. ]]
+local function onPuzzleSolved(tower: Tower)
+	Towers.solve(tower)
+	updateTarget()
+	beat("TowerReady", { index = tower.index, position = tower.site.position })
+	say(string.format(COPY.SayUnlock, tower.index))
+	refreshArrow()
+	publish()
+	refreshObjective()
 end
 
 -- Wave 1 has begun: the towers stage starts, and tower 1 with it.
@@ -660,7 +715,7 @@ end
 
 --[[ T5: who is a worker in which ring. On their feet (Healthy or Hurt) with
      a root inside the ring's cylinder; the downed, the hanging, the pinned,
-     the dead and the watching never count. ]]
+     the dead and the watching never count, and a Sealed ring takes nobody. ]]
 local function gatherWorkers(ctx: Ctx): { [any]: { Player } }
 	local found = {}
 	local survivors = Registry.find("SurvivorService")
@@ -674,7 +729,11 @@ local function gatherWorkers(ctx: Ctx): { [any]: { Player } }
 			local root = character and character:FindFirstChild("HumanoidRootPart")
 			if root and root:IsA("BasePart") then
 				for _, tower in ctx.towers do
-					if tower.state ~= "Locked" and inRing(tower, root.Position) then
+					if
+						tower.state ~= "Locked"
+						and tower.state ~= "Sealed"
+						and inRing(tower, root.Position)
+					then
 						found[tower] = found[tower] or {}
 						table.insert(found[tower], player)
 						break
@@ -728,7 +787,24 @@ local function stepTowers(ctx: Ctx, dt: number)
 	local none = {}
 	for _, tower in ctx.towers do
 		local state = tower.state
-		if state ~= "Locked" then
+		if state == "Sealed" then
+			-- Its puzzle, never Towers.step: a Sealed ring takes no workers and fills no bar.
+			local ok, event = pcall(TowerPuzzles.step, ctx, tower, dt, roster)
+			if not ok then
+				warnOnce(
+					"puzzlestep" .. tower.index,
+					string.format(
+						"TowerPuzzles.step threw, so light tower %d skips the rest of its puzzle: %s",
+						tower.index,
+						tostring(event)
+					)
+				)
+				pcall(TowerPuzzles.abandon, ctx, tower)
+				onPuzzleSolved(tower)
+			elseif event == "Solved" then
+				onPuzzleSolved(tower)
+			end
+		elseif state ~= "Locked" then
 			local inside = workers[tower] or none
 			local census = if state == "Blown"
 				then { workers = 0, hostiles = 0, commons = 0, bossKind = nil }
@@ -739,6 +815,8 @@ local function stepTowers(ctx: Ctx, dt: number)
 			end
 		end
 	end
+	-- A puzzle step moves the arrow (a fuse taken, a note read): key-compared, so a write only then.
+	refreshArrow()
 
 	-- T13: the dark spreads, or recedes, at the round's one budget seam.
 	local out = Towers.outCount(ctx.towers)
@@ -903,6 +981,15 @@ function CampaignService:onPrep()
 	if not armed then
 		warnOnce("finalearm", "Finale.arm threw: " .. tostring(err))
 	end
+	-- After the mast (the spots keep clear of it), before the restock (their pads are reserved first).
+	local puzzled, problem = pcall(TowerPuzzles.prepare, ctx)
+	if not puzzled then
+		warnOnce(
+			"puzzleprepare",
+			"TowerPuzzles.prepare threw, so no light tower has a puzzle this round: " .. tostring(problem)
+		)
+		pcall(TowerPuzzles.reset, ctx)
+	end
 	local prepared, why = pcall(Cutscene.prepare, ctx)
 	if not prepared then
 		warnOnce("cutsceneprepare", "Cutscene.prepare threw: " .. tostring(why))
@@ -922,8 +1009,8 @@ function CampaignService:onPrep()
 end
 
 --[[ The objective line's clause, lowercase, for RoundService to put in the
-     moment ("Gear up — light tower 1 is up the road", "Light tower 2 · wave
-     5"). Nil: the round's own fallback line. ]]
+     moment ("Gear up — light tower 1 is up the road", "Fire up light tower
+     2", "Fit a fuse in light tower 1"). Nil: the round's own fallback line. ]]
 function CampaignService:getClause(): string?
 	if not live() then
 		return nil
@@ -934,7 +1021,18 @@ function CampaignService:getClause(): string?
 	if state == "Prep" then
 		return if #ctx.towers > 0 then COPY.ClausePrep else nil
 	elseif state == "Towers" then
-		return if clauseTower > 0 then string.format(COPY.ClauseTower, clauseTower) else nil
+		if clauseTower <= 0 then
+			return nil
+		end
+		-- A Sealed tower names its job instead ("fit a fuse in light tower 1").
+		local tower = ctx.towers[clauseTower]
+		if tower and tower.state == "Sealed" then
+			local ok, clause = pcall(TowerPuzzles.clauseFor, tower)
+			if ok and typeof(clause) == "string" then
+				return clause
+			end
+		end
+		return string.format(COPY.ClauseTower, clauseTower)
 	elseif state == "Unlocked" then
 		if signal > 0 then
 			return string.format(COPY.ClauseSignal, signal)
@@ -1304,6 +1402,37 @@ function CampaignService:start()
 		if live() and (context :: Ctx).state == "Cutscene" then
 			pcall(Cutscene.noteBlack, context, player)
 		end
+	end)
+
+	--[[ The towers' puzzles. A press on a tagged prop, only in a live round
+	     (TowerPuzzles.onAct checks everything else, rate first); the fuse's
+	     carrier going down, pinned, dead or watching, or wiped by a respawn,
+	     drops it; and a leaver, always, so no throttle row outlives them.
+	     TowerPuzzles fires FuseDropped through this file's `beat`. ]]
+	TowerPuzzles.setHooks({ beat = beat })
+	Remotes.Event.TowerPuzzleAct.OnServerEvent:Connect(function(player: Player, payload: any)
+		if live() then
+			pcall(TowerPuzzles.onAct, context, player, payload)
+		end
+	end)
+	local survivors = Registry.find("SurvivorService")
+	if survivors and survivors.stateChanged then
+		survivors.stateChanged:connect(function(player: Player, newState: string)
+			if live() then
+				pcall(TowerPuzzles.onState, context, player, newState)
+			end
+		end)
+	end
+	local inventory = Registry.find("InventoryService")
+	if inventory and inventory.wiped then
+		inventory.wiped:connect(function(player: Player)
+			if live() then
+				pcall(TowerPuzzles.onLost, context, player)
+			end
+		end)
+	end
+	Players.PlayerRemoving:Connect(function(player: Player)
+		pcall(TowerPuzzles.onLeft, context, player)
 	end)
 
 	RunService.Heartbeat:Connect(function(dt)

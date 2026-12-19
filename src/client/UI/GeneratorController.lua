@@ -28,6 +28,16 @@
 	is which ones you pressed and in what order — because a drag is a mouse, and
 	a mouse is a third of this game's audience. The one timing puzzle is a single
 	button, which is the one interaction every scheme is equally good at.
+
+	── TWO ROUTES ──────────────────────────────────────────────────────────────
+	The generators' route is the one this always had: GeneratorPanel opens it,
+	SubmitGenerator sends, GeneratorResult and GeneratorPowered answer and close.
+	Campaign's light towers have the other: TowerPuzzleController opens a board
+	the server dealt for a tower's junction box with openFor, a spec says where
+	an answer goes, and panelResult hears back. Towers 4 and 5 draw one of the
+	five above; tower 3 draws a sixth, the switch bank, which only this side
+	knows (no generator is ever dealt it). Neither route's answers touch the
+	other's panel.
 ]]
 
 local GuiService = game:GetService("GuiService")
@@ -104,6 +114,10 @@ local GAUGE_HEIGHT = 54
 local NEEDLE_WIDTH = 4
 local STOP_HEIGHT = 62
 
+-- The switch bank's tiles: the colour band across each one's top, and the margin round things inside.
+local SWITCH_BAND = 16
+local SWITCH_INSET = 6
+
 local GeneratorController = {}
 
 local trove = Trove.new()
@@ -135,6 +149,10 @@ local state = {
 	order = 0,
 	kind = "",
 	challenge = nil :: any,
+	--[[ Whose panel is up: "generator" (open) or "tower" (openFor), and the
+	     tower's spec (title, instruction, done, submit). ]]
+	route = "",
+	spec = nil :: any,
 
 	--[[ What the player has pressed, in the currency the server checks: a list of
 	     small whole numbers. Every one of the five answers this shape. ]]
@@ -187,6 +205,32 @@ end
      body down actually removes it instead of leaving a closure over four
      destroyed instances hanging off the module. ]]
 local gaugeStep: ((number) -> ())? = nil
+
+--[[ The switch bank's press by number, for the keyboard's 1 to N; nil on every
+     other layout. An upvalue for the same reason as gaugeStep. ]]
+local switchKey: ((number) -> ())? = nil
+
+-- The keyboard's digits, both rows, as switch numbers.
+local SWITCH_KEYS: { [Enum.KeyCode]: number } = {
+	[Enum.KeyCode.One] = 1,
+	[Enum.KeyCode.Two] = 2,
+	[Enum.KeyCode.Three] = 3,
+	[Enum.KeyCode.Four] = 4,
+	[Enum.KeyCode.Five] = 5,
+	[Enum.KeyCode.Six] = 6,
+	[Enum.KeyCode.Seven] = 7,
+	[Enum.KeyCode.Eight] = 8,
+	[Enum.KeyCode.Nine] = 9,
+	[Enum.KeyCode.KeypadOne] = 1,
+	[Enum.KeyCode.KeypadTwo] = 2,
+	[Enum.KeyCode.KeypadThree] = 3,
+	[Enum.KeyCode.KeypadFour] = 4,
+	[Enum.KeyCode.KeypadFive] = 5,
+	[Enum.KeyCode.KeypadSix] = 6,
+	[Enum.KeyCode.KeypadSeven] = 7,
+	[Enum.KeyCode.KeypadEight] = 8,
+	[Enum.KeyCode.KeypadNine] = 9,
+}
 
 --[[
 	How tall the puzzle area is, in reference pixels.
@@ -429,6 +473,16 @@ local function submit()
 	state.pending = true
 	state.pendingAt = os.clock()
 	setStatus("CHECKING\226\128\166", COLOR.TextSecondary)
+	--[[ A tower's board goes where its spec says (TowerPuzzleAct), the same
+	     copy and the same wait for an answer: PENDING_TIMEOUT frees the board
+	     if none comes. ]]
+	if state.route == "tower" then
+		local spec = state.spec
+		if spec and typeof(spec.submit) == "function" then
+			spec.submit(table.clone(state.answer))
+		end
+		return
+	end
 	Remotes.Event.SubmitGenerator:FireServer({
 		generator = state.target,
 		--[[ A copy. The table goes onto a wire and then the player keeps pressing
@@ -978,6 +1032,130 @@ local function buildPhaseAlign()
 	refresh()
 end
 
+-- ── 6. a light tower's switch bank ──────────────────────────────────────────
+
+--[[ A switch's wire, by the colour's name as the server sends it (or its
+     palette index), else the grey placeholder GeneratorConfig.wire gives. ]]
+local function wireNamed(colour: any): any
+	if typeof(colour) == "number" then
+		return GeneratorConfig.wire(colour)
+	end
+	for _, wire in GeneratorConfig.Wires do
+		if wire.name == colour then
+			return wire
+		end
+	end
+	return GeneratorConfig.wire(nil)
+end
+
+--[[ Whether the player is on a keyboard (InputController's Desktop scheme),
+     the one scheme the switch bank draws its [n] key hints for. ]]
+local function onKeyboard(): boolean
+	local input = Registry.find("InputController")
+	if not input or typeof(input.getScheme) ~= "function" then
+		return false
+	end
+	local ok, scheme = pcall(input.getScheme, input)
+	return ok and scheme == (if input.Scheme then input.Scheme.Desktop else "Desktop")
+end
+
+--[[
+	Campaign's light tower 3: four switches in a row, thrown in the order on a
+	tag nearby (Campaign/TowerPuzzles, TowerOrder).
+
+	Never dealt to a generator: this layout is the tower's alone, keyed by the
+	literal "TowerSwitches", which is not a GeneratorConfig.Kind, so Pack can
+	never deal it. The bank's colours come in the payload, left to right; the
+	order never does. The answer is the switches' places in the order thrown,
+	the shape every layout here sends.
+
+	Each switch is a tall tile: a band in its wire's colour, its NAME large
+	(the colour is never the only channel), and under it the place it was
+	thrown in, as the breakers show theirs. A small [n] shows the key that
+	throws it, on a keyboard only, in the corner, quiet, so nobody takes it
+	for the order. Thrown once each; the bank sends itself at the full count,
+	and a wrong order snaps them all back (panelResult redraws the board).
+]]
+local function buildTowerSwitches()
+	local colours = state.challenge.colours or {}
+	local count = #colours
+	if count < 1 then
+		return
+	end
+	local keyboard = onKeyboard()
+	local width = 1 / count
+	local tiles: { TextButton } = {}
+	local marks: { TextLabel } = {}
+
+	local function refresh()
+		for index = 1, count do
+			local at = table.find(state.answer, index)
+			marks[index].Text = if at then tostring(at) else ""
+			tiles[index].BackgroundTransparency = if at then 0.35 else 0
+		end
+		setStatus(string.format("%d / %d THROWN", #state.answer, count), COLOR.TextSecondary)
+	end
+
+	local function throw(index: number)
+		if not accepting() or #state.answer >= count or index > count or table.find(state.answer, index) then
+			return
+		end
+		table.insert(state.answer, index)
+		UiSound.play(AudioConfig.Generator.Press)
+		refresh()
+		if #state.answer >= count then
+			submit()
+		end
+	end
+
+	for index = 1, count do
+		local wire = wireNamed(colours[index])
+		local button, label, stroke = tile(body, "Switch" .. index)
+		button.Position = UDim2.new(width * (index - 1), 3, 0, 0)
+		button.Size = UDim2.new(width, -6, 1, 0)
+		Widgets.outlineHover(bodyTrove, button, stroke)
+		tiles[index] = button
+		if index == 1 then
+			state.firstButton = button
+		end
+
+		local band = Widgets.frame(button, "Band", wire.color, 0)
+		band.Position = UDim2.fromOffset(SWITCH_INSET, SWITCH_INSET)
+		band.Size = UDim2.new(1, -SWITCH_INSET * 2, 0, SWITCH_BAND)
+
+		label.Text = wire.name
+		label.TextScaled = true
+		label.AnchorPoint = Vector2.new(0.5, 0.5)
+		label.Position = UDim2.fromScale(0.5, 0.5)
+		label.Size = UDim2.new(1, -SWITCH_INSET * 2, 0, TEXT.Large + 6)
+		local fit = Instance.new("UITextSizeConstraint")
+		fit.MaxTextSize = TEXT.Large
+		fit.MinTextSize = TEXT.Small
+		fit.Parent = label
+
+		if keyboard then
+			local key = Widgets.label(button, "Key", FONT.Numeric, TEXT.Tiny, COLOR.TextDim)
+			key.Position = UDim2.fromOffset(SWITCH_INSET, SWITCH_INSET * 2 + SWITCH_BAND)
+			key.Size = UDim2.new(1, -SWITCH_INSET * 2, 0, TEXT.Tiny + 2)
+			key.Text = string.format("[%d]", index)
+		end
+
+		local mark = Widgets.label(button, "Mark", FONT.Numeric, TEXT.Small, COLOR.AccentBright)
+		mark.AnchorPoint = Vector2.new(0.5, 1)
+		mark.Position = UDim2.new(0.5, 0, 1, -8)
+		mark.Size = UDim2.new(1, 0, 0, TEXT.Small + 2)
+		mark.TextXAlignment = Enum.TextXAlignment.Center
+		marks[index] = mark
+
+		bodyTrove:connect(button.Activated, function()
+			throw(index)
+		end)
+	end
+
+	switchKey = throw
+	refresh()
+end
+
 -- ── drawing whichever one it is ─────────────────────────────────────────────
 
 local BUILDERS = {
@@ -986,6 +1164,8 @@ local BUILDERS = {
 	[KIND.VoltageMatch] = buildVoltageMatch,
 	[KIND.PressureValve] = buildPressureValve,
 	[KIND.PhaseAlign] = buildPhaseAlign,
+	-- The literal, not KIND.TowerSwitches: no generator is ever dealt it (see buildTowerSwitches).
+	["TowerSwitches"] = buildTowerSwitches,
 }
 
 --[[ Back to the board as it was dealt, keeping the puzzle. Not a re-roll: the
@@ -1002,6 +1182,7 @@ local function redraw()
 	end
 
 	gaugeStep = nil
+	switchKey = nil
 	state.firstButton = nil
 	state.running = false
 	state.pending = false
@@ -1018,9 +1199,11 @@ local function redraw()
 	--[[ Back to the generic line before a builder gets a chance to refine it.
 	     Two of the five rewrite this with something specific to the deal, and
 	     without the reset a CLEAR on a breaker panel would keep whatever the LAST
-	     panel wrote. ]]
+	     panel wrote. A tower's spec may say its own (the switch bank's, which
+	     has no Presentation row). ]]
 	local present = GeneratorConfig.Presentation[state.kind]
-	instruction.Text = if present then present.instruction else ""
+	local told = if state.spec then state.spec.instruction else nil
+	instruction.Text = if typeof(told) == "string" then told elseif present then present.instruction else ""
 
 	for index, value in state.challenge.dials or {} do
 		state.dials[index] = value
@@ -1068,33 +1251,16 @@ function GeneratorController:reset()
 	UiSound.play(AudioConfig.UI.MenuBack)
 end
 
---[[
-	Opens a panel the server dealt.
-
-	Only ever called from the GeneratorPanel remote — there is no way to open
-	this from the client, because whether this is the next generator in the order
-	is a fact only the server has. Not while the escape cutscene plays: see
-	cutsceneRunning.
-]]
-function GeneratorController:open(payload: any)
-	if state.open or typeof(payload) ~= "table" or cutsceneRunning() then
-		return
-	end
-	local target = payload.generator
-	if typeof(target) ~= "Instance" then
-		return
-	end
-
+--[[ Puts a dealt board up, on whichever route the caller set: the open()
+     body both routes share. ]]
+local function openBoard(target: Instance, order: number, kind: string, challenge: any, heading: string)
 	state.target = target
-	state.order = tonumber(payload.order) or 0
-	state.kind = tostring(payload.kind or "")
-	state.challenge = payload.challenge
+	state.order = order
+	state.kind = kind
+	state.challenge = challenge
 	state.retryAt = 0
 	state.open = true
-
-	local present = GeneratorConfig.Presentation[state.kind]
-	title.Text =
-		string.format("GENERATOR %d \226\128\148 %s", state.order, if present then present.title else "PANEL")
+	title.Text = heading
 
 	--[[ Taller on a phone by one row's worth, the same allowance the keypad
 	     makes. A finger is not a cursor, and five breakers across a 0.75-scaled
@@ -1112,6 +1278,123 @@ function GeneratorController:open(payload: any)
 	UiSound.play(AudioConfig.Generator.Open)
 end
 
+--[[ A board's answer, on either route: GeneratorResult's for a generator,
+     panelResult's for a tower. A fault keeps the panel open on the board the
+     player was working, cleared back to the dealt state, because the
+     alternative — closing it — sends them back out to press interact again
+     for the same puzzle. Success says so (ONLINE for a generator; a tower's
+     words come from the server) and closes after DONE_DWELL. ]]
+local function settle(payload: any)
+	state.retryAt = tonumber(payload.retryAt) or 0
+	state.pending = false
+
+	if payload.ok == true then
+		state.running = false
+		--[[ Locked for the dwell: nothing is left to send, and a press or a
+		     CLEAR here sent a second answer whose "already running" refusal
+		     painted red over ONLINE. The close is tied to THIS panel, so a
+		     new one opened inside the dwell is not shut by the old timer. ]]
+		state.pending = true
+		state.pendingAt = math.huge
+		local said = payload.reason
+		local spec = state.spec or {}
+		setStatus(
+			if state.route ~= "tower"
+				then "ONLINE"
+				elseif typeof(said) == "string" and said ~= "" then said
+				else tostring(spec.done or ""),
+			COLOR.HealthGood
+		)
+		UiSound.play(AudioConfig.Generator.Solved)
+		local target = state.target
+		task.delay(DONE_DWELL, function()
+			if state.open and state.target == target then
+				GeneratorController:close()
+			end
+		end)
+		return
+	end
+
+	redraw()
+	setStatus(tostring(payload.reason or "FAULT"), COLOR.Danger)
+	UiSound.play(AudioConfig.Generator.Fault)
+end
+
+--[[
+	Opens a panel the server dealt.
+
+	Only ever called from the GeneratorPanel remote — there is no way to open
+	this from the client, because whether this is the next generator in the order
+	is a fact only the server has. Not while the escape cutscene plays: see
+	cutsceneRunning.
+]]
+function GeneratorController:open(payload: any)
+	if state.open or typeof(payload) ~= "table" or cutsceneRunning() then
+		return
+	end
+	local target = payload.generator
+	if typeof(target) ~= "Instance" then
+		return
+	end
+	local order = tonumber(payload.order) or 0
+	local kind = tostring(payload.kind or "")
+	local present = GeneratorConfig.Presentation[kind]
+	state.route = "generator"
+	state.spec = nil
+	openBoard(
+		target,
+		order,
+		kind,
+		payload.challenge,
+		string.format("GENERATOR %d \226\128\148 %s", order, if present then present.title else "PANEL")
+	)
+end
+
+--[[ A board for one of Campaign's light towers (TowerPuzzleController, on
+     its TowerPuzzleResult for "open"): the junction box `target`, the kind
+     and challenge the server dealt it, and a spec of title, instruction
+     (optional, over the kind's own line), done (its success words when the
+     server sends none) and submit(answer). The same refusals as open(). ]]
+function GeneratorController:openFor(target: Instance?, kind: string, challenge: any, spec: any)
+	if state.open or typeof(target) ~= "Instance" or typeof(spec) ~= "table" or cutsceneRunning() then
+		return
+	end
+	state.route = "tower"
+	state.spec = spec
+	openBoard(target, 0, tostring(kind or ""), challenge, tostring(spec.title or "PANEL"))
+end
+
+--[[ A tower board's answer (TowerPuzzleResult, act "switches" or "panel"),
+     handed on by TowerPuzzleController: acted on only by the board open for
+     that box, and not once it is already saying it is done. ]]
+function GeneratorController:panelResult(target: Instance?, payload: any)
+	if typeof(payload) ~= "table" or not state.open or state.route ~= "tower" or state.target ~= target then
+		return
+	end
+	if state.pending and state.pendingAt == math.huge then
+		return
+	end
+	settle(payload)
+end
+
+--[[ Closes the tower board open for `target`, if it is. `solved`: somebody
+     solved that box's puzzle. The tag can come down ahead of the reply, so a
+     board whose own answer is still in flight takes it as its success and
+     says so before it closes; one already saying it closes on its own. ]]
+function GeneratorController:closeFor(target: Instance?, solved: boolean?)
+	if not state.open or state.route ~= "tower" or state.target ~= target then
+		return
+	end
+	if state.pending and state.pendingAt == math.huge then
+		return
+	end
+	if solved and state.pending then
+		settle({ ok = true })
+		return
+	end
+	self:close()
+end
+
 function GeneratorController:close()
 	if not state.open then
 		return
@@ -1121,7 +1404,10 @@ function GeneratorController:close()
 	state.pending = false
 	state.target = nil
 	state.challenge = nil
+	state.route = ""
+	state.spec = nil
 	gaugeStep = nil
+	switchKey = nil
 	bodyTrove:clean()
 	gui.Enabled = false
 	GamepadFocus.release(nil)
@@ -1193,47 +1479,23 @@ function GeneratorController:start()
 		self:open(payload)
 	end)
 
-	--[[ And the answer to an answer. A fault keeps the panel open on the board
-	     the player was working, cleared back to the dealt state, because the
-	     alternative — closing it — sends them back out to press interact again
-	     for the same puzzle. ]]
+	--[[ And the answer to an answer (see settle). The generators' route only: a
+	     tower's board hears its own through panelResult. ]]
 	trove:connect(Remotes.Event.GeneratorResult.OnClientEvent, function(payload: any)
-		if typeof(payload) ~= "table" or not state.open then
+		if typeof(payload) ~= "table" or not state.open or state.route ~= "generator" then
 			return
 		end
-		state.retryAt = tonumber(payload.retryAt) or 0
-		state.pending = false
-
-		if payload.ok == true then
-			state.running = false
-			--[[ Locked for the dwell: nothing is left to send, and a press or a
-			     CLEAR here sent a second answer whose "already running" refusal
-			     painted red over ONLINE. The close is tied to THIS panel, so a
-			     new one opened inside the dwell is not shut by the old timer. ]]
-			state.pending = true
-			state.pendingAt = math.huge
-			setStatus("ONLINE", COLOR.HealthGood)
-			UiSound.play(AudioConfig.Generator.Solved)
-			local target = state.target
-			task.delay(DONE_DWELL, function()
-				if state.open and state.target == target then
-					self:close()
-				end
-			end)
-			return
-		end
-
-		redraw()
-		setStatus(tostring(payload.reason or "FAULT"), COLOR.Danger)
-		UiSound.play(AudioConfig.Generator.Fault)
+		settle(payload)
 	end)
 
 	--[[ Somebody else finished one. The panel closes rather than sitting on a
 	     puzzle for a machine that is already running — and the closing IS the
 	     notification, because a player staring at a wire panel is a player who
-	     was working on exactly this. ]]
+	     was working on exactly this. A generator's panel only: a light tower's
+	     board shares no order with Zombieville's machines, and its own close
+	     comes from its junction box (closeFor). ]]
 	trove:connect(Remotes.Event.GeneratorPowered.OnClientEvent, function(payload: any)
-		if typeof(payload) ~= "table" or not state.open then
+		if typeof(payload) ~= "table" or not state.open or state.route ~= "generator" then
 			return
 		end
 		if payload.player ~= player and tonumber(payload.order) == state.order then
@@ -1249,6 +1511,18 @@ function GeneratorController:start()
 		if state.open and input.KeyCode == Enum.KeyCode.ButtonB then
 			self:close()
 		end
+	end)
+
+	--[[ The keyboard's 1 to N throw the switch bank's switches. Never input the
+	     game already took, so a number typed into the chat stays in the chat;
+	     the weapon slots on the same keys stay quiet, since InputController is
+	     switched off while the panel is up (setSuppressed). ]]
+	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
+		local index = SWITCH_KEYS[input.KeyCode]
+		if processed or not index or not state.open or not switchKey then
+			return
+		end
+		switchKey(index)
 	end)
 
 	trove:connect(RunService.Heartbeat, function(dt: number)

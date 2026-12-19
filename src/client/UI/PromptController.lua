@@ -79,6 +79,14 @@ local AMMO_CRATE_TAG = MapConfig.AmmoCrates.Tag
 local CRATE = Attributes.Crate
 local GA = Attributes.Game
 local PUZZLE = Attributes.Puzzle
+local TA = Attributes.LightTower
+
+--[[ Campaign's light tower puzzles: the fuse, the note or tag, and the
+     junction box, each tagged by the server only while its puzzle is live. A
+     press on any of them belongs to TowerPuzzleController (handlePuzzlePress),
+     never to SurvivorService or PuzzleService. ]]
+local TOWER_TAGS =
+	table.freeze({ Attributes.TowerFuseTag, Attributes.TowerNoteTag, Attributes.TowerPanelTag })
 
 --[[ Asks another controller to do something, if it is there. The puzzle screens
      are optional — a build with the vault turned off has no VaultController —
@@ -582,6 +590,40 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 			end
 			return node, "RESUPPLY", "AMMO", true, COLOR.Accent
 		end
+		--[[ A Campaign light tower's puzzle, all presses (handlePuzzlePress
+		     sends them to TowerPuzzleController). Here, after the crate and
+		     before every PuzzleConfig tag, not beside POWER ON: only the props
+		     Campaign builds carry these tags, and each node's tags are all asked
+		     before the walk goes up to its parent, so nothing else here can be
+		     shadowed by them. TAKE uses the pickup range below (the server
+		     allows the fuse a little more). ]]
+		if CollectionService:HasTag(node, Attributes.TowerFuseTag) then
+			return node, "TAKE", CampaignConfig.Copy.PromptFuse, false, COLOR.AccentBright
+		end
+		if CollectionService:HasTag(node, Attributes.TowerNoteTag) then
+			return node, "READ", tostring(node:GetAttribute(PUZZLE.CluePrompt) or "NOTE"), false, COLOR.Accent
+		end
+		if CollectionService:HasTag(node, Attributes.TowerPanelTag) then
+			--[[ The junction box. FIT only for whoever carries this tower's fuse:
+			     anybody else would be offered a press the server refuses. ]]
+			local index = math.floor(tonumber(node:GetAttribute(TA.Index)) or 0)
+			local kind = node:GetAttribute(TA.Puzzle)
+			if kind == "Fuse" then
+				if tonumber(Attributes.get(player, PA.CarryingFuse, 0)) ~= index then
+					return nil, nil, nil, false, nil
+				end
+				return node, "FIT", CampaignConfig.Copy.PromptFuse, false, COLOR.AccentBright
+			end
+			local verb = if kind == "Code"
+				then "UNLOCK"
+				elseif kind == "Switches" then "SWITCHES"
+				elseif kind == "Panel" then "REWIRE"
+				else nil
+			if not verb then
+				return nil, nil, nil, false, nil
+			end
+			return node, verb, string.format(CampaignConfig.Copy.ArrowTower, index), false, COLOR.Accent
+		end
 		--[[
 			The vault puzzle: a keypad and four documents somebody left behind.
 
@@ -879,6 +921,16 @@ local function handlePuzzlePress(): boolean
 	local target = state.target
 	if not target then
 		return false
+	end
+	--[[ A light tower's puzzle first, by its tags rather than its verb: its
+	     READ is not CollectClue's, and its TAKE is not the stockpile's.
+	     Tested here, because callController hands back no answer to ask it
+	     with. ]]
+	for _, tag in TOWER_TAGS do
+		if CollectionService:HasTag(target, tag) then
+			callController("TowerPuzzleController", "press", target)
+			return true
+		end
 	end
 	if state.verb == "KEYPAD" then
 		callController("VaultController", "openKeypad", target)

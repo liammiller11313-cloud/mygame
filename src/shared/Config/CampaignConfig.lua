@@ -341,9 +341,9 @@ CampaignConfig.TowerPuzzles = table.freeze({
 	MarkerDrop = 50, -- the thing stands on the floor up to this far under its marker
 
 	-- The junction box, on the generator housing beside the tower's Panel.
-	JunctionSize = Vector3.new(2, 2.6, 0.9),
+	JunctionSize = Vector3.new(2, 2.4, 0.9),
 	JunctionFromPanel = 3.2,
-	JunctionHeight = 3.4, -- its centre over the ring's floor, under the housing's roof
+	JunctionHeight = 3.55, -- its centre over the ring's floor, clear of the wheel fender's trim and under the housing's roof
 
 	-- The marker: an amber circle round a point near the thing, never on it.
 	SearchRadius = 9,
@@ -1113,10 +1113,11 @@ CampaignConfig.Copy = table.freeze({
 	HudChopper = "CHOPPER",
 	-- The card's bottom row when nobody is in a ring, and its title with no room for a tower (F9).
 	HintGetTo = "GET TO LIGHT TOWER %d",
-	HintOut = "LIGHT TOWER %d IS OUT — RELIGHT IT FOR THE CHECKPOINT",
+	HintOut = "LIGHT TOWER %d IS OUT — RELIGHT IT",
 	HintPowerOn = "HOLD POWER ON AT THE SWITCH",
 	HintPowerOnTower = "HOLD POWER ON AT LIGHT TOWER %d",
-	HintHoldOut = "HOLD OUT — FINALE %d/3",
+	HintThreat = "LIGHT TOWER %d UNDER ATTACK", -- a boss or a crowd is putting a lit tower out
+	HintHoldOut = "HOLD OUT",
 	HudNoSites = "NO ROOM FOR LIGHT TOWERS",
 	HintNoSites = "THE FINALE OPENS ON WAVE %d",
 	RingIdle = "STAND HERE TO LIGHT IT",
@@ -1205,6 +1206,7 @@ CampaignConfig.Copy = table.freeze({
 	ReplyFixed = "WIRING FIXED",
 	ReplyDone = "ALREADY DONE",
 	ReplyFuseTaken = "SOMEBODY ALREADY HAS THE FUSE",
+	ReplyNoFuse = "YOU'RE NOT CARRYING THE FUSE",
 	ReplyPutDown = "YOU PUT THE FUSE DOWN",
 })
 

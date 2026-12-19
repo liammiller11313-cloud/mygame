@@ -89,6 +89,11 @@ export type TowerPuzzle = {
 	onGround: number, -- seconds a dropped fuse has lain untouched away from home
 	saidAt: number, -- `clock` at the last "Got the fuse.", -math.huge never
 	tries: { [Player]: { at: number, wrong: number, lockedUntil: number } }, -- codes and switches, per player
+	-- Set by Campaign/TowerPuzzles beyond the list above:
+	spoken: string?, -- the code or the order as said, server-side until the first read publishes it as `shown`
+	tier: string, -- where the thing went at the unlock: plan.tier, "Spare" or "Junction"
+	atHome: boolean, -- the fuse lies in its case (not counting toward FuseReturnSeconds)
+	homeSearch: { centre: Vector3, radius: number }?, -- the case's circle, put back when the fuse returns home
 }
 
 export type Tower = {

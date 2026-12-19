@@ -194,6 +194,11 @@ local CONTROLLERS = {
 	     card in the same left column. Both after PromptController for the same
 	     reason the keypad is — a world interaction opens them, not a keybind. ]]
 	"UI/GeneratorController",
+	--[[ A press on a Campaign light tower's puzzle (the fuse, the note, the
+	     junction box), and the server's answer. Draws nothing: it opens the
+	     two panels above on their tower route, so it comes after both, and
+	     after PromptController, which hands it the press. ]]
+	"UI/TowerPuzzleController",
 	"UI/WaypointController",
 	--[[ The Campaign card, in TopStack's "Campaign" slot under the objective
 	     line, and Campaign's world effects on this screen. Beside the arrow,
