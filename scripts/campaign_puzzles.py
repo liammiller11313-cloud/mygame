@@ -2863,6 +2863,79 @@ LEAD_GUARDS = (
         r"local EVENTS: \{string\} = \{(?:(?!\}).)*\"TowerPuzzleAct\", \"TowerPuzzleResult\"",
         "Remotes no longer declares the TowerPuzzleAct and TowerPuzzleResult pair",
     ),
+    # Panel titles (Widgets.fitTitle): a long board, keypad or reader title stops short of CLOSE.
+    (
+        ("src", "client", "UI", "Widgets.lua"),
+        "function Widgets.fitTitle(",
+        r"local lettering = if clearButton then nil else inkWidth\(CLOSE_WORD, TEXT\.Body, FONT\.Heading\) "
+        r"local inset = LAYOUT\.PanelPadding \* 4 \+ \(lettering or PANEL\.CloseWidth \+ CLOSE_FOCUS_RING\) "
+        r"local room = width - inset (?:(?!local size = ).)*inkWidth\(text, size, title\.Font\)"
+        r"(?:(?!local size = ).)*local size = TEXT\.Heading local wide = measure\(size\) if wide > room then "
+        r"(?:(?!title\.Size = ).)*while size > TEXT\.Tiny and measure\(size\) > room do size -= 1 end end "
+        r"title\.Size = UDim2\.new\(1, -inset, 0, PANEL\.HeaderHeight\) title\.TextSize = size title\.Text = text end$",
+        "Widgets.fitTitle no longer fits a title to the room two paddings short of CLOSE's lettering (four paddings "
+        "and the measured word; CLOSE's whole button and its gamepad ring when asked), keeping TEXT.Heading for a "
+        "title that fits and stepping an overlong one down until Roblox measures it inside: GENERATOR 4 · FUEL "
+        "PRESSURE would run into CLOSE on the 500-px board, or end within a pixel of it at the 0.75 scale",
+    ),
+    (
+        ("src", "client", "UI", "Widgets.lua"),
+        "function Widgets.panel(",
+        r"closeLabel\.Text = CLOSE_WORD",
+        "Widgets.panel's CLOSE no longer says CLOSE_WORD, the word Widgets.fitTitle measures to keep a title clear of it",
+    ),
+    (
+        GENERATOR_UI_PATH,
+        "function GeneratorController:open(",
+        r'string\.format\("GENERATOR %d (?:\\194\\183|·) %s", order, if present then present\.title else "PANEL"\)',
+        "GeneratorController:open no longer titles a generator board GENERATOR %d · %s, the tower boards' dot "
+        "(Copy.PanelTitle): a Campaign round on Zombieville would show two separators",
+    ),
+    (
+        GENERATOR_UI_PATH,
+        "local function openBoard(",
+        r"local width, height = panelSize\(\) panel\.Size = UDim2\.fromOffset\(width, height\) "
+        r"Widgets\.fitTitle\(title, heading, width\)",
+        "openBoard no longer fits the board's title to the width it gave the panel (Widgets.fitTitle): "
+        "GENERATOR 4 · FUEL PRESSURE would run into CLOSE on the 500-px board",
+    ),
+    (
+        GENERATOR_UI_PATH,
+        "local function openBoard(",
+        r"\btitle\.Text = ",
+        "openBoard writes the board's title itself again, past Widgets.fitTitle, so a long one is not fitted",
+        False,
+    ),
+    (
+        GENERATOR_UI_PATH,
+        "function GeneratorController:start(",
+        r"local width, height = panelSize\(\) local wanted = UDim2\.fromOffset\(width, height\) if panel\.Size ~= "
+        r"wanted then panel\.Size = wanted Widgets\.fitTitle\(title, title\.Text, width\) redraw\(\) end",
+        "the board's refit (a window resized with it open) no longer refits its title to the new width",
+    ),
+    (
+        VAULT_UI_PATH,
+        "local function show(",
+        r'panel\.Size = UDim2\.fromOffset\(fitWidth, fitHeight\) Widgets\.fitTitle\(title, heading, fitWidth, '
+        r'mode == "document"\)',
+        "VaultController's show no longer fits the heading to the width it gave the panel (Widgets.fitTitle), "
+        "clear of CLOSE's whole button on a document: a long heading could run into CLOSE, or a document's digit "
+        "sit under the gamepad highlight on CLOSE",
+    ),
+    (
+        VAULT_UI_PATH,
+        "local function show(",
+        r"\btitle\.Text = ",
+        "VaultController's show writes the heading itself again, past Widgets.fitTitle, so a long one is not fitted",
+        False,
+    ),
+    (
+        VAULT_UI_PATH,
+        "local function applyPanelSize(",
+        r'if panel\.Size ~= wanted then panel\.Size = wanted Widgets\.fitTitle\(title, title\.Text, w, '
+        r'state\.mode == "document"\) end',
+        "applyPanelSize no longer refits the heading, as show does, when it resizes the keypad or the reader",
+    ),
 )
 
 

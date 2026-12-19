@@ -311,8 +311,23 @@ local function auditPuzzle(root: Model, id: string)
 		)
 	)
 
-	local function need(wanted: string, label: string): Instance?
+	-- `asProp`: the game takes this one only as a Model or a Part (PuzzleService's
+	-- asModel), and calls anything else, such as a Folder of parts, missing.
+	local function need(wanted: string, label: string, asProp: boolean?): Instance?
 		local found = findNamed(folder, root, wanted)
+		if found and asProp and not (found:IsA("Model") or found:IsA("BasePart")) then
+			todo(
+				string.format(
+					"%s %q is a %s; the game takes only a Model or a Part, so it reports it missing and that "
+						.. "part of the objective is off. Group it into a Model named %q",
+					label,
+					wanted,
+					found.ClassName,
+					wanted
+				)
+			)
+			return nil
+		end
 		if found then
 			ok(string.format("%s %q -> %s", label, wanted, found:GetFullName()))
 		else
@@ -321,23 +336,46 @@ local function auditPuzzle(root: Model, id: string)
 		return found
 	end
 
-	-- A prop the service prints on needs a PrimaryPart, or the text lands on
-	-- whichever part the tree returns first.
-	local function surfaceCheck(found: Instance?, what: string, suppliedLabelWins: boolean)
+	-- PuzzleService.surfaceOf's rule, exactly: a Model the service prints on (a
+	-- clue's document, a fuse box's number, a beacon's column of light) with no
+	-- PrimaryPart is drawn on whichever part the tree returns first, and the game
+	-- warns, naming that part. A lone Part is wrapped with itself as the
+	-- PrimaryPart, and a model with no part in it is never drawn on, so neither
+	-- warns. A clue with its own SurfaceGui label is NOT spared: paint() asks
+	-- surfaceOf for a surface before it looks for that label, so the game warns
+	-- even though the label gets the text. `labelled` (a clue) only changes what
+	-- the line says, using paint()'s own test for such a label: the first
+	-- SurfaceGui in the model, with a TextLabel in it.
+	local function surfaceCheck(found: Instance?, what: string, labelled: boolean)
 		if not found or not found:IsA("Model") or found.PrimaryPart then
 			return
 		end
-		if suppliedLabelWins then
-			local gui = found:FindFirstChildWhichIsA("SurfaceGui", true)
-			if gui and gui:FindFirstChildWhichIsA("TextLabel", true) then
-				return
-			end
+		local guess = found:FindFirstChildWhichIsA("BasePart", true)
+		if not guess then
+			return
+		end
+		local gui = if labelled then found:FindFirstChildWhichIsA("SurfaceGui", true) else nil
+		if gui and gui.Name ~= "FL_Clue" and gui:FindFirstChildWhichIsA("TextLabel", true) then
+			local holder = if gui.Adornee and gui.Adornee:IsA("BasePart") then gui.Adornee else gui.Parent
+			todo(
+				string.format(
+					"%q has no PrimaryPart. Its own SurfaceGui label still gets the %s, but the game warns that it was drawn on %q. Set its PrimaryPart to %s.",
+					found.Name,
+					what,
+					guess.Name,
+					if holder and holder:IsA("BasePart")
+						then string.format("%q, the part that label is on", holder.Name)
+						else "the part that label is on"
+				)
+			)
+			return
 		end
 		todo(
 			string.format(
-				"%q has no PrimaryPart, so its %s goes on whichever part comes first. Set PrimaryPart to the face you want it on.",
+				"%q has no PrimaryPart, so its %s goes on %q, whichever part comes first, and the game warns about it. Set its PrimaryPart to the part you want it on.",
 				found.Name,
-				what
+				what,
+				guess.Name
 			)
 		)
 	end
@@ -356,7 +394,7 @@ local function auditPuzzle(root: Model, id: string)
 	end
 
 	if kind == PuzzleConfig.Kind.Investigation then
-		local keypad = need(definition.keypad, "keypad")
+		local keypad = need(definition.keypad, "keypad", true)
 		if keypad then
 			local door = findWithin(keypad, definition.door)
 			if door then
@@ -367,11 +405,11 @@ local function auditPuzzle(root: Model, id: string)
 		end
 	elseif kind == PuzzleConfig.Kind.Generators then
 		for order = 1, definition.generators.count do
-			need(PuzzleConfig.generatorName(definition.generators, order), "generator")
+			need(PuzzleConfig.generatorName(definition.generators, order), "generator", true)
 		end
 	elseif kind == PuzzleConfig.Kind.Fuses then
 		for order = 1, definition.fuses.count do
-			local box = need(PuzzleConfig.fuseName(definition.fuses, order), "fuse box")
+			local box = need(PuzzleConfig.fuseName(definition.fuses, order), "fuse box", true)
 			surfaceCheck(box, "painted number", false)
 			if box and partNamedIn(box, definition.fuses.indicator) == 0 then
 				info(
@@ -385,7 +423,7 @@ local function auditPuzzle(root: Model, id: string)
 		end
 	elseif kind == PuzzleConfig.Kind.Beacons then
 		for order = 1, definition.beacons.count do
-			local beacon = need(PuzzleConfig.beaconName(definition.beacons, order), "beacon")
+			local beacon = need(PuzzleConfig.beaconName(definition.beacons, order), "beacon", true)
 			surfaceCheck(beacon, "column of light", false)
 			if beacon and partNamedIn(beacon, definition.beacons.light) == 0 then
 				info(
@@ -401,14 +439,14 @@ local function auditPuzzle(root: Model, id: string)
 
 	if definition.clues then
 		for _, clue in definition.clues do
-			local found = need(clue.object, string.format("clue %d", clue.order))
+			local found = need(clue.object, string.format("clue %d", clue.order), true)
 			surfaceCheck(found, "document text", true)
 		end
 	end
 
 	local room: Instance? = nil
 	if definition.gate then
-		room = need(definition.gate.room, "loot room")
+		room = need(definition.gate.room, "loot room", true)
 		if room then
 			if findWithin(room, definition.gate.door) then
 				ok(string.format("gate %q inside %q", definition.gate.door, room.Name))

@@ -38,6 +38,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -597,6 +598,9 @@ local function riseWith(
 	end)
 end
 
+-- What CLOSE says. Widgets.fitTitle measures the same word, so the two cannot disagree.
+local CLOSE_WORD = "CLOSE"
+
 function Widgets.panel(
 	parent: Instance,
 	trove: any,
@@ -622,7 +626,9 @@ function Widgets.panel(
 	--[[ Vertically centred in the header rather than sat at a fixed offset, so
 	     the title and the CLOSE opposite it share a baseline no matter what the
 	     header height becomes. The width leaves room for the CLOSE plus whatever
-	     a screen puts beside it — the shop hangs a balance there. ]]
+	     a screen puts beside it — the shop hangs a balance there. A screen whose
+	     titles come from data, and can run long, fits each one with
+	     Widgets.fitTitle below instead. ]]
 	--[[ The one place per panel set in the stencil face. See UITheme.Font.Sign:
 	     scoped to the line that says what the screen IS, because a battered
 	     typewriter face in quantity is exhausting and at body sizes is
@@ -639,7 +645,7 @@ function Widgets.panel(
 	local closeLabel = Widgets.label(close, "Label", FONT.Heading, TEXT.Body, COLOR.TextSecondary)
 	closeLabel.Size = UDim2.fromScale(1, 1)
 	closeLabel.TextXAlignment = Enum.TextXAlignment.Right
-	closeLabel.Text = "CLOSE"
+	closeLabel.Text = CLOSE_WORD
 	Widgets.hover(trove, close, closeLabel)
 	trove:connect(close.Activated, onClose)
 
@@ -655,6 +661,74 @@ function Widgets.panel(
 	riseWith(parent, trove, scrim, frame, rule, opts)
 
 	return { scrim = scrim, frame = frame, title = title, close = close, rule = rule }
+end
+
+--[[
+	A panel title that can run long, fitted between the panel's left edge and
+	CLOSE.
+
+	Widgets.panel sets its title at TEXT.Heading in a label half the panel
+	wide, and nothing clips it, so a longer title draws on through CLOSE:
+	GENERATOR 4 — FUEL PRESSURE did, by 33 reference pixels, on the 500-wide
+	generator board. The screens with fixed names never come near that, and
+	the shop needs the room beside its title for the balance, so the panel is
+	left as it is. The two screens whose titles come from data, the generator
+	board and the keypad and reader, pass every title through here with the
+	width they just gave the panel, and again whenever they refit it.
+
+	The label then runs from the left padding to two paddings short of
+	CLOSE's lettering, so it is four paddings (the one before it, the one
+	after CLOSE and two between, so the gap survives the scale layer drawing
+	type at whole pixels at its 0.75 floor) and the word narrower than the
+	panel, and a title wider than that is set smaller, measured by Roblox in
+	the face it is drawn in. A title that fits keeps TEXT.Heading and looks
+	exactly as it did. `clearButton` keeps it clear of CLOSE's whole button
+	and a gamepad's highlight round it instead, for a screen that gives CLOSE
+	the first focus (the reader): there the highlight would sit over the end
+	of the headline.
+
+	Measured rather than TextScaled under a UITextSizeConstraint: TextScaled
+	wraps a long title onto two lines once the panel is narrow, and whether a
+	constraint caps the size text is laid out at or the size it is drawn at
+	under the scale layer's UIScale is the engine detail KillRun declines to
+	bet on. GetTextSize never yields; text it cannot measure is guessed wide,
+	so a failure errs small rather than into CLOSE. Never under TEXT.Tiny,
+	which no title here reaches, even in a panel clamped to its narrowest.
+]]
+-- One line, as wide as it likes. GetTextSize wraps at the bound it is given.
+local TITLE_BOUND = Vector2.new(9999, 100)
+-- How far GamepadFocus's highlight reaches outside a button: its 3-px margin and 3-px stroke.
+local CLOSE_FOCUS_RING = 6
+-- Ems a character if TextService will not answer: wider than any capital in SpecialElite.
+local TITLE_GUESS = 0.75
+
+local function inkWidth(text: string, size: number, font: Enum.Font): number?
+	local ok, bounds = pcall(function()
+		return TextService:GetTextSize(text, size, font, TITLE_BOUND)
+	end)
+	return if ok and typeof(bounds) == "Vector2" then bounds.X else nil
+end
+
+function Widgets.fitTitle(title: TextLabel, text: string, width: number, clearButton: boolean?)
+	-- CLOSE's lettering, as Widgets.panel draws it; the whole button, and the
+	-- highlight GamepadFocus draws round it, when asked or if it cannot be measured.
+	local lettering = if clearButton then nil else inkWidth(CLOSE_WORD, TEXT.Body, FONT.Heading)
+	local inset = LAYOUT.PanelPadding * 4 + (lettering or PANEL.CloseWidth + CLOSE_FOCUS_RING)
+	local room = width - inset
+	local function measure(size: number): number
+		return inkWidth(text, size, title.Font) or (utf8.len(text) or #text) * size * TITLE_GUESS
+	end
+	local size = TEXT.Heading
+	local wide = measure(size)
+	if wide > room then
+		size = math.max(math.floor(size * room / wide), TEXT.Tiny)
+		while size > TEXT.Tiny and measure(size) > room do
+			size -= 1
+		end
+	end
+	title.Size = UDim2.new(1, -inset, 0, PANEL.HeaderHeight)
+	title.TextSize = size
+	title.Text = text
 end
 
 --[[ A scrolling surface with the theme's hairline bar. Four screens wrote these

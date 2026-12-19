@@ -625,6 +625,7 @@ local function applyPanelSize()
 	local wanted = UDim2.fromOffset(w, h)
 	if panel.Size ~= wanted then
 		panel.Size = wanted
+		Widgets.fitTitle(title, title.Text, w, state.mode == "document")
 	end
 end
 
@@ -950,11 +951,16 @@ local function show(mode: string, width: number, height: number, heading: string
 	state.mode = mode
 	state.open = true
 	state.granted = false
-	title.Text = heading
 	state.wantWidth = width
 	state.wantHeight = height
 	local fitWidth, fitHeight = fitPanel(width, height)
 	panel.Size = UDim2.fromOffset(fitWidth, fitHeight)
+	--[[ The heading against the width the panel got (Widgets.fitTitle): a
+	     tower's LIGHT TOWER 2 · PANEL or a document's headline stops short of
+	     CLOSE however narrow the screen makes the panel. A document's stops
+	     short of CLOSE's whole button, which takes a gamepad's first focus
+	     below: its highlight would otherwise sit over a headline's digit. ]]
+	Widgets.fitTitle(title, heading, fitWidth, mode == "document")
 	keypadBody.Visible = mode == "keypad"
 	docBody.Visible = mode == "document"
 	gui.Enabled = true

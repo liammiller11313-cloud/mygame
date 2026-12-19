@@ -1342,6 +1342,10 @@ saw.
       `BUS VOLTAGE` or `PHASE ALIGN`; a wrong answer says `FAULT — TRY AGAIN` and
       brings the same panel back; the right one says `WIRING FIXED`. With five
       markers, tower 5's panel is a different one.
+- [ ] In all three window sizes, every tower board's title (the keypad, the
+      switches, the wiring panels), and on Zombieville every generator board's,
+      ends well short of CLOSE; a long one, like `LIGHT TOWER 4 · LOOM SPLICE`
+      or `GENERATOR 4 · FUEL PRESSURE`, may be a size or two smaller instead.
 - [ ] Two players: one has the keypad or the switches open when the other solves
       it, and it closes (the solver's says `PANEL UNLOCKED` or `SWITCHES SET`
       first). Both press TAKE on the fuse at once: one gets it, and the other is

@@ -86,6 +86,12 @@ you want the text printed on. If the face comes out wrong, change `face = "Top"`
 to `"Front"` (or `Back`, `Left`, `Right`, `Bottom`) for that clue in
 `src/shared/Config/PuzzleConfig.lua`.
 
+Give `Note` and `House Number` a `PrimaryPart` as well: the part their SurfaceGui
+is on. Your label still gets the text without one, but the Output then warns
+`"Note" has no PrimaryPart, so its document was drawn on "Part"`.
+`studio-scripts/MapAudit.lua` names every clue that will get that warning, and
+the part to pick.
+
 **Do not put `FL_Slot` on a clue prop.** That is the instant-pickup path — any
 survivor within 10 studs would pocket the document and destroy it.
 

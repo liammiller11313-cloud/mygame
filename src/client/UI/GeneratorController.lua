@@ -1260,12 +1260,15 @@ local function openBoard(target: Instance, order: number, kind: string, challeng
 	state.challenge = challenge
 	state.retryAt = 0
 	state.open = true
-	title.Text = heading
 
 	--[[ Taller on a phone by one row's worth, the same allowance the keypad
 	     makes. A finger is not a cursor, and five breakers across a 0.75-scaled
-	     panel is where that stops being a slogan. ]]
-	panel.Size = UDim2.fromOffset(panelSize())
+	     panel is where that stops being a slogan. The heading is fitted to the
+	     width the panel got (Widgets.fitTitle), so GENERATOR 4 · FUEL PRESSURE
+	     stops short of CLOSE instead of running into it. ]]
+	local width, height = panelSize()
+	panel.Size = UDim2.fromOffset(width, height)
+	Widgets.fitTitle(title, heading, width)
 	gui.Enabled = true
 	redraw()
 
@@ -1341,12 +1344,15 @@ function GeneratorController:open(payload: any)
 	local present = GeneratorConfig.Presentation[kind]
 	state.route = "generator"
 	state.spec = nil
+	--[[ A middle dot (·, the bytes \194\183), the separator the tower boards'
+	     titles use (CampaignConfig.Copy.PanelTitle), so a Campaign round on
+	     Zombieville shows one style of title rather than two. ]]
 	openBoard(
 		target,
 		order,
 		kind,
 		payload.challenge,
-		string.format("GENERATOR %d \226\128\148 %s", order, if present then present.title else "PANEL")
+		string.format("GENERATOR %d \194\183 %s", order, if present then present.title else "PANEL")
 	)
 end
 
@@ -1554,9 +1560,11 @@ function GeneratorController:start()
 		end
 
 		if state.open and panel then
-			local wanted = UDim2.fromOffset(panelSize())
+			local width, height = panelSize()
+			local wanted = UDim2.fromOffset(width, height)
 			if panel.Size ~= wanted then
 				panel.Size = wanted
+				Widgets.fitTitle(title, title.Text, width)
 				redraw()
 			end
 		end

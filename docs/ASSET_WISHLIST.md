@@ -233,7 +233,7 @@ Four maps live in `ServerStorage/Maps`: `Zombieville`, `Clinton`, `Crossroads` a
 
 **You may already have these.** Verify only; the round-start `[PuzzleService]` line names any prop it cannot find.
 - [ ] Zombieville: `Lootroom` holding `Lootroom Gate`, plus `Tesla Rifle` and `Dollar Stackpile`. Doc: docs/ZOMBIEVILLE_GENERATORS.md (you may already have this)
-- [ ] Clinton: `KFC Code Door` with a part named `Door`; clues `Clipboard`, `House Number`, `ID Card`, `Note`; `Flamethrower` and `Dollar Stockpile` (either spelling works: `Dollar Stackpile`, with an "a", pays just the same). Clipboard's PrimaryPart must be the paper, and ID Card's the card. Doc: docs/PUZZLE_CLUES.md (you may already have this)
+- [ ] Clinton: `KFC Code Door` with a part named `Door`; clues `Clipboard`, `House Number`, `ID Card`, `Note`; `Flamethrower` and `Dollar Stockpile` (either spelling works: `Dollar Stackpile`, with an "a", pays just the same). Clipboard's PrimaryPart must be the paper and ID Card's the card; Note and House Number need one too, the part their own SurfaceGui is on (studio-scripts/MapAudit.lua names it). Doc: docs/PUZZLE_CLUES.md (you may already have this)
 - [ ] Backrooms: `Fuse Box 1` … `Fuse Box 4`, `Clue 1` … `Clue 4`, `Backrooms Lootroom` (holding `Wooden Boards`, `Exit Door 1`, `Exit Door 2`, `Lootroom Teleport`, `Lootroom Exit`), `FlintLock`, `Dollar Stackpile` (you may already have this)
 - [ ] Crossroads: `Beacon 1` … `Beacon 4` (PrimaryPart = the fire bowl), `Crossroads Lootroom` with a part named `Gate`, `NostalgicPump`, `Dollar Stackpile`, and `LostTemple` (exact, case-sensitive) (you may already have this)
 
