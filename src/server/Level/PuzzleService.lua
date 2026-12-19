@@ -909,6 +909,10 @@ local FUSE_LIVE = Color3.fromRGB(126, 232, 160)
      than the dead grey: this is ink on a light surface now, and grey on green
      is the one combination that would be less legible than before. ]]
 local FUSE_PLATE = Color3.fromRGB(18, 26, 20)
+--[[ How wide the lit disc behind a thrown box's number is, as a multiple of
+     the number's TextSize: a little wider than the digit is tall, so the
+     digit sits inside it with a ring of colour all round. ]]
+local FUSE_DISC_ACROSS = 1.8
 
 --[[
 	A box's number on one face of its surface, found or made.
@@ -941,7 +945,7 @@ local function fuseGui(surface: BasePart, face: Enum.NormalId): SurfaceGui
 	gui.MaxDistance = 90
 
 	--[[
-		A plate behind the number, and the reason it exists.
+		A lit disc behind the number, and the reason it exists.
 
 		The optional indicator part is the good version of "this box is live",
 		and a fuse box that is one mesh grouped into a model has nowhere to put
@@ -950,19 +954,30 @@ local function fuseGui(surface: BasePart, face: Enum.NormalId): SurfaceGui
 		digit is a few strokes of colour at twenty studs in a corridor with no
 		landmarks.
 
-		So the panel lights up as well. Invisible while the box is dead, so a
-		cold box is a number printed on a mesh and nothing else; a dark plate
-		with the live colour on it once it is thrown, which is a shape rather
-		than a glyph and reads from the far end of a hall. Inside the
-		SurfaceGui, so it costs the map no parts and works on a prop built any
-		way at all.
+		So a disc lights up behind it as well. Invisible while the box is dead,
+		so a cold box is a number printed on a mesh and nothing else; the live
+		colour once it is thrown, which is a shape rather than a glyph and reads
+		from the far end of a hall. Inside the SurfaceGui, so it costs the map
+		no parts and works on a prop built any way at all.
+
+		The size of the number, never the whole face. The face is the part's
+		bounding box, and on a mesh that box holds everything modelled with
+		it: the Backrooms boxes carry their conduit and a little junction can
+		above, so a plate filling the face hung a translucent green sheet over
+		the box, the pipe and a margin of wallpaper. markFuse sizes the disc
+		from the number's TextSize (FUSE_DISC_ACROSS).
 	]]
 	local plate = Instance.new("Frame")
 	plate.Name = "Plate"
-	plate.Size = UDim2.fromScale(1, 1)
+	plate.AnchorPoint = Vector2.new(0.5, 0.5)
+	plate.Position = UDim2.fromScale(0.5, 0.5)
+	plate.Size = UDim2.fromScale(0, 0)
 	plate.BorderSizePixel = 0
 	plate.BackgroundTransparency = 1
 	plate.Parent = gui
+	local round = Instance.new("UICorner")
+	round.CornerRadius = UDim.new(0.5, 0)
+	round.Parent = plate
 
 	local label = Instance.new("TextLabel")
 	label.Name = "Number"
@@ -1010,6 +1025,9 @@ local function markFuse(model: Model, set: any, order: number, live: boolean)
 
 		local plate = gui:FindFirstChild("Plate") :: Frame?
 		if plate then
+			-- Centred under the number, which is centred on the face.
+			local across = set.textSize * FUSE_DISC_ACROSS
+			plate.Size = UDim2.fromOffset(across, across)
 			plate.BackgroundColor3 = colour
 			plate.BackgroundTransparency = if live then 0.25 else 1
 		end
