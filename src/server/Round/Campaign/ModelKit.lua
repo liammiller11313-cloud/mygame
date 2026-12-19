@@ -38,13 +38,15 @@
 	the Helicopter Pads a map's author built into the mast's model.
 
 	── SUPPLIED MODELS ─────────────────────────────────────────────────────────
-	`resolve` asks PlaceholderFactory for ReplicatedStorage (then ServerStorage)
-	> Assets > Objectives > <name>: an exact name, then one with case and
-	punctuation folded, a sanitised clone of a cached template. Then once more
-	under the name actually in the folder when only the trailing "s" differs,
-	which is the one forgiveness the factory's own match does not have. A model
-	with no parts in it is not a model, and the built-in one is used instead,
-	with a warning, once.
+	`suppliedEntry` finds ReplicatedStorage (then ServerStorage) > Assets >
+	Objectives > <name> by the names rule above: the Objectives folder by its
+	exact name first, then a forgiving one ("objectives", "Objective"), and in
+	it an exact name, then one with case and punctuation folded, then one with
+	the trailing "s" forgiven too, as every client finds the helicopter.
+	`resolve` then asks PlaceholderFactory for that entry by the names it
+	actually has: a sanitised clone of a cached template. A model with no parts
+	in it is not a model, and the built-in one is used instead, with a warning,
+	once.
 
 	── THE JOURNAL ─────────────────────────────────────────────────────────────
 	Campaign borrows the map's own geometry — it anchors the Finale Beacon,
@@ -145,21 +147,22 @@ local function fitTo(model: Model, measured: number, min: number, max: number, t
 	return factor
 end
 
---[[ The name an Objectives model actually has in either storage root, when it
-     differs from `name` by what MapConfig.folderMatches forgives. ]]
-local function looseName(name: string): string?
-	for _, root in { ReplicatedStorage, ServerStorage } do
-		local assets = root:FindFirstChild(ASSETS_FOLDER)
-		local folder = assets and assets:FindFirstChild(MODELS.Category)
-		if folder then
-			for _, child in folder:GetChildren() do
-				if MapConfig.folderMatches(child.Name, name) then
-					return child.Name
-				end
-			end
+--[[ Whether a supplied entry is one PlaceholderFactory can build from: a
+     Model or a Tool, or a Folder with one in it (its suppliedEntry's
+     `usable`). ]]
+local function buildable(entry: Instance): boolean
+	if entry:IsA("Model") or entry:IsA("Tool") then
+		return true
+	end
+	if not entry:IsA("Folder") then
+		return false
+	end
+	for _, child in entry:GetChildren() do
+		if child:IsA("Model") or child:IsA("Tool") then
+			return true
 		end
 	end
-	return nil
+	return false
 end
 
 local function suppliedModel(name: string): Model?
@@ -167,18 +170,14 @@ local function suppliedModel(name: string): Model?
 	if not factory or typeof(factory.buildSuppliedModel) ~= "function" then
 		return nil
 	end
-	local ok, model = pcall(factory.buildSuppliedModel, factory, MODELS.Category, name)
-	if ok and model then
-		return model
+	local entry = ModelKit.suppliedEntry(name)
+	local folder = entry and entry.Parent
+	if not entry or not folder then
+		return nil
 	end
-	local loose = looseName(name)
-	if loose and loose ~= name then
-		ok, model = pcall(factory.buildSuppliedModel, factory, MODELS.Category, loose)
-		if ok and model then
-			return model
-		end
-	end
-	return nil
+	-- By the names it actually has, which the factory's exact match then finds.
+	local ok, model = pcall(factory.buildSuppliedModel, factory, folder.Name, entry.Name)
+	return if ok and model then model else nil
 end
 
 -- ── names ───────────────────────────────────────────────────────────────────
@@ -261,6 +260,71 @@ function ModelKit.findAll(root: Instance, base: string): { { instance: Instance,
 		end
 	end
 	visit(root)
+	return found
+end
+
+--[[ Whether `instance` can be the radio mast: a lone Part, or a Model or a
+     Folder with a part in it, the three the cutscene preview's
+     findFinaleBeacon takes. A Folder is the mast's alone: findFirst stays
+     Models and Parts for every other name. One with no part has nothing to
+     anchor or light, and its box is a point (an empty Folder's at the
+     world's origin) that would put the finale site, the switch box and the
+     landing zone there. ]]
+function ModelKit.mastShaped(instance: Instance): boolean
+	if instance:IsA("BasePart") then
+		return true
+	end
+	return (instance:IsA("Model") or instance:IsA("Folder"))
+		and instance:FindFirstChildWhichIsA("BasePart", true) ~= nil
+end
+
+--[[ The map's Finale Beacon, in findFirst's order: the exact name anywhere
+     first, then a forgiving one, over what mastShaped takes. The second
+     value, when none is found, is the first Model or Folder of the name
+     passed over for having no part in it, for the Output to name.
+     Campaign/Finale.arm, and studio-scripts/MapAudit.lua, which requires
+     this module to say which mast a round will take. ]]
+function ModelKit.findBeacon(root: Instance): (Instance?, Instance?)
+	local wanted = ModelKit.fold(MODELS.FinaleBeacon)
+	local descendants = root:GetDescendants()
+	local empty: Instance? = nil
+	for pass = 1, 2 do
+		for _, instance in descendants do
+			local named = if pass == 1
+				then instance.Name == MODELS.FinaleBeacon
+				else ModelKit.fold(instance.Name) == wanted
+			if named and ModelKit.mastShaped(instance) then
+				return instance, nil
+			elseif named and not empty and (instance:IsA("Model") or instance:IsA("Folder")) then
+				empty = instance
+			end
+		end
+	end
+	return nil, empty
+end
+
+--[[ Every Finale Beacon in the map findBeacon could take, outermost only (a
+     part of that name inside one is the same mast), in tree order. More than
+     one is the warning Finale.arm prints. ]]
+function ModelKit.beaconsIn(root: Instance): { Instance }
+	local wanted = ModelKit.fold(MODELS.FinaleBeacon)
+	local found = {}
+	for _, instance in root:GetDescendants() do
+		if ModelKit.fold(instance.Name) == wanted and ModelKit.mastShaped(instance) then
+			local nested = false
+			local parent = instance.Parent
+			while parent and parent ~= root do
+				if ModelKit.fold(parent.Name) == wanted then
+					nested = true
+					break
+				end
+				parent = parent.Parent
+			end
+			if not nested then
+				table.insert(found, instance)
+			end
+		end
+	end
 	return found
 end
 
@@ -446,6 +510,55 @@ function ModelKit.groundBelow(
 end
 
 -- ── models ──────────────────────────────────────────────────────────────────
+
+--[[ The supplied Objectives model called `name`, as `resolve` takes it,
+     without building it: in ReplicatedStorage, then ServerStorage > Assets >
+     an Objectives folder (the exact name first, then any MapConfig
+     .folderMatches takes: "objectives", "Objective") > `name`, matched
+     exactly, then with case and punctuation folded, then with one trailing
+     "s" forgiven as well, each across both roots before the next. Only an
+     entry PlaceholderFactory can build from counts (a Model, a Tool, or a
+     Folder with one in it): an empty folder is a folder waiting for a model.
+     Nil when there is none. studio-scripts/MapAudit.lua asks this too. ]]
+function ModelKit.suppliedEntry(name: string): Instance?
+	if typeof(name) ~= "string" or name == "" then
+		return nil
+	end
+	local folders = {}
+	for _, root in { ReplicatedStorage, ServerStorage } do
+		local assets = root:FindFirstChild(ASSETS_FOLDER)
+		local exact = assets and assets:FindFirstChild(MODELS.Category)
+		if exact then
+			table.insert(folders, exact)
+		end
+		if assets then
+			for _, child in assets:GetChildren() do
+				if
+					child ~= exact
+					and child:IsA("Folder")
+					and MapConfig.folderMatches(child.Name, MODELS.Category)
+				then
+					table.insert(folders, child)
+				end
+			end
+		end
+	end
+	local squashed = squash(name)
+	for tier = 1, 3 do
+		for _, folder in folders do
+			for _, child in folder:GetChildren() do
+				local named = if tier == 1
+					then child.Name == name
+					elseif tier == 2 then squash(child.Name) == squashed
+					else MapConfig.folderMatches(child.Name, name)
+				if named and buildable(child) then
+					return child
+				end
+			end
+		end
+	end
+	return nil
+end
 
 --[[ The supplied Objectives model called `name`, or `build()` when there is
      none. The second value is true for a supplied one. A supplied model is a

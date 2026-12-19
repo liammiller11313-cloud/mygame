@@ -1134,9 +1134,10 @@ end
      exactly the light everybody has been defending. ]]
 local RED_LIGHT_TAG = "FL_CampaignRedLight"
 
---[[ "Red Beacon Light", "red beacon lights", "Red Beacon Light 3": the base
-     name with one trailing "s" or a number, without case, spaces or
-     punctuation, however the map's author typed it. ]]
+--[[ "Red Beacon Light", "red beacon lights", "Red Beacon Light 3", "Red
+     Beacon Lights 3": the base name with one trailing "s", a number, or both,
+     without case, spaces or punctuation, however the map's author typed it,
+     as ModelKit.numbered takes them for the round. ]]
 local function isRedLightName(name: string): boolean
 	local folded = foldName(name)
 	local base = "redbeaconlight"
@@ -1144,27 +1145,30 @@ local function isRedLightName(name: string): boolean
 		return false
 	end
 	local rest = string.sub(folded, #base + 1)
-	return rest == "" or rest == "s" or string.match(rest, "^%d+$") ~= nil
+	return rest == "" or rest == "s" or string.match(rest, "^s?%d+$") ~= nil
 end
 
---[[ The map's Finale Beacon, found as Campaign/Finale finds the radio mast,
-     so the preview climbs the mast a real round powers, and every screen
-     takes the one the server lit (structureOf asks this of the lights the
-     server tagged): the exact name first, then forgivingly by the server's
-     own rule (MapConfig.folderMatches, which is ModelKit.matches, folding as
-     ModelKit.fold folds: case, spaces, punctuation and one trailing "s", so
-     "Finale Beacons" too; digits kept, so never "Finale Beacon 2"). A Part,
-     or a Model or a Folder with a part somewhere inside it: one left empty is
-     no mast (nothing to climb, light or stand a foot under: an empty Model's
-     box is a point, and an empty Folder has none), so it is passed over and
-     the search goes on, as Campaign/Finale's findBeacon passes it over. Never
-     anything under the camera, where the cutscene keeps its own props.
-     On a miss, one walk of everything, in GetDescendants' order: the first
-     usable one of the exact name wins outright, else the first usable loose
-     one. A name shorter than `shortest` is never folded, since folding only
-     takes characters away (one less than the mast's folded name, for the
-     trailing "s" the rule may take off that name itself): nearly every name
-     in a map is that short, and this walks the whole of it. ]]
+--[[ The map's Finale Beacon. In a Campaign round, the one the server chose
+     (Campaign/Finale.arm tags it FL_CampaignBeacon from prep to the round's
+     end), whatever else in the map answers to the name: so every screen
+     climbs the mast the server lit, and structureOf takes the one whose
+     lights it tagged. Otherwise (a preview in Classic or Versus) the
+     server's own search, so the preview climbs the mast a round would: the
+     live map only (Workspace.CurrentMap, the server's ctx.root), in tree
+     order, the exact name anywhere first, then forgivingly by the server's
+     rule (MapConfig.folderMatches, which is ModelKit.matches, folding as
+     ModelKit.fold folds: case, spaces, punctuation and one trailing "s",
+     so "Finale Beacons" too; digits kept, so never "Finale Beacon 2"). A
+     Part, or a Model or a Folder with a part somewhere inside it: one left
+     empty is no mast (nothing to climb, light or stand a foot under: an
+     empty Model's box is a point, and an empty Folder has none), so it is
+     passed over and the search goes on, as the server's findBeacon passes
+     it over. Never anything under the camera, where the cutscene keeps its
+     own props. A name shorter than `shortest` is never folded, since
+     folding only takes characters away (one less than the mast's folded
+     name, for the trailing "s" the rule may take off that name itself):
+     nearly every name in a map is that short, and this walks the whole of
+     it. ]]
 local function findFinaleBeacon(): Instance?
 	local camera = Workspace.CurrentCamera
 	local function usable(instance: Instance): boolean
@@ -1177,13 +1181,15 @@ local function findFinaleBeacon(): Instance?
 		return (instance:IsA("Model") or instance:IsA("Folder"))
 			and instance:FindFirstChildWhichIsA("BasePart", true) ~= nil
 	end
-	local exact = Workspace:FindFirstChild(MODELS.FinaleBeacon, true)
-	if exact and usable(exact) then
-		return exact
+	for _, chosen in CollectionService:GetTagged(Attributes.CampaignBeaconTag) do
+		if chosen:IsDescendantOf(Workspace) and usable(chosen) then
+			return chosen
+		end
 	end
+	local scope = Workspace:FindFirstChild(MapConfig.LiveFolder) or Workspace
 	local shortest = #foldName(MODELS.FinaleBeacon) - 1
 	local loose: Instance? = nil
-	for _, descendant in Workspace:GetDescendants() do
+	for _, descendant in scope:GetDescendants() do
 		local name = descendant.Name
 		if name == MODELS.FinaleBeacon then
 			if usable(descendant) then
@@ -1236,7 +1242,10 @@ local function centreOf(instance: Instance): Vector3?
 end
 
 --[[ The red lights inside the mast, outermost only: a light built as a model
-     of parts that are also called "Red Beacon Light" is one light. ]]
+     of parts that are also called "Red Beacon Light" is one light. Only a
+     Model or a Part is a light, as ModelKit.findAll has it for the round, so
+     the lights kept in a Folder called "Red Beacon Lights" are each a light,
+     not hidden inside one. ]]
 local function redLightsIn(root: Instance): { Instance }
 	local lights = {}
 	for _, descendant in root:GetDescendants() do
@@ -1244,7 +1253,7 @@ local function redLightsIn(root: Instance): { Instance }
 			local nested = false
 			local parent = descendant.Parent
 			while parent and parent ~= root do
-				if isRedLightName(parent.Name) then
+				if (parent:IsA("Model") or parent:IsA("BasePart")) and isRedLightName(parent.Name) then
 					nested = true
 					break
 				end

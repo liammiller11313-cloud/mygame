@@ -452,7 +452,11 @@ end
 
 --[[ An author's Light Tower Spot markers are hidden for the round (they should
      be invisible and non-colliding anyway; this makes sure), through the
-     journal, so a Classic round on the same map finds them as they were. ]]
+     journal, so a Classic round on the same map finds them as they were. A
+     Decal (or a Texture) shows however see-through its part is, and so does
+     a gui on it: docs/CAMPAIGN.md suggests a Decal on the front face to show
+     which way a marker points, which would otherwise float at the tower's
+     foot all round. ]]
 local function hideMarkers(ctx: Ctx, root: Instance)
 	for _, marker in ModelKit.findAll(root, CampaignConfig.Models.TowerSpot) do
 		for _, part in ModelKit.partsOf(marker.instance) do
@@ -460,6 +464,13 @@ local function hideMarkers(ctx: Ctx, root: Instance)
 			ctx.journal:set(part, "CanCollide", false)
 			ctx.journal:set(part, "CanQuery", false)
 			ctx.journal:set(part, "CanTouch", false)
+		end
+		for _, descendant in marker.instance:GetDescendants() do
+			if descendant:IsA("Decal") then
+				ctx.journal:set(descendant, "Transparency", 1)
+			elseif descendant:IsA("SurfaceGui") or descendant:IsA("BillboardGui") then
+				ctx.journal:set(descendant, "Enabled", false)
+			end
 		end
 	end
 end

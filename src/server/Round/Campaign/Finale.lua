@@ -18,12 +18,15 @@
 
 	── WHERE IT LOOKS ──────────────────────────────────────────────────────────
 	In the live map only (ctx.root), by ModelKit's forgiving names:
-	  * the Finale Beacon: findBeacon, in ModelKit.findFirst's order (the
-	    exact name anywhere first, then a forgiving one) over a Model, a lone
-	    Part (its own model) or a Folder of parts, the three the cutscene
-	    preview's findFinaleBeacon takes. One with no part in it is passed
-	    over, and named in the Output when nothing else is found; two or more
-	    is a warning and the first is used;
+	  * the Finale Beacon: ModelKit.findBeacon, in ModelKit.findFirst's order
+	    (the exact name anywhere first, then a forgiving one) over a Model, a
+	    lone Part (its own model) or a Folder of parts, the three the cutscene
+	    preview's findFinaleBeacon takes (ModelKit.mastShaped). One with no
+	    part in it is passed over, and named in the Output when nothing else
+	    is found; two or more is a warning (ModelKit.beaconsIn) and the first
+	    is used. The one used is tagged FL_CampaignBeacon, which every
+	    client's cutscene takes ahead of its own search, so no screen climbs
+	    a different mast;
 	  * its Red Beacon Lights: ModelKit.findAll inside it ("Red Beacon Light",
 	    "Red Beacon Lights", "Red Beacon Light 3", outermost only). None: a
 	    ProceduralRedSize ball ProceduralRedLift over its bounding box;
@@ -40,8 +43,8 @@
 	── A FOLDER FOR A MAST ─────────────────────────────────────────────────────
 	Nothing the server does with the beacon needs it to be a Model: its parts
 	(ModelKit.partsOf), its box (ModelKit.bounds, which for a Folder is the
-	world-aligned box round its parts, and never an empty one's: findBeacon
-	takes none without a part), the journal's anchoring and its tag, the
+	world-aligned box round its parts, and never an empty one's:
+	ModelKit.findBeacon takes none without a part), the journal's anchoring and its tag, the
 	filters of every ray and box test (which take any instance and all
 	inside it), columnFoot, placeSwitch, and Landing's mastFoot (structureOf
 	asks IsDescendantOf) and ground test all read a Folder as they read a
@@ -64,7 +67,7 @@
 
 	── THE JOURNAL ─────────────────────────────────────────────────────────────
 	Nothing in the map is written directly. The beacon's parts are anchored,
-	the beacon tagged FL_CampaignProp, each red light tagged
+	the beacon tagged FL_CampaignProp and FL_CampaignBeacon, each red light tagged
 	FL_CampaignRedLight, each lens restyled, each PointLight and every
 	procedural prop owned, and the power target tagged FL_CampaignPower (and
 	made queryable when it was not, or the prompt's ray would pass through it),
@@ -157,6 +160,8 @@ local PIVOT_SLACK = INTERACT_RANGE / 2
 local REACH_RINGS = { 5, 10 }
 local REACH_BEARINGS = 8
 local FLOOR_LOOK = 500
+-- How far over the reach point checkSwitch's floor ray starts: enough for a pivot on the floor itself.
+local FLOOR_LIFT = 0.1
 
 local UNLIT_RED = Color3.fromRGB(92, 20, 16)
 local SWITCH_BODY = Color3.fromRGB(64, 68, 72)
@@ -661,44 +666,6 @@ local function placeSwitch(beacon: Instance, foot: Vector3, approach: Vector3): 
 	return foot, false
 end
 
---[[ Whether `instance` can be the radio mast: a lone Part, or a Model or a
-     Folder with a part in it, the three the cutscene preview's
-     findFinaleBeacon takes. A Folder is Finale's alone: ModelKit.findFirst
-     stays Models and Parts for every other name. One with no part has
-     nothing to anchor or light, and its box is a point (an empty Folder's at
-     the world's origin) that would put the finale site, the switch box and
-     the landing zone there. ]]
-local function mastShaped(instance: Instance): boolean
-	if instance:IsA("BasePart") then
-		return true
-	end
-	return (instance:IsA("Model") or instance:IsA("Folder"))
-		and instance:FindFirstChildWhichIsA("BasePart", true) ~= nil
-end
-
---[[ The map's Finale Beacon, in ModelKit.findFirst's order: the exact name
-     anywhere first, then a forgiving one, over what mastShaped takes. The
-     second value, when none is found, is the first Model or Folder of the
-     name passed over for having no part in it, for arm to name. ]]
-local function findBeacon(root: Instance): (Instance?, Instance?)
-	local wanted = ModelKit.fold(MODELS.FinaleBeacon)
-	local descendants = root:GetDescendants()
-	local empty: Instance? = nil
-	for pass = 1, 2 do
-		for _, instance in descendants do
-			local named = if pass == 1
-				then instance.Name == MODELS.FinaleBeacon
-				else ModelKit.fold(instance.Name) == wanted
-			if named and mastShaped(instance) then
-				return instance, nil
-			elseif named and not empty and (instance:IsA("Model") or instance:IsA("Folder")) then
-				empty = instance
-			end
-		end
-	end
-	return nil, empty
-end
-
 -- The first Folder anywhere in `scope` with this name, forgivingly (ModelKit.fold).
 local function folderNamed(scope: Instance, wanted: string): Instance?
 	local folded = ModelKit.fold(wanted)
@@ -708,6 +675,32 @@ local function folderNamed(scope: Instance, wanted: string): Instance?
 		end
 	end
 	return nil
+end
+
+--[[ checkSwitch's floor: the first thing a body could stand on straight down
+     from `point` itself, within `drop`: a CanCollide part or terrain, seeing
+     past `exclude`, every character, the horde, the gore and what Campaign
+     put up. Not ModelKit.groundBelow, the floor for placing something, which
+     starts GROUND_RISE over the point and answers nothing at all when the
+     first thing it meets is named in MapConfig.NeverStandOn: there a Roof or
+     a Ceiling less than 3 studs over the switch read as nowhere to stand,
+     and so did a rooftop the team fights on, and the reach line fired on a
+     switch anybody could hold. A player stands on whatever is solid. ]]
+local function standingFloor(point: Vector3, exclude: { Instance }, drop: number): Vector3?
+	local ignore = table.clone(exclude)
+	for _, body in characters() do
+		table.insert(ignore, body)
+	end
+	for _, name in { MODELS.WorldFolder, "Infected", "FL_Gore" } do
+		local folder = Workspace:FindFirstChild(name)
+		if folder then
+			table.insert(ignore, folder)
+		end
+	end
+	local params = RaycastUtil.excluding(ignore)
+	params.RespectCanCollide = true
+	local hit = Workspace:Raycast(point + UP * FLOOR_LIFT, UP * -(drop + FLOOR_LIFT), params)
+	return if hit then hit.Position else nil
 end
 
 -- A measurement over its limit, to a tenth of a stud rounded up, so it never reads as the limit itself.
@@ -727,10 +720,11 @@ end
          moved on their own, which is how one gets left behind.
        * A reach point no standing body gets its root within INTERACT_RANGE
          of: no floor straight under it, or REACH_RINGS round it, puts a
-         root that close. A floor is ModelKit.groundBelow's (CanCollide parts
-         and terrain, the mast's own hut floor and plinth among them; bodies,
-         the horde and what Campaign put up aside, and here the switch
-         itself), so a switch up the mast, or over a drop, is out of reach.
+         root that close. A floor is standingFloor's (any CanCollide part or
+         terrain from the reach point's height down, the mast's own hut floor
+         and plinth and a roof the team stands on among them; bodies, the
+         horde and what Campaign put up aside, and here the switch itself),
+         so a switch up the mast, or over a drop, is out of reach.
      Only the first that applies is said: with the pivot off the switch, the
      second would measure the wrong point. Nothing changes either way: the
      switch stays the POWER ON target. ]]
@@ -771,8 +765,7 @@ local function checkSwitch(root: Instance, switch: Instance)
 	end
 
 	local function reaches(x: number, z: number): boolean
-		local floor =
-			ModelKit.groundBelow(Vector3.new(x, point.Y, z), { switch }, INTERACT_RANGE + STAND_HEIGHT)
+		local floor = standingFloor(Vector3.new(x, point.Y, z), { switch }, INTERACT_RANGE + STAND_HEIGHT)
 		return floor ~= nil and (floor + UP * STAND_HEIGHT - point).Magnitude <= INTERACT_RANGE
 	end
 	if reaches(point.X, point.Z) then
@@ -786,7 +779,7 @@ local function checkSwitch(root: Instance, switch: Instance)
 			end
 		end
 	end
-	local below = ModelKit.groundBelow(point, { switch }, FLOOR_LOOK)
+	local below = standingFloor(point, { switch }, FLOOR_LOOK)
 	warnOnce(
 		"switchreach:" .. root.Name,
 		string.format(
@@ -806,29 +799,6 @@ local function checkSwitch(root: Instance, switch: Instance)
 				else "there is no floor under it to stand on"
 		)
 	)
-end
-
--- How many Finale Beacons the map has, outermost only (a part of that name inside one is the same mast).
-local function countBeacons(root: Instance): number
-	local wanted = ModelKit.fold(MODELS.FinaleBeacon)
-	local count = 0
-	for _, instance in root:GetDescendants() do
-		if ModelKit.fold(instance.Name) == wanted and mastShaped(instance) then
-			local nested = false
-			local parent = instance.Parent
-			while parent and parent ~= root do
-				if ModelKit.fold(parent.Name) == wanted then
-					nested = true
-					break
-				end
-				parent = parent.Parent
-			end
-			if not nested then
-				count += 1
-			end
-		end
-	end
-	return count
 end
 
 --[[ The top of a light tower's crown: the highest visible part of it, over
@@ -1027,7 +997,7 @@ function Finale.arm(ctx: Ctx)
 	local root = ctx.root
 	local beacon, empty = nil, nil
 	if root then
-		beacon, empty = findBeacon(root)
+		beacon, empty = ModelKit.findBeacon(root)
 	end
 	if not beacon then
 		--[[ Which stand-in sends the signal is already known: CampaignService
@@ -1049,7 +1019,7 @@ function Finale.arm(ctx: Ctx)
 		finale.label = COPY.PromptSignal
 		return
 	end
-	local count = countBeacons(root)
+	local count = #ModelKit.beaconsIn(root)
 	if count > 1 then
 		warnOnce(
 			"beacons:" .. root.Name,
@@ -1069,6 +1039,8 @@ function Finale.arm(ctx: Ctx)
 		journal:set(part, "Anchored", true)
 	end
 	journal:tag(beacon, Attributes.CampaignPropTag)
+	-- The mast every screen's cutscene climbs: the one chosen here, never its own pick.
+	journal:tag(beacon, Attributes.CampaignBeaconTag)
 
 	local lights = {}
 	for _, found in ModelKit.findAll(beacon, MODELS.RedBeaconLight) do

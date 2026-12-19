@@ -27,6 +27,7 @@ local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
+local ServerStorage = game:GetService("ServerStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
@@ -112,43 +113,76 @@ else
 	end
 end
 
--- ── 4. the map's own folders ────────────────────────────────────────────────
---[[ Matched the way MedkitService and the crate lookup do it, and not the
-     obvious way: RECURSIVELY, because the map loads into Workspace.CurrentMap
-     and the folder lives inside it, and case- and space-insensitively, because
-     both services deliberately accept "Medkits", "medkits" and "Med Kits". A
-     FindFirstChild here would have reported a missing folder for a place that
-     has one, which is worse than not checking at all. ]]
-local function findMapFolder(name: string): Instance?
-	local wanted = string.lower(string.gsub(name, "%s+", ""))
-	for _, descendant in Workspace:GetDescendants() do
-		if descendant:IsA("Folder") or descendant:IsA("Model") then
-			if string.lower(string.gsub(descendant.Name, "%s+", "")) == wanted then
-				return descendant
+-- ── 4. the maps' own folders ───────────────────────────────────────────────
+--[[ Where the maps are while you edit: ServerStorage.Maps (and Workspace.Maps,
+     or Workspace.CurrentMap during Play). Not all of Workspace, which holds
+     no map in Edit mode, so every line below read "missing" on a place that
+     had them all. Matched as the game matches (MapConfig.folderMatches:
+     case, spaces, punctuation and a trailing "s"). studio-scripts/MapAudit.lua
+     says the same per map, and much more. ]]
+local mapRoots: { Instance } = {}
+if MapConfig then
+	for _, container in
+		{
+			ServerStorage:FindFirstChild(MapConfig.StorageFolder),
+			Workspace:FindFirstChild(MapConfig.StorageFolder),
+			Workspace:FindFirstChild(MapConfig.LiveFolder),
+		}
+	do
+		for _, map in container and container:GetChildren() or {} do
+			if map:IsA("Model") then
+				table.insert(mapRoots, map)
 			end
 		end
 	end
-	return nil
+end
+
+local function findMapFolder(name: string): (number, number)
+	local maps, filled = 0, 0
+	for _, map in mapRoots do
+		maps += 1
+		for _, descendant in map:GetDescendants() do
+			if
+				(descendant:IsA("Folder") or descendant:IsA("Model"))
+				and MapConfig.folderMatches(descendant.Name, name)
+				and #descendant:GetChildren() > 0
+			then
+				filled += 1
+				break
+			end
+		end
+	end
+	return maps, filled
 end
 
 if MapConfig then
-	for label, spec in { medkits = MapConfig.Medkits, ammo = MapConfig.AmmoCrates } :: { [string]: any } do
-		local name = spec and spec.FolderName
-		if typeof(name) == "string" then
-			local folder = findMapFolder(name)
-			local count = if folder then #folder:GetChildren() else 0
-			if count == 0 then
-				warnAbout(
-					string.format(
-						'no folder called "%s" anywhere in Workspace with anything in it — there will be no %s '
-							.. "in the round, and picking one up is most of why a side room is worth opening",
-						name,
-						label
-					)
+	if #mapRoots == 0 then
+		warnAbout(
+			string.format(
+				"no map models in ServerStorage.%s: put your maps there, named as MapConfig.Maps names them",
+				MapConfig.StorageFolder
+			)
+		)
+	end
+	local families = { ammo = MapConfig.AmmoCrates.FolderName }
+	for _, family in MapConfig.MapItems do
+		families[string.lower(family.key)] = family.folderName
+	end
+	for label, name in families do
+		local maps, filled = findMapFolder(name)
+		if maps > 0 and filled < maps then
+			warnAbout(
+				string.format(
+					'%d of %d map(s) have no "%s" folder with anything in it, so there will be no %s there '
+						.. "(MapAudit.lua says which)",
+					maps - filled,
+					maps,
+					name,
+					label
 				)
-			else
-				print(string.format("  %-14s %d in %s", label, count, folder:GetFullName()))
-			end
+			)
+		elseif maps > 0 then
+			print(string.format("  %-14s in all %d map(s)", label, maps))
 		end
 	end
 end
@@ -156,7 +190,8 @@ end
 -- ── 5. map tags ─────────────────────────────────────────────────────────────
 --[[ These are what the level system runs on. Untagged is not fatal — every one
      has a fallback — but the fallbacks are all "spawn by raw distance", which
-     is the difference between a designed level and a shooting gallery. ]]
+     is the difference between a designed level and a shooting gallery.
+     Counted per map, in the maps above. ]]
 local TAGS: { { tag: string, need: number, why: string } } = {
 	{
 		tag = "FL_SurvivorSpawn",
@@ -174,27 +209,79 @@ local TAGS: { { tag: string, need: number, why: string } } = {
 		why = "nothing knows what is AHEAD of the team, so the horde arrives from behind as often as in front",
 	},
 	{ tag = "FL_ItemSpawn", need = 1, why = "pickups scatter instead of stocking the route" },
-	{ tag = "FL_SafeRoom", need = 1, why = "no start or end room" },
 }
 
 print("")
 for _, entry in TAGS do
-	local tagged = CollectionService:GetTagged(entry.tag)
-	local live = 0
-	for _, instance in tagged do
-		if instance:IsDescendantOf(Workspace) then
-			live += 1
+	local short = {}
+	for _, map in mapRoots do
+		local count = 0
+		for _, instance in CollectionService:GetTagged(entry.tag) do
+			if instance:IsDescendantOf(map) then
+				count += 1
+			end
+		end
+		if count < entry.need then
+			table.insert(short, string.format("%s %d", map.Name, count))
 		end
 	end
-	if live < entry.need then
+	if #short > 0 then
 		warnAbout(
-			string.format("%s: %d tagged, wants at least %d — %s", entry.tag, live, entry.need, entry.why)
+			string.format(
+				"%s: wants at least %d per map (%s) — %s",
+				entry.tag,
+				entry.need,
+				table.concat(short, ", "),
+				entry.why
+			)
 		)
-	else
-		print(string.format("  %-18s %d", entry.tag, live))
+	elseif #mapRoots > 0 then
+		print(string.format("  %-18s every map", entry.tag))
 	end
 end
 
+-- ── 5b. Campaign ────────────────────────────────────────────────────────────
+--[[ The switches a published game should not ship with, and where the light
+     tower and the helicopter come from. MapAudit.lua checks each map's radio
+     mast, markers and pads, and the two models in detail. ]]
+local okCampaign, CampaignConfig = pcall(require, shared.Config.CampaignConfig)
+if okCampaign then
+	print("")
+	print(
+		string.format("  campaign       %s", if CampaignConfig.Enabled then "on the menu" else "switched off")
+	)
+	local debug = CampaignConfig.Debug
+	for _, name in { "QuickTest", "DrawSites" } do
+		if debug[name] == true then
+			warnAbout(string.format("CampaignConfig.Debug.%s is on: turn it off before you publish", name))
+		end
+	end
+	if debug.PreviewCutscene == true then
+		note(
+			"CampaignConfig.Debug.PreviewCutscene is on: it plays only in Studio, but turn it off before you publish"
+		)
+	end
+	local objectives = nil
+	for _, root in { ReplicatedStorage, ServerStorage } do
+		local folder = root:FindFirstChild("Assets")
+		for _, child in folder and folder:GetChildren() or {} do
+			if MapConfig and MapConfig.folderMatches(child.Name, CampaignConfig.Models.Category) then
+				objectives = objectives or child
+			end
+		end
+	end
+	print(
+		string.format(
+			"  objectives     %s",
+			if objectives
+				then objectives:GetFullName()
+					.. " (MapAudit.lua says which light tower and helicopter a round uses)"
+				else "none: the built-in light tower and helicopter"
+		)
+	)
+else
+	fail("could not read Shared.Config.CampaignConfig: " .. tostring(CampaignConfig))
+end
 -- ── 6. rigs ─────────────────────────────────────────────────────────────────
 --[[ The check that has caught the most. A supplied model with no Motor6D is
      animated by nothing — not by a clip, and not by the procedural fallback,

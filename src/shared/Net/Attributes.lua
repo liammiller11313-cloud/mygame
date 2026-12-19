@@ -701,6 +701,12 @@ Attributes.EnchantBook = table.freeze({
 	                     put up when there is none. CutsceneController finds the
 	                     mast it climbs by this exact literal (its RED_LIGHT_TAG),
 	                     so the two must never differ.
+	  CampaignBeaconTag  the one Finale Beacon Campaign/Finale.arm chose, from
+	                     prep until the round is over. Every screen's cutscene
+	                     takes it ahead of its own search (CutsceneController's
+	                     findFinaleBeacon), so all of them climb the mast the
+	                     server lit, however many things in the map answer to
+	                     the name.
 	  TowerLampTag       each lamp lens, which the client flickers and culls.
 	  TowerStrobeTag     the strobe dome.
 ]]
@@ -708,6 +714,7 @@ Attributes.LightTowerTag = "FL_LightTower"
 Attributes.CampaignPropTag = "FL_CampaignProp"
 Attributes.CampaignPowerTag = "FL_CampaignPower"
 Attributes.CampaignRedLightTag = "FL_CampaignRedLight"
+Attributes.CampaignBeaconTag = "FL_CampaignBeacon"
 Attributes.TowerLampTag = "FL_TowerLamp"
 Attributes.TowerStrobeTag = "FL_TowerStrobe"
 

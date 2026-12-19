@@ -565,11 +565,13 @@ function Landing.gather(ctx: Ctx, site: Vector3): LandingInput
 			table.insert(pads, pad)
 		else
 			warnOnce(
-				"farpad:" .. (if root then root.Name else "?"),
+				"farpad:" .. pad:GetFullName(),
 				string.format(
-					"a %s in %s stands more than %d studs from the finale site and is not used",
-					MODELS.HelicopterPad,
-					if root then root.Name else "the map",
+					"%s stands %s studs from the finale site, more than %d, and is not used",
+					pad:GetFullName(),
+					if centre
+						then string.format("%.0f", flatDistance(centre, site))
+						else "an unknown number of",
 					LANDING.SearchRadius
 				)
 			)

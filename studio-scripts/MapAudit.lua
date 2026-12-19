@@ -13,6 +13,14 @@
 	Lines that start with "  ok" are fine. Lines printed in yellow are things to
 	build or fix, and each one names what the game looks for.
 
+	CAMPAIGN: each map's Campaign lines come from Campaign's own finders
+	(Server.Round.Campaign.ModelKit and Campaign/Cutscene, required read-only),
+	so the radio mast, its red lights, its switch, the markers, the pads and
+	the light tower and helicopter named here are the ones a round takes. The
+	maps sit in ServerStorage, where no ray reaches, so whether a body can
+	reach the switch, the floor under a marker and the landing tests are the
+	round's to say in the Output when it gets there (docs/CAMPAIGN.md, 4).
+
 	To audit one map, set ONLY to its name, e.g. local ONLY = "Clinton".
 	CHECK_IMAGES asks Roblox who owns each vote-card image and whether it is an
 	Image or a Decal (one web request per map). Set it to false to stay offline.
@@ -23,6 +31,7 @@ local CHECK_IMAGES = true
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -53,9 +62,32 @@ local EventConfig = config("EventConfig")
 local DestructionConfig = config("DestructionConfig")
 local BarricadeConfig = config("BarricadeConfig")
 local GameModeConfig = config("GameModeConfig")
+local CampaignConfig = config("CampaignConfig")
+local GameConfig = config("GameConfig")
 if not MapConfig then
 	return
 end
+
+-- Campaign's own finders (see the top). Neither changes anything when required.
+local function campaignModule(name: string): any
+	local server = ServerScriptService:FindFirstChild("Server")
+	local round = server and server:FindFirstChild("Round")
+	local folder = round and round:FindFirstChild("Campaign")
+	local module = folder and folder:FindFirstChild(name)
+	if not (module and module:IsA("ModuleScript")) then
+		warn("[MapAudit] there is no Server.Round.Campaign." .. name .. "; the Campaign lines are skipped")
+		return nil
+	end
+	local loaded, result = pcall(require, module)
+	if not loaded then
+		warn(string.format("[MapAudit] could not read Server.Round.Campaign.%s: %s", name, tostring(result)))
+		return nil
+	end
+	return result
+end
+
+local ModelKit = campaignModule("ModelKit")
+local CampaignCutscene = campaignModule("Cutscene")
 
 -- ── output ──────────────────────────────────────────────────────────────────
 
@@ -562,6 +594,621 @@ local function auditEvents(root: Model, lightsInMap: number)
 	end
 end
 
+-- ── Campaign ────────────────────────────────────────────────────────────────
+
+-- Case, spaces and punctuation folded: how the cutscene finds a helicopter's parts.
+local function squashName(name: string): string
+	return string.lower((string.gsub(name, "[^%w]", "")))
+end
+
+--[[ How many lights, markers or pads a Model taken as one of them holds
+     itself: another Model of the name, or a part of the name with a number.
+     Two or more is a group a round reads as ONE (ModelKit.findAll never
+     looks inside what it takes); a light whose lens parts share its name is
+     still one light. ]]
+local function innerMatches(instance: Instance, base: string): number
+	local count = 0
+	for _, descendant in instance:GetDescendants() do
+		local order = if descendant:IsA("Model") or descendant:IsA("BasePart")
+			then ModelKit.numbered(descendant.Name, base)
+			else nil
+		if order and (descendant:IsA("Model") or order > 0) then
+			count += 1
+		end
+	end
+	return count
+end
+
+local function flatDistance(a: Vector3, b: Vector3): number
+	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
+end
+
+--[[ The light tower and the helicopter, which are the same on every map:
+     found as the round finds them (ModelKit.suppliedEntry, and
+     Campaign/Cutscene.helicopterIn, which is every client's rule). ]]
+local function auditCampaignModels()
+	if not (CampaignConfig and ModelKit) then
+		return
+	end
+	local MODELS = CampaignConfig.Models
+	print("")
+	print(
+		"── Campaign models (the same on every map) ─────────────────────────────"
+	)
+
+	local entry = if typeof(ModelKit.suppliedEntry) == "function"
+		then ModelKit.suppliedEntry(MODELS.LightTower)
+		else nil
+	if not entry then
+		info(
+			string.format(
+				"light tower: the built-in work-light trailer (no %q in ReplicatedStorage or ServerStorage > Assets > %s)",
+				MODELS.LightTower,
+				MODELS.Category
+			)
+		)
+	else
+		local tower = entry
+		if entry:IsA("Folder") then
+			for _, child in entry:GetChildren() do
+				if child:IsA("Model") or child:IsA("Tool") then
+					tower = child
+					break
+				end
+			end
+			info(
+				string.format(
+					"%s is a folder of versions; the round uses the first, %q",
+					entry:GetFullName(),
+					tower.Name
+				)
+			)
+		end
+		if #ModelKit.partsOf(tower) == 0 then
+			todo(
+				string.format(
+					"light tower %s has no parts in it, so the built-in one is used. Put the tower's parts inside it, or delete it",
+					tower:GetFullName()
+				)
+			)
+		else
+			local _, size = ModelKit.bounds(tower)
+			ok(string.format("light tower %s, %.1f studs tall", tower:GetFullName(), size.Y))
+			if size.Y < MODELS.TowerMinHeight or size.Y > MODELS.TowerMaxHeight then
+				todo(
+					string.format(
+						"the light tower is not %d to %d studs tall, so the round scales it to %d",
+						MODELS.TowerMinHeight,
+						MODELS.TowerMaxHeight,
+						MODELS.TowerTarget
+					)
+				)
+			end
+			local lamps = #ModelKit.childrenPrefixed(tower, MODELS.Lamp)
+			if lamps == 0 then
+				todo(
+					string.format(
+						"the light tower has no part named %s, so it gets an invisible lamp. Name its lens parts %s, %s 2 ...",
+						MODELS.Lamp,
+						MODELS.Lamp,
+						MODELS.Lamp
+					)
+				)
+			else
+				info(string.format("  %d lamp lens part(s)", lamps))
+			end
+			for _, piece in { MODELS.Strobe, MODELS.Panel } do
+				if not ModelKit.childNamed(tower, piece) then
+					info(string.format("  no %s: optional (docs/CAMPAIGN.md, the light tower)", piece))
+				end
+			end
+		end
+	end
+
+	if not (CampaignCutscene and typeof(CampaignCutscene.helicopterIn) == "function") then
+		return
+	end
+	local shared, sharedOther = CampaignCutscene.helicopterIn(ReplicatedStorage)
+	local stored, storedOther = CampaignCutscene.helicopterIn(ServerStorage)
+	for _, other in { sharedOther, storedOther } do
+		if other then
+			todo(
+				string.format(
+					"%s is a %s, not a Model, so it is never flown. Select its parts, group them with Cmd+G and name that Model %s",
+					other:GetFullName(),
+					other.ClassName,
+					MODELS.Helicopter
+				)
+			)
+		end
+	end
+	local helicopter = shared or stored
+	if not helicopter then
+		info("helicopter: the built-in one")
+		return
+	end
+	if shared and stored then
+		info(
+			string.format(
+				"  %s is never copied across: the one in ReplicatedStorage is flown",
+				stored:GetFullName()
+			)
+		)
+	end
+	if #ModelKit.partsOf(helicopter) == 0 then
+		todo(
+			string.format(
+				"helicopter %s has no parts in it, so the built-in one flies instead. Put its parts inside it, or delete it",
+				helicopter:GetFullName()
+			)
+		)
+		return
+	end
+	local _, size = helicopter:GetBoundingBox()
+	local longest = math.max(size.X, size.Y, size.Z)
+	ok(
+		string.format(
+			"helicopter %s, %.0f studs long%s%s",
+			helicopter:GetFullName(),
+			longest,
+			if shared then "" else " (copied to ReplicatedStorage when a Campaign round starts)",
+			if helicopter:GetAttribute("FL_BuiltInFit") == true
+				then ", fitted as the built-in (FL_BuiltInFit)"
+				else ""
+		)
+	)
+	if longest < MODELS.HelicopterMinLength or longest > MODELS.HelicopterMaxLength then
+		todo(
+			string.format(
+				"the helicopter's longest side is not %d to %d studs, so the escape scales it to %d",
+				MODELS.HelicopterMinLength,
+				MODELS.HelicopterMaxLength,
+				MODELS.HelicopterTarget
+			)
+		)
+	end
+	local missing = {}
+	for _, piece in { "Base", "Main Rotor", "Tail Rotor", "Searchlight", "Door", "Cabin", "Seat 1", "Seat 2" } do
+		local wanted, found = squashName(piece), false
+		for _, descendant in helicopter:GetDescendants() do
+			if squashName(descendant.Name) == wanted then
+				found = true
+				break
+			end
+		end
+		if not found then
+			table.insert(missing, piece)
+		end
+	end
+	if #missing > 0 then
+		info(
+			string.format(
+				"  the helicopter has no %s: the escape goes without what each does (docs/CAMPAIGN.md, the helicopter)",
+				table.concat(missing, ", ")
+			)
+		)
+	end
+end
+
+--[[ One map's Campaign: whether it hosts it (MapConfig), the radio mast a
+     round takes (ModelKit.findBeacon), its red lights, its switch, the
+     markers and the pads, each by ModelKit's own finder. What is measured is
+     arithmetic on the parts: the finale site is the flat middle of the
+     mast's upper half (Finale's columnFoot), and the mast's foot is under
+     its highest red light (Landing.mastFoot), the two points the landing
+     tests are measured from. ]]
+local function auditCampaign(root: Model, id: string)
+	if not (CampaignConfig and ModelKit and typeof(ModelKit.findBeacon) == "function") then
+		info("Campaign: not checked (CampaignConfig or Campaign/ModelKit is not synced)")
+		return
+	end
+	local MODELS = CampaignConfig.Models
+	if not MapConfig.allowsMode(id, CampaignConfig.Mode) then
+		info(string.format("Campaign: never played on %s (its MapConfig row says campaign = false)", id))
+		return
+	end
+	ok(
+		string.format(
+			"Campaign: played on %s%s; light tower and helicopter as in Campaign models above",
+			id,
+			if CampaignConfig.Enabled
+				then ""
+				else " (but CampaignConfig.Enabled is false, so nobody can pick it)"
+		)
+	)
+	local range = if GameConfig then GameConfig.Interaction.Range else 14
+
+	-- The middle of a light or a pad as the round measures it (Landing's centreOf).
+	local function centreOf(instance: Instance): Vector3?
+		if instance:IsA("BasePart") then
+			return instance.Position
+		end
+		local parts = ModelKit.partsOf(instance)
+		if #parts == 0 then
+			return nil
+		end
+		if instance:IsA("Model") then
+			return (instance:GetBoundingBox()).Position
+		end
+		local sum = Vector3.zero
+		for _, part in parts do
+			sum += part.Position
+		end
+		return sum / #parts
+	end
+
+	local beacon, empty = ModelKit.findBeacon(root)
+	local site: Vector3? = nil
+	local foot: Vector3? = nil
+	if not beacon then
+		if empty then
+			todo(
+				string.format(
+					"%s has no parts in it, so it is not the radio mast and the last light tower sends the signal. Put the mast's parts inside it, or delete it",
+					empty:GetFullName()
+				)
+			)
+		else
+			info(
+				string.format(
+					"no %s: the last light tower sends the signal (optional; docs/CAMPAIGN.md, section 2)",
+					MODELS.FinaleBeacon
+				)
+			)
+		end
+	else
+		local masts = ModelKit.beaconsIn(root)
+		ok(
+			string.format(
+				"radio mast %s (a %s, by %s)",
+				beacon:GetFullName(),
+				beacon.ClassName,
+				if beacon.Name == MODELS.FinaleBeacon
+					then "its exact name"
+					else "a forgiving match of its name"
+			)
+		)
+		if #masts > 1 then
+			local names = {}
+			for _, each in masts do
+				table.insert(names, each:GetFullName())
+			end
+			todo(
+				string.format(
+					"%d models answer to %q (%s); a round uses the first, %s. Delete or rename the others",
+					#masts,
+					MODELS.FinaleBeacon,
+					table.concat(names, ", "),
+					beacon:GetFullName()
+				)
+			)
+		end
+
+		-- Its height and the finale site, as Finale's columnFoot works them out.
+		local parts = ModelKit.partsOf(beacon)
+		local low, high = math.huge, -math.huge
+		for _, part in parts do
+			local frame, half = part.CFrame, part.Size / 2
+			local reach = math.abs(frame.RightVector.Y) * half.X
+				+ math.abs(frame.UpVector.Y) * half.Y
+				+ math.abs(frame.LookVector.Y) * half.Z
+			low = math.min(low, frame.Position.Y - reach)
+			high = math.max(high, frame.Position.Y + reach)
+		end
+		local sum, upper = Vector3.zero, 0
+		for _, part in parts do
+			if part.Position.Y > low + (high - low) * 0.5 then
+				sum += part.Position
+				upper += 1
+			end
+		end
+		site = if upper > 0 then sum / upper else (ModelKit.bounds(beacon)).Position
+		info(string.format("  %.0f studs from its lowest part to its top, %d part(s)", high - low, #parts))
+
+		-- Its red lights (ModelKit.findAll, outermost only), and the top one the climb ends at.
+		local lights = ModelKit.findAll(beacon, MODELS.RedBeaconLight)
+		if #lights == 0 then
+			todo(
+				string.format(
+					"no %q inside the mast, so a red ball is put up over its top instead. Name its aviation lights %q, %q ...",
+					MODELS.RedBeaconLight,
+					MODELS.RedBeaconLight,
+					MODELS.RedBeaconLight .. " 2"
+				)
+			)
+			foot = (ModelKit.bounds(beacon)).Position
+		else
+			local top: Vector3? = nil
+			local topLight: Instance? = nil
+			for _, found in lights do
+				local light = found.instance
+				local centre = centreOf(light)
+				if centre and (not top or centre.Y > top.Y) then
+					top, topLight = centre, light
+				end
+				local held = if light:IsA("Model") then innerMatches(light, MODELS.RedBeaconLight) else 0
+				if held >= 2 then
+					todo(
+						string.format(
+							"%s is one Model holding %d red lights: a round lights it as ONE light and takes its middle for the mast's top. Make it a Folder, so each is a light",
+							light:GetFullName(),
+							held
+						)
+					)
+				end
+				local visible, lens = 0, 0
+				for _, part in ModelKit.partsOf(light) do
+					if part.Transparency < 0.95 then
+						visible += 1
+						if part.Material == Enum.Material.Neon or part.Material == Enum.Material.Glass then
+							lens += 1
+						end
+					end
+				end
+				if visible == 0 then
+					todo(
+						string.format(
+							"%s has nothing visible (every part at Transparency 0.95 or more), so nothing of it lights",
+							light:GetFullName()
+						)
+					)
+				elseif lens == 0 then
+					info(
+						string.format(
+							"  %s has no Neon or Glass part, so its largest visible part glows",
+							light.Name
+						)
+					)
+				end
+			end
+			foot = top
+			if top and topLight and site then
+				ok(
+					string.format(
+						"%d red light(s); the top one, %s, is %.0f studs up, %.0f studs off the middle of the mast's upper half",
+						#lights,
+						topLight.Name,
+						top.Y - low,
+						flatDistance(top, site)
+					)
+				)
+			end
+		end
+
+		-- Its Power Switch (ModelKit.childNamed, inside the mast only).
+		local switch = ModelKit.childNamed(beacon, MODELS.PowerSwitch)
+		if switch and #ModelKit.partsOf(switch) == 0 then
+			todo(
+				string.format(
+					"%s has no parts in it, so a switch box stands in at the mast's foot. Put the switch's parts inside it",
+					switch:GetFullName()
+				)
+			)
+		elseif switch then
+			local point = if switch:IsA("BasePart") then switch.Position else switch:GetPivot().Position
+			if switch:IsA("Model") then
+				local frame, size = ModelKit.bounds(switch)
+				local offset = frame:PointToObjectSpace(point)
+				local half = size / 2
+				local gap = (offset - Vector3.new(
+					math.clamp(offset.X, -half.X, half.X),
+					math.clamp(offset.Y, -half.Y, half.Y),
+					math.clamp(offset.Z, -half.Z, half.Z)
+				)).Magnitude
+				if gap > range / 2 then
+					todo(
+						string.format(
+							"%s is a Model whose pivot is %.1f studs from its parts, and the hold to POWER ON only starts within %d studs of that pivot: right-click it > Reset Pivot",
+							switch:GetFullName(),
+							gap,
+							range
+						)
+					)
+				end
+			end
+			ok(
+				string.format(
+					"power switch %s, %s %.1f studs over the mast's lowest part (a round checks the reach exactly as it starts; within about %d studs of the floor is right)",
+					switch:GetFullName(),
+					if switch:IsA("BasePart") then "its middle" else "its pivot",
+					point.Y - low,
+					range + 3
+				)
+			)
+		else
+			local folder = nil
+			for _, descendant in beacon:GetDescendants() do
+				if
+					descendant:IsA("Folder")
+					and ModelKit.fold(descendant.Name) == ModelKit.fold(MODELS.PowerSwitch)
+				then
+					folder = descendant
+					break
+				end
+			end
+			local elsewhere = ModelKit.findFirst(root, MODELS.PowerSwitch)
+			if folder then
+				todo(
+					string.format(
+						"%s is a Folder, which can never be the switch, so a switch box stands in. Select its parts, group them with Cmd+G and name that Model %q",
+						folder:GetFullName(),
+						MODELS.PowerSwitch
+					)
+				)
+			elseif elsewhere then
+				todo(
+					string.format(
+						"%s is outside the %s, so a round never uses it and a switch box stands in at the foot. Move it inside the mast's model",
+						elsewhere:GetFullName(),
+						MODELS.FinaleBeacon
+					)
+				)
+			else
+				todo(
+					string.format(
+						"no %q inside the mast, so a hazard-striped switch box stands in at its foot. Add a Part named %q at the hut door",
+						MODELS.PowerSwitch,
+						MODELS.PowerSwitch
+					)
+				)
+			end
+		end
+	end
+
+	-- The Light Tower Spot markers (ModelKit.findAll over the whole map).
+	local towers = CampaignConfig.Towers
+	local markers = ModelKit.findAll(root, MODELS.TowerSpot)
+	if #markers == 0 then
+		info(
+			string.format(
+				"no %s markers: a round places %d light towers itself (%d on a route of %d studs or more)",
+				MODELS.TowerSpot,
+				towers.Count,
+				towers.LongRouteCount,
+				towers.LongRoute
+			)
+		)
+	else
+		ok(
+			string.format(
+				"%d %s marker(s): one light tower each, numbered ones first",
+				#markers,
+				MODELS.TowerSpot
+			)
+		)
+		if #markers > towers.MaxTowers then
+			todo(string.format("%d markers; only the first %d are used", #markers, towers.MaxTowers))
+		end
+		local shown, numbers = {}, {}
+		for _, marker in markers do
+			local instance = marker.instance
+			local held = if instance:IsA("Model") then innerMatches(instance, MODELS.TowerSpot) else 0
+			if held >= 2 then
+				todo(
+					string.format(
+						"%s is one Model holding %d markers: a round reads it as ONE marker. Make it a Folder",
+						instance:GetFullName(),
+						held
+					)
+				)
+			end
+			-- A Decal (or a Texture, or a gui) shows however see-through its part is.
+			local seen = false
+			for _, part in ModelKit.partsOf(instance) do
+				seen = seen or part.Transparency < 1 or part.CanCollide
+			end
+			for _, descendant in instance:GetDescendants() do
+				seen = seen
+					or (descendant:IsA("Decal") and descendant.Transparency < 1)
+					or (
+						(descendant:IsA("SurfaceGui") or descendant:IsA("BillboardGui"))
+						and descendant.Enabled
+					)
+			end
+			if seen then
+				table.insert(shown, instance.Name)
+			end
+			if marker.order > 0 then
+				numbers[marker.order] = (numbers[marker.order] or 0) + 1
+			end
+		end
+		if #shown > 0 then
+			todo(
+				string.format(
+					"%d marker(s) can be seen or bumped into in Classic and Versus (%s): Campaign hides them only for its own rounds. Set Transparency 1 and CanCollide off, and take off any Decal once it has shown you the front",
+					#shown,
+					table.concat(shown, ", ")
+				)
+			)
+		end
+		for number, count in numbers do
+			if count > 1 then
+				info(
+					string.format(
+						"  %d markers are numbered %d; they go in order along the route",
+						count,
+						number
+					)
+				)
+			end
+		end
+	end
+
+	-- The Helicopter Pads (ModelKit.findAll), against the two points the landing tests measure from.
+	local landing, cutscene = CampaignConfig.Landing, CampaignConfig.Cutscene
+	local pads = ModelKit.findAll(root, MODELS.HelicopterPad)
+	if #pads == 0 then
+		info(
+			string.format(
+				"no %s: the helicopter looks for its own spot, and the Output says so if it has to hover",
+				MODELS.HelicopterPad
+			)
+		)
+	end
+	for _, found in pads do
+		local pad = found.instance
+		local centre = centreOf(pad)
+		local held = if pad:IsA("Model") then innerMatches(pad, MODELS.HelicopterPad) else 0
+		if held >= 2 then
+			todo(
+				string.format(
+					"%s is one Model holding %d pads: a round reads it as ONE pad, at its middle. Make it a Folder",
+					pad:GetFullName(),
+					held
+				)
+			)
+		end
+		if centre and site and foot then
+			local fromSite, fromFoot = flatDistance(centre, site), flatDistance(centre, foot)
+			if fromSite > landing.SearchRadius then
+				todo(
+					string.format(
+						"%s is %.0f studs from the finale site, more than %d, so it is never used. Move it within %d studs of the mast",
+						pad:GetFullName(),
+						fromSite,
+						landing.SearchRadius,
+						landing.SearchRadius
+					)
+				)
+			elseif fromFoot < cutscene.LandingFromMast then
+				todo(
+					string.format(
+						"%s is %.0f studs from the mast's foot (under its top red light) and must be at least %d, so it is passed over. Move it further out",
+						pad:GetFullName(),
+						fromFoot,
+						cutscene.LandingFromMast
+					)
+				)
+			else
+				ok(
+					string.format(
+						"helicopter pad %s, %.0f studs from the mast's foot; its sky, level and height are tested when the last tower lights",
+						pad:GetFullName(),
+						fromFoot
+					)
+				)
+			end
+			if beacon and pad:IsDescendantOf(beacon) then
+				info(
+					string.format(
+						"  it is inside the %s: on a deck or a roof of the mast, make the pad wider than %d studs",
+						MODELS.FinaleBeacon,
+						landing.Clearance * 2
+					)
+				)
+			end
+		elseif centre then
+			info(
+				string.format(
+					"helicopter pad %s: with no radio mast it is used only within %d studs of the light tower that sends the signal",
+					pad:GetFullName(),
+					landing.SearchRadius
+				)
+			)
+		end
+	end
+end
+
 local function auditMap(root: Model)
 	local id = root.Name
 	local definition = MapConfig.get(id)
@@ -781,6 +1428,7 @@ local function auditMap(root: Model)
 
 	auditPuzzle(root, id)
 	auditEvents(root, lights)
+	auditCampaign(root, id)
 
 	-- What breaks.
 	info(string.format("%d glass pane(s) will shatter", glassBreaks))
@@ -870,6 +1518,11 @@ if ONLY == nil then
 end
 if #maps == 0 then
 	warn(string.format("[MapAudit] no map models found in ServerStorage.%s", MapConfig.StorageFolder))
+end
+
+local okModels, whyModels = pcall(auditCampaignModels)
+if not okModels then
+	warn("[MapAudit] the Campaign models check stopped early: " .. tostring(whyModels))
 end
 
 for _, model in maps do

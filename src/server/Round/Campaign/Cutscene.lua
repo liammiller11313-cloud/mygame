@@ -89,7 +89,11 @@
 	Objectives > Helicopter, else the built-in HelicopterModel, and looks
 	nowhere else. A Helicopter supplied only under ServerStorage > Assets >
 	Objectives is copied there at prep, its scripts stripped (a client script
-	in ReplicatedStorage would run on every client), once per server.
+	in ReplicatedStorage would run on every client), once per server. Both
+	sides find the folder and the model by one rule (helicopterIn, the
+	client's findNamed word for word: case, spaces and punctuation folded,
+	then one trailing "s" forgiven too), so a "Helicopters" kept in
+	ServerStorage is copied across as one kept in ReplicatedStorage is flown.
 
 	A plain module its owner requires, not a registered service. Nothing runs
 	at require time. It does not require Landing at load, so that Landing may
@@ -106,6 +110,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
+local MapConfig = require(Shared.Config.MapConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 
@@ -322,7 +327,11 @@ local function foldName(name: string): string
 	return (string.gsub(string.lower(name), "[^%w]", ""))
 end
 
--- CutsceneController's findNamed: a child whose name folds to `name`'s, else any descendant.
+--[[ CutsceneController's findNamed, word for word: a child whose name folds
+     to `name`'s, else any descendant; then, only when nothing matched so,
+     the same with one trailing "s" forgiven as well (MapConfig.folderMatches),
+     so a "Helicopters" or an "Objective" folder is found here exactly when
+     every client finds it, and whatever matched without it still wins. ]]
 local function findNamed(root: Instance?, name: string): Instance?
 	if not root then
 		return nil
@@ -333,19 +342,36 @@ local function findNamed(root: Instance?, name: string): Instance?
 			return child
 		end
 	end
-	for _, descendant in root:GetDescendants() do
+	local descendants = root:GetDescendants()
+	for _, descendant in descendants do
 		if foldName(descendant.Name) == wanted then
+			return descendant
+		end
+	end
+	for _, child in root:GetChildren() do
+		if MapConfig.folderMatches(child.Name, name) then
+			return child
+		end
+	end
+	for _, descendant in descendants do
+		if MapConfig.folderMatches(descendant.Name, name) then
 			return descendant
 		end
 	end
 	return nil
 end
 
--- The helicopter under `root` > Assets > Objectives, found the way every client finds it.
-local function helicopterIn(root: Instance): Model?
+--[[ What is under `root` > Assets > Objectives answering to the helicopter's
+     name, found the way every client finds it: the Model to fly, else nil
+     and whatever was there instead (a Folder of its parts, a MeshPart), for
+     the line in the Output. studio-scripts/MapAudit.lua asks this too. ]]
+function Cutscene.helicopterIn(root: Instance): (Model?, Instance?)
 	local folder = findNamed(root:FindFirstChild(ASSETS_FOLDER), MODELS.Category)
 	local found = findNamed(folder, MODELS.Helicopter)
-	return if found and found:IsA("Model") then found else nil
+	if found and found:IsA("Model") then
+		return found, nil
+	end
+	return nil, found
 end
 
 -- The copy this server put in ReplicatedStorage, once.
@@ -358,11 +384,22 @@ local copied: Model? = nil
      supplied model with no parts is not copied, so every client flies the
      built-in one instead of nothing. Never yields. ]]
 function Cutscene.prepare(_ctx: Ctx)
-	if (copied and copied.Parent) or helicopterIn(ReplicatedStorage) then
+	if (copied and copied.Parent) or Cutscene.helicopterIn(ReplicatedStorage) then
 		return
 	end
-	local supplied = helicopterIn(ServerStorage)
+	local supplied, other = Cutscene.helicopterIn(ServerStorage)
 	if not supplied then
+		if other then
+			warnOnce(
+				"notModelHelicopter",
+				other:GetFullName()
+					.. " is a "
+					.. other.ClassName
+					.. ", not a Model, so every screen flies the built-in helicopter instead: select your "
+					.. "helicopter's parts, group them with Cmd+G and name that Model "
+					.. MODELS.Helicopter
+			)
+		end
 		return
 	end
 	if #ModelKit.partsOf(supplied) == 0 then

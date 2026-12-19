@@ -630,8 +630,9 @@ CampaignService:hasEscaped(player: Player): boolean
   `Attributes.LightTower` on each tower model, `Attributes.Player.CampaignSeat`);
   moments as `Remotes.Event.CampaignBeat`, and each screen in the round says it
   has gone black for the escape with `Remotes.Event.CampaignBlack`. Its tags (`FL_CampaignProp`,
-  `FL_CampaignPower`, `FL_CampaignRedLight`, and the towers' `FL_LightTower`,
-  `FL_TowerLamp` and `FL_TowerStrobe`) are only ever set in Campaign.
+  `FL_CampaignPower`, `FL_CampaignRedLight`, `FL_CampaignBeacon` (the one radio mast
+  every screen climbs), and the towers' `FL_LightTower`, `FL_TowerLamp` and
+  `FL_TowerStrobe`) are only ever set in Campaign.
 - Numbers in `Shared/Config/CampaignConfig.lua` (`Enabled` hides the whole mode);
   the map author's contracts and the Studio checklist are in `docs/CAMPAIGN.md`.
 

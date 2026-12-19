@@ -377,13 +377,16 @@ Rules for everything in this section:
   and `Finale Beacons` all work, in the round and in the cutscene preview alike.
   Only a single "s" comes off: `Power Switches` is not a Power Switch. Digits are
   not ignored: `Light Tower Spot 2` is a numbered marker, and `Finale Beacon 2` is
-  not a Finale Beacon. An exact name always beats a loose one. Type the names
-  exactly anyway, as a few places forgive less: the parts inside your
-  `Helicopter` never get the trailing "s" forgiven (a part called `Doors` is not
-  the `Door`); a `Helicopters`, or an `Objective` folder, is found only in
-  ReplicatedStorage (one in ServerStorage is not copied across); the light
-  tower's folders must be exactly `Assets` and `Objectives`; and the cutscene
-  preview misses a numbered plural like `Red Beacon Lights 3`.
+  not a Finale Beacon. An exact name always beats a loose one. The same goes for
+  the `Objectives` folder and the `Light Tower` and `Helicopter` in it, in
+  ReplicatedStorage and ServerStorage alike. Type the names exactly anyway, as two
+  places forgive less: the parts inside your `Helicopter` never get the trailing
+  "s" forgiven (a part called `Doors` is not the `Door`), and the `Assets` folder
+  must be exactly `Assets`.
+- **Group in Folders, never in a Model of the name.** A Model called
+  `Red Beacon Lights`, `Light Tower Spots` or `Helicopter Pads` is itself one
+  light, one marker or one pad to the game, whatever it holds. A Folder of any
+  name is only a folder. `studio-scripts/MapAudit.lua` names any such Model.
 - **Your map is put back.** Everything Campaign changes on your mast (anchoring,
   colours, lights, tags) is undone when the round ends, so a Classic round on the
   same map sees it exactly as you built it. The light towers are built outside
@@ -427,7 +430,9 @@ It is your geometry: the game never moves it or scales it. For the round it
 anchors every part of it and keeps explosions and paint off it, then puts every
 property back afterwards.
 
-- **One per map.** With two, the first one found is used and the Output says so.
+- **One per map.** With two, the first one found is used, every player's escape
+  climbs that same one, and the Output says so (as does
+  `studio-scripts/MapAudit.lua`, before you press Play).
 - **Size:** any. The escape's opening is tuned for masts about 40 to 200 studs
   tall. A top light more than about 320 studs above where the helicopter lands
   can leave it no good way in, and the Output says so.
@@ -447,9 +452,10 @@ property back afterwards.
 
 The aviation warning lights up the mast. Any number, Models or Parts, anywhere
 inside the `Finale Beacon`: `Red Beacon Light`, `Red Beacon Light 2`,
-`Red Beacon Light 3` and on. A light inside another light counts once. Avoid a
-plural with a number (`Red Beacon Lights 3`): the round finds it, but the
-cutscene preview does not.
+`Red Beacon Light 3` and on. A light inside another light counts once. Keep them
+in a Folder if you like (any name, `Red Beacon Lights` included), never in a Model
+called that: the game would light the group as one light and take its middle for
+the top of the mast.
 
 **Only the lens changes.** A light's lens is its visible Neon or Glass parts; with
 none, its single largest visible part. A part at 0.95 transparency or more is
@@ -479,7 +485,8 @@ measured from the player's waist (about 3 studs above their feet), so keep a
 Model's pivot on the switch itself. When the round starts the game checks the
 switch, and the Output says so (section 4) when a Model's pivot is more than 7
 studs from its parts, or when nobody standing on a floor near the switch gets
-within 14 studs of that point. Either way the switch stays the switch.
+within 14 studs of that point (any solid floor counts, the mast's own hut floor
+and a roof the team stands on included). Either way the switch stays the switch.
 
 A Folder named `Power Switch`, or a Model with no parts in it, cannot be the
 switch: the switch box below stands in for it, and the Output says why. Select
@@ -572,7 +579,9 @@ Use them where an automatic tower lands somewhere odd, and on a map with no rout
 - **Facing.** The tower stands on the floor under its marker (up to 50 studs
   down), centred over it, with its control panel facing the way the marker's
   **front face** points. Point it back toward where the team comes from. A Decal
-  on the marker's Front face shows you which way that is.
+  on the marker's Front face shows you which way that is (the game hides it
+  during a Campaign round; take it off once you are done, or a Classic round
+  shows it).
 - **You are trusted.** None of the automatic checks apply to a marker, so leave
   the tower room: the trailer is about 12 × 8 studs, and the ring is the ground
   14 studs all round the marker, which the team has to be able to stand on. Never
@@ -597,7 +606,8 @@ built with `LIT = false`: the game takes your lenses and strobe exactly as saved
 for the tower's dark look, so a copy saved lit glows even while the tower is dark.
 Edit it however you like, then move it into `ReplicatedStorage > Assets >
 Objectives` and name it `Light Tower`. `ServerStorage > Assets > Objectives`
-works too. The folder names `Assets` and `Objectives` must be exact.
+works too. The folder `Assets` must be exact; `Objectives` and `Light Tower` are
+matched forgivingly, like the helicopter's.
 
 ```
 ReplicatedStorage
@@ -726,8 +736,8 @@ ReplicatedStorage
   ReplicatedStorage, a `Helicopter` you keep in ServerStorage is not copied across.
 - **It must be a Model.** A Folder of its parts, or a single MeshPart, named
   `Helicopter` is never flown either: the built-in flies, and every player's
-  screen says so for one in ReplicatedStorage (one in ServerStorage is passed over
-  without a word). Select its parts, group them with Cmd+G and name that Model
+  screen says so for one in ReplicatedStorage, the server for one in
+  ServerStorage. Select its parts, group them with Cmd+G and name that Model
   `Helicopter`.
 
 ### Which maps host Campaign
@@ -760,6 +770,17 @@ The sounds are stand-ins for now, eight of them: docs/AUDIO_NEEDED.md (Campaign)
 ---
 
 ## 3. Testing it in Studio
+
+### Checking a map first
+
+Paste `studio-scripts/MapAudit.lua` into the command bar in Edit mode (it changes
+nothing). Each map's Campaign lines say whether it hosts Campaign, which
+`Finale Beacon` a round takes (and any second one), its red lights and the top
+one, its `Power Switch`, the `Light Tower Spot` markers and `Helicopter Pad`s,
+and, once for every map, the light tower and the helicopter a round uses. Each
+yellow line names what to fix. What needs the map loaded (the switch's reach,
+the floor under a marker, the landing tests) the round itself says in the Output
+(section 4).
 
 ### Starting a round
 
@@ -840,7 +861,7 @@ shows in the Output window; in a live game, open the console with F9. The
 | the same, with `has a "Power Switch" that is a Folder, not a Part or a Model (select its parts, group them with Cmd+G and name that Model "Power Switch")` | your `Power Switch` is a Folder, which can never be the switch, so the stand-in box is used | Select its parts, group them with Cmd+G, and name the Model `Power Switch` (it can stay inside the Folder). |
 | `[Campaign.Finale] the Power Switch in Clinton is a Model whose pivot is 37.2 studs from its parts. The hold to POWER ON is measured from that pivot and only starts within 14 studs of it, so somebody at the switch may never get it to start: put the pivot back on the switch (right-click the model > Reset Pivot, or set its PrimaryPart to one of its parts)` | printed as the round starts: the switch model's pivot is more than 7 studs from its parts, so the prompt shows at the switch but holding it may do nothing | Right-click the `Power Switch` model and choose Reset Pivot, or set its PrimaryPart to one of its parts. |
 | `[Campaign.Finale] the Power Switch in Clinton is out of reach: the hold to POWER ON only starts within 14 studs of its middle, measured from a player's waist, and nobody standing near it gets that close (the floor under it is 21.5 studs below its middle). Put it at the hut door, where somebody standing on the ground can reach it` (for a Model, `of its pivot` and `below its pivot`; over nothing, `(there is no floor under it to stand on)`) | printed as the round starts: the switch is too high, or over a drop, for anybody standing on a floor near it | Move it down to the hut door, about 3 to 5 studs above the ground. |
-| `[Campaign.Landing] a Helicopter Pad in Clinton stands more than 120 studs from the finale site and is not used` | a pad is too far from the mast's foot | Move it within 120 studs of the foot, and at least 30. |
+| `[Campaign.Landing] Workspace.CurrentMap.Clinton.Helicopter Pad 2 stands 143 studs from the finale site, more than 120, and is not used` | that pad is too far from the mast's foot (one line for each such pad) | Move it within 120 studs of the foot, and at least 30. |
 | `[Campaign.Landing] Workspace.CurrentMap.Clinton.Helicopter Pad is passed over: …. The helicopter hovers instead` (or `lands on Workspace.CurrentMap.Clinton.Helicopter Pad 2 instead`, or `sets down where the game found room itself`) | printed when the last tower lights: that pad, within 120 studs, failed a landing test. The `…` is one or more of the reasons below, joined by `; and` | Do what the reason says. |
 | `[Campaign.Sites] Workspace.CurrentMap.Crossroads.Light Tower Spot 2 has no floor a tower may stand on within 50 studs under it; the tower stands where it is` | that marker is over nothing solid, over a part you can walk through, or over something named Roof, Wall or Ceiling | Move it over walkable ground. |
 | `[Campaign.Towers] the supplied "Light Tower" is not 6 to 30 studs tall, so it was scaled to 13` | your tower is too small or too big | Resize it in Studio to 6–30 studs tall. |
@@ -850,6 +871,7 @@ shows in the Output window; in a live game, open the console with F9. The
 | `[Campaign.Cutscene] ServerStorage > Assets > Objectives > Helicopter has no parts, so every screen flies the built-in helicopter` | an empty helicopter model | Put the real model in ReplicatedStorage. |
 | `[CutsceneController] ReplicatedStorage.Assets.Objectives.Helicopter has no parts in it, so the escape flies the built-in helicopter instead: put your helicopter's parts inside that model, or delete it` | your helicopter model in ReplicatedStorage is empty, so that screen flies the built-in one (the line names the model as you spelled it) | Put your helicopter's parts inside that model, or delete it. |
 | `[CutsceneController] ReplicatedStorage.Assets.Objectives.Helicopter is a Folder, not a Model, so the escape flies the built-in helicopter instead: select your helicopter's parts, group them with Cmd+G and name that Model Helicopter` (or `is a MeshPart`, `is a Part` …) | your `Helicopter` in ReplicatedStorage is not a Model, so that screen flies the built-in one | Select its parts, group them with Cmd+G, and name the Model `Helicopter`. |
+| `[Campaign.Cutscene] ServerStorage.Assets.Objectives.Helicopter is a Folder, not a Model, so every screen flies the built-in helicopter instead: …` | the same, for one kept in ServerStorage, which is then not copied across | As above. |
 | `[Campaign.Cutscene] the supplied Helicopter could not be copied for the clients: …` | the helicopter in ServerStorage could not be copied across | Move it to `ReplicatedStorage > Assets > Objectives` yourself. |
 | `[CutsceneController] the cutscene could not be built: …` | the escape could not start on that screen, most often because of a broken supplied helicopter | Take your `Helicopter` out of `Assets/Objectives` and try again, and send Claude the line. |
 | `[BuildLightTower] ServerScriptService.Server.Assets.LightTowerModel is missing. Is Rojo connected and synced?` (or `[BuildHelicopter] ReplicatedStorage.Shared.Models.HelicopterModel is missing …`) | the studio-script could not find the game's code in your place | Connect Rojo and sync, then paste it again. |

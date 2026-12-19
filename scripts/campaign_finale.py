@@ -486,7 +486,7 @@ LUAU_PORTED = (
         "local function isRedLightName(name: string): boolean local folded = foldName(name) "
         'local base = "redbeaconlight" if string.sub(folded, 1, #base) ~= base then return false end '
         'local rest = string.sub(folded, #base + 1) return rest == "" or rest == "s" or '
-        'string.match(rest, "^%d+$") ~= nil end',
+        'string.match(rest, "^s?%d+$") ~= nil end',
     ),
 )
 
@@ -604,7 +604,7 @@ def is_red_light_name(name):
     if folded[: len(base)] != base:
         return False
     rest = folded[len(base):]
-    return rest == "" or rest == "s" or re.fullmatch(r"\d+", rest) is not None
+    return rest == "" or rest == "s" or re.fullmatch(r"s?\d+", rest) is not None
 
 
 def pulse(t, period, on, floor):
@@ -968,6 +968,7 @@ MATCH = (
     "RED BEACON LIGHT",
     "Red_Beacon_Light_2",
     "Red Beacon Light12",
+    "Red Beacon Lights 3",
 )
 NO_MATCH = (
     "Beacon 1",
@@ -1002,13 +1003,19 @@ def name_checks():
     )
     tight_finale = tight(finale)
     check(
-        "local beacon, empty = nil, nil if root then beacon, empty = findBeacon(root) end" in tight_finale
+        "local beacon, empty = nil, nil if root then beacon, empty = ModelKit.findBeacon(root) end" in tight_finale
         and "ModelKit.childNamed(beacon, MODELS.PowerSwitch)" in finale,
         "Finale.lua no longer finds the Finale Beacon (findBeacon, live map) and its Power Switch (childNamed, "
         "inside it) the section 16.3 way",
     )
+    tight_modelkit = tight(read(*MODELKIT_PATH))
     for snippet, what in BEACON_GUARDS:
-        check(snippet in tight_finale, f"Finale: {what}")
+        check(snippet in tight_modelkit, f"ModelKit: {what}")
+    check(
+        "local count = #ModelKit.beaconsIn(root)" in tight_finale,
+        "Finale.arm no longer counts the radio masts with ModelKit.beaconsIn, so a second mast could pass "
+        "without a warning",
+    )
     # Crossroads' puzzle finds "Beacon <n>" by folded name: nothing Finale puts up may answer to it.
     named = set(re.findall(r'\bprop\(\s*"([^"]+)"', finale))
     named |= set(re.findall(r'\.Name = "([^"]+)"', finale))
@@ -1093,24 +1100,24 @@ PICK_TESTS = (
 # one with a part in it (an empty one's box is a point, an empty Folder's the world's origin).
 BEACON_GUARDS = (
     (
-        "local function findBeacon(root: Instance): (Instance?, Instance?) local wanted = "
+        "function ModelKit.findBeacon(root: Instance): (Instance?, Instance?) local wanted = "
         "ModelKit.fold(MODELS.FinaleBeacon) local descendants = root:GetDescendants() local empty: Instance? = nil "
         "for pass = 1, 2 do for _, instance in descendants do local named = if pass == 1 then instance.Name == "
-        "MODELS.FinaleBeacon else ModelKit.fold(instance.Name) == wanted if named and mastShaped(instance) then "
-        "return instance, nil",
+        "MODELS.FinaleBeacon else ModelKit.fold(instance.Name) == wanted if named and ModelKit.mastShaped(instance) "
+        "then return instance, nil",
         "findBeacon no longer finds the radio mast in ModelKit.findFirst's order (the exact name anywhere first, "
         "then ModelKit.fold's) over what mastShaped takes",
     ),
     (
-        'local function mastShaped(instance: Instance): boolean if instance:IsA("BasePart") then return true end '
+        'function ModelKit.mastShaped(instance: Instance): boolean if instance:IsA("BasePart") then return true end '
         'return (instance:IsA("Model") or instance:IsA("Folder")) and '
         'instance:FindFirstChildWhichIsA("BasePart", true) ~= nil end',
         "mastShaped no longer takes a Part, or a Model or a Folder with a part in it, for the radio mast: a Folder "
         "the cutscene preview climbs would be skipped by the round, or an empty one taken, its box a point",
     ),
     (
-        "if ModelKit.fold(instance.Name) == wanted and mastShaped(instance) then",
-        "countBeacons no longer counts what findBeacon takes, so a second radio mast could pass without a warning",
+        "if ModelKit.fold(instance.Name) == wanted and ModelKit.mastShaped(instance) then",
+        "beaconsIn no longer counts what findBeacon takes, so a second radio mast could pass without a warning",
     ),
 )
 # placeSwitch's last resort: the box stands on a floor with nothing solid in it, never SwitchUp over the
