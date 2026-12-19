@@ -13,7 +13,8 @@
 	  * one of them is hurt or killed;
 	  * the power comes back on after a Blackout or a Power Failure, which wakes
 	    every nest on the map at once, so the street the team walked through in
-	    the dark turns and screams the moment the lights return;
+	    the dark turns and screams the moment the lights return (but not when
+	    Campaign's POWER ON is what stopped the event: see onEvent);
 	  * nobody has come near them for GiveUpAfter seconds, and then they walk in
 	    as a second front, so no frozen crowd is ever left in the level.
 
@@ -67,11 +68,15 @@ local COMMON = Enums.Infected.Common
 local ITEM_SPAWN_TAG = "FL_ItemSpawn"
 local AMMO_CRATE_TAG = MapConfig.AmmoCrates.Tag
 
---[[ The two events that put the lights out. Their ending is the wake-up call. ]]
-local DARK_EVENTS = {
-	[EventConfig.Id.Blackout] = true,
-	[EventConfig.Id.PowerFailure] = true,
-}
+--[[ The two events that put the lights out (EventConfig's list, which the
+     director also reads to keep them out of Classic's final wave). Their
+     ending is the wake-up call. ]]
+local DARK_EVENTS = EventConfig.DarkEvents
+
+--[[ Campaign states in which the lights coming back are POWER ON, not a
+     blackout ending: onPowerOn moves to Finale and then resets the director,
+     which stops any event that is running. ]]
+local POWERED_STATES = table.freeze({ Finale = true, Cutscene = true, Ended = true })
 
 --[[ Candidate anchors tried per nest before giving up for now. Each try is one
      anchored placement search, so this is the cost ceiling of a placement. ]]
@@ -711,7 +716,21 @@ local function onEvent()
 		     would chase people who have already won. ]]
 		local round = Registry.find("RoundService")
 		if round and typeof(round.isRunning) == "function" and round:isRunning() then
-			wakeAll("the lights came back on")
+			--[[ Not when POWER ON is what ended it. Campaign's finale state is
+			     written before onPowerOn resets the director, so it is already
+			     there whichever way this signal is delivered. Every nest waking
+			     at once on top of POWER ON's own horde is a spike nobody
+			     configured, so they sleep on and wake on their own terms:
+			     gunfire, a touch, a hurt sleeper, or GiveUpAfter. Forgetting
+			     them (forgetAll) would be worse mid-round: the bodies would
+			     stand frozen for the rest of it, still counted against the
+			     horde's ceiling, deaf to shots because only a nest on the list
+			     is ever checked. ]]
+			if POWERED_STATES[tostring(Workspace:GetAttribute(GA.CampaignState) or "")] then
+				trace("POWER ON stopped the dark; the nests sleep on")
+			else
+				wakeAll("the lights came back on")
+			end
 		else
 			forgetAll()
 		end

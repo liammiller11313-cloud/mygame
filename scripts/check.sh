@@ -165,3 +165,14 @@ if command -v python3 >/dev/null 2>&1; then
     python3 -I "$f" || exit 1
   done
 fi
+
+# The random events' own lamp search (EventConfig.Fallback) and the rules that
+# came with it: the authored folder wins, the radio mast and anything tagged stay
+# lit, the list is built off the tick, no dark event reaches Classic's final
+# wave, POWER ON wakes no nest, drops keep clear of the towers, and MapAudit
+# counts with the same search. Its own block, because the campaign_*.py loop
+# above does not pick up the name; isolated (python3 -I) like the rest.
+if command -v python3 >/dev/null 2>&1 && [ -f scripts/events_fallback.py ]; then
+  echo
+  python3 -I scripts/events_fallback.py || exit 1
+fi

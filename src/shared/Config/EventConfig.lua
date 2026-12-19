@@ -58,6 +58,11 @@ export type EventDefinition = {
 	     string, because it is read out over the top of a fight and the player is
 	     not looking at it. ]]
 	announcement: string,
+	--[[ Said instead of `announcement` when the map has no emergency lights
+	     to come on. Power Failure's line promises them, and a map with no
+	     Events/EmergencyLights (every map using the game's own lamp search)
+	     has none; Blackout.start picks the line that is true. ]]
+	announcementNoEmergency: string?,
 	--[[ Relative likelihood among everything eligible at that moment. Not a
 	     percentage: the pool changes every time, so the same weight is worth
 	     more in a round where fewer events qualify. ]]
@@ -166,6 +171,136 @@ EventConfig.Id = table.freeze({
 
 local ID = EventConfig.Id
 
+--[[ The events that put the lights out. SleeperService wakes its nests when
+     one ENDS, and the director keeps them out of Classic's final wave: a
+     dark event may start only if its whole run ends before that wave does
+     (RandomEventDirector's darkIntoFinalWave, from the wave table). ]]
+EventConfig.DarkEvents = table.freeze({
+	[ID.Blackout] = true,
+	[ID.PowerFailure] = true,
+})
+
+--[[
+	The lights a blackout takes on a map whose Events folder has none.
+
+	An authored Events/Lights holding at least one Light still wins, exactly
+	as it always has; this is only for a map without one, which is every map
+	in the place today. The search takes the Light objects (PointLight,
+	SpotLight, SurfaceLight) in the live map's parts and attachments, and
+	never:
+	  * anything inside a "Finale Beacon" (the radio mast), in every mode, so
+	    its red aviation lights neither go dark in Classic nor count as lamps;
+	  * anything tagged with DestructionConfig.ProtectedTags (puzzle props,
+	    pickups, ammo crates, Campaign's props...), FL_LightTower,
+	    FL_CampaignBeacon, FL_CampaignRedLight, or FL_KeepLit;
+	  * anything inside an Events folder, outside the map, or in
+	    Workspace.FL_Campaign;
+	  * a light already off, one in a part that is broken, or one named FL_
+	    (the game's own);
+	  * a fire: the light's own part holds a Fire, Smoke or ParticleEmitter
+	    or is named for one, or its nearest Model is no bigger than
+	    FireModelSize and holds one or is named for one. Named for one: one of
+	    FireWords as a whole word ("Barrel Fire", "Wall Torch 2"; not
+	    "Firestone", and not "Fire Station": a word in NotFireAfter right
+	    after it means it is not a fire). A building-sized model's name never
+	    counts, so a lamp in a "Fire Dept" goes dark.
+	To keep one fixture lit, give it the FL_KeepLit tag in Studio (Tag
+	Editor, or the Properties panel's Tags): the light, its part or any model
+	above it. No code change.
+
+	The list of candidates is built once per map at the round's prep, a few
+	hundred instances a frame, and each draw filters it again (tags and
+	parents can change: Campaign tags its mast at prep). Until it is built,
+	these two events are not offered.
+]]
+EventConfig.Fallback = table.freeze({
+	--[[ false = exactly the old behaviour: only an authored Events/Lights,
+	     and the Events folder looked up afresh on every draw. ]]
+	Enabled = true,
+	-- Fewer lamps than this after the skips and the events are not offered:
+	-- a map with one street lamp and a radio mast has nothing to black out.
+	MinLamps = 8,
+	-- Versus keeps only authored Events/Lights.
+	Versus = false,
+	-- Map ids that never use the search, e.g. { "Backrooms" }.
+	SkipMaps = table.freeze({}),
+	--[[ Power Failure's opening flicker, on the searched lamps: only those
+	     within FlickerRadius studs of the team stutter, nearest first, at
+	     most FlickerMax of them; the rest simply go dark when it fails. A
+	     flicker is five on/off pairs, so 400 lamps would be 4,000 writes. ]]
+	FlickerRadius = 160,
+	FlickerMax = 80,
+	-- Instances the list build walks per frame.
+	SliceSize = 300,
+	-- A Model at most this many studs on its longest side counts as a fire
+	-- when it holds a Fire, Smoke or ParticleEmitter or is named for one (a
+	-- campfire, a brazier); a bigger one is a building, and only the light's
+	-- own part is looked at.
+	FireModelSize = 24,
+	FireWords = table.freeze({ "fire", "flame", "torch", "candle", "campfire", "bonfire", "brazier" }),
+	NotFireAfter = table.freeze({
+		"station",
+		"escape",
+		"exit",
+		"alarm",
+		"hydrant",
+		"extinguisher",
+		"truck",
+		"engine",
+		"department",
+		"door",
+		"sign",
+		"hose",
+		"hall",
+		"house",
+	}),
+})
+
+--[[
+	Supply drops: where a drop may land, and what the radio says.
+
+	The pile lands on a part in Events/SupplyDrops, never within
+	TowerMargin + the pile's spread + a light tower's ring radius
+	(CampaignConfig.Towers.Radius) of a light tower or any other Campaign
+	prop's bounding box: a tower can stand on the same pad. A part whose name
+	says nothing (every word in GenericWords, or a bare number: "Part",
+	"Pad 3", "SupplyDrop") gets a line by distance instead of "near the
+	Part": CloseBy and FarOut studs from the team are the bands.
+]]
+EventConfig.Drops = table.freeze({
+	TowerMargin = 4,
+	CloseBy = 80,
+	FarOut = 200,
+	GenericWords = table.freeze({
+		"part",
+		"mesh",
+		"union",
+		"operation",
+		"model",
+		"block",
+		"wedge",
+		"supply",
+		"drop",
+		"pad",
+		"point",
+		"spot",
+		"site",
+		"zone",
+		"marker",
+		"spawn",
+		"item",
+		"node",
+		"flow",
+		"location",
+		-- The same run together, for a name in capitals ("SUPPLYDROP").
+		"supplydrop",
+		"droppoint",
+		"meshpart",
+		"unionoperation",
+		"itemspawn",
+	}),
+})
+
 local DEFINITIONS: { EventDefinition } = {
 	--[[ The common one, and the one that is nearly all texture. Rain is what
 	     makes the other events feel like weather rather than like scripting. ]]
@@ -242,6 +377,7 @@ local DEFINITIONS: { EventDefinition } = {
 		id = ID.PowerFailure,
 		displayName = "POWER FAILURE",
 		announcement = "GRID FAILURE — EMERGENCY LIGHTING ONLY",
+		announcementNoEmergency = "GRID FAILURE — NO EMERGENCY LIGHTING",
 		weight = 8,
 		duration = 120,
 		cooldown = 480,

@@ -247,7 +247,9 @@ sky goes a notch darker, until you relight it.
   breather.)
 - **No sleeper nest** is laid within 80 studs of a lit tower.
 - **Light.** Lit towers and the radio mast stay lit through a Blackout or a Power
-  Failure: islands of light.
+  Failure: islands of light. On a map with no `Events/Lights` the blackout takes
+  the map's own lamps, found by the game, and never the towers, their puzzles or
+  anything inside the mast (docs/RANDOM_EVENTS.md).
 
 ### The finale
 
@@ -479,8 +481,18 @@ is missing*).
   lighting for the first time, from its first sliver of bar until it is lit, and
   a relight only while somebody is in its ring. A tower's puzzle does not hold
   them off: one can come while you hunt for the fuse. POWER ON stops any event
-  that is running, and none start after it. The Emergency Broadcast never plays
+  that is running, and none start after it; a Blackout or Power Failure it stops
+  does not wake the sleeper nests all at once (they wake on their own: gunfire, a
+  touch, a hurt sleeper, or giving up). The Emergency Broadcast never plays
   its *"There is no transport"* script in Campaign.
+- **Which maps get blackouts.** None of the three Campaign maps has an
+  `Events/Lights` folder, so Blackout and Power Failure need 8 of the map's own
+  lamps (`EventConfig.Fallback.MinLamps`), not counting anything inside the mast.
+  From the tester's measurements Clinton has about 36; Zombieville and
+  Crossroads, whose only lights are on the mast, get no blackouts. MapAudit says
+  which, per map. A supply drop never lands within
+  about 21 studs of a light tower or another Campaign prop, because a tower can
+  stand on the same pad.
 - **Wally** is in, exactly as in Classic. Find him and keep him in one piece to
   the end (carried or set down) and the poster says `YOU AND WALLY GOT OUT.`
 - **Side puzzles.** Zombieville's generators and Clinton's vault stay on, as

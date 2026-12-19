@@ -29,6 +29,7 @@
 
 	  * the round has to be running, with survivors up
 	  * the event's time and wave windows have to contain now
+	  * a dark event has to be over before Classic's final wave starts
 	  * its own cooldown has to have expired
 	  * a non-repeatable event must not have run this round
 	  * nothing conflicting may be active
@@ -49,7 +50,9 @@
 	Every call into a module is wrapped. An event that throws on start is ended
 	immediately and its stop is still called, because a module that failed
 	halfway is exactly the one whose cleanup matters — and a random event, which
-	nobody asked for, must never be the reason a round stops.
+	nobody asked for, must never be the reason a round stops. A start may also
+	DECLINE (return false and why) when it finds nothing to do; that costs the
+	round nothing, and the draw goes to the next event instead (see begin).
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -61,9 +64,12 @@ local Attributes = require(Shared.Net.Attributes)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local EventConfig = require(Shared.Config.EventConfig)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
+
+local Support = require(script.Parent.Support)
 
 local GA = Attributes.Game
 
@@ -132,6 +138,30 @@ end
      file is behind this, so Classic and Versus draw exactly as before. ]]
 local function isCampaign(): boolean
 	return Workspace:GetAttribute(GA.Mode) == CampaignConfig.Mode
+end
+
+--[[
+	Whether a dark event (EventConfig.DarkEvents) starting now would still be
+	running when Classic's final wave starts.
+
+	The last wave, Last Light's run to the flare and the sleeper nests that
+	wake when the lights come back (SleeperService) all belong to the end of
+	the round, and none of them should happen in the dark. So a dark event
+	may start only if its whole run, plus one tick for the director to notice
+	it has ended, is over before the final wave begins: Blackout's 90 s and
+	Power Failure's 120 s against the wave table's own start for the last
+	wave (876 s today), not a number copied here. Classic only: Versus keeps
+	its draws as they were, and Campaign's finale already refuses every event.
+]]
+local function darkIntoFinalWave(definition: any, seconds: number): boolean
+	if not EventConfig.DarkEvents[definition.id] then
+		return false
+	end
+	if Workspace:GetAttribute(GA.Mode) ~= GameModeConfig.Modes.Classic then
+		return false
+	end
+	local finalWave = GameModeConfig.getWaveStartTime(GameModeConfig.getWaveCount())
+	return seconds + definition.duration + TICK_INTERVAL > finalWave
 end
 
 --[[ Whether the round is in a state that can host an event at all. InProgress
@@ -203,6 +233,9 @@ local function eligible(definition: any, now: number, seconds: number, wave: num
 		return false
 	end
 	if seconds > EventConfig.NoStartAfter then
+		return false
+	end
+	if darkIntoFinalWave(definition, seconds) then
 		return false
 	end
 	if wave < definition.minWave or wave > definition.maxWave then
@@ -339,10 +372,21 @@ local function finish(now: number)
 	schedule(now, false)
 end
 
-local function begin(definition: any, now: number)
+--[[
+	Starts one event. Returns what happened: "started", "declined", "threw" or
+	"missing" (no module claims the id).
+
+	A module's start may DECLINE by returning false and a reason: it looked and
+	found nothing it can do (a supply drop with no clear drop point, a blackout
+	with no lamp). That is not a failure and costs the round nothing: no
+	banner, no cooldown, no count, nothing published, and stop is still called
+	so a module that half-began cleans up. A start may also set
+	`context.announcement` to say something truer than the config's line.
+]]
+local function begin(definition: any, now: number): string
 	local module = modules[definition.id]
 	if not module then
-		return
+		return "missing"
 	end
 
 	local context = {
@@ -358,16 +402,38 @@ local function begin(definition: any, now: number)
 	local entry = record(definition.id)
 	entry.count += 1
 
-	publish(definition, context.endsAt)
-
-	local ok, err = pcall(module.start, context)
+	local ok, started, why = pcall(module.start, context)
 	if not ok then
-		warn(string.format("[RandomEventDirector] %s start threw: %s", definition.id, tostring(err)))
+		warn(string.format("[RandomEventDirector] %s start threw: %s", definition.id, tostring(started)))
 		--[[ Ended immediately, and stop is still called: a module that failed
 		     halfway through starting is exactly the one whose cleanup matters. ]]
 		finish(now)
-		return
+		return "threw"
 	end
+	if started == false then
+		active = nil
+		entry.count -= 1
+		if typeof(module.stop) == "function" then
+			local stopped, err = pcall(module.stop, context)
+			if not stopped then
+				warn(string.format("[RandomEventDirector] %s stop threw: %s", definition.id, tostring(err)))
+			end
+		end
+		print(
+			string.format(
+				"[RandomEventDirector] %s declined to start: %s",
+				definition.id,
+				if typeof(why) == "string" and why ~= "" then why else "it found nothing to do"
+			)
+		)
+		return "declined"
+	end
+
+	--[[ Published only once start has succeeded, so a start that declines or
+	     throws never flickers FL_EventId: SleeperService reads a dark event
+	     ENDING as the lights coming back, and would wake every nest for a
+	     blackout that never happened. ]]
+	publish(definition, context.endsAt)
 
 	--[[ The banner and the siren, once, at the start. Announced AFTER start
 	     succeeded, so a player is never told about an event that did not
@@ -380,7 +446,11 @@ local function begin(definition: any, now: number)
 
 	local service = round()
 	if service and typeof(service.announce) == "function" then
-		service:announce("", definition.announcement)
+		local line = context.announcement
+		service:announce(
+			"",
+			if typeof(line) == "string" and line ~= "" then line else definition.announcement
+		)
 	end
 
 	--[[ The siren is NOT played here. EventController plays it on the remote
@@ -396,6 +466,7 @@ local function begin(definition: any, now: number)
 			math.floor(elapsed())
 		)
 	)
+	return "started"
 end
 
 -- ── the tick ────────────────────────────────────────────────────────────────
@@ -436,8 +507,19 @@ local function step(now: number)
 	end
 	local candidates, total = pool(now)
 	local chosen = draw(candidates, total)
-	if chosen then
-		begin(chosen, now)
+	if chosen and begin(chosen, now) == "declined" then
+		--[[ A declined start does not use up the draw: one more from what was
+		     left, the same moment, the same pool. Only one, so a module that
+		     declines everything can never turn the tick into a loop. ]]
+		local index = table.find(candidates, chosen)
+		if index then
+			table.remove(candidates, index)
+			total -= math.max(chosen.weight, 0)
+		end
+		local second = draw(candidates, total)
+		if second then
+			begin(second, now)
+		end
 	end
 end
 
@@ -471,8 +553,100 @@ function RandomEventDirector:forceEvent(id: string): boolean
 	if not definition or active or not modules[id] then
 		return false
 	end
-	begin(definition, serverNow())
-	return true
+	return begin(definition, serverNow()) == "started"
+end
+
+--[[
+	The Studio test trigger: Workspace's FL_DebugEvent, set by a tester from the
+	command bar (Server view) during a Play session, starts that event once
+	through the same begin() a draw uses. Unlike forceEvent it RESPECTS the
+	module's supported(): the point is to see what a real round would do on
+	this map. It does NOT ask the rest of eligible() (windows, cooldowns,
+	Classic's final-wave cut-off, Campaign's refusals), and says so in the
+	Output when a draw would have refused. Every refusal says why. Listened
+	to only when RunService:IsStudio(), and the attribute is cleared as soon
+	as it is read, so setting the same id again runs it again. See
+	docs/RANDOM_EVENTS.md.
+]]
+function RandomEventDirector:debugEvent(id: string): string
+	local function refuse(why: string): string
+		print(string.format("[RandomEventDirector] FL_DebugEvent %q not started: %s", id, why))
+		return "refused"
+	end
+	local definition = EventConfig.get(id)
+	if not definition then
+		local ids = {}
+		for _, known in EventConfig.Definitions do
+			table.insert(ids, known.id)
+		end
+		return refuse("no event has that id; the ids are " .. table.concat(ids, ", "))
+	end
+	local module = modules[id]
+	if not module then
+		return refuse("no module in server/Events/Events claims it")
+	end
+	if active then
+		return refuse(active.definition.id .. " is running; set it again when that ends")
+	end
+	if not roundIsLive() then
+		return refuse("no round is in progress with a survivor up; start one and wait for wave 1")
+	end
+	-- Not from the tick, so it may start the lamp list if nothing has yet.
+	Support.warm()
+	local ok, supported = pcall(module.supported)
+	if not ok or supported ~= true then
+		local why = if ok
+			then "its module says this map cannot host it"
+			else "supported() threw: " .. tostring(supported)
+		if typeof(module.explain) == "function" then
+			local explained, text = pcall(module.explain)
+			if explained and typeof(text) == "string" and text ~= "" then
+				why = text
+			end
+		end
+		return refuse(why)
+	end
+	--[[ Said, never obeyed: the trigger shows what an event does on this map,
+	     not whether a round would start it now. Asked before begin, which
+	     moves the last-event state the back-to-back rules read. ]]
+	local seconds = elapsed()
+	if isCampaign() then
+		seconds = math.min(seconds, CampaignConfig.Events.ClockCap)
+	end
+	local drawable = eligible(definition, serverNow(), seconds, waveIndex())
+	local status = begin(definition, serverNow())
+	print(string.format("[RandomEventDirector] FL_DebugEvent %q: %s", id, status))
+	if status == "started" and not drawable then
+		print(
+			string.format(
+				"[RandomEventDirector] FL_DebugEvent %q: a draw would not pick it right now (its time or wave "
+					.. "window, its cooldown, the once-a-round or back-to-back rules, Classic's final-wave "
+					.. "cut-off or a Campaign refusal); the trigger skips those, as asked",
+				id
+			)
+		)
+	end
+	return status
+end
+
+--[[ DestructionService, as a part breaks, about a light hanging off it: what
+     the running event switched it from (true or false), or nil when no event
+     holds it. A lamp shot out during a blackout is then written down as it
+     was BEFORE the blackout, and the next round puts it back lit. ]]
+function RandomEventDirector:heldLight(light: Instance): boolean?
+	local running = active
+	if not running then
+		return nil
+	end
+	local module = modules[running.definition.id]
+	if not module or typeof(module.held) ~= "function" then
+		return nil
+	end
+	local ok, was = pcall(module.held, running, light)
+	if ok and typeof(was) == "boolean" then
+		return was
+	end
+	return nil
 end
 
 function RandomEventDirector:init()
@@ -541,10 +715,40 @@ function RandomEventDirector:start()
 			     starting the clock later would push every event in a short round
 			     into its second half. ]]
 			schedule(serverNow(), true)
+			--[[ The map's lamp list, a slice a frame through the prep (Support
+			     and Lamps). A no-op on a map whose list is already built, which
+			     is every replay of the same map. ]]
+			Support.warm()
 		elseif state ~= EventConfig.RunningState then
 			self:reset()
 		end
 	end)
+
+	--[[ A new map: the cached Events folder and the lamp list described the
+	     old one, which has been destroyed. Forgotten, and the new map's list
+	     started at once (a map can change outside a round's prep). ]]
+	local maps = Registry.find("MapService")
+	if maps and maps.mapChanged then
+		serviceTrove:add(maps.mapChanged:connect(function()
+			Support.forgetMap()
+			Support.warm()
+		end))
+	end
+
+	--[[ The Studio test trigger (debugEvent). Never connected in a live game.
+	     A value left on Workspace from Edit mode is cleared first: it would
+	     already be set, and setting the same id again would change nothing. ]]
+	if RunService:IsStudio() then
+		Workspace:SetAttribute(GA.DebugEvent, nil)
+		serviceTrove:connect(Workspace:GetAttributeChangedSignal(GA.DebugEvent), function()
+			local wanted = Workspace:GetAttribute(GA.DebugEvent)
+			if wanted == nil or wanted == "" then
+				return
+			end
+			Workspace:SetAttribute(GA.DebugEvent, nil)
+			self:debugEvent(tostring(wanted))
+		end)
+	end
 
 	serviceTrove:connect(RunService.Heartbeat, function(delta: number)
 		accumulator += delta

@@ -19,16 +19,48 @@
 	medkits, the ammo crates, the vault props and the barricades already use. A
 	map without one of these folders is not broken; the events that need it are
 	simply never offered there, which is the whole point of the split.
+
+	── AND WHEN IT HAS NO LIGHTS FOLDER ────────────────────────────────────────
+	A blackout then takes the map's own lamps, found by the game (Lamps, and
+	EventConfig.Fallback): `mains` is the one place that chooses, and an
+	authored Events/Lights with a Light in it always wins. `lights` and
+	`dropPoints` are exactly what they were, because Campaign's tower sites and
+	helicopter landing read `dropPoints` and must never see anything else.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
 local EventConfig = require(Shared.Config.EventConfig)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local MapConfig = require(Shared.Config.MapConfig)
 local Registry = require(Shared.Util.Registry)
 
+local Lamps = require(script.Parent.Lamps)
+local ModelKit = require(script.Parent.Parent.Round.Campaign.ModelKit)
+
 local FOLDERS = EventConfig.MapFolders
+local FALLBACK = EventConfig.Fallback
+
+--[[ What a supply drop keeps clear of: every light tower, and every other
+     thing Campaign put up or borrowed (its props, the radio mast). Only
+     Campaign sets either tag, so in Classic and Versus this finds nothing. ]]
+local CAMPAIGN_TAGS = table.freeze({ Attributes.LightTowerTag, Attributes.CampaignPropTag })
+
+--[[ The live map's Events folder, cached per map root while
+     EventConfig.Fallback is on. NONE is the cached answer "this map has no
+     Events folder": a miss is the expensive case (the whole map is walked to
+     prove it), and it is the case on every map in the place today. Cleared
+     when the map changes (forgetMap) or the root is not the one it was
+     worked out for. An Events folder added during a play session is not seen
+     until the map reloads; with Fallback off it is looked up on every call,
+     as it always was. ]]
+local NONE = table.freeze({})
+local cachedRoot: Instance? = nil
+local cachedEvents: any = nil
 
 local Support = {}
 
@@ -74,12 +106,164 @@ function Support.mapId(): string
 	return if maps then maps:getCurrentId() else ""
 end
 
---[[ The map's Events folder, which everything else hangs off. Looked up fresh
-     rather than cached for the reason MapService's own header gives: the live
-     map is destroyed on an unload, and a cached instance across rounds is a
-     reference to something that no longer exists. ]]
+--[[ The map's Events folder, which everything else hangs off. With
+     EventConfig.Fallback off it is looked up fresh every time, as it always
+     was. With it on it is cached per map ROOT, which answers the reason this
+     used to give for not caching (the live map is destroyed on an unload, and
+     an instance kept across that is a reference to nothing): a new root
+     empties the cache, a cached folder must still be inside the root, and
+     forgetMap clears it when MapService says the map changed. The list walk
+     (warm) fills it at prep, so a draw never walks the map to find it. ]]
 function Support.eventsFolder(): Instance?
-	return findFolder(Support.mapRoot(), FOLDERS.Root)
+	local root = Support.mapRoot()
+	if not FALLBACK.Enabled then
+		return findFolder(root, FOLDERS.Root)
+	end
+	if not root then
+		return nil
+	end
+	if root ~= cachedRoot then
+		cachedRoot = root
+		cachedEvents = nil
+	end
+	local known = cachedEvents
+	if known == NONE then
+		return nil
+	end
+	if known and known.Parent ~= nil and known:IsDescendantOf(root) then
+		return known
+	end
+	local found = findFolder(root, FOLDERS.Root)
+	cachedEvents = if found then found else NONE
+	return found
+end
+
+--[[ Forgets the map: the cached Events folder and the lamp list. MapService's
+     mapChanged, through RandomEventDirector; the root check in eventsFolder
+     catches a swap that has not been heard yet. ]]
+function Support.forgetMap()
+	cachedRoot = nil
+	cachedEvents = nil
+	Lamps.forget()
+end
+
+-- Whether the game's own lamp search is turned off here, and why; nil when it may run.
+local function searchRefusal(): string?
+	if not FALLBACK.Enabled then
+		return "the game's own lamp search is off (EventConfig.Fallback.Enabled)"
+	end
+	if
+		not FALLBACK.Versus
+		and Workspace:GetAttribute(Attributes.Game.Mode) == GameModeConfig.Modes.Versus
+	then
+		return "the game's own lamp search is off in Versus (EventConfig.Fallback.Versus)"
+	end
+	if table.find(FALLBACK.SkipMaps, Support.mapId()) then
+		return "this map is in EventConfig.Fallback.SkipMaps"
+	end
+	return nil
+end
+
+--[[ Starts the live map's lamp list, a slice a frame (see Lamps), unless it
+     is built or being built. RandomEventDirector calls it at the round's prep
+     and when a map loads, never from its tick. When the list is whole it fills
+     the Events folder cache and says once, in the Output, what a blackout
+     would take on this map. ]]
+function Support.warm()
+	if not FALLBACK.Enabled then
+		return
+	end
+	local root = Support.mapRoot()
+	if not root then
+		return
+	end
+	Lamps.build(root, function(builtRoot: Instance, events: Instance?)
+		if builtRoot ~= Support.mapRoot() then
+			return
+		end
+		cachedRoot = builtRoot
+		cachedEvents = if events then events else NONE
+		print(string.format("[RandomEvents] %s: %s", builtRoot.Name, Support.mainsReport()))
+	end)
+end
+
+--[[ The lights a Blackout or a Power Failure switches off, and whether they
+     came from the game's own search (true) rather than the map's
+     Events/Lights (false). An authored folder with at least one Light wins,
+     in every mode and on every map. With EventConfig.Fallback on, nothing is
+     offered until the map's list is built, so a draw never walks the map. ]]
+function Support.mains(): ({ Light }, boolean)
+	if not FALLBACK.Enabled then
+		return Support.lights(FOLDERS.Lights), false
+	end
+	local root = Support.mapRoot()
+	if not Lamps.ready(root) then
+		return {}, false
+	end
+	local authored = Support.lights(FOLDERS.Lights)
+	if #authored > 0 then
+		return authored, false
+	end
+	if searchRefusal() then
+		return {}, true
+	end
+	--[[ `lights` has just warned (once) that a Lights folder of bare parts
+	     turns nothing off, which stopped being the whole story where the
+	     search runs: it takes over. Said once, after it, so the Output is not
+	     left wrong; and only past the refusal, because in Versus or on a
+	     SkipMaps map that warning IS the whole story. ]]
+	local events = Support.eventsFolder()
+	if events and findFolder(events, FOLDERS.Lights) then
+		warnOnce(
+			"searchinstead:" .. Support.mapId(),
+			"the map's Events/Lights has no Light objects, so Blackout and Power Failure use the game's "
+				.. "own lamp search instead (EventConfig.Fallback) until it does"
+		)
+	end
+	return Lamps.find(root), true
+end
+
+--[[ One sentence on what `mains` would give a blackout here and why: the
+     list-built line in the Output, and the Studio test trigger's answer when
+     it will not start one. ]]
+function Support.mainsReport(): string
+	local root = Support.mapRoot()
+	if not root then
+		return "no map is loaded"
+	end
+	if FALLBACK.Enabled and not Lamps.ready(root) then
+		return "its light list is still being built (it takes a second or two at the round's prep)"
+	end
+	local authored = Support.lights(FOLDERS.Lights)
+	if #authored > 0 then
+		return string.format("Events/Lights holds %d light(s), and a blackout takes those", #authored)
+	end
+	local refusal = searchRefusal()
+	if refusal then
+		return "no Light in Events/Lights, and " .. refusal
+	end
+	local count = #Lamps.find(root)
+	return string.format(
+		"no Events/Lights; the game's own search finds %d lamp(s) a blackout would take, of %d Light object(s)%s",
+		count,
+		Lamps.candidates(root),
+		if count >= FALLBACK.MinLamps
+			then ""
+			else string.format(
+				", under MinLamps %d, so no Blackout or Power Failure here",
+				FALLBACK.MinLamps
+			)
+	)
+end
+
+-- The part a light shines from (its parent, or its attachment's part), or nil.
+function Support.lampPart(light: Instance): BasePart?
+	return Lamps.partOf(light)
+end
+
+-- Whether DestructionService has this part broken (a lamp shot out).
+function Support.isBroken(part: Instance): boolean
+	return Lamps.isBroken(part)
 end
 
 --[[ Every light of a kind the map offers, or an empty list. Lights rather than
@@ -141,6 +325,35 @@ function Support.dropPoints(): { BasePart }
 		end
 	end
 	return out
+end
+
+--[[ The bounding box of every light tower and every other Campaign prop
+     standing right now (ModelKit.bounds: a model's box, a part's own, the
+     box round a folder's parts). Empty outside Campaign. ]]
+function Support.campaignBoxes(): { { frame: CFrame, size: Vector3 } }
+	local boxes = {}
+	local seen: { [Instance]: boolean } = {}
+	for _, tag in CAMPAIGN_TAGS do
+		for _, instance in CollectionService:GetTagged(tag) do
+			if not seen[instance] and instance.Parent ~= nil then
+				seen[instance] = true
+				local ok, frame, size = pcall(ModelKit.bounds, instance)
+				if ok and frame and size then
+					table.insert(boxes, { frame = frame, size = size })
+				end
+			end
+		end
+	end
+	return boxes
+end
+
+-- How far `point` is from a box (0 inside it), however the box is turned.
+function Support.boxDistance(point: Vector3, frame: CFrame, size: Vector3): number
+	local offset = frame:PointToObjectSpace(point)
+	local x = math.max(math.abs(offset.X) - size.X * 0.5, 0)
+	local y = math.max(math.abs(offset.Y) - size.Y * 0.5, 0)
+	local z = math.max(math.abs(offset.Z) - size.Z * 0.5, 0)
+	return math.sqrt(x * x + y * y + z * z)
 end
 
 --[[ The sky. Every weather event drives it and none of them writes to Lighting:

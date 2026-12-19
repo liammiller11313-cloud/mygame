@@ -386,7 +386,8 @@ an item shelf 70-220 studs from the team and out of sight. From wave 4 a wave
 start rolls for one; a Blackout or Power Failure rolls for up to two. A nest
 wakes as a group, after a 0.6 s rise, on gunfire within 46 studs, a survivor
 walking into one (closer while crouching), a sleeper being hurt, the lights
-coming back on (every nest at once), or after 75 s on its own. Numbers in
+coming back on (every nest at once; not when Campaign's POWER ON is what
+stopped the dark), or after 75 s on its own. Numbers in
 `DirectorConfig.Sleepers`; off in Versus. In Campaign no nest is laid within
 `CampaignConfig.Towers.NestClearance` (80 studs) of a lit light tower
 (`CampaignService:getLitPositions`).

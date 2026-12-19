@@ -379,7 +379,8 @@ DirectorConfig.Skill = table.freeze({
 	They do not see. They wake as one group, after a short rise, when a survivor
 	fires a gun within earshot, walks into one of them, or hurts one; when the
 	power comes back on after a Blackout or a Power Failure, which wakes every
-	nest on the map at once; or on their own when nobody has come near them for
+	nest on the map at once (not when Campaign's POWER ON is what stops the
+	event: SleeperService); or on their own when nobody has come near them for
 	long enough, and then they walk in as a second front. No frozen crowd is ever
 	left in the level.
 

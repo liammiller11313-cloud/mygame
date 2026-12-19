@@ -470,6 +470,12 @@ Attributes.Game = table.freeze({
 	EventId = "FL_EventId", -- string, an EventConfig id or ""
 	EventName = "FL_EventName", -- string, what to call it on screen
 	EventEndsAt = "FL_EventEndsAt", -- number, absolute GetServerTimeNow stamp
+	--[[ Studio only, and the one attribute here a PERSON writes: a tester sets
+	     it from the command bar in the Server view of a Play session, and
+	     RandomEventDirector (which only listens when RunService:IsStudio())
+	     starts that event once through its normal start path, says why in the
+	     Output if it will not, and clears it. See docs/RANDOM_EVENTS.md. ]]
+	DebugEvent = "FL_DebugEvent", -- string, an EventConfig id, or nil
 
 	--[[ The pre-round ready gate. `ReadyHold` is true while wave 1 is waiting on
 	     the team; the two counts are published rather than left for each client
@@ -689,6 +695,14 @@ Attributes.EnchantBookTag = "FL_EnchantBook"
 Attributes.EnchantBook = table.freeze({
 	Id = "FL_EnchantId", -- string, Enums.Enchant
 })
+
+--[[ A map fixture the game's own blackout search must leave lit
+     (EventConfig.Fallback). Put on by a PERSON, in Studio, never by the
+     game: on the Light itself, its part, or any model above it, and
+     everything below stays on through a Blackout or a Power Failure. An
+     authored Events/Lights folder ignores it: that list is the designer's
+     own choice already. ]]
+Attributes.KeepLitTag = "FL_KeepLit"
 
 --[[
 	Campaign's tags. Only Campaign ever sets them, so in Classic and Versus

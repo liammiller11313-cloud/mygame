@@ -822,11 +822,27 @@ local function switchedOff(instance: Instance): boolean
 	return false
 end
 
+--[[ What a light was before a running Blackout or Power Failure switched it
+     (RandomEventDirector:heldLight), or nil when no event holds it. Its
+     current Enabled is the event's "off", and writing THAT down as its look
+     would have restoreAll put the lamp back dark next round, and every round
+     after on that map. ]]
+local function heldByEvent(light: Instance): boolean?
+	local director: any = Registry.find("RandomEventDirector")
+	if not director or typeof(director.heldLight) ~= "function" then
+		return nil
+	end
+	local ok, was = pcall(director.heldLight, director, light)
+	return if ok and typeof(was) == "boolean" then was else nil
+end
+
 --[[ Writes down and hides everything hanging off a part that would otherwise
      go on being visible after it: a shop sign's SurfaceGui, a lamp's light, a
      poster decal, a prompt somebody could still press. Into attachments and
      folders, never into another BasePart — a part under a part is its own
-     thing, and if it is breaking too it is snapshotted on its own. ]]
+     thing, and if it is breaking too it is snapshotted on its own. A light a
+     blackout is holding off is written down as it was before the blackout
+     (heldByEvent); the blackout leaves a broken lamp alone when it ends. ]]
 local function collectLooks(node: Instance, looks: { Look })
 	for _, child in node:GetChildren() do
 		if child:IsA("BasePart") then
@@ -840,7 +856,14 @@ local function collectLooks(node: Instance, looks: { Look })
 			)
 			anyChild.Transparency = 1
 		elseif switchedOff(child) then
-			table.insert(looks, { instance = child, property = "Enabled", value = anyChild.Enabled })
+			local value = anyChild.Enabled
+			if child:IsA("Light") then
+				local held = heldByEvent(child)
+				if held ~= nil then
+					value = held
+				end
+			end
+			table.insert(looks, { instance = child, property = "Enabled", value = value })
 			anyChild.Enabled = false
 		end
 		collectLooks(child, looks)

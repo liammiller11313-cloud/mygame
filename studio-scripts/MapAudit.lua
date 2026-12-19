@@ -24,6 +24,15 @@
 	boxes of the parts below it, which is close but not exact; the round
 	checks it again.
 
+	EVENTS: on a map with no Light in Events/Lights, Blackout and Power
+	Failure use the game's own lamp search (EventConfig.Fallback), and the
+	count here comes from that search itself (Server.Events.Lamps, required
+	read-only; its survey only reads), with the same rules and numbers: the
+	radio mast never counts. What a round tags as it arms (map items, ammo
+	crates, the puzzle's props) carries no tag in Edit mode, so those are
+	found the way the round finds them and left out here too. The round's own
+	[RandomEvents] line at prep gives the live count.
+
 	To audit one map, set ONLY to its name, e.g. local ONLY = "Clinton".
 	CHECK_IMAGES asks Roblox who owns each vote-card image and whether it is an
 	Image or a Decal (one web request per map). Set it to false to stay offline.
@@ -91,6 +100,25 @@ end
 
 local ModelKit = campaignModule("ModelKit")
 local CampaignCutscene = campaignModule("Cutscene")
+
+-- The game's own blackout lamp search (see the top). Nothing runs when it is required.
+local function eventsModule(name: string): any
+	local server = ServerScriptService:FindFirstChild("Server")
+	local folder = server and server:FindFirstChild("Events")
+	local module = folder and folder:FindFirstChild(name)
+	if not (module and module:IsA("ModuleScript")) then
+		warn("[MapAudit] there is no Server.Events." .. name .. "; the blackout lamp counts are skipped")
+		return nil
+	end
+	local loaded, result = pcall(require, module)
+	if not loaded then
+		warn(string.format("[MapAudit] could not read Server.Events.%s: %s", name, tostring(result)))
+		return nil
+	end
+	return result
+end
+
+local Lamps = eventsModule("Lamps")
 
 -- ── output ──────────────────────────────────────────────────────────────────
 
@@ -513,19 +541,140 @@ local function auditPuzzle(root: Model, id: string)
 	end
 end
 
+--[[ What a round has tagged before any blackout can start, found the way each
+     service finds it: MapItemService and AmmoCrateService take every child of
+     their folders when the map loads, and PuzzleService, arming at the
+     round's prep as a Classic round does, finds by name the keypad, the
+     generators, fuse boxes or beacons, the clues and every doorway door that
+     is not sealed. None carries its tag in Edit mode, and the lamp search
+     leaves anything tagged lit. The loot and a sealed doorway are tagged only
+     when the room opens, so a blackout before that takes their lights, and
+     they are not here. One instance per name, the one PuzzleService takes,
+     never every part sharing a name: "Door" on its own is half the map. ]]
+local function taggedAtArm(root: Model, id: string): { [Instance]: boolean }
+	local out: { [Instance]: boolean } = {}
+	local function take(found: Instance?)
+		if found and (found:IsA("Model") or found:IsA("BasePart")) then
+			out[found] = true
+		end
+	end
+	local function everyChild(folder: Instance?)
+		for _, child in if folder then folder:GetChildren() else {} do
+			take(child)
+		end
+	end
+	everyChild(findFolder(root, MapConfig.AmmoCrates.FolderName))
+	for _, family in MapConfig.MapItems do
+		everyChild(findFolder(root, family.folderName))
+	end
+
+	local definition = PuzzleConfig and PuzzleConfig.forMap(id)
+	if not definition then
+		return out
+	end
+	local folder = findFolder(root, PuzzleConfig.FolderName)
+	local kind = PuzzleConfig.kindOf(definition)
+	if kind == PuzzleConfig.Kind.Investigation then
+		take(findNamed(folder, root, definition.keypad))
+	elseif kind == PuzzleConfig.Kind.Generators then
+		for order = 1, definition.generators.count do
+			take(findNamed(folder, root, PuzzleConfig.generatorName(definition.generators, order)))
+		end
+	elseif kind == PuzzleConfig.Kind.Fuses then
+		for order = 1, definition.fuses.count do
+			take(findNamed(folder, root, PuzzleConfig.fuseName(definition.fuses, order)))
+		end
+	elseif kind == PuzzleConfig.Kind.Beacons then
+		for order = 1, definition.beacons.count do
+			take(findNamed(folder, root, PuzzleConfig.beaconName(definition.beacons, order)))
+		end
+	end
+	for _, clue in definition.clues or {} do
+		take(findNamed(folder, root, clue.object))
+	end
+	local room = if definition.gate then findNamed(folder, root, definition.gate.room) else nil
+	for _, spec in definition.doorways or {} do
+		if not spec.sealed then
+			take(if room then findWithin(room, spec.door) else findNamed(nil, root, spec.door))
+		end
+	end
+	return out
+end
+
 local function auditEvents(root: Model, lightsInMap: number)
 	if not EventConfig then
 		return
 	end
 	local names = EventConfig.MapFolders
-	local events = findFolder(root, names.Root)
-	if not events then
-		todo(
+	--[[ With the game's own lamp search on (EventConfig.Fallback), a map with
+	     no Light in Events/Lights still gets Blackout and Power Failure when
+	     the search finds MinLamps lamps. With it off, the old lines. ]]
+	local fallback = EventConfig.Fallback
+	local searching = typeof(fallback) == "table" and fallback.Enabled == true
+
+	-- What the search makes of this map, after `lead` ("no Events folder" ...).
+	local function searchLine(lead: string)
+		if table.find(fallback.SkipMaps, root.Name) then
+			info(lead .. ", and this map is in EventConfig.Fallback.SkipMaps: no blackouts here")
+			return
+		end
+		if not (Lamps and typeof(Lamps.survey) == "function") then
+			todo(
+				lead
+					.. ": blackouts use the map's own lamps, but the game's lamp search (Server.Events.Lamps) could "
+					.. "not be read to count them. Sync the game with Rojo and run this again"
+			)
+			return
+		end
+		local counted, lamps = pcall(Lamps.survey, root, taggedAtArm(root, root.Name))
+		if not counted then
+			todo(lead .. ": the lamp count stopped early: " .. tostring(lamps))
+			return
+		end
+		if #lamps >= fallback.MinLamps then
+			info(
+				string.format(
+					"%s: blackouts use the map's own %d lamps (the game's own search, EventConfig.Fallback; not in Versus)",
+					lead,
+					#lamps
+				)
+			)
+			return
+		end
+		local mast = CampaignConfig and findFolder(root, CampaignConfig.Models.FinaleBeacon)
+		info(
 			string.format(
-				"no %q folder: no Blackout, no Power Failure, no Supply Drop and NO Last Light extraction on this map",
-				names.Root
+				"%s and only %d lamp(s)%s: no blackouts here (EventConfig.Fallback.MinLamps is %d)",
+				lead,
+				#lamps,
+				if mast then " besides the radio mast" else "",
+				fallback.MinLamps
 			)
 		)
+	end
+
+	local events = findFolder(root, names.Root)
+	if not events then
+		if searching then
+			searchLine(string.format("no %s folder", names.Root))
+			todo(
+				string.format(
+					"no %s/%s: no Supply Drop and no Last Light flare on this map until spots are placed "
+						.. "(6-8 plain, named Parts in %s/%s, on open ground)",
+					names.Root,
+					names.SupplyDrops,
+					names.Root,
+					names.SupplyDrops
+				)
+			)
+		else
+			todo(
+				string.format(
+					"no %q folder: no Blackout, no Power Failure, no Supply Drop and NO Last Light extraction on this map",
+					names.Root
+				)
+			)
+		end
 		info(string.format("  %d Light object(s) in the map; the finale is lit only by these", lightsInMap))
 		return
 	end
@@ -546,7 +695,9 @@ local function auditEvents(root: Model, lightsInMap: number)
 	end
 
 	local mains, mainCount, mainParts = lights(names.Lights)
-	if not mains then
+	if not mains and searching then
+		searchLine(string.format("no %s/%s", names.Root, names.Lights))
+	elseif not mains then
 		todo(
 			string.format(
 				"no %s/%s: Blackout and Power Failure are never offered here",
@@ -557,12 +708,15 @@ local function auditEvents(root: Model, lightsInMap: number)
 	elseif mainCount == 0 then
 		todo(
 			string.format(
-				"%s/%s holds %d part(s) and no PointLight/SpotLight/SurfaceLight, so a blackout turns nothing off",
+				"%s/%s holds %d part(s) and no PointLight/SpotLight/SurfaceLight, so its fixtures switch nothing",
 				names.Root,
 				names.Lights,
 				mainParts
 			)
 		)
+		if searching then
+			searchLine(string.format("  until it has one, it counts as no %s/%s", names.Root, names.Lights))
+		end
 	else
 		ok(string.format("%s/%s: %d light(s) a blackout can switch off", names.Root, names.Lights, mainCount))
 	end
@@ -625,9 +779,8 @@ local function auditEvents(root: Model, lightsInMap: number)
 	if generic > 0 then
 		todo(
 			string.format(
-				'%d pad(s) have a default name; the radio reads the name out ("Drop is down near the %s"), so name each for its place',
-				generic,
-				"Part"
+				'%d pad(s) have a default name (Part, MeshPart, Union); the radio cannot name the place and only says how far off the drop is ("Drop is down a fair way out"), so name each for its place',
+				generic
 			)
 		)
 	end
