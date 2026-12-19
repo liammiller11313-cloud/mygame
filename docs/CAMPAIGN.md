@@ -161,9 +161,11 @@ sky goes a notch darker, until you relight it.
   is lit); their screen says `YOU JOIN AT THE NEXT BREATHER`. Joining stays
   open until every tower has been lit. After that a newcomer is told *"This
   Campaign round is too far in. You are in the next one."*
-- **Leaving is final.** Somebody who uses LEAVE MATCH after wave 1 has started is
-  not dropped back in; they play the next round. (Leaving during the prep with
-  nothing spent, they come back at the first breather.)
+- **Leaving is final.** Somebody who uses LEAVE MATCH, or quits the game, after
+  wave 1 has started is not dropped back in, even if they rejoin the same
+  server; they play the next round. Nor is anybody who ran out of lives.
+  (Leaving during the prep with nothing spent, they come back at the first
+  breather.)
 - **No sleeper nest** is laid within 80 studs of a lit tower.
 - **Light.** Lit towers and the radio mast stay lit through a Blackout or a Power
   Failure: islands of light.
@@ -761,7 +763,7 @@ ReplicatedStorage
 | a `Red Beacon Light` | a red ball 1.5 studs over the top of the mast |
 | the `Power Switch`, or one that is a Folder or an empty Model | the hazard-striped switch box at the mast's foot |
 | a `Helicopter Pad` | the game's own search, then the hover |
-| room for any light tower | **the finale opens at wave 6 instead.** RADIO at prep: *"There's no room for light towers here. The radio mast powers up on wave 6."* The card reads `NO ROOM FOR LIGHT TOWERS` and `THE FINALE OPENS ON WAVE 6`. POWER ON is at the radio mast if there is one, otherwise at a switch box 8 studs in front of the start with a red light on a 12-stud pole. The poster gives no tower count. |
+| room for any light tower | **the finale opens at wave 6 instead.** RADIO at prep: *"There's no room for light towers here. The radio mast powers up on wave 6."* (With no radio mast either: *"... The signal switch at the start gets power on wave 6."*) The card reads `NO ROOM FOR LIGHT TOWERS` and `THE FINALE OPENS ON WAVE 6`. POWER ON is at the radio mast if there is one, otherwise at a switch box 8 studs in front of the start with a red light on a 12-stud pole. The poster gives no tower count. |
 | a route | towers aimed straight out from the start (100, 220 and 340 studs), on supply-drop parts, item pads or a ring of spots round it; markers do better |
 | markers | the automatic picks |
 

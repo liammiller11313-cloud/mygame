@@ -921,6 +921,8 @@ CampaignConfig.Copy = table.freeze({
 	SayChopperClose = "Chopper's a minute out!",
 	SayLastCall = "Chopper's here. Hold on!",
 	SayNoSites = "There's no room for light towers here. The radio mast powers up on wave %d.",
+	-- The same with no radio mast either (F9): the switch box at the start sends the signal.
+	SayNoSitesSignal = "There's no room for light towers here. The signal switch at the start gets power on wave %d.",
 	VictoryLine = "You made it out.",
 	VictorySay = "Chopper's away. We made it.",
 

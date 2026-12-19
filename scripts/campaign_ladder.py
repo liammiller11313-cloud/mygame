@@ -1002,6 +1002,13 @@ ROUND_GUARDS = (
         "_enterWave's objective is no longer `Wave %d of %d — %s` outside Campaign",
     ),
     (
+        "local announcement = wave.announcement if mode == CAMPAIGN and entry.finale and wave.signalAnnouncement "
+        "and Workspace:GetAttribute(Attributes.Game.CampaignMastLabel) == CampaignConfig.Copy.PromptSignal then "
+        'announcement = wave.signalAnnouncement end say("", announcement, SAY_ANNOUNCE)',
+        "_enterWave's callout is no longer the wave's own announcement outside a Campaign finale with no "
+        "radio mast (HOLD THE LINE there, as the wave poster says)",
+    ),
+    (
         'if mode == CAMPAIGN then lastLine = {"breather", entry, seconds} setObjective(campaignLine("breather", '
         'entry, seconds)) say("", string.format("Wave %d down. %d seconds — reload.", entry.rung or entry.index, '
         'seconds), SAY_ANNOUNCE) else setObjective(string.format("Regroup — wave %d in %d seconds", '
@@ -1118,8 +1125,20 @@ ROUND_GUARDS = (
     ),
     (
         "function RoundService:isCampaignReturner(player: Player): boolean return mode == CAMPAIGN and "
-        "self:isRunning() and campaignLeavers[player] == true end",
-        "isCampaignReturner no longer answers false outside a running Campaign round",
+        "self:isRunning() and (campaignLeavers[player] == true or campaignQuitters[player.UserId] == true) end",
+        "isCampaignReturner no longer answers false outside a running Campaign round, or forgets who quit "
+        "the server out of it (a rejoin is a new Player: a fresh body and every life back at a breather)",
+    ),
+    (
+        "if campaignLeavers[player] == true or player:GetAttribute(Attributes.Player.Eliminated) == true or "
+        "(hadBody and (phase == PHASE.Active or phase == PHASE.Breather or (phase == PHASE.Prep and spent))) then "
+        "campaignQuitters[player.UserId] = true end",
+        "a Campaign player who quits the server is no longer remembered by UserId as LEAVE MATCH remembers a "
+        "leaver (a body or a corpse once wave 1 is under way, one spent in the prep, the out-of-lives, a leaver)",
+    ),
+    (
+        "table.clear(campaignQuitters) table.clear(campaignLeavers)",
+        "startRound no longer forgets the last round's Campaign quitters with its leavers",
     ),
 )
 # startRound's fallback, as a pattern so its two warnings can be reworded freely.

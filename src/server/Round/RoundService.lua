@@ -173,6 +173,14 @@ local lastLine: { any }? = nil -- { kind, entry, seconds } the objective line wa
      full health and every life they had spent. Filled only in Campaign,
      cleared as each round starts, weak-keyed. ]]
 local campaignLeavers: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+--[[ And who quit the SERVER out of it, by UserId. A rejoin is a new Player,
+     so campaignLeavers and SurvivorService's record (`eliminated` with it)
+     never see them again, and admit() would hand them a breather drop-in at
+     full health with every life back. The LEAVE MATCH rule (a body or a
+     corpse once the first wave is under way, or one already spent in the
+     prep), plus anybody this round put out of lives or already counted a
+     leaver. Filled only in Campaign, cleared as each round starts. ]]
+local campaignQuitters: { [number]: boolean } = {}
 
 --[[ CampaignService, in a Campaign round, and nil in every other. Every call
      this file makes into it goes through here, so outside Campaign none is
@@ -849,7 +857,20 @@ function RoundService:_enterWave(entry)
 			string.format("Wave %d of %d — %s", entry.index, GameModeConfig.getWaveCount(), wave.name)
 		)
 	end
-	say("", wave.announcement, SAY_ANNOUNCE)
+	--[[ With no radio mast (a light tower or the start sent the signal) there
+	     is no mast to hold: a finale row's signal words, where it has them, as
+	     the wave poster says them (WaveController). The mast's label is
+	     published at the finale's unlock, before any finale wave can start. ]]
+	local announcement = wave.announcement
+	if
+		mode == CAMPAIGN
+		and entry.finale
+		and wave.signalAnnouncement
+		and Workspace:GetAttribute(Attributes.Game.CampaignMastLabel) == CampaignConfig.Copy.PromptSignal
+	then
+		announcement = wave.signalAnnouncement
+	end
+	say("", announcement, SAY_ANNOUNCE)
 
 	--[[ Boss releases are staggered and generation-guarded: a Tank requested for
 	     the finale must not walk in three seconds after a team wipe ended the
@@ -1185,6 +1206,7 @@ function RoundService:startRound(requestedMode: string?)
 	end
 
 	-- The last round's leavers are this round's players again (campaignLeavers).
+	table.clear(campaignQuitters)
 	table.clear(campaignLeavers)
 
 	mode = if typeof(requestedMode) == "string" and GameModeConfig.Modes[requestedMode]
@@ -2223,7 +2245,9 @@ end
      reads it before admitting anyone mid-round. False outside a running
      Campaign round. ]]
 function RoundService:isCampaignReturner(player: Player): boolean
-	return mode == CAMPAIGN and self:isRunning() and campaignLeavers[player] == true
+	return mode == CAMPAIGN
+		and self:isRunning()
+		and (campaignLeavers[player] == true or campaignQuitters[player.UserId] == true)
 end
 
 --[[ The true count of waves fought this Campaign round (FL_CampaignWave):
@@ -2445,6 +2469,32 @@ function RoundService:start()
 
 	serviceTrove:connect(Players.PlayerAdded, function()
 		self:_startIfReady()
+	end)
+
+	--[[ Quitting the server out of a running Campaign round is leaving it, as
+	     LEAVE MATCH is (campaignQuitters). Read off the Player's attributes,
+	     which SurvivorService publishes and its PlayerRemoving handler leaves
+	     in place, so the order the two handlers run in does not matter. A
+	     watcher who never had a body is not marked: back, they still drop in. ]]
+	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
+		if mode ~= CAMPAIGN or not self:isRunning() then
+			return
+		end
+		local state = player:GetAttribute(Attributes.Player.State)
+		local hadBody = state ~= nil and state ~= Enums.SurvivorState.Spectating
+		local spent = (player:GetAttribute(Attributes.Player.Health) or 0) < GameConfig.Survivor.StartHealth
+			or (player:GetAttribute(Attributes.Player.IncapCount) or 0) > 0
+			or (player:GetAttribute(Attributes.Player.Deaths) or 0) > 0
+		if
+			campaignLeavers[player] == true
+			or player:GetAttribute(Attributes.Player.Eliminated) == true
+			or (
+				hadBody
+				and (phase == PHASE.Active or phase == PHASE.Breather or (phase == PHASE.Prep and spent))
+			)
+		then
+			campaignQuitters[player.UserId] = true
+		end
 	end)
 
 	-- The lobby is quiet on purpose. The Director starts life active, so without

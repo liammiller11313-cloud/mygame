@@ -912,7 +912,12 @@ function CampaignService:onPrep()
 	publish()
 	refreshArrow()
 	if #ctx.towers == 0 then
-		say(string.format(COPY.SayNoSites, FINALE.UnlockFallbackStage))
+		say(
+			string.format(
+				if isSignal(ctx) then COPY.SayNoSitesSignal else COPY.SayNoSites,
+				FINALE.UnlockFallbackStage
+			)
+		)
 	end
 end
 
