@@ -151,6 +151,7 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TextService = game:GetService("TextService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -207,9 +208,13 @@ local CARD = table.freeze({
 	     TEXT.Tiny or more, the phone's one row of 224 included (12 there is
 	     the 9 real pixels of the 0.75 floor). ]]
 	HintMin = 9,
-	--[[ On a phone a display name is cut to this many characters, the last an
-	     ellipsis: eighteen W's (the widest capital) and HAS THE FUSE are 259
-	     px at TEXT.Small, so even that line stays at TEXT.Tiny in the 224. ]]
+	--[[ A cap, on a phone, for a display name longer than this whose line
+	     would not fit the 224 at TEXT.Tiny (measured: carrierOf), or any
+	     name longer than this when the measure fails: it is cut to this many
+	     characters, the last an ellipsis. Eighteen W's (the widest capital)
+	     and HAS THE FUSE are 259 px at TEXT.Small, so even that line stays at
+	     TEXT.Tiny in the 224. A name whose line fits is shown whole, up to
+	     the 20 characters a display name can have. ]]
 	NameChars = 18,
 	--[[ The route. A pip holds its tower's number at TEXT.Tiny, which is 9
 	     real pixels at the phone's 0.75 floor, the smallest text may go; the
@@ -868,15 +873,33 @@ local function readRound()
 end
 
 --[[ Who is carrying light tower `index`'s fuse back to its junction box
-     (Attributes.Player.CarryingFuse), by the name the card gives them: in
-     capitals, and on a phone no longer than CARD.NameChars; nil while
-     nobody is. ]]
-local function carrierOf(index: number): string?
+     (Attributes.Player.CarryingFuse), by the name the card gives them in
+     `line` (HintFuseHeld or RingFuseHeld, its one %s the name): in capitals,
+     and on a phone cut to CARD.NameChars only when it is longer and the
+     whole line would not fit the one row at TEXT.Tiny; nil while nobody is. ]]
+local function carrierOf(index: number, line: string): string?
 	for _, other in Players:GetPlayers() do
 		if tonumber(other:GetAttribute(PA.CarryingFuse)) == index then
 			local name = string.upper(other.DisplayName)
 			if state.compact and (utf8.len(name) or 0) > CARD.NameChars then
-				name = string.sub(name, 1, (utf8.offset(name, CARD.NameChars) or 1) - 1) .. "…"
+				--[[ Measured by Roblox in what the line is drawn in, FONT.Heading
+				     (stepFor's puzzle line and the readout alike), at the label's
+				     TextSize, TEXT.Small, against the row widened by Small over
+				     Tiny: text scales with its size, so a line within that still
+				     reads at TEXT.Tiny once shrunk to fit. GetTextSize never
+				     yields; a measure that fails cuts, as the cap alone did. ]]
+				local ok, size = pcall(function()
+					return TextService:GetTextSize(
+						string.format(line, name),
+						TEXT.Small,
+						FONT.Heading,
+						Vector2.new(9999, 100)
+					)
+				end)
+				local room = (CARD.CompactWidth - CARD.Pad * 2) * TEXT.Small / TEXT.Tiny
+				if not ok or typeof(size) ~= "Vector2" or size.X > room then
+					name = string.sub(name, 1, (utf8.offset(name, CARD.NameChars) or 1) - 1) .. "…"
+				end
 			end
 			return name
 		end
@@ -914,9 +937,10 @@ local function puzzleWords(
 		if tonumber(player:GetAttribute(PA.CarryingFuse)) == index then
 			text = if inRing then COPY.RingFuseCarry else string.format(COPY.HintFuseCarry, index)
 		else
-			local carrier = carrierOf(index)
+			local held = if inRing then COPY.RingFuseHeld else COPY.HintFuseHeld
+			local carrier = carrierOf(index, held)
 			if carrier then
-				text = string.format(if inRing then COPY.RingFuseHeld else COPY.HintFuseHeld, carrier)
+				text = string.format(held, carrier)
 				color = COLOR.TextSecondary
 			end
 		end
@@ -1115,12 +1139,14 @@ end
      fill is not under it; under the fill the number is always Background,
      8:1 on Accent and 10.9:1 on AccentBright. The red ones are weaker:
      Background on a threatened pip's Danger fill (steady under Reduce
-     Motion), and a Danger number on the pip's own ground (out, blocked), are
-     about 3.8:1, which passes the 3:1 a part of the interface needs but not
-     the 4.5:1 that text this small does. Red stays, as the HUD's one colour
-     for something going wrong, and a pip's place on the route says which
-     tower it is as well as its number. The road in lights once this tower
-     and the one before it are both lit (`roadLit`). ]]
+     Motion) is about 3.8:1, and a Danger number on the pip's own ground
+     (out, blocked) about 3.8:1 over a dark scene and nearer 3.1:1 over a
+     bright one (the pip's ground is see-through). Both pass the 3:1 a part
+     of the interface needs but not the 4.5:1 that text this small does.
+     Red stays, as the HUD's one colour for something going wrong, and a
+     pip's place on the route says which tower it is as well as its number.
+     The road in lights once this tower and the one before it are both lit
+     (`roadLit`). ]]
 local function paintPip(pip: any, info: any, reduced: boolean, roadLit: boolean)
 	local kind = towerKind(info, view.target)
 	local edge, edgeAlpha, edgeWidth = COLOR.Border, 0.5, 1

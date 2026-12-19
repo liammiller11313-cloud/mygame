@@ -85,7 +85,7 @@ export type TowerPuzzle = {
 	carrier: Player?, -- who carries the fuse (Attributes.Player.CarryingFuse)
 	lastAt: Vector3?, -- the carrier's last known position, where a lost fuse drops
 	idleFrom: Vector3?, -- where the carrier stood when `idle` began
-	idle: number, -- seconds the carrier has stayed within FuseIdleMove of it
+	idle: number, -- seconds the carrier has stayed within FuseIdleMove of it, across (a jump is not moving)
 	onGround: number, -- seconds a dropped fuse has lain untouched away from home
 	saidAt: number, -- `clock` at the last "Got the fuse.", -math.huge never
 	tries: { [Player]: { at: number, wrong: number, lockedUntil: number } }, -- codes and switches, per player

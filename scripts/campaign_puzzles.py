@@ -1876,8 +1876,9 @@ def phone_row_checks():
     card = luau.read(*CARD_UI_PATH)
     sizes = luau.numbers_in(card, "local CARD = table.freeze({", "CompactWidth", "Pad")
     cut = re.search(r"^\tNameChars = (\d+),", luau.block_after(card, "local CARD = table.freeze({"), re.M)
-    # A display name runs to 20 characters; on a phone, carrierOf keeps NameChars of a longer one (the last an
-    # ellipsis, narrower than a W). No NameChars: no name is cut.
+    # A display name runs to 20 characters. On a phone, carrierOf leaves one of NameChars or fewer whole, and cuts
+    # a longer one to NameChars (the last an ellipsis, narrower than a W) only when Roblox measures its line too
+    # wide for the row; so NameChars W's is the widest name the row ever draws. No NameChars: no name is cut.
     name_chars = min(int(cut.group(1)), 20) if cut else 20
     theme = luau.read(*THEME_PATH)
     tiny = luau.numbers_in(theme, "UITheme.TextSize = table.freeze({", "Tiny")["Tiny"]
@@ -2504,6 +2505,23 @@ LEAD_GUARDS = (
     ),
     (
         PUZZLES_PATH,
+        "local function stepCarried(",
+        r"local at = position local floor = ModelKit\.groundBelow\(position, \{\}, GROUND_PROBE, \{tower\.model\}\) "
+        r"if not floor or floor\.Y > position\.Y then at = position - Vector3\.yAxis \* PROBE_RISE end "
+        r"dropFuse\(tower, puzzle, at\) notice\(carrier, COPY\.ReplyPutDown\)",
+        "stepCarried's idle put-down no longer looks again from the root's own height when the probe from over the "
+        "root finds no floor under it: a hopper's fuse can land on an awning over their head, or go home from a "
+        "Roof sheet while they are told YOU PUT THE FUSE DOWN",
+    ),
+    (
+        PUZZLES_PATH,
+        None,
+        r"\blocal PROBE_RISE = 3\b",
+        "PROBE_RISE is no longer 3, ModelKit.groundBelow's GROUND_RISE: a put-down's second look would start over "
+        "the root, where a hop under a sheet puts the fuse on the sheet, or under the floor the carrier stands on",
+    ),
+    (
+        PUZZLES_PATH,
         "function TowerPuzzles.prepare(",
         r"^function TowerPuzzles\.prepare\(ctx: Ctx\) TowerPuzzleSpots\.hideMarkers\(ctx\) "
         r"if not PUZZLES\.Enabled then return end",
@@ -2788,11 +2806,25 @@ LEAD_GUARDS = (
     (
         CARD_UI_PATH,
         "local function carrierOf(",
+        r"local function carrierOf\(index: number, line: string\): string\? .*?"
         r"local name = string\.upper\(other\.DisplayName\) if state\.compact and \(utf8\.len\(name\) or 0\) > "
-        r'CARD\.NameChars then name = string\.sub\(name, 1, \(utf8\.offset\(name, CARD\.NameChars\) or 1\) - 1\) '
-        r'\.\. "…" end return name',
-        "carrierOf no longer cuts a display name to CARD.NameChars on a phone, the last an ellipsis: twenty W's and "
-        "HAS THE FUSE shrink under TextSize.Tiny in the phone's 224-px row",
+        r"CARD\.NameChars then local ok, size = pcall\(function\(\) return TextService:GetTextSize\("
+        r"string\.format\(line, name\), TEXT\.Small, FONT\.Heading, [^)]*\)\) end\) "
+        r"local room = \(CARD\.CompactWidth - CARD\.Pad \* 2\) \* TEXT\.Small / TEXT\.Tiny "
+        r'if not ok or typeof\(size\) ~= "Vector2" or size\.X > room then '
+        r'name = string\.sub\(name, 1, \(utf8\.offset\(name, CARD\.NameChars\) or 1\) - 1\) \.\. "…" end end return name',
+        "carrierOf no longer cuts a phone's display name only when Roblox measures its line (FONT.Heading at "
+        "TextSize.Small) too wide for the 224-px row at TextSize.Tiny, with the CARD.NameChars cut as the "
+        "fallback when the measure fails: an ordinary 19- or 20-character name would lose its end although "
+        "it fits, or twenty W's would shrink under TextSize.Tiny",
+    ),
+    (
+        CARD_UI_PATH,
+        "local function puzzleWords(",
+        r"local held = if inRing then COPY\.RingFuseHeld else COPY\.HintFuseHeld local carrier = "
+        r"carrierOf\(index, held\) if carrier then text = string\.format\(held, carrier\)",
+        "puzzleWords no longer hands carrierOf the line it draws the name in (RingFuseHeld in the ring, "
+        "HintFuseHeld on the step line), so a name could be measured in a line it is not drawn in",
     ),
     # CampaignConfig (the fix round)
     (
@@ -2801,6 +2833,20 @@ LEAD_GUARDS = (
         r'PanelTitle = "LIGHT TOWER %d · %s",',
         "Copy.PanelTitle is no longer LIGHT TOWER %d · %s: with the dash, LOOM SPLICE, BUS VOLTAGE and PHASE ALIGN "
         "run 12 to 18 px into CLOSE on the 500-px generator board (towers 4 and 5)",
+    ),
+    (
+        CAMPAIGN_PATH,
+        None,
+        r'PadHeading = "LIGHT TOWER %d · PANEL",',
+        "Copy.PadHeading is no longer LIGHT TOWER %d · PANEL: the keypad's title would not share PanelTitle's "
+        "dot, so one round shows two separators",
+    ),
+    (
+        CAMPAIGN_PATH,
+        None,
+        r'SwitchTitle = "LIGHT TOWER %d · SWITCHES",',
+        "Copy.SwitchTitle is no longer LIGHT TOWER %d · SWITCHES: the switch board's title would not share "
+        "PanelTitle's dot, so one round shows two separators",
     ),
     # The client's controller list and the remotes
     (

@@ -1222,7 +1222,9 @@ end
      reserved: every pad it took is released before the error goes on to
      TowerPuzzles.prepare's warning. ItemPlacer's reservations outlive
      clearPlaced, so a pad left held would get no item in any mode, Classic
-     and Versus included, until the server restarts. Never yields. ]]
+     and Versus included, until a different map is loaded (MapService:ensure
+     keeps the live map, pads and all, from one round to the next). Never
+     yields. ]]
 function TowerPuzzleSpots.plan(
 	ctx: Ctx,
 	tower: Tower,

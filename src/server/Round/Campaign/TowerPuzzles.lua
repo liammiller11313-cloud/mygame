@@ -114,7 +114,12 @@ type TowerPuzzle = Types.TowerPuzzle
 --[[ A prop a player can press: whose it is, what it is to its puzzle, and its
      tag. `live` goes false when it is untagged (the puzzle solved, or the fuse
      taken or put back); the row itself stays until the reset, so a press that
-     crossed that moment on the wire is answered rather than dropped. ]]
+     crossed that moment on the wire is still known (onAct): a TAKE while
+     somebody else carries the fuse is told so, a code, open, switches or
+     panel press after the solve is told ALREADY DONE, and the rest go
+     unanswered: the carrier's own second TAKE, a TAKE on an old fuse while
+     nobody carries it (dropped or sent home since), and a TAKE, READ or FIT
+     after the solve. ]]
 type Row = {
 	tower: Tower,
 	puzzle: TowerPuzzle,
@@ -136,6 +141,8 @@ local STATE = Enums.SurvivorState
 local REACH = GameConfig.Interaction.Range * 2
 -- How far down a dropped fuse looks for a floor before it goes home.
 local GROUND_PROBE = 60
+-- How far over the point it is given ModelKit.groundBelow starts its ray (its GROUND_RISE).
+local PROBE_RISE = 3
 -- The water probe starts this far over the higher of the floor and the carrier.
 local WATER_RISE = 4
 -- How long a player's callout holds: the radio's own.
@@ -514,13 +521,14 @@ local function sendHome(tower: Tower, puzzle: TowerPuzzle): boolean
 	return true
 end
 
---[[ The carrier lost it at `position` (a root's), WallyService's putDownAt: on
-     the floor there (the trailer's deck counts) with a DroppedRadius circle
-     centred on it and the FuseDropped beat, or back in its case with no floor
-     under it, a floor nothing may stand on, or water over it. The probe starts
-     where groundBelow starts it, a little over the root, as Wally's does:
-     any higher and a doorframe or a low ceiling over the carrier's head
-     would be the floor it found. ]]
+--[[ The carrier lost it at `position` (a root's; for one put down for standing
+     about, sometimes PROBE_RISE under it: stepCarried), WallyService's
+     putDownAt: on the floor there (the trailer's deck counts) with a
+     DroppedRadius circle centred on it and the FuseDropped beat, or back in
+     its case with no floor under it, a floor nothing may stand on, or water
+     over it. The probe starts where groundBelow starts it, a little over the
+     root, as Wally's does: any higher and a doorframe or a low ceiling over
+     the carrier's head would be the floor it found. ]]
 local function dropFuse(tower: Tower, puzzle: TowerPuzzle, position: Vector3?)
 	letGo(tower, puzzle)
 	if puzzle.solved then
@@ -1123,7 +1131,20 @@ local function stepCarried(tower: Tower, puzzle: TowerPuzzle, dt: number)
 	if from and flat(position - from).Magnitude <= PUZZLES.FuseIdleMove then
 		puzzle.idle += dt
 		if puzzle.idle >= PUZZLES.FuseIdleSeconds - EPSILON then
-			dropFuse(tower, puzzle, position)
+			--[[ Where it goes down: at their feet, found as any drop is, from a
+			     little over the root. If that finds no floor under the root
+			     (nothing, a part nobody may stand on, or a floor over the root
+			     itself: a sheet over their head that a hop lifted the probe's
+			     start above), it looks again from the root's own height, which a
+			     head under that sheet keeps below it. So a hop never puts the fuse
+			     on an awning, a carrier on a roof (or up a ladder) is still found
+			     standing on it, and the rest goes as any drop does. ]]
+			local at = position
+			local floor = ModelKit.groundBelow(position, {}, GROUND_PROBE, { tower.model })
+			if not floor or floor.Y > position.Y then
+				at = position - Vector3.yAxis * PROBE_RISE
+			end
+			dropFuse(tower, puzzle, at)
 			notice(carrier, COPY.ReplyPutDown)
 		end
 	else

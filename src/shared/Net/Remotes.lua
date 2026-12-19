@@ -529,10 +529,16 @@ local EVENTS: { string } = {
 	     press on a tagged prop, which is one of take (the fuse), read (the
 	     note or the tag), fit (the fuse), code, open (the switches or a
 	     panel), and switches and panel (their answers). A malformed act, an
-	     unknown target or a second act inside the packet floor gets no
-	     answer at all. The answer goes to the asker alone, and open's carries
-	     the board to draw; a refused take, fit or open (out of reach) is
-	     also said as a Notice.
+	     unknown target, an act its prop does not take (before the solve) or
+	     a second act inside the packet floor gets no answer at all, and nor
+	     does a press that crossed a change on the wire: the carrier's own
+	     second take, a take on an old fuse while nobody carries it (dropped
+	     or sent home since), or a take, read or fit after the solve. A take
+	     while somebody else carries the fuse is told so, and a code, open,
+	     switches or panel press after the solve is told ALREADY DONE. The
+	     answer goes to the asker alone, and open's carries the board to
+	     draw; a refused take, fit or open (out of reach) is also said as a
+	     Notice.
 	     The code, the switch order and a panel's solution are never in
 	     either payload: what a client learns is what the note and the tag
 	     print. retryAt is absolute server time. ]]

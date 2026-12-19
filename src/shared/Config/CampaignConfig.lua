@@ -1183,9 +1183,11 @@ CampaignConfig.Copy = table.freeze({
 	ArrowTag = "SWITCH TAG",
 	PromptFuse = "FUSE", -- TAKE FUSE, and FIT FUSE at the junction box
 	-- The keypad, and the switch and generator panels, opened at the junction box.
-	PadHeading = "LIGHT TOWER %d — PANEL",
+	-- The tower boards' titles share PanelTitle's dot (a dash ran PanelTitle into CLOSE), so
+	-- light towers 2 to 5 read alike.
+	PadHeading = "LIGHT TOWER %d · PANEL",
 	PadStatus = "ENTER THE CODE FROM THE NOTE",
-	SwitchTitle = "LIGHT TOWER %d — SWITCHES",
+	SwitchTitle = "LIGHT TOWER %d · SWITCHES",
 	SwitchInstruction = "THROW THE SWITCHES IN THE ORDER ON THE TAG",
 	-- %s: GeneratorConfig.Presentation's title for the panel. A dot, not a dash: with the dash
 	-- LOOM SPLICE, BUS VOLTAGE and PHASE ALIGN ran into CLOSE on the 500-px board.
