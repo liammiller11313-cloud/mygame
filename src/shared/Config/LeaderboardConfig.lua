@@ -122,7 +122,7 @@ local BOARDS: { Board } = table.freeze({
 	table.freeze({
 		id = "Victories",
 		displayName = "VICTORIES",
-		blurb = "Rounds survived to the end. All fifteen waves.",
+		blurb = "Rounds survived to the end. All fifteen waves, or out on the chopper.",
 		stat = "victories",
 		mode = "Total" :: "Total",
 		unit = "",

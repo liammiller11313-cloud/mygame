@@ -70,7 +70,8 @@
 	finale's three waves read FINALE 1/3 to 3/3, and the pip row is gone. The
 	clock is hidden until POWER ON, because until then FL_RoundEndsAt is a
 	far-future stamp that would read 1440:00; through the finale it is the real
-	end of the last wave, the chopper's arrival, and shows. There is no LAST
+	end of the last wave, the chopper's arrival, and shows: the finale's one
+	clock, red for the chopper's last call (Finale.LastCallAt). There is no LAST
 	LIGHT and no lockup: FL_WaveIndex is the STAGE there, and the finale's
 	last wave publishing 15 is not Classic's last wave. Every Campaign line is
 	behind a mode check (isCampaign, or the payload's own `campaign`), so
@@ -171,6 +172,10 @@ local TENSION_WINDOW = 10
      LastLight.FinaleWindow, as the flare goes up — but red still means the
      last thirty. ]]
 local FINALE_WINDOW = 30
+
+--[[ Campaign's finale clock goes red later, for the chopper's last call: the
+     same seconds RADIO's "Chopper's here" lands on (Campaign/Finale). ]]
+local LAST_CALL_AT = CampaignConfig.Finale.LastCallAt
 
 --[[
 	Every caption the countdown can show, and the colour each is in.
@@ -870,14 +875,20 @@ local function update(dt: number)
 	local now = Workspace:GetServerTimeNow()
 	local roundLeft = if state.active then math.max(state.roundEndsAt - now, 0) else 0
 	local phaseLeft = if state.active then math.max(state.waveEndsAt - now, 0) else 0
-	--[[ Never in Campaign, where stage 15 is finale wave 3 and the Campaign
-	     card already counts the chopper down: Classic's centre HOLD and red
-	     clock would be the same number a third time, and would read 0 through
-	     the cutscene's hold before the flight takes the screen. ]]
+	--[[ Never in Campaign, where stage 15 is finale wave 3 and there is no
+	     extraction to run to: Classic's centre HOLD would count the chopper
+	     down a second time under this clock, and would read 0 through the
+	     cutscene's hold before the flight takes the screen. Campaign's clock
+	     goes red by its own rule instead (lastCall, below). ]]
 	local lastWave = state.active
 		and state.phase == PHASE.Active
 		and state.waveIndex >= WAVE_COUNT
 		and not isCampaign()
+	--[[ Campaign's finale (state.clockOnly: powered): this clock is the
+	     chopper's, the finale's one clock, and it turns red for the last call,
+	     the chopper's last CampaignConfig.Finale.LastCallAt seconds, when RADIO
+	     says it is here. Classic's red is `red` below and never reads this. ]]
+	local lastCall = state.active and state.clockOnly and roundLeft <= LAST_CALL_AT
 
 	--[[ The extraction, if there is one: LastLightController's answer, asked
 	     only in the last wave. `evac` is the finale proper — the flare up, the
@@ -896,7 +907,7 @@ local function update(dt: number)
 		if whole ~= state.clockWhole then
 			state.clockWhole = whole
 			clockLabel.Text = string.format("%d:%02d", whole // 60, whole % 60)
-			clockLabel.TextColor3 = if red then COLOR.Danger else COLOR.TextPrimary
+			clockLabel.TextColor3 = if red or lastCall then COLOR.Danger else COLOR.TextPrimary
 		end
 
 		--[[ The live pip grows as its phase is spent — except the last wave's,

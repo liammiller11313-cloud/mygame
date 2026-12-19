@@ -791,6 +791,17 @@ Remotes.Function.RequestInitialState.OnServerInvoke = function(player: Player)
 			report("markClientReady", tostring(player), err)
 		end
 	end
+	--[[ And matchmaking's: somebody another server's matchmaker sent for the
+	     round running here is let into it now rather than at PlayerAdded, so
+	     a Campaign breather cannot drop in a body whose player is still on
+	     the loading screen. ]]
+	local matchmaking = matchmakingService()
+	if matchmaking and typeof(matchmaking.onClientBooted) == "function" then
+		local ok, err = protect(matchmaking.onClientBooted, matchmaking, player)
+		if not ok then
+			report("onClientBooted", tostring(player), err)
+		end
+	end
 
 	local now = os.clock()
 	if cachedState and now - cachedAt < STATE_CACHE_TIME then

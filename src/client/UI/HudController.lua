@@ -88,10 +88,12 @@ local Glyph = require(script.Parent.Glyph)
 local KillRun = require(script.Parent.KillRun)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TopStack = require(script.Parent.TopStack)
+local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
+local FEEL = UITheme.Feel
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local MOTION = UITheme.Motion
@@ -1281,14 +1283,25 @@ local function setObjective(text: string, progress: number?)
 	if changed and text ~= "" then
 		-- A new objective punches in rather than fading: it is the one line on
 		-- screen the player is meant to read immediately.
+		local rest = UDim2.new(0.5, 0, 0, 0)
 		objective.label.TextTransparency = 1
-		objective.label.Position = UDim2.new(0.5, 0, 0, -6)
-		local tween = TweenService:Create(
-			objective.label,
-			TweenInfo.new(MOTION.FastOut, MOTION.Easing, MOTION.EasingDirection),
-			{ TextTransparency = 0, Position = UDim2.new(0.5, 0, 0, 0) }
-		)
-		tween:Play()
+		if UiMotion.isReduced() then
+			--[[ Reduce Motion: no drop. Written where it belongs and faded in
+			     over Feel.ReducedFade, the plain fade every strike becomes. ]]
+			objective.label.Position = rest
+			TweenService:Create(
+				objective.label,
+				TweenInfo.new(FEEL.ReducedFade, Enum.EasingStyle.Linear),
+				{ TextTransparency = 0 }
+			):Play()
+		else
+			objective.label.Position = UDim2.new(0.5, 0, 0, -6)
+			TweenService:Create(
+				objective.label,
+				TweenInfo.new(MOTION.FastOut, MOTION.Easing, MOTION.EasingDirection),
+				{ TextTransparency = 0, Position = rest }
+			):Play()
+		end
 	end
 end
 

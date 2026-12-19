@@ -436,7 +436,11 @@ export type PuzzleDefinition = {
 	     a puzzle with no loot table still pays through `reward`. ]]
 	loot: {
 		weapon: { object: string, itemId: string, slot: string }?,
-		stockpile: { object: string, dollars: number, prompt: string }?,
+		--[[ `aliases`: other names the pile is found by, tried in order after
+		     `object` (the matcher folds case and spacing, not letters). Every
+		     map's row carries the other spelling, so a pile named Stockpile or
+		     Stackpile pays wherever it stands. ]]
+		stockpile: { object: string, aliases: { string }?, dollars: number, prompt: string }?,
 	}?,
 
 	reward: {
@@ -740,9 +744,13 @@ local DEFINITIONS: { PuzzleDefinition } = {
 				slot = "Primary",
 			}),
 			--[[ One interaction, everybody paid, once. See PuzzleService: it is
-			     the team's find, not the finder's. ]]
+			     the team's find, not the finder's. Found by either spelling:
+			     the built place names Clinton's pile "Dollar Stackpile", with an
+			     A, as it names every other map's, and looked for by this
+			     spelling alone it was scenery that paid nothing. ]]
 			stockpile = table.freeze({
 				object = "Dollar Stockpile",
+				aliases = table.freeze({ "Dollar Stackpile" }),
 				dollars = 350,
 				prompt = "DOLLAR STOCKPILE",
 			}),
@@ -819,14 +827,15 @@ local DEFINITIONS: { PuzzleDefinition } = {
 			}),
 			--[[ Spelled the way the MAP spells it, which is with an A.
 
-			     Clinton's says "Stockpile" and Zombieville's model says
-			     "Stackpile", and the forgiving matcher folds case, spaces and
-			     punctuation but not letters — so a config that quietly corrected
-			     the spelling would find nothing and the pile would be scenery for
-			     the life of the map. The config follows the build; the build does
-			     not have to follow the config. ]]
+			     The model says "Stackpile", and the forgiving matcher folds
+			     case, spaces and punctuation but not letters — so a config that
+			     only knew the corrected spelling would find nothing and the pile
+			     would be scenery for the life of the map. The other spelling is
+			     an alias, so a pile renamed to it still pays. The config follows
+			     the build; the build does not have to follow the config. ]]
 			stockpile = table.freeze({
 				object = "Dollar Stackpile",
+				aliases = table.freeze({ "Dollar Stockpile" }),
 				dollars = 350,
 				prompt = "DOLLAR STACKPILE",
 			}),
@@ -1071,9 +1080,9 @@ local DEFINITIONS: { PuzzleDefinition } = {
 			--[[ Spelled the way the MAP spells it, with an A — the same spelling
 			     Zombieville's carries and for the same reason. The forgiving
 			     matcher folds case, spacing and punctuation but NOT letters, so a
-			     config that quietly corrected this to "Stockpile" would find
-			     nothing and the pile would be scenery for the life of the map.
-			     The config follows the build.
+			     config that only knew "Stockpile" would find nothing and the pile
+			     would be scenery for the life of the map. The config follows the
+			     build, and takes the other spelling too (aliases).
 
 			     Three hundred and fifty, the same as the other two rooms. The
 			     objectives are priced differently — that is what `reward` is for
@@ -1083,6 +1092,7 @@ local DEFINITIONS: { PuzzleDefinition } = {
 			     remember which room they were in. ]]
 			stockpile = table.freeze({
 				object = "Dollar Stackpile",
+				aliases = table.freeze({ "Dollar Stockpile" }),
 				dollars = 350,
 				prompt = "DOLLAR STACKPILE",
 			}),
@@ -1158,9 +1168,11 @@ local DEFINITIONS: { PuzzleDefinition } = {
 			}),
 			--[[ Spelled with an A, the way this map's model spells it and the way
 			     Zombieville's and the Backrooms' do. The matcher folds case and
-			     spacing and not letters; the config follows the build. ]]
+			     spacing and not letters; the config follows the build, and takes
+			     the other spelling too (aliases). ]]
 			stockpile = table.freeze({
 				object = "Dollar Stackpile",
+				aliases = table.freeze({ "Dollar Stockpile" }),
 				dollars = 350,
 				prompt = "DOLLAR STACKPILE",
 			}),

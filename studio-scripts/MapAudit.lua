@@ -444,8 +444,30 @@ local function auditPuzzle(root: Model, id: string)
 		if definition.loot.weapon then
 			need(definition.loot.weapon.object, "loot weapon on the floor")
 		end
-		if definition.loot.stockpile then
-			need(definition.loot.stockpile.object, "cash pile")
+		local pile = definition.loot.stockpile
+		if pile then
+			-- By its name or any alias (the other spelling), as PuzzleService looks for it.
+			local names = { pile.object }
+			for _, alias in pile.aliases or {} do
+				table.insert(names, alias)
+			end
+			local found: Instance? = nil
+			for _, name in names do
+				found = findNamed(folder, root, name)
+				if found then
+					ok(string.format("cash pile %q -> %s", found.Name, found:GetFullName()))
+					break
+				end
+			end
+			if not found then
+				todo(
+					string.format(
+						"cash pile %s not found anywhere in %s",
+						'"' .. table.concat(names, '" or "') .. '"',
+						id
+					)
+				)
+			end
 		end
 	end
 end

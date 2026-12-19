@@ -264,6 +264,7 @@ feature reads SettingsController for this.
 | NAMETAGS | no motion to remove; opacity follows distance in 0.05 steps at 10 Hz |
 | THE ESCAPE | each shot holds one still framing on one fixed lens: no lens creep in Spotted, no dust-off zoom, no hand-held sway and no rotor-wash buffet (both also stop with SCREEN SHAKE off, through `shakeAllowed()`), no float on the ride out; the anti-collision lamps hold steady, lit and casting no light; the door sitters sit still in the last shot. The letterbox is whole from the first frame for everyone; the opening's own black, the cabin light's turn to red, a pilot line's fade-out and the door sitters' outer arms folding in as they sit (a pose, not a movement), and hidden for the moment their hop back carries them in past the door's post, all stay |
 | AWARD NOTE AND NAMEPLATE | no motion to remove: the award card's caption note swaps in on the detail line's fade (at once under Reduce Motion), the debrief's service tags fade in with their rows, and the menu nameplate never moves |
+| THE OBJECTIVE LINE | a new line no longer drops 6 px into place: it is written at its place and fades in over `Feel.ReducedFade` (0.2 s, linear). HudController's setObjective, in every mode |
 
 **Information is never removed.** Fills, colours, numbers, chunks, fuses and the
 cues that carry meaning all stay. A UI jolt additionally needs SCREEN SHAKE on:

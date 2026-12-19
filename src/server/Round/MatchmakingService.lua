@@ -137,6 +137,18 @@ local admittedMidRound: { [Player]: boolean } = setmetatable({}, { __mode = "k" 
      throws or TeleportInitFailed reports it later. Cleared with the
      admissions as each round starts, so it never reaches another round. ]]
 local movingAdmitted: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+--[[ Whom another server's matchmaker sent for the round running here
+     (seedFromJoinData), by mode, while their client is still loading. They
+     are admitted when it has booted (onClientBooted, from the bootstrap's
+     RequestInitialState), not at PlayerAdded: admit() makes them a Campaign
+     drop-in, and a breather that came first would spawn a body nobody is at
+     the controls of, standing still on a loading screen into the next wave.
+     Forgotten as each round starts (that round spawns everybody), when the
+     player picks a mode themselves, and on PlayerRemoving. ]]
+local arriving: { [Player]: string } = setmetatable({}, { __mode = "k" }) :: any
+--[[ Whose client has booted, so an arrival seeded after its client already
+     reported (a bootstrap still starting this service) is let in at once. ]]
+local booted: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 --[[ Whose FIND ANOTHER SERVER TeleportAsync has not come back yet. A second
      press in that wait is not sent: Roblox can refuse it because the first
      move is still going, and that refusal would hand back the admission the
@@ -888,9 +900,11 @@ local function beginRound(mode: string)
 	end
 
 	-- Everyone the new round starts with is in it from the start: the last
-	-- round's mid-round joiners are not joiners of this one.
+	-- round's mid-round joiners are not joiners of this one, and an arrival
+	-- still loading is spawned with everybody else (startRound).
 	table.clear(admittedMidRound)
 	table.clear(movingAdmitted)
+	table.clear(arriving)
 
 	local ok, err = pcall(service.startRound, service, mode)
 	if not ok then
@@ -948,9 +962,10 @@ local function teleportTo(player: Player, candidates: { any }, mode: string): bo
 		local target = candidates[math.min(attempt, #candidates)]
 		--[[ The mode goes with them, as a party's does: the other server seeds
 		     their vote from it and, with a round of it running that still
-		     takes joiners, lets them in as they arrive (seedFromJoinData), so
-		     a Campaign arrival drops in at the next breather rather than
-		     sitting in the menu until they pick it a second time. ]]
+		     takes joiners, lets them in once their client has booted
+		     (seedFromJoinData, onClientBooted), so a Campaign arrival drops in
+		     at the next breather rather than sitting in the menu until they
+		     pick it a second time. ]]
 		local ok, err = Teleport.toInstance(game.PlaceId, target.jobId, { player }, { lobbyMode = mode })
 		if ok then
 			-- Still not home: the move can fail asynchronously, which is what the
@@ -1009,9 +1024,11 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 	     below marks the player again if this request lets them into the running
 	     round, and one it refuses (another mode, or a Campaign past its door)
 	     leaves them waiting for the next round, which is what the menu tells
-	     them. Only Campaign reads the set (isAdmitted). ]]
+	     them. Only Campaign reads the set (isAdmitted). An arrival's own pick
+	     replaces the one its teleport carried (arriving). ]]
 	admittedMidRound[player] = nil
 	movingAdmitted[player] = nil
+	arriving[player] = nil
 
 	desired[player] = mode
 	refreshClaim()
@@ -1085,6 +1102,27 @@ end
      reads it at each breather. ]]
 function MatchmakingService:isAdmitted(player: Player): boolean
 	return admittedMidRound[player] == true
+end
+
+--[[ The bootstrap's word that this player's client has booted: it invoked
+     RequestInitialState, the one such signal there is, and may again, so
+     this is idempotent and cheap. An arrival another server's matchmaker sent
+     for the round running here (arriving) is let into it now, if that round
+     is still running and still takes them; otherwise they keep the vote their
+     teleport seeded, and the menu, as one who arrived past the door does. ]]
+function MatchmakingService:onClientBooted(player: Player)
+	if typeof(player) ~= "Instance" or not player:IsA("Player") then
+		return
+	end
+	booted[player] = true
+	local mode = arriving[player]
+	if mode == nil then
+		return
+	end
+	arriving[player] = nil
+	if roundIsRunning() and isJoinableHere(mode) then
+		admit(player, mode)
+	end
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -1257,11 +1295,17 @@ function MatchmakingService:start()
 			desired[player] = mode
 			refreshClaim()
 			--[[ Sent here by another server's matchmaker for the round this one is
-			     running: let them in now, as picking it here would (admit; never
-			     a teleport onward from here). A round past its door, or of
-			     another mode, leaves them the seeded vote and the menu. ]]
+			     running: let them in, as picking it here would (admit; never a
+			     teleport onward from here), once their client has booted
+			     (arriving, onClientBooted), which is now only if it already has.
+			     A round past its door, or of another mode, leaves them the
+			     seeded vote and the menu. ]]
 			if roundIsRunning() and isJoinableHere(mode) then
-				admit(player, mode)
+				if booted[player] then
+					admit(player, mode)
+				else
+					arriving[player] = mode
+				end
 			end
 		end
 	end
@@ -1281,6 +1325,8 @@ function MatchmakingService:start()
 		teleporting[player] = nil
 		admittedMidRound[player] = nil
 		movingAdmitted[player] = nil
+		arriving[player] = nil
+		booted[player] = nil
 		requestAdvertise()
 	end)
 

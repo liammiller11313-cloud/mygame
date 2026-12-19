@@ -1650,7 +1650,19 @@ local function resolveLoot(definition: any, folder: Instance?, root: Instance)
 			)
 		end
 	end
-	state.stockpile = if loot and loot.stockpile then findNamed(folder, root, loot.stockpile.object) else nil
+	--[[ By its own name, then by each alias in turn (the other spelling: the
+	     matcher folds case and spacing, never letters, and a pile is called
+	     Stockpile on one build and Stackpile on another). ]]
+	local pile = if loot then loot.stockpile else nil
+	state.stockpile = if pile then findNamed(folder, root, pile.object) else nil
+	if pile and not state.stockpile then
+		for _, alias in pile.aliases or {} do
+			state.stockpile = findNamed(folder, root, alias)
+			if state.stockpile then
+				break
+			end
+		end
+	end
 	state.stockpileClaimed = false
 	--[[ Both nailed down. Neither survives ten minutes of gunfire lying loose,
 	     and an imported model is unanchored about half the time. ]]

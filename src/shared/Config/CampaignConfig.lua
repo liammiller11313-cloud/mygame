@@ -1058,12 +1058,15 @@ CampaignConfig.Hud = table.freeze({
 CampaignConfig.Copy = table.freeze({
 	ModeTitle = "CAMPAIGN",
 	ModeLine = "Light the towers. Power the mast. Get out.",
+	-- The main menu's lobby panel, under the big wave number, while a Campaign round runs.
+	LobbyTowers = "WAVE · LIGHT TOWERS %d/%d",
+	LobbyFinale = "WAVE · THE FINALE",
 	Radio = "RADIO",
 	Pilot = "PILOT",
 
 	PrepSay = "Light towers are dark up the road. Get them burning and the radio mast gets power.",
 	ClausePrep = "light tower 1 is up the road",
-	ClauseTower = "light tower %d",
+	ClauseTower = "fire up light tower %d",
 	ClauseMast = "power up the radio mast",
 	ClauseSignal = "send the signal from light tower %d",
 	ClauseFinaleMast = "hold the radio mast — chopper inbound",
@@ -1149,7 +1152,7 @@ CampaignConfig.Copy = table.freeze({
 	SayReadOrder = "Switch order: %s.",
 	-- The objective while the tower is sealed, in place of ClauseTower.
 	ClauseFuse = "fit a fuse in light tower %d",
-	ClauseCode = "crack light tower %d's panel code",
+	ClauseCode = "unlock light tower %d's panel",
 	ClauseSwitches = "set light tower %d's switches",
 	ClausePanel = "fix the wiring at light tower %d",
 	-- The card's bottom row while the target is sealed; %s is the carrier's name, the code or the order.

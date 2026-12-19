@@ -996,6 +996,13 @@ ROUND_GUARDS = (
         "_enterPrep's opening line is no longer Classic's outside Campaign (and the gate's line in every mode)",
     ),
     (
+        'if kind == "release" then return if clause then "Gear up — " .. clause else "Gear up — the first wave is '
+        'coming" elseif clause then return string.upper(string.sub(clause, 1, 1)) .. string.sub(clause, 2) end',
+        "campaignLine no longer says the goal alone once CampaignService gives a clause: a wave's count, a "
+        "breather's seconds (frozen under the live countdown) or a finale's k/3 would be back on the line, which "
+        "the wave box and the countdown already carry, and HudController would punch it in at every phase edge",
+    ),
+    (
         'if mode == CAMPAIGN then lastLine = {"wave", entry} setObjective(campaignLine("wave", entry)) else '
         'setObjective(string.format("Wave %d of %d — %s", entry.index, GameModeConfig.getWaveCount(), '
         "wave.name)) end",
@@ -1193,8 +1200,28 @@ WAVE_HUD_GUARDS = (
     (
         "local lastWave = state.active and state.phase == PHASE.Active and state.waveIndex >= WAVE_COUNT and not "
         "isCampaign()",
-        "the last-wave countdown and red clock are no longer Classic's and Versus's last wave alone, never "
-        "Campaign's finale wave 3",
+        "the last-wave HOLD countdown and the red last thirty seconds are no longer Classic's and Versus's last "
+        "wave alone, never Campaign's finale wave 3 (whose clock goes red by its own rule, at the last call)",
+    ),
+    (
+        "local short = campaign and not powered local clockOnly = campaign and powered",
+        "state.clockOnly is no longer Campaign's finale alone (FL_Mode == Campaign and FL_CampaignPowered): the "
+        "last-call red below would reach Classic and Versus, or a Campaign clock before POWER ON",
+    ),
+    (
+        "local lastCall = state.active and state.clockOnly and roundLeft <= LAST_CALL_AT",
+        "the clock's last-call red is no longer Campaign's finale alone (state.clockOnly: Campaign and powered), "
+        "or no longer waits for the chopper's last CampaignConfig.Finale.LastCallAt seconds",
+    ),
+    (
+        "local LAST_CALL_AT = CampaignConfig.Finale.LastCallAt",
+        "the clock's last call is no longer CampaignConfig.Finale.LastCallAt, the seconds RADIO's last call "
+        "lands on",
+    ),
+    (
+        "clockLabel.TextColor3 = if red or lastCall then COLOR.Danger else COLOR.TextPrimary",
+        "the clock's colour is no longer Classic's red, or Campaign's last call, over TextPrimary, written on "
+        "the whole second it already rewrites on",
     ),
     (
         "if payload.campaign == true then campaignWaveChanged(payload, index) return end",

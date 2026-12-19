@@ -44,6 +44,7 @@ UI_THEME = ("src", "shared", "Config", "UITheme.lua")
 PLAY = ("src", "client", "UI", "PlayController.lua")
 SPECTATE = ("src", "client", "UI", "SpectateController.lua")
 MATCHMAKING = ("src", "server", "Round", "MatchmakingService.lua")
+BOOTSTRAP = ("src", "server", "init.server.lua")
 MAP_VOTE = ("src", "server", "Round", "MapVoteService.lua")
 PAUSE = ("src", "server", "Round", "PauseService.lua")
 MAP_CONFIG = ("src", "shared", "Config", "MapConfig.lua")
@@ -342,6 +343,18 @@ GUARDS = (
      "math.floor(tonumber(Workspace:GetAttribute(GA.CampaignWave)) or 0) else 0 if fought > 0 then wave = fought end",
      "the lobby panel's count of waves fought is no longer read off FL_CampaignWave only in a Campaign round "
      "(the count is not zeroed until the lobby, so a Classic round would show a Campaign number)"),
+    (MAIN_MENU, 'local caption = "WAVE, IN PROGRESS" if fought > 0 then local stage = Attributes.get(Workspace, '
+     'GA.CampaignState, "")',
+     "the lobby panel's Campaign caption (LIGHT TOWERS k/N, THE FINALE) is no longer behind a count of Campaign "
+     "waves fought, so a Classic or Versus round could read Campaign's attributes"),
+    (MAIN_MENU, 'if stage == "Unlocked" or stage == "Finale" or stage == "Cutscene" then caption = '
+     "CampaignConfig.Copy.LobbyFinale elseif lobby.joinable and total > 0 then",
+     "the lobby panel no longer says THE FINALE from every tower lit, or counts light towers for a round that "
+     "no longer takes joiners or has none to count"),
+    (MAIN_MENU, "for _, key in {GA.CampaignTowersEver, GA.CampaignState} do "
+     "trove:connect(Workspace:GetAttributeChangedSignal(key), refreshLobby) end",
+     "the lobby panel no longer redraws as a tower is lit or the door shuts: LobbyStateChanged is not re-sent "
+     "for either, so its caption would lag by up to the slow repeat"),
     (MAIN_MENU, "local row = count > 2 and tight and",
      "the mode row is no longer for three entries only: the menu without Campaign would change"),
     # Where the model (B) puts the nav row's rule: PanelPadding above the row, nav_top + PanelPadding.
@@ -412,6 +425,25 @@ GUARDS = (
     (MATCHMAKING, "function MatchmakingService:isAdmitted(player: Player): boolean return "
      "admittedMidRound[player] == true end",
      "isAdmitted no longer reads the admissions alone"),
+    # A teleported arrival is admitted once its client has booted, never at PlayerAdded.
+    (MATCHMAKING, "if roundIsRunning() and isJoinableHere(mode) then if booted[player] then admit(player, mode) "
+     "else arriving[player] = mode end end",
+     "seedFromJoinData admits a teleported arrival before its client has booted again (a Campaign breather "
+     "would spawn a body standing still on a loading screen into the next wave), or no longer remembers it"),
+    (MATCHMAKING, "booted[player] = true local mode = arriving[player] if mode == nil then return end "
+     "arriving[player] = nil if roundIsRunning() and isJoinableHere(mode) then admit(player, mode) end end",
+     "onClientBooted no longer lets a remembered arrival in only once, and only into a round still running "
+     "that still takes that mode"),
+    (MATCHMAKING, "table.clear(admittedMidRound) table.clear(movingAdmitted) table.clear(arriving)",
+     "a round starting no longer forgets the arrivals still loading: it spawns them with everybody, and their "
+     "boot would then make them watchers of it"),
+    (MATCHMAKING, "admittedMidRound[player] = nil movingAdmitted[player] = nil arriving[player] = nil "
+     "booted[player] = nil requestAdvertise()",
+     "PlayerRemoving no longer forgets an arrival still loading, or whose client booted"),
+    (BOOTSTRAP, 'local matchmaking = matchmakingService() if matchmaking and typeof(matchmaking.onClientBooted) == '
+     '"function" then local ok, err = protect(matchmaking.onClientBooted, matchmaking, player)',
+     "RequestInitialState no longer tells matchmaking that a client has booted, so a teleported arrival "
+     "would never be let into the round it came for"),
     # The vote: Campaign's pool only on a Campaign vote, and a reopen only across Campaign.
     (MAP_VOTE, "options = MapConfig.idsForMode(voteMode, available)",
      "the vote's options no longer come from the mode's own pool"),
@@ -472,7 +504,7 @@ def main():
         return 1
     print(
         "campaign lobby: the two-entry menu is unchanged at every height; three entries fit, stay apart and "
-        f"are thumb-sized; {len(GUARDS)} menu, vote, matchmaking, spectate and pause guards hold"
+        f"are thumb-sized; {len(GUARDS)} menu, vote, matchmaking, arrival, spectate and pause guards hold"
     )
     return 0
 

@@ -20,8 +20,11 @@
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local EventConfig = require(Shared.Config.EventConfig)
 
 local Support = require(script.Parent.Parent.Support)
@@ -51,7 +54,15 @@ function EmergencyBroadcast.supported(): boolean
 end
 
 function EmergencyBroadcast.start(context: any)
-	local pool = EventConfig.Broadcasts
+	--[[ Never a script that says nobody is coming (deniesTransport) in
+	     Campaign, the one mode where a chopper does. ]]
+	local campaign = Workspace:GetAttribute(Attributes.Game.Mode) == CampaignConfig.Mode
+	local pool = {}
+	for _, message in EventConfig.Broadcasts do
+		if not (campaign and message.deniesTransport) then
+			table.insert(pool, message)
+		end
+	end
 	if #pool == 0 then
 		return
 	end

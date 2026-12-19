@@ -300,12 +300,16 @@ end
 
 	This file stays the line's only writer and Classic's strings are untouched;
 	CampaignService only supplies the CLAUSE, what the team is meant to be doing
-	right now ("light tower 2", "power up the radio mast"), lowercase, and this
-	puts it into the moment: `Gear up — <clause>` when the gate lets go,
-	`<Clause> · wave <n>` in a wave, `<Clause> — wave <n+1> in <s> seconds` in a
-	breather, `<Clause> · finale <k>/3` in the finale, and the clause alone for
-	anything else (the cutscene). With no clause it falls back to the ladder's
-	own words. `n` is the rung, the true count of waves fought.
+	right now ("fire up light tower 2", "power up the radio mast"), lowercase.
+	The line is that goal and nothing more: `Gear up — <clause>` when the gate
+	lets go, and `<Clause>` alone through every wave, breather and finale wave
+	and the cutscene. The wave box and the centre countdown carry the live
+	numbers, so the line never repeats the wave box's count, never freezes a
+	breather's seconds under the countdown, and only changes (and HudController
+	only punches it in) when the goal does. With no clause it falls back to the
+	ladder's own words, which do count: `Wave <n> — <name>`, `Regroup — wave
+	<n+1> in <s> seconds` and `Hold on · finale <k>/3`. `n` is the rung, the
+	true count of waves fought.
 ]]
 local function campaignLine(kind: string, entry: any, seconds: number?): string
 	local campaign = campaignService()
@@ -314,29 +318,22 @@ local function campaignLine(kind: string, entry: any, seconds: number?): string
 		local ok, text = pcall(campaign.getClause, campaign)
 		clause = if ok and typeof(text) == "string" and text ~= "" then text else nil
 	end
-	local rung = if entry then entry.rung or entry.index else 0
-	local function cap(text: string): string
-		return string.upper(string.sub(text, 1, 1)) .. string.sub(text, 2)
-	end
 	if kind == "release" then
 		return if clause then "Gear up — " .. clause else "Gear up — the first wave is coming"
-	elseif kind == "wave" then
+	elseif clause then
+		return string.upper(string.sub(clause, 1, 1)) .. string.sub(clause, 2)
+	end
+	local rung = if entry then entry.rung or entry.index else 0
+	if kind == "wave" then
 		if entry and entry.finale then
-			return string.format("%s · finale %d/3", if clause then cap(clause) else "Hold on", entry.finale)
+			return string.format("Hold on · finale %d/3", entry.finale)
 		end
 		local name = if entry and entry.wave then entry.wave.name else ""
-		return if clause
-			then string.format("%s · wave %d", cap(clause), rung)
-			else string.format("Wave %d — %s", rung, name)
+		return string.format("Wave %d — %s", rung, name)
 	elseif kind == "breather" then
-		return string.format(
-			"%s — wave %d in %d seconds",
-			if clause then cap(clause) else "Regroup",
-			rung + 1,
-			seconds or 0
-		)
+		return string.format("Regroup — wave %d in %d seconds", rung + 1, seconds or 0)
 	end
-	return if clause then cap(clause) else ""
+	return ""
 end
 
 -- ════════════════════════════════════════════════════════════════════════════

@@ -345,10 +345,15 @@ end
 	one of them does the event becomes a hint system and every player who hears a
 	different line feels they got the wrong one. They are a world talking past
 	you, which is the only thing a radio in an empty city can honestly be.
+
+	`deniesTransport` marks a script that says nobody is coming. Campaign never
+	plays one (EmergencyBroadcast.start): a chopper does come there, and the
+	radio would be lying in the one mode it is the team's way out.
 ]]
 EventConfig.Broadcasts = table.freeze({
 	table.freeze({
 		speaker = "RADIO",
+		deniesTransport = true,
 		lines = table.freeze({
 			"Attention. Anyone still receiving this transmission.",
 			"Evacuation corridors are no longer being maintained.",
@@ -357,6 +362,7 @@ EventConfig.Broadcasts = table.freeze({
 	}),
 	table.freeze({
 		speaker = "RADIO",
+		deniesTransport = false,
 		lines = table.freeze({
 			"...repeating. The relief point at the Fried Chicken is not staffed.",
 			"Anyone holding there should not expect a resupply.",
@@ -365,6 +371,7 @@ EventConfig.Broadcasts = table.freeze({
 	}),
 	table.freeze({
 		speaker = "RADIO",
+		deniesTransport = false,
 		lines = table.freeze({
 			"If you are hearing this, you are further out than we thought.",
 			"Stay off the main roads after dark. They move differently at night.",
@@ -373,6 +380,7 @@ EventConfig.Broadcasts = table.freeze({
 	}),
 	table.freeze({
 		speaker = "RADIO",
+		deniesTransport = false,
 		lines = table.freeze({
 			"Day forty-one. Still broadcasting on the emergency band.",
 			"Nobody has answered in eleven days.",

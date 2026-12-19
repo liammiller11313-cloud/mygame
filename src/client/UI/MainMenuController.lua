@@ -801,7 +801,24 @@ local function refreshLobby()
 		end
 		lobbyBig.Text = if wave > 0 then string.format("%d", wave) else "—"
 		lobbyBig.TextColor3 = COLOR.TextPrimary
-		lobbyCaption.Text = if wave > 0 then "WAVE, IN PROGRESS" else "ROUND IN PROGRESS"
+		--[[ And a Campaign round says how far the team has got, for somebody
+		     deciding whether to join it: its light towers while it still takes
+		     joiners, then THE FINALE from the moment every tower is lit (the
+		     door shuts then; the escape is the finale's end). A count of none
+		     (no room for a tower) says nothing. start() redraws on both
+		     attributes, which LobbyStateChanged is not re-sent for. ]]
+		local caption = "WAVE, IN PROGRESS"
+		if fought > 0 then
+			local stage = Attributes.get(Workspace, GA.CampaignState, "")
+			local total = math.floor(tonumber(Workspace:GetAttribute(GA.CampaignTowersTotal)) or 0)
+			if stage == "Unlocked" or stage == "Finale" or stage == "Cutscene" then
+				caption = CampaignConfig.Copy.LobbyFinale
+			elseif lobby.joinable and total > 0 then
+				local ever = math.floor(tonumber(Workspace:GetAttribute(GA.CampaignTowersEver)) or 0)
+				caption = string.format(CampaignConfig.Copy.LobbyTowers, math.clamp(ever, 0, total), total)
+			end
+		end
+		lobbyCaption.Text = if wave > 0 then caption else "ROUND IN PROGRESS"
 		state.countdownShown = -1
 	elseif state.committed or lobby.canStart then
 		-- The number itself is written by updateCountdown, which also owns the
@@ -3102,6 +3119,12 @@ function MainMenuController:start()
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.CurrentMap), refreshMapLine)
 	trove:connect(Remotes.Event.MapLoading.OnClientEvent, refreshMapLine)
 	refreshMapLine()
+	--[[ The lobby panel's Campaign caption, as a tower is lit or the door
+	     shuts mid-round: LobbyStateChanged is only re-sent when one of its own
+	     fields changes, or on its slow repeat. ]]
+	for _, key in { GA.CampaignTowersEver, GA.CampaignState } do
+		trove:connect(Workspace:GetAttributeChangedSignal(key), refreshLobby)
+	end
 	trove:connect(Remotes.Event.HitConfirmed.OnClientEvent, MainMenuStats.onHitConfirmed)
 
 	--[[
@@ -3196,9 +3219,11 @@ function MainMenuController:start()
 	trove:connect(RunService.RenderStepped, update)
 
 	--[[ The menu is what a player arrives to, whatever this server is doing,
-	     unless the server has already let them into its round: a player
-	     another server's matchmaker sent here for it is admitted as they
-	     arrive, and that RoundInProgress can land while this was starting. ]]
+	     unless the server has already let them into its round. A player
+	     another server's matchmaker sent here for it is admitted once this
+	     client has booted (the bootstrap's RequestInitialState, after every
+	     start), so their RoundInProgress closes this a moment after it opens;
+	     the test stays for one that lands while this was starting. ]]
 	if not state.committed then
 		self:open()
 	end

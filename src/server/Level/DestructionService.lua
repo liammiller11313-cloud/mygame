@@ -438,6 +438,10 @@ local function protectedNameList(): { string }
 			end
 			if puzzle.loot.stockpile then
 				table.insert(wanted, puzzle.loot.stockpile.object)
+				-- Either spelling is the pile (PuzzleConfig aliases), so either is protected.
+				for _, alias in puzzle.loot.stockpile.aliases or {} do
+					table.insert(wanted, alias)
+				end
 			end
 		end
 		for _, name in wanted do
