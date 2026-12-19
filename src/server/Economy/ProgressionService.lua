@@ -296,6 +296,13 @@ local function awardRound(player: Player, row: any, waveReached: number, victory
 	if victory and wally and typeof(wally.madeIt) == "function" and wally:madeIt() then
 		xpEarned += XP.Wally or 0
 	end
+	--[[ Campaign's escape, for everybody who boarded the helicopter.
+	     CampaignService froze who in its verdict inside endRound, before
+	     this round's roundEnded fired, and keeps it until the next prep. ]]
+	local campaign = Registry.find("CampaignService")
+	if victory and campaign and typeof(campaign.hasEscaped) == "function" and campaign:hasEscaped(player) then
+		xpEarned += XP.Escape or 0
+	end
 	local _, levels = profiles:addXp(player, xpEarned)
 
 	local scripEarned = 0

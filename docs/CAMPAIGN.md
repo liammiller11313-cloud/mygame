@@ -173,7 +173,7 @@ sky goes a notch darker, until you relight it.
 | Finale wave | Announced as | Length | Boss |
 |---|---|---|---|
 | 1/3 | THEY HEARD THAT | 40 s | none |
-| 2/3 | HOLD THE MAST | 50 s | a Tank |
+| 2/3 | HOLD THE MAST (HOLD THE LINE on a map with no radio mast) | 50 s | a Tank |
 | 3/3 | CHOPPER INBOUND | 60 s | Classic's last-wave roll: an Apex Tank or a Metallic (an even chance), and about one round in six a rare Harbinger boss instead |
 
 - The waves scale with the size of the team, like every other wave.
@@ -182,11 +182,14 @@ sky goes a notch darker, until you relight it.
   `CHOPPER ONE MINUTE OUT`; at 10 seconds, *"Chopper's here. Hold on!"*
 - No random event starts, and the sky stays close to full night.
 - Finishing POWER ON during a breather ends the breather at once.
-- A wipe in the finale loses the round: *THE DARK TOOK YOU AT THE MAST.*
+- A wipe in the finale loses the round: *THE DARK TOOK YOU AT THE MAST.* (on a map
+  with no radio mast, *THE DARK TOOK YOU BEFORE THE CHOPPER CAME.*)
 
 ### The escape
 
-When the third finale wave ends with the team alive:
+When the third finale wave ends with the team alive, every screen in the round
+fades to black in a fifth of a second, and under that black (the server waits up
+to a second for every screen to say it has):
 
 - the horde vanishes, anyone down or hanging is stood up, and every pin is let go;
 - the dead are brought back first, even a teammate who was out of lives, on the
@@ -249,16 +252,20 @@ the door sitters sit still.
 
 ### After
 
-The black holds while the result card comes up (`YOU MADE IT OUT`, and
-`LIGHT TOWERS 3/3 — 11:42`), then the results poster:
+The film ends on black, and the results poster comes up out of it:
 
 - `ESCAPED` for everyone who boarded (`SURVIVED` for a winner who did not, such
   as somebody sitting in the main menu; `WIPED OUT` for a loss);
 - the verdict: `LIGHT TOWERS 3/3. THE CHOPPER GOT YOU OUT.`, or
   `LIGHT TOWERS 3/3. YOU AND WALLY GOT OUT.` when Wally made it too. A loss reads
   `THE DARK TOOK YOU ON WAVE 9. LIGHT TOWERS 2/3.`, or in the finale
-  `THE DARK TOOK YOU AT THE MAST. LIGHT TOWERS 3/3.`;
+  `THE DARK TOOK YOU AT THE MAST. LIGHT TOWERS 3/3.` (with no radio mast,
+  `THE DARK TOOK YOU BEFORE THE CHOPPER CAME. LIGHT TOWERS 3/3.`);
 - `REACHED   WAVE n` (the true number of waves fought) and the time.
+
+Everybody who boarded earns 150 XP on top of the win (as Last Light and Wally
+pay in Classic), and everybody standing in a light tower's ring when it first
+lit earned 25 XP for it, win or lose (a relight pays nothing).
 
 After a win, the map vote and then the main menu, as after every round. After a
 wipe there is no vote: once the poster has had its 8 seconds, everybody goes
@@ -740,7 +747,7 @@ ReplicatedStorage
 | your `Light Tower` | the built-in work-light trailer |
 | a tower's `Lamp`, `Strobe` or `Panel` | an invisible lamp at the top; no strobe; the middle of its +Z side |
 | your `Helicopter`, one with no parts in it, or one that is not a Model | the built-in helicopter (an empty one also prints a line in the Output, and so does one in ReplicatedStorage that is not a Model) |
-| the `Finale Beacon`, or one with no parts in it | **the last light tower sends the signal.** POWER ON moves to that tower's control panel (or an invisible plate on its +Z side), a red glass ball sits 1.5 studs above its lights, the screen says SEND THE SIGNAL instead of RADIO MAST, and the helicopter lands near that tower. (Known: a wipe in the finale still reads THE DARK TOOK YOU AT THE MAST on the poster.) |
+| the `Finale Beacon`, or one with no parts in it | **the last light tower sends the signal.** POWER ON moves to that tower's control panel (or an invisible plate on its +Z side), a red glass ball sits 1.5 studs above its lights, the screen says SEND THE SIGNAL instead of RADIO MAST, and the helicopter lands near that tower. A wipe in the finale reads THE DARK TOOK YOU BEFORE THE CHOPPER CAME on the poster. |
 | a `Red Beacon Light` | a red ball 1.5 studs over the top of the mast |
 | the `Power Switch`, or one that is a Folder or an empty Model | the hazard-striped switch box at the mast's foot |
 | a `Helicopter Pad` | the game's own search, then the hover |
@@ -770,15 +777,15 @@ All four are in `CampaignConfig.Debug`, in `src/shared/Config/CampaignConfig.lua
 |---|---|---|
 | `QuickTest` | `false` | Towers light four times faster (tower 1 in 3 seconds with the whole team), and each finale wave lasts 20 seconds, so the finale is a minute (`CHOPPER 1:00`). The waves before it are unchanged. |
 | `DrawSites` | `false` | At prep, a 1-stud cube at every spot the game weighed for a tower, green where it put one and grey where it did not. When the last tower lights, a red disc 28 studs across on the landing spot. They are in `Workspace > FL_Campaign > Debug`, and go when the round ends. |
-| `PreviewCutscene` | `true` | Plays the escape on your screen 1.5 seconds into a Classic or Versus round when you are alone in the server, holding the round still while it plays. **It never starts by itself in a Campaign round**, which flies the real one at its end. **Only in Studio:** a published game never plays it, even with this left on. |
-| `PreviewReplayKey` | `F8` | With `PreviewCutscene` on, plays the preview whenever you press it in Studio, in any round, Campaign included. With others in the server the round carries on around you and you cannot move until it ends. |
+| `PreviewCutscene` | `false` | Set to `true`, plays the escape by itself on your screen 1.5 seconds into a Classic or Versus round when you are alone in the server, holding the round still while it plays. It never starts by itself in a Campaign round, which flies the real one at its end. **Only in Studio:** a published game never plays it. |
+| `PreviewReplayKey` | `F8` | Plays the escape's preview whenever you press it in Studio, in any round, Campaign included (but not during Campaign's own escape), whatever `PreviewCutscene` says. Alone, the round holds still while it plays; with others in the server the round carries on around you and you cannot move until it ends. **Only in Studio.** |
 
 On a map with a Finale Beacon the preview first moves your character to about 10
 studs from the mast's foot (everybody sees you move there). On a map without one
 it plays where you are, climbs a stand-in mast, and says so in its caption. It
 never plays for the infected side of Versus, and never outside Studio. Turn
-`QuickTest` and `DrawSites` off again when you are done, and `PreviewCutscene` off
-before you publish (a published game never plays it either way).
+`QuickTest` and `DrawSites` off again when you are done (and `PreviewCutscene`, if
+you turned it on: a published game never plays the preview either way).
 
 ### Pausing
 
@@ -956,7 +963,6 @@ escape's especially.
 | `Towers.OverrunEnabled` | `true` | crowds never put a tower out. |
 | `Cutscene.Enabled` | `true` | no escape: the round is won 1 second after the finale, straight to the results. |
 | `Cutscene.BringBackDead` | `true` | the dead stay down and do not board. |
-| `Debug.PreviewCutscene` | `true` | no preview at round start and no F8. It only ever plays in Studio, but set it to `false` before you publish anyway. |
 | `WallyConfig.Enabled` (in `src/shared/Config/WallyConfig.lua`) | `true` | no Wally, in any mode. |
 
 ### The numbers worth trying
@@ -1008,16 +1014,17 @@ saw.
 - Use three sizes: a normal window; a short one, about 540 pixels tall; and a
   phone (Device Emulator, landscape, 844 × 390, and 640 × 360 for the menu).
 - `Debug.QuickTest = true` makes the passes quick and `Debug.DrawSites = true`
-  shows the sites; turn both off afterwards. `Debug.PreviewCutscene` is on as
-  committed: turn it off for the Classic and Versus checks.
+  shows the sites; turn both off afterwards. `Debug.PreviewCutscene` is off as
+  committed, so no preview interrupts a round; `F8` plays one whenever you ask.
 
 ### Menu and start
 
 - [ ] The main menu shows CLASSIC, VERSUS and CAMPAIGN ("Light the towers. Power
       the mast. Get out."). Pick CAMPAIGN with the mouse, with a gamepad (A) and on
       a phone (640 × 360): all three entries are easy to tap, side by side on the
-      phone, and none overlap. (Known: in a very small, squarish 4:3 window, the
-      word CAMPAIGN can spill out of its entry.)
+      phone, and none overlap. In a very small, squarish window (4:3 or 5:4, under
+      about 400 pixels tall) CAMPAIGN shrinks a little to stay inside its entry,
+      and a JOIN IN PROGRESS tag wraps onto two lines.
 - [ ] CAMPAIGN is in the Play panel's mode row too.
 - [ ] Alone, a Campaign round starts.
 - [ ] It is on Zombieville, Clinton or Crossroads, never the Backrooms, and its map
@@ -1027,8 +1034,8 @@ saw.
       road` once the ready gate lets go (`Requisition and ready up — the round is
       waiting on you` before that), and the arrow reads `LIGHT TOWER 1` and stays
       up through wave 1 (it may blink off for a moment as the round starts).
-- [ ] No cutscene preview plays in wave 1 of a solo Campaign round; F8 still plays
-      one.
+- [ ] No cutscene preview plays by itself in a solo Campaign, Classic or Versus
+      round; F8 still plays one (but not during Campaign's own escape).
 - [ ] The wave box reads `WAVE 1` (no "/ 15", no row of pips) and shows no clock:
       never `1440:00`.
 - [ ] The card hides under the pause menu, the backpack and the settings, and never
@@ -1112,9 +1119,9 @@ saw.
       side and a teammate beside you, the ground falling away below, until the
       fade. Where it turns so far round to leave that cutting to the door would
       flip it from one side of the screen to the other, the camera stays on the
-      ground watching it fly off instead, on purpose. (Known: for up to a
-      second and a half before the black, you may see the horde vanish and the
-      dead stand up.)
+      ground watching it fly off instead, on purpose. The screen goes black the
+      moment the last wave ends: you never see the horde vanish or the dead
+      stand up.
 - [ ] The ride out is steady (no shake, no blade across the picture, nobody cut
       off at the top), and with Reduce Motion on it holds still on the helicopter
       after a short dip to black.
@@ -1171,9 +1178,8 @@ saw.
 - [ ] The rotor wash: thin through the runs, a burst at the lift-off, its colour
       matching the ground. Pilot lines fade out, tagged PILOT.
 - [ ] The HUD is hidden the whole time, and the music is calm, not drums.
-- [ ] Black, then the result card `YOU MADE IT OUT`, then the poster `ESCAPED` and
-      `LIGHT TOWERS 3/3. THE CHOPPER GOT YOU OUT.`, with no frame of gameplay in
-      between.
+- [ ] Black, then the poster `ESCAPED` and `LIGHT TOWERS 3/3. THE CHOPPER GOT YOU
+      OUT.`, with no frame of gameplay in between.
 - [ ] After the poster, the map vote (no BACKROOMS), then the main menu.
 - [ ] The next round's camera is normal first person.
 
@@ -1199,7 +1205,7 @@ saw.
 
 ### Classic and Versus after Campaign
 
-With `Debug.PreviewCutscene` off:
+With `Debug.PreviewCutscene` off (as committed):
 
 - [ ] After a Campaign round, a Classic round on the same map: the mast looks
       exactly as you built it (test one lens built at Transparency 0 and one at
@@ -1212,6 +1218,10 @@ With `Debug.PreviewCutscene` off:
 - [ ] The Classic vote still offers BACKROOMS.
 - [ ] Versus with 4 players (Clients and Servers) still splits the teams and swaps
       halves.
+- [ ] Versus with 4 players: at half time everybody presses RETURN TO LOBBY and
+      picks CAMPAIGN. No Versus round starts when the half-time clock runs out,
+      none starts 30 seconds after the Campaign round ends, and the next Versus
+      match starts at half 1.
 
 ### Edge cases with several players
 
@@ -1236,9 +1246,8 @@ With `Debug.PreviewCutscene` off:
 - [ ] Two `Red Beacon Light`s at exactly the same height at the top of the mast:
       with DrawSites on, the red disc is still 30 or more studs from the foot the
       opening climb starts at.
-- [ ] With `Debug.PreviewCutscene` on, two players: one presses F8 while the mast
-      is on standby, the other holds POWER ON while it plays. After the round the
-      mast is as you built it.
+- [ ] Two players: one presses F8 while the mast is on standby, the other holds
+      POWER ON while it plays. After the round the mast is as you built it.
 - [ ] Optional: during the escape, with the Test tab's view switched to Server, run
       `workspace:SetAttribute("FL_CampaignCutsceneAt", nil)` in the command bar.
       Every camera comes back, and the round still ends about 31 seconds after the

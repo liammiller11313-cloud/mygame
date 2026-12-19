@@ -616,7 +616,6 @@ CampaignService:getPowerSeconds(): number
 CampaignService:onPowerOn(player: Player, target: Instance)
 CampaignService:getVerdict(): CampaignVerdict?              -- kept until the next Campaign prep
 CampaignService:hasEscaped(player: Player): boolean
-CampaignService.towerLit, .towerBlown, .finaleUnlocked, .powered: Signal
 ```
 - Every read but `getPowerSeconds` gives its neutral answer outside a Campaign
   round (nil, `{}`, `false`, `""`, `(1, 1)`, or the elapsed time unchanged), so
@@ -629,7 +628,8 @@ CampaignService.towerLit, .towerBlown, .finaleUnlocked, .powered: Signal
   and `Types`. Towers are built outside the map, in `Workspace.FL_Campaign`.
 - State reaches clients as attributes (`Attributes.Game.Campaign*`,
   `Attributes.LightTower` on each tower model, `Attributes.Player.CampaignSeat`);
-  moments as `Remotes.Event.CampaignBeat`. Its tags (`FL_CampaignProp`,
+  moments as `Remotes.Event.CampaignBeat`, and each screen in the round says it
+  has gone black for the escape with `Remotes.Event.CampaignBlack`. Its tags (`FL_CampaignProp`,
   `FL_CampaignPower`, `FL_CampaignRedLight`, and the towers' `FL_LightTower`,
   `FL_TowerLamp` and `FL_TowerStrobe`) are only ever set in Campaign.
 - Numbers in `Shared/Config/CampaignConfig.lua` (`Enabled` hides the whole mode);
@@ -847,7 +847,7 @@ is not warned about — it means a grey cylinder, not a throw that does not happ
 | `UI/ServiceRecord.lua`, `UI/Covering.lua` | *(none — helpers)* | CAREER's SERVICE RECORD view; the list of screens that draw over the round |
 | `Effects/DebrisController.lua` | `"DebrisController"` | the flying pieces of broken glass, wood, stone and metal; bullet chips off hard walls |
 | `UI/CampaignController.lua` | `"CampaignController"` | the Campaign card (the light towers, the radio mast, the CHOPPER countdown, the ring readout and the stamps) and Campaign's world effects on this screen: the red lights' pulse, the tower strobes, the kindling flicker, phone light culling and the power line |
-| `Effects/CutsceneController.lua` | `"CutsceneController"` | Campaign's escape, flown on every client from `FL_CampaignCutsceneAt`, and its preview (`CampaignConfig.Debug.PreviewCutscene`); takes the camera and gives it back by five independent exits |
+| `Effects/CutsceneController.lua` | `"CutsceneController"` | Campaign's escape, flown on every client from `FL_CampaignCutsceneAt`, and its Studio preview (`CampaignConfig.Debug`: `PreviewReplayKey`, F8, and the round-start `PreviewCutscene`, off); takes the camera and gives it back by five independent exits |
 | `Effects/CutsceneTimeline.lua` | *(none — a helper)* | the escape's flight, camera and boarding: pure arithmetic on a landing-zone frame and a time |
 
 ### The pieces of a broken thing

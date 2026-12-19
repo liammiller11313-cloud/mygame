@@ -167,16 +167,17 @@
 	(frame.approachHeight, frame.cruiseHeight), as previewFrame sets them.
 
 	── THE PREVIEW ─────────────────────────────────────────────────────────────
-	CampaignConfig.Debug.PreviewCutscene plays it shortly after a round
-	begins, so the look can be judged in Studio before Campaign exists around
-	it; only in Studio, so a published game never plays it, switch or not.
-	It holds the round still while it plays, through the solo pause the
-	pause menu uses: the server grants that only to a player alone in the
-	server, and then the horde, the Director and the round clock stand still.
-	So it only starts by itself for a player who is alone; in company it plays
-	only on PreviewReplayKey, and the round carries on around you while it
-	does. Never for the infected side of Versus, and never by itself in a
-	Campaign round, which flies the real one at its end (previewWhenReady).
+	CampaignConfig.Debug.PreviewReplayKey plays it on demand, in any round, so
+	the look can be judged in Studio without a whole Campaign round in front
+	of it; only in Studio, so a published game never plays it. With
+	Debug.PreviewCutscene on (off as committed) it also starts by itself
+	shortly after a round begins. It holds the round still while it plays,
+	through the solo pause the pause menu uses: the server grants that only
+	to a player alone in the server, and then the horde, the Director and the
+	round clock stand still. So it only starts by itself for a player who is
+	alone; in company the round carries on around you while it plays. Never
+	for the infected side of Versus, and never by itself in a Campaign round,
+	which flies the real one at its end (previewWhenReady).
 
 	On a map with a Finale Beacon you are first moved about ten studs from the
 	mast's foot, where the team stands at the real finale. That move is your
@@ -2042,7 +2043,7 @@ local function buildScreen(preview: boolean, standInMast: boolean?)
 		caption.TextScaled = true
 		caption.TextColor3 = COLOR.TextDim
 		caption.Text = string.format(
-			"CUTSCENE PREVIEW  ·  %s REPLAYS  ·  OFF IN CampaignConfig.Debug.PreviewCutscene%s",
+			"CUTSCENE PREVIEW  ·  %s REPLAYS  ·  STUDIO ONLY%s",
 			DEBUG.PreviewReplayKey.Name,
 			if standInMast then "  ·  NO FINALE BEACON IN THIS MAP: A STAND-IN MAST" else ""
 		)
@@ -4532,7 +4533,10 @@ local function restore(state)
 	     in under this fade (DisplayOrder Overlay, this Overlay + 2) over its
 	     own MOTION.Cinematic. Lifted at once, the black would open on the
 	     round behind a card still arriving, so it is held until the card is
-	     whole and the fade opens on the card. ]]
+	     whole. (Where MainMenuController is up, its results poster, on the
+	     Menu layer, covers card and fade alike from RoundEnded, which the
+	     server sends in the same step as the round's end: the poster is what
+	     shows, and this hold matters only on a screen without it.) ]]
 	local ended = Attributes.get(Workspace, GA.RoundState, ROUND.Lobby)
 	local cardComing = not state.preview and (ended == ROUND.Victory or ended == ROUND.TeamWipe)
 	pcall(fadeBackUp, from, if cardComing then UITheme.Motion.Cinematic else 0)
@@ -5227,9 +5231,9 @@ function CutsceneController:start()
 		other screen out of PlayerGui, the menu's with it. The start time going
 		back to 0 (the round's teardown, or a command bar) stops it.
 
-		Ahead of the preview's early return, since the real finale plays with
-		PreviewCutscene off. Everything it needs lives in here or on the
-		controller table: this file is near Luau's limit on top-level locals.
+		Ahead of the preview's early return, since the real finale plays outside
+		Studio too. Everything it needs lives in here or on the controller
+		table: this file is near Luau's limit on top-level locals.
 	]]
 	local GuiService = game:GetService("GuiService")
 
@@ -5412,9 +5416,133 @@ function CutsceneController:start()
 		end
 	end
 
+	--[[ The escape's black, ahead of its start time. FL_CampaignState turns
+	     "Cutscene" the moment the finale's last wave ends, before the server
+	     clears the horde and brings the dead back: it waits for this screen's
+	     word (CampaignBlack), BlackWait at most. So this screen goes black at
+	     once (over HoldFade, and says so once it is whole), for the same
+	     players playFinale plays for, on the fade-up screen, which play()
+	     then opens from (endFadeUp's level): one unbroken black from the last
+	     wave to the mast. The HUD, the prompts and the torch go with it, and
+	     the gun with input, as they go for the flight. Its end is booked as it
+	     goes up, so nothing leaves it there: BlackHold with no flight to take
+	     it, the state or the round moving on without one, the player walking
+	     out, or a flight this screen cannot play, lifts it over the usual
+	     fade. The touch thumbstick is left alone here: playFinale reads it to
+	     put back after the flight. ]]
+	local heldBlack: ScreenGui? = nil
+	local function liftBlack()
+		local held = heldBlack
+		heldBlack = nil
+		if not held then
+			return
+		end
+		if fadeUp == held then
+			local ended = Attributes.get(Workspace, GA.RoundState, ROUND.Lobby)
+			local cardComing = ended == ROUND.Victory or ended == ROUND.TeamWipe
+			-- From however black it got: it may still be fading in.
+			pcall(fadeBackUp, 1 - endFadeUp(), if cardComing then UITheme.Motion.Cinematic else 0)
+		end
+		-- No flight took it over: everything it put away comes back.
+		if not run then
+			callController("OverlayController", "setCutscene", false)
+			if inRound() and not Covering.anyOpen(true) then
+				callController("InputController", "setEnabled", true)
+			end
+		end
+	end
+	local function holdBlack()
+		if heldBlack or not CUT.Enabled or (run ~= nil and not run.preview) then
+			return
+		end
+		if Attributes.get(Workspace, GA.Mode, "") ~= GameModeConfig.Modes.Campaign or not inRound() then
+			return
+		end
+		if player:GetAttribute(PA.LeftMatch) == true then
+			return
+		end
+		local menu = Registry.find("MainMenuController")
+		if menu and typeof(menu.isOpen) == "function" then
+			local asked, open = pcall(menu.isOpen, menu)
+			if asked and open == true then
+				return
+			end
+		end
+		local playerGui = player:FindFirstChildOfClass("PlayerGui")
+		if not playerGui then
+			return
+		end
+		-- A preview still playing gives the screen up first, as playFinale has it.
+		if run then
+			CutsceneController:stop()
+		end
+		endFadeUp()
+		local gui = Instance.new("ScreenGui")
+		gui.Name = "FL_CutsceneFade"
+		gui.IgnoreGuiInset = true
+		gui.ResetOnSpawn = false
+		gui.DisplayOrder = UITheme.DisplayOrder.Overlay + 2
+		local black = Instance.new("Frame")
+		black.Name = "Black"
+		black.BorderSizePixel = 0
+		black.BackgroundColor3 = Color3.new(0, 0, 0)
+		black.BackgroundTransparency = 1
+		black.Size = UDim2.fromScale(1, 1)
+		black.Parent = gui
+		gui.Parent = playerGui
+		fadeUp = gui
+		heldBlack = gui
+		local info = TweenInfo.new(CUT.HoldFade, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+		TweenService:Create(black, info, { BackgroundTransparency = 0 }):Play()
+		callController("OverlayController", "setCutscene", true)
+		callController("InputController", "setEnabled", false)
+		task.delay(CUT.BlackHold, function()
+			if heldBlack == gui then
+				liftBlack()
+			end
+		end)
+		-- Said once it is whole, so the board is never cleared under a half-black screen.
+		task.delay(CUT.HoldFade, function()
+			if heldBlack == gui then
+				Remotes.Event.CampaignBlack:FireServer()
+			end
+		end)
+	end
+	trove:connect(Workspace:GetAttributeChangedSignal(GA.CampaignState), function()
+		if Workspace:GetAttribute(GA.CampaignState) == "Cutscene" then
+			holdBlack()
+		elseif heldBlack then
+			liftBlack()
+		end
+	end)
+	trove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), function()
+		if heldBlack and not inRound() then
+			liftBlack()
+		end
+	end)
+	trove:connect(player:GetAttributeChangedSignal(PA.LeftMatch), function()
+		if heldBlack and player:GetAttribute(PA.LeftMatch) == true then
+			liftBlack()
+		end
+	end)
+	trove:add(function()
+		local gui = heldBlack
+		heldBlack = nil
+		if gui then
+			gui:Destroy()
+		end
+	end)
+
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.CampaignCutsceneAt), function()
 		if (tonumber(Workspace:GetAttribute(GA.CampaignCutsceneAt)) or 0) > 0 then
 			playFinale()
+			--[[ The flight took the black over (play() ended its slot and opens
+			     from it), or this screen plays nothing and gives it back now. ]]
+			if run and not run.preview then
+				heldBlack = nil
+			elseif heldBlack then
+				liftBlack()
+			end
 		elseif run and not run.preview then
 			-- Exit 3: the start time gone (the round's teardown, or a command bar).
 			CutsceneController:stop()
@@ -5427,23 +5555,35 @@ function CutsceneController:start()
 	     not up. ]]
 	task.defer(playFinale)
 
-	-- Studio only: a published game never plays the preview, even with the switch left on.
-	if not DEBUG.PreviewCutscene or not RunService:IsStudio() then
+	-- Studio only: a published game never plays the preview, whatever CampaignConfig.Debug says.
+	if not RunService:IsStudio() then
 		return
 	end
-	local wasInRound = false
-	local function onRoundState()
-		local now = inRound()
-		if now and not wasInRound then
-			-- On its own only for a player alone in the server: see previewWhenReady.
-			task.delay(1.5, previewWhenReady, true)
+	--[[ By itself at round start only with Debug.PreviewCutscene on (off as
+	     committed, now that the real escape is in the game). The replay key
+	     plays one either way, but not through Campaign's own escape: from the
+	     hold (FL_CampaignState "Cutscene") a preview would move the character
+	     the server is about to hold, and the real flight would stop it at T0. ]]
+	if DEBUG.PreviewCutscene then
+		local wasInRound = false
+		local function onRoundState()
+			local now = inRound()
+			if now and not wasInRound then
+				-- On its own only for a player alone in the server: see previewWhenReady.
+				task.delay(1.5, previewWhenReady, true)
+			end
+			wasInRound = now
 		end
-		wasInRound = now
+		trove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), onRoundState)
+		onRoundState()
 	end
-	trove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), onRoundState)
-	onRoundState()
 	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
-		if not processed and input.KeyCode == DEBUG.PreviewReplayKey and inRound() then
+		if
+			not processed
+			and input.KeyCode == DEBUG.PreviewReplayKey
+			and inRound()
+			and Workspace:GetAttribute(GA.CampaignState) ~= "Cutscene"
+		then
 			previewWhenReady(false)
 		end
 	end)

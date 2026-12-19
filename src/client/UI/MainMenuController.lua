@@ -176,7 +176,11 @@ local HOVER_SPEED = 1 / MOTION.FastOut
 -- The countdown turns orange here. The last ten seconds are the only ones
 -- anybody actually counts, and that is when the number should start shouting.
 
-local MAX_ROWS = math.max(GameModeConfig.Classic.MaxPlayers, GameModeConfig.Versus.MaxPlayers)
+local MAX_ROWS = math.max(
+	GameModeConfig.Classic.MaxPlayers,
+	GameModeConfig.Versus.MaxPlayers,
+	GameModeConfig.Campaign.MaxPlayers
+)
 
 local MainMenuController = {}
 
@@ -1141,8 +1145,12 @@ local function showResults(payload: any)
 				then copy.PosterVerdictWallyNoTowers
 				else copy.PosterVerdictWinNoTowers
 		elseif (tonumber(campaign.finaleWave) or 0) > 0 then
+			-- With no radio mast (a light tower or the start sent the signal), never AT THE MAST.
+			local signal = campaign.signal == true
+			local finale = if signal then copy.PosterVerdictFinaleSignal else copy.PosterVerdictFinale
 			resultVerdict.Text = if towers
-				then string.format(copy.PosterVerdictFinale, lit, total)
+				then string.format(finale, lit, total)
+				elseif signal then copy.PosterVerdictFinaleSignalNoTowers
 				else copy.PosterVerdictFinaleNoTowers
 		elseif wave > 0 then
 			resultVerdict.Text = if towers
@@ -1816,6 +1824,12 @@ local function buildModes()
 		title.Position = UDim2.fromOffset(MENU.ENTRY_TEXT_INSET, LAYOUT.PanelPadding)
 		title.Size = UDim2.new(1, -MENU.ENTRY_TEXT_INSET, 0, TEXT.Display + 6)
 		title.Text = definition.title
+		--[[ The side-by-side row's fit: on the title only while the entry is in
+		     the row (layoutColumns), where the title is scaled to fit, never past
+		     TEXT.Large. ]]
+		local fit = Instance.new("UITextSizeConstraint")
+		fit.MaxTextSize = TEXT.Large
+		fit.MinTextSize = TEXT.Small
 
 		local line = Widgets.label(button, "Line", FONT.Body, TEXT.Body, COLOR.TextSecondary)
 		line.Position = UDim2.fromOffset(MENU.ENTRY_TEXT_INSET + 2, LAYOUT.PanelPadding + TEXT.Display + 8)
@@ -1835,6 +1849,7 @@ local function buildModes()
 			bar = bar,
 			rule = rule,
 			title = title,
+			fit = fit,
 			line = line,
 			tag = tag,
 			hovered = false,
@@ -2677,12 +2692,21 @@ local function layoutColumns(referenceHeight: number)
 			entry.button.Size = UDim2.new(width, 0, 0, height)
 			entry.title.TextSize = TEXT.Large
 			entry.title.Size = UDim2.new(1, -MENU.ENTRY_TEXT_INSET, 0, entry.title.TextSize + 6)
+			--[[ Scaled to fit, never past TEXT.Large (entry.fit): in a 4:3 window
+			     360 to 377 pixels tall (a 5:4 one up to 402) an entry leaves 75
+			     to 86 reference pixels inside the inset, and CAMPAIGN at
+			     TEXT.Large is about 86.5. Everywhere else it is TEXT.Large. ]]
+			entry.title.TextScaled = true
+			entry.fit.Parent = entry.title
 			entry.line.Visible = false
 			entry.inRow = true
 			entry.tag.AnchorPoint = Vector2.zero
 			entry.tag.Position =
 				UDim2.fromOffset(MENU.ENTRY_TEXT_INSET + 2, LAYOUT.PanelPadding + entry.title.TextSize + 8)
-			entry.tag.Size = UDim2.new(1, -MENU.ENTRY_TEXT_INSET, 0, TEXT.Body)
+			-- Two lines of room: JOIN IN PROGRESS is wider than a narrow entry, and wraps.
+			entry.tag.Size = UDim2.new(1, -MENU.ENTRY_TEXT_INSET, 0, TEXT.Body * 2)
+			entry.tag.TextWrapped = true
+			entry.tag.TextYAlignment = Enum.TextYAlignment.Top
 			entry.tag.TextXAlignment = Enum.TextXAlignment.Left
 			continue
 		end
@@ -2690,9 +2714,13 @@ local function layoutColumns(referenceHeight: number)
 			-- Back from the row (a window resized, a phone turned): the tag goes
 			-- back to the top-right corner buildModes gave it.
 			entry.inRow = false
+			entry.title.TextScaled = false
+			entry.fit.Parent = nil
 			entry.tag.AnchorPoint = Vector2.new(1, 0)
 			entry.tag.Position = UDim2.new(1, 0, 0, LAYOUT.PanelPadding + 6)
 			entry.tag.Size = UDim2.new(0.5, 0, 0, TEXT.Body)
+			entry.tag.TextWrapped = false
+			entry.tag.TextYAlignment = Enum.TextYAlignment.Center
 			entry.tag.TextXAlignment = Enum.TextXAlignment.Right
 		end
 		entry.button.Position =

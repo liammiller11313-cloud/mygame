@@ -520,6 +520,11 @@ local EVENTS: { string } = {
 	     player who joins late reads it for free; this only says what just
 	     happened. ]]
 	"CampaignBeat", -- S->all {kind, index?, position?, name?, seconds?}
+	--[[ This screen has gone black for the escape: sent once, the moment
+	     FL_CampaignState turns to the cutscene on a screen in the round, so
+	     the server clears the horde and brings the dead back under every
+	     screen's black (Campaign/Cutscene waits for it, BlackWait at most). ]]
+	"CampaignBlack", -- C->S ()
 }
 
 -- Every RemoteFunction. Keep this list SHORT: remote functions block and can be

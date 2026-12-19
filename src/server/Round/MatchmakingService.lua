@@ -45,6 +45,7 @@ local AudioConfig = require(Shared.Config.AudioConfig)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
+local MapConfig = require(Shared.Config.MapConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
@@ -167,6 +168,7 @@ local sentPlayers = -1
 local sentCanStart = false
 local sentAwaiting = false
 local sentRunning = false
+local sentJoinable = true
 local sentAt = 0
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -250,6 +252,20 @@ local function normalizeMode(value: any): string?
 		return nil
 	end
 	return mode
+end
+
+--[[ Whether this server has a map Campaign may be played on: one in
+     ServerStorage > Maps that MapConfig allows it (every map but the
+     Backrooms). Without one RoundService plays a Campaign round as Classic
+     under a menu that said CAMPAIGN, so it is refused here instead. True
+     when MapService cannot be asked: RoundService still has the last word. ]]
+local function campaignHasMap(): boolean
+	local maps = Registry.find("MapService")
+	if not maps or typeof(maps.getAvailableIds) ~= "function" then
+		return true
+	end
+	local ok, available = pcall(maps.getAvailableIds, maps)
+	return not ok or typeof(available) ~= "table" or #MapConfig.idsForMode(MODES.Campaign, available) > 0
 end
 
 -- ── RoundService, read defensively ──────────────────────────────────────────
@@ -666,6 +682,9 @@ local function broadcastLobbyState(force: boolean?)
 		and payload.canStart == sentCanStart
 		and payload.awaitingChoice == sentAwaiting
 		and payload.inProgress == sentRunning
+		-- The door closing (a Campaign finale unlocking, a Classic round past its wave) is news too:
+		-- the menu's JOIN IN PROGRESS turns to NEXT ROUND on it, not up to RESEND_INTERVAL later.
+		and payload.joinable == sentJoinable
 	if not force and unchanged and now - sentAt < RESEND_INTERVAL then
 		return
 	end
@@ -673,6 +692,7 @@ local function broadcastLobbyState(force: boolean?)
 	sentMode, sentCountdown, sentPlayers = payload.mode, payload.countdown, payload.players
 	sentCanStart, sentRunning, sentAt = payload.canStart, payload.inProgress, now
 	sentAwaiting = payload.awaitingChoice
+	sentJoinable = payload.joinable
 	Remotes.Event.LobbyStateChanged:FireAllClients(payload)
 end
 
@@ -963,6 +983,10 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 		tell(player, "That mode does not exist.", false)
 		return false
 	end
+	if mode == MODES.Campaign and not campaignHasMap() then
+		tell(player, "No map on this server can host Campaign.", false)
+		return false
+	end
 
 	if teleporting[player] then
 		return false
@@ -1221,6 +1245,9 @@ function MatchmakingService:start()
 		local ok, joinData = pcall(player.GetJoinData, player)
 		local data = if ok and typeof(joinData) == "table" then joinData.TeleportData else nil
 		local mode = if typeof(data) == "table" then normalizeMode(data.lobbyMode) else nil
+		if mode == MODES.Campaign and not campaignHasMap() then
+			mode = nil
+		end
 		if mode and desired[player] == nil then
 			desired[player] = mode
 			refreshClaim()

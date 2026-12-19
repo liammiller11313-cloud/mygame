@@ -1717,11 +1717,27 @@ function VersusService:_announceMatch(final: { [string]: number }, winner: strin
 end
 
 function VersusService:_onRoundEnded(outcome: string)
-	if not active or half == 0 then
+	--[[ Only a Versus round is a half. A Classic or Campaign round ending
+	     with a half on the books (a match left at half time) was scored as
+	     that half, swapped the sides and armed the backstop below, which
+	     started a Versus round 30 s after it. ]]
+	local round = Registry.find("RoundService")
+	local versusRound = round ~= nil
+		and typeof(round.getMode) == "function"
+		and round:getMode() == GameModeConfig.Modes.Versus
+	if not active or half == 0 or not versusRound then
 		--[[ Not a scored half. The last half's verdict used to survive here, and
 		     every Classic round after a match paid, levelled and ranked players
 		     on whether they had won that old half. ]]
 		table.clear(lastRoundWon)
+		if active and half > 0 then
+			-- That match is over: the next one starts at half 1, level.
+			half = 0
+			scores[SIDE_A] = 0
+			scores[SIDE_B] = 0
+			converted = false
+			generation += 1
+		end
 		return
 	end
 
@@ -1769,6 +1785,17 @@ function VersusService:_onRoundEnded(outcome: string)
 	local mine = generation
 	task.delay(GameModeConfig.Matchmaking.PostRoundDuration, function()
 		if mine == generation and active and not converted then
+			--[[ Nobody left on either side: everybody walked out on the
+			     scoreboard (RETURN TO LOBBY takes a player out of the roster,
+			     see leaveMatch) or left the server. The match ends here, not
+			     carried into whatever the server plays next: no second half
+			     for a roster of nobody, under a lobby that has moved on. ]]
+			if #order == 0 then
+				half = 0
+				scores[SIDE_A] = 0
+				scores[SIDE_B] = 0
+				return
+			end
 			--[[ The board cleared first. This backstop resumes before
 			     RoundService's own restart, which is the only thing that
 			     despawns the horde, and the first half usually ends mid-wave:
@@ -1782,6 +1809,12 @@ function VersusService:_onRoundEnded(outcome: string)
 				infected:despawnAll()
 			end
 			self:_beginHalf()
+			-- startRound found nobody in the match to start it for: the match is over.
+			if not converted then
+				half = 0
+				scores[SIDE_A] = 0
+				scores[SIDE_B] = 0
+			end
 		end
 	end)
 end

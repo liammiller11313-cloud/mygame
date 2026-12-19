@@ -46,21 +46,27 @@ CampaignConfig.SidePuzzles = true
 CampaignConfig.Debug = table.freeze({
 	QuickTest = false,
 	DrawSites = false,
-	--[[ PREVIEW: the helicopter cutscene plays on YOUR screen 1.5 s into a
-	     Classic or Versus round (never by itself in Campaign, which flies the
-	     real one at its end; PreviewReplayKey still plays it there) and then
-	     fades back to the round. It holds the round still while it plays,
-	     with the solo pause the pause menu asks for (see PauseService):
-	     granted only to a player alone in the server, it stops the horde, the
-	     Director and the round clock. So it only starts by itself when you are
-	     alone; in company PreviewReplayKey plays it, the round goes on around
-	     you while it does, and you cannot move or shoot until it ends. Never
-	     for the infected side of Versus. On a map with a Finale Beacon your
-	     own character is first moved beside the mast, which everybody sees,
-	     as they would see you walk there; the helicopter, the stand-ins and
-	     the camera are this screen only. Only in Studio: a published game
-	     never plays it, even with this left on. ]]
-	PreviewCutscene = true,
+	--[[ THE ESCAPE'S PREVIEW: the helicopter cutscene on YOUR screen, which then
+	     fades back to the round. Only in Studio: a published game never plays
+	     it, whatever these two say.
+
+	     PreviewReplayKey plays it whenever you press it, in any round,
+	     Campaign included (not through Campaign's own escape), whatever
+	     PreviewCutscene says. PreviewCutscene also plays it by itself 1.5 s
+	     into a Classic or Versus round (never by itself in Campaign, which
+	     flies the real one at its end); off as committed, now that the real
+	     escape is in the game.
+
+	     Alone in the server it holds the round still while it plays, with the
+	     solo pause the pause menu asks for (see PauseService), so the horde,
+	     the Director and the round clock stop; that is why it only starts by
+	     itself when you are alone. In company the round goes on around you
+	     while it plays, and you cannot move or shoot until it ends. Never for
+	     the infected side of Versus. On a map with a Finale Beacon your own
+	     character is first moved beside the mast, which everybody sees, as
+	     they would see you walk there; the helicopter, the stand-ins and the
+	     camera are this screen only. ]]
+	PreviewCutscene = false,
 	PreviewReplayKey = Enum.KeyCode.F8,
 })
 
@@ -322,6 +328,9 @@ CampaignConfig.FinaleWaves = table.freeze({
 		bosses = table.freeze({ Enums.Infected.Tank }),
 		itemDropChance = 0,
 		announcement = "HOLD THE MAST",
+		-- Shown instead on a map with no radio mast (a light tower or the start sent the signal).
+		signalName = "Hold The Line",
+		signalAnnouncement = "HOLD THE LINE",
 	}),
 	table.freeze({
 		index = 15,
@@ -363,6 +372,18 @@ CampaignConfig.Cutscene = table.freeze({
 	ServerGrace = 1,
 	ClientPad = 3, -- the client gives up this long after Duration whatever happens
 	Watchdog = 10, -- RoundService ends the round this long after Duration regardless
+	--[[ The escape's black. Every screen in the round goes black the moment
+	     the finale's last wave ends (FL_CampaignState "Cutscene"), over
+	     HoldFade, and says so once it is whole (CampaignBlack); the server
+	     clears the horde and brings the dead back under it once every one
+	     has, BlackWait after the hold at the latest. A screen still black
+	     BlackHold after it went black, with no flight to take it, lifts it
+	     itself. scripts/campaign_ladder.py holds Watchdog over ServerGrace +
+	     LateSeat + BlackWait, BlackHold over BlackWait + LateSeat, and
+	     HoldFade under BlackWait. ]]
+	HoldFade = 0.2,
+	BlackWait = 1,
+	BlackHold = 4,
 	BringBackDead = true,
 	RespawnHealth = 50,
 	SeatSpacing = 3.2,
@@ -914,12 +935,23 @@ CampaignConfig.Copy = table.freeze({
 	PosterVerdictLossNoTowers = "THE DARK TOOK YOU ON WAVE %d.",
 	PosterVerdictFinaleNoTowers = "THE DARK TOOK YOU AT THE MAST.",
 	PosterVerdictWallyNoTowers = "YOU AND WALLY GOT OUT.",
+	-- A finale lost with no radio mast in it (a light tower or the start sent the signal), never AT THE MAST.
+	PosterVerdictFinaleSignal = "THE DARK TOOK YOU BEFORE THE CHOPPER CAME. LIGHT TOWERS %d/%d.",
+	PosterVerdictFinaleSignalNoTowers = "THE DARK TOOK YOU BEFORE THE CHOPPER CAME.",
 	PosterReached = "REACHED   WAVE %d",
 
 	HudTowers = "LIGHT TOWERS",
 	HudMast = "POWER UP THE RADIO MAST",
 	HudSignal = "SEND THE SIGNAL",
 	HudChopper = "CHOPPER",
+	-- The card's bottom row when nobody is in a ring, and its title with no room for a tower (F9).
+	HintGetTo = "GET TO LIGHT TOWER %d",
+	HintOut = "LIGHT TOWER %d IS OUT — RELIGHT IT FOR THE CHECKPOINT",
+	HintPowerOn = "HOLD POWER ON AT THE SWITCH",
+	HintPowerOnTower = "HOLD POWER ON AT LIGHT TOWER %d",
+	HintHoldOut = "HOLD OUT — FINALE %d/3",
+	HudNoSites = "NO ROOM FOR LIGHT TOWERS",
+	HintNoSites = "THE FINALE OPENS ON WAVE %d",
 	RingIdle = "STAND HERE TO LIGHT IT",
 	RingLighting = "LIGHTING %d%%",
 	RingBlocked = "BLOCKED — CLEAR THE RING",

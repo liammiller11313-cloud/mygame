@@ -56,10 +56,11 @@ them.
 
 **The cutscene preview holds the solo pause while it plays.** It asks for the
 same pause the menu does, and the server answers it the same way: granted alone,
-refused in company. So it only starts by itself for a player who is alone in the
-server, and then the horde, the Director and the round clock stand still for the
-whole flight. In company it plays only on the replay key (`F8`), and the round
-carries on around you while it does.
+refused in company. Alone, the horde, the Director and the round clock stand still
+for the whole flight; in company the round carries on around you while it plays.
+It plays on the replay key (`F8`, in Studio only), and by itself at round start
+only with `CampaignConfig.Debug.PreviewCutscene` on (off as committed), and then
+only for a player alone in the server.
 
 **The pause menu does not open over a cutscene.** The cutscene is already holding
 the pause, and closing the menu releases one unconditionally — a menu opened and

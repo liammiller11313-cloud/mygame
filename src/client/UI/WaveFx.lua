@@ -1057,7 +1057,7 @@ function WaveFx.noteStats(payload: any)
 			local xpBase = card.xpBase
 			if xpBase then
 				card.xp = math.max(ProgressionConfig.fieldXp(row, 0) - xpBase, 0)
-					+ ProgressionConfig.Xp.WaveReached
+					+ (if card.paysWave == false then 0 else ProgressionConfig.Xp.WaveReached)
 			end
 		end
 	end
@@ -1230,7 +1230,7 @@ end
 	The wave's books close here whether or not it is, and the downs are frozen:
 	somebody going down in the breather is next wave's news.
 ]]
-function WaveFx.cleared(index: number, full: boolean, personal: boolean?): boolean
+function WaveFx.cleared(index: number, full: boolean, personal: boolean?, paysWave: boolean?): boolean
 	local seen = ledger.open and ledger.index == index
 	ledger.open = false
 	ledger.wantBaseline = false
@@ -1252,6 +1252,8 @@ function WaveFx.cleared(index: number, full: boolean, personal: boolean?): boole
 	card.kind = "cleared"
 	card.clock = 0
 	card.index = index
+	-- Whether the round pays this wave's WaveReached: not in Campaign's overtime, whose stage stays put.
+	card.paysWave = paysWave ~= false
 	card.full = full
 	card.tally = books
 	card.outAt = hold

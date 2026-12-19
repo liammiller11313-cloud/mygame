@@ -384,7 +384,15 @@ try:
     FINALE = numbers_in(CC, "CampaignConfig.Finale = table.freeze({", "QuickWaveSeconds")
     FINALE_WAVES = table_after(CC, "CampaignConfig.FinaleWaves = table.freeze({", RESOLVE)
     CUTSCENE = numbers_in(
-        CC, "CampaignConfig.Cutscene = table.freeze({", "Duration", "ServerGrace", "Watchdog", "LateSeat"
+        CC,
+        "CampaignConfig.Cutscene = table.freeze({",
+        "Duration",
+        "ServerGrace",
+        "Watchdog",
+        "LateSeat",
+        "BlackWait",
+        "BlackHold",
+        "HoldFade",
     )
     EVENTS = table_after(CC, "CampaignConfig.Events = table.freeze({", RESOLVE)
 
@@ -692,11 +700,24 @@ def config_checks():
         )
 
     grace, late, watchdog = CUTSCENE["ServerGrace"], CUTSCENE["LateSeat"], CUTSCENE["Watchdog"]
+    black_wait, black_hold = CUTSCENE["BlackWait"], CUTSCENE["BlackHold"]
     check(
-        CUTSCENE["Duration"] > 0 and watchdog > grace + late,
-        f"Cutscene.Watchdog ({watchdog}s) must outlast ServerGrace + LateSeat ({grace + late}s): the cutscene "
-        f"starts up to LateSeat after the round holds and ends ServerGrace after Duration, and the watchdog "
-        f"must never end a cutscene that is still running properly",
+        CUTSCENE["Duration"] > 0 and black_wait >= 0 and watchdog > grace + late + black_wait,
+        f"Cutscene.Watchdog ({watchdog}s) must outlast ServerGrace + LateSeat + BlackWait "
+        f"({grace + late + black_wait}s): the cutscene starts up to BlackWait + LateSeat after the round holds "
+        f"and ends ServerGrace after Duration, and the watchdog must never end a cutscene that is still running "
+        f"properly",
+    )
+    check(
+        0 <= CUTSCENE["HoldFade"] < black_wait,
+        f"Cutscene.HoldFade ({CUTSCENE['HoldFade']}s) must stay under BlackWait ({black_wait}s): every screen says "
+        f"it has gone black only once its fade is whole, and the server stops waiting at BlackWait, so it would "
+        f"clear the board under screens still fading",
+    )
+    check(
+        black_hold > black_wait + late,
+        f"Cutscene.BlackHold ({black_hold}s) must outlast BlackWait + LateSeat ({black_wait + late}s): a screen "
+        f"would lift its black before the flight coming to take it, and show the board being cleared",
     )
 
     check(len(FINALE_WAVES) == 3, f"CampaignConfig.FinaleWaves has {len(FINALE_WAVES)} rows, not 3")

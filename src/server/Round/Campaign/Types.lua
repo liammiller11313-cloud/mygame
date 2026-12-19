@@ -89,6 +89,7 @@ export type CampaignVerdict = {
 	towersTotal: number,
 	powered: boolean,
 	finaleWave: number, -- 0 = never reached, else 1..3
+	signal: boolean, -- no radio mast: a light tower, or the switch box at the start, sent the signal
 	wave: number, -- FL_CampaignWave at the end
 	escaped: { string }, -- names of players who boarded (Victory only): the whole team that got out
 }

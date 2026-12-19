@@ -701,7 +701,8 @@ end
 local function campaignWaveChanged(payload: any, index: number)
 	local rung = math.max(math.floor(tonumber(payload.rung) or index), 1)
 	if payload.isBreather == true then
-		if WaveFx.cleared(rung, WaveFx.isFullClear(rung), true) then
+		-- An overtime rung reaches no new stage, so the round pays it no WaveReached.
+		if WaveFx.cleared(rung, WaveFx.isFullClear(rung), true, rung <= CampaignConfig.Ladder.StageCap) then
 			hideCallout()
 		end
 		return
@@ -712,6 +713,16 @@ local function campaignWaveChanged(payload: any, index: number)
 	local order = if finale then math.floor(finale) else nil
 	local name = tostring(payload.name or "")
 	local announcement = tostring(payload.announcement or "")
+	--[[ With no radio mast (a light tower or the start sent the signal) there
+	     is no mast to hold: a finale row's signal words, where it has them. ]]
+	local row: any = if order then CampaignConfig.FinaleWaves[order] else nil
+	if
+		row
+		and row.signalName
+		and Workspace:GetAttribute(GA.CampaignMastLabel) == CAMPAIGN_COPY.PromptSignal
+	then
+		name, announcement = row.signalName, row.signalAnnouncement or ""
+	end
 	if announcement == "" then
 		announcement = string.upper(name)
 	end

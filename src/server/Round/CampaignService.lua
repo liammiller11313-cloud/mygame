@@ -73,7 +73,6 @@ local GameModeConfig = require(Shared.Config.GameModeConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
-local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
 
 local Cutscene = require(script.Parent.Campaign.Cutscene)
@@ -104,11 +103,6 @@ local END_WITHOUT_CUTSCENE = 1
 local ARROW_LIFT = 3
 
 local CampaignService = {}
-
-CampaignService.towerLit = Signal.new() -- (index: number, position: Vector3)
-CampaignService.towerBlown = Signal.new() -- (index: number, position: Vector3)
-CampaignService.finaleUnlocked = Signal.new() -- ()
-CampaignService.powered = Signal.new() -- (player: Player)
 
 -- The round's shared state, built the first time a Campaign round asks for it.
 local context: Ctx? = nil
@@ -564,7 +558,6 @@ local function unlockFinale()
 	if not ok then
 		warnOnce("finaleunlock", "Finale.unlock threw: " .. tostring(err))
 	end
-	CampaignService.finaleUnlocked:fire()
 	beat("FinaleUnlocked", { position = finaleSite(ctx) })
 	if #ctx.towers > 0 then
 		local signal = ctx.finale.signalTower
@@ -627,7 +620,6 @@ local function onTowerEvent(tower: Tower, event: string, workers: { Player }, ce
 		end
 		beat(if relit then "TowerRelit" else "TowerLit", { index = index, position = position })
 		say(string.format(if relit then COPY.SayRelit else COPY.SayLit, index))
-		CampaignService.towerLit:fire(index, position)
 		updateTarget()
 		if ctx.state == "Towers" and #ctx.towers > 0 and everLitCount(ctx) == #ctx.towers then
 			unlockFinale() -- which turns the arrow to the mast itself
@@ -646,7 +638,6 @@ local function onTowerEvent(tower: Tower, event: string, workers: { Player }, ce
 		playAt(tower, "TowerBlown")
 		beat("TowerBlown", { index = index, position = position })
 		say(string.format(COPY.SayBlown, index))
-		CampaignService.towerBlown:fire(index, position)
 	end
 end
 
@@ -1061,6 +1052,8 @@ function CampaignService:resolve(victory: boolean): CampaignVerdict?
 		towersTotal = #ctx.towers,
 		powered = powered,
 		finaleWave = finaleWave,
+		-- Read before the teardown resets ctx.finale: the poster's finale line names no mast without one.
+		signal = isSignal(ctx),
 		wave = tonumber(roundCall("getCampaignWave")) or 0,
 		escaped = if victory then escapedNames(ctx) else {},
 	}
@@ -1200,7 +1193,6 @@ function CampaignService:onPowerOn(player: Player, target: Instance)
 	setGame(GA.CampaignPowered, true)
 	beat("PowerOn", { name = if typeof(player) == "Instance" then player.DisplayName else "" })
 	say(if isSignal(ctx) then COPY.SaySignalOn else COPY.SayPowerOn)
-	CampaignService.powered:fire(player)
 	refreshObjective()
 	refreshArrow()
 	publish()
@@ -1291,6 +1283,16 @@ function CampaignService:start()
 			teardown()
 		end)
 	end
+
+	--[[ A screen in the round gone black for the escape: Campaign/Cutscene
+	     clears the board under it (Cutscene.noteBlack). Nothing outside this
+	     round's cutscene, and nothing a client can send costs more than a
+	     table write. ]]
+	Remotes.Event.CampaignBlack.OnServerEvent:Connect(function(player: Player)
+		if live() and (context :: Ctx).state == "Cutscene" then
+			pcall(Cutscene.noteBlack, context, player)
+		end
+	end)
 
 	RunService.Heartbeat:Connect(function(dt)
 		if not context or not context.active then

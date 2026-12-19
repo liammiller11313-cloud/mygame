@@ -163,19 +163,6 @@ local CAMPAIGN = GameModeConfig.Modes.Campaign
 local ROUND = Enums.RoundState
 local SURVIVOR = Enums.SurvivorState
 
---[[ The card's own lines that CampaignConfig.Copy does not carry: the hints
-     under the bar, and what stands in for the tower count on a map with no
-     room for a tower at all (F9: the finale opens on a wave instead). ]]
-local WORDS = table.freeze({
-	GetTo = "GET TO LIGHT TOWER %d",
-	Out = "LIGHT TOWER %d IS OUT — RELIGHT IT FOR THE CHECKPOINT",
-	PowerOn = "HOLD POWER ON AT THE SWITCH",
-	PowerOnTower = "HOLD POWER ON AT LIGHT TOWER %d",
-	HoldOut = "HOLD OUT — FINALE %d/3",
-	NoSites = "NO ROOM FOR LIGHT TOWERS",
-	NoSitesHint = "THE FINALE OPENS ON WAVE %d",
-})
-
 -- ── the card's numbers ──────────────────────────────────────────────────────
 
 local CARD = table.freeze({
@@ -739,20 +726,20 @@ local function hintFor(): (string, Color3)
 	local phase = view.phase
 	if phase == "Unlocked" then
 		if view.label == COPY.PromptSignal and view.total > 0 then
-			return string.format(WORDS.PowerOnTower, view.total), COLOR.TextSecondary
+			return string.format(COPY.HintPowerOnTower, view.total), COLOR.TextSecondary
 		end
-		return WORDS.PowerOn, COLOR.TextSecondary
+		return COPY.HintPowerOn, COLOR.TextSecondary
 	elseif phase == "Finale" then
-		return string.format(WORDS.HoldOut, finaleOrder(view.stage)), COLOR.TextSecondary
+		return string.format(COPY.HintHoldOut, finaleOrder(view.stage)), COLOR.TextSecondary
 	elseif view.total <= 0 then
-		return string.format(WORDS.NoSitesHint, FINALE.UnlockFallbackStage), COLOR.TextSecondary
+		return string.format(COPY.HintNoSites, FINALE.UnlockFallbackStage), COLOR.TextSecondary
 	end
 	local target = view.towers[view.target]
 	if not (target and target.state == "Kindling") then
 		for index = 1, view.total do
 			local info = view.towers[index]
 			if info and info.everLit and info.state ~= "Lit" then
-				return string.format(WORDS.Out, index), COLOR.Warning
+				return string.format(COPY.HintOut, index), COLOR.Warning
 			end
 		end
 	end
@@ -760,7 +747,7 @@ local function hintFor(): (string, Color3)
 	for index = 1, view.total do
 		local info = view.towers[index]
 		if info and not info.everLit then
-			return string.format(WORDS.GetTo, index), COLOR.TextSecondary
+			return string.format(COPY.HintGetTo, index), COLOR.TextSecondary
 		end
 	end
 	return "", COLOR.TextSecondary
@@ -773,9 +760,10 @@ local function refreshView()
 		view.title, view.count = COPY.HudChopper, nil
 	elseif phase == "Unlocked" then
 		view.title = if view.label == COPY.PromptSignal then COPY.HudSignal else COPY.HudMast
-		view.count = string.format("%d/%d", view.ever, view.total)
+		-- With no room for a tower (F9) there is no count to give, on a phone either: never 0/0.
+		view.count = if view.total > 0 then string.format("%d/%d", view.ever, view.total) else nil
 	elseif view.total <= 0 then
-		view.title, view.count = WORDS.NoSites, nil
+		view.title, view.count = COPY.HudNoSites, nil
 	else
 		view.title = COPY.HudTowers
 		view.count = string.format("%d/%d", view.ever, view.total)
@@ -969,9 +957,9 @@ local function paintRows(now: number)
 	local phase = view.phase
 	local compact = state.compact
 
-	-- Row A. On a phone the title shows only beside the chopper's time.
+	-- Row A. On a phone the title shows only beside the chopper's time, or with no towers to count (F9).
 	local title = view.title
-	put(ui.title, "Visible", title ~= nil and (not compact or phase == "Finale"))
+	put(ui.title, "Visible", title ~= nil and (not compact or phase == "Finale" or view.total <= 0))
 	if title then
 		put(ui.title, "Text", title)
 	end

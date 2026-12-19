@@ -1217,6 +1217,39 @@ ESCAPE_SCREEN_GUARDS = (
         "mast from it",
     ),
 )
+# The black before the flight (CutsceneController:start's hold): for the players the
+# flight is for, from Campaign's hold, said to the server once whole, and lifted by
+# every way out, so it never stays.
+ESCAPE_SCREEN_GUARDS += (
+    (
+        "if heldBlack or not CUT.Enabled or (run ~= nil and not run.preview) then return end if "
+        'Attributes.get(Workspace, GA.Mode, "") ~= GameModeConfig.Modes.Campaign or not inRound() then return end '
+        "if player:GetAttribute(PA.LeftMatch) == true then return end local menu = "
+        'Registry.find("MainMenuController")',
+        "the black before the flight no longer keeps to a Campaign round in progress, or now blacks out a player "
+        "who walked out or sits in the main menu (playFinale's gate)",
+    ),
+    (
+        "playFinale() if run and not run.preview then heldBlack = nil elseif heldBlack then liftBlack() end",
+        "the start time no longer gives the black before the flight back when this screen plays nothing (no "
+        "landing zone published, a fit that failed): it would stay black until BlackHold",
+    ),
+    (
+        "task.delay(CUT.BlackHold, function() if heldBlack == gui then liftBlack() end end)",
+        "the black before the flight no longer lifts by itself when no flight comes to take it",
+    ),
+    (
+        "task.delay(CUT.HoldFade, function() if heldBlack == gui then Remotes.Event.CampaignBlack:FireServer() end "
+        "end)",
+        "the black before the flight no longer tells the server once it is whole: the server would wait out "
+        "BlackWait every time, or clear the board under a screen still fading",
+    ),
+    (
+        "trove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), function() if heldBlack and not "
+        "inRound() then liftBlack() end end)",
+        "the black before the flight no longer lifts when the round leaves InProgress",
+    ),
+)
 # The round-start preview never starts by itself in Campaign, which flies the real
 # escape at its end (a lone player would be moved to the radio mast in wave 1).
 ESCAPE_PREVIEW_GUARDS = (
@@ -1225,6 +1258,19 @@ ESCAPE_PREVIEW_GUARDS = (
         "GameModeConfig.Modes.Campaign then return end previewPending = true",
         "previewWhenReady no longer refuses to start a preview by itself in a Campaign round: a lone player would "
         "watch the finale's flight, and be moved to the radio mast, a second and a half into wave 1",
+    ),
+    # The switch split (lead decision): the round-start preview off as committed, the replay
+    # key live in Studio whatever the switch says, and neither in a published game.
+    (
+        "if not RunService:IsStudio() then return end if DEBUG.PreviewCutscene then local wasInRound = false",
+        "the round-start preview is no longer Studio-only and behind Debug.PreviewCutscene alone",
+    ),
+    (
+        "end trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean) if not "
+        "processed and input.KeyCode == DEBUG.PreviewReplayKey and inRound() and "
+        'Workspace:GetAttribute(GA.CampaignState) ~= "Cutscene" then previewWhenReady(false) end end) end',
+        "the replay key went back under Debug.PreviewCutscene (F8 would die with the round-start preview), or it can "
+        "start a preview over Campaign's own escape, moving the character the server is about to hold",
     ),
 )
 # The escape's music: no horde drums under the flight (FL_WavePhase stays Active through it,

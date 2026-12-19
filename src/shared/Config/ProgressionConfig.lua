@@ -111,6 +111,14 @@ ProgressionConfig.Xp = table.freeze({
 	     one piece at the end (WallyService). Same size and same currency as the
 	     extraction bonus, for the same reason. ]]
 	Wally = 150,
+	--[[ Campaign, for each light tower you were standing in when it first
+	     lit (StatsService's "lights" counter: a relight pays nothing). Field
+	     work, paid win or lose, so it is in fieldXp with the kills. ]]
+	LightTower = 25,
+	--[[ On top of Victory, for everybody who boarded Campaign's helicopter
+	     (CampaignService:hasEscaped). Same size and currency as Extraction
+	     and Wally, for the same reason. ]]
+	Escape = 150,
 })
 
 --[[
@@ -169,6 +177,7 @@ function ProgressionConfig.fieldXp(row: any, waveReached: number?): number
 		+ bosses * rates.Boss
 		+ ProgressionConfig.statOf(row, "headshots") * rates.Headshot
 		+ ProgressionConfig.statOf(row, "revives") * rates.Revive
+		+ ProgressionConfig.statOf(row, "lights") * rates.LightTower
 		+ waves * rates.WaveReached
 end
 

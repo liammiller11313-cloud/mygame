@@ -28,6 +28,12 @@
 	its watchdog (the round ends Duration + Watchdog after the stamp, whatever
 	happens). start() returns at once and does the rest on a thread of its
 	own, since bringing the dead back waits for their bodies:
+	  0. every screen in the round black first: CampaignService published
+	     FL_CampaignState "Cutscene" as the hold began, each screen in the
+	     round goes black on it and says so (CampaignBlack, noteBlack), and
+	     nothing below starts until everybody in the round with a body or a
+	     corpse has, or BlackWait has passed, so nobody sees the horde go or
+	     the dead stand up;
 	  1. the horde despawned: InfectedService's onDespawn hooks free every pin;
 	  2. clearPinned as the backstop, and revive for the downed and the hanging;
 	  3. the board: the living team's centre, half a stud over its floor (where
@@ -54,7 +60,7 @@
 	     they no longer say what unlock chose).
 	Nothing about the radio mast or the flight is published: every screen
 	finds the mast and fits the ways in and out to these four itself.
-	T0 comes at most LateSeat (1.5 s) after the hold, well inside
+	T0 comes at most BlackWait + LateSeat (2.5 s) after the hold, well inside
 	Watchdog - ServerGrace (9 s); any later and the watchdog would cut the
 	flight short.
 
@@ -404,6 +410,7 @@ end
        cancelled      reset has run: the thread publishes and holds nothing more;
        failed         the thread threw;
        startedAt      T0 once published, 0 before;
+       black          [player] = true: that screen has gone black (noteBlack);
        brought        [player] = { old = the corpse, at = where it was sent };
        late           [player] = true: seated, body not held yet;
        anchored       [root] = true: anchored by this, let go by reset;
@@ -651,6 +658,28 @@ local function begin(run)
 	local ctx, landing = run.ctx, run.landing
 	local lz = landing.position
 
+	--[[ 0. Every screen in the round black first (see the header): waited
+	     for until everybody in the round with a body or a corpse has said so,
+	     or BlackWait, whichever comes first. A screen that never answers is
+	     not waited for longer, and lifts its own black (Cutscene.BlackHold). ]]
+	local blackBy = os.clock() + CUT.BlackWait
+	while not run.cancelled and os.clock() < blackBy do
+		local waiting = false
+		for _, player in Players:GetPlayers() do
+			if not run.black[player] and not inMenu(player) and stateOf(player) ~= STATE.Spectating then
+				waiting = true
+				break
+			end
+		end
+		if not waiting then
+			break
+		end
+		task.wait(SETTLE_STEP)
+	end
+	if run.cancelled then
+		return
+	end
+
 	-- 1. The horde gone, and every pin with it (InfectedService's onDespawn hooks).
 	serviceCall("InfectedService", "despawnAll")
 
@@ -724,7 +753,7 @@ local function begin(run)
 	     its client SPAWN_OWNERSHIP_TIME (0.5 s) after placing it unless it is
 	     anchored by then, and one walked off its spot while a slower body was
 	     waited for would never count as placed, so never be held. ]]
-	local deadline = os.clock() + math.min(CUT.LateSeat, CUT.Watchdog - CUT.ServerGrace - 1)
+	local deadline = os.clock() + math.min(CUT.LateSeat, CUT.Watchdog - CUT.ServerGrace - CUT.BlackWait - 1)
 	while not run.cancelled and os.clock() < deadline do
 		local params = footParams()
 		local settled = true
@@ -840,6 +869,7 @@ function Cutscene.start(ctx: Ctx, landing: Landing): boolean
 		cancelled = false,
 		failed = false,
 		startedAt = 0,
+		black = {},
 		brought = {},
 		late = {},
 		anchored = {},
@@ -861,6 +891,22 @@ end
 function Cutscene.isRunning(ctx: Ctx): boolean
 	local run = escape
 	return run ~= nil and run.ctx == ctx and not run.cancelled
+end
+
+--[[ A screen in the round has gone black for the escape (CampaignBlack,
+     through CampaignService). Counted only while this round's escape is
+     still waiting to clear the board (step 0); anything else changes nothing. ]]
+function Cutscene.noteBlack(ctx: Ctx, player: Player)
+	local run = escape
+	if
+		run
+		and run.ctx == ctx
+		and not run.cancelled
+		and run.startedAt <= 0
+		and typeof(player) == "Instance"
+	then
+		run.black[player] = true
+	end
 end
 
 --[[ True once it is time to end the round: T0 + Duration + ServerGrace. Also
