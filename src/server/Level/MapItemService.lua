@@ -254,6 +254,26 @@ local function indexFromName(name: string, fallback: number): number
 	return tonumber(digits) or fallback
 end
 
+--[[ Whether a model has anything in it to see or to pick up. A Model with no
+     BasePart anywhere inside it is an empty box: it has no size, so the
+     prompt's ray and sweep can never land on it, and every copy taken from it
+     is just as empty. ]]
+local function hasPart(instance: Instance): boolean
+	return instance:FindFirstChildWhichIsA("BasePart", true) ~= nil
+end
+
+-- "Medkits/Medkit 1": where something is inside the map, for a warning a
+-- person has to go and find it from.
+local function pathIn(root: Instance, instance: Instance): string
+	local names = { instance.Name }
+	local node = instance.Parent
+	while node and node ~= root do
+		table.insert(names, 1, node.Name)
+		node = node.Parent
+	end
+	return table.concat(names, "/")
+end
+
 -- ── public API ──────────────────────────────────────────────────────────────
 
 --[[ Stands up every spot of one family. Returns how many it found; zero with no
@@ -288,6 +308,39 @@ local function buildFamily(root: Instance, family: MapConfig.MapItemFamily): num
 		end
 		order += 1
 
+		--[[
+			An EMPTY Model is skipped, and said so once per scan.
+
+			Zombieville's "Medkits/Medkit 1" was a Model with nothing in it, and it
+			took every Director-placed medkit on that map with it. It sorts first,
+			so its copy was the family's template, and getTemplate's first-template
+			rule handed that empty copy to PlaceholderFactory, which can make
+			nothing out of no parts and has no built-in medkit to fall back on: no
+			medkit on any item pad, supply drop or tower cache, one
+			`buildPickup("Health", "Medkit") failed` in the log, nothing on the
+			back of anybody carrying a kit, and a kit dropped on a swap destroyed
+			instead of dropped.
+
+			Not a spot either. It could never be seen or picked up, so it would
+			sit "available" forever and never refill, counted in every total.
+			Left in the map exactly as it was, undressed, for somebody to fix.
+		]]
+		if child:IsA("Model") and not hasPart(child) then
+			-- "the medkit's", "the pain pills'": the thing, not the model's name.
+			local thing = string.lower(family.modelName)
+			local whose = if string.sub(thing, -1) == "s" then thing .. "'" else thing .. "'s"
+			warn(
+				string.format(
+					"[MapItemService] %s in %s has no parts, so it is skipped: delete it, or put the "
+						.. "%s parts in it.",
+					pathIn(root, child),
+					root.Name,
+					whose
+				)
+			)
+			continue
+		end
+
 		-- An item may be a Model or a lone Part; wrap a part so everything below
 		-- only ever deals with a Model.
 		local model: Model
@@ -307,6 +360,32 @@ local function buildFamily(root: Instance, family: MapConfig.MapItemFamily): num
 		     one already carrying pickup attributes and a tag. It is also what
 		     PlaceholderFactory copies for a Director-placed one. ]]
 		local template = model:Clone()
+
+		--[[
+			And the COPY has to have a part, not just the model in the map.
+
+			Clone leaves out every part whose Archivable is off, and returns nil
+			for a model whose own Archivable is off. The first gives a template as
+			empty as the model skipped above, while the model itself looks fine
+			in the map: every refill and ghost cloned from it would be an empty
+			box nobody can pick up, and the family's look too if it is the first.
+			The second used to throw on the line below and end the whole scan,
+			taking every family after this one with it.
+		]]
+		if not template or not hasPart(template) then
+			if template then
+				template:Destroy()
+			end
+			warn(
+				string.format(
+					"[MapItemService] %s in %s cannot be copied, so it is skipped: Archivable is off "
+						.. "on it or on every part in it. Turn Archivable on for the model and its parts.",
+					pathIn(root, model),
+					root.Name
+				)
+			)
+			continue
+		end
 		template.Parent = store
 
 		local spot: Spot = {
@@ -415,11 +494,16 @@ end
 	The FIRST template of that family, not a random one. A family's models are
 	meant to be the same object placed in several rooms, and picking between them
 	per pad would make the pads the odd ones out if they ever are not.
+
+	The first one WITH A PART. buildFamily already refuses an empty model as a
+	spot, so this is the second lock on the same door: an empty template here
+	is a medkit nobody can ever be handed, on the floor, on a pad or on a back.
 ]]
 function MapItemService:getTemplate(itemId: string): Model?
 	for _, spot in spots do
-		if spot.family.itemId == itemId and spot.template and spot.template.Parent then
-			return spot.template
+		local template = spot.template
+		if spot.family.itemId == itemId and template and template.Parent and hasPart(template) then
+			return template
 		end
 	end
 	return nil

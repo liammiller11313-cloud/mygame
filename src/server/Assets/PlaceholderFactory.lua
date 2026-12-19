@@ -3533,10 +3533,18 @@ function PlaceholderFactory:buildThrowableModel(kind: string): Model?
 
 		local anchor = built.PrimaryPart or built:FindFirstChildWhichIsA("BasePart", true)
 		if not anchor then
-			--[[ A model with no parts, which IS a fact about the model and not
-			     about when it was asked for. Cached either way. ]]
+			--[[ A model with no parts, remembered by the same rule as a miss
+			     above: only for a kind no map places. A map kind lands here from
+			     the map (MapItemService never hands out an empty template, so it
+			     should not) or from an empty assets-folder model, asked for only
+			     because THIS map has none of its own; either way the answer is
+			     about the map that is loaded, and caching it would leave the kind
+			     modelless on every map after this one, for the life of the
+			     server, even on a map that places its own. ]]
 			built:Destroy()
-			throwableTemplates[kind] = false :: any
+			if not MapConfig.mapItemFor(kind) then
+				throwableTemplates[kind] = false :: any
+			end
 			return nil
 		end
 		built.PrimaryPart = anchor
@@ -3559,7 +3567,11 @@ function PlaceholderFactory:buildThrowableModel(kind: string): Model?
 
 		source = park("Throwables", kind, built)
 		throwableTemplates[kind] = source
-		if fromMap then
+		--[[ Dropped on a map swap whenever the map COULD answer for this kind,
+		     not only when it did: an assets-folder model used because this map
+		     has none of its own must not outlive the map either, or the next
+		     map's own molotov is never asked for. ]]
+		if fromMap or MapConfig.mapItemFor(kind) then
 			mapSourcedThrowables[kind] = true
 		end
 	end

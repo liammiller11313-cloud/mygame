@@ -211,6 +211,33 @@ DirectorConfig.ItemPlacement = table.freeze({
 	BasePillChance = 0.45,
 	MinItemsPerSection = 2,
 	MaxItemsPerSection = 5,
+
+	--[[
+		How much of the route one restock section covers, in studs of flow.
+
+		A section is what a restock fills: the pads in one top-level model of
+		the map, which on a hand-built map is one area (a building and its yard,
+		a stretch of street). Min/MaxItemsPerSection above are per section.
+
+		TagMap puts every pad it writes into ONE folder, FL_Nodes, eighteen of
+		them along the whole route. As one section that was two to five items
+		for the entire map, shuffled over all eighteen pads, so most of a
+		restock landed nowhere near the team. So a container whose pads stretch
+		further along the route than about one and a half of these, and that
+		holds more pads than MaxItemsPerSection, is cut into stretches of about
+		this length, each its own section: TagMap's pads along Crossroads'
+		812-stud route make about five.
+
+		160 is about the length of one hand-built area, and one and a half of
+		it is the restock window (Spawning.MaxFlowAhead, 240), so a restock
+		reaches the stretch a survivor is in and about one either side of it.
+		A container stays one section, exactly as before, when its pads fit
+		inside 240 studs of route, and also when there are no more of them than
+		MaxItemsPerSection, however the route bends through it: one restock can
+		fill them all. A map with no route (everything at flow 0) is never cut.
+		Make it huge to turn the cutting off.
+	]]
+	ItemSectionSpan = 160,
 })
 
 --[[ Difficulty presets scale damage and population without touching the tuning

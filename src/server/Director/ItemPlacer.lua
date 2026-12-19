@@ -27,8 +27,10 @@
 	so what appears on the pads answers the fight they actually had rather than
 	the one they are about to have.
 
-	The entry point for that is LevelService:restockItems, which finds the section
-	the team is standing in and hands it here. This module used to carry a second
+	The entry point for that is LevelService:restockItems, which finds the
+	sections the team has reached or is about to (a container of pads, or one
+	stretch of a container that runs along the route) and hands each one here,
+	through populateSection. This module used to carry a second
 	one of its own — restockForBreather, scanning the whole Workspace for free
 	pads — that nothing ever called: a complete, documented, plausible-looking
 	path to the same place, which is the worst kind of dead code to leave lying
@@ -372,10 +374,53 @@ function ItemPlacer:spawnPickup(slot: string, itemId: string, position: Vector3)
 	return model
 end
 
---[[ Every FL_ItemSpawn pad inside a section that is not already holding an
-     item. A pad whose model was picked up or destroyed is free again. ]]
-function ItemPlacer:_availablePads(sectionFolder: Instance): { BasePart }
+--[[ Whether a pad can take stock: claimed by nobody and holding nothing. A
+     pad whose model was picked up or destroyed is free again, and forgotten
+     here. ]]
+local function takesStock(pad: BasePart): boolean
+	if reserved[pad] then
+		return false
+	end
+	local existing = occupied[pad]
+	if existing then
+		if existing.Parent then
+			return false
+		end
+		occupied[pad] = nil
+	end
+	return true
+end
+
+--[[
+	Every FL_ItemSpawn pad in a section, held or free, claimed or not.
+
+	A section is either a container (every tagged pad inside it, which is how
+	it has always been) or a list of pads: one stretch of a container that runs
+	along a long part of the route, as LevelService cuts TagMap's FL_Nodes. A
+	listed pad still has to be a tagged pad in the world, so a stale list can
+	never stock a part that has been untagged or destroyed since it was made,
+	and a pad listed twice is counted once.
+]]
+local function padsOf(section: Instance | { BasePart }): { BasePart }
 	local pads = {}
+	if typeof(section) == "table" then
+		local seen: { [Instance]: boolean } = {}
+		for _, pad in section :: { BasePart } do
+			if
+				typeof(pad) == "Instance"
+				and not seen[pad]
+				and pad:IsA("BasePart")
+				and pad:IsDescendantOf(Workspace)
+				and CollectionService:HasTag(pad, ITEM_SPAWN_TAG)
+			then
+				seen[pad] = true
+				table.insert(pads, pad)
+			end
+		end
+		return pads
+	end
+
+	local sectionFolder = section :: Instance
 	for _, tagged in CollectionService:GetTagged(ITEM_SPAWN_TAG) do
 		if not tagged:IsA("BasePart") then
 			continue
@@ -383,17 +428,19 @@ function ItemPlacer:_availablePads(sectionFolder: Instance): { BasePart }
 		if tagged ~= sectionFolder and not tagged:IsDescendantOf(sectionFolder) then
 			continue
 		end
-		if reserved[tagged] then
-			continue
-		end
-		local existing = occupied[tagged]
-		if existing then
-			if existing.Parent then
-				continue
-			end
-			occupied[tagged] = nil
-		end
 		table.insert(pads, tagged)
+	end
+	return pads
+end
+
+--[[ Every FL_ItemSpawn pad in a section that can take stock now: claimed by
+     nobody and not already holding an item. ]]
+function ItemPlacer:_availablePads(section: Instance | { BasePart }): { BasePart }
+	local pads = {}
+	for _, pad in padsOf(section) do
+		if takesStock(pad) then
+			table.insert(pads, pad)
+		end
 	end
 	return pads
 end
@@ -415,6 +462,33 @@ end
 
 function ItemPlacer:releasePad(pad: BasePart)
 	reserved[pad] = nil
+end
+
+--[[
+	Whether a section (a container, or one stretch's list of pads, as
+	populateSection takes) has a pad nobody has claimed for the round. A pad
+	that is holding an item still counts: the section is stocked, and a later
+	restock tops it up once the item is taken.
+
+	LevelService:restockItems leaves a section out when this is false. Wally's
+	pad, and in Campaign the pads under the light towers and at their puzzle
+	spots, are claimed at prep, Wally's and the first tower's within about 160
+	studs of the start of the route, so on a route cut into stretches they can
+	be every pad of the team's own stretch. Offered anyway, that stretch took
+	nothing but still counted as offered, so the fallback that stocks the
+	nearest section when none was offered never ran, and the prep restock put
+	out nothing at all.
+]]
+function ItemPlacer:hasUnreservedPad(section: Instance | { BasePart }): boolean
+	if typeof(section) ~= "Instance" and typeof(section) ~= "table" then
+		return false
+	end
+	for _, pad in padsOf(section) do
+		if not reserved[pad] then
+			return true
+		end
+	end
+	return false
 end
 
 --[[
@@ -476,23 +550,28 @@ function ItemPlacer:_stock(pads: { BasePart }): number
 end
 
 --[[
-	Stocks one section of the level.
+	Stocks one section of the level, and returns how many pickups landed.
 
 	Called by whoever owns level flow when the team commits to a new section, so
 	the roll reflects how the team is doing NOW rather than how they were doing
 	when the map loaded. That timing is the entire point of routing item choice
 	through the Director instead of baking items into the map.
+
+	`section` is a container, whose tagged pads are found here as they always
+	were, or a list of pads: what LevelService:getItemSections hands out for one
+	stretch of a container that runs along a long part of the route. Either way
+	it is one section, and gets one section's Min..MaxItemsPerSection.
 ]]
-function ItemPlacer:populateSection(sectionFolder: Instance)
-	if typeof(sectionFolder) ~= "Instance" then
-		return
+function ItemPlacer:populateSection(section: Instance | { BasePart }): number
+	if typeof(section) ~= "Instance" and typeof(section) ~= "table" then
+		return 0
 	end
 
-	local pads = self:_availablePads(sectionFolder)
+	local pads = self:_availablePads(section)
 	if #pads == 0 then
-		return
+		return 0
 	end
-	self:_stock(pads)
+	return self:_stock(pads)
 end
 
 --[[

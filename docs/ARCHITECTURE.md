@@ -319,7 +319,7 @@ rather than `could not spawn`.
 
 ### `Director/ItemPlacer.lua`
 ```lua
-ItemPlacer:populateSection(sectionFolder: Instance)
+ItemPlacer:populateSection(section: Instance | { BasePart }): number  -- a container, or one stretch's pads
 ItemPlacer:spawnPickup(slot: string, itemId: string, position: Vector3): Model?
 ```
 Chooses what to place from `DirectorConfig.ItemPlacement`, weighted by

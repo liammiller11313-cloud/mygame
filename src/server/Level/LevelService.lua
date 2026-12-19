@@ -86,6 +86,10 @@ local FLOW_CACHE_TIME = 0.1
      front of the level is. ]]
 local POPULATE_LOOKAHEAD = DirectorConfig.Spawning.MaxFlowAhead
 
+--[[ How much of the route one restock section covers, for a container whose
+     pads run along more of it than that. See rebuildSections. ]]
+local SECTION_SPAN = DirectorConfig.ItemPlacement.ItemSectionSpan
+
 --[[ A character's root part sits about this far above the floor on both R6 and
      R15 rigs. Spawning at the floor point itself drops half a survivor through
      it and lets Roblox resolve the overlap, which it does by launching them. ]]
@@ -139,8 +143,19 @@ local survivorSpawnDirty = true
 local panicTriggers: { [BasePart]: boolean } = {} -- part -> already fired
 local panicDirty = true
 
-local sections: { any } = {}
+--[[ One restock section: a container of pads, or one stretch of a container
+     that runs along a long part of the route. `pads` is nil for a whole
+     container, whose pads ItemPlacer finds for itself exactly as it always
+     has, and the stretch's own pads otherwise. ]]
+type Section = {
+	container: Instance,
+	flow: number,
+	pads: { BasePart }?,
+}
+local sections: { Section } = {}
 local sectionsDirty = true
+-- What rebuildSections cut, one line per container, for the rebuild banner.
+local sectionCuts: { string } = {}
 
 -- ── objective ───────────────────────────────────────────────────────────────
 local objectiveText = ""
@@ -357,8 +372,15 @@ end
 
 	ItemPlacer's populateSection wants "the part of the map the team is fighting
 	in", and this derives that from the tags already in the map rather than
-	demanding yet another tag. A map that is one flat folder of pads degrades to a
-	single section, which stocks as a whole and is still perfectly playable.
+	demanding yet another tag. A container is one area on a hand-built map, and
+	stocks as a whole.
+
+	A container whose pads run along a long part of the route, more of them
+	than one restock can fill, is cut into stretches of it: see cutAlongRoute
+	below. That is every map TagMap has tagged, because it puts all eighteen of
+	its pads in FL_Nodes. "Along the route" is flow, so it also takes in one
+	building that two parts of the route pass, such as one between a loop's
+	start and end: its pads by each pass restock with that pass.
 ]]
 local function sectionContainerFor(pad: Instance): Instance?
 	if not pad:IsDescendantOf(Workspace) then
@@ -404,34 +426,147 @@ local function sectionContainerFor(pad: Instance): Instance?
 	return child
 end
 
+--[[
+	One container's pads, cut into stretches of route about SECTION_SPAN studs
+	of flow long, or nil when the container is compact enough to stay one
+	section, which it then does exactly as it always has.
+
+	── WHY ───────────────────────────────────────────────────────────────────
+	A restock stocks Min..MaxItemsPerSection items PER SECTION, in the sections
+	near the team (see restockItems). TagMap writes every pad into one folder,
+	so on a map it has tagged the whole route was one section ("1 item
+	sections" on Crossroads): two to five items a restock for the entire map,
+	shuffled over eighteen pads spread along 800 studs of it, so most of what a
+	breather put out landed far from the team. Cut into stretches, each stretch
+	near the team gets the two to five instead.
+
+	── HOW ───────────────────────────────────────────────────────────────────
+	Equal lengths of flow between the first pad and the last, as many as the
+	span holds SECTION_SPAN to the nearest whole number, so a container must
+	run along one and a half of them (240 studs, at 160) before it is cut at
+	all. A map with no route, where every pad is at flow 0, never is.
+
+	Nor is a container with no more pads than MaxItemsPerSection, however far
+	along the route they run: one restock can fill every one of them, so it is
+	an area, not a route's worth of pads in one folder. Most hand-built areas
+	are far shorter than 240 studs anyway, but not one the route bends through
+	or runs the length of: the built-in test map's RailYard holds four pads
+	along 246 studs of its route, and stays one section.
+
+	A stretch with no pad in it is no section; each one's flow is the mean of
+	its own pads', the same figure a whole container is given.
+
+	Also returns the span the pads cover and the length of one stretch, for the
+	line the rebuild prints about it.
+]]
+local function cutAlongRoute(
+	pads: { BasePart },
+	flows: { number }
+): ({ { pads: { BasePart }, flow: number } }?, number, number)
+	if #pads <= DirectorConfig.ItemPlacement.MaxItemsPerSection then
+		return nil, 0, 0
+	end
+
+	local low, high = math.huge, -math.huge
+	for _, flow in flows do
+		low = math.min(low, flow)
+		high = math.max(high, flow)
+	end
+	local span = high - low
+	if not (SECTION_SPAN > 0) or not (span > 0) then
+		return nil, 0, 0
+	end
+	local count = math.floor(span / SECTION_SPAN + 0.5)
+	if count <= 1 then
+		return nil, span, span
+	end
+
+	local width = span / count
+	local stretches: { [number]: { pads: { BasePart }, total: number } } = {}
+	for index, pad in pads do
+		local slot = math.min(math.floor((flows[index] - low) / width) + 1, count)
+		local stretch = stretches[slot]
+		if not stretch then
+			stretch = { pads = {}, total = 0 }
+			stretches[slot] = stretch
+		end
+		table.insert(stretch.pads, pad)
+		stretch.total += flows[index]
+	end
+
+	local out = {}
+	for slot = 1, count do
+		local stretch = stretches[slot]
+		if stretch then
+			table.insert(out, { pads = stretch.pads, flow = stretch.total / #stretch.pads })
+		end
+	end
+	return out, span, width
+end
+
 local function rebuildSections()
 	sectionsDirty = false
 	table.clear(sections)
+	table.clear(sectionCuts)
 
-	local byContainer: { [Instance]: { total: number, count: number } } = {}
+	local byContainer: { [Instance]: { BasePart } } = {}
 	for _, pad in taggedParts(TAG_ITEM) do
 		local container = sectionContainerFor(pad)
 		if not container then
 			continue
 		end
-		local entry = byContainer[container]
-		if not entry then
-			entry = { total = 0, count = 0 }
-			byContainer[container] = entry
+		local pads = byContainer[container]
+		if not pads then
+			pads = {}
+			byContainer[container] = pads
 		end
-		entry.total += LevelService:getFlowDistance(pad.Position)
-		entry.count += 1
+		table.insert(pads, pad)
 	end
 
-	for container, entry in byContainer do
-		table.insert(sections, {
-			container = container,
-			flow = entry.total / math.max(entry.count, 1),
-		})
+	for container, pads in byContainer do
+		local flows: { number } = {}
+		local total = 0
+		for index, pad in pads do
+			local flow = LevelService:getFlowDistance(pad.Position)
+			flows[index] = flow
+			total += flow
+		end
+
+		local stretches, span, width = cutAlongRoute(pads, flows)
+		if not stretches then
+			table.insert(sections, {
+				container = container,
+				flow = total / math.max(#pads, 1),
+			})
+			continue
+		end
+
+		for _, stretch in stretches do
+			table.insert(sections, {
+				container = container,
+				flow = stretch.flow,
+				pads = stretch.pads,
+			})
+		end
+		table.insert(
+			sectionCuts,
+			string.format(
+				"%q holds %d item pads along %.0f studs of the route, so it restocks as %d sections "
+					.. "of about %.0f studs (DirectorConfig.ItemPlacement.ItemSectionSpan is %.0f)",
+				container.Name,
+				#pads,
+				span,
+				#stretches,
+				width,
+				SECTION_SPAN
+			)
+		)
 	end
 	table.sort(sections, function(a, b)
 		return a.flow < b.flow
 	end)
+	-- The containers came out of a hash; the log should not shuffle between loads.
+	table.sort(sectionCuts)
 
 	if #sections == 0 then
 		--[[
@@ -639,18 +774,23 @@ end
 --  Items
 -- ════════════════════════════════════════════════════════════════════════════
 
---[[ The pickup sections of the map, ordered by flow. ]]
-function LevelService:getItemSections(): { Instance }
+--[[ The restock sections of the map, ordered by flow. Each entry is what
+     ItemPlacer:populateSection takes: the container itself for a whole one,
+     or a copy of the list of its pads for one stretch of a container that
+     runs along a long part of the route (see rebuildSections). Nothing calls
+     this today; it is the read-only view of what restockItems walks. ]]
+function LevelService:getItemSections(): { Instance | { BasePart } }
 	if sectionsDirty then
 		rebuildSections()
 	end
-	local containers = {}
+	local out: { Instance | { BasePart } } = {}
 	for _, section in sections do
 		if section.container.Parent then
-			table.insert(containers, section.container)
+			local pads = section.pads
+			table.insert(out, if pads then table.clone(pads) else section.container)
 		end
 	end
-	return containers
+	return out
 end
 
 --[[
@@ -682,6 +822,24 @@ function LevelService:resetTriggers(): number
 	return rearmed
 end
 
+--[[ Where every survivor still in the fight is along the route: the same
+     characters getSurvivorFlow takes the furthest of, downed included. Empty
+     when there is nobody. ]]
+local function survivorFlows(): { number }
+	local flows: { number } = {}
+	local survivors = Registry.find("SurvivorService")
+	if not survivors then
+		return flows
+	end
+	for _, character in survivors:getSurvivorCharacters() do
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			table.insert(flows, LevelService:getFlowDistance(root.Position))
+		end
+	end
+	return flows
+end
+
 --[[
 	Stocks the part of the map the team is fighting in, through ItemPlacer.
 
@@ -695,6 +853,25 @@ end
 	that are still holding something, so a breather tops up exactly what the team
 	picked up during the wave.
 
+	Which sections count as the part the team is fighting in depends on the kind:
+
+	  A whole container, one area of a hand-built map, is stocked when it is
+	  behind the furthest-ahead survivor or up to POPULATE_LOOKAHEAD ahead of
+	  them, as it always has been.
+
+	  A stretch of a long container (see rebuildSections) is stocked when SOME
+	  survivor is within POPULATE_LOOKAHEAD of it, ahead or behind, and gets its
+	  own two to five. Not "everything behind the furthest one", because a route
+	  can double back on itself: Crossroads' starts by the Tower and ends by
+	  Black Rock about 160 studs away, so one survivor who walked over to Black
+	  Rock read as some 800 studs along, every stretch was behind them, and
+	  every restock filled the whole route.
+
+	A section whose every pad is claimed for the round (ItemPlacer's
+	hasUnreservedPad) is left out altogether, neither offered nor taken as the
+	nearest, so the fallback below still stocks a section that can take
+	something.
+
 	Returns the number of sections offered to ItemPlacer.
 ]]
 function LevelService:restockItems(): number
@@ -707,31 +884,56 @@ function LevelService:restockItems(): number
 	end
 
 	local teamFlow = self:getSurvivorFlow()
+	-- With nobody to measure from, a stretch is measured from teamFlow, which
+	-- is 0 then, the same as a whole container.
+	local flows = survivorFlows()
+	if #flows == 0 then
+		flows = { teamFlow }
+	end
+	local checksClaims = typeof(placer.hasUnreservedPad) == "function"
 	local stocked = 0
-	local nearest, nearestGap = nil, math.huge
+	local nearest: Section? = nil
+	local nearestGap = math.huge
 
 	for _, section in sections do
 		if not section.container.Parent then
 			continue
 		end
-		local gap = math.abs(section.flow - teamFlow)
+		local offer = section.pads or section.container
+		if checksClaims and not placer:hasUnreservedPad(offer) then
+			continue
+		end
+
+		local gap: number
+		local wanted: boolean
+		if section.pads then
+			-- A stretch: how far it is from the survivor nearest it, either way.
+			gap = math.huge
+			for _, at in flows do
+				gap = math.min(gap, math.abs(section.flow - at))
+			end
+			wanted = gap <= POPULATE_LOOKAHEAD
+		else
+			-- Behind the team is still worth stocking: in a hold-out round the
+			-- team doubles back constantly, and a map with no flow nodes reports
+			-- every section at 0 anyway.
+			gap = math.abs(section.flow - teamFlow)
+			wanted = section.flow - teamFlow <= POPULATE_LOOKAHEAD
+		end
 		if gap < nearestGap then
 			nearestGap = gap
-			nearest = section.container
+			nearest = section
 		end
-		-- Behind the team is still worth stocking: in a hold-out round the team
-		-- doubles back constantly, and a map with no flow nodes reports every
-		-- section at 0 anyway.
-		if section.flow - teamFlow <= POPULATE_LOOKAHEAD then
-			placer:populateSection(section.container)
+		if wanted then
+			placer:populateSection(offer)
 			stocked += 1
 		end
 	end
 
-	-- Every section is further ahead than the lookahead window: stock the closest
-	-- one rather than nothing, because an empty map is not a difficulty setting.
+	-- No section is near enough to stock: stock the closest one rather than
+	-- nothing, because an empty map is not a difficulty setting.
 	if stocked == 0 and nearest then
-		placer:populateSection(nearest)
+		placer:populateSection(nearest.pads or nearest.container)
 		stocked = 1
 	end
 
@@ -1433,6 +1635,15 @@ function LevelService:init()
 	end
 end
 
+--[[ One line per container rebuildSections cut along the route, under the
+     banner, so a map that reports more item sections than it has areas says
+     why. ]]
+local function printSectionCuts()
+	for _, line in sectionCuts do
+		print("[LevelService] " .. line)
+	end
+end
+
 --[[
 	Re-reads the whole level from tags.
 
@@ -1474,6 +1685,7 @@ function LevelService:rebuild()
 			survivorSpawnSummary()
 		)
 	)
+	printSectionCuts()
 end
 
 function LevelService:start()
@@ -1500,6 +1712,7 @@ function LevelService:start()
 			survivorSpawnSummary()
 		)
 	)
+	printSectionCuts()
 
 	-- Before the bootstrap's own PlayerAdded handler, which is connected after
 	-- every start() has run — so the CFrame is in place by the time

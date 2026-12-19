@@ -72,6 +72,59 @@ not know that one of those alleys is visible from the whole street.
 authored decisions — where the Witch should be, which doorway starts a panic
 event — so tag those two by hand when you want them.
 
+### Restock sections
+
+The `FL_ItemSpawn` pads are what the Director restocks: once at prep, after a
+wave when that wave's item roll comes up, when somebody buys an Airdrop, and
+when a map's puzzle is solved (Clinton's vault, Zombieville's grid, the
+Backrooms fuses, the Crossroads beacons). A restock puts 2–5 items (nearer 5
+for a hurt team) on the empty pads of each **section** near the team. If no
+section is near enough, the nearest one gets them.
+
+A section is one top-level model or folder of the map that has pads in it, so
+on a hand-built map one area (a shop, a yard, a stretch of street) is one
+section. **A container whose pads run along more than about 240 studs of the
+route, and that holds more than five of them, is cut into stretches of about
+160 studs**, each its own section (`DirectorConfig.ItemPlacement.ItemSectionSpan`).
+Five or fewer stay one section however the route bends through them, because
+one restock can fill them all (`MaxItemsPerSection`). TagMap's `FL_Nodes`
+folder is cut on any map with a route longer than that: on an 812-stud route
+its 18 pads restock as about five sections, and the Output says so under the
+line that counts them when the map loads, with that map's own numbers:
+
+```
+[LevelService] "FL_Nodes" holds 18 item pads along 767 studs of the route, so it restocks as 5 sections of about 153 studs (DirectorConfig.ItemPlacement.ItemSectionSpan is 160)
+```
+
+What counts as near the team depends on the kind of section:
+
+- **A whole container** is stocked when the survivor furthest along the route
+  has reached it, or is within 240 studs of reaching it. Everything behind that
+  survivor counts, so a team spread along the whole of a hand-built map sees
+  most of it restocked at once.
+- **A stretch** is stocked when any survivor is within 240 studs of it along
+  the route, ahead or behind: about the stretch each survivor is in and one
+  either side. Not everything behind the furthest survivor, because a route
+  can double back on itself. Crossroads' starts by the Tower and ends by Black
+  Rock, about 160 studs apart, so one survivor who walks over to Black Rock is
+  near the end of the route: they get the last stretch, the team at spawn gets
+  the first ones, and the stretches in between wait until somebody is near
+  them.
+
+A section whose pads are all claimed for the round is left out. Wally's pad,
+and in Campaign the pads under each light tower and at its puzzle spot, are
+claimed at prep, and Wally and the first tower both stand within about 160
+studs of the start, so they can take every pad of the team's own stretch. When
+that leaves nothing near the team, the nearest section that can take
+something gets the items instead.
+
+Before alpha59 the whole folder was one section, so a restock put 2–5 items on
+pads anywhere along the route, mostly far from the team. Now the stretches near
+the survivors get 2–5 each.
+
+A map with no route (no `FL_FlowNode` parts) is never cut: every container is
+one section and every restock reaches all of them.
+
 ---
 
 ## A map with its own music
@@ -209,6 +262,21 @@ in sync.
 > built-in model so the Director's item flow keeps working; a **medkit does
 > not** — no map kit means no kit, because your model is the only medkit the
 > game has.
+
+> **A model with no parts in it is skipped**, with one warning per scan naming
+> it: `Medkits/Medkit 1 in Zombieville has no parts, so it is skipped: delete
+> it, or put the medkit's parts in it.` It is not a spawn point and its copy is
+> never used as the item's look; the first model that does have parts is. Until
+> alpha59 an empty first model became the family's look, and since the game
+> cannot build a medkit out of nothing, no medkit appeared on any item pad,
+> supply drop or tower cache on that map.
+>
+> If the model does have parts in Studio, check their **Archivable** box: the
+> game plays a copy of the map, and a copy leaves out every part with
+> Archivable off, so a model whose parts all have it off arrives empty and
+> gets the warning above. A model whose own Archivable is off is left out of
+> the copy altogether: it is simply missing in the game, with no warning, and
+> the `[MapItemService] N spawn point(s)` line counts one fewer.
 
 The whole contract lives in `MapConfig.MapItems`, one entry per family, if you
 want a fourth.
