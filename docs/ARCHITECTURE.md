@@ -581,6 +581,7 @@ browser and `TeleportService` to move players.
 MatchmakingService:requestMode(player: Player, mode: string)
 MatchmakingService:getLobbyState(): { mode: string, countdown: number, players: number }
 MatchmakingService:advertise()
+MatchmakingService:onClientBooted(player: Player)  -- the bootstrap's RequestInitialState
 ```
 - If this server is idle, or already running the requested mode and is inside
   `JoinInProgressUntilWave`, the player joins here. In Campaign the door is the
@@ -589,6 +590,10 @@ MatchmakingService:advertise()
   then drops in beside a lit tower (at the map's spawn when none is lit).
   `requestMode` refuses `"Campaign"` while
   `CampaignConfig.Enabled` is false.
+- A player another server's matchmaker sent here (TeleportData.lobbyMode) seeds
+  their vote at PlayerAdded. While that mode's round here still takes them, they
+  are admitted once their client has booted (`onClientBooted`, called by
+  RequestInitialState next to markClientReady), never at PlayerAdded.
 - Otherwise query the MemoryStore sorted map for a server running that mode with
   room, and `TeleportToPlaceInstance`.
 - If none exists, this server claims the mode and starts a lobby countdown.
@@ -623,18 +628,36 @@ CampaignService:hasEscaped(player: Player): boolean
   round (nil, `{}`, `false`, `""`, `(1, 1)`, or the elapsed time unchanged), so
   callers need no mode check of their own.
 - The work is in plain modules under `Round/Campaign/`, not services: `Sites`
-  (where the towers stand), `Towers` (one tower's rule and look), `Finale` (the
-  radio mast), `Landing` (where the helicopter sets down), `Cutscene` (the server
-  side of the escape), `Ladder` (the wave schedule), `ModelKit` (names, ground,
-  supplied models, and the journal that puts every borrowed map property back)
-  and `Types`. Towers are built outside the map, in `Workspace.FL_Campaign`.
+  (where the towers stand), `Towers` (one tower's rule and look), `TowerPuzzles`
+  (the job each tower asks for before it lights: a tower that has one unlocks
+  Sealed, is stepped there instead of by `Towers.step`, and goes Dark once
+  solved; the presses, the fuse's carry and drops, the reset), `TowerPuzzleSpots`
+  (at prep, where each tower's fuse, note or tag goes and where its junction box
+  mounts; the pure half is ported and pinned in `scripts/campaign_puzzles.py`),
+  `TowerPuzzleProps` (the junction box, the fuse and its case, the note, the tag
+  and the amber circle, built at the unlock), `Finale` (the radio mast),
+  `Landing` (where the helicopter sets down), `Cutscene` (the server side of the
+  escape), `Ladder` (the wave schedule), `ModelKit` (names, ground, supplied
+  models, and the journal that puts every borrowed map property back) and
+  `Types`. The code and the switch order are rolled server-side by
+  `Level/Puzzles/TowerCode` and `TowerOrder`, from the same values the note and
+  the tag print. Towers and their puzzles' props are built outside the map, in
+  `Workspace.FL_Campaign`.
 - State reaches clients as attributes (`Attributes.Game.Campaign*`,
-  `Attributes.LightTower` on each tower model, `Attributes.Player.CampaignSeat`);
-  moments as `Remotes.Event.CampaignBeat`, and each screen in the round says it
-  has gone black for the escape with `Remotes.Event.CampaignBlack`. Its tags (`FL_CampaignProp`,
-  `FL_CampaignPower`, `FL_CampaignRedLight`, `FL_CampaignBeacon` (the one radio mast
-  every screen climbs), and the towers' `FL_LightTower`, `FL_TowerLamp` and
-  `FL_TowerStrobe`) are only ever set in Campaign.
+  `Attributes.LightTower` on each tower model, its puzzle's `FL_TowerPuzzle`,
+  `FL_TowerPuzzleStep` and `FL_TowerPuzzleShown` among them,
+  `Attributes.Player.CampaignSeat` and `Attributes.Player.CarryingFuse`); moments
+  as `Remotes.Event.CampaignBeat` (TowerReady when a puzzle is solved, and
+  FuseDropped, sent by `TowerPuzzles` through the `beat` CampaignService hands it,
+  so CampaignService stays the one sender), and each screen in the round says it
+  has gone black for the escape with `Remotes.Event.CampaignBlack`. A press on a
+  puzzle's prop goes up as `Remotes.Event.TowerPuzzleAct` and is answered, to the
+  asker alone, by `TowerPuzzleResult`; neither ever carries the code, the order
+  or a panel's solution. Its tags (`FL_CampaignProp`, `FL_CampaignPower`,
+  `FL_CampaignRedLight`, `FL_CampaignBeacon` (the one radio mast every screen
+  climbs), the towers' `FL_LightTower`, `FL_TowerLamp` and `FL_TowerStrobe`, and
+  the puzzles' `FL_TowerFuse`, `FL_TowerNote` and `FL_TowerPanel`, on a prop only
+  while it can be pressed) are only ever set in Campaign.
 - Numbers in `Shared/Config/CampaignConfig.lua` (`Enabled` hides the whole mode);
   the map author's contracts and the Studio checklist are in `docs/CAMPAIGN.md`.
 
@@ -849,7 +872,8 @@ is not warned about — it means a grey cylinder, not a throw that does not happ
 | `UI/MenuNameplate.lua` | `"MenuNameplate"` | the menu's top-right plate: chip, name, XP bar, career line, wallet |
 | `UI/ServiceRecord.lua`, `UI/Covering.lua` | *(none — helpers)* | CAREER's SERVICE RECORD view; the list of screens that draw over the round |
 | `Effects/DebrisController.lua` | `"DebrisController"` | the flying pieces of broken glass, wood, stone and metal; bullet chips off hard walls |
-| `UI/CampaignController.lua` | `"CampaignController"` | the Campaign card (the light towers, the radio mast, the CHOPPER countdown, the ring readout and the stamps) and Campaign's world effects on this screen: the red lights' pulse, the tower strobes, the kindling flicker, phone light culling and the power line |
+| `UI/CampaignController.lua` | `"CampaignController"` | the Campaign card (the numbered route of light towers and the radio mast, the finale's segments, the step line, the ring readout and the stamps) and Campaign's world effects on this screen: the red lights' pulse, the tower strobes, the kindling flicker, phone light culling and the power line |
+| `UI/TowerPuzzleController.lua` | `"TowerPuzzleController"` | a press on a light tower's puzzle prop (fuse, note, junction box) sent as TowerPuzzleAct, and TowerPuzzleResult routed to VaultController's keypad or GeneratorController's board on their tower route; draws nothing |
 | `Effects/CutsceneController.lua` | `"CutsceneController"` | Campaign's escape, flown on every client from `FL_CampaignCutsceneAt`, and its Studio preview (`CampaignConfig.Debug`: `PreviewReplayKey`, F8, and the round-start `PreviewCutscene`, off); takes the camera and gives it back by five independent exits |
 | `Effects/CutsceneTimeline.lua` | *(none — a helper)* | the escape's flight, camera and boarding: pure arithmetic on a landing-zone frame and a time |
 

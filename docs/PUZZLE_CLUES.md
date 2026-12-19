@@ -134,7 +134,7 @@ Clinton
     ├── ID Card            clue 3
     ├── Note               clue 4
     ├── Flamethrower       loot — lying on the floor
-    └── Dollar Stockpile   loot — interact once, pays the team
+    └── Dollar Stockpile   loot — interact once, pays the team (or Dollar Stackpile)
 ```
 
 Same rule as the clues: put them in the `Puzzle` folder, or leave them where
@@ -220,10 +220,11 @@ molotov uses, and it needs nothing new.
 
 ### Dollar Stockpile
 
-Interact once. **Everyone on the team gets 350 Dollars each** — not split, so
-the team is not poorer for having four people in it. Then it is spent: the tag
-comes off before a single dollar is paid, so two players reaching it on the same
-frame cannot claim it twice.
+Either spelling works: `Dollar Stockpile`, or `Dollar Stackpile` with an "a" as
+the other maps spell it. Interact once. **Everyone on the team gets 350 Dollars
+each** — not split, so the team is not poorer for having four people in it. Then
+it is spent: the tag comes off before a single dollar is paid, so two players
+reaching it on the same frame cannot claim it twice.
 
 ---
 

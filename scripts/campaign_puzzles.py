@@ -40,10 +40,15 @@ name the puzzles place or ask an author for folds to Crossroads' Beacon 1..4),
 pacing (a slow team's last tower lit before overtime, with the worst puzzle
 budgets) and brute force (guessing is never quicker than reading).
 
-THE LEAD'S HOOK: lead_checks() below is empty on purpose. After the lanes
-merge, the lead adds the guards over Lane 1's and Lane 3's files and the pins
-of Towers.seal, Towers.solve, Towers.unlock and TowerPuzzles.needs there
-(plan AFTER 2); main() already calls it.
+Last, the wiring the lanes merged (lead_checks, THE LEAD'S HOOK below):
+Towers.unlock, Towers.seal, Towers.solve and TowerPuzzles.needs ported and
+pinned like the rest, and the unlock CampaignService makes of them run over
+every switch; and guards over the merged files: a Sealed tower stepped by
+its puzzle and never by Towers.step, never counting workers, abandoned and
+solved when its arm fails, its solve said and torn down with the round; the
+act handler behind live(); onAct's packet floor ahead of any answer, and no
+answer in any payload; the client's tower prompts, its two panels' routes,
+its controller list and the remote pair.
 
 Needs only Python 3, runs isolated (python3 -I), and borrows campaign_ladder.py's
 Luau reader, putting scripts/ on sys.path itself.
@@ -1921,43 +1926,404 @@ PIN_SOURCES = (
 #  THE LEAD'S HOOK (plan AFTER 2): post-merge guards and Lane 1's pins
 # ════════════════════════════════════════════════════════════════════════════
 #
-# Empty in Lane 2's tree, on purpose: the files it guards are other lanes'.
-# After the merge the lead fills these three and nothing else needs to change:
+# Filled after the lanes merged. Lane 2's checks above hold the spot search and
+# the two templates; these hold the wiring in Lane 1's and Lane 3's files that
+# nothing above can run:
 #
-#   LEAD_PIN_SOURCES  (path, header, ported_as) rows, PIN_SOURCES' shape: Towers.seal,
-#                     Towers.solve, Towers.unlock (unchanged) and TowerPuzzles.needs.
+#   LEAD_PIN_SOURCES  (path, header, ported_as) rows, PIN_SOURCES' shape: Towers.unlock
+#                     (unchanged), Towers.seal, Towers.solve and TowerPuzzles.needs.
 #                     --pins prints them after Lane 2's.
-#   LEAD_PORTED       their text, LUAU_PORTED's shape (paste from --pins); add each
-#                     port beside the others and run it in lead_checks().
-#   LEAD_GUARDS       (path, regex over luau.tight() text, message) rows: stepTowers
-#                     sends a Sealed tower to TowerPuzzles.step and never to
-#                     Towers.step; gatherWorkers skips Sealed; unlockTower calls
-#                     TowerPuzzles.abandon and Towers.solve when arm fails or throws;
-#                     onPuzzleSolved says SayUnlock and calls refreshObjective;
-#                     teardown calls TowerPuzzles.reset after its opener; the
-#                     TowerPuzzleAct handler is behind live(); in TowerPuzzles.onAct
-#                     the PacketFloor return comes before the first FireClient,
-#                     Notice or reply; no TowerPuzzleResult or Notice payload has an
-#                     answer, order, deal or solution key; PromptController's tower
-#                     branches; VaultController's and GeneratorController's routes;
-#                     BUILDERS has 'TowerSwitches' and GeneratorConfig.Kind does not;
-#                     init.client.lua lists UI/TowerPuzzleController; Remotes
-#                     declares the pair. A row may also be (path, regex, message,
-#                     False) for a pattern that must NOT match.
-LEAD_PIN_SOURCES = ()
-LEAD_PORTED = ()
-LEAD_GUARDS = ()
+#   LEAD_PORTED       their text, LUAU_PORTED's shape (pasted from --pins). Each is
+#                     ported below and run in lead_checks(): the three moves between
+#                     tower states and the unlock CampaignService makes of them.
+#   LEAD_GUARDS       (path, scope, regex over luau.tight() text, message[, present])
+#                     rows. `scope` is the header of the top-level function the
+#                     regex is run on (body_of), or None for the whole file;
+#                     `present` False is a pattern that must NOT match.
+
+SERVICE_PATH = ("src", "server", "Round", "CampaignService.lua")
+TOWERS_PATH = ("src", "server", "Round", "Campaign", "Towers.lua")
+PUZZLES_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzles.lua")
+PROMPT_PATH = ("src", "client", "UI", "PromptController.lua")
+VAULT_UI_PATH = ("src", "client", "UI", "VaultController.lua")
+GENERATOR_UI_PATH = ("src", "client", "UI", "GeneratorController.lua")
+CLIENT_INIT_PATH = ("src", "client", "init.client.lua")
+REMOTES_PATH = ("src", "shared", "Net", "Remotes.lua")
+
+TOWER_STATES = ("Locked", "Sealed", "Dark", "Kindling", "Lit", "Blown")  # Types.TowerState
+
+
+def tower_unlock(tower):  # Towers.unlock
+    if tower["state"] == "Locked":
+        tower["state"] = "Dark"
+        tower["progress"] = 0
+        tower["kindled"] = False
+
+
+def tower_seal(tower):  # Towers.seal
+    if tower["state"] == "Locked":
+        tower["state"] = "Sealed"
+        tower["progress"] = 0
+        tower["kindled"] = False
+
+
+def tower_solve(tower):  # Towers.solve
+    if tower["state"] == "Sealed":
+        tower["state"] = "Dark"
+        tower["progress"] = 0
+        tower["kindled"] = False
+
+
+def puzzle_needs(tower, enabled, skip):  # TowerPuzzles.needs (enabled: PUZZLES.Enabled, skip: DEBUG.SkipPuzzles)
+    puzzle = tower.get("puzzle")
+    return bool(enabled and not skip and puzzle is not None and not puzzle["solved"])
+
+
+def unlock_tower(tower, enabled, skip, armed):
+    """CampaignService's unlockTower, the states only (LEAD_GUARDS hold its text): a tower that
+    needs its puzzle is sealed and armed; an arm that fails or throws is abandoned (its puzzle
+    solved) and the tower solved; anything else is unlocked."""
+    if puzzle_needs(tower, enabled, skip):
+        tower_seal(tower)
+        if not armed:
+            tower["puzzle"]["solved"] = True  # TowerPuzzles.abandon
+            tower_solve(tower)
+    else:
+        tower_unlock(tower)
+
+
+LEAD_PIN_SOURCES = (
+    (TOWERS_PATH, "function Towers.unlock(", "tower_unlock"),
+    (TOWERS_PATH, "function Towers.seal(", "tower_seal"),
+    (TOWERS_PATH, "function Towers.solve(", "tower_solve"),
+    (PUZZLES_PATH, "function TowerPuzzles.needs(", "puzzle_needs"),
+)
+LEAD_PORTED = (
+    (
+        ('src', 'server', 'Round', 'Campaign', 'Towers.lua'),
+        'function Towers.unlock(',
+        'tower_unlock',
+        'function Towers.unlock(tower: Tower) if tower.state == "Locked" then tower.state = "Dark" tower.'
+        'progress = 0 tower.kindled = false end end'
+    ),
+    (
+        ('src', 'server', 'Round', 'Campaign', 'Towers.lua'),
+        'function Towers.seal(',
+        'tower_seal',
+        'function Towers.seal(tower: Tower) if tower.state == "Locked" then tower.state = "Sealed" tower.'
+        'progress = 0 tower.kindled = false end end'
+    ),
+    (
+        ('src', 'server', 'Round', 'Campaign', 'Towers.lua'),
+        'function Towers.solve(',
+        'tower_solve',
+        'function Towers.solve(tower: Tower) if tower.state == "Sealed" then tower.state = "Dark" tower.p'
+        'rogress = 0 tower.kindled = false end end'
+    ),
+    (
+        ('src', 'server', 'Round', 'Campaign', 'TowerPuzzles.lua'),
+        'function TowerPuzzles.needs(',
+        'puzzle_needs',
+        'function TowerPuzzles.needs(tower: Tower): boolean local puzzle = tower.puzzle return PUZZLES.En'
+        'abled and not DEBUG.SkipPuzzles and puzzle ~= nil and not puzzle.solved end'
+    ),
+)
+
+# What the merged wiring must keep doing, each in the function that does it.
+REPLY_LEAK = r"\b(?:answer|order|deal|solution|spoken|values|code)\s*="
+LEAD_GUARDS = (
+    # CampaignService (Lane 1)
+    (
+        SERVICE_PATH,
+        "local function stepTowers(",
+        r'local state = tower\.state if state == "Sealed" then (?:(?!elseif state ~= "Locked" then).)*'
+        r'(?:pcall\(TowerPuzzles\.step,|TowerPuzzles\.step\()(?:(?!elseif state ~= "Locked" then).)*'
+        r'elseif state ~= "Locked" then',
+        "stepTowers no longer sends a Sealed tower to TowerPuzzles.step in a branch of its own, ahead of its "
+        '`elseif state ~= "Locked"` branch: a Sealed ring would charge before its puzzle is solved',
+    ),
+    (
+        SERVICE_PATH,
+        "local function stepTowers(",
+        r'if state == "Sealed" then (?:(?!elseif state ~= "Locked" then).)*(?:pcall\(Towers\.step,|\bTowers\.step\()',
+        "stepTowers calls Towers.step for a Sealed tower: its ring takes no workers and fills no bar until "
+        "the puzzle is solved (Towers.step and its port in campaign_towers.py know nothing of Sealed)",
+        False,
+    ),
+    (
+        SERVICE_PATH,
+        "local function gatherWorkers(",
+        r'if tower\.state ~= "Locked" and tower\.state ~= "Sealed" and inRing\(tower, root\.Position\) then',
+        "gatherWorkers no longer skips a Sealed tower: a sealed ring would count workers",
+    ),
+    (
+        SERVICE_PATH,
+        "local function unlockTower(",
+        r"if TowerPuzzles\.needs\(tower\) then Towers\.seal\(tower\) local ok, armed, why = "
+        r"pcall\(TowerPuzzles\.arm, context, tower\) if not ok or armed ~= true then "
+        r"pcall\(TowerPuzzles\.abandon, context, tower\) Towers\.solve\(tower\)",
+        "unlockTower no longer seals a tower that needs its puzzle, arms it, and on an arm that fails or "
+        "throws abandons the puzzle and solves the tower: a tower could stay sealed for good",
+    ),
+    (
+        SERVICE_PATH,
+        "local function onPuzzleSolved(",
+        r'Towers\.solve\(tower\) .*\bbeat\("TowerReady", .*\bsay\(string\.format\(COPY\.SayUnlock, tower\.index\)\)'
+        r".*\brefreshObjective\(\) end$",
+        "onPuzzleSolved no longer solves the tower, stamps TowerReady, says SayUnlock and refreshes the "
+        "objective, in that order",
+    ),
+    (
+        SERVICE_PATH,
+        "local function teardown(",
+        r"^local function teardown\(\) local ctx = context if not ctx or not ctx\.active then return end "
+        r"local \w+, \w+ = pcall\(TowerPuzzles\.reset, ctx\)",
+        "teardown no longer calls TowerPuzzles.reset straight after its opener, before the towers and the "
+        "journal go: props, tags, reserved pads or FL_CarryingFuse would outlive the round",
+    ),
+    (
+        SERVICE_PATH,
+        "function CampaignService:start(",
+        r"TowerPuzzleAct\.OnServerEvent:Connect\(function\([^)]*\) if live\(\) then "
+        r"pcall\(TowerPuzzles\.onAct, context, ",
+        "the TowerPuzzleAct handler no longer calls TowerPuzzles.onAct only behind live()",
+    ),
+    (
+        SERVICE_PATH,
+        None,
+        r"(?:pcall\(TowerPuzzles\.onAct,|TowerPuzzles\.onAct\().*(?:pcall\(TowerPuzzles\.onAct,|TowerPuzzles\.onAct\()",
+        "TowerPuzzles.onAct is called somewhere besides the TowerPuzzleAct handler behind live()",
+        False,
+    ),
+    # TowerPuzzles (Lane 1)
+    (
+        PUZZLES_PATH,
+        "function TowerPuzzles.onAct(",
+        r"^function TowerPuzzles\.onAct\((?:(?!sendResult\(|notice\(|callout\(|FireClient\().)*"
+        r"PUZZLES\.PacketFloor then return end throttle\[player\] = now",
+        "TowerPuzzles.onAct answers (sendResult, notice, a callout) before its PacketFloor return: a crafted "
+        "client would get a reply for every packet it floods",
+    ),
+    (
+        PUZZLES_PATH,
+        "local function sendResult(",
+        r"Remotes\.Event\.TowerPuzzleResult:FireClient\(player, \{",
+        "sendResult no longer sends the TowerPuzzleResult payload",
+    ),
+    (
+        PUZZLES_PATH,
+        "local function sendResult(",
+        r"FireClient\(player, \{(?:(?!\}\)).)*" + REPLY_LEAK,
+        "the TowerPuzzleResult payload (sendResult) has an answer, order, deal, solution, spoken, values or "
+        "code key: the answer would reach every client that asks",
+        False,
+    ),
+    (
+        PUZZLES_PATH,
+        "local function notice(",
+        r"Remotes\.Event\.Notice:FireClient\(player, \{text = text, tone = \"Warn\"\}\)",
+        "notice's Notice payload is no longer just {text, tone}",
+    ),
+    (
+        PUZZLES_PATH,
+        None,
+        r"TowerPuzzleResult:FireClient.*TowerPuzzleResult:FireClient|Notice:FireClient.*Notice:FireClient"
+        r"|FireAllClients",
+        "TowerPuzzles sends a TowerPuzzleResult or a Notice outside sendResult and notice (or fires every "
+        "client): only those two payloads are held to carry no answer",
+        False,
+    ),
+    (
+        PUZZLES_PATH,
+        "local function onOpen(",
+        r"local drawable = puzzle\.deal\.challenge .*challenge = drawable",
+        "onOpen no longer hands a panel only its deal's challenge (the drawable half) to draw",
+    ),
+    (
+        PUZZLES_PATH,
+        "local function onOpen(",
+        r"\bpuzzle\.(?:order|answer|values|spoken)\b|\.solution\b|challenge = puzzle\.deal\b(?!\.)",
+        "onOpen reads the order, the answer, the roll, the spoken code or a solution into what it sends",
+        False,
+    ),
+    # PromptController (Lane 3)
+    (
+        PROMPT_PATH,
+        None,
+        r"local TOWER_TAGS = table\.freeze\(\{Attributes\.TowerFuseTag, Attributes\.TowerNoteTag, "
+        r"Attributes\.TowerPanelTag\}\)",
+        "TOWER_TAGS no longer lists the three tower tags (fuse, note, junction box)",
+    ),
+    (
+        PROMPT_PATH,
+        "local function handlePuzzlePress(",
+        r"local target = state\.target if not target then return false end for _, tag in TOWER_TAGS do if "
+        r"CollectionService:HasTag\(target, tag\) then callController\(\"TowerPuzzleController\", \"press\", "
+        r"target\) return true end end if state\.verb == \"KEYPAD\" then",
+        "handlePuzzlePress no longer tests the tower tags first, before KEYPAD: a tower's READ would go to "
+        "CollectClue and its TAKE to the stockpile",
+    ),
+    (
+        PROMPT_PATH,
+        "local function classifyInstance(",
+        r"HasTag\(node, AMMO_CRATE_TAG\) then (?:(?!HasTag\(node, PuzzleConfig\.KeypadTag\)).)*"
+        r"HasTag\(node, Attributes\.TowerFuseTag\) then (?:(?!HasTag\(node, PuzzleConfig\.KeypadTag\)).)*"
+        r"HasTag\(node, Attributes\.TowerNoteTag\) then (?:(?!HasTag\(node, PuzzleConfig\.KeypadTag\)).)*"
+        r"HasTag\(node, Attributes\.TowerPanelTag\) then (?:(?!HasTag\(node, PuzzleConfig\.KeypadTag\)).)*"
+        r"HasTag\(node, PuzzleConfig\.KeypadTag\) then",
+        "classifyInstance's three tower branches no longer sit after AMMO_CRATE_TAG and before "
+        "PuzzleConfig.KeypadTag (beside POWER ON they fail campaign_finale.py's PROMPT_GUARDS)",
+    ),
+    (
+        PROMPT_PATH,
+        "local function classifyInstance(",
+        r"HasTag\(node, Attributes\.Tower(?:Fuse|Note|Panel)Tag\)(?:(?!HasTag\(node, AMMO_CRATE_TAG\)).)*"
+        r"HasTag\(node, AMMO_CRATE_TAG\)",
+        "classifyInstance tests a tower tag ahead of the ammo crate's",
+        False,
+    ),
+    # VaultController and GeneratorController (Lane 3)
+    (
+        VAULT_UI_PATH,
+        "function VaultController:start(",
+        r"VaultCodeResult\.OnClientEvent, function\([^)]*\) if (?:(?!then).)*state\.route ~= \"vault\" then "
+        r"return end",
+        "the VaultCodeResult handler no longer acts only on the vault's route: the vault's answer could land "
+        "on a tower's keypad",
+    ),
+    (
+        VAULT_UI_PATH,
+        "function VaultController:start(",
+        r"GetAttributeChangedSignal\(GA\.VaultSolved\), function\(\) if (?:(?!then).)*state\.route == \"vault\" "
+        r"then",
+        "the VaultSolved watcher no longer closes only the vault's keypad: opening Clinton's vault would shut "
+        "a light tower's",
+    ),
+    (
+        GENERATOR_UI_PATH,
+        "function GeneratorController:start(",
+        r"GeneratorResult\.OnClientEvent, function\([^)]*\) if (?:(?!then).)*state\.route ~= \"generator\" "
+        r"then return end",
+        "the GeneratorResult handler no longer acts only on the generators' route",
+    ),
+    (
+        GENERATOR_UI_PATH,
+        "function GeneratorController:start(",
+        r"GeneratorPowered\.OnClientEvent, function\([^)]*\) if (?:(?!then).)*state\.route ~= \"generator\" "
+        r"then return end",
+        "the GeneratorPowered handler no longer acts only on the generators' route: a generator coming on "
+        "could close a light tower's panel",
+    ),
+    (
+        GENERATOR_UI_PATH,
+        None,
+        r"local BUILDERS = \{(?:(?!\}).)*\[\"TowerSwitches\"\] = buildTowerSwitches",
+        "GeneratorController's BUILDERS no longer draws the literal \"TowerSwitches\" board",
+    ),
+    (
+        GENERATOR_PATH,
+        None,
+        r"GeneratorConfig\.Kind = table\.freeze\(\{(?:(?!\}\)).)*TowerSwitches",
+        "GeneratorConfig.Kind has a TowerSwitches: Pack could deal light tower 3's board to a generator",
+        False,
+    ),
+    # The client's controller list and the remotes
+    (
+        CLIENT_INIT_PATH,
+        None,
+        r"local CONTROLLERS = \{(?:(?!\}).)*\"UI/PromptController\"(?:(?!\}).)*\"UI/VaultController\""
+        r"(?:(?!\}).)*\"UI/GeneratorController\"(?:(?!\}).)*\"UI/TowerPuzzleController\"",
+        "init.client.lua no longer lists UI/TowerPuzzleController after PromptController, VaultController "
+        "and GeneratorController",
+    ),
+    (
+        REMOTES_PATH,
+        None,
+        r"local EVENTS: \{string\} = \{(?:(?!\}).)*\"TowerPuzzleAct\", \"TowerPuzzleResult\"",
+        "Remotes no longer declares the TowerPuzzleAct and TowerPuzzleResult pair",
+    ),
+)
 
 
 def lead_checks():
-    """The lead's post-merge guards (LEAD_GUARDS) and any checks of Lane 1's ports. Empty in Lane 2's tree."""
-    cache = {}
+    """The lead's post-merge guards (LEAD_GUARDS), and the ports of Lane 1's state moves run."""
+    sources, codes = {}, {}
     for row in LEAD_GUARDS:
-        path, pattern, what = row[0], row[1], row[2]
-        present = row[3] if len(row) > 3 else True
-        code = cache.setdefault(path, luau.tight(luau.read(*path)))
+        path, scope, pattern, what = row[0], row[1], row[2], row[3]
+        present = row[4] if len(row) > 4 else True
+        source = sources.setdefault(path, luau.read(*path))
+        if scope is None:
+            code = codes.setdefault((path, None), luau.tight(source))
+        else:
+            body = luau.body_of(source, scope)
+            if not check(body is not None, f"{'/'.join(path)} has no `{scope}`, which a guard here holds: {what}"):
+                continue
+            code = codes.setdefault((path, scope), luau.tight(body + "\nend"))
         found = re.search(pattern, code, re.S) is not None
         check(found == present, f"{'/'.join(path)}: {what}")
+
+    pinned = {(path, header) for path, header, _, _ in LEAD_PORTED}
+    for path, header, ported_as in LEAD_PIN_SOURCES:
+        check((path, header) in pinned, f"{ported_as}() ports {'/'.join(path)}'s {header[:-1]} but has no pin in LEAD_PORTED")
+
+    # The three moves: each changes only the state it is for, and never relight or everLit. So only a
+    # Locked tower can be sealed, and a relight (Blown to Dark inside Towers.step) never asks again.
+    moves = (
+        ("unlock", tower_unlock, "Locked", "Dark"),
+        ("seal", tower_seal, "Locked", "Sealed"),
+        ("solve", tower_solve, "Sealed", "Dark"),
+    )
+    for name, move, source_state, target_state in moves:
+        for state in TOWER_STATES:
+            for flags in (False, True):
+                tower = {"state": state, "progress": 0.5, "kindled": True, "relight": flags, "everLit": flags}
+                move(tower)
+                moved = state == source_state
+                check(
+                    tower["state"] == (target_state if moved else state),
+                    f"Towers.{name} turns a {state} tower {tower['state']}: it moves {source_state} to "
+                    f"{target_state} and nothing else",
+                )
+                check(
+                    tower["relight"] == flags and tower["everLit"] == flags,
+                    f"Towers.{name} changes relight or everLit on a {state} tower",
+                )
+                check(
+                    (tower["progress"], tower["kindled"]) == ((0, False) if moved else (0.5, True)),
+                    f"Towers.{name} leaves a {state} tower's bar or kindling wrong",
+                )
+
+    # TowerPuzzles.needs, and the unlock CampaignService makes of it: never Locked after it, Sealed
+    # only with the puzzles on, not skipped, a puzzle still to solve and an arm that worked.
+    for enabled in (False, True):
+        for skip in (False, True):
+            for solved in (None, False, True):  # None: no puzzle at all
+                what = "no puzzle" if solved is None else "a solved puzzle" if solved else "a puzzle to solve"
+                for armed in (False, True):
+                    tower = {"state": "Locked", "progress": 0, "kindled": False}
+                    if solved is not None:
+                        tower["puzzle"] = {"solved": solved}
+                    wanted = enabled and not skip and solved is False
+                    check(
+                        puzzle_needs(tower, enabled, skip) == wanted,
+                        f"TowerPuzzles.needs says {not wanted} with Enabled {enabled}, SkipPuzzles {skip} and {what}",
+                    )
+                    unlock_tower(tower, enabled, skip, armed)
+                    sealed = wanted and armed
+                    check(
+                        tower["state"] == ("Sealed" if sealed else "Dark"),
+                        f"an unlock with Enabled {enabled}, SkipPuzzles {skip}, {what} and an arm that "
+                        f"{'works' if armed else 'fails'} leaves the tower {tower['state']}, not "
+                        f"{'Sealed' if sealed else 'Dark'}",
+                    )
+                    if tower["state"] == "Sealed":
+                        tower["puzzle"]["solved"] = True  # TowerPuzzles.step says Solved...
+                        tower_solve(tower)  # ...and onPuzzleSolved
+                        check(tower["state"] == "Dark", "a tower whose puzzle is solved is not Dark after onPuzzleSolved")
+                        check(not puzzle_needs(tower, enabled, skip), "a solved puzzle still needs solving")
+    # What needs reads, as true or false (never their values: SkipPuzzles is a playtest switch).
+    check(isinstance(PUZZLES.get("Enabled"), bool), "TowerPuzzles.Enabled is not true or false")
+    check(isinstance(DEBUG.get("SkipPuzzles"), bool), "Debug.SkipPuzzles is not true or false")
 
 
 def first_difference(expected, actual):
@@ -1977,7 +2343,8 @@ def pin_checks():
         check(
             actual == expected,
             f"{'/'.join(path)}'s {header[:-1]} is no longer the code this script ports as {ported_as}(), so nothing "
-            f"here vouches for it: port the change to {ported_as}() and copy its new text (--pins) into LUAU_PORTED. "
+            f"here vouches for it: port the change to {ported_as}() and copy its new text (--pins) into "
+            f"{'LEAD_PORTED' if (path, header, ported_as, expected) in LEAD_PORTED else 'LUAU_PORTED'}. "
             f"{first_difference(expected, actual)}",
         )
     pinned = {(path, header) for path, header, _, _ in LUAU_PORTED}
@@ -2037,7 +2404,7 @@ def main():
         f"spots in the band, reachable and clear on {len(SCENARIOS)} synthetic worlds within RayBudget "
         f"{PUZZLES['RayBudget']}; the junction box lands on the housing; a slow team with the worst puzzles lights its "
         f"last tower at {pace}; guessing takes {brute[0]:.0f} s for a code and {brute[1]:.0f} s for the switches; "
-        f"{len(LUAU_PORTED) + len(LEAD_PORTED)} ports pinned"
+        f"{len(LUAU_PORTED) + len(LEAD_PORTED)} ports pinned; {len(LEAD_GUARDS)} wiring guards hold"
     )
     return 0
 

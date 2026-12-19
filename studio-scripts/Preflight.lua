@@ -251,7 +251,8 @@ if okCampaign then
 		string.format("  campaign       %s", if CampaignConfig.Enabled then "on the menu" else "switched off")
 	)
 	local debug = CampaignConfig.Debug
-	for _, name in { "QuickTest", "DrawSites" } do
+	-- SkipPuzzles: no light tower asks for its puzzle, which is a playtest's shortcut and never the game.
+	for _, name in { "QuickTest", "DrawSites", "SkipPuzzles" } do
 		if debug[name] == true then
 			warnAbout(string.format("CampaignConfig.Debug.%s is on: turn it off before you publish", name))
 		end

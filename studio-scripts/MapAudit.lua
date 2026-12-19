@@ -18,8 +18,11 @@
 	so the radio mast, its red lights, its switch, the markers, the pads and
 	the light tower and helicopter named here are the ones a round takes. The
 	maps sit in ServerStorage, where no ray reaches, so whether a body can
-	reach the switch, the floor under a marker and the landing tests are the
-	round's to say in the Output when it gets there (docs/CAMPAIGN.md, 4).
+	reach the switch, the floor under a Light Tower Spot and the landing tests
+	are the round's to say in the Output when it gets there (docs/CAMPAIGN.md,
+	4). The floor under a Light Tower Puzzle Spot is worked out here from the
+	boxes of the parts below it, which is close but not exact; the round
+	checks it again.
 
 	To audit one map, set ONLY to its name, e.g. local ONLY = "Clinton".
 	CHECK_IMAGES asks Roblox who owns each vote-card image and whether it is an
@@ -1150,6 +1153,320 @@ local function auditCampaign(root: Model, id: string)
 						"  %d markers are numbered %d; they go in order along the route",
 						count,
 						number
+					)
+				)
+			end
+		end
+	end
+
+	--[[ The Light Tower Puzzle Spot markers (Campaign/TowerPuzzleSpots' markerFor, ModelKit.findAll
+	     over the whole map). "Light Tower Puzzle Spot n" puts light tower n's fuse, note or tag on
+	     the floor under it, up to TowerPuzzles.MarkerDrop down; an unnumbered one goes to the
+	     nearest tower when that is within MarkerReach. Towers 4 and 5 have a generator panel at
+	     the junction box and nothing to find. The floor is worked out here without a ray, since
+	     the map sits in ServerStorage where none reaches: the first part with CanCollide on
+	     straight down from where the round's ray starts, measured on its box (so a wedge, a ball
+	     or a mesh can pass here and still fail in the round, which then says so in the Output),
+	     or Workspace's Terrain, with a real ray. Every marker is seen past, as a round hides them
+	     all before it looks. ]]
+	local puzzles = CampaignConfig.TowerPuzzles
+	local spots = if puzzles and MODELS.PuzzleSpot then ModelKit.findAll(root, MODELS.PuzzleSpot) else {}
+	if puzzles and #spots == 0 then
+		info(
+			string.format(
+				"no %s markers: each light tower's fuse, note or tag goes where the game finds room, %d to %d studs out",
+				MODELS.PuzzleSpot,
+				puzzles.SpotMin,
+				puzzles.SpotMax
+			)
+		)
+	elseif puzzles then
+		local RISE = 3 -- ModelKit.groundBelow starts its ray this far over the marker's middle
+		local THINGS = { Fuse = "fuse", Code = "note", Switches = "switch tag" }
+		local kinds = puzzles.Kinds
+		local function thingFor(number: number): string?
+			return THINGS[kinds[(number - 1) % #kinds + 1]]
+		end
+
+		--[[ The light towers this map's Light Tower Spot markers make (a round with markers uses
+		     only them, up to MaxTowers), and the marker each one stands at: numbered markers
+		     first, in number order (Sites.pickAuthored), so a gap in their numbers moves a tower
+		     to the next marker. Known only while every numbered marker has its own number. ]]
+		local towerCount = if #markers > 0 then math.min(#markers, towers.MaxTowers) else nil
+		local numbered, distinct, seenNumbers = {}, true, {}
+		for _, marker in markers do
+			if marker.order > 0 then
+				table.insert(numbered, marker)
+				distinct = distinct and not seenNumbers[marker.order]
+				seenNumbers[marker.order] = true
+			end
+		end
+		table.sort(numbered, function(a, b)
+			return a.order < b.order
+		end)
+		local towerAt: { [number]: any } = {}
+		if distinct then
+			for index, marker in numbered do
+				towerAt[index] = marker
+			end
+		end
+
+		-- The parts a round's floor ray can meet: CanCollide on, and no marker's.
+		local solid: { BasePart }? = nil
+		local function solidParts(): { BasePart }
+			if solid then
+				return solid
+			end
+			local skip = {}
+			for _, base in { MODELS.TowerSpot, MODELS.PuzzleSpot } do
+				for _, marker in ModelKit.findAll(root, base) do
+					for _, part in ModelKit.partsOf(marker.instance) do
+						skip[part] = true
+					end
+				end
+			end
+			local list = {}
+			for _, descendant in root:GetDescendants() do
+				if descendant:IsA("BasePart") and descendant.CanCollide and not skip[descendant] then
+					table.insert(list, descendant)
+				end
+			end
+			solid = list
+			return list
+		end
+
+		--[[ How far a straight-down ray from `origin` goes before it meets `part`'s box, or nil:
+		     it never does within `length`, or it starts inside the part, which Workspace:Raycast
+		     never counts either. ]]
+		local function downTo(part: BasePart, origin: Vector3, length: number): number?
+			local frame, half = part.CFrame, part.Size / 2
+			local from = frame:PointToObjectSpace(origin)
+			local way = frame:VectorToObjectSpace(Vector3.new(0, -1, 0))
+			local near, far = -math.huge, math.huge
+			for _, axis in { { from.X, way.X, half.X }, { from.Y, way.Y, half.Y }, { from.Z, way.Z, half.Z } } do
+				local at, step, size = axis[1], axis[2], axis[3]
+				if math.abs(step) < 1e-9 then
+					if math.abs(at) > size then
+						return nil
+					end
+				else
+					local enter, leave = (-size - at) / step, (size - at) / step
+					near = math.max(near, math.min(enter, leave))
+					far = math.min(far, math.max(enter, leave))
+				end
+			end
+			if near > far or near < 0 or near > length then
+				return nil
+			end
+			return near
+		end
+
+		-- The floor a round stands this marker's thing on (ModelKit.groundBelow's rule), or nil.
+		local function floorUnder(marker: Instance): Vector3?
+			local origin = (ModelKit.bounds(marker)).Position + Vector3.new(0, RISE, 0)
+			local length = RISE + puzzles.MarkerDrop
+			local best, bestPart = math.huge, nil
+			for _, part in solidParts() do
+				local distance = downTo(part, origin, length)
+				if distance and distance < best then
+					best, bestPart = distance, part
+				end
+			end
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Include
+			params.FilterDescendantsInstances = { Workspace.Terrain }
+			params.IgnoreWater = true
+			local ground = Workspace:Raycast(origin, Vector3.new(0, -length, 0), params)
+			if ground and ground.Distance < best then
+				return ground.Position
+			end
+			if not bestPart then
+				return nil
+			end
+			-- Never a Roof, a Wall or a Ceiling, nor anything inside a model of that name.
+			local node: Instance? = bestPart
+			while node and node ~= root.Parent do
+				if MapConfig.isNeverStandOn(node.Name) then
+					return nil
+				end
+				node = node.Parent
+			end
+			return origin - Vector3.new(0, best, 0)
+		end
+
+		ok(
+			string.format(
+				"%d %s marker(s): number n puts light tower n's fuse, note or tag on the floor under it",
+				#spots,
+				MODELS.PuzzleSpot
+			)
+		)
+		local shown, counts, highest = {}, {}, 0
+		for _, spot in spots do
+			local instance, number = spot.instance, spot.order
+			local name = instance:GetFullName()
+			local held = if instance:IsA("Model") then innerMatches(instance, MODELS.PuzzleSpot) else 0
+			if held >= 2 then
+				todo(
+					string.format(
+						"%s is one Model holding %d markers: a round reads it as ONE marker. Make it a Folder",
+						name,
+						held
+					)
+				)
+			end
+			local seen = false
+			for _, part in ModelKit.partsOf(instance) do
+				seen = seen or part.Transparency < 1 or part.CanCollide
+			end
+			for _, descendant in instance:GetDescendants() do
+				seen = seen
+					or (descendant:IsA("Decal") and descendant.Transparency < 1)
+					or (
+						(descendant:IsA("SurfaceGui") or descendant:IsA("BillboardGui"))
+						and descendant.Enabled
+					)
+			end
+			if seen then
+				table.insert(shown, instance.Name)
+			end
+
+			-- Whose it is, and so whether a round ever uses it.
+			local owner: string? = nil
+			if number > 0 then
+				counts[number] = (counts[number] or 0) + 1
+				highest = math.max(highest, number)
+				local thing = thingFor(number)
+				if number > towers.MaxTowers then
+					todo(
+						string.format(
+							"%s is numbered %d, but a round has at most %d light towers, so it is never used",
+							name,
+							number,
+							towers.MaxTowers
+						)
+					)
+				elseif not thing then
+					todo(
+						string.format(
+							"%s: light tower %d's puzzle is a generator panel at its junction box, with nothing to find, so this marker is never used",
+							name,
+							number
+						)
+					)
+				elseif towerCount and number > towerCount then
+					todo(
+						string.format(
+							"%s: this map's %s markers make %d light tower(s), so there is no light tower %d and this marker is never used",
+							name,
+							MODELS.TowerSpot,
+							towerCount,
+							number
+						)
+					)
+				else
+					owner = string.format("light tower %d's %s", number, thing)
+					local at = towerAt[number]
+					local where = ""
+					if at then
+						local from = (ModelKit.bounds(instance)).Position
+						local tower = (ModelKit.bounds(at.instance)).Position
+						where =
+							string.format(", %.0f studs from %s", flatDistance(from, tower), at.instance.Name)
+						if at.order ~= number then
+							where ..= string.format(
+								" (light tower %d stands at %s: towers take the markers in number order)",
+								number,
+								at.instance.Name
+							)
+						end
+					end
+					ok(string.format("puzzle spot %s: %s%s", name, owner, where))
+				end
+			elseif #markers > 0 then
+				local from = (ModelKit.bounds(instance)).Position
+				local nearest, nearestDistance = nil, math.huge
+				for _, marker in markers do
+					local distance = flatDistance(from, (ModelKit.bounds(marker.instance)).Position)
+					if distance < nearestDistance then
+						nearest, nearestDistance = marker.instance, distance
+					end
+				end
+				if nearest and nearestDistance <= puzzles.MarkerReach then
+					owner = "its light tower's fuse, note or tag"
+					ok(
+						string.format(
+							"puzzle spot %s (no number): the light tower at %s, %.0f studs away, takes it",
+							name,
+							nearest.Name,
+							nearestDistance
+						)
+					)
+				else
+					todo(
+						string.format(
+							"%s has no number and no %s within %d studs, so no light tower takes it. Number it for its tower (%s 1, 2 or 3)",
+							name,
+							MODELS.TowerSpot,
+							puzzles.MarkerReach,
+							MODELS.PuzzleSpot
+						)
+					)
+				end
+			else
+				owner = "its light tower's fuse, note or tag"
+				info(
+					string.format(
+						"puzzle spot %s (no number): the light tower nearest it takes it, if one stands within %d studs of it",
+						name,
+						puzzles.MarkerReach
+					)
+				)
+			end
+			if owner and not floorUnder(instance) then
+				todo(
+					string.format(
+						"%s has no floor within %d studs under it (nothing solid, or only a Roof, Wall or Ceiling), so %s goes on its junction box instead: stand the marker on the floor",
+						name,
+						puzzles.MarkerDrop,
+						owner
+					)
+				)
+			end
+		end
+		if #shown > 0 then
+			todo(
+				string.format(
+					"%d puzzle spot marker(s) can be seen or bumped into in Classic and Versus (%s): Campaign hides them only for its own rounds. Set Transparency 1 and CanCollide off",
+					#shown,
+					table.concat(shown, ", ")
+				)
+			)
+		end
+		for number, count in counts do
+			if count > 1 then
+				todo(
+					string.format(
+						"%d markers are named %s %d: light tower %d takes the first one found and never the others. Delete the spares",
+						count,
+						MODELS.PuzzleSpot,
+						number,
+						number
+					)
+				)
+			end
+		end
+		-- A gap in the numbers: that tower's thing goes where the game finds room.
+		for number = 1, highest - 1 do
+			local thing = thingFor(number)
+			if thing and not counts[number] and (not towerCount or number <= towerCount) then
+				info(
+					string.format(
+						"  no %s %d: light tower %d's %s goes where the game finds room for it (fine, if you meant that)",
+						MODELS.PuzzleSpot,
+						number,
+						number,
+						thing
 					)
 				)
 			end
