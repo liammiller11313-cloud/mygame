@@ -85,6 +85,7 @@ local GoreConfig = require(Shared.Config.GoreConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local MapConfig = require(Shared.Config.MapConfig)
 local ModelFacing = require(Shared.Util.ModelFacing)
+local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local RigUtil = require(Shared.Util.RigUtil)
 local UITheme = require(Shared.Config.UITheme)
@@ -3348,6 +3349,107 @@ PICKUP_BUILDERS[Enums.Throwable.Wally] = function(model)
 	pickupPart(model, "FlipperRight", V(0.5, 0.12, 0.32), V(0.68, 0.12, -0.15), hide)
 end
 
+--[[ The floor marker's numbers, lengths in studs. The vertical ones are what
+     keeps every pickup resting on the floor, not just a look: see floorMarker
+     below. ]]
+local MARKER = table.freeze({
+	--[[ Across. Wider than every pickup this file builds but a dropped gun (the
+	     widest, the defibrillator case, is 2.0), so some glow shows round each
+	     one. ]]
+	Diameter = 2.4,
+	--[[ How far the disc's middle sits above the item's lowest point, and how
+	     thick it is. Together: 0.01 to 0.07 above the item's bottom, exactly
+	     where the square plate before it sat. ]]
+	Lift = 0.04,
+	Thickness = 0.06,
+	Transparency = 0.55,
+	--[[ The rim's outside edge, 0.05 past the disc's so the two round walls
+	     never draw on the same pixels, and its width inward, which overlaps
+	     the disc's edge so no gap shows between them. ]]
+	RimRadius = 1.25,
+	RimWidth = 0.16,
+	--[[ The rim's height, and how far its middle sits above the disc's: 0.02
+	     to 0.10 above the item's bottom. Its top clears the disc's top by 0.03
+	     and its bottom stays off the floor, so neither face flickers against a
+	     surface at the same height. ]]
+	RimHeight = 0.08,
+	RimRise = 0.02,
+	-- Brighter than the disc: lifted this far toward white, and less see-through.
+	RimWhiten = 0.35,
+	RimTransparency = 0.3,
+})
+
+--[[
+	The marker under a pickup: a soft round glow on the floor with a thin,
+	brighter rim, so an item reads as something to take from across a dark room
+	without the floor round it turning into a lamp. `box` and `extents` are the
+	item's own bounding box, measured before finishPickup added the Handle.
+
+	── THE DISC ────────────────────────────────────────────────────────────────
+	A Neon Cylinder part named "Marker": CarryVisualService finds it by that
+	name. A Roblox cylinder's round faces are the ends of its X axis, so lying
+	it flat means pointing X up, which is RaycastUtil.flatOn with the floor's
+	normal. Its height in the world is then its Thickness.
+
+	It must never reach below the item. ItemPlacer and WallyService rest a
+	pickup on the floor by lifting it half the model's height, so a marker
+	poking out underneath would make the model taller and float every pickup by
+	half the overhang. Lift and Thickness keep it 0.01 to 0.07 above the item's
+	bottom.
+
+	Not queryable, so it can never eat the interact ray aimed at the thing
+	standing on it. finishPickup's loop leaves it that way by identity.
+
+	── THE RIM ─────────────────────────────────────────────────────────────────
+	A CylinderHandleAdornment band rather than a second part: it never counts
+	toward the bounding box, and an unlit band is cheap on a phone. It is
+	parented UNDER the disc, with the disc as its Adornee, on purpose. When a
+	survivor carries Wally and nobody supplied a model for him,
+	CarryVisualService builds the walrus in their hands from this pickup and
+	deletes everything in it called "Marker" (and the lights). A rim beside the
+	disc would stay behind on him; under the disc, it goes with it. Cloning the
+	pickup points each copy's rim at that copy's own disc.
+]]
+local function floorMarker(box: CFrame, extents: Vector3): Part
+	-- The disc's middle: MARKER.Lift above the item's lowest point.
+	local centre = box.Position - Vector3.new(0, extents.Y * 0.5 - MARKER.Lift, 0)
+	local disc = prop(
+		"Marker",
+		V(MARKER.Thickness, MARKER.Diameter, MARKER.Diameter),
+		RaycastUtil.flatOn(centre, Vector3.yAxis),
+		UITheme.Outline.ItemColor,
+		Enum.Material.Neon
+	)
+	disc.Shape = Enum.PartType.Cylinder
+	disc.Transparency = MARKER.Transparency
+	disc.CanQuery = false
+
+	local rim = Instance.new("CylinderHandleAdornment")
+	rim.Name = "Rim"
+	rim.Adornee = disc
+	rim.Radius = MARKER.RimRadius
+	rim.Height = MARKER.RimHeight
+	--[[ In the disc's own space, where the world's up is the disc's X and a
+	     handle cylinder's axis is its Z: a quarter turn about Y lays Z along X,
+	     so the band lies flat on the floor, and RimRise along X lifts it. ]]
+	rim.CFrame = CFrame.new(MARKER.RimRise, 0, 0) * CFrame.Angles(0, math.rad(90), 0)
+	rim.Color3 = UITheme.Outline.ItemColor:Lerp(Color3.new(1, 1, 1), MARKER.RimWhiten)
+	rim.Transparency = MARKER.RimTransparency
+	rim.AlwaysOnTop = false
+	--[[ A band, not a disc. Guarded, as Towers.lua guards its ring, but here an
+	     engine without InnerRadius gets no rim at all: a solid pale lid over
+	     the glow would read worse than the glow alone. ]]
+	local banded = pcall(function()
+		rim.InnerRadius = MARKER.RimRadius - MARKER.RimWidth
+	end)
+	if banded then
+		rim.Parent = disc
+	else
+		rim:Destroy()
+	end
+	return disc
+end
+
 --[[
 	Finishes any pickup — grey-box, dropped gun or a model the user supplied.
 
@@ -3369,18 +3471,9 @@ local function finishPickup(model: Model): Model?
 	handle.Parent = model
 	model.PrimaryPart = handle
 
-	-- The marker ring, flat on the floor under the item. Non-queryable so it can
-	-- never eat the interact ray aimed at the thing standing on it.
-	local ring = prop(
-		"Marker",
-		V(2.6, 0.06, 2.6),
-		CFrame.new(box.Position - Vector3.new(0, extents.Y * 0.5 - 0.04, 0)),
-		UITheme.Outline.ItemColor,
-		Enum.Material.Neon
-	)
-	ring.CanQuery = false
-	ring.Transparency = 0.4
-	ring.Parent = model
+	-- The glowing disc and rim on the floor under the item; see floorMarker.
+	local marker = floorMarker(box, extents)
+	marker.Parent = model
 
 	local glow = Instance.new("PointLight")
 	glow.Color = UITheme.Outline.ItemColor
@@ -3406,9 +3499,9 @@ local function finishPickup(model: Model): Model?
 		     skip a part with CanQuery off, so a supplied mesh that happens to have
 		     it cleared is an item nobody can pick up with nothing on screen to say
 		     why. The two parts this function added itself keep it off on purpose:
-		     the invisible handle and the floor ring must never eat the ray aimed
-		     at the thing standing on them. ]]
-		if part ~= handle and part ~= ring then
+		     the invisible handle and the floor marker must never eat the ray
+		     aimed at the thing standing on them. ]]
+		if part ~= handle and part ~= marker then
 			part.CanQuery = true
 		end
 	end
