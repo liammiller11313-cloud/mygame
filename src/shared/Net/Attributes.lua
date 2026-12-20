@@ -470,7 +470,8 @@ Attributes.Game = table.freeze({
 	EventId = "FL_EventId", -- string, an EventConfig id or ""
 	EventName = "FL_EventName", -- string, what to call it on screen
 	EventEndsAt = "FL_EventEndsAt", -- number, absolute GetServerTimeNow stamp
-	--[[ Studio only, and the one attribute here a PERSON writes: a tester sets
+	--[[ Studio only, and one of the attributes here a PERSON writes (DebugTest
+	     below is another): a tester sets
 	     it from the command bar in the Server view of a Play session, and
 	     RandomEventDirector (which only listens when RunService:IsStudio())
 	     starts that event once through its normal start path, says why in the
@@ -482,7 +483,7 @@ Attributes.Game = table.freeze({
 	     the first survivor, a Tank through the Director's own boss release, or
 	     a Last Light on its own clock that records nothing — says why in the
 	     Output if it will not, and clears it. See docs/RANDOM_EVENTS.md. ]]
-	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Tank | LastLight, or nil
+	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Tank | LastLight | God[:on|off] | Calm[:on|off], or nil
 
 	--[[ The pre-round ready gate. `ReadyHold` is true while wave 1 is waiting on
 	     the team; the two counts are published rather than left for each client

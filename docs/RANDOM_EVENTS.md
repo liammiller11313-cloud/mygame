@@ -339,8 +339,8 @@ a value left on Workspace from Edit mode is cleared when the Play session starts
 | `Book:SAVAGE` | that one, by id or display name in any case (`Book:ember`, `Book:Frostbite`). It does not move the `Book` order |
 | `Tank` | a Tank through `DirectorService:releaseBoss`, the call a boss wave makes: placed out of every survivor's sight, with the TANK card, the boss bar and the boss music, then it hunts the team and throws rocks as a wave's Tank does. The wave's own `TANK!` subtitle does not come with it, because RoundService says that at the top of the wave, not at the release. If it dies it drops a book the usual way, at most one a wave (`EnchantConfig.Drop.OnePerWave`) |
 | `LastLight` | Last Light now, on its own 40-second clock: the red flare over the pad the real pick chooses, the EVAC arrow, `FL_InLight` on every survivor, the horde lured at 15 s and the searchlight at 10 s. At its zero the Output says who would have been EXTRACTED and who would have HELD THE LINE, and everything goes back |
-| `God` | turns God mode over; `God:on` and `God:off` set it outright. While it is on, no survivor takes damage, goes down or dies from anything the game does, and anybody already down stops bleeding out. See *God and Calm* below |
-| `Calm` | turns Calm mode over; `Calm:on` and `Calm:off` set it outright. Turning it on removes every infected that is up except the bosses, and while it is on nothing but a boss spawns. See *God and Calm* below |
+| `God` | switches God mode on or off; `God:on` and `God:off` set it outright. While it is on, no survivor takes damage, goes down or dies from anything the game does, and anybody already down stops bleeding out. See *God and Calm* below |
+| `Calm` | switches Calm mode on or off; `Calm:on` and `Calm:off` set it outright. Turning it on removes every infected that is up except the bosses, and while it is on nothing but a boss spawns. See *God and Calm* below |
 
 What each one prints when it works:
 
@@ -455,10 +455,12 @@ What still happens under God:
   you; it just does no damage). Turn Calm on, which removes them, or shoot it;
 - a Boomer's bile still blinds you and draws the horde, knockback still throws
   you, and temporary health still drains;
-- a body that falls out of the world still dies: the engine destroys it, and
-  there is nothing left to save. So can a Brickbattle tool's own blast or blade
-  (the Rocket Launcher, the Sword): those four tools hurt through Roblox's
-  Humanoid directly, not through the game's damage;
+- a body the engine kills is still lost: one that falls out of the world, or
+  one hit by the four Brickbattle tools (the Sword, the Rocket Launcher, the
+  Slingshot and the Paintball Gun), which hurt through Roblox's Humanoid directly,
+  not through the game's damage. Under God you are put straight back in a fresh
+  body at a spawn point instead, on the health you had, so a Tank's punch that
+  throws you off the map costs you the walk back, not the round;
 - a round still ends in a wipe when nobody is upright. A solo survivor who was
   already down when God went on still loses the round three seconds later, so
   turn God on before you need it.
@@ -493,7 +495,9 @@ the wave's population, and specials and nests come back on their own schedules.
 2. In the lobby or during prep, run
    `workspace:SetAttribute("FL_DebugTest", "God:on")` and then
    `workspace:SetAttribute("FL_DebugTest", "Calm:on")`.
-3. Play the round. Nothing hunts you and nothing can put you down, and wave 1
+3. Play the round. Only the wave's bosses come for you, and with God on they
+   cannot hurt you (a punch that throws you off the map puts you back at a
+   spawn point), and wave 1
    says `[TestSwitches] reminder: God and Calm are ON`.
 4. When you need one, run `Tank` for a Tank (with God on its punch and rock do
    nothing) or `Book` for a book.

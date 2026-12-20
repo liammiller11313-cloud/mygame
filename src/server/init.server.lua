@@ -308,9 +308,10 @@ local MODULES = {
 	     about services that were about to exist. ]]
 	"Events/RandomEventDirector",
 	--[[ The Studio test switches (FL_DebugTest): a book, a Tank or a Last Light
-	     on demand. Last because it only calls into services above it, by
-	     registry name at the moment a tester asks. Outside Studio it registers
-	     and does nothing else. ]]
+	     on demand, and God and Calm. Last because it calls into services above
+	     it, and SurvivorService, InfectedService and DirectorService ask it
+	     (isGod, isCalm) only at call time, by registry name. Outside Studio it
+	     registers, both flags answer false, and it does nothing else. ]]
 	"Round/TestSwitches",
 }
 

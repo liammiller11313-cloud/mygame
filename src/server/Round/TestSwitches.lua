@@ -26,7 +26,8 @@
 	session, listened to only when RunService:IsStudio(), cleared first in case
 	Edit mode left a value, and cleared again the moment it is read, so setting
 	the same value twice does it twice. Every refusal is printed with its
-	reason. Outside Studio nothing listens and nothing here runs, so the
+	reason. Outside Studio nothing listens, and isGod() and isCalm() only ever
+	answer false, so the
 	published game behaves exactly as it would without this file.
 
 	  Book          the next of EnchantConfig.All (EMBER, FROSTBITE, LEECH,
@@ -38,7 +39,7 @@
 	                throws rocks as a wave's would; refused while one is alive
 	  LastLight     Last Light now, on its own clock, recording nothing
 	                (ExtractionService:debugRun, which owns the whole of it)
-	  God           God mode over to the other side; God:on and God:off set it
+	  God           switches God mode on or off; God:on and God:off set it
 	                outright. No survivor takes damage, goes down or dies from
 	                anything the game does, and nobody already down bleeds out
 	  Calm          Calm mode the same way (Calm:on, Calm:off). Turning it on
@@ -441,7 +442,7 @@ local function releaseTank(value: string): string
 		return refuse(
 			value,
 			"releaseBoss found nowhere to stand the Tank, and the Director's spawn queue was full "
-				.. "(MAX_QUEUED_SPAWNS requests already waiting: a panic event, or a horde with nowhere out of "
+				.. "(64 requests already waiting: a panic event, or a horde with nowhere out of "
 				.. "sight to stand either), so the request was dropped rather than queued and nothing will "
 				.. "arrive. Set Tank again once the horde is getting through"
 		)
@@ -584,6 +585,17 @@ end
 	player back to being a ghost. The bosses stay: a Tank or a Witch on the
 	board is something a tester asked for, or a wave sent on purpose.
 ]]
+--[[ How the Calm line names a kind: its id split into words where the case
+     changes ("BacteriaMonster" is "Bacteria Monster"), and the plurals a
+     plain "s" gets wrong. ]]
+local IRREGULAR_PLURALS = table.freeze({ Witch = "Witches" })
+local function singularOf(kind: string): string
+	return (string.gsub(kind, "(%l)(%u)", "%1 %2"))
+end
+local function pluralOf(kind: string): string
+	return IRREGULAR_PLURALS[kind] or (singularOf(kind) .. "s")
+end
+
 local function clearHorde(): string
 	local infected = Registry.find("InfectedService")
 	if
@@ -606,7 +618,7 @@ local function clearHorde(): string
 		if count <= 0 or not definition then
 			continue
 		end
-		local named = string.format("%d %s%s", count, kind, if count == 1 then "" else "s")
+		local named = string.format("%d %s", count, if count == 1 then singularOf(kind) else pluralOf(kind))
 		if definition.isBoss then
 			table.insert(bosses, named)
 		else

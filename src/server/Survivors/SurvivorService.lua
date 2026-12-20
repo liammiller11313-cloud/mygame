@@ -412,7 +412,10 @@ end
 ]]
 local function godMode(): boolean
 	local switches = Registry.find("TestSwitches")
-	return switches ~= nil and switches.isGod() == true and RunService:IsStudio()
+	return switches ~= nil
+		and typeof(switches.isGod) == "function"
+		and switches.isGod() == true
+		and RunService:IsStudio()
 end
 
 -- ─── record lifecycle ────────────────────────────────────────────────────────
@@ -1358,6 +1361,16 @@ function SurvivorService:_onCharacterAdded(player: Player, character: Model)
 		-- Anything that killed the Humanoid outside the damage funnel (the void,
 		-- a stray script) still has to travel through the death path.
 		if record.state ~= STATE.Dead then
+			--[[ Except under God (Studio only): a fresh body at a spawn point
+			     instead, on the health they had. The void is the one fall here
+			     that kills, and a Tank's punch can throw a tester off the map
+			     even with damage off. Refusing the death outright would leave a
+			     dead Humanoid recorded as Healthy. ]]
+			if godMode() then
+				local health = math.max(record.health, 1)
+				self:_respawn(player, nil, health)
+				return
+			end
 			self:kill(
 				player,
 				Types.newDamageContext({
@@ -2151,12 +2164,33 @@ function SurvivorService:ledgeHang(player: Player, pose: CFrame?, recovery: Vect
 	     a pull-up would have put them, instead of left hanging. A hang is a
 	     clock that ends in a down, and a survivor hanging is not upright, so
 	     one on their own would lose the round to the wipe check seconds after
-	     the catch. Nothing changes state and nothing is said: releaseLedge
-	     only moves the body, and the catch's own grace stops a second catch. ]]
+	     the catch. Nothing changes state and nothing is said, and the catch's
+	     own grace stops a second catch.
+
+	     The body is TAKEN before it is moved, and handed back a moment later,
+	     the way _onCharacterAdded and Support.launch move a body: it is
+	     mid-fall and its owner's client is simulating it, and a CFrame set on
+	     the server alone moves it for everybody but that client (see
+	     SPAWN_OWNERSHIP_TIME), which would keep falling past the lip into the
+	     drop the ledge exists to save it from. releaseLedge hands it straight
+	     back in the same frame, so it is not used here. ]]
 	if godMode() then
-		record.ledgePose = pose
-		record.ledgeRecovery = recovery
-		releaseLedge(record)
+		local root = record.root
+		if root and root.Parent and recovery then
+			pcall(function()
+				root:SetNetworkOwner(nil)
+			end)
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			root.CFrame = CFrame.new(recovery) * (if pose then pose.Rotation else CFrame.identity)
+			record.charTrove:add(task.delay(SPAWN_OWNERSHIP_TIME, function()
+				if root.Parent and not root.Anchored then
+					pcall(function()
+						root:SetNetworkOwnershipAuto()
+					end)
+				end
+			end))
+		end
 		return
 	end
 

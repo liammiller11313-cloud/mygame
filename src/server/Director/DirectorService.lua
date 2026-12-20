@@ -365,7 +365,10 @@ end
      a live server can never be made calm by anything left in memory. ]]
 local function calmMode(): boolean
 	local switches = Registry.find("TestSwitches")
-	return switches ~= nil and switches.isCalm() == true and RunService:IsStudio()
+	return switches ~= nil
+		and typeof(switches.isCalm) == "function"
+		and switches.isCalm() == true
+		and RunService:IsStudio()
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
