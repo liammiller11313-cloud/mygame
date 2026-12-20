@@ -139,7 +139,18 @@ local ROCK_INTERVAL_MAX = 15
 local ROCK_MIN_RANGE = 26 -- inside this it just swings
 local ROCK_MAX_RANGE = 220
 local ROCK_TEAR_TIME = 1.1 -- visible, audible, and long enough to break sightline
+--[[ How big the rock reads across. stepTear holds it 0.9 of this above the
+     Tank's root, and the torn chunk tearRock builds comes out about this size:
+     a smaller cube at its heart (ROCK_CORE) with slabs standing proud of every
+     face. ]]
 local ROCK_SIZE = 5.5
+--[[ The cube at the heart of the rock, and the only part of it the code moves,
+     throws, raycasts and detonates. It is smaller than ROCK_SIZE because of what
+     is welded round it: at 4.8 the finished chunk shows about as much as the old
+     5.5 cube did from an average angle (0.95 of it). It must stay the biggest
+     part in the rock, which keeps it the assembly's root. Neither the blast nor
+     the ray test depends on it. ]]
+local ROCK_CORE = 4.8
 local ROCK_SPEED = 130 -- studs per second of flight time budget, not muzzle speed
 local ROCK_MIN_FLIGHT = 0.45
 local ROCK_MAX_FLIGHT = 2.4
@@ -452,12 +463,261 @@ local function stepRock(model: Model, state: State, dt: number)
 	end
 end
 
+--[[
+	What the rock looks like: a lump of torn concrete with rebar in it, built
+	round the core cube.
+
+	Six slabs and wedges in a few greys are welded to the core, each turned off
+	its axes and sunk about halfway into a face, so whichever way it is seen the
+	outline is a broken lump rather than a box. Positions and sizes are in the
+	core's half-widths, so 1 is a face of the cube: a slab 0.65 thick centred at
+	1.07 sinks about 0.25 into the cube and stands about 0.4 proud of it, before
+	it is turned. `turn` is degrees about X, Y and Z, in that order, as
+	CFrame.Angles takes them. Changing ROCK_CORE scales the whole lump with it.
+
+	The core stays the biggest part, every way it can be measured. Every chunk
+	is under 2 half-widths along each side and well under the cube's volume,
+	and is massless besides. So the core is the root of the welded assembly,
+	its mass is the throw's mass, and the spin turns about its centre.
+]]
+local ROCK_CHUNKS = table.freeze({
+	-- A slate wedge across the crown, so the top slopes instead of sitting flat.
+	{
+		wedge = true,
+		size = Vector3.new(1.75, 0.75, 1.6),
+		at = Vector3.new(0.05, 1.05, 0),
+		turn = Vector3.new(10, 30, -8),
+		color = Color3.fromRGB(90, 88, 84),
+		material = Enum.Material.Slate,
+	},
+	-- The palest slab, a freshly broken face, on +X.
+	{
+		wedge = false,
+		size = Vector3.new(0.65, 1.75, 1.25),
+		at = Vector3.new(1.07, 0.05, 0.1),
+		turn = Vector3.new(30, 8, -12),
+		color = Color3.fromRGB(150, 146, 138),
+		material = Enum.Material.Concrete,
+	},
+	{
+		wedge = false,
+		size = Vector3.new(0.6, 1.3, 1.75),
+		at = Vector3.new(-1.05, 0.1, -0.1),
+		turn = Vector3.new(-35, -10, 15),
+		color = Color3.fromRGB(128, 124, 117),
+		material = Enum.Material.Concrete,
+	},
+	-- The torn face on +Z, the one the rebar comes out of.
+	{
+		wedge = false,
+		size = Vector3.new(1.7, 1.2, 0.6),
+		at = Vector3.new(0, -0.05, 1.06),
+		turn = Vector3.new(16, -12, 28),
+		color = Color3.fromRGB(106, 103, 97),
+		material = Enum.Material.Rock,
+	},
+	-- A wedge laid on -Z, its slope facing out.
+	{
+		wedge = true,
+		size = Vector3.new(1.45, 0.7, 1.4),
+		at = Vector3.new(0.05, 0.05, -1.05),
+		turn = Vector3.new(-80, 15, 22),
+		color = Color3.fromRGB(138, 131, 120),
+		material = Enum.Material.Concrete,
+	},
+	--[[ The underside, kept thin. Held, the rock already sits on the Tank's head
+	     and shoulders, and a deeper slab here would sink it further in. ]]
+	{
+		wedge = false,
+		size = Vector3.new(1.5, 0.4, 1.6),
+		at = Vector3.new(0.05, -0.98, 0),
+		turn = Vector3.new(4, 25, -3),
+		color = Color3.fromRGB(114, 111, 104),
+		material = Enum.Material.Concrete,
+	},
+})
+
+--[[ Two bars of rebar out of the torn +Z face, side by side the way they lie in
+     a slab, each bent a different way where the concrete let go of it. Each is
+     a polyline in half-widths, starting deep in the core, and every leg is a
+     rusty cylinder. A leg runs half a bar's width past both of its points,
+     which closes the notch on the outside of the bend. ]]
+local ROCK_REBAR = table.freeze({
+	table.freeze({ Vector3.new(0.45, 0.35, 0.2), Vector3.new(0.5, 0.4, 1.7), Vector3.new(0.75, 0.95, 2.05) }),
+	table.freeze({
+		Vector3.new(-0.4, 0.3, 0.2),
+		Vector3.new(-0.45, 0.35, 1.6),
+		Vector3.new(-0.95, 0.15, 1.95),
+	}),
+})
+local ROCK_REBAR_WIDTH = 0.125 -- in half-widths: 0.3 studs on a 4.8 core, thick enough to read at range
+local ROCK_COLOR = Color3.fromRGB(118, 116, 110)
+local ROCK_RUST = Color3.fromRGB(118, 66, 40)
+
+--[[ Dust, from the core's surface. A few puffs a second while it is held, as if
+     it is crumbling in the Tank's hands, and a plume once it is thrown. The
+     plume marks the arc, and the arc is what lets a survivor read an incoming
+     rock. ]]
+local ROCK_DUST_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
+local ROCK_DUST_COLOR = ColorSequence.new(Color3.fromRGB(170, 160, 144), Color3.fromRGB(124, 116, 102))
+local ROCK_DUST_HELD = 5 -- puffs a second while held
+local ROCK_DUST_FLYING = 40 -- and in flight
+local ROCK_DUST_BURST = 12 -- shaken off at the moment of release
+--[[ The faint streak behind a thrown rock, in studs across. Its two attachments
+     sit inside the core, so the streak seems to come out of the back of the rock
+     rather than from a point beside it. ]]
+local ROCK_TRAIL_WIDTH = 2.6
+
+--[[ One welded piece of the rock. It is placed off the core first and welded
+     where it sits, since a WeldConstraint keeps the offset the two parts had
+     when it was made. It is parented UNDER the core, so destroyRock, the Debris
+     backstop and the probe's filter all take it with the core. It is massless,
+     so the core alone is the throw's mass and centre. It never collides, never
+     stops a ray and casts no shadow: the core's shadow stands in for the lump. ]]
+local function rockPiece(
+	rock: BasePart,
+	piece: BasePart,
+	size: Vector3,
+	offset: CFrame,
+	color: Color3,
+	material: Enum.Material
+)
+	piece.Size = size
+	piece.CFrame = rock.CFrame * offset
+	piece.Color = color
+	piece.Material = material
+	piece.TopSurface = Enum.SurfaceType.Smooth
+	piece.BottomSurface = Enum.SurfaceType.Smooth
+	piece.Anchored = false
+	piece.Massless = true
+	piece.CanCollide = false
+	piece.CanQuery = false
+	piece.CanTouch = false
+	piece.CastShadow = false
+	piece.Locked = true
+	piece.CollisionGroup = "Debris"
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = rock
+	weld.Part1 = piece
+	weld.Parent = piece
+	piece.Parent = rock
+end
+
+--[[ Everything that makes the core look like a torn chunk: the slabs, the
+     rebar, the dust and the streak. Built before the core is parented, so the
+     whole rock reaches the clients in one piece. ]]
+local function dressRock(rock: BasePart)
+	local half = ROCK_CORE * 0.5
+
+	for _, chunk in ROCK_CHUNKS do
+		local piece: BasePart = if chunk.wedge then Instance.new("WedgePart") else Instance.new("Part")
+		piece.Name = "Chunk"
+		local turn = chunk.turn
+		rockPiece(
+			rock,
+			piece,
+			chunk.size * half,
+			CFrame.new(chunk.at * half) * CFrame.Angles(math.rad(turn.X), math.rad(turn.Y), math.rad(turn.Z)),
+			chunk.color,
+			chunk.material
+		)
+	end
+
+	-- A Cylinder's round faces are at the ends of its X axis; flatOn lays X along the leg.
+	local width = ROCK_REBAR_WIDTH * half
+	for _, rod in ROCK_REBAR do
+		for index = 1, #rod - 1 do
+			local from, to = rod[index] * half, rod[index + 1] * half
+			local leg = to - from
+			local bar = Instance.new("Part")
+			bar.Name = "Rebar"
+			bar.Shape = Enum.PartType.Cylinder
+			rockPiece(
+				rock,
+				bar,
+				Vector3.new(leg.Magnitude + width, width, width),
+				RaycastUtil.flatOn((from + to) * 0.5, leg.Unit),
+				ROCK_RUST,
+				Enum.Material.CorrodedMetal
+			)
+		end
+	end
+
+	--[[ Off the core's surface rather than out of its middle, where a held
+	     rock would bury most of its own dust, drifting away and then sinking.
+	     Roblox does not say whether a box emitting from its surface uses every
+	     face or only its EmissionDirection face. Bottom makes the second case
+	     look right too: grit falls out from under a held rock, which is what
+	     crumbling looks like. World-space puffs, so in flight the rock leaves
+	     them behind as a plume. LightInfluence is set rather than left, because
+	     Instance.new makes an emitter fully self-lit. Lit by the scene, but not
+	     all the way: at night it still reads, without glowing. ]]
+	local dust = Instance.new("ParticleEmitter")
+	dust.Name = "Dust"
+	dust.Texture = ROCK_DUST_TEXTURE
+	dust.Color = ROCK_DUST_COLOR
+	dust.LightEmission = 0
+	dust.LightInfluence = 0.65
+	dust.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.1),
+		NumberSequenceKeypoint.new(1, 3.4),
+	})
+	dust.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.15, 0.55),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	dust.Lifetime = NumberRange.new(0.9, 1.6)
+	dust.Speed = NumberRange.new(1, 3)
+	dust.Drag = 1.5
+	dust.Acceleration = Vector3.new(0, -4, 0)
+	dust.Rotation = NumberRange.new(0, 360)
+	dust.RotSpeed = NumberRange.new(-40, 40)
+	dust.Shape = Enum.ParticleEmitterShape.Box
+	dust.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	dust.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	dust.EmissionDirection = Enum.NormalId.Bottom
+	dust.Rate = ROCK_DUST_HELD
+	dust.Parent = rock
+
+	--[[ The streak, off until the throw: see throwRock. FaceCamera turns the
+	     ribbon to face the camera at every point, so the tumble cannot roll it
+	     edge-on and pinch it to a thread. ]]
+	local upper = Instance.new("Attachment")
+	upper.Name = "TrailTop"
+	upper.Parent = rock
+	upper.Position = Vector3.new(0, ROCK_TRAIL_WIDTH * 0.5, 0)
+	local lower = Instance.new("Attachment")
+	lower.Name = "TrailBottom"
+	lower.Parent = rock
+	lower.Position = Vector3.new(0, -ROCK_TRAIL_WIDTH * 0.5, 0)
+	local trail = Instance.new("Trail")
+	trail.Name = "Trail"
+	trail.Attachment0 = upper
+	trail.Attachment1 = lower
+	trail.FaceCamera = true
+	trail.Lifetime = 0.35
+	trail.Color = ColorSequence.new(Color3.fromRGB(164, 154, 138))
+	trail.Transparency = NumberSequence.new(0.7, 1)
+	trail.WidthScale = NumberSequence.new(1, 0.35)
+	trail.LightEmission = 0
+	trail.LightInfluence = 0.65
+	trail.Enabled = false
+	trail.Parent = rock
+end
+
 local function tearRock(_model: Model, root: BasePart, state: State)
 	local rock = Instance.new("Part")
 	rock.Name = "FL_TankRock"
-	rock.Size = Vector3.one * ROCK_SIZE
-	rock.Color = DEFINITION.accentColor
-	rock.Material = Enum.Material.Slate
+	rock.Size = Vector3.one * ROCK_CORE
+	--[[ Built at the spot stepTear holds it, worked out the same way. stepTear
+	     does not move it until the next frame, and a rock left where a new part
+	     starts would sit at the world's origin for that frame, shedding dust. ]]
+	rock.CFrame = CFrame.new(root.Position + Vector3.new(0, ROCK_SIZE * 0.9, 0) + root.CFrame.LookVector * 2)
+	rock.Color = ROCK_COLOR
+	rock.Material = Enum.Material.Concrete
+	rock.TopSurface = Enum.SurfaceType.Smooth
+	rock.BottomSurface = Enum.SurfaceType.Smooth
 	rock.Anchored = true
 	rock.CanCollide = false
 	rock.CanQuery = false
@@ -465,6 +725,7 @@ local function tearRock(_model: Model, root: BasePart, state: State)
 	rock.CastShadow = true
 	rock.Locked = true
 	rock.CollisionGroup = "Debris"
+	dressRock(rock)
 	rock.Parent = Workspace
 
 	state.rock = rock
@@ -506,6 +767,20 @@ local function throwRock(model: Model, _root: BasePart, state: State, targetRoot
 	state.rockLife = 0
 	-- The rock must not detonate on the arm that threw it.
 	state.probe.FilterDescendantsInstances = { model, rock }
+
+	--[[ Out of its hands, so the dust is let loose: a burst as it goes, a plume
+	     for the rest of the flight, and the streak switched on only now. While
+	     held, the rock swings round with every turn the Tank makes to aim, and a
+	     trail drawn then would scribble those turns in the air in front of it. ]]
+	local dust = rock:FindFirstChildOfClass("ParticleEmitter")
+	if dust then
+		dust.Rate = ROCK_DUST_FLYING
+		dust:Emit(ROCK_DUST_BURST)
+	end
+	local trail = rock:FindFirstChildOfClass("Trail")
+	if trail then
+		trail.Enabled = true
+	end
 end
 
 -- ─── phases ──────────────────────────────────────────────────────────────────

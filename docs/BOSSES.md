@@ -185,6 +185,21 @@ easier.
 The behaviour the Tank was always built to demand — spread out, keep moving,
 don't stand in front of it — is now the behaviour that kills it faster.
 
+### What the rock looks like
+
+A torn lump of concrete that reads about as big as the 5.5-stud cube it
+replaced. Six slabs and wedges in a few greys stand out of a 4.8-stud concrete
+core at odd angles, so the outline is a broken lump from every side, and two
+rusty bars of rebar poke out of one broken face, each bent. While the Tank holds
+it overhead it sheds a few puffs of dust a second. Once thrown it trails a plume
+of dust and a faint streak, which marks its arc in the dark.
+
+Only the core counts. It is still the part named `FL_TankRock` that the throw
+moves, raycasts and detonates. Everything welded to it is massless, never
+collides and never stops a ray, so the throw, the blast and cover work exactly
+as they did. The layout is `ROCK_CHUNKS` and `ROCK_REBAR` in `Specials/Tank.lua`,
+written in the core's half-widths, so changing `ROCK_CORE` scales the whole lump.
+
 ---
 
 ## Where a boss is allowed to arrive
