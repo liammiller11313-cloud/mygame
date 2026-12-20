@@ -188,11 +188,15 @@ don't stand in front of it — is now the behaviour that kills it faster.
 ### What the rock looks like
 
 A torn lump of concrete that reads about as big as the 5.5-stud cube it
-replaced. Six slabs and wedges in a few greys stand out of a 4.8-stud concrete
-core at odd angles, so the outline is a broken lump from every side, and two
-rusty bars of rebar poke out of one broken face, each bent. While the Tank holds
-it overhead it sheds a few puffs of dust a second. Once thrown it trails a plume
-of dust and a faint streak, which marks its arc in the dark.
+replaced. Eight slabs and wedges in a few greys stand out of a 4.8-stud concrete
+core at odd angles: a wedge across the crown, a torn face, and slabs laid across
+six of its eight corners, so the cube's corners and most of its edges are
+buried and the outline is a broken lump whichever way it tumbles. Two rusty bars
+of rebar poke out of the torn face, each bent. The Tank holds it overhead with
+that face toward whoever it is aiming at, turning with it, and it sheds a few
+puffs of dust a second. Once thrown it trails a plume of dust and a faint
+streak, which marks its arc in the dark, and where it lands it bursts into a
+cloud of dust that hangs, with the plume, until it settles.
 
 Only the core counts. It is still the part named `FL_TankRock` that the throw
 moves, raycasts and detonates. Everything welded to it is massless, never
