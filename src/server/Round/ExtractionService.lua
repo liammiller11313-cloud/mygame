@@ -135,6 +135,16 @@ local FLAME_LIFT = 0.45
      reason. ]]
 local PILLAR_FOOT = 1
 local PILLAR_FOOT_WIDTH = 1.4
+--[[ And its width at the top, where it has faded out. Wider than the foot on
+     purpose: a beam's width runs straight from one end to the other, so
+     narrowing only the foot thinned the whole 140 studs, and the beacon read
+     about 40 percent fainter from across the map. Its area weighted by how
+     opaque it is (the beam fades from 0.35 see-through at the foot to clear at
+     the top), 0.65 x 140 x (2 x 1.4 + 2.7) / 6 = 83.4 square studs, is the old
+     2.5-to-0.5 pillar's again; narrowed at the foot alone it was 50.1. It is
+     fainter than the old one for the first third of the way up, over the
+     flare, and stronger above that. ]]
+local PILLAR_TOP_WIDTH = 2.7
 
 --[[ The floor under the pad is searched for from this far over the pad's
      centre down to this far under it. The rise is small on purpose: an awning
@@ -609,9 +619,10 @@ end
 	on one end and a Neon tip on the other, lying on the floor under the pad
 	at any heading, its tip over the pad's centre so that the pillar, the band
 	and the searchlight all share one middle. Sparks spit off the tip and a
-	small flame stands on it. The red light hangs in the flame (FLAME_LIFT),
-	and the smoke and the pillar rise from the tip, the pillar reading through
-	fog from across the map.
+	small flame stands on it. The red light hangs in the flame (FLAME_LIFT)
+	and the smoke rises from the tip. The pillar rises from just over the
+	flame (PILLAR_FOOT above the tip) and reads through fog from across the
+	map.
 
 	Round it, a red band on the ground whose outer edge is exactly Radius from
 	the pad's centre. Both stay until clearEffects. Shadows off throughout: one
@@ -745,7 +756,7 @@ local function lightFlare(pad: Vector3)
 	sky.Name = "Sky"
 	sky.Position = foot.Position + Vector3.new(0, PILLAR_HEIGHT, 0)
 	sky.Parent = flame
-	local pillar = beam(foot, sky, FLARE_COLOR, PILLAR_FOOT_WIDTH, 0.5)
+	local pillar = beam(foot, sky, FLARE_COLOR, PILLAR_FOOT_WIDTH, PILLAR_TOP_WIDTH)
 	pillar.Name = "Pillar"
 
 	flare.Parent = folder

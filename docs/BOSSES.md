@@ -188,15 +188,20 @@ don't stand in front of it — is now the behaviour that kills it faster.
 ### What the rock looks like
 
 A torn lump of concrete that reads about as big as the 5.5-stud cube it
-replaced. Eight slabs and wedges in a few greys stand out of a 4.8-stud concrete
-core at odd angles: a wedge across the crown, a torn face, and slabs laid across
-six of its eight corners, so the cube's corners and most of its edges are
-buried and the outline is a broken lump whichever way it tumbles. Two rusty bars
-of rebar poke out of the torn face, each bent. The Tank holds it overhead with
-that face toward whoever it is aiming at, turning with it, and it sheds a few
-puffs of dust a second. Once thrown it trails a plume of dust and a faint
-streak, which marks its arc in the dark, and where it lands it bursts into a
-cloud of dust that hangs, with the plume, until it settles.
+replaced: averaged over every angle it is seen from, its silhouette is 0.95 of
+the cube's. Eight slabs and wedges in a few greys stand out of a 4.33-stud
+concrete core at odd angles: a wedge across the crown, a torn face, and slabs
+laid across six of its eight corners, so the cube's corners and most of its
+edges are buried and the outline is a broken lump whichever way it tumbles.
+(The corner slabs went onto the old 4.8-stud core first, which made it 1.17 of
+the cube; the core was cut to 4.33 to bring it back.) Two rusty bars of rebar
+poke out of the torn face, each bent. The Tank holds it overhead with that face
+toward whoever it is aiming at, turning with it, and it sheds a few puffs of
+dust a second. Once thrown it trails a plume of dust and a faint streak, which
+marks its arc in the dark, and where it lands it bursts into a cloud of dust
+that hangs, with the plume, until it settles. The burst rock is set upright on
+whatever it hit, so the cloud starts on the floor or against the wall, never
+half inside it.
 
 Only the core counts. It is still the part named `FL_TankRock` that the throw
 moves, raycasts and detonates. Everything welded to it is massless, never

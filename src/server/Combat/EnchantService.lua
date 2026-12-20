@@ -80,6 +80,11 @@ local SPIN_INTERVAL = 1 / 20
      be a second number to keep in step. ]]
 local CLAIM_RANGE = GameConfig.Interaction.PickupRange
 
+--[[ How bright a book's light is: the built book's, and the light a supplied
+     book with no light of its own is given, so both are found from as far off.
+     The built book's light says why it is 3. ]]
+local BOOK_LIGHT_BRIGHTNESS = 3
+
 local EnchantService = {}
 
 local serviceTrove = Trove.new()
@@ -334,7 +339,7 @@ local function buildBook(enchant: EnchantConfig.Enchant): Model
 				local glow = Instance.new("PointLight")
 				glow.Color = enchant.color
 				glow.Range = 14
-				glow.Brightness = 2
+				glow.Brightness = BOOK_LIGHT_BRIGHTNESS
 				glow.Shadows = false
 				glow.Parent = core
 			end
@@ -635,11 +640,15 @@ local function buildBook(enchant: EnchantConfig.Enchant): Model
 	elseif enchant.id == Enums.Enchant.Frostbite then
 		--[[ A six-point star of bars, with a small diamond where they cross.
 		     0.12 wide: any thinner and from across an arena the bars are a
-		     pixel each and the star is gone. ]]
+		     pixel each and the star is gone. The diamond is 0.3 across to
+		     show past bars that wide: its two side points stand about 0.09
+		     out past where the slanted bars' edges cross, and it fills the
+		     inner corners between the arms a little. At 0.2 the bars hid all
+		     but a sliver of it. ]]
 		for _, degrees in { 90, 30, -30 } do
 			bar(1.04, 0.12, math.rad(degrees))
 		end
-		bar(0.2, 0.2, math.rad(45))
+		bar(0.3, 0.3, math.rad(45))
 	elseif enchant.id == Enums.Enchant.Leech then
 		-- A drop of blood.
 		teardrop(-0.18, 0.28, 0.58)
@@ -703,13 +712,14 @@ local function buildBook(enchant: EnchantConfig.Enchant): Model
 
 	--[[ The book's only light, at its middle and in the enchantment's colour.
 	     The pool it lays on the floor is the first thing anybody sees of the
-	     book from across a dark arena, and brighter than the slab's was (3, not
-	     2): the slab was a block of Neon the size of the book, and the real
-	     book's glow is a sigil and three bands, about a tenth of that. ]]
+	     book from across a dark arena, and it is brighter than the slab's was
+	     (BOOK_LIGHT_BRIGHTNESS is 3, the slab's was 2): the slab was a block of
+	     Neon the size of the book, and the real book's glow is a sigil and
+	     three bands, about a tenth of that. ]]
 	local light = Instance.new("PointLight")
 	light.Color = enchant.color
 	light.Range = 14
-	light.Brightness = 3
+	light.Brightness = BOOK_LIGHT_BRIGHTNESS
 	light.Shadows = false
 	light.Parent = handle
 

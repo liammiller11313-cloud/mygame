@@ -7,15 +7,20 @@
 	in trouble because their silhouette starts pulsing. That is the entire
 	reason the HUD can afford to be four small panels in a corner.
 
-	Three things are outlined and nothing else:
+	Four things are outlined and nothing else:
 	  TEAMMATES  in their identity colour from UITheme.getSurvivorColor, at
 	             UITheme.Outline.TeammateTransparency
 	  TROUBLE    an incapacitated teammate is ALWAYS fully visible and pulses at
 	             IncapPulseSpeed; a pinned one turns PinnedColor. Both cut
 	             through everything, because both are requests for help that the
 	             team has seconds to answer.
+	  THREATS    only once somebody has bought the Spotter requisition this
+	             round: a special or a boss within THREAT_MAX_DISTANCE, in its
+	             own outline colour (see collectThreats)
 	  PICKUPS    ItemColor within ItemMaxDistance, so a medkit on a shelf is
-	             findable without a search
+	             findable without a search. An enchantment book is the one
+	             exception: its own enchantment's colour, with only a light wash
+	             of fill (BOOK_FILL), so the outline does not hide which one it is
 
 	── "SOLID ONLY WHEN THEY ARE ACTUALLY HIDDEN" ──────────────────────────────
 	UITheme.Outline.TeammateOccludedOnly asks for the L4D behaviour: a filled

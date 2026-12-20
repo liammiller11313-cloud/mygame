@@ -146,11 +146,13 @@ local ROCK_TEAR_TIME = 1.1 -- visible, audible, and long enough to break sightli
 local ROCK_SIZE = 5.5
 --[[ The cube at the heart of the rock, and the only part of it the code moves,
      throws, raycasts and detonates. It is smaller than ROCK_SIZE because of what
-     is welded round it: at 4.8 the finished chunk shows about as much as the old
-     5.5 cube did from an average angle (0.95 of it). It must stay the biggest
-     part in the rock, which keeps it the assembly's root. Neither the blast nor
-     the ray test depends on it. ]]
-local ROCK_CORE = 4.8
+     is welded round it: at 4.33 the finished chunk shows about as much as the
+     old 5.5 cube did from an average angle (0.95 of it, its silhouette averaged
+     over 2,500 view directions with the rebar). On a 4.8 core the same slabs
+     showed 1.17 of it, 23 percent more than they do here. It must stay the
+     biggest part in the rock, which keeps it the assembly's root. Neither the
+     blast nor the ray test depends on it. ]]
+local ROCK_CORE = 4.33
 local ROCK_SPEED = 130 -- studs per second of flight time budget, not muzzle speed
 local ROCK_MIN_FLIGHT = 0.45
 local ROCK_MAX_FLIGHT = 2.4
@@ -419,8 +421,23 @@ end
 	has faded (ROCK_SETTLE_TIME). It is no longer state.rock, so stepRock never
 	sees it again. Only the impact does this: a Tank that dies or is removed
 	still takes its rock with it at once (destroyRock).
+
+	It is set down upright, lifted off what it hit by half the core along that
+	surface's normal, so the dust's box rests on the floor, or against the wall,
+	in the open. Moved there as it tumbled, with its middle on the hit, half the
+	box was inside the floor, and so was every puff born in that half.
+
+	The cloud is then made to hang where it landed. It is born all through the
+	box rather than on its faces: an invisible rock hides nothing born inside
+	it, and Roblox does not say which faces a box's surface emits from (see
+	dressRock), so with only the Top face it would have started a full core
+	over the floor. It drifts up, which on an upright box is straight up. And
+	nothing pulls on it any more: where a puff is born and which way it starts
+	out are settled as it is made, but the acceleration acts on every puff
+	still in the air, so the plume along the arc stops sinking too. Cloud and
+	plume hang where they are until they fade.
 ]]
-local function retireRock(state: State, position: Vector3)
+local function retireRock(state: State, position: Vector3, normal: Vector3)
 	local rock = state.rock
 	if not rock then
 		return
@@ -432,7 +449,7 @@ local function retireRock(state: State, position: Vector3)
 		trail.Enabled = false
 	end
 	rock.Anchored = true
-	rock.CFrame = rock.CFrame.Rotation + position
+	rock.CFrame = CFrame.new(position + normal * (ROCK_CORE * 0.5))
 	rock.Transparency = 1
 	rock.CastShadow = false
 	for _, descendant in rock:GetDescendants() do
@@ -442,6 +459,9 @@ local function retireRock(state: State, position: Vector3)
 	end
 	local dust = rock:FindFirstChildOfClass("ParticleEmitter")
 	if dust then
+		dust.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+		dust.EmissionDirection = Enum.NormalId.Top
+		dust.Acceleration = Vector3.zero
 		dust:Emit(ROCK_DUST_IMPACT)
 		dust.Enabled = false
 	end
@@ -463,12 +483,14 @@ local function heldFrame(root: BasePart, facing: Vector3): CFrame
 	return CFrame.lookAt(at, at - flat.Unit)
 end
 
-local function detonateRock(model: Model, state: State, position: Vector3)
+--[[ `normal` is the hit surface's, and only places the burst rock's dust
+     (retireRock); the blast and the sound go off at `position` itself. ]]
+local function detonateRock(model: Model, state: State, position: Vector3, normal: Vector3)
 	local rock = state.rock
 	if not rock then
 		return
 	end
-	retireRock(state, position)
+	retireRock(state, position, normal)
 
 	local damageService: any = Registry.find("DamageService")
 	if damageService then
@@ -515,14 +537,15 @@ local function stepRock(model: Model, state: State, dt: number)
 	if travelled > 0.05 then
 		local hit = Workspace:Raycast(state.rockFrom, delta, state.probe)
 		if hit then
-			detonateRock(model, state, hit.Position)
+			detonateRock(model, state, hit.Position, hit.Normal)
 			return
 		end
 	end
 
 	state.rockFrom = position
 	if state.rockLife >= ROCK_LIFETIME then
-		detonateRock(model, state, position)
+		-- Out of time in mid-air, over a pit or the void: no surface, so it settles as if on a floor.
+		detonateRock(model, state, position, Vector3.yAxis)
 	end
 end
 
@@ -540,8 +563,9 @@ end
 	what a box is recognised by: checked numerically, six of the eight corners
 	sit inside a chunk and about two thirds of the edges' length is covered, so
 	whichever way it turns the outline is a broken lump rather than a box with
-	slabs stuck on its faces. Every chunk is sunk 19 to 40 percent into the
-	core, so none floats.
+	slabs stuck on its faces. Every chunk has about 18 to 44 percent of its
+	volume inside the core (each corner cap 18 to 20, the torn face 40, the
+	raised crown wedge 44), so none floats.
 
 	Positions and sizes are in the core's half-widths, so 1 is a face of the
 	cube and (1, 1, 1) a corner. `turn` is degrees about X, Y and Z, in that
@@ -609,9 +633,16 @@ local ROCK_CHUNKS = table.freeze({
 		color = Color3.fromRGB(114, 111, 104),
 		material = Enum.Material.Concrete,
 	},
-	--[[ Two smaller caps under it, on opposite bottom corners. Held, the rock's
-	     underside sits on the Tank's head, and these stand off its corners, two
-	     studs out to either side of the head rather than on top of it. ]]
+	--[[ Two smaller caps under it, on opposite bottom corners. Held (heldFrame),
+	     the core's underside sits on the Tank's head, and these hang off its
+	     corners rather than over the head: each one's middle is 3.1 studs over
+	     the Tank's root and 1.9 out to the side. The -X-Y-Z cap is on the Tank's
+	     right, level with the root front to back, so beside and behind the head,
+	     over the back of the right shoulder; the +X-Y+Z cap is on its left, 3.9
+	     in front of the root, out in front of the face. That is against the
+	     grey-box Tank (PlaceholderFactory), whose head is centred 2.8 over the
+	     root and 2 in front of it and whose shoulder pads top out 3.2 over it;
+	     an artist's Tank stands taller, so look at the rock on it in Studio. ]]
 	{
 		wedge = false,
 		size = Vector3.new(1.1, 0.97, 0.55),
@@ -643,7 +674,7 @@ local ROCK_REBAR = table.freeze({
 		Vector3.new(-0.95, 0.15, 1.95),
 	}),
 })
-local ROCK_REBAR_WIDTH = 0.125 -- in half-widths: 0.3 studs on a 4.8 core, thick enough to read at range
+local ROCK_REBAR_WIDTH = 0.14 -- in half-widths: 0.3 studs on a 4.33 core, thick enough to read at range
 local ROCK_COLOR = Color3.fromRGB(118, 116, 110)
 local ROCK_RUST = Color3.fromRGB(118, 66, 40)
 
@@ -744,7 +775,9 @@ local function dressRock(rock: BasePart)
 	     crumbling looks like. World-space puffs, so in flight the rock leaves
 	     them behind as a plume. LightInfluence is set rather than left, because
 	     Instance.new makes an emitter fully self-lit. Lit by the scene, but not
-	     all the way: at night it still reads, without glowing. ]]
+	     all the way: at night it still reads, without glowing. The cloud a
+	     rock bursts into changes the shape, the direction and the fall: see
+	     retireRock. ]]
 	local dust = Instance.new("ParticleEmitter")
 	dust.Name = "Dust"
 	dust.Texture = ROCK_DUST_TEXTURE
@@ -824,7 +857,11 @@ local function tearRock(_model: Model, root: BasePart, state: State)
 	state.rock = rock
 	state.rockLife = 0
 	state.rockFrom = root.Position
-	Debris:AddItem(rock, ROCK_TEAR_TIME + ROCK_LIFETIME + 1)
+	--[[ The backstop, for a rock nothing else ever removes: the tear, the
+	     longest flight, the settle a burst rock waits out (retireRock), and a
+	     second to spare. Without the settle it fired before a rock that burst
+	     on ROCK_LIFETIME had finished settling, taking its cloud with it. ]]
+	Debris:AddItem(rock, ROCK_TEAR_TIME + ROCK_LIFETIME + ROCK_SETTLE_TIME + 1)
 end
 
 local function throwRock(model: Model, _root: BasePart, state: State, targetRoot: BasePart)
