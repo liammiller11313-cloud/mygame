@@ -50,6 +50,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local Device = require(Shared.Util.Device)
+local EnchantConfig = require(Shared.Config.EnchantConfig)
 local Enums = require(Shared.Enums)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Registry = require(Shared.Util.Registry)
@@ -462,6 +463,15 @@ local function collectThreats(eye: Vector3)
 	end
 end
 
+--[[ An enchantment book is outlined in its own enchantment's colour, with only
+     a light wash of fill. At ItemColor and the items' usual fill, every book
+     came out the same orange inside ItemMaxDistance, which hid the one thing
+     that tells a team which enchantment is lying there: its colours, on its
+     covers and its sigil. ]]
+local BOOK_FILL = 0.8
+local ENCHANT_BOOK_TAG = Attributes.EnchantBookTag
+local ENCHANT_BOOK_ID = Attributes.EnchantBook.Id
+
 local function collectPickups(eye: Vector3)
 	local maxDistance = OUTLINE.ItemMaxDistance
 	for index = 1, pickupCount do
@@ -480,7 +490,14 @@ local function collectPickups(eye: Vector3)
 
 		local distance = (pivot - eye).Magnitude
 		if distance <= maxDistance then
-			pushCandidate(model, RANK_ITEM, distance, OUTLINE.ItemColor, OUTLINE.TeammateTransparency, false)
+			local color, fill = OUTLINE.ItemColor, OUTLINE.TeammateTransparency
+			if CollectionService:HasTag(model, ENCHANT_BOOK_TAG) then
+				local enchant = EnchantConfig.get(model:GetAttribute(ENCHANT_BOOK_ID))
+				if enchant then
+					color, fill = enchant.color, BOOK_FILL
+				end
+			end
+			pushCandidate(model, RANK_ITEM, distance, color, fill, false)
 		end
 	end
 end
