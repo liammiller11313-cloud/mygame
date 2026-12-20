@@ -25,6 +25,13 @@
 	           all built DISABLED: lighting a tower is the tower service's job
 	  Strobe   the amber dome on the housing roof
 	  Panel    the generator's control panel, on the +Z side of the housing
+	  Housing, Panel Label, Exhaust Cap
+	           dressed by Campaign/Towers on the built-in tower only: the
+	           stencilled number on the housing's -Z face, LIGHT TOWER n on
+	           the label strip, the exhaust smoke over the cap. Renaming one
+	           drops that piece with a warning; moving the lenses, the
+	           housing, its -Z door handle, seam or reflector strip means
+	           recomputing SHAFT_LENGTH and NUMBER_CENTRE/NUMBER_SIZE there
 	Nothing else is named for code, and nothing else may start with "Lamp".
 
 	── WHAT IT IS ─────────────────────────────────────────────────────────────

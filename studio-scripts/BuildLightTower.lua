@@ -19,6 +19,11 @@
 	    Panel                the generator's control panel
 	Everything else is decoration.
 
+	A copy you supply goes without the built-in tower's light shafts, its LIGHT
+	TOWER n label, its stencilled number and its exhaust smoke: the game adds
+	those to its own tower only, and drives just the lenses, the strobe and the
+	lights of yours.
+
 	── SEEING IT LIT ───────────────────────────────────────────────────────────
 	Set LIT = true below and run it again. The lenses glow and the lights come
 	on, the way they will when a team lights the tower. That is only a preview

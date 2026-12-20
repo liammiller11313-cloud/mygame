@@ -141,6 +141,9 @@ export type Tower = {
 	look: string?, -- the look `apply` last put on, so it only writes on a change
 	beamLook: string?,
 	lightFactor: number, -- the brightness scale refreshBrightness last applied
+	shafts: { Beam }, -- the built-in tower's light shafts, on while lit (applyLit); empty on a supplied tower
+	puffs: ParticleEmitter?, -- the built-in tower's grey exhaust puffs, on while Lit
+	soot: ParticleEmitter?, -- the built-in tower's black exhaust smoke, on while Blown
 
 	-- Set by TowerPuzzles.prepare: nil for a tower without one, and with TowerPuzzles.Enabled off.
 	puzzle: TowerPuzzle?,

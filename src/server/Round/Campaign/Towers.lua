@@ -62,7 +62,8 @@
 	shaft out of each lens, on only while it is lit; LIGHT TOWER n printed on
 	the white strip over its control panel; a big stencilled n on the
 	generator's far (-Z) side; and an exhaust that puffs light grey while it
-	is lit and pours black smoke while it is out. No parts and no lights: a
+	is lit and pours black smoke for the BlownCooldown after it is knocked out
+	or overrun, until its ring turns white again. No parts and no lights: a
 	Beam per lens between two attachments in it, two SurfaceGuis, and two
 	ParticleEmitters on one attachment over the exhaust. A copy built with
 	studio-scripts/BuildLightTower.lua is the bare model, without them.
@@ -180,7 +181,9 @@ local LABEL_INK = Color3.fromRGB(24, 24, 26)
      and of the seam at x 5.23 (its edge at 5.205), 0.2 over the reflector
      strip's top (2.43) and 0.25 under the roof (4.8). Nothing stands in front
      of it there. At NUMBER_PIXELS the box is 83 x 96 pixels, under the 100
-     that text can be drawn at, so the number fills it. Michroma, the face the
+     that text can be drawn at, so TextScaled sizes the digit to the box rather
+     than to that cap (its ink comes out about two thirds of the box's height,
+     centred). Michroma, the face the
      fuse case's SPARES is stencilled in; a touch see-through, as sprayed
      paint is. ]]
 local NUMBER_CENTRE = Vector2.new(1.3275, 0.19)
@@ -195,7 +198,7 @@ local NUMBER_WEAR = 0.08
      rises straight up whatever the cap's tilt. Two looks, each its own
      emitter: puffs, an idling generator's light grey breath, while it is
      lit; soot, the heavy black smoke of one just knocked out or overrun,
-     while it is out. About 9 puffs or 48 soot particles in the air at a time
+     while it is Blown. About 9 puffs or 48 soot particles in the air at a time
      per tower (the rate times the mean lifetime). ]]
 local EXHAUST_LIFT = 0.15
 local SMOKE_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
@@ -572,16 +575,11 @@ local function addShafts(lamps: { BasePart }, shafts: { Beam })
 end
 
 --[[ An unparented SurfaceGui for one face of a part, lit by the world as paint
-     on that face is, holding one line of text; the caller places the text and
-     parents the gui to the part. ]]
-local function printOn(
-	face: Enum.NormalId,
-	pixels: number,
-	distance: number,
-	name: string
-): (SurfaceGui, TextLabel)
+     on that face is, holding one line of text; the caller names it, places the
+     text and parents the gui to the part. Named by the caller, in a literal,
+     so the name test in scripts/campaign_towers.py can see every name. ]]
+local function printOn(face: Enum.NormalId, pixels: number, distance: number): (SurfaceGui, TextLabel)
 	local gui = Instance.new("SurfaceGui")
-	gui.Name = name
 	gui.Face = face
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	gui.PixelsPerStud = pixels
@@ -601,7 +599,8 @@ end
 --[[ LIGHT TOWER n on the white strip over the control panel. The strip's +Z
      face, the side the Panel faces, is its Back face. ]]
 local function printLabel(strip: BasePart, index: number)
-	local gui, text = printOn(Enum.NormalId.Back, LABEL_PIXELS, LABEL_DISTANCE, "Tower Label")
+	local gui, text = printOn(Enum.NormalId.Back, LABEL_PIXELS, LABEL_DISTANCE)
+	gui.Name = "Tower Label"
 	text.Position = UDim2.fromScale(0.5, 0.5)
 	text.Size = UDim2.fromScale(0.88, 0.72)
 	text.Font = Enum.Font.GothamBold
@@ -617,7 +616,8 @@ end
      middle. ]]
 local function stencilNumber(housing: BasePart, index: number)
 	local size = housing.Size
-	local gui, text = printOn(Enum.NormalId.Front, NUMBER_PIXELS, NUMBER_DISTANCE, "Tower Number")
+	local gui, text = printOn(Enum.NormalId.Front, NUMBER_PIXELS, NUMBER_DISTANCE)
+	gui.Name = "Tower Number"
 	text.Position = UDim2.fromScale(0.5 - NUMBER_CENTRE.X / size.X, 0.5 - NUMBER_CENTRE.Y / size.Y)
 	text.Size = UDim2.fromScale(NUMBER_SIZE.X / size.X, NUMBER_SIZE.Y / size.Y)
 	text.Font = Enum.Font.Michroma
@@ -627,10 +627,9 @@ local function stencilNumber(housing: BasePart, index: number)
 	gui.Parent = housing
 end
 
--- One of the exhaust's two smokes (PUFFS, SOOT), built off.
-local function smoke(vent: Attachment, name: string, look: typeof(PUFFS)): ParticleEmitter
+-- One of the exhaust's two smokes (PUFFS, SOOT), built off; the caller names it.
+local function smoke(vent: Attachment, look: typeof(PUFFS)): ParticleEmitter
 	local emitter = Instance.new("ParticleEmitter")
-	emitter.Name = name
 	emitter.Enabled = false
 	emitter.Texture = SMOKE_TEXTURE
 	emitter.Color = look.color
@@ -661,7 +660,11 @@ local function addExhaust(cap: BasePart): (ParticleEmitter, ParticleEmitter)
 	vent.Name = "Exhaust Vent"
 	vent.Parent = cap
 	vent.CFrame = cap.CFrame:ToObjectSpace(CFrame.new(cap.Position + Vector3.yAxis * EXHAUST_LIFT))
-	return smoke(vent, "Exhaust Puffs", PUFFS), smoke(vent, "Exhaust Smoke", SOOT)
+	local puffs = smoke(vent, PUFFS)
+	puffs.Name = "Exhaust Puffs"
+	local soot = smoke(vent, SOOT)
+	soot.Name = "Exhaust Smoke"
+	return puffs, soot
 end
 
 --[[
@@ -1007,7 +1010,8 @@ local function applyLit(tower, lit: boolean)
 end
 
 --[[ The built-in tower's exhaust: grey puffs while it is lit, black smoke
-     while it is out, nothing in any other state. Switched off, an emitter's
+     while it is Blown (until it goes Dark), nothing in any other state, a
+     relight included. Switched off, an emitter's
      smoke already in the air drifts away rather than vanishing. ]]
 local function applyExhaust(tower, state: string)
 	if tower.puffs then

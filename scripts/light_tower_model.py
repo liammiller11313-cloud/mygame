@@ -276,6 +276,13 @@ DOC = """\tLightTowerModel — a Campaign light tower, as built when nobody has 
 \t           all built DISABLED: lighting a tower is the tower service's job
 \t  Strobe   the amber dome on the housing roof
 \t  Panel    the generator's control panel, on the +Z side of the housing
+\t  Housing, Panel Label, Exhaust Cap
+\t           dressed by Campaign/Towers on the built-in tower only: the
+\t           stencilled number on the housing's -Z face, LIGHT TOWER n on
+\t           the label strip, the exhaust smoke over the cap. Renaming one
+\t           drops that piece with a warning; moving the lenses, the
+\t           housing, its -Z door handle, seam or reflector strip means
+\t           recomputing SHAFT_LENGTH and NUMBER_CENTRE/NUMBER_SIZE there
 \tNothing else is named for code, and nothing else may start with "Lamp".
 
 \t── WHAT IT IS ─────────────────────────────────────────────────────────────

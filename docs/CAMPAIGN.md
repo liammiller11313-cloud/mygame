@@ -219,7 +219,8 @@ A lit tower can be put out two ways:
   6 of them for a solo player, 7 for two, 8 for three, 9 for four, 10 for five
   or more. The pip flashes and the card reads `UNDER ATTACK` for this too.
 
-When it goes out, the lamps, beam and hum stop, sparks fly, RADIO says *"We lost
+When it goes out, the lamps, beam and hum stop, sparks fly, black smoke pours
+from the built-in tower's exhaust, RADIO says *"We lost
 light tower 2. The dark's spreading!"* and the card stamps `LIGHT TOWER 2 LOST`.
 Six seconds later the ring is white again and you can relight it in **half** the
 time (6 seconds for tower 1 with the whole team). A relight never asks for the
@@ -840,7 +841,8 @@ ReplicatedStorage
   printed on the white strip over the control panel, a big stencilled number on
   the generator's −Z side (the side away from the panel), and smoke from the
   exhaust on the roof, light grey puffs while it is lit and heavy black smoke
-  while it is out. None of this goes on a tower you supply, or on a copy built
+  for the six seconds after it goes out, until its ring is white again. None of
+  this goes on a tower you supply, or on a copy built
   with `BuildLightTower.lua`, which builds the bare model: a tower made from
   that copy has a blank label strip, no number and no shafts or smoke. A beam
   or smoke you put in your own model is left exactly as you saved it, in every
@@ -1389,12 +1391,19 @@ saw.
 - [ ] With a friend it fills faster, and the readout shows a dot for each of you.
 - [ ] Alone, with 3 or more zombies in the ring: `BLOCKED — CLEAR THE RING` in red,
       and the bar stops. It never goes back down.
-- [ ] When it lights: the lamps blaze, the beam goes up, the hum starts, Pain Pills
+- [ ] When it lights: the lamps blaze, the beam goes up, the hum starts (on the
+      built-in tower four soft shafts of light fan out and down from the lenses
+      to the ground, and its exhaust puffs light grey), Pain Pills
       appear in front of the control panel, RADIO speaks, the card stamps
       `LIGHT TOWER 1 LIT`, and 3 seconds later tower 2 unlocks, sealed, with
       RADIO's *"Light tower 2's panel is locked …"*. Its strobe breathes slow amber
       while it is next (sealed or not), flashes fast while being lit, and glows
       steady once lit.
+- [ ] Walk round a built-in tower: `LIGHT TOWER n` in dark print on the white
+      strip over its control panel, and a big dark n stencilled on the
+      generator's other side (away from the panel), on the door nearer the
+      hitch, clear of the handle, the seam and the reflector strip. A supplied
+      tower has neither.
 - [ ] No item ever spawns inside a trailer, and the item pads that were under
       towers, or under a fuse, a note or a tag, stay empty through the round.
 - [ ] With a friend (alone, dying is a wipe), die in a wave: at the next breather
@@ -1403,7 +1412,8 @@ saw.
       the card reads `LIGHT TOWER n UNDER ATTACK`, *"The Tank is on light tower
       n!"* comes 1.2 seconds later, and 2.5 seconds after it stepped in the tower
       goes out (sparks, the `LIGHT TOWER n LOST` stamp, the strobe flashing red for
-      3 seconds). The horde grows and the sky darkens. Out of the ring the card
+      3 seconds, heavy black smoke from the built-in tower's exhaust until the
+      ring is white again). The horde grows and the sky darkens. Out of the ring the card
       says `LIGHT TOWER n IS OUT — RELIGHT IT` (while there is still a tower to
       light, its puzzle done and its bar not filling); 6 seconds later the ring is
       white, the readout in it says `STAND HERE TO RELIGHT IT`, and it relights in
