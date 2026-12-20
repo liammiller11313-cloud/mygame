@@ -22,6 +22,9 @@ export type PierceHit = {
 	model: Model?,
 }
 
+-- A per-hit question pierce asks: isPierceable and isFree are both one.
+export type PierceTest = (RaycastResult) -> boolean
+
 --[[ Params that ignore a list of instances. The default for almost every cast. ]]
 function RaycastUtil.excluding(ignoreList: { Instance }): RaycastParams
 	local params = RaycastParams.new()
@@ -51,9 +54,20 @@ end
 	adds the hit and ends the cast — that is a wall. Returning true adds the hit
 	and keeps going, spending one pierce — that is a zombie.
 
+	`isFree`, optional, picks out the pierceable hits that spend NOTHING: a
+	corpse, a gib, a teammate the round could not hurt. Without it they each
+	took a pierce, so a round with no penetration stopped dead on a gib, and
+	every other one lost a body of reach to each corpse in front of it. Free
+	passes are still hits (in order, in the list) and are still capped, at
+	MAX_FREE_PASSES, so the cast always ends.
+
 	Returns hits in the order they were struck, which is what damage falloff and
 	penetration falloff both need.
 ]]
+--[[ How many free passes one round may make on top of its pierces. They spend
+     no penetration, but the loop still needs an end, and a round that has
+     threaded this many corpses has done enough; past it they count again. ]]
+local MAX_FREE_PASSES = 12
 --[[ One params for every pierce, reset per call. Called once per pellet at up to
      dozens of shots a second, and a fresh RaycastParams and a cloned ignore list
      each time was the only allocation in that loop. Safe to share because a
@@ -66,7 +80,8 @@ function RaycastUtil.pierce(
 	maxDistance: number,
 	maxPierces: number,
 	ignoreList: { Instance },
-	isPierceable: (RaycastResult) -> boolean
+	isPierceable: PierceTest,
+	isFree: PierceTest?
 ): { PierceHit }
 	local hits: { PierceHit } = {}
 	local params = pierceParams
@@ -76,13 +91,13 @@ function RaycastUtil.pierce(
 	local unit = direction.Unit
 	local remaining = maxDistance
 	local pierced = 0
+	local freePasses = 0
 
-	-- +1 because the final cast is allowed to land on the wall that stops us.
-	for _ = 1, maxPierces + 1 do
-		if remaining <= 0 then
-			break
-		end
-
+	--[[ Every pass either ends the cast or spends a pierce or a free pass, and
+	     both are capped, so this always ends: at most maxPierces + 1 bodies
+	     (the +1 is the last body struck) and MAX_FREE_PASSES free passes, and
+	     then the wall that stops the round. ]]
+	while remaining > 0 do
 		local result = workspace:Raycast(currentOrigin, unit * remaining, params)
 		if not result then
 			break
@@ -104,9 +119,13 @@ function RaycastUtil.pierce(
 			break
 		end
 
-		pierced += 1
-		if pierced > maxPierces then
-			break
+		if isFree and freePasses < MAX_FREE_PASSES and isFree(result) then
+			freePasses += 1
+		else
+			pierced += 1
+			if pierced > maxPierces then
+				break
+			end
 		end
 
 		-- Step slightly past the surface so the next cast does not re-hit it.

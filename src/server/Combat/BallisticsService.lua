@@ -352,6 +352,39 @@ local function isPierceable(result: RaycastResult): boolean
 	return true
 end
 
+--[[
+	What a round passes through at no cost to its penetration, of the things
+	isPierceable lets it through: the Debris, Gib and Ghost groups (bodies,
+	severed limbs, gibs, an enchantment book), a dead body, and a teammate it
+	could not have hurt. isPierceable's own comments promise exactly this, and
+	RaycastUtil.pierce took a pierce for each of them anyway, so the Flare Gun
+	(penetration 0) stopped dead on a gib or on the wave's book, and every
+	other gun lost a body of reach to each corpse in front of it.
+
+	By instance, so the second cast through a broken window can count what the
+	first one spent with the same rule; isFreePass is the form pierce takes.
+]]
+local function passesFree(instance: Instance): boolean
+	if instance:IsA("BasePart") then
+		local group = instance.CollisionGroup
+		if group == "Debris" or group == "Gib" or group == "Ghost" then
+			return true
+		end
+	end
+	local model, humanoid = RigUtil.getCharacterFromPart(instance)
+	if not model or not humanoid then
+		return false
+	end
+	if model:GetAttribute(Attributes.Infected.IsDead) == true or humanoid.Health <= 0 then
+		return true
+	end
+	return Players:GetPlayerFromCharacter(model) ~= nil and not GameConfig.Survivor.FriendlyFireEnabled
+end
+
+local function isFreePass(result: RaycastResult): boolean
+	return passesFree(result.Instance)
+end
+
 local function headPositionOf(character: Model): Vector3?
 	local head = character:FindFirstChild("Head")
 	if head and head:IsA("BasePart") then
@@ -786,7 +819,8 @@ function BallisticsService:resolveShot(
 			maxDistance,
 			definition.penetration,
 			ignore,
-			isPierceable
+			isPierceable,
+			isFreePass
 		)
 
 		local last = hits[#hits]
@@ -847,9 +881,10 @@ function BallisticsService:resolveShot(
 					end
 
 					piercedBodies += 1
-				elseif not model then
+				elseif not model and not passesFree(hit.instance) then
 					-- Scenery. Blood on flesh is GoreService's; sparks and dust on the
-					-- world are this one's.
+					-- world are this one's. A free pass (a gib, the book) is not
+					-- scenery: the round went through it, so it leaves no mark on it.
 
 					--[[ Whether it broke, asked FIRST: something that just broke has
 					     no surface left to mark. The WorldBroken event is this
@@ -934,18 +969,24 @@ function BallisticsService:resolveShot(
 			pelletDamage *= DestructionConfig.Glass.PierceDamageScale
 
 			local skip = table.clone(ignore)
+			-- What the first pass really spent: its free passes cost nothing (passesFree).
+			local spent = 0
 			for index = 1, #hits - 1 do
 				local earlier = hits[index]
 				table.insert(skip, if earlier.model then earlier.model else earlier.instance)
+				if not passesFree(earlier.instance) then
+					spent += 1
+				end
 			end
 			local stepped = pane.distance + 0.1
 			local resumed = RaycastUtil.pierce(
 				pane.position + pelletDirection * 0.1,
 				pelletDirection,
 				maxDistance - stepped,
-				math.max(definition.penetration - (#hits - 1), 0),
+				math.max(definition.penetration - spent, 0),
 				skip,
-				isPierceable
+				isPierceable,
+				isFreePass
 			)
 			for _, later in resumed do
 				later.distance += stepped
