@@ -27,8 +27,8 @@
 	Edit mode left a value, and cleared again the moment it is read, so setting
 	the same value twice does it twice. Every refusal is printed with its
 	reason. Outside Studio nothing listens, and isGod() and isCalm() only ever
-	answer false, so the
-	published game behaves exactly as it would without this file.
+	answer false, so the published game behaves exactly as it would without
+	this file.
 
 	  Book          the next of EnchantConfig.All (EMBER, FROSTBITE, LEECH,
 	                SAVAGE, then round again), 8 studs in front of the first
@@ -53,11 +53,16 @@
 	RunService:IsStudio() themselves after it, so nothing left in memory could
 	reach a live game:
 
-	  SurvivorService  damage(), the downed and hanging clocks, a ledge's catch
+	  SurvivorService  damage(), the downed and hanging clocks, a ledge's
+	                   catch, and the Humanoid.Died handler, which turns a
+	                   death the engine causes (the void, a Brickbattle tool)
+	                   into a respawn at a spawn point
 	  InfectedService  spawn(), the one door every infected comes through
 	  DirectorService  its spawn queue, before any placement search
 
 	Neither ends with the round, so every wave 1 says which are still on.
+	That line starts "[TestSwitches] FL_DebugTest" like every other line
+	here, so an Output filtered on FL_DebugTest shows it too.
 
 	See docs/RANDOM_EVENTS.md, "Studio test switches".
 ]]
@@ -318,11 +323,12 @@ end
 
 --[[ How many spawn requests the Director has dropped from a full queue, or
      nil when that cannot be read. Its _enqueue refuses a request while
-     MAX_QUEUED_SPAWNS are already waiting and counts it here, and releaseBoss
-     does not look at the refusal, so a Tank asked for into a full queue is
-     neither placed nor queued. Read before and after the call; nothing on
-     that path yields, so the Director's own report, which empties the count
-     on its tick, cannot run in between. ]]
+     MAX_QUEUED_SPAWNS (DirectorService.MaxQueuedSpawns) are already waiting
+     and counts it here, and releaseBoss does not look at the refusal, so a
+     Tank asked for into a full queue is neither placed nor queued. Read
+     before and after the call; nothing on that path yields, so the
+     Director's own report, which empties the count on its tick, cannot run
+     in between. ]]
 local function droppedSpawns(director: any): number?
 	local dropped = director._dropped
 	return if typeof(dropped) == "number" then dropped else nil
@@ -439,12 +445,19 @@ local function releaseTank(value: string): string
 	     could not be built is dropped with DirectorService's own warning. ]]
 	local droppedAfter = droppedSpawns(director)
 	if droppedBefore and droppedAfter and droppedAfter > droppedBefore then
+		--[[ The cap read from the Director rather than copied here, so the line
+		     cannot go on quoting an old number after the cap is changed. ]]
+		local cap = director.MaxQueuedSpawns
+		local waiting = if typeof(cap) == "number"
+			then string.format("%d requests already waiting", cap)
+			else "as many requests already waiting as it holds"
 		return refuse(
 			value,
-			"releaseBoss found nowhere to stand the Tank, and the Director's spawn queue was full "
-				.. "(64 requests already waiting: a panic event, or a horde with nowhere out of "
-				.. "sight to stand either), so the request was dropped rather than queued and nothing will "
-				.. "arrive. Set Tank again once the horde is getting through"
+			"releaseBoss found nowhere to stand the Tank, and the Director's spawn queue was full ("
+				.. waiting
+				.. ": a panic event, or a horde with nowhere out of sight to stand either), so the "
+				.. "request was dropped rather than queued and nothing will arrive. Set Tank again once "
+				.. "the horde is getting through"
 		)
 	end
 	local after = queuedBosses(director)
@@ -573,6 +586,17 @@ local function setGod(value: string, argument: string?): string
 	return "done"
 end
 
+--[[ How the Calm line names a kind: its id split into words where the case
+     changes ("BacteriaMonster" is "Bacteria Monster"), and the plurals a
+     plain "s" gets wrong. ]]
+local IRREGULAR_PLURALS = table.freeze({ Witch = "Witches" })
+local function singularOf(kind: string): string
+	return (string.gsub(kind, "(%l)(%u)", "%1 %2"))
+end
+local function pluralOf(kind: string): string
+	return IRREGULAR_PLURALS[kind] or (singularOf(kind) .. "s")
+end
+
 --[[
 	Every infected that is up, off the board, except the bosses, and what went.
 
@@ -585,17 +609,6 @@ end
 	player back to being a ghost. The bosses stay: a Tank or a Witch on the
 	board is something a tester asked for, or a wave sent on purpose.
 ]]
---[[ How the Calm line names a kind: its id split into words where the case
-     changes ("BacteriaMonster" is "Bacteria Monster"), and the plurals a
-     plain "s" gets wrong. ]]
-local IRREGULAR_PLURALS = table.freeze({ Witch = "Witches" })
-local function singularOf(kind: string): string
-	return (string.gsub(kind, "(%l)(%u)", "%1 %2"))
-end
-local function pluralOf(kind: string): string
-	return IRREGULAR_PLURALS[kind] or (singularOf(kind) .. "s")
-end
-
 local function clearHorde(): string
 	local infected = Registry.find("InfectedService")
 	if
@@ -725,7 +738,9 @@ function TestSwitches:start()
 	--[[ God and Calm outlive the round they were set in, so the top of every
 	     round says which are still on. A tester who forgot one would
 	     otherwise read a quiet wave, or a survivor who will not go down, as a
-	     bug in the game. ]]
+	     bug in the game. Under the same prefix as every other line here, or
+	     an Output filtered on FL_DebugTest would hide the one line meant for
+	     somebody who has forgotten. ]]
 	local round = Registry.find("RoundService")
 	if round and round.waveChanged then
 		serviceTrove:add(round.waveChanged:connect(function(index: number)
@@ -742,7 +757,7 @@ function TestSwitches:start()
 			if #on > 0 then
 				print(
 					string.format(
-						"[TestSwitches] reminder: %s %s ON",
+						"[TestSwitches] FL_DebugTest reminder: %s %s ON",
 						listed(on),
 						if #on == 1 then "is" else "are"
 					)

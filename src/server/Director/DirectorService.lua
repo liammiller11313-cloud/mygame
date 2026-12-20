@@ -278,6 +278,12 @@ local DEFAULT_BUDGET: WaveBudget = table.freeze({
 
 local DirectorService = {}
 
+--[[ The spawn queue's cap, MAX_QUEUED_SPAWNS, readable from outside, so a
+     line that quotes it (TestSwitches' refusal when a Tank meets a full
+     queue) never goes on quoting an old number. A copy for reading only:
+     _enqueue reads the local, so writing this changes nothing. ]]
+DirectorService.MaxQueuedSpawns = MAX_QUEUED_SPAWNS
+
 --[[ (newState: string, oldState: string) ]]
 
 local random = Random.new()

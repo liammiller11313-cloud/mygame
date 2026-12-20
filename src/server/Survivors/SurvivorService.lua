@@ -397,11 +397,16 @@ end
 --[[
 	Studio's God switch (TestSwitches, FL_DebugTest "God"): while it is on, no
 	survivor takes damage, goes down or dies from anything the game does.
-	Asked at the three places that can happen: damage(), the one door every
+	Asked at the four places that can happen: damage(), the one door every
 	hurt comes through, so the horde, the specials, a blast, fire and acid
-	all stop at one line; the downed and hanging clocks in _stepRecord; and
-	ledgeHang, whose clock ends in a down. A body the engine itself kills, by
-	dropping it out of the world, still dies: there is no body left to save.
+	all stop at one line; the downed and hanging clocks in _stepRecord;
+	ledgeHang, whose clock ends in a down; and the Humanoid.Died handler in
+	_onCharacterAdded, for a body the engine kills without asking damage()
+	(the void, a Brickbattle tool). There is no body left to save there, so
+	that one is a respawn at a spawn point instead: a fresh body with the
+	starting loadout, as after a defib, so whatever they picked up in the
+	round is gone, on the permanent health they had (temp health gone, and
+	1 HP if they were down).
 
 	Looked up by name at the moment it is asked, as every service here asks
 	another, and the switch is read first: one table lookup and a function
@@ -417,6 +422,19 @@ local function godMode(): boolean
 		and switches.isGod() == true
 		and RunService:IsStudio()
 end
+
+--[[ The states God's respawn may take a body out of: a survivor in the round.
+     Not Dead, which is already dying, and not Spectating, which is nobody's
+     survivor at all: a Versus infected player's ghost can be wearing a record
+     in that state, and a ghost that fell out of the world came back as a
+     survivor with a rig. ]]
+local GOD_RESPAWN_STATES: { [string]: boolean } = {
+	[STATE.Healthy] = true,
+	[STATE.Hurt] = true,
+	[STATE.Incapacitated] = true,
+	[STATE.LedgeHanging] = true,
+	[STATE.Pinned] = true,
+}
 
 -- ─── record lifecycle ────────────────────────────────────────────────────────
 
@@ -1362,11 +1380,35 @@ function SurvivorService:_onCharacterAdded(player: Player, character: Model)
 		-- a stray script) still has to travel through the death path.
 		if record.state ~= STATE.Dead then
 			--[[ Except under God (Studio only): a fresh body at a spawn point
-			     instead, on the health they had. The void is the one fall here
-			     that kills, and a Tank's punch can throw a tester off the map
-			     even with damage off. Refusing the death outright would leave a
-			     dead Humanoid recorded as Healthy. ]]
-			if godMode() then
+			     instead, on the permanent health they had. The void is the one
+			     fall here that kills, and a Tank's punch can throw a tester off
+			     the map even with damage off.
+
+			     Only when _respawn will really give them that body, because a
+			     death refused with no body to follow would leave a dead
+			     Humanoid recorded alive. So: a survivor in the round
+			     (GOD_RESPAWN_STATES), the record this body belongs to, and
+			     nobody _respawn turns away. Not the eliminated, whom
+			     Campaign's escape stands back up with no lives left; not
+			     somebody who asked to leave; not somebody already gone, who
+			     has no body to load. Everyone else dies here as they would
+			     without God.
+
+			     And first what kill() would have cleared, which _respawn does
+			     not: the pin, so a Charger still alive cannot carry on
+			     steering the new body, and anything they were doing for
+			     somebody or somebody was doing for them (a revive, a heal). ]]
+			if
+				godMode()
+				and GOD_RESPAWN_STATES[record.state]
+				and records[player] == record
+				and not record.eliminated
+				and player:GetAttribute(Attributes.Player.LeftMatch) ~= true
+				and player.Parent == Players
+			then
+				self:_clearPinFields(record)
+				self:_cancelInteraction(record)
+				self:_cancelHelp(record)
 				local health = math.max(record.health, 1)
 				self:_respawn(player, nil, health)
 				return

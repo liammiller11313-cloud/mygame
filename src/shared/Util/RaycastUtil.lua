@@ -19,7 +19,18 @@ export type PierceHit = {
 	normal: Vector3,
 	material: Enum.Material,
 	distance: number,
+	--[[ The body the part belongs to: its nearest Model, when that Model has a
+	     Humanoid (a zombie, a survivor, a corpse, a Versus ghost). Nil for
+	     everything else, a building's wall and a gib alike. A round that goes
+	     through the hit never meets this body again, or only the part when
+	     this is nil; see pierce. ]]
 	model: Model?,
+	--[[ True when isFree let the round through at no cost, decided as the ray
+	     was cast. A caller counting what a cast spent reads this rather than
+	     asking again, because the answer can change under it: the shot's own
+	     damage kills a zombie the round paid to go through, and asked
+	     afterwards that zombie reads as a free corpse. ]]
+	free: boolean?,
 }
 
 -- A per-hit question pierce asks: isPierceable and isFree are both one.
@@ -58,8 +69,17 @@ end
 	corpse, a gib, a teammate the round could not hurt. Without it they each
 	took a pierce, so a round with no penetration stopped dead on a gib, and
 	every other one lost a body of reach to each corpse in front of it. Free
-	passes are still hits (in order, in the list) and are still capped, at
-	MAX_FREE_PASSES, so the cast always ends.
+	passes are still hits (in order, in the list, marked `free`) and are
+	still capped, at MAX_FREE_PASSES, so the cast always ends. Past the cap
+	they spend a pierce like anything else, and are not marked.
+
+	What the round goes through leaves the rest of the cast: a body whole (its
+	Model, when that Model has a Humanoid), anything else as the one part it
+	hit. Never the nearest Model whatever it is. For a loose part in one of a
+	map's Folders that Model is the map itself, and for a part directly under
+	a building it is the building: going through a thrown chair took every
+	wall in the building out of the rest of the ray, and a round went on to
+	the zombie on the far side of them.
 
 	Returns hits in the order they were struck, which is what damage falloff and
 	penetration falloff both need.
@@ -103,17 +123,20 @@ function RaycastUtil.pierce(
 			break
 		end
 
+		local instance = result.Instance
 		local travelled = (result.Position - currentOrigin).Magnitude
-		local model = result.Instance:FindFirstAncestorOfClass("Model")
+		local nearest = instance:FindFirstAncestorOfClass("Model")
+		local body = if nearest and nearest:FindFirstChildOfClass("Humanoid") then nearest else nil
 
-		table.insert(hits, {
-			instance = result.Instance,
+		local hit: PierceHit = {
+			instance = instance,
 			position = result.Position,
 			normal = result.Normal,
 			material = result.Material,
 			distance = (result.Position - origin).Magnitude,
-			model = model,
-		})
+			model = body,
+		}
+		table.insert(hits, hit)
 
 		if not isPierceable(result) then
 			break
@@ -121,6 +144,7 @@ function RaycastUtil.pierce(
 
 		if isFree and freePasses < MAX_FREE_PASSES and isFree(result) then
 			freePasses += 1
+			hit.free = true
 		else
 			pierced += 1
 			if pierced > maxPierces then
@@ -132,8 +156,9 @@ function RaycastUtil.pierce(
 		remaining -= travelled + 0.1
 		currentOrigin = result.Position + unit * 0.1
 
-		-- Whatever we just pierced must not be hit twice by the same round.
-		params:AddToFilter(if model then model else result.Instance)
+		-- What it just went through must not be hit twice by the same round:
+		-- the whole body, or the one part (see the header for why no more).
+		params:AddToFilter(body or instance)
 	end
 
 	return hits

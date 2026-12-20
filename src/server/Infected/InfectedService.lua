@@ -816,7 +816,10 @@ function InfectedService:despawn(model: Model)
 	self:_publishCounts()
 end
 
---[[ Clears the board. Round reset only. ]]
+--[[ Clears the board, or every infected of one kind, through despawn: a quiet
+     removal, never a kill. Called by RoundService's reset, by VersusService
+     between halves, by Campaign's escape cutscene, and by TestSwitches' Calm
+     sweep, which goes one kind at a time and leaves the bosses. ]]
 function InfectedService:despawnAll(kind: string?)
 	for index = #self._alive, 1, -1 do
 		local record = self._alive[index]

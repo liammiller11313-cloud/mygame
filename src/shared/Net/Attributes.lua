@@ -471,11 +471,11 @@ Attributes.Game = table.freeze({
 	EventName = "FL_EventName", -- string, what to call it on screen
 	EventEndsAt = "FL_EventEndsAt", -- number, absolute GetServerTimeNow stamp
 	--[[ Studio only, and one of the attributes here a PERSON writes (DebugTest
-	     below is another): a tester sets
-	     it from the command bar in the Server view of a Play session, and
-	     RandomEventDirector (which only listens when RunService:IsStudio())
-	     starts that event once through its normal start path, says why in the
-	     Output if it will not, and clears it. See docs/RANDOM_EVENTS.md. ]]
+	     below is another): a tester sets it from the command bar in the Server
+	     view of a Play session, and RandomEventDirector (which only listens
+	     when RunService:IsStudio()) starts that event once through its normal
+	     start path, says why in the Output if it will not, and clears it. See
+	     docs/RANDOM_EVENTS.md. ]]
 	DebugEvent = "FL_DebugEvent", -- string, an EventConfig id, or nil
 	--[[ The same kind of switch, for the things a round takes minutes to reach.
 	     Set the same way; TestSwitches (which only listens when

@@ -292,7 +292,8 @@ end
 	What one round does when it meets a surface. No upvalues, so this is created
 	once for the whole server rather than per shot.
 
-	  true   the round passes through and spends one point of penetration
+	  true   the round passes through, for one point of penetration, or for
+	         nothing when passesFree below says so
 	  false  the round stops here
 
 	Corpses, gibs and severed limbs return true unconditionally. RigUtil.makeDebris
@@ -307,6 +308,12 @@ end
 	stopping a survivor's rounds. Ghosts used to borrow "Debris" and were let
 	through by the test above; they have their own group now only so that a
 	broken window stops them (see the server bootstrap's COLLISION_RULES).
+
+	The same group test lets through a prop a blast has thrown, which flies in
+	"Debris" for its few seconds in the air (DestructionService.shove). It is
+	still the map's own chair or crate, so unlike a corpse or a limb it costs
+	a point of penetration to go through, and the hit loop still marks it and
+	can break it; see passesFree.
 ]]
 local function isPierceable(result: RaycastResult): boolean
 	local instance = result.Instance
@@ -353,25 +360,81 @@ local function isPierceable(result: RaycastResult): boolean
 end
 
 --[[
+	Whether a "Debris" part is a prop a blast threw, rather than a corpse, a
+	limb or the book. By where it is: inside the live map. DestructionService
+	only ever throws the live map's own parts and never moves them out of it
+	(blast searches the live root and nothing else, propRootOf keeps to it,
+	stepFlights drops a flight that leaves it), and nothing else in the game
+	puts a "Debris" part in the map: a corpse stays in Workspace.Infected or is
+	a player's own body, limbs go to GoreService's FL_Gore, the book and the
+	Tank's rock to Workspace, a pipe bomb to ProjectileService's folder. The
+	pieces a break throws are drawn by each client and never reach this.
+
+	Asked only of the Debris group, which a round seldom meets.
+]]
+local function isThrownProp(part: BasePart): boolean
+	local maps = Registry.find("MapService")
+	if not maps or typeof(maps.getCurrentRoot) ~= "function" then
+		return false
+	end
+	local root = maps:getCurrentRoot()
+	return typeof(root) == "Instance" and part:IsDescendantOf(root)
+end
+
+--[[
 	What a round passes through at no cost to its penetration, of the things
-	isPierceable lets it through: the Debris, Gib and Ghost groups (bodies,
-	severed limbs, gibs, an enchantment book), a dead body, and a teammate it
-	could not have hurt. isPierceable's own comments promise exactly this, and
+	isPierceable lets it through. A body that the round could not hurt, or
+	the loose bits of one, costs nothing: the Gib and Ghost groups, the Debris
+	group (a corpse, a severed limb, the enchantment book, a thrown pipe bomb,
+	a survivor a Charger is carrying off), a dead body, and a teammate with
+	friendly fire off. isPierceable's own comments promise exactly this, and
 	RaycastUtil.pierce took a pierce for each of them anyway, so the Flare Gun
 	(penetration 0) stopped dead on a gib or on the wave's book, and every
 	other gun lost a body of reach to each corpse in front of it.
 
-	By instance, so the second cast through a broken window can count what the
-	first one spent with the same rule; isFreePass is the form pierce takes.
+	Two things isPierceable lets through still cost a point:
+
+	  a prop a blast threw (isThrownProp). It is in "Debris" only for its few
+	  seconds in the air, so a chair does not fling the survivors it meets,
+	  and it is still scenery. Free, even the Flare Gun went on through it
+	  (and, while pierce still filtered the nearest Model, through every wall
+	  of the building it stood in), and a crate thrown across the room could
+	  not be shot apart. The hit loop marks it and lets DestructionService
+	  break it, as it always did.
+
+	  a living player's body with friendly fire on, asked before the groups:
+	  the Charger carries its victim in "Debris", and a Versus ghost is its
+	  player's character until they take a body. A round that can hurt
+	  somebody pays to go through them, as for a zombie. Free, the hit loop
+	  hurt the carried teammate and the round went on into the Charger for
+	  nothing.
+
+	Asked once, as pierce casts (isFreePass is the form it takes), and the
+	answer rides on the hit as PierceHit.free. The shot's own damage can kill
+	a zombie it paid to go through, and asked again afterwards, that zombie
+	would read as a free corpse.
 ]]
-local function passesFree(instance: Instance): boolean
-	if instance:IsA("BasePart") then
-		local group = instance.CollisionGroup
-		if group == "Debris" or group == "Gib" or group == "Ghost" then
-			return true
+local function passesFree(part: BasePart): boolean
+	if GameConfig.Survivor.FriendlyFireEnabled then
+		local model, humanoid = RigUtil.getCharacterFromPart(part)
+		if
+			model
+			and humanoid
+			and humanoid.Health > 0
+			and model:GetAttribute(Attributes.Infected.IsDead) ~= true
+			and Players:GetPlayerFromCharacter(model)
+		then
+			return false
 		end
 	end
-	local model, humanoid = RigUtil.getCharacterFromPart(instance)
+	local group = part.CollisionGroup
+	if group == "Gib" or group == "Ghost" then
+		return true
+	end
+	if group == "Debris" then
+		return not isThrownProp(part)
+	end
+	local model, humanoid = RigUtil.getCharacterFromPart(part)
 	if not model or not humanoid then
 		return false
 	end
@@ -767,12 +830,14 @@ function BallisticsService:resolveShot(
 	local directions = ShotPattern.generate(unit, seed, definition.pellets, spread)
 	local ignore: { Instance } = { character }
 	--[[ With friendly fire off, teammates are left out of the cast altogether,
-	     as MeleeService does. isPierceable lets the shot through them, but
-	     RaycastUtil.pierce counts everything it passes through against the
-	     weapon's penetration, and the hit loop below counts a live body for the
-	     falloff. So a teammate in a doorway still halved an M1911A1's damage to
-	     the zombie behind them and used up its second body, and stopped a
-	     no-penetration round such as the flare gun's dead in their back. ]]
+	     as MeleeService does. passesFree would let the round through them for
+	     nothing now, but a body the cast never meets is cheaper still: no ray
+	     stops on it, a crowded doorway spends none of RaycastUtil's
+	     MAX_FREE_PASSES, and the hit loop has nothing to skip. Before free
+	     passes this list was all that did it, and a teammate in a doorway
+	     halved an M1911A1's damage to the zombie behind them, used up its
+	     second body, and stopped a no-penetration round such as the flare
+	     gun's dead in their back. ]]
 	if survivors and not GameConfig.Survivor.FriendlyFireEnabled then
 		for _, other in survivors:getSurvivorCharacters() do
 			if other ~= character then
@@ -850,41 +915,56 @@ function BallisticsService:resolveShot(
 				local model, targetHumanoid = RigUtil.getCharacterFromPart(hit.instance)
 
 				if model and targetHumanoid and RigUtil.isAlive(model) then
-					local region = RigUtil.getHitRegion(hit.instance)
-					local result = damageService:applyDamage(
-						model,
-						pelletDamage,
-						Types.newDamageContext({
-							attacker = shooter,
-							weaponId = weaponId,
-							damageType = damageType,
-							region = region,
-							hitPart = hit.instance,
-							hitPosition = hit.position,
-							hitNormal = hit.normal,
-							direction = pelletDirection,
-							distance = hit.distance,
-							piercedCount = piercedBodies,
-						})
-					)
+					--[[ A living body the round went through for nothing
+					     (hit.free, see passesFree) is one it could not hurt.
+					     With friendly fire off it is not shot at all: it is a
+					     teammate or a Versus ghost, and DamageService would
+					     only refuse the hit and tell the shooter off for it.
+					     And it never counts toward the falloff: a played
+					     infected's ghost box sits round its legs, so a leg shot
+					     could meet the ghost first and lose up to half its
+					     damage to a body nobody can see. ]]
+					if not hit.free or GameConfig.Survivor.FriendlyFireEnabled then
+						local region = RigUtil.getHitRegion(hit.instance)
+						local result = damageService:applyDamage(
+							model,
+							pelletDamage,
+							Types.newDamageContext({
+								attacker = shooter,
+								weaponId = weaponId,
+								damageType = damageType,
+								region = region,
+								hitPart = hit.instance,
+								hitPosition = hit.position,
+								hitNormal = hit.normal,
+								direction = pelletDirection,
+								distance = hit.distance,
+								piercedCount = piercedBodies,
+							})
+						)
 
-					if not result.blocked then
-						table.insert(records, {
-							model = model,
-							part = hit.instance,
-							position = hit.position,
-							normal = hit.normal,
-							distance = hit.distance,
-							region = region,
-							result = result,
-						})
+						if not result.blocked then
+							table.insert(records, {
+								model = model,
+								part = hit.instance,
+								position = hit.position,
+								normal = hit.normal,
+								distance = hit.distance,
+								region = region,
+								result = result,
+							})
+						end
 					end
 
-					piercedBodies += 1
-				elseif not model and not passesFree(hit.instance) then
+					if not hit.free then
+						piercedBodies += 1
+					end
+				elseif not model and not hit.free then
 					-- Scenery. Blood on flesh is GoreService's; sparks and dust on the
 					-- world are this one's. A free pass (a gib, the book) is not
 					-- scenery: the round went through it, so it leaves no mark on it.
+					-- A prop a blast threw is (passesFree): it is marked, and
+					-- DestructionService may still break it.
 
 					--[[ Whether it broke, asked FIRST: something that just broke has
 					     no surface left to mark. The WorldBroken event is this
@@ -951,30 +1031,37 @@ function BallisticsService:resolveShot(
 				behind it takes the shot at DestructionConfig.Glass.PierceDamageScale.
 				Once per pellet, so a glass arcade still ends a shot eventually.
 
-				NOT by letting isPierceable pass glass. RaycastUtil.pierce filters out
-				the nearest ancestor MODEL of whatever it passes through, which for a
-				body is the body and for a window is the building — the rest of the
-				ray would have gone through every wall in it. Instead a second pierce
-				starts just past the pane. The pane itself needs no filtering: broken,
-				it has left every query this cast makes (DestructionService).
+				NOT by letting isPierceable pass glass. Whether a pane lets the round
+				on is whether THIS pellet breaks it, and that is settled in the loop
+				above, after the cast: a pane that holds stops a round like any wall.
+				(It was also how to lose a whole building: pierce used to filter out
+				the nearest ancestor MODEL of whatever it went through, and for a
+				window that is the building.) Instead a second pierce starts just
+				past the pane. The pane itself needs no filtering: broken, it has
+				left every query this cast makes (DestructionService).
 
 				The second cast starts with the filter the first one had built: the
-				bodies it already went through, which a body straddling the frame
-				would otherwise take the same pellet twice from. Its budget is what
-				was left, and its distances are counted from the muzzle, because range
-				falloff reads them. Everything here allocates, and runs only on a
-				pellet that just broke a window.
+				bodies and parts it already went through, which a body straddling the
+				frame would otherwise take the same pellet twice from. Its budget is
+				what was left, and its distances are counted from the muzzle, because
+				range falloff reads them. Everything here allocates, and runs only on
+				a pellet that just broke a window.
 			]]
 			throughGlass = true
 			pelletDamage *= DestructionConfig.Glass.PierceDamageScale
 
 			local skip = table.clone(ignore)
-			-- What the first pass really spent: its free passes cost nothing (passesFree).
+			--[[ What the first pass really spent, as pierce decided it while it
+			     cast (PierceHit.free): a free pass cost nothing and everything
+			     else a point, the passes past RaycastUtil's MAX_FREE_PASSES
+			     included. Never asked again here. The loop above has just dealt
+			     this pellet's damage, and a zombie it killed would read as a free
+			     corpse and hand its point back. ]]
 			local spent = 0
 			for index = 1, #hits - 1 do
 				local earlier = hits[index]
 				table.insert(skip, if earlier.model then earlier.model else earlier.instance)
-				if not passesFree(earlier.instance) then
+				if not earlier.free then
 					spent += 1
 				end
 			end
