@@ -1863,6 +1863,129 @@ UITheme.VoteBoard = table.freeze({
 })
 
 --[[
+	THE OUTBREAK: the release pass's zombie touches, and there are only a few.
+	Read by UI/MenuOutside (the far-off sounds and the dust), UI/MenuCinema
+	(their captions, and the cold open's generator), UI/MenuIntro (when the
+	generator starts), UI/MenuTonight (the claw marks and the tape on the NOW
+	SHOWING sheet), UI/VoteCaseFile (the hand-cut tallies) and
+	UI/MapVoteController (the QUARANTINE stamp). Reference px, seconds and
+	degrees; transparency as everywhere, the bigger number the fainter.
+
+	DriedBlood is a texture tint, like Backdrop.Tint, not a palette colour, and
+	it has exactly two users: the claw grooves and the QUARANTINE stamp. It is
+	browner, darker and less saturated than Danger and HealthIncap, and it is
+	never on a number, a pressable or anything that moves or changes, so red
+	still means only "something is wrong now" (docs/LOOK.md).
+
+	Outside: one far-off event at a time, the first OutsideFirstMin..Max after
+	the menu opens, then one every OutsideGapMin..Max. Never during the intro,
+	the vote, a covering panel or the Modes page, or with the countdown at
+	OutsideQuietBelow or less: a due event then waits OutsideDefer and asks
+	again. A sound in flight fades over OutsideHush when any of those starts
+	(the countdown from OutsideHushBelow).
+]]
+UITheme.Outbreak = table.freeze({
+	DriedBlood = Color3.fromRGB(132, 58, 42),
+
+	OutsideFirstMin = 20,
+	OutsideFirstMax = 35,
+	OutsideGapMin = 60,
+	OutsideGapMax = 100,
+	OutsideDefer = 8,
+	OutsideQuietBelow = 14,
+	OutsideHushBelow = 10,
+	OutsideHush = 0.2,
+	OutsidePoll = 0.25,
+	-- The heavy one, footfalls overhead: the bulb dips twice, {at, level, seconds}.
+	Dips = table.freeze({ table.freeze({ 0.25, 0.62, 0.07 }), table.freeze({ 0.47, 0.8, 0.05 }) }),
+	DustAt = 0.3,
+	DustCount = 8,
+	DustCountTouch = 4,
+	-- Fractions of the width: clear of the title column and of the one-sheet.
+	DustLeft = 0.4,
+	DustRight = 0.57,
+	-- Above the top bar's inner edge, so the dust comes out from under it.
+	DustFrom = 6,
+	DustSizeMin = 2,
+	DustSizeMax = 3,
+	DustTransparencyMin = 0.4,
+	DustTransparencyMax = 0.65,
+	DustFallMin = 90,
+	DustFallMax = 160,
+	DustTimeMin = 1.1,
+	DustTimeMax = 1.5,
+	DustStagger = 0.4,
+	DustDrift = 6,
+	-- Of each speck's fall; it fades out over the rest.
+	DustFadeFrom = 0.6,
+	-- How far into the cold start MenuIntro raises the cinema handle's generator flag.
+	GeneratorAt = 0.02,
+
+	--[[ The claw marks: a ClawBoxWidth x ClawBoxHeight design box on the sheet's
+	     bottom-left corner, scaled by the sheet's width over ClawDesignWidth.
+	     Each claw is {x, y, length, thickness, tilt}, its centre in the box. ]]
+	ClawBoxWidth = 160,
+	ClawBoxHeight = 120,
+	ClawDesignWidth = 440,
+	ClawLift = 4,
+	ClawLiftCompact = 14,
+	ClawScaleCompact = 0.45,
+	ClawScaleMin = 0.3,
+	Claws = table.freeze({
+		table.freeze({ 68, 30, 150, 4, -30 }),
+		table.freeze({ 79, 41, 176, 6, -32 }),
+		table.freeze({ 60, 68, 132, 4, -35 }),
+	}),
+	--[[ How far the highest claw reaches above the box's bottom, and where the
+	     rightmost one ends, in design px. Worked out from Claws: change them
+	     together. ]]
+	ClawReach = 130,
+	ClawSpan = 156,
+	--[[ The claws stay ClawGap under the countdown number's row and ClawClear
+	     left of the widest right-aligned piece of the countdown block, LAST TEN's
+	     tape, ClawReserve wide. ]]
+	ClawGap = 4,
+	ClawClear = 8,
+	ClawReserve = 150,
+	ClawGroove = 0.45,
+	ClawLip = 0.55,
+	ClawLipThickness = 1.5,
+	ClawLipLength = 0.85,
+	ClawLipOffset = 3,
+	-- The thinnest a groove and a lip are ever drawn, in real px.
+	ClawFloor = 1.5,
+	ClawLipFloor = 1,
+	PosterTapeWidth = 56,
+	PosterTapeHeight = 14,
+	PosterTapeWidthCompact = 40,
+	PosterTapeHeightCompact = 12,
+	PosterTapeTilt = -3,
+
+	-- QUARANTINE, on the vote's dossier slip: the SIDE shell on a desktop or tablet.
+	StampWidth = 132,
+	StampHeight = 32,
+	StampInset = 10,
+	StampTop = 10,
+	StampTilt = -8,
+	StampSize = 17,
+	StampInk = 0.12,
+	StampStroke = 0.25,
+	StampStrokeThickness = 2,
+	StampWear = 63,
+	-- While the stamp shows, the slip's first line starts this far down.
+	StampClear = 56,
+	StampMinWidth = 220,
+	StampMinHeight = 180,
+
+	-- Hand-cut tallies: per mark slot, its tilt and its share of the mark's height.
+	TallyTilt = table.freeze({ -3, 2, -1, 4, 0, -2, 3, -4 }),
+	TallyHeight = table.freeze({ 0.94, 1, 0.9, 0.97, 1, 0.92, 0.98, 0.95 }),
+	SlashTilt = -62,
+	SlashJitter = table.freeze({ 0, 2, -2, 3, -1, -3, 1, -2, 2 }),
+	SlashOver = 3,
+})
+
+--[[
 	SHOP FLOOR: panels rising in, the shop's shutter, stat bars that fill, and
 	the OWNED stamp. Read by Widgets.panel, ShopController, WeaponPreview and
 	CareerController.
