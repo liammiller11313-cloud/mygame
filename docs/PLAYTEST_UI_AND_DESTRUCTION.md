@@ -53,6 +53,25 @@ See `DESTRUCTION.md` for the rules and how to make things breakable.
 
 ## The finale (Last Light)
 
+- [ ] When the flare is lit, go to the pad:
+  - a red road flare (a stick about 1.3 studs long, black cap, glowing tip)
+    lies on the ground there, neither floating nor sunk, with its tip over
+    the middle of the pad;
+  - sparks spit from the tip under a small flame, and the smoke and the red
+    pillar rise from the tip;
+  - the ground round the flare glows red;
+  - you can walk through the flare, and shots go through it;
+  - on a pad under an awning or a balcony, the flare is on the ground, not
+    on the awning.
+- [ ] A flat red band, about 28 studs across, lies on the ground round the
+      flare from the moment it is lit. Walk slowly out across it, then back in:
+  - IN THE LIGHT stays lit while you stand on the band, and goes off as the
+    middle of your character passes the band's outer edge (the game measures
+    from your character's centre, not your feet; allow a fifth of a second);
+  - walking back in, it lights again as the middle of your character reaches
+    that edge;
+  - at 10 s the foot of the searchlight's beam is about as wide as the band;
+  - the band, the flare and the searchlight are all gone when the round ends.
 - [ ] On desktop and on a phone, face the flare in the last 40 s:
   - the EVAC arrow and its caption fade as they reach the countdown;
   - they come back once you turn about 30° away;

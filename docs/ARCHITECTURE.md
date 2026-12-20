@@ -331,8 +331,8 @@ unclaimed shelf stock off the map; it runs on `mapChanged` and at prep.
 ExtractionService:resolve(): ({ string }, boolean)  -- RoundService, inside endRound on a Victory
 ExtractionService:wasExtracted(player: Player): boolean
 ```
-**Last Light**: in the final wave of a co-op round, 40 s before the end a red
-flare goes up over one of the map's `Events/SupplyDrops` pads 80-320 studs from
+**Last Light**: in the final wave of a co-op round, 40 s before the end a road
+flare is lit on one of the map's `Events/SupplyDrops` pads 80-320 studs from
 the team and the arrow reads EVAC; at 15 s the horde is lured toward it; at 10 s
 a searchlight drops onto it. At zero, survivors (upright or downed) within 14
 studs are EXTRACTED and earn `ProgressionConfig.Xp.Extraction`; everyone else
@@ -340,6 +340,20 @@ who held out HELD THE LINE. Victory is unchanged. The result rides the
 `RoundEnded` payload as `extracted` (names) and `extraction` (whether a flare
 went up). Numbers in `GameModeConfig.Extraction`; off in Versus and in Campaign,
 whose way out is its helicopter.
+
+What it builds, all in `Workspace.FL_Extraction` and all taken down by
+`clearEffects` with the round: a 1.3-stud road flare (`Road Flare`: a red
+stick, a black cap, a Neon tip) lying at a random heading on the floor under
+the pad, with its tip over the pad's centre. Sparks, a small flame and smoke
+come off the tip, the red light hangs in the flame, and a 140-stud red pillar
+rises from the tip. Round it, a red band on the ground (`Circle`, one
+`CylinderHandleAdornment`) whose outer edge is exactly `Extraction.Radius`, so a
+survivor standing on the band is in the light. The floor is
+`RaycastUtil.groundAt` from 3 studs over the pad down to 6 under it, with
+characters, the `Infected` folder, GoreService's folder and `FL_Extraction`
+left out; with no floor there, the pad's centre is used. Nothing it builds
+collides, answers a raycast or takes a touch, and nothing in it changes after
+it is built.
 
 From the flare to the bell it also publishes `Attributes.Player.InLight` on
 every survivor still in the fight (downed included), five times a second and
