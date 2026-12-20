@@ -172,6 +172,7 @@ MapConfig.Maps = {
 		displayName = "CLINTON",
 		blurb = "Tight corridors. Close quarters. Bring the shotgun.",
 		image = "rbxassetid://83650761275509",
+		backdrop = "rbxassetid://77101509538933",
 	},
 	{
 		id = "Crossroads",
