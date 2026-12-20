@@ -57,6 +57,7 @@ local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local ShotPattern = require(Shared.Util.ShotPattern)
 local Spring = require(Shared.Util.Spring)
+local SurvivorPoseConfig = require(Shared.Config.SurvivorPoseConfig)
 local Trove = require(Shared.Util.Trove)
 
 --[[ For one question only: is a screen with buttons on it currently holding the
@@ -136,6 +137,28 @@ local DOWNED_STATES: { [string]: boolean } = {
 	[STATE.LedgeHanging] = true,
 }
 
+--[[ Pinned by a Hunter that floor-pins (SurvivorPoseConfig.Hunter.FloorPin;
+     Specials/Hunter on the server). Every other client draws this survivor flat
+     on their back with the Hunter crouched on their chest, so their own view
+     goes where that body's eyes are: down near the floor and back over their
+     head, looking up past their chest at the thing on it. The numbers are the
+     Hunter block's View* fields, in studs for a standard-height body. ]]
+local HUNTER_VIEW = SurvivorPoseConfig.Hunter
+
+--[[ The low view's safety ray, from the standing eye to the lying one: it stops
+     the camera ViewClearance short of a wall behind the survivor or a step
+     under them instead of putting it through. Cast as a survivor's body would
+     collide, and only against collidable things, so a trigger volume or a
+     puzzle zone never pulls the view up. One params object and one list,
+     refilled only when the body or the horde folder changes: this runs every
+     frame of a pin, and the frame is meant to allocate nothing but CFrames. ]]
+local pinViewParams = RaycastParams.new()
+pinViewParams.FilterType = Enum.RaycastFilterType.Exclude
+pinViewParams.CollisionGroup = "Survivor"
+pinViewParams.RespectCanCollide = true
+pinViewParams.IgnoreWater = true
+local pinViewIgnore: { Instance } = {}
+
 --[[ How far back the camera sits while a player is driving a turret. See the
      ManningTurret branch in applyCameraMode. ]]
 local TURRET_ZOOM_MIN = 7
@@ -188,6 +211,9 @@ local state = {
 	downedAnchor = 0, -- yaw the look cone is clamped around
 	anchored = false,
 	survivorState = STATE.Spectating,
+
+	hunterView = 0, -- eased 0-1 blend into the floor-pinned camera
+	hunterLogged = false, -- the Studio line for this pin has been printed
 }
 
 local inputController: any = nil
@@ -514,6 +540,91 @@ local function clampDowned(base: CFrame, blend: number): CFrame
 	return free:Lerp(held, blend)
 end
 
+--[[ Whether the floor-pinned view is wanted: pinned, by a Hunter, with the
+     floor pin on, and not in a seat. A turret gunner keeps the turret's view
+     (the server gives anybody seated the old ride, not the floor pin), and
+     Humanoid.Sit covers any other seat the same way the server's SeatPart
+     test does. ]]
+local function hunterPinned(): boolean
+	if not HUNTER_VIEW.FloorPin then
+		return false
+	end
+	if Attributes.get(player, PA.State, STATE.Spectating) ~= STATE.Pinned then
+		return false
+	end
+	if Attributes.get(player, PA.PinnedBy, "") ~= Enums.Infected.Hunter then
+		return false
+	end
+	if Attributes.get(player, PA.ManningTurret, false) == true then
+		return false
+	end
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	return humanoid ~= nil and not humanoid.Sit
+end
+
+--[[
+	The floor-pinned camera, built like the downed one: clamped in the base
+	CFrame rather than added as an offset, so the shot direction and the look
+	the default camera reads back next frame are clamped too.
+
+	POSITION. Down ViewDrop and back ViewBack (over the survivor's head, which
+	is where the lying body's head is), both scaled by the body's own standing
+	height and by the blend, so a tall avatar's eye drops further and the move
+	eases in. The safety ray runs along the same path first.
+
+	ROTATION. Yaw within ViewYaw of the way the body faces, which is the way
+	the Hunter on their chest is: a pinned survivor cannot turn (the server
+	turns AutoRotate off for the whole pin), so that facing holds still. Pitch
+	from level to ViewPitchMax up: on your back you can look up at the Hunter
+	and along your own body, never down through the floor.
+]]
+local function clampHunterPin(base: CFrame, blend: number): CFrame
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = humanoid and humanoid.RootPart
+	if not character or not root then
+		return base
+	end
+	local facing = root.CFrame.LookVector
+	local flat = Vector3.new(facing.X, 0, facing.Z)
+	if flat.Magnitude < 1e-3 then
+		return base
+	end
+	flat = flat.Unit
+	local scale = SurvivorPoseConfig.standHeight(character) / 3
+
+	local eye = base.Position
+	local offset = Vector3.new(0, -HUNTER_VIEW.ViewDrop * scale * blend, 0)
+		- flat * (HUNTER_VIEW.ViewBack * scale * blend)
+	if offset.Magnitude > 1e-3 then
+		local horde = Workspace:FindFirstChild("Infected")
+		if pinViewIgnore[1] ~= character or pinViewIgnore[2] ~= horde then
+			pinViewIgnore[1] = character
+			pinViewIgnore[2] = horde
+			pinViewParams.FilterDescendantsInstances = pinViewIgnore
+		end
+		local hit = Workspace:Raycast(eye, offset, pinViewParams)
+		if hit then
+			offset = offset.Unit * math.max(hit.Distance - HUNTER_VIEW.ViewClearance, 0)
+		end
+	end
+	local position = eye + offset
+
+	local look = base.LookVector
+	local yaw = math.atan2(-look.X, -look.Z)
+	local pitch = math.asin(math.clamp(look.Y, -1, 1))
+	local bodyYaw = math.atan2(-flat.X, -flat.Z)
+	local yawLimit = math.rad(HUNTER_VIEW.ViewYaw)
+	local clampedYaw = bodyYaw + math.clamp(wrapAngle(yaw - bodyYaw), -yawLimit, yawLimit)
+	local clampedPitch =
+		math.clamp(pitch, math.rad(HUNTER_VIEW.ViewPitchMin), math.rad(HUNTER_VIEW.ViewPitchMax))
+
+	local free = CFrame.new(position) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
+	local held = CFrame.new(position) * CFrame.Angles(0, clampedYaw, 0) * CFrame.Angles(clampedPitch, 0, 0)
+	return free:Lerp(held, blend)
+end
+
 local function update(deltaTime: number)
 	local camera = Workspace.CurrentCamera
 	if not camera then
@@ -542,6 +653,39 @@ local function update(deltaTime: number)
 		base = clampDowned(base, state.downed)
 	elseif downedTarget == 0 then
 		state.anchored = false
+	end
+
+	--[[ Floor-pinned by a Hunter. The same blend speed as the downed view and
+	     applied after it, so a survivor who goes down under the Hunter crosses
+	     from one eye line to the other instead of jumping: the two blends move
+	     at one rate in opposite directions, so the eye passes smoothly from one
+	     drop to the other. ]]
+	local hunterTarget = if hunterPinned() then 1 else 0
+	state.hunterView += (hunterTarget - state.hunterView) * math.min(deltaTime * INCAP_BLEND_SPEED, 1)
+	if state.hunterView > 0.001 then
+		base = clampHunterPin(base, state.hunterView)
+	end
+	--[[ One Studio line per pin, so a tester can tell "the view did not drop"
+	     apart from "the client never heard it was a Hunter's floor pin". ]]
+	if hunterTarget == 1 and not state.hunterLogged then
+		state.hunterLogged = true
+		local character = player.Character
+		if character and SurvivorPoseConfig.Flags.StudioLog and RunService:IsStudio() then
+			local scale = SurvivorPoseConfig.standHeight(character) / 3
+			print(
+				string.format(
+					"[CameraController] floor-pinned by a Hunter: the eye drops %.2f and goes %.2f back, "
+						.. "looking %g to %g degrees up within %g degrees of the body's facing",
+					HUNTER_VIEW.ViewDrop * scale,
+					HUNTER_VIEW.ViewBack * scale,
+					HUNTER_VIEW.ViewPitchMin,
+					HUNTER_VIEW.ViewPitchMax,
+					HUNTER_VIEW.ViewYaw
+				)
+			)
+		end
+	elseif hunterTarget == 0 then
+		state.hunterLogged = false
 	end
 
 	-- Recorded before the offsets: this is what the viewmodel sways against.
