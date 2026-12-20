@@ -166,6 +166,7 @@ MapConfig.Maps = {
 		displayName = "ZOMBIEVILLE",
 		blurb = "Open streets. Long sightlines. Nowhere to hide.",
 		image = "rbxassetid://133615664807337",
+		backdrop = "rbxassetid://78058733807837",
 	},
 	{
 		id = "Clinton",
