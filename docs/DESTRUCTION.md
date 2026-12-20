@@ -109,13 +109,15 @@ windows blows out both. One blast breaks at most 24 things and throws at most
 - Anything in a model listed in `MapConfig.Indestructible` (`LostTemple`).
 - `SpawnLocation`s and `TrussPart`s, and every barricade (bullets, melee).
 
-**The objective is never a barricade either.** The barricade scan never arms
-wood inside anything *named* above (the folders, the item folders, every object
-the puzzle names, `LostTemple`), so the boards sealing a loot room cannot be
-clawed open or blown in before the puzzle is solved (`BARRICADES.md`). Wood that
-is only *tagged* as one of the above, like a wooden crate pad, can still be
-armed, and is out of reach of explosions. So is anything in a `Barricades`
-folder that sits inside one of them or carries one of their names.
+**The objective is never a barricade either.** Barricades now come only from a
+map's `Barricades` folder (`BARRICADES.md`). With `BarricadeConfig.ArmByMaterial`
+on, the material scan never arms wood inside anything *named* above (the
+folders, the item folders, every object the puzzle names, `LostTemple`), unless
+it is in a `Barricades` folder, so the boards sealing a loot room cannot be
+clawed open or blown in before the puzzle is solved. Wood that is only *tagged*
+as one of the above, like a wooden crate pad, can still be armed by that scan,
+and is out of reach of explosions. So is anything in a `Barricades` folder that
+sits inside one of them or carries one of their names.
 
 Names are matched the same forgiving way, so a part called `Light` counts as
 being in `Lights`. **A destructible that contains any of these does not break

@@ -52,19 +52,32 @@ BarricadeConfig.Enabled = true
 BarricadeConfig.Tag = "FL_Barricade"
 
 --[[
-	The escape hatch, and the reason it exists.
+	The contract: a folder of this name in a map holds the map's barricades.
 
-	A map with a folder of this name arms EXACTLY what is inside it and does not
-	scan for wood at all. The material contract is the good default and it is
-	still a heuristic: it has to guess, on a map this code has never seen,
-	which wooden things were meant to be obstacles. When it guesses wrong the
-	answer should be a folder a designer drags six parts into, not a set of
-	numbers they have to tune until the trim stops being edible.
+	A map with one arms EXACTLY what is inside it. A map without one has no
+	barricades at all, unless ArmByMaterial (below) is on.
 
 	Matched as forgivingly as every other map folder here — case, spacing,
 	punctuation and a trailing plural all folded away.
 ]]
 BarricadeConfig.FolderName = "Barricades"
+
+--[[
+	Whether a map with no Barricades folder arms its wood by material: every
+	anchored, colliding, visible Wood or WoodPlanks part inside the volume
+	window and not floor-like, the objective's parts excepted.
+
+	OFF, and the reason. It was the default, on the idea that a designer
+	boarding up a window reaches for planks anyway. On the maps this game
+	ships with it armed scenery and never a barricade: the Backrooms' maze
+	walls (144 of them, all Wood), Clinton's house walls, beds, shelves and
+	loose planks, and every wooden ammo crate on every map. A horde clawing
+	through a maze wall is not a set piece; it is the maze coming apart. So
+	barricades are now something a map asks for, with the folder. On brings
+	the old rule back for a map built around it; MapAudit lists what it would
+	arm either way.
+]]
+BarricadeConfig.ArmByMaterial = false
 
 --[[ Both wood materials. See the header: choosing between them is a texture
      decision, not a gameplay one. ]]

@@ -2,11 +2,15 @@
 --[[
 	BarricadeService — the wood the horde eats through.
 
-	Set a part's Material to Wood in Studio and the infected can break it down.
-	That is the entire authoring contract, and it is a material rather than a tag
-	because a designer boarding up a window reaches for planks anyway: the thing
-	they were already going to do is the thing that arms it. BarricadeConfig owns
-	which materials count and what disqualifies a part on size or anchoring.
+	A door the infected can claw down, planks over a window they can tear off.
+	A map asks for them with a folder called Barricades (BarricadeConfig.
+	FolderName): every anchored, colliding part in it is one, and a map without
+	the folder has none. BarricadeConfig.ArmByMaterial brings back the older
+	rule, which armed any qualifying Wood or WoodPlanks part by its material
+	alone; it is off because on the shipped maps that rule armed the scenery
+	(the Backrooms' maze walls, Clinton's house walls and furniture, every
+	ammo crate) and never a barricade. BarricadeConfig owns which materials
+	count and what disqualifies a part on size or anchoring.
 
 	── IT HIDES, IT DOES NOT DESTROY ────────────────────────────────────────────
 	A broken barricade has its collisions and its visibility taken away and stays
@@ -309,6 +313,9 @@ end
      material that got applied to the furniture. ]]
 local SCAN_WARN_COUNT = 60
 
+-- The maps already told they have no Barricades folder, so it is said once each.
+local toldNoFolder: { [string]: boolean } = {}
+
 --[[ A map's explicit barricade folder, matched the way every other map folder in
      this game is. Nil is the normal case — most maps will never have one. ]]
 local function findBarricadeFolder(root: Instance): Instance?
@@ -371,9 +378,25 @@ function BarricadeService:arm(): number
 
 	--[[ An explicit folder wins outright, and nothing in it is second-guessed:
 	     a part somebody dragged in there is a barricade because they said so,
-	     material, size and a puzzle's door included. The scan is the good
-	     default, not the law. ]]
+	     material, size and a puzzle's door included. Without one, the map has
+	     no barricades unless ArmByMaterial asks for the material scan; said
+	     once per map, so a designer expecting some knows where to look. ]]
 	local folder = findBarricadeFolder(root)
+	if not folder and not BarricadeConfig.ArmByMaterial then
+		local id = mapService:getCurrentId()
+		if not toldNoFolder[id] then
+			toldNoFolder[id] = true
+			print(
+				string.format(
+					"[BarricadeService] %s has no %q folder, so it has no barricades "
+						.. "(BarricadeConfig.ArmByMaterial is off)",
+					id,
+					BarricadeConfig.FolderName
+				)
+			)
+		end
+		return 0
+	end
 	local scope: Instance = folder or root
 	--[[ Wood the scan would have armed that belongs to the objective or a
 	     protected folder, counted for the line below so a designer can see it
@@ -426,9 +449,12 @@ function BarricadeService:arm(): number
 	     can tell "my door is breakable" from "so is the entire building". A
 	     number in the hundreds means the volume window is wrong for this map, and
 	     the message is where that gets noticed. The wood left alone for the
-	     objective is counted too, and studio-scripts/MapAudit.lua lists it by
-	     model, with the same numbers. ]]
-	if #armed > 0 then
+	     objective is counted too, and said even when nothing else armed.
+	     studio-scripts/MapAudit.lua gives the same armed count in Edit mode and
+	     lists the left-out wood by model; its left-out count can differ where
+	     the round anchors or de-collides props as it loads (an indestructible
+	     map, item pickups, the puzzle's props). ]]
+	if #armed > 0 or spared > 0 then
 		print(
 			string.format(
 				"[BarricadeService] armed %d barricade(s) in %s (%s)",

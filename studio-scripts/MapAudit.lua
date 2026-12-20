@@ -2181,15 +2181,31 @@ local function auditBarricades(root: Model, id: string)
 		end
 	end
 	local wood = #armed
-	info(
-		string.format(
-			"%d barricade(s) the horde can claw through (%s)",
-			wood,
-			if folder then "everything in the Barricades folder" else "wooden parts, found by material"
+	--[[ The game arms wood by material only with BarricadeConfig.ArmByMaterial
+	     on; without a Barricades folder it otherwise arms nothing. A config
+	     with no such field is an older build's, which always did. What the
+	     material rule WOULD arm is still listed below, as the list to pick a
+	     map's real barricades from. ]]
+	local byMaterial = BarricadeConfig.ArmByMaterial ~= false
+	if folder or byMaterial then
+		info(
+			string.format(
+				"%d barricade(s) the horde can claw through (%s)",
+				wood,
+				if folder then "everything in the Barricades folder" else "wooden parts, found by material"
+			)
 		)
-	)
-	if not folder and wood > 60 then
-		todo("over 60 wooden parts would arm; put only the real barricades in a folder called Barricades")
+		if not folder and wood > 60 then
+			todo("over 60 wooden parts would arm; put only the real barricades in a folder called Barricades")
+		end
+	else
+		info(
+			string.format(
+				"0 barricade(s) the horde can claw through (no Barricades folder, and "
+					.. "BarricadeConfig.ArmByMaterial is off); %d wooden part(s) would arm with it on",
+				wood
+			)
+		)
 	end
 
 	-- Where it is, so the fix can be aimed: what would arm, grouped by
@@ -2225,10 +2241,14 @@ local function auditBarricades(root: Model, id: string)
 		info(
 			if #groups > 10
 				then string.format(
-					"  what would arm, by Parent > Name (the 10 biggest of %d groups):",
+					"  what %s, by Parent > Name (the 10 biggest of %d groups):",
+					if byMaterial then "would arm" else "the material rule would arm",
 					#groups
 				)
-				else "  what would arm, by Parent > Name:"
+				else string.format(
+					"  what %s, by Parent > Name:",
+					if byMaterial then "would arm" else "the material rule would arm"
+				)
 		)
 		for index = 1, math.min(10, #groups) do
 			info(string.format("    %s x %d", groups[index].label, groups[index].count))
@@ -2242,8 +2262,8 @@ local function auditBarricades(root: Model, id: string)
 			entry.label = pathOf(entry.node)
 		end
 		table.sort(owners, biggestFirst)
-		for index = 1, math.min(10, #owners) do
-			local entry = owners[index]
+		-- Every one: the list is only as long as the map's protected names.
+		for _, entry in owners do
 			local inside = {}
 			for name, count in entry.via do
 				table.insert(inside, { label = name, count = count })
@@ -2264,9 +2284,6 @@ local function auditBarricades(root: Model, id: string)
 					if #listed > 0 then " (" .. table.concat(listed, ", ") .. ")" else ""
 				)
 			)
-		end
-		if #owners > 10 then
-			info(string.format("    and %d more model(s)", #owners - 10))
 		end
 	end
 end

@@ -763,6 +763,7 @@ DestructionService:blast(position: Vector3, radius: number, damage: number)
 DestructionService:restoreAll()
 DestructionService:isBroken(part: Instance): boolean
 DestructionService:isBreakable(part: Instance): boolean
+DestructionService:isProtectedByName(part: Instance): boolean   -- inside something protected by NAME on the live map
 ```
 `cause` is a `DestructionConfig.DamageScale` key — `Bullet`, `Melee`, `Blast`,
 `Crush`. Every caller reaches it through a guarded `Registry.find`, so a missing
@@ -777,7 +778,7 @@ service costs the broken glass and never the shot:
 | `Charger` `hitWall` | `hit(…, "Crush")` with the slam's damage; the charge goes on if the part broke and no longer collides |
 | `Tank` `stepDirect` | `hit(…, "Crush")` with its swing damage on whatever blocks it |
 | `RoundService.startRound`, right after `maps:ensure` | `restoreAll()` |
-| `BarricadeService` `qualifies` | `isBreakable` — wood a designer tagged is not armed as a barricade |
+| `BarricadeService` `claimedBy` (material scan only, `BarricadeConfig.ArmByMaterial`) | `isProtectedByName`, then `isBreakable` — the objective's wood is never armed, and wood a designer tagged is not a barricade |
 
 - **`hit` is O(1) for a part that can never break** — a weak-keyed `decided`
   cache, like PaintService's. It sits in the pellet loop and allocates nothing
@@ -859,6 +860,8 @@ is not warned about — it means a grey cylinder, not a throw that does not happ
 ### `Round/TestSwitches.lua` → `"TestSwitches"`
 ```lua
 TestSwitches:debugTest(value: string): string   -- the FL_DebugTest listener; "done" | "queued" | "refused"
+TestSwitches.isGod(): boolean                    -- God on (Studio only)
+TestSwitches.isCalm(): boolean                   -- Calm on (Studio only)
 ExtractionService:debugRun(): (boolean, string) -- its LastLight; started, and what to tell the tester
 ```
 **Studio only.** Listens to `Attributes.Game.DebugTest` (`FL_DebugTest`) while
@@ -867,7 +870,11 @@ soon as it is read, every refusal printed with its reason. `Book` drops an
 enchantment book in front of the first live survivor (`EnchantService:dropBook`),
 `Tank` releases one through `DirectorService:releaseBoss`, and `LastLight` runs
 Last Light on its own clock through ExtractionService's real step, recording
-nothing. Outside Studio it registers and does nothing else. See
+nothing. `God` and `Calm` are flags read at call time: SurvivorService asks
+`isGod` in `damage`, the downed and hanging clocks and `ledgeHang`; InfectedService's
+`spawn` and DirectorService's `_drainQueue` ask `isCalm`. Every one of those
+guards also checks `RunService:IsStudio()`, and outside Studio both flags only
+ever answer false; the module registers and does nothing else. See
 `docs/RANDOM_EVENTS.md`, *Studio test switches*.
 
 ## New client modules

@@ -214,8 +214,8 @@ Four maps live in `ServerStorage/Maps`: `Zombieville`, `Clinton`, `Crossroads` a
   - Anchored, CanCollide, CanQuery and CanTouch off, Transparency 1. The footprint is the search area (about 80 × 90). Bosses still spawn 45+ studs away and out of sight. Doc: docs/MAPS_AND_CRATES.md.
 - [ ] **3 · S** Crescendo triggers: invisible volumes tagged `FL_PanicTrigger` across a doorway or bridge, 0–2 per map
   - The first survivor inside starts a horde, once per round (example size 34 × 14 × 34). Doc: docs/MAPS_AND_CRATES.md.
-- [ ] **3 · S** Boarded doors and windows where the horde must come through: `Wood` or `WoodPlanks` parts, anchored, standing up, 1.5–900 cubic studs (or only the parts in a folder named `Barricades`)
-  - Several planks beat one slab; each breaks on its own. Wood in the objective (the puzzle's props, gates, doors and loot room) is never armed, and MapAudit lists what it leaves out. Doc: docs/BARRICADES.md.
+- [ ] **3 · S** Boarded doors and windows where the horde must come through: put the parts in a folder named `Barricades` in the map (anchored, CanCollide on). A map without that folder has no barricades.
+  - Several planks beat one slab; each breaks on its own. MapAudit lists the wooden parts the old material rule would have armed, a good list to pick from. Doc: docs/BARRICADES.md.
 - [ ] **3 · M · check** Zombieville generators: `Puzzle/Generator 1` … `Generator 5`, number painted large on two sides, PrimaryPart on the engine block
   - A missing one turns the whole objective off for the round. Doc: docs/ZOMBIEVILLE_GENERATORS.md.
 - [ ] **3 · M** Rescue closets, 2–3 per map: a Model tagged `FL_RescueCloset` (tag its door part too)

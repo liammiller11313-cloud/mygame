@@ -1,13 +1,33 @@
 # Breakable barricades
 
-Set a part's **Material** to `Wood` in Studio. That is the whole authoring
-contract — no tag, no attribute, no naming convention, no script inside the
-model. `WoodPlanks` counts too.
+A map asks for barricades with a folder called **`Barricades`**, anywhere in
+the map: every anchored, colliding part inside it is one. A map without the
+folder has none.
 
-The horde will path around it if there is another way. When there is not, the
-bodies pile against it and start swinging, and it comes apart.
+The horde will path around a barricade if there is another way. When there is
+not, the bodies pile against it and start swinging, and it comes apart.
 
-## What arms, and what does not
+## Why a folder, not the material
+
+The game used to arm every qualifying wooden part by its material alone
+(`BarricadeConfig.ArmByMaterial`, now off). On the maps it ships with, that
+armed scenery and never a barricade: the Backrooms' 144 maze walls (all Wood),
+Clinton's house walls, beds, shelves and loose planks, and every wooden ammo
+crate on every map. A horde clawing through a maze wall is the maze coming
+apart. Set `ArmByMaterial` to true to bring the old rule back for a map built
+around it. MapAudit lists what that rule would arm either way, which is the
+list to pick a map's real barricades from.
+
+## In the Barricades folder
+
+Everything anchored with CanCollide on is armed, and nothing in there is
+second-guessed: no material test, no size window, no floor test, no objective
+test. You put it there on purpose, so a puzzle's door you drag in is a
+barricade. A folder whose parts are all loose or non-colliding arms nothing,
+and the Output says so: loose or non-colliding parts are furniture, not
+obstacles.
+
+## The material rule (only with ArmByMaterial on)
 
 A wooden part is armed when **all** of these are true:
 
@@ -21,8 +41,8 @@ A wooden part is armed when **all** of these are true:
 | Shape | not floor-like — see below |
 | Where | not part of the objective or a protected folder — see below |
 
-**The objective is never armed.** Wood inside anything that must never break
-is left alone, whatever its size: the puzzle's props, gates and doors (the
+**The objective is never armed.** Wood inside anything *named* on the never-break
+list is left alone, whatever its size: the puzzle's props, gates and doors (the
 Backrooms' `Wooden Boards` and both `Exit Door`s, Clinton's vault `Door`
 inside `KFC Code Door`, Zombieville's `Lootroom Gate`, Crossroads' `Gate` and
 its four beacons), the loot room and everything in it, `LostTemple`, and
@@ -34,7 +54,8 @@ and blasts (see `DESTRUCTION.md`, *What never breaks*), matched by **name**, so
 the answer is the same however the round's services happen to start. A name on
 its own does not count: `Door` and `Gate` are only protected inside the keypad
 assembly or the loot room they belong to, so every other door in the map can
-still be a barricade.
+still be a barricade. Wood that is only *tagged* as protected (a crate pad, a
+spawn marker) can still be armed; see `DESTRUCTION.md`.
 
 The **floor test** is the one that is not obvious, and it exists because the
 obvious guards do not cover the case that matters. A plank floor is not one big
@@ -63,32 +84,35 @@ Worked examples:
 Health is volume × 25, clamped to 150–1200. A door is a door-sized amount of
 work and a boarded shopfront is more.
 
-## If the scan gets it wrong
+## What the Output says
 
-Put the parts that should be breakable in a folder called **`Barricades`**
-anywhere in the map. When that folder exists, **only** what is inside it is
-armed, and nothing in there is second-guessed — no material test, no size
-window, no floor test, no objective test. You put it there on purpose, so a
-puzzle's door you drag in is a barricade.
+On the first round of a map with no `Barricades` folder (once per map):
 
-The material contract is the good default and it is still a heuristic: it has to
-guess, on a map this code has never seen, which wooden things were meant to be
-obstacles. When it guesses wrong the answer should be a folder you drag six
-parts into, not a set of numbers you tune until the trim stops being edible.
+```
+[BarricadeService] Clinton has no "Barricades" folder, so it has no barricades (BarricadeConfig.ArmByMaterial is off)
+```
 
-Watch the Output window on the first round of a map:
+With a folder, every round:
+
+```
+[BarricadeService] armed 7 barricade(s) in Clinton (everything in the "Barricades" folder)
+```
+
+With the material rule on:
 
 ```
 [BarricadeService] armed 7 barricade(s) in Clinton (wooden parts, found by material, except 3 in the objective or a protected folder)
 ```
 
-Past 60 it warns, because a map with that many breakable things in it is a map
-where the furniture got armed along with the doors.
+Past 60 the material rule warns, because a map with that many breakable things
+in it is a map where the furniture got armed along with the doors.
 
-`studio-scripts/MapAudit.lua` gives the same two numbers in Edit mode, and on
-a map with no `Barricades` folder it says where they are: the ten biggest
-groups of what would arm, as `Parent > Name x count`, and one line for each
-protected model whose wood is left out.
+`studio-scripts/MapAudit.lua` gives the same armed count in Edit mode. On a map
+with no `Barricades` folder it says what the material rule would arm (the ten
+biggest groups, as `Parent > Name x count`) and lists every protected model
+whose wood is left out. Its left-out count can differ from the round's where
+the round anchors or de-collides props as it loads (an indestructible map,
+item pickups, the puzzle's props).
 
 ## How fast it comes down
 
