@@ -55,15 +55,18 @@
 	nobody can finish.
 
 	── WOOD IS ASKED ABOUT TWICE ────────────────────────────────────────────────
-	BarricadeService arms wood by MATERIAL, so a wooden crate a designer tagged
-	as a destructible would also be a barricade — and a barricade is something
-	bullets deliberately cannot hurt. The tag is the more deliberate of the two
-	statements, so BarricadeService asks `isBreakable` while it arms and leaves
-	alone what this service owns. Before that it asks `isProtectedByName`, and
-	leaves alone everything the names above keep whole: a horde that could claw
+	With BarricadeConfig.ArmByMaterial on, BarricadeService arms wood by
+	MATERIAL on a map with no Barricades folder, so a wooden crate a designer
+	tagged as a destructible would also be a barricade — and a barricade is
+	something bullets deliberately cannot hurt. The tag is the more deliberate
+	of the two statements, so that scan asks `isBreakable` and leaves alone
+	what this service owns. Before that it asks `isProtectedByName`, and leaves
+	alone everything the names above keep whole: a horde that could claw
 	through the Backrooms' boards would open the loot room before a fuse was
-	thrown. Anything in an explicit Barricades folder is the barricade's, and
-	this service skips it.
+	thrown. With ArmByMaterial off, as the game ships, only a map's Barricades
+	folder arms anything and neither question is asked. Anything in that
+	folder is the barricade's, whatever this service would have said about it,
+	and this service skips it.
 
 	── THE RESET IS ON THE ROUND, NOT ON THE ROUND-STATE ATTRIBUTE ─────────────
 	RoundService calls restoreAll right after maps:ensure, before a survivor is

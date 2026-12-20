@@ -34,8 +34,22 @@ See `DESTRUCTION.md` for the rules and how to make things breakable.
   - every window in reach blows out;
   - loose props fly across the room, and pass through people rather than
     hitting them;
-  - barricade planks fly away from the blast;
+  - barricade planks fly away from the blast. This needs a map with a
+    `Barricades` folder, and none of the shipped maps has one, so do it on a
+    test folder (the next check);
   - furniture in the next room, behind a wall, stays put.
+- [ ] Barricades, on a test folder. In Edit mode, in `ServerStorage > Maps`,
+      open the model of the map you will play (Clinton, say) and add a Folder
+      named `Barricades` anywhere inside it. In it, put a few Parts with
+      Anchored and CanCollide on, such as planks 5 × 0.6 × 0.5 nailed across
+      a doorway (150 health each). Press Play. When the round starts, the
+      Output says
+      `[BarricadeService] armed N barricade(s) in Clinton (everything in the "Barricades" folder)`.
+      Throw a pipe bomb at them: it breaks every plank within its 34-stud
+      reach, and the planks fly away from the blast. If that doorway is the
+      only way to you, Commons stop at it and claw the planks down (with
+      another way round, they take it). Delete the folder afterwards, or
+      close the place without saving, so it does not ship.
 - [ ] Tag a crate `FL_Destructible`, or put it in a folder called
       `Destructibles`. Two shotgun blasts break it, and a Model breaks as a
       whole.
@@ -57,12 +71,29 @@ See `DESTRUCTION.md` for the rules and how to make things breakable.
   - a red road flare (a stick about 1.3 studs long, black cap, glowing tip)
     lies on the ground there, neither floating nor sunk, with its tip over
     the middle of the pad;
-  - sparks spit from the tip under a small flame, and the smoke and the red
-    pillar rise from the tip;
+  - sparks spit from the tip under a small flame, and the smoke rises from
+    the tip;
+  - the red pillar rises from just over the flame, about a stud above the
+    tip, not from the tip itself;
   - the ground round the flare glows red;
   - you can walk through the flare, and shots go through it;
   - on a pad under an awning or a balcony, the flare is on the ground, not
     on the awning.
+- [ ] Something lying on the pad does not lift the flare. Before the flare is
+      lit, leave a gun, Wally or a turret lying on the middle of the pad it
+      will use. With the `LastLight` switch (`RANDOM_EVENTS.md`, *Studio test
+      switches*), run it once to see which pad it picks (the Output gives the
+      flare's position), put the thing there once that run has ended, and run
+      it again from the same spot until it picks that pad again: it picks at
+      random among the pads 80-320 studs from the team. The flare and the band
+      still lie on the floor, through whatever is on the pad, not up on top
+      of it.
+- [ ] From where you stand when the flare is lit (80-320 studs off), on
+      desktop and on a phone:
+  - the red band on the ground shows wherever you can see the ground it lies
+    on, and does not pop in as you get closer;
+  - the pillar reads clearly from there: narrow and bright over the flare,
+    widening as it fades higher up.
 - [ ] A flat red band, about 28 studs across, lies on the ground round the
       flare from the moment it is lit. Walk slowly out across it, then back in:
   - IN THE LIGHT stays lit while you stand on the band, and goes off as the

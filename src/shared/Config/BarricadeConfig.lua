@@ -2,19 +2,50 @@
 --[[
 	BarricadeConfig — what makes a part something the horde can chew through.
 
-	── THE CONTRACT IS THE MATERIAL ─────────────────────────────────────────────
-	Set a part's Material to Wood in Studio and the infected can break it down.
-	That is the whole authoring story: no tag, no attribute, no naming
-	convention, no script inside the model. A level designer boarding up a window
-	reaches for planks anyway, so the thing they were already going to do IS the
-	thing that arms it.
+	── THE CONTRACT IS THE FOLDER ───────────────────────────────────────────────
+	A map asks for barricades with a folder called Barricades (FolderName,
+	below), anywhere inside the map. Every part in it that is Anchored with
+	CanCollide on is a barricade, whatever it is made of and however big it is:
+	somebody put it there on purpose, so nothing else about it is second-guessed,
+	a puzzle's door included. Those two tests stay because they are what make a
+	part an obstacle at all. A part that can be shoved across a room is
+	furniture, and letting the horde stop to fight one would turn every table in
+	the map into cover the Director has to path around; a part with collisions
+	off is decoration, because nothing is behind it.
 
-	WoodPlanks counts as well. Roblox ships two wood materials and nobody
+	A map WITHOUT the folder has no barricades at all unless ArmByMaterial
+	(below) is on, and the game ships with it off. The round says so in the
+	Output once per map, so a designer expecting barricades knows where to look.
+
+	── THE MATERIAL RULE, AND WHY IT IS OFF ─────────────────────────────────────
+	It used to be the contract: set a part's Material to Wood and the infected
+	could break it down, with no tag, no attribute and no naming convention, on
+	the idea that a designer boarding up a window reaches for planks anyway. On
+	the maps this game ships with it armed the scenery and never a barricade
+	(ArmByMaterial has the list). It is kept behind ArmByMaterial for a map
+	built around it, and MapAudit lists what it would arm on any map with no
+	folder, whether it is on or off: the list to pick a map's real barricades
+	from.
+
+	The WOOD, SIZE WINDOW and STRUCTURE sections below, and the Materials,
+	volume, floor and slab settings, are that rule's alone. A part in the folder
+	is asked only the two tests in the folder's own paragraph above.
+
+	── HEALTH COMES FROM VOLUME ─────────────────────────────────────────────────
+	Every barricade's, the folder's and the material rule's alike. A door is a
+	door-sized amount of work and a boarded shopfront is more. Paying per stud is
+	the only version of this that stays right when somebody builds a map this
+	code has never seen, and the clamp at both ends stops a sliver and a
+	warehouse wall from being absurd in opposite directions. In the folder,
+	which has no size window, the clamp is the only thing that does.
+
+	── THE MATERIAL RULE (ArmByMaterial) ONLY: WOOD ─────────────────────────────
+	Wood and WoodPlanks both count. Roblox ships two wood materials and nobody
 	choosing between them is making a gameplay decision; treating one as
 	breakable and the other as stone would be a trap laid for whoever builds the
 	next map.
 
-	── WHY THERE IS A SIZE WINDOW ───────────────────────────────────────────────
+	── THE MATERIAL RULE (ArmByMaterial) ONLY: A SIZE WINDOW ────────────────────
 	"Every wood part" taken literally would arm the trim, the chair legs, the
 	skirting boards and the pallet nobody will ever stand behind — hundreds of
 	instances per map, each with health, each searched every time a body swings.
@@ -26,36 +57,34 @@
 	and both are here rather than in the service, because the day this is wrong
 	it will be wrong for one specific map and the fix should be a number.
 
-	── AND IT HAS TO BE STRUCTURE ───────────────────────────────────────────────
-	Anchored and colliding. Loose wood is furniture — a chair that can be shoved
-	across a room is not a barricade, and letting the horde stop to fight one
-	would turn every table in the map into cover the Director has to path around.
-	A part with collisions off is decoration by definition: nothing is behind it.
-
-	── HEALTH COMES FROM VOLUME ─────────────────────────────────────────────────
-	A door is a door-sized amount of work and a boarded shopfront is more. Paying
-	per stud is the only version of this that stays right when somebody builds a
-	map this code has never seen, and the clamp at both ends stops a sliver and a
-	warehouse wall from being absurd in opposite directions.
+	── THE MATERIAL RULE (ArmByMaterial) ONLY: STRUCTURE ────────────────────────
+	Anchored and colliding, for the folder's reasons above, and visible as well:
+	an invisible barricade is a body stopping to swing at nothing. The folder
+	asks the first two and not the third. A plank floor passes all three, which
+	is why the rule has a floor test as well (FloorNormalDot, below).
 ]]
 
 local BarricadeConfig = {}
 
---[[ The whole feature, off in one place. A map that turns out to be full of
-     wooden scenery can be played with this false while the geometry is sorted
-     out, rather than with a service commented out of the boot list. ]]
+--[[ The whole feature, off in one place: false, and no map arms anything,
+     its Barricades folder included (MapAudit says so too). For a round that
+     has to be played without barricades while a map's folder is sorted out,
+     rather than with a service commented out of the boot list. Wooden
+     scenery is no reason to turn it off: with ArmByMaterial off, nothing
+     outside a Barricades folder arms in the first place. ]]
 BarricadeConfig.Enabled = true
 
 --[[ Set by the service on every part it arms, so the brain can ask "is this
      thing in my way something I can break?" with one CollectionService call
-     rather than by re-testing material, size and anchoring per swing. ]]
+     rather than by asking again, every swing, whatever armed it. ]]
 BarricadeConfig.Tag = "FL_Barricade"
 
 --[[
 	The contract: a folder of this name in a map holds the map's barricades.
 
-	A map with one arms EXACTLY what is inside it. A map without one has no
-	barricades at all, unless ArmByMaterial (below) is on.
+	A map with one arms what is inside it and nothing else: every part in it
+	that is Anchored with CanCollide on (see the header). A map without one
+	has no barricades at all, unless ArmByMaterial (below) is on.
 
 	Matched as forgivingly as every other map folder here — case, spacing,
 	punctuation and a trailing plural all folded away.
@@ -65,7 +94,8 @@ BarricadeConfig.FolderName = "Barricades"
 --[[
 	Whether a map with no Barricades folder arms its wood by material: every
 	anchored, colliding, visible Wood or WoodPlanks part inside the volume
-	window and not floor-like, the objective's parts excepted.
+	window and not floor-like, the objective's parts and a designer
+	destructible's excepted (BarricadeService's claimedBy).
 
 	OFF, and the reason. It was the default, on the idea that a designer
 	boarding up a window reaches for planks anyway. On the maps this game
@@ -79,14 +109,16 @@ BarricadeConfig.FolderName = "Barricades"
 ]]
 BarricadeConfig.ArmByMaterial = false
 
---[[ Both wood materials. See the header: choosing between them is a texture
-     decision, not a gameplay one. ]]
+--[[ The material rule (ArmByMaterial) only. Both wood materials: see the
+     header, choosing between them is a texture decision, not a gameplay one. ]]
 BarricadeConfig.Materials = table.freeze({
 	[Enum.Material.Wood] = true,
 	[Enum.Material.WoodPlanks] = true,
 })
 
---[[ Studs cubed. A door leaf is about 14, a shop counter about 40, and ONE
+--[[ The material rule (ArmByMaterial) only: a part in a Barricades folder
+     arms at any size, and its health clamp (below) is what keeps it sane.
+     Studs cubed. A door leaf is about 14, a shop counter about 40, and ONE
      plank nailed across a window about 1.5 — the low end is set by that plank
      rather than by the window, because boarding is several parts and each one
      being separately breakable is the better version of it. A floor slab or a
@@ -94,9 +126,11 @@ BarricadeConfig.Materials = table.freeze({
 BarricadeConfig.MinVolume = 1.5
 BarricadeConfig.MaxVolume = 900
 
---[[ Health per stud cubed, then clamped. 25 puts a standard door at ~350 —
-     about eight seconds of a six-body horde, which is long enough to be a
-     moment and short enough that nobody goes to make tea. ]]
+--[[ Health per stud cubed, then clamped, for every barricade, a folder's
+     included. 25 puts a standard door (4 × 7 × 0.5) at 350 — about five and
+     a half seconds of six Commons on it at once (64 damage a second between
+     them), which is long enough to be a moment and short enough that nobody
+     goes to make tea. ]]
 BarricadeConfig.HealthPerStud = 25
 BarricadeConfig.MinHealth = 150
 BarricadeConfig.MaxHealth = 1200
@@ -109,7 +143,9 @@ BarricadeConfig.MaxHealth = 1200
 	establishes carries over: a Tank should go through a door faster than a
 	Common, and it does, without a second damage table to keep in step with the
 	first. Three is chosen against the horde, not the individual — one Common
-	alone on a door is 13 dps and will be there a while, which is correct.
+	alone on a door is about 11 dps (a 12-damage swing every 1.12 s, its windup
+	and its cooldown) and takes half a minute over a standard one, which is
+	correct.
 ]]
 BarricadeConfig.InfectedDamageScale = 3
 
@@ -129,7 +165,9 @@ BarricadeConfig.ReachBonus = 2.5
 BarricadeConfig.ProbeRange = 9
 
 --[[
-	How vertical a slab's thinnest axis has to be before it is read as a FLOOR.
+	The material rule (ArmByMaterial) only: how vertical a slab's thinnest axis
+	has to be before it is read as a FLOOR. A part in a Barricades folder is
+	never asked; lying flat or standing, it arms.
 
 	This is the clause that stops the horde eating the ground, and it is needed
 	because the obvious guards do not cover it. A plank floor is not one big part
@@ -150,9 +188,10 @@ BarricadeConfig.ProbeRange = 9
 ]]
 BarricadeConfig.FloorNormalDot = 0.7
 
---[[ How much thinner than its next dimension a part has to be before the floor
-     test means anything at all. Below this it is a block, not a slab, and a
-     block is a crate. ]]
+--[[ The material rule (ArmByMaterial) only, with FloorNormalDot. How much
+     thinner than its next dimension a part has to be before the floor test
+     means anything at all. Below this it is a block, not a slab, and a block
+     is a crate. ]]
 BarricadeConfig.SlabRatio = 0.5
 
 --[[ Debris. A break that just vanishes reads as a part being deleted, which is

@@ -20,11 +20,15 @@
 	everything after it describes the older build.
 
 	BARRICADES: the count is what a round arms, by BarricadeService's own
-	tests. Wood inside anything DestructionService keeps whole by name (the
-	objective, the protected folders, the item folders; its protectedNameList,
-	copied here name for name) is never armed, and neither is a designer
-	destructible. With no Barricades folder, the lines under the count list
-	what would arm by Parent > Name, and every model whose wood was left out.
+	tests: everything solid in the map's Barricades folder, and with no folder
+	nothing at all unless BarricadeConfig.ArmByMaterial is on (and nothing
+	anywhere with BarricadeConfig.Enabled off). With no folder, the lines under
+	the count list what the material rule would arm, by Parent > Name, and
+	every model whose wood it leaves out, whether ArmByMaterial is on or not.
+	That rule never arms wood inside anything DestructionService keeps whole
+	by name (the objective, the protected folders, the item folders; its
+	protectedNameList, copied here name for name), nor a designer
+	destructible.
 
 	CAMPAIGN: each map's Campaign lines come from Campaign's own finders
 	(Server.Round.Campaign.ModelKit and Campaign/Cutscene, required read-only),
@@ -2136,13 +2140,23 @@ local function auditCampaign(root: Model, id: string)
 	end
 end
 
---[[ BarricadeService.arm, test for test: the explicit folder wins outright;
-     without one, wood is armed unless the objective or a destructible owns
-     it. The count is the round's own, and with no folder the lines under it
-     say where the wood is: what would arm, grouped, and every protected
-     model whose wood is left out. ]]
+--[[ BarricadeService.arm, test for test. With BarricadeConfig.Enabled off
+     nothing arms anywhere, and that one line is all it prints. Otherwise a
+     Barricades folder arms what is in it (Anchored with CanCollide on) and
+     nothing else, and without one nothing arms unless ArmByMaterial is on;
+     then wood is armed by the material rule unless the objective or a
+     destructible owns it. The count is the round's own. With no folder, the
+     lines under it list what the material rule would arm, grouped, and every
+     protected model whose wood it leaves out, whether ArmByMaterial is on or
+     off: that is the list to pick a map's real barricades from. ]]
 local function auditBarricades(root: Model, id: string)
 	if not BarricadeConfig then
+		return
+	end
+	--[[ BarricadeService.arm returns before it looks for a folder when the
+	     whole feature is off, so no map arms anything, whatever is in it. ]]
+	if not BarricadeConfig.Enabled then
+		info("0 barricade(s): BarricadeConfig.Enabled is off")
 		return
 	end
 	local folder = findFolder(root, BarricadeConfig.FolderName)

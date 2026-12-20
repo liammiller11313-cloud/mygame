@@ -73,9 +73,12 @@ It breaks into pieces of its own material: wood splinters, stone chunks, metal
 scraps, glass shards. Only its eight largest visible parts throw pieces; all of
 it disappears.
 
-**Wood you tag is a destructible, not a barricade.** Bullets break it and the
-horde does not stop to chew on it. Leave the tag off if you want the horde to
-claw through it. A part in a `Barricades` folder is always a barricade.
+**Wood you tag is a destructible, not a barricade**, outside a `Barricades`
+folder: bullets break it and the horde does not stop to chew on it. To have the
+horde claw through a part, put it in the map's `Barricades` folder instead (see
+`BARRICADES.md`). A part in that folder is always a barricade, tagged or not, as
+long as it is Anchored with CanCollide on. Untagged wood outside the folder is
+never armed unless `BarricadeConfig.ArmByMaterial` is on.
 
 ## What explosions do
 
@@ -109,15 +112,15 @@ windows blows out both. One blast breaks at most 24 things and throws at most
 - Anything in a model listed in `MapConfig.Indestructible` (`LostTemple`).
 - `SpawnLocation`s and `TrussPart`s, and every barricade (bullets, melee).
 
-**The objective is never a barricade either.** Barricades now come only from a
-map's `Barricades` folder (`BARRICADES.md`). With `BarricadeConfig.ArmByMaterial`
-on, the material scan never arms wood inside anything *named* above (the
-folders, the item folders, every object the puzzle names, `LostTemple`), unless
-it is in a `Barricades` folder, so the boards sealing a loot room cannot be
-clawed open or blown in before the puzzle is solved. Wood that is only *tagged*
-as one of the above, like a wooden crate pad, can still be armed by that scan,
-and is out of reach of explosions. So is anything in a `Barricades` folder that
-sits inside one of them or carries one of their names.
+**The objective is never a barricade either**, unless you put it in a
+`Barricades` folder yourself (`BARRICADES.md`). Barricades come only from that
+folder, or with `BarricadeConfig.ArmByMaterial` on from the material scan, and
+that scan never arms wood inside anything *named* above (the folders, the item
+folders, every object the puzzle names, `LostTemple`), so the boards sealing a
+loot room cannot be clawed open or blown in before the puzzle is solved. Wood
+that is only *tagged* as one of the above, like a wooden crate pad, can still
+be armed by that scan, and is out of reach of explosions. So is anything in a
+`Barricades` folder that sits inside one of them or carries one of their names.
 
 Names are matched the same forgiving way, so a part called `Light` counts as
 being in `Lights`. **A destructible that contains any of these does not break
@@ -164,7 +167,7 @@ real shatter and splinter samples exist.
 |---|---|
 | Everything | `DestructionConfig.Enabled = false` |
 | Windows only | `Glass.Enabled = false` |
-| Designer destructibles only | `Destructible.Enabled = false` (tagged wood goes back to being a barricade) |
+| Designer destructibles only | `Destructible.Enabled = false` (with `BarricadeConfig.ArmByMaterial` on, the material rule can arm tagged wood outside a `Barricades` folder as a barricade again) |
 | Explosions touching the world | `Blast.Enabled = false` |
 | Explosions throwing props | `Props.Enabled = false` |
 | Explosions hurting barricades | `Blast.BarricadeScale = 0` |

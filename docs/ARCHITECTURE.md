@@ -205,7 +205,13 @@ BallisticsService:resolveShot(shooter: Player, origin: Vector3, direction: Vecto
 - Generates pellet directions with `ShotPattern.generate(direction, seed, ...)`
   — the same call the client made, so visuals and hits agree.
 - Casts with `RaycastUtil.pierce`, treating live infected as pierceable up to
-  `definition.penetration`.
+  `definition.penetration`. What the round cannot hurt is a free pass that
+  spends no penetration and adds no penetration falloff: corpses, gibs,
+  severed limbs and the enchantment book, and, with friendly fire off (the
+  shipped setting), Versus ghosts and teammates (teammates are left out of
+  the cast anyway). A prop a blast has thrown is not a free pass: going
+  through it costs a point of penetration, and the shot marks it and can
+  break it, as it would any scenery.
 - Consumes ammo through `InventoryService`, never directly.
 - Replicates `WeaponFired` to everyone except the shooter, and `TracerEffect` /
   `ImpactEffect` in range.
@@ -346,14 +352,18 @@ What it builds, all in `Workspace.FL_Extraction` and all taken down by
 stick, a black cap, a Neon tip) lying at a random heading on the floor under
 the pad, with its tip over the pad's centre. Sparks, a small flame and smoke
 come off the tip, the red light hangs in the flame, and a 140-stud red pillar
-rises from the tip. Round it, a red band on the ground (`Circle`, one
-`CylinderHandleAdornment`) whose outer edge is exactly `Extraction.Radius`, so a
-survivor standing on the band is in the light. The floor is
-`RaycastUtil.groundAt` from 3 studs over the pad down to 6 under it, with
-characters, the `Infected` folder, GoreService's folder and `FL_Extraction`
-left out; with no floor there, the pad's centre is used. Nothing it builds
-collides, answers a raycast or takes a touch, and nothing in it changes after
-it is built.
+rises from just over the flame (`PILLAR_FOOT`, a stud above the tip), 1.4
+studs wide at its foot and widening to 2.7 at the top as it fades, so it still
+reads from across the map. Round it, a red band on the ground (`Circle`, one
+`CylinderHandleAdornment`, never culled for distance) whose outer edge is
+exactly `Extraction.Radius`, so a survivor standing on the band is in the
+light. The floor is `RaycastUtil.groundAt` from 3 studs over the pad down to 6
+under it, with characters, the `Infected` folder, GoreService's folder,
+pickups (`FL_Pickup`, Wally included), turrets (`FL_Turret`) and
+`FL_Extraction` left out; with no floor there, the pad's centre is used.
+Nothing it builds collides, answers a raycast or takes a touch. The flare and
+the band never change once they are built; the searchlight (`Searchlight`)
+joins them in the folder at 10 s.
 
 From the flare to the bell it also publishes `Attributes.Player.InLight` on
 every survivor still in the fight (downed included), five times a second and
@@ -871,11 +881,13 @@ enchantment book in front of the first live survivor (`EnchantService:dropBook`)
 `Tank` releases one through `DirectorService:releaseBoss`, and `LastLight` runs
 Last Light on its own clock through ExtractionService's real step, recording
 nothing. `God` and `Calm` are flags read at call time: SurvivorService asks
-`isGod` in `damage`, the downed and hanging clocks and `ledgeHang`; InfectedService's
-`spawn` and DirectorService's `_drainQueue` ask `isCalm`. Every one of those
-guards also checks `RunService:IsStudio()`, and outside Studio both flags only
-ever answer false; the module registers and does nothing else. See
-`docs/RANDOM_EVENTS.md`, *Studio test switches*.
+`isGod` in `damage`, the downed and hanging clocks, `ledgeHang` and the body's
+`Humanoid.Died` handler, which turns a death the engine causes in a round (the
+void, a Brickbattle tool) into a respawn at a spawn point with the starting
+loadout; InfectedService's `spawn` and DirectorService's `_drainQueue` ask
+`isCalm`. Every one of those guards also checks `RunService:IsStudio()`, and
+outside Studio both flags only ever answer false; the module registers and does
+nothing else. See `docs/RANDOM_EVENTS.md`, *Studio test switches*.
 
 ## New client modules
 

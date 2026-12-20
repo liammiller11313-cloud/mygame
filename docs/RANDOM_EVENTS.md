@@ -328,10 +328,14 @@ and `Calm` can be set at any time, the lobby and prep included, and stay set
 until you change them or the Play session ends.
 
 The attribute is cleared as soon as it is read, so setting the same value again
-does it again. Every line it prints starts `[TestSwitches] FL_DebugTest`, and Last
-Light's own lines from its clock start `[ExtractionService] FL_DebugTest`, so
-filter the Output on `FL_DebugTest`. Outside Studio nothing listens, and in Studio
-a value left on Workspace from Edit mode is cleared when the Play session starts.
+does it again. Every line it prints starts `[TestSwitches] FL_DebugTest`, the
+wave-1 reminder for God and Calm included, and Last Light's own lines from its
+clock start `[ExtractionService] FL_DebugTest`, so filter the Output on
+`FL_DebugTest`. Another service's own warnings do not carry it: to read the
+DirectorService warning that a `Tank` line points to (see *When it says no*),
+clear the filter, or filter on `DirectorService` instead. Outside Studio nothing
+listens, and in Studio a value left on Workspace from Edit mode is cleared when
+the Play session starts.
 
 | Value | What you see |
 |---|---|
@@ -434,7 +438,8 @@ of rounds, and off again whenever a Play session starts. They live in memory on
 the server only and never reach the published game, and the code they change
 checks it is in Studio before it acts. Because they outlive the round, every
 wave 1 prints a reminder while either is on:
-`[TestSwitches] reminder: God is ON`, `... Calm is ON` or `... God and Calm are ON`.
+`[TestSwitches] FL_DebugTest reminder: God is ON`, `... Calm is ON` or
+`... God and Calm are ON`.
 
 **God** (`God`, `God:on`, `God:off`) blocks, for every survivor:
 
@@ -459,8 +464,19 @@ What still happens under God:
   one hit by the four Brickbattle tools (the Sword, the Rocket Launcher, the
   Slingshot and the Paintball Gun), which hurt through Roblox's Humanoid directly,
   not through the game's damage. Under God you are put straight back in a fresh
-  body at a spawn point instead, on the health you had, so a Tank's punch that
-  throws you off the map costs you the walk back, not the round;
+  body at a spawn point instead, so a Tank's punch that throws you off the map
+  costs you the walk back, not the round. The fresh body has your starting
+  loadout, as after a defib: every gun, medkit, pill and throwable you picked
+  up in the round is gone with the old body rather than dropped (a map item's
+  own spot refills as if you had used it, and Wally, if you had him, is set
+  down where you were last seen with him, or back where he started the round
+  if there is no floor there). You come back on the permanent health you had,
+  without your temporary health, or on 1 HP if you were down, and your downs
+  start again from none, so you are no longer black and white. A special
+  holding you lets go first, and a revive or a heal you were giving or getting
+  stops. Only a survivor still in the round (upright, down, hanging or pinned)
+  comes back this way: an eliminated player, or one who has left, dies as
+  usual;
 - a round still ends in a wipe when nobody is upright. A solo survivor who was
   already down when God went on still loses the round three seconds later, so
   turn God on before you need it.
@@ -496,9 +512,13 @@ the wave's population, and specials and nests come back on their own schedules.
    `workspace:SetAttribute("FL_DebugTest", "God:on")` and then
    `workspace:SetAttribute("FL_DebugTest", "Calm:on")`.
 3. Play the round. Only the wave's bosses come for you, and with God on they
-   cannot hurt you (a punch that throws you off the map puts you back at a
-   spawn point), and wave 1
-   says `[TestSwitches] reminder: God and Calm are ON`.
+   cannot hurt you. Wave 1 says
+   `[TestSwitches] FL_DebugTest reminder: God and Calm are ON`.
+   A punch that throws you off the map puts you back at a spawn point with
+   only your starting loadout: whatever else you were carrying is gone (see
+   *What still happens under God*). Do not read the emptied slots as a
+   restock bug: the pads keep what they had, and a map item's own spot
+   refills as if you had used what you took from it.
 4. When you need one, run `Tank` for a Tank (with God on its punch and rock do
    nothing) or `Book` for a book.
 5. `God:off` and `Calm:off` put the round back to normal, and both are off again

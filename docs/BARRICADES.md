@@ -41,12 +41,12 @@ A wooden part is armed when **all** of these are true:
 | Shape | not floor-like — see below |
 | Where | not part of the objective or a protected folder — see below |
 
-**The objective is never armed.** Wood inside anything *named* on the never-break
-list is left alone, whatever its size: the puzzle's props, gates and doors (the
-Backrooms' `Wooden Boards` and both `Exit Door`s, Clinton's vault `Door`
-inside `KFC Code Door`, Zombieville's `Lootroom Gate`, Crossroads' `Gate` and
-its four beacons), the loot room and everything in it, `LostTemple`, and
-anything in an `Ammo Crate`, `FL_Nodes`, `Puzzle`, `Lights`,
+**The material rule never arms the objective.** Wood inside anything *named*
+on the never-break list is left alone, whatever its size: the puzzle's props,
+gates and doors (the Backrooms' `Wooden Boards` and both `Exit Door`s,
+Clinton's vault `Door` inside `KFC Code Door`, Zombieville's `Lootroom Gate`,
+Crossroads' `Gate` and its four beacons), the loot room and everything in it,
+`LostTemple`, and anything in an `Ammo Crate`, `FL_Nodes`, `Puzzle`, `Lights`,
 `EmergencyLights`, `SupplyDrops` or item folder. Otherwise the horde could
 claw open a loot room, and a pipe bomb could eat its gate, before the puzzle
 was solved. It is the same list that keeps those things whole against bullets
@@ -109,10 +109,12 @@ in it is a map where the furniture got armed along with the doors.
 
 `studio-scripts/MapAudit.lua` gives the same armed count in Edit mode. On a map
 with no `Barricades` folder it says what the material rule would arm (the ten
-biggest groups, as `Parent > Name x count`) and lists every protected model
-whose wood is left out. Its left-out count can differ from the round's where
-the round anchors or de-collides props as it loads (an indestructible map,
-item pickups, the puzzle's props).
+biggest groups, as `Parent > Name x count`), whether `ArmByMaterial` is on or
+off, and lists every protected model whose wood is left out. Its left-out count
+can differ from the round's where the round anchors or de-collides props as it
+loads (an indestructible map, item pickups, the puzzle's props). With
+`BarricadeConfig.Enabled` off the round arms nothing at all, folder or not,
+and MapAudit says only `0 barricade(s): BarricadeConfig.Enabled is off`.
 
 ## How fast it comes down
 
@@ -135,10 +137,17 @@ designer closed.
 **Explosions do**, on purpose: a pipe bomb at a boarded door is the team
 spending a resource to open a flank, which is a different thing from a rifle
 doing it by accident. `DestructionConfig.Blast.BarricadeScale = 0` turns that
-off. And wood you have **tagged `FL_Destructible`** (or put in a
-`Destructibles` folder) is not a barricade at all — bullets break it and the
-horde ignores it. See `DESTRUCTION.md`. The objective's wood is out of reach
-of claws and blasts alike: it is never armed, and nothing ever breaks it.
+off.
+
+Outside a `Barricades` folder, wood you have **tagged `FL_Destructible`** (or
+put in a `Destructibles` folder) is never a barricade, even with
+`ArmByMaterial` on: bullets break it and the horde ignores it (see
+`DESTRUCTION.md`). The objective's wood outside the folder is out of reach of
+claws and blasts alike: the material rule never arms it, and nothing ever
+breaks it. Inside the folder both are barricades like anything else there
+(see *In the Barricades folder*): the horde can claw through them and bullets
+cannot, and a blast cannot hurt one that sits inside anything on the
+never-break list or carries one of its names (`DESTRUCTION.md`).
 
 When a barricade breaks, every client nearby throws real planks, falling away
 from whatever broke it.

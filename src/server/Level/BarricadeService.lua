@@ -243,15 +243,19 @@ local function isFloorLike(part: BasePart): boolean
 end
 
 --[[
-	Whether a part in the map is one of these at all, by its own properties.
-	Who else might own it is claimedBy's question, below.
+	Whether a part qualifies under the material rule, by its own properties.
+	Asked only with BarricadeConfig.ArmByMaterial on, of a map with no
+	Barricades folder: the folder's parts go through `explicit` below instead,
+	and with neither, arm() asks nothing at all. Who else might own the wood is
+	claimedBy's question, below.
 
-	Every clause here is a thing that would otherwise be a bug report. Material
-	is the contract; the volume window keeps the trim and the whole-building
-	slabs out; anchored and colliding is what separates a boarded window from a
-	chair and a decorative plank; and isFloorLike is what keeps the ground under
-	the team's feet. Transparent parts go for the same reason as non-colliding
-	ones — an invisible barricade is a body stopping to swing at nothing.
+	Every clause here is a thing that would otherwise be a bug report. The
+	material is what this rule arms by; the volume window keeps the trim and the
+	whole-building slabs out; anchored and colliding is what separates a boarded
+	window from a chair and a decorative plank; and isFloorLike is what keeps the
+	ground under the team's feet. Transparent parts go for the same reason as
+	non-colliding ones — an invisible barricade is a body stopping to swing at
+	nothing.
 ]]
 local function qualifies(part: BasePart): boolean
 	if not BarricadeConfig.Materials[part.Material] then
@@ -316,8 +320,10 @@ local SCAN_WARN_COUNT = 60
 -- The maps already told they have no Barricades folder, so it is said once each.
 local toldNoFolder: { [string]: boolean } = {}
 
---[[ A map's explicit barricade folder, matched the way every other map folder in
-     this game is. Nil is the normal case — most maps will never have one. ]]
+--[[ A map's Barricades folder, matched the way every other map folder in this
+     game is. The folder is how a map asks for barricades: nil means it asked
+     for none, and arm() arms nothing unless ArmByMaterial asks for the
+     material scan instead. ]]
 local function findBarricadeFolder(root: Instance): Instance?
 	for _, descendant in root:GetDescendants() do
 		if descendant:IsA("Folder") or descendant:IsA("Model") then
@@ -329,10 +335,10 @@ local function findBarricadeFolder(root: Instance): Instance?
 	return nil
 end
 
---[[ What counts inside that folder: anything solid. No material test, no size
-     window, no floor test and no objective test — somebody put it there on
-     purpose, and overruling that would make the escape hatch another thing to
-     argue with. ]]
+--[[ What counts inside that folder: anything solid, Anchored with CanCollide
+     on. No material test, no size window, no floor test and no objective test
+     — somebody put it there on purpose, and a folder that second-guessed them
+     would be one more thing for a designer to argue with. ]]
 local function explicit(part: BasePart): boolean
 	return part.Anchored and part.CanCollide
 end
@@ -358,11 +364,11 @@ function BarricadeService:restore()
 	refreshProbeList()
 end
 
---[[ Finds and arms the map's wood. Driven from the round-state attribute rather
-     than from a map-changed signal, for the reason MapService's own header
-     gives: `ensure` does nothing when the map is already the one that is live,
-     so a replay never fires a change and a service that waits for one arms
-     exactly once and then never again. ]]
+--[[ Finds and arms the map's barricades. Driven from the round-state attribute
+     rather than from a map-changed signal, for the reason MapService's own
+     header gives: `ensure` does nothing when the map is already the one that
+     is live, so a replay never fires a change and a service that waits for one
+     arms exactly once and then never again. ]]
 function BarricadeService:arm(): number
 	self:restore()
 
