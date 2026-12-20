@@ -424,7 +424,7 @@ local function godMode(): boolean
 end
 
 --[[ The states God's respawn may take a body out of: a survivor in the round.
-     Not Dead, which is already dying, and not Spectating, which is nobody's
+     Not Dead, which the handler has already turned away, and not Spectating, which is nobody's
      survivor at all: a Versus infected player's ghost can be wearing a record
      in that state, and a ghost that fell out of the world came back as a
      survivor with a rig. ]]

@@ -640,8 +640,8 @@ local function buildBook(enchant: EnchantConfig.Enchant): Model
 	elseif enchant.id == Enums.Enchant.Frostbite then
 		--[[ A six-point star of bars, with a small diamond where they cross.
 		     0.12 wide: any thinner and from across an arena the bars are a
-		     pixel each and the star is gone. The diamond is 0.3 across to
-		     show past bars that wide: its two side points stand about 0.09
+		     pixel each and the star is gone. The diamond is 0.3 a side (0.42
+		     from point to point) to show past bars that wide: its two side points stand about 0.09
 		     out past where the slanted bars' edges cross, and it fills the
 		     inner corners between the arms a little. At 0.2 the bars hid all
 		     but a sliver of it. ]]

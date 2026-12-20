@@ -24,8 +24,8 @@
 	the maps this game ships with it armed the scenery and never a barricade
 	(ArmByMaterial has the list). It is kept behind ArmByMaterial for a map
 	built around it, and MapAudit lists what it would arm on any map with no
-	folder, whether it is on or off: the list to pick a map's real barricades
-	from.
+	folder, whether it is on or off (with BarricadeConfig.Enabled on): the list
+	to pick a map's real barricades from.
 
 	The WOOD, SIZE WINDOW and STRUCTURE sections below, and the Materials,
 	volume, floor and slab settings, are that rule's alone. A part in the folder
@@ -74,9 +74,10 @@ local BarricadeConfig = {}
      outside a Barricades folder arms in the first place. ]]
 BarricadeConfig.Enabled = true
 
---[[ Set by the service on every part it arms, so the brain can ask "is this
-     thing in my way something I can break?" with one CollectionService call
-     rather than by asking again, every swing, whatever armed it. ]]
+--[[ Set by the service on every part it arms and cleared when it breaks, so
+     other systems can tell a barricade by its tag: DestructionService, which
+     leaves barricades to BarricadeService, and PaintService. The brain asks
+     BarricadeService itself (blocking, isBarricade). ]]
 BarricadeConfig.Tag = "FL_Barricade"
 
 --[[

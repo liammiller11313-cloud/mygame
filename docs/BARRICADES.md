@@ -140,9 +140,12 @@ doing it by accident. `DestructionConfig.Blast.BarricadeScale = 0` turns that
 off.
 
 Outside a `Barricades` folder, wood you have **tagged `FL_Destructible`** (or
-put in a `Destructibles` folder) is never a barricade, even with
-`ArmByMaterial` on: bullets break it and the horde ignores it (see
-`DESTRUCTION.md`). The objective's wood outside the folder is out of reach of
+put in a `Destructibles` folder) is a destructible, not a barricade: bullets
+break it and the horde ignores it (see `DESTRUCTION.md`). With `ArmByMaterial`
+on, the material rule leaves it alone while destructibles are switched on (it
+asks `DestructionService:isBreakable`). Switch them off, or build a unit that
+holds something that never breaks, and the rule can arm it
+(`DESTRUCTION.md`, *Turning it off*). The objective's wood outside the folder is out of reach of
 claws and blasts alike: the material rule never arms it, and nothing ever
 breaks it. Inside the folder both are barricades like anything else there
 (see *In the Barricades folder*): the horde can claw through them and bullets

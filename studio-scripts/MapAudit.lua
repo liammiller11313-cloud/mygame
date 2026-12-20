@@ -24,7 +24,8 @@
 	nothing at all unless BarricadeConfig.ArmByMaterial is on (and nothing
 	anywhere with BarricadeConfig.Enabled off). With no folder, the lines under
 	the count list what the material rule would arm, by Parent > Name, and
-	every model whose wood it leaves out, whether ArmByMaterial is on or not.
+	every model whose wood it leaves out, whether ArmByMaterial is on or not
+	(with BarricadeConfig.Enabled on).
 	That rule never arms wood inside anything DestructionService keeps whole
 	by name (the objective, the protected folders, the item folders; its
 	protectedNameList, copied here name for name), nor a designer
@@ -451,8 +452,8 @@ local function protectedNames(id: string): { string }
 	return names
 end
 
--- DestructionService.protectedByName, which BarricadeService asks before it
--- arms anything: the nearest of `part` and its ancestors, up to and including
+-- DestructionService.protectedByName, which BarricadeService's material scan
+-- asks (ArmByMaterial on, no Barricades folder): the nearest of `part` and its ancestors, up to and including
 -- the map, whose name is on `names`, or nil. `memo` remembers each name's answer.
 local function protectedAncestor(
 	part: Instance,
@@ -512,7 +513,8 @@ end
 -- a designer destructible (the outermost node tagged FL_Destructible or placed
 -- directly in a Destructibles folder) that is not itself under a protected tag
 -- and holds nothing that must never break. The game refuses a whole unit
--- holding one, so its wood goes back to being a barricade. `refused` memoises
+-- holding one, so its wood goes back to being a barricade under the material
+-- rule. `refused` memoises
 -- that per unit.
 local function destructibleWood(
 	part: BasePart,

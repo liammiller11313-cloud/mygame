@@ -470,7 +470,8 @@ What still happens under God:
   up in the round is gone with the old body rather than dropped (a map item's
   own spot refills as if you had used it, and Wally, if you had him, is set
   down where you were last seen with him, or back where he started the round
-  if there is no floor there). You come back on the permanent health you had,
+  if there is no floor there, and a tower fuse you were carrying is put down
+  where you were last seen, or back at its tower if there is no floor there). You come back on the permanent health you had,
   without your temporary health, or on 1 HP if you were down, and your downs
   start again from none, so you are no longer black and white. A special
   holding you lets go first, and a revive or a heal you were giving or getting

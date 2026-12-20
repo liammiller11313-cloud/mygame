@@ -77,8 +77,9 @@ it disappears.
 folder: bullets break it and the horde does not stop to chew on it. To have the
 horde claw through a part, put it in the map's `Barricades` folder instead (see
 `BARRICADES.md`). A part in that folder is always a barricade, tagged or not, as
-long as it is Anchored with CanCollide on. Untagged wood outside the folder is
-never armed unless `BarricadeConfig.ArmByMaterial` is on.
+long as it is Anchored with CanCollide on. On a map with no `Barricades`
+folder, untagged wood is armed only with `BarricadeConfig.ArmByMaterial` on; on
+a map with one, nothing outside the folder is ever armed.
 
 ## What explosions do
 
@@ -167,7 +168,7 @@ real shatter and splinter samples exist.
 |---|---|
 | Everything | `DestructionConfig.Enabled = false` |
 | Windows only | `Glass.Enabled = false` |
-| Designer destructibles only | `Destructible.Enabled = false` (with `BarricadeConfig.ArmByMaterial` on, the material rule can arm tagged wood outside a `Barricades` folder as a barricade again) |
+| Designer destructibles only | `Destructible.Enabled = false` (with `BarricadeConfig.ArmByMaterial` on, on a map with no `Barricades` folder, the material rule can arm tagged wood as a barricade again) |
 | Explosions touching the world | `Blast.Enabled = false` |
 | Explosions throwing props | `Props.Enabled = false` |
 | Explosions hurting barricades | `Blast.BarricadeScale = 0` |

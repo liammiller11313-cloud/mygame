@@ -41,14 +41,19 @@ See `DESTRUCTION.md` for the rules and how to make things breakable.
 - [ ] Barricades, on a test folder. In Edit mode, in `ServerStorage > Maps`,
       open the model of the map you will play (Clinton, say) and add a Folder
       named `Barricades` anywhere inside it. In it, put a few Parts with
-      Anchored and CanCollide on, such as planks 5 × 0.6 × 0.5 nailed across
-      a doorway (150 health each). Press Play. When the round starts, the
+      Anchored and CanCollide on, such as planks 5 × 0.6 × 0.5 (150 health
+      each), boarding one doorway from knee to head height with no gaps,
+      with at least one plank across it at waist height (2-3 studs up).
+      Press Play. When the round starts, the
       Output says
       `[BarricadeService] armed N barricade(s) in Clinton (everything in the "Barricades" folder)`.
       Throw a pipe bomb at them: it breaks every plank within its 34-stud
-      reach, and the planks fly away from the blast. If that doorway is the
-      only way to you, Commons stop at it and claw the planks down (with
-      another way round, they take it). Delete the folder afterwards, or
+      reach, and the planks fly away from the blast. Board it again (stop
+      and Play) and stand in line with the doorway behind it: Commons that
+      reach it stop and claw the planks down. The horde only claws at a
+      barricade on the straight line between its middle and yours, within
+      9 studs, so stand where that line crosses the boards. Delete the
+      folder afterwards, or
       close the place without saving, so it does not ship.
 - [ ] Tag a crate `FL_Destructible`, or put it in a folder called
       `Destructibles`. Two shotgun blasts break it, and a Model breaks as a

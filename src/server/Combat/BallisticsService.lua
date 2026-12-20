@@ -310,7 +310,8 @@ end
 	broken window stops them (see the server bootstrap's COLLISION_RULES).
 
 	The same group test lets through a prop a blast has thrown, which flies in
-	"Debris" for its few seconds in the air (DestructionService.shove). It is
+	"Debris" for the Props.OwnershipSeconds after a blast throws it, in the
+	air or lying where it fell (DestructionService.shove). It is
 	still the map's own chair or crate, so unlike a corpse or a limb it costs
 	a point of penetration to go through, and the hit loop still marks it and
 	can break it; see passesFree.
@@ -394,20 +395,23 @@ end
 
 	Two things isPierceable lets through still cost a point:
 
-	  a prop a blast threw (isThrownProp). It is in "Debris" only for its few
-	  seconds in the air, so a chair does not fling the survivors it meets,
+	  a prop a blast threw (isThrownProp). It is in "Debris" only for the
+	  Props.OwnershipSeconds after the blast, in the air or lying where it
+	  fell, so a chair does not fling the survivors it meets,
 	  and it is still scenery. Free, even the Flare Gun went on through it
 	  (and, while pierce still filtered the nearest Model, through every wall
 	  of the building it stood in), and a crate thrown across the room could
 	  not be shot apart. The hit loop marks it and lets DestructionService
 	  break it, as it always did.
 
-	  a living player's body with friendly fire on, asked before the groups:
-	  the Charger carries its victim in "Debris", and a Versus ghost is its
-	  player's character until they take a body. A round that can hurt
-	  somebody pays to go through them, as for a zombie. Free, the hit loop
-	  hurt the carried teammate and the round went on into the Charger for
-	  nothing.
+	  a living player's body with friendly fire on, asked after the Gib and
+	  Ghost groups and before Debris: the Charger carries its victim in
+	  "Debris". A round that can hurt somebody pays to go through them, as for
+	  a zombie. Free, the hit loop hurt the carried teammate and the round
+	  went on into the Charger for nothing. A Versus ghost is its player's
+	  Character for the whole infected half, the played body following it,
+	  and nothing can hurt it in any mode, so the Ghost group stays free
+	  first: an invisible box must never stop a round or cut its damage.
 
 	Asked once, as pierce casts (isFreePass is the form it takes), and the
 	answer rides on the hit as PierceHit.free. The shot's own damage can kill
@@ -415,6 +419,10 @@ end
 	would read as a free corpse.
 ]]
 local function passesFree(part: BasePart): boolean
+	local group = part.CollisionGroup
+	if group == "Gib" or group == "Ghost" then
+		return true
+	end
 	if GameConfig.Survivor.FriendlyFireEnabled then
 		local model, humanoid = RigUtil.getCharacterFromPart(part)
 		if
@@ -426,10 +434,6 @@ local function passesFree(part: BasePart): boolean
 		then
 			return false
 		end
-	end
-	local group = part.CollisionGroup
-	if group == "Gib" or group == "Ghost" then
-		return true
 	end
 	if group == "Debris" then
 		return not isThrownProp(part)

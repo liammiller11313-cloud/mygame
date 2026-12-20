@@ -206,10 +206,11 @@ BallisticsService:resolveShot(shooter: Player, origin: Vector3, direction: Vecto
   — the same call the client made, so visuals and hits agree.
 - Casts with `RaycastUtil.pierce`, treating live infected as pierceable up to
   `definition.penetration`. What the round cannot hurt is a free pass that
-  spends no penetration and adds no penetration falloff: corpses, gibs,
-  severed limbs and the enchantment book, and, with friendly fire off (the
-  shipped setting), Versus ghosts and teammates (teammates are left out of
-  the cast anyway). A prop a blast has thrown is not a free pass: going
+  spends no penetration and adds no penetration falloff (up to 12 in one
+  cast; past that each costs a point like anything else): corpses, gibs,
+  severed limbs, the enchantment book and Versus ghosts, and, with friendly
+  fire off (the shipped setting), teammates (who are left out of the cast
+  anyway). A prop a blast has thrown is not a free pass: going
   through it costs a point of penetration, and the shot marks it and can
   break it, as it would any scenery.
 - Consumes ammo through `InventoryService`, never directly.

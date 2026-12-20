@@ -558,10 +558,12 @@ end
 	Whether a node, or anything above it in the live map, carries a name that
 	puts it out of reach: the half of classify that reads names and never tags.
 
-	BarricadeService asks this before it arms any wood (isProtectedByName,
-	below), so the horde never claws through a puzzle's gate, the vault door, a
-	beacon or the loot room's walls, and a pipe bomb never eats them as
-	barricades. Names only, for two reasons. Tags change while a round is
+	BarricadeService's material scan (BarricadeConfig.ArmByMaterial on, on a
+	map with no Barricades folder) asks this before it arms any wood
+	(isProtectedByName, below), so that scan never hands the horde a puzzle's
+	gate, the vault door, a beacon or the loot room's walls, and a pipe bomb
+	never eats them as barricades. A part a designer puts in a Barricades
+	folder is armed whatever its name. Names only, for two reasons. Tags change while a round is
 	arming: PuzzleService tags its props when it arms, on the same round-state
 	change the barricade scan arms on, and neither can count on going first. A
 	name gives the same answer either way. And FL_Barricade, which every armed
@@ -1722,8 +1724,9 @@ function DestructionService:isBroken(part: Instance): boolean
 end
 
 --[[ Glass or part of a designer destructible, and still standing — something
-     a hit could break. Also what BarricadeService asks while it arms, to leave
-     this service's wood alone. ]]
+     a hit could break. Also what BarricadeService's material scan asks
+     (ArmByMaterial on, no Barricades folder), to leave this service's wood
+     alone. ]]
 function DestructionService:isBreakable(part: Instance): boolean
 	local verdict = decide(part)
 	if not verdict or broken[part :: BasePart] then
@@ -1735,8 +1738,10 @@ end
 
 --[[ Inside something this service protects by NAME, on the live map: the
      protected folders, the item folders, MapConfig.Indestructible and every
-     name the map's puzzle lists. See protectedByName. BarricadeService asks it
-     while it arms, so no part of the objective is ever a barricade. Not
+     name the map's puzzle lists. See protectedByName. BarricadeService's
+     material scan (ArmByMaterial on, no Barricades folder) asks it, so that
+     scan never arms the objective; a part in a Barricades folder is armed
+     whatever its name. Not
      switched off with DestructionConfig.Enabled: a puzzle's gate has to stay
      shut whether or not windows can break. ]]
 function DestructionService:isProtectedByName(part: Instance): boolean

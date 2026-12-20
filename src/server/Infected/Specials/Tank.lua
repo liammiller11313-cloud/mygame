@@ -431,8 +431,9 @@ end
 	box rather than on its faces: an invisible rock hides nothing born inside
 	it, and Roblox does not say which faces a box's surface emits from (see
 	dressRock), so with only the Top face it would have started a full core
-	over the floor. It drifts up, which on an upright box is straight up. And
-	nothing pulls on it any more: where a puff is born and which way it starts
+	over the floor. It drifts up, which on an upright box is straight up,
+	except under a ceiling, where it drifts down and away from it rather than
+	spending the cloud's top inside the roof. And nothing pulls on it any more: where a puff is born and which way it starts
 	out are settled as it is made, but the acceleration acts on every puff
 	still in the air, so the plume along the arc stops sinking too. Cloud and
 	plume hang where they are until they fade.
@@ -460,7 +461,7 @@ local function retireRock(state: State, position: Vector3, normal: Vector3)
 	local dust = rock:FindFirstChildOfClass("ParticleEmitter")
 	if dust then
 		dust.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
-		dust.EmissionDirection = Enum.NormalId.Top
+		dust.EmissionDirection = if normal.Y < -0.5 then Enum.NormalId.Bottom else Enum.NormalId.Top
 		dust.Acceleration = Vector3.zero
 		dust:Emit(ROCK_DUST_IMPACT)
 		dust.Enabled = false
@@ -483,7 +484,8 @@ local function heldFrame(root: BasePart, facing: Vector3): CFrame
 	return CFrame.lookAt(at, at - flat.Unit)
 end
 
---[[ `normal` is the hit surface's, and only places the burst rock's dust
+--[[ `normal` is the hit surface's (straight up for a rock that ran out of
+     time in the air), and only places the burst rock's dust
      (retireRock); the blast and the sound go off at `position` itself. ]]
 local function detonateRock(model: Model, state: State, position: Vector3, normal: Vector3)
 	local rock = state.rock

@@ -19,11 +19,13 @@ export type PierceHit = {
 	normal: Vector3,
 	material: Enum.Material,
 	distance: number,
-	--[[ The body the part belongs to: its nearest Model, when that Model has a
-	     Humanoid (a zombie, a survivor, a corpse, a Versus ghost). Nil for
-	     everything else, a building's wall and a gib alike. A round that goes
-	     through the hit never meets this body again, or only the part when
-	     this is nil; see pierce. ]]
+	--[[ The body the part belongs to: the Model with a Humanoid it sits in (a
+	     zombie, a survivor, a corpse, a Versus ghost), found the way
+	     RigUtil.getCharacterFromPart finds it, so a part in a rig's own
+	     sub-Model (armour, a backpack) belongs to the rig. Nil for everything
+	     else, a building's wall and a gib alike. A round that goes through the
+	     hit never meets this body again, or only the part when this is nil;
+	     see pierce. ]]
 	model: Model?,
 	--[[ True when isFree let the round through at no cost, decided as the ray
 	     was cast. A caller counting what a cast spent reads this rather than
@@ -73,9 +75,9 @@ end
 	still capped, at MAX_FREE_PASSES, so the cast always ends. Past the cap
 	they spend a pierce like anything else, and are not marked.
 
-	What the round goes through leaves the rest of the cast: a body whole (its
-	Model, when that Model has a Humanoid), anything else as the one part it
-	hit. Never the nearest Model whatever it is. For a loose part in one of a
+	What the round goes through leaves the rest of the cast: a body whole (the
+	Model with a Humanoid it belongs to, see bodyOf), anything else as the one
+	part it hit. Never the nearest Model whatever it is. For a loose part in one of a
 	map's Folders that Model is the map itself, and for a part directly under
 	a building it is the building: going through a thrown chair took every
 	wall in the building out of the rest of the ray, and a round went on to
@@ -84,6 +86,26 @@ end
 	Returns hits in the order they were struck, which is what damage falloff and
 	penetration falloff both need.
 ]]
+--[[ The body a part belongs to: the first Model with a Humanoid, at most six
+     levels up. The same walk as RigUtil.getCharacterFromPart, which
+     isPierceable, passesFree and the hit loop use, kept here so this file
+     needs no requires. Only the nearest Model was asked before, so a part in
+     a rig's own sub-Model (armour, a backpack) filtered only itself and one
+     pellet struck the same zombie once per part in line. A map or a building
+     has no Humanoid, so it never qualifies. ]]
+local function bodyOf(instance: Instance): Model?
+	local current: Instance? = instance
+	local depth = 0
+	while current and depth < 6 do
+		if current:IsA("Model") and current:FindFirstChildOfClass("Humanoid") then
+			return current
+		end
+		current = current.Parent
+		depth += 1
+	end
+	return nil
+end
+
 --[[ How many free passes one round may make on top of its pierces. They spend
      no penetration, but the loop still needs an end, and a round that has
      threaded this many corpses has done enough; past it they count again. ]]
@@ -125,8 +147,7 @@ function RaycastUtil.pierce(
 
 		local instance = result.Instance
 		local travelled = (result.Position - currentOrigin).Magnitude
-		local nearest = instance:FindFirstAncestorOfClass("Model")
-		local body = if nearest and nearest:FindFirstChildOfClass("Humanoid") then nearest else nil
+		local body = bodyOf(instance)
 
 		local hit: PierceHit = {
 			instance = instance,
