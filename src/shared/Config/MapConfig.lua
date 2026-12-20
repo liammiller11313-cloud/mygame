@@ -195,7 +195,7 @@ MapConfig.Maps = {
 		     briefing. The author's own words, with an "an" and one fewer full
 		     stop. ]]
 		blurb = "It's an endless maze, there is no exit... or is there?",
-		image = "rbxassetid://3254834849",
+		image = "rbxassetid://81534538414243",
 		--[[ The one map with a voice of its own. Its Sound — Backrooms_Ambience,
 		     sitting in the model — is the whole soundtrack here, and the wave
 		     cues stand down for it. Bosses still get their themes. See the field

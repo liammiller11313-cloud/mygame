@@ -331,8 +331,8 @@ The game has five image hooks, seven pictures in all (the four map cards count s
   - Roblox's own purchase window shows this image, not the in-game art. Upload the same art as `PassConfig.Passes[1].image` (PassConfig.lua:100), 512 × 512, subject centred.
 
 **You may already have these.**
-- [ ] Map vote pictures, `image` in src/shared/Config/MapConfig.lua: `Zombieville` :154, `Clinton` :160, `Crossroads` :170, `Backrooms` :193 (you may already have this)
-  - Check the Backrooms one first: its id (`3254834849`) is far older than your other uploads, so it may be someone else's picture or a Decal. Cards are 320 × 146 (2.2:1), so upload about 1280 × 584: bright, one landmark in the upper middle, since a dark scrim covers the rest. Use the Image id, not the Decal id.
+- [x] Map vote pictures, `image` in src/shared/Config/MapConfig.lua: `Zombieville` :159, `Clinton` :165, `Crossroads` :175, `Backrooms` :198. All four are your own uploads; the Backrooms card was replaced with your own (`81534538414243`) in place of an old id that may not have been yours.
+  - A replacement or a sharper reshoot: about 1280 × 584 (2.2:1), bright, one landmark in the upper middle and the subject inside the centre 818 × 584 (phones crop the sides), no text. Use the Image id, not the Decal id.
 - [ ] Main-menu photo, `UITheme.Backdrop.Image` (src/shared/Config/UITheme.lua:306). Only to replace it: one clean, ungraded photo of a bare bulb in the dark, 1920 × 1080 or larger, bulb in the upper middle; the code tints and darkens it. Doc: docs/LOOK.md (you may already have this)
 - [ ] Splash logo `IMAGE` (src/client/UI/SplashController.lua:47): square, a 1024 × 1024 light mark on transparency with about 8% padding. Splash chime `CHIME` (:51): 1–2 s with a sharp start; it is hard-coded, not in AudioConfig (you may already have this)
 - [ ] Pack art in the shop, `PassConfig.Passes[1].image` (PassConfig.lua:100): 512 × 512, no words or price (you may already have this)
