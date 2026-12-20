@@ -3358,8 +3358,9 @@ local MARKER = table.freeze({
 	     one. ]]
 	Diameter = 2.4,
 	--[[ How far the disc's middle sits above the item's lowest point, and how
-	     thick it is. Together: 0.01 to 0.07 above the item's bottom, exactly
-	     where the square plate before it sat. ]]
+	     thick it is. Together: 0.01 to 0.07 above the item's bottom, inside
+	     the item's own box, so the half-height lift that rests every pickup on
+	     the floor is unchanged (see floorMarker). ]]
 	Lift = 0.04,
 	Thickness = 0.06,
 	Transparency = 0.55,

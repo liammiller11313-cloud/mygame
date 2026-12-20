@@ -28,8 +28,8 @@
 	nothing on the ground, the edge of the circle was a guess until the HUD
 	lit. Above them it is light and sound: the pillar, the smoke, and at ten
 	seconds the searchlight. There is no helicopter, which is cheaper on a phone
-	and scarier in the dark. All of it is parts, particles, lights and one
-	adornment built in this file, so there is no asset to upload or to go
+	and scarier in the dark. All of it is parts, particles, beams, lights and
+	one adornment built in this file, so there is no asset to upload or to go
 	missing.
 
 	── WHO IS IN THE LIGHT, BEFORE THE BELL ────────────────────────────────────
@@ -44,15 +44,17 @@
 	somebody the bell is about to call HELD THE LINE. It goes back to false the
 	moment the round ends, the map changes or the server returns to the lobby.
 
-	Numbers in GameModeConfig.Extraction. Off in Versus.
+	Numbers in GameModeConfig.Extraction. Off in Versus and in Campaign.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AbilityConfig = require(Shared.Config.AbilityConfig)
 local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
@@ -119,8 +121,20 @@ local FLARE_AXIS = 0.12
      where the light of a real flare comes from. Down on the floor its light
      would only graze the floor, and ShadowMap lights a surface by how squarely
      the light falls on it, so the red pool round the flare would all but
-     vanish. This keeps it about as high off the ground as it always was. ]]
+     vanish. With FLARE_AXIS it puts the light 0.57 over the floor. It used to
+     hang 0.6 over the pad's centre, which on a pad laid flush is half the
+     pad's thickness lower, so on a thick pad the pool is a little brighter
+     than it was. ]]
 local FLAME_LIFT = 0.45
+--[[ Where the pillar's foot stands, over the burning tip: at the top of the
+     flame's licks rather than on the tip itself. The pillar is a wide,
+     additive ribbon that always faces the camera, and standing on the tip it
+     laid a red glow over the whole flare whenever the flare pointed away from
+     the viewer; up here the flame fills the gap, so it still reads as rising
+     out of the fire. Its foot is narrower than the searchlight's for the same
+     reason. ]]
+local PILLAR_FOOT = 1
+local PILLAR_FOOT_WIDTH = 1.4
 
 --[[ The floor under the pad is searched for from this far over the pad's
      centre down to this far under it. The rise is small on purpose: an awning
@@ -404,6 +418,15 @@ local function floorUnder(pad: Vector3, folder: Instance): (Vector3, Vector3)
 	if gore and typeof(gore._folder) == "Instance" then
 		table.insert(ignore, gore._folder)
 	end
+	--[[ Nor is anything lying on the pad. Every pickup's visible parts answer a
+	     raycast (the TAKE prompt needs them to), so a dropped gun or a thrown
+	     Wally at the pad's centre would carry the flare, and the band with it,
+	     up onto its back for the whole forty seconds; a placed turret the same. ]]
+	for _, tag in { Attributes.PickupTag, AbilityConfig.TurretTag } do
+		for _, item in CollectionService:GetTagged(tag) do
+			table.insert(ignore, item)
+		end
+	end
 	local floor, normal = RaycastUtil.groundAt(pad, FLOOR_DEPTH, ignore, FLOOR_RISE)
 	if not floor then
 		return pad, Vector3.yAxis
@@ -499,9 +522,9 @@ local function lightFlare(pad: Vector3)
 	light.Shadows = false
 	light.Parent = flame
 
-	-- Where the fire, the sparks, the smoke and the pillar start: on the tip itself.
+	-- Where the fire, the sparks and the smoke start: on the tip itself.
 	local burn = Instance.new("Attachment")
-	burn.Name = "Tip"
+	burn.Name = "Burn"
 	burn.Position = Vector3.new(0, -FLAME_LIFT, 0)
 	burn.Parent = flame
 
@@ -578,11 +601,16 @@ local function lightFlare(pad: Vector3)
 	smoke.EmissionDirection = Enum.NormalId.Top
 	smoke.Parent = burn
 
+	-- The pillar, from just over the flame (PILLAR_FOOT) into the sky.
+	local foot = Instance.new("Attachment")
+	foot.Name = "PillarFoot"
+	foot.Position = burn.Position + Vector3.new(0, PILLAR_FOOT, 0)
+	foot.Parent = flame
 	local sky = Instance.new("Attachment")
 	sky.Name = "Sky"
-	sky.Position = burn.Position + Vector3.new(0, PILLAR_HEIGHT, 0)
+	sky.Position = foot.Position + Vector3.new(0, PILLAR_HEIGHT, 0)
 	sky.Parent = flame
-	local pillar = beam(burn, sky, FLARE_COLOR, 2.5, 0.5)
+	local pillar = beam(foot, sky, FLARE_COLOR, PILLAR_FOOT_WIDTH, 0.5)
 	pillar.Name = "Pillar"
 
 	flare.Parent = folder
@@ -613,6 +641,12 @@ local function lightFlare(pad: Vector3)
 	band.Transparency = BAND_TRANSPARENCY
 	band.AlwaysOnTop = false
 	band.ZIndex = 0
+	--[[ Never culled for distance: the team reads it while running in from as
+	     far as MaxDistance, and a band that popped in at the last stretch would
+	     tell them nothing they could still act on. Guarded, like InnerRadius. ]]
+	pcall(function()
+		band.AdornCullingMode = Enum.AdornCullingMode.Never
+	end)
 	band.Parent = circle
 end
 
