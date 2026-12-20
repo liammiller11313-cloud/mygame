@@ -177,12 +177,14 @@ MapConfig.Maps = {
 	{
 		id = "Crossroads",
 		displayName = "CROSSROADS",
-		--[[ Written blind — nobody has described this map to the code yet. It says
-		     something true of anywhere called a crossroads and nothing that could
-		     be wrong about the geometry; replace it once the map has been played,
-		     the way the other two blurbs name what you should bring. ]]
+		--[[ The classic Roblox level, Crossroads, not a road junction. This line
+		     was written before anybody had described the map to the code: it says
+		     something true of the place and nothing that could be wrong about its
+		     geometry. Replace it whenever a better one comes along, the way the
+		     other two blurbs name what you should bring. ]]
 		blurb = "Four ways in. Four ways out. Watch all of them.",
 		image = "rbxassetid://111409477664761",
+		backdrop = "rbxassetid://104163115479249",
 		--[[ Its own track came in loud enough to sit on top of the round rather
 		     than under it. Just under half, which puts it where the other two
 		     maps' silence leaves the horde: audible, and not the thing you are
