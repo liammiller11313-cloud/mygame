@@ -483,7 +483,7 @@ Attributes.Game = table.freeze({
 	     the first survivor, a Tank through the Director's own boss release, or
 	     a Last Light on its own clock that records nothing — says why in the
 	     Output if it will not, and clears it. See docs/RANDOM_EVENTS.md. ]]
-	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Tank | LastLight | God[:on|off] | Calm[:on|off], or nil
+	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Tank | LastLight | God[:on|off] | Calm[:on|off] | Poses[:<value>], or nil
 
 	--[[ The pre-round ready gate. `ReadyHold` is true while wave 1 is waiting on
 	     the team; the two counts are published rather than left for each client
@@ -702,6 +702,24 @@ Attributes.Wally = table.freeze({
 Attributes.EnchantBookTag = "FL_EnchantBook"
 Attributes.EnchantBook = table.freeze({
 	Id = "FL_EnchantId", -- string, Enums.Enchant
+})
+
+--[[ A Studio test mannequin from the Poses switch (Round/PoseLineup): a
+     stand-in survivor that SurvivorPoseController poses exactly as it would a
+     real teammate, reading these attributes off the model in place of a
+     player's State, PinnedBy and the rest. Only PoseLineup sets them, and only
+     in Studio, so a published game never has a model with this tag. ]]
+Attributes.PoseMannequinTag = "FL_PoseMannequin"
+Attributes.PoseMannequin = table.freeze({
+	State = "FL_PoseState", -- string, an Enums.SurvivorState, as a player's FL_State
+	PinnedBy = "FL_PosePinnedBy", -- string, an infected kind, as a player's FL_PinnedBy
+	Progress = "FL_PoseProgress", -- number 0-1, a revive or pull-up in progress
+	Clock = "FL_PoseClock", -- number, seconds already spent in State, for the late-grip and weakening stages
+	Reloading = "FL_PoseReloading", -- boolean, as Attributes.Loadout.IsReloading
+	Health = "FL_PoseHealth", -- number, drops play the pose's hit jolt
+	Shot = "FL_PoseShot", -- number, each change counts as one shot
+	ShotPitch = "FL_PoseShotPitch", -- number, degrees, the shot's pitch
+	Variant = "FL_PoseVariant", -- string, "Fend" shows the Hunter pin without the floor pin
 })
 
 --[[ A map fixture the game's own blackout search must leave lit

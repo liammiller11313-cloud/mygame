@@ -47,7 +47,8 @@ local RULE = "  " .. string.rep("-", 68)
 
 -- Read by RigUtil.makeDebris and by every service that reparents a body, so the
 -- names here are a contract, not a preference.
-local COLLISION_GROUPS = { "Survivor", "Infected", "Debris", "Gib", "TurretSeat", "Shattered", "Ghost" }
+local COLLISION_GROUPS =
+	{ "Survivor", "Infected", "Debris", "Gib", "TurretSeat", "Shattered", "Ghost", "Pinner" }
 
 --[[
 	Pairs that must NOT use the Roblox default of "collides with everything".
@@ -134,6 +135,29 @@ local COLLISION_RULES: { { any } } = {
 	{ "Ghost", "TurretSeat", false },
 	{ "Ghost", "Ghost", false },
 	{ "Ghost", "Shattered", true },
+
+	--[[
+		A Hunter floor-pinning a survivor (Specials/Hunter, SurvivorPoseConfig.
+		Hunter.FloorPin): it lies on the victim's chest at floor height, inside
+		the victim's upright body as the server holds it, for as long as the pin
+		lasts.
+
+		It must not shove that victim, whose own client simulates the body, so it
+		passes through survivors (and through other infected, corpses, gibs, the
+		turret seat, ghosts and other pinners, as a body that is busy would). And
+		it must stay shootable, so it keeps colliding with Default, which every
+		raycast and overlap uses unless it says otherwise. That is why it is a
+		group of its own and not Debris, Gib or Ghost: BallisticsService lets a
+		round straight through those three, and a Hunter nobody can shoot off is
+		a pin the team cannot answer.
+	]]
+	{ "Pinner", "Survivor", false },
+	{ "Pinner", "Infected", false },
+	{ "Pinner", "Debris", false },
+	{ "Pinner", "Gib", false },
+	{ "Pinner", "TurretSeat", false },
+	{ "Pinner", "Ghost", false },
+	{ "Pinner", "Pinner", false },
 }
 
 --[[
