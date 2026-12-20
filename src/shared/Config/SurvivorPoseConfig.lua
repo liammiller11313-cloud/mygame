@@ -73,6 +73,8 @@ SurvivorPoseConfig.Fit = table.freeze({
 	ResolveRetry = 0.25,
 	ResolveGiveUp = 10,
 	NoCollideEvery = 0.5,
+	SlideMax = 1.5,
+	FoldHipMaxR6 = 75,
 })
 
 SurvivorPoseConfig.Ledge = table.freeze({
@@ -99,7 +101,7 @@ SurvivorPoseConfig.Ledge = table.freeze({
 	FinalKick = 0.3,
 	TrembleHz = 9,
 	Tremble = 1,
-	PullLift = 0.9,
+	PullLift = 0.5,
 	PullHip = -10,
 	PullKnee = 50,
 	ScrabbleMin = 2,
@@ -120,7 +122,7 @@ SurvivorPoseConfig.Downed = table.freeze({
 	RecoilSpeed = 30,
 	RecoilDamping = 0.6,
 	RecoilShoulder = 9,
-	RecoilElbow = 6,
+	RecoilElbow = 4,
 	RecoilNeck = -2,
 	ReloadShoulder = { 10, 0, 20 },
 	ReloadElbow = 95,
@@ -160,7 +162,7 @@ SurvivorPoseConfig.Hunter = table.freeze({
 })
 
 SurvivorPoseConfig.Charger = table.freeze({
-	CarryPelvis = { 0.55, 0.3, -2 },
+	CarryPelvis = { 0.55, 0.3, -1.5 },
 	CarryRootHeight = 2.5,
 	VictimOffset = { 0, 0.6, -3.4 },
 	SlamPeriod = 1.1,
@@ -403,10 +405,10 @@ SurvivorPoseConfig.Poses = table.freeze({
 		anchor = "floor",
 		mask = "full",
 		face = "partner",
-		pelvis = { 0, 0.6, 0 },
+		pelvis = { 0, 0.6, -0.4 },
 		trunk = { 84, 0, 0 },
 		waist = { 0, 0, 0 },
-		neck = { -10, 30, 0 },
+		neck = { -10, 0, 0 },
 		shoulderR = { 150, 0, 36 },
 		elbowR = 30,
 		shoulderL = { 160, 0, -28 },
@@ -548,7 +550,7 @@ SurvivorPoseConfig.Motion = table.freeze({
 		{ "kneeR", 1, 35, 1.11, 0, 1 },
 		{ "hipL", 1, 20, 1.11, 3.1416, 1 },
 		{ "kneeL", 1, 35, 1.11, 3.1416, 1 },
-		{ "neck", 2, 25, 0.77, 0, 0 },
+		{ "neck", 2, 8, 0.77, 0, 0 },
 	}),
 	HunterFend = table.freeze({
 		{ "shoulderR", 1, 8, 1.8, 0, 0 },
