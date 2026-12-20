@@ -17,12 +17,14 @@
 	            inside it is a worker, and the first worker starts it filling.
 	  Kindling  filling. Progress never decays: a tower left at half is half
 	            done when the team comes back to it.
-	  Lit       lamps blazing, a warm beam into the sky, the generator humming.
-	            A boss standing in the ring for KnockSeconds, or a crowd of
-	            Commons in it with nobody to hold it for OverrunSeconds, puts
-	            it out.
-	  Blown     out. Sparks, the lights off, and after BlownCooldown it is Dark
-	            again, relit at RelightFactor of the work. Once lit, a tower
+	  Lit       lamps blazing, a warm beam into the sky, the generator humming
+	            (and, on the built-in tower, light shafts from the lenses and
+	            grey puffs from the exhaust). A boss standing in the ring for
+	            KnockSeconds, or a crowd of Commons in it with nobody to hold it
+	            for OverrunSeconds, puts it out.
+	  Blown     out. Sparks, the lights off (black exhaust smoke on the
+	            built-in tower), and after BlownCooldown it is Dark again,
+	            relit at RelightFactor of the work. Once lit, a tower
 	            always counts toward the finale, so this never takes the
 	            finale away; it only makes the night harder (see `pressure`).
 
@@ -54,6 +56,16 @@
 	band on the ground, unlit, cheap on a phone), the two attachments the beam
 	runs between (the crown, and BeamHeight above it), the beam, the sparks,
 	and the sounds, which play from it.
+
+	The built-in tower, and never a supplied one (that is its author's own),
+	is dressed as well, inside the model so it goes with it: a soft light
+	shaft out of each lens, on only while it is lit; LIGHT TOWER n printed on
+	the white strip over its control panel; a big stencilled n on the
+	generator's far (-Z) side; and an exhaust that puffs light grey while it
+	is lit and pours black smoke while it is out. No parts and no lights: a
+	Beam per lens between two attachments in it, two SurfaceGuis, and two
+	ParticleEmitters on one attachment over the exhaust. A copy built with
+	studio-scripts/BuildLightTower.lua is the bare model, without them.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -135,6 +147,97 @@ local FALLBACK_LAMP_DROP = 0.6
 -- sit and still be under the trailer: a shelf beside it is not.
 local TAG_PAD = "FL_ItemSpawn"
 local PAD_REACH_UP = 6
+
+-- ── The built-in tower's dressing (never a supplied tower's) ────────────────
+
+--[[ The light shafts. Every lens of LightTowerModel faces out and 40 degrees
+     down, its glass 11.92 studs over the floor, so the middle of its light
+     meets the floor 18.5 studs out along the shaft (14.2 out across the
+     ground): the shaft is that long and fades to nothing at its end. As wide
+     as the lens is tall at the glass, so it starts inside the lens's outline
+     and under its visor, and SHAFT_WIDTH_FAR at the far end, which keeps every
+     shaft clear of the rest of the trailer (the tightest is the hitch, under
+     the +X lens's shaft). LightEmission adds it to what is behind, so it shows
+     at night and all but vanishes by day, as a real one does. ]]
+local SHAFT_LENGTH = 18.5
+local SHAFT_WIDTH_LENS = 0.8
+local SHAFT_WIDTH_FAR = 8
+local SHAFT_TRANSPARENCY = 0.6 -- at the glass; 1 at the far end
+
+--[[ LIGHT TOWER n on the strip over the control panel: dark print on white,
+     lit by the world like the strip, so it reads as ink on it. Drawn only
+     this near, where it can be read at all (the text is at most 0.13 studs
+     high). ]]
+local LABEL_PIXELS = 200
+local LABEL_DISTANCE = 30
+local LABEL_INK = Color3.fromRGB(24, 24, 26)
+
+--[[ The stencilled number on the generator's far side: a box on the housing's
+     Front (-Z) face, in the housing's own studs from its middle. That is
+     model x 3.35 to 5.005 and y 2.63 to 4.55 in LightTowerModel's rows (the
+     housing stands at 2.85, 3.4): on the door nearer the hitch (the left one
+     as you face that side), 0.2 clear of its handle (x 3.1, its edge at 3.15)
+     and of the seam at x 5.23 (its edge at 5.205), 0.2 over the reflector
+     strip's top (2.43) and 0.25 under the roof (4.8). Nothing stands in front
+     of it there. At NUMBER_PIXELS the box is 83 x 96 pixels, under the 100
+     that text can be drawn at, so the number fills it. Michroma, the face the
+     fuse case's SPARES is stencilled in; a touch see-through, as sprayed
+     paint is. ]]
+local NUMBER_CENTRE = Vector2.new(1.3275, 0.19)
+local NUMBER_SIZE = Vector2.new(1.655, 1.92)
+local NUMBER_PIXELS = 50
+local NUMBER_DISTANCE = 100
+local NUMBER_INK = Color3.fromRGB(28, 26, 24)
+local NUMBER_WEAR = 0.08
+
+--[[ The exhaust's smoke comes from a point this far over the middle of the
+     rain cap on the exhaust pipe (just clear of the cap's raised edge), and
+     rises straight up whatever the cap's tilt. Two looks, each its own
+     emitter: puffs, an idling generator's light grey breath, while it is
+     lit; soot, the heavy black smoke of one just knocked out or overrun,
+     while it is out. About 9 puffs or 48 soot particles in the air at a time
+     per tower (the rate times the mean lifetime). ]]
+local EXHAUST_LIFT = 0.15
+local SMOKE_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
+local PUFFS = table.freeze({
+	color = ColorSequence.new(Color3.fromRGB(214, 214, 210), Color3.fromRGB(172, 172, 168)),
+	-- Faded in over its first moment, so a puff swells out of the pipe instead of popping into being.
+	transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.85),
+		NumberSequenceKeypoint.new(0.15, 0.55),
+		NumberSequenceKeypoint.new(1, 1),
+	}),
+	size = NumberSequence.new(0.4, 2.2),
+	lifetime = NumberRange.new(1.8, 2.6),
+	rate = 4,
+	speed = NumberRange.new(2, 3.2),
+	spread = 10,
+	rise = 1,
+	drag = 0.6,
+	-- Partly its own colour whatever the light: it only puffs while the tower's lamps are on over it.
+	lightInfluence = 0.4,
+})
+local SOOT = table.freeze({
+	color = ColorSequence.new(Color3.fromRGB(34, 32, 30), Color3.fromRGB(62, 58, 56)),
+	transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.7),
+		NumberSequenceKeypoint.new(0.1, 0.25),
+		NumberSequenceKeypoint.new(0.6, 0.5),
+		NumberSequenceKeypoint.new(1, 1),
+	}),
+	size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.7),
+		NumberSequenceKeypoint.new(0.4, 2.6),
+		NumberSequenceKeypoint.new(1, 4.6),
+	}),
+	lifetime = NumberRange.new(2.4, 3.6),
+	rate = 16,
+	speed = NumberRange.new(4, 6.5),
+	spread = 14,
+	rise = 2.5,
+	drag = 0.8,
+	lightInfluence = 1,
+})
 
 local Towers = {}
 
@@ -412,6 +515,155 @@ local function setAttribute(instance: Instance, name: string, value: any)
 	end
 end
 
+-- ── The built-in tower's dressing ───────────────────────────────────────────
+
+--[[ One of the built-in tower's own parts, by its exact name in
+     LightTowerModel's rows; nil, with a warning once, if the model has lost
+     it, and the tower goes without what was to be added to it. ]]
+local function builtPiece(model: Model, name: string): BasePart?
+	local found = model:FindFirstChild(name)
+	if found and found:IsA("BasePart") then
+		return found
+	end
+	warnOnce(
+		"piece:" .. name,
+		string.format(
+			"the built-in light tower has no part called %q, so it goes without what is added to it",
+			name
+		)
+	)
+	return nil
+end
+
+--[[ A soft shaft of light out of each lens, along the way the lens faces (its
+     Front face: LookVector), narrow at the glass and wide at the far end,
+     fading out where it meets the floor (SHAFT_LENGTH). Built off: applyLit
+     switches them with the lights. Each beam and its two attachments live in
+     the lens itself, in its own space, so they stay with it. Appended to
+     `shafts` one by one, so a failure part-way keeps the ones made. ]]
+local function addShafts(lamps: { BasePart }, shafts: { Beam })
+	for _, lamp in lamps do
+		local glass = -lamp.Size.Z / 2
+		local near = Instance.new("Attachment")
+		near.Name = "Shaft Start"
+		near.Parent = lamp
+		near.CFrame = CFrame.new(0, 0, glass)
+		local far = Instance.new("Attachment")
+		far.Name = "Shaft End"
+		far.Parent = lamp
+		far.CFrame = CFrame.new(0, 0, glass - SHAFT_LENGTH)
+
+		local shaft = Instance.new("Beam")
+		shaft.Name = "Light Shaft"
+		shaft.Attachment0 = near
+		shaft.Attachment1 = far
+		shaft.FaceCamera = true
+		shaft.Segments = 1
+		shaft.Width0 = SHAFT_WIDTH_LENS
+		shaft.Width1 = SHAFT_WIDTH_FAR
+		shaft.Color = ColorSequence.new(LightTowerModel.LightColor)
+		shaft.LightEmission = 1
+		shaft.LightInfluence = 0
+		shaft.Transparency = NumberSequence.new(SHAFT_TRANSPARENCY, 1)
+		shaft.Enabled = false
+		shaft.Parent = lamp
+		table.insert(shafts, shaft)
+	end
+end
+
+--[[ An unparented SurfaceGui for one face of a part, lit by the world as paint
+     on that face is, holding one line of text; the caller places the text and
+     parents the gui to the part. ]]
+local function printOn(
+	face: Enum.NormalId,
+	pixels: number,
+	distance: number,
+	name: string
+): (SurfaceGui, TextLabel)
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = name
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = pixels
+	gui.LightInfluence = 1
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = distance
+	local text = Instance.new("TextLabel")
+	text.Name = "Text"
+	text.BackgroundTransparency = 1
+	text.AnchorPoint = Vector2.new(0.5, 0.5)
+	text.TextScaled = true
+	text.RichText = false
+	text.Parent = gui
+	return gui, text
+end
+
+--[[ LIGHT TOWER n on the white strip over the control panel. The strip's +Z
+     face, the side the Panel faces, is its Back face. ]]
+local function printLabel(strip: BasePart, index: number)
+	local gui, text = printOn(Enum.NormalId.Back, LABEL_PIXELS, LABEL_DISTANCE, "Tower Label")
+	text.Position = UDim2.fromScale(0.5, 0.5)
+	text.Size = UDim2.fromScale(0.88, 0.72)
+	text.Font = Enum.Font.GothamBold
+	text.TextColor3 = LABEL_INK
+	text.Text = string.format("LIGHT TOWER %d", index)
+	gui.Parent = strip
+end
+
+--[[ The tower's number, stencilled big in its box on the housing's Front
+     (-Z) face (NUMBER_CENTRE). Seen from outside, a Front-face gui's left
+     edge is the part's +X side and its top the part's +Y, so a box that far
+     toward +X and up from the middle sits that far left and up of the gui's
+     middle. ]]
+local function stencilNumber(housing: BasePart, index: number)
+	local size = housing.Size
+	local gui, text = printOn(Enum.NormalId.Front, NUMBER_PIXELS, NUMBER_DISTANCE, "Tower Number")
+	text.Position = UDim2.fromScale(0.5 - NUMBER_CENTRE.X / size.X, 0.5 - NUMBER_CENTRE.Y / size.Y)
+	text.Size = UDim2.fromScale(NUMBER_SIZE.X / size.X, NUMBER_SIZE.Y / size.Y)
+	text.Font = Enum.Font.Michroma
+	text.TextColor3 = NUMBER_INK
+	text.TextTransparency = NUMBER_WEAR
+	text.Text = tostring(index)
+	gui.Parent = housing
+end
+
+-- One of the exhaust's two smokes (PUFFS, SOOT), built off.
+local function smoke(vent: Attachment, name: string, look: typeof(PUFFS)): ParticleEmitter
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = name
+	emitter.Enabled = false
+	emitter.Texture = SMOKE_TEXTURE
+	emitter.Color = look.color
+	emitter.Transparency = look.transparency
+	emitter.Size = look.size
+	emitter.Lifetime = look.lifetime
+	emitter.Rate = look.rate
+	emitter.Speed = look.speed
+	emitter.SpreadAngle = Vector2.new(look.spread, look.spread)
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.Acceleration = Vector3.new(0, look.rise, 0)
+	emitter.Drag = look.drag
+	emitter.Rotation = NumberRange.new(0, 360)
+	emitter.RotSpeed = NumberRange.new(-30, 30)
+	emitter.LightEmission = 0
+	emitter.LightInfluence = look.lightInfluence
+	emitter.Parent = vent
+	return emitter
+end
+
+--[[ The exhaust: an attachment EXHAUST_LIFT over the middle of the rain cap,
+     turned square to the world rather than to the cap, which is tilted. An
+     emitter on an attachment sends its particles out along the attachment's
+     up, so the smoke leaves straight up whichever way the tower faces. Puffs
+     first, then soot. ]]
+local function addExhaust(cap: BasePart): (ParticleEmitter, ParticleEmitter)
+	local vent = Instance.new("Attachment")
+	vent.Name = "Exhaust Vent"
+	vent.Parent = cap
+	vent.CFrame = cap.CFrame:ToObjectSpace(CFrame.new(cap.Position + Vector3.yAxis * EXHAUST_LIFT))
+	return smoke(vent, "Exhaust Puffs", PUFFS), smoke(vent, "Exhaust Smoke", SOOT)
+end
+
 --[[
 	Builds tower `index` on `site`, Locked, and parents it into `folder`
 	(Workspace.FL_Campaign.Towers). Everything it makes goes in the tower's
@@ -550,6 +802,39 @@ function Towers.build(index: number, site: Site, folder: Folder): Tower
 	sparks.Drag = 2
 	sparks.Parent = low
 
+	--[[ The built-in tower's dressing (see the header), inside the model, after
+	     its box was measured above and adding no part to it. Never on a
+	     supplied tower. Guarded, and before the item pads are reserved and the
+	     model is parented: it is only a look, so a failure warns and the tower
+	     goes up plain, rather than throwing out of here with pads held. ]]
+	local shafts = {}
+	local puffs, soot = nil, nil
+	if not supplied then
+		local dressed, why = pcall(function()
+			addShafts(lamps, shafts)
+			local strip = builtPiece(model, "Panel Label")
+			if strip then
+				printLabel(strip, index)
+			end
+			local housing = builtPiece(model, "Housing")
+			if housing then
+				stencilNumber(housing, index)
+			end
+			local cap = builtPiece(model, "Exhaust Cap")
+			if cap then
+				puffs, soot = addExhaust(cap)
+			end
+		end)
+		if not dressed then
+			warnOnce(
+				"dressing",
+				"the built-in light tower's light shafts, label, number or exhaust smoke could not be added, "
+					.. "so it goes up without them: "
+					.. tostring(why)
+			)
+		end
+	end
+
 	-- Respawn spots stand off the trailer's corners as well as the 7-stud ring.
 	local clearance = math.sqrt((size.X / 2) ^ 2 + (size.Z / 2) ^ 2) + RESPAWN_MARGIN
 
@@ -629,6 +914,12 @@ function Towers.build(index: number, site: Site, folder: Folder): Tower
 		look = nil,
 		beamLook = nil,
 		lightFactor = 1,
+		-- And the built-in tower's dressing, empty and nil on a supplied one: the
+		-- light shafts applyLit switches, and the exhaust's two smokes `apply`
+		-- switches by state.
+		shafts = shafts,
+		puffs = puffs,
+		soot = soot,
 	}
 	--[[ The pads are reserved and the model is in the world by now: a throw
 	     past this point would leave both behind for every later round, Classic
@@ -702,6 +993,12 @@ local function applyLit(tower, lit: boolean)
 			end
 		end
 	end
+	-- The built-in tower's light shafts, out of the lenses with the lights.
+	for _, shaft in tower.shafts or {} do
+		if shaft.Parent then
+			shaft.Enabled = lit
+		end
+	end
 	if lit then
 		startHum(tower)
 	else
@@ -709,9 +1006,22 @@ local function applyLit(tower, lit: boolean)
 	end
 end
 
+--[[ The built-in tower's exhaust: grey puffs while it is lit, black smoke
+     while it is out, nothing in any other state. Switched off, an emitter's
+     smoke already in the air drifts away rather than vanishing. ]]
+local function applyExhaust(tower, state: string)
+	if tower.puffs then
+		tower.puffs.Enabled = state == "Lit"
+	end
+	if tower.soot then
+		tower.soot.Enabled = state == "Blown"
+	end
+end
+
 --[[
 	Writes the tower's attributes, and its look when that has changed: the
-	lenses and lights, the ring's colour, the beam and the hum. Attributes are
+	lenses and lights, the ring's colour, the beam and the hum, and on the
+	built-in tower its light shafts and exhaust smoke. Attributes are
 	written only when they change (Progress and Threat in ProgressQuantum
 	steps, and always exactly 0 and 1), so ticking five times a second costs
 	nothing on the wire while nothing moves.
@@ -736,6 +1046,7 @@ function Towers.apply(tower: Tower)
 		if state == "Lit" or was == "Lit" or was == nil then
 			applyLit(tower, state == "Lit")
 		end
+		applyExhaust(tower, state)
 		local ring = tower.adornment
 		if ring then
 			ring.Visible = state ~= "Locked"

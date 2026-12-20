@@ -808,11 +808,11 @@ ReplicatedStorage
 
 | Part | Locked | Sealed (blue-grey ring) | Next to light (white ring) | Being lit | Lit | Out | If missing |
 |---|---|---|---|---|---|---|---|
-| `Lamp`, `Lamp 2` … (every part whose name starts with Lamp) | as built | as built | as built | flickers faintly, more as the bar fills (on your screen) | glowing Neon in warm white, and every light in the model on, brighter as the night gets darker | as built, lights off, sparks | an invisible lamp with a downward floodlight is added at the top |
+| `Lamp`, `Lamp 2` … (every part whose name starts with Lamp) | as built | as built | as built | flickers faintly, more as the bar fills (on your screen) | glowing Neon in warm white, and every light in the model on, brighter as the night gets darker; on the built-in tower, a soft shaft of light out of each lens, fading out where it meets the ground | as built, lights off, sparks; on the built-in tower, the shafts go out with the lights | an invisible lamp with a downward floodlight is added at the top |
 | `Strobe` | as built | a slow amber breath | a slow amber breath | fast amber flashing | a steady amber glow | red flashes for 3 s, then as built | no strobe |
 | `Panel` | | the junction box is bolted on beside it (it stays all round, reading READY once solved) | | | the supplies drop 3 studs out from it | | the middle of the model's +Z side is used |
 | `Base` | | | | | | | nothing changes: the tower is seated by its bounding box anyway |
-| everything else | decoration, colliding as you built it | | | | | | |
+| everything else | decoration, colliding as you built it | | | | on the built-in tower, light grey puffs from the exhaust on the roof | on the built-in tower, heavy black smoke from the exhaust until the ring turns white again | |
 
 - **Facing.** Build it with the control panel on the model's +Z side (its back;
   the front is −Z). The game turns every tower so the panel faces back down the
@@ -835,6 +835,16 @@ ReplicatedStorage
   ground (blue-grey while sealed, white, amber while being lit, warm when lit, red
   when out), the thin white beam while it is the tower to light next, the thick
   warm beam 140 studs up while it is lit, the sparks, and the junction box.
+- **Built-in tower only.** The game dresses its own tower as well: a soft shaft
+  of light out of each lens while it is lit, `LIGHT TOWER 2` (its own number)
+  printed on the white strip over the control panel, a big stencilled number on
+  the generator's −Z side (the side away from the panel), and smoke from the
+  exhaust on the roof, light grey puffs while it is lit and heavy black smoke
+  while it is out. None of this goes on a tower you supply, or on a copy built
+  with `BuildLightTower.lua`, which builds the bare model: a tower made from
+  that copy has a blank label strip, no number and no shafts or smoke. A beam
+  or smoke you put in your own model is left exactly as you saved it, in every
+  state: the game only drives its lenses, its strobe and its lights.
 - **The junction box** is the game's, 2 studs wide and 2.4 tall. When the tower
   unlocks it is bolted onto your model's side about 3.2 studs along from the
   `Panel`, its middle 3.55 studs over the ring's floor, on the first flat, visible
