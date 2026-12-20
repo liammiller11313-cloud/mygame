@@ -13,6 +13,19 @@
 	Lines that start with "  ok" are fine. Lines printed in yellow are things to
 	build or fix, and each one names what the game looks for.
 
+	STALE CODE: in Edit mode the command bar keeps the modules it first
+	required until the place is reopened, so after Rojo syncs new code it can
+	go on auditing the old. When the BuildStamp in GameConfig's synced source
+	is not the one require() returned, the very first line says so, and
+	everything after it describes the older build.
+
+	BARRICADES: the count is what a round arms, by BarricadeService's own
+	tests. Wood inside anything DestructionService keeps whole by name (the
+	objective, the protected folders, the item folders; its protectedNameList,
+	copied here name for name) is never armed, and neither is a designer
+	destructible. With no Barricades folder, the lines under the count list
+	what would arm by Parent > Name, and every model whose wood was left out.
+
 	CAMPAIGN: each map's Campaign lines come from Campaign's own finders
 	(Server.Round.Campaign.ModelKit and Campaign/Cutscene, required read-only),
 	so the radio mast, its red lights, its switch, the markers, the pads and
@@ -68,6 +81,39 @@ local function config(name: string): any
 	return result
 end
 
+--[[ Is this the code that was synced? In Edit mode the command bar keeps the
+     first copy of every module it required until the place is reopened, so
+     after Rojo syncs new files require() goes on handing back the old code,
+     and every line below would describe a build nobody is playing any more.
+     GameConfig.BuildStamp is bumped on every push: the stamp require()
+     returns and the stamp written in GameConfig's synced Source differ
+     exactly when that has happened. Checked before anything else is printed,
+     and silent when the Source cannot be read. ]]
+local GameConfig = config("GameConfig")
+do
+	local module = configs:FindFirstChild("GameConfig")
+	local readable, source = pcall(function()
+		return module.Source
+	end)
+	local synced = if readable and typeof(source) == "string"
+		then string.match(source, 'GameConfig%.BuildStamp%s*=%s*"([^"]*)"')
+		else nil
+	local running = if GameConfig then GameConfig.BuildStamp else nil
+	if synced and typeof(running) == "string" and running ~= synced then
+		warn(
+			string.format(
+				"[MapAudit] !!! STALE CODE !!! Studio is running an older copy of the game's code (build %s) "
+					.. "than the synced files (build %s), so every line below describes build %s. Reopen the "
+					.. "place, or run MapAudit from the Server command bar of a Play session, to audit build %s.",
+				running,
+				synced,
+				running,
+				synced
+			)
+		)
+	end
+end
+
 local MapConfig = config("MapConfig")
 local PuzzleConfig = config("PuzzleConfig")
 local EventConfig = config("EventConfig")
@@ -75,7 +121,6 @@ local DestructionConfig = config("DestructionConfig")
 local BarricadeConfig = config("BarricadeConfig")
 local GameModeConfig = config("GameModeConfig")
 local CampaignConfig = config("CampaignConfig")
-local GameConfig = config("GameConfig")
 if not MapConfig then
 	return
 end
@@ -319,8 +364,8 @@ local function paneProblem(part: BasePart): string?
 	return nil
 end
 
--- BarricadeService.qualifies, minus the "is it a destructible" clause, which is
--- checked separately below.
+-- BarricadeService.qualifies: the wood tests. Who else owns the wood (the
+-- objective, a destructible) is BarricadeService.claimedBy, mirrored below.
 local function isBarricadeWood(part: BasePart): boolean
 	if not BarricadeConfig or not BarricadeConfig.Materials[part.Material] then
 		return false
@@ -347,6 +392,177 @@ local function isBarricadeWood(part: BasePart): boolean
 		end
 	end
 	return true
+end
+
+-- DestructionService.protectedNameList for one map, name for name: the
+-- protected folders, the item folders, MapConfig.Indestructible and what the
+-- map's puzzle names. The vault's door and the gate's door are not on it on
+-- purpose; they live inside the keypad assembly and the room, which are.
+local function protectedNames(id: string): { string }
+	local names: { string } = {}
+	for _, name in if DestructionConfig then DestructionConfig.ProtectedFolders else {} do
+		table.insert(names, name)
+	end
+	for _, family in MapConfig.MapItems do
+		table.insert(names, family.folderName)
+	end
+	for _, name in MapConfig.Indestructible do
+		table.insert(names, name)
+	end
+	local puzzle: any = PuzzleConfig and PuzzleConfig.forMap(id)
+	if puzzle then
+		local wanted: { any } = { puzzle.keypad }
+		for _, clue in puzzle.clues or {} do
+			table.insert(wanted, clue.object)
+		end
+		for _, set in { puzzle.generators, puzzle.fuses, puzzle.beacons } do
+			for order = 1, math.max(math.floor(tonumber(set.count) or 0), 0) do
+				table.insert(wanted, PuzzleConfig.numberedName(set, order))
+			end
+		end
+		if puzzle.gate then
+			table.insert(wanted, puzzle.gate.room)
+		end
+		for _, doorway in puzzle.doorways or {} do
+			table.insert(wanted, doorway.door)
+			table.insert(wanted, doorway.target)
+		end
+		if puzzle.loot then
+			if puzzle.loot.weapon then
+				table.insert(wanted, puzzle.loot.weapon.object)
+			end
+			if puzzle.loot.stockpile then
+				table.insert(wanted, puzzle.loot.stockpile.object)
+				for _, alias in puzzle.loot.stockpile.aliases or {} do
+					table.insert(wanted, alias)
+				end
+			end
+		end
+		for _, name in wanted do
+			if typeof(name) == "string" and name ~= "" then
+				table.insert(names, name)
+			end
+		end
+	end
+	return names
+end
+
+-- DestructionService.protectedByName, which BarricadeService asks before it
+-- arms anything: the nearest of `part` and its ancestors, up to and including
+-- the map, whose name is on `names`, or nil. `memo` remembers each name's answer.
+local function protectedAncestor(
+	part: Instance,
+	root: Instance,
+	names: { string },
+	memo: { [string]: boolean }
+): Instance?
+	local node: Instance? = part
+	while node do
+		local name = node.Name
+		local known = memo[name]
+		if known == nil then
+			known = false
+			for _, wanted in names do
+				if matches(name, wanted) then
+					known = true
+					break
+				end
+			end
+			memo[name] = known
+		end
+		if known then
+			return node
+		end
+		if node == root then
+			return nil
+		end
+		node = node.Parent
+	end
+	return nil
+end
+
+local PROTECTED_TAG: { [string]: boolean } = {}
+for _, tag in if DestructionConfig then DestructionConfig.ProtectedTags else {} do
+	PROTECTED_TAG[tag] = true
+end
+
+-- A DestructionConfig.ProtectedTags tag on `node` or above it, up to the map.
+-- Edit mode only sees the tags placed by hand (TagMap's included).
+local function taggedProtected(node: Instance, root: Instance): boolean
+	local current: Instance? = node
+	while current do
+		for _, tag in current:GetTags() do
+			if PROTECTED_TAG[tag] then
+				return true
+			end
+		end
+		if current == root then
+			return false
+		end
+		current = current.Parent
+	end
+	return false
+end
+
+-- DestructionService.isBreakable, for wood the objective did not claim: part of
+-- a designer destructible (the outermost node tagged FL_Destructible or placed
+-- directly in a Destructibles folder) that is not itself under a protected tag
+-- and holds nothing that must never break. The game refuses a whole unit
+-- holding one, so its wood goes back to being a barricade. `refused` memoises
+-- that per unit.
+local function destructibleWood(
+	part: BasePart,
+	root: Instance,
+	names: { string },
+	memo: { [string]: boolean },
+	refused: { [Instance]: boolean }
+): boolean
+	local rules = DestructionConfig and DestructionConfig.Destructible
+	if not (DestructionConfig and DestructionConfig.Enabled and rules and rules.Enabled) then
+		return false
+	end
+	if taggedProtected(part, root) then
+		return false
+	end
+	local unit: Instance? = nil
+	local node: Instance? = part
+	while node and node ~= root do
+		local parent = node.Parent
+		if
+			(node:IsA("BasePart") or node:IsA("Model") or node:IsA("Folder"))
+			and (
+				node:HasTag(rules.Tag)
+				or (
+					parent ~= nil
+					and (parent:IsA("Folder") or parent:IsA("Model"))
+					and matches(parent.Name, rules.FolderName)
+				)
+			)
+		then
+			unit = node -- and keep climbing: the outermost marker is the unit
+		end
+		node = parent
+	end
+	if not unit then
+		return false
+	end
+	if refused[unit] == nil then
+		local bad = false
+		for _, piece in partsOf(unit) do
+			if
+				piece:IsA("Terrain")
+				or piece:IsA("SpawnLocation")
+				or piece:IsA("TrussPart")
+				or protectedAncestor(piece, root, names, memo) ~= nil
+				or taggedProtected(piece, root)
+			then
+				bad = true
+				break
+			end
+		end
+		refused[unit] = bad
+	end
+	return not refused[unit]
 end
 
 -- ── the maps ────────────────────────────────────────────────────────────────
@@ -1920,6 +2136,141 @@ local function auditCampaign(root: Model, id: string)
 	end
 end
 
+--[[ BarricadeService.arm, test for test: the explicit folder wins outright;
+     without one, wood is armed unless the objective or a destructible owns
+     it. The count is the round's own, and with no folder the lines under it
+     say where the wood is: what would arm, grouped, and every protected
+     model whose wood is left out. ]]
+local function auditBarricades(root: Model, id: string)
+	if not BarricadeConfig then
+		return
+	end
+	local folder = findFolder(root, BarricadeConfig.FolderName)
+	local names, memo, refused = protectedNames(id), {}, {}
+	local armed: { BasePart } = {}
+	local owners: { any } = {} -- the protected models wood was left out for
+	local ownerOf: { [Instance]: any } = {}
+	local spared = 0
+	for _, part in partsOf(folder or root) do
+		if folder then
+			if part.Anchored and part.CanCollide then
+				table.insert(armed, part)
+			end
+		elseif isBarricadeWood(part) then
+			local owner = protectedAncestor(part, root, names, memo)
+			if owner then
+				spared += 1
+				local entry = ownerOf[owner]
+				if not entry then
+					entry = { node = owner, count = 0, via = {} }
+					ownerOf[owner] = entry
+					table.insert(owners, entry)
+				end
+				entry.count += 1
+				-- what inside the model it was: the owner's child on the way down
+				if owner ~= part then
+					local via: Instance = part
+					while via.Parent ~= owner do
+						via = via.Parent
+					end
+					entry.via[via.Name] = (entry.via[via.Name] or 0) + 1
+				end
+			elseif not destructibleWood(part, root, names, memo, refused) then
+				table.insert(armed, part)
+			end
+		end
+	end
+	local wood = #armed
+	info(
+		string.format(
+			"%d barricade(s) the horde can claw through (%s)",
+			wood,
+			if folder then "everything in the Barricades folder" else "wooden parts, found by material"
+		)
+	)
+	if not folder and wood > 60 then
+		todo("over 60 wooden parts would arm; put only the real barricades in a folder called Barricades")
+	end
+
+	-- Where it is, so the fix can be aimed: what would arm, grouped by
+	-- Parent > Name, then every protected model whose wood stays out.
+	local function biggestFirst(a: any, b: any): boolean
+		if a.count ~= b.count then
+			return a.count > b.count
+		end
+		return a.label < b.label
+	end
+	local function pathOf(node: Instance): string
+		local steps = {}
+		local current: Instance? = node
+		while current and current ~= root do
+			table.insert(steps, 1, current.Name)
+			current = current.Parent
+		end
+		return if #steps > 0 then table.concat(steps, " > ") else node.Name
+	end
+	if not folder and wood > 0 then
+		local groups, byLabel = {}, {}
+		for _, part in armed do
+			local label = string.format("%s > %s", part.Parent.Name, part.Name)
+			local group = byLabel[label]
+			if not group then
+				group = { label = label, count = 0 }
+				byLabel[label] = group
+				table.insert(groups, group)
+			end
+			group.count += 1
+		end
+		table.sort(groups, biggestFirst)
+		info(
+			if #groups > 10
+				then string.format(
+					"  what would arm, by Parent > Name (the 10 biggest of %d groups):",
+					#groups
+				)
+				else "  what would arm, by Parent > Name:"
+		)
+		for index = 1, math.min(10, #groups) do
+			info(string.format("    %s x %d", groups[index].label, groups[index].count))
+		end
+	end
+	if not folder and spared > 0 then
+		info(
+			string.format("  %d more left out, in the objective or a protected folder (never armed):", spared)
+		)
+		for _, entry in owners do
+			entry.label = pathOf(entry.node)
+		end
+		table.sort(owners, biggestFirst)
+		for index = 1, math.min(10, #owners) do
+			local entry = owners[index]
+			local inside = {}
+			for name, count in entry.via do
+				table.insert(inside, { label = name, count = count })
+			end
+			table.sort(inside, biggestFirst)
+			local listed = {}
+			for at = 1, math.min(3, #inside) do
+				table.insert(listed, string.format("%s x %d", inside[at].label, inside[at].count))
+			end
+			if #inside > 3 then
+				table.insert(listed, "...")
+			end
+			info(
+				string.format(
+					"    %s: %d wooden part(s)%s",
+					entry.label,
+					entry.count,
+					if #listed > 0 then " (" .. table.concat(listed, ", ") .. ")" else ""
+				)
+			)
+		end
+		if #owners > 10 then
+			info(string.format("    and %d more model(s)", #owners - 10))
+		end
+	end
+end
+
 local function auditMap(root: Model)
 	local id = root.Name
 	local definition = MapConfig.get(id)
@@ -2162,29 +2513,7 @@ local function auditMap(root: Model)
 	for why, count in glassMiss do
 		info(string.format("  %d Glass/Ice part(s) will NOT break: %s", count, why))
 	end
-	if BarricadeConfig then
-		local folder = findFolder(root, BarricadeConfig.FolderName)
-		local wood = 0
-		for _, part in partsOf(folder or root) do
-			if folder then
-				if part.Anchored and part.CanCollide then
-					wood += 1
-				end
-			elseif isBarricadeWood(part) and not part:HasTag("FL_Destructible") then
-				wood += 1
-			end
-		end
-		info(
-			string.format(
-				"%d barricade(s) the horde can claw through (%s)",
-				wood,
-				if folder then "everything in the Barricades folder" else "wooden parts, found by material"
-			)
-		)
-		if not folder and wood > 60 then
-			todo("over 60 wooden parts would arm; put only the real barricades in a folder called Barricades")
-		end
-	end
+	auditBarricades(root, id)
 	local destructibles = tagCounts.FL_Destructible or 0
 	local destructibleFolder = DestructionConfig
 		and findFolder(root, DestructionConfig.Destructible.FolderName)

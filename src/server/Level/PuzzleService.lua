@@ -752,19 +752,43 @@ end
 	type beats a cut-off digit, and the close-up reader prints the page whole
 	either way.
 
-	It is their instance, so as little as possible changes and nothing doubles:
-	one constraint, made the first time under its own name and found every
-	round after. A label the designer already scales only gains wrapping. One
-	that carries a size constraint of their own keeps it: theirs is used
-	instead of adding FL_ClueFit, and TextScaled is turned on so that it
-	applies. The FL_Clue document the game builds itself never comes through
-	here.
+	Scaled to fit, the longest line runs edge to edge, and on a sheet drawn
+	tilted inside its label that is off the paper: the Backrooms' second clue
+	put "AFTER THE FIRST ONE YOU" right on the edge. So the page also gets a
+	margin, a UIPadding called FL_CluePad, CLUE_MARGIN of the label on every
+	side, and the text fits inside that instead. A label with a UIPadding of its
+	own keeps its own margins and gets no second one.
+
+	It is their instance, so as little as possible changes and nothing doubles.
+	The constraint is made once under its own name and found every round
+	after; the margin is made on a round's first print, found on every
+	re-print, and taken off again by clear. A label the designer already
+	scales gains only wrapping and the margin. One that carries a size
+	constraint of their own keeps it: theirs is used instead of adding
+	FL_ClueFit, and TextScaled is turned on so that it applies. The FL_Clue
+	document the game builds itself never comes through here; it is made with
+	a margin of its own.
 ]]
 local CLUE_FIT = "FL_ClueFit"
+local CLUE_PAD = "FL_CluePad"
 local CLUE_MIN_TEXT = 6
+--[[ The margin, as a share of the label: of its width on the left and right,
+     of its height at the top and bottom. Enough to keep the longest line off
+     the edge of a tilted sheet, and small enough that the page gives up only
+     a tenth of its width and height to it. ]]
+local CLUE_MARGIN = 0.05
 
 local function fitOwnLabel(label: TextLabel)
 	label.TextWrapped = true
+	if not label:FindFirstChildWhichIsA("UIPadding") then
+		local pad = Instance.new("UIPadding")
+		pad.Name = CLUE_PAD
+		pad.PaddingTop = UDim.new(CLUE_MARGIN, 0)
+		pad.PaddingBottom = UDim.new(CLUE_MARGIN, 0)
+		pad.PaddingLeft = UDim.new(CLUE_MARGIN, 0)
+		pad.PaddingRight = UDim.new(CLUE_MARGIN, 0)
+		pad.Parent = label
+	end
 	if label.TextScaled and not label:FindFirstChild(CLUE_FIT) then
 		return
 	end
@@ -1716,6 +1740,12 @@ function PuzzleService:clear()
 		A generated surface is destroyed outright. One the designer supplied is
 		emptied rather than destroyed: it is their instance, positioned against
 		their geometry, and this only ever borrowed the text on it.
+
+		The margin fitOwnLabel put on their label goes with the text, and the
+		next print puts it back. FL_ClueFit stays, inert on an empty label: it is
+		how the next print knows the label's TextScaled was turned on here
+		rather than by the designer, and without it a re-armed page would scale
+		up past the size they chose.
 	]]
 	for _, model in state.clues do
 		if model.Parent then
@@ -1729,6 +1759,10 @@ function PuzzleService:clear()
 					gui:Destroy()
 				elseif gui:IsA("TextLabel") and gui:FindFirstAncestorWhichIsA("SurfaceGui") then
 					gui.Text = ""
+					local pad = gui:FindFirstChild(CLUE_PAD)
+					if pad and pad:IsA("UIPadding") then
+						pad:Destroy()
+					end
 				end
 			end
 		end

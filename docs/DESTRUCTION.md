@@ -108,8 +108,14 @@ windows blows out both. One blast breaks at most 24 things and throws at most
   everything in it, both ends of every doorway, the loot.
 - Anything in a model listed in `MapConfig.Indestructible` (`LostTemple`).
 - `SpawnLocation`s and `TrussPart`s, and every barricade (bullets, melee).
-  A barricade inside or tagged as any of the above — a wooden crate pad, the
-  boards sealing a loot room — is out of reach of explosions as well.
+
+**The objective is never a barricade either.** The barricade scan never arms
+wood inside anything *named* above (the folders, the item folders, every object
+the puzzle names, `LostTemple`), so the boards sealing a loot room cannot be
+clawed open or blown in before the puzzle is solved (`BARRICADES.md`). Wood that
+is only *tagged* as one of the above, like a wooden crate pad, can still be
+armed, and is out of reach of explosions. So is anything in a `Barricades`
+folder that sits inside one of them or carries one of their names.
 
 Names are matched the same forgiving way, so a part called `Light` counts as
 being in `Lights`. **A destructible that contains any of these does not break

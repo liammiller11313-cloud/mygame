@@ -136,13 +136,22 @@ that showed two lines holds about eight at the floor, so the lines with the
 digits in always fit. On a very small label the last line or two of a long
 page (usually the signature) can still be cut off.
 
-The constraint is added once and reused every round, never doubled. If your
-label already has `TextScaled` on, only wrapping is turned on. If it has a
-`UITextSizeConstraint` of your own, the game uses yours instead of adding
-`FL_ClueFit`, and turns `TextScaled` on so that it applies. The labels the game
-makes itself (`FL_Clue`, on the Clipboard and the ID Card) keep the fixed text
-size in `PuzzleConfig.lua`. The close-up reader always shows the whole page, at
-any size.
+**The page keeps a margin.** Shrunk to fit, the longest line ran right to the
+label's edge, and on paper drawn tilted inside its label that is off the sheet
+(the Backrooms' `Clue 2`: "AFTER THE FIRST ONE YOU"). So the game also adds a
+`UIPadding` called `FL_CluePad`, 5% of the label on every side, and the text
+fits inside that. If your label already has a `UIPadding`, yours is used and no
+margin is added.
+
+The constraint is added once and reused every round. The margin is added with
+each round's first print and taken off again when the round ends and the page
+is emptied. Neither is ever doubled. If your label already has `TextScaled` on,
+only wrapping and the margin are added. If it has a `UITextSizeConstraint` of
+your own, the game uses yours instead of adding `FL_ClueFit`, and turns
+`TextScaled` on so that it applies. The labels the game makes itself
+(`FL_Clue`, on the Clipboard and the ID Card) keep the fixed text size in
+`PuzzleConfig.lua` and a margin of their own. The close-up reader always shows
+the whole page, at any size.
 
 For the two that need one made: set the model's `PrimaryPart` to the flat part
 you want the text printed on. If the face comes out wrong, change `face = "Top"`

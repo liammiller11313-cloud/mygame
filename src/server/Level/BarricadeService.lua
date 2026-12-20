@@ -42,11 +42,23 @@
 	thing from a rifle doing it by accident.
 
 	── AND WHAT IS NOT A BARRICADE ──────────────────────────────────────────────
+	Any part of the objective, or of anything else DestructionService keeps
+	whole by name: the puzzle's gate and the vault door, a beacon, the loot room
+	and everything in it, the ammo crates, the item folders, the lamps a
+	blackout puts back. The Backrooms' loot room is sealed by a model of wooden
+	boards, and a horde that could claw through it would open the room before a
+	single fuse was thrown. Decided by NAME and never by tag, so the answer is
+	the same whichever of this scan and PuzzleService arms first when the round
+	starts.
+
 	Wood a designer marked as a DESTRUCTIBLE (DestructionConfig.Destructible):
 	the tag is the more deliberate statement of the two, so the scan asks
 	DestructionService and leaves its wood alone — bullets break that, and the
-	horde does not stop to chew on it. The explicit Barricades folder still wins
-	outright over everything, tag included.
+	horde does not stop to chew on it.
+
+	The explicit Barricades folder still wins outright over both. A designer who
+	drags a puzzle's door into it gets a barricade, because that is what they
+	asked for.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -227,7 +239,8 @@ local function isFloorLike(part: BasePart): boolean
 end
 
 --[[
-	Whether a part in the map is one of these at all.
+	Whether a part in the map is one of these at all, by its own properties.
+	Who else might own it is claimedBy's question, below.
 
 	Every clause here is a thing that would otherwise be a bug report. Material
 	is the contract; the volume window keeps the trim and the whole-building
@@ -254,16 +267,38 @@ local function qualifies(part: BasePart): boolean
 	if isFloorLike(part) then
 		return false
 	end
-	--[[ Last, because it is the only clause that is not a property read, and
-	     only wood that passed everything above gets this far. A crate somebody
-	     tagged as a destructible is DestructionService's — see the header. Off
-	     with that service missing or switched off, which puts the wood back to
-	     being a barricade rather than to being nothing at all. ]]
-	local destruction = Registry.find("DestructionService")
-	if destruction and typeof(destruction.isBreakable) == "function" and destruction:isBreakable(part) then
-		return false
-	end
 	return true
+end
+
+--[[
+	Who else owns wood that `qualifies` let through: "objective" for anything
+	DestructionService keeps whole by name, "destructible" for a designer
+	destructible, and nil when nobody does and it is a barricade.
+
+	Asked only of wood that passed every property test, because these are the
+	only questions here that are not a property read. Both go to
+	DestructionService, which owns both lists — the objective's names are its
+	protectedNameList, and keeping a second copy here would be a copy that
+	drifts. The objective is asked first: a destructible crate inside the loot
+	room is part of the loot room.
+
+	With that service missing, which a real server never is, nothing is claimed
+	and the wood is a barricade by its properties alone. Switching destruction
+	off (DestructionConfig.Enabled) only frees the destructibles' wood; the
+	objective stays out either way.
+]]
+local function claimedBy(part: BasePart): string?
+	local destruction = Registry.find("DestructionService")
+	if not destruction then
+		return nil
+	end
+	if typeof(destruction.isProtectedByName) == "function" and destruction:isProtectedByName(part) then
+		return "objective"
+	end
+	if typeof(destruction.isBreakable) == "function" and destruction:isBreakable(part) then
+		return "destructible"
+	end
+	return nil
 end
 
 -- ── arming ──────────────────────────────────────────────────────────────────
@@ -288,8 +323,9 @@ local function findBarricadeFolder(root: Instance): Instance?
 end
 
 --[[ What counts inside that folder: anything solid. No material test, no size
-     window, no floor test — somebody put it there on purpose, and overruling
-     that would make the escape hatch another thing to argue with. ]]
+     window, no floor test and no objective test — somebody put it there on
+     purpose, and overruling that would make the escape hatch another thing to
+     argue with. ]]
 local function explicit(part: BasePart): boolean
 	return part.Anchored and part.CanCollide
 end
@@ -335,18 +371,36 @@ function BarricadeService:arm(): number
 
 	--[[ An explicit folder wins outright, and nothing in it is second-guessed:
 	     a part somebody dragged in there is a barricade because they said so,
-	     material and size included. The scan is the good default, not the law. ]]
+	     material, size and a puzzle's door included. The scan is the good
+	     default, not the law. ]]
 	local folder = findBarricadeFolder(root)
 	local scope: Instance = folder or root
+	--[[ Wood the scan would have armed that belongs to the objective or a
+	     protected folder, counted for the line below so a designer can see it
+	     was left alone on purpose. ]]
+	local spared = 0
 
 	for _, descendant in scope:GetDescendants() do
-		--[[ The IsA guard comes FIRST and has to: both predicates read BasePart
-		     properties, and asking a Folder whether it is Anchored is not a false,
-		     it is an error that would take the whole scan down on the map's first
-		     child. ]]
-		if
-			descendant:IsA("BasePart") and (if folder then explicit(descendant) else qualifies(descendant))
-		then
+		--[[ The IsA guard comes FIRST and has to: every test below reads
+		     BasePart properties, and asking a Folder whether it is Anchored is
+		     not a false, it is an error that would take the whole scan down on
+		     the map's first child. ]]
+		if not descendant:IsA("BasePart") then
+			continue
+		end
+		local arms: boolean
+		if folder then
+			arms = explicit(descendant)
+		elseif not qualifies(descendant) then
+			arms = false
+		else
+			local owner = claimedBy(descendant)
+			if owner == "objective" then
+				spared += 1
+			end
+			arms = owner == nil
+		end
+		if arms then
 			local entry: Snapshot = {
 				part = descendant,
 				transparency = descendant.Transparency,
@@ -371,7 +425,9 @@ function BarricadeService:arm(): number
 	--[[ Said out loud, once a round, because the count is the only way a designer
 	     can tell "my door is breakable" from "so is the entire building". A
 	     number in the hundreds means the volume window is wrong for this map, and
-	     the message is where that gets noticed. ]]
+	     the message is where that gets noticed. The wood left alone for the
+	     objective is counted too, and studio-scripts/MapAudit.lua lists it by
+	     model, with the same numbers. ]]
 	if #armed > 0 then
 		print(
 			string.format(
@@ -380,6 +436,10 @@ function BarricadeService:arm(): number
 				mapService:getCurrentId(),
 				if folder
 					then string.format("everything in the %q folder", folder.Name)
+					elseif spared > 0 then string.format(
+						"wooden parts, found by material, except %d in the objective or a protected folder",
+						spared
+					)
 					else "wooden parts, found by material"
 			)
 		)

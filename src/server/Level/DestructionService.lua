@@ -59,8 +59,11 @@
 	as a destructible would also be a barricade — and a barricade is something
 	bullets deliberately cannot hurt. The tag is the more deliberate of the two
 	statements, so BarricadeService asks `isBreakable` while it arms and leaves
-	alone what this service owns. Anything in an explicit Barricades folder is
-	the barricade's, and this service skips it.
+	alone what this service owns. Before that it asks `isProtectedByName`, and
+	leaves alone everything the names above keep whole: a horde that could claw
+	through the Backrooms' boards would open the loot room before a fuse was
+	thrown. Anything in an explicit Barricades folder is the barricade's, and
+	this service skips it.
 
 	── THE RESET IS ON THE ROUND, NOT ON THE ROUND-STATE ATTRIBUTE ─────────────
 	RoundService calls restoreAll right after maps:ensure, before a survivor is
@@ -549,13 +552,46 @@ local function classify(node: Instance): (boolean, Instance?)
 end
 
 --[[
+	Whether a node, or anything above it in the live map, carries a name that
+	puts it out of reach: the half of classify that reads names and never tags.
+
+	BarricadeService asks this before it arms any wood (isProtectedByName,
+	below), so the horde never claws through a puzzle's gate, the vault door, a
+	beacon or the loot room's walls, and a pipe bomb never eats them as
+	barricades. Names only, for two reasons. Tags change while a round is
+	arming: PuzzleService tags its props when it arms, on the same round-state
+	change the barricade scan arms on, and neither can count on going first. A
+	name gives the same answer either way. And FL_Barricade, which every armed
+	part wears, is itself a protected tag, so a rule that read tags would refuse
+	the scan's own wood.
+
+	Not memoised per node the way classify is, because that memo holds the tag
+	answers too. The scan only asks about wood that passed every cheaper test,
+	and each walk is a handful of name lookups that ARE memoised.
+]]
+local function protectedByName(node: Instance): boolean
+	local current: Instance? = node
+	while current do
+		if nameIsProtected(current.Name) then
+			return true
+		end
+		if current == knownRoot then
+			return false
+		end
+		current = current.Parent
+	end
+	return false
+end
+
+--[[
 	Whether an armed barricade is out of a blast's reach anyway.
 
-	BarricadeService arms wood by material and size and asks nothing else, so
-	a wooden crate somebody tagged as an item pad, an ammo crate's stand or the
-	boards sealing a puzzle's loot room can all be armed — and a blast is the
-	one thing here that hurts barricades. Every rule that keeps a window or a
-	crate in one piece applies to them too.
+	The barricade scan never arms wood this file protects by name
+	(protectedByName), but it does arm wood protected only by a TAG, like a
+	wooden table somebody tagged as an item pad, and everything a designer put
+	in an explicit Barricades folder, a puzzle's boards included. A blast is the
+	one thing here that hurts barricades, and every rule that keeps a window or
+	a crate in one piece applies to them too.
 
 	Not classify(part): FL_Barricade is a protected tag itself, and every armed
 	part wears it, so that would answer "protected" for all of them. Its
@@ -1692,6 +1728,23 @@ function DestructionService:isBreakable(part: Instance): boolean
 	end
 	local unit = verdict.unit
 	return verdict.pane or (unit ~= nil and not unit.broken)
+end
+
+--[[ Inside something this service protects by NAME, on the live map: the
+     protected folders, the item folders, MapConfig.Indestructible and every
+     name the map's puzzle lists. See protectedByName. BarricadeService asks it
+     while it arms, so no part of the objective is ever a barricade. Not
+     switched off with DestructionConfig.Enabled: a puzzle's gate has to stay
+     shut whether or not windows can break. ]]
+function DestructionService:isProtectedByName(part: Instance): boolean
+	if typeof(part) ~= "Instance" then
+		return false
+	end
+	local root = liveRoot()
+	if not root or not part:IsDescendantOf(root) then
+		return false
+	end
+	return protectedByName(part)
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
