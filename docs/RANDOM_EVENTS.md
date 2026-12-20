@@ -296,6 +296,248 @@ From server code, `RandomEventDirector:forceEvent(id)` starts one ignoring every
 eligibility rule, the map check included (it returns whether the event started).
 `Registry` is not a global in the command bar, so use the attribute there.
 
+## Studio test switches
+
+`FL_DebugTest` is the same kind of switch as `FL_DebugEvent`, for three things a
+Classic round takes minutes to reach: an enchantment book (a boss has to die, and
+the first boss is wave 5), the Tank's rock (a Tank, survived long enough to
+throw), and Last Light (the last 40 seconds of the final wave). Each one shows in
+seconds, through the code a round uses. Two more values, **God** and **Calm**,
+keep a solo test alive while you look: a tester driving Studio through scripts
+cannot aim or shove, an idle survivor is down about 53 seconds into wave 1, and a
+special that pins you holds you for good. `Round/TestSwitches.lua` owns all of it.
+
+**In Studio, during a Play session**:
+
+1. In the **Test** tab, click **Current: Client** so it reads **Current: Server**
+   (the command bar must run on the server; an attribute set on the client never
+   reaches it).
+2. In the command bar, run one of:
+
+```lua
+workspace:SetAttribute("FL_DebugTest", "Book")
+workspace:SetAttribute("FL_DebugTest", "Book:SAVAGE")
+workspace:SetAttribute("FL_DebugTest", "Tank")
+workspace:SetAttribute("FL_DebugTest", "LastLight")
+workspace:SetAttribute("FL_DebugTest", "God:on")
+workspace:SetAttribute("FL_DebugTest", "Calm:on")
+```
+
+`Book`, `Tank` and `LastLight` need a round in progress (wave 1 or later). `God`
+and `Calm` can be set at any time, the lobby and prep included, and stay set
+until you change them or the Play session ends.
+
+The attribute is cleared as soon as it is read, so setting the same value again
+does it again. Every line it prints starts `[TestSwitches] FL_DebugTest`, and Last
+Light's own lines from its clock start `[ExtractionService] FL_DebugTest`, so
+filter the Output on `FL_DebugTest`. Outside Studio nothing listens, and in Studio
+a value left on Workspace from Edit mode is cleared when the Play session starts.
+
+| Value | What you see |
+|---|---|
+| `Book` | an enchantment book, turning and bobbing over the floor 8 studs in front of the first live survivor (in join order), through `EnchantService:dropBook`. Each `Book` drops the next of EMBER, FROSTBITE, LEECH and SAVAGE and then starts again, so four presses show all four. A wall nearer than 8 studs stops it 2 studs short. It vanishes after 90 s, as a boss's does. To take it, look at it from within 10 studs and press the interact key (E, X on a gamepad, USE on a phone) while holding a weapon, a gun or a melee weapon: it goes on the weapon in your hands. Holding a medkit, pills, a throwable or a Brickbattle tool, the press does nothing (a Brickbattle tool says it cannot hold one) and the book stays. It does not use up the wave's own boss book |
+| `Book:SAVAGE` | that one, by id or display name in any case (`Book:ember`, `Book:Frostbite`). It does not move the `Book` order |
+| `Tank` | a Tank through `DirectorService:releaseBoss`, the call a boss wave makes: placed out of every survivor's sight, with the TANK card, the boss bar and the boss music, then it hunts the team and throws rocks as a wave's Tank does. The wave's own `TANK!` subtitle does not come with it, because RoundService says that at the top of the wave, not at the release. If it dies it drops a book the usual way, at most one a wave (`EnchantConfig.Drop.OnePerWave`) |
+| `LastLight` | Last Light now, on its own 40-second clock: the red flare over the pad the real pick chooses, the EVAC arrow, `FL_InLight` on every survivor, the horde lured at 15 s and the searchlight at 10 s. At its zero the Output says who would have been EXTRACTED and who would have HELD THE LINE, and everything goes back |
+| `God` | turns God mode over; `God:on` and `God:off` set it outright. While it is on, no survivor takes damage, goes down or dies from anything the game does, and anybody already down stops bleeding out. See *God and Calm* below |
+| `Calm` | turns Calm mode over; `Calm:on` and `Calm:off` set it outright. Turning it on removes every infected that is up except the bosses, and while it is on nothing but a boss spawns. See *God and Calm* below |
+
+What each one prints when it works:
+
+- `[TestSwitches] FL_DebugTest "Book": dropped a FROSTBITE book 8 studs in front of <name>, at (x, y, z); it vanishes after 90 s, as a boss's does. The next Book is LEECH`
+- `[TestSwitches] FL_DebugTest "Tank": released a Tank at (x, y, z), N studs from the nearest survivor; it hunts the team and throws rocks as a wave's Tank does`
+- `[TestSwitches] FL_DebugTest "LastLight": Last Light is running: flare at (x, y, z), N studs from the team (in the 80-320 band); ends in 40 s. ...`
+- and at that run's zero, `[ExtractionService] FL_DebugTest LastLight: zero. Would be EXTRACTED: <names or nobody>. Would have HELD THE LINE: <names or nobody>. ...`
+- `[TestSwitches] FL_DebugTest "God:on": God is ON: no survivor takes damage, goes down or dies from anything the game does, ...`
+- `[TestSwitches] FL_DebugTest "Calm:on": Calm is ON: removed 23 Commons, 2 Hunters and 1 Spitter (the bosses stay: 1 Tank). Nothing but a boss spawns until Calm:off: ...`
+
+### The Tank
+
+Stand **26 to 220 studs** from it, where it can see you, and it throws a rock
+about every **9 to 15 seconds** (each Tank a little quicker or slower than that,
+and faster once it is enraged at a quarter health); closer than 26 studs it only
+swings. Its first rock depends on how it opens: one kind throws as soon as it
+sees you, one charges in and holds its first rock about 15 seconds, and one walks
+in quietly for a few seconds first. With God on, the rock and the punch land and
+do nothing, so you can stand and watch them.
+
+`Tank` is refused while a Tank is alive. That is the switch's own rule, not
+releaseBoss's: releaseBoss does not wait for a live Tank (it places a second
+beside one, as a wave's pack does, while the Tank ceiling has room; only the
+Director's flow schedule, which wave rounds switch off, waits for the last one to
+die). One at a time keeps a test readable.
+
+A `Tank` press that finds nowhere out of everyone's sight is not refused, because
+releaseBoss queues the Tank rather than dropping it:
+`releaseBoss found nowhere out of everyone's sight right now (<the rule that said no>), so the Director queued the Tank: ...`.
+Turn round or step behind cover and it walks in. A queued switch Tank waits until
+it is placed or the round ends (the Director drops its whole queue when it is
+switched off at the scoreboard). A second press while it waits is refused
+(below), because a second press would send a second Tank.
+
+A switch Tank still alive when a Tank wave starts means **two Tanks**: the wave
+sends its own whatever is already standing. The first of them killed takes that
+wave's one book, and the other drops nothing unless it lives into the next wave.
+
+### Last Light
+
+**LastLight leaves no result.** No extraction is recorded, nobody earns
+`Xp.Extraction`, and nothing reaches the round's results. It does not move the
+round clock either: the countdown on screen still shows the real round time, not
+the test's 40 seconds. At the zero the flare, the searchlight and every
+`FL_InLight` go away, and the arrow goes back to whatever it pointed at before (a
+loot room, say).
+
+It is refused in the **40 seconds before the final wave** (the end of wave 14 and
+its breather): the final wave starting ends a run, and a run needs its full 40
+seconds. The Output says `the final wave starts in N s, before a test run would end; wait for it`.
+The final wave still gets its own Last Light. If a run is still going when the
+final wave starts anyway (a hitch, a frame), it ends there first and says
+`ended early, the final wave has started, and its own Last Light owns the flare`,
+and a wipe ends one the same way (`ended early, the round ended`). Either way, a
+run cut short after its 15-second lure lets the horde go at once rather than
+leaving it walking to the pad, and the line adds `the horde it lured is let go`.
+Infected that the run never lured, or that a pipe bomb has called since, are not
+touched.
+
+**Do not open a loot room during a run.** PuzzleService points the arrow at a
+room once, when it opens, and never over the EVAC arrow (as in the real finale),
+and the run's end puts back the arrow it found when it started. A room opened
+during a run is therefore never pointed at. Open rooms before or after a run.
+
+**IN THE LIGHT is not on screen in a test run.** The HUD box (the brackets, the
+beam column and the countdown's GET TO THE FLARE caption) appears only in a real
+final wave's last 40 seconds: `LastLightController` keys it on the last wave and
+the round clock, and a test run touches neither. To see who is in the light
+during a test run, read the `FL_InLight` attribute on your Player in the Server
+view (Properties, Attributes). It turns true inside the 14-stud circle, and it is
+the value the HUD box draws from. From the command bar:
+
+```lua
+print(game.Players:GetPlayers()[1]:GetAttribute("FL_InLight"))
+```
+
+When no pad is a fair run from the team (80-320 studs, or within 40 studs of
+that band), a real final wave would put up no flare at all. LastLight still runs,
+on the nearest pad, and says so:
+`... no pad is a fair run (80-320 studs), so a real final wave from here would put up no flare; this test uses the nearest pad instead`.
+
+A run's two radio lines (the flare's and, at 10 s, "Ten seconds! Get in the
+light!") are subtitles sent the moment they are said, and a subtitle already on a
+client's screen or in its queue cannot be called back. A run cut short just after
+its searchlight can leave that line up for its 3 seconds.
+
+### God and Calm
+
+Both are switches that stay set: on until you turn them off, through any number
+of rounds, and off again whenever a Play session starts. They live in memory on
+the server only and never reach the published game, and the code they change
+checks it is in Studio before it acts. Because they outlive the round, every
+wave 1 prints a reminder while either is on:
+`[TestSwitches] reminder: God is ON`, `... Calm is ON` or `... God and Calm are ON`.
+
+**God** (`God`, `God:on`, `God:off`) blocks, for every survivor:
+
+- all damage the game deals: commons, every special's attack, the Tank's punch
+  and rock, the Witch, blasts (pipe bombs, the RPGs, the airstrike, the
+  Metallic's pound), fire, acid, and your own explosives;
+- being downed, and dying, from any of that;
+- bleeding out: a survivor already down when God goes on stays down, where a
+  teammate can still revive them, and does not bleed out;
+- letting go of a ledge: a survivor already hanging holds on until pulled up;
+- hanging at all: a marked ledge that catches you stands you straight back on its
+  lip, where a pull-up would put you (a hang ends in a down, and a solo survivor
+  hanging loses the round to the wipe check three seconds later).
+
+What still happens under God:
+
+- a special still pins you (a Hunter, Jockey, Charger or Tongue grabs and holds
+  you; it just does no damage). Turn Calm on, which removes them, or shoot it;
+- a Boomer's bile still blinds you and draws the horde, knockback still throws
+  you, and temporary health still drains;
+- a body that falls out of the world still dies: the engine destroys it, and
+  there is nothing left to save. So can a Brickbattle tool's own blast or blade
+  (the Rocket Launcher, the Sword): those four tools hurt through Roblox's
+  Humanoid directly, not through the game's damage;
+- a round still ends in a wipe when nobody is upright. A solo survivor who was
+  already down when God went on still loses the round three seconds later, so
+  turn God on before you need it.
+
+**Calm** (`Calm`, `Calm:on`, `Calm:off`). Turning it on removes every infected
+that is up except the bosses (a Tank, a Witch, a Metallic or a Bacteria
+Monster): the horde, the specials and the sleepers in their nests. They are taken
+away quietly, as a round reset does it (`InfectedService:despawnAll`), not
+killed: no kill credit, no XP, no gore, no kill feed, and the counts the Director
+paces against go down with them. A special holding somebody lets go of them. The
+line says what went: `removed 23 Commons, 2 Hunters and 1 Spitter (the bosses stay: 1 Tank)`.
+
+While Calm is on, nothing but a boss spawns: no horde from the Director's pacing
+or a wave's population, no specials, no panic-event waves (an alarm, a car, a
+startled Witch's summon, a Zombie Surge, Campaign's own), no sleeper nests, and,
+in Versus, no bodies for the infected team either, so leave it off there.
+
+What still happens under Calm:
+
+- boss waves (the Tank waves, the Witch, the finale's boss) and the `Tank`
+  switch, so the rock and the book can still be tested;
+- a panic event still sounds as it always does, music and all, with nobody coming;
+- the round clock, the waves, the breathers, restocks, random events and Campaign's
+  towers (which fill with nobody to contest them) all run as usual.
+
+`Calm:off` lets the Director spawn again from its next beat: the horde refills to
+the wave's population, and specials and nests come back on their own schedules.
+
+**A long solo check** (a whole Campaign round, a restock across several waves):
+
+1. Start a Play session and set the command bar to **Current: Server**.
+2. In the lobby or during prep, run
+   `workspace:SetAttribute("FL_DebugTest", "God:on")` and then
+   `workspace:SetAttribute("FL_DebugTest", "Calm:on")`.
+3. Play the round. Nothing hunts you and nothing can put you down, and wave 1
+   says `[TestSwitches] reminder: God and Calm are ON`.
+4. When you need one, run `Tank` for a Tank (with God on its punch and rock do
+   nothing) or `Book` for a book.
+5. `God:off` and `Calm:off` put the round back to normal, and both are off again
+   in the next Play session.
+
+### When it says no
+
+Every refusal is `[TestSwitches] FL_DebugTest "<value>" refused: <why>`:
+
+| Why | What it means |
+|---|---|
+| `no round is in progress with a survivor up; start one and wait for wave 1` | `Book`, `Tank` or `LastLight`. Prep is refused too: wave 1 starting clears every book and resets the Director |
+| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Tank, LastLight, God (God:on, God:off) and Calm (Calm:on, Calm:off)` | a typo |
+| `"<word>" is neither on nor off; God takes on, off, or nothing to turn it over` (or `Calm takes ...`) | `God:<word>` or `Calm:<word>` with something other than on or off |
+| `no enchantment is called "<name>"; they are EMBER, FROSTBITE, LEECH, SAVAGE` | `Book:<name>` with a name that is not one |
+| `no live survivor has a body right now; set it again in a moment` | `Book`: everybody is respawning |
+| `EnchantService:dropBook("<id>") placed nothing` | `Book`: EnchantService refused the drop. Today it only does that for an enchantment id it does not know, so `EnchantConfig.All` names one `EnchantConfig.get` cannot find |
+| `a Tank is already alive; kill it first` (or `2 Tanks are already alive; kill them first`) | `Tank`: the switch's own one-at-a-time rule; see *The Tank* |
+| `a boss of any kind (a Tank or a Witch alike) is already waiting in the Director's spawn queue; ...` | `Tank`: a boss of any kind is queued (a wave's, or your last press's). It arrives when it finds a spot out of everyone's sight or, if its kind is at its ceiling, when one of its kind dies |
+| `nobody has a body this instant (a respawn?), ...` | `Tank`: releaseBoss needs a survivor to keep the Tank out of sight from |
+| `the Director is switched off (prep, a scoreboard or the lobby), ...` | `Tank`: nothing the Director queues would arrive |
+| `releaseBoss found nowhere to stand the Tank, and the Director's spawn queue was full (...), so the request was dropped rather than queued ...` | `Tank`: the queue already holds `MAX_QUEUED_SPAWNS` requests (a panic event, or a horde that has nowhere out of sight to stand either), so nothing will arrive. Set `Tank` again once the horde is getting through |
+| `releaseBoss placed nothing and queued nothing: InfectedService could not build the Tank's rig ...` | `Tank`: the rig failed to build; DirectorService's warning above it says so |
+| `this is a Versus round, and Last Light never runs in Versus` (or `Campaign`) | `LastLight`: Versus holds both halves to the same waves, and Campaign ends in the helicopter |
+| `this is the final wave, whose own Last Light owns the flare (40 s before the end)` | `LastLight`: wait for the real one |
+| `the final wave starts in N s, before a test run would end; wait for it` | `LastLight`: the last 40 seconds before the final wave; see *Last Light* |
+| `a test run is already on; it ends in N s` | `LastLight`: one at a time |
+| `this map has no Events/SupplyDrops pads, so there is nowhere to put the flare ...` | `LastLight`: a real final wave here has no Last Light either |
+| `no survivor has a character to measure the run from; set it again in a moment` | `LastLight`: everybody is respawning |
+| `GameModeConfig.Extraction.Enabled is off, so Last Light never runs` | `LastLight`: the feature is switched off |
+| `ExtractionService:debugRun threw: <error>` | `LastLight`: ExtractionService raised an error; the text after `threw:` says where |
+| `... is not registered, ...` | a service failed to load; the boot banner names it |
+
+Two lines are not refusals:
+
+- `[TestSwitches] FL_DebugTest "Tank": releaseBoss placed no Tank this instant, and the Director's queue cannot be read to say why: ...`
+  means DirectorService's queue counts were renamed or moved, so the switch cannot
+  tell a queued Tank from a dropped one. Watch for a Tank before setting it again,
+  and look for a DirectorService warning above the line.
+- A yellow warning, `[TestSwitches] FL_DebugTest "<value>" threw: <traceback>`,
+  means a service the switch called raised an error. The traceback under it says
+  which file and line.
+
 ## Adding an event
 
 1. A row in `EventConfig.Definitions` and an id in `EventConfig.Id`.

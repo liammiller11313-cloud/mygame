@@ -856,6 +856,20 @@ The thing that flies is a procedural part built unconditionally; the map's model
 is **dressing**, applied when there is one. A missing model is not a failure and
 is not warned about — it means a grey cylinder, not a throw that does not happen.
 
+### `Round/TestSwitches.lua` → `"TestSwitches"`
+```lua
+TestSwitches:debugTest(value: string): string   -- the FL_DebugTest listener; "done" | "queued" | "refused"
+ExtractionService:debugRun(): (boolean, string) -- its LastLight; started, and what to tell the tester
+```
+**Studio only.** Listens to `Attributes.Game.DebugTest` (`FL_DebugTest`) while
+`RunService:IsStudio()`, the `FL_DebugEvent` pattern: cleared on start and as
+soon as it is read, every refusal printed with its reason. `Book` drops an
+enchantment book in front of the first live survivor (`EnchantService:dropBook`),
+`Tank` releases one through `DirectorService:releaseBoss`, and `LastLight` runs
+Last Light on its own clock through ExtractionService's real step, recording
+nothing. Outside Studio it registers and does nothing else. See
+`docs/RANDOM_EVENTS.md`, *Studio test switches*.
+
 ## New client modules
 
 | Path | Registry name | Owns |

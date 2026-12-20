@@ -307,6 +307,11 @@ local MODULES = {
 	     need — but a director that loaded first would spend the first round warning
 	     about services that were about to exist. ]]
 	"Events/RandomEventDirector",
+	--[[ The Studio test switches (FL_DebugTest): a book, a Tank or a Last Light
+	     on demand. Last because it only calls into services above it, by
+	     registry name at the moment a tester asks. Outside Studio it registers
+	     and does nothing else. ]]
+	"Round/TestSwitches",
 }
 
 -- Matchmaking is the one module the bootstrap itself changes behaviour around,

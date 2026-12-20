@@ -188,6 +188,19 @@ local lit: { [Player]: boolean } = {}
 local seen: { [Player]: number } = {}
 local pass = 0
 
+--[[
+	A Studio test run (ExtractionService:debugRun, set off by FL_DebugTest
+	"LastLight"), or nil.
+
+	It borrows `state` and step() whole, so what a tester sees is the real
+	sequence from the real code. This holds only what a test run cannot take
+	from the round: its own clock in place of FL_RoundEndsAt (`endsAt`, held
+	through a pause from `steppedAt`), the pad it chose up front so it could
+	say where, and the arrow it found up (`arrow`, `arrowLabel`) so it can put
+	that back. While it is set, resolve() and wasExtracted() answer nobody.
+]]
+local testRun: any = nil
+
 local warned: { [string]: boolean } = {}
 local function warnOnce(key: string, message: string)
 	if warned[key] then
@@ -299,6 +312,7 @@ local function clearLight()
 end
 
 local function reset()
+	testRun = nil -- a test run ends here with the rest, and endDebug comes through here too
 	clearEffects()
 	clearLight()
 	if state.flared then
@@ -311,6 +325,127 @@ local function reset()
 	state.lit = false
 	state.happened = false
 	table.clear(state.extracted)
+end
+
+--[[ A test run's clock: the end it counts down to, held while the round is
+     paused the way RoundService holds FL_RoundEndsAt for the real one, by
+     adding each paused step back on. ]]
+local function debugClock(run: any): number
+	local now = serverNow()
+	if Workspace:GetAttribute(GA.Paused) == true then
+		run.endsAt += math.max(now - run.steppedAt, 0)
+	end
+	run.steppedAt = now
+	return run.endsAt
+end
+
+--[[
+	Calls off a test run's lure, for every infected still walking to `pad`.
+
+	InfectedService:lure hands each body in range the pad and a deadline
+	(InfectedBrain:lureTo), and nothing takes that back early. A run cut short
+	after its lure would leave them walking to the light for the rest of it,
+	into whatever cut the run short: the final wave starting, or the round
+	ending.
+
+	Only a body whose point IS the pad is touched. One that was never lured
+	has no point, and one a pipe bomb or a Witch has called since has that
+	point instead, so both are left exactly as they are. The deadline goes to
+	zero and nothing else changes: each brain's next think takes its own
+	expiry path, the one a lure that runs out takes, and picks a survivor as
+	it would have done when the lure ran out.
+]]
+local function unlure(pad: Vector3)
+	local infected = Registry.find("InfectedService")
+	if not infected or typeof(infected.getAlive) ~= "function" or typeof(infected.getBrain) ~= "function" then
+		return
+	end
+	for _, model in infected:getAlive() do
+		local brain = infected:getBrain(model)
+		if brain and brain.lurePosition == pad then
+			brain.lureUntil = 0
+		end
+	end
+end
+
+--[[
+	Ends a test run, at its zero or early, and puts back all it borrowed.
+
+	reset() takes it all down, exactly as for a map change: the flare and the
+	searchlight, everybody's InLight, the EVAC arrow, and every field of
+	`state` step() wrote, including any added later. `extracted` is emptied
+	with them and holds nothing here: resolve() fills it only at a Victory,
+	never while a test run is on, and wave 1 has emptied it since the last.
+
+	Cut short after its lure (`why` given, `state.lured` set), the horde it
+	called goes back to hunting as well (unlure), asked before reset() clears
+	the flag. At its zero there is nothing to call off: the lure was set for
+	the time that was left, so it runs out with the run.
+
+	Then the arrow goes back to what it pointed at before the run (a loot room,
+	say) when `restoreArrow` is set, which is whenever the round goes on. When
+	the round has ended it only comes down, as the real one's does:
+	PuzzleService has cleared its own arrow by then, and putting a room back
+	would point the scoreboard at it.
+]]
+local function endDebug(restoreArrow: boolean, why: string?)
+	local run = testRun
+	if not run then
+		return
+	end
+	local lured = why ~= nil and state.lured
+	reset()
+	if lured then
+		unlure(run.pad)
+	end
+	if
+		restoreArrow
+		and typeof(run.arrow) == "Vector3"
+		and run.arrowLabel ~= CONFIG.Label
+		and Workspace:GetAttribute(GA.WaypointPosition) == nil
+	then
+		Workspace:SetAttribute(GA.WaypointPosition, run.arrow)
+		Workspace:SetAttribute(GA.WaypointLabel, tostring(run.arrowLabel or ""))
+	end
+	if why then
+		print(
+			string.format(
+				"[ExtractionService] FL_DebugTest LastLight: ended early, %s; nothing was recorded%s and "
+					.. "everything is put back",
+				why,
+				if lured then ", the horde it lured is let go" else ""
+			)
+		)
+	end
+end
+
+--[[ A test run's zero. Who the bell WOULD call, by the same test resolve()
+     asks, said in the Output and nowhere else: EXTRACTED for each survivor in
+     the light, HELD THE LINE for every other player, which is what each one's
+     results poster would read on a Victory. Then everything is put back. ]]
+local function finishDebug(pad: Vector3)
+	local survivors = Registry.find("SurvivorService")
+	local alive = if survivors and typeof(survivors.getAliveSurvivors) == "function"
+		then survivors:getAliveSurvivors()
+		else {}
+	local extracted, held = {}, {}
+	for _, player in Players:GetPlayers() do
+		if table.find(alive, player) and inLight(player, pad) then
+			table.insert(extracted, player.Name)
+		else
+			table.insert(held, player.Name)
+		end
+	end
+	print(
+		string.format(
+			"[ExtractionService] FL_DebugTest LastLight: zero. Would be EXTRACTED: %s. Would have HELD THE "
+				.. "LINE: %s. A test run records nothing (no extraction, no XP, nothing in the results), "
+				.. "and everything is put back",
+			if #extracted > 0 then table.concat(extracted, ", ") else "nobody",
+			if #held > 0 then table.concat(held, ", ") else "nobody"
+		)
+	)
+	endDebug(true, nil)
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -692,15 +827,20 @@ local function step()
 	if not state.armed then
 		return
 	end
-	local endsAt = Attributes.get(Workspace, GA.RoundEndsAt, 0)
+	local endsAt = if testRun then debugClock(testRun) else Attributes.get(Workspace, GA.RoundEndsAt, 0)
 	if typeof(endsAt) ~= "number" or endsAt <= 0 then
 		return
 	end
 	local remaining = endsAt - serverNow()
+	-- A test run's zero is its own to call; the real one's is the round ending.
+	if testRun and remaining <= 0 then
+		finishDebug(testRun.pad)
+		return
+	end
 
 	if not state.flared and remaining <= CONFIG.FlareAt then
 		state.flared = true
-		local pad = pickPad()
+		local pad = if testRun then testRun.pad else pickPad()
 		if not pad then
 			state.armed = false
 			return
@@ -765,7 +905,8 @@ end
 function ExtractionService:resolve(): ({ string }, boolean)
 	local names: { string } = {}
 	local pad = state.pad
-	if not state.armed or not pad then
+	-- A Studio test run extracts nobody, whoever asks while one is on.
+	if testRun or not state.armed or not pad then
 		return names, false
 	end
 	local survivors = Registry.find("SurvivorService")
@@ -781,7 +922,151 @@ function ExtractionService:resolve(): ({ string }, boolean)
 end
 
 function ExtractionService:wasExtracted(player: Player): boolean
-	return state.extracted[player] == true
+	return testRun == nil and state.extracted[player] == true
+end
+
+--[[
+	Runs Last Light now, on its own clock, for a tester in Studio: the flare,
+	the EVAC arrow, InLight, the lure at 15 s and the searchlight at 10 s, all
+	from the real step(). At its zero it prints who WOULD have been EXTRACTED
+	and who HELD THE LINE, then puts everything back. Nothing is recorded: no
+	extraction, no XP, nothing in the round's results, and the round clock
+	does not move, so the final wave still gets its own Last Light. A run the
+	final wave would start inside is refused up front; one that wave starts on
+	anyway (a hitch, a frame) is ended there, first, lure and all. Returns
+	whether it started, and what to tell the tester either way. TestSwitches
+	is the only caller (FL_DebugTest).
+
+	The pad is the real pick, so the tester sees the choice a final wave from
+	here would make. With no pad a fair run away, a real final wave would put
+	up no flare at all; the test says so and uses the nearest pad instead.
+]]
+function ExtractionService:debugRun(): (boolean, string)
+	if not RunService:IsStudio() then
+		return false, "a test run of Last Light is Studio only"
+	end
+	if testRun then
+		local left = math.max(testRun.endsAt - serverNow(), 0)
+		return false, string.format("a test run is already on; it ends in %d s", math.ceil(left))
+	end
+	if not CONFIG.Enabled then
+		return false, "GameModeConfig.Extraction.Enabled is off, so Last Light never runs"
+	end
+	local round = Registry.find("RoundService")
+	local survivors = Registry.find("SurvivorService")
+	if
+		not round
+		or not survivors
+		or typeof(survivors.getAliveSurvivors) ~= "function"
+		or Workspace:GetAttribute(GA.RoundState) ~= Enums.RoundState.InProgress
+		or #survivors:getAliveSurvivors() == 0
+	then
+		return false, "no round is in progress with a survivor up; start one and wait for wave 1"
+	end
+	local current = if typeof(round.getMode) == "function" then round:getMode() else ""
+	if current == GameModeConfig.Modes.Versus or current == GameModeConfig.Modes.Campaign then
+		return false, string.format("this is a %s round, and Last Light never runs in %s", current, current)
+	end
+	local wave = if typeof(round.getWaveIndex) == "function" then round:getWaveIndex() else 0
+	if state.armed or wave >= GameModeConfig.getWaveCount() then
+		return false,
+			string.format(
+				"this is the final wave, whose own Last Light owns the flare (%d s before the end)",
+				CONFIG.FlareAt
+			)
+	end
+	--[[ Nor one the final wave would cut short. Its start ends a run still
+	     going, and a run cut short after its lure used to leave the horde
+	     walking to the pad into the real final wave. Asked of RoundService's
+	     own clock: the schedule offset of the last wave, less the round's
+	     elapsed time, which a pause and the ready gate hold still together,
+	     exactly as RoundService compares them to start that wave. ]]
+	if typeof(round.getElapsed) == "function" then
+		local untilFinal = GameModeConfig.getWaveStartTime(GameModeConfig.getWaveCount()) - round:getElapsed()
+		if untilFinal <= CONFIG.FlareAt then
+			return false,
+				string.format(
+					"the final wave starts in %d s, before a test run would end; wait for it",
+					math.max(math.ceil(untilFinal), 0)
+				)
+		end
+	end
+	local pads = Support.dropPoints()
+	if #pads == 0 then
+		return false,
+			"this map has no Events/SupplyDrops pads, so there is nowhere to put the flare "
+				.. "(a real final wave here has no Last Light either)"
+	end
+	local centre = Support.teamCentre()
+	if not centre then
+		return false, "no survivor has a character to measure the run from; set it again in a moment"
+	end
+
+	--[[ pickPad warns once a server, and says there is no extraction this
+	     round, when no pad is a fair run. Neither is true of a test, and the
+	     warning is the real final wave's to give, so it is held for this one
+	     call and the test says it in its own words below. ]]
+	local bandWarned = warned.band
+	warned.band = true
+	local pad = pickPad()
+	warned.band = bandWarned
+
+	local where
+	if pad then
+		local distance = (pad - centre).Magnitude
+		local inBand = distance >= CONFIG.MinDistance and distance <= CONFIG.MaxDistance
+		where = string.format(
+			"%d studs from the team%s",
+			math.floor(distance),
+			if inBand
+				then string.format(" (in the %d-%d band)", CONFIG.MinDistance, CONFIG.MaxDistance)
+				else string.format(
+					" (no pad is in the %d-%d band; this one misses it by least, as the real pick allows)",
+					CONFIG.MinDistance,
+					CONFIG.MaxDistance
+				)
+		)
+	else
+		local nearest, best = pads[1].Position, math.huge
+		for _, part in pads do
+			local distance = (part.Position - centre).Magnitude
+			if distance < best then
+				nearest, best = part.Position, distance
+			end
+		end
+		pad = nearest
+		where = string.format(
+			"%d studs from the team: no pad is a fair run (%d-%d studs), so a real final wave from here "
+				.. "would put up no flare; this test uses the nearest pad instead",
+			math.floor(best),
+			CONFIG.MinDistance,
+			CONFIG.MaxDistance
+		)
+	end
+
+	--[[ From nothing, as the final wave's starts. Wave 1's reset() has already
+	     run; it runs again so a run can never inherit a flare that is "already
+	     up" and skip straight to the searchlight. step() does the rest, from
+	     the flare on its next frame. ]]
+	reset()
+	local now = serverNow()
+	testRun = {
+		endsAt = now + CONFIG.FlareAt,
+		steppedAt = now,
+		pad = pad,
+		arrow = Workspace:GetAttribute(GA.WaypointPosition),
+		arrowLabel = Workspace:GetAttribute(GA.WaypointLabel),
+	}
+	state.armed = true
+	return true,
+		string.format(
+			"flare at (%d, %d, %d), %s; ends in %d s",
+			math.round(pad.X),
+			math.round(pad.Y),
+			math.round(pad.Z),
+			where,
+			CONFIG.FlareAt
+		)
 end
 
 function ExtractionService:init()
@@ -803,6 +1088,10 @@ function ExtractionService:start()
 			if not CONFIG.Enabled or index ~= GameModeConfig.getWaveCount() then
 				return
 			end
+			--[[ A Studio test run still going ends here, first, and puts back
+			     what it borrowed: the final wave's Last Light is the round's
+			     own and starts from nothing. ]]
+			endDebug(true, "the final wave has started, and its own Last Light owns the flare")
 			--[[ Off in Versus, and off in Campaign, whose finale's last wave
 			     publishes this same index as its stage but ends in the
 			     helicopter rather than on the clock. ]]
@@ -821,6 +1110,8 @@ function ExtractionService:start()
 	     it after this handler has run. ]]
 	if round.roundEnded then
 		serviceTrove:add(round.roundEnded:connect(function()
+			-- A test run cut short by a wipe: everything back, the arrow only down.
+			endDebug(false, "the round ended")
 			state.armed = false
 			clearEffects()
 			clearLight()

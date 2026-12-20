@@ -359,6 +359,15 @@ local function rollFlowInterval(interval: number, jitter: number): number
 	return math.max(1, interval + random:NextNumber(-jitter, jitter))
 end
 
+--[[ Studio's Calm switch (TestSwitches, FL_DebugTest "Calm"): while it is on,
+     nothing but a boss leaves the spawn queue. Looked up by name when asked,
+     the switch read first, then RunService:IsStudio() only while it is on, so
+     a live server can never be made calm by anything left in memory. ]]
+local function calmMode(): boolean
+	local switches = Registry.find("TestSwitches")
+	return switches ~= nil and switches.isCalm() == true and RunService:IsStudio()
+end
+
 -- ════════════════════════════════════════════════════════════════════════════
 --  Lifecycle
 -- ════════════════════════════════════════════════════════════════════════════
@@ -2094,6 +2103,19 @@ function DirectorService:_placeFor(request, now: number): (Vector3?, string?)
 end
 
 function DirectorService:_drainQueue(now: number)
+	--[[ Calm (Studio only; see calmMode). The pacing horde, the wave's
+	     population, the specials and every panic event's waves all spawn
+	     from this queue, and all of them are dropped here, every tick, before
+	     a placement search runs: InfectedService would refuse the bodies
+	     anyway, and this way the Director never searches for one that will
+	     not be built or reports a horde with nowhere to stand. Bosses stay
+	     queued and arrive as ever. Everything above still asks as usual, so
+	     turning Calm off picks up from the next request. ]]
+	if calmMode() then
+		self:_dropQueued(SOURCE_POPULATION)
+		self:_dropQueued(SOURCE_PANIC)
+		self:_dropQueued(SOURCE_SPECIAL)
+	end
 	if now < self._placementBackoffUntil then
 		return
 	end

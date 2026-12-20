@@ -233,6 +233,15 @@ local function warnOnce(key: string, message: string)
 	warn("[InfectedService] " .. message)
 end
 
+--[[ Studio's Calm switch (TestSwitches, FL_DebugTest "Calm"): while it is on,
+     nothing but a boss is built. Looked up by name when asked, the switch
+     read first, then RunService:IsStudio() only while it is on, so a live
+     server can never be made calm by anything left in memory. ]]
+local function calmMode(): boolean
+	local switches = Registry.find("TestSwitches")
+	return switches ~= nil and switches.isCalm() == true and RunService:IsStudio()
+end
+
 -- ════════════════════════════════════════════════════════════════════════════
 --  Lifecycle
 -- ════════════════════════════════════════════════════════════════════════════
@@ -340,6 +349,16 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 	local definition = InfectedConfig.get(kind)
 	if not definition then
 		warnOnce("kind:" .. tostring(kind), string.format("spawn(%q): no such infected kind", tostring(kind)))
+		return nil
+	end
+
+	--[[ Calm (Studio only; see calmMode). Here because this is the one door
+	     every infected comes through: the Director's queue, a sleeper nest, a
+	     Witch's summon with no Director to ask, a Versus player's body, and
+	     anything written later. Each already takes nil for a full roster, so a
+	     refusal costs none of them anything. Bosses are let through, so a boss
+	     wave and the Tank switch still work. ]]
+	if not definition.isBoss and calmMode() then
 		return nil
 	end
 

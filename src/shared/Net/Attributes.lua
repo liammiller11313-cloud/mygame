@@ -476,6 +476,13 @@ Attributes.Game = table.freeze({
 	     starts that event once through its normal start path, says why in the
 	     Output if it will not, and clears it. See docs/RANDOM_EVENTS.md. ]]
 	DebugEvent = "FL_DebugEvent", -- string, an EventConfig id, or nil
+	--[[ The same kind of switch, for the things a round takes minutes to reach.
+	     Set the same way; TestSwitches (which only listens when
+	     RunService:IsStudio()) shows one now — an enchantment book in front of
+	     the first survivor, a Tank through the Director's own boss release, or
+	     a Last Light on its own clock that records nothing — says why in the
+	     Output if it will not, and clears it. See docs/RANDOM_EVENTS.md. ]]
+	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Tank | LastLight, or nil
 
 	--[[ The pre-round ready gate. `ReadyHold` is true while wave 1 is waiting on
 	     the team; the two counts are published rather than left for each client

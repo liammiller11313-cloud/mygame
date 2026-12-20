@@ -394,6 +394,27 @@ local function stripDefaultHealthScript(child: Instance)
 	end
 end
 
+--[[
+	Studio's God switch (TestSwitches, FL_DebugTest "God"): while it is on, no
+	survivor takes damage, goes down or dies from anything the game does.
+	Asked at the three places that can happen: damage(), the one door every
+	hurt comes through, so the horde, the specials, a blast, fire and acid
+	all stop at one line; the downed and hanging clocks in _stepRecord; and
+	ledgeHang, whose clock ends in a down. A body the engine itself kills, by
+	dropping it out of the world, still dies: there is no body left to save.
+
+	Looked up by name at the moment it is asked, as every service here asks
+	another, and the switch is read first: one table lookup and a function
+	call that returns a boolean, nothing measurable on the damage path. Then
+	RunService:IsStudio(), so only while the switch is on, and never trusted
+	to the switch alone: a live server is never made immortal by anything
+	left in memory.
+]]
+local function godMode(): boolean
+	local switches = Registry.find("TestSwitches")
+	return switches ~= nil and switches.isGod() == true and RunService:IsStudio()
+end
+
 -- ─── record lifecycle ────────────────────────────────────────────────────────
 
 function SurvivorService:_ensureRecord(player: Player)
@@ -1690,6 +1711,10 @@ function SurvivorService:damage(player: Player, amount: number, ctx): any
 	if record.state == STATE.Dead or record.state == STATE.Spectating then
 		return Types.blockedResult(0)
 	end
+	-- God (Studio only; see godMode): nothing gets through, downed or standing.
+	if godMode() then
+		return Types.blockedResult(self:_effective(record))
+	end
 	--[[ Nobody is hurt while Campaign's escape plays, from the hold that stands
 	     the team up to the round's end. The horde is gone by then and every
 	     boarder is held still where they stood, so an acid pool or a fire
@@ -2120,6 +2145,18 @@ end
 function SurvivorService:ledgeHang(player: Player, pose: CFrame?, recovery: Vector3?)
 	local record = records[player]
 	if not record or not self:_isUpright(record) then
+		return
+	end
+	--[[ God (Studio only; see godMode): stood straight back on the lip, where
+	     a pull-up would have put them, instead of left hanging. A hang is a
+	     clock that ends in a down, and a survivor hanging is not upright, so
+	     one on their own would lose the round to the wipe check seconds after
+	     the catch. Nothing changes state and nothing is said: releaseLedge
+	     only moves the body, and the catch's own grace stops a second catch. ]]
+	if godMode() then
+		record.ledgePose = pose
+		record.ledgeRecovery = recovery
+		releaseLedge(record)
 		return
 	end
 
@@ -2978,14 +3015,19 @@ function SurvivorService:_stepRecord(record, dt: number, now: number)
 		end
 	end
 
-	if state == STATE.Incapacitated then
+	--[[ God (Studio only; see godMode): nobody already down bleeds out, and
+	     nobody already hanging lets go. Both clocks stand where they are, and
+	     a teammate's revive or pull-up works as it always does. Asked only of
+	     a survivor in one of those two states, so the rest pay nothing. ]]
+	local held = (state == STATE.Incapacitated or state == STATE.LedgeHanging) and godMode()
+	if state == STATE.Incapacitated and not held then
 		record.incapHealth -= S.IncapBleedPerSecond * dt
 		if record.incapHealth <= 0 then
 			record.incapHealth = 0
 			self:kill(player, Types.newDamageContext({ damageType = Enums.DamageType.Environment }))
 			return
 		end
-	elseif state == STATE.LedgeHanging then
+	elseif state == STATE.LedgeHanging and not held then
 		record.ledgeRemaining -= dt
 		record.incapHealth -= S.LedgeHangDamagePerSecond * dt
 		if record.ledgeRemaining <= 0 or record.incapHealth <= 0 then
