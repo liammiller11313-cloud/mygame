@@ -24,6 +24,16 @@
 	obstacle every time after, and the eleventh launch of a play session is the
 	one that decides whether somebody keeps playing. Skipping runs the same
 	teardown as finishing, so there is no path that leaves it up.
+
+	── AND UNDER REDUCE MOTION ─────────────────────────────────────────────────
+	The mark fades up at its own size and stays there: no slow grow while it
+	fades in, no swell on the chime and no white flare, because a zoom and a
+	full-screen flash are exactly what the setting asks to be spared. The
+	chime, the beats and the fade-out are unchanged, so the splash still takes
+	as long and still lands on the sound; it simply does not move. The setting
+	is applied by SettingsController's start, which runs while this is still
+	waiting on its preload, so it is known by the time the mark appears; if it
+	were not, the splash would play as it always has.
 ]]
 
 local ContentProvider = game:GetService("ContentProvider")
@@ -41,6 +51,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ImageCheck = require(script.Parent.ImageCheck)
+local UiMotion = require(script.Parent.UiMotion)
 
 local COLOR = UITheme.Color
 
@@ -222,7 +233,13 @@ local function run()
 	end
 
 	tween(mark, FADE_IN, Enum.EasingStyle.Quad, { ImageTransparency = 0 })
-	tween(scale, FADE_IN, Enum.EasingStyle.Quad, { Scale = 1 })
+	--[[ Under Reduce Motion the mark fades in at its own size rather than
+	     growing into it. Set while it is still invisible, so nothing jumps. ]]
+	if UiMotion.isReduced() then
+		scale.Scale = 1
+	else
+		tween(scale, FADE_IN, Enum.EasingStyle.Quad, { Scale = 1 })
+	end
 	--[[ Armed only now, when there is finally something on screen to skip. ]]
 	state.skippableAt = os.clock() + SKIP_ARMS_AFTER
 	task.wait(FADE_IN + HOLD)
@@ -252,13 +269,18 @@ local function run()
 	end
 
 	chime:Play()
-	tween(scale, BLOOM, Enum.EasingStyle.Back, { Scale = BLOOM_SCALE })
-	--[[ A white sheet punched to full and immediately faded. Cheaper than a glow
-	     and it does what a glow is for: for a moment the mark is the brightest
-	     thing that has been on this screen, which after a minute of near-black
-	     menus is a real event. ]]
-	flare.BackgroundTransparency = 0.35
-	tween(flare, BLOOM * 1.6, Enum.EasingStyle.Quad, { BackgroundTransparency = 1 })
+	--[[ The swell and the flare are motion and a flash, so Reduce Motion keeps
+	     only the chime: the beat still lands on the sound, and the mark holds
+	     still on it for the same BLOOM before the fade. ]]
+	if not UiMotion.isReduced() then
+		tween(scale, BLOOM, Enum.EasingStyle.Back, { Scale = BLOOM_SCALE })
+		--[[ A white sheet punched to full and immediately faded. Cheaper than a
+		     glow and it does what a glow is for: for a moment the mark is the
+		     brightest thing that has been on this screen, which after a minute
+		     of near-black menus is a real event. ]]
+		flare.BackgroundTransparency = 0.35
+		tween(flare, BLOOM * 1.6, Enum.EasingStyle.Quad, { BackgroundTransparency = 1 })
+	end
 
 	task.wait(BLOOM)
 	finish()

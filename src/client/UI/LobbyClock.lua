@@ -2,7 +2,9 @@
 --[[
 	LobbyClock — the countdown, drawn over everything the menu can open.
 
-		LobbyClock.set(endsAt, running)   -- absolute server time, or 0 for none
+		LobbyClock.set(endsAt, running)      -- absolute server time, or 0 for none
+		LobbyClock.follow(posterUp, voteUp)  -- one countdown on screen; see below
+		LobbyClock.getRect()                 -- where the chip sits, for its neighbours
 
 	── WHY THIS IS NOT JUST THE NUMBER IN THE MENU PANEL ───────────────────────
 	The lobby now waits for somebody to choose a mode before it starts counting,
@@ -38,6 +40,36 @@
 	It still decides none of that: LastTen hands it the second, whether this
 	frame ticked, and where the tape's crawl is, so the chip and the menu change
 	on the same edge and crawl in step.
+
+	── ONE COUNTDOWN ───────────────────────────────────────────────────────────
+	The menu's NOW SHOWING poster carries the countdown at its foot, and the map
+	vote has a fuse that burns to whichever ends first, the vote or this clock,
+	with the lobby's own number beside it. With the chip up as
+	well, the root page showed the same number twice, so the chip steps aside
+	wherever one of those is on screen and comes back the moment something
+	covers them: a full panel (SHOP, LOADOUTS, ABILITIES, CAREER, RANKS, CODES,
+	SETTINGS, the PLAY panel, anything in UI/Covering), or neither the poster
+	nor the vote being up while the clock is armed — the results poster, say.
+	The countdown is never off screen; it is only never on it twice.
+
+	follow(posterUp, voteUp) is that rule, kept here so it is written once.
+	From Round 3 of the menu overhaul, MainMenuController calls it whenever its
+	own visibility changes and on a short poll while the menu is up, because a
+	panel opening over the menu tells nobody. Until then nothing calls it and
+	the chip is never masked. isCovered() is the "a full panel is over the
+	poster" half on its own, for anything else that has to step aside under a
+	panel, so the list of panels stays written once. It works through
+	setMasked, which only switches the chip's
+	ScreenGui: the chip goes on counting while it is masked, and LAST TEN goes
+	on drawing its tape, edge and flash into it, so a chip unmasked in the
+	middle of the last three seconds comes back exactly as it would have been.
+	isRunning still means armed, masked or not.
+
+	── AND ON A TELEVISION ─────────────────────────────────────────────────────
+	A console may lose the edge of the picture to overscan, so there the chip
+	comes down to the 5% title-safe line (UI/SafeArea) instead of sitting
+	TOP_MARGIN from the top, and moves again if the screen changes. getRect is
+	where it is, for the nameplate that shares its row.
 ]]
 
 local Players = game:GetService("Players")
@@ -45,9 +77,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Registry = require(Shared.Util.Registry)
 local UITheme = require(Shared.Config.UITheme)
 
+local Covering = require(script.Parent.Covering)
 local MENU = require(script.Parent.MainMenuLayout)
+local SafeArea = require(script.Parent.SafeArea)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Widgets = require(script.Parent.Widgets)
 
@@ -65,6 +100,12 @@ local CHIP_WIDTH = 190
 local CHIP_HEIGHT = 46
 local NUMBER_WIDTH = 52
 local TOP_MARGIN = 14
+
+--[[ The two menu entries that open a full panel over the poster and are not in
+     Covering.Screens: they only ever open over the menu, so Covering leaves
+     them to its `includeMenu` (see its header). Asked by name, the way
+     Covering asks its own list. ]]
+local MENU_PANELS = table.freeze({ "CodesController", "LeaderboardController" })
 
 --[[ The fill's flash on a final tick, from PanelRaised back to Panel, as a
      ramp built once: a flash written every frame of its decay is a table
@@ -91,6 +132,12 @@ local tapeGradient: UIGradient? = nil
 local endsAt = 0
 local armed = false
 local shown = -1
+--[[ Something else on screen is showing the time (see ONE COUNTDOWN), so the
+     chip's ScreenGui is off while it is armed. Only setMasked writes it
+     (destroy resets it). ]]
+local masked = false
+-- SafeArea.changed, re-placing the chip; made in build, dropped in destroy.
+local insetConnection: any = nil
 
 --[[ LAST TEN, as last drawn, so each property is written only when it moves:
      the tape's crawl (nil while it is down), how much flash is left to decay,
@@ -98,6 +145,12 @@ local shown = -1
 local crawlShown: number? = nil
 local flashLeft = 0
 local flashShown = 0
+
+--[[ The chip's top edge, in reference px: TOP_MARGIN, or a console's
+     title-safe line where that is lower. ]]
+local function chipTop(): number
+	return math.max(TOP_MARGIN, SafeArea.read().titleSafeY)
+end
 
 --[[ Built on first use rather than at boot. A player who never opens the menu —
      one dropped straight into a round in progress — never pays for this. ]]
@@ -124,7 +177,7 @@ local function build()
 
 	local frame = Widgets.frame(root, "Chip", COLOR.Panel, 0.12)
 	frame.AnchorPoint = Vector2.new(0.5, 0)
-	frame.Position = UDim2.new(0.5, 0, 0, TOP_MARGIN)
+	frame.Position = UDim2.new(0.5, 0, 0, chipTop())
 	frame.Size = UDim2.fromOffset(CHIP_WIDTH, CHIP_HEIGHT)
 	local stroke = Widgets.stroke(frame, COLOR.Border, LAYOUT.BorderThickness)
 
@@ -151,6 +204,36 @@ local function build()
 	gui, number, caption = screen, big, line
 	chip, edge, tape = frame, stroke, band
 	tapeGradient = band:FindFirstChildWhichIsA("UIGradient")
+
+	--[[ The title-safe line is a share of the screen, so it is asked again
+	     whenever SafeArea says the screen moved: a resize, a new camera, or
+	     the camera's first real size arriving after this was built. ]]
+	insetConnection = SafeArea.changed:connect(function()
+		local top = chipTop()
+		if chip and chip.Position.Y.Offset ~= top then
+			chip.Position = UDim2.new(0.5, 0, 0, top)
+		end
+	end)
+end
+
+--[[ Whether a full panel is drawn over the poster and the vote: anything in
+     UI/Covering, or one of the two menu entries it leaves out. Each asked by
+     its own isOpen through the Registry, inside a pcall, so a panel that is not
+     registered counts as closed rather than taking the caller down. ]]
+local function covered(): boolean
+	if Covering.anyOpen(false) then
+		return true
+	end
+	for _, name in MENU_PANELS do
+		local controller = Registry.find(name)
+		if controller and typeof(controller.isOpen) == "function" then
+			local ok, open = pcall(controller.isOpen, controller)
+			if ok and open == true then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 --[[ The chip as it is outside the last three seconds: no tape, the house edge,
@@ -244,7 +327,8 @@ function LobbyClock.set(stamp: number, running: boolean)
 	endsAt = stamp
 	armed = true
 	if gui then
-		gui.Enabled = true
+		-- Armed, but drawn only while nothing else shows the time (setMasked).
+		gui.Enabled = not masked
 	end
 	LobbyClock.update()
 end
@@ -281,13 +365,65 @@ function LobbyClock.update(dt: number?, second: number?, flash: boolean?, crawl:
 	end
 end
 
---[[ True while the chip is on screen. For a test, and for anything that wants
-     to know whether the player is on a clock. ]]
+--[[ True while the clock is armed: counting down, whether or not the chip is
+     drawn (isShown says that). For LAST TEN, for a test, and for anything that
+     wants to know whether the player is on a clock. ]]
 function LobbyClock.isRunning(): boolean
 	return armed
 end
 
+--[[ True while the chip is actually on screen: armed, and not masked. ]]
+function LobbyClock.isShown(): boolean
+	return armed and not masked
+end
+
+--[[ What the armed clock counts to, in absolute server time; 0 while it is not
+     armed. The map vote's fuse burns to whichever of its own end and this one
+     comes first. ]]
+function LobbyClock.getEndsAt(): number
+	return if armed then endsAt else 0
+end
+
+--[[ Where the chip sits, in reference px, centred across the screen: its top
+     edge, its width and its height. Asked at layout time by whatever shares its
+     row (UI/MenuNameplate), so a fresh table each call. ]]
+function LobbyClock.getRect(): { top: number, width: number, height: number }
+	return { top = chipTop(), width = CHIP_WIDTH, height = CHIP_HEIGHT }
+end
+
+--[[ Keeps the chip off screen while `on`, without disarming it: it goes on
+     counting, and LAST TEN goes on drawing into it, so unmasking shows exactly
+     what it would have shown. Writes the ScreenGui only when that changes, so
+     it is cheap to call on a poll. ]]
+function LobbyClock.setMasked(on: boolean)
+	masked = on == true
+	if gui then
+		local enabled = armed and not masked
+		if gui.Enabled ~= enabled then
+			gui.Enabled = enabled
+		end
+	end
+end
+
+--[[ ONE COUNTDOWN, in one place: the chip steps aside while the menu's poster
+     (`posterUp`) or the map vote (`voteUp`) shows the time, unless a full panel
+     covers them; with neither up it shows. See the header. ]]
+function LobbyClock.follow(posterUp: boolean, voteUp: boolean)
+	LobbyClock.setMasked((posterUp == true or voteUp == true) and not covered())
+end
+
+--[[ Whether a full panel is drawn over the poster and the vote, the same
+     question follow asks. For the menu's other layers that step aside under a
+     panel, so none of them keeps a second list of panel names. ]]
+function LobbyClock.isCovered(): boolean
+	return covered()
+end
+
 function LobbyClock.destroy()
+	if insetConnection then
+		insetConnection:disconnect()
+		insetConnection = nil
+	end
 	if gui then
 		gui:Destroy()
 	end
@@ -296,6 +432,7 @@ function LobbyClock.destroy()
 	endsAt = 0
 	armed = false
 	shown = -1
+	masked = false
 	crawlShown = nil
 	flashLeft = 0
 	flashShown = 0

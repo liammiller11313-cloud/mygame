@@ -314,36 +314,61 @@ function ProgressionController:describe(name: string): (Color3?, string)
 	return (if accent then accent.color else nil), (if callsign then callsign.label else "")
 end
 
+--[[
+	The one thing most worth opening CAREER for, as a word: "DAILY", "TIER",
+	"TITLE" or "MARK", or nil when there is nothing (and until the first sync).
+
+	The only nudge CAREER gets outside its own panel, so it names one thing,
+	not four: four markers on a line that already scales down to fit is a line
+	nobody reads.
+
+	The streak first, because it is the one that expires: a daily reward nobody
+	is told about sits unclaimed until the streak it was counting has broken.
+	Then a tier the Scrip already covers, which is waiting on one tap. Then what
+	the service record has earned since it was last opened, a title above a mark
+	because a title is the rarer of the two. The menu redraws off `changed`,
+	which every sync and clearNewMarks fire, so a marker appears the moment its
+	reason does and goes the moment it is dealt with.
+
+	summaryLine writes it out on the CAREER line; a screen with no room for the
+	line (the menu on a phone) can show the same answer as a mark of its own.
+]]
+function ProgressionController:marker(): string?
+	if not state.ready then
+		return nil
+	end
+	if state.login.pending then
+		return "DAILY"
+	elseif self:canClaim() then
+		return "TIER"
+	elseif state.newTitle then
+		return "TITLE"
+	elseif state.newMark then
+		return "MARK"
+	end
+	return nil
+end
+
 --[[ The one-line readout the main menu puts under CAREER. Built here rather
      than there because the currency's name and symbol belong to
      ProgressionConfig, and MainMenuController is close enough to Luau's
      200-local limit that a require of its own is a real cost. Empty until the
      first sync: "LEVEL 0" for the second before a profile lands is a worse first
-     impression than the words it would replace. ]]
+     impression than the words it would replace. The marker on its end is
+     marker()'s, written out. ]]
 function ProgressionController:summaryLine(): string
 	if not state.ready then
 		return ""
 	end
 	local line = string.format("LEVEL %d   %s %d", state.level, ProgressionConfig.CurrencySymbol, state.scrip)
-	--[[ The only nudge CAREER gets outside its own panel, so it names the one
-	     thing most worth opening it for, and only one: four markers on a line
-	     that already scales down to fit is a line nobody reads.
-
-	     The streak first, because it is the one that expires: a daily reward
-	     nobody is told about sits unclaimed until the streak it was counting
-	     has broken. Then a tier the Scrip already covers, which is waiting on
-	     one tap. Then what the service record has earned since it was last
-	     opened, a title above a mark because a title is the rarer of the two.
-	     The menu redraws this line off `changed`, which every sync and
-	     clearNewMarks fire, so a marker appears the moment its reason does and
-	     goes the moment it is dealt with. ]]
-	if state.login.pending then
+	local marker = self:marker()
+	if marker == "DAILY" then
 		line ..= "   •  DAILY READY"
-	elseif self:canClaim() then
+	elseif marker == "TIER" then
 		line ..= "   •  TIER READY"
-	elseif state.newTitle then
+	elseif marker == "TITLE" then
 		line ..= "   •  NEW TITLE"
-	elseif state.newMark then
+	elseif marker == "MARK" then
 		line ..= "   •  NEW MARK"
 	end
 	return line

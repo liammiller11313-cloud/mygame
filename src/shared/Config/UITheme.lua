@@ -369,6 +369,29 @@ UITheme.Backdrop = table.freeze({
 	DriftAmount = 0.018,
 	DriftPeriodX = 37.0,
 	DriftPeriodY = 53.0,
+
+	--[[
+		THE COLD OPEN'S REGRADE. The photograph above is the user's and stays
+		exactly as it is; only the sheet around it changes (DimDark and
+		DimBright move in the frame round, keeping their 2.4 ratio).
+
+		TitleSafe is a black sheet down the left, TitleSafeWidth of the screen
+		wide, at TitleSafeEdge transparency on the edge and clear from
+		TitleSafeFalloff of its own width: FADING, LIGHT and PLAY keep about 90%
+		darkness while the bulb in the middle comes up. The top and bottom
+		vignettes become MatteLip-deep lips on the letterbox bars (UI/MenuCinema
+		draws them, from MatteLipStrength at the bar's edge to clear).
+
+		PhotoDrop moves the photograph down by that fraction of the screen. 0
+		until Studio shows the top bar covering the bulb; then 0.065, half the
+		bar. The overscan keeps the edge it opens under the bar.
+	]]
+	TitleSafeWidth = 0.62,
+	TitleSafeEdge = 0.1,
+	TitleSafeFalloff = 0.6,
+	MatteLip = 36,
+	MatteLipStrength = 0.45,
+	PhotoDrop = 0,
 })
 
 UITheme.SurvivorColors = table.freeze({
@@ -428,6 +451,36 @@ UITheme.TextSize = table.freeze({
 	Heading = 30,
 	Display = 54,
 	Title = 84,
+})
+
+--[[
+	FontFace: the cold open's type, and the repo's first. Read by the menu and
+	the map vote.
+
+	Built-in families only, so nothing here can fail to load. The three paths
+	are the ones Roblox's Font reference lists. A weight a family does not ship
+	falls back to the nearest one WITHOUT an error, so the weights are chosen
+	from what the families carry: Oswald has Medium and Bold, Roboto Condensed
+	has Light, Regular and Bold with italics (no Medium, which is why Credit
+	is Regular), Special Elite has Regular. Check them in Studio.
+
+	FADING and LIGHT stay on Font.Stencil: the brand, shared with WaveFx.
+]]
+UITheme.Face = table.freeze({
+	-- PLAY, mode and map names, countdowns, NEXT:.
+	Headline = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.Bold),
+	-- Nav labels, buttons, the one-sheet's mode.
+	Label = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.Medium),
+	-- The kicker, headings, tags, subtitles, STARRING, dossier lines.
+	Credit = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Regular),
+	-- Map blurbs.
+	Quote = Font.new(
+		"rbxasset://fonts/families/RobotoCondensed.json",
+		Enum.FontWeight.Regular,
+		Enum.FontStyle.Italic
+	),
+	-- Stamps, card numbers, file-tab keycaps.
+	Typed = Font.fromEnum(Enum.Font.SpecialElite),
 })
 
 -- ── Layout ──────────────────────────────────────────────────────────────────
@@ -1452,6 +1505,12 @@ UITheme.MenuFeel = table.freeze({
 	ReturnFlick = table.freeze({ 0.06, 0.05, 0.6 }),
 	ReturnLength = 0.6,
 	ReducedFade = 0.4,
+	--[[ The cold open's beats (UI/MenuIntro): the letterbox closes from
+	     BarsAt over BarsTime (outCubic) as the gate fades in, and the NOW
+	     SHOWING sheet's photograph strikes on at ArtAt, silently. ]]
+	BarsAt = 0.30,
+	BarsTime = 0.5,
+	ArtAt = 0.95,
 })
 
 --[[
@@ -1493,6 +1552,314 @@ UITheme.LastTen = table.freeze({
 	PushAt = 0.20,
 	PushScale = 1.08,
 	PushDrift = 0.03,
+})
+
+--[[
+	THE COLD OPEN: the main menu framed as the first shot of a film. Read by
+	UI/MenuCinema (the letterbox, its gate and the subtitles), UI/FilmGrain (the
+	scratches and the dust, on the menu and on the vote) and MainMenuController
+	(LIGHT's halation). Reference px, seconds, and transparency as everywhere:
+	the bigger number is the fainter one.
+
+	The bars fill margins the layout already leaves empty. The top one is
+	TopBarFrac of the height less TopBarLess (115 at 900, 60 at 480); the
+	bottom one runs from the nav row's band (navTop) to the foot, 120 tall at
+	every height.
+
+	The grain is "a balance": it has to be seen on a phone and never watched.
+	About one scratch is on screen at a time and a few specks a frame, at
+	0.15 to 0.30 opacity, and all of it draws UNDER the words (MenuCinema puts
+	it below the content layer), so it can never cross a line of text or a
+	button. Under Reduce Motion it is not drawn at all.
+]]
+UITheme.Cinema = table.freeze({
+	TopBarFrac = 0.13,
+	TopBarLess = 2,
+	GateInset = 28,
+	GateLength = 18,
+	GateThickness = 2,
+	GateTransparency = 0.55,
+	GrainFps = 12,
+	Scratches = 3,
+	--[[ As many slots as a desktop: with two, a phone went a third of the time
+	     with no scratch on screen at all, which is not the balance asked for.
+	     The specks stay halved; seven frames is plenty on a small screen. ]]
+	ScratchesTouch = 3,
+	ScratchWidth = 2,
+	-- Per idle scratch, per grain tick.
+	ScratchChance = 0.06,
+	ScratchLifeMin = 0.3,
+	ScratchLifeMax = 1.5,
+	-- Fractions of the grain's height.
+	ScratchLengthMin = 0.5,
+	ScratchLengthMax = 1.0,
+	ScratchJitter = 2,
+	ScratchTransparencyMin = 0.79,
+	ScratchTransparencyMax = 0.85,
+	Specks = 14,
+	SpecksTouch = 7,
+	SpeckMin = 2,
+	SpeckMax = 4,
+	SpeckChance = 0.35,
+	-- A speck that is dust (Background) rather than a hole (TextPrimary).
+	SpeckDarkChance = 0.3,
+	SpeckTransparencyMin = 0.7,
+	SpeckTransparencyMax = 0.78,
+	SubtitleSize = 17,
+	SubtitleRate = 45,
+	SubtitleHold = 8,
+	SubtitleFirst = 1.9,
+	SubtitleFade = 0.2,
+	SubtitleStroke = 0.35,
+	SubtitleStrokeThickness = 1.5,
+	-- The line's centre sits SubtitleLift above navTop; it needs SubtitleRoom under PLAY.
+	SubtitleLift = 36,
+	SubtitleRoom = 52,
+	SubtitleGap = 24,
+	HalationThickness = 2,
+	HalationTransparency = 0.55,
+})
+
+--[[
+	NOW SHOWING: the one-sheet beside PLAY (UI/MenuTonight), tonight's map as
+	a film poster with the countdown at its foot. Reference px.
+
+	Width is Width of the screen, clamped to WidthMin..WidthMax and never past
+	WidthCap of it, so the sheet's left edge stays at 0.60 W or more and a gap
+	always separates it from the mode cards, which end at 0.59 W (0.30 W and
+	0.61 W on a phone). It runs from Gap under the top bar to BottomGap over
+	navTop, no taller than HeightCap times its width, centred when capped.
+
+	Rows stack from the top (header, still, name, pips) and the countdown block
+	from the foot; the optional rows (STARRING, the dossier lines, the blurb)
+	go in, in that priority, only while they fit between them. ShortBelow is
+	the sheet height under which the countdown drops to NumberRowShort and the
+	message takes the caption's place. scripts/campaign_lobby.py checks that
+	the fixed rows fit at every height and aspect.
+]]
+UITheme.Tonight = table.freeze({
+	Width = 0.28,
+	WidthMin = 300,
+	WidthMax = 440,
+	WidthCap = 0.31,
+	WidthCompact = 0.3,
+	Gap = 24,
+	GapCompact = 8,
+	BottomGap = 6,
+	HeightCap = 1.6,
+	Pad = 16,
+	PadCompact = 8,
+	HeaderRow = 24,
+	HeaderRowCompact = 18,
+	RowGap = 8,
+	RowGapCompact = 4,
+	StillAspect = 2.2,
+	StillMaxCompact = 104,
+	-- On a desktop, of the sheet's height: a short, wide window crops the still instead.
+	StillMaxFrac = 0.34,
+	NameRow = 58,
+	NameRowCompact = 34,
+	PipSize = 10,
+	PipGap = 4,
+	PipRow = 14,
+	NumberRow = 90,
+	NumberRowShort = 60,
+	NumberRowCompact = 58,
+	CaptionRow = 18,
+	CaptionRowCompact = 16,
+	MessageRows = 3,
+	MessageLine = 17,
+	ShortBelow = 520,
+	StarringRow = 18,
+	StarringMax = 4,
+	DossierRow = 18,
+	BlurbLine = 20,
+	BlurbRows = 2,
+	Fill = 0.06,
+	PushScale = 1.06,
+	PushPeriod = 24,
+	PushSteps = 200,
+	DecidedPoll = 0.5,
+})
+
+--[[
+	The three mode one-sheets on the mode page (UI/ModeCards). Reference px.
+	Each motif is drawn in a MotifWidth x MotifHeight design box and scaled to
+	the room the card leaves it, never past MotifScaleMax. Every motif part is
+	under 200 px at any scale, so its strikes use Feel.StrikeFast.
+]]
+UITheme.ModeCard = table.freeze({
+	Fill = 0.25,
+	Pad = 14,
+	PadCompact = 10,
+	NumberSize = 14,
+	NumberRow = 18,
+	TitleRow = 58,
+	TitleRowCompact = 34,
+	TitleMin = 22,
+	PitchRow = 40,
+	-- The pitch line shows on cards at least this tall, never on a phone.
+	PitchAt = 300,
+	MetaRow = 16,
+	MotifWidth = 160,
+	MotifHeight = 110,
+	MotifScaleMax = 1.6,
+	TubeWidth = 8,
+	TubeHeight = 30,
+	TubeGap = 6,
+	TubesPerRow = 5,
+	TubeCascade = 0.03,
+	SquareSize = 12,
+	SquareGap = 6,
+	BandWidth = 6,
+	PostWidth = 6,
+	PostHeight = 40,
+	PostGap = 20,
+	MastHeight = 60,
+	LampSize = 10,
+	WireThickness = 2,
+	SlideFrom = 32,
+	SlideTime = 0.16,
+	Stagger = 0.04,
+	FocusTime = 0.14,
+	CurrentBar = 3,
+})
+
+--[[
+	THE MAP VOTE, AS CASE FILES (UI/MapVoteController, UI/VoteCaseFile and the
+	pure UI/VoteBoardLayout). The fit block is mirrored line for line by
+	scripts/vote_board.py, which reads this table, so every fit number stays a
+	plain literal here.
+
+	The fit: inside the vote's usable rect (its own AbsoluteSize over the scale
+	factor), with nothing above max(TopMin, the top-bar inset + TopClear), it
+	tries the TOP shell (a header band and a footer) and the SIDE shell (a
+	column on the left), grids of 1, 2 and 3 rows, and keeps the arrangement
+	with the largest photo. GrowRoom of each card's size is left round the
+	block for VoteWinner's 1.06 spring and its overshoot. A card's photo sits
+	inside a border of BorderFrac of its width, over a strip of StripFrac of
+	its height, at an aspect between AspectMin and AspectMax: Crop then trims
+	only the sides of the 2.2:1 map art.
+
+	PhotoRest is the photograph's resting tint, about 80%: a tint like
+	Backdrop.Tint, not a palette colour. VoteWinner's dim and light ramps are
+	measured from it.
+
+	The ambient behind the cards is the focused map's MapConfig backdrop, its
+	own wide picture, at AmbientTransparency; a map without one lends its card
+	picture, stretched and so fainter, at AmbientCardTransparency. A winner
+	with a backdrop comes up to AmbientWinner.
+]]
+UITheme.VoteBoard = table.freeze({
+	CompactHeight = 620,
+	TopMin = 66,
+	TopClear = 6,
+	Margin = 40,
+	MarginCompact = 24,
+	Gap = 24,
+	GapCompact = 14,
+	HeaderTop = 104,
+	HeaderTopCompact = 64,
+	FooterTop = 64,
+	FooterTopCompact = 56,
+	Column = 300,
+	ColumnCompact = 200,
+	ColumnPad = 16,
+	ColumnPadCompact = 12,
+	GrowRoom = 0.07,
+	BorderFrac = 0.035,
+	BorderMin = 6,
+	BorderMax = 14,
+	StripFrac = 0.24,
+	StripMin = 52,
+	StripMinCompact = 40,
+	StripMax = 96,
+	AspectMin = 1.5,
+	AspectMinCompact = 1.4,
+	AspectMax = 2.2,
+	CardMinShort = 56,
+	KickerRow = 16,
+	TitleRow = 58,
+	TitleRowCompact = 34,
+	FuseRow = 26,
+	FuseRowCompact = 32,
+	SecondsWidth = 56,
+	SecondsWidthCompact = 48,
+	DecidedWidth = 112,
+	DecidedHeight = 24,
+	DecidedWidthCompact = 96,
+	DecidedHeightCompact = 22,
+	TurnoutRow = 18,
+	TurnoutRowCompact = 16,
+	HintRow = 16,
+	RowGap = 8,
+	SlipMin = 80,
+	ButtonHeight = 44,
+	ButtonHeightTouch = 56,
+	MenuButtonWidth = 150,
+	HideButtonWidth = 104,
+	-- ── the look ──
+	Fill = 0.06,
+	PhotoRest = Color3.fromRGB(212, 204, 191),
+	FocusLift = 0.35,
+	TapeWidth = 40,
+	TapeHeight = 12,
+	TapeTilt = 8,
+	TapeTransparency = 0.7,
+	TabWidth = 30,
+	TabFrac = 0.06,
+	TabHeightMin = 16,
+	TabHeightMax = 24,
+	NameMin = 17,
+	NameMax = 56,
+	NameMaxCompact = 30,
+	ObjectiveAt = 60,
+	ObjectiveSize = 14,
+	TallyMarks = 8,
+	TallyWidth = 3,
+	TallyGap = 5,
+	ShareBar = 6,
+	StampTilt = -7,
+	StampSize = 30,
+	StampWidth = 250,
+	StampHeight = 44,
+	NextStampTilt = -6,
+	NextStampSize = 40,
+	DecidedTilt = -5,
+	FuseTrack = 4,
+	FuseTrackTransparency = 0.6,
+	SparkSize = 10,
+	UrgentAt = 5,
+	AmbientTransparency = 0.55,
+	AmbientCardTransparency = 0.7,
+	AmbientWinner = 0.35,
+	AmbientOverscan = 1.12,
+	AmbientDrift = 0.015,
+	AmbientPeriodX = 31,
+	AmbientPeriodY = 47,
+	VignetteExtent = 0.25,
+	VignetteStrength = 0.2,
+	HeaderScrim = 0.15,
+	ColumnScrim = 0.2,
+	-- ── the motion ──
+	OpenFade = 0.14,
+	DealFrom = 24,
+	DealTime = 0.18,
+	DealStagger = 0.06,
+	FuseAt = 0.45,
+	FocusTime = 0.14,
+	AmbientRest = 0.15,
+	AmbientFade = 0.35,
+	StampPunch = 1.4,
+	StampTime = 0.14,
+	NextStampPunch = 1.5,
+	TallyPunch = 1.15,
+	SparkHz = 14,
+	SparkFlicker = 0.4,
+	SettledBy = 1,
+	ShortenTime = 0.2,
+	CloseAfterReady = 0.35,
+	CloseFade = 0.22,
 })
 
 --[[

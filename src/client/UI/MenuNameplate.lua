@@ -32,12 +32,18 @@
 	ran over it.
 
 	The name row shares its lines (y 44..70) with LobbyClock's chip, which sits
-	top centre and draws ABOVE the menu while the countdown runs — which in the
-	lobby is nearly always. On a wide screen the two are far apart; on a 4:3
-	one the chip reaches into the plate's left stack. So the name row starts
-	where the clock ends and the name truncates there, and where that would
-	leave the name no real room the plate takes its one-row form instead. The
-	bar and the career line sit below the clock and keep their full width.
+	top centre and draws ABOVE the menu whenever it is shown. On a wide screen
+	the two are far apart; on a 4:3 one the chip reaches into the plate's left
+	stack. So the name row starts where the clock ends and the name truncates
+	there, and where that would leave the name no real room the plate takes its
+	one-row form instead. The bar and the career line sit below the clock and
+	keep their full width. Where the clock ends is LobbyClock.getRect's answer,
+	asked at layout time, so the chip's size lives in one file.
+
+	The menu may also say how tall its letterbox's top bar is (layout's second
+	argument). The one-row plate is then centred in that bar rather than
+	hanging at Top; the full plate stays at Top either way, and without the
+	argument nothing moves.
 
 	── IT IS ATTACHED, LIKE THE BACKDROP ───────────────────────────────────────
 	MainMenuController builds the menu and hands this the layer to draw in
@@ -76,6 +82,7 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local GoalBook = require(script.Parent.GoalBook)
+local LobbyClock = require(script.Parent.LobbyClock)
 local MENU = require(script.Parent.MainMenuLayout)
 local ServiceTag = require(script.Parent.ServiceTag)
 local Widgets = require(script.Parent.Widgets)
@@ -96,10 +103,11 @@ local ROW_HEIGHT = PLATE.CompactHeight
 -- The XP bar's empty part: a dim rule, the way every division on the menu is drawn.
 local TRACK_FILL = 0.6
 
---[[ LobbyClock's chip is 190 wide, centred, from y 14 to 60 (its CHIP_WIDTH,
-     TOP_MARGIN and CHIP_HEIGHT), and draws above the menu. The name row stops
-     its half-width and a gap short of the screen's middle. ]]
-local CLOCK_CLEAR = 95 + 8
+--[[ LobbyClock's chip sits centred at the top and draws above the menu; its
+     place and size are LobbyClock.getRect's (190 wide, from y 14 to 60, off a
+     console). The name row stops its half-width and this gap short of the
+     screen's middle. ]]
+local CLOCK_GAP = 8
 --[[ The least the name row may keep once the clock has taken its share: a
      chip, its gap and about six letters of name. Under it, the compact plate. ]]
 local NAME_ROW_MIN = 100
@@ -142,6 +150,8 @@ local state = {
 	nameRoom = -1,
 	chipX = -1,
 	chipY = -1,
+	-- The plate's top edge; attach puts it at Top.
+	top = PLATE.Top,
 }
 
 local measured: { [string]: number } = {}
@@ -359,6 +369,7 @@ function MenuNameplate:attach(layer: Instance)
 	plate.Active = false
 	plate.AnchorPoint = Vector2.new(1, 0)
 	plate.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 0, PLATE.Top)
+	state.top = PLATE.Top
 	plate.Size = UDim2.fromOffset(PLATE.Width, PLATE.Height)
 	trove:add(plate)
 	root = plate
@@ -440,8 +451,12 @@ end
 
 --[[ The plate for a screen `referenceHeight` reference px tall: the full
      plate, or below UITheme.Nameplate.CompactBelow — or where LobbyClock
-     would leave the name row under NAME_ROW_MIN — the one-row plate. ]]
-function MenuNameplate:layout(referenceHeight: number)
+     would leave the name row under NAME_ROW_MIN — the one-row plate.
+
+     `barHeight`, when the menu passes it, is how tall its letterbox's top bar
+     is: the one-row plate is centred in it. Without it the plate hangs at
+     Top, as it always has. ]]
+function MenuNameplate:layout(referenceHeight: number, barHeight: number?)
 	local plate = root
 	if not plate or typeof(referenceHeight) ~= "number" then
 		return
@@ -450,13 +465,23 @@ function MenuNameplate:layout(referenceHeight: number)
 	local reach = 0
 	local width = referenceWidth()
 	if width then
+		local clock = LobbyClock.getRect()
 		local plateLeft = (1 - MENU.COLUMN_X) * width - PLATE.Width
-		reach = math.max(width * 0.5 + CLOCK_CLEAR - plateLeft, 0)
+		reach = math.max(width * 0.5 + clock.width * 0.5 + CLOCK_GAP - plateLeft, 0)
 	end
 	local compact = referenceHeight < PLATE.CompactBelow or PLATE.CareerWidth - reach < NAME_ROW_MIN
 
+	local top = PLATE.Top
+	if compact and typeof(barHeight) == "number" then
+		top = math.max((barHeight - PLATE.CompactHeight) / 2, 0)
+	end
+
 	state.compact = compact
 	state.reach = if compact then 0 else reach
+	if top ~= state.top then
+		state.top = top
+		plate.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 0, top)
+	end
 	plate.Size = UDim2.fromOffset(PLATE.Width, if compact then PLATE.CompactHeight else PLATE.Height)
 	career.Visible = not compact
 	rule.Visible = not compact

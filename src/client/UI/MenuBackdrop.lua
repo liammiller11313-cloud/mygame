@@ -17,7 +17,8 @@
 	              readable over it, and the thing the flicker actually drives
 	    vignette  four edge gradients; the corners double up, which is what a
 	              vignette wants anyway
-	    drift     the image is oversized and never stops moving
+	    drift     the image is oversized and never stops moving, except
+	              under Reduce Motion (setSteady, below)
 
 	That split is the point. A grade written into the upload is a grade nobody
 	can change without re-exporting; a grade written here is four numbers in a
@@ -76,7 +77,11 @@
 	setSteady(true) is Reduce Motion: no stutter, no brown-out, and no flicker
 	of the scripted kind either — no flicks, no dips, no blink. The level still
 	MOVES, because a light coming on is information; it simply moves smoothly.
-	The slow breath stays, which is a light rather than a flicker.
+	The slow breath stays, which is a light rather than a flicker. The drift
+	stops: the photograph is put back at rest, centred (PhotoDrop below the
+	middle), and stays there until Reduce Motion is switched off, because a
+	picture that never stops panning is exactly the motion the setting is
+	for.
 
 	getLevel is what the menu's own chrome breathes off — LIGHT, its rule, PLAY's
 	bar and brackets, the nav underlines (see UI/MenuIntro and UI/MenuFeel) — so
@@ -146,6 +151,11 @@ local DOWN_FLOOR = 0.15
 
 local NO_FLICKS = table.freeze({})
 
+--[[ How long the drift takes to come back after Reduce Motion is switched off,
+     and on the backdrop's first frame: from the picture at rest to its full
+     wander, so it eases in rather than jumping by up to DriftAmount at once. ]]
+local DRIFT_EASE = 1
+
 local MenuBackdrop = {}
 
 local trove = Trove.new()
@@ -171,6 +181,8 @@ local state = {
 
 	-- Reduce Motion: see setSteady.
 	steady = false,
+	-- When the drift last resumed, on `clock`: see DRIFT_EASE.
+	driftFrom = 0,
 }
 
 --[[ What the menu has asked of the bulb, on top of what it does by itself. One
@@ -232,6 +244,14 @@ local function vignette(parent: Instance, name: string, rotation: number, size: 
 	gradient.Parent = frame
 end
 
+--[[ Where the photograph sits when it is not drifting: centred across, and
+     PhotoDrop of the screen below the middle (0 unless the letterbox's top bar
+     turns out to cover the bulb; see UITheme.Backdrop). The drift wanders
+     round this point, and Reduce Motion leaves the picture on it. ]]
+local function restPosition(): UDim2
+	return UDim2.fromScale(0.5, 0.5 + BACKDROP.PhotoDrop)
+end
+
 --[[ Builds under `parent`. Called once, from the menu's own build(), BEFORE the
      menu's content layer exists — with ZIndexBehavior.Sibling, equal-ZIndex
      siblings draw in creation order, so being built first is the whole of what
@@ -257,7 +277,8 @@ function MenuBackdrop:attach(parent: Instance)
 	     cheap on an ultrawide. ]]
 	image.ScaleType = Enum.ScaleType.Crop
 	image.AnchorPoint = Vector2.new(0.5, 0.5)
-	image.Position = UDim2.fromScale(0.5, 0.5)
+	-- At rest: see restPosition.
+	image.Position = restPosition()
 	image.Size = UDim2.fromScale(BACKDROP.Overscan, BACKDROP.Overscan)
 	image.Parent = root
 
@@ -497,11 +518,15 @@ local function step(dt: number)
 
 	--[[ The drift, which is not part of the flicker and deliberately does not
 	     react to it: a bulb that lurched every time it stuttered would read as a
-	     camera being knocked rather than a light going. ]]
-	image.Position = UDim2.fromScale(
-		0.5 + math.sin(now / BACKDROP.DriftPeriodX) * BACKDROP.DriftAmount,
-		0.5 + math.cos(now / BACKDROP.DriftPeriodY) * BACKDROP.DriftAmount
-	)
+	     camera being knocked rather than a light going. None under Reduce
+	     Motion, where setSteady has put the picture at rest. ]]
+	if not state.steady then
+		local amount = BACKDROP.DriftAmount * math.clamp((now - state.driftFrom) / DRIFT_EASE, 0, 1)
+		image.Position = UDim2.fromScale(
+			0.5 + math.sin(now / BACKDROP.DriftPeriodX) * amount,
+			0.5 + BACKDROP.PhotoDrop + math.cos(now / BACKDROP.DriftPeriodY) * amount
+		)
+	end
 
 	draw(level)
 end
@@ -603,9 +628,11 @@ function MenuBackdrop:blink(level: number, seconds: number)
 end
 
 --[[ Reduce Motion, pushed in by the menu (UI/MenuIntro reads UiMotion.isReduced
-     every frame and forwards a change). On: no stutter, no brown-out, and no
-     scripted flicker. Off again: both timers re-armed from now, so the first
-     stutter is a proper gap away rather than overdue. ]]
+     every frame and forwards a change). On: no stutter, no brown-out, no
+     scripted flicker, and no drift — the picture is put at rest once, here,
+     and step leaves it there. Off again: both timers re-armed from now, so the
+     first stutter is a proper gap away rather than overdue, and the drift
+     eases back in from rest over DRIFT_EASE. ]]
 function MenuBackdrop:setSteady(on: boolean)
 	local steady = on == true
 	if state.steady == steady then
@@ -614,8 +641,13 @@ function MenuBackdrop:setSteady(on: boolean)
 	state.steady = steady
 	state.brownoutAt = 0
 	state.stutterUntil = 0
-	if not steady then
+	if steady then
+		if image then
+			image.Position = restPosition()
+		end
+	else
 		rearm(state.clock)
+		state.driftFrom = state.clock
 	end
 	refresh()
 end
