@@ -86,6 +86,15 @@ export type MapDefinition = {
 	]]
 	image: string?,
 	--[[
+		The full-screen picture behind the map vote's cards while this map is the
+		one in focus, and behind its winner reveal. Optional: a map without one
+		shows its card picture there instead, stretched and dimmed, so it is
+		only worth adding for a wide 16:9 view (about 1920 x 1080, the landmark
+		in the upper third, no text), which the cards then frame. The same
+		ownership rule as `image` applies.
+	]]
+	backdrop: string?,
+	--[[
 		A scale on whatever volume the map's own background Sound was authored at,
 		or nil to leave it alone.
 
@@ -196,6 +205,7 @@ MapConfig.Maps = {
 		     stop. ]]
 		blurb = "It's an endless maze, there is no exit... or is there?",
 		image = "rbxassetid://81534538414243",
+		backdrop = "rbxassetid://94199484442800",
 		--[[ The one map with a voice of its own. Its Sound — Backrooms_Ambience,
 		     sitting in the model — is the whole soundtrack here, and the wave
 		     cues stand down for it. Bosses still get their themes. See the field
