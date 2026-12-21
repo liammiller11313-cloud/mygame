@@ -1465,7 +1465,16 @@ WeaponConfig.Definitions = {
 		muzzleFlashSize = 1.45,
 		shellEject = true,
 
-		gibPower = 0.45,
+		--[[ 0.55, the Tactical's, and it was 0.45. DamageService counts a blast
+		     whole now, so all eight pellets in a chest at contact range reach the
+		     gore roll, and at 0.45 that still scored 1.11 against the 1.15 a gib
+		     needs: nineteen point-blank chest kills in twenty fell over in one
+		     piece, which is the "close shotgun kills make no gibs" report. 0.5 is
+		     the least that bursts a full chest blast at all, and only with the
+		     overkill term maxed out; 0.55 bursts it with a little to spare. Gore
+		     only: GoreService is the one reader of gibPower, so the damage and
+		     the kill are untouched. ]]
+		gibPower = 0.55,
 		dismemberPower = 0.62,
 		knockback = 34,
 	},
@@ -1525,7 +1534,11 @@ WeaponConfig.Definitions = {
 		muzzleFlashSize = 1.4,
 		shellEject = true,
 
-		gibPower = 0.4,
+		--[[ 0.55, the Tactical's, and it was 0.40, for the reason given on the
+		     M1014: a full chest blast at contact range scored 1.08 against the
+		     1.15 a gib needs, so nearly nine point-blank chest kills in ten fell
+		     over in one piece even with the whole blast counted. Gore only. ]]
+		gibPower = 0.55,
 		dismemberPower = 0.55,
 		knockback = 30,
 	},

@@ -164,8 +164,13 @@ InfectedConfig.Definitions = {
 			That is 24 of the 35 weapons in the roster, including the UMP-45 the
 			game hands every player at spawn — everything from an assault rifle
 			upward, both big pistols, and all five melee weapons. Only the SMGs,
-			the small pistols and the shotguns (whose pellets are counted one at a
-			time) fell short.
+			the small pistols and the shotguns (whose pellets were then counted
+			one at a time) fell short. A blast is counted whole now (see
+			DamageService), so a shotgun blast with a pellet or two in the head
+			can pass 200 as well: inside ContactRange, where it bursts on its
+			score anyway, and past it, where this gate is what bursts the odd
+			head kill the score alone would have left whole (a few in a hundred
+			for the Tactical at 25 studs).
 
 			gibThreshold is a SUFFICIENT condition rather than an extra gate, and
 			gib() deletes the body outright. So the ordinary kill in this game — a

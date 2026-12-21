@@ -30,15 +30,31 @@
 	check that only ever runs on the author's machine would never see it — this
 	one runs for every player, which is the only place the truth is.
 
-	── TWO CHECKS, DELIBERATELY ────────────────────────────────────────────────
+	── THREE CHECKS, DELIBERATELY ──────────────────────────────────────────────
 	The SHAPE of the id is checked immediately and needs no network: an empty
 	string, a bare number, the legacy `http://www.roblox.com/asset/?id=` form,
 	stray whitespace, `rbxasset://` instead of `rbxassetid://`. These are typos
 	and they are worth catching before a round trip.
 
-	The FETCH is checked in the background. PreloadAsync's callback form is the
-	only thing that distinguishes an id that failed from one that has merely not
-	arrived yet, and on a cold join everything has merely not arrived yet.
+	Then, in the background, the picture is DRAWN: put on an ImageLabel in a
+	screen of this client's own, preloaded through that label, and given a few
+	seconds for the label to report IsLoaded. A picture that draws is never
+	reported, whatever anything else said about it. That is the whole contract,
+	because a warning about a picture that is plainly on screen teaches everyone
+	who reads it to skip the line that one day will not be.
+
+	Only a picture that did NOT draw is looked at further, and only to say why:
+	GetProductInfo for what the id actually is (a Decal, some other kind of
+	asset), and otherwise the fetch status PreloadAsync gave the label.
+
+	── WHY THROUGH A LABEL, AND NOT THE ID ─────────────────────────────────────
+	It used to hand PreloadAsync the bare id string. On alpha60 that reported
+	every picture in the game as "could not be fetched (Failure)", all four map
+	cards, the splash mark and the menu photograph, while every one of them was
+	on screen. Preloading ImageLabels carrying the same ids reported Success, and
+	the labels IsLoaded. A string tells the engine nothing about what kind of
+	content the id is meant to be; a label is exactly how the game uses it, so a
+	label is the only fetch whose answer is about the picture the player sees.
 
 	── IT NEVER CHANGES WHAT IS ON SCREEN ──────────────────────────────────────
 	This warns and does nothing else. A caller that wants a fallback should
@@ -46,10 +62,16 @@
 	wrong picture with a different silent wrong picture, and the degraded state
 	of a missing image is usually already correct — a black menu, an empty card.
 	What was missing was never the pixels. It was knowing.
+
+	(The test labels are the one thing it adds: two pixels each, at a tenth of
+	their opacity, in the corner of a screen at the very back, for a few seconds
+	per id, gone with the check. Nobody can see them, and a picture has to be
+	drawn to be tested.)
 ]]
 
 local ContentProvider = game:GetService("ContentProvider")
 local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local EngineCompat = require(ReplicatedStorage:WaitForChild("Shared").Util.EngineCompat)
@@ -65,6 +87,13 @@ local seen: { [string]: boolean } = {}
      reads the log grepping for a number. Several callers can name the same id
      (nothing stops two maps sharing a card), so this is a list. ]]
 local names: { [string]: { string } } = {}
+
+--[[ How long a test label is given to draw once its fetch has come back,
+     before the picture is called broken. A fetched picture draws within a frame
+     or two; this is slack for a busy cold join, and it only ever delays the
+     warning about a picture that is already not showing. ]]
+local DRAW_GRACE = 12
+local DRAW_POLL = 0.25
 
 local function describe(id: string): string
 	local list = names[id]
@@ -137,31 +166,25 @@ local function shapeProblem(id: string): string?
 end
 
 --[[
-	What Roblox thinks this asset actually IS.
+	What Roblox thinks this asset actually IS: its AssetTypeId, 1 for an Image
+	and 13 for a Decal, or nil when the lookup could not be made.
 
-	This is the check that the rest of this module could not make, and the
-	admission is worth writing down: the two checks above CANNOT catch a decal
-	id, which is the failure this whole file was written for. A decal's id is
-	numeric, so the shape gate passes it. The decal asset genuinely exists and
-	genuinely downloads, so the fetch gate reports Success. Both say fine, and
-	the ImageLabel still draws nothing, because neither of them ever asked what
-	kind of thing the id names.
+	This is how the warning can say a picture is a DECAL rather than only that it
+	did not draw. A decal's id is numeric, so the shape gate passes it, and the
+	decal asset genuinely exists and genuinely downloads, so the fetch can report
+	Success while the label draws nothing. What tells it apart is the kind of
+	thing the id names, and GetProductInfo is what says.
 
-	GetProductInfo does. AssetTypeId is 1 for an Image and 13 for a Decal, and
-	they are the only two answers this ever expects to see.
-
-	It is separate from the fetch for a reason: it is an HTTP call, it yields,
-	and it is rate limited, so it is worth spending on a handful of ids named in
-	a config once per client and would be wrong to spend per instance. It is also
-	allowed to fail without meaning anything — a request that times out tells you
-	nothing about the asset, so a failure here is silent rather than reported.
-	The FETCH is what proves the picture arrives; this only explains a picture
-	that arrived and did not draw.
+	Asked only about a picture that did not draw, and that is deliberate: it is
+	an HTTP call, it yields, and it is rate limited, so it is spent explaining a
+	failure rather than confirming a success. It is also allowed to fail without
+	meaning anything. A request that times out tells you nothing about the
+	asset, so a failure here just leaves the fetch status to speak.
 ]]
-local function verifyType(id: string, digits: string)
+local function assetTypeOf(digits: string): number?
 	local assetId = tonumber(digits)
 	if not assetId then
-		return
+		return nil
 	end
 	local ok, info = pcall(function()
 		-- By its 2026 name where the engine has it; see EngineCompat.
@@ -169,34 +192,128 @@ local function verifyType(id: string, digits: string)
 		return getInfo(MarketplaceService, assetId, Enum.InfoType.Asset)
 	end)
 	if not ok or typeof(info) ~= "table" then
-		return -- the network, not the asset. See above.
+		return nil -- the network, not the asset. See above.
 	end
+	return tonumber(info.AssetTypeId)
+end
 
-	local assetType = tonumber(info.AssetTypeId)
-	if assetType == ASSET_TYPE_IMAGE then
-		return
+--[[ The screen the test labels sit in: this client's own, at the very back,
+     made when a test starts and taken away when the last one finishes. Not
+     reset on respawn, so a death mid-check does not take a test with it. ]]
+local holder: ScreenGui? = nil
+local playerGui: Instance? = nil
+local running = 0
+
+--[[ The control: a picture every client ships inside Roblox itself, drawn in
+     the same screen as the tests. It needs no network and cannot be a decal,
+     so if IT never reports IsLoaded either, labels are not being loaded on
+     this client right now (a window that is not drawing, an engine that does
+     not update the flag) and a test label that stayed unloaded proves nothing.
+     A missing control only ever makes this quieter, never louder. ]]
+local CONTROL_IMAGE = "rbxasset://textures/face.png"
+local control: ImageLabel? = nil
+
+local function faintLabel(name: string, image: string, parent: Instance?): ImageLabel
+	local label = Instance.new("ImageLabel")
+	label.Name = name
+	label.BackgroundTransparency = 1
+	label.BorderSizePixel = 0
+	label.Size = UDim2.fromOffset(2, 2)
+	--[[ Faint rather than invisible. A label that is fully transparent may be
+	     skipped by the renderer, and an undrawn label never loads anything. ]]
+	label.ImageTransparency = 0.9
+	label.Image = image
+	label.Parent = parent
+	return label
+end
+
+local function testScreen(): ScreenGui?
+	if holder and holder.Parent then
+		return holder
 	end
-	if assetType == ASSET_TYPE_DECAL then
-		warn(
-			string.format(
-				"[ImageCheck] %s is a DECAL, not an image, so it will not draw. %s",
-				describe(id),
-				DECAL_FIX
-			)
-		)
-		return
+	local player = Players.LocalPlayer
+	if not player then
+		return nil
 	end
-	warn(
-		string.format(
-			"[ImageCheck] %s is asset type %s, which an ImageLabel cannot draw. It wants an Image "
-				.. "(type %d); a Decal (type %d) is the usual mistake. %s",
-			describe(id),
-			tostring(assetType),
-			ASSET_TYPE_IMAGE,
-			ASSET_TYPE_DECAL,
-			DECAL_FIX
-		)
-	)
+	local gui = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 10)
+	if not gui then
+		return nil
+	end
+	-- Another test may have made the screen while this one waited.
+	if holder and holder.Parent then
+		return holder
+	end
+	playerGui = gui
+	local screen = Instance.new("ScreenGui")
+	screen.Name = "FL_ImageCheck"
+	screen.ResetOnSpawn = false
+	screen.IgnoreGuiInset = true
+	screen.DisplayOrder = -1000
+	screen.Parent = gui
+	holder = screen
+	control = faintLabel("Control", CONTROL_IMAGE, screen)
+	return screen
+end
+
+--[[ Whether the label says its picture has loaded, or nil when this engine
+     will not say (then nothing here leans on it). ]]
+local function loadedOf(label: ImageLabel): boolean?
+	local ok, loaded = pcall(function()
+		return label.IsLoaded
+	end)
+	if not ok then
+		return nil
+	end
+	return loaded == true
+end
+
+--[[ Whether a test label is somewhere it would be drawn: in an enabled screen
+     inside PlayerGui. Only then does an IsLoaded that stays false mean the
+     picture failed. The escape film lifts every screen out of PlayerGui while
+     it plays, and a label nobody is drawing has nothing to load for. ]]
+local function onScreen(screen: ScreenGui?): boolean
+	return screen ~= nil and screen.Enabled and playerGui ~= nil and screen.Parent == playerGui
+end
+
+--[[
+	Draws `id` and reports what happened:
+	  drew      the label reported IsLoaded: the picture shows, end of story
+	  status    the AssetFetchStatus PreloadAsync gave the label, or nil
+	  watched   the label sat on a drawn screen the whole time, IsLoaded could
+	            be read and the control loaded, so a picture that did not draw
+	            really failed
+	  problem   why PreloadAsync could not run at all, or nil
+]]
+local function drawTest(id: string): (boolean, any, boolean, string?)
+	local screen = testScreen()
+	local label = faintLabel("Test", id, screen)
+	running += 1
+
+	local status: any = nil
+	local ok, err = pcall(function()
+		ContentProvider:PreloadAsync({ label }, function(_content: string, fetchStatus: any)
+			status = fetchStatus
+		end)
+	end)
+
+	local loaded = loadedOf(label)
+	local watched = loaded ~= nil and onScreen(screen)
+	local deadline = os.clock() + DRAW_GRACE
+	while loaded == false and os.clock() < deadline do
+		task.wait(DRAW_POLL)
+		loaded = loadedOf(label)
+		watched = watched and loaded ~= nil and onScreen(screen)
+	end
+	watched = watched and control ~= nil and loadedOf(control) == true
+
+	label:Destroy()
+	running -= 1
+	if running == 0 and holder then
+		holder:Destroy()
+		holder = nil
+		control = nil
+	end
+	return loaded == true, status, watched, if ok then nil else tostring(err)
 end
 
 --[[
@@ -239,9 +356,9 @@ function ImageCheck.verify(id: unknown, what: string)
 	end
 	seen[id] = true
 
-	--[[ Shape first, and it stops here if the shape is wrong: PreloadAsync
-	     THROWS on a malformed content string rather than reporting it, so a
-	     typo sent to the fetch becomes an error in a pcall and a worse
+	--[[ Shape first, and it stops here if the shape is wrong: a typo sent to
+	     the fetch comes back as a bare Failure, or as an error in a pcall
+	     (PreloadAsync throws on some malformed content), and either is a worse
 	     message than the one already written above. ]]
 	local problem = shapeProblem(id)
 	if problem then
@@ -254,38 +371,81 @@ function ImageCheck.verify(id: unknown, what: string)
 	     screen should wait on a network round trip to do it. The type lookup
 	     yields as well, and rides the same thread for the same reason. ]]
 	task.spawn(function()
-		--[[ rbxthumb:// and rbxgameasset:// have no asset id to ask about — one
-		     is a live query and the other a name — so they get the fetch check
-		     and nothing else. See shapeProblem, which lets both through. ]]
-		local digits = string.match(id, "^rbxassetid://(%d+)$")
-		if digits then
-			verifyType(id, digits)
+		local drew, status, watched, preloadError = drawTest(id)
+		if drew then
+			return
 		end
 
-		local ok, err = pcall(function()
-			ContentProvider:PreloadAsync({ id }, function(_content: string, fetchStatus: any)
-				if fetchStatus == Enum.AssetFetchStatus.Success then
-					return
-				end
-				warn(
-					string.format(
-						"[ImageCheck] %s could not be fetched (%s). %s",
-						describe(id),
-						tostring(fetchStatus),
-						ADVICE
-					)
+		--[[ It did not draw. Now, and only now, find out why. rbxthumb:// and
+		     rbxgameasset:// have no asset id to ask about (one is a live query
+		     and the other a name), so they go straight to the fetch status; see
+		     shapeProblem, which lets both through. ]]
+		local digits = string.match(id, "^rbxassetid://(%d+)$")
+		local assetType = if digits then assetTypeOf(digits) else nil
+
+		if assetType == ASSET_TYPE_DECAL then
+			warn(
+				string.format(
+					"[ImageCheck] %s is a DECAL, not an image, so it will not draw. %s",
+					describe(id),
+					DECAL_FIX
 				)
-			end)
-		end)
-		if not ok then
-			--[[ Reachable despite the shape check above: PreloadAsync also
-			     throws where it cannot run at all. Reported as "could not
-			     check" rather than "failed", because those are different facts
-			     and only one of them is about the asset. Not retried — an
-			     environment that cannot fetch on the first call will not manage
-			     it on the fourth, and the map vote rebuilds its cards every
-			     round. ]]
-			warn(string.format("[ImageCheck] could not check %s: %s", describe(id), tostring(err)))
+			)
+			return
+		end
+		if assetType and assetType ~= ASSET_TYPE_IMAGE then
+			warn(
+				string.format(
+					"[ImageCheck] %s is asset type %s, which an ImageLabel cannot draw. It wants an Image "
+						.. "(type %d); a Decal (type %d) is the usual mistake. %s",
+					describe(id),
+					tostring(assetType),
+					ASSET_TYPE_IMAGE,
+					ASSET_TYPE_DECAL,
+					DECAL_FIX
+				)
+			)
+			return
+		end
+
+		if preloadError then
+			--[[ PreloadAsync throws where it cannot run at all. Reported as
+			     "could not check" rather than "failed", because those are
+			     different facts and only one of them is about the asset. Not
+			     retried: an environment that cannot fetch on the first call will
+			     not manage it on the fourth, and the map vote rebuilds its cards
+			     every round. ]]
+			warn(string.format("[ImageCheck] could not check %s: %s", describe(id), preloadError))
+			return
+		end
+
+		if status ~= nil and status ~= Enum.AssetFetchStatus.Success then
+			warn(
+				string.format(
+					"[ImageCheck] %s could not be fetched (%s). %s",
+					describe(id),
+					tostring(status),
+					ADVICE
+				)
+			)
+			return
+		end
+
+		--[[ Fetched, by the engine's account (or not reported at all), and still
+		     not drawn. This is the decal case when GetProductInfo could not be
+		     asked, and it is only said when the label was on a drawn screen the
+		     whole time: a label the escape film had lifted out, or an engine that
+		     will not report IsLoaded, proves nothing either way and says
+		     nothing. ]]
+		if watched then
+			warn(
+				string.format(
+					"[ImageCheck] %s did not draw: a label showing it never loaded it in %d seconds. %s",
+					describe(id),
+					DRAW_GRACE,
+					ADVICE
+				)
+			)
 		end
 	end)
 end

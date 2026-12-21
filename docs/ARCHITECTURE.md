@@ -179,6 +179,9 @@ Humanoid's health directly.
 ```lua
 DamageService:applyDamage(target: Model, baseDamage: number, ctx: DamageContext): DamageResult
 DamageService:applyExplosion(position: Vector3, radius: number, damage: number, ctx: DamageContext)
+DamageService:newShot(): Shot                       -- one tally per multi-pellet trigger pull
+DamageService:shotKilled(shot, model: Model): boolean
+DamageService:settleShot(shot)                      -- roll the gore for what the blast killed
 DamageService.damageDealt: Signal   -- (target, result, ctx)
 ```
 Responsibilities, in order:
@@ -190,7 +193,11 @@ Responsibilities, in order:
    stop, regardless of the arithmetic. This rule is the game.
 6. Route to `SurvivorService:damage` or `InfectedService:damage`.
 7. On a kill, compute the gore level via `GoreService:evaluate` and call
-   `GoreService:processKill`.
+   `GoreService:processKill`. A kill by a pellet carrying a shot tally
+   (`ctx.shot`) is held until the blast has landed: the blast's later pellets
+   that reach the dead body are worked out by steps 2-4 and counted, never
+   written, so the roll sees the whole blast's overkill. Everything else
+   (health, hitmarker, kill feed) happens on the killing pellet as before.
 8. Fire `HitConfirmed` to `ctx.attacker` and `DamageTaken` to a damaged survivor.
 
 ### `Combat/BallisticsService.lua` → `"BallisticsService"`
@@ -214,6 +221,10 @@ BallisticsService:resolveShot(shooter: Player, origin: Vector3, direction: Vecto
   through it costs a point of penetration, and the shot marks it and can
   break it, as it would any scenery.
 - Consumes ammo through `InventoryService`, never directly.
+- A multi-pellet shot carries one `DamageService:newShot()` tally on every
+  pellet's context. A pellet that reaches a body an earlier pellet of the same
+  blast killed is still handed to `applyDamage`, which only counts it toward
+  that body's gore roll, and `settleShot` rolls the gore once the loop ends.
 - Replicates `WeaponFired` to everyone except the shooter, and `TracerEffect` /
   `ImpactEffect` in range.
 

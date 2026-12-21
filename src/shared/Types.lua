@@ -39,6 +39,12 @@ export type DamageContext = {
 	distance: number,
 	piercedCount: number, -- how many bodies this round already passed through
 	isFriendlyFire: boolean,
+	--[[ The trigger pull this pellet belongs to, from DamageService:newShot, on
+	     every pellet of a multi-pellet shot and on nothing else. It is what lets
+	     the gore roll count a whole shotgun blast instead of the one pellet that
+	     happened to kill; see DamageService. Opaque to everyone but
+	     DamageService. ]]
+	shot: any?,
 }
 
 --[[ What the damage funnel decided. Returned by every damage entry point. ]]

@@ -365,6 +365,172 @@ local function pushKillFeed(
 end
 
 --[[
+	── A SHOTGUN BLAST IS ONE SHOT, AND THE GORE ROLL NOW HEARS IT AS ONE ──────
+	Every pellet comes through applyDamage on its own, and the gore roll used to
+	run on whichever pellet happened to kill, with that pellet's overkill and
+	nothing else. A pellet can only overkill by what it had to spare over the
+	health left under it, and on a 50-health Common the killing pellet of a chest
+	blast lands on 4 to 16 health: an overkill of 1 to 19, worth at most 0.21 of
+	the 1.15 a gib needs. The rest of the blast then reached a body that was
+	already dead, was refused, and counted for nothing. A point-blank blast that
+	put 136 damage into a Common went to the roll as an overkill of 1.
+
+	That is why close shotgun kills fell over in one piece. Modelled against
+	GoreService:evaluate (a Common face on, the pellets spread the way
+	ShotPattern spreads them), a chest kill at six studs came out clean 92% of
+	the time with the Tactical Shotty, 95% with the M1014 and 89% with the
+	DAO-12, because a chest has nothing to sever: a kill there that does not
+	burst leaves nothing at all. (Inside ContactRange the pump Shotgun burst
+	anyway on its gibPower alone, and the Sawn-Off with the slightest overkill
+	on top, and only there: at 25 studs seven pump chest kills in ten were a
+	clean fall or a lost limb.)
+
+	So a multi-pellet shot now carries a tally, `ctx.shot`, from newShot, and a
+	kill it makes is rolled once the whole blast has landed. Every later pellet
+	of the same trigger pull that reaches that body adds the damage it would
+	have done, worked out by the same arithmetic as any hit (applyDamage, which
+	stops it short of the health write), and evaluate sees the blast's real
+	overkill: everything the shot put into the body, less what the body had left
+	when the shot began. In the score, GoreConfig.Scoring.OverkillRatioCap still
+	caps it, so there a blast is worth no more than any other kill that is "very
+	dead"; what changes is that a blast that emptied itself into a body counts
+	as very dead instead of barely, and after that the weapon's gibPower
+	decides (the M1014 and the DAO-12 went up to the Tactical's 0.55 to go with
+	this; see GoreConfig.Scoring). The cap does not touch the other gate: a
+	kind's own gibThreshold is weighed against the raw overkill, so it sees the
+	whole blast too, and a full-health Spitter (threshold 60) now bursts to any
+	blast of 170 or more, as it would to one bullet that hard. The kill and its
+	rewards never read the gore level, so this changes only what is left lying.
+
+	Nothing else waits. The health write, the hitmarker, the kill feed and the
+	death all happen on the killing pellet as before; only the roll and
+	processKill are held, and only until the same trigger pull ends.
+	BallisticsService settles the shot when its pellet loop ends, and a deferred
+	settle backs that up, so a shot that threw half way through still gets its
+	bodies. Single rounds, melee and explosions never carry a tally and roll on
+	the spot as they always did.
+]]
+type PendingKill = {
+	ctx: DamageContext,
+	result: DamageResult,
+	maxHealth: number,
+	enchant: EnchantConfig.Enchant?,
+	-- What the blast's later pellets would have done to this body.
+	extra: number,
+}
+
+type Shot = {
+	kills: { [Model]: PendingKill },
+	order: { Model },
+	settled: boolean,
+	armed: boolean,
+}
+
+--[[ `value` as a tally, if it is a usable one: what a DamageContext's `shot`
+     holds, or what a caller hands settleShot. ]]
+local function asShot(value: any): Shot?
+	if typeof(value) == "table" and typeof(value.kills) == "table" and typeof(value.order) == "table" then
+		return value :: Shot
+	end
+	return nil
+end
+
+--[[
+	The gore half of a kill: GoreService decides the level, the two rules that
+	outrank it are applied on top, and the body is handed over. `overkill` is
+	the shot's (see above); for anything but a blast it is result.overkill.
+]]
+local function rollGore(
+	target: Model,
+	ctx: DamageContext,
+	result: DamageResult,
+	maxHealth: number,
+	enchant: EnchantConfig.Enchant?,
+	overkill: number
+)
+	local gore = Registry.get("GoreService")
+
+	-- Wrapped because a gore failure must not swallow the kill, the
+	-- hitmarker, or the other bodies a blast is settling.
+	local ok, level, severed = pcall(gore.evaluate, gore, target, ctx, overkill, maxHealth)
+	if ok then
+		result.goreLevel = if typeof(level) == "string" then level else Enums.GoreLevel.None
+		result.severedPart = if typeof(severed) == "string" then severed else nil
+	else
+		warnOnce("evaluate", "GoreService:evaluate failed: " .. tostring(level))
+		result.goreLevel = Enums.GoreLevel.None
+	end
+
+	-- GoreService implements this too; enforcing it here as well guarantees
+	-- that an explosion is never a tidy ragdoll no matter which side of the
+	-- scoring formula moves next.
+	if GoreConfig.Scoring.ExplosiveAlwaysGibs and ctx.damageType == Enums.DamageType.Explosive then
+		result.goreLevel = Enums.GoreLevel.Gib
+		result.severedPart = nil
+	end
+
+	--[[ SAVAGE takes bodies apart, whatever the scoring said. Enforced on the
+	     same line the explosive rule is and for the same reason: the gore roll
+	     weighs overkill against a threshold, and a weapon whose whole promise
+	     is that it dismantles people must not quietly fail that promise on a
+	     body that happened to have one health left. Costs nothing — the gib
+	     path already exists and is already budgeted. ]]
+	if enchant and enchant.alwaysGibs then
+		result.goreLevel = Enums.GoreLevel.Gib
+		result.severedPart = nil
+	end
+
+	local processed, err = pcall(gore.processKill, gore, target, ctx, result)
+	if not processed then
+		warnOnce("processKill", "GoreService:processKill failed: " .. tostring(err))
+	end
+end
+
+--[[ Rolls every kill a blast made, in the order it made them, once. ]]
+local function settle(shot: Shot)
+	if shot.settled then
+		return
+	end
+	shot.settled = true
+	for _, target in shot.order do
+		local kill = shot.kills[target]
+		if kill then
+			rollGore(
+				target,
+				kill.ctx,
+				kill.result,
+				kill.maxHealth,
+				kill.enchant,
+				kill.result.overkill + kill.extra
+			)
+		end
+	end
+end
+
+--[[ A fresh tally for one trigger pull of a multi-pellet weapon. Put it on every
+     pellet's DamageContext as `shot`, and settleShot it when the last pellet has
+     been resolved. ]]
+function DamageService:newShot(): Shot
+	return { kills = {}, order = {}, settled = false, armed = false }
+end
+
+--[[ Whether `model` died to an earlier pellet of this same blast, which is the
+     one kind of dead body a pellet is still sent to (and only to be counted). ]]
+function DamageService:shotKilled(shot: any, model: Model): boolean
+	local valid = asShot(shot)
+	return valid ~= nil and not valid.settled and valid.kills[model] ~= nil
+end
+
+--[[ The blast has landed: roll the gore for every body it killed. Safe to call
+     more than once; only the first call does anything. ]]
+function DamageService:settleShot(shot: any)
+	local valid = asShot(shot)
+	if valid then
+		settle(valid)
+	end
+end
+
+--[[
 	The funnel. Returns a DamageResult for EVERY path, rejected ones included, so
 	that no caller anywhere has to branch on nil in the middle of a shotgun blast.
 
@@ -387,7 +553,15 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 	if not humanoid then
 		return Types.blockedResult()
 	end
-	if not RigUtil.isAlive(target) then
+
+	--[[ A pellet arriving at a body that an earlier pellet of the SAME blast has
+	     just killed. It still goes through every multiplier below, so what it
+	     adds to that kill's gore roll is exactly the damage it would have done,
+	     and then it stops short of the health write. See the note on a shotgun
+	     blast above newShot. Any other dead body is refused here as always. ]]
+	local shot = asShot((ctx :: any).shot)
+	local pending = if shot and not shot.settled then shot.kills[target] else nil
+	if not pending and not RigUtil.isAlive(target) then
 		return Types.blockedResult(math.max(humanoid.Health, 0))
 	end
 
@@ -574,6 +748,16 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 		return Types.blockedResult(healthBefore)
 	end
 
+	--[[ The blast's later pellet, worked out in full and counted, never written:
+	     the body is already dead. Not routed to InfectedService, so its one
+	     multiplier of its own (Vulnerable) is left out, which can never matter
+	     here: only the Tank and the Metallic set it, and neither ever comes
+	     apart. No hitmarker either, as for any dead body. ]]
+	if pending then
+		pending.extra += damage
+		return Types.blockedResult(0)
+	end
+
 	-- ── 6. route to the service that owns the body ───────────────────────────
 	local raw: any
 	if isSurvivor then
@@ -593,42 +777,27 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 	-- Survivors are excluded on purpose: a dead survivor is still a defib target
 	-- and their body belongs to SurvivorService until the round says otherwise.
 	if result.killed and not isSurvivor then
-		local gore = Registry.get("GoreService")
 		local maxHealth = math.max(humanoid.MaxHealth, 1)
-
-		-- Wrapped because a gore failure must not swallow the kill, the
-		-- hitmarker, or the nine pellets of the blast that have not resolved yet.
-		local ok, level, severed = pcall(gore.evaluate, gore, target, ctx, result.overkill, maxHealth)
-		if ok then
-			result.goreLevel = if typeof(level) == "string" then level else Enums.GoreLevel.None
-			result.severedPart = if typeof(severed) == "string" then severed else nil
+		if shot and not shot.settled then
+			--[[ Held until the blast has landed, so the roll can count the
+			     pellets still on their way into this body. See the note on a
+			     shotgun blast above newShot. ]]
+			shot.kills[target] = {
+				ctx = ctx,
+				result = result,
+				maxHealth = maxHealth,
+				enchant = enchant,
+				extra = 0,
+			}
+			table.insert(shot.order, target)
+			if not shot.armed then
+				shot.armed = true
+				-- The backstop for a shot whose caller never settles it: the end
+				-- of this resumption cycle, after the whole trigger pull.
+				task.defer(settle, shot)
+			end
 		else
-			warnOnce("evaluate", "GoreService:evaluate failed: " .. tostring(level))
-			result.goreLevel = Enums.GoreLevel.None
-		end
-
-		-- GoreService implements this too; enforcing it here as well guarantees
-		-- that an explosion is never a tidy ragdoll no matter which side of the
-		-- scoring formula moves next.
-		if GoreConfig.Scoring.ExplosiveAlwaysGibs and ctx.damageType == Enums.DamageType.Explosive then
-			result.goreLevel = Enums.GoreLevel.Gib
-			result.severedPart = nil
-		end
-
-		--[[ SAVAGE takes bodies apart, whatever the scoring said. Enforced on the
-		     same line the explosive rule is and for the same reason: the gore roll
-		     weighs overkill against a threshold, and a weapon whose whole promise
-		     is that it dismantles people must not quietly fail that promise on a
-		     body that happened to have one health left. Costs nothing — the gib
-		     path already exists and is already budgeted. ]]
-		if enchant and enchant.alwaysGibs then
-			result.goreLevel = Enums.GoreLevel.Gib
-			result.severedPart = nil
-		end
-
-		local processed, err = pcall(gore.processKill, gore, target, ctx, result)
-		if not processed then
-			warnOnce("processKill", "GoreService:processKill failed: " .. tostring(err))
+			rollGore(target, ctx, result, maxHealth, enchant, result.overkill)
 		end
 	elseif not isSurvivor and result.dealt > 0 then
 		-- Blood on a hit that did not kill. GoreService owns the blood on a kill

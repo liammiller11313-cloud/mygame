@@ -881,6 +881,35 @@ function BallisticsService:resolveShot(
 		destruction = nil
 	end
 
+	--[[ One trigger pull of a multi-pellet weapon is one shot to the gore roll: a
+	     body the blast kills is rolled once every pellet has landed, with all of
+	     the blast that went into it rather than the killing pellet's sliver. See
+	     the note on a shotgun blast in DamageService. A single round has nothing
+	     to add up and carries no tally. ]]
+	local shot = if definition.pellets > 1 then damageService:newShot() else nil
+
+	-- How every pellet's hit is applied. One closure per shot, not per pellet.
+	local function pelletContext(
+		hit: RaycastUtil.PierceHit,
+		region: string,
+		pelletDirection: Vector3,
+		pierced: number
+	): Types.DamageContext
+		return Types.newDamageContext({
+			attacker = shooter,
+			weaponId = weaponId,
+			damageType = damageType,
+			region = region,
+			hitPart = hit.instance,
+			hitPosition = hit.position,
+			hitNormal = hit.normal,
+			direction = pelletDirection,
+			distance = hit.distance,
+			piercedCount = pierced,
+			shot = shot,
+		})
+	end
+
 	for _, pelletDirection in directions do
 		local hits = RaycastUtil.pierce(
 			origin,
@@ -933,18 +962,7 @@ function BallisticsService:resolveShot(
 						local result = damageService:applyDamage(
 							model,
 							pelletDamage,
-							Types.newDamageContext({
-								attacker = shooter,
-								weaponId = weaponId,
-								damageType = damageType,
-								region = region,
-								hitPart = hit.instance,
-								hitPosition = hit.position,
-								hitNormal = hit.normal,
-								direction = pelletDirection,
-								distance = hit.distance,
-								piercedCount = piercedBodies,
-							})
+							pelletContext(hit, region, pelletDirection, piercedBodies)
 						)
 
 						if not result.blocked then
@@ -963,6 +981,18 @@ function BallisticsService:resolveShot(
 					if not hit.free then
 						piercedBodies += 1
 					end
+				elseif model and targetHumanoid and shot and damageService:shotKilled(shot, model) then
+					--[[ A body an earlier pellet of this same blast has killed. The
+					     round goes on through it for nothing, as through any corpse,
+					     and it hurts nobody; but what it would have done still goes
+					     into that body's gore roll, so a point-blank blast is judged
+					     as the blast it was. DamageService works the number out by
+					     the ordinary arithmetic and writes nothing. ]]
+					damageService:applyDamage(
+						model,
+						pelletDamage,
+						pelletContext(hit, RigUtil.getHitRegion(hit.instance), pelletDirection, piercedBodies)
+					)
 				elseif not model and not hit.free then
 					-- Scenery. Blood on flesh is GoreService's; sparks and dust on the
 					-- world are this one's. A free pass (a gib, the book) is not
@@ -1140,6 +1170,13 @@ function BallisticsService:resolveShot(
 				)
 			end
 		end
+	end
+
+	--[[ Every pellet has landed, so each body the blast killed gets its gore roll
+	     now, with the whole blast counted. DamageService defers a settle of its
+	     own as well, so this line going missing would cost a frame, not a body. ]]
+	if shot then
+		damageService:settleShot(shot)
 	end
 
 	--[[

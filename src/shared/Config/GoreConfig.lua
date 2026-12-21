@@ -42,6 +42,30 @@ GoreConfig.Enabled = true
 	leaves a body, and leaving either out of this summary is how the Common spent
 	months bursting on every headshot with nobody able to see why from here.
 
+	For a shotgun, "damage dealt" is the WHOLE BLAST: every pellet of that one
+	trigger pull that went into the body, the ones that landed after it died
+	included, against the health it had when the blast began. DamageService adds
+	them up (see its note on a shotgun blast). Counted one pellet at a time, as it
+	used to be, the killing pellet overkilled a Common by 1 to 19 of its 50, and a
+	point-blank chest blast scored like a graze: nine Tactical chest kills in ten
+	fell over in one piece, and past ContactRange the pump's chest kills burst
+	only when a stray pellet happened to kill through the head.
+
+	A full blast fills this term (0.275), and from there gibPower decides, as
+	the cap below intends. A full CHEST blast inside ContactRange scores
+	0.275 + 0.75 * gibPower + 0.15 + 0.35, so it bursts only from a gibPower of
+	0.5 up. The M1014 (0.45, a best of 1.11) and the DAO-12 (0.40, 1.08) were
+	under that line and still left about nine point-blank chest kills in ten
+	whole with the blast counted, so both are 0.55 now, the Tactical's. See
+	their entries in WeaponConfig.
+
+	The cap bounds this term and nothing else. The kind's own gibThreshold (the
+	second gate, below) is weighed against the raw overkill, and for a shotgun
+	that is the whole blast too. So a blast bursts any kind it overkills by its
+	threshold, exactly as one bullet that hit that hard would: a full-health
+	Spitter (110 health, threshold 60) to any blast of 170 or more, and now and
+	then a Common past ContactRange whose head took a pellet or two (200).
+
 	THE SECOND GATE IS SUFFICIENT ON ITS OWN. `overkill >= gibThreshold` bursts a
 	body whatever the score says, which is what makes it possible to write "this
 	kind always comes apart" for one archetype without touching the formula. It

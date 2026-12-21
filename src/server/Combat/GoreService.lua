@@ -472,6 +472,11 @@ end
 	          + RegionBonus[region]
 	          + ContactBonus            (when distance < ContactRange)
 
+	`overkill` arrives from DamageService, and for a shotgun it is the whole
+	blast's: every pellet of the trigger pull that went into this body, less the
+	health it had when the blast began. It used to be the killing pellet's alone,
+	1 to 19 on a Common, which is why close shotgun kills so seldom came apart.
+
 	Everything after the arithmetic is a gate, in strict precedence order. The
 	gates matter as much as the score: they are what keeps a Tank falling in one
 	piece and a Boomer never doing so.
