@@ -24,8 +24,9 @@ the round plays:
     routes: towers in route order, tower 1 a short walk from the spawn, every
     pair MinSpacing apart, no hop past MaxHop, NoFlowTargets on a map with no
     route, fewer good spots giving fewer towers, an author's numbered markers
-    before the unnumbered ones, a footprint that failed used only when nothing
-    else fits, and the jitter seeded by the Random it is handed.
+    before the unnumbered ones, a spot with something over its lamps used
+    only when no clear one fits and a footprint that failed only after that,
+    and the jitter seeded by the Random it is handed.
   * the three new reads Campaign added to shared services, each ported and
     run too: InfectedService:countNear (no corpse, no sleeper, no Witch),
     LevelService:getPointAtFlow, and StatsService:credit's allow-list, with
@@ -371,9 +372,10 @@ def pick(data):  # Sites.pick
     sites = []
     for slot in range(1, count + 1):
         best, best_score = None, math.inf
-        for clean in (True, False):
+        for stage in (1, 2, 3, 4):  # `pass` in the Luau
             for index, candidate in enumerate(data["candidates"], start=1):
-                if index not in used and candidate["footprint"] == clean and fits(data, candidate, sites):
+                rank = (1 if candidate["footprint"] else 3) + (1 if candidate.get("covered") else 0)
+                if index not in used and rank == stage and fits(data, candidate, sites):
                     score = score_of(data, candidate, aims[slot - 1])
                     if score < best_score:
                         best, best_score = index, score
@@ -606,13 +608,13 @@ LUAU_PORTED = (
         'function Sites.pick(input: SiteInput): {Site} local count = math.clamp(math.floor(input.count), '
         '0, TOWERS.MaxTowers) if input.authored then return pickAuthored(input, count) end local targets '
         '= Sites.targets(count, input.flowLength) local used = {} local sites = {} for slot = 1, count do'
-        ' local best, bestScore = nil, math.huge for _, clean in {true, false} do for index, candidate in'
-        ' input.candidates do if not used[index] and candidate.footprint == clean and fits(input, candida'
-        'te, sites) then local score = scoreOf(input, candidate, targets[slot]) if score < bestScore then'
-        ' best, bestScore = index, score end end end if best then break end end if best then used[best] ='
-        ' true local candidate = input.candidates[best] local previous = if #sites > 0 then sites[#sites]'
-        '.position else input.spawn table.insert(sites, siteOf(candidate, headingFrom(candidate, previous'
-        '))) end end return sites end'
+        ' local best, bestScore = nil, math.huge for pass = 1, 4 do for index, candidate in input.candida'
+        'tes do local rank = (if candidate.footprint then 1 else 3) + (if candidate.covered then 1 else 0'
+        ') if not used[index] and rank == pass and fits(input, candidate, sites) then local score = score'
+        'Of(input, candidate, targets[slot]) if score < bestScore then best, bestScore = index, score end'
+        ' end end if best then break end end if best then used[best] = true local candidate = input.candi'
+        'dates[best] local previous = if #sites > 0 then sites[#sites].position else input.spawn table.in'
+        'sert(sites, siteOf(candidate, headingFrom(candidate, previous))) end end return sites end'
     ),
     (
         ('src', 'server', 'Infected', 'InfectedService.lua'),
@@ -906,7 +908,7 @@ def pressure_checks():
 # ── Sites.pick on synthetic routes ──────────────────────────────────────────
 
 
-def candidate(x, z=0.0, along=None, source="Flow", open_="Strict", headroom=True, footprint=True, order=None, heading=None):
+def candidate(x, z=0.0, along=None, source="Flow", open_="Strict", headroom=True, footprint=True, order=None, heading=None, covered=False):
     return {
         "position": (float(x), 0.0, float(z)),
         "source": source,
@@ -915,6 +917,7 @@ def candidate(x, z=0.0, along=None, source="Flow", open_="Strict", headroom=True
         "open": open_,
         "headroom": headroom,
         "footprint": footprint,
+        "covered": covered,
         "order": order,
         "heading": heading,
     }
@@ -1051,6 +1054,22 @@ def site_checks():
     fallback["rng"] = Rng(6)
     sites = pick(fallback)
     check(sites and sites[0]["along"] == 150.0, "with nothing else, a spot whose footprint failed must still take the slot")
+
+    # Something over the lamps (Sites' SKY): a covered spot is taken only when no clear one fits
+    # the slot, yet before any whose footprint failed (a ledge, a wall in the box), and among
+    # those open sky goes first. Each time the spot the score alone prefers is the worse one.
+    sky = route(length=1000, count=3, seed=6)
+    plain = dict(source="Ring", open_="Any", headroom=False)
+    for cands, wanted, why in (
+        ([candidate(150, covered=True), candidate(110, **plain)], 110.0, "a covered spot beat a clear one"),
+        ([candidate(150, footprint=False), candidate(110, covered=True, **plain)], 110.0, "a failed footprint beat a covered spot whose footprint passed"),
+        ([candidate(150, footprint=False, covered=True), candidate(110, footprint=False, **plain)], 110.0, "among failed footprints, a covered spot beat open sky"),
+        ([candidate(150, covered=True)], 150.0, "with nothing else, a covered spot must still take the slot"),
+    ):
+        sky["candidates"] = cands
+        sky["rng"] = Rng(6)
+        sites = pick(sky)
+        check(sites and sites[0]["along"] == wanted, why)
 
     # Penalties: a strict supply drop beats a cramped ring sample at the same distance.
     tie = route(length=1000, count=3, seed=7)

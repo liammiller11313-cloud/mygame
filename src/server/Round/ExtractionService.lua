@@ -82,6 +82,20 @@ local PILLAR_HEIGHT = 140
 --[[ Low enough to reach the pad: Roblox clamps every Light's Range to 60
      studs and the light is gone at its range, so a head 60 up lit nothing. ]]
 local SEARCHLIGHT_HEIGHT = 36
+--[[ The searchlight's cone: its SpotLight's Angle (the whole cone, so a half
+     angle of 22.5 degrees, which lights a circle about as wide as the
+     extraction's on the pad), and where the visible shaft of it ends, this
+     far over the pad. Not on the pad: the shaft is a camera-facing Beam, a
+     flat ribbon turned toward each viewer, and run down to the floor it was
+     as wide as the circle there and stood between every survivor in the
+     circle and the flare, a flat see-through sheet across the ground, the
+     horde and the team, turning as they turned. Ending it over the head of
+     anybody the circle counts (RadiusHeight over the pad, plus a tall
+     avatar's eye) keeps it a shaft of light coming down out of the dark;
+     the light itself still reaches the pad, and the pool it throws there is
+     what shows where it lands. ]]
+local SEARCHLIGHT_ANGLE = 45
+local SEARCHLIGHT_SHAFT_END = CONFIG.RadiusHeight + 7
 
 --[[ The road flare, as lengths of cylinder laid end to end, in studs along it
      from the middle of its burning tip toward the cap: the Neon tip, the red
@@ -747,7 +761,12 @@ local function lightFlare(pad: Vector3)
 	smoke.EmissionDirection = Enum.NormalId.Top
 	smoke.Parent = burn
 
-	-- The pillar, from just over the flame (PILLAR_FOOT) into the sky.
+	--[[ The pillar, from just over the flame (PILLAR_FOOT) into the sky. A
+	     camera-facing ribbon, so from inside it, standing on the flare, it is
+	     a red sheet across the lens: every screen fades it, and the
+	     searchlight's shaft, where its own camera stands in or beside them
+	     (client Effects/LastLightBeams), and this is built the same for
+	     everybody. ]]
 	local foot = Instance.new("Attachment")
 	foot.Name = "PillarFoot"
 	foot.Position = burn.Position + Vector3.new(0, PILLAR_FOOT, 0)
@@ -812,7 +831,7 @@ local function dropSearchlight(pad: Vector3)
 	spot.Color = SEARCHLIGHT_COLOR
 	-- Wide enough that the lit circle covers the extraction radius: a half
 	-- angle of atan(14 / 36) is about 21 degrees.
-	spot.Angle = 45
+	spot.Angle = SEARCHLIGHT_ANGLE
 	spot.Range = 60
 	spot.Brightness = 6
 	spot.Shadows = false
@@ -826,8 +845,13 @@ local function dropSearchlight(pad: Vector3)
 	     underground. ]]
 	local to = Instance.new("Attachment")
 	to.Parent = head
-	to.WorldPosition = pad + Vector3.new(0, 0.5, 0)
-	beam(from, to, SEARCHLIGHT_COLOR, 3, CONFIG.Radius * 2)
+	--[[ The shaft ends SEARCHLIGHT_SHAFT_END over the pad (see there), as wide
+	     there as the cone it draws is, and fades out on its way down to it. ]]
+	to.WorldPosition = pad + Vector3.new(0, SEARCHLIGHT_SHAFT_END, 0)
+	local spread = math.tan(math.rad(SEARCHLIGHT_ANGLE / 2))
+	local shaft =
+		beam(from, to, SEARCHLIGHT_COLOR, 3, 2 * (SEARCHLIGHT_HEIGHT - SEARCHLIGHT_SHAFT_END) * spread)
+	shaft.Name = "Searchlight Shaft"
 end
 
 -- ════════════════════════════════════════════════════════════════════════════

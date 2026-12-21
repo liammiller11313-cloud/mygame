@@ -81,6 +81,7 @@ local Registry = require(Shared.Util.Registry)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local LastLightBeams = require(script.Parent.Parent.Effects.LastLightBeams)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
 local UiMotion = require(script.Parent.UiMotion)
@@ -871,6 +872,11 @@ function LastLightController:start()
 	refreshLabel()
 
 	trove:connect(RunService.RenderStepped, update)
+	--[[ And the flare's pillar and the searchlight's shaft, faded on this
+	     screen where its camera stands in or beside them (LastLightBeams):
+	     whenever a flare is up, a Studio test run's included, not only in
+	     the finale's window this file's own frame keys on. ]]
+	LastLightBeams.start(trove)
 end
 
 function LastLightController:destroy()

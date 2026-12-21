@@ -106,8 +106,22 @@ See `DESTRUCTION.md` for the rules and how to make things breakable.
     from your character's centre, not your feet; allow a fifth of a second);
   - walking back in, it lights again as the middle of your character reaches
     that edge;
-  - at 10 s the foot of the searchlight's beam is about as wide as the band;
+  - at 10 s the searchlight's pool of white light on the ground is about as
+    wide as the band, and its visible shaft comes down out of the dark and
+    fades out over your head (about 17 studs up), never reaching the ground:
+    from anywhere in the circle no flat white or red sheet stands across the
+    ground, the zombies or your view;
+  - stand right on the flare and turn round: the red pillar fades away round
+    you instead of filling the screen, and comes back as you step a few studs
+    off it;
   - the band, the flare and the searchlight are all gone when the round ends.
+- [ ] Stand outside the band, about 20 studs from the flare and facing it, with
+      zombies about: no large red see-through shape with straight edges lies
+      across the ground or the zombies, and no pale panel sits behind your gun.
+      This one is not explained yet. If it shows, stay where you are, turn
+      slowly to see whether it keeps to its patch of ground or moves with your
+      view, then run the Client command-bar steps sent with the build one at a
+      time and say after which one it went.
 - [ ] On desktop and on a phone, face the flare in the last 40 s:
   - the EVAC arrow and its caption fade as they reach the countdown;
   - they come back once you turn about 30° away;

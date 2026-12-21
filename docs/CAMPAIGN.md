@@ -206,6 +206,25 @@ out to 250 studs (rings 60, 120, 180 and 240 studs out), plus infected spawn nod
 and the ground in front of ammo crates. A slot where nothing fits is skipped, and
 the round has one tower fewer.
 
+**Never under a tree.** Nothing solid may hang over where a tower's lamps will
+be: a tree's canopy (leaves you can walk through count, since they still hide the
+light), an awning, a balcony, a bridge, anything within 40 studs over the lamp
+heads, 10 to 12 studs up. Invisible parts and anything thinner than a stud (a
+power line, a guy wire, a lamp post's arm) do not count, and neither does a
+building beside the trailer that its lamps never stand under. A spot with
+something over it is moved to the nearest spot round it, up to 16 studs away,
+that passes every other test with open sky over its lamps and that you can walk
+to from it in a straight line (a fence, a hedge or a wall in between rules a spot
+out; a kerb does not). Where nothing near it is clear, it is used only when no
+clear spot fits that tower's place in the route at all, though still before a
+spot where the trailer would hang over a ledge or stand in a wall, so a covered
+spot never costs the round a tower, and the Output says so once the tower is up
+(section 4). The covered spots nearest where the towers are aimed are moved
+first, and on a heavily wooded map the rest are left where they are once about
+190 spots round them have been tried, so the prep never stalls on the search. A
+part with CanQuery off is invisible to this test, as it is to every ray in
+Roblox.
+
 ### When a light goes out
 
 A lit tower can be put out two ways:
@@ -324,6 +343,17 @@ surges at lift-off; its colour follows the ground (grey off paving, brown off
 grass and earth, pale off sand, white off snow, ice and water). Phones get no
 dust, and build the built-in helicopter without its close-up detail. The rotor
 plays through the master volume. Each pilot line fades out when its moment ends.
+
+At night, which the real escape always is, the film lights its own helicopter so
+its body reads against the sky: a cool moonlight on the side the camera sees and
+a fainter, colder one behind and above it that catches its edges, from the
+Sighting on, easing off as it comes down to you (the boarding keeps only a fifth
+of it, so it is barely changed) and back up as it lifts; far out, where the fog
+takes the hull, a faint cold sheen on its outline, never seen through a wall; and
+the picture's darks lifted a little and cooled, the sky still black. All of it
+belongs to the film and goes the moment the film ends; nothing in the round's own
+lighting is touched. Before dusk (a preview early in a Classic round) none of it
+is there.
 
 Each screen opens from its own black, so one that starts late fades up on the shot
 under way instead of cutting straight into it, and the black bars are whole from
@@ -753,12 +783,19 @@ Use them where an automatic tower lands somewhere odd, and on a map with no rout
   on the marker's Front face shows you which way that is (the game hides it
   during a Campaign round; take it off once you are done, or a Classic round
   shows it).
-- **You are trusted.** None of the automatic checks apply to a marker, so leave
-  the tower room: the trailer is about 12 × 8 studs, and the ring is the ground
-  14 studs all round the marker, which the team has to be able to stand on. Never
-  put a marker over a part named `Roof`, `Wall` or `Ceiling` (or a part inside a
-  model of that name): to the game that is not a floor, and the tower floats where
-  the marker is.
+- **You are trusted.** None of the automatic checks apply to a marker but one,
+  so leave the tower room: the trailer is about 12 × 8 studs, and the ring is the
+  ground 14 studs all round the marker, which the team has to be able to stand on.
+  Never put a marker over a part named `Roof`, `Wall` or `Ceiling` (or a part
+  inside a model of that name): to the game that is not a floor, and the tower
+  floats where the marker is.
+- **The one check: open sky over the lamps.** A marker under a tree, an awning or
+  a balcony (anything solid within 40 studs over where its tower's lamps go, at
+  the mast end of the trailer) has its tower moved to the nearest clear spot no
+  more than 9 studs away, never across a fence or a wall, and the Output says
+  where (section 4): move the marker there to keep the tower where you put it.
+  With nowhere clear that near, the tower stands on the marker and the Output
+  says its lamps are covered.
 - **Hide them**: Transparency 1, CanCollide off. The game hides them during the
   round anyway, and puts them back as you left them afterwards.
 
@@ -1094,6 +1131,8 @@ shows in the Output window; in a live game, open the console with F9. The
 | `[Campaign.Landing] Workspace.CurrentMap.Clinton.Helicopter Pad 2 stands 143 studs from the finale site, more than 120, and is not used` | that pad is too far from the mast's foot (one line for each such pad) | Move it within 120 studs of the foot, and at least 30. |
 | `[Campaign.Landing] Workspace.CurrentMap.Clinton.Helicopter Pad is passed over: …. The helicopter hovers instead` (or `lands on Workspace.CurrentMap.Clinton.Helicopter Pad 2 instead`, or `sets down where the game found room itself`) | printed when the last tower lights: that pad, within 120 studs, failed a landing test. The `…` is one or more of the reasons below, joined by `; and` | Do what the reason says. |
 | `[Campaign.Sites] Workspace.CurrentMap.Crossroads.Light Tower Spot 2 has no floor a tower may stand on within 50 studs under it; the tower stands where it is` | that marker is over nothing solid, over a part you can walk through, or over something named Roof, Wall or Ceiling | Move it over walkable ground. |
+| `[Campaign.Sites] Workspace.CurrentMap.Zombieville.Light Tower Spot 1 is under Workspace.CurrentMap.Zombieville.Trees.Pine.Leaves, which would hide the light tower's lamps and beam, so the tower stands 6 studs away at (x, y, z), where the sky over its lamps is open; move the marker there to keep it where you put it` | something solid hangs over where that marker's tower would have its lamps | Move the marker to the position it gives, or move what is over it. |
+| `[Campaign.Towers] light tower 1's lamps at (x, y, z) are under Workspace.CurrentMap.Zombieville.Trees.Pine.Leaves (9 of 9 columns over them covered), which hides its light and beam: no clear spot was found near it. Put a Light Tower Spot where the sky is open, or move what is over it` | once the tower stood, something was still over its lamps: the game found no clear spot near enough (a canopy too wide, a fence or wall between it and the open, a marker it may only move 9 studs, or on a heavily wooded map a spot it had no time left to search round), or a tower of your own has its lamps somewhere the game did not expect | Put a `Light Tower Spot` in the open, or move or thin what it names. |
 | `[Campaign.Towers] the supplied "Light Tower" is not 6 to 30 studs tall, so it was scaled to 13` | your tower is too small or too big | Resize it in Studio to 6–30 studs tall. |
 | `[Campaign.Towers] the supplied "Light Tower" has no part named Lamp; it gets an invisible one` | no lenses were found in your tower | Name the lens parts `Lamp`, `Lamp 2` … (Parts, not Models). |
 | `[ModelKit] the supplied "Light Tower" has no parts in it; using the built-in one instead` | an empty model in `Assets/Objectives` | Put the real model there, or delete the empty one. |
@@ -1181,6 +1220,9 @@ skipped, or the round is won on time). Copy the whole line and send it to Claude
   and `RoundService:beginCampaignFinale refused; the finale's waves did not start`.
 - `[CampaignService] a light tower could not be built: …`. If you supplied a
   `Light Tower`, try once without it first.
+- `[Campaign.Sites] the sky over the towers' spots could not be measured, so
+  none is moved for it: …`. The towers still go up, chosen as if every sky were
+  open (some may stand under a tree).
 - The towers' puzzles: `[CampaignService] TowerPuzzles.prepare threw, so no
   light tower has a puzzle this round: …`, `[CampaignService] light tower 2
   unlocked without its puzzle, because TowerPuzzles.arm failed: …` (or
@@ -1205,7 +1247,10 @@ skipped, or the round is won on time). Copy the whole line and send it to Claude
 - `[CutsceneController]` lines with `could not be planned`, `could not be swept`,
   `stopped on an error`, `could not start`, `was not published`,
   `could not be fitted`, `close failed as the escape began`, `failed: …`, and
-  `the radio mast's foot could not be read …`.
+  `the radio mast's foot could not be read …`; and
+  `the night light could not be built, so the film plays without it: …` or
+  `the night light stopped, and the film goes on without it: …`, after which the
+  film plays on as it did before the night light (dark at night).
 
 ### Quiet on purpose
 
@@ -1441,6 +1486,18 @@ saw.
       the round.
 - [ ] DrawSites: green cubes where towers stand, grey where they did not; tower 1
       is 50 to 160 studs from the start.
+- [ ] No tower stands under a tree, an awning or a balcony: on Zombieville,
+      Clinton and Crossroads, walk to each tower and look up from beside its mast
+      (its lamps are the four lenses at the top): open sky over them, and its lit
+      beam goes up clear. If one is still under something, the Output has a
+      `[Campaign.Towers] light tower n's lamps at (x, y, z) are under …` line
+      naming what: send that line. Play two or three rounds on Zombieville, since
+      the spots change a little each round (tower 1 under a pine was the case
+      that started this).
+- [ ] A `Light Tower Spot` under a tree: its tower stands up to 9 studs off it in
+      the open, with a `[Campaign.Sites] … is under …, so the tower stands N studs
+      away at …` line; with the tree wider than that, it stands on the marker and
+      the `[Campaign.Towers]` line says its lamps are covered.
 - [ ] DrawSites on Zombieville, Clinton and Crossroads: an orange cube where each
       fuse, note and tag went, on the team's side, in the open, with a clear walk
       from the ring, and no `[Campaign.Puzzles]` line in the Output. Where one is
@@ -1502,6 +1559,23 @@ saw.
       ground watching it fly off instead, on purpose. The screen goes black the
       moment the last wave ends: you never see the horde vanish or the dead
       stand up.
+- [ ] At night (every real escape): in the Sighting, Inbound and the dust-off the
+      helicopter's body reads, not only its lights: a dark olive airframe with a
+      cool moonlit side toward the camera and a faint cold edge along its roof,
+      tail boom and rotor, and far out a faint cold outline round it (never
+      showing through the mast or a building in front of it). The sky stays
+      black and the mast's red lights still blaze; the Boarding is barely
+      changed (a touch lighter and cooler). As the helicopter passes low over
+      the roofs and the mast in Inbound, no cool patch of light slides across
+      them and the team with it (if one does, bring FILL_RANGE and RIM_RANGE
+      down toward 30). Once the film has faded and the poster is up, nothing
+      of it is left: in the Explorer the helicopter is gone from the camera,
+      and no FL_MoonFill, FL_MoonRim or FL_MoonSheen is anywhere, and
+      Lighting's ClockTime, Brightness and ExposureCompensation read what they
+      did before the film. Too bright or too dark: the numbers are at the top
+      of src/client/Effects/CutsceneNight.lua (FILL_BRIGHTNESS,
+      RIM_BRIGHTNESS, SHEEN_FILL_MAX, SHEEN_EDGE_MAX, LIFT). A preview with F8
+      before dusk looks exactly as it used to.
 - [ ] The ride out is steady (no shake, no blade across the picture, nobody cut
       off at the top), and with Reduce Motion on it holds still on the helicopter
       after a short dip to black.

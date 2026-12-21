@@ -144,6 +144,16 @@ local SPARK_COLOR = ColorSequence.new(Color3.fromRGB(255, 236, 170), Color3.from
 -- With no Lamp in a supplied model: one invisible lamp this far under the top.
 local FALLBACK_LAMP_DROP = 0.6
 
+--[[ Open sky over the lamps (Sites' SKY), asked of the real lamps once the
+     tower is seated: the crown and LAMP_BEARINGS columns round it, as far out
+     as the furthest lamp reaches plus LAMP_MARGIN, from LAMP_BELOW under the
+     lowest lamp up to OVERHANG_RISE over the crown, Sites' numbers for the
+     built-in tower. ]]
+local LAMP_MARGIN = 1.5
+local LAMP_BEARINGS = 8
+local LAMP_BELOW = 2
+local OVERHANG_RISE = 40
+
 -- Item spawn pads (ItemPlacer's tag), and how far over the ring's floor one may
 -- sit and still be under the trailer: a shelf beside it is not.
 local TAG_PAD = "FL_ItemSpawn"
@@ -743,6 +753,38 @@ function Towers.build(index: number, site: Site, folder: Folder): Tower
 		crown += lamp.Position
 	end
 	crown = crown / #lamps + Vector3.yAxis * 0.6
+
+	--[[ Sites took the spot clear of anything it could see over where the
+	     lamps would go, before this tower existed; asked again of the lamps
+	     themselves (a supplied tower's may stand elsewhere), and said in the
+	     Output when something is still over them, because a tower under a
+	     tree hides its own light and beam and nothing on screen says why.
+	     Only a warning: the tower stands, so the round keeps its count. ]]
+	local reach, lowest = 0, math.huge
+	for _, lamp in lamps do
+		reach = math.max(reach, flat(lamp.Position - crown).Magnitude)
+		lowest = math.min(lowest, lamp.Position.Y)
+	end
+	local columns = ModelKit.columnsAround(crown, { reach + LAMP_MARGIN }, LAMP_BEARINGS)
+	local measured, covered, over =
+		pcall(ModelKit.overhang, columns, lowest - LAMP_BELOW, crown.Y + OVERHANG_RISE)
+	if measured and covered > 0 then
+		warnOnce(
+			string.format("overhang:%d:%d:%d", math.round(crown.X), math.round(crown.Y), math.round(crown.Z)),
+			string.format(
+				"light tower %d's lamps at (%d, %d, %d) are under %s (%d of %d columns over them covered), which "
+					.. "hides its light and beam: no clear spot was found near it. Put a Light Tower Spot where "
+					.. "the sky is open, or move what is over it",
+				index,
+				math.round(crown.X),
+				math.round(crown.Y),
+				math.round(crown.Z),
+				if over then over:GetFullName() else "something",
+				covered,
+				#columns
+			)
+		)
+	end
 
 	-- The ring, the beam and the sparks, beside the model rather than in it.
 	local holder = holderPart(model.Name .. " Ring", CFrame.new(site.position))

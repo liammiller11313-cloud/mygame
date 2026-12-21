@@ -4869,6 +4869,23 @@ function CutsceneController:play(spec): boolean
 		grade.TintColor = Color3.fromRGB(236, 240, 255)
 		grade.Parent = camera
 		state.trove:add(grade)
+		--[[ At night, moonlight on the airframe and a lift on that grade, so
+		     the helicopter reads against the dark (CutsceneNight): built into
+		     the helicopter and onto this grade, so the trove takes it all
+		     down with them. Required here, not at the top, whose locals are
+		     at their limit; and a fault in it costs the film only its night
+		     light, never the escape. ]]
+		local lit, rig = pcall(function()
+			return require(script.Parent.CutsceneNight).build(model, state.parts.centre, grade)
+		end)
+		if lit then
+			state.night = rig
+		else
+			warnOnce(
+				"night",
+				"the night light could not be built, so the film plays without it: " .. tostring(rig)
+			)
+		end
 		if not state.handheld then
 			local dof = Instance.new("DepthOfFieldEffect")
 			dof.Name = "FL_CutsceneFocus"
@@ -5051,6 +5068,17 @@ function CutsceneController:play(spec): boolean
 		local stepped, failure = pcall(function()
 			local cf = driveHelicopter(state, math.max(t, 0), dt)
 			placeCamera(state, math.max(t, 0), dt, cf:PointToWorldSpace(state.parts.centre))
+			-- After the camera, which the moonlight is placed round (CutsceneNight).
+			if state.night then
+				local glowed, why = pcall(state.night.step, math.max(t, 0), cf)
+				if not glowed then
+					state.night = nil
+					warnOnce(
+						"nightStep",
+						"the night light stopped, and the film goes on without it: " .. tostring(why)
+					)
+				end
+			end
 			driveScreen(state, math.max(t, 0))
 			state.drawn = true
 			driveBoarding(state, t, dt, cf)

@@ -37,6 +37,13 @@
 	floor (`keep`): the landing search sees past the Finale Beacon, all but
 	the Helicopter Pads a map's author built into the mast's model.
 
+	── THE SKY ─────────────────────────────────────────────────────────────────
+	`overhang` is the other half: how much of the sky over a set of points is
+	covered, between two heights. It is asked about a light tower's lamps
+	(Sites and Towers), so it sees what the eye does rather than what a body
+	bumps into: a tree's leaves count whether or not they collide, while
+	invisible parts and wires do not.
+
 	── SUPPLIED MODELS ─────────────────────────────────────────────────────────
 	`suppliedEntry` finds ReplicatedStorage (then ServerStorage) > Assets >
 	Objectives > <name> by the names rule above: the Objectives folder by its
@@ -507,6 +514,128 @@ function ModelKit.groundBelow(
 		return nil, nil
 	end
 	return result.Position, result.Instance
+end
+
+-- ── the sky over a point ────────────────────────────────────────────────────
+
+--[[ What `overhang` sees past: anything all but invisible (a trigger box, a
+     zone, a marker left in the map) and anything thinner than THIN_PART
+     studs across both of its smaller sides (a power line, a guy wire, a lamp
+     post's arm), since none of those hides a lamp; and never terrain, whose
+     Size says nothing about it and whose overhang of rock is the worst cover
+     there is. SEE_PAST is how many such things one column looks past before
+     it stops looking. ]]
+local INVISIBLE_PART = 0.95
+local THIN_PART = 1
+local SEE_PAST = 8
+
+local function seenPast(instance: Instance): boolean
+	if not instance:IsA("BasePart") or instance:IsA("Terrain") then
+		return false
+	end
+	if instance.Transparency >= INVISIBLE_PART then
+		return true
+	end
+	local size = instance.Size
+	local middle = size.X
+		+ size.Y
+		+ size.Z
+		- math.min(size.X, size.Y, size.Z)
+		- math.max(size.X, size.Y, size.Z)
+	return middle < THIN_PART
+end
+
+-- The first thing along the ray that is not seen past, adding what is to `seen`.
+local function solidAlong(
+	origin: Vector3,
+	direction: Vector3,
+	params: RaycastParams,
+	seen: { Instance }
+): Instance?
+	for _ = 1, SEE_PAST do
+		local hit = Workspace:Raycast(origin, direction, params)
+		if not hit then
+			return nil
+		end
+		if not seenPast(hit.Instance) then
+			return hit.Instance
+		end
+		table.insert(seen, hit.Instance)
+		params.FilterDescendantsInstances = seen
+	end
+	return nil
+end
+
+--[[
+	How many of `columns` have something solid over them between the heights
+	`low` and `high`, and the first such thing found (for the warning that
+	names it). Each column is the vertical line through one point's X and Z
+	(its Y is ignored), looked along both ways: up from `low`, which finds
+	what hangs over it, and down from `high`, which finds a canopy the bottom
+	of the column already starts inside (a ray never meets the part it starts
+	in). Zero means open sky over every column. With `limit`, it stops
+	counting once more than that many are covered (a search that only wants
+	something better than it has, or only open sky, need not look further).
+
+	Asked about a light tower's lamp heads, so it sees what the eye does, not
+	what a body bumps into: a tree's leaves that a survivor walks through
+	still hide a lamp, so CanCollide is not respected. What it cannot see is a
+	part with CanQuery off, which no ray or query in Roblox can. It sees past
+	what `groundBelow` does (Workspace.FL_Campaign, the characters, the horde
+	and the gore), whatever is in `exclude`, and `seenPast`.
+]]
+function ModelKit.overhang(
+	columns: { Vector3 },
+	low: number,
+	high: number,
+	exclude: { Instance }?,
+	limit: number?
+): (number, Instance?)
+	local rise = high - low
+	if rise <= 0 then
+		return 0, nil
+	end
+	local seen = table.clone(exclude or {})
+	for _, name in { MODELS.WorldFolder, NOT_GROUND[1], NOT_GROUND[2] } do
+		local folder = Workspace:FindFirstChild(name)
+		if folder then
+			table.insert(seen, folder)
+		end
+	end
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(seen, player.Character)
+		end
+	end
+	local params = RaycastUtil.excluding(seen)
+	local up = Vector3.yAxis * rise
+	local blocked, first = 0, nil
+	for _, point in columns do
+		local bottom = Vector3.new(point.X, low, point.Z)
+		local over = solidAlong(bottom, up, params, seen) or solidAlong(bottom + up, -up, params, seen)
+		if over then
+			blocked += 1
+			first = first or over
+			if limit and blocked > limit then
+				break
+			end
+		end
+	end
+	return blocked, first
+end
+
+--[[ The columns `overhang` asks about round a point: the point itself and
+     `bearings` points on each ring of `radii`, in that order, the first
+     bearing along +X. ]]
+function ModelKit.columnsAround(centre: Vector3, radii: { number }, bearings: number): { Vector3 }
+	local columns = { centre }
+	for _, radius in radii do
+		for step = 0, bearings - 1 do
+			local angle = step * (math.pi * 2 / bearings)
+			table.insert(columns, centre + Vector3.new(math.cos(angle), 0, math.sin(angle)) * radius)
+		end
+	end
+	return columns
 end
 
 -- ── models ──────────────────────────────────────────────────────────────────

@@ -378,7 +378,16 @@ pickups (`FL_Pickup`, Wally included), turrets (`FL_Turret`) and
 `FL_Extraction` left out; with no floor there, the pad's centre is used.
 Nothing it builds collides, answers a raycast or takes a touch. The flare and
 the band never change once they are built; the searchlight (`Searchlight`)
-joins them in the folder at 10 s.
+joins them in the folder at 10 s, a SpotLight 36 studs over the pad whose
+visible shaft (`Searchlight Shaft`) ends `RadiusHeight` + 7 studs over it, over
+the head of anybody the circle counts, as wide there as its cone: run down to
+the floor, the camera-facing ribbon stood as a flat sheet between every
+survivor in the circle and the flare. Both beams face the camera, so each
+screen fades them where its own camera stands in or beside one
+(`client/Effects/LastLightBeams.lua`, started by LastLightController): a local
+write of each Beam's Transparency, put back to the server's the moment the
+camera is clear, so a survivor standing on the flare no longer looks out
+through the pillar.
 
 From the flare to the bell it also publishes `Attributes.Player.InLight` on
 every survivor still in the fight (downed included), five times a second and
@@ -682,7 +691,10 @@ CampaignService:hasEscaped(player: Player): boolean
   round (nil, `{}`, `false`, `""`, `(1, 1)`, or the elapsed time unchanged), so
   callers need no mode check of their own.
 - The work is in plain modules under `Round/Campaign/`, not services: `Sites`
-  (where the towers stand), `Towers` (one tower's rule and look), `TowerPuzzles`
+  (where the towers stand, never with anything solid over where the lamps go
+  while a clear spot fits: `ModelKit.overhang`, asked again of the real lamps by
+  `Towers.build`),
+  `Towers` (one tower's rule and look), `TowerPuzzles`
   (the job each tower asks for before it lights: a tower that has one unlocks
   Sealed, is stepped there instead of by `Towers.step`, and goes Dark once
   solved; the presses, the fuse's carry and drops, the reset), `TowerPuzzleSpots`
@@ -691,8 +703,9 @@ CampaignService:hasEscaped(player: Player): boolean
   `TowerPuzzleProps` (the junction box, the fuse and its case, the note, the tag
   and the amber circle, built at the unlock), `Finale` (the radio mast),
   `Landing` (where the helicopter sets down), `Cutscene` (the server side of the
-  escape), `Ladder` (the wave schedule), `ModelKit` (names, ground, supplied
-  models, and the journal that puts every borrowed map property back) and
+  escape), `Ladder` (the wave schedule), `ModelKit` (names, ground, the sky
+  over a point, supplied models, and the journal that puts every borrowed map
+  property back) and
   `Types`. The code and the switch order are rolled server-side by
   `Level/Puzzles/TowerCode` and `TowerOrder`, from the same values the note and
   the tag print. Towers and their puzzles' props are built outside the map, in
@@ -956,6 +969,8 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/TowerPuzzleController.lua` | `"TowerPuzzleController"` | a press on a light tower's puzzle prop (fuse, note, junction box) sent as TowerPuzzleAct, and TowerPuzzleResult routed to VaultController's keypad or GeneratorController's board on their tower route; draws nothing |
 | `Effects/CutsceneController.lua` | `"CutsceneController"` | Campaign's escape, flown on every client from `FL_CampaignCutsceneAt`, and its Studio preview (`CampaignConfig.Debug`: `PreviewReplayKey`, F8, and the round-start `PreviewCutscene`, off); takes the camera and gives it back by five independent exits |
 | `Effects/CutsceneTimeline.lua` | *(none — a helper)* | the escape's flight, camera and boarding: pure arithmetic on a landing-zone frame and a time |
+| `Effects/CutsceneNight.lua` | *(none — a helper)* | the escape's night light: moonlight on the cutscene's own helicopter, a far-out sheen and a lift on the film's grade, by how dark Lighting.ClockTime says it is; required inside CutsceneController:play, gone with the film |
+| `Effects/LastLightBeams.lua` | *(none — a helper)* | Last Light's camera-facing beams (the pillar, the searchlight's shaft) faded on this screen where its camera stands in or beside them; started by LastLightController |
 
 ### The pieces of a broken thing
 
