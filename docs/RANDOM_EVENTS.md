@@ -309,8 +309,11 @@ special that pins you holds you for good. **Restock** runs the item restock now
 and says what each item section did, because the command bar cannot call it (it
 gets its own copy of the game's modules, not the running ones). And **EndRound**
 ends the round in progress at once, as a win or a wipe, so what comes after a
-round can be checked without playing one out. `Round/TestSwitches.lua` owns all
-of it.
+round can be checked without playing one out. **Poses** stands stand-in
+survivors in every code-built pose, and puts a real survivor down, on a ledge or
+under a special, so the poses can be reviewed from a client.
+`Round/TestSwitches.lua` owns all of it (the lineup itself is
+`Round/PoseLineup.lua`).
 
 **In Studio, during a Play session**:
 
@@ -329,7 +332,18 @@ workspace:SetAttribute("FL_DebugTest", "God:on")
 workspace:SetAttribute("FL_DebugTest", "Calm:on")
 workspace:SetAttribute("FL_DebugTest", "EndRound")
 workspace:SetAttribute("FL_DebugTest", "EndRound:wipe")
+workspace:SetAttribute("FL_DebugTest", "Poses")
+workspace:SetAttribute("FL_DebugTest", "Poses:off")
 ```
+
+`Poses` puts up the whole lineup (5 rows of stand-ins, one column per pose) in
+front of the first player with a body; `Poses:<column>` (for example
+`Poses:HunterPin`) only that column; `Poses:cycle` swaps every column between
+its pose and standing every 4 s (again to stop); `Poses:down:<name>`,
+`Poses:hang:<name>`, `Poses:pin:<Hunter|Tongue|Charger|Jockey>:<name>` and
+`Poses:up:<name>` do it to a real survivor; `Poses:off` clears everything it
+made. Poses are drawn on clients only: look from a client window, where the
+Output also shows `[SurvivorPose]` lines.
 
 `Book`, `Tank` and `LastLight` need a round in progress (wave 1 or later).
 `Restock` and `EndRound` need a round running too, but its prep counts. `God`
@@ -635,12 +649,15 @@ Every refusal is `[TestSwitches] FL_DebugTest "<value>" refused: <why>`:
 | Why | What it means |
 |---|---|
 | `no round is in progress with a survivor up; start one and wait for wave 1` | `Book`, `Tank` or `LastLight`. Prep is refused too: wave 1 starting clears every book and resets the Director |
-| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Tank, LastLight, Restock, God (God:on, God:off), Calm (Calm:on, Calm:off) and EndRound (EndRound:win, EndRound:wipe)` | a typo |
+| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Tank, LastLight, Restock, God (God:on, God:off), Calm (Calm:on, Calm:off), EndRound (EndRound:win, EndRound:wipe) and Poses (Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, Poses:pin:<Kind>:<name>, Poses:up:<name>)` | a typo |
 | `no round is running; start one (prep counts) so the map and the team are where a restock would find them` | `Restock` in the lobby or on the scoreboard |
 | `this map has no FL_ItemSpawn pads, so there is nothing to restock ...` | `Restock`: the map has no pads (run TagMap on it); its own item folders still refill by themselves |
 | `LevelService:restockItems threw: <error>` | `Restock`: the restock raised an error; the text after `threw:` says where |
 | `no round is running (the prep counts); start one first` | `EndRound` in the lobby or on a results poster |
 | `"<word>" is neither win nor wipe; EndRound takes win, wipe, or nothing for a win` | `EndRound:<word>` with something other than win or wipe |
+| `not a Poses value; they are ...` | `Poses:<something>` that is not a lineup value |
+| `a lineup is still loading; wait for its line in the Output` | `Poses` pressed again before the last lineup finished |
+| `no player has a body with a HumanoidRootPart to stand the lineup in front of` | `Poses` in the lobby, before anybody has spawned |
 | `"<word>" is neither on nor off; God takes on, off, or nothing to turn it over` (or `Calm takes ...`) | `God:<word>` or `Calm:<word>` with something other than on or off |
 | `no enchantment is called "<name>"; they are EMBER, FROSTBITE, LEECH, SAVAGE` | `Book:<name>` with a name that is not one |
 | `no live survivor has a body right now; set it again in a moment` | `Book`: everybody is respawning |

@@ -176,3 +176,14 @@ if command -v python3 >/dev/null 2>&1 && [ -f scripts/events_fallback.py ]; then
   echo
   python3 -I scripts/events_fallback.py || exit 1
 fi
+
+# The code-built survivor poses (downed, ledge hang, pinned, corpse) are worked
+# out from SurvivorPoseConfig by Shared/Util/PoseRig; pose_previz.py ports that
+# maths value for value and checks every pose, blend and wall fold on block R6
+# and R15 rigs, so a body through the floor, a hand off the lip or a fold left
+# in a wall fails here. Three measures are printed but not gated (the lead's
+# call, with the reason in the script). Its own block, isolated (python3 -I).
+if command -v python3 >/dev/null 2>&1 && [ -f scripts/pose_previz.py ]; then
+  echo
+  python3 -I scripts/pose_previz.py || exit 1
+fi

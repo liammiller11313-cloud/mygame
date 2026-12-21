@@ -59,6 +59,9 @@
 	                RoundService:endRound, so the results poster and everything
 	                after it are a real ending's. A Campaign win skips the finale
 	                and the escape film
+	  Poses         stand-in survivors in every pose (Round/PoseLineup), and
+	                down/hang/pin/up switches for a real survivor; Poses:off
+	                clears everything it made
 
 	God and Calm are the two that stay set. They are plain booleans in this
 	file, false when every Play session starts, never saved and never
@@ -957,11 +960,23 @@ function TestSwitches:debugTest(value: string): string
 	if key == "endround" then
 		return endTheRound(value, argument)
 	end
+	--[[ The survivor poses' Studio lineup (Round/PoseLineup) owns every Poses
+	     value and says what it did or why not; this only routes and prints. ]]
+	if key == "poses" then
+		local status, text = require(script.Parent.PoseLineup).run(value, argument)
+		if status == "refused" then
+			return refuse(value, text)
+		end
+		report(value, text)
+		return status
+	end
 	return refuse(
 		value,
 		string.format(
 			"not a test switch; the values are Book, Book:<%s>, Tank, LastLight, Restock, God (God:on, "
-				.. "God:off), Calm (Calm:on, Calm:off) and EndRound (EndRound:win, EndRound:wipe)",
+				.. "God:off), Calm (Calm:on, Calm:off), EndRound (EndRound:win, EndRound:wipe) and Poses "
+				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
+				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>)",
 			enchantNames()
 		)
 	)
@@ -1024,6 +1039,8 @@ function TestSwitches:start()
 end
 
 function TestSwitches:destroy()
+	-- The lineup's stand-ins, partners and props go with the switches.
+	require(script.Parent.PoseLineup).clear()
 	serviceTrove:destroy()
 end
 

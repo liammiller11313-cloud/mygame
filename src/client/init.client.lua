@@ -77,6 +77,7 @@ local CONTROLLERS = {
 	-- The horde's walk cycle. Client-side because a continuous gait replicated
 	-- from the server would be a quarter of a million property writes a second.
 	"Effects/InfectedPoseController",
+	"Effects/SurvivorPoseController",
 	--[[ Before the HUD, and that is only tidiness — it draws on its own ScreenGui
 	     under everything by DisplayOrder, not by boot order. ]]
 	"UI/Dread",

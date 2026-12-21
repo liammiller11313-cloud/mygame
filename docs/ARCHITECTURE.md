@@ -523,7 +523,11 @@ Client rules:
   with `ResetOnSpawn = false` and the `DisplayOrder` from `UITheme.DisplayOrder`.
 - All UI reads colour, size, font and timing from `UITheme`. No literal colours.
   `docs/LOOK.md` is the map of which number does what.
-- One `RunService.RenderStepped` connection per controller, maximum.
+- One `RunService.RenderStepped` connection per controller, maximum. The one
+  other frame hook is `SurvivorPoseController`'s `RunService.PreSimulation`: the
+  Animator writes every `Motor6D.Transform` just before PreSimulation fires, so
+  a pose written there replaces the Animator's for this frame; written in
+  RenderStepped it would land a frame late or be overwritten.
 
 ---
 
@@ -774,6 +778,31 @@ Two rules:
   none — so `CFrame.Angles(theta, 0, 0)` swings an R15 arm forward and an R6 arm
   out sideways. Derive it: `C0.Rotation:Inverse() * Vector3.xAxis` is the
   parent's right axis in joint space, and it is the correct hinge on any rig.
+
+### Survivor poses
+
+The other survivors' bodies are posed in code on each client when they are
+downed, hanging from a ledge, pinned by a special or dead; the local body never
+is (first person). `Client/Effects/SurvivorPoseController` writes absolute
+`Transform`s every frame in `RunService.PreSimulation`, on Motor6D and
+AnimationConstraint rigs, R15 and R6, and never touches `C0`, `C1` or an
+attachment, so the Animator's own tracks are back the frame a pose lets go.
+
+| | Owns |
+|---|---|
+| `Shared/Config/SurvivorPoseConfig` | every pose, motion, blend and fitting number |
+| `Shared/Util/PoseRig` | the solver: pose tables to Transforms, FK, two-bone IK, the floor fit, `wallFold`, `liftToFloor`, `ledgeTargets` (pure functions) |
+| `Client/Effects/SurvivorPoseSelect` | which pose a body's state and partner call for, and the downed pistol's aim |
+| `Client/Effects/SurvivorPoseFit` | the floor, ledge and wall rays a pose is fitted to |
+| `Server/Infected/Specials/Hunter` | the floor pin: a pinning Hunter moves to the `Pinner` collision group (it collides with Default, so it stays shootable, but not with Survivor, so it can lie on its victim); its corpse keeps the group, and every live exit, and `VersusService._disarm`, put it back to `Infected` |
+| `Client/Effects/CameraController` | the pinned victim's low view, clamped before the downed roll |
+| `Server/Round/PoseLineup` | the Studio lineup behind `FL_DebugTest "Poses"` (stand-ins in every pose, and down/hang/pin/up for a real survivor) |
+
+Survivors are never ragdolled (DamageService skips `processKill` for them), so a
+dead survivor's body holds the Corpse pose until `CharacterRemoving`.
+`scripts/pose_previz.py` is PoseRig ported to Python, value for value, and
+check.sh runs its checks on block R6 and R15 rigs; `studio-scripts/PoseSelfTest.lua`
+prints the same golden lines in Studio for `pose_previz.py --compare`.
 
 ### `Level/MapItemService.lua` → `"MapItemService"`
 
