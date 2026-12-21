@@ -20,6 +20,11 @@
 	the game does to them. Calm takes the horde away and keeps it away, bosses
 	excepted, so a Tank or a book can still be asked for on top.
 
+	And the item restock cannot be called by hand at all: Studio's command bar
+	gets its own copy of every module, not the running game's, so a tester
+	who asked it to restock reached a LevelService with no map and no team.
+	Restock runs the round's own restock and says what each section did.
+
 	── HOW ──────────────────────────────────────────────────────────────────────
 	FL_DebugEvent's pattern (RandomEventDirector:debugEvent), exactly: a
 	Workspace attribute set from the command bar in the Server view of a Play
@@ -39,6 +44,10 @@
 	                throws rocks as a wave's would; refused while one is alive
 	  LastLight     Last Light now, on its own clock, recording nothing
 	                (ExtractionService:debugRun, which owns the whole of it)
+	  Restock       the real restock now, through LevelService:restockItems
+	                (the call a breather makes, without its wave's item
+	                roll), then one line per item section: its pads, what it
+	                placed, and why it placed no more
 	  God           switches God mode on or off; God:on and God:off set it
 	                outright. No survivor takes damage, goes down or dies from
 	                anything the game does, and nobody already down bleeds out
@@ -736,6 +745,182 @@ local function setCalm(value: string, argument: string?): string
 	return "done"
 end
 
+-- ── Restock ─────────────────────────────────────────────────────────────────
+
+--[[ "1 pad", "3 pads", "2 stretches". ]]
+local function countOf(count: number, noun: string, plural: string?): string
+	return string.format("%d %s", count, if count == 1 then noun else (plural or noun .. "s"))
+end
+
+--[[ Which section a restock report row is: its container, and for one
+     stretch of a container cut along the route, which stretch and the
+     stretch of route (flow) it covers. ]]
+local function sectionName(row: { [string]: any }): string
+	local stretch = row.stretch
+	if typeof(stretch) == "table" then
+		return string.format(
+			"%q stretch %d of %d (route %d-%d)",
+			tostring(row.name),
+			stretch.index,
+			stretch.count,
+			math.round(stretch.from),
+			math.round(stretch.to)
+		)
+	end
+	return string.format("%q (an area, around route %d)", tostring(row.name), math.round(row.flow or 0))
+end
+
+--[[ What a row's section did, and why it did no more: a section that was
+     not offered, from what restockItems saw; one that was, from what
+     ItemPlacer rolled and built. There is no cooldown and no per-kind cap
+     in a restock to report: the roll, the free pads, the distance and the
+     builds are everything that limits one. ]]
+local function sectionVerdict(row: { [string]: any }, window: number): string
+	if row.allClaimed then
+		return "not restocked: every pad in it is claimed for the round (Wally's, a light tower's or a "
+			.. "puzzle prop's), so it is left out"
+	end
+	if not row.offered then
+		if typeof(row.stretch) == "table" then
+			return string.format(
+				"not restocked: too far from the team. No survivor is in it or the stretch next to it (the "
+					.. "nearest is %s away, %d studs along the route)",
+				countOf(row.apart or 0, "stretch", "stretches"),
+				math.round(row.gap or 0)
+			)
+		end
+		return string.format(
+			"not restocked: too far from the team, %d studs ahead of the furthest survivor (an area restocks "
+				.. "up to %d ahead, and anywhere behind)",
+			math.round(row.ahead or 0),
+			window
+		)
+	end
+
+	local lead = if row.fallback
+		then "restocked as the nearest section that could take stock, because none near the team could; "
+		else "restocked: "
+	local rolled, placed, failed = row.rolled or 0, row.placed or 0, row.failed or 0
+	if rolled == 0 then
+		return lead .. "placed nothing, because no pad in it was free (each holds stock or is claimed)"
+	end
+	local why
+	if failed > 0 then
+		why = string.format(
+			"%d of its roll failed to build (ItemPlacer and PlaceholderFactory say which item and why, once a "
+				.. "server, so look higher in the Output)",
+			failed
+		)
+	elseif placed >= rolled then
+		why = string.format(
+			"that was its whole roll: %d, from %d to %d (a hurt team rolls nearer %d)",
+			rolled,
+			row.rolledFrom or rolled,
+			row.rolledTo or rolled,
+			row.rolledTo or rolled
+		)
+	else
+		why = string.format("it rolled %d and ran out of free pads first", rolled)
+	end
+	return string.format("%splaced %d. No more because %s", lead, placed, why)
+end
+
+--[[
+	The real restock, now, and what it did section by section.
+
+	LevelService:restockItems with a report table: the call a breather makes
+	when its wave's item roll comes up (and the Airdrop and a solved puzzle
+	make without one), so this places items exactly where and how many a
+	breather would, and the lines say what each section's pads held, what it
+	placed and why no more. The wave's item roll and the NO AMMO DROPS
+	modifier are not asked, as the Airdrop does not ask them: the point is
+	to see the restock itself.
+
+	Prep counts as a round here, unlike for Book and Tank: the prep restock
+	is one of the things worth checking, and nothing at wave 1 takes items
+	away.
+]]
+local function runRestock(value: string): string
+	local level = Registry.find("LevelService")
+	if not level or typeof(level.restockItems) ~= "function" then
+		return refuse(value, "LevelService is not registered, so nothing can restock")
+	end
+	if not Registry.find("ItemPlacer") then
+		return refuse(value, "ItemPlacer is not registered, so no pad can be stocked")
+	end
+	local state = Workspace:GetAttribute(GA.RoundState)
+	if state ~= Enums.RoundState.Starting and state ~= Enums.RoundState.InProgress then
+		return refuse(
+			value,
+			"no round is running; start one (prep counts) so the map and the team are where a restock would "
+				.. "find them"
+		)
+	end
+
+	local result: { [string]: any } = {}
+	local ok, offered = pcall(level.restockItems, level, result)
+	if not ok then
+		return refuse(value, "LevelService:restockItems threw: " .. tostring(offered))
+	end
+	local rows = if typeof(result.sections) == "table" then result.sections else {}
+	if #rows == 0 then
+		return refuse(
+			value,
+			"this map has no FL_ItemSpawn pads, so there is nothing to restock (its own item folders refill "
+				.. "by themselves; see docs/MAPS_AND_CRATES.md)"
+		)
+	end
+
+	local window = tonumber(result.window) or 0
+	local placed, holding, claimed = 0, 0, 0
+	local fellBack = false
+	for index, row in rows do
+		placed += row.placed or 0
+		holding += (row.held or 0) + (row.placed or 0)
+		claimed += row.claimed or 0
+		fellBack = fellBack or row.fallback == true
+		report(
+			value,
+			string.format(
+				"section %d of %d, %s: %s (%d claimed for the round, %d holding stock, %d free); %s",
+				index,
+				#rows,
+				sectionName(row),
+				countOf(row.padCount or 0, "pad"),
+				row.claimed or 0,
+				row.held or 0,
+				row.free or 0,
+				sectionVerdict(row, window)
+			)
+		)
+	end
+
+	local flows = {}
+	for _, flow in (if typeof(result.flows) == "table" then result.flows else {}) do
+		table.insert(flows, tostring(math.round(flow)))
+	end
+	-- The fallback's one section is by definition not near the team, so the
+	-- summary must not call it that.
+	report(
+		value,
+		string.format(
+			"offered %d of %d sections, %s (survivors at route %s), and placed %s. The pads now hold %s, and "
+				.. "%s claimed for the round. A breather does this only when its wave's item roll comes up; this "
+				.. "switch skips that roll, as the Airdrop does",
+			tonumber(offered) or 0,
+			#rows,
+			if fellBack
+				then "the nearest that could take stock, because none near the team could"
+				else "the ones near the team",
+			if #flows > 0 then listed(flows) else "0",
+			countOf(placed, "item"),
+			countOf(holding, "item"),
+			if claimed == 1 then "1 pad is" else string.format("%d pads are", claimed)
+		)
+	)
+	return "done"
+end
+
 -- ── the switch ──────────────────────────────────────────────────────────────
 
 --[[
@@ -760,6 +945,9 @@ function TestSwitches:debugTest(value: string): string
 	if not tail and key == "lastlight" then
 		return runLastLight(value)
 	end
+	if not tail and key == "restock" then
+		return runRestock(value)
+	end
 	if key == "god" then
 		return setGod(value, argument)
 	end
@@ -772,8 +960,8 @@ function TestSwitches:debugTest(value: string): string
 	return refuse(
 		value,
 		string.format(
-			"not a test switch; the values are Book, Book:<%s>, Tank, LastLight, God (God:on, God:off), Calm "
-				.. "(Calm:on, Calm:off) and EndRound (EndRound:win, EndRound:wipe)",
+			"not a test switch; the values are Book, Book:<%s>, Tank, LastLight, Restock, God (God:on, "
+				.. "God:off), Calm (Calm:on, Calm:off) and EndRound (EndRound:win, EndRound:wipe)",
 			enchantNames()
 		)
 	)

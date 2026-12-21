@@ -305,9 +305,12 @@ throw), and Last Light (the last 40 seconds of the final wave). Each one shows i
 seconds, through the code a round uses. Two more values, **God** and **Calm**,
 keep a solo test alive while you look: a tester driving Studio through scripts
 cannot aim or shove, an idle survivor is down about 53 seconds into wave 1, and a
-special that pins you holds you for good. And **EndRound** ends the round in
-progress at once, as a win or a wipe, so what comes after a round can be checked
-without playing one out. `Round/TestSwitches.lua` owns all of it.
+special that pins you holds you for good. **Restock** runs the item restock now
+and says what each item section did, because the command bar cannot call it (it
+gets its own copy of the game's modules, not the running ones). And **EndRound**
+ends the round in progress at once, as a win or a wipe, so what comes after a
+round can be checked without playing one out. `Round/TestSwitches.lua` owns all
+of it.
 
 **In Studio, during a Play session**:
 
@@ -321,15 +324,17 @@ workspace:SetAttribute("FL_DebugTest", "Book")
 workspace:SetAttribute("FL_DebugTest", "Book:SAVAGE")
 workspace:SetAttribute("FL_DebugTest", "Tank")
 workspace:SetAttribute("FL_DebugTest", "LastLight")
+workspace:SetAttribute("FL_DebugTest", "Restock")
 workspace:SetAttribute("FL_DebugTest", "God:on")
 workspace:SetAttribute("FL_DebugTest", "Calm:on")
 workspace:SetAttribute("FL_DebugTest", "EndRound")
 workspace:SetAttribute("FL_DebugTest", "EndRound:wipe")
 ```
 
-`Book`, `Tank` and `LastLight` need a round in progress (wave 1 or later), and
-`EndRound` needs a round running (its prep counts). `God` and `Calm` can be set at
-any time, the lobby and prep included, and stay set until you change them or the
+`Book`, `Tank` and `LastLight` need a round in progress (wave 1 or later).
+`Restock` and `EndRound` need a round running too, but its prep counts. `God`
+and `Calm` can be set at any time, the lobby and prep included, and stay set
+until you change them or the
 Play session ends.
 
 The attribute is cleared as soon as it is read, so setting the same value again
@@ -348,6 +353,7 @@ the Play session starts.
 | `Book:SAVAGE` | that one, by id or display name in any case (`Book:ember`, `Book:Frostbite`). It does not move the `Book` order |
 | `Tank` | a Tank through `DirectorService:releaseBoss`, the call a boss wave makes: placed out of every survivor's sight, with the TANK card, the boss bar and the boss music, then it hunts the team and throws rocks as a wave's Tank does. The wave's own `TANK!` subtitle does not come with it, because RoundService says that at the top of the wave, not at the release. If it dies it drops a book the usual way, at most one a wave (`EnchantConfig.Drop.OnePerWave`) |
 | `LastLight` | Last Light now, on its own 40-second clock: the red flare over the pad the real pick chooses, the EVAC arrow, `FL_InLight` on every survivor, the horde lured at 15 s and the searchlight at 10 s. At its zero the Output says who would have been EXTRACTED and who would have HELD THE LINE, and everything goes back |
+| `Restock` | the item restock a breather does, now (`LevelService:restockItems`, without the wave's item roll, as the Airdrop does it). Items appear on the free pads near the team, and the Output has one line per item section: how many pads it has (and how many are claimed for the round, holding stock or free), what it placed, and why it placed no more. See *Restock* below |
 | `God` | switches God mode on or off; `God:on` and `God:off` set it outright. While it is on, no survivor takes damage, goes down or dies from anything the game does, and anybody already down stops bleeding out. See *God and Calm* below |
 | `Calm` | switches Calm mode on or off; `Calm:on` and `Calm:off` set it outright. Turning it on removes every infected that is up except the bosses, and while it is on nothing but a boss spawns. See *God and Calm* below |
 | `EndRound` | ends the round now as a win (`EndRound:win` is the same), or `EndRound:wipe` as a team wipe, in any mode, through `RoundService:endRound`, the call a real ending makes. The results poster comes up and everything after it follows as it would after that ending, rewards and all (saved, with Studio API access on). See *Ending a round* below |
@@ -358,6 +364,8 @@ What each one prints when it works:
 - `[TestSwitches] FL_DebugTest "Tank": released a Tank at (x, y, z), N studs from the nearest survivor; it hunts the team and throws rocks as a wave's Tank does`
 - `[TestSwitches] FL_DebugTest "LastLight": Last Light is running: flare at (x, y, z), N studs from the team (in the 80-320 band); ends in 40 s. ...`
 - and at that run's zero, `[ExtractionService] FL_DebugTest LastLight: zero. Would be EXTRACTED: <names or nobody>. Would have HELD THE LINE: <names or nobody>. ...`
+- `[TestSwitches] FL_DebugTest "Restock": section 1 of 5, "FL_Nodes" stretch 1 of 5 (route 22-175): 4 pads (1 claimed for the round, 0 holding stock, 3 free); restocked: placed 3. No more because that was its whole roll: 3, from 2 to 5 (a hurt team rolls nearer 5)`, one line per section, then
+  `[TestSwitches] FL_DebugTest "Restock": offered 2 of 5 sections, the ones near the team (survivors at route 4), and placed 5 items. The pads now hold 5 items, and 3 pads are claimed for the round. ...`
 - `[TestSwitches] FL_DebugTest "God:on": God is ON: no survivor takes damage, goes down or dies from anything the game does, ...`
 - `[TestSwitches] FL_DebugTest "Calm:on": Calm is ON: removed 23 Commons, 2 Hunters and 1 Spitter (the bosses stay: 1 Tank). Nothing but a boss spawns until Calm:off: ...`
 - `[TestSwitches] FL_DebugTest "EndRound": ended the Campaign round as a Victory, through RoundService:endRound; the results poster and the post-round flow follow as after a real ending. Its rewards are real too: the round's money, XP and leaderboard stats are paid, and saved to your profile and the leaderboards when Studio API access is on`
@@ -462,6 +470,70 @@ light!") are subtitles sent the moment they are said, and a subtitle already on 
 client's screen or in its queue cannot be called back. A run cut short just after
 its searchlight can leave that line up for its 3 seconds.
 
+### Restock
+
+**Restock places items for real**, exactly where and as many as a breather whose
+item roll came up would, and then says what each item section did. The pads are
+the `FL_ItemSpawn` ones (docs/MAPS_AND_CRATES.md, *Restock sections*): TagMap's 18
+along the route, cut into stretches of about 160 studs, or a hand-built map's own
+areas. The wave's item roll and the NO AMMO DROPS modifier are not asked, as the
+Airdrop does not ask them.
+
+Each section gets one line, in route order: its name (`"FL_Nodes" stretch 2 of 5
+(route 175-329)` for a stretch of TagMap's folder, `"Shop" (an area, around route
+412)` for an area of a hand-built map), its pads (how many are claimed for the
+round, how many still hold an item, how many are free), and one verdict:
+
+| The line ends | Why it placed no more |
+|---|---|
+| `restocked: placed 3. No more because that was its whole roll: 3, from 2 to 5 (a hurt team rolls nearer 5)` | **the roll**: each section rolls how many to place, 2 to 5 for a healthy team, the bottom rising toward 5 as the team is hurt, and it placed them all |
+| `... No more because it rolled 4 and ran out of free pads first` | **free pads**: it rolled more than it had free pads (a TagMap stretch has 3 or 4) |
+| `restocked: placed nothing, because no pad in it was free (each holds stock or is claimed)` | **free pads**: every pad still holds an item (nobody took it since the last restock) or is claimed |
+| `... No more because 2 of its roll failed to build (...)` | **the build**: an item the map cannot make. ItemPlacer or PlaceholderFactory names it once a server, higher in the Output; usually a medkit on a map with no usable `Medkits` folder model |
+| `not restocked: too far from the team. No survivor is in it or the stretch next to it (the nearest is 2 stretches away, 320 studs along the route)` | **distance**, for a stretch: only the stretch each survivor is in and one either side restock |
+| `not restocked: too far from the team, 300 studs ahead of the furthest survivor (an area restocks up to 240 ahead, and anywhere behind)` | **distance**, for an area of a hand-built map |
+| `not restocked: every pad in it is claimed for the round (Wally's, a light tower's or a puzzle prop's), so it is left out` | **claims**: Wally's pad, and in Campaign the pads under the light towers and their puzzle spots, stay empty all round |
+| `restocked as the nearest section that could take stock, because none near the team could; ...` | nothing near the team could take anything, so the nearest section that could got the roll instead |
+
+A stretch of route with no pad in it is no section, so the stretch numbers can
+skip: `section 5 of 5, "FL_Nodes" stretch 6 of 6` means one of the six stretches
+had no pad. It still counts as a stretch when the switch says how many stretches
+away the team is.
+
+There is **no cooldown and no per-kind cap** in a restock: the roll, free pads,
+distance, claims and a build that fails are everything that limits one. A
+restock never takes anything away. The last line adds it up:
+`offered 2 of 5 sections, the ones near the team (survivors at route 4), and placed
+5 items. The pads now hold 5 items, and 3 pads are claimed for the round.` When
+only the nearest section was offered because nothing near the team could take
+stock, it says `offered 1 of 5 sections, the nearest that could take stock,
+because none near the team could` instead.
+
+What to expect on a TagMap map with the team at the spawn: stretches 1 and 2 are
+offered and every other stretch is too far; together they take about 5 or 6 items
+when their pads are free. Now and then Wally (and in Campaign light tower 1 and
+its puzzle spot) claims every pad of stretch 1; it then says every pad is
+claimed, and stretch 2 is offered alone. With the team further along, three
+stretches are offered. docs/MAPS_AND_CRATES.md has the numbers.
+
+**A restock check, solo:**
+
+1. Turn God and Calm on during prep (*A long solo check*, below).
+2. Still in prep, run `Restock`. Stretches 1 and 2 say `restocked`, and the rest
+   say `too far from the team`. Now and then stretch 1 says every pad in it is
+   claimed instead, when Wally (and in Campaign light tower 1 and its puzzle
+   spot) took all of its pads, and stretch 2 alone says `restocked`. The prep
+   restock has just filled stretches 1 and 2, so they place little or nothing
+   now: their `holding stock` counts are what the prep put out, about 5 or 6
+   between them (fewer when their pads are claimed: Wally, and in Campaign
+   light tower 1 and its puzzle spot).
+3. Take a few items off those pads (each one you take frees its pad; what you
+   were already holding drops to the floor, which is not a pad) and run
+   `Restock` again: the freed pads in stretches 1 and 2 fill again, as far as
+   each stretch's roll goes.
+4. Walk about halfway along the route (in Campaign, to light tower 2) and run
+   `Restock`: the stretch you are in and the one either side say `restocked`.
+
 ### God and Calm
 
 Both are switches that stay set: on until you turn them off, through any number
@@ -563,7 +635,10 @@ Every refusal is `[TestSwitches] FL_DebugTest "<value>" refused: <why>`:
 | Why | What it means |
 |---|---|
 | `no round is in progress with a survivor up; start one and wait for wave 1` | `Book`, `Tank` or `LastLight`. Prep is refused too: wave 1 starting clears every book and resets the Director |
-| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Tank, LastLight, God (God:on, God:off), Calm (Calm:on, Calm:off) and EndRound (EndRound:win, EndRound:wipe)` | a typo |
+| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Tank, LastLight, Restock, God (God:on, God:off), Calm (Calm:on, Calm:off) and EndRound (EndRound:win, EndRound:wipe)` | a typo |
+| `no round is running; start one (prep counts) so the map and the team are where a restock would find them` | `Restock` in the lobby or on the scoreboard |
+| `this map has no FL_ItemSpawn pads, so there is nothing to restock ...` | `Restock`: the map has no pads (run TagMap on it); its own item folders still refill by themselves |
+| `LevelService:restockItems threw: <error>` | `Restock`: the restock raised an error; the text after `threw:` says where |
 | `no round is running (the prep counts); start one first` | `EndRound` in the lobby or on a results poster |
 | `"<word>" is neither win nor wipe; EndRound takes win, wipe, or nothing for a win` | `EndRound:<word>` with something other than win or wipe |
 | `"<word>" is neither on nor off; God takes on, off, or nothing to turn it over` (or `Calm takes ...`) | `God:<word>` or `Calm:<word>` with something other than on or off |

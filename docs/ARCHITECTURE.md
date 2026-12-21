@@ -326,9 +326,12 @@ rather than `could not spawn`.
 
 ### `Director/ItemPlacer.lua`
 ```lua
-ItemPlacer:populateSection(section: Instance | { BasePart }): number  -- a container, or one stretch's pads
+ItemPlacer:populateSection(section: Instance | { BasePart }, detail: {}?): number  -- a container, or one stretch's pads
+ItemPlacer:describeSection(section: Instance | { BasePart }, detail: {})  -- read-only: pads, claimed, held, free
 ItemPlacer:spawnPickup(slot: string, itemId: string, position: Vector3): Model?
 ```
+`detail` (both) is the Restock test switch's report row: what the section's pads
+hold, and from populateSection the roll, what landed and what failed to build.
 Chooses what to place from `DirectorConfig.ItemPlacement`, weighted by
 `SurvivorService:getTeamHealthFraction()`. `ItemPlacer:clearPlaced()` takes the
 unclaimed shelf stock off the map; it runs on `mapChanged` and at prep.
@@ -428,6 +431,7 @@ keeps `HordeHeadroom` of room.
 ```lua
 LevelService:getFlowDistance(position: Vector3): number
 LevelService:getSurvivorFlow(): number         -- the furthest-ahead survivor
+LevelService:restockItems(report: {}?): number -- stock the sections near the team; report fills one row per section
 LevelService:getSpawnNodes(): { BasePart }
 LevelService:getSafeRooms(): { Model }
 LevelService:setObjective(text: string)
@@ -892,16 +896,18 @@ ExtractionService:debugRun(): (boolean, string) -- its LastLight; started, and w
 `RunService:IsStudio()`, the `FL_DebugEvent` pattern: cleared on start and as
 soon as it is read, every refusal printed with its reason. `Book` drops an
 enchantment book in front of the first live survivor (`EnchantService:dropBook`),
-`Tank` releases one through `DirectorService:releaseBoss`, and `LastLight` runs
+`Tank` releases one through `DirectorService:releaseBoss`, `LastLight` runs
 Last Light on its own clock through ExtractionService's real step, recording
-nothing. `God` and `Calm` are flags read at call time: SurvivorService asks
-`isGod` in `damage`, the downed and hanging clocks, `ledgeHang` and the body's
-`Humanoid.Died` handler, which turns a death the engine causes in a round (the
-void, a Brickbattle tool) into a respawn at a spawn point with the starting
-loadout; InfectedService's `spawn` and DirectorService's `_drainQueue` ask
-`isCalm`. Every one of those guards also checks `RunService:IsStudio()`, and
-outside Studio both flags only ever answer false; the module registers and does
-nothing else. See `docs/RANDOM_EVENTS.md`, *Studio test switches*.
+nothing, and `Restock` runs `LevelService:restockItems` with a report table and
+prints one line per item section. `God` and `Calm` are flags read at call time:
+SurvivorService asks `isGod` in `damage`, the downed and hanging clocks,
+`ledgeHang` and the body's `Humanoid.Died` handler, which turns a death the
+engine causes in a round (the void, a Brickbattle tool) into a respawn at a
+spawn point with the starting loadout; InfectedService's `spawn` and
+DirectorService's `_drainQueue` ask `isCalm`. Every one of those guards also
+checks `RunService:IsStudio()`, and outside Studio both flags only ever answer
+false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+*Studio test switches*.
 
 ## New client modules
 

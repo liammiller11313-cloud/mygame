@@ -143,14 +143,28 @@ local survivorSpawnDirty = true
 local panicTriggers: { [BasePart]: boolean } = {} -- part -> already fired
 local panicDirty = true
 
+--[[ Where one stretch sits in its container's cut: its place (`index` of
+     `count`, in route order), the flow it covers (`from` to `to`), and the
+     cut's own start and stretch length, which say which stretch any point of
+     the route falls in. restockItems reads it; see cutAlongRoute. ]]
+type Stretch = {
+	index: number,
+	count: number,
+	from: number,
+	to: number,
+	low: number,
+	width: number,
+}
+
 --[[ One restock section: a container of pads, or one stretch of a container
-     that runs along a long part of the route. `pads` is nil for a whole
-     container, whose pads ItemPlacer finds for itself exactly as it always
-     has, and the stretch's own pads otherwise. ]]
+     that runs along a long part of the route. `pads` and `stretch` are nil
+     for a whole container, whose pads ItemPlacer finds for itself exactly as
+     it always has, and the stretch's own pads and place otherwise. ]]
 type Section = {
 	container: Instance,
 	flow: number,
 	pads: { BasePart }?,
+	stretch: Stretch?,
 }
 local sections: { Section } = {}
 local sectionsDirty = true
@@ -454,7 +468,9 @@ end
 	along 246 studs of its route, and stays one section.
 
 	A stretch with no pad in it is no section; each one's flow is the mean of
-	its own pads', the same figure a whole container is given.
+	its own pads', the same figure a whole container is given, and each one
+	also carries its place in the cut (a Stretch), which is what restockItems
+	measures the team against.
 
 	Also returns the span the pads cover and the length of one stretch, for the
 	line the rebuild prints about it.
@@ -462,7 +478,7 @@ end
 local function cutAlongRoute(
 	pads: { BasePart },
 	flows: { number }
-): ({ { pads: { BasePart }, flow: number } }?, number, number)
+): ({ { pads: { BasePart }, flow: number, stretch: Stretch } }?, number, number)
 	if #pads <= DirectorConfig.ItemPlacement.MaxItemsPerSection then
 		return nil, 0, 0
 	end
@@ -498,7 +514,18 @@ local function cutAlongRoute(
 	for slot = 1, count do
 		local stretch = stretches[slot]
 		if stretch then
-			table.insert(out, { pads = stretch.pads, flow = stretch.total / #stretch.pads })
+			table.insert(out, {
+				pads = stretch.pads,
+				flow = stretch.total / #stretch.pads,
+				stretch = {
+					index = slot,
+					count = count,
+					from = low + (slot - 1) * width,
+					to = low + slot * width,
+					low = low,
+					width = width,
+				},
+			})
 		end
 	end
 	return out, span, width
@@ -546,6 +573,7 @@ local function rebuildSections()
 				container = container,
 				flow = stretch.flow,
 				pads = stretch.pads,
+				stretch = stretch.stretch,
 			})
 		end
 		table.insert(
@@ -840,6 +868,33 @@ local function survivorFlows(): { number }
 	return flows
 end
 
+--[[ Which stretch of its container's cut the point `flow` along the route
+     falls in, counting on past either end of the cut in stretches of the
+     same length: 0 or less short of the first pad, more than `count` past
+     the last.
+
+     Up to POPULATE_LOOKAHEAD short of the first pad counts as the first
+     stretch, and up to that far past the last pad as the last. TagMap's
+     folder runs the whole route, and the team starts every round a little
+     short of its first pad, in front of the two stretches it is about to
+     walk through. No further than that, though: a container is cut whenever
+     it holds more than MaxItemsPerSection pads along more than 240 studs, so
+     a hand-built street of six pads along 300 studs, halfway along the route,
+     is cut too, and a team at the spawn is nowhere near its first stretch.
+     Clamped with no limit, a restock from anywhere on the map would stock
+     that street's two end stretches every time. ]]
+local function stretchAt(stretch: Stretch, flow: number): number
+	local index = math.floor((flow - stretch.low) / stretch.width) + 1
+	if index < 1 and stretch.low - flow <= POPULATE_LOOKAHEAD then
+		return 1
+	end
+	local high = stretch.low + stretch.count * stretch.width
+	if index > stretch.count and flow - high <= POPULATE_LOOKAHEAD then
+		return stretch.count
+	end
+	return index
+end
+
 --[[
 	Stocks the part of the map the team is fighting in, through ItemPlacer.
 
@@ -860,25 +915,61 @@ end
 	  them, as it always has been.
 
 	  A stretch of a long container (see rebuildSections) is stocked when SOME
-	  survivor is within POPULATE_LOOKAHEAD of it, ahead or behind, and gets its
-	  own two to five. Not "everything behind the furthest one", because a route
-	  can double back on itself: Crossroads' starts by the Tower and ends by
-	  Black Rock about 160 studs away, so one survivor who walked over to Black
-	  Rock read as some 800 studs along, every stretch was behind them, and
-	  every restock filled the whole route.
+	  survivor is in it or in the stretch next to it, ahead or behind, and gets
+	  its own two to five. A survivor up to POPULATE_LOOKAHEAD short of the
+	  container's first pad counts as in its first stretch, and one up to that
+	  far past its last pad as in its last (stretchAt says why no further).
+	  Not "everything behind the furthest one", because a route can double
+	  back on itself: Crossroads' starts by the Tower and ends by Black Rock
+	  about 160 studs away, so one survivor who walked over to Black Rock read
+	  as some 800 studs along, every stretch was behind them, and every
+	  restock filled the whole route.
+
+	── WHY A STRETCH IS COUNTED IN STRETCHES, NOT STUDS ───────────────────────
+	It used to be stocked when a survivor was within POPULATE_LOOKAHEAD (240)
+	studs of its MEAN flow. A stretch is about 160 studs long, and 240 is one
+	and a half of that, which reaches the stretch either side of a survivor
+	standing in the middle of one. But the team starts every round at the very
+	beginning of the route, short of the first pad, where the second stretch's
+	mean is about one and a half stretches PLUS that gap away: past 240 on a
+	160-stud cut, and on Crossroads' 153-stud one whenever the first pad is
+	more than 10 studs along, which TagMap's pads almost always are. So most
+	prep restocks, and every breather restock for a team holding near the
+	spawn, stocked the first stretch alone, and the first stretch is where
+	Wally's pad and the first light tower's are claimed. Crossroads opened a
+	Campaign round with one item on its eighteen pads, and a Classic round on
+	Zombieville still had three at wave 4. Counting stretches gives a team at
+	the spawn the first two and a team further along the one it is in and
+	both neighbours, wherever in a stretch it stands, which is what the
+	restock was meant to do.
 
 	A section whose every pad is claimed for the round (ItemPlacer's
 	hasUnreservedPad) is left out altogether, neither offered nor taken as the
 	nearest, so the fallback below still stocks a section that can take
 	something.
 
+	`report`, when given, is filled in for the Restock test switch: `sections`,
+	one row per section in flow order with what the choice saw (`near`, `gap`
+	studs from the nearest survivor along the route, a stretch's `apart`
+	stretches from the nearest survivor's own and its `stretch` place, a whole
+	container's `ahead` of the furthest survivor, `allClaimed`, `offered`,
+	`fallback`) and what its pads held and took (ItemPlacer:describeSection's
+	and populateSection's counts); `flows`, every survivor's flow; and
+	`window`, POPULATE_LOOKAHEAD.
+
 	Returns the number of sections offered to ItemPlacer.
 ]]
-function LevelService:restockItems(): number
+function LevelService:restockItems(report: { [string]: any }?): number
 	if sectionsDirty then
 		rebuildSections()
 	end
 	local placer = Registry.find("ItemPlacer")
+	local rows: { { [string]: any } } = {}
+	if report then
+		report.sections = rows
+		report.window = POPULATE_LOOKAHEAD
+		report.flows = {}
+	end
 	if not placer or #sections == 0 then
 		return 0
 	end
@@ -890,51 +981,110 @@ function LevelService:restockItems(): number
 	if #flows == 0 then
 		flows = { teamFlow }
 	end
+	if report then
+		report.flows = table.clone(flows)
+	end
 	local checksClaims = typeof(placer.hasUnreservedPad) == "function"
 	local stocked = 0
 	local nearest: Section? = nil
+	local nearestRow: { [string]: any }? = nil
 	local nearestGap = math.huge
+	-- Each report row's section, for describing the ones never offered. Kept
+	-- here rather than in the row: the pad list is this module's own.
+	local offerOf: { [{ [string]: any }]: Instance | { BasePart } } = {}
 
 	for _, section in sections do
 		if not section.container.Parent then
 			continue
 		end
 		local offer = section.pads or section.container
-		if checksClaims and not placer:hasUnreservedPad(offer) then
-			continue
+		local stretch = section.stretch
+		local row: { [string]: any }? = nil
+		if report then
+			row = {
+				name = section.container.Name,
+				flow = section.flow,
+				stretch = if stretch then table.clone(stretch) else nil,
+			}
+			table.insert(rows, row)
+			offerOf[row] = offer
 		end
 
 		local gap: number
 		local wanted: boolean
-		if section.pads then
-			-- A stretch: how far it is from the survivor nearest it, either way.
+		if stretch then
+			-- A stretch: the one each survivor is in, and the one either side.
 			gap = math.huge
+			local apart = math.huge
 			for _, at in flows do
-				gap = math.min(gap, math.abs(section.flow - at))
+				gap = math.min(gap, math.max(stretch.from - at, at - stretch.to, 0))
+				apart = math.min(apart, math.abs(stretchAt(stretch, at) - stretch.index))
 			end
-			wanted = gap <= POPULATE_LOOKAHEAD
+			wanted = apart <= 1
+			if row then
+				row.apart = apart
+			end
 		else
 			-- Behind the team is still worth stocking: in a hold-out round the
 			-- team doubles back constantly, and a map with no flow nodes reports
 			-- every section at 0 anyway.
 			gap = math.abs(section.flow - teamFlow)
 			wanted = section.flow - teamFlow <= POPULATE_LOOKAHEAD
+			if row then
+				row.ahead = section.flow - teamFlow
+			end
+		end
+		if row then
+			row.gap = gap
+			row.near = wanted
+		end
+
+		if checksClaims and not placer:hasUnreservedPad(offer) then
+			if row then
+				row.allClaimed = true
+			end
+			continue
 		end
 		if gap < nearestGap then
 			nearestGap = gap
 			nearest = section
+			nearestRow = row
 		end
 		if wanted then
-			placer:populateSection(offer)
+			if row then
+				row.offered = true
+			end
+			placer:populateSection(offer, row)
 			stocked += 1
 		end
 	end
 
 	-- No section is near enough to stock: stock the closest one rather than
 	-- nothing, because an empty map is not a difficulty setting.
+	--
+	-- Closest by each kind's own gap: a stretch's from the nearest survivor
+	-- to its edge, an area's from the furthest one to its pads' mean, as an
+	-- area's always was. So on a map with both, a stretch can beat an area
+	-- whose pads are as near, by up to a stretch's length (about half that
+	-- when its pads are spread evenly). Left so: only this fallback weighs
+	-- one kind against the other, and measuring areas a new way would change
+	-- which area a map of nothing but areas stocks here.
 	if stocked == 0 and nearest then
-		placer:populateSection(nearest.pads or nearest.container)
+		if nearestRow then
+			nearestRow.offered = true
+			nearestRow.fallback = true
+		end
+		placer:populateSection(nearest.pads or nearest.container, nearestRow)
 		stocked = 1
+	end
+
+	-- What the pads of every section that was not offered hold, for the report.
+	if report and typeof(placer.describeSection) == "function" then
+		for _, row in rows do
+			if not row.offered then
+				placer:describeSection(offerOf[row], row)
+			end
+		end
 	end
 
 	return stocked

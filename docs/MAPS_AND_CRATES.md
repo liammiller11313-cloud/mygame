@@ -102,14 +102,21 @@ What counts as near the team depends on the kind of section:
   has reached it, or is within 240 studs of reaching it. Everything behind that
   survivor counts, so a team spread along the whole of a hand-built map sees
   most of it restocked at once.
-- **A stretch** is stocked when any survivor is within 240 studs of it along
-  the route, ahead or behind: about the stretch each survivor is in and one
-  either side. Not everything behind the furthest survivor, because a route
-  can double back on itself. Crossroads' starts by the Tower and ends by Black
-  Rock, about 160 studs apart, so one survivor who walks over to Black Rock is
-  near the end of the route: they get the last stretch, the team at spawn gets
-  the first ones, and the stretches in between wait until somebody is near
-  them.
+- **A stretch** is stocked when any survivor is in it or in the stretch next
+  to it along the route, ahead or behind: the stretch each survivor is in and
+  one either side. A team at the start of the route (where every round begins)
+  gets the first two stretches; a team further along gets three. A survivor
+  short of the first pad (by up to 240 studs) counts as in the first stretch,
+  and one past the last pad (by up to 240) as in the last. Further out, a
+  survivor is near none of that container's stretches, because a cut container
+  need not run the whole route: a hand-built street of six pads along 300
+  studs, halfway along the route, is cut too, and a team at the spawn is
+  nowhere near it. Not everything behind the furthest survivor, because a
+  route can double back on itself. Crossroads' starts by the Tower and ends by
+  Black Rock, about 160 studs apart, so one survivor who walks over to Black
+  Rock is near the end of the route: they get the last two stretches, the team
+  at spawn gets the first two, and the stretches in between wait until
+  somebody is near them.
 
 A section whose pads are all claimed for the round is left out. Wally's pad,
 and in Campaign the pads under each light tower and at its puzzle spot, are
@@ -120,7 +127,38 @@ something gets the items instead.
 
 Before alpha59 the whole folder was one section, so a restock put 2–5 items on
 pads anywhere along the route, mostly far from the team. Now the stretches near
-the survivors get 2–5 each.
+the survivors get 2–5 each, as many as each has free pads for (a TagMap
+stretch holds about three or four).
+
+Up to alpha60 a stretch was stocked when a survivor stood within 240 studs of
+the *average* of its pads' places along the route. That reaches one stretch
+either side of a survivor in the middle of one, but the team starts every
+round at the very start of the route, short of the first pad, where the second
+stretch's average is about 250 studs away. So most prep restocks, and every
+breather restock for a team holding near the spawn, stocked the first stretch
+alone, which is also where Wally's pad and the first light tower's are
+claimed. In a playtest, Crossroads began a Campaign round with 1 item on its
+18 pads and Zombieville still had 3 at Classic wave 4. Counting stretches
+instead of studs fixed it. With the team at the spawn, about 5 to 6 items go
+out at prep instead of about 3, and a breather that restocks after the team
+has emptied the shelves puts about 5 back (about 8 for a team further along
+the route, where three stretches are near it).
+
+**What to expect on a TagMap map (18 pads), with the team at the spawn**,
+worked out by running the real restock code on stand-in routes cut the way
+the maps are (4 to 6 stretches, Crossroads' 812 studs among them):
+
+| | Prep (wave 1) | A breather restock, shelves emptied | Shelves never touched |
+|---|---|---|---|
+| Classic | 5 to 6 items (was 3 to 4) | about 5 (was about 3) | about 6 to 8 by wave 5, then no more |
+| Campaign | about 5 (was about 3, sometimes 1) | about 5 | about 6 or 7 |
+
+A breather restocks only when its wave's item roll comes up (30% after wave 1,
+up to 75% after wave 14), and a restock never takes anything away: it puts its
+roll on the free pads near the team, so shelves nobody empties fill up to
+their last free pad and then get nothing new. To see what a restock does on a
+real map, section by section, use the `Restock` test switch
+(docs/RANDOM_EVENTS.md, *Studio test switches*).
 
 A map with no route (no `FL_FlowNode` parts) is never cut: every container is
 one section and every restock reaches all of them.

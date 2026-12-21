@@ -483,7 +483,7 @@ Attributes.Game = table.freeze({
 	     the first survivor, a Tank through the Director's own boss release, or
 	     a Last Light on its own clock that records nothing — says why in the
 	     Output if it will not, and clears it. See docs/RANDOM_EVENTS.md. ]]
-	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Tank | LastLight | God[:on|off] | Calm[:on|off] | Poses[:<value>], or nil
+	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Tank | LastLight | Restock | God[:on|off] | Calm[:on|off] | EndRound[:win|wipe] | Poses[:<value>], or nil
 
 	--[[ The pre-round ready gate. `ReadyHold` is true while wave 1 is waiting on
 	     the team; the two counts are published rather than left for each client

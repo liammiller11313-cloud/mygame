@@ -492,6 +492,35 @@ function ItemPlacer:hasUnreservedPad(section: Instance | { BasePart }): boolean
 end
 
 --[[
+	What a section's pads hold right now, written into `detail`: `padCount`
+	(every tagged pad in it), `claimed` (reserved for the round: Wally's, a
+	light tower's, a puzzle prop's), `held` (still holding a pickup) and
+	`free` (could take one now). Changes nothing, not even the forgetting of a
+	taken pickup that takesStock does. The Restock test switch's report reads
+	it, through populateSection or LevelService:restockItems.
+]]
+function ItemPlacer:describeSection(section: Instance | { BasePart }, detail: { [string]: any })
+	local count, claimed, held = 0, 0, 0
+	if typeof(section) == "Instance" or typeof(section) == "table" then
+		for _, pad in padsOf(section) do
+			count += 1
+			if reserved[pad] then
+				claimed += 1
+			else
+				local existing = occupied[pad]
+				if existing and existing.Parent then
+					held += 1
+				end
+			end
+		end
+	end
+	detail.padCount = count
+	detail.claimed = claimed
+	detail.held = held
+	detail.free = count - claimed - held
+end
+
+--[[
 	Fills some of `pads`, returning how many pickups actually landed.
 
 	How MANY is health-weighted too, not just what: the config's range is the
@@ -499,8 +528,13 @@ end
 	rolls the full Min..Max, a team at the hurt threshold rolls Max..Max. Same
 	idea as the item roll — the amount is as quiet a lever as the kind, and it
 	costs no tuning number the config does not already carry.
+
+	`detail`, when given, gets the roll (`rolled`, out of `rolledFrom` to
+	`rolledTo`), what landed (`placed`) and what was rolled for a pad but
+	never built (`failed`: no item for the slot, or a pickup PlaceholderFactory
+	could not build, which it warns about once).
 ]]
-function ItemPlacer:_stock(pads: { BasePart }): number
+function ItemPlacer:_stock(pads: { BasePart }, detail: { [string]: any }?): number
 	-- Fisher-Yates: without it the first pads in tag order are stocked every
 	-- time, and a replay of the same map puts every item back in the same room.
 	for index = #pads, 2, -1 do
@@ -514,6 +548,7 @@ function ItemPlacer:_stock(pads: { BasePart }): number
 	local wanted = random:NextInteger(least, PLACEMENT.MaxItemsPerSection)
 	local count = math.min(wanted, #pads)
 	local placed = 0
+	local failed = 0
 
 	for index = 1, count do
 		local pad = pads[index]
@@ -535,17 +570,27 @@ function ItemPlacer:_stock(pads: { BasePart }): number
 		end
 
 		local itemId = self:_rollItem(slot)
+		local model: Model? = nil
 		if itemId then
 			-- The pad's top surface, so an item on a table is on the table.
 			local top = pad.Position + Vector3.new(0, pad.Size.Y * 0.5, 0)
-			local model = self:spawnPickup(slot, itemId, top)
-			if model then
-				occupied[pad] = model
-				placed += 1
-			end
+			model = self:spawnPickup(slot, itemId, top)
+		end
+		if model then
+			occupied[pad] = model
+			placed += 1
+		else
+			failed += 1
 		end
 	end
 
+	if detail then
+		detail.rolled = wanted
+		detail.rolledFrom = least
+		detail.rolledTo = PLACEMENT.MaxItemsPerSection
+		detail.placed = placed
+		detail.failed = failed
+	end
 	return placed
 end
 
@@ -561,17 +606,28 @@ end
 	were, or a list of pads: what LevelService:getItemSections hands out for one
 	stretch of a container that runs along a long part of the route. Either way
 	it is one section, and gets one section's Min..MaxItemsPerSection.
+
+	`detail`, when given, is filled in for the Restock test switch: what the
+	pads held before (describeSection's counts) and the roll, what landed and
+	what failed (_stock's). A section with no free pad rolls nothing, and says
+	0 for all three.
 ]]
-function ItemPlacer:populateSection(section: Instance | { BasePart }): number
+function ItemPlacer:populateSection(section: Instance | { BasePart }, detail: { [string]: any }?): number
 	if typeof(section) ~= "Instance" and typeof(section) ~= "table" then
 		return 0
+	end
+	if detail then
+		self:describeSection(section, detail)
+		detail.rolled = 0
+		detail.placed = 0
+		detail.failed = 0
 	end
 
 	local pads = self:_availablePads(section)
 	if #pads == 0 then
 		return 0
 	end
-	return self:_stock(pads)
+	return self:_stock(pads, detail)
 end
 
 --[[

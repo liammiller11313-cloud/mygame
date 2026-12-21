@@ -228,9 +228,11 @@ DirectorConfig.ItemPlacement = table.freeze({
 		this length, each its own section: TagMap's pads along Crossroads'
 		812-stud route make about five.
 
-		160 is about the length of one hand-built area, and one and a half of
-		it is the restock window (Spawning.MaxFlowAhead, 240), so a restock
-		reaches the stretch a survivor is in and about one either side of it.
+		160 is about the length of one hand-built area. A restock reaches the
+		stretch each survivor is in and the one either side of it, counted in
+		stretches rather than studs (LevelService:restockItems says why), so
+		this length also sets how far along the route a restock reaches: a
+		team at the spawn gets the first two stretches, about 320 studs.
 		A container stays one section, exactly as before, when its pads fit
 		inside 240 studs of route, and also when there are no more of them than
 		MaxItemsPerSection, however the route bends through it: one restock can
