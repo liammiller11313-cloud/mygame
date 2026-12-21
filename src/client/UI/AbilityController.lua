@@ -51,6 +51,7 @@ local RigUtil = require(Shared.Util.RigUtil)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local PadGlyph = require(script.Parent.PadGlyph)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
@@ -72,6 +73,8 @@ local CANNOT_PLACE: { [string]: boolean } = {
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
+-- The touch pad's picture size, for the X on the touch CANCEL. See `build`.
+local PAD_ICON = UITheme.PadIcon
 local PANEL = UITheme.Panel
 local TEXT = UITheme.TextSize
 
@@ -921,6 +924,29 @@ local function build()
 	reticleCancel.TextColor3 = COLOR.TextPrimary
 	reticleCancel.Visible = false
 	Widgets.stroke(reticleCancel, COLOR.BorderBright)
+	--[[ An X rather than the word: everything else a phone presses mid-fight
+	     is a picture now, and this is the pad's own X (UI/PadGlyph), sized the
+	     share of the button's height that a pad picture takes of its circle.
+	     The box is not Active, so a tap on the X still lands on the button.
+	     The word is the fallback, kept for a build with no UITheme.PadIcon or
+	     a drawing that cannot be made. ]]
+	if PAD_ICON then
+		local size = PANEL.RowHeightTouch * PAD_ICON.Scale
+		local box = Instance.new("Frame")
+		box.Name = "Icon"
+		box.BackgroundTransparency = 1
+		box.BorderSizePixel = 0
+		box.AnchorPoint = Vector2.new(0.5, 0.5)
+		box.Position = UDim2.fromScale(0.5, 0.5)
+		box.Size = UDim2.fromOffset(size, size)
+		box.Parent = reticleCancel
+		local cross = PadGlyph.build(box, "Cancel", size)
+		if cross then
+			cross:setColor(COLOR.TextPrimary)
+			cross:setVisible(true)
+			reticleCancel.Text = ""
+		end
+	end
 	trove:connect(reticleCancel.Activated, function()
 		endAim()
 		UiSound.play(AudioConfig.UI.MenuBack)

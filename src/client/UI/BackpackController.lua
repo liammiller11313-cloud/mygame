@@ -3,8 +3,9 @@
 	BackpackController — your kit in full, and what your squad is carrying.
 
 	── WHAT THE HOTBAR ALREADY DOES ────────────────────────────────────────────
-	Six tiles in the corner, one per slot, each with a truncated name and a bare
-	number. It is a good glance-readout and this screen does not replace it.
+	Six tiles in the corner, one per slot, each a picture of what is in the slot
+	and a bare number. It is a good glance-readout and this screen does not
+	replace it.
 
 	── WHAT NOTHING DOES ───────────────────────────────────────────────────────
 	Two things, and they are the reason this exists.
@@ -15,11 +16,12 @@
 	zombie game, is a question the interface does not take. A team answers it by
 	typing it into chat while something is chasing them.
 
-	The second is what your own gear actually IS. A hotbar tile says "AK-74" and
-	stops. It does not say it is a rifle, that it hits for 33, or that the medkit
-	in the slot beside it heals four fifths of what you are missing. That information exists — it is in WeaponConfig and GameConfig, and
-	the shop shows it — but the shop is a menu you cannot open mid-round, so
-	between the safe room and the finale there is nowhere to find it out.
+	The second is what your own gear actually IS. A hotbar tile shows you the gun
+	and stops. It does not say it is a rifle, that it hits for 33, or that the
+	medkit in the slot beside it heals four fifths of what you are missing. That
+	information exists — it is in WeaponConfig and GameConfig, and the shop
+	shows it — but the shop is a menu you cannot open mid-round, so between the
+	safe room and the finale there is nowhere to find it out.
 
 	── IT IS PURELY A READOUT ───────────────────────────────────────────────────
 	Nothing here is interactive and nothing here is sent. No item is used, no

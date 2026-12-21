@@ -342,6 +342,50 @@ whichever way you arranged them, and nothing measurable from outside can tell
 "end to end" from "side by side". One `Muzzle` on one of the two barrels is the
 whole fix.
 
+## The hotbar picture
+
+Your model is also the weapon's picture on the hotbar. The tile shows a copy of
+it side-on, **muzzle to the right**, repainted in one light grey so every gun on
+the bar reads as one set. There is nothing extra to supply for it, and your
+textures and colours do not show there by design: the picture is a shape, and its
+tint says whether the gun is in your hands, in your kit or enchanted (see
+`docs/LOOK.md`).
+
+It is turned by **the rule the pipeline holds the gun by**: a hold point if the
+copy it reads has one (a `Grip` attachment, or failing that a `GripAttachment`,
+`RightGripAttachment` or `HandGrip`, in that order, or a Tool's posed `Grip`
+property), otherwise the barrel measured the way described above (your `Muzzle`,
+or the longest axis pointed away from the grip), then `WeaponConfig.modelRotation`
+on top. Which copy it reads depends on where your model is kept:
+
+- **In ServerStorage, or not supplied at all (a grey-box).** The tile reads the
+  prepared copy the server publishes, which carries the pipeline's own `Grip`, the
+  one both hands hold the gun by.
+- **In `ReplicatedStorage.Assets.Weapons`.** The tile finds your model by name
+  before any copy the server prepared, so it reads it as you built it and applies
+  the same rule the pipeline applied when it prepared the copies both hands use.
+- **The four Classic Brickbattle Tools** (Classic Sword, Paintball Gun, Slingshot,
+  Rocket Launcher) have no first-person copy and no carried model: the engine welds
+  the Tool to the hand by its own `Grip` property, posed or not, and the tile takes
+  that same property. A sword whose `Grip` holds it upright, as the classic one is
+  held, stands upright on its tile.
+
+So the tile and the hands agree, and **a gun that points the wrong way on its tile
+points the wrong way in your hands too.** One honest exception: a model with no
+hold point at all is measured on both sides by the same rule but from a slightly
+different reference part, so for that one it is the same guess, not always the
+same answer. The fix is the same one either way: a `Muzzle` attachment at the end
+of the barrel makes the answer exact, or `modelRotation` turns it. For the four
+Classic Tools, `modelRotation` turns only the tile, since the engine never reads
+it; their hands follow the Tool's own `Grip`. A separate first-person model you put
+in `Assets.Viewmodels` is not what the tile shows.
+
+**A tile that shows the weapon's name instead of a picture** means this client
+has no model for it at all. Today that is any LMG, launcher or special
+(Flamethrower, Tesla Rifle, FlintLock) you have not supplied a model for: those
+classes have no grey-box shape to fall back on, so they have nothing to show
+until you put one in the folder.
+
 ## Things Studio leaves in a model
 
 `ThumbnailCamera` — a `Camera` left behind by whoever rendered the marketplace

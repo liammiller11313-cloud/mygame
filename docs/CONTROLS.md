@@ -57,7 +57,7 @@ they want, and the alternative is a click that does nothing at all.
 | Selected | Fire button does |
 |---|---|
 | Primary / Secondary / Melee | shoot or swing |
-| Health item | start healing yourself |
+| Health item | start healing yourself with a medkit; nothing with a defibrillator, which is used on a teammate with USE |
 | Pills / Adrenaline | take them |
 | Throwable | **throw it, where you are looking** |
 
@@ -102,7 +102,9 @@ spot they died in while the fight walked away from them.
 Now it follows a teammate. **Fire cycles forward, Aim cycles back** — the same
 two buttons on all three platforms, chosen because both already exist everywhere
 and neither means anything while you are dead. A card under the round clock names
-who you are watching and which button changes it.
+who you are watching and which button changes it. On a phone the pad's FIRE and
+AIM turn into a forward and a back arrow while you watch, and the card says to
+tap the arrows.
 
 It is a camera choice and nothing else: no remote, no server state, no
 permission. Everyone's character is already replicated to everyone, so the worst
@@ -135,6 +137,52 @@ Roblox's own jump button is suppressed and replaced, because it draws in the
 bottom-right corner where the pad already lives and the two fought for the same
 thumb.
 
+**The buttons are pictures.** A thumb reads a shape at a glance; it does not
+read CROUCH. Every pad button shows a picture built from the same plain shapes
+as the rest of the interface (`UI/PadGlyph`), so there is nothing to upload and
+nothing that can fail to load. The names in the table at the top are still the
+buttons' names. A picture turns orange with its ring while the button is held.
+
+| Button | Picture | Changes when |
+|---|---|---|
+| FIRE | a cartridge | a knife with melee up, a lob arc with a throwable up, a cross with the medkit up, a capsule with pills or adrenaline up; a grey cross with the defibrillator up; a forward arrow while you watch a teammate |
+| AIM | a scope | lit orange while aiming; a back arrow while you watch a teammate |
+| RELOAD | a circular arrow | |
+| PUSH | an open palm | |
+| MELEE | a knife | lit orange while the melee weapon is out |
+| JUMP | two chevrons up, on the orange-filled button | |
+| CROUCH | a chevron down onto a line | lit while crouched |
+| USE / PING | a hand with a finger up / a map pin | swaps with the prompt |
+| SPECIAL | a fan of jets | only while a walrus |
+| ABILITY 1 / 2 | the ability's own picture | greyed while on its cooldown |
+
+FIRE's picture follows the slot because the trigger spends what is in your hand
+(see above): the button says what a press will do before you press it. The one
+item the trigger cannot spend is the defibrillator. It rides the health slot,
+but a defib is used *on* somebody, with USE on their body, so FIRE keeps the
+cross and greys it rather than promise a heal.
+
+A grey button is one a press would do nothing on yet: an ability on its clock,
+or FIRE with a defibrillator. Its fill darkens with it, so the grey picture
+still reads against a bright sky. An ability button greys on the same clock its
+card in the corner counts down, so the two never disagree; pressed anyway, the
+reticle in the middle of the screen says "Still cooling down."
+
+MELEE switches to the melee weapon and back rather than swinging it, so it stays
+lit while the melee weapon is out, like AIM while aiming. That is also what
+tells it apart from FIRE, which shows the same knife then.
+
+Placing an ability, the way out on a phone is the **X** under the prompt; it
+used to say CANCEL. FIND ANOTHER SERVER, under a late joiner's spectate card,
+keeps its words: it is a sentence, not a verb. A verb with no drawing shows its
+word instead, and so does every button if `UITheme.PadIcon` is missing.
+
+The colours and the picture's size are `UITheme.PadIcon`. The shapes are data in
+`PadGlyph.lua`; `scripts/pad_glyph_previz.py` draws every one at phone and
+desktop size, idle, held and greyed, and is the way to look at a change before
+it ships. An uploaded image can stand in for any one of them through
+`UITheme.PadIcon.Images`, and none is needed.
+
 ## Controller
 
 The layout is Left 4 Dead 2's, not Roblox's default:
@@ -156,7 +204,7 @@ that is not a face button, that is a bug — report it with the screen it was on
 
 | | Check |
 |---|---|
-| **Touch** | Can you revive a downed teammate? Take a medkit and use it? Place and confirm an ability? |
+| **Touch** | Can you revive a downed teammate? Take a medkit and use it? Place and confirm an ability? Does every pad button read without its word? Dead, do FIRE and AIM show arrows that change who you watch? |
 | **Controller** | Does every prompt name a face button rather than a letter? Can you reach every menu without touching a mouse? |
 | **Tablet** | Does the JUMP button work? This is the one open report on the list — see docs/BACKLOG.md #1. |
 | **All three** | Does the round-timer area of the screen ever stack two cards on one another? |

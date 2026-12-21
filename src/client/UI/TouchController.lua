@@ -14,6 +14,17 @@
 	rather than over it. The left half of the screen belongs to Roblox's
 	thumbstick and to looking around, and nothing here is allowed into it.
 
+	── PICTURES, NOT WORDS ─────────────────────────────────────────────────────
+	Every button shows a picture (UI/PadGlyph): a cartridge on FIRE, a scope on
+	AIM, a circular arrow on RELOAD. A thumb reads a shape; it does not read
+	CROUCH. FIRE's picture follows the slot in your hands, because FIRE spends
+	whatever is up (docs/CONTROLS.md): a knife, a lob, a cross, a capsule.
+	Dead and watching a teammate, FIRE and AIM are the camera's next and back,
+	and show an arrow each. A button a press would do nothing on goes grey: an
+	ability on its clock, or FIRE with a defibrillator up. Each button keeps
+	its word, hidden, and shows it for a verb with no drawing, and every one
+	of them does when UITheme.PadIcon is missing.
+
 	── WHAT IT DOES NOT DO ──────────────────────────────────────────────────────
 	It never decides what a verb means or whether it is legal. Every button calls
 	InputController:raise(), which is the same path a trigger pull takes — the
@@ -32,18 +43,27 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AbilityConfig = require(Shared.Config.AbilityConfig)
 local Attributes = require(Shared.Net.Attributes)
+local Enums = require(Shared.Enums)
 local Registry = require(Shared.Util.Registry)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local PadGlyph = require(script.Parent.PadGlyph)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
+--[[ The pictures' size and colours. Nil means the pad keeps its words: every
+     button is built, painted and pressed exactly as it was before it had
+     pictures, rather than init throwing on the first button and leaving a
+     phone with no pad and Roblox's own jump button back. ]]
+local PAD_ICON = UITheme.PadIcon
 local TEXT = UITheme.TextSize
 
 --[[ Reference pixels, like everything else drawn in a scale layer. 64 is about
@@ -278,10 +298,6 @@ local function abilitySlotOf(action: string): number?
 	return if index then tonumber(index) else nil
 end
 
---[[ Whether that slot actually holds something. Asked of the profile, which is
-     the only thing that knows — an ability is equipped in the menu and the pad
-     has no memory of it. A button for an empty slot is a button that refuses
-     every press, and on the platform with the least room to spare. ]]
 --[[ Whether the SPECIAL button has anything to do, which today means "are you
      a walrus". Read off the server's own attribute rather than from anything
      local — the same one WalrusController draws its panel from, so the button
@@ -290,17 +306,46 @@ local function specialAvailable(): boolean
 	return Players.LocalPlayer:GetAttribute(Attributes.Player.IsWalrus) == true
 end
 
-local function slotFilled(slot: number): boolean
+--[[ What that slot holds, or "" for nothing. Asked of the profile, which is
+     the only thing that knows — an ability is equipped in the menu and the pad
+     has no memory of it. A button for an empty slot is a button that refuses
+     every press, and on the platform with the least room to spare. ]]
+local function abilityIn(slot: number): string
 	local store = Registry.find("ProfileController")
 	if not store or typeof(store.getAbilitySlots) ~= "function" then
-		return false
+		return ""
 	end
 	local ok, slots = pcall(store.getAbilitySlots, store)
 	if not ok or typeof(slots) ~= "table" then
-		return false
+		return ""
 	end
 	local id = slots[slot]
-	return typeof(id) == "string" and id ~= ""
+	return if typeof(id) == "string" then id else ""
+end
+
+--[[ Whether FIRE and AIM are the spectate camera's next and back right now.
+     Asked of SpectateController, which decides it, rather than worked out
+     here from the survivor state: it also weighs whether there is a body to
+     play (Versus hands a dead survivor an infected one) and cutscenes. ]]
+local function watching(): boolean
+	local spectate = Registry.find("SpectateController")
+	if not spectate or typeof(spectate.isWatching) ~= "function" then
+		return false
+	end
+	local ok, on = pcall(spectate.isWatching, spectate)
+	return ok and on == true
+end
+
+--[[ When that slot's ability is next usable, as the server's own stamp. The
+     card in the corner (AbilityController) counts down from the same
+     attribute, so the button and the card cannot disagree about whether it
+     is ready. ]]
+local function readyAt(slot: number): number
+	local _, attribute = AbilityConfig.attributesFor(slot)
+	if not attribute then
+		return 0
+	end
+	return tonumber(player:GetAttribute(attribute)) or 0
 end
 
 local function latchedState(action: string): boolean
@@ -331,7 +376,8 @@ type PadButton = {
 	contextual: boolean,
 	-- Drawn heavier, and never fully dimmed. Fire and Jump.
 	prominent: boolean,
-	-- What the state sweep last painted a LATCHED button. See LATCHED.
+	-- What the state sweep last painted a LATCHED button, or MELEE (lit while
+	-- the melee slot is up). False for every other button. See LATCHED.
 	lit: boolean,
 	-- The touch currently holding this button down. See newButton's InputBegan.
 	held: InputObject?,
@@ -339,6 +385,17 @@ type PadButton = {
 	     verb's label. `action` swaps between this and CONTEXT_FALLBACK. ]]
 	primary: string?,
 	primaryLabel: string?,
+	-- The picture: its box (nil without UITheme.PadIcon, and the button keeps
+	-- its word), the box's size in reference px, every glyph built for this
+	-- button by name, the one showing, and the colour it is in.
+	icon: Frame?,
+	iconPx: number,
+	glyphs: { [string]: any },
+	glyph: string?,
+	ink: Color3,
+	-- A press would do nothing yet: an ability on its clock (see readyAt), or
+	-- FIRE with a defibrillator up. See paint and setQuiet.
+	quiet: boolean,
 }
 
 local buttons: { PadButton } = {}
@@ -366,15 +423,86 @@ local state = {
 ]]
 local function paint(entry, held: boolean)
 	local prominent = entry.prominent == true
+	--[[ A button a press would do nothing on goes quiet: an ability on its
+	     clock, or FIRE with a defibrillator up. Ring and picture go grey and
+	     the fill darkens under them, so the grey picture still reads against
+	     a bright sky instead of melting into it. A finger on it wins: the
+	     press is still taken (AbilityController answers an ability on its
+	     clock with "Still cooling down."), and the button should look pressed
+	     while it is. The quiet colours are UITheme.PadIcon's, so without that
+	     table nothing goes quiet. ]]
+	local quiet = PAD_ICON ~= nil and entry.quiet == true and not held
 	if held then
 		entry.frame.BackgroundTransparency = 0.1
+	elseif quiet then
+		entry.frame.BackgroundTransparency = PAD_ICON.CoolingFill
 	else
 		entry.frame.BackgroundTransparency = if prominent then 0.22 else 0.45
 	end
 	entry.frame.BackgroundColor3 = if prominent and not held then COLOR.AccentDim else COLOR.Panel
-	entry.stroke.Color = if held then COLOR.AccentBright else COLOR.BorderBright
+	entry.stroke.Color = if held
+		then COLOR.AccentBright
+		elseif quiet then PAD_ICON.CoolingRing
+		else COLOR.BorderBright
 	entry.stroke.Thickness = if held or prominent then RING_HELD else RING_IDLE
-	entry.label.TextColor3 = if held then COLOR.AccentBright else COLOR.TextPrimary
+	-- The word's own two colours, for a pad with no UITheme.PadIcon.
+	local ink = if held then COLOR.AccentBright else COLOR.TextPrimary
+	if PAD_ICON then
+		ink = if held then PAD_ICON.Held elseif quiet then PAD_ICON.Cooling else PAD_ICON.Idle
+	end
+	entry.ink = ink
+	entry.label.TextColor3 = ink
+	local glyph = entry.glyph and entry.glyphs[entry.glyph]
+	if glyph then
+		glyph:setColor(ink)
+	end
+end
+
+--[[
+	Puts glyph `name` on the button, or its word when there is no drawing.
+
+	Every glyph a button has shown is kept, hidden, so FIRE swapping between
+	its pictures and the context button between USE and PING is a visibility
+	flip rather than a rebuild. A no-op when it is already showing, which is
+	what makes it safe to call from the state sweep, and for a button with no
+	picture box (no UITheme.PadIcon), which keeps its word.
+]]
+local function showGlyph(entry, name: string?)
+	if entry.glyph == name or not entry.icon then
+		return
+	end
+	local old = entry.glyph and entry.glyphs[entry.glyph]
+	if old then
+		old:setVisible(false)
+	end
+	entry.glyph = name
+	local glyph = nil
+	if name then
+		glyph = entry.glyphs[name]
+		if not glyph then
+			glyph = PadGlyph.build(entry.icon, name, entry.iconPx)
+			entry.glyphs[name] = glyph
+		end
+	end
+	if glyph then
+		glyph:setColor(entry.ink)
+		glyph:setVisible(true)
+	end
+	entry.label.Visible = glyph == nil
+end
+
+--[[ Whether a press would do nothing on this button right now. Repaints only
+     when the answer moves, and never under a finger: a held button keeps
+     looking pressed and takes the new answer when it is let go, because the
+     release repaints it. ]]
+local function setQuiet(entry, quiet: boolean)
+	if entry.quiet == quiet then
+		return
+	end
+	entry.quiet = quiet
+	if not entry.held then
+		paint(entry, entry.lit)
+	end
 end
 
 --[[
@@ -408,9 +536,13 @@ local function releaseEntry(entry, force: boolean?)
 	--[[ A latched button is left alone: the finger coming off crouch says nothing
 	     about whether the player is crouched, and the state sweep owns it.
 	     Painting false here and letting the sweep light it again a tick later
-	     would be a flicker on every tap. ]]
+	     would be a flicker on every tap.
+
+	     Anything else goes back to what the sweep last said it is, which is
+	     unlit for every button but MELEE: a finger coming off MELEE with the
+	     melee weapon still out leaves it lit. ]]
 	if not LATCHED[entry.action] then
-		paint(entry, false)
+		paint(entry, entry.lit)
 	end
 end
 
@@ -465,6 +597,23 @@ local function newButton(action: string, label: string, size: number, prominent:
 	padding.PaddingLeft, padding.PaddingRight = inset, inset
 	padding.Parent = text
 
+	--[[ The picture's box: square, centred, UITheme.PadIcon.Scale of the
+	     button. Not Active, like the label it replaces, so a touch anywhere on
+	     the circle still lands on the button. None without that table, and
+	     the button keeps its word. ]]
+	local icon: Frame? = nil
+	if PAD_ICON then
+		local box = Instance.new("Frame")
+		box.Name = "Icon"
+		box.BackgroundTransparency = 1
+		box.BorderSizePixel = 0
+		box.AnchorPoint = Vector2.new(0.5, 0.5)
+		box.Position = UDim2.fromScale(0.5, 0.5)
+		box.Size = UDim2.fromScale(PAD_ICON.Scale, PAD_ICON.Scale)
+		box.Parent = frame
+		icon = box
+	end
+
 	local entry = {
 		frame = frame,
 		stroke = stroke,
@@ -472,14 +621,23 @@ local function newButton(action: string, label: string, size: number, prominent:
 		action = action,
 		contextual = false,
 		prominent = prominent == true,
-		--[[ What the state sweep last painted a LATCHED button, so it writes only
-		     when the answer moves. Meaningless for every other button. ]]
+		--[[ What the state sweep last painted a LATCHED button, or MELEE, so it
+		     writes only when the answer moves. False for every other button. ]]
 		lit = false,
 		--[[ The touch that is currently holding this button down, or nil. See the
 		     note on InputBegan: the finger owns the verb, not the button. ]]
 		held = nil :: InputObject?,
+		icon = icon,
+		iconPx = if PAD_ICON then size * PAD_ICON.Scale else 0,
+		glyphs = {},
+		glyph = nil :: string?,
+		ink = COLOR.TextPrimary,
+		quiet = false,
 	}
 	paint(entry, false)
+	--[[ An ability button has no picture until the sweep knows what is in its
+	     slot; until then it is hidden anyway. ]]
+	showGlyph(entry, PadGlyph.forAction(action))
 
 	--[[
 		InputBegan on the button rather than Activated. Activated only fires on
@@ -632,6 +790,7 @@ local function build()
 				if fallback then
 					entry.action = fallback.action
 					entry.label.Text = fallback.label
+					showGlyph(entry, PadGlyph.forAction(fallback.action))
 				else
 					entry.frame.Visible = false
 				end
@@ -667,6 +826,20 @@ local function refreshState()
 		live = ok and typeof(verb) == "string" and verb ~= ""
 	end
 
+	--[[ Read once a sweep, not once a button: the slot in your hands decides
+	     FIRE's picture and MELEE's light, watching a teammate turns FIRE and
+	     AIM into the camera's arrows, and the server clock decides which
+	     abilities are ready. ]]
+	local activeSlot = Attributes.get(player, Attributes.Loadout.ActiveSlot, "")
+	local spectating = watching()
+	local now = Workspace:GetServerTimeNow()
+	--[[ The defibrillator rides the health slot like the medkit, and the
+	     trigger cannot use it: InventoryService refuses it on that path,
+	     because a defib is used ON somebody, through USE on their body. So
+	     FIRE keeps the cross and goes quiet rather than promising a heal. ]]
+	local inertTrigger = activeSlot == Enums.Slot.Health
+		and Attributes.get(player, Attributes.Loadout.HealthItemId, "") == Enums.HealthItem.Defibrillator
+
 	for _, entry in buttons do
 		--[[
 			A held touch whose InputObject has already finished.
@@ -698,12 +871,55 @@ local function refreshState()
 		     raise it. ]]
 		local slot = abilitySlotOf(entry.action)
 		if slot or entry.action == "Special" then
-			local wanted = if slot then slotFilled(slot) else specialAvailable()
+			-- Asked of the profile once, for both the button and its picture.
+			local ability = if slot then abilityIn(slot) else ""
+			local wanted = if slot then ability ~= "" else specialAvailable()
 			if entry.frame.Visible ~= wanted then
 				if not wanted then
 					releaseEntry(entry)
 				end
 				entry.frame.Visible = wanted
+			end
+			--[[ An ability button shows its ability, and goes quiet while it is
+			     on its clock. Both are re-read every sweep, so a loadout change
+			     between rounds or a cooldown the server cut short shows up on the
+			     next one. ]]
+			if slot and wanted then
+				showGlyph(entry, PadGlyph.forAbility(ability))
+				setQuiet(entry, readyAt(slot) > now)
+			end
+		end
+
+		--[[ Dead and watching a teammate, FIRE and AIM are the spectate
+		     camera's next and back (SpectateController), and each shows an
+		     arrow, which the spectate card's hint names. Otherwise FIRE spends
+		     whatever is in your hands (docs/CONTROLS.md), so its picture says
+		     what that will be: shoot, swing, throw, heal or take pills. ]]
+		local arrow = if spectating then PadGlyph.forWatching(entry.action) else nil
+		if arrow then
+			showGlyph(entry, arrow)
+		elseif entry.action == "Fire" then
+			showGlyph(entry, PadGlyph.forFireSlot(activeSlot))
+		elseif entry.action == "Aim" then
+			showGlyph(entry, PadGlyph.forAction(entry.action))
+		end
+		if entry.action == "Fire" then
+			setQuiet(entry, inertTrigger and not spectating)
+		end
+
+		--[[ MELEE is a switch, not a swing (InputController's Action.Melee): it
+		     takes the melee weapon out, and the next press puts it away. So it
+		     is lit while the melee slot is up, the way AIM is lit while aiming,
+		     and its knife reads apart from the one FIRE shows then. From the
+		     slot attribute rather than the press, like crouch: a refused switch,
+		     or one made from the hotbar, still shows the truth. ]]
+		if entry.action == "Melee" then
+			local out = activeSlot == Enums.Slot.Melee
+			if entry.lit ~= out then
+				entry.lit = out
+				if not entry.held then
+					paint(entry, out)
+				end
 			end
 		end
 
@@ -730,6 +946,7 @@ local function refreshState()
 					releaseEntry(entry)
 					entry.action = wanted
 					entry.label.Text = wantedLabel
+					showGlyph(entry, PadGlyph.forAction(wanted))
 				end
 				if not entry.frame.Visible then
 					entry.frame.Visible = true

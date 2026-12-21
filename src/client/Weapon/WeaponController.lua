@@ -1607,6 +1607,14 @@ function WeaponController:start()
 	end))
 
 	trove:add(input:onBegan(Action.Aim):connect(function()
+		--[[ Nothing aims from a body that cannot fire. While dead or watching,
+		     AIM is the spectate camera's back arrow (UI/SpectateController
+		     listens to the same press): turning aiming on here would latch
+		     the touch pad's AIM toggle, so every other tap went to the toggle
+		     instead of the camera, and a defib brought the player back aiming. ]]
+		if CANNOT_FIRE[survivorState()] then
+			return
+		end
 		WeaponController:setAiming(true)
 	end))
 	trove:add(input:onEnded(Action.Aim):connect(function()

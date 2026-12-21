@@ -1,0 +1,496 @@
+--!nonstrict
+--[[
+	PadGlyph — the pictures on the touch pad, drawn from Frames.
+
+	The pad's buttons said FIRE, RELOAD and CROUCH in words, which is a
+	keyboard's idea of a button. A thumb reads a shape. Nobody can upload an
+	image from where this game is built and the house style has none anyway
+	(docs/LOOK.md), so every glyph here is made of the same few UI primitives
+	the rest of the interface already uses:
+
+	  bar   a filled rectangle, square ends, any rotation
+	  pill  a rectangle with fully rounded ends (UICorner 0.5)
+	  dot   a filled circle
+	  ring  a circle outline: a Frame with a UIStroke, drawn outside it
+	  arc   a ring with one side cut away by an unrotated, clipping Frame
+	  dome  a pill with its bottom cut flat the same way
+
+	All in a 100-unit box, origin top-left, y down, rotation in degrees
+	clockwise (GuiObject.Rotation). Rotation only ever lands on a bar or a pill
+	at the top of a glyph: a rotated child does not clip, so nothing rotated is
+	ever put inside a clipping Frame.
+
+	TouchController draws the pad with these. AbilityController borrows the X
+	for the touch CANCEL under an ability placement, so the one other button a
+	phone gets in a fight is drawn in the same hand. ItemIcon borrows the slot
+	pictures (Shoot, Melee, Throw, Heal, Pills) as an empty hotbar tile's sign,
+	drawn at 24 reference px, so a change to one of those shows on the hotbar
+	too.
+
+	── THE RULES THE TABLE KEEPS ───────────────────────────────────────────────
+	Strokes are 9 to 11 units; a fine line is 8 and nothing is under 6. On the
+	smallest button on the smallest phone a unit is about 0.3 real pixels, so
+	that is a 3-pixel stroke and a 2-pixel hairline at worst. One colour per
+	glyph, no cut-outs: a hole would have to be painted in the button's own
+	fill, which is see-through, so it would show the world as a darker blob.
+
+	── CHANGING ONE ────────────────────────────────────────────────────────────
+	The table below is data. Render it before you ship it:
+	`python3 scripts/pad_glyph_previz.py src/client/UI/PadGlyph.lua out.png`
+	draws this file's table at phone and desktop size, idle, held and cooling,
+	over a dark and a bright world, and fails on a malformed part.
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Enums = require(Shared.Enums)
+local UITheme = require(Shared.Config.UITheme)
+
+local ImageCheck = require(script.Parent.ImageCheck)
+
+local PAD_ICON = UITheme.PadIcon
+local SLOT = Enums.Slot
+local ABILITY = Enums.Ability
+
+--[[ The uploaded stand-ins, by glyph name. Read through the theme table when
+     there is one, and an empty map when there is not: the drawings need
+     nothing else from UITheme.PadIcon (the caller passes the size and the
+     colour), so a build without that table still draws every glyph and only
+     loses the overrides. ]]
+local IMAGES: { [string]: string } = if PAD_ICON then PAD_ICON.Images else {}
+
+--[[ { kind, x, y, ... } per part; see the header for each kind's fields:
+       { "bar", x, y, w, h, rotation }     { "pill", x, y, w, h, rotation }
+       { "dot", x, y, diameter }           { "ring", x, y, diameter, stroke }
+       { "arc", x, y, diameter, stroke, side, keep }   side R/L/T/B is cut away
+       { "dome", x, y, w, h, keep }        keep = share of the height left ]]
+local GLYPHS: { [string]: { { any } } } = {
+	-- FIRE with a gun up: a cartridge. Tip, a gap, the case, a gap, the rim.
+	Shoot = {
+		{ "dome", 50, 31, 34, 42, 0.62 },
+		{ "bar", 50, 59, 34, 38, 0 },
+		{ "bar", 50, 86.5, 46, 11, 0 },
+	},
+	-- AIM: a scope picture. Ring, hairline cross, centre dot.
+	Aim = {
+		{ "ring", 50, 50, 78, 9 },
+		{ "bar", 50, 50, 8, 92, 0 },
+		{ "bar", 50, 50, 92, 8, 0 },
+		{ "dot", 50, 50, 18 },
+	},
+	-- RELOAD: a circular arrow, open on the right, head on the upper end.
+	Reload = {
+		{ "arc", 47, 52, 70, 11, "R", 0.78 },
+		{ "bar", 73.5, 30.5, 26, 11, 45 },
+		{ "bar", 81.5, 30.5, 26, 11, -45 },
+	},
+	-- MELEE, and FIRE with the melee slot up: a knife, point up and right.
+	Melee = {
+		{ "bar", 58, 42, 58, 16, -45 },
+		{ "bar", 77.5, 22.5, 11.5, 11.5, 0 },
+		{ "bar", 79, 21, 13, 13, 45 },
+		{ "bar", 33, 67, 34, 10, 45 },
+		{ "bar", 24, 76, 24, 13, -45 },
+	},
+	-- PUSH: an open palm.
+	Shove = {
+		{ "bar", 54, 64, 46, 34, 0 },
+		{ "bar", 36, 36, 9, 30, 0 },
+		{ "bar", 48, 33, 9, 36, 0 },
+		{ "bar", 60, 33, 9, 36, 0 },
+		{ "bar", 72, 37, 9, 28, 0 },
+		{ "bar", 27, 64, 9, 26, -35 },
+	},
+	-- JUMP: two chevrons up.
+	Jump = {
+		{ "bar", 39.5, 42, 34, 11, -45 },
+		{ "bar", 60.5, 42, 34, 11, 45 },
+		{ "bar", 39.5, 68, 34, 11, -45 },
+		{ "bar", 60.5, 68, 34, 11, 45 },
+	},
+	-- CROUCH: one chevron down onto a floor line.
+	Crouch = {
+		{ "bar", 39.5, 40, 34, 11, 45 },
+		{ "bar", 60.5, 40, 34, 11, -45 },
+		{ "bar", 50, 76, 70, 11, 0 },
+	},
+	-- USE: a hand, one finger up.
+	Use = {
+		{ "bar", 56, 68, 40, 34, 0 },
+		{ "bar", 41.5, 34, 11, 46, 0 },
+		{ "bar", 53, 50, 9, 10, 0 },
+		{ "bar", 63, 50, 9, 10, 0 },
+		{ "bar", 73, 51, 7, 8, 0 },
+		{ "bar", 30, 66, 10, 24, 38 },
+	},
+	-- PING (the context button with nothing to use): a map pin.
+	Ping = {
+		{ "ring", 50, 36, 52, 11 },
+		{ "bar", 39.6, 70, 11, 42, -27 },
+		{ "bar", 60.4, 70, 11, 42, 27 },
+	},
+	-- FIRE with a throwable up: a lob, an arc with its head on the right.
+	Throw = {
+		{ "dot", 18, 70, 16 },
+		{ "arc", 50, 66, 68, 10, "B", 0.52 },
+		{ "bar", 77, 70, 22, 10, 45 },
+		{ "bar", 89, 70, 22, 10, -45 },
+	},
+	-- FIRE with the health slot up: a bold cross.
+	Heal = {
+		{ "bar", 50, 50, 24, 74, 0 },
+		{ "bar", 50, 50, 74, 24, 0 },
+	},
+	-- FIRE with the pills slot up: a capsule on the slant, in two halves.
+	-- Each half is a pill with a bar squaring off its inner end; the gap
+	-- between them is the capsule's seam, not a cut-out.
+	Pills = {
+		{ "pill", 67, 33, 40, 34, -45 },
+		{ "bar", 60, 40, 20, 34, -45 },
+		{ "pill", 33, 67, 40, 34, -45 },
+		{ "bar", 40, 60, 20, 34, -45 },
+	},
+	-- FIRE while dead and watching a teammate: the spectate camera's next.
+	Next = {
+		{ "bar", 46, 50, 64, 11, 0 },
+		{ "bar", 70, 39.5, 34, 11, 45 },
+		{ "bar", 70, 60.5, 34, 11, -45 },
+	},
+	-- AIM while dead and watching a teammate: the spectate camera's back.
+	Back = {
+		{ "bar", 54, 50, 64, 11, 0 },
+		{ "bar", 30, 39.5, 34, 11, -45 },
+		{ "bar", 30, 60.5, 34, 11, 45 },
+	},
+	-- The touch CANCEL under an ability placement (AbilityController): an X.
+	Cancel = {
+		{ "bar", 50, 50, 92, 11, 45 },
+		{ "bar", 50, 50, 92, 11, -45 },
+	},
+	-- SPECIAL (the walrus's flame): a fan of three jets from a core.
+	Breath = {
+		{ "bar", 30, 50, 22, 22, 45 },
+		{ "bar", 58, 34, 40, 9, -16 },
+		{ "bar", 62, 50, 48, 9, 0 },
+		{ "bar", 58, 66, 40, 9, 16 },
+	},
+	-- ABILITY: Shield.
+	Shield = {
+		{ "bar", 50, 38, 56, 40, 0 },
+		{ "bar", 50, 58, 39.6, 39.6, 45 },
+	},
+	-- ABILITY: Turret, a gun on a tripod.
+	Turret = {
+		{ "bar", 66, 30, 46, 9, 0 },
+		{ "bar", 38, 32, 30, 22, 0 },
+		{ "bar", 40, 50, 10, 16, 0 },
+		{ "bar", 28, 72, 9, 34, 28 },
+		{ "bar", 52, 72, 9, 34, -28 },
+		{ "bar", 40, 74, 9, 30, 0 },
+	},
+	-- ABILITY: Field Medic, a cross in a ring.
+	FieldMedic = {
+		{ "ring", 50, 50, 86, 9 },
+		{ "bar", 50, 50, 18, 50, 0 },
+		{ "bar", 50, 50, 50, 18, 0 },
+	},
+	-- ABILITY: Cryo Blast, a six-armed star.
+	CryoBlast = {
+		{ "bar", 50, 50, 9, 84, 0 },
+		{ "bar", 50, 50, 9, 84, 60 },
+		{ "bar", 50, 50, 9, 84, -60 },
+		{ "bar", 50, 50, 22, 22, 45 },
+	},
+	-- ABILITY: Airstrike, a jet seen from above.
+	Airstrike = {
+		{ "pill", 50, 20, 12, 18, 0 },
+		{ "bar", 50, 52, 12, 64, 0 },
+		{ "bar", 33, 52, 40, 13, -28 },
+		{ "bar", 67, 52, 40, 13, 28 },
+		{ "bar", 42, 82, 20, 9, -25 },
+		{ "bar", 58, 82, 20, 9, 25 },
+	},
+	-- ABILITY: Become Walrus, a face with tusks and whiskers.
+	Walrus = {
+		{ "dome", 50, 32, 58, 40, 0.75 },
+		{ "dot", 36, 52, 30 },
+		{ "dot", 64, 52, 30 },
+		{ "bar", 39, 80, 8, 32, 6 },
+		{ "bar", 61, 80, 8, 32, -6 },
+		{ "bar", 22, 50, 18, 6, -10 },
+		{ "bar", 78, 50, 18, 6, 10 },
+	},
+}
+
+--[[ Which glyph each pad verb shows. Ping is here because the context button
+     becomes it when there is nothing to use (TouchController's
+     CONTEXT_FALLBACK). The ability buttons are not: they show the ability in
+     their slot, see forAbility. ]]
+local ACTION_GLYPH: { [string]: string } = {
+	Fire = "Shoot",
+	Aim = "Aim",
+	Reload = "Reload",
+	Shove = "Shove",
+	Melee = "Melee",
+	Jump = "Jump",
+	Crouch = "Crouch",
+	Interact = "Use",
+	Ping = "Ping",
+	Special = "Breath",
+}
+
+--[[ What FIRE does with each slot up (docs/CONTROLS.md, "The trigger spends
+     what is in your hand"), so the button says it before it is pressed. A gun
+     slot, and anything not listed, shoots.
+
+     Pills get their own capsule rather than the medkit's cross: they are a
+     different item on a different tile, and the cross means the kit. The
+     defibrillator rides the health slot as well and the trigger cannot use
+     it, so TouchController greys the cross for it rather than this table
+     choosing a picture per item. ]]
+local FIRE_GLYPH: { [string]: string } = {
+	[SLOT.Melee] = "Melee",
+	[SLOT.Throwable] = "Throw",
+	[SLOT.Health] = "Heal",
+	[SLOT.Pills] = "Pills",
+}
+
+--[[ What FIRE and AIM become while you are dead and watching a teammate:
+     SpectateController cycles the camera forward on FIRE and back on AIM, and
+     the spectate card's touch hint names these arrows. AIM sits left of FIRE
+     on the pad, so back points left and next points right. ]]
+local WATCHING_GLYPH: { [string]: string } = {
+	Fire = "Next",
+	Aim = "Back",
+}
+
+local ABILITY_GLYPH: { [string]: string } = {
+	[ABILITY.Shield] = "Shield",
+	[ABILITY.Turret] = "Turret",
+	[ABILITY.FieldMedic] = "FieldMedic",
+	[ABILITY.CryoBlast] = "CryoBlast",
+	[ABILITY.Airstrike] = "Airstrike",
+	[ABILITY.BecomeWalrus] = "Walrus",
+}
+
+local PadGlyph = {}
+
+local Glyph = {}
+Glyph.__index = Glyph
+
+-- ── building ────────────────────────────────────────────────────────────────
+
+--[[ Places a centred child at (x, y), w by h units, inside the glyph's box —
+     or inside a clipping Frame that covers `box` = { left, top, width, height }
+     of it, in which case the numbers are converted to that Frame's own scale. ]]
+local function place(frame: GuiObject, x: number, y: number, w: number, h: number, box: { number }?)
+	local left, top, width, height = 0, 0, 100, 100
+	if box then
+		left, top, width, height = box[1], box[2], box[3], box[4]
+	end
+	frame.AnchorPoint = Vector2.new(0.5, 0.5)
+	frame.Position = UDim2.fromScale((x - left) / width, (y - top) / height)
+	frame.Size = UDim2.fromScale(w / width, h / height)
+end
+
+local function solid(parent: Instance, x: number, y: number, w: number, h: number, box: { number }?): Frame
+	local frame = Instance.new("Frame")
+	frame.Name = "Part"
+	frame.BorderSizePixel = 0
+	place(frame, x, y, w, h, box)
+	frame.Parent = parent
+	return frame
+end
+
+local function round(frame: Frame)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = frame
+end
+
+--[[ How far a clipping Frame reaches past the sides it is NOT cutting, in
+     units. Only the cut side should cut. A clip laid exactly on a shape's
+     outer edge leaves no room for rounding: wherever the clip lands a
+     fraction of a pixel inside the stroke's own edge, it shaves the ring
+     flat at its widest point, and on a 30-pixel button that flat shows.
+     Four units is over a real pixel on the smallest phone, and the clip
+     holds nothing else, so the slack can never uncover anything. ]]
+local CLIP_SLACK = 4
+
+local function clip(parent: Instance, box: { number }): Frame
+	local frame = Instance.new("Frame")
+	frame.Name = "Clip"
+	frame.BackgroundTransparency = 1
+	frame.BorderSizePixel = 0
+	frame.ClipsDescendants = true
+	frame.Position = UDim2.fromScale(box[1] / 100, box[2] / 100)
+	frame.Size = UDim2.fromScale(box[3] / 100, box[4] / 100)
+	frame.Parent = parent
+	return frame
+end
+
+--[[ A circle outline whose OUTER diameter is d: the Frame is d - 2t across and
+     the stroke is drawn t thick outside it. Thickness is in the pad's own
+     reference pixels, which the scale layer's UIScale carries to the screen. ]]
+local function ring(
+	parent: Instance,
+	x: number,
+	y: number,
+	d: number,
+	t: number,
+	boxPx: number,
+	box: { number }?
+): UIStroke
+	local frame = solid(parent, x, y, d - 2 * t, d - 2 * t, box)
+	frame.BackgroundTransparency = 1
+	round(frame)
+	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Thickness = t * boxPx / 100
+	stroke.Parent = frame
+	return stroke
+end
+
+--[[ The part of a ring's outer box left standing when `side` is cut away,
+     with CLIP_SLACK added on the three sides that are kept. ]]
+local function arcBox(x: number, y: number, d: number, side: string, keep: number): { number }
+	local left, top, s = x - d / 2, y - d / 2, CLIP_SLACK
+	if side == "L" then
+		return { left + d * (1 - keep), top - s, d * keep + s, d + 2 * s }
+	elseif side == "T" then
+		return { left - s, top + d * (1 - keep), d + 2 * s, d * keep + s }
+	elseif side == "B" then
+		return { left - s, top - s, d + 2 * s, d * keep + s }
+	end
+	return { left - s, top - s, d * keep + s, d + 2 * s }
+end
+
+--[[
+	A glyph, built hidden inside `parent` (a square Frame: the button's icon
+	box), `boxPx` reference pixels across. Nil for a name with no drawing,
+	which the caller answers by showing its word instead.
+
+	An id in UITheme.PadIcon.Images replaces the drawing with that picture
+	(see IMAGES).
+]]
+function PadGlyph.build(parent: GuiObject, name: string, boxPx: number)
+	local parts = GLYPHS[name]
+	local imageId = IMAGES[name]
+	local hasImage = typeof(imageId) == "string" and imageId ~= ""
+	if not parts and not hasImage then
+		return nil
+	end
+
+	local root = Instance.new("Frame")
+	root.Name = "Glyph" .. name
+	root.BackgroundTransparency = 1
+	root.BorderSizePixel = 0
+	root.Size = UDim2.fromScale(1, 1)
+	root.Visible = false
+
+	local fills: { Frame } = {}
+	local strokes: { UIStroke } = {}
+	local images: { ImageLabel } = {}
+
+	if hasImage then
+		ImageCheck.verify(imageId, string.format("the %s pad icon", name))
+		local image = Instance.new("ImageLabel")
+		image.Name = "Picture"
+		image.BackgroundTransparency = 1
+		image.BorderSizePixel = 0
+		image.Size = UDim2.fromScale(1, 1)
+		image.ScaleType = Enum.ScaleType.Fit
+		image.Image = imageId
+		image.Parent = root
+		table.insert(images, image)
+	else
+		for _, part in parts do
+			local kind, x, y = part[1], part[2], part[3]
+			if kind == "bar" or kind == "pill" then
+				local frame = solid(root, x, y, part[4], part[5])
+				frame.Rotation = part[6]
+				if kind == "pill" then
+					round(frame)
+				end
+				table.insert(fills, frame)
+			elseif kind == "dot" then
+				local frame = solid(root, x, y, part[4], part[4])
+				round(frame)
+				table.insert(fills, frame)
+			elseif kind == "ring" then
+				table.insert(strokes, ring(root, x, y, part[4], part[5], boxPx))
+			elseif kind == "arc" then
+				local box = arcBox(x, y, part[4], part[6], part[7])
+				table.insert(strokes, ring(clip(root, box), x, y, part[4], part[5], boxPx, box))
+			elseif kind == "dome" then
+				local w, h = part[4], part[5]
+				-- Its top `keep`, with CLIP_SLACK on every side but the cut.
+				local s = CLIP_SLACK
+				local box = { x - w / 2 - s, y - h / 2 - s, w + 2 * s, h * part[6] + s }
+				local frame = solid(clip(root, box), x, y, w, h, box)
+				round(frame)
+				table.insert(fills, frame)
+			end
+		end
+	end
+
+	root.Parent = parent
+	return setmetatable({
+		frame = root,
+		fills = fills,
+		strokes = strokes,
+		images = images,
+		color = nil :: Color3?,
+	}, Glyph)
+end
+
+function Glyph:setColor(color: Color3)
+	if self.color == color then
+		return
+	end
+	self.color = color
+	for _, frame in self.fills do
+		frame.BackgroundColor3 = color
+	end
+	for _, stroke in self.strokes do
+		stroke.Color = color
+	end
+	for _, image in self.images do
+		image.ImageColor3 = color
+	end
+end
+
+function Glyph:setVisible(visible: boolean)
+	self.frame.Visible = visible
+end
+
+function Glyph:destroy()
+	self.frame:Destroy()
+end
+
+-- ── which one ───────────────────────────────────────────────────────────────
+
+function PadGlyph.has(name: string?): boolean
+	return name ~= nil and (GLYPHS[name] ~= nil or (IMAGES[name] or "") ~= "")
+end
+
+function PadGlyph.forAction(action: string): string?
+	return ACTION_GLYPH[action]
+end
+
+--[[ The picture a pad verb shows while its player is dead and watching a
+     teammate, or nil for a verb that does not change then. ]]
+function PadGlyph.forWatching(action: string): string?
+	return WATCHING_GLYPH[action]
+end
+
+function PadGlyph.forFireSlot(slot: string?): string
+	return (slot and FIRE_GLYPH[slot]) or "Shoot"
+end
+
+function PadGlyph.forAbility(abilityId: string?): string?
+	return if abilityId then ABILITY_GLYPH[abilityId] else nil
+end
+
+return PadGlyph

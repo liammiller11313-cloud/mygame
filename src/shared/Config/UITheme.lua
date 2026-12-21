@@ -2248,6 +2248,128 @@ UITheme.Scale = table.freeze({
 	Max = 1.35,
 })
 
+--[[
+	ITEM ICONS: the picture on each hotbar tile. Read by UI/ItemIcon, which
+	draws every item from its own model in a ViewportFrame (the gun the shop
+	spins, the kit standing in the map) and repaints it in one light tone, so
+	the six tiles read as one set on the dark bar and the tint can say what the
+	tile's words used to: Selected is in your hands, Carried is in your kit,
+	OutOfReach is a slot you cannot switch to from the floor.
+
+	Ambient and Light are the whole lighting model of a viewport. A face turned
+	away from the light gets Ambient; a face turned toward it gets Light on top,
+	so 178 + 110 puts the lit faces at white and the rest at 70%: a solid shape
+	with a hint of its form. LightLocal is in the camera's own axes (right, up,
+	toward the viewer), so every item is lit from the same corner of its tile.
+
+	LumaFloor: each part keeps its own brightness squeezed into LumaFloor..1, so
+	a wooden stock still reads against a steel receiver and nothing on a model
+	goes black on a black tile. Textures, decals and surface maps are dropped.
+
+	The view, in degrees. A gun is seen from its right side with the muzzle to
+	the right, swung WeaponYaw toward the muzzle and raised WeaponPitch.
+	Anything else is seen square to the broadest side of its box, ItemYaw round
+	and ItemPitch up, or from ItemTopPitch when it is lying flat. FieldOfView is
+	narrow so a long gun is not fatter at the muzzle than at the stock; Fill is
+	the share of the icon box the model may take.
+
+	Inset, Top and Bottom place the icon box in the tile, in reference px.
+	Bottom keeps the line under it for the key and the ammo count; BottomBare is
+	used when that line has nothing on it. A tile too narrow for both its key
+	glyph and an ammo count drops the key rather than print the two over each
+	other. The widths are measured, not guessed, in the project's fonts at
+	TextSize.Small: the widest count, "100 / 400" in Font.Numeric, is 53 px wide
+	and ends 6 px from the tile's right edge, and a one-character key such as
+	"1" in Font.Stencil ends 14 px from its left, so KeyCountMinWidth is 74. A
+	wider glyph needs the difference on top, counted per character:
+	KeyCharWidth for one the stencil face draws (its letters and digits are 7.5
+	to 9.8 px, the "1" 8), KeyFallbackWidth for one it does not have. The D-pad
+	arrows a gamepad shows on both weapon tiles are not in the stencil face, so
+	Roblox draws them from a fallback face, about 11 px in DejaVu Sans; a
+	gamepad's key therefore drops below 77, where the "1" holds to 74.
+
+	EmptySign and EmptySignSize are an empty slot's sign: the touch pad's own
+	picture for what the slot holds (UI/PadGlyph), in this colour, in a square
+	this many reference px across, small and dim. The bar carries no words, so
+	the sign is what tells a new player the slot exists at all.
+
+	MaxParts and MaxPartsHandheld cap what one icon renders; past them the parts
+	with the smallest faces are hidden, which at forty pixels nobody can see,
+	and then removed from the copy, so a Clone costs only what is drawn.
+	CacheSize is how many prepared weapon models are kept for the next time,
+	and CacheSizeHandheld the same on a phone, where memory is the tighter
+	limit.
+
+	Images: an uploaded picture per item id, for anybody who wants one. Empty,
+	and nothing needs it. An id here replaces that item's model with the
+	picture, tinted the same way, and is checked by UI/ImageCheck. Written as
+	Images = table.freeze({ Medkit = "rbxassetid://<image id>" } :: { [string]: string }).
+]]
+UITheme.ItemIcon = table.freeze({
+	Selected = UITheme.Color.TextPrimary,
+	Carried = UITheme.Color.TextSecondary,
+	OutOfReach = UITheme.Color.TextDim,
+	OutOfReachTransparency = 0.4,
+	EnchantCarriedMix = 0.35,
+	Flash = UITheme.Color.AccentBright,
+	LumaFloor = 0.55,
+	Ambient = Color3.fromRGB(178, 178, 178),
+	Light = Color3.fromRGB(110, 110, 110),
+	LightLocal = Vector3.new(0.6, -1, -0.8),
+	FieldOfView = 20,
+	Fill = 0.92,
+	WeaponYaw = 12,
+	WeaponPitch = 10,
+	ItemYaw = 30,
+	ItemPitch = 20,
+	ItemTopPitch = 55,
+	Inset = 5,
+	Top = 4,
+	Bottom = 21,
+	BottomBare = 9,
+	KeyCountMinWidth = 74,
+	KeyCharWidth = 8,
+	KeyFallbackWidth = 11,
+	EmptySign = UITheme.Color.TextDim,
+	EmptySignSize = 24,
+	MaxParts = 600,
+	MaxPartsHandheld = 150,
+	CacheSize = 16,
+	CacheSizeHandheld = 6,
+	Images = table.freeze({} :: { [string]: string }),
+})
+
+--[[
+	PAD ICONS: the touch pad's pictures. Drawn by UI/PadGlyph from Frames in a
+	100-unit box (the shapes are data in that module) and coloured from here.
+	Scale is the box as a share of the button's diameter. Idle is a button at
+	rest; Held is pressed or switched on (AIM, CROUCH, MELEE while the melee
+	weapon is out), the same orange the ring takes.
+
+	Cooling is a button a press would do nothing on yet: an ability still on
+	its clock, or FIRE with a defibrillator up. Its picture takes Cooling, its
+	edge CoolingRing, and its fill the BackgroundTransparency CoolingFill,
+	lower than the 0.45 at rest, so the button darkens. The darker fill is
+	what keeps a grey picture readable outdoors: TextSecondary on it is about
+	3.5:1 against a bright sky, where TextDim on the resting fill was 1.5:1
+	and all but vanished.
+
+	Images: an uploaded picture per glyph name (Shoot, Throw, Heal, Pills,
+	Melee, Aim, Reload, Shove, Jump, Crouch, Use, Ping, Breath, Next, Back,
+	Cancel, Shield, Turret, FieldMedic, CryoBlast, Airstrike, Walrus). Empty,
+	and nothing needs it; an id replaces that drawing, tinted the same way,
+	and is checked by UI/ImageCheck.
+]]
+UITheme.PadIcon = table.freeze({
+	Scale = 0.62,
+	Idle = UITheme.Color.TextPrimary,
+	Held = UITheme.Color.AccentBright,
+	Cooling = UITheme.Color.TextSecondary,
+	CoolingRing = UITheme.Color.Border,
+	CoolingFill = 0.25,
+	Images = table.freeze({} :: { [string]: string }),
+})
+
 --[[ The scale factor for a viewport height. A height of zero means the camera
      has not resolved yet, which happens for a frame or two at boot; it returns
      1 rather than dividing into nonsense, and the real value arrives with the

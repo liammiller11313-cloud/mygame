@@ -115,6 +115,79 @@ from `FastIn` (0.08) to `Cinematic` (0.9).
 so two layers never disagree about how big a stud of interface is. See
 `ScaleLayer`.
 
+## Item icons
+
+Each hotbar tile is a picture of what is in the slot, and the picture is the item
+itself: `UI/ItemIcon` puts a copy of the item's own model in a `ViewportFrame`.
+The gun the shop spins, the medkit standing in the map. Change a model and its
+tile changes with it; there is no second picture to keep in step.
+
+**Every model is repainted in one light grey.** Each part keeps its own
+brightness, squeezed up into `LumaFloor`..1, and textures, decals and surface
+maps go. That is not taste. Most gun models are black metal and would draw as a
+hole on a black tile, and a green ammo can or a red cross would be the only
+colours on the bar while meaning nothing. One tone makes models by a dozen
+different artists read as one set, and it leaves the tint free to say what the
+tile's words used to:
+
+| The tile | The picture |
+|---|---|
+| in your hands | `TextPrimary`, the brightest |
+| in your kit | `TextSecondary`, a step down |
+| out of reach (downed: everything but the sidearm) | `TextDim`, 40% see-through |
+| an enchanted weapon | the enchantment's own colour, softened toward `TextSecondary` when it is not in your hands |
+| just picked up | the same short orange flash the border takes |
+
+The border, fill and underline ladder is unchanged. The numbers are
+`UITheme.ItemIcon`: `Ambient` and `Light` are the whole lighting model (lit faces
+come out white, shadowed ones at about 70%), `LightLocal` puts the light in the
+same corner of every tile, and `Fill` is how much of the box a model may take. A
+gun is always seen from its right side with the muzzle pointing right, turned by
+the rule the weapon pipeline poses it by: the gun in a survivor's hands. That is
+also the first-person gun for every model the server prepares; where a model read
+straight out of `ReplicatedStorage` can differ is in `docs/WEAPON_MODELS.md`.
+
+**Where the model comes from.** A weapon: `ReplicatedStorage.Assets.Weapons`,
+where the server publishes a prepared copy of any gun the client could not
+otherwise read. A consumable: a supplied `Assets.Pickups` or `Assets.Throwables`
+model, then a live pickup of the same item lying in the map, then the medkit on
+your own back, then a plain stand-in. The stand-in, the medkit on your back and a
+pickup lying outside the map itself (a drop, a Director pad's) are all swapped out
+the moment the map's own pickup turns up, because each of them can still be the
+last map's medkit just after a map vote. So a medkit's tile is that map's medkit.
+The copy in a tile has its tags and pickup attributes taken off, so nothing in the
+game mistakes a picture for something lying on the floor.
+
+**An item with no model anywhere shows its name**, exactly as the tile did before
+it had pictures. Today that means the LMGs, the launchers and the three specials
+(Flamethrower, Tesla Rifle, FlintLock) until somebody supplies models for them,
+because those classes have no grey-box.
+
+**An empty slot shows what it is for, as a picture.** The touch pad's own sign for
+the slot, small and dim in `TextDim` (`EmptySign`, `EmptySignSize`), with its key
+in the corner as before: a cartridge for the two gun slots, a knife for melee, a lob
+for a throwable, a cross for health and a capsule for pills, the same pictures
+FIRE shows with each slot up. That sign is what tells a new player the slot exists
+at all, the job the THROWABLE, HEALTH and PILLS labels used to do. Apart from an
+item with no model, the bar carries no words, only pictures and numbers. The words
+come back only if `UI/PadGlyph` has no drawing for a slot.
+
+**It costs nothing per frame.** A picture is built when a slot's item changes and
+at no other time: not on a shot, not on a reload, not on a selection. Nothing on
+the tile moves, so Reduce Motion has nothing to change. Past `MaxParts` parts
+(`MaxPartsHandheld` on a phone) the parts with the smallest faces are hidden,
+which at forty pixels nobody can see, and then removed from the copy, so every
+clone costs only what it draws. A phone also keeps fewer prepared weapons
+(`CacheSizeHandheld`).
+
+> **Want a drawn icon instead?** Put an image id in `UITheme.ItemIcon.Images`,
+> keyed by item id. That tile shows the picture instead of the model, tinted the
+> same way, and the id goes through `UI/ImageCheck` like every other image. It is
+> empty by default and nothing needs it.
+
+The touch pad's pictures are drawn, not rendered — see `docs/CONTROLS.md`. The
+empty-slot signs are those same drawings.
+
 ---
 
 ## Where the guards are
@@ -127,8 +200,9 @@ Two `scripts/audit.py` checks exist because of bugs in this area:
   because whether an asset resolves is a fact about the client running it, not
   about the source. Every image id in the game goes through `UI/ImageCheck`,
   which validates its shape immediately, fetches it once, and warns **by name**
-  when it fails. Four callers: the menu photograph, one card per map, the
-  splash mark, and the dread haze tile if one is ever set.
+  when it fails. Its callers: the menu photograph, one card per map, the
+  splash mark and the shop's pass images, plus the optional ones if they are
+  ever set: the dread haze tile, and a hotbar or touch-pad picture.
 
   This exists because the menu backdrop was set to a **decal** id for a day.
   Uploading a picture makes two assets — the image, and a `Decal` that wraps it

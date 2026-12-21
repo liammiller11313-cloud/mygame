@@ -162,8 +162,9 @@ local function build()
 		who rebinds Special sees the new key here without this file knowing a
 		rebind happened. Keyboard gets "F", a pad gets "VIEW", and a touchscreen
 		gets nothing at all because Glyph correctly answers "" for a device with
-		no keys: the phone has a SPECIAL button on the pad instead, which is a
-		label you can read by looking at your own thumb.
+		no keys: the phone has a SPECIAL button on the pad instead, drawn as a
+		fan of flame jets (UI/PadGlyph), which you can read by looking at your
+		own thumb.
 	]]
 	hint = Instance.new("TextLabel")
 	hint.Name = "Hint"
@@ -233,8 +234,8 @@ end
 local function drawHint()
 	local glyph = Glyph.forAction("Special", schemeName())
 	--[[ Nothing on a phone. Glyph answers "" for a touchscreen, and the pad's own
-	     SPECIAL button is the label — a line naming a key the device does not
-	     have is worse than no line at all. ]]
+	     SPECIAL button, with its fan of flame jets, says it instead — a line
+	     naming a key the device does not have is worse than no line at all. ]]
 	local wanted = if glyph == "" then "" else glyph .. "  ·  BREATHE FIRE"
 	if wanted ~= hintShown then
 		hintShown = wanted

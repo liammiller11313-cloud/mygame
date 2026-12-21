@@ -25,6 +25,9 @@
 	are meaningless while you are dead, so nothing is taken from anybody and a
 	console or a phone gets this for free the moment it ships. WeaponController
 	independently refuses to fire while dead, so there is no double meaning.
+	The pad's two buttons are pictures, so while you watch they show a forward
+	and a back arrow (TouchController asks isWatching), and the touch hint
+	names the arrows.
 
 	── AND IT RE-ASSERTS ───────────────────────────────────────────────────────
 	Roblox owns CameraSubject and puts it back on your own Humanoid whenever it
@@ -210,8 +213,13 @@ local function hintText(): string
 		else nil
 	local nextGlyph = Glyph.forAction("Fire", scheme, input)
 	local backGlyph = Glyph.forAction("Aim", scheme, input)
+	--[[ A phone has no key names to print, and the words FIRE and AIM are not
+	     on its screen either: the pad draws pictures, and while you watch,
+	     those two buttons are a forward and a back arrow. So the line names
+	     the arrows. In words, not arrow characters: a glyph the font does not
+	     carry draws as an empty box. ]]
 	if scheme == "Touch" then
-		return "FIRE / AIM TO CHANGE"
+		return "TAP THE ARROWS TO CHANGE"
 	end
 	if nextGlyph == "" or backGlyph == "" then
 		return ""
@@ -602,6 +610,13 @@ function SpectateController:start()
 	end
 
 	trove:connect(RunService.RenderStepped, update)
+end
+
+--[[ Whether the camera is on the team right now, which is exactly when FIRE
+     and AIM mean next and back. TouchController asks, so the pad's two
+     buttons can show the arrows the touch hint names. ]]
+function SpectateController:isWatching(): boolean
+	return state.watching
 end
 
 --[[ The next frame after the cutscene lets go picks the watching state up

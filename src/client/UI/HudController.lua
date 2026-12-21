@@ -3,10 +3,11 @@
 	HudController — the whole heads-up display, and deliberately not much of it.
 
 	Four things live on screen permanently: the survivor panels bottom-left, the
-	ammo counter bottom-right, three item slots along the bottom edge, and the
-	objective line at the top. Everything else — the kill feed — appears only
-	when it has something to say and then leaves. There is no minimap, no XP bar
-	and no border art, and that absence is the design, not an omission.
+	ammo counter bottom-right, the six hotbar tiles under it (each a picture of
+	what is in the slot, or of what an empty slot is for, drawn by UI/ItemIcon),
+	and the objective line at the top. Everything else — the kill feed — appears
+	only when it has something to say and then leaves. There is no minimap, no
+	XP bar and no border art, and that absence is the design, not an omission.
 
 	The top of the screen is shared, and TopStack is what shares it. WaveController
 	owns the round clock and the wave pips; the objective line claims a slot under
@@ -85,6 +86,7 @@ local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local BarFx = require(script.Parent.BarFx)
 local Glyph = require(script.Parent.Glyph)
+local ItemIcon = require(script.Parent.ItemIcon)
 local KillRun = require(script.Parent.KillRun)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TopStack = require(script.Parent.TopStack)
@@ -98,6 +100,7 @@ local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local MOTION = UITheme.Motion
 local TEXT = UITheme.TextSize
+local ICON = UITheme.ItemIcon
 
 local GA = Attributes.Game
 local LA = Attributes.Loadout
@@ -182,8 +185,11 @@ local DEAD_X_ANGLE = math.deg(math.atan2(LAYOUT.SurvivorPanelHeight, LAYOUT.Surv
 local HOTBAR_SLOTS = { SLOT.Primary, SLOT.Secondary, SLOT.Melee, SLOT.Throwable, SLOT.Health, SLOT.Pills }
 local WEAPON_SLOTS = { [SLOT.Primary] = true, [SLOT.Secondary] = true, [SLOT.Melee] = true }
 
---[[ What a slot is called when it is empty. Naming the empty slot rather than
-     blanking it is what tells a new player the slot exists at all. ]]
+--[[ What a slot is called when it is empty, in words: the fallback only. An
+     empty tile shows the slot's sign instead (ItemIcon, a picture borrowed
+     from the touch pad), which is what tells a new player the slot exists at
+     all now that the bar carries no words. These come back only if there is
+     no sign to draw for the slot. ]]
 local SLOT_TITLE = {
 	[SLOT.Primary] = "PRIMARY",
 	[SLOT.Secondary] = "SIDEARM",
@@ -193,7 +199,13 @@ local SLOT_TITLE = {
 	[SLOT.Pills] = "PILLS",
 }
 
--- Wider than they are tall: a weapon name and an ammo count have to fit.
+--[[ The two slots that print an ammo count on the line under the picture. Every
+     other tile has nothing on that line but its key, so on touch, where there
+     is no key, its picture takes the line as well. ]]
+local COUNT_SLOTS: { [string]: boolean } = { [SLOT.Primary] = true, [SLOT.Secondary] = true }
+
+-- Wider than they are tall: a long gun's picture (or its name) and an ammo count
+-- have to fit.
 -- In the theme, not here: TouchController lays the on-screen pad out above the
 -- hotbar and needs the same numbers. See UITheme.Layout.
 --[[ The lit bar under the selected tile. Three pixels: thick enough to read at
@@ -299,6 +311,7 @@ local itemSlots: {
 		marker: Frame,
 		stroke: UIStroke,
 		tap: TextButton,
+		icon: any,
 	},
 } =
 	{}
@@ -308,6 +321,8 @@ local earnLabels: { { label: TextLabel, until_: number, amount: number } } = {}
 local earnCursor = 0
 local wallet: { label: TextLabel, litUntil: number }? = nil
 local hotbarHolder: Frame? = nil
+-- What layoutHotbar last made each tile, so the key and picture can be fitted to it.
+local hotbarTileWidth = HOTBAR_SLOT_WIDTH
 local killFeedHolder: Frame
 
 local panels: { [Player]: any } = {}
@@ -996,11 +1011,19 @@ local function refreshItems()
 		local filled = itemId ~= ""
 		local selected = slot == active
 
-		--[[ What is in the slot, or — when there is nothing — what the slot is
-		     for. One label doing both is what lets an empty tile still teach a new
-		     player that the slot exists, which the old dash on its own did not. ]]
 		local enchant = if filled then enchantIn(slot) else nil
 
+		--[[ The picture: the item's own model, drawn by ItemIcon, or for an
+		     empty slot the slot's sign, which is what still teaches a new
+		     player that the slot exists, the job the old dash could not do and
+		     the slot's name did until the bar dropped its words. set() is free
+		     on an unchanged id, so this costs nothing on the shots and reloads
+		     that call it. When it answers false there is nothing it can draw (no
+		     model anywhere this client can read yet), and the tile says it in
+		     words: the item's name, or the slot's, the way it did before it had
+		     pictures. ]]
+		local pictured = entry.icon:set(itemId, slot)
+		entry.label.Visible = not pictured
 		if filled then
 			local definition = WEAPON_SLOTS[slot] and WeaponConfig.get(itemId)
 			entry.label.Text = if definition then string.upper(definition.displayName) else itemLabel(itemId)
@@ -1016,12 +1039,14 @@ local function refreshItems()
 		     server refuses the switch silently. ]]
 		local reachable = not downed or slot == SLOT.Secondary
 
-		--[[ An enchanted weapon says so in its own colour. The label rather than a
-		     badge, because the tile is 62 pixels wide and already carries a name,
-		     a key and an ammo count — a fourth element would be the one that
-		     pushed it past readable. Colour costs no space at all, and it is the
-		     SAME colour the book was glowing on the floor and the toast named it
-		     in, so the three read as one object. ]]
+		--[[ An enchanted weapon says so in its own colour: the picture takes it
+		     (the paint call at the end of this loop), and so does the label on a
+		     tile that is showing words. Colour rather than a badge, because the
+		     tile is small and already carries a picture, a key and an ammo count
+		     — a fourth element would be the one that pushed it past readable.
+		     Colour costs no space at all, and it is the SAME colour the book was
+		     glowing on the floor and the toast named it in, so the three read as
+		     one object. ]]
 		entry.label.TextColor3 = if not reachable
 			then COLOR.TextDim
 			elseif enchant then enchant.color
@@ -1085,6 +1110,12 @@ local function refreshItems()
 				then LAYOUT.BorderThickness + 1
 				else LAYOUT.BorderThickness
 		end
+
+		--[[ The picture takes the same ladder the label did: bright in your
+		     hands, quieter in your kit, faint where the floor will not let you
+		     switch, the enchantment's own colour when there is one, and the
+		     pickup flash over all of it. ]]
+		entry.icon:paint(selected, reachable, if enchant then enchant.color else nil, flash)
 	end
 end
 
@@ -1111,9 +1142,10 @@ end
 	  - The survivor stack lifts clear of Roblox's movement thumbstick. It was
 	    being drawn underneath it, which breaks nothing (the panels are read-only)
 	    but puts a thumb on top of the one thing you check constantly.
-	  - The key glyph goes, since there is no key. The slot's NAME stays and takes
-	    the space the glyph leaves, because with no glyph and no item it would
-	    otherwise be the only thing telling a player what an empty slot is for.
+	  - The key glyph goes, since there is no key. An empty slot's sign stays,
+	    because with no glyph and no item it is the only thing telling a player
+	    what the slot is for, and a picture with nothing else on the line under
+	    it grows into the space the glyph leaves (see layoutTileIcons).
 
 	Everything else is the same HUD. A phone is not a different game.
 ]]
@@ -1131,6 +1163,41 @@ end
 	Roblox window dragged to nothing degrades rather than lies.
 ]]
 local HOTBAR_SLOT_MIN_WIDTH = 46
+
+--[[
+	The key glyph and the picture, fitted to the tile.
+
+	The key sits bottom-left on the same line as the ammo count, which leaves
+	the picture the whole top of the tile. Two cases change that. A tile too
+	narrow for both the key and a count drops the key: the count is the thing
+	worth reading in a fight, and the slot is still on its key. And a tile with
+	nothing on that line (on touch, the melee and consumable tiles, which have
+	no key and no count) lets the picture take it.
+
+	"Too narrow" depends on the glyph actually printed. KeyCountMinWidth is the
+	width a one-character key needs beside the widest count; a wider glyph
+	needs the difference on top. The one that matters is the gamepad's ◄ on
+	both weapon tiles: the stencil face has no arrows, so it comes from a
+	fallback face and is three pixels wider than the "1" the number was
+	measured with, which on a 75-pixel tile ran it into an LMG's count.
+]]
+local function layoutTileIcons()
+	for slot, entry in itemSlots do
+		local glyph = entry.key.Text
+		local fits = true
+		if COUNT_SLOTS[slot] then
+			local width = 0
+			for _, code in utf8.codes(glyph) do
+				width += if code < 128 then ICON.KeyCharWidth else ICON.KeyFallbackWidth
+			end
+			fits = hotbarTileWidth >= ICON.KeyCountMinWidth + width - ICON.KeyCharWidth
+		end
+		local showKey = not state.touch and glyph ~= "" and fits
+		entry.key.Visible = showKey
+		local bottom = if showKey or COUNT_SLOTS[slot] then ICON.Bottom else ICON.BottomBare
+		entry.icon.holder.Size = UDim2.new(1, -ICON.Inset * 2, 0, HOTBAR_SLOT_HEIGHT - ICON.Top - bottom)
+	end
+end
 
 local function layoutHotbar()
 	if not hotbarHolder then
@@ -1151,6 +1218,8 @@ local function layoutHotbar()
 	for _, entry in itemSlots do
 		entry.frame.Size = UDim2.fromOffset(width, HOTBAR_SLOT_HEIGHT)
 	end
+	hotbarTileWidth = width
+	layoutTileIcons()
 end
 
 local function applyTouchLayout()
@@ -1172,13 +1241,10 @@ local function applyTouchLayout()
 		killFeedHolder.Position = UDim2.new(1, -(LAYOUT.ScreenMargin + inset), 0, LAYOUT.ScreenMargin)
 	end
 
-	--[[ No key glyph on a touchscreen: there is no key. The slot's single label
-	     already says what it holds or what it is for, so nothing is lost — which
-	     was not true when the glyph and the slot name were separate things. ]]
-	for _, entry in itemSlots do
-		entry.key.Visible = not state.touch
-	end
-
+	--[[ No key glyph on a touchscreen: there is no key. The picture, or the
+	     slot's sign when it is empty, already says what it holds or what it is
+	     for. layoutHotbar ends in layoutTileIcons, which is where that is
+	     decided now, along with the narrow-tile case. ]]
 	layoutHotbar()
 end
 
@@ -1236,6 +1302,8 @@ local function bindItemKeys()
 			entry.tap.Active = touch
 		end
 	end
+	-- An empty glyph hides its key, and the picture grows into the space.
+	layoutTileIcons()
 end
 
 -- ── objective ───────────────────────────────────────────────────────────────
@@ -1852,21 +1920,36 @@ local function buildItems()
 		marker.Size = UDim2.new(1, 0, 0, HOTBAR_MARKER_HEIGHT)
 		marker.Visible = false
 
-		-- Stencil digits: the one place in the HUD that gets to look stamped on.
+		--[[ The picture: the item's own model (UI/ItemIcon), across the top of
+		     the tile, or the slot's small dim sign when it is empty. Built here,
+		     empty, and drawn only when a slot's item changes. Under everything
+		     else on the tile, so a key or a count can never be lost behind a
+		     long gun. ]]
+		local icon = ItemIcon.new(frame, "Icon")
+		icon.holder.Position = UDim2.fromOffset(ICON.Inset, ICON.Top)
+		icon.holder.Size = UDim2.new(1, -ICON.Inset * 2, 0, HOTBAR_SLOT_HEIGHT - ICON.Top - ICON.Bottom)
+		icon.holder.ZIndex = 1
+		marker.ZIndex = 2
+
+		--[[ Stencil digits: the one place in the HUD that gets to look stamped
+		     on. Bottom-left, on the ammo count's line, so the picture has the
+		     whole top of the tile. ]]
 		local key = Widgets.label(frame, "Key", FONT.Stencil, TEXT.Small, COLOR.TextDim)
-		key.Position = UDim2.fromOffset(6, 4)
+		key.AnchorPoint = Vector2.new(0, 1)
+		key.Position = UDim2.new(0, 6, 1, -(HOTBAR_MARKER_HEIGHT + 3))
 		key.Size = UDim2.fromOffset(16, 14)
+		key.ZIndex = 2
 
 		--[[
-			One line of text per slot, not two.
+			Words, for when there is nothing to draw.
 
-			It used to carry the slot's NAME and the item's name at once, which is
-			twice the words for one fact and nothing L4D would ever show — its
-			tiles are a silhouette and a number. With no icons to draw, the honest
-			equivalent is a single label that says whatever the slot currently
-			needs to communicate: what is in it, or, when it is empty, what it is
-			for. That also fixed the touch case, where hiding the key glyph used to
-			leave an empty slot with no indication of what it was.
+			Left 4 Dead's tiles are a silhouette and a number, and these are now
+			too: the picture above is the item, and an empty slot shows its sign,
+			so the bar carries no words. This label is the fallback for both. It
+			names an item when no model for it can be found on this client yet,
+			and it says what an empty slot is for (THROWABLE, HEALTH, PILLS) only
+			if the slot has no sign to draw. refreshItems hides it whenever the
+			tile is drawn.
 		]]
 		local label = Widgets.label(frame, "Label", FONT.Heading, TEXT.Small, COLOR.TextDim)
 		label.AnchorPoint = Vector2.new(0.5, 0)
@@ -1879,6 +1962,7 @@ local function buildItems()
 		bounds.MaxTextSize = TEXT.Small
 		bounds.MinTextSize = TEXT.Tiny
 		bounds.Parent = label
+		label.ZIndex = 2
 
 		--[[ Bottom-right, above the marker. Only weapon slots ever fill it in, but
 		     it exists on every slot rather than being conditional, so every tile
@@ -1888,6 +1972,7 @@ local function buildItems()
 		count.Position = UDim2.new(1, -6, 1, -(HOTBAR_MARKER_HEIGHT + 3))
 		count.Size = UDim2.new(1, -12, 0, 14)
 		count.TextXAlignment = Enum.TextXAlignment.Right
+		count.ZIndex = 2
 
 		itemSlots[slot] = {
 			frame = frame,
@@ -1897,6 +1982,7 @@ local function buildItems()
 			marker = marker,
 			stroke = line,
 			tap = tap,
+			icon = icon,
 		}
 	end
 end
@@ -2144,6 +2230,13 @@ end
 
 function HudController:start()
 	task.spawn(hideCoreBackpack)
+	--[[ The hooks that give a tile its picture when a model arrives after it
+	     did. When one makes a picture appear or go away, the tile's words have
+	     to follow, and only refreshItems decides those; deferred, so a burst of
+	     arrivals costs one repaint after ItemIcon's own pass. ]]
+	ItemIcon.start(function()
+		task.defer(refreshItems)
+	end)
 	bindItemKeys()
 
 	trove:connect(Remotes.Event.InventoryChanged.OnClientEvent, function(payload: any)
@@ -2378,6 +2471,10 @@ function HudController:onInitialState(payload: any)
 end
 
 function HudController:destroy()
+	for _, entry in itemSlots do
+		entry.icon:destroy()
+	end
+	ItemIcon.stop()
 	for target in panels do
 		removePlayer(target)
 	end
