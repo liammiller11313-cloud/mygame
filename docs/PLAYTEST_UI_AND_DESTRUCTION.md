@@ -120,8 +120,8 @@ See `DESTRUCTION.md` for the rules and how to make things breakable.
       across the ground or the zombies, and no pale panel sits behind your gun.
       This one is not explained yet. If it shows, stay where you are, turn
       slowly to see whether it keeps to its patch of ground or moves with your
-      view, then run the Client command-bar steps sent with the build one at a
-      time and say after which one it went.
+      view, then run the steps in `studio-scripts/RedShapeProbe.lua` in the
+      Client command bar, one at a time, and say after which one it went.
 - [ ] On desktop and on a phone, face the flare in the last 40 s:
   - the EVAC arrow and its caption fade as they reach the countdown;
   - they come back once you turn about 30° away;
