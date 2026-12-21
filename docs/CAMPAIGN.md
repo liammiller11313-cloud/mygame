@@ -72,10 +72,10 @@ ones you can change.
 9. **The finale.** 150 seconds, three waves back to back, no breathers (below).
 10. **The escape.** If the team has not been wiped out when the third finale wave
     ends, the helicopter comes: 30 seconds of film, and everybody boards (below).
-11. **ESCAPED, the vote, the menu.** The results poster says ESCAPED for 8
-    seconds, then the map vote (never the Backrooms), then the main menu, 30
-    seconds after the round ended. A Campaign round never runs straight into
-    another.
+11. **ESCAPED, then the menu.** The results poster says ESCAPED for 8 seconds,
+    then everybody goes back to the main menu, with no mode picked and no
+    countdown running. A Campaign round never runs straight into another: the
+    next round starts when somebody picks a mode (below).
 
 A team wipe at any point loses the round, as in Classic. Nothing about a tower,
 its puzzle, the mast or the helicopter can lose it.
@@ -240,12 +240,15 @@ sky goes a notch darker, until you relight it.
   in at full health beside the lit tower nearest the team (at the start if none
   is lit); their screen says `YOU JOIN AT THE NEXT BREATHER`. Joining stays
   open until every tower has been lit. After that a newcomer is told *"This
-  Campaign round is too far in. You are in the next one."*
+  Campaign round is too far in. Pick a mode again when it ends."* Nobody goes
+  from a Campaign round straight into the next one (see *After*), so a watcher
+  who is not going to drop in (the finale has started, say) reads `PICK A MODE
+  AGAIN WHEN THE ROUND ENDS`.
 - **Leaving is final.** Somebody who uses LEAVE MATCH, or quits the game, after
   wave 1 has started is not dropped back in, even if they rejoin the same
-  server; they play the next round. Nor is anybody who ran out of lives.
-  (Leaving during the prep with nothing spent, they come back at the first
-  breather.)
+  server; they can watch the rest of the round and pick a mode again once it
+  ends. Nor is anybody who ran out of lives. (Leaving during the prep with
+  nothing spent, they come back at the first breather.)
 - **No sleeper nest** is laid within 80 studs of a lit tower.
 - **Light.** Lit towers and the radio mast stay lit through a Blackout or a Power
   Failure: islands of light. On a map with no `Events/Lights` the blackout takes
@@ -352,9 +355,22 @@ Everybody who boarded earns 150 XP on top of the win (as Last Light and Wally
 pay in Classic), and everybody standing in a light tower's ring when it first
 lit earned 25 XP for it, win or lose (a relight pays nothing).
 
-After a win, the map vote and then the main menu, as after every round. After a
-wipe there is no vote: once the poster has had its 8 seconds, everybody goes
-straight back to the main menu.
+Win or lose, there is no map vote and no next round. Once the poster has had its
+8 seconds, everybody goes back to the main menu, which says `CHOOSE A MODE`:
+nothing is picked and no countdown runs, so nobody is put in another round
+without choosing one. (A Classic win is different: it goes on to the map vote,
+and the lobby counts down to the next round on its own.)
+
+- **PLAY AGAIN** on the poster picks CAMPAIGN for you straight away, and the
+  lobby counts down to another Campaign round. The rest of the team still goes to
+  the menu at 8 seconds, and is in that round only if they pick it too (their
+  lobby panel shows its countdown, and the map vote card comes up for them too,
+  as for any round the server is starting; voting on it does not put them in).
+- **RETURN** on the poster goes to the menu at once.
+- From the menu, picking a mode starts the lobby countdown, and the map vote runs
+  alongside it, as on a fresh server. A Campaign vote never offers the Backrooms.
+- However early somebody picks, that countdown runs out no sooner than 50 seconds
+  after the round ended (38 on a full server of eight).
 
 ### Overtime
 
@@ -948,9 +964,10 @@ ReplicatedStorage
   `src/shared/Config/MapConfig.lua` says `campaign = false`.
 - A new map hosts Campaign as soon as it has its MapConfig row (Claude adds it),
   unless that row says `campaign = false`.
-- After a Campaign round the vote only offers maps that host it. If no map that
-  hosts it is in `ServerStorage > Maps`, a Campaign round starts as Classic
-  instead, with a line in the Output.
+- The map vote for a Campaign round (it runs with the lobby countdown once
+  somebody picks CAMPAIGN) only offers maps that host it. If no map that hosts it
+  is in `ServerStorage > Maps`, a Campaign round starts as Classic instead, with a
+  line in the Output.
 
 ### When a piece is missing
 
@@ -1543,7 +1560,26 @@ saw.
 - [ ] The HUD is hidden the whole time, and the music is calm, not drums.
 - [ ] Black, then the poster `ESCAPED` and `LIGHT TOWERS 3/3. THE CHOPPER GOT YOU
       OUT.`, with no frame of gameplay in between.
-- [ ] After the poster, the map vote (no BACKROOMS), then the main menu.
+- [ ] 8 seconds after the poster comes up, it goes and the main menu opens on
+      `CHOOSE A MODE`: no map vote, no countdown. Wait a full minute on the menu:
+      no round starts by itself. A lost Campaign round (a wipe) does the same
+      after its poster. To reach a poster in seconds, end the round with the
+      `EndRound` or `EndRound:wipe` test switch (docs/RANDOM_EVENTS.md, *Studio
+      test switches*); it skips the finale and the film.
+- [ ] PLAY AGAIN on the poster: the menu opens with a CAMPAIGN countdown, the map
+      vote (no BACKROOMS) opens with it once the 30 seconds after the round are
+      up, and the next Campaign round starts about 50 seconds after the last one
+      ended. With two players, only the one who pressed PLAY AGAIN is in it; the
+      other goes to the menu at 8 seconds and stays there. Their lobby panel does
+      show that countdown (the panel always shows what the server is doing, and
+      picking CAMPAIGN would join it), and about 30 seconds after the end the map
+      vote card comes up over their menu as well (the vote is shown to everybody
+      on the server). Both are expected, not a bug: the round still starts
+      without them, whether or not they vote.
+- [ ] RETURN on the poster: the menu at once, `CHOOSE A MODE`, no countdown at any
+      point.
+- [ ] From the menu, pick CAMPAIGN again: the countdown and the map vote (no
+      BACKROOMS), then a new Campaign round.
 - [ ] The next round's camera is normal first person.
 
 ### Phone and accessibility
@@ -1589,6 +1625,10 @@ With `Debug.PreviewCutscene` off (as committed):
 - [ ] Classic still shows `Wave 3 of 15 — …`, the 17:00 clock,
       `30 seconds! Hold on!` at 16:30, and the EVAC flare at 16:20.
 - [ ] The Classic vote still offers BACKROOMS.
+- [ ] A Classic win still goes on as it always has: the poster, the map vote 8
+      seconds in, then the lobby counting down, and the next Classic round starts
+      by itself about 50 seconds after the last one ended. A Classic wipe still
+      sends everybody to the menu at 8 seconds.
 - [ ] Versus with 4 players (Clients and Servers) still splits the teams and swaps
       halves.
 - [ ] Versus with 4 players: at half time everybody presses RETURN TO LOBBY and
@@ -1611,7 +1651,8 @@ With `Debug.PreviewCutscene` off (as committed):
       or the order once somebody has read it.
 - [ ] (Live servers) A player the matchmaker sends from another server is let in
       only once their game has loaded, never while still on the loading screen.
-- [ ] Once every tower is lit, a newcomer is told the round is too far in. One who
+- [ ] Once every tower is lit, a newcomer is told the round is too far in and to
+      pick a mode again when it ends (never that they are in the next one). One who
       joins during the finale keeps the main menu through the escape and sees the
       poster.
 - [ ] A friend uses LEAVE MATCH after wave 1 starts: they are not dropped back in

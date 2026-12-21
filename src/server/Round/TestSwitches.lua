@@ -45,6 +45,11 @@
 	  Calm          Calm mode the same way (Calm:on, Calm:off). Turning it on
 	                removes every infected that is up except the bosses, and
 	                while it is on nothing but a boss spawns
+	  EndRound      ends the running round now as a Victory (EndRound:win too),
+	                or EndRound:wipe as a team wipe, through
+	                RoundService:endRound, so the results poster and everything
+	                after it are a real ending's. A Campaign win skips the finale
+	                and the escape film
 
 	God and Calm are the two that stay set. They are plain booleans in this
 	file, false when every Play session starts, never saved and never
@@ -527,6 +532,66 @@ local function runLastLight(value: string): string
 	return "done"
 end
 
+-- ── End the round ───────────────────────────────────────────────────────────
+
+--[[
+	Ends the running round through RoundService:endRound, the call every round
+	ends by, so the results poster and everything after it (the vote and the
+	lobby countdown, or the main menu) are exactly what a real ending gets.
+
+	It is for checking what happens after a round without playing one out:
+	seventeen minutes for a Classic win, and a Campaign round has to light
+	every tower and survive the finale. A command bar cannot call endRound
+	itself, because it gets its own copy of the game's modules, not the ones
+	running the round. A Campaign win this way skips the finale and the escape
+	film; the poster still says ESCAPED for everybody in the round, as the
+	end without a film does.
+
+	Its rewards are real as well, and the line it prints says so. endRound
+	pays them (money, XP, the leaderboard stats; a win pays the most), and
+	with Studio API access on they are saved: ProgressionService flushes the
+	profile there and then (ProfileService's autosave runs in Studio too),
+	and LeaderboardService writes its stores, Studio or not. So a tester's
+	own profile keeps whatever these rounds pay.
+]]
+local function endTheRound(value: string, argument: string?): string
+	local round = Registry.find("RoundService")
+	if not round or typeof(round.endRound) ~= "function" or typeof(round.isRunning) ~= "function" then
+		return refuse(value, "RoundService is not registered, so there is no round to end")
+	end
+	local word = string.lower(argument or "")
+	local outcome = if word == "" or word == "win"
+		then Enums.RoundState.Victory
+		elseif word == "wipe" then Enums.RoundState.TeamWipe
+		else nil
+	if outcome == nil then
+		return refuse(
+			value,
+			string.format(
+				"%q is neither win nor wipe; EndRound takes win, wipe, or nothing for a win",
+				argument
+			)
+		)
+	end
+	if not round:isRunning() then
+		return refuse(value, "no round is running (the prep counts); start one first")
+	end
+	local mode = if typeof(round.getMode) == "function" then tostring(round:getMode()) else "running"
+	round:endRound(outcome)
+	report(
+		value,
+		string.format(
+			"ended the %s round as %s, through RoundService:endRound; the results poster and the "
+				.. "post-round flow follow as after a real ending. Its rewards are real too: the round's "
+				.. "money, XP and leaderboard stats are paid, and saved to your profile and the leaderboards "
+				.. "when Studio API access is on",
+			mode,
+			if outcome == Enums.RoundState.Victory then "a Victory" else "a team wipe"
+		)
+	)
+	return "done"
+end
+
 -- ── God and Calm ────────────────────────────────────────────────────────────
 
 --[[
@@ -701,11 +766,14 @@ function TestSwitches:debugTest(value: string): string
 	if key == "calm" then
 		return setCalm(value, argument)
 	end
+	if key == "endround" then
+		return endTheRound(value, argument)
+	end
 	return refuse(
 		value,
 		string.format(
-			"not a test switch; the values are Book, Book:<%s>, Tank, LastLight, God (God:on, God:off) and Calm "
-				.. "(Calm:on, Calm:off)",
+			"not a test switch; the values are Book, Book:<%s>, Tank, LastLight, God (God:on, God:off), Calm "
+				.. "(Calm:on, Calm:off) and EndRound (EndRound:win, EndRound:wipe)",
 			enchantNames()
 		)
 	)

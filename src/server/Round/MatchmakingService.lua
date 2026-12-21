@@ -120,6 +120,12 @@ local serviceTrove = Trove.new()
 local claimedMode: string? = nil
 local countdownEndsAt = 0 -- absolute server time the lobby countdown fires
 local lobbyHoldUntil = 0 -- the post-round scoreboard window; no countdown until then
+--[[ Set as a Campaign round ends, to the end of its post-round window. Until
+     then only a player who has picked since that round ended counts in the
+     lobby's tally, as a head or as a vote (see tallyPreferredMode). It is 0
+     until the first Campaign round ends, and a time already past once that
+     window is over; either way it changes nothing. ]]
+local picksOnlyUntil = 0
 
 local desired: { [Player]: string } = {} -- the last mode each player asked for
 local lastRequestAt: { [Player]: number } = {}
@@ -597,9 +603,20 @@ local function anyoneHasChosen(): boolean
 end
 
 local function tallyPreferredMode(): string?
+	--[[ Except just after a Campaign round, through the post-round window:
+	     then only a player who has picked since it ended counts at all, as a
+	     head or as a vote. The rest of the team is on its way to the main
+	     menu (RoundService sends it there once the poster has had its
+	     seconds). Counted for the default, the ones still reading the poster
+	     would hand the lobby to Classic over the one player who pressed PLAY
+	     AGAIN for another Campaign. Counted as heads, three of them still on
+	     the poster would let one player's Versus pick claim Versus, and the
+	     claim would fall to Classic the moment those three went home, after
+	     that player had been told a Versus round was starting. ]]
+	local picksOnly = serverNow() < picksOnlyUntil
 	local players = {}
 	for _, player in Players:GetPlayers() do
-		if inMatch(player) then
+		if inMatch(player) and (desired[player] ~= nil or not picksOnly) then
 			table.insert(players, player)
 		end
 	end
@@ -844,8 +861,10 @@ local function admit(player: Player, mode: string)
 			Every piece of this was built; none of it was reachable from here.
 
 			They stay admitted. `desired` and setReady above are untouched, so
-			the next round starts with them in it and they never touch a menu
-			again.
+			after a Classic or Versus win the next round starts with them in it
+			and they never touch a menu again. (A wipe, and the end of any
+			Campaign round, sends everybody back to the main menu instead,
+			watchers included: see RoundService.endRound.)
 
 			Campaign does not make them wait that long: RoundService drops an
 			admitted joiner in at the next breather, and this is how it knows
@@ -1023,12 +1042,22 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 	     breather, so an earlier admission must not outlive this ask: admit()
 	     below marks the player again if this request lets them into the running
 	     round, and one it refuses (another mode, or a Campaign past its door)
-	     leaves them waiting for the next round, which is what the menu tells
-	     them. Only Campaign reads the set (isAdmitted). An arrival's own pick
+	     leaves them out of this round, which is what the menu tells them.
+	     Only Campaign reads the set (isAdmitted). An arrival's own pick
 	     replaces the one its teleport carried (arriving). ]]
 	admittedMidRound[player] = nil
 	movingAdmitted[player] = nil
 	arriving[player] = nil
+	--[[ And the send-home at the end of a Campaign round leaves them be. Once
+	     the poster has had its seconds, RoundService sends that round's team
+	     back to the main menu, and a pick is the choice that send-home exists
+	     to wait for: one made while the poster is up (PLAY AGAIN) must outlast
+	     the poster. LeaveMatch takes its sender off that list too, but this
+	     must not depend on a client sending that first. ]]
+	local service = round()
+	if service and typeof(service.onModePicked) == "function" then
+		pcall(service.onModePicked, service, player)
+	end
 
 	desired[player] = mode
 	refreshClaim()
@@ -1055,14 +1084,17 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 
 	if roundIsRunning() then
 		local running = roundMode()
+		--[[ A Campaign round promises nobody the next one. Its whole team goes
+		     back to the main menu after the poster, and the picks go with the
+		     round, so a pick made now would not outlast it. ]]
+		local promise = if running == MODES.Campaign
+			then "Pick a mode again when it ends."
+			elseif running == mode then "You are in the next one."
+			else "You are in the next round."
 		if running == mode then
-			tell(player, string.format("This %s round is too far in. You are in the next one.", mode), false)
+			tell(player, string.format("This %s round is too far in. %s", mode, promise), false)
 		else
-			tell(
-				player,
-				string.format("This server is running %s. You are in the next round.", running),
-				false
-			)
+			tell(player, string.format("This server is running %s. %s", running, promise), false)
 		end
 	else
 		tell(
@@ -1187,6 +1219,7 @@ function MatchmakingService:_step()
 			claimedMode = nil
 			countdownEndsAt = 0
 			lobbyHoldUntil = serverNow() + MM.PostRoundDuration
+			-- (A Campaign round's picks are already gone: see start.)
 
 			local survivors = Registry.find("SurvivorService")
 			if survivors and typeof(survivors.setReady) == "function" then
@@ -1329,6 +1362,38 @@ function MatchmakingService:start()
 		booted[player] = nil
 		requestAdvertise()
 	end)
+
+	--[[
+		When a Campaign round ends, the picks that started it go too, and only
+		a pick made from then on counts until its post-round window is over
+		(picksOnlyUntil).
+
+		Kept, they are what re-claims the mode the moment the round stops,
+		which is right after a Classic win (the team that held plays the next
+		map) and is how a Campaign round used to run straight into another.
+		RoundService sends the team to the main menu once the poster has had
+		its seconds; this keeps the lobby from claiming anything before that,
+		so somebody who leaves the poster early (RETURN) does not find a
+		countdown that vanishes a moment later.
+
+		Heard on roundEnded, which fires inside endRound, not noticed on the
+		next tick as the rest of a round's end is (_step). That tick can come
+		a quarter of a second later, and a pick made in between (somebody
+		already in the menu picking a mode the moment the round ended) used to
+		be wiped with the old ones after its player had been told their round
+		was starting. The round's mode is still Campaign here: it only changes
+		when the next round starts. With no RoundService there is no round to
+		end.
+	]]
+	local roundService = round()
+	if roundService and roundService.roundEnded then
+		serviceTrove:add(roundService.roundEnded:connect(function()
+			if roundMode() == MODES.Campaign then
+				table.clear(desired)
+				picksOnlyUntil = serverNow() + MM.PostRoundDuration
+			end
+		end))
+	end
 
 	serviceTrove:connect(
 		TeleportService.TeleportInitFailed,

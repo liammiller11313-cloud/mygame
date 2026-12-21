@@ -549,6 +549,17 @@ RoundService.roundEnded: Signal                  -- (outcome)
 - Team wipe ends the round immediately. Surviving the last wave is a Classic
   Victory; a Campaign round is won only by its escape, when CampaignService ends
   it.
+- After `endRound` the results poster has `Matchmaking.ResultsDuration` (8 s) to
+  itself. Then a Classic or Versus win opens the map vote, and the lobby counts
+  down to the next round off each player's last pick. A wipe, and every Campaign
+  round win or lose, instead sends the team back to the main menu
+  (`FL_LeftMatch`, `ReturnToMenu`) with no vote, so nothing starts until somebody
+  picks a mode. MatchmakingService forgets the picks as a Campaign round ends (on
+  `roundEnded`, inside `endRound`), and until its post-round window is over only
+  a pick made since counts in the lobby's tally, as a head or as a vote. Whoever
+  picks a mode before the send-home (MatchmakingService calls
+  `onModePicked(player)`), or sends LeaveMatch, is left out of it. A Versus half
+  time does neither. The lobby comes back at `PostRoundDuration` (30 s).
 - `getMode(): string` names the mode the round is running. Campaign only (each
   refuses, or answers neutrally, in any other mode): `beginCampaignFinale():
   boolean` (POWER ON swaps the rest of the schedule for the three finale waves),
@@ -557,7 +568,9 @@ RoundService.roundEnded: Signal                  -- (outcome)
   the stage, capped at 14 until the finale's 13, 14 and 15, and never under the
   stage at POWER ON: 14, 14 and 15 after one in wave 14 or later),
   `getCampaignFinale(): number` (which finale wave is under way, 1 to 3, off the
-  schedule; 0 before POWER ON) and `isCampaignReturner(player): boolean`.
+  schedule; 0 before POWER ON), `isCampaignReturner(player): boolean` and
+  `onModePicked(player)` (MatchmakingService's word that a player picked a mode,
+  which takes them off a Campaign poster's send-home).
 - Announces via `DirectorEvent` and `Subtitle` — **`Subtitle` currently has no
   server sender at all; RoundService becomes its producer.**
 

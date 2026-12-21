@@ -76,12 +76,14 @@ local function roundState(): string
 end
 
 --[[ The mode of the round this vote picks a map for. While a round runs or its
-     results are up, that is the round's own: the vote after a round is held
-     before anybody has claimed the next one, and the mode it was played in is
-     the best guess there is, so a Campaign victory is never offered the
-     Backrooms. In the lobby it is the mode the lobby has claimed (the default
-     while nobody has chosen, which is what getLobbyState reports then), and with
-     no matchmaking at all, the default.
+     results are up, that is the round's own: the vote after a Classic or Versus
+     win is held before anybody has claimed the next round, and the mode it was
+     played in is the best guess there is. (No vote follows a Campaign round: its
+     team goes back to the main menu, and the next map is voted on with the
+     lobby countdown, from the mode the lobby has claimed.) In the lobby it is
+     the mode the lobby has claimed (the default while nobody has chosen, which
+     is what getLobbyState reports then), and with no matchmaking at all, the
+     default.
 
      The second value says whether that is settled: false for the stand-in
      default of a lobby where nobody has chosen, or whose state cannot be read.

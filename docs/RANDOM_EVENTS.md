@@ -305,7 +305,9 @@ throw), and Last Light (the last 40 seconds of the final wave). Each one shows i
 seconds, through the code a round uses. Two more values, **God** and **Calm**,
 keep a solo test alive while you look: a tester driving Studio through scripts
 cannot aim or shove, an idle survivor is down about 53 seconds into wave 1, and a
-special that pins you holds you for good. `Round/TestSwitches.lua` owns all of it.
+special that pins you holds you for good. And **EndRound** ends the round in
+progress at once, as a win or a wipe, so what comes after a round can be checked
+without playing one out. `Round/TestSwitches.lua` owns all of it.
 
 **In Studio, during a Play session**:
 
@@ -321,11 +323,14 @@ workspace:SetAttribute("FL_DebugTest", "Tank")
 workspace:SetAttribute("FL_DebugTest", "LastLight")
 workspace:SetAttribute("FL_DebugTest", "God:on")
 workspace:SetAttribute("FL_DebugTest", "Calm:on")
+workspace:SetAttribute("FL_DebugTest", "EndRound")
+workspace:SetAttribute("FL_DebugTest", "EndRound:wipe")
 ```
 
-`Book`, `Tank` and `LastLight` need a round in progress (wave 1 or later). `God`
-and `Calm` can be set at any time, the lobby and prep included, and stay set
-until you change them or the Play session ends.
+`Book`, `Tank` and `LastLight` need a round in progress (wave 1 or later), and
+`EndRound` needs a round running (its prep counts). `God` and `Calm` can be set at
+any time, the lobby and prep included, and stay set until you change them or the
+Play session ends.
 
 The attribute is cleared as soon as it is read, so setting the same value again
 does it again. Every line it prints starts `[TestSwitches] FL_DebugTest`, the
@@ -345,6 +350,7 @@ the Play session starts.
 | `LastLight` | Last Light now, on its own 40-second clock: the red flare over the pad the real pick chooses, the EVAC arrow, `FL_InLight` on every survivor, the horde lured at 15 s and the searchlight at 10 s. At its zero the Output says who would have been EXTRACTED and who would have HELD THE LINE, and everything goes back |
 | `God` | switches God mode on or off; `God:on` and `God:off` set it outright. While it is on, no survivor takes damage, goes down or dies from anything the game does, and anybody already down stops bleeding out. See *God and Calm* below |
 | `Calm` | switches Calm mode on or off; `Calm:on` and `Calm:off` set it outright. Turning it on removes every infected that is up except the bosses, and while it is on nothing but a boss spawns. See *God and Calm* below |
+| `EndRound` | ends the round now as a win (`EndRound:win` is the same), or `EndRound:wipe` as a team wipe, in any mode, through `RoundService:endRound`, the call a real ending makes. The results poster comes up and everything after it follows as it would after that ending, rewards and all (saved, with Studio API access on). See *Ending a round* below |
 
 What each one prints when it works:
 
@@ -354,6 +360,31 @@ What each one prints when it works:
 - and at that run's zero, `[ExtractionService] FL_DebugTest LastLight: zero. Would be EXTRACTED: <names or nobody>. Would have HELD THE LINE: <names or nobody>. ...`
 - `[TestSwitches] FL_DebugTest "God:on": God is ON: no survivor takes damage, goes down or dies from anything the game does, ...`
 - `[TestSwitches] FL_DebugTest "Calm:on": Calm is ON: removed 23 Commons, 2 Hunters and 1 Spitter (the bosses stay: 1 Tank). Nothing but a boss spawns until Calm:off: ...`
+- `[TestSwitches] FL_DebugTest "EndRound": ended the Campaign round as a Victory, through RoundService:endRound; the results poster and the post-round flow follow as after a real ending. Its rewards are real too: the round's money, XP and leaderboard stats are paid, and saved to your profile and the leaderboards when Studio API access is on`
+
+### Ending a round
+
+`EndRound` is for checking what happens after a round: the results poster, then
+either the map vote and the lobby counting down to the next round (a Classic or
+Versus win) or everybody back at the main menu (a wipe, and every Campaign round,
+won or lost). Without it, a Classic win takes seventeen minutes to reach, and a
+Campaign win needs every tower lit and the finale survived. The command bar
+cannot end the round itself, because it gets its own copy of the game's modules,
+not the ones running the round.
+
+A Campaign win this way skips the finale and the escape film and goes straight to
+the poster, which says `ESCAPED` for everybody in the round.
+
+**Its rewards are real, and they are saved.** Win or wipe, the round pays its
+money, XP and leaderboard stats as a real ending would (a win pays the most). With
+Studio API access on (Game Settings > Security > Enable Studio Access to API
+Services) they are saved, to your profile and to the leaderboards: the profile
+saves during a Studio Play session too (the XP at once, the rest at its next
+autosave), and the leaderboards are written from Studio as well. So it is a
+test-only shortcut: never use it to judge XP or money, and expect your own profile
+and leaderboard rows to keep what it pays. With API access off, nothing is saved.
+
+With God on, `EndRound:wipe` still ends the round as a wipe.
 
 ### The Tank
 
@@ -532,7 +563,9 @@ Every refusal is `[TestSwitches] FL_DebugTest "<value>" refused: <why>`:
 | Why | What it means |
 |---|---|
 | `no round is in progress with a survivor up; start one and wait for wave 1` | `Book`, `Tank` or `LastLight`. Prep is refused too: wave 1 starting clears every book and resets the Director |
-| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Tank, LastLight, God (God:on, God:off) and Calm (Calm:on, Calm:off)` | a typo |
+| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Tank, LastLight, God (God:on, God:off), Calm (Calm:on, Calm:off) and EndRound (EndRound:win, EndRound:wipe)` | a typo |
+| `no round is running (the prep counts); start one first` | `EndRound` in the lobby or on a results poster |
+| `"<word>" is neither win nor wipe; EndRound takes win, wipe, or nothing for a win` | `EndRound:<word>` with something other than win or wipe |
 | `"<word>" is neither on nor off; God takes on, off, or nothing to turn it over` (or `Calm takes ...`) | `God:<word>` or `Calm:<word>` with something other than on or off |
 | `no enchantment is called "<name>"; they are EMBER, FROSTBITE, LEECH, SAVAGE` | `Book:<name>` with a name that is not one |
 | `no live survivor has a body right now; set it again in a moment` | `Book`: everybody is respawning |

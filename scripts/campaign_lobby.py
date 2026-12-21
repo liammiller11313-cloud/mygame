@@ -467,10 +467,13 @@ GUARDS = (
      "the spectate card no longer drops the late card when the player has a body again (a Campaign drop-in "
      "who dies later would be offered FIND ANOTHER SERVER)"),
     (SPECTATE, "local joinsAtBreather = state.dropIn and Attributes.get(Workspace, GA.CampaignPowered, false) "
-     "~= true local hint = if state.late and joinsAtBreather then CampaignConfig.Copy.DropInHint elseif "
+     '~= true local campaign = Attributes.get(Workspace, GA.Mode, "") == CampaignConfig.Mode '
+     "local hint = if state.late and joinsAtBreather then CampaignConfig.Copy.DropInHint elseif "
+     'state.late and campaign then "PICK A MODE AGAIN WHEN THE ROUND ENDS" elseif '
      'state.late then "YOU ARE IN THE NEXT ROUND" elseif target then hintText() else ""',
      "the late card's promise is no longer Classic's unless the server said dropIn, or it still promises a "
-     "breather once the finale (which has none) has started"),
+     "breather once the finale (which has none) has started, or it promises a Campaign watcher the next "
+     "round (a Campaign round's whole team goes back to the main menu after its poster)"),
     (SPECTATE, "for _, key in { GA.WaveIndex, GA.CampaignWave, GA.CampaignPowered } do "
      "trove:connect(Workspace:GetAttributeChangedSignal(key), function() if state.late and state.watching then "
      "redraw() end end) end",

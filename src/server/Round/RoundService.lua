@@ -181,6 +181,16 @@ local campaignLeavers: { [Player]: boolean } = setmetatable({}, { __mode = "k" }
      prep), plus anybody this round put out of lives or already counted a
      leaver. Filled only in Campaign, cleared as each round starts. ]]
 local campaignQuitters: { [number]: boolean } = {}
+--[[ Whom the end of a Campaign round sends back to the main menu once the
+     poster has had its seconds (see endRound): everybody without LeftMatch
+     as it ended. That is the team and its watchers, and also anybody who has
+     sat in the menu since joining without ever picking a mode, which costs
+     them nothing (picking clears the flag). Less anybody who sends LeaveMatch
+     or picks a mode before then (onModePicked). RETURN and PLAY AGAIN on the
+     poster both send LeaveMatch, and PLAY AGAIN's pick follows it: sending
+     that player home a few seconds later would undo the one choice anybody
+     made. Filled in endRound, Campaign only, emptied when spent. Weak-keyed. ]]
+local campaignHomeward: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 --[[ CampaignService, in a Campaign round, and nil in every other. Every call
      this file makes into it goes through here, so outside Campaign none is
@@ -1544,6 +1554,20 @@ function RoundService:endRound(outcome: string)
 
 	self.roundEnded:fire(outcome)
 
+	--[[ Whether this was a Campaign round, read now: `mode` is this round's
+	     until the next startRound, but the decision below is made seconds
+	     later. The roster is read now too, for the same reason
+	     (campaignHomeward). ]]
+	local campaignRun = mode == CAMPAIGN
+	table.clear(campaignHomeward)
+	if campaignRun then
+		for _, player in Players:GetPlayers() do
+			if player:GetAttribute(Attributes.Player.LeftMatch) ~= true then
+				campaignHomeward[player] = true
+			end
+		end
+	end
+
 	local mine = generation
 
 	--[[
@@ -1569,6 +1593,59 @@ function RoundService:endRound(outcome: string)
 		end
 
 		--[[
+			A CAMPAIGN ROUND ENDS THE RUN, WIN OR LOSE.
+
+			After the escape comes the results poster and then the main menu: a
+			Campaign round never runs straight into another. A Campaign win used
+			to take the victory path below, which is Classic's: the map vote,
+			then back to the lobby. MatchmakingService remembers each player's
+			last pick, so the lobby claimed Campaign again from those picks the
+			moment the round stopped, counted down, and started a new round 50
+			seconds after the old one ended without anybody choosing one. That
+			suits a Classic win, which earns the next map. After the escape,
+			playing again is the team's decision.
+
+			So everybody the round was for goes home, as after a wipe. LeftMatch
+			is what makes it stick: the next round's spawn and the lobby's
+			headcount both skip a player who carries it, so the lobby claims
+			nothing and runs no clock. (MatchmakingService also forgets the
+			picks as the round ends, so nothing is claimed during the poster
+			either.) Picking a mode clears the flag, as always.
+
+			No vote is held. The next round's map is chosen by the vote that
+			runs with the lobby countdown once somebody picks a mode, from the
+			maps that mode allows. A vote held now would pick a map for a round
+			nobody has asked for, and its result would stop that later vote
+			from opening.
+
+			Both service calls are guarded: one body that cannot be removed
+			must not keep the rest of the team out of the menu.
+		]]
+		if campaignRun then
+			local survivors = Registry.find("SurvivorService")
+			local versus = Registry.find("VersusService")
+			for player in campaignHomeward do
+				if player.Parent == Players then
+					player:SetAttribute(Attributes.Player.LeftMatch, true)
+					player:SetAttribute(Attributes.Player.Ready, false)
+					if survivors and typeof(survivors.leaveRound) == "function" then
+						pcall(survivors.leaveRound, survivors, player)
+					end
+					-- The LeaveMatch remote's own exit, as the wipe's below.
+					if versus and typeof(versus.leaveMatch) == "function" then
+						pcall(versus.leaveMatch, versus, player)
+					end
+				end
+			end
+			table.clear(campaignHomeward)
+			--[[ To every client, as the wipe's: a poster still up comes down and a
+			     closed menu opens, and a menu already open (PLAY AGAIN, RETURN)
+			     is left as it is. ]]
+			Remotes.Event.ReturnToMenu:FireAllClients({ reason = outcome })
+			return
+		end
+
+		--[[
 			A WIPE ENDS THE RUN, NOT JUST THE ROUND.
 
 			The team died. There is no next map for them to vote on and no reason
@@ -1582,8 +1659,9 @@ function RoundService:endRound(outcome: string)
 			not start one; picking a mode again is what clears it, which is
 			MatchmakingService's job and the reason coming back is a decision.
 
-			A VICTORY is deliberately not this. Holding out earns the next map, and
-			the vote is the thing that offers it.
+			A Classic or Versus VICTORY is deliberately not this. Holding out earns
+			the next map, and the vote is the thing that offers it. (A Campaign
+			one is: see above.)
 		]]
 		if outcome == Enums.RoundState.TeamWipe then
 			local survivors = Registry.find("SurvivorService")
@@ -2247,6 +2325,16 @@ function RoundService:isCampaignReturner(player: Player): boolean
 		and (campaignLeavers[player] == true or campaignQuitters[player.UserId] == true)
 end
 
+--[[ MatchmakingService's word that this player has just picked a mode, which
+     is how anybody comes back from the main menu. The send-home at the end
+     of a Campaign round (campaignHomeward) leaves them be from then on, as it
+     leaves anybody who sends LeaveMatch: PLAY AGAIN's pick must outlast the
+     poster whatever the client sends, in whatever order. The list is empty
+     outside the seconds after a Campaign round, so this does nothing then. ]]
+function RoundService:onModePicked(player: Player)
+	campaignHomeward[player] = nil
+end
+
 --[[ The true count of waves fought this Campaign round (FL_CampaignWave):
      the rung of the wave or breather under way, or of the finale's last wave
      once it is over. 0 outside Campaign and between rounds. ]]
@@ -2339,6 +2427,10 @@ function RoundService:start()
 		]]
 		local already = player:GetAttribute(Attributes.Player.LeftMatch) == true
 		player:SetAttribute(Attributes.Player.LeftMatch, true)
+		--[[ Gone home by their own hand, so a Campaign poster's send-home leaves
+		     them be: PLAY AGAIN sends this and then picks a mode, and the pick
+		     must outlast the poster (campaignHomeward). ]]
+		campaignHomeward[player] = nil
 
 		--[[ Their vote no longer counts toward the gate. Without this, one player
 		     leaving during prep could leave the tally at 3/4 forever — the

@@ -259,11 +259,17 @@ local function redraw()
 	--[[ The promise, and it is the load-bearing half. Somebody who has just been
 	     told they are not playing needs to know they will be, and when. A
 	     Campaign drop-in's breather is only promised until the finale starts:
-	     its waves run back to back, with no breather left to join at, so from
-	     POWER ON they are in the next round like anybody else. ]]
+	     its waves run back to back, with no breather left to join at. And
+	     nobody goes from a Campaign round into the next one without picking
+	     again: its whole team goes back to the main menu after the poster,
+	     watchers too. So a Campaign watcher who will not drop in (from POWER
+	     ON, or out of lives, or back from LEAVE MATCH) is told to pick again
+	     when the round ends, not that the next one is theirs. ]]
 	local joinsAtBreather = state.dropIn and Attributes.get(Workspace, GA.CampaignPowered, false) ~= true
+	local campaign = Attributes.get(Workspace, GA.Mode, "") == CampaignConfig.Mode
 	local hint = if state.late and joinsAtBreather
 		then CampaignConfig.Copy.DropInHint
+		elseif state.late and campaign then "PICK A MODE AGAIN WHEN THE ROUND ENDS"
 		elseif state.late then "YOU ARE IN THE NEXT ROUND"
 		elseif target then hintText()
 		else ""

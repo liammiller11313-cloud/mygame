@@ -340,6 +340,11 @@ local state = {
 	countdownShown = -1,
 	returnShown = -1,
 	returnAt = 0,
+	--[[ Whether this poster ends in the main menu (a wipe, or any Campaign round:
+	     RoundService sends that team home at ResultsDuration) rather than back
+	     to the lobby at PostRoundDuration, so the footer counts the right clock
+	     and names where it goes. ]]
+	returnHome = false,
 	--[[ The poster up is the scoreboard between two Versus halves. Set by every
 	     showResults from the server's own say-so, so it is never stale while
 	     the poster is up, which is the only time it is read. ]]
@@ -746,7 +751,13 @@ local function entryTag(entry: any): (string, Color3)
 		return "YOU'RE IN", COLOR.Accent
 	end
 	if lobby.inProgress then
-		return (if lobby.joinable then "JOIN IN PROGRESS" else "NEXT ROUND"), COLOR.TextSecondary
+		--[[ A Campaign round past its door is no promise of the next one: its team
+		     goes home to the menu when it ends, so the tile says what is true. ]]
+		return (if lobby.joinable
+			then "JOIN IN PROGRESS"
+			elseif lobby.mode == MODES.Campaign then "IN PROGRESS"
+			else "NEXT ROUND"),
+			COLOR.TextSecondary
 	end
 	return "THIS SERVER", COLOR.TextDim
 end
@@ -1219,7 +1230,14 @@ local function showResults(payload: any)
 
 	state.results = true
 	state.open = false
-	state.returnAt = os.clock() + GameModeConfig.Matchmaking.PostRoundDuration
+	state.returnHome = not state.halfTime
+		and (not survived or Attributes.get(Workspace, GA.Mode, "") == MODES.Campaign)
+	state.returnAt = os.clock()
+		+ (
+			if state.returnHome
+				then GameModeConfig.Matchmaking.ResultsDuration
+				else GameModeConfig.Matchmaking.PostRoundDuration
+		)
 	state.returnShown = -1
 	refreshVisibility()
 end
@@ -1641,7 +1659,10 @@ local function update(dt: number)
 	if remaining ~= state.returnShown then
 		state.returnShown = remaining
 		if not state.halfTime then
-			resultReturn.Text = string.format("BACK TO THE LOBBY IN %d", remaining)
+			resultReturn.Text = string.format(
+				if state.returnHome then "BACK TO THE MENU IN %d" else "BACK TO THE LOBBY IN %d",
+				remaining
+			)
 		elseif remaining > 0 then
 			resultReturn.Text = string.format("SECOND HALF IN %d", remaining)
 		else
