@@ -116,12 +116,12 @@ See `DESTRUCTION.md` for the rules and how to make things breakable.
     off it;
   - the band, the flare and the searchlight are all gone when the round ends.
 - [ ] Stand outside the band, about 20 studs from the flare and facing it, with
-      zombies about: no large red see-through shape with straight edges lies
-      across the ground or the zombies, and no pale panel sits behind your gun.
-      This one is not explained yet. If it shows, stay where you are, turn
-      slowly to see whether it keeps to its patch of ground or moves with your
-      view, then run the steps in `studio-scripts/RedShapeProbe.lua` in the
-      Client command bar, one at a time, and say after which one it went.
+      zombies about: the ground round the flare is lit red, and nothing else is.
+      On Zombieville that red has straight edges, because it is the road the
+      flare is lighting (the alpha61 tester found it by hiding the map's parts
+      one at a time). It is not a sheet and not a bug. A pale panel behind the
+      gun in a screenshot a script took is the player's own body, which only
+      shows while something other than the game holds the camera.
 - [ ] On desktop and on a phone, face the flare in the last 40 s:
   - the EVAC arrow and its caption fade as they reach the countdown;
   - they come back once you turn about 30° away;
