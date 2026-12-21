@@ -52,6 +52,31 @@ def strip_comments_only(text):
 # and wrong for anything that reads a remote name OUT of a string argument.
 code = {p: strip_comments_only(read(p)) for p in files}
 
+# ── speed: ask the cheap question first ─────────────────────────────────────
+# Many checks below ask "does this file use that name?" of every name in every
+# file, and nearly every answer is no. A regex is a slow way to hear no, and here
+# a very slow one: re remembers 512 compiled patterns, these build thousands, so
+# most were compiled afresh each time they were asked. That was forty of this
+# script's fifty seconds.
+#
+# So each check asks `name in text` first. It cannot change an answer: a pattern
+# that spells the name out cannot match a text that does not contain it. And the
+# patterns that can only match STARTING at the name go through search_at, which
+# tries them where the name is instead of at every character.
+def search_at(pattern, text, name):
+    """re.search(pattern, text), for a pattern whose match can only begin at `name`."""
+    at = text.find(name)
+    if at == -1:
+        return None
+    compiled = re.compile(pattern)
+    while at != -1:
+        # match(text, at), not a slice: a lookbehind still sees what comes before.
+        m = compiled.match(text, at)
+        if m:
+            return m
+        at = text.find(name, at + 1)
+    return None
+
 # ── 1. Enums ────────────────────────────────────────────────────────────────
 enums_text = read(SRC / "shared/Enums/init.lua")
 enum_tables = {}
@@ -242,8 +267,12 @@ for _f in sorted((SRC / "shared/Config").glob("*.lua")):
 _seen_cfg = set()
 for p, text in sources.items():
     for _mod, _groups in _cfg_groups.items():
+        if _mod not in text:
+            continue
         # Direct reads: Config.Group.Key
         for _group, _keys in _groups.items():
+            if f"{_mod}.{_group}." not in text:
+                continue
             for m in re.finditer(rf"\b{_mod}\.{_group}\.(\w+)", text):
                 if m.group(1) not in _keys:
                     _msg = (f"{rel(p)}:{lineno(text, m.start())}  "
@@ -425,7 +454,7 @@ for p, text in sources.items():
     for name in SERVICE_NAMES:
         if name in fetched or name in declared:
             continue
-        m = re.search(r'(?<![.:\w"])' + name + r'\s*[.:]', text)
+        m = search_at(r'(?<![.:\w"])' + name + r'\s*[.:]', text, name)
         if m:
             problems.append(
                 f"{rel(p)}:{lineno(text, m.start())}  uses {name} but never did "
@@ -447,6 +476,9 @@ for p, text in sources.items():
 # correct way to do this deliberately, so a call after one of those is fine.
 for p, text in sources.items():
     lines = text.split("\n")
+    starts = [0]              # where each line begins in `text`
+    for line in lines:
+        starts.append(starts[-1] + len(line) + 1)
 
     declared_at = {}          # name -> line of `local function name`
     forward_at = {}           # name -> line of a bare `local name` declaration
@@ -462,7 +494,11 @@ for p, text in sources.items():
         forward = forward_at.get(name)
         if forward and forward < decl_line:
             continue          # properly forward-declared
+        if text.find(name, 0, starts[decl_line - 1]) == -1:
+            continue          # not written anywhere above its declaration
         for index, line in enumerate(lines[: decl_line - 1], start=1):
+            if name not in line:
+                continue
             if re.match(r'\s*(--|\])', line):
                 continue
             if re.search(r'(?<![.:\w])' + re.escape(name) + r'\s*\(', line):
@@ -571,19 +607,19 @@ for p, text in sources.items():
         name = m.group(1)
         # `name(` anywhere else in the file, or the name passed as a value
         # (`trove:connect(sig, name)`, `table.sort(t, name)`, `return name`).
-        called = re.search(
-            r"(?<![.:\w])" + re.escape(name) + r"\s*[({\"']", text.replace(line, "", 1)
-        )
+        rest = text.replace(line, "", 1)
+        if search_at(r"(?<![.:\w])" + re.escape(name) + r"\s*[({\"']", rest, name):
+            continue
         # `= name` at the end of a line covers `local alias = fn` and, with the
         # optional trailing comma, `[Kind.Wire] = buildWireMatch,` — a dispatch
         # table. A function put into a table IS passed somewhere, and requiring
         # the line to end at the name flagged every such table as dead code.
         passed = re.search(
             r"[(,]\s*" + re.escape(name) + r"\s*[,)]|=\s*" + re.escape(name) + r"\s*,?\s*$",
-            text.replace(line, "", 1),
+            rest,
             re.M,
         )
-        if not called and not passed:
+        if not passed:
             problems.append(
                 f"{rel(p)}:{index}  local function {name}() is never called or passed anywhere "
                 f"in this file — either it is dead code, or the call site that was meant to use "
@@ -607,7 +643,7 @@ for p, text in sources.items():
         for m in re.finditer(pattern, text, re.M):
             name = m.group(1)
             elsewhere = text[: m.start()] + text[m.end() :]
-            if not re.search(r"(?<![.\w])" + re.escape(name) + r"(?![\w])", elsewhere):
+            if not search_at(r"(?<![.\w])" + re.escape(name) + r"(?![\w])", elsewhere, name):
                 notes.append(
                     f"{rel(p)}:{lineno(text, m.start())}  {name} is declared and never used"
                 )
@@ -808,7 +844,7 @@ for p, text in sources.items():
     for name in SHARED_MODULE_NAMES:
         if name == own or name in required or name in declared:
             continue
-        m = re.search(r"(?<![.:\w])" + re.escape(name) + r"\s*[.(]", text)
+        m = search_at(r"(?<![.:\w])" + re.escape(name) + r"\s*[.(]", text, name)
         if not m:
             continue
         problems.append(
@@ -858,7 +894,7 @@ for p, text in sources.items():
             continue
         # A bare identifier, not the same word inside the GetService string that
         # would have defined it, and not a field of something else.
-        m = re.search(r'(?<![.:\w"\'])' + re.escape(name) + r"(?![\w\"])", text)
+        m = search_at(r'(?<![.:\w"\'])' + re.escape(name) + r"(?![\w\"])", text, name)
         if not m:
             continue
         problems.append(
@@ -957,6 +993,8 @@ for name, sites in sorted(declared.items()):
     for decl_path, decl_line in sites:
         consumed = False
         for p, text in sources.items():
+            if name not in text:
+                continue
             # A name declared in ONE place is answered by a connect anywhere: the
             # reference is unambiguous. A name declared in several has to be
             # answered by a file that at least names the module it belongs to,
