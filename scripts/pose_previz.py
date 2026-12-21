@@ -7,10 +7,11 @@ the game plays.
     python3 -I scripts/pose_previz.py
         checks every pose in SurvivorPoseConfig.Poses on block R6 and R15 rigs
         and prints one line when they all hold (pure Python, about a second):
-          1  the config parses under its format contract, every field known;
+          1  the config parses under its format contract, every field known,
+             and the two functions this file ports by hand are unchanged;
           2  floor poses after the floor fit: torso and head resting 0.02-0.06
              on the floor, no limb deeper than the limb dip, the chest not
-             floating (the Charger's slam excepted);
+             floating (the Charger's slam may lift it by its own lift, no more);
           3  standing poses after the raise-only clamp: nothing below the dip;
           4  the ledge, at wall gaps 0.4, 1.2, 2.5 and 4.0, hanging free, on the
              late one-handed grip and pulled half and all the way up: hands on
@@ -18,14 +19,26 @@ the game plays.
           5  no limb through a torso;  6  joint limits;
           7  each special's partner: the Hunter on the chest, the tongue at the
              chest, the Jockey at the head, the carry at the Charger's front,
-             the pummel's feet at the Charger, the pistol at the shooter's eye;
+             the pummel's feet at the Charger, and the pistol forearm on the
+             aim (low, level and high, to the left, ahead and to the right),
+             with the hand at the shooter's eye when aimed straight ahead;
           8  2-7 again over 2.4 s of motion and every sub-state, 0.08 looser;
-          9  every transition in SurvivorPoseConfig.Blend, nothing far through
-             the floor on the way;  10  the downed legs and trunk folding off a
-             wall in front and behind.
-        Exit 1 with the pose, rig, sample and check on any failure.
+          9  every transition in SurvivorPoseConfig.Blend, lifted the way the
+             game lifts a blend (PoseRig.liftToFloor, its floor lowered only as
+             far as the target pose itself rests below it): nothing deeper
+             than the limb dip on the way;
+          10 the downed body sliding and folding off a single wall in front or
+             behind (PoseRig.wallFold), then refitted: out of the wall, still
+             lying on the floor, its feet down.
+        Measured and printed under --verbose but not gated, each the lead's
+        call (the comments at each say why): the wall fold in a 2.6-stud
+        corridor (walls in front AND behind), the ledge forearm's twist (D2),
+        and the side-aimed pistol hand's distance from the tracer origin (D6).
+        Exit 1 with the pose, rig, sample and check on any failure; exit 2 with
+        this text on an option or argument it does not know.
     python3 -I scripts/pose_previz.py --verbose
-        the same, then the measured numbers behind each check.
+        the same, then the measured numbers behind each check, the report-only
+        ones marked so.
 
     python3 -I scripts/pose_previz.py --golden [--rig FILE]
         prints the POSE_GOLDEN lines studio-scripts/PoseSelfTest.lua prints in
@@ -36,34 +49,34 @@ the game plays.
     python3 -I scripts/pose_previz.py --config FILE
         the same checks on a copy of SurvivorPoseConfig.lua, to try a number
         before it goes into the shared file (any mode takes --config).
-    python3 -I scripts/pose_previz.py --proposed
-        the same checks with three rule changes proposed to the spec (the R6
-        pull-up, the wall fold, a floor clamp on blends; see PROPOSED below).
-        Off by default: the default run checks the spec as written.
     python3 -I scripts/pose_previz.py --compare LOG
         reads a pasted Studio Output holding PoseSelfTest's POSE_RIG and
         POSE_GOLDEN lines, rebuilds those exact rigs, solves every pose here
         and reports every value more than 0.05 studs from the engine's (exit
         1); then runs the geometry checks on those real rigs (report only).
-    /usr/bin/python3 -I scripts/pose_previz.py --render DIR [Pose ...]
+    /usr/bin/python3 -I scripts/pose_previz.py --render DIR [Pose ...] [--transitions]
         PNG sheets (needs numpy and pillow): one per pose, both rigs, from the
         front three-quarter, the left side, high behind and 30 studs away, with
-        the partner and the ledge wall drawn; the ledge's variants; and a
-        transitions strip per rig.
+        the partner and the ledge wall drawn. With no pose named it also draws
+        the ledge's variants, the wall fold's cases and a transitions strip per
+        rig; --transitions draws the strips beside named poses too.
 
 It ports, function for function, PoseRig's solver (spec A4: rest rotations, the
 joint formula, the root joint solved in target space, the R6 chord fold, FK and
-the ledge IK), the fits (A5: the floor fit and the raise-only clamp, the ledge
-frame and its closed-form height, the carry frame, the partner yaw, the wall
-fold), the motion and sub-states (B3), the transitions (B4), and
-SurvivorPoseConfig.standHeight and .hunterSeat; and reads every number from
-src/shared/Config/SurvivorPoseConfig.lua with the regexes in spec B5. Keep the
-port in step with the Luau: PoseSelfTest and --compare exist to prove it is.
+the ledge IK with the elbow taken from its hinge), its pure fits (the floor fit
+and the raise-only clamp, wallFold, liftToFloor, ledgeTargets), the rest of A5
+(the ledge frame and its closed-form height, the carry frame, the partner yaw),
+the motion and sub-states (B3, the aim's yaw turning the arm about the
+vertical), the transitions (B4), and SurvivorPoseConfig.standHeight and
+.hunterSeat; and reads every number from src/shared/Config/SurvivorPoseConfig.lua
+with the regexes in spec B5. Keep the port in step with the Luau: PoseSelfTest,
+--compare and the offline Luau cross-check exist to prove it is.
 
 The built-in R15 rig is the block rig with its knee and ankle rows only
 approximate (the split of the leg between thigh, shin and foot was never
 measured in Studio); --rig with a PoseSelfTest dump supersedes it.
 """
+import hashlib
 import json
 import math
 import os
@@ -78,7 +91,6 @@ from modelkit import CF, ang, at  # noqa: E402
 
 CONFIG_FILE = os.path.join(ROOT, "src", "shared", "Config", "SurvivorPoseConfig.lua")
 MAP_CONFIG = os.path.join(ROOT, "src", "shared", "Config", "MapConfig.lua")
-GAME_CONFIG = os.path.join(ROOT, "src", "shared", "Config", "GameConfig.lua")
 
 # ── the config, read from the Luau (spec B5's regexes) ──────────────────────
 #
@@ -121,9 +133,9 @@ WORD_FIELDS = {
 # The numbers this port reads, table by table. A missing one is a config
 # change the port has not followed, so it fails check 1 by name.
 REQUIRED = {
-    "Flags": ("WallFold", "GroundPitch"),
-    "Fit": ("FloorClearance", "LimbDipR15", "LimbDipR6", "FoldMargin", "FoldKnee", "FoldHip", "FoldTrunkTo",
-            "FoldNeck", "YawRate"),
+    "Flags": ("WallFold",),
+    "Fit": ("FloorClearance", "LimbDipR15", "LimbDipR6", "FoldMargin", "FoldKnee", "FoldHip", "FoldNeck",
+            "SlideMax", "FoldHipMaxR6", "YawRate"),
     "Ledge": ("Ray", "RayTop", "RayMid", "RayLow", "LipSearch", "LipProbeIn", "LipProbeUp", "FaceYawMax",
               "ChestGap", "HandGap", "GripUp", "GripOut", "FreeAhead", "ElbowBend", "ElbowMax", "PoleOut",
               "PoleBack", "FinalBefore", "LateSwing", "FinalKick", "TrembleHz", "Tremble", "PullLift", "PullHip",
@@ -143,18 +155,32 @@ REQUIRED = {
     "R6Fold": ("ArmUpper", "ArmLower", "LegUpper", "LegLower"),
 }
 
-# The two functions in SurvivorPoseConfig this file ports by hand. If either
-# line changes in the Luau, the port below no longer matches it, and check 1
-# says so instead of the previz quietly checking yesterday's maths.
-PORTED_LINES = (
-    ("standHeight", 'local legHeight = if leg and leg:IsA("BasePart") then leg.Size.Y else 2'),
-    ("standHeight", "return math.max(legHeight + root.Size.Y / 2 + humanoid.HipHeight, 1)"),
-    ("standHeight", "return math.max(humanoid.HipHeight + root.Size.Y / 2, 1)"),
-    ("hunterSeat", "local back = if flat.Magnitude > 1e-3 then -flat.Unit else Vector3.zAxis"),
-    ("hunterSeat", "local seat = Vector3.new(position.X, floorY + pin.Height * scale, position.Z) + back * "
-                   "(pin.Back * scale)"),
-    ("hunterSeat", "return CFrame.lookAt(seat, seat + back) * CFrame.Angles(-math.rad(pin.Pitch), 0, 0)"),
-)
+# The two functions in SurvivorPoseConfig this file ports by hand
+# (stand_height and hunter_seat below), each pinned by a hash of its whole text,
+# from `function` to its closing `end`. Pinning a few lines let an edit to any
+# other line slip through, and the previz would go on checking yesterday's
+# maths; now any change at all to either function fails check 1, by name, until
+# the port is brought in step and the new hash written here.
+PORTED = {
+    "standHeight": "1107c33f1d3513f5",
+    "hunterSeat": "deb01294ecda4aa4",
+}
+
+
+def ported_text(source, name):
+    """The whole text of `function SurvivorPoseConfig.<name>(...)` up to the
+    `end` at column 0 that closes it, or None when the file no longer has it."""
+    start = source.find("\nfunction SurvivorPoseConfig.%s(" % name)
+    if start < 0:
+        return None
+    end = source.find("\nend\n", start)
+    if end < 0:
+        return None
+    return source[start + 1:end + 4]
+
+
+def ported_hash(text):
+    return hashlib.sha256(text.replace("\r\n", "\n").encode("utf-8")).hexdigest()[:16]
 
 
 def _code_lines(body):
@@ -354,17 +380,22 @@ def _validate(cfg):
     for via in ("ToDownedVia", "GetUpVia", "LedgeUpFrom"):
         if cfg["Blend"][via] not in poses:
             raise ConfigError("Blend.%s = %r names no pose in SurvivorPoseConfig.Poses" % (via, cfg["Blend"][via]))
-    source = cfg["source"]
-    for function, line in PORTED_LINES:
-        if line not in source:
-            raise ConfigError("SurvivorPoseConfig.%s no longer contains `%s`: pose_previz.py ports that function "
-                              "by hand, so bring its port in step with the Luau" % (function, line))
+    source = cfg["source"].replace("\r\n", "\n")
+    for function, digest in PORTED.items():
+        text = ported_text(source, function)
+        if text is None:
+            raise ConfigError("SurvivorPoseConfig.%s is gone (or no longer closed by an `end` at column 0): "
+                              "pose_previz.py ports it by hand" % function)
+        got = ported_hash(text)
+        if got != digest:
+            raise ConfigError("SurvivorPoseConfig.%s has changed (hash %s, the port was written against %s): "
+                              "bring pose_previz.py's port of it in step with the Luau, then set PORTED[%r] = "
+                              "%r" % (function, got, digest, function, got))
 
 
 def read_other(path, table, key):
-    """One number from another config table (MapConfig.Ledges.HangDrop,
-    GameConfig.Survivor.LedgeHangTime); a comment after the value is allowed
-    there, as those files allow it."""
+    """One number from another config table (MapConfig.Ledges.HangDrop); a
+    comment after the value is allowed there, as that file allows it."""
     with open(path, encoding="utf-8") as fh:
         text = fh.read()
     start = text.index("%s = table.freeze({" % table)
@@ -375,29 +406,19 @@ def read_other(path, table, key):
     return float(m.group(1))
 
 
-# --proposed: three rule changes this lane proposes to the spec (see the report
-# that came with this file), off by default so the default run checks the spec
-# exactly as written. They change the maths, never a check's limit:
-#   R6 pull-up    raise the hand target instead of sliding it inland (A5 step 11)
-#   wall fold     R6 folds at the hip only; folded knees <= 150, hips <= 140; a
-#                 trunk sat up by the head wall adds the same to both hips (A5)
-#   blends        the raise-only clamp on the blended body every frame (A7)
-PROPOSED = False
-
 CFG = None
 FIT = LEDGE = DOWNED = HUNTER_CFG = CHARGER_CFG = JOCKEY_CFG = BLEND = JOLT = FOLD = POSES = MOTION = FLAGS = None
-HANG_DROP = LEDGE_HANG_TIME = None
+HANG_DROP = None
 
 
 def bind(cfg):
     global CFG, FIT, LEDGE, DOWNED, HUNTER_CFG, CHARGER_CFG, JOCKEY_CFG, BLEND, JOLT, FOLD, POSES, MOTION, FLAGS
-    global HANG_DROP, LEDGE_HANG_TIME
+    global HANG_DROP
     CFG = cfg
     FLAGS, FIT, LEDGE, DOWNED = cfg["Flags"], cfg["Fit"], cfg["Ledge"], cfg["Downed"]
     HUNTER_CFG, CHARGER_CFG, JOCKEY_CFG = cfg["Hunter"], cfg["Charger"], cfg["Jockey"]
     BLEND, JOLT, FOLD, POSES, MOTION = cfg["Blend"], cfg["Jolt"], cfg["R6Fold"], cfg["Poses"], cfg["Motion"]
     HANG_DROP = read_other(MAP_CONFIG, "MapConfig.Ledges", "HangDrop")
-    LEDGE_HANG_TIME = read_other(GAME_CONFIG, "GameConfig.Survivor", "LedgeHangTime")
 
 
 # ── CFrame maths ────────────────────────────────────────────────────────────
@@ -639,8 +660,11 @@ def _joint(child, parent, p0, r0, p1, r1):
     return {"child": child, "parent": parent, "c0": tuple(p0) + tuple(r0), "c1": tuple(p1) + tuple(r1)}
 
 
+# "builtin" marks the two tables written here: the solver's own promises (check
+# 0: identity at rest, R6 against R15) hold for these exact tables, and only for
+# them. A Studio dump can carry the same name and different proportions.
 BLOCK_R6 = {
-    "name": "BlockR6", "kind": "R6", "rigType": "R6", "jointType": "Motor6D", "hipHeight": 0.0,
+    "name": "BlockR6", "kind": "R6", "rigType": "R6", "jointType": "Motor6D", "hipHeight": 0.0, "builtin": True,
     "parts": {ROOT_PART: (2, 2, 1), "Torso": (2, 2, 1), "Head": (2, 1, 1), "Right Arm": (1, 2, 1),
               "Left Arm": (1, 2, 1), "Right Leg": (1, 2, 1), "Left Leg": (1, 2, 1)},
     "joints": [
@@ -657,7 +681,7 @@ BLOCK_R6 = {
 # and foot begin) are approximate: nobody has measured them in Studio. A
 # PoseSelfTest dump (--rig, --compare) supersedes them.
 BLOCK_R15 = {
-    "name": "BlockR15", "kind": "R15", "rigType": "R15", "jointType": "Motor6D", "hipHeight": 2.0,
+    "name": "BlockR15", "kind": "R15", "rigType": "R15", "jointType": "Motor6D", "hipHeight": 2.0, "builtin": True,
     "approximate": "knee and ankle rows",
     "parts": {ROOT_PART: (2, 2, 1), "LowerTorso": (2, 0.4, 1), "UpperTorso": (2, 1.6, 1), "Head": (2, 1, 1),
               "RightUpperArm": (1, 1.169, 1), "RightLowerArm": (1, 1.052, 1), "RightHand": (1, 0.3, 1),
@@ -686,7 +710,7 @@ BLOCK_R15 = {
 
 def scaled(spec, k, name):
     """A rig at InfectedConfig scale k: every size and joint offset times k."""
-    out = dict(spec, name=name, hipHeight=spec["hipHeight"] * k)
+    out = dict(spec, name=name, hipHeight=spec["hipHeight"] * k, builtin=False)
     out["parts"] = {n: tuple(v * k for v in size) for n, size in spec["parts"].items()}
     out["joints"] = [dict(j, c0=tuple(v * k for v in j["c0"][:3]) + tuple(j["c0"][3:]),
                           c1=tuple(v * k for v in j["c1"][:3]) + tuple(j["c1"][3:])) for j in spec["joints"]]
@@ -766,19 +790,26 @@ class Rig:
     the hip centre, standHeight, and the arm's rest vectors for the IK."""
 
     def __init__(self, spec):
-        self.name = spec["name"]
-        self.kind = spec["kind"]
+        self.name = spec.get("name") or "rig"
+        self.kind = spec.get("kind")
         if self.kind not in ("R6", "R15"):
             raise RigError("%s: kind %r is neither R6 nor R15" % (self.name, self.kind))
         self.rig_type = spec.get("rigType", self.kind)
         self.joint_type = spec.get("jointType", "Motor6D")
         self.hip_height = float(spec.get("hipHeight", 0.0))
         self.approximate = spec.get("approximate")
+        self.builtin = bool(spec.get("builtin"))
         self.sizes = {n: tuple(float(v) for v in s) for n, s in spec["parts"].items()}
         self.dumped_stand = spec.get("standHeight")
+        segmap = R6_SEG if self.kind == "R6" else R15_SEG
         joints = []
         seen = set()
         for j in spec["joints"]:
+            if j["child"] not in segmap:
+                # PoseRig.resolve skips a joint whose Part1 is not a body part
+                # (a jointed prop, a tail): it is neither posed nor counted by
+                # the floor fit, so it is not here either.
+                continue
             if j["child"] in seen:
                 raise RigError("%s: two joints drive %s" % (self.name, j["child"]))
             seen.add(j["child"])
@@ -819,10 +850,9 @@ class Rig:
         for j in order:
             j.q = mul(self.rr[j.parent], rot(j.c0))
             j.qi = inv(j.q)
-        segmap = R6_SEG if self.kind == "R6" else R15_SEG
         self.seg = {ROOT_PART: None}
         for j in order:
-            self.seg[j.child] = segmap.get(j.child, self.seg[j.parent])
+            self.seg[j.child] = segmap[j.child]
         hips = [self.by_child[h] for h in names["hips"]]
         for h in hips:
             if h.parent != self.pelvis_part:
@@ -841,7 +871,10 @@ class Rig:
         self.foot = {s: (names["foot"][s] if names["foot"][s] in self.by_child else names["shin"][s]) for s in "RL"}
         # The arm's rest vectors for the ledge IK (A4), in the root-aligned rest
         # frame: shoulder to elbow (u) and elbow to hand end (f) on R15, and the
-        # whole straight arm (c) on R6.
+        # whole straight arm (c) on R6, whose front face (the arm part's own -Z
+        # at rest) is the one the aim turns to the wall. reach is how far the
+        # hand end gets from the shoulder: |u + Rx(ElbowBend) f| on R15, so the
+        # hanging arm keeps a slight bend, and |c| on R6 (PoseRig.measure).
         self.ik = {}
         for side in "RL":
             sj = self.by_child[names["upper"][side]]
@@ -851,16 +884,23 @@ class Rig:
             if self.kind == "R15":
                 ej = self.by_child[names["lower"][side]]
                 elbow = pt(rest[ej.parent], ej.c0.p)
-                self.ik[side] = {"u": sub(elbow, shoulder), "f": sub(end, elbow)}
+                u, f = sub(elbow, shoulder), sub(end, elbow)
+                self.ik[side] = {"u": u, "f": f, "reach": _bent(u, f, LEDGE["ElbowBend"])[1]}
             else:
-                self.ik[side] = {"c": sub(end, shoulder)}
-        hand_part = "RightHand" if self.kind == "R15" and "RightHand" in self.by_child else names["upper"]["R"]
+                c = sub(end, shoulder)
+                self.ik[side] = {"c": c, "reach": length(c), "front": vrot(self.rr[sj.child], (0.0, 0.0, -1.0))}
+        if self.kind == "R6":
+            hand_part = names["upper"]["R"]
+        else:
+            hand_part = "RightHand" if "RightHand" in self.by_child else names["lower"]["R"]
         self.hand_depth = self.sizes[hand_part][2]
-        # legLen and torsoLen for the wall fold (A5), from the rest pose.
-        hip_joint_y = pt(rest[self.pelvis_part], hips[0].c0.p)[1]
+        # legLen and torsoLen for the wall fold (PoseRig.measure), standing at
+        # rest: hip centre down to the lower sole, hip centre up to the crown,
+        # never under half a stud.
+        hip_y = pt(rest[self.pelvis_part], self.hipc)[1]
         sole = min(lo_y(rest[self.foot[s]], self.sizes[self.foot[s]]) for s in "RL")
-        self.leg_len = hip_joint_y - sole
-        self.torso_len = hi_y(rest["Head"], self.sizes["Head"]) - pt(rest[self.pelvis_part], self.hipc)[1]
+        self.leg_len = max(hip_y - sole, 0.5)
+        self.torso_len = max(hi_y(rest["Head"], self.sizes["Head"]) - hip_y, 0.5)
 
 
 def load_rig_file(path):
@@ -870,9 +910,13 @@ def load_rig_file(path):
     specs = parse_rig_lines(text)
     if not specs:
         try:
-            specs = {"rig": json.loads(text)}
+            spec = json.loads(text)
         except ValueError:
-            pass
+            spec = None
+        if isinstance(spec, dict):
+            # A bare dump, pasted without its POSE_RIG prefix, may carry no name.
+            spec.setdefault("name", "rig")
+            specs = {spec["name"]: spec}
     return list(specs.values())
 
 
@@ -891,7 +935,9 @@ def parse_rig_lines(text):
             spec, _ = dec.raw_decode(rest[brace:])
         except ValueError as e:
             raise RigError("a POSE_RIG line does not decode as JSON (%s): %s..." % (e, line[:120]))
-        name = spec.get("name") or rest[:brace].strip()
+        if not isinstance(spec, dict):
+            raise RigError("a POSE_RIG line holds JSON that is not an object: %s..." % line[:120])
+        name = spec.get("name") or rest[:brace].strip() or "rig"
         spec["name"] = name
         specs[name] = spec
     return specs
@@ -923,7 +969,13 @@ def compile_pose(raw, kind):
             pose[f] = [0.0, 2.0, 0.0] if f == "pelvis" else [0.0, 0.0, 0.0]
     for f in BEND_FIELDS:
         pose.setdefault(f, 0.0)
+    # Not a config field (the parser refuses it there): the Downed aim's yaw in
+    # degrees, which segments() turns the right arm by about F's vertical (D6).
+    pose.setdefault(AIM_YAW, 0.0)
     return pose
+
+
+AIM_YAW = "aimYaw"  # PoseRig.segments reads the same field
 
 
 def copy_pose(pose):
@@ -931,32 +983,43 @@ def copy_pose(pose):
 
 
 def segments(rig, pose, overrides=None):
-    """Each segment's rotation in the pose frame F (A4)."""
+    """Each segment's rotation in the pose frame F (A4). An IK override replaces
+    a segment outright; a forearm or hand with no override of its own follows
+    the segment above it straight, as PoseRig's does."""
     S = {}
     pelvis = angles(*pose["trunk"])
     chest = mul(pelvis, angles(*pose["waist"]))
     S["pelvis"], S["chest"] = pelvis, chest
     S["head"] = mul(chest, angles(*pose["neck"]))
     r6 = rig.kind == "R6"
+    overrides = overrides or {}
     for side in "RL":
-        held = overrides.get("arm" + side) if overrides else None
-        if held is not None:
-            arm = held
-            fore = overrides.get("fore" + side, arm)
-            hand = overrides.get("hand" + side, fore)
-        else:
-            arm = mul(chest, angles(*pose["shoulder" + side]))
-            fore = mul(arm, rx(pose["elbow" + side]))
-            hand = mul(fore, angles(*pose["wrist" + side]))
+        held = overrides.get("arm" + side)
+        arm = mul(chest, angles(*pose["shoulder" + side]))
+        if side == "R" and pose.get(AIM_YAW):
+            # D6: the aim's yaw turns the whole arm about F's vertical (pre-
+            # multiplied, in F's frame). Added to shoulderR.y it twisted the arm
+            # about its own axis, and the forearm followed 3-4 degrees of 25.
+            arm = mul(ry(pose[AIM_YAW]), arm)
         leg = mul(pelvis, angles(*pose["hip" + side]))
-        shin = mul(leg, rx(-pose["knee" + side]))
-        S["arm" + side], S["fore" + side], S["hand" + side] = arm, fore, hand
-        S["leg" + side], S["shin" + side] = leg, shin
-        S["foot" + side] = mul(shin, angles(*pose["ankle" + side]))
         if r6:
             S["arm" + side + "6"] = held if held is not None else mul(
                 arm, rx(chord(pose["elbow" + side], FOLD["ArmUpper"], FOLD["ArmLower"])))
             S["leg" + side + "6"] = mul(leg, rx(-chord(pose["knee" + side], FOLD["LegUpper"], FOLD["LegLower"])))
+            continue
+        if held is not None:
+            # An overridden arm: a forearm or hand the override leaves out
+            # follows the segment above it straight (PoseRig.segments).
+            arm = held
+            fore = overrides.get("fore" + side) or held
+            hand = overrides.get("hand" + side) or fore
+        else:
+            fore = mul(arm, rx(pose["elbow" + side]))
+            hand = mul(fore, angles(*pose["wrist" + side]))
+        shin = mul(leg, rx(-pose["knee" + side]))
+        S["arm" + side], S["fore" + side], S["hand" + side] = arm, fore, hand
+        S["leg" + side], S["shin" + side] = leg, shin
+        S["foot" + side] = mul(shin, angles(*pose["ankle" + side]))
     return S
 
 
@@ -1025,12 +1088,14 @@ def _bent(u, f, phi):
     return v, length(v)
 
 
-def _perp(v, axis, fallback):
-    a = unit(axis)
-    w = sub(v, scale(a, dot(v, a)))
-    if length(w) < 1e-6:
-        w = sub(fallback, scale(a, dot(fallback, a)))
-    return unit(w)
+def _across(v, axis):
+    """The unit part of v square to the unit axis, or None when v runs along it
+    (PoseRig's `across`)."""
+    w = sub(v, scale(axis, dot(v, axis)))
+    n = length(w)
+    if n < 1e-6:
+        return None
+    return (w[0] / n, w[1] / n, w[2] / n)
 
 
 def _basis_turn(t, ew, c, el):
@@ -1041,46 +1106,74 @@ def _basis_turn(t, ew, c, el):
     return CF([[sum(a[k][i] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)])
 
 
+FRONT = (0.0, 0.0, -1.0)
+X_AXIS = (1.0, 0.0, 0.0)
+Y_AXIS = (0.0, 1.0, 0.0)
+
+
+def align(chain, side, target, pole):
+    """PoseRig's align: the turn laying `chain` onto `target` with `side` (a
+    rest direction square to the chain) turned toward `pole`. Each pair builds
+    an orthonormal frame; a pair running parallel falls back to F's -Z, then X,
+    then Y, in that order, exactly as the Luau does."""
+    if length(chain) < 1e-6 or length(target) < 1e-6:
+        return IDENTITY
+    c, t = unit(chain), unit(target)
+    from_side = _across(side, c) or _across(FRONT, c) or _across(X_AXIS, c) or Y_AXIS
+    to_side = _across(pole, t) or _across(FRONT, t) or _across(X_AXIS, t) or Y_AXIS
+    return _basis_turn(t, to_side, c, from_side)
+
+
+def elbow_direction(c):
+    """D2: the way the elbow points when the arm bends about its hinge, the arm
+    segment's own X axis, taken square to the chord c: c x X. On a hanging arm
+    (c down -Y) that is +Z, back, which is where a positive (catalogue) bend
+    sends the elbow while the forearm swings forward. The rest shoulder-to-
+    elbow vector u is not used: on R15 it carries the shoulder pivot's fixed
+    sideways offset, and laying that onto the back-tilted pole turned the arm
+    boxes about their own length, corners into the wall."""
+    return cross(c, X_AXIS)
+
+
+def elbow_for(u, f, want):
+    """PoseRig's elbowFor: the bend in [0, ElbowMax] at which |u + Rx(phi) f| is
+    `want`, by 20 halvings, clamped at the ends. On any real arm bending
+    shortens the chord; the other case is kept so both sides agree on odd rigs."""
+    top = LEDGE["ElbowMax"]
+    straight, folded = length(add(u, f)), _bent(u, f, top)[1]
+    falling = straight >= folded
+    if (want >= straight) if falling else (want <= straight):
+        return 0.0
+    if (want <= folded) if falling else (want >= folded):
+        return top
+    lo, hi = 0.0, top
+    for _ in range(20):
+        mid = (lo + hi) / 2
+        if (_bent(u, f, mid)[1] > want) == falling:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
 def two_bone(rig, side, shoulder, target, pole):
-    """R15: the elbow bend that makes the arm reach the target (20-step
-    bisection in [0, ElbowMax]), then the turn that points it there with the
-    elbow toward the pole. Everything in F's frame."""
+    """PoseRig.twoBone, everything in F's frame: the elbow bend that makes the
+    arm reach the target, then the turn that lays the chord on the target with
+    the elbow toward the pole."""
     u, f = rig.ik[side]["u"], rig.ik[side]["f"]
     t = sub(target, shoulder)
-    want = length(t)
-    top = LEDGE["ElbowMax"]
-    r0, r1 = _bent(u, f, 0.0)[1], _bent(u, f, top)[1]
-    falling = r0 >= r1
-    if (want >= r0) if falling else (want <= r0):
-        phi = 0.0
-    elif (want <= r1) if falling else (want >= r1):
-        phi = top
-    else:
-        lo, hi = 0.0, top
-        for _ in range(20):
-            mid = (lo + hi) / 2
-            longer = _bent(u, f, mid)[1] > want
-            if longer == falling:
-                lo = mid
-            else:
-                hi = mid
-        phi = (lo + hi) / 2
+    phi = elbow_for(u, f, length(t))
     c = _bent(u, f, phi)[0]
-    el = _perp(u, c, (0.0, 0.0, -1.0))
-    ew = _perp(pole, t, (0.0, 0.0, 1.0))
-    arm = _basis_turn(unit(t), ew, unit(c), el)
+    arm = align(c, elbow_direction(c), t, pole)
     fore = mul(arm, rx(phi))
     return {"arm" + side: arm, "fore" + side: fore, "hand" + side: fore}, phi
 
 
 def aim(rig, side, shoulder, target):
-    """R6: the straight arm pointed at the target, its front toward the wall."""
-    c = rig.ik[side]["c"]
-    t = sub(target, shoulder)
-    front = (0.0, 0.0, -1.0)
-    el = _perp(front, c, (1.0, 0.0, 0.0))
-    ew = _perp(front, t, (1.0, 0.0, 0.0))
-    return {"arm" + side: _basis_turn(unit(t), ew, unit(c), el)}
+    """PoseRig.aim for R6: the straight arm laid on the target, its front face
+    (its rest -Z) turned toward F's -Z, the wall."""
+    ik = rig.ik[side]
+    return {"arm" + side: align(ik["c"], ik["front"], sub(target, shoulder), FRONT)}
 
 
 # ── fits (A5) ───────────────────────────────────────────────────────────────
@@ -1090,26 +1183,138 @@ def floor_frame(hrp, floor_y, yaw):
     return mul(at(hrp.p[0], floor_y, hrp.p[2]), ry(yaw))
 
 
-def _placed(rig, pose, y, F, hrp):
-    p = copy_pose(pose)
-    p["pelvis"] = [pose["pelvis"][0], y, pose["pelvis"][2]]
-    return fk(rig, solve(rig, p, F, hrp), hrp)
-
-
 def floor_fit(rig, pose, F, hrp, floor_y, raise_only):
-    """PoseRig.floorFit, returning the fitted pelvis.y: the lowest torso or
-    head corner at floor + FloorClearance, then the body raised if a limb sinks
-    past the limb dip. raise_only (the root anchor) does the second step only."""
+    """PoseRig.floorFit, returning the fitted pelvis.y in pose units: the lowest
+    torso or head corner at floor + FloorClearance, then the body raised if a
+    limb sinks past the limb dip. raise_only (the root anchor) does the second
+    step only. One solve, as the Luau does it: moving pelvis.y moves every part
+    by the same height, so the limbs' lowest point is shifted, not re-measured,
+    and one unit of pelvis.y lifts the body max(F's up.Y, 0.2) * s studs."""
+    world = fk(rig, solve(rig, pose, F, hrp), hrp)
+    lift = max(F.R[1][1], 0.2) * rig.s
     y = pose["pelvis"][1]
+    low_limb = min(lo_y(world[n], rig.sizes[n]) for n in rig.limb_parts)
     if not raise_only:
-        world = _placed(rig, pose, y, F, hrp)
-        low_t = min(lo_y(world[n], rig.sizes[n]) for n in rig.torso_parts)
-        y += (floor_y + FIT["FloorClearance"] - low_t) / rig.s
-    world = _placed(rig, pose, y, F, hrp)
-    low_l = min(lo_y(world[n], rig.sizes[n]) for n in rig.limb_parts)
-    if low_l < floor_y - rig.dip:
-        y += (floor_y - rig.dip - low_l) / rig.s
+        shift = floor_y + FIT["FloorClearance"] - min(lo_y(world[n], rig.sizes[n]) for n in rig.torso_parts)
+        y += shift / lift
+        low_limb += shift
+    if low_limb < floor_y - rig.dip:
+        y += (floor_y - rig.dip - low_limb) / lift
     return y
+
+
+# ── the pure functions D1 moved into PoseRig ────────────────────────────────
+#
+# Geometry the runtime and this checker must agree on to the last decimal, each
+# a pure function of its arguments in PoseRig.lua (the spec delta's D1), ported
+# here with the same arguments in the same units so the offline Luau cross-check
+# can compare them value for value.
+
+
+def wall_fold(rig, pose, front_dist, back_dist, s):
+    """PoseRig.wallFold(rig, pose, frontDist, backDist, scale) -> (pose, shift).
+
+    front_dist / back_dist: where the feet ray (from the hip centre at floorY +
+    0.5 s along F's -Z) and the head ray (at floorY + 0.8 s along +Z) hit, in
+    studs from their origins; None is no wall. The runtime casts them legLen +
+    (FoldMargin + SlideMax)*s and torsoLen + (FoldMargin + SlideMax)*s long, so
+    it also sees a wall the slide could run into. Returns a folded copy of the
+    pose and the pelvis Z shift in pose units (positive backward, +Z). The shift
+    is NOT in the returned pose: the caller adds it to pelvis.z and refits the
+    floor on the folded pose (D4.6).
+
+      1. raw overlaps: legLen + m - frontDist and torsoLen + m - backDist (m =
+         FoldMargin*s); the overlap is the raw value at least 0, and the room
+         on that side (how far the body may slide toward it and keep m clear)
+         its negation at least 0; with no wall, no overlap and no limit;
+      2. slide = clamp(front - back, +-SlideMax*s) along Z, then no further
+         toward the far side than its room ("never into the other wall");
+      3. what the slide could not clear at the feet folds the legs: f =
+         clamp(max(0, frontRaw - slide) / legLen, 0, 1); R15 knees + FoldKnee*f
+         (at most 150) and hips.x + FoldHip*f (at most 140); R6 hips.x only, at
+         most FoldHipMaxR6 (an R6 knee bend turns its one-part leg back to its
+         chord, undoing the hip); never lowering a value the pose already has;
+      4. what it could not clear behind tucks the chin, and only that: neck.x +
+         FoldNeck * clamp(max(0, backRaw + slide) / torsoLen, 0, 1). The trunk
+         never sits up (FoldTrunkTo is not read)."""
+    m = FIT["FoldMargin"] * s
+    leg, torso = rig.leg_len, rig.torso_len
+    front_raw = leg + m - front_dist if front_dist is not None else None
+    back_raw = torso + m - back_dist if back_dist is not None else None
+    front = max(0.0, front_raw) if front_raw is not None else 0.0
+    back = max(0.0, back_raw) if back_raw is not None else 0.0
+    room_front = max(0.0, -front_raw) if front_raw is not None else math.inf
+    room_back = max(0.0, -back_raw) if back_raw is not None else math.inf
+    limit = FIT["SlideMax"] * s
+    slide = clamp(front - back, -limit, limit)
+    if slide > 0:
+        slide = min(slide, room_back)
+    elif slide < 0:
+        slide = max(slide, -room_front)
+    f = clamp((max(0.0, front_raw - slide) if front_raw is not None else 0.0) / leg, 0.0, 1.0)
+    f2 = clamp((max(0.0, back_raw + slide) if back_raw is not None else 0.0) / torso, 0.0, 1.0)
+    p = copy_pose(pose)
+    if f > 0:
+        hip_max = FIT["FoldHipMaxR6"] if rig.kind == "R6" else 140.0
+        for side in "RL":
+            hip = p["hip" + side]
+            hip[0] = max(hip[0], min(hip[0] + FIT["FoldHip"] * f, hip_max))
+            if rig.kind != "R6":
+                knee = p["knee" + side]
+                p["knee" + side] = max(knee, min(knee + FIT["FoldKnee"] * f, 150.0))
+    if f2 > 0:
+        p["neck"][0] += FIT["FoldNeck"] * f2
+    return p, slide / s
+
+
+def lift_to_floor(rig, T, hrp, floor_y):
+    """PoseRig.liftToFloor(rig, transforms, rootCFrame, floorY) -> transforms.
+
+    The transforms again, with the root joint's lifted so that no body part is
+    lower than floorY - LimbDip; never lowered. A missing transform counts as
+    the identity, as fk() counts it. The lift is a straight world-up move of the
+    pelvis part, written in the root joint's own C0 space:
+    T' = CFrame.new((root*C0):VectorToObjectSpace((0, lift, 0))) * T."""
+    world = fk(rig, T, hrp)
+    low = min(lo_y(world[j.child], rig.sizes[j.child]) for j in rig.order)
+    lift = floor_y - rig.dip - low
+    if lift <= 0:
+        return T
+    j = rig.root_joint
+    base = mul(hrp, j.c0)
+    out = dict(T)
+    out[j.child] = mul(trans(vrot(inv(rot(base)), (0.0, lift, 0.0))), T.get(j.child, IDENTITY))
+    return out
+
+
+R6_SPREAD = 1.5  # the furthest an R6 hand slides out along the lip, times s, from the shoulder's X
+
+
+def ledge_targets(rig, shoulders, targets, s):
+    """The per-frame hand targets on the ledge (D1's PoseRig.ledgeTargets, for
+    D3): shoulders and targets are { side: (x, y, z) } in the edge frame's own
+    space (studs), the targets already moved by the scrabble and the tremble;
+    returns the targets the arms reach for.
+
+    An R15 arm bends, so its target stands. A rigid R6 arm cannot shorten: once
+    the pull-up (or the sway) brings the shoulder nearer its target than the
+    arm is long, the hand slides OUTWARD along the lip, away from the body's
+    midline, until it is exactly an arm's length away, keeping its height (on
+    the lip) and depth (at the edge), and no further out than 1.5 * s from the
+    shoulder's X. Sliding it inland over the top instead ran the straight arm
+    through the lip's corner, because the shoulder is still below the lip."""
+    out = {}
+    for side, W in targets.items():
+        S = shoulders[side]
+        if rig.kind == "R6":
+            reach = rig.ik[side]["reach"]
+            if length(sub(W, S)) < reach:
+                dy, dz = W[1] - S[1], W[2] - S[2]
+                spread = math.sqrt(max(0.0, reach * reach - dy * dy - dz * dz))
+                outward = 1.0 if side == "R" else -1.0
+                W = (S[0] + outward * min(spread, R6_SPREAD * s), W[1], W[2])
+        out[side] = W
+    return out
 
 
 def carry_frame(cr, cr_size_y):
@@ -1163,10 +1368,20 @@ class LedgeFit:
     pass
 
 
+def box_low(cf, size, axis):
+    """PoseRig's boxLow: the lowest point of a box along a unit axis."""
+    R = cf.R
+    reach = (abs(R[0][0] * axis[0] + R[1][0] * axis[1] + R[2][0] * axis[2]) * size[0]
+             + abs(R[0][1] * axis[0] + R[1][1] * axis[1] + R[2][1] * axis[2]) * size[1]
+             + abs(R[0][2] * axis[0] + R[1][2] * axis[1] + R[2][2] * axis[2]) * size[2])
+    return dot(cf.p, axis) - reach / 2
+
+
 def ledge_fit(rig, raw_pose, hrp, boxes, late, progress):
-    """The ledge fit (A5 steps 1-8 and 10-11): the edge frame from three rays,
-    the chest set ChestGap off the wall, hand-end targets at the edge, and the
-    hanging height in closed form from the arm's reach."""
+    """The ledge fit (A5 steps 1-8 and 10-11), as SurvivorPoseFit's ledgeFit
+    works it: the edge frame from three rays, the chest set ChestGap off the
+    wall, hand-end targets at the edge, and the hanging height in closed form
+    from the gripping right arm's reach."""
     fit = LedgeFit()
     s = rig.s
     look = unit((-hrp.R[0][2], 0.0, -hrp.R[2][2]))
@@ -1190,7 +1405,9 @@ def ledge_fit(rig, raw_pose, hrp, boxes, late, progress):
         for drop in (LEDGE["RayMid"], LEDGE["RayLow"]):
             low = ray(drop)
             if low is not None and low[0] < top[0]:
-                fit.extra = max(fit.extra, top[0] - low[0])
+                # A wall jutting out lower down pushes the body back off it,
+                # measured along the facing (SurvivorPoseFit's lowerPush).
+                fit.extra = max(fit.extra, (top[0] - low[0]) * dot(look, facing))
     else:
         lip = lip0
         E = add((hrp.p[0], lip, hrp.p[2]), scale(look, LEDGE["FreeAhead"]))
@@ -1198,7 +1415,8 @@ def ledge_fit(rig, raw_pose, hrp, boxes, late, progress):
         fit.free = True
     F = look_at(E, add(E, facing))
     fit.F, fit.lip = F, lip
-    fit.sides = ("R",) if late else ("R", "L")
+    # A late grip holds with the right hand only, until a pull-up takes both again.
+    fit.sides = ("R",) if late and progress <= 0 else ("R", "L")
     # 5-6: the trunk alone with the hips on the edge, then pushed off the wall
     # until the torso's front is ChestGap off it.
     trunk = copy_pose(raw_pose)
@@ -1207,11 +1425,8 @@ def ledge_fit(rig, raw_pose, hrp, boxes, late, progress):
     iF = inv(F)
     s0 = {side: pt(iF, shoulder_at(rig, world, side)) for side in "RL"}
     zF = (F.R[0][2], F.R[1][2], F.R[2][2])
-    min_z = 1e9
-    for n in rig.torso_parts:
-        for c in corners(world[n], rig.sizes[n]):
-            min_z = min(min_z, dot(sub(c, F.p), zF))
-    hz = 0.0 if fit.free else LEDGE["ChestGap"] - min_z
+    nearest = min(box_low(world[n], rig.sizes[n], zF) for n in rig.torso_parts) - dot(F.p, zF)
+    hz = 0.0 if fit.free else LEDGE["ChestGap"] - nearest
     hz += fit.extra
     if late:
         hz += LEDGE["LateSwing"] * s
@@ -1221,52 +1436,18 @@ def ledge_fit(rig, raw_pose, hrp, boxes, late, progress):
         sign = 1.0 if side == "R" else -1.0
         tz = s0[side][2] + hz if fit.free else LEDGE["HandGap"] + rig.hand_depth / 2
         targets[side] = (sign * (abs(s0[side][0]) + LEDGE["GripOut"] * s), LEDGE["GripUp"], tz)
-    # 8: hang so the shoulder sits one reach from its target. The reach keeps
-    # an ElbowBend on R15 so the arm is not locked dead straight.
-    if rig.kind == "R15":
-        reach = _bent(rig.ik["R"]["u"], rig.ik["R"]["f"], LEDGE["ElbowBend"])[1]
-    else:
-        reach = length(rig.ik["R"]["c"])
-    hy = None
-    for side in fit.sides:
-        dx = targets[side][0] - s0[side][0]
-        dz = targets[side][2] - (s0[side][2] + hz)
-        y = targets[side][1] - s0[side][1] - math.sqrt(max(0.0, reach * reach - dx * dx - dz * dz))
-        hy = y if hy is None else min(hy, y)
+    # 8: hang so the right shoulder sits one reach from its target (the right
+    # hand grips in every ledge pose). The R15 reach keeps an ElbowBend so the
+    # arm is not locked dead straight.
+    reach = rig.ik["R"]["reach"]
+    dx = targets["R"][0] - s0["R"][0]
+    dz = targets["R"][2] - (s0["R"][2] + hz)
+    hy = targets["R"][1] - s0["R"][1] - math.sqrt(max(0.0, reach * reach - dx * dx - dz * dz))
     hy += LEDGE["PullLift"] * s * progress
     fit.H = (0.0, hy, hz)
     fit.targets = targets
     fit.reach = reach
     return fit
-
-
-def wall_fold(rig, pose, F, floor_y, boxes):
-    """The wall fold (A5) at its settled value: feet near a wall fold the
-    knees and hips, a wall behind sits the trunk up."""
-    s = rig.s
-    pel = pose["pelvis"]
-    hip = pt(F, (pel[0] * s, pel[1] * s, pel[2] * s))
-    ahead = unit((-F.R[0][2], 0.0, -F.R[2][2]))
-    feet_len = rig.leg_len + FIT["FoldMargin"] * s
-    hit = raycast((hip[0], floor_y + 0.5 * s, hip[2]), scale(ahead, feet_len), boxes)
-    f = clamp((feet_len - hit[0]) / rig.leg_len, 0.0, 1.0) if hit else 0.0
-    head_len = rig.torso_len + FIT["FoldMargin"] * s
-    hit2 = raycast((hip[0], floor_y + 0.8 * s, hip[2]), scale(ahead, -head_len), boxes)
-    f2 = clamp((head_len - hit2[0]) / rig.torso_len, 0.0, 1.0) if hit2 else 0.0
-    p = copy_pose(pose)
-    for side in "RL":
-        if not (PROPOSED and rig.kind == "R6"):
-            # (An R6 leg shows a bent knee by turning to its chord, backward,
-            # which undoes the hip's fold; --proposed leaves it out on R6.)
-            p["knee" + side] += FIT["FoldKnee"] * f
-        p["hip" + side][0] += FIT["FoldHip"] * f
-    p["trunk"][0] = lerp(p["trunk"][0], FIT["FoldTrunkTo"], f2)
-    p["neck"][0] += FIT["FoldNeck"] * f2
-    if PROPOSED:
-        for side in "RL":
-            p["hip" + side][0] = min(p["hip" + side][0] + pose["trunk"][0] - p["trunk"][0], 140.0)
-            p["knee" + side] = min(p["knee" + side], 150.0)
-    return p, f, f2
 
 
 # ── motion and sub-states (B3) ──────────────────────────────────────────────
@@ -1330,9 +1511,9 @@ class Spring:
         self.velocity += amount
 
 
-def recoil_impulse(dt=1 / 60):
-    """The Spring.impulse that peaks the Downed recoil at r = 1 (B3), at 60 Hz:
-    the spring is linear, so it is 1 over the peak of a unit kick."""
+def recoil_impulse(dt=1 / 240):
+    """The Spring.impulse that peaks the Downed recoil at r = 1 (B3) when the
+    spring is stepped dt at a time: it is linear, so 1 over a unit kick's peak."""
     sp = Spring(0.0, DOWNED["RecoilSpeed"], DOWNED["RecoilDamping"])
     sp.impulse(1.0)
     peak = max(sp.update(dt) for _ in range(240))
@@ -1365,11 +1546,6 @@ def slam_flop(c):
     return math.exp(-6 * k) * math.sin(9 * k)
 
 
-def settle(t):
-    w, z = BLEND["SettleOmega"], BLEND["SettleZeta"]
-    return math.exp(-z * w * t) * math.cos(w * t * math.sqrt(1 - z * z))
-
-
 def pose_at(sc, t, st):
     """The pose's values at time t (None: at rest, no motion) with the
     sub-states in `st` applied in angle space, before the solve (B3)."""
@@ -1398,9 +1574,10 @@ def pose_at(sc, t, st):
             p["hip" + side][0] += CHARGER_CFG["SlamHip"] * lift
             p["shoulder" + side][0] += flop
     if "aim" in st:
+        # Full aim weight: pitch on shoulderR.x (B3), yaw about F's vertical (D6).
         pitch, yaw = st["aim"]
         p["shoulderR"][0] += clamp(pitch, DOWNED["AimPitchMin"], DOWNED["AimPitchMax"])
-        p["shoulderR"][1] += clamp(yaw, -DOWNED["AimYaw"], DOWNED["AimYaw"])
+        p[AIM_YAW] += clamp(yaw, -DOWNED["AimYaw"], DOWNED["AimYaw"])
     if st.get("recoil"):
         r = st["recoil"]
         p["shoulderR"][0] += DOWNED["RecoilShoulder"] * r
@@ -1581,26 +1758,20 @@ def ledge_sample(sc, pose, st):
         pose["trunk"][2] += LEDGE["Tremble"] * st["final"]
     world = fk(rig, solve(rig, pose, sc.F, sc.hrp), sc.hrp)
     iF = inv(sc.F)
-    targets, overrides, phis = {}, {}, {}
+    shoulders, wanted = {}, {}
     for side in fit.sides:
-        S = pt(iF, shoulder_at(rig, world, side))
+        shoulders[side] = pt(iF, shoulder_at(rig, world, side))
         W = list(fit.targets[side])
         if st.get("scrabble") == side:
             W[0] += math.copysign(LEDGE["ScrabbleShift"], W[0]) * st.get("shift", 1.0)
             W[1] += LEDGE["ScrabbleLift"]
         if st.get("final"):
             W[1] += 0.03 * st["final"]
-        if rig.kind == "R6" and p > 0:
-            c = length(rig.ik[side]["c"])
-            if length(sub(W, S)) < c:
-                dx = W[0] - S[0]
-                if PROPOSED:
-                    # The straight arm stays on the drop side of the face and the
-                    # hand rises over the lip; sliding inland runs it through the edge.
-                    W[1] = S[1] + math.sqrt(max(0.0, c * c - dx * dx - (W[2] - S[2]) ** 2))
-                else:
-                    W[2] = max(S[2] - math.sqrt(max(0.0, c * c - (W[1] - S[1]) ** 2 - dx * dx)), -1.5 * rig.s)
-        W = tuple(W)
+        wanted[side] = tuple(W)
+    reached = ledge_targets(rig, shoulders, wanted, rig.s)
+    targets, overrides, phis = {}, {}, {}
+    for side in fit.sides:
+        S, W = shoulders[side], reached[side]
         targets[side] = (S, W)
         if rig.kind == "R15":
             o, phis[side] = two_bone(rig, side, S, W, pole_of(side))
@@ -1642,30 +1813,39 @@ CHECK_NAMES = {1: "parse", 2: "floor pose", 3: "standing pose", 4: "ledge", 5: "
                6: "joint limits", 7: "special", 9: "transition", 10: "wall fold", 0: "solver"}
 
 
-def check_floor(rep, sc, label, world, extra, lifted):
-    """Check 2: torso and head resting on the floor, limbs within the dip."""
+def check_floor(rep, sc, label, world, extra, lift):
+    """Check 2: torso and head resting on the floor, limbs within the dip.
+    `lift` is the Charger slam's lift (0-1) while its cycle is before the
+    impact, else None. The slam lifts the body by SlamLift * lift * s on
+    purpose, so then the torso may rise that much plus 0.3 (what the slam's
+    trunk and hip swing add), and no more. That bound moves with SlamLift
+    itself, so it cannot catch a mistyped SlamLift on its own: a 50% slip
+    passes every sample, and only a gross one (8) fails, on the samples that
+    land just after the impact, where the plain band holds again."""
     rig, fy = sc.rig, sc.floor_y
     low_t = min(lo_y(world[n], rig.sizes[n]) for n in rig.torso_parts) - fy
-    if low_t < 0.02 - extra - EPS or (not lifted and low_t > 0.06 + extra + EPS):
-        rep.fail(sc.key, rig, label, 2, "torso/head lowest corner %.3f above the floor (want 0.02-0.06%s)"
-                 % (low_t, " +-%.2f" % extra if extra else ""))
+    top = 0.06 if lift is None else 0.06 + CHARGER_CFG["SlamLift"] * lift * rig.s + 0.3
+    if low_t < 0.02 - extra - EPS or low_t > top + extra + EPS:
+        rep.fail(sc.key, rig, label, 2, "torso/head lowest corner %.3f above the floor (want 0.02-%.2f%s)"
+                 % (low_t, top, " +-%.2f" % extra if extra else ""))
     for n in rig.limbs:
         low = lo_y(world[n], rig.sizes[n]) - fy
         if low < -rig.dip - extra - EPS:
             rep.fail(sc.key, rig, label, 2, "%s %.3f below the floor (limit %.2f)" % (n, -low, rig.dip + extra))
     chest = lo_y(world[rig.chest_part], rig.sizes[rig.chest_part]) - fy
-    if not lifted and chest > 0.6 + extra:
+    if lift is None and chest > 0.6 + extra:
         rep.fail(sc.key, rig, label, 2, "chest floats %.3f above the floor (limit %.2f)" % (chest, 0.6 + extra))
     return low_t
 
 
 def check_standing(rep, sc, label, world, extra):
-    """Check 3: nothing below the limb dip."""
+    """Check 3: no part below the limb dip, the torso and head included."""
     rig = sc.rig
-    for n in rig.limb_parts:
-        low = lo_y(world[n], rig.sizes[n]) - sc.floor_y
+    for j in rig.order:
+        low = lo_y(world[j.child], rig.sizes[j.child]) - sc.floor_y
         if low < -rig.dip - extra - EPS:
-            rep.fail(sc.key, rig, label, 3, "%s %.3f below the floor (limit %.2f)" % (n, -low, rig.dip + extra))
+            rep.fail(sc.key, rig, label, 3, "%s %.3f below the floor (limit %.2f)" % (j.child, -low,
+                                                                                    rig.dip + extra))
 
 
 def limb_hits(rig, world, shrink):
@@ -1763,9 +1943,12 @@ def check_special(rep, sc, label, pose, world, extra, st):
         hc = hip_centre(rig, world)
         ahead = -local_of(hc, chest)[2] - c.rig.sizes["UpperTorso"][2] / 2
         depth = max(depth_in(hc, c.world[n], c.rig.sizes[n]) for n in ("UpperTorso", "LowerTorso"))
-        rep.worst("ChargerCarry %s hips ahead of the Charger's chest" % rig.name, ahead)
-        if ahead > 1.0 + extra:
-            rep.fail(key, rig, label, 7, "hip centre %.3f in front of the Charger's chest (limit 1.0)" % ahead)
+        rep.worst("ChargerCarry %s hips off the Charger's chest front, either way" % rig.name, abs(ahead))
+        # Both ways: "within 1.0 of the front plane" also fails a body hung
+        # behind it (a sign slip in CarryPelvis.z), not only one too far ahead.
+        if abs(ahead) > 1.0 + extra:
+            rep.fail(key, rig, label, 7, "hip centre %+.3f off the Charger's chest front (in front +; limit 1.0 "
+                                         "either way)" % ahead)
         if depth > 0.1 + extra:
             rep.fail(key, rig, label, 7, "hip centre %.3f inside the Charger's torso (limit 0.1)" % depth)
     elif key == "ChargerPummel":
@@ -1782,14 +1965,27 @@ def check_special(rep, sc, label, pose, world, extra, st):
                 for n in ("UpperTorso", "LowerTorso"):
                     if inside(p, c.world[n], c.rig.sizes[n]):
                         rep.fail(key, rig, label, 7, "%s foot inside the Charger's %s" % (side, n))
-    elif key == "Downed" and not (st.get("reload") or st.get("revive") or "weak_t" in st):
+    elif key == "Downed" and not (st.get("reload") or st.get("revive")):
+        # The pistol is lowered on purpose to reload and while being revived (no
+        # shots then). A weakening survivor still shoots until the bleed-out,
+        # so the weakening samples are held to the aim like the rest.
         end = end_of(rig, world, rig.hand["R"])
         eye = (sc.hrp.p[0], sc.floor_y + 1.9, sc.hrp.p[2])
         d = length(sub(end, eye))
-        rep.worst("Downed %s pistol hand to the tracer origin" % rig.name, d)
-        if d > 1.6 + extra:
-            rep.fail(key, rig, label, 7, "pistol-hand end %.3f from the tracer origin (root XZ, floor + 1.9; "
-                                         "limit 1.6)" % d)
+        if "aim" in st and st["aim"][1] != 0:
+            # Aimed off to one side (D6's yaw samples): the arm now turns about
+            # the vertical, so the hand swings round the shoulder, away from
+            # the tracer origin on the right, by design: the hand follows the
+            # yaw. These samples are held to the forearm clause below; the 1.6
+            # distance is reported, not gated, which the lead signed off
+            # (2026-12-21). Gated, it could never pass: at yaw 25 the hand is
+            # 2.1-2.3 from the origin whatever AimPitchMax is.
+            rep.worst("Downed %s pistol hand to the tracer origin, aimed to a side (report only)" % rig.name, d)
+        else:
+            rep.worst("Downed %s pistol hand to the tracer origin" % rig.name, d)
+            if d > 1.6 + extra:
+                rep.fail(key, rig, label, 7, "pistol-hand end %.3f from the tracer origin (root XZ, floor + 1.9; "
+                                             "limit 1.6)" % d)
         pitch, yaw = forearm_angles(rig, world, sc.F)
         want_pitch, want_yaw = 0.0, 0.0
         if "aim" in st:
@@ -1825,9 +2021,26 @@ def _within_footprint(point, box):
     return abs(loc[0]) <= box.size[0] / 2 and abs(loc[1]) <= box.size[1] / 2
 
 
+def face_twist(cf, F):
+    """Degrees the box at `cf` is turned about its own long axis (its Y) away
+    from square-on to the wall (F's Z): both Z axes laid square to that long
+    axis, the angle between them folded into 0-45, since a box looks the same
+    after a quarter turn about its length."""
+    a = vrot(cf, (0.0, 1.0, 0.0))
+    wall = vrot(F, (0.0, 0.0, 1.0))
+    flat = sub(wall, scale(a, dot(wall, a)))
+    if length(flat) < 1e-6:
+        return 0.0
+    flat = unit(flat)
+    z = vrot(cf, (0.0, 0.0, 1.0))
+    turn = abs(math.degrees(math.atan2(dot(cross(flat, z), a), dot(flat, z)))) % 90.0
+    return min(turn, 90.0 - turn)
+
+
 def check_ledge(rep, sc, label, world, extras, extra):
     """Check 4: hands on their targets, nothing in the wall below the lip, the
-    head no higher than the rig's limit for this grip."""
+    head no higher than the rig's limit for this grip. The forearm and hand
+    twist is measured and reported, not gated (see below)."""
     rig, fit = sc.rig, sc.ledge
     iF = inv(sc.F)
     miss = 0.0
@@ -1838,6 +2051,21 @@ def check_ledge(rep, sc, label, world, extras, extra):
         if d > 0.05 + extra:
             rep.fail(sc.key, rig, label, 4, "%s hand end %.3f from its target (limit 0.05)" % (side, d))
     rep.worst("ledge %s hand miss%s" % (rig.name, "" if extra == 0 else " (motion)"), miss)
+    if extra == 0:
+        # D2 also asked for the gripping forearm and hand boxes to twist less
+        # than 2 degrees about their own long axis. The lead signed that clause
+        # off as report only (2026-12-21): it cannot be met by construction.
+        # The hinge rule turns the arm about its elbow hinge alone (roll about
+        # the hinge is exactly 0), so the boxes' faces follow the elbow pole,
+        # which leans back off the wall (PoleBack 0.4 against PoleOut 1 is
+        # about 22 degrees; up to 27 measured on the late grip), and no pole
+        # value gets every sample under 2 (the reviews found PoleBack 0 still
+        # 9-15 off on the pull-up). Check 4's depth into the wall is the part
+        # that matters, and it gates above.
+        twist = max(face_twist(world[n], sc.F) for side in extras["targets"]
+                    for n in {rig.names["lower"][side], rig.hand[side]})
+        rep.worst("ledge %s forearm/hand twist off square to the wall, degrees (D2, report only)" % rig.name,
+                  twist)
     if not fit.free:
         depth, who = wall_depth(world, rig, sc.F, sc.boxes)
         rep.worst("ledge %s wall penetration" % rig.name, depth)
@@ -1859,12 +2087,13 @@ def check_ledge(rep, sc, label, world, extras, extra):
 def run_sample(rep, sc, label, t, st, extra):
     pose, T, world, extras = sample(sc, t, st)
     rep.samples += 1
-    lifted = False
+    lift = None
     if sc.key == "ChargerPummel":
         c = st["slam"] if "slam" in st else (slam_cycle(t) if t is not None else None)
-        lifted = c is not None and c < CHARGER_CFG["SlamImpactAt"]
+        if c is not None and c < CHARGER_CFG["SlamImpactAt"]:
+            lift = slam_lift(c)
     if sc.anchor == "floor":
-        check_floor(rep, sc, label, world, extra, lifted)
+        check_floor(rep, sc, label, world, extra, lift)
     elif sc.anchor == "root":
         check_standing(rep, sc, label, world, extra)
     elif sc.anchor == "ledge":
@@ -1880,11 +2109,15 @@ MOTION_TIMES = [k * 0.1 for k in range(24)]
 
 def sub_samples(sc):
     """The sub-state samples (check 8): the spec's list, plus black-and-white
-    breathing, the writhe and each pose's hit jolt."""
+    breathing and the writhe. The Downed aim is sampled at every corner of its
+    range, pitch low, level and high crossed with yaw left, ahead and right
+    (D6), each at the recoil's peak."""
     key, out = sc.key, []
     if key == "Downed":
         for pitch in (DOWNED["AimPitchMin"], 0.0, DOWNED["AimPitchMax"]):
-            out.append(("aim %+.0f with peak recoil" % pitch, 0.0, {"aim": (pitch, 0.0), "recoil": 1.0}))
+            for yaw in (-DOWNED["AimYaw"], 0.0, DOWNED["AimYaw"]):
+                out.append(("aim pitch %+.0f yaw %+.0f, peak recoil" % (pitch, yaw), 0.0,
+                            {"aim": (pitch, yaw), "recoil": 1.0}))
         out.append(("reload", None, {"reload": 1.0}))
         out.append(("revive p=1", None, {"revive": 1.0}))
         for b in (-DOWNED["RescuerYaw"], DOWNED["RescuerYaw"]):
@@ -2015,6 +2248,7 @@ class Transitioner:
     def __init__(self, rig):
         self.rig = rig
         self.scenes = {}
+        self.corpses = {}
 
     def scene(self, key):
         if key not in self.scenes:
@@ -2027,6 +2261,20 @@ class Transitioner:
             return {}
         return sample(self.scene(key), None, {})[1]
 
+    def corpse_after(self, key):
+        """(root, frame, fitted pose) of the Corpse a body posed as `key` dies
+        into (A10): frozen in the frame it was posed in when that frame lay on
+        the floor (a floor or root pose, its partner yaw and all), else, for a
+        body posed off the floor (the ledge, the carry), on the floor under its
+        root, as SurvivorPoseController's startCorpse does it."""
+        if key not in self.corpses:
+            rig, sc = self.rig, self.scene(key)
+            hrp = sc.hrp
+            F = sc.F if sc.anchor in ("floor", "root") else floor_frame(hrp, sc.floor_y, yaw_of(hrp))
+            pose = compile_pose(POSES["Corpse"], rig.kind)
+            pose["pelvis"][1] = floor_fit(rig, pose, F, hrp, sc.floor_y, False)
+            self.corpses[key] = (hrp, F, pose)
+        return self.corpses[key]
 
 
 def blend_value(frm, via, to, w, via_at, ease, ease_b, joint):
@@ -2040,103 +2288,250 @@ def blend_value(frm, via, to, w, via_at, ease, ease_b, joint):
     return lerp_cf(a, b, EASES[ease](w))
 
 
+def settled(pose, g):
+    """A pose with the landing settle at g (A7): the trunk and pelvis offsets."""
+    p = copy_pose(pose)
+    p["trunk"][0] += BLEND["SettleTrunk"] * g
+    p["pelvis"][1] += BLEND["SettlePelvis"] * g
+    return p
+
+
+# Below this a target's depth under the lift's line is float noise (the floor
+# fit puts a clamped limb exactly on it): SurvivorPoseController.REST_SINK_NOISE.
+REST_SINK_NOISE = 1e-6
+
+
+def lowest_point(rig, world):
+    """The lowest box corner of every body part but the root, as PoseRig.lowest."""
+    return min(lo_y(world[j.child], rig.sizes[j.child]) for j in rig.order)
+
+
+def rest_sink(rig, rest_T, hrp, floor_y):
+    """SurvivorPoseController.measureRestSink: how far the target pose, at rest
+    (no motion, no settle), sinks below the line the lift holds a blend to
+    (LimbDip under the floor). The lift's floor is lowered by it, so a blend is
+    never held above where its own pose rests: the lead's floor rule for D5,
+    min(floorY, the pose's lowest point + LimbDip). None (a release, or a pose
+    that leaves the root to the Animator) sinks 0. On this flat floor every
+    fitted target sinks 0; only a pose resting below the floor would not."""
+    if rest_T is None:
+        return 0.0
+    sink = floor_y - rig.dip - lowest_point(rig, fk(rig, rest_T, hrp))
+    return sink if sink > REST_SINK_NOISE else 0.0
+
+
 def transition_frames(tr, row, fractions):
-    """The bodies a row passes through: (fraction, world frames, floor y)."""
+    """The bodies a row passes through, (fraction, world frames, floor y, how
+    far the lift raised it), each blended joint by joint and then lifted off
+    the floor by liftToFloor, as the controller does every frame of a blend
+    (D5), against the floor lowered by the target's own rest depth (rest_sink).
+    The landing settle rides on the target at its full height for the whole
+    blend and only decays once the blend is over (SurvivorPoseController starts
+    its clock at the blend's end)."""
     label, frm, to, dur, via_key, via_at, ease, ease_b, settles = row
     rig = tr.rig
+    floor_y = 0.0
+    g = 1.0 if settles else 0.0
     standing = at(0.0, rig.stand, 0.0)
     if to in ("upright", "released"):
-        hrp, F_floor = standing, floor_frame(standing, 0.0, 0.0)
-        to_sc = None
+        hrp, F_floor = standing, floor_frame(standing, floor_y, 0.0)
+        to_T, rest_T = {}, None
+    elif to == "Corpse" and frm not in ("upright", "released"):
+        hrp, F_floor, pose = tr.corpse_after(frm)
+        to_T = solve(rig, settled(pose, g), F_floor, hrp)
+        rest_T = solve(rig, pose, F_floor, hrp)
     else:
         to_sc = tr.scene(to)
         hrp, F_floor = to_sc.hrp, to_sc.F
         if to_sc.anchor in ("ledge", "carry"):
-            F_floor = floor_frame(hrp, 0.0, yaw_of(hrp))
+            F_floor = floor_frame(hrp, floor_y, yaw_of(hrp))
+        to_T = sample(to_sc, None, {"settle": g} if settles else {})[1]
+        rest_T = None if POSES[to]["mask"] == "upper" else sample(to_sc, None, {})[1]
+    floor = floor_y - rest_sink(rig, rest_T, hrp, floor_y)
     from_T = tr.written(frm)
     via_T = None
     if via_key:
         vsc = Scene(rig, via_key)
         vpose = copy_pose(vsc.pose)
-        vF = F_floor
-        vpose["pelvis"][1] = floor_fit(rig, vpose, vF, hrp, 0.0, True)
-        via_T = solve(rig, vpose, vF, hrp)
+        vpose["pelvis"][1] = floor_fit(rig, vpose, F_floor, hrp, floor_y, True)
+        via_T = solve(rig, vpose, F_floor, hrp)
     frames = []
     joints = [j.child for j in rig.order]
     for frac in fractions:
-        tsec = frac * dur
-        if to_sc is None:
-            to_T = {}
-        elif settles:
-            to_T = sample(to_sc, None, {"settle": settle(tsec)})[1]
-        else:
-            to_T = sample(to_sc, None, {})[1]
         out = {j: blend_value(from_T, via_T, to_T, frac, via_at, ease, ease_b, j) for j in joints}
-        world = fk(rig, out, hrp)
-        if PROPOSED:
-            low = min(lo_y(world[n], rig.sizes[n]) for n in rig.limb_parts)
-            lift = (0.0 - rig.dip) - low
-            if lift > 0:
-                # Lift the root joint's written Transform, so the whole body rises.
-                j = rig.root_joint
-                up = mul(mul(inv(mul(hrp, j.c0)), at(0.0, lift, 0.0)), mul(hrp, j.c0))
-                out[j.child] = mul(up, out[j.child])
-                world = fk(rig, out, hrp)
-        frames.append((frac, world, 0.0))
+        lift = max(0.0, floor - rig.dip - lowest_point(rig, fk(rig, out, hrp)))
+        out = lift_to_floor(rig, out, hrp, floor)
+        frames.append((frac, fk(rig, out, hrp), floor_y, lift))
     return frames
 
 
 def check_transitions(rep, rig):
+    """Check 9: six samples per B4 row (and the via moment), each lifted by
+    liftToFloor; nothing may then sink deeper than the limb dip (D5). The lift
+    makes that hold by construction, so how far each row had to be lifted (how
+    far its plain blend would have sunk, and so how far it floats over a
+    straight-line blend) is reported too, for the rows that lift at all."""
     tr = Transitioner(rig)
     worst = 0.0
     for row in transition_rows():
         fractions = [k / 6 for k in range(1, 7)]
         if row[4]:
             fractions = sorted(set(fractions + [row[5]]))
-        for frac, world, fy in transition_frames(tr, row, fractions):
+        row_lift = 0.0
+        for frac, world, fy, lift in transition_frames(tr, row, fractions):
             rep.samples += 1
+            row_lift = max(row_lift, lift)
             low = min(lo_y(cf, rig.sizes[n]) for n, cf in world.items() if n != ROOT_PART) - fy
             worst = min(worst, low)
-            limit = 0.35 if rig.kind == "R15" else 0.45
-            if low < -limit - EPS:
-                rep.fail(row[0], rig, "w=%.2f" % frac, 9, "%.3f below the floor (limit %.2f)" % (-low, limit))
+            if low < -rig.dip - EPS:
+                rep.fail(row[0], rig, "w=%.2f" % frac, 9, "%.3f below the floor after the lift (limit %.2f)"
+                         % (-low, rig.dip))
+        if row_lift > 0.001:
+            rep.keep("transition %s %s: largest lift (report only)" % (rig.name, row[0]), row_lift)
     rep.worst("transitions %s deepest below the floor" % rig.name, -worst)
 
 
 # ── the wall fold, synthetic (check 10) ─────────────────────────────────────
 
 
-def check_wall_fold(rep, rig):
-    sc = Scene(rig, "Downed")
-    s = rig.s
+# The walls of check 10, each (side, distance from the hip centre): +1 in front
+# of the body (F's -Z, past the feet), -1 behind it (past the head). D4 adds the
+# two corners to spec C1's four single walls.
+FOLD_CASES = (
+    ("wall in front at 1.0", ((1.0, 1.0),)),
+    ("wall in front at 1.6", ((1.0, 1.6),)),
+    ("wall behind at 1.0", ((-1.0, 1.0),)),
+    ("wall behind at 1.6", ((-1.0, 1.6),)),
+    ("corner, in front 1.0 and behind 1.6", ((1.0, 1.0), (-1.0, 1.6))),
+    ("corner, in front 1.6 and behind 1.0", ((1.0, 1.6), (-1.0, 1.0))),
+)
+FOOT_CAP = 1.2  # D4: a folded body's foot ends stay this low (studs above the floor)
+
+# The two corners are measured and printed but do not gate: the lead's call
+# (2026-12-21), after the fix round showed them impossible under D4's own rules.
+# "Corner" here is walls in front AND behind, a corridor 2.6 studs wide; the
+# downed body lies 4.3 (R15) to 4.6 (R6) studs long from feet to crown, and D4
+# forbids the one thing that would shorten it enough, sitting the trunk up. With
+# both rays hitting there is no room to slide either way, so only the knees, the
+# thighs and the chin can fold, and the head or a leg stays 0.9-1.6 inside a
+# wall. Under D4 a corridor passes only from 5.1 studs wide (R15) or 5.6 (R6).
+# On R6 the two corridors also break the 1.2-stud foot cap (the feet end about
+# 2.1 and 1.7 up): the Downed r6_hipR of 36 cures the four single walls' foot
+# caps, not these, which are reported with the rest of the corridor measures.
+# Should D4 ever allow a trunk sit-up for a blocked head, gate these again.
+FOLD_REPORT_ONLY = frozenset(label for label, walls in FOLD_CASES if len(walls) > 1)
+
+
+class FoldSample:
+    pass
+
+
+def fold_scene(sc, walls):
+    """A floor scene beside synthetic walls, slid and folded as the controller
+    does it: the two rays from the hip centre of the fitted body at rest (A5;
+    the rest hip, so the slide never moves the next probe's origin), wallFold,
+    the pelvis shifted along Z, then the floor fit run again on the folded pose
+    (D4.6)."""
+    rig, s = sc.rig, sc.rig.s
     pel = sc.pose["pelvis"]
     hip = pt(sc.F, (pel[0] * s, pel[1] * s, pel[2] * s))
     ahead = unit((-sc.F.R[0][2], 0.0, -sc.F.R[2][2]))
-    for side, sign in (("in front", 1.0), ("behind", -1.0)):
-        for dist in (1.0, 1.6):
-            n = scale(ahead, sign)
-            centre = add((hip[0], 4.0, hip[2]), scale(n, dist + 1.0))
-            wall = Box(look_at(centre, add(centre, n)), (12.0, 8.0, 2.0))
-            pose, f, f2 = wall_fold(rig, sc.pose, sc.F, sc.floor_y, [wall])
-            T = solve(rig, pose, sc.F, sc.hrp)
-            world = fk(rig, T, sc.hrp)
-            rep.samples += 1
-            parts = list(rig.torso_parts) + [rig.foot["R"], rig.foot["L"]]
-            worst, who = 0.0, None
-            for name in parts:
-                pts_ = corners(world[name], rig.sizes[name])
-                if name in (rig.foot["R"], rig.foot["L"]) and rig.kind == "R6":
-                    pts_ = [pt(world[name], (x, -rig.sizes[name][1] / 2, z)) for x in (-0.5, 0.5) for z in (-0.5, 0.5)]
-                for c in pts_:
-                    d = dot(sub(c, add(hip, scale(n, dist))), n)
-                    if d > worst:
-                        worst, who = d, name
-            label = "wall %s at %.1f" % (side, dist)
-            rep.worst("wall fold %s deepest" % rig.name, worst)
-            rep.keep("wall fold %s %s folds" % (rig.name, label), (f, f2, pose["kneeR"], pose["trunk"][0]))
-            if worst > 0.15:
-                rep.fail("Downed", rig, label, 10, "%s %.3f inside the wall after the fold (limit 0.15; feet fold "
-                                                   "%.2f, trunk %.2f)" % (who, worst, f, f2))
+    fs = FoldSample()
+    fs.boxes, fs.faces = [], []
+    for sign, dist in walls:
+        n = scale(ahead, sign)
+        centre = add((hip[0], sc.floor_y + 4.0, hip[2]), scale(n, dist + 1.0))
+        fs.boxes.append(Box(look_at(centre, add(centre, n)), (12.0, 8.0, 2.0)))
+        fs.faces.append((add(hip, scale(n, dist)), n))
+    # As long as the runtime's (SurvivorPoseFit): SlideMax past the overlap
+    # they measure, so wallFold also sees a wall the slide could run into.
+    reach = (FIT["FoldMargin"] + FIT["SlideMax"]) * s
+    hit = raycast((hip[0], sc.floor_y + 0.5 * s, hip[2]), scale(ahead, rig.leg_len + reach), fs.boxes)
+    hit2 = raycast((hip[0], sc.floor_y + 0.8 * s, hip[2]), scale(ahead, -(rig.torso_len + reach)), fs.boxes)
+    fs.front, fs.back = (hit[0] if hit else None), (hit2[0] if hit2 else None)
+    pose, shift = wall_fold(rig, sc.pose, fs.front, fs.back, s)
+    fs.slide = shift * s
+    pose["pelvis"][2] += shift
+    pose["pelvis"][1] = floor_fit(rig, pose, sc.F, sc.hrp, sc.floor_y, False)
+    fs.pose = pose
+    fs.world = fk(rig, solve(rig, pose, sc.F, sc.hrp), sc.hrp)
+    return fs
+
+
+def fold_measures(sc, fs):
+    """(deepest corner of the torso, head or a foot past any wall face, who,
+    torso/head lowest corner, lowest limb, highest foot end), heights from the
+    floor. An R6 leg's foot is the bottom face of the leg."""
+    rig, world = sc.rig, fs.world
+    worst, who = 0.0, None
+    for name in list(rig.torso_parts) + [rig.foot["R"], rig.foot["L"]]:
+        pts_ = corners(world[name], rig.sizes[name])
+        if name in (rig.foot["R"], rig.foot["L"]) and rig.kind == "R6":
+            sx, sy, sz = rig.sizes[name]
+            pts_ = [pt(world[name], (x, -sy / 2, z)) for x in (-sx / 2, sx / 2) for z in (-sz / 2, sz / 2)]
+        for c in pts_:
+            for face, n in fs.faces:
+                d = dot(sub(c, face), n)
+                if d > worst:
+                    worst, who = d, name
+    low_t = min(lo_y(world[n], rig.sizes[n]) for n in rig.torso_parts) - sc.floor_y
+    low_l = min(lo_y(world[n], rig.sizes[n]) for n in rig.limbs) - sc.floor_y
+    feet = max(end_of(rig, world, rig.foot[sd])[1] for sd in "RL") - sc.floor_y
+    return worst, who, low_t, low_l, feet
+
+
+def check_wall_fold(rep, rig):
+    """Check 10: Downed beside each single wall, slid, folded and refitted
+    (D4): no torso, head or foot more than 0.15 inside a wall; then check 2's
+    floor bands on the folded body (torso/head lowest corner 0.02-0.06 above
+    the floor, no limb deeper than the limb dip) and its foot ends at most
+    FOOT_CAP up. The two corridor cases go through the same fold and the same
+    measures but are only reported (FOLD_REPORT_ONLY says why). Skipped when
+    Flags.WallFold is off, as the game skips it."""
+    if not FLAGS["WallFold"]:
+        rep.notes.append("check 10 skipped: SurvivorPoseConfig.Flags.WallFold is false")
+        return
+    sc = Scene(rig, "Downed")
+    for label, walls in FOLD_CASES:
+        fs = fold_scene(sc, walls)
+        depth, who, low_t, low_l, feet = fold_measures(sc, fs)
+        if label in FOLD_REPORT_ONLY:
+            rep.keep("wall fold %s %s: slide, depth, torso low, limb low, feet (report only, %s)"
+                     % (rig.name, label, who or "nothing in a wall"), (fs.slide, depth, low_t, low_l, feet))
+            continue
+        rep.samples += 1
+        rep.keep("wall fold %s %s: slide, depth, torso low, limb low, feet" % (rig.name, label),
+                 (fs.slide, depth, low_t, low_l, feet))
+        rep.worst("wall fold %s deepest" % rig.name, depth)
+        how = "slid %+.2f, knees %.0f/%.0f, hips %.0f/%.0f, neck %.0f" % (
+            fs.slide, fs.pose["kneeR"], fs.pose["kneeL"], fs.pose["hipR"][0], fs.pose["hipL"][0],
+            fs.pose["neck"][0])
+        if depth > 0.15:
+            rep.fail("Downed", rig, label, 10, "%s %.3f inside a wall after the slide and fold (limit 0.15; %s)"
+                     % (who, depth, how))
+        if low_t < 0.02 - EPS or low_t > 0.06 + EPS:
+            rep.fail("Downed", rig, label, 10, "torso/head lowest corner %.3f above the floor after the fold "
+                                               "(want 0.02-0.06; %s)" % (low_t, how))
+        if low_l < -rig.dip - EPS:
+            rep.fail("Downed", rig, label, 10, "a limb %.3f below the floor after the fold (limit %.2f; %s)"
+                     % (-low_l, rig.dip, how))
+        if feet > FOOT_CAP + EPS:
+            rep.fail("Downed", rig, label, 10, "a foot end %.3f above the floor after the fold (cap %.1f; %s)"
+                     % (feet, FOOT_CAP, how))
+
+
+def fold_info(rep, rig):
+    """Not gating (check 10 is the downed body's, spec C1): the same walls for
+    the Corpse, which the controller also slides and folds once, at the freeze
+    (A10)."""
+    if not FLAGS["WallFold"]:
+        return
+    sc = Scene(rig, "Corpse")
+    for label, walls in FOLD_CASES:
+        fs = fold_scene(sc, walls)
+        depth, who, low_t, low_l, feet = fold_measures(sc, fs)
+        rep.keep("corpse fold %s %s: slide, depth, torso low, limb low, feet (report only)" % (rig.name, label),
+                 (fs.slide, depth, low_t, low_l, feet))
 
 
 # ── the solver's own promises (A4 "Behaviour") ──────────────────────────────
@@ -2144,14 +2539,17 @@ def check_wall_fold(rep, rig):
 
 def check_solver(rep, rigs):
     """A4: at rest every Transform is the identity on a standard rig, and R6's
-    quarter-turned bases and R15's square ones give the same pose. A failure
-    here is a bug in this port, not in the config."""
+    quarter-turned bases and R15's square ones give the same pose. Run on the
+    built-in tables only (their `builtin` flag, not their name: a Studio dump
+    may be called anything, and a real avatar's hips need not sit exactly 2 s
+    up, so identity at rest is not a promise about it). A failure here is a bug
+    in this port, not in the config."""
     for x, y, z in ((10, 20, 30), (-62, 18, 7), (150, -40, 95)):
         a, b = angles(x, y, z), ang(x, y, z)
         if max(abs(a.R[i][j] - b.R[i][j]) for i in range(3) for j in range(3)) > 1e-12:
             rep.fail("solver", rigs[0], "angles", 0, "angles() disagrees with modelkit.ang")
     for rig in rigs:
-        if rig.name not in ("BlockR6", "BlockR15"):
+        if not rig.builtin:
             continue
         hrp = at(0.0, rig.stand, 0.0)
         pose = compile_pose({}, rig.kind)
@@ -2161,7 +2559,7 @@ def check_solver(rep, rigs):
                       + [abs(v) for v in cf.p])
             if err > 1e-9:
                 rep.fail("solver", rig, "rest", 0, "%s Transform is not the identity at rest (%.2g off)" % (n, err))
-    by_kind = {r.kind: r for r in rigs if r.name in ("BlockR6", "BlockR15")}
+    by_kind = {r.kind: r for r in rigs if r.builtin}
     if len(by_kind) == 2:
         for key, raw in POSES.items():
             worlds = {}
@@ -2216,6 +2614,7 @@ def check_all(rigs, rep=None):
                 rep.keep("ledge %s hips above standing" % rig.name, pt(sc.F, sc.ledge.H)[1] - standing_hips)
         check_transitions(rep, rig)
         check_wall_fold(rep, rig)
+        fold_info(rep, rig)
     return rep
 
 
@@ -2270,19 +2669,39 @@ def summary(rep, rigs, seconds):
     else:
         bits = []
         rigs_text = ", ".join(rig_names)
-    return ("pose previz: %d poses on %s, %d samples, checks 1-10 hold%s%s in %.1f s"
-            % (len(POSES), rigs_text, rep.samples, (" (" + ", ".join(bits) + ")") if bits else "",
-               " WITH THE PROPOSED RULE CHANGES (--proposed)" if PROPOSED else "", seconds))
+    skipped = "" if FLAGS["WallFold"] else " (check 10 skipped: Flags.WallFold is off)"
+    # Say so in the one line too, so a reader of the default run knows these
+    # measures pass by the lead's sign-off rather than by holding.
+    ungated = (["corridor folds"] if FLAGS["WallFold"] else []) + ["D2 twist", "D6 side-aim hand"]
+    report_only = "; reported, not gated: %s (--verbose)" % ", ".join(ungated)
+    return ("pose previz: %d poses on %s, %d samples, checks 1-10 hold%s%s in %.1f s%s"
+            % (len(POSES), rigs_text, rep.samples, (" (" + ", ".join(bits) + ")") if bits else "", skipped,
+               seconds, report_only))
 
 
 # ── golden lines (spec C2) ──────────────────────────────────────────────────
+
+
+# The cross-check's two probe poses, test-only (never in the config): on the
+# standard rigs no configured pose makes the floor fit's limb-dip raise (A5 step
+# 3) fire, so a bug there could not show in --compare. These two make it fire.
+# studio-scripts/PoseSelfTest.lua carries the same two tables.
+PROBE_POSES = {
+    "ProbeLegDown": {"anchor": "floor", "mask": "full", "face": "root", "pelvis": (0.0, 0.6, 0.2),
+                     "trunk": (88.0, 0.0, 0.0), "hipR": (-88.0, 0.0, 0.0)},
+    "ProbeLowStand": {"anchor": "root", "mask": "full", "face": "root", "pelvis": (0.0, 1.3, 0.0)},
+}
+
+
+def golden_raw(key):
+    return POSES[key] if key in POSES else PROBE_POSES[key]
 
 
 def golden_points(rig, key):
     """PoseSelfTest's procedure: compile, F at (root X, floorY, root Z) with
     yaw 0, floorFit (floor) or the raise-only clamp (root), solve, fk; points
     relative to (root X, floorY, root Z). pelvis is the hip centre."""
-    raw = POSES[key]
+    raw = golden_raw(key)
     pose = compile_pose(raw, rig.kind)
     hrp = at(0.0, rig.stand, 0.0)
     floor_y = hrp.p[1] - rig.stand
@@ -2304,7 +2723,7 @@ GOLDEN_POINTS = ("pelvis", "chest", "head", "handR", "footR")
 
 
 def golden_keys():
-    return sorted(k for k, raw in POSES.items() if raw["anchor"] in ("floor", "root"))
+    return sorted([k for k, raw in POSES.items() if raw["anchor"] in ("floor", "root")] + list(PROBE_POSES))
 
 
 def golden_line(rig, key):
@@ -2358,8 +2777,8 @@ def compare(path):
             print("  %s %s: no POSE_RIG line for that rig" % (key, rig_name))
             bad += 1
             continue
-        if key not in POSES:
-            print("  %s %s: no such pose in SurvivorPoseConfig" % (key, rig_name))
+        if key not in POSES and key not in PROBE_POSES:
+            print("  %s %s: no such pose in SurvivorPoseConfig (nor a probe)" % (key, rig_name))
             bad += 1
             continue
         want = golden_points(rig, key)
@@ -2468,10 +2887,13 @@ def views(sc, world, kit, label):
     return frames
 
 
-def render(out_dir, keys, rigs):
+def render(out_dir, named, rigs, strips=False):
+    """One sheet per pose; with no pose named, also the ledge's variants, the
+    wall fold's cases and the transition strips (`strips` draws those beside
+    named poses too)."""
     from modelkit import Kit, render_frames
     os.makedirs(out_dir, exist_ok=True)
-    keys = keys or list(POSES)
+    keys = named or list(POSES)
     paths = []
     common = dict(tile=(600, 440), ground=[(-10, 10, -10, 10, 1.0)], fog=0.003)
     for key in keys:
@@ -2483,7 +2905,32 @@ def render(out_dir, keys, rigs):
         path = os.path.join(out_dir, "pose_%s.png" % key)
         render_frames(frames, path, cols=4, **common)
         paths.append(path)
-    if not keys or any(POSES[k]["anchor"] == "ledge" for k in keys):
+    if not named or "Downed" in named:
+        # Check 10's cases, each seen from the body's left and above, with the
+        # wall faces where the check puts them (drawn 3 studs tall so the body
+        # stays in view), so a foot or a head left in a wall shows at a glance.
+        frames = []
+        for rig in rigs:
+            sc = Scene(rig, "Downed")
+            pel = sc.pose["pelvis"]
+            hip = pt(sc.F, (pel[0] * rig.s, pel[1] * rig.s, pel[2] * rig.s))
+            left = vrot(sc.F, (-1.0, 0.0, 0.0))
+            look = (hip[0], sc.floor_y + 0.8, hip[2])
+            cam = add(look, add(scale(left, 9.0), (0.0, 5.0, 0.0)))
+            for label, walls in FOLD_CASES:
+                fs = fold_scene(sc, walls)
+                kit = scene_kit(sc, fs.world)
+                for (face, n), b in zip(fs.faces, fs.boxes):
+                    centre = add((face[0], sc.floor_y + 1.5, face[2]), scale(n, 0.5))
+                    kit.part("wall", (12.0, 3.0, 1.0), look_at(centre, add(centre, n)), (120, 112, 104), "Concrete")
+                depth, _, low_t, _, feet = fold_measures(sc, fs)
+                short = "+".join("%s%.1f" % ("F" if sign > 0 else "B", dist) for sign, dist in walls)
+                frames.append((kit, False, cam, look, 45, "%s wall %s: slid %+.1f, in %.2f, feet %.2f" % (
+                    rig.kind, short, fs.slide, depth, feet)))
+        path = os.path.join(out_dir, "wall_fold.png")
+        render_frames(frames, path, cols=3, **dict(common, tile=(760, 440)))
+        paths.append(path)
+    if not named or any(POSES[k]["anchor"] == "ledge" for k in named):
         frames = []
         for rig in rigs:
             for label, key, kw in ledge_variants():
@@ -2493,8 +2940,10 @@ def render(out_dir, keys, rigs):
         path = os.path.join(out_dir, "ledge_variants.png")
         render_frames(frames, path, cols=4, **common)
         paths.append(path)
+    if named and not strips:
+        return paths
     strip = ("upright -> Downed", "Downed -> released", "upright -> HunterPin", "ChargerCarry -> ChargerPummel",
-             "Ledge -> pulled up", "upright -> Corpse")
+             "Ledge -> pulled up", "upright -> Corpse", "SmokerDrag -> Corpse")
     rows = {r[0]: r for r in transition_rows()}
     for rig in rigs:
         tr = Transitioner(rig)
@@ -2505,14 +2954,18 @@ def render(out_dir, keys, rigs):
             # by one camera for the whole row, so a drop or a rise reads as one.
             shown = row[2] if row[2] in POSES else row[1]
             turn = ry(yaw_of(tr.scene(shown).F)) if shown in POSES else IDENTITY
+            if row[2] == "Corpse" and row[1] in POSES:
+                # The corpse lies in the frame the body died in (A10), not in
+                # the Corpse scene's own: watch it from that body's left.
+                turn = ry(yaw_of(tr.corpse_after(row[1])[1]))
             row_frames = transition_frames(tr, row, [k / 6 for k in range(1, 7)])
-            pts_ = [c for _, world, _ in row_frames for n, cf in world.items() if n != ROOT_PART
+            pts_ = [c for _, world, _, _ in row_frames for n, cf in world.items() if n != ROOT_PART
                     for c in corners(cf, rig.sizes[n])]
             c = tuple((min(p[i] for p in pts_) + max(p[i] for p in pts_)) / 2 for i in range(3))
             span = max(max(p[i] for p in pts_) - min(p[i] for p in pts_) for i in range(3))
             cam = add(c, vrot(turn, (-(span * 1.35 + 4.5), 0.9, 0.01)))
             short = name.replace("Charger", "")
-            for frac, world, fy in row_frames:
+            for frac, world, fy, _ in row_frames:
                 kit = Kit()
                 for n, cf in world.items():
                     if n != ROOT_PART:
@@ -2527,64 +2980,100 @@ def render(out_dir, keys, rigs):
 # ── main ────────────────────────────────────────────────────────────────────
 
 
-def arg_value(args, flag):
-    if flag not in args:
-        return None
-    i = args.index(flag)
-    if i + 1 >= len(args) or args[i + 1].startswith("--"):
-        sys.exit("%s needs a file" % flag)
-    return args[i + 1]
+# The options, each with the kind of value it takes (None for a plain switch).
+OPTIONS = {"--verbose": None, "-v": None, "--golden": None, "--transitions": None, "--rig": "file",
+           "--config": "file", "--compare": "file", "--render": "directory"}
+
+
+def usage_error(message):
+    """Stops on an option or argument this file does not know, with exit 2 and
+    the usage. Ignoring it would quietly run the default checks instead, which
+    is how a retired flag (--proposed) used to pass for a real run."""
+    sys.stderr.write("pose_previz: %s\n\n%s\n" % (message, __doc__.strip().split("\n\nIt ports")[0]))
+    sys.exit(2)
+
+
+def parse_args(args):
+    """({option: value, or True for a switch}, the pose names after --render).
+    Pose names may follow --render anywhere after it; nothing else may stand
+    on its own."""
+    opts, names = {}, []
+    i, rendering = 0, False
+    while i < len(args):
+        a = args[i]
+        if a in ("-h", "--help"):
+            print(__doc__.strip())
+            sys.exit(0)
+        if a in OPTIONS:
+            kind = OPTIONS[a]
+            if kind is None:
+                opts[a] = True
+                i += 1
+                continue
+            if i + 1 >= len(args) or args[i + 1].startswith("-"):
+                usage_error("%s needs a %s" % (a, kind))
+            opts[a] = args[i + 1]
+            rendering = rendering or a == "--render"
+            i += 2
+            continue
+        if a.startswith("-"):
+            usage_error("unknown option %s" % a)
+        if not rendering:
+            usage_error("unexpected argument %s (pose names go after --render DIR)" % a)
+        names.append(a)
+        i += 1
+    return opts, names
 
 
 def main(argv):
     started = time.time()
-    args = argv[1:]
-    global PROPOSED
-    PROPOSED = "--proposed" in args
-    config = arg_value(args, "--config") or CONFIG_FILE
+    opts, names = parse_args(argv[1:])
+    verbose = "--verbose" in opts or "-v" in opts
+    config = opts.get("--config") or CONFIG_FILE
     try:
         bind(read_config(config))
     except (ConfigError, OSError, ValueError) as e:
         print("FAIL config [%s] check 1 (parse): %s" % (os.path.basename(config), e))
         return 1
+    rig_file = opts.get("--rig")
     try:
         make_partners()
-        if "--compare" in args:
-            return compare(arg_value(args, "--compare"))
-        rig_file = arg_value(args, "--rig")
+        if "--compare" in opts:
+            return compare(opts["--compare"])
         rigs = [Rig(s) for s in load_rig_file(rig_file)] if rig_file else [Rig(BLOCK_R6), Rig(BLOCK_R15)]
-    except RigError as e:
-        print("FAIL rig check 1 (parse): %s" % e)
+    except (RigError, OSError, KeyError, TypeError, ValueError) as e:
+        # A hand-edited or truncated dump: say what is wrong with it, no traceback.
+        print("FAIL rig check 1 (parse): %s: %s" % (type(e).__name__, e))
         return 1
     if not rigs:
         print("FAIL rig check 1 (parse): no POSE_RIG line in %s" % rig_file)
         return 1
-    if "--golden" in args:
+    if "--golden" in opts:
         for rig in rigs:
             for key in golden_keys():
                 print(golden_line(rig, key))
         return 0
-    if "--render" in args:
-        out_dir = arg_value(args, "--render")
-        i = args.index("--render")
-        keys = [a for a in args[i + 2:] if not a.startswith("--") and a not in (rig_file, config)]
-        unknown = [k for k in keys if k not in POSES]
+    if "--render" in opts:
+        unknown = [k for k in names if k not in POSES]
         if unknown:
             sys.exit("no such pose: %s (poses: %s)" % (", ".join(unknown), ", ".join(POSES)))
-        for path in render(out_dir, keys, rigs):
+        for path in render(opts["--render"], names, rigs, "--transitions" in opts):
             print("wrote", path)
         return 0
     rep = check_all(rigs)
     if rep.fails:
         print_fails(rep.fails)
         print("pose previz: %d failure(s) in %d samples" % (len(rep.fails), rep.samples))
-        if "--verbose" in args or "-v" in args:
+        if verbose:
             print_numbers(rep)
         return 1
     print(summary(rep, rigs, time.time() - started))
-    if "--verbose" in args or "-v" in args:
+    if verbose:
         print_numbers(rep)
-        print("  %-60s %.3f" % ("Downed recoil impulse for a peak of 1 (Spring.impulse at 60 Hz)", recoil_impulse()))
+        # SurvivorPoseSelect steps the recoil spring in fixed 1/240 s slices, so
+        # its kick is the 240 Hz figure whatever the frame rate.
+        print("  %-60s %.3f (at 60 Hz: %.3f)" % ("Downed recoil impulse for a peak of 1, 1/240 s steps",
+                                               recoil_impulse(1 / 240), recoil_impulse(1 / 60)))
     return 0
 
 

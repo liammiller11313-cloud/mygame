@@ -114,7 +114,7 @@ SurvivorPoseConfig.Ledge = table.freeze({
 
 SurvivorPoseConfig.Downed = table.freeze({
 	AimPitchMin = -25,
-	AimPitchMax = 30,
+	AimPitchMax = 23,
 	AimYaw = 25,
 	AimIn = 0.08,
 	AimHold = 1.2,
@@ -256,7 +256,12 @@ SurvivorPoseConfig.Poses = table.freeze({
 		hipL = { 29, 0, 8 },
 		kneeL = 6,
 		ankleL = { 10, 0, 0 },
-		r6_hipR = { 44, 0, 14 },
+		--[[ 36, not 44: R6's one-part leg cannot bend at the knee, so the raised
+		     leg's foot stood 1.46 up with no wall at all, over the 1.2-stud cap
+		     the wall fold keeps feet under. 36 brings the four single-wall cases
+		     under it (scripts/pose_previz.py check 10). DownedRevive keeps the
+		     same 8 degrees more. ]]
+		r6_hipR = { 36, 0, 14 },
 		r6_kneeR = 0,
 	}),
 	DownedRevive = table.freeze({
@@ -278,7 +283,7 @@ SurvivorPoseConfig.Poses = table.freeze({
 		hipL = { 37, 0, 8 },
 		kneeL = 6,
 		ankleL = { 10, 0, 0 },
-		r6_hipR = { 52, 0, 14 },
+		r6_hipR = { 44, 0, 14 },
 		r6_kneeR = 0,
 	}),
 	Ledge = table.freeze({

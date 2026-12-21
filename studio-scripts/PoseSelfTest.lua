@@ -19,15 +19,19 @@
 	output, solves them itself, and lists every point that disagrees.
 
 	── WHAT IT PRINTS ──────────────────────────────────────────────────────────
-	  [PoseSelfTest] BlockR15: R15 Motor6D, 15 joints, standHeight 3.000
-	      or: [PoseSelfTest] BlockR15: refused (<the reason PoseRig gives>)
-	  POSE_RIG BlockR15 {"name":...}          the rig itself, as one JSON line
-	  POSE_GOLDEN Downed BlockR15 pelvis=(x,y,z) chest=(...) head=(...) handR=(...) footR=(...)
+	  [PoseSelfTest] StdR15: R15 Motor6D, 15 joints, standHeight <its own>
+	      or: [PoseSelfTest] StdR15: refused (<the reason PoseRig gives>)
+	      or a warning that the rig could not be built or copied, or that the
+	      newer builder failed and the older one built it; each counts as an
+	      error in the closing "done:" line
+	  POSE_RIG StdR15 {"name":...}            the rig itself, as one JSON line
+	  POSE_GOLDEN Downed StdR15 pelvis=(x,y,z) chest=(...) head=(...) handR=(...) footR=(...)
 	One POSE_RIG line per rig, then one POSE_GOLDEN line for every pose that
 	stands or lies on the floor (the ledge and the Charger's carry need a wall
-	or a Charger, so they are left to the lineup). The points are where that
-	body part ends up, relative to the point on the floor under the root, in
-	studs, three decimals:
+	or a Charger, so they are left to the lineup), plus two test-only probe
+	poses (PROBES below). The points are where that body part ends up,
+	relative to the point on the floor under the root, in studs, three
+	decimals:
 	  pelvis   the hip centre, midway between the two hip joints
 	  chest    the UpperTorso's centre (R6: the Torso's)
 	  head     the Head's centre
@@ -41,12 +45,17 @@
 	the pass), then runs every pose check on these real rigs.
 
 	── THE RIGS ────────────────────────────────────────────────────────────────
-	BlockR15 and BlockR6 are the default avatar (an empty HumanoidDescription)
-	from Players:CreateHumanoidModelFromDescription: the same rigs the previz
-	has built in, so these lines also settle the knee and ankle rows it only
-	approximates. In Play mode it adds Live_<player> for everybody in the game:
-	a copy of their character, with its real joints (Motor6D, or
-	AnimationConstraint under the avatar joint upgrade) and real proportions.
+	StdR15 and StdR6 are the engine's standard body: an empty
+	HumanoidDescription with BodyTypeScale 0 (the standard R15 shape; the
+	description's default leans toward the taller, slimmer type), built by
+	Players:CreateHumanoidModelFromDescriptionAsync, or by the older
+	CreateHumanoidModelFromDescription where the engine has only that or the
+	newer one errors (that error is still printed and counted). They
+	are not claimed to be the previz's built-in block tables: the previz
+	rebuilds whatever this dumps, so --compare checks the real proportions. In
+	Play mode it adds Live_<player> for everybody in the game: a copy of their
+	character, with its real joints (Motor6D, or AnimationConstraint under the
+	avatar joint upgrade) and real proportions.
 ]]
 
 local HttpService = game:GetService("HttpService")
@@ -95,6 +104,53 @@ local UPPER_MASK = {
 	},
 	R6 = { Head = true, ["Right Arm"] = true, ["Left Arm"] = true },
 }
+--[[ The body parts PoseRig poses (spec A3), by rig kind. PoseRig.resolve skips
+     a joint driving anything else (a jointed prop, a tail), so the dump does
+     too: the previz rebuilds the rig from this dump, and a stray joint that
+     shares a name would refuse it ("two joints drive ...") for a reason that
+     has nothing to do with the solver. ]]
+local BODY_PARTS = {
+	R15 = {
+		LowerTorso = true,
+		UpperTorso = true,
+		Head = true,
+		RightUpperArm = true,
+		RightLowerArm = true,
+		RightHand = true,
+		LeftUpperArm = true,
+		LeftLowerArm = true,
+		LeftHand = true,
+		RightUpperLeg = true,
+		RightLowerLeg = true,
+		RightFoot = true,
+		LeftUpperLeg = true,
+		LeftLowerLeg = true,
+		LeftFoot = true,
+	},
+	R6 = {
+		Torso = true,
+		Head = true,
+		["Right Arm"] = true,
+		["Left Arm"] = true,
+		["Right Leg"] = true,
+		["Left Leg"] = true,
+	},
+}
+--[[ Two test-only poses (never in SurvivorPoseConfig): on the standard rigs no
+     configured pose makes the floor fit's limb-dip raise fire (spec A5 step
+     3), so a bug in it could not show in --compare. These two make it fire.
+     scripts/pose_previz.py carries the same two tables (PROBE_POSES). ]]
+local PROBES = {
+	ProbeLegDown = {
+		anchor = "floor",
+		mask = "full",
+		face = "root",
+		pelvis = { 0, 0.6, 0.2 },
+		trunk = { 88, 0, 0 },
+		hipR = { -88, 0, 0 },
+	},
+	ProbeLowStand = { anchor = "root", mask = "full", face = "root", pelvis = { 0, 1.3, 0 } },
+}
 local HIPS = { R15 = { "RightUpperLeg", "LeftUpperLeg" }, R6 = { "Right Leg", "Left Leg" } }
 local PELVIS = { R15 = "LowerTorso", R6 = "Torso" }
 local CHEST = { R15 = "UpperTorso", R6 = "Torso" }
@@ -105,10 +161,21 @@ local FOOT = { R15 = { "RightFoot", "RightLowerLeg" }, R6 = { "Right Leg" } }
 type JointInfo = { child: BasePart, parent: BasePart, c0: CFrame, c1: CFrame, class: string }
 type Entry = { name: string, model: Model }
 
+-- The rig kind PoseRig gave, or the Humanoid's own when it refused the rig.
+local function kindOf(model: Model, kind: string?): string
+	if kind then
+		return kind
+	end
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	return if humanoid and humanoid.RigType.Name == "R6" then "R6" else "R15"
+end
+
 --[[ Every body joint, found the way PoseRig finds them (spec A3): an
      AnimationConstraint checked first (its parts and frames are its
-     attachments'), then a Motor6D; nothing inside an accessory. ]]
-local function jointsOf(model: Model): { JointInfo }
+     attachments'), then a Motor6D; nothing inside an accessory, and only
+     joints that drive one of the kind's body parts. ]]
+local function jointsOf(model: Model, kind: string): { JointInfo }
+	local wanted = BODY_PARTS[kind] or BODY_PARTS.R15
 	local out = {}
 	for _, descendant in model:GetDescendants() do
 		if descendant:FindFirstAncestorWhichIsA("Accoutrement") then
@@ -118,7 +185,7 @@ local function jointsOf(model: Model): { JointInfo }
 			local a0, a1 = descendant.Attachment0, descendant.Attachment1
 			local p0 = a0 and a0.Parent
 			local p1 = a1 and a1.Parent
-			if p0 and p1 and p0:IsA("BasePart") and p1:IsA("BasePart") then
+			if p0 and p1 and p0:IsA("BasePart") and p1:IsA("BasePart") and wanted[p1.Name] then
 				table.insert(out, {
 					child = p1,
 					parent = p0,
@@ -129,7 +196,7 @@ local function jointsOf(model: Model): { JointInfo }
 			end
 		elseif descendant:IsA("Motor6D") then
 			local p0, p1 = descendant.Part0, descendant.Part1
-			if p0 and p1 then
+			if p0 and p1 and wanted[p1.Name] then
 				table.insert(
 					out,
 					{ child = p1, parent = p0, c0 = descendant.C0, c1 = descendant.C1, class = "Motor6D" }
@@ -170,7 +237,7 @@ local function dumpRig(name: string, model: Model, kind: string?, jointType: str
 		addPart(root)
 	end
 	local seenType = nil
-	for _, joint in jointsOf(model) do
+	for _, joint in jointsOf(model, kindOf(model, kind)) do
 		addPart(joint.child)
 		addPart(joint.parent)
 		table.insert(joints, {
@@ -198,7 +265,7 @@ end
      joints' C0 positions (PoseRig's hipC, spec A4). ]]
 local function hipCentre(model: Model, kind: string): Vector3?
 	local found = {}
-	for _, joint in jointsOf(model) do
+	for _, joint in jointsOf(model, kind) do
 		found[joint.child.Name] = joint.c0.Position
 	end
 	local a, b = found[HIPS[kind][1]], found[HIPS[kind][2]]
@@ -278,11 +345,25 @@ local function jointCount(rig: any): number
 	return count
 end
 
---[[ The default avatar as R6 or R15. Yields while it builds, and a failure (no
-     avatar service in this session, say) is reported, not thrown. ]]
-local function buildBlock(rigType: Enum.HumanoidRigType): (Model?, string?)
+-- The engine's two names for building a rig from a description, newest first.
+local BUILDER_ASYNC = "CreateHumanoidModelFromDescriptionAsync"
+local BUILDER_OLD = "CreateHumanoidModelFromDescription"
+
+local function hasBuilder(name: string): boolean
+	local ok, value = pcall(function()
+		return (Players :: any)[name]
+	end)
+	return ok and typeof(value) == "function"
+end
+
+-- One builder by name; a failure comes back as a reason, never thrown.
+local function callBuilder(
+	name: string,
+	description: HumanoidDescription,
+	rigType: Enum.HumanoidRigType
+): (Model?, string?)
 	local ok, result = pcall(function()
-		return Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), rigType)
+		return (Players :: any)[name](Players, description, rigType)
 	end)
 	if not ok then
 		return nil, tostring(result)
@@ -291,6 +372,33 @@ local function buildBlock(rigType: Enum.HumanoidRigType): (Model?, string?)
 		return nil, "no model came back"
 	end
 	return result, nil
+end
+
+--[[ The standard body as R6 or R15: an empty description with BodyTypeScale 0,
+     which the docs call the standard R15 body shape (with it at 0,
+     ProportionScale does nothing either). Built by the engine's newest name
+     for the call first, as PoseLineup builds its rows. If that call errors
+     (no avatar service in this session, an HTTP failure) and the engine still
+     has the older name, the rig is built by that one instead, so the golden
+     lines still come out; the newer call's error is returned as well, for the
+     caller to print and count, since it is worth a report on its own. Yields
+     while it builds. Returns the model (or nil and why) and that error. ]]
+local function buildStandard(rigType: Enum.HumanoidRigType): (Model?, string?, string?)
+	local description = Instance.new("HumanoidDescription")
+	description.BodyTypeScale = 0
+	local asyncError = nil
+	if hasBuilder(BUILDER_ASYNC) then
+		local model, why = callBuilder(BUILDER_ASYNC, description, rigType)
+		if model then
+			return model, nil, nil
+		end
+		asyncError = why
+		if not hasBuilder(BUILDER_OLD) then
+			return nil, why, asyncError
+		end
+	end
+	local model, why = callBuilder(BUILDER_OLD, description, rigType)
+	return model, why, asyncError
 end
 
 --[[ A straight copy of a player's character. A character is built
@@ -344,21 +452,49 @@ local function stage(model: Model, index: number, folder: Folder)
 	model.Parent = folder
 end
 
-local poseKeys = {}
+local poseRaw = {}
 for key, raw in SurvivorPoseConfig.Poses do
 	if raw.anchor == "floor" or raw.anchor == "root" then
-		table.insert(poseKeys, key)
+		poseRaw[key] = raw
 	end
+end
+for key, raw in PROBES do
+	poseRaw[key] = raw
+end
+local poseKeys = {}
+for key in poseRaw do
+	table.insert(poseKeys, key)
 end
 table.sort(poseKeys)
 
+--[[ Every rig that could not be built or copied, and a newer builder that
+     failed even where the older one stepped in, counts as an error, so the
+     closing line never reads "0 error(s)" over a run that lost a rig. ]]
+local goldenCount, errorCount = 0, 0
 local entries: { Entry } = {}
-for _, spec in { { "BlockR15", Enum.HumanoidRigType.R15 }, { "BlockR6", Enum.HumanoidRigType.R6 } } do
-	local model, why = buildBlock(spec[2])
+for _, spec in { { "StdR15", Enum.HumanoidRigType.R15 }, { "StdR6", Enum.HumanoidRigType.R6 } } do
+	local model, why, asyncError = buildStandard(spec[2])
 	if model then
+		if asyncError then
+			errorCount += 1
+			warn(
+				string.format(
+					"%s %s: %s failed (%s); built with %s instead",
+					TAG,
+					spec[1],
+					BUILDER_ASYNC,
+					asyncError,
+					BUILDER_OLD
+				)
+			)
+		end
 		table.insert(entries, { name = spec[1], model = model })
 	else
-		warn(string.format("%s %s: could not be built (%s)", TAG, spec[1], tostring(why)))
+		errorCount += 1
+		local before = if asyncError and asyncError ~= why
+			then string.format("; before that %s failed: %s", BUILDER_ASYNC, asyncError)
+			else ""
+		warn(string.format("%s %s: could not be built (%s%s)", TAG, spec[1], tostring(why), before))
 	end
 end
 if RunService:IsRunning() then
@@ -369,6 +505,7 @@ if RunService:IsRunning() then
 			if copy then
 				table.insert(entries, { name = "Live_" .. player.Name, model = copy })
 			else
+				errorCount += 1
 				warn(string.format("%s Live_%s: could not be copied (%s)", TAG, player.Name, tostring(why)))
 			end
 		end
@@ -378,10 +515,10 @@ end
 local folder = Instance.new("Folder")
 folder.Name = "FL_PoseSelfTest"
 folder.Parent = Workspace
-
-local goldenCount, errorCount = 0, 0
 local ok, failure = pcall(function()
-	print(string.format("%s %d rig(s), %d standing or lying pose(s) each", TAG, #entries, #poseKeys))
+	print(
+		string.format("%s %d rig(s), %d pose(s) each (2 of them test-only probes)", TAG, #entries, #poseKeys)
+	)
 	for index, entry in entries do
 		stage(entry.model, index, folder)
 		local okResolve, rig, reason = pcall(PoseRig.resolve, entry.model)
@@ -412,8 +549,7 @@ local ok, failure = pcall(function()
 		)
 		if rig then
 			for _, key in poseKeys do
-				local okLine, line =
-					pcall(goldenLine, entry.name, entry.model, rig, key, SurvivorPoseConfig.Poses[key])
+				local okLine, line = pcall(goldenLine, entry.name, entry.model, rig, key, poseRaw[key])
 				if okLine then
 					print(line)
 					goldenCount += 1

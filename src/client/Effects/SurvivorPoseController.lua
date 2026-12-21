@@ -46,8 +46,10 @@
 
 	── STUDIO LOG ──────────────────────────────────────────────────────────────
 	In Studio only, lines start [SurvivorPose]: the rig each body resolved to,
-	any refusal, every change of pose, the first frame each body is written,
-	and a one-off check that the writes actually show on the body.
+	any refusal, every change of pose (with the reason for an instant one),
+	the first frame each body is written, a one-off check that the writes
+	actually show on the body, and, once per pose, the wall fold a downed body
+	took (how far it slid, how far the legs folded).
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -111,6 +113,16 @@ local SETTLE_TIME = 0.8
      counts as landed. ]]
 local LANDING_DELAY = 0.3
 local LANDING_TOLERANCE = 0.05
+-- How close a Transform must read back to our last write to count as ours (sampleBase).
+local SAMPLE_EPSILON = 1e-5
+--[[ Below this a pose's depth under the lift's line (measureRestSink) is float
+     noise: the floor fit puts a clamped limb exactly on that line. ]]
+local REST_SINK_NOISE = 1e-6
+--[[ The corpse hold's grace once SurvivorService takes the body tag off: every
+     path that does so replaces the body straight away (defib, closet, the
+     breather, the cutscene), so the corpse holds until CharacterRemoving drops
+     it, and lets go at once only if the body is somehow still here after this. ]]
+local CORPSE_TAG_GRACE = 2
 
 local localPlayer = Players.LocalPlayer
 local trove = Trove.new()
@@ -263,6 +275,10 @@ end
 	reads back what we wrote last frame (or the Animator says it reused last
 	frame's pose), the Animator did not write it, and the last real value is the
 	base. With no Animator at all the base is the rest pose.
+
+	"Still reads back" allows a hair of difference: if the engine tidies a
+	CFrame when Transform is set, an exact compare would take our own last
+	write for the Animator's, and a release would end with that joint bent.
 ]]
 local function sampleBase(body, joint, throttled: boolean): CFrame
 	if not body.animator then
@@ -270,7 +286,7 @@ local function sampleBase(body, joint, throttled: boolean): CFrame
 	end
 	local current = joint.inst.Transform
 	local last = body.written[joint]
-	if last ~= nil and (throttled or current == last) then
+	if last ~= nil and (throttled or current:FuzzyEq(last, SAMPLE_EPSILON)) then
 		return body.base[joint] or IDENTITY
 	end
 	body.base[joint] = current
@@ -396,6 +412,7 @@ local function releaseInstant(body)
 	body.key = nil
 	body.trans = nil
 	body.settleFrom = nil
+	body.restSink = 0
 	if body.corpse then
 		body.corpse = nil
 		body.corpseSpent = true
@@ -469,8 +486,11 @@ local function addBody(model: Instance, player: Player?, mannequin: boolean)
 		keyStart = 0,
 		trans = nil,
 		settleFrom = nil,
+		restSink = 0,
 		written = {},
 		base = {},
+		outs = {},
+		liftScratch = {},
 		scratch = {},
 		ctx = {},
 		fitted = {},
@@ -492,6 +512,7 @@ local function addBody(model: Instance, player: Player?, mannequin: boolean)
 		errorUntil = 0,
 		warned = false,
 		loggedPosing = false,
+		foldLogged = false,
 		landed = false,
 		fullSince = nil,
 	}
@@ -557,14 +578,27 @@ local function cutsceneRunning(): boolean
 	return Workspace:GetAttribute(Attributes.Game.CampaignState) == "Cutscene"
 end
 
+--[[ Why a body must not be posed at all this frame, or nil. Asked before the
+     rig is resolved as well as after, so a body first seen sitting in a turret
+     is never posed for even one frame.
+
+     The seat test cannot use Humanoid.SeatPart: it does not replicate, so on
+     a watcher's client it is always nil. The turret writes the replicated
+     FL_ManningTurret on its driver (Turret.lua setDriver), and Humanoid.Sit
+     replicates for any seat. ]]
 local function gateOf(body, cutscene: boolean): string?
 	if cutscene then
 		return "cutscene"
 	end
-	if body.player and Attributes.get(body.player, PA.IsWalrus, false) == true then
+	local player = body.player
+	if player and Attributes.get(player, PA.IsWalrus, false) == true then
 		return "walrus"
 	end
-	if body.rig and body.rig.humanoid.SeatPart ~= nil then
+	if player and Attributes.get(player, PA.ManningTurret, false) == true then
+		return "seated"
+	end
+	local humanoid = if body.rig then body.rig.humanoid else body.model:FindFirstChildOfClass("Humanoid")
+	if humanoid and humanoid.Sit then
 		return "seated"
 	end
 	return nil
@@ -658,10 +692,11 @@ end
 --[[
 	Freezes a dying body's pose frame in the world. The frame is the one it was
 	posed in if that was on the floor; otherwise (and for a body that was
-	standing) the floor frame under its root right now. The ground pitch and
-	the wall fold are measured once, here. Refused, returning false, when the
-	root has already toppled more than CorpseFirstSeenTilt: then it is too late
-	to catch the body before it falls.
+	standing) the floor frame under its root right now. The wall fold and the
+	ground pitch are measured once, here, and the finished pose is kept: a
+	corpse has no motion to ride on top of it. Refused, returning false, when
+	the root has already toppled more than CorpseFirstSeenTilt: then it is too
+	late to catch the body before it falls.
 ]]
 local function startCorpse(body, rig, now: number): boolean
 	local root = rig.root
@@ -678,48 +713,61 @@ local function startCorpse(body, rig, now: number): boolean
 		frame = SurvivorPoseFit.floorFrame(rootCFrame.Position, floorY, SurvivorPoseFit.yawOf(rootCFrame))
 	end
 	local floorY = frame.Y
+	local rest = table.clone(base)
 	local y = PoseRig.floorFit(rig, base, frame, rootCFrame, floorY, false)
-	local pose = withPelvisY(body, "Corpse", base, y)
-	local frames = PoseRig.fk(rig, PoseRig.solve(rig, pose, frame, rootCFrame), rootCFrame)
+	rest.pelvis = Vector3.new(base.pelvis.X, y, base.pelvis.Z)
 	local probeState = SurvivorPoseFit.newState(0)
-	local hipLocal = pose.pelvis * scale
-	local pitch, feet, head =
-		SurvivorPoseFit.ground(probeState, rig, frames, frame, frame * hipLocal, floorY, scale, now, 0, true)
+	local pose = table.clone(rest)
+	SurvivorPoseFit.applyFold(
+		pose,
+		SurvivorPoseFit.fold(probeState, rig, rest, frame, rootCFrame, floorY, scale, true, 0)
+	)
+	local frames = PoseRig.fk(rig, PoseRig.solve(rig, pose, frame, rootCFrame), rootCFrame)
+	local pitch = SurvivorPoseFit.pitch(probeState, rig, frames, frame, floorY, scale, now, 0)
 	body.corpse = {
-		frame = SurvivorPoseFit.pitched(frame, hipLocal, pitch),
-		pelvisY = y,
-		feet = feet,
-		head = head,
+		frame = SurvivorPoseFit.pitched(frame, pose.pelvis * scale, pitch),
+		pose = pose,
 		origin = frame.Position,
 		sawDead = false,
 		sawTag = false,
+		tagGoneAt = nil,
 	}
 	return true
 end
 
---[[ Whether a held corpse stays held this frame. A mannequin lets go when its
-     state leaves Dead. A real player's never goes by FL_State (Healthy is
-     published before the respawn replaces the body, so that would stand the
-     corpse up for a frame): it lets go when the Humanoid comes back above zero
-     health, when the survivor-body tag comes off, or when the root has drifted
-     CorpseMaxDrift from where it fell. A disabled joint and a replaced
-     character are handled before this is asked. ]]
-local function corpseHolds(body, rig): boolean
+--[[ Whether a held corpse stays held this frame: "hold", "release" (blend
+     back to the Animator) or "instant" (let go at once). A mannequin lets go
+     when its state leaves Dead. A real player's never goes by FL_State
+     (Healthy is published before the respawn replaces the body, so that would
+     stand the corpse up for a frame): it lets go when the Humanoid comes back
+     above zero health or when the root has drifted CorpseMaxDrift from where
+     it fell. The survivor-body tag coming off never blends it up on its own:
+     the body is about to be replaced, which drops it without a write, and only
+     a body still here CORPSE_TAG_GRACE later is let go, instantly. A disabled
+     joint and a replaced character are handled before this is asked. ]]
+local function corpseVerdict(body, rig, now: number): string
 	if body.mannequin then
-		return body.sub.state == STATE.Dead
+		return if body.sub.state == STATE.Dead then "hold" else "release"
 	end
 	local corpse = body.corpse
 	if rig.humanoid.Health <= 0 then
 		corpse.sawDead = true
 	elseif corpse.sawDead then
-		return false
+		return "release"
 	end
 	if CollectionService:HasTag(body.model, BODY_TAG) then
 		corpse.sawTag = true
+		corpse.tagGoneAt = nil
 	elseif corpse.sawTag then
-		return false
+		corpse.tagGoneAt = corpse.tagGoneAt or now
+		if now - corpse.tagGoneAt >= CORPSE_TAG_GRACE then
+			return "instant"
+		end
 	end
-	return (rig.root.Position - corpse.origin).Magnitude <= FIT.CorpseMaxDrift
+	if (rig.root.Position - corpse.origin).Magnitude > FIT.CorpseMaxDrift then
+		return "release"
+	end
+	return "hold"
 end
 
 --[[ The pose this body should be in now: the corpse hold first, then the
@@ -729,13 +777,30 @@ local function chooseKey(body, rig, now: number): string?
 	if SurvivorPoseSelect.isAlive(sub) then
 		body.seenAlive = true
 	end
+	local current = body.key
 	if body.corpse then
-		if corpseHolds(body, rig) then
+		local verdict = corpseVerdict(body, rig, now)
+		if verdict == "hold" then
 			return "Corpse"
+		elseif verdict == "instant" then
+			log(
+				"%s: Corpse -> upright (body tag gone for %g s, body not replaced)",
+				body.name,
+				CORPSE_TAG_GRACE
+			)
+			releaseInstant(body)
+			return nil
 		end
+		--[[ Let go, and go straight on to whatever the state asks for now. A
+		     body that comes back downed (the Studio lineup's looping corpse)
+		     then blends from the corpse to Downed along the floor, instead of
+		     being stood up for a frame and dropped through the Buckle crouch
+		     (upright -> Downed) on every loop. A body whose state asks for
+		     nothing stands up exactly as before. The corpse is no pose to
+		     hold on to for the Smoker hysteresis or the unknown-pin wait. ]]
 		body.corpse = nil
 		body.corpseSpent = true
-		return nil
+		current = nil
 	end
 	if sub.state == STATE.Dead then
 		if not body.wasDead then
@@ -749,14 +814,16 @@ local function chooseKey(body, rig, now: number): string?
 	end
 	body.wasDead = false
 	body.corpseSpent = false
-	return SurvivorPoseSelect.key(sub, body.key, rig.humanoid, now)
+	return SurvivorPoseSelect.key(sub, current, rig.humanoid, now)
 end
 
 -- ── changing pose ───────────────────────────────────────────────────────────
 
 --[[ Starts the transition into `key` (nil to stand back up): a snapshot of
      what was last written, the via keyframe solved once where the body stands,
-     and the settle scheduled for when it lands. ]]
+     and the settle scheduled for when it lands. The new pose's floor depth at
+     rest (restSink) is measured on the transition's first frame, once its fits
+     exist (buildTarget). ]]
 local function changeKey(body, rig, key: string?, now: number)
 	local old = body.key
 	log("%s: %s -> %s", body.name, old or "upright", key or "upright")
@@ -772,6 +839,7 @@ local function changeKey(body, rig, key: string?, now: number)
 		easeB = spec.easeB,
 		ledgeUp = spec.ledgeUp == true,
 		fromKey = old,
+		restPending = key ~= nil,
 	}
 	if spec.via and trans.viaAt > 0 and trans.viaAt < 1 then
 		trans.via = rootPose(body, rig, spec.via, now)
@@ -780,7 +848,50 @@ local function changeKey(body, rig, key: string?, now: number)
 	body.key = key
 	body.keyStart = now
 	body.settleFrom = if spec.settle then now + spec.duration else nil
+	body.restSink = 0
 	body.fullSince = nil
+	body.foldLogged = false
+end
+
+--[[
+	The lift's floor (spec delta D5, with the lead's floor rule): how far the
+	pose a transition is heading for sinks, AT REST, below the line the lift
+	holds a blend to (LimbDip under the floor reading below the root). It is
+	measured once, on the transition's first frame, and kept through the
+	landing settle; liftBlend lowers its floor by it.
+
+	Why: the lift used to measure only against the flat floor under the root.
+	A Downed body pitched onto a ramp with its feet downhill, or a hang off a
+	ledge whose ground is close below, RESTS lower than that line, so it was
+	held up for the whole blend and the 0.8 s settle and then dropped in one
+	frame the moment lifting stopped (0.12-0.25 studs on a ramp steeper than
+	about 12 degrees, 0.83 off a 4.5-stud ledge). With the floor at
+	min(floor reading, the pose's own lowest point + LimbDip), a blend is never
+	lifted above where its pose itself rests, so there is nothing to drop. On a
+	flat floor a fitted pose never sinks past the line, the depth is 0, and the
+	settle bounce is kept out of the floor exactly as before.
+
+	"At rest" is the config pose placed by its fits (the floor fit; a downed
+	body's wall fold and ground pitch; the ledge's hang; the carry frame; the
+	frozen corpse) with no motion and no settle on it, so the answer does not
+	depend on where a breath happened to be. It is kept as a depth under the
+	floor reading rather than as a height, so a body dragged or carried over a
+	step mid-blend is still lifted from the floor it is over now; on a body
+	that stays put (the ramp, the hang) it is exactly that min. A release has
+	no pose of ours to measure (the Animator stands the body on the floor under
+	its root), so its depth stays 0, as before.
+]]
+local function measureRestSink(body, rig, pose, frame: CFrame, overrides, now: number): number
+	local rest = table.clone(pose)
+	SurvivorPoseSelect.clampBends(rest)
+	local rootCFrame = rig.root.CFrame
+	local frames = PoseRig.fk(rig, PoseRig.solve(rig, rest, frame, rootCFrame, overrides), rootCFrame)
+	local scale = PoseRig.scale(rig)
+	local floorY = SurvivorPoseFit.floorY(body.fit, rig.root, 3 * scale, scale, now)
+	local dip = if rig.kind == "R6" then FIT.LimbDipR6 else FIT.LimbDipR15
+	local sink = floorY - dip - PoseRig.lowest(rig, frames)
+	-- A fitted pose lands exactly on the line; keep its last-bit noise out.
+	return if sink > REST_SINK_NOISE then sink else 0
 end
 
 -- ── the target for this frame ───────────────────────────────────────────────
@@ -818,25 +929,39 @@ local function buildTarget(body, rig, now: number, dt: number, gain: number)
 	ctx.frame = rootCFrame
 
 	local frame, overrides = nil, nil
+	--[[ The same pose at rest (no motion, no settle) for the lift's floor,
+	     wanted only on the first frame of a transition into a pose that owns
+	     the root (measureRestSink). ]]
+	local trans = body.trans
+	local measure = trans ~= nil and trans.restPending and base.mask ~= "upper"
+	local restPose, restFrame, restOverrides = nil, nil, nil
 	local corpse = body.corpse
 	if key == "Corpse" and corpse then
 		-- Held where it fell: no motion, re-solved against the toppling root.
 		table.clear(pose)
-		for field, value in withPelvisY(body, "Corpse", base, corpse.pelvisY) do
+		for field, value in corpse.pose do
 			pose[field] = value
 		end
-		SurvivorPoseFit.applyFold(pose, corpse.feet, corpse.head)
 		frame = corpse.frame
+		restPose, restFrame = corpse.pose, frame
 	elseif base.anchor == "ledge" then
 		SurvivorPoseSelect.build(sub, ctx, pose)
 		local tremble = if SurvivorPoseSelect.finalSeconds(sub, now) then gain else 0
-		local progress = math.clamp(sub.progress, 0, 1)
 		frame, overrides =
-			SurvivorPoseFit.ledgePose(fit, rig, root, key, base, pose, progress, now, tremble, gain)
+			SurvivorPoseFit.ledgePose(fit, rig, root, key, base, pose, sub.pull, now, tremble, gain)
+		if measure then
+			--[[ The hang itself: no sway, kicks, scrabble or tremble, and no
+			     pull-up, which only ever raises the body, so this is the
+			     lowest the hang rests. ]]
+			restPose = table.clone(base)
+			restFrame, restOverrides =
+				SurvivorPoseFit.ledgePose(fit, rig, root, key, base, restPose, 0, now, 0, 0)
+		end
 	elseif base.anchor == "carry" then
 		frame = SurvivorPoseFit.carryFrame(sub.partner, root)
 		ctx.frame = frame
 		SurvivorPoseSelect.build(sub, ctx, pose)
+		restPose, restFrame = base, frame
 	else
 		local floorY = SurvivorPoseFit.floorY(fit, root, 3 * scale, scale, now)
 		local yaw = SurvivorPoseFit.yawOf(rootCFrame)
@@ -864,25 +989,55 @@ local function buildTarget(body, rig, now: number, dt: number, gain: number)
 		ctx.frame = flat
 		SurvivorPoseSelect.build(sub, ctx, pose)
 		frame = flat
+		restPose, restFrame = ctx.base, flat
 		if key == "Downed" then
+			--[[ The wall fold first (slide, fold, refit: spec delta D4), so the
+			     pitch probe below measures the head and feet where they now are;
+			     then the ground pitch tilts the frame about the hip as it ends up. ]]
+			local due = SurvivorPoseFit.probeDue(fit, now)
+			local fold = SurvivorPoseFit.fold(fit, rig, ctx.base, flat, rootCFrame, floorY, scale, due, dt)
+			SurvivorPoseFit.applyFold(pose, fold)
+			local wanted = fit.foldTarget
+			if
+				not body.foldLogged
+				and (wanted.pelvisZ ~= 0 or wanted.kneeR ~= 0 or wanted.hipR ~= 0 or wanted.neck ~= 0)
+			then
+				body.foldLogged = true
+				log(
+					"%s: wall fold (slid %+.2f studs back, knees %+.0f, hips %+.0f, chin %+.0f)",
+					body.name,
+					wanted.pelvisZ * scale,
+					wanted.kneeR,
+					wanted.hipR,
+					wanted.neck
+				)
+			end
 			local frames = nil
-			if SurvivorPoseFit.probeDue(fit, now) then
+			if due then
 				frames = PoseRig.fk(rig, PoseRig.solve(rig, pose, flat, rootCFrame), rootCFrame)
 			end
-			local hipLocal = pose.pelvis * scale
-			local pitch, feet, head =
-				SurvivorPoseFit.ground(fit, rig, frames, flat, flat * hipLocal, floorY, scale, now, dt, false)
-			SurvivorPoseFit.applyFold(pose, feet, head)
-			frame = SurvivorPoseFit.pitched(flat, hipLocal, pitch)
+			local pitch = SurvivorPoseFit.pitch(fit, rig, frames, flat, floorY, scale, now, dt)
+			frame = SurvivorPoseFit.pitched(flat, pose.pelvis * scale, pitch)
+			if measure then
+				restPose = table.clone(ctx.base)
+				SurvivorPoseFit.applyFold(restPose, fold)
+				restFrame = SurvivorPoseFit.pitched(flat, restPose.pelvis * scale, pitch)
+			end
 		end
 	end
+	if measure then
+		trans.restPending = false
+		body.restSink = measureRestSink(body, rig, restPose, restFrame, restOverrides, now)
+	end
 
-	-- The landing settle (A7): a small bounce of the trunk as the body lands.
-	if body.settleFrom and gain >= 1 then
+	--[[ The landing settle (A7): a small bounce of the trunk as the body lands.
+	     None under Reduce Motion, but its window still runs out, since the
+	     floor lift (blendWrite) watches the same window. ]]
+	if body.settleFrom then
 		local t = math.max(0, now - body.settleFrom)
 		if t > SETTLE_TIME then
 			body.settleFrom = nil
-		else
+		elseif gain >= 1 then
 			local omega, zeta = BLEND.SettleOmega, BLEND.SettleZeta
 			local g = math.exp(-zeta * omega * t) * math.cos(omega * t * math.sqrt(1 - zeta * zeta))
 			pose.trunk += Vector3.new(BLEND.SettleTrunk * g, 0, 0)
@@ -953,12 +1108,43 @@ local function checkLanding(body, rig, now: number)
 end
 
 --[[
+	Spec delta D5: lerping each joint on its own between two poses swings a
+	limb through the floor mid-way even when both ends rest on it (1.5 studs
+	deep on R6, measured). Every frame of a transition or release the blended
+	body is lifted, by the root joint alone and never lowered, until nothing is
+	deeper than LimbDip under the floor below the root (PoseRig.liftToFloor),
+	that floor lowered by however far the new pose itself rests below it
+	(measureRestSink), so a blend is never held above its own pose. A pose that
+	does not own the root (the upper-body ones) leaves the body standing on the
+	Animator's legs, so there is nothing to lift.
+]]
+local function liftBlend(body, rig, outs, now: number)
+	local rootName = PoseRig.partNames(rig)
+	if outs[rootName] == nil then
+		return
+	end
+	local fk = body.liftScratch
+	table.clear(fk)
+	for _, joint in rig.joints do
+		-- A joint not written this frame stands where the Animator put it.
+		fk[joint.name] = outs[joint.name] or joint.inst.Transform
+	end
+	local scale = PoseRig.scale(rig)
+	local floorY = SurvivorPoseFit.floorY(body.fit, rig.root, 3 * scale, scale, now) - body.restSink
+	local lifted = PoseRig.liftToFloor(rig, fk, rig.root.CFrame, floorY)
+	if lifted ~= fk then
+		outs[rootName] = lifted[rootName]
+	end
+end
+
+--[[
 	Blends and writes every joint the body owns this frame (A7). A joint in the
 	pose's mask goes to the pose; a joint leaving it (or every joint, on a
 	release) goes to the live base. During a transition each joint runs from
-	its snapshot, through the via keyframe if there is one, to that target.
-	The last frame of a transition writes the target exactly and lets go of
-	the joints the new pose does not own.
+	its snapshot, through the via keyframe if there is one, to that target,
+	and the blended body is kept out of the floor (liftBlend). The last frame
+	of a transition writes the target exactly and lets go of the joints the new
+	pose does not own.
 ]]
 local function blendWrite(body, rig, target, mask, now: number, dt: number)
 	checkLanding(body, rig, now)
@@ -974,7 +1160,8 @@ local function blendWrite(body, rig, target, mask, now: number, dt: number)
 		end
 	end
 	local written = body.written
-	local count = 0
+	local outs = body.outs
+	table.clear(outs)
 	for _, joint in rig.joints do
 		local name = joint.name
 		local inMask = mask[name] == true
@@ -997,9 +1184,23 @@ local function blendWrite(body, rig, target, mask, now: number, dt: number)
 				out = from:Lerp(destination, trans.easeA(w))
 			end
 		end
-		joint.inst.Transform = out
-		written[joint] = out
-		count += 1
+		outs[name] = out
+	end
+	--[[ The landing settle is the tail of the transition: on a body lying flat
+	     its +6 degree trunk bounce sinks the head (R15) or an arm (R6) about
+	     0.3 under the floor on the first frame after the blend, so the lift
+	     keeps watching until the settle has died away. ]]
+	if trans or body.settleFrom then
+		liftBlend(body, rig, outs, now)
+	end
+	local count = 0
+	for _, joint in rig.joints do
+		local out = outs[joint.name]
+		if out then
+			joint.inst.Transform = out
+			written[joint] = out
+			count += 1
+		end
 	end
 	if count > 0 and not body.loggedPosing then
 		body.loggedPosing = true
@@ -1088,6 +1289,9 @@ local function fail(body, err: string, now: number)
 end
 
 local function step(deltaTime: number)
+	--[[ One look at each rig's C0/C1 per frame (they make a fresh CFrame on
+	     every read), however many questions the frame asks of PoseRig. ]]
+	PoseRig.newFrame()
 	local now = os.clock()
 	local dt = math.clamp(deltaTime, 0, BLEND.DtMax)
 	local cutscene = cutsceneRunning()

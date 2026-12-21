@@ -34,7 +34,16 @@
 	simulating (a body pushed from inside creeps across the floor), and still
 	collides with Default, so rounds still hit it: BallisticsService lets a
 	round through only Debris, Gib and Ghost. Every way a pin ends goes through
-	backToStalk, and backToStalk puts the group back.
+	backToStalk, and backToStalk puts the group back on a Hunter that lives
+	through it. A Hunter KILLED on the chest keeps Pinner: put back to Infected,
+	its corpse would collide with the survivor it is lying inside for the whole
+	death clip (up to GoreConfig's MaxHold) and shove them, and GoreService
+	makes every corpse Debris once the clip ends anyway. VersusService's time
+	limit, the one exit that skips backToStalk, puts the group back itself.
+
+	The seat stands on the floor every client lays the survivor on: the floor
+	is found with the poser's own ray rules (see readPinFloor), and a new
+	reading is eased into rather than jumped to.
 
 	A survivor sitting in a seat (a turret gunner) gets the old ride, group and
 	all: their camera and body are the turret's.
@@ -46,6 +55,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
@@ -132,16 +142,46 @@ local PIN_CAMERA_IMPULSE = table.freeze({
      looked for again, and the collision group and the one it goes back to. ]]
 local FLOOR_PIN = SurvivorPoseConfig.Hunter
 
---[[ How far below a survivor's feet the floor under them is still looked for,
-     on top of their standing height: a step, a kerb, a slope. ]]
-local PIN_FLOOR_SEARCH = 3
+--[[ How long the seat takes to settle onto a new floor reading, in seconds.
+     A survivor shoved across a step edge, or pinned on a lift, used to have
+     the Hunter drop the whole step in one frame, with Pinner's Default
+     collision then pushing against the CFrame. Smoothstepped, and well under
+     Hunter.FloorRecheck, so each ease ends before the next reading. ]]
+local PIN_FLOOR_EASE = 0.15
 
---[[ Where that downward look starts, above the survivor's root. Zero, which is
-     the point: RaycastUtil.groundAt starts ten studs up by default, and a
-     ceiling, a shelf or a roof that close over somebody's head would then be
-     read as the floor and the Hunter put down on top of it. From the root, the
-     first thing below is whatever they are actually standing on. ]]
-local PIN_FLOOR_RISE = 0
+--[[
+	The floor ray, cast by the rules the poser casts its own floor ray by
+	(Effects/SurvivorPoseFit rebuildParams and floorY), so the seat lands on
+	the floor every client lays the survivor on:
+	  * as a survivor's body collides (CollisionGroup "Survivor", collidable
+	    parts only), so a pickup at their feet or a trigger or puzzle zone is
+	    never the floor, as it was through RaycastUtil.groundAt's shared
+	    params (CanCollide ignored), and neither is a gib or this Hunter;
+	  * through every survivor, the victim included, the horde folder and the
+	    Studio pose lineup's folder, as the poser looks through them;
+	  * through terrain water, onto the bed a survivor stands on, as the
+	    poser's ray now does too;
+	  * as long as the poser's: standing height plus Fit.FloorRayExtra times
+	    the survivor's scale. With a fixed 3 studs past the feet of its own,
+	    the two used to disagree when the floor sat between 2.5 times the
+	    survivor's scale and 3 studs under their feet (a pounce in mid-air,
+	    mostly): the poser found nothing and laid the body level with the
+	    feet, while the Hunter sat up to 1.2 studs lower.
+	Cast from the victim's root straight down: a ceiling or a shelf over their
+	head is never read as the floor. One params object and one list for every
+	Hunter, refilled at each reading (every FloorRecheck of a pin, so the list
+	is never stale for long and never allocated per frame).
+]]
+local pinFloorParams = RaycastParams.new()
+pinFloorParams.FilterType = Enum.RaycastFilterType.Exclude
+pinFloorParams.CollisionGroup = "Survivor"
+pinFloorParams.RespectCanCollide = true
+pinFloorParams.IgnoreWater = true
+local pinFloorIgnore: { Instance } = {}
+
+--[[ The folders that ray looks through, by name: the horde, and the Studio
+     pose lineup (absent everywhere but a Studio test that built one). ]]
+local PIN_FLOOR_SKIP = table.freeze({ "Infected", SurvivorPoseConfig.Lineup.Folder })
 
 type State = {
 	phase: string,
@@ -157,11 +197,15 @@ type State = {
 	airTime: number,
 	ignore: { Instance },
 	floorPin: boolean, -- this pin is a floor pin (decided once, when it lands)
-	pinFloorY: number, -- the floor under the victim, for the floor seat
+	pinFloorY: number, -- the floor the seat stands on this frame (eased)
+	pinFloorFrom: number, -- where the ease onto the latest reading started
+	pinFloorTo: number, -- the latest floor reading under the victim
+	pinFloorEaseAt: number, -- when that ease started
 	pinFloorAt: number, -- when that floor is looked for again
 	pinStand: number, -- the victim's standing height, root over floor
 	pinFrom: Vector3, -- where the victim's root was when the pin began
 	pinSince: number, -- when the pin began, for the Studio log
+	dying: boolean, -- onDeath is letting go: the corpse keeps Pinner (endFloorPin)
 }
 
 -- Weak keys: a Hunter that is despawned rather than killed never reaches
@@ -188,10 +232,14 @@ local function ensure(model: Model): State
 			ignore = { model },
 			floorPin = false,
 			pinFloorY = 0,
+			pinFloorFrom = 0,
+			pinFloorTo = 0,
+			pinFloorEaseAt = 0,
 			pinFloorAt = 0,
 			pinStand = 3,
 			pinFrom = Vector3.zero,
 			pinSince = 0,
+			dying = false,
 		}
 		states[model] = state
 	end
@@ -218,24 +266,56 @@ local function ridePose(victim: CFrame): CFrame
 	)
 end
 
---[[ The floor under a pinned survivor, for the floor seat. Survivors, the
-     victim included, and the horde are looked through; when nothing is found,
-     a standing survivor's feet are where the floor would be. ]]
-local function measurePinFloor(state: State, character: Model, victimRoot: BasePart)
-	local ignore: { Instance } = { character }
-	local horde = Workspace:FindFirstChild("Infected")
-	if horde then
-		table.insert(ignore, horde)
-	end
+--[[
+	The floor under a pinned survivor, for the floor seat: pinFloorParams' ray
+	(see there) from their root straight down, standing height plus
+	Fit.FloorRayExtra times their scale long, exactly the poser's. When nothing
+	is found, a standing survivor's feet are where the floor would be. Never
+	more than Fit.PitDepth (times their scale) under those feet, the same floor
+	over a hole that the poser's SurvivorPoseFit.floorY lays the body on, so
+	the Hunter never sits lower than the chest it is meant to be on.
+]]
+local function readPinFloor(state: State, character: Model, victimRoot: BasePart): number
+	table.clear(pinFloorIgnore)
+	table.insert(pinFloorIgnore, character)
 	for _, player in Players:GetPlayers() do
 		local body = player.Character
 		if body and body ~= character then
-			table.insert(ignore, body)
+			table.insert(pinFloorIgnore, body)
 		end
 	end
-	local hit =
-		RaycastUtil.groundAt(victimRoot.Position, state.pinStand + PIN_FLOOR_SEARCH, ignore, PIN_FLOOR_RISE)
-	state.pinFloorY = if hit then hit.Y else victimRoot.Position.Y - state.pinStand
+	for _, name in PIN_FLOOR_SKIP do
+		local folder = Workspace:FindFirstChild(name)
+		if folder then
+			table.insert(pinFloorIgnore, folder)
+		end
+	end
+	pinFloorParams.FilterDescendantsInstances = pinFloorIgnore
+
+	-- A survivor's scale, as PoseRig takes it: standing height over the standard 3.
+	local fit = SurvivorPoseConfig.Fit
+	local scale = state.pinStand / 3
+	local origin = victimRoot.Position
+	local hit = Workspace:Raycast(
+		origin,
+		Vector3.new(0, -(state.pinStand + fit.FloorRayExtra * scale), 0),
+		pinFloorParams
+	)
+	local standing = origin.Y - state.pinStand
+	local floorY = if hit then hit.Position.Y else standing
+	return math.max(floorY, standing - fit.PitDepth * scale)
+end
+
+--[[ Whether a survivor counts as seated, by every sign the game has: the
+     server's own SeatPart (authoritative here, though it never replicates),
+     Humanoid.Sit, and the turret's FL_ManningTurret. The poser and the low
+     camera gate on the last two (Humanoid.SeatPart is nil on every other
+     client), so asking all three keeps this file from floor-pinning a body
+     the clients still draw standing. ]]
+local function isSeated(victim: Player, humanoid: Humanoid): boolean
+	return humanoid.SeatPart ~= nil
+		or humanoid.Sit
+		or Attributes.get(victim, Attributes.Player.ManningTurret, false) == true
 end
 
 --[[
@@ -249,17 +329,36 @@ end
 	sit inside the survivor's chest and push on it every frame. So if Roblox
 	refuses the group (it is registered at boot, so it should not), this pin is
 	the old ride instead, and the Studio log says why.
+
+	The first floor reading is taken as it is (the 0.3 s blend out of the ride
+	is the arrival); only later readings are eased into.
 ]]
-local function beginFloorPin(model: Model, state: State, character: Model, victimRoot: BasePart)
+local function beginFloorPin(
+	model: Model,
+	state: State,
+	victim: Player,
+	character: Model,
+	victimRoot: BasePart
+)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	state.floorPin = false
-	if not FLOOR_PIN.FloorPin or not humanoid or humanoid.SeatPart ~= nil then
+	if not FLOOR_PIN.FloorPin or not humanoid then
+		return
+	end
+	if isSeated(victim, humanoid) then
+		studioLog(
+			string.format("pin on %s rides as before: they are seated, so there is no floor pin", victim.Name)
+		)
 		return
 	end
 
 	state.pinStand = SurvivorPoseConfig.standHeight(character)
 	state.pinFloorAt = os.clock() + FLOOR_PIN.FloorRecheck
-	measurePinFloor(state, character, victimRoot)
+	local floorY = readPinFloor(state, character, victimRoot)
+	state.pinFloorY = floorY
+	state.pinFloorFrom = floorY
+	state.pinFloorTo = floorY
+	state.pinFloorEaseAt = 0
 	state.pinFrom = victimRoot.Position
 	state.pinSince = os.clock()
 
@@ -290,9 +389,18 @@ end
 --[[
 	Puts the Hunter's collision group back, if a floor pin changed it. Called by
 	backToStalk, which every way out of a pin goes through: shoved off, shot
-	off, staggered, the survivor going down, the Hunter killed (onDeath runs
-	before GoreService, which then makes the corpse Debris as it does every
-	corpse), despawned, and the round's reset despawning the board.
+	off, staggered, the survivor going down, the Hunter despawned, and the
+	round's reset despawning the board.
+
+	Except when the Hunter is DYING (onDeath sets state.dying before it lets
+	go). Its corpse is still lying inside the survivor's standing body, and
+	GoreService holds it for the death clip, up to GoreConfig's MaxHold of
+	1.1 s, before it ragdolls it and makes it Debris (RigUtil.makeDebris). Put
+	back to Infected for that hold, it collided with the freed survivor and
+	shoved them (the review measured 0.43 studs of overlap with the HRP).
+	Left in Pinner it passes through survivors and every other body, is still
+	stopped by the floor, and still stops a round, as an Infected corpse does
+	during the hold; and Debris replaces it on every corpse GoreService takes.
 
 	Asked of the root's group rather than of the pin's own flag, so it only ever
 	undoes its own change and never stamps "Infected" over a group something
@@ -308,10 +416,24 @@ local function endFloorPin(model: Model, state: State)
 	if not root or root.CollisionGroup ~= FLOOR_PIN.Group then
 		return
 	end
-	local ok, err = pcall(RigUtil.setCollisionGroup, model, FLOOR_PIN.RestoreGroup)
+	local ok: boolean, err: any = true, nil
+	if not state.dying then
+		ok, err = pcall(RigUtil.setCollisionGroup, model, FLOOR_PIN.RestoreGroup)
+	end
 
 	if not wasFloorPin then
 		return
+	end
+	local where
+	if state.dying then
+		where = string.format(
+			"dead, and its corpse stays in %q until GoreService makes it Debris",
+			FLOOR_PIN.Group
+		)
+	elseif ok then
+		where = string.format("back in %q", FLOOR_PIN.RestoreGroup)
+	else
+		where = string.format("STILL in %q (%s)", FLOOR_PIN.Group, tostring(err))
 	end
 	local victim = state.victim
 	local character = if victim then victim.Character else nil
@@ -327,9 +449,7 @@ local function endFloorPin(model: Model, state: State)
 			if victim then victim.Name else "its victim",
 			os.clock() - state.pinSince,
 			moved,
-			if ok
-				then string.format("back in %q", FLOOR_PIN.RestoreGroup)
-				else string.format("STILL in %q (%s)", FLOOR_PIN.Group, tostring(err))
+			where
 		)
 	)
 end
@@ -585,7 +705,7 @@ local function land(model: Model, brain: any, state: State, root: BasePart, play
 	-- The pounce shriek counts as the first one; reusing the approach clock keeps
 	-- one Hunter to one voice, since it can never be stalking and pinning at once.
 	state.nextGrowl = now + PIN_GROWL_INTERVAL
-	beginFloorPin(model, state, character, victimRoot)
+	beginFloorPin(model, state, player, character, victimRoot)
 end
 
 local function stepStalk(model: Model, brain: any, state: State, root: BasePart, dt: number, now: number)
@@ -716,6 +836,23 @@ local function stepPin(model: Model, brain: any, state: State, root: BasePart, n
 		return
 	end
 
+	--[[ A floor pin never runs without its group. Something put the group back
+	     under it: VersusService's _disarm does at the ability's time limit, and
+	     a player who re-arms that body resumes this same pin. The Hunter's root
+	     would then sit inside the survivor's chest colliding with it, which is
+	     worse than the old ride, so the rest of this pin rides, exactly as a
+	     pin whose group was refused at the start does. ]]
+	if state.floorPin and root.CollisionGroup ~= FLOOR_PIN.Group then
+		state.floorPin = false
+		studioLog(
+			string.format(
+				"floor pin on %s rides from here: the Hunter was put back in %q mid-pin",
+				victim.Name,
+				root.CollisionGroup
+			)
+		)
+	end
+
 	-- Ride the victim. Driving the Hunter's CFrame rather than the survivor's
 	-- keeps every position the client sees for its own character honest.
 	local riding = ridePose(victimRoot.CFrame)
@@ -724,12 +861,34 @@ local function stepPin(model: Model, brain: any, state: State, root: BasePart, n
 		     their back, out of the ride over Hunter.Blend: the same 0.3 s the
 		     poser takes to lay them down, so the two arrive together. The
 		     floor is looked for again every FloorRecheck, for a pin on a slope
-		     or a step that the survivor shuffles along. ]]
+		     or a step that the survivor shuffles along, and the seat eases
+		     onto a new reading over PIN_FLOOR_EASE instead of dropping onto
+		     it in one frame. ]]
 		if now >= state.pinFloorAt then
 			state.pinFloorAt = now + FLOOR_PIN.FloorRecheck
 			state.pinStand = SurvivorPoseConfig.standHeight(character)
-			measurePinFloor(state, character, victimRoot)
+			local reading = readPinFloor(state, character, victimRoot)
+			if reading ~= state.pinFloorTo then
+				--[[ Said only when the poser would lay the body down again
+				     too (it refits on a floor change over RefitFloor). ]]
+				if math.abs(reading - state.pinFloorTo) > SurvivorPoseConfig.Fit.RefitFloor then
+					studioLog(
+						string.format(
+							"floor pin on %s: the floor moved from Y %.2f to %.2f; the seat eases onto it over %g s",
+							victim.Name,
+							state.pinFloorTo,
+							reading,
+							PIN_FLOOR_EASE
+						)
+					)
+				end
+				state.pinFloorFrom = state.pinFloorY
+				state.pinFloorTo = reading
+				state.pinFloorEaseAt = now
+			end
 		end
+		local e = math.clamp((now - state.pinFloorEaseAt) / PIN_FLOOR_EASE, 0, 1)
+		state.pinFloorY = state.pinFloorFrom + (state.pinFloorTo - state.pinFloorFrom) * e * e * (3 - 2 * e)
 		local seat = SurvivorPoseConfig.hunterSeat(victimRoot.CFrame, state.pinFloorY, state.pinStand / 3)
 		local a = math.clamp(state.phaseTime / FLOOR_PIN.Blend, 0, 1)
 		root.CFrame = riding:Lerp(seat, a * a * (3 - 2 * a))
@@ -798,11 +957,17 @@ function Hunter.onUpdate(model: Model, brain: any, dt: number)
 	end
 end
 
-function Hunter.onDeath(model: Model, brain: any, _ctx: any)
+--[[ Let go, unclaim, forget: what a death and a quiet removal both do.
+     `dying` is the one difference, and it only reaches a floor pin's group:
+     a corpse keeps Pinner until GoreService makes it Debris (see
+     endFloorPin), and a despawned body, destroyed straight after, is put back
+     to Infected like any other way out. ]]
+local function letGo(model: Model, brain: any, dying: boolean)
 	local state = states[model]
 	if not state then
 		return
 	end
+	state.dying = dying
 	-- Releasing here is belt-and-braces: SurvivorService drops a pin whose owner
 	-- stops being alive on its own heartbeat. Doing it now means the survivor is
 	-- free on the frame the Hunter dies rather than on the next one.
@@ -811,11 +976,16 @@ function Hunter.onDeath(model: Model, brain: any, _ctx: any)
 	states[model] = nil
 end
 
---[[ A quiet removal releases the victim exactly as a death does. This special's
-     onDeath is pure cleanup — let go, unclaim, forget — with nothing about it
-     that only a death should do, so the same function serves both. See
-     InfectedService:despawn for why the hook exists. ]]
-Hunter.onDespawn = Hunter.onDeath
+function Hunter.onDeath(model: Model, brain: any, _ctx: any)
+	letGo(model, brain, true)
+end
+
+--[[ A quiet removal releases the victim exactly as a death does, with no
+     corpse to leave behind. See InfectedService:despawn for why the hook
+     exists. ]]
+function Hunter.onDespawn(model: Model, brain: any)
+	letGo(model, brain, false)
+end
 
 --[[ The ride's CFrame for a victim's root CFrame, for the Studio lineup
      (Round/PoseLineup), which stands a Hunter exactly where this file would. ]]

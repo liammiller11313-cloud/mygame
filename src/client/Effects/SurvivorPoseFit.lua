@@ -23,9 +23,15 @@
 	── RAYS ────────────────────────────────────────────────────────────────────
 	Floor and wall probes ignore every character, every infected and the Studio
 	lineup's bodies, and use the Survivor collision group with CanCollide
-	respected, so debris, gibs and ghosts never count as floor. The ledge rays
-	alone keep the lineup's test walls. Probes run a few times a second, not
-	every frame: a floor does not move.
+	respected, so debris, gibs and ghosts never count as floor; they also look
+	through terrain water, onto the bed. The Hunter's floor seat on the server
+	casts by the same rules and the same length (Hunter.lua readPinFloor). The
+	ledge rays alone keep the lineup's test walls. Probes run a few times a
+	second, not every frame: a floor does not move.
+
+	The geometry the offline checker must agree with lives in PoseRig as pure
+	functions (wallFold, ledgeTargets, shoulders); this module only casts the
+	rays, smooths, and caches.
 ]]
 
 local Players = game:GetService("Players")
@@ -56,10 +62,11 @@ local PARAMS_REFRESH = 0.5
 local LEDGE_REFIT_MOVE = 0.2
 -- Below this the floor under the head and feet is too close to measure a tilt.
 local PITCH_MIN_SPAN = 0.5
---[[ How far out from the shoulder, in studs times scale, an R6 hand may slide
-     along the lip while a rigid arm is pulled up past it (see ledgePose). The
-     spec's own bound on the slide, 1.5, kept for the new direction. ]]
-local R6_SPREAD_LIMIT = 1.5
+--[[ The angles and pelvis offsets the wall fold changes (PoseRig.wallFold), kept
+     as differences from the pose at rest so motion still rides on top. ]]
+local FOLD_FIELDS = table.freeze({ "kneeR", "kneeL", "hipR", "hipL", "neck", "pelvisY", "pelvisZ" })
+local GRIP_BOTH = table.freeze({ "R", "L" })
+local GRIP_RIGHT = table.freeze({ "R" })
 
 local CARRY_PELVIS = Vector3.new(CHARGER.CarryPelvis[1], CHARGER.CarryPelvis[2], CHARGER.CarryPelvis[3])
 local VICTIM_OFFSET = Vector3.new(CHARGER.VictimOffset[1], CHARGER.VictimOffset[2], CHARGER.VictimOffset[3])
@@ -98,6 +105,13 @@ local function rebuildParams()
 	floor.FilterDescendantsInstances = exclude
 	floor.CollisionGroup = "Survivor"
 	floor.RespectCanCollide = true
+	--[[ Through terrain water onto the bed, where a survivor's feet actually
+	     stand, as the server's ground rays look (RaycastUtil's ground params,
+	     LedgeService). The Hunter's floor seat (Hunter.lua readPinFloor)
+	     casts by these same rules, as long as floorY's ray, so a pinned body
+	     and the Hunter on its chest agree in shallow water too, instead of
+	     the body lying on the surface while the Hunter sits on the bed. ]]
+	floor.IgnoreWater = true
 	floorParams = floor
 
 	local ledge = RaycastParams.new()
@@ -160,6 +174,20 @@ local function smoothBump(u: number): number
 	return (1 - math.cos(2 * math.pi * u)) / 2
 end
 
+local function newFold()
+	local fold = {}
+	for _, field in FOLD_FIELDS do
+		fold[field] = 0
+	end
+	return fold
+end
+
+local function clearFold(fold)
+	for _, field in FOLD_FIELDS do
+		fold[field] = 0
+	end
+end
+
 -- ── state ───────────────────────────────────────────────────────────────────
 
 --[[ A fresh fit record for one body. `seed` keeps each body's random scrabble
@@ -172,12 +200,11 @@ function SurvivorPoseFit.newState(seed: number)
 		fits = {},
 		yaw = nil,
 		probeAt = -math.huge,
+		fresh = true,
 		pitch = 0,
 		pitchTarget = 0,
-		fold = 0,
-		foldTarget = 0,
-		headFold = 0,
-		headFoldTarget = 0,
+		fold = newFold(),
+		foldTarget = newFold(),
 		ledge = nil,
 		rng = Random.new(seed),
 		scrabbleNext = 0,
@@ -188,22 +215,33 @@ function SurvivorPoseFit.newState(seed: number)
 end
 
 --[[ Forgets everything tied to one pose. Called on a key change, so a refit
-     happens on entry to every pose (A5: "redo it on a key change"). ]]
+     happens on entry to every pose (A5: "redo it on a key change"), and the
+     ground pitch and wall fold of the last pose do not leak into the next one
+     (a knee folded against one wall stayed bent after a revive in the open).
+     The first probe of the new pose then takes its answers straight away
+     rather than easing in from nothing: the entry blend is already easing. ]]
 function SurvivorPoseFit.resetPose(fit)
 	table.clear(fit.fits)
 	fit.ledge = nil
 	fit.yaw = nil
 	fit.probeAt = -math.huge
+	fit.fresh = true
+	fit.pitch = 0
+	fit.pitchTarget = 0
+	clearFold(fit.fold)
+	clearFold(fit.foldTarget)
 end
 
 -- ── the floor ───────────────────────────────────────────────────────────────
 
 --[[
-	The floor height under the root. A ray straight down, standHeight plus a
-	margin long; on a miss, where the floor would be under a standing body;
-	never lower than PitDepth below that, so a body over a hole does not fall
-	into it. Re-measured every RefitTime, and at once if the root has moved
-	RefitMove (times scale) since.
+	The floor height under the root. A ray straight down, standHeight plus
+	FloorRayExtra (times scale) long; on a miss, where the floor would be under
+	a standing body; never lower than PitDepth (times scale) below that, so a
+	body over a hole does not fall into it. Hunter.lua readPinFloor reads the
+	floor by this same rule for its seat: change one, change both. Re-measured
+	every RefitTime, and at once if the root has moved RefitMove (times scale)
+	since.
 ]]
 function SurvivorPoseFit.floorY(fit, root: BasePart, standHeight: number, scale: number, now: number): number
 	local position = root.Position
@@ -281,122 +319,157 @@ function SurvivorPoseFit.fitted(
 	return y
 end
 
--- ── ground pitch and wall fold ──────────────────────────────────────────────
+-- ── wall fold and ground pitch ──────────────────────────────────────────────
 
---[[
-	Casts the floor-shape probes for a lying body and sets their targets:
-
-	  * pitch: one ray down at the head and one at the mean of the two foot
-	    ends. Whichever end is over higher floor rises, about the hip centre,
-	    up to PitchMax. Either ray missing means flat.
-	  * feet fold: a ray from the hip forward along the legs; a wall closer
-	    than the legs are long bends the knees and hips up out of it.
-	  * head fold: a ray from the hip back past the head; a wall there sits
-	    the trunk up toward FoldTrunkTo and tips the chin down.
-]]
-local function probe(fit, rig, frames, frame: CFrame, hip: Vector3, floorY: number, scale: number)
-	local pitchTarget = 0
-	if SurvivorPoseConfig.Flags.GroundPitch then
-		local head = frames.Head
-		local footR = PoseRig.limbEnd(rig, frames, "R", "leg")
-		local footL = PoseRig.limbEnd(rig, frames, "L", "leg")
-		if head and footR and footL then
-			local feet = (footR + footL) / 2
-			local top = floorY + FIT.PitchRise * scale
-			local down = Vector3.new(0, -2 * FIT.PitchRise * scale, 0)
-			local headHit = castFloor(Vector3.new(head.X, top, head.Z), down)
-			local feetHit = castFloor(Vector3.new(feet.X, top, feet.Z), down)
-			local back = frame.ZVector
-			local flatBack = Vector3.new(back.X, 0, back.Z)
-			local span = if flatBack.Magnitude > 1e-3
-				then Vector3.new(head.X - feet.X, 0, head.Z - feet.Z):Dot(flatBack.Unit)
-				else 0
-			if headHit and feetHit and math.abs(span) >= PITCH_MIN_SPAN then
-				local rise = headHit.Position.Y - feetHit.Position.Y
-				local limit = math.rad(FIT.PitchMax)
-				pitchTarget = math.clamp(-math.atan2(rise, span), -limit, limit)
-			end
-		end
-	end
-	fit.pitchTarget = pitchTarget
-
-	local feetFold, headFold = 0, 0
-	if SurvivorPoseConfig.Flags.WallFold then
-		local measure = PoseRig.measure(rig)
-		local margin = FIT.FoldMargin * scale
-		local ahead = flatLook(frame)
-		local feetRay =
-			castFloor(Vector3.new(hip.X, floorY + 0.5 * scale, hip.Z), ahead * (measure.legLen + margin))
-		if feetRay then
-			local d = (feetRay.Position - Vector3.new(hip.X, floorY + 0.5 * scale, hip.Z)).Magnitude
-			feetFold = math.clamp((measure.legLen + margin - d) / measure.legLen, 0, 1)
-		end
-		local headRay =
-			castFloor(Vector3.new(hip.X, floorY + 0.8 * scale, hip.Z), -ahead * (measure.torsoLen + margin))
-		if headRay then
-			local d = (headRay.Position - Vector3.new(hip.X, floorY + 0.8 * scale, hip.Z)).Magnitude
-			headFold = math.clamp((measure.torsoLen + margin - d) / measure.torsoLen, 0, 1)
-		end
-	end
-	fit.foldTarget = feetFold
-	fit.headFoldTarget = headFold
-end
-
---[[
-	Ground pitch and wall fold for a lying pose (Downed and Corpse), at six
-	probes a second and smoothed between them at PitchRate and FoldRate.
-	`frames` is the posed body (FK) in the unpitched frame, or nil on a frame
-	when no probe is due (probeDue), so the caller only pays for the FK six
-	times a second; `hip` is its world hip centre. `instant` (the corpse
-	freeze) probes now and takes the targets as they are. Returns pitch
-	(radians), feet fold and head fold.
-]]
-function SurvivorPoseFit.ground(
-	fit,
-	rig,
-	frames,
-	frame: CFrame,
-	hip: Vector3,
-	floorY: number,
-	scale: number,
-	now: number,
-	dt: number,
-	instant: boolean
-): (number, number, number)
-	if frames and (instant or now - fit.probeAt >= PROBE_INTERVAL) then
-		fit.probeAt = now
-		probe(fit, rig, frames, frame, hip, floorY, scale)
-	end
-	if instant then
-		fit.pitch, fit.fold, fit.headFold = fit.pitchTarget, fit.foldTarget, fit.headFoldTarget
-	else
-		fit.pitch = approach(fit.pitch, fit.pitchTarget, FIT.PitchRate, dt)
-		fit.fold = approach(fit.fold, fit.foldTarget, FIT.FoldRate, dt)
-		fit.headFold = approach(fit.headFold, fit.headFoldTarget, FIT.FoldRate, dt)
-	end
-	return fit.pitch, fit.fold, fit.headFold
-end
-
---[[ Whether ground() will probe this frame, so the caller knows to hand it a
-     posed body. ]]
+--[[ Whether this frame casts the floor-shape probes, so the caller knows to
+     hand the pitch probe a posed body. ]]
 function SurvivorPoseFit.probeDue(fit, now: number): boolean
 	return now - fit.probeAt >= PROBE_INTERVAL
 end
 
---[[ The wall fold applied to a pose's angles (A5): knees and hips come up
-     out of a wall at the feet, the trunk sits up from one behind the head. ]]
-function SurvivorPoseFit.applyFold(pose, feet: number, head: number)
-	if feet > 0 then
-		pose.kneeR += FIT.FoldKnee * feet
-		pose.kneeL += FIT.FoldKnee * feet
-		pose.hipR += Vector3.new(FIT.FoldHip * feet, 0, 0)
-		pose.hipL += Vector3.new(FIT.FoldHip * feet, 0, 0)
+--[[
+	Casts the wall rays for a lying body and works out where the fold wants it
+	(spec delta D4). Both rays leave the hip centre of the pose at rest, so the
+	slide they cause never moves the next probe's origin and the answer cannot
+	walk back and forth. They reach SlideMax past the overlap they measure,
+	which is what lets PoseRig.wallFold keep the slide out of a wall on the
+	other side. The folded pose is refitted to the floor, and the result kept
+	as differences from the rest pose.
+]]
+local function probeFold(fit, rig, rest, frame: CFrame, rootCFrame: CFrame, floorY: number, scale: number)
+	local target = fit.foldTarget
+	clearFold(target)
+	if not SurvivorPoseConfig.Flags.WallFold then
+		return
 	end
-	if head > 0 then
-		local trunk = pose.trunk
-		pose.trunk = Vector3.new(trunk.X + (FIT.FoldTrunkTo - trunk.X) * head, trunk.Y, trunk.Z)
-		pose.neck += Vector3.new(FIT.FoldNeck * head, 0, 0)
+	local measure = PoseRig.measure(rig)
+	local reach = (FIT.FoldMargin + FIT.SlideMax) * scale
+	local hip = frame * (rest.pelvis * scale)
+	local ahead = flatLook(frame)
+	local feetHit =
+		castFloor(Vector3.new(hip.X, floorY + 0.5 * scale, hip.Z), ahead * (measure.legLen + reach))
+	local headHit =
+		castFloor(Vector3.new(hip.X, floorY + 0.8 * scale, hip.Z), -ahead * (measure.torsoLen + reach))
+	if not feetHit and not headHit then
+		return
 	end
+	local folded, shift =
+		PoseRig.wallFold(rig, rest, feetHit and feetHit.Distance, headHit and headHit.Distance, scale)
+	local pelvis = rest.pelvis
+	folded.pelvis = Vector3.new(pelvis.X, pelvis.Y, pelvis.Z + shift)
+	local y = PoseRig.floorFit(rig, folded, frame, rootCFrame, floorY, false)
+	target.kneeR = folded.kneeR - rest.kneeR
+	target.kneeL = folded.kneeL - rest.kneeL
+	target.hipR = folded.hipR.X - rest.hipR.X
+	target.hipL = folded.hipL.X - rest.hipL.X
+	target.neck = folded.neck.X - rest.neck.X
+	target.pelvisY = y - pelvis.Y
+	target.pelvisZ = shift
+end
+
+--[[
+	The wall fold for a lying pose (Downed, and the corpse once at its freeze):
+	re-probed six times a second when `due`, smoothed at FoldRate between
+	probes, taken at once on the first probe of a pose (resetPose). `rest` is
+	the key's pose at rest with its pelvis fitted, `frame` the unpitched floor
+	frame. Returns the fold as differences to add with applyFold.
+]]
+function SurvivorPoseFit.fold(
+	fit,
+	rig,
+	rest,
+	frame: CFrame,
+	rootCFrame: CFrame,
+	floorY: number,
+	scale: number,
+	due: boolean,
+	dt: number
+)
+	if due then
+		probeFold(fit, rig, rest, frame, rootCFrame, floorY, scale)
+	end
+	local fold, target = fit.fold, fit.foldTarget
+	for _, field in FOLD_FIELDS do
+		fold[field] = if fit.fresh
+			then target[field]
+			else approach(fold[field], target[field], FIT.FoldRate, dt)
+	end
+	return fold
+end
+
+--[[ The wall fold added to this frame's pose: the slide and the refit on the
+     pelvis, the fold on the knees, hips and neck. ]]
+function SurvivorPoseFit.applyFold(pose, fold)
+	if fold.kneeR ~= 0 or fold.kneeL ~= 0 then
+		pose.kneeR += fold.kneeR
+		pose.kneeL += fold.kneeL
+	end
+	if fold.hipR ~= 0 or fold.hipL ~= 0 then
+		pose.hipR += Vector3.new(fold.hipR, 0, 0)
+		pose.hipL += Vector3.new(fold.hipL, 0, 0)
+	end
+	if fold.neck ~= 0 then
+		pose.neck += Vector3.new(fold.neck, 0, 0)
+	end
+	if fold.pelvisY ~= 0 or fold.pelvisZ ~= 0 then
+		pose.pelvis += Vector3.new(0, fold.pelvisY, fold.pelvisZ)
+	end
+end
+
+--[[
+	The ground pitch for a lying pose: one ray down at the head and one at the
+	mean of the two foot ends of `frames` (the posed body, fold included, in
+	the unpitched frame; nil on a frame when no probe is due). Whichever end
+	is over higher floor rises, about the hip centre, up to PitchMax; either
+	ray missing means flat. Smoothed at PitchRate, taken at once on the first
+	probe of a pose. Returns radians, and ends the frame's probe.
+]]
+function SurvivorPoseFit.pitch(
+	fit,
+	rig,
+	frames,
+	frame: CFrame,
+	floorY: number,
+	scale: number,
+	now: number,
+	dt: number
+): number
+	if frames then
+		fit.probeAt = now
+		local target = 0
+		if SurvivorPoseConfig.Flags.GroundPitch then
+			local head = frames.Head
+			local footR = PoseRig.limbEnd(rig, frames, "R", "leg")
+			local footL = PoseRig.limbEnd(rig, frames, "L", "leg")
+			if head and footR and footL then
+				local feet = (footR + footL) / 2
+				local top = floorY + FIT.PitchRise * scale
+				local down = Vector3.new(0, -2 * FIT.PitchRise * scale, 0)
+				local headHit = castFloor(Vector3.new(head.X, top, head.Z), down)
+				local feetHit = castFloor(Vector3.new(feet.X, top, feet.Z), down)
+				local back = frame.ZVector
+				local flatBack = Vector3.new(back.X, 0, back.Z)
+				local span = if flatBack.Magnitude > 1e-3
+					then Vector3.new(head.X - feet.X, 0, head.Z - feet.Z):Dot(flatBack.Unit)
+					else 0
+				if headHit and feetHit and math.abs(span) >= PITCH_MIN_SPAN then
+					local rise = headHit.Position.Y - feetHit.Position.Y
+					local limit = math.rad(FIT.PitchMax)
+					target = math.clamp(-math.atan2(rise, span), -limit, limit)
+				end
+			end
+		end
+		fit.pitchTarget = target
+	end
+	if fit.fresh then
+		fit.pitch = fit.pitchTarget
+	else
+		fit.pitch = approach(fit.pitch, fit.pitchTarget, FIT.PitchRate, dt)
+	end
+	if frames then
+		fit.fresh = false
+	end
+	return fit.pitch
 end
 
 --[[ F turned about its own X axis through the hip centre (`hipLocal`, in F)
@@ -444,7 +517,9 @@ end
 	until its nearest corner is ChestGap off the face, the hand targets go on
 	the edge (GripUp above the lip, HandGap plus half a hand off the face, a
 	little outside the shoulders), and the height comes from the arm's own
-	reach: the body hangs exactly as low as the arms are long.
+	reach: the body hangs exactly as low as the arms are long. With both hands
+	gripping it hangs at the lower of the two answers, so neither arm is asked
+	to reach further than it can (the checker's rule; equal on even shoulders).
 ]]
 local function ledgeFit(fit, rig, root: BasePart, base, late: boolean)
 	local scale = PoseRig.scale(rig)
@@ -486,8 +561,10 @@ local function ledgeFit(fit, rig, root: BasePart, base, late: boolean)
 	local trunk = table.clone(base)
 	trunk.pelvis = Vector3.zero
 	local frames = PoseRig.fk(rig, PoseRig.solve(rig, trunk, frame, rootCFrame), rootCFrame)
-	local shoulderR = frame:PointToObjectSpace(PoseRig.shoulder(rig, frames, "R") or frame.Position)
-	local shoulderL = frame:PointToObjectSpace(PoseRig.shoulder(rig, frames, "L") or frame.Position)
+	local shoulders = {
+		R = frame:PointToObjectSpace(PoseRig.shoulder(rig, frames, "R") or frame.Position),
+		L = frame:PointToObjectSpace(PoseRig.shoulder(rig, frames, "L") or frame.Position),
+	}
 	local back = frame.ZVector
 	local nearest = PoseRig.lowest(rig, frames, PoseRig.coreNames(rig), back) - frame.Position:Dot(back)
 
@@ -501,27 +578,31 @@ local function ledgeFit(fit, rig, root: BasePart, base, late: boolean)
 
 	local measure = PoseRig.measure(rig)
 	local depth = LEDGE.HandGap + measure.handDepth / 2
-	local wR = Vector3.new(
-		math.abs(shoulderR.X) + LEDGE.GripOut * scale,
-		LEDGE.GripUp,
-		if free then shoulderR.Z + hz else depth
-	)
-	local wL = Vector3.new(
-		-(math.abs(shoulderL.X) + LEDGE.GripOut * scale),
-		LEDGE.GripUp,
-		if free then shoulderL.Z + hz else depth
-	)
-	-- Height from the reach, on the gripping (right) side.
+	local targets = {}
+	for _, side in GRIP_BOTH do
+		local s = shoulders[side]
+		local sign = if side == "R" then 1 else -1
+		targets[side] = Vector3.new(
+			sign * (math.abs(s.X) + LEDGE.GripOut * scale),
+			LEDGE.GripUp,
+			if free then s.Z + hz else depth
+		)
+	end
+	-- Height from the reach, on the gripping side(s).
 	local arm = measure.arms.R
 	local reach = if arm then arm.reach else 1.5 * scale
-	local dx = wR.X - shoulderR.X
-	local dz = wR.Z - (shoulderR.Z + hz)
-	local hy = wR.Y - shoulderR.Y - math.sqrt(math.max(0, reach * reach - dx * dx - dz * dz))
+	local hy = math.huge
+	for _, side in (if late then GRIP_RIGHT else GRIP_BOTH) do
+		local s, w = shoulders[side], targets[side]
+		local dx = w.X - s.X
+		local dz = w.Z - (s.Z + hz)
+		hy = math.min(hy, w.Y - s.Y - math.sqrt(math.max(0, reach * reach - dx * dx - dz * dz)))
+	end
 
 	fit.ledge = {
 		frame = frame,
 		h = Vector3.new(0, hy, hz),
-		w = { R = wR, L = wL },
+		w = targets,
 		free = free,
 		rootPosition = position,
 		late = late,
@@ -552,14 +633,17 @@ end
 --[[
 	The ledge, every frame (A5 steps 9-13). `pose` already carries this
 	frame's angles (sway, kicks, the pull-up bend, the late trunk); `base` is
-	the key's pose at rest, which the fit is measured on. Writes the pelvis
-	into `pose` and returns the edge frame and the arm IK overrides.
+	the key's pose at rest, which the fit is measured on; `progress` is the
+	pull-up as the pose shows it (eased, see SurvivorPoseSelect). Writes the
+	pelvis into `pose` and returns the edge frame and the arm IK overrides.
 
 	The hands stay locked to their edge targets while the trunk moves under
-	them: the trunk is solved first, the shoulders read off it, and each
-	gripping arm is reached to its target by two-bone IK (R15) or aimed (R6).
-	`tremble` is the final-seconds shake (0 or its amplitude scale) and
-	`gain` the scrabble's (halved under Reduce Motion).
+	them: the shoulders are read off this frame's trunk (PoseRig.shoulders,
+	the trunk chain only), PoseRig.ledgeTargets moves an R6 hand outward along
+	the lip when the rigid arm is pulled up past it, and each gripping arm is
+	reached to its target by two-bone IK (R15) or aimed (R6). `tremble` is the
+	final-seconds shake (0 or its amplitude scale) and `gain` the scrabble's
+	(halved under Reduce Motion).
 ]]
 function SurvivorPoseFit.ledgePose(
 	fit,
@@ -591,14 +675,15 @@ function SurvivorPoseFit.ledgePose(
 	local rootCFrame = root.CFrame
 	pose.pelvis = (cache.h + Vector3.new(0, LEDGE.PullLift * scale * progress, 0)) / scale
 
-	local frames = PoseRig.fk(rig, PoseRig.solve(rig, pose, frame, rootCFrame), rootCFrame)
-	local sides = if late and progress <= 0 then { "R" } else { "R", "L" }
-	local overrides = {}
+	local world = PoseRig.shoulders(rig, pose, frame, rootCFrame)
+	local sides = if late and progress <= 0 then GRIP_RIGHT else GRIP_BOTH
+	local shoulders, targets = {}, {}
 	for _, side in sides do
-		local shoulder = PoseRig.shoulder(rig, frames, side)
+		local shoulder = world[side]
 		if not shoulder then
 			continue
 		end
+		shoulders[side] = frame:PointToObjectSpace(shoulder)
 		local target = cache.w[side] + scrabble(fit, side, sides, now, gain)
 		if tremble > 0 then
 			local phase = if side == "R" then 0 else 1.7
@@ -608,36 +693,18 @@ function SurvivorPoseFit.ledgePose(
 				0
 			)
 		end
+		targets[side] = target
+	end
+
+	local overrides = {}
+	for side, target in PoseRig.ledgeTargets(rig, shoulders, targets, scale) do
 		local result
 		if rig.kind == "R6" then
-			--[[
-				A rigid arm cannot shorten, so once the pull-up brings the
-				shoulder closer to the target than the arm is long, the hand has
-				to go somewhere else along the edge.
-
-				The spec slides it inland over the top. Measured on the block R6
-				rig that sends the straight arm through the lip's corner, 0.67
-				studs deep halfway up and 0.82 at the top, because the shoulder is
-				still below the lip and a straight line from there to a point on
-				top crosses the corner. So the hand slides OUTWARD along the edge
-				instead, by the same rule (the arm's full length from shoulder to
-				hand), which keeps it on the lip and out of the wall the whole
-				way up: the arms spread as the body rises between them.
-			]]
-			local shoulderLocal = frame:PointToObjectSpace(shoulder)
-			local reach = cache.reach
-			if (target - shoulderLocal).Magnitude < reach then
-				local dy, dz = target.Y - shoulderLocal.Y, target.Z - shoulderLocal.Z
-				local spread = math.sqrt(math.max(0, reach * reach - dy * dy - dz * dz))
-				local outward = if side == "R" then 1 else -1
-				local x = shoulderLocal.X + outward * math.min(spread, R6_SPREAD_LIMIT * scale)
-				target = Vector3.new(x, target.Y, target.Z)
-			end
-			result = PoseRig.aim(rig, side, shoulder, frame * target, frame)
+			result = PoseRig.aim(rig, side, world[side], frame * target, frame)
 		else
 			local out = if side == "R" then LEDGE.PoleOut else -LEDGE.PoleOut
 			local pole = frame:VectorToWorldSpace(Vector3.new(out, 0, LEDGE.PoleBack))
-			result = PoseRig.twoBone(rig, side, shoulder, frame * target, pole, frame)
+			result = PoseRig.twoBone(rig, side, world[side], frame * target, pole, frame)
 		end
 		for name, rotation in result do
 			overrides[name] = rotation

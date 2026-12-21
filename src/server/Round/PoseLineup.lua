@@ -21,9 +21,10 @@
 	── VALUES (everything after "Poses:", any case) ─────────────────────────────
 	  (nothing)          the whole lineup, built again from scratch
 	  off                everything this file made goes: the lineup, the test
-	                     walls, the stand-in specials, a tongue end it put on a
-	                     player. Nobody's state is changed, but a pin whose
-	                     stand-in goes is let go by SurvivorService's own check
+	                     walls, the stand-in specials, a tongue end and a
+	                     partner link it put on a player. Nobody's state is
+	                     changed, but a pin whose stand-in goes is let go by
+	                     SurvivorService's own check
 	  cycle              every 4 s each column swaps between its state and
 	                     Healthy (the Corpse column: Dead and Healthy), to show
 	                     every way in and out; again to stop. Builds the lineup
@@ -35,8 +36,9 @@
 	                     ledgeHang off its top. Refused under God, which stands
 	                     a caught survivor straight back on the lip
 	  pin:<Kind>:<name>  a stand-in Hunter, Tongue (or Smoker), Charger or Jockey
-	                     where the real one would be, and SurvivorService:
-	                     setPinned with it
+	                     where the real one would be, named on their body by an
+	                     FL_PosePartner link as a mannequin's partner is, and
+	                     SurvivorService:setPinned with it
 	  up:<name>          revive (down or hanging) or let go (pinned), and that
 	                     player's test props go
 	<name> is a Player.Name or DisplayName in any case; left out, it is the
@@ -110,12 +112,24 @@ local LAYOUT = table.freeze({
 })
 
 --[[ The Heartbeat drivers' clocks, in seconds: the cycle swap, the Corpse
-     column's moment down before it dies, the Downed column's shots (each with
-     the next pitch in ShotPitches, degrees) and reloads, the revive and the
-     pull-up ramps (rise, then hold at full), and the Jockey ride's circle. ]]
+     column's moment down before it dies and how long it then stays dead
+     before it goes round again, the Downed column's shots (each with the next
+     pitch in ShotPitches, degrees) and reloads, the revive and the pull-up
+     ramps (rise, then hold at full), and the Jockey ride's circle.
+
+     ClockWrap is how far a plain Ledge or Downed column's PoseMannequin.Clock
+     is wound back each time its time in state reaches it, so that time stays
+     between 0 and ClockWrap however long the lineup stands. The poser counts
+     a hang from LedgeHangTime - Ledge.LateBefore (45 s) on as LedgeLate, and
+     a down from Downed.WeakFrom (90 s) on as weakening, so with the Clock
+     left alone every plain ledge column went one-handed 45 s after a build,
+     well inside the time it takes to look over the lineup, and the downed
+     ones slumped from 90 s. Only the LedgeLate column is meant to look late. ]]
 local DRIVE = table.freeze({
 	CycleEvery = 4,
 	CorpseAfter = 1.5,
+	CorpseFor = 10,
+	ClockWrap = 40,
 	ShotEvery = 1.5,
 	ShotPitches = table.freeze({ -20, 0, 25 }),
 	ReloadEvery = 10,
@@ -149,12 +163,16 @@ local PIN_AHEAD = table.freeze({
 })
 
 --[[ The tongue, drawn as Tongue.lua drawLine draws it: from the Smoker's mouth
-     to an attachment on the victim's root, dead straight. Thinner, so it reads
-     as a stand-in. ]]
+     to an attachment on the victim's root, dead straight, with Tongue.lua's
+     attachment names (the poser finds a real Smoker by the beam's End).
+     Thinner, so it reads as a stand-in. ]]
 local TONGUE = table.freeze({
 	From = Vector3.new(0, 1.2, -0.6),
 	Width = 0.25,
 	Color = Color3.fromRGB(150, 41, 44),
+	Start = "FL_TongueFrom",
+	End = "FL_TongueTo",
+	Beam = "FL_Tongue",
 })
 
 --[[ The pistol in a Downed hand and the block on a lying back, built as
@@ -213,6 +231,8 @@ local PARTNER_KIND = table.freeze({
                cooldown, so the jolts land on the special's own rhythm)
      ledge, gap  a ledge column, and its wall's gap (nil: no wall, a free hang)
      clock     seconds already spent in the state (LedgeLate starts late)
+     wraps     its Clock is wound back DRIVE.ClockWrap at a time (a ledge or
+               downed column with no head start: see DRIVE)
      driver    "Downed", "Revive", "Pull" or "Corpse", or nil
      bank      1 for the floor and pin bank, 2 for the ledge bank
      single    whether a single-column value builds it
@@ -220,6 +240,7 @@ local PARTNER_KIND = table.freeze({
      pistol    holds the pistol (the downed poses) ]]
 local function column(fields: { [string]: any }): { [string]: any }
 	local pose = SurvivorPoseConfig.Poses[fields.key]
+	local clock = fields.clock or 0
 	return table.freeze({
 		key = fields.key,
 		label = fields.label or fields.key,
@@ -232,7 +253,8 @@ local function column(fields: { [string]: any }): { [string]: any }
 		hitEvery = fields.hitEvery or 0,
 		ledge = fields.ledge == true,
 		gap = fields.gap,
-		clock = fields.clock or 0,
+		clock = clock,
+		wraps = clock == 0 and (fields.ledge == true or fields.state == STATE.Incapacitated),
 		driver = fields.driver,
 		bank = fields.bank or 1,
 		single = fields.single ~= false,
@@ -574,16 +596,16 @@ end
      remove, since it sits on their body rather than inside the stand-in. ]]
 local function addTongue(smokerRoot: BasePart, victimRoot: BasePart): Attachment
 	local from = Instance.new("Attachment")
-	from.Name = "FL_TongueFrom"
+	from.Name = TONGUE.Start
 	from.Position = TONGUE.From
 	from.Parent = smokerRoot
 
 	local to = Instance.new("Attachment")
-	to.Name = "FL_TongueTo"
+	to.Name = TONGUE.End
 	to.Parent = victimRoot
 
 	local beam = Instance.new("Beam")
-	beam.Name = "FL_Tongue"
+	beam.Name = TONGUE.Beam
 	beam.Attachment0 = from
 	beam.Attachment1 = to
 	beam.Color = ColorSequence.new(TONGUE.Color)
@@ -645,7 +667,10 @@ end
 	Inert, the way a stand-in has to be: scripts gone (a copied character
 	carries the player's Animate and Health scripts), sounds and a spawn
 	force field gone (a copy of a body mid-round would otherwise play its
-	sounds and wear its bubble seventeen times over), tags gone, every part
+	sounds and wear its bubble seventeen times over), this file's own props
+	gone (a copy of a player the pin switch holds carries its partner link
+	and tongue end, and the poser would read that stale link before the
+	column's own), tags gone, every part
 	walked through and invisible to raycasts and massless, and only the root
 	anchored, so the joints still move the limbs. The Humanoid shows no name or
 	health bar, never breaks its joints, and runs no state machine, so it never
@@ -674,6 +699,8 @@ local function prepareTemplate(
 			descendant:IsA("LuaSourceContainer")
 			or descendant:IsA("Sound")
 			or descendant:IsA("ForceField")
+			or (descendant:IsA("ObjectValue") and descendant.Name == LINEUP.PartnerLink)
+			or (descendant:IsA("Attachment") and descendant.Name == TONGUE.End)
 		then
 			descendant:Destroy()
 		elseif descendant:IsA("BasePart") then
@@ -947,7 +974,8 @@ end
 	victim (carried ahead of it, or dropped at its feet facing the way a slam
 	leaves the body), and everything else stands it on its floor facing the
 	player. The Corpse column starts down, not dead: the poser only holds a
-	corpse for a body it saw alive.
+	corpse for a body it saw alive (and drive puts it down again every so
+	often, for a client that missed the first time).
 ]]
 local function buildMannequin(context: any, template: any, spec: any, x: number, ahead: number): any
 	local model = template.model:Clone()
@@ -1026,6 +1054,7 @@ local function buildMannequin(context: any, template: any, spec: any, x: number,
 		root = root,
 		spec = spec,
 		written = {},
+		stateAt = os.clock(), -- when its State last changed, for the Clock wrap
 		health = DRIVE.FullHealth,
 		nextHit = os.clock() + spec.hitEvery,
 		shots = 0,
@@ -1092,6 +1121,33 @@ local function progressAt(age: number, rise: number, hold: number): number
 	return math.min((age % (rise + hold)) / rise, 1)
 end
 
+--[[ Whether the Corpse column is down rather than dead, `since` seconds into
+     its run: down for CorpseAfter, dead for CorpseFor, and round again. The
+     poser holds a corpse only for a body it saw alive, so a client that
+     joined late, or was still loading the lineup's rigs when the column
+     died, saw it dead first and left it standing for good; going round gives
+     every client a moment of it alive and then the fall. Each time round the
+     poser takes the corpse straight back to Downed along the floor
+     (SurvivorPoseController's chooseKey), never up through a crouch. Once
+     only in cycle mode, whose Healthy beats already show every client the
+     body alive before each death. ]]
+local function corpseDown(since: number, looping: boolean): boolean
+	if not looping then
+		return since < DRIVE.CorpseAfter
+	end
+	return since % (DRIVE.CorpseAfter + DRIVE.CorpseFor) < DRIVE.CorpseAfter
+end
+
+--[[ The Clock a wrapping column shows `inState` seconds after its State last
+     changed: its head start, wound back ClockWrap each time the time in state
+     passes another ClockWrap (see DRIVE). The poser reads the Clock every
+     frame, so a wind-back takes at once. A client that started watching late
+     counts from its own first look, so it lands below zero, which every one
+     of the poser's thresholds reads as early in the state. ]]
+local function wrappedClock(clock: number, inState: number): number
+	return clock - DRIVE.ClockWrap * math.floor(inState / DRIVE.ClockWrap)
+end
+
 --[[
 	The one Heartbeat while a lineup stands. Every value is worked out from
 	the clock each frame and written only when it changes, so a frame that
@@ -1108,13 +1164,19 @@ local function drive()
 	for _, entry in current.entries do
 		local spec = entry.spec
 		local state = spec.state
-		if spec.driver == "Corpse" and now - current.corpseFrom < DRIVE.CorpseAfter then
+		if spec.driver == "Corpse" and corpseDown(now - current.corpseFrom, not cycleOn) then
 			state = STATE.Incapacitated
 		end
 		if resting then
 			state = STATE.Healthy
 		end
+		if entry.written[PM.State] ~= state then
+			entry.stateAt = now
+		end
 		write(entry, PM.State, state)
+		if spec.wraps then
+			write(entry, PM.Clock, wrappedClock(spec.clock, now - entry.stateAt))
+		end
 
 		if spec.driver == "Downed" then
 			local shot = math.floor(age / DRIVE.ShotEvery)
@@ -1191,9 +1253,15 @@ local function clearPlayer(player: Player): boolean
 end
 
 --[[ Everything this file made, and any build still loading its avatars is
-     told to stop. Returns the mannequins and the players' prop sets removed. ]]
+     told to stop. Returns the mannequins and the players' prop sets removed.
+
+     The one-build-at-a-time lock goes too. An avatar load that never came
+     back used to hold it until the server restarted, turning every later
+     Poses away as "still loading"; the stale build, if it ever returns, sees
+     the generation has moved on and throws its rigs away. ]]
 local function clearAll(): (number, number)
 	generation += 1
+	building = false
 	local bodies = clearLineup()
 	local players = 0
 	for _, trove in playerTroves do
@@ -1354,14 +1422,20 @@ local function buildLineup(only: any?): (string, string)
 end
 
 --[[ One build at a time: a second press while the avatars are loading is
-     turned away rather than racing the first into the same folder. ]]
+     turned away rather than racing the first into the same folder. The lock
+     is let go only by the build that still owns it: after Poses:off (which
+     drops it, see clearAll) a newer build may hold it, and a stale one
+     coming back late must not open it under that one. ]]
 local function buildGuarded(only: any?): (string, string)
 	if building then
 		return "refused", "a lineup is still loading; wait for its line in the Output"
 	end
 	building = true
+	local myGeneration = generation
 	local ok, status, text = pcall(buildLineup, only)
-	building = false
+	if generation == myGeneration then
+		building = false
+	end
 	if not ok then
 		return "refused", "the lineup build threw: " .. tostring(status)
 	end
@@ -1575,7 +1649,8 @@ end
 
 	The stand-in stays where it was put. A pinned survivor cannot walk or
 	turn, so it stays in place, except for the Jockey, whose real self steers
-	them; this one does not.
+	them; this one does not. Being anchored, the Charger never carries
+	anyone, so a Charger pin goes straight to the pummel.
 ]]
 local function pinPlayer(kindName: string?, name: string?): (string, string)
 	local kind = PIN_KINDS[string.lower(kindName or "")]
@@ -1636,6 +1711,19 @@ local function pinPlayer(kindName: string?, name: string?): (string, string)
 	if kind == KIND.Tongue then
 		props:add(addTongue(partnerRoot, root))
 	end
+	--[[ And the stand-in named on the real body, the way every mannequin names
+	     its partner (Lineup.PartnerLink). A stand-in is never in
+	     Workspace.Infected, where the poser looks for a real player's Smoker
+	     or Charger, so without this a watching client found neither: the
+	     Smoker pin stayed on the drag at an infinite distance and the Charger
+	     pummel never turned to its Charger. The poser reads this link first
+	     on any body. One of the player's props, so up, off, clear() and the
+	     next switch on them take it away with the stand-in. ]]
+	local link = Instance.new("ObjectValue")
+	link.Name = LINEUP.PartnerLink
+	link.Value = partner
+	props:add(link)
+	link.Parent = character
 
 	if survivors:setPinned(player, partner, kind) ~= true then
 		local state = survivors:getState(player)

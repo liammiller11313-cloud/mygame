@@ -36,6 +36,25 @@
 	whole limb along the chord from the joint to the hand or sole of the bent
 	R15 limb (R6Fold in the config holds the proportions).
 
+	── RULES THE PYTHON PORT MUST MATCH ────────────────────────────────────────
+	Everything below that is geometry rather than engine plumbing is a pure
+	function here, so the offline cross-check can run it beside its Python port
+	value for value. Each one's comment states the rule to that precision:
+	  * segments: the aim yaw turns the right arm about F's vertical (aimYaw);
+	  * twoBone: the elbow's rest direction comes from the elbow hinge, never
+	    from the shoulder-to-elbow vector;
+	  * wallFold: the slide-first wall fold for a body lying on the floor;
+	  * liftToFloor: the root lifted so a blended body never sinks too deep;
+	  * ledgeTargets: the hand targets on the lip, with R6's outward slide;
+	  * shoulders: the shoulder pivots, worked down the trunk chain only.
+	"F" is the pose frame (x right, y up, z BACK) and "s" the rig's scale.
+
+	── COST ────────────────────────────────────────────────────────────────────
+	Reading a joint's C0 or C1 on a real avatar makes a fresh CFrame each time,
+	so the rest data is checked against the joints at most once per frame once
+	the caller numbers its frames (newFrame). Without that (the command-bar
+	self-test, the offline harness) every call checks, as before.
+
 	── WHAT IT REFUSES ─────────────────────────────────────────────────────────
 	resolve() turns down any rig it cannot pose honestly (a missing limb, two
 	joints on one part, a ragdolled body, joints that physics drives) and says
@@ -60,20 +79,29 @@ export type Rig = {
 	joints: { any },
 }
 export type Pose = { [string]: any }
+export type Targets = { [string]: Vector3 }
 
 type Arm = { u: Vector3, f: Vector3, c: Vector3, front: Vector3, reach: number }
 type Measure = { legLen: number, torsoLen: number, handDepth: number, arms: { [string]: Arm } }
 type Derived = {
 	revision: number,
+	checked: number,
+	scale: number,
 	c0: { [any]: CFrame },
 	c1: { [any]: CFrame },
 	c0inv: { [any]: CFrame },
 	c1inv: { [any]: CFrame },
 	q: { [any]: CFrame },
 	qinv: { [any]: CFrame },
+	plain: { [any]: boolean },
 	rest: { [string]: CFrame },
+	restRot: { [string]: CFrame },
 	parts: { [string]: BasePart },
+	sizes: { [string]: Vector3 },
+	byName: { [string]: any },
+	chains: { [string]: { any } },
 	hip: Vector3,
+	hipShift: CFrame,
 	measure: Measure?,
 }
 
@@ -85,6 +113,15 @@ local IDENTITY = CFrame.identity
      frame: on the floor's vertical under the root, two studs up. A pose that
      gives no pelvis is standing. ]]
 local STANDING_PELVIS = Vector3.new(0, 2, 0)
+
+--[[ The R15 wall fold's limits (spec delta D4): past these a folded knee
+     turns the shin through the thigh and a folded thigh lies in the chest.
+     R6's thigh limit is Fit.FoldHipMaxR6. ]]
+local FOLD_KNEE_MAX = 150
+local FOLD_HIP_MAX = 140
+--[[ How far out from its shoulder, in studs times scale, an R6 hand may slide
+     along the lip while the rigid arm is pulled up past it (ledgeTargets). ]]
+local R6_SPREAD_MAX = 1.5
 
 --[[ Which segment of the pose each body part follows, keyed by the part's own
      name (the end Roblox's own animations address). R6's single torso is the
@@ -222,6 +259,13 @@ local BEND_FIELDS = table.freeze({ "elbowR", "elbowL", "kneeR", "kneeL" })
 local derivedOf: { [any]: Derived } = setmetatable({}, { __mode = "k" }) :: any
 local maskCache: { [any]: { [string]: { [string]: boolean } } } = setmetatable({}, { __mode = "k" }) :: any
 local revisionCounter = 0
+--[[ The caller's frame number (newFrame). Zero until a caller starts counting:
+     then every lookup re-checks the joints, which is what a one-off caller
+     such as the command-bar self-test wants. ]]
+local frameStamp = 0
+--[[ One segment's inverse per solve, shared by every joint that hangs off it.
+     solve() is never re-entered, so one scratch table serves every call. ]]
+local solveInverses: { [string]: CFrame } = {}
 
 -- ── small maths ─────────────────────────────────────────────────────────────
 
@@ -272,10 +316,15 @@ end
 
 --[[
 	The rotation that lays one bone chain onto a target: `chain` (shoulder to
-	hand end, at rest) onto `target`, with the rest side-offset `side` turned to
+	hand end, at rest) onto `target`, with the rest direction `side` turned to
 	face `pole`. Two orthonormal frames, one built on each pair, and the
-	rotation between them. If a pair runs parallel the frame falls back to a
-	fixed axis rather than dividing by nothing.
+	rotation between them:
+
+		[t̂, ê_w, t̂ × ê_w] · [ĉ, ê_l, ĉ × ê_l]ᵀ
+
+	with ê_l = side square to ĉ and ê_w = pole square to t̂. If a pair runs
+	parallel the frame falls back to a fixed axis (-Z, then X, then Y) rather
+	than dividing by nothing; no real arm reaches that case.
 ]]
 local function align(chain: Vector3, side: Vector3, target: Vector3, pole: Vector3): CFrame
 	if chain.Magnitude < 1e-6 or target.Magnitude < 1e-6 then
@@ -294,6 +343,25 @@ local function align(chain: Vector3, side: Vector3, target: Vector3, pole: Vecto
 	local from = CFrame.fromMatrix(Vector3.zero, c, fromSide, c:Cross(fromSide))
 	local to = CFrame.fromMatrix(Vector3.zero, t, toSide, t:Cross(toSide))
 	return to * from:Inverse()
+end
+
+--[[ True when a rotation is exactly the identity. A joint whose Q is (every
+     R15 joint on an avatar with square-on attachments) needs no Q⁻¹ * ... * Q
+     around its turn, and leaving the two products out changes no digit. ]]
+local function isIdentity(cf: CFrame): boolean
+	local x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22 = cf:GetComponents()
+	return x == 0
+		and y == 0
+		and z == 0
+		and r00 == 1
+		and r11 == 1
+		and r22 == 1
+		and r01 == 0
+		and r02 == 0
+		and r10 == 0
+		and r12 == 0
+		and r20 == 0
+		and r21 == 0
 end
 
 -- ── joints and rest data ────────────────────────────────────────────────────
@@ -321,13 +389,23 @@ local function chestName(kind: string): string
 	return if kind == "R6" then "Torso" else "UpperTorso"
 end
 
---[[ The rest pose, rebuilt only when a joint's C0 or C1 has changed since the
-     last look (an avatar refit, a scale change). Rest[root] is the identity and
-     every part's rest frame is its parent's times C0 * C1⁻¹, walked from the
-     root out, which is the order resolve() stored the joints in. ]]
+--[[
+	The rest pose, rebuilt only when a joint's C0 or C1 has changed since the
+	last look (an avatar refit, a scale change). Rest[root] is the identity and
+	every part's rest frame is its parent's times C0 * C1⁻¹, walked from the
+	root out, which is the order resolve() stored the joints in.
+
+	With frames numbered (newFrame), the joints are looked at once per frame
+	and every later call that frame reuses the answer; the scale is re-read
+	at that same look, since a HipHeight change moves it without touching any
+	joint.
+]]
 local function refresh(rig: Rig): Derived
 	local current = derivedOf[rig]
 	if current then
+		if frameStamp ~= 0 and current.checked == frameStamp then
+			return current
+		end
 		local stale = false
 		for _, joint in rig.joints do
 			local c0, c1 = jointFrames(joint)
@@ -337,22 +415,33 @@ local function refresh(rig: Rig): Derived
 			end
 		end
 		if not stale then
+			current.checked = frameStamp
+			current.scale = SurvivorPoseConfig.standHeight(rig.model) / 3
 			return current
 		end
 	end
 
 	revisionCounter += 1
+	local rootName = rig.root.Name
 	local d: Derived = {
 		revision = revisionCounter,
+		checked = frameStamp,
+		scale = SurvivorPoseConfig.standHeight(rig.model) / 3,
 		c0 = {},
 		c1 = {},
 		c0inv = {},
 		c1inv = {},
 		q = {},
 		qinv = {},
-		rest = { [rig.root.Name] = IDENTITY },
-		parts = { [rig.root.Name] = rig.root },
+		plain = {},
+		rest = { [rootName] = IDENTITY },
+		restRot = { [rootName] = IDENTITY },
+		parts = { [rootName] = rig.root },
+		sizes = { [rootName] = rig.root.Size },
+		byName = {},
+		chains = {},
 		hip = Vector3.zero,
+		hipShift = IDENTITY,
 		measure = nil,
 	}
 	for _, joint in rig.joints do
@@ -362,11 +451,16 @@ local function refresh(rig: Rig): Derived
 		d.c0inv[joint] = c0:Inverse()
 		d.c1inv[joint] = c1:Inverse()
 		local parentRest = d.rest[joint.parent] or IDENTITY
-		d.rest[joint.name] = parentRest * c0 * d.c1inv[joint]
+		local rest = parentRest * c0 * d.c1inv[joint]
+		d.rest[joint.name] = rest
+		d.restRot[joint.name] = rest.Rotation
 		d.parts[joint.name] = joint.part1
+		d.sizes[joint.name] = joint.part1.Size
+		d.byName[joint.name] = joint
 		local q = parentRest.Rotation * c0.Rotation
 		d.q[joint] = q
 		d.qinv[joint] = q:Inverse()
+		d.plain[joint] = isIdentity(q)
 	end
 
 	--[[ The hip centre, in the pelvis part's own space: the midpoint of the two
@@ -390,6 +484,21 @@ local function refresh(rig: Rig): Derived
 		local part = d.parts[pelvisName(rig.kind)]
 		d.hip = Vector3.new(0, if part then -part.Size.Y / 2 else 0, 0)
 	end
+	d.hipShift = CFrame.new(-d.hip)
+
+	--[[ Each shoulder's chain: the joints from the root down to the part the
+	     shoulder hangs off (root and waist on R15, the root alone on R6), so
+	     the ledge can find its shoulders without solving the whole body. ]]
+	for _, side in SIDES do
+		local shoulder = d.byName[if rig.kind == "R6" then keys[side].r6Arm else keys[side].upperArm]
+		local chain = {}
+		local link = if shoulder then d.byName[shoulder.parent] else nil
+		while link do
+			table.insert(chain, 1, link)
+			link = if link.root then nil else d.byName[link.parent]
+		end
+		d.chains[side] = chain
+	end
 
 	derivedOf[rig] = d
 	return d
@@ -404,9 +513,8 @@ local function jointNamed(rig: Rig, name: string): any
 	return nil
 end
 
--- The lowest point of a part's box along `axis` (any unit direction).
-local function boxLow(part: BasePart, cf: CFrame, axis: Vector3): number
-	local size = part.Size
+-- The lowest point of a box of `size` placed at `cf`, along `axis` (any unit direction).
+local function boxLow(size: Vector3, cf: CFrame, axis: Vector3): number
 	local reach = math.abs(cf.XVector:Dot(axis)) * size.X
 		+ math.abs(cf.YVector:Dot(axis)) * size.Y
 		+ math.abs(cf.ZVector:Dot(axis)) * size.Z
@@ -430,37 +538,37 @@ local function measure(rig: Rig): Measure
 		local keys = SIDE_KEYS[side]
 		if kind == "R6" then
 			local shoulder = jointNamed(rig, keys.r6Arm)
-			local part = d.parts[keys.r6Arm]
-			if shoulder and part then
+			local size = d.sizes[keys.r6Arm]
+			if shoulder and size then
 				local pivot = (d.rest[shoulder.parent] or IDENTITY) * d.c0[shoulder].Position
-				local tip = d.rest[keys.r6Arm] * Vector3.new(0, -part.Size.Y / 2, 0)
+				local tip = d.rest[keys.r6Arm] * Vector3.new(0, -size.Y / 2, 0)
 				local c = tip - pivot
 				arms[side] = {
 					u = c,
 					f = Vector3.zero,
 					c = c,
-					front = d.rest[keys.r6Arm].Rotation * Vector3.new(0, 0, -1),
+					front = d.restRot[keys.r6Arm] * Vector3.new(0, 0, -1),
 					reach = c.Magnitude,
 				}
 			end
 		else
 			local shoulder = jointNamed(rig, keys.upperArm)
 			local elbow = jointNamed(rig, keys.lowerArm)
-			local lower = d.parts[keys.lowerArm]
+			local lower = d.sizes[keys.lowerArm]
 			if shoulder and elbow and lower then
 				local pivot = (d.rest[shoulder.parent] or IDENTITY) * d.c0[shoulder].Position
 				local elbowPivot = (d.rest[elbow.parent] or IDENTITY) * d.c0[elbow].Position
-				local handPart = d.parts[keys.handPart]
-				local tip = if handPart
-					then d.rest[keys.handPart] * Vector3.new(0, -handPart.Size.Y / 2, 0)
-					else d.rest[keys.lowerArm] * Vector3.new(0, -lower.Size.Y / 2, 0)
+				local hand = d.sizes[keys.handPart]
+				local tip = if hand
+					then d.rest[keys.handPart] * Vector3.new(0, -hand.Y / 2, 0)
+					else d.rest[keys.lowerArm] * Vector3.new(0, -lower.Y / 2, 0)
 				local u = elbowPivot - pivot
 				local f = tip - elbowPivot
 				arms[side] = {
 					u = u,
 					f = f,
 					c = u + f,
-					front = d.rest[keys.upperArm].Rotation * Vector3.new(0, 0, -1),
+					front = d.restRot[keys.upperArm] * Vector3.new(0, 0, -1),
 					reach = (u + turnX(f, LEDGE.ElbowBend)).Magnitude,
 				}
 			end
@@ -474,28 +582,28 @@ local function measure(rig: Rig): Measure
 		local keys = SIDE_KEYS[side]
 		local name = if kind == "R6"
 			then keys.r6Leg
-			elseif d.parts[keys.footPart] then keys.footPart
+			elseif d.sizes[keys.footPart] then keys.footPart
 			else keys.lowerLeg
-		local part = d.parts[name]
-		if part then
-			sole = math.min(sole, boxLow(part, d.rest[name], Vector3.yAxis))
+		local size = d.sizes[name]
+		if size then
+			sole = math.min(sole, boxLow(size, d.rest[name], Vector3.yAxis))
 		end
 	end
 	if sole == math.huge then
 		sole = hipRest.Y - 2
 	end
-	local head = d.parts.Head
+	local head = d.sizes.Head
 	local crown = if head then -boxLow(head, d.rest.Head, -Vector3.yAxis) else hipRest.Y + 3
 	local handName = if kind == "R6"
 		then "Right Arm"
-		elseif d.parts.RightHand then "RightHand"
+		elseif d.sizes.RightHand then "RightHand"
 		else "RightLowerArm"
-	local handPart = d.parts[handName]
+	local handSize = d.sizes[handName]
 
 	local result: Measure = {
 		legLen = math.max(hipRest.Y - sole, 0.5),
 		torsoLen = math.max(crown - hipRest.Y, 0.5),
-		handDepth = if handPart then handPart.Size.Z else 1,
+		handDepth = if handSize then handSize.Z else 1,
 		arms = arms,
 	}
 	d.measure = result
@@ -504,9 +612,21 @@ end
 
 -- ── segments ────────────────────────────────────────────────────────────────
 
---[[ Each segment's rotation in the pose frame, from the pose's angles (and any
-     IK override, which replaces the arm segments outright). See B1 in the
-     spec: angles are degrees in the PARENT segment's axes. ]]
+--[[
+	Each segment's rotation in the pose frame, from the pose's angles (spec B1:
+	degrees, in the PARENT segment's axes). An IK override replaces an arm
+	outright: with the upper arm overridden, a forearm or hand the override
+	leaves out follows the segment above it straight.
+
+	The downed aim's yaw (spec delta D6) is the pose's `aimYaw` field, in
+	degrees, already weighted and clamped: it turns the right upper arm about
+	F's vertical BEFORE the shoulder angles act, so the forearm and pistol
+	swing round with it instead of the arm rolling about its own length:
+
+		S.armR = Ry(aimYaw) * (S.chest * A(shoulderR))       (aimYaw absent: 0)
+
+	On R6 the elbow's chord fold is applied after that, on the turned arm.
+]]
 local function segments(kind: string, pose: Pose, overrides: { [string]: CFrame }?): { [string]: CFrame }
 	local pelvis = angles(vec(pose, "trunk"))
 	local chest = pelvis * angles(vec(pose, "waist"))
@@ -516,20 +636,30 @@ local function segments(kind: string, pose: Pose, overrides: { [string]: CFrame 
 		head = chest * angles(vec(pose, "neck")),
 	}
 	local r6 = kind == "R6"
+	local aimYaw = num(pose, "aimYaw")
 	for _, side in SIDES do
 		local keys = SIDE_KEYS[side]
-		local override = if overrides then overrides[keys.arm] else nil
-		local arm = chest * angles(vec(pose, keys.shoulder))
+		local held = if overrides then overrides[keys.arm] else nil
+		local arm = held
+		if not arm then
+			arm = chest * angles(vec(pose, keys.shoulder))
+			if side == "R" and aimYaw ~= 0 then
+				arm = CFrame.Angles(0, rad(aimYaw), 0) * arm
+			end
+		end
 		local leg = pelvis * angles(vec(pose, keys.hip))
 		if r6 then
-			out[keys.arm] = override or arm * bend(chord(num(pose, keys.elbow), FOLD.ArmUpper, FOLD.ArmLower))
+			out[keys.arm] = held or arm * bend(chord(num(pose, keys.elbow), FOLD.ArmUpper, FOLD.ArmLower))
 			out[keys.leg] = leg * bend(-chord(num(pose, keys.knee), FOLD.LegUpper, FOLD.LegLower))
 		else
-			arm = override or arm
-			local fore = (if overrides then overrides[keys.fore] else nil)
-				or arm * bend(num(pose, keys.elbow))
-			local hand = (if overrides then overrides[keys.hand] else nil)
-				or fore * angles(vec(pose, keys.wrist))
+			local fore, hand
+			if held then
+				fore = (overrides :: { [string]: CFrame })[keys.fore] or held
+				hand = (overrides :: { [string]: CFrame })[keys.hand] or fore
+			else
+				fore = arm * bend(num(pose, keys.elbow))
+				hand = fore * angles(vec(pose, keys.wrist))
+			end
 			local shin = leg * bend(-num(pose, keys.knee))
 			out[keys.arm] = arm
 			out[keys.fore] = fore
@@ -542,7 +672,58 @@ local function segments(kind: string, pose: Pose, overrides: { [string]: CFrame 
 	return out
 end
 
+--[[ The root joint's Transform (spec A4): put the pelvis part's hip centre on
+     the pose's pelvis point in F, turned as its segment says on top of its own
+     rest turn, then read the Transform back out of
+     Part1 = Part0 * C0 * T * C1⁻¹. ]]
+local function rootTransform(
+	d: Derived,
+	joint: any,
+	seg1: CFrame,
+	pose: Pose,
+	frame: CFrame,
+	rootInverse: CFrame,
+	scale: number
+): CFrame
+	local hip = frame * (vec(pose, "pelvis", STANDING_PELVIS) * scale)
+	local world = frame.Rotation * seg1 * d.restRot[joint.name]
+	local desired = CFrame.new(hip) * world * d.hipShift
+	return d.c0inv[joint] * (rootInverse * desired) * d.c1[joint]
+end
+
+--[[ Any other joint (spec A4): the turn from its parent segment to its own,
+     T = Q⁻¹ * (S[P0]⁻¹ * S[P1]) * Q, rotation only, so the limb turns about
+     its own pivot. `inverse0` is S[P0]⁻¹, worked out once per solve. ]]
+local function childTransform(d: Derived, joint: any, inverse0: CFrame, seg1: CFrame): CFrame
+	local relative = inverse0 * seg1
+	if d.plain[joint] then
+		return relative
+	end
+	return d.qinv[joint] * relative * d.q[joint]
+end
+
+-- S[name]⁻¹ for this solve, worked out the first time a joint asks for it.
+local function inverseOf(S: { [string]: CFrame }, name: string?): CFrame
+	local key = name or ""
+	local cached = solveInverses[key]
+	if cached then
+		return cached
+	end
+	local segment = (if name then S[name] else nil) or IDENTITY
+	local inverse = segment:Inverse()
+	solveInverses[key] = inverse
+	return inverse
+end
+
 -- ── public API ──────────────────────────────────────────────────────────────
+
+--[[ Starts a new frame for the per-frame caller (SurvivorPoseController calls
+     it once at the top of each PreSimulation step): from now on each rig's
+     joints are compared with the cached rest data once per frame, not once
+     per question. ]]
+function PoseRig.newFrame()
+	frameStamp += 1
+end
 
 --[[
 	Finds the body joints of a character, or says why it will not pose it.
@@ -551,11 +732,13 @@ end
 	the engine's own docs advise; its parts are its attachments' parents. Each
 	joint is keyed by the part it drives, because that is what the engine
 	matches animations by and joint NAMES under the newer avatar joints are not
-	something to rely on. Anything inside an accessory is skipped.
+	something to rely on. Anything inside an accessory is skipped, and so is a
+	joint whose part is no longer in the body (a limb torn off and left
+	dangling from its joint): that limb simply counts as missing.
 
 	A reason that begins "missing" or "no " is a body still arriving over the
-	network: the controller retries those for a while. Every other reason is a
-	rig this will not touch.
+	network, or a part of it in flux: the controller retries those for a while.
+	Every other reason is a rig this will not touch.
 ]]
 function PoseRig.resolve(model: Model): (Rig?, string?)
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
@@ -594,12 +777,15 @@ function PoseRig.resolve(model: Model): (Rig?, string?)
 		if not part1 or not part1:IsA("BasePart") or segOf[part1.Name] == nil then
 			continue
 		end
+		if not part1:IsDescendantOf(model) then
+			continue
+		end
 		local name = part1.Name
 		if found[name] then
 			return nil, "two joints drive " .. name
 		end
-		if not part0 or not part0:IsA("BasePart") then
-			return nil, name .. " joint has no Part0"
+		if not part0 or not part0:IsA("BasePart") or not part0:IsDescendantOf(model) then
+			return nil, "missing the Part0 of the " .. name .. " joint"
 		end
 		if jointType and jointType ~= class then
 			mixed = true
@@ -638,7 +824,7 @@ function PoseRig.resolve(model: Model): (Rig?, string?)
 
 	local pelvis = found[pelvisName(kind)]
 	if pelvis.part0 ~= root then
-		return nil, "root joint is not on " .. root.Name
+		return nil, "missing the root joint from " .. root.Name .. " to " .. pelvis.name
 	end
 	pelvis.root = true
 
@@ -651,7 +837,8 @@ function PoseRig.resolve(model: Model): (Rig?, string?)
 		for name, joint in found do
 			if not joint.queued and reached[joint.part0] then
 				if joint.part0 == root and not joint.root then
-					return nil, name .. " is jointed to the root"
+					return nil,
+						"missing the joint between " .. name .. " and the body (it hangs off the root)"
 				end
 				joint.queued = true
 				reached[joint.part1] = true
@@ -662,7 +849,7 @@ function PoseRig.resolve(model: Model): (Rig?, string?)
 	end
 	for name, joint in found do
 		if not joint.queued then
-			return nil, name .. " is not jointed to the body"
+			return nil, "missing a joint chain from " .. name .. " to the root"
 		end
 		joint.queued = nil
 	end
@@ -678,8 +865,10 @@ function PoseRig.resolve(model: Model): (Rig?, string?)
 	return rig, nil
 end
 
---[[ Whether every joint is still there and switched on, and its part still in
-     the body. Asked every frame before anything is written. ]]
+--[[ Whether every joint is still there, switched on and (for the newer
+     avatar joints) still kinematic, with its part still in the body. Asked
+     every frame before anything is written: a constraint that physics has
+     taken over would turn every write into a force pulling against it. ]]
 function PoseRig.valid(rig: Rig): (boolean, string?)
 	if rig.root.Parent == nil then
 		return false, "root removed"
@@ -692,8 +881,13 @@ function PoseRig.valid(rig: Rig): (boolean, string?)
 		if inst.Enabled == false then
 			return false, joint.name .. " joint disabled"
 		end
-		if joint.att0 and (joint.att0.Parent == nil or joint.att1.Parent == nil) then
-			return false, joint.name .. " attachment removed"
+		if joint.att0 then
+			if joint.att0.Parent == nil or joint.att1.Parent == nil then
+				return false, joint.name .. " attachment removed"
+			end
+			if inst.IsKinematic == false then
+				return false, joint.name .. " AnimationConstraint is not kinematic"
+			end
 		end
 	end
 	return true, nil
@@ -742,9 +936,10 @@ function PoseRig.compile(raw: { [string]: any }, kind: string): Pose
 end
 
 --[[ standHeight / 3: how much bigger than the standard body this one is. Pose
-     translations are multiplied by it and angles are not. ]]
+     translations are multiplied by it and angles are not. Re-read once per
+     frame with the rest data. ]]
 function PoseRig.scale(rig: Rig): number
-	return SurvivorPoseConfig.standHeight(rig.model) / 3
+	return refresh(rig).scale
 end
 
 --[[
@@ -763,24 +958,16 @@ function PoseRig.solve(
 	local d = refresh(rig)
 	local S = segments(rig.kind, pose, overrides)
 	local segOf = segmentsOf(rig.kind)
-	local scale = PoseRig.scale(rig)
-	local frameRotation = frame.Rotation
+	local scale = d.scale
 	local rootInverse = rootCFrame:Inverse()
+	table.clear(solveInverses)
 	local out: { [string]: CFrame } = {}
 	for _, joint in rig.joints do
 		local seg1 = S[segOf[joint.name]] or IDENTITY
 		if joint.root then
-			--[[ Where the pelvis part has to be: its hip centre on the pose's
-			     pelvis point, turned as the pelvis segment says on top of its
-			     own rest turn. Then read the Transform back out of
-			     Part1 = Part0 * C0 * T * C1⁻¹. ]]
-			local hip = frame * (vec(pose, "pelvis", STANDING_PELVIS) * scale)
-			local world = frameRotation * seg1 * d.rest[joint.name].Rotation
-			local desired = CFrame.new(hip) * world * CFrame.new(-d.hip)
-			out[joint.name] = d.c0inv[joint] * (rootInverse * desired) * d.c1[joint]
+			out[joint.name] = rootTransform(d, joint, seg1, pose, frame, rootInverse, scale)
 		else
-			local seg0 = S[segOf[joint.parent]] or IDENTITY
-			out[joint.name] = d.qinv[joint] * (seg0:Inverse() * seg1) * d.q[joint]
+			out[joint.name] = childTransform(d, joint, inverseOf(S, segOf[joint.parent]), seg1)
 		end
 	end
 	return out
@@ -811,16 +998,16 @@ function PoseRig.lowest(rig: Rig, frames: { [string]: CFrame }, names: { string 
 	local low = math.huge
 	if names then
 		for _, name in names do
-			local part, cf = d.parts[name], frames[name]
-			if part and cf then
-				low = math.min(low, boxLow(part, cf, direction))
+			local size, cf = d.sizes[name], frames[name]
+			if size and cf then
+				low = math.min(low, boxLow(size, cf, direction))
 			end
 		end
 	else
 		for _, joint in rig.joints do
 			local cf = frames[joint.name]
 			if cf then
-				low = math.min(low, boxLow(joint.part1, cf, direction))
+				low = math.min(low, boxLow(d.sizes[joint.name], cf, direction))
 			end
 		end
 	end
@@ -885,16 +1072,287 @@ function PoseRig.floorFit(
 end
 
 --[[
+	PoseRig.liftToFloor(rig, transforms, rootCFrame, floorY) -> transforms
+	(spec delta D5)
+
+	Per-joint blending between two poses can swing a limb through the floor
+	mid-way even when both ends sit on it. This lifts the whole body, never
+	lowers it:
+
+	  frames = fk(transforms, rootCFrame)             (a missing Transform is the identity)
+	  low    = the lowest box corner over every body part (each joint's Part1;
+	           never the root part)
+	  dip    = Fit.LimbDipR6 on R6, Fit.LimbDipR15 on R15
+	  if low < floorY - dip:
+	      lift = floorY - dip - low
+	      M    = rootCFrame * C0 of the root joint
+	      T'   = CFrame.new(M:VectorToObjectSpace(Vector3.new(0, lift, 0))) * T
+	  for the root joint's Transform T, which moves every part up by exactly
+	  `lift` and changes nothing else. A new table in that case (only the root
+	  joint's entry differs); the very same table when nothing sinks that far.
+]]
+function PoseRig.liftToFloor(
+	rig: Rig,
+	transforms: { [string]: CFrame },
+	rootCFrame: CFrame,
+	floorY: number
+): { [string]: CFrame }
+	local d = refresh(rig)
+	local low = PoseRig.lowest(rig, PoseRig.fk(rig, transforms, rootCFrame))
+	local dip = if rig.kind == "R6" then FIT.LimbDipR6 else FIT.LimbDipR15
+	local floor = floorY - dip
+	if low >= floor then
+		return transforms
+	end
+	local rootJoint = d.byName[pelvisName(rig.kind)]
+	if not rootJoint or not rootJoint.root then
+		return transforms
+	end
+	local base = rootCFrame * d.c0[rootJoint]
+	local out = table.clone(transforms)
+	out[rootJoint.name] = CFrame.new(base:VectorToObjectSpace(Vector3.new(0, floor - low, 0)))
+		* (transforms[rootJoint.name] or IDENTITY)
+	return out
+end
+
+--[[
+	PoseRig.wallFold(rig, pose, frontDist, backDist, scale) -> (folded, shift)
+	(spec delta D4)
+
+	The wall fold for a body lying on the floor (Downed, DownedRevive, Corpse).
+	frontDist is where the feet ray hit a wall, backDist the head ray; nil means
+	that ray hit nothing. Both rays leave the hip centre of the body as fitted
+	at rest, before any slide, level with the floor: the feet ray along F's -Z
+	at floorY + 0.5 s, the head ray along F's +Z at floorY + 0.8 s. The runtime
+	casts them legLen + FoldMargin*s + SlideMax*s and torsoLen + FoldMargin*s +
+	SlideMax*s long, so it also sees a wall the slide could run into; a port
+	that knows its walls in closed form passes their distances directly.
+
+	With legLen and torsoLen from measure() (standing: hip centre to sole, hip
+	centre to crown) and m = Fit.FoldMargin * s:
+
+	  frontRaw = legLen + m - frontDist        backRaw = torsoLen + m - backDist
+	  (a ray that hit nothing: no overlap on that side and no limit to the room)
+	  front = max(0, frontRaw)                 back = max(0, backRaw)
+
+	  1. SLIDE away from the deeper overlap, positive toward +Z (away from a
+	     wall in front):
+	       slide = clamp(front - back, -SlideMax*s, SlideMax*s)
+	     but never into the other wall, keeping m clear of it:
+	       slide > 0: slide = min(slide, max(0, -backRaw))
+	       slide < 0: slide = max(slide, -max(0, -frontRaw))
+	  2. What the slide could not clear (0 on a side with no wall):
+	       remainingFront = max(0, frontRaw - slide)
+	       remainingBack  = max(0, backRaw + slide)
+	       f  = clamp(remainingFront / legLen, 0, 1)
+	       f2 = clamp(remainingBack / torsoLen, 0, 1)
+	  3. FOLD the legs by f, never lowering a value the pose already has:
+	       R15, each side: knee  = max(knee,  min(knee  + Fit.FoldKnee*f, 150))
+	                       hip.x = max(hip.x, min(hip.x + Fit.FoldHip*f,  140))
+	       R6,  each side: hip.x = max(hip.x, min(hip.x + Fit.FoldHip*f,  Fit.FoldHipMaxR6))
+	                       (no knee term: an R6 knee bend turns the one-part
+	                       leg back to its chord and undoes the hip fold)
+	  4. The head wall never sits the trunk up: neck.x += Fit.FoldNeck * f2.
+
+	Returns a copy of the pose with those angles (pelvis untouched) and
+	shift = slide / s, in pose units, to add to pelvis.z. The caller then refits
+	the pelvis height on the folded pose with its shifted pelvis (floorFit,
+	raiseOnly false, in the unpitched floor frame), so the torso is back on the
+	floor and no limb dips past LimbDip. Fit.FoldTrunkTo is no longer used.
+]]
+function PoseRig.wallFold(
+	rig: Rig,
+	pose: Pose,
+	frontDist: number?,
+	backDist: number?,
+	scale: number
+): (Pose, number)
+	local m = measure(rig)
+	local margin = FIT.FoldMargin * scale
+	local limit = FIT.SlideMax * scale
+	local front, back = 0, 0
+	local roomFront, roomBack = math.huge, math.huge
+	local frontRaw: number?, backRaw: number? = nil, nil
+	if frontDist then
+		frontRaw = m.legLen + margin - frontDist
+		front = math.max(0, frontRaw)
+		roomFront = math.max(0, -frontRaw)
+	end
+	if backDist then
+		backRaw = m.torsoLen + margin - backDist
+		back = math.max(0, backRaw)
+		roomBack = math.max(0, -backRaw)
+	end
+
+	local slide = math.clamp(front - back, -limit, limit)
+	if slide > 0 then
+		slide = math.min(slide, roomBack)
+	elseif slide < 0 then
+		slide = math.max(slide, -roomFront)
+	end
+	local remainingFront = if frontRaw then math.max(0, frontRaw - slide) else 0
+	local remainingBack = if backRaw then math.max(0, backRaw + slide) else 0
+	local f = math.clamp(remainingFront / m.legLen, 0, 1)
+	local f2 = math.clamp(remainingBack / m.torsoLen, 0, 1)
+
+	local out = table.clone(pose)
+	if f > 0 then
+		local r6 = rig.kind == "R6"
+		local hipMax = if r6 then FIT.FoldHipMaxR6 else FOLD_HIP_MAX
+		for _, side in SIDES do
+			local keys = SIDE_KEYS[side]
+			local hip = vec(pose, keys.hip)
+			local x = math.max(hip.X, math.min(hip.X + FIT.FoldHip * f, hipMax))
+			out[keys.hip] = Vector3.new(x, hip.Y, hip.Z)
+			if not r6 then
+				local knee = num(pose, keys.knee)
+				out[keys.knee] = math.max(knee, math.min(knee + FIT.FoldKnee * f, FOLD_KNEE_MAX))
+			end
+		end
+	end
+	if f2 > 0 then
+		out.neck = vec(pose, "neck") + Vector3.new(FIT.FoldNeck * f2, 0, 0)
+	end
+	return out, slide / scale
+end
+
+--[[
+	PoseRig.shoulders(rig, pose, frame, rootCFrame) -> { R = Vector3?, L = Vector3? }
+
+	The world positions of the two shoulder pivots for `pose` drawn in `frame`,
+	exactly where solve + fk would put them, but worked down only the joints
+	from the root to the part each shoulder hangs off (root and waist on R15,
+	the root alone on R6). The ledge asks for them every frame to lock the
+	hands while the trunk sways; a whole-body solve for two points is waste.
+]]
+function PoseRig.shoulders(rig: Rig, pose: Pose, frame: CFrame, rootCFrame: CFrame): Targets
+	local d = refresh(rig)
+	local segOf = segmentsOf(rig.kind)
+	local pelvis = angles(vec(pose, "trunk"))
+	local S: { [string]: CFrame } = { pelvis = pelvis, chest = pelvis * angles(vec(pose, "waist")) }
+	for _, side in SIDES do
+		for _, joint in d.chains[side] do
+			if S[segOf[joint.name]] == nil then
+				-- A rig whose shoulders hang off something past the chest: solve it all.
+				S = segments(rig.kind, pose, nil)
+				break
+			end
+		end
+	end
+	local rootInverse = rootCFrame:Inverse()
+	table.clear(solveInverses)
+	local frames: { [string]: CFrame } = { [rig.root.Name] = rootCFrame }
+	local out: Targets = {}
+	for _, side in SIDES do
+		local keys = SIDE_KEYS[side]
+		local shoulder = d.byName[if rig.kind == "R6" then keys.r6Arm else keys.upperArm]
+		local chain = d.chains[side]
+		if not shoulder or #chain == 0 then
+			continue
+		end
+		for _, joint in chain do
+			if frames[joint.name] == nil then
+				local seg1 = S[segOf[joint.name]] or IDENTITY
+				local T = if joint.root
+					then rootTransform(d, joint, seg1, pose, frame, rootInverse, d.scale)
+					else childTransform(d, joint, inverseOf(S, segOf[joint.parent]), seg1)
+				frames[joint.name] = frames[joint.parent] * d.c0[joint] * T * d.c1inv[joint]
+			end
+		end
+		local parent = frames[shoulder.parent]
+		if parent then
+			out[side] = parent * d.c0[shoulder].Position
+		end
+	end
+	return out
+end
+
+--[[
+	PoseRig.ledgeTargets(rig, shoulders, targets, scale) -> targets
+	(spec A5 step 11 and delta D3)
+
+	The hand-end targets for this frame, in the edge frame F (origin on the
+	lip's edge, -Z inland, +Z the drop). `shoulders` holds this frame's
+	shoulder pivots and `targets` the grip points after the scrabble and the
+	final tremble, both { R = Vector3?, L = Vector3? } in F; a side missing from
+	`targets` lets go. Returns a new table:
+
+	  R15: every target as given (the bending arm reaches it).
+	  R6, each side with a target and a shoulder: the arm cannot bend, so when
+	  the pull-up has brought the shoulder nearer the target than the arm is
+	  long, the hand slides OUTWARD along the lip until the arm fits:
+	      c = |the arm's rest chord| (shoulder pivot to the arm's end)
+	      if |W - S| < c:
+	          W.x = S.x + sign * min(sqrt(max(0, c² - (W.y - S.y)² - (W.z - S.z)²)), 1.5 * s)
+	      sign +1 on the right, -1 on the left; W.y and W.z (on the lip, at its
+	      edge) are kept. Sliding inland instead would run the straight arm
+	      through the lip's corner, because the shoulder is still below it.
+]]
+function PoseRig.ledgeTargets(rig: Rig, shoulders: Targets, targets: Targets, scale: number): Targets
+	local arms = if rig.kind == "R6" then measure(rig).arms else nil
+	local out: Targets = {}
+	for side, target in targets do
+		local shoulder = shoulders[side]
+		local arm = if arms then arms[side] else nil
+		local result = target
+		if arm and shoulder and (target - shoulder).Magnitude < arm.reach then
+			local reach = arm.reach
+			local dy, dz = target.Y - shoulder.Y, target.Z - shoulder.Z
+			local spread =
+				math.min(math.sqrt(math.max(0, reach * reach - dy * dy - dz * dz)), R6_SPREAD_MAX * scale)
+			local sign = if side == "L" then -1 else 1
+			result = Vector3.new(shoulder.X + sign * spread, target.Y, target.Z)
+		end
+		out[side] = result
+	end
+	return out
+end
+
+-- The elbow bend at which the two bones' chord is `length` long (twoBone).
+local function elbowFor(u: Vector3, f: Vector3, length: number): number
+	local limit = LEDGE.ElbowMax
+	local straight = (u + f).Magnitude
+	local folded = (u + turnX(f, limit)).Magnitude
+	-- On any real arm bending shortens the chord; the other case is kept so a port agrees on odd rigs too.
+	local falling = straight >= folded
+	if if falling then length >= straight else length <= straight then
+		return 0
+	elseif if falling then length <= folded else length >= folded then
+		return limit
+	end
+	local lo, hi = 0, limit
+	for _ = 1, 20 do
+		local mid = (lo + hi) / 2
+		if ((u + turnX(f, mid)).Magnitude > length) == falling then
+			lo = mid
+		else
+			hi = mid
+		end
+	end
+	return (lo + hi) / 2
+end
+
+--[[
 	Two-bone IK for one R15 arm (side "R" or "L"). `shoulder` is the shoulder
 	joint and `target` the point the hand's end must reach, both in the world;
 	`pole` is a world direction the elbow should point toward. Returns the arm,
 	forearm and hand segment rotations in the frame `frame`, ready to pass to
 	solve() as overrides. On R6 this is aim(), since the arm cannot bend.
 
-	The elbow angle comes from a 20-step bisection on the rig's own bone
-	lengths, clamped to Ledge.ElbowMax; the arm is then turned so the chord
-	lands on the target with the elbow toward the pole. The wrist stays
-	straight.
+	In F's rotation frame, with u (shoulder pivot to elbow pivot) and f (elbow
+	pivot to the hand's end) measured at rest in the arm's own frame:
+	  1. φ in [0, Ledge.ElbowMax]: 20 halvings until |u + Rx(φ) f| = |t|,
+	     t = target - shoulder; clamped at the ends (elbowFor).
+	  2. c = u + Rx(φ) f.
+	  3. The elbow's rest direction comes from the elbow HINGE, the arm's own X
+	     axis, never from u (spec delta D2): ê_l = unit(c × X). On R15 u also
+	     carries the shoulder pivot's sideways offset, and turning that toward
+	     the pole rolled the forearm about its own length into the wall. A
+	     positive bend swings the forearm forward, so ê_l points the elbow back.
+	     ê_w = the pole square to t.
+	  4. S.arm = [t̂, ê_w, t̂ × ê_w] · [ĉ, ê_l, ĉ × ê_l]ᵀ (align), so the chord
+	     lands on the target and the elbow faces the pole, with no other roll.
+	  5. S.fore = S.arm · Rx(φ); S.hand = S.fore (the wrist stays straight).
 ]]
 function PoseRig.twoBone(
 	rig: Rig,
@@ -914,35 +1372,18 @@ function PoseRig.twoBone(
 	end
 	local t = frame:VectorToObjectSpace(target - shoulder)
 	local p = frame:VectorToObjectSpace(pole)
-	local length = t.Magnitude
-	local u, f = arm.u, arm.f
-	local limit = LEDGE.ElbowMax
-	local phi
-	if length >= (u + f).Magnitude then
-		phi = 0
-	elseif length <= (u + turnX(f, limit)).Magnitude then
-		phi = limit
-	else
-		local lo, hi = 0, limit
-		for _ = 1, 20 do
-			local mid = (lo + hi) / 2
-			if (u + turnX(f, mid)).Magnitude > length then
-				lo = mid
-			else
-				hi = mid
-			end
-		end
-		phi = (lo + hi) / 2
-	end
-	local upper = align(u + turnX(f, phi), u, t, p)
+	local phi = elbowFor(arm.u, arm.f, t.Magnitude)
+	local c = arm.u + turnX(arm.f, phi)
+	local upper = align(c, c:Cross(Vector3.xAxis), t, p)
 	local fore = upper * bend(phi)
 	return { [keys.arm] = upper, [keys.fore] = fore, [keys.hand] = fore }
 end
 
 --[[
 	Points a straight arm at a target: R6's whole arm, or an R15 arm held
-	straight. Same arguments as twoBone without the pole; the arm's front face
-	turns toward the frame's -Z, which on the ledge is the wall.
+	straight. Same arguments as twoBone without the pole. The arm's front
+	face (its rest -Z, square to its chord) turns toward the frame's -Z, which
+	on the ledge is the wall: align(c, front, t, -Z).
 ]]
 function PoseRig.aim(
 	rig: Rig,
@@ -979,7 +1420,7 @@ end
 --[[ The world position of the pivot of the joint that drives `partName`. ]]
 function PoseRig.pivot(rig: Rig, frames: { [string]: CFrame }, partName: string): Vector3?
 	local d = refresh(rig)
-	local joint = jointNamed(rig, partName)
+	local joint = d.byName[partName]
 	if not joint then
 		return nil
 	end
@@ -1012,15 +1453,15 @@ function PoseRig.limbEnd(rig: Rig, frames: { [string]: CFrame }, side: string, l
 	if rig.kind == "R6" then
 		name = if limb == "arm" then keys.r6Arm else keys.r6Leg
 	elseif limb == "arm" then
-		name = if d.parts[keys.handPart] then keys.handPart else keys.lowerArm
+		name = if d.sizes[keys.handPart] then keys.handPart else keys.lowerArm
 	else
-		name = if d.parts[keys.footPart] then keys.footPart else keys.lowerLeg
+		name = if d.sizes[keys.footPart] then keys.footPart else keys.lowerLeg
 	end
-	local part, cf = d.parts[name], frames[name]
-	if not part or not cf then
+	local size, cf = d.sizes[name], frames[name]
+	if not size or not cf then
 		return nil
 	end
-	return cf * Vector3.new(0, -part.Size.Y / 2, 0)
+	return cf * Vector3.new(0, -size.Y / 2, 0)
 end
 
 --[[ The set of part names a mask ("full" or "upper") takes over on this rig,

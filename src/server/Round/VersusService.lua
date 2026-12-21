@@ -80,6 +80,7 @@ local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local RigUtil = require(Shared.Util.RigUtil)
+local SurvivorPoseConfig = require(Shared.Config.SurvivorPoseConfig)
 local Trove = require(Shared.Util.Trove)
 
 -- Not a service: a plain placement module, required directly the same way
@@ -1342,6 +1343,29 @@ function VersusService:_disarm(slot: any, releasing: boolean?)
 
 	if slot.record then
 		slot.record.special = slot.silent
+	end
+	--[[ A floor-pinning Hunter lies in the "Pinner" collision group
+	     (SurvivorPoseConfig.Hunter.Group), and only its own backToStalk puts
+	     it back to "Infected" (RestoreGroup). The stub swapped in just above
+	     stops that from ever running when the ability's time limit ends a
+	     pin, so the body the player walks off with would pass through every
+	     survivor and infected for the rest of its life. (Specials/Hunter
+	     notices if that pin is resumed, and rides it rather than lying in a
+	     survivor without its group.) Not a corpse's group, though: a death
+	     reaches here after Hunter.onDeath (InfectedService.died ->
+	     _releaseBody), which leaves a dying Hunter in Pinner on purpose until
+	     GoreService makes it Debris. Both names come from the config the
+	     Hunter itself reads, so a renamed group cannot leave this behind. ]]
+	local pinGroups = SurvivorPoseConfig.Hunter
+	local body = slot.body
+	local bodyRoot = slot.bodyRoot
+	if
+		body
+		and bodyRoot
+		and bodyRoot.CollisionGroup == pinGroups.Group
+		and body:GetAttribute(Attributes.Infected.IsDead) ~= true
+	then
+		pcall(RigUtil.setCollisionGroup, body, pinGroups.RestoreGroup)
 	end
 	if slot.brain and typeof(slot.brain.isPaused) == "function" and not slot.brain:isPaused() then
 		slot.brain:pause()

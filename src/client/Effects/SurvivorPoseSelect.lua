@@ -87,6 +87,12 @@ local AIM_FOLLOW_RATE = 20
 --[[ A root that jumps further than this in one frame was teleported (a ledge
      recovery, a Charger's slam landing), not moving: the speed ignores it. ]]
 local TELEPORT_STEP = 8
+--[[ The fastest the revive sit-up weight and the pull-up progress may move,
+     per second, either way (spec delta D8). The server drops a cancelled
+     revive or pull-up to 0 in one write, which snapped the elbow 49 degrees
+     in a frame; at this rate the body eases back over 0.2 s. A revive bar
+     filling normally moves far slower and is followed exactly. ]]
+local PROGRESS_RATE = 1 / 0.2
 
 local TWO_PI = 2 * math.pi
 --[[ What Reduce Motion leaves of the movement (B3): half the motion, the
@@ -114,6 +120,14 @@ end
 
 local function lerpVector(a: Vector3, b: Vector3, t: number): Vector3
 	return a + (b - a) * t
+end
+
+-- Moves `current` toward `target` by at most `step`.
+local function toward(current: number, target: number, step: number): number
+	if current < target then
+		return math.min(target, current + step)
+	end
+	return math.max(target, current - step)
 end
 
 local function addX(pose, field: string, degrees: number)
@@ -197,16 +211,26 @@ end
 
 --[[
 	Who pinned this body (A6 "Partner lookup"):
-	  * a mannequin names its partner with an ObjectValue;
+	  * any subject, a lineup mannequin or a real character, that carries the
+	    lineup's FL_PosePartner ObjectValue is paired with what it points at,
+	    before any search: the Studio pin switches (Poses:pin:Tongue and the
+	    rest) put their stand-ins in the lineup's Partners folder, never in
+	    Workspace.Infected, and link the pinned player's character to them;
 	  * a Smoker is the Tongue whose beam ends on this body's FL_TongueTo
 	    (Tongue.lua drawLine), else the nearest Tongue within SmokerRange;
 	  * a Charger is the nearest live Charger within ChargerRange.
 	Hunters and Jockeys need no partner.
 ]]
 local function findPartner(sub, root: BasePart): BasePart?
+	local link = sub.model:FindFirstChild(LINEUP.PartnerLink)
+	if link and link:IsA("ObjectValue") then
+		local linked = rootOf(link.Value)
+		if linked or sub.mannequin then
+			return linked
+		end
+	end
 	if sub.mannequin then
-		local link = sub.model:FindFirstChild(LINEUP.PartnerLink)
-		return if link and link:IsA("ObjectValue") then rootOf(link.Value) else nil
+		return nil
 	end
 	local kind = sub.pinnedBy
 	if kind ~= Enums.Infected.Tongue and kind ~= Enums.Infected.Charger then
@@ -281,6 +305,8 @@ function SurvivorPoseSelect.newSubject(model: Model, player: Player?, mannequin:
 		clock = 0,
 		pinnedBy = "",
 		progress = 0,
+		reviveWeight = 0,
+		pull = 0,
 		health = nil,
 		hitAt = -math.huge,
 		reloading = false,
@@ -335,6 +361,8 @@ function SurvivorPoseSelect.observe(sub, rig, now: number, dt: number)
 	if state ~= sub.state then
 		sub.state = state
 		sub.stateSince = now
+		sub.reviveWeight = 0
+		sub.pull = 0
 		if state == STATE.Incapacitated then
 			sub.writheNext = now + sub.rng:NextNumber(DOWNED.WritheMin, DOWNED.WritheMax)
 		end
@@ -342,6 +370,16 @@ function SurvivorPoseSelect.observe(sub, rig, now: number, dt: number)
 	sub.clock = if sub.mannequin then read(sub, nil, PM.Clock, 0) else 0
 	sub.pinnedBy = read(sub, PA.PinnedBy, PM.PinnedBy, "")
 	sub.progress = read(sub, PA.ReviveProgress, PM.Progress, 0)
+	--[[ What the pose shows of the revive and the pull-up: the bar's own value
+	     eased at PROGRESS_RATE, so a cancelled one settles back instead of
+	     snapping. The raw bar still decides the key and finds the rescuer. ]]
+	local stepLimit = dt * PROGRESS_RATE
+	local reviveTarget = if state == STATE.Incapacitated
+		then smoothstep(sub.progress / DOWNED.ReviveFull)
+		else 0
+	sub.reviveWeight = toward(sub.reviveWeight, reviveTarget, stepLimit)
+	local pullTarget = if state == STATE.LedgeHanging then math.clamp(sub.progress, 0, 1) else 0
+	sub.pull = toward(sub.pull, pullTarget, stepLimit)
 	sub.blackAndWhite = read(sub, PA.IsBlackAndWhite, nil, false) == true
 	sub.reloading = read(sub, LA.IsReloading, PM.Reloading, false) == true
 
@@ -515,9 +553,9 @@ end
      weakening, the head turned toward a rescuer, and the writhe. ]]
 local function buildDowned(sub, ctx, out)
 	local now = ctx.now
-	-- Revive: blend toward DownedRevive by the revive bar.
+	-- Revive: blend toward DownedRevive by the revive bar (eased, see observe).
 	local revive = ctx.revive
-	local weight = smoothstep(sub.progress / DOWNED.ReviveFull)
+	local weight = sub.reviveWeight
 	if revive and weight > 0 then
 		for field, value in out do
 			local other = revive[field]
@@ -545,8 +583,13 @@ local function buildDowned(sub, ctx, out)
 		ctx.dt
 	)
 	sub.aimYaw = approach(sub.aimYaw, math.clamp(yaw, -DOWNED.AimYaw, DOWNED.AimYaw), AIM_FOLLOW_RATE, ctx.dt)
+	--[[ Pitch raises the arm at the shoulder. Yaw (spec delta D6) is not added
+	     to shoulderR.y, which only rolled the arm about its own length and
+	     moved the forearm 3 to 4 of 25 degrees: it goes in `aimYaw`, which
+	     PoseRig turns the whole arm by about the pose frame's vertical. ]]
 	if sub.aim > 0 then
-		out.shoulderR += Vector3.new(sub.aim * sub.aimPitch, sub.aim * sub.aimYaw, 0)
+		out.shoulderR += Vector3.new(sub.aim * sub.aimPitch, 0, 0)
+		out.aimYaw = sub.aim * sub.aimYaw
 	end
 
 	-- Reload: blend to the reload hold, which overrides the aim.
@@ -558,6 +601,9 @@ local function buildDowned(sub, ctx, out)
 		out.shoulderR = lerpVector(out.shoulderR, shoulder, w)
 		out.elbowR += (DOWNED.ReloadElbow - out.elbowR) * w
 		out.wristR = lerpVector(out.wristR, wrist, w)
+		if out.aimYaw then
+			out.aimYaw *= 1 - w
+		end
 	end
 
 	-- Recoil, on top of whatever the arm is doing.
@@ -673,7 +719,7 @@ function SurvivorPoseSelect.build(sub, ctx, out)
 	-- Ledge: the pull-up bends the legs and the final seconds weaken the kicks.
 	local kickGain = 1
 	if key == "Ledge" or key == "LedgeLate" then
-		local p = math.clamp(sub.progress, 0, 1)
+		local p = sub.pull
 		kickGain = 1 - p
 		if SurvivorPoseSelect.finalSeconds(sub, now) then
 			kickGain *= LEDGE.FinalKick
