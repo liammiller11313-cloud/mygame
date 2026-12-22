@@ -55,6 +55,14 @@
 	never hide the rows behind. Each mannequin's label reads
 	"<column> · <row> · <joint type>".
 
+	Nothing in it moves once it stands, the ridden column included. That one
+	used to be walked round a circle by a CFrame write every Heartbeat, and these
+	bodies are anchored. Its joints held (the alpha61 probe read every gap as 0.00,
+	on the server and on the client), but a client drew its arms, legs and rifle
+	trailing studs behind the trunk, which looks like a body torn apart and is not
+	one. A rider's lean needs a moving body, so the poser makes one up for a
+	mannequin (JockeyRide in SurvivorPoseSelect.build).
+
 	Studio only: run() refuses anywhere else, and TestSwitches only ever calls
 	it from a listener that exists only in Studio.
 ]]
@@ -114,8 +122,8 @@ local LAYOUT = table.freeze({
 --[[ The Heartbeat drivers' clocks, in seconds: the cycle swap, the Corpse
      column's moment down before it dies and how long it then stays dead
      before it goes round again, the Downed column's shots (each with the next
-     pitch in ShotPitches, degrees) and reloads, the revive and the pull-up
-     ramps (rise, then hold at full), and the Jockey ride's circle.
+     pitch in ShotPitches, degrees) and reloads, and the revive and the pull-up
+     ramps (rise, then hold at full).
 
      ClockWrap is how far a plain Ledge or Downed column's PoseMannequin.Clock
      is wound back each time its time in state reaches it, so that time stays
@@ -138,8 +146,6 @@ local DRIVE = table.freeze({
 	ReviveHold = 1,
 	PullRise = 1,
 	PullHold = 2,
-	JockeyRadius = 3,
-	JockeySpeed = 12,
 	FullHealth = 100,
 })
 
@@ -176,7 +182,7 @@ local TONGUE = table.freeze({
 })
 
 --[[ The pistol in a Downed hand and the block on a lying back, built as
-     CarryVisualService builds the real ones so the poser hides and moves them
+     CarryVisualService builds the real ones so they move, and the block hides,
      the same way: a gun at the hand's grip point, a little forward and turned
      4 degrees out (its HAND_OFFSET), in an FL_CarriedHands model; a kit on the
      back in an FL_CarriedBack model. ]]
@@ -384,9 +390,8 @@ end
 local NO_SURVIVORS = "SurvivorService is not registered, so there is no survivor to act on"
 
 --[[ The lineup that stands now, or nil: { trove, entries, startedAt,
-     cycleFrom, corpseFrom, right, forward }. Each real player's test props
-     live in their own trove, so a switch on one player never touches
-     another's. ]]
+     cycleFrom, corpseFrom }. Each real player's test props live in their own
+     trove, so a switch on one player never touches another's. ]]
 local lineup = nil
 local cycleOn = false
 local building = false
@@ -665,17 +670,18 @@ end
 	Turns a fresh rig into a row's template, which every column then copies.
 
 	Inert, the way a stand-in has to be: scripts gone (a copied character
-	carries the player's Animate and Health scripts), sounds and a spawn
-	force field gone (a copy of a body mid-round would otherwise play its
-	sounds and wear its bubble seventeen times over), this file's own props
-	gone (a copy of a player the pin switch holds carries its partner link
-	and tongue end, and the poser would read that stale link before the
-	column's own), tags gone, every part
-	walked through and invisible to raycasts and massless, and only the root
-	anchored, so the joints still move the limbs. The Humanoid shows no name or
-	health bar, never breaks its joints, and runs no state machine, so it never
-	tries to stand up, fall over or walk. An Animator is put back if the rig
-	has none: the clips are played on the server so they replicate.
+	carries the player's Animate and Health scripts), a Tool gone (the engine
+	holds one, not CarryVisualService's mount, so `carry` could not put it away
+	on the ledges), sounds and a spawn force field gone (a copy of a body
+	mid-round would otherwise play its sounds and wear its bubble seventeen
+	times over), this file's own props gone (a copy of a player the pin switch
+	holds carries its partner link and tongue end, and the poser would read that
+	stale link before the column's own), tags gone, every part walked through
+	and invisible to raycasts and massless, and only the root anchored, so the
+	joints still move the limbs. The Humanoid shows no name or health bar, never
+	breaks its joints, and runs no state machine, so it never tries to stand up,
+	fall over or walk. An Animator is put back if the rig has none: the clips
+	are played on the server so they replicate.
 ]]
 local function prepareTemplate(
 	name: string,
@@ -697,6 +703,7 @@ local function prepareTemplate(
 	for _, descendant in model:GetDescendants() do
 		if
 			descendant:IsA("LuaSourceContainer")
+			or descendant:IsA("Tool")
 			or descendant:IsA("Sound")
 			or descendant:IsA("ForceField")
 			or (descendant:IsA("ObjectValue") and descendant.Name == LINEUP.PartnerLink)
@@ -804,21 +811,51 @@ end
 
 -- ── a mannequin ─────────────────────────────────────────────────────────────
 
---[[ Where a hand holds a gun: CarryVisualService handGrip, to the stud. ]]
+--[[ Where a hand holds a gun, in the limb's own space: CarryVisualService
+     handGrip, to the stud. ]]
 local function gripOf(limb: BasePart): CFrame
 	local attachment = limb:FindFirstChild("RightGripAttachment")
 	if attachment and attachment:IsA("Attachment") then
-		return limb.CFrame * attachment.CFrame * MOUNT.HandOffset
+		return attachment.CFrame * MOUNT.HandOffset
 	end
-	return limb.CFrame * CFrame.new(0, -limb.Size.Y * MOUNT.HandDrop, 0) * MOUNT.HandOffset
+	return CFrame.new(0, -limb.Size.Y * MOUNT.HandDrop, 0) * MOUNT.HandOffset
+end
+
+--[[
+	Puts one part of a prop at `offset` in the limb's own space and holds it
+	there: a Weld with the offset written in C0, as CarryVisualService holdAt
+	does it, never a WeldConstraint. Unanchored, since an anchored part ignores
+	its weld, and as inert as the body it hangs on.
+
+	This is where the WeldConstraint went wrong, and the only place it did. These
+	bodies are dressed before they enter the world, and their joints place them
+	afresh as they enter it: a copy of a live character, say, drops the arm it was
+	frozen holding out. The pistol had been lined up with the hand before that and
+	the WeldConstraint took its offset after, so the gun kept to where the hand had
+	been: two studs off in alpha61's Live row, beside the helmet, and exactly one
+	along the hand in Look R15, the same on the server and on every client. An
+	offset that is written down does not care when the body moves.
+]]
+local function holdAt(limb: BasePart, part: BasePart, offset: CFrame)
+	part.Anchored = false
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.Massless = true
+	part.CFrame = limb.CFrame * offset
+	local weld = Instance.new("Weld")
+	weld.C0 = offset
+	weld.Part0 = limb
+	weld.Part1 = part
+	weld.Parent = part
 end
 
 --[[
 	The pistol in the right hand. Whatever a live copy was holding goes first:
 	a downed survivor holds their sidearm. Lined up the way CarryVisualService
 	holdPose lines a gun up, by the "Grip" attachment the factory puts on every
-	weapon (the middle of the model if there is none), then every part welded
-	to the hand and unanchored, since an anchored part ignores its weld.
+	weapon (the middle of the model if there is none), then every part held to
+	the hand (holdAt).
 ]]
 local function mountPistol(model: Model, factory: any): boolean
 	local limb = model:FindFirstChild("RightHand") or model:FindFirstChild("Right Arm")
@@ -848,19 +885,10 @@ local function mountPistol(model: Model, factory: any): boolean
 			break
 		end
 	end
-	weapon:PivotTo(gripOf(limb) * hold:Inverse() * weapon:GetPivot())
-
+	local toHand = gripOf(limb) * hold:Inverse()
 	for _, descendant in weapon:GetDescendants() do
 		if descendant:IsA("BasePart") then
-			descendant.Anchored = false
-			descendant.CanCollide = false
-			descendant.CanTouch = false
-			descendant.CanQuery = false
-			descendant.Massless = true
-			local weld = Instance.new("WeldConstraint")
-			weld.Part0 = limb
-			weld.Part1 = descendant
-			weld.Parent = descendant
+			holdAt(limb, descendant, toHand * descendant.CFrame)
 		end
 	end
 	weapon.Parent = model
@@ -882,19 +910,10 @@ local function mountBackBlock(model: Model)
 	local block = Instance.new("Part")
 	block.Name = "FL_BackBlock"
 	block.Size = MOUNT.BackBlock
-	block.CFrame = chest.CFrame * CFrame.new(0, 0, chest.Size.Z / 2 + MOUNT.BackBlock.Z / 2)
-	block.Anchored = false
-	block.CanCollide = false
-	block.CanTouch = false
-	block.CanQuery = false
-	block.Massless = true
 	block.Color = Color3.fromRGB(150, 48, 44)
 	block.Material = Enum.Material.Fabric
 	block.Parent = mount
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = chest
-	weld.Part1 = block
-	weld.Parent = block
+	holdAt(chest, block, CFrame.new(0, 0, chest.Size.Z / 2 + MOUNT.BackBlock.Z / 2))
 	mount.Parent = model
 end
 
@@ -960,6 +979,18 @@ local function write(entry: any, name: string, value: any)
 	if entry.written[name] ~= value then
 		entry.written[name] = value
 		entry.model:SetAttribute(name, value)
+	end
+end
+
+--[[ What a mannequin holds in the state it is in: nothing while it hangs from
+     a ledge, and its gun for the rest, as CarryVisualService wantedKeys has it
+     for a real survivor. The gun is kept outside the model meanwhile, and its
+     Welds put it back in the hand wherever that has got to. ]]
+local function carry(entry: any, state: string)
+	local gun = entry.gun
+	local parent = if state == STATE.LedgeHanging then nil else entry.model
+	if gun and gun.Parent ~= parent then
+		gun.Parent = parent
 	end
 end
 
@@ -1049,24 +1080,28 @@ local function buildMannequin(context: any, template: any, spec: any, x: number,
 		humanoid.PlatformStand = true
 	end
 
+	local gun = model:FindFirstChild(MOUNT.Hands)
+	if gun then
+		-- On its own, because a gun that is away is not inside the model it goes with.
+		context.trove:add(gun)
+	end
+
 	local entry = {
 		model = model,
-		root = root,
 		spec = spec,
+		gun = gun,
 		written = {},
 		stateAt = os.clock(), -- when its State last changed, for the Clock wrap
 		health = DRIVE.FullHealth,
 		nextHit = os.clock() + spec.hitEvery,
 		shots = 0,
-		partner = partner,
-		partnerOffset = if partner then partnerRoot.CFrame:ToObjectSpace(partner:GetPivot()) else nil,
-		centre = if spec.partner == "Jockey" then rootFrame.Position else nil,
 	}
 	local first = spec.state
 	if spec.driver == "Corpse" then
 		first = STATE.Incapacitated
 	end
 	write(entry, PM.State, first)
+	carry(entry, first)
 	write(entry, PM.PinnedBy, spec.pinnedBy)
 	write(entry, PM.Progress, 0)
 	write(entry, PM.Clock, spec.clock)
@@ -1174,6 +1209,7 @@ local function drive()
 			entry.stateAt = now
 		end
 		write(entry, PM.State, state)
+		carry(entry, state)
 		if spec.wraps then
 			write(entry, PM.Clock, wrappedClock(spec.clock, now - entry.stateAt))
 		end
@@ -1201,21 +1237,6 @@ local function drive()
 				entry.health = DRIVE.FullHealth
 			end
 			write(entry, PM.Health, entry.health)
-		end
-
-		local centre = entry.centre
-		if centre then
-			--[[ Round a circle at a Jockey's steering speed, facing along it,
-			     with the Jockey on the shoulders the whole way. ]]
-			local turn = age * DRIVE.JockeySpeed / DRIVE.JockeyRadius
-			local out = current.right * math.cos(turn) + current.forward * math.sin(turn)
-			local along = current.forward * math.cos(turn) - current.right * math.sin(turn)
-			local position = centre + out * DRIVE.JockeyRadius
-			local rootFrame = CFrame.lookAt(position, position + along)
-			entry.root.CFrame = rootFrame
-			if entry.partner then
-				entry.partner:PivotTo(rootFrame * RIDER_OFFSET * entry.partnerOffset)
-			end
 		end
 	end
 end
@@ -1349,8 +1370,6 @@ local function buildLineup(only: any?): (string, string)
 		startedAt = os.clock(),
 		cycleFrom = os.clock(),
 		corpseFrom = os.clock(),
-		right = frame.RightVector,
-		forward = frame.LookVector,
 	}
 	lineup = current
 	local factory = Registry.find("PlaceholderFactory")

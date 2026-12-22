@@ -8,7 +8,8 @@
 	controller, built by a different lane of work, and fired by a different
 	remote — and none of them can see the others. Left alone they draw over each
 	other, and on a phone they already did: the wave poster at 0.30 of a 520-pixel
-	screen lands squarely on the boss bar, the objective and the event strip.
+	screen lands squarely on the boss bar and the event strip, and landed on the
+	objective line until that learned to step aside.
 
 	So they ask. A controller with a moment to show requests a ticket for a LANE
 	and a length of time, polls the ticket from the frame loop it already has,
@@ -17,8 +18,10 @@
 
 	── LANES ───────────────────────────────────────────────────────────────────
 	Two. "Focus" is the band at 0.30 of the height: posters, the cleared card, the
-	lockup, the countdown, the IN THE LIGHT box. "Top" is the TopStack strip the
-	boss card claims. Below UITheme.Moment.ShareHeight (860 reference pixels)
+	lockup, the countdown, the IN THE LIGHT box. (The last two stand clear of the
+	strip, so a tall one pushes them down from there: WaveController's
+	placeCallout. The band is still theirs.) "Top" is the TopStack strip the boss
+	card claims. Below UITheme.Moment.ShareHeight (860 reference pixels)
 	those are physically the same pixels, so there Top IS Focus — every ticket,
 	occupant and question about Top is answered as if it had said Focus — which
 	is what stops the poster, the countdown and the card overlapping on a phone,

@@ -10,9 +10,11 @@
 
 	So now they come on. The bulb behind the menu (UI/MenuBackdrop) is held in
 	the dark while the splash is up, gives two discrete flicks, and catches;
-	FADING slams down onto its line as it does, LIGHT strikes on with the
-	signature, and PLAY and the nav row arrive under it. Everything is at rest by
-	about 1.4 s, and a press at any point finishes it on that frame.
+	the letterbox closes in round the picture, FADING slams down onto its line
+	as the bulb catches, LIGHT strikes on with the signature, and PLAY and the
+	nav row arrive under it. Everything is at rest by about 1.45 s (1.67 once
+	the NOW SHOWING sheet's photograph is passed in, which strikes on last),
+	and a press at any point finishes it on that frame.
 
 	── THE BEATS ───────────────────────────────────────────────────────────────
 	From UITheme.MenuFeel. t = 0 is the first frame nothing covers the menu (see
@@ -20,8 +22,11 @@
 	title, kicker, rule, PLAY's chrome and the nav row all dark. PLAY stays
 	Visible and selectable the whole time, so a pad's focus lands on it from t 0.
 
+	    0.02         the cold start's generator is due (see THE FRAME)
 	    0.12, 0.34   the two flicks from IntroFlicks, UI.TubeStrike on each.
 	                 Two flicks, not a strobe
+	    0.30-0.80    the letterbox closes in from the edges over BarsTime on
+	                 outCubic, and the gate in its corners fades in with it
 	    0.40         the kicker types on over KickerTime
 	    0.55         ON. The bulb ramps to full over IntroRamp. FADING slams from
 	                 FadingFrom to 1 over FadingTime — UI.Slam as it lands, at
@@ -33,10 +38,31 @@
 	                 brackets snap from BracketInset to the corners with a
 	                 BracketOvershoot overshoot over BracketTime
 	    0.95-1.45    the seven nav cells rise NavRiseFrom and fade up, NavStagger
-	                 apart, NavTime each. No flicks
+	                 apart, NavTime each; the hairlines between them come up
+	                 with the first, and CAREER's dot on a phone with
+	                 CAREER's own cell. No flicks
+	    0.95-1.67    the NOW SHOWING sheet's photograph strikes on at ArtAt with
+	                 Feel.StrikeSafe, silently, when the menu passes its handle
 
-	The lobby panel, the balance and the briefing are not animated: they are
-	reference, and they are there over the dark from t 0.
+	Tonight's sheet, all of it but its photograph, and the nameplate are not
+	animated: they are reference, and they are there over the dark from t 0.
+
+	── THE FRAME ───────────────────────────────────────────────────────────────
+	The letterbox (UI/MenuCinema) and the NOW SHOWING sheet's photograph
+	(UI/MenuTonight) are timed here and drawn there. Each gives the
+	menu a small table, its handle, and this writes only numbers into it,
+	every frame it draws, frame 0 of a hold included: the cinema's bars and
+	gate (0 to 1, how closed and how inked), the sheet's art (0 to 1, how lit).
+	It never touches an instance of either; they turn the numbers into pixels
+	on their own step. Both are optional: without a handle the title still
+	switches on, with no frame round it.
+
+	The cinema's handle also carries `generator`, the zombie-vibe addendum's
+	cold open: a generator coughs and catches just before the two flicks. This
+	raises it to 1 on the first frame of a cold start, calm or not, that is at
+	least UITheme.Outbreak.GeneratorAt in, or in finish() if a press ends the
+	cold start before that. It never lowers it and a return never touches it,
+	so it rises once a session; the cinema plays the sound when it sees it.
 
 	── HELD ────────────────────────────────────────────────────────────────────
 	The intro is there to be watched, so it waits until it can be. It holds
@@ -62,9 +88,12 @@
 
 	── THE RETURN ──────────────────────────────────────────────────────────────
 	Coming back from a round is not a cold start and does not get one. The
-	title is already there; the bulb gives one flick (ReturnFlick) and comes on,
-	LIGHT and its rule going with it through the backdrop coupling, while PLAY
-	and the nav row run their arrival squeezed into ReturnLength. MainMenuController
+	title is already there and the letterbox already closed; the bulb gives
+	one flick (ReturnFlick) and comes on, LIGHT and its rule going with it
+	through the backdrop coupling, while PLAY and the nav row run their arrival
+	squeezed into ReturnLength. The sheet's photograph lights with ON, over
+	ReturnLength from RETURN_ON, and the return waits for it to land rather
+	than snapping its last few percent. MainMenuController
 	passes "boot" to the first open and "return" to every one after, and open()
 	returns early while the menu is up, so closing the shop, the settings or the
 	pause menu never plays any of it again.
@@ -105,8 +134,10 @@
 	The bulb is told to hold steady (MenuBackdrop:setSteady), and the whole intro
 	is one ReducedFade fade: everything at its final place and size, fading up
 	together while the bulb comes up smoothly under it, with no flicks and no
-	sounds. LIGHT rests at LIGHT_REST instead of flickering. If Reduce Motion is
-	switched on mid-intro, the intro ends there.
+	sounds. The letterbox and its gate are at rest from frame 0, and the
+	sheet's photograph fades with the rest. LIGHT rests at LIGHT_REST instead
+	of flickering. If Reduce Motion is switched on mid-intro, the intro ends
+	there.
 
 	── THE PHONE ───────────────────────────────────────────────────────────────
 	The intro moves nothing layoutColumns writes. It animates transparency, the
@@ -220,6 +251,23 @@ export type Refs = {
 	feel: MenuFeel.MenuFeel,
 	play: MenuFeel.Handle?,
 	nav: { MenuFeel.Handle },
+	--[[ UI/MenuCinema's handle: the letterbox's numbers, written here, drawn
+	     there. See THE FRAME. ]]
+	cinema: { intro: { bars: number, gate: number, generator: number } }?,
+	-- UI/MenuTonight's handle: how lit the sheet's photograph is.
+	tonight: { intro: { art: number } }?,
+	--[[ The hairlines between the nav cells, written with the nav rule's ink
+	     so they come up with the row rather than sitting lit in the dark at
+	     boot, and their resting transparency once it has arrived. ]]
+	navSeparators: { Frame }?,
+	navSeparatorRest: number?,
+	--[[ CAREER's dot on a phone, for the same reason: inked with CAREER's
+	     own cell (navPipCell, one of `nav`), the cell it rides on, and solid
+	     once the row is up. Without the cell it goes with the first, as the
+	     rule does. Whether it shows at all is MainMenuController's
+	     refreshCareerLine. ]]
+	navPip: Frame?,
+	navPipCell: MenuFeel.Handle?,
 }
 
 local MenuIntro = {}
@@ -452,6 +500,75 @@ local function drawButtons(self: MenuIntro)
 			navRule.BackgroundTransparency = ink
 		end
 	end
+	--[[ The hairlines between the cells take the rule's share of the first
+	     cell, up to their own resting ink. One key for all of them: they are
+	     always the same value. ]]
+	local separators = refs.navSeparators
+	if separators then
+		local ink = 1 - (1 - (refs.navSeparatorRest or 0)) * first
+		if changed(self, "navSeparators", ink) then
+			for _, separator in separators do
+				separator.BackgroundTransparency = ink
+			end
+		end
+	end
+	--[[ CAREER's dot comes up with CAREER's cell, the fourth, which arrives
+	     three staggers after the first: lit with the first, it sat solid on a
+	     cell that was still dark and low. ]]
+	local pip = refs.navPip
+	if pip then
+		local cell = refs.navPipCell
+		local ink = 1 - (if cell then cell.intro.text else first)
+		if changed(self, "navPip", ink) then
+			pip.BackgroundTransparency = ink
+		end
+	end
+end
+
+--[[
+	The frame round the picture, into the handles the menu passed: the
+	letterbox and its gate (UI/MenuCinema) and the NOW SHOWING sheet's
+	photograph (UI/MenuTonight). Numbers only; see THE FRAME in the header.
+
+	    cold start   the bars close from BarsAt over BarsTime on outCubic,
+	                 open (0) until then, and the gate inks with them; the
+	                 photograph strikes on at ArtAt with Feel.StrikeSafe
+	    return       the bars and the gate closed from frame 0; the photograph
+	                 comes up with ON, over ReturnLength from RETURN_ON
+	    calm         the bars and the gate closed from frame 0; the photograph
+	                 fades with everything else over ReducedFade
+]]
+local function drawFrame(self: MenuIntro)
+	local refs = self.refs
+	local cinema = refs.cinema
+	local tonight = refs.tonight
+	if not cinema and not tonight then
+		return
+	end
+	local t = self.t
+	local bars, art = 1, 1
+	if self.calm then
+		art = alpha(t, LIGHTS.ReducedFade)
+	elseif self.kind == "boot" then
+		bars = ease.outCubic(alpha(t - LIGHTS.BarsAt, LIGHTS.BarsTime))
+		art = UiMotion.strikeAt(t - LIGHTS.ArtAt, FEEL.StrikeSafe)
+	else
+		art = ease.outQuad(alpha(t - RETURN_ON, LIGHTS.ReturnLength))
+	end
+
+	if cinema then
+		local intro = cinema.intro
+		intro.bars = bars
+		intro.gate = bars
+		--[[ The generator, once the hold is over and the cold start is
+		     GeneratorAt in. Raised and never lowered: see THE FRAME. ]]
+		if self.kind == "boot" and self.phase == "play" and t >= UITheme.Outbreak.GeneratorAt then
+			intro.generator = 1
+		end
+	end
+	if tonight then
+		tonight.intro.art = art
+	end
 end
 
 --[[ The intro's sounds: a tick on each flick of the bulb, a tick on each of
@@ -483,6 +600,7 @@ end
 local function draw(self: MenuIntro)
 	drawTitle(self)
 	drawButtons(self)
+	drawFrame(self)
 end
 
 --[[ t = 0: nothing is over the menu any more, or nothing ever was. The bulb is
@@ -494,17 +612,25 @@ local function begin(self: MenuIntro)
 	self.lifting = false
 	self.booted = true
 	self.calm = UiMotion.isReduced()
+	--[[ The sheet's photograph is the last thing either kind of intro draws,
+	     so it sets the length when the menu has passed one: ArtAt and a
+	     StrikeSafe on a cold start (1.67 s), RETURN_ON and ReturnLength on a
+	     return. Without it nothing is waiting on the art, and holding the
+	     intro open for it would only keep isPlaying true for nothing (LAST
+	     TEN leaves the lights alone while it is). ]]
+	local art = self.refs.tonight ~= nil
 	if self.calm then
 		self.length = LIGHTS.ReducedFade
 		callController("MenuBackdrop", "ignite", LIGHTS.ReducedFade)
 	elseif self.kind == "boot" then
 		self.length = math.max(
 			UiMotion.stagger(#self.refs.nav, self.navGap, self.navAt) + LIGHTS.NavTime,
-			LIGHTS.IntroOnAt + UiMotion.strikeLength(FEEL.StrikeSafe)
+			LIGHTS.IntroOnAt + UiMotion.strikeLength(FEEL.StrikeSafe),
+			if art then LIGHTS.ArtAt + UiMotion.strikeLength(FEEL.StrikeSafe) else 0
 		)
 		callController("MenuBackdrop", "strike", LIGHTS.IntroFlicks, LIGHTS.IntroOnAt, LIGHTS.IntroRamp)
 	else
-		self.length = LIGHTS.ReturnLength
+		self.length = math.max(LIGHTS.ReturnLength, if art then RETURN_ON + LIGHTS.ReturnLength else 0)
 		callController("MenuBackdrop", "strike", RETURN_FLICKS, RETURN_ON, LIGHTS.IntroRamp)
 	end
 end
@@ -537,6 +663,34 @@ local function finish(self: MenuIntro, lightsOn: boolean)
 	local navRule = refs.navRule
 	if navRule and changed(self, "navRule", 0) then
 		navRule.BackgroundTransparency = 0
+	end
+	local separators = refs.navSeparators
+	if separators then
+		local rest = refs.navSeparatorRest or 0
+		if changed(self, "navSeparators", rest) then
+			for _, separator in separators do
+				separator.BackgroundTransparency = rest
+			end
+		end
+	end
+	local pip = refs.navPip
+	if pip and changed(self, "navPip", 0) then
+		pip.BackgroundTransparency = 0
+	end
+	--[[ The frame at rest. A cold start ending here, even on a press while
+	     the splash's black was still lifting and before GeneratorAt came
+	     round, has still started the generator. ]]
+	local cinema = refs.cinema
+	if cinema then
+		cinema.intro.bars = 1
+		cinema.intro.gate = 1
+		if self.kind == "boot" then
+			cinema.intro.generator = 1
+		end
+	end
+	local tonight = refs.tonight
+	if tonight then
+		tonight.intro.art = 1
 	end
 	self.light = 1
 	self.ruleOn = 1

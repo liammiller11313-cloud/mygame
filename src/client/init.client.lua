@@ -59,6 +59,8 @@ local CONTROLLERS = {
 	     depends on it and it depends on nothing. ]]
 	"UI/SplashController",
 	"Input/InputController",
+	-- Only listens, to the same devices: AFK, when nothing has come from them for a while.
+	"Input/IdleController",
 	"Effects/CameraController",
 	"Weapon/WeaponController",
 	"Weapon/ViewmodelController",
@@ -114,6 +116,9 @@ local CONTROLLERS = {
 	"UI/LifelineController",
 	-- Teammate tags in prep and breathers; asks LifelineController who is a teammate.
 	"UI/NametagController",
+	--[[ Pings and the message wheel. After the lifeline, whose beacons its marks
+	     keep off: the two share one ring. ]]
+	"UI/CalloutController",
 	"UI/InfectedController",
 	"UI/MapVoteController",
 	-- After the HUD, because it lays itself out around where the hotbar already is.
@@ -122,9 +127,17 @@ local CONTROLLERS = {
 	     touches nothing else in the game. It is here so it sits with the audio
 	     it is about. ]]
 	"Audio/SoundCheck",
+	--[[ The groups the volume settings turn. Above the controllers that put sounds
+	     in them for whoever reads the list, not for the bootstrap: the groups are
+	     made in init, and nothing plays before start. ]]
+	"Audio/Buses",
 	"Audio/MusicController",
 	-- Reads Attributes.Player.IsSprinting, which SurvivorService publishes.
 	"Audio/FootstepController",
+	--[[ A teammate's shots, swings and reloads, played where they happened. Order
+	     is not a constraint: it listens to one remote, and finds the server's
+	     volume group when the first sound arrives. ]]
+	"Audio/WorldSoundController",
 	--[[ Before the menu, because the menu's SETTINGS entry opens this and its
 	     start() applies every stored preference — a sensitivity restored from the
 	     last server should be in force before the first frame of play, not after
@@ -227,6 +240,8 @@ local CONTROLLERS = {
 	-- Attached by MainMenuController's build, like the backdrop; no init or start of its own.
 	"UI/MenuNameplate",
 	"UI/MenuBackdrop",
+	"UI/MenuCinema",
+	"UI/MenuTonight",
 	"UI/PauseController",
 	"UI/MainMenuController",
 }

@@ -14,7 +14,8 @@
 	blamed for it.
 
 	Everything is keyed by Player rather than by name so a rename mid-round cannot
-	orphan a row, and flattened to names only at the moment it is sent.
+	orphan a row, and flattened to names only at the moment it is sent. What has
+	to outlive a dropped connection is kept by UserId (`away` and `session`).
 ]]
 
 local Players = game:GetService("Players")
@@ -28,11 +29,21 @@ local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
+local WeaponConfig = require(Shared.Config.WeaponConfig)
+
+local STATE = Enums.SurvivorState
 
 --[[ Pushed to clients on this interval rather than on every kill. A player
      killing forty commons a minute would otherwise be forty broadcasts a minute
      per player, to say a number nobody is looking at mid-fight. ]]
 local BROADCAST_INTERVAL = 5
+
+--[[ How often one survivor being pulled up from a ledge counts for whoever
+     pulled them. A pull takes a second, costs the one hanging nothing, and can
+     be done again two seconds later, so two friends beside one balcony could
+     level all evening. Picking somebody up off the floor always counts: that
+     one was paid for. ]]
+local LEDGE_CREDIT_GAP = 60
 
 local StatsService = {}
 
@@ -41,18 +52,56 @@ local stats: { [Player]: { [string]: number } } = {}
 local dirty = false
 local accumulator = 0
 
+--[[ This round's kills by weapon id. Beside the rows rather than in them,
+     because a row goes to every client every few seconds and nobody needs this
+     until the round is over. ]]
+local weaponKills: { [Player]: { [string]: number } } = {}
+
+--[[ The first wave of this round each player had a body in, forgotten again if
+     they walk out of it, and the wave the round is on by this file's own count:
+     0 until the first one starts, which reads as wave 1. The WaveIndex attribute
+     still holds the last round's number while a new round is putting everybody
+     on their feet. ]]
+local since: { [Player]: number } = {}
+local waveNow = 0
+
+--[[ What somebody had done in this round when their connection dropped, by
+     UserId, because they come back as a new Player with an empty row. Given
+     back while the same round is still being played, so a lost signal costs
+     them nothing they had already earned. Whoever walked out on purpose keeps
+     nothing here. ]]
+type Held = { row: { [string]: number }, weapons: { [string]: number }? }
+local away: { [number]: Held } = {}
+
+--[[ Who has just been pulled up from a ledge rather than picked up off the
+     floor, until the revive that follows is counted, and when each of them last
+     counted for somebody. See LEDGE_CREDIT_GAP. ]]
+local fromLedge: { [Player]: boolean } = {}
+local lastPull: { [Player]: number } = {}
+
 local function blank(): { [string]: number }
 	return {
 		kills = 0,
 		specialKills = 0,
 		bossKills = 0,
 		headshots = 0,
+		-- Trigger pulls the server resolved to a ray, and how many of them hit something.
+		shots = 0,
+		hits = 0,
 		damageDealt = 0,
+		shotgunDamage = 0,
 		damageTaken = 0,
 		friendlyFire = 0,
 		revives = 0,
+		-- A medkit used on a teammate.
+		heals = 0,
 		incaps = 0,
+		--[[ How many times they went down, which `incaps` cannot say: that one is
+		     read off an attribute a medkit and every respawn put back to 0. ]]
+		downs = 0,
 		deaths = 0,
+		-- Short bonus goals the team met this round.
+		bonus = 0,
 	}
 end
 
@@ -159,11 +208,15 @@ end
 
 	So the two are kept apart. Reading the player list off `stats` would have
 	looked correct and quietly reset itself.
+
+	By UserId and never cleared, so that a friend whose connection drops does not
+	come back to noughts beside their name: two numbers for each person this
+	server has had in it.
 ]]
-local session: { [Player]: { [string]: number } } = {}
+local session: { [number]: { [string]: number } } = {}
 
 local function sessionFor(player: Player): { [string]: number }
-	local record = session[player]
+	local record = session[player.UserId]
 	if not record then
 		record = {}
 		for _, column in LEADERBOARD do
@@ -175,7 +228,7 @@ local function sessionFor(player: Player): { [string]: number }
 				record[column.key] = 0
 			end
 		end
-		session[player] = record
+		session[player.UserId] = record
 	end
 	return record
 end
@@ -225,14 +278,15 @@ local function bump(player: Player?, key: string, amount: number)
 	end
 end
 
---[[ Counters a mode's own objectives credit, outside the combat signals
-     above: Campaign's "lights", one for every survivor standing in a light
-     tower's ring when it first comes on (the data a later XP row reads, see
-     ProgressionConfig.statOf). Not in blank(), on purpose: the key appears in
-     a snapshot only for a player who was credited, so a Classic or Versus
-     snapshot is byte for byte what it always was. Anything not listed here is
-     refused, so this is never a back door into the combat counters. ]]
-local CREDITABLE = table.freeze({ lights = true })
+--[[ Counters another service credits, for what no combat signal says:
+     Campaign's "lights", one for every survivor standing in a light tower's
+     ring when it first comes on; "heals", one for a medkit used on a teammate;
+     and "bonus", one for everybody in the round when a bonus goal is met.
+     "lights" is not in blank(), on purpose: the key appears in a snapshot only
+     for a player who was credited, so nothing about a light tower is ever sent
+     in Classic or Versus. Anything not listed here is refused, so this is
+     never a back door into the combat counters. ]]
+local CREDITABLE = table.freeze({ lights = true, heals = true, bonus = true })
 
 function StatsService:credit(player: Player, key: string, amount: number)
 	if not CREDITABLE[key] or typeof(amount) ~= "number" or amount == 0 then
@@ -255,10 +309,18 @@ end
 function StatsService:snapshot(): { [string]: any }
 	local out = {}
 	for player, record in stats do
-		if player.Parent then
+		--[[ Two of one name is somebody who is back before their old Player has gone,
+		     and what they did is still under the old one: see known, below. ]]
+		if player.Parent and (out[player.Name] == nil or since[player] ~= nil) then
 			local copy = table.clone(record)
 			copy.incaps = Attributes.get(player, Attributes.Player.IncapCount, 0)
-			copy.accuracy = 0
+			-- A whole percent, and 0 for somebody who has not fired.
+			copy.accuracy = if record.shots > 0 then math.floor(record.hits / record.shots * 100 + 0.5) else 0
+			--[[ The first wave they were in, and no field at all for somebody the round
+			     will pay nothing (tookPart). Their own screen draws what is pending by
+			     it: somebody back from a dropped connection is in the round, and has no
+			     body yet for the screen to tell it by. ]]
+			copy.since = since[player]
 			out[player.Name] = copy
 		end
 	end
@@ -267,6 +329,72 @@ end
 
 function StatsService:get(player: Player): { [string]: number }
 	return recordFor(player)
+end
+
+--[[ Which Player the round knows somebody by: themselves, but for the moment when
+     Roblox has the Player they come back as and has not taken the old one out yet.
+     What they had done is still under the old one then, until PlayerRemoving hands
+     it over, and the round can end in between. ]]
+local function known(player: Player): Player
+	if since[player] == nil then
+		for other in since do
+			if other ~= player and other.UserId == player.UserId then
+				return other
+			end
+		end
+	end
+	return player
+end
+
+--[[ This round's kills by weapon id, for the profile to add up when it ends.
+     Only ids WeaponConfig knows: a molotov, a turret or a pipe bomb carries none.
+     Read-only to callers. ]]
+function StatsService:weaponKills(player: Player): { [string]: number }
+	return weaponKills[known(player)] or {}
+end
+
+--[[ The first wave of this round this player had a body in, or nil for
+     somebody who has only watched it. 1 is there from the start, prep included;
+     somebody back from a dropped connection counts from when they came back.
+     Kept after the round ends, until the next one begins. ]]
+function StatsService:since(player: Player): number?
+	local who = known(player)
+	local first = since[who]
+	return if first and who ~= player then math.max(first, 2) else first
+end
+
+--[[
+	Whether this player was in the round at all, which is not the same as being
+	in the server while it ran. Somebody who joins in the middle and never picks
+	a mode sits in the main menu, has not walked out of anything, and used to be
+	paid for the whole of it: XP, Dollars, an order and a win on the boards.
+
+	In it means a body at some point, however late, and no LEAVE MATCH since; or
+	a place on the infected side of a Versus half, which plays without a
+	survivor's body.
+	VersusService's answer is the last half's, recorded before anything that
+	pays for a round asks (see MODULES in init.server.lua). With no
+	SurvivorService to say who has a body there is no question to ask, and
+	nobody is turned away.
+]]
+function StatsService:tookPart(player: Player): boolean
+	if since[known(player)] then
+		return true
+	end
+	local survivors = Registry.find("SurvivorService")
+	if not survivors or typeof(survivors.getState) ~= "function" then
+		return true
+	end
+	local ok, state = pcall(survivors.getState, survivors, player)
+	if not ok or state ~= STATE.Spectating then
+		return true
+	end
+	local versus = Registry.find("VersusService")
+	if versus and typeof(versus.wonLastRound) == "function" then
+		local answered, won = pcall(versus.wonLastRound, versus, player)
+		return answered and won ~= nil
+	end
+	return false
 end
 
 --[[ Redraws one player's row now. For the live columns: they have no counter to
@@ -283,6 +411,11 @@ end
      them rather than at the scoreboard that just cleared itself. ]]
 function StatsService:reset()
 	table.clear(stats)
+	table.clear(weaponKills)
+	table.clear(since)
+	table.clear(away)
+	table.clear(fromLedge)
+	waveNow = 0
 	for _, player in Players:GetPlayers() do
 		recordFor(player)
 	end
@@ -294,6 +427,16 @@ function StatsService:broadcast()
 	Remotes.Event.StatsUpdated:FireAllClients(self:snapshot())
 end
 
+--[[ Notes that a player has a body now, if this is the first time this round.
+     Asked when one is handed out and again at every wave: a survivor still on
+     their feet from the last round is not a change of state, so nothing else
+     would say so. ]]
+local function noteBody(player: Player)
+	if since[player] == nil and player.Parent then
+		since[player] = math.max(waveNow, 1)
+	end
+end
+
 function StatsService:init()
 	self:reset()
 end
@@ -302,6 +445,15 @@ function StatsService:start()
 	local infected = Registry.find("InfectedService")
 	local survivors = Registry.find("SurvivorService")
 	local damage = Registry.find("DamageService")
+	local round = Registry.find("RoundService")
+
+	local function roundRunning(): boolean
+		if not round or typeof(round.isRunning) ~= "function" then
+			return false
+		end
+		local ok, running = pcall(round.isRunning, round)
+		return ok and running == true
+	end
 
 	--[[ Kills. Read the region off the context that killed it rather than
 	     re-deriving it, so a headshot credited here is the same event that got
@@ -324,6 +476,23 @@ function StatsService:start()
 					bump(attacker, "specialKills", 1)
 				end
 			end
+			--[[ And which gun it was, or which gun lit the fire that did it. Last, so
+			     nothing here can cost a kill its count. The id is the server's own, off
+			     the inventory that fired. ]]
+			local weaponId = ctx.weaponId or ctx.burnWeapon
+			if
+				typeof(weaponId) == "string"
+				and WeaponConfig.get(weaponId)
+				and typeof(attacker) == "Instance"
+				and attacker.Parent ~= nil
+			then
+				local tally = weaponKills[attacker]
+				if not tally then
+					tally = {}
+					weaponKills[attacker] = tally
+				end
+				tally[weaponId] = (tally[weaponId] or 0) + 1
+			end
 		end))
 	end
 
@@ -338,13 +507,69 @@ function StatsService:start()
 				bump(player, "deaths", 1)
 			end))
 		end
+		if survivors.stateChanged then
+			serviceTrove:add(survivors.stateChanged:connect(function(player, state, previous)
+				if state == STATE.Incapacitated then
+					bump(player, "downs", 1)
+				end
+				--[[ Out of a hang and onto their feet: the revive about to be said
+				     is a pull-up. Going down in any way forgets it, so letting go
+				     and being picked up off the floor is a revive like any other. ]]
+				if previous == STATE.LedgeHanging and (state == STATE.Healthy or state == STATE.Hurt) then
+					fromLedge[player] = true
+				elseif state == STATE.Incapacitated or state == STATE.LedgeHanging or state == STATE.Dead then
+					fromLedge[player] = nil
+				end
+				if state ~= STATE.Spectating and state ~= STATE.Dead and roundRunning() then
+					noteBody(player)
+				end
+			end))
+		end
 		if survivors.revived then
 			-- Credit the rescuer, not the person who stood up. Picking your team
 			-- back up is the cooperative act worth counting.
-			serviceTrove:add(survivors.revived:connect(function(_player, rescuer)
+			serviceTrove:add(survivors.revived:connect(function(player, rescuer)
+				local pulled = fromLedge[player] == true
+				fromLedge[player] = nil
+				if not rescuer then
+					return
+				end
+				if pulled then
+					local now = os.clock()
+					if now - (lastPull[player] or -math.huge) < LEDGE_CREDIT_GAP then
+						return
+					end
+					lastPull[player] = now
+				end
 				bump(rescuer, "revives", 1)
 			end))
 		end
+	end
+
+	--[[ LEAVE MATCH, with the round still going: nothing of it is theirs from here,
+	     until they have a body in it again. Picking the mode once more takes the
+	     flag off them, but leaving is final for a round (RoundService), and they
+	     used to be paid the whole of it for watching the rest from the menu. Heard
+	     here rather than read off the body going, because somebody back from a
+	     dropped connection and waiting for theirs has none to lose. ]]
+	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, function(player: Player)
+		if roundRunning() then
+			since[known(player)] = nil
+			dirty = true
+		end
+	end)
+
+	--[[ Shots fired and landed. BallisticsService says how each one it turned
+	     into a ray came out; a swing, a rocket still in the air and the four
+	     Classic Tools never get that far, so none of them is ever a miss. ]]
+	local ballistics = Registry.find("BallisticsService")
+	if ballistics and ballistics.resolved then
+		serviceTrove:add(ballistics.resolved:connect(function(shooter, hit)
+			bump(shooter, "shots", 1)
+			if hit then
+				bump(shooter, "hits", 1)
+			end
+		end))
 	end
 
 	--[[ Damage dealt, split by whether it landed on the right team. Friendly fire
@@ -362,6 +587,13 @@ function StatsService:start()
 				bump(attacker, "friendlyFire", dealt)
 			else
 				bump(attacker, "damageDealt", dealt)
+				-- Health the target really lost, so emptying a shotgun into a corpse adds nothing.
+				local weapon = if typeof(ctx.weaponId) == "string"
+					then WeaponConfig.get(ctx.weaponId)
+					else nil
+				if weapon and weapon.class == "Shotgun" then
+					bump(attacker, "shotgunDamage", dealt)
+				end
 			end
 		end))
 	end
@@ -377,10 +609,23 @@ function StatsService:start()
 		after it announces the phase, so this reaches every client one remote
 		behind the WaveChanged it belongs to.
 	]]
-	local round = Registry.find("RoundService")
 	if round and round.phaseChanged then
 		serviceTrove:add(round.phaseChanged:connect(function()
 			self:broadcast()
+		end))
+	end
+
+	if round and round.waveChanged then
+		serviceTrove:add(round.waveChanged:connect(function(index)
+			waveNow = math.max(math.floor(tonumber(index) or 0), 1)
+			if not survivors or typeof(survivors.getState) ~= "function" then
+				return
+			end
+			for _, player in Players:GetPlayers() do
+				if survivors:getState(player) ~= STATE.Spectating then
+					noteBody(player)
+				end
+			end
 		end))
 	end
 
@@ -407,8 +652,32 @@ function StatsService:start()
 		table.clear(wallets)
 	end)
 
+	--[[ Hands somebody back what they had done before their connection dropped, on
+	     top of anything they have done since. ]]
+	local function giveBack(player: Player)
+		local held = away[player.UserId]
+		away[player.UserId] = nil
+		if not held or not roundRunning() then
+			return
+		end
+		local row = recordFor(player)
+		for key, value in held.row do
+			row[key] = (row[key] or 0) + value
+		end
+		local guns = weaponKills[player] or {}
+		for weaponId, kills in held.weapons or {} do
+			guns[weaponId] = (guns[weaponId] or 0) + kills
+		end
+		weaponKills[player] = guns
+		--[[ In it, and never from the start again: an escape without going
+		     down and a fastest escape are both about the whole of it. ]]
+		since[player] = math.max(waveNow, 2)
+		dirty = true
+	end
+
 	serviceTrove:connect(Players.PlayerAdded, function(player)
 		recordFor(player)
+		giveBack(player)
 		pushLeaderboard(player)
 		watchWallet(player)
 		dirty = true
@@ -427,8 +696,27 @@ function StatsService:start()
 			wallet:Disconnect()
 			wallets[player] = nil
 		end
+		if
+			since[player]
+			and stats[player]
+			and waveNow > 0
+			and roundRunning()
+			and player:GetAttribute(Attributes.Player.LeftMatch) ~= true
+		then
+			away[player.UserId] = { row = stats[player], weapons = weaponKills[player] }
+			--[[ Roblox can add the Player somebody comes back as before it has
+			     taken the old one out. Then they are here already. ]]
+			for _, other in Players:GetPlayers() do
+				if other ~= player and other.UserId == player.UserId then
+					giveBack(other)
+				end
+			end
+		end
 		stats[player] = nil
-		session[player] = nil
+		weaponKills[player] = nil
+		since[player] = nil
+		fromLedge[player] = nil
+		lastPull[player] = nil
 	end)
 
 	serviceTrove:connect(RunService.Heartbeat, function(dt)

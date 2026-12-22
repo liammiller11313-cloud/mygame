@@ -42,6 +42,7 @@
 ]]
 
 local ProgressionConfig = require(script.Parent.ProgressionConfig)
+local RecordConfig = require(script.Parent.RecordConfig)
 
 local LeaderboardConfig = {}
 
@@ -174,6 +175,12 @@ end
 	counter that was never started cannot be started retroactively, and the day
 	somebody wants a board for boss kills is a day it matters whether the number
 	has been counting since launch or since that afternoon.
+
+	Add to it freely and rename nothing: a profile saved before a field existed
+	reads 0 for it, so 0 has to mean "nothing yet" for every one of them, the
+	personal bests included. Kills by weapon are not here; they are a table of
+	their own on the profile, because which weapons there are is not this file's
+	to say.
 ]]
 function LeaderboardConfig.blankLifetime(): { [string]: number }
 	return {
@@ -185,20 +192,38 @@ function LeaderboardConfig.blankLifetime(): { [string]: number }
 		headshots = 0,
 		revives = 0,
 		bestWave = 0,
+		-- Campaigns escaped: every one, and by map (RecordConfig.Campaigns).
+		campaignWins = 0,
+		escZombieville = 0,
+		escClinton = 0,
+		escCrossroads = 0,
+		-- Weeks in which all three weekly orders were finished.
+		weeklies = 0,
+		--[[ Personal bests (RecordConfig.Bests): one round's number each, never a
+		     sum. The first is seconds, and lower is better. ]]
+		fastestEscape = 0,
+		bestRevives = 0,
+		bestRound = 0,
 	}
 end
 
---[[ Whether a lifetime field is a running total rather than a high-water mark.
-     Derived from the boards where one says, and defaulting to Total — every
-     unranked field in the blank row above is a count of things that happened,
-     and a count that stopped summing is a count that is wrong. ]]
+--[[ Whether a lifetime field keeps one round's best rather than a running total.
+     Said by its board or by RecordConfig.Bests, and defaulting to Total — every
+     other field in the blank row above is a count of things that happened, and
+     a count that stopped summing is a count that is wrong. ]]
 function LeaderboardConfig.isBest(stat: string): boolean
 	for _, board in BOARDS do
 		if board.stat == stat then
 			return board.mode == "Best"
 		end
 	end
-	return false
+	return RecordConfig.getBest(stat) ~= nil
+end
+
+-- Whether a best is beaten by going LOWER, which only a time is. isBest says yes of it as well.
+function LeaderboardConfig.isLeast(stat: string): boolean
+	local best = RecordConfig.getBest(stat)
+	return best ~= nil and best.least == true
 end
 
 --[[

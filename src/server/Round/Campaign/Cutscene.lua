@@ -19,8 +19,9 @@
 	               of every screen's boarders list; 0 for everybody else;
 	  on its feet  the horde gone and every pin with it, the downed and the
 	               hanging stood up, and the dead brought back FIRST, the
-	               out-of-lives among them, so every screen has a body to make
-	               each stand-in from and the whole team boards.
+	               out-of-lives among them, with whoever's connection dropped
+	               out of this round and who is back, so every screen has a body
+	               to make each stand-in from and the whole team boards.
 
 	── START (CampaignService:onFinaleSurvived, inside RoundService's hold) ────
 	RoundService has stopped the Director, zeroed the budget, said Calm and
@@ -43,11 +44,13 @@
 	     the landing zone itself (nearer than Landing.Clearance), so the nose is
 	     never arbitrary. The nose worked out again from it (Landing.facing);
 	  4. the dead first (BringBackDead): every dead player not in the menu,
-	     out of lives or not, through SurvivorService's own _releaseBody and
-	     _respawn (forCutscene), each on the respawn line from the team toward
-	     the helicopter (SeatOffset, SeatSpacing, SeatsPerColumn, SeatColumns),
-	     on a floor with room to stand; then a wait, LateSeat at most, for their
-	     bodies, and for anybody still in the air from a jump to land;
+	     out of lives or not, and every teammate back after a dropped
+	     connection who has no body yet (needsBody), through SurvivorService's
+	     own _releaseBody and _respawn (forCutscene), each on the respawn line
+	     from the team toward the helicopter (SeatOffset, SeatSpacing,
+	     SeatsPerColumn, SeatColumns), on a floor with room to stand; then a
+	     wait, LateSeat at most, for their bodies, and for anybody still in the
+	     air from a jump to land;
 	  5. the seats: every player in the round with a body, the ones just
 	     brought back included however late, in the server's player order;
 	  6. held where they stand: each boarder's root taken from its client and
@@ -218,6 +221,21 @@ end
 -- In the round with a life to board with: neither dead nor watching.
 local function upright(state: string): boolean
 	return state ~= STATE.Dead and state ~= STATE.Spectating
+end
+
+--[[ On the team, with nothing to board in: the dead, and whoever's connection
+     dropped out of this round and who is back in the server. They wait for the
+     next way onto the team (RoundService:letIn), and once the finale's last wave
+     is running there is no other but this. They were the only ones the
+     helicopter left behind, while a teammate who had died was stood up for it.
+     Somebody who has not been in the round is a watcher, and stays one. ]]
+local function needsBody(player: Player): boolean
+	local state = stateOf(player)
+	if state ~= STATE.Spectating then
+		return state == STATE.Dead
+	end
+	local ok, back = serviceCall("RoundService", "isComingBack", player)
+	return ok and back == true
 end
 
 local function rootOf(model: Model?): BasePart?
@@ -448,7 +466,7 @@ end
        failed         the thread threw;
        startedAt      T0 once published, 0 before;
        black          [player] = true: that screen has gone black (noteBlack);
-       brought        [player] = { old = the corpse, at = where it was sent };
+       brought        [player] = { old = the corpse, if any, at = where it was sent };
        late           [player] = true: seated, body not held yet;
        anchored       [root] = true: anchored by this, let go by reset;
        kept           [root] = true: watched, and taken back if let go;
@@ -741,7 +759,8 @@ local function begin(run)
 	end
 	local board, facing = fitBoard(landing, standing)
 
-	-- 4. The dead first, the out-of-lives with them, on the line toward the helicopter.
+	--[[ 4. The dead first, the out-of-lives with them, and whoever is back after a
+	     dropped connection, on the line toward the helicopter. ]]
 	local brought = run.brought
 	local survivors = Registry.find("SurvivorService")
 	if CUT.BringBackDead then
@@ -757,7 +776,7 @@ local function begin(run)
 				table.insert(living, root.Position)
 			end
 			for _, player in Players:GetPlayers() do
-				if not inMenu(player) and stateOf(player) == STATE.Dead then
+				if not inMenu(player) and needsBody(player) then
 					local floor = spotFor(board, lz, #taken + 1, room, taken, living)
 					table.insert(taken, floor)
 					local stand = floor + UP * STAND_HEIGHT

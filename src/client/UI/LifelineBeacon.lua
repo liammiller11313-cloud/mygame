@@ -1,7 +1,7 @@
 --!strict
 --[[
-	LifelineBeacon — one beacon on LIFELINE's ring, as Instances: the square,
-	the glyph inside it, the bar under it and the caption beside it.
+	LifelineBeacon — one of LIFELINE's beacons, as Instances: the square, the
+	glyph inside it, the bar under it and the caption beside it.
 
 	LifelineController decides who a beacon is for, what it says, where it goes
 	and how it comes and goes; this is only how that looks. It owns no loop and
@@ -15,14 +15,16 @@
 	the teammate's identity colour. Inside it, one glyph:
 
 	  cross  two CrossLength x CrossThickness bars in TextPrimary — down, or
-	         hanging from a ledge. A death takes the upright away.
+	         hanging from a ledge, or dead with somebody here who can bring them
+	         back. A death takes the upright away.
 	  bang   a red "!", drawn as a bar over a dot — pinned.
 	  bulb   Wally's: a 12 x 12 AccentBright square in a 24 x 24 halo at 0.75.
 
 	Under it, a 28 x 3 AccentBright bar on a dark track: a revive's progress,
 	or Wally's health. Beside it, the caption: the name at Small, and under it
-	what is wrong and how far, at Tiny — the two smallest sizes this interface
-	allows, and at the phone's 0.75 floor still nine real pixels.
+	what is wrong, or how long until it is put right, and how far, at Tiny — the
+	two smallest sizes this interface allows, and at the phone's 0.75 floor still
+	nine real pixels.
 
 	── TWO SCALES ──────────────────────────────────────────────────────────────
 	The square carries one UIScale, which a UiMotion.Punch owns: the pop it
@@ -70,7 +72,7 @@ local CAPTION_GAP = 4
      than run into the next beacon. ]]
 local CAPTION_WIDTH = 170
 local NAME_HEIGHT = TEXT.Small + 3
-local STATUS_HEIGHT = TEXT.Tiny + 3
+local STATUS_HEIGHT = TEXT.Small + 3
 local CAPTION_HEIGHT = NAME_HEIGHT + STATUS_HEIGHT
 
 -- "Panel at 0.15": the square's fill. The track the bar fills along is darker.
@@ -189,6 +191,15 @@ export type Beacon = typeof(setmetatable(
 		kick: boolean,
 		angle: number,
 		drawAngle: number,
+		-- "ring" or "body", or "" for one that has not been put anywhere yet.
+		place: string,
+		-- What is left of the way across from one to the other, in seconds, and where it set out from.
+		slide: number,
+		fromX: number,
+		fromY: number,
+		-- Whether it is over the crosshair, and how far it has faded for that: 1 is not at all.
+		near: boolean,
+		dim: number,
 		order: number,
 		tone: Color3,
 		toneAt: number,
@@ -204,6 +215,7 @@ export type Beacon = typeof(setmetatable(
 		statusKind: string,
 		statusPin: string,
 		statusMetres: number,
+		statusSeconds: number,
 		nameShown: string,
 	},
 	LifelineBeacon
@@ -271,8 +283,9 @@ local function hex(color: Color3): string
 	)
 end
 
--- Danger as a RichText colour, for the pinning special and for DEAD.
+-- Danger as a RichText colour, for the pinning special and for DEAD; and the panel's for UP IN 3.
 local DANGER_HEX = hex(COLOR.Danger)
+local HELP_HEX = hex(COLOR.AccentBright)
 
 local function textWidth(text: string, font: Enum.Font, size: number): number
 	local ok, bounds = pcall(function()
@@ -384,7 +397,7 @@ function LifelineBeacon.new(parent: Instance, index: number, wally: boolean): Be
 	local caption = Widgets.frame(holder, "Caption", COLOR.Panel, 1)
 	caption.Size = UDim2.fromOffset(CAPTION_WIDTH, CAPTION_HEIGHT)
 	local nameLabel = captionLabel(caption, "Name", TEXT.Small, COLOR.TextPrimary, NAME_HEIGHT)
-	local statusLabel = captionLabel(caption, "Status", TEXT.Tiny, COLOR.TextSecondary, STATUS_HEIGHT)
+	local statusLabel = captionLabel(caption, "Status", TEXT.Small, COLOR.TextSecondary, STATUS_HEIGHT)
 	statusLabel.Position = UDim2.fromOffset(0, NAME_HEIGHT)
 	statusLabel.RichText = true
 
@@ -425,6 +438,12 @@ function LifelineBeacon.new(parent: Instance, index: number, wally: boolean): Be
 		kick = false,
 		angle = 0,
 		drawAngle = 0,
+		place = "",
+		slide = 0,
+		fromX = 0,
+		fromY = 0,
+		near = false,
+		dim = 1,
 		order = index,
 		tone = COLOR.Border,
 		toneAt = 0,
@@ -440,6 +459,7 @@ function LifelineBeacon.new(parent: Instance, index: number, wally: boolean): Be
 		statusKind = "",
 		statusPin = "",
 		statusMetres = -1,
+		statusSeconds = 0,
 		nameShown = "",
 	}, LifelineBeacon) :: any
 	LifelineBeacon.setSide(self, "Below")
@@ -459,25 +479,39 @@ function LifelineBeacon.setName(self: Beacon, text: string)
 end
 
 --[[ The caption's second line, rewritten only when what it says has changed:
-     the trouble, the special, or the whole number of metres. `kind` is the
-     trouble ("Pinned", "Incapacitated", "LedgeHanging"), "Dead", or "Wally"
-     for a line that is only the distance. ]]
-function LifelineBeacon.writeStatus(self: Beacon, kind: string, pin: string, metres: number)
+     the trouble, the special, the whole number of metres, or the seconds until
+     somebody has them up. `kind` is the trouble ("Pinned", "Incapacitated",
+     "LedgeHanging", "Dead"), or "Wally" for a line that is only the distance.
+     DEAD on its own is a death that has just happened, which is news and not a
+     place to go to. ]]
+function LifelineBeacon.writeStatus(self: Beacon, kind: string, pin: string, metres: number, seconds: number?)
 	if metres ~= metres then
 		metres = 0
 	end
 	metres = math.clamp(math.floor(metres + 0.5), 0, 9999)
-	if self.statusKind == kind and self.statusPin == pin and self.statusMetres == metres then
+	local left = seconds or 0
+	if
+		self.statusKind == kind
+		and self.statusPin == pin
+		and self.statusMetres == metres
+		and self.statusSeconds == left
+	then
 		return
 	end
 	self.statusKind = kind
 	self.statusPin = pin
 	self.statusMetres = metres
+	self.statusSeconds = left
 	local text: string
-	if kind == "Pinned" then
+	if left > 0 then
+		text = string.format('<font color="%s">UP IN %d</font>%s%dm', HELP_HEX, left, SEPARATOR, metres)
+	elseif kind == "Pinned" then
 		text = string.format('<font color="%s">%s</font>%s%dm', DANGER_HEX, pinName(pin), SEPARATOR, metres)
 	elseif kind == "Dead" then
 		text = string.format('<font color="%s">DEAD</font>', DANGER_HEX)
+		if metres > 0 then
+			text ..= string.format("%s%dm", SEPARATOR, metres)
+		end
 	elseif kind == "Wally" then
 		text = string.format("%dm", metres)
 	else
@@ -605,12 +639,13 @@ function LifelineBeacon.settle(self: Beacon)
 	self.punch:settle()
 end
 
---[[ Every part at the beacon's current visibility, `alpha`, in its current
-     tone. `lit` is how lit Wally's bulb is; a teammate's glyph is always fully
-     on, and a cross's upright can be dimmed separately (crossLit) for the
-     Reduce Motion version of a death. ]]
+--[[ Every part at the beacon's current visibility, `alpha`, less whatever it has
+     faded for the crosshair, in its current tone. `lit` is how lit Wally's
+     bulb is; a teammate's glyph is always fully on, and a cross's upright can
+     be dimmed separately (crossLit) for the Reduce Motion version of a
+     death. ]]
 function LifelineBeacon.paint(self: Beacon, lit: number)
-	local alpha = self.alpha
+	local alpha = self.alpha * self.dim
 	local clear = 1 - alpha
 	fadeFrame(self.box, 1 - (1 - BOX_REST) * alpha)
 	fadeStroke(self.boxStroke, clear)

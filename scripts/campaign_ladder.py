@@ -971,7 +971,7 @@ CLASSIC_STRINGS = (
     '"Wave %d of %d — %s"',
     '"Regroup — wave %d in %d seconds"',
     '"Gear up — first wave in %d seconds"',
-    '"Requisition and ready up — the round is waiting on you"',
+    '"Requisition and ready up — wave 1 waits for the team"',
     '"%d minutes until the lights come back on. Spend what you have, then call it."',
     '"%d seconds! Hold on!"',
     '"Wave %d down. %d seconds — reload."',
@@ -1005,7 +1005,7 @@ ROUND_GUARDS = (
         "WaveChanged is no longer Classic's five fields with Campaign's three added in Campaign only",
     ),
     (
-        'setObjective("Requisition and ready up — the round is waiting on you") if mode == CAMPAIGN then '
+        'setObjective("Requisition and ready up — wave 1 waits for the team") if mode == CAMPAIGN then '
         "say(CampaignConfig.Copy.Radio, CampaignConfig.Copy.PrepSay, SAY_ANNOUNCE) else say(\"\", "
         'string.format("%d minutes until the lights come back on. Spend what you have, then call it.", '
         "math.floor(CLASSIC.TotalDuration / 60)), SAY_ANNOUNCE) end",
@@ -1040,10 +1040,23 @@ ROUND_GUARDS = (
         "_enterBreather's line and callout are no longer Classic's outside Campaign",
     ),
     (
-        "elseif mode == CAMPAIGN and CampaignConfig.Join.DropInAtBreather and state == "
-        "Enums.SurvivorState.Spectating and player:GetAttribute(Attributes.Player.LeftMatch) ~= true then",
-        "_restock's drop-in is no longer Campaign's alone: in Classic and Versus a mid-round joiner waits "
-        "for the next round",
+        "local function takesLateArrivals(): boolean if mode == CAMPAIGN then return "
+        "CampaignConfig.Join.DropInAtBreather == true end return mode == GameModeConfig.Modes.Classic end",
+        "late arrivals are put on the team in Versus, where VersusService puts them on a side, or no longer in "
+        "Classic, or in Campaign with Join.DropInAtBreather off",
+    ),
+    (
+        "or not takesLateArrivals() then return end for slot, player in Players:GetPlayers() do if "
+        "survivors:getState(player) == Enums.SurvivorState.Spectating and "
+        "player:GetAttribute(Attributes.Player.LeftMatch) ~= true then local ok, admitted = "
+        "pcall(matchmaking.isAdmitted, matchmaking, player) if ok and admitted == true then "
+        "self:_dropIn(survivors, player, slot) end end end end",
+        "_dropInWaiting puts somebody on the team who was not let into this round: a player in the menu, or a "
+        "Versus ghost",
+    ),
+    (
+        "if entry.finale then self:_dropInWaiting() end",
+        "the finale's waves no longer let in whoever is waiting to join, and the finale has no breather to do it",
     ),
     (
         "local function campaignSpot(slot: number): CFrame? local campaign = campaignService()",
@@ -1127,41 +1140,70 @@ ROUND_GUARDS = (
         "getCampaignFinale no longer reads the finale number off the schedule entry under way, 0 outside Campaign",
     ),
     (
-        "local spent = (player:GetAttribute(Attributes.Player.Health) or 0) < GameConfig.Survivor.StartHealth or "
+        "if phase == PHASE.Active or phase == PHASE.Breather then return true end return phase == PHASE.Prep and "
+        "((player:GetAttribute(Attributes.Player.Health) or 0) < GameConfig.Survivor.StartHealth or "
         "(player:GetAttribute(Attributes.Player.IncapCount) or 0) > 0 or "
-        "(player:GetAttribute(Attributes.Player.Deaths) or 0) > 0 local left = false "
+        "(player:GetAttribute(Attributes.Player.Deaths) or 0) > 0) end",
+        "hasSpent no longer counts any body once the first wave is under way, or in the prep one already hurt, "
+        "downed or dead there",
+    ),
+    (
+        "local spent = hasSpent(player) local left = false "
         'local survivors = Registry.find("SurvivorService") if survivors and typeof(survivors.leaveRound) == '
-        '"function" then '
-        "left = survivors:leaveRound(player) == true end if left and mode == CAMPAIGN and self:isRunning() and "
-        "(phase == PHASE.Active or phase == PHASE.Breather or (phase == PHASE.Prep and spent)) then "
-        'campaignLeavers[player] = true end local versus = Registry.find("VersusService")',
-        "the LeaveMatch handler no longer remembers a Campaign leaver (only in a running Campaign round once its "
-        "first wave is under way, or in its prep for a body already hurt, downed or dead there, read before "
-        "leaveRound, and only when SurvivorService took a body or a corpse, asked before "
-        "VersusService's leaveMatch, which says "
-        "true for any watcher holding a Versus slot), so a trip to the menu could buy a fresh body at a "
-        "breather, or a watcher who never had one could lose the drop-in on a server that has hosted Versus",
+        '"function" then left = survivors:leaveRound(player) == true end local owed = dropped[player.UserId] if '
+        "owed and owed.fresh then owed = nil dropped[player.UserId] = nil end if (left or owed ~= "
+        "nil) and spent and mode ~= GameModeConfig.Modes.Versus and self:isRunning() then "
+        'leavers[player.UserId] = true end local versus = Registry.find("VersusService")',
+        "the LeaveMatch handler no longer remembers who walked out of a running round (by UserId, so leaving the "
+        "server too changes nothing; read before leaveRound takes the body; only when SurvivorService took a "
+        "body or a corpse, asked before VersusService's leaveMatch, which says "
+        "true for any watcher holding a Versus slot; or when they were waiting to come back from a dropped "
+        "connection), so a trip to the menu could buy a fresh body at a "
+        "breather, or a watcher who never had one could lose the drop-in on a server that has hosted Versus; or "
+        "it no longer forgets somebody who dropped out before the round had begun, who would then be put back in "
+        "the round they had just left by hand",
     ),
     (
-        "table.clear(campaignLeavers) mode = if typeof(requestedMode)",
-        "startRound no longer forgets the last round's Campaign leavers before the new round's mode is set",
+        "table.clear(leavers) table.clear(dropped) table.clear(heralded) breathers = 0 mode = if "
+        "typeof(requestedMode)",
+        "startRound no longer forgets who left the last round, and what they had spent of it, before the new "
+        "round's mode is set",
     ),
     (
-        "function RoundService:isCampaignReturner(player: Player): boolean return mode == CAMPAIGN and "
-        "self:isRunning() and (campaignLeavers[player] == true or campaignQuitters[player.UserId] == true) end",
-        "isCampaignReturner no longer answers false outside a running Campaign round, or forgets who quit "
-        "the server out of it (a rejoin is a new Player: a fresh body and every life back at a breather)",
+        "local fresh = not hasSpent(player) local dead = not fresh and state == Enums.SurvivorState.Dead "
+        "dropped[id] = {fresh = fresh, deaths = if fresh then 0 else "
+        "player:GetAttribute(Attributes.Player.Deaths) or 0, falls = if fresh or dead then 0 else "
+        "player:GetAttribute(Attributes.Player.IncapCount) or 0, dead = dead, breathers = breathers}",
+        "what somebody had spent when they left the server is no longer kept by UserId (a rejoin is a new "
+        "Player: without it, a fresh body and every life back), or not that they had spent nothing (without it, "
+        "the menu for whoever drops out while the map loads or in the prep)",
     ),
     (
-        "if campaignLeavers[player] == true or player:GetAttribute(Attributes.Player.Eliminated) == true or "
-        "(hadBody and (phase == PHASE.Active or phase == PHASE.Breather or (phase == PHASE.Prep and spent))) then "
-        "campaignQuitters[player.UserId] = true end",
-        "a Campaign player who quits the server is no longer remembered by UserId as LEAVE MATCH remembers a "
-        "leaver (a body or a corpse once wave 1 is under way, one spent in the prep, the out-of-lives, a leaver)",
+        "if mode == GameModeConfig.Modes.Versus or not self:isRunning() or "
+        "player:GetAttribute(Attributes.Player.LeftMatch) == true then return end local id = player.UserId "
+        "local state = player:GetAttribute(Attributes.Player.State) local watching = bodiesOut and "
+        "(state == nil or state == Enums.SurvivorState.Spectating)",
+        "whoever drops out while the map loads, before anybody has a body, is no longer kept a place, or "
+        "somebody who had already walked out is",
     ),
     (
-        "table.clear(campaignQuitters) table.clear(campaignLeavers)",
-        "startRound no longer forgets the last round's Campaign quitters with its leavers",
+        "local spent = dropped[player.UserId] if spent and not spent.fresh then survivors:returnSurvivor(player, "
+        "spot, CLASSIC.RespawnHealth, spent.deaths, spent.falls) else if spot then",
+        "_dropIn gives somebody back from a dropped connection more than they had left",
+    ),
+    (
+        "if leavers[player.UserId] or survivors:isEliminated(player) or (spent and spent.deaths >= "
+        'GameConfig.Survivor.DeathsPerRound) then return "watch" end',
+        "letIn lets somebody back onto the team who walked out of this round, or who is out of lives",
+    ),
+    (
+        "local justGone = spent ~= nil and spent.breathers == breathers if phase == PHASE.Breather and not "
+        'justGone then self:_dropIn(survivors, player, slot) return "in" end',
+        "dropping out and coming back in the same breather is a heal again",
+    ),
+    (
+        'if not way or (way == "wave" and justGone and (spent :: Spent).dead) then return "watch" end',
+        "somebody who died in the finale can quit and rejoin to get up in it again, which nobody who stays can",
     ),
 )
 # startRound's fallback, as a pattern so its two warnings can be reworded freely.
@@ -1170,7 +1212,7 @@ ROUND_FALLBACK = (
     r'if not CampaignConfig\.Enabled then warnOnce\("[^"]*", "[^"]*"\) mode = GameModeConfig\.Modes\.Classic '
     r'elseif #MapConfig\.idsForMode\(mode, available\) == 0 then warnOnce\("[^"]*", "[^"]*"\) '
     r"mode = GameModeConfig\.Modes\.Classic end end campaignFinale = false campaignCutsceneAt = 0 lastLine = nil "
-    r"generation \+= 1 rollModifier\(\)"
+    r"generation \+= 1 local mine = generation rollModifier\(\)"
 )
 
 

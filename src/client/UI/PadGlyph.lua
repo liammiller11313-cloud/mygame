@@ -25,7 +25,8 @@
 	phone gets in a fight is drawn in the same hand. ItemIcon borrows the slot
 	pictures (Shoot, Melee, Throw, Heal, Pills) as an empty hotbar tile's sign,
 	drawn at 24 reference px, so a change to one of those shows on the hotbar
-	too.
+	too. And a ping's mark wears one of these at 22 (CalloutController), which is
+	the smallest any of them is drawn: CalloutConfig says which goes on what.
 
 	── THE RULES THE TABLE KEEPS ───────────────────────────────────────────────
 	Strokes are 9 to 11 units; a fine line is 8 and nothing is under 6. On the
@@ -124,7 +125,7 @@ local GLYPHS: { [string]: { { any } } } = {
 		{ "bar", 73, 51, 7, 8, 0 },
 		{ "bar", 30, 66, 10, 24, 38 },
 	},
-	-- PING (the context button with nothing to use): a map pin.
+	-- PING, and a ping of nothing in particular: a map pin.
 	Ping = {
 		{ "ring", 50, 36, 52, 11 },
 		{ "bar", 39.6, 70, 11, 42, -27 },
@@ -151,6 +152,31 @@ local GLYPHS: { [string]: { { any } } } = {
 		{ "pill", 33, 67, 40, 34, -45 },
 		{ "bar", 40, 60, 20, 34, -45 },
 	},
+	--[[ The four a ping has that no button does (CalloutConfig). A gun on the
+	     floor: a pistol, because a cartridge is what AMMO wears. ]]
+	Gun = {
+		{ "bar", 52, 32, 80, 22, 0 },
+		{ "bar", 29, 62, 21, 46, 14 },
+		{ "bar", 53, 52, 9, 18, 0 },
+	},
+	-- A door: its frame, standing on the floor, and the handle.
+	Door = {
+		{ "bar", 25, 50, 10, 84, 0 },
+		{ "bar", 75, 50, 10, 84, 0 },
+		{ "bar", 50, 13, 60, 10, 0 },
+		{ "bar", 50, 91, 90, 10, 0 },
+		{ "dot", 60, 53, 13 },
+	},
+	-- Something the team has to do: a flag on its pole.
+	Flag = {
+		{ "bar", 24, 50, 11, 92, 0 },
+		{ "bar", 58, 28, 58, 42, 0 },
+	},
+	-- A teammate: head and shoulders.
+	Person = {
+		{ "dot", 50, 25, 36 },
+		{ "dome", 50, 74, 76, 52, 0.86 },
+	},
 	-- FIRE while dead and watching a teammate: the spectate camera's next.
 	Next = {
 		{ "bar", 46, 50, 64, 11, 0 },
@@ -162,6 +188,16 @@ local GLYPHS: { [string]: { { any } } } = {
 		{ "bar", 54, 50, 64, 11, 0 },
 		{ "bar", 30, 39.5, 34, 11, -45 },
 		{ "bar", 30, 60.5, 34, 11, 45 },
+	},
+	--[[ Not a pad button's: the ammo counter's on touch, which swaps the two guns
+	     (HudController's buildAmmo, at 26 reference px). An arrow each way. ]]
+	Swap = {
+		{ "bar", 46, 33, 60, 10, 0 },
+		{ "bar", 70, 25.5, 26, 10, 45 },
+		{ "bar", 70, 40.5, 26, 10, -45 },
+		{ "bar", 54, 67, 60, 10, 0 },
+		{ "bar", 30, 59.5, 26, 10, -45 },
+		{ "bar", 30, 74.5, 26, 10, 45 },
 	},
 	-- The touch CANCEL under an ability placement (AbilityController): an X.
 	Cancel = {
@@ -223,10 +259,10 @@ local GLYPHS: { [string]: { { any } } } = {
 	},
 }
 
---[[ Which glyph each pad verb shows. Ping is here because the context button
-     becomes it when there is nothing to use (TouchController's
-     CONTEXT_FALLBACK). The ability buttons are not: they show the ability in
-     their slot, see forAbility. ]]
+--[[ Which glyph each pad verb shows. Ping is a tablet's own button, and what a
+     phone's context button becomes when there is nothing to use
+     (TouchController's CONTEXT_FALLBACK). The ability buttons are not here:
+     they show the ability in their slot, see forAbility. ]]
 local ACTION_GLYPH: { [string]: string } = {
 	Fire = "Shoot",
 	Aim = "Aim",
@@ -442,6 +478,7 @@ function PadGlyph.build(parent: GuiObject, name: string, boxPx: number)
 		strokes = strokes,
 		images = images,
 		color = nil :: Color3?,
+		clear = 0,
 	}, Glyph)
 end
 
@@ -458,6 +495,24 @@ function Glyph:setColor(color: Color3)
 	end
 	for _, image in self.images do
 		image.ImageColor3 = color
+	end
+end
+
+--[[ How see-through the whole picture is, 0 for solid. For one that comes and
+     goes with the thing it is on, a ping's mark; a button's never does. ]]
+function Glyph:setFade(clear: number)
+	if self.clear == clear then
+		return
+	end
+	self.clear = clear
+	for _, frame in self.fills do
+		frame.BackgroundTransparency = clear
+	end
+	for _, stroke in self.strokes do
+		stroke.Transparency = clear
+	end
+	for _, image in self.images do
+		image.ImageTransparency = clear
 	end
 end
 

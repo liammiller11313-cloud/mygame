@@ -26,7 +26,7 @@ local GameConfig = {}
 	none. If it is stale, the log says so honestly: the code in Studio is at least
 	as new as this date, and no newer than the push that set it.
 ]]
-GameConfig.BuildStamp = "2026-12-21-alpha61"
+GameConfig.BuildStamp = "2026-12-22-alpha62"
 
 --[[
 	What the game calls itself, on screen.
@@ -299,7 +299,7 @@ GameConfig.Survivor = table.freeze({
 	     thirty, short enough that a second incident later still says something. ]]
 	FriendlyFireWarnCooldown = 4,
 	ReviveTime = 5.0,
-	ReviveHealth = 30, -- temp health you stand up with
+	ReviveHealth = 30, -- what you stand up with: temp health, but for one point that is yours
 	MaxIncapsBeforeDeath = 2, -- the third down kills you
 
 	--[[
@@ -406,7 +406,19 @@ GameConfig.Shove = table.freeze({
 --[[ Networked hit validation. The client raycasts for responsiveness and the
      server re-checks; these are the tolerances that keep that honest. ]]
 GameConfig.HitValidation = table.freeze({
-	MaxRewindTime = 0.25, -- how far back the server will rewind positions
+	--[[ A shot is resolved against the horde as the SHOOTER saw it. Their client
+	     names the bodies its shot met on its own screen and where each stood;
+	     the server takes its word for a body that really was within
+	     SeenTolerance studs of there in the last MaxRewindTime seconds. Each
+	     pellet is tried against those bodies first, where they stood, and one
+	     that met a body there is cast by the server itself, walls and all, at
+	     the same spot on it now. Everybody else is judged by where they are when
+	     the packet lands, and with this off so is everybody. See
+	     Combat/PositionHistory. ]]
+	LagCompensation = true,
+	MaxRewindTime = 0.5, -- 200 ms each way, and the engine's smoothing on top
+	SeenTolerance = 3,
+	MaxSeenBodies = 8, -- a shotgun blast into a crowd; more than this are not read
 	PositionTolerance = 18, -- studs of slack on a claimed hit position
 	MaxShotsPerSecond = 22, -- hard rate cap; above this the shot is dropped
 	MaxRangeSlack = 1.15, -- claimed distance may exceed weapon range by this much

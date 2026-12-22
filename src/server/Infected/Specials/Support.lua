@@ -27,6 +27,10 @@
 	are that decision, factored out — the scoring is shared, and what each
 	creature DOES with the score is still its own.
 
+	And the TELLS, for the opposite reason: what warns a player has to be the same
+	from all of them. `telegraph` puts the arms up for every wind-up, and
+	`playSound` sends the words that go with a sound to whoever reads captions.
+
 	── THE BRAIN IS AN OPAQUE HANDLE ───────────────────────────────────────────
 	InfectedService owns the brain and hands it here as `any`. Every call into it
 	is guarded, so a special still behaves like an ordinary infected when a hook
@@ -40,10 +44,12 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
+local Remotes = require(Shared.Net.Remotes)
 local RigUtil = require(Shared.Util.RigUtil)
 local Types = require(Shared.Types)
 
@@ -70,6 +76,16 @@ end
 function Support.resumeBrain(brain: any)
 	if brain and typeof(brain.resume) == "function" then
 		brain:resume()
+	end
+end
+
+--[[ Arms up for the length of a wind-up, so every special says "an attack is
+     coming" with the one sign the Commons already teach. Call it AFTER
+     pauseBrain, which lowers them. They come down when the time is up; 0, or
+     resumeBrain, brings them down sooner. See InfectedBrain:telegraph. ]]
+function Support.telegraph(brain: any, seconds: number)
+	if brain and typeof(brain.telegraph) == "function" then
+		brain:telegraph(seconds)
 	end
 end
 
@@ -395,10 +411,6 @@ function Support.launch(root: BasePart, velocity: Vector3, holdFor: number?)
 	end)
 end
 
---[[ One positional cue, through AudioService so it obeys AudioConfig's voice
-     limits. Specials own their own vocalisations because those are the game's
-     early-warning system, and a cue that gets dropped by a budget is a warning
-     that did not arrive. ]]
 --[[
 	The floor under a point that has people standing on it, ignoring the people.
 
@@ -434,10 +446,25 @@ function Support.groundUnderBodies(origin: Vector3, depth: number, source: Insta
 	return ground, normal
 end
 
+--[[ One positional cue, through AudioService so it obeys AudioConfig's voice
+     limits. Specials own their own vocalisations because those are the game's
+     early-warning system, and a cue that gets dropped by a budget is a warning
+     that did not arrive.
+
+     A row with a caption (AudioConfig's `captions`) sends that too, and only
+     once the sound has really started: words for a cue the budget dropped would
+     name something nobody can hear. The client draws them; see
+     UI/SubtitleController's cue. ]]
 function Support.playSound(key: string, part: BasePart)
 	local audio: any = Registry.find("AudioService")
-	if audio and typeof(audio.play) == "function" then
-		audio:play("Infected", key, part)
+	if not audio or typeof(audio.play) ~= "function" then
+		return
+	end
+	local playing = audio:play("Infected", key, part)
+	local row = AudioConfig.Infected[key]
+	if playing and row and row.caption then
+		local reach = row.rollOffMax * AudioConfig.CaptionReach
+		Remotes.fireInRange("InfectedCue", part.Position, reach, { key = key, position = part.Position })
 	end
 end
 

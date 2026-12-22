@@ -43,10 +43,12 @@ local RequisitionConfig = require(Shared.Config.RequisitionConfig)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local Covering = require(script.Parent.Covering)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiSound = require(script.Parent.UiSound)
+local TouchLayout = require(script.Parent.TouchLayout)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
@@ -84,6 +86,9 @@ local ROW_HEIGHT_TOUCH = PANEL.RowHeightTouch + 14
 local BUY_WIDTH = 108
 -- The price sits LEFT of BUY: under it, the button covered three quarters of it.
 local PRICE_WIDTH = 64
+
+-- A press this soon after the panel came up is the one that opened it.
+local SAME_PRESS = 0.1
 
 local PHASE_PREP = "Prep"
 local PHASE_BREATHER = "Breather"
@@ -129,9 +134,13 @@ local state = {
 	softSuppressed = false,
 	--[[ Whether the panel opened ITSELF for the pre-round window, as opposed to
 	     the player opening it. Only a self-opened panel closes itself again when
-	     the gate lifts: a player who deliberately opened the shop should not have
-	     it shut in their face because somebody else pressed READY. ]]
+	     the window is over (closeAfterHold): a player who deliberately opened the
+	     shop should not have it shut in their face because somebody else pressed
+	     READY. ]]
 	autoOpened = false,
+	--[[ When it was last opened. At the ready gate the press of T that opens it
+	     goes on to the handler that closes it, and must not be taken twice. ]]
+	openedAt = 0,
 }
 
 local restore = {
@@ -224,6 +233,21 @@ local function typing(): boolean
 	return ok and focused == true
 end
 
+--[[ Whether another full panel is up as well: PAUSE's SETTINGS, BACKPACK or CAREER
+     over this one. Then the controls are that panel's to give back, not this one's. ]]
+local function sharesScreen(): boolean
+	for _, name in Covering.Screens do
+		local other = if name ~= "RequisitionController" then Registry.find(name) else nil
+		if other and typeof(other.isOpen) == "function" then
+			local ok, open = pcall(other.isOpen, other)
+			if ok and open == true then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 local function setSuppressed(value: boolean, soft: boolean?)
 	local wantSoft = value and soft == true
 	if state.suppressed == value and state.softSuppressed == wantSoft then
@@ -234,7 +258,8 @@ local function setSuppressed(value: boolean, soft: boolean?)
 
 	--[[ The crosshair goes either way. The mouse is a cursor while this is open,
 	     so a reticle in the middle of the screen is pointing at nothing. ]]
-	callController("CrosshairController", "setVisible", not value)
+	local shared = sharesScreen()
+	callController("CrosshairController", "setVisible", not value and not shared)
 
 	--[[ No click-eater during the soft hold. It covered the whole screen above
 	     the touch pad, the thumbstick and the prompts, so on a phone every tap
@@ -245,14 +270,20 @@ local function setSuppressed(value: boolean, soft: boolean?)
 	end
 
 	if wantSoft then
-		callController("InputController", "setEnabled", true)
 		callController("InputController", "setMuted", HOLD_MUTED)
+		if shared then
+			return
+		end
+		callController("InputController", "setEnabled", true)
 		callController("PromptController", "setEnabled", true)
 		callController("TouchController", "setVisible", true)
 		return
 	end
 
 	callController("InputController", "setMuted", nil)
+	if shared and not value then
+		return
+	end
 	callController("InputController", "setEnabled", not value)
 	callController("PromptController", "setEnabled", not value)
 	callController("TouchController", "setVisible", not value)
@@ -384,10 +415,11 @@ local function refresh()
 	local hold = holding()
 
 	--[[ The round's condition and what answers it, but only while the team is
-	     still deciding. Between waves it is old news and the space is better
-	     spent on the rows. ]]
+	     still deciding, or somebody the hold did not wait for is (closeAfterHold).
+	     Between waves it is old news and the space is better spent on the
+	     rows. ]]
 	local modifier = ModifierConfig.active(Workspace)
-	local advise = hold and modifier ~= nil and modifier.counter ~= nil
+	local advise = (hold or state.autoOpened) and modifier ~= nil and modifier.counter ~= nil
 	if advise then
 		local answer = RequisitionConfig.get(modifier.counter)
 		counterLabel.Text = string.format(
@@ -476,6 +508,16 @@ local function refreshPanelSize()
 	)
 	local height =
 		math.min(PANEL_MAX_HEIGHT, (if viewport then viewport.Y else PANEL_MAX_HEIGHT) * PANEL.HeightScale)
+	--[[ Beside the pad on a tablet, not on it: before wave 1 this is up while the
+	     player can still walk about, and READY lay on JUMP. ]]
+	local middle = UDim.new(0.5, 0)
+	local screen = TouchLayout.now()
+	if screen.touch and not screen.short then
+		local left, right = TouchLayout.promptRoom(screen)
+		width = math.min(width, right - left)
+		middle = UDim.new(0, (left + right) / 2)
+	end
+	panel.Position = UDim2.new(middle, UDim.new(0.5, 0))
 	panel.Size = UDim2.fromOffset(width, height)
 end
 
@@ -544,7 +586,9 @@ local function build()
 	gui.Name = "FL_Requisitions"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
-	gui.DisplayOrder = UITheme.DisplayOrder.Settings
+	--[[ One under the panels PAUSE leads to. This one opens by itself at the ready
+	     gate, and SETTINGS, opened from PAUSE while it was up, came up behind it. ]]
+	gui.DisplayOrder = UITheme.DisplayOrder.Settings - 1
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Enabled = false
 	gui.Parent = player:WaitForChild("PlayerGui")
@@ -552,7 +596,7 @@ local function build()
 
 	local layer = ScaleLayer.new(gui, "Scaled")
 	local chrome = Widgets.panel(layer, trove, "REQUISITIONS", function()
-		RequisitionController:close()
+		RequisitionController:dismiss()
 	end)
 	panel = chrome.frame
 	closeButton = chrome.close
@@ -660,11 +704,18 @@ function RequisitionController:isOpen(): boolean
 	return state.open
 end
 
+--[[ Whether it takes only the trigger, as it does from the ready gate until wave 1.
+     PAUSED asks, closing over it: the legs are the player's then. ]]
+function RequisitionController:leavesControls(): boolean
+	return state.softSuppressed
+end
+
 function RequisitionController:open()
 	if state.open then
 		return
 	end
 	state.open = true
+	state.openedAt = os.clock()
 	gui.Enabled = true
 	applyTouchSizing()
 	refreshPanelSize()
@@ -691,6 +742,19 @@ function RequisitionController:close()
 		callController("MainMenuController", "reassertSuppression")
 	end
 	UiSound.play(AudioConfig.UI.MenuBack)
+end
+
+--[[ Put away by the player, which before wave 1 is an answer as well. READY is on
+     this panel and nowhere else, so whoever closed it had no way left to say they
+     were done, and both players waited out the whole hold. Not while the loadout
+     card is still up: this comes back by itself after it. ]]
+function RequisitionController:dismiss()
+	local picker = Registry.find("LoadoutController")
+	local picking = picker and picker:isPickerOpen()
+	if holding() and not picking and Attributes.get(player, PA.Ready, false) ~= true then
+		Remotes.Event.SetReady:FireServer(true)
+	end
+	self:close()
 end
 
 function RequisitionController:toggle()
@@ -731,9 +795,9 @@ function RequisitionController:start()
 		around — and is not when the whole point of the pause before wave 1 is
 		that the team is deciding something together.
 
-		It closes itself again when the gate lifts, but only if it was the one
-		that opened it: a player who deliberately opened the shop should not have
-		it shut in their face because somebody else pressed READY.
+		It closes itself again afterwards (closeAfterHold), but only if it was the
+		one that opened it: a player who deliberately opened the shop should not
+		have it shut in their face because somebody else pressed READY.
 	]]
 	--[[
 		Opened after the LOADOUT picker, not on top of it.
@@ -744,9 +808,17 @@ function RequisitionController:start()
 		holding, and the requisitions are what you buy on top of that — so this
 		waits for LoadoutController to say it is done. If the picker is not up
 		at all (a player who joined mid-prep) there is nothing to wait for.
+
+		And only for somebody who is in the round. Whoever let the countdown go
+		by still has the main menu up, and this opened across PLAY, which is
+		their way in to the friend who did not.
 	]]
 	local function openForHold()
 		if not holding() or state.open then
+			return
+		end
+		local spectating = Enums.SurvivorState.Spectating
+		if menuIsOpen() and Attributes.get(player, PA.State, spectating) == spectating then
 			return
 		end
 		state.autoOpened = true
@@ -758,6 +830,46 @@ function RequisitionController:start()
 		trove:add(loadout.pickerClosed:connect(openForHold))
 	end
 
+	--[[
+		And put away again when the window it opened for is over: as the gate lifts,
+		for everybody the gate waited for.
+
+		It does not wait for somebody who has touched nothing for a while
+		(Attributes.Player.Idle), and they may be sitting right there, reading this.
+		The wait is all that is to cost them. So for them it stays up through the
+		prep that follows, which is as calm as the hold was and takes orders just the
+		same, and goes when wave 1 comes.
+	]]
+	local function closeAfterHold()
+		if not state.autoOpened or holding() then
+			return
+		end
+		local prep = Workspace:GetAttribute(GA.WavePhase) == PHASE_PREP
+		if prep and Attributes.get(player, PA.Idle, false) == true then
+			return
+		end
+		self:close()
+	end
+	trove:connect(Workspace:GetAttributeChangedSignal(GA.WavePhase), closeAfterHold)
+	--[[ And at once for somebody who walks out of the round: it lay over the main
+	     menu, READY and all, until everybody else had pressed theirs. Whoever comes
+	     straight back in is asked again, or the others would wait out the clock. ]]
+	local out = false
+	local function followOut()
+		if player:GetAttribute(PA.LeftMatch) == true then
+			out = true
+			self:close()
+		elseif out and Attributes.get(player, PA.State, "Spectating") ~= "Spectating" then
+			out = false
+			local picker = Registry.find("LoadoutController")
+			if not (picker and picker:isPickerOpen()) then
+				openForHold()
+			end
+		end
+	end
+	trove:connect(player:GetAttributeChangedSignal(PA.LeftMatch), followOut)
+	trove:connect(player:GetAttributeChangedSignal(PA.State), followOut)
+
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.ReadyHold), function()
 		if holding() then
 			local picker = Registry.find("LoadoutController")
@@ -766,8 +878,7 @@ function RequisitionController:start()
 				openForHold()
 			end
 		elseif state.autoOpened then
-			state.autoOpened = false
-			self:close()
+			closeAfterHold()
 		elseif state.open then
 			--[[ Still open because the PLAYER opened it, and the calm window it
 			     was soft-suppressed for is over. Tighten to the ordinary rules
@@ -803,24 +914,24 @@ function RequisitionController:start()
 		there is something to close. Same arrangement as the backpack.
 	]]
 	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
-		if not state.open then
+		if not state.open or os.clock() - state.openedAt < SAME_PRESS then
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.ButtonB then
-			RequisitionController:close()
+			RequisitionController:dismiss()
 			return
 		end
 		-- During the soft hold the panel's own key is muted, so it arrives
 		-- processed; it is still the way to close what the hold auto-opened.
 		if boundToPanel(input.KeyCode) and (not processed or (state.softSuppressed and not typing())) then
-			RequisitionController:close()
+			RequisitionController:dismiss()
 			return
 		end
 		if processed then
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.Escape then
-			RequisitionController:close()
+			RequisitionController:dismiss()
 		end
 	end)
 

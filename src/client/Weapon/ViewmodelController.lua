@@ -328,7 +328,8 @@ end
 
 --[[
 	The field of view the offsets above were authored against — Roblox's default,
-	and what the camera sits at from the hip.
+	and what the camera sits at from the hip until the player changes it (FIELD OF
+	VIEW). See hipDepth for a view narrower than this.
 
 	Apparent size goes as 1/tan(fov/2), so a scope that pulls the frame from 70
 	degrees to the M1A EBR's 34 magnifies the weapon 2.3x. Left uncompensated the
@@ -357,15 +358,6 @@ local SIGHT_MAX_OFFSET = 2.5
      called the end of the barrel. ]]
 local MUZZLE_NAMES = ModelFacing.MuzzleNames
 local SIGHT_NAMES = { "Sight", "AimPoint", "AimPart", "Iron" }
---[[ The attachment PlaceholderFactory stamps on every weapon it prepares, and
-     the one the WORLD model is held by. See pinPivot for why the first-person
-     copy now uses it too. ]]
-local GRIP_NAMES = { "Grip" }
-
---[[ Weapons already reported as having no Grip. One line each per session: this
-     fires on every draw of the weapon, and a warning per swap is a warning
-     nobody reads. ]]
-local warnedNoGrip: { [string]: boolean } = {}
 
 -- Sway. The weapon lags the camera, which is the single cheapest cue that the
 -- thing has mass. Clamped so a flick of the mouse cannot throw it off screen.
@@ -674,6 +666,10 @@ local cameraController: any = nil
 	would run the moment the clone is parented to the Camera, and a Sound left
 	Playing would loop under the player's ear forever with nothing to stop it.
 	Both are stripped here, while the clone is still parented to nil.
+
+	What goes is what the server takes out of the copies it prepares
+	(PlaceholderFactory's STRIPPED_CLASSES), with anything inside it. The copy
+	here can be the artist's own, and the two have to measure the same gun.
 ]]
 local function prepare(instance: Instance)
 	for _, descendant in instance:GetDescendants() do
@@ -692,6 +688,13 @@ local function prepare(instance: Instance)
 		elseif descendant:IsA("Sound") then
 			-- Every sound this weapon makes is played by WeaponController, in 2D,
 			-- on the frame it happened. Nothing the model brought is wanted.
+			descendant:Destroy()
+		elseif
+			descendant:IsA("ProximityPrompt")
+			or descendant:IsA("ClickDetector")
+			or descendant:IsA("BodyMover")
+		then
+			-- A prompt would show: its words, over the gun in the player's own hands.
 			descendant:Destroy()
 		elseif descendant:IsA("Camera") then
 			--[[ A ThumbnailCamera, left behind by whoever rendered the model's
@@ -959,153 +962,53 @@ local function attachmentHost(built: Model): BasePart?
 	return largestPart(built)
 end
 
---[[ Which way a supplied model is built, and whether that is close enough to
-     forward to leave alone. Shared with the WORLD model's grip — see
-     Shared/Util/ModelFacing, whose header carries the reasoning for both. ]]
-local function pinPivot(built: Model, host: BasePart, definition: any, supplied: boolean)
-	local pivot = built:GetPivot()
-	local low, high = ModelFacing.extents(built, pivot)
-	local centre = (low + high) * 0.5
+--[[
+	Puts the weapon's pivot where the pose table expects it: front down the
+	barrel, top up.
 
-	--[[ A hand-authored roll about the barrel, in radians. Applied whether or
-	     not the model needed straightening, because pointing a gun forward and
-	     rolling it upright are different questions and a model can be right
-	     about the first and wrong about the second, and a model can be wrong in
-	     ways the measurement cannot see at all. See WeaponConfig.modelRotation.
+	── NOTHING IS WORKED OUT HERE ──────────────────────────────────────────────
+	Which way the gun points and which side is up is ModelFacing's answer, turned
+	by WeaponConfig.modelRotation, and it is the one the server builds every
+	teammate's Grip from. The copy in front of the camera can be either of two
+	things: the artist's own model, when there is one in Assets.Viewmodels, or
+	the server's prepared copy, which carries that Grip. The two are read by one
+	rule, so which of them a gun happens to have cannot turn it.
 
-	     NEGATED, and that is not a typo. PivotTo applies target * pivot^-1 to
-	     the geometry, so post-multiplying the pivot by R rotates the MODEL by
-	     R inverse. The config says what the model should do; the sign flip is
-	     what makes that true. ]]
-	local wanted = if definition then definition.modelRotation else nil
-	local spin = if typeof(wanted) == "Vector3"
-		then CFrame.Angles(math.rad(-wanted.X), math.rad(-wanted.Y), math.rad(-wanted.Z))
-		else CFrame.identity
+	This function used to measure the first kind for itself, by a rule that agreed
+	with the server's about the barrel and not about the top. Reported from a
+	real game: right on a teammate, on its side in your own hands.
 
-	--[[
-		THE GRIP IS THE ANSWER, AND THE WORLD MODEL ALREADY HAD IT.
+	── AND IT NEVER JUMPS ──────────────────────────────────────────────────────
+	The pose table puts this point at the hip and on the centre line, so where it
+	sits in the gun decides where the gun sits on screen. It is the same place for
+	every gun of a kind, whichever way its model was built: the hold point if it
+	has one, else its PrimaryPart, else the middle of its box. Turning a gun
+	round, or over, turns it about that point and moves nothing else.
 
-		Reported from a real game: the tactical shotgun is correct when you look
-		at a teammate holding it and sideways in your own hands. One model, two
-		orientations, which can only mean the two hands are deciding
-		independently — and they were.
-
-		PlaceholderFactory.ensureGrip builds a Grip attachment whose -Z is the
-		barrel it measured and whose up is a roll it derived, both in the
-		handle's own space. CarryVisualService.holdPose then aligns THAT to the
-		hand, so the world model never touches the handle's own rotation and
-		comes out right whatever the artist did with it.
-
-		This function did something else entirely: when it judged a model already
-		forward it returned, leaving the PrimaryPart set — so PivotTo posed the
-		viewmodel by the HANDLE's raw CFrame. A handle rotated relative to the
-		gun body is then a gun rotated on screen, in first person only.
-
-		So take the same answer. Pivoting by the grip makes the two hands agree
-		by construction rather than by both happening to be right, and it is
-		strictly more information than this function was deriving for itself:
-		the grip already encodes the barrel AND the roll, measured once, on the
-		server, by the code that owns the question.
-	]]
-	--[[ A pair has TWO grips, one per gun, and findAttachment would return
-	     whichever half it reached first — which is descendant order, and
-	     therefore not a decision. The right gun wins, for the same reason
-	     adoptDualWeapon makes its handle the model's PrimaryPart: it is the one
-	     every other path in the game treats as the weapon. ]]
-	local rightHalf = built:FindFirstChild("FL_Right")
-	local grip = (rightHalf and findAttachment(rightHalf, GRIP_NAMES)) or findAttachment(built, GRIP_NAMES)
-	if grip and grip.Parent then
-		built.PrimaryPart = nil
-		--[[ Once. A grip the asset pipeline already rotated carries the turn,
-		     and applying `spin` again doubled it: the RPG-7 Walrus Spec's
-		     half-turn fix became a full turn and pointed it backwards in first
-		     person. A raw model's own grip still gets it here. ]]
-		local gripSpin = if grip:GetAttribute("FL_ModelRotationApplied") == true
-			then CFrame.identity
-			else spin
-		built.WorldPivot = grip.WorldCFrame * gripSpin
+	WorldPivot is only honoured with no PrimaryPart, so that goes. Its place in
+	the gun is kept, one line up.
+]]
+local function pinPivot(built: Model, definition: any, supplied: boolean)
+	-- The turn is about the artist's model. The stand-in this file builds when
+	-- there is none is already the right way round.
+	local rotation = if supplied and definition then definition.modelRotation else nil
+	--[[ A pair is posed by its first gun, which in the server's copy is the right
+	     one: the half every other path in the game treats as the weapon. ]]
+	local pair = if definition and definition.dualWield then ModelFacing.halvesOf(built) else nil
+	local reading = if pair
+		then ModelFacing.read(pair[1].model, rotation, pair[1].handle)
+		else ModelFacing.read(built, rotation)
+	if not reading then
 		return
 	end
 
-	--[[
-		No grip. Two very different causes, and only one of them is fine.
-
-		The benign one is a grey-box this file built for a weapon with no art;
-		`buildFallback` never stamps a Grip and never needed to, because it also
-		builds the model pointing the right way.
-
-		The other one is a SUPPLIED model that never went through the weapon
-		pipeline, and it is worth a line in the output because it is invisible
-		otherwise. PlaceholderFactory prepares a CLONE and leaves the user's
-		original untouched, and it deliberately does not publish that clone when
-		the client can already reach the original — so a model kept in
-		Assets.Viewmodels is cloned here straight from the user's tree, with no
-		Grip on it, and this function silently falls back to measuring. Which is
-		the behaviour the tactical shotgun was sideways under: right in the world
-		where CarryVisualService uses the grip, wrong in the hand where this
-		guessed.
-
-		Guessing is still the right thing to do — a measured model is usually
-		fine and a missing weapon is worse than a rotated one. Guessing SILENTLY
-		is not, because the symptom is "it looks a bit off", which is the hardest
-		possible thing to report and the easiest to live with.
-	]]
-	--[[ Only for a SUPPLIED model, and named by the weapon rather than by the
-	     model — `built.Name` is "FL_Viewmodel" by the time this runs, which
-	     would report every weapon under one name and therefore report exactly
-	     one of them. A grey-box has no Grip either and is not a problem: it is
-	     already listed in PlaceholderFactory's boot report, and warning about it
-	     twice would bury the case that matters under the case that does not. ]]
-	local named = (definition and definition.id) or built.Name
-	if supplied and not warnedNoGrip[named] then
-		warnedNoGrip[named] = true
-		warn(
-			string.format(
-				"[ViewmodelController] %q has no Grip attachment, so its first-person "
-					.. "rotation is being measured rather than read. If it looks rotated in "
-					.. "the hand but correct on a teammate, that is why: put the model in "
-					.. "Assets.Weapons rather than Assets.Viewmodels so the pipeline "
-					.. "prepares the copy the client actually draws.",
-				named
-			)
-		)
+	local frame = reading.frame
+	local primary = built.PrimaryPart
+	if primary and not reading.hold then
+		frame = CFrame.new(primary:GetPivot().Position) * frame.Rotation
 	end
-
-	local forward = ModelFacing.forwardOf(built, host, pivot)
-	if ModelFacing.isForward(forward) and spin == CFrame.identity then
-		-- Already pointing the right way and asking for no roll. Old behaviour.
-		if built.PrimaryPart then
-			return
-		end
-		built.WorldPivot = built:GetBoundingBox()
-		return
-	end
-
-	--[[ The pivot is only honoured when there is no PrimaryPart: with one set,
-	     GetPivot returns that part's CFrame and WorldPivot is ignored entirely.
-	     So straightening a model means giving up the artist's choice of pivot —
-	     which is the cheaper of the two, since a pivot only decides where the
-	     model is measured from and the orientation decides whether it is a gun or
-	     a plank lying across the screen.
-
-	     A roll needs the same trade for the same reason, which is why it cannot
-	     be applied in the early return above. ]]
 	built.PrimaryPart = nil
-
-	--[[ A model already facing forward is rolled about its OWN -Z rather than
-	     about a re-derived barrel: there is nothing to straighten, and running
-	     it through lookAt would throw away a deliberate cant the tolerance was
-	     written to preserve. ]]
-	local aim = forward
-	if ModelFacing.isForward(aim) then
-		aim = -Vector3.zAxis
-	end
-
-	--[[ Roll is taken from world up unless the barrel IS up, where there is no
-	     meaningful up left and any perpendicular will do — which is exactly the
-	     case modelRotation exists to correct by hand. ]]
-	local up = if math.abs(aim.Y) > 0.9 then Vector3.zAxis else Vector3.yAxis
-	built.WorldPivot = pivot * CFrame.new(centre) * CFrame.lookAt(Vector3.zero, aim, up) * spin
+	built.WorldPivot = frame
 end
 
 --[[
@@ -1358,21 +1261,26 @@ local function buildArms(built: Model, definition: any)
 end
 
 --[[ Every model gets a Muzzle. When the art did not ship one it is invented at
-     the forward-most point of the bounding box — the tip of the barrel, for any
-     model posed the way the table above assumes — so the flash, the tracer
-     origin and the ejection port have somewhere to be either way. ]]
+     the forward-most point of the bounding box — the tip of the barrel, now that
+     pinPivot has pointed the pivot down it — so the flash, the tracer origin and
+     the ejection port have somewhere to be either way.
+
+     One the artist did ship keeps its place and takes the gun's own axes, as the
+     server gives the copies it prepares: the brass, the dropped magazine and the
+     flash are laid out along it, and an attachment put on a part in Studio has
+     whatever rotation that part has. ]]
 local function ensureMuzzle(built: Model, host: BasePart): Attachment
 	local existing = findAttachment(built, MUZZLE_NAMES)
 	if existing then
+		existing.WorldCFrame = CFrame.new(existing.WorldPosition) * built:GetPivot().Rotation
 		return existing
 	end
 	local boxCFrame, size = built:GetBoundingBox()
 	local attachment = Instance.new("Attachment")
 	attachment.Name = "Muzzle"
-	--[[ Marked invented, like the server's. This one is placed along -Z, which
-	     is correct here because pinPivot has already straightened the model —
-	     but ModelFacing must still never read it back as evidence of how the
-	     art was built. See ModelFacing.InventedAttribute. ]]
+	--[[ Marked invented, like the server's: ModelFacing must never read it back
+	     as evidence of how the art was built. See
+	     ModelFacing.InventedAttribute. ]]
 	attachment:SetAttribute(ModelFacing.InventedAttribute, true)
 	attachment.Parent = host
 	attachment.WorldCFrame = boxCFrame * CFrame.new(0, 0, -size.Z * 0.5)
@@ -1490,6 +1398,9 @@ local function buildFlash(definition: any)
 	sparks.Name = "FL_MuzzleSparks"
 	sparks.Rate = 0
 	sparks.Enabled = false
+	--[[ Out of the front, which on this part is the end of the barrel. An emitter
+	     left alone throws from the TOP of its part, so the powder went up. ]]
+	sparks.EmissionDirection = Enum.NormalId.Front
 	sparks.Speed = NumberRange.new(14 * size, 26 * size)
 	sparks.Lifetime = NumberRange.new(0.04, 0.11)
 	sparks.Rotation = NumberRange.new(0, 360)
@@ -1590,9 +1501,8 @@ function ViewmodelController:setWeapon(weaponId: string?, definition: any)
 	local pose = current.pose
 	local template = findTemplate(weaponId, definition)
 	local built: Model
-	--[[ Whether this is the artist's model or a grey-box, carried down to
-	     pinPivot: a supplied model with no Grip is worth a line in the output and
-	     a grey-box without one is not. See there. ]]
+	--[[ Whether this is the artist's model or a stand-in built here, carried down
+	     to pinPivot: WeaponConfig.modelRotation turns the one and not the other. ]]
 	local supplied = template ~= nil
 	if template then
 		built = template:Clone()
@@ -1613,7 +1523,7 @@ function ViewmodelController:setWeapon(weaponId: string?, definition: any)
 	end
 
 	built.Name = "FL_Viewmodel"
-	pinPivot(built, host, definition, supplied)
+	pinPivot(built, definition, supplied)
 	-- Fit before measuring anything off the model: the muzzle, the sight and the
 	-- flash are all placed against its final geometry.
 	fitScale(built, pose)
@@ -2779,7 +2689,14 @@ local function update(deltaTime: number)
 		aimRest += rotation:VectorToWorldSpace(Vector3.new(dual.centreShift, 0, 0))
 	end
 
-	local rest = pose.hip:Lerp(aimRest, aimAlpha)
+	--[[ And from the hip, for a player who has chosen a narrower view than the
+	     poses were drawn for: further off by as much as that view magnifies, so
+	     the gun keeps its size. In depth alone, because it is the frame that came
+	     in and not the gun that moved: pushed out along its own line it would be
+	     the right size and off the bottom of the screen. ]]
+	local chosen = if cameraController then cameraController:getFieldOfView() else POSE_FOV
+	local hipDepth = math.max(POSE_FOV_TAN / math.tan(math.rad(chosen) * 0.5), 1)
+	local rest = (pose.hip * Vector3.new(1, 1, hipDepth)):Lerp(aimRest, aimAlpha)
 	local offset = rest
 		+ swayOffset
 		+ kickOffset

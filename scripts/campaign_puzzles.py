@@ -1780,7 +1780,7 @@ COPY_ARGS = {
     "LobbyTowers": "dd", "LobbyFinale": "", "ClauseTower": "d", "ClauseSignal": "d", "ClauseFinaleSignal": "d",
     "SayUnlock": "d", "SayLit": "d", "SayThreat": "sd", "SayBlown": "d", "SayRelit": "d", "SayAllLitSignal": "d",
     "SayNoSites": "d", "SayNoSitesSignal": "d", "PosterVerdictWin": "dd", "PosterVerdictLoss": "ddd",
-    "PosterVerdictFinale": "dd", "PosterVerdictWally": "dd", "PosterVerdictLossNoTowers": "d",
+    "PosterVerdictFinale": "dd", "PosterVerdictWally": "dd", "PosterVerdictWatched": "dd", "PosterVerdictLossNoTowers": "d",
     "PosterVerdictFinaleSignal": "dd", "PosterReached": "d", "HintGetTo": "d", "HintOut": "d",
     "HintPowerOnTower": "d", "HintThreat": "d", "HintHoldOut": "", "HintNoSites": "d", "RingLighting": "d",
     "StampLit": "d", "StampLost": "d", "ArrowTower": "d", "WaveLabel": "d", "FinaleLabel": "d",

@@ -61,6 +61,7 @@ local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiSound = require(script.Parent.UiSound)
 local WeaponPreview = require(script.Parent.WeaponPreview)
+local TouchLayout = require(script.Parent.TouchLayout)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
@@ -1495,6 +1496,18 @@ local function refreshPickerSize()
 	local viewport = if camera and factor > 0 then camera.ViewportSize / factor else nil
 	local available = if viewport then viewport.X else PICKER_WIDTH
 	local width = math.min(PICKER_WIDTH, math.max(available - LAYOUT.ScreenMargin * 2, 300))
+	--[[ On touch it stands where the interact prompt does, between the team's
+	     panels and the pad: in the middle it lay on JUMP and CROUCH, and a tap
+	     for one of those took LOADOUT 3. Not on a phone, where that room is too
+	     narrow for three names. ]]
+	local middle = UDim.new(0.5, 0)
+	local screen = TouchLayout.now()
+	if screen.touch and not screen.short then
+		local left, right = TouchLayout.promptRoom(screen)
+		width = math.min(PICKER_WIDTH, right - left)
+		middle = UDim.new(0, (left + right) / 2)
+	end
+	pickerRoot.Position = UDim2.new(middle, UDim.new(1, -PICKER_BOTTOM))
 	pickerRoot.Size = UDim2.fromOffset(width, PICKER_HEIGHT)
 
 	local count = LoadoutConfig.MaxLoadouts
@@ -1824,6 +1837,16 @@ function LoadoutController:start()
 			setPickerVisible(true)
 		elseif payload.state ~= ROUND.Lobby then
 			setPickerVisible(false)
+		end
+	end)
+
+	--[[ And on the attribute, whichever lands first. The one that opens REQUISITIONS
+	     is written right after it and asks whether this is up: with the message
+	     behind them both, the shop opened over the picker and the picker came up
+	     after READY. ]]
+	trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
+		if Attributes.get(Workspace, Attributes.Game.RoundState, ROUND.Lobby) == ROUND.Starting then
+			setPickerVisible(true)
 		end
 	end)
 

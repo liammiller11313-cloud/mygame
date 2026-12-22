@@ -170,6 +170,7 @@ export type CampaignVerdict = {
 	signal: boolean, -- no radio mast: a light tower, or the switch box at the start, sent the signal
 	wave: number, -- FL_CampaignWave at the end
 	escaped: { string }, -- names of players who boarded (Victory only): the whole team that got out
+	seconds: number?, -- how long the round took, when RoundService said; missing rather than guessed at
 }
 
 export type Ctx = {

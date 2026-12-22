@@ -44,6 +44,14 @@
 	access code, the code the player reads out is a short handle for it, and the
 	map from one to the other is the entire mechanism.
 
+	── A MOVE CAN FAIL AFTER ROBLOX HAS TAKEN IT ───────────────────────────────
+	TeleportAsync saying yes is not an arrival. Everybody this file sends is
+	written down until they have left (`moving`). A move that fails is made once
+	more, and a second failure is told to whoever can act on it: the host, who
+	gets START back, or, with the host already gone, the one left behind, who is
+	handed the code that leads after them. If nobody got away at all, the code
+	leads back here (codeHome).
+
 	── IT MUST STILL DEGRADE INTO A PLAYABLE ROUND ─────────────────────────────
 	MatchmakingService's rule, inherited wholesale: MemoryStoreService and
 	TeleportService are both unavailable in Studio and both throw. Every call into
@@ -84,6 +92,25 @@ end
      nothing below ever calls out in Studio — see the header. ]]
 local IS_LIVE = not RunService:IsStudio() and game.JobId ~= "" and game.PlaceId ~= 0
 
+--[[ A party's own server, launched from a lobby, or one somebody rents. Roblox
+     lets nobody join a private server by its JobId, so a code made here the way
+     a lobby makes one would lead nowhere. ]]
+local IS_PRIVATE = game.PrivateServerId ~= ""
+
+--[[ Seconds before a move that failed is made again. Roblox's own numbers, the
+     long one for when it says it is being asked too often. ]]
+local RETRY_WAIT = 1
+local FLOODED_WAIT = 15
+
+--[[ Seconds a START counts as still under way. Every failure Roblox reports
+     gives START back long before this; it is for one nobody reports, which
+     would leave the host a button that only ever answers that the party is on
+     its way. ]]
+local LAUNCH_PATIENCE = 45
+
+-- Seconds between two answers to invitations, or two LEAVEs, from one player.
+local WORD_COOLDOWN = 0.2
+
 local LobbyService = {}
 
 local serviceTrove = Trove.new()
@@ -92,6 +119,16 @@ local random = Random.new()
 --[[ Last request per player, for the cooldown. Weak-keyed so a player who leaves
      does not pin their Player instance for the life of the server. ]]
 local lastRequestAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+
+--[[ The code that leads to this private server: the one its party came here
+     with, read off the first of them to arrive (learnCode). Empty in every
+     other server, and in this one again once a party has left with it. ]]
+local serverCode = ""
+
+--[[ The rows FIND SERVERS last showed each player, by JobId. A pressed row is
+     looked up here, so a client can only ever ask for a server this one has
+     offered it. ]]
+local listed: { [Player]: { [string]: any } } = setmetatable({}, { __mode = "k" }) :: any
 
 -- ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -106,8 +143,16 @@ end
 
 --[[ The answer, always. Every path through this file ends here — including the
      ones that fail — because a button that was pressed and produced nothing is
-     indistinguishable from a button that is broken. ]]
-local function answer(player: Player, action: string, ok: boolean, reason: string, code: string?)
+     indistinguishable from a button that is broken. `host` is whose party it was,
+     for somebody it went without: two people can have asked them to one. ]]
+local function answer(
+	player: Player,
+	action: string,
+	ok: boolean,
+	reason: string,
+	code: string?,
+	host: string?
+)
 	if not player.Parent then
 		return
 	end
@@ -116,6 +161,7 @@ local function answer(player: Player, action: string, ok: boolean, reason: strin
 		ok = ok,
 		reason = reason,
 		code = code,
+		host = host,
 	})
 end
 
@@ -194,6 +240,20 @@ local function admit(player: Player): boolean
 	return true
 end
 
+--[[ Yes, no and leave ask nothing of that backend, so they stay out of its
+     budget: a yes must not be lost because an INVITE was pressed a second ago.
+     They keep to a pace no finger beats. Without one, every yes to nothing was
+     answered, as fast as a client cared to say it. ]]
+local lastWordAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+local function paced(player: Player): boolean
+	local now = os.clock()
+	if lastWordAt[player] and now - lastWordAt[player] < WORD_COOLDOWN then
+		return false
+	end
+	lastWordAt[player] = now
+	return true
+end
+
 -- ── create ──────────────────────────────────────────────────────────────────
 
 --[[
@@ -244,6 +304,20 @@ local function claimCode(map: any, code: string, entry: any): boolean
 	return not taken
 end
 
+--[[ Starts a code's time over, with whatever is written under it left as it
+     is, and says whether it still exists. A store that cannot be asked is no
+     reason to call a code dead. ]]
+local function renewCode(code: string): boolean
+	local map = lobbyMap()
+	if not map then
+		return true
+	end
+	local ok, entry = pcall(map.UpdateAsync, map, code, function(existing)
+		return existing
+	end, MM.LobbyTtl)
+	return not ok or entry ~= nil
+end
+
 -- ── the party ───────────────────────────────────────────────────────────────
 
 --[[
@@ -265,17 +339,26 @@ type Party = {
 	     and pointing at THIS server until the host presses start. Empty in Studio
 	     and on any server where MemoryStore refused — a party without a code is a
 	     party you can still invite people into, so it is a missing convenience
-	     rather than a broken feature. ]]
+	     rather than a broken feature. Empty in a private server too, whose own
+	     code it hands out instead (codeFor). ]]
 	code: string,
 	--[[ Offered but not answered. A set rather than a list: the only questions
 	     are "is this player invited" and "stop being invited", and both are one
 	     lookup. ]]
 	pending: { [Player]: boolean },
-	--[[ A launch is in flight or has been accepted. The party stays in the
-	     table after TeleportAsync while the reserved server boots, and a
-	     second LAUNCH in that window reserved another server and repointed
-	     the party's code at it, so anyone using the code went somewhere empty. ]]
-	launching: boolean?,
+	--[[ When START was last pressed, on os.clock, while it is still under way:
+	     the party stays in the table while the reserved server boots, and a
+	     second press in that window would send everybody again. Nil once a move
+	     has failed for good, which is what gives the host START back. ]]
+	launchedAt: number?,
+	--[[ The server START reserved, kept for every press after the first. Some of
+	     the party can be there already when one of them could not be moved, and
+	     a second server would split them up. ]]
+	accessCode: string?,
+	-- Somebody has gone ahead to it, so the rest may follow however few they are.
+	goneAhead: boolean?,
+	-- What the code led to before START moved it: where the party stands (codeHome).
+	home: any?,
 }
 
 local parties = (setmetatable({}, { __mode = "k" }) :: any) :: { [Player]: Party }
@@ -287,6 +370,25 @@ local partyOf = (setmetatable({}, { __mode = "k" }) :: any) :: { [Player]: Party
      answering without the client naming one. Cleared on accept, decline, and on
      the inviter's party ending. ]]
 local invitedBy = (setmetatable({}, { __mode = "k" }) :: any) :: { [Player]: Player }
+
+--[[ Everybody this file has sent somewhere and who has not left yet. The failure
+     event says who and where to, not who asked, and the matchmaker moves people
+     too; this is how a failure is known to be ours, and who has to hear of it.
+     Written afresh for every attempt, so a retry still waiting for an older one
+     can see that it has been overtaken. ]]
+type Move = {
+	to: string, -- a reserved server's access code, or a server's JobId
+	code: string, -- the code that leads there
+	party: Party?, -- nil for somebody who typed a code
+	retried: boolean?,
+}
+local moving = (setmetatable({}, { __mode = "k" }) :: any) :: { [Player]: Move }
+
+--[[ The code a player may hand out: their party's, or in a private server the
+     one that leads there. ]]
+local function codeFor(party: Party?): string
+	return if party and party.code ~= "" then party.code else serverCode
+end
 
 local function partyNames(party: Party): { string }
 	local names = {}
@@ -314,8 +416,9 @@ local function pushParty(player: Player)
 		mode = if party then party.mode else "",
 		--[[ Sent to members, and to nobody else. A party code is a password: the
 		     people in the party may hand it out, and somebody who has merely been
-		     invited has not accepted yet. ]]
-		code = if party then party.code else "",
+		     invited has not accepted yet. In a private server it goes to everybody:
+		     that code is how they came in. ]]
+		code = codeFor(party),
 		--[[ Nil unless there is an offer waiting AND the party behind it still
 		     exists. A host who left between the invite and this redraw would
 		     otherwise leave a prompt on screen for a party nobody can join. ]]
@@ -330,6 +433,45 @@ local function pushToParty(party: Party)
 	for invitee in party.pending do
 		pushParty(invitee)
 	end
+end
+
+local function pushToServer()
+	for _, player in Players:GetPlayers() do
+		pushParty(player)
+	end
+end
+
+--[[
+	This private server's code, from an arrival who brought it.
+
+	A party's launch and a code typed into JOIN both send the code along with the
+	player, and the first good one is kept: it is the only thing that lets
+	somebody back in whose game closed, or a friend in who is late, and nobody in
+	here could read it. It is the client's to forge, so it is held to the shape of
+	a code; the worst a made-up one can do is not work.
+
+	Renewed for as long as the server lives, because an evening in here can be
+	longer than LobbyTtl, and no longer shown once it turns out to be gone.
+]]
+local function learnCode(player: Player)
+	local ok, joinData = pcall(player.GetJoinData, player)
+	local data = if ok and typeof(joinData) == "table" then joinData.TeleportData else nil
+	local code = if typeof(data) == "table" then cleanCode(data.lobbyCode) else nil
+	if not code then
+		return
+	end
+	serverCode = code
+	pushToServer()
+	serviceTrove:add(task.spawn(function()
+		while serverCode == code do
+			if not renewCode(code) and serverCode == code then
+				serverCode = ""
+				pushToServer()
+				return
+			end
+			task.wait(MM.LobbyTtl / 2)
+		end
+	end))
 end
 
 --[[ Takes a player out of whatever party they are in, and closes the party
@@ -431,8 +573,12 @@ function LobbyService:createLobby(player: Player, mode: string): boolean
 
 		Best effort by design. No MemoryStore, no code, and the party carries on
 		without one — everything that matters about it is same-server.
+
+		None is made in a private server. Nobody can be brought here by a JobId,
+		and the code that does lead here is already known: codeFor hands that
+		one out.
 	]]
-	local map = if IS_LIVE then lobbyMap() else nil
+	local map = if IS_LIVE and not IS_PRIVATE then lobbyMap() else nil
 	if map then
 		local entry = {
 			jobId = game.JobId,
@@ -450,9 +596,9 @@ function LobbyService:createLobby(player: Player, mode: string): boolean
 		end
 	end
 
-	--[[ An offer this player was sitting on is dropped. Hosting one party and
-	     holding an invitation to another is a state with no correct answer, and
-	     the one they just acted on is the one they meant. ]]
+	--[[ An offer this player was sitting on is dropped: opening a party of their
+	     own is an answer to it. They can be asked again while nobody has come to
+	     that one, and saying yes then closes it (respondToParty). ]]
 	local offer = invitedBy[player]
 	if offer then
 		invitedBy[player] = nil
@@ -503,8 +649,11 @@ function LobbyService:inviteToParty(player: Player, userId: any): boolean
 	end
 	--[[ Somebody already in a party — including this one — is not invitable. The
 	     alternative is an invite that would have to steal them out of a roster
-	     somebody else is counting on. ]]
-	if partyOf[target] then
+	     somebody else is counting on. A party with only its host in it is
+	     nobody's roster: two friends who had each opened one could not get
+	     together at all, because neither could be invited or close their own. ]]
+	local theirs = partyOf[target]
+	if theirs and (theirs == party or #theirs.members > 1) then
 		answer(player, "Invite", false, "busy")
 		return false
 	end
@@ -541,6 +690,12 @@ function LobbyService:respondToParty(player: Player, accept: boolean): boolean
 	end
 	party.pending[player] = nil
 
+	-- Saying yes closes a party of their own that nobody has come to yet.
+	local own = parties[player]
+	if accept and own and #own.members == 1 and #party.members < GameConfig.MaxSurvivors then
+		removeFromParty(player)
+	end
+
 	if not accept or partyOf[player] or #party.members >= GameConfig.MaxSurvivors then
 		pushParty(player)
 		pushToParty(party)
@@ -563,6 +718,132 @@ function LobbyService:leaveParty(player: Player): boolean
 	return true
 end
 
+--[[ Whether somebody else is in a party with this player. MatchmakingService asks
+     before it sends one player to another server for a mode. ]]
+function LobbyService:hasCompany(player: Player): boolean
+	local party = partyOf[player]
+	return party ~= nil and #party.members > 1
+end
+
+-- ── moving people ───────────────────────────────────────────────────────────
+
+--[[
+	Sends players to one server together, and once more after a moment if Roblox
+	refuses the request outright. Says whether it was taken in the end.
+
+	Everybody still here, gathered before each call rather than during it: a
+	player who left in the meantime must not be handed to TeleportAsync, which
+	throws on a Player that has gone.
+
+	They are written down before the call rather than after it, because a move
+	can fail while the call is still out. What was written for a refused call is
+	taken back, so nobody hears about that failure twice.
+]]
+local function sendGroup(players: { Player }, move: Move, send: ({ Player }) -> (boolean, any)): boolean
+	for attempt = 1, 2 do
+		local going: { Player } = {}
+		for _, player in players do
+			if player.Parent then
+				table.insert(going, player)
+				moving[player] = table.clone(move)
+			end
+		end
+		if #going == 0 then
+			return false
+		end
+
+		local sent, err = send(going)
+		if sent then
+			return true
+		end
+		for _, player in going do
+			moving[player] = nil
+		end
+		warnOnce("teleport", "TeleportAsync refused a move: " .. tostring(err))
+		if attempt == 1 then
+			task.wait(RETRY_WAIT)
+		end
+	end
+	return false
+end
+
+--[[
+	Nobody got away, so the party's code leads here again.
+
+	START points it at the new server before anybody moves. With the move given
+	up it went on leading there, and the next friend to type it sat in an empty
+	server while the party was still standing in this one. Not while any of them
+	is still on the way, and never once somebody has got there.
+]]
+local function codeHome(party: Party)
+	local home = party.home
+	if home == nil or party.goneAhead then
+		return
+	end
+	for _, member in party.members do
+		if moving[member] then
+			return
+		end
+	end
+	local map = lobbyMap()
+	if not map or not repointCode(map, party.code, home) then
+		return
+	end
+	party.home = nil
+	if IS_PRIVATE then
+		serverCode = party.code
+		pushToServer()
+	end
+end
+
+--[[
+	A move Roblox had taken has failed (TeleportService.TeleportInitFailed).
+
+	Once more first, for the one player it failed for and to the same server:
+	most of these are a moment's trouble. After that somebody has to be told.
+	With the host still here that is the host, who gets START back and can take
+	the ones left with them. With the host gone the party has gone too, and the
+	one left behind gets the code that leads after them.
+]]
+local function onMoveFailed(player: Player, result: any, message: any, placeId: number, options: any)
+	local move = moving[player]
+	if not move or typeof(options) ~= "Instance" then
+		return
+	end
+	-- One of the matchmaker's, which answers for its own.
+	if options.ReservedServerAccessCode ~= move.to and options.ServerInstanceId ~= move.to then
+		return
+	end
+
+	if not move.retried then
+		move.retried = true
+		task.wait(if result == Enum.TeleportResult.Flooded then FLOODED_WAIT else RETRY_WAIT)
+		-- Gone after all, or sent again by another START in the meantime.
+		if moving[player] ~= move then
+			return
+		end
+		local sent = Teleport.again(placeId, player, options)
+		if sent or moving[player] ~= move then
+			return
+		end
+	end
+
+	moving[player] = nil
+	warnOnce("movefailed", "a move failed after Roblox had taken it: " .. tostring(message))
+	local party = move.party
+	if not party then
+		answer(player, "Join", false, "teleport")
+		return
+	end
+	party.launchedAt = nil
+	if parties[party.host] == party then
+		answer(party.host, "Launch", false, "notmoved")
+	else
+		answer(player, "Launch", false, "leftbehind", move.code, party.host.DisplayName)
+	end
+	codeHome(party)
+end
+
 --[[
 	The one moment anything leaves this server.
 
@@ -574,11 +855,23 @@ end
 	The code is still minted and still handed to the host, because somebody in
 	another server has no other way to reach this one. It is no longer the
 	mechanism, it is the fallback.
+
+	Pressed again after a move failed, it sends whoever is still here to the
+	same server as before.
 ]]
 function LobbyService:launchParty(player: Player): boolean
 	local party = parties[player]
 	if not party or party.host ~= player then
 		answer(player, "Launch", false, "nothost")
+		return false
+	end
+
+	--[[ Too few for the mode they have picked; only Versus asks for more than one.
+	     Let go, they would land in a server of their own that starts them on
+	     Classic instead, with nobody else in it to make up the number. ]]
+	local needs = (GameModeConfig :: any)[party.mode].MinPlayersToStart
+	if not party.goneAhead and #party.members < needs then
+		answer(player, "Launch", false, "toofew")
 		return false
 	end
 
@@ -590,7 +883,7 @@ function LobbyService:launchParty(player: Player): boolean
 		return false
 	end
 
-	if party.launching then
+	if party.launchedAt and os.clock() - party.launchedAt < LAUNCH_PATIENCE then
 		answer(player, "Launch", false, "launching")
 		return false
 	end
@@ -601,13 +894,18 @@ function LobbyService:launchParty(player: Player): boolean
 		return false
 	end
 
-	party.launching = true
-	local ok, accessCode = pcall(TeleportService.ReserveServer, TeleportService, game.PlaceId)
-	if not ok or typeof(accessCode) ~= "string" then
-		warnOnce("reserve", "TeleportService:ReserveServer failed: " .. tostring(accessCode))
-		party.launching = false
-		answer(player, "Launch", false, "unavailable")
-		return false
+	party.launchedAt = os.clock()
+	local accessCode = party.accessCode
+	if not accessCode then
+		local ok, reserved = pcall(TeleportService.ReserveServer, TeleportService, game.PlaceId)
+		if not ok or typeof(reserved) ~= "string" then
+			warnOnce("reserve", "TeleportService:ReserveServer failed: " .. tostring(reserved))
+			party.launchedAt = nil
+			answer(player, "Launch", false, "unavailable")
+			return false
+		end
+		accessCode = reserved
+		party.accessCode = reserved
 	end
 
 	local entry = {
@@ -630,12 +928,24 @@ function LobbyService:launchParty(player: Player): boolean
 		opened — mints one now instead, because this is the moment it stops being
 		a convenience: the reserved server has no other way in.
 	]]
-	local code = party.code
+	local code = codeFor(party)
 	if code ~= "" then
+		-- Where it leads now, to put it back there if nobody gets away (codeHome).
+		if party.home == nil then
+			local known, home = pcall(map.GetAsync, map, code)
+			party.home = if known then home else nil
+		end
 		if not repointCode(map, code, entry) then
-			party.launching = false
+			party.launchedAt = nil
 			answer(player, "Launch", false, "unavailable")
 			return false
+		end
+		--[[ Out of a private server the code goes with the party, and whoever
+		     stays must not go on reading it out as the way in here. ]]
+		party.code = code
+		if code == serverCode then
+			serverCode = ""
+			pushToServer()
 		end
 	else
 		for _ = 1, MM.LobbyCodeAttempts do
@@ -649,37 +959,25 @@ function LobbyService:launchParty(player: Player): boolean
 			end
 		end
 		if code == "" then
-			party.launching = false
+			party.launchedAt = nil
 			answer(player, "Launch", false, "unavailable")
 			return false
 		end
-	end
-
-	--[[ Everybody still here, gathered before the teleport rather than during
-	     it: a member who left while the reserve was in flight must not be handed
-	     to TeleportAsync, which throws on a Player that has gone. ]]
-	local going: { Player } = {}
-	for _, member in party.members do
-		if member.Parent then
-			table.insert(going, member)
-		end
-	end
-	if #going == 0 then
-		party.launching = false
-		answer(player, "Launch", false, "unavailable")
-		return false
 	end
 
 	--[[ Told BEFORE the teleport, for the reason it always was: the call does
 	     not return on success, so anything said afterwards is said to nobody. ]]
 	answer(player, "Launch", true, "ok", code)
 
-	local sent =
-		Teleport.toReserved(game.PlaceId, accessCode, going, { lobbyCode = code, lobbyMode = party.mode })
+	local data = { lobbyCode = code, lobbyMode = party.mode }
+	local move: Move = { to = accessCode, code = code, party = party }
+	local sent = sendGroup(party.members, move, function(going)
+		return Teleport.toReserved(game.PlaceId, accessCode, going, data)
+	end)
 	if not sent then
-		warnOnce("teleportlaunch", "the teleport failed for a party we just reserved")
-		party.launching = false
-		answer(player, "Launch", false, "teleport", code)
+		party.launchedAt = nil
+		answer(player, "Launch", false, "notmoved")
+		codeHome(party)
 		return false
 	end
 	return true
@@ -694,6 +992,13 @@ function LobbyService:joinLobby(player: Player, rawCode: string): boolean
 		     anything, and spending a MemoryStore read to find that out is a read
 		     an exploiter can spend for us. ]]
 		answer(player, "Join", false, "badcode")
+		return false
+	end
+
+	--[[ This private server's own code, which its PARTY page shows. Followed, it
+	     would take the player out of the round to bring them back here. ]]
+	if code == serverCode then
+		answer(player, "Join", false, "inside")
 		return false
 	end
 
@@ -747,21 +1052,22 @@ function LobbyService:joinLobby(player: Player, rawCode: string): boolean
 
 	answer(player, "Join", true, "ok")
 
-	local sent: boolean
-	if hasAccess then
-		sent = Teleport.toReserved(
-			entry.placeId or game.PlaceId,
-			entry.accessCode,
-			{ player },
-			{ lobbyCode = code, lobbyMode = entry.mode }
-		)
-	else
+	local placeId = entry.placeId or game.PlaceId
+	local move: Move = { to = if hasAccess then entry.accessCode else entry.jobId, code = code }
+	local sent = sendGroup({ player }, move, function(going)
+		if hasAccess then
+			return Teleport.toReserved(
+				placeId,
+				entry.accessCode,
+				going,
+				{ lobbyCode = code, lobbyMode = entry.mode }
+			)
+		end
 		--[[ A specific running instance of this place. The party is in it and has
 		     not gone anywhere yet, so this is a join rather than a reservation. ]]
-		sent = Teleport.toInstance(entry.placeId or game.PlaceId, entry.jobId, { player })
-	end
+		return Teleport.toInstance(placeId, entry.jobId, going)
+	end)
 	if not sent then
-		warnOnce("teleportjoin", "teleport failed for an existing lobby code")
 		answer(player, "Join", false, "teleport")
 		return false
 	end
@@ -797,7 +1103,20 @@ function LobbyService:listServers(player: Player, mode: string)
 	if not player.Parent then
 		return
 	end
+	local shown = {}
+	for _, row in rows do
+		shown[row.jobId] = row
+	end
+	listed[player] = shown
 	Remotes.Event.ServerListUpdated:FireClient(player, { mode = wanted, servers = rows })
+end
+
+--[[ The row this player was last shown for a server, nil if they were not shown
+     one. MatchmakingService asks as a row is pressed: it owns the move, this
+     file owns what was on the player's screen. ]]
+function LobbyService:listedServer(player: Player, jobId: any): any?
+	local rows = listed[player]
+	return if rows and typeof(jobId) == "string" then rows[jobId] else nil
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
@@ -820,7 +1139,50 @@ function LobbyService:start()
 			end
 		end
 		removeFromParty(player)
+
+		--[[ A host who has gone on START takes the party with them. Whoever of
+		     it is still here and not on the way has nobody left to press START
+		     for them: their move had failed already, or they accepted a moment
+		     too late to be sent. They are handed the way after the others. ]]
+		local move = moving[player]
+		moving[player] = nil
+		local party = move and move.party
+		if not party then
+			return
+		end
+		party.goneAhead = true
+		if party.host == player then
+			for _, member in party.members do
+				if member ~= player and not moving[member] then
+					answer(member, "Launch", false, "leftbehind", move.code, player.DisplayName)
+				end
+			end
+			--[[ And whoever had not answered the invitation yet. It used to go with
+			     the host, without a word, and they had been asked to come. ]]
+			for invitee in party.pending do
+				answer(invitee, "Launch", false, "leftbehind", move.code, player.DisplayName)
+			end
+		end
 	end)
+
+	serviceTrove:connect(TeleportService.TeleportInitFailed, onMoveFailed)
+
+	if IS_PRIVATE then
+		--[[ A client that is still loading is handed this when its PLAY panel
+		     starts listening. ]]
+		serviceTrove:connect(Players.PlayerAdded, function(player: Player)
+			if serverCode == "" then
+				learnCode(player)
+			else
+				pushParty(player)
+			end
+		end)
+		for _, player in Players:GetPlayers() do
+			if serverCode == "" then
+				learnCode(player)
+			end
+		end
+	end
 
 	serviceTrove:connect(Remotes.Event.PartyInvite.OnServerEvent, function(player: Player, userId: any)
 		if admit(player) then
@@ -829,11 +1191,15 @@ function LobbyService:start()
 	end)
 
 	serviceTrove:connect(Remotes.Event.PartyRespond.OnServerEvent, function(player: Player, accept: any)
-		LobbyService:respondToParty(player, accept == true)
+		if paced(player) then
+			LobbyService:respondToParty(player, accept == true)
+		end
 	end)
 
 	serviceTrove:connect(Remotes.Event.PartyLeave.OnServerEvent, function(player: Player)
-		LobbyService:leaveParty(player)
+		if paced(player) then
+			LobbyService:leaveParty(player)
+		end
 	end)
 
 	serviceTrove:connect(Remotes.Event.PartyLaunch.OnServerEvent, function(player: Player)

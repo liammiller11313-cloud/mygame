@@ -10,10 +10,10 @@
 	player:GetJoinData().TeleportData on the other side.
 
 	TeleportAsync YIELDS until Roblox accepts or refuses the request, and throws
-	when it refuses, so both functions here return (ok, err) from a pcall and
-	never throw. A teleport can still fail after it was accepted, and that is
-	reported through TeleportService.TeleportInitFailed, which
-	MatchmakingService listens to.
+	when it refuses, so every function here returns (ok, err) from a pcall and
+	never throws. A teleport can still fail after it was accepted, and that is
+	reported through TeleportService.TeleportInitFailed. MatchmakingService and
+	LobbyService both listen to it, each for the players it sent itself.
 
 	Not a service: required directly by LobbyService and MatchmakingService.
 ]]
@@ -60,6 +60,18 @@ function Teleport.toInstance(placeId: number, jobId: string, players: { Player }
 	local options = Instance.new("TeleportOptions")
 	options.ServerInstanceId = jobId
 	return send(placeId, players, options, data)
+end
+
+--[[ One player's failed move, made again. `options` is the one that
+     TeleportInitFailed hands over with the failure: Roblox fills it in for
+     exactly this, with the same server and the same teleport data. Without it
+     there is nowhere in particular to go, which is refused for the reason
+     above. ]]
+function Teleport.again(placeId: number, player: Player, options: any): (boolean, any)
+	if typeof(options) ~= "Instance" then
+		return false, "no teleport options"
+	end
+	return pcall(TeleportService.TeleportAsync, TeleportService, placeId, { player }, options)
 end
 
 return Teleport

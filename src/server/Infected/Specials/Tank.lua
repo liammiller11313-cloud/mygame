@@ -74,7 +74,7 @@ local ATTACK = DEFINITION.attack
 
 local PHASE = table.freeze({
 	Pursue = "Pursue", -- the brain drives
-	Swing = "Swing", -- rooted, arm back, arc about to land
+	Swing = "Swing", -- rooted, arms up, arc about to land
 	Tear = "Tear", -- rooted, ripping a chunk out of the floor
 	Exposed = "Exposed", -- swung at nothing; rooted, wide open, taking double
 	Direct = "Direct", -- pathing gave up; walking straight at the target
@@ -941,7 +941,7 @@ local function backToPursue(model: Model, brain: any, state: State)
 end
 
 local function stepPursue(model: Model, brain: any, state: State, root: BasePart, dt: number, now: number)
-	--[[ Silent for as long as the stalk lasts, and the FIRST thing it does when
+	--[[ No roar for as long as the stalk lasts, and the FIRST thing it does when
 	     that runs out is roar — the opening's whole payoff is the moment a team
 	     finds out how close it already is. ]]
 	if now >= state.nextRoar and now >= state.openingUntil then
@@ -1007,6 +1007,12 @@ local function stepPursue(model: Model, brain: any, state: State, root: BasePart
 
 	if distance <= SWING_REACH and now >= state.nextSwing then
 		Support.pauseBrain(brain)
+		Support.telegraph(brain, ATTACK.windup)
+		--[[ A grunt as the arms go up, which is all the warning there is for
+		     somebody with their back to it. A stalking Tank gives it as well,
+		     though it has said nothing until now: nobody can dodge a throw across
+		     the room that came without a sound. ]]
+		Support.playSound("TankSwing", root)
 		if humanoid then
 			humanoid.WalkSpeed = 0
 		end
@@ -1022,6 +1028,7 @@ local function stepPursue(model: Model, brain: any, state: State, root: BasePart
 		state.ignore[2] = nil
 		if visible and not state.rock then
 			Support.pauseBrain(brain)
+			Support.telegraph(brain, ROCK_TEAR_TIME)
 			if humanoid then
 				humanoid.WalkSpeed = 0
 			end
@@ -1052,8 +1059,9 @@ local function stepSwing(model: Model, brain: any, state: State, root: BasePart,
 
 		--[[ A stalk is spent the moment it connects, whatever its clock says, and
 		     the roar it was holding lands on the way out of the swing. Getting hit
-		     by something you never heard and THEN hearing it is the whole payoff;
-		     staying quiet and 38% slower after that is just a Tank you outrun. ]]
+		     by something you heard only as its arms went up, and THEN hearing what
+		     it is, is the whole payoff; staying quiet and 38% slower after that is
+		     just a Tank you outrun. ]]
 		state.openingUntil = 0
 		state.nextRoar = 0
 
@@ -1265,8 +1273,9 @@ function Tank.onSpawn(model: Model, brain: any)
 
 	local root = RigUtil.getRoot(model)
 	if root then
-		--[[ A stalking Tank arrives without a sound and the roar is held until
-		     its clock runs out; everything else announces itself on the spot. ]]
+		--[[ A stalking Tank says nothing as it arrives and the roar is held until
+		     its clock runs out; everything else announces itself on the spot. Its
+		     footsteps are still there for anybody who is listening. ]]
 		if state.opening == OPENING.Stalk then
 			state.nextRoar = state.openingUntil
 		else

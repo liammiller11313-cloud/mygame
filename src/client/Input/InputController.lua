@@ -16,15 +16,17 @@
 		if input:isDown(input.Action.Aim) then ... end
 
 	── WHAT THIS CONTROLLER SENDS ───────────────────────────────────────────────
-	Four intents have no prediction to do and no owner other than the inventory,
-	so they are forwarded straight from here: SwitchSlot, UseItem, ThrowItem and
-	PingLocation. Everything with a predicted local consequence — firing,
-	reloading, melee, shove, aim state — is WeaponController's, and it listens to
-	the signals below rather than to the keyboard.
+	Three intents have no prediction to do and no owner other than the inventory,
+	so they are forwarded straight from here: SwitchSlot, UseItem and ThrowItem.
+	Everything with a predicted local consequence — firing, reloading, melee,
+	shove, aim state — is WeaponController's, and it listens to the signals below
+	rather than to the keyboard.
 
 	BeginInteract is deliberately NOT sent here. That remote carries the target
 	Instance, and choosing the target is PromptController's job; it listens for
-	the Interact signal and supplies the subject.
+	the Interact signal and supplies the subject. Nor is anything for Ping: how
+	long it is held decides whether it was a ping or the message wheel, and that
+	is UI/CalloutController's to say.
 ]]
 
 local ContextActionService = game:GetService("ContextActionService")
@@ -68,8 +70,13 @@ local Action = table.freeze({
 	--[[ Primary <-> Secondary in one press. Exists because a controller has ten
 	     buttons and this game has eighteen verbs: the D-pad is worth more spent
 	     on the three consumables, which are unusable without it, than on two
-	     weapon slots that a single swap covers. ]]
+	     weapon slots that a single swap covers. The mouse wheel is the same
+	     swap (see start), and so is the ammo counter under a thumb. ]]
 	CycleWeapon = "CycleWeapon",
+	--[[ Back to the weapon before this one, whichever of the three it was, or
+	     from an item to the weapon that was put away for it. Keyboard only: a
+	     pad's swap and its melee button do this between them. ]]
+	LastWeapon = "LastWeapon",
 	Slot1 = "Slot1",
 	Slot2 = "Slot2",
 	Slot3 = "Slot3",
@@ -137,9 +144,11 @@ local Action = table.freeze({
 	is TouchController's, keyed on the action name, because the arrangement is a
 	thumb arc rather than a list and only the thing that knows where the HUD
 	already sits can decide it. A screen covered in buttons is a screen you cannot
-	see a Hunter through, so the pad is kept to the verbs that earn one — eight,
-	and the eighth changes what it does rather than being a ninth: it is USE when
-	there is something to use and PING otherwise.
+	see a Hunter through, so the pad is kept to the verbs that earn one. That is
+	eight on a phone, where the eighth changes what it does rather than there being
+	a ninth: it is USE when there is something to use and PING otherwise. A tablet
+	has the room for the ninth, so there PING is always up and can point at the
+	very thing USE would pick up.
 ]]
 local BINDINGS: { Binding } = {
 	{
@@ -221,6 +230,7 @@ local BINDINGS: { Binding } = {
 	{ action = Action.UseItem, keys = { Enum.KeyCode.H } },
 	{ action = Action.Throw, keys = { Enum.KeyCode.G } },
 	{ action = Action.CycleWeapon, keys = { Enum.KeyCode.DPadLeft } },
+	{ action = Action.LastWeapon, keys = { Enum.KeyCode.Y } },
 
 	--[[ The D-pad half of each row follows L4D2's console layout, not the 1-5
 	     order: up pills, down medkit, right throwable. See the header. ]]
@@ -234,7 +244,7 @@ local BINDINGS: { Binding } = {
 	{ action = Action.Slot4, keys = { Enum.KeyCode.Four, Enum.KeyCode.DPadDown }, slot = Enums.Slot.Health },
 	{ action = Action.Slot5, keys = { Enum.KeyCode.Five, Enum.KeyCode.DPadUp }, slot = Enums.Slot.Pills },
 
-	{ action = Action.Ping, keys = { Enum.KeyCode.Q, Enum.KeyCode.ButtonR3 } },
+	{ action = Action.Ping, keys = { Enum.KeyCode.Q, Enum.KeyCode.ButtonR3 }, touch = "PING" },
 	--[[
 		F and the pad's View button.
 
@@ -316,9 +326,6 @@ local PREFIX = "FL_"
 -- rows marked `pass` still fall through despite sitting up here.
 local PRIORITY = Enum.ContextActionPriority.High.Value
 
--- How far a ping ray reaches before it gives up and marks empty air.
-local PING_RANGE = 500
-
 local InputController = {}
 
 --[[ Every action, as a fact rather than a keycode. Read InputController.Action
@@ -349,6 +356,9 @@ local Scheme = table.freeze({
 
 InputController.Scheme = Scheme
 InputController.schemeChanged = Signal.new() -- (scheme: string)
+--[[ The player has asked for a slot: a key, the wheel, the counter, a tile. On the
+     press, so a round trip before their hands hold anything else. ]]
+InputController.slotAsked = Signal.new() -- (slot: string)
 
 local trove = Trove.new()
 local scheme = Scheme.Desktop
@@ -359,8 +369,13 @@ local bindingFor: { [string]: Binding } = {}
 local enabled = true
 local player = Players.LocalPlayer
 
+--[[ The keys each verb shipped with. rebind puts another list in its row, so once a
+     player has changed one, this is the only place the old ones are written. ]]
+local shippedKeys: { [string]: { any } } = {}
+
 for _, binding in BINDINGS do
 	bindingFor[binding.action] = binding
+	shippedKeys[binding.action] = binding.keys
 end
 
 -- ── signal plumbing ─────────────────────────────────────────────────────────
@@ -567,48 +582,22 @@ local function activeSlot(): string
 	return Attributes.get(player, Attributes.Loadout.ActiveSlot, Enums.Slot.Secondary)
 end
 
---[[ Whether there is anything in a slot to use. Read off the loadout attributes
-     the HUD already draws from, so this cannot disagree with the tile the player
-     is looking at. ]]
+--[[ Whether there is anything in a slot. Read off the loadout attributes the HUD
+     already draws from, so this cannot disagree with the tile the player is
+     looking at. ]]
 local function slotHolds(slot: string): boolean
 	local attribute = if slot == Enums.Slot.Health
 		then Attributes.Loadout.HealthItemId
 		elseif slot == Enums.Slot.Pills then Attributes.Loadout.PillItemId
 		elseif slot == Enums.Slot.Throwable then Attributes.Loadout.ThrowableId
+		elseif slot == Enums.Slot.Primary then Attributes.Loadout.PrimaryId
+		elseif slot == Enums.Slot.Secondary then Attributes.Loadout.SecondaryId
+		elseif slot == Enums.Slot.Melee then Attributes.Loadout.MeleeId
 		else nil
 	if not attribute then
 		return false
 	end
 	return Attributes.get(player, attribute, "") ~= ""
-end
-
---[[
-	A ping is a position plus what was standing at it. Resolving `kind` here
-	rather than server-side keeps the remote to one round trip and costs a single
-	raycast that the client was going to be able to do anyway.
-]]
-local function ping()
-	local origin, direction = cameraRay()
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { player.Character :: any }
-
-	local hit = Workspace:Raycast(origin, direction * PING_RANGE, params)
-	local position = if hit then hit.Position else origin + direction * PING_RANGE
-
-	local kind = "Location"
-	if hit then
-		local model = hit.Instance:FindFirstAncestorOfClass("Model")
-		if model then
-			if model:GetAttribute(Attributes.Infected.Kind) ~= nil then
-				kind = "Infected"
-			elseif model:GetAttribute(Attributes.Pickup.ItemId) ~= nil then
-				kind = "Pickup"
-			end
-		end
-	end
-
-	Remotes.Event.PingLocation:FireServer({ position = position, kind = kind })
 end
 
 --[[ Intents with no local prediction. Everything with a predicted consequence
@@ -649,16 +638,65 @@ local WEAPON_SLOTS: { [string]: boolean } = {
 local SELECT_MEMORY = 1.0
 local lastSelect = { slot = "", at = 0 }
 
---[[ What the melee key came FROM, so pressing it again puts that back. Empty
-     when the player got to the melee some other way — a number key, a pickup —
-     in which case the key falls back to the primary. ]]
+--[[ What the melee was drawn OVER, by its own key or by Y, so pressing the melee
+     key again puts that back. Empty when the player got to the melee some other
+     way — a pickup, a respawn — in which case the key falls back to the gun last
+     in hand, as it does when what it was drawn over has been thrown since. ]]
 local meleeReturn = ""
 
+--[[
+	Which weapons have been in these hands: the last one, the one before it, and
+	the last that was a gun. Weapon slots only, so a pipe bomb thrown a second ago
+	is never the "last weapon" somebody asks for.
+
+	Followed off the server's own attribute (noteSlot) rather than off the keys, so
+	a slot the server changed by itself is remembered too: the gun it hands back
+	after an item, a respawn.
+]]
+local held = { weapon = "", before = "", gun = Enums.Slot.Primary }
+
+local function noteSlot()
+	local slot = activeSlot()
+	--[[ The server has answered, so the request is not needed to stand in for it
+	     any more. Kept for its whole second, it went on naming the bomb after the
+	     bomb was thrown and the rifle was back, and a swap in that second was
+	     worked out from a slot nobody was holding. ]]
+	if slot == lastSelect.slot then
+		lastSelect.slot = ""
+	end
+	-- On the floor the pistol is the only choice, so it is not one to remember.
+	local survivor = Attributes.get(player, Attributes.Player.State, "")
+	if not WEAPON_SLOTS[slot] or slot == held.weapon or survivor == Enums.SurvivorState.Incapacitated then
+		return
+	end
+	held.before = held.weapon
+	held.weapon = slot
+	if slot ~= Enums.Slot.Melee then
+		held.gun = slot
+	end
+end
+
+--[[ Not a request for an empty slot. The server refuses those, so nothing would
+     ever clear it (noteSlot), and for the rest of its second the wheel and Y worked
+     from a bomb nobody was holding and asked for the gun already in hand. ]]
 local function selectedSlot(): string
-	if lastSelect.slot ~= "" and os.clock() - lastSelect.at < SELECT_MEMORY then
+	if slotHolds(lastSelect.slot) and os.clock() - lastSelect.at < SELECT_MEMORY then
 		return lastSelect.slot
 	end
 	return activeSlot()
+end
+
+--[[ Asks the server for a slot, and remembers having asked. Not on the floor or
+     over a ledge, where it refuses every one of them: a key pressed down there
+     would still be standing in for the answer once the player was up again. ]]
+local function askFor(slot: string)
+	local survivor = Attributes.get(player, Attributes.Player.State, "")
+	if survivor ~= Enums.SurvivorState.Incapacitated and survivor ~= Enums.SurvivorState.LedgeHanging then
+		lastSelect.slot = slot
+		lastSelect.at = os.clock()
+	end
+	InputController.slotAsked:fire(slot)
+	Remotes.Event.SwitchSlot:FireServer(slot)
 end
 
 local function forward(action: string)
@@ -683,18 +721,16 @@ local function forward(action: string)
 		local current = selectedSlot()
 		local target
 		if current == Enums.Slot.Melee then
-			--[[ Back to whatever the key interrupted. The primary is the fallback
-			     for the same reason CycleWeapon uses it: coming off anything else,
-			     the rifle is almost always what you wanted. ]]
-			target = if meleeReturn ~= "" then meleeReturn else Enums.Slot.Primary
+			--[[ Back to whatever the key interrupted. The gun last in hand is the
+			     fallback, for the same reason CycleWeapon uses it: coming off
+			     anything else, that is almost always what you wanted. ]]
+			target = if slotHolds(meleeReturn) then meleeReturn else held.gun
 			meleeReturn = ""
 		else
 			meleeReturn = current
 			target = Enums.Slot.Melee
 		end
-		lastSelect.slot = target
-		lastSelect.at = os.clock()
-		Remotes.Event.SwitchSlot:FireServer(target)
+		askFor(target)
 		return
 	end
 
@@ -757,9 +793,7 @@ local function forward(action: string)
 			return
 		end
 
-		lastSelect.slot = binding.slot
-		lastSelect.at = os.clock()
-		Remotes.Event.SwitchSlot:FireServer(binding.slot)
+		askFor(binding.slot)
 		return
 	end
 
@@ -833,15 +867,33 @@ local function forward(action: string)
 		return
 	end
 
-	if action == Action.CycleWeapon then
+	if action == Action.CycleWeapon or action == Action.LastWeapon then
 		--[[ One press covers both weapon slots, which is what frees the D-pad for
-		     the consumables. From anything that is not a weapon it lands on the
-		     primary: coming off a medkit you almost always want the rifle. ]]
+		     the consumables. From anything that is not a gun it lands on the one
+		     last in hand: coming off a medkit that is what you want back. It was
+		     always the primary, which was the wrong gun for anybody who had been
+		     using the other. ]]
 		local current = selectedSlot()
-		local target = if current == Enums.Slot.Primary then Enums.Slot.Secondary else Enums.Slot.Primary
-		lastSelect.slot = target
-		lastSelect.at = os.clock()
-		Remotes.Event.SwitchSlot:FireServer(target)
+		local target = if current == Enums.Slot.Primary
+			then Enums.Slot.Secondary
+			elseif current == Enums.Slot.Secondary then Enums.Slot.Primary
+			else held.gun
+		if action == Action.LastWeapon then
+			--[[ The weapon before this one; or, from an item, the one put away
+			     for it. That is also right for a second press before the server
+			     has answered the first: what is in hand is not yet what was
+			     asked for. With nothing before this one, or its slot empty, the
+			     swap above is the answer. ]]
+			local last = if current == held.weapon then held.before else held.weapon
+			if last ~= "" and slotHolds(last) then
+				target = last
+			end
+			-- Drawn over what is in hand now, as the melee key would have it.
+			if target == Enums.Slot.Melee then
+				meleeReturn = current
+			end
+		end
+		askFor(target)
 		return
 	end
 
@@ -880,8 +932,6 @@ local function forward(action: string)
 	elseif action == Action.Throw then
 		local origin, direction = cameraRay()
 		Remotes.Event.ThrowItem:FireServer({ origin = origin, direction = direction, power = 1 })
-	elseif action == Action.Ping then
-		ping()
 	elseif action == Action.Backpack then
 		--[[ Opens only. Closing is the panel's own business: this binding is
 		     unbound for as long as the panel is up — every screen in the game
@@ -956,11 +1006,22 @@ local function handle(binding: Binding)
 			return Enum.ContextActionResult.Pass
 		end
 
+		--[[ The right mouse button is also how Roblox's own camera is turned,
+		     and its camera script ignores a press that was sunk. In first person
+		     the mouse is locked and the button only ever means AIM. In
+		     CameraMode.Classic it is how a mouse player looks round: dead and
+		     watching a teammate, sitting in a turret, playing an infected in
+		     VERSUS, or walking about with REQUISITIONS open before a round. Sunk
+		     there, the picture stood still and a turret kept pointing one way. ]]
+		local turnsCamera = _input
+			and _input.UserInputType == Enum.UserInputType.MouseButton2
+			and player.CameraMode == Enum.CameraMode.Classic
+
 		--[[ A muted verb still gets its RELEASE. Swallowing that would strand
 		     whatever the press started — the same way the gamepad ability layer
 		     used to strand a crouch — so only the Begin edge is refused. ]]
 		if muted[binding.action] and state == Enum.UserInputState.Begin then
-			return Enum.ContextActionResult.Sink
+			return if turnsCamera then Enum.ContextActionResult.Pass else Enum.ContextActionResult.Sink
 		end
 
 		if state == Enum.UserInputState.Begin then
@@ -976,7 +1037,7 @@ local function handle(binding: Binding)
 		if _input and _input.KeyCode == Enum.KeyCode.ButtonSelect then
 			return Enum.ContextActionResult.Pass
 		end
-		return Enum.ContextActionResult.Sink
+		return if turnsCamera then Enum.ContextActionResult.Pass else Enum.ContextActionResult.Sink
 	end
 end
 
@@ -1189,6 +1250,13 @@ function InputController:rebind(action: string, keys: { any }): boolean
 	return true
 end
 
+--[[ Puts one verb back on every key it shipped with, for RESET DEFAULTS. CROUCH has
+     two on a keyboard, and a row takes one, so no row could give them both back. ]]
+function InputController:restoreKeys(action: string): boolean
+	local keys = shippedKeys[action]
+	return keys ~= nil and self:rebind(action, keys)
+end
+
 --[[ The live keymap, for a rebinding UI to render. Rows are the live tables —
      edit them through :rebind, not by hand, or the CAS binding goes stale. ]]
 function InputController:getBindings(): { Binding }
@@ -1198,9 +1266,9 @@ end
 --[[
 	Expresses a verb from something that is not a key.
 
-	TouchController's buttons are the only caller: an on-screen button is a
-	GuiButton, not a bound input, so it cannot reach the ContextActionService
-	handler that everything else goes through. Routing it here rather than
+	An on-screen button is a GuiButton, not a bound input, so it cannot reach the
+	ContextActionService handler that everything else goes through; nor can the
+	mouse wheel, which is a turn and not a press. Routing them here rather than
 	letting the touch layer fire remotes itself keeps ONE definition of what a
 	verb costs — the disabled check, the held-state bookkeeping and the forward
 	are the same code for a finger as for a trigger.
@@ -1360,6 +1428,24 @@ function InputController:init()
 	end)
 end
 
+--[[ A turn of the mouse wheel this soon after the last one is the same flick:
+     one flick is several notches, and a trackpad or a free-spinning wheel sends
+     dozens. ]]
+local WHEEL_FLICK = 0.15
+--[[ And this long after a shove it is the shove's own. SHOVE is a press of this
+     same wheel, and pressing one, or letting it go, often turns it a notch. ]]
+local WHEEL_QUIET = 0.4
+--[[ A free-spinning wheel slows down by itself, and each notch then takes longer
+     than the one before it, the very last up to 2.4 times as long. They still
+     belong to the flick: one turn of such a wheel used to end in a swap for every
+     slow notch it had left. A whole second later is a new flick all the same. ]]
+local WHEEL_RUNDOWN = 2.5
+local WHEEL_RUNDOWN_MAX = 1
+--[[ The notch can come first, as the finger lands and before the button goes, so a
+     flick waits this long for a shove before it is a swap. Taken at once, a shove
+     in a panic changed the gun as well. ]]
+local WHEEL_SETTLE = 0.08
+
 function InputController:start()
 	--[[
 		A window that loses focus mid-firefight keeps its Begin but never delivers
@@ -1398,6 +1484,51 @@ function InputController:start()
 			     which rule applies to them mid-round. ]]
 			assertSprintWish()
 		end
+	end)
+
+	noteSlot()
+	trove:connect(player:GetAttributeChangedSignal(Attributes.Loadout.ActiveSlot), noteSlot)
+
+	--[[
+		The mouse wheel swaps the two guns, whichever way it is turned: one flick,
+		one swap.
+
+		Only while the camera is locked in the player's own eyes. Everywhere else
+		the wheel already has a job. With a screen open it scrolls the screen, and
+		dead and watching a teammate, or behind a turret, it moves the camera in
+		and out; CameraMode.Classic is all three (FreeCursor and CameraController).
+		Roblox's own menu leaves the mode alone, so it is asked about by name.
+	]]
+	local wheelAt, wheelGap, wheelQuiet = 0, 0, 0
+	local function shoved()
+		wheelQuiet = os.clock() + WHEEL_QUIET
+	end
+	trove:add(InputController:onBegan(Action.Shove):connect(shoved))
+	trove:add(InputController:onEnded(Action.Shove):connect(shoved))
+	local function wheelBusy(): boolean
+		return down[Action.Shove]
+			or os.clock() < wheelQuiet
+			or GuiService.MenuIsOpen
+			or player.CameraMode == Enum.CameraMode.Classic
+	end
+	trove:connect(UserInputService.InputChanged, function(input: InputObject, processed: boolean)
+		if input.UserInputType ~= Enum.UserInputType.MouseWheel then
+			return
+		end
+		local now = os.clock()
+		local gap = now - wheelAt
+		local sameFlick = gap < math.max(WHEEL_FLICK, math.min(wheelGap * WHEEL_RUNDOWN, WHEEL_RUNDOWN_MAX))
+		wheelAt = now
+		wheelGap = if sameFlick then gap else 0
+		if sameFlick or processed or wheelBusy() then
+			return
+		end
+		task.delay(WHEEL_SETTLE, function()
+			if not wheelBusy() then
+				InputController:raise(Action.CycleWeapon, true)
+				InputController:raise(Action.CycleWeapon, false)
+			end
+		end)
 	end)
 end
 

@@ -594,6 +594,7 @@ local function beginGather(
 	dt: number
 )
 	Support.pauseBrain(brain)
+	Support.telegraph(brain, GATHER_TIME)
 
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	if humanoid then
@@ -634,6 +635,8 @@ local function launch(
 		humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
 	end
 	Support.playSound("JockeyRide", root)
+	-- Still up in the air, reaching: a back or the floor lowers them.
+	Support.telegraph(brain, MAX_AIR_TIME)
 
 	state.phase = PHASE.Leap
 	state.phaseTime = 0
@@ -655,6 +658,7 @@ local function mount(model: Model, brain: any, state: State, root: BasePart, pla
 		return
 	end
 
+	Support.telegraph(brain, 0)
 	state.phase = PHASE.Ride
 	state.phaseTime = 0
 	state.rideTime = 0

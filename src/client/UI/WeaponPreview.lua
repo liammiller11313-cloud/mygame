@@ -45,6 +45,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ModelFacing = require(Shared.Util.ModelFacing)
 local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
@@ -303,6 +304,24 @@ function WeaponPreview.setWeapon(self: Preview, weaponId: string?): boolean
 		CarryVisualService, for the same reason.
 	]]
 	local box, size = model:GetBoundingBox()
+
+	--[[ Barrel level and top up, by the answer the hotbar and both hands use. In
+	     its own pivot's axes a gun built along Y stood on its muzzle here. A pair
+	     goes by its first gun, and the Classic Tools by the turn their hotbar
+	     pictures have, because Roblox holds those itself. That turn was read off
+	     the Tool: with no Tool in the place this is the server's own grey shape,
+	     which is already the right way round. ]]
+	local definition: any = WeaponConfig.get(weaponId)
+	local rotation = if definition then definition.modelRotation else nil
+	local pair = if definition and definition.dualWield then ModelFacing.halvesOf(model) else nil
+	local reading = if pair
+		then ModelFacing.read(pair[1].model, rotation, pair[1].handle)
+		else ModelFacing.read(model, rotation)
+	if reading then
+		local turn =
+			ModelFacing.turn(if definition and template:IsA("Tool") then definition.iconRotation else nil)
+		box = CFrame.new(box.Position) * reading.frame.Rotation * turn
+	end
 	model:PivotTo(box:Inverse() * model:GetPivot())
 
 	self.model = model

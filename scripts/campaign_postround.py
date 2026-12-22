@@ -10,25 +10,30 @@ claimed and no countdown running. In alpha60 it did run into another. A
 Campaign win took Classic's victory path (the map vote, then the lobby), and
 MatchmakingService claimed Campaign again from every player's last pick, so a
 new round started 50 seconds after the escape, three times in a row in a
-playtest. The fix is a few Campaign-only branches, and this checks that each is
-still there, in the right place, with comments stripped and stylua's wrapping
-folded, so moving or dropping one fails here rather than in a playtest:
+playtest. A wipe in the other modes sends the team home as well, and used to take
+whoever had just pressed PLAY AGAIN with it. This checks that each part of the
+fix is still there, in the right place, with comments stripped and stylua's
+wrapping folded, so moving or dropping one fails here rather than in a playtest:
 
-1. RoundService.endRound notes whether the round was Campaign, and who it was
-   for (everybody without LeftMatch), before its timers start. Once the poster
-   has had ResultsDuration, a Campaign round, won or lost, sends those players
-   home (LeftMatch, ReturnToMenu) and returns. That branch comes after the
-   Versus half-time return and before the wipe block and the map vote, which
-   stay Classic's and Versus's.
+1. RoundService.endRound notes whether the round was Campaign, and whom its end
+   sends home, before roundEnded fires and its timers start: after a Campaign
+   round everybody without LeftMatch, after a wipe the same less anybody still
+   waiting to play (asksToPlay). Once the poster has had ResultsDuration, a
+   Campaign round, won or lost, sends those players home (LeftMatch,
+   ReturnToMenu) and returns. That branch comes after the Versus half-time
+   return and before the wipe block, which goes by the same list, and the map
+   vote, which stays Classic's and Versus's.
 2. The LeaveMatch remote takes its sender off that list, and so does a mode
    pick (MatchmakingService.requestMode calls RoundService:onModePicked), so
    the pick PLAY AGAIN sends is not undone when the poster's time is up,
    whichever remote the client sends first.
-3. MatchmakingService forgets the picks as a Campaign round ends (on
-   roundEnded, inside endRound, so a pick made before its next tick is kept),
-   and until the post-round window ends only a pick made since counts, as a
-   head or as a vote: a player who has not picked is neither a vote for the
-   default nor a head that lets one player's Versus pick claim Versus.
+3. MatchmakingService forgets the picks of everybody on that list as the round
+   ends (on roundEnded, inside endRound, so a pick made before its next tick is
+   kept), and until the post-round window ends only the picks that are left and
+   those made since count, as a head or as a vote: a player who has not picked is
+   neither a vote for the default nor a head that lets one player's Versus pick
+   claim Versus. A tie goes to the mode more people have picked since the last
+   round began.
 4. Nothing promises a player in a Campaign round the next one: requestMode's
    answer to a pick made while one runs says to pick a mode again when it
    ends. (campaign_lobby.py holds the spectate card's matching line.)
@@ -78,14 +83,19 @@ def round_checks():
     ordered(
         code,
         (
-            ("self.roundEnded:fire(outcome)", "roundEnded firing"),
             (
-                "local campaignRun = mode == CAMPAIGN table.clear(campaignHomeward) if campaignRun then "
-                "for _, player in Players:GetPlayers() do "
-                "if player:GetAttribute(Attributes.Player.LeftMatch) ~= true then "
-                "campaignHomeward[player] = true end end end",
-                "the note of whether this was a Campaign round and who it was for (everybody not "
-                "already in the menu), taken as the round ends",
+                "local campaignRun = mode == CAMPAIGN table.clear(homeward) if campaignRun or (outcome == "
+                "Enums.RoundState.TeamWipe and not halfTime) then for _, player in Players:GetPlayers() do "
+                "if player:GetAttribute(Attributes.Player.LeftMatch) ~= true and (campaignRun or not "
+                "asksToPlay(player)) then homeward[player] = true end end end",
+                "the note of whether this was a Campaign round and whom its end sends home (everybody not "
+                "already in the menu; after a wipe in another mode, less anybody still waiting to play), "
+                "taken as the round ends",
+            ),
+            (
+                "self.roundEnded:fire(outcome)",
+                "roundEnded firing, after that list is made (MatchmakingService forgets the picks of "
+                "everybody on it when it hears this)",
             ),
             (
                 "task.delay(GameModeConfig.Matchmaking.ResultsDuration, function() "
@@ -96,7 +106,7 @@ def round_checks():
             ("if halfTime then return end", "the Versus half-time return"),
             (
                 "if campaignRun then local survivors = Registry.find(\"SurvivorService\") "
-                "local versus = Registry.find(\"VersusService\") for player in campaignHomeward do "
+                "local versus = Registry.find(\"VersusService\") for player in homeward do "
                 "if player.Parent == Players then "
                 "player:SetAttribute(Attributes.Player.LeftMatch, true) "
                 "player:SetAttribute(Attributes.Player.Ready, false)",
@@ -104,18 +114,23 @@ def round_checks():
                 "half-time return",
             ),
             (
-                "table.clear(campaignHomeward) "
+                "table.clear(homeward) "
                 "Remotes.Event.ReturnToMenu:FireAllClients({ reason = outcome }) return end",
                 "the Campaign send-home's ReturnToMenu and its return",
             ),
             (
-                "if outcome == Enums.RoundState.TeamWipe then",
-                "the wipe block, after the Campaign branch",
+                "if outcome == Enums.RoundState.TeamWipe then local survivors = "
+                "Registry.find(\"SurvivorService\") local versus = Registry.find(\"VersusService\") "
+                "for player in homeward do if player.Parent ~= Players then continue end "
+                "player:SetAttribute(Attributes.Player.LeftMatch, true)",
+                "the wipe block, after the Campaign branch, sending home only who is on the list "
+                "(everybody, and PLAY AGAIN on a lost Classic round would be undone)",
             ),
             (
-                "local vote = Registry.find(\"MapVoteService\") if vote then "
+                "local vote = Registry.find(\"MapVoteService\") if vote and playersInTheMatch() > 0 then "
                 "pendingMap = vote:beginVote() end",
-                "the map vote, still opened after a Classic or Versus win, after both",
+                "the map vote, still opened after a Classic or Versus win, after both, and only while "
+                "somebody is left in the match to play the next map",
             ),
         ),
         "RoundService.endRound",
@@ -130,29 +145,29 @@ def round_checks():
         "nobody asked for, and its result would stop the vote held with the next countdown)",
     )
     check(
-        code.count("campaignRun") == 3,
-        "RoundService.endRound: campaignRun should appear exactly three times (the note taken as the "
-        "round ends, the roster it gates and the send-home it gates), and it does not",
+        code.count("campaignRun") == 4,
+        "RoundService.endRound: campaignRun should appear exactly four times (the note taken as the "
+        "round ends, twice in the list it gates and the send-home it gates), and it does not",
     )
 
     start = luau.body_of(source, "function RoundService:start()")
     check(
         start is not None
         and luau.tight(
-            "player:SetAttribute(Attributes.Player.LeftMatch, true) campaignHomeward[player] = nil"
+            "player:SetAttribute(Attributes.Player.LeftMatch, true) homeward[player] = nil"
         )
         in luau.tight(start),
-        "the LeaveMatch remote no longer takes its sender off the Campaign send-home list, so PLAY "
-        "AGAIN pressed on a Campaign poster would be undone when the poster's time is up",
+        "the LeaveMatch remote no longer takes its sender off the send-home list, so PLAY "
+        "AGAIN pressed on a poster would be undone when the poster's time is up",
     )
 
     picked = luau.body_of(source, "function RoundService:onModePicked(player: Player)")
     check(
         picked is not None
         and luau.tight(picked)
-        == luau.tight("function RoundService:onModePicked(player: Player) campaignHomeward[player] = nil"),
-        "RoundService:onModePicked no longer just takes the player off the Campaign send-home list, so "
-        "a mode picked on a Campaign poster without a LeaveMatch first would be undone when the "
+        == luau.tight("function RoundService:onModePicked(player: Player) homeward[player] = nil"),
+        "RoundService:onModePicked no longer just takes the player off the send-home list, so "
+        "a mode picked on a poster without a LeaveMatch first would be undone when the "
         "poster's time is up",
     )
 
@@ -167,30 +182,46 @@ def matchmaking_checks():
         and luau.tight(
             "local roundService = round() if roundService and roundService.roundEnded then "
             "serviceTrove:add(roundService.roundEnded:connect(function() "
-            "if roundMode() == MODES.Campaign then table.clear(desired) "
-            "picksOnlyUntil = serverNow() + MM.PostRoundDuration end end)) end"
+            "for _, player in Players:GetPlayers() do if roundService:isGoingHome(player) then "
+            "desired[player] = nil pickedFresh[player] = nil "
+            "picksOnlyUntil = serverNow() + MM.PostRoundDuration end end end)) end"
         )
         in luau.tight(start),
-        "MatchmakingService no longer forgets the picks as a Campaign round ends, on roundEnded (kept, "
-        "they would claim Campaign again at once and count down to another round), or forgets them "
-        "after another mode's round too",
+        "MatchmakingService no longer forgets, on roundEnded, the picks of everybody the round's end sends "
+        "home (kept, they would claim the mode again at once and count down to another round), or forgets "
+        "those of somebody who is not going",
     )
     check(
-        step is not None and "table.clear(desired)" not in luau.tight(step),
-        "MatchmakingService clears the picks on its tick again: a pick made between a Campaign round's "
+        step is not None and "desired" not in luau.tight(step),
+        "MatchmakingService clears the picks on its tick again: a pick made between a round's "
         "end and that tick (up to a quarter of a second) would be wiped after its player had been "
         "told their round was starting",
     )
     check(
-        code.count("table.clear(desired)") == 1,
-        "MatchmakingService should clear the picks in exactly one place, the end of a Campaign round: "
+        "table.clear(desired)" not in code and code.count("desired[player] = nil") == 2,
+        "MatchmakingService should forget a pick in exactly two places, as a round sends its player home "
+        "and as they leave the server: "
         "a Classic win keeps them on purpose, so the team that held plays the next map",
     )
     check(
         len(re.findall(r"\bpicksOnlyUntil = ", code)) == 2
         and luau.tight("local picksOnlyUntil = 0") in code,
-        "picksOnlyUntil is set somewhere other than its declaration and the end of a Campaign round, "
-        "so the tally's picks-only rule could reach Classic or Versus",
+        "picksOnlyUntil is set somewhere other than its declaration and the end of a round that sends "
+        "its team home, so the tally's picks-only rule could reach a Classic win",
+    )
+    heads = luau.body_of(source, "local function lobbyPlayers(): { Player }")
+    check(
+        heads is not None
+        and luau.tight(
+            "local picksOnly = serverNow() < picksOnlyUntil local players = {} "
+            "for _, player in Players:GetPlayers() do "
+            "if inMatch(player) and (desired[player] ~= nil or not picksOnly) then "
+            "table.insert(players, player) end end return players"
+        )
+        in luau.tight(heads),
+        "MatchmakingService.lobbyPlayers no longer takes, just after a round that sends its team home, only "
+        "the players with a pick (the rest are on their way to the menu; counted for the default they "
+        "would outvote PLAY AGAIN)",
     )
     tally = luau.body_of(source, "local function tallyPreferredMode(): string?")
     if check(tally is not None, "MatchmakingService's tallyPreferredMode not found"):
@@ -198,13 +229,8 @@ def matchmaking_checks():
             luau.tight(tally),
             (
                 (
-                    "local picksOnly = serverNow() < picksOnlyUntil local players = {} "
-                    "for _, player in Players:GetPlayers() do "
-                    "if inMatch(player) and (desired[player] ~= nil or not picksOnly) then "
-                    "table.insert(players, player) end end local count = #players",
-                    "the head count that, just after a Campaign round, takes only the players who have "
-                    "picked since it ended (the rest are on their way to the menu; counted for the "
-                    "default they would outvote PLAY AGAIN)",
+                    "local players = lobbyPlayers() local count = #players",
+                    "the head count, which is lobbyPlayers'",
                 ),
                 (
                     "if count >= minPlayersFor(mode) then",
@@ -213,10 +239,21 @@ def matchmaking_checks():
                     "it to Classic when they went)",
                 ),
                 (
-                    "for _, player in players do local vote = desired[player] or GameModeConfig.DefaultMode "
-                    "if votes[vote] then votes[vote] += 1 end end",
+                    "local silence = if IS_PRIVATE and begunHere then nil else GameModeConfig.DefaultMode "
+                    "for _, player in players do local vote = desired[player] or silence "
+                    "if vote and votes[vote] then votes[vote] += 1 if pickedFresh[player] then "
+                    "picks[vote] = (picks[vote] or 0) + 1 end end end",
                     "the vote, over those same heads (silence counts for the default outside that "
-                    "window, as it always has)",
+                    "window, as it always has, but for nothing in a party's own server that has played, "
+                    "where the silent one has just come in by the code), with the picks made since the "
+                    "last round counted apart",
+                ),
+                (
+                    "local more = (picks[mode] or 0) - (if best then picks[best] or 0 else 0) "
+                    "local wins = tally > bestVotes or (tally == bestVotes and (more > 0 or (more == 0 and "
+                    "(mode == claimedMode or (best ~= claimedMode and mode == GameModeConfig.DefaultMode)))))",
+                    "the tie, which goes to the mode more people have picked since the last round began (with "
+                    "two players every disagreement is a tie, and silence used to beat CAMPAIGN)",
                 ),
             ),
             "MatchmakingService.tallyPreferredMode",
@@ -234,7 +271,7 @@ def matchmaking_checks():
                     "local service = round() if service and typeof(service.onModePicked) == \"function\" "
                     "then pcall(service.onModePicked, service, player) end",
                     "the word to RoundService that this player picked a mode, which takes them off a "
-                    "Campaign poster's send-home (without it, PLAY AGAIN's pick lasts only if the "
+                    "poster's send-home (without it, PLAY AGAIN's pick lasts only if the "
                     "client sends LeaveMatch first)",
                 ),
                 ("desired[player] = mode", "recording the pick"),
@@ -263,8 +300,8 @@ def main():
         return 1
     print(
         "campaign postround: a Campaign round, won or lost, sends its team to the main menu after the "
-        "poster, with no vote and nothing claimed; PLAY AGAIN outlasts the poster; nothing promises "
-        "the next Campaign round; Classic and Versus keep the vote and their next round"
+        "poster, with no vote and nothing claimed; PLAY AGAIN outlasts the poster, a lost Classic round's "
+        "too; nothing promises the next Campaign round; Classic and Versus keep the vote and their next round"
     )
     return 0
 

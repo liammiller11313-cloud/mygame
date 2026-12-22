@@ -403,8 +403,21 @@ MapConfig.AmmoCrates = table.freeze({
 	Tag = "FL_AmmoCrate",
 
 	RespawnSeconds = 165,
-	UseSeconds = 2.5, -- hold time; long enough to be a commitment in a fight
+	-- Hold time, for topping up early; long enough to be a commitment in a fight.
+	UseSeconds = 2.5,
 	Range = 12,
+
+	--[[ A survivor who is really short takes a crate by walking up to it, with
+	     nothing pressed. Really short is a gun with this share of its reserve
+	     gone: 83 rounds on an M4A1, 32 shells on the Shotgun, one rocket on an
+	     RPG-7. Anybody better off than that walks past without spending it and
+	     holds for it if they want it. 0 switches the walking up off.
+
+	     Whoever reaches a crate short takes it from the other player for
+	     RespawnSeconds, so if footsteps keep eating crates somebody was saving,
+	     raise this to 0.5. AutoReach is studs from the crate's own box. ]]
+	AutoNeed = 0.25,
+	AutoReach = 4,
 
 	-- A crate refills the primary's reserve completely. Partial refills read as
 	-- stingy and make players hoard crates instead of using them.
@@ -684,8 +697,9 @@ MapConfig.Ledges = table.freeze({
 	     edge, feet in the air". ]]
 	HangDrop = 2.6,
 
-	--[[ Where a survivor ends up when the hang ends — this far back from the lip,
-	     on the solid side. Used for BOTH endings, and the second one is the
+	--[[ Where a survivor ends up when the hang ends: back from where they hang, on
+	     the solid side, a step of this at a time until there is a floor about as
+	     high as the lip. Used for BOTH endings, and the second one is the
 	     reason it exists: a survivor who lets go is incapacitated rather than
 	     killed (see SurvivorService), and incapacitating them in mid-air over the
 	     drop they just fell down means a body nobody can reach and a timer the

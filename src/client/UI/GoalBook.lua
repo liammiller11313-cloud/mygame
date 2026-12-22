@@ -91,9 +91,11 @@ local MAX_ROUNDS = 30
      (XP), and before a lifetime rate is trusted for a mark. One or two rounds
      is a rate built from luck. ]]
 local CAREER_MIN_ROUNDS = 3
---[[ The furthest-wave ladder is counted in waves reached, not in things done
-     per round, so it has no rate to divide by and is never the nearest mark. ]]
-local UNRATED_STAT = "bestWave"
+--[[ The ladders that are never the nearest mark, because a count over rounds
+     played is not a rate for them: the furthest wave is a wave reached and not a
+     thing done per round, and a week's orders are done once a week however many
+     rounds are played in it. ]]
+local UNRATED: { [string]: boolean } = table.freeze({ bestWave = true, weeklies = true })
 local SEPARATOR = " · "
 
 local GoalBook = {}
@@ -485,9 +487,9 @@ end
 	earn it: { stat, at, label, rounds, title? }, where label is the mark's
 	name ("100 BOSSES"), rounds the estimate and title the RecordConfig title
 	that rung earns, if any. The rate is the lifetime count over rounds played,
-	trusted from three rounds on; the furthest wave has no rate and is never
-	named. Nil when nothing is 1 to 30 rounds away. Ties go to the rarer kind
-	of feat, RecordConfig.Significance's order.
+	trusted from three rounds on; the furthest wave and the weekly orders have
+	no rate and are never named. Nil when nothing is 1 to 30 rounds away. Ties go
+	to the rarer kind of feat, RecordConfig.Significance's order.
 ]]
 function GoalBook.nearestMark(): { [string]: any }?
 	local career = progression()
@@ -502,7 +504,7 @@ function GoalBook.nearestMark(): { [string]: any }?
 
 	local best = nil
 	for _, stat in RecordConfig.Significance do
-		if stat == UNRATED_STAT then
+		if UNRATED[stat] then
 			continue
 		end
 		local value = ProgressionConfig.statOf(lifetime, stat)

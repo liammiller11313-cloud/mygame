@@ -24,9 +24,10 @@ server in half and lets the other side play the special infected.
 | **Atmosphere** | The round opens at dusk and is pitch dark by wave 7, driven off the round clock rather than a free-running timer — so the light level always reads as how far through the round you are. The title is meant literally. |
 | **UI** | A Left 4 Dead HUD in black, white and orange — survivor bars bottom-left, ammo bottom-right, teammate silhouettes through walls, a wave clock up top, and almost nothing else. |
 
-> **Running a playtest?** Start at [`docs/ALPHA_02.md`](docs/ALPHA_02.md) — what
-> to check before inviting anybody, what changed, and what is already known to
-> be missing so nobody spends a session reporting it.
+> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_62.md`](docs/PLAYTEST_ALPHA_62.md):
+> everything new, in the order worth trying it. Playing with somebody on another
+> device is [`docs/PLAYING_WITH_A_FRIEND.md`](docs/PLAYING_WITH_A_FRIEND.md), from the
+> invitation to what to do when one of you drops out.
 
 ---
 
@@ -148,7 +149,10 @@ Build your level however you like, then tag it with `CollectionService`:
 | `FL_PanicTrigger` | Touching it starts a panic event. |
 | `FL_BossZone` | A Tank or Witch may be placed here. |
 
-No hard-coded positions anywhere. A tagged map works with zero code changes.
+No hard-coded positions anywhere. A tagged map works with zero code changes. A
+map with fewer than two `FL_ItemSpawn` pads the team can use within 160 studs of
+where it starts gets up to four of the game's own there, so a round opens with
+something in reach (docs/MAPS_AND_CRATES.md).
 
 ### Sounds
 
@@ -196,7 +200,10 @@ A few worth knowing about:
 - **`DirectorConfig.Pacing`** min/max dwell times control the rhythm inside a
   wave. Shortening `Relax` makes it relentless; lengthening it makes it tense.
 - **`GoreConfig.Scoring`** decides when a body ragdolls, loses a limb, or comes
-  apart entirely. `GibScore` is the dial for how visceral the game is.
+  apart entirely. `GibScore` is the dial for how visceral the game is. Two kills
+  leave a body whatever it says, when the body is one that can lose a limb: a
+  bullet through the head takes the head off, and no shotgun bursts it from past
+  `ContactRange`. (The Boomer and the Bacteria Monster can only burst, and still do.)
 - **`GoreConfig.Budget`** ceilings are not optional — they're what keep a
   46-zombie horde from tanking the framerate.
 

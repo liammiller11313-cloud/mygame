@@ -24,10 +24,11 @@
 	and a pause told to nobody is not a lie.
 
 	So this asks, every time it opens, and the SERVER decides — see PauseService,
-	which counts the players itself and grants it only to somebody who is alone.
-	Granted, the horde stops, the Director stops and the round's clock stops, and
-	the overlay says PAUSED. Refused, the attribute simply never changes and the
-	overlay says the round is still running, which it is.
+	which counts the players itself and grants it only to somebody who is alone,
+	or with nobody but people whose game is still loading. Granted, the horde
+	stops, the Director stops and the round's clock stops, and the overlay says
+	PAUSED. Refused, the attribute simply never changes and the overlay says the
+	round is still running, which it is.
 
 	There is no reply remote and there does not need to be one: the answer is
 	Attributes.Game.Paused, which every client watches anyway. A refusal is the
@@ -67,6 +68,7 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local Covering = require(script.Parent.Covering)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiSound = require(script.Parent.UiSound)
@@ -205,6 +207,35 @@ local function cutsceneRunning(): boolean
 	return asked and fading == true
 end
 
+local function panelIsOpen(name: string): boolean
+	local other = Registry.find(name)
+	if not other or typeof(other.isOpen) ~= "function" then
+		return false
+	end
+	local ok, open = pcall(other.isOpen, other)
+	return ok and open == true
+end
+
+--[[ Whether this is over another full panel. It opens over BACKPACK and the rest
+     and leaves them where they are, and then the controls are that panel's to give
+     back: closing this one used to hand the gun to a player still looking at the
+     other, whose keys played the round behind it. Not REQUISITIONS before wave 1:
+     that one takes only the trigger, and leaves the player the rest. ]]
+local function holdsControls(name: string): boolean
+	local other = Registry.find(name)
+	local soft = other and typeof(other.leavesControls) == "function" and other:leavesControls()
+	return name ~= "PauseController" and not soft and panelIsOpen(name)
+end
+
+local function sharesScreen(): boolean
+	for _, name in Covering.Screens do
+		if holdsControls(name) then
+			return true
+		end
+	end
+	return false
+end
+
 --[[
 	Whether the corner button is drawn.
 
@@ -238,6 +269,9 @@ local function setSuppressed(value: boolean)
 		return
 	end
 	state.suppressed = value
+	if not value and sharesScreen() then
+		return
+	end
 
 	callController("InputController", "setEnabled", not value)
 	callController("CrosshairController", "setVisible", not value)
@@ -281,8 +315,28 @@ local function refreshSubtitle()
 	if not subtitle then
 		return
 	end
+	--[[ And the party's code, while there is one: somebody whose game closed needs
+	     it to come back to a party's own server, and the page that shows it
+	     cannot be opened without leaving the round. ]]
+	local play = Registry.find("PlayController")
+	local code = if play and typeof(play.code) == "function" then play:code() else ""
+	local wayIn = if code ~= "" then " PARTY CODE " .. code .. "." else ""
 	if Workspace:GetAttribute(GA.Paused) == true then
-		subtitle.Text = "PAUSED. YOU ARE ALONE IN THIS SERVER."
+		--[[ Or not alone any more, but with nobody whose game has loaded yet: mostly a
+		     friend who dropped out and is on the way back. The pause ends when
+		     they are in, which is what the player waiting for them has to know. ]]
+		local others = {}
+		for _, other in Players:GetPlayers() do
+			if other ~= player then
+				table.insert(others, string.upper(other.DisplayName))
+			end
+		end
+		subtitle.Text = (
+			if #others == 0
+				then "PAUSED. YOU ARE ALONE IN THIS SERVER."
+				elseif #others == 1 then string.format("PAUSED WHILE %s LOADS IN.", others[1])
+				else "PAUSED WHILE THE OTHERS LOAD IN."
+		) .. wayIn
 		return
 	end
 
@@ -300,7 +354,7 @@ local function refreshSubtitle()
 	local downed = Attributes.get(player, PA.State, STATE.Spectating) == STATE.Incapacitated
 	subtitle.Text = if downed
 		then "YOU ARE STILL ON THE FLOOR. THIS DOES NOT STOP ANYTHING."
-		else "THE ROUND IS STILL RUNNING."
+		else "THE ROUND IS STILL RUNNING." .. wayIn
 end
 
 local function claimCursor(value: boolean)
@@ -314,6 +368,13 @@ end
 -- ── the entries ─────────────────────────────────────────────────────────────
 
 local function activate(id: string)
+	--[[ One full panel at a time. Whatever this was over goes too, or the CLOSE of the
+	     one opened here would hand the controls back under it. ]]
+	for _, name in if id == "Resume" then {} else Covering.Screens do
+		if holdsControls(name) then
+			callController(name, "close")
+		end
+	end
 	if id == "Resume" then
 		PauseController:close()
 	elseif id == "Backpack" then
@@ -483,6 +544,12 @@ local function build()
 		the one screen whose entire job is to be reachable is the wrong thing to
 		get lazy about.
 	]]
+	--[[ Behind PAUSED and its line, as wide as the menu under them. A break's
+	     countdown has this very place on the HUD, and its number stood in the
+	     middle of THE ROUND IS STILL RUNNING. ]]
+	local plate = Widgets.frame(layer, "Plate", COLOR.Background, 0.08)
+	plate.AnchorPoint = Vector2.new(0.5, 0)
+
 	local function layoutStack()
 		local camera = Workspace.CurrentCamera
 		local factor = ScaleLayer.getFactor()
@@ -527,6 +594,8 @@ local function build()
 		     leaves less room above it than the stack needs and no way to say so. ]]
 		local y = math.max((referenceY - stack) * 0.5, margin)
 
+		local top = y
+
 		title.Visible = showTitle
 		subtitle.Visible = showSubtitle
 
@@ -545,6 +614,9 @@ local function build()
 			y += margin
 		end
 		panel.Position = UDim2.new(0.5, 0, 0, y)
+		plate.Visible = y > top
+		plate.Position = UDim2.new(0.5, 0, 0, top - margin)
+		plate.Size = UDim2.fromOffset(PANEL_WIDTH, y - top + margin)
 	end
 
 	title = Widgets.label(layer, "Title", FONT.Stencil, TEXT.Display, COLOR.TextPrimary)
@@ -588,13 +660,17 @@ function PauseController:setButtonVisible(value: boolean)
 	     touch pad behind the pause menu. Take the suppression over until it
 	     closes. ]]
 	if state.open and state.allowed then
+		state.suppressed = false
 		setSuppressed(true)
 	end
 	refreshButton()
 end
 
+--[[ Not over SETTINGS, whoever asks. A row there may be waiting for a key, and P
+     and a pad's View button are both keys: the one that was meant for the row
+     opened this on top of it. ]]
 function PauseController:open()
-	if state.open or cutsceneRunning() then
+	if state.open or cutsceneRunning() or panelIsOpen("SettingsController") then
 		return
 	end
 	state.open = true
@@ -656,13 +732,27 @@ function PauseController:start()
 	--[[ The grant lands a round trip after the ask, so the line is rewritten when
 	     it arrives rather than guessed at when the menu opened. It also catches
 	     the pause being lifted OUT from under an open menu — a second player
-	     joining does exactly that — where the overlay would otherwise go on
-	     claiming the game was stopped while the horde moved behind it. ]]
+	     whose game has loaded does exactly that — where the overlay would
+	     otherwise go on claiming the game was stopped while the horde moved
+	     behind it. ]]
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.Paused), function()
 		if state.open then
 			refreshSubtitle()
 		end
 	end)
+	--[[ And who the pause is waiting for. Asked for again too: somebody else going
+	     is when it can first be had, and this may have been open since their screen
+	     stood still. Deferred, because somebody leaving is still in the list. ]]
+	for _, signal in { Players.PlayerAdded, Players.PlayerRemoving } do
+		trove:connect(signal, function()
+			task.defer(function()
+				if state.open then
+					Remotes.Event.SetPause:FireServer(true)
+					refreshSubtitle()
+				end
+			end)
+		end)
+	end
 
 	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
 		--[[ B and P close it before the processed guard: the overlay is focused

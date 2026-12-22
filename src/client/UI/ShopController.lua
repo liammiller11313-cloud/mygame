@@ -129,7 +129,7 @@ local PANEL_WIDTH = 860
 local PANEL_MAX_HEIGHT = 620
 
 local HEADER_HEIGHT = PANEL.HeaderHeight
-local TAB_HEIGHT = PANEL.TabHeight
+local TAB_HEIGHT = if UserInputService.TouchEnabled then PANEL.TabHeightTouch else PANEL.TabHeight
 local FOOTER_HEIGHT = PANEL.FooterHeight
 
 --[[ Everything above and below the list-and-detail body, which is the panel's
@@ -1498,13 +1498,16 @@ function ShopController:start()
 	--[[ A round starting closes the shop. The lobby clock runs while it is
 	     open, and the menu closing under it took nothing else down: the panel
 	     sat over the spawn. ]]
-	-- Not for a player who left the match: their menu stays up, and so may this.
+	--[[ Not for a player who is not in the round, having left it or come too late to
+	     be spawned with it: their menu stays up, and so may this. ]]
 	trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
 		local now = Workspace:GetAttribute(Attributes.Game.RoundState)
+		local watching = Enums.SurvivorState.Spectating
 		if
 			state.open
 			and (now == Enums.RoundState.Starting or now == Enums.RoundState.InProgress)
 			and Players.LocalPlayer:GetAttribute(Attributes.Player.LeftMatch) ~= true
+			and Attributes.get(Players.LocalPlayer, Attributes.Player.State, watching) ~= watching
 		then
 			ShopController:close()
 		end

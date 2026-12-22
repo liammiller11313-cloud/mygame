@@ -21,34 +21,47 @@
 	           pixels StrikeFast is allowed — with UI.TubeStrike on each on-edge
 	    0.10   the header becomes NEXT: <MAP> and slams HeaderPunch -> 1 over
 	           HeaderTime, with the WaveCleared sting on the same frame, and a
-	           BandHeight hazard tape grows out from under it over BandDraw. A
-	           player who voted for the winner sees YOUR VOTE become YOU PICKED
-	           IT, in AccentBright, punching YouPickedPunch -> 1
+	           BandHeight hazard tape grows out from under it over BandDraw.
+	           The winning case file's NEXT stamp lands on its photo, punching
+	           VoteBoard.NextStampPunch -> 1 over the same HeaderTime. A
+	           player who voted for the winner sees YOUR PICK become YOU PICKED
+	           IT, stamp and words in AccentBright, punching YouPickedPunch -> 1
 	    0.20   the winner's art starts a slow push, growing to PushScale and
 	           drifting PushDrift of the card over the result's hold, until the
 	           card closes
 
-	Nothing is rotated, so the push stays inside the card: the art sits in a
-	clip of its own (MapVoteController's buildCard), and the card's other
-	children — the hit button among them, whose pad highlight hangs a few
-	pixels outside it — are left unclipped.
+	The push stays inside the photo: the art sits in a clip of its own that
+	holds nothing rotated (UI/VoteCaseFile), and the card's other children —
+	the hit button among them, whose pad highlight hangs a few pixels outside
+	it — are left unclipped.
 
-	The cards scale about their centres (MapVoteController's layoutPanel places
-	them by centre), so a shrinking card gives its gaps back evenly and the
-	winner grows into its own gaps rather than over a neighbour.
+	The cards scale about their centres (VoteCaseFile.place places them by
+	centre), so a shrinking card gives its gaps back evenly and the winner
+	grows into its own gaps rather than over a neighbour. The vote's fit
+	(UI/VoteBoardLayout) leaves VoteBoard.GrowRoom round the block for exactly
+	this growth and its spring's overshoot.
+
+	The tape grows out from under the title in either of the vote's shells:
+	from its middle under a centred title, from its left end under a title set
+	flush left. placeTape moves it whenever the vote lays itself out again.
+
+	The case files are pooled and reused from vote to vote, so clear() puts
+	back what only this module writes on them — each card's own scale, the
+	stamps' punches, the NEXT stamp — before it lets go of the old result.
 
 	── REDUCE MOTION ───────────────────────────────────────────────────────────
 	No scale, no spring, no strike, no slam, no punch and no push. The winner's
 	art simply brightens over Feel.ReducedFade and the losers' dims; the header
-	still changes, the tape is simply there, YOU PICKED IT still appears, and
-	the sting is still heard. Switched on mid-way, everything goes to its end
-	on that frame and the push stops where it is.
+	still changes, the tape and the NEXT stamp are simply there, YOU PICKED IT
+	still appears, and the sting is still heard. Switched on mid-way, everything
+	goes to its end on that frame and the push stops where it is.
 
 	── PURE ────────────────────────────────────────────────────────────────────
 	No ScreenGui and no loop: MapVoteController steps update() from its one
-	RenderStepped while the vote is on screen. Everything here is made in new()
-	or by buildCard, once a vote; a beat writes a property only when it moves,
-	and colours come off ramps built once rather than being lerped per frame.
+	RenderStepped while the vote is on screen. Everything here is made in new();
+	the cards it acts on are UI/VoteCaseFile's, built once at init and pooled.
+	A beat writes a property only when it moves, and colours come off ramps
+	built once rather than being lerped per frame.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -62,6 +75,7 @@ local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
 
+local BOARD = UITheme.VoteBoard
 local COLOR = UITheme.Color
 local FEEL = UITheme.Feel
 local TEN = UITheme.LastTen
@@ -92,9 +106,11 @@ local SETTLE_LENGTH = 1.5
 
 local YOU_PICKED_IT = "YOU PICKED IT"
 
---[[ The art's own resting tint, which buildCard puts on every picture. Kept
-     here because the dim and the light below are measured from it. ]]
-local PICTURE_TINT = Color3.fromRGB(168, 162, 152)
+--[[ The art's own resting tint, which VoteCaseFile puts on every picture:
+     the theme's PhotoRest, about 80%, so a photo-first card is mostly the
+     photograph. Read here because the dim and the light below are measured
+     from it. ]]
+local PICTURE_TINT = BOARD.PhotoRest
 -- A loser, LoserDim of the way to the background, and the strike's dark.
 local DIM = PICTURE_TINT:Lerp(COLOR.Background, TEN.LoserDim)
 -- Full brightness: the art as it was photographed.
@@ -118,7 +134,7 @@ end
 
 -- ── types ───────────────────────────────────────────────────────────────────
 
---[[ A vote card as MapVoteController.buildCard makes it: the fields read here. ]]
+--[[ A vote card as UI/VoteCaseFile builds it: the fields read here. ]]
 export type Card = {
 	id: string,
 	frame: Frame,
@@ -126,21 +142,29 @@ export type Card = {
 	yours: TextLabel,
 	-- The card's own scale, about its centre.
 	scale: UIScale,
-	-- YOUR VOTE's, for YOU PICKED IT's punch.
+	-- The YOUR PICK stamp's, for YOU PICKED IT's punch.
 	yoursScale: UIScale,
 	-- The art and the scale its push drives; nil on a map that has no art.
 	picture: ImageLabel?,
 	push: UIScale?,
+	-- The NEXT stamp on the photo, built hidden, and the scale its punch drives.
+	nextStamp: Frame?,
+	nextStampScale: UIScale?,
+	-- The YOUR PICK stamp's outline, which YOU PICKED IT lights with its words.
+	stampStroke: UIStroke?,
 }
 
 export type Refs = {
 	-- MapVoteController's card list. The same table for every vote; read at resolve.
 	cards: { any },
-	-- The header, anchored at its centre so its slam grows from the middle.
+	--[[ The header, anchored where its words start — the middle under a
+	     centred title, the left end under one set flush left — so its slam
+	     grows from the words rather than pushing them off the screen. ]]
 	title: TextLabel,
-	-- What the tape is built in, and where in it: the middle of the rule row.
+	-- What the tape is built in, and where in it to start: placeTape moves it.
 	root: GuiObject,
-	tapeY: number,
+	tapeAt: UDim2,
+	tapeAnchor: Vector2,
 	-- How long the result stays up when nothing closes it: the push runs over it.
 	hold: number,
 }
@@ -166,6 +190,7 @@ export type VoteWinner = typeof(setmetatable(
 		title: TextLabel,
 		slam: UiMotion.Punch,
 		tape: Frame,
+		band: Frame,
 		hold: number,
 
 		phase: "idle" | "play",
@@ -179,6 +204,7 @@ export type VoteWinner = typeof(setmetatable(
 		slots: { Slot },
 		winner: Slot?,
 		yoursPunch: UiMotion.Punch?,
+		nextPunch: UiMotion.Punch?,
 		spring: Spring.Spring<number>,
 		sprung: boolean,
 		heard: number,
@@ -230,7 +256,9 @@ local function winnerTint(self: VoteWinner, t: number): Color3
 end
 
 --[[ The 0.10 beat: the header's words, its slam and the sting on one frame,
-     the tape starting to grow, and YOU PICKED IT for a player who did. ]]
+     the tape starting to grow, the winner's NEXT stamp landing on its photo,
+     and YOU PICKED IT for a player who did. The stamp is part of the slam,
+     not a beat of its own, so it brings no sound of its own. ]]
 local function header(self: VoteWinner)
 	self.headed = true
 	local winner = self.winner
@@ -238,11 +266,24 @@ local function header(self: VoteWinner)
 		self.title.Text = "NEXT: " .. winner.card.name.Text
 		self.slam:kick(TEN.HeaderPunch, TEN.HeaderTime)
 		self.tape.Visible = true
+		local nextStamp = winner.card.nextStamp
+		if nextStamp then
+			nextStamp.Visible = true
+			-- Just shown under Reduce Motion: a punch does nothing there.
+			local nextPunch = self.nextPunch
+			if nextPunch then
+				nextPunch:kick(BOARD.NextStampPunch, TEN.HeaderTime)
+			end
+		end
 		local punch = self.yoursPunch
 		if punch then
 			local yours = winner.card.yours
 			yours.Text = YOU_PICKED_IT
 			yours.TextColor3 = COLOR.AccentBright
+			local stroke = winner.card.stampStroke
+			if stroke then
+				stroke.Color = COLOR.AccentBright
+			end
 			punch:kick(TEN.YouPickedPunch)
 		end
 	end
@@ -319,6 +360,10 @@ local function finish(self: VoteWinner)
 	if punch then
 		punch:settle()
 	end
+	local nextPunch = self.nextPunch
+	if nextPunch then
+		nextPunch:settle()
+	end
 	for _, slot in self.slots do
 		if slot.winner then
 			writeScale(slot, if self.calm then 1 else TEN.WinnerScale)
@@ -344,25 +389,22 @@ function VoteWinner.new(refs: Refs): VoteWinner
 	scale.Name = "Slam"
 	scale.Parent = refs.title
 
-	--[[ A clip that grows from the middle, holding a tape of its full length:
+	--[[ A clip that grows from its anchor, holding a tape of its full length:
 	     a gradient stretched as its frame widens squeezes its stripes like an
 	     accordion, so the tape never changes size — only how much of it shows. ]]
 	local clip = Widgets.frame(refs.root, "WinnerTape", COLOR.Background, 1)
-	clip.AnchorPoint = Vector2.new(0.5, 0.5)
-	clip.Position = UDim2.new(0.5, 0, 0, refs.tapeY)
 	clip.Size = UDim2.fromOffset(0, TEN.BandHeight)
 	clip.ClipsDescendants = true
 	clip.Visible = false
 	local band = Widgets.hazardBand(clip, "Tape", TEN.BandHeight)
-	band.AnchorPoint = Vector2.new(0.5, 0)
-	band.Position = UDim2.fromScale(0.5, 0)
 	band.Size = UDim2.fromOffset(HEADER_TAPE, TEN.BandHeight)
 
-	return setmetatable({
+	local self: VoteWinner = setmetatable({
 		cards = refs.cards,
 		title = refs.title,
 		slam = UiMotion.Punch.new(scale),
 		tape = clip,
+		band = band,
 		hold = refs.hold,
 		phase = "idle",
 		calm = false,
@@ -373,6 +415,7 @@ function VoteWinner.new(refs: Refs): VoteWinner
 		slots = NO_SLOTS,
 		winner = nil,
 		yoursPunch = nil,
+		nextPunch = nil,
 		spring = UiMotion.spring(1, TEN.WinnerSpeed, TEN.WinnerDamping),
 		sprung = false,
 		heard = 0,
@@ -380,18 +423,52 @@ function VoteWinner.new(refs: Refs): VoteWinner
 		tapeShown = 0,
 		pushShown = -1,
 	}, VoteWinner) :: any
+	VoteWinner.placeTape(self, refs.tapeAt, refs.tapeAnchor)
+	return self
+end
+
+--[[ Where the tape grows from, in the root: `at` is under the title, and
+     `anchor` (0.5, 0.5) grows it from its middle under a centred title or
+     (0, 0.5) from its left end under one set flush left. MapVoteController
+     calls it after every relayout; the band inside is pinned to the same
+     side, so the stripes stay put while the clip opens over them. ]]
+function VoteWinner.placeTape(self: VoteWinner, at: UDim2, anchor: Vector2)
+	self.tape.Position = at
+	self.tape.AnchorPoint = anchor
+	self.band.AnchorPoint = Vector2.new(anchor.X, 0)
+	self.band.Position = UDim2.fromScale(anchor.X, 0)
 end
 
 --[[ Puts everything this has touched back as built: the header at rest, the
-     tape down, no cards. MapVoteController calls it as it throws a vote's
-     cards away; the header's words are the controller's to set. ]]
+     tape down, no cards. MapVoteController calls it before it reuses its
+     pooled case files for the next vote, so the last result's marks on them
+     come off first: each card's scale back to 1 (nobody else writes it), the
+     stamps' punches settled, and the winner's NEXT stamp hidden. The header's
+     words are the controller's to set. ]]
 function VoteWinner.clear(self: VoteWinner)
+	local winner = self.winner
+	local nextStamp = if winner then winner.card.nextStamp else nil
+	if nextStamp then
+		nextStamp.Visible = false
+	end
+	local punch = self.yoursPunch
+	if punch then
+		punch:settle()
+	end
+	local nextPunch = self.nextPunch
+	if nextPunch then
+		nextPunch:settle()
+	end
+	for _, slot in self.slots do
+		writeScale(slot, 1)
+	end
 	self.phase = "idle"
 	self.resolved = false
 	self.winnerId = ""
 	self.slots = NO_SLOTS
 	self.winner = nil
 	self.yoursPunch = nil
+	self.nextPunch = nil
 	self.slam:settle()
 	self.tape.Visible = false
 	writeTape(self, 0)
@@ -442,6 +519,10 @@ function VoteWinner.resolve(self: VoteWinner, winnerId: string, myVoteId: string
 	if winner and myVoteId ~= "" and myVoteId == winnerId then
 		self.yoursPunch = UiMotion.Punch.new(winner.card.yoursScale)
 	end
+	local nextScale = if winner then winner.card.nextStampScale else nil
+	if nextScale then
+		self.nextPunch = UiMotion.Punch.new(nextScale)
+	end
 	local pushing = winner ~= nil and winner.card.picture ~= nil and not self.calm
 	self.length = if pushing then TEN.PushAt + self.hold else SETTLE_LENGTH
 end
@@ -467,6 +548,10 @@ function VoteWinner.update(self: VoteWinner, dt: number)
 	local punch = self.yoursPunch
 	if punch then
 		punch:step(dt)
+	end
+	local nextPunch = self.nextPunch
+	if nextPunch then
+		nextPunch:step(dt)
 	end
 	if self.headed and self.winner then
 		local width = HEADER_TAPE

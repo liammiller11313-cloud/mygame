@@ -625,6 +625,7 @@ local function beginCrouch(
 	dt: number
 )
 	Support.pauseBrain(brain)
+	Support.telegraph(brain, CROUCH_TIME)
 
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	if humanoid then
@@ -666,6 +667,8 @@ local function launch(
 		humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
 	end
 	Support.playSound("HunterPounce", root)
+	-- Still up in the air, reaching: landing on somebody or on the floor lowers them.
+	Support.telegraph(brain, MAX_AIR_TIME)
 
 	state.phase = PHASE.Pounce
 	state.phaseTime = 0
@@ -696,6 +699,7 @@ local function land(model: Model, brain: any, state: State, root: BasePart, play
 	end
 
 	Remotes.Event.CameraImpulse:FireClient(player, PIN_CAMERA_IMPULSE)
+	Support.telegraph(brain, 0)
 
 	state.phase = PHASE.Pin
 	state.phaseTime = 0

@@ -33,7 +33,7 @@
 	button sits at PressScale. Activated is still the only thing that DOES
 	anything — the menu's own handler calls release() and then acts, so nothing
 	here can fire a panel. PLAY's release is the pull-chain: it pops to
-	ReleaseScale, UI.PullChain plays beside the menu's MenuConfirm, the
+	ReleaseScale, UI.PullChain plays as the menu turns its page (MenuPage), the
 	brackets kick PullKick out and flash white, the bar flashes AccentBright,
 	and the bulb behind the menu blinks once. A nav cell pops to
 	NavReleaseScale.
@@ -549,8 +549,8 @@ function MenuFeel.attach(self: MenuFeel, button: GuiButton, parts: Parts, opts: 
 end
 
 --[[ Focus without the feel: the source logic alone, for a button that draws
-     its own hover. The mode entries use it, so a pad walking down them lights
-     them exactly as a mouse does — they used to light for the mouse only.
+     its own hover. The mode cards and the buttons over them use it, so a pad
+     walking along them lights them exactly as a mouse does.
      `onFocus` is called with every change, and UI.MenuHover plays as focus
      lands. ]]
 function MenuFeel.track(self: MenuFeel, button: GuiButton, onFocus: (focused: boolean) -> ())
@@ -591,7 +591,7 @@ end
 	before it acts. Activated is the only thing that does anything; this only
 	shows that it happened.
 
-	PLAY is the pull-chain: UI.PullChain (the menu plays MenuConfirm beside it),
+	PLAY is the pull-chain: UI.PullChain (the menu's page turns beside it, MenuPage),
 	a pop to ReleaseScale, the brackets kicked out and flashed, the bar flashed,
 	and one blink of the bulb. A nav cell pops to NavReleaseScale. Under Reduce
 	Motion only the flashes and the sound are left.
@@ -616,9 +616,9 @@ function Handle.release(self: Handle)
 	end
 end
 
---[[ PLAY's strapline turns AccentBright when somebody has invited the player.
-     That is the invitation's colour, set by MainMenuController:refreshPlayLine,
-     and written here so the line has one writer. ]]
+--[[ PLAY's strapline turns AccentBright when somebody has invited the player,
+     or has picked a mode before them. MainMenuController:refreshPlayLine says
+     when, and it is written here so the line has one writer. ]]
 function Handle.setLineColor(self: Handle, color: Color3)
 	self.lineColor = color
 	self.lineLit = color

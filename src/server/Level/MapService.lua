@@ -58,10 +58,10 @@ local PREWARM_FOLDER = "FL_Prewarm"
 	    Workspace is inert — no error, no warning, no sky. It is the single most
 	    confusing thing about authoring a map, because everything looks right in
 	    the explorer.
-	  * A Sound plays, but a Sound in Workspace is not a descendant of
-	    SoundService, and the master volume slider is a SoundGroup that adopts
-	    SoundService's descendants. Music left in the map would ignore the volume
-	    setting entirely — including when it is set to zero.
+	  * A Sound plays, but the client only looks for a map's track under
+	    SoundService (MusicController), and every other sound in a map is its
+	    ambience (`load`, below). Music left in the map would play on through a
+	    Tank's theme, and answer to the wrong volume setting.
 
 	So both are lifted out on load and put where the engine expects them, and
 	both are put back exactly as they were on unload.
@@ -478,6 +478,13 @@ function MapService:load(mapId: string): boolean
 	     just musicVolume — are applied at the moment its Sound is adopted, rather
 	     than needing a second pass that would have to find it again. ]]
 	installAmbience(clone, MapConfig.get(mapId))
+	--[[ And after the music is out, so that it is not taken with them: the sounds
+	     still on the map's parts go into the group the AMBIENCE setting turns. In
+	     none, no volume would reach them at all. ]]
+	local audio = Registry.find("AudioService")
+	if audio and typeof(audio.adopt) == "function" then
+		audio:adopt(clone, "Ambience")
+	end
 
 	currentRoot = clone
 	currentId = mapId

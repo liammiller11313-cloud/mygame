@@ -8,7 +8,10 @@
 	  1. HEALTH VIGNETTE   the edges redden below UITheme.Vignette.HurtStart and
 	                       pulse under it, capped at MaxIntensity
 	  2. DOWNED / DEAD     desaturation, a heavy vignette, and the one line that
-	                       matters ("WAITING FOR HELP"), plus the black-and-white
+	                       matters ("WAITING FOR HELP", or who is helping and how
+	                       long they still need); a death clears off after a few
+	                       seconds for the teammate being watched. Plus the
+	                       black-and-white
 	                       warning that the next down is the last one — which now
 	                       drains the world while the player is still standing in
 	                       it, because that is when it is worth knowing
@@ -47,6 +50,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local Device = require(Shared.Util.Device)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
@@ -56,7 +60,12 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local DeathNotice = require(script.Parent.DeathNotice)
+local HelpClock = require(script.Parent.HelpClock)
+local Identity = require(script.Parent.Identity)
+local SafeArea = require(script.Parent.SafeArea)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local TouchLayout = require(script.Parent.TouchLayout)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
@@ -100,6 +109,44 @@ local GRADE_CHASE = 3.5
      CampaignConfig.Cutscene.Dip), rather than draining off the first shot.
      It comes back at GRADE_CHASE. See updateGrade. ]]
 local CUTSCENE_GRADE_CHASE = 12
+
+--[[
+	How long a death has the screen to itself, and what is left of it after.
+
+	The black sheet, the black and white and YOU ARE DEAD across the middle used
+	to stay until the body was back. The camera has long been on a teammate by
+	then (SpectateController), so a dead player watched a whole wave of their
+	friend's fight, and all of a finale, through a sheet two thirds black. Nobody
+	playing alone could see it: there a death ends the round.
+
+	So a death is told, and then the picture belongs to whoever is being watched.
+	A little of the colour stays out of it, which is all the reminder it needs;
+	the watch card says the rest. With nobody left to watch, the old look stays.
+]]
+local DEATH_LOOK = 3
+local WATCHING_SATURATION = -0.2
+
+--[[
+	The status card's lines: how far each is from the card's top, how tall its
+	box is and what it is set in, and the same for the revive bar, which is
+	`across` wide.
+
+	A phone has about 60 px between the crosshair's reach and the captions, which
+	is where the card is there (TouchLayout.statusRoom), so there it is set smaller
+	and closer.
+]]
+local STATUS_FULL = table.freeze({
+	title = table.freeze({ y = 0, tall = 38, size = TEXT.Heading }),
+	line = table.freeze({ y = 42, tall = 24, size = TEXT.Body }),
+	warning = table.freeze({ y = 70, tall = 24, size = TEXT.Body }),
+	bar = table.freeze({ y = 100, tall = 8, across = 240 }),
+})
+local STATUS_SHORT = table.freeze({
+	title = table.freeze({ y = 0, tall = 22, size = TEXT.Large }),
+	line = table.freeze({ y = 22, tall = 16, size = TEXT.Small }),
+	warning = table.freeze({ y = 38, tall = 16, size = TEXT.Small }),
+	bar = table.freeze({ y = 56, tall = 4, across = 160 }),
+})
 
 -- A hit punches the vignette briefly on top of whatever the health level says.
 local HIT_FLASH = 0.28
@@ -165,7 +212,9 @@ local overlayGui: ScreenGui
 --[[ The scaled content layer, on the overlay ScreenGui only. The vignette and
      the fade are full-bleed washes with no pixel offsets in them — there is
      nothing there for a scale to correct, and a fade that has to end on solid
-     black is safest as a plain full-screen frame. ]]
+     black is safest as a plain full-screen frame. Full-bleed to the glass: both
+     go past a phone's notch (SafeArea.bleed), where the overlay, which has the
+     words on it, stays inside it. ]]
 local overlayRoot: Frame
 local edges: { Frame } = {}
 local scrim: Frame
@@ -215,6 +264,10 @@ local bloodEnabled = true
 
 local state = {
 	survivorState = STATE.Spectating,
+	diedAt = 0,
+	watching = false, -- dead, told so, and following a teammate; see DEATH_LOOK
+	helpSeconds = nil :: number?, -- what the line last counted, while somebody is helping
+	statusPlain = "", -- the card's line without its colour tags, which is what is measured
 	blackAndWhite = false,
 	healthFraction = 1,
 
@@ -448,37 +501,59 @@ end
 
 local function buildStatus()
 	statusPanel = newFrame(overlayRoot, "Status", COLOR.Background, 1)
-	statusPanel.AnchorPoint = Vector2.new(0.5, 0.5)
-	statusPanel.Position = UDim2.fromScale(0.5, 0.58)
-	statusPanel.Size = UDim2.fromOffset(760, 120)
+	statusPanel.AnchorPoint = Vector2.new(0.5, 0)
 	statusPanel.Visible = false
 
 	--[[ The stencil face, scoped to the one line that says what has happened.
 	     YOU ARE DEAD is the most dramatic thing this interface ever says and it
 	     was set in the same grotesque as a settings row. ]]
 	statusTitle = newLabel(statusPanel, "Title", FONT.Sign, TEXT.Heading, COLOR.TextPrimary)
-	statusTitle.Position = UDim2.fromScale(0, 0)
-	statusTitle.Size = UDim2.new(1, 0, 0, 38)
 
 	statusLine = newLabel(statusPanel, "Line", FONT.Body, TEXT.Body, COLOR.TextSecondary)
-	statusLine.Position = UDim2.new(0, 0, 0, 42)
-	statusLine.Size = UDim2.new(1, 0, 0, 24)
+	statusLine.RichText = true -- for the helper's name in their colour
 
 	statusWarning = newLabel(statusPanel, "Warning", FONT.Heading, TEXT.Body, COLOR.Danger)
-	statusWarning.Position = UDim2.new(0, 0, 0, 70)
-	statusWarning.Size = UDim2.new(1, 0, 0, 24)
 
 	--[[ Somebody is picking you up. This is the single most important thing a
 	     downed player can know, and it is the difference between holding still
 	     and crawling away from the person helping. ]]
 	statusProgress = newFrame(statusPanel, "Revive", COLOR.Background, 0.3)
 	statusProgress.AnchorPoint = Vector2.new(0.5, 0)
-	statusProgress.Position = UDim2.new(0.5, 0, 0, 100)
-	statusProgress.Size = UDim2.fromOffset(240, 4)
 	statusProgress.Visible = false
 
 	statusProgressFill = newFrame(statusProgress, "Fill", COLOR.AccentBright, 0)
 	statusProgressFill.Size = UDim2.new(0, 0, 1, 0)
+end
+
+--[[ Puts the card where this screen has the room for it (TouchLayout.statusRoom),
+     as wide as its words, so that on the narrowest phones it is as near the
+     middle as the pad lets it be. ]]
+local function placeStatus()
+	local screen = TouchLayout.now()
+	local shape = if screen.short then STATUS_SHORT else STATUS_FULL
+	local left, right, top = TouchLayout.statusRoom(screen)
+	local width = shape.bar.across
+	for _, entry in
+		{
+			{ statusTitle, shape.title, statusTitle.Text },
+			{ statusLine, shape.line, state.statusPlain },
+			{ statusWarning, shape.warning, statusWarning.Text },
+		}
+	do
+		local label, row, words = entry[1], entry[2], entry[3]
+		-- A helper with a very long name is set smaller, never cut.
+		label.TextSize = TouchLayout.fitText(words, label.Font, right - left, row.size, TEXT.Tiny)
+		label.Position = UDim2.fromOffset(0, row.y)
+		label.Size = UDim2.new(1, 0, 0, row.tall)
+		width = math.max(width, 2 * math.ceil(TouchLayout.textWidth(words, label.TextSize, label.Font) / 2))
+	end
+	statusProgress.Position = UDim2.new(0.5, 0, 0, shape.bar.y)
+	statusProgress.Size = UDim2.fromOffset(shape.bar.across, shape.bar.tall)
+
+	width = math.min(width, right - left)
+	statusPanel.Position =
+		UDim2.fromOffset(math.clamp(screen.width / 2, left + width / 2, right - width / 2), top)
+	statusPanel.Size = UDim2.fromOffset(width, shape.bar.y + shape.bar.tall)
 end
 
 local function buildCard()
@@ -488,6 +563,8 @@ local function buildCard()
 
 	cardBack = newFrame(cardPanel, "Scrim", COLOR.Background, 1)
 	cardBack.Size = UDim2.fromScale(1, 1)
+	-- The dark behind the words goes to the glass; the words stay in the safe area.
+	SafeArea.cover(cardBack)
 
 	-- showCard sets the font per card; this is only the resting state.
 	cardTitle = newLabel(cardPanel, "Title", FONT.Display, TEXT.Title, COLOR.TextPrimary)
@@ -510,6 +587,7 @@ local function build()
 	vignetteGui.IgnoreGuiInset = true
 	vignetteGui.DisplayOrder = UITheme.DisplayOrder.Vignette
 	vignetteGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	SafeArea.bleed(vignetteGui)
 	vignetteGui.Parent = player:WaitForChild("PlayerGui")
 	trove:add(vignetteGui)
 
@@ -533,6 +611,7 @@ local function build()
 	fadeGui.IgnoreGuiInset = true
 	fadeGui.DisplayOrder = UITheme.DisplayOrder.Fade
 	fadeGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	SafeArea.bleed(fadeGui)
 	fadeGui.Parent = player:WaitForChild("PlayerGui")
 	trove:add(fadeGui)
 
@@ -544,7 +623,11 @@ local function build()
 	scrim = newFrame(vignetteGui, "Scrim", COLOR.Background, 1)
 	scrim.Size = UDim2.fromScale(1, 1)
 
-	buildGrit()
+	--[[ Not on a handheld, where UI/Dread's bands are drawn strong enough to do both
+	     jobs (UITheme.Dread.MobileScale): four big see-through layers fewer, all round. ]]
+	if not Device.isHandheld() then
+		buildGrit()
+	end
 	buildVignette()
 	buildBlood()
 	buildBile()
@@ -580,57 +663,119 @@ local function refreshHealth()
 	state.healthFraction = math.clamp((health + temp) / MAX_HEALTH, 0, 1)
 end
 
---[[ The revive clock, as seen by the person on the floor. ]]
+--[[ What a teammate's hold on this player is, by the state it gets them out of.
+     In any other state there is nothing to be helped with. ]]
+local HELPING: { [string]: string } = table.freeze({
+	[STATE.Incapacitated] = "REVIVING YOU",
+	[STATE.LedgeHanging] = "PULLING YOU UP",
+	[STATE.Dead] = "BRINGING YOU BACK",
+})
+
+--[[ The revive clock, as seen by the person it is for. ]]
 local function refreshReviveProgress()
-	local downed = state.survivorState == STATE.Incapacitated or state.survivorState == STATE.LedgeHanging
-	local progress = if downed then Attributes.get(player, PA.ReviveProgress, 0) else 0
+	local progress = if HELPING[state.survivorState] then Attributes.get(player, PA.ReviveProgress, 0) else 0
 	statusProgress.Visible = progress > 0
 	statusProgressFill.Size = UDim2.new(math.clamp(progress, 0, 1), 0, 1, 0)
 end
 
+-- The seconds until that is done, or nil while nobody is at it.
+local function readHelp(): number?
+	return if HELPING[state.survivorState] then HelpClock.seconds(player) else nil
+end
+
+--[[ "NICK IS REVIVING YOU · 3". Who, because that is somebody to cover; how long,
+     because the bar under it says only that it is going well. As it is drawn, with
+     the name in its colour, and as plain words, which are what is measured. ]]
+local function helpLine(seconds: number): (string, string)
+	local helper = HelpClock.helper(player)
+	local rest = string.format(" IS %s \194\183 %d", HELPING[state.survivorState], seconds)
+	return (if helper then Identity.rich(helper) else "SOMEBODY") .. rest,
+		(if helper then Identity.name(helper) else "SOMEBODY") .. rest
+end
+
 local function refreshState()
+	local before = state.survivorState
 	state.survivorState = Attributes.get(player, PA.State, STATE.Spectating)
 	state.blackAndWhite = Attributes.get(player, PA.IsBlackAndWhite, false)
 
 	local downed = state.survivorState == STATE.Incapacitated or state.survivorState == STATE.LedgeHanging
 	local dead = state.survivorState == STATE.Dead
+	if dead and before ~= STATE.Dead then
+		state.diedAt = os.clock()
+		state.watching = false
+	end
+	local seconds = readHelp()
+	state.helpSeconds = seconds
 
-	statusPanel.Visible = downed or dead
+	-- A death that has cleared off comes back for somebody bringing this player back: it is news again.
+	statusPanel.Visible = downed or (dead and (seconds ~= nil or not state.watching))
+	local line, plain = "WAITING FOR HELP", "WAITING FOR HELP"
+	if seconds then
+		line, plain = helpLine(seconds)
+	end
 	if dead then
 		--[[
 			A death that is the last one says so, in as many words.
 
 			Three deaths ends a survivor's round — see GameConfig's DeathsPerRound
-			— and "WAITING FOR RESCUE" under a body nobody can rescue would be the
+			— and a promise to be back under a body that will not be would be the
 			cruellest possible thing to leave on screen. Nor is the last life
 			something to find out by dying on it: the count is on the card for
 			every death before that too, so a player who is one away knows it while
 			they still have a say in the matter.
 		]]
 		local eliminated = Attributes.get(player, PA.Eliminated, false) == true
-		local left = math.max(GameConfig.Survivor.DeathsPerRound - Attributes.get(player, PA.Deaths, 0), 0)
 		statusTitle.Text = if eliminated then "OUT FOR THE ROUND" else "YOU ARE DEAD"
 		statusTitle.TextColor3 = COLOR.Danger
-		if eliminated then
-			statusLine.Text = "SPECTATING UNTIL THE NEXT ROUND"
-			statusWarning.Text = ""
-		else
-			statusLine.Text = if GameConfig.RespawnClosetsEnabled
-				then "WAITING FOR RESCUE"
-				else "WAITING FOR A DEFIBRILLATOR"
-			statusWarning.Text = if left == 1
-				then "LAST LIFE — THE NEXT DEATH ENDS YOUR ROUND"
-				else string.format("%d LIVES LEFT THIS ROUND", left)
+		if eliminated or not seconds then
+			line = if eliminated then "SPECTATING UNTIL THE NEXT ROUND" else DeathNotice.wayBack(player)
+			plain = line
 		end
+		statusWarning.Text = DeathNotice.lives(player)
 	elseif downed then
 		statusTitle.Text = if state.survivorState == STATE.LedgeHanging then "HANGING ON" else "YOU ARE DOWN"
 		statusTitle.TextColor3 = COLOR.HealthIncap
-		statusLine.Text = "WAITING FOR HELP"
 		-- Black and white is the difference between "get me up" and "get me up
 		-- or that is the campaign", so it says so in as many words.
 		statusWarning.Text = if state.blackAndWhite then "BLACK AND WHITE — THE NEXT DOWN IS FATAL" else ""
 	end
+	if downed or dead then
+		statusLine.Text = line
+		state.statusPlain = plain
+		placeStatus()
+	end
 	refreshReviveProgress()
+end
+
+--[[ Whether the death has been told and there is a teammate to give the screen
+     to. Asked every frame because nothing announces either: the camera can lose
+     its teammate, and find another, at any moment of the wait. ]]
+local function updateWatching(now: number)
+	local watching = false
+	if state.survivorState == STATE.Dead and now - state.diedAt >= DEATH_LOOK then
+		local spectate = Registry.find("SpectateController")
+		watching = spectate ~= nil
+			and typeof(spectate.hasTarget) == "function"
+			and spectate:hasTarget() == true
+	end
+	--[[ Or the last of the others has gone down while the card was up, and what it
+	     promises is over (DeathNotice). ]]
+	local broken = statusPanel.Visible
+		and state.survivorState == STATE.Dead
+		and statusWarning.Text ~= DeathNotice.lives(player)
+	if watching ~= state.watching or broken then
+		state.watching = watching
+		refreshState()
+	end
+end
+
+--[[ Somebody's help beginning, ending, or a second nearer. Asked every frame as
+     well: the server says when it will be done, and nothing after that. One
+     attribute, and only while there is something to be helped with. ]]
+local function updateHelp()
+	if readHelp() ~= state.helpSeconds then
+		refreshState()
+	end
 end
 
 local function updateVignette(dt: number, now: number)
@@ -663,7 +808,11 @@ local function updateVignette(dt: number, now: number)
 		end
 	end
 
-	local scrimTarget = if state.survivorState == STATE.Dead then 0.35 elseif downed then 0.82 else 1
+	local scrimTarget = if state.watching
+		then 1
+		elseif state.survivorState == STATE.Dead then 0.35
+		elseif downed then 0.82
+		else 1
 	if math.abs(scrim.BackgroundTransparency - scrimTarget) > 0.004 then
 		scrim.BackgroundTransparency += (scrimTarget - scrim.BackgroundTransparency) * math.min(
 			dt * VIGNETTE_CHASE,
@@ -677,7 +826,9 @@ local function updateGrade(dt: number, now: number)
 	local tint = Color3.new(1, 1, 1)
 	local brightness = 0
 
-	if state.survivorState == STATE.Dead then
+	if state.watching then
+		saturation = WATCHING_SATURATION
+	elseif state.survivorState == STATE.Dead then
 		saturation = -1
 		brightness = -0.05
 	elseif state.survivorState == STATE.Incapacitated or state.survivorState == STATE.LedgeHanging then
@@ -938,6 +1089,8 @@ local function broadcastCinematic(value: boolean)
 			"MarqueeController",
 			"LastLightController",
 			"LifelineController",
+			-- Teammates' pings and messages, and the wheel, let go of with nothing said.
+			"CalloutController",
 			-- Campaign's card in the top strip, when there is one.
 			"CampaignController",
 			--[[ The teammates' name tags and the turrets' health bars:
@@ -1322,6 +1475,8 @@ end
 local function update(dt: number)
 	local now = os.clock()
 	updateGrit(now)
+	updateWatching(now)
+	updateHelp()
 	updateVignette(dt, now)
 	updateGrade(dt, now)
 	updateDroplets(dt)
@@ -1463,6 +1618,10 @@ function OverlayController:start()
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), function()
 		onRoundState(Attributes.get(Workspace, GA.RoundState, ROUND.Lobby), nil)
 	end)
+
+	-- The card stands somewhere else under a thumb, and is smaller on a phone.
+	trove:add(TouchLayout.onChanged(placeStatus))
+	placeStatus()
 
 	trove:connect(RunService.RenderStepped, update)
 end

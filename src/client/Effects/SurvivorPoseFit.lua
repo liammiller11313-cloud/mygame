@@ -30,8 +30,8 @@
 	second, not every frame: a floor does not move.
 
 	The geometry the offline checker must agree with lives in PoseRig as pure
-	functions (wallFold, ledgeTargets, shoulders); this module only casts the
-	rays, smooths, and caches.
+	functions (wallFold, ledgeHang, ledgeTargets, shoulders); this module only
+	casts the rays, smooths, and caches.
 ]]
 
 local Players = game:GetService("Players")
@@ -513,13 +513,10 @@ end
 	faces) and, with a short probe down onto the top, the true lip height. The
 	edge frame sits on the wall face at the lip: -Z inland, +Z the drop.
 
-	Then, with the trunk posed at the frame's origin, the chest is pushed back
-	until its nearest corner is ChestGap off the face, the hand targets go on
-	the edge (GripUp above the lip, HandGap plus half a hand off the face, a
-	little outside the shoulders), and the height comes from the arm's own
-	reach: the body hangs exactly as low as the arms are long. With both hands
-	gripping it hangs at the lower of the two answers, so neither arm is asked
-	to reach further than it can (the checker's rule; equal on even shoulders).
+	Then the trunk is posed at the frame's origin and measured, and
+	PoseRig.ledgeHang works out from that and the rig's own arms where the body
+	hangs and where its hands go: the chest against the wall, the hands on the
+	lip, and the body exactly as low as the arms are long, whatever the build.
 ]]
 local function ledgeFit(fit, rig, root: BasePart, base, late: boolean)
 	local scale = PoseRig.scale(rig)
@@ -567,48 +564,17 @@ local function ledgeFit(fit, rig, root: BasePart, base, late: boolean)
 	}
 	local back = frame.ZVector
 	local nearest = PoseRig.lowest(rig, frames, PoseRig.coreNames(rig), back) - frame.Position:Dot(back)
-
-	local hz = 0
-	if not free then
-		hz = LEDGE.ChestGap - nearest + lowerPush
-	end
-	if late then
-		hz += LEDGE.LateSwing * scale
-	end
-
-	local measure = PoseRig.measure(rig)
-	local depth = LEDGE.HandGap + measure.handDepth / 2
-	local targets = {}
-	for _, side in GRIP_BOTH do
-		local s = shoulders[side]
-		local sign = if side == "R" then 1 else -1
-		targets[side] = Vector3.new(
-			sign * (math.abs(s.X) + LEDGE.GripOut * scale),
-			LEDGE.GripUp,
-			if free then s.Z + hz else depth
-		)
-	end
-	-- Height from the reach, on the gripping side(s).
-	local arm = measure.arms.R
-	local reach = if arm then arm.reach else 1.5 * scale
-	local hy = math.huge
-	for _, side in (if late then GRIP_RIGHT else GRIP_BOTH) do
-		local s, w = shoulders[side], targets[side]
-		local dx = w.X - s.X
-		local dz = w.Z - (s.Z + hz)
-		hy = math.min(hy, w.Y - s.Y - math.sqrt(math.max(0, reach * reach - dx * dx - dz * dz)))
-	end
+	local hips, targets = PoseRig.ledgeHang(rig, shoulders, nearest, lowerPush, free, late)
 
 	fit.ledge = {
 		frame = frame,
-		h = Vector3.new(0, hy, hz),
+		h = hips,
 		w = targets,
 		free = free,
 		rootPosition = position,
 		late = late,
 		revision = PoseRig.revision(rig),
 		scale = scale,
-		reach = reach,
 	}
 	return fit.ledge
 end

@@ -111,6 +111,16 @@ local BOSS_STAGGER = 3
      a server hands out, and so a future "seeded round" only has to reseed here. ]]
 local bossRng = Random.new()
 
+--[[ How long the prep waits for the bodies the round starts with. Long enough
+     for nearly every avatar. Now and then Roblox takes most of a minute over
+     one, or never finishes it, and that must cost one player their prep and
+     not everybody theirs. ]]
+local BODY_PATIENCE = 5
+--[[ And the longest a round may take to set itself up, map and bodies both,
+     before its clock runs whatever has happened: one whose setting up failed
+     must not stand still for good. ]]
+local SETUP_LIMIT = 90
+
 -- Subtitle dwell times. SubtitleController clamps these; they are the intent.
 local SAY_ANNOUNCE = 3.2
 local SAY_CALLOUT = 2.2
@@ -150,6 +160,11 @@ local phaseEndsAt = 0 -- absolute server time the current phase ends
 local schedule: { any } = {}
 local cursor = 0
 local generation = 0 -- invalidates every delayed callback from an older round
+--[[ How long a round that is setting itself up (startRound: the map, then a body
+     for everybody) is waited for. Nothing on its clock runs until then; 0 once
+     its prep has begun, and between rounds. ]]
+local settleBy = 0
+local bodiesOut = false -- startRound has asked for a body for everybody in the match
 
 --[[ The round's one condition, or nil. Kept alongside the attribute so this
      file can announce it and read its flags without a lookup per wave; the
@@ -166,31 +181,42 @@ local campaignFinale = false -- the finale's waves have replaced the ladder
 local campaignCutsceneAt = 0 -- serverNow() the round began holding for the cutscene, 0 none
 local lastBudget: { any }? = nil -- the last setWaveBudget arguments, for refreshBudget
 local lastLine: { any }? = nil -- { kind, entry, seconds } the objective line was last composed from
---[[ Who LEAVE MATCH took out of the Campaign round running now, with a body
-     or a corpse to their name. Leaving is final for the round, as it is in
-     Classic: MatchmakingService asks (isCampaignReturner) and never admits
-     them back for a breather drop-in, where spawnSurvivor would hand them
-     full health and every life they had spent. Filled only in Campaign,
-     cleared as each round starts, weak-keyed. ]]
-local campaignLeavers: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
---[[ And who quit the SERVER out of it, by UserId. A rejoin is a new Player,
-     so campaignLeavers and SurvivorService's record (`eliminated` with it)
-     never see them again, and admit() would hand them a breather drop-in at
-     full health with every life back. The LEAVE MATCH rule (a body or a
-     corpse once the first wave is under way, or one already spent in the
-     prep), plus anybody this round put out of lives or already counted a
-     leaver. Filled only in Campaign, cleared as each round starts. ]]
-local campaignQuitters: { [number]: boolean } = {}
---[[ Whom the end of a Campaign round sends back to the main menu once the
-     poster has had its seconds (see endRound): everybody without LeftMatch
-     as it ended. That is the team and its watchers, and also anybody who has
-     sat in the menu since joining without ever picking a mode, which costs
-     them nothing (picking clears the flag). Less anybody who sends LeaveMatch
-     or picks a mode before then (onModePicked). RETURN and PLAY AGAIN on the
-     poster both send LeaveMatch, and PLAY AGAIN's pick follows it: sending
-     that player home a few seconds later would undo the one choice anybody
-     made. Filled in endRound, Campaign only, emptied when spent. Weak-keyed. ]]
-local campaignHomeward: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+--[[ Who LEAVE MATCH took out of the round running now, with a body or a corpse
+     to their name. Leaving is final for the round: they can watch the rest of
+     it, and letIn never puts them back, where a fresh body would be a heal,
+     and their spent lives back, for a trip to the menu. By UserId, so that
+     leaving the server as well changes nothing. Classic and Campaign only
+     (Versus keeps a roster of its own), cleared as each round starts. ]]
+local leavers: { [number]: boolean } = {}
+--[[ And what somebody had spent of it when their connection dropped, or when
+     they quit the game: the lives gone, the falls, whether they lay dead, and
+     how many breathers the round had had by then. A lost signal is not a
+     decision, so back on the same server they join the team again at the next
+     breather, with what they had left (letIn, _dropIn). `fresh`: they went
+     while the map was loading, or in the prep, before the round had cost them
+     anything. They are put back all the same, and at full health. By UserId,
+     because a rejoin is a new Player with a new record, and nothing else would
+     remember. Classic and Campaign only, cleared as each round starts. ]]
+type Spent = { fresh: boolean, deaths: number, falls: number, dead: boolean, breathers: number }
+local dropped: { [number]: Spent } = {}
+local breathers = 0 -- how many this round has begun
+--[[ Whose coming the team has been told of this round (letIn), by UserId. Once
+     each: somebody going back and forth to the menu must not fill four
+     people's subtitles. Once more after each time they drop out of the server,
+     which the team is told as well. ]]
+local heralded: { [number]: boolean } = {}
+--[[ Whom the end of a round sends back to the main menu once the poster has
+     had its seconds (see endRound). After a Campaign round, everybody without
+     LeftMatch as it ended: the team and its watchers, and also anybody who
+     has sat in the menu since joining without ever picking a mode, which
+     costs them nothing (picking clears the flag). After a wipe in the other
+     modes, the same less anybody still asking to play (asksToPlay). In every
+     mode, less anybody who sends LeaveMatch or picks a mode before then
+     (onModePicked). RETURN and PLAY AGAIN on the poster both send LeaveMatch,
+     and PLAY AGAIN's pick follows it: sending that player home a few seconds
+     later would undo the one choice anybody made. Filled in endRound, emptied
+     when spent. Weak-keyed. ]]
+local homeward: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 --[[ CampaignService, in a Campaign round, and nil in every other. Every call
      this file makes into it goes through here, so outside Campaign none is
@@ -211,6 +237,80 @@ local function campaignSpot(slot: number): CFrame?
 		end
 	end
 	return nil
+end
+
+--[[ Whether this round takes people in once its first wave has started:
+     Classic's and Campaign's do (Campaign's unless
+     CampaignConfig.Join.DropInAtBreather is off). Never Versus's, where
+     VersusService puts a late arrival on a side the moment they join. ]]
+local function takesLateArrivals(): boolean
+	if mode == CAMPAIGN then
+		return CampaignConfig.Join.DropInAtBreather == true
+	end
+	return mode == GameModeConfig.Modes.Classic
+end
+
+--[[ When somebody who is watching can next join the team: at the next
+     "breather", or as the next "wave" starts, in Campaign's finale, which has
+     no breathers. Nil once the last wave of either is under way. (Campaign's
+     ladder is extended as it runs, so it always has another breather on it.) ]]
+local function nextWayIn(): string?
+	for index = cursor + 1, #schedule do
+		local entry = schedule[index]
+		if entry.phase == PHASE.Breather then
+			return "breather"
+		elseif entry.finale then
+			return "wave"
+		end
+	end
+	return nil
+end
+
+--[[ Whether going now, by any road, is going with something already spent: any
+     body once the first wave is under way, and in the prep only one already
+     hurt, downed or dead there. The prep is not always free of it: a molotov
+     or a pipe bomb hurts its own thrower, and the void kills. Otherwise nothing
+     can be had back before wave 1, and somebody who goes in the prep (or
+     while the round is still spawning, when every body is about to be made new
+     anyway) is given a new one at full health if they return. Read off the
+     attributes SurvivorService publishes, and before leaveRound takes the
+     body. ]]
+local function hasSpent(player: Player): boolean
+	if phase == PHASE.Active or phase == PHASE.Breather then
+		return true
+	end
+	return phase == PHASE.Prep
+		and (
+			(player:GetAttribute(Attributes.Player.Health) or 0) < GameConfig.Survivor.StartHealth
+			or (player:GetAttribute(Attributes.Player.IncapCount) or 0) > 0
+			or (player:GetAttribute(Attributes.Player.Deaths) or 0) > 0
+		)
+end
+
+--[[ Whether this player is one of a Versus round's infected. SurvivorService
+     keeps no record of them and reports Spectating, which everywhere else
+     means "not in this round", so whatever tests for that asks this first. ]]
+local function playsInfected(player: Player): boolean
+	return mode == GameModeConfig.Modes.Versus
+		and player:GetAttribute(Attributes.Player.VersusRole) == Enums.Team.Infected
+end
+
+--[[ Whether this player is still waiting to play: they have picked a mode
+     since this round began and have no body in it. They were told they join at
+     the next breather, or that they are in the next round, so a wipe that sends
+     the team home leaves them be, and their pick starts the next one. (A pick
+     from before the round needs no keeping: the round was the answer to it.) ]]
+local function asksToPlay(player: Player): boolean
+	local survivors = Registry.find("SurvivorService")
+	local matchmaking = Registry.find("MatchmakingService")
+	if not survivors or not matchmaking or typeof(matchmaking.hasPicked) ~= "function" then
+		return false
+	end
+	local ok, picked = pcall(matchmaking.hasPicked, matchmaking, player)
+	return ok
+		and picked == true
+		and survivors:getState(player) == Enums.SurvivorState.Spectating
+		and not playsInfected(player)
 end
 
 --[[
@@ -694,7 +794,8 @@ end
 	Everyone who is IN the round, not everyone in the server: a spectator has no
 	stake in the requisitions being chosen and nothing to ready up for, and
 	waiting on one is how a gate with a cap turns into a gate that always runs
-	the cap.
+	the cap. Nor somebody who is away from their controls (Attributes.Player
+	.Idle), until they are back or have pressed READY.
 
 	Counted rather than tracked, because both halves can change under the gate —
 	a player joins during prep, a player leaves — and a running tally that had to
@@ -709,13 +810,17 @@ local function readyTally(): (number, number)
 	if not ok or typeof(alive) ~= "table" then
 		return 0, 0
 	end
-	local ready = 0
+	local ready, needed = 0, 0
 	for _, player in alive do
 		if player:GetAttribute(Attributes.Player.Ready) == true then
 			ready += 1
+			needed += 1
+		elseif player:GetAttribute(Attributes.Player.Idle) ~= true then
+			needed += 1
 		end
 	end
-	return ready, #alive
+	-- Everybody away: the cap runs, rather than a round that starts for nobody.
+	return ready, if needed > 0 then needed else #alive
 end
 
 local function publishReady(holding: boolean)
@@ -767,7 +872,7 @@ function RoundService:_enterPrep(entry)
 	     15 seconds" is simply untrue — the wave is waiting on the team, and the
 	     clock on screen is counting the cap. _releaseHold puts the prep line
 	     back when the wait is actually over. ]]
-	setObjective("Requisition and ready up — the round is waiting on you")
+	setObjective("Requisition and ready up — wave 1 waits for the team")
 	--[[ Campaign has no seventeen minutes to promise, so its opener is the
 	     radio's instead: what the towers are for. ]]
 	if mode == CAMPAIGN then
@@ -845,6 +950,13 @@ function RoundService:_enterWave(entry)
 		false
 	)
 	setDirectorActive(true)
+
+	--[[ Campaign's finale has no breathers, so its waves are where somebody who
+	     is watching joins, the first of them at POWER ON. Before the bosses
+	     below, which are rolled for whoever is on their feet. ]]
+	if entry.finale then
+		self:_dropInWaiting()
+	end
 
 	self:_announceWave(entry, false)
 	self.waveChanged:fire(entry.index, wave)
@@ -941,6 +1053,7 @@ end
 
 function RoundService:_enterBreather(entry)
 	local wave = entry.wave
+	breathers += 1
 	self:_publishPhase(entry)
 
 	-- The wave's own pressure stops here: no specials, and the Director's Relax
@@ -996,7 +1109,8 @@ function RoundService:_restock(wave)
 			for _, slot in { Enums.Slot.Primary, Enums.Slot.Secondary } do
 				local itemId = inventory:getItem(player, slot)
 				local definition = if itemId then WeaponConfig.get(itemId) else nil
-				if definition then
+				-- reserveMax 0 is a gun that is never refilled: one vault, one tank.
+				if definition and definition.reserveMax ~= 0 then
 					-- Re-giving the same weapon IS the ammo pile: full magazine,
 					-- full reserve, nothing else about the loadout disturbed.
 					-- The reserve is left for giveWeapon to work out, because
@@ -1054,44 +1168,79 @@ function RoundService:_restock(wave)
 		if isGone and CLASSIC.BreatherRespawnsDead then
 			self:_respawnSurvivor(survivors, player, slot)
 			say(player.DisplayName, "I'm back.", SAY_CALLOUT)
-		elseif
-			mode == CAMPAIGN
-			and CampaignConfig.Join.DropInAtBreather
-			and state == Enums.SurvivorState.Spectating
-			and player:GetAttribute(Attributes.Player.LeftMatch) ~= true
-		then
-			--[[
-				Campaign's drop-in. A Campaign round stays joinable until the
-				finale unlocks, and somebody MatchmakingService let in mid-round
-				has been watching since; the breather is where they join the
-				team, at full health (a fresh arrival, so spawnSurvivor and not
-				the dead's RespawnHealth) beside the lit light tower nearest the
-				team, or at the map's spawn when none is lit.
-
-				Only somebody admitted to THIS round: not a player sitting in the
-				menu (LeftMatch), and never a Versus ghost, which this mode
-				guard rules out and the isGone branch above already would.
-				isAdmitted is MatchmakingService's, and until it exists nobody
-				drops in: they wait for the next round, as in Classic.
-			]]
-			local matchmaking = Registry.find("MatchmakingService")
-			local admitted = false
-			if matchmaking and typeof(matchmaking.isAdmitted) == "function" then
-				local ok, answer = pcall(matchmaking.isAdmitted, matchmaking, player)
-				admitted = ok and answer == true
-			end
-			if admitted then
-				local spot = campaignSpot(slot)
-				if spot then
-					survivors:setSpawnCFrame(player, spot)
-				end
-				survivors:spawnSurvivor(player)
-				say(player.DisplayName, "I'm here!", SAY_CALLOUT)
-			end
 		elseif CLASSIC.BreatherHealsIncapped and survivors:isIncapacitated(player) then
 			survivors:revive(player)
 		end
 	end
+
+	self:_dropInWaiting()
+end
+
+--[[
+	Puts everybody who has been waiting to join on the team: whoever was let in
+	while a wave was running, and has been watching since.
+
+	Only those let into THIS round (letIn), not a player sitting in the menu,
+	whether they walked out (LeftMatch) or never picked a mode. isAdmitted is
+	MatchmakingService's, and without it nobody drops in: they wait for the next
+	round.
+
+	Everybody waiting is let in, whoever they are: letIn has already turned away
+	those who may not come back, and told them so, and what the rest were
+	promised is kept.
+]]
+function RoundService:_dropInWaiting()
+	local survivors = Registry.find("SurvivorService")
+	local matchmaking = Registry.find("MatchmakingService")
+	if
+		not survivors
+		or not matchmaking
+		or typeof(matchmaking.isAdmitted) ~= "function"
+		or not takesLateArrivals()
+	then
+		return
+	end
+	for slot, player in Players:GetPlayers() do
+		if
+			survivors:getState(player) == Enums.SurvivorState.Spectating
+			and player:GetAttribute(Attributes.Player.LeftMatch) ~= true
+		then
+			local ok, admitted = pcall(matchmaking.isAdmitted, matchmaking, player)
+			if ok and admitted == true then
+				self:_dropIn(survivors, player, slot)
+			end
+		end
+	end
+end
+
+--[[
+	Puts somebody who was not in a body on the team: a late arrival, or a
+	teammate whose connection dropped and who is back.
+
+	Beside the lit light tower nearest the team in Campaign, and at the map's own
+	spawn when none is lit and in Classic, as the dead come back.
+
+	A late arrival comes in at full health, so spawnSurvivor and not the dead's
+	RespawnHealth: this round has cost them nothing yet. So does somebody who
+	dropped out before it had begun (`fresh`). Anybody else back after a drop
+	gets what they had left, at RespawnHealth. Anything more would make pulling
+	the plug the cheapest medkit in the game.
+
+	Neither spawn is waited for: LoadCharacter yields, and one slow avatar must
+	not hold up whoever is behind it.
+]]
+function RoundService:_dropIn(survivors, player: Player, slot: number)
+	local spot = campaignSpot(slot)
+	local spent = dropped[player.UserId]
+	if spent and not spent.fresh then
+		survivors:returnSurvivor(player, spot, CLASSIC.RespawnHealth, spent.deaths, spent.falls)
+	else
+		if spot then
+			survivors:setSpawnCFrame(player, spot)
+		end
+		task.spawn(survivors.spawnSurvivor, survivors, player)
+	end
+	say(player.DisplayName, if spent then "I'm back." else "I'm here!", SAY_CALLOUT)
 end
 
 --[[
@@ -1181,15 +1330,11 @@ function RoundService:startRound(requestedMode: string?)
 	end
 
 	--[[
-		A round with nobody in it never starts, and this is the guard that keeps
-		LeftMatch from being worse than the bug it fixes.
+		A round with nobody in it never starts.
 
-		Skipping the spawn for a player who walked out means `sawLivingSurvivor`
-		never becomes true, and the wipe check reads that — correctly — as "the
-		round has not begun yet" rather than as a wipe. So a round started for a
-		server where everyone had left would not end: it would run its full
-		seventeen minutes with a Director sending waves at an empty map, and only
-		the clock would stop it.
+		Whoever walked out is not spawned, so one started for a server where
+		everyone had left would load a map for nobody and be lost three seconds
+		into its prep, in front of players who are all in the menu.
 
 		Staying in the lobby is the honest answer. Somebody picking a mode clears
 		their own flag and the next tick starts the round properly.
@@ -1212,9 +1357,11 @@ function RoundService:startRound(requestedMode: string?)
 		pcall(temperament.beginRound, temperament)
 	end
 
-	-- The last round's leavers are this round's players again (campaignLeavers).
-	table.clear(campaignQuitters)
-	table.clear(campaignLeavers)
+	-- The last round's leavers are this round's players again, and nobody owes it anything.
+	table.clear(leavers)
+	table.clear(dropped)
+	table.clear(heralded)
+	breathers = 0
 
 	mode = if typeof(requestedMode) == "string" and GameModeConfig.Modes[requestedMode]
 		then requestedMode
@@ -1243,6 +1390,7 @@ function RoundService:startRound(requestedMode: string?)
 	lastLine = nil
 
 	generation += 1
+	local mine = generation
 	rollModifier()
 
 	schedule = buildSchedule()
@@ -1259,16 +1407,23 @@ function RoundService:startRound(requestedMode: string?)
 	warnedFinal = false
 
 	--[[
-		Claim the round BEFORE anything below yields. spawnSurvivor ends in
-		player:LoadCharacter(), which yields once per player and can hold this
-		function for a quarter of a second on a full server — long enough for
+		Claim the round BEFORE anything below yields. Loading the map and waiting
+		for the bodies both do, for seconds at a time — long enough for
 		MatchmakingService's own tick to see Lobby again and call startRound a
 		second time, which would bump the generation, cancel in-flight boss
 		releases, and re-LoadCharacter everyone. _enterPrep re-publishes the same
 		value, and setGameAttribute skips an unchanged write, so this costs
 		nothing.
+
+		And hold the clock (settleBy). It used to run from here: a map and two
+		avatars that took fifteen seconds between them walked the schedule on to
+		wave 1 before the prep had been set up, and then it never was. No ready
+		gate, nothing on the shelves, and in Campaign no light towers, so no way
+		to win.
 	]]
 	roundState = Enums.RoundState.Starting
+	settleBy = serverNow() + SETUP_LIMIT
+	bodiesOut = false
 
 	-- A scoreboard showing last round's kills is worse than one showing none.
 	local statsService = Registry.find("StatsService")
@@ -1308,6 +1463,9 @@ function RoundService:startRound(requestedMode: string?)
 		maps:ensure(target)
 	end
 	pendingMap = ""
+	if mine ~= generation then
+		return -- everybody quit while the map loaded, and the server is back in the lobby
+	end
 
 	--[[ Every window, crate and fence the last round broke, and every prop its
 	     blasts threw across a room, back where the round found them — because
@@ -1348,19 +1506,29 @@ function RoundService:startRound(requestedMode: string?)
 	     main menu having deliberately left is the one person in the server who
 	     has said they do not want this, and spawning them anyway is how "return
 	     to main menu" turned out to mean "return to main menu until the next
-	     round starts". They come back by picking a mode. ]]
+	     round starts". They come back by picking a mode.
+
+	     All at once, each on a thread of its own: LoadCharacter yields until that
+	     player's avatar has loaded, and one after the other the second player
+	     waited for the first one's. ]]
 	local survivors = Registry.find("SurvivorService")
+	local loading = 0
 	if survivors then
 		local expected = {}
 		for _, player in Players:GetPlayers() do
-			--[[ Parent re-checked per player: each spawnSurvivor yields inside
-			     LoadCharacter, and the snapshot above still holds anybody who
-			     left while an earlier spawn was running. ]]
-			if player.Parent == Players and player:GetAttribute(Attributes.Player.LeftMatch) ~= true then
-				survivors:spawnSurvivor(player)
+			if player:GetAttribute(Attributes.Player.LeftMatch) ~= true then
 				table.insert(expected, player)
+				loading += 1
+				task.spawn(function()
+					local ok, err = pcall(survivors.spawnSurvivor, survivors, player)
+					loading -= 1
+					if not ok and player.Parent == Players then
+						warn(string.format("[RoundService] no body for %s: %s", player.Name, tostring(err)))
+					end
+				end)
 			end
 		end
+		bodiesOut = true
 
 		--[[
 			And then check it actually happened.
@@ -1395,6 +1563,29 @@ function RoundService:startRound(requestedMode: string?)
 			)
 		end
 	end
+
+	--[[ The prep waits for the bodies, because it is time to spend and they are
+	     what spends it, and then goes ahead without whoever is still loading. ]]
+	local giveUpAt = serverNow() + BODY_PATIENCE
+	while loading > 0 and serverNow() < giveUpAt do
+		task.wait(TICK_INTERVAL)
+	end
+	if mine ~= generation then
+		return -- the same, while the bodies loaded
+	end
+	settleBy = 0
+
+	--[[ And the clock starts now, so that neither the map nor an avatar is paid
+	     for out of the prep. ]]
+	local spentLoading = serverNow() - startedAt
+	startedAt += spentLoading
+	roundEndsAt += spentLoading
+	setGameAttribute(Attributes.Game.RoundEndsAt, roundEndsAt)
+	--[[ Whoever the round is for has been given a body, so nobody on their feet
+	     from here on is a round that is over (_checkWipe). Waiting to see one
+	     alive first left a round nothing could end when its only player quit, or
+	     went back to the menu, while it was loading. ]]
+	sawLivingSurvivor = true
 
 	self:_enter(schedule[cursor])
 end
@@ -1441,6 +1632,7 @@ function RoundService:endRound(outcome: string)
 	local victory = outcome == Enums.RoundState.Victory
 	local elapsed = self:getElapsed()
 	generation += 1
+	settleBy = 0
 
 	--[[ The gate goes down with the round. A round that ended DURING the hold —
 	     everyone left, or the last survivor quit — would otherwise leave
@@ -1514,7 +1706,8 @@ function RoundService:endRound(outcome: string)
 	local campaignVerdict = nil
 	local campaign = campaignService()
 	if campaign and typeof(campaign.resolve) == "function" then
-		local ok, verdict = pcall(campaign.resolve, campaign, victory)
+		-- With the round's own clock, the TIME SURVIVED the poster prints: the fastest escape is kept from it.
+		local ok, verdict = pcall(campaign.resolve, campaign, victory, elapsed)
 		if ok and typeof(verdict) == "table" then
 			campaignVerdict = verdict
 		end
@@ -1552,21 +1745,27 @@ function RoundService:endRound(outcome: string)
 		say("", "They're all down.", SAY_ANNOUNCE)
 	end
 
-	self.roundEnded:fire(outcome)
-
 	--[[ Whether this was a Campaign round, read now: `mode` is this round's
 	     until the next startRound, but the decision below is made seconds
-	     later. The roster is read now too, for the same reason
-	     (campaignHomeward). ]]
+	     later. Whom it sends home is settled now too (homeward), for the same
+	     reason, and before roundEnded, where MatchmakingService forgets the
+	     picks of everybody on the list. After a Campaign round that is
+	     everybody in the match, who are told to pick again. After a wipe in the
+	     other modes it is everybody but those still asking to play. ]]
 	local campaignRun = mode == CAMPAIGN
-	table.clear(campaignHomeward)
-	if campaignRun then
+	table.clear(homeward)
+	if campaignRun or (outcome == Enums.RoundState.TeamWipe and not halfTime) then
 		for _, player in Players:GetPlayers() do
-			if player:GetAttribute(Attributes.Player.LeftMatch) ~= true then
-				campaignHomeward[player] = true
+			if
+				player:GetAttribute(Attributes.Player.LeftMatch) ~= true
+				and (campaignRun or not asksToPlay(player))
+			then
+				homeward[player] = true
 			end
 		end
 	end
+
+	self.roundEnded:fire(outcome)
 
 	local mine = generation
 
@@ -1624,7 +1823,7 @@ function RoundService:endRound(outcome: string)
 		if campaignRun then
 			local survivors = Registry.find("SurvivorService")
 			local versus = Registry.find("VersusService")
-			for player in campaignHomeward do
+			for player in homeward do
 				if player.Parent == Players then
 					player:SetAttribute(Attributes.Player.LeftMatch, true)
 					player:SetAttribute(Attributes.Player.Ready, false)
@@ -1637,7 +1836,7 @@ function RoundService:endRound(outcome: string)
 					end
 				end
 			end
-			table.clear(campaignHomeward)
+			table.clear(homeward)
 			--[[ To every client, as the wipe's: a poster still up comes down and a
 			     closed menu opens, and a menu already open (PLAY AGAIN, RETURN)
 			     is left as it is. ]]
@@ -1659,6 +1858,11 @@ function RoundService:endRound(outcome: string)
 			not start one; picking a mode again is what clears it, which is
 			MatchmakingService's job and the reason coming back is a decision.
 
+			And a decision already made stands. Everybody used to be sent home
+			here, whoever had just pressed PLAY AGAIN included: its button comes
+			up two seconds into those eight, so after a wipe it could never
+			work, and the round it had asked for started without them.
+
 			A Classic or Versus VICTORY is deliberately not this. Holding out earns
 			the next map, and the vote is the thing that offers it. (A Campaign
 			one is: see above.)
@@ -1666,7 +1870,10 @@ function RoundService:endRound(outcome: string)
 		if outcome == Enums.RoundState.TeamWipe then
 			local survivors = Registry.find("SurvivorService")
 			local versus = Registry.find("VersusService")
-			for _, player in Players:GetPlayers() do
+			for player in homeward do
+				if player.Parent ~= Players then
+					continue
+				end
 				player:SetAttribute(Attributes.Player.LeftMatch, true)
 				player:SetAttribute(Attributes.Player.Ready, false)
 				if survivors and typeof(survivors.leaveRound) == "function" then
@@ -1678,12 +1885,17 @@ function RoundService:endRound(outcome: string)
 					versus:leaveMatch(player)
 				end
 			end
+			table.clear(homeward)
 			Remotes.Event.ReturnToMenu:FireAllClients({ reason = outcome })
 			return
 		end
 
+		--[[ And only for somebody. With everybody back in the menu (RETURN TO
+		     LOBBY on the poster) there is no next round yet: the vote came up
+		     over the menu, was answered, and nothing started. The countdown
+		     holds one of its own once somebody has picked a mode. ]]
 		local vote = Registry.find("MapVoteService")
-		if vote then
+		if vote and playersInTheMatch() > 0 then
 			pendingMap = vote:beginVote()
 		end
 	end)
@@ -1721,9 +1933,26 @@ function RoundService:_buildScores(): { [string]: any }
 	local scores = {}
 	for _, player in Players:GetPlayers() do
 		local state = Attributes.get(player, Attributes.Player.State, Enums.SurvivorState.Spectating)
+		--[[ Not in the round, so not on its board: sitting in the menu, walked
+		     out, or still waiting to join. They used to get a row that said they
+		     had died. Versus's infected read as Spectating too, and were in it. ]]
+		--[[ Except whoever's connection dropped out of it and who is back: they
+		     were in it, and are named, as watching. ]]
+		local comingBack = dropped[player.UserId] ~= nil and not leavers[player.UserId]
+		if state == Enums.SurvivorState.Spectating and not playsInfected(player) and not comingBack then
+			continue
+		end
 		local row = {
 			state = state,
-			alive = state ~= Enums.SurvivorState.Dead and state ~= Enums.SurvivorState.Spectating,
+			--[[ On their feet, or held by something. Not down and not hanging: a
+			     team is wiped the moment nobody is left to help the ones on the
+			     floor, so most losses end with the last of them down rather
+			     than dead, and a board under WIPED OUT that calls them standing
+			     is wrong. `state` says which of the two it was. ]]
+			alive = state ~= Enums.SurvivorState.Dead
+				and state ~= Enums.SurvivorState.Spectating
+				and state ~= Enums.SurvivorState.Incapacitated
+				and state ~= Enums.SurvivorState.LedgeHanging,
 			incaps = Attributes.get(player, Attributes.Player.IncapCount, 0),
 		}
 		local counted = tally[player.Name]
@@ -1741,6 +1970,7 @@ end
 
 function RoundService:_returnToLobby()
 	generation += 1
+	settleBy = 0
 	cursor = 0
 	waveIndex = 0
 	phase = PHASE.Over
@@ -2049,6 +2279,11 @@ function RoundService:_step()
 		return
 	end
 
+	-- Still setting itself up: there is no clock yet, and nobody to be wiped out.
+	if serverNow() < settleBy then
+		return
+	end
+
 	--[[ Campaign's escape cutscene. The finale's last wave has ended with the
 	     team alive, the horde is gone and nothing is scheduled: the round holds
 	     here, with no pause, no wipe check and no schedule, and CampaignService
@@ -2203,6 +2438,138 @@ function RoundService:getElapsed(): number
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
+--  Coming in late, coming back, going home
+--
+--  MatchmakingService decides who is let into a running round. What becomes of
+--  them is decided here, because the round owns the clock and is what remembers
+--  who has already been in it.
+-- ════════════════════════════════════════════════════════════════════════════
+
+--[[ Whether the round is still setting itself up: claimed, and its map or its
+     bodies on their way (startRound). Nobody's screen has been told it is
+     starting yet, so to everybody in the menu this is still the countdown. ]]
+function RoundService:isSettingUp(): boolean
+	return self:isRunning() and serverNow() < settleBy
+end
+
+--[[
+	Whether somebody asking now could still get onto the team of the round that
+	is running: before the first wave, in a breather, or because another way in is
+	still to come (nextWayIn). MatchmakingService's door for the players of this
+	server, and what the menu calls JOIN IN PROGRESS. Never asked in Versus.
+]]
+function RoundService:hasWayIn(): boolean
+	if not self:isRunning() then
+		return false
+	end
+	return roundState == Enums.RoundState.Starting
+		or (takesLateArrivals() and (phase == PHASE.Breather or nextWayIn() ~= nil))
+end
+
+--[[
+	MatchmakingService has just let this player into the round running now.
+	Answers what happens to them, so that what they are told is what they get:
+
+	  "in"        they are on the team already. Before the first wave there is
+	              nothing to interrupt, and a breather is the moment for it.
+	  "breather"  a wave is running: they watch, and join at the next breather
+	              (_dropInWaiting, through MatchmakingService:isAdmitted).
+	  "wave"      the same in Campaign's finale, which has no breathers: they join
+	              as its next wave starts.
+	  "watch"     they watch to the end. Out of lives is out, and leaving is
+	              final for the round; or the last wave is already running.
+	              (Campaign's escape still takes a teammate whose connection
+	              dropped along with the dead: see isComingBack.)
+
+	The first time a round lets somebody in who has to wait, the team is told
+	they are coming. (Somebody who is in at once says so themselves.)
+
+	Two things keep a dropped connection from being worth anything. Whoever went
+	in the breather running now waits for the next one: in at once, dropping out
+	and back between two waves would be a heal that cost nothing. And whoever died
+	in the finale does not get up again before the escape, because nobody who
+	stayed does.
+
+	Versus has rules of its own: VersusService puts a late arrival on a side by
+	itself, and has done by the time this is asked, so here they only "watch".
+	Except while the round is setting itself up, when nobody has a side yet.
+]]
+function RoundService:letIn(player: Player): string
+	local survivors = Registry.find("SurvivorService")
+	if not survivors or not self:isRunning() then
+		return "watch"
+	end
+	if mode == GameModeConfig.Modes.Versus then
+		return if self:isSettingUp() then "in" else "watch"
+	end
+	local spent = dropped[player.UserId]
+	if
+		leavers[player.UserId]
+		or survivors:isEliminated(player)
+		or (spent and spent.deaths >= GameConfig.Survivor.DeathsPerRound)
+	then
+		return "watch"
+	end
+	if survivors:getState(player) ~= Enums.SurvivorState.Spectating then
+		return "in" -- and was before they asked
+	end
+
+	local slot = table.find(Players:GetPlayers(), player) or 1
+	if roundState == Enums.RoundState.Starting then
+		-- While the map is still loading, startRound has yet to come to them.
+		if bodiesOut then
+			self:_dropIn(survivors, player, slot)
+		end
+		return "in"
+	end
+	if not takesLateArrivals() then
+		return "watch"
+	end
+
+	-- Whether they went since the last breather began: it has given them nothing.
+	local justGone = spent ~= nil and spent.breathers == breathers
+	if phase == PHASE.Breather and not justGone then
+		self:_dropIn(survivors, player, slot)
+		return "in"
+	end
+	local way = nextWayIn()
+	if not way or (way == "wave" and justGone and (spent :: Spent).dead) then
+		return "watch"
+	end
+	if not heralded[player.UserId] then
+		heralded[player.UserId] = true
+		say("", string.format("%s joins at the next %s.", player.DisplayName, way), SAY_CALLOUT)
+	end
+	return way
+end
+
+--[[ Whether this player's connection dropped out of the round running now, and
+     they have not walked out of it since. MatchmakingService puts them back in
+     it as soon as their game has loaded, and at any stage: a teammate is not a
+     newcomer. And Campaign's escape stands up whoever of them has no body by
+     then, as it does the dead (Campaign/Cutscene). ]]
+function RoundService:isComingBack(player: Player): boolean
+	return self:isRunning() and dropped[player.UserId] ~= nil and not leavers[player.UserId]
+end
+
+--[[ Whether the round that has just ended sends this player back to the main
+     menu once the poster has had its seconds (homeward). MatchmakingService
+     asks as roundEnded fires, and forgets the pick of everybody it is true of. ]]
+function RoundService:isGoingHome(player: Player): boolean
+	return homeward[player] == true
+end
+
+--[[ MatchmakingService's word that this player has just picked a mode, which is
+     how anybody comes back from the main menu. The send-home at the end of a
+     round (homeward) leaves them be from then on, as it leaves anybody who
+     sends LeaveMatch: PLAY AGAIN's pick must outlast the poster whatever the
+     client sends, in whatever order. The list is empty outside the seconds
+     after a round, so this does nothing then. ]]
+function RoundService:onModePicked(player: Player)
+	homeward[player] = nil
+end
+
+-- ════════════════════════════════════════════════════════════════════════════
 --  Campaign
 --
 --  What only the clock's owner can safely do for Campaign: end its schedule
@@ -2315,26 +2682,6 @@ function RoundService:isCampaignCutscene(): boolean
 	return campaignCutsceneAt > 0
 end
 
---[[ Whether LEAVE MATCH took this player, with a body or a corpse, out of
-     the Campaign round running now (campaignLeavers). MatchmakingService
-     reads it before admitting anyone mid-round. False outside a running
-     Campaign round. ]]
-function RoundService:isCampaignReturner(player: Player): boolean
-	return mode == CAMPAIGN
-		and self:isRunning()
-		and (campaignLeavers[player] == true or campaignQuitters[player.UserId] == true)
-end
-
---[[ MatchmakingService's word that this player has just picked a mode, which
-     is how anybody comes back from the main menu. The send-home at the end
-     of a Campaign round (campaignHomeward) leaves them be from then on, as it
-     leaves anybody who sends LeaveMatch: PLAY AGAIN's pick must outlast the
-     poster whatever the client sends, in whatever order. The list is empty
-     outside the seconds after a Campaign round, so this does nothing then. ]]
-function RoundService:onModePicked(player: Player)
-	campaignHomeward[player] = nil
-end
-
 --[[ The true count of waves fought this Campaign round (FL_CampaignWave):
      the rung of the wave or breather under way, or of the finale's last wave
      once it is over. 0 outside Campaign and between rounds. ]]
@@ -2427,23 +2774,18 @@ function RoundService:start()
 		]]
 		local already = player:GetAttribute(Attributes.Player.LeftMatch) == true
 		player:SetAttribute(Attributes.Player.LeftMatch, true)
-		--[[ Gone home by their own hand, so a Campaign poster's send-home leaves
-		     them be: PLAY AGAIN sends this and then picks a mode, and the pick
-		     must outlast the poster (campaignHomeward). ]]
-		campaignHomeward[player] = nil
+		--[[ Gone home by their own hand, so a poster's send-home leaves them be:
+		     PLAY AGAIN sends this and then picks a mode, and the pick must
+		     outlast the poster (homeward). ]]
+		homeward[player] = nil
 
 		--[[ Their vote no longer counts toward the gate. Without this, one player
 		     leaving during prep could leave the tally at 3/4 forever — the
 		     denominator drops with them, but only if it is recounted. ]]
 		player:SetAttribute(Attributes.Player.Ready, false)
 
-		--[[ What the body has spent this round, read before leaveRound takes
-		     it: health under what it was spawned with, a fall, a death. The
-		     prep is not always free of it: a molotov or a pipe bomb hurts its
-		     own thrower, and the void kills (see the Campaign mark below). ]]
-		local spent = (player:GetAttribute(Attributes.Player.Health) or 0) < GameConfig.Survivor.StartHealth
-			or (player:GetAttribute(Attributes.Player.IncapCount) or 0) > 0
-			or (player:GetAttribute(Attributes.Player.Deaths) or 0) > 0
+		-- Read before leaveRound takes the body it is about (see the mark below).
+		local spent = hasSpent(player)
 
 		--[[
 			And out of the survivor roster, in EVERY state.
@@ -2472,27 +2814,30 @@ function RoundService:start()
 			left = survivors:leaveRound(player) == true
 		end
 
-		--[[ Campaign remembers who walked out, so a trip to the menu and back is
-		     never a way into a fresh body at the next breather. Asked here, while
-		     `left` is SurvivorService's answer alone, which is true only when a
-		     body, or a corpse, was taken: a watcher who never had one can come
-		     back and still drop in. Not after the Versus call below: VersusService
-		     keeps its roster when a match ends (sides kept for the next one) and
-		     gives a slot to everybody who joins after it, so on a server that
-		     has hosted Versus its leaveMatch says true for a bodiless watcher.
-		     And only once the first wave is under way, or in the prep for a
-		     body that has already spent something there: otherwise nothing can
-		     be had back before wave 1, and somebody who leaves in the prep (or
-		     while the round is still spawning, when every body is about to be
-		     made new anyway) and comes back joins at the first breather rather
-		     than missing the whole run. ]]
-		if
-			left
-			and mode == CAMPAIGN
-			and self:isRunning()
-			and (phase == PHASE.Active or phase == PHASE.Breather or (phase == PHASE.Prep and spent))
-		then
-			campaignLeavers[player] = true
+		--[[ The round remembers who walked out, so a trip to the menu and back is
+		     never a way into a fresh body (letIn). Asked here, while `left` is
+		     SurvivorService's answer alone, which is true only when a body, or a
+		     corpse, was taken: a watcher who never had one can come back and
+		     still drop in. Not after the Versus call below: VersusService keeps
+		     its roster when a match ends (sides kept for the next one) and gives
+		     a slot to everybody who joins after it, so on a server that has
+		     hosted Versus its leaveMatch says true for a bodiless watcher.
+
+		     Somebody back after a dropped connection, and waiting for their
+		     breather, has had a body in this round, so leaving is final for them
+		     as well. And only when it is something to walk out on (hasSpent):
+		     somebody who leaves in the prep with nothing spent and changes their
+		     mind is let straight back in, rather than missing the whole round.
+		     So is somebody who dropped out before it had begun (`fresh`) and has
+		     had no body in it since. But they went by their own hand this time,
+		     so from here on nothing puts them back by itself. ]]
+		local owed = dropped[player.UserId]
+		if owed and owed.fresh then
+			owed = nil
+			dropped[player.UserId] = nil
+		end
+		if (left or owed ~= nil) and spent and mode ~= GameModeConfig.Modes.Versus and self:isRunning() then
+			leavers[player.UserId] = true
 		end
 
 		--[[ And out of a Versus roster. VersusService owns the infected half of
@@ -2521,8 +2866,11 @@ function RoundService:start()
 			publishReady(true)
 		end
 		local now = os.clock()
-		if left and now - (leaveAnnouncedAt[player] or -math.huge) >= LEAVE_ANNOUNCE_COOLDOWN then
+		-- And somebody still waiting to come in, whom the team has been told to expect (heralded).
+		local expected = left or heralded[player.UserId] == true
+		if expected and now - (leaveAnnouncedAt[player] or -math.huge) >= LEAVE_ANNOUNCE_COOLDOWN then
 			leaveAnnouncedAt[player] = now
+			heralded[player.UserId] = nil
 			say("", string.format("%s has left the match.", player.DisplayName), SAY_CALLOUT)
 		end
 	end)
@@ -2560,30 +2908,57 @@ function RoundService:start()
 		self:_startIfReady()
 	end)
 
-	--[[ Quitting the server out of a running Campaign round is leaving it, as
-	     LEAVE MATCH is (campaignQuitters). Read off the Player's attributes,
-	     which SurvivorService publishes and its PlayerRemoving handler leaves
-	     in place, so the order the two handlers run in does not matter. A
-	     watcher who never had a body is not marked: back, they still drop in. ]]
+	--[[ Gone from the server with the round still running: what they had spent of
+	     it is kept, so that coming back gives them that and no more (dropped).
+	     Roblox does not say whether they quit or lost the signal, and it does
+	     not matter, because nothing is to be gained either way. Nor does it
+	     matter that they had spent nothing yet (`fresh`): a tablet is likeliest
+	     to close the game while the round's map is loading, and that was the
+	     one drop somebody had to find their own way back from, through the menu.
+
+	     Read off the Player's attributes, which SurvivorService publishes and
+	     its PlayerRemoving handler leaves in place, so the order the two
+	     handlers run in does not matter. The falls go only with a body that
+	     was still alive: a survivor who had died was going to get a new one,
+	     with none. A watcher who has not had a body changes nothing here: back,
+	     they are still a late arrival, or still owed what they were. Nor does
+	     somebody LEAVE MATCH has already taken out, who has none either. Until
+	     the bodies are out nobody has one, or it is the last round's, and
+	     everybody who has not walked out is about to be given one. ]]
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
-		if mode ~= CAMPAIGN or not self:isRunning() then
+		if
+			mode == GameModeConfig.Modes.Versus
+			or not self:isRunning()
+			or player:GetAttribute(Attributes.Player.LeftMatch) == true
+		then
 			return
 		end
+		local id = player.UserId
 		local state = player:GetAttribute(Attributes.Player.State)
-		local hadBody = state ~= nil and state ~= Enums.SurvivorState.Spectating
-		local spent = (player:GetAttribute(Attributes.Player.Health) or 0) < GameConfig.Survivor.StartHealth
-			or (player:GetAttribute(Attributes.Player.IncapCount) or 0) > 0
-			or (player:GetAttribute(Attributes.Player.Deaths) or 0) > 0
-		if
-			campaignLeavers[player] == true
-			or player:GetAttribute(Attributes.Player.Eliminated) == true
-			or (
-				hadBody
-				and (phase == PHASE.Active or phase == PHASE.Breather or (phase == PHASE.Prep and spent))
-			)
-		then
-			campaignQuitters[player.UserId] = true
+		local watching = bodiesOut and (state == nil or state == Enums.SurvivorState.Spectating)
+
+		--[[ The team hears about anybody it was counting on: on it, or on their way
+		     to it. Their panel went and nothing was said, so the one left behind
+		     could not tell a friend who had gone from one who was standing still.
+		     "Dropped out" is true of a quit as well. Not over the escape's film,
+		     where nobody is needed and the line would wait for the poster. ]]
+		if (not watching or heralded[id] or self:isComingBack(player)) and campaignCutsceneAt == 0 then
+			say("", string.format("%s has dropped out.", player.DisplayName), SAY_CALLOUT)
 		end
+		heralded[id] = nil
+		if watching then
+			return
+		end
+
+		local fresh = not hasSpent(player)
+		local dead = not fresh and state == Enums.SurvivorState.Dead
+		dropped[id] = {
+			fresh = fresh,
+			deaths = if fresh then 0 else player:GetAttribute(Attributes.Player.Deaths) or 0,
+			falls = if fresh or dead then 0 else player:GetAttribute(Attributes.Player.IncapCount) or 0,
+			dead = dead,
+			breathers = breathers,
+		}
 	end)
 
 	-- The lobby is quiet on purpose. The Director starts life active, so without

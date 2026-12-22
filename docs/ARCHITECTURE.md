@@ -115,13 +115,20 @@ Collision groups to register with `PhysicsService`:
 
 ### `Audio/AudioService.lua` → `"AudioService"`
 ```lua
-AudioService:playAt(def: SoundDefinition, position: Vector3, parent: Instance?): Sound?
-AudioService:playOn(def: SoundDefinition, part: BasePart): Sound?
+AudioService:playAt(def: SoundDefinition, position: Vector3, parent: Instance?, exclude: Player?): Sound?
+AudioService:playOn(def: SoundDefinition, part: BasePart, exclude: Player?): Sound?
 AudioService:playForPlayer(player: Player, def: SoundDefinition)
+AudioService:adopt(root: Instance, bus: string?)
 AudioService:stopAll()
 ```
 Returns nil and warns exactly once per unconfigured id (`AudioConfig.isConfigured`).
 Enforces `AudioConfig.Mix` voice limits. Never errors on a missing id.
+`exclude` is the player who made the sound and has already played their own copy:
+a gunshot, a swing, a reload cue. The others in earshot, and everybody watching
+from the dead, are each sent a `WorldSound` and their client plays it in the world
+(`client/Audio/WorldSoundController`); the server makes no instance and returns
+nil. It is billed to the maker's own copy of the category, so two players firing
+the same gun do not silence each other.
 A `playForPlayer` sound is billed to that listener's own copy of its category
 (`UI@<UserId>`), not the server-wide one: it plays in one PlayerGui and is heard
 by one client, and a cue played for all eight players at once used to fill the
@@ -130,10 +137,46 @@ A definition built with AudioConfig's `trimmed` plays `length` seconds of its
 sample, fades over the last `fadeOut`, and is stopped (`_scheduleCut`, on every
 play path).
 
+#### The five sound groups
+
+Every Sound in the game plays through one of five `SoundGroup`s in `SoundService`,
+named in `AudioConfig.Groups`. They are how four volumes in SETTINGS reach sounds
+that three different machines make:
+
+| Group | Made by | What plays through it | Turned by |
+|---|---|---|---|
+| `FL_Master` | `MainMenuController` | this client's own sounds: the interface, your gun, the title's chime, the helicopter | MASTER × SOUND EFFECTS |
+| `FL_MusicBus` | `Buses` | the round's cues and a map's own track; MUSIC is multiplied into each Sound by `MusicController` | MASTER |
+| `FL_AmbienceBus` | `Buses` | the quiet bed in the lobby and between waves, rain, and what is heard outside the main menu (`UI/MenuOutside`) | MASTER × AMBIENCE |
+| `FL_World` | `AudioService` | everything the server plays, a Classic Tool's own sounds, and two things a client plays out in the world: a teammate's gun and everybody's footsteps | MASTER × SOUND EFFECTS |
+| `FL_WorldAmbience` | `AudioService` | the server's sounds that make a place (`bus = "Ambience"` on their row: the generators', light towers' and mast's hum, thunder) and the Sounds a builder left on a map's parts | MASTER × AMBIENCE |
+
+- A growl, somebody's breathing and Wally's tune are effects, not ambience: each
+  says something is near, and turning the background down must not take a warning
+  with it.
+- `client/Audio/Buses.lua` sets the volumes. The server writes its two once, before
+  they have a parent, because a new `SoundGroup` starts at half volume; it must
+  never write them again, or it would put back what each player had turned down.
+- The two halves were mixed differently: the client's sounds with MASTER's default
+  0.8 on them, the server's without. So the world's pair is turned by MASTER over
+  `Mix.MasterDefault`, and the default settings are the balance the game was made at.
+- A Sound that arrives with a `SoundGroup` of its own keeps it. `AudioService:adopt`
+  puts the ungrouped ones under an instance into one of the world's groups;
+  `Buses:join(sound, bus)` does it for a Sound a client made and returns what its
+  Volume has to be multiplied by there.
+- With the main menu open over a round this player has no body in, the world's two
+  groups are at a tenth (`Buses:setMenuOpen`): the camera is following somebody else
+  behind the menu, and sound is heard from the camera. The music goes down with them
+  while that round runs, and stays where it was as the round ends, so nobody's own
+  win or loss is cut short by the menu coming up. The cues this client plays for a
+  wave's card, a random event and a dead boss are not played at all there, because
+  the words they belong to are hidden with the HUD.
+
 ### `Survivors/SurvivorService.lua` → `"SurvivorService"`
 Owns survivor health, temp health, stamina, incapacitation, revive, death.
 ```lua
 SurvivorService:spawnSurvivor(player: Player)
+SurvivorService:returnSurvivor(player: Player, cframe: CFrame?, health: number, deaths: number, falls: number)
 SurvivorService:getState(player: Player): string
 SurvivorService:damage(player: Player, amount: number, ctx: DamageContext): DamageResult
 SurvivorService:heal(player: Player, amount: number, temporary: boolean)
@@ -150,6 +193,20 @@ SurvivorService.damaged: Signal        -- (player, amount, ctx)
 SurvivorService.died: Signal           -- (player, ctx)
 ```
 Writes every `Attributes.Player.*` field. Temp health decays on a heartbeat.
+`revive` leaves one point of permanent health under the loan: without any, the
+next hit puts a survivor down again however much they have been lent.
+`FL_Colour` is which survivor a player is, the same on every screen.
+`Survivors/SurvivorColours.lua`, a helper, hands the numbers out: one a player
+for as long as they are here, kept through a dropped connection until the round
+is over; whoever is in the round comes first. 1 to 4 are the four colours, the
+fifth to the eighth in a round are 5 to 8 and go round the same four, and 0 is
+none. While somebody is helping them, `FL_HelpEndsAt` (server time) and
+`FL_HelpedBy` say until when and who, so every client counts the same seconds;
+`FL_IncapLeft` is how much is left of them on the floor or over an edge.
+`FL_Idle` is AFK, written down from the client's own word
+(`Remotes.Event.SetIdle`): it is a word on screen, and a ready gate that does
+not wait for them, and no rule about health, damage, pay or losing may ever
+read it.
 A revive or a defib that a PLAYER finished sends `Remotes.Event.Rescued`
 `{player, rescuer}` to those two people only (LIFELINE's SAVED stamp);
 `defibrillate(player, by?)` takes who held the paddles for that credit, and a
@@ -203,10 +260,14 @@ Responsibilities, in order:
 ### `Combat/BallisticsService.lua` → `"BallisticsService"`
 Handles `Remotes.Event.FireWeapon`.
 ```lua
-BallisticsService:resolveShot(shooter: Player, origin: Vector3, direction: Vector3, seed: number): { HitRecord }
+BallisticsService:resolveShot(shooter: Player, origin: Vector3, direction: Vector3, seed: number, claimed: any?): { HitRecord }
 ```
 - Rate-limits per `GameConfig.HitValidation.MaxShotsPerSecond`; over-rate shots
-  are dropped silently, not errored.
+  are dropped silently, not errored. A gun's own rate is held to a due time per
+  gun, not to the gap between two shots: packets bunch up on the way here, and a
+  gap test threw away up to two in five of an honest player's shots.
+- Fires only the gun the packet names (`weaponId`). One that lands after the
+  server has changed guns belongs to the gun that was put away, and is dropped.
 - Validates the claimed origin is within `PositionTolerance` of the shooter's
   actual head position.
 - Generates pellet directions with `ShotPattern.generate(direction, seed, ...)`
@@ -220,6 +281,16 @@ BallisticsService:resolveShot(shooter: Player, origin: Vector3, direction: Vecto
   anyway). A prop a blast has thrown is not a free pass: going
   through it costs a point of penetration, and the shot marks it and can
   break it, as it would any scenery.
+- Judges a shot by what the shooter saw (`HitValidation.LagCompensation`). The
+  server moves the horde, so a shooter aims at where it was a tenth to a fifth of
+  a second ago. The client sends `seen`, the bodies its shot met on its own
+  screen and where each stood; `Combat/PositionHistory` says whether a body
+  really was within `SeenTolerance` of there in the last `MaxRewindTime`. Each
+  pellet is tried against those bodies first, where they stood; one that met a
+  body there is cast from the shooter's eye, through whatever is in the way now,
+  at the same spot on that body where it is now. A pellet that met none of them
+  gets the ordinary cast, which leaves those bodies out, so no body is ever
+  tested in two places.
 - Consumes ammo through `InventoryService`, never directly.
 - A multi-pellet shot carries one `DamageService:newShot()` tally on every
   pellet's context. A pellet that reaches a body an earlier pellet of the same
@@ -249,11 +320,16 @@ GoreService:gib(model: Model, origin: Vector3, direction: Vector3)
 GoreService:spawnBlood(position: Vector3, normal: Vector3, direction: Vector3, scale: number)
 GoreService:getActiveCounts(): { ragdolls: number, gibs: number, limbs: number, decals: number }
 ```
-Implements the scoring formula documented in `GoreConfig.Scoring` exactly.
-Enforces every ceiling in `GoreConfig.Budget` by recycling the oldest object —
-never by refusing to render. Ragdolling replaces `Motor6D`s with
-`BallSocketConstraint`s and moves the model to the `Debris` collision group via
-`RigUtil.makeDebris`. All visual gore is replicated with
+Implements the scoring formula documented in `GoreConfig.Scoring` exactly, the
+two kills that must leave a body included: a bullet through the head takes the
+head off and never bursts the rest, at any range, and a shotgun blast from
+`ContactRange` (22 studs) or further bursts nothing that can lose a limb. A kind
+that cannot be cut up (the Boomer) goes by the score and its own threshold at any
+range, and an explosion bursts anything that can burst. Enforces every ceiling in
+`GoreConfig.Budget` by recycling the oldest object — never by refusing to render.
+Ragdolling replaces `Motor6D`s with `BallSocketConstraint`s and moves the model to
+the `Debris` collision group via `RigUtil.makeDebris`. All visual gore is
+replicated with
 `Remotes.fireInRange("GoreEvent", ...)` using `GoreConfig.Budget.CullDistance`.
 
 ### `Infected/InfectedService.lua` → `"InfectedService"`
@@ -264,7 +340,7 @@ InfectedService:damage(model: Model, amount: number, ctx: DamageContext): Damage
 InfectedService:getAlive(kind: string?): { Model }
 InfectedService:getCount(kind: string?): number
 InfectedService:stagger(model: Model, direction: Vector3, duration: number)
-InfectedService:ignite(model: Model, source: Player?)
+InfectedService:ignite(model: Model, source: Player?, weaponId: string?)   -- whose fire, and which gun's: a burnt body counts for both
 InfectedService.spawned: Signal   -- (model, kind)
 InfectedService.died: Signal      -- (model, kind, ctx)
 ```
@@ -277,6 +353,7 @@ horde tanks the framerate.
 InfectedBrain.new(model: Model, definition: InfectedDefinition): Brain
 brain:update(dt: number)
 brain:setTarget(target: Model?)
+brain:telegraph(seconds: number)   -- arms up that long: an attack is coming
 brain:destroy()
 ```
 Common infected AI: pick the nearest reachable survivor, path toward them,
@@ -298,6 +375,12 @@ Each returns:
 Behaviour is specified in the comments of `InfectedConfig`. Pins must always be
 breakable by a teammate's shove or by enough damage — a pin the team cannot
 answer is a bug, not difficulty.
+
+A wind-up is told the same way by all of them: `Support.pauseBrain(brain)`, then
+`Support.telegraph(brain, seconds)`, which puts both arms up for that long.
+Sounds go through `Support.playSound(key, part)`, which also sends the words of a
+sound that has them (`captions` in `AudioConfig`) as `InfectedCue`, to whoever
+is near enough to hear it well.
 
 ### `Director/DirectorService.lua` → `"DirectorService"`
 ```lua
@@ -341,6 +424,9 @@ ItemPlacer:populateSection(section: Instance | { BasePart }, detail: {}?): numbe
 ItemPlacer:describeSection(section: Instance | { BasePart }, detail: {})  -- read-only: pads, claimed, held, free
 ItemPlacer:spawnPickup(slot: string, itemId: string, position: Vector3): Model?
 ```
+A listed pad may carry `FL_ItemSpawn` or `FL_SpawnPad` (the game's own, below).
+Nobody can reserve one of the game's own, so it is left empty while something is
+standing on it instead.
 `detail` (both) is the Restock test switch's report row: what the section's pads
 hold, and from populateSection the roll, what landed and what failed to build.
 Chooses what to place from `DirectorConfig.ItemPlacement`, weighted by
@@ -458,6 +544,16 @@ LevelService:setObjective(text: string)
 LevelService:onSafeRoomReached(room: Model)
 LevelService.chapterChanged: Signal
 ```
+`restockItems` stocks the areas and the stretches of route near the team, and at
+the two ends of the map a team is never too far from the first or last stretch
+(docs/MAPS_AND_CRATES.md, *Restock sections*). When a map loads with fewer than
+`DirectorConfig.ItemPlacement.SpawnPads.MinNear` of its own `FL_ItemSpawn` pads
+near the survivor spawn and in reach there, it lays up to four pads of its own
+through `Level/StartPads.lua` (a plain module: `near` counts the map's, and
+`studio-scripts/MapAudit.lua` asks it too; `lay` finds open floor on foot from the
+spawn; `choose` spreads the pads over it) and says so in one Output line. They live
+in the live map's copy, so they go with it.
+
 Flow distance is measured along an ordered chain of `FlowNode` parts tagged with
 `CollectionService`. Everything about the level is discovered from tags and
 attributes so a hand-built map drops in without code changes:
@@ -467,6 +563,7 @@ attributes so a hand-built map drops in without code changes:
 | `FL_FlowNode` | ordered by its `FL_Order` attribute; defines the level spline |
 | `FL_SpawnNode` | a legal infected spawn point |
 | `FL_ItemSpawn` | a candidate pickup location; `FL_Slot` attribute optional |
+| `FL_SpawnPad` | the game's own: an item pad it laid near a bare spawn. Never tag one by hand; Wally, the light towers and the puzzles do not see it |
 | `FL_SafeRoom` | a model containing a `Door` part; `FL_Index` attribute |
 | `FL_PanicTrigger` | touching it starts a panic event |
 | `FL_BossZone` | Tank/Witch may be placed here |
@@ -499,21 +596,27 @@ Same Registry pattern, same lifecycle.
 |---|---|---|
 | `init.client.lua` | — | bootstrap |
 | `Input/InputController.lua` | `"InputController"` | keybinds, forwards intent, exposes `Signal`s per action |
+| `Input/IdleController.lua` | `"IdleController"` | whether anybody is at the controls: a minute with no sign of them on their feet in a round, or 25 seconds while others wait for their READY, and it sends `SetIdle` |
 | `Weapon/WeaponController.lua` | `"WeaponController"` | fire loop, bloom, reload, ammo prediction, sends `FireWeapon` |
 |  | | *ammo is PREDICTED here. Anything drawing a count reads `getAmmo()`/`getWeaponId()` for the slot `getActiveSlot()` reports, and repaints on `ammoChanged`/`weaponChanged`. Reading `LA.PrimaryAmmo` for the gun in hand puts the counter a round trip behind the muzzle flash — and a local Studio server has no round trip, so it looks perfect while you test it.* |
 | `Weapon/ViewmodelController.lua` | `"ViewmodelController"` | first-person model, sway, bob, recoil kick, muzzle flash |
 | `Effects/CameraController.lua` | `"CameraController"` | FOV, aim transition, shake, recoil, hit-stop |
-| `UI/HudController.lua` | `"HudController"` | survivor panels, ammo, item slots, objective; steps BLEED BARS (`UI/BarFx.lua`) |
-| `UI/ItemIcon.lua` | *(none — a helper)* | the hotbar tiles' pictures: each item drawn from its own model in a ViewportFrame, repainted in one light tone and tinted by state, and an empty slot's small dim sign borrowed from `UI/PadGlyph`; built only when a slot's item changes; see `docs/LOOK.md` |
-| `UI/CrosshairController.lua` | `"CrosshairController"` | spread-driven crosshair |
+| `UI/HudController.lua` | `"HudController"` | survivor panels, ammo, item slots, objective; steps BLEED BARS (`UI/BarFx.lua`). `getSurvivorColor(player)` and `getSurvivorMark(player)` are who somebody is, for everything else that draws them |
+| `UI/TeamPanel.lua` | *(none — a helper)* | the one word on a survivor panel, in order of what matters most (UP IN 3, HELP!, B&W, AFK, and on a teammate with nothing wrong what is in their hands), and its colours |
+| `UI/Identity.lua` | *(none — a helper)* | a player's name as every screen prints it: capitals, in their colour, with their number in front when PLAYER COLORS is on COLORBLIND |
+| `UI/HelpClock.lua` | *(none — a helper)* | the seconds until whoever is helping a survivor is done, and who that is, for the panel, the status card and LIFELINE |
+| `UI/ItemIcon.lua` | *(none — a helper)* | the hotbar tiles' pictures: each item drawn from its own model in a ViewportFrame, in its own colours and textures, on a lighter plate, with its state in the tint and the plate; a gun is turned by `Shared/Util/ModelFacing`, which first person and `PlaceholderFactory` ask as well, so a picture and both hands always agree (`WeaponConfig.modelRotation` corrects all three, and the gun in `UI/WeaponPreview`; `iconRotation`, which only pictures read, is for the four Classic Tools Roblox holds itself); an empty slot's small dim sign is borrowed from `UI/PadGlyph`; built only when a slot's item changes; see `docs/LOOK.md`, and `studio-scripts/IconSheet.lua` to see them all |
+| `UI/CrosshairController.lua` | `"CrosshairController"` | spread-driven crosshair, in the player's own style (`setStyle`; the spread is not theirs to change); `sample(parent)` draws the picture of it in SETTINGS |
 | `UI/HitmarkerController.lua` | `"HitmarkerController"` | hit / headshot / kill marks + damage numbers (headshot gold, heavy pops, one boss damage stack per body); builds and steps THE RUN rail (`UI/KillRun.lua`) and CRIT & CONFIRM's kill diamond and struck-through kill tag (`UI/KillConfirm.lua`) |
-| `UI/PromptController.lua` | `"PromptController"` | interact prompts and hold progress |
-| `UI/SubtitleController.lua` | `"SubtitleController"` | callouts and captions |
-| `UI/OverlayController.lua` | `"OverlayController"` | vignette, incap/death screens, chapter cards, bile |
+| `UI/PromptController.lua` | `"PromptController"` | interact prompts and hold progress, in the same words on every device; what taking something would drop; SHOVE NICK FREE; on touch the prompt is the button, sized to its own words |
+| `UI/CalloutController.lua` | `"CalloutController"` | pings and messages: a tap on PING asks the server to mark what is under the crosshair, a hold opens `UI/CalloutWheel.lua`, and what comes back (`Remotes.Event.Callout`) is drawn as a mark on the thing or a chip over the speaker. `SurvivorService` decides what was pinged and what it is called, with `Shared/Config/CalloutConfig.lua`, and sends it to the pinger's own side only. Marks keep off LIFELINE's beacons, the waypoint's arrow and the countdown, each of which says where it is (`getBoxes`, `getCountdownRect`) |
+| `UI/SubtitleController.lua` | `"SubtitleController"` | callouts and captions, one line at a time; while nobody is speaking, also what a special infected is heard to do and which side it is on (`InfectedCue`, the INFECTED CAPTIONS setting) |
+| `UI/OverlayController.lua` | `"OverlayController"` | vignette, incap/death screens (and who is getting you up, and in how long), chapter cards, bile |
 | `Effects/ImpactController.lua` | `"ImpactController"` | tracers, impact sparks, surface hits |
 | `Effects/GoreController.lua` | `"GoreController"` | client-side blood, gibs, decals from `GoreEvent` |
 | `Effects/OutlineController.lua` | `"OutlineController"` | teammate and item silhouettes |
 | `Audio/MusicController.lua` | `"MusicController"` | Director-driven music cross-fades |
+| `Audio/Buses.lua` | `"Buses"` | the five sound groups and what turns each one; see **The five sound groups**, under `Audio/AudioService.lua` |
 
 Client rules:
 - The client may **predict** its own muzzle flash, tracer, recoil and ammo count
@@ -523,11 +626,13 @@ Client rules:
   with `ResetOnSpawn = false` and the `DisplayOrder` from `UITheme.DisplayOrder`.
 - All UI reads colour, size, font and timing from `UITheme`. No literal colours.
   `docs/LOOK.md` is the map of which number does what.
-- One `RunService.RenderStepped` connection per controller, maximum. The one
-  other frame hook is `SurvivorPoseController`'s `RunService.PreSimulation`: the
-  Animator writes every `Motor6D.Transform` just before PreSimulation fires, so
-  a pose written there replaces the Animator's for this frame; written in
-  RenderStepped it would land a frame late or be overwritten.
+- One `RunService.RenderStepped` connection per controller, maximum. A
+  survivor's joints are posed in `RunService.PreSimulation` instead, which two
+  files use: `SurvivorPoseController`, and `Effects/StandInJoints` while a joint
+  of a copy in the escape is turned. The Animator writes every joint's
+  `Transform` just before PreSimulation fires, so a pose written there has the
+  last word for this frame; written in RenderStepped it would land a frame late
+  or be overwritten.
 
 ---
 
@@ -575,20 +680,43 @@ RoundService.roundEnded: Signal                  -- (outcome)
 - Applies `GameModeConfig.Classic`: prep window, per-wave population and spawn-rate
   scaling handed to the Director, boss releases at wave start, breather restock and
   dead-player respawn.
+- `startRound` loads the map, asks for a body for everybody in the match at once,
+  and gives those five seconds; then the clock starts and the prep begins, without
+  whoever is still loading. Until it does, nothing on the clock runs
+  (`isSettingUp()`). A survivor whose body has still not come after 20 seconds no
+  longer counts as somebody who could save the team (`canTeamRecover`), and a body
+  that comes after its player has left the round is taken away as it arrives.
 - Team wipe ends the round immediately. Surviving the last wave is a Classic
   Victory; a Campaign round is won only by its escape, when CampaignService ends
   it.
 - After `endRound` the results poster has `Matchmaking.ResultsDuration` (8 s) to
-  itself. Then a Classic or Versus win opens the map vote, and the lobby counts
-  down to the next round off each player's last pick. A wipe, and every Campaign
-  round win or lose, instead sends the team back to the main menu
+  itself. Then a Classic or Versus win opens the map vote, if anybody is left in
+  the match to play the next one, and the lobby counts down to the next round off
+  each player's last pick. A wipe, and every Campaign round win or lose, instead
+  sends the team back to the main menu
   (`FL_LeftMatch`, `ReturnToMenu`) with no vote, so nothing starts until somebody
-  picks a mode. MatchmakingService forgets the picks as a Campaign round ends (on
-  `roundEnded`, inside `endRound`), and until its post-round window is over only
-  a pick made since counts in the lobby's tally, as a head or as a vote. Whoever
+  picks a mode. Who goes is settled as the round ends. After a Campaign round it is
+  everybody in the match; after a wipe, everybody but those who picked a mode while
+  it ran and never got a body in it, who were promised the next one. Whoever
   picks a mode before the send-home (MatchmakingService calls
-  `onModePicked(player)`), or sends LeaveMatch, is left out of it. A Versus half
-  time does neither. The lobby comes back at `PostRoundDuration` (30 s).
+  `onModePicked(player)`), or sends LeaveMatch, is left out of it: PLAY AGAIN on
+  the poster does both. MatchmakingService forgets the picks of everybody on that
+  list (`isGoingHome(player)`, asked on `roundEnded`, inside `endRound`), and until
+  the post-round window is over only the picks it kept and those made since count
+  in the lobby's tally, as a head or as a vote. A Versus half time does neither.
+  The lobby comes back at `PostRoundDuration` (30 s).
+- **Coming in late, and coming back** (docs/PAUSE_AND_LEAVING.md has the rules).
+  MatchmakingService lets somebody into a running round and asks `letIn(player)`
+  what becomes of them: `"in"` (they are on the team already), `"breather"` or
+  `"wave"` (they watch, and join then: `_dropInWaiting`, at each breather and as
+  each wave of Campaign's finale starts) or `"watch"`. RoundService remembers by
+  UserId who used LEAVE MATCH out of the round, and what somebody had spent of it
+  when they left the server; `returnSurvivor` gives that back to a player who
+  returns (one who went before it had cost them anything gets a new body, as a
+  newcomer does), and `isComingBack(player)` is how MatchmakingService knows to put
+  them in as their client boots, and Campaign's escape to stand them up with the
+  dead. `hasWayIn()` is whether anybody could still join the team: what the menu
+  calls JOIN IN PROGRESS.
 - `getMode(): string` names the mode the round is running. Campaign only (each
   refuses, or answers neutrally, in any other mode): `beginCampaignFinale():
   boolean` (POWER ON swaps the rest of the schedule for the three finale waves),
@@ -597,9 +725,7 @@ RoundService.roundEnded: Signal                  -- (outcome)
   the stage, capped at 14 until the finale's 13, 14 and 15, and never under the
   stage at POWER ON: 14, 14 and 15 after one in wave 14 or later),
   `getCampaignFinale(): number` (which finale wave is under way, 1 to 3, off the
-  schedule; 0 before POWER ON), `isCampaignReturner(player): boolean` and
-  `onModePicked(player)` (MatchmakingService's word that a player picked a mode,
-  which takes them off a Campaign poster's send-home).
+  schedule; 0 before POWER ON).
 - Announces via `DirectorEvent` and `Subtitle` — **`Subtitle` currently has no
   server sender at all; RoundService becomes its producer.**
 
@@ -651,23 +777,86 @@ MatchmakingService:getLobbyState(): { mode: string, countdown: number, players: 
 MatchmakingService:advertise()
 MatchmakingService:onClientBooted(player: Player)  -- the bootstrap's RequestInitialState
 ```
-- If this server is idle, or already running the requested mode and is inside
-  `JoinInProgressUntilWave`, the player joins here. In Campaign the door is the
-  finale, not a wave: a round takes joiners until every light tower has been lit
-  (`FL_CampaignState` past `Towers`), and a joiner watches until the next breather,
-  then drops in beside a lit tower (at the map's spawn when none is lit).
+- If this server is idle, or already running the requested mode, the player joins
+  here (`RoundService:letIn` says when). There are two doors. For a player who is
+  in this server, Classic and Campaign stay open for as long as there is a way
+  onto the team, and after that they are let in to watch, up to Campaign's escape:
+  sending them looking elsewhere would split two friends up. For everybody else,
+  which is what the browser advertises, Classic closes with its last wave and
+  Campaign once every light tower has been lit (`FL_CampaignState` past `Towers`).
+  Versus takes joiners up to `JoinInProgressUntilWave`, from anywhere.
   `requestMode` refuses `"Campaign"` while
   `CampaignConfig.Enabled` is false.
+- A tie in the lobby's vote goes to the mode more people have picked since the last
+  round began (a pick for that round's own mode is answered once it is over), then
+  to the one being counted down to, then to the default. Somebody
+  who has picked nothing still counts for the default, except in a party's own
+  server once it has played: there they count for nothing. `pickedBy` in
+  `LobbyStateChanged` is whose pick the countdown is for, and the menu puts it on
+  PLAY and on the mode's card for whoever the last round sent home.
 - A player another server's matchmaker sent here (TeleportData.lobbyMode) seeds
   their vote at PlayerAdded. While that mode's round here still takes them, they
   are admitted once their client has booted (`onClientBooted`, called by
-  RequestInitialState next to markClientReady), never at PlayerAdded.
+  RequestInitialState next to markClientReady), never at PlayerAdded. So is a
+  player whose connection dropped out of the round running here.
+- A party's code carries the mode START was pressed for in that same field, all
+  evening. In the party's own server it is the first round's and no more. Whoever
+  comes by the code after that brings no vote: they are let into the round that is
+  running, whatever its mode, and between rounds go along with what the others pick.
 - Otherwise query the MemoryStore sorted map for a server running that mode with
-  room, and `TeleportToPlaceInstance`.
+  room, and `TeleportToPlaceInstance`. Not for a player who is here with friends,
+  in a party of two or more (`LobbyService:hasCompany`) or in a party's own
+  server: one press would put one of two friends among strangers. For the same
+  reason `RoundInProgress.private` takes FIND ANOTHER SERVER off the late card.
 - If none exists, this server claims the mode and starts a lobby countdown.
 - **Must degrade gracefully.** MemoryStore is unavailable in Studio and throws;
   wrap every call in `pcall` and fall back to "run it on this server". A developer
   pressing Play must always get a round, never a matchmaking error.
+
+### `Round/LobbyService.lua` → `"LobbyService"`
+Playing with people you already know: the party, its code, and the server browser
+as a list to choose from. A party is state on one server, sent as `PartyState`;
+only START and a typed code move anybody. What was refused, and why, comes back on
+`LobbyResult` as a short reason, which the PLAY panel (`UI/PlayController`) puts
+into words.
+```lua
+LobbyService:createLobby(player: Player, mode: string)      -- opens a party here; again, changes its mode
+LobbyService:inviteToParty(player: Player, userId: number)
+LobbyService:respondToParty(player: Player, accept: boolean)
+LobbyService:leaveParty(player: Player)
+LobbyService:launchParty(player: Player)                    -- START: one reserved server, everybody at once
+LobbyService:joinLobby(player: Player, code: string)
+LobbyService:listServers(player: Player, mode: string)      -- FIND SERVERS, and remembers the rows it sent
+LobbyService:listedServer(player: Player, jobId: string): row?
+LobbyService:hasCompany(player: Player): boolean            -- somebody else is in a party with them
+```
+- **The code leads to where the party is**: to this server, by its JobId, while
+  they gather, and to the reserved one from START on, with the same six
+  characters. Nobody can join a private server (`game.PrivateServerId` is not
+  empty) by its JobId, so no code is made in one. The code its people came in by
+  (`TeleportData.lobbyCode`) is kept instead, renewed for as long as the server
+  lives, and sent to all of them in `PartyState.code`, party or not: somebody
+  whose game closed can only come back if a friend in there can read it out.
+- **A party nobody has come to yet is not in the way.** Its host can still be
+  invited to another, and saying yes closes it. Two friends who each open one
+  could not get together otherwise.
+- **START is refused while the party is too small** for its mode's
+  `MinPlayersToStart` (`toofew`; only Versus asks for more than one). A party
+  keeps the server it reserved, so pressing START again sends whoever is left
+  after the others.
+- **A move can fail after Roblox has taken it** (`TeleportInitFailed`). It is made
+  once more for that player. If that fails too, the host is told and has START
+  back (`notmoved`), and once nobody is on the way any more the code leads to
+  where the party stands again. If the host has already gone, the one left behind
+  is sent the code and the host's name (`leftbehind`) and their JOIN page opens
+  with it typed in. So is anybody who had not answered the invitation yet. A
+  typed code that fails twice answers `teleport`.
+- **A pressed row of FIND SERVERS goes to that server.** The client sends the
+  row's JobId with `RequestMode`; MatchmakingService takes it only if
+  `listedServer` says this server showed that row to that player, finds it in the
+  browser again, and moves them. Until the move is made nothing else about them
+  has changed, so a server that is full or gone leaves them where they were, with
+  a sentence.
 
 ### `Round/CampaignService.lua` → `"CampaignService"`
 The third mode's objectives: the light towers, the radio mast (the map's
@@ -679,7 +868,7 @@ CampaignService:getClause(): string?                        -- the objective lin
 CampaignService:getRespawnCFrame(slot: number): CFrame?     -- breather respawns and drop-ins
 CampaignService:getPressureScale(): (number, number)        -- the dark spreading, at the budget seam
 CampaignService:onFinaleSurvived()                          -- the escape
-CampaignService:resolve(victory: boolean): CampaignVerdict? -- inside endRound: RoundEnded.campaign
+CampaignService:resolve(victory: boolean, elapsed: number?): CampaignVerdict? -- inside endRound: RoundEnded.campaign, and `seconds` in it when the clock came with the call
 CampaignService:isCutscene(): boolean                       -- PauseService, SurvivorService:damage
 CampaignService:isActive(): boolean
 CampaignService:getState(): string        -- "" | Prep | Towers | Unlocked | Finale | Cutscene | Ended
@@ -735,13 +924,15 @@ CampaignService:hasEscaped(player: Player): boolean
 
 ### Infected animation
 
-Two systems, and which one runs depends on what the rig shipped with.
+Two systems walk a body, and which one runs depends on what the rig shipped with.
+Two small poses go on top of either.
 
 | | Owner | Drives | When |
 |---|---|---|---|
 | `Server/Infected/InfectedAnimator` | server | `AnimationTrack`s | the rig harvested ids, **or** `AnimationConfig` supplies them |
 | `Client/Effects/InfectedPoseController` | client | `Motor6D.Transform` | neither did |
-| `Server/Infected/InfectedBrain:_setSwingPose` | server | `Motor6D.C0` | attack windup, always |
+| `Server/Infected/InfectedBrain:_poseArms` | server | `Motor6D.C0`, both shoulders | arms up: a claw's windup on a rig with no attack clip, and every special's and boss's wind-up |
+| `InfectedPoseController`'s flinch | client | `Motor6D.C0`, chest and head, its own copy only | a third of a second after any hit, on every rig; put back exactly; none under Reduce Motion |
 
 Animation sources are tried rig-first, then `Shared/Config/AnimationConfig`, then
 procedural. A rig that shipped its own walk keeps it — it knows its own
@@ -755,8 +946,8 @@ for the day one kind should move differently, and is still checked against the
 rig before it is used.
 
 The engine resolves a joint as `C0 * Transform * C1:Inverse()`, which is what
-lets the brain's windup pose and a walk cycle coexist without either knowing
-about the other.
+lets the brain's windup pose, the flinch and a walk cycle coexist without any of
+them knowing about the others.
 
 Two rules:
 
@@ -770,9 +961,9 @@ Two rules:
   reports itself as playing, and moves nothing. That is worse than doing nothing,
   because `InfectedPoseController` stands down for any body with tracks playing —
   so the body ends up animated by neither, which looks exactly like the T-pose
-  bug the whole system exists to fix. `AnimationConfig.rigOf` reads the model's
-  actual joints rather than `Humanoid.RigType`, which hand-built rigs routinely
-  get wrong.
+  bug the whole system exists to fix. `AnimationConfig.rigOf` goes by the names
+  of the model's own parts rather than `Humanoid.RigType`, which hand-built rigs
+  routinely get wrong.
 - **Never assume a joint's hinge axis.** `Transform` is applied inside `C0`'s
   frame, and R6 shoulders carry a ±90° yaw in theirs while R15 shoulders carry
   none — so `CFrame.Angles(theta, 0, 0)` swings an R15 arm forward and an R6 arm
@@ -791,18 +982,63 @@ attachment, so the Animator's own tracks are back the frame a pose lets go.
 | | Owns |
 |---|---|
 | `Shared/Config/SurvivorPoseConfig` | every pose, motion, blend and fitting number |
-| `Shared/Util/PoseRig` | the solver: pose tables to Transforms, FK, two-bone IK, the floor fit, `wallFold`, `liftToFloor`, `ledgeTargets` (pure functions) |
+| `Shared/Util/PoseRig` | the solver: pose tables to Transforms, FK, two-bone IK, the floor fit, `wallFold`, `liftToFloor`, `ledgeHang`, `ledgeTargets` (pure functions) |
 | `Client/Effects/SurvivorPoseSelect` | which pose a body's state and partner call for, and the downed pistol's aim |
 | `Client/Effects/SurvivorPoseFit` | the floor, ledge and wall rays a pose is fitted to |
 | `Server/Infected/Specials/Hunter` | the floor pin: a pinning Hunter moves to the `Pinner` collision group (it collides with Default, so it stays shootable, but not with Survivor, so it can lie on its victim); its corpse keeps the group, and every live exit, and `VersusService._disarm`, put it back to `Infected` |
 | `Client/Effects/CameraController` | the pinned victim's low view, clamped before the downed roll |
+| `Server/Survivors/CarryVisualService` | the gun in the hand and the kit on the back; empty hands on a ledge |
 | `Server/Round/PoseLineup` | the Studio lineup behind `FL_DebugTest "Poses"` (stand-ins in every pose, and down/hang/pin/up for a real survivor) |
+
+**A survivor's joints come in two kinds, and nothing may look for just one.** An R6
+avatar has `Motor6D`s, and so has any body that was saved with them. An R15
+avatar under Roblox's Avatar Joint Upgrade has `AnimationConstraint`s instead,
+not one Motor6D among them, and their `C0` and `C1` can be read but not written
+(writing one is an error). Both hold a part at `C0 * Transform * C1:Inverse()`.
+Another survivor is posed through `PoseRig`. A joint of somebody's copy in the
+escape is turned through `Effects/StandInJoints`: by the `C0` of a Motor6D, and
+on an AnimationConstraint by the same turn layered into `Transform`, on top of
+its clip. The infected are the game's own rigs, or models of yours, and stay on
+Motor6Ds: the procedural poser, the attack windup and dismemberment look for
+nothing else.
 
 Survivors are never ragdolled (DamageService skips `processKill` for them), so a
 dead survivor's body holds the Corpse pose until `CharacterRemoving`.
+
+Three rules from the alpha61 test, where the poses were measured and photographed
+on a second player's screen:
+
+- **What hangs on a limb is held by a `Weld` with its offset written in `C0`**
+  (`holdAt`, in CarryVisualService and in PoseLineup). A `WeldConstraint` has no
+  offset you can set: it takes one from wherever its two parts stand when it
+  wakes. On real survivors that was always the right place: a standing survivor's
+  gun was in the same spot of the hand on the server and on a client, and a downed
+  teammate's pistol where it belongs. It was the lineup, which dresses its bodies
+  before they enter the world, whose pistols hung one and two studs from the hand,
+  the same on every side. An offset that is written down has no wrong moment, so
+  there is one rule, and nothing for the poser to correct.
+- **The ledge is worked out from the avatar's own arms** (`PoseRig.measure`,
+  `ledgeHang`). The body hangs as low as they are long, holding on by the ends of
+  its hands, and as far off the wall as they are thick; with the elbows out it is
+  mostly the hand's X, not its Z, that faces the wall. A long real hand has its
+  fingers over the lip just so. Laid flat over the lip instead, it would lift the
+  whole body by most of a hand's length and stand its head over the edge. Nobody
+  hangs holding a gun: the hands mount (or a Classic Tool) goes while `FL_State`
+  is `LedgeHanging` and comes back after.
+- **A posed body is never an anchored one the server moves a frame at a time.**
+  The lineup's ridden column was. Its joints held, but clients drew its arms and
+  legs studs behind it, which looks like a body torn apart. Real bodies are moved
+  by whoever simulates them, as one unanchored assembly (a ridden survivor by
+  their own client, the Jockey on them by the server), and a real ride was seen in
+  one piece. The lineup's stand-ins stand still.
+
 `scripts/pose_previz.py` is PoseRig ported to Python, value for value, and
-check.sh runs its checks on block R6 and R15 rigs; `studio-scripts/PoseSelfTest.lua`
-prints the same golden lines in Studio for `pose_previz.py --compare`.
+check.sh runs its checks on block R6 and R15 rigs, and the ledge on eleven other
+builds too (a real avatar the test measured, and ten made odd on purpose);
+`studio-scripts/PoseSelfTest.lua` prints the same golden lines in Studio for
+`pose_previz.py --compare`, and `studio-scripts/PoseWeldProbe.lua` says, on
+either side of a running game, whether every gun is in its hand, every grip on
+its lip and every body in one piece.
 
 ### `Level/MapItemService.lua` → `"MapItemService"`
 
@@ -967,21 +1203,23 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 
 | Path | Registry name | Owns |
 |---|---|---|
-| `UI/MainMenuController.lua` | `"MainMenuController"` | mode select, server browser, lobby countdown |
+| `UI/MainMenuController.lua` | `"MainMenuController"` | the title, PLAY, the mode page, the nav row, the words on tonight's sheet and on the results poster, and where the menu stands |
 | `UI/WaveController.lua` | `"WaveController"` | wave timer, wave pips, wave announcements |
 | `UI/InfectedController.lua` | `"InfectedController"` | Versus special-infected class picker |
 | `UI/MapVoteController.lua` | `"MapVoteController"` | end-of-round and fresh-server map vote |
 | `UI/ScaleLayer.lua` | *(none — a helper, not a controller)* | resolution independence for every ScreenGui |
 | `UI/GamepadFocus.lua` | *(none — a helper)* | GuiService.SelectedObject, so a controller can reach a screen |
 | `UI/ImageCheck.lua` | *(none — a helper)* | fetches every image id once and warns by name when one will not draw |
-| `UI/TouchController.lua` | `"TouchController"` | the on-screen pad, only under the touch scheme |
-| `UI/PadGlyph.lua` | *(none — a helper)* | the touch pad's pictures, drawn from Frames (bars, dots, rings, clipped arcs) in a 100-unit box: one per verb, FIRE's per-slot variants, the spectate arrows on FIRE and AIM, one per ability, and the X on the touch ability CANCEL; `UI/ItemIcon` borrows the per-slot ones as the hotbar's empty-slot signs; see `docs/CONTROLS.md` and `scripts/pad_glyph_previz.py` |
+| `UI/TouchController.lua` | `"TouchController"` | the on-screen pad, only under the touch scheme; an ability's button is its readout there, from `AbilityController:getReadout` |
+| `UI/TouchLayout.lua` | *(none — a helper)* | where the in-round interface stands on a phone, on a tablet and round a thumb: the thumbstick, the left column, the pad's places, the countdown under the strip, the prompt's room. Every number two controllers have to agree on. `now()` is the screen in reference px, `onChanged` a resize or a change of input; copied and pinned by `scripts/touch_hud.py`; see *Phones and tablets* in `docs/UI_MOTION.md` |
+| `UI/TopStack.lua` | *(none — a helper)* | WHERE each card under the round clock goes: one ordered strip, who steps aside in it, whether a piece fits over a phone's pad, and whether a nametag or a turret's bar is behind it |
+| `UI/PadGlyph.lua` | *(none — a helper)* | the touch pad's pictures, drawn from Frames (bars, dots, rings, clipped arcs) in a 100-unit box: one per verb, FIRE's per-slot variants, the spectate arrows on FIRE and AIM, one per ability, and the X that cancels a placement on touch; `UI/ItemIcon` borrows the per-slot ones as the hotbar's empty-slot signs; see `docs/CONTROLS.md` and `scripts/pad_glyph_previz.py` |
 | `UI/SettingsController.lua` | `"SettingsController"` | every player preference, and the panel that edits them |
 | `UI/UiMotion.lua` | *(none — a helper)* | the motion toolkit every animated piece of UI is built on; see `docs/UI_MOTION.md` |
 | `UI/Stage.lua` | *(none — a helper)* | WHEN a transient moment may take the middle of the screen or the top strip; see `docs/UI_MOTION.md` |
 | `UI/MarqueeController.lua` | `"MarqueeController"` | the boss card: the name, tier and counter of a boss as it arrives |
 | `UI/LastLightController.lua` | `"LastLightController"` | the finale's IN THE LIGHT box, the beam over it and the team row, from `Attributes.Player.InLight`; `getLightState()` feeds WaveController's countdown |
-| `UI/LifelineController.lua` | `"LifelineController"` | LIFELINE: a beacon on a ring for a teammate down, hanging or pinned out of sight, and for Wally under attack; the SAVED stamp for a revive, a defib (`Remotes.Event.Rescued`) or a pin save. Draws through `UI/LifelineBeacon.lua` and `UI/LifelineStamp.lua`; pin saves are matched in `UI/LifelineSaves.lua` |
+| `UI/LifelineController.lua` | `"LifelineController"` | LIFELINE: a beacon for a teammate down, hanging or pinned, or dead while you carry a defibrillator: over them while they are on the screen, on a ring while they are not; and on the ring for Wally under attack; the SAVED stamp for a revive, a defib (`Remotes.Event.Rescued`) or a pin save. Draws through `UI/LifelineBeacon.lua` and `UI/LifelineStamp.lua`; pin saves are matched in `UI/LifelineSaves.lua` |
 | `UI/BarFx.lua` | *(none — a helper)* | BLEED BARS: what a survivor panel does when its health moves — the damage chunk, border and stripe flashes, jolts, the shine and UP; stepped by HudController |
 | `UI/KillConfirm.lua` | *(none — a helper)* | CRIT & CONFIRM's kill diamond and struck-through kill tag; built and stepped by HitmarkerController |
 | `UI/LifelineBeacon.lua`, `UI/LifelineStamp.lua`, `UI/LifelineSaves.lua` | *(none — helpers)* | LIFELINE's beacon drawing, its SAVED stamp, and the pin-save matching that pairs a kill with a release of the same kind inside `Lifeline.SaveWindow` (0.5 s) and 12 studs of the freed teammate (`SAVE_RADIUS`; the Tongue, which holds from range, on time alone); the pinned player's BY credit comes off the kill feed, which has no position, so it is kind and time alone: given once the window after their release has closed, only if they are still Healthy or Hurt then (down, dead, hanging or pinned again: no stamp, and the answer is spent either way), and not at all when two teammates killed that kind inside it |
@@ -989,18 +1227,23 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/LastTen.lua` | *(none — a helper)* | LAST TEN: the lobby countdown's last ten seconds, the chip over the shop (`UI/LobbyClock`) in step with it, and the lights going out on zero — a silent zero with the lights left up while the map vote's card is over the menu; stepped by MainMenuController |
 | `UI/VoteWinner.lua` | *(none — a helper)* | LAST TEN's map-vote winner beat; stepped by MapVoteController |
 | `UI/ShopFloor.lua` | *(none — a helper)* | the moving parts of the shop and Career: stat bars, OWNED chip, balance roll, Career's fills and streak pips; see `docs/UI_MOTION.md` |
-| `UI/ServiceTag.lua` | `"ServiceTag"` | a level as a graded chip, a title as RichText; see **Progression on screen** |
+| `UI/ServiceTag.lua` | `"ServiceTag"` | a level as a graded chip, a title as RichText, and a player's card as one line; see **Progression on screen** |
 | `UI/NametagController.lua` | `"NametagController"` | teammate nametags in prep and breathers |
 | `UI/GoalBook.lua` | `"GoalBook"` | what the player is working toward, in words, with `~N ROUNDS` estimates |
 | `UI/MenuNameplate.lua` | `"MenuNameplate"` | the menu's top-right plate: chip, name, XP bar, career line, wallet |
-| `UI/SafeArea.lua`, `UI/MapDossier.lua`, `UI/FilmGrain.lua` | *(none — helpers)* | for the menu overhaul: the screen's insets and a television's title-safe margin in reference px, with a `changed` signal; each map's and mode's case-file lines read from MapConfig, PuzzleConfig, WeaponConfig, InfectedConfig, GameModeConfig and CampaignConfig; the film grain (specks and scratches, 12 fps, owner-stepped, none under Reduce Motion). See `docs/UI_MOTION.md` |
+| `UI/MenuCinema.lua` | `"MenuCinema"` | the menu's letterbox, gate and film grain, and the subtitle line under PLAY; builds, steps and gates `UI/MenuOutside`; stepped by MainMenuController |
+| `UI/MenuTonight.lua` | `"MenuTonight"` | NOW SHOWING: takes over the lobby panel MainMenuController builds (`attach`) and is the only writer of where its lines stand; the map's picture, STARRING and the pips; `getLeft()` for whatever has to stop short of it |
+| `UI/ModeCards.lua`, `UI/MenuOutside.lua` | *(none — helpers)* | the faces of the mode cards, stepped by MainMenuController; what is heard outside the safe room, and the dust, stepped by MenuCinema |
+| `UI/SafeArea.lua`, `UI/MapDossier.lua`, `UI/FilmGrain.lua` | *(none — helpers)* | for the menu overhaul: the screen's insets and a television's title-safe margin in reference px, with a `changed` signal, and the calls every scrim, tint and bar in the client reaches the edges of the glass by on a phone with a notch (`cover`, `inner`, `bleed`, `edges`); each map's and mode's case-file lines read from MapConfig, PuzzleConfig, WeaponConfig, InfectedConfig, GameModeConfig and CampaignConfig; the film grain (specks and scratches, 12 fps, owner-stepped, none under Reduce Motion). See `docs/UI_MOTION.md` |
 | `UI/ServiceRecord.lua`, `UI/Covering.lua` | *(none — helpers)* | CAREER's SERVICE RECORD view; the list of screens that draw over the round |
 | `Effects/DebrisController.lua` | `"DebrisController"` | the flying pieces of broken glass, wood, stone and metal; bullet chips off hard walls |
 | `UI/CampaignController.lua` | `"CampaignController"` | the Campaign card (the numbered route of light towers and the radio mast, the finale's segments, the step line, the ring readout and the stamps) and Campaign's world effects on this screen: the red lights' pulse, the tower strobes, the kindling flicker, phone light culling and the power line |
 | `UI/TowerPuzzleController.lua` | `"TowerPuzzleController"` | a press on a light tower's puzzle prop (fuse, note, junction box) sent as TowerPuzzleAct, and TowerPuzzleResult routed to VaultController's keypad or GeneratorController's board on their tower route; draws nothing |
 | `Effects/CutsceneController.lua` | `"CutsceneController"` | Campaign's escape, flown on every client from `FL_CampaignCutsceneAt`, and its Studio preview (`CampaignConfig.Debug`: `PreviewReplayKey`, F8, and the round-start `PreviewCutscene`, off); takes the camera and gives it back by five independent exits |
 | `Effects/CutsceneTimeline.lua` | *(none — a helper)* | the escape's flight, camera and boarding: pure arithmetic on a landing-zone frame and a time |
-| `Effects/CutsceneNight.lua` | *(none — a helper)* | the escape's night light: moonlight on the cutscene's own helicopter, a far-out sheen and a lift on the film's grade, by how dark Lighting.ClockTime says it is; required inside CutsceneController:play, gone with the film |
+| `Effects/CutsceneNight.lua` | *(none — a helper)* | the escape's night light: moonlight on the cutscene's own helicopter, a far-out sheen and a lift on the film's grade, by how dark Lighting.ClockTime says it is, and through the Sighting and the start of Inbound a stronger far look (a brighter edge and body, solid rotor blades, a brighter beam, its lamps as points of light), and no drawn beam where Spotted has its lamp at the lens's side or behind it; required inside CutsceneController:play, gone with the film |
+| `Effects/CutsceneSpotted.lua` | *(none — a helper)* | where the escape's Spotted camera stands: the places round the team weighed once, over the three seconds before the shot, against the map and the radio mast, so that the survivors are in it; with room to spare round them first, then with what a head alone needs; required inside CutsceneController:play, writes only the cutscene's own frame |
+| `Effects/StandInJoints.lua` | *(none — a helper)* | the joints of an avatar's copy in the escape, on either of the two kinds Roblox builds avatars on (Motor6D, or the upgraded AnimationConstraint): finds them, counts them, says which it found when a copy is refused, and turns one on top of its clip (the arms at a high door; a door sitter's outer arm, knees and neck); required inside CutsceneController, let go of with the copy |
 | `Effects/LastLightBeams.lua` | *(none — a helper)* | Last Light's camera-facing beams (the pillar, the searchlight's shaft) faded on this screen where its camera stands in or beside them; started by LastLightController |
 
 ### The pieces of a broken thing
@@ -1044,7 +1287,7 @@ server-side, so every client sees the same thing at the same moment:
 | Mount | Shows | Anchor |
 |---|---|---|
 | `Back` | the Health slot, unless it is the selected slot | `UpperTorso` / `Torso` |
-| `Hands` | the selected weapon, or a selected medkit | `RightHand` / `Right Arm` |
+| `Hands` | the selected weapon, or a selected medkit; nothing while hanging from a ledge | `RightHand` / `Right Arm` |
 
 A weapon is held by lining its `Grip` attachment up with the hand rather than by
 a table of per-weapon offsets. `PlaceholderFactory` stamps that attachment on
@@ -1120,8 +1363,8 @@ any destroy-after-load.
 
 ### Dollars, the shop, and loadouts
 
-The only persistent state in the game. Everything else is round-scoped and dies
-with the server.
+The only persistent state in the game but for the choices on the settings screen
+(**Settings**, below). Everything else is round-scoped and dies with the server.
 
 | File | Owns |
 |---|---|
@@ -1158,6 +1401,15 @@ once stale) exists because Roblox will run one player in two servers at once.
 Every operation on the key is an `UpdateAsync`; a Get-then-Set cannot notice a
 lock changing between the two.
 
+**One account has one session on a server.** Somebody whose connection dropped is
+often back on the same server before the last write of their old session has
+landed, or before Roblox has taken their old Player out, and the lock cannot tell
+the two apart: both carry this server's id. So the new session ends the old one,
+waits for its last write, and only then reads. And that last write is tried for
+as long as the lock lasts (`LOCK_TTL`), not five times, because no later one makes
+up for it: a store that did not answer as a round ended used to cost whoever left
+on the scoreboard all of it.
+
 **The client never names a price.** A purchase carries an item id; cost,
 availability and affordability are all answered server-side.
 
@@ -1178,32 +1430,41 @@ a long career look like one.
 
 | File | Owns |
 |---|---|
-| `Shared/Config/RecordConfig.lua` | the service record: eight ladders of 71 marks, 12 earned titles and the seven grades (WICK, CANDLE, TORCH, LANTERN, BONFIRE, LIGHTHOUSE, DAYBREAK). Pure and derived from `lifetime`; nothing in it is stored. Audit check 40 guards its ids, rungs and labels |
-| `Client/UI/ProgressionController.lua` | the mirror, plus `pendingRound()` (what this round has earned so far, by the payout's own arithmetic in `ProgressionConfig.fieldXp`), `takeFeats` / `newMarks` / `clearNewMarks` for the marks a sync newly carries, and the menu's one marker (`summaryLine`) |
-| `Client/UI/OrdersController.lua` | the orders card's ledger: `+N XP`, `LEVEL n AT ROUND END`, marks and orders as they land, one cue per batch, held behind wave cards |
+| `Shared/Config/RecordConfig.lua` | the service record: 20 ladders of 127 marks (three campaigns, the eight lifetime counters, the weekly orders, eight kinds of weapon), 26 earned titles, four personal bests and the seven grades (WICK, CANDLE, TORCH, LANTERN, BONFIRE, LIGHTHOUSE, DAYBREAK). Pure and derived from `lifetime` and `weaponKills`; nothing in it is stored. Audit check 40 guards its ids, rungs, labels and counters |
+| `Client/UI/ProgressionController.lua` | the mirror, plus `pendingRound()` (what this round has earned so far, by the payout's own arithmetic in `ProgressionConfig.fieldXp`), `takeFeats` / `newMarks` / `clearNewMarks` for the marks a sync newly carries, `takeRecords` for the personal bests it beat, and the menu's one marker (`summaryLine`). `ask()` fetches a fresh sync: CAREER does as it opens, and the controller itself just after midnight UTC |
+| `Client/UI/OrdersController.lua` | the orders card's ledger: `+N XP`, `LEVEL n AT ROUND END`, marks and orders as they land, one cue per batch, held behind wave cards. The day's three orders have rows; the first win of the day and the week's orders do not, and a finished weekly order is said across the header |
 | `Client/UI/Covering.lua` | the one list of screens that draw over the round; LoadoutController's picker and the orders card both read it. A pure module, not registered and not in CONTROLLERS |
 | `Client/UI/ServiceTag.lua` | a level drawn as a graded chip and a title as RichText, read from `FL_Level`, `FL_Callsign` and `FL_Accent`. Registered and in CONTROLLERS, with no init or start |
-| `Client/UI/NametagController.lua` | teammate tags in prep and breathers (chip, name, title), compact during a wave; NAMETAGS FULL / COMPACT / OFF in Settings. It asks `LifelineController:isTeammate`, so Versus never tags the other side |
+| `Client/UI/NametagController.lua` | teammate tags in prep and breathers (chip, name, AFK, title), compact during a wave; NAMETAGS FULL / COMPACT / OFF in Settings. It asks `LifelineController:isTeammate`, so Versus never tags the other side |
 | `Client/UI/GoalBook.lua` | what the player is working toward, in words: the purchase pin while `ProfileController:canPin` holds, else the cheapest unowned roster weapon or buyable ability, else the RPG-7, else ARSENAL COMPLETE; the roster count; the next-tier, next-level and nearest-mark lines; and `~N ROUNDS` estimates from this session's last five Round awards and RoundPayouts. It stores and sends nothing. In CONTROLLERS for its `start`, above MainMenuController |
-| `Client/UI/ServiceRecord.lua` | the SERVICE RECORD view in CAREER's right column, swapped with the pass by the footer toggle: eight ladders with the next rung, a dim `+N PENDING` while a round is live, and the twelve titles, worn through SetWornReward. On screen it clears the menu's NEW MARK / NEW TITLE. A pure module required by CareerController |
+| `Client/UI/ServiceRecord.lua` | the SERVICE RECORD view in CAREER's right column, swapped with the pass by the footer toggle, in sections: campaigns escaped, personal bests, the lifetime ladders with the next rung and a dim `+N PENDING` while a round is live, weapon mastery with the favourite weapon, and the earned titles, worn through SetWornReward. On screen it clears the menu's NEW MARK / NEW TITLE. A pure module required by CareerController |
 | `Client/UI/MenuNameplate.lua` | the menu's top-right plate: chip, display name in the worn accent, XP bar, career line, wallet and GoalBook's purchase line. Attached by MainMenuController's build; redraws at most once a frame and not while the menu is disabled. In CONTROLLERS (before MenuBackdrop) with no init or start |
+
+**The player card** is ServiceTag's as well: one line of what somebody has done,
+`3 CAMPAIGNS WON · 14 MARKS · FAVORITE M4A1`, read from `FL_CampaignWins`,
+`FL_Marks` and `FL_FavouriteWeapon`, which ProfileService publishes beside the
+level. What there is none of is left out, and somebody new has no line at all.
+`ServiceTag.wear` puts the chip and the title on a name that is already in a
+list and `ServiceTag.card` the line under it: the teammates in BACKPACK and the
+people on the PARTY page. Any other list of players can call the same two.
 
 **Nothing in a round is banked until the award.** Everything the round has
 earned so far is drawn in the pending colours (AccentBright figures, the
 AccentDim segment, TextDim words) and says AT ROUND END or PENDING. Victory,
-extraction and Wally are never in it, because the middle of a round cannot
-know them; the award card adds them. The lane's port ran 40,000 simulated
-rounds: the award is never less than the last pending figure.
+everything paid on top of one, and the orders that ask for a win or an escape
+are never in it, because the middle of a round cannot know them; the award card
+adds them. The lane's port ran 40,000 simulated rounds: the award is never less
+than the last pending figure.
 
 **Titles are earned, never bought.** A title is a Callsign id at tier 0.
 `ProfileService.setWorn` accepts one only while
-`RecordConfig.titleEarned(id, lifetime)` holds (owners may wear any),
+`RecordConfig.titleEarned(id, record)` holds (owners may wear any),
 `migrate` drops a worn title that no longer qualifies, and a pass claim never
-replaces a worn title: CAREER says CLAIMED · TAP TO WEAR instead.
+replaces a worn title: CAREER says CLAIMED · PICK TO WEAR instead.
 `ProgressionConfig.getReward("Callsign", id)` falls through to the titles, so
 every place that already showed a callsign shows a title unchanged.
 
-**The one new saved field is `profile.goal`**, the purchase pin. It is sent
+**The purchase pin is one saved field, `profile.goal`.** It is sent
 with `Remotes.Event.SetPurchaseGoal` (C→S) and checked by `goalAllowed`: the
 item must be priced, not `soon`, not a pass and not owned, and owners cannot
 pin. The server throttles it at 0.35 s; the client predicts and sends a
@@ -1211,36 +1472,151 @@ trailing update. It clears when the item is bought, and it is left out of the
 save when empty, so most profiles gain no bytes.
 
 **When lifetime folds matters.** LeaderboardService folds the round into
-`lifetime` inside the same `roundEnded` fire, before ProgressionService's
-award flush yields, so the ProgressionSynced after the award already carries
-the round's marks. The ordering note in `init.server.lua`'s MODULES says how
-to keep it that way.
+`lifetime` and `weaponKills` inside the same `roundEnded` fire, before
+ProgressionService's award flush yields, so the ProgressionSynced after the
+award already carries the round's marks. The ordering note in
+`init.server.lua`'s MODULES says how to keep it that way.
+
+### What a round is counted for
+
+StatsService keeps one row per player per round, and everything below reads it.
+Nothing a client sends can add to any of it. A rejoin is a new Player, so a row
+whose player's connection dropped is kept by UserId until the round is over and
+given back to them if they return in time, with their kills by weapon; the money
+line of the results poster (EconomyService) and the player list's two totals are
+kept the same way.
+
+| Counted | How |
+|---|---|
+| `shots`, `hits`, `accuracy` | `BallisticsService.resolved` fires once for every trigger pull the server turned into a ray, with whether it hit an infected or a survivor. A swing, a rocket and the four Classic Tools never get that far, so none of them is ever a miss |
+| `shotgunDamage` | health really taken off a target by a weapon of class `Shotgun` |
+| `heals`, `bonus`, `lights` | credited by the service that saw it, through `StatsService:credit`: a medkit used on a teammate, a bonus goal met, a light tower's ring stood in |
+| `downs` | every time they were knocked down. `incaps` cannot say this: it is read off an attribute a medkit puts back to 0 |
+| `revives` | getting a teammate up off the floor, a defibrillator, and a pull from a ledge, the last at most once a minute for the same person hanging |
+| kills by weapon | `StatsService:weaponKills`, kept beside the row because nobody needs it until the end. A body that burns to death counts for the gun that lit it |
+| `since` | the first wave they had a body in, gone again when they press LEAVE MATCH. Somebody the round will pay nothing has none, and that is how their own screen knows to draw nothing as pending |
+
+**Who is paid.** A player is paid for a round (XP, Dollars, orders, the boards)
+when they were on the server for a wave of it and took part, with no LEAVE MATCH
+since (picking the mode again to watch the rest does not undo it): a body at some
+point, however late, or a place on the infected side of Versus
+(`StatsService:tookPart`). Somebody who read the menu through a whole round used
+to be paid for all of it. The client draws nothing as pending for them either.
+Somebody back from a dropped connection took part before it, so they are paid,
+and have a row on the poster, though the round ended before it let them in again.
+
+**A round belongs to the day it was played under.** The orders on a player's
+card when a round begins are the ones it is counted for and paid from, even if
+midnight UTC passes in the middle; the day and the week turn over once it has
+been paid. That holds for somebody who drops out after midnight and is back before
+the end. A profile holding a day one ahead of this server's clock is left
+alone, so two servers a few seconds apart cannot wipe each other's counters.
+
+### What a round pays beyond its XP
+
+| | Where it is decided | What is saved |
+|---|---|---|
+| Three daily orders | `ProgressionConfig.QuestPool`, from the day number | `quests`, `questDay` |
+| First win of the day, 500 XP | `ProgressionConfig.FirstWin`, a fourth order that is always up | the same two |
+| Three weekly orders, 1,000 XP and 80 Scrip each | `ProgressionConfig.WeekPool`, from the week number (Monday to Monday, UTC) | `weekly`, `questWeek`, and `lifetime.weeklies` when all three are done |
+| Winning beside a friend, 100 XP | `ProgressionService`, which asks Roblox at the start of each wave so that nothing waits at the end. Everybody in a private server counts as a friend | nothing |
+| The daily drop | `ProgressionConfig.DailyDrop`, rolled by the server once a day's claim is accepted | the money only |
+| A campaign escaped | `LeaderboardService`, for whoever was on the helicopter | `lifetime.campaignWins` and one counter a map (`RecordConfig.Campaigns`) |
+| Weapon mastery | nothing is paid: marks and titles | `weaponKills`; the eight counts by kind of weapon are added up from it every time |
+| Personal bests | `ProgressionService`, Classic and Campaign only | `lifetime.fastestEscape`, `bestRevives`, `bestRound`; 0 is no best yet |
+
+None of it changes how anybody fights. The first win and the friend bonus are
+named on the award card through one list, `ProgressionConfig.Bonuses`: a third
+one needs a row there and a line in `awardRound`, and no screen has to change.
+
+**The fastest escape** is only written for a player who was there from wave 1, in
+a round where the mast was powered and the finale fought, and only when
+RoundService handed `CampaignService:resolve` the round's own clock. With any of
+that missing nothing is written, because a record made by a mistake would stand
+for ever.
+
+**Roblox badges.** Every title in `RecordConfig.Titles` has a `badgeId`, 0 for
+none, and the game needs none of them. To add one: make the badge on the Creator
+Dashboard (the experience, then **Badges**), paste its id into the title's row,
+publish. LeaderboardService awards it as the title is earned, and to everybody
+who earned it earlier the next time they join. It never awards one from Studio.
+If Roblox refuses (an id from another experience, a badge that is switched off),
+the server's Output says so once, and it asks again after their next round.
+
+**Three facts for other players' screens** are Player attributes ProfileService
+writes on load and as each round is added: `FL_FavouriteWeapon` (an id or ""),
+`FL_CampaignWins` and `FL_Marks`.
 
 ### The menu at phone height
 
-`MainMenuController.layoutColumns` measures the title, the mode entries and the
-bottom nav row against the real reference height and lays them out so they cannot
-overlap. Below `COMPACT_HEIGHT` the poster becomes a phone menu: smaller title,
-shorter entries with their pitch lines hidden, and the control briefing dropped.
+`MainMenuController.layoutColumns` works down from the title and up from the nav
+row in reference pixels, and gives PLAY, the heading row and the mode cards what is
+between them; `MenuTonight:layout` does the same for tonight's sheet. Below
+`COMPACT_HEIGHT` the poster becomes a phone menu: a smaller title, PLAY without its
+strapline, no subtitle line, and on the mode page no title at all, so that a card
+is tall enough for a thumb.
 
 This exists because at the 0.75 scale floor a phone in landscape reports about
 500 reference pixels rather than 900, and the layout had been overlapping itself
 there — invisibly on every desktop and tablet, which is the shape of bug that
-ships. `verify_menu.py` ports the function to Python and checks nine viewports.
+ships. `scripts/campaign_lobby.py` models the layout, pinned to its statements, and
+sweeps every height from 480 to 1600 at six aspects, with two modes and with three.
+
+A phone with a notch draws wider than it lets a button stand. The menu's ScreenGui
+goes to the edges of the glass, so the photograph, the letterbox and the grounds of
+the results poster and HOLD ON fill it, and everything read or pressed hangs from a
+frame over the safe area (`SafeArea.inner`).
 
 ### Settings
 
 `Shared/Config/SettingsConfig.lua` declares WHAT the options are — key, kind,
-range, default, category. `UI/SettingsController.lua` owns the store, draws the
-panel and decides what applying one means. Adding an option is a change to the
-config only.
+range, step, unit, default, category, and the ways of playing a row means
+something for. `UI/SettingsController.lua` owns the values, draws the panel and
+decides what applying one means. A new row needs no UI work; what it means is one
+branch of `applySetting`.
 
-One panel, opened from the main menu's `SETTINGS` line, from `O` or the
-gamepad's view button in a live round, and from a button in the top-right corner
-on a phone. Preferences persist through `TeleportService`'s teleport settings, so
-they survive the matchmaker moving a player between servers.
+One panel, opened from the main menu's `SETTINGS` line, from the pause menu, and
+from `O` on a keyboard. It has five tabs: GRAPHICS, AUDIO, CONTROLS, CROSSHAIR and
+GAMEPLAY. A row is listed only where it does something
+(`SettingsConfig.shownFor`): a touch screen has no key rows, no MOUSE SENSITIVITY
+and no TOGGLE SPRINT, and only a touch screen has LOOK SENSITIVITY. The list is
+drawn again when the player picks up another input while it is open. A row that is
+not listed keeps its value and is still applied.
 
-**Personal difficulty** is the one setting with a server side. The client sends
+FIELD OF VIEW is `CameraController`'s. A weapon's `aimFov` is written against 70, so
+at any other view its zoom is worked out again to magnify by the same amount
+(`zoomedFov`), and `ViewmodelController` holds the gun further off in a view under
+70, so it keeps its size. AIM and LOOK SENSITIVITY are there too: Roblox makes the
+turn and `scaleLook` leaves a share of it, on foot and on a turret alike. The
+Director's own idea of what a player can see is
+`DirectorConfig.Spawning.SightCheckFovDegrees`, which has to be at least as wide as
+the widest view that can be chosen on an ordinary 16:9 screen; a phone held sideways
+or a very wide monitor can see a little past it with the setting near its end.
+
+**From one visit to the next.** This client carries a choice from server to server
+itself, in `TeleportService`'s teleport settings, and `Server/Economy/SettingsStore.lua`
+keeps it for the next evening: a DataStore of its own (`FL_Settings_v1`), never the
+profile's, with no lock. The client asks once, as it starts (`RequestSettings`), and
+is answered when the store has answered (`SettingsLoaded`), which may be late or
+never. Nothing waits for it: until then the defaults are in force, or what a
+teleport brought. What the player has changed here, or brought from the last
+server, is newer than the store and wins. The choices go back as one whole table
+(`SaveSettings`), at most every 2.5 s, and at once when the screen closes or
+Roblox's own menu opens over it, because that is how a player leaves. They are
+written at most every 30 s and once as the player leaves — and never before the
+store has been read, so a table that could not be read is not written over. Every
+value passes `SettingsConfig.clean` in both directions, and a key kept for one verb
+that another verb has by now is left out, as the row itself would refuse it.
+
+**Keys.** A row refuses a key that something else has and says what: another verb,
+or walking, the chat, the pause menu and this screen, which are not in the keymap
+(`SPOKEN_FOR`). On a controller the rows say which button each verb is on; none can
+be changed from there, because every button has a verb. RESET DEFAULTS puts every
+verb back on the keys it shipped with, which `InputController` remembers
+(`restoreKeys`), and it has to be pressed twice, because what it throws away was
+kept for good.
+
+**Personal difficulty** is the one setting the server acts on. The client sends
 `SetDifficulty`; the server coerces it through the same `SettingsConfig` table
 and writes `Attributes.Player.Difficulty`, and `DamageService` multiplies damage
 arriving AT that player by `SettingsConfig.Difficulty[choice].incomingDamage`.
@@ -1299,7 +1675,11 @@ before using it as an offset inside a layer. `AbsolutePosition`/`AbsoluteSize`
 need no conversion — both already account for the scale.
 
 Full-bleed washes with no offsets in them (the vignette, the teleport fade) stay
-outside a layer. There is nothing there for a scale to correct.
+outside a layer. There is nothing there for a scale to correct. Full-bleed is to
+the edges of the glass, past a phone's notch, and so is the backdrop of a screen
+with words on it, whose words stay inside: `docs/UI_MOTION.md` says which
+`UI/SafeArea` call does which, and `scripts/screen_edges.py` fails on a wash or
+a backdrop that makes none.
 
 **2. `UITheme.DisplayOrder` owns the stack.** No controller invents its own
 number. Ties are resolved by ScreenGui creation order, which is boot order, which

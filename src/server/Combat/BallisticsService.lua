@@ -34,10 +34,13 @@
 
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	A four-survivor firefight is up to 88 accepted shots a second, and a shotgun
-	shot is ten pierce casts. Nothing in the hot loop allocates that it does not
-	have to: the pierce predicate is a module-level function with no upvalues, the
-	rate limiter is a fixed circular buffer, and effect replication is capped per
-	shot and range-culled rather than broadcast.
+	shot is up to fourteen pellets. A pellet is one pierce cast, plus a ray at each
+	body the shooter's shot met, tested against that body alone, and a second
+	pierce cast when that body has got behind something since (castPellet).
+	Nothing in the hot loop allocates that it does not have to: the pierce
+	predicate is a module-level function with no upvalues, the rate limiter is a
+	fixed circular buffer, and effect replication is capped per shot and
+	range-culled rather than broadcast.
 
 	Melee weapons are not handled here at all — MeleeService owns fireMode
 	"Melee", and a swing that arrived on this remote is dropped.
@@ -45,6 +48,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
@@ -63,6 +67,8 @@ local Trove = require(Shared.Util.Trove)
 local Types = require(Shared.Types)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
+local PositionHistory = require(script.Parent.PositionHistory)
+
 type WeaponDefinition = WeaponConfig.WeaponDefinition
 
 --[[ Everything the server tracks about one shooter. Bloom lives here rather than
@@ -71,7 +77,7 @@ type WeaponDefinition = WeaponConfig.WeaponDefinition
 type ShooterState = {
 	rateTimes: { number }, -- circular buffer of the last N accepted shot times
 	rateCursor: number,
-	lastFireAt: number,
+	dueAt: { [string]: number }, -- when each gun's next shot is due, by weapon id
 	bloom: number, -- degrees of cone added by recent shots
 	bloomAt: number, -- when bloom was last brought up to date
 	bloomWeaponId: string?,
@@ -89,6 +95,13 @@ local BallisticsService = {}
      the character everyone is looking at. ]]
 BallisticsService.fired = Signal.new()
 
+--[[ (shooter: Player, hit: boolean): one shot whose rays have all been cast, and
+     whether any of them hurt somebody. One per trigger pull, however many
+     pellets, for StatsService's accuracy. Never said of a shot that turns into
+     no ray at all: a rocket or a paintball still in the air, a swing, or one of
+     the four Classic Tools. ]]
+BallisticsService.resolved = Signal.new()
+
 local VALIDATION = GameConfig.HitValidation
 
 -- One slot per shot allowed in the window, so the check is a single compare
@@ -97,13 +110,28 @@ local RATE_SLOTS = math.max(math.floor(VALIDATION.MaxShotsPerSecond), 1)
 local RATE_WINDOW = 1.0
 
 --[[
+	How early a shot may reach the server for its gun's own rhythm, in seconds.
+
 	The global rate cap lets an auto shotgun through at seven times its real fire
-	rate, so the weapon's own rpm is enforced too. The leniency exists because a
-	client firing at exactly 60/rpm will sometimes have two packets arrive
-	bunched by jitter, and silently eating a legitimate shot is a far worse bug
-	than letting a cheater gain 15%.
+	rate, so the weapon's own rpm is enforced too. It used to be enforced as a
+	GAP: a shot was refused when it came sooner than 0.85 of the gun's delay after
+	the last one. No honest player's shots arrive like that. A client fires on
+	whole frames, so a shot that fell due between two frames leaves late and the
+	one after it leaves early (a 750 rpm gun at 60 frames a second goes 83 ms four
+	times and then 67), and the network bunches them further. With the real client
+	running against this file over 30 to 100 ms of delay, that rule threw away 3
+	to 39 % of what an honest player fired: no damage, no hitmarker, nothing seen
+	or heard by the team, and every shot drawn on the shooter's own screen as if
+	it had happened. Even with no delay at all, alone in Studio, it cost a UMP-45
+	7 % of its shots and an M4A1 19 %.
+
+	So it is enforced as a RHYTHM. Every gun has a time its next shot is due,
+	which each shot moves on by the gun's delay, and a shot may come this much
+	before it. Time spent not firing is not saved up. Over any stretch nobody
+	fires faster than the gun does; what is forgiven is the spacing inside it,
+	about one bad moment on a phone's connection.
 ]]
-local FIRE_DELAY_LENIENCY = 0.85
+local FIRE_EARLY = 0.3
 
 -- ShotPattern.seedFor's range. A seed outside it is not one this build issued.
 local SEED_MIN = ShotPattern.SEED_MIN
@@ -204,7 +232,7 @@ local function stateFor(player: Player): ShooterState
 		state = {
 			rateTimes = table.create(RATE_SLOTS, 0),
 			rateCursor = 0,
-			lastFireAt = 0,
+			dueAt = {},
 			bloom = 0,
 			bloomAt = 0,
 			bloomWeaponId = nil,
@@ -452,6 +480,37 @@ local function isFreePass(result: RaycastResult): boolean
 	return passesFree(result.Instance)
 end
 
+--[[ The bodies the shooter's client says its shot met, each with where its root
+     stood on that screen. A body is kept only when PositionHistory agrees it was
+     there, and has one place however often it is claimed. ]]
+type Sightings = { [Model]: { root: BasePart, where: Vector3 } }
+
+-- For a line against one body and nothing else. See castPellet.
+local bodyParams = RaycastUtil.including({})
+
+local function readSightings(claimed: any, now: number): Sightings?
+	if not VALIDATION.LagCompensation or typeof(claimed) ~= "table" then
+		return nil
+	end
+	local sightings: Sightings = {}
+	for index = 1, VALIDATION.MaxSeenBodies do
+		local claim = claimed[index]
+		if typeof(claim) ~= "table" then
+			break
+		end
+		local model, where = claim.model, claim.position
+		if typeof(model) ~= "Instance" or not isFiniteVector(where) then
+			continue
+		end
+		local distance = PositionHistory.nearest(model :: Model, where, now)
+		local root = PositionHistory.rootOf(model :: Model)
+		if distance and root and distance <= VALIDATION.SeenTolerance and RigUtil.isAlive(model :: Model) then
+			sightings[model :: Model] = { root = root, where = where }
+		end
+	end
+	return if next(sightings) then sightings else nil
+end
+
 local function headPositionOf(character: Model): Vector3?
 	local head = character:FindFirstChild("Head")
 	if head and head:IsA("BasePart") then
@@ -488,11 +547,32 @@ function BallisticsService:start()
 		if typeof(payload) ~= "table" then
 			return
 		end
-		-- clientTime rides along in the payload and is deliberately ignored:
-		-- nothing in this build records a position history to rewind against, so
-		-- honouring HitValidation.MaxRewindTime would be theatre. See the report.
-		BallisticsService:resolveShot(player, payload.origin, payload.direction, seed)
+		--[[ A shot can land after the server has changed guns: the shooter's own
+		     screen goes on firing the old one until the answer to the slot key
+		     gets back to it. That shot belongs to the gun that was put away, so it
+		     is dropped. Fired from the one now in hand, a held trigger and one
+		     press of a slot key let the rocket launcher off by itself. ]]
+		local inventory = Registry.find("InventoryService")
+		if inventory and payload.weaponId ~= inventory:getActiveWeapon(player) then
+			return
+		end
+		-- clientTime rides along in the payload and is ignored: what matters is
+		-- not when the shot left but what the shooter was looking at, and `seen`
+		-- says that outright. See PositionHistory.
+		BallisticsService:resolveShot(player, payload.origin, payload.direction, seed, payload.seen)
 	end))
+
+	if VALIDATION.LagCompensation then
+		trove:add(RunService.Heartbeat:Connect(function()
+			local now = os.clock()
+			if PositionHistory.isDue(now) then
+				local infected = Registry.find("InfectedService")
+				if infected then
+					PositionHistory.sample(infected:getAlive(), now)
+				end
+			end
+		end))
+	end
 
 	--[[
 		Aim state is tracked here because the cone depends on it and the cone is
@@ -549,7 +629,8 @@ function BallisticsService:resolveShot(
 	shooter: Player,
 	origin: Vector3,
 	direction: Vector3,
-	seed: number
+	seed: number,
+	claimed: any?
 ): { Types.HitRecord }
 	local records: { Types.HitRecord } = {}
 
@@ -646,7 +727,11 @@ function BallisticsService:resolveShot(
 		end
 	end
 
-	if now - state.lastFireAt < WeaponConfig.getFireDelay(definition) * FIRE_DELAY_LENIENCY then
+	--[[ The gun's own rpm (FIRE_EARLY). Kept per gun, so swapping to another one
+	     neither waits for the first one's pump nor starts that pump's clock
+	     again. ]]
+	local due = state.dueAt[weaponId] or 0
+	if now < due - FIRE_EARLY then
 		return records
 	end
 
@@ -678,7 +763,7 @@ function BallisticsService:resolveShot(
 	decayBloom(state, definition, now)
 	local spread = coneFor(shooter, state, definition, character, humanoid)
 	state.bloom = math.min(state.bloom + definition.bloomPerShot, math.max(definition.spreadMax, 0))
-	state.lastFireAt = now
+	state.dueAt[weaponId] = math.max(due, now) + WeaponConfig.getFireDelay(definition)
 
 	--[[
 		Told to everyone else before a single ray is cast. Remote muzzle flash and
@@ -704,9 +789,9 @@ function BallisticsService:resolveShot(
 
 	     The cost is bounded and was designed for exactly this call. _playExcluding
 	     gathers listeners inside the definition's own rolloff and nobody else, so
-	     a four-player team spread across a map is usually one or two emitters
+	     a four-player team spread across a map is usually one or two messages
 	     rather than three; it admits ONCE against the category budget however
-	     many it builds; and it picks the id and the pitch once, so the team hears
+	     many it sends; and it picks the id and the pitch once, so the team hears
 	     one gunshot from one gun rather than a chord. ]]
 	local audio = Registry.find("AudioService")
 	if audio then
@@ -888,6 +973,87 @@ function BallisticsService:resolveShot(
 	     to add up and carries no tally. ]]
 	local shot = if definition.pellets > 1 then damageService:newShot() else nil
 
+	local sightings = readSightings(claimed, now)
+	local unseen = ignore
+	if sightings then
+		unseen = table.clone(ignore)
+		for model in sightings do
+			table.insert(unseen, model)
+		end
+	end
+
+	--[[
+		── WHAT THE SHOOTER SAW ───────────────────────────────────────────────────
+		The bodies in `sightings` are judged where the shooter saw them, before
+		anything else and only once. The pellet's own line is moved over by as far
+		as the body has gone since, and where it meets the body then is the spot
+		this pellet hit on the shooter's screen. The nearest such body is the one
+		the pellet was for, and it is cast from the shooter's eye at that same spot,
+		where the body is NOW, through whatever is in the way now: a zombie that has
+		got behind something since is behind it, and a pellet that went past its
+		shoulder goes past its shoulder.
+
+		First, because an ordinary cast gives the shot to whoever has run into the
+		line meanwhile. In a big crowd on the move that was two shots in three, and
+		the zombie in the crosshair ran on. Once, because a body tested in both places
+		has two chances to be hit, and a shotgun put up to a third more pellets
+		into a runner than into one standing still. So the ordinary cast, which
+		every other pellet gets, leaves these bodies out (`unseen`).
+	]]
+	local function castPellet(pelletDirection: Vector3): ({ RaycastUtil.PierceHit }, Vector3)
+		local reach = maxDistance
+		local spot: Vector3? = nil
+		if sightings then
+			for model, sighting in sightings do
+				bodyParams.FilterDescendantsInstances = { model }
+				local gone = sighting.root.Position - sighting.where
+				local met = workspace:Raycast(origin + gone, pelletDirection * reach, bodyParams)
+				if met then
+					-- From here on, only a body nearer than this one matters.
+					reach = met.Distance
+					spot = met.Position
+				end
+			end
+		end
+		if spot and (spot - origin).Magnitude > EPSILON then
+			local again = (spot - origin).Unit
+			local found = RaycastUtil.pierce(
+				origin,
+				again,
+				maxDistance,
+				definition.penetration,
+				ignore,
+				isPierceable,
+				isFreePass
+			)
+			--[[ Any infected will do: the round meets whoever is in front of that
+			     body now. A body an earlier pellet of this same blast has killed
+			     counts too, or the gore roll would hear about the killing pellet
+			     and no other, and the zombie would fall over in one piece (see
+			     DamageService's note on a shotgun blast). ]]
+			for _, hit in found do
+				local model = hit.model
+				if
+					model
+					and RigUtil.isInfected(model)
+					and (RigUtil.isAlive(model) or (shot and damageService:shotKilled(shot, model)))
+				then
+					return found, again
+				end
+			end
+		end
+		local hits = RaycastUtil.pierce(
+			origin,
+			pelletDirection,
+			maxDistance,
+			definition.penetration,
+			unseen,
+			isPierceable,
+			isFreePass
+		)
+		return hits, pelletDirection
+	end
+
 	-- How every pellet's hit is applied. One closure per shot, not per pellet.
 	local function pelletContext(
 		hit: RaycastUtil.PierceHit,
@@ -911,15 +1077,8 @@ function BallisticsService:resolveShot(
 	end
 
 	for _, pelletDirection in directions do
-		local hits = RaycastUtil.pierce(
-			origin,
-			pelletDirection,
-			maxDistance,
-			definition.penetration,
-			ignore,
-			isPierceable,
-			isFreePass
-		)
+		local hits: { RaycastUtil.PierceHit }
+		hits, pelletDirection = castPellet(pelletDirection)
 
 		local last = hits[#hits]
 		local endPosition = if last then last.position else origin + pelletDirection * maxDistance
@@ -1198,6 +1357,7 @@ function BallisticsService:resolveShot(
 		end
 	end
 
+	BallisticsService.resolved:fire(shooter, #records > 0)
 	return records
 end
 

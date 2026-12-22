@@ -72,9 +72,9 @@ export type Modifier = {
 		the same problem.
 
 		Every one of them is a real interaction, checked against what the
-		requisition actually does. NO AMMO DROPS points at SURPLUS, not AIRDROP:
-		the airdrop restocks the map's item pads, and with ammo placement off
-		under this modifier it delivered no ammunition at all.
+		requisition actually does and WHEN this is read. NO AMMO DROPS points at
+		SURPLUS, not AIRDROP: an airdrop brings the spent ammo crates back, and
+		before wave 1 there are none.
 	]]
 	counter: string?, -- a RequisitionConfig id
 	counterLine: string?, -- one line, read under a clock
@@ -169,12 +169,13 @@ local CATALOGUE: { Modifier } = {
 	}),
 	table.freeze({
 		id = "NoAmmo",
-		--[[ SURPLUS, not AIRDROP. The airdrop restocks the map's item pads, and
-		     with ammo placement off under this modifier it delivered medkits and
-		     throwables and not one round. Surplus tops every reserve up now and
-		     raises the cap, which is the answer to running dry. ]]
+		--[[ SURPLUS, not AIRDROP. The advice is shown before wave 1, when every
+		     crate is full and an airdrop has none to bring back. Between waves,
+		     with crates spent, an airdrop does bring them all back, this modifier
+		     or not. Surplus raises the cap and fills every reserve to it now,
+		     which is the answer to running dry. ]]
 		counter = "Surplus",
-		counterLine = "Half again the reserve you can carry, and a full top-up now. The crates will not refill it.",
+		counterLine = "Half again the reserve you can carry, and a full top-up now. Each crate works once.",
 		displayName = "NO AMMO DROPS",
 		--[[ Says only what it blocks. The breather still hands everyone a full
 		     load (GameModeConfig.Classic.BreatherRestocksAmmo); the crates and

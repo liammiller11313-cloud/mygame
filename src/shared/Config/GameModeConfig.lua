@@ -910,8 +910,9 @@ GameModeConfig.Extraction = table.freeze({
 })
 
 GameModeConfig.Matchmaking = table.freeze({
-	-- A round still accepts joiners this far in, L4D style. Past it you wait for
-	-- the next one rather than being dropped into a finale you cannot survive.
+	-- A Versus half still accepts joiners this far in, L4D style. Past it you
+	-- wait for the next match. Classic and Campaign have doors of their own
+	-- (MatchmakingService's acceptsJoinInProgress and hasWayIn).
 	JoinInProgressUntilWave = 4,
 	LobbyCountdown = 20,
 	LobbyCountdownWithFullServer = 8,

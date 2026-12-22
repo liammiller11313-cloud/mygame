@@ -51,6 +51,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ImageCheck = require(script.Parent.ImageCheck)
+local SafeArea = require(script.Parent.SafeArea)
 local UiMotion = require(script.Parent.UiMotion)
 
 local COLOR = UITheme.Color
@@ -286,6 +287,13 @@ local function run()
 	finish()
 end
 
+--[[ The end of it, now. For a player who is already standing in a round, whose
+     client finished loading after it began: every second of this is one they
+     are out there blind, with their taps going nowhere. ]]
+function SplashController:skip()
+	finish()
+end
+
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 function SplashController:init()
@@ -295,6 +303,11 @@ function SplashController:init()
 	gui.IgnoreGuiInset = true
 	gui.DisplayOrder = UITheme.DisplayOrder.Splash
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	--[[ Black to the edges of the glass, on a phone with a notch too: the world
+	     loading in a strip down each side is the first thing the game would
+	     show. The mark is the one thing here to look at, and in the middle of
+	     the picture it is nowhere near a notch. ]]
+	SafeArea.bleed(gui)
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	trove:add(gui)
 

@@ -431,7 +431,7 @@ local function refreshSelf(page: any?)
 	)
 	selfTag.Text = tag
 	selfTag.TextColor3 = accent or COLOR.Accent
-	selfName.Text = player.Name
+	selfName.Text = player.DisplayName
 
 	if typeof(me) ~= "table" then
 		--[[ Dimmed as well as dashed. Left bright, an em dash in the accent

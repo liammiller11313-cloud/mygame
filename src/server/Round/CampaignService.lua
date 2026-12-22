@@ -905,11 +905,17 @@ local function step(dt: number)
 	healArrow()
 end
 
--- Who got out: every player given a seat who is still here, in seat order.
+--[[ Who got out: every player given a seat who is here, in seat order. By UserId:
+     somebody whose connection dropped in the flight and who is back before the
+     round ends is a new Player, and was on it all the same. ]]
 local function escapedNames(ctx: Ctx): { string }
+	local given = {}
+	for player, seat in ctx.cutscene.seats do
+		given[player.UserId] = seat
+	end
 	local seated = {}
 	for _, player in Players:GetPlayers() do
-		local seat = tonumber(ctx.cutscene.seats[player])
+		local seat = tonumber(given[player.UserId])
 			or tonumber(player:GetAttribute(Attributes.Player.CampaignSeat))
 			or 0
 		if seat > 0 then
@@ -1145,8 +1151,13 @@ end
 
 --[[ Inside endRound, before RoundEnded: the verdict, frozen and kept until
      the next prep. `escaped` (Victory only) holds player.Name, never the
-     display name: the poster matches it the way it matches `extracted`. ]]
-function CampaignService:resolve(victory: boolean): CampaignVerdict?
+     display name: the poster matches it the way it matches `extracted`.
+
+     `elapsed` is how many seconds the round took by RoundService's own clock,
+     the one the poster prints as TIME SURVIVED. It goes into the verdict only
+     as a usable number, and is simply missing otherwise: somebody's fastest
+     escape is kept for ever, so nothing here guesses at one. ]]
+function CampaignService:resolve(victory: boolean, elapsed: number?): CampaignVerdict?
 	if not live() then
 		return nil
 	end
@@ -1167,6 +1178,9 @@ function CampaignService:resolve(victory: boolean): CampaignVerdict?
 		wave = tonumber(roundCall("getCampaignWave")) or 0,
 		escaped = if victory then escapedNames(ctx) else {},
 	}
+	if typeof(elapsed) == "number" and elapsed > 0 and elapsed < math.huge then
+		(ctx.verdict :: any).seconds = math.floor(elapsed)
+	end
 	ctx.state = "Ended"
 	ctx.cutscene.running = false
 	endAt = 0
@@ -1308,7 +1322,7 @@ function CampaignService:onPowerOn(player: Player, target: Instance)
 	publish()
 end
 
--- For payouts (a later lane): the verdict resolve() froze, until the next prep.
+-- For payouts and personal bests: the verdict resolve() froze, until the next prep.
 function CampaignService:getVerdict(): CampaignVerdict?
 	if not campaignRound() or not context then
 		return nil
@@ -1316,7 +1330,7 @@ function CampaignService:getVerdict(): CampaignVerdict?
 	return context.verdict
 end
 
--- For XP (a later lane): whether this player boarded the helicopter.
+-- For XP, orders and the service record: whether this player boarded the helicopter.
 function CampaignService:hasEscaped(player: Player): boolean
 	local verdict = self:getVerdict()
 	if not verdict or typeof(player) ~= "Instance" then

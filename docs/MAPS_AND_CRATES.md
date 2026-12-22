@@ -47,8 +47,21 @@ placed relative to that route.
 |---|---|
 | `FL_FlowNode` | along the route, ~42 studs apart, numbered with `FL_Order` |
 | `FL_SurvivorSpawn` | four spots at one end of it |
-| `FL_SpawnNode` | 22–110 studs off the route — alleys, side streets, back rooms |
-| `FL_ItemSpawn` | 6–55 studs off it, spread along its length, flush with the floor |
+| `FL_SpawnNode` | 22–110 studs off the route, evenly along it — alleys, side streets, back rooms |
+| `FL_ItemSpawn` | four round the survivor spawns, 12–45 studs out, then 18 evenly along the whole route, 6–55 studs off it; their tops flush with the floor |
+
+All of it goes on ground somebody can walk to from the route, so never on a roof
+or a treetop. The Output says how it came out: how many item pads are near the
+start, and the longest piece of the route with none.
+
+> **A map under one big ceiling (the Backrooms).** The largest open floor on a map
+> like that is the *top* of its ceiling, and before alpha62 that is where every
+> tag went. The script now looks underneath anything named `Ceiling`, `Roof` or
+> `Wall` (*Naming a surface nothing may spawn on*, below; the one-E `Celing`
+> counts), and in there it keeps to its own side of the walls. A ceiling with any
+> other name it cannot tell from a floor. It then warns in yellow, as long as the
+> map has SpawnLocations to compare with: name the part, or the model it is in, and
+> run it again.
 
 Everything it creates goes in one `FL_Nodes` folder inside the map. Re-running
 deletes the previous folder first, so it is safe to run twice, and deleting that
@@ -59,8 +72,20 @@ build.
 It pins the start to the end of the route nearest the world origin and prints
 both endpoints when it runs — so if the team spawns at the wrong end of the
 street, set `REVERSE_ROUTE = true` at the top of the script and run it again.
-The choice is deterministic either way, so an unrelated edit to the map will
-never quietly move your spawn to the other side of it.
+The same map gets the same tags every time you run it.
+
+> **If you tagged a map before alpha62.** The item pads and the infected nodes
+> were picked in whatever order the script's table handed the cells over, which
+> has nothing to do with where they are. They came out in clumps with long
+> stretches of bare route between them, one in ten or so landed on a roof or a
+> treetop, and nothing aimed any of them at the start: Zombieville's first item
+> pad is 468 studs along. Running it again fixes all of that. It is worth a look
+> first at what you would lose: a run replaces the whole `FL_Nodes` folder, nodes
+> you dragged by hand included, and the old script did not always measure the
+> route from the same place either, so the first new run can put the start at a
+> different end. You do not have to: the game now lays its own pads near a spawn
+> that has too few (*Pads near the spawn*, below), and with those there are more
+> items out than after another run (*What to expect*).
 
 Treat it as a first pass, not a level designer. Open `FL_Nodes/Flow`, look at
 where the chain went, and drag nodes that landed somewhere silly — the order
@@ -83,13 +108,15 @@ section is near enough, the nearest one gets them.
 
 A section is one top-level model or folder of the map that has pads in it, so
 on a hand-built map one area (a shop, a yard, a stretch of street) is one
-section. **A container whose pads run along more than about 240 studs of the
-route, and that holds more than five of them, is cut into stretches of about
-160 studs**, each its own section (`DirectorConfig.ItemPlacement.ItemSectionSpan`).
+section. The pads the game lays itself near a bare spawn are one more (*Pads
+near the spawn*, below). **A container whose pads run along more than about 240
+studs of the route, and that holds more than five of them, is cut into stretches
+of about 160 studs**, each its own section
+(`DirectorConfig.ItemPlacement.ItemSectionSpan`).
 Five or fewer stay one section however the route bends through them, because
 one restock can fill them all (`MaxItemsPerSection`). TagMap's `FL_Nodes`
 folder is cut on any map with a route longer than that: on an 812-stud route
-its 18 pads restock as about five sections, and the Output says so under the
+18 pads restock as about five sections, and the Output says so under the
 line that counts them when the map loads, with that map's own numbers:
 
 ```
@@ -106,17 +133,17 @@ What counts as near the team depends on the kind of section:
   to it along the route, ahead or behind: the stretch each survivor is in and
   one either side. A team at the start of the route (where every round begins)
   gets the first two stretches; a team further along gets three. A survivor
-  short of the first pad (by up to 240 studs) counts as in the first stretch,
-  and one past the last pad (by up to 240) as in the last. Further out, a
-  survivor is near none of that container's stretches, because a cut container
-  need not run the whole route: a hand-built street of six pads along 300
-  studs, halfway along the route, is cut too, and a team at the spawn is
-  nowhere near it. Not everything behind the furthest survivor, because a
-  route can double back on itself. Crossroads' starts by the Tower and ends by
-  Black Rock, about 160 studs apart, so one survivor who walks over to Black
-  Rock is near the end of the route: they get the last two stretches, the team
-  at spawn gets the first two, and the stretches in between wait until
-  somebody is near them.
+  short of the first pad **on the whole map** counts as in the first stretch
+  however far off it is, and one past the last pad on the map as in the last:
+  there is nothing else for them to be near. A container in the middle of the
+  map reaches only 240 studs past either end of itself, because it may be cut
+  too: a team at the spawn is nowhere near a hand-built street of six pads along
+  300 studs, halfway along the route. Not everything behind the furthest
+  survivor, because a route can double back on itself. Crossroads' starts by the
+  Tower and ends by Black Rock, about 160 studs apart, so one survivor who walks
+  over to Black Rock is near the end of the route: they get the last two
+  stretches, the team at spawn gets the first two, and the stretches in between
+  wait until somebody is near them.
 
 A section whose pads are all claimed for the round is left out. Wally's pad,
 and in Campaign the pads under each light tower and at its puzzle spot, are
@@ -124,6 +151,56 @@ claimed at prep, and Wally and the first tower both stand within about 160
 studs of the start, so they can take every pad of the team's own stretch. When
 that leaves nothing near the team, the nearest section that can take
 something gets the items instead.
+
+#### Pads near the spawn
+
+**A map with fewer than two item pads the team can use near where it starts gets
+four of the game's own**, laid as the map loads (`Level/StartPads.lua`). So every
+round starts with something in reach, and a survivor who died and comes back at
+the spawn has something there too. The numbers are
+`DirectorConfig.ItemPlacement.SpawnPads`'.
+
+- **Near** is within 160 studs of the first survivor's spawn, along the route and
+  in a straight line, whichever is longer: one stretch, and as far out as Wally or
+  the first light tower can be.
+- **Two**, because Wally sits on a pad near the start every round and nothing else
+  is ever put on it. A map with one there opened three rounds in four with nothing
+  in reach.
+- **A pad the team can use** is one it can get at. A pad more than 8 studs over the
+  floor the team starts on, or over the route beside it, does not count, and nor
+  does one lying on a part named `Ceiling`, `Roof` or `Wall`. It is still a pad:
+  a restock near it still puts something up there.
+
+They go 12 to 45 studs from the spawn, at least 16 apart, on level open floor that
+is reached on foot from the spawn, round things and through gates and doors but
+never over a wall: never on a spot a survivor spawns on, in a doorway or on its
+threshold, under water, on or inside a prop, or up on a roof, and in sight of the
+spawn where there is room. A corridor will do when there is nothing wider. The
+same map gets the same ones every time. A tight start gets fewer. One with no room
+at all gets none, and the Output then asks you to place some.
+
+They are one more section, so every restock tops them up with its own 2–5 items,
+on top of what the map's own pads get. Nothing else ever uses them: Wally, the
+light towers and their puzzles look only for `FL_ItemSpawn`. If one of those (or
+a turret) ends up standing on a pad anyway, that pad stays empty until it has
+gone.
+
+When it happens the Output has one line for it:
+
+```
+[LevelService] Zombieville: its nearest item pad is 468 studs from where the team starts, so the game laid 4 automatic pads round the spawn, up to 25 studs out (FL_SpawnPads). That does the job. To choose the spots yourself instead, ...
+```
+
+**There is nothing to fix.** To choose the spots yourself all the same, tag two or
+more flat parts `FL_ItemSpawn` within 160 studs of the spawn, along the route, and
+the game lays none. Running `TagMap.lua` again puts four there too, but it replaces
+`FL_Nodes`, and the map then has fewer items out than with the game's own pads: its
+four share the route's first stretch, where the game's are an area of their own.
+`studio-scripts/MapAudit.lua` says which maps this happens on without pressing
+Play. Never tag anything `FL_SpawnPad` yourself: that one is the game's own. To
+switch it off for every map, set `SpawnPads.Enabled = false`.
+
+#### How it got here
 
 Before alpha59 the whole folder was one section, so a restock put 2–5 items on
 pads anywhere along the route, mostly far from the team. Now the stretches near
@@ -144,14 +221,29 @@ out at prep instead of about 3, and a breather that restocks after the team
 has emptied the shelves puts about 5 back (about 8 for a team further along
 the route, where three stretches are near it).
 
-**What to expect on a TagMap map (18 pads), with the team at the spawn**,
-worked out by running the real restock code on stand-in routes cut the way
-the maps are (4 to 6 stretches, Crossroads' 812 studs among them):
+In alpha61 that worked on Crossroads and not on Zombieville, which still had 3
+at Classic wave 4. Its first pad is 468 studs along the route, and a survivor
+more than 240 short of a container's first pad was near none of its stretches,
+so every restock fell back to the nearest section, the first stretch, alone.
+The ends of the map have no such limit now, and the spawn gets pads of its own.
 
-| | Prep (wave 1) | A breather restock, shelves emptied | Shelves never touched |
+#### What to expect
+
+With the team at the spawn, worked out by running the real restock code, with
+the pads Wally and Campaign's towers claim, on made-up maps tagged by the real
+`TagMap.lua`. A round opens on what prep put out: nothing restocks between prep
+and wave 1.
+
+| | Prep and wave 1 | Classic wave 4, nothing taken | A restock with the shelves emptied |
 |---|---|---|---|
-| Classic | 5 to 6 items (was 3 to 4) | about 5 (was about 3) | about 6 to 8 by wave 5, then no more |
-| Campaign | about 5 (was about 3, sometimes 1) | about 5 | about 6 or 7 |
+| **Zombieville as it is tagged now** (18 pads, the first 468 studs along) | about 8 to 11 items, 3 or 4 of them round the spawn (was 3, the nearest 468 studs off) | about 10 to 12, all 4 spawn pads full (was 3) | about 8 to 11 |
+| **Crossroads as it is tagged now** (18 pads, five stretches) | unchanged: about 4 to 6, now and then 3 | about 5 to 8 | about 4 to 6 |
+| **Any map run through TagMap again** (22 pads, four of them at the start) | about 5 to 7, two or three of them round the spawn | about 7 or 8, 3 or 4 of them round the spawn | about 5 to 7 |
+
+A map whose Output has no line about automatic pads does what Crossroads does.
+One that has the line gets 3 or 4 items more than that, round the spawn. Campaign
+puts out within an item of Classic's prep on every row. These are what most rounds
+land on, not limits: a section rolls 2 to 5, and a hurt team rolls nearer 5.
 
 A breather restocks only when its wave's item roll comes up (30% after wave 1,
 up to 75% after wave 14), and a restock never takes anything away: it puts its
@@ -199,6 +291,11 @@ already were (`AudioConfig.Mix.DuckMusicOnTank`), and follows the player's music
 slider — on a map where this Sound *is* the music, somebody who turned the music
 down and still heard it has been ignored.
 
+A `Sound` on a **part** is a different thing, and is left where it is: it is what
+that place sounds like, and it plays from there. The game does not start or loop
+it, so it needs `Playing` and `Looped` on. It follows AMBIENCE in SETTINGS, unless
+you gave it a `SoundGroup` of your own, which is then the only thing that turns it.
+
 
 ## Naming a surface nothing may spawn on
 
@@ -226,21 +323,30 @@ the same rule item folders are matched by.
 
 ### It checks the ancestors, which is the part that matters
 
-The Backrooms keeps its geometry in a model called **`Walls`** holding models
-called **`section`**, whose parts are named whatever the artist felt like.
-Testing the part alone would answer nothing. Testing the part *and every model
-above it up to the map root* answers all of them from the single `Walls` entry —
-so you do not have to rename anything inside it.
+A building's roof is usually a model called **`Roof`** full of parts named whatever
+the artist felt like. Testing the part alone would answer nothing. Testing the part
+*and the models above it* answers all of them from the one name, so you do not have
+to rename anything inside it.
+
+**A folder or model straight under the map is the exception.** Its name says how you
+file the level, not what every face in it is. The Backrooms keeps its geometry in one
+called `Walls`, and when that counted, the map had no floor anywhere and not one
+zombie on it. So name the models *inside* a container like that, or the parts.
 
 ```
 Backrooms
-  Floor          <- bodies stand here
-  Celing         <- nothing is spawned on top of it
-  Walls          <- and nothing on anything inside it, however deeply nested
+  Floor              <- bodies stand here
+  Celing             <- nothing is spawned on top of this part
+  Walls              <- how the level is filed: says nothing about what is in it
     section
     sections
-  wall, wall, wall
+  wall, wall, wall   <- nor on top of any of these parts
 ```
+
+`TagMap.lua` and the game's own item pads read the names the same way, except that
+`TagMap.lua` takes a `Roof` or `Ceiling` straight under the map at its word too.
+Campaign's towers, landing and puzzles still count every level, so on a map Campaign
+plays keep the floor out of a top-level `Walls`, `Roof` or `Ceiling`.
 
 ### What it does not do
 
@@ -490,16 +596,31 @@ Model automatically.
 
 ### How they behave
 
-- Walk up, **hold E**. Takes 2.5 seconds — long enough to be a real commitment
-  in the middle of a fight.
-- Refills your primary's reserve completely and tops the magazine up, so you walk
-  away actually ready rather than needing to reload immediately.
+- **Short of ammo? Just walk up to it.** A survivor with a gun that has lost a
+  quarter of its reserve takes the crate by coming within 4 studs of it, with
+  nothing pressed. Running up with E already down is as quick: it is theirs when
+  they get there. If two of you are there and short, the emptier one has it. A
+  wall counts: a crate cannot be taken through one. What it stands on does not, up
+  to 4 studs high, which is about a survivor's eyes; put one higher and it has to
+  be held for.
+- **Topping up early? Hold E.** Takes 2.5 seconds — long enough to be a real
+  commitment in the middle of a fight, and any hit cancels it. A crate somebody
+  is holding E on is left to them: nobody else gets it by walking up, unless they
+  are short and hold E on it too.
+- Refills the reserve of every gun that has one to run out of, magazine included,
+  so you walk away full. A reload you were in the middle of is over. Pistols
+  never run out, and a gun that never had a reserve (the Tesla Rifle) gets
+  nothing.
 - Then it's **gone for 165 seconds**, leaving a translucent grey ghost behind so
-  the spot still reads as a resupply point you can plan around.
-- A crate **refuses to be spent** if you're already full. Losing a resupply to a
-  walk-past would be infuriating.
+  the spot still reads as a resupply point you can plan around. The others are
+  told who took it, whoever was holding E on it included.
+- A crate **refuses to be spent** if you're already full, and walking past one
+  with a nearly full gun leaves it alone. Losing a resupply to a walk-past would
+  be infuriating.
 - All six reset between rounds, so a new round never opens with half its resupply
-  still on cooldown.
+  still on cooldown. Buying an Airdrop brings every spent one back at once.
+- Under **NO AMMO DROPS** a spent crate stays spent for the round, so there it is
+  always the hold: nobody spends one by walking into it.
 
 Placing them is a real design decision: six crates and a 165-second cooldown is
 what stops a team camping one corner. Spread them so that holding any single
@@ -508,41 +629,72 @@ position runs you dry.
 ### Tuning
 
 `MapConfig.AmmoCrates` — respawn time, hold duration, how much a crate gives,
-whether it leaves a ghost.
+whether it leaves a ghost, and the walking up: `AutoNeed` is how much of a
+reserve has to be gone first (0.25, a quarter; 0 switches it off), `AutoReach`
+how near is near enough. If footsteps keep eating crates that somebody was
+saving, raise `AutoNeed` to 0.5.
 
 ---
 
 ## The map vote
 
-It appears at exactly two moments, and nowhere else.
+It appears at two moments.
 
-**After a round ends.** It draws over the scoreboard rather than replacing it:
-the scoreboard is what you are reading, and the vote is a second thing to do
-while you read it. That is why the vote sits above the menu in the display order.
+**During the lobby's countdown** (the idle vote). The lobby waits for somebody
+to choose a mode before it counts down, so a running countdown is a commitment
+to going in, and the vote asks which map while it runs
+(`MapConfig.Vote.OnFreshServer`). It covers the menu. The lobby clock's chip
+steps aside while the vote is up, and the vote carries the lobby's own seconds
+beside its fuse, through DECIDED and the result too, so exactly one countdown is
+ever on screen.
 
-**Not during the lobby.** The first round of a fresh server uses `DefaultMap`.
+**After a round**, over the scoreboard: the scoreboard is what you are reading
+and the vote is a second thing to do while you read it. That is why the vote
+sits above the menu in the display order.
 
-That is `MapConfig.Vote.OnFreshServer`, and it is off for a specific reason worth
-knowing before turning it on: the lobby countdown is *not* a signal that anybody
-chose anything. `MatchmakingService` counts a player who has picked nothing as a
-vote for the default mode, so the countdown starts within a second of the first
-join. Every second of it is a second the player is sitting on the main menu
-reading the mode list — so a vote during the countdown is a vote thrown over the
-menu, which is exactly what it is not supposed to be.
+Each map is a case file: the map's own card picture (`MapConfig` `image`), its
+name, its one line of loot or finale (`UI/MapDossier`; none for Crossroads in a
+Campaign vote, because its loot room stays shut there), tally marks for its
+votes, and a share bar along its foot. Votes stay anonymous: one hand-cut mark
+per vote, each leaning its own way like survivors counting on a wall, the fifth
+a slash across the four. Behind the files, the focused map's own wide picture
+(`MapConfig` `backdrop`) fills the screen, faint; a map without one lends its
+card picture, fainter still. A picture that does not load leaves a dark block
+with small corner marks on the card and the plain ground behind it, and
+`ImageCheck` names the map in the output.
 
-If a vote's round never starts — the last player leaves, matchmaking cancels —
-the card closes itself after eight seconds rather than waiting for a map load
-that is never coming.
+The files lay themselves out to the screen they are on (`UI/VoteBoardLayout`,
+checked by `scripts/vote_board.py` over ten screens and two to six maps). They
+use either a header and footer, or a column on the left with the focused map's
+dossier slip, in however many rows give the pictures the most room. Nothing goes
+under Roblox's top bar, and the vote lays itself out again when the window
+resizes or the phone turns. On a desktop or tablet with four maps, the slip
+carries an old dried-blood QUARANTINE stamp: every map is a sealed zone the team
+is choosing to walk into. It never moves.
 
+Vote by clicking or tapping a file, with keys **1**-**9** (a keycap on each file
+says which), or with the pad's A. You can change your vote until the clock runs
+out, and YOUR PICK moves with it. **HIDE** (or B, or Escape) puts the vote away
+without withdrawing your vote, until the next vote. While a panel (the
+shop, the settings, the pause menu, any that fills the screen) or Roblox's own
+menu is open over the vote, B and Escape close that first and leave the vote up,
+and a controller stays in the panel until it goes. **MAIN MENU** hides it and opens the menu. The turnout
+line counts the players in the server, exactly what the early settle counts (3
+OF 4 VOTED).
 
-Runs automatically as a round ends, underneath the scoreboard, for 20 seconds.
-Click a card or press **1** / **2**. You can change your vote until the clock runs
-out.
+When nobody left could change the result, the server shortens the clock to
+`SettledSeconds` and the vote says DECIDED. A tie breaks **away** from the map
+you just played. When that map is on the vote it carries a PLAYED LAST tag and
+the hint says TIES GO TO ANOTHER MAP: an even split that replays the same map
+reads as a vote that was never counted. The first vote on a fresh server shows
+neither, because the map the server loaded at boot (`MapConfig.DefaultMap`) has
+not been played yet; the server still breaks a tie away from it. The winner is
+announced in beats: NEXT: <MAP>, its NEXT stamp, the losers going dark. The slot
+beside the fuse reads CLEARING and then LOADING only while the map really swaps.
+The vote starts its 0.22 s fade 0.35 s after the map reports itself ready, so it
+is gone about 0.57 s after that, or at eight seconds if no round starts.
 
-A tie breaks **away** from the map you just played — an even split that replays
-the same map reads as a vote that was never counted.
-
-The winner is cloned into storage the moment it's decided, while the scoreboard
-is still up, so the actual swap is nearly instant.
-
-Tuning is in `MapConfig.Vote`.
+The winner is cloned into storage the moment it's decided, so the swap itself is
+nearly instant. The rules are tuned in `MapConfig.Vote`; the look and the fit in
+`UITheme.VoteBoard`; the QUARANTINE stamp and the tallies' lean in
+`UITheme.Outbreak`.

@@ -13,9 +13,9 @@
 	The poses are checked and drawn offline by scripts/pose_previz.py, which
 	carries its own Python copy of PoseRig's maths. That copy is only worth
 	trusting if it gives the bodies the game gives. This script asks the game:
-	it solves every standing and lying pose with the real PoseRig, on the real
-	default rigs and (in Play mode) on everybody's actual avatar, and prints
-	where the body ends up. The previz rebuilds those same rigs from this
+	it solves every pose but the Charger's carry with the real PoseRig, on the
+	real default rigs and (in Play mode) on everybody's actual avatar, and
+	prints where the body ends up. The previz rebuilds those same rigs from this
 	output, solves them itself, and lists every point that disagrees.
 
 	── WHAT IT PRINTS ──────────────────────────────────────────────────────────
@@ -27,9 +27,10 @@
 	  POSE_RIG StdR15 {"name":...}            the rig itself, as one JSON line
 	  POSE_GOLDEN Downed StdR15 pelvis=(x,y,z) chest=(...) head=(...) handR=(...) footR=(...)
 	One POSE_RIG line per rig, then one POSE_GOLDEN line for every pose that
-	stands or lies on the floor (the ledge and the Charger's carry need a wall
-	or a Charger, so they are left to the lineup), plus two test-only probe
-	poses (PROBES below). The points are where that body part ends up,
+	stands or lies on the floor, for both ledge poses (hung from a lip that is
+	worked out, not built: see goldenLedge), and for two test-only probe poses
+	(PROBES below). Only the Charger's carry is left to the lineup, since it
+	needs a Charger. The points are where that body part ends up,
 	relative to the point on the floor under the root, in studs, three
 	decimals:
 	  pelvis   the hip centre, midway between the two hip joints
@@ -71,15 +72,17 @@ local utilFolder = sharedFolder and sharedFolder:FindFirstChild("Util")
 local configFolder = sharedFolder and sharedFolder:FindFirstChild("Config")
 local poseRigModule = utilFolder and utilFolder:FindFirstChild("PoseRig")
 local configModule = configFolder and configFolder:FindFirstChild("SurvivorPoseConfig")
-if not poseRigModule or not configModule then
+local mapModule = configFolder and configFolder:FindFirstChild("MapConfig")
+if not poseRigModule or not configModule or not mapModule then
 	warn(
 		TAG
-			.. " ReplicatedStorage.Shared.Util.PoseRig or Shared.Config.SurvivorPoseConfig is missing: sync with Rojo first."
+			.. " ReplicatedStorage.Shared.Util.PoseRig, Shared.Config.SurvivorPoseConfig or Shared.Config.MapConfig is missing: sync with Rojo first."
 	)
 	return
 end
 local PoseRig = require(poseRigModule)
 local SurvivorPoseConfig = require(configModule)
+local HANG_DROP = require(mapModule).Ledges.HangDrop
 
 --[[ Where the rigs wait while they are measured: far below anything a map
      builds and out of every camera. A body's position changes none of the
@@ -290,10 +293,53 @@ local function bottomOf(world: { [string]: CFrame }, model: Model, names: { stri
 	return nil
 end
 
+--[[ A ledge pose on one rig: the root HangDrop under a lip whose face is
+     LEDGE_GAP in front of it, facing world -Z, which is where the server hangs
+     a survivor and pose_previz.py hangs its own. The steps are
+     SurvivorPoseFit's ledgeFit and ledgePose with the rays that find a real
+     wall left out, so what --compare checks here is PoseRig's own answer for
+     this avatar's arms: how low it hangs, how near the wall, and where its hands
+     hold on. ]]
+local LEDGE_GAP = 1.2
+local function goldenLedge(rig: any, pose: any, late: boolean): { [string]: CFrame }
+	local rootCFrame = rig.root.CFrame
+	local frame = CFrame.new(rootCFrame.Position + Vector3.new(0, HANG_DROP, -LEDGE_GAP))
+	local function shouldersIn(p: any): { [string]: Vector3 }
+		local out = PoseRig.shoulders(rig, p, frame, rootCFrame)
+		return { R = frame:PointToObjectSpace(out.R), L = frame:PointToObjectSpace(out.L) }
+	end
+	pose.pelvis = Vector3.zero
+	local trunk = PoseRig.fk(rig, PoseRig.solve(rig, pose, frame, rootCFrame), rootCFrame)
+	local nearest = PoseRig.lowest(rig, trunk, PoseRig.coreNames(rig), frame.ZVector) - frame.Z
+	local hips, grips = PoseRig.ledgeHang(rig, shouldersIn(pose), nearest, 0, false, late)
+	pose.pelvis = hips / PoseRig.scale(rig)
+
+	local shoulders = shouldersIn(pose)
+	local wanted = if late then { R = grips.R } else grips
+	local pole = SurvivorPoseConfig.Ledge
+	local overrides = {}
+	for side, target in PoseRig.ledgeTargets(rig, shoulders, wanted, PoseRig.scale(rig)) do
+		local out = if side == "R" then pole.PoleOut else -pole.PoleOut
+		local held = PoseRig.twoBone(
+			rig,
+			side,
+			frame * shoulders[side],
+			frame * target,
+			Vector3.new(out, 0, pole.PoleBack),
+			frame
+		)
+		for name, turn in held do
+			overrides[name] = turn
+		end
+	end
+	return PoseRig.solve(rig, pose, frame, rootCFrame, overrides)
+end
+
 --[[ One pose on one rig, solved the way the controller solves a body standing
      on flat ground: compile, the pose frame on the floor under the root facing
      world -Z (yaw 0), the floor fit (lying poses) or the raise-only clamp
-     (standing ones), solve, FK. Only PoseRig's own API is called. ]]
+     (standing ones), solve, FK; a ledge pose hung as goldenLedge says. Only
+     PoseRig's own API is called. ]]
 local function goldenLine(rigName: string, model: Model, rig: any, key: string, raw: any): string
 	local pose = table.clone(PoseRig.compile(raw, rig.kind))
 	if pose.pelvis == nil then
@@ -303,9 +349,14 @@ local function goldenLine(rigName: string, model: Model, rig: any, key: string, 
 	local rootCFrame = rig.root.CFrame
 	local floorY = rootCFrame.Y - SurvivorPoseConfig.standHeight(model)
 	local frame = CFrame.new(rootCFrame.X, floorY, rootCFrame.Z)
-	local fitted = PoseRig.floorFit(rig, pose, frame, rootCFrame, floorY, raw.anchor == "root")
-	pose.pelvis = Vector3.new(pose.pelvis.X, fitted, pose.pelvis.Z)
-	local transforms = table.clone(PoseRig.solve(rig, pose, frame, rootCFrame, nil))
+	local transforms
+	if raw.anchor == "ledge" then
+		transforms = table.clone(goldenLedge(rig, pose, raw.arms == "ikR"))
+	else
+		local fitted = PoseRig.floorFit(rig, pose, frame, rootCFrame, floorY, raw.anchor == "root")
+		pose.pelvis = Vector3.new(pose.pelvis.X, fitted, pose.pelvis.Z)
+		transforms = table.clone(PoseRig.solve(rig, pose, frame, rootCFrame, nil))
+	end
 	if raw.mask == "upper" then
 		local keep = UPPER_MASK[rig.kind]
 		for name in transforms do
@@ -454,7 +505,7 @@ end
 
 local poseRaw = {}
 for key, raw in SurvivorPoseConfig.Poses do
-	if raw.anchor == "floor" or raw.anchor == "root" then
+	if raw.anchor ~= "carry" then
 		poseRaw[key] = raw
 	end
 end

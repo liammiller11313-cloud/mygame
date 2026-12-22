@@ -99,7 +99,7 @@ GeneratorConfig.Presentation = table.freeze({
 	}),
 	[GeneratorConfig.Kind.PhaseAlign] = table.freeze({
 		title = "PHASE ALIGN",
-		instruction = "TURN EVERY DIAL TO THE TARGET \226\128\148 A DIAL TURNS ITS RIGHT NEIGHBOUR TOO",
+		instruction = "TURN EVERY DIAL TO THE TARGET \226\128\148 A DIAL TURNS ITS RIGHT NEIGHBOR TOO",
 	}),
 })
 

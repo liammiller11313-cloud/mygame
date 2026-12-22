@@ -28,11 +28,13 @@
 	teammate goes down and UP on a revive. The panel code here keeps the truth
 	in the panel and records what it meant to show — basePosition, stripeRest,
 	statusText and statusColor — so that BarFx can put it back when an effect
-	ends. Nothing in this file animates a panel's chrome.
+	ends. Nothing in this file animates a panel's chrome. Which word that status
+	is, and whose colours the panel is in, are TeamPanel's.
 
 	── WHERE THE DATA COMES FROM ───────────────────────────────────────────────
 	Attributes and their changed signals, with one exception. Nothing here polls
-	a value, and nothing here asks a service for state it could read off a
+	a value (but the seconds left of a revive, which are counted here and never
+	sent), and nothing here asks a service for state it could read off a
 	Player. Attributes replicate on write, so a HUD driven by them costs zero
 	bandwidth while nothing is happening, which during a breather and most of a
 	wave is most of the time.
@@ -80,6 +82,7 @@ local GameConfig = require(Shared.Config.GameConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local RequisitionConfig = require(Shared.Config.RequisitionConfig)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
@@ -88,8 +91,11 @@ local BarFx = require(script.Parent.BarFx)
 local Glyph = require(script.Parent.Glyph)
 local ItemIcon = require(script.Parent.ItemIcon)
 local KillRun = require(script.Parent.KillRun)
+local PadGlyph = require(script.Parent.PadGlyph)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local TeamPanel = require(script.Parent.TeamPanel)
 local TopStack = require(script.Parent.TopStack)
+local TouchLayout = require(script.Parent.TouchLayout)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
@@ -116,13 +122,41 @@ local MAX_SURVIVORS = GameConfig.MaxSurvivors
 local BAR_CHASE_SPEED = 16
 local BAR_EPSILON = 0.0015
 
---[[ A magazine below this fraction turns red. Not a balance number — it is the
-     point at which the player should be thinking about cover, not arithmetic. ]]
+--[[ A magazine or a reserve below this fraction turns orange. Not a balance
+     number — it is the point at which the player should be thinking about cover,
+     or about where the next crate is, not about arithmetic. ]]
 local LOW_AMMO_FRACTION = 0.25
+
+--[[
+	The colour of a count of rounds: `rest` while there are plenty, orange when it
+	is low, red when it is gone. The ladder health already uses (UITheme.Color),
+	and each step of it is darker than the last as well as redder, which is what a
+	player who cannot tell orange from red has to go by.
+
+	Low has to be less than full. The least a gun can hold and still be called low
+	is one round, and one round is the whole magazine of a flare gun or a rocket
+	launcher: those were in red from the moment they were loaded.
+]]
+local function ammoColor(count: number, full: number, rest: Color3): Color3
+	if count <= 0 then
+		return COLOR.Danger
+	end
+	if count < full and count <= math.max(full * LOW_AMMO_FRACTION, 1) then
+		return COLOR.Warning
+	end
+	return rest
+end
 
 --[[ Room for "/ 426", the widest reserve in the roster, at TextSize.Large. The
      magazine count takes whatever is left of the panel. ]]
 local RESERVE_WIDTH = 62
+
+--[[ The swap button a touchscreen makes of the ammo panel (buildAmmo): how far
+     its tab sticks out, the box its two arrows are drawn in, and how soon after
+     FIRE went down or up a finger landing on it is taken for a missed FIRE.
+     A thumb firing three times a second is off the button for a fifth of one, and
+     one that means to swap takes longer than that to get here. ]]
+local SWAP = table.freeze({ Tab = 22, Sign = 26, AfterFire = 0.2 })
 
 --[[
 	The feed carried survivor deaths only — a handful in a whole round. It now
@@ -135,17 +169,11 @@ local RESERVE_WIDTH = 62
 	  HARD_MAX  rows that physically exist. They are pooled and recycled, so a
 	            wave of kills never means a wave of Instance.new.
 ]]
---[[ How far the survivor stack lifts off the bottom-left corner on a touch
-     device. Roblox's movement thumbstick lives there — the dynamic one follows
-     the finger anywhere in the left half — and the four survivor bars were being
-     drawn underneath it. Nothing is broken by the overlap, since the panels are
-     read-only, but a thumb and a joystick sitting on top of the one piece of
-     information you check constantly is not a HUD. ]]
-local THUMBSTICK_INSET = 200
-
 --[[ Fewer kill feed rows on a phone. Seven rows of churn during a horde is a
      third of a handset's height moving in the corner of your eye, and the feed
-     is the least load-bearing thing on the screen. ]]
+     is the least load-bearing thing on the screen. The most there may be: on a
+     short screen the pad's top row reaches up to it, and TouchLayout.feedRows
+     says how many are left. ]]
 local TOUCH_FEED_LIMIT = 4
 
 local KILLFEED_MAX = 5
@@ -154,6 +182,9 @@ local KILLFEED_LIFETIME = 5.0
 local KILLFEED_FADE = 0.6
 local KILLFEED_ROW_HEIGHT = 18
 local KILLFEED_WIDTH = 380
+--[[ The least a row can say itself in, with the gun left out and the type at its
+     smallest. Rows go before the feed is narrower than this. See layoutFeed. ]]
+local KILLFEED_NARROW = 200
 
 --[[ Kill feed victims arrive as display names, not enum keys, so this maps one
      back to the definition that can say whether the thing that just died was a
@@ -165,10 +196,29 @@ end
 
 -- The identity stripe down the left edge of a survivor panel.
 local STRIPE_WIDTH = 3
+-- Where a panel's name and bar start, clear of the stripe, and what the bar leaves on its right.
+local PANEL_INSET = STRIPE_WIDTH + LAYOUT.PanelPadding
 
--- Two bars rotated to the panel's own diagonal, which is what makes the X read
--- as "this slot is struck out" rather than as a decorative cross.
-local DEAD_X_ANGLE = math.deg(math.atan2(LAYOUT.SurvivorPanelHeight, LAYOUT.SurvivorPanelWidth))
+--[[
+	What is inside a survivor panel, for its two sizes: how far down the name's
+	line starts and how tall it is, its type, the bar's height and what is left
+	under it.
+
+	Full is every panel there was until phones: yours always, and everybody's on
+	a screen with the room. Slim is a teammate's on a short one, 28 tall
+	(UI/TouchLayout): the name at a size a phone still reads and a thinner bar,
+	because four full panels and the cards above them do not fit over a
+	thumbstick in 520 pixels.
+
+	Word is how wide the word on the right may be on either (TeamPanel), and the
+	name gets the rest: sixteen letters of it. Most guns' names fit in the 96, and
+	the ones that do not are cut.
+]]
+local PANEL_SHAPE = table.freeze({
+	Word = 96,
+	Full = table.freeze({ nameY = 3, line = 18, text = TEXT.Body, bar = LAYOUT.HealthBarHeight, foot = 7 }),
+	Slim = table.freeze({ nameY = 2, line = 16, text = TEXT.Small, bar = 6, foot = 3 }),
+})
 
 --[[
 	The hotbar, in Left 4 Dead's order: what you shoot with, what you fall back
@@ -213,10 +263,14 @@ local COUNT_SLOTS: { [string]: boolean } = { [SLOT.Primary] = true, [SLOT.Second
      panel. ]]
 local HOTBAR_MARKER_HEIGHT = 3
 
---[[ Where a notice sits, as a fraction of screen height. Just above the middle:
-     high enough not to sit on the crosshair, low enough to be inside the cone a
-     player is actually looking at. ]]
-local NOTICE_Y = 0.42
+--[[ A notice sits just above the middle (TouchLayout.NoticeY): high enough not to
+     sit on the crosshair, low enough to be inside the cone a player is actually
+     looking at.
+
+     Not on a phone, where that is the countdown's own line and the crosshair's
+     top tick is through the letters: there it takes the last place in the strip
+     under the wave clock (TopStack's "Notice"), a size smaller. See placeNotice. ]]
+local NOTICE_LINE = TEXT.Large + 6
 local NOTICE_SECONDS = 2.2
 local NOTICE_FADE = 0.5
 
@@ -241,10 +295,17 @@ local NOTICE_FADE = 0.5
 	collects the money as one running total instead (KillRun.absorbEarned), and
 	a popup per kill climbing out of the middle of the screen would only be the
 	same number said twice. Outside a run this is exactly what it always was.
+
+	A phone has no room under the crosshair: the prompt starts where its lower
+	tick ends. So there the number climbs beside it, on the LEFT, below the line a
+	dead special's name is struck out on (UI/KillConfirm) and across from the run's
+	rail. See earnPosition.
 ]]
 local EARN_Y = 0.565
 local EARN_SECONDS = 1.1
 local EARN_RISE = 26 -- reference pixels it travels before it is gone
+-- On a phone: its right edge left of the middle, how far under the middle it starts, and its climb.
+local EARN_SHORT = table.freeze({ Beside = 64, Below = 40, Climb = 14 })
 --[[ Two kills a second is normal in a horde and eight is possible. A pool of
      six is enough that a burst reads as several numbers rather than one
      flickering label, and small enough to cost nothing. ]]
@@ -295,9 +356,14 @@ local ammo: {
 	name: TextLabel,
 	mag: TextLabel,
 	reserve: TextLabel,
+	word: TextLabel,
 	reloading: TextLabel,
 	reloadBar: Frame,
 	reloadFill: Frame,
+	-- The swap button a touchscreen makes of the panel. See buildAmmo.
+	tap: TextButton,
+	swap: Frame,
+	arrows: any,
 }
 --[[ Kept exhaustive on purpose. An entry that carries a field this type does
      not mention is a field refreshItems can silently read as nil, which is
@@ -316,7 +382,7 @@ local itemSlots: {
 } =
 	{}
 local objective: { frame: Frame, label: TextLabel, bar: Frame, fill: Frame }
-local notice: { label: TextLabel, until_: number }
+local notice: { label: TextLabel, bounds: UITextSizeConstraint, until_: number }
 local earnLabels: { { label: TextLabel, until_: number, amount: number } } = {}
 local earnCursor = 0
 local wallet: { label: TextLabel, litUntil: number }? = nil
@@ -336,8 +402,10 @@ local panels: { [Player]: any } = {}
 	reshuffle every time somebody's health changes.
 
 	`rosterIndex` is which of the four bars a player IS, recomputed by relayout
-	from who is actually playing. It drives the panel's position AND their
-	identity colour everywhere else in the interface — see getSurvivorColor.
+	from who is actually playing. It is only the panel's place. Their COLOUR is
+	neither of these: it is a number the server gives them (Attributes.Player
+	.Colour), because both of these are worked out on this screen alone, and two
+	screens working it out for themselves drew the same person in two colours.
 
 	These used to be one sticky number handed out on join, which is wrong the
 	moment the people in the server are not the people playing. In Versus that is
@@ -350,7 +418,20 @@ local panels: { [Player]: any } = {}
 local joinSeq: { [Player]: number } = {}
 local rosterIndex: { [Player]: number } = {}
 local nextJoinSeq = 0
-local killFeed: { { label: TextLabel, age: number } } = {}
+--[[ What a row says is kept beside it, so it can be said again in less room: the
+     three colours as RichText wants them, and `mark`, the HS of a headshot. ]]
+type FeedRow = {
+	label: TextLabel,
+	age: number,
+	killer: string,
+	gun: string,
+	mark: string,
+	victim: string,
+	killerColor: string,
+	markColor: string,
+	victimColor: string,
+}
+local killFeed: { FeedRow } = {}
 local killFeedPool: { TextLabel } = {}
 -- UIListLayout ties on equal LayoutOrder, so entries carry a running number and
 -- the newest kill is always the bottom line.
@@ -364,11 +445,22 @@ local state = {
 	     glance a red 0 and a red 3 look identical. The zero pulses; the low
 	     count sits still. Set by refreshAmmo, read by the frame loop. ]]
 	ammoEmpty = false,
+	-- WeaponController's answer to whether to say HOLD TO RELOAD. Read each frame.
+	reloadHint = false,
+	-- When FIRE last went down or up, for the swap button right under it on a phone.
+	firedAt = 0,
 	objectiveText = "",
 	--[[ Set from InputController's scheme. The HUD is the same HUD on every
 	     device; this only moves things out from under the controls a touchscreen
 	     adds and drops the decoration a 390px-tall screen has no room for. ]]
 	touch = false,
+	--[[ How tall the survivor stack is as relayout last built it, gaps and all.
+	     The cards above it ask (getPanelTop). ]]
+	panelRise = 0,
+	-- How many kill feed rows there is room for, as layoutFeed last worked it out.
+	feedRows = KILLFEED_HARD_MAX,
+	-- PLAYER COLORS is on COLORBLIND: UITheme's second palette, and a number before every name.
+	blindColors = false,
 }
 
 -- ── construction helpers ────────────────────────────────────────────────────
@@ -386,13 +478,6 @@ local function stroke(instance: Instance, color: Color3?): UIStroke
 	line.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	line.Parent = instance
 	return line
-end
-
---[[ Rec. 601 luma. A flat channel average turns the blue survivor into mud and
-     the green one into paper, which defeats the point of desaturating. ]]
-local function desaturate(color: Color3): Color3
-	local luma = color.R * 0.299 + color.G * 0.587 + color.B * 0.114
-	return Color3.new(luma, luma, luma)
 end
 
 local function hex(color: Color3): string
@@ -417,11 +502,11 @@ end
 -- ── survivor panels ─────────────────────────────────────────────────────────
 
 --[[
-	Colour slots are handed out on join and held until the player leaves, so a
-	survivor keeps the same colour for the whole round. OutlineController and
-	SubtitleController read the assignment back out of here rather than deriving
-	their own, because a teammate whose outline and HUD panel disagree about
-	which one they are is worse than no colour at all.
+	A survivor's colour comes from the server and is theirs for as long as they are
+	here (getSurvivorColor). OutlineController, SubtitleController and the rest
+	read it back out of here rather than deriving their own, because a teammate
+	whose outline and HUD panel disagree about which one they are is worse than no
+	colour at all.
 ]]
 --[[ Arrival order, once, never reused. Only a tiebreak — see the note on the
      two tables above. ]]
@@ -451,11 +536,11 @@ local function createPanel(target: Player)
 	     of addPlayer and on every state change after it, is what actually decides
 	     both — this is only so the frame is not built with a nil colour. ]]
 	local index = assignJoinSeq(target)
-	local identity = UITheme.getSurvivorColor(index)
+	local identity = HudController:getSurvivorColor(target)
 
+	-- Its size, and the size and place of everything in it, are shapePanel's.
 	local frame = Widgets.frame(panelHolder, "Survivor_" .. target.Name, COLOR.Panel, 0.12)
 	frame.AnchorPoint = Vector2.new(0, 1)
-	frame.Size = UDim2.fromOffset(LAYOUT.SurvivorPanelWidth, LAYOUT.SurvivorPanelHeight)
 	frame.Position = UDim2.fromOffset(0, 0)
 	corner(frame)
 	local border = stroke(frame, target == player and COLOR.BorderBright or COLOR.Border)
@@ -463,24 +548,17 @@ local function createPanel(target: Player)
 	local stripe = Widgets.frame(frame, "Stripe", identity)
 	stripe.Size = UDim2.new(0, STRIPE_WIDTH, 1, 0)
 
-	local contentX = STRIPE_WIDTH + LAYOUT.PanelPadding
-	local rightInset = contentX + LAYOUT.PanelPadding
-
-	local name = Widgets.label(frame, "Name", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
-	name.Position = UDim2.fromOffset(contentX, 3)
-	name.Size = UDim2.new(1, -(rightInset + 72), 0, 18)
+	-- What it says is relayout's, which knows whether their number goes in front.
+	local name = Widgets.label(frame, "Name", FONT.Heading, TEXT.Body, identity)
 	name.TextTruncate = Enum.TextTruncate.AtEnd
-	name.Text = string.upper(target.DisplayName)
 
 	local status = Widgets.label(frame, "Status", FONT.Body, TEXT.Tiny, COLOR.TextSecondary)
 	status.AnchorPoint = Vector2.new(1, 0)
-	status.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, 4)
-	status.Size = UDim2.fromOffset(70, 16)
 	status.TextXAlignment = Enum.TextXAlignment.Right
+	-- CLASSIC ROCKET LAUNCHER in a teammate's hands is cut here; no trouble word is this long.
+	status.TextTruncate = Enum.TextTruncate.AtEnd
 
 	local barBg = Widgets.frame(frame, "Bar", COLOR.Background)
-	barBg.Position = UDim2.new(0, contentX, 1, -(LAYOUT.HealthBarHeight + 7))
-	barBg.Size = UDim2.new(1, -rightInset, 0, LAYOUT.HealthBarHeight)
 	barBg.ClipsDescendants = true
 	corner(barBg)
 
@@ -502,12 +580,13 @@ local function createPanel(target: Player)
 	local deadX = Widgets.frame(frame, "DeadX", COLOR.Danger, 1)
 	deadX.Size = UDim2.new(1, 0, 1, 0)
 	deadX.Visible = false
+	local slashes: { [number]: Frame } = {}
 	for sign = -1, 1, 2 do
 		local slash = Widgets.frame(deadX, "Slash", COLOR.Danger, 0.25)
 		slash.AnchorPoint = Vector2.new(0.5, 0.5)
 		slash.Position = UDim2.fromScale(0.5, 0.5)
 		slash.Size = UDim2.new(1, -8, 0, 2)
-		slash.Rotation = DEAD_X_ANGLE * sign
+		slashes[sign] = slash
 	end
 
 	local record = {
@@ -524,7 +603,12 @@ local function createPanel(target: Player)
 		temp = temp,
 		revive = revive,
 		deadX = deadX,
+		slashes = slashes,
 		trove = Trove.new(),
+
+		-- What shapePanel last made it: its height, and the size of the word on its right.
+		height = 0,
+		small = 0,
 
 		permTarget = 0,
 		permCurrent = 0,
@@ -543,11 +627,42 @@ local function createPanel(target: Player)
 		stripeRest = identity,
 		statusText = "",
 		statusColor = COLOR.TextSecondary,
+		-- The seconds a revive's countdown was last written at; TeamPanel's.
+		seconds = nil :: number?,
 	}
 	--[[ BLEED BARS. The chunk, the shine and the panel's punch scale are built
 	     here, with the panel, so that a hit never creates anything. ]]
 	BarFx.attach(record)
 	return record
+end
+
+--[[ A panel at `height`, with everything in it fitted to that: full, or a
+     teammate's slim one on a phone (PANEL_SHAPE). Written only when
+     one of the two answers moves, so relayout can ask for it every time. ]]
+local function shapePanel(record: any, height: number, small: number)
+	if record.height == height and record.small == small then
+		return
+	end
+	record.height = height
+	record.small = small
+	local shape = if height < LAYOUT.SurvivorPanelHeight then PANEL_SHAPE.Slim else PANEL_SHAPE.Full
+	local right = PANEL_INSET + LAYOUT.PanelPadding
+
+	record.frame.Size = UDim2.fromOffset(LAYOUT.SurvivorPanelWidth, height)
+	record.name.TextSize = shape.text
+	record.name.Position = UDim2.fromOffset(PANEL_INSET, shape.nameY)
+	record.name.Size = UDim2.new(1, -(right + PANEL_SHAPE.Word + 2), 0, shape.line)
+	record.status.TextSize = small
+	record.status.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, shape.nameY + (shape.line - 16) / 2)
+	record.status.Size = UDim2.fromOffset(PANEL_SHAPE.Word, 16)
+	record.bar.Position = UDim2.new(0, PANEL_INSET, 1, -(shape.bar + shape.foot))
+	record.bar.Size = UDim2.new(1, -right, 0, shape.bar)
+	-- The X is rotated to the panel's own diagonal, which is what makes it read
+	-- as "this slot is struck out" rather than as a decorative cross.
+	local slant = math.deg(math.atan2(height, LAYOUT.SurvivorPanelWidth))
+	for sign, slash in record.slashes do
+		slash.Rotation = slant * sign
+	end
 end
 
 --[[ The local player's panel sits at the bottom of the stack and every teammate
@@ -559,22 +674,37 @@ local function relayout()
 		playing changes and who joined first does not.
 
 		Everybody is ranked, not filtered: players who are actually playing sort
-		ahead of spectators, and arrival order breaks the tie. Taking the first
-		four of THAT is one rule covering every case — a full Versus half, a
-		Classic server with a spectator in it, and the moment at a round start
-		when nobody has spawned yet and every player is briefly Spectating. A
-		filter would have blanked the whole HUD for that moment.
+		ahead of spectators, then by their colour's number, so every screen
+		stacks the same team in the same order, and arrival order breaks what
+		tie is left. Taking the first four of THAT is one rule covering every
+		case — a full Versus half, a Classic server with a spectator in it, and
+		the moment at a round start when nobody has spawned yet and every player
+		is briefly Spectating. A filter would have blanked the whole HUD for that
+		moment.
 	]]
 	local ranked: { any } = {}
 	for _, record in panels do
+		-- Nobody's number sorts last: 0 is somebody watching, with every colour taken.
+		local number = tonumber(record.player:GetAttribute(PA.Colour)) or 0
+		record.number = if number > 0 then number else math.huge
 		table.insert(ranked, record)
 	end
 	table.sort(ranked, function(a, b)
 		if isPlaying(a) ~= isPlaying(b) then
 			return isPlaying(a)
+		elseif a.number ~= b.number then
+			return a.number < b.number
 		end
 		return joinSeq[a.player] < joinSeq[b.player]
 	end)
+	--[[ Classic and Campaign take eight people and there are four panels. Your own
+	     is always one of them, whatever your number: it is the only place that
+	     says how much health you have left. Unless you are only watching, and
+	     there are four people playing to show. ]]
+	local mine = table.find(ranked, panels[player])
+	if mine and mine > MAX_SURVIVORS and isPlaying(ranked[mine]) == isPlaying(ranked[MAX_SURVIVORS]) then
+		table.insert(ranked, MAX_SURVIVORS, table.remove(ranked, mine))
+	end
 
 	local order: { any } = {}
 	table.clear(rosterIndex)
@@ -584,23 +714,16 @@ local function relayout()
 		if onRoster then
 			record.index = rank
 			rosterIndex[record.player] = rank
-			--[[ The colour follows the roster POSITION, not the player. With four
-			     colours and up to eight players, a colour tied to arrival wraps —
-			     so in Versus two of the four survivors on screen could be drawn in
-			     the same orange, on their panels and on their outlines through
-			     walls, which is the one thing this colour exists to prevent. ]]
-			--[[ And the colour IS the identity from now on. Only the stripe used
-			     to be painted, so the next health tick repainted it from the
-			     join-order colour, and the kill feed used that one too, out of
-			     step with the outline and the subtitle. Painted through the same
-			     rule as refreshPanel, so a dead or black-and-white player's stripe
-			     does not flash back to full colour when someone else moves. ]]
-			record.identity = UITheme.getSurvivorColor(rank)
-			local greyed = Attributes.get(record.player, PA.IsBlackAndWhite, false) == true
-				or record.state == STATE.Dead
-				or record.state == STATE.Spectating
-			record.stripeRest = if greyed then desaturate(record.identity) else record.identity
-			record.stripe.BackgroundColor3 = record.stripeRest
+			--[[ And who they are, asked again: the colour the server gave them, in
+			     the palette this player picked. Everything else on the panel
+			     and the kill feed reads it back off the record. Painted by the
+			     one rule refreshPanel paints by, so a dead or black-and-white
+			     player's panel does not flash back to full colour when somebody
+			     else moves. ]]
+			record.identity = HudController:getSurvivorColor(record.player)
+			record.name.Text = HudController:getSurvivorMark(record.player)
+				.. string.upper(record.player.DisplayName)
+			TeamPanel.paint(record)
 			table.insert(order, record)
 		end
 	end
@@ -616,32 +739,18 @@ local function relayout()
 	--[[ Kept as well as written. BarFx's jolt is an offset from this slot, so a
 	     relayout in the middle of one moves the jolt with the slot instead of
 	     leaving the panel parked beside it when the jolt ends. ]]
-	local step = LAYOUT.SurvivorPanelHeight + LAYOUT.SurvivorPanelGap
-	for row, record in order do
-		record.basePosition = UDim2.new(0, 0, 1, -(#order - row) * step)
+	local screen = TouchLayout.now()
+	local small = TouchLayout.smallText(screen)
+	local up = 0
+	for row = #order, 1, -1 do
+		local record = order[row]
+		local height = TouchLayout.panelHeight(screen, record.player == player)
+		shapePanel(record, height, small)
+		record.basePosition = UDim2.new(0, 0, 1, -up)
 		record.frame.Position = record.basePosition
+		up += height + LAYOUT.SurvivorPanelGap
 	end
-end
-
-local function statusFor(record): (string, Color3)
-	local survivorState = record.state
-	if survivorState == STATE.Dead then
-		return "DEAD", COLOR.Danger
-	elseif survivorState == STATE.Incapacitated then
-		return "HELP!", COLOR.HealthIncap
-	elseif survivorState == STATE.LedgeHanging then
-		return "HANGING", COLOR.HealthIncap
-	elseif survivorState == STATE.Pinned then
-		local by = Attributes.get(record.player, PA.PinnedBy, "")
-		local pinText = if by ~= "" then string.upper(by) else "PINNED"
-		return pinText, COLOR.Danger
-	elseif survivorState == STATE.Spectating then
-		return "AWAY", COLOR.TextDim
-	elseif Attributes.get(record.player, PA.IsBlackAndWhite, false) then
-		-- One more down is fatal. This is the most important word on the panel.
-		return "B&W", COLOR.TextSecondary
-	end
-	return "", COLOR.TextSecondary
+	state.panelRise = math.max(up - LAYOUT.SurvivorPanelGap, 0)
 end
 
 local function refreshPanel(record)
@@ -657,9 +766,16 @@ local function refreshPanel(record)
 	local permFraction = math.clamp(health / MAX_HEALTH, 0, 1)
 	local totalFraction = math.clamp((health + temp) / MAX_HEALTH, 0, 1)
 
-	record.permTarget = if incapacitated then 1 elseif dead then 0 else permFraction
+	-- On the floor the bar is not health, it is the time they have left, and it runs down.
+	record.permTarget = if incapacitated
+		then Attributes.get(target, PA.IncapLeft, 1)
+		elseif dead then 0
+		else permFraction
 	record.tempTarget = if incapacitated or dead then 0 else math.max(totalFraction - permFraction, 0)
-	record.reviveTarget = if incapacitated then Attributes.get(target, PA.ReviveProgress, 0) else 0
+	-- A revive, a pull off a ledge, or a defibrillator on somebody who is dead.
+	record.reviveTarget = if incapacitated or record.state == STATE.Dead
+		then Attributes.get(target, PA.ReviveProgress, 0)
+		else 0
 
 	if incapacitated then
 		record.perm.BackgroundColor3 = COLOR.HealthIncap
@@ -671,21 +787,17 @@ local function refreshPanel(record)
 		record.perm.BackgroundColor3 = UITheme.getHealthColor(totalFraction)
 	end
 
-	record.stripeRest = if blackAndWhite or dead then desaturate(record.identity) else record.identity
-	record.stripe.BackgroundColor3 = record.stripeRest
-	record.name.TextColor3 = if dead
-		then COLOR.TextDim
-		elseif blackAndWhite then COLOR.TextSecondary
-		else COLOR.TextPrimary
+	TeamPanel.paint(record)
 	record.frame.BackgroundTransparency = if dead then 0.45 else 0.12
 	record.deadX.Visible = record.state == STATE.Dead
-	record.pulsing = incapacitated
 
-	local text, color = statusFor(record)
+	local text, color = TeamPanel.words(record)
 	record.statusText = text
 	record.statusColor = color
 	record.status.Text = text
 	record.status.TextColor3 = color
+	-- HELP! breathes until somebody comes. The countdown that takes its place holds still to be read.
+	record.pulsing = incapacitated and record.seconds == nil
 
 	--[[ Last, once everything above is written. BarFx only records here — the
 	     new total and the state — and classifies once a frame, because a hit
@@ -698,15 +810,24 @@ local function watchPanel(record)
 	local function refresh()
 		refreshPanel(record)
 	end
-	for _, attribute in
-		{ PA.State, PA.Health, PA.TempHealth, PA.IsBlackAndWhite, PA.ReviveProgress, PA.PinnedBy }
-	do
+	for _, attribute in TeamPanel.Watched do
 		record.trove:connect(target:GetAttributeChangedSignal(attribute), refresh)
+	end
+	if target ~= player then
+		for _, attribute in TeamPanel.WatchedOnTeammates do
+			record.trove:connect(target:GetAttributeChangedSignal(attribute), refresh)
+		end
+		-- And my own side, which is whether they are a teammate at all.
+		record.trove:connect(player:GetAttributeChangedSignal(PA.VersusRole), refresh)
 	end
 	--[[ State is the one that can change WHO is on the roster, not just what
 	     their bar says — a Versus swap moves four people out of Spectating and
 	     four into it without anybody joining or leaving. ]]
 	record.trove:connect(target:GetAttributeChangedSignal(PA.State), function()
+		relayout()
+	end)
+	-- And which colour they are, which is their place in the stack as well.
+	record.trove:connect(target:GetAttributeChangedSignal(PA.Colour), function()
 		relayout()
 	end)
 	refresh()
@@ -819,6 +940,7 @@ local function refreshAmmo()
 	state.reloading = Attributes.get(player, LA.IsReloading, false)
 	ammo.reloading.Visible = state.reloading
 	ammo.reloading.TextTransparency = 0
+	ammo.word.Text = ""
 
 	if not definition then
 		-- An item slot is up, or the survivor is empty-handed. The counter still
@@ -857,9 +979,7 @@ local function refreshAmmo()
 	end
 
 	ammo.mag.Text = tostring(magazine)
-	ammo.mag.TextColor3 = if magazine <= math.max(definition.magSize * LOW_AMMO_FRACTION, 1)
-		then COLOR.Danger
-		else COLOR.TextPrimary
+	ammo.mag.TextColor3 = ammoColor(magazine, definition.magSize, COLOR.TextPrimary)
 
 	--[[ Only pulses while the gun is genuinely dry and nobody is fixing it. A
 	     zero that is already being reloaded is not news, and a counter flashing
@@ -872,8 +992,27 @@ local function refreshAmmo()
 	ammo.reserve.Text = if reserve < 0 then "/ ∞" else "/ " .. tostring(reserve)
 	--[[ Out of reserve is a different problem from out of magazine: it is the one
 	     the ammo crates exist to solve, and it is the only reason to break off
-	     and go looking for one. It gets its own red. ]]
-	ammo.reserve.TextColor3 = if reserve == 0 then COLOR.Danger else COLOR.TextSecondary
+	     and go looking for one. So it climbs the ladder too, with about three
+	     magazines left to go looking on. Not for a gun that never had a reserve
+	     (the Tesla Rifle): it is not running out of one. ]]
+	local cap = RequisitionConfig.reserveCap(Workspace, definition.reserveMax)
+	local spare = if cap > 0 then ammoColor(reserve, cap, COLOR.TextSecondary) else COLOR.TextSecondary
+	ammo.reserve.TextColor3 = spare
+
+	--[[ And in words under it, because a colour is never the only sign of
+	     anything. Not blinking: this is up for minutes at a time, and a line that
+	     blinks that long is one nobody reads any more. HOLD TO RELOAD borrows the
+	     line for the second it has something to say. ]]
+	if state.reloadHint then
+		ammo.word.Text, ammo.word.TextColor3 = "HOLD TO RELOAD", COLOR.Accent
+	elseif reserve == 0 and magazine <= 0 then
+		ammo.word.Text, ammo.word.TextColor3 = "NO AMMO", COLOR.Danger
+	elseif reserve == 0 and cap > 0 then
+		ammo.word.Text = if definition.magSize == 1 then "LAST ROUND" else "LAST MAGAZINE"
+		ammo.word.TextColor3 = spare
+	elseif spare == COLOR.Warning then
+		ammo.word.Text, ammo.word.TextColor3 = "LOW AMMO", spare
+	end
 end
 
 --[[
@@ -886,22 +1025,98 @@ end
 	This is the cheapest kind of game feel there is — the player learns they
 	picked something up from their peripheral vision instead of having to read
 	the panel.
+
+	── WHY NOBODY SAW IT ───────────────────────────────────────────────────────
+	It ran, and a tester looking for it saw nothing. It started fading on its
+	first frame and was under half strength within a quarter of a second. The
+	border it lit was already orange, since a filled slot's border is, so it
+	went from one orange to a slightly brighter one. And the tile behind the
+	picture got DARKER. Nothing on the tile ever became much brighter than it
+	was, which is the only thing the edge of an eye reacts to.
+
+	So now it holds at full strength for UITheme.ItemIcon.FlashHold, a third of
+	a second, before it fades, and the lit plate behind the picture is what
+	goes orange (see refreshItems and ItemIcon.paint).
 ]]
-local FLASH_SECONDS = 0.45
 local flashUntil: { [string]: number } = {}
 local flashLive = false
 
+--[[ The item last announced in each slot. See landed. ]]
+local lastItem: { [string]: string } = {}
+
+--[[ Each gun's counts as the server last PUBLISHED them, by slot: which gun,
+     its magazine and its reserve. Written by noteCounts, read by landed. ]]
+local counts: { [string]: { id: string, ammo: number, reserve: number } } = {}
+
 local function flashSlot(slot: string)
-	if slot == "" then
-		return
-	end
-	flashUntil[slot] = os.clock() + FLASH_SECONDS
+	flashUntil[slot] = os.clock() + ICON.FlashHold + ICON.FlashFade
 	flashLive = true
 end
 
---[[ Returns 0-1: how much of the flash is left on a slot. Sampled by the slot
-     refresh rather than tweened, so no tween per pickup and nothing to cancel
-     when two pickups land in the same frame. ]]
+--[[
+	Takes a gun's published counts down, and lights its tile when the reserve
+	went UP for the same gun.
+
+	Only a resupply raises a reserve: shots and reloads take from it. The one
+	between waves publishes its counts before it announces the slot, so by the
+	time landed hears of it there is nothing left to compare, and the biggest
+	refill in a round was the one that lit nothing.
+
+	The attributes, never the prediction the tile draws for the gun in hand:
+	that one runs ahead of the server while somebody is firing, and a server
+	still a shot or two behind would read as rounds arriving.
+]]
+local function noteCounts(slot: string, idName: string, ammoName: string, reserveName: string)
+	local id = Attributes.get(player, idName, "")
+	local reserve = Attributes.get(player, reserveName, 0)
+	local last = counts[slot]
+	if not last then
+		last = { id = id, ammo = 0, reserve = reserve }
+		counts[slot] = last
+	elseif id ~= "" and id == last.id and reserve > last.reserve then
+		flashSlot(slot)
+	end
+	last.id, last.ammo, last.reserve = id, Attributes.get(player, ammoName, 0), reserve
+end
+
+--[[
+	Whether this announcement put something INTO the slot.
+
+	The server announces a slot for more than a pickup: drawing a weapon
+	announces the slot it is in, and using a medkit announces it empty. A flash
+	nobody could see got away with firing for all of them. One that can be seen
+	would go off every time a player pressed 1 or 2, and would soon mean nothing.
+
+	Something landed when the slot holds an item it did not hold before, or the
+	same gun with more in its magazine or more in its reserve than the server had
+	last published (noteCounts), which is an ammo crate. Either will do: a crate
+	taken with a full reserve and a started magazine (25 / 330 to 30 / 330) raises
+	one of them only, and it is still a crate spent. A gun swapped for another of
+	the same kind is announced empty in between, so the first rule sees that too.
+
+	A crate announces the gun and publishes its new counts straight after, so
+	this runs before noteCounts has seen them, in a place with deferred signals
+	as well: signals wait their turn there, and the announcement came first.
+]]
+local function landed(slot: string, payload: any): boolean
+	local itemId = tostring(payload.itemId or "")
+	local before = lastItem[slot]
+	lastItem[slot] = itemId
+	if itemId == "" then
+		return false
+	end
+	if itemId ~= before then
+		return true
+	end
+	local last = counts[slot]
+	return last ~= nil
+		and last.id == itemId
+		and ((tonumber(payload.ammo) or 0) > last.ammo or (tonumber(payload.reserve) or 0) > last.reserve)
+end
+
+--[[ Returns 0-1: how much of the flash is left on a slot, all of it until the
+     fade begins. Sampled by the slot refresh rather than tweened, so no tween
+     per pickup and nothing to cancel when two pickups land in the same frame. ]]
 local function flashAmount(slot: string): number
 	local until_ = flashUntil[slot]
 	if not until_ then
@@ -912,7 +1127,7 @@ local function flashAmount(slot: string): number
 		flashUntil[slot] = nil
 		return 0
 	end
-	return remaining / FLASH_SECONDS
+	return math.min(remaining / ICON.FlashFade, 1)
 end
 
 -- ── item slots ──────────────────────────────────────────────────────────────
@@ -957,6 +1172,10 @@ local function refreshItems()
 	local active = Attributes.get(player, LA.ActiveSlot, SLOT.Primary)
 	local downed = DOWNED_STATES[Attributes.get(player, PA.State, STATE.Spectating)] == true
 
+	-- Before the tiles are drawn, so a refill lights them on this same pass.
+	noteCounts(SLOT.Primary, LA.PrimaryId, LA.PrimaryAmmo, LA.PrimaryReserve)
+	noteCounts(SLOT.Secondary, LA.SecondaryId, LA.SecondaryAmmo, LA.SecondaryReserve)
+
 	for _, slot in HOTBAR_SLOTS do
 		local entry = itemSlots[slot]
 		if not entry then
@@ -966,6 +1185,7 @@ local function refreshItems()
 		local flash = flashAmount(slot)
 		local itemId = ""
 		local countText = ""
+		local loaded = 0
 
 		--[[ Live for whichever gun is in hand, attributes for the other one. The
 		     hotbar sits directly under the big counter, and the two disagreeing
@@ -984,6 +1204,7 @@ local function refreshItems()
 					reserve = Attributes.get(player, LA.PrimaryReserve, 0)
 				end
 				countText = string.format("%d / %d", magazine, reserve)
+				loaded = magazine
 			end
 		elseif slot == SLOT.Secondary then
 			itemId = liveId or Attributes.get(player, LA.SecondaryId, "")
@@ -992,8 +1213,8 @@ local function refreshItems()
 				     number that matters is what is in the gun. This used to have
 				     a melee branch as well, because the machete lived in this
 				     slot; melee has a slot of its own now. ]]
-				local magazine = if liveId then liveMagazine else Attributes.get(player, LA.SecondaryAmmo, 0)
-				countText = string.format("%d", magazine)
+				loaded = if liveId then liveMagazine else Attributes.get(player, LA.SecondaryAmmo, 0)
+				countText = string.format("%d", loaded)
 			end
 		elseif slot == SLOT.Melee then
 			--[[ No count of any kind. A melee has no magazine and no reserve, and
@@ -1039,21 +1260,30 @@ local function refreshItems()
 		     server refuses the switch silently. ]]
 		local reachable = not downed or slot == SLOT.Secondary
 
-		--[[ An enchanted weapon says so in its own colour: the picture takes it
-		     (the paint call at the end of this loop), and so does the label on a
-		     tile that is showing words. Colour rather than a badge, because the
-		     tile is small and already carries a picture, a key and an ammo count
-		     — a fourth element would be the one that pushed it past readable.
-		     Colour costs no space at all, and it is the SAME colour the book was
-		     glowing on the floor and the toast named it in, so the three read as
-		     one object. ]]
+		--[[ An enchanted weapon says so in its own colour: the picture and its
+		     plate take it (the paint call at the end of this loop), and so does
+		     the label on a tile that is showing words. Colour rather than a
+		     badge, because the tile is small and already carries a picture, a key
+		     and an ammo count — a fourth element would be the one that pushed it
+		     past readable. Colour costs no space at all, and it is the SAME colour
+		     the book was glowing on the floor and the toast named it in, so the
+		     three read as one object. ]]
 		entry.label.TextColor3 = if not reachable
 			then COLOR.TextDim
 			elseif enchant then enchant.color
 			elseif filled then COLOR.TextPrimary
 			else COLOR.TextDim
 		entry.key.TextColor3 = if reachable and filled then COLOR.TextSecondary else COLOR.TextDim
-		entry.count.TextColor3 = if selected then COLOR.AccentBright else COLOR.TextSecondary
+		--[[ The gun in the other hand says how it stands too, up the same ladder as
+		     the big counter: it is the one a player swaps to when this one runs
+		     dry, and it could be empty without a word. The held gun's count keeps
+		     the orange that says it is held, and only an empty one is red. ]]
+		if countText ~= "" then
+			local gun = WeaponConfig.get(itemId)
+			entry.count.TextColor3 = if selected and loaded > 0
+				then COLOR.AccentBright
+				else ammoColor(loaded, if gun then gun.magSize else 0, COLOR.TextSecondary)
+		end
 		entry.marker.Visible = selected and filled
 
 		entry.frame.BackgroundTransparency = if not reachable
@@ -1100,8 +1330,10 @@ local function refreshItems()
 
 		-- The flash rides on top of whatever the slot's resting colour is, so a
 		-- pickup reads the same whether the slot was empty, full, or selected.
+		-- The tile's own fill only leans to it: the count is printed on that.
+		entry.frame.BackgroundColor3 = COLOR.Panel:Lerp(ICON.Flash, flash * ICON.FlashFill)
 		if flash > 0 then
-			entry.stroke.Color = base:Lerp(COLOR.AccentBright, flash)
+			entry.stroke.Color = base:Lerp(ICON.Flash, flash)
 			entry.stroke.Thickness = LAYOUT.BorderThickness + flash * 1.8
 			entry.frame.BackgroundTransparency *= 1 - flash * 0.7
 		else
@@ -1111,11 +1343,19 @@ local function refreshItems()
 				else LAYOUT.BorderThickness
 		end
 
-		--[[ The picture takes the same ladder the label did: bright in your
-		     hands, quieter in your kit, faint where the floor will not let you
-		     switch, the enchantment's own colour when there is one, and the
-		     pickup flash over all of it. ]]
+		--[[ The picture and the lit plate behind it take the same ladder the
+		     label did: full in your hands, quieter in your kit, faint where the
+		     floor will not let you switch, the enchantment's own colour when
+		     there is one, and the pickup flash over all of it. ]]
 		entry.icon:paint(selected, reachable, if enchant then enchant.color else nil, flash)
+	end
+
+	--[[ The swap button's arrows go as quiet as a tile that cannot be reached:
+	     on the floor, and for a dead player, who has no gun to swap to. ]]
+	if ammo.arrows then
+		local armed = Attributes.get(player, LA.PrimaryId, "") ~= ""
+			or Attributes.get(player, LA.SecondaryId, "") ~= ""
+		ammo.arrows:setColor(if armed and not downed then COLOR.TextPrimary else COLOR.TextDim)
 	end
 end
 
@@ -1123,32 +1363,140 @@ end
 	How many kill feed rows are allowed right now.
 
 	Declared HERE, above applyTouchLayout, and not down with the rest of the kill
-	feed where it reads more naturally. A Lua closure can only see the locals that
-	exist at the point it is WRITTEN — a `local function` further down the file is
-	a different variable the closure never binds to, so calling it resolves a nil
-	global at runtime and nothing says so until that line executes. It shipped
-	exactly that way: the HUD died at start() and took every screen with it.
+	feed where it reads more naturally, and the three under it with it. A Lua
+	closure can only see the locals that exist at the point it is WRITTEN — a
+	`local function` further down the file is a different variable the closure
+	never binds to, so calling it resolves a nil global at runtime and nothing says
+	so until that line executes. It shipped exactly that way: the HUD died at
+	start() and took every screen with it.
 ]]
 local function feedLimit(): number
-	return if state.touch then TOUCH_FEED_LIMIT else KILLFEED_HARD_MAX
+	local screen = TouchLayout.now()
+	if not screen.touch then
+		return KILLFEED_HARD_MAX
+	end
+	-- The pad's top row is only there for a player who has an ability to put on it.
+	local pad = Registry.find("TouchController")
+	local abilities = false
+	if pad and typeof(pad.hasAbilityButton) == "function" then
+		local ok, up = pcall(pad.hasAbilityButton, pad)
+		abilities = ok and up == true
+	end
+	return TouchLayout.feedRows(screen, abilities, KILLFEED_ROW_HEIGHT, TOUCH_FEED_LIMIT)
 end
 
---[[
-	Moves the HUD out of the way of the controls a touchscreen adds.
+--[[ Writes a row in the room the feed has. On a phone, or beside a boss bar on a
+     tablet, a row can be longer than that, and the feed cuts it off at the left,
+     where the killer's name is: so the gun goes first, since who did it to what
+     is the line, and then the type shrinks. ]]
+local function setRow(row: FeedRow)
+	local gun, size = row.gun, TEXT.Small
+	local room = killFeedHolder.Size.X.Offset
+	if TouchLayout.now().touch or room < KILLFEED_WIDTH then
+		local line = row.killer .. "  ×  "
+		local tail = row.mark .. row.victim
+		if TouchLayout.textWidth(line .. gun .. tail, size, FONT.Body) > room then
+			gun = ""
+		end
+		size = TouchLayout.fitText(line .. gun .. tail, FONT.Body, room, size, TEXT.Tiny)
+	end
+	row.label.TextSize = size
+	row.label.Text = string.format(
+		'<font color="%s">%s</font><font color="%s">  ×  %s%s</font><font color="%s">%s</font>',
+		row.killerColor,
+		row.killer,
+		row.markColor,
+		gun,
+		row.mark,
+		row.victimColor,
+		row.victim
+	)
+end
 
-	Two changes, both about the fact that a phone in landscape is around 390
-	pixels tall and has a joystick drawn in the corner:
+local function releaseRow(label: TextLabel)
+	label.Visible = false
+	label.Text = ""
+	table.insert(killFeedPool, label)
+end
 
-	  - The survivor stack lifts clear of Roblox's movement thumbstick. It was
-	    being drawn underneath it, which breaks nothing (the panels are read-only)
-	    but puts a thumb on top of the one thing you check constantly.
-	  - The key glyph goes, since there is no key. An empty slot's sign stays,
-	    because with no glyph and no item it is the only thing telling a player
-	    what the slot is for, and a picture with nothing else on the line under
-	    it grows into the space the glyph leaves (see layoutTileIcons).
+--[[ The feed's place: beside the pause button, which is drawn into this exact
+     corner on every platform. The feed is right-aligned text in a 380-wide
+     column with room to spare on its left, so stepping it aside costs nothing
+     and sharing the corner costs both of them. On touch it is only as deep as
+     the pad leaves it, and on a phone only as wide as the wave clock and what
+     hangs under it do; where that is too narrow to name anybody in, it is
+     shorter instead, and ends above whatever is in the way.
 
-	Everything else is the same HUD. A phone is not a different game.
-]]
+     Called again whenever any of that moves. What is over a new limit goes at
+     once, oldest first, rather than being cut off by the holder's edge, and what
+     is left is written again to the new width. ]]
+local function layoutFeed()
+	if not killFeedHolder then
+		return
+	end
+	local screen = TouchLayout.now()
+	local rows, width = feedLimit() + 1, 0
+	repeat
+		rows -= 1
+		local beside = TopStack.beside(LAYOUT.ScreenMargin, LAYOUT.ScreenMargin + rows * KILLFEED_ROW_HEIGHT)
+		width = TouchLayout.feedWidth(screen, rows, KILLFEED_ROW_HEIGHT, KILLFEED_WIDTH, beside)
+	until rows <= 1 or width >= KILLFEED_NARROW
+	state.feedRows = rows
+	local inset = LAYOUT.PauseButtonSize + LAYOUT.ElementGap
+	killFeedHolder.Position = UDim2.new(1, -(LAYOUT.ScreenMargin + inset), 0, LAYOUT.ScreenMargin)
+
+	local size = UDim2.fromOffset(width, rows * KILLFEED_ROW_HEIGHT)
+	if killFeedHolder.Size == size then
+		return
+	end
+	killFeedHolder.Size = size
+	while #killFeed > rows do
+		local oldest = table.remove(killFeed, 1)
+		if oldest then
+			releaseRow(oldest.label)
+		end
+	end
+	for _, row in killFeed do
+		setRow(row)
+	end
+end
+
+--[[ The balance's line: over the ammo panel, and on a phone in that panel's own
+     empty corner, bottom left, because the strip over the panel is where the
+     pad's bottom row has to be. The digits of the magazine stop well short of
+     their box's foot, so the line under them is clear of a drum of 200, which
+     the top left corner is not. Positioned off the ammo panel's own numbers so
+     it stays put when the hotbar or the ammo panel is resized: one margin, one
+     hotbar, one gap, one ammo panel, one gap. The alternative is a magic offset
+     that is correct until somebody changes AmmoPanelHeight. ]]
+local function placeWallet()
+	if not wallet then
+		return
+	end
+	local label = wallet.label
+	local panelFoot = LAYOUT.ScreenMargin + HOTBAR_SLOT_HEIGHT + LAYOUT.ElementGap
+	if TouchLayout.now().short then
+		-- The 4 is the reload hairline along the panel's foot (buildAmmo), and air over it.
+		label.AnchorPoint = Vector2.new(0, 1)
+		label.Position = UDim2.new(
+			1,
+			LAYOUT.PanelPadding - LAYOUT.ScreenMargin - LAYOUT.AmmoPanelWidth,
+			1,
+			-(panelFoot + 4)
+		)
+		label.Size = UDim2.fromOffset(LAYOUT.AmmoPanelWidth / 2, TEXT.Small)
+		label.TextXAlignment = Enum.TextXAlignment.Left
+		label.TextSize = TEXT.Small
+	else
+		label.AnchorPoint = Vector2.new(1, 1)
+		label.Position =
+			UDim2.new(1, -LAYOUT.ScreenMargin, 1, -(panelFoot + LAYOUT.AmmoPanelHeight + LAYOUT.ElementGap))
+		label.Size = UDim2.fromOffset(LAYOUT.AmmoPanelWidth, WALLET_HEIGHT)
+		label.TextXAlignment = Enum.TextXAlignment.Right
+		label.TextSize = TEXT.Body
+	end
+end
+
 --[[
 	Fits the hotbar to the screen it is on.
 
@@ -1222,24 +1570,34 @@ local function layoutHotbar()
 	layoutTileIcons()
 end
 
+--[[
+	Moves the HUD out of the way of the controls a touchscreen adds, and fits it
+	to a screen a phone's height. UI/TouchLayout has every number; run again
+	whenever its answers can have changed.
+
+	  - The survivor stack stands on Roblox's movement thumbstick, clear of its
+	    ring at rest, wherever this device draws that: low on a phone, higher on a
+	    tablet. It was under the stick once, which breaks nothing (the panels are
+	    read-only) but puts a thumb on top of the one thing you check constantly,
+	    and then a flat 200 over the margin, which on a phone was into the cards
+	    above it. On a short screen the teammates' panels are slim.
+	  - The feed keeps to the rows the pad's top row leaves it.
+	  - On a short screen the balance moves into the ammo panel's corner.
+	  - The key glyph goes, since there is no key. An empty slot's sign stays,
+	    because with no glyph and no item it is the only thing telling a player
+	    what the slot is for, and a picture with nothing else on the line under
+	    it grows into the space the glyph leaves (see layoutTileIcons).
+
+	Everything else is the same HUD. A phone is not a different game.
+]]
 local function applyTouchLayout()
 	if panelHolder then
-		local lift = if state.touch then THUMBSTICK_INSET else 0
-		panelHolder.Position = UDim2.new(0, LAYOUT.ScreenMargin, 1, -(LAYOUT.ScreenMargin + lift))
+		local foot = TouchLayout.panelFoot(TouchLayout.now())
+		panelHolder.Position = UDim2.new(0, LAYOUT.ScreenMargin, 1, -foot)
+		relayout()
 	end
-
-	if killFeedHolder then
-		killFeedHolder.Size = UDim2.fromOffset(KILLFEED_WIDTH, feedLimit() * KILLFEED_ROW_HEIGHT)
-		--[[ And out from under the pause button, which is drawn into this exact
-		     corner on every platform. The feed is right-aligned text in a
-		     380-wide column with room to spare on its left, so stepping it aside
-		     costs nothing and sharing the corner costs both of them.
-
-		     No longer touch-only: the settings gear this replaced was a phone
-		     control, and the pause button is not. ]]
-		local inset = LAYOUT.PauseButtonSize + LAYOUT.ElementGap
-		killFeedHolder.Position = UDim2.new(1, -(LAYOUT.ScreenMargin + inset), 0, LAYOUT.ScreenMargin)
-	end
+	layoutFeed()
+	placeWallet()
 
 	--[[ No key glyph on a touchscreen: there is no key. The picture, or the
 	     slot's sign when it is empty, already says what it holds or what it is
@@ -1270,6 +1628,8 @@ local function bindItemKeys()
 	end
 	local touch = scheme == "Touch"
 	state.touch = touch
+	ammo.tap.Active = touch
+	ammo.swap.Visible = touch
 	applyTouchLayout()
 
 	--[[ The button that swaps between the two weapon slots. On a controller
@@ -1313,15 +1673,113 @@ end
      line without one reserve the same strip and nothing below shuffles when a
      wave objective happens to carry progress. ]]
 local OBJECTIVE_HEIGHT = 28
+local OBJECTIVE_WIDTH = 560
+local OBJECTIVE_BAR = 220
 
 --[[ Under whatever is above it right now — the wave block, plus a boss bar when
      one is up. Re-read rather than remembered: a Tank arriving mid-wave moves
      this line, and the alternative is the hand-passed pixel inset this replaced,
-     which only ever reached one of the three cards drawing up there. ]]
+     which only ever reached one of the three cards drawing up there.
+
+     On a phone it also gives way. It is set smaller where the strip is narrow,
+     and it steps aside altogether while the countdown has the middle of the
+     screen (WaveController), and while the strip with it in would hang onto the
+     crosshair or the pad: a boss bar, Campaign's card and a banner all matter
+     more than a line the player has read. It is back the moment there is room. ]]
 local function positionObjective()
-	if objective then
-		objective.frame.Position = UDim2.new(0.5, 0, 0, TopStack.top("Objective"))
+	if not objective then
+		return
 	end
+	local screen = TouchLayout.now()
+	local label = objective.label
+	local claimed = if state.objectiveText ~= "" then OBJECTIVE_HEIGHT else 0
+	local foot = TopStack.top("Objective") + OBJECTIVE_HEIGHT
+	local room = TouchLayout.stripRoom(screen, foot, OBJECTIVE_WIDTH)
+	local size = if screen.short
+		then TouchLayout.fitText(label.Text, FONT.Heading, room, TEXT.Body, TEXT.Small)
+		else TEXT.Body
+	label.TextSize = size
+	objective.bar.Size = UDim2.fromOffset(math.min(OBJECTIVE_BAR, room), 2)
+
+	local width = TouchLayout.textWidth(label.Text, size, FONT.Heading)
+	if objective.bar.Visible then
+		width = math.max(width, objective.bar.Size.X.Offset)
+	end
+	--[[ An empty objective gives its strip back, so the cards under it close up
+	     under the clock instead of leaving a gap where a line used to be. ]]
+	TopStack.set("Objective", claimed, width)
+	local crowded = false
+	if screen.short and claimed > 0 then
+		local floor, shoulder, half = TouchLayout.stripFloor(screen)
+		crowded = not TopStack.fits("Objective", claimed, width, floor, shoulder, half)
+	end
+	TopStack.stepAside("Objective", "Room", crowded)
+	objective.frame.Visible = claimed > 0 and not TopStack.isAside("Objective")
+	objective.frame.Position = UDim2.new(0.5, 0, 0, TopStack.top("Objective"))
+end
+
+--[[ The notice: just over the crosshair, or on a phone the last line of the
+     strip, at a size its words fit in, claiming its place only while it is up.
+     Called when one goes up, when it goes, and when the strip or the screen
+     moves under it. ]]
+local function placeNotice()
+	if not notice then
+		return
+	end
+	local screen = TouchLayout.now()
+	local label = notice.label
+	-- The limit goes with TextScaled, and is in real px: left on, it could stop a phone's words shrinking to fit.
+	notice.bounds.Parent = if screen.short then nil else label
+	if not screen.short then
+		TopStack.set("Notice", 0)
+		TopStack.stepAside("Event", "Notice", false)
+		label.TextScaled = true
+		label.TextWrapped = false
+		label.AnchorPoint = Vector2.new(0.5, 1)
+		local foot = TouchLayout.overCrosshair(screen.height, screen.height * TouchLayout.NoticeY)
+		-- An ability being placed has its two lines here with a mouse or a pad (AbilityController.layoutReticle).
+		local abilities = Registry.find("AbilityController")
+		if not screen.touch and abilities and abilities:isAiming() then
+			foot -= TEXT.Small + 6
+		end
+		label.Position = UDim2.new(0.5, 0, 0, foot)
+		label.Size = UDim2.new(1, -LAYOUT.ScreenMargin * 2, 0, TouchLayout.NoticeHeight)
+		return
+	end
+	local top = TopStack.top("Notice")
+	local room = TouchLayout.stripRoom(screen, top + NOTICE_LINE, OBJECTIVE_WIDTH)
+	local size = TouchLayout.fitText(label.Text, FONT.Display, room, TEXT.Large, TEXT.Small)
+	local width = TouchLayout.textWidth(label.Text, size, FONT.Display)
+	--[[ Two lines of the smallest type are as tall as one of the largest, so words
+	     still too long for a small phone wrap, and claim no more of the strip. They
+	     claim their whole width all the same: whatever can step aside for one
+	     line does that first. The box is a little taller than its claim, for no
+	     line to be lost to rounding. ]]
+	label.TextWrapped = width > room
+	label.TextScaled = false
+	label.TextSize = size
+	label.AnchorPoint = Vector2.new(0.5, 0)
+	label.Size = UDim2.fromOffset(math.min(width, room) + 4, NOTICE_LINE + 4)
+	TopStack.set("Notice", if label.Visible then NOTICE_LINE else 0, width)
+	--[[ Under a boss bar there is not room for an event's banner and this as well.
+	     This is two seconds long and about what the player just did, so the
+	     banner waits (EventController). ]]
+	local floor, shoulder, half = TouchLayout.stripFloor(screen)
+	local crowded = label.Visible
+		and not TopStack.fits("Notice", NOTICE_LINE, width, floor, shoulder, half, "Event")
+	TopStack.stepAside("Event", "Notice", crowded)
+	label.Position = UDim2.new(0.5, 0, 0, TopStack.top("Notice") - 2)
+end
+
+-- Puts a notice up for NOTICE_SECONDS, over whichever is there.
+local function showNotice(text: string, color: Color3)
+	notice.label.Text = text
+	notice.label.TextColor3 = color
+	notice.label.TextTransparency = 0
+	notice.label.TextStrokeTransparency = 0.4
+	notice.label.Visible = true
+	notice.until_ = os.clock() + NOTICE_SECONDS
+	placeNotice()
 end
 
 local function setObjective(text: string, progress: number?)
@@ -1330,12 +1788,6 @@ local function setObjective(text: string, progress: number?)
 	state.objectiveText = text
 
 	objective.label.Text = string.upper(text)
-	objective.frame.Visible = text ~= ""
-	--[[ An empty objective gives its strip back, so the clue counter and the
-	     event banner close up under the clock instead of leaving a gap where a
-	     line used to be. ]]
-	TopStack.set("Objective", if text ~= "" then OBJECTIVE_HEIGHT else 0)
-	positionObjective()
 
 	--[[ The objective arrives twice — once as the attribute a late joiner reads,
 	     once as the remote that carries progress — and in either order. A call
@@ -1347,6 +1799,7 @@ local function setObjective(text: string, progress: number?)
 	elseif changed then
 		objective.bar.Visible = false
 	end
+	positionObjective()
 
 	if changed and text ~= "" then
 		-- A new objective punches in rather than fading: it is the one line on
@@ -1421,7 +1874,7 @@ end
      size, so a player who picks up a controller mid-round gets the full feed back
      without anything being rebuilt. ]]
 local function acquireRow(): TextLabel
-	if #killFeed < feedLimit() then
+	if #killFeed < state.feedRows then
 		local free = table.remove(killFeedPool)
 		if free then
 			return free
@@ -1429,17 +1882,11 @@ local function acquireRow(): TextLabel
 	end
 	local oldest = table.remove(killFeed, 1)
 	if oldest then
-		return (oldest :: any).label
+		return oldest.label
 	end
-	-- The limit is below the live count only just after a scheme change; take
-	-- from the pool rather than returning nil into a caller that cannot check.
+	-- Nothing to recycle and the pool dry cannot both be true; take from the
+	-- pool rather than returning nil into a caller that cannot check.
 	return table.remove(killFeedPool) :: TextLabel
-end
-
-local function releaseRow(label: TextLabel)
-	label.Visible = false
-	label.Text = ""
-	table.insert(killFeedPool, label)
 end
 
 local function pushKill(payload: any)
@@ -1453,28 +1900,33 @@ local function pushKill(payload: any)
 	end
 
 	local definition = WeaponConfig.get(tostring(payload.weaponId or ""))
-	local weaponText = if definition then string.upper(definition.displayName) .. " " else ""
-	-- A headshot kill is worth calling out in the feed the same way it is worth
-	-- calling out at the crosshair: gold, and only when it happened.
-	local middle = if payload.headshot then COLOR.AccentBright else COLOR.TextDim
+	--[[ The server names a player by their account, which is what everybody who reads
+	     this feed looks them up by. On the screen they are who the panels say. ]]
+	local function shown(name: string): string
+		local who = Players:FindFirstChild(name)
+		return string.upper(if who and who:IsA("Player") then who.DisplayName else name)
+	end
 
 	killFeedOrder += 1
 	local label = acquireRow()
 	label.LayoutOrder = killFeedOrder
 	label.TextTransparency = 0
 	label.Visible = true
-	label.Text = string.format(
-		'<font color="%s">%s</font><font color="%s">  ×  %s%s</font><font color="%s">%s</font>',
-		hex(nameColor(killer)),
-		string.upper(killer),
-		hex(middle),
-		weaponText,
-		if payload.headshot then "HS  " else "",
-		hex(nameColor(victim)),
-		string.upper(victim)
-	)
-
-	table.insert(killFeed, { label = label, age = 0 })
+	local row: FeedRow = {
+		label = label,
+		age = 0,
+		killer = shown(killer),
+		gun = if definition then string.upper(definition.displayName) .. " " else "",
+		mark = if payload.headshot then "HS  " else "",
+		victim = shown(victim),
+		killerColor = hex(nameColor(killer)),
+		-- A headshot kill is worth calling out in the feed the same way it is worth
+		-- calling out at the crosshair: gold, and only when it happened.
+		markColor = hex(if payload.headshot then COLOR.AccentBright else COLOR.TextDim),
+		victimColor = hex(nameColor(victim)),
+	}
+	table.insert(killFeed, row)
+	setRow(row)
 
 	-- Everything past the readable count is pushed into its fade rather than
 	-- yanked: under a burst the feed drains, it does not blink.
@@ -1493,6 +1945,22 @@ local function approach(current: number, target: number, dt: number): number
 		return target
 	end
 	return current + (target - current) * math.min(dt * BAR_CHASE_SPEED, 1)
+end
+
+--[[ Where a "+$" is, `alpha` of the way through its life: climbing out from
+     under the crosshair, or on a phone beside it. `screen` is asked once a frame
+     by the caller and not once a number.
+
+     The pistol still pays from the floor, and there the card that says YOU ARE
+     DOWN is on that same place (OverlayController), so then it climbs to just
+     under the card. Not on touch, where the card is lower (TouchLayout.statusRoom). ]]
+local function earnPosition(screen: TouchLayout.Screen, alpha: number): UDim2
+	if screen.short then
+		return UDim2.new(0.5, -EARN_SHORT.Beside, 0.5, EARN_SHORT.Below - EARN_SHORT.Climb * alpha)
+	end
+	local mine = if screen.touch then STATE.Healthy else Attributes.get(player, PA.State, STATE.Spectating)
+	local under = if DOWNED_STATES[mine] or mine == STATE.Dead then 104 else 0
+	return UDim2.new(0.5, 0, EARN_Y, under - EARN_RISE * alpha)
 end
 
 --[[ A ring of labels, never grown and never destroyed, so a horde allocates
@@ -1535,11 +2003,16 @@ local function showEarned(amount: number)
 	slot.label.Text = "+" .. EconomyConfig.format(amount)
 	slot.label.TextTransparency = 0
 	slot.label.TextStrokeTransparency = 0.4
-	slot.label.Position = UDim2.fromScale(0.5, EARN_Y)
+	-- Right-aligned beside the crosshair, so a longer number grows away from it.
+	local screen = TouchLayout.now()
+	slot.label.AnchorPoint = Vector2.new(if screen.short then 1 else 0.5, 0.5)
+	slot.label.TextXAlignment = if screen.short then Enum.TextXAlignment.Right else Enum.TextXAlignment.Center
+	slot.label.Position = earnPosition(screen, 0)
 	slot.label.Visible = true
 end
 
 local function stepEarned(now: number)
+	local screen = TouchLayout.now()
 	for _, slot in earnLabels do
 		if slot.until_ > 0 then
 			local remaining = slot.until_ - now
@@ -1553,28 +2026,15 @@ local function stepEarned(now: number)
 				local alpha = 1 - remaining / EARN_SECONDS
 				slot.label.TextTransparency = alpha * alpha
 				slot.label.TextStrokeTransparency = 0.4 + alpha * 0.6
-				slot.label.Position = UDim2.new(0.5, 0, EARN_Y, -EARN_RISE * alpha)
+				slot.label.Position = earnPosition(screen, alpha)
 			end
 		end
 	end
 end
 
 local function buildWallet()
-	--[[ Positioned off the ammo panel's own numbers so it stays put when the
-	     hotbar or the ammo panel is resized: one margin, one hotbar, one gap, one
-	     ammo panel, one gap. The alternative is a magic offset that is correct
-	     until somebody changes AmmoPanelHeight. ]]
-	local bottom = LAYOUT.ScreenMargin
-		+ HOTBAR_SLOT_HEIGHT
-		+ LAYOUT.ElementGap
-		+ LAYOUT.AmmoPanelHeight
-		+ LAYOUT.ElementGap
-
+	-- Where it goes is placeWallet's.
 	local label = Widgets.label(root, "Wallet", FONT.Numeric, TEXT.Body, COLOR.TextSecondary)
-	label.AnchorPoint = Vector2.new(1, 1)
-	label.Position = UDim2.new(1, -LAYOUT.ScreenMargin, 1, -bottom)
-	label.Size = UDim2.fromOffset(LAYOUT.AmmoPanelWidth, WALLET_HEIGHT)
-	label.TextXAlignment = Enum.TextXAlignment.Right
 	--[[ A stroke rather than a panel. The balance has to stay readable over a
 	     lit sky or a wall of fire, and giving it its own background would put a
 	     third box in a corner that already has two. ]]
@@ -1585,6 +2045,7 @@ local function buildWallet()
 	label.Visible = false
 
 	wallet = { label = label, litUntil = 0 }
+	placeWallet()
 end
 
 --[[ Redraws the balance and lights it when it moved. `lit` is separate from the
@@ -1665,6 +2126,11 @@ local function update(dt: number)
 			record.revive.Size = UDim2.new(revive, 0, 0, 3)
 		end
 
+		-- UP IN 3 is this screen's own count, so nothing arrives to say it is 2 now.
+		if TeamPanel.isStale(record) then
+			refreshPanel(record)
+		end
+
 		if record.pulsing then
 			-- A downed teammate's panel breathes. It shares the outline pulse
 			-- rate so the panel and the silhouette through the wall agree.
@@ -1695,6 +2161,17 @@ local function update(dt: number)
 			progress = value
 		end
 	end
+	--[[ HOLD TO RELOAD comes and goes with nothing else changing, so it is asked
+	     for here and the counter drawn again only when the answer moves. ]]
+	local hint = false
+	if weapons and typeof(weapons.wantsReloadHint) == "function" then
+		local ok, value = pcall(weapons.wantsReloadHint, weapons)
+		hint = ok and value == true
+	end
+	if hint ~= state.reloadHint then
+		state.reloadHint = hint
+		refreshAmmo()
+	end
 	if progress >= 0 then
 		ammo.reloadBar.Visible = true
 		ammo.reloadFill.Size = UDim2.new(progress, 0, 1, 0)
@@ -1717,6 +2194,7 @@ local function update(dt: number)
 		if remaining <= 0 then
 			notice.until_ = 0
 			notice.label.Visible = false
+			placeNotice()
 		else
 			--[[ Held solid, then faded over the tail. A warning that starts fading
 			     immediately reads as an accident rather than as the game speaking. ]]
@@ -1780,7 +2258,7 @@ local function buildAmmo()
 	     be. ]]
 	local reserve = Widgets.label(panel, "Reserve", FONT.Numeric, TEXT.Large, COLOR.TextSecondary)
 	reserve.AnchorPoint = Vector2.new(1, 1)
-	reserve.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, -10)
+	reserve.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, -14)
 	reserve.Size = UDim2.fromOffset(RESERVE_WIDTH, TEXT.Large + 4)
 	reserve.TextXAlignment = Enum.TextXAlignment.Right
 	reserve.TextScaled = true
@@ -1789,6 +2267,17 @@ local function buildAmmo()
 	reserveBounds.MaxTextSize = TEXT.Large
 	reserveBounds.MinTextSize = TEXT.Small
 	reserveBounds.Parent = reserve
+
+	--[[ LOW AMMO, LAST MAGAZINE, NO AMMO: what is wrong with the number over it,
+	     and HOLD TO RELOAD. Under the reserve and not on RELOADING's line, where
+	     only sixty-two pixels are clear of the magazine's digits and two of these
+	     run past eighty. The digits stop short of here, and on a phone the
+	     balance is at the other end of it (placeWallet). ]]
+	local word = Widgets.label(panel, "Word", FONT.Body, TEXT.Small, COLOR.Warning)
+	word.AnchorPoint = Vector2.new(0, 1)
+	word.Position = UDim2.new(0, LAYOUT.PanelPadding, 1, -3)
+	word.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Small)
+	word.TextXAlignment = Enum.TextXAlignment.Right
 
 	--[[ Stencil, not the numeric face. This is the single largest element on the
 	     screen and the one place the in-game HUD gets to carry the same worn,
@@ -1821,14 +2310,83 @@ local function buildAmmo()
 	local reloadFill = Widgets.frame(reloadBar, "Fill", COLOR.Accent)
 	reloadFill.Size = UDim2.new(0, 0, 1, 0)
 
+	--[[
+		On a touchscreen this panel is the button that swaps the two guns.
+
+		For the reason the hotbar's tiles are buttons (buildItems): it is already
+		on screen, it already names the gun in hand, and it is right under FIRE,
+		where the two gun tiles are the far end of the row and the thumb has to
+		leave the trigger to get to them. A tab with two arrows on it says so, on
+		the panel's left, in the strip the subtitles already keep clear. Like the
+		tiles it is Active under the touch scheme only (bindItemKeys).
+	]]
+	local swap = Widgets.frame(panel, "Swap", COLOR.Panel, 0.12)
+	-- One line between the two: the tab's edge is drawn on the panel's own.
+	swap.AnchorPoint = Vector2.new(1, 0)
+	swap.Position = UDim2.fromOffset(-LAYOUT.BorderThickness, 0)
+	swap.Size = UDim2.new(0, SWAP.Tab - LAYOUT.BorderThickness, 1, 0)
+	swap.Visible = false
+	stroke(swap)
+	local sign = Widgets.frame(swap, "Sign", COLOR.Panel, 1)
+	sign.AnchorPoint = Vector2.new(0.5, 0.5)
+	sign.Position = UDim2.fromScale(0.5, 0.5)
+	sign.Size = UDim2.fromOffset(SWAP.Sign, SWAP.Sign)
+	local arrows = PadGlyph.build(sign, "Swap", SWAP.Sign)
+	if arrows then
+		arrows:setVisible(true)
+	end
+
+	local tap = Instance.new("TextButton")
+	tap.Name = "Tap"
+	tap.BackgroundTransparency = 1
+	tap.BorderSizePixel = 0
+	tap.AutoButtonColor = false
+	tap.Text = ""
+	tap.AnchorPoint = Vector2.new(1, 0)
+	tap.Position = UDim2.fromScale(1, 0)
+	tap.Size = UDim2.new(1, SWAP.Tab, 1, 0)
+	tap.ZIndex = panel.ZIndex + 4
+	tap.Active = false
+	tap.Selectable = false
+	tap.Parent = panel
+	--[[ On a phone a few pixels part this from FIRE, and a thumb going down for the
+	     next shot or the next burst sometimes misses. A finger that lands here
+	     that close behind one is one of those, not a swap. Judged as it lands: by
+	     the time it lifts, which is all Activated says, the length of a burst has
+	     used the time up, or a thumb has come off FIRE beside a finger that meant
+	     to swap. ]]
+	local missed: boolean? = nil
+	local function missedFire(): boolean
+		return os.clock() - state.firedAt < SWAP.AfterFire
+	end
+	trove:connect(tap.InputBegan, function()
+		missed = missedFire()
+	end)
+	trove:connect(tap.Activated, function()
+		local ignore = if missed == nil then missedFire() else missed
+		missed = nil
+		if ignore then
+			return
+		end
+		local input = Registry.find("InputController")
+		if input and typeof(input.raise) == "function" then
+			input:raise("CycleWeapon", true)
+			input:raise("CycleWeapon", false)
+		end
+	end)
+
 	ammo = {
 		panel = panel,
 		name = name,
 		mag = magazine,
 		reserve = reserve,
+		word = word,
 		reloading = reloading,
 		reloadBar = reloadBar,
 		reloadFill = reloadFill,
+		tap = tap,
+		swap = swap,
+		arrows = arrows,
 	}
 end
 
@@ -1993,18 +2551,16 @@ end
 	Deliberately not the objective line, which is about what the ROUND is doing
 	and lives at the top of the screen where nobody looks mid-fight. This sits
 	just above the crosshair — the one place a player is guaranteed to be looking
-	— holds for a couple of seconds, and fades.
+	— holds for a couple of seconds, and fades. (A phone's countdown is there, so
+	on one it is the last line of the strip under the clock instead.)
 
 	One at a time, replaced rather than queued. A second warning arriving means
 	the first is no longer the most important thing to say.
 ]]
 local function buildNotice()
+	-- Where it goes, and how large it is set, is placeNotice's.
 	local label = Widgets.label(root, "Notice", FONT.Display, TEXT.Heading, COLOR.Danger)
-	label.AnchorPoint = Vector2.new(0.5, 1)
-	label.Position = UDim2.fromScale(0.5, NOTICE_Y)
-	label.Size = UDim2.new(1, -LAYOUT.ScreenMargin * 2, 0, TEXT.Heading + 6)
 	label.TextXAlignment = Enum.TextXAlignment.Center
-	label.TextScaled = true
 	label.TextWrapped = false
 	label.TextStrokeColor3 = COLOR.Background
 	label.TextStrokeTransparency = 0.4
@@ -2015,14 +2571,15 @@ local function buildNotice()
 	bounds.MinTextSize = TEXT.Body
 	bounds.Parent = label
 
-	notice = { label = label, until_ = 0 }
+	notice = { label = label, bounds = bounds, until_ = 0 }
+	placeNotice()
 end
 
 local function buildObjective()
 	local frame = Widgets.frame(root, "Objective", COLOR.Panel, 1)
 	frame.AnchorPoint = Vector2.new(0.5, 0)
 	frame.Position = UDim2.new(0.5, 0, 0, TopStack.top("Objective"))
-	frame.Size = UDim2.fromOffset(560, OBJECTIVE_HEIGHT)
+	frame.Size = UDim2.fromOffset(OBJECTIVE_WIDTH, OBJECTIVE_HEIGHT)
 	frame.Visible = false
 
 	local label = Widgets.label(frame, "Text", FONT.Heading, TEXT.Body, COLOR.Accent)
@@ -2034,7 +2591,7 @@ local function buildObjective()
 	local bar = Widgets.frame(frame, "Progress", COLOR.Background)
 	bar.AnchorPoint = Vector2.new(0.5, 0)
 	bar.Position = UDim2.new(0.5, 0, 0, 22)
-	bar.Size = UDim2.fromOffset(220, 2)
+	bar.Size = UDim2.fromOffset(OBJECTIVE_BAR, 2)
 	bar.Visible = false
 
 	local fill = Widgets.frame(bar, "Fill", COLOR.Accent)
@@ -2106,17 +2663,39 @@ function HudController:getSurvivorIndex(target: Player): number?
 	return rosterIndex[target]
 end
 
---[[ The colour that identifies a player everywhere in the interface: their HUD
-     stripe, their outline through a wall, and their name on a callout.
-     Roster position first, arrival order as a fallback for somebody who has no
-     panel — a spectator still gets a stable colour on a callout, it is simply
-     not one of the four the survivors are wearing. ]]
+--[[ The colour that identifies a player everywhere in the interface: their
+     panel, their outline through a wall, their tag, and their name on a callout.
+     The server's number for them, in the palette this player picked (PLAYER
+     COLOURS), so it is the same person in the same colour on every screen.
+
+     The fifth to the eighth in a round are 5 to 8, and the four colours go round
+     again for them. 0 is somebody watching with every colour taken, and gets no
+     survivor's colour: a callout in one of the four would be read as somebody
+     playing. Before the number has arrived, a frame or two after somebody joins,
+     the panel's place stands in for it. ]]
 function HudController:getSurvivorColor(target: Player): Color3
-	local rank = rosterIndex[target]
-	if rank then
-		return UITheme.getSurvivorColor(rank)
+	local number = tonumber(target:GetAttribute(PA.Colour))
+	if number == 0 then
+		return COLOR.TextSecondary
 	end
-	return UITheme.getSurvivorColor(assignJoinSeq(target))
+	return UITheme.getSurvivorColor(number or rosterIndex[target] or assignJoinSeq(target), state.blindColors)
+end
+
+--[[ What goes in front of a player's name where their colour is the point of it:
+     "2 " with PLAYER COLORS on COLORBLIND, and nothing otherwise. Colour is
+     never the only sign of who somebody is on that setting. ]]
+function HudController:getSurvivorMark(target: Player): string
+	local number = tonumber(target:GetAttribute(PA.Colour)) or 0
+	return if state.blindColors and number > 0 then string.format("%d ", number) else ""
+end
+
+--[[ PLAYER COLORS, pushed by SettingsController at start and on every change:
+     STANDARD or COLORBLIND (SettingsConfig). The panels are repainted here;
+     everything else asks for a colour each time it draws one, and what stays up
+     draws itself again within a second. ]]
+function HudController:setPlayerPalette(palette: string)
+	state.blindColors = palette == "COLORBLIND"
+	relayout()
 end
 
 function HudController:setVisible(value: boolean)
@@ -2145,6 +2724,33 @@ function HudController:setObjective(text: string, progress: number?)
 	setObjective(text, progress)
 end
 
+--[[ A warning about something this player just did that no remote carries: a
+     phone's refused ability (AbilityController), which has no words of its own
+     on the screen to say it in. In the warning's red, as the server's are. ]]
+function HudController:showNotice(text: string)
+	if text ~= "" then
+		showNotice(string.upper(text), COLOR.Danger)
+	end
+end
+
+--[[ How far down the screen the top of the survivor stack is, its border
+     included, in ScaleLayer pixels; nil while there is no stack on screen. The
+     cards above it down the left ask (OrdersController, VaultController), so
+     that nothing is ever drawn onto somebody's health. ]]
+function HudController:getPanelTop(): number?
+	if state.panelRise <= 0 or not HudController:isVisible() then
+		return nil
+	end
+	local screen = TouchLayout.now()
+	return screen.height - TouchLayout.panelFoot(screen) - state.panelRise - LAYOUT.BorderThickness
+end
+
+--[[ TouchController calls this when an ability's button comes or goes: the feed
+     has a row or two fewer on a phone with that row of the pad up. ]]
+function HudController:refitKillFeed()
+	layoutFeed()
+end
+
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 function HudController:init()
@@ -2152,6 +2758,8 @@ function HudController:init()
 
 	-- Follow the wave block and the boss bar down whenever either moves.
 	trove:add(TopStack.onChanged(positionObjective))
+	trove:add(TopStack.onChanged(placeNotice))
+	trove:add(TopStack.onChanged(layoutFeed))
 
 	for _, target in Players:GetPlayers() do
 		addPlayer(target)
@@ -2182,6 +2790,10 @@ function HudController:init()
 			LA.SecondaryId,
 			LA.SecondaryAmmo,
 			LA.SecondaryReserve,
+			--[[ Melee has no count to move, so nothing else ever repainted its
+			     tile: a survivor who died holding a knife kept its picture on the
+			     bar until they were back on their feet. ]]
+			LA.MeleeId,
 			LA.IsReloading,
 			LA.ThrowableId,
 			LA.HealthItemId,
@@ -2214,14 +2826,18 @@ function HudController:init()
 	refreshItems()
 end
 
---[[ Roblox's own hotbar, off. The game draws its own, and the classic gamepass
-     tools are real Tools, so Roblox's tile appeared on top of this HUD and could
-     unequip the weapon behind the game's back. SetCoreGuiEnabled throws until
-     the CoreGui is up, hence the retries. ]]
-local function hideCoreBackpack()
+--[[ Roblox's own hotbar and health bar, off. The game draws its own, and the
+     classic gamepass tools are real Tools, so Roblox's tile appeared on top of
+     this HUD and could unequip the weapon behind the game's back. Its health bar
+     comes up at the first hit, in the corner that has our pause button.
+     SetCoreGuiEnabled throws until the CoreGui is up, hence the retries. ]]
+local function hideCoreBars()
 	local StarterGui = game:GetService("StarterGui")
 	for _ = 1, 10 do
-		if pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Backpack, false) then
+		if
+			pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Backpack, false)
+			and pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, false)
+		then
 			return
 		end
 		task.wait(0.5)
@@ -2229,7 +2845,7 @@ local function hideCoreBackpack()
 end
 
 function HudController:start()
-	task.spawn(hideCoreBackpack)
+	task.spawn(hideCoreBars)
 	--[[ The hooks that give a tile its picture when a model arrives after it
 	     did. When one makes a picture appear or go away, the tile's words have
 	     to follow, and only refreshItems decides those; deferred, so a burst of
@@ -2239,36 +2855,60 @@ function HudController:start()
 	end)
 	bindItemKeys()
 
+	-- What each slot holds already, so the first weapon switch after joining is
+	-- not taken for a pickup.
+	for slot, entry in itemSlots do
+		lastItem[slot] = entry.icon.itemId
+	end
 	trove:connect(Remotes.Event.InventoryChanged.OnClientEvent, function(payload: any)
 		if typeof(payload) ~= "table" then
 			return
 		end
-		flashSlot(tostring(payload.slot or ""))
+		local slot = tostring(payload.slot or "")
+		if itemSlots[slot] and landed(slot, payload) then
+			flashSlot(slot)
+		end
 	end)
 
 	--[[ A crate is a bigger moment than a pickup: it is the resupply you crossed
 	     the map for, and it is gone for nearly three minutes afterwards. So it
 	     says how many rounds it gave rather than just flashing a slot.
 
-	     IT DOES NOT YET TELL THE TEAM, which this used to claim. The server
-	     broadcasts to everyone and sends the crate, its index and its respawn
-	     time along with the count — and the only handler in the game is this
-	     one, which reads `given` for the player who used it and drops the rest
-	     on the floor. Everybody else receives the packet and does nothing with
-	     it. The payload is right and the consumer is missing: a burned crate is
-	     information the whole team needs when they plan where to fall back to,
-	     and the pieces to say so are already on the wire. ]]
+	     And it tells the rest of the team who took it. A spent crate is a hole in
+	     everybody's plan, and now that one can be taken by walking up to it, the
+	     one a teammate was heading for can go without a word. Not somebody who is
+	     only watching: in Versus that is the other side. ]]
 	trove:connect(Remotes.Event.AmmoCrateUsed.OnClientEvent, function(payload: any)
 		if typeof(payload) ~= "table" then
 			return
 		end
-		if payload.player == player then
+		local taker = payload.player
+		if taker ~= player then
+			if
+				typeof(taker) == "Instance"
+				and taker:IsA("Player")
+				and Attributes.get(player, PA.State, STATE.Spectating) ~= STATE.Spectating
+			then
+				showNotice(
+					string.format("%s TOOK AN AMMO CRATE", string.upper(taker.DisplayName)),
+					COLOR.Accent
+				)
+			end
+		else
 			local given = tonumber(payload.given) or 0
+			local words = string.format("RESUPPLIED  +%d %s", given, if given == 1 then "ROUND" else "ROUNDS")
+			--[[ On a phone the line is off the screen for the whole of a breather,
+			     which is when most crates are opened: the countdown has its place
+			     (positionObjective). The notice has one of its own there. ]]
+			if TopStack.isAside("Objective") then
+				showNotice(words, COLOR.Accent)
+				return
+			end
 			--[[ The bar's progress is remembered across the borrowed line and
 			     handed back with the objective. Restoring the text alone left
 			     the progress bar hidden until the objective next changed. ]]
 			local progress = if objective.bar.Visible then objective.fill.Size.X.Scale else nil
-			setObjective(string.format("RESUPPLIED  +%d ROUNDS", given), nil)
+			setObjective(words, nil)
 			task.delay(2.5, function()
 				if state.objectiveText:sub(1, 11) == "RESUPPLIED " then
 					setObjective(Attributes.get(Workspace, GA.ObjectiveText, ""), progress)
@@ -2304,6 +2944,15 @@ function HudController:start()
 	]]
 	trove:connect(root:GetPropertyChangedSignal("AbsoluteSize"), layoutHotbar)
 	layoutHotbar()
+
+	--[[ And the rest of it when the screen or the scheme does: which side of the
+	     phone line this screen is on, where the thumbstick rests on it, and how
+	     much the strip and the feed have. ]]
+	trove:add(TouchLayout.onChanged(function()
+		applyTouchLayout()
+		positionObjective()
+		placeNotice()
+	end))
 
 	--[[ Money, from the balance moving rather than from a remote. See EARN_Y.
 	     A live kill run takes the popup's job (it answers true when it did),
@@ -2351,12 +3000,7 @@ function HudController:start()
 		end
 		local definition = WeaponConfig.get(payload.weaponId)
 		local weapon = if definition then string.upper(definition.displayName) else "WEAPON"
-		notice.label.Text = string.format("%s  ·  %s", weapon, enchant.displayName)
-		notice.label.TextColor3 = enchant.color
-		notice.label.TextTransparency = 0
-		notice.label.TextStrokeTransparency = 0.4
-		notice.label.Visible = true
-		notice.until_ = os.clock() + NOTICE_SECONDS
+		showNotice(string.format("%s  ·  %s", weapon, enchant.displayName), enchant.color)
 		--[[ And the tile repaints now rather than on the next attribute change.
 		     The attribute and this event are two packets and arrive in no
 		     guaranteed order; repainting here means the colour is never a frame
@@ -2369,15 +3013,16 @@ function HudController:start()
 			return
 		end
 		local text = tostring(payload.text or "")
-		if text == "" then
+		--[[ Somebody holding for a crate that went to another is told so by the
+		     server, right behind the line that names who took it (AmmoCrateUsed
+		     above). There is room for one, and that one says more. ]]
+		if text == "" or text == "SOMEBODY ELSE TOOK THIS CRATE" then
 			return
 		end
-		notice.label.Text = string.upper(text)
-		notice.label.TextColor3 = if tostring(payload.tone) == "Good" then COLOR.Accent else COLOR.Danger
-		notice.label.TextTransparency = 0
-		notice.label.TextStrokeTransparency = 0.4
-		notice.label.Visible = true
-		notice.until_ = os.clock() + NOTICE_SECONDS
+		showNotice(
+			string.upper(text),
+			if tostring(payload.tone) == "Good" then COLOR.Accent else COLOR.Danger
+		)
 
 		--[[
 			A stinger, for the notices that are a moment rather than a line.
@@ -2386,9 +3031,11 @@ function HudController:start()
 			down is heard by the WHOLE TEAM: the killer already gets the boss kill
 			cue at their crosshair, and the other three — who spent the last minute
 			shooting the same thing — used to get a line of orange text and
-			silence. Four people fight a Tank, four people should hear it stop.
+			silence. Four people fight a Tank, four people should hear it stop. Not
+			somebody in the main menu, though: the line is hidden from them, and the
+			fight behind the menu is not theirs.
 		]]
-		if payload.sting == true then
+		if payload.sting == true and HudController:isVisible() then
 			UiSound.play(AudioConfig.UI.BossKillMarker)
 		end
 	end)
@@ -2415,6 +3062,15 @@ function HudController:start()
 	if inputController and inputController.schemeChanged then
 		trove:add(inputController.schemeChanged:connect(bindItemKeys))
 	end
+	-- And the keys themselves, when one is changed in SETTINGS or comes back from last time.
+	local settings = Registry.find("SettingsController")
+	if settings and settings.changed then
+		trove:add(settings.changed:connect(function(key: string)
+			if string.sub(key, 1, 4) == "bind" then
+				bindItemKeys()
+			end
+		end))
+	end
 	--[[
 		And once now, which is the whole difference on a phone.
 
@@ -2434,6 +3090,13 @@ function HudController:start()
 		the balance attribute, with a much larger blast radius.
 	]]
 	bindItemKeys()
+	if inputController and typeof(inputController.onBegan) == "function" then
+		for _, edge in { inputController:onBegan("Fire"), inputController:onEnded("Fire") } do
+			trove:add(edge:connect(function()
+				state.firedAt = os.clock()
+			end))
+		end
+	end
 
 	local weapons = Registry.find("WeaponController")
 	if weapons then

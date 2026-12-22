@@ -747,8 +747,8 @@ function WaveTubes.step(dt: number)
 end
 
 --[[ Everything to where it was going, now: an owed tube comes on, a strike or a
-     bloom finishes, the current stops, a chain lands dim. For a cinematic, and
-     for a cleared card that ends before its spark could land. ]]
+     bloom finishes, the current stops, a chain lands dim. For a cinematic, the
+     main menu, and a cleared card that ends before its spark could land. ]]
 function WaveTubes.settle()
 	if #tubes == 0 then
 		return

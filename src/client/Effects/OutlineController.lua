@@ -197,8 +197,8 @@ local hud: any = nil
 --[[ The colour that identifies a survivor everywhere in the interface. Read
      back out of HudController rather than derived here: a teammate whose
      outline and HUD panel disagree about which one they are is worse than no
-     colour at all. The fallback is join order, which is what HudController
-     itself assigns from. ]]
+     colour at all. The fallback is the order this client met people in, and is
+     only for a HUD that is not there. ]]
 local function survivorColor(target: Player): Color3
 	if hud == nil then
 		hud = Registry.find("HudController") or false

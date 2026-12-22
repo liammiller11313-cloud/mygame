@@ -93,6 +93,7 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local SafeArea = require(script.Parent.SafeArea)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
 local TopStack = require(script.Parent.TopStack)
@@ -293,6 +294,8 @@ local show = {
 	packAt = -1, -- when the ×N first appeared, -1 for not yet
 	line = false, -- whether this card has its line strip
 	x = -1,
+	-- How far the band hangs over the screen's two ends together, on a phone with a notch.
+	past = 0,
 	underlineWidth = -1,
 }
 
@@ -519,8 +522,12 @@ local function startCard(entry: Entry)
 	local block = size + UNDERLINE_GAP + MARQUEE.UnderlineHeight
 	local nameTop = math.floor((bandHeight - MARQUEE.TapeHeight - block) / 2)
 
+	--[[ Off the screen is the screen's width and what the band hangs over by as
+	     well, or its end would still be standing in the notch's strip. ]]
+	local margins = SafeArea.edges()
+	show.past = margins.left + margins.right
 	card.Size = UDim2.new(1, 0, 0, bandHeight + stripHeight)
-	card.Position = UDim2.new(show.x, 0, 0, show.top)
+	card.Position = UDim2.new(show.x, show.x * show.past, 0, show.top)
 	band.Size = UDim2.new(1, 0, 0, bandHeight)
 	band.BackgroundTransparency = 1
 
@@ -562,6 +569,8 @@ local function startCard(entry: Entry)
 	strip.Size = UDim2.new(1, 0, 0, stripHeight)
 	strip.BackgroundTransparency = 1
 	strip.Visible = show.line
+	lineLabel.Position = UDim2.new(0.5, 0, 0, bandHeight + stripHeight / 2)
+	lineLabel.Size = UDim2.new(1, -LAYOUT.ScreenMargin * 2, 0, stripHeight)
 	lineLabel.Text = if show.line then entry.line else ""
 	lineLabel.TextSize = if compact then TEXT.Small else TEXT.Body
 	lineLabel.TextTransparency = 1
@@ -635,7 +644,7 @@ local function stepCard(dt: number)
 	local presence = if reduced then level else 1
 	if x ~= show.x then
 		show.x = x
-		card.Position = UDim2.new(x, 0, 0, show.top)
+		card.Position = UDim2.new(x, x * show.past, 0, show.top)
 	end
 
 	setFrameAlpha(band, 1 - (1 - MARQUEE.BandAlpha) * presence)
@@ -960,13 +969,18 @@ local function build()
 	root = ScaleLayer.new(screen, "Scaled")
 
 	-- ── the edges: darkest at the screen's edge, clear by the inner end ──
+	--[[ The screen's edge is the glass's, which on a phone with a notch is past
+	     where this screen stops, so the four hang in a frame that reaches it. ]]
+	local rim = Widgets.frame(root, "Rim", COLOR.Background, 1)
+	rim.Size = UDim2.fromScale(1, 1)
+	SafeArea.cover(rim)
 	local fade = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0),
 		NumberSequenceKeypoint.new(0.5, 0.7),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	for index, side in EDGES do
-		local edge = Widgets.frame(root, "Edge" .. side.name, COLOR.Background, 1)
+		local edge = Widgets.frame(rim, "Edge" .. side.name, COLOR.Background, 1)
 		if side.name == "Top" then
 			edge.Size = UDim2.new(1, 0, 0, MARQUEE.EdgeDepth)
 		elseif side.name == "Bottom" then
@@ -996,7 +1010,15 @@ local function build()
 	card.ZIndex = 2
 	card.Visible = false
 
-	band = Widgets.frame(card, "Band", COLOR.Background, 1)
+	--[[ What the band, its tape and the line's strip are drawn on: the card's
+	     box, and on past both its ends to the glass. The words are the card's
+	     own instead, so they stay centred on the safe area, under the clock,
+	     where a notch at one end only puts the middle of the glass elsewhere. ]]
+	local ground = Widgets.frame(card, "Ground", COLOR.Background, 1)
+	ground.Size = UDim2.fromScale(1, 1)
+	SafeArea.cover(ground, { left = true, right = true })
+
+	band = Widgets.frame(ground, "Band", COLOR.Background, 1)
 	band.Size = UDim2.new(1, 0, 0, MARQUEE.BandHeight)
 
 	--[[ One tape per colour a card can be, built once: the hazard band bakes
@@ -1008,16 +1030,16 @@ local function build()
 		tapes[id] = buildTape(id, tier.outlineColor)
 	end
 
-	underline = Widgets.frame(band, "Underline", COLOR.Danger, 1)
+	underline = Widgets.frame(card, "Underline", COLOR.Danger, 1)
 
-	nameLabel = Widgets.label(band, "Name", FONT.Stencil, TEXT.Display, COLOR.TextPrimary)
+	nameLabel = Widgets.label(card, "Name", FONT.Stencil, TEXT.Display, COLOR.TextPrimary)
 	nameLabel.AnchorPoint = Vector2.new(0.5, 0)
 	nameLabel.TextXAlignment = Enum.TextXAlignment.Center
 	nameLabel.TextTransparency = 1
 
 	--[[ Centred on its own box, so the punch swells it from its middle rather
 	     than from a corner. ]]
-	packLabel = Widgets.label(band, "Pack", FONT.Stencil, TEXT.Display, COLOR.Danger)
+	packLabel = Widgets.label(card, "Pack", FONT.Stencil, TEXT.Display, COLOR.Danger)
 	packLabel.AnchorPoint = Vector2.new(0.5, 0.5)
 	packLabel.TextXAlignment = Enum.TextXAlignment.Center
 	packLabel.TextTransparency = 1
@@ -1025,11 +1047,10 @@ local function build()
 	packScale.Parent = packLabel
 	packPunch = UiMotion.Punch.new(packScale)
 
-	strip = Widgets.frame(card, "LineStrip", COLOR.Background, 1)
-	lineLabel = Widgets.label(strip, "Line", FONT.Body, TEXT.Body, COLOR.TextSecondary)
+	strip = Widgets.frame(ground, "LineStrip", COLOR.Background, 1)
+	-- Placed over the strip by startCard, which knows how tall the band is.
+	lineLabel = Widgets.label(card, "Line", FONT.Body, TEXT.Body, COLOR.TextSecondary)
 	lineLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-	lineLabel.Position = UDim2.fromScale(0.5, 0.5)
-	lineLabel.Size = UDim2.new(1, -LAYOUT.ScreenMargin * 2, 1, 0)
 	lineLabel.TextXAlignment = Enum.TextXAlignment.Center
 	lineLabel.TextTransparency = 1
 end

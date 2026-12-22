@@ -10,8 +10,8 @@ system; adding an event costs a row in `EventConfig` and a module in
 
 ## What a map has to do
 
-Nothing, to get most of it. Weather, the storm and the broadcast work on a bare
-baseplate.
+Nothing, to get most of it. Weather, the storm, the broadcast and the bonus work
+on a bare baseplate.
 
 For the rest, one folder:
 
@@ -119,10 +119,11 @@ the blackout.
 Lights can only switch Light objects. Neon lamp lenses, light beams and glowing
 signs keep glowing in a blackout, on an authored map as well.
 
-## The eight events
+## The nine events
 
 | | Weight | Runs for | Needs from the map | From wave |
 |---|---|---|---|---|
+| Bonus | 24 | 90 s, or until it is met | — | 3 |
 | Heavy rain | 20 | 120 s | — | 1 |
 | Dense fog | 15 | 105 s | — | 2 |
 | Emergency broadcast | 15 | 30 s | — | 1 |
@@ -134,6 +135,44 @@ signs keep glowing in a blackout, on an authored map as well.
 
 Weights are relative, not percentages — the pool changes every draw, so the same
 weight is worth more in a round where fewer events qualify.
+
+## The bonus
+
+The one event that asks for something and pays for it: a short goal for the whole
+team, met by fighting where they already are.
+
+| | 1 player | 2 | 3 | 4 or more |
+|---|---|---|---|---|
+| `PUT DOWN n INFECTED` | 28 | 36 | 50 | 60 |
+| `GET n HEADSHOT KILLS` | 9 | 12 | 17 | 20 |
+
+- One of the two is drawn, and announced: *75 XP BONUS: PUT DOWN 36 INFECTED IN 90
+  SECONDS*. The count and the clock then stand on the banner (below).
+- **Everybody in the round gets the same 75 XP** if the team gets there
+  (`ProgressionConfig.Xp.Bonus`), whoever did the killing, so two friends never
+  race each other to the same body. The dead are paid, and so is somebody whose
+  connection dropped, who is back and waiting for the breather; somebody who has
+  gone to the menu, or has only been watching, is not. It is banked at the round's
+  end with the rest of the round's XP, win or lose.
+- Missing it costs nothing, and nobody is told they missed it.
+- It has no place on the map, on purpose. In a game for two, a goal across the
+  map is one of them walking away from the other. It writes no objective line,
+  moves no arrow and touches nothing of Campaign's.
+- It starts only while a wave is being fought (in a breather it declines, and the
+  draw goes to another event), at most once a round, and never in Versus. POWER ON
+  and the end of a round stop it unpaid, like any other event.
+- Nothing is tallied twice. It reads `kills` and `headshots` off `StatsService`,
+  the numbers the results poster prints, and pays by adding one to that service's
+  `bonus` for each player. No client is asked anything.
+
+The numbers are `EventConfig.Bonus.Goals`: `full` is what four players are asked
+for, and a smaller team gets its share by the scale the horde itself is sized
+with (`GameModeConfig.Headcount`'s `population`). They are first guesses. The
+Output says how each one went, `[RandomEvents] the bonus is done: 36 INFECTED, and
+2 survivor(s) paid` or `the bonus was not met: 21 of 36 INFECTED`, which is what to
+correct them with. To ask for something else, add a row: any counter `StatsService`
+keeps can be a goal, and `scripts/touch_hud.py` says so if its word is too long for
+the banner.
 
 ## Timing
 
@@ -166,14 +205,19 @@ the lights come back all stay out of the dark. Versus and Campaign are unchanged
 
 ### What that produces
 
-Over 20,000 simulated rounds:
+Over 20,000 simulated rounds, on a map with every folder:
 
-- **2.45 events per round**, first one at a median of 4:00 (never before 2:30,
+- **2.49 events per round**, first one at a median of 4:00 (never before 2:30,
   never after 5:30).
-- **486 distinct event sequences**; the most common single one is 2.77% of
+- **575 distinct event sequences**; the most common single one is 2.19% of
   rounds. There is no fixed order.
-- Pick share tracks the weights: rain 22%, fog 17%, broadcast 16%, storm 12%,
-  blackout 10%, surge 10%, drop 8%, power failure 6%.
+- Pick share tracks the weights: rain 19%, fog 16%, bonus 15%, broadcast 14%,
+  storm 9%, surge 8%, blackout 7%, drop 7%, power failure 3%.
+- **The bonus turns up in 38 rounds in a hundred** there, and in more where fewer
+  events qualify: 41 on a map with lamps and no `SupplyDrops` (Clinton, the
+  Backrooms), 46 on one with neither (Zombieville, Crossroads). Those are rounds
+  that last their seventeen minutes. In Campaign, on a map with neither, it is 48
+  when POWER ON comes fifteen minutes in and 75 when it comes at twenty-five.
 
 ## What it refuses
 
@@ -193,10 +237,10 @@ Empty pool → the draw is skipped and rescheduled. A round where nothing qualif
 is a legitimate round.
 
 **A start can decline.** An event that looks and finds nothing to do (a supply
-drop whose pads are all inside a light tower's clearance, a blackout with no lamp)
-returns `false` and a reason instead of starting. Nothing is announced, its
-cooldown is not spent, the reason is printed in the Output, and the same draw goes
-to the next event in the pool.
+drop whose pads are all inside a light tower's clearance, a blackout with no lamp,
+a bonus drawn in a breather) returns `false` and a reason instead of starting.
+Nothing is announced, its cooldown is not spent, the reason is printed in the
+Output, and the same draw goes to the next event in the pool.
 
 **The sleeper nests.** A Blackout or a Power Failure ending wakes every nest on the
 map (SleeperService). Not when Campaign's POWER ON is what ended it: the nests
@@ -211,7 +255,7 @@ Which means a `conflicts` entry can never be a genuine overlap — so it means
 straight after is one storm that appeared to restart; a blackout chased by a
 power failure is the lights going out twice with an explanation in between. Both
 are what somebody writing `ConflictsWith` wanted to prevent. Costs almost
-nothing: 2.46 events per round with the rule, 2.45 without.
+nothing: 2.49 events per round with the rule, 2.48 without.
 
 ## What it reuses rather than rebuilds
 
@@ -221,7 +265,8 @@ nothing: 2.46 events per round with the rule, 2.45 without.
 | Zombie surge | `DirectorService:triggerPanicEvent` — the existing horde |
 | Supply drop | `ItemPlacer:spawnPickup` — the existing pickups, and the map's own medkit model |
 | Broadcast, drop callout | `RoundService:announce` — the existing subtitle voice |
-| Every announcement | the banner, plus `AudioConfig.Event.Siren` |
+| Bonus | `StatsService`'s own `kills` and `headshots` to count, its `bonus` to pay — the round's XP |
+| Every announcement but the bonus's | the banner, plus `AudioConfig.Event.Siren` |
 
 **No weather event writes to Lighting.** `AtmosphereService` already recomputes
 the whole look every tick from the round clock plus whatever moods are active, so
@@ -234,11 +279,32 @@ map unfightable.
 ## The banner
 
 `🚨 RANDOM EVENT 🚨  HEAVY RAIN` appears directly under the round clock and wave
-pips, with the siren, and is gone after four seconds. It asks `WaveController`
-for the height of that block rather than hard-coding one.
+pips, with the siren, and is gone after four seconds. Its place is a slot of
+`UI/TopStack`, under the boss bar, the objective and Campaign's card. On the
+narrowest phones it is `HEAVY RAIN` alone, which is what fits between the pad's
+buttons, and on any phone it waits while the HUD's own warning is up under a boss
+bar.
 
 It is the *announcement*, not a status bar — what is happening afterwards is the
 weather, the dark and the noise.
+
+**The bonus's banner is a counter**, `BONUS   12 / 36 INFECTED   0:41`, because there
+is nothing else on the screen to read its count or its clock off. It stays up until
+the event is over, two seconds longer when it is met, with `DONE` where the clock
+was. The number jumps as it moves (not under Reduce Motion), the clock is red for the
+last ten seconds, and it stands still through a pause. There is no siren, which says
+something is coming for you: it comes up with the sound a new objective makes, and is
+met with a pickup's.
+
+On a phone it does not stay. The strip under the clock is short of room there, and
+the bonus is the one thing in it nobody has to do, so it comes up for four seconds as
+it starts, as each quarter of the count goes by and as it is met, and for the last ten
+seconds. It keeps out of the breather's countdown, and never puts the objective line
+away (`EventController`'s `counterInTheWay`; `scripts/touch_hud.py` checks both).
+
+The count, the target and the word after them are `FL_EventCount`, `FL_EventTarget` and
+`FL_EventGoal` on Workspace, so a player who drops in halfway through reads the same
+numbers as everybody else.
 
 ## Sounds
 
@@ -252,10 +318,14 @@ weather, the dark and the noise.
 The three non-siren rows are one id each away from being real, and the rain loop
 is already **wired**: the client plays it on the rain volume, guarded on the id
 being non-empty. Drop an id into that row and rain has sound with no code change.
+The rain and the thunder follow AMBIENCE in SETTINGS; the siren and the radio are
+SOUND EFFECTS.
 
 The siren is played by the client only, on the banner's remote. It was briefly
 played from both ends — server per player *and* client on the remote — which is
-two sirens a frame apart.
+two sirens a frame apart. It and the bonus's two sounds, for the start and for the
+goal, are played only where the banner is seen: in the main menu the banner is hidden
+with the HUD, and the round behind it is somebody else's.
 
 ## Testing one
 
@@ -271,8 +341,9 @@ workspace:SetAttribute("FL_DebugEvent", "Blackout")
 ```
 
 Any event id works: `Blackout`, `PowerFailure`, `SupplyDrop`, `HeavyRain`,
-`DenseFog`, `Thunderstorm`, `ZombieSurge`, `EmergencyBroadcast`. You can also type
-it into Workspace's Attributes in the Properties panel while viewing the server.
+`DenseFog`, `Thunderstorm`, `ZombieSurge`, `EmergencyBroadcast`, `BonusObjective`. You
+can also type it into Workspace's Attributes in the Properties panel while viewing the
+server.
 
 The event starts once, through the same start a drawn one uses, with its banner,
 and the attribute is cleared at once, so setting the same id again runs it again.
@@ -280,6 +351,8 @@ It does **not** skip the map check: an event this map cannot host is refused, an
 the Output says why, for example
 `[RandomEventDirector] FL_DebugEvent "Blackout" not started: no Events/Lights; the game's own search finds 0 lamp(s) a blackout would take, of 15 Light object(s), under MinLamps 8, so no Blackout or Power Failure here`.
 It also refuses while another event is running, or with no round in progress.
+`BonusObjective` wants a wave being fought: in a breather the Output says
+`[RandomEventDirector] BonusObjective declined to start: no wave is being fought`.
 
 It **does** skip every other rule a draw obeys: the schedule, the time and wave
 windows, cooldowns, the once-a-round and back-to-back rules, Classic's final-wave
@@ -343,7 +416,17 @@ its pose and standing every 4 s (again to stop); `Poses:down:<name>`,
 `Poses:hang:<name>`, `Poses:pin:<Hunter|Tongue|Charger|Jockey>:<name>` and
 `Poses:up:<name>` do it to a real survivor; `Poses:off` clears everything it
 made. Poses are drawn on clients only: look from a client window, where the
-Output also shows `[SurvivorPose]` lines.
+Output also shows `[SurvivorPose]` lines. The stand-ins never leave their spot,
+the ridden one included (its lean shows in place), and the ones on a ledge hold
+nothing, as a real survivor hanging there does.
+
+To check the poses by numbers rather than by eye, paste
+`studio-scripts/PoseWeldProbe.lua` into the command bar twice, once on **Current:
+Server** and once in the client that is watching. Each run ends in one `RESULT`
+line, and the pass is four zeros: no gun off its hand, none in a hanging hand, no
+grip off the lip, no body in pieces. Nobody's own body is posed on their own
+screen, so for a real survivor use a two-player test and run it in the other
+player's window.
 
 `Book`, `Tank` and `LastLight` need a round in progress (wave 1 or later).
 `Restock` and `EndRound` need a round running too, but its prep counts. `God`
@@ -363,7 +446,7 @@ the Play session starts.
 
 | Value | What you see |
 |---|---|
-| `Book` | an enchantment book, turning and bobbing over the floor 8 studs in front of the first live survivor (in join order), through `EnchantService:dropBook`. Each `Book` drops the next of EMBER, FROSTBITE, LEECH and SAVAGE and then starts again, so four presses show all four. A wall nearer than 8 studs stops it 2 studs short. It vanishes after 90 s, as a boss's does. To take it, look at it from within 10 studs and press the interact key (E, X on a gamepad, USE on a phone) while holding a weapon, a gun or a melee weapon: it goes on the weapon in your hands. Holding a medkit, pills, a throwable or a Brickbattle tool, the press does nothing (a Brickbattle tool says it cannot hold one) and the book stays. It does not use up the wave's own boss book |
+| `Book` | an enchantment book, turning and bobbing over the floor 8 studs in front of the first live survivor (in join order), through `EnchantService:dropBook`. Each `Book` drops the next of EMBER, FROSTBITE, LEECH and SAVAGE and then starts again, so four presses show all four. A wall nearer than 8 studs stops it 2 studs short. It vanishes after 90 s, as a boss's does. To take it, look at it from within 10 studs and press the interact key (E, X on a gamepad, USE on a phone) while holding a weapon, a gun or a melee weapon: it goes on the weapon in your hands. Holding a medkit, pills, a throwable or a Brickbattle tool, the press does nothing (the prompt says TAKE OUT A WEAPON FIRST under an item, and a Brickbattle tool says it cannot hold one) and the book stays. It does not use up the wave's own boss book |
 | `Book:SAVAGE` | that one, by id or display name in any case (`Book:ember`, `Book:Frostbite`). It does not move the `Book` order |
 | `Tank` | a Tank through `DirectorService:releaseBoss`, the call a boss wave makes: placed out of every survivor's sight, with the TANK card, the boss bar and the boss music, then it hunts the team and throws rocks as a wave's Tank does. The wave's own `TANK!` subtitle does not come with it, because RoundService says that at the top of the wave, not at the release. If it dies it drops a book the usual way, at most one a wave (`EnchantConfig.Drop.OnePerWave`) |
 | `LastLight` | Last Light now, on its own 40-second clock: the red flare over the pad the real pick chooses, the EVAC arrow, `FL_InLight` on every survivor, the horde lured at 15 s and the searchlight at 10 s. At its zero the Output says who would have been EXTRACTED and who would have HELD THE LINE, and everything goes back |
@@ -488,10 +571,12 @@ its searchlight can leave that line up for its 3 seconds.
 
 **Restock places items for real**, exactly where and as many as a breather whose
 item roll came up would, and then says what each item section did. The pads are
-the `FL_ItemSpawn` ones (docs/MAPS_AND_CRATES.md, *Restock sections*): TagMap's 18
-along the route, cut into stretches of about 160 studs, or a hand-built map's own
-areas. The wave's item roll and the NO AMMO DROPS modifier are not asked, as the
-Airdrop does not ask them.
+the `FL_ItemSpawn` ones (docs/MAPS_AND_CRATES.md, *Restock sections*): TagMap's
+along the route (18, or 22 since alpha62), cut into stretches of about 160 studs,
+or a hand-built map's own areas. On a map with too few near the survivor spawn
+there are also the four the game laid there itself, a section of their own called
+`"FL_SpawnPads"`. The wave's item roll and the NO AMMO DROPS modifier are not
+asked, as the Airdrop does not ask them.
 
 Each section gets one line, in route order: its name (`"FL_Nodes" stretch 2 of 5
 (route 175-329)` for a stretch of TagMap's folder, `"Shop" (an area, around route
@@ -501,12 +586,12 @@ round, how many still hold an item, how many are free), and one verdict:
 | The line ends | Why it placed no more |
 |---|---|
 | `restocked: placed 3. No more because that was its whole roll: 3, from 2 to 5 (a hurt team rolls nearer 5)` | **the roll**: each section rolls how many to place, 2 to 5 for a healthy team, the bottom rising toward 5 as the team is hurt, and it placed them all |
-| `... No more because it rolled 4 and ran out of free pads first` | **free pads**: it rolled more than it had free pads (a TagMap stretch has 3 or 4) |
+| `... No more because it rolled 4 and ran out of free pads first` | **free pads**: it rolled more than it had free pads (a TagMap stretch has 3 or 4, and `FL_SpawnPads` has 4) |
 | `restocked: placed nothing, because no pad in it was free (each holds stock or is claimed)` | **free pads**: every pad still holds an item (nobody took it since the last restock) or is claimed |
 | `... No more because 2 of its roll failed to build (...)` | **the build**: an item the map cannot make. ItemPlacer or PlaceholderFactory names it once a server, higher in the Output; usually a medkit on a map with no usable `Medkits` folder model |
 | `not restocked: too far from the team. No survivor is in it or the stretch next to it (the nearest is 2 stretches away, 320 studs along the route)` | **distance**, for a stretch: only the stretch each survivor is in and one either side restock |
 | `not restocked: too far from the team, 300 studs ahead of the furthest survivor (an area restocks up to 240 ahead, and anywhere behind)` | **distance**, for an area of a hand-built map |
-| `not restocked: every pad in it is claimed for the round (Wally's, a light tower's or a puzzle prop's), so it is left out` | **claims**: Wally's pad, and in Campaign the pads under the light towers and their puzzle spots, stay empty all round |
+| `not restocked: every pad in it is claimed for the round (Wally's, a light tower's or a puzzle prop's), so it is left out` | **claims**: Wally's pad, and in Campaign the pads under the light towers and their puzzle spots, stay empty all round. Nobody claims an `FL_SpawnPads` pad, but one that a light tower, a prop or a turret is standing on counts as claimed until it is clear |
 | `restocked as the nearest section that could take stock, because none near the team could; ...` | nothing near the team could take anything, so the nearest section that could got the roll instead |
 
 A stretch of route with no pad in it is no section, so the stretch numbers can
@@ -524,21 +609,25 @@ stock, it says `offered 1 of 5 sections, the nearest that could take stock,
 because none near the team could` instead.
 
 What to expect on a TagMap map with the team at the spawn: stretches 1 and 2 are
-offered and every other stretch is too far; together they take about 5 or 6 items
-when their pads are free. Now and then Wally (and in Campaign light tower 1 and
-its puzzle spot) claims every pad of stretch 1; it then says every pad is
-claimed, and stretch 2 is offered alone. With the team further along, three
-stretches are offered. docs/MAPS_AND_CRATES.md has the numbers.
+offered, however far along the route stretch 1 begins, and every other stretch is
+too far; together they take about 4 to 7 items when their pads are free. Now and
+then Wally (and in Campaign light tower 1 and its puzzle spot) claims every pad of
+stretch 1; it then says every pad is claimed, and stretch 2 is offered alone. On a
+map with `"FL_SpawnPads"` that section is offered too, wherever the team is, and
+takes 2 to 4 of its own. With the team further along, three stretches are offered.
+docs/MAPS_AND_CRATES.md has the numbers, map by map.
 
 **A restock check, solo:**
 
 1. Turn God and Calm on during prep (*A long solo check*, below).
 2. Still in prep, run `Restock`. Stretches 1 and 2 say `restocked`, and the rest
-   say `too far from the team`. Now and then stretch 1 says every pad in it is
+   say `too far from the team`. On Zombieville there is a line above them for
+   `"FL_SpawnPads"` that says `restocked` as well, and the items it counts are
+   round the spawn: look for them. Now and then stretch 1 says every pad in it is
    claimed instead, when Wally (and in Campaign light tower 1 and its puzzle
    spot) took all of its pads, and stretch 2 alone says `restocked`. The prep
    restock has just filled stretches 1 and 2, so they place little or nothing
-   now: their `holding stock` counts are what the prep put out, about 5 or 6
+   now: their `holding stock` counts are what the prep put out, about 4 to 7
    between them (fewer when their pads are claimed: Wally, and in Campaign
    light tower 1 and its puzzle spot).
 3. Take a few items off those pads (each one you take frees its pad; what you
@@ -651,7 +740,7 @@ Every refusal is `[TestSwitches] FL_DebugTest "<value>" refused: <why>`:
 | `no round is in progress with a survivor up; start one and wait for wave 1` | `Book`, `Tank` or `LastLight`. Prep is refused too: wave 1 starting clears every book and resets the Director |
 | `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Tank, LastLight, Restock, God (God:on, God:off), Calm (Calm:on, Calm:off), EndRound (EndRound:win, EndRound:wipe) and Poses (Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, Poses:pin:<Kind>:<name>, Poses:up:<name>)` | a typo |
 | `no round is running; start one (prep counts) so the map and the team are where a restock would find them` | `Restock` in the lobby or on the scoreboard |
-| `this map has no FL_ItemSpawn pads, so there is nothing to restock ...` | `Restock`: the map has no pads (run TagMap on it); its own item folders still refill by themselves |
+| `this map has no FL_ItemSpawn pads, so there is nothing to restock ...` | `Restock`: the map has no pads (run TagMap on it) and the game found no open floor near the spawn to lay its own on; the map's item folders still refill by themselves |
 | `LevelService:restockItems threw: <error>` | `Restock`: the restock raised an error; the text after `threw:` says where |
 | `no round is running (the prep counts); start one first` | `EndRound` in the lobby or on a results poster |
 | `"<word>" is neither win nor wipe; EndRound takes win, wipe, or nothing for a win` | `EndRound:<word>` with something other than win or wipe |
@@ -701,7 +790,11 @@ Optional, for a module that needs them:
 
 - `start` may return `false, "why"` to **decline** (see *What it refuses*).
 - `start` may set `context.announcement` to a line truer than the config's
-  `announcement` (Power Failure does, with no emergency set).
+  `announcement` (Power Failure does, with no emergency set), and
+  `context.announceFor` to keep it up for longer than a line usually gets (the
+  bonus's is ten words).
+- `update(context, now)` runs on the director's half-second tick, and may move
+  `context.endsAt` to end the event early (the bonus, once it is met).
 - `explain()` returns why `supported()` said no, for the Studio test trigger.
 - `held(context, light)` tells DestructionService what a light the event has
   switched was before it (Blackout), so a lamp broken mid-event is put back as it

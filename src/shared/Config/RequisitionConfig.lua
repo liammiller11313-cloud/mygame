@@ -105,7 +105,7 @@ local CATALOGUE: { Requisition } = {
 	table.freeze({
 		id = "Airdrop",
 		displayName = "AIRDROP",
-		blurb = "Restocks every ammo box and medkit on the map, right now.",
+		blurb = "Refills every ammo crate and puts items out near the team.",
 		cost = 40,
 		--[[ Nothing reads this one — the airdrop happens at the moment of
 		     purchase and leaves no state. It is set so the panel can grey the

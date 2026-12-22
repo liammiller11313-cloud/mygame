@@ -155,7 +155,6 @@ end
 ]]
 local function recoveryFor(catch: Catch, hang: Vector3, inland: Vector3): Vector3
 	local lip = Vector3.new(hang.X, catch.top, hang.Z)
-	local back = lip + inland * LEDGE.RecoveryInset + Vector3.new(0, LEDGE.RecoveryRise, 0)
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -176,14 +175,23 @@ local function recoveryFor(catch: Catch, hang: Vector3, inland: Vector3): Vector
 	end
 	params.FilterDescendantsInstances = exclude
 
-	local hit =
-		Workspace:Raycast(back, Vector3.new(0, -(LEDGE.RecoveryRise + LEDGE.RecoveryProbe), 0), params)
-	if hit then
-		--[[ Clear of the floor by about the height a root sits at, so they arrive
-		     standing rather than inside it. ]]
-		return hit.Position + Vector3.new(0, 3, 0)
+	--[[ Further inland until there is a floor about as high as the lip: a sprinter
+	     hangs more than one RecoveryInset out, a charge or a Tank throws further. ]]
+	local down = Vector3.new(0, -(LEDGE.RecoveryRise + LEDGE.RecoveryProbe), 0)
+	local best: Vector3? = nil
+	for step = 1, 8 do
+		local from = lip + inland * (LEDGE.RecoveryInset * step) + Vector3.new(0, LEDGE.RecoveryRise, 0)
+		local hit = Workspace:Raycast(from, down, params)
+		if hit and (not best or hit.Position.Y > best.Y) then
+			best = hit.Position
+		end
+		if best and best.Y > catch.top - 4 then
+			break
+		end
 	end
-	return lip + Vector3.new(0, 3, 0)
+	--[[ Clear of the floor by about the height a root sits at, so they arrive
+	     standing rather than inside it. ]]
+	return (best or lip) + Vector3.new(0, 3, 0)
 end
 
 -- ── the catch ───────────────────────────────────────────────────────────────

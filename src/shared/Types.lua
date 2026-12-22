@@ -21,6 +21,10 @@ export type DamageContext = {
 	attacker: Player?,
 	attackerModel: Model?,
 	weaponId: string?,
+	--[[ The gun that lit the fire doing this damage, on the tick of a burn that
+	     kills. Not weaponId, which says the gun itself is hitting: the fire
+	     would then be scaled by what the gun is enchanted with. ]]
+	burnWeapon: string?,
 	damageType: string, -- Enums.DamageType
 	region: string, -- Enums.HitRegion
 	hitPart: BasePart?,

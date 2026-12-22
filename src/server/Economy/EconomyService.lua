@@ -69,10 +69,12 @@ local serviceTrove = Trove.new()
 
 	Kept per round rather than per session so the cap means "one round" and so
 	the end-of-round screen can say where the money came from. Cleared when a
-	round starts, which is the wave-1 edge — see `resetRound`.
+	round starts, which is the wave-1 edge — see `resetRound`. By UserId, because
+	somebody whose connection drops comes back into the same round as a new
+	Player: the cap still holds for them, and the screen still tells the whole.
 ]]
 type RoundTally = { kills: number, bonus: number }
-local tally: { [Player]: RoundTally } = {}
+local tally: { [number]: RoundTally } = {}
 
 --[[
 	Who was actually here for the round.
@@ -87,6 +89,9 @@ local tally: { [Player]: RoundTally } = {}
 	Deliberately generous inside that rule: somebody who joins at wave 6 is paid
 	the full bonus, because splitting it by waves-attended would pay a player who
 	fought the finale less than one who idled through the first four.
+
+	Being in the server is not quite being in the round, though: see the last of
+	the tests in onRoundEnded.
 ]]
 local present: { [Player]: boolean } = {}
 
@@ -103,12 +108,12 @@ local REFUSED = table.freeze({
 })
 
 local function tallyFor(player: Player): RoundTally
-	local existing = tally[player]
+	local existing = tally[player.UserId]
 	if existing then
 		return existing
 	end
 	local fresh = { kills = 0, bonus = 0 }
-	tally[player] = fresh
+	tally[player.UserId] = fresh
 	return fresh
 end
 
@@ -209,6 +214,7 @@ local function onRoundEnded(outcome: string)
 		end
 
 	local profiles = Registry.find("ProfileService")
+	local stats = Registry.find("StatsService")
 	for _, player in Players:GetPlayers() do
 		--[[ Not here for the round, not paid for it. See `present`: without this
 		     the biggest single payout in the game goes to anyone who arrives
@@ -221,6 +227,13 @@ local function onRoundEnded(outcome: string)
 		     whole round watched from the menu. A wipe sets it for everybody, but
 		     only once the scoreboard has had its seconds, after this. ]]
 		if player:GetAttribute(Attributes.Player.LeftMatch) == true then
+			continue
+		end
+		--[[ Nor anybody who was never in it: arrived while it ran, never picked
+		     a mode, and read the menu to the end. That one has walked out of
+		     nothing, so the flag above says nothing about them. Dead on wave
+		     two, or in for the last minute, is still in it. ]]
+		if stats and typeof(stats.tookPart) == "function" and not stats:tookPart(player) then
 			continue
 		end
 		local entry = tallyFor(player)
@@ -342,7 +355,7 @@ end
 --[[ What this player has been paid this round, and for what. For the
      end-of-round screen and for anything debugging the cap. ]]
 function EconomyService:getRoundTally(player: Player): RoundTally
-	local entry = tally[player]
+	local entry = tally[player.UserId]
 	return { kills = entry and entry.kills or 0, bonus = entry and entry.bonus or 0 }
 end
 
@@ -441,7 +454,6 @@ function EconomyService:start()
 	end)
 
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
-		tally[player] = nil
 		present[player] = nil
 	end)
 end

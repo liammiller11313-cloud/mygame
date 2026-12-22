@@ -63,6 +63,19 @@
 	seconds: WaypointController asks getCountdownRect where they are, and fades
 	while it crosses them.
 
+	── WHERE THE COUNTDOWN STANDS ──────────────────────────────────────────────
+	At the focal point, 0.3 of the way down, when there is room for it there,
+	which is every desktop. What hangs under the clock (UI/TopStack) can reach
+	that far down: a boss bar and Campaign's card on a desktop, the objective line
+	alone on a phone, where the tester photographed BRACE printed through REGROUP.
+	So its place is worked out from where the strip ends (placeCallout, by
+	UI/TouchLayout's rule), every time the strip moves, and it never comes down
+	onto the crosshair: it moves out of the strip's way, then it shrinks, and with
+	no room left at all the block's own line says the seconds instead. On a
+	phone the objective line, which spends a breather saying what this number
+	says, steps aside while the number or a card has the middle of the screen,
+	and comes back after it.
+
 	── CAMPAIGN ────────────────────────────────────────────────────────────────
 	A Campaign round (FL_Mode) has no seventeen minutes and no fifteen waves:
 	the ladder climbs until the team gets out. So in Campaign the label is the
@@ -105,9 +118,11 @@ local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
 local TitleFlicker = require(script.Parent.TitleFlicker)
 local TopStack = require(script.Parent.TopStack)
+local TouchLayout = require(script.Parent.TouchLayout)
 local UiMotion = require(script.Parent.UiMotion)
 local WaveFx = require(script.Parent.WaveFx)
 local WaveTubes = require(script.Parent.WaveTubes)
+local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
@@ -156,11 +171,12 @@ local PIP_GAP = if WAVE_COUNT > 8 then 4 else LAYOUT.ElementGap
 local PIP_WIDTH = math.clamp(math.floor((PIP_ROW_MAX - (WAVE_COUNT - 1) * PIP_GAP) / WAVE_COUNT), 8, 26)
 
 --[[ The one focal point. The wave cards and the countdown share it and are
-     never on screen together — the beat lands, then the clock takes over — so a
-     single position stays clear of the crosshair and of the objective line the
-     HUD draws under this block. WaveFx is handed it rather than keeping a copy:
-     one definition, two readers. ]]
-local FOCUS_Y = 0.3
+     never on screen together — the beat lands, then the clock takes over. The
+     cards stand on it whatever is there, with a slab behind them; the countdown
+     has nothing behind it, so it stands on it only while it is clear (see the
+     header). TouchLayout has the number, and WaveFx is handed it: one
+     definition, three readers. ]]
+local FOCUS_Y = TouchLayout.Focus
 
 --[[ Inside this many seconds the countdown stops being information and starts
      being pressure: bigger type, hotter colour, a harder tick. ]]
@@ -262,9 +278,16 @@ local state = {
 	-- The caption's key and the number's colour, as last written. See CAPTION.
 	captionKey = -1,
 	numberColor = nil :: Color3?,
+	--[[ Where the countdown stands and how large its number may be there, by
+	     TouchLayout.countdown; the size the second asks for; and the size it
+	     was last set to, the smaller of the two. See placeCallout. ]]
+	place = nil :: TouchLayout.Countdown?,
+	wantedSize = 0,
 	calloutSize = 0,
 	-- Whether the countdown is holding the Focus band in UI/Stage right now.
 	occupying = false,
+	-- Where the block's top edge is: closer to the screen's on a phone (TouchLayout.blockTop).
+	blockTop = LAYOUT.ScreenMargin,
 	-- The countdown's ink width, and the number, size and caption it was measured for. See inkWidth.
 	inkWidth = 0,
 	inkWhole = -1,
@@ -275,6 +298,11 @@ local state = {
 	     but Versus. The fuse, the LAST LIGHT line and the red spark are its. ]]
 	lastLight = false,
 	labelAlpha = 0, -- the LAST LIGHT line's transparency, as last written
+	--[[ The block's line as refresh wrote it, and a key for what it says in the
+	     countdown's place instead, or -1. See update. ]]
+	label = "",
+	labelColor = COLOR.TextSecondary,
+	told = -1,
 
 	-- Whether the pip row is drawn: always, but in Campaign. See showPips.
 	pipsShown = true,
@@ -313,7 +341,8 @@ local function newLabel(
 	label.TextYAlignment = Enum.TextYAlignment.Center
 	label.Text = ""
 	label.Parent = parent
-	return label
+	-- Everything this file writes sits on the world with no plate under it.
+	return Widgets.outlined(label)
 end
 
 -- ── the top block ───────────────────────────────────────────────────────────
@@ -330,7 +359,7 @@ local BLOCK_HEIGHT = LABEL_HEIGHT + CLOCK_HEIGHT + PIP_HEIGHT + MODIFIER_HEIGHT 
 local function buildBlock()
 	block = newFrame(root, "Round", COLOR.Panel, 1)
 	block.AnchorPoint = Vector2.new(0.5, 0)
-	block.Position = UDim2.new(0.5, 0, 0, LAYOUT.ScreenMargin)
+	block.Position = UDim2.new(0.5, 0, 0, state.blockTop)
 	block.Size = UDim2.fromOffset(BLOCK_WIDTH, BLOCK_HEIGHT)
 	block.Visible = false
 
@@ -386,7 +415,7 @@ end
 
 -- ── the countdown ───────────────────────────────────────────────────────────
 
--- The countdown's height: its caption line and the number under it. Read by the build and by getCountdownRect.
+-- The countdown's height with room to spare: its caption line and the number under it. See placeCallout.
 local CALLOUT_HEIGHT = TEXT.Title + TEXT.Small + LAYOUT.ElementGap
 
 local function buildCallout()
@@ -405,9 +434,61 @@ local function buildCallout()
 	calloutCaption.Size = UDim2.new(1, 0, 0, TEXT.Small + LAYOUT.ElementGap)
 
 	calloutNumber = newLabel(callout, "Seconds", FONT.Numeric, TEXT.Display, COLOR.Accent)
-	calloutNumber.AnchorPoint = Vector2.new(0.5, 1)
-	calloutNumber.Position = UDim2.new(0.5, 0, 1, 0)
+	calloutNumber.AnchorPoint = Vector2.new(0.5, 0.5)
+	calloutNumber.Position = UDim2.new(0.5, 0, 1, -TEXT.Title / 2)
 	calloutNumber.Size = UDim2.new(1, 0, 0, TEXT.Title)
+end
+
+-- The number at the size this second wants, or the largest its place has room for.
+local function sizeNumber()
+	local place = state.place
+	local size = if place then math.min(state.wantedSize, place.largest) else state.wantedSize
+	if size > 0 and size ~= state.calloutSize then
+		state.calloutSize = size
+		calloutNumber.TextSize = size
+	end
+end
+
+--[[ Whether this player is watching a teammate: there is no crosshair then, and
+     the countdown may have the middle of the screen as well. ]]
+local function watching(): boolean
+	local spectate = Registry.find("SpectateController")
+	if not spectate or typeof(spectate.isWatching) ~= "function" then
+		return false
+	end
+	local ok, on = pcall(spectate.isWatching, spectate)
+	return ok and on == true
+end
+
+--[[
+	Puts the countdown where the strip above it leaves it room: at the focal
+	point on every screen with an ordinary strip, further down or smaller where
+	there is not that much (UI/TouchLayout.countdown has the rule). Called from
+	inside the strip's own move, so a boss bar arriving mid-count pushes the
+	number down in the frame it is drawn in and is never drawn through it.
+]]
+local function placeCallout()
+	if not callout then
+		return
+	end
+	local place = TouchLayout.countdown(TouchLayout.now().height, TopStack.bottom(), not watching())
+	state.place = place
+	callout.Position = UDim2.new(0.5, 0, 0, place.centre)
+	callout.Size = UDim2.new(1, 0, 0, place.height)
+	calloutCaption.Position = UDim2.fromOffset(0, place.caption)
+	calloutCaption.Visible = place.captioned
+	calloutNumber.Position = UDim2.new(0.5, 0, 0, place.number)
+	calloutNumber.Visible = place.largest > 0
+	sizeNumber()
+end
+
+--[[ On a phone, the objective line out of the way while the countdown or a card
+     has the middle of the screen: it is on the same pixels, and through a
+     breather it says REGROUP, WAVE 2 IN 10 SECONDS over a number that says 10.
+     Everywhere else the line stays, and the countdown stands clear of it. Asked
+     every frame; TopStack only moves when the answer does. ]]
+local function holdObjective(held: boolean)
+	TopStack.stepAside("Objective", "Focus", held and TouchLayout.now().short)
 end
 
 local function build()
@@ -430,6 +511,19 @@ local function build()
 	--[[ Last, so the cards draw over the block: on a phone the poster's top
 	     tape crosses the block's bottom line. ]]
 	WaveFx.build(root, FOCUS_Y)
+end
+
+--[[ The block's top edge and the modifier's type, for the screen this is now,
+     and the countdown after them. The strip hangs from the block and is laid out
+     to the same screen, so everything in it is told whether the block moved or
+     not. ]]
+local function relayout()
+	local screen = TouchLayout.now()
+	modifierLabel.TextSize = TouchLayout.smallText(screen)
+	state.blockTop = TouchLayout.blockTop(screen)
+	block.Position = UDim2.new(0.5, 0, 0, state.blockTop)
+	TopStack.baseChanged()
+	placeCallout()
 end
 
 -- ── state ───────────────────────────────────────────────────────────────────
@@ -632,6 +726,9 @@ local function refresh()
 		waveLabel.Text = string.format("WAVE %d / %d", state.waveIndex, WAVE_COUNT)
 		waveLabel.TextColor3 = COLOR.TextSecondary
 	end
+	state.label = waveLabel.Text
+	state.labelColor = waveLabel.TextColor3
+	state.told = -1
 
 	showPips(not campaign)
 	refreshPips()
@@ -653,6 +750,11 @@ local function setCalloutShown(shown: boolean)
 	if state.occupying ~= shown then
 		state.occupying = shown
 		Stage.occupy("Focus", "Countdown", shown)
+		if shown then
+			-- The line first, so the number is placed in the strip as it will be.
+			holdObjective(true)
+			placeCallout()
+		end
 	end
 end
 
@@ -729,6 +831,7 @@ end
 local function campaignWaveChanged(payload: any, index: number)
 	local rung = math.max(math.floor(tonumber(payload.rung) or index), 1)
 	if payload.isBreather == true then
+		holdObjective(true) -- see onWaveChanged
 		-- An overtime rung reaches no new stage, so the round pays it no WaveReached.
 		if WaveFx.cleared(rung, WaveFx.isFullClear(rung), true, rung <= CampaignConfig.Ladder.StageCap) then
 			hideCallout()
@@ -809,6 +912,10 @@ local function onWaveChanged(payload: any)
 		     everybody's books. ]]
 		local personal = Attributes.get(Workspace, GA.Mode, "") ~= GameModeConfig.Modes.Versus
 			or player:GetAttribute(Attributes.Player.VersusRole) ~= Enums.Team.Infected
+		--[[ Before the card is built: it asks where the strip ends to decide
+		     whether it needs its slab, and on a phone the line is leaving. The
+		     next frame puts the line back if no card came of it. ]]
+		holdObjective(true)
 		if WaveFx.cleared(index, WaveFx.isFullClear(index), personal) then
 			hideCallout()
 		end
@@ -825,7 +932,7 @@ local function onWaveChanged(payload: any)
 		     of this block's bottom edge, which on a phone is right above it. In
 		     Versus too: the lockup is the last wave's, and only the extraction
 		     that follows it is not. ]]
-		shown = WaveFx.lockup(announcement, LAYOUT.ScreenMargin + BLOCK_HEIGHT)
+		shown = WaveFx.lockup(announcement, state.blockTop + BLOCK_HEIGHT)
 	else
 		shown = WaveFx.slam(
 			announcement,
@@ -841,12 +948,13 @@ end
 -- ── frame loop ──────────────────────────────────────────────────────────────
 
 --[[ LastLightController's answer, as (evac, mine, inCount, alive, standing,
-     allIn): whether the extraction finale is running at all, and if so
+     allIn, rowed): whether the extraction finale is running at all, and if so
      whether this player is in the light, how many of the team are, how many
-     are still in the fight, whether this player is one of them, and whether
-     every one of them is in. All false and zero when it is not running, or
-     when the controller is not there to ask. ]]
-local function readLight(): (boolean, boolean, number, number, boolean, boolean)
+     are still in the fight, whether this player is one of them, whether
+     every one of them is in, and whether the row that says all that is on the
+     screen. All false and zero when it is not running, or when the controller
+     is not there to ask. ]]
+local function readLight(): (boolean, boolean, number, number, boolean, boolean, boolean)
 	local light = lightController
 	if light and typeof(light.getLightState) == "function" then
 		local mine, inCount, alive, active, standing, allIn = light:getLightState()
@@ -856,10 +964,18 @@ local function readLight(): (boolean, boolean, number, number, boolean, boolean)
 				tonumber(inCount) or 0,
 				tonumber(alive) or 0,
 				standing == true,
-				allIn == true
+				allIn == true,
+				light:hasRow() == true
 		end
 	end
-	return false, false, 0, 0, false, false
+	return false, false, 0, 0, false, false, false
+end
+
+-- The block's line back to what refresh made of it.
+local function ownLine()
+	state.told = -1
+	waveLabel.Text = state.label
+	waveLabel.TextColor3 = state.labelColor
 end
 
 local function update(dt: number)
@@ -867,6 +983,7 @@ local function update(dt: number)
 	     focal point for the countdown below on the same frame, and the spark a
 	     cleared card lands this frame strikes its tube this frame. ]]
 	state.card = if WaveFx.step(dt) then true else nil
+	holdObjective(state.card ~= nil or state.occupying)
 	-- Only while the pip row is drawn: always, but in Campaign (see showPips).
 	if state.pipsShown then
 		WaveTubes.step(dt)
@@ -893,9 +1010,9 @@ local function update(dt: number)
 	--[[ The extraction, if there is one: LastLightController's answer, asked
 	     only in the last wave. `evac` is the finale proper — the flare up, the
 	     arrow on EVAC — and with it the countdown starts at forty. ]]
-	local evac, mine, inCount, alive, standing, allIn = false, false, 0, 0, false, false
+	local evac, mine, inCount, alive, standing, allIn, rowed = false, false, 0, 0, false, false, false
 	if lastWave then
-		evac, mine, inCount, alive, standing, allIn = readLight()
+		evac, mine, inCount, alive, standing, allIn, rowed = readLight()
 	end
 	local red = lastWave and roundLeft <= FINALE_WINDOW
 	local finale = lastWave and roundLeft <= (if evac then LAST.FinaleWindow else FINALE_WINDOW)
@@ -930,7 +1047,7 @@ local function update(dt: number)
 	     a hundredth, so the slow breath under the dips is a handful of writes a
 	     second rather than one every frame. Steady under Reduce Motion. ]]
 	local labelAlpha = 0
-	if state.lastLight and not UiMotion.isReduced() then
+	if state.lastLight and state.told < 0 and not UiMotion.isReduced() then
 		labelAlpha = math.floor(labelFlicker:alphaAt(os.clock()) * 100 + 0.5) / 100
 	end
 	if labelAlpha ~= state.labelAlpha then
@@ -962,6 +1079,9 @@ local function update(dt: number)
 	end
 
 	if not callout.Visible then
+		if state.told >= 0 then
+			ownLine()
+		end
 		return
 	end
 
@@ -975,13 +1095,13 @@ local function update(dt: number)
 		-- Every tick lands, and lands harder once the window is closing. The
 		-- number moving is what a player catches out of the corner of an eye
 		-- while they are looking at a doorway.
-		calloutPunch:kick(1 + (if tense or finale then PUNCH_TENSE else PUNCH_CALM), PUNCH_DECAY)
+		-- As hard as it may: on a phone the swell would carry it into the strip.
+		local place = state.place
+		local kick = if tense or finale then PUNCH_TENSE else PUNCH_CALM
+		calloutPunch:kick(1 + (if place then math.clamp(place.swell, 0, kick) else kick), PUNCH_DECAY)
 
-		local size = if finale or tense then TEXT.Title else TEXT.Display
-		if size ~= state.calloutSize then
-			state.calloutSize = size
-			calloutNumber.TextSize = size
-		end
+		state.wantedSize = if finale or tense then TEXT.Title else TEXT.Display
+		sizeNumber()
 	end
 
 	--[[ The number's colour and the caption have write paths of their own,
@@ -1017,8 +1137,6 @@ local function update(dt: number)
 		else
 			caption = CAPTION.GetToFlare
 		end
-	elseif tense then
-		caption = CAPTION.Brace
 	elseif state.phase == PHASE.Prep then
 		--[[ "STARTS IN" rather than "FIRST WAVE IN" during the hold: the number
 		     underneath is when the round STOPS WAITING, and the team can end it
@@ -1027,10 +1145,15 @@ local function update(dt: number)
 	else
 		caption = CAPTION.NextWave
 	end
-	--[[ On a phone there is no team row under the countdown — it would land on
-	     the Notice line — so its count rides the caption instead: IN THE LIGHT
-	     3/4. A team of one has no count, and ALL IN needs none. ]]
-	local counted = evac and finale and alive >= 2 and caption ~= CAPTION.AllIn and Stage.isCompact()
+	local waitingFor = caption.text
+	if tense and not finale then
+		caption = CAPTION.Brace
+	end
+	--[[ Where there is no room for the team's row under the number, which is on
+	     every phone and under a boss bar and an event's banner anywhere, its count
+	     rides the caption instead: IN THE LIGHT 3/4. A team of one has no count,
+	     and ALL IN needs none. ]]
+	local counted = evac and finale and alive >= 2 and caption ~= CAPTION.AllIn and not rowed
 	local key = caption.code * 10000 + (if counted then inCount * 100 + alive else 0)
 	if key ~= state.captionKey then
 		state.captionKey = key
@@ -1038,6 +1161,25 @@ local function update(dt: number)
 			then string.format("%s %d/%d", caption.text, inCount, alive)
 			else caption.text
 		calloutCaption.TextColor3 = caption.color
+	end
+
+	--[[ Where the strip has left the countdown no room at all, which a boss bar
+	     and an event's banner do on a small phone, the block's own line says it:
+	     NEXT WAVE IN 10. Nothing else on the screen would. The clock under that
+	     line is the whole round's, and Campaign has none before POWER ON. In the
+	     finale it is the same clock, so there the line has only the words, and has
+	     them as soon as there is no room for the caption: they are what to do. ]]
+	local place = state.place
+	local cut = place ~= nil and (place.largest <= 0 or finale and not place.captioned)
+	local told = if cut then key * 1000 + whole else -1
+	if told ~= state.told then
+		if told < 0 then
+			ownLine()
+		else
+			state.told = told
+			waveLabel.Text = if finale then calloutCaption.Text else string.format("%s %d", waitingFor, whole)
+			waveLabel.TextColor3 = if finale then caption.color else numberColor
+		end
 	end
 
 	calloutPunch:step(dt)
@@ -1050,21 +1192,28 @@ end
      stack on top of each other at the same margin. ]]
 function WaveController:getReservedTopHeight(): number
 	if state.short then
-		return LAYOUT.ScreenMargin + LABEL_HEIGHT
+		return state.blockTop + LABEL_HEIGHT
 	end
 	-- Campaign's finale draws no pips and has no modifier: the strip starts under the clock.
 	if state.clockOnly then
-		return LAYOUT.ScreenMargin + LABEL_HEIGHT + LAYOUT.ElementGap + CLOCK_HEIGHT
+		return state.blockTop + LABEL_HEIGHT + LAYOUT.ElementGap + CLOCK_HEIGHT
 	end
-	return LAYOUT.ScreenMargin + BLOCK_HEIGHT
+	return state.blockTop + BLOCK_HEIGHT
 end
 
---[[ Where the focal point is, as a fraction of the screen's height: the centre
-     of the countdown and of every card that takes its place. LastLightController
-     draws the IN THE LIGHT box round the countdown, so it asks rather than
-     keeping a copy of the number. ]]
-function WaveController:getFocusY(): number
-	return FOCUS_Y
+--[[ Whether the round block is on screen: TopStack asks before it tells a
+     nametag that it is behind the clock. ]]
+function WaveController:isBlockShown(): boolean
+	return gui ~= nil and gui.Enabled and state.active
+end
+
+--[[ How far down the screen the middle of the countdown stands, in reference
+     pixels: the focal point, or wherever the strip has pushed it (placeCallout).
+     LastLightController draws the IN THE LIGHT box round the countdown and asks
+     every frame it is up, because a boss bar arriving moves both. ]]
+function WaveController:getCountdownCentre(): number
+	local place = state.place
+	return if place then place.centre else TouchLayout.now().height * FOCUS_Y
 end
 
 function WaveController:getWaveIndex(): number
@@ -1123,9 +1272,11 @@ end
 	now (inkWidth), round the callout's centre as it is laid out now, at the
 	size every finale tick swells it to — so it does not breathe once a second
 	with the punch, and nothing fading against it flickers at its edge.
+	Nothing either in the moments a phone's strip leaves no room to draw it.
 ]]
 function WaveController:getCountdownRect(): (number?, number?, number?, number?)
-	if not (callout and gui.Enabled and state.occupying) then
+	local place = state.place
+	if not (callout and gui.Enabled and state.occupying) or not place or place.largest <= 0 then
 		return nil, nil, nil, nil
 	end
 	local factor = ScaleLayer.getFactor()
@@ -1135,43 +1286,24 @@ function WaveController:getCountdownRect(): (number?, number?, number?, number?)
 		- root.AbsolutePosition
 		- root.AbsoluteSize / 2
 	) / factor
-	local swell = 1 + PUNCH_TENSE
+	local swell = 1 + math.clamp(place.swell, 0, PUNCH_TENSE)
 	local halfWidth = inkWidth() / 2 * swell
-	local halfHeight = CALLOUT_HEIGHT / 2 * swell
+	local halfHeight = place.height / 2 * swell
 	return centre.X - halfWidth, centre.Y - halfHeight, centre.X + halfWidth, centre.Y + halfHeight
 end
 
---[[ The countdown's two lines of type, in the same terms as getCountdownRect
-     (reference pixels from the middle of the screen): from the top of the
-     caption's line to the foot of the number's, each a line of its own
-     TextSize centred in its label, as wide as the wider of them, swollen by
-     the punch the seconds are kicked to now (PUNCH_TENSE with the Title-sized
-     number of the last ten, PUNCH_CALM before). getCountdownRect is the room
-     the countdown can take at its largest, which an arrow swinging round the
-     ring has to keep out of; this is only what is printed, for a card that
-     steps aside while the words are really on it. At the kick's size rather
-     than this frame's, so the answer holds through each second's punch and a
-     card on the edge does not dip once a second. Campaign's card sits under
-     the objective line, which on a phone and in a short window is where the
-     focal point is (CampaignController's stepCover). Nothing while the
-     countdown is not up. ]]
-function WaveController:getCountdownInk(): (number?, number?, number?, number?)
-	if not (callout and gui.Enabled and state.occupying) then
-		return nil, nil, nil, nil
+--[[ Where a wave's card stands while one is up (THEY'RE COMING, WAVE 3
+     CLEARED): its top and its foot, in reference pixels from the middle of the
+     screen. It is as wide as the screen. Nothing while there is none. For the
+     objective's arrow, which keeps off it as it keeps off the countdown. ]]
+function WaveController:getCardBand(): (number?, number?)
+	local card = if gui and gui.Enabled then WaveFx.getCard() else nil
+	if not card then
+		return nil, nil
 	end
 	local factor = ScaleLayer.getFactor()
-	local centre = (
-		callout.AbsolutePosition
-		+ callout.AbsoluteSize / 2
-		- root.AbsolutePosition
-		- root.AbsoluteSize / 2
-	) / factor
-	local size = calloutNumber.TextSize
-	local swell = 1 + (if size >= TEXT.Title then PUNCH_TENSE else PUNCH_CALM)
-	local halfWidth = inkWidth() / 2 * swell
-	local top = centre.Y + (LAYOUT.ElementGap / 2 - CALLOUT_HEIGHT / 2) * swell
-	local bottom = centre.Y + (CALLOUT_HEIGHT / 2 - TEXT.Title / 2 + size / 2) * swell
-	return centre.X - halfWidth, top, centre.X + halfWidth, bottom
+	local top = (card.AbsolutePosition.Y - root.AbsolutePosition.Y - root.AbsoluteSize.Y / 2) / factor
+	return top, top + card.AbsoluteSize.Y / factor
 end
 
 --[[ Seconds left in the whole round, and in the phase running right now. Both
@@ -1191,10 +1323,17 @@ function WaveController:getWaveTimeRemaining(): number
 	return math.max(state.waveEndsAt - Workspace:GetServerTimeNow(), 0)
 end
 
+--[[ The main menu says this, and nothing else does. A card behind it would only be
+     heard, stamps and all, with nothing on the screen they belong to: so what is up
+     ends here, and none goes up until the menu has gone (start). ]]
 function WaveController:setVisible(value: boolean)
 	state.visible = value
 	if gui then
 		gui.Enabled = value and not state.cinematic
+	end
+	if not value then
+		WaveFx.clear()
+		WaveTubes.settle()
 	end
 end
 
@@ -1226,6 +1365,9 @@ end
 
 function WaveController:init()
 	build()
+	relayout()
+	-- The countdown stands under the strip, so it moves whenever anything in the strip does.
+	trove:add(TopStack.onChanged(placeCallout))
 	refresh()
 
 	for _, attribute in { GA.WaveIndex, GA.WavePhase, GA.WaveEndsAt, GA.RoundEndsAt } do
@@ -1234,7 +1376,15 @@ function WaveController:init()
 end
 
 function WaveController:start()
-	trove:connect(Remotes.Event.WaveChanged.OnClientEvent, onWaveChanged)
+	trove:add(TouchLayout.onChanged(relayout))
+	relayout()
+	trove:connect(Remotes.Event.WaveChanged.OnClientEvent, function(payload: any)
+		onWaveChanged(payload)
+		-- The books are kept under the menu as well; only the card is not shown. See setVisible.
+		if not state.visible then
+			WaveFx.clear()
+		end
+	end)
 	--[[ The cleared card's books: kills from StatsService's snapshots (it sends
 	     one on every phase edge, right behind the WaveChanged it belongs to),
 	     downs from the survivor state changes the server already broadcasts,

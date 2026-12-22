@@ -24,6 +24,30 @@
 	Nothing is on screen when there is nothing to interact with. The prompt is
 	the only thing in the middle of the screen, so it is allowed to be the only
 	thing the player sees there.
+
+	── WHAT IT SAYS ────────────────────────────────────────────────────────────
+	One set of words for a keyboard, a pad and a finger, and each line says what
+	pressing will do. Things go by the names they are sold under (CalloutConfig,
+	which names them for a ping too). Taking something into a slot that is full
+	says what goes on the floor for it, on a smaller line underneath, and a boss's
+	book says there that it needs a weapon in your hands. While a hold runs the
+	words change to what is happening, REVIVING NICK, and a medkit on yourself says
+	HEALING YOURSELF with no key beside it, because it needs none.
+
+	One line is not about USE at all: SHOVE NICK FREE, for a friend an infected has
+	hold of. It shows the shove's own key, and it never counts as something to use
+	(see getVerb).
+
+	── UNDER A THUMB IT IS A BUTTON, AND SAYS SO ───────────────────────────────
+	On touch the prompt is pressed, not read and answered with a key: a thumb's
+	height, as wide as its own words and no wider, worded for a finger (TAP TO
+	TAKE MEDKIT, HOLD TO REVIVE NICK), and never within a thumb's slip of another
+	button. It was 460 wide whatever it said, over the lower half of JUMP, so a
+	thumb on JUMP could pick a gun up. UI/TouchLayout says what room it has; a
+	name too long for that is set smaller, never cut. While a placement is open it
+	steps aside, because the placement's own bar is in its place
+	(AbilityController). Not in the middle of a hold, though: a thumb is on it, and
+	then it is the bar that gives way.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -35,6 +59,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local CalloutConfig = require(Shared.Config.CalloutConfig)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
 local EnchantConfig = require(Shared.Config.EnchantConfig)
 local Enums = require(Shared.Enums)
@@ -47,8 +72,10 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local CalloutWheel = require(script.Parent.CalloutWheel)
 local Glyph = require(script.Parent.Glyph)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local TouchLayout = require(script.Parent.TouchLayout)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
@@ -67,6 +94,10 @@ local STATE = Enums.SurvivorState
 local INTERACT_RANGE = GameConfig.Interaction.Range
 local PICKUP_RANGE = GameConfig.Interaction.PickupRange
 local MAX_HEALTH = GameConfig.Survivor.MaxHealth
+--[[ MeleeService's own reach and half-angle for a shove. It adds the width of the
+     body to both, so a friend inside these is always one it would free. ]]
+local SHOVE_RANGE = GameConfig.Shove.Range
+local SHOVE_CONE = math.cos(math.rad(GameConfig.Shove.Arc / 2))
 
 --[[ Two tags SurvivorService owns and documents for exactly this use: a dead
      survivor's body stays a defib target after its Humanoid stops mattering,
@@ -132,8 +163,63 @@ local dropStaleTouch: (() -> ())? = nil
 
 local PROMPT_WIDTH = 460
 local PROMPT_HEIGHT = 46
+-- The key's box, and the air either side of a key with a longer name than E.
 local KEY_BOX = 26
+local KEY_PAD = 6
 local PROGRESS_HEIGHT = 3
+--[[ The smaller line, by its middle: this far under the first line's. Under a
+     thumb the first goes up by LOSS_LIFT to make room, so the two stand in the
+     middle of the plate together. Anywhere else it stays where it always is. ]]
+local LOSS_DROP = 20
+local LOSS_LIFT = 8
+-- On touch: the air either side of the words, and the smallest they may be set to fit a phone.
+local TOUCH_PAD = 16
+local TOUCH_TEXT_MIN = 11
+
+--[[
+	What a verb is called.
+
+	Most verbs here are words already: TAKE, READ, FIT, UNLOCK, REWIRE, LIGHT,
+	RESCUE, RESUPPLY, REVIVE, PULL UP, HEAL, POWER ON. These are the ones that are
+	not. KEYPAD SECURITY VAULT and POWER GENERATOR 3 are labels, and only somebody
+	who knows the puzzle could say what pressing would do. The words alone change;
+	everything that acts on a verb (the puzzles' presses, the pad's USE) goes on
+	reading the one it always had.
+]]
+local VERB: { [string]: string } = {
+	POWER = "POWER UP",
+	THROW = "SWITCH ON",
+	KEYPAD = "UNLOCK",
+	SWITCHES = "SET THE SWITCHES AT",
+	ENTER = "GO THROUGH",
+}
+
+-- And what it turns into once the server says the hold has begun.
+local DOING: { [string]: string } = {
+	REVIVE = "REVIVING",
+	["PULL UP"] = "PULLING UP",
+	HEAL = "HEALING",
+	RESCUE = "RESCUING",
+	RESUPPLY = "RESUPPLYING",
+	["POWER ON"] = "POWERING ON",
+}
+
+-- Where to read what is in a slot already, which is what taking another for it puts down.
+local HELD: { [string]: string } = {
+	[Enums.Slot.Primary] = LA.PrimaryId,
+	[Enums.Slot.Secondary] = LA.SecondaryId,
+	[Enums.Slot.Melee] = LA.MeleeId,
+	[Enums.Slot.Throwable] = LA.ThrowableId,
+	[Enums.Slot.Health] = LA.HealthItemId,
+	[Enums.Slot.Pills] = LA.PillItemId,
+}
+
+-- What can take a boss's book: the two guns and the melee weapon, and only the one in your hands.
+local ENCHANTABLE: { [string]: boolean } = {
+	[Enums.Slot.Primary] = true,
+	[Enums.Slot.Secondary] = true,
+	[Enums.Slot.Melee] = true,
+}
 
 local UPRIGHT: { [string]: boolean } = {
 	[STATE.Healthy] = true,
@@ -155,6 +241,7 @@ local keyLabel: TextLabel
 local tapButton: TextButton
 local tapPlate: Frame
 local textLabel: TextLabel
+local loseLabel: TextLabel
 local progressBar: Frame
 local progressFill: Frame
 
@@ -163,6 +250,7 @@ local rayParams: RaycastParams
      both exclude exactly the same thing — the player's own character. ]]
 local nearParams: OverlapParams
 local filtered: Model? = nil
+local filteredHorde: Instance? = nil
 local input: any = nil
 
 local state = {
@@ -175,21 +263,37 @@ local state = {
 	subject = "",
 	subjectColor = COLOR.TextPrimary,
 	holdable = false,
+	-- The line under it: what taking this would put on the floor, or what it needs first, or "".
+	loses = "",
+	-- A friend a shove from here would free. The verb is SHOVE then, and there is no target.
+	pinned = nil :: Player?,
 
-	-- What the server confirmed we are actually doing.
+	-- What the server confirmed we are actually doing, and who or what to.
 	serverVerb = "",
-	serverSubject = "",
+	heldSubject = "",
+	heldColor = COLOR.TextPrimary,
 	duration = 0,
 	elapsed = 0,
 	holding = false,
 
 	scanClock = 0,
 	lastRequest = 0,
-	--[[ The verb the in-flight request was made with. See getVerb. ]]
+	--[[ The verb the in-flight request was made with and whether that is a hold,
+	     for getVerb and holdingUse, and what it was made on, in the prompt's own
+	     words: the server knows a crate only by the name of its model. ]]
 	requestVerb = "",
+	requestHold = false,
+	requestSubject = "",
+	requestColor = COLOR.TextPrimary,
 	alpha = 0,
+	-- What was last written: the words, the line under them and the key.
 	shownText = "",
+	shownLoses = "",
+	shownKey = "",
+	-- The same words without their colour tags, as last laid out. See layoutPrompt.
+	plain = "",
 	interactKey = "E",
+	shoveKey = "",
 	--[[ Whether the player is on a touchscreen, from InputController's scheme
 	     rather than from the device: a phone in a dock with a pad attached is a
 	     gamepad player, and the prompt must say what they are holding. Refreshed
@@ -214,10 +318,7 @@ local function build()
 	panel = Instance.new("Frame")
 	panel.Name = "Prompt"
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
-	-- Below the crosshair rather than under it: the prompt must never sit on
-	-- top of the thing you are about to shoot.
-	panel.Position = UDim2.fromScale(0.5, 0.63)
-	panel.Size = UDim2.fromOffset(PROMPT_WIDTH, PROMPT_HEIGHT)
+	-- Its place and its size are layoutPrompt's.
 	panel.BackgroundTransparency = 1
 	panel.Visible = false
 	panel.Parent = root
@@ -225,7 +326,9 @@ local function build()
 	keyBox = Instance.new("Frame")
 	keyBox.Name = "Key"
 	keyBox.AnchorPoint = Vector2.new(0, 0.5)
-	keyBox.Position = UDim2.new(0.5, -PROMPT_WIDTH * 0.5, 0.5, 0)
+	-- The panel's own left end, which is where the words are measured from, however wide it is.
+	keyBox.Position = UDim2.fromScale(0, 0.5)
+	-- As wide as the key's name needs, which is layoutPrompt's to say.
 	keyBox.Size = UDim2.fromOffset(KEY_BOX, KEY_BOX)
 	keyBox.BackgroundColor3 = COLOR.PanelRaised
 	keyBox.BackgroundTransparency = 0.15
@@ -249,7 +352,7 @@ local function build()
 	keyLabel.Font = FONT.Heading
 	keyLabel.TextSize = TEXT.Body
 	keyLabel.TextColor3 = COLOR.AccentBright
-	keyLabel.Text = state.interactKey
+	keyLabel.Text = ""
 	keyLabel.Parent = keyBox
 
 	--[[
@@ -267,18 +370,17 @@ local function build()
 		teammate, with the bar filling under the finger doing it.
 
 		── AND IT ONLY EXISTS WHEN IT IS NEEDED ────────────────────────────────
-		A GuiButton swallows the touch that starts on it, so this is a band of
+		A GuiButton swallows the touch that starts on it, so this is a patch of
 		screen the player cannot turn the camera from — which is why it is exactly
-		the panel's own size, and why it is Visible only on touch AND only while
-		there is something to interact with. That is a few seconds a minute, in a
-		strip a fifth of the screen wide, at a moment when the player is looking
-		at the thing rather than turning away from it.
+		the panel's own size, why the panel is no wider than its words, and why it
+		is Visible only on touch AND only while there is something to interact
+		with. That is a few seconds a minute, in a patch a sixth of the screen
+		wide, at a moment when the player is looking at the thing rather than
+		turning away from it.
 	]]
 	tapPlate = Instance.new("Frame")
 	tapPlate.Name = "Plate"
-	tapPlate.AnchorPoint = Vector2.new(0.5, 0.5)
-	tapPlate.Position = UDim2.fromScale(0.5, 0.5)
-	tapPlate.Size = UDim2.fromOffset(PROMPT_WIDTH, PROMPT_HEIGHT)
+	tapPlate.Size = UDim2.fromScale(1, 1)
 	tapPlate.BackgroundColor3 = COLOR.PanelRaised
 	tapPlate.BackgroundTransparency = 0.25
 	tapPlate.BorderSizePixel = 0
@@ -299,9 +401,8 @@ local function build()
 
 	textLabel = Instance.new("TextLabel")
 	textLabel.Name = "Text"
+	-- Where it sits in the panel is layoutPrompt's, which knows whether there is a key beside it.
 	textLabel.AnchorPoint = Vector2.new(0, 0.5)
-	textLabel.Position = UDim2.new(0.5, -PROMPT_WIDTH * 0.5 + KEY_BOX + LAYOUT.ElementGap * 2, 0.5, 0)
-	textLabel.Size = UDim2.fromOffset(PROMPT_WIDTH - KEY_BOX - LAYOUT.ElementGap * 2, KEY_BOX)
 	textLabel.BackgroundTransparency = 1
 	textLabel.Font = FONT.Heading
 	textLabel.TextSize = TEXT.Large
@@ -311,11 +412,21 @@ local function build()
 	textLabel.Text = ""
 	textLabel.Parent = panel
 
+	loseLabel = Instance.new("TextLabel")
+	loseLabel.Name = "Loses"
+	loseLabel.AnchorPoint = Vector2.new(0, 0.5)
+	loseLabel.BackgroundTransparency = 1
+	loseLabel.Font = FONT.Heading
+	loseLabel.TextSize = TEXT.Small
+	loseLabel.TextColor3 = COLOR.TextSecondary
+	loseLabel.Text = ""
+	loseLabel.Parent = panel
+
 	progressBar = Instance.new("Frame")
 	progressBar.Name = "Progress"
 	progressBar.AnchorPoint = Vector2.new(0.5, 1)
 	progressBar.Position = UDim2.new(0.5, 0, 1, 0)
-	progressBar.Size = UDim2.fromOffset(PROMPT_WIDTH, PROGRESS_HEIGHT)
+	progressBar.Size = UDim2.new(1, 0, 0, PROGRESS_HEIGHT)
 	progressBar.BackgroundColor3 = COLOR.Background
 	progressBar.BackgroundTransparency = 0.25
 	progressBar.BorderSizePixel = 0
@@ -334,9 +445,7 @@ local function build()
 	     player sees, and this is only the hit area over it. ]]
 	tapButton = Instance.new("TextButton")
 	tapButton.Name = "Tap"
-	tapButton.AnchorPoint = Vector2.new(0.5, 0.5)
-	tapButton.Position = UDim2.fromScale(0.5, 0.5)
-	tapButton.Size = UDim2.fromOffset(PROMPT_WIDTH, PROMPT_HEIGHT)
+	tapButton.Size = UDim2.fromScale(1, 1)
 	tapButton.BackgroundTransparency = 1
 	tapButton.Text = ""
 	tapButton.AutoButtonColor = false
@@ -359,10 +468,10 @@ local function build()
 		took out of the pad: a GuiObject raises MouseLeave when the touch LEAVES
 		ITS BOUNDS, not when the finger lifts.
 
-		This button is 460 x 46 in the MIDDLE of the screen — which is exactly
+		This button is a thumb tall in the MIDDLE of the screen — which is exactly
 		where the thumb that steers the camera lives. So on a phone, holding it
 		for the several seconds a revive takes meant holding a thumb inside a
-		46-pixel band while not moving it, and every drift out of that band sent
+		56-pixel band while not moving it, and every drift out of that band sent
 		CancelInteract. A player could stand over a downed teammate with the
 		prompt on screen, hold USE, and simply never revive them.
 
@@ -374,6 +483,12 @@ local function build()
 	local heldInput: InputObject? = nil
 
 	local function releaseTap()
+		--[[ Only what a finger on the prompt is holding. The prompt goes off the
+		     screen for reasons of its own, and USE can be down on the pad's button
+		     or on a tablet's keyboard as it does. ]]
+		if not heldInput then
+			return
+		end
 		heldInput = nil
 		if input and typeof(input.raise) == "function" then
 			input:raise(input.Action.Interact, false)
@@ -387,10 +502,22 @@ local function build()
 		then
 			return
 		end
+		-- Nor a thumb that is turning the view and runs over it. See TouchController's newButton.
+		if inputObject.UserInputState ~= Enum.UserInputState.Begin then
+			return
+		end
 		--[[ One finger at a time. A second touch landing on the prompt would
 		     overwrite the InputObject being watched for, and the first finger's
 		     lift would then never release the hold. ]]
 		if heldInput then
+			return
+		end
+		--[[ SHOVE NICK FREE is made the moment it is pressed. It goes down and up at
+		     once, and there is nothing for the lift to let go of. ]]
+		if state.pinned and not state.holding then
+			if input and typeof(input.raise) == "function" and input:raise(input.Action.Shove, true) then
+				input:raise(input.Action.Shove, false)
+			end
 			return
 		end
 		if input and typeof(input.raise) == "function" and input:raise(input.Action.Interact, true) then
@@ -445,18 +572,84 @@ local function build()
 	nearParams.MaxParts = NEAR_SWEEP_MAX
 end
 
-local function hex(color: Color3): string
+--[[ The panel for this scheme and, on touch, for these words, which are measured
+     with their colours out of them. With a key or a button to press it is one box
+     in one place, under the crosshair rather than on it, since the prompt must
+     never sit on top of the thing you are about to shoot. That place is not far
+     enough down on a phone, and that box is over the health bars, so a controller
+     clipped to one gets it where a thumb would have it.
+
+     The key's box goes when there is no key to show, on a phone and on a pad with
+     nothing bound to this, where an empty box is a promise there is a button. The
+     words are left-aligned from just past the box, so without it they close the
+     gap and stand in the middle. ]]
+local function layoutPrompt()
+	local screen = TouchLayout.now()
+	local left, right, top = TouchLayout.promptRoom(screen)
+	local key, loses = state.shownKey, state.shownLoses
+	local boxed = key ~= ""
+	local box =
+		math.max(math.ceil(TouchLayout.textWidth(key, TEXT.Body, FONT.Heading)) + KEY_PAD * 2, KEY_BOX)
+	keyBox.Visible = boxed
+	keyBox.Size = UDim2.fromOffset(box, KEY_BOX)
+
+	local indent = if boxed then box + LAYOUT.ElementGap * 2 else 0
+	local lift = if state.touch and loses ~= "" then LOSS_LIFT else 0
+	local align = if boxed then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
+	textLabel.Position = UDim2.new(0, indent, 0.5, -lift)
+	textLabel.Size = UDim2.new(1, -indent, 0, KEY_BOX)
+	textLabel.TextXAlignment = align
+	loseLabel.Position = UDim2.new(0, indent, 0.5, LOSS_DROP - lift)
+	loseLabel.Size = UDim2.new(1, -indent, 0, TEXT.Small)
+	loseLabel.TextXAlignment = align
+
+	if not state.touch then
+		local width = if screen.short then math.min(PROMPT_WIDTH, right - left) else PROMPT_WIDTH
+		panel.AnchorPoint = Vector2.new(0.5, if screen.short then 0 else 0.5)
+		panel.Position = if screen.short then UDim2.new(0.5, 0, 0, top) else UDim2.fromScale(0.5, 0.63)
+		panel.Size = UDim2.fromOffset(width, PROMPT_HEIGHT)
+		textLabel.TextSize = if screen.short
+			then TouchLayout.fitText(state.plain, FONT.Heading, width - indent, TEXT.Large, TEXT.Small)
+			else TEXT.Large
+		return
+	end
+	local room = right - left - TOUCH_PAD * 2
+	local size = TouchLayout.fitText(state.plain, FONT.Heading, room, TEXT.Large, TOUCH_TEXT_MIN)
+	local words = math.max(
+		TouchLayout.textWidth(state.plain, size, FONT.Heading),
+		TouchLayout.textWidth(loses, TEXT.Small, FONT.Heading)
+	)
+	local width = math.min(words, room) + TOUCH_PAD * 2
+	-- In the middle if it fits there, and otherwise as near it as the pad allows.
+	local middle = math.clamp(screen.width / 2, left + width / 2, right - width / 2)
+	textLabel.TextSize = size
+	panel.AnchorPoint = Vector2.new(0.5, 0)
+	panel.Position = UDim2.fromOffset(middle, top)
+	panel.Size = UDim2.fromOffset(width, TouchLayout.PromptHeight)
+end
+
+-- `words` in a colour of their own, and nothing at all for none.
+local function coloured(color: Color3, words: string): string
+	if words == "" then
+		return ""
+	end
 	return string.format(
-		"#%02X%02X%02X",
+		'<font color="#%02X%02X%02X">%s</font>',
 		math.floor(color.R * 255 + 0.5),
 		math.floor(color.G * 255 + 0.5),
-		math.floor(color.B * 255 + 0.5)
+		math.floor(color.B * 255 + 0.5),
+		words
 	)
 end
 
-local function itemLabel(itemId: string): string
-	local spaced = string.gsub(itemId, "(%l)(%u)", "%1 %2")
-	return string.upper(spaced)
+--[[ What taking something for `slot` would cost. Whatever is in there already goes
+     on the floor first, always (InventoryService's pickup). ]]
+local function losesFor(slot: any): string
+	local attribute = HELD[tostring(slot)]
+	local held = if attribute then Attributes.get(player, attribute, "") else ""
+	return if typeof(held) == "string" and held ~= ""
+		then "DROPS YOUR " .. CalloutConfig.itemName(held)
+		else ""
 end
 
 -- ── target scanning ─────────────────────────────────────────────────────────
@@ -519,12 +712,18 @@ local function classifyPlayer(other: Player): (string?, boolean)
 	return nil, false
 end
 
-local function classifyInstance(instance: Instance): (Instance?, string?, string?, boolean, Color3?)
+--[[ What pressing on `instance` would do: the thing itself, the verb, what it is
+     called, whether it is a hold, its colour, and the line under it: what taking it
+     would cost, or what it needs first. ]]
+local function classifyInstance(instance: Instance): (Instance?, string?, string?, boolean, Color3?, string?)
 	local node: Instance? = instance
 	while node and node ~= Workspace do
-		if node:GetAttribute(PICKUP.Slot) ~= nil then
-			local itemId = tostring(node:GetAttribute(PICKUP.ItemId) or node.Name)
-			return node, "TAKE", itemLabel(itemId), false, COLOR.TextPrimary
+		--[[ Both, as the server asks for them: a map's own item pad may name its slot,
+		     and with nothing on it there is nothing to take. ]]
+		local slot, itemId = node:GetAttribute(PICKUP.Slot), node:GetAttribute(PICKUP.ItemId)
+		if slot ~= nil and itemId ~= nil then
+			local name = CalloutConfig.itemName(tostring(itemId))
+			return node, "TAKE", name, false, COLOR.TextPrimary, losesFor(slot)
 		end
 		--[[
 			An enchantment book, dropped by a boss.
@@ -540,27 +739,30 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 			from interact range, so "switch to the shotgun before you take it" is
 			a play you can actually make.
 
-			Named rather than called "BOOK", in the enchantment's own colour —
-			the same colour the thing on the floor is glowing and the same one the
-			HUD tile takes once it is on. Three places, one value, so they read as
-			one object.
+			Named rather than called "BOOK" and no more, in the enchantment's own
+			colour — the same colour the thing on the floor is glowing and the same
+			one the HUD tile takes once it is on. Three places, one value, so they
+			read as one object. The name is the one a ping gives it (CalloutConfig).
+
+			With no weapon in hand there is nothing for it to go onto, and the server
+			leaves the book where it is without a word (EnchantService:claimBook). The
+			small line says what is missing before the press rather than after it.
 		]]
-		--[[ Wally. The prompt says what he displaces: he rides the throwable
-		     slot, and a pipe bomb that quietly hit the floor would be a surprise
-		     somebody finds out about in a horde. ]]
+		--[[ Wally. He rides the throwable slot, so he displaces what is in it the
+		     way a pipe bomb would, and the prompt says so the same way: one that
+		     quietly hit the floor would be a surprise somebody finds out about
+		     in a horde. ]]
 		if CollectionService:HasTag(node, WALLY_TAG) then
-			local held = Attributes.get(player, LA.ThrowableId, "")
-			local subject = if typeof(held) == "string" and held ~= ""
-				then string.format("WALLY (drops %s)", itemLabel(held))
-				else "WALLY"
-			return node, "TAKE", subject, false, COLOR.AccentBright
+			return node, "TAKE", "WALLY", false, COLOR.AccentBright, losesFor(Enums.Slot.Throwable)
 		end
 		if CollectionService:HasTag(node, ENCHANT_BOOK_TAG) then
 			local enchant = EnchantConfig.get(node:GetAttribute(ENCHANT_BOOK.Id))
 			if not enchant then
 				return nil, nil, nil, false, nil
 			end
-			return node, "TAKE", enchant.displayName, false, enchant.color
+			local inHand = Attributes.get(player, LA.ActiveSlot, "")
+			local needs = if ENCHANTABLE[inHand] then "" else "TAKE OUT A WEAPON FIRST"
+			return node, "TAKE", CalloutConfig.bookName(enchant.id), false, enchant.color, needs
 		end
 		--[[ POWER ON at Campaign's radio mast (or the light tower that sends
 		     the signal): HOLD, the label the server published with it. The
@@ -738,12 +940,16 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 			if Attributes.get(player, LA.HealthItemId, "") ~= Enums.HealthItem.Defibrillator then
 				return nil, nil, nil, false, nil
 			end
+			--[[ The body goes by its owner's account name, and everything else on
+			     the screen calls them by the name they show. ]]
 			local owner = Players:FindFirstChild(node.Name)
-			if owner and owner:IsA("Player") and Attributes.get(owner, PA.Eliminated, false) == true then
+			if not owner or not owner:IsA("Player") then
+				return node, "REVIVE", string.upper(node.Name), true, COLOR.TextPrimary
+			end
+			if Attributes.get(owner, PA.Eliminated, false) == true then
 				return nil, nil, nil, false, nil
 			end
-			local color = if owner and owner:IsA("Player") then survivorColor(owner) else COLOR.TextPrimary
-			return node, "REVIVE", string.upper(node.Name), true, color
+			return node, "REVIVE", string.upper(owner.DisplayName), true, survivorColor(owner)
 		end
 		local other = node:IsA("Model") and Players:GetPlayerFromCharacter(node) or nil
 		if other and other ~= player then
@@ -763,6 +969,49 @@ local function clearTarget()
 	state.verb = ""
 	state.subject = ""
 	state.holdable = false
+	state.loses = ""
+	state.pinned = nil
+end
+
+--[[ The friend a shove from here would free, or nil: held by an infected, inside
+     MeleeService's reach and cone, and with no wall in the way. Bodies never stop
+     a shove. Nil in a turret and as a walrus, when there is none to give. ]]
+local function pinnedFriend(origin: Vector3, look: Vector3): Player?
+	if
+		Attributes.get(player, PA.ManningTurret, false) == true
+		or Attributes.get(player, PA.IsWalrus, false) == true
+	then
+		return nil
+	end
+	local best: Player? = nil
+	local bestDistance = SHOVE_RANGE
+	for _, other in Players:GetPlayers() do
+		local character = other.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if other ~= player and root and Attributes.get(other, PA.State, "") == STATE.Pinned then
+			local offset = (root :: BasePart).Position - origin
+			local distance = offset.Magnitude
+			if distance > 0 and distance <= bestDistance and offset.Unit:Dot(look) >= SHOVE_CONE then
+				best = other
+				bestDistance = distance
+			end
+		end
+	end
+	if not best then
+		return nil
+	end
+	local bodies: { Instance } = {}
+	for _, other in Players:GetPlayers() do
+		if other.Character then
+			table.insert(bodies, other.Character)
+		end
+	end
+	local horde = Workspace:FindFirstChild("Infected")
+	if horde then
+		table.insert(bodies, horde)
+	end
+	local root = (best.Character :: Model):FindFirstChild("HumanoidRootPart") :: BasePart
+	return if RaycastUtil.hasLineOfSight(origin, root.Position, bodies) then best else nil
 end
 
 local function scan()
@@ -776,13 +1025,16 @@ local function scan()
 		return
 	end
 
-	if filtered ~= character then
-		-- Rebuilt only when the character changes: this runs ten times a second
-		-- and the table is the only allocation in the scan.
-		filtered = character
-		local exclude = { character }
-		rayParams.FilterDescendantsInstances = exclude
-		nearParams.FilterDescendantsInstances = exclude
+	local horde = Workspace:FindFirstChild("Infected")
+	if filtered ~= character or filteredHorde ~= horde then
+		-- Rebuilt only when one of the two changes: this runs ten times a second
+		-- and the tables are the only allocation in the scan.
+		filtered, filteredHorde = character, horde
+		rayParams.FilterDescendantsInstances = { character }
+		--[[ The near sweep leaves the horde out. Nothing in that folder is ever a
+		     prompt, and fourteen bodies round you filled NEAR_SWEEP_MAX on their own,
+		     so the medkit at your feet could be missing from the answer. ]]
+		nearParams.FilterDescendantsInstances = if horde then { character, horde } else { character }
 	end
 	local origin = camera.CFrame.Position
 	local look = camera.CFrame.LookVector
@@ -791,7 +1043,7 @@ local function scan()
 	-- re-checked against its own, shorter range below.
 	local hit = Workspace:Raycast(origin, look * INTERACT_RANGE, rayParams)
 	if hit then
-		local target, verb, subject, holdable, color = classifyInstance(hit.Instance)
+		local target, verb, subject, holdable, color, loses = classifyInstance(hit.Instance)
 		if target and verb then
 			local limit = if verb == "TAKE" then PICKUP_RANGE else INTERACT_RANGE
 			if (hit.Position - root.Position).Magnitude <= limit then
@@ -800,42 +1052,71 @@ local function scan()
 				state.subject = subject or ""
 				state.holdable = holdable
 				state.subjectColor = color or COLOR.TextPrimary
+				state.loses = loses or ""
+				state.pinned = nil
 				return
 			end
 		end
 	end
 
-	--[[ Nothing under the crosshair. A teammate on the floor at your feet is the
-	     case that matters, so sweep the roster for one inside the cone and take
-	     the closest. ]]
+	--[[ Nothing to use under the crosshair. A friend with an infected on them
+	     comes before anything that is only nearby, and takes the prompt from it:
+	     USE does nothing for them, so nothing is offered for it. ]]
+	clearTarget()
+	local friend = pinnedFriend(origin, look)
+	if friend then
+		state.pinned = friend
+		state.verb = "SHOVE"
+		state.subject = string.upper(friend.DisplayName)
+		state.subjectColor = survivorColor(friend)
+		return
+	end
+
+	--[[ A teammate on the floor at your feet is the case that matters, so sweep
+	     the roster for the ones inside the cone there is something to do for, and
+	     take the closest: anybody who has to be got up before anybody who could
+	     do with a medkit. ]]
 	local best: Player? = nil
+	local bestVerb, bestHoldable, bestUrgent = "", false, false
 	local bestDistance = INTERACT_RANGE
 	for _, other in Players:GetPlayers() do
-		if other ~= player then
-			local otherRoot = other.Character and other.Character:FindFirstChild("HumanoidRootPart")
-			if otherRoot then
-				local offset = (otherRoot :: BasePart).Position - root.Position
-				local distance = offset.Magnitude
-				if distance <= bestDistance and distance > 0 then
-					if offset.Unit:Dot(look) >= FLOOR_CONE then
-						best = other
-						bestDistance = distance
-					end
-				end
-			end
+		local otherRoot = other.Character and other.Character:FindFirstChild("HumanoidRootPart")
+		if other == player or not otherRoot then
+			continue
+		end
+		local offset = (otherRoot :: BasePart).Position - root.Position
+		local distance = offset.Magnitude
+		if distance > INTERACT_RANGE or distance <= 0 or offset.Unit:Dot(look) < FLOOR_CONE then
+			continue
+		end
+		local verb, holdable = classifyPlayer(other)
+		--[[ Healing a friend you are not looking at is offered only with the kit
+		     in your hand. A friend is a scratch short of full for most of a
+		     round, so with a kit anywhere in the pack HEAL never left the
+		     screen: it hid the crate and the pick-ups below, and on a phone it
+		     held the button that would have been PING. Looking straight at them
+		     still offers it, above. ]]
+		if verb == "HEAL" and Attributes.get(player, LA.ActiveSlot, "") ~= Enums.Slot.Health then
+			verb = nil
+		end
+		if not verb then
+			continue
+		end
+		local urgent = verb ~= "HEAL"
+		if (urgent and not bestUrgent) or (urgent == bestUrgent and distance <= bestDistance) then
+			best = other
+			bestVerb, bestHoldable, bestUrgent = verb, holdable, urgent
+			bestDistance = distance
 		end
 	end
 
 	if best then
-		local verb, holdable = classifyPlayer(best)
-		if verb then
-			state.target = best.Character
-			state.verb = verb
-			state.subject = string.upper(best.DisplayName)
-			state.holdable = holdable
-			state.subjectColor = survivorColor(best)
-			return
-		end
+		state.target = best.Character
+		state.verb = bestVerb
+		state.subject = string.upper(best.DisplayName)
+		state.holdable = bestHoldable
+		state.subjectColor = survivorColor(best)
+		return
 	end
 
 	--[[
@@ -858,7 +1139,7 @@ local function scan()
 		across the room because it happened to be roughly ahead.
 	]]
 	local nearBest: Instance? = nil
-	local nearVerb, nearSubject, nearHoldable, nearColor = nil, nil, false, nil
+	local nearVerb, nearSubject, nearHoldable, nearColor, nearLoses = nil, nil, false, nil, nil
 	local nearDistance = PICKUP_RANGE
 
 	for _, part in Workspace:GetPartBoundsInRadius(root.Position, PICKUP_RANGE, nearParams) do
@@ -878,7 +1159,7 @@ local function scan()
 		     the pickup labels are decided in one place and this cannot drift from
 		     it. Players are skipped: the sweep above already had its say, with a
 		     longer range and its own rules. ]]
-		local target, verb, subject, holdable, color = classifyInstance(part)
+		local target, verb, subject, holdable, color, loses = classifyInstance(part)
 		local isCharacter = target ~= nil
 			and target:IsA("Model")
 			and Players:GetPlayerFromCharacter(target) ~= nil
@@ -888,6 +1169,7 @@ local function scan()
 			nearSubject = subject
 			nearHoldable = holdable
 			nearColor = color
+			nearLoses = loses
 			nearDistance = distance
 		end
 	end
@@ -898,10 +1180,8 @@ local function scan()
 		state.subject = nearSubject or ""
 		state.holdable = nearHoldable
 		state.subjectColor = nearColor or COLOR.TextPrimary
-		return
+		state.loses = nearLoses or ""
 	end
-
-	clearTarget()
 end
 
 -- ── input ───────────────────────────────────────────────────────────────────
@@ -998,6 +1278,9 @@ local function beginInteract()
 		return
 	end
 	state.requestVerb = state.verb
+	state.requestHold = state.holdable
+	state.requestSubject = state.subject
+	state.requestColor = state.subjectColor
 	Remotes.Event.BeginInteract:FireServer(state.target)
 end
 
@@ -1013,9 +1296,27 @@ local function cancelInteract()
 	end
 end
 
+--[[ Whether what is running is this player's medkit on themselves. One press
+     started it and it goes on by itself: there is no key to hold, letting go does
+     not stop it, and USE is free for something else. So the prompt says what is
+     going on, and is not a button. ]]
+local function healingSelf(): boolean
+	return state.holding and string.upper(state.serverVerb) == "HEALING"
+end
+
+--[[ Whether USE is being held for something: the server is running it, or has been
+     asked to and has not answered yet. ]]
+local function holdingUse(): boolean
+	if state.holding then
+		return not healingSelf()
+	end
+	return state.requestVerb ~= "" and state.requestHold
+end
+
 --[[
 	The glyph in the box is whatever Interact is actually bound to, read back from
-	InputController rather than assumed, so a rebind relabels the prompt.
+	InputController rather than assumed, so a rebind relabels the prompt. The
+	shove's is read with it, for the one prompt that is about that.
 
 	── AND IT WAS WRONG ON BOTH DEVICES THAT ARE NOT A KEYBOARD ────────────────
 	This walked the bound keys itself and took the first one in the ASCII letter
@@ -1036,56 +1337,96 @@ local function readKeyGlyph()
 	local scheme = if typeof(controller.getScheme) == "function"
 		then select(2, pcall(controller.getScheme, controller))
 		else nil
-	local touch = scheme == "Touch"
-	state.touch = touch
-
-	local glyph = Glyph.forAction("Interact", scheme, controller)
-	state.interactKey = glyph
-	keyLabel.Text = glyph
-
-	--[[ The box goes with the glyph rather than sitting there empty — on a phone,
-	     which has no key, and on a pad with nothing bound to this verb, where an
-	     empty box is a promise there is a button. And the text closes the gap it
-	     leaves in BOTH cases: it is left-aligned from just past the box, so
-	     hiding the box without moving the text would push the whole prompt a
-	     key-width off centre. ]]
-	local showBox = not touch and glyph ~= ""
-	keyBox.Visible = showBox
-	local indent = if showBox then KEY_BOX + LAYOUT.ElementGap * 2 else 0
-	textLabel.Position = UDim2.new(0.5, -PROMPT_WIDTH * 0.5 + indent, 0.5, 0)
-	textLabel.Size = UDim2.fromOffset(PROMPT_WIDTH - indent, KEY_BOX)
-	textLabel.TextXAlignment = if showBox then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
+	state.touch = scheme == "Touch"
+	state.interactKey = Glyph.forAction("Interact", scheme, controller)
+	state.shoveKey = Glyph.forAction("Shove", scheme, controller)
+	layoutPrompt()
 end
 
 -- ── presentation ────────────────────────────────────────────────────────────
 
-local function composeText(): string
-	local verb = if state.holding then state.serverVerb else state.verb
-	local subject = if state.holding then state.serverSubject else state.subject
-	if verb == "" then
-		return ""
+--[[ Whether the words of a hold that is running stay up under the message wheel,
+     which then stands clear of them (UI/CalloutWheel). On a phone there is no room
+     for both, and the wheel has the place until it is put away. ]]
+local function staysUnderWheel(): boolean
+	return state.holding and not TouchLayout.now().short
+end
+
+--[[ The prompt's words, with their colours and without: the second is what the
+     touch prompt measures itself by. Then the key for its box, "" for no box, and
+     the line underneath. No words at all is nothing to show. ]]
+local function composeText(): (string, string, string, string)
+	--[[ "PRESS" beside a key's box on a keyboard and a pad, and "TAP TO" on a
+	     phone, where there is no key and "press" is not what anybody does. HOLD is
+	     the same word on all three, because it is the same gesture. ]]
+	local press, hold = "PRESS  ", "HOLD  "
+	if state.touch then
+		press, hold = "TAP TO ", "HOLD TO "
 	end
 
-	--[[ "PRESS E" on a keyboard, "PRESS X" on a pad, and "TAP" on a phone — where
-	     there is no glyph after it and "press" is not what anybody does. HOLD is
-	     the same word on all three, because it is the same gesture. ]]
-	local prefix
-	if state.holding or state.holdable then
-		prefix = "HOLD"
-	else
-		prefix = if state.touch then "TAP" else "PRESS"
+	--[[ Nothing under the message wheel, whose plates come down over the prompt.
+	     What is happening stays where there is room for both: the wheel can be
+	     opened with a revive in the other hand, and moves up for its words. ]]
+	if CalloutWheel.isUp() and not staysUnderWheel() then
+		return "", "", state.shownKey, ""
 	end
-	local subjectText = if subject ~= ""
-		then string.format(' <font color="%s">%s</font>', hex(state.subjectColor), subject)
-		else ""
-	return string.format(
-		'<font color="%s">%s</font>  <font color="%s">%s</font>%s',
-		hex(COLOR.TextSecondary),
-		prefix,
-		hex(COLOR.Accent),
-		string.upper(verb),
-		subjectText
-	)
+
+	local prefix, verb, subject, after = "", "", "", ""
+	local color, key, loses = state.subjectColor, state.interactKey, ""
+	if state.holding then
+		verb = string.upper(state.serverVerb)
+		subject, color = state.heldSubject, state.heldColor
+		if healingSelf() then
+			subject, key = "YOURSELF", ""
+		end
+		verb = DOING[verb] or verb
+		--[[ How long the hold still needs: REVIVING NICK · 3. Off the length the
+		     server answered with, and never 0, because the last second stays up
+		     until the server says it is done. ]]
+		if state.duration > 0 then
+			after = string.format(" · %d", math.max(math.ceil(state.duration - state.elapsed), 1))
+		end
+	else
+		prefix = if state.holdable then hold else press
+		verb, subject, loses = state.verb, state.subject, state.loses
+		if state.pinned then
+			after, key = " FREE", state.shoveKey
+		elseif verb == "ENTER" and string.sub(subject, 1, 7) == "RETURN " then
+			-- A door that says what going through it does is already the end of the sentence.
+			verb, subject = subject, ""
+		else
+			verb = VERB[verb] or verb
+		end
+	end
+	if verb == "" then
+		return "", "", state.shownKey, ""
+	end
+
+	local text = coloured(COLOR.TextSecondary, prefix) .. coloured(COLOR.Accent, verb)
+	local plain = prefix .. verb
+	if subject ~= "" then
+		text ..= " " .. coloured(color, subject)
+		plain ..= " " .. subject
+	end
+	text ..= coloured(if state.holding then COLOR.TextSecondary else COLOR.Accent, after)
+	-- The seconds are measured as a 0, the widest figure, so a touch prompt keeps its width as they go.
+	plain ..= if state.holding and after ~= "" then " · 0" else after
+	return text, plain, key, loses
+end
+
+--[[ Whether an ability's placement has the prompt's place. On touch and on a
+     phone: anywhere else the placement's words are over the crosshair
+     (AbilityController's isBarred). ]]
+local function placing(): boolean
+	if not state.touch and not TouchLayout.now().short then
+		return false
+	end
+	local abilities = Registry.find("AbilityController")
+	if not abilities or typeof(abilities.isAiming) ~= "function" then
+		return false
+	end
+	local ok, aiming = pcall(abilities.isAiming, abilities)
+	return ok and aiming == true
 end
 
 local function update(dt: number)
@@ -1125,11 +1466,26 @@ local function update(dt: number)
 		progressFill.Size = UDim2.new(state.elapsed / state.duration, 0, 1, 0)
 	end
 
+	--[[ The placement's bar has this place, unless a hold does: a thumb may be on
+	     the prompt, and its seconds are the ones being waited for. Then it is the
+	     bar that gives way (AbilityController). ]]
+	local barred = placing() and not holdingUse()
 	local wantVisible = (state.holding or (state.verb ~= "" and state.enabled and not state.cinematic))
-	local text = if wantVisible then composeText() else ""
-	if text ~= state.shownText then
-		state.shownText = text
+		and not barred
+	local text, plain, key, loses = "", "", state.shownKey, ""
+	if wantVisible then
+		text, plain, key, loses = composeText()
+	end
+	if text ~= state.shownText or key ~= state.shownKey or loses ~= state.shownLoses then
+		state.shownText, state.shownKey, state.shownLoses = text, key, loses
 		textLabel.Text = text
+		loseLabel.Text = loses
+		keyLabel.Text = key
+		-- Not for the empty one: the box fades out at the size it was up at.
+		if plain ~= "" then
+			state.plain = plain
+			layoutPrompt()
+		end
 	end
 
 	-- The fade is the only easing on the prompt, and it is fast: a prompt that
@@ -1140,6 +1496,10 @@ local function update(dt: number)
 	if math.abs(targetAlpha - state.alpha) < 0.01 then
 		state.alpha = targetAlpha
 	end
+	-- At once for the bar: fading, this would be words on its words, and a tap target over its X.
+	if barred then
+		state.alpha = 0
+	end
 
 	local visible = state.alpha > 0.01
 	if panel.Visible ~= visible then
@@ -1149,19 +1509,21 @@ local function update(dt: number)
 	     only while the prompt is genuinely up. See the tapButton comment in
 	     build: this is a strip of screen a touch player cannot turn from, so it
 	     must not outlive the thing it is for by even a fade. ]]
-	local tappable = visible and state.touch
+	local plated = visible and state.touch
+	local tappable = plated and not healingSelf()
 	if tapButton.Visible ~= tappable then
 		tapButton.Visible = tappable
 	end
-	if tapPlate.Visible ~= tappable then
-		tapPlate.Visible = tappable
+	if tapPlate.Visible ~= plated then
+		tapPlate.Visible = plated
 	end
 	if visible then
 		local fade = 1 - state.alpha
 		textLabel.TextTransparency = fade
+		loseLabel.TextTransparency = fade
 		keyLabel.TextTransparency = fade
 		keyBox.BackgroundTransparency = 0.15 + fade * 0.85
-		if tappable then
+		if plated then
 			tapPlate.BackgroundTransparency = 0.25 + fade * 0.75
 		end
 		progressBar.Visible = state.holding and state.duration > 0
@@ -1199,13 +1561,21 @@ end
 local REQUEST_GRACE = 0.6
 
 function PromptController:getVerb(): string
-	if state.holding then
+	if state.holding and not healingSelf() then
 		return state.serverVerb
 	end
 	if state.requestVerb ~= "" and os.clock() - state.lastRequest < REQUEST_GRACE then
 		return state.requestVerb
 	end
-	return state.verb
+	-- SHOVE is not something to use: the pad would put a USE up that does nothing for them.
+	return if state.pinned then "" else state.verb
+end
+
+--[[ Whether a revive, a crate or anything else that takes holding is under way, or
+     asked for. An ability's placement asks: the two share one place on a phone or
+     a tablet, and a hold has the better claim to it. ]]
+function PromptController:isHolding(): boolean
+	return holdingUse()
 end
 
 function PromptController:setEnabled(value: boolean)
@@ -1216,10 +1586,16 @@ function PromptController:setCinematic(value: boolean)
 	state.cinematic = value
 end
 
+-- Whether there are words here that the message wheel must stand clear of: a hold's, or an ability's while a spot is picked.
+function PromptController:staysUnderWheel(): boolean
+	return staysUnderWheel() or (placing() and not TouchLayout.now().short)
+end
+
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 function PromptController:init()
 	build()
+	readKeyGlyph()
 end
 
 function PromptController:start()
@@ -1233,9 +1609,17 @@ function PromptController:start()
 		     resolved exactly once at start, so a rebind relabelled nothing and a
 		     phone player who had touched the screen after this ran was still being
 		     shown a key. Every other glyph in the interface already follows the
-		     scheme; this one did not. ]]
-		if input.schemeChanged then
-			trove:add(input.schemeChanged:connect(readKeyGlyph))
+		     scheme; this one did not. And the box follows the screen with it. ]]
+		trove:add(TouchLayout.onChanged(readKeyGlyph))
+		--[[ And when the key itself moves: on the settings screen, or a second into the
+		     visit, when the server says what was chosen last time. ]]
+		local settings = Registry.find("SettingsController")
+		if settings and settings.changed then
+			trove:add(settings.changed:connect(function(key: string)
+				if string.sub(key, 1, 4) == "bind" then
+					readKeyGlyph()
+				end
+			end))
 		end
 	else
 		warn("[PromptController] no InputController; interact prompts will display but cannot be started")
@@ -1249,6 +1633,11 @@ function PromptController:start()
 			return
 		end
 		if not payload.visible then
+			--[[ My own medkit ending, with USE held on somebody by now: that hold goes on.
+			     Taken for its end, the key still down began it again from nothing. ]]
+			if payload.verb == "Healing" and state.holding and not healingSelf() then
+				return
+			end
 			state.holding = false
 			state.duration = 0
 			state.elapsed = 0
@@ -1258,23 +1647,30 @@ function PromptController:start()
 
 		state.holding = true
 		state.serverVerb = tostring(payload.verb or "")
-		state.serverSubject = string.upper(tostring(payload.subject or ""))
 		state.duration = if typeof(payload.duration) == "number" then payload.duration else 0
 		state.elapsed = 0
 		progressFill.Size = UDim2.new(0, 0, 1, 0)
 
-		-- The server names the subject as a raw player name; colour it as that
-		-- survivor when we can match one, so the prompt and the panel agree.
-		state.subjectColor = COLOR.TextPrimary
+		--[[ The server names a player by their account and everything else by its
+		     model. A player gets the name and the colour the panel gives them;
+		     the rest keeps what the prompt called it before the hold, so that
+		     RESUPPLY AMMO does not turn into the name of a crate. ]]
+		local named = string.upper(tostring(payload.subject or ""))
+		state.heldSubject = named
+		state.heldColor = COLOR.TextPrimary
+		if named == "" then
+			return
+		end
 		for _, other in Players:GetPlayers() do
-			if
-				string.upper(other.Name) == state.serverSubject
-				or string.upper(other.DisplayName) == state.serverSubject
-			then
-				state.serverSubject = string.upper(other.DisplayName)
-				state.subjectColor = survivorColor(other)
-				break
+			if string.upper(other.Name) == named or string.upper(other.DisplayName) == named then
+				state.heldSubject = string.upper(other.DisplayName)
+				state.heldColor = survivorColor(other)
+				return
 			end
+		end
+		if state.requestSubject ~= "" then
+			state.heldSubject = state.requestSubject
+			state.heldColor = state.requestColor
 		end
 	end)
 

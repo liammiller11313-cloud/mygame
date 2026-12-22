@@ -24,7 +24,8 @@
 	and anything written earlier is overwritten by Animate's walk and the
 	weapon-hold clips that keep playing underneath. It writes every frame,
 	throttled Animator frames included: skipping one flashes the idle pose.
-	This is the repo's one PreSimulation connection (docs/ARCHITECTURE.md).
+	Only StandInJoints, for the escape's copies, uses PreSimulation besides this
+	(docs/ARCHITECTURE.md).
 
 	It writes Transform only: never C0, C1, the parts, the attachments or any
 	Animator or track property. Joints a pose does not own (the Jockey rider's
@@ -320,7 +321,7 @@ local function release(map, property: string, value: any)
 	table.clear(map)
 end
 
-local function applyEffects(body, rig, collide: boolean, back: boolean, gun: boolean)
+local function applyEffects(body, rig, collide: boolean, back: boolean)
 	local fx = body.fx
 	local model = body.model
 	if collide then
@@ -337,59 +338,54 @@ local function applyEffects(body, rig, collide: boolean, back: boolean, gun: boo
 		end
 	end
 
+	--[[ The kit is hidden by Transparency on this client's own copy.
+	     LocalTransparencyModifier did it before and could not be relied on: the
+	     alpha61 pictures show the lineup's kit in plain sight under a pummelled
+	     body that had it set. The server leaves a worn kit's Transparency alone,
+	     all but BecomeWalrus, which has the kit taken off as well, so what is
+	     remembered here is what belongs there. A decal does not go with its part,
+	     so the ones on it are hidden beside it. ]]
 	local kit = if back then model:FindFirstChild("FL_CarriedBack") else nil
 	if kit then
-		for _, part in kit:GetDescendants() do
-			if part:IsA("BasePart") then
-				hold(fx.back, part, "LocalTransparencyModifier", 1)
+		for _, item in kit:GetDescendants() do
+			if item:IsA("BasePart") or item:IsA("Decal") then
+				hold(fx.back, item, "Transparency", 1)
 			end
 		end
 	elseif not back then
-		release(fx.back, "LocalTransparencyModifier", 1)
-	end
-
-	local hands = if gun then model:FindFirstChild("FL_CarriedHands") else nil
-	if hands then
-		for _, item in hands:GetDescendants() do
-			if item:IsA("BasePart") then
-				hold(fx.gun, item, "LocalTransparencyModifier", 1)
-			elseif item.Name == "FL_Torch" and item:IsA("SpotLight") then
-				hold(fx.torch, item, "Enabled", false)
-			end
-		end
-	elseif not gun then
-		release(fx.gun, "LocalTransparencyModifier", 1)
-		release(fx.torch, "Enabled", false)
+		release(fx.back, "Transparency", 1)
 	end
 end
 
 --[[ The side effects for the pose a body is in (or still leaving): lying,
-     hanging and carried bodies stop colliding locally, a lying body's back kit
-     is hidden so it does not sink into the floor, a hanging body's gun and
-     torch are hidden. Re-asserted every NoCollideEvery, and at once when the
-     set changes. ]]
+     hanging and carried bodies stop colliding locally, and a lying body's back
+     kit is hidden so it does not sink into the floor. Re-asserted every
+     NoCollideEvery, and at once when the set changes.
+
+     The gun is not this file's. It is welded to the hand, so it follows
+     whatever a pose does with the arm, and on a ledge, where both hands are
+     busy, the server takes it away (CarryVisualService wantedKeys). ]]
 local function sideEffects(body, rig, now: number)
 	local key = body.key or (body.trans and body.trans.fromKey)
 	local base = if key then compiledFor(rig.kind, key) else nil
 	local anchor = if base then base.anchor else nil
 	local collide = FLAGS.LocalNoCollide and anchor ~= nil and NO_COLLIDE_ANCHORS[anchor] == true
 	local back = FLAGS.HideBackKitLying and anchor == "floor"
-	local gun = FLAGS.HideGunOnLedge and key ~= nil and LEDGE_KEYS[key] == true
 	local fx = body.fx
-	if collide == fx.collideOn and back == fx.backOn and gun == fx.gunOn and now < fx.next then
+	if collide == fx.collideOn and back == fx.backOn and now < fx.next then
 		return
 	end
-	fx.collideOn, fx.backOn, fx.gunOn = collide, back, gun
+	fx.collideOn, fx.backOn = collide, back
 	fx.next = now + FIT.NoCollideEvery
-	applyEffects(body, rig, collide, back, gun)
+	applyEffects(body, rig, collide, back)
 end
 
 local function restoreEffects(body)
 	local fx = body.fx
 	if body.rig then
-		applyEffects(body, body.rig, false, false, false)
+		applyEffects(body, body.rig, false, false)
 	end
-	fx.collideOn, fx.backOn, fx.gunOn = false, false, false
+	fx.collideOn, fx.backOn = false, false
 end
 
 -- ── releasing and dropping ──────────────────────────────────────────────────
@@ -502,11 +498,8 @@ local function addBody(model: Instance, player: Player?, mannequin: boolean)
 		fx = {
 			collide = {},
 			back = {},
-			gun = {},
-			torch = {},
 			collideOn = false,
 			backOn = false,
-			gunOn = false,
 			next = 0,
 		},
 		errorUntil = 0,
@@ -1256,7 +1249,7 @@ local function stepBody(body, now: number, dt: number, cutscene: boolean, gain: 
 		changeKey(body, rig, key, now)
 	end
 	if not body.key and not body.trans then
-		if body.fx.collideOn or body.fx.backOn or body.fx.gunOn then
+		if body.fx.collideOn or body.fx.backOn then
 			sideEffects(body, rig, now)
 		end
 		return

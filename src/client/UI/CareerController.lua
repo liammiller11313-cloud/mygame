@@ -1,6 +1,7 @@
 --!nonstrict
 --[[
-	CareerController — the level, today's quests, and the pass, on one screen.
+	CareerController — the level, the day's and the week's quests, and the pass,
+	on one screen.
 
 	Built as its own module rather than as four more sections of
 	MainMenuController, which scripts/audit.py already reports as "182 top-level
@@ -14,8 +15,17 @@
 	Scrip arrives, the pass is where it goes — and putting them behind tabs would
 	hide the connection at exactly the moment a player is deciding whether the
 	grind is worth it. So: the banner says where you are, the left column says
-	what to do today, the right column says what it buys. Nothing is more than one
-	glance away from the thing that justifies it.
+	what to do today and this week, the right column says what it buys. Nothing
+	is more than one glance away from the thing that justifies it.
+
+	── IT ASKS AGAIN WHEN IT OPENS ──────────────────────────────────────────────
+	Today's orders, this week's and CLAIMED all go out of date at midnight UTC
+	with nobody having done anything, so every open asks the server for the
+	truth (ProgressionController.ask) and draws it when it comes. The rows are
+	the server's list, never this device's calendar, and are built again if the
+	answer names different ones. A round that began before midnight is paid from
+	the orders it began with, so mid-round those stay up and the caption over
+	them says new ones are coming.
 
 	── IT DECIDES NOTHING ───────────────────────────────────────────────────────
 	Same rule as the shop. No number on this screen is computed from a purchase
@@ -25,13 +35,14 @@
 	locally, and why that is safe.
 
 	── IT FILLS IN ──────────────────────────────────────────────────────────────
-	On open the XP bar fills from empty and the day's three quest bars follow it
-	down, and the streak's lit pips come on left to right. Banking today's pip
+	On open the XP bar fills from empty and the quest bars follow it down, and
+	the streak's lit pips come on left to right. Banking today's pip
 	with CLAIM TODAY punches it, flashes it and plays a pickup: the streak is the
 	thing a player came back TODAY for. All of it lands on the numbers this
-	screen always drew, and any redraw while it is moving simply writes the true
-	value over it. The moving parts are UI/ShopFloor's; under Reduce Motion
-	everything is simply there.
+	screen always drew. A redraw while it is moving leaves a bar that is already
+	heading for the right number alone, and writes the true value over any other.
+	The moving parts are UI/ShopFloor's; under Reduce Motion everything is simply
+	there.
 
 	── CLAIMS LAND WHERE THEY ARE MADE ──────────────────────────────────────────
 	A tier bought here is celebrated here: its row is banked in the streak
@@ -43,7 +54,7 @@
 
 	A claimed callsign is worn at once — except over an earned title, which the
 	server leaves on (ProfileService.claimNextPassTier). The footer then says
-	CLAIMED · TAP TO WEAR instead of NOW WORN, and nothing pops on the banner,
+	CLAIMED · PICK TO WEAR instead of NOW WORN, and nothing pops on the banner,
 	because nothing on it changed.
 
 	── WHO YOU ARE ──────────────────────────────────────────────────────────────
@@ -135,6 +146,12 @@ local COLUMN_GAP = 14
 local SECTION_LABEL_HEIGHT = 20
 
 local QUEST_ROW_HEIGHT = 62
+
+--[[ Where the week's caption sorts in the left column, with its rows after it:
+     past the streak card at 0 and the day's quests, which count up from 1. ]]
+local WEEK_ORDER = 100
+
+local DAY_SECONDS = 86400
 
 --[[
 	The streak card, above today's orders.
@@ -265,7 +282,9 @@ local streakButtonLabel: TextLabel
      and rebuilt. ShopFloor draws them and lights them; refreshStreak says what
      each one is. ]]
 local streakPips: ShopFloor.Pips
-local questHolder: Frame
+local questHolder: ScrollingFrame
+local questCaption: TextLabel
+local weekCaption: TextLabel
 local passCaption: TextLabel
 local tierList: ScrollingFrame
 -- The service record, in the tier list's rect. See UI/ServiceRecord.
@@ -294,6 +313,9 @@ local state = {
 	--[[ ProgressionAwarded has said today was paid, and the sync that draws it
 	     banked has not landed yet. See the awarded handler in start. ]]
 	claimPaid = false,
+	--[[ What the daily drop turned out to be, "+$300", once today was claimed
+	     on this open of the screen. "" otherwise. ]]
+	dropped = "",
 }
 
 --[[ Owned here rather than shared, because these screens nest: this one opens
@@ -306,14 +328,26 @@ local restore = {
 	mouseIcon = nil :: any,
 }
 
---[[ Rebuilt on every refresh — three of them, once a screen opens or a round
-     ends. Kept so `refresh` can write into them rather than tearing the column
-     down, which would drop a controller's selection every time a kill landed.
-     `tween` is the open's fill, while it runs. ]]
-local questRows: { { fill: Frame, count: TextLabel, text: TextLabel, tween: Tween? } } = {}
---[[ The XP bar's fill from the open, while it runs. Whatever writes the bar
-     next cancels it first: see refreshBanner. ]]
+--[[ The day's quests and then the week's, in one list. Kept so `refresh` can
+     write into them rather than tearing the column down, which would drop a
+     controller's selection every time a kill landed. `id` is the quest the row
+     was built for, which is how refreshQuests knows a new day or week has come.
+     `tween` is the open's fill, while it runs, and `goal` where the bar was last
+     drawn, which is where that fill is going. ]]
+type QuestRow = {
+	id: string,
+	fill: Frame,
+	count: TextLabel,
+	text: TextLabel,
+	tween: Tween?,
+	goal: number?,
+}
+local questRows: { QuestRow } = {}
+--[[ The XP bar's fill from the open, while it runs, and where the bar was last
+     drawn. Whatever writes another number there cancels it first: see
+     refreshBanner. ]]
 local xpTween: Tween? = nil
+local xpGoal = 0
 --[[ `bank` is the row's claim landing (ShopFloor.RowBank): a wash under the
      row and a pop on its name. ]]
 type TierRow = {
@@ -353,6 +387,11 @@ local function setSuppressed(value: boolean)
 		return
 	end
 	state.suppressed = value
+	-- With PAUSED over this they are off for it as well, and its to give back.
+	local pause = Registry.find("PauseController")
+	if not value and pause and pause:isOpen() then
+		return
+	end
 	callController("InputController", "setEnabled", not value)
 	callController("CrosshairController", "setVisible", not value)
 	callController("PromptController", "setEnabled", not value)
@@ -414,6 +453,30 @@ end
 
 local function scripText(value: number): string
 	return ProgressionConfig.CurrencySymbol .. " " .. commas(value)
+end
+
+--[[ What an order pays: "+400 XP ◈ 40", and only the XP for one that pays no
+     Scrip, because "◈ 0" reads as a prize that was taken away. ]]
+local function rewardText(quest: ProgressionConfig.Quest, gap: string): string
+	local text = "+" .. commas(quest.xp) .. " XP"
+	return if quest.scrip > 0 then text .. gap .. scripText(quest.scrip) else text
+end
+
+--[[ A daily drop as the amount it adds: "+$300" or "+◈ 5". "" for nothing, and
+     for a server that did not say. ]]
+local function dropText(drop: any): string
+	if typeof(drop) ~= "table" then
+		return ""
+	end
+	local parts = {}
+	local dollars, scrip = tonumber(drop.dollars) or 0, tonumber(drop.scrip) or 0
+	if dollars > 0 then
+		table.insert(parts, EconomyConfig.Symbol .. commas(dollars))
+	end
+	if scrip > 0 then
+		table.insert(parts, scripText(scrip))
+	end
+	return if #parts > 0 then "+" .. table.concat(parts, " ") else ""
 end
 
 --[[ A run of RichText in `color`. Everything this screen tints is a number, a
@@ -509,14 +572,6 @@ local function refreshBanner()
 	levelRule.BackgroundColor3 = gradeColor(grade)
 	levelRule.Size = UDim2.fromOffset(numberWidth(tostring(level)), LAYOUT.BorderThickness)
 
-	--[[ The open's fill stops where it is before this writes the bar: left
-	     running, its tail would drag the bar back toward whatever it was
-	     filling to, over the number this has just drawn. ]]
-	if xpTween then
-		xpTween:Cancel()
-		xpTween = nil
-	end
-
 	--[[ A finished curve reports a cost of 0 — see ProgressionConfig.resolve.
 	     Dividing by it would be inf, and a bar at inf draws as a bar at zero,
 	     which is the most confusing possible way to show a maxed level.
@@ -534,7 +589,19 @@ local function refreshBanner()
 			committed = 0
 		end
 	end
-	xpFill.Size = UDim2.fromScale(committed, 1)
+	--[[ The open's fill is left to land while it is still heading for the right
+	     number: every open asks the server for a fresh sync, and the answer
+	     comes back in the middle of the cascade, nearly always with nothing new
+	     in it. With another number the fill stops first. Left running, its tail
+	     would drag the bar back over what this has just drawn. ]]
+	if xpTween and xpGoal ~= committed then
+		xpTween:Cancel()
+		xpTween = nil
+	end
+	if not xpTween then
+		xpFill.Size = UDim2.fromScale(committed, 1)
+	end
+	xpGoal = committed
 	pendingFill.Size = UDim2.fromScale(ahead, 1)
 
 	local banked = if cost <= 0 then "MAX LEVEL" else commas(into) .. " / " .. commas(cost) .. " XP"
@@ -627,8 +694,17 @@ local function refreshStreak()
 		end
 	end
 
-	streakReward.Text =
+	--[[ The rung's own reward, and the drop beside it: that there is one while
+	     today is still to be claimed, and what it was once it has been. A later
+	     open says neither, because the server does not keep what it was. ]]
+	local reward =
 		string.format("%s%s   %s", EconomyConfig.Symbol, commas(login.dollars), scripText(login.scrip))
+	if login.pending then
+		reward ..= "   + DAILY DROP"
+	elseif state.dropped ~= "" then
+		reward ..= "   DAILY DROP " .. state.dropped
+	end
+	streakReward.Text = reward
 
 	if store:isLoginPending() then
 		streakButtonLabel.Text = "CLAIMING…"
@@ -651,51 +727,171 @@ local function refreshStreak()
 	end
 end
 
+local function buildQuestRow(name: string, order: number, quest: ProgressionConfig.Quest)
+	local row = Widgets.frame(questHolder, name, COLOR.PanelRaised, PANEL.RaisedFill)
+	row.LayoutOrder = order
+	row.Size = UDim2.new(1, 0, 0, QUEST_ROW_HEIGHT)
+	Widgets.stroke(row, COLOR.Border)
+
+	local edge = Widgets.frame(row, "Edge", COLOR.Border, 0)
+	edge.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 1, 0)
+
+	local text = Widgets.label(row, "Text", FONT.Body, TEXT.Body, COLOR.TextPrimary)
+	text.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 8)
+	text.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Body + 4)
+	text.TextTruncate = Enum.TextTruncate.AtEnd
+	text.Text = quest.text
+
+	local track = Widgets.frame(row, "Track", COLOR.Background, 0.25)
+	track.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 32)
+	track.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, BAR_HEIGHT)
+	local fill = Widgets.frame(track, "Fill", COLOR.TextSecondary, 0)
+	fill.Size = UDim2.fromScale(0, 1)
+
+	local count = Widgets.label(row, "Count", FONT.Numeric, TEXT.Small, COLOR.TextSecondary)
+	count.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 32 + BAR_HEIGHT + 4)
+	count.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Small + 2)
+	count.Text = ""
+
+	table.insert(questRows, { id = quest.id, fill = fill, count = count, text = text })
+end
+
+--[[ Every order row, from the server's list. Rebuilt rather than written into,
+     because the SET changes at midnight and a row holding yesterday's quest text
+     with today's counter behind it is worse than a rebuild nobody sees. ]]
+local function buildQuests()
+	-- An open's fills stop before the rows they fill are destroyed under them.
+	for _, row in questRows do
+		local tween = row.tween
+		if tween then
+			tween:Cancel()
+		end
+	end
+	table.clear(questRows)
+	for _, child in questHolder:GetChildren() do
+		--[[ By NAME, not by class. The streak card is a Frame in this same
+		     scroller now, and a midnight rebuild that swept every Frame would
+		     take it with the quests — leaving a column with no card and every
+		     reference in refreshStreak pointing at a destroyed instance. ]]
+		if child:IsA("Frame") and string.sub(child.Name, 1, 5) == "Quest" then
+			child:Destroy()
+		end
+	end
+
+	local store = progression()
+	if not store then
+		return
+	end
+	for index, view in store:questView() do
+		buildQuestRow("Quest" .. index, index, view.quest)
+	end
+	for index, view in store:weeklyView() do
+		buildQuestRow("QuestWeek" .. index, WEEK_ORDER + index, view.quest)
+	end
+end
+
+--[[ How long the week's orders have left. Days while there are any, then hours:
+     "ENDS IN 0 DAYS" is Sunday saying it is already over. In as few words as each
+     can be said in, because weekPrize goes on the end of the same line. ]]
+local function weekText(): string
+	local left = ProgressionConfig.weekLeft(Workspace:GetServerTimeNow())
+	local days, hours = left // DAY_SECONDS, left // 3600
+	if days >= 1 then
+		return string.format("THIS WEEK  ·  ENDS IN %d DAY%s", days, if days == 1 then "" else "S")
+	elseif hours >= 1 then
+		return string.format("THIS WEEK  ·  ENDS IN %d HOUR%s", hours, if hours == 1 then "" else "S")
+	end
+	return "THIS WEEK  ·  ENDS THIS HOUR"
+end
+
+--[[ The title that finishing all three of the week's orders would earn, for the end
+     of that line: "" in a week that earns none, and once they are finished. A
+     week's order looks like a bigger daily, and what is really behind it, titles
+     nothing else in the game gives, was only said at the foot of the record. ]]
+local function weekPrize(store: any): string
+	for _, view in store:weeklyView() do
+		if not view.complete then
+			local weeks = ProgressionConfig.statOf(store:getLifetime(), "weeklies")
+			local title = RecordConfig.titleAt("weeklies", weeks + 1)
+			return if title then "  ·  ALL 3 EARN " .. RecordConfig.EarnedMark .. title.label else ""
+		end
+	end
+	return ""
+end
+
 local function refreshQuests()
 	local store = progression()
 	if not store then
 		return
 	end
 
-	for index, view in store:questView() do
+	--[[ The caption over the column says that the week's orders are in it: the
+	     day's four fill it to the bottom, on a computer and a tablet alike, so
+	     nothing else would. ]]
+	local dayKept, weekKept = store:ordersKept()
+	questCaption.Text = if dayKept
+		then "TODAY  ·  NEW ORDERS AFTER THIS ROUND"
+		else "TODAY  ·  WEEKLY ORDERS BELOW"
+	weekCaption.Text = if weekKept
+		then "THE WEEK  ·  NEW ORDERS AFTER THIS ROUND"
+		else weekText() .. weekPrize(store)
+
+	local views = store:questView()
+	for _, view in store:weeklyView() do
+		table.insert(views, view)
+	end
+	--[[ Other orders than the rows were built for: the day or the week has
+	     turned since, and the server has just said so. ]]
+	local same = #views == #questRows
+	for index, view in views do
+		same = same and questRows[index].id == view.quest.id
+	end
+	if not same then
+		buildQuests()
+	end
+
+	for index, view in views do
 		local row = questRows[index]
 		if not row then
 			break
 		end
 		local quest = view.quest
 		row.text.Text = quest.text
-		-- The open's fill gives way to the true number, as the XP bar's does.
+		-- The open's fill gives way to a number it was not filling to, as the XP bar's does.
+		local share = math.clamp(view.progress / quest.target, 0, 1)
 		local tween = row.tween
-		if tween then
+		if tween and row.goal ~= share then
 			tween:Cancel()
 			row.tween = nil
 		end
-		row.fill.Size = UDim2.fromScale(math.clamp(view.progress / quest.target, 0, 1), 1)
+		if not row.tween then
+			row.fill.Size = UDim2.fromScale(share, 1)
+		end
+		row.goal = share
 
 		if view.complete and view.pending then
 			--[[ Finished this round and not paid until it ends. The banner's
 			     +N PENDING already counts it, so the row says the same thing in
 			     the same colours: a player who leaves before the bell never
 			     banks it, and a banked-looking DONE would have promised it. ]]
-			row.count.Text = "DONE  +" .. quest.xp .. " XP  " .. scripText(quest.scrip) .. "  PENDING"
+			row.count.Text = "DONE  " .. rewardText(quest, "  ") .. "  PENDING"
 			row.count.TextColor3 = COLOR.TextDim
 			row.fill.BackgroundColor3 = COLOR.AccentDim
 			row.text.TextColor3 = COLOR.TextSecondary
 		elseif view.complete then
-			row.count.Text = "DONE  +" .. quest.xp .. " XP  " .. scripText(quest.scrip)
+			row.count.Text = "DONE  " .. rewardText(quest, "  ")
 			row.count.TextColor3 = COLOR.Accent
 			row.fill.BackgroundColor3 = COLOR.Accent
 			row.text.TextColor3 = COLOR.TextSecondary
 		else
 			--[[ The reward on the row before it is reached, so an order says
 			     what it is worth while there is still time to go after it. ]]
-			row.count.Text = view.progress
-				.. " / "
-				.. quest.target
-				.. " · +"
-				.. quest.xp
-				.. " XP "
-				.. scripText(quest.scrip)
+			row.count.Text = string.format(
+				"%s / %s · %s",
+				commas(view.progress),
+				commas(quest.target),
+				rewardText(quest, " ")
+			)
 			--[[ Dimmer while part of the number is this round's and has not been
 			     written down yet. "You have done this" and "you will have done
 			     this when the round ends" are different promises and the screen
@@ -876,7 +1072,7 @@ end
      promised before then — an estimate needs a rate, and a guess from the
      economy model would be wrong for everyone who does not play like it. ]]
 local function passHint(store: any): string
-	local wear = "TAP A CLAIMED TIER TO WEAR IT"
+	local wear = "PICK A CLAIMED TIER TO WEAR IT"
 	local reward, cost = store:nextTier()
 	local short = cost - store:getScrip()
 	local goals = Registry.find("GoalBook")
@@ -921,9 +1117,9 @@ local function refresh()
 			hint.TextColor3 = COLOR.Warning
 		else
 			hint.Text = if onRecord
-				then "TAP AN EARNED TITLE TO WEAR IT"
+				then "PICK AN EARNED TITLE TO WEAR IT"
 				elseif store then passHint(store)
-				else "TAP A CLAIMED TIER TO WEAR IT"
+				else "PICK A CLAIMED TIER TO WEAR IT"
 			hint.TextColor3 = COLOR.TextDim
 		end
 	end
@@ -1022,22 +1218,25 @@ local function celebrateTier(tier: number?)
 			"TIER %02d · %s — %s",
 			tier,
 			reward.label,
-			if worn then "NOW WORN" else "CLAIMED · TAP TO WEAR"
+			if worn then "NOW WORN" else "CLAIMED · PICK TO WEAR"
 		),
 		COLOR.Accent
 	)
 end
 
---[[ Today's reward in words, once it is paid: "12 DAY STREAK · $1,200 ◈ 28
-     BANKED". The pip banks on the sync (refreshStreak); this is what it was
-     worth, said where the claim was made rather than on a card under it. ]]
+--[[ Today's reward in words, once it is paid: "12 DAY STREAK · $1,200 ◈ 28 ·
+     DAILY DROP +$300 BANKED". The pip banks on the sync (refreshStreak); this is
+     what it was worth, said where the claim was made rather than on a card
+     under it. ]]
 local function dailyLine(payload: any): string
+	local drop = dropText(payload.drop)
 	return string.format(
-		"%d DAY STREAK · %s%s %s BANKED",
+		"%d DAY STREAK · %s%s %s%s BANKED",
 		math.max(math.floor(tonumber(payload.streak) or 1), 1),
 		EconomyConfig.Symbol,
 		commas(tonumber(payload.dollars) or 0),
-		scripText(tonumber(payload.scrip) or 0)
+		scripText(tonumber(payload.scrip) or 0),
+		if drop ~= "" then " · DAILY DROP " .. drop else ""
 	)
 end
 
@@ -1151,7 +1350,7 @@ end
 local function buildStreak()
 	local card = Widgets.frame(questHolder, "Streak", COLOR.PanelRaised, PANEL.RaisedFill)
 	--[[ Zero, so it sorts above every quest row. They start at 1 — see
-	     buildQuestRow, which uses the quest's own index. ]]
+	     buildQuests, which uses the quest's own index. ]]
 	card.LayoutOrder = 0
 	card.Size = UDim2.new(1, 0, 0, STREAK_CARD_HEIGHT)
 	Widgets.stroke(card, COLOR.Accent)
@@ -1214,63 +1413,6 @@ local function buildStreak()
 		state.claimArmed = true
 		refreshStreak()
 	end)
-end
-
-local function buildQuestRow(index: number, quest: ProgressionConfig.Quest)
-	local row = Widgets.frame(questHolder, "Quest" .. index, COLOR.PanelRaised, PANEL.RaisedFill)
-	row.LayoutOrder = index
-	row.Size = UDim2.new(1, 0, 0, QUEST_ROW_HEIGHT)
-	Widgets.stroke(row, COLOR.Border)
-
-	local edge = Widgets.frame(row, "Edge", COLOR.Border, 0)
-	edge.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 1, 0)
-
-	local text = Widgets.label(row, "Text", FONT.Body, TEXT.Body, COLOR.TextPrimary)
-	text.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 8)
-	text.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Body + 4)
-	text.TextTruncate = Enum.TextTruncate.AtEnd
-	text.Text = quest.text
-
-	local track = Widgets.frame(row, "Track", COLOR.Background, 0.25)
-	track.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 32)
-	track.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, BAR_HEIGHT)
-	local fill = Widgets.frame(track, "Fill", COLOR.TextSecondary, 0)
-	fill.Size = UDim2.fromScale(0, 1)
-
-	local count = Widgets.label(row, "Count", FONT.Numeric, TEXT.Small, COLOR.TextSecondary)
-	count.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 32 + BAR_HEIGHT + 4)
-	count.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Small + 2)
-	count.Text = ""
-
-	table.insert(questRows, { fill = fill, count = count, text = text })
-end
-
---[[ Rebuilt rather than written into, because the SET changes at midnight and a
-     row holding yesterday's quest text with today's counter behind it is worse
-     than a rebuild nobody sees. ]]
-local function buildQuests()
-	-- An open's fills stop before the rows they fill are destroyed under them.
-	for _, row in questRows do
-		local tween = row.tween
-		if tween then
-			tween:Cancel()
-		end
-	end
-	table.clear(questRows)
-	for _, child in questHolder:GetChildren() do
-		--[[ By NAME, not by class. The streak card is a Frame in this same
-		     scroller now, and a midnight rebuild that swept every Frame would
-		     take it with the quests — leaving a column with no card and every
-		     reference in refreshStreak pointing at a destroyed instance. ]]
-		if child:IsA("Frame") and string.sub(child.Name, 1, 5) == "Quest" then
-			child:Destroy()
-		end
-	end
-
-	local day = math.floor(os.time() / ProgressionConfig.QuestPeriod)
-	for index, quest in ProgressionConfig.questsForDay(day) do
-		buildQuestRow(index, quest)
-	end
 end
 
 local function wearTier(index: number)
@@ -1369,7 +1511,7 @@ local function build()
 	local top = BODY_TOP
 	local bodyHeight = -(top + FOOTER_HEIGHT + LAYOUT.PanelPadding)
 
-	local questCaption = Widgets.label(panel, "QuestCaption", FONT.Heading, TEXT.Small, COLOR.TextDim)
+	questCaption = Widgets.label(panel, "QuestCaption", FONT.Heading, TEXT.Small, COLOR.TextDim)
 	questCaption.Position = UDim2.fromOffset(LAYOUT.PanelPadding, top)
 	questCaption.Size = UDim2.new(QUEST_WIDTH, 0, 0, SECTION_LABEL_HEIGHT)
 	questCaption.Text = "TODAY"
@@ -1384,6 +1526,13 @@ local function build()
 	Widgets.list(questHolder, LAYOUT.ElementGap)
 
 	buildStreak()
+
+	-- Over the week's rows, inside the scroller with them. See refreshQuests.
+	weekCaption = Widgets.label(questHolder, "WeekCaption", FONT.Heading, TEXT.Small, COLOR.TextDim)
+	weekCaption.LayoutOrder = WEEK_ORDER
+	weekCaption.Size = UDim2.new(1, 0, 0, SECTION_LABEL_HEIGHT)
+	weekCaption.TextYAlignment = Enum.TextYAlignment.Bottom
+	weekCaption.Text = "THIS WEEK"
 
 	-- Follows the view: THE PASS or SERVICE RECORD. See applyView.
 	passCaption = Widgets.label(panel, "PassCaption", FONT.Heading, TEXT.Small, COLOR.TextDim)
@@ -1515,7 +1664,7 @@ local function build()
 	refreshPanelSize()
 end
 
---[[ The open's cascade: the XP bar from empty, the day's quests after it, each
+--[[ The open's cascade: the XP bar from empty, the quests after it, each
      CareerStagger behind the last, and the streak's lit pips left to right.
      Called straight after refresh() has drawn every bar at its true value,
      which is what each fill fills back to. ]]
@@ -1567,10 +1716,15 @@ function CareerController:open()
 	state.open = true
 	gui.Enabled = true
 	refreshPanelSize()
-	--[[ Rebuilt on open rather than at boot: the quest set turns over at
-	     midnight, and a player who left the game running through it should get
-	     today's three without rejoining. ]]
+	--[[ Built on open rather than at boot, from what the server last said, and
+	     again if its answer to the ask names other orders: they turn over at
+	     midnight UTC, and a player who left the game running through it should
+	     get today's without rejoining. ]]
 	buildQuests()
+	local store = progression()
+	if store then
+		store:ask()
+	end
 	--[[ Before refresh, so the first frame after an open is already at the right
 	     size rather than resizing under the player's thumb. ]]
 	applyTouchSizing()
@@ -1580,7 +1734,7 @@ function CareerController:open()
 	setSuppressed(not menuIsOpen())
 	claimCursor(true)
 	--[[ A pad lands on the first tier, or on the toggle when the record is up:
-	     the record's first title sits below its eight ladders, and selecting
+	     the record's first title sits below all of its ladders, and selecting
 	     it would scroll them out of sight on open. ]]
 	GamepadFocus.capture(if state.view == "record" then toggleButton else state.firstRow)
 	UiSound.play(AudioConfig.UI.MenuConfirm)
@@ -1597,6 +1751,7 @@ function CareerController:close()
 	     later open: by then the pip is simply banked. ]]
 	state.claimArmed = false
 	state.claimPaid = false
+	state.dropped = ""
 	GamepadFocus.release(state.firstRow)
 	setSuppressed(false)
 	claimCursor(false)
@@ -1628,13 +1783,16 @@ function CareerController:start()
 	--[[ A round starting closes this. It opens from the lobby menu and the lobby
 	     clock runs while it is up; the menu closing under it handed input and
 	     the HUD back to a round played behind a full-screen panel. ]]
-	-- Not for a player who left the match: their menu stays up, and so may this.
+	--[[ Not for a player who is not in the round, having left it or come too late to
+	     be spawned with it: their menu stays up, and so may this. ]]
 	trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
 		local now = Workspace:GetAttribute(Attributes.Game.RoundState)
+		local watching = Enums.SurvivorState.Spectating
 		if
 			state.open
 			and (now == Enums.RoundState.Starting or now == Enums.RoundState.InProgress)
 			and Players.LocalPlayer:GetAttribute(Attributes.Player.LeftMatch) ~= true
+			and Attributes.get(Players.LocalPlayer, Attributes.Player.State, watching) ~= watching
 		then
 			CareerController:close()
 		end
@@ -1670,6 +1828,7 @@ function CareerController:start()
 				if state.claimArmed then
 					state.claimPaid = true
 				end
+				state.dropped = dropText(payload.drop)
 				showMessage(dailyLine(payload), COLOR.Accent)
 			end
 			refresh()

@@ -127,6 +127,13 @@ local function applyInstant(id: string)
 		if level and typeof(level.restockItems) == "function" then
 			pcall(level.restockItems, level)
 		end
+		--[[ And the ammo boxes, which is the first thing its row in the panel
+		     promises. restockItems only knows the item pads, so an airdrop
+		     bought because the crates were spent brought not one round. ]]
+		local crates = Registry.find("AmmoCrateService")
+		if crates and typeof(crates.resetAll) == "function" then
+			pcall(crates.resetAll, crates)
+		end
 		return
 	end
 

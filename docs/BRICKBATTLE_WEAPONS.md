@@ -105,12 +105,12 @@ that is about fitting the author's asset into the game rather than about how the
 weapon plays.
 
 If a weapon feels wrong, the first question is whether the model imported
-cleanly, not whether a number wants moving. The boot report's facing line
-answers it: **"the Tool's own posed Grip, carried across, nothing inferred"**
-means the pose came out of the Tool and nothing was guessed. "STRAIGHTENED" or
-"ASSUMED" means the Tool had no pose to read and the pipeline fell back to the
-longest axis of the mesh, which for a sword is the blade and for a launcher is
-the tube.
+cleanly, not whether a number wants moving. The engine holds these four by the
+Tool's own `Grip` property, so a wrong angle in the hand is fixed on the Tool in
+Studio, and nothing in `WeaponConfig` moves it. The boot report says just that
+about them: "a Tool, held by Roblox by its own Grip". Their hotbar pictures are
+the one thing the game turns itself, with `iconRotation`: see
+`docs/WEAPON_MODELS.md`.
 
 ## The ledger — every original behaviour, and where it went
 

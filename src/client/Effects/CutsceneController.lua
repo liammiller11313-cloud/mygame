@@ -88,7 +88,8 @@
 	front of it, where they cannot reach the other door seat), leaning
 	ReachTilt toward the hull at the hang and coming back down the way they
 	went up as the hop on rises (the copy's shoulders, R15 or R6, set by
-	CutsceneTimeline.reachAt); and there, where each hangs over the ground
+	CutsceneTimeline.reachAt and turned by StandInJoints, on whichever kind
+	of joint the avatar has); and there, where each hangs over the ground
 	the next would stand on, one at the door at a time, each climb waiting
 	until the one before is out of the door's way (boardingPlan), for a
 	team of up to five at every height. It walks on to its seat ("Seat 1",
@@ -140,13 +141,15 @@
 	Nor is the helicopter filmed through the mast. The Inbound, Touchdown and
 	DustOff cameras step round the landing zone from a mast in their way, or
 	at their spot, and the Spotted camera steps round the team, who can be
-	gathered at its foot (CutsceneTimeline). A landing zone straight past it
-	is scored down (pickLanding), so one is taken only where every place off
-	that line is clearly worse, as under something where it is open; and
-	even one straight through the mast leaves Spotted a step clear of it, 12
-	studs behind the team and 40 degrees round. Beside
-	a Finale Beacon the way in is one whose Sighting reads from up by its top
-	light whenever one does: near enough to make out in the finale's fog,
+	gathered at its foot (CutsceneTimeline); and just before that shot it is
+	settled against what is really round them, a lattice wider than its axis,
+	a hut, a wall, so that the survivors are in it (CutsceneSpotted). A
+	landing zone straight past it is scored down (pickLanding), so one is
+	taken only where every place off that line is clearly worse, as under
+	something where it is open; and even one straight through the mast leaves
+	Spotted a step clear of it, 12 studs behind the team and 40 degrees round.
+	Beside a Finale Beacon the way in is one whose Sighting reads from up by
+	its top light whenever one does: near enough to make out in the finale's fog,
 	the lens never whipping round onto it, the light and then the helicopter
 	in the frame through the swing, and the cut into Inbound on the same
 	side of the line, and under Reduce Motion the dips into and out of the
@@ -1908,6 +1911,7 @@ local function resolveBeacon(state, frame)
 	climbStandOff(frame, rayParams({ state.model, topLight }))
 	-- The climb sees through the whole mast; every other shot, its thin parts.
 	state.climbParams = rayParams(exclude)
+	state.mast = mast -- what Spotted's camera keeps out from behind (CutsceneSpotted)
 	local seeThrough = { state.model }
 	for _, each in mast do
 		for _, part in partsOf(each) do
@@ -2006,6 +2010,10 @@ local function buildScreen(preview: boolean, standInMast: boolean?)
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = UITheme.DisplayOrder.Overlay + 2
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	--[[ The bars and the black go to the edges of the glass on a phone with a
+	     notch (SafeArea.cover); the lines on the bars stay inside it, where
+	     the notch cannot take the end off one. ]]
+	local cover = require(script.Parent.Parent.UI.SafeArea).cover
 
 	local function bar(name: string, anchorY: number): Frame
 		local frame = Instance.new("Frame")
@@ -2017,6 +2025,15 @@ local function buildScreen(preview: boolean, standInMast: boolean?)
 		frame.Size = UDim2.fromScale(1, 0)
 		frame.ZIndex = 2
 		frame.Parent = gui
+		--[[ The same bar again, under its line and on out past the safe area. A
+		     child of the first, which is the one driveScreen sizes. ]]
+		local reach = Instance.new("Frame")
+		reach.Name = "Reach"
+		reach.BorderSizePixel = 0
+		reach.BackgroundColor3 = Color3.new(0, 0, 0)
+		reach.Size = UDim2.fromScale(1, 1)
+		reach.Parent = frame
+		cover(reach, { left = true, right = true, top = anchorY == 0, bottom = anchorY == 1 })
 		return frame
 	end
 	local top = bar("Top", 0)
@@ -2072,6 +2089,7 @@ local function buildScreen(preview: boolean, standInMast: boolean?)
 	black.Size = UDim2.fromScale(1, 1)
 	black.ZIndex = 10
 	black.Parent = gui
+	cover(black)
 
 	gui.Parent = player:WaitForChild("PlayerGui")
 	return { gui = gui, top = top, bottom = bottom, line = line, caption = caption, black = black }
@@ -2331,14 +2349,13 @@ local function fadeStandIn(standIn, alpha: number)
 end
 
 --[[ The clips a stand-in borrows from `character`'s own Animate script, by
-     role, with Roblox's defaults for the rig where it has none. The sit is
-     always the rig's default: the previz's seated figure, the seats'
-     spacing and the door sitters' legs hanging over the side are all fitted
-     to it, and an animation pack's sit (floating, cross-legged) would fold
-     the legs into the sill or the next seat. The run and the walk stay the
-     player's own. ]]
-local function clipsOf(character: Model): { [string]: any }
-	local rig = AnimationConfig.rigOf(character)
+     role, with Roblox's defaults for `rig` (the build of the body that will
+     play them) where it has none. The sit is always the rig's default: the
+     previz's seated figure, the seats' spacing and the door sitters' legs
+     hanging over the side are all fitted to it, and an animation pack's sit
+     (floating, cross-legged) would fold the legs into the sill or the next
+     seat. The run and the walk stay the player's own. ]]
+local function clipsOf(character: Model, rig: string): { [string]: any }
 	local defaults = DEFAULT_CLIPS[rig] or DEFAULT_CLIPS.R15
 	local animate = character:FindFirstChild("Animate")
 	local clips = {}
@@ -2422,10 +2439,17 @@ end
 	and sits; the real character is never moved, only hidden while its
 	stand-in is out, and handed back as it was.
 
+	Its joints are of whichever kind Roblox built the avatar on: an R15 one's
+	are AnimationConstraints under the Avatar Joint Upgrade, an R6 one's
+	Motor6Ds. StandInJoints finds, counts and turns either; nothing here may
+	ask for a Motor6D, or write a C0, and miss everybody on the other.
+
 	Nil and the reason when the copy is not a body that can stand (no root,
 	no Humanoid, or in pieces), and the copy is destroyed.
 ]]
 local function prepareStandIn(copy: Model, character: Model, camera: Camera)
+	-- Required here, not at the top, whose locals are at their limit.
+	local StandInJoints = require(script.Parent.StandInJoints)
 	local root = copy:FindFirstChild("HumanoidRootPart")
 	local humanoid = copy:FindFirstChildOfClass("Humanoid")
 	if not (root and root:IsA("BasePart")) then
@@ -2436,18 +2460,28 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 		copy:Destroy()
 		return nil, "the copy has no Humanoid"
 	end
-	local joints = 0
-	for _, descendant in copy:GetDescendants() do
-		if descendant:IsA("Motor6D") and descendant.Enabled and descendant.Part0 and descendant.Part1 then
-			joints += 1
-		end
-	end
-	if joints < 4 then
+	--[[ Fewer than four joints is not a body that can stand. Said with every
+	     joint that was found, and what the avatar it was made from has: a copy
+	     that lost them, one whose joints are switched off and an avatar with
+	     none (or with some newer kind) are three different faults. ]]
+	local working = #StandInJoints.find(copy)
+	if working < 4 then
+		local reason = string.format(
+			"the copy has only %d working joints of the 4 a body needs: found %s; the avatar itself %s",
+			working,
+			StandInJoints.describe(copy, true),
+			-- (Somebody who left while a second body was built has none to count.)
+			if character.Parent then "has " .. StandInJoints.describe(character) else "is gone"
+		)
 		copy:Destroy()
-		return nil, string.format("the copy has only %d working joints", joints)
+		return nil, reason
 	end
-	local rig = AnimationConfig.rigOf(character)
-	local clips = clipsOf(character)
+	--[[ By the copy's own parts, never the avatar's: a second body is built
+	     off the frame, and by then the avatar can be gone (somebody left) or
+	     still without its limbs on this screen. One with none to tell by
+	     reads R6, whose clips move nothing on an R15 copy. ]]
+	local rig = AnimationConfig.rigOf(copy)
+	local clips = clipsOf(character, rig)
 	if copy:FindFirstChild(HANDS_MOUNT) then
 		clips.hold = AnimationConfig.SurvivorHold[rig]
 	end
@@ -2517,23 +2551,22 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 
 	--[[ The shoulders, for the arms to reach up at a high door and for a
 	     door sitter's outer arm to fold in (driveStandInNow): each arm's
-	     joint to the torso (R15's upper arms, R6's arms), its C0 at rest,
-	     the top of the arm in the torso's frame, which a reach turns it
-	     about, its side (1 right) and whether its sit holds it out level
-	     (R6's). The copy is destroyed afterwards, so nothing is put back. ]]
+	     joint to the torso (R15's upper arms, R6's arms), as it rests, the
+	     top of the arm in the torso's frame, which a reach turns it about,
+	     its side (1 right) and whether its sit holds it out level (R6's).
+	     Turned by `joints`, which goes with the copy (adoptStandIn). ]]
+	local joints = StandInJoints.new(copy)
 	local shoulders = {}
-	for _, joint in copy:GetDescendants() do
-		local arm = if joint:IsA("Motor6D") then joint.Part1 else nil
-		local side = if not arm
-			then nil
-			elseif arm.Name == "RightUpperArm" or arm.Name == "Right Arm" then 1
+	for _, joint in joints.list do
+		local arm = joint.part1
+		local side = if arm.Name == "RightUpperArm" or arm.Name == "Right Arm"
+			then 1
 			elseif arm.Name == "LeftUpperArm" or arm.Name == "Left Arm" then -1
 			else nil
-		if arm and side and joint.Part0 then
-			local rest = joint.C0 * joint.C1:Inverse()
+		if side then
+			local rest = joint.c0 * joint.c1:Inverse()
 			table.insert(shoulders, {
 				joint = joint,
-				c0 = joint.C0,
 				pivot = rest:PointToWorldSpace(Vector3.new(0, arm.Size.Y / 2, 0)),
 				side = side,
 				level = arm.Name == "Right Arm" or arm.Name == "Left Arm",
@@ -2588,7 +2621,7 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 		if joint:IsA("JointInstance") or joint:IsA("WeldConstraint") then
 			wear(joint.Part0, joint.Part1)
 			wear(joint.Part1, joint.Part0)
-		elseif joint:IsA("RigidConstraint") then
+		elseif joint:IsA("RigidConstraint") or joint:IsA("AnimationConstraint") then
 			local a = if joint.Attachment0 then joint.Attachment0.Parent else nil
 			local b = if joint.Attachment1 then joint.Attachment1.Parent else nil
 			wear(a, b)
@@ -2598,22 +2631,20 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 
 	--[[ The knees (R15's; an R6 leg bends only at the hip, so its hips) and
 	     the neck, for a door sitter's last shot (driveStandInNow): each
-	     joint, its C0 at rest, its side (1 right, -1 left, 0 the neck) and
-	     whether it only lifts: an R6 leg, which sits straight out along the
-	     seat, resting on the sill under it. ]]
+	     joint, its side (1 right, -1 left, 0 the neck) and whether it only
+	     lifts: an R6 leg, which sits straight out along the seat, resting on
+	     the sill under it. ]]
 	local limbs = {}
-	for _, joint in copy:GetDescendants() do
-		local part = if joint:IsA("Motor6D") and joint.Part0 then joint.Part1 else nil
-		local side = if not part
-			then nil
-			elseif part.Name == "RightLowerLeg" or part.Name == "Right Leg" then 1
+	for _, joint in joints.list do
+		local part = joint.part1
+		local side = if part.Name == "RightLowerLeg" or part.Name == "Right Leg"
+			then 1
 			elseif part.Name == "LeftLowerLeg" or part.Name == "Left Leg" then -1
 			elseif part.Name == "Head" then 0
 			else nil
 		if side then
 			table.insert(limbs, {
 				joint = joint,
-				c0 = joint.C0,
 				side = side,
 				lifts = part.Name == "Right Leg" or part.Name == "Left Leg",
 			})
@@ -2627,6 +2658,7 @@ local function prepareStandIn(copy: Model, character: Model, camera: Camera)
 		tracks = tracks,
 		visuals = visuals,
 		lights = lights,
+		joints = joints,
 		shoulders = shoulders,
 		arms = arms,
 		limbs = limbs,
@@ -3270,13 +3302,13 @@ end
 
 --[[
 	The last resort, for your own avatar only: when it would not copy either
-	way, your real character boards. It is yours to move, so it is anchored
-	and walked the same path a stand-in is, playing its own clips at Action
-	priority over the Animate script still running in it; restore() stops
-	them, unanchors it and puts it back exactly where it stood when its run
-	began (startRun writes that down as it anchors it). Nothing is written
-	down here: a body that turns out to be too late to board is never touched,
-	and must not be put back anywhere.
+	way, your real character boards. It is yours to move, so it is anchored,
+	kept from turning by itself and walked the same path a stand-in is,
+	playing its own clips at Action priority over the Animate script still
+	running in it; restore() stops them, lets it go and puts it back exactly
+	where it stood when its run began (startRun writes that down as it takes
+	hold of it). Nothing is written down here: a body that turns out to be
+	too late to board is never touched, and must not be put back anywhere.
 ]]
 local function realStandIn(character: Model)
 	local root = character:FindFirstChild("HumanoidRootPart")
@@ -3286,7 +3318,7 @@ local function realStandIn(character: Model)
 		return nil
 	end
 	local rig = AnimationConfig.rigOf(character)
-	local clips = clipsOf(character)
+	local clips = clipsOf(character, rig)
 	local tracks = {}
 	for role, looped in { run = true, walk = true, jump = false, sit = true } do
 		local id = clips[role]
@@ -3318,6 +3350,7 @@ end
      stand, rather than stopping the cutscene. ]]
 local function adoptStandIn(state, boarder, standIn, seat: CFrame?)
 	state.trove:add(standIn.model)
+	state.trove:add(standIn.joints) -- after it, so let go of first: a trove clears newest first
 	local planned, failure = pcall(planBoarder, state, boarder, standIn, seat)
 	if not planned then
 		warnOnce("boardingRun", "a boarder's run could not be planned: " .. tostring(failure))
@@ -3333,9 +3366,17 @@ local function adoptStandIn(state, boarder, standIn, seat: CFrame?)
 end
 
 --[[ The second way, off the frame: a fresh body built from the boarder's
-     avatar description, taken on if it is ready before their run starts. If
-     neither way works, the output says why, in their name. ]]
+     avatar description, taken on if it is ready before their run starts.
+     Whatever boards in the copy's place, the output says why there is no copy
+     (`first`, and what was wrong with the body where that failed too), in
+     their name: such a body, with no gun in its hands, and your own real one
+     can both look right, and nothing else would show that copying is broken. ]]
 local function standInLater(state, boarder, character: Model, camera: Camera, seat: CFrame?, first: string)
+	-- Where they stand now, for the body to start from if they leave while it is built.
+	local stood = livePosition(boarder)
+	-- A dead body is never copied (makeStandIn), which is no fault to report.
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local living = humanoid ~= nil and humanoid.Health > 0
 	local body, reason = bodyFromDescription(character)
 	if state.done then
 		if body then
@@ -3345,27 +3386,30 @@ local function standInLater(state, boarder, character: Model, camera: Camera, se
 	end
 	local standIn = nil
 	if body then
+		if stood then
+			pcall(body.PivotTo, body, CFrame.new(stood))
+		end
 		standIn, reason = prepareStandIn(body, character, camera)
 	end
 	local who = if boarder.player then boarder.player.Name else character.Name
+	local why = if standIn then first else string.format("%s; then %s", first, tostring(reason))
+	local function refused(instead: string)
+		warnOnce(
+			"standIn:" .. who,
+			string.format("%s's avatar could not be copied for the cutscene (%s), so %s", who, why, instead)
+		)
+	end
 	if not standIn and character == player.Character then
 		-- Your own avatar is in the helicopter whatever happens: you board.
 		standIn = realStandIn(character)
 	end
 	if not standIn then
-		warnOnce(
-			"standIn:" .. who,
-			string.format(
-				"%s's avatar could not be copied for the cutscene (%s; then %s), so they board out of sight",
-				who,
-				first,
-				tostring(reason)
-			)
-		)
+		refused("they board out of sight")
 		return
 	end
 	if not standIn.real then
 		state.trove:add(standIn.model)
+		state.trove:add(standIn.joints)
 	end
 	local planned, failure = pcall(planBoarder, state, boarder, standIn, seat)
 	if not planned then
@@ -3384,7 +3428,7 @@ local function standInLater(state, boarder, character: Model, camera: Camera, se
 			string.format(
 				"%s's avatar was ready too late for the cutscene (%s), so they board out of sight",
 				who,
-				first
+				why
 			)
 		)
 		return
@@ -3392,6 +3436,9 @@ local function standInLater(state, boarder, character: Model, camera: Camera, se
 	if standIn.real then
 		-- Boarding for certain now, so restore() has a body to hand back.
 		state.realBoarder = { character = character, root = standIn.root, tracks = standIn.tracks }
+		refused("their real body boards instead")
+	elseif living then
+		refused("a body built from it boards instead")
 	end
 	boarder.standIn = standIn
 	local ids = {}
@@ -3440,6 +3487,16 @@ local function startRun(state, boarder, t: number)
 		if record and record.cframe == nil then
 			record.cframe = root.CFrame
 			record.anchored = root.Anchored
+			--[[ Nor may it turn by itself until then. While Humanoid.AutoRotate is
+			     on, Roblox turns a first-person body to face the way the camera
+			     looks, and the Boarding camera looks in at the door: anchored
+			     and all, it has been seen sitting there with its back to the
+			     lens. ]]
+			local humanoid = standIn.model:FindFirstChildOfClass("Humanoid")
+			if humanoid and humanoid.AutoRotate then
+				humanoid.AutoRotate = false
+				record.turns = humanoid
+			end
 		end
 		root.Anchored = true
 		root.AssemblyLinearVelocity = Vector3.zero
@@ -3473,6 +3530,42 @@ local function driveStandInNow(state, boarder, t: number, dt: number, cf: CFrame
 	if not boarder.started then
 		boarder.started = true
 		startRun(state, boarder, t)
+	end
+	--[[ The moment the joints below are turned for. A Motor6D's turn is on the
+	     screen in this frame, so now. An AnimationConstraint's is on it in the
+	     next (StandInJoints: `late`), so as the next frame will want it: on by
+	     the shorter of the last two frames, so one long frame never throws an
+	     arm out ahead of its body. Not allowed for, the arms at a high door,
+	     over 1200 degrees a second at their quickest, would trail the climb by
+	     some 25 degrees at 60 frames a second and 48 at 30, where the previz
+	     checks them against the door's edges up to 10 out. ]]
+	local turnsAt = t
+	if standIn.joints and standIn.joints.late then
+		turnsAt = t + math.min(dt, standIn.lastFrame or dt)
+		standIn.lastFrame = dt
+	end
+
+	--[[ The arms at a high door (CutsceneTimeline.reachAt): up at the sides
+	     through the jump to hang (a door sitter's, facing out, in front of it:
+	     the plane turned round toward the front), leant toward the hull at the
+	     hang, and back down the same way as the hop on rises; each turned about
+	     the top of the arm in the torso's frame, so R15 and R6 move alike, and
+	     set back to rest as they come down. Before the run and the climb below,
+	     so a turn asked for ahead is asked for in the run's last frame, and so
+	     a door sitter's fold, further down, has the last word on its arm. ]]
+	local path, toward, plane = CutsceneTimeline.reachAt(boarder.plan, turnsAt)
+	if standIn.shoulders and (path > 0 or standIn.reached) then
+		local raise = math.rad(math.min(path, 180))
+		local lean = math.rad(math.max(path - 180, 0)) * toward
+		local front = math.rad(plane)
+		for _, shoulder in standIn.shoulders do
+			local turn = CFrame.Angles(-lean, 0, 0)
+				* CFrame.Angles(0, shoulder.side * front, 0)
+				* CFrame.Angles(0, 0, shoulder.side * raise)
+				* CFrame.Angles(0, -shoulder.side * front, 0)
+			standIn.joints:turn(shoulder.joint, shoulder.pivot, turn)
+		end
+		standIn.reached = path > 0
 	end
 
 	if t < boarder.at then
@@ -3514,36 +3607,12 @@ local function driveStandInNow(state, boarder, t: number, dt: number, cf: CFrame
 		elseif pose == "jump" or (pose == "reach" and not standIn.real) then
 			--[[ A hop plays no clip, its arms hanging as the previz has them
 			     (the jump clip throws them up into the door's edges); reaching
-			     up from a high door's hang, the shoulders lift them (below). ]]
+			     up from a high door's hang, the shoulders lift them (above). ]]
 			setPose(standIn, "stand")
 		else
 			-- "stand" has no clip: it stops the others and stands, holding on.
 			-- A real body reaching up (the last resort) plays its own jump.
 			setPose(standIn, if pose == "reach" then "jump" else pose)
-		end
-		--[[ The arms at a high door (CutsceneTimeline.reachAt): up at the
-		     sides through the jump to hang (a door sitter's, facing out, in
-		     front of it: the plane turned round toward the front), leant
-		     toward the hull at the hang, and back down the same way as the
-		     hop on rises; each turned about the top of the arm in the torso's
-		     frame, so R15 and R6 move alike, and set back to rest as they
-		     come down. ]]
-		local path, toward, plane = CutsceneTimeline.reachAt(boarder.plan, t)
-		if standIn.shoulders and (path > 0 or standIn.reached) then
-			local raise = math.rad(math.min(path, 180))
-			local lean = math.rad(math.max(path - 180, 0)) * toward
-			local front = math.rad(plane)
-			for _, shoulder in standIn.shoulders do
-				local turn = CFrame.Angles(-lean, 0, 0)
-					* CFrame.Angles(0, shoulder.side * front, 0)
-					* CFrame.Angles(0, 0, shoulder.side * raise)
-					* CFrame.Angles(0, -shoulder.side * front, 0)
-				shoulder.joint.C0 = CFrame.new(shoulder.pivot)
-					* turn
-					* CFrame.new(-shoulder.pivot)
-					* shoulder.c0
-			end
-			standIn.reached = path > 0
 		end
 		-- Nowhere to go (a supplied helicopter with no room left): out of sight.
 		showStandIn(state, boarder, fade)
@@ -3563,8 +3632,15 @@ local function driveStandInNow(state, boarder, t: number, dt: number, cf: CFrame
 		     joint's own origin on top of the sit clip, as the knees and the
 		     neck are below: a pose, so under Reduce Motion as well. ]]
 		local place = boarder.plan.place
+		local sat = pose == "sit"
+		if turnsAt > t then
+			-- Whether it is by the time its turns show: or the fold would start a frame late.
+			local _, soon =
+				CutsceneTimeline.boarderRoot(boarder.plan, turnsAt, standIn.height, standIn.seatHeight)
+			sat = soon == "sit"
+		end
 		if
-			pose == "sit"
+			sat
 			and state.builtIn
 			and not standIn.real
 			and place
@@ -3575,11 +3651,11 @@ local function driveStandInNow(state, boarder, t: number, dt: number, cf: CFrame
 				local seat: CFrame = place.cframe
 				local outer = (seat.Position - state.parts.doorRest):Dot(seat.RightVector)
 				standIn.outer = if outer >= 0 then 1 else -1
-				standIn.foldFrom = t
+				standIn.foldFrom = turnsAt
 				for _, stage in boarder.plan.climb do
 					if stage.kind == "sithop" then
 						-- The first moment its hop back reads "sit" (boarderRoot).
-						local early, late = stage.t0, math.clamp(t, stage.t0, stage.t1)
+						local early, late = stage.t0, math.clamp(turnsAt, stage.t0, stage.t1)
 						for _ = 1, 12 do
 							local mid = (early + late) / 2
 							local _, posed = CutsceneTimeline.boarderRoot(
@@ -3599,7 +3675,7 @@ local function driveStandInNow(state, boarder, t: number, dt: number, cf: CFrame
 					end
 				end
 			end
-			local fold = smoothstep((t - standIn.foldFrom) / math.max(CUT.FoldSeconds, 1e-3))
+			local fold = smoothstep((turnsAt - standIn.foldFrom) / math.max(CUT.FoldSeconds, 1e-3))
 			local lowered = if standIn.tracks.sit then standIn.tracks.sit.WeightCurrent else 0
 			if standIn.shoulders and (fold ~= standIn.fold or lowered ~= standIn.lowered) then
 				standIn.fold, standIn.lowered = fold, lowered
@@ -3608,8 +3684,7 @@ local function driveStandInNow(state, boarder, t: number, dt: number, cf: CFrame
 						local turn = if shoulder.level
 							then CFrame.Angles(-math.rad(CUT.FoldDownR6) * lowered, 0, 0)
 							else CFrame.Angles(0, 0, -shoulder.side * math.rad(CUT.FoldDegrees) * fold)
-						local pivot = shoulder.c0.Position
-						shoulder.joint.C0 = CFrame.new(pivot) * turn * CFrame.new(-pivot) * shoulder.c0
+						standIn.joints:turn(shoulder.joint, shoulder.joint.c0.Position, turn)
 					end
 				end
 			end
@@ -3644,8 +3719,8 @@ local function driveStandInNow(state, boarder, t: number, dt: number, cf: CFrame
 			     shows them at rest. Each joint is turned about its own place
 			     in the part it hangs from, on top of the sit clip. Never under
 			     Reduce Motion. ]]
-			if standIn.limbs and not state.reduced and CutsceneTimeline.rides(t, state.frame) then
-				local ease = smoothstep((t - SHOT.Away.from) / 0.8)
+			if standIn.limbs and not state.reduced and CutsceneTimeline.rides(turnsAt, state.frame) then
+				local ease = smoothstep((turnsAt - SHOT.Away.from) / 0.8)
 				for _, limb in standIn.limbs do
 					local turn
 					if limb.side == 0 then
@@ -3653,14 +3728,13 @@ local function driveStandInNow(state, boarder, t: number, dt: number, cf: CFrame
 							* CFrame.Angles(-math.rad(CUT.LookDown) * ease, 0, 0)
 					else
 						local phase = boarder.index * 1.9 + (if limb.side == 1 then 0 else math.pi)
-						local swing = math.sin(2 * math.pi * CUT.SwingHz * t + phase)
+						local swing = math.sin(2 * math.pi * CUT.SwingHz * turnsAt + phase)
 						if limb.lifts then
 							swing = (swing + 1) / 2 -- a positive turn lifts it
 						end
 						turn = CFrame.Angles(math.rad(CUT.SwingDegrees) * ease * swing, 0, 0)
 					end
-					local pivot = limb.c0.Position
-					limb.joint.C0 = CFrame.new(pivot) * turn * CFrame.new(-pivot) * limb.c0
+					standIn.joints:turn(limb.joint, limb.joint.c0.Position, turn)
 				end
 			end
 		end
@@ -3807,6 +3881,9 @@ local function driveStandIn(state, boarder, t: number, dt: number, cf: CFrame)
 		boarder.failed = true
 		warnOnce("standInDrive", "a boarder's stand-in stopped on an error: " .. tostring(failure))
 		pcall(fadeStandIn, boarder.standIn, 1)
+		if boarder.standIn.joints then
+			boarder.standIn.joints:destroy()
+		end
 	end
 end
 
@@ -3920,7 +3997,9 @@ local function placeCamera(state, t: number, dt: number, heliPosition: Vector3)
 			local params = state.cameraParams or state.params
 			local anchor = CutsceneTimeline.cameraAnchor(t, state.frame)
 			local away = position - anchor
-			if away.Magnitude > 0.1 then
+			-- Spotted, once settled, stands where it was weighed, clear of all that (CutsceneSpotted).
+			local settled = shot == "Spotted" and state.frame.spotted ~= nil
+			if away.Magnitude > 0.1 and not settled then
 				local stand, reach = standOff(anchor, away, params)
 				if stand then
 					position = anchor + away.Unit * stand
@@ -3938,7 +4017,9 @@ local function placeCamera(state, t: number, dt: number, heliPosition: Vector3)
 					-- Walled in closer than that both ways: where the shot has it.
 				end
 			end
-			position = aboveGround(position, params)
+			if not settled then
+				position = aboveGround(position, params)
+			end
 			state.cameraPosition = position
 		end
 		position = state.cameraPosition
@@ -4029,7 +4110,10 @@ local function driveHelicopter(state, t: number, dt: number): CFrame
 			hunt = CFrame.fromAxisAngle(cf.UpVector, math.rad(huntYaw)) * hunt
 			local direction = hunt
 			if aim > 0.001 then
-				local toTeam = CFrame.Angles(0, math.rad(sweep), 0) * (state.frame.board + UP * 1.5 - mount)
+				-- At the team: at those Spotted shows, once it is settled.
+				local found = state.frame.spotted
+				local team = if found then found.light else state.frame.board + UP * 1.5
+				local toTeam = CFrame.Angles(0, math.rad(sweep), 0) * (team - mount)
 				if toTeam.Magnitude > 0.01 then
 					direction = turnDirection(hunt, toTeam.Unit, aim)
 				end
@@ -4442,6 +4526,7 @@ local function fadeBackUp(from: number, hold: number?)
 	gui.IgnoreGuiInset = true
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = UITheme.DisplayOrder.Overlay + 2
+	require(script.Parent.Parent.UI.SafeArea).bleed(gui)
 	local black = Instance.new("Frame")
 	black.Name = "Black"
 	black.BorderSizePixel = 0
@@ -4492,9 +4577,11 @@ local function restore(state)
 			light.Enabled = enabled
 		end
 	end
-	--[[ Your own character, if it boarded as itself: unanchored and back where
-	     it stood as its run began. One that never got as far as its run was
-	     never touched, and is left exactly where it is. ]]
+	--[[ Your own character, if it boarded as itself: unanchored, free to turn
+	     again if startRun stopped that (but not while pinned, when the server
+	     keeps it from turning and gives that back itself), and back where it
+	     stood as its run began. One that never got as far as its run was never
+	     touched, and is left exactly where it is. ]]
 	local boarded = state.realBoarder
 	if boarded then
 		for _, track in boarded.tracks do
@@ -4502,6 +4589,9 @@ local function restore(state)
 		end
 		if boarded.cframe and boarded.root.Parent then
 			boarded.root.Anchored = boarded.anchored
+			if boarded.turns then
+				boarded.turns.AutoRotate = Attributes.get(player, PA.State, "") ~= Enums.SurvivorState.Pinned
+			end
 			pcall(boarded.character.PivotTo, boarded.character, boarded.cframe)
 			boarded.root.AssemblyLinearVelocity = Vector3.zero
 		end
@@ -4842,19 +4932,12 @@ function CutsceneController:play(spec): boolean
 			sound.RollOffMinDistance = 30
 			sound.RollOffMaxDistance = 700
 			sound.Volume = 0
-			--[[ Through the master bus, as FootstepController's positional sound
-			     goes: MainMenuController only adopts sounds under SoundService,
-			     and this one plays from the helicopter, so it would otherwise
-			     ignore the volume slider and the mix's trim. MainMenuController
-			     builds the bus in its init, before any controller starts, so it
-			     is missing only if the menu failed to build; then the trim is
-			     taken by hand, the level the bus gives at full volume. ]]
-			local master = game:GetService("SoundService"):FindFirstChild("FL_Master")
-			local trim = AudioConfig.Mix.MasterVolume
-			if master and master:IsA("SoundGroup") then
-				sound.SoundGroup = master
-				trim = 1
-			end
+			--[[ Into this client's own effects, by hand: MainMenuController only
+			     adopts sounds under SoundService, and this one plays from the
+			     helicopter, so it would otherwise ignore the volume settings
+			     and the mix's trim. Required here, not at the top, whose locals
+			     are at their limit. ]]
+			local trim = require(script.Parent.Parent.Audio.Buses):join(sound, "Effects")
 			sound.Parent = state.parts.base
 			state.sound = sound
 			state.soundVolume = (definition.volume or 0.5) * volume * trim
@@ -4876,7 +4959,14 @@ function CutsceneController:play(spec): boolean
 		     at their limit; and a fault in it costs the film only its night
 		     light, never the escape. ]]
 		local lit, rig = pcall(function()
-			return require(script.Parent.CutsceneNight).build(model, state.parts.centre, grade)
+			return require(script.Parent.CutsceneNight).build({
+				model = model,
+				parts = state.parts,
+				grade = grade,
+				beam = state.beam,
+				reduced = state.reduced,
+				trove = state.trove,
+			})
 		end)
 		if lit then
 			state.night = rig
@@ -4965,6 +5055,28 @@ function CutsceneController:play(spec): boolean
 				end
 			end
 			table.insert(state.boarders, boarder)
+		end
+		--[[ Where Spotted stands, settled just before it from what is really
+		     round the survivors (CutsceneSpotted), once: written on the
+		     frame, so nothing of it outlives the cutscene. A fault in it costs
+		     that shot only its new place: it plays from the usual one. ]]
+		local watched, watch = pcall(function()
+			return require(script.Parent.CutsceneSpotted).watch({
+				frame = frame,
+				centre = state.parts.centre,
+				mast = state.mast or {},
+				boarders = state.boarders,
+				mine = player.Character,
+				rays = function()
+					return rayParams({ model })
+				end,
+				lift = aboveGround,
+			})
+		end)
+		if watched then
+			state.settleSpotted = watch
+		else
+			warnOnce("spotted", "Spotted's camera keeps its usual place: " .. tostring(watch))
 		end
 		--[[ Each run planned again every frame until it starts (planRun), from
 		     wherever its boarder has moved to, so it still arrives on time:
@@ -5066,6 +5178,20 @@ function CutsceneController:play(spec): boolean
 		end
 		-- Exit 4: an error is reported once and ends the cutscene.
 		local stepped, failure = pcall(function()
+			-- Before anything is placed: where Spotted stands, and where its light falls, until that is settled.
+			if state.settleSpotted then
+				local settled, done = pcall(state.settleSpotted, math.max(t, 0))
+				if not settled then
+					warnOnce("spotted", "Spotted's camera keeps its usual place: " .. tostring(done))
+				end
+				if done or not settled then
+					state.settleSpotted = nil
+				end
+			end
+			if not state.drawn then
+				-- Its opening black counts from here: a screen that comes in at Spotted has just weighed every place at once.
+				state.openedAt = os.clock()
+			end
 			local cf = driveHelicopter(state, math.max(t, 0), dt)
 			placeCamera(state, math.max(t, 0), dt, cf:PointToWorldSpace(state.parts.centre))
 			-- After the camera, which the moonlight is placed round (CutsceneNight).
@@ -5338,7 +5464,7 @@ function CutsceneController:start()
 		     joined too late to drop in waits there for the next round, and the
 		     escape is the team's. Played, it would lift their menu, and shut
 		     whatever panel they had open in it, for a flight they had no part
-		     in. The results poster still reaches them as the round ends. ]]
+		     in. The results poster keeps off their menu for the same reason. ]]
 		local menu = Registry.find("MainMenuController")
 		if menu and typeof(menu.isOpen) == "function" then
 			local asked, open = pcall(menu.isOpen, menu)
@@ -5519,6 +5645,7 @@ function CutsceneController:start()
 		gui.IgnoreGuiInset = true
 		gui.ResetOnSpawn = false
 		gui.DisplayOrder = UITheme.DisplayOrder.Overlay + 2
+		require(script.Parent.Parent.UI.SafeArea).bleed(gui)
 		local black = Instance.new("Frame")
 		black.Name = "Black"
 		black.BorderSizePixel = 0
@@ -5591,6 +5718,15 @@ function CutsceneController:start()
 	     in the main menu by then, so it plays for them only if that menu is
 	     not up. ]]
 	task.defer(playFinale)
+	--[[ And asked again as the server lets somebody in to watch. Whoever's
+	     connection dropped out of this round has a place in it at any stage, so
+	     their menu is taken down again as their game finishes loading, and by
+	     then the escape may be running: they looked at a team standing still
+	     until the poster came. Deferred, because the menu closes on this same
+	     message. ]]
+	trove:connect(Remotes.Event.RoundInProgress.OnClientEvent, function()
+		task.defer(playFinale)
+	end)
 
 	-- Studio only: a published game never plays the preview, whatever CampaignConfig.Debug says.
 	if not RunService:IsStudio() then

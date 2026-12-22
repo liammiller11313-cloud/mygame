@@ -1,7 +1,8 @@
 # Playtest: the UI motion pass and destruction
 
 What to check in Studio for everything from "Build destruction physics"
-(`3af2d8f`) to the second round of UI review fixes. None of it has been run in
+(`3af2d8f`) to the second round of UI review fixes, and for the settings screen's
+view, volumes, crosshair and saved choices. None of it has been run in
 Studio yet. Before landing, it was checked by reading the code, by
 `scripts/check.sh`, and by Python ports of the timing and layout maths. What
 is left are the things only the engine can show: what it looks like, how it
@@ -204,6 +205,13 @@ See `DESTRUCTION.md` for the rules and how to make things breakable.
 - [ ] A teammate goes down behind you. Their beacon square pops and breathes
       about its own centre, while the cross, the revive bar and the Left/Right
       caption hold still.
+- [ ] Turn to face them: the square slides off the ring and stands over their
+      body, through walls, and pales while your crosshair is on it.
+- [ ] They die while you carry a defibrillator: after the flatline, DEAD and the
+      distance over the body, until you put it down or bring them back.
+- [ ] Get a teammate up. The same seconds count down on your prompt, on their
+      card (NAME IS REVIVING YOU · 3), on their panel and on their beacon, and a
+      hit on either of you puts HELP! and WAITING FOR HELP back at once.
 - [ ] Stand about 6 studs from a downed teammate behind you and strafe back and
       forth across that line. The beacon fades once and does not pop back until
       you are past about 7 studs.
@@ -249,6 +257,66 @@ See `DESTRUCTION.md` for the rules and how to make things breakable.
       RESET DEFAULTS keeps it ON. Check this in a live client, because Studio
       always reports Roblox's setting as off.
 
+## Settings and sound
+
+Changes from one visit to the next need *Studio Access to API Services* on (Game
+Settings > Security); without it the line under the rows says CHANGES LAST UNTIL
+YOU LEAVE THE GAME, and that is right.
+
+- [ ] Hold a `+` on a slider: it steps once as you let go of a short press, and
+      goes on by itself after about a third of a second. It stops when you let go,
+      and when you slide off the button.
+- [ ] On an iPad, put a finger on a `+` and drag the list instead: the list moves
+      and the number does not. Then the same with the finger held still for half a
+      second first: it steps, and stops as soon as the list moves.
+- [ ] On an iPad CONTROLS has no key rows, no MOUSE SENSITIVITY and no TOGGLE
+      SPRINT. Leave the panel open and press a key on a keyboard, or a button on a
+      controller: the rows change to that device's, once, and the panel stays put.
+- [ ] FIELD OF VIEW at 60 and at 90, with a pistol, a rifle and the shotgun: the
+      gun sits in the corner it sits in at 70, at the same size, and no gap opens at
+      the wrists or the sleeves. Aim: it zooms by as much as it does at 70.
+- [ ] LOOK SENSITIVITY at its lowest and its highest, on the iPad: look straight up
+      and straight down and hold it there, then turn right round twice. Nothing
+      sticks, jumps or drifts. While somebody is firing, the kick still comes back.
+      Then the same length of swipe slowly and as fast as you can: the view ends in
+      the same place.
+- [ ] Sit in a turret, on each device: the camera pulls back behind the gun at once,
+      and you can see where it points. On the iPad with LOOK SENSITIVITY away from
+      1.00 it turns as fast as you do on foot, also with a wall close behind you, and
+      the wall stays a wall while you turn.
+- [ ] AIM SENSITIVITY at its lowest: slower down the sights with the mouse, the
+      thumb and a controller, and the same as ever from the hip.
+- [ ] REDUCE MOTION on, SCREEN SHAKE on: gunfire, a blast and a Tank's blow do not
+      move the view at all.
+- [ ] Hold sprint against a wall, and hold it with your stamina gone: the view does
+      not widen. Run: it does. With TOGGLE SPRINT on it stays wide while you run.
+- [ ] CROSSHAIR: each row changes the picture on both grounds as you press, and the
+      real one once the panel closes. A kill still flashes red and a headshot kill
+      gold, whatever the colour. On a phone the picture stays where it is while the
+      rows under it scroll.
+- [ ] On a computer, SETTINGS, CONTROLS, pick MELEE and press W: the row says WALKING
+      HAS IT and MELEE keeps its key. O, P and `/` are refused the same way.
+- [ ] Two players in one round, and listen. At the default volumes nothing is louder
+      or quieter than it was. Then on one device only:
+  - SOUND EFFECTS at 0: zombies, both guns, bullet hits and the siren go; the music,
+    the generators' hum and the bed between waves stay. The other player still
+    hears all of it.
+  - AMBIENCE at 0: the bed between waves, the hum of a generator or a light tower
+    and thunder go, and every growl stays.
+  - MUSIC at 0: no drums in a wave, and the quiet bed still between them.
+  - MASTER at 0: silence.
+- [ ] One player presses LEAVE MATCH while still alive and the other fights on: the
+      fight and its drums are faint behind the main menu from the first second, the
+      menu's own sounds are not, no siren goes off there and no stamp as a wave ends,
+      and all of it is at full volume again the moment the menu closes.
+- [ ] Lose a round, and press RETURN TO LOBBY while its last cue still plays: the cue
+      goes on over the menu, as loud as it was.
+- [ ] Change a volume, FIELD OF VIEW, the crosshair's colour and one key, the last two
+      quickly, and leave the game as soon as the panel is closed. Come back: all four
+      are as you left them. RESET DEFAULTS asks for a second press. Give it one, leave
+      and come back: everything is as it shipped, the key too, and CROUCH is on both
+      L CTRL and C.
+
 ## Known and deliberate
 
 These look odd but are on purpose or are known limits. Please don't report
@@ -257,7 +325,6 @@ them as bugs:
 - Windows and barricades count as part of the walls, so they take every blast
   in reach. A rocket into the brickwork between two windows blows out both.
 - Opening a panel plays two UI sounds: page, then confirm.
-- On phones, the IN THE LIGHT box overlaps the top stack during the finale.
 - A pinned player can still get a SAVED credit that is not quite earned. If
   one teammate shoves you free while another kills the same kind of special
   far away in the same half second, it reads as a save. Ruling that out needs

@@ -448,6 +448,29 @@ local function groundedAt(position: Vector3, ignore: { Instance }): Vector3
 	return if result then result.Position else position
 end
 
+--[[ What a thrown bottle or a fired round flies through: itself, whoever sent it
+     and, while friendly fire is off, the rest of the living team, whom
+     BallisticsService and MeleeService leave out of theirs. Two people facing a
+     horde stand one behind the other. A molotov thrown past a friend broke on
+     their back, burned the thrower where they stood, and never got to the horde.
+
+     A paintball still lands on a friend: covering each other is what it is for. ]]
+local function fliesThrough(body: BasePart, character: Model?, paints: boolean): { Instance }
+	local ignore: { Instance } = { body }
+	if character then
+		table.insert(ignore, character)
+	end
+	local survivors = Registry.find("SurvivorService")
+	if survivors and not paints and not GameConfig.Survivor.FriendlyFireEnabled then
+		for _, other in survivors:getSurvivorCharacters() do
+			if other ~= character then
+				table.insert(ignore, other)
+			end
+		end
+	end
+	return ignore
+end
+
 local function decorate(part: BasePart)
 	part.Anchored = true
 	part.CanCollide = false
@@ -855,10 +878,7 @@ function ProjectileService:launch(
 		body:SetNetworkOwner(nil)
 	end)
 
-	local ignore: { Instance } = { body }
-	if character then
-		table.insert(ignore, character)
-	end
+	local ignore = fliesThrough(body, character, contact ~= nil and contact.paint ~= nil)
 
 	table.insert(self._live, {
 		--[[ Kept, not just handed to RaycastUtil once. A piercing round adds each
@@ -1056,11 +1076,7 @@ function ProjectileService:_spawnProjectile(
 	--[[ Built once per throw rather than per step: the ignore list never changes
 	     for the life of the object, and a fresh RaycastParams sixty times a
 	     second per projectile is exactly the allocation this codebase forbids. ]]
-	local ignore: { Instance } = { body }
-	if character then
-		table.insert(ignore, character)
-	end
-	local params = RaycastUtil.excluding(ignore)
+	local params = RaycastUtil.excluding(fliesThrough(body, character, false))
 
 	--[[ Named rather than defaulted. Every one of these dispatches used to end
 	     in an `else` that meant the lure zone, so a throwable added to the enum
@@ -1998,6 +2014,10 @@ function ProjectileService:_collectBodies(): any
 end
 
 function ProjectileService:_stepZones(now: number, elapsed: number)
+	-- Fire does not burn a player who paused; see PauseService.
+	if Workspace:GetAttribute(Attributes.Game.Paused) == true then
+		return
+	end
 	if #self._fires == 0 and #self._zones == 0 then
 		return
 	end

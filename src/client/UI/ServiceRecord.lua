@@ -2,10 +2,13 @@
 --[[
 	ServiceRecord — the service record, drawn in CAREER's right column.
 
-	The eight counters the game has kept on every profile since launch, as
-	ladders a player can see themselves climbing, and the twelve titles those
-	ladders earn. It is the other half of the right column: CAREER shows the
-	pass or this, never both, in the same rect, under one footer toggle that
+	Everything the game counts about a player, as ladders they can see themselves
+	climbing, and the titles those ladders earn: the campaigns they have escaped,
+	their personal bests, the lifetime counters, and their kills by class of
+	weapon with the gun they reach for most. Each of those is a section with a
+	heading of its own (RecordConfig.Ladders' `group`), and what is short comes
+	first. It is the other half of the right column: CAREER shows the pass or
+	this, never both, in the same rect, under one footer toggle that
 	CareerController owns. A UI module rather than a controller, the way
 	ShopFloor is: it owns no ScreenGui, no open and close, and no loop. CAREER
 	hands it a parent and its trove, places its root, and asks it to redraw.
@@ -33,9 +36,12 @@
 	a 4-px bar from the last rung reached to the next. The next-rung text is
 	given exactly the room the value leaves (measured with TextService), so the
 	two can never draw over each other; on a window narrower than a phone it
-	truncates instead. Title rows are the pass's rows in shape — a mark down the
-	left edge, the name, the state on the right — at the touch height on a
-	phone, because a finger tapping the wrong title wears the wrong title.
+	truncates instead. A personal best and the favourite weapon are one line, the
+	name on the left and the number on the right, with a dash until there is one:
+	they have nowhere to climb to, so they have no bar. Title rows are the pass's
+	rows in shape — a mark down the left edge, the name, the state on the right —
+	at the touch height on a phone, because a finger tapping the wrong title
+	wears the wrong title.
 
 	── IT FILLS IN ──────────────────────────────────────────────────────────────
 	Whenever the record comes on screen its bars fill from empty, CareerStagger
@@ -56,6 +62,7 @@ local RecordConfig = require(Shared.Config.RecordConfig)
 local Registry = require(Shared.Util.Registry)
 local UITheme = require(Shared.Config.UITheme)
 
+local GoalBook = require(script.Parent.GoalBook)
 local ShopFloor = require(script.Parent.ShopFloor)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
@@ -89,24 +96,42 @@ local BAR_TOP = RECORD.RowHeight - RECORD.BarHeight - 2
 
 --[[ A title row's split: the name on the left, the state on the right. At the
      narrowest phone (a 375-px row) "◆ GUARDIAN ANGEL" needs 128 px of 196 and
-     "9,999 / 10,000 HEADSHOTS" 153 of 159. ]]
+     "999 / 1,000 SHOTGUN KILLS" 157 of 159. ]]
 local NAME_SHARE = 0.55
 
+--[[ A best's one line, and the favourite weapon's. Its name takes what it needs
+     and the number has the rest, so nothing but "CLASSIC ROCKET LAUNCHER ·
+     12,345 KILLS" on that same narrowest phone is ever cut short. ]]
+local FACT_HEIGHT = 30
+
+-- What a best or a favourite reads as before there is one.
+local NOTHING_YET = "—"
+
 --[[ How much of the caption row the counts may take, right-aligned: the
-     column caption (THE PASS / SERVICE RECORD) has the rest. "71 OF 71 MARKS ·
-     12 OF 12 TITLES" is 195 px and the narrowest phone column offers 228. ]]
+     column caption (THE PASS / SERVICE RECORD) has the rest. "127 OF 127 MARKS ·
+     26 OF 26 TITLES" is 208 px and the narrowest phone column offers 228. ]]
 local COUNTS_SHARE = 0.6
 
 --[[ A unit's singular, for "1 MORE VICTORY". A ladder added without a line
      here says "1 MORE <UNITS>", which is clumsy rather than wrong. INFECTED and
      WAVE are their own singulars. ]]
 local SINGULAR = table.freeze({
+	ESCAPES = "ESCAPE",
 	ROUNDS = "ROUND",
 	VICTORIES = "VICTORY",
 	SPECIALS = "SPECIAL",
 	BOSSES = "BOSS",
 	HEADSHOTS = "HEADSHOT",
 	REVIVES = "REVIVE",
+	WEEKS = "WEEK",
+	["PISTOL KILLS"] = "PISTOL KILL",
+	["SMG KILLS"] = "SMG KILL",
+	["RIFLE KILLS"] = "RIFLE KILL",
+	["SHOTGUN KILLS"] = "SHOTGUN KILL",
+	["SNIPER KILLS"] = "SNIPER KILL",
+	["LMG KILLS"] = "LMG KILL",
+	["MELEE KILLS"] = "MELEE KILL",
+	["HEAVY KILLS"] = "HEAVY KILL",
 })
 
 -- One line, as wide as it likes. GetTextSize wraps at the bound it is given.
@@ -199,6 +224,12 @@ local function unitFor(stat: string, count: number): string
 	return unit
 end
 
+--[[ A ladder with one rung is something done or not done: a campaign. "0 OF 1"
+     and "NEXT 1" would be true of it and mean nothing to anybody. ]]
+local function isBadge(ladder: RecordConfig.Ladder): boolean
+	return #ladder.rungs == 1
+end
+
 --[[ The lifetime row, or an empty one before the first sync carries it. ]]
 local function lifetimeOf(store: any): { [string]: number }
 	if store and typeof(store.getLifetime) == "function" then
@@ -225,11 +256,16 @@ local function drawLadder(row: any, lifetime: { [string]: number }, live: { [str
 	local value = ProgressionConfig.statOf(lifetime, stat)
 	local prev, nextAt = RecordConfig.nextRung(stat, value)
 
-	row.caption.Text = string.format(
-		"%s   %s",
-		ladder.caption,
-		tint(string.format("%d OF %d", RecordConfig.reached(stat, value), #ladder.rungs), COLOR.TextSecondary)
-	)
+	row.caption.Text = if isBadge(ladder)
+		then ladder.caption
+		else string.format(
+			"%s   %s",
+			ladder.caption,
+			tint(
+				string.format("%d OF %d", RecordConfig.reached(stat, value), #ladder.rungs),
+				COLOR.TextSecondary
+			)
+		)
 
 	--[[ This round's share, while there is one. pendingRound().live carries
 	     the LiveStats keys only, so the end-of-round counters never get one. ]]
@@ -250,7 +286,10 @@ local function drawLadder(row: any, lifetime: { [string]: number }, live: { [str
 		row.nextLabel.Size = UDim2.new(1, -(PAD * 2 + LAYOUT.ElementGap + used), 0, VALUE_HEIGHT)
 	end
 
-	if nextAt then
+	if isBadge(ladder) then
+		row.nextLabel.Text = if nextAt then "NOT ESCAPED YET" else "BADGE EARNED"
+		row.nextLabel.TextColor3 = if nextAt then COLOR.TextSecondary else COLOR.Accent
+	elseif nextAt then
 		--[[ A rung with a name of its own reads as that name: NEXT ALL FIFTEEN,
 		     NEXT FIRST BOSS. "NEXT 1 · 1 TO GO" says nothing a new player can
 		     use. A counted rung says how far: NEXT 250 · 12 TO GO. ]]
@@ -322,8 +361,14 @@ local function pressTitle(self: any, title: RecordConfig.Title)
 	end
 	local lifetime = lifetimeOf(store)
 	if not holds(title, lifetime) then
-		local left = title.at - ProgressionConfig.statOf(lifetime, title.stat)
-		self.say(string.format("%s MORE %s", commas(left), unitFor(title.stat, left)), COLOR.TextDim)
+		local ladder = RecordConfig.ladder(title.stat)
+		if ladder and isBadge(ladder) then
+			-- "1 MORE ESCAPE" would not say from where.
+			self.say("ESCAPE THE " .. ladder.caption .. " FIRST", COLOR.TextDim)
+		else
+			local left = title.at - ProgressionConfig.statOf(lifetime, title.stat)
+			self.say(string.format("%s MORE %s", commas(left), unitFor(title.stat, left)), COLOR.TextDim)
+		end
 		UiSound.play(AudioConfig.UI.MenuBack)
 		return
 	end
@@ -334,9 +379,62 @@ end
 
 -- ── build ───────────────────────────────────────────────────────────────────
 
-local function buildLadderRow(self: any, index: number, ladder: RecordConfig.Ladder)
-	local frame = Widgets.frame(self.list, "Ladder" .. index, COLOR.Panel, 1)
-	frame.LayoutOrder = index
+--[[ A section's heading inside the list, aligned with the column caption above
+     it. Every one but the first has a row's padding of air over it, so it reads
+     as a new section rather than as one more row. ]]
+local function buildCaption(self: any, order: number, text: string, height: number)
+	local caption = Widgets.label(self.list, "Caption" .. order, FONT.Heading, TEXT.Small, COLOR.TextDim)
+	caption.LayoutOrder = order
+	caption.Size = UDim2.new(1, -ROW_INSET, 0, height)
+	caption.TextYAlignment = Enum.TextYAlignment.Bottom
+	caption.Text = text
+end
+
+--[[ One line: a name on the left, a value on the right that `read` answers off
+     the mirror and the record, "" for none. ]]
+local function buildFactRow(self: any, order: number, text: string, read: (any, any) -> string)
+	local frame = Widgets.frame(self.list, "Fact" .. order, COLOR.Panel, 1)
+	frame.LayoutOrder = order
+	frame.Size = UDim2.new(1, -ROW_INSET, 0, FACT_HEIGHT)
+
+	local name = Widgets.label(frame, "Name", FONT.Body, TEXT.Small, COLOR.TextSecondary)
+	name.Position = UDim2.fromOffset(PAD, 0)
+	name.Size = UDim2.new(1, -PAD * 2, 1, 0)
+	name.Text = text
+
+	local value = Widgets.label(frame, "Value", FONT.Numeric, TEXT.Small, COLOR.TextDim)
+	value.AnchorPoint = Vector2.new(1, 0)
+	value.Position = UDim2.new(1, -PAD, 0, 0)
+	value.Size = UDim2.new(1, -(PAD * 2 + LAYOUT.ElementGap + math.ceil(textWidth(text, TEXT.Small))), 1, 0)
+	value.TextXAlignment = Enum.TextXAlignment.Right
+	value.TextTruncate = Enum.TextTruncate.AtEnd
+	value.Text = NOTHING_YET
+
+	table.insert(self.facts, { value = value, read = read })
+end
+
+local function drawFact(row: any, store: any, lifetime: { [string]: number })
+	local text = row.read(store, lifetime)
+	row.value.Text = if text ~= "" then text else NOTHING_YET
+	row.value.TextColor3 = if text ~= "" then COLOR.TextPrimary else COLOR.TextDim
+end
+
+local function favouriteText(store: any): string
+	local favourite = if typeof(store.getFavourite) == "function" then store:getFavourite() else nil
+	if not favourite then
+		return ""
+	end
+	return string.format(
+		"%s · %s KILL%s",
+		GoalBook.nameOf(favourite.id),
+		commas(favourite.kills),
+		if favourite.kills == 1 then "" else "S"
+	)
+end
+
+local function buildLadderRow(self: any, order: number, ladder: RecordConfig.Ladder)
+	local frame = Widgets.frame(self.list, "Ladder" .. order, COLOR.Panel, 1)
+	frame.LayoutOrder = order
 	frame.Size = UDim2.new(1, -ROW_INSET, 0, RECORD.RowHeight)
 
 	local caption = Widgets.label(frame, "Caption", FONT.Body, TEXT.Tiny, COLOR.TextDim)
@@ -377,9 +475,9 @@ local function buildLadderRow(self: any, index: number, ladder: RecordConfig.Lad
 	})
 end
 
-local function buildTitleRow(self: any, trove: any, index: number, title: RecordConfig.Title)
-	local button = Widgets.button(self.list, "Title" .. index)
-	button.LayoutOrder = #RecordConfig.Ladders + 1 + index
+local function buildTitleRow(self: any, trove: any, order: number, title: RecordConfig.Title)
+	local button = Widgets.button(self.list, "Title" .. order)
+	button.LayoutOrder = order
 	button.Size = UDim2.new(1, -ROW_INSET, 0, RECORD.TitleRowHeight)
 
 	local mark = Widgets.frame(button, "Mark", COLOR.Border, 0)
@@ -426,6 +524,7 @@ function ServiceRecord.new(parent: Instance, trove: any, options: Options)
 		counts = nil :: TextLabel?,
 		list = nil :: ScrollingFrame?,
 		ladders = {},
+		facts = {},
 		titles = {},
 		say = options.say,
 	}, ServiceRecord)
@@ -451,21 +550,44 @@ function ServiceRecord.new(parent: Instance, trove: any, options: Options)
 	Widgets.list(list)
 	self.list = list
 
+	--[[ Every row's place in the list, in the order they are made here. The
+	     first heading sits right under the column's own, so it has no air over
+	     it. ]]
+	local order = 0
+	local function place(): number
+		order += 1
+		return order
+	end
+	local function section(text: string)
+		buildCaption(self, place(), text, options.captionHeight + (if order > 1 then PAD else 0))
+	end
+	local bestsBuilt = false
 	for index, ladder in RecordConfig.Ladders do
-		buildLadderRow(self, index, ladder)
+		if ladder.group then
+			-- After the first section, so what is one of a kind comes before what is counted.
+			if index > 1 and not bestsBuilt then
+				bestsBuilt = true
+				section("PERSONAL BESTS")
+				for _, best in RecordConfig.Bests do
+					-- The furthest wave has a ladder of its own further down.
+					if not best.onLadder then
+						buildFactRow(self, place(), best.caption, function(_store: any, lifetime: any)
+							return RecordConfig.bestText(best.stat, lifetime[best.stat])
+						end)
+					end
+				end
+			end
+			section(ladder.group)
+			if ladder.stat == RecordConfig.Mastery.Pistol then
+				buildFactRow(self, place(), "FAVORITE WEAPON", favouriteText)
+			end
+		end
+		buildLadderRow(self, place(), ladder)
 	end
 
-	--[[ A section caption inside the list, aligned with the column caption
-	     above it, with a row's padding of air over it so it reads as a new
-	     section rather than as a ninth ladder. ]]
-	local titlesCaption = Widgets.label(list, "TitlesCaption", FONT.Heading, TEXT.Small, COLOR.TextDim)
-	titlesCaption.LayoutOrder = #RecordConfig.Ladders + 1
-	titlesCaption.Size = UDim2.new(1, -ROW_INSET, 0, options.captionHeight + PAD)
-	titlesCaption.TextYAlignment = Enum.TextYAlignment.Bottom
-	titlesCaption.Text = "EARNED TITLES"
-
-	for index, title in RecordConfig.Titles do
-		buildTitleRow(self, trove, index, title)
+	section("EARNED TITLES")
+	for _, title in RecordConfig.Titles do
+		buildTitleRow(self, trove, place(), title)
 	end
 	return self
 end
@@ -518,6 +640,9 @@ function ServiceRecord.refresh(self: any)
 
 	for _, row in self.ladders do
 		drawLadder(row, lifetime, live)
+	end
+	for _, row in self.facts do
+		drawFact(row, store, lifetime)
 	end
 
 	local worn = store:getWorn()

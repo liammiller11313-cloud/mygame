@@ -167,10 +167,10 @@ InfectedConfig.Definitions = {
 			the small pistols and the shotguns (whose pellets were then counted
 			one at a time) fell short. A blast is counted whole now (see
 			DamageService), so a shotgun blast with a pellet or two in the head
-			can pass 200 as well: inside ContactRange, where it bursts on its
-			score anyway, and past it, where this gate is what bursts the odd
-			head kill the score alone would have left whole (a few in a hundred
-			for the Tactical at 25 studs).
+			can pass 200 as well, and that decides nothing: inside ContactRange
+			it bursts on its score anyway, and from there out no blast may burst
+			a body that can lose a limb (GoreConfig.Scoring,
+			ShotgunGibsOnlyInContact).
 
 			gibThreshold is a SUFFICIENT condition rather than an extra gate, and
 			gib() deletes the body outright. So the ordinary kill in this game — a
@@ -180,11 +180,13 @@ InfectedConfig.Definitions = {
 			the same moment and this one silently won.
 
 			200 sits in the gap between what the heaviest scoped rifle delivers to
-			a head (158) and what a magnum does (222). So the gate now fires for
-			hand cannons, sniper rifles and melee — the weapons whose whole
-			identity is that the target stops being a shape — and rifle fire is
-			handed back to the score, where the weapon rather than the arithmetic
-			of a small body decides.
+			a head (158) and what a magnum does (222), and neither of them asks
+			this gate any more: a bullet through the head takes the head off and
+			leaves the body, however hard it hit (GoreConfig.Scoring,
+			BulletHeadshotsNeverGib), and no bullet overkills a Common by 200
+			anywhere else. What is left to it is the bat, the pipe and the fire
+			axe, whose whole identity is that the target stops being a shape, and
+			a close shotgun blast.
 
 			It is a much bigger multiple of health than any other kind's, and that
 			is not an inconsistency to tidy up: the Common is the only body small
@@ -427,14 +429,16 @@ InfectedConfig.Definitions = {
 		     on purpose: a Boomer is one balloon, and taking an arm off it instead
 		     of bursting it is the wrong read every time.
 
-		     It could not actually pop until `gibbable` existed. GoreService read
-		     the single flag as "this body cannot come apart" and returned before
-		     either gate, so the threshold of 40 below had never once been
-		     reached and the one special the design calls a balloon was the only
-		     special in the game that always flopped over intact. Three separate
-		     comments — this one, and two in GoreService — asserted the opposite
-		     of what the code did. ]]
-		gibThreshold = 40,
+		     Any kill at all, so the threshold is 0. It was 40, and a rifle
+		     round is not 40 past the end of a Boomer very often: shot dead with
+		     an AKM it mostly fell over whole, with its bile going up round a
+		     body that had not burst. Fire is the one exception, and still burns
+		     it.
+
+		     It could not pop at all until `gibbable` existed: GoreService read
+		     the single flag as "this body cannot come apart" and returned
+		     before either gate. ]]
+		gibThreshold = 0,
 		dismemberable = false,
 		gibbable = true,
 		corpseLifetime = 20,

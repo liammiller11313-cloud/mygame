@@ -28,6 +28,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local MapConfig = require(Shared.Config.MapConfig)
 local Registry = require(Shared.Util.Registry)
@@ -306,6 +307,36 @@ function MapVoteService:beginVote(mode: string?): string
 	return resolve()
 end
 
+--[[
+	A vote is an answer to "are you playing?" as much as to "where?".
+
+	The card goes to every screen on the server, the main menu's included, and a
+	vote from there was counted and shown to everybody while its voter was left
+	out of the round it was for: a player who has gone back to the menu
+	(LeftMatch) is skipped when it starts, and only picking a mode took that
+	back. After a lost round, when the whole team is in the menu, that is how
+	one of two friends ended up watching the other play.
+
+	So it counts as picking the mode the lobby is counting down to. Only while
+	there is a countdown to join: after a win that everybody walks away from
+	while the vote is up there is a vote and no round claimed, and nobody is put
+	in one by it. On its own thread, because requestMode may yield.
+]]
+local function joinCountdown(player: Player)
+	if player:GetAttribute(Attributes.Player.LeftMatch) ~= true then
+		return
+	end
+	local matchmaking = Registry.find("MatchmakingService")
+	if not matchmaking or not matchmaking.started then
+		return
+	end
+	local lobby = matchmaking:getLobbyState()
+	if lobby.awaitingChoice or lobby.inProgress then
+		return
+	end
+	task.spawn(matchmaking.requestMode, matchmaking, player, lobby.mode)
+end
+
 function MapVoteService:cast(player: Player, mapId: string)
 	if not active then
 		return
@@ -320,6 +351,7 @@ function MapVoteService:cast(player: Player, mapId: string)
 		return
 	end
 	votes[player] = mapId
+	joinCountdown(player)
 	--[[ Before the broadcast, so the shortened deadline rides out with the tally
 	     that caused it rather than one update behind. ]]
 	shortenIfSettled()

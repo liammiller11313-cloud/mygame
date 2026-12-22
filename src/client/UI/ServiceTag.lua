@@ -1,21 +1,35 @@
 --!strict
 --[[
-	ServiceTag — a player's level as a graded chip, and the callsign beside it.
+	ServiceTag — a player's level as a graded chip, the callsign beside it, and
+	their card under both.
 
 	Every surface that says who somebody is — the debrief rows, RANKS, the menu
-	nameplate, CAREER's banner, a teammate's nametag — draws the same three facts
-	the same way: the LEVEL as a number in a box whose shape is the grade
-	(RecordConfig.gradeFor), the CALLSIGN or earned TITLE they wear, and the
-	ACCENT it is drawn in. This file is that one way. It owns no ScreenGui and no
-	loop and draws nothing until asked: a screen hands it a parent and gets a chip
-	back, or hands it a player and gets the three facts back.
+	nameplate, CAREER's banner, a teammate's nametag, BACKPACK, the PARTY page —
+	draws the same facts the same way: the LEVEL as a number in a box whose shape
+	is the grade (RecordConfig.gradeFor), the CALLSIGN or earned TITLE they wear,
+	and the ACCENT it is drawn in. This file is that one way. It owns no ScreenGui
+	and no loop and draws nothing until asked: a screen hands it a parent and gets
+	a chip back, or hands it a player and gets the facts back.
+
+	── THE CARD ────────────────────────────────────────────────────────────────
+	One line of what somebody has done, for a list with room for a line under a
+	name:
+
+	    3 CAMPAIGNS WON · 14 MARKS · FAVORITE M4A1
+
+	The marks are the ones their SERVICE RECORD counts, and the weapon is the one
+	most of their kills are with. It is a line of type on a row that was there
+	already, with nothing to open and nothing to press for it, so it is the same
+	with a mouse and with a finger. BACKPACK has it for the people in the round
+	with you and the PARTY page for the people in the lobby.
 
 	── IT READS ATTRIBUTES AND NOTHING ELSE ────────────────────────────────────
-	FL_Level, FL_Callsign and FL_Accent are Player attributes (Shared/Net/
-	Attributes), published by ProfileService for every player and replicated to
-	every client for free. So a chip for somebody else costs no request, and a
-	player who has not published a level yet — still loading — reads as level 1,
-	WICK, which is what they are about to be anyway.
+	FL_Level, FL_Callsign, FL_Accent and the card's three are Player attributes
+	(Shared/Net/Attributes), published by ProfileService for every player and
+	replicated to every client for free. So a chip or a card for somebody else
+	costs no request, and a player who has not published a level yet — still
+	loading — reads as level 1, WICK, which is what they are about to be anyway,
+	with nothing on their card.
 
 	── A TITLE IS RESOLVED BEFORE A CALLSIGN ───────────────────────────────────
 	The callsign slot holds a pass callsign OR an earned title (RecordConfig).
@@ -66,7 +80,9 @@ local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local RecordConfig = require(Shared.Config.RecordConfig)
 local Registry = require(Shared.Util.Registry)
 local UITheme = require(Shared.Config.UITheme)
+local WeaponConfig = require(Shared.Config.WeaponConfig)
 
+local TouchLayout = require(script.Parent.TouchLayout)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
@@ -74,6 +90,11 @@ local FONT = UITheme.Font
 local TAG = UITheme.ServiceTag
 local TEXT = UITheme.TextSize
 local PA = Attributes.Player
+
+-- The card's three.
+local WINS_ATTRIBUTE = PA.CampaignWins
+local MARKS_ATTRIBUTE = PA.Marks
+local WEAPON_ATTRIBUTE = PA.FavouriteWeapon
 
 -- One line, as wide as it likes. GetTextSize wraps at the bound it is given.
 local MEASURE_BOUND = Vector2.new(9999, 100)
@@ -109,6 +130,10 @@ export type Tag = {
 	earned: boolean,
 	-- The worn accent's colour, or nil for none.
 	accent: Color3?,
+	-- The card: 0, 0 and "" until there is something to put on it.
+	campaignWins: number,
+	marks: number,
+	weapon: string, -- the favourite's name in capitals, as the shop has it
 }
 
 export type Chip = {
@@ -150,6 +175,14 @@ local function levelOf(value: any): number
 	return math.clamp(math.floor(value), 1, ProgressionConfig.MaxLevel)
 end
 
+-- A count made safe to print: whole, and 0 for anything that is not a number.
+local function countOf(value: any): number
+	if typeof(value) ~= "number" or value ~= value then
+		return 0
+	end
+	return math.clamp(math.floor(value), 0, 999_999)
+end
+
 local function hex(color: Color3): string
 	return string.format(
 		"#%02X%02X%02X",
@@ -160,7 +193,8 @@ local function hex(color: Color3): string
 end
 
 --[[ RichText's three reserved characters. No callsign or title has one today;
-     the day one does, it draws as itself instead of breaking the whole line. ]]
+     the day one does, or somebody's name does, it draws as itself instead of
+     breaking the whole line. ]]
 local function escape(text: string): string
 	return (text:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
 end
@@ -168,11 +202,13 @@ end
 -- ── reading ─────────────────────────────────────────────────────────────────
 
 --[[
-	The three facts for a player, or nil when `target` is not a Player.
+	The facts for a player, or nil when `target` is not a Player.
 
 	`level` is always a usable number (1 while loading), `title` is always a
-	string ("" for nothing worn), and `accent` is nil when no accent is worn — so
-	a caller draws what it gets without checking each field.
+	string ("" for nothing worn), `accent` is nil when no accent is worn, and the
+	card's three are always there to be read — so a caller draws what it gets
+	without checking each field. A favourite this build has no weapon for is
+	nothing, not an id printed at somebody.
 ]]
 function ServiceTag.read(target: any, extra: any?): Tag?
 	if target == ServiceTag then
@@ -208,6 +244,9 @@ function ServiceTag.read(target: any, extra: any?): Tag?
 		end
 	end
 
+	local weaponId = target:GetAttribute(WEAPON_ATTRIBUTE)
+	local weapon = if typeof(weaponId) == "string" then WeaponConfig.get(weaponId) else nil
+
 	return {
 		level = level,
 		gradeIndex = gradeIndex,
@@ -215,6 +254,9 @@ function ServiceTag.read(target: any, extra: any?): Tag?
 		title = title,
 		earned = earned,
 		accent = accent,
+		campaignWins = countOf(target:GetAttribute(WINS_ATTRIBUTE)),
+		marks = countOf(target:GetAttribute(MARKS_ATTRIBUTE)),
+		weapon = if weapon then string.upper(weapon.displayName) else "",
 	}
 end
 
@@ -251,13 +293,40 @@ function ServiceTag.titleText(tag: any, size: any, color: any?, extra: any?): st
 end
 
 --[[
-	Calls `fn(tag)` whenever any of the three attributes changes on `target`,
-	and returns the function that stops it. Not called on connect: a caller
-	draws once from read() and is told about changes after that.
+	The card as one line, "3 CAMPAIGNS WON · 14 MARKS · FAVORITE M4A1", or "" for
+	somebody with nothing on theirs yet. What there is none of is left out rather
+	than counted at nought. The weapon goes last because the end is what a narrow
+	list cuts, and half a weapon's name still says which.
+]]
+function ServiceTag.cardText(tag: any, extra: any?): string
+	if tag == ServiceTag then
+		tag = extra
+	end
+	if typeof(tag) ~= "table" then
+		return ""
+	end
+	local parts: { string } = {}
+	local wins, marks = countOf(tag.campaignWins), countOf(tag.marks)
+	if wins > 0 then
+		table.insert(parts, string.format("%d CAMPAIGN%s WON", wins, if wins == 1 then "" else "S"))
+	end
+	if marks > 0 then
+		table.insert(parts, string.format("%d MARK%s", marks, if marks == 1 then "" else "S"))
+	end
+	if typeof(tag.weapon) == "string" and tag.weapon ~= "" then
+		table.insert(parts, "FAVORITE " .. tag.weapon)
+	end
+	return table.concat(parts, " · ")
+end
 
-	The three are published together on a join and on a claim, so a change is
-	deferred to the end of the frame and the three arrive as one call rather
-	than three redraws. Safe to stop more than once, and from inside `fn`.
+--[[
+	Calls `fn(tag)` whenever any of the attributes read() reads changes on
+	`target`, and returns the function that stops it. Not called on connect: a
+	caller draws once from read() and is told about changes after that.
+
+	They are published together on a join and on a claim, so a change is
+	deferred to the end of the frame and arrives as one call rather than a
+	redraw for each. Safe to stop more than once, and from inside `fn`.
 ]]
 function ServiceTag.watch(target: any, fn: any, extra: any?): () -> ()
 	if target == ServiceTag then
@@ -282,7 +351,7 @@ function ServiceTag.watch(target: any, fn: any, extra: any?): () -> ()
 			task.defer(deliver)
 		end
 	end
-	for _, name in { PA.Level, PA.Callsign, PA.Accent } do
+	for _, name in { PA.Level, PA.Callsign, PA.Accent, WINS_ATTRIBUTE, MARKS_ATTRIBUTE, WEAPON_ATTRIBUTE } do
 		table.insert(connections, target:GetAttributeChangedSignal(name):Connect(changed))
 	end
 
@@ -397,6 +466,64 @@ function ServiceTag.chip(parent: any, height: any, extra: any?): Chip
 	}
 	chip.set(1)
 	return chip
+end
+
+-- ── a name in a list ────────────────────────────────────────────────────────
+
+--[[
+	Puts a tag on a name that is already in a list: the chip in front of `label`,
+	which moves over to make room for it, and the worn title after the name on
+	the same line. `label` holds the plain name, placed and sized, and anchored
+	at its top left; `room` is how wide the three of them may be, when that is
+	more than the name had to itself. Drawn once: a list draws its rows again
+	when watch() says so.
+]]
+function ServiceTag.wear(label: any, tag: any, room: any?, extra: any?)
+	if label == ServiceTag then
+		label, tag, room = tag, room, extra
+	end
+	if typeof(label) ~= "Instance" or typeof(tag) ~= "table" then
+		return
+	end
+	local at: UDim2 = label.Position
+	local size: UDim2 = label.Size
+	if typeof(room) == "number" then
+		size = UDim2.new(0, room, size.Y.Scale, size.Y.Offset)
+	end
+	local chip = ServiceTag.chip(label.Parent, TAG.HeightSmall)
+	chip.set(tag.level)
+	chip.frame.AnchorPoint = Vector2.new(0, 0.5)
+	chip.frame.Position = at + UDim2.new(0, 0, size.Y.Scale / 2, size.Y.Offset / 2)
+
+	local over = UDim2.fromOffset(chip.getWidth() + TAG.Gap, 0)
+	label.Position = at + over
+	label.Size = size - over
+	local title = ServiceTag.titleText(tag, TEXT.Small, COLOR.TextSecondary)
+	if title ~= "" then
+		label.RichText = true
+		label.Text = escape(label.Text) .. "  " .. title
+	end
+end
+
+--[[
+	The card as a label in `parent`, or nil for somebody with nothing on theirs.
+	In TextSize.Small wherever `room` (reference px) holds it, smaller where it
+	does not, down to Tiny, and cut at its end past that. The caller places it.
+]]
+function ServiceTag.card(parent: any, tag: any, room: any, extra: any?): TextLabel?
+	if parent == ServiceTag then
+		parent, tag, room = tag, room, extra
+	end
+	local text = ServiceTag.cardText(tag)
+	if text == "" or typeof(room) ~= "number" then
+		return nil
+	end
+	local size = TouchLayout.fitText(text, FONT.Body, room, TEXT.Small, TEXT.Tiny)
+	local label = Widgets.label(parent, "Card", FONT.Body, size, COLOR.TextDim)
+	label.Size = UDim2.fromOffset(room, TEXT.Small + 2)
+	label.TextTruncate = Enum.TextTruncate.AtEnd
+	label.Text = text
+	return label
 end
 
 Registry.register("ServiceTag", ServiceTag)

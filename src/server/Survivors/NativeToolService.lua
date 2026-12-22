@@ -201,6 +201,11 @@ end
 	up. The slot is chosen in this game's own UI; dropping is not one of the
 	choices it offers.
 
+	THE SOUNDS. They come in no SoundGroup, so no volume setting would reach them.
+	In the group the server's own effects play through they are exactly as loud
+	until a player turns something down, and a rocket their script copies carries
+	the group with it.
+
 	Nothing here reads or edits a line of their scripts, and CanQuery and CanTouch
 	are deliberately left alone — their scripts raycast and use Touched, and those
 	are the two flags that would break if guessed at.
@@ -212,6 +217,10 @@ local function conditionTool(tool: Tool)
 			descendant.Massless = true
 			descendant.CanCollide = false
 		end
+	end
+	local audio = Registry.find("AudioService")
+	if audio and typeof(audio.adopt) == "function" then
+		audio:adopt(tool)
 	end
 end
 
@@ -378,7 +387,13 @@ function NativeToolService:refresh(player: Player)
 		attribute watch in start() is what makes that happen the moment the
 		walrus ends.
 	]]
-	if player:GetAttribute(LA_WALRUS) == true then
+	--[[ Nor from a ledge, for the same reason. Both hands are on the lip, so
+	     CarryVisualService puts a welded weapon away for as long as a survivor
+	     hangs, and this is the same gun in the same hand, held by the engine
+	     instead. BallisticsService refuses a hanging survivor's shot; a Tool
+	     never asks it. The State watch in start() gives it back. ]]
+	local hanging = player:GetAttribute(Attributes.Player.State) == Enums.SurvivorState.LedgeHanging
+	if hanging or player:GetAttribute(LA_WALRUS) == true then
 		if held[player] then
 			clearTools(player)
 			self:_syncCreditWatch()
@@ -490,6 +505,10 @@ function NativeToolService:start()
 		     or timing out has to give it back, and no slot changed in between so
 		     nothing else here would have noticed. ]]
 		serviceTrove:connect(player:GetAttributeChangedSignal(LA_WALRUS), function()
+			self:refresh(player)
+		end)
+		-- And both edges of a hang, which empties the hands (see refresh).
+		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.State), function()
 			self:refresh(player)
 		end)
 		--[[ A new body has a new Backpack and an empty one, so the Tool has to be

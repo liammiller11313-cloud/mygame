@@ -149,8 +149,9 @@ UITheme.Color = table.freeze({
 	not decoration, and four shades of orange cannot do it.
 
 	So these stay distinguishable, but they are all pulled warm so the palette
-	still reads as one system: orange, white, gold, and a hot vermillion. Assigned
-	in join order, stable for the whole round.
+	still reads as one system: orange, white, gold, and a hot vermillion. Which
+	one somebody is comes from the server (Attributes.Player.Colour), first come
+	first served, and stays theirs for as long as they are here.
 ]]
 --[[
 	── THE GENRE PASS ──────────────────────────────────────────────────────────
@@ -268,17 +269,21 @@ UITheme.Stripe = table.freeze({
 	── EVERY NUMBER BELOW IS A TREATMENT, NOT THE IMAGE ────────────────────────
 	Nothing here edits the asset. The look comes from what is stacked on top of
 	it: a tint that pulls the bulb into the interface's own orange and drops its
-	brightness, a scrim heavy enough that white type stays readable over it, a
-	four-sided vignette, a drift so it is never a still frame, and a flicker that
-	drives all of it. That is deliberate — the source stays a clean photograph
-	and the grade lives somewhere a person can change it without re-uploading
-	anything.
+	brightness, a scrim, a title-safe sheet down the left heavy enough that white
+	type stays readable over it, side vignettes (the letterbox's bars and their
+	lips are the top and bottom edges), a drift so it is never a still frame, and
+	a flicker that drives all of it. That is deliberate — the source stays a
+	clean photograph and the grade lives somewhere a person can change it
+	without re-uploading anything.
 
 	── THE SCRIM IS NOT DECORATION ─────────────────────────────────────────────
-	`DimBright` is the LIGHTEST the backdrop is ever allowed to be, and it is
-	still 60% black. The menu draws white headline type straight over this, and a
-	background that looks beautiful in isolation and eats the word PLAY is a
-	background that has failed. Raise it and check the title, not the picture.
+	`DimBright` is the LIGHTEST the backdrop is ever allowed to be: about half
+	black in the middle, where nothing is written, and with the title-safe sheet
+	about 98% black where the title starts and at least 85% black across the
+	word FADING on a 16:9 or 4:3 screen or a phone. The menu draws white
+	headline type straight over this, and a background that looks beautiful
+	in isolation and eats the word PLAY is a background that has failed.
+	Raise it and check the title, not the picture.
 ]]
 UITheme.Backdrop = table.freeze({
 	--[[
@@ -321,19 +326,32 @@ UITheme.Backdrop = table.freeze({
 		band, and a background that looks good in isolation and costs a word of
 		the interface has failed.
 
-		0.32 takes the centre to 68% darkened and the two text columns to 90%.
-		The bulb is still clearly the brightest thing on the screen — it is a
-		light source against black, so it survives a lot of scrim — and the type
-		now has room whatever ends up drawn over it.
+		0.32 took the centre to 68% darkened and the two text columns to 90%,
+		with the whole sheet doing the work of keeping the type readable.
+
+		0.48 now, the cold open's regrade: the middle comes up to about 52%
+		darkened, so the bulb is plainly the brightest thing in the frame, and
+		the job of keeping the title dark has moved to the title-safe sheet down
+		the left (TitleSafe*, below). Measured at the bulb's brightest along
+		FADING, the widest word on the title's column, from 0.09 of the width
+		to its right end: it averages 92% darkened on a 16:9 screen, 86% on a
+		4:3 one, where it reaches out to 0.336, and 88% on a 640x360 phone,
+		against 89%, 87% and 86% at 0.32 with four vignettes. A 5:4 monitor
+		(1280x1024) takes it out to 0.353 and 84%.
+		Point by point the column is 98% darkened at its edge, 93% at 0.20 and
+		82% at 0.25, and back to the middle's 52% by 0.372; the word PLAY
+		starts in the darkest of it. The right-hand column (0.91) is about 84%
+		under the right vignette alone. Lower this if the title stops reading
+		on the bulb's brightest frame, and check the title, not the picture.
 
 		DimDark moves with it. What sells the flicker is the RATIO between these
 		two, not the gap: dropping only the bright end would have made every
 		stutter shallower as a side effect of a readability fix, which is the
-		kind of change nobody connects to the thing that caused it. 0.32/0.13 is
-		the 2.4 the first pass had.
+		kind of change nobody connects to the thing that caused it. 0.48/0.20 is
+		the same 2.4 the first pass had.
 	]]
-	DimDark = 0.13,
-	DimBright = 0.32,
+	DimDark = 0.2,
+	DimBright = 0.48,
 
 	--[[ How much of the tint the flicker takes away at its lowest. Not all of it:
 	     a bulb that goes to pure black reads as the game crashing, and the
@@ -341,24 +359,28 @@ UITheme.Backdrop = table.freeze({
 	FlickerDepth = 0.65,
 
 	--[[
-		The vignette: how far in from each edge the darkness reaches, and how
+		The vignette: how far in from each side the darkness reaches, and how
 		black it is at the very edge.
 
-		These two are the readability pass, and the extent is chosen against the
-		menu's own layout rather than by eye. MainMenuController puts its left
-		column at COLUMN_X = 0.09 and its right one at 0.91, so both sit deep
-		inside a 0.34 vignette — at 9% across the falloff is still about 70%
-		black, which is plenty under white headline type.
+		Left and right only, now. The top and bottom of the frame are the
+		letterbox's bars, and the lips on their inner edges (MatteLip, below,
+		drawn by UI/MenuCinema) do there what the top and bottom vignettes did:
+		a vignette under an opaque bar is darkness nobody can see.
+
+		The extent is chosen against the menu's own layout rather than by eye.
+		MainMenuController puts its left column at COLUMN_X = 0.09 and its right
+		one at 0.91, so both sit inside a 0.30 vignette, which at 9% across is
+		still about two thirds black. 0.30 rather than the 0.34 it was, because
+		on the left the title-safe sheet does the heavy lifting, and a wider
+		vignette only ate into the bulb's half of the picture.
 
 		The centre band, where the bulb actually is and where the menu writes
 		nothing, gets only the sheet — so the picture is brightest exactly where
-		there is nothing to read over it and darkest exactly where there is. With
-		the sheet at 0.32 that is 90% darkened under both columns against 68% in
-		the middle.
+		there is nothing to read over it and darkest exactly where there is.
 
 		Anything that moves COLUMN_X has to come back to this number.
 	]]
-	VignetteExtent = 0.34,
+	VignetteExtent = 0.3,
 	VignetteStrength = 0.06,
 
 	--[[ The drift. The image is drawn oversized so there is somewhere to move to
@@ -376,11 +398,26 @@ UITheme.Backdrop = table.freeze({
 		DimBright move in the frame round, keeping their 2.4 ratio).
 
 		TitleSafe is a black sheet down the left, TitleSafeWidth of the screen
-		wide, at TitleSafeEdge transparency on the edge and clear from
-		TitleSafeFalloff of its own width: FADING, LIGHT and PLAY keep about 90%
-		darkness while the bulb in the middle comes up. The top and bottom
-		vignettes become MatteLip-deep lips on the letterbox bars (UI/MenuCinema
-		draws them, from MatteLipStrength at the bar's edge to clear).
+		wide: TitleSafeEdge transparency from the edge out to TitleSafeHold of
+		its own width (0.17 of the screen), then falling off to clear at
+		TitleSafeFalloff of it (0.372). FADING, LIGHT and PLAY stay dark while
+		the bulb in the middle comes up, and everything from 0.372 across is
+		left to the dim and, near the right edge, its vignette.
+
+		The hold is what keeps FADING at least 85% darkened at the bulb's
+		brightest on a 16:9 or 4:3 screen and on a phone (DimBright has the
+		numbers, and the 5:4 monitor that falls a point short). A plain ramp
+		from the edge could not do it: on a 4:3 screen FADING runs out to
+		0.336, nearly where the ramp is clear, and even a ramp black at the
+		edge and clear only at the very middle left it at 84%. Lengthening the
+		ramp would have darkened the bulb instead, so the sheet holds its edge
+		out to 0.17 and falls off over the 0.2 of the screen before 0.372.
+		MenuBackdrop leaves the hold out unless it is between 0 and Falloff:
+		two keypoints at the same time are an error.
+
+		The top and bottom vignettes became MatteLip-deep lips on the
+		letterbox bars (UI/MenuCinema draws them, from MatteLipStrength at the
+		bar's edge to clear).
 
 		PhotoDrop moves the photograph down by that fraction of the screen. 0
 		until Studio shows the top bar covering the bulb; then 0.065, half the
@@ -388,6 +425,7 @@ UITheme.Backdrop = table.freeze({
 	]]
 	TitleSafeWidth = 0.62,
 	TitleSafeEdge = 0.1,
+	TitleSafeHold = 0.28,
 	TitleSafeFalloff = 0.6,
 	MatteLip = 36,
 	MatteLipStrength = 0.45,
@@ -399,6 +437,25 @@ UITheme.SurvivorColors = table.freeze({
 	Color3.fromRGB(240, 236, 228), -- white
 	Color3.fromRGB(232, 194, 74), -- gold
 	Color3.fromRGB(226, 92, 48), -- vermillion
+})
+
+--[[
+	The same four for PLAYER COLORS on COLORBLIND (SettingsConfig).
+
+	Three of the four above are warm on purpose, and to somebody who does not see
+	red and green apart they come out nearly one colour: orange is 8 from gold
+	and from vermillion by CIEDE2000, where anything under 10 is hard to tell
+	apart on a mark this small. Any two of these are 25 apart or more for all
+	three kinds of colour blindness, and all four are at least 5:1 against the
+	panel. Teal and violet are the only cold colours in this interface, which is
+	why nobody gets them who did not ask. A survivor's number goes in front of
+	their name as well, because colour is never the only sign of anything here.
+]]
+UITheme.SurvivorColorsBlind = table.freeze({
+	Color3.fromRGB(255, 170, 20), -- orange
+	Color3.fromRGB(240, 236, 228), -- white
+	Color3.fromRGB(45, 150, 130), -- teal
+	Color3.fromRGB(165, 105, 255), -- violet
 })
 
 --[[ Silhouettes seen through geometry. This is the most important single piece
@@ -508,7 +565,7 @@ UITheme.Layout = table.freeze({
 	AmmoPanelHeight = 76,
 
 	--[[ The hotbar's own size lives here rather than privately in HudController
-	     because TouchController has to lay the on-screen pad out ABOVE it, and a
+	     because UI/TouchLayout has to stand the on-screen pad ABOVE it, and a
 	     second copy of the number is how the pad ended up eight pixels on top of
 	     the ammo counter. One definition, two readers. ]]
 	--[[ Squarer than they were. Left 4 Dead's item slots are close to square
@@ -522,16 +579,19 @@ UITheme.Layout = table.freeze({
 
 	--[[ The pause button in the top-right corner. Here rather than privately in
 	     PauseController for the same reason the hotbar's size is: the kill feed
-	     occupies that exact corner and has to step aside for it, and a second
-	     copy of the number is how the two ended up drawn on top of each other.
-	     One definition, two readers. ]]
+	     occupies that exact corner and has to step aside for it, the touch pad's
+	     top row has to stop under it, and a second copy of the number is how the
+	     first two ended up drawn on top of each other. One definition, three
+	     readers. ]]
 	PauseButtonSize = 40,
 
-	--[[ The Dollars line above the ammo counter. Here rather than privately in
-	     HudController because the round-start loadout picker has to sit ABOVE the
-	     whole bottom-right stack — hotbar, ammo panel, wallet — and a second copy
-	     of this number is how the picker ended up drawn across the ammo counter
-	     on a phone. One definition, two readers. ]]
+	--[[ The Dollars line above the ammo counter (on a phone it is inside that
+	     panel instead: HudController's placeWallet). Here rather than privately
+	     in HudController because the round-start loadout picker has to sit ABOVE
+	     the whole bottom-right stack — hotbar, ammo panel, wallet — as the touch
+	     pad does (UI/TouchLayout), and a second copy of this number is how the
+	     picker ended up drawn across the ammo counter on a phone. One
+	     definition, three readers. ]]
 	WalletHeight = 20,
 })
 
@@ -555,6 +615,9 @@ UITheme.Panel = table.freeze({
 	     readable against a muzzle flash, shallow enough that a player can still
 	     see the horde arriving behind it. ]]
 	Scrim = 0.45,
+	--[[ And over the main menu, where there is no horde to keep in sight, only
+	     words: they read through the foot of the panel, across its own. ]]
+	ScrimOverMenu = 0.12,
 
 	--[[ Not quite opaque. A hair of the world coming through is what keeps a
 	     panel reading as something laid OVER the game rather than as a screen the
@@ -565,7 +628,11 @@ UITheme.Panel = table.freeze({
 	     underneath. 44 is sized by the CLOSE button rather than by the type — it
 	     is the panel's way out on a phone, and a thumb needs something to hit. ]]
 	HeaderHeight = 44,
+	--[[ The tabs of SETTINGS and SHOP. Taller where a thumb presses them: one that
+	     lands a little low is on the first row, which changes a setting or picks
+	     a gun without a question. ]]
 	TabHeight = 30,
+	TabHeightTouch = 44,
 	FooterHeight = 40,
 	CloseWidth = 84,
 
@@ -610,8 +677,27 @@ UITheme.Crosshair = table.freeze({
 	HitColor = Color3.fromRGB(255, 255, 255),
 	KillColor = Color3.fromRGB(206, 46, 32),
 	Transparency = 0.15,
-	DotEnabled = false,
+	-- The dark line round each tick, so it is there on a pale wall as well.
+	EdgeColor = Color3.fromRGB(8, 8, 7),
+	EdgeTransparency = 0.35,
+	EdgeThickness = 1,
 	SmoothSpeed = 18,
+
+	--[[ What SETTINGS > CROSSHAIR has to choose from. The numbers above are the
+	     look it starts with, and WHITE and NORMAL are two of them: Color and
+	     Thickness. The other colours are bright and pale enough to find in the
+	     dark, and none is near the red a kill flashes or the gold of a headshot
+	     kill (Hitmarker). ]]
+	Colors = table.freeze({
+		WHITE = Color3.fromRGB(238, 234, 226),
+		GREEN = Color3.fromRGB(120, 255, 130),
+		CYAN = Color3.fromRGB(110, 235, 255),
+		PINK = Color3.fromRGB(255, 140, 225),
+	}),
+	Thicknesses = table.freeze({ THIN = 1, NORMAL = 2, THICK = 3 }),
+	-- The two grounds the settings panel shows it on: this game's dark, and pale stone by day.
+	SampleDark = Color3.fromRGB(14, 13, 12),
+	SamplePale = Color3.fromRGB(198, 190, 174),
 })
 
 -- ── Hitmarkers ──────────────────────────────────────────────────────────────
@@ -805,10 +891,11 @@ UITheme.Dread = table.freeze({
 	HazeImage = "",
 	HazeTileSize = 128,
 
-	--[[ A phone is a smaller screen held closer, and a full-strength vignette on
-	     one eats the corners of a HUD that is already tight. It also has the
-	     least frame budget to spend on something nobody is looking at. ]]
-	MobileScale = 0.55,
+	--[[ On a phone or a tablet, how strong the edges are. Over 1 because they are
+	     the only edges there: OverlayController's own four bands (GRIT) are left
+	     off a handheld to save the blending, and 1.15 is as dark as the two sets
+	     were together (0.55 of these and GRIT's 0.30). ]]
+	MobileScale = 1.15,
 })
 
 UITheme.Vignette = table.freeze({
@@ -1286,14 +1373,15 @@ UITheme.LastLight = table.freeze({
 })
 
 --[[
-	LIFELINE: a beacon for a downed teammate you cannot see, and the one SAVED
-	stamp that credits a rescue. Read by LifelineController.
+	LIFELINE: a beacon for a teammate who needs you, and the one SAVED stamp that
+	credits a rescue. Read by LifelineController.
 
-	Radius 206 puts the beacons outside every other ring on the screen — damage
-	130, waypoint 156, its caption 182 — and they only ever draw for someone
-	off-screen: a teammate you can see already has an outline that says where
-	they are. On a phone the ring flattens to an ellipse CompactRy of the height
-	tall. StampY and CreditY are the two places a rescue is credited: where the
+	Radius 206 puts the beacons of teammates who are off the screen outside every
+	other ring on it — damage 130, waypoint 156, its caption 182. One who is on
+	the screen has theirs over their body: the outline through the walls says
+	where they are, and not that they need you. OnScreenInset is where the screen
+	ends for that, a tenth in from each side. On a phone the ring flattens to an
+	ellipse CompactRy of the height tall. StampY and CreditY are the two places a rescue is credited: where the
 	REVIVE bar you were holding just emptied, and where YOU ARE DOWN used to be.
 ]]
 UITheme.Lifeline = table.freeze({
@@ -1412,11 +1500,11 @@ UITheme.Reveal = table.freeze({
 
 	DropDamping is 0.7, not the 0.55 first written down beside the landing it
 	was meant to produce: one overshoot of about 6 px, settled by about 0.3 s.
-	Through Shared/Util/Spring's step over the card's real 156-px fall, 0.55
-	overshot by 15 px at 60 fps (21 at 144) and was still moving at half a
+	Through Shared/Util/Spring's step over the card's real 138-px fall, 0.55
+	overshot by 13 px at 60 fps (16 at 144) and was still moving at half a
 	second — and on a phone, where the card docks 4 px above the scoreboard's
-	header, that bounce dipped it into the header. 0.7 overshoots 2.6 px at
-	60 fps and 5.3 at 144, and is at rest by about 0.35 s.
+	header, that bounce dipped it into the header. 0.7 overshoots 2.3 px at
+	60 fps and 4.7 at 144, and is at rest by about 0.4 s.
 ]]
 UITheme.AwardFx = table.freeze({
 	DropSpeed = 18,
@@ -1680,6 +1768,34 @@ UITheme.Tonight = table.freeze({
 	PushPeriod = 24,
 	PushSteps = 200,
 	DecidedPoll = 0.5,
+
+	-- Between the foot of the number's row and the caption under it.
+	CaptionGap = 4,
+	-- The corner brackets stand this far inside the sheet's edge; a phone's sheet has none.
+	BracketInset = 6,
+
+	--[[ The sheet's type. A TextSize is the height of a whole line, not of its
+	     letters: Oswald's capitals stand 0.55 of it and Roboto Condensed's 0.60,
+	     so a size here can be taller than its row above and the letters still
+	     have air. The map's name steps down to fit a narrow sheet, never under
+	     NameSizeMin. Nothing here is bigger than PLAY, on a phone or off one
+	     (MainMenuLayout.PLAY_TEXT). ]]
+	HeaderSize = 15,
+	HeaderSizeCompact = 14,
+	ModeSize = 24,
+	ModeSizeCompact = 20,
+	NameSize = 80,
+	NameSizeCompact = 44,
+	NameSizeMin = 22,
+	LineSize = 16,
+	StarringSize = 17,
+	StarringSizeCompact = 16,
+	PlayersSize = 16,
+	NumberSize = 100,
+	NumberSizeShort = 72,
+	CaptionSize = 16,
+	CaptionSizeCompact = 15,
+	MessageSizeShort = 14,
 })
 
 --[[
@@ -1723,6 +1839,54 @@ UITheme.ModeCard = table.freeze({
 	Stagger = 0.04,
 	FocusTime = 0.14,
 	CurrentBar = 3,
+	--[[ SlideFrom on a phone, where the last card stands a fiftieth of the width
+	     from the sheet, 17 at 640x360 and 20 on an iPhone 14: from further off
+	     than this it would come out from under it. ]]
+	SlideFromCompact = 12,
+	-- Under this a motif is a smudge: the card goes without.
+	MotifScaleMin = 0.4,
+	--[[ A photograph for a mode's card, over all of it and behind its words, in
+	     place of the drawing: an Image id for each mode, or "" to keep the
+	     drawing. Upright, about 2:3 (docs/ASSET_WISHLIST.md says what to shoot).
+	     One that will not load leaves the drawing where it was. ]]
+	Pictures = table.freeze({
+		Campaign = "",
+		Classic = "",
+		Versus = "",
+	}),
+	--[[ What a photograph is multiplied by on a card nobody is looking at, and how
+	     clear the dark over it is, from its top edge to its foot: enough for the
+	     number and the tag to read, clear where the picture is, and nearly solid
+	     under the title. ]]
+	PictureRest = Color3.fromRGB(176, 172, 166),
+	PictureShade = table.freeze({
+		{ 0, 0.4 },
+		{ 0.16, 0.86 },
+		{ 0.46, 0.8 },
+		{ 0.72, 0.22 },
+		{ 1, 0.06 },
+	}),
+	-- The focus brackets stand this far outside the card.
+	BracketOut = 4,
+	--[[ The heading row over the cards: how clear its buttons' plates are, their
+	     words and the page's name, and how many characters a second the name
+	     types on at. ]]
+	HeadingFill = 0.1,
+	HeadingSize = 25,
+	HeadingLabelSize = 17,
+	HeadingRate = 45,
+
+	--[[ The cards' type, by line height as in Tonight. A title steps down to
+	     fit its card, never under TitleMin. A tag on a card narrower than
+	     TagWrapAt has two lines to fit JOIN IN PROGRESS in. ]]
+	TitleSize = 80,
+	TitleSizeCompact = 44,
+	PitchSize = 20,
+	PitchSizeMin = 14,
+	MetaSize = 14,
+	MetaSizeMin = 12,
+	TagSize = 14,
+	TagWrapAt = 200,
 })
 
 --[[
@@ -2088,12 +2252,16 @@ UITheme.Nameplate = table.freeze({
 	BarY = 31,
 	BarHeight = 3,
 	LineY = 38,
-	CompactBelow = 720,
+	--[[ The full plate, y 44 to 100, only where the letterbox's top bar is at
+	     least 102 tall: Cinema.TopBarFrac x 800 - TopBarLess is 102, so from
+	     800 up the plate sits inside the bar with two to spare. Under it the
+	     one-row plate, which the menu centres in the bar instead. ]]
+	CompactBelow = 800,
 	CompactHeight = 26,
 })
 
---[[ The service record inside CAREER's right column: eight ladder rows, then
-     the earned titles. ]]
+--[[ The service record inside CAREER's right column: the ladder rows in their
+     sections, then the earned titles. ]]
 UITheme.Record = table.freeze({
 	RowHeight = 46,
 	TitleRowHeight = 34,
@@ -2121,6 +2289,59 @@ UITheme.Nametag = table.freeze({
 	MinText = 12,
 })
 
+--[[
+	PINGS AND MESSAGES: the mark a ping leaves on the world, and the chip over
+	somebody who said a line off the wheel. Read by UI/CalloutController; what
+	they say is CalloutConfig's.
+
+	A mark is a square full of the pinger's colour with a dark picture in it,
+	which is LIFELINE's beacon turned inside out, at the same 28 px: a thing
+	somebody pointed at and a friend who needs you must never look alike. Off the
+	screen the two share LIFELINE's ring, and the beacon keeps its place. Clear is
+	the air between any two pieces, and Slide how long a mark takes to move over.
+	A mark on the crosshair is full strength for ReticleAfter seconds, long
+	enough to read, and then steps back the way a nametag does.
+]]
+UITheme.Callout = table.freeze({
+	Mark = 28,
+	Picture = 22,
+	Stroke = 2,
+	Tail = 10,
+	Clear = 4,
+	ChipPad = 10,
+	Pop = 1.5,
+	PopTime = 0.14,
+	Slide = 0.15,
+	ReticleAfter = 1,
+})
+
+--[[
+	THE MESSAGE WHEEL: eight plates round the middle of the screen while PING is
+	held. Read by UI/CalloutWheel.
+
+	RadiusX and RadiusY are the middles of the plates, wider than tall because
+	the plates are. Nothing is chosen until the mouse or the thumb has gone
+	DeadZone from where it started, and a mouse's travel is only counted up to
+	Throw, so turning back the other way answers at once. A stick chooses past
+	Stick of its travel, and keeps its choice for StickGrace after it springs
+	back: letting go of a stick to say something lets go of both at once.
+	Said is how long the chosen plate stays up.
+]]
+UITheme.Wheel = table.freeze({
+	RadiusX = 168,
+	RadiusY = 110,
+	PlateHeight = 36,
+	PlatePad = 14,
+	Clear = 12,
+	LitScale = 1.12,
+	OpenScale = 0.92,
+	DeadZone = 24,
+	Throw = 90,
+	Stick = 0.5,
+	StickGrace = 0.15,
+	Said = 0.25,
+})
+
 UITheme.DisplayOrder = table.freeze({
 	--[[ The dread EDGES, under everything including the health vignette. They are
 	     the world closing in rather than part of the interface, so they darken the
@@ -2129,6 +2350,9 @@ UITheme.DisplayOrder = table.freeze({
 	     photograph. See UITheme.Backdrop.VignetteExtent. ]]
 	Dread = 4,
 	Vignette = 5,
+	--[[ What a teammate pointed at or said. Under LIFELINE, so that where a mark
+	     and a beacon do meet, the friend who needs help is on top. ]]
+	Callouts = 6,
 	--[[ LIFELINE's beacons and SAVED stamps. UNDER the HUD and the wave poster
 	     on purpose: a beacon is a pointer to somebody, and wherever one happens
 	     to cross a readout or an announcement, the thing being read wins. ]]
@@ -2175,13 +2399,21 @@ UITheme.DisplayOrder = table.freeze({
 	     the player opened deliberately, from inside one of them. A settings panel
 	     with a vote card drawn through it is a settings panel nobody can read.
 
-	     NINE screens share it, not the two this used to name: settings, the shop,
-	     the loadout editor, the backpack, requisitions, career, abilities, play
-	     and the vault. They are the same kind of thing and only one is ever open
-	     — which is a rule nothing enforces, so anything that needs to know
-	     whether one of them is covering it has to ask them all. LoadoutController's
-	     COVERING_SCREENS is that list, and it named three of them for a while. ]]
+	     EIGHT screens share it, not the two this used to name: settings, the shop,
+	     the loadout editor, the backpack, career, abilities, play and the vault.
+	     They are the same kind of thing and only one is ever open — which is a rule
+	     nothing enforces, so anything that needs to know whether one of them is
+	     covering it has to ask them all. LoadoutController's COVERING_SCREENS is
+	     that list, and it named three of them for a while.
+
+	     REQUISITIONS is one under them. It opens by itself at the ready gate, and
+	     whatever PAUSE opens over it has to be in front. ]]
 	Settings = 88,
+	--[[ The message wheel, over the card that says YOU ARE DOWN, because calling for
+	     help is what somebody under it has left to do, and over REQUISITIONS, which
+	     opens by itself at the ready gate with PING left on. It never meets the
+	     rest: the controls are off under every other panel, the menu and the vote. ]]
+	Wheel = 89,
 	--[[ Above the shop and the loadout screen, because the lobby countdown has to
 	     be readable from INSIDE them. The lobby waits for somebody to pick a mode
 	     before it starts counting, precisely so a player can go and spend their
@@ -2236,14 +2468,12 @@ UITheme.Scale = table.freeze({
 	     the interface lands at exactly 9px and TextSize.Small at 10.5px, which is
 	     the point of the whole exercise.
 
-	     It cannot go higher: the main menu fits its mode entries into the band
-	     between the title and the nav row, never shorter than
-	     ENTRY_HEIGHT_COMPACT (48), and on a 640x360 phone at this floor that
-	     band is about 116 reference pixels, exactly two such entries and their
-	     gap. Campaign's third entry fits only because the menu lays three out
-	     side by side where they cannot stack at a thumb's height
-	     (MainMenuController's layout; scripts/campaign_lobby.py checks every
-	     height). ]]
+	     It cannot go higher: a 640x360 phone at this floor is 480 reference
+	     pixels tall, and there the NOW SHOWING sheet's fixed rows fit their
+	     band with about six to spare while the mode cards and the heading
+	     row keep 56 (42 real pixels) on their short side. A higher floor is
+	     fewer reference pixels, and both stop fitting
+	     (scripts/campaign_lobby.py checks every height and aspect). ]]
 	Min = 0.75,
 	Max = 1.35,
 })
@@ -2251,27 +2481,69 @@ UITheme.Scale = table.freeze({
 --[[
 	ITEM ICONS: the picture on each hotbar tile. Read by UI/ItemIcon, which
 	draws every item from its own model in a ViewportFrame (the gun the shop
-	spins, the kit standing in the map) and repaints it in one light tone, so
-	the six tiles read as one set on the dark bar and the tint can say what the
-	tile's words used to: Selected is in your hands, Carried is in your kit,
-	OutOfReach is a slot you cannot switch to from the floor.
+	spins, the kit standing in the map) in its own colours and textures.
+
+	The tints multiply those colours. Selected is in your hands and changes
+	nothing; Carried is in your kit, a little dimmer; OutOfReach is a slot you
+	cannot switch to from the floor, dimmer again and see-through.
+
+	The plate is the soft patch of light behind the picture, and it is what
+	makes this work on a black bar: most guns here are black, and a tint does
+	nothing to a black gun. Plate is its colour, and it is the colour of
+	lamplight for a reason: bare steel is about as bright as the plate, so on a
+	grey one a steel gun would disappear, and on this one it is still the cold
+	thing on the warm ground. The three transparencies are how much of it each
+	state gets. PlateFade is its top-to-bottom fade (the brightest band sits
+	behind the gun, and it is gone by the ammo count), and PlateTail is how far
+	below the picture it reaches, in reference px.
+
+	Contrast against the plate at the middle of the picture, over a dark room.
+	The first number is WCAG luminance contrast, where 3:1 is the bar for a
+	graphic; the second is the colour difference, where 10 is plain at a glance:
+
+	                        in hand      in the kit    out of reach
+	  a near-black gun      4.2:1  44    3.3:1  38     1.6:1  14
+	  mid-grey steel        1.1:1  19    1.0:1  15     1.1:1   6
+	  a shotgun's wood      2.5:1  28    2.2:1  24     1.3:1  10
+	  a medkit's case       3.0:1  39    2.8:1  33     2.0:1  19
+	  its cross, on it      4.4:1  87    3.9:1  75     2.2:1  39
+	  an orange bottle      1.2:1  54    1.2:1  47     1.2:1  26
+
+	A black gun is carried by brightness and everything else by its colour.
+	With no plate that same gun in the kit would be 1.1:1 against the tile,
+	which is not there at all. Out of reach is meant to be faint, and still
+	reads as a shape.
+
+	EnchantTint is how far an enchanted gun's own tint leans to the
+	enchantment's colour, and EnchantPlate how far its plate does. The plate
+	leans further, because on a black gun it is the only one that shows.
+
+	The pickup flash holds at full for FlashHold seconds and then takes
+	FlashFade to go. The plate goes to Flash outright, the picture FlashTint of
+	the way, so the item is still there to be seen, and the tile's own fill
+	FlashFill of the way, which leaves the count on it readable.
+
+	BlackFloor and BlackKnee lift a near-black part that has no texture, whose
+	faces would otherwise all come out the same black: BlackFloor is added to
+	pure black, less to anything lighter, nothing from a brightness of BlackKnee
+	up. It is added to every channel alike, so the part's hue does not move.
 
 	Ambient and Light are the whole lighting model of a viewport. A face turned
-	away from the light gets Ambient; a face turned toward it gets Light on top,
-	so 178 + 110 puts the lit faces at white and the rest at 70%: a solid shape
-	with a hint of its form. LightLocal is in the camera's own axes (right, up,
-	toward the viewer), so every item is lit from the same corner of its tile.
-
-	LumaFloor: each part keeps its own brightness squeezed into LumaFloor..1, so
-	a wooden stock still reads against a steel receiver and nothing on a model
-	goes black on a black tile. Textures, decals and surface maps are dropped.
+	away from the light gets Ambient alone. The rest was measured off the
+	tester's alpha61 contact sheet, because the engine adds the two in linear
+	light and not as they are written: at 185 and 225 the side of a gun facing
+	the viewer comes out at 1.0 times its own colour, its top at 1.13 and its
+	muzzle end at 0.73, so the colours are true and the shape still shows.
+	LightLocal is the way the light travels, in the camera's own axes (right,
+	up, toward the viewer), so every item is lit from its upper left.
 
 	The view, in degrees. A gun is seen from its right side with the muzzle to
 	the right, swung WeaponYaw toward the muzzle and raised WeaponPitch.
 	Anything else is seen square to the broadest side of its box, ItemYaw round
 	and ItemPitch up, or from ItemTopPitch when it is lying flat. FieldOfView is
 	narrow so a long gun is not fatter at the muzzle than at the stock; Fill is
-	the share of the icon box the model may take.
+	the share of the icon box the model may take (WeaponConfig.iconFill for one
+	whose mesh is bigger than its part).
 
 	Inset, Top and Bottom place the icon box in the tile, in reference px.
 	Bottom keeps the line under it for the key and the ammo count; BottomBare is
@@ -2300,21 +2572,42 @@ UITheme.Scale = table.freeze({
 	and CacheSizeHandheld the same on a phone, where memory is the tighter
 	limit.
 
+	PairBehind, PairForward and PairUp lay out a pair (the dual pistols): the
+	second gun sits that many of the first one's own widths behind it, lengths
+	ahead of it and heights above it, so both grips and both muzzles show.
+
 	Images: an uploaded picture per item id, for anybody who wants one. Empty,
 	and nothing needs it. An id here replaces that item's model with the
 	picture, tinted the same way, and is checked by UI/ImageCheck. Written as
 	Images = table.freeze({ Medkit = "rbxassetid://<image id>" } :: { [string]: string }).
 ]]
 UITheme.ItemIcon = table.freeze({
-	Selected = UITheme.Color.TextPrimary,
-	Carried = UITheme.Color.TextSecondary,
-	OutOfReach = UITheme.Color.TextDim,
+	Selected = Color3.fromRGB(255, 255, 255),
+	Carried = Color3.fromRGB(214, 212, 208),
+	OutOfReach = Color3.fromRGB(170, 166, 158),
 	OutOfReachTransparency = 0.4,
-	EnchantCarriedMix = 0.35,
+	Plate = Color3.fromRGB(163, 143, 113),
+	PlateSelected = 0.05,
+	PlateCarried = 0.25,
+	PlateOutOfReach = 0.6,
+	PlateTail = 6,
+	PlateFade = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(0.4, 0),
+		NumberSequenceKeypoint.new(0.7, 0.12),
+		NumberSequenceKeypoint.new(1, 1),
+	}),
+	EnchantTint = 0.45,
+	EnchantPlate = 0.6,
 	Flash = UITheme.Color.AccentBright,
-	LumaFloor = 0.55,
-	Ambient = Color3.fromRGB(178, 178, 178),
-	Light = Color3.fromRGB(110, 110, 110),
+	FlashHold = 0.33,
+	FlashFade = 0.2,
+	FlashTint = 0.55,
+	FlashFill = 0.22,
+	BlackFloor = 0.12,
+	BlackKnee = 0.25,
+	Ambient = Color3.fromRGB(185, 185, 185),
+	Light = Color3.fromRGB(225, 225, 225),
 	LightLocal = Vector3.new(0.6, -1, -0.8),
 	FieldOfView = 20,
 	Fill = 0.92,
@@ -2323,6 +2616,9 @@ UITheme.ItemIcon = table.freeze({
 	ItemYaw = 30,
 	ItemPitch = 20,
 	ItemTopPitch = 55,
+	PairBehind = 1.8,
+	PairForward = 0.6,
+	PairUp = 0.3,
 	Inset = 5,
 	Top = 4,
 	Bottom = 21,
@@ -2395,10 +2691,11 @@ function UITheme.getHealthColor(fraction: number): Color3
 	return UITheme.Color.HealthCritical:Lerp(UITheme.Color.HealthHurt, alpha)
 end
 
---[[ The stable per-player outline colour, assigned by join order. ]]
-function UITheme.getSurvivorColor(index: number): Color3
-	local count = #UITheme.SurvivorColors
-	return UITheme.SurvivorColors[((index - 1) % count) + 1]
+--[[ A survivor's colour by their number, out of the palette the player picked.
+     HudController:getSurvivorColor is what knows both; ask that. ]]
+function UITheme.getSurvivorColor(index: number, blind: boolean?): Color3
+	local colors = if blind then UITheme.SurvivorColorsBlind else UITheme.SurvivorColors
+	return colors[((index - 1) % #colors) + 1]
 end
 
 return table.freeze(UITheme)

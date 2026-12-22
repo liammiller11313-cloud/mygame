@@ -31,18 +31,28 @@
 	them while the escape cutscene is playing: see cutsceneRunning.
 
 	── PERSONAL DIFFICULTY ─────────────────────────────────────────────────────
-	The one setting with a server side, and the only one that leaves this
-	machine. The client says what it wants; the server validates it against the
-	same SettingsConfig table and applies it to damage arriving at that player
-	and nothing else. It cannot make anybody stronger — see SettingsConfig's
-	header.
+	The one setting the server acts on; the rest it only keeps. The client says
+	what it wants; the server validates it against the same SettingsConfig table
+	and applies it to damage arriving at that player and nothing else. It cannot
+	make anybody stronger — see SettingsConfig's header.
+
+	── FROM ONE VISIT TO THE NEXT ──────────────────────────────────────────────
+	A choice is carried from server to server by this client itself, and kept for
+	the next evening by the server's SettingsStore, which is asked for it at start.
+	Nothing waits for that answer: until it comes, and if it never does, the
+	defaults or what a teleport brought are in force. When it comes it fills in
+	only what has not been decided since, because what a player has just changed,
+	or changed on the server before this one, is newer than anything written down.
+	See `decided`.
 
 	── REBINDING ───────────────────────────────────────────────────────────────
 	A keybind row captures the next input and hands it to InputController:rebind,
 	preserving the keys of the OTHER families: rebinding RELOAD to T must not
 	silently take the gamepad's X button away from it. A key already spoken for
 	is refused with the name of the verb that owns it rather than being stolen,
-	because stealing it can leave that verb with nothing bound to it at all.
+	because stealing it can leave that verb with nothing bound to it at all. So is
+	a key that walking, the chat, the pause menu or this screen needs. RESET
+	DEFAULTS puts every verb back on the keys it shipped with.
 ]]
 
 local GuiService = game:GetService("GuiService")
@@ -63,6 +73,7 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local GamepadFocus = require(script.Parent.GamepadFocus)
+local Glyph = require(script.Parent.Glyph)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
@@ -86,28 +97,71 @@ local player = Players.LocalPlayer
 local PANEL_WIDTH = 620
 
 local HEADER_HEIGHT = PANEL.HeaderHeight
-local TAB_HEIGHT = PANEL.TabHeight
+local TAB_HEIGHT = if UserInputService.TouchEnabled then PANEL.TabHeightTouch else PANEL.TabHeight
 local FOOTER_HEIGHT = PANEL.FooterHeight
 
 local ROW_HEIGHT = PANEL.RowHeight
 local ROW_HEIGHT_TOUCH = PANEL.RowHeightTouch
 
 local STEP_BUTTON = 30
-local STEP_BUTTON_TOUCH = 40
+local STEP_GAP = LAYOUT.ElementGap
+--[[ Under a thumb a step button is the whole height of its row, wider than a
+     mouse's and further from the other: 36 points across and 5 apart, as they
+     were on a tablet, was a pair nobody could be sure of hitting one of. What is
+     drawn stops short of the row's edges, or the minus and the plus of four
+     sliders in a row would run together into two tall bars.
 
---[[ How many presses it takes to cross a slider end to end. Twenty is fine
-     enough that nobody feels the steps and coarse enough that a volume can be
-     set with a thumb in about a second. ]]
+     A phone held upright has a narrower panel than this was drawn for, and there
+     the width goes back to the words beside the buttons, which need it. ]]
+local STEP_WIDTH_TOUCH = 52
+local STEP_WIDTH_NARROW = 40
+local STEP_GAP_TOUCH = LAYOUT.ElementGap * 2
+local STEP_PLATE_INSET = 4
+-- What is left beside them for the number.
+local VALUE_WIDTH = 70
+
+-- Where the rows begin, under the tabs.
+local LIST_TOP = HEADER_HEIGHT + TAB_HEIGHT + 6
+--[[ How tall the crosshair's picture is. Two rows of a list, near enough. ]]
+local PREVIEW_HEIGHT = 96
+
+--[[ How many presses it takes to cross a slider end to end, for a row that does
+     not name its own step. Twenty is fine enough that nobody feels the steps and
+     coarse enough that a volume can be set with a thumb in about a second. ]]
 local SLIDER_STEPS = 20
+
+--[[ A step button held down goes on stepping: after HOLD_AFTER, long enough that
+     a slow press is still one step, and then every HOLD_EVERY, which crosses most
+     sliders in under two seconds and can still be let go of on the number that
+     was wanted. ]]
+local HOLD_AFTER = 0.35
+local HOLD_EVERY = 0.08
+--[[ Letting go of a button that has been stepping by itself is not one press
+     more. The press arrives as the finger lifts, in the same frame or the next. ]]
+local HOLD_SETTLES = 0.2
+
+--[[ How long after the player picks up another input before the rows are drawn
+     again for it. The press that made the change landed on one of the rows, and
+     a row that is taken away under a finger never hears it lift. ]]
+local SCHEME_SETTLES = 0.3
 
 -- How long a refusal or a hint stays in a row before the row goes back to
 -- showing its value.
 local FLASH_SECONDS = 1.6
 
+-- How long RESET DEFAULTS waits for its second press, and what it says at rest.
+local RESET_ASKS = 3
+local RESET_TEXT = "RESET DEFAULTS"
+
 --[[ Inputs arriving within this long of a capture starting are the CLICK that
      started it, not the key being bound. Without it, opening the capture with
      the mouse instantly binds mouse 1. ]]
 local CAPTURE_GRACE = 0.2
+
+--[[ Between two tables sent to be kept. The first change goes at once and the rest
+     of a run of them together, so a slider held down is two messages. What is still
+     waiting as the screen closes goes then: see sendChoices. ]]
+local KEEP_GAP = 2.5
 
 local SETTING_PREFIX = "FL_Setting_"
 
@@ -146,6 +200,10 @@ local firstRowButton: TextButton? = nil
 
 local values: { [string]: any } = SettingsConfig.defaults()
 
+--[[ The settings whose value here is newer than anything SettingsStore can have:
+     the player has changed them on this server, or on one they came from. ]]
+local decided: { [string]: boolean } = {}
+
 local state = {
 	open = false,
 	category = SettingsConfig.Categories[1],
@@ -159,6 +217,17 @@ local state = {
 	--[[ REDUCE MOTION has no saved answer and follows Roblox's own switch. Set
 	     by init and by RESET DEFAULTS, cleared by the row's first change. ]]
 	followsRoblox = false,
+	--[[ The way of playing the rows on screen were drawn for. ]]
+	drawnFor = "",
+	--[[ The press holding a step button down, or nil, and where the list was when
+	     it began. And when a held button last stepped. See beginHold. ]]
+	holding = nil :: any,
+	heldStepAt = -math.huge,
+	--[[ The server has said what was kept last time, so what is chosen now will be
+	     kept as well. And the table on its way, if one is waiting for its turn. ]]
+	kept = false,
+	keepQueued = false,
+	keptAt = -math.huge,
 }
 
 local restore = {
@@ -183,25 +252,50 @@ local function callController(name: string, method: string, ...: any)
 	end
 end
 
-local function isTouch(): boolean
+--[[ How the player is playing right now, by InputController's names. A client
+     with no input controller has a keyboard's rows, which is every row there is
+     but a thumb's. ]]
+local function currentScheme(): string
 	local input = Registry.find("InputController")
-	if not input or typeof(input.isTouchScheme) ~= "function" then
-		return false
+	if input and typeof(input.getScheme) == "function" then
+		local ok, scheme = pcall(input.getScheme, input)
+		if ok and typeof(scheme) == "string" then
+			return scheme
+		end
 	end
-	local ok, touch = pcall(input.isTouchScheme, input)
-	return ok and touch == true
+	return "Desktop"
 end
 
-local function rowHeight(): number
+local function isTouch(): boolean
+	return currentScheme() == "Touch"
+end
+
+local function rowHeight(definition: any): number
+	if definition.kind == "preview" then
+		return PREVIEW_HEIGHT
+	end
 	return if isTouch() then ROW_HEIGHT_TOUCH else ROW_HEIGHT
 end
 
---[[ The tallest category, which is what the panel sizes itself to hold. Counted
-     once rather than per resize: the config is frozen. ]]
+--[[ What a tab lists: the rows that mean something for the way the player is
+     playing. The one place that asks, so what is drawn and what the panel makes
+     room for are the same rows. ]]
+local function rowsOf(category: string): ({ any }, number)
+	local definitions = SettingsConfig.inCategory(category, currentScheme())
+	local height = 0
+	for _, definition in definitions do
+		height += rowHeight(definition)
+	end
+	return definitions, height
+end
+
+--[[ The tallest category, which is what the panel sizes itself to hold, so it
+     does not change size from one tab to the next. ]]
 local function tallestCategory(): number
 	local most = 0
 	for _, category in SettingsConfig.Categories do
-		most = math.max(most, #SettingsConfig.inCategory(category))
+		local _, height = rowsOf(category)
+		most = math.max(most, height)
 	end
 	return most
 end
@@ -233,7 +327,7 @@ local function refreshPanelSize()
 	local width = math.min(PANEL_WIDTH, math.max(availableWidth - LAYOUT.ScreenMargin * 2, 240))
 
 	local chrome = HEADER_HEIGHT + TAB_HEIGHT + FOOTER_HEIGHT + 8
-	local wanted = chrome + tallestCategory() * rowHeight()
+	local wanted = chrome + tallestCategory()
 	local ceiling = if viewport then viewport.Y * PANEL.HeightScale else wanted
 
 	panel.Size = UDim2.fromOffset(width, math.min(wanted, ceiling))
@@ -242,24 +336,23 @@ end
 -- ── persistence ─────────────────────────────────────────────────────────────
 
 --[[
-	Preferences with no data store and no server round trip.
+	From one server to the next, with no server round trip.
 
 	TeleportService's teleport settings are client-side and survive a teleport,
-	which is exactly the lifetime that matters: this game moves players between
-	servers to fill a round, and a sensitivity that reset every time the
-	matchmaker did its job would read as the game forgetting.
+	and this game moves players between servers to fill a round: a sensitivity
+	that reset every time the matchmaker did its job would read as the game
+	forgetting. They are there before the first frame, and they are newer than
+	anything a data store has, because the server being left is still writing
+	that down.
 
-	They do NOT survive rejoining from the website, which is the honest limit of
-	doing this without a DataStore. Every touch is wrapped because the API throws
-	rather than returning nil in contexts where it is unavailable; the in-memory
-	table is the real store either way.
+	They end when the game is closed. The visit after that is SettingsStore's.
+	Every touch is wrapped because the API throws rather than returning nil in
+	contexts where it is unavailable; the in-memory table is the real store
+	either way.
 ]]
-local function loadSetting(key: string, default: any): any
+local function loadSetting(key: string): any
 	local ok, value = pcall(TeleportService.GetTeleportSetting, TeleportService, SETTING_PREFIX .. key)
-	if ok and typeof(value) == typeof(default) then
-		return value
-	end
-	return default
+	return if ok then value else nil
 end
 
 local function saveSetting(key: string, value: any)
@@ -381,13 +474,23 @@ local function bindingFor(action: string): any
 	return nil
 end
 
---[[ What a keybind row shows: the key a keyboard-and-mouse player would press.
-     A row whose verb is gamepad-only prints its pad button instead of a dash,
-     because "nothing" and "not on this device" are different answers. ]]
+--[[ The abilities on a controller: the view button held, and a face button with it.
+     InputController's ability layer, which is not in the keymap. ]]
+local PAD_LAYER = { Ability1 = "VIEW+X", Ability2 = "VIEW+Y" }
+
+--[[ What a keybind row shows: what this player would press. On a controller that is
+     its button, as every prompt in the round names it, or a dash for a verb it has
+     no button for. With a keyboard and mouse it is their key, and a verb only a
+     controller has prints that button instead of a dash, because "nothing" and "not
+     on this device" are different answers. ]]
 local function boundKeyText(action: string): string
 	local binding = bindingFor(action)
 	if not binding then
 		return "—"
+	end
+	if currentScheme() == "Gamepad" then
+		local button = PAD_LAYER[action] or Glyph.forKeys(binding.keys, "Gamepad")
+		return if button ~= "" then button else "—"
 	end
 	local fallback: any = nil
 	for _, key in binding.keys do
@@ -400,10 +503,42 @@ local function boundKeyText(action: string): string
 	return keyText(fallback)
 end
 
---[[ The verb a key is already spoken for by, or "". Used to refuse a rebind
-     rather than steal the key — stealing it can leave the other verb with
-     nothing bound at all, which is a worse outcome than "that one is taken". ]]
-local function actionUsingKey(key: any, exceptAction: string): string
+--[[ The keys that do something no row here can say. Roblox walks and turns the view
+     with these and opens its chat, P pauses, and O is this screen. A verb is asked
+     before any of them and keeps the press to itself, so MELEE put on W swung, and
+     nobody could walk forward. ]]
+local SPOKEN_FOR: { [any]: string } = {
+	[Enum.KeyCode.W] = "WALKING",
+	[Enum.KeyCode.A] = "WALKING",
+	[Enum.KeyCode.S] = "WALKING",
+	[Enum.KeyCode.D] = "WALKING",
+	[Enum.KeyCode.Up] = "WALKING",
+	[Enum.KeyCode.Down] = "WALKING",
+	[Enum.KeyCode.Left] = "LOOKING",
+	[Enum.KeyCode.Right] = "LOOKING",
+	[Enum.KeyCode.Slash] = "CHAT",
+	[Enum.KeyCode.P] = "PAUSE",
+	[Enum.KeyCode.O] = "SETTINGS",
+}
+
+--[[ A verb by the name on its row. One that has no row goes by the keymap's name for
+     it, taken apart into words: SLOT 1, CYCLE WEAPON. ]]
+local function verbName(action: string): string
+	for _, definition in SettingsConfig.Definitions do
+		if definition.action == action then
+			return definition.label
+		end
+	end
+	return string.upper((string.gsub(action, "(%l)([%u%d])", "%1 %2")))
+end
+
+--[[ What a key is already spoken for by, as this screen would say it, or "". Used to
+     refuse a rebind rather than steal the key — stealing it can leave the other verb
+     with nothing bound at all, which is a worse outcome than "that one is taken". ]]
+local function ownerOf(key: any, exceptAction: string): string
+	if SPOKEN_FOR[key] then
+		return SPOKEN_FOR[key]
+	end
 	local input = Registry.find("InputController")
 	if not input or typeof(input.getBindings) ~= "function" then
 		return ""
@@ -416,7 +551,7 @@ local function actionUsingKey(key: any, exceptAction: string): string
 		if binding.action ~= exceptAction then
 			for _, existing in binding.keys do
 				if existing == key then
-					return binding.action
+					return verbName(binding.action)
 				end
 			end
 		end
@@ -455,6 +590,30 @@ local function applyGoreBudget()
 	     blood. ]]
 	callController("OverlayController", "setBloodEnabled", values.gore ~= "OFF")
 	callController("DebrisController", "setQuality", quality)
+end
+
+--[[ Whether the camera may shake, from the two rows that have a say. REDUCE
+     MOTION promises that nothing does, and it is not SCREEN SHAKE's to undo. The
+     interface's jolts ask the same question of UiMotion.shakeAllowed. ]]
+local function applyCameraShake()
+	local allowed = values.screenShake == true and values.reduceMotion ~= true
+	callController("CameraController", "setShakeEnabled", allowed)
+end
+
+--[[
+	The volume groups, from the three rows that turn them. Audio/Buses says which
+	group is whose, and works out all of them but one: FL_Master, this client's
+	own effects, is the menu's to hold, and is handed its two rows multiplied.
+
+	MUSIC is not here. It multiplies each track in MusicController, which also
+	has to know when it is nothing at all; the quiet bed between waves is
+	AMBIENCE's, and that controller is told of it for the same reason.
+]]
+local function applyMix()
+	local master, ambience, effects = values.masterVolume, values.ambienceVolume, values.sfxVolume
+	callController("MainMenuController", "setMasterVolume", master * effects)
+	callController("Buses", "setLevels", master, effects, ambience)
+	callController("MusicController", "setAmbience", ambience)
 end
 
 --[[ Pushes one setting at whatever owns it. The single place in this file that
@@ -508,8 +667,9 @@ local function applySetting(key: string, value: any)
 		applyGoreBudget()
 	elseif key == "brightness" then
 		callController("OverlayController", "setBrightness", value)
+	elseif key == "fieldOfView" then
+		callController("CameraController", "setFieldOfView", value)
 	elseif key == "screenShake" then
-		callController("CameraController", "setShakeEnabled", value == true)
 		--[[ And the interface's own jolts — a panel knocked by a Tank punch, the
 		     results slamming down. A player who turned the camera kick off has
 		     said what they think of the screen moving under them, and a HUD that
@@ -517,10 +677,12 @@ local function applySetting(key: string, value: any)
 		     Called directly rather than through callController: UiMotion is a
 		     module this file requires, not a controller that might be missing. ]]
 		UiMotion.setShake(value == true)
+		applyCameraShake()
 	elseif key == "reduceMotion" then
 		--[[ The only writer. Everything that animates reads it back through
 		     UiMotion.isReduced(), so no feature has to know this file exists. ]]
 		UiMotion.setReduced(value == true)
+		applyCameraShake()
 	elseif key == "damageNumbers" then
 		callController("HitmarkerController", "setDamageNumbersEnabled", value == true)
 	elseif key == "showOrders" then
@@ -530,24 +692,35 @@ local function applySetting(key: string, value: any)
 		     by start() with every other setting, so a saved OFF is in force
 		     before the first prep rather than after the panel is opened. ]]
 		callController("NametagController", "setMode", value)
+	elseif key == "playerColors" then
+		-- STANDARD or COLORBLIND. The HUD owns the colours, and everybody else asks it.
+		callController("HudController", "setPlayerPalette", value)
 	elseif key == "masterVolume" then
-		callController("MainMenuController", "setMasterVolume", value)
+		applyMix()
+	elseif key == "ambienceVolume" or key == "sfxVolume" then
+		applyMix()
 	elseif key == "musicVolume" then
-		callController("MusicController", "setVolume", value)
-		--[[ Silence stops the cue machine as well as muting it. A mixer running
-		     at zero volume is a stack of streaming sounds nobody can hear, which
-		     on a phone is bandwidth and CPU spent on nothing. ]]
-		callController("MusicController", "setEnabled", value > 0)
+		callController("MusicController", "setVolume", value, state.open)
 	elseif key == "sensitivity" then
 		UserInputService.MouseDeltaSensitivity = math.clamp(value, 0.05, 10)
+	elseif key == "touchSensitivity" then
+		callController("CameraController", "setTouchSensitivity", value)
+	elseif key == "aimSensitivity" then
+		callController("CameraController", "setAimSensitivity", value)
+	elseif string.sub(key, 1, 9) == "crosshair" then
+		callController("CrosshairController", "setStyle", key, value)
 	elseif key == "toggleSprint" then
 		callController("InputController", "setSprintToggle", value == true)
 	elseif key == "toggleCrouch" then
 		callController("InputController", "setCrouchToggle", value == true)
+	elseif key == "holdReload" then
+		callController("WeaponController", "setHoldToReload", value == true)
 	elseif key == "subtitles" then
 		callController("SubtitleController", "setEnabled", value == true)
+	elseif key == "infectedCaptions" then
+		callController("SubtitleController", "setCuesEnabled", value == true)
 	elseif key == "difficulty" then
-		--[[ The only setting that leaves this machine. The server validates it
+		--[[ The only setting the server does anything about. It validates it
 		     again on arrival; this is a request, not an instruction. ]]
 		sendDifficulty(value)
 	elseif string.sub(key, 1, 4) == "bind" then
@@ -583,14 +756,20 @@ local function valueText(definition: any, value: any): string
 		return tostring(value)
 	elseif definition.kind == "keybind" then
 		return boundKeyText(definition.action or "")
-	elseif definition.key == "sensitivity" then
+	elseif definition.unit == "times" then
 		return string.format("%.2f", value)
+	elseif definition.unit == "degrees" then
+		return string.format("%d°", math.floor(value + 0.5))
 	end
 	return string.format("%d%%", math.floor(value * 100 + 0.5))
 end
 
 local function refreshRow(row: any)
 	local definition = row.definition
+	-- A picture has nothing to say in words, and is drawn again by whoever draws it.
+	if definition.kind == "preview" then
+		return
+	end
 	local value = values[definition.key]
 
 	if row.flashUntil and os.clock() < row.flashUntil then
@@ -636,11 +815,51 @@ local function flashRow(row: any, text: string, color: Color3?, seconds: number?
 	end
 end
 
-local function setValue(key: string, raw: any, silent: boolean?)
-	local value = SettingsConfig.coerce(key, raw)
-	if value == nil or values[key] == value then
+--[[ Every choice there is to keep: what is not the default, because a default
+     that is written down stops being one the day the game changes it. REDUCE
+     MOTION is there once it has an answer, whichever it is, and not while it is
+     following Roblox. ]]
+local function chosen(): { [string]: any }
+	local kept = {}
+	for _, definition in SettingsConfig.Definitions do
+		local key = definition.key
+		if key == "reduceMotion" then
+			if not state.followsRoblox then
+				kept[key] = values[key]
+			end
+		elseif values[key] ~= definition.default then
+			kept[key] = values[key]
+		end
+	end
+	return kept
+end
+
+--[[ Sends the table that is waiting, if one is: when its turn comes, and at once when
+     the player may be about to leave the game, by closing this screen or by opening
+     Roblox's own menu over it. Whatever was still waiting then was forgotten. ]]
+local function sendChoices()
+	if not state.keepQueued then
 		return
 	end
+	state.keepQueued = false
+	state.keptAt = os.clock()
+	Remotes.Event.SaveSettings:FireServer(chosen())
+end
+
+--[[ Has the server keep the player's choices. Not before it has said what it had:
+     until then there is nothing to add them to, and a table sent now would be
+     taken for all there is. ]]
+local function keepChoices()
+	if not state.kept or state.keepQueued then
+		return
+	end
+	state.keepQueued = true
+	task.delay(math.max(state.keptAt + KEEP_GAP - os.clock(), 0), sendChoices)
+end
+
+--[[ Puts a value in force: carried to the next server, applied, and shown if its
+     row is on screen. ]]
+local function take(key: string, value: any)
 	values[key] = value
 	saveSetting(key, value)
 	if key == "reduceMotion" then
@@ -653,10 +872,116 @@ local function setValue(key: string, raw: any, silent: boolean?)
 			refreshRow(row)
 		end
 	end
+	SettingsController.changed:fire(key, value)
+end
+
+local function setValue(key: string, raw: any, silent: boolean?)
+	local value = SettingsConfig.coerce(key, raw)
+	if value == nil or values[key] == value then
+		return
+	end
+	decided[key] = true
+	take(key, value)
+	keepChoices()
 	if not silent then
 		UiSound.play(AudioConfig.UI.MenuHover)
 	end
-	SettingsController.changed:fire(key, value)
+end
+
+--[[
+	Leaves out of `kept` every key its verb may not have back: one that is not a key
+	at all, one that is SPOKEN_FOR, and one that another verb has. A row refuses that
+	key when it is pressed, for the reason in the header, but a key from last time has
+	had no row to refuse it: the player may have given it to something else since, or
+	this version of the game may ship with something new on it, and one press would do
+	two things.
+
+	What another verb has means what it will have once the rest of `kept` is in
+	force, or two verbs that had swapped keys would each find the other in the way.
+	A verb left out goes back to the key it shipped with, and that may be the one
+	another was given last time, so this goes round until nobody shares.
+]]
+local function leaveOutTakenKeys(kept: { [string]: any })
+	local input = Registry.find("InputController")
+	local bindings = if input and typeof(input.getBindings) == "function" then input:getBindings() else {}
+	local rowOf: { [string]: string } = {}
+	for _, definition in SettingsConfig.Definitions do
+		if definition.action then
+			rowOf[definition.action] = definition.key
+		end
+	end
+
+	local function willHave(binding: any, name: string): boolean
+		local row = rowOf[binding.action]
+		local given = if row and not decided[row] then kept[row] else nil
+		if given == name then
+			return true
+		end
+		-- The kept key takes the place of its own family's, and only of those.
+		local replaced = if given then keyFamily(keyFromName(given)) else ""
+		for _, key in binding.keys do
+			if key.Name == name and keyFamily(key) ~= replaced then
+				return true
+			end
+		end
+		return false
+	end
+
+	local changed = true
+	while changed do
+		changed = false
+		for _, definition in SettingsConfig.Definitions do
+			local action, row = definition.action, definition.key
+			local name = if action and not decided[row] then kept[row] else nil
+			if name ~= nil then
+				local key = keyFromName(name)
+				local out = key == nil or SPOKEN_FOR[key] ~= nil
+				for _, binding in bindings do
+					out = out or (binding.action ~= action and willHave(binding, name))
+				end
+				if out then
+					kept[row] = nil
+					changed = true
+				end
+			end
+		end
+	end
+end
+
+--[[ The line under the rows. While the server has not said what it kept, what is
+     changed now will not be kept either, a key as little as a volume, and that is
+     said rather than left to be found out. After that CONTROLS says how a key is
+     changed, but only to somebody with keys: a touch screen has none, and every
+     button on a controller has its verb already. ]]
+local function refreshHint()
+	local keys = state.category == "CONTROLS" and currentScheme() == "Desktop"
+	hint.Text = if not state.kept
+		then "CHANGES LAST UNTIL YOU LEAVE THE GAME"
+		elseif keys then "SELECT A ROW, THEN PRESS THE KEY YOU WANT"
+		else "CHANGES APPLY IMMEDIATELY"
+end
+
+--[[ What was kept last time, whenever it comes. It fills in what has not been
+     decided since, and if anything has, the whole is sent back to be kept. ]]
+local function onKept(payload: any)
+	local kept = SettingsConfig.clean(payload)
+	leaveOutTakenKeys(kept)
+	local mine = chosen()
+	local newer = false
+	for _, definition in SettingsConfig.Definitions do
+		local key = definition.key
+		local value = kept[key]
+		if decided[key] then
+			newer = newer or mine[key] ~= value
+		elseif value ~= nil then
+			take(key, value)
+		end
+	end
+	state.kept = true
+	refreshHint()
+	if newer then
+		keepChoices()
+	end
 end
 
 --[[ Roblox's own Reduced Motion switch. Pcall'd: failing to read the platform's
@@ -699,11 +1024,55 @@ local function cycleValue(definition: any)
 	setValue(definition.key, options[(index % #options) + 1])
 end
 
+-- Clamped, and put back onto the row's own steps, by SettingsConfig.coerce.
 local function stepValue(definition: any, direction: number)
-	local min = definition.min or 0
-	local max = definition.max or 1
-	local step = (max - min) / SLIDER_STEPS
-	setValue(definition.key, math.clamp(values[definition.key] + step * direction, min, max), true)
+	local span = (definition.max or 1) - (definition.min or 0)
+	local step = definition.step or span / SLIDER_STEPS
+	setValue(definition.key, values[definition.key] + step * direction, true)
+end
+
+--[[ Whether the press a held step button began with is still one: not ended, not
+     taken away by the system, and the list not scrolled since. The last is a
+     thumb that landed on a plus and turned out to be dragging the list, which
+     carries the button along under it, so it never leaves the button at all. ]]
+local function stillHeld(press: any): boolean
+	local ended = press.input.UserInputState
+	return state.holding == press
+		and ended ~= Enum.UserInputState.End
+		and ended ~= Enum.UserInputState.Cancel
+		and list.CanvasPosition == press.canvas
+end
+
+--[[
+	Steps for as long as a step button is held.
+
+	The first step is still the press's own, taken as the finger lifts, so a thumb
+	that lands on a button to drag the list has changed nothing. Only a press that
+	is still down after HOLD_AFTER steps by itself.
+]]
+local function beginHold(input: InputObject, definition: any, direction: number)
+	state.heldStepAt = -math.huge
+	local press = { input = input, canvas = list.CanvasPosition }
+	state.holding = press
+	local function again()
+		if not stillHeld(press) then
+			if state.holding == press then
+				state.holding = nil
+			end
+			return
+		end
+		state.heldStepAt = os.clock()
+		stepValue(definition, direction)
+		task.delay(HOLD_EVERY, again)
+	end
+	task.delay(HOLD_AFTER, again)
+end
+
+local function endHold(input: InputObject?)
+	local press = state.holding
+	if press and (input == nil or press.input == input) then
+		state.holding = nil
+	end
 end
 
 -- ── rebinding ───────────────────────────────────────────────────────────────
@@ -737,9 +1106,8 @@ end
 	Turns a captured input into a binding.
 
 	The two refusals are deliberate. Escape belongs to Roblox — binding it means
-	losing the platform menu — and a key another verb already owns is refused
-	with that verb's name rather than taken, because taking it can leave that
-	verb unbound entirely.
+	losing the platform menu — and a key that already does something is refused
+	with the name of what has it rather than taken: see ownerOf.
 ]]
 local function completeCapture(key: any)
 	local row = state.capturing
@@ -752,10 +1120,10 @@ local function completeCapture(key: any)
 		return
 	end
 
-	local owner = actionUsingKey(key, action)
+	local owner = ownerOf(key, action)
 	if owner ~= "" then
 		state.capturing = nil
-		flashRow(row, string.upper(owner) .. " HAS IT", COLOR.Danger)
+		flashRow(row, owner .. " HAS IT", COLOR.Danger)
 		return
 	end
 
@@ -786,8 +1154,32 @@ end
 
 -- ── rows ────────────────────────────────────────────────────────────────────
 
+--[[ The crosshair as the rows under it have it, on the two grounds it has to be
+     found against: near-black, which is most of this game, and pale stone in
+     daylight. Drawn by CrosshairController with the code the real one is drawn
+     with, which also draws it again on every change.
+
+     Over the list and not in it. On a phone the last of the rows has to be scrolled
+     to, and the picture went out of sight with the first of them just as the player
+     was pressing something to see it change. ]]
+local function buildPreview(definition: any): any
+	local holder = Widgets.frame(panel, definition.key, COLOR.Background, 1)
+	holder.Position = UDim2.fromOffset(0, LIST_TOP)
+	holder.Size = UDim2.new(1, -(PANEL.ScrollBarWidth + LAYOUT.ElementGap), 0, PREVIEW_HEIGHT)
+	for side, ground in { UITheme.Crosshair.SampleDark, UITheme.Crosshair.SamplePale } do
+		local half = Widgets.frame(holder, "Ground" .. side, ground, 0)
+		half.Position = UDim2.fromScale((side - 1) * 0.5, 0)
+		half.Size = UDim2.fromScale(0.5, 1)
+		callController("CrosshairController", "sample", half)
+	end
+	return { definition = definition, button = holder }
+end
+
 local function buildRow(definition: any, index: number): any
-	local height = rowHeight()
+	if definition.kind == "preview" then
+		return buildPreview(definition)
+	end
+	local height = rowHeight(definition)
 	local holder = Widgets.button(list, definition.key)
 	--[[ Short of the full width by the scrollbar, so a value hard against the
 	     right edge is not half-covered by it on the categories that scroll. ]]
@@ -805,7 +1197,13 @@ local function buildRow(definition: any, index: number): any
 		label.Size = UDim2.new(0.55, 0, 0, TEXT.Large + 4)
 		label.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 4)
 
-		local blurb = Widgets.label(holder, "Blurb", FONT.Body, TEXT.Tiny, COLOR.TextDim)
+		local blurb = Widgets.label(
+			holder,
+			"Blurb",
+			FONT.Body,
+			if isTouch() then TEXT.Small else TEXT.Tiny,
+			COLOR.TextDim
+		)
 		blurb.Position = UDim2.fromOffset(LAYOUT.PanelPadding, TEXT.Large + 2)
 		blurb.Size = UDim2.new(0.62, 0, 0, TEXT.Body)
 		blurb.Text = definition.blurb
@@ -843,20 +1241,31 @@ local function buildRow(definition: any, index: number): any
 			scroll for the same gesture, and on a controller there is nothing to
 			drag WITH — the pad can select a button and press it, which is the
 			whole interaction model. Stepping works identically on all three, and
-			twenty steps is fine enough that nobody feels them.
+			twenty steps is fine enough that nobody feels them. Held down, a
+			button goes on stepping: see beginHold.
 		]]
-		local buttonSize = if isTouch() then STEP_BUTTON_TOUCH else STEP_BUTTON
-		value.Position = UDim2.new(1, -(LAYOUT.PanelPadding + buttonSize * 2 + LAYOUT.ElementGap * 2), 0, 0)
-		value.Size = UDim2.new(0, 70, 1, 0)
+		local touch = isTouch()
+		local wide = panel.Size.X.Offset >= PANEL_WIDTH
+		local buttonWidth = if not touch
+			then STEP_BUTTON
+			elseif wide then STEP_WIDTH_TOUCH
+			else STEP_WIDTH_NARROW
+		local buttonHeight = if touch then height else STEP_BUTTON
+		local gap = if touch and wide then STEP_GAP_TOUCH else STEP_GAP
+		-- From the row's right padding to the number: the pair, and the space before it.
+		local pair = buttonWidth * 2 + gap + STEP_GAP
+		value.Position = UDim2.new(1, -(LAYOUT.PanelPadding + pair), 0, 0)
+		value.Size = UDim2.new(0, VALUE_WIDTH, 1, 0)
 
 		local track = Widgets.frame(holder, "Track", COLOR.Border, 0.2)
-		if definition.blurb then
+		if definition.blurb and not touch then
 			--[[ Under the value and its step buttons when the row has a blurb:
-			     the left column holds the blurb, and the bar drew through it. ]]
+			     the left column holds the blurb, and the bar drew through it. A
+			     touch row is taller, with room under the blurb and none under
+			     buttons that are as tall as it is. ]]
 			track.AnchorPoint = Vector2.new(1, 1)
 			track.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, -3)
-			track.Size =
-				UDim2.fromOffset(70 + buttonSize * 2 + LAYOUT.ElementGap * 2, LAYOUT.BorderThickness * 2)
+			track.Size = UDim2.fromOffset(VALUE_WIDTH + pair, LAYOUT.BorderThickness * 2)
 		else
 			track.Position = UDim2.fromOffset(LAYOUT.PanelPadding, height - 10)
 			track.Size = UDim2.new(0.55, 0, 0, LAYOUT.BorderThickness * 2)
@@ -868,26 +1277,58 @@ local function buildRow(definition: any, index: number): any
 			local step = Widgets.button(holder, name)
 			step.AnchorPoint = Vector2.new(1, 0.5)
 			step.Position = UDim2.new(1, -offsetFromRight, 0.5, 0)
-			step.Size = UDim2.fromOffset(buttonSize, buttonSize)
-			step.BackgroundColor3 = COLOR.PanelRaised
-			step.BackgroundTransparency = PANEL.RaisedFill
+			step.Size = UDim2.fromOffset(buttonWidth, buttonHeight)
+			--[[ The plate is the button itself for a mouse, and a frame inside it
+			     for a thumb: see STEP_WIDTH_TOUCH. ]]
+			local plate: GuiObject = step
+			if touch then
+				plate = Widgets.frame(step, "Plate")
+				plate.Position = UDim2.fromOffset(0, STEP_PLATE_INSET)
+				plate.Size = UDim2.new(1, 0, 1, -STEP_PLATE_INSET * 2)
+			end
+			plate.BackgroundColor3 = COLOR.PanelRaised
+			plate.BackgroundTransparency = PANEL.RaisedFill
 			--[[ Outlined, like every other raised surface in this interface. It
 			     used to be an opaque tile with no border, which was the only
 			     pressable thing in the game drawn that way — and at the shared
 			     fill an unbordered tile is nearly invisible against the panel. The
 			     border is what says "button" at 30 pixels square. ]]
-			Widgets.outlineHover(rowTrove, step, Widgets.stroke(step, COLOR.Border))
-			step.Font = FONT.Heading
-			step.TextSize = TEXT.Large
-			step.TextColor3 = COLOR.TextPrimary
-			step.Text = text
+			Widgets.outlineHover(rowTrove, step, Widgets.stroke(plate, COLOR.Border))
+			local sign = Widgets.label(step, "Sign", FONT.Heading, TEXT.Large, COLOR.TextPrimary)
+			sign.Size = UDim2.fromScale(1, 1)
+			sign.TextXAlignment = Enum.TextXAlignment.Center
+			sign.Text = text
 			rowTrove:connect(step.Activated, function()
+				if os.clock() - state.heldStepAt < HOLD_SETTLES then
+					return
+				end
 				stepValue(definition, direction)
+			end)
+			rowTrove:connect(step.InputBegan, function(input: InputObject)
+				-- Not a finger that was scrolling the rows and ran over it. See TouchController's newButton.
+				if input.UserInputState ~= Enum.UserInputState.Begin then
+					return
+				end
+				if
+					input.UserInputType == Enum.UserInputType.Touch
+					or input.UserInputType == Enum.UserInputType.MouseButton1
+					or input.KeyCode == Enum.KeyCode.ButtonA
+				then
+					beginHold(input, definition, direction)
+				end
+			end)
+			--[[ Leaving the button ends a hold as surely as lifting does; the lift
+			     itself is heard in start(), wherever on the screen it happens. ]]
+			rowTrove:connect(step.MouseLeave, function()
+				endHold()
+			end)
+			rowTrove:connect(step.SelectionLost, function()
+				endHold()
 			end)
 			return step
 		end
 
-		stepButton("Down", "−", LAYOUT.PanelPadding + buttonSize + LAYOUT.ElementGap, -1)
+		stepButton("Down", "−", LAYOUT.PanelPadding + buttonWidth + gap, -1)
 		stepButton("Up", "+", LAYOUT.PanelPadding, 1)
 
 		--[[ The row itself is not a button for a slider: there is no sensible
@@ -911,6 +1352,7 @@ local function buildRow(definition: any, index: number): any
 end
 
 local function releaseRows()
+	endHold()
 	rowTrove:clean()
 	for _, row in rows do
 		row.button:Destroy()
@@ -919,14 +1361,29 @@ local function releaseRows()
 	firstRowButton = nil
 end
 
-local function renderCategory(category: string)
+--[[ The list, from the tabs down to the footer, less what stands over it. ]]
+local function placeList(above: number)
+	list.Position = UDim2.fromOffset(0, LIST_TOP + above)
+	list.Size = UDim2.new(1, 0, 1, -(LIST_TOP + above + FOOTER_HEIGHT + 2))
+end
+
+--[[ `keepPlace` leaves the list where it was scrolled to: for rows drawn again
+     under the player, not for a tab they have just picked. ]]
+local function renderCategory(category: string, keepPlace: boolean?)
+	local place = if keepPlace then list.CanvasPosition else Vector2.zero
 	state.category = category
+	state.drawnFor = currentScheme()
 	endCapture()
 	releaseRows()
 
-	for index, definition in SettingsConfig.inCategory(category) do
+	local definitions, height = rowsOf(category)
+	local above = 0
+	for index, definition in definitions do
 		local row = buildRow(definition, index)
 		table.insert(rows, row)
+		if definition.kind == "preview" then
+			above += PREVIEW_HEIGHT
+		end
 		--[[ A slider row is not itself selectable — its two step buttons are —
 		     so the pad's landing spot is the first row that can take it. ]]
 		if not firstRowButton and row.button.Selectable then
@@ -937,10 +1394,13 @@ local function renderCategory(category: string)
 		firstRowButton = rows[1].button:FindFirstChild("Down") :: TextButton?
 	end
 
-	list.CanvasPosition = Vector2.zero
-	list.CanvasSize = UDim2.fromOffset(0, #rows * rowHeight())
-	--[[ Row height follows the input scheme, so the panel that holds them has to
-	     be re-fitted whenever they are rebuilt. ]]
+	placeList(above)
+	list.CanvasSize = UDim2.fromOffset(0, height - above)
+	-- After the size, which is what Roblox holds the position inside.
+	list.CanvasPosition = place
+	--[[ How tall a row is and which rows there are both follow the input scheme,
+	     so the panel that holds them has to be re-fitted whenever they are
+	     rebuilt. ]]
 	refreshPanelSize()
 
 	for _, tab in tabs do
@@ -949,9 +1409,40 @@ local function renderCategory(category: string)
 		tab.underline.BackgroundTransparency = if selected then 0 else 1
 	end
 
-	hint.Text = if category == "CONTROLS"
-		then "SELECT A ROW, THEN PRESS THE KEY YOU WANT"
-		else "CHANGES APPLY IMMEDIATELY"
+	refreshHint()
+end
+
+--[[
+	The rows again, for a player who has just picked up another input: a tablet
+	with a keyboard gains its key rows, a controller put down for the mouse gains
+	MOUSE SENSITIVITY.
+
+	A moment later rather than at once: see SCHEME_SETTLES. And not from under a
+	button that is being held or a row that is waiting for its key, since a click
+	on a key row is itself how a controller's player gets here; those are asked
+	again when they are done.
+]]
+local function followScheme()
+	if not state.open or state.drawnFor == currentScheme() then
+		return
+	end
+	task.delay(SCHEME_SETTLES, function()
+		if not state.open or state.drawnFor == currentScheme() then
+			return
+		end
+		if state.holding or state.capturing then
+			followScheme()
+			return
+		end
+		local selected = GuiService.SelectedObject
+		renderCategory(state.category, true)
+		--[[ A pad's highlight goes back onto the new rows only if it was on one of
+		     the old ones, or on nothing: a player who has walked to CLOSE stays
+		     there. ]]
+		if selected == nil or selected.Parent == nil then
+			GamepadFocus.capture(firstRowButton)
+		end
+	end)
 end
 
 -- ── suppression: what the panel does to the rest of the client ──────────────
@@ -1038,10 +1529,10 @@ function SettingsController:open()
 	end
 	state.open = true
 	gui.Enabled = true
-	--[[ Rebuilt on every open rather than once at boot: the row heights and the
-	     step buttons are sized for the scheme the player is using, and somebody
-	     who picked up a controller between two openings should get the bigger
-	     targets without having to rejoin. ]]
+	--[[ Rebuilt on every open rather than once at boot: which rows there are and
+	     how big their buttons are both go by the scheme the player is using, and
+	     somebody who picked up a controller between two openings should not have
+	     to rejoin to get its rows. While the panel is up, followScheme does it. ]]
 	renderCategory(state.category)
 	setSuppressed(not menuIsOpen())
 	claimCursor(true)
@@ -1054,6 +1545,8 @@ function SettingsController:close()
 		return
 	end
 	endCapture()
+	endHold()
+	sendChoices()
 	state.open = false
 	gui.Enabled = false
 	GamepadFocus.release(firstRowButton)
@@ -1094,19 +1587,21 @@ function SettingsController:set(key: string, value: any): boolean
 	return true
 end
 
---[[ Everything back to the shipped defaults except the keymap — see below.
-     Applied through the same path as a click, so nothing can be reset in the
-     store and left running in the game. ]]
+--[[ Everything back to the shipped defaults, the keys with it. Applied through the
+     same path as a click, so nothing can be reset in the store and left running in
+     the game. ]]
 function SettingsController:resetDefaults()
 	for _, definition in SettingsConfig.Definitions do
 		if definition.kind == "keybind" then
 			--[[ A keybind's default is the empty string, which means "whatever
-			     InputController shipped with" — and that is a keymap this file
-			     cannot reconstruct, because the row it replaced is gone. Left
-			     alone rather than pretended about. ]]
-			continue
-		end
-		if definition.key == "reduceMotion" then
+			     InputController shipped with", and only InputController still knows
+			     what that was. A changed key is kept from one evening to the next, so
+			     this is the way back: no row says what a verb used to be on. ]]
+			if values[definition.key] ~= definition.default then
+				callController("InputController", "restoreKeys", definition.action)
+				take(definition.key, definition.default)
+			end
+		elseif definition.key == "reduceMotion" then
 			--[[ Back to following Roblox, which is what this row does until it is
 			     touched; its `default` is only what that comes to where Roblox's
 			     switch cannot be read. Setting the default saved false, and init
@@ -1117,10 +1612,13 @@ function SettingsController:resetDefaults()
 			saveSetting(definition.key, FOLLOWS_ROBLOX)
 			state.followsRoblox = true
 			followRoblox()
-			continue
+		else
+			setValue(definition.key, definition.default, true)
 		end
-		setValue(definition.key, definition.default, true)
+		-- Decided even where nothing moved, so that a late answer cannot undo this.
+		decided[definition.key] = true
 	end
+	keepChoices()
 	renderCategory(state.category)
 	UiSound.play(AudioConfig.UI.MenuConfirm)
 end
@@ -1181,8 +1679,7 @@ local function build()
 	end
 
 	list = Widgets.scroller(panel, "Rows")
-	list.Position = UDim2.fromOffset(0, HEADER_HEIGHT + TAB_HEIGHT + 6)
-	list.Size = UDim2.new(1, 0, 1, -(HEADER_HEIGHT + TAB_HEIGHT + FOOTER_HEIGHT + 8))
+	placeList(0)
 	Widgets.list(list)
 
 	--[[ The footer, drawn the way the shop's is: a hairline across the panel, a
@@ -1206,10 +1703,29 @@ local function build()
 	local resetLabel = Widgets.label(reset, "Label", FONT.Body, TEXT.Small, COLOR.TextDim)
 	resetLabel.Size = UDim2.fromScale(1, 1)
 	resetLabel.TextXAlignment = Enum.TextXAlignment.Right
-	resetLabel.Text = "RESET DEFAULTS"
+	resetLabel.Text = RESET_TEXT
 	Widgets.hover(trove, reset, resetLabel, COLOR.Accent)
+	--[[ The first press only asks. What this throws away is kept from one evening to
+	     the next, nothing brings it back, and on a tablet it is a thumb's width under
+	     the last row. ]]
+	local asking: any = nil
 	trove:connect(reset.Activated, function()
-		SettingsController:resetDefaults()
+		if asking then
+			asking = nil
+			resetLabel.Text = RESET_TEXT
+			SettingsController:resetDefaults()
+			return
+		end
+		local mine = {}
+		asking = mine
+		resetLabel.Text = if isTouch() then "TAP AGAIN TO RESET" else "PRESS AGAIN TO RESET"
+		UiSound.play(AudioConfig.UI.MenuHover)
+		task.delay(RESET_ASKS, function()
+			if asking == mine then
+				asking = nil
+				resetLabel.Text = RESET_TEXT
+			end
+		end)
 	end)
 
 	refreshPanelSize()
@@ -1220,8 +1736,14 @@ end
 function SettingsController:init()
 	build()
 	for _, definition in SettingsConfig.Definitions do
-		values[definition.key] =
-			SettingsConfig.coerce(definition.key, loadSetting(definition.key, definition.default))
+		local key = definition.key
+		local carried = loadSetting(key)
+		if carried ~= nil and typeof(carried) == typeof(definition.default) then
+			values[key] = SettingsConfig.coerce(key, carried)
+			decided[key] = true
+		else
+			values[key] = SettingsConfig.coerce(key, definition.default)
+		end
 	end
 
 	--[[
@@ -1237,16 +1759,13 @@ function SettingsController:init()
 		RESET DEFAULTS puts it back to following, and while it follows, the switch
 		flipped in Roblox's own menu mid-session is followed too — see start.
 
-		Asked of TeleportService directly rather than through loadSetting, which
-		cannot tell "nothing saved" from "saved false" — and that difference is the
-		whole point. Both reads are pcall'd: the teleport store throws where it is
-		unavailable, and so may the switch (robloxReducedMotion).
+		RESET DEFAULTS on the last server is an answer too, though not a boolean:
+		it means follow, whatever was kept before it.
 	]]
-	local savedOk, saved =
-		pcall(TeleportService.GetTeleportSetting, TeleportService, SETTING_PREFIX .. "reduceMotion")
-	if not (savedOk and typeof(saved) == "boolean") then
+	if not decided.reduceMotion then
 		state.followsRoblox = true
 		values.reduceMotion = robloxReducedMotion()
+		decided.reduceMotion = loadSetting("reduceMotion") == FOLLOWS_ROBLOX
 	end
 end
 
@@ -1257,6 +1776,12 @@ function SettingsController:start()
 	for _, definition in SettingsConfig.Definitions do
 		applySetting(definition.key, values[definition.key])
 	end
+
+	-- After that, so that an answer has something to be put on top of.
+	trove:connect(Remotes.Event.SettingsLoaded.OnClientEvent, onKept)
+	Remotes.Event.RequestSettings:FireServer()
+	-- The menu a player leaves the game by, perhaps with this screen still open under it.
+	trove:connect(GuiService.MenuOpened, sendChoices)
 
 	--[[ REDUCE MOTION's blurb says it follows Roblox until it is changed, and a
 	     switch read once at init only follows Roblox to the next server: turned
@@ -1274,6 +1799,16 @@ function SettingsController:start()
 			end
 		end)
 	end
+
+	--[[ The rows follow the input while the panel is up, and a held step button
+	     lets go when the finger lifts, wherever on the screen that happens:
+	     UserInputService hears the end of the very press that began it, which the
+	     button itself does not once the finger has slid off. ]]
+	local input = Registry.find("InputController")
+	if input and input.schemeChanged then
+		trove:add(input.schemeChanged:connect(followScheme))
+	end
+	trove:connect(UserInputService.InputEnded, endHold)
 
 	--[[
 		Opening it mid-round.
@@ -1333,9 +1868,13 @@ function SettingsController:start()
 				--[[ The pause menu's own SETTINGS entry closes it first; the
 				     hotkey opened this UNDER it, and Resume then handed the
 				     round its input back beneath an open settings panel. Any
-				     other full panel up already owns the screen. ]]
+				     other full panel up already owns the screen. Not REQUISITIONS
+				     at the ready gate: it opens by itself there, and this comes up
+				     in front of it, as it does from the pause menu. ]]
+				local gate = Workspace:GetAttribute(Attributes.Game.ReadyHold) == true
 				for _, name in COVERING_PANELS do
-					local controller = Registry.find(name)
+					local passed = gate and name == "RequisitionController"
+					local controller = if passed then nil else Registry.find(name)
 					if controller and typeof(controller.isOpen) == "function" then
 						local ok, open = pcall(controller.isOpen, controller)
 						if ok and open == true then

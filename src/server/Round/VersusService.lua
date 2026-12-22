@@ -104,7 +104,7 @@ local MATCH_RESULT_DURATION = 6.0
      teammates and their intended spawn spots without this service streaming
      positions over a remote every frame. The ghost model is a replicated
      Instance; its position IS the intended spawn spot. ]]
-local GHOST_TAG = "FL_VersusGhost"
+local GHOST_TAG = Attributes.VersusGhostTag
 local GHOST_OWNER_ATTRIBUTE = "FL_GhostOwner" -- number, UserId
 local GHOST_KIND_ATTRIBUTE = "FL_GhostKind" -- string, last requested kind or ""
 local GHOST_READY_ATTRIBUTE = "FL_GhostReadyAt" -- number, server time it may materialise

@@ -4,6 +4,7 @@
 	every word of it read from config.
 
 		MapDossier.map("Backrooms")  --> { name = "BACKROOMS", strip = "FINALE · BACTERIA MONSTER", ... }
+		MapDossier.map("Crossroads", "Campaign")  --> the same, without a loot room that stays shut there
 		MapDossier.mode("Versus")    --> { title = "VERSUS", meta = "4–8 · TWO HALVES · SIDES SWAP" }
 
 	── WHY NOTHING HERE IS TYPED ───────────────────────────────────────────────
@@ -29,8 +30,11 @@
 
 	The loot room's lines come only from a map's PuzzleConfig definition, and
 	only while PuzzleConfig.Enabled: with puzzles off there is no loot room to
-	describe. An id MapConfig does not know gets its own name in capitals and
-	nothing else.
+	describe. Nor is there one for a mode the room stays shut in: Campaign lights
+	towers of its own, so the server leaves Crossroads' beacons out of it, and
+	every map's room while CampaignConfig.SidePuzzles is off
+	(PuzzleService.arm). An id MapConfig does not know gets its own name in
+	capitals and nothing else.
 
 	── THE HOUSE PUNCTUATION ───────────────────────────────────────────────────
 	Everything in capitals. A middle dot between two facts, a single right
@@ -181,8 +185,9 @@ end
 
 -- ── the API ─────────────────────────────────────────────────────────────────
 
---[[ Everything the screens say about one map. Nil for no map (nil or ""). ]]
-function MapDossier.map(mapId: string?): MapLines?
+--[[ Everything the screens say about one map, for the mode it will be played
+     in where the screen knows it. Nil for no map (nil or ""). ]]
+function MapDossier.map(mapId: string?, modeId: string?): MapLines?
 	if typeof(mapId) ~= "string" or mapId == "" then
 		return nil
 	end
@@ -192,6 +197,13 @@ function MapDossier.map(mapId: string?): MapLines?
 	end
 
 	local definition = if PuzzleConfig.Enabled then PuzzleConfig.forMap(mapId) else nil
+	if
+		definition
+		and modeId == MODES.Campaign
+		and (not CampaignConfig.SidePuzzles or PuzzleConfig.kindOf(definition) == KIND.Beacons)
+	then
+		definition = nil
+	end
 	local objective = if definition then objectiveOf(definition) else nil
 	local weapon = if definition then weaponOf(definition) else nil
 	local loot = if objective and weapon then objective .. GIVES .. weapon else objective or weapon

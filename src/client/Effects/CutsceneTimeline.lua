@@ -52,6 +52,11 @@
 	              for a model with door seats to ride beside where the cut
 	              into it keeps the line, rideKeepsLine; without them the
 	              dust-off's distant shot holds to the end)
+	  spotted     where Spotted's camera stands and whose heads its look keeps
+	              in the picture, settled just before the shot from what is
+	              really round the team (optional: CutsceneSpotted's; without
+	              it the camera stands where spottedPoint has it and looks
+	              straight at the helicopter)
 
 	── THE SHOTS (CampaignConfig.Cutscene.Shots) ───────────────────────────────
 	  Dip        0.0–0.6   held black, then up on the foot of the mast
@@ -94,6 +99,22 @@ local CampaignConfig = require(Shared.Config.CampaignConfig)
 local CUT = CampaignConfig.Cutscene
 local UP = Vector3.yAxis
 
+--[[ Spotted's camera as CutsceneSpotted settles it: where it stands (`eye`);
+     the points its look keeps in the picture, the bottom and the top of each
+     head it shows (`heads`); what it looks at where it films the survivors
+     alone, with the helicopter out of the picture (`at`: nil where it looks
+     past them at the helicopter); the longest its lens closes to, in
+     degrees, or some of that would be cut off (`lens`, SpottedFovEnd where
+     nothing is); and where the searchlight comes to rest, among those it
+     shows (`light`). ]]
+export type Spotted = {
+	eye: Vector3,
+	heads: { Vector3 },
+	at: Vector3?,
+	lens: number,
+	light: Vector3,
+}
+
 export type Frame = {
 	lz: Vector3,
 	facing: Vector3,
@@ -113,6 +134,7 @@ export type Frame = {
 	doorFloor: number?,
 	rideEye: Vector3?,
 	rideLook: Vector3?,
+	spotted: Spotted?,
 }
 
 local CutsceneTimeline = {}
@@ -674,10 +696,12 @@ end
      camera follows, and whether a point is in a camera's frame. spottedPoint
      frames the team's heads with them. ]]
 local AIRFRAME: Vector3
-local inFrame: (position: Vector3, look: Vector3, fov: number, point: Vector3) -> boolean
+local inFrame: (position: Vector3, look: Vector3, fov: number, point: Vector3, margin: number?) -> boolean
 --[[ And the still framing a Reduce Motion dust-off holds the whole airframe
-     in (camera's), below with inFrame. ]]
+     in (camera's), below with inFrame; and the look that keeps the survivors'
+     heads in Spotted's picture with the helicopter (heldLook). ]]
 local stillFraming: (position: Vector3, points: { Vector3 }) -> (Vector3, number)
+local heldLook: (position: Vector3, subject: Vector3, fov: number, points: { Vector3 }) -> (Vector3, boolean)
 
 --[[ Where the Spotted camera may step to round the team when the radio mast
      is in its way, in order of preference: how far out from the team, and
@@ -928,14 +952,24 @@ function CutsceneTimeline.camera(
 	end
 
 	if name == "Spotted" then
-		--[[ Just behind the team, looking past them at the hover, stepped round
-		     them from a mast in the way (spottedPoint, once a play). ]]
-		local position = keptSpottedPoint(frame)
-		if reduced then
-			return position, hoverPoint(frame), fov, false, false
+		--[[ Just behind the team, looking past them at the hover: where
+		     CutsceneSpotted settled it, from what is really round them, or
+		     without that where spottedPoint has it, stepped round them from a
+		     mast in the way (once a play). The lens creeps in as the light
+		     finds them (spottedFov), or as far as that settled on. ]]
+		local lens = if reduced then fov else spottedFov(t)
+		local subject = if reduced then hoverPoint(frame) else heli
+		local chosen = frame.spotted
+		if not chosen then
+			return keptSpottedPoint(frame), subject, lens, not reduced, false
 		end
-		-- The lens creeping in as the light finds them (spottedFov).
-		return position, heli, spottedFov(t), true, false
+		--[[ Straight at the helicopter wherever that keeps the heads it shows
+		     whole in the picture, else tilted down to them by what it takes
+		     (heldLook); or, where it films them alone with the helicopter out
+		     of the picture, at the survivors themselves. ]]
+		subject = chosen.at or subject
+		lens = if reduced then lens else math.max(lens, chosen.lens)
+		return chosen.eye, heldLook(chosen.eye, subject, lens, chosen.heads), lens, not reduced, false
 	end
 
 	if name == "Touchdown" then
@@ -1123,7 +1157,7 @@ local DIP_NEUTRAL = 0.2
 
 --[[ Whether `point` is in the frame of a camera at `position` looking at
      `look` with a vertical field of view of `fov` degrees. ]]
-function inFrame(position: Vector3, look: Vector3, fov: number, point: Vector3): boolean
+function inFrame(position: Vector3, look: Vector3, fov: number, point: Vector3, margin: number?): boolean
 	local forward = (look - position).Unit
 	local right = forward:Cross(UP).Unit
 	local up = right:Cross(forward)
@@ -1133,8 +1167,9 @@ function inFrame(position: Vector3, look: Vector3, fov: number, point: Vector3):
 		return false
 	end
 	local spread = math.tan(math.rad(fov) / 2)
-	return math.abs(offset:Dot(right) / depth / spread / ASPECT) <= FRAME_MARGIN
-		and math.abs(offset:Dot(up) / depth / spread) <= (1 - 2 * CUT.Letterbox) * FRAME_MARGIN
+	local share = margin or FRAME_MARGIN
+	return math.abs(offset:Dot(right) / depth / spread / ASPECT) <= share
+		and math.abs(offset:Dot(up) / depth / spread) <= (1 - 2 * CUT.Letterbox) * share
 end
 
 --[[ A still framing from `position` that holds every one of `points`
@@ -1172,6 +1207,76 @@ function stillFraming(position: Vector3, points: { Vector3 }): (Vector3, number)
 		)
 	end
 	return position + forward * reach, math.max(CUT.Fov, 2 * math.deg(math.atan(spread / FRAME_MARGIN)))
+end
+
+--[[ The look nearest straight at `subject` from a camera at `position` that
+     keeps every one of `points` in the picture with it, through a lens of
+     `fov`. Spotted's: the hover is high over the team, and looked at straight
+     from just behind them their heads sit on the bottom bar or under it, and
+     those further forward lower still; and looked at from beside them they
+     are off the side. So the look is tilted down by no more than keeps them
+     over the bar; and panned to a side by no more than brings them HEADS_IN
+     of the way out from the middle, stopping where that would push the
+     subject further than SUBJECT_IN out on the other side. Returns the point
+     looked at, as far out as the subject (for the focus), and whether all of
+     them fit.
+     Panned by `pan`, a point stands in the picture no lower than its bottom
+     edge with the look tilted up to the point's own height plus half the
+     picture's; and within its sides while the pan is no further than `wide`
+     from it, which hangs on the tilt. So the two are worked out in turn: each
+     settles the other in a couple of rounds. ]]
+local HEADS_IN = 0.75
+local SUBJECT_IN = 0.65
+function heldLook(position: Vector3, subject: Vector3, fov: number, points: { Vector3 }): (Vector3, boolean)
+	-- A hair inside the frame inFrame checks, so what is kept at its edge is in it.
+	local spread = math.tan(math.rad(fov) / 2) * FRAME_MARGIN * 0.998
+	local across, tall = spread * ASPECT, spread * (1 - 2 * CUT.Letterbox)
+	local to = subject - position
+	local ahead = flat(to)
+	local side = ahead:Cross(UP)
+	local out = math.max(Vector3.new(to.X, 0, to.Z).Magnitude, 1e-3)
+	-- The points round from the subject, how far out over the ground and how high.
+	local spots: { Vector3 } = {}
+	for _, point in points do
+		local offset = point - position
+		local level = math.max(Vector3.new(offset.X, 0, offset.Z).Magnitude, 1e-3)
+		table.insert(spots, Vector3.new(math.atan2(offset:Dot(side), offset:Dot(ahead)), level, offset.Y))
+	end
+	local pan, tilt = 0, 0
+	for _ = 1, 4 do
+		tilt = math.atan2(to.Y, out * math.cos(pan))
+		for _, spot in spots do
+			tilt = math.min(tilt, math.atan2(spot.Z, spot.Y * math.cos(spot.X - pan)) + math.atan(tall))
+		end
+		-- How far round from the middle a point may be and stand within `share` of the way to the sides.
+		local function wide(level: number, up: number, share: number): number
+			local reach = across * share * math.cos(tilt)
+			local more = across * share * (up / level) * math.sin(tilt) / math.sqrt(1 + reach * reach)
+			return math.atan(reach) + math.asin(math.clamp(more, -1, 1))
+		end
+		-- The pan nearest `from` that has every spot within `share`, and the subject within the whole picture.
+		local function panned(from: number, share: number): number
+			local low, high = -math.huge, math.huge
+			for _, spot in spots do
+				local room = wide(spot.Y, spot.Z, share)
+				low, high = math.max(low, spot.X - room), math.min(high, spot.X + room)
+			end
+			if share == 1 then
+				local room = wide(out, to.Y, 1)
+				low, high = math.max(low, -room), math.min(high, room)
+			end
+			return if low <= high then math.clamp(from, low, high) else (low + high) / 2
+		end
+		local held = math.max(wide(out, to.Y, SUBJECT_IN), 0)
+		pan = panned(math.clamp(panned(0, HEADS_IN), -held, held), 1)
+	end
+	local level = ahead * math.cos(pan) + side * math.sin(pan)
+	local look = position + (level * math.cos(tilt) + UP * math.sin(tilt)) * to.Magnitude
+	local fits = inFrame(position, look, fov, subject)
+	for _, point in points do
+		fits = fits and inFrame(position, look, fov, point)
+	end
+	return look, fits
 end
 
 --[[ Which way the helicopter (at `cf`) faces on screen from a camera at
@@ -1232,6 +1337,11 @@ local function facingOnScreen(
 	local sideOn = (tip - middle).Magnitude / (middle - position):Dot(forward) / spread / ASPECT
 	return (tipX - x) / sideOn
 end
+
+-- What CutsceneSpotted weighs each place Spotted's camera may stand by.
+CutsceneTimeline.inFrame = inFrame
+CutsceneTimeline.heldLook = heldLook
+CutsceneTimeline.facingOnScreen = facingOnScreen
 
 --[[ The camera's stand-off from the radio mast as resolveBeacon takes it on
      open ground: the bearing away from where the helicopter is halfway

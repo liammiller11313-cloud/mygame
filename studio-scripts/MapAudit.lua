@@ -51,6 +51,14 @@
 	found the way the round finds them and left out here too. The round's own
 	[RandomEvents] line at prep gives the live count.
 
+	ITEM PADS: how many FL_ItemSpawn pads the team can use near where it starts,
+	by the rule the game lays its own pads by (Server.Level.StartPads, required
+	read-only: what is asked of it here only adds up), then where the pads sit
+	along the route, and any that are up on something. Measured along the
+	FL_FlowNode chain as the restock measures it, from the spawn the first
+	survivor is given. What a pad or a spawn stands on is worked out from the boxes
+	of the parts below it, as for a Light Tower Puzzle Spot; the round casts a ray.
+
 	To audit one map, set ONLY to its name, e.g. local ONLY = "Clinton".
 	CHECK_IMAGES asks Roblox who owns each vote-card image and whether it is an
 	Image or a Decal (one web request per map). Set it to false to stay offline.
@@ -126,6 +134,7 @@ local DestructionConfig = config("DestructionConfig")
 local BarricadeConfig = config("BarricadeConfig")
 local GameModeConfig = config("GameModeConfig")
 local CampaignConfig = config("CampaignConfig")
+local DirectorConfig = config("DirectorConfig")
 if not MapConfig then
 	return
 end
@@ -169,6 +178,25 @@ local function eventsModule(name: string): any
 end
 
 local Lamps = eventsModule("Lamps")
+
+-- The rule the game lays its own item pads by (see the top). Nothing runs when it is required.
+local function levelModule(name: string): any
+	local server = ServerScriptService:FindFirstChild("Server")
+	local folder = server and server:FindFirstChild("Level")
+	local module = folder and folder:FindFirstChild(name)
+	if not (module and module:IsA("ModuleScript")) then
+		warn("[MapAudit] there is no Server.Level." .. name .. "; the item pad distances are skipped")
+		return nil
+	end
+	local loaded, result = pcall(require, module)
+	if not loaded then
+		warn(string.format("[MapAudit] could not read Server.Level.%s: %s", name, tostring(result)))
+		return nil
+	end
+	return result
+end
+
+local StartPads = levelModule("StartPads")
 
 -- ── output ──────────────────────────────────────────────────────────────────
 
@@ -1416,6 +1444,55 @@ end
      mast's upper half (Finale's columnFoot), and the mast's foot is under
      its highest red light (Landing.mastFoot), the two points the landing
      tests are measured from. ]]
+--[[ How far a straight-down ray from `origin` goes before it meets `part`'s box, or nil:
+     it never does within `length`, or it starts inside the part, which Workspace:Raycast
+     never counts either. ]]
+local function downTo(part: BasePart, origin: Vector3, length: number): number?
+	local frame, half = part.CFrame, part.Size / 2
+	local from = frame:PointToObjectSpace(origin)
+	local way = frame:VectorToObjectSpace(Vector3.new(0, -1, 0))
+	local near, far = -math.huge, math.huge
+	for _, axis in { { from.X, way.X, half.X }, { from.Y, way.Y, half.Y }, { from.Z, way.Z, half.Z } } do
+		local at, step, size = axis[1], axis[2], axis[3]
+		if math.abs(step) < 1e-9 then
+			if math.abs(at) > size then
+				return nil
+			end
+		else
+			local enter, leave = (-size - at) / step, (size - at) / step
+			near = math.max(near, math.min(enter, leave))
+			far = math.min(far, math.max(enter, leave))
+		end
+	end
+	if near > far or near < 0 or near > length then
+		return nil
+	end
+	return near
+end
+
+--[[ What something dropped from `origin` lands on within `length` studs, and how far down
+     that is; nil when it is nothing. The maps sit in ServerStorage, where no ray reaches, so
+     it is the nearest of the boxes of `solid`, the parts a body bumps into: exact for a block,
+     close for a wedge, a ball or a mesh. Terrain is in the world, so that is a real ray. ]]
+local function landsOn(solid: { BasePart }, origin: Vector3, length: number): (BasePart?, number)
+	local best, bestPart = math.huge, nil
+	for _, part in solid do
+		local distance = downTo(part, origin, length)
+		if distance and distance < best then
+			best, bestPart = distance, part
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { Workspace.Terrain }
+	params.IgnoreWater = true
+	local ground = Workspace:Raycast(origin, Vector3.new(0, -length, 0), params)
+	if ground and ground.Distance < best then
+		return Workspace.Terrain, ground.Distance
+	end
+	return bestPart, best
+end
+
 local function auditCampaign(root: Model, id: string)
 	if not (CampaignConfig and ModelKit and typeof(ModelKit.findBeacon) == "function") then
 		info("Campaign: not checked (CampaignConfig or Campaign/ModelKit is not synced)")
@@ -1829,53 +1906,14 @@ local function auditCampaign(root: Model, id: string)
 			return list
 		end
 
-		--[[ How far a straight-down ray from `origin` goes before it meets `part`'s box, or nil:
-		     it never does within `length`, or it starts inside the part, which Workspace:Raycast
-		     never counts either. ]]
-		local function downTo(part: BasePart, origin: Vector3, length: number): number?
-			local frame, half = part.CFrame, part.Size / 2
-			local from = frame:PointToObjectSpace(origin)
-			local way = frame:VectorToObjectSpace(Vector3.new(0, -1, 0))
-			local near, far = -math.huge, math.huge
-			for _, axis in { { from.X, way.X, half.X }, { from.Y, way.Y, half.Y }, { from.Z, way.Z, half.Z } } do
-				local at, step, size = axis[1], axis[2], axis[3]
-				if math.abs(step) < 1e-9 then
-					if math.abs(at) > size then
-						return nil
-					end
-				else
-					local enter, leave = (-size - at) / step, (size - at) / step
-					near = math.max(near, math.min(enter, leave))
-					far = math.min(far, math.max(enter, leave))
-				end
-			end
-			if near > far or near < 0 or near > length then
-				return nil
-			end
-			return near
-		end
-
 		-- The floor a round stands this marker's thing on (ModelKit.groundBelow's rule), or nil.
 		local function floorUnder(marker: Instance): Vector3?
 			local origin = (ModelKit.bounds(marker)).Position + Vector3.new(0, RISE, 0)
-			local length = RISE + puzzles.MarkerDrop
-			local best, bestPart = math.huge, nil
-			for _, part in solidParts() do
-				local distance = downTo(part, origin, length)
-				if distance and distance < best then
-					best, bestPart = distance, part
-				end
-			end
-			local params = RaycastParams.new()
-			params.FilterType = Enum.RaycastFilterType.Include
-			params.FilterDescendantsInstances = { Workspace.Terrain }
-			params.IgnoreWater = true
-			local ground = Workspace:Raycast(origin, Vector3.new(0, -length, 0), params)
-			if ground and ground.Distance < best then
-				return ground.Position
-			end
+			local bestPart, best = landsOn(solidParts(), origin, RISE + puzzles.MarkerDrop)
 			if not bestPart then
 				return nil
+			elseif bestPart:IsA("Terrain") then
+				return origin - Vector3.new(0, best, 0)
 			end
 			-- Never a Roof, a Wall or a Ceiling, nor anything inside a model of that name.
 			local node: Instance? = bestPart
@@ -2304,6 +2342,213 @@ local function auditBarricades(root: Model, id: string)
 	end
 end
 
+-- ── item pads ───────────────────────────────────────────────────────────────
+
+-- LevelService stands a survivor this far over the top of the spawn (SPAWN_ROOT_HEIGHT).
+local SPAWN_LIFT = 6
+
+-- The map's parts with a tag, in the order the game reads them: FL_Order, then name.
+local function taggedInOrder(root: Instance, tag: string): { BasePart }
+	local parts = {}
+	for _, descendant in root:GetDescendants() do
+		if descendant:IsA("BasePart") and descendant:HasTag(tag) then
+			table.insert(parts, descendant)
+		end
+	end
+	table.sort(parts, function(a, b)
+		local left = tonumber(a:GetAttribute("FL_Order")) or math.huge
+		local right = tonumber(b:GetAttribute("FL_Order")) or math.huge
+		if left == right then
+			return a.Name < b.Name
+		end
+		return left < right
+	end)
+	return parts
+end
+
+--[[ Where a round puts its first survivor: the first FL_SurvivorSpawn, or the
+     first of the map's SpawnLocations by name (an enabled one before a disabled
+     one). LevelService:getSurvivorSpawnCFrame's order, as far as a map in storage
+     can answer it. ]]
+local function firstSpawn(root: Instance): BasePart?
+	local tagged = taggedInOrder(root, "FL_SurvivorSpawn")
+	if tagged[1] then
+		return tagged[1]
+	end
+	local on, off = {}, {}
+	for _, descendant in root:GetDescendants() do
+		if descendant:IsA("SpawnLocation") then
+			table.insert(if descendant.Enabled then on else off, descendant)
+		end
+	end
+	local spawns = if #on > 0 then on else off
+	table.sort(spawns, function(a, b)
+		if a.Name ~= b.Name then
+			return a.Name < b.Name
+		elseif a.Position.X ~= b.Position.X then
+			return a.Position.X < b.Position.X
+		end
+		return a.Position.Z < b.Position.Z
+	end)
+	return spawns[1]
+end
+
+-- How far along the route a point is (LevelService:getFlowDistance's sum), the
+-- point of the route beside it, and how long the route is.
+local function alongRoute(flow: { BasePart }, position: Vector3): (number, Vector3?, number)
+	local along, beside, travelled = 0, nil, 0
+	local best = math.huge
+	for index = 1, #flow - 1 do
+		local a = flow[index].Position
+		local segment = flow[index + 1].Position - a
+		local squared = segment:Dot(segment)
+		local t = if squared > 1e-6 then math.clamp((position - a):Dot(segment) / squared, 0, 1) else 0
+		local point = a + segment * t
+		local off = (position - point).Magnitude
+		if off < best then
+			best, beside = off, point
+			along = travelled + math.sqrt(squared) * t
+		end
+		travelled += math.sqrt(squared)
+	end
+	return along, beside, travelled
+end
+
+--[[
+	How far a team has to go for its first item.
+
+	A restock fills pads near the team and no others, so a map whose first pad is
+	a few streets from the survivor spawn opens with nothing in reach. The game
+	lays a few of its own there as the map loads, and this says so ahead of time,
+	by the same rule. The other lines are what makes that happen: a route that
+	runs over the top of the ceiling, where the first pad is, how long a stretch of
+	the route has none, and any pad up on a roof, which nobody takes anything from.
+]]
+local function auditItemPads(root: Model)
+	local rules = DirectorConfig and DirectorConfig.ItemPlacement.SpawnPads
+	local spawn = firstSpawn(root)
+	-- With no spawn in the map there is nothing to measure from; said above.
+	if not rules or not StartPads or not spawn then
+		return
+	end
+	local solid = {}
+	for _, descendant in root:GetDescendants() do
+		if descendant:IsA("BasePart") and descendant.CanCollide then
+			table.insert(solid, descendant)
+		end
+	end
+	local flow = taggedInOrder(root, "FL_FlowNode")
+	local spawnTop = spawn.Position + Vector3.new(0, spawn.Size.Y / 2, 0)
+	local stand = spawnTop + Vector3.new(0, SPAWN_LIFT, 0)
+	local spawnFlow, spawnBeside, length = alongRoute(flow, stand)
+	local under, down = landsOn(solid, stand, 20)
+	local floor = if under then stand.Y - down else nil
+
+	local alongs, pads = {}, {}
+	for _, part in taggedInOrder(root, "FL_ItemSpawn") do
+		local along, beside = alongRoute(flow, part.Position)
+		table.insert(alongs, along)
+		table.insert(pads, {
+			top = part.Position + Vector3.new(0, part.Size.Y / 2, 0),
+			flow = along,
+			route = if beside then beside.Y else nil,
+			name = part.Name,
+		})
+	end
+	local count, nearest = StartPads.near(pads, {
+		position = stand,
+		flow = spawnFlow,
+		floor = floor,
+	}, function(pad): boolean
+		local lies = landsOn(solid, pad.top + Vector3.new(0, 0.5, 0), 4.5)
+		return not lies or not StartPads.nobodyStands(lies, root)
+	end)
+
+	if count >= rules.MinNear then
+		ok(
+			string.format(
+				"%d item pads the team can use within %d studs of where it starts, the nearest %.0f off",
+				count,
+				rules.FarFromSpawn,
+				nearest or 0
+			)
+		)
+	else
+		local why = StartPads.why(#pads, count, nearest)
+		local own = string.format(
+			"tag %d or more flat parts FL_ItemSpawn within %d studs of the spawn, along the route",
+			rules.MinNear,
+			rules.FarFromSpawn
+		)
+		if rules.Enabled then
+			info(
+				string.format(
+					"%s, so the game lays up to %d of its own round the spawn when the map loads. To choose the "
+						.. "spots yourself, %s",
+					why,
+					rules.Count,
+					own
+				)
+			)
+		else
+			todo(string.format("%s, so the team starts with nothing to pick up: %s", why, own))
+		end
+	end
+
+	-- The route itself up on the ceiling, and every pad and node with it.
+	if floor and spawnBeside and spawnBeside.Y - floor > rules.Lofty then
+		todo(
+			string.format(
+				"the FL_FlowNode route runs %.0f studs over the floor the team starts on, so it is on top of a "
+					.. "ceiling or a roof, and what TagMap put along it is up there too. Name that part Ceiling or "
+					.. "Roof and run studio-scripts/TagMap.lua again: it then looks underneath",
+				spawnBeside.Y - floor
+			)
+		)
+	end
+	if length > 0 and #alongs > 0 then
+		table.sort(alongs)
+		local first, last = alongs[1], alongs[#alongs]
+		local run = first
+		for index = 2, #alongs do
+			run = math.max(run, alongs[index] - alongs[index - 1])
+		end
+		info(
+			string.format(
+				"  %d item pads along a route of %.0f studs: the first at %.0f, the last at %.0f, and at most %.0f "
+					.. "with none (a restock reaches about %d either side of a survivor)",
+				#alongs,
+				length,
+				first,
+				last,
+				math.max(run, length - last),
+				DirectorConfig.ItemPlacement.ItemSectionSpan
+			)
+		)
+	end
+	local lofty = {}
+	for _, pad in pads do
+		local close = StartPads.gap(pad.top, pad.flow, stand, spawnFlow) <= rules.FarFromSpawn
+		if StartPads.lofty(pad.top.Y, pad.route, if close then floor else nil) then
+			table.insert(lofty, pad.name)
+		end
+	end
+	if #lofty > 0 then
+		table.sort(lofty)
+		info(
+			string.format(
+				"  %d item pad(s) stand more than %d studs over the route beside them, or over the floor the team "
+					.. "starts on (%s%s): if that is a roof, a ceiling or a treetop, nobody can reach what is put "
+					.. "there, so drag them down",
+				#lofty,
+				rules.Lofty,
+				table.concat(lofty, ", ", 1, math.min(#lofty, 5)),
+				if #lofty > 5 then ", ..." else ""
+			)
+		)
+	end
+end
+
 local function auditMap(root: Model)
 	local id = root.Name
 	local definition = MapConfig.get(id)
@@ -2474,6 +2719,7 @@ local function auditMap(root: Model)
 			ok(string.format("%s: %d", entry.tag, count))
 		end
 	end
+	auditItemPads(root)
 	if (tagCounts.FL_RescueCloset or 0) > 0 and closetModels == 0 then
 		todo(
 			"FL_RescueCloset is only on parts; tag the closet MODEL too, its pivot is where a rescued survivor stands"

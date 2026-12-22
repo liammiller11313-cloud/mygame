@@ -299,6 +299,8 @@ local function build()
 	field.TextColor3 = COLOR.TextPrimary
 	field.PlaceholderText = "ENTER CODE"
 	field.PlaceholderColor3 = COLOR.TextDim
+	-- A new TextBox holds the word "TextBox", which would hide ENTER CODE and go out in front of the code.
+	field.Text = ""
 	field.TextXAlignment = Enum.TextXAlignment.Left
 	field.ClearTextOnFocus = false
 	field.TextEditable = true

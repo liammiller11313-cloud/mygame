@@ -18,6 +18,13 @@
 	The spent crate leaves a translucent ghost behind rather than disappearing
 	outright, so the SPOT still reads as "a crate lives here" — a player who
 	learns the map should be able to plan around a crate that is not there yet.
+
+	── HELD FOR, OR WALKED UP TO ────────────────────────────────────────────────
+	Holding the interact key takes 2.5 seconds and any hit cancels it, so in a
+	fight a player who was out of ammunition stood still, was hit, and got
+	nothing. Somebody that short now takes a crate by reaching it (_collect),
+	whether they are holding the key on it or not. The hold stays for topping up
+	early: walking past with a nearly full gun must never spend one.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -28,13 +35,17 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local Enums = require(Shared.Enums)
 local MapConfig = require(Shared.Config.MapConfig)
 local ModifierConfig = require(Shared.Config.ModifierConfig)
+local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
 local CRATE = MapConfig.AmmoCrates
+local PA = Attributes.Player
+local STATE = Enums.SurvivorState
 
 local AmmoCrateService = {}
 
@@ -49,13 +60,21 @@ type CrateRecord = {
 	--[[ Where the model lives, so a crate removed outright (LeaveGhost off) has
 	     somewhere to come back to. See setSpent. ]]
 	home: Instance?,
+	-- The box round it, measured once: a crate does not move. See within.
+	frame: CFrame,
+	size: Vector3,
 }
 
 local crates: { CrateRecord } = {}
 local byModel: { [Model]: CrateRecord } = {}
 local accumulator = 0
+local sinceCollect = 0
 
 local TICK_INTERVAL = 0.5
+
+--[[ How often crates look for somebody walking up to them. A sprinter covers
+     under four studs between two looks, so nobody runs through one unseen. ]]
+local COLLECT_INTERVAL = 0.15
 
 local function serverNow(): number
 	return Workspace:GetServerTimeNow()
@@ -200,6 +219,7 @@ function AmmoCrateService:rebuild()
 		end
 
 		local index = tonumber(string.match(model.Name, "(%d+)%s*$") or "") or (#crates + 1)
+		local frame, size = model:GetBoundingBox()
 
 		local record: CrateRecord = {
 			model = model,
@@ -207,6 +227,8 @@ function AmmoCrateService:rebuild()
 			spentUntil = 0,
 			looks = captureLooks(model),
 			home = model.Parent,
+			frame = frame,
+			size = size,
 		}
 
 		model:SetAttribute(Attributes.Crate.Index, index)
@@ -289,8 +311,118 @@ function AmmoCrateService:consume(player: Player, model: Instance): boolean
 	return true
 end
 
+--[[ What stands between a survivor and a crate, asked of the things that would
+     stop them walking to it. A gun on the floor, a ledge's catch box or a pool
+     of fire is not a wall. ]]
+local wallParams = RaycastUtil.excluding({})
+wallParams.RespectCanCollide = true
+
+--[[ Whether somebody standing at `from` has reached this crate: AutoReach from
+     the nearest point of its box, with nothing solid in between, or a crate
+     would be spent through the wall it stands against. The nearest point and
+     not the middle, which can be under the floor. `bodies` are everybody who
+     might be in the way, theirs included. ]]
+local function within(record: CrateRecord, from: Vector3, bodies: { Instance }): boolean
+	local half = record.size * 0.5
+	local at = record.frame:PointToObjectSpace(from)
+	local nearest = record.frame
+		* Vector3.new(
+			math.clamp(at.X, -half.X, half.X),
+			math.clamp(at.Y, -half.Y, half.Y),
+			math.clamp(at.Z, -half.Z, half.Z)
+		)
+	local gap = nearest - from
+	if gap.Magnitude > CRATE.AutoReach then
+		return false
+	end
+	local ignore = table.clone(bodies)
+	table.insert(ignore, record.model)
+	wallParams.FilterDescendantsInstances = ignore
+	return Workspace:Raycast(from, gap, wallParams) == nil
+end
+
+--[[
+	Hands a crate to a survivor who is really short of ammunition and has walked
+	up to it. See MapConfig.AmmoCrates.AutoNeed.
+
+	Two players at one crate: the emptier one has it, once a pass. A crate
+	somebody is holding the key on is left to whoever is holding it. One of those
+	who is short has it on arrival all the same: the prompt asks for the key from
+	fourteen studs off, so most people run up to a crate with it already down, and
+	made to wait the hold out they would be worse off than with nothing pressed.
+	Under NO AMMO DROPS a spent crate stays spent, so there taking one is always a
+	choice.
+]]
+function AmmoCrateService:_collect()
+	if
+		CRATE.AutoNeed <= 0
+		or Workspace:GetAttribute(Attributes.Game.RoundState) ~= Enums.RoundState.InProgress
+		or ModifierConfig.blocksCrateRespawn(Workspace)
+	then
+		return
+	end
+	local survivors = Registry.find("SurvivorService")
+	local inventory = Registry.find("InventoryService")
+	if not survivors or not inventory then
+		return
+	end
+
+	local short: { { player: Player, need: number, from: Vector3, eyes: Vector3 } } = {}
+	for _, player in survivors:getAliveSurvivors() do
+		local state = survivors:getState(player)
+		local need = inventory:ammoNeed(player)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if
+			need >= CRATE.AutoNeed
+			and (state == STATE.Healthy or state == STATE.Hurt)
+			-- Neither of these has a gun in its hands.
+			and player:GetAttribute(PA.IsWalrus) ~= true
+			and player:GetAttribute(PA.ManningTurret) ~= true
+			and root
+		then
+			local head = player.Character:FindFirstChild("Head") or root
+			table.insert(short, { player = player, need = need, from = root.Position, eyes = head.Position })
+		end
+	end
+	if #short == 0 then
+		return
+	end
+	table.sort(short, function(a, b)
+		return a.need > b.need
+	end)
+
+	local bodies: { Instance } = survivors:getSurvivorCharacters()
+	local horde = Workspace:FindFirstChild("Infected")
+	if horde then
+		table.insert(bodies, horde)
+	end
+
+	for _, record in crates do
+		if record.spentUntil > 0 or not record.model.Parent then
+			continue
+		end
+		for index, entry in short do
+			local holder = survivors:holderOf(record.model, entry.player)
+			--[[ From the middle of the body, and then from the eyes: a crate on a
+			     table is over its edge, and the edge is level with the hips. ]]
+			if
+				(holder == nil or holder == entry.player)
+				and (within(record, entry.from, bodies) or within(record, entry.eyes, bodies))
+				and self:consume(entry.player, record.model)
+			then
+				-- Or it would run on, and end by telling them somebody else took it.
+				survivors:endHold(entry.player, record.model)
+				table.remove(short, index)
+				break
+			end
+		end
+	end
+end
+
 --[[ Every crate back, immediately. RoundService calls this between rounds so a
-     new round never starts with three crates still on cooldown from the last. ]]
+     new round never starts with three crates still on cooldown from the last,
+     and RequisitionService when somebody buys an AIRDROP, which works under NO
+     AMMO DROPS too: it is bought to put right what that modifier does. ]]
 function AmmoCrateService:resetAll()
 	for _, record in crates do
 		if record.spentUntil > 0 then
@@ -340,6 +472,12 @@ function AmmoCrateService:start()
 	     Polling here rather than one task.delay per crate means six crates cost
 	     one timer instead of six. ]]
 	serviceTrove:connect(RunService.Heartbeat, function(dt)
+		sinceCollect += dt
+		if sinceCollect >= COLLECT_INTERVAL then
+			sinceCollect = 0
+			self:_collect()
+		end
+
 		accumulator += dt
 		if accumulator < TICK_INTERVAL then
 			return

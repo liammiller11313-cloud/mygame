@@ -24,14 +24,15 @@ While you are in it:
   pointing. Now the turret, its arc and whatever is coming down it are all in
   frame. Scroll to choose how far back, between 7 and 18 studs.
 - The gun aims where **your camera** points and fires on your **normal fire
-  button**.
+  button**. With a mouse, hold the **right button** to turn it.
 - **The barrel follows your aim, pitch included**, up to 28° — past that it stops
   and the rounds keep going, which is what a real emplacement does.
 - **You can miss.** A round that finds nothing still fires: sound, muzzle, and a
   tracer that stops on whatever it buries itself in. A trigger pull that produced
   nothing at all read as the turret being broken rather than as you missing.
-- Your own weapon is put away. The viewmodel goes off screen and the trigger does
-  not fire it, because it is firing the turret instead.
+- Your own weapon is put away. The viewmodel goes off screen, the trigger does not
+  fire it, because it is firing the turret instead, and Aim does not raise its
+  sights.
 - The bar over the turret reads **MANUAL** instead of **AUTO**.
 - It shoots **half again as fast** — 4.5 rounds a second against the automatic
   3.0 — for the same damage per round.

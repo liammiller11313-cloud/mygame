@@ -27,6 +27,11 @@
 	seventeen minutes; publishing only what moved keeps that comfortably inside a
 	budget that is measured per minute.
 
+	The same fold keeps two things no board shows: the campaigns a player has got
+	out of, and their kills by weapon, which the service record's badges and
+	masteries are read from. The Roblox badges that go with an earned title are
+	awarded straight after it, for the ones that have one. See awardBadges.
+
 	Nothing is published mid-round. A board that updated live would be a board
 	that has a player on it for a wave they died on.
 
@@ -56,17 +61,22 @@
 	screen in the game and must never be the thing that stops a round starting.
 ]]
 
+local BadgeService = game:GetService("BadgeService")
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local UserService = game:GetService("UserService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local EngineCompat = require(Shared.Util.EngineCompat)
 local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local LeaderboardConfig = require(Shared.Config.LeaderboardConfig)
+local MapConfig = require(Shared.Config.MapConfig)
+local RecordConfig = require(Shared.Config.RecordConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
@@ -105,6 +115,10 @@ local lastRequestAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :
      ProgressionService's own roster: somebody who joined during the results
      screen did not survive to wave nine and must not be published as having. ]]
 local present: { [Player]: boolean } = {}
+
+--[[ The Roblox badges already asked about for each player this session, so a
+     badge costs its two web calls once and not after every round. ]]
+local badgesAsked: { [Player]: { [number]: boolean } } = {}
 
 local warned: { [string]: boolean } = {}
 local function warnOnce(tag: string, message: string)
@@ -215,10 +229,83 @@ local function publish(board: any, userId: number, value: number)
 	end
 end
 
---[[ The round, folded into every present player's lifetime totals and published.
-     Runs in its own task per player: a SetAsync yields, and three of them for
-     four players inside the round-ended handler would hold up everything else
-     listening to that signal. ]]
+-- ── Roblox badges ───────────────────────────────────────────────────────────
+
+--[[
+	Awards the Roblox badge of every title this player has earned that has one
+	(RecordConfig.Titles, badgeId; 0 is none, and none is all there is until
+	somebody makes one on the Creator Dashboard).
+
+	Asked after every round and once as a profile loads, so a badge made months
+	after its title was earned still reaches everybody who earned it. Read off the
+	counters alone: the owner's account wears every title without earning them,
+	and a badge is public and for ever.
+
+	Never from Studio, where a test would hand out the real thing, and never for a
+	profile that could not be read. Every call can fail and none of them matters
+	to a round, so each badge is asked about on a thread of its own.
+]]
+local function awardBadges(player: Player)
+	local profiles = Registry.find("ProfileService")
+	if
+		RunService:IsStudio()
+		or not profiles
+		or not profiles:isReady(player)
+		or profiles:isDegraded(player)
+		or player.UserId <= 0
+	then
+		return
+	end
+	local asked = badgesAsked[player]
+	if not asked then
+		asked = {}
+		badgesAsked[player] = asked
+	end
+	for _, title in RecordConfig.titlesOf(profiles:getRecord(player)) do
+		local badgeId = title.badgeId
+		if badgeId <= 0 or asked[badgeId] then
+			continue
+		end
+		asked[badgeId] = true
+		task.spawn(function()
+			local known, has = pcall(function()
+				return BadgeService:UserHasBadgeAsync(player.UserId, badgeId)
+			end)
+			if known and has == true then
+				return
+			end
+			local awarded, answer = pcall(function()
+				return EngineCompat.method(BadgeService, "AwardBadgeAsync", "AwardBadge")(
+					BadgeService,
+					player.UserId,
+					badgeId
+				)
+			end)
+			-- (Whoever has left meanwhile has nothing to be asked for, or warned about.)
+			if player.Parent and (not awarded or answer ~= true) then
+				--[[ Asked again after their next round: most failures are a busy minute.
+				     A plain "no" is usually an id from another experience, or a badge
+				     that is switched off, which is worth saying where the id was
+				     pasted: nothing else would show that no badge ever came. ]]
+				asked[badgeId] = nil
+				warnOnce(
+					"badge" .. badgeId,
+					string.format(
+						"could not award badge %d for the title %s: %s",
+						badgeId,
+						title.id,
+						if awarded
+							then "Roblox said no. Is it a badge of this experience, and is it enabled?"
+							else tostring(answer)
+					)
+				)
+			end
+		end)
+	end
+end
+
+-- ── a round's end ───────────────────────────────────────────────────────────
+
 --[[
 	Whether THIS player won, which in Versus is not what the outcome says.
 
@@ -240,6 +327,36 @@ local function wonFor(player: Player, victory: boolean): boolean
 	return victory
 end
 
+--[[
+	What a won Campaign round adds for somebody who was on the helicopter: one to
+	the campaigns they have won, and one to this map's own count. Dying on the way
+	is still a win on the victories board, and not an escape.
+
+	Asked in a pcall by its caller. These two are read by a badge and a number on
+	a card; the eight totals beside them are read by the boards, and must not be
+	lost to a fault in here.
+]]
+local function addEscape(player: Player, contribution: { [string]: number })
+	if Attributes.get(Workspace, GA.Mode, GameModeConfig.DefaultMode) ~= GameModeConfig.Modes.Campaign then
+		return
+	end
+	local campaign = Registry.find("CampaignService")
+	if not campaign or typeof(campaign.hasEscaped) ~= "function" or not campaign:hasEscaped(player) then
+		return
+	end
+	contribution.campaignWins = 1
+	local maps = Registry.find("MapService")
+	local map = if maps and typeof(maps.getCurrentId) == "function" then maps:getCurrentId() else ""
+	local counter = RecordConfig.Campaigns[map]
+	if counter then
+		contribution[counter] = 1
+	end
+end
+
+--[[ The round, folded into every present player's lifetime totals and published.
+     Publishing runs in its own task per player: a SetAsync yields, and three of
+     them for four players inside the round-ended handler would hold up
+     everything else listening to that signal. ]]
 local function onRoundEnded(outcome: string)
 	local victory = outcome == Enums.RoundState.Victory
 	local waveReached = math.max(math.floor(tonumber(Attributes.get(Workspace, GA.WaveIndex, 0)) or 0), 0)
@@ -277,11 +394,13 @@ local function onRoundEnded(outcome: string)
 	end
 
 	for _, player in Players:GetPlayers() do
-		-- Walked out (LEAVE MATCH): no share of a round they did not finish, as EconomyService.
+		--[[ Walked out (LEAVE MATCH), or was never in it at all: no share of a
+		     round they did not play, as EconomyService. ]]
 		if
 			not present[player]
 			or not profiles:isReady(player)
 			or player:GetAttribute(Attributes.Player.LeftMatch) == true
+			or (stats and typeof(stats.tookPart) == "function" and not stats:tookPart(player))
 		then
 			continue
 		end
@@ -293,7 +412,7 @@ local function onRoundEnded(outcome: string)
 		end
 
 		local row = rows[player.Name]
-		local contribution = {
+		local contribution: { [string]: number } = {
 			rounds = 1,
 			victories = if wonFor(player, victory) then 1 else 0,
 			bestWave = if classic then waveReached else 0,
@@ -304,7 +423,18 @@ local function onRoundEnded(outcome: string)
 			revives = if typeof(row) == "table" then row.revives else 0,
 		}
 
+		if victory then
+			pcall(addEscape, player, contribution)
+		end
+
+		--[[ Both folds before anything yields. ProgressionService flushed this
+		     player's profile a moment ago and is waiting on the store; the sync
+		     it sends when that answers is the one that carries these. ]]
 		local moved = profiles:recordLifetime(player, contribution)
+		if stats and typeof(stats.weaponKills) == "function" then
+			profiles:recordWeapons(player, stats:weaponKills(player))
+		end
+		awardBadges(player)
 		if not next(moved) then
 			continue
 		end
@@ -456,7 +586,18 @@ function LeaderboardService:init()
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
 		present[player] = nil
 		lastRequestAt[player] = nil
+		badgesAsked[player] = nil
 	end)
+
+	for _, map in MapConfig.idsForMode(GameModeConfig.Modes.Campaign) do
+		if not RecordConfig.Campaigns[map] then
+			warnOnce(
+				"campaign" .. map,
+				map
+					.. " is a Campaign map with no row in RecordConfig.Campaigns: escapes from it will not count"
+			)
+		end
+	end
 end
 
 function LeaderboardService:start()
@@ -476,6 +617,23 @@ function LeaderboardService:start()
 	else
 		warn("[LeaderboardService] no RoundService; nothing will ever be published")
 	end
+	--[[ And on arrival, as EconomyService and ProgressionService do: somebody who
+	     comes, or comes back, in the last wave of a round has no wave edge left.
+	     Without this they were paid for the win and it was on no record of theirs. ]]
+	serviceTrove:connect(Players.PlayerAdded, function(player: Player)
+		local active = Registry.find("RoundService")
+		if active and typeof(active.isRunning) == "function" then
+			local ok, running = pcall(active.isRunning, active)
+			if ok and running then
+				present[player] = true
+			end
+		end
+	end)
+
+	local profiles = Registry.find("ProfileService")
+	if profiles and profiles.loaded then
+		serviceTrove:add(profiles.loaded:connect(awardBadges))
+	end
 end
 
 function LeaderboardService:destroy()
@@ -484,6 +642,7 @@ function LeaderboardService:destroy()
 	table.clear(fetching)
 	table.clear(stores)
 	table.clear(present)
+	table.clear(badgesAsked)
 end
 
 Registry.register("LeaderboardService", LeaderboardService)

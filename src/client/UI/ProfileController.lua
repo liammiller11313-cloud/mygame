@@ -372,7 +372,12 @@ local function onSynced(payload: any)
 		return
 	end
 
-	state.dollars = if typeof(payload.dollars) == "number" then math.max(payload.dollars, 0) else 0
+	--[[ The attribute's balance when there is one: it is written on every change, and
+	     this payload can be older. CLAIM TODAY sends the profile a moment before it
+	     pays, so a sync that landed after the money took it off the screen again,
+	     and out of the shop, until the next kill. ]]
+	local balance = Attributes.get(player, PA.Dollars, payload.dollars)
+	state.dollars = if typeof(balance) == "number" then math.max(balance, 0) else 0
 	state.owned = if typeof(payload.owned) == "table" then payload.owned else {}
 	state.degraded = payload.degraded == true
 	state.active = LoadoutConfig.clampIndex(payload.active)

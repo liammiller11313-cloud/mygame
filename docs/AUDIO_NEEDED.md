@@ -92,24 +92,30 @@ Each needs to be identifiable in under half a second through a firefight.
 | **Jockey ride** | Cackling laughter that continues while it's steering someone — that's how teammates locate the victim. |
 | **Charger idle** | Fast, ragged, panting breath. Something moving quickly toward you. |
 | **Charger charge** | A bellow as it commits. **This is the dodge cue** — it needs a hard, unmistakable transient at the front. |
+| **Boomer gurgle** (`BoomerIdle`) | A stand-in today — the Common's groan, pitched down. Wanted: something wet and bloated, sloshing as it walks. Heard every 4 s while it closes in, so it must not tire the ear. |
+| **Boomer heave** (`BoomerHeave`) | A stand-in today — the same groan, lower and louder. Wanted: a retch. It starts the vomit and plays again as that lands, so nobody may mistake it for the gurgle. |
+| **Spitter hiss** (`SpitterIdle`) | A stand-in today — the Hunter's growl pitched well above everything the Hunter does with it. Wanted: a hiss, nothing like a growl. Heard every 4 s while it walks up or backs off to reload, and as it rears up to spit. |
 | **Adrenaline shot** | A stand-in today — the survivor's gasp, pitched down. Wanted: the injector itself. A hard click and a hiss, then the gasp on top. It carries further than the pill bottle on purpose, because a teammate hearing it has learned that somebody is about to run at something. |
 | **Witch cry** | Distant, quiet sobbing. Audible from very far away, and genuinely unsettling. This one should make players *slow down*. |
 | **Witch summon** | A rising wail that resolves into a scream — the moment she calls the horde. Everyone in the round should know what just happened. |
 | **Witch startle** | A shriek, then silence. |
 | **Tank roar** | The set-piece announcement. Huge, guttural, longer than you think it needs to be. |
 | **Tank footstep** | Heavy, low, ground-shaking. Loops while it runs. Should be audible through walls. |
+| **Tank swing** (`TankSwing`) | A stand-in today — the Charger's bellow, pitched down. Wanted: one short grunt of effort with a hard front. The blow lands 0.4 s after it starts, so all of the warning is in the first tenth. |
 
-### Metallic — all six are placeholders today
+### Metallic — all seven are placeholders today
 Every `Metallic*` cue in `AudioConfig.Infected` is an existing sample re-pitched.
-They work, they are distinguishable, and none of them is right. Two of the six
-are load-bearing and should be replaced first: **wind** and **vent** are the only
-warning a player gets before a charge and the only signal that the damage window
-is open, and the whole fight is unreadable without them.
+They work, they are distinguishable, and none of them is right. Three of the seven
+are load-bearing and should be replaced first: **wind**, **pound wind** and
+**vent** are the only warning a player gets before a charge, the only one before
+the ground pound and the only signal that the damage window is open, and the
+whole fight is unreadable without them.
 
 | Cue | What it should be |
 |---|---|
 | **Metallic roar** | Not a throat. Something enormous and mechanical announcing itself — a horn, a klaxon, metal under load. It must not be mistakable for a Tank at any distance. |
 | **Metallic wind** | **The charge tell.** Drills spinning up: a rising whine with a hard start. A player who hears this has about a second to leave the lane. |
+| **Metallic pound wind** (`MetallicPoundWind`) | **The other tell.** The floor cracking under it, 0.7 s before the pound. Stone, where the charge's is metal: one means step out of its lane and the other means get away from its feet. |
 | **Metallic vent** | **The window.** Pressure escaping — a long steam hiss with a metallic edge. This is "shoot it now" and it needs to cut through a firefight. |
 | **Metallic charge** | The commit. Engine and drills at full speed, sustained, getting louder as it closes. |
 | **Metallic slam** | Both drills into the ground. Concrete, not flesh. Should feel like it moved the floor. |
@@ -183,9 +189,41 @@ row has its own recording, its pitch band can go back to a natural few percent.
 | **InLight** | Stepping into the extraction light, or into a light tower's ring in Campaign | The generator's solved chime, pitched up | A bright **relay chime** — a relay closing with a clean ping, the sound of lights coming on. |
 | **PullChain** | Releasing PLAY on the title screen | The generator panel press, pitched down | A **pull-chain clack** — the chain on a bare bulb's switch. |
 
+Two more borrow the radio's sample, just above that block: a teammate pinging
+something, and a line off their message wheel. Both are heard over a fight and
+several times a minute, so they must be short, and unlike each other.
+
+| Cue | Plays when | Stand-in today | What it should be |
+|---|---|---|---|
+| **Ping** | A teammate marks something, and when you do | The objective-change cue, pitched up | A **single soft radio blip**, a quarter of a second at most. |
+| **Callout** | A teammate says a line off the wheel, and when you do | The same cue, pitched further up | A **radio key clicking open**: a dry click and a breath of static. |
+
 Creator Store terms that tend to find these: `fluorescent flicker`, `light
 switch`, `pull chain`, `rubber stamp`, `paper slam`, `clock tick`, `counter
 click`, `radio beep`, `metal crack`, `braam`, `trailer hit`, `level up chime`.
+
+---
+
+## Menu outside — nine stand-ins
+
+What the safe room hears through its walls while the menu sits idle
+(`AudioConfig.MenuOutside`; UI/MenuOutside plays them, UI/MenuCinema captions
+them): one far-off sound about once a minute, and the generator once a session,
+just before the lights come on. Each borrows a sample the bank already has, on a
+pitch band clear of the cues it borrows from. Replace the `id` in that row's `cue`;
+`length` and `fadeOut` trim it, so a longer recording is fine. Keep them quiet,
+mono and heard through a wall.
+
+| Row | Stand-in today | What it should be |
+|---|---|---|
+| **Groan** | The Common's four groans, pitched down | Good as it is: real recordings |
+| **Door** | A wood impact, twice | Two or three muffled knocks, then a handle rattle: 1.5–2.5 s, low-passed around 2 kHz, peak −12 dBFS, no tail over 0.4 s. Then take `again` out of the row and set the pitch to 0.97–1.03 |
+| **Horde** | The horde's roar, pitched down, first 6 s | A crowd of groans several streets away: 4–6 s, low-passed around 1 kHz, a slow swell and fall, no single voice, −16 dBFS |
+| **Overhead** | The Tank's footsteps, first 4 s | Three or four slow, heavy thuds through a ceiling with a little debris after the last: 2–3 s, low-passed around 1.5 kHz, −12 dBFS. The bulb dips at 0.25 s and 0.47 s: put the first two thuds there, or move `UITheme.Outbreak.Dips` |
+| **Glass** | A glass impact, pitched far down | Good as it is: a real recording |
+| **Crying** | The Witch's crying, first 6 s | Good as it is: a real recording |
+| **RadioIndoors**, **RadioInfected** | The objective-change blip, pitched up | A squelch, then band-limited static (300 Hz–3 kHz) fading out: 1.2–2 s, no voice, −14 dBFS |
+| **Generator** | The generator start-up, pitched down, first 3.5 s | One failed pull, then a second that catches and settles by 2.5 s: 3–4 s, −10 dBFS |
 
 ---
 
@@ -337,13 +375,18 @@ Two things to check on every result before you commit to it:
 | **Hunter** pounce | `monster scream`, `creature shriek`, `beast attack` |
 | **Jockey** | `insane laugh`, `creepy laugh`, `evil giggle`, `maniacal laugh` |
 | **Charger** | `heavy breathing monster`, `creature pant`, `monster bellow`, `beast roar` |
+| **Boomer** gurgle | `monster gurgle`, `stomach gurgle`, `wet breathing monster` |
+| **Boomer** heave | `retch`, `gagging`, `monster vomit` |
+| **Spitter** hiss | `creature hiss`, `snake hiss`, `reptile hiss` |
 | **Witch** cry | `woman crying`, `girl sobbing`, `creepy crying`, `female weeping` |
 | **Witch** scream | `woman scream`, `female shriek`, `horror scream` |
 | **Tank** roar | `monster roar`, `giant roar`, `beast roar deep`, `demon roar` |
 | **Tank** footstep | `heavy footstep`, `giant footstep`, `stomp`, `earth thud` |
+| **Tank** swing | `monster grunt`, `heavy effort grunt`, `beast snort` |
 | **Adrenaline** shot | `syringe injection`, `injector click`, `epipen`, `needle stab` |
 | **Metallic** roar | `mech roar`, `robot roar`, `industrial horn`, `metal groan large` |
 | **Metallic** wind | `drill spin up`, `motor whine rising`, `machine spool up` |
+| **Metallic** pound wind | `concrete crack`, `stone cracking`, `rock splitting` |
 | **Metallic** vent | `steam release`, `pressure hiss`, `air valve burst` |
 | **Metallic** charge | `heavy machinery loop`, `engine roar`, `drill running` |
 | **Metallic** slam | `heavy metal impact concrete`, `pile driver`, `industrial slam` |

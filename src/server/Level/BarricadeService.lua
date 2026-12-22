@@ -657,7 +657,16 @@ function BarricadeService:blocking(origin: Vector3, towards: Vector3, range: num
 	end
 
 	local reach = math.min(range or BarricadeConfig.ProbeRange, distance)
-	local hit = Workspace:Raycast(origin, delta.Unit * reach, probeParams)
+	--[[ As wide and tall as a body, so the gap between two planks is not a way through.
+	     And upright: tipped at somebody higher up, its foot is already in the door this
+	     body is pressed against, and a cast never reports what it starts inside. ]]
+	local flat = Vector3.new(delta.X, 0, delta.Z)
+	local hit = Workspace:Blockcast(
+		CFrame.lookAlong(origin, if flat.Magnitude > 0.1 then flat.Unit else Vector3.zAxis),
+		Vector3.new(1.5, 5, 0.2),
+		delta.Unit * reach,
+		probeParams
+	)
 	if not hit then
 		return nil
 	end

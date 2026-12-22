@@ -34,9 +34,12 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Attributes = require(Shared.Net.Attributes)
+local CalloutConfig = require(Shared.Config.CalloutConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local MapConfig = require(Shared.Config.MapConfig)
+local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local AbilityConfig = require(Shared.Config.AbilityConfig)
 local Remotes = require(Shared.Net.Remotes)
@@ -46,6 +49,8 @@ local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
 local Types = require(Shared.Types)
 local EngineCompat = require(Shared.Util.EngineCompat)
+
+local SurvivorColours = require(script.Parent.SurvivorColours)
 
 local S = GameConfig.Survivor
 local INTERACT_RANGE = GameConfig.Interaction.Range
@@ -104,6 +109,9 @@ local FLOW_PUBLISH_INTERVAL = 0.25
 -- Cheap anti-spam on the interaction remotes. Not balance; just rate limiting.
 local INTERACT_REQUEST_INTERVAL = 0.1
 
+-- How long a body that has been asked for is still counted on (canTeamRecover).
+local BODY_OVERDUE = 20
+
 local SurvivorService = {}
 
 SurvivorService.stateChanged = Signal.new() -- (player, newState, oldState)
@@ -159,9 +167,20 @@ local awaitingRescue: { Player } = {} -- dead players queued for a closet, oldes
 local clientMap: { [Player]: string } = {}
 
 --[[ Player:LoadCharacter by its 2026 name, LoadCharacterAsync, where the engine
-     has it. The old name still works and only warns; see EngineCompat. ]]
-local function loadCharacter(player: Player)
+     has it. The old name still works and only warns; see EngineCompat.
+
+     It yields, for seconds when an avatar is slow to load, and the player can
+     press LEAVE MATCH in that time. leaveRound can only take away the body it
+     finds, so one that arrived afterwards stood in the world with nobody in it,
+     through the rest of the round and into the next. That one goes here. ]]
+local function loadCharacter(player: Player, record)
 	EngineCompat.method(player, "LoadCharacterAsync", "LoadCharacter")(player)
+
+	local character = player.Character
+	if character and records[player] == record and record.state == STATE.Spectating then
+		player.Character = nil
+		character:Destroy()
+	end
 end
 
 --[[ The map the round is on, or "" in the lobby. Read from the attribute rather
@@ -356,16 +375,11 @@ end
 	player without it.
 ]]
 local SPAWN_OWNERSHIP_TIME = 0.5
---[[ Ping callouts. One key, one line of dialogue, and a cooldown so it cannot be
-     held down to flood every client's subtitle queue. ]]
-local PING_COOLDOWN = 1.6
-local PING_MAX_RANGE = 700
-local PING_SUBTITLE_SECONDS = 2.4
-local PING_LINES = table.freeze({
-	Location = "Over here!",
-	Infected = "Contact!",
-	Pickup = "Supplies here!",
-})
+--[[ How often somebody holding USE on a friend who already has help is told so.
+     The key asks again every 0.6 s for as long as it is held. ]]
+local HELPED_NOTICE_EVERY = 3
+-- Where the horde and its remains stand, which no line of sight stops at.
+local BODY_FOLDERS = table.freeze({ "Infected", "FL_Gore" })
 
 local serviceTrove = Trove.new()
 
@@ -436,6 +450,13 @@ local GOD_RESPAWN_STATES: { [string]: boolean } = {
 	[STATE.Pinned] = true,
 }
 
+--[[ Whether there is a round on, its prep included. Read from the attribute for
+     the reason currentMapId is: this file only needs to know it, not who runs it. ]]
+local function roundRunning(): boolean
+	local state = Workspace:GetAttribute(Attributes.Game.RoundState)
+	return state == Enums.RoundState.Starting or state == Enums.RoundState.InProgress
+end
+
 -- ─── record lifecycle ────────────────────────────────────────────────────────
 
 function SurvivorService:_ensureRecord(player: Player)
@@ -482,6 +503,7 @@ function SurvivorService:_ensureRecord(player: Player)
 		--[[ Whether this player is asking to sprint. True by default: see
 		     _computeWalkSpeed for why a silent client must keep sprinting. ]]
 		sprinting = true,
+		idle = false, -- nobody at the controls, by their own screen's word
 		ledgeRemaining = 0,
 		--[[ Where a hanging survivor is held, and where they end up when the hang
 		     ends by either route. Both are handed in by LedgeService, which is the
@@ -506,6 +528,8 @@ function SurvivorService:_ensureRecord(player: Player)
 		lastInteractRequest = 0,
 		flowClock = 0,
 		spawnCFrame = nil,
+		-- When the body on its way counts as not coming (canTeamRecover).
+		bodyDueAt = 0,
 
 		-- Sentinels: the first publish must always write, whatever the value is.
 		pub = {
@@ -515,6 +539,8 @@ function SurvivorService:_ensureRecord(player: Player)
 			incaps = -1,
 			blackAndWhite = nil,
 			progress = -1,
+			helpedBy = -1,
+			incapLeft = -1,
 			pinned = nil,
 			flow = -1,
 		},
@@ -526,10 +552,12 @@ function SurvivorService:_ensureRecord(player: Player)
 	-- Every Attributes.Player field exists from the moment the player does; the
 	-- HUD renders a teammate slot before that teammate has ever spawned.
 	player:SetAttribute(PA.IsReady, false)
+	player:SetAttribute(PA.Idle, false)
 	player:SetAttribute(PA.FlowDistance, 0)
 	record.pub.flow = 0
 	self:_publish(record)
 	self:_publishProgress(record, 0)
+	self:_publishHelp(record)
 
 	record.trove:connect(player.CharacterAdded, function(character)
 		self:_onCharacterAdded(player, character)
@@ -543,6 +571,16 @@ function SurvivorService:_ensureRecord(player: Player)
 	return record
 end
 
+--[[ Hands out whatever colours there are to hand out (SurvivorColours, which
+     has the rules). Asked again every time somebody joins the round or drops
+     out of it, because those are the only moments the answer can change. ]]
+function SurvivorService:_dealColours()
+	SurvivorColours.deal(function(player: Player): boolean
+		local record = records[player]
+		return record ~= nil and record.state ~= STATE.Spectating
+	end)
+end
+
 function SurvivorService:_destroyRecord(player: Player)
 	local record = records[player]
 	if not record then
@@ -552,8 +590,6 @@ function SurvivorService:_destroyRecord(player: Player)
 	self:_cancelHelp(record)
 	record.trove:destroy()
 	records[player] = nil
-	clientMap[player] = nil
-	lastTrace[player] = nil
 
 	local index = table.find(awaitingRescue, player)
 	if index then
@@ -567,6 +603,8 @@ function SurvivorService:_destroyRecord(player: Player)
 			end
 		end
 	end
+	-- Whoever is out of the round may be holding the colour somebody in it needs.
+	self:_dealColours()
 end
 
 -- ─── derived values ──────────────────────────────────────────────────────────
@@ -610,10 +648,17 @@ end
 	lost, and what remains is a hundred and fifty seconds of bleed-out with four
 	people on the floor watching. RoundService reads this to end the round there
 	instead.
+
+	Upright means a body as well. A record is Healthy from the moment its body is
+	asked for, and once in a while Roblox takes a minute over an avatar or never
+	finishes it: somebody still without one BODY_OVERDUE later is not coming in
+	time to help anybody, and a round waiting on them would never end.
 ]]
 function SurvivorService:canTeamRecover(): boolean
+	local now = os.clock()
 	for _, record in records do
-		if self:_isUpright(record) or record.state == STATE.Pinned then
+		local upright = self:_isUpright(record) and (record.character ~= nil or now < record.bodyDueAt)
+		if upright or record.state == STATE.Pinned then
 			return true
 		end
 	end
@@ -673,6 +718,20 @@ function SurvivorService:_publish(record)
 		pub.pinned = pinned
 		player:SetAttribute(PA.PinnedBy, pinned)
 	end
+
+	-- A hang has two clocks and ends on whichever runs out first. Rounded up, so
+	-- the bar still shows something for somebody who is still alive.
+	local left = 1
+	if record.state == STATE.Incapacitated then
+		left = record.incapHealth / S.IncapHealth
+	elseif record.state == STATE.LedgeHanging then
+		left = math.min(record.incapHealth / S.IncapHealth, record.ledgeRemaining / S.LedgeHangTime)
+	end
+	left = math.ceil(math.clamp(left, 0, 1) * 50) / 50
+	if pub.incapLeft ~= left then
+		pub.incapLeft = left
+		player:SetAttribute(PA.IncapLeft, left)
+	end
 end
 
 --[[ Progress lives on both parties: the downed survivor's ring and the rescuer's
@@ -684,6 +743,29 @@ function SurvivorService:_publishProgress(record, alpha: number)
 	end
 	record.pub.progress = quantised
 	record.player:SetAttribute(PA.ReviveProgress, quantised)
+end
+
+--[[ Who is helping this survivor and when they will be done, for the screens that
+     count it down. Only on the one being helped. With no helper it is nobody. ]]
+function SurvivorService:_publishHelp(record, helper: Player?, duration: number?)
+	local userId = if helper then helper.UserId else 0
+	if record.pub.helpedBy == userId then
+		return
+	end
+	record.pub.helpedBy = userId
+	record.player:SetAttribute(PA.HelpedBy, userId)
+	record.player:SetAttribute(
+		PA.HelpEndsAt,
+		if helper then Workspace:GetServerTimeNow() + (duration or 0) else 0
+	)
+end
+
+-- AFK, on or off. A write only when it changes: every client is sent every one.
+function SurvivorService:_setIdle(record, idle: boolean)
+	if record.idle ~= idle then
+		record.idle = idle
+		record.player:SetAttribute(PA.Idle, idle)
+	end
 end
 
 -- ─── state machine ───────────────────────────────────────────────────────────
@@ -793,6 +875,17 @@ function SurvivorService:_setState(record, newState: string)
 	if record.crouching and not self:_isUpright(record) then
 		record.crouching = false
 		Attributes.set(record.player, Attributes.Player.IsCrouching, false)
+	end
+	-- Nor is it AFK. Every word that takes its place matters more, and nobody
+	-- has much to press down there.
+	if not self:_isUpright(record) then
+		self:_setIdle(record, false)
+	end
+
+	-- Into the round, or out of it. Before the state goes out, so no screen ever
+	-- draws somebody standing in the round without a colour.
+	if previous == STATE.Spectating or newState == STATE.Spectating then
+		self:_dealColours()
 	end
 
 	self:_publish(record)
@@ -1046,7 +1139,7 @@ function SurvivorService:_applyHumanoid(record)
 	     number that has now disagreed with itself twice. _effective knows about
 	     temporary health and nothing about adrenaline, so a survivor on low
 	     health with a shot in them was moving at full sprint speed while this
-	     published "not sprinting" — and IsSprinting has exactly one consumer,
+	     published "not sprinting" — and IsSprinting had exactly one consumer then,
 	     FootstepController, so the whole visible effect was a sprinting survivor
 	     making walking noises, then swapping sample mid-stride when the
 	     temporary health drained back under the line at no change in speed.
@@ -1225,6 +1318,10 @@ function SurvivorService:markClientReady(player: Player, mapId: string?, report:
 end
 
 function SurvivorService:_onCharacterAdded(player: Player, character: Model)
+	-- A deferred signal can come after loadCharacter has taken the body away again.
+	if player.Character ~= character then
+		return
+	end
 	local record = self:_ensureRecord(player)
 	if not record then
 		return
@@ -1436,10 +1533,12 @@ end
 
 	── AND IT IS THE ONLY THING THAT CLEARS THE DEATH LEDGER ───────────────────
 	Which is what makes GameConfig's DeathsPerRound mean anything. RoundService
-	calls this for every player who has not walked out, once, when a round starts;
-	every other way back into a body — a defibrillator, a closet, the breather
-	respawn — goes through `_respawn` and leaves the count alone. A life somebody
-	gave you back is precisely the thing being counted.
+	calls this for every player who has not walked out, once, when a round starts,
+	and for a late arrival, who has not had a body in the round at all; every
+	other way back into one — a defibrillator, a closet, the breather respawn,
+	coming back after a dropped connection — goes through `_respawn` and leaves
+	the count alone. A life somebody gave you back is precisely the thing being
+	counted.
 
 	StartHealth equals MaxHealth, so this is also the guarantee that a new round
 	begins with the whole team upright and full: health, temp health, the incap
@@ -1499,13 +1598,14 @@ function SurvivorService:spawnSurvivor(player: Player)
 	record.character = nil
 	record.humanoid = nil
 	record.root = nil
+	record.bodyDueAt = os.clock() + BODY_OVERDUE
 
 	self:_setState(record, STATE.Healthy)
 	self:_publish(record)
 	self:_publishProgress(record, 0)
 	-- LoadCharacter throws on a player who has left, and nothing above yields.
 	if player.Parent == Players then
-		loadCharacter(player)
+		loadCharacter(player, record)
 	end
 end
 
@@ -1558,7 +1658,8 @@ end
      it works off the Dead state alone and announces the return out loud. ]]
 function SurvivorService:isEliminated(player: Player): boolean
 	local record = records[player]
-	return record ~= nil and record.eliminated == true
+	-- With neither a body nor a corpse, the lives that are gone are the last round's.
+	return record ~= nil and record.eliminated == true and record.state ~= STATE.Spectating
 end
 
 function SurvivorService:isAlive(player: Player): boolean
@@ -1627,7 +1728,8 @@ function SurvivorService:leaveRound(player: Player): boolean
 
 	--[[ The body goes rather than being left standing. A character with no
 	     player behind it is a thing the horde will path to, shoot at and pile on
-	     — an unattended lure that the team then has to fight around. ]]
+	     — an unattended lure that the team then has to fight around. One still
+	     on its way goes as it arrives: see loadCharacter. ]]
 	local character = player.Character
 	if character then
 		player.Character = nil
@@ -2252,7 +2354,11 @@ function SurvivorService:ledgeHang(player: Player, pose: CFrame?, recovery: Vect
 end
 
 --[[ Standing back up. The survivor comes up on TEMP health, so a revive buys
-     the team a minute rather than a reset — that clock is the whole point. ]]
+     the team a minute rather than a reset — that clock is the whole point.
+
+     All of it but one point, which is theirs and stays when the clock has run
+     out. damage() puts a survivor down when they have none of their own left,
+     whatever they have been lent, so on a loan alone the first scratch did it. ]]
 function SurvivorService:revive(player: Player, rescuer: Player?)
 	local record = records[player]
 	if not record then
@@ -2275,12 +2381,12 @@ function SurvivorService:revive(player: Player, rescuer: Player?)
 		     decides Healthy or Hurt from the health they kept. ]]
 		self:_setState(record, STATE.Healthy)
 	else
-		record.health = 0
+		record.health = 1
 		record.tempHealth = 0
 		-- Revive health drains at the standard white-health rate; it is a loan.
 		record.tempDecay = S.PillDecayPerSecond
 		self:_setState(record, STATE.Hurt)
-		self:heal(player, S.ReviveHealth, true)
+		self:heal(player, S.ReviveHealth - record.health, true)
 	end
 
 	local inventory = Registry.find("InventoryService")
@@ -2528,6 +2634,8 @@ function SurvivorService:defibrillate(player: Player, by: Player?): boolean
 	     _respawn stands the record up before it yields to LoadCharacter, so
 	     the state already says which way it went. ]]
 	if record.state ~= STATE.Dead then
+		-- A teammate got back on their feet, which is what this signal says, and what a revive is worth.
+		SurvivorService.revived:fire(player, by)
 		self:_announceRescue(player, by)
 	end
 	return true
@@ -2663,14 +2771,48 @@ function SurvivorService:_respawn(player: Player, cframe: CFrame?, health: numbe
 	record.character = nil
 	record.humanoid = nil
 	record.root = nil
+	record.bodyDueAt = os.clock() + BODY_OVERDUE
 
 	self:_setState(record, STATE.Healthy)
 	self:_publish(record)
 	task.spawn(function()
 		if player.Parent == Players then
-			loadCharacter(player)
+			loadCharacter(player, record)
 		end
 	end)
+end
+
+--[[
+	Puts somebody back in the round their connection dropped them out of.
+
+	A rejoin is a new Player with a new record, so everything the round had taken
+	from them went with the old one. RoundService remembers it (`dropped` there)
+	and hands it back here.
+
+	The deaths go in first, so that the door above refuses somebody who has no
+	lives left. The falls go in after it, because that door wipes them: it is
+	written for a survivor who died, whose new body is a clean start, and a
+	dropped connection is not a death. They come back as close to the edge as
+	they left, black and white included, or going offline would do what only a
+	medkit can.
+]]
+function SurvivorService:returnSurvivor(
+	player: Player,
+	cframe: CFrame?,
+	health: number,
+	deaths: number,
+	falls: number
+)
+	local record = self:_ensureRecord(player)
+	if not record then
+		return
+	end
+	record.deaths = deaths
+	record.eliminated = deaths >= S.DeathsPerRound
+	self:_respawn(player, cframe, health)
+	record.incapCount = falls
+	record.blackAndWhite = falls >= S.MaxIncapsBeforeDeath
+	self:_publish(record)
 end
 
 -- ─── interactions ────────────────────────────────────────────────────────────
@@ -2850,10 +2992,18 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 
 	-- Two rescuers on one downed survivor would each run their own clock and the
 	-- second one to finish would revive somebody already on their feet. First
-	-- hold wins.
+	-- hold wins, and the second is told: they are holding a key under a prompt
+	-- that says REVIVE, with nothing happening.
 	if targetPlayer then
 		local other = records[targetPlayer]
 		if other.helper and other.helper ~= player and records[other.helper] then
+			if now - (record.helpedNoticeAt or 0) >= HELPED_NOTICE_EVERY then
+				record.helpedNoticeAt = now
+				Remotes.Event.Notice:FireClient(player, {
+					text = string.upper(targetPlayer.DisplayName) .. " IS ALREADY BEING HELPED",
+					tone = "Warn",
+				})
+			end
 			return
 		end
 		other.helper = player
@@ -2869,6 +3019,9 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 		duration = math.max(scaled, 0.05),
 		elapsed = 0,
 	}
+	if targetPlayer then
+		self:_publishHelp(records[targetPlayer], player, record.interaction.duration)
+	end
 
 	--[[ POWER ON names what it powers, as the prompt before the hold did
 	     (RADIO MAST, or SIGNAL), never the name of the part being held. ]]
@@ -2897,6 +3050,7 @@ function SurvivorService:_cancelInteraction(record)
 		if other and other.helper == record.player then
 			other.helper = nil
 			self:_publishProgress(other, 0)
+			self:_publishHelp(other)
 		end
 	end
 
@@ -2904,11 +3058,38 @@ function SurvivorService:_cancelInteraction(record)
 	Remotes.Event.InteractPromptChanged:FireClient(record.player, { visible = false })
 end
 
+--[[ Who is holding the interact key on `target` right now, or nil: `asker`, when
+     they are one of two who are. A crate somebody is holding is theirs until they
+     let go, so AmmoCrateService asks before it hands one to a survivor who walked
+     up to it. ]]
+function SurvivorService:holderOf(target: Instance, asker: Player?): Player?
+	local holder: Player? = nil
+	for player, record in records do
+		if record.interaction and record.interaction.target == target then
+			holder = player
+			if player == asker then
+				break
+			end
+		end
+	end
+	return holder
+end
+
+--[[ Ends this survivor's hold on `target`, if that is what they are holding: it
+     has given them what it had. ]]
+function SurvivorService:endHold(player: Player, target: Instance)
+	local record = records[player]
+	if record and record.interaction and record.interaction.target == target then
+		self:_cancelInteraction(record)
+	end
+end
+
 --[[ Cancels whatever someone else is doing TO this survivor. ]]
 function SurvivorService:_cancelHelp(record)
 	local helper = record.helper
 	record.helper = nil
 	self:_publishProgress(record, 0)
+	self:_publishHelp(record)
 	if helper then
 		local helperRecord = records[helper]
 		if
@@ -2956,7 +3137,12 @@ function SurvivorService:_completeInteraction(record)
 			and self:wantsMedkit(targetPlayer)
 			and inventory:consumeSlot(player, Enums.Slot.Health, Enums.HealthItem.Medkit)
 		then
-			self:applyMedkitHeal(targetPlayer)
+			local healed = self:applyMedkitHeal(targetPlayer)
+			-- Counted for whoever knelt, once the kit has really gone into somebody.
+			local stats = if healed then Registry.find("StatsService") else nil
+			if stats and typeof(stats.credit) == "function" then
+				stats:credit(player, "heals", 1)
+			end
 		end
 	elseif kind == INTERACT.Defib then
 		if
@@ -2977,8 +3163,11 @@ function SurvivorService:_completeInteraction(record)
 		end)
 	elseif kind == INTERACT.Resupply then
 		local crates = Registry.find("AmmoCrateService")
-		if crates and target then
-			crates:consume(player, target)
+		if crates and target and not crates:consume(player, target) then
+			-- Nothing to give, so the crate is kept. Said, or a full bar that
+			-- ends in nothing reads as a crate that does not work. Not "full":
+			-- an empty Flamethrower gets nothing either, having no reserve.
+			Remotes.Event.Notice:FireClient(player, { text = "NOTHING HERE FOR YOUR GUNS", tone = "Warn" })
 		end
 	elseif kind == INTERACT.PowerOn then
 		--[[ Spawned: POWER ON yields in nothing today, but it hands the round
@@ -3009,6 +3198,25 @@ function SurvivorService:_stepInteraction(record, dt: number)
 	end
 
 	local target = interaction.target
+	--[[ A crate serves one, and two players can be holding it at once. The first
+	     to finish takes it; the other used to hold on to a full bar and get
+	     nothing, with no word why. Asked before the target's Parent: with
+	     MapConfig's LeaveGhost off a used crate leaves the world as well. ]]
+	if interaction.kind == INTERACT.Resupply then
+		local crates = Registry.find("AmmoCrateService")
+		if not crates or not crates:isAvailable(target) then
+			self:_cancelInteraction(record)
+			-- One the service does not know has gone with its map, and nobody
+			-- took it. The HUD shows who did take it in place of this line.
+			if crates and crates:isCrate(target) then
+				Remotes.Event.Notice:FireClient(record.player, {
+					text = "SOMEBODY ELSE TOOK THIS CRATE",
+					tone = "Warn",
+				})
+			end
+			return
+		end
+	end
 	if not target.Parent then
 		self:_cancelInteraction(record)
 		return
@@ -3195,13 +3403,22 @@ end
 function SurvivorService:init()
 	serviceTrove:connect(Players.PlayerAdded, function(player)
 		self:_ensureRecord(player)
+		self:_dealColours()
 	end)
 	serviceTrove:connect(Players.PlayerRemoving, function(player)
+		SurvivorColours.left(player, roundRunning())
 		self:_destroyRecord(player)
+		--[[ Not with the record, which Versus drops for whoever changes to the
+		     infected: their game still has the map, and says so once a map, so
+		     forgetting it there held them at the spawn for all of READY_TIMEOUT
+		     when they were a survivor again. ]]
+		clientMap[player] = nil
+		lastTrace[player] = nil
 	end)
 	for _, player in Players:GetPlayers() do
 		self:_ensureRecord(player)
 	end
+	self:_dealColours()
 end
 
 --[[
@@ -3232,7 +3449,182 @@ local function stateRequestAllowed(player: Player, key: string, cooldown: number
 	return true
 end
 
+-- ─── callouts ────────────────────────────────────────────────────────────────
+
+--[[ Whether two players are on one side: everybody is outside Versus. The mode
+     is asked first because the sides outlive a match, and a Classic round
+     after one must not split its team by them. ]]
+local function sameSide(player: Player, other: Player): boolean
+	if other == player or Workspace:GetAttribute(Attributes.Game.Mode) ~= GameModeConfig.Modes.Versus then
+		return true
+	end
+	return other:GetAttribute(PA.VersusRole) == player:GetAttribute(PA.VersusRole)
+end
+
+local function sendCallout(player: Player, payload: { [string]: any })
+	for _, other in Players:GetPlayers() do
+		if sameSide(player, other) then
+			Remotes.Event.Callout:FireClient(other, payload)
+		end
+	end
+end
+
+--[[ Whether this player may say something now, and if so the clock starts
+     again. Pings and messages share one clock, and a message is counted as
+     well: see CalloutConfig. Somebody who is only watching the round has no
+     say in it. ]]
+local function mayCall(record, message: boolean?): boolean
+	local now = os.clock()
+	if
+		record.state == STATE.Spectating
+		or (record.calloutAt and now - record.calloutAt < CalloutConfig.Cooldown)
+	then
+		return false
+	end
+	if message then
+		local sent = record.messagesAt or {}
+		record.messagesAt = sent
+		while sent[1] and now - sent[1] >= CalloutConfig.MessageWindow do
+			table.remove(sent, 1)
+		end
+		if #sent >= CalloutConfig.MessageLimit then
+			return false
+		end
+		table.insert(sent, now)
+	end
+	record.calloutAt = now
+	return true
+end
+
+--[[ Whether a spot is near enough for this player to be looking at: from their own
+     body, or once they are dead and watching from a friend's, however far that has
+     gone from where they fell. With no body to measure from, nothing is refused. ]]
+local function withinReach(player: Player, position: Vector3): boolean
+	local dead = records[player].state == STATE.Dead
+	local reached = true
+	for other, record in records do
+		local looksOut = if dead
+			then record.state ~= STATE.Dead and sameSide(player, other)
+			else other == player
+		if looksOut and record.root then
+			if (record.root.Position - position).Magnitude <= CalloutConfig.MaxRange then
+				return true
+			end
+			reached = false
+		end
+	end
+	return reached
+end
+
+--[[ The part a ping says it was looking at, and the point of it nearest to the
+     ping; or nil when it cannot have been: not a part, not in the world, or not
+     where the ping is. Measured to the part's own box rather than to its middle,
+     because a gate can be forty studs wide. ]]
+local function pingedPart(target: any, position: Vector3): (BasePart?, Vector3)
+	if typeof(target) ~= "Instance" or not target:IsA("BasePart") or not target:IsDescendantOf(Workspace) then
+		return nil, position
+	end
+	local half = target.Size / 2
+	local at = target.CFrame:PointToObjectSpace(position)
+	local nearest = Vector3.new(
+		math.clamp(at.X, -half.X, half.X),
+		math.clamp(at.Y, -half.Y, half.Y),
+		math.clamp(at.Z, -half.Z, half.Z)
+	)
+	if (at - nearest).Magnitude > CalloutConfig.TargetSlack then
+		return nil, position
+	end
+	return target, target.CFrame:PointToWorldSpace(nearest)
+end
+
+-- Where a survivor looks out from.
+local function eyeOf(record): Vector3
+	local head = record.character:FindFirstChild("Head")
+	return if head and head:IsA("BasePart") then head.Position else record.root.Position
+end
+
+--[[ Where every survivor has looked out from lately, four times a second for a
+     little longer than a ping can be held back. A second one made in a hurry waits
+     on the player's own screen for the clock (UI/CalloutController), up to 1.75 s,
+     and by then what they had squarely in view may be round a corner. ]]
+local TRAIL_STEP = 0.25
+local TRAIL_LENGTH = 8
+
+local function leaveTrails(now: number)
+	for _, record in records do
+		if record.character and record.root and now >= (record.trailAt or 0) then
+			record.trailAt = now + TRAIL_STEP
+			local trail = record.trail or {}
+			record.trail = trail
+			table.insert(trail, 1, eyeOf(record))
+			trail[TRAIL_LENGTH + 1] = nil
+		end
+	end
+end
+
+--[[
+	Whether anybody on this player's side has the spot in view, or had it in the
+	last two seconds.
+
+	A player's own game only pings what is under its crosshair, so this refuses
+	next to nothing honest: only a dead player, whose camera hangs some way behind
+	a friend, can see round a corner nobody has come to. It is what keeps a changed
+	one from putting a name on a Tank three buildings away and having the mark
+	follow it for everybody, and all it gives one is places somebody really was in.
+	Anybody's eyes and not only the pinger's, because a dead player is looking
+	through a friend's. From the chest as well as the head: somebody crouching or on
+	the floor looks out lower than their head stands here.
+
+	Bodies are left out of the way. The horde is never where it was when the
+	ping was sent, and a Versus player who has not come into the world yet is a
+	body nobody can see.
+]]
+local function sideSees(player: Player, position: Vector3): boolean
+	local ignore: { Instance } = CollectionService:GetTagged(Attributes.VersusGhostTag)
+	local eyes: { Vector3 } = {}
+	local before: { Vector3 } = {}
+	for other, record in records do
+		local character = record.character
+		local root = record.root
+		if character and root then
+			table.insert(ignore, character)
+			if record.state ~= STATE.Dead and sameSide(player, other) then
+				table.insert(eyes, eyeOf(record))
+				table.insert(eyes, root.Position)
+				for _, eye in record.trail or {} do
+					table.insert(before, eye)
+				end
+			end
+		end
+	end
+	-- As they are now first, which is nearly always the answer.
+	table.move(before, 1, #before, #eyes + 1, eyes)
+	for _, name in BODY_FOLDERS do
+		local folder = Workspace:FindFirstChild(name)
+		if folder then
+			table.insert(ignore, folder)
+		end
+	end
+	for _, eye in eyes do
+		local offset = position - eye
+		-- A stud short, so the line does not end on the very thing it is asking about.
+		if offset.Magnitude <= 1 or RaycastUtil.hasLineOfSight(eye, position - offset.Unit, ignore) then
+			return true
+		end
+	end
+	return false
+end
+
 function SurvivorService:start()
+	--[[ A round that has ended keeps nothing for whoever dropped out of it: the
+	     next one deals to the people who are here. ]]
+	serviceTrove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
+		if not roundRunning() then
+			SurvivorColours.roundOver()
+			self:_dealColours()
+		end
+	end)
+
 	--[[ The other half of the hold. MapService's own "Ready" fires when the
 	     clone is parented on the SERVER; this is a client saying the model has
 	     actually reached it, which is the only version that makes putting a body
@@ -3289,6 +3681,22 @@ function SurvivorService:start()
 		end
 		record.crouching = crouching
 		Attributes.set(player, Attributes.Player.IsCrouching, crouching)
+	end)
+
+	--[[ AFK. Only the player's own screen can know it (Client/Input
+	     /IdleController), and it is only a word, so the client is believed.
+	     Going away is throttled, and is only for somebody on their feet. Coming
+	     back never is, or the word could stay on somebody who is standing there
+	     shooting; asked for twice it writes nothing. ]]
+	serviceTrove:connect(Remotes.Event.SetIdle.OnServerEvent, function(player, wanted)
+		local record = records[player]
+		if not record or typeof(wanted) ~= "boolean" then
+			return
+		end
+		if wanted and not (self:_isUpright(record) and stateRequestAllowed(player, "idle", 1)) then
+			return
+		end
+		self:_setIdle(record, wanted)
 	end)
 
 	--[[ Sprint, asked for the same way, and NOT throttled — a dropped release
@@ -3356,11 +3764,14 @@ function SurvivorService:start()
 	end)
 
 	--[[
-		Pings. The client raycasts and classifies what it hit; we validate that it
-		is plausible and turn it into a spoken callout everyone hears, which is how
-		Left 4 Dead does it — "Pills here!" is a line of dialogue, not a marker
-		floating in space. Rate-limited per player, because the alternative is one
-		bound key that can spam every client's subtitle queue.
+		Pings. A player's game says where it was looking and at which part; what
+		that is and what it is called are worked out here (CalloutConfig), so a
+		mark can only say what is really there. Everybody on the pinger's side is
+		sent the answer and draws it themselves: a mark in the world, a sound, and
+		the line of dialogue this used to be the whole of.
+
+		Rate-limited per player, because the alternative is one bound key that can
+		flood every teammate's screen and caption queue.
 	]]
 	serviceTrove:connect(Remotes.Event.PingLocation.OnServerEvent, function(player, payload)
 		if typeof(payload) ~= "table" then
@@ -3376,34 +3787,52 @@ function SurvivorService:start()
 		end
 
 		local record = records[player]
-		if not record or record.state == Enums.SurvivorState.Spectating then
+		if not record or not mayCall(record) then
 			return
 		end
 
-		local now = os.clock()
-		if now - (record.lastPingAt or 0) < PING_COOLDOWN then
-			return
-		end
-		record.lastPingAt = now
-
-		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if root and (root.Position - position).Magnitude > PING_MAX_RANGE then
+		if not withinReach(player, position) then
 			return
 		end
 
-		local kind = if typeof(payload.kind) == "string" then payload.kind else "Location"
-		local line = PING_LINES[kind] or PING_LINES.Location
-		Remotes.Event.Subtitle:FireAllClients({
-			speaker = player.DisplayName,
-			text = line,
-			duration = PING_SUBTITLE_SECONDS,
+		--[[ The spot has to be in view for the thing there to be named, and so has the
+		     thing, when it is not quite there: it may have walked on since, or it may
+		     be behind the wall that was pinged. ]]
+		local part, nearest = pingedPart(payload.target, position)
+		local beside = (nearest - position).Magnitude > 1
+		if part and not (sideSees(player, position) and (not beside or sideSees(player, nearest))) then
+			part = nil
+		end
+		local found = CalloutConfig.describe(part, function(node: Instance): Player?
+			local other = if node:IsA("Model") then resolvePlayerTarget(node) else nil
+			return if other and other ~= player and sameSide(player, other) then other else nil
+		end)
+		sendCallout(player, {
+			player = player,
+			kind = found.kind,
+			label = found.label,
+			glyph = found.glyph,
 			position = position,
+			target = found.node,
 		})
+	end)
+
+	--[[ And the message wheel. All that arrives is a place in
+	     CalloutConfig.Phrases, and all that is sent on is the same number. ]]
+	serviceTrove:connect(Remotes.Event.SendCallout.OnServerEvent, function(player, index)
+		if typeof(index) ~= "number" or CalloutConfig.Phrases[index] == nil then
+			return
+		end
+		local record = records[player]
+		if not record or not mayCall(record, true) then
+			return
+		end
+		sendCallout(player, { player = player, phrase = index })
 	end)
 
 	serviceTrove:add(RunService.Heartbeat:Connect(function(dt)
 		self:_step(dt)
+		leaveTrails(os.clock())
 	end))
 end
 

@@ -3,13 +3,14 @@
 	NametagController — a teammate's service tag over their head, between waves.
 
 	In prep and every breather each teammate carries their chip and their name —
-	"47 MARCUS", the name in their survivor colour — with their callsign or title
-	under it in their accent. Prep and fourteen breathers are about three minutes
-	of every round, and nothing else in the game gives a callsign, a title or a
-	grade an audience while people are standing around deciding who to stay
-	near. When a wave lands the tag shrinks to the chip and the name, shows only
-	up close, and steps back near the crosshair: during a wave, a word in the
-	middle of the screen is a word over a Hunter.
+	"47 MARCUS", the name in their survivor colour, and AFK after it while nobody
+	is at their controls — with their callsign or title under it in their accent.
+	Prep and fourteen breathers are about three minutes of every round, and
+	nothing else in the game gives a callsign, a title or a grade an audience
+	while people are standing around deciding who to stay near. When a wave lands
+	the tag shrinks to the chip and the name, shows only up close, and steps back
+	near the crosshair: during a wave, a word in the middle of the screen is a
+	word over a Hunter.
 
 	── WHO GETS ONE ────────────────────────────────────────────────────────────
 	Exactly the players LifelineController:isTeammate says this player would go
@@ -23,10 +24,11 @@
 
 	── WHAT IT SHOWS ───────────────────────────────────────────────────────────
 	Row 1: a ServiceTag chip, Nametag.ChipHeight tall, then the DisplayName in
-	FONT.Heading at TextSize.Small with a dark outline, in
-	HudController:getSurvivorColor — the colour that already says who somebody
-	is on the panels, the beacons and the outline. Row 2, in calm phases and on
-	FULL only: ServiceTag.titleText, the callsign or ◆ title in its accent and in
+	FONT.Heading at TextSize.Small with a dark outline, in the colour that already
+	says who somebody is on the panels, the beacons and the outline (Identity),
+	and with their number in front of it when PLAYER COLORS asks for one. AFK
+	goes after it, in the same colour. Row 2, in calm phases and on FULL only:
+	ServiceTag.titleText, the callsign or ◆ title in its accent and in
 	TextSecondary when no accent is worn, at Tiny. The chip sits on a dark plate,
 	because an outline grade (WICK, CANDLE, TORCH) is an outline on nothing, and
 	in the world nothing is the sky.
@@ -69,6 +71,12 @@
 	that would sit on the reticle, and the head is 2.4 studs below it — about
 	150 px at ten studs — so a head on the crosshair has its tag well clear.
 
+	The strip at the top of the screen gets the same test in every phase
+	(TopStack.coversBillboard): a tag that would be drawn behind the wave clock or
+	a card under it goes out over STRIP_TICKS ticks and comes back as it clears.
+	A teammate up a flight of stairs had half a name sticking out from behind the
+	clock, and it read as a broken clock.
+
 	── ROBLOX'S OWN NAME ───────────────────────────────────────────────────────
 	A tagged teammate's Humanoid.DisplayDistanceType is set to None on this
 	client only, so their name is not drawn twice. Whatever it was is put back —
@@ -91,12 +99,13 @@
 
 	── COST ────────────────────────────────────────────────────────────────────
 	One RenderStepped that returns on its first line except Nametag.TickHz (10)
-	times a second. A tick asks who is a teammate, then per tag reads one
-	attribute, takes one distance and, during a wave, makes one projection.
+	times a second. A tick asks who is a teammate, then per tag reads three
+	attributes, takes one distance and makes one projection, or two during a wave.
 	Every property is written only when its value changes, and opacity moves in
-	FADE_STEP steps, so a teammate standing still costs no writes at all. Text
-	is rebuilt only when FL_Level, FL_Callsign or FL_Accent changes
-	(ServiceTag.watch). No server work and no remotes.
+	FADE_STEP steps, so a teammate standing still costs no writes at all. The
+	chip and the title are rebuilt only when FL_Level, FL_Callsign or FL_Accent
+	changes (ServiceTag.watch), and the name only when it reads differently. No
+	server work and no remotes.
 ]]
 
 local Players = game:GetService("Players")
@@ -112,8 +121,10 @@ local Registry = require(Shared.Util.Registry)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local Identity = require(script.Parent.Identity)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local ServiceTag = require(script.Parent.ServiceTag)
+local TopStack = require(script.Parent.TopStack)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
@@ -170,6 +181,8 @@ local PLATE_REST = 0.45
      second; this many means a teammate walking slowly through the fade band
      writes a handful of properties a second, not ten. ]]
 local FADE_STEP = 0.05
+-- How many ticks a tag takes to go out behind the strip under the wave clock, and to come back.
+local STRIP_TICKS = 3
 
 -- One line, as wide as it likes. GetTextSize wraps at the bound it is given.
 local MEASURE_BOUND = Vector2.new(9999, 100)
@@ -184,8 +197,10 @@ type Entry = {
 	chip: ServiceTag.Chip,
 	name: TextLabel,
 	title: TextLabel,
-	-- The DisplayName's width at Small, in reference px, measured once.
+	-- The name's width at Small, in reference px, measured whenever it reads differently.
 	nameWidth: number,
+	-- The chip and the name together, as layoutRow last set them out.
+	rowWidth: number,
 	-- Whether there is a callsign or title to show in row 2 at all.
 	hasTitle: boolean,
 	trove: Trove.Trove,
@@ -195,6 +210,9 @@ type Entry = {
 	humanoid: Humanoid?,
 	previous: Enum.HumanoidDisplayDistanceType?,
 	head: BasePart?,
+
+	-- How far the tag has gone out behind the strip, 0 to 1. See STRIP_TICKS.
+	behind: number,
 
 	-- What was last WRITTEN, so a tag holding still writes nothing.
 	alpha: number,
@@ -262,19 +280,11 @@ local function hudVisible(): boolean
 	return true
 end
 
---[[ The colour that says who somebody is, from HudController, which owns the
-     roster — the same helper LifelineController's beacons use, so a tag can
-     never disagree with the panel about which one they are. ]]
-local function survivorColor(target: Player): Color3
-	local hud = Registry.find("HudController")
-	if hud and typeof(hud.getSurvivorColor) == "function" then
-		local ok, color = pcall(hud.getSurvivorColor, hud, target)
-		if ok and typeof(color) == "Color3" then
-			return color
-		end
-	end
-	local index = table.find(Players:GetPlayers(), target) or 1
-	return UITheme.getSurvivorColor(index)
+--[[ What the name says. AFK is the panel's word for it (TeamPanel), and only
+     somebody on their feet is ever AFK. ]]
+local function nameOf(target: Player): string
+	local name = Identity.name(target)
+	return if target:GetAttribute(PA.Idle) == true then name .. " \194\183 AFK" else name
 end
 
 --[[ Where distances are measured from: my own body while I have one, the
@@ -322,9 +332,10 @@ local function layoutRow(entry: Entry)
 	entry.plate.Size = UDim2.fromOffset(chipWidth, NAMETAG.ChipHeight)
 	entry.name.Position = UDim2.fromOffset(left + chipWidth + TAG.Gap, 0)
 	entry.name.Size = UDim2.fromOffset(nameWidth, ROW_HEIGHT)
+	entry.rowWidth = chipWidth + TAG.Gap + nameWidth
 end
 
--- The chip and the title, from the three attributes. The name never changes.
+-- The chip and the title, from the three attributes. The name is setName's.
 local function refreshText(entry: Entry, tag: ServiceTag.Tag?)
 	if not tag then
 		return
@@ -335,6 +346,17 @@ local function refreshText(entry: Entry, tag: ServiceTag.Tag?)
 	if entry.title.Text ~= text then
 		entry.title.Text = text
 	end
+	layoutRow(entry)
+end
+
+-- The name, and the row set out again around it. Asked every tick, and mostly nothing.
+local function setName(entry: Entry, text: string)
+	if entry.name.Text == text then
+		return
+	end
+	entry.name.Text = text
+	-- One pixel of slack, so a name that fits exactly is not cut by rounding.
+	entry.nameWidth = math.ceil(textWidth(text, TEXT.Small)) + 1
 	layoutRow(entry)
 end
 
@@ -421,7 +443,6 @@ local function build(other: Player)
 	local name = Widgets.label(root, "Name", FONT.Heading, TEXT.Small, COLOR.TextPrimary)
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 	name.TextStrokeTransparency = TEXT_OUTLINE
-	name.Text = string.upper(other.DisplayName)
 
 	local title = Widgets.label(root, "Title", FONT.Heading, TEXT.Tiny, COLOR.TextSecondary)
 	title.Position = UDim2.fromOffset(0, ROW_HEIGHT)
@@ -440,20 +461,22 @@ local function build(other: Player)
 		chip = chip,
 		name = name,
 		title = title,
-		-- One pixel of slack, so a name that fits exactly is not cut by rounding.
-		nameWidth = math.ceil(textWidth(name.Text, TEXT.Small)) + 1,
+		nameWidth = 0,
+		rowWidth = NAMETAG.Width,
 		hasTitle = false,
 		trove = tagTrove,
 		character = nil,
 		humanoid = nil,
 		previous = nil,
 		head = nil,
+		behind = 0,
 		alpha = 0,
 		showTitle = false,
 		scaleShown = 0,
 		color = nil,
 	}
 	entries[other] = entry
+	setName(entry, nameOf(other))
 
 	tagTrove:add(ServiceTag.watch(other, function(tag: ServiceTag.Tag?)
 		refreshText(entry, tag)
@@ -499,7 +522,8 @@ local function apply(entry: Entry, alpha: number, showTitle: boolean, scale: num
 		entry.showTitle = showTitle
 		entry.title.Visible = showTitle
 	end
-	local color = survivorColor(entry.player)
+	setName(entry, nameOf(entry.player))
+	local color = Identity.color(entry.player)
 	if entry.color ~= color then
 		entry.color = color
 		entry.name.TextColor3 = color
@@ -557,9 +581,15 @@ local function step()
 			local distance = (head.Position - eye).Magnitude
 			if distance > NAMETAG.HideWithin and distance < range then
 				alpha = if distance <= fadeFrom then 1 else (range - distance) / (range - fadeFrom)
-				if active and nearReticle(camera, head.Position + LIFT, factor) then
+				local at = head.Position + LIFT
+				if active and nearReticle(camera, at, factor) then
 					alpha *= NAMETAG.ReticleAlpha
 				end
+				-- The words' own width, but for a title, which is not measured.
+				local width = if titles and entry.hasTitle then NAMETAG.Width else entry.rowWidth
+				local behind = TopStack.coversBillboard(camera, at, width * scale, NAMETAG.Height * scale)
+				entry.behind = math.clamp(entry.behind + (if behind then 1 else -1) / STRIP_TICKS, 0, 1)
+				alpha *= 1 - entry.behind
 			end
 		end
 		apply(entry, alpha, titles and entry.hasTitle, scale)

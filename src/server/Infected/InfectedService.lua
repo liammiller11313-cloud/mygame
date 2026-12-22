@@ -671,6 +671,7 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 		unlisted = false,
 		burning = false,
 		burnSource = nil :: Player?,
+		burnWeapon = nil :: string?,
 		burnLastAt = 0,
 		burnNextAt = 0,
 		fire = nil :: Fire?,
@@ -1387,9 +1388,11 @@ end
 	expired after a few seconds would deal a fraction of that and turn the one
 	counter the team has into a decoration.
 
-	`source` is the player who lit it, kept for kill credit.
+	`source` is the player who lit it, kept for kill credit, and `weaponId` the gun
+	they lit it with, if it was a gun, so that a kill the fire finishes still counts
+	for that gun.
 ]]
-function InfectedService:ignite(model: Model, source: Player?)
+function InfectedService:ignite(model: Model, source: Player?, weaponId: string?)
 	local record = self._records[model]
 	if not record or record.dead then
 		return
@@ -1397,6 +1400,7 @@ function InfectedService:ignite(model: Model, source: Player?)
 
 	if typeof(source) == "Instance" and source:IsA("Player") then
 		record.burnSource = source
+		record.burnWeapon = weaponId
 	end
 
 	if record.burning then
@@ -1518,6 +1522,8 @@ function InfectedService:_stepBurn(record: any, now: number)
 		amount,
 		Types.newDamageContext({
 			attacker = source,
+			-- Not weaponId: DamageService would scale the fire by the gun's enchantment.
+			burnWeapon = if source then record.burnWeapon else nil,
 			damageType = Enums.DamageType.Fire,
 			region = Enums.HitRegion.Torso,
 			hitPosition = record.root.Position,
@@ -1817,6 +1823,12 @@ function InfectedService:setPaused(on: boolean)
 	self._paused = wanted
 	if wanted then
 		self._pausedAt = os.clock()
+		-- A Humanoid walks on to its last MoveTo point with no script running.
+		for _, record in self._alive do
+			if record.brain then
+				record.brain:stop()
+			end
+		end
 		return
 	end
 

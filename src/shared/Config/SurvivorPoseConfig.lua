@@ -28,7 +28,6 @@ SurvivorPoseConfig.Flags = table.freeze({
 	HoldCorpse = true,
 	LocalNoCollide = true,
 	HideBackKitLying = true,
-	HideGunOnLedge = true,
 	GroundPitch = true,
 	WallFold = true,
 	StudioLog = true,
@@ -77,6 +76,10 @@ SurvivorPoseConfig.Fit = table.freeze({
 	FoldHipMaxR6 = 75,
 })
 
+--[[ What the hang's numbers do is said where they are used, in PoseRig's
+     measure and ledgeHang: GripUp, GripOut and HandGap for where the hands hold
+     on, ChestGap for how near the wall the body hangs, LateSwing and LateReach
+     for how much further off it the one-handed last seconds are. ]]
 SurvivorPoseConfig.Ledge = table.freeze({
 	Ray = 4.5,
 	RayTop = 0.3,
@@ -98,6 +101,7 @@ SurvivorPoseConfig.Ledge = table.freeze({
 	LateBefore = 15,
 	FinalBefore = 4,
 	LateSwing = 0.4,
+	LateReach = 0.75,
 	FinalKick = 0.3,
 	TrembleHz = 9,
 	Tremble = 1,
@@ -176,10 +180,15 @@ SurvivorPoseConfig.Charger = table.freeze({
 	FreeRunAfter = 1.5,
 })
 
+--[[ ShowSpeed and ShowTurn are the lineup's: the steering a mannequin that
+     stands still leans to, in studs a second, and how long its direction takes
+     to go once round. ]]
 SurvivorPoseConfig.Jockey = table.freeze({
 	LeanForward = 0.5,
 	LeanSide = 0.6,
 	LeanMax = 6,
+	ShowSpeed = 12,
+	ShowTurn = 4,
 	RiderOffset = { 0, 2, 0.7 },
 })
 

@@ -17,6 +17,13 @@
 	pistol on the floor does not get a crosshair), and during a cinematic. In
 	every one of those cases the crosshair would be lying about something.
 
+	── WHAT A PLAYER MAY CHANGE ────────────────────────────────────────────────
+	How it looks: the colour, how long and how thick the ticks are, a dot in the
+	middle, and how solid it all is (SETTINGS > CROSSHAIR, through setStyle). Never
+	the gap: a spread that could be turned off would be a crosshair that no longer
+	says where the next shot can go. And never the flashes: a hit, a kill and a
+	headshot kill are news, told in the hitmarker's own colours.
+
 	── COUPLING ────────────────────────────────────────────────────────────────
 	WeaponController owns the spread; this reads it at call time through the
 	Registry and degrades to a static cone if that method is ever missing, so a
@@ -69,6 +76,11 @@ local OFFSET_EPSILON = 0.25
 
 local GAP_EPSILON = 0.15
 
+--[[ How far apart the settings panel's picture holds the ticks: two degrees of
+     cone, about what a gun has at the hip in the hands of somebody standing
+     still. ]]
+local SAMPLE_GAP = CROSSHAIR.MinGap + 2 * CROSSHAIR.GapPerDegree
+
 local HIDDEN_STATES: { [string]: boolean } = {
 	[STATE.Incapacitated] = true,
 	[STATE.LedgeHanging] = true,
@@ -91,8 +103,23 @@ local root: Frame
      The ticks stay laid out around their own centre and never learn that the
      crosshair is not at the middle of the screen. ]]
 local reticle: Frame
-local ticks: { Frame } = {}
-local dot: Frame?
+
+--[[ One set of marks: the four ticks and the dot. The real crosshair is one, and
+     each picture of it in the settings panel is another. ]]
+type Marks = { ticks: { Frame }, dot: Frame }
+
+local live: Marks
+local samples: { Marks } = {}
+
+--[[ How the marks look, which starts as the theme has it and is the player's to
+     change. See setStyle. ]]
+local style = {
+	color = CROSSHAIR.Color,
+	length = CROSSHAIR.Length,
+	thickness = CROSSHAIR.Thickness,
+	dot = false,
+	transparency = CROSSHAIR.Transparency,
+}
 
 local weapons: any = nil
 
@@ -113,8 +140,88 @@ local state = {
 	offsetY = 0,
 }
 
---[[ The four ticks, built as one vertical and one horizontal pair. Each is
-     offset from dead centre by the gap, which is the only property that moves. ]]
+--[[ A dark edge round one tick. The ticks are pale because most of this game
+     is dark, and in front of a pale stone wall in daylight the crosshair was
+     the wall: a tester's screenshot has one that can only be found by knowing
+     where to look. It is drawn outside the tick, so neither the tick's size nor
+     the gap a player reads as the cone changes. ]]
+local function edge(tick: Frame)
+	local line = Instance.new("UIStroke")
+	line.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	line.LineJoinMode = Enum.LineJoinMode.Miter
+	line.Color = CROSSHAIR.EdgeColor
+	line.Thickness = CROSSHAIR.EdgeThickness
+	line.Parent = tick
+end
+
+--[[ Puts the player's style onto a set of marks: every size, how solid they are,
+     and whether there is a dot. The edge fades with its tick, in proportion, or
+     a faint crosshair would be four dark outlines round nothing. ]]
+local function dress(marks: Marks)
+	local solid = (1 - style.transparency) / (1 - CROSSHAIR.Transparency)
+	local edgeTransparency = 1 - (1 - CROSSHAIR.EdgeTransparency) * solid
+	local function finish(mark: Frame, width: number, height: number)
+		mark.Size = UDim2.fromOffset(width, height)
+		mark.BackgroundTransparency = style.transparency
+		local line = mark:FindFirstChildOfClass("UIStroke")
+		if line then
+			line.Transparency = edgeTransparency
+		end
+	end
+	for index, tick in marks.ticks do
+		if index <= 2 then
+			finish(tick, style.thickness, style.length)
+		else
+			finish(tick, style.length, style.thickness)
+		end
+	end
+	finish(marks.dot, style.thickness, style.thickness)
+	marks.dot.Visible = style.dot
+end
+
+local function paint(marks: Marks, color: Color3)
+	for _, tick in marks.ticks do
+		tick.BackgroundColor3 = color
+	end
+	marks.dot.BackgroundColor3 = color
+end
+
+local function spread(marks: Marks, gap: number)
+	--[[ The ticks sit gap+half-length from centre, so the GAP is the empty space
+	     the player reads as the cone, not the distance to the far end of a tick. ]]
+	local offset = gap + style.length * 0.5
+	local ticks = marks.ticks
+	ticks[1].Position = UDim2.new(0.5, 0, 0.5, -offset)
+	ticks[2].Position = UDim2.new(0.5, 0, 0.5, offset)
+	ticks[3].Position = UDim2.new(0.5, -offset, 0.5, 0)
+	ticks[4].Position = UDim2.new(0.5, offset, 0.5, 0)
+end
+
+--[[ The four ticks, built as one vertical and one horizontal pair, and the dot,
+     round the middle of `parent`. Each tick is offset from dead centre by the
+     gap, which is the only thing that moves. Made here for the real crosshair
+     and for the settings panel's picture of it alike, so the picture cannot come
+     to be of something else. ]]
+local function makeMarks(parent: Instance): Marks
+	local function mark(name: string): Frame
+		local frame = Instance.new("Frame")
+		frame.Name = name
+		frame.AnchorPoint = Vector2.new(0.5, 0.5)
+		frame.BorderSizePixel = 0
+		edge(frame)
+		frame.Parent = parent
+		return frame
+	end
+	local marks: Marks = { ticks = {}, dot = mark("Dot") }
+	marks.dot.Position = UDim2.fromScale(0.5, 0.5)
+	for index = 1, 4 do
+		marks.ticks[index] = mark("Tick" .. index)
+	end
+	dress(marks)
+	paint(marks, style.color)
+	return marks
+end
+
 local function build()
 	gui = Instance.new("ScreenGui")
 	gui.Name = "FL_Crosshair"
@@ -134,52 +241,7 @@ local function build()
 	reticle.Size = UDim2.fromScale(1, 1)
 	reticle.Parent = root
 
-	for index = 1, 4 do
-		local tick = Instance.new("Frame")
-		tick.Name = "Tick" .. index
-		tick.AnchorPoint = Vector2.new(0.5, 0.5)
-		tick.BackgroundColor3 = CROSSHAIR.Color
-		tick.BackgroundTransparency = CROSSHAIR.Transparency
-		tick.BorderSizePixel = 0
-		local vertical = index <= 2
-		tick.Size = if vertical
-			then UDim2.fromOffset(CROSSHAIR.Thickness, CROSSHAIR.Length)
-			else UDim2.fromOffset(CROSSHAIR.Length, CROSSHAIR.Thickness)
-		tick.Parent = reticle
-		ticks[index] = tick
-	end
-
-	if CROSSHAIR.DotEnabled then
-		local centre = Instance.new("Frame")
-		centre.Name = "Dot"
-		centre.AnchorPoint = Vector2.new(0.5, 0.5)
-		centre.Position = UDim2.fromScale(0.5, 0.5)
-		centre.Size = UDim2.fromOffset(CROSSHAIR.Thickness, CROSSHAIR.Thickness)
-		centre.BackgroundColor3 = CROSSHAIR.Color
-		centre.BackgroundTransparency = CROSSHAIR.Transparency
-		centre.BorderSizePixel = 0
-		centre.Parent = reticle
-		dot = centre
-	end
-end
-
-local function applyGap(gap: number)
-	--[[ The ticks sit gap+half-length from centre, so the GAP is the empty space
-	     the player reads as the cone, not the distance to the far end of a tick. ]]
-	local offset = gap + CROSSHAIR.Length * 0.5
-	ticks[1].Position = UDim2.new(0.5, 0, 0.5, -offset)
-	ticks[2].Position = UDim2.new(0.5, 0, 0.5, offset)
-	ticks[3].Position = UDim2.new(0.5, -offset, 0.5, 0)
-	ticks[4].Position = UDim2.new(0.5, offset, 0.5, 0)
-end
-
-local function applyColor(color: Color3)
-	for _, tick in ticks do
-		tick.BackgroundColor3 = color
-	end
-	if dot then
-		dot.BackgroundColor3 = color
-	end
+	live = makeMarks(reticle)
 end
 
 local function weaponController(): any
@@ -317,13 +379,13 @@ local function update(dt: number)
 
 	if math.abs(state.gap - state.appliedGap) > GAP_EPSILON then
 		state.appliedGap = state.gap
-		applyGap(state.gap)
+		spread(live, state.gap)
 	end
 
-	local wanted = if os.clock() < state.flashUntil then state.flashColor else CROSSHAIR.Color
+	local wanted = if os.clock() < state.flashUntil then state.flashColor else style.color
 	if wanted ~= state.color then
 		state.color = wanted
-		applyColor(wanted)
+		paint(live, wanted)
 	end
 
 	local dx, dy = aimOffset()
@@ -359,6 +421,59 @@ function CrosshairController:flash(killed: boolean, isHeadshot: boolean?)
 	state.flashUntil = os.clock() + duration
 end
 
+--[[ What each of SETTINGS > CROSSHAIR's rows does to the style, by its key in
+     SettingsConfig. A length is a whole number of pixels, because that is what an
+     offset is and which way half a one falls is the engine's to say. ]]
+local STYLE: { [string]: (value: any) -> () } = {
+	crosshairColor = function(value)
+		style.color = CROSSHAIR.Colors[value] or CROSSHAIR.Color
+	end,
+	crosshairSize = function(value)
+		style.length = math.max(math.floor(CROSSHAIR.Length * value + 0.5), 1)
+	end,
+	crosshairThickness = function(value)
+		style.thickness = CROSSHAIR.Thicknesses[value] or CROSSHAIR.Thickness
+	end,
+	crosshairDot = function(value)
+		style.dot = value == true
+	end,
+	crosshairOpacity = function(value)
+		style.transparency = 1 - value
+	end,
+}
+
+--[[ One of the player's choices, put onto the crosshair and onto every picture of
+     it still on screen. The colour of the real one is left to the frame loop, which
+     may be holding it at a flash. ]]
+function CrosshairController:setStyle(key: string, value: any)
+	local set = STYLE[key]
+	if not set then
+		return
+	end
+	set(value)
+	dress(live)
+	spread(live, state.gap)
+	for _, marks in samples do
+		dress(marks)
+		paint(marks, style.color)
+		spread(marks, SAMPLE_GAP)
+	end
+end
+
+--[[ A picture of the crosshair in the middle of `parent`, as the player has it,
+     drawn again by setStyle for as long as `parent` is there. ]]
+function CrosshairController:sample(parent: Instance)
+	local marks = makeMarks(parent)
+	spread(marks, SAMPLE_GAP)
+	table.insert(samples, marks)
+	parent.Destroying:Once(function()
+		local index = table.find(samples, marks)
+		if index then
+			table.remove(samples, index)
+		end
+	end)
+end
+
 function CrosshairController:setVisible(value: boolean)
 	state.visible = value
 end
@@ -381,7 +496,7 @@ end
 
 function CrosshairController:init()
 	build()
-	applyGap(state.gap)
+	spread(live, state.gap)
 	refreshState()
 	trove:connect(player:GetAttributeChangedSignal(PA.State), refreshState)
 end

@@ -31,12 +31,11 @@
 	the local State and passes them on through setSuppressed. A rail that
 	rides beside the crosshair has nothing to ride beside once the crosshair
 	is gone, and in three of those states something else has taken the middle
-	of the screen: OverlayController's status card, 760 by 120 at 0.58, with
-	its stencil title in the top 38 pixels and on a layer above this one. On a
-	desktop that title runs through the fuse and the money; on a phone it sits
-	on the count. The strip above was cleared of everything that draws while
-	you are fighting, and the card is the one thing that draws while you are
-	not.
+	of a desktop's screen: OverlayController's status card, just under the
+	middle and on a layer above this one, whose stencil title runs through the
+	fuse and the money. The strip above was cleared of everything that draws
+	while you are fighting, and the card is the one thing that draws while you
+	are not.
 
 	Kills keep coming in those states — a pistol on the floor still fires
 	(WeaponConfig.firesWhileDowned), and a molotov thrown before the fall keeps

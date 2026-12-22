@@ -51,7 +51,7 @@ local DEFINITION = InfectedConfig.Definitions[Enums.Infected.Spitter]
 
 local PHASE = table.freeze({
 	Stalk = "Stalk",
-	Spit = "Spit", -- rooted, rearing back, about to arc one out
+	Spit = "Spit", -- rooted, arms up, about to arc one out
 	Recover = "Recover",
 })
 
@@ -62,6 +62,15 @@ local SPIT_CONE = math.rad(45)
 local SPIT_COOLDOWN = 13
 local MISS_RECOVERY = 1.4
 local SCAN_INTERVAL = 0.25
+
+--[[ How often it hisses while it is not spitting, and how near somebody has to
+     be to be worth it. Heard on the way in and while it backs off to reload,
+     which is when a team has the most use for knowing where it is; it used to
+     make no sound until 0.6 s before the acid. ]]
+local HISS_INTERVAL = 4
+local HISS_RANGE = 150
+-- With nobody that near: how soon it looks again.
+local HISS_RECHECK = 0.5
 
 --[[ The pool. Wide enough that stepping around it is a real detour, shallow
      enough that it is obviously a puddle rather than a wall. ]]
@@ -135,6 +144,7 @@ type State = {
 	phase: string,
 	phaseTime: number,
 	nextSpitAt: number,
+	nextHiss: number,
 	scanClock: number,
 	target: Player?,
 	--[[ Whether the brain is currently stood down so this module can walk the
@@ -175,6 +185,7 @@ local function ensure(model: Model): State
 			phase = PHASE.Stalk,
 			phaseTime = 0,
 			nextSpitAt = 0,
+			nextHiss = 0,
 			scanClock = 0,
 			target = nil,
 			retreating = false,
@@ -566,6 +577,15 @@ function Spitter.onUpdate(model: Model, brain: any, dt: number)
 		return
 	end
 
+	if now >= state.nextHiss then
+		local _, distance = nearestSurvivor(root.Position)
+		local heard = distance <= HISS_RANGE
+		state.nextHiss = now + (if heard then HISS_INTERVAL else HISS_RECHECK)
+		if heard then
+			Support.playSound("SpitterIdle", root)
+		end
+	end
+
 	if state.phase == PHASE.Recover then
 		state.phaseTime += dt
 		if state.phaseTime >= MISS_RECOVERY then
@@ -606,8 +626,10 @@ function Spitter.onUpdate(model: Model, brain: any, dt: number)
 		state.phaseTime = 0
 		state.target = target
 		Support.pauseBrain(brain)
+		Support.telegraph(brain, SPIT_WINDUP)
 		setSpeed(model, 0)
 		Support.playSound("SpitterIdle", root)
+		state.nextHiss = now + HISS_INTERVAL
 	end
 end
 

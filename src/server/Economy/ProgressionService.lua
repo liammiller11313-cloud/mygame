@@ -18,8 +18,10 @@
 	would be a second thing that can drift — the exact bug the Dollars column on
 	the player list was written to avoid.
 
-	Two facts are not in the snapshot: the wave reached, which is an attribute on
-	Workspace, and whether the round was won, which is the outcome that fired us.
+	A few facts are not in the snapshot: the wave reached, which is an attribute
+	on Workspace, whether the round was won, which is the outcome that fired us,
+	and who got out on the helicopter and how long that took, which is
+	CampaignService's verdict.
 
 	── QUESTS ARE COMMITTED AT ROUND END, NOT DURING IT ─────────────────────────
 	The obvious build hangs quest counters off the same signals StatsService
@@ -34,10 +36,22 @@
 	and the two can never disagree because they are the same arithmetic on the
 	same numbers — see ProgressionController.questView.
 
+	── A ROUND BELONGS TO THE DAY IT WAS PLAYED UNDER ───────────────────────────
+	Midnight UTC is the middle of the evening for half the world, and rounds run
+	straight through it. The orders on a player's card are the ones that were up
+	when the round began, so those are the ones it is counted for and paid from,
+	and the day turns over for them afterwards. It used to turn over first: an
+	order finished on screen was wiped before anything was paid for it, and the
+	whole round went to three orders nobody had been shown. The week's orders go
+	by the same rule. See rollOver.
+
 	── WHAT IS REFUSED, AND WHY ─────────────────────────────────────────────────
 	  * A player who was not here for the round is not paid for it. Same rule as
 	    EconomyService, same reason: without it the biggest single XP award in the
-	    game goes to whoever walks in while the scoreboard is up.
+	    game goes to whoever walks in while the scoreboard is up. Nor is one who
+	    was here and never in it, reading the menu from the first wave to the last
+	    (StatsService.tookPart). Somebody who joined late and played is paid the
+	    whole of it.
 	  * A pass claim names no tier. The track is sequential and a tier number
 	    crossing a remote is a tier number somebody sets to 20.
 	  * A degraded profile still earns, for the session, and still saves nothing.
@@ -50,7 +64,10 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
+local EngineCompat = require(Shared.Util.EngineCompat)
 local Enums = require(Shared.Enums)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
@@ -68,9 +85,28 @@ local CLAIM_COOLDOWN = 0.35
 --[[ Quests whose stat is not a field of StatsService's snapshot. Named here so
      the round-end walk can skip them in the loop that reads the snapshot and
      handle them explicitly, rather than reading nil and silently awarding zero
-     for the two most interesting quests in the pool. ]]
+     for the most interesting quests in the pool. ]]
 local WAVE_STAT = "wave"
 local VICTORY_STAT = "victory"
+local CLEAN_ESCAPE_STAT = "cleanEscape"
+
+--[[ Everybody in a private server got there by a party, its code or the owner's
+     own link, so they are together whatever Roblox's friend list says. ]]
+local IS_PRIVATE = game.PrivateServerId ~= ""
+
+--[[ How many times one pair of players is asked about in a round. A request can
+     fail, two people can become friends on the way to the first tower, and
+     Roblox's answer has been wrong in live servers before, so "no" is asked
+     again at the next wave. "Yes" never is. ]]
+local FRIEND_ASKS = 3
+
+--[[ An escape cannot take less time than the finale it ends in. A clock that
+     says it did is a clock that never arrived, and a record set by it would
+     stand for ever. ]]
+local FINALE_SECONDS = 0
+for _, wave in CampaignConfig.FinaleWaves do
+	FINALE_SECONDS += wave.duration
+end
 
 local ProgressionService = {}
 
@@ -87,6 +123,14 @@ local serviceTrove = Trove.new()
      who the other pays. ]]
 local present: { [Player]: boolean } = {}
 
+--[[ Which players here are friends with which, both ways round, and how often
+     each pair has been asked about. See askFriends. ]]
+local friends: { [Player]: { [Player]: boolean } } = {}
+local asked: { [Player]: { [Player]: number } } = {}
+
+-- The daily drop's dice.
+local dropRandom = Random.new()
+
 -- ── helpers ─────────────────────────────────────────────────────────────────
 
 local function profileService()
@@ -98,6 +142,65 @@ end
      three they left — see ProgressionConfig.questsForDay. ]]
 local function today(): number
 	return math.floor(os.time() / ProgressionConfig.QuestPeriod)
+end
+
+-- And this week, the same way.
+local function thisWeek(): number
+	return ProgressionConfig.weekOf(os.time())
+end
+
+--[[ Whether counters held for one day (or week) are out of date now. One ahead is
+     not: a server whose clock runs a few seconds fast has turned the page
+     first, and turning it back here would wipe what the player has done since
+     and put yesterday's orders up to be paid a second time. Further ahead than
+     that is not a clock, it is a number nobody meant. ]]
+local function stale(held: number, now: number): boolean
+	return held ~= now and held ~= now + 1
+end
+
+--[[
+	Puts today's orders and this week's in front of a profile whose own are out of
+	date, wiping the old counters. Returns whether it had to.
+
+	Called when a profile loads, as a round begins and once it has been paid for,
+	so a server that outlives a day turns over with the players still in it. Never
+	in the middle of a round for somebody playing it: see the header, and sync.
+]]
+local function rollOver(player: Player): boolean
+	local profiles = profileService()
+	if not profiles or not profiles:isReady(player) then
+		return false
+	end
+	local rolled = false
+	local _, day = profiles:getQuests(player)
+	if stale(day, today()) then
+		profiles:rollQuests(player, today())
+		rolled = true
+	end
+	local _, week = profiles:getWeekly(player)
+	if stale(week, thisWeek()) then
+		profiles:rollWeek(player, thisWeek())
+		rolled = true
+	end
+	return rolled
+end
+
+--[[ Whether this player is in a round that is still being played, so that its end
+     will pay the orders they hold now. ]]
+local function midRound(player: Player): boolean
+	local round = Registry.find("RoundService")
+	local stats = Registry.find("StatsService")
+	if
+		not round
+		or typeof(round.isRunning) ~= "function"
+		or not stats
+		or typeof(stats.since) ~= "function"
+	then
+		return false
+	end
+	return round:isRunning()
+		and stats:since(player) ~= nil
+		and player:GetAttribute(Attributes.Player.LeftMatch) ~= true
 end
 
 local function currentWave(): number
@@ -119,14 +222,19 @@ local function snapshotFor(player: Player): any?
 
 	local xp = profiles:getXp(player)
 	local level, into, cost = ProgressionConfig.resolve(xp)
-	local stored = profiles:getQuests(player)
-	--[[ Read once, so the quest set, the streak and `day` below all describe the
-	     same day even when this runs across midnight. ]]
-	local day = today()
 
+	--[[ The sets the counters were counted for, which are the sets that will be
+	     paid, rather than whatever today is. The two are the same except in a
+	     round that has run past midnight. See the header. ]]
+	local stored, questDay = profiles:getQuests(player)
 	local quests = {}
-	for _, quest in ProgressionConfig.questsForDay(day) do
+	for _, quest in ProgressionConfig.questsForDay(questDay) do
 		table.insert(quests, { id = quest.id, progress = stored[quest.id] or 0 })
+	end
+	local storedWeek, questWeek = profiles:getWeekly(player)
+	local weekly = {}
+	for _, quest in ProgressionConfig.questsForWeek(questWeek) do
+		table.insert(weekly, { id = quest.id, progress = storedWeek[quest.id] or 0 })
 	end
 
 	--[[ The streak the client draws, and whether the CLAIM button is live.
@@ -137,8 +245,10 @@ local function snapshotFor(player: Player): any?
 	     a player on a six-day streak with today unclaimed is shown day seven and
 	     the day-seven reward, because that is the one they are about to get. ]]
 	local heldStreak, claimedDay = profiles:getLoginStreak(player)
-	local pending, streak = ProgressionConfig.loginStateFor(day, claimedDay, heldStreak)
+	local pending, streak = ProgressionConfig.loginStateFor(today(), claimedDay, heldStreak)
 	local reward = ProgressionConfig.loginReward(streak)
+
+	local favourite, favouriteKills = profiles:getFavourite(player)
 
 	return {
 		xp = xp,
@@ -149,12 +259,10 @@ local function snapshotFor(player: Player): any?
 		passTier = profiles:getPassTier(player),
 		degraded = profiles:isDegraded(player),
 		quests = quests,
-		--[[ The day `quests` belongs to. The client's pending XP counts a
-		     finished order only while the server clock is still on this day:
-		     onRoundEnded rolls the day BEFORE it pays, so across UTC midnight
-		     the old day's orders are never paid, and drawing them as pending
-		     would promise XP the award then leaves out. ]]
-		day = day,
+		weekly = weekly,
+		-- The day `quests` belongs to, and the week `weekly` does.
+		day = questDay,
+		week = questWeek,
 		login = {
 			streak = streak,
 			pending = pending,
@@ -162,15 +270,18 @@ local function snapshotFor(player: Player): any?
 			dollars = reward.dollars,
 			scrip = reward.scrip,
 		},
+		-- The gun with the most kills, for the record's own row. Nil until there is one.
+		favourite = if favourite ~= "" then { id = favourite, kills = favouriteKills } else nil,
 		--[[
-			The eight lifetime counters, for the service record and for the
-			feats the client announces by comparing one sync's row with the
-			last (ProgressionController.takeFeats).
+			The service record: the lifetime counters, the personal bests and the
+			kills by class of weapon, for the record's screen and for the feats
+			and records the client announces by comparing one sync's row with
+			the last (ProgressionController.takeFeats).
 
-			Cloned because getLifetime hands out the profile's own table, the
-			one LeaderboardService folds every round into. A snapshot is a
-			value; nothing that holds this payload should hold a live view of a
-			table another service keeps writing.
+			A new table on every ask (ProfileService.getRecord), never the
+			profile's own, which LeaderboardService folds every round into. A
+			snapshot is a value; nothing that holds this payload should hold a
+			live view of a table another service keeps writing.
 
 			The sync awardRound sends after its flush already carries THIS
 			round, and that is an ordering, not luck. RoundService fires
@@ -187,7 +298,7 @@ local function snapshotFor(player: Player): any?
 			goes out before the fold and the feats ride the next sync instead:
 			one sync late, never lost.
 		]]
-		lifetime = table.clone(profiles:getLifetime(player)),
+		lifetime = profiles:getRecord(player),
 	}
 end
 
@@ -195,33 +306,102 @@ local function sync(player: Player)
 	if not player.Parent then
 		return
 	end
+	--[[ Whoever is not playing a round is shown today the moment they look, so a
+	     player who sat in the menu through midnight finds today's orders and
+	     today's claim. Whoever is keeps the orders their round will be paid for
+	     until it is over. ]]
+	if not midRound(player) then
+		rollOver(player)
+	end
 	local snapshot = snapshotFor(player)
 	if snapshot then
 		Remotes.Event.ProgressionSynced:FireClient(player, snapshot)
 	end
 end
 
---[[ Puts today's quest set in front of this profile, wiping yesterday's
-     counters. Called on load and again at every round end, so a server that
-     outlives a day boundary rolls over with the players still in it rather than
-     counting a new day's kills against an old day's quests. ]]
-local function rollDay(player: Player)
-	local profiles = profileService()
-	if not profiles or not profiles:isReady(player) then
+-- ── friends ─────────────────────────────────────────────────────────────────
+
+local function note(from: { [Player]: { [Player]: any } }, a: Player, b: Player, value: any)
+	local row = from[a]
+	if not row then
+		row = {}
+		from[a] = row
+	end
+	row[b] = value
+end
+
+--[[
+	Asks Roblox which of the players here are friends, a pair at a time.
+
+	Asked at every wave rather than when a round is won, because the answer is a
+	web call and nothing at a round's end may wait: every profile write an award
+	makes has to happen before anything yields (see onRoundEnded). By the end the
+	answers are simply here, or they are not and nobody is paid for them.
+
+	`newcomer` is somebody who has just arrived in a running round, very often a
+	friend whose connection dropped and who is a new Player now. There may be no
+	wave left to ask at, so they are asked about as they come: they alone, or
+	everybody else's three asks would be used up by people coming and going.
+]]
+local function askFriends(newcomer: Player?)
+	if IS_PRIVATE then
 		return
 	end
-	local _, storedDay = profiles:getQuests(player)
-	if storedDay ~= today() then
-		profiles:rollQuests(player, today())
+	local here = Players:GetPlayers()
+	for i, a in here do
+		for j = i + 1, #here do
+			local b = here[j]
+			if newcomer and a ~= newcomer and b ~= newcomer then
+				continue
+			end
+			local known = friends[a] and friends[a][b]
+			local times = asked[a] and asked[a][b] or 0
+			-- Studio's pretend players have ids below 1, and are nobody's friends.
+			if known or times >= FRIEND_ASKS or a.UserId <= 0 or b.UserId <= 0 then
+				continue
+			end
+			note(asked, a, b, times + 1)
+			note(asked, b, a, times + 1)
+			task.spawn(function()
+				local ok, answer = pcall(function()
+					return EngineCompat.method(a, "IsFriendsWithAsync", "IsFriendsWith")(a, b.UserId)
+				end)
+				if ok and answer == true and a.Parent and b.Parent then
+					note(friends, a, b, true)
+					note(friends, b, a, true)
+				end
+			end)
+		end
 	end
+end
+
+local function forgetFriends(player: Player)
+	for _, from in { friends, asked } :: { any } do
+		from[player] = nil
+		for _, row in from do
+			row[player] = nil
+		end
+	end
+end
+
+-- Whether anybody else in `team` is this player's friend.
+local function withFriend(player: Player, team: { Player }): boolean
+	for _, other in team do
+		if
+			other ~= player and (IS_PRIVATE or (friends[player] ~= nil and friends[player][other] == true))
+		then
+			return true
+		end
+	end
+	return false
 end
 
 -- ── awarding ────────────────────────────────────────────────────────────────
 
 --[[
 	Turns one player's round into experience: everything the row earned, plus
-	Victory when this player won. Extraction and Wally are added by awardRound,
-	which is where those two are known.
+	Victory when this player won. What is paid on top of a win (Extraction, Wally,
+	Escape, Friend) is added by awardRound, which is where those are known.
 
 	The row's part is ProgressionConfig.fieldXp, the same function the client
 	draws as pending XP while the round runs. That is the whole point of it
@@ -237,16 +417,74 @@ local function xpForRound(row: any, waveReached: number, victory: boolean): numb
 	return earned
 end
 
+--[[ Whether this player left on Campaign's helicopter. CampaignService froze who
+     did inside endRound, before this round's roundEnded fired, and keeps it
+     until the next prep. ]]
+local function escaped(player: Player): boolean
+	local campaign = Registry.find("CampaignService")
+	return campaign ~= nil
+		and typeof(campaign.hasEscaped) == "function"
+		and campaign:hasEscaped(player) == true
+end
+
+-- Whether they have had a body since the round's first wave (StatsService.since).
+local function thereFromTheStart(player: Player): boolean
+	local stats = Registry.find("StatsService")
+	return stats ~= nil and typeof(stats.since) == "function" and stats:since(player) == 1
+end
+
+--[[ Escaped, in a body since wave 1, never down and never dead. Joining for the
+     finale is not finishing a campaign without going down. Hanging from a ledge
+     and being pinned are not going down either. ]]
+local function cleanEscape(player: Player, row: any): boolean
+	return escaped(player)
+		and thereFromTheStart(player)
+		and ProgressionConfig.statOf(row, "downs") == 0
+		and ProgressionConfig.statOf(row, "deaths") == 0
+end
+
+--[[
+	How many seconds this player's escape took, or nil when it is not a time worth
+	keeping: they were not there from the start, the mast was never powered or the
+	finale never fought (Studio can end a round with a win), towers were set to
+	light four times too fast, or the clock did not arrive with the verdict. A
+	record is written once and read for ever, so nothing is written on a doubt.
+
+	The number is the one the results poster prints as TIME SURVIVED.
+]]
+local function escapeSeconds(player: Player): number?
+	local campaign = Registry.find("CampaignService")
+	if CampaignConfig.Debug.QuickTest or not campaign or typeof(campaign.getVerdict) ~= "function" then
+		return nil
+	end
+	local verdict = campaign:getVerdict()
+	local seconds = if typeof(verdict) == "table" then verdict.seconds else nil
+	if
+		typeof(seconds) ~= "number"
+		or seconds ~= seconds
+		or seconds == math.huge
+		or seconds < FINALE_SECONDS
+		or verdict.powered ~= true
+		or (tonumber(verdict.finaleWave) or 0) < #CampaignConfig.FinaleWaves
+		or not escaped(player)
+		or not thereFromTheStart(player)
+	then
+		return nil
+	end
+	return math.floor(seconds)
+end
+
 --[[
 	How much one quest moved this round.
 
-	Every quest is expressed as a positive delta, including the two that are not
+	Every quest is expressed as a positive delta, including the ones that are not
 	really additive. "Reach wave 11" is a best-of rather than a sum — reaching
 	wave 6 twice is not reaching wave 12 — so its delta is however far past the
 	stored best this round got, which is zero on a worse round. That keeps a
 	single `addQuestProgress` on the profile instead of two kinds of write.
 ]]
 local function questDelta(
+	player: Player,
 	quest: ProgressionConfig.Quest,
 	row: any,
 	stored: number,
@@ -259,7 +497,20 @@ local function questDelta(
 	if quest.stat == VICTORY_STAT then
 		return if victory then 1 else 0
 	end
+	if quest.stat == CLEAN_ESCAPE_STAT then
+		return if cleanEscape(player, row) then 1 else 0
+	end
 	return ProgressionConfig.statOf(row, quest.stat)
+end
+
+-- Whether every one of `orders` is finished in `counters`.
+local function allDone(orders: { ProgressionConfig.Quest }, counters: { [string]: number }): boolean
+	for _, quest in orders do
+		if (counters[quest.id] or 0) < quest.target then
+			return false
+		end
+	end
+	return true
 end
 
 --[[
@@ -271,14 +522,50 @@ end
 	the player can point at. The client gets ONE ProgressionAwarded describing all
 	of it, because three toasts racing each other over a results screen is worse
 	than one that says what happened.
+
+	`friend` is whether they won it beside a friend, settled for the whole team by
+	onRoundEnded before any of these runs. NOTHING IN HERE MAY YIELD BEFORE THE
+	FLUSH: see onRoundEnded.
 ]]
-local function awardRound(player: Player, row: any, waveReached: number, victory: boolean)
+local function awardRound(player: Player, row: any, waveReached: number, victory: boolean, friend: boolean)
 	local profiles = profileService()
 	if not profiles or not profiles:isReady(player) then
 		return
 	end
 
-	local xpEarned = xpForRound(row, waveReached, victory)
+	--[[ Counters from before this round's own day belong to no round at all: a
+	     profile that was not in memory when anything else would have turned them
+	     over. The round is counted for today's instead. ]]
+	local _, heldDay = profiles:getQuests(player)
+	if heldDay < today() - 1 then
+		rollOver(player)
+	end
+
+	--[[ What the card is told it was worth, all of it: every level crossed,
+	     wherever it came from, because a card that said "+2,900 XP" with no level
+	     on it while the number on the menu went up would read as the card being
+	     wrong. ]]
+	local xpEarned, scripEarned, levelsTotal = 0, 0, 0
+	local function pay(xp: number, scrip: number)
+		local _, levels = profiles:addXp(player, xp)
+		xpEarned += xp
+		levelsTotal += levels
+		--[[ Paid per level CROSSED, not once for the round. A round that carries
+		     somebody from 4 to 7 pays three levels and whichever milestones are
+		     among them; paying once would quietly rob the best rounds. And paid
+		     whatever crossed it: an order's own XP at 249/250 would otherwise
+		     hand out a level number with no Scrip behind it. ]]
+		local reached = profiles:getLevel(player)
+		for level = reached - levels + 1, reached do
+			scrip += ProgressionConfig.scripForLevel(level)
+		end
+		if scrip > 0 then
+			scripEarned += scrip
+			profiles:addScrip(player, scrip)
+		end
+	end
+
+	local earned = xpForRound(row, waveReached, victory)
 	--[[ Last Light. RoundService resolved who made it into the searchlight
 	     before this round's roundEnded fired. ]]
 	local extraction = Registry.find("ExtractionService")
@@ -288,68 +575,86 @@ local function awardRound(player: Player, row: any, waveReached: number, victory
 		and typeof(extraction.wasExtracted) == "function"
 		and extraction:wasExtracted(player)
 	then
-		xpEarned += XP.Extraction or 0
+		earned += XP.Extraction or 0
 	end
 	--[[ Wally the Night-Light, for everybody, when he made it. Resolved by
 	     RoundService before roundEnded fired, the same way. ]]
 	local wally = Registry.find("WallyService")
 	if victory and wally and typeof(wally.madeIt) == "function" and wally:madeIt() then
-		xpEarned += XP.Wally or 0
+		earned += XP.Wally or 0
 	end
-	--[[ Campaign's escape, for everybody who boarded the helicopter.
-	     CampaignService froze who in its verdict inside endRound, before
-	     this round's roundEnded fired, and keeps it until the next prep. ]]
-	local campaign = Registry.find("CampaignService")
-	if victory and campaign and typeof(campaign.hasEscaped) == "function" and campaign:hasEscaped(player) then
-		xpEarned += XP.Escape or 0
+	-- Campaign's escape, for everybody who boarded the helicopter.
+	if victory and escaped(player) then
+		earned += XP.Escape or 0
 	end
-	local _, levels = profiles:addXp(player, xpEarned)
+	--[[ The extras with a name of their own on the card. Everything in this list
+	     is already in the XP beside it. ]]
+	local bonuses = {}
+	if friend then
+		earned += XP.Friend
+		table.insert(bonuses, { id = "friend", xp = XP.Friend })
+	end
+	pay(earned, 0)
 
-	local scripEarned = 0
-	--[[ Every level crossed this round, wherever it came from. `levels` above is
-	     only the ones the round's own XP paid for; a quest reward can cross one
-	     too, and a card that said "+2,900 XP" with no level on it while the
-	     number on the menu went up would read as the card being wrong. ]]
-	local levelsTotal = levels
-	if levels > 0 then
-		local reached = profiles:getLevel(player)
-		--[[ Paid per level CROSSED, not once for the round. A round that carries
-		     somebody from 4 to 7 pays three levels and whichever milestones are
-		     among them; paying once would quietly rob the best rounds. ]]
-		for level = reached - levels + 1, reached do
-			scripEarned += ProgressionConfig.scripForLevel(level)
-		end
-		if scripEarned > 0 then
-			profiles:addScrip(player, scripEarned)
-		end
-	end
-
-	local finished = {}
-	local stored = profiles:getQuests(player)
-	for _, quest in ProgressionConfig.questsForDay(today()) do
-		local delta = questDelta(quest, row, stored[quest.id] or 0, waveReached, victory)
-		if delta > 0 then
-			local _, justFinished = profiles:addQuestProgress(player, quest.id, delta)
-			if justFinished then
-				table.insert(finished, quest.id)
-				xpEarned += quest.xp
-				scripEarned += quest.scrip
-				--[[ A quest's XP can itself cross a level, and that level has to
-				     be paid too — otherwise finishing a quest at 249/250 hands
-				     out a level number with no Scrip behind it. ]]
-				local _, bonusLevels = profiles:addXp(player, quest.xp)
-				levelsTotal += bonusLevels
-				if bonusLevels > 0 then
-					local reached = profiles:getLevel(player)
-					for level = reached - bonusLevels + 1, reached do
-						scripEarned += ProgressionConfig.scripForLevel(level)
-						profiles:addScrip(player, ProgressionConfig.scripForLevel(level))
-					end
+	--[[ The orders of the day and the week this round was played under. The sets
+	     are read off the profile, not off the clock: see the header. ]]
+	local function settle(
+		orders: { ProgressionConfig.Quest },
+		counters: { [string]: number },
+		advance: (any, Player, string, number) -> (number, boolean)
+	): { string }
+		local finished = {}
+		for _, quest in orders do
+			local delta = questDelta(player, quest, row, counters[quest.id] or 0, waveReached, victory)
+			if delta > 0 then
+				local _, justFinished = advance(profiles, player, quest.id, delta)
+				if justFinished then
+					table.insert(finished, quest.id)
+					pay(quest.xp, quest.scrip)
 				end
-				profiles:addScrip(player, quest.scrip)
 			end
 		end
+		return finished
 	end
+
+	local daily, day = profiles:getQuests(player)
+	local finished = settle(ProgressionConfig.questsForDay(day), daily, profiles.addQuestProgress)
+	--[[ The first win of the day is an order everywhere but on the card, where it
+	     is named rather than counted: "2 ORDERS COMPLETE" would hide it. ]]
+	local first = table.find(finished, ProgressionConfig.FirstWin.id)
+	if first then
+		table.remove(finished, first)
+		table.insert(bonuses, 1, { id = ProgressionConfig.FirstWin.id, xp = ProgressionConfig.FirstWin.xp })
+	end
+
+	local weekly, week = profiles:getWeekly(player)
+	local weekOrders = ProgressionConfig.questsForWeek(week)
+	local finishedWeekly = settle(weekOrders, weekly, profiles.addWeeklyProgress)
+
+	--[[ What the service record keeps of it, beside the totals LeaderboardService
+	     folds in. Not on a profile that could not be read, whose record is a
+	     blank one: LeaderboardService leaves those out for the same reason. ]]
+	if not profiles:isDegraded(player) then
+		local kept: { [string]: number } = {}
+		--[[ A week counts when the last of its three orders is finished, which can
+		     happen once: a finished order never moves again. ]]
+		if #finishedWeekly > 0 and allDone(weekOrders, (profiles:getWeekly(player))) then
+			kept.weeklies = 1
+		end
+		--[[ Versus sets no bests: half of it is played as the infected, and the
+		     other half against people. The best round is the number on this very
+		     card, orders and all, so the card and the record always agree. ]]
+		if Attributes.get(Workspace, GA.Mode, GameModeConfig.DefaultMode) ~= GameModeConfig.Modes.Versus then
+			kept.bestRevives = ProgressionConfig.statOf(row, "revives")
+			kept.bestRound = xpEarned
+			kept.fastestEscape = escapeSeconds(player)
+		end
+		profiles:recordLifetime(player, kept)
+	end
+
+	--[[ Paid for: now midnight may take the old orders away. Before the flush, so
+	     the new day is in the same write. ]]
+	rollOver(player)
 
 	--[[ Written now rather than at the next autosave. This is the largest single
 	     thing this file ever gives anybody, and a server that dies during the
@@ -372,6 +677,8 @@ local function awardRound(player: Player, row: any, waveReached: number, victory
 			levels = levelsTotal,
 			level = profiles:getLevel(player),
 			quests = finished,
+			weekly = finishedWeekly,
+			bonuses = bonuses,
 		})
 	end
 end
@@ -412,16 +719,38 @@ local function onRoundEnded(outcome: string)
 		end
 	end
 
+	local paid: { Player } = {}
 	for _, player in Players:GetPlayers() do
 		--[[ Not here for the round, not paid for it. See the header. Nor
-		     anybody who walked out of it (LEAVE MATCH), as EconomyService. ]]
-		if not present[player] or player:GetAttribute(Attributes.Player.LeftMatch) == true then
-			continue
+		     anybody who walked out of it (LEAVE MATCH), as EconomyService, nor
+		     anybody who was only ever in the menu while it was played. ]]
+		if
+			present[player]
+			and player:GetAttribute(Attributes.Player.LeftMatch) ~= true
+			and (not stats or typeof(stats.tookPart) ~= "function" or stats:tookPart(player))
+		then
+			table.insert(paid, player)
 		end
-		--[[ Before awarding, not after: a round that ends after midnight must
-		     count against the day it ends in, and the counters it is about to
-		     write have to be the right day's counters. ]]
-		rollDay(player)
+	end
+
+	--[[ Who won it beside a friend, settled for everybody before anybody is paid.
+	     Both of them have to have had a body in it, alive or dead at the end, so
+	     a friend's second account left in the menu is nobody's company. Not in
+	     Versus, where the friend may well be the one who lost. ]]
+	local together: { Player } = {}
+	if
+		victory
+		and Attributes.get(Workspace, GA.Mode, GameModeConfig.DefaultMode) ~= GameModeConfig.Modes.Versus
+	then
+		for _, player in paid do
+			if not stats or typeof(stats.since) ~= "function" or stats:since(player) ~= nil then
+				table.insert(together, player)
+			end
+		end
+	end
+
+	for _, player in paid do
+		local friend = table.find(together, player) ~= nil and withFriend(player, together)
 		--[[ Spawned, one thread per player. awardRound ends in a flush, which is
 		     an UpdateAsync round trip, and every profile write it makes happens
 		     before that first yield. Awarded in a plain loop, the second to
@@ -429,7 +758,7 @@ local function onRoundEnded(outcome: string)
 		     one who closed the game on the scoreboard in those seconds was
 		     released and saved WITHOUT the round: which player lost their XP,
 		     quests and Scrip depended only on their place in GetPlayers. ]]
-		task.spawn(awardRound, player, rows[player.Name], waveReached, wonFor(player, victory))
+		task.spawn(awardRound, player, rows[player.Name], waveReached, wonFor(player, victory), friend)
 	end
 
 	table.clear(present)
@@ -439,6 +768,22 @@ local function markPresent()
 	for _, player in Players:GetPlayers() do
 		present[player] = true
 	end
+end
+
+--[[ Every wave edge. The first one is where a round begins, so that is where the
+     day turns over for everybody about to play it: the orders on their cards
+     from here to the end are the ones it will be paid from. ]]
+local function onWave(index: number)
+	markPresent()
+	if index <= 1 then
+		table.clear(asked)
+		for _, player in Players:GetPlayers() do
+			if rollOver(player) then
+				sync(player)
+			end
+		end
+	end
+	askFriends()
 end
 
 -- ── the pass ────────────────────────────────────────────────────────────────
@@ -480,6 +825,11 @@ end
 	says how much of this game you have played; a streak says how many days you
 	opened it, and those are not the same claim. A level bought by logging in is
 	a level that stops meaning anything to everyone who earned theirs.
+
+	The day's drop comes with it (ProgressionConfig.DailyDrop): one more small
+	thing, by chance, rolled here once the claim has been accepted. The day is
+	already written by then and goes to the store in the same save as the money,
+	so leaving, rejoining or pressing twice never rolls a second time.
 ]]
 local function onClaimLogin(player: Player)
 	local profiles = profileService()
@@ -497,8 +847,9 @@ local function onClaimLogin(player: Player)
 	end
 
 	local reward = ProgressionConfig.loginReward(streak)
-	profiles:addDollars(player, reward.dollars)
-	profiles:addScrip(player, reward.scrip)
+	local drop = ProgressionConfig.rollDrop(dropRandom:NextNumber())
+	profiles:addDollars(player, reward.dollars + drop.dollars)
+	profiles:addScrip(player, reward.scrip + drop.scrip)
 
 	--[[ Flushed for the same reason a round award is, and a sharper one: this
 	     wrote a counter measured in DAYS of somebody's life. A server that dies
@@ -514,6 +865,8 @@ local function onClaimLogin(player: Player)
 			day = reward.day,
 			dollars = reward.dollars,
 			scrip = reward.scrip,
+			-- The very row that was paid, so what is shown and what arrived cannot differ.
+			drop = { dollars = drop.dollars, scrip = drop.scrip },
 		})
 	end
 end
@@ -551,11 +904,10 @@ function ProgressionService:start()
 	if profiles and profiles.loaded then
 		--[[ The day is rolled the moment a profile lands rather than at the first
 		     round end, so a player who opens the menu before playing sees today's
-		     three quests at zero rather than yesterday's three part-finished. ]]
-		serviceTrove:add(profiles.loaded:connect(function(player: Player)
-			rollDay(player)
-			sync(player)
-		end))
+		     three quests at zero rather than yesterday's three part-finished.
+		     sync does the rolling, and not for somebody whose connection dropped
+		     and who is back in a round that will still pay the old ones. ]]
+		serviceTrove:add(profiles.loaded:connect(sync))
 	else
 		warn("[ProgressionService] no ProfileService; nothing will be awarded")
 	end
@@ -568,7 +920,7 @@ function ProgressionService:start()
 		--[[ Every wave edge, not just the first, so a mid-round joiner is picked
 		     up by the next wave. Mirrors EconomyService exactly. ]]
 		if round.waveChanged then
-			serviceTrove:add(round.waveChanged:connect(markPresent))
+			serviceTrove:add(round.waveChanged:connect(onWave))
 		end
 	else
 		warn("[ProgressionService] no RoundService; rounds will not award experience")
@@ -644,17 +996,21 @@ function ProgressionService:start()
 			local ok, running = pcall(active.isRunning, active)
 			if ok and running then
 				present[player] = true
+				askFriends(player)
 			end
 		end
 	end)
 
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
 		present[player] = nil
+		forgetFriends(player)
 	end)
 end
 
 function ProgressionService:destroy()
 	table.clear(present)
+	table.clear(friends)
+	table.clear(asked)
 	serviceTrove:destroy()
 end
 

@@ -709,6 +709,15 @@ function SurvivorPoseSelect.build(sub, ctx, out)
 		local cf = ctx.rootCFrame
 		local forward = sub.velocity:Dot(cf.LookVector)
 		local right = sub.velocity:Dot(cf.RightVector)
+		if sub.mannequin then
+			--[[ A lineup mannequin stands still (PoseLineup), so the steering
+			     it leans to is made up: at a Jockey's speed, its direction
+			     going once round the body every ShowTurn seconds, so the lean
+			     shows each way in turn. ]]
+			local turn = TWO_PI * t / JOCKEY.ShowTurn
+			forward = JOCKEY.ShowSpeed * math.cos(turn)
+			right = JOCKEY.ShowSpeed * math.sin(turn)
+		end
 		out.waist += Vector3.new(
 			-math.clamp(JOCKEY.LeanForward * forward, -JOCKEY.LeanMax, JOCKEY.LeanMax),
 			0,

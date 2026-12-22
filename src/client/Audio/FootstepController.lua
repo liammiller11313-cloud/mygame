@@ -32,13 +32,14 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local SoundService = game:GetService("SoundService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Registry = require(Shared.Util.Registry)
 local Trove = require(Shared.Util.Trove)
+
+local Buses = require(script.Parent.Buses)
 
 local PA = Attributes.Player
 
@@ -114,7 +115,12 @@ end
      single player's own footsteps wobble, which is worse than the metronome. ]]
 local function applyDefinition(sound: Sound, definition: any, pitch: number)
 	sound.SoundId = definition.id
-	sound.Volume = definition.volume
+	--[[ Out in the world, so in the world's group, which the main menu turns down
+	     when the fight behind it is somebody else's (Audio/Buses). Mixed on this
+	     client with MASTER on it, though, and that group starts from what the
+	     server mixed without. So the volume MASTER starts at is put on here, and
+	     a footstep is as loud as it always was at every setting of the slider. ]]
+	sound.Volume = definition.volume * Buses:join(sound, "World") * AudioConfig.Mix.MasterDefault
 	sound.RollOffMinDistance = definition.rollOffMin
 	sound.RollOffMaxDistance = definition.rollOffMax
 	sound.PlaybackSpeed = definition.pitchMin + (definition.pitchMax - definition.pitchMin) * pitch
@@ -147,13 +153,7 @@ local function adopt(player: Player, character: Model)
 	sound.Looped = true
 	--[[ On the ROOT, so it is positional. A footstep played through SoundService
 	     would be every survivor's footsteps arriving from nowhere at full
-	     volume. It still joins the master bus by hand: the menu only adopts
-	     sounds under SoundService, so a footstep on the root otherwise ignored
-	     the volume slider and played louder than the rest of the mix. ]]
-	local master = SoundService:FindFirstChild("FL_Master")
-	if master and master:IsA("SoundGroup") then
-		sound.SoundGroup = master
-	end
+	     volume. ]]
 	sound.Parent = root
 
 	tracked[player] = {

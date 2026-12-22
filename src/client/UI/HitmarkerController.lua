@@ -132,8 +132,8 @@ local LADDER_PITCH_ALPHA = 0.5
 --[[ The local states THE RUN's rail stays down in: CrosshairController's
      HIDDEN_STATES, entry for entry, because the rail is the thing that rides
      beside the crosshair and has no business on screen once the crosshair
-     has gone. Three of them also put OverlayController's status card at 0.58,
-     whose title lands on the rail's rows, so this is not only tidiness; see
+     has gone. Three of them also put OverlayController's status card up, whose
+     title lands on the rail's rows on a desktop, so this is not only tidiness; see
      KillRun's WHEN IT STAYS DOWN. A copy rather than a shared table because
      CrosshairController keeps its list private, and a state added there has
      to be added here too. ]]
@@ -1076,7 +1076,7 @@ function HitmarkerController:start()
 
 			The reason is the opposite of melee's. Melee needs a freeze because a
 			swing has nothing that distinguishes hitting from missing; a Tank
-			needs one because fifty rounds into something that does not flinch
+			needs one because fifty rounds into something that barely flinches
 			feels like shooting a wall. Shorter than the melee freeze — this fires
 			on every round of an automatic weapon, and a melee-length hold at 750
 			RPM is not weight, it is a stutter.

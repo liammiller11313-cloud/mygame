@@ -3,9 +3,11 @@
 	GoreService — the quarter-second the rest of the combat loop exists to reach.
 
 	Three outcomes, chosen by GoreConfig.Scoring and nothing else: a clean
-	ragdoll, a limb coming off, or the body replaced by chunks. Nothing in this
-	file invents a balance number; every threshold, count, lifetime and ceiling
-	is read from GoreConfig, InfectedConfig or WeaponConfig.
+	ragdoll, a limb coming off, or the body replaced by chunks. Two kills always
+	leave a body, whatever the score says: a gun's headshot, which takes the
+	head, and a shotgun kill from past ContactRange (see `evaluate`). Nothing in
+	this file invents a balance number; every threshold, count, lifetime and
+	ceiling is read from GoreConfig, InfectedConfig or WeaponConfig.
 
 	── WHO OWNS WHAT ───────────────────────────────────────────────────────────
 	The server/client split here is deliberate, and it is the reason forty-six
@@ -101,6 +103,7 @@ local STUMP_FILL = 0.92
 local DEATH_ANIM = GoreConfig.DeathAnimation
 local REGION = Enums.HitRegion
 local LEVEL = Enums.GoreLevel
+local DAMAGE = Enums.DamageType
 
 -- GameConfig.Corpses restates three of GoreConfig.Budget's ceilings, currently
 -- with identical values. Rather than pick a winner and let the other drift into
@@ -465,6 +468,41 @@ end
 -- ── the roll ────────────────────────────────────────────────────────────────
 
 --[[
+	Whether this kill has to leave a body on the floor: no gib gate is asked,
+	neither the score nor the kind's gibThreshold, and the kill takes the limb
+	it struck or drops the body whole. evaluate asks it only of a body that can
+	lose a limb, so the Boomer and the Bacteria Monster, which can only burst,
+	go on popping by the two gates exactly as they did.
+
+	── A BULLET THROUGH THE HEAD TAKES THE HEAD ────────────────────────────────
+	At any range and however far past zero it went. A headshot multiplies a
+	round by four, so on a 50-health Common it fills the overkill term by itself,
+	and with the head's bonus and the contact bonus on top an AKM at eight studs
+	scored 1.19 against the 1.15 a gib needs. In a playtest seven AKM headshots
+	in nine burst the whole body and two took the head off, which made the kill
+	this game is built around look like the one that is not aimed, and threw
+	away the corpse it is meant to earn (GoreConfig.Corpse).
+
+	Bullets only. A shotgun held to a face is the one gun that may still take
+	everything, and a melee blow to the head keeps the rules it had.
+
+	── A SHOTGUN BURSTS BODIES UP CLOSE AND NOWHERE ELSE ───────────────────────
+	The same playtest: past 22 studs the pump still burst six kills in six, the
+	overkill of a whole blast on top of its gibPower of 1.0 being enough without
+	the contact bonus, where the Tactical and the M1014 burst none in seven. Now
+	none of them does. What a player learns is one line, "close enough and it
+	comes apart", and it is true of every shotgun.
+]]
+local function leavesBody(ctx): boolean
+	if ctx.damageType == DAMAGE.Bullet then
+		return SCORING.BulletHeadshotsNeverGib and ctx.region == REGION.Head
+	end
+	return ctx.damageType == DAMAGE.Pellet
+		and SCORING.ShotgunGibsOnlyInContact
+		and ctx.distance >= SCORING.ContactRange
+end
+
+--[[
 	GoreConfig.Scoring's formula, verbatim:
 
 	    score = overkillRatio * OverkillWeight        (ratio capped at
@@ -487,6 +525,10 @@ end
 	how a threshold set carelessly low overrules every term above it in silence.
 	Read a gibThreshold against its kind's HEALTH and against the 4x head
 	multiplier before believing it says what it means to.
+
+	AND TWO KILLS NEVER REACH EITHER GIB GATE. A bullet through the head, and a
+	shotgun blast from past ContactRange, have to leave a body behind when the
+	body is one that can lose a limb: `leavesBody`, above, says why.
 
 	The dismember gate additionally weights the weapon's `dismemberPower`, which
 	GoreConfig's formula has no term for and which nothing was reading — see
@@ -537,7 +579,7 @@ function GoreService:evaluate(model: Model, ctx, overkill: number, maxHealth: nu
 	-- a body, which is the whole reason Incinerate is its own gore level. This
 	-- gate runs first so that even a body which cannot come apart still reads as
 	-- having burned rather than as having simply fallen over.
-	if ctx.damageType == Enums.DamageType.Fire then
+	if ctx.damageType == DAMAGE.Fire then
 		return (if SCORING.FireNeverGibs then LEVEL.Incinerate else LEVEL.Gib), nil
 	end
 
@@ -553,9 +595,8 @@ function GoreService:evaluate(model: Model, ctx, overkill: number, maxHealth: nu
 		second: taking an arm off a balloon is the wrong read every time, and
 		popping it is the entire creature. Under the single flag the early return
 		fired first, so the one infected whose identity is bursting was the only
-		special in the game that could not, its gibThreshold of 40 was
-		unreachable, and three comments across two files described behaviour
-		nothing produced.
+		special in the game that could not, whatever its gibThreshold said, and
+		three comments across two files described behaviour nothing produced.
 
 		Both refusals still beat every other rule, ExplosiveAlwaysGibs included:
 		a grenade under a Tank is a statement about the grenade, and the Tank is
@@ -567,7 +608,13 @@ function GoreService:evaluate(model: Model, ctx, overkill: number, maxHealth: nu
 		return LEVEL.None, nil
 	end
 
-	if ctx.damageType == Enums.DamageType.Explosive and SCORING.ExplosiveAlwaysGibs and mayBurst then
+	--[[ A round that goes off is the explosion, its direct hit included. The
+	     RPG-7's hits as a bullet and kills a Common outright, and the blast that
+	     follows it skips the dead, so the one body a rocket struck in the chest
+	     was the one body it left whole, with everything around it in pieces. ]]
+	local explosive = ctx.damageType == DAMAGE.Explosive
+		or (weapon ~= nil and weapon.blastRadius ~= nil and weapon.blastDamage ~= nil)
+	if explosive and SCORING.ExplosiveAlwaysGibs and mayBurst then
 		return LEVEL.Gib, nil
 	end
 
@@ -590,9 +637,18 @@ function GoreService:evaluate(model: Model, ctx, overkill: number, maxHealth: nu
 
 	-- gibThreshold is a SUFFICIENT condition, not an extra gate on the score:
 	-- "overkill damage past which the body comes apart". Reading it as an extra
-	-- AND would make the Boomer's threshold of 1 mean nothing, and the Boomer
+	-- AND would make the Boomer's threshold of 0 mean nothing, and the Boomer
 	-- always coming apart is the joke that field was written for.
-	if mayBurst and (score >= SCORING.GibScore or (definition and overkill >= definition.gibThreshold)) then
+	--
+	-- `leavesBody` stands in front of BOTH, because either one alone was enough
+	-- to lose the corpse. A kill it holds back still has the dismember test
+	-- below, so a headshot takes the head and a blast at range the arm it hit.
+	local holdsTogether = mayCut and leavesBody(ctx)
+	if
+		mayBurst
+		and not holdsTogether
+		and (score >= SCORING.GibScore or (definition and overkill >= definition.gibThreshold))
+	then
 		return LEVEL.Gib, nil
 	end
 
@@ -942,10 +998,10 @@ function GoreService:ragdoll(model: Model, impulse: Vector3?, region: string?, l
 	     two timers watch every corpse and the shorter one wins. ]]
 	local lifetime = GoreConfig.corpseLifetime(base, region)
 	--[[ Every headshot body, not only the ones the floor actually lengthened. The
-	     Tank already lies there for 60 and the Witch for 45, so the clock does
-	     nothing for them — but the FIFO is what really decides how long a body
-	     lasts during a horde, and a Tank you put down with a headshot is the
-	     single corpse most worth keeping. ]]
+	     Tank already lies there for 60, so the clock does nothing for it — but
+	     the FIFO is what really decides how long a body lasts during a horde, and
+	     a Tank you put down with a headshot is the single corpse most worth
+	     keeping. ]]
 	local protected = region == REGION.Head
 
 	--[[
@@ -1555,7 +1611,9 @@ function GoreService:gib(model: Model, origin: Vector3, direction: Vector3, atta
 	-- A gibbed body is no longer a ragdoll and must not hold a ragdoll slot.
 	self:_forgetRagdoll(model)
 	self._ragdolled[model] = true
-	Debris:AddItem(model, SWEEP_INTERVAL)
+	-- Spread out: a pipe bomb bursts two dozen in one step, and their removal used to land
+	-- in one step as well, 0.2 s later, on every client.
+	Debris:AddItem(model, SWEEP_INTERVAL + random:NextNumber(0, 0.6))
 
 	-- The budget decides the count, and it decides it downward rather than
 	-- refusing: fewer chunks still reads as an explosion, no chunks reads as a
@@ -1727,6 +1785,10 @@ local function freezeCorpse(model: Model)
 	for _, descendant in model:GetDescendants() do
 		if descendant:IsA("BasePart") then
 			descendant.Anchored = true
+			--[[ And no longer solid. Anchored, it needs no floor under it, and CanQuery
+			     = false (makeDebris) only counts on a part that is not CanCollide: until
+			     now every body on the floor still stopped every ray. ]]
+			descendant.CanCollide = false
 		end
 	end
 

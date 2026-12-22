@@ -19,7 +19,10 @@
 
 	Placement itself is dumb on purpose: FL_ItemSpawn parts are placed by hand by
 	whoever built the map, and an item that appears somewhere a level designer
-	did not put a pad is an item nobody finds.
+	did not put a pad is an item nobody finds. The one exception is a map with too
+	few pads near its survivor spawn, where the game lays some of its own round it
+	(Level/StartPads). Those carry a tag of their own, so that nothing else claims
+	them, and are stocked here exactly like the rest.
 
 	In wave mode there are no sections to walk into, so the BREATHER is when the
 	map restocks. That timing is if anything better than the campaign one: the
@@ -38,6 +41,7 @@
 ]]
 
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -52,7 +56,16 @@ local WeaponConfig = require(Shared.Config.WeaponConfig)
 local PLACEMENT = DirectorConfig.ItemPlacement
 
 local ITEM_SPAWN_TAG = "FL_ItemSpawn"
+-- The pads the game laid itself near a bare spawn (Level/StartPads).
+local START_PAD_TAG = PLACEMENT.SpawnPads.Tag
 local SLOT_ATTRIBUTE = "FL_Slot"
+
+--[[ What has to be clear over one of the game's own pads before an item goes on
+     it: an item's own size, just off the floor. A part all but invisible and
+     not solid is a trigger or a marker, and does not count. ]]
+local START_PAD_BOX = Vector3.new(3, 3, 3)
+local START_PAD_LIFT = 0.25
+local INVISIBLE = 0.95
 
 --[[ How many times the slot cascade repeats when weapons are switched off. Four
      passes leaves under a one-in-a-thousand chance of reaching the forced case,
@@ -374,9 +387,60 @@ function ItemPlacer:spawnPickup(slot: string, itemId: string, position: Vector3)
 	return model
 end
 
---[[ Whether a pad can take stock: claimed by nobody and holding nothing. A
-     pad whose model was picked up or destroyed is free again, and forgotten
-     here. ]]
+--[[
+	Whether something has been put down on one of the game's own pads.
+
+	Nobody can reserve one: a light tower, a puzzle's prop and Wally all look for
+	the map's own tag, which is the point. So each of them can still be stood on
+	the same spot, and so can a player's turret, and a medkit restocked inside a
+	light tower is a medkit nobody can reach. Looked at when a restock asks rather
+	than remembered, because whatever it is may be gone by the next one.
+
+	People, the horde, corpses and gore are not things put down on a pad, and a
+	survivor standing on one must not cost the team its item. Nor is the map: its
+	own parts were looked at when the pad was laid, more carefully than a box can
+	(a building in one piece has a box that covers its whole yard). An authored
+	pad is never asked, because its author chose the spot.
+]]
+local standingParams = OverlapParams.new()
+standingParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local function stoodOn(pad: BasePart): boolean
+	if not CollectionService:HasTag(pad, START_PAD_TAG) then
+		return false
+	end
+	local ignore: { Instance } = { pad }
+	-- The pads' folder sits straight inside the live map.
+	local folder = pad.Parent
+	local map = if folder then folder.Parent else nil
+	if map and map ~= Workspace then
+		table.insert(ignore, map)
+	end
+	for _, name in { "Infected", "FL_Gore" } do
+		local bodies = Workspace:FindFirstChild(name)
+		if bodies then
+			table.insert(ignore, bodies)
+		end
+	end
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(ignore, player.Character)
+		end
+	end
+	standingParams.FilterDescendantsInstances = ignore
+	local top = pad.Position.Y + pad.Size.Y * 0.5
+	local centre = Vector3.new(pad.Position.X, top + START_PAD_LIFT + START_PAD_BOX.Y * 0.5, pad.Position.Z)
+	for _, part in Workspace:GetPartBoundsInBox(CFrame.new(centre), START_PAD_BOX, standingParams) do
+		if not part:IsA("Terrain") and (part.CanCollide or part.Transparency < INVISIBLE) then
+			return true
+		end
+	end
+	return false
+end
+
+--[[ Whether a pad can take stock: claimed by nobody, holding nothing, and, for
+     one of the game's own, with nothing standing on it. A pad whose model was
+     picked up or destroyed is free again, and forgotten here. ]]
 local function takesStock(pad: BasePart): boolean
 	if reserved[pad] then
 		return false
@@ -388,15 +452,16 @@ local function takesStock(pad: BasePart): boolean
 		end
 		occupied[pad] = nil
 	end
-	return true
+	return not stoodOn(pad)
 end
 
 --[[
-	Every FL_ItemSpawn pad in a section, held or free, claimed or not.
+	Every pad in a section, held or free, claimed or not.
 
-	A section is either a container (every tagged pad inside it, which is how
-	it has always been) or a list of pads: one stretch of a container that runs
-	along a long part of the route, as LevelService cuts TagMap's FL_Nodes. A
+	A section is either a container (every FL_ItemSpawn pad inside it, which is
+	how it has always been) or a list of pads: one stretch of a container that
+	runs along a long part of the route, as LevelService cuts TagMap's FL_Nodes,
+	or the pads the game laid near a bare spawn, which carry their own tag. A
 	listed pad still has to be a tagged pad in the world, so a stale list can
 	never stock a part that has been untagged or destroyed since it was made,
 	and a pad listed twice is counted once.
@@ -411,7 +476,10 @@ local function padsOf(section: Instance | { BasePart }): { BasePart }
 				and not seen[pad]
 				and pad:IsA("BasePart")
 				and pad:IsDescendantOf(Workspace)
-				and CollectionService:HasTag(pad, ITEM_SPAWN_TAG)
+				and (
+					CollectionService:HasTag(pad, ITEM_SPAWN_TAG)
+					or CollectionService:HasTag(pad, START_PAD_TAG)
+				)
 			then
 				seen[pad] = true
 				table.insert(pads, pad)
@@ -433,8 +501,7 @@ local function padsOf(section: Instance | { BasePart }): { BasePart }
 	return pads
 end
 
---[[ Every FL_ItemSpawn pad in a section that can take stock now: claimed by
-     nobody and not already holding an item. ]]
+-- Every pad in a section that can take stock now (takesStock).
 function ItemPlacer:_availablePads(section: Instance | { BasePart }): { BasePart }
 	local pads = {}
 	for _, pad in padsOf(section) do
@@ -445,7 +512,9 @@ function ItemPlacer:_availablePads(section: Instance | { BasePart }): { BasePart
 	return pads
 end
 
---[[ Whether a pad holds nothing and is claimed by nobody. ]]
+--[[ Whether a pad holds nothing and is claimed by nobody. Asked of the map's
+     own pads, by whoever is about to claim one (Wally, the light towers and
+     their puzzles); none of them ever sees one of the game's own. ]]
 function ItemPlacer:isPadFree(pad: BasePart): boolean
 	if reserved[pad] then
 		return false
@@ -494,7 +563,8 @@ end
 --[[
 	What a section's pads hold right now, written into `detail`: `padCount`
 	(every tagged pad in it), `claimed` (reserved for the round: Wally's, a
-	light tower's, a puzzle prop's), `held` (still holding a pickup) and
+	light tower's, a puzzle prop's; or one of the game's own that something is
+	standing on, which comes to the same), `held` (still holding a pickup) and
 	`free` (could take one now). Changes nothing, not even the forgetting of a
 	taken pickup that takesStock does. The Restock test switch's report reads
 	it, through populateSection or LevelService:restockItems.
@@ -504,13 +574,13 @@ function ItemPlacer:describeSection(section: Instance | { BasePart }, detail: { 
 	if typeof(section) == "Instance" or typeof(section) == "table" then
 		for _, pad in padsOf(section) do
 			count += 1
+			local existing = occupied[pad]
 			if reserved[pad] then
 				claimed += 1
-			else
-				local existing = occupied[pad]
-				if existing and existing.Parent then
-					held += 1
-				end
+			elseif existing and existing.Parent then
+				held += 1
+			elseif stoodOn(pad) then
+				claimed += 1
 			end
 		end
 	end
@@ -604,8 +674,9 @@ end
 
 	`section` is a container, whose tagged pads are found here as they always
 	were, or a list of pads: what LevelService:getItemSections hands out for one
-	stretch of a container that runs along a long part of the route. Either way
-	it is one section, and gets one section's Min..MaxItemsPerSection.
+	stretch of a container that runs along a long part of the route, and for the
+	pads the game laid near a bare spawn. Either way it is one section, and gets
+	one section's Min..MaxItemsPerSection.
 
 	`detail`, when given, is filled in for the Restock test switch: what the
 	pads held before (describeSection's counts) and the roll, what landed and

@@ -923,6 +923,19 @@ function InfectedAnimator.playOnce(self, role: string, holdFor: number?)
 	self.oneShotUntil = os.clock() + (holdFor or track.Length)
 end
 
+--[[ Cuts a one-shot off before its end and gives the gait back at once. For a
+     special that starts its real attack while its last claw is still playing: the
+     arms are about to be raised by hand (InfectedBrain:telegraph), and the rest
+     of playOnce's hold would keep the legs walking under a body that has
+     stopped. ]]
+function InfectedAnimator.stopOnce(self, role: string)
+	local track = self.tracks[role]
+	if track and track.IsPlaying then
+		track:Stop(0.1)
+		self.oneShotUntil = 0
+	end
+end
+
 --[[ True when a role has a real clip behind it. InfectedBrain asks about
      "attack" before posing the arms by hand: its C0 telegraph and a real swing
      both rotate the same shoulders, and doing both rotates them twice. ]]

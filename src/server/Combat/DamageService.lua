@@ -399,8 +399,12 @@ end
 	this; see GoreConfig.Scoring). The cap does not touch the other gate: a
 	kind's own gibThreshold is weighed against the raw overkill, so it sees the
 	whole blast too, and a full-health Spitter (threshold 60) now bursts to any
-	blast of 170 or more, as it would to one bullet that hard. The kill and its
-	rewards never read the gore level, so this changes only what is left lying.
+	blast of 170 or more, as it would to one bullet that hard in the chest. Both
+	are up close only: from ContactRange (22 studs) out no blast bursts a body
+	that can lose a limb, however much of it landed, and there the tally only
+	decides whether the limb it struck comes off (ShotgunGibsOnlyInContact).
+	The kill and its rewards never read the gore level, so this changes only
+	what is left lying.
 
 	Nothing else waits. The health write, the hitmarker, the kill feed and the
 	death all happen on the killing pellet as before; only the roll and
@@ -853,7 +857,7 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 	then
 		local infected = Registry.find("InfectedService")
 		if infected and typeof(infected.ignite) == "function" then
-			pcall(infected.ignite, infected, target, ctx.attacker)
+			pcall(infected.ignite, infected, target, ctx.attacker, ctx.weaponId)
 		end
 	end
 
@@ -888,7 +892,7 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 		if enchant.ignites and not result.killed and not (enchant.igniteSkipsBosses and isBoss) then
 			local infected = Registry.find("InfectedService")
 			if infected and typeof(infected.ignite) == "function" then
-				pcall(infected.ignite, infected, target, ctx.attacker)
+				pcall(infected.ignite, infected, target, ctx.attacker, ctx.weaponId)
 			end
 		end
 

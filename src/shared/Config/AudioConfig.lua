@@ -37,12 +37,20 @@ export type SoundDefinition = {
 	rollOffMax: number,
 	looped: boolean,
 	priority: number, -- higher survives when the voice budget is exhausted
+	--[[ "Ambience" for one the settings screen turns with AMBIENCE. Any other
+	     goes with SOUND EFFECTS. AudioConfig.Groups says which is which. ]]
+	bus: string?,
 	--[[ A sample longer than its moment: play `length` seconds of it, the last
 	     `fadeOut` of them fading to nothing, then stop. See `trimmed` below.
-	     Honoured by AudioService's play paths (the server); UiSound, which
-	     keeps one rewound Sound per asset, ignores them. ]]
+	     Honoured by AudioService's play paths (the server) and by
+	     WorldSoundController, which plays what the server relays; UiSound,
+	     which keeps one rewound Sound per asset, ignores them. ]]
 	length: number?,
 	fadeOut: number?,
+	--[[ What this sound says when it is written down, and whose sound it is
+	     (Enums.Infected). See `captions`, under AudioConfig.Infected. ]]
+	caption: string?,
+	kind: string?,
 }
 
 local function sound(
@@ -615,6 +623,7 @@ AudioConfig.Generator = {
 		rollOffMax = 85,
 		looped = true,
 		priority = 2,
+		bus = "Ambience",
 	},
 	--[[ The loot-room gate. The payoff for a five-minute objective, and it used
 	     to be the menu-confirm tick. Reaches further than the start-up because
@@ -681,9 +690,10 @@ AudioConfig.Impact = {
 --[[
 	Random events.
 
-	Siren is the announcement every event shares — one sound for "something is
-	happening", so the banner and the noise arrive together and a player who has
-	heard it once knows to read the top of the screen.
+	Siren is the announcement every event but the bonus shares — one sound for
+	"something is coming", so the banner and the noise arrive together and a
+	player who has heard it once knows to read the top of the screen. The bonus
+	is something to win, and comes up with UI.ObjectiveChange instead.
 
 	Thunder and Radio are STAND-INS, and named as such rather than quietly
 	borrowed: the sting is a low boom that passes for distant thunder and the
@@ -699,6 +709,9 @@ AudioConfig.Event = {
 	RainLoop = sound(EMPTY, 0.5, 0.98, 1.02, 120, 2),
 } :: { [string]: SoundDefinition }
 AudioConfig.Event.RainLoop.looped = true
+-- Weather is a place, not a warning. See AudioConfig.Groups.
+AudioConfig.Event.Thunder.bus = "Ambience"
+AudioConfig.Event.RainLoop.bus = "Ambience"
 
 --[[
 	Footsteps, replacing Roblox's default running sound.
@@ -903,6 +916,7 @@ AudioConfig.Campaign = {
 		rollOffMax = 80,
 		looped = true,
 		priority = 2,
+		bus = "Ambience",
 	},
 	TowerLit = sound(ID.GateOpen, 0.8, 1.08, 1.12, 300, 6),
 	TowerThreat = sound(ID.ImpactMetal, 0.6, 0.8, 0.9, 140, 4),
@@ -924,14 +938,15 @@ AudioConfig.Campaign = {
 		rollOffMax = 160,
 		looped = true,
 		priority = 3,
+		bus = "Ambience",
 	},
 	--[[ The helicopter, played by the CLIENT on its own copy during the
 	     cutscene, at this row's own pitch and volume, from 30 to 700 studs
 	     whatever the row says (CutsceneController's rotor). It plays through
-	     the master bus (FL_Master), so it follows the master volume and takes
-	     the bus's trim (Mix.MasterVolume, 0.55): 0.49 here is the 0.27 it
-	     played at before it went through the bus, so at full volume it sounds
-	     as it did. A real rotor loop replaces the id and retunes the volume
+	     this client's own effects (FL_Master), so it follows MASTER and SOUND
+	     EFFECTS and takes the bus's trim (Mix.MasterVolume, 0.55): 0.49 here
+	     is the 0.27 it played at before it went through the bus, so at full
+	     volume it sounds as it did. A real rotor loop replaces the id and retunes the volume
 	     with it. ]]
 	RotorLoop = {
 		id = ID.GeneratorRun,
@@ -1049,10 +1064,18 @@ AudioConfig.Infected = {
 	TongueBurst = sound(ID.MonsterBellow, 0.95, 0.62, 0.72, 420, 9),
 
 	BoomerIdle = sound(ID.ZombieGroan, 0.75, 0.7, 0.78, 300, 6),
+	--[[ The same groan, lower still and a step louder, as it starts to vomit: the
+	     gurgle is heard every few seconds while it walks, so the attack needs a
+	     sound that means only itself. ]]
+	BoomerHeave = sound(ID.ZombieGroan, 0.85, 0.56, 0.64, 300, 7),
 	BoomerBurst = sound(ID.MonsterBellow, 1.0, 1.3, 1.42, 420, 9),
 
-	SpitterIdle = sound(ID.CreatureGrowl, 0.7, 1.24, 1.34, 320, 6),
-	SpitterSpit = sound(ID.CreatureGrowl, 0.9, 1.36, 1.48, 380, 7),
+	--[[ Both of them above everything the Hunter says on this same recording,
+	     whose claws end at 1.42. They used to sit in among the Hunter's leap and
+	     its clawing, and a Spitter in the next room was heard as a Hunter on
+	     somebody. ]]
+	SpitterIdle = sound(ID.CreatureGrowl, 0.7, 1.52, 1.62, 320, 6),
+	SpitterSpit = sound(ID.CreatureGrowl, 0.9, 1.68, 1.8, 380, 7),
 	--[[ Its own death, from Spitter.onDeath: a special's death is the module's
 	     to voice, and CommonDeath is never played for one. Carries like its
 	     idle, because "the Spitter is down" is news for the whole team. ]]
@@ -1064,6 +1087,10 @@ AudioConfig.Infected = {
 
 	TankRoar = sound(ID.MonsterRoar, 1.0, 0.98, 1.02, 700, 9),
 	TankFootstep = sound(ID.HeavyFootsteps, 0.7, 0.95, 1.05, 280, 5),
+	--[[ The arms going up before the swing. Short-range beside the roar: it is
+	     for whoever is about to be hit. No caption, because the swing lands in
+	     0.4 s, which is less than it takes to read one. ]]
+	TankSwing = sound(ID.MonsterBellow, 0.9, 0.8, 0.88, 240, 8),
 	--[[ A swing that hit nobody, and the window that opens behind it. A DIFFERENT
 	     sample from the roar on purpose: the roar means "it is here" and carries
 	     700 studs to say so, and this one means "hit it now" and is only worth
@@ -1079,13 +1106,16 @@ AudioConfig.Infected = {
 	     The pitches are not decoration. This thing is bigger than a Tank, so it
 	     sits a full step under the Tank's cues and rolls off further; a player
 	     who knows the Tank has to be able to hear at once that this is not one.
-	     The two cues that gate the fight — Wind before a charge, Vent when the
-	     back plates open — carry the highest priority in the table, because a
-	     dropped Wind is an unavoidable charge and a dropped Vent is a window
-	     nobody knew was open. ]]
+	     The three cues that gate the fight — Wind before a charge, PoundWind
+	     before the ground pound, Vent when the back plates open — carry the
+	     highest priority in the table, because a dropped Wind is an unavoidable
+	     charge and a dropped Vent is a window nobody knew was open. The two
+	     winds are different recordings, metal and concrete: one says step out of
+	     its lane and the other says get away from its feet. ]]
 	MetallicRoar = sound(ID.MonsterRoar, 1.0, 0.66, 0.72, 900, 10),
 	MetallicStep = sound(ID.HeavyFootsteps, 0.85, 0.68, 0.76, 400, 6),
 	MetallicWind = sound(ID.ImpactMetal, 0.95, 0.5, 0.56, 560, 10),
+	MetallicPoundWind = sound(ID.ImpactConcrete, 1.0, 0.7, 0.8, 320, 10),
 	MetallicCharge = sound(ID.MonsterBellow, 1.0, 0.68, 0.74, 640, 9),
 	MetallicSlam = sound(ID.ImpactConcrete, 1.0, 0.54, 0.62, 580, 9),
 	MetallicVent = sound(ID.FlamethrowerBurst, 0.95, 0.6, 0.68, 500, 10),
@@ -1106,6 +1136,76 @@ AudioConfig.Infected = {
 	BacteriaBloom = sound(ID.ImpactWater, 0.9, 0.85, 1.0, 340, 8),
 	BacteriaDeath = sound(ID.MonsterRoar, 1.0, 0.5, 0.58, 700, 10),
 } :: { [string]: SoundDefinition }
+
+--[[
+	What the special infected are heard to do, in words, for INFECTED CAPTIONS
+	(UI/SubtitleController), and whose colour each line is drawn in.
+
+	They go onto the sound's own row, so a sound and its words cannot drift apart:
+	only a row that has them sends any (Specials/Support's playSound), and a name
+	here that is no longer a row stops this file at start-up, rather than leaving
+	words for a sound nobody can hear.
+
+	They name what is HEARD, not what is happening, because one row serves more
+	than one moment: JockeyRide plays on the leap as well as on the ride. No
+	footsteps and no deaths: a caption is a warning, and there is one line.
+]]
+local function captions(kind: string, words: { [string]: string })
+	for key, text in words do
+		local row = AudioConfig.Infected[key]
+		row.kind = kind
+		row.caption = text
+	end
+end
+captions(Enums.Infected.Hunter, {
+	HunterIdle = "[HUNTER GROWLS]",
+	HunterPounce = "[HUNTER SHRIEKS]",
+	HunterClaw = "[HUNTER CLAWING SOMEBODY]",
+})
+captions(Enums.Infected.Jockey, {
+	JockeyIdle = "[JOCKEY LAUGHS]",
+	JockeyRide = "[JOCKEY CACKLES]",
+})
+captions(Enums.Infected.Charger, {
+	ChargerIdle = "[CHARGER GRUNTS]",
+	ChargerCharge = "[CHARGER BELLOWS]",
+	ChargerPummel = "[CHARGER POUNDING SOMEBODY]",
+})
+captions(Enums.Infected.Tongue, {
+	TongueIdle = "[TONGUE RASPS]",
+	TongueGrab = "[TONGUE LASHES OUT]",
+	TongueDrag = "[TONGUE DRAGGING SOMEBODY]",
+})
+captions(Enums.Infected.Boomer, {
+	BoomerIdle = "[BOOMER GURGLES]",
+	BoomerHeave = "[BOOMER HEAVES]",
+})
+captions(Enums.Infected.Spitter, {
+	SpitterIdle = "[SPITTER HISSES]",
+	SpitterSpit = "[SPITTER SPITS]",
+})
+captions(Enums.Infected.Witch, {
+	WitchCry = "[WITCH CRYING]",
+	WitchStartle = "[WITCH SCREAMS]",
+})
+captions(Enums.Infected.Tank, {
+	TankRoar = "[TANK ROARS]",
+})
+captions(Enums.Infected.Metallic, {
+	MetallicRoar = "[METALLIC ROARS]",
+	MetallicWind = "[METALLIC REVS UP]",
+	MetallicPoundWind = "[METALLIC CRACKS THE FLOOR]",
+})
+captions(Enums.Infected.BacteriaMonster, {
+	BacteriaRoar = "[BACTERIA MONSTER ROARS]",
+})
+
+--[[ How far from a sound its caption still goes up, as a part of how far the
+     sound itself carries: half, which is where it is clearly heard. At the far
+     end of its reach a growl is a rumour under the gunfire, and naming one the
+     player cannot hear would tell them more than the game does. The server sends
+     a caption this far and the client asks again from its own camera. ]]
+AudioConfig.CaptionReach = 0.5
 
 AudioConfig.Survivor = {
 	Hurt = sound(ID.MaleGruntPain, 0.62, 0.94, 1.08, 80, 4),
@@ -1192,6 +1292,13 @@ AudioConfig.UI = {
 	MenuConfirm = sound(ID.MenuConfirm, 0.5, 1.0, 1.0, 20, 4),
 	MenuBack = sound(ID.MenuBack, 0.42, 1.0, 1.0, 20, 3),
 
+	--[[ A teammate's ping, and a line off their message wheel. Two stand-ins on
+	     the radio's sample, above everything else it says: a teammate going down
+	     is 0.78-0.82, the event radio 0.90-1.00, the objective cue 1.0 and the
+	     menu's radio 1.10-1.14. Both are in docs/AUDIO_NEEDED.md. ]]
+	Ping = sound(ID.ObjectiveChange, 0.4, 1.22, 1.28, 30, 3),
+	Callout = sound(ID.ObjectiveChange, 0.4, 1.38, 1.44, 30, 3),
+
 	--[[
 		── THE MOTION PASS: STAND-INS ──────────────────────────────────────────
 
@@ -1209,7 +1316,7 @@ AudioConfig.UI = {
 	]]
 	-- The signature: a tick on each on-edge of a tube strike. Generator.Press is 0.95-1.07.
 	TubeStrike = sound(ID.PanelPress, 0.35, 1.22, 1.30, 20, 2),
-	-- PLAY's release, alongside MenuConfirm.
+	-- PLAY's release, as the menu turns its page (MenuPage).
 	PullChain = sound(ID.PanelPress, 0.5, 0.80, 0.86, 20, 3),
 	--[[ CLEARED, NO ONE DOWN, the results badges, LEVEL and OWNED. In the gap
 	     between the breaking-wood cues (0.70 and below) and the wood impacts
@@ -1245,6 +1352,90 @@ AudioConfig.UI = {
 	Saved = sound(ID.PanelSolved, 0.5, 0.86, 0.90, 30, 4),
 	InLight = sound(ID.PanelSolved, 0.45, 1.28, 1.32, 30, 3),
 } :: { [string]: SoundDefinition }
+
+--[[
+	THE MENU'S OUTSIDE: what the safe room hears through its walls, about once a
+	minute while the menu sits idle. UI/MenuOutside plays them and UI/MenuCinema
+	captions them, from one row per event so a caption and its sound can never
+	drift apart: on a desktop the caption types into the subtitle line as the
+	sound starts; a phone has no subtitle line and hears the sound alone.
+	Generator is the cold open's first sound and plays once a session.
+
+	Every row is a stand-in on a sample this bank already has, on a pitch band
+	clear of every other cue on that sample (the rule in the note on
+	UI.KillMarker), checked by hand against each one; the comment over a row
+	names its neighbours. They are not UI cues: UiSound keeps one Sound per asset,
+	shared with the in-round cues on the same sample, and can neither stop nor
+	fade one, and the long samples here need both. UI/MenuOutside keeps one Sound
+	per row of its own, honours `length` and `fadeOut`, and plays a row with
+	`again` a second time that many seconds later. docs/AUDIO_NEEDED.md lists each
+	row with the recording it actually wants.
+]]
+export type OutsideRow = {
+	caption: string,
+	cue: SoundDefinition,
+	again: number?,
+	heavy: boolean?,
+	boot: boolean?,
+}
+
+AudioConfig.MenuOutside = {
+	-- CommonIdle plays the same four groans at 0.90-1.10, BoomerIdle the first at 0.70-0.78.
+	Groan = {
+		caption = "[GROANING, SOMEWHERE OUTSIDE]",
+		cue = varied(
+			{ ID.ZombieGroan, ID.ZombieGroan2, ID.ZombieGroan3, ID.ZombieGroan4 },
+			0.12,
+			0.80,
+			0.86,
+			20,
+			1
+		),
+	},
+	-- UI.Stamp is 0.74-0.80 and the barricade's hit 0.86-1.12.
+	Door = {
+		caption = "[SOMETHING TRIES THE DOOR]",
+		cue = sound(ID.ImpactWood, 0.16, 0.81, 0.85, 20, 1),
+		again = 0.42,
+	},
+	-- UI.WaveIncoming is 0.88-0.94, WitchSummon 0.86-0.94, CommonAlert 0.92-1.08.
+	Horde = {
+		caption = "[THE HORDE, FAR OFF]",
+		cue = trimmed(sound(ID.ZombieHorde, 0.08, 0.74, 0.80, 20, 1), 6, 1.5),
+	},
+	-- TankFootstep is 0.95-1.05, MetallicStep 0.68-0.76. The heavy one: dust and two dips.
+	Overhead = {
+		caption = "[HEAVY FOOTSTEPS, OVERHEAD]",
+		cue = trimmed(sound(ID.HeavyFootsteps, 0.10, 0.84, 0.88, 20, 1), 4, 0.8),
+		heavy = true,
+	},
+	-- Campaign's TowerBlown is 0.70-0.78, Wally's Smashed 0.78-0.86.
+	Glass = {
+		caption = "[GLASS BREAKS, A STREET AWAY]",
+		cue = sound(ID.ImpactGlass, 0.10, 0.62, 0.68, 20, 1),
+	},
+	-- WitchCry is 0.99-1.01, WitchStartle 1.25-1.35.
+	Crying = {
+		caption = "[CRYING. DON'T GO LOOKING.]",
+		cue = trimmed(sound(ID.WomanCrying, 0.07, 0.94, 0.97, 20, 1), 6, 1.5),
+	},
+	--[[ UI.ObjectiveChange is 1.0, UI.TeammateDown 0.78-0.82, Event.Radio
+	     0.90-1.00, UI.Ping 1.22-1.28, UI.Callout 1.38-1.44. ]]
+	RadioIndoors = {
+		caption = "[RADIO] ...THIS IS NOT A TEST. STAY INDOORS...",
+		cue = sound(ID.ObjectiveChange, 0.14, 1.10, 1.14, 20, 1),
+	},
+	RadioInfected = {
+		caption = "[RADIO] ...DO NOT APPROACH THE INFECTED...",
+		cue = sound(ID.ObjectiveChange, 0.14, 1.10, 1.14, 20, 1),
+	},
+	-- Generator.Start is 0.96-1.04, Campaign's TowerStart 1.12-1.18 and MastPowerOn 0.78-0.84.
+	Generator = {
+		caption = "[A GENERATOR COUGHS, THEN CATCHES]",
+		cue = trimmed(sound(ID.GeneratorStart, 0.22, 0.88, 0.92, 20, 1), 3.5, 0.8),
+		boot = true,
+	},
+} :: { [string]: OutsideRow }
 
 export type MusicDefinition = {
 	id: string,
@@ -1337,9 +1528,10 @@ AudioConfig.Mix = table.freeze({
 
 		Two different numbers that were the same number. The slider is the
 		player's fraction; this is the ceiling that fraction is a fraction OF, and
-		MainMenuController multiplies them. Dropping it here quietens the game for
-		everybody at once -- including players who already have a slider position
-		saved, which changing the slider's default cannot do.
+		MainMenuController and Audio/Buses multiply them, each for its own groups.
+		Dropping it here quietens the game for everybody at once -- including
+		players who already have a slider position saved, which changing the
+		slider's default cannot do.
 
 		0.55 rather than 1.0 because the game was mixed loud: every cue was
 		authored to sit right against the others, and nothing was ever asked
@@ -1347,6 +1539,43 @@ AudioConfig.Mix = table.freeze({
 		It was. A player who wants it back has a slider.
 	]]
 	MasterVolume = 0.55,
+	--[[
+		Where MASTER VOLUME starts, which is therefore where the game is as loud
+		as it was mixed. SettingsConfig's row takes its default from here.
+
+		The two halves of the mix meet it differently. This client's own sounds
+		have always been turned by the slider, so they were balanced with the
+		0.8 on them. What the server plays never was: no slider reached it at all,
+		and it was balanced without. So the server's groups are turned by MASTER
+		over this number (Audio/Buses), and at the default neither half has moved
+		against the other.
+	]]
+	MasterDefault = 0.8,
+})
+
+--[[
+	The SoundGroups everything plays through, by the name each has in
+	SoundService. Audio/Buses says what turns each one, and is the only thing
+	that turns them but for FL_Master, which the menu holds.
+
+	Effects and World are SOUND EFFECTS, on this client's own sounds and on what
+	the server plays. Ambience and WorldAmbience are AMBIENCE, the same way.
+	Music is the round's cues and a map's own track.
+
+	AMBIENCE is what is there to make a place: a generator's hum, a light
+	tower's, the mast's, thunder, rain, a sound a builder left on a part, what
+	is heard outside the main menu (AudioConfig.MenuOutside), and the quiet bed
+	that plays between waves (AudioConfig.Music.Ambient, which a player would
+	never call music). A growl, somebody's breathing and Wally's tune sound like
+	it and are not. Each of them says something is near, and turning the
+	background down must not take a warning with it.
+]]
+AudioConfig.Groups = table.freeze({
+	Effects = "FL_Master",
+	Music = "FL_MusicBus",
+	Ambience = "FL_AmbienceBus",
+	World = "FL_World",
+	WorldAmbience = "FL_WorldAmbience",
 })
 
 --[[ True when a definition has a usable id. Every play path checks this so a

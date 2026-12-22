@@ -9,15 +9,56 @@
 	map, the bottle on a Director pad. Change the model and the icon changes
 	with it; there is no second picture to keep in step.
 
-	── ONE TONE, TINTED ────────────────────────────────────────────────────────
-	Every model is repainted in one light grey before it is shown: each part
-	keeps its own brightness, squeezed up into UITheme.ItemIcon.LumaFloor..1,
-	and textures, decals and surface maps go. That is not taste. Most gun
-	models are black metal and draw as a hole on a black tile; a green ammo can
-	or a red cross would be the only colours on the bar and would not mean
-	anything. One tone makes six different artists' models read as one set,
-	and leaves ImageColor3 free to say the one thing the tile's words used to:
-	in your hands, in your kit, out of reach, enchanted.
+	── ITS OWN COLOURS, ON A LIGHTER PLATE ─────────────────────────────────────
+	The model keeps the colours, materials, textures and surface maps its
+	artist gave it, because the picture's one job is to be that item: the wooden
+	stock, the red cross, the orange bottle.
+
+	Most guns here are black, though, and black on this bar's black tile is a
+	hole. Three things put that right without lying about the gun's colour:
+
+	  * a plate behind the picture, a soft patch of light the gun stands out
+	    against as a clear dark shape;
+	  * light from the camera's upper left, strong enough that the side facing
+	    the viewer comes out at the part's true colour;
+	  * a small lift for a part that is nearly black and has no texture, so its
+	    faces are not all one black.
+
+	The tile's state multiplies the picture (ImageColor3): full in your hands, a
+	little dimmer in your kit, faded out of reach. Multiplying does nothing to a
+	black gun, so whatever has to be seen on one is said by the plate as well:
+	an enchantment's colour and the orange of a pickup are on the plate first
+	and on the gun second. The numbers and the contrast they were chosen for are
+	UITheme.ItemIcon's.
+
+	── WHAT A VIEWPORT DRAWS ───────────────────────────────────────────────────
+	Part colours, materials, decals, mesh textures and a SurfaceAppearance's
+	colour and bumps all draw. Lights, particles, beams, highlights and anything
+	made of GUI do not, so those are taken out rather than cloned for nothing.
+	Neon and Glass draw at the lowest quality, which on a picture this size is
+	simply their colour. There is no sky in there to reflect, so metal maps do
+	nothing and a part's Reflectance would only mix in a grey: it is set to 0.
+	See-through parts and the edge pixels of everything else blend against the
+	frame's own BackgroundColor3 even though that background is not drawn, so
+	paint() keeps it the plate's colour and the edges stay clean.
+
+	── WHICH WAY ROUND ─────────────────────────────────────────────────────────
+	Muzzle to the right, seen from the gun's right side. Which way that is, for a
+	given model, is Shared/Util/ModelFacing's answer: the same one first person
+	and every teammate's copy are held by, so a gun that is wrong here is wrong
+	in the hands as well, and WeaponConfig.modelRotation puts all of them right
+	at once. studio-scripts/IconSheet.lua draws every picture on one screen and,
+	for one weapon, every quarter turn with the number to write down.
+
+	The Classic Tools are the exception, and the reason WeaponConfig.iconRotation
+	exists. Roblox holds those itself, by the Tool's own Grip property, so nothing
+	about the hand says how their picture should lie. iconRotation is that turn,
+	on top, and only pictures read it: this one, and the one the shop and the
+	loadout turn slowly (UI/WeaponPreview).
+
+	A pair (the dual pistols) is laid out here rather than drawn as the artist
+	left it: both guns side by side the same way, the second a little behind and
+	ahead of the first, so the picture says "two".
 
 	── WHERE A MODEL COMES FROM ────────────────────────────────────────────────
 	A weapon: ReplicatedStorage.Assets.Weapons, by modelName, id and
@@ -60,10 +101,12 @@
 	on a shot, not on a reload, not on a selection. A slot change is one Clone
 	of a template prepared once (weapons kept for the session, everything else
 	for the map) plus eight corners of arithmetic for the camera. No
-	RenderStepped, no tween. A ViewportFrame is a render pass, so an empty
-	tile has none: its frame is hidden and its model destroyed. Parts past the
-	cap are hidden and then removed from the template, so a Clone costs what
-	the picture draws and no more.
+	RenderStepped, no tween. A ViewportFrame is a render pass, so there is one
+	per tile and an empty tile has none: its frame is hidden and its model
+	destroyed. The plate is one Frame whose gradient is set once and never
+	again. Parts past the cap are hidden and then removed from the template, so
+	a Clone costs what the picture draws and no more. The textures are the ones
+	the gun in the world already loaded.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -107,9 +150,27 @@ local CARRIED_BACK = "FL_CarriedBack"
      it is not a medkit icon. ]]
 local FLOOR_MARKER = "Marker"
 
-local STRIPPED = {
+--[[ What never goes into a picture. Scripts and sounds because a picture runs
+     and plays nothing; everything a viewport does not draw; and joints and
+     constraints, because every part here is anchored and nothing simulates.
+     Decals, textures and surface maps are NOT here: they are the item's own
+     look.
+
+     Two lists, because of what may be INSIDE one. The first is the server's
+     (STRIPPED_CLASSES in PlaceholderFactory), and those go with everything in
+     them, as they do from the copies it prepares. The second go only when there
+     is no part in them: an odd place to put one, but both hands still hold that
+     part and measure the gun by it, and a picture that lost it could point
+     another way. ]]
+local STRIPPED_WHOLE = {
 	"LuaSourceContainer",
+	"BodyMover",
+	"ProximityPrompt",
+	"ClickDetector",
 	"Sound",
+	"Camera",
+}
+local STRIPPED_EMPTY = {
 	"Light",
 	"ParticleEmitter",
 	"Trail",
@@ -121,25 +182,19 @@ local STRIPPED = {
 	"Highlight",
 	"GuiBase3d",
 	"LayerCollector",
-	"ProximityPrompt",
-	"ClickDetector",
-	"Decal",
-	"SurfaceAppearance",
 	"Humanoid",
 	"AnimationController",
-	"BodyMover",
+	"JointInstance",
+	"WeldConstraint",
+	"NoCollisionConstraint",
+	"Constraint",
 }
 
 local SIGNS = { -1, 1 }
+local WHITE = Color3.new(1, 1, 1)
 
 --[[ A part at least this see-through draws nothing worth framing or keeping. ]]
 local HIDDEN = 0.98
-
---[[ The names a hold point goes by, in the order PlaceholderFactory's
-     ensureGrip takes them: the pipeline's own Grip, then the three names
-     other kits give the same attachment. A model the server prepared carries
-     a Grip; one read raw out of ReplicatedStorage may carry only an alias. ]]
-local GRIP_NAMES = { "Grip", "GripAttachment", "RightGripAttachment", "HandGrip" }
 
 --[[ An empty slot's sign: the touch pad's picture for what the slot holds,
      the same one FIRE shows with that slot up, so the two read as one
@@ -164,9 +219,7 @@ type Changed = () -> ()
 	The same parts, sizes and colours as PlaceholderFactory's grey-boxes
 	(PICKUP_BUILDERS), so a stand-in is the object a pickup would be on a map
 	with no art for it. The medkit is the exception: the server builds none on
-	purpose (a map with no kit has no kit), so this one is icon-only. Colours
-	matter even though the repaint greys them: the luma survives, so the cross
-	and the cap still read as darker than the case and the bottle.
+	purpose (a map with no kit has no kit), so this one is icon-only.
 
 	{ size, offset, colour, sphere? }
 ]]
@@ -240,6 +293,8 @@ type Record = {
 	toCamera: Vector3,
 	up: Vector3,
 	corners: { Vector3 },
+	-- The share of the picture this one may fill: ICON.Fill, or iconFill.
+	fill: number,
 	provisional: boolean,
 	source: Instance?,
 }
@@ -266,7 +321,7 @@ end
 
 --[[ What an Assets entry offers: a Model or a Tool, or the first of those in a
      folder of variants. A Tool counts because the classic Brickbattle weapons
-     are supplied as Tools. ]]
+     are supplied as Tools, which the engine counts as Models anyway. ]]
 local function usable(entry: Instance?): Instance?
 	if not entry then
 		return nil
@@ -308,6 +363,11 @@ local function findIn(folder: Instance?, names: { string }): Instance?
 		end
 	end
 	return nil
+end
+
+--[[ The model a weapon's picture is drawn from. ]]
+local function weaponSource(itemId: string, definition: any): Instance?
+	return findIn(assetFolder("Weapons"), { definition.modelName, itemId, definition.displayName })
 end
 
 --[[ The map that is loaded now, or nil between maps. MapService parents each
@@ -398,75 +458,51 @@ end
 
 -- ── preparing it ────────────────────────────────────────────────────────────
 
-local function attachmentNamed(root: Instance, name: string): Attachment?
-	for _, descendant in root:GetDescendants() do
-		if descendant:IsA("Attachment") and descendant.Name == name then
-			return descendant
-		end
-	end
-	return nil
-end
-
 --[[
-	A clone as a Model. A Tool's children are lifted into a fresh one, which is
-	what PlaceholderFactory's cloneAsModel does for the same Tools, and so is
-	the rest of it: a Tool's own Grip property becomes a Grip attachment on its
-	Handle. That property is the hold the engine welds a Tool by, so it is the
-	one answer about which way the Tool points that is not a guess.
+	The copy as a Model, or nil for something that is not one.
 
-	An identity Grip is left to the measurement, as cloneAsModel leaves it,
-	because the pipeline builds its own hold for those and the tile has to
-	agree with it. Except for a native Tool (`native`, the four Classic
-	Brickbattle weapons): the pipeline never holds those, the engine welds them
-	by the Grip property whatever it is, so the tile takes it as it is too.
+	A Tool needs nothing done to it: in Roblox's class tree a Tool IS a Model
+	(Tool, BackpackItem, Model), so a copy of one is drawn as it stands. That
+	also means its Grip property, the hold the engine welds the four Classic
+	Brickbattle weapons by, plays no part in their pictures. They are posed like
+	any other model, from their own pivot, and turned by their iconRotation.
+	Reading the Grip here instead would move all four away from the picture they
+	have now.
 ]]
-local function asModel(copy: Instance, native: boolean): Model?
+local function asModel(copy: Instance): Model?
 	if copy:IsA("Model") then
 		return copy
-	end
-	if copy:IsA("Tool") then
-		local grip = (copy :: Tool).Grip
-		local model = Instance.new("Model")
-		model.Name = copy.Name
-		for _, child in copy:GetChildren() do
-			child.Parent = model
-		end
-		copy:Destroy()
-		local handle = model:FindFirstChild("Handle")
-		if handle and handle:IsA("BasePart") then
-			model.PrimaryPart = handle
-			-- cloneAsModel's own tolerance: a pose nudged to 1e-3 of identity is none.
-			local posed = native
-				or grip.Position.Magnitude > 1e-3
-				or math.abs(grip.RightVector:Dot(Vector3.xAxis) - 1) > 1e-3
-				or math.abs(grip.UpVector:Dot(Vector3.yAxis) - 1) > 1e-3
-			if posed and not attachmentNamed(model, "Grip") then
-				local attachment = Instance.new("Attachment")
-				attachment.Name = "Grip"
-				attachment.CFrame = grip
-				attachment.Parent = handle
-			end
-		end
-		return model
 	end
 	copy:Destroy()
 	return nil
 end
 
-local function strip(model: Model)
+local function isAny(instance: Instance, classes: { string }): boolean
+	for _, className in classes do
+		if instance:IsA(className) then
+			return true
+		end
+	end
+	return false
+end
+
+--[[ The floor marker is a pickup's. A weapon's own part may be called anything,
+     and taking one out here would measure a different gun from the one the hands
+     measure. ]]
+local function strip(model: Model, isWeapon: boolean)
 	for _, descendant in model:GetDescendants() do
 		if descendant.Parent == nil then
 			continue
 		end
-		if descendant:IsA("BasePart") and descendant.Name == FLOOR_MARKER then
-			descendant:Destroy()
-			continue
-		end
-		for _, className in STRIPPED do
-			if descendant:IsA(className) then
+		if descendant:IsA("BasePart") then
+			if not isWeapon and descendant.Name == FLOOR_MARKER then
 				descendant:Destroy()
-				break
 			end
+		elseif
+			isAny(descendant, STRIPPED_WHOLE)
+			or (isAny(descendant, STRIPPED_EMPTY) and not descendant:FindFirstChildWhichIsA("BasePart", true))
+		then
+			descendant:Destroy()
 		end
 	end
 end
@@ -476,8 +512,7 @@ end
      would be cloned into PlayerGui as a second pickup. Every tag goes, whatever
      it is (the map family's own tag as well as the pickup's); the attributes
      that go are the ones that say "pickup" and "Wally", by the names
-     Attributes owns. Anything else stays, FL_ModelRotationApplied on a Grip
-     included, because weaponFrame reads it after this. ]]
+     Attributes owns. Anything else stays. ]]
 local function unmark(model: Model)
 	local all = model:GetDescendants()
 	table.insert(all, model)
@@ -498,45 +533,80 @@ local function luma(color: Color3): number
 	return color.R * 0.299 + color.G * 0.587 + color.B * 0.114
 end
 
---[[ The one tone. See the header. Writes that a model refuses (a texture on a
-     MeshPart a script may not touch, a union that will not take its part
-     colour) are skipped rather than allowed to throw: that part keeps its own
-     look and the icon is still drawn. ]]
-local function repaint(model: Model)
-	local floor = ICON.LumaFloor
-	for _, descendant in model:GetDescendants() do
-		if descendant:IsA("BasePart") then
-			local grey = floor + (1 - floor) * luma(descendant.Color)
-			descendant.Color = Color3.new(grey, grey, grey)
-			descendant.Material = Enum.Material.SmoothPlastic
-			descendant.Reflectance = 0
-			descendant.Anchored = true
-			descendant.CanCollide = false
-			descendant.CanQuery = false
-			descendant.CanTouch = false
-			descendant.CastShadow = false
-			if descendant:IsA("MeshPart") then
-				pcall(function()
-					descendant.TextureID = ""
-				end)
-			elseif descendant:IsA("UnionOperation") then
-				pcall(function()
-					descendant.UsePartColor = true
-				end)
-			end
-		elseif descendant:IsA("SpecialMesh") then
-			pcall(function()
-				descendant.TextureId = ""
-				descendant.VertexColor = Vector3.one
-			end)
+--[[ Whether a part's look comes from a picture rather than from its Color: a
+     mesh texture, a surface map, or a textured mesh inside it. ]]
+local function isTextured(part: BasePart): boolean
+	if part:IsA("MeshPart") and part.TextureID ~= "" then
+		return true
+	end
+	for _, child in part:GetChildren() do
+		if child:IsA("SurfaceAppearance") or (child:IsA("FileMesh") and child.TextureId ~= "") then
+			return true
 		end
 	end
+	return false
+end
+
+--[[ A near-black colour, raised a little. The same amount goes on every
+     channel, which leaves the hue exactly where it was, and it shrinks to
+     nothing at BlackKnee, so a black receiver still sits under a dark grey
+     magazine and every other colour is untouched. ]]
+local function lifted(color: Color3): Color3
+	local bright = luma(color)
+	if bright >= ICON.BlackKnee then
+		return color
+	end
+	local lift = ICON.BlackFloor * (1 - bright / ICON.BlackKnee)
+	return Color3.new(math.min(color.R + lift, 1), math.min(color.G + lift, 1), math.min(color.B + lift, 1))
+end
+
+--[[ Makes a copy fit to be looked at, in its own colours. See the header for
+     what each line is about.
+
+     LocalTransparencyModifier is the one that is easy to miss: Roblox's own
+     camera hides a first-person player's body with it, and the medkit on that
+     body's back is one of the places a picture comes from. It hides decals
+     the same way, and the kit's red cross can be one. ]]
+local function dress(model: Model)
+	for _, part in model:GetDescendants() do
+		if part:IsA("Decal") then
+			part.LocalTransparencyModifier = 0
+		elseif part:IsA("BasePart") then
+			if not isTextured(part) then
+				part.Color = lifted(part.Color)
+			end
+			part.Reflectance = 0
+			part.LocalTransparencyModifier = 0
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.CastShadow = false
+		end
+	end
+end
+
+--[[ Whether a part puts anything in the picture: itself, or a decal stuck on
+     it. Roblox draws a Decal on a part that is wholly see-through, and that is
+     a common way to put a sticker on a model, so such a part is not nothing: a
+     medkit built that way would otherwise lose its cross. (A Texture is a
+     Decal in Roblox's class tree.) ]]
+local function shows(part: BasePart): boolean
+	if part.Transparency < HIDDEN then
+		return true
+	end
+	for _, child in part:GetChildren() do
+		if child:IsA("Decal") and child.Transparency < HIDDEN then
+			return true
+		end
+	end
+	return false
 end
 
 local function visibleParts(model: Model): { BasePart }
 	local parts = {}
 	for _, descendant in model:GetDescendants() do
-		if descendant:IsA("BasePart") and descendant.Transparency < HIDDEN then
+		if descendant:IsA("BasePart") and shows(descendant) then
 			table.insert(parts, descendant)
 		end
 	end
@@ -555,7 +625,8 @@ end
 
 --[[ Past the cap the parts with the smallest faces are HIDDEN first, and only
      removed by dropHidden afterwards: a small part can be the parent of large
-     ones, and destroying it here would take them with it. ]]
+     ones, and destroying it here would take them with it. Its decals do go
+     here, or a hidden part would still count as something to see (shows). ]]
 local function capParts(model: Model)
 	local limit = if Device.isHandheld() then ICON.MaxPartsHandheld else ICON.MaxParts
 	local parts = visibleParts(model)
@@ -567,6 +638,11 @@ local function capParts(model: Model)
 	end)
 	for index = limit + 1, #parts do
 		parts[index].Transparency = 1
+		for _, child in parts[index]:GetChildren() do
+			if child:IsA("Decal") then
+				child:Destroy()
+			end
+		end
 	end
 end
 
@@ -588,7 +664,7 @@ local function dropHidden(model: Model)
 		for _, descendant in model:GetDescendants() do
 			if
 				descendant:IsA("BasePart")
-				and descendant.Transparency >= HIDDEN
+				and not shows(descendant)
 				and descendant.Parent ~= nil
 				and descendant:FindFirstChildWhichIsA("BasePart", true) == nil
 			then
@@ -599,90 +675,17 @@ local function dropHidden(model: Model)
 	until not dropped
 end
 
-local function largestPart(model: Model): BasePart?
-	local best: BasePart? = nil
-	local bestVolume = -1
-	for _, descendant in model:GetDescendants() do
-		if descendant:IsA("BasePart") then
-			local size = descendant.Size
-			local volume = size.X * size.Y * size.Z
-			if volume > bestVolume then
-				best, bestVolume = descendant, volume
-			end
-		end
-	end
-	return best
-end
-
---[[ The best-ranked hold point under `root`, in one walk: the first of
-     GRIP_NAMES present, on a part. Ranked by name rather than by tree order,
-     so a Grip deep in the model still beats an alias near the top of it. ]]
-local function gripIn(root: Instance): Attachment?
-	local best: Attachment? = nil
-	local bestRank = math.huge
-	for _, descendant in root:GetDescendants() do
-		if descendant:IsA("Attachment") then
-			local rank = table.find(GRIP_NAMES, descendant.Name)
-			local parent = descendant.Parent
-			if rank and rank < bestRank and parent and parent:IsA("BasePart") then
-				best, bestRank = descendant, rank
-			end
-		end
-	end
-	return best
-end
-
 --[[
-	A frame whose -Z is the barrel and whose +Y is up.
+	A frame whose -Z is the barrel and whose +Y is up, for a weapon or for one gun
+	of a pair (`heldBy` is that gun's Handle).
 
-	The rule the weapon pipeline poses a gun by: a hold point first (the
-	pipeline's Grip, carrying the barrel and the roll, or one of the aliases
-	in GRIP_NAMES, or a Tool's posed Grip, which asModel turned into one),
-	otherwise the model measured by Shared/Util/ModelFacing, and
-	WeaponConfig.modelRotation on top either way unless the pipeline already
-	applied it.
-
-	Where the tile reads the server's prepared copy (a model kept in
-	ServerStorage, a grey-box), it holds the pipeline's own Grip, the one
-	both hands use. Where it reads a model raw out of ReplicatedStorage, it
-	applies the rule the pipeline applied to that same model when it prepared
-	both hands' copies. The four Classic Brickbattle Tools have neither copy:
-	the engine welds them by the Tool's Grip, and asModel hands that over.
-	A model with no hold point at all is measured on both sides by the same
-	ModelFacing rule, from a slightly different reference part, so that one
-	is the same guess rather than the same answer, and a Muzzle attachment
-	makes it exact everywhere. docs/WEAPON_MODELS.md has the cases; the fix
-	for a wrong one is a Muzzle attachment, or modelRotation.
+	Nothing is decided here. ModelFacing reads the model, and first person and the
+	server take the same reading, so the tile cannot disagree with the hands about
+	a gun. This is where each used to have a rule of its own.
 ]]
-local function weaponFrame(model: Model, definition: any): CFrame
-	local wanted = if definition then definition.modelRotation else nil
-	local spin = if typeof(wanted) == "Vector3"
-		then CFrame.Angles(math.rad(-wanted.X), math.rad(-wanted.Y), math.rad(-wanted.Z))
-		else CFrame.identity
-
-	local rightHalf = model:FindFirstChild("FL_Right")
-	local grip = (rightHalf and gripIn(rightHalf)) or gripIn(model)
-	if grip then
-		local gripSpin = if grip:GetAttribute("FL_ModelRotationApplied") == true
-			then CFrame.identity
-			else spin
-		return grip.WorldCFrame * gripSpin
-	end
-
-	local pivot = model:GetPivot()
-	local handle = model:FindFirstChild("Handle")
-	local host = model.PrimaryPart
-		or (if handle and handle:IsA("BasePart") then handle else nil)
-		or largestPart(model)
-	local low, high = ModelFacing.extents(model, pivot)
-	local centre = (low + high) * 0.5
-	local forward = ModelFacing.forwardOf(model, host, pivot)
-	if ModelFacing.isForward(forward) and spin == CFrame.identity then
-		return pivot
-	end
-	local aim = if ModelFacing.isForward(forward) then -Vector3.zAxis else forward :: Vector3
-	local up = if math.abs(aim.Y) > 0.9 then Vector3.zAxis else Vector3.yAxis
-	return pivot * CFrame.new(centre) * CFrame.lookAt(Vector3.zero, aim, up) * spin
+local function weaponFrame(model: Model, definition: any, heldBy: BasePart?): CFrame
+	local reading = ModelFacing.read(model, if definition then definition.modelRotation else nil, heldBy)
+	return if reading then reading.frame else model:GetPivot()
 end
 
 --[[ The box of what is drawn, in `frame`. Only visible parts: an invisible
@@ -707,6 +710,39 @@ local function extentsIn(parts: { BasePart }, frame: CFrame): (Vector3, Vector3)
 	return low, high
 end
 
+--[[
+	Lays a pair out for its picture and answers the frame to look at it in: the
+	second gun parallel to the first and a little behind, ahead of and above it
+	(UITheme's PairBehind, PairForward and PairUp, each a share of the first gun's
+	own size).
+
+	The artist's spacing is thrown away, as the first-person view throws it
+	away. A pair is modelled side by side across the barrels, and seen from the
+	side that is one gun exactly behind the other, or two half a tile apart.
+
+	Each gun is turned by its own reading, which makes them parallel whatever the
+	artist did. That is what the hands do with a pair as well.
+]]
+local function layPair(pair: { ModelFacing.Half }, definition: any, extra: CFrame): CFrame
+	local first, second = pair[1].model, pair[2].model
+	local own = weaponFrame(first, definition, pair[1].handle)
+	local frame = own * extra
+	local firstParts, secondParts = visibleParts(first), visibleParts(second)
+	if #firstParts == 0 or #secondParts == 0 then
+		return frame -- only one gun to see, so there is nothing to lay out
+	end
+	local other = weaponFrame(second, definition, pair[2].handle)
+	second:PivotTo(own * other:Inverse() * second:GetPivot())
+	local firstLow, firstHigh = extentsIn(firstParts, frame)
+	local secondLow, secondHigh = extentsIn(secondParts, frame)
+	local size = firstHigh - firstLow
+	-- The frame's own axes: +X is at the viewer, +Y up, -Z where the muzzle points.
+	local step = Vector3.new(-size.X * ICON.PairBehind, size.Y * ICON.PairUp, -size.Z * ICON.PairForward)
+	local move = (firstLow + firstHigh) * 0.5 + step - (secondLow + secondHigh) * 0.5
+	second:PivotTo(second:GetPivot() + frame:VectorToWorldSpace(move))
+	return frame
+end
+
 --[[ The way from the model toward the camera, in the model's frame. A gun is
      seen from its right (+X) so the muzzle (-Z) points right, swung toward the
      muzzle and raised. Anything else is seen square to the broadest side of
@@ -720,9 +756,13 @@ local function towardCamera(isWeapon: boolean, size: Vector3): Vector3
 		yaw = math.rad(ICON.ItemYaw)
 		pitch = math.rad(if flat then ICON.ItemTopPitch else ICON.ItemPitch)
 		if size.X >= size.Z then
-			-- The broad face is the front (-Z): stand in front, swung toward +X.
+			--[[ The broad face is the front (-Z): stand in front of it, swung
+			     toward -X, the viewer's right, as for a gun. That turns the
+			     face to the left, where the light comes from. Swung the other
+			     way it turned out of the light, and a medkit's red cross drew
+			     at three quarters of its own colour. ]]
 			return Vector3.new(
-				math.cos(pitch) * math.sin(yaw),
+				-math.cos(pitch) * math.sin(yaw),
 				math.sin(pitch),
 				-math.cos(pitch) * math.cos(yaw)
 			)
@@ -732,21 +772,39 @@ local function towardCamera(isWeapon: boolean, size: Vector3): Vector3
 	return Vector3.new(math.cos(pitch) * math.cos(yaw), math.sin(pitch), -math.cos(pitch) * math.sin(yaw))
 end
 
-local function prepare(source: Instance, isWeapon: boolean, definition: any, provisional: boolean): Record?
+--[[ The picture's own turn for a weapon, on top of the way it is held: a Classic
+     Tool's WeaponConfig.iconRotation in the game, or whatever
+     studio-scripts/IconSheet.lua is trying. In degrees, by the same convention as
+     modelRotation because it goes through the same function, or a CFrame when the
+     sheet has worked one out. ]]
+type Turn = Vector3 | CFrame
+
+local function prepare(
+	source: Instance,
+	isWeapon: boolean,
+	definition: any,
+	provisional: boolean,
+	turn: Turn?
+): Record?
 	local ok, copy = pcall(function()
 		return source:Clone()
 	end)
 	if not ok or not copy then
 		return nil
 	end
-	local model = asModel(copy, isWeapon and definition ~= nil and definition.nativeTool == true)
+	local model = asModel(copy)
 	if not model then
 		return nil
 	end
-	strip(model)
+	strip(model, isWeapon)
 	-- Measured before anything is hidden: the grip may sit on a small part.
-	local frame = if isWeapon then weaponFrame(model, definition) else model:GetPivot()
-	repaint(model)
+	local frame = model:GetPivot()
+	if isWeapon then
+		local extra: CFrame = if typeof(turn) == "CFrame" then turn else ModelFacing.turn(turn)
+		local pair = if definition and definition.dualWield then ModelFacing.halvesOf(model) else nil
+		frame = if pair then layPair(pair, definition, extra) else weaponFrame(model, definition) * extra
+	end
+	dress(model)
 	capParts(model)
 	dropHidden(model)
 	--[[ Tags and pickup attributes off after the cap has pruned the copy, so a
@@ -787,16 +845,19 @@ local function prepare(source: Instance, isWeapon: boolean, definition: any, pro
 		toCamera = toCamera,
 		up = up,
 		corners = corners,
+		fill = if definition and typeof(definition.iconFill) == "number"
+			then definition.iconFill
+			else ICON.Fill,
 		provisional = provisional,
 	}
 end
 
---[[ How far back the camera stands to fit every corner, with Fill to spare,
-     in a frame `aspect` wide for each unit tall. Exact for a perspective
+--[[ How far back the camera stands to fit every corner, with the record's fill
+     to spare, in a frame `aspect` wide for each unit tall. Exact for a perspective
      camera: each corner is fitted at its own depth. ]]
 local function distanceFor(record: Record, aspect: number): number
 	local tanV = math.tan(math.rad(ICON.FieldOfView) * 0.5)
-	local pad = 1 / math.max(ICON.Fill, 0.1)
+	local pad = 1 / math.max(record.fill, 0.1)
 	local best = 0
 	for _, corner in record.corners do
 		local needUp = math.abs(corner.Y) * pad / tanV
@@ -852,9 +913,19 @@ local function recordFor(itemId: string, slot: string): Record?
 		if cached then
 			return cached
 		end
-		local source =
-			findIn(assetFolder("Weapons"), { definition.modelName, itemId, definition.displayName })
-		local record = if source then prepare(source, true, definition, false) else nil
+		local source = weaponSource(itemId, definition)
+		--[[ iconRotation was read off a Classic weapon's Tool. Without that Tool in
+		     the place the picture is the server's own grey shape, already the right
+		     way round, and the same turn laid it on its side or pointed it back. ]]
+		local record = if source
+			then prepare(
+				source,
+				true,
+				definition,
+				false,
+				if source:IsA("Tool") then definition.iconRotation else nil
+			)
+			else nil
 		if record then
 			rememberWeapon(itemId, record)
 		end
@@ -925,11 +996,33 @@ function ItemIcon.new(parent: GuiObject, name: string?)
 	holder.Visible = false
 	holder.Parent = parent
 
+	--[[ The plate: the soft patch of light a black gun stands out against. It
+	     reaches past the holder to the tile's own top and sides, because a
+	     lighter box inside the tile would be a frame round the picture rather
+	     than light behind it. Its gradient is only transparency and is set
+	     once; paint() moves the plate's own colour and transparency, which is
+	     the cheap half of the two. ]]
+	local plate = Instance.new("Frame")
+	plate.Name = "Plate"
+	plate.BackgroundColor3 = ICON.Plate
+	plate.BackgroundTransparency = ICON.PlateCarried
+	plate.BorderSizePixel = 0
+	plate.Position = UDim2.fromOffset(-ICON.Inset, -ICON.Top)
+	plate.Size = UDim2.new(1, ICON.Inset * 2, 1, ICON.Top + ICON.PlateTail)
+	plate.Visible = false
+	plate.Parent = holder
+	local fade = Instance.new("UIGradient")
+	fade.Rotation = 90
+	fade.Transparency = ICON.PlateFade
+	fade.Parent = plate
+
 	local viewport = Instance.new("ViewportFrame")
 	viewport.Name = "Render"
+	viewport.BackgroundColor3 = ICON.Plate
 	viewport.BackgroundTransparency = 1
 	viewport.BorderSizePixel = 0
 	viewport.Size = UDim2.fromScale(1, 1)
+	viewport.ZIndex = 2
 	--[[ The whole lighting model of a viewport. LightDirection is set per
 	     framing, from the camera, so the light is always the same corner. ]]
 	viewport.Ambient = ICON.Ambient
@@ -945,6 +1038,7 @@ function ItemIcon.new(parent: GuiObject, name: string?)
 
 	local self = setmetatable({
 		holder = holder,
+		plate = plate,
 		viewport = viewport,
 		camera = camera,
 		image = nil :: ImageLabel?,
@@ -959,8 +1053,11 @@ function ItemIcon.new(parent: GuiObject, name: string?)
 		state = "empty",
 		-- What set() last answered: is the tile drawn, or does it need words?
 		drawn = false,
+		-- What paint() last wrote, so an unchanged tile writes nothing.
 		color = nil :: Color3?,
 		transparency = nil :: number?,
+		plateColor = nil :: Color3?,
+		plateTransparency = nil :: number?,
 		resize = nil :: RBXScriptConnection?,
 	}, Icon)
 
@@ -994,6 +1091,7 @@ function Icon:_clear()
 	end
 	self.record = nil
 	self.viewport.Visible = false
+	self.plate.Visible = false
 	if self.image then
 		self.image.Visible = false
 	end
@@ -1063,6 +1161,7 @@ function Icon:_showImage(imageId: string, itemId: string)
 		image.BackgroundTransparency = 1
 		image.BorderSizePixel = 0
 		image.Size = UDim2.fromScale(1, 1)
+		image.ZIndex = 2
 		image.ScaleType = Enum.ScaleType.Fit
 		image.Parent = self.holder
 		self.image = image
@@ -1072,6 +1171,7 @@ function Icon:_showImage(imageId: string, itemId: string)
 	image.ImageColor3 = self.color or ICON.Carried
 	image.ImageTransparency = self.transparency or 0
 	image.Visible = true
+	self.plate.Visible = true
 	self.holder.Visible = true
 end
 
@@ -1126,42 +1226,90 @@ function Icon:_draw(itemId: string, slot: string): boolean
 			self.state = "missing"
 			return false
 		end
-		clone.Parent = self.viewport
-		self.model = clone
-		self.record = record
-		self:_frame()
+		self:_stand(clone, record)
 	end
-	self.viewport.Visible = true
-	self.holder.Visible = true
 	self.state = if record.provisional then "provisional" else "model"
 	return true
 end
 
---[[ The tint, from the tile's state. Written only when it changes: the pickup
-     flash repaints every frame for its half second, everything else on
-     change. ]]
+--[[ Puts a prepared model on show and points the camera at it. ]]
+function Icon:_stand(model: Model, record: Record)
+	model.Parent = self.viewport
+	self.model = model
+	self.record = record
+	self:_frame()
+	self.viewport.Visible = true
+	self.plate.Visible = true
+	self.holder.Visible = true
+end
+
+--[[
+	Draws a weapon turned by `turn` instead of by its own iconRotation, on top of
+	the way it is held, and from `source` instead of the model its tile uses when
+	one is given. False when there is no model.
+
+	Only studio-scripts/IconSheet.lua calls it, to try every quarter turn of a
+	gun that is the wrong way round. Nothing is cached, so trying a turn can
+	never change what a tile shows.
+]]
+function Icon:preview(itemId: string, turn: any, source: Instance?): boolean
+	self:_clear()
+	self.itemId, self.slot, self.state, self.drawn = itemId, "", "preview", false
+	local definition = WeaponConfig.get(itemId)
+	local from = source or (if definition then weaponSource(itemId, definition) else nil)
+	local record = if from then prepare(from, true, definition, false, turn) else nil
+	if record then
+		self:_stand(record.model, record)
+		self.drawn = true
+	end
+	return self.drawn
+end
+
+--[[
+	The tile's state, on the picture and on the plate behind it.
+
+	The picture's tint multiplies its real colours, so white leaves them alone
+	and black never moves. That is why an enchantment and the pickup flash
+	colour the plate as well: a black rifle under a blue tint is a black rifle,
+	and on a blue plate it is an enchanted one.
+
+	Written only when it changes: the pickup flash repaints every frame for its
+	half second, everything else on change.
+]]
 function Icon:paint(selected: boolean, reachable: boolean, enchant: Color3?, flash: number)
-	local color: Color3
+	local color: Color3 = if selected then ICON.Selected else ICON.Carried
 	local transparency = 0
+	local plateColor: Color3 = ICON.Plate
+	local plateTransparency = if selected then ICON.PlateSelected else ICON.PlateCarried
 	if not reachable then
 		color, transparency = ICON.OutOfReach, ICON.OutOfReachTransparency
+		plateTransparency = ICON.PlateOutOfReach
 	elseif enchant then
-		color = if selected then enchant else enchant:Lerp(ICON.Carried, ICON.EnchantCarriedMix)
-	else
-		color = if selected then ICON.Selected else ICON.Carried
+		local lean = WHITE:Lerp(enchant, ICON.EnchantTint)
+		color = Color3.new(color.R * lean.R, color.G * lean.G, color.B * lean.B)
+		plateColor = plateColor:Lerp(enchant, ICON.EnchantPlate)
 	end
 	if flash > 0 then
-		color = color:Lerp(ICON.Flash, math.clamp(flash, 0, 1))
+		local lit = math.clamp(flash, 0, 1)
+		color = color:Lerp(ICON.Flash, lit * ICON.FlashTint)
+		plateColor = plateColor:Lerp(ICON.Flash, lit)
+		plateTransparency *= 1 - lit
 	end
-	if color == self.color and transparency == self.transparency then
-		return
+	if color ~= self.color or transparency ~= self.transparency then
+		self.color, self.transparency = color, transparency
+		self.viewport.ImageColor3 = color
+		self.viewport.ImageTransparency = transparency
+		if self.image then
+			self.image.ImageColor3 = color
+			self.image.ImageTransparency = transparency
+		end
 	end
-	self.color, self.transparency = color, transparency
-	self.viewport.ImageColor3 = color
-	self.viewport.ImageTransparency = transparency
-	if self.image then
-		self.image.ImageColor3 = color
-		self.image.ImageTransparency = transparency
+	if plateColor ~= self.plateColor or plateTransparency ~= self.plateTransparency then
+		self.plateColor, self.plateTransparency = plateColor, plateTransparency
+		self.plate.BackgroundColor3 = plateColor
+		self.plate.BackgroundTransparency = plateTransparency
+		-- What the picture's soft edges blend into. See the header.
+		self.viewport.BackgroundColor3 = plateColor
 	end
 end
 

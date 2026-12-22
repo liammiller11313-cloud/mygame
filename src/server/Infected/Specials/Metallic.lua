@@ -336,9 +336,13 @@ end
 local function beginPound(model: Model, brain: any, state: State)
 	setPhase(state, PHASE.Pound)
 	Support.pauseBrain(brain)
+	Support.telegraph(brain, POUND_WIND)
 	local root = RigUtil.getRoot(model)
 	if root then
-		Support.playSound("MetallicWind", root)
+		--[[ Its own sound, not the charge's: one of them says get out of the
+		     lane and the other says get away from its feet, and a team that
+		     cannot tell them apart by ear can only guess which. ]]
+		Support.playSound("MetallicPoundWind", root)
 	end
 end
 
@@ -365,6 +369,7 @@ end
 local function beginWind(model: Model, brain: any, state: State)
 	setPhase(state, PHASE.Wind)
 	Support.pauseBrain(brain)
+	Support.telegraph(brain, CHARGE_WIND)
 	table.clear(state.chargeHit)
 	local root = RigUtil.getRoot(model)
 	if root then
@@ -492,7 +497,8 @@ local function stepCharge(model: Model, state: State, root: BasePart, dt: number
 		if not character or not victimRoot then
 			continue
 		end
-		local delta = victimRoot.Position - from
+		-- Beside the line on the floor: this boss's root rides several studs above a survivor's.
+		local delta = victimRoot.Position - (from - Vector3.new(0, state.chargeGroundOffset - 3, 0))
 		local along = delta:Dot(direction)
 		--[[ Behind the shoulder, or further along than this frame reached: not
 		     hit by THIS step. `along` past the step length is caught by a later

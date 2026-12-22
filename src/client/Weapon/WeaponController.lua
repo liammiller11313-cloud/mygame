@@ -44,8 +44,9 @@
 	One Heartbeat connection drives held-auto fire, the reload clock and ammo
 	reconciliation for the whole controller. Bloom is not stepped per frame at
 	all: it is a closed-form decay evaluated when someone asks. Predicted tracers
-	are capped at the same three the server replicates, so a shotgun blast is
-	three raycasts, not ten.
+	are capped at the same three the server replicates. Every pellet, drawn or
+	not, is cast once more to tell the server who it met on this screen
+	(`sightings`).
 ]]
 
 local Players = game:GetService("Players")
@@ -63,6 +64,7 @@ local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local RequisitionConfig = require(Shared.Config.RequisitionConfig)
+local RigUtil = require(Shared.Util.RigUtil)
 local ShotPattern = require(Shared.Util.ShotPattern)
 local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
@@ -100,7 +102,8 @@ local MAX_PREDICTED_TRACERS = 3
 --[[ The server is behind us by a round trip while we are firing, so a HIGHER
      server ammo count is normally just latency, not disagreement. We only
      believe an upward correction once the trigger has been quiet this long. A
-     lower count is believed immediately: the server never gives ammo back. ]]
+     lower count is believed immediately, and so is a refill: see
+     refreshLoadout. ]]
 local RECONCILE_GRACE = 0.4
 
 --[[ The grace, stretched for a slow connection. The server's IsReloading and
@@ -122,6 +125,19 @@ local PUMP_POINT = WeaponConfig.PumpPoint
 -- An empty trigger held down clicks at a readable rate rather than at the
 -- weapon's rpm. Sixteen dry clicks a second is noise; three is a message.
 local DRY_FIRE_INTERVAL = 0.3
+
+--[[ HOLD TO RELOAD, for a player who has it on: how long the button has to be
+     down before the reload starts, and how long the HUD says HOLD TO RELOAD
+     after one that was let go too soon. Once started the reload runs by itself;
+     a hold that had to last through it would pin a thumb for up to five
+     seconds. An empty trigger still reloads at once, whatever this is set to. ]]
+local RELOAD_HOLD = 0.3
+local RELOAD_HINT = 1.2
+
+-- The most a late frame may be made up for between two shots, in seconds: one
+-- frame at ten a second. At half that, a tablet down at fifteen in a big horde
+-- fired its automatics at half to nine tenths of their rate.
+local LATE_FRAME = 0.1
 
 --[[ Recoil is a learnable pattern only if the shot index climbs through a
      burst. Releasing the trigger for this long starts the pattern over, which
@@ -167,6 +183,15 @@ local state = {
 	ammo = 0,
 	reserve = 0,
 
+	--[[ What the server last said about the gun in hand, believed or not, and how
+	     many rounds have been fired here that its count does not show yet. This is
+	     how a refill is known when it comes, and what is left of it by then: see
+	     refreshLoadout. ]]
+	serverAmmo = 0,
+	serverReserve = 0,
+	serverReloading = false,
+	unseenShots = 0,
+
 	bloom = 0,
 	bloomAt = 0,
 	bloomWeaponId = nil :: string?,
@@ -187,6 +212,13 @@ local state = {
 	     lunges. See WeaponConfig.LungeProfile. ]]
 	lastSwingAt = -math.huge,
 	reload = nil :: any,
+
+	--[[ HOLD TO RELOAD, off unless the player's settings say so. When the button
+	     went down, or 0 for no press waiting to become a reload, and until when
+	     the HUD should say the last one was too short. ]]
+	holdToReload = false,
+	reloadPressedAt = 0,
+	reloadHintUntil = 0,
 
 	--[[
 		The capacitor bank, for the one weapon that has one.
@@ -254,9 +286,8 @@ end
 	volume slider actually drives.
 
 	Under the camera these were never adopted, so turning the master volume down
-	silenced the menu, the hitmarker and every sound the SERVER played, and left
-	the player's own weapon at full volume. The setting appeared to half work,
-	which is worse than not having it.
+	silenced the menu and the hitmarker and left the player's own weapon at full
+	volume. The setting appeared to half work, which is worse than not having it.
 
 	`Mix.MasterVolume` below is the config's baseline mix, not the player's
 	setting; the two multiply, which is the intent.
@@ -507,6 +538,9 @@ local function refreshLoadout(force: boolean)
 		     the trick `drawTime` two lines below exists to stop. ]]
 		state.spinReadyAt = 0
 		state.spunUntil = 0
+		-- A button still down from the last gun must not reload this one.
+		state.reloadPressedAt = 0
+		state.reloadHintUntil = 0
 		endReload(false)
 
 		if definition then
@@ -543,6 +577,40 @@ local function refreshLoadout(force: boolean)
 
 	local ammo, reserve = readSlotAmmo(slot, definition)
 	local now = os.clock()
+	local quiet = now - state.lastPredictAt >= reconcileGrace()
+
+	--[[
+		Filled by something other than a reload: an ammo crate, the top-up between
+		waves, AMMO SURPLUS. The one time a higher count is news and not delay, and
+		it comes in the middle of a fight, with the trigger down. Taken for delay,
+		the counter went on falling to 0 and a reload of over two seconds began
+		with a full magazine already in the gun.
+
+		Known by the reserve going up, which no shot or reload can do to a gun that
+		is already in hand, or by a magazine going up that was not being reloaded:
+		that is all there is to go by when the reserve was full, or is a pistol's.
+
+		Not the server's number as it stands. It was written before the server had
+		heard of the last shots fired here, and taking it whole would leave that
+		many rounds on the counter that are not in the gun.
+	]]
+	local filled = not switched
+		and (reserve > state.serverReserve or (ammo > state.serverAmmo and not state.serverReloading))
+	if switched or quiet then
+		state.unseenShots = 0
+	elseif ammo < state.serverAmmo then
+		state.unseenShots = math.max(ammo - state.ammo, 0)
+	end
+	state.serverAmmo = ammo
+	state.serverReserve = reserve
+	state.serverReloading = Attributes.get(player, LA.IsReloading, false)
+	if filled then
+		state.ammo = math.max(ammo - state.unseenShots, 0)
+		state.reserve = reserve
+		state.pendingReconcile = state.ammo ~= ammo
+		WeaponController.ammoChanged:fire(state.ammo, reserve)
+		return
+	end
 
 	--[[
 		Who to believe about the magazine.
@@ -552,9 +620,9 @@ local function refreshLoadout(force: boolean)
 		will disagree by up to one; correcting each other every shell is a counter
 		that visibly stutters while you watch it. The last shell sets
 		lastPredictAt, so the grace window below covers the round trip.
-		Otherwise: a LOWER server count is believed at once, because the server
-		never hands ammo back, and a higher one is latency until the trigger has
-		been quiet for a round trip's worth of grace.
+		Otherwise: a LOWER server count is believed at once, because only a round
+		that was really spent makes it lower, and a higher one is latency until the
+		trigger has been quiet for a round trip's worth of grace.
 	]]
 	local believeServer
 	if switched then
@@ -562,7 +630,7 @@ local function refreshLoadout(force: boolean)
 	elseif state.reload then
 		believeServer = false
 	else
-		believeServer = ammo < state.ammo or now - state.lastPredictAt >= reconcileGrace()
+		believeServer = ammo < state.ammo or quiet
 	end
 
 	if believeServer then
@@ -645,17 +713,51 @@ function WeaponController:isPredictedTracer(origin: Vector3, at: number?): boole
 	return false
 end
 
---[[ One RaycastParams for the whole session, refiltered only when the character
-     changes. A fresh one per trigger pull is an allocation the GC eventually
-     charges to a frame in the middle of a horde. ]]
+--[[ One RaycastParams for the whole session, refiltered only when somebody's
+     character changes. A fresh one per trigger pull is an allocation the GC
+     eventually charges to a frame in the middle of a horde.
+
+     The teammates are left out while friendly fire is off, because the server
+     leaves the same bodies out of its own cast then (BallisticsService asks
+     getSurvivorCharacters, which is this rule): the bullet goes through the
+     friend in the doorway, and a streak that stopped in their back said it had
+     not. A Versus player's infected body is nobody's survivor, so it still
+     stops one. ]]
 local castParams = RaycastUtil.excluding({})
-local castCharacter: Model? = nil
+local castBodies: { Instance } = {}
+local NOT_PLAYING = table.freeze({
+	[Enums.SurvivorState.Dead] = true,
+	[Enums.SurvivorState.Spectating] = true,
+})
 
 local function tracerParams(): RaycastParams
-	local character = player.Character
-	if character ~= castCharacter then
-		castCharacter = character
-		castParams.FilterDescendantsInstances = if character then { character } else {}
+	local count = 0
+	local changed = false
+	local function leaveOut(body: Instance?)
+		if body then
+			count += 1
+			if castBodies[count] ~= body then
+				castBodies[count] = body
+				changed = true
+			end
+		end
+	end
+
+	leaveOut(player.Character)
+	if not GameConfig.Survivor.FriendlyFireEnabled then
+		for _, other in Players:GetPlayers() do
+			local survivor = other:GetAttribute(PA.State)
+			if other ~= player and survivor ~= nil and not NOT_PLAYING[survivor] then
+				leaveOut(other.Character)
+			end
+		end
+	end
+	for index = #castBodies, count + 1, -1 do
+		castBodies[index] = nil
+		changed = true
+	end
+	if changed then
+		castParams.FilterDescendantsInstances = castBodies
 	end
 	return castParams
 end
@@ -667,6 +769,9 @@ end
 	these are not "roughly where the pellets went" — they are the pellets. The
 	raycast is only to find where each one stops; the server does its own and
 	agrees, because the inputs are identical.
+
+	All but the horde, which the server has moved on by the time the shot gets
+	there. That is what sightings, below, is for.
 ]]
 local function drawTracers(origin: Vector3, direction: Vector3, seed: number, spread: number, definition: any)
 	--[[
@@ -734,6 +839,73 @@ local function drawTracers(origin: Vector3, direction: Vector3, seed: number, sp
 		local endPosition = if hit then hit.Position else origin + pellet * range
 		impacts:drawTracer(visualOrigin, endPosition, definition.id, tint)
 	end
+end
+
+--[[ What a shot goes on through, for sightings below: a body. The server's own
+     test (BallisticsService's isPierceable) is about penetration and damage;
+     here it only decides whether to look for somebody else behind this one. ]]
+local function isBody(result: RaycastResult): boolean
+	return RigUtil.getCharacterFromPart(result.Instance) ~= nil
+end
+
+--[[ And what costs nothing to go through: a corpse. ]]
+local function isCorpse(result: RaycastResult): boolean
+	local model = RigUtil.getCharacterFromPart(result.Instance)
+	return model ~= nil and not RigUtil.isAlive(model)
+end
+
+--[[
+	The living infected this shot meets on THIS screen, and where each one's root
+	stands on it.
+
+	The server moves the horde, so what is drawn here is a tenth to a fifth of a
+	second behind where it already is, and a zombie running across the screen has
+	left the spot by the time the shot arrives. The server cannot know what was on
+	this screen, so it is told. It believes a body really stood there a moment ago
+	or it does not (Combat/PositionHistory), and it casts the pellet itself either
+	way: this is a claim about where somebody was, never about a hit.
+
+	Every pellet, not the three that get a tracer: the ones that draw no streak do
+	damage too. Nil when the shot meets nobody.
+]]
+local function sightings(
+	origin: Vector3,
+	direction: Vector3,
+	seed: number,
+	spread: number,
+	definition: any
+): { { model: Model, position: Vector3 } }?
+	if not GameConfig.HitValidation.LagCompensation or definition.projectile then
+		return nil
+	end
+	local seen: { { model: Model, position: Vector3 } } = {}
+	local listed: { [Model]: boolean } = {}
+	tracerParams() -- who is left out of this shot, kept in castBodies
+	for _, pellet in ShotPattern.generate(direction, seed, definition.pellets, spread) do
+		local hits = RaycastUtil.pierce(
+			origin,
+			pellet,
+			definition.maxRange,
+			definition.penetration,
+			castBodies,
+			isBody,
+			isCorpse
+		)
+		for _, hit in hits do
+			local model = hit.model
+			if model and not listed[model] and RigUtil.isInfected(model) and RigUtil.isAlive(model) then
+				listed[model] = true
+				local root = RigUtil.getRoot(model)
+				if root then
+					table.insert(seen, { model = model, position = root.Position })
+					if #seen >= GameConfig.HitValidation.MaxSeenBodies then
+						return seen
+					end
+				end
+			end
+		end
+	end
+	return if #seen > 0 then seen else nil
 end
 
 local function canAct(): boolean
@@ -1206,10 +1378,12 @@ local function fireOnce()
 	state.bloom = math.min(state.bloom + definition.bloomPerShot, math.max(definition.spreadMax, 0))
 
 	--[[ Accumulate the next shot time rather than resetting it, so a 900rpm SMG
-	     keeps its real cadence instead of quantising to the frame rate. Clamped
-	     forward so a frame hitch cannot bank a burst of free shots. ]]
+	     keeps its real cadence instead of quantising to the frame rate. Only a
+	     late FRAME is made up for. It used to be a whole delay, so a pump fired a
+	     little under two delays after its last shell could fire again a tenth of
+	     a second later, and the server, rightly, would not have it. ]]
 	local fireDelay = WeaponConfig.getFireDelay(definition)
-	if state.nextFireAt < now - fireDelay then
+	if state.nextFireAt < now - math.min(fireDelay, LATE_FRAME) then
 		state.nextFireAt = now
 	end
 	state.nextFireAt += fireDelay
@@ -1221,6 +1395,7 @@ local function fireOnce()
 	state.lastPredictAt = now
 
 	state.ammo -= 1
+	state.unseenShots += 1
 	WeaponController.ammoChanged:fire(state.ammo, state.reserve)
 
 	if definition.fireMode == "Pump" then
@@ -1239,16 +1414,35 @@ local function fireOnce()
 	rememberEcho(origin, now)
 	drawTracers(origin, direction, seed, spread, definition)
 
+	local seen = sightings(origin, direction, seed, spread, definition)
+
 	shotsSent += 1
 	Remotes.Event.FireWeapon:FireServer({
 		origin = origin,
 		direction = direction,
 		seed = seed,
 		clientTime = Workspace:GetServerTimeNow(),
+		-- Which gun this was: the server may have another in hand by the time it
+		-- lands, and must not fire that one for it.
+		weaponId = definition.id,
+		seen = seen,
 	})
 end
 
 -- ── reloading ───────────────────────────────────────────────────────────────
+
+--[[ Whether a reload would do anything right now: a gun, room in it, something to
+     put there, and hands free to do it. ]]
+local function canReload(): boolean
+	local definition = state.definition
+	if not definition or state.reload or definition.magSize <= 0 then
+		return false
+	end
+	if state.ammo >= definition.magSize or state.reserve == 0 then
+		return false
+	end
+	return canAct()
+end
 
 --[[
 	Asks for a reload and starts the local clock that mirrors it.
@@ -1259,18 +1453,13 @@ end
 	round trip.
 ]]
 function WeaponController:beginReload(): boolean
+	if not canReload() then
+		return false
+	end
 	local definition = state.definition
-	if not definition or state.reload or definition.magSize <= 0 then
-		return false
-	end
-	if state.ammo >= definition.magSize or state.reserve == 0 then
-		return false
-	end
-	if not canAct() then
-		return false
-	end
 
-	Remotes.Event.ReloadWeapon:FireServer()
+	-- Which gun this is for, as with a shot: see InventoryService.
+	Remotes.Event.ReloadWeapon:FireServer(definition.id)
 
 	state.reload = {
 		weaponId = definition.id,
@@ -1439,6 +1628,20 @@ function WeaponController:isReloading(): boolean
 	return state.reload ~= nil
 end
 
+--[[ Set from the settings panel. A press already waiting is dropped: what it
+     meant has just changed under it. ]]
+function WeaponController:setHoldToReload(value: boolean)
+	state.holdToReload = value
+	state.reloadPressedAt = 0
+end
+
+--[[ Whether the last press of the reload button was too short to reload with HOLD
+     TO RELOAD on, and recent. The HUD says so: with nothing said, a tap out of
+     habit looks like a button that has stopped working. ]]
+function WeaponController:wantsReloadHint(): boolean
+	return os.clock() < state.reloadHintUntil
+end
+
 --[[
 	How far the load step now running has got, 0-1, or -1 when nothing is
 	reloading.
@@ -1501,6 +1704,8 @@ function WeaponController:init()
 		LA.SecondaryAmmo,
 		LA.SecondaryReserve,
 		LA.PrimaryReserve,
+		-- For telling a refill from a reload: see refreshLoadout.
+		LA.IsReloading,
 	}
 	for _, name in WATCHED do
 		trove:connect(player:GetAttributeChangedSignal(name), function()
@@ -1611,8 +1816,12 @@ function WeaponController:start()
 		     AIM is the spectate camera's back arrow (UI/SpectateController
 		     listens to the same press): turning aiming on here would latch
 		     the touch pad's AIM toggle, so every other tap went to the toggle
-		     instead of the camera, and a defib brought the player back aiming. ]]
-		if CANNOT_FIRE[survivorState()] then
+		     instead of the camera, and a defib brought the player back aiming.
+
+		     Nor from a turret, where holding the right mouse button turns the
+		     view and the turret with it. The gun in hand is put away there, and
+		     its sights zoomed the picture in on every turn. ]]
+		if CANNOT_FIRE[survivorState()] or Attributes.get(player, PA.ManningTurret, false) == true then
 			return
 		end
 		WeaponController:setAiming(true)
@@ -1620,10 +1829,36 @@ function WeaponController:start()
 	trove:add(input:onEnded(Action.Aim):connect(function()
 		WeaponController:setAiming(false)
 	end))
+	-- Sitting down in a turret lowers the sights. On the touch pad AIM stays on
+	-- until it is tapped again, so they would have stayed up the whole time.
+	trove:connect(player:GetAttributeChangedSignal(PA.ManningTurret), function()
+		WeaponController:setAiming(false)
+	end)
 
 	trove:add(input:onBegan(Action.Reload):connect(function()
-		WeaponController:beginReload()
+		state.reloadHintUntil = 0
+		if state.holdToReload then
+			state.reloadPressedAt = os.clock()
+		else
+			WeaponController:beginReload()
+		end
 	end))
+	trove:add(input:onEnded(Action.Reload):connect(function()
+		if state.reloadPressedAt > 0 then
+			state.reloadPressedAt = 0
+			-- Only for a press a longer one would have made something of.
+			if canReload() then
+				state.reloadHintUntil = os.clock() + RELOAD_HINT
+			end
+		end
+	end))
+	-- Reaching for another gun ends the hold on this one, now and not a round trip
+	-- later when it is in the player's hands.
+	if input.slotAsked then
+		trove:add(input.slotAsked:connect(function()
+			state.reloadPressedAt = 0
+		end))
+	end
 	trove:add(input:onBegan(Action.Shove):connect(function()
 		WeaponController:shove()
 	end))
@@ -1666,16 +1901,24 @@ function WeaponController:start()
 			end
 		end
 
+		-- HOLD TO RELOAD: the button has been down long enough.
+		if state.reloadPressedAt > 0 and now - state.reloadPressedAt >= RELOAD_HOLD then
+			state.reloadPressedAt = 0
+			WeaponController:beginReload()
+		end
+
 		if state.reload then
 			--[[ The server can refuse a reload we optimistically started — a
 			     throttled request, a pickup that changed the weapon, going down
 			     mid-reload. IsReloading is its answer; once a round trip has
 			     passed and it still says no, the local mirror is wrong and is
 			     dropped rather than left to finish into a magazine that never
-			     filled. ]]
+			     filled. Nor is there anything on its way to wait for: no shot has
+			     been fired since, so the server's count stands, lower or higher. ]]
 			local serverReloading = Attributes.get(player, LA.IsReloading, false)
 			if not serverReloading and now - state.reload.startedAt > reconcileGrace() then
 				endReload(false)
+				state.lastPredictAt = 0
 				refreshLoadout(false)
 			else
 				stepReload(dt)

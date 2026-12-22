@@ -16,7 +16,8 @@
 	          blades. Spend it, drop it, or go down and lose it, and it is gone.
 	  HANDS   whichever weapon is selected. Swap to your pistol and the rifle is
 	          replaced by it, which is the only honest way to show a swap without
-	          inventing a sling.
+	          inventing a sling. Nothing while they hang from a ledge: both hands
+	          are on the lip (see wantedKeys).
 
 	Both live on the SERVER'S copy of the character, so they replicate like any
 	other part of it: everybody sees the same thing at the same moment, including
@@ -36,6 +37,9 @@
 	root, that root is welded to the limb, and everything is made massless so a
 	kit cannot change how a survivor moves. Massless matters more than it sounds:
 	a supplied prop built at map scale can weigh more than the person wearing it.
+
+	The weld to the limb is the one with its offset written down, which is how
+	Roblox wears its own accessories. See holdAt.
 
 	── WHY IT IS SIZED FROM THE MODEL ───────────────────────────────────────────
 	The medkits are props built to be read from three studs away on the floor, not
@@ -251,7 +255,8 @@ local function offHandAnchor(character: Model): BasePart?
 end
 
 --[[
-	Where the hand actually is, in world space.
+	Where the hand actually is, in the limb's OWN space, so nothing worked out
+	from it depends on where the arm happens to be swinging at the time.
 
 	Roblox rigs carry a RightGripAttachment on the limb for exactly this and it
 	is the authored answer, so it wins. Without one the hand is assumed to be at
@@ -265,9 +270,9 @@ local function handGrip(limb: BasePart): CFrame
 	     — the kind of asymmetry that reads as the model being broken. ]]
 	local attachment = limb:FindFirstChild("LeftGripAttachment") or limb:FindFirstChild("RightGripAttachment")
 	if attachment and attachment:IsA("Attachment") then
-		return limb.CFrame * attachment.CFrame * HAND_OFFSET
+		return attachment.CFrame * HAND_OFFSET
 	end
-	return limb.CFrame * CFrame.new(0, -limb.Size.Y * HAND_DROP, 0) * HAND_OFFSET
+	return CFrame.new(0, -limb.Size.Y * HAND_DROP, 0) * HAND_OFFSET
 end
 
 local function strip(model: Model)
@@ -529,16 +534,14 @@ end
 --[[
 	The flashlight, on the weapon, for everybody else to see.
 
-	Its own attachment rather than the Muzzle, for one reason: a supplied model's
-	Muzzle attachment is copied from whatever the artist authored and its
-	ROTATION is not guaranteed to follow the barrel-down-minus-Z convention this
-	codebase grips every weapon by. Borrowing its POSITION is safe and useful —
-	the beam should start at the barrel, not inside the receiver — and taking the
-	handle's orientation keeps the beam pointing the same way the gun does.
+	Its own attachment rather than the Muzzle, so the artist's stays as they left
+	it. It borrows the Muzzle's place, because the beam should start at the barrel
+	and not inside the receiver, and shines out of the front of the weapon's
+	PrimaryPart.
 
-	`NormalId.Front` is -Z, which is that convention. A model that ignores it
-	points its barrel somewhere odd too, so the light and the gun stay wrong
-	together rather than in different directions.
+	`NormalId.Front` is -Z, and PlaceholderFactory sees to it that on every weapon
+	that is down the barrel, whatever rotation the artist's own Handle has. See
+	`ensureRoot` there.
 ]]
 local function addBeam(model: Model)
 	if not TORCH.Enabled then
@@ -580,37 +583,8 @@ local function addBeam(model: Model)
 end
 
 --[[
-	Puts `model` on the character and welds it there.
-
-	The pose is applied BEFORE parenting, so the prop never exists for a frame at
-	the world origin with a physics step in between — which is visible as a flash
-	of gun at the middle of the map every time somebody swaps weapons.
-]]
-local function place(character: Model, anchor: BasePart, model: Model, pose: CFrame, mount: string): boolean
-	local root = consolidate(model)
-	if not root then
-		model:Destroy()
-		return false
-	end
-
-	model.Name = mountName(mount)
-	model:PivotTo(pose)
-
-	--[[ Welded BEFORE parenting, so the prop is never a loose unanchored body in
-	     the workspace for even one physics step. Posing it first and parenting it
-	     last means the frame it appears is the frame it is already in place and
-	     already attached. ]]
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = anchor
-	weld.Part1 = root
-	weld.Parent = root
-
-	model.Parent = character
-	return true
-end
-
---[[
-	Where something has to be moved to for the hand to be holding it.
+	Where something has to be moved to for the hand to be holding it: the model's
+	pivot, in whatever space `target` is given in, which is the limb's own.
 
 	Expressed as the rigid transform from the hold point's CURRENT world CFrame
 	to the one we want, applied to the model's pivot — rather than as "put the
@@ -650,6 +624,73 @@ local function holdPose(model: Model, target: CFrame): CFrame
 	end
 
 	return (target * hold:Inverse()) * model:GetPivot()
+end
+
+--[[
+	Stands `model` at `pose` and holds it there. `pose` is where the model's pivot
+	goes in the LIMB'S own space, and the weld says so in numbers.
+
+	── WHY A WELD AND NOT A WELDCONSTRAINT ─────────────────────────────────────
+	NOT because a WeldConstraint held a real survivor's gun wrong. It never did:
+	the alpha61 test measured a standing survivor's gun in the same place on the
+	server and on a client, and a downed teammate's pistol where it belongs on the
+	other player's screen. There is no fault here for a client to correct.
+
+	But a WeldConstraint has no offset you can set. It takes one from wherever its
+	two parts stand when it wakes, so it is right only while nothing moves the
+	hand between lining the gun up and that moment. On a body already in the world
+	nothing does. PoseLineup dresses its bodies before they are, and there
+	something did: its pistols hung one and two studs from the hand, on the server
+	and so on every screen. A Weld is told instead: C0 is the grip in the hand's
+	own space, worked out from the grip and the model alone
+	(`Part1.CFrame * C1 == Part0.CFrame * C0`), so there is no wrong moment to make
+	one. It copies with its offset, comes out of the world and goes back in with it
+	(the lineup does both to a survivor's own gun), and PoseWeldProbe can hold what
+	is on the screen to the number written in it.
+]]
+local function holdAt(limb: BasePart, model: Model, root: BasePart, pose: CFrame)
+	local offset = pose * model:GetPivot():ToObjectSpace(root.CFrame)
+	model:PivotTo(limb.CFrame * pose)
+
+	local weld = Instance.new("Weld")
+	weld.C0 = offset
+	weld.Part0 = limb
+	weld.Part1 = root
+	weld.Parent = root
+end
+
+--[[
+	Puts `model` on the character and welds it there. `target` is in the anchor's
+	own space: where a hand holds it, by its grip, or where a back wears it, by
+	its pivot.
+
+	The pose is applied BEFORE parenting, so the prop never exists for a frame at
+	the world origin with a physics step in between — which is visible as a flash
+	of gun at the middle of the map every time somebody swaps weapons.
+]]
+local function place(character: Model, anchor: BasePart, model: Model, target: CFrame, mount: string): boolean
+	local root = consolidate(model)
+	if not root then
+		model:Destroy()
+		return false
+	end
+
+	model.Name = mountName(mount)
+
+	--[[ After consolidate, never before: that names a PrimaryPart for a prop that
+	     came without one (a kit straight off the map), which moves the model's
+	     pivot to it, and a hold worked out against the old pivot then held the
+	     kit beside the hand by the distance between the two. ]]
+	local pose = if mount == MOUNT.Hands then holdPose(model, target) else target
+
+	--[[ Welded BEFORE parenting, so the prop is never a loose unanchored body in
+	     the workspace for even one physics step. Posing it first and parenting it
+	     last means the frame it appears is the frame it is already in place and
+	     already attached. ]]
+	holdAt(anchor, model, root, pose)
+
+	model.Parent = character
+	return true
 end
 
 --[[ What PlaceholderFactory names the two halves of a pair, and the attribute
@@ -695,11 +736,7 @@ local function placeDual(character: Model, right: BasePart, model: Model, mount:
 		     where this model's pivot has to go for its Grip to land on the
 		     target, so running it per half is what puts two guns in two places
 		     rather than one gun twice. ]]
-		half:PivotTo(holdPose(half, handGrip(limb)))
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = limb
-		weld.Part1 = half.PrimaryPart
-		weld.Parent = half.PrimaryPart
+		holdAt(limb, half, half.PrimaryPart :: BasePart, holdPose(half, handGrip(limb)))
 	end
 
 	--[[ Parented last, like `place`, so neither half is ever a loose unanchored
@@ -742,8 +779,7 @@ local function attach(player: Player, mount: string, kind: string, itemId: strin
 		if model:GetAttribute(DUAL_ATTRIBUTE) == true and placeDual(character, limb, model, mount) then
 			return model
 		end
-		local pose = holdPose(model, handGrip(limb))
-		return if place(character, limb, model, pose, mount) then model else nil
+		return if place(character, limb, model, handGrip(limb), mount) then model else nil
 	end
 
 	local anchor = carryAnchor(character)
@@ -754,8 +790,7 @@ local function attach(player: Player, mount: string, kind: string, itemId: strin
 	if not model then
 		return nil
 	end
-	local pose = anchor.CFrame * KIT.CarryOffset
-	return if place(character, anchor, model, pose, mount) then model else nil
+	return if place(character, anchor, model, KIT.CarryOffset, mount) then model else nil
 end
 
 --[[
@@ -1284,9 +1319,18 @@ local function wantedKeys(player: Player): (string, string)
 	local health = loadout[Enums.Slot.Health]
 	local healthId = health and health.itemId or ""
 
+	--[[ Nobody hangs from a ledge holding a gun. Both hands are on the lip, so
+	     whatever was in them is put away for as long as they hang (a kit goes to
+	     the back, as it does for any other slot) and comes back when they are
+	     pulled up or fall. It costs them nothing: BallisticsService refuses a
+	     hanging survivor's shot, InventoryService refuses their swap, and their
+	     own viewmodel is hidden for the same reason. Left where it was, a gun
+	     stood straight up out of the hand that was meant to be holding on. ]]
+	local hanging = player:GetAttribute(Attributes.Player.State) == Enums.SurvivorState.LedgeHanging
+
 	local active = player:GetAttribute(LA.ActiveSlot)
 	local activeSlot = if typeof(active) == "string" then active else Enums.Slot.Secondary
-	local kind = HAND_SLOTS[activeSlot]
+	local kind = if hanging then nil else HAND_SLOTS[activeSlot]
 	local entry = loadout[activeSlot]
 	local handsId = entry and entry.itemId or ""
 
@@ -1413,6 +1457,12 @@ function CarryVisualService:start()
 			self:refresh(player)
 		end)
 		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.IsWalrus), function()
+			self:refresh(player)
+		end)
+		--[[ And their state, because a ledge empties the hands (see wantedKeys).
+		     Every other change of state asks for what is already worn, which
+		     costs two string compares. ]]
+		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.State), function()
 			self:refresh(player)
 		end)
 	end

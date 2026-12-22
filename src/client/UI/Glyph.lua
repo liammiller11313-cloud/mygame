@@ -67,6 +67,33 @@ local GAMEPAD: { [string]: string } = {
 	ButtonSelect = "VIEW",
 }
 
+--[[ The keys with a word on them rather than a character. Nothing ships on one of
+     these but sprint and crouch, and a player can put any verb there in SETTINGS.
+     Short, because it is drawn in a box beside a sentence. ]]
+local KEYBOARD: { [string]: string } = {
+	Space = "SPACE",
+	Tab = "TAB",
+	Return = "ENTER",
+	Backspace = "BACK",
+	CapsLock = "CAPS",
+	LeftShift = "SHIFT",
+	RightShift = "R SHIFT",
+	LeftControl = "CTRL",
+	RightControl = "R CTRL",
+	LeftAlt = "ALT",
+	RightAlt = "R ALT",
+	Insert = "INS",
+	Delete = "DEL",
+	Home = "HOME",
+	End = "END",
+	PageUp = "PG UP",
+	PageDown = "PG DN",
+	Up = "UP",
+	Down = "DOWN",
+	Left = "LEFT",
+	Right = "RIGHT",
+}
+
 function Glyph.isGamepadKey(key: any): boolean
 	return typeof(key) == "EnumItem" and key.EnumType == Enum.KeyCode and GAMEPAD[key.Name] ~= nil
 end
@@ -74,8 +101,9 @@ end
 --[[
 	The printable glyph for a bound key row, for `scheme`.
 
-	Roblox's KeyCode values for letters and digits ARE their ASCII codes, so the
-	common cases turn into "E" and "3" without a lookup table.
+	Roblox's KeyCode values for letters, digits and punctuation ARE their ASCII
+	codes, so the common cases turn into "E", "3" and ";" without a lookup table. A
+	key with a word on it has that word (KEYBOARD), and F5 is F5.
 
 	Returns "" for a touchscreen and for a gamepad with nothing bound: "there is
 	no button for this" is true, and "press 5" is not.
@@ -96,8 +124,13 @@ function Glyph.forKeys(keys: { any }, scheme: string?): string
 	for _, key in keys do
 		if typeof(key) == "EnumItem" and key.EnumType == Enum.KeyCode and not Glyph.isGamepadKey(key) then
 			local value = key.Value
-			if (value >= 48 and value <= 57) or (value >= 97 and value <= 122) then
+			-- Every character there is something to see of, which leaves out the space.
+			if value > 32 and value < 127 then
 				return string.upper(string.char(value))
+			end
+			local word = KEYBOARD[key.Name] or string.match(key.Name, "^F%d+$")
+			if word then
+				return word
 			end
 		end
 	end

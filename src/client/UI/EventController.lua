@@ -19,6 +19,26 @@
 	and the noise. A permanent bar would be a HUD element competing with the
 	thing it is describing.
 
+	── AND THE BONUS STAYS ─────────────────────────────────────────────────────
+	One event is not described by the sky. BONUS is a goal with a count and a
+	clock, and there is nothing else on the screen to read either of them off, so
+	its banner is a counter and it stays up until the event is over:
+
+	    BONUS    12 / 36 INFECTED    0:41
+
+	It gets no siren. The siren says something is coming for you, and this is
+	something you may have if you want it: it is told by the sound a new
+	objective makes, and by a pickup's when it is done.
+
+	On a phone it does not stay. The strip under the clock is most of the top half
+	there, and what is in it besides is the round's own: the objective line, which
+	would step aside to make room, the light towers' card, the countdown, and the
+	arrow, which fades wherever the strip reaches it (WaypointController). So
+	there it comes up for the banner's four seconds at a time — as it starts, as
+	each quarter of the count goes by, as it is done — and for the last ten
+	seconds, and in a breather or where it would crowd the objective out it does
+	not come up at all.
+
 	── THE RAIN IS DRAWN HERE ──────────────────────────────────────────────────
 	Because it has to be. Rain that reads is rain near the camera, and the camera
 	is a client-side object — a server-side emitter would either be somewhere
@@ -47,8 +67,12 @@ local UITheme = require(Shared.Config.UITheme)
 
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TopStack = require(script.Parent.TopStack)
+local TouchLayout = require(script.Parent.TouchLayout)
+local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
+
+local Buses = require(script.Parent.Parent.Audio.Buses)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
@@ -67,6 +91,26 @@ local FADE_SECONDS = 0.35
 
 local BANNER_WIDTH = 300
 local BANNER_HEIGHT = TEXT.Body + 14
+-- Either side of the event's name, on a phone too narrow for the whole banner. See wording.
+local BANNER_PAD = 14
+
+--[[ The bonus's counter. COUNTER_PAD and COUNTER_GAP are what is round its three
+     pieces and between them where it is drawn as narrow as it goes (layCounter).
+     A quarter of the count, and the last ten seconds, are when a phone shows it
+     again; every screen turns the clock red for those ten, as the wave clock
+     does for its own. COUNTER_POP is how far the number jumps as it moves. ]]
+local COUNTER_PAD = 10
+local COUNTER_GAP = 8
+local COUNTER_QUARTERS = 4
+local COUNTER_LAST = 10
+local COUNTER_POP = 1.15
+local COUNTER_DONE = "DONE"
+--[[ How long the clock goes on standing still after a pause, at most, for the
+     end stamp to be moved on by as long as the pause was. The director does that
+     when it next looks, which is every half second (RandomEventDirector). ]]
+local PAUSE_SETTLE = 1
+-- RoundService's word for a wave being fought, in FL_WavePhase.
+local FIGHTING = "Active"
 
 --[[ Which events make it rain, and how hard. Fog is not here on purpose: fog is
      a grade on the sky and drawing particles for it as well would be the same
@@ -106,12 +150,38 @@ local trove = Trove.new()
 local gui: ScreenGui
 local banner: CanvasGroup
 local bannerLabel: TextLabel
+-- The counter's three pieces, in the same banner. See layCounter.
+local counterWord: TextLabel
+local counterCount: TextLabel
+local counterClock: TextLabel
+local counterPunch: UiMotion.Punch
 
 local rainPart: BasePart? = nil
 local rainEmitter: ParticleEmitter? = nil
 local rainConnection: RBXScriptConnection? = nil
 
 local hideAt = 0
+
+--[[ The bonus, while Workspace says there is one: what it asks for and how far
+     the team has got, and how much of that the counter is showing. ]]
+local bonus = {
+	on = false,
+	goal = "",
+	count = -1,
+	target = 0,
+	done = false,
+	-- The most the count can read, which is what its box is measured on.
+	widest = "",
+	-- Whether the counter is up, and on a phone when it goes away again. See stepBonus.
+	up = false,
+	upUntil = 0,
+	-- The quarter of the count last passed, and the whole second last written.
+	quarter = 0,
+	second = -1,
+	-- The end stamp the clock is on, and until when it waits for the next one. See stepBonus.
+	endsAt = 0,
+	stillUntil = 0,
+}
 
 -- ── the banner ──────────────────────────────────────────────────────────────
 
@@ -127,12 +197,135 @@ local hideAt = 0
 	rounds that saw both.
 
 	TopStack settles it, and settles the other two cards that draw up here as
-	well. The banner takes the LAST slot on purpose: it lives for four seconds,
-	and a transient card above the objective line and the clue counter would shove
-	both of them down and back up again every time an event fired.
+	well. The banner takes the last slot but the HUD's own warning on purpose: it
+	comes and goes, and a transient card above the objective line and Campaign's
+	would shove both of them down and back up again every time an event fired.
 ]]
 local function bannerY(): number
 	return TopStack.top("Event")
+end
+
+--[[ What the banner says of event `name`, and how wide that makes it. On the
+     narrowest phones the pad's buttons stand either side of where the banner
+     hangs, with less than its width between them, and the name is the half of it
+     anybody has to read. ]]
+local function wording(name: string): (string, number)
+	local label = string.upper(name)
+	local _, _, half = TouchLayout.stripFloor(TouchLayout.now())
+	if half * 2 >= BANNER_WIDTH then
+		return string.format("\240\159\154\168 RANDOM EVENT \240\159\154\168  %s", label), BANNER_WIDTH
+	end
+	return label, TouchLayout.textWidth(label, bannerLabel.TextSize, bannerLabel.Font) + BANNER_PAD * 2
+end
+
+-- How wide `label` draws `words`, rounded up to a whole pixel.
+local function widthOf(label: TextLabel, words: string): number
+	return math.ceil(TouchLayout.textWidth(words, label.TextSize, label.Font))
+end
+
+--[[ Lays the counter out, and says how wide that makes the banner. Its own width
+     wherever the strip has that much: the word and the clock hold the two ends
+     and the count its own place between them, so a second going by moves nothing
+     but the clock. Between a phone's buttons it is as narrow as its pieces, with
+     the count against the clock; and without the word on the narrowest, which
+     the announcement has already said. Measured on the most the count can read,
+     so it is one width for as long as it is up. ]]
+local function layCounter(): number
+	local _, _, half = TouchLayout.stripFloor(TouchLayout.now())
+	local width, pad, worded = BANNER_WIDTH, BANNER_PAD, true
+	local at = UDim2.fromScale(0.5, 0.5)
+	if half * 2 < BANNER_WIDTH then
+		local word = widthOf(counterWord, counterWord.Text) + COUNTER_GAP
+		local count = widthOf(counterCount, bonus.widest)
+		local clock = widthOf(counterClock, COUNTER_DONE)
+		pad = COUNTER_PAD
+		width = pad + count + COUNTER_GAP + clock + pad
+		worded = width + word <= half * 2
+		if worded then
+			width += word
+		end
+		at = UDim2.new(1, -(pad + clock + COUNTER_GAP + count / 2), 0.5, 0)
+	end
+	counterWord.Visible = worded
+	counterWord.Position = UDim2.new(0, pad, 0.5, 0)
+	counterCount.Position = at
+	counterClock.Position = UDim2.new(1, -pad, 0.5, 0)
+	return width
+end
+
+--[[ Whether the counter would be in the way, which only a phone asks: in the
+     break, whose countdown has the middle of the screen, and wherever the strip
+     could not hold it and the objective line as well. The line is counted whether
+     or not it is up, so the answer is the same before the counter comes and
+     after. The banner that only names an event is gone before any of this
+     matters, and does not ask. ]]
+local function counterInTheWay(width: number): boolean
+	local screen = TouchLayout.now()
+	if not screen.short then
+		return false
+	end
+	if Workspace:GetAttribute(GA.WavePhase) ~= FIGHTING then
+		return true
+	end
+	local floor, shoulder, half = TouchLayout.stripFloor(screen)
+	return not TopStack.fits("Event", BANNER_HEIGHT, width, floor, shoulder, half, "Objective")
+end
+
+--[[ What the banner has on it, "Name" or "Counter", or nil once it has faded out;
+     and the event it is naming when that is what it has. ]]
+local showing: string? = nil
+local naming = ""
+
+--[[ The banner at its width and in its slot, for as long as it is up: again
+     whenever the strip or the screen moves under it, because a late joiner's
+     stays for the whole of an event and the bonus's for everybody. Out of sight
+     while it has stepped aside, which only a phone asks of it: for the HUD's own
+     warning, where a boss bar leaves no room for both (HudController's
+     placeNotice), and for the round's own lines when it is the counter. ]]
+local function place()
+	if not (banner and showing) then
+		return
+	end
+	local counting = showing == "Counter"
+	local width: number
+	if counting then
+		width = layCounter()
+	else
+		bannerLabel.Text, width = wording(naming)
+	end
+	banner.Size = UDim2.fromOffset(width, BANNER_HEIGHT)
+	-- Aside before the claim, so a counter with no room for it never moves anything first.
+	TopStack.stepAside("Event", "Counter", counting and counterInTheWay(width))
+	TopStack.set("Event", BANNER_HEIGHT, width)
+	banner.Position = UDim2.new(0.5, 0, 0, bannerY())
+	banner.Visible = not TopStack.isAside("Event")
+end
+
+--[[ Moves on every time the banner is raised or taken down, so a fade that has
+     been overtaken does not take down what came after it. ]]
+local turn = 0
+
+local function fade(transparency: number)
+	TweenService:Create(banner, TweenInfo.new(FADE_SECONDS), { GroupTransparency = transparency }):Play()
+end
+
+--[[ Puts `what` on the banner and fades it up: from nothing, or from wherever a
+     fade had got to if it is the same thing back again. It stays until it is
+     hidden; whoever wants it on a timer sets one after this. ]]
+local function raise(what: string)
+	turn += 1
+	hideAt = 0
+	local fresh = showing ~= what
+	showing = what
+	bannerLabel.Visible = what == "Name"
+	for _, piece in { counterWord, counterCount, counterClock } do
+		piece.Visible = what == "Counter"
+	end
+	place()
+	if fresh then
+		banner.GroupTransparency = 1
+	end
+	fade(0)
 end
 
 local function hide()
@@ -140,15 +333,28 @@ local function hide()
 	if not banner then
 		return
 	end
-	TweenService:Create(banner, TweenInfo.new(FADE_SECONDS), { GroupTransparency = 1 }):Play()
+	turn += 1
+	local mine = turn
+	fade(1)
 	task.delay(FADE_SECONDS, function()
 		--[[ Only if nothing has claimed it since. A second event inside the fade
 		     would otherwise be taken down by the first one's timer. ]]
-		if banner and hideAt == 0 then
+		if banner and turn == mine then
+			showing = nil
 			banner.Visible = false
 			TopStack.set("Event", 0)
+			TopStack.stepAside("Event", "Counter", false)
 		end
 	end)
+end
+
+--[[ A sound of the banner's, heard only while the banner can be seen, as this screen
+     goes away with the HUD. Under the main menu it is somebody else's round, and a
+     siren there warned of something no word on the screen explained. ]]
+local function cue(definition: any)
+	if gui.Enabled then
+		UiSound.play(definition)
+	end
 end
 
 --[[ Whether this client has already captioned an event it arrived in the middle
@@ -160,17 +366,140 @@ local function show(name: string)
 	if not banner then
 		return
 	end
-	bannerLabel.Text = string.format("\240\159\154\168 RANDOM EVENT \240\159\154\168  %s", string.upper(name))
-	TopStack.set("Event", BANNER_HEIGHT)
-	banner.Position = UDim2.new(0.5, 0, 0, bannerY())
-	banner.Visible = true
-	banner.GroupTransparency = 1
-	TweenService:Create(banner, TweenInfo.new(FADE_SECONDS), { GroupTransparency = 0 }):Play()
+	naming = name
+	raise("Name")
 
 	--[[ An absolute deadline rather than a delayed call, so a second event
 	     landing inside the first one's four seconds simply moves the deadline
 	     instead of leaving two timers racing to hide the same frame. ]]
 	hideAt = os.clock() + HOLD_SECONDS
+end
+
+-- ── the bonus ───────────────────────────────────────────────────────────────
+
+-- Keeps the counter up on a phone for a banner's length from now. See stepBonus.
+local function hold()
+	bonus.upUntil = os.clock() + HOLD_SECONDS
+end
+
+--[[ What Workspace says of the bonus, onto the counter. Called when any of it
+     changes, so it writes the count once per change and never on a clock. ]]
+local function readBonus()
+	if not bonus.on then
+		return
+	end
+	local goal = Workspace:GetAttribute(GA.EventGoal)
+	local count = tonumber(Workspace:GetAttribute(GA.EventCount)) or 0
+	local target = tonumber(Workspace:GetAttribute(GA.EventTarget)) or 0
+	if typeof(goal) ~= "string" or goal == "" or target <= 0 then
+		-- The event and its numbers are separate attributes; the rest are on their way.
+		return
+	end
+	if goal ~= bonus.goal or target ~= bonus.target then
+		bonus.goal = goal
+		bonus.target = target
+		bonus.count = -1
+		bonus.widest = string.format("%d / %d %s", target, target, goal)
+	end
+	if count == bonus.count then
+		return
+	end
+
+	--[[ The first number is where this client came in, whether that is the start or
+	     the middle of it: nothing has just happened, so nothing jumps. ]]
+	local first = bonus.count < 0
+	bonus.count = count
+	counterCount.Text = string.format("%d / %d %s", count, target, goal)
+	local quarter = math.floor(count * COUNTER_QUARTERS / target)
+	if first or quarter > bonus.quarter then
+		hold()
+	end
+	bonus.quarter = quarter
+	bonus.second = -1
+	if not first then
+		-- Nothing under Reduce Motion: the number changes and stays where it is.
+		counterPunch:kick(COUNTER_POP)
+	end
+	if count >= target and not bonus.done then
+		bonus.done = true
+		if not first then
+			cue(AudioConfig.UI.Pickup)
+		end
+	end
+end
+
+--[[
+	One frame of the bonus: whether the counter is up, and what its clock says.
+
+	A phone has it for as long as `hold` last said, and through the last ten
+	seconds; every other screen has it from start to finish. The clock is the
+	event's own end stamp, which the server moves on once a pause is over, so
+	from the start of one until that has come it stands still, instead of running
+	down behind the menu. It is written once a second, and says DONE from the
+	moment the count is.
+]]
+local function stepBonus(dt: number)
+	counterPunch:step(dt)
+	if not bonus.on or bonus.target <= 0 then
+		return
+	end
+	local endsAt = tonumber(Workspace:GetAttribute(GA.EventEndsAt)) or 0
+	if Workspace:GetAttribute(GA.Paused) == true then
+		bonus.stillUntil = os.clock() + PAUSE_SETTLE
+	end
+	if bonus.second >= 0 and endsAt == bonus.endsAt and os.clock() < bonus.stillUntil then
+		return
+	end
+	bonus.endsAt = endsAt
+	local left = math.max(endsAt - Workspace:GetServerTimeNow(), 0)
+	local last = left <= COUNTER_LAST
+
+	local wanted = not TouchLayout.now().short or bonus.done or last or os.clock() < bonus.upUntil
+	if wanted ~= bonus.up then
+		bonus.up = wanted
+		if wanted then
+			raise("Counter")
+		else
+			hide()
+		end
+	end
+
+	local second = if bonus.done then 0 else math.ceil(left)
+	if second == bonus.second then
+		return
+	end
+	bonus.second = second
+	counterClock.Text = if bonus.done
+		then COUNTER_DONE
+		else string.format("%d:%02d", second // 60, second % 60)
+	counterClock.TextColor3 = if bonus.done
+		then COLOR.Accent
+		elseif last then COLOR.Danger
+		else COLOR.TextSecondary
+end
+
+--[[ Whether the bonus is running, off FL_EventId, so a player who drops in
+     halfway through has its counter as well. Neither half does anything the
+     second time. ]]
+local function setBonus(on: boolean)
+	if bonus.on == on then
+		return
+	end
+	bonus.on = on
+	bonus.goal = ""
+	bonus.count = -1
+	bonus.target = 0
+	bonus.quarter = 0
+	bonus.second = -1
+	bonus.done = false
+	if on then
+		readBonus()
+	elseif bonus.up then
+		bonus.up = false
+		if showing == "Counter" then
+			hide()
+		end
+	end
 end
 
 -- ── the rain ────────────────────────────────────────────────────────────────
@@ -262,14 +591,16 @@ local function startRain(strength: number)
 		and no code changes.
 
 		On the rain part, so it rides the camera and is the same volume wherever
-		the player is standing. Weather is not a thing you can walk away from.
+		the player is standing. Weather is not a thing you can walk away from,
+		but it can be turned down: the menu takes in only what is under
+		SoundService, so this one joins the AMBIENCE group by hand.
 	]]
 	local loop = AudioConfig.Event.RainLoop
 	if loop.id ~= "" then
 		local sound = Instance.new("Sound")
 		sound.Name = "FL_RainLoop"
 		sound.SoundId = loop.id
-		sound.Volume = loop.volume * strength
+		sound.Volume = loop.volume * strength * Buses:join(sound, "Ambience")
 		sound.Looped = true
 		sound.Parent = part
 		sound:Play()
@@ -305,6 +636,16 @@ end
 
 -- ── reacting to the server ──────────────────────────────────────────────────
 
+-- HudController's answer: false while a menu has the screen or a card that takes all of it is up.
+local function hudShown(): boolean
+	local hud = Registry.find("HudController")
+	if hud and typeof(hud.isVisible) == "function" then
+		local ok, shown = pcall(hud.isVisible, hud)
+		return not ok or shown ~= false
+	end
+	return true
+end
+
 --[[
 	Reads the published state rather than the banner's remote, so a player who
 	joins into an event already running gets its rain — the banner is a moment
@@ -334,6 +675,12 @@ local function refreshWorld()
 		stopRain()
 	end
 
+	setBonus(id == ID.BonusObjective)
+	if bonus.on then
+		-- Its banner says all of this and more, to a joiner and to everybody else.
+		return
+	end
+
 	local live = typeof(id) == "string" and id ~= ""
 	if not live then
 		--[[ The event ended while we were in it. The banner may still be up on
@@ -346,7 +693,7 @@ local function refreshWorld()
 	     the first time this sees a live event it has no banner for, so a player
 	     who was here all along is never captioned about an event they watched
 	     arrive. ]]
-	if joinedDuring or banner == nil or banner.Visible then
+	if joinedDuring or banner == nil or showing then
 		return
 	end
 	joinedDuring = true
@@ -407,37 +754,75 @@ function EventController:init()
 	bannerLabel.TextXAlignment = Enum.TextXAlignment.Center
 	bannerLabel.TextYAlignment = Enum.TextYAlignment.Center
 	bannerLabel.Text = ""
+
+	--[[ The counter, on the same banner and hidden until there is a bonus. The
+	     clock is in the numbers' own face, whose digits are all one width, so it
+	     does not shuffle as it runs. ]]
+	counterWord = Widgets.label(banner, "BonusWord", FONT.Heading, TEXT.Body, COLOR.Accent)
+	counterWord.AnchorPoint = Vector2.new(0, 0.5)
+	counterWord.Size = UDim2.new(0, 60, 1, 0)
+	counterWord.Text = "BONUS"
+	counterCount = Widgets.label(banner, "BonusCount", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
+	counterCount.AnchorPoint = Vector2.new(0.5, 0.5)
+	counterCount.Size = UDim2.fromScale(1, 1)
+	counterCount.TextXAlignment = Enum.TextXAlignment.Center
+	counterClock = Widgets.label(banner, "BonusClock", FONT.Numeric, TEXT.Body, COLOR.TextSecondary)
+	counterClock.AnchorPoint = Vector2.new(1, 0.5)
+	counterClock.Size = UDim2.new(0, 60, 1, 0)
+	counterClock.TextXAlignment = Enum.TextXAlignment.Right
+	for _, piece in { counterWord, counterCount, counterClock } do
+		piece.Visible = false
+	end
+	local scale = Instance.new("UIScale")
+	scale.Parent = counterCount
+	counterPunch = UiMotion.Punch.new(scale)
 end
 
 function EventController:start()
 	--[[ A Tank can arrive during the banner's four seconds, and the boss bar
 	     opening above it moves everything below. Without this the banner would
 	     stay where it was posted and the bar would be drawn through it. ]]
-	trove:add(TopStack.onChanged(function()
-		if banner and banner.Visible then
-			banner.Position = UDim2.new(0.5, 0, 0, bannerY())
-		end
-	end))
+	trove:add(TopStack.onChanged(place))
+	trove:add(TouchLayout.onChanged(place))
 
 	trove:connect(Remotes.Event.RandomEvent.OnClientEvent, function(payload: any)
 		if typeof(payload) ~= "table" or typeof(payload.name) ~= "string" then
 			return
 		end
+		if payload.id == ID.BonusObjective then
+			-- Something to win, not something coming: no siren, and its banner is the counter's.
+			cue(AudioConfig.UI.ObjectiveChange)
+			refreshWorld()
+			return
+		end
 		show(payload.name)
-		UiSound.play(AudioConfig.Event.Siren)
+		cue(AudioConfig.Event.Siren)
 		refreshWorld()
 	end)
 
 	--[[ The state, which is what a joiner reads and what an ending event
 	     clears. The banner's remote only ever fires for people who were here. ]]
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.EventId), refreshWorld)
+	for _, name in { GA.EventGoal, GA.EventCount, GA.EventTarget } do
+		trove:connect(Workspace:GetAttributeChangedSignal(name), readBonus)
+	end
+	-- A wave ending or starting is what a phone's counter makes way for. See counterInTheWay.
+	trove:connect(Workspace:GetAttributeChangedSignal(GA.WavePhase), place)
 
 	--[[ One timer for the banner rather than a delayed call per event. See
 	     `show`: a deadline can be moved and a scheduled call cannot be
-	     un-scheduled. ]]
-	trove:connect(game:GetService("RunService").Heartbeat, function()
+	     un-scheduled. The bonus's clock is on the same one. ]]
+	trove:connect(RunService.Heartbeat, function(dt: number)
 		if hideAt > 0 and os.clock() >= hideAt then
 			hide()
+		end
+		stepBonus(dt)
+		--[[ With the HUD, which goes away for a menu and for a card that takes the
+		     whole screen. Four seconds of a banner under either of those was
+		     nothing; a minute and a half of one is. ]]
+		local shown = hudShown()
+		if gui.Enabled ~= shown then
+			gui.Enabled = shown
 		end
 	end)
 

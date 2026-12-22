@@ -19,6 +19,9 @@
 	    FL_PanicTrigger   a volume; walking into it starts a crescendo, once
 	    FL_BossZone       an arena a Tank or a Witch may be placed in
 
+	One tag is the game's own and never an author's: FL_SpawnPad, on the item pads
+	this service lays near the spawn of a map with too few there (layStartPads).
+
 	There are no safe rooms and no chapters. A round is fifteen waves on a fixed
 	clock and RoundService owns that clock; this module owns geometry, and the two
 	never write the same attribute.
@@ -61,6 +64,8 @@ local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
+local StartPads = require(script.Parent.StartPads)
+
 local TAG_FLOW = "FL_FlowNode"
 local TAG_SPAWN = "FL_SpawnNode"
 local TAG_ITEM = "FL_ItemSpawn"
@@ -89,6 +94,9 @@ local POPULATE_LOOKAHEAD = DirectorConfig.Spawning.MaxFlowAhead
 --[[ How much of the route one restock section covers, for a container whose
      pads run along more of it than that. See rebuildSections. ]]
 local SECTION_SPAN = DirectorConfig.ItemPlacement.ItemSectionSpan
+
+-- The pads the game lays itself near a bare spawn. See layStartPads.
+local SPAWN_PADS = DirectorConfig.ItemPlacement.SpawnPads
 
 --[[ A character's root part sits about this far above the floor on both R6 and
      R15 rigs. Spawning at the floor point itself drops half a survivor through
@@ -146,7 +154,10 @@ local panicDirty = true
 --[[ Where one stretch sits in its container's cut: its place (`index` of
      `count`, in route order), the flow it covers (`from` to `to`), and the
      cut's own start and stretch length, which say which stretch any point of
-     the route falls in. restockItems reads it; see cutAlongRoute. ]]
+     the route falls in. `leads` when the container holds the first pad on the
+     whole map, and `trails` when it holds the last: beyond those ends there is
+     nothing else a team could be near (stretchAt). restockItems reads it; see
+     cutAlongRoute. ]]
 type Stretch = {
 	index: number,
 	count: number,
@@ -154,22 +165,33 @@ type Stretch = {
 	to: number,
 	low: number,
 	width: number,
+	leads: boolean,
+	trails: boolean,
 }
 
 --[[ One restock section: a container of pads, or one stretch of a container
      that runs along a long part of the route. `pads` and `stretch` are nil
      for a whole container, whose pads ItemPlacer finds for itself exactly as
-     it always has, and the stretch's own pads and place otherwise. ]]
+     it always has, and the stretch's own pads and place otherwise. `ours` on
+     the one section made of the pads this service laid itself (layStartPads):
+     an area like any other, except that nothing about the map's own pads is
+     ever decided by it. ]]
 type Section = {
 	container: Instance,
 	flow: number,
 	pads: { BasePart }?,
 	stretch: Stretch?,
+	ours: boolean?,
 }
 local sections: { Section } = {}
 local sectionsDirty = true
 -- What rebuildSections cut, one line per container, for the rebuild banner.
 local sectionCuts: { string } = {}
+
+-- The pads this service laid near the live map's spawn, if any, and the map it
+-- last asked whether they were needed on. See layStartPads.
+local startPads: { BasePart } = {}
+local startPadsAsked: Instance? = nil
 
 -- ── objective ───────────────────────────────────────────────────────────────
 local objectiveText = ""
@@ -391,8 +413,8 @@ end
 
 	A container whose pads run along a long part of the route, more of them
 	than one restock can fill, is cut into stretches of it: see cutAlongRoute
-	below. That is every map TagMap has tagged, because it puts all eighteen of
-	its pads in FL_Nodes. "Along the route" is flow, so it also takes in one
+	below. That is every map TagMap has tagged, because it puts all of its pads
+	in FL_Nodes. "Along the route" is flow, so it also takes in one
 	building that two parts of the route pass, such as one between a loop's
 	start and end: its pads by each pass restock with that pass.
 ]]
@@ -470,14 +492,17 @@ end
 	A stretch with no pad in it is no section; each one's flow is the mean of
 	its own pads', the same figure a whole container is given, and each one
 	also carries its place in the cut (a Stretch), which is what restockItems
-	measures the team against.
+	measures the team against. `mapLow` and `mapHigh` are the flows of the first
+	and last pad on the whole map, whichever containers they are in.
 
 	Also returns the span the pads cover and the length of one stretch, for the
 	line the rebuild prints about it.
 ]]
 local function cutAlongRoute(
 	pads: { BasePart },
-	flows: { number }
+	flows: { number },
+	mapLow: number,
+	mapHigh: number
 ): ({ { pads: { BasePart }, flow: number, stretch: Stretch } }?, number, number)
 	if #pads <= DirectorConfig.ItemPlacement.MaxItemsPerSection then
 		return nil, 0, 0
@@ -524,6 +549,8 @@ local function cutAlongRoute(
 					to = low + slot * width,
 					low = low,
 					width = width,
+					leads = low <= mapLow,
+					trails = high >= mapHigh,
 				},
 			})
 		end
@@ -550,16 +577,29 @@ local function rebuildSections()
 		table.insert(pads, pad)
 	end
 
+	-- Every pad's place first: a container has to know whether it holds the
+	-- first or the last of them all before it can be cut (Stretch).
+	local flowsOf: { [Instance]: { number } } = {}
+	local mapLow, mapHigh = math.huge, -math.huge
 	for container, pads in byContainer do
 		local flows: { number } = {}
-		local total = 0
 		for index, pad in pads do
 			local flow = LevelService:getFlowDistance(pad.Position)
 			flows[index] = flow
+			mapLow = math.min(mapLow, flow)
+			mapHigh = math.max(mapHigh, flow)
+		end
+		flowsOf[container] = flows
+	end
+
+	for container, pads in byContainer do
+		local flows = flowsOf[container]
+		local total = 0
+		for _, flow in flows do
 			total += flow
 		end
 
-		local stretches, span, width = cutAlongRoute(pads, flows)
+		local stretches, span, width = cutAlongRoute(pads, flows, mapLow, mapHigh)
 		if not stretches then
 			table.insert(sections, {
 				container = container,
@@ -590,13 +630,32 @@ local function rebuildSections()
 			)
 		)
 	end
+	local authored = #sections
+
+	--[[ And the pads this service laid itself, as one more area. Given as a
+	     list, because they do not carry the map's own tag (layStartPads). They
+	     are not in byContainer above, so they never move the map's first pad
+	     or stand in for a section of its own. ]]
+	local laidIn = if startPads[1] then startPads[1].Parent else nil
+	if laidIn and laidIn:IsDescendantOf(Workspace) then
+		local total = 0
+		for _, pad in startPads do
+			total += LevelService:getFlowDistance(pad.Position)
+		end
+		table.insert(sections, {
+			container = laidIn,
+			flow = total / #startPads,
+			pads = table.clone(startPads),
+			ours = true,
+		})
+	end
 	table.sort(sections, function(a, b)
 		return a.flow < b.flow
 	end)
 	-- The containers came out of a hash; the log should not shuffle between loads.
 	table.sort(sectionCuts)
 
-	if #sections == 0 then
+	if authored == 0 then
 		--[[
 			── THIS WARNING USED TO BE FALSE, AND FALSE IN THE WORST DIRECTION ──
 			It said: "no pills, medkits, throwables or ammo will ever appear."
@@ -617,6 +676,9 @@ local function rebuildSections()
 			Counted rather than assumed. `borrowedSpawnNodes` already reads those
 			folders one screen up, so this is the same answer the spawn nodes are
 			already built from and cannot disagree with it.
+
+			Said even when this service has laid pads near the spawn: those stock
+			the start and nowhere else, so the rest of the map is as this says.
 		]]
 		local fromFolders = #borrowedSpawnNodes()
 		if fromFolders > 0 then
@@ -625,8 +687,8 @@ local function rebuildSections()
 				string.format(
 					"no %s parts in the map. Its own item folders still work — %d point(s) are placed "
 						.. "at the start of the round and refill as they are used — but ItemPlacer has "
-						.. "no pads, so the Director cannot stock the part of the map the team is "
-						.. "fighting in partway through a wave. Tag a few flat surfaces (shelves, "
+						.. "no pads along the route, so the Director cannot stock the part of the map the "
+						.. "team is fighting in partway through a wave. Tag a few flat surfaces (shelves, "
 						.. "crates, counters) with %s to turn that on; an optional FL_Slot attribute "
 						.. "forces what a pad holds.",
 					TAG_ITEM,
@@ -805,8 +867,9 @@ end
 --[[ The restock sections of the map, ordered by flow. Each entry is what
      ItemPlacer:populateSection takes: the container itself for a whole one,
      or a copy of the list of its pads for one stretch of a container that
-     runs along a long part of the route (see rebuildSections). Nothing calls
-     this today; it is the read-only view of what restockItems walks. ]]
+     runs along a long part of the route (see rebuildSections), or for the
+     pads this service laid itself. Nothing calls this today; it is the
+     read-only view of what restockItems walks. ]]
 function LevelService:getItemSections(): { Instance | { BasePart } }
 	if sectionsDirty then
 		rebuildSections()
@@ -874,22 +937,30 @@ end
      the last.
 
      Up to POPULATE_LOOKAHEAD short of the first pad counts as the first
-     stretch, and up to that far past the last pad as the last. TagMap's
-     folder runs the whole route, and the team starts every round a little
-     short of its first pad, in front of the two stretches it is about to
-     walk through. No further than that, though: a container is cut whenever
+     stretch, and up to that far past the last pad as the last. No further
+     than that for a container in the middle of the map: one is cut whenever
      it holds more than MaxItemsPerSection pads along more than 240 studs, so
      a hand-built street of six pads along 300 studs, halfway along the route,
      is cut too, and a team at the spawn is nowhere near its first stretch.
      Clamped with no limit, a restock from anywhere on the map would stock
-     that street's two end stretches every time. ]]
+     that street's two end stretches every time.
+
+     The ends of the MAP are the exception, and there is no limit there. A
+     survivor short of the first pad on the whole map has every pad there is
+     ahead of them, so the first stretch is the one they are walking toward
+     however far it is, and one past the last pad is still nearest the last.
+     TagMap puts every pad in one folder, and on Zombieville its first is 468
+     studs along the route: a team that had not left the spawn counted as some
+     stretches short of it, so every restock fell through to the nearest-section
+     fallback and stocked one stretch where Crossroads got two, and a Classic
+     round there still had three items out at wave 4. ]]
 local function stretchAt(stretch: Stretch, flow: number): number
 	local index = math.floor((flow - stretch.low) / stretch.width) + 1
-	if index < 1 and stretch.low - flow <= POPULATE_LOOKAHEAD then
+	if index < 1 and (stretch.leads or stretch.low - flow <= POPULATE_LOOKAHEAD) then
 		return 1
 	end
 	local high = stretch.low + stretch.count * stretch.width
-	if index > stretch.count and flow - high <= POPULATE_LOOKAHEAD then
+	if index > stretch.count and (stretch.trails or flow - high <= POPULATE_LOOKAHEAD) then
 		return stretch.count
 	end
 	return index
@@ -918,7 +989,8 @@ end
 	  survivor is in it or in the stretch next to it, ahead or behind, and gets
 	  its own two to five. A survivor up to POPULATE_LOOKAHEAD short of the
 	  container's first pad counts as in its first stretch, and one up to that
-	  far past its last pad as in its last (stretchAt says why no further).
+	  far past its last pad as in its last; at the two ends of the map, however
+	  far (stretchAt says why).
 	  Not "everything behind the furthest one", because a route can double
 	  back on itself: Crossroads' starts by the Tower and ends by Black Rock
 	  about 160 studs away, so one survivor who walked over to Black Rock read
@@ -942,6 +1014,14 @@ end
 	the spawn the first two and a team further along the one it is in and
 	both neighbours, wherever in a stretch it stands, which is what the
 	restock was meant to do.
+
+	The pads this service laid itself near a bare spawn (layStartPads) are one
+	area more, at the start of the route, so every restock tops them up: a
+	survivor who died comes back at the spawn in Classic, on whatever health a
+	breather gives, and that is where they need something to pick up. What they
+	get is always on top. They are never the nearest section below, and they do
+	not count when it asks whether anything near the team was stocked, so the
+	map's own pads are given exactly what they would be without them.
 
 	A section whose every pad is claimed for the round (ItemPlacer's
 	hasUnreservedPad) is left out altogether, neither offered nor taken as the
@@ -985,7 +1065,8 @@ function LevelService:restockItems(report: { [string]: any }?): number
 		report.flows = table.clone(flows)
 	end
 	local checksClaims = typeof(placer.hasUnreservedPad) == "function"
-	local stocked = 0
+	-- The sections offered, and how many of them were the map's own.
+	local stocked, authored = 0, 0
 	local nearest: Section? = nil
 	local nearestRow: { [string]: any }? = nil
 	local nearestGap = math.huge
@@ -1045,7 +1126,7 @@ function LevelService:restockItems(report: { [string]: any }?): number
 			end
 			continue
 		end
-		if gap < nearestGap then
+		if gap < nearestGap and not section.ours then
 			nearestGap = gap
 			nearest = section
 			nearestRow = row
@@ -1056,11 +1137,14 @@ function LevelService:restockItems(report: { [string]: any }?): number
 			end
 			placer:populateSection(offer, row)
 			stocked += 1
+			if not section.ours then
+				authored += 1
+			end
 		end
 	end
 
-	-- No section is near enough to stock: stock the closest one rather than
-	-- nothing, because an empty map is not a difficulty setting.
+	-- None of the map's own sections is near enough to stock: stock the closest
+	-- one rather than nothing, because an empty map is not a difficulty setting.
 	--
 	-- Closest by each kind's own gap: a stretch's from the nearest survivor
 	-- to its edge, an area's from the furthest one to its pads' mean, as an
@@ -1069,13 +1153,13 @@ function LevelService:restockItems(report: { [string]: any }?): number
 	-- when its pads are spread evenly). Left so: only this fallback weighs
 	-- one kind against the other, and measuring areas a new way would change
 	-- which area a map of nothing but areas stocks here.
-	if stocked == 0 and nearest then
+	if authored == 0 and nearest then
 		if nearestRow then
 			nearestRow.offered = true
 			nearestRow.fallback = true
 		end
 		placer:populateSection(nearest.pads or nearest.container, nearestRow)
-		stocked = 1
+		stocked += 1
 	end
 
 	-- What the pads of every section that was not offered hold, for the report.
@@ -1412,7 +1496,11 @@ local function padCFrame(pad: BasePart, index: number, count: number): CFrame
 	--[[ Which time around the pads this is. Zero for everybody while there are
 	     enough to go round, which is the ordinary case and costs nothing. ]]
 	if index > count then
-		top = standOn(ringPoint(top, index))
+		--[[ From the pad's own height: standOn lifts it to a body's. Handed the
+		     lifted point it lifted that again, and under a low ceiling (the
+		     Backrooms, with six spawns) the seventh and eighth player were put
+		     up in it. ]]
+		top = standOn(ringPoint(top - Vector3.new(0, SPAWN_ROOT_HEIGHT, 0), index))
 	end
 	return CFrame.lookAt(top, top + facing)
 end
@@ -1795,6 +1883,117 @@ local function printSectionCuts()
 end
 
 --[[
+	Lays item pads of the game's own near the survivor spawn of a map that has too
+	few there, and returns the one line that says what came of it: how many it laid,
+	or that it found nowhere to. Nil when the map needs none, or the switch is off.
+
+	The rule is DirectorConfig.ItemPlacement.SpawnPads' and the search is
+	StartPads'. What belongs here is what only this service knows: where the team
+	starts, and where every pad of the map's own is along the same route and by the
+	same measure the restock uses. A map with no pads at all is as bare as one
+	whose first is a street away.
+
+	Asked once a map, when it loads. Every spawn is passed, so no pad is laid by
+	any of them, and the first is where the search sets out from, as Wally's pad
+	and Campaign's towers are measured from it.
+
+	The pads live in the live map, which is a copy, so a map swap takes them with
+	it. The server's own start() reads the first map a second time, right after
+	MapService has loaded it: whatever was decided then stands, and is not said
+	twice.
+]]
+local function findStartPads(): string?
+	local mapService = Registry.find("MapService")
+	local root = if mapService and typeof(mapService.getCurrentRoot) == "function"
+		then mapService:getCurrentRoot()
+		else nil
+	if root and root == startPadsAsked then
+		return nil
+	end
+	table.clear(startPads)
+	startPadsAsked = root
+	if typeof(root) ~= "Instance" or not SPAWN_PADS.Enabled then
+		return nil
+	end
+
+	-- One for every spawn the map has, since a server holds more survivors than one
+	-- team, and at least a team's worth where it has fewer or none.
+	local placed = if #survivorSpawns > 0 then #survivorSpawns else #mapSpawnPoints()
+	local spawns: { Vector3 } = {}
+	for slot = 1, math.max(GameConfig.MaxSurvivors, placed, 1) do
+		table.insert(spawns, LevelService:getSurvivorSpawnCFrame(slot).Position)
+	end
+	local own: { StartPads.MapPad } = {}
+	for _, pad in taggedParts(TAG_ITEM) do
+		local flow = LevelService:getFlowDistance(pad.Position)
+		local beside = LevelService:getPointAtFlow(flow)
+		table.insert(own, {
+			top = pad.Position + Vector3.new(0, pad.Size.Y / 2, 0),
+			flow = flow,
+			route = if beside then beside.Y else nil,
+		})
+	end
+	local near, nearest = StartPads.near(own, {
+		position = spawns[1],
+		flow = LevelService:getFlowDistance(spawns[1]),
+		floor = StartPads.floorHeight(root, spawns[1]),
+	}, function(pad: StartPads.MapPad): boolean
+		return StartPads.standable(root, pad.top)
+	end)
+	if near >= SPAWN_PADS.MinNear then
+		return nil
+	end
+
+	local pads, furthest = StartPads.lay(root, spawns)
+	for _, pad in pads do
+		table.insert(startPads, pad)
+	end
+	local why = StartPads.why(#own, near, nearest)
+	local byHand = string.format(
+		"tag %d or more flat parts %s within %d studs of the spawn, along the route",
+		SPAWN_PADS.MinNear,
+		TAG_ITEM,
+		SPAWN_PADS.FarFromSpawn
+	)
+	if #pads == 0 then
+		return string.format(
+			"%s: %s, and the game found no open floor within %d studs of the spawn to lay any on. So that the "
+				.. "team starts near something, %s",
+			root.Name,
+			why,
+			SPAWN_PADS.Furthest,
+			byHand
+		)
+	end
+	return string.format(
+		"%s: %s, so the game laid %d automatic pads round the spawn, up to %.0f studs out (%s). That does the "
+			.. "job. To choose the spots yourself instead, %s. %s",
+		root.Name,
+		why,
+		#pads,
+		furthest,
+		SPAWN_PADS.Folder,
+		byHand,
+		if #own > 0
+			then "Running studio-scripts/TagMap.lua again puts some there as well, but it replaces the FL_Nodes "
+				.. "folder, and the map then has fewer items out in all"
+			else "studio-scripts/TagMap.lua puts some there and along the whole route"
+	)
+end
+
+-- findStartPads, guarded: a few more item pads are not worth a map that will not
+-- load, and MapService loads one through rebuild().
+local function layStartPads(): string?
+	local ok, line = pcall(findStartPads)
+	if ok then
+		return line
+	end
+	table.clear(startPads)
+	warn("[LevelService] could not lay item pads near the spawn: " .. tostring(line))
+	return nil
+end
+
+--[[
 	Re-reads the whole level from tags.
 
 	MapService calls this the moment a map finishes loading, and it is not
@@ -1821,6 +2020,8 @@ function LevelService:rebuild()
 	rebuildBossZones()
 	rebuildSurvivorSpawns()
 	rebuildPanicTriggers()
+	-- After the spawns and the route it is measured by, before the sections it is one of.
+	local laid = layStartPads()
 	rebuildSections()
 
 	print(
@@ -1836,6 +2037,9 @@ function LevelService:rebuild()
 		)
 	)
 	printSectionCuts()
+	if laid then
+		print("[LevelService] " .. laid)
+	end
 end
 
 function LevelService:start()
@@ -1844,6 +2048,7 @@ function LevelService:start()
 	rebuildBossZones()
 	rebuildSurvivorSpawns()
 	rebuildPanicTriggers()
+	local laid = layStartPads()
 	rebuildSections()
 
 	-- One line, at boot, saying exactly what the map gave us. A map that is
@@ -1863,6 +2068,9 @@ function LevelService:start()
 		)
 	)
 	printSectionCuts()
+	if laid then
+		print("[LevelService] " .. laid)
+	end
 
 	-- Before the bootstrap's own PlayerAdded handler, which is connected after
 	-- every start() has run — so the CFrame is in place by the time

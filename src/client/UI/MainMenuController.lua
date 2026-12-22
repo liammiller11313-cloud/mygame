@@ -4,9 +4,9 @@
 
 	This is the first thing anybody sees, so it is not a game UI. It is a worn
 	movie poster: a black field, a handful of white words, and exactly one orange
-	thing telling you where to look. Three mode entries, a countdown, one line
-	into the settings, and nothing else. Every box that is not on this screen was
-	left off on purpose.
+	thing telling you where to look. PLAY, tonight's map with the countdown under
+	it, a row of places to go first, and behind PLAY a card for each mode. Every
+	box that is not on this screen was left off on purpose.
 
 	── THE TITLE ───────────────────────────────────────────────────────────────
 	FADING in white, LIGHT in orange underneath it, both in UITheme.Font.Stencil
@@ -23,10 +23,13 @@
 	The title flicker (UI/TitleFlicker), the victory confetti (UI/Confetti), the
 	results poster's reveal and layout (UI/ResultsReveal, THE DEBRIEF), the
 	title switching on and the feel of PLAY and the nav row (UI/MenuIntro and
-	UI/MenuFeel, LIGHTS ON), and the countdown's last ten seconds and the lights
-	going out on zero (UI/LastTen, LAST TEN) are all driven from `update` here
-	but live in their own modules, and that split is load-bearing rather than
-	tidiness.
+	UI/MenuFeel, LIGHTS ON), the countdown's last ten seconds and the lights
+	going out on zero (UI/LastTen, LAST TEN), the letterbox, its gate, the
+	film grain and the subtitle line under PLAY (UI/MenuCinema, THE COLD
+	OPEN), the poster of tonight's map that the lobby panel becomes
+	(UI/MenuTonight, NOW SHOWING) and the faces of the mode cards
+	(UI/ModeCards) are all driven from `update` here but live in their own
+	modules, and that split is load-bearing rather than tidiness.
 
 	Luau allows 200 locals per FUNCTION SCOPE and a module's top level is one
 	scope. This file once carried both subsystems' tuning constants alongside its
@@ -56,6 +59,24 @@
 	  * `RequestMode`        the only thing this screen sends. The server decides
 	                         where the player ends up; the menu just asks.
 
+	── ONE COUNTDOWN ───────────────────────────────────────────────────────────
+	The lobby clock has two faces: the number at the foot of the poster here,
+	and UI/LobbyClock's chip at the top of the screen, for somebody who is in
+	the shop. They are never both up. refreshVisibility and a slow poll in
+	`update` tell the chip whether the poster or the map vote is showing the
+	time already; it steps aside while one is, and comes back while a panel
+	covers it or neither is up. While it is up UI/MenuTonight puts the number
+	away, because a panel does not hide what is behind it. HOLD ON has neither,
+	and no ticks: the clock is this server's, and the player is leaving it.
+
+	── OUT TO THE GLASS ────────────────────────────────────────────────────────
+	On a phone with a notch the picture is wider than the area a phone keeps
+	clear for buttons. This ScreenGui covers the picture, so the photograph,
+	the letterbox and the grounds behind the results and HOLD ON reach the
+	edges of the screen; every layer that holds a word or a button hangs from a
+	frame over the safe area instead (UI/SafeArea, inner), and nothing readable
+	is ever under the notch. With no notch the two are one rectangle.
+
 	── LAYERING ────────────────────────────────────────────────────────────────
 	One ScreenGui holds both the menu and the result screen. While either is up
 	the world behind it is blurred, the HUD, crosshair and interact prompts are
@@ -72,12 +93,12 @@
 	    path — Round/StatsService tallies kills, headshots, damage and revives and
 	    broadcasts them — but it is kept, because a client that joined mid-round
 	    has still seen only its own half of one.
-	  * Master volume drives a SoundGroup this controller owns and adopts every
-	    client-side Sound under SoundService. World sounds are created by the
-	    server on parts in Workspace and are out of its reach until AudioService
-	    assigns them a group. The SETTING itself belongs to SettingsController,
-	    which owns every preference in the game and draws the panel this screen's
-	    SETTINGS line opens; only the bus lives here.
+	  * MASTER VOLUME and SOUND EFFECTS drive a SoundGroup this controller owns,
+	    and it adopts into it every ungrouped Sound under SoundService. The other
+	    four groups, the music's, the ambience's and the two the server's sounds
+	    play through, are Audio/Buses'. The SETTINGS themselves belong to
+	    SettingsController, which owns every preference in the game and draws the
+	    panel this screen's SETTINGS line opens; only the one group lives here.
 ]]
 
 local Lighting = game:GetService("Lighting")
@@ -147,7 +168,7 @@ local MENU_ORDER = UITheme.DisplayOrder.Menu
 -- UITheme's durations, expressed as the chase rates the frame loop wants.
 local BLUR_SPEED = 1 / MOTION.Normal
 
--- The left margin every headline, rule and mode entry lines up against.
+-- The left margin every headline, rule and mode card lines up against.
 local TITLE_LINE = TEXT.Title + 6
 
 --[[
@@ -156,17 +177,13 @@ local TITLE_LINE = TEXT.Title + 6
 	The menu used to open straight onto the mode list, which put a decision in
 	front of a player before they had been shown anything: two entries with
 	nothing above them but a title, and nothing to suggest that SHOP and LOADOUTS
-	were things you might want to do FIRST. The mode list is one press deep now,
+	were things you might want to do FIRST. The modes are one press deep now,
 	behind a single button that says what the game is for.
 
 	Nothing about matchmaking changed — pressing a mode still sends RequestMode
 	and the server still decides which server or round you land in. This only
 	moved WHEN the question is asked.
 ]]
---[[ Under LAYOUT.ScreenMargin, because that gap is where it lives — see where it
-     is positioned. Wide to stay tappable at the height that leaves it. ]]
-
-local HOVER_SPEED = 1 / MOTION.FastOut
 
 --[[ How long the menu waits for the server to answer a mode request before it
      stops saying SEARCHING. The only slow path is a MemoryStore browse plus a
@@ -203,7 +220,10 @@ local MODE_ENTRIES = {
 	{
 		id = MODES.Versus,
 		title = "VERSUS",
-		line = "Half of you are the infected.",
+		line = string.format(
+			"Half of you are the infected. Needs %d players.",
+			GameModeConfig.Versus.MinPlayersToStart
+		),
 	},
 }
 --[[ Campaign, only while CampaignConfig.Enabled (on since alpha52). Switched
@@ -251,7 +271,6 @@ local titleKicker: TextLabel
 local titleFading: TextLabel
 local titleLight: TextLabel
 local titleRule: Frame
-local briefingColumn: Frame
 local navRow: Frame
 local navEntries: { any } = {}
 
@@ -280,19 +299,9 @@ local resultContinue: TextLabel
 local firstModeButton: TextButton? = nil
 local playButton: TextButton? = nil
 --[[ Who has a party invite out to this player, and whether the menu is in its
-     phone layout. The strapline that carries the invite is hidden on a phone,
-     so there it rides on the PLAY label instead or nobody on a phone ever saw
-     they had been invited. ]]
+     phone layout: what PLAY says goes by both (refreshPlayLine). ]]
 local inviteFrom = ""
 local compactLayout = false
-
-local function applyPlayLabel()
-	-- Searched for, not indexed: UI/MenuFeel hangs it on a face inside PLAY.
-	local label = if playButton then playButton:FindFirstChild("Label", true) :: TextLabel? else nil
-	if label then
-		label.Text = if compactLayout and inviteFrom ~= "" then "PLAY · INVITE" else "PLAY"
-	end
-end
 local playLine: TextLabel? = nil
 local backButton: TextButton? = nil
 local resultContinueButton: TextButton? = nil
@@ -318,9 +327,14 @@ local state = {
 	     the one case applyCoreGui ever switches it back on. ]]
 	emotesHeld = false,
 	committed = false, -- the server has admitted this player to the round
-	--[[ Which page of the menu is up: "Root" is PLAY plus the nav row, "Modes"
-	     is the mode list. One field rather than a pile of booleans, so the menu
-	     can never be half way between the two. ]]
+	--[[ Whether this player was in the running round when it was last asked,
+	     so yieldToRound acts once, as they come into it. ]]
+	inRound = false,
+	-- They walked out of it after its first wave had begun, which is final: they can only watch it now.
+	walkedOut = false,
+	--[[ Which page of the menu is up: "Root" is PLAY, "Modes" is the heading row
+	     and the mode cards. One field rather than a pile of booleans, so the
+	     menu can never be half way between the two. ]]
 	page = "Root",
 	teleporting = false,
 	roundState = ROUND.Lobby,
@@ -328,6 +342,16 @@ local state = {
 	     polled, because the menu has no reason to know when votes happen and
 	     every reason to get out of the way when one does. ]]
 	voteOpen = false,
+	--[[ And has been for long enough that its ground is solid. From then on the
+	     menu is not drawn: it was a whole screen painted for nobody, under
+	     another one, on a tablet that has few to spare. `voteOpenedAt` is which
+	     showing of the vote that was. ]]
+	underVote = false,
+	voteOpenedAt = 0,
+	--[[ Whether a full panel was over the menu when it was last asked, and when
+	     to ask again: see the poll in `update`. ]]
+	covered = false,
+	chipCheckAt = 0,
 
 	pending = "", -- the mode we asked for and have not been answered about
 	pendingUntil = 0,
@@ -362,14 +386,28 @@ local state = {
 	intro = nil :: any,
 	feel = nil :: any,
 	playFeel = nil :: any,
+	--[[ PLAY's word and its strapline fitted to their room, made with them in
+	     buildPlay and run by layoutColumns and refreshPlayLine. Held here for
+	     the budget. ]]
+	fitPlayLine = nil :: any,
 	booted = false,
 	-- What updateFlicker last wrote to LIGHT and its rule, so it writes only a change.
 	lightShown = -1,
 	ruleShown = -1,
+	--[[ LIGHT's halation, the orange glow round the tube: a UIStroke made in
+	     buildTitle, written only by updateFlicker. Held here rather than in a
+	     local of its own, for the budget. ]]
+	halo = nil :: any,
 	--[[ LAST TEN: the countdown's last ten seconds — the tick, the punch, the
 	     tape — and the lights going out on zero (UI/LastTen), made with the
 	     lobby panel in buildLobby. Held here for the same reason as the rest. ]]
 	lastTen = nil :: any,
+	--[[ The mode page, made in buildModes and held here for the budget too: the
+	     heading row's pieces ({ row, backLabel, label, party, join, servers }) and
+	     the call that lights PARTY for an invitation (invited), and
+	     UI/ModeCards, which draws the cards' faces. ]]
+	heading = nil :: any,
+	cards = nil :: any,
 }
 
 --[[ How long past its countdown a half-time poster waits for the next half to
@@ -393,6 +431,9 @@ local lobby = {
 	inProgress = false,
 	waveIndex = 0,
 	joinable = true,
+	--[[ Whose pick the server is counting down to, as this screen prints them;
+	     "" for nobody's, and for this player's own. ]]
+	pickedBy = "",
 }
 
 local flicker = TitleFlicker.new()
@@ -416,6 +457,49 @@ local function callController(name: string, method: string, ...: any)
 	if controller and typeof(controller[method]) == "function" then
 		pcall(controller[method], controller, ...)
 	end
+end
+
+--[[ Whether this player is in the round running now: standing, down, or dead
+     and waiting for a breather, and in Versus on the infected side, where a
+     player's survivor state reads Spectating. Read off the attributes each time.
+     A client that was still loading when the round began has been told nothing,
+     and what it has been told may be about a round that is over. ]]
+local function inRound(): boolean
+	local round = Attributes.get(Workspace, GA.RoundState, ROUND.Lobby)
+	local running = round == ROUND.Starting or round == ROUND.InProgress
+	if not running or player:GetAttribute(PA.LeftMatch) == true then
+		return false
+	end
+	local spectating = Enums.SurvivorState.Spectating
+	return Attributes.get(player, PA.State, spectating) ~= spectating
+		or (
+			Attributes.get(Workspace, GA.Mode, "") == MODES.Versus
+			and player:GetAttribute(PA.VersusRole) == Enums.Team.Infected
+		)
+end
+
+--[[
+	THE MENU NEVER COVERS A PLAYER WHO IS IN THE ROUND.
+
+	As they come into it the menu goes, and the map vote's card with it where a
+	result is still being shown. A round starting and an answered mode pick have
+	always closed the menu; this is for the ways in that say neither: a breather
+	dropping somebody in, the server letting them in by itself, a body that lands
+	before the message about it or after. Attributes and remotes keep no order
+	between them, so it is asked on every change of the three facts inRound is
+	made of, and the last one to land is the one that closes it.
+
+	Only on the way in. LEAVE MATCH opens the menu while the body is still
+	standing, for as long as the server takes to answer, and a hit that lands in
+	that moment must not shut it again.
+]]
+local function yieldToRound()
+	local now = inRound()
+	if now and not state.inRound then
+		MainMenuController:close()
+		callController("MapVoteController", "dismiss")
+	end
+	state.inRound = now
 end
 
 --[[ Roblox has no letter-spacing. The kicker line above the title is the one
@@ -638,17 +722,35 @@ local function refreshVisibility()
 		in the menu reading the mode list" are the same twenty seconds. Hiding the
 		lobby for the one hid it for the other, and the main menu simply never
 		appeared.
+
+		It is not drawn under the vote, though, once the vote's ground is solid
+		(underVote). That is paint saved and nothing else: the menu is still open
+		there, and back in the frame the vote goes.
 	]]
 	local lobbyVisible = state.open
 
-	gui.Enabled = state.open or state.results or state.teleporting
-	menuRoot.Visible = lobbyVisible
+	gui.Enabled = state.teleporting or ((state.open or state.results) and not state.underVote)
+	--[[ Neither the menu nor the results are left up behind the HOLD ON card,
+	     which is opaque over both. A Frame takes no press of its own, so a tap
+	     on the card used to go through it and turn the page underneath, or
+	     open the shop over the top of it. ]]
+	menuRoot.Visible = lobbyVisible and not state.teleporting
 	--[[ The backdrop's flicker runs off RenderStepped, so it is told when it is
 	     on screen rather than left running: the menu is hidden for the whole
 	     seventeen minutes of a round, and a per-frame connection behind a hidden
 	     frame is work per frame for nobody. ]]
 	callController("MenuBackdrop", "setActive", lobbyVisible)
-	resultsRoot.Visible = state.results
+	--[[ And the sounds of a round going on without this player, whose camera is
+	     following it behind this screen (Audio/Buses). ]]
+	callController("Buses", "setMenuOpen", lobbyVisible)
+	--[[ And the film grain round the picture and what is heard outside
+	     (UI/MenuCinema), for the same reason, and not while a map vote or the
+	     HOLD ON card is up either: both grounds are opaque and the vote rolls
+	     its own grain, so this one re-rolled behind them would be work for
+	     nobody. Both come back through here as they go, so it starts again
+	     then. ]]
+	callController("MenuCinema", "setActive", lobbyVisible and not state.voteOpen and not state.teleporting)
+	resultsRoot.Visible = state.results and not state.teleporting
 	teleportRoot.Visible = state.teleporting
 	setSuppressed(state.open or state.results)
 
@@ -656,14 +758,8 @@ local function refreshVisibility()
 	     player cannot press a single button on. Selection follows whichever of
 	     the three screens is up, and is handed back when none of them is —
 	     leaving it on a hidden button eats every D-pad press in the game. ]]
-	--[[ Selection follows whatever is actually on screen. With the lobby hidden
-	     behind a vote the mode buttons are invisible, and leaving a controller
-	     pointed at one would eat every D-pad press the vote wanted. ]]
-	if state.voteOpen then
-		-- The vote captures its own cards; the menu must not fight it for
-		-- selection while it is up.
-		GamepadFocus.release(nil)
-	elseif state.results then
+	local landing: TextButton? = nil
+	if state.results then
 		--[[ On PLAY AGAIN, not on the way out. A pad landing on RETURN TO LOBBY
 		     makes leaving the default action of a screen whose whole purpose is
 		     to ask whether you want another go.
@@ -674,55 +770,93 @@ local function refreshVisibility()
 		     round cannot fire one unseen; the reveal calls back here itself once
 		     they take presses and the A that skipped has been let go. Until then
 		     a pad is on nothing of this menu's — the lobby's PLAY, or the last
-		     poster's PLAY AGAIN — so a press is a skip or nothing. Only this
-		     menu's own selection is handed back:
-		     a panel open over the poster keeps its own. ]]
+		     poster's PLAY AGAIN — so a press is a skip or nothing. ]]
 		local reveal = state.reveal
-		if reveal and reveal:isRevealing() then
-			GamepadFocus.release(resultContinueButton)
-		else
+		if not (reveal and reveal:isRevealing()) then
 			local again = if resultAgainButton and resultAgainButton.Visible then resultAgainButton else nil
-			GamepadFocus.capture(again or resultContinueButton)
+			landing = again or resultContinueButton
 		end
 	elseif lobbyVisible then
 		--[[ Whichever page is up. Pointing a pad at a mode entry that PLAY has not
 		     revealed yet is pointing it at a hidden button, which eats every D-pad
 		     press in the menu. ]]
-		GamepadFocus.capture(if state.page == "Modes" then firstModeButton else playButton)
-	else
-		GamepadFocus.release(nil)
+		landing = if state.page == "Modes" then firstModeButton else playButton
 	end
+	if state.voteOpen or state.teleporting then
+		-- The vote takes the pad to its own cards, and HOLD ON has nothing to press.
+		landing = nil
+	end
+	--[[ Never while a full panel is over any of it: the pad is that panel's. Moved
+	     to a button under one, the next A, pressed at the shop, turned the page
+	     behind it, and the one after that sent RequestMode, neither of them seen.
+	     Every panel comes back through here as it closes (reassertSuppression),
+	     and the pad lands then. And only ever this menu's own selection is handed
+	     back, so that the vote keeps the card a pad is on. ]]
+	if not LobbyClock.isCovered() then
+		if landing then
+			GamepadFocus.capture(landing)
+		else
+			GamepadFocus.release(playButton)
+		end
+	end
+
+	-- ONE COUNTDOWN, in the header: whichever of the two is up now, or HOLD ON.
+	LobbyClock.follow(state.open or state.teleporting, state.voteOpen)
 end
 
 --[[
 	Shows one page of the menu.
 
-	Root is PLAY; Modes is the list behind it. Everything else on the screen —
-	title, nav row, lobby panel, briefing — belongs to both and is untouched
-	here, because those are the things a player should be able to reach from
-	either page.
+	Root is PLAY; Modes is the heading row and the cards behind it. Everything
+	else on the screen — nav row, tonight's poster — belongs to both and is
+	untouched here, because those are the things a player should be able to
+	reach from either page. The title belongs to both as well, except on a
+	phone, where the cards need the room it stands in.
 
 	Called on open as well as on the press, so a menu reopened after a round
-	always comes back on Root rather than wherever it was left.
+	always comes back on Root rather than wherever it was left. `back` is the
+	player turning back: BACK, B or Escape.
 ]]
-local function setPage(page: string)
-	state.page = page
+local function setPage(page: string, back: boolean?)
 	local modes = page == "Modes"
+	local entering = modes and state.page ~= "Modes"
+	state.page = page
+	-- One cue for the page turning, whichever way it goes and however it was asked for.
+	if entering then
+		UiSound.play(AudioConfig.UI.MenuPage)
+	elseif back then
+		UiSound.play(AudioConfig.UI.MenuBack)
+	end
 
 	if playButton then
 		playButton.Visible = not modes
 	end
-	if backButton then
-		backButton.Visible = modes
+	if state.heading then
+		state.heading.row.Visible = modes
 	end
 	for _, entry in modeEntries do
 		entry.button.Visible = modes
 	end
+	--[[ The cards' cut-in, on the way in and only then: asked for the page it is
+	     already on, the menu does not deal them again. ]]
+	if state.cards and (entering or not modes) then
+		state.cards:page(modes, back)
+	end
+	-- The same expression in layoutColumns, for a phone turned with the page up.
+	local titled = not (compactLayout and state.page == "Modes")
+	titleFading.Visible = titled
+	titleLight.Visible = titled
+	titleRule.Visible = titled
 
-	--[[ No relayout here on purpose: PLAY and the mode stack are both centred in
-	     the same band and BACK lives outside it, so the geometry is identical on
-	     both pages and only what is VISIBLE changes. That is also what makes the
-	     swap read as one screen rather than two. ]]
+	--[[ Up from the nav row is whatever this page put above it. Everything else
+	     about how a pad walks the page is the same on both, and layoutColumns'. ]]
+	for _, entry in navEntries do
+		entry.button.NextSelectionUp = if modes then firstModeButton else playButton
+	end
+
+	--[[ No relayout here on purpose: PLAY and the cards are laid out whether or
+	     not they are showing, so only what is VISIBLE changes. That is also what
+	     makes the swap read as one screen rather than two. ]]
 
 	--[[ Selection has to move with the page for the same reason the buttons do:
 	     a pad left pointing at a hidden entry eats every press. refreshVisibility
@@ -738,22 +872,29 @@ local function setMessage(text: string)
 	lobbyMessage.Text = string.upper(text)
 end
 
---[[ The tag on the right of a mode entry: what would happen if you pressed it,
+--[[ The tag in the corner of a mode card: what would happen if you pressed it,
      or what already did. ]]
 local function entryTag(entry: any): (string, Color3)
 	if state.pending == entry.id then
 		return "SEARCHING", COLOR.Accent
 	end
 	if lobby.mode ~= entry.id then
+		-- The card's own line says it, but a phone's card has no room for that.
+		if compactLayout and entry.id == MODES.Versus then
+			return string.format("NEEDS %d PLAYERS", GameModeConfig.Versus.MinPlayersToStart), COLOR.TextDim
+		end
 		return "", COLOR.TextDim
 	end
 	if state.committed then
 		return "YOU'RE IN", COLOR.Accent
 	end
+	if lobby.pickedBy ~= "" then
+		return lobby.pickedBy .. " IS IN", COLOR.Accent
+	end
 	if lobby.inProgress then
 		--[[ A Campaign round past its door is no promise of the next one: its team
 		     goes home to the menu when it ends, so the tile says what is true. ]]
-		return (if lobby.joinable
+		return (if lobby.joinable and (not state.walkedOut or entry.id == MODES.Versus)
 			then "JOIN IN PROGRESS"
 			elseif lobby.mode == MODES.Campaign then "IN PROGRESS"
 			else "NEXT ROUND"),
@@ -762,17 +903,11 @@ local function entryTag(entry: any): (string, Color3)
 	return "THIS SERVER", COLOR.TextDim
 end
 
-local applyEntryVisual: (entry: any) -> ()
-
 local function refreshEntries()
 	for _, entry in modeEntries do
-		local text, color = entryTag(entry)
-		entry.tag.Text = text
-		entry.tag.TextColor3 = color
-		entry.current = lobby.mode == entry.id
-		-- Redrawn here too: otherwise the lobby's mode only showed its marker
-		-- once hovered, which on a pad or a phone is never.
-		applyEntryVisual(entry)
+		-- The card draws it all: the Accent edge and the bar on this server's own mode too.
+		state.cards:say(entry.card, entryTag(entry))
+		state.cards:setCurrent(entry.card, lobby.mode == entry.id)
 	end
 end
 
@@ -795,7 +930,12 @@ end
 
 local function refreshLobby()
 	lobbyMode.Text = string.upper(lobby.mode)
-	lobbyPlayers.Text = string.format("%d / %d SURVIVORS", lobby.players, lobby.maxPlayers)
+	-- A phone's poster has the pips to say what is being counted, and no room for the word.
+	lobbyPlayers.Text = string.format(
+		if compactLayout then "%d / %d" else "%d / %d SURVIVORS",
+		lobby.players,
+		lobby.maxPlayers
+	)
 
 	if lobby.inProgress then
 		local wave = math.max(lobby.waveIndex, 0)
@@ -813,9 +953,8 @@ local function refreshLobby()
 		lobbyBig.Text = if wave > 0 then string.format("%d", wave) else "—"
 		lobbyBig.TextColor3 = COLOR.TextPrimary
 		--[[ And a Campaign round says how far the team has got, for somebody
-		     deciding whether to join it: its light towers while it still takes
-		     joiners, then THE FINALE from the moment every tower is lit (the
-		     door shuts then; the escape is the finale's end). A count of none
+		     deciding whether to join it: its light towers until the last one is
+		     lit, then THE FINALE (the escape is its end). A count of none
 		     (no room for a tower) says nothing. start() redraws on both
 		     attributes, which LobbyStateChanged is not re-sent for. ]]
 		local caption = "WAVE, IN PROGRESS"
@@ -832,9 +971,12 @@ local function refreshLobby()
 		lobbyCaption.Text = if wave > 0 then caption else "ROUND IN PROGRESS"
 		state.countdownShown = -1
 	elseif state.committed or lobby.canStart then
-		-- The number itself is written by updateCountdown, which also owns the
-		-- colour: it is the only thing that knows how little time is left.
-		lobbyCaption.Text = "UNTIL IT STARTS"
+		--[[ The number itself is written by updateCountdown, which also owns the
+		     colour: it is the only thing that knows how little time is left. It
+		     says the same of the caption, on the second the number turns; the
+		     server sends the lobby again every second, and this has to agree. ]]
+		LobbyClock.setLeftOut(not state.committed and player:GetAttribute(PA.LeftMatch) == true)
+		lobbyCaption.Text = LobbyClock.words(state.countdownShown)
 	elseif lobby.awaitingChoice then
 		--[[ Nobody has picked, so there is no clock and the server is not waiting
 		     on anyone to arrive — it is waiting on THIS player. Saying WAITING FOR
@@ -857,6 +999,10 @@ local function refreshLobby()
 	     browse would otherwise create. ]]
 	LobbyClock.set(if lobby.inProgress then 0 else lobby.endsAt, state.committed or lobby.canStart)
 	refreshEntries()
+	-- And PLAY, which says so when somebody else has picked.
+	MainMenuController:refreshPlayLine(inviteFrom)
+	-- The poster round those words: the map, the crew, and what it calls itself.
+	callController("MenuTonight", "refresh")
 end
 
 local function onLobbyState(payload: any)
@@ -876,6 +1022,9 @@ local function onLobbyState(payload: any)
 	lobby.awaitingChoice = payload.awaitingChoice == true
 	lobby.inProgress = payload.inProgress == true
 	lobby.joinable = payload.joinable ~= false
+	-- Sent by username. STARRING, beside these, calls people by the other one.
+	local by = Players:FindFirstChild(tostring(payload.pickedBy or ""))
+	lobby.pickedBy = if by and by ~= player then string.upper(by.DisplayName) else ""
 
 	-- Every answer to a RequestMode carries a sentence. Whatever it says, the
 	-- request is over and the entry stops claiming to be searching.
@@ -918,13 +1067,18 @@ local function fillRows(scores: any)
 		return
 	end
 
+	-- What a row says with no survivor in the round behind it: in Versus that is the infected side.
+	local bodiless = if Attributes.get(Workspace, GA.Mode, "") == MODES.Versus then "INFECTED" else "WATCHING"
+
 	local order = {}
 	for name, record in scores do
 		if typeof(name) == "string" then
 			MainMenuStats.merge(name, record)
+			local fate = ResultsReveal.fate(record)
 			table.insert(order, {
 				name = name,
-				alive = typeof(record) == "table" and record.alive == true,
+				fate = fate or bodiless,
+				alive = fate == "STANDING",
 				kills = tonumber(MainMenuStats.text(name, "kills")) or -1,
 			})
 		end
@@ -979,7 +1133,9 @@ local function fillRows(scores: any)
 		row.rule.BackgroundColor3 = if isLocal then COLOR.BorderBright else COLOR.Border
 		row.rule.BackgroundTransparency = if isLocal then 0.2 else 0.55
 
-		local shown = string.upper(entry.name)
+		-- The name everybody else on the screen knows them by. Somebody who has left keeps the one the round had.
+		local who = Players:FindFirstChild(entry.name) :: Player?
+		local shown = string.upper(if who then who.DisplayName else entry.name)
 		if callsign ~= "" then
 			shown ..= string.format(
 				'  <font size="%d" color="rgb(%d,%d,%d)">%s</font>',
@@ -992,6 +1148,13 @@ local function fillRows(scores: any)
 		end
 		row.name.Text = shown
 		row.name.TextColor3 = accent or (if isLocal then COLOR.Accent else COLOR.TextPrimary)
+
+		-- Somebody who has left has no colour to ask for any more.
+		local hud = Registry.find("HudController")
+		row.stripe.Visible = who ~= nil and hud ~= nil
+		if row.stripe.Visible then
+			row.stripe.BackgroundColor3 = hud:getSurvivorColor(who)
+		end
 
 		--[[ The service tag (UI/ServiceTag): the level each player brought into
 		     the round, read here once and never again while this poster is up.
@@ -1015,8 +1178,10 @@ local function fillRows(scores: any)
 			end
 		end
 
-		row.status.Text = if entry.alive then "STANDING" else "DIED"
-		row.status.TextColor3 = if entry.alive then COLOR.TextSecondary else COLOR.Danger
+		row.status.Text = entry.fate
+		row.status.TextColor3 = if entry.fate == "DOWN" or entry.fate == "DIED"
+			then COLOR.Danger
+			else COLOR.TextSecondary
 		for _, cell in row.cells do
 			cell.label.Text = MainMenuStats.text(entry.name, cell.key)
 			cell.label.TextColor3 = if isLocal then COLOR.TextPrimary else COLOR.TextSecondary
@@ -1054,18 +1219,18 @@ local function applyPayout(payload: any)
 		     GoalBook has already counted this payout into its estimate — it
 		     hears `paid` first. Through the Registry: no local of its own.
 
-		     The phone poster's box is Tiny type in a third of the width; at
-		     640x360 that is 281 px, which every line of 50 characters or fewer
-		     fits (measured from the font, the widest at 278). So on a phone
-		     GoalBook gets 50 less the balance's own share, and drops the
-		     estimate, then the roster count, to stay inside it. A desktop gets
-		     GoalBook's own 38, with half the screen to put it in. ]]
+		     The phone poster's box is Small type in a third of the width; at
+		     640x360 that is 281 px, and a line of 42 characters takes about
+		     220 to 260 of it. So on a phone GoalBook gets 42 less the balance's
+		     own share, and drops the estimate, then the roster count, to stay
+		     inside it. A desktop gets GoalBook's own 38, with half the screen
+		     to put it in. ]]
 		local held = "BALANCE " .. EconomyConfig.format(balance)
 		local book = Registry.find("GoalBook")
 		if book and typeof(book.purchase) == "function" then
 			local budget = nil
 			if state.reveal and state.reveal:isCompact() then
-				local phoneChars = 50
+				local phoneChars = 42
 				budget = phoneChars - (utf8.len(held .. " · ") or 0)
 			end
 			local ok, goal = pcall(book.purchase, balance, budget)
@@ -1162,7 +1327,12 @@ local function showResults(payload: any)
 			else "WIPED OUT"
 		-- A map with no room for light towers (F9) has no count to give: never "LIGHT TOWERS 0/0".
 		local towers = total > 0
-		if survived and towers then
+		if survived and not escaped then
+			-- They watched the helicopter go; it did not get them out.
+			resultVerdict.Text = if towers
+				then string.format(copy.PosterVerdictWatched, lit, total)
+				else copy.PosterVerdictWatchedNoTowers
+		elseif survived and towers then
 			resultVerdict.Text = string.format(
 				if wallyMadeIt then copy.PosterVerdictWally else copy.PosterVerdictWin,
 				lit,
@@ -1226,12 +1396,22 @@ local function showResults(payload: any)
 		wipe = not survived,
 		extracted = extracted,
 		halfTime = state.halfTime,
+		versus = Attributes.get(Workspace, GA.Mode, "") == MODES.Versus,
 	})
 
-	state.results = true
-	state.open = false
+	--[[ Where this poster goes when its clock runs out, and how long that
+	     clock is: what the server will do, said in its own numbers. A wipe in
+	     any mode, and a Campaign round won or lost, send the team home to the
+	     main menu at ResultsDuration; a Classic or Versus win holds the lobby
+	     for the vote and the next round, PostRoundDuration in all. Campaign
+	     is read off the Workspace's mode, which the server sets as a round
+	     starts and leaves alone until the next one, so it is still this
+	     round's while the poster is up. Never between Versus halves, which
+	     have a clock of their own. ]]
 	state.returnHome = not state.halfTime
 		and (not survived or Attributes.get(Workspace, GA.Mode, "") == MODES.Campaign)
+	state.results = true
+	state.open = false
 	state.returnAt = os.clock()
 		+ (
 			if state.returnHome
@@ -1259,6 +1439,14 @@ local function updateFlicker(now: number)
 	if state.lightShown ~= light then
 		state.lightShown = light
 		titleLight.TextTransparency = light
+		--[[ And the halation with it, written here because nothing else
+		     will: a UIStroke's Transparency is its own and does not follow
+		     its text's (a stroke at 0 on text at 1 draws hollow letters), so
+		     a glow left to itself would burn on through every flicker and
+		     brown-out of a tube that had gone out. ]]
+		if state.halo then
+			state.halo.Transparency = 1 - (1 - light) * (1 - UITheme.Cinema.HalationTransparency)
+		end
 	end
 	if state.ruleShown ~= rule then
 		state.ruleShown = rule
@@ -1282,7 +1470,7 @@ function MainMenuController:open()
 	     second pass, so the first one it draws is not a tick. ]]
 	state.lastTen:reset()
 	--[[ Always back on PLAY. A menu reopened after a round that resumed on the
-	     mode list would be showing a decision the player has just finished
+	     mode page would be showing a decision the player has just finished
 	     making. ]]
 	setPage("Root")
 	refreshLobby()
@@ -1304,6 +1492,13 @@ function MainMenuController:open()
 	state.booted = true
 	state.feel:step(0, state.intro:level())
 	updateFlicker(os.clock())
+	--[[ And the frame round it, for the same reason: the intro has just
+	     written frame 0 into the cinema's handle, the bars open for a cold
+	     start and closed for a return, and the grain starts on a clean frame. ]]
+	callController("MenuCinema", "reset")
+	callController("MenuCinema", "step", 0, state.intro:level(), true, state.page, -1)
+	-- And the poster's photograph, which the intro brings up last.
+	callController("MenuTonight", "step", 0, state.intro:level())
 end
 
 --[[
@@ -1332,6 +1527,20 @@ function MainMenuController:close()
 	     back on. Only its backstop is dropped, with the rest of its state. ]]
 	state.lastTen:reset()
 	refreshVisibility()
+	--[[ Whoever is typing a code or a loadout's name as the round starts loses the
+	     box with its panel, and no verb answers while a box has the keyboard. ]]
+	local typing = UserInputService:GetFocusedTextBox()
+	if typing then
+		typing:ReleaseFocus()
+	end
+	--[[ And the PLAY panel, and whatever the row at the foot has up. Left up,
+	     they cover the round the menu has just made way for: LOADOUTS and four
+	     others stayed over a player's own body while the controls under them
+	     were live. ]]
+	callController("PlayController", "close")
+	for _, entry in navEntries do
+		callController(entry.controller, "close")
+	end
 end
 
 --[[ The mode page, opened from outside. PlayController's QUICK PLAY hands the
@@ -1340,7 +1549,7 @@ end
      a second copy of any of them would be a second thing to keep in step. ]]
 --[[
 	The PLAY line, which is the only place an invitation is visible from outside
-	the party panel.
+	the party panel, and the first place that says a friend has already picked.
 
 	A party invite is same-server and expires when its host leaves or launches, so
 	somebody who never opens PLAY would miss it entirely — and the person who sent
@@ -1348,28 +1557,64 @@ end
 	the server describes the party; a one-line change to a label the menu already
 	draws is the cheapest honest way to say "somebody is asking".
 
+	After a lost round, and after any Campaign one, everybody is back in this menu
+	and picks again on their own. A countdown was all that told one of two friends
+	that the other had, and whoever sat it out was left behind. So the line says
+	who, what, and what to press.
+
+	On a phone there is no line under PLAY, and PLAY's own word carries both.
+
 	Silently does nothing before the menu is built. It is driven by a remote, and
 	a remote can land in the gap between a client connecting and this screen
 	existing.
 ]]
 function MainMenuController:refreshPlayLine(invitedBy: string?)
 	inviteFrom = if typeof(invitedBy) == "string" then invitedBy else ""
-	applyPlayLabel()
-	if not playLine then
+	-- Searched for, not indexed: UI/MenuFeel hangs it on a face inside PLAY.
+	local label = if playButton then playButton:FindFirstChild("Label", true) :: TextLabel? else nil
+	if not label or not playLine then
 		return
+	end
+	local invited = inviteFrom ~= ""
+	--[[ Only for a player the last round sent home, or who left it: anybody else
+	     here goes into the next round without pressing anything. ]]
+	local friend = if player:GetAttribute(PA.LeftMatch) == true and not state.committed
+		then lobby.pickedBy
+		else ""
+	-- Once PLAY is pressed the way to an invitation is PARTY, which is lit while somebody is asking.
+	if state.heading then
+		state.heading.invited(invited)
 	end
 	--[[ The colour goes through PLAY's MenuFeel handle, which writes every
 	     colour on PLAY. Two writers for one line is how a hover would one day
 	     paint over an invitation. ]]
-	local invited = typeof(invitedBy) == "string" and invitedBy ~= ""
 	if state.playFeel then
-		state.playFeel:setLineColor(if invited then COLOR.AccentBright else COLOR.TextSecondary)
+		state.playFeel:setLineColor(
+			if invited or friend ~= "" then COLOR.AccentBright else COLOR.TextSecondary
+		)
 	end
-	if invited then
-		playLine.Text = string.upper(invitedBy :: string) .. " INVITED YOU TO A PARTY"
+	local line = if invited
+		then string.upper(inviteFrom) .. " INVITED YOU TO A PARTY"
+		elseif friend ~= "" then string.format(
+			"%s PICKED %s  ·  PLAY TO GO TOO",
+			friend,
+			string.upper(lobby.mode)
+		)
+		else "CHOOSE A MODE AND FIND A ROUND"
+	local word = if not compactLayout
+		then "PLAY"
+		elseif invited then "PLAY · INVITE"
+		elseif friend ~= "" then "PLAY · " .. friend .. " IS IN"
+		else "PLAY"
+	if playLine.Text == line and label.Text == word then
 		return
 	end
-	playLine.Text = "CHOOSE A MODE AND FIND A ROUND"
+	playLine.Text = line
+	label.Text = word
+	-- New words, the same room: fitted again so a long name stays inside PLAY.
+	if state.fitPlayLine then
+		state.fitPlayLine()
+	end
 end
 
 function MainMenuController:showModes()
@@ -1383,12 +1628,20 @@ end
 --[[
 	Tells the menu a map vote is up.
 
-	It no longer changes what is drawn — see refreshVisibility — but the menu
-	still tracks it so gamepad focus can move to the vote's cards instead of
-	staying on a mode button behind them, which would eat every D-pad press the
-	vote wanted. LAST TEN reads it too, once a frame from updateCountdown: the
-	card is pushed here as it shows and as it goes, its result's hold
-	included, so it is current for every frame the menu draws.
+	It hides nothing on the menu — see refreshVisibility — but the menu still
+	tracks it so gamepad focus can move to the vote's cards instead of staying
+	on a mode button behind them, which would eat every D-pad press the vote
+	wanted; so the lobby clock's chip steps aside for the vote's own clock; and
+	so B and Escape are the vote's while it is up. LAST TEN reads it too, once a
+	frame from updateCountdown: the card is pushed here as it shows and as it
+	goes, its result's hold included, so it is current for every frame the menu
+	draws.
+
+	A card that comes up over a player who is already in the round is sent away
+	again (yieldToRound's rule). It is an old one: a vote held while this client
+	was still loading is delivered as its screen connects, and would cover them
+	until its result had been held. Deferred, because this is called from the
+	middle of the card showing itself.
 ]]
 function MainMenuController:setVoteOpen(value: boolean)
 	value = value == true
@@ -1396,7 +1649,22 @@ function MainMenuController:setVoteOpen(value: boolean)
 		return
 	end
 	state.voteOpen = value
+	state.underVote = false
 	refreshVisibility()
+	if value then
+		-- Well past the vote's own fade, the calm one included.
+		local opened = os.clock()
+		state.voteOpenedAt = opened
+		task.delay(0.5, function()
+			if state.voteOpen and state.voteOpenedAt == opened then
+				state.underVote = true
+				refreshVisibility()
+			end
+		end)
+	end
+	if value and inRound() then
+		task.defer(callController, "MapVoteController", "dismiss")
+	end
 end
 
 --[[ A cutscene or an end-of-round card has the screen: OverlayController's
@@ -1522,14 +1790,21 @@ local function onRoundState(newState: string)
 		return
 	end
 	state.roundState = newState
+	state.walkedOut = state.walkedOut and newState == ROUND.InProgress
 
 	if newState == ROUND.Starting or newState == ROUND.InProgress then
 		MainMenuStats.reset()
 		--[[ Not for a player the round is not for. Somebody who walked out is
 		     not spawned, and closing their menu dropped them into the world with
 		     no body and the HUD switched back on. A results poster still up for
-		     them becomes the menu instead. ]]
-		if player:GetAttribute(PA.LeftMatch) == true then
+		     them becomes the menu instead. Nor for somebody who arrived after the
+		     round was spawned and has not picked a mode yet, whether it is
+		     starting now or its first wave is: the menu is their only way into
+		     it, and it used to vanish on them mid-choice. ]]
+		if
+			player:GetAttribute(PA.LeftMatch) == true
+			or (not inRound() and (newState == ROUND.InProgress or player:GetAttribute(PA.LeftMatch) == nil))
+		then
 			if state.results then
 				state.results = false
 				confetti:clear()
@@ -1545,7 +1820,14 @@ local function onRoundState(newState: string)
 		end
 		MainMenuController:close()
 	elseif newState == ROUND.Lobby then
-		state.committed = false
+		--[[ Still in for whoever picked while the round before was ending: a
+		     pick sets FL_LeftMatch to false, and being sent home sets it to
+		     true. Their card went back to THIS SERVER for the last twenty
+		     seconds of the count, so two friends could not tell which of them
+		     was in. ]]
+		if player:GetAttribute(PA.LeftMatch) ~= false then
+			state.committed = false
+		end
 		-- The result screen owns the screen until it is done; a round that ended
 		-- before this client connected has no result screen and gets the menu.
 		if not state.results then
@@ -1555,13 +1837,6 @@ local function onRoundState(newState: string)
 end
 
 -- ── the one frame loop ──────────────────────────────────────────────────────
-
-function applyEntryVisual(entry: any)
-	local emphasis = math.max(entry.alpha, if entry.current then 0.35 else 0)
-	entry.bar.BackgroundTransparency = 1 - emphasis
-	entry.rule.BackgroundTransparency = 1 - (0.35 + 0.65 * emphasis)
-	entry.line.TextTransparency = 0.35 - 0.35 * entry.alpha
-end
 
 --[[ The countdown is rendered from an absolute server-time stamp, so it stays
      smooth and correct with the server sending nothing per second. The text is
@@ -1586,13 +1861,24 @@ local function updateCountdown(dt: number)
 		whole = math.max(math.ceil(remaining), 0)
 		if whole ~= state.countdownShown then
 			state.countdownShown = whole
+			local urgent = whole <= MENU.COUNTDOWN_URGENT
 			lobbyBig.Text = string.format("%d", whole)
-			lobbyBig.TextColor3 = if whole <= MENU.COUNTDOWN_URGENT
-				then COLOR.AccentBright
-				else COLOR.TextPrimary
+			lobbyBig.TextColor3 = if urgent then COLOR.AccentBright else COLOR.TextPrimary
+			-- The chip's own words for the same two halves of the wait.
+			lobbyCaption.Text = LobbyClock.words(whole)
 		end
 	end
-	state.lastTen:step(dt, whole, remaining, state.intro:isPlaying(), state.voteOpen)
+	-- Under HOLD ON the menu shows no clock, so there is none to count out loud.
+	state.lastTen:step(
+		dt,
+		if state.teleporting then -1 else whole,
+		remaining,
+		state.intro:isPlaying(),
+		state.voteOpen
+	)
+	--[[ The same second again, for UI/MenuCinema's step: the subtitle line
+	     under PLAY keeps out of LAST TEN's way, so it has to know. ]]
+	return whole
 end
 
 local function update(dt: number)
@@ -1604,26 +1890,31 @@ local function update(dt: number)
 			state.blur += delta * math.min(dt * BLUR_SPEED, 1)
 		end
 		blur.Size = state.blur
-		blur.Enabled = state.blur > MENU.BLUR_EPSILON
+	end
+	--[[ No blur while the menu itself is up: the backdrop is opaque, so the
+	     world behind it is not seen at all and blurring it is a full-screen
+	     cost for nothing. It still eases the world back in as the menu goes
+	     (the ramp down runs with the menu closed), and it still sits under
+	     the results poster, which lets a little of the world through. ]]
+	local blurOn = state.blur > MENU.BLUR_EPSILON and not state.open
+	if blur.Enabled ~= blurOn then
+		blur.Enabled = blurOn
+	end
+
+	local now = os.clock()
+	--[[ ONE COUNTDOWN, in the header. A panel opening over the menu does not say
+	     so, and it is the one thing that brings the chip back while the poster
+	     is still up, so it is asked about here; so is whether one is up at all,
+	     which B and Escape have to know (see start). Before the return: the
+	     chip can be up with the menu shut. ]]
+	if now >= state.chipCheckAt then
+		state.chipCheckAt = now + MENU.CHIP_POLL
+		LobbyClock.follow(state.open or state.teleporting, state.voteOpen)
+		state.covered = state.open and LobbyClock.isCovered()
 	end
 
 	if not (state.open or state.results) then
 		return
-	end
-
-	local now = os.clock()
-
-	for _, entry in modeEntries do
-		local target = if entry.hovered then 1 else 0
-		if entry.alpha ~= target then
-			local delta = target - entry.alpha
-			if math.abs(delta) <= MENU.HOVER_EPSILON then
-				entry.alpha = target
-			else
-				entry.alpha += delta * math.min(dt * HOVER_SPEED, 1)
-			end
-			applyEntryVisual(entry)
-		end
 	end
 
 	if state.open then
@@ -1637,7 +1928,20 @@ local function update(dt: number)
 		     here rather than from a loop of their own, like Confetti and
 		     TitleFlicker, because the menu already owns exactly one RenderStepped
 		     and the chip is a second view of the number this writes. ]]
-		updateCountdown(dt)
+		local whole = updateCountdown(dt)
+		--[[ THE COLD OPEN's frame, after the intro has written this frame's
+		     numbers into its handle: the letterbox, the gate, the grain and the
+		     subtitles (UI/MenuCinema), then tonight's poster (UI/MenuTonight) and
+		     the mode cards, all stepped from this loop rather than ones of their
+		     own. Not under a map vote or the HOLD ON card, whose opaque grounds
+		     hide all of it (see refreshVisibility); the first step after they go
+		     draws whatever the intro has written meanwhile. ]]
+		if not (state.voteOpen or state.teleporting) then
+			local level = state.intro:level()
+			callController("MenuCinema", "step", dt, level, state.intro:isPlaying(), state.page, whole)
+			callController("MenuTonight", "step", dt, level)
+			state.cards:step(dt, level)
+		end
 
 		if state.pending ~= "" and now >= state.pendingUntil then
 			state.pending = ""
@@ -1679,6 +1983,8 @@ end
 local function buildTitle()
 	titleKicker = Widgets.label(menuLayer, "Kicker", FONT.Body, TEXT.Tiny, COLOR.TextDim)
 	local kicker = titleKicker
+	-- A film's credit, in the cold open's credit face (UITheme.Face).
+	kicker.FontFace = UITheme.Face.Credit
 	kicker.Position = UDim2.new(MENU.COLUMN_X, 0, 0.13, 0)
 	kicker.Size = UDim2.new(0.5, 0, 0, TEXT.Body)
 	kicker.Text = tracked("A CO-OP SURVIVAL SHOOTER")
@@ -1702,6 +2008,20 @@ local function buildTitle()
 	titleLight.Position = UDim2.new(MENU.COLUMN_X, 0, 0.13, TEXT.Body + LAYOUT.ElementGap + TITLE_LINE)
 	titleLight.Size = UDim2.new(0.8, 0, 0, TITLE_LINE)
 	titleLight.Text = "LIGHT"
+	--[[ The halation: the soft orange bloom a lit tube throws round its own
+	     letters on film. A stroke on the glyphs (Contextual), round-jointed so
+	     it reads as a glow rather than an outline, and built dark: it is
+	     updateFlicker's to light, with LIGHT, every time LIGHT changes. FADING
+	     and LIGHT keep Font.Stencil, the brand. ]]
+	local halo = Instance.new("UIStroke")
+	halo.Name = "Halation"
+	halo.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	halo.Color = COLOR.Accent
+	halo.Thickness = UITheme.Cinema.HalationThickness
+	halo.LineJoinMode = Enum.LineJoinMode.Round
+	halo.Transparency = 1
+	halo.Parent = titleLight
+	state.halo = halo
 
 	--[[
 		The version, bottom-right, dim.
@@ -1738,15 +2058,15 @@ local function buildTitle()
 end
 
 --[[
-	PLAY, and the way back from what it opens.
+	PLAY.
 
 	Deliberately the only thing on the root page below the title: the whole point
 	of the change is that a player who has just loaded in sees one obvious verb
-	and four quiet options, rather than a fork they have no information to answer.
+	and a row of quiet options, rather than a fork they have no information to
+	answer.
 
-	Both sit in the same column and the same vertical band as the mode stack, so
-	the page swap is a change of content rather than a change of layout — nothing
-	jumps.
+	It stands in the same column as the mode cards and in the band they fill, so
+	the page swap is a change of content rather than a change of layout.
 ]]
 local function buildPlay()
 	local button = Widgets.button(menuLayer, "Play")
@@ -1761,11 +2081,10 @@ local function buildPlay()
 		two of a fresh client (see ScaleLayer's header), and if nothing resizes the
 		window afterwards it never runs at all.
 
-		A Frame with no Size set is 0x0. So this button was invisible, the mode
-		entries were hidden behind it by setPage("Root"), and the main menu came up
-		as a title and a nav row with nothing to press. buildModes has always set
-		exactly these two lines for exactly this reason; buildPlay was written
-		without them.
+		A Frame with no Size set is 0x0. So this button was invisible, the modes
+		were hidden behind it by setPage("Root"), and the main menu came up as a
+		title and a nav row with nothing to press. buildModes sets a place and a
+		size on its cards for exactly this reason.
 	]]
 	--[[ Hung from its centre, and layoutColumns places it the same way; the
 	     rectangle is exactly where it always was. LIGHTS ON's focus spring and
@@ -1773,8 +2092,8 @@ local function buildPlay()
 	     (UI/MenuFeel), and never the button: a scaled button moves the
 	     rectangle a click is tested against. ]]
 	button.AnchorPoint = Vector2.new(0.5, 0.5)
-	button.Position = UDim2.new(MENU.COLUMN_X + MENU.ENTRY_WIDTH * 0.5, 0, 0.52, MENU.PLAY_HEIGHT * 0.5)
-	button.Size = UDim2.new(MENU.ENTRY_WIDTH, 0, 0, MENU.PLAY_HEIGHT)
+	button.Position = UDim2.new(MENU.COLUMN_X + MENU.PLAY_WIDTH * 0.5, 0, 0.52, MENU.PLAY_HEIGHT * 0.5)
+	button.Size = UDim2.new(MENU.PLAY_WIDTH, 0, 0, MENU.PLAY_HEIGHT)
 
 	local rule = Widgets.rule(button, "Rule", COLOR.Accent)
 
@@ -1791,14 +2110,74 @@ local function buildPlay()
 		table.insert(brackets, button:FindFirstChild("BracketV" .. index))
 	end
 
-	local label = Widgets.label(button, "Label", FONT.Display, TEXT.Title, COLOR.TextPrimary)
-	label.Position = UDim2.fromOffset(MENU.ENTRY_TEXT_INSET, LAYOUT.PanelPadding)
+	local label = Widgets.label(button, "Label", FONT.Display, MENU.PLAY_TEXT, COLOR.TextPrimary)
+	-- The cold open's headline weight, the loudest word on the poster (UITheme.Face).
+	label.FontFace = UITheme.Face.Headline
+	--[[ Hung by its middle, at one place that suits a phone's button as well as
+	     the tall one, because the place is for good: MenuFeel takes it as the
+	     word's rest and slides it from there. ]]
+	label.AnchorPoint = Vector2.new(0, 0.5)
+	label.Position = UDim2.new(0, MENU.ENTRY_TEXT_INSET, MENU.PLAY_WORD_AT, LAYOUT.PanelPadding)
 	label.Text = "PLAY"
 
 	playLine = Widgets.label(button, "Line", FONT.Body, TEXT.Body, COLOR.TextSecondary)
 	playLine.Position = UDim2.fromOffset(MENU.ENTRY_TEXT_INSET + 2, LAYOUT.PanelPadding)
 	playLine.Text = "CHOOSE A MODE AND FIND A ROUND"
 	playLine.TextTransparency = 0.35
+	--[[
+		The strapline never runs out of PLAY.
+
+		PLAY is a third of the screen wide off a phone (MainMenuLayout.PLAY_WIDTH),
+		and a party invite is somebody's name and five more words: a twenty
+		letter name wants about 364 reference px at TEXT.Body, where a small 4:3
+		window gives the line about 240. A label prints straight past its box,
+		over PLAY's bracket and out into the picture.
+
+		So the line is measured against the room layoutColumns gives it and
+		steps down a size at a time until it fits, never under TEXT.Tiny; past
+		that the end is cut with an ellipsis rather than printed over the
+		bracket. Measured rather than left to TextScaled and a
+		UITextSizeConstraint: the line sits under the menu's scale layer, and
+		which pixels a constraint counts under a UIScale is the engine detail
+		UI/KillRun's header will not trust, while a plain TextSize scales with
+		the layer for certain. `room` is in reference px, and nil keeps the
+		last one: refreshPlayLine changes the words, not the room.
+	]]
+	playLine.TextTruncate = Enum.TextTruncate.AtEnd
+	local line = playLine
+	local lineRoom = 0
+	-- GetService here rather than at the top, for the budget: it is a cached lookup.
+	local TextService = game:GetService("TextService")
+	-- One line, as wide as it likes: GetTextSize wraps at the bound it is given.
+	local bound = Vector2.new(9999, 200)
+	-- `spread` is how much wider the label's face is than the one TextService can measure.
+	local function step(text: TextLabel, font: Enum.Font, spread: number, most: number, least: number)
+		local size = most
+		while lineRoom > 0 and size > least do
+			local ok, bounds = pcall(TextService.GetTextSize, TextService, text.Text, size, font, bound)
+			if not ok or bounds.X * spread <= lineRoom then
+				break
+			end
+			size -= 1
+		end
+		if text.TextSize ~= size then
+			text.TextSize = size
+		end
+	end
+	--[[ PLAY's own word goes by the same rule and the same room, for a phone, where
+	     it is the one with a name in it. Oswald Bold is up to 11% wider than the
+	     regular weight, as in UI/ModeCards. ]]
+	state.fitPlayLine = function(room: number?)
+		lineRoom = room or lineRoom
+		step(line, FONT.Body, 1, TEXT.Body, TEXT.Tiny)
+		step(
+			label,
+			FONT.Display,
+			1.11,
+			if compactLayout then MENU.PLAY_TEXT_COMPACT else MENU.PLAY_TEXT,
+			TEXT.Large
+		)
+	end
 
 	--[[ LIGHTS ON. From here UI/MenuFeel writes every colour, scale and
 	     transparency on PLAY — focus from a mouse, a pad or a thumb alike, the
@@ -1814,190 +2193,134 @@ local function buildPlay()
 	}, { kind = "Play" })
 
 	trove:connect(button.Activated, function()
-		--[[ Activated is still the only way PLAY does anything. The pull-chain
-		     is the release's look and sound; MenuConfirm is the same cue it
-		     always was, beside it. ]]
+		--[[ Activated is still the only way PLAY does anything, and what it does is
+		     turn the page to the modes: the pull-chain is the release's look and
+		     sound, and setPage has the page's. The ways in that are not a mode, a
+		     party, a friend's code, a server picked by hand, are three buttons on
+		     that page (see buildModes), so two presses is a round. ]]
 		state.playFeel:release()
-		UiSound.play(AudioConfig.UI.MenuConfirm)
-		--[[ PLAY now asks HOW rather than assuming. The mode page is still one
-		     press away — PlayController's QUICK PLAY calls showModes below, which
-		     is this exact line — but "with these four people" and "with whoever
-		     the matchmaker finds" are different questions and only one of them
-		     used to have an answer. See UI/PlayController. ]]
-		callController("PlayController", "open")
+		setPage("Modes")
 	end)
-
-	backButton = Widgets.button(menuLayer, "Back")
-	-- Same fallback, same reason.
-	backButton.Position = UDim2.new(MENU.COLUMN_X, 0, 0.46, 0)
-	backButton.Size = UDim2.new(MENU.BACK_WIDTH, 0, 0, MENU.BACK_HEIGHT)
-	local backLabel = Widgets.label(backButton, "Label", FONT.Heading, TEXT.Body, COLOR.TextDim)
-	backLabel.Size = UDim2.fromScale(1, 1)
-	backLabel.Text = "‹  BACK"
-	Widgets.hover(trove, backButton, backLabel)
-	trove:connect(backButton.Activated, function()
-		UiSound.play(AudioConfig.UI.MenuBack)
-		setPage("Root")
-	end)
-	backButton.Visible = false
 end
 
+--[[
+	The mode page: the heading row, and a card for each mode under it.
+
+	The row is BACK, the page's name, and the three ways into a round that are not
+	a mode. PARTY, JOIN CODE and SERVERS open the PLAY panel on their own page
+	(PlayController:openAt), which is where all three have always lived.
+
+	The cards' buttons are made and pressed here, and so is the tag in each one's
+	corner; everything else on a card is UI/ModeCards', drawn on a face inside the
+	button. layoutColumns places all of it.
+]]
 local function buildModes()
+	local row = Widgets.frame(menuLayer, "Heading", COLOR.Background, 1)
+	-- A place and a size of its own before layoutColumns has run: see buildPlay.
+	row.Position = UDim2.new(MENU.COLUMN_X, 0, 0.36, 0)
+	row.Size = UDim2.new(MENU.ROW_WIDTH, 0, 0, MENU.BACK_HEIGHT)
+	row.Visible = false
+
+	--[[ One of the row's buttons. What is seen is the plate inside it, which can
+	     be shorter than what is pressed: on a tablet the row is drawn as it is
+	     on a desktop and a finger still gets the height it needs
+	     (layoutColumns). With it comes the call that lights the button while
+	     something is waiting behind it, which only PARTY has a use for. ]]
+	local function headingButton(name: string, text: string, width: number, press: any): (TextButton, any)
+		local button = Widgets.button(row, name)
+		button.AnchorPoint = Vector2.new(0, 0.5)
+		button.Position = UDim2.fromScale(0, 0.5)
+		button.Size = UDim2.new(0, width, 1, 0)
+		local plate = Widgets.frame(button, "Plate", COLOR.Panel, UITheme.ModeCard.HeadingFill)
+		plate.AnchorPoint = Vector2.new(0, 0.5)
+		plate.Position = UDim2.fromScale(0, 0.5)
+		plate.Size = UDim2.fromScale(1, 1)
+		local edge = Widgets.stroke(plate, COLOR.Border, 1)
+		local label =
+			Widgets.label(button, "Label", FONT.Heading, UITheme.ModeCard.HeadingSize, COLOR.TextSecondary)
+		label.FontFace = UITheme.Face.Label
+		label.Size = UDim2.fromScale(1, 1)
+		label.TextXAlignment = Enum.TextXAlignment.Center
+		label.Text = text
+		local focused, waiting = false, false
+		local function paint()
+			edge.Color = if focused then COLOR.BorderBright elseif waiting then COLOR.Accent else COLOR.Border
+			label.TextColor3 = if waiting
+				then COLOR.AccentBright
+				elseif focused then COLOR.TextPrimary
+				else COLOR.TextSecondary
+		end
+		state.feel:track(button, function(on: boolean)
+			focused = on
+			paint()
+		end)
+		trove:connect(button.Activated, press)
+		return button, function(on: boolean)
+			waiting = on
+			paint()
+		end
+	end
+	local function opens(action: string): () -> ()
+		return function()
+			UiSound.play(AudioConfig.UI.MenuConfirm)
+			callController("PlayController", "openAt", action)
+		end
+	end
+
+	backButton = headingButton("Back", "‹  BACK", MENU.BACK_WIDTH, function()
+		setPage("Root", true)
+	end)
+	local heading = Widgets.label(row, "Title", FONT.Body, UITheme.ModeCard.HeadingLabelSize, COLOR.TextDim)
+	heading.FontFace = UITheme.Face.Credit
+	heading.Position = UDim2.fromOffset(MENU.BACK_WIDTH + MENU.HEADING_GAP, 0)
+	heading.Size = UDim2.new(0, MENU.HEADING_LABEL_WIDTH, 1, 0)
+	heading.Text = tracked("SELECT A MODE")
+	local party, invited = headingButton("Party", "PARTY", MENU.PARTY_WIDTH, opens("Create"))
+	local join = headingButton("Join", "JOIN CODE", MENU.JOIN_WIDTH, opens("Join"))
+	local servers = headingButton("Servers", "SERVERS", MENU.SERVERS_WIDTH, opens("Find"))
+	state.heading = {
+		row = row,
+		backLabel = (backButton :: TextButton):FindFirstChild("Label"),
+		label = heading,
+		party = party,
+		join = join,
+		servers = servers,
+		invited = invited,
+	}
+
+	state.cards = require(script.Parent.ModeCards).new(state.feel, heading)
 	for index, definition in MODE_ENTRIES do
 		local button = Widgets.button(menuLayer, definition.id)
-		button.Position =
-			UDim2.new(MENU.COLUMN_X, 0, 0.52, (index - 1) * (MENU.ENTRY_HEIGHT + MENU.ENTRY_GAP))
-		button.Size = UDim2.new(MENU.ENTRY_WIDTH, 0, 0, MENU.ENTRY_HEIGHT)
+		local share = MENU.ROW_WIDTH / #MODE_ENTRIES
+		button.Position = UDim2.new(MENU.COLUMN_X + (index - 1) * share, 0, 0.42, 0)
+		button.Size = UDim2.new(share, -MENU.ROW_GAP, 0, MENU.CARD_MAX_HEIGHT)
 		if index == 1 then
 			firstModeButton = button
 		end
 
-		local rule = Widgets.rule(button, "Rule", COLOR.Border)
-
-		local bar = Widgets.frame(button, "Bar", COLOR.Accent, 1)
-		bar.Position = UDim2.fromOffset(0, LAYOUT.BorderThickness)
-		bar.Size = UDim2.new(0, MENU.ENTRY_BAR_WIDTH, 1, -LAYOUT.BorderThickness)
-
-		local title = Widgets.label(button, "Title", FONT.Display, TEXT.Display, COLOR.TextPrimary)
-		title.Position = UDim2.fromOffset(MENU.ENTRY_TEXT_INSET, LAYOUT.PanelPadding)
-		title.Size = UDim2.new(1, -MENU.ENTRY_TEXT_INSET, 0, TEXT.Display + 6)
-		title.Text = definition.title
-		--[[ The side-by-side row's fit: on the title only while the entry is in
-		     the row (layoutColumns), where the title is scaled to fit, never past
-		     TEXT.Large. ]]
-		local fit = Instance.new("UITextSizeConstraint")
-		fit.MaxTextSize = TEXT.Large
-		fit.MinTextSize = TEXT.Small
-
-		local line = Widgets.label(button, "Line", FONT.Body, TEXT.Body, COLOR.TextSecondary)
-		line.Position = UDim2.fromOffset(MENU.ENTRY_TEXT_INSET + 2, LAYOUT.PanelPadding + TEXT.Display + 8)
-		line.Size = UDim2.new(1, -MENU.ENTRY_TEXT_INSET, 0, TEXT.Body + 4)
-		line.Text = definition.line
-		line.TextTransparency = 0.35
-
-		local tag = Widgets.label(button, "Tag", FONT.Body, TEXT.Tiny, COLOR.TextDim)
-		tag.AnchorPoint = Vector2.new(1, 0)
-		tag.Position = UDim2.new(1, 0, 0, LAYOUT.PanelPadding + 6)
-		tag.Size = UDim2.new(0.5, 0, 0, TEXT.Body)
-		tag.TextXAlignment = Enum.TextXAlignment.Right
-
-		local entry = {
-			id = definition.id,
-			button = button,
-			bar = bar,
-			rule = rule,
-			title = title,
-			fit = fit,
-			line = line,
-			tag = tag,
-			hovered = false,
-			current = false,
-			alpha = 0,
-		}
-
-		--[[ Hovered by a mouse, a pad's selection or a finger that is down on
-		     it — UI/MenuFeel's focus, which also plays the hover tick. It used
-		     to be the mouse alone, so a pad walking down the list lit nothing
-		     but GamepadFocus's outline, and a tap on a phone left the entry lit
-		     until something else was touched. ]]
+		local tag = Widgets.label(button, "Tag", FONT.Body, TEXT.Small, COLOR.TextDim)
+		local card = state.cards:build(button, tag, definition, index)
+		--[[ Lit by a mouse, a pad's selection or a finger that is down on it —
+		     UI/MenuFeel's focus, which also plays the hover tick — so a pad
+		     walking along the cards lights them exactly as a mouse does. ]]
 		state.feel:track(button, function(focused: boolean)
-			entry.hovered = focused
-			title.TextColor3 = if focused then COLOR.AccentBright else COLOR.TextPrimary
+			state.cards:focus(card, focused)
 		end)
 		trove:connect(button.Activated, function()
-			requestMode(entry.id)
+			requestMode(definition.id)
 		end)
-
-		applyEntryVisual(entry)
-		table.insert(modeEntries, entry)
+		table.insert(modeEntries, { id = definition.id, button = button, card = card })
 	end
 end
 
 --[[
-	The briefing panel: what the game is, and how to play it.
+	The lobby: whose turn it is, how long there is, and who is here.
 
-	Every zombie shooter on Roblox drops a new player straight into a horde with
-	no idea that shove exists, and shove is the single verb that most often
-	decides whether they survive their first wave. A controls list on the menu is
-	the cheapest possible fix, and putting the survival rules next to it means the
-	one screen everybody sees before their first round is also the one that
-	explains the game.
-
-	Deliberately quiet: dim text down the right-hand column, no border, no
-	heading bar. It is reference material, not an advertisement, and the mode
-	buttons must stay the loudest thing on the screen.
+	The words and the clock are this file's; the poster they are printed on is
+	UI/MenuTonight's, which takes the panel over at the end of this and from then
+	on says where every line of it stands. The places set here are what a client
+	without that module would show.
 ]]
---[[
-	The controls card, resolved from the REAL bindings rather than typed out.
-
-	It used to be a hand-written list and it had drifted into teaching keys that
-	do nothing: it promised "F — Shove" when shove is middle-mouse and F is bound
-	to nothing anywhere in the game, so the first time a teammate got pinned the
-	rescuer hammered a dead key. It also promised "SHIFT — Sprint", and sprint is
-	not a key at all — a survivor sprints automatically whenever they have wind.
-
-	Both of those are the same failure: a list of controls maintained separately
-	from the controls. `action` rows now ask InputController what the verb is
-	actually bound to, so the card cannot say a key the keymap does not have.
-
-	Rows without an `action` are structural — a movement stick has no binding to
-	look up — and carry their own text per scheme.
-]]
---[[
-	What the column says now that the keys have gone.
-
-	It used to lead with a CONTROLS legend — every verb and the key it sits on,
-	re-derived per input scheme. That was worth having before there was a
-	controls screen; there is one now, in SETTINGS, where it can be rebound
-	rather than only read. Two copies of the same list is one that goes stale,
-	and the one that goes stale is always the one that cannot be edited.
-
-	These five are not controls. They are the things a new player loses to
-	without ever being told, and none of them is discoverable by looking at a
-	keymap.
-]]
-local RULES = {
-	"HEADSHOTS KILL ANYTHING COMMON, WITH ANY GUN.",
-	"WHITE HEALTH DRAINS. PERMANENT HEALTH DOES NOT.",
-	"GO DOWN THREE TIMES AND YOU STAY DOWN.",
-	"AMMO CRATES ARE ONE USE AND COME BACK SLOWLY.",
-	"NOBODY SURVIVES ALONE.",
-}
-
---[[ Two lines of room per rule. They wrap, and at 300 pixels the longer ones
-     do — the old single-line height clipped them and nobody noticed because the
-     keybind list above was carrying the column. ]]
-local RULE_HEIGHT = (TEXT.Tiny + 2) * 2 + 4
-
-local function buildBriefing()
-	briefingColumn = Widgets.frame(menuLayer, "Briefing", COLOR.Background, 1)
-	local column = briefingColumn
-	column.AnchorPoint = Vector2.new(1, 0.5)
-	column.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 0.52, 0)
-	--[[ Sized to what is in it rather than to a number. The column lost its
-	     keybind half and 420 pixels of frame around 150 of content is a hole in
-	     the layout that only shows up as the rules floating in the middle of
-	     nothing. ]]
-	column.Size = UDim2.fromOffset(300, TEXT.Body + 8 + #RULES * (RULE_HEIGHT + 4))
-
-	local heading = Widgets.label(column, "Heading", FONT.Body, TEXT.Tiny, COLOR.TextDim)
-	heading.Size = UDim2.new(1, 0, 0, TEXT.Body)
-	heading.TextXAlignment = Enum.TextXAlignment.Right
-	heading.Text = tracked("BRIEFING")
-
-	local y = TEXT.Body + 8
-	for index, line in RULES do
-		local label = Widgets.label(column, "Rule" .. index, FONT.Body, TEXT.Tiny, COLOR.TextDim)
-		label.Position = UDim2.fromOffset(0, y)
-		label.Size = UDim2.new(1, 0, 0, RULE_HEIGHT)
-		label.TextXAlignment = Enum.TextXAlignment.Right
-		label.TextYAlignment = Enum.TextYAlignment.Top
-		label.TextWrapped = true
-		label.Text = line
-		y += RULE_HEIGHT + 4
-	end
-end
-
 local function buildLobby()
 	local panel = Widgets.frame(menuLayer, "Lobby", COLOR.Background, 1)
 	panel.AnchorPoint = Vector2.new(1, 0)
@@ -2057,7 +2380,7 @@ local function buildLobby()
 	lobbyCaption.TextXAlignment = Enum.TextXAlignment.Right
 	advance(TEXT.Body)
 
-	lobbyMode = Widgets.label(panel, "Mode", FONT.Heading, TEXT.Large, COLOR.TextPrimary)
+	lobbyMode = Widgets.label(panel, "Mode", FONT.Heading, TEXT.Large, COLOR.TextSecondary)
 	lobbyMode.Position = UDim2.fromOffset(0, y)
 	lobbyMode.Size = UDim2.new(1, 0, 0, TEXT.Large + 4)
 	lobbyMode.TextXAlignment = Enum.TextXAlignment.Right
@@ -2086,6 +2409,18 @@ local function buildLobby()
 	lobbyMessage.TextXAlignment = Enum.TextXAlignment.Right
 	lobbyMessage.TextYAlignment = Enum.TextYAlignment.Top
 	lobbyMessage.TextWrapped = true
+
+	callController("MenuTonight", "attach", panel, {
+		number = lobbyBig,
+		caption = lobbyCaption,
+		mode = lobbyMode,
+		players = lobbyPlayers,
+		map = lobbyMap,
+		message = lobbyMessage,
+		heading = heading,
+		rule = rule,
+		tape = tape,
+	})
 end
 
 --[[
@@ -2100,11 +2435,8 @@ end
 --[[
 	The row along the bottom: everything that is not a mode.
 
-	Seven compact entries rather than seven more of the big mode blocks: the
-	band between the title and this row is the mode stack's, fitted to its three
-	entries (stacked, or side by side on a phone, see the layout), and has no
-	room for seven more — and these are not modes anyway. A mode is a thing you
-	commit to; these are places you visit first.
+	Seven compact entries rather than seven more cards: these are not modes. A
+	mode is a thing you commit to; these are places you visit first.
 
 	CAREER took the slot GUNSMITH was holding. A coming-soon entry reads as a
 	plan and was worth drawing while there were four things and only three of
@@ -2130,7 +2462,7 @@ local NAV_ENTRIES = {
 		line = "UNLOCK  EQUIP  TWO SLOTS",
 		controller = "AbilityPanelController",
 	},
-	{ id = "Career", title = "CAREER", line = "LEVEL  QUESTS  PASS", controller = "CareerController" },
+	{ id = "Career", title = "CAREER", line = "LEVEL  ORDERS  PASS", controller = "CareerController" },
 	--[[ RANKS rather than LEADERBOARD, and the short word is doing real work:
 	     NAV_WIDTH is solved from the entry count, so a seventh entry narrows all
 	     seven, and the longest title in the row is the one that decides whether
@@ -2175,6 +2507,21 @@ local function buildNav()
 	rule.Size = UDim2.new(0, MENU.TITLE_RULE_WIDTH, 0, LAYOUT.BorderThickness)
 
 	for index, definition in NAV_ENTRIES do
+		--[[ A hairline in the middle of the gap before every cell but the
+		     first, as tall as the cell's type: the row reads as a strip of
+		     credits rather than seven words floating apart. On the row, not
+		     the cell, so a press never moves it. Built clear; UI/MenuIntro
+		     brings it up to MENU.NAV_SEPARATOR with the row, and layoutColumns
+		     sizes it to the type that is showing. ]]
+		local separator = nil
+		if index > 1 then
+			separator = Widgets.frame(row, "Separator", COLOR.Border, 1)
+			separator.AnchorPoint = Vector2.new(0.5, 0)
+			separator.Position =
+				UDim2.new((index - 1) * (NAV_WIDTH + MENU.NAV_GAP) - MENU.NAV_GAP * 0.5, 0, 0, 2)
+			separator.Size = UDim2.fromOffset(1, TEXT.Large + 2 + TEXT.Body - 4)
+		end
+
 		local holder = Widgets.button(row, definition.id)
 		--[[ Hung from its centre. The same rectangle as ever: a press and a
 		     release scale what the cell draws about its middle, on a face
@@ -2215,7 +2562,11 @@ local function buildNav()
 			TEXT.Large,
 			if definition.soon then COLOR.TextDim else COLOR.TextPrimary
 		)
+		-- The cold open's label weight, a step under PLAY's (UITheme.Face).
+		label.FontFace = UITheme.Face.Label
 		label.Size = UDim2.new(1, 0, 0, TEXT.Large + 2)
+		-- Centred between the hairlines, over the underline that grows from the same middle.
+		label.TextXAlignment = Enum.TextXAlignment.Center
 		label.Text = definition.title
 		label.TextScaled = true
 		local labelBounds = Instance.new("UITextSizeConstraint")
@@ -2238,6 +2589,7 @@ local function buildNav()
 		local line = Widgets.label(holder, "Line", FONT.Body, TEXT.Tiny, COLOR.TextDim)
 		line.Position = UDim2.fromOffset(0, TEXT.Large + 2)
 		line.Size = UDim2.new(1, 0, 0, TEXT.Body)
+		line.TextXAlignment = Enum.TextXAlignment.Center
 		line.Text = definition.line
 		line.TextScaled = true
 		local lineBounds = Instance.new("UITextSizeConstraint")
@@ -2254,6 +2606,31 @@ local function buildNav()
 		underline.Position = UDim2.new(0.5, 0, 0, TEXT.Large + 2 + TEXT.Body + 2)
 		underline.Size = UDim2.new(0, 0, 0, LAYOUT.BorderThickness)
 		underline.Visible = false
+
+		--[[ CAREER's pip: a small Accent square off the word's top-right
+		     corner, shown only on a phone, where the sub-line that says DAILY
+		     READY, TIER READY or NEW TITLE is hidden (refreshCareerLine owns
+		     it) and the word stands in the middle of its cell (layoutColumns).
+		     Made before MenuFeel takes the cell over, so it rides the cell's
+		     face with the rest of what the cell draws. ]]
+		local pip = nil
+		if definition.id == "Career" then
+			pip = Widgets.frame(holder, "Pip", COLOR.Accent, 0)
+			local TextService = game:GetService("TextService")
+			local ok, word = pcall(
+				TextService.GetTextSize,
+				TextService,
+				definition.title,
+				TEXT.Large,
+				FONT.Heading,
+				Vector2.new(9999, 100)
+			)
+			-- Half the word, which the label's own weight sets a little wider than the one measured.
+			local half = if ok then word.X * 0.52 else TEXT.Large
+			pip.Position = UDim2.new(0.5, math.ceil(half) + 3, 0.5, -MENU.CAREER_PIP * 1.5)
+			pip.Size = UDim2.fromOffset(MENU.CAREER_PIP, MENU.CAREER_PIP)
+			pip.Visible = false
+		end
 
 		--[[ LIGHTS ON: UI/MenuFeel writes every colour, position, scale and
 		     transparency on the cell from here — focus from a mouse, a pad or a
@@ -2275,10 +2652,15 @@ local function buildNav()
 			underline = underline,
 			feel = feel,
 			id = definition.id,
+			-- The panel it opens, so that close can take it down.
+			controller = definition.controller,
+			-- nil on the first cell, and on every cell but CAREER.
+			separator = separator,
+			pip = pip,
 		})
 
-		--[[ Reachable without a cursor: the mode entries take selection when the
-		     menu opens, and this row is what a pad walks down to from them.
+		--[[ Reachable without a cursor: PLAY takes selection when the menu opens,
+		     and this row is what a pad walks down to from it, or from the cards.
 		     Widgets.button has already styled it; only whether it is a legal
 		     landing spot is this screen's to say. ]]
 		holder.Selectable = not definition.soon
@@ -2303,13 +2685,27 @@ end
      level, the callsign and what they are being saved for. ]]
 local function refreshCareerLine()
 	local career = Registry.find("ProgressionController")
+	--[[ The phone's pip first, before anything below can return: on a phone
+	     the sub-line is hidden, so the dot is the only thing that says
+	     something is waiting there, a daily reward, a pass tier, a new title
+	     or mark (ProgressionController:marker, the same answer the sub-line's
+	     words come from). Hidden off a phone, where the sub-line says it, and
+	     while progression has not synced. ]]
+	if career then
+		local gotMarker, marker = pcall(career.marker, career)
+		for _, entry in navEntries do
+			if entry.pip then
+				entry.pip.Visible = compactLayout and gotMarker and marker ~= nil
+			end
+		end
+	end
 	if not career or typeof(career.summaryLine) ~= "function" then
 		return
 	end
 	--[[ The string is built over there rather than here, so this file needs no
-	     require of its own: it is at 182 of Luau's 200 top-level locals and
-	     audit.py already flags it. It also keeps the currency's name and symbol
-	     in the one config that owns them. ]]
+	     require of its own (its top-level locals are a budget, see the header)
+	     and the currency's name and symbol stay in the one config that owns
+	     them. ]]
 	local gotLine, summary = pcall(career.summaryLine, career)
 	if not gotLine or summary == "" then
 		return
@@ -2328,7 +2724,8 @@ local function buildTeleport()
 	teleportRoot.Size = UDim2.fromScale(1, 1)
 	teleportRoot.ZIndex = 4
 	teleportRoot.Visible = false
-	teleportLayer = newLayer(teleportRoot)
+	-- The ground is the root's, out to the glass; the words keep to the safe area.
+	teleportLayer = newLayer(require(script.Parent.SafeArea).inner(gui, "Safe", teleportRoot))
 
 	local title = Widgets.label(teleportLayer, "Title", FONT.Stencil, TEXT.Display, COLOR.TextPrimary)
 	title.AnchorPoint = Vector2.new(0.5, 1)
@@ -2382,6 +2779,12 @@ local function buildResultRow(index: number): any
 	rule.Position = UDim2.new(0, 0, 1, -LAYOUT.BorderThickness)
 	rule.BackgroundTransparency = 0.55
 
+	--[[ Which survivor they were: the stripe off their panel, in the margin beside
+	     the row. The name's own colour is the pass's. ]]
+	local stripe = Widgets.frame(frame, "Stripe", COLOR.Border)
+	stripe.Position = UDim2.fromOffset(-LAYOUT.PanelPadding, 4)
+	stripe.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 1, -8)
+
 	--[[ The service tag before the name: the player's level as a graded chip
 	     (UI/ServiceTag), set by fillRows and placed by ResultsReveal. Found
 	     through the Registry, for this file's local budget, and guarded: a
@@ -2397,7 +2800,16 @@ local function buildResultRow(index: number): any
 	end
 
 	-- `who` is filled in by fillRows: the name of the player the row is showing.
-	return { frame = frame, name = name, status = status, cells = cells, rule = rule, rank = rank, who = nil }
+	return {
+		frame = frame,
+		name = name,
+		status = status,
+		cells = cells,
+		rule = rule,
+		stripe = stripe,
+		rank = rank,
+		who = nil,
+	}
 end
 
 --[[ The results poster. Every piece is made here and none of them is placed:
@@ -2415,7 +2827,9 @@ local function buildResults()
 	     in creation order. On the unscaled root, because it is a fraction of the
 	     real screen rather than of the poster's layout. ]]
 	local light = Widgets.frame(resultsRoot, "Light", COLOR.AccentDim, 1)
-	resultsLayer = newLayer(resultsRoot)
+	--[[ The poster's ground and its light reach the glass, and so does the
+	     confetti below; every word and button keeps to the safe area. ]]
+	resultsLayer = newLayer(require(script.Parent.SafeArea).inner(gui, "Safe", resultsRoot))
 
 	--[[ Confetti sits in its own unscaled layer directly on the results root, not
 	     inside the scaled poster layout: a burst should fill the actual screen at
@@ -2572,37 +2986,51 @@ end
 	legible, which is right, and the consequence is that the layout has 55% of
 	the vertical room it was drawn for.
 
-	It did not fit, and had not for a while: at 500 reference pixels the two mode
-	entries ran from 260 to 456, the title block ended at 275, and the row along
-	the bottom started at 400. All three overlapped. It was invisible on every
-	desktop and on every tablet, which is exactly the shape of bug that ships.
-
 	So below MENU.COMPACT_HEIGHT the poster becomes a phone menu:
 	  * the title drops from TEXT.Title to TEXT.Display — 84 to 54, which is the
 	    difference between two lines taking 180 pixels and taking 120;
-	  * the mode entries lose their sub-line and shorten to fit what is left;
-	  * the briefing column goes. It is the control list, and a phone player is
-	    not reading a keyboard reference.
+	  * PLAY is half as tall and loses its strapline, the nav row its sub-lines,
+	    and the subtitle line under PLAY is gone;
+	  * on the mode page the title goes altogether, and the heading row and the
+	    cards have the room it stood in: a card is a thing to press with a thumb,
+	    and under the title there is a third of one;
+	  * tonight's poster keeps its picture, its name, the crew and the clock
+	    (UI/MenuTonight).
 
-	Everything is measured rather than guessed: the stack is laid out from the
-	title's real bottom down to the nav row's real top, so the three blocks
-	cannot overlap at any height.
+	Everything is measured rather than guessed, down from the title's real bottom
+	and up from the nav row's real top, and scripts/campaign_lobby.py runs the
+	same statements over every height and shape of screen.
 ]]
---[[ The shortest a mode entry is allowed to get. Its title is TEXT.Heading in
-     compact, so this has to clear 30 plus its padding — and a 640x360 phone,
-     which is 480 reference pixels, needs every one of the studs between. ]]
 local TITLE_LINE_COMPACT = TEXT.Display + 6
 
-local function layoutColumns(referenceHeight: number)
+local function layoutColumns(referenceHeight: number, referenceWidth: number)
 	if not titleKicker or not navRow then
 		return
 	end
 	local compact = referenceHeight < MENU.COMPACT_HEIGHT
+	if compactLayout ~= compact then
+		compactLayout = compact
+		-- PLAY's word carries a name on a phone, and the head count is two numbers there.
+		refreshLobby()
+	end
 	local titleSize = if compact then TEXT.Display else TEXT.Title
 	local titleLine = if compact then TITLE_LINE_COMPACT else TITLE_LINE
 	local top = referenceHeight * 0.13
+	--[[ Where Roblox's own chrome ends (UI/SafeArea), and how tall the
+	     letterbox's top bar is on this screen (UITheme.Cinema): 115 at 900,
+	     60 at 480. Required here rather than at the top, for the budget. ]]
+	local inset = require(script.Parent.SafeArea).read()
+	local topBar = referenceHeight * UITheme.Cinema.TopBarFrac - UITheme.Cinema.TopBarLess
 
-	titleKicker.Position = UDim2.new(MENU.COLUMN_X, 0, 0, top)
+	--[[ The kicker is a film's credit now, centred in the top bar on the
+	     title's column, and kept clear of Roblox's buttons on the left and of
+	     a television's title-safe margin. Hidden on a phone, where the bar is
+	     60 tall and the line sat under those buttons. ]]
+	titleKicker.Position = UDim2.fromOffset(
+		math.max(MENU.COLUMN_X * referenceWidth, inset.left + 16, inset.titleSafeX),
+		math.max((topBar - TEXT.Body) * 0.5, inset.titleSafeY)
+	)
+	titleKicker.Visible = not compact
 	titleFading.TextSize = titleSize
 	-- By its left-middle: see buildTitle. Same rectangle as a top-left placement.
 	titleFading.Position =
@@ -2614,202 +3042,231 @@ local function layoutColumns(referenceHeight: number)
 
 	local titleBottom = top + TEXT.Body + LAYOUT.ElementGap + titleLine * 2 + LAYOUT.PanelPadding
 	titleRule.Position = UDim2.new(MENU.COLUMN_X, 0, 0, titleBottom)
+	-- The same expression as setPage's: a phone's mode page has no title.
+	local titled = not (compactLayout and state.page == "Modes")
+	titleFading.Visible = titled
+	titleLight.Visible = titled
+	titleRule.Visible = titled
 
-	--[[ The nav row is anchored to the bottom and does not move; the mode stack
-	     is fitted into whatever is left between the title and it. ]]
+	--[[ The nav row is anchored to the bottom and does not move; everything else
+	     is fitted into the band between the title and it. PLAY is centred in
+	     that band, one gap short of the real room so it can never land exactly
+	     on the nav row's top edge: two blocks touching read as one block. ]]
 	local navTop = referenceHeight - LAYOUT.ScreenMargin * 2 - MENU.NAV_HEIGHT - LAYOUT.PanelPadding * 2
-	local count = math.max(#modeEntries, 1)
-	--[[ One gap short of the real room, so the bottom entry never lands exactly
-	     on the nav row's top edge. Two blocks touching reads as one block. ]]
-	local room = navTop - (titleBottom + LAYOUT.ScreenMargin) - LAYOUT.ElementGap
-	local height = math.clamp(
-		(room - (count - 1) * MENU.ENTRY_GAP) / count,
-		MENU.ENTRY_HEIGHT_COMPACT,
-		MENU.ENTRY_HEIGHT
-	)
-	local stack = count * height + (count - 1) * MENU.ENTRY_GAP
-	--[[ An entry too short for its pitch line drops it and takes the phone's
-	     smaller title, phone or not. Off a phone only a third entry gets that
-	     short: in a small window (620 to 726 reference pixels) three come out
-	     under 77. The line ends 93 below an entry's top, so under 73 it would
-	     print over the entry beneath; and the bottom entry, with the stack
-	     filling the band, ends ElementGap above navTop. navTop is two
-	     PanelPaddings above the nav row and the row's rule hangs one above it
-	     (buildNav), so the rule is PanelPadding under navTop, and under 77 the
-	     bottom entry's line would run into it. Two entries are 79 or taller at
-	     every height that is not compact, so for them this is exactly
-	     `compact`. ]]
-	local tight = compact
-		or height + MENU.ENTRY_GAP < LAYOUT.PanelPadding + TEXT.Display + 8 + TEXT.Body + 4
-		or height + LAYOUT.ElementGap + LAYOUT.PanelPadding
-			< LAYOUT.PanelPadding + TEXT.Display + 8 + TEXT.Body + 4
-	--[[ And entries that cannot stack at a thumb's height lay out side by side
-	     instead: Campaign's third entry on a phone, where the band holds two
-	     (2 x 48 + 20 = 116 of 116.6 at 480 reference pixels) and three need
-	     208 (3 x MENU.ENTRY_TAP_MIN + 2 x 20). Never with two entries: below
-	     480 (a viewport under 360 tall) two do not fit either, and they keep the stack they always had, so the
-	     menu without Campaign is the one it always was at every height. The
-	     row is one entry tall, as tall as the band allows up to a desktop
-	     entry, and is centred in it the same way; its width is
-	     MENU.ROW_WIDTH_COMPACT, which stops short of the lobby panel. ]]
-	local row = count > 2 and tight and count * MENU.ENTRY_TAP_MIN + (count - 1) * MENU.ENTRY_GAP > room
-	if row then
-		height = math.clamp(room, MENU.ENTRY_HEIGHT_COMPACT, MENU.ENTRY_HEIGHT)
-		stack = height
-	end
-	--[[ Centred in the room rather than pinned to the top of it, so a desktop
-	     keeps the deliberate gap under the title that the 0.52 anchor gave it. ]]
 	local bandTop = titleBottom + LAYOUT.ScreenMargin
-	local entryTop = bandTop + math.max((room - stack) * 0.5, 0)
-
-	--[[ PLAY is centred in the same band the mode stack fills, so the page swap
-	     is a change of content rather than a change of layout. A button that
-	     jumps when you press it reads as two different screens. ]]
+	local room = navTop - bandTop - LAYOUT.ElementGap
+	local playHeight = if compact then MENU.PLAY_HEIGHT_COMPACT else MENU.PLAY_HEIGHT
+	local playTop = bandTop + math.max((room - playHeight) * 0.5, 0)
 	if playButton then
-		local playHeight = if compact then MENU.PLAY_HEIGHT_COMPACT else MENU.PLAY_HEIGHT
-		local playTop = bandTop + math.max((room - playHeight) * 0.5, 0)
+		local playWidth = if compact then MENU.PLAY_WIDTH_COMPACT else MENU.PLAY_WIDTH
 		-- By its centre: see buildPlay. Same rectangle as a top-left placement.
-		playButton.Position =
-			UDim2.new(MENU.COLUMN_X + MENU.ENTRY_WIDTH * 0.5, 0, 0, playTop + playHeight * 0.5)
-		playButton.Size = UDim2.new(MENU.ENTRY_WIDTH, 0, 0, playHeight)
-		-- On the face MenuFeel gives PLAY, as in applyPlayLabel.
+		playButton.Position = UDim2.new(MENU.COLUMN_X + playWidth * 0.5, 0, 0, playTop + playHeight * 0.5)
+		playButton.Size = UDim2.new(playWidth, 0, 0, playHeight)
+		-- On the face MenuFeel gives PLAY, as in refreshPlayLine.
 		local label = playButton:FindFirstChild("Label", true) :: TextLabel?
 		if label then
-			label.TextSize = if compact then TEXT.Display else TEXT.Title
+			label.TextSize = if compact then MENU.PLAY_TEXT_COMPACT else MENU.PLAY_TEXT
 			label.Size = UDim2.new(1, -MENU.ENTRY_TEXT_INSET, 0, label.TextSize + 6)
 		end
 		if playLine then
-			--[[ The strapline goes on a phone for the same reason a mode entry's
-			     does: in a 64-pixel button it is a second line of type sitting on
-			     the first. ]]
+			--[[ The strapline goes on a phone: in a 64-pixel button it is a second
+			     line of type sitting on the first. ]]
 			playLine.Visible = not compact
-			compactLayout = compact
-			applyPlayLabel()
-			playLine.Position = UDim2.fromOffset(
-				MENU.ENTRY_TEXT_INSET + 2,
-				LAYOUT.PanelPadding + (if label then label.TextSize else TEXT.Title) + 8
-			)
-			playLine.Size = UDim2.new(1, -MENU.ENTRY_TEXT_INSET, 0, TEXT.Body + 4)
+			playLine.Position =
+				UDim2.fromOffset(MENU.ENTRY_TEXT_INSET + 2, LAYOUT.PanelPadding + TEXT.Title + 8)
+			--[[ Stopping ENTRY_TEXT_INSET short of PLAY's right edge, about the
+			     margin it starts with on the left, so the line and its ellipsis
+			     stay clear of the bracket, whose upright in the bottom-right
+			     corner (24 tall) runs down beside the line. Then fitted to that
+			     room: see buildPlay. ]]
+			playLine.Size = UDim2.new(1, -MENU.ENTRY_TEXT_INSET * 2 - 2, 0, TEXT.Body + 4)
+			if state.fitPlayLine then
+				state.fitPlayLine(playWidth * referenceWidth - MENU.ENTRY_TEXT_INSET * 2 - 2)
+			end
 		end
 	end
 
 	--[[
-		BACK goes in the margin between the title rule and the band, not in the
-		band itself.
+		THE MODE PAGE: the heading row at the top of the same band, and the cards
+		under it, side by side down to one gap above the nav row.
 
-		It wanted a row of its own and it cannot have one. On the smallest phone
-		this game supports — 480 reference pixels tall — the whole band between
-		the title and the nav row is about 116 pixels (116.6), and the mode
-		entries already need every one of them (two stacked with 30-pixel titles
-		take 116; three lie side by side there). Taking MENU.BACK_HEIGHT plus a
-		gap out of that pushed the second entry straight through the nav row,
-		which is what verify_menu caught.
-
-		The margin gap is exactly ScreenMargin on every viewport, so a MENU.BACK_HEIGHT
-		under that always fits with room either side. It is wide rather than tall
-		to stay tappable, and Escape and B do the same job for the two schemes
-		that have them.
+		On a phone the band under the title is about 116 reference pixels, which
+		is a heading row and half a card, so there the page starts where the
+		title did (setPage hides it), and never higher than Roblox's own buttons
+		end. scripts/campaign_lobby.py reads the seven statements below and holds
+		them to its model of every screen: the cards under the heading, over the
+		nav row's rule, short of the poster, and nowhere too small to press.
 	]]
-	if backButton then
-		backButton.Position =
-			UDim2.new(MENU.COLUMN_X, 0, 0, titleBottom + (LAYOUT.ScreenMargin - MENU.BACK_HEIGHT) * 0.5)
-		backButton.Size = UDim2.new(MENU.BACK_WIDTH, 0, 0, MENU.BACK_HEIGHT)
-	end
-
+	local count = math.max(#modeEntries, 1)
+	local backHeight = if compact then MENU.BACK_HEIGHT_COMPACT else MENU.BACK_HEIGHT
+	local headingTop = if compact then math.max(top, inset.top + 4) else bandTop
+	local rowTop = headingTop + backHeight + MENU.HEADING_GAP
+	local rowBottom = navTop - LAYOUT.ElementGap
+	local cardGap = if compact then MENU.ROW_GAP_COMPACT * referenceWidth else MENU.ROW_GAP
+	local cardWidth =
+		math.min((MENU.ROW_WIDTH * referenceWidth - (count - 1) * cardGap) / count, MENU.CARD_MAX_WIDTH)
+	local cardHeight = math.min(rowBottom - rowTop, MENU.CARD_MAX_HEIGHT)
 	for index, entry in modeEntries do
-		if row then
-			--[[ Across the row, a gap apart. The title is TEXT.Large here: at
-			     640x360 an entry is 135 reference pixels wide, and CAMPAIGN at
-			     TEXT.Heading measures 118 against the 115 the inset leaves. The
-			     tag moves under the title into the pitch line's place, because
-			     in the top-right corner of an entry this narrow it ran into the
-			     title. ]]
-			local width = (MENU.ROW_WIDTH_COMPACT - (count - 1) * MENU.ROW_GAP_COMPACT) / count
-			entry.button.Position =
-				UDim2.new(MENU.COLUMN_X + (index - 1) * (width + MENU.ROW_GAP_COMPACT), 0, 0, entryTop)
-			entry.button.Size = UDim2.new(width, 0, 0, height)
-			entry.title.TextSize = TEXT.Large
-			entry.title.Size = UDim2.new(1, -MENU.ENTRY_TEXT_INSET, 0, entry.title.TextSize + 6)
-			--[[ Scaled to fit, never past TEXT.Large (entry.fit): in a 4:3 window
-			     360 to 377 pixels tall (a 5:4 one up to 402) an entry leaves 75
-			     to 86 reference pixels inside the inset, and CAMPAIGN at
-			     TEXT.Large is about 86.5. Everywhere else it is TEXT.Large. ]]
-			entry.title.TextScaled = true
-			entry.fit.Parent = entry.title
-			entry.line.Visible = false
-			entry.inRow = true
-			entry.tag.AnchorPoint = Vector2.zero
-			entry.tag.Position =
-				UDim2.fromOffset(MENU.ENTRY_TEXT_INSET + 2, LAYOUT.PanelPadding + entry.title.TextSize + 8)
-			-- Two lines of room: JOIN IN PROGRESS is wider than a narrow entry, and wraps.
-			entry.tag.Size = UDim2.new(1, -MENU.ENTRY_TEXT_INSET, 0, TEXT.Body * 2)
-			entry.tag.TextWrapped = true
-			entry.tag.TextYAlignment = Enum.TextYAlignment.Top
-			entry.tag.TextXAlignment = Enum.TextXAlignment.Left
-			continue
-		end
-		if entry.inRow then
-			-- Back from the row (a window resized, a phone turned): the tag goes
-			-- back to the top-right corner buildModes gave it.
-			entry.inRow = false
-			entry.title.TextScaled = false
-			entry.fit.Parent = nil
-			entry.tag.AnchorPoint = Vector2.new(1, 0)
-			entry.tag.Position = UDim2.new(1, 0, 0, LAYOUT.PanelPadding + 6)
-			entry.tag.Size = UDim2.new(0.5, 0, 0, TEXT.Body)
-			entry.tag.TextWrapped = false
-			entry.tag.TextYAlignment = Enum.TextYAlignment.Center
-			entry.tag.TextXAlignment = Enum.TextXAlignment.Right
-		end
 		entry.button.Position =
-			UDim2.new(MENU.COLUMN_X, 0, 0, entryTop + (index - 1) * (height + MENU.ENTRY_GAP))
-		entry.button.Size = UDim2.new(MENU.ENTRY_WIDTH, 0, 0, height)
-		entry.title.TextSize = if tight then TEXT.Heading else TEXT.Display
-		entry.title.Size = UDim2.new(1, -MENU.ENTRY_TEXT_INSET, 0, entry.title.TextSize + 6)
-		--[[ The pitch line is the first thing to go: it is flavour, and on a
-		     phone it is flavour sitting on top of the next entry's title. ]]
-		entry.line.Visible = not tight
-		entry.line.Position =
-			UDim2.fromOffset(MENU.ENTRY_TEXT_INSET + 2, LAYOUT.PanelPadding + entry.title.TextSize + 8)
+			UDim2.fromOffset(MENU.COLUMN_X * referenceWidth + (index - 1) * (cardWidth + cardGap), rowTop)
+		entry.button.Size = UDim2.fromOffset(cardWidth, cardHeight)
+		state.cards:layout(entry.card, cardWidth, cardHeight, compact)
 	end
 
-	if briefingColumn then
-		-- Nor beside the row: just off a phone (620 to 654 reference pixels)
-		-- its third entry reaches the column in a window narrower than 16:10.
-		briefingColumn.Visible = not compact and not row
-		briefingColumn.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 0, entryTop + stack * 0.5)
+	--[[ The heading row is as wide as the cards under it, with BACK at its left and
+	     the three buttons at its right, and it is fitted by giving things up in
+	     turn: the page's name; then width off the buttons, JOIN CODE down to
+	     CODE; then BACK's own word. In a window too narrow even for that the
+	     buttons go, because a row of modes with a way back is still a menu. ]]
+	local heading = state.heading
+	local rowWidth = count * cardWidth + (count - 1) * cardGap
+	local wide = MENU.PARTY_WIDTH + MENU.JOIN_WIDTH + MENU.SERVERS_WIDTH + 2 * MENU.HEADING_BUTTON_GAP
+	local narrow = MENU.PARTY_WIDTH_SHORT
+		+ MENU.JOIN_WIDTH_SHORT
+		+ MENU.SERVERS_WIDTH_SHORT
+		+ 2 * MENU.HEADING_BUTTON_GAP_SHORT
+	local full = MENU.BACK_WIDTH + MENU.HEADING_GAP + wide <= rowWidth
+	local tiny = MENU.BACK_WIDTH + MENU.HEADING_GAP + narrow > rowWidth
+	local offered = MENU.BACK_WIDTH_TINY + MENU.HEADING_BUTTON_GAP + narrow <= rowWidth
+	--[[ What a finger presses, where there is one: the plates stay as tall as the
+	     row, and the room over and under it is spare. ]]
+	local pressHeight = if UserInputService.TouchEnabled
+		then math.max(backHeight, MENU.ENTRY_TAP_MIN)
+		else backHeight
+	heading.row.Position = UDim2.fromOffset(MENU.COLUMN_X * referenceWidth, headingTop)
+	heading.row.Size = UDim2.fromOffset(rowWidth, backHeight)
+	heading.label.Visible = MENU.BACK_WIDTH + 2 * MENU.HEADING_GAP + MENU.HEADING_LABEL_WIDTH + wide
+		<= rowWidth
+	heading.backLabel.Text = if tiny then "‹" else "‹  BACK"
+	local join = heading.join:FindFirstChild("Label") :: TextLabel?
+	if join then
+		join.Text = if full then "JOIN CODE" else "CODE"
+	end
+	local buttonGap = if full then MENU.HEADING_BUTTON_GAP else MENU.HEADING_BUTTON_GAP_SHORT
+	local function place(button: any, left: number, width: number, shown: boolean): number
+		button.Position = UDim2.new(0, left, 0.5, 0)
+		button.Size = UDim2.fromOffset(width, pressHeight)
+		button.Visible = shown
+		local plate = button:FindFirstChild("Plate")
+		if plate then
+			plate.Size = UDim2.new(1, 0, 0, backHeight)
+		end
+		return left + width + buttonGap
+	end
+	place(backButton, 0, if tiny then MENU.BACK_WIDTH_TINY else MENU.BACK_WIDTH, true)
+	local x = rowWidth - (if full then wide else narrow)
+	x = place(heading.party, x, if full then MENU.PARTY_WIDTH else MENU.PARTY_WIDTH_SHORT, offered)
+	x = place(heading.join, x, if full then MENU.JOIN_WIDTH else MENU.JOIN_WIDTH_SHORT, offered)
+	place(heading.servers, x, if full then MENU.SERVERS_WIDTH else MENU.SERVERS_WIDTH_SHORT, offered)
+
+	--[[ How a pad walks this page: along the heading row, down from any of it to
+	     the first card, along the cards, up from any of them to BACK, and down to
+	     the nav cell under the card it is on. Written out because the engine's
+	     own guess goes by distance, and from a tall card the nearest thing up is
+	     whichever button happens to be over its middle. Up from the nav row
+	     changes with the page, so setPage has it. ]]
+	local walk = if offered
+		then { backButton, heading.party, heading.join, heading.servers }
+		else { backButton }
+	for index, button in walk do
+		button.NextSelectionLeft = walk[index - 1]
+		button.NextSelectionRight = walk[index + 1] or (if index == 1 then firstModeButton else nil)
+		button.NextSelectionDown = firstModeButton
+	end
+	for index, entry in modeEntries do
+		local before, after = modeEntries[index - 1], modeEntries[index + 1]
+		entry.button.NextSelectionLeft = if before then before.button else nil
+		entry.button.NextSelectionRight = if after then after.button else nil
+		entry.button.NextSelectionUp = backButton
+		-- The card's middle, as a share of the nav row's width, and the cell nearest it.
+		local middle = ((index - 1) * (cardWidth + cardGap) + cardWidth * 0.5)
+			/ ((1 - MENU.COLUMN_X * 2) * referenceWidth)
+		local cell = math.floor((middle - NAV_WIDTH * 0.5) / (NAV_WIDTH + MENU.NAV_GAP) + 0.5) + 1
+		local under = navEntries[math.clamp(cell, 1, #navEntries)]
+		entry.button.NextSelectionDown = if under then under.button else nil
 	end
 
-	--[[ The nav row narrows with the screen — four entries across 82% of a phone
-	     held upright is about 86 reference pixels each, and "LOADOUTS" at
-	     TEXT.Large does not fit in that. The sub-line goes with it: two lines of
-	     type in a 46-pixel row that has shrunk is one line too many. ]]
+	--[[ The nav row narrows with the screen: a cell on the smallest phone is about
+	     90 reference pixels wide. Its label keeps its size there (buildNav has it
+	     step down if it ever does not fit), because a phone draws every size at
+	     three quarters and these are the words a thumb is looking for. The
+	     sub-line goes: two lines of type in a cell that small is one too many.
+	     That leaves one word in a cell two lines tall, and it stands in the
+	     middle of it, `drop` lower than it would. ]]
+	local typed = TEXT.Large + 2 + (if compact then 0 else TEXT.Body)
+	local drop = if compact then (MENU.NAV_HEIGHT - typed) * 0.5 else 0
 	for _, entry in navEntries do
-		entry.label.TextSize = if compact then TEXT.Body else TEXT.Large
-		entry.label.Size = UDim2.new(1, 0, 0, entry.label.TextSize + 2)
 		entry.line.Visible = not compact
-		entry.line.Position = UDim2.fromOffset(0, entry.label.TextSize + 2)
+		--[[ Moved by its box, which it is centred in: the label's own Position is
+		     UI/MenuFeel's, which lifts it from there on focus. ]]
+		entry.label.Size = UDim2.new(1, 0, 0, TEXT.Large + 2 + 2 * drop)
 		--[[ The focus underline sits two pixels under the last line of type
 		     showing: the sub-line on a desktop, the title alone on a phone,
 		     where the sub-line has gone and an underline at the foot of the
 		     cell would belong to nothing. ]]
-		entry.underline.Position =
-			UDim2.new(0.5, 0, 0, entry.label.TextSize + 2 + (if compact then 0 else TEXT.Body) + 2)
+		entry.underline.Position = UDim2.new(0.5, 0, 0, drop + typed + 2)
+		--[[ The hairline before the cell spans the same type, two short at each
+		     end; on a phone, most of the cell, so that seven short words still
+		     read as seven places to press. ]]
+		if entry.separator then
+			local short = if compact then 6 else 2
+			local across = entry.separator.Position.X
+			entry.separator.Position = UDim2.new(across.Scale, across.Offset, 0, short)
+			entry.separator.Size = UDim2.fromOffset(1, typed + 2 * (drop - short))
+		end
 	end
+
+	--[[ THE COLD OPEN's frame (UI/MenuCinema): the letterbox's top bar, and
+	     navTop, where the bottom bar's top edge rests, so the bars fill the two
+	     margins this layout has just left. The gate goes on a phone. ]]
+	callController("MenuCinema", "layout", referenceHeight, referenceWidth, topBar, navTop, compact)
 
 	--[[ The nameplate, top right (UI/MenuNameplate): its own module, laid out
 	     from here because this is where the menu learns how tall it is. One
-	     row below UITheme.Nameplate.CompactBelow, so it ends above the lobby
-	     panel on the smallest phone. ]]
-	callController("MenuNameplate", "layout", referenceHeight)
+	     row below UITheme.Nameplate.CompactBelow, and that row is centred in
+	     the top bar, clear of tonight's poster under it. ]]
+	callController("MenuNameplate", "layout", referenceHeight, topBar)
+
+	--[[ Tonight's poster (UI/MenuTonight), in the band between the letterbox's two
+	     bars; and between PLAY's column and the poster's left edge the subtitle
+	     line (UI/MenuCinema), its middle SubtitleLift above the nav row. Not on a
+	     phone, and not in a window so short that PLAY leaves it no air. ]]
+	callController("MenuTonight", "layout", referenceHeight, referenceWidth, topBar, navTop, compact)
+	local tonight = Registry.find("MenuTonight")
+	local sheetLeft = if tonight then tonight:getLeft() else (1 - MENU.COLUMN_X) * referenceWidth
+	callController(
+		"MenuCinema",
+		"placeSubtitle",
+		MENU.COLUMN_X * referenceWidth,
+		navTop - UITheme.Cinema.SubtitleLift - 12,
+		sheetLeft - UITheme.Cinema.SubtitleGap - MENU.COLUMN_X * referenceWidth,
+		24,
+		not compact and navTop - (playTop + playHeight) >= UITheme.Cinema.SubtitleRoom
+	)
 
 	--[[ The results poster has a phone layout of its own now, on the same
 	     COMPACT_HEIGHT line. It used to have none: at 520 reference pixels the
 	     WAVE line printed over the verdict and the third row of names ran under
 	     PLAY AGAIN. See UI/ResultsReveal. ]]
 	if state.reveal then
-		state.reveal:layout(referenceHeight)
+		state.reveal:layout(referenceHeight, referenceWidth)
 	end
+	--[[ The smallest type on both screens goes up a size on a phone, where Tiny is
+	     nine real pixels: the version, and the scoreboard's column heads, which
+	     the reveal places and leaves at the size they were made. ]]
+	local least = if compact then TEXT.Small else TEXT.Tiny
+	local version = menuLayer:FindFirstChild("Version") :: TextLabel?
+	if version then
+		version.TextSize = least
+	end
+	local header = resultsLayer:FindFirstChild("Header")
+	for _, label in if header then header:GetChildren() else {} do
+		label.TextSize = least
+	end
+
+	--[[ Last: CAREER's pip shows only in the phone layout, and compactLayout
+	     was set above. ]]
+	refreshCareerLine()
 end
 
 local function refreshScale()
@@ -2843,7 +3300,7 @@ local function refreshScale()
 	--[[ The layout follows the scale, because the two are the same question:
 	     how much room this screen actually has in the units everything below is
 	     written in. See layoutColumns. ]]
-	layoutColumns(height / factor)
+	layoutColumns(height / factor, camera.ViewportSize.X / factor)
 end
 
 --[[ The viewport signal belongs to the camera, and the camera is replaced on
@@ -2880,11 +3337,20 @@ local function build()
 	--[[ Between the root and the content layer, and that ordering is the whole
 	     of what puts it behind the interface: ZIndexBehavior is Sibling, so
 	     equal-ZIndex siblings draw in creation order. Reached through the
-	     Registry rather than required, because this file is 182 top-level locals
-	     against audit.py's ceiling of 185 and a backdrop is not worth one of the
-	     three that are left. ]]
+	     Registry rather than required, because this file's top-level locals are a
+	     budget (see the header) and a backdrop is not worth one of them. ]]
 	callController("MenuBackdrop", "attach", menuRoot)
-	menuLayer = newLayer(menuRoot)
+	--[[ THE COLD OPEN's frame — the letterbox, the gate and the film grain
+	     (UI/MenuCinema) — in a layer of its own between the two, by the same
+	     rule: made after the photograph and before the content layer, so the
+	     bars cover the picture and every word and button draws over the bars
+	     and the grain. Through the Registry, as the backdrop is. ]]
+	callController("MenuCinema", "attach", menuRoot)
+	--[[ OUT TO THE GLASS, in the header: this sends the ScreenGui out to the edges
+	     of the picture, and the root, the photograph and the letterbox with it,
+	     and hands back a frame over the safe area for the layer every word and
+	     button lives in. Made here, so it draws where that layer always has. ]]
+	menuLayer = newLayer(require(script.Parent.SafeArea).inner(gui, "Safe", menuRoot))
 
 	trove:add(function()
 		if viewportConnection then
@@ -2921,22 +3387,40 @@ local function build()
 	buildTitle()
 	buildPlay()
 	buildModes()
-	buildBriefing()
 	buildLobby()
 	buildNav()
 	--[[ Who the player is and what they hold, top right, where the balance
 	     used to be: UI/MenuNameplate. Reached through the Registry, the way the
 	     backdrop is and for the same reason, and placed by layoutColumns. ]]
 	callController("MenuNameplate", "attach", menuLayer)
+	-- And the subtitle line under PLAY, in this layer because it is a word.
+	callController("MenuCinema", "attachOver", menuLayer)
 	buildResults()
 	buildTeleport()
 
 	--[[ And the intro, after everything it switches on exists. It writes
 	     nothing until the first open() plays it. ]]
 	local navFeels = {}
+	--[[ And the hairlines between the cells and CAREER's dot, which come up
+	     with the row rather than sitting lit in the dark at boot: the dot
+	     with CAREER's own cell, the one it rides on, so it is never lit on a
+	     cell that has not arrived yet. ]]
+	local separators = {}
+	local pip, pipCell = nil, nil
 	for _, entry in navEntries do
 		table.insert(navFeels, entry.feel)
+		if entry.separator then
+			table.insert(separators, entry.separator)
+		end
+		if entry.pip and not pip then
+			pip, pipCell = entry.pip, entry.feel
+		end
 	end
+	--[[ The cinema's handle and the poster's, the tables the intro writes the
+	     letterbox's numbers and the photograph's light into. Found here rather
+	     than through callController, which drops whatever a method returns. ]]
+	local cinema = Registry.find("MenuCinema")
+	local tonight = Registry.find("MenuTonight")
 	state.intro = MenuIntro.new({
 		kicker = titleKicker,
 		fading = titleFading,
@@ -2947,11 +3431,17 @@ local function build()
 		feel = state.feel,
 		play = state.playFeel,
 		nav = navFeels,
+		cinema = if cinema and typeof(cinema.handle) == "function" then cinema:handle() else nil,
+		tonight = if tonight then tonight:handle() else nil,
+		navSeparators = separators,
+		navSeparatorRest = MENU.NAV_SEPARATOR,
+		navPip = pip,
+		navPipCell = pipCell,
 	})
 
-	--[[ The root page is the built state, not just the opened one: the mode
-	     entries are constructed visible and would show through the first frame
-	     of the menu otherwise. ]]
+	--[[ The root page is the built state, not just the opened one: the cards are
+	     constructed visible and would show through the first frame of the menu
+	     otherwise. ]]
 	setPage("Root")
 	refreshScale()
 end
@@ -3086,7 +3576,8 @@ function MainMenuController:start()
 		     up, and it has to fill in rather than wait for the next round. ]]
 		if store.paid then
 			trove:add(store.paid:connect(function(payload: any)
-				payoutShown = payload
+				-- With the menu up there is no poster to show it on, and the next one is another round's.
+				payoutShown = if state.open then nil else payload
 				if state.results then
 					applyPayout(payload)
 				end
@@ -3096,7 +3587,15 @@ function MainMenuController:start()
 	refreshCareerLine()
 
 	trove:connect(Remotes.Event.LobbyStateChanged.OnClientEvent, onLobbyState)
-	trove:connect(Remotes.Event.RoundEnded.OnClientEvent, showResults)
+	--[[ The result, to everybody who was there for it, the ones watching
+	     included. Not over this menu: whoever has it open walked out of that
+	     round or never joined it, and the poster used to come down over what
+	     they were doing and tell them how a round they were not in had gone. ]]
+	trove:connect(Remotes.Event.RoundEnded.OnClientEvent, function(payload: any)
+		if not state.open then
+			showResults(payload)
+		end
+	end)
 
 	--[[
 		The server sending everybody home after a wipe.
@@ -3110,7 +3609,13 @@ function MainMenuController:start()
 	--[[ isOpen() counts the results poster, so the old test skipped exactly the
 	     case this remote is for: the wipe poster stayed up for its whole 30
 	     seconds instead of the server's 8. ]]
+	--[[ Never for a player in a running round, which it is not about: it is
+	     sent as the last one's poster ends, and a client that was still
+	     loading then is only given it now, as this connects. ]]
 	trove:connect(Remotes.Event.ReturnToMenu.OnClientEvent, function()
+		if inRound() then
+			return
+		end
 		if state.results then
 			dismissResults()
 		elseif not state.open then
@@ -3129,19 +3634,26 @@ function MainMenuController:start()
 		MainMenuController:close()
 	end)
 
-	-- Walking out drops the "you're in" state with it.
+	--[[ Walking out drops the "you're in" state with it, and always ends in the
+	     menu: LEAVE MATCH opens it at once, but the first wave starting before
+	     the server has answered closes it again, as for anybody in the round. ]]
 	trove:connect(player:GetAttributeChangedSignal(PA.LeftMatch), function()
 		if player:GetAttribute(PA.LeftMatch) == true then
 			state.committed = false
+			state.walkedOut = state.walkedOut or (state.inRound and state.roundState == ROUND.InProgress)
 			refreshLobby()
+			if not state.results then
+				MainMenuController:open()
+			end
 		end
+		yieldToRound()
 	end)
 
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.CurrentMap), refreshMapLine)
 	trove:connect(Remotes.Event.MapLoading.OnClientEvent, refreshMapLine)
 	refreshMapLine()
-	--[[ The lobby panel's Campaign caption, as a tower is lit or the door
-	     shuts mid-round: LobbyStateChanged is only re-sent when one of its own
+	--[[ The lobby panel's Campaign caption, as a tower is lit or the finale
+	     unlocks: LobbyStateChanged is only re-sent when one of its own
 	     fields changes, or on its slow repeat. ]]
 	for _, key in { GA.CampaignTowersEver, GA.CampaignState } do
 		trove:connect(Workspace:GetAttributeChangedSignal(key), refreshLobby)
@@ -3152,45 +3664,64 @@ function MainMenuController:start()
 		The way back off the mode page without a mouse.
 
 		Escape and B are what every other screen in this game closes on, and the
-		mode list is a page rather than a panel, so they step back one instead of
+		modes are a page rather than a panel, so they step back one instead of
 		closing anything. On the root page they do nothing at all — the main menu
 		in the lobby is not something a player should be able to dismiss into an
 		empty screen.
 
 		`processed` is respected for Escape so going to the Roblox menu is not
-		also a page change. Not for B: with a mode button selected the engine
-		marks B processed, which is every press on this page.
+		also a page change. Not for B: with a card selected the engine marks B
+		processed, which is every press on this page.
 	]]
 	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
 		--[[ LIGHTS ON: any press finishes the title's intro on the frame it
 		     happens. Nothing here sinks it, so it still lands on whatever it
-		     hit — a tap on PLAY at t 0.2 opens PLAY. ]]
+		     hit — a tap on PLAY at t 0.2 opens the modes. ]]
 		if state.open and MenuIntro.isPress(input) then
 			state.intro:skip()
 		end
-		if not state.open or state.page ~= "Modes" then
+		if not state.open or state.page ~= "Modes" or state.teleporting then
 			return
 		end
 		local key = input.KeyCode
-		if key == Enum.KeyCode.ButtonB then
-			--[[ Only when the press is the menu's: B is also how every panel
-			     opened over this page closes, and the map vote sits over it
-			     through the countdown. Taking B there reset the page and
-			     cleared the vote's pad selection. ]]
-			if state.voteOpen then
+		if key ~= Enum.KeyCode.ButtonB and key ~= Enum.KeyCode.Escape then
+			return
+		end
+		--[[ Only when the press is the menu's. Both keys also hide the map vote,
+		     which sits over this page through the countdown, and close every panel
+		     opened from it, PARTY's own among them; taking the press here as well
+		     turned the page under them, cleared the vote's pad selection, and
+		     played two MenuBacks for one press. The vote puts off hiding until
+		     this has run, so asking it is enough. A panel does not, and may have
+		     closed already by the time this runs, so it counts if one was up when
+		     the menu last asked. ]]
+		if state.voteOpen or state.covered or LobbyClock.isCovered() then
+			return
+		end
+		if key == Enum.KeyCode.Escape then
+			if processed then
 				return
 			end
+		else
 			local selected = GuiService.SelectedObject
 			if selected ~= nil and not selected:IsDescendantOf(gui) then
 				return
 			end
-			UiSound.play(AudioConfig.UI.MenuBack)
-			setPage("Root")
-		elseif key == Enum.KeyCode.Escape and not processed then
-			UiSound.play(AudioConfig.UI.MenuBack)
-			setPage("Root")
 		end
+		setPage("Root", true)
 	end)
+	--[[ And a pad picked up with the menu already on screen, which is nobody's
+	     opening: it lands where a pad that opened it would have. Only with nothing
+	     selected, so a mouse nudged on the desk does not send a pad that is half
+	     way along the nav row back to PLAY. ]]
+	local device = Registry.find("InputController")
+	if device and device.schemeChanged then
+		trove:add(device.schemeChanged:connect(function()
+			if (state.open or state.results) and GuiService.SelectedObject == nil then
+				refreshVisibility()
+			end
+		end))
+	end
 	trove:connect(Remotes.Event.DamageTaken.OnClientEvent, MainMenuStats.onDamageTaken)
 	trove:connect(Remotes.Event.SurvivorStateChanged.OnClientEvent, MainMenuStats.onSurvivorStateChanged)
 
@@ -3215,19 +3746,27 @@ function MainMenuController:start()
 	end)
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), function()
 		onRoundState(Attributes.get(Workspace, GA.RoundState, ROUND.Lobby))
+		yieldToRound()
 	end)
 
 	trove:connect(player:GetAttributeChangedSignal(PA.ReviveProgress), MainMenuStats.noteHelpProgress)
 	trove:connect(player:GetAttributeChangedSignal(PA.State), reassertFreeCursor)
+	trove:connect(player:GetAttributeChangedSignal(PA.State), yieldToRound)
 
-	--[[ MatchmakingService teleports a player to another server without sending
-	     them anything first, so the engine's own signal is the only warning this
-	     screen gets. Without it the player's game simply stops responding. ]]
+	--[[ A player can be teleported to another server without being sent anything
+	     first, so the engine's own signal is the only warning this screen is
+	     sure to get. Without it the player's game simply stops responding. ]]
 	trove:connect(player.OnTeleport, function(teleportState: Enum.TeleportState)
 		if teleportState == Enum.TeleportState.Failed then
 			state.teleporting = false
 			state.pending = ""
-			setMessage("That server could not be reached. Pick a mode to play here.")
+			--[[ And no more than that. The server makes a party's move, or a typed
+			     code's, once more by itself, and HOLD ON is back a moment later:
+			     told to pick a mode meanwhile, a player would be walking away
+			     from the friends they are on their way to. Whoever has given up
+			     says what to do next, the matchmaker here and a party on its
+			     own page. ]]
+			setMessage("That server could not be reached.")
 		else
 			state.teleporting = true
 		end
@@ -3236,6 +3775,10 @@ function MainMenuController:start()
 
 	watchViewport()
 	trove:connect(Workspace:GetPropertyChangedSignal("CurrentCamera"), watchViewport)
+	--[[ And when Roblox's top bar moves or a resize has settled (UI/SafeArea,
+	     at most once a frame): the kicker keeps clear of the bar's buttons, so
+	     the layout has to hear about them. ]]
+	trove:add(require(script.Parent.SafeArea).changed:connect(refreshScale))
 
 	trove:connect(RunService.RenderStepped, update)
 
@@ -3244,8 +3787,17 @@ function MainMenuController:start()
 	     another server's matchmaker sent here for it is admitted once this
 	     client has booted (the bootstrap's RequestInitialState, after every
 	     start), so their RoundInProgress closes this a moment after it opens;
-	     the test stays for one that lands while this was starting. ]]
-	if not state.committed then
+	     the test stays for one that lands while this was starting.
+
+	     And unless they are in it already. A round spawns everybody in the
+	     server, the ones still loading too, so a phone or a tablet can finish
+	     loading into a round its player has been standing in for a minute.
+	     They get the round: the menu used to open over their own body, and
+	     nothing closed it before the first wave, or at all after it. ]]
+	state.inRound = inRound()
+	if state.inRound then
+		callController("SplashController", "skip")
+	elseif not state.committed then
 		self:open()
 	end
 end

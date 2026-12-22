@@ -11,10 +11,11 @@
 	Two things, and they are the reason this exists.
 
 	The first is teammates. Every survivor panel in the game carries a health
-	bar, a state and a revive clock, and not one byte about equipment. So "does
-	anybody have a medkit", which is the single most-asked question in a co-op
-	zombie game, is a question the interface does not take. A team answers it by
-	typing it into chat while something is chasing them.
+	bar, a state and a revive clock, and of their equipment only what is in their
+	hands. So "does anybody have a medkit", which is the single most-asked
+	question in a co-op zombie game, is a question the rest of the interface does
+	not take. A team answers it by typing it into chat while something is chasing
+	them.
 
 	The second is what your own gear actually IS. A hotbar tile shows you the gun
 	and stops. It does not say it is a rifle, that it hits for 33, or that the
@@ -22,6 +23,13 @@
 	information exists — it is in WeaponConfig and GameConfig, and the shop
 	shows it — but the shop is a menu you cannot open mid-round, so between the
 	safe room and the finale there is nowhere to find it out.
+
+	── AND WHO THEY ARE ─────────────────────────────────────────────────────────
+	This is the one list of the people in the round with you that has room for
+	more than a health bar, so their card is on it: the level and the worn title
+	beside the name, and under what they carry one line of what they have done
+	(UI/ServiceTag). Under, because it is worth knowing and it is not what the
+	screen was opened for.
 
 	── IT IS PURELY A READOUT ───────────────────────────────────────────────────
 	Nothing here is interactive and nothing here is sent. No item is used, no
@@ -55,7 +63,9 @@ local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
+local Identity = require(script.Parent.Identity)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local ServiceTag = require(script.Parent.ServiceTag)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
 
@@ -96,10 +106,14 @@ local KIT_CONTENT_HEIGHT = (TEXT.Tiny + 2) + (TEXT.Body + 2) + (TEXT.Tiny + 2)
 local ROW_HEIGHT = KIT_CONTENT_HEIGHT + 10
 local ROW_HEIGHT_TOUCH = KIT_CONTENT_HEIGHT + 18
 
--- Two lines: the name, and what they are carrying.
+--[[ Two lines: the name, and what they are carrying. Somebody with anything on
+     their card has it as a third, and a row that much taller. ]]
 local SQUAD_CONTENT_HEIGHT = (TEXT.Body + 4) + (TEXT.Small + 2)
+local SQUAD_CARD_HEIGHT = TEXT.Small + 2
 local SQUAD_ROW_HEIGHT = SQUAD_CONTENT_HEIGHT + 10
 local SQUAD_ROW_HEIGHT_TOUCH = PANEL.RowHeightTouch
+-- What a name and a title stop short of, on their line: PINNED, the widest condition.
+local SQUAD_STATE_WIDTH = 48
 
 local BODY_TOP = HEADER_HEIGHT + LAYOUT.PanelPadding + CAPTION_HEIGHT
 
@@ -133,7 +147,8 @@ local KIT_SLOTS = {
 --[[ What a teammate's row reports, and in the order somebody scanning for help
      wants it: the thing that saves a life, then the thing that buys time, then
      the thing that clears a room. Their guns are not here on purpose — you
-     cannot borrow a rifle, so it is not information you can act on. ]]
+     cannot borrow a rifle, so it is not something to look up. The one in their
+     hands is a word on their panel (TeamPanel). ]]
 local SQUAD_SLOTS = {
 	{ short = "KIT", id = LA.HealthItemId },
 	{ short = "PILLS", id = LA.PillItemId },
@@ -256,11 +271,27 @@ local function menuIsOpen(): boolean
 	return ok and open == true
 end
 
+--[[ Whether PAUSED is over this. P opens it on top of whatever is up, and this
+     panel's own key still puts it away from underneath. The controls are then
+     PAUSED's to give back, as they are this one's when that closes first
+     (PauseController's sharesScreen). ]]
+local function pausedOver(): boolean
+	local pause = Registry.find("PauseController")
+	if not pause or typeof(pause.isOpen) ~= "function" then
+		return false
+	end
+	local ok, open = pcall(pause.isOpen, pause)
+	return ok and open == true
+end
+
 local function setSuppressed(value: boolean)
 	if state.suppressed == value then
 		return
 	end
 	state.suppressed = value
+	if not value and pausedOver() then
+		return
+	end
 	callController("InputController", "setEnabled", not value)
 	callController("CrosshairController", "setVisible", not value)
 	callController("PromptController", "setEnabled", not value)
@@ -373,6 +404,10 @@ local function refreshSquad()
 	rowTrove:clean()
 
 	local rowHeight = if isTouch() then SQUAD_ROW_HEIGHT_TOUCH else SQUAD_ROW_HEIGHT
+	-- How wide a row's lines are: the column, less the scroll bar and the row's own margins.
+	local lineWidth = panel.Size.X.Offset * (1 - KIT_WIDTH)
+		- (LAYOUT.PanelPadding * 4 + COLUMN_GAP + 4)
+		- (PANEL.ScrollBarWidth + 2)
 	local order = 0
 	for _, other in Players:GetPlayers() do
 		if other == player or other == leaving then
@@ -388,23 +423,31 @@ local function refreshSquad()
 		order += 1
 		local row = Widgets.frame(squadList, "Mate" .. order, COLOR.PanelRaised, PANEL.RaisedFill)
 		row.LayoutOrder = order
-		row.Size = UDim2.new(1, -PANEL.ScrollBarWidth - 2, 0, rowHeight)
 		Widgets.stroke(row, COLOR.Border)
 		rowTrove:add(row)
 
-		local edge = Widgets.frame(row, "Edge", COLOR.Border, 0)
+		-- Whose row it is, the way their panel says it: the stripe and the name in their colour.
+		local edge = Widgets.frame(row, "Edge", Identity.color(other), 0)
 		edge.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 1, 0)
 
 		-- Centred as a block, for the same reason the kit rows are. See buildKitRow.
 		local body = Widgets.frame(row, "Body", nil, 1)
 		body.AnchorPoint = Vector2.new(0, 0.5)
 		body.Position = UDim2.new(0, LAYOUT.PanelPadding + 4, 0.5, 0)
-		body.Size = UDim2.new(1, -(LAYOUT.PanelPadding * 2 + 4), 0, SQUAD_CONTENT_HEIGHT)
 
-		local name = Widgets.label(body, "Name", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
+		local tag = ServiceTag.read(other)
+		local card = ServiceTag.card(body, tag, lineWidth)
+		local cardHeight = if card then SQUAD_CARD_HEIGHT else 0
+		if card then
+			card.Position = UDim2.fromOffset(0, SQUAD_CONTENT_HEIGHT)
+		end
+		row.Size = UDim2.new(1, -PANEL.ScrollBarWidth - 2, 0, rowHeight + cardHeight)
+		body.Size = UDim2.new(1, -(LAYOUT.PanelPadding * 2 + 4), 0, SQUAD_CONTENT_HEIGHT + cardHeight)
+
+		local name = Widgets.label(body, "Name", FONT.Heading, TEXT.Body, Identity.color(other))
 		name.Size = UDim2.new(0.62, 0, 0, TEXT.Body + 2)
 		name.TextTruncate = Enum.TextTruncate.AtEnd
-		name.Text = string.upper(other.DisplayName)
+		name.Text = Identity.name(other)
 
 		--[[ Their condition, beside their name, because what somebody on the floor
 		     is carrying is exactly what you want to know — you are about to be
@@ -431,6 +474,8 @@ local function refreshSquad()
 			condition.Text = "HURT"
 			condition.TextColor3 = COLOR.HealthHurt
 		end
+		-- Their level and title beside the name, on all of the line but where that goes.
+		ServiceTag.wear(name, tag, lineWidth - SQUAD_STATE_WIDTH)
 
 		local carried = Widgets.label(body, "Carried", FONT.Body, TEXT.Small, COLOR.TextSecondary)
 		carried.Position = UDim2.fromOffset(0, TEXT.Body + 4)
@@ -729,9 +774,10 @@ function BackpackController:start()
 		local own = Trove.new()
 		watchers[other] = own
 		trove:add(own)
-		for _, name in { LA.ThrowableId, LA.HealthItemId, LA.PillItemId, PA.State } do
+		for _, name in { LA.ThrowableId, LA.HealthItemId, LA.PillItemId, PA.State, PA.Colour } do
 			own:connect(other:GetAttributeChangedSignal(name), squadChanged)
 		end
+		own:add(ServiceTag.watch(other, squadChanged))
 	end
 	for _, other in Players:GetPlayers() do
 		watch(other)

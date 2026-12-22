@@ -1,7 +1,7 @@
 --!nonstrict
 --[[
-	PoseWeldProbe — is a survivor's gun still in their hand, and is their body
-	still in one piece, on THIS screen?
+	PoseWeldProbe — is a survivor's gun in their hand, is their body in one
+	piece, and do their hands reach the ledge, on THIS screen?
 
 	Paste into the Roblox Studio COMMAND BAR during a Play session and press
 	Enter. Run it twice: once with the command bar set to Server, once set to
@@ -10,38 +10,76 @@
 
 	── WHY THIS EXISTS ─────────────────────────────────────────────────────────
 	The survivor poses are drawn by each client on its own screen, while the gun
-	is welded to the hand by the server. In alpha61's lineup the pistol of a
-	downed survivor on the avatar joint upgrade floated two studs from an empty
-	hand. Either the weld itself holds the wrong offset (both sides print the
-	same wrong number), or the weld is right and this client draws the gun where
-	the server's hand is (the two sides print different numbers). Those need
-	different fixes, and only the engine can say which it is.
+	is welded to the hand by the server. The pictures of alpha61's lineup showed a
+	pistol floating beside a helmet and a ridden body torn limb from limb, and
+	could not say why, or whether a real teammate had it too. The numbers could.
+	The pistol's weld held the wrong place, the same on both sides, and only in
+	the lineup; every joint of the ridden body was whole, and only its drawing
+	trailed; and a real teammate had neither fault. Run it again whenever the way
+	a gun is held or a body is hung has changed.
 
 	── WHAT IT LOOKS AT ────────────────────────────────────────────────────────
-	Every stand-in in the pose lineup, and every player's own character. For a
-	real survivor use two players: put one down with the Poses switch and run
-	this in the OTHER player's client.
+	Every stand-in in the pose lineup, every player's own character, and any
+	special close enough to a pinned survivor to be holding them. For a real
+	survivor use two players: put one down with the Poses switch and run this in
+	the OTHER player's client (your own body is never posed on your own screen).
 
 	── WHAT IT PRINTS ──────────────────────────────────────────────────────────
-	One block per body, each line starting [PoseWeldProbe] SERVER or CLIENT:
-	  BODY    its name, the joint type, whether the root is anchored
-	  GUN     how far the held model is from the hand, and each weld on the
-	          hand as the second part's place in the first part's space
-	  ROOTS   the assembly root of the body, the arm and the gun
+	Each line starts [PoseWeldProbe] SERVER or CLIENT. A real player is always
+	printed in full; a stand-in only when something is wrong with it (set ALL to
+	true below for every one of them).
+	  BODY    its name, state, joint type, and whether the root is anchored
+	  SIZES   its upper arm, forearm, hand, chest and head
+	  GUN     one line for each hand that holds one: where it is in that hand's
+	          own space, how far its grip is from the hand's, and how far it is
+	          from where its weld says. The first is the same on the server and on
+	          every client, and the other two are nothing, or something is wrong.
+	          (Only a gun has a grip to measure: not a kit, not a throwable.)
+	  KIT     whether the kit on the back is hidden (a lying body's is, on
+	          clients)
+	  LEDGE   a hanging body's hands: how far the end of each is above the lip
+	          (0.15 is what the poser asks for), how far its arm's near side is
+	          off the wall, and the chest's gap. Only a client's are posed: the
+	          server's hang down at the sides
+	  ROOTS   the assembly root of the body, the hand and the gun
 	  ARM     each right-arm joint: kinematic, enabled, its Transform
 	  GAPS    the widest gap any body joint opened over two seconds, and which
-	          joint. A joint in one piece stays under 0.05 studs.
+	          joint. A joint in one piece stays under 0.05 studs
+	Then one RESULT line for this side. Nothing wrong reads:
+	  RESULT 0 guns off the hand, 0 guns in hanging hands, 0 grips off the lip,
+	  0 bodies in pieces, of <n> bodies
 ]]
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+-- Print every stand-in's block, not only the ones with something wrong.
+local ALL = false
+
 local SIDE = if RunService:IsServer() then "SERVER" else "CLIENT"
 local TAG = "[PoseWeldProbe] " .. SIDE
 local HANDS = "FL_CarriedHands"
+local BACK = "FL_CarriedBack"
+local HANGING = "LedgeHanging"
 local SAMPLE_SECONDS = 2
 local ARM = { "UpperTorso", "RightUpperArm", "RightLowerArm", "RightHand", "Torso", "Right Arm" }
+local MEASURED = { "RightUpperArm", "RightLowerArm", "RightHand", "Right Arm", "UpperTorso", "Torso", "Head" }
+
+--[[ What counts as wrong, in studs. The gun's is how far its grip is from the
+     hand's, or it from where its own weld puts it; the ledge's are
+     pose_previz.py's check 4, a little wider, because a hand here is caught
+     mid-sway or half way through a pull-up. HANG_DROP is MapConfig.Ledges'. ]]
+local GUN_OFF = 0.05
+local PIECES = 0.05
+local HAND_LOW = -0.15
+local ARM_GAP = 0.3
+local HANG_DROP = 2.6
+local WALL_REACH = 4.5
+local HOLDING_RANGE = 6
+
+-- CarryVisualService's HAND_OFFSET: where a gun sits against the hand's own grip point.
+local HAND_OFFSET = CFrame.new(0, 0, -0.25) * CFrame.Angles(0, math.rad(-4), 0)
 
 local function vector(v: Vector3): string
 	return string.format("(%.2f, %.2f, %.2f)", v.X, v.Y, v.Z)
@@ -54,6 +92,26 @@ end
 local function turned(frame: CFrame): string
 	local _, angle = frame:ToAxisAngle()
 	return string.format("moved %s turned %.0f deg", vector(frame.Position), math.deg(angle))
+end
+
+--[[ How far a box reaches from its middle along a unit direction. ]]
+local function halfAlong(part: BasePart, axis: Vector3): number
+	local frame, size = part.CFrame, part.Size
+	return (
+		math.abs(frame.XVector:Dot(axis)) * size.X
+		+ math.abs(frame.YVector:Dot(axis)) * size.Y
+		+ math.abs(frame.ZVector:Dot(axis)) * size.Z
+	) / 2
+end
+
+local function partNamed(body: Model, ...): BasePart?
+	for _, name in { ... } do
+		local part = body:FindFirstChild(name)
+		if part and part:IsA("BasePart") then
+			return part
+		end
+	end
+	return nil
 end
 
 --[[ Every joint that moves a body part, as { name, gap() }. An accessory's own
@@ -98,18 +156,192 @@ local function jointsOf(body: Model): { any }
 	return list
 end
 
-local function report(body: Model, joints: { any }, widest: { [any]: number })
-	local root = body:FindFirstChild("HumanoidRootPart")
-	local hand = body:FindFirstChild("RightHand") or body:FindFirstChild("Right Arm")
-	if not root or not hand or not root:IsA("BasePart") or not hand:IsA("BasePart") then
-		print(TAG, "BODY", body.Name, "has no root or no right hand")
-		return
+-- A real survivor's state, or the one a stand-in is posing.
+local function stateOf(body: Model): string
+	local player = Players:GetPlayerFromCharacter(body)
+	local state = if player then player:GetAttribute("FL_State") else body:GetAttribute("FL_PoseState")
+	return if typeof(state) == "string" then state else "-"
+end
+
+local function gunOf(body: Model): BasePart?
+	local held = body:FindFirstChild(HANDS)
+	if not held then
+		return nil
 	end
+	local primary = if held:IsA("Model") then held.PrimaryPart else nil
+	return primary or held:FindFirstChildWhichIsA("BasePart", true)
+end
+
+--[[ What holds the gun, as { [limb] = { every joint from that limb to a part of
+     it } }. One hand, or both for a pair of pistols, which are a gun each. The
+     joints a gun's own parts are held together with are left out. ]]
+local function mountsOf(body: Model): { [BasePart]: { any } }
+	local held = body:FindFirstChild(HANDS)
+	local byLimb: { [BasePart]: { any } } = {}
+	for _, joint in (if held then held:GetDescendants() else {}) do
+		if joint:IsA("Weld") or joint:IsA("WeldConstraint") then
+			local limb, part = joint.Part0, joint.Part1
+			if limb and part and not limb:IsDescendantOf(held) then
+				byLimb[limb] = byLimb[limb] or {}
+				table.insert(byLimb[limb], joint)
+			end
+		end
+	end
+	return byLimb
+end
+
+--[[ How far the gun is from where its weld puts it, in the hand's own space. A
+     WeldConstraint says nowhere where that is, so for one there is no answer. ]]
+local function gunOff(mount: any): number?
+	local part0, part1 = mount.Part0, mount.Part1
+	if not mount:IsA("Weld") or not part0 or not part1 then
+		return nil
+	end
+	local told = mount.C0 * mount.C1:Inverse()
+	local drawn = part0.CFrame:ToObjectSpace(part1.CFrame)
+	return (drawn.Position - told.Position).Magnitude
+end
+
+--[[ How far a gun's own grip is from where the hand should be holding it: what
+     the eye sees, whatever the joint says. Worked out as CarryVisualService
+     (handGrip, holdPose) and the lineup line one up. A kit or a throwable is held
+     by its middle and has no grip point, so for one there is no answer. ]]
+local function gripOff(body: Model, limb: BasePart, part: BasePart): number?
+	local gun = body:FindFirstChild(HANDS)
+	if not gun then
+		return nil
+	end
+	for _, name in { "FL_Left", "FL_Right" } do
+		-- A pair is a gun a hand, each with a grip of its own.
+		local half = gun:FindFirstChild(name)
+		if half and part:IsDescendantOf(half) then
+			gun = half
+			break
+		end
+	end
+	local at = limb:FindFirstChild("LeftGripAttachment") or limb:FindFirstChild("RightGripAttachment")
+	local palm = if at and at:IsA("Attachment") then at.CFrame else CFrame.new(0, -limb.Size.Y / 2, 0)
+	for _, item in gun:GetDescendants() do
+		local host = item.Parent
+		if item:IsA("Attachment") and item.Name == "Grip" and host and host:IsA("BasePart") then
+			local held = host.CFrame * item.CFrame
+			return (held.Position - (limb.CFrame * palm * HAND_OFFSET).Position).Magnitude
+		end
+	end
+	return nil
+end
+
+--[[ The wall and lip a hanging body faces, looked for the way the poser looks:
+     from the root, HangDrop under the lip, along the way it faces. Nil when
+     nothing is there (hanging in the open). ]]
+local function wallOf(body: Model, root: BasePart): (Vector3?, Vector3?)
+	local ignore: { Instance } = { body }
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(ignore, player.Character)
+		end
+	end
+	local lineup = Workspace:FindFirstChild("FL_PoseLineup")
+	for _, name in { "Bodies", "Partners" } do
+		local folder = lineup and lineup:FindFirstChild(name)
+		if folder then
+			table.insert(ignore, folder)
+		end
+	end
+	local horde = Workspace:FindFirstChild("Infected")
+	if horde then
+		table.insert(ignore, horde)
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = ignore
+	params.RespectCanCollide = true
+
+	local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
+	local lip = root.Position + Vector3.new(0, HANG_DROP, 0)
+	local face = Workspace:Raycast(lip - Vector3.new(0, 0.3, 0), look * WALL_REACH, params)
+	if not face then
+		return nil, nil
+	end
+	local top = Workspace:Raycast(
+		face.Position + look * 0.3 + Vector3.new(0, 1.8, 0),
+		Vector3.new(0, -3.5, 0),
+		params
+	)
+	local height = if top then top.Position.Y else lip.Y
+	return Vector3.new(face.Position.X, height, face.Position.Z), face.Normal
+end
+
+--[[ One hanging body's hands against its lip. Returns the text and whether it
+     has lost its grip. Every hang holds on with the right hand; in the last
+     seconds the left lets go and flails, so a left hand off the lip on its own
+     is said and not counted. ]]
+local function ledgeReport(body: Model, root: BasePart): (string, boolean)
+	local edge, normal = wallOf(body, root)
+	if not edge or not normal then
+		return "no wall found in front (hanging in the open)", false
+	end
+	local words, lost = {}, false
+	for _, side in { "Right", "Left" } do
+		local hand = partNamed(body, side .. "Hand", side .. "LowerArm", side .. " Arm")
+		if hand then
+			-- A hand holds on by its end, however long it is; so does an arm with none.
+			local up = (hand.CFrame * Vector3.new(0, -hand.Size.Y / 2, 0)).Y - edge.Y
+			-- The hand's near side, or a thicker forearm's: that is what rests on the wall.
+			local gap = math.huge
+			for _, part in { hand, partNamed(body, side .. "LowerArm") or hand } do
+				gap = math.min(gap, (part.Position - edge):Dot(normal) - halfAlong(part, normal))
+			end
+			local bad = up < HAND_LOW or gap > ARM_GAP
+			local right = side == "Right"
+			lost = lost or (bad and right)
+			local note = if not bad
+				then ""
+				elseif right then " (!)"
+				else " (let go: right only in the last seconds)"
+			table.insert(
+				words,
+				string.format("%s ends %+.2f above, %.2f off the wall%s", hand.Name, up, gap, note)
+			)
+		end
+	end
+	local chest = partNamed(body, "UpperTorso", "Torso")
+	if chest then
+		table.insert(
+			words,
+			string.format(
+				"chest %.2f off the wall",
+				(chest.Position - edge):Dot(normal) - halfAlong(chest, normal)
+			)
+		)
+	end
+	return table.concat(words, "; "), lost
+end
+
+--[[ One body, measured: the lines to print and what is wrong with it. ]]
+local function examine(body: Model, joints: { any }, widest: { [any]: number }): (any, any)
+	local lines, wrong = {}, { gun = 0, hanging = 0, lip = 0, pieces = 0 }
+	local function say(...)
+		local words = { ... }
+		for index = 1, select("#", ...) do
+			words[index] = tostring(words[index])
+		end
+		table.insert(lines, table.concat(words, " "))
+	end
+
+	local root = partNamed(body, "HumanoidRootPart")
+	local hand = partNamed(body, "RightHand", "Right Arm")
+	if not root or not hand then
+		say("BODY", body.Name, "has no root or no right hand")
+		return lines, wrong
+	end
+	local state = stateOf(body)
 	local kind = if #joints > 0 then joints[1].kind else "no joints"
-	print(
-		TAG,
+	say(
 		"BODY",
 		body.Name,
+		"|",
+		state,
 		"|",
 		kind,
 		#joints,
@@ -119,44 +351,83 @@ local function report(body: Model, joints: { any }, widest: { [any]: number })
 		vector(root.Position)
 	)
 
-	local held = body:FindFirstChild(HANDS)
-	local gun = held and (if held:IsA("Model") then held.PrimaryPart else nil)
-	if held and not gun then
-		gun = held:FindFirstChildWhichIsA("BasePart", true)
-	end
-	if gun then
-		print(
-			TAG,
-			"  GUN",
-			gun.Name,
-			"is",
-			string.format("%.2f", (gun.Position - hand.Position).Magnitude),
-			"studs from the hand; in the hand's space",
-			vector(hand.CFrame:PointToObjectSpace(gun.Position))
-		)
-	else
-		print(TAG, "  GUN none")
-	end
-	for _, weld in body:GetDescendants() do
-		if weld:IsA("WeldConstraint") and (weld.Part0 == hand or weld.Part1 == hand) then
-			local part0, part1 = weld.Part0, weld.Part1
-			if part0 and part1 then
-				print(
-					TAG,
-					"  GUN weld",
-					part0.Name,
-					"->",
-					part1.Name,
-					"active",
-					weld.Active,
-					turned(part0.CFrame:ToObjectSpace(part1.CFrame))
-				)
-				break
-			end
+	local sizes = {}
+	for _, name in MEASURED do
+		local part = partNamed(body, name)
+		if part then
+			table.insert(sizes, name .. " " .. vector(part.Size))
 		end
 	end
-	print(
-		TAG,
+	say("  SIZES", table.concat(sizes, ", "))
+
+	local gun = gunOf(body)
+	if gun then
+		local mounts = mountsOf(body)
+		for limb, list in mounts do
+			--[[ The lineup's own pistol has a joint for every part. Its handle
+			     says where it is, so the line reads like a real gun's, and the
+			     worst of them how far off. ]]
+			local mount, off = list[1], nil
+			for _, joint in list do
+				if joint.Part1 == gun or joint.Part1.Name == "Handle" then
+					mount = joint
+				end
+				local far = gunOff(joint)
+				if far and far > (off or -1) then
+					off = far
+				end
+			end
+			local grip = gripOff(body, limb, mount.Part1)
+			say(
+				"  GUN",
+				mount.Part1.Name,
+				"in",
+				limb.Name,
+				turned(limb.CFrame:ToObjectSpace(mount.Part1.CFrame)),
+				if grip then string.format("| grip %.3f studs from the hand's", grip) else "| no grip point",
+				"| held by a",
+				mount.ClassName,
+				if off then string.format("%.3f studs from where it says", off) else ""
+			)
+			if math.max(off or 0, grip or 0) > GUN_OFF then
+				wrong.gun += 1
+			end
+		end
+		if next(mounts) == nil then
+			wrong.gun = 1
+			say("  GUN", gun.Name, "is held by NOTHING")
+		end
+		if state == HANGING then
+			wrong.hanging = 1
+			say("  GUN in a hanging hand: it should have been put away")
+		end
+	else
+		say("  GUN none")
+	end
+
+	local kit = body:FindFirstChild(BACK)
+	local case = kit and kit:FindFirstChildWhichIsA("BasePart", true)
+	if case then
+		say(
+			"  KIT",
+			case.Name,
+			"Transparency",
+			case.Transparency,
+			"LocalTransparencyModifier",
+			case.LocalTransparencyModifier
+		)
+	end
+
+	if state == HANGING then
+		local text, lost = ledgeReport(body, root)
+		say("  LEDGE", text)
+		-- The server never poses a body, so there is nothing to hold it to there.
+		if lost and SIDE == "CLIENT" and Players.LocalPlayer.Character ~= body then
+			wrong.lip = 1
+		end
+	end
+
+	say(
 		"  ROOTS body",
 		nameOf(root.AssemblyRootPart),
 		"| hand",
@@ -167,6 +438,7 @@ local function report(body: Model, joints: { any }, widest: { [any]: number })
 		#hand:GetConnectedParts(true)
 	)
 
+	local worst, worstName = 0, "none"
 	for _, joint in joints do
 		local inst = joint.inst
 		local child = if joint.kind == "Motor6D"
@@ -174,30 +446,22 @@ local function report(body: Model, joints: { any }, widest: { [any]: number })
 			else (inst.Attachment1 and inst.Attachment1.Parent)
 		if child and table.find(ARM, child.Name) then
 			local kinematic = if joint.kind == "AnimationConstraint" then tostring(inst.IsKinematic) else "-"
-			print(
-				TAG,
-				"  ARM",
-				child.Name,
-				"kinematic",
-				kinematic,
-				"enabled",
-				inst.Enabled,
-				turned(inst.Transform)
-			)
+			say("  ARM", child.Name, "kinematic", kinematic, "enabled", inst.Enabled, turned(inst.Transform))
 		end
-	end
-
-	local worst, worstName = 0, "none"
-	for _, joint in joints do
 		local gap = widest[joint] or 0
 		if gap > worst then
 			worst, worstName = gap, joint.name
 		end
 	end
-	print(TAG, "  GAPS widest", string.format("%.2f", worst), "studs at", worstName)
+	say("  GAPS widest", string.format("%.2f", worst), "studs at", worstName)
+	if worst > PIECES then
+		wrong.pieces = 1
+	end
+	return lines, wrong
 end
 
 local bodies: { Model } = {}
+local real: { [Model]: boolean } = {}
 local lineup = Workspace:FindFirstChild("FL_PoseLineup")
 local stand = lineup and lineup:FindFirstChild("Bodies")
 for _, body in (if stand then stand:GetChildren() else {}) do
@@ -206,8 +470,22 @@ for _, body in (if stand then stand:GetChildren() else {}) do
 	end
 end
 for _, player in Players:GetPlayers() do
-	if player.Character then
-		table.insert(bodies, player.Character)
+	local body = player.Character
+	if body then
+		table.insert(bodies, body)
+		real[body] = true
+		-- Whatever is on a pinned survivor has to stay in one piece too.
+		local root = partNamed(body, "HumanoidRootPart")
+		local horde = Workspace:FindFirstChild("Infected")
+		if root and horde and player:GetAttribute("FL_State") == "Pinned" then
+			for _, special in horde:GetChildren() do
+				local other = if special:IsA("Model") then partNamed(special, "HumanoidRootPart") else nil
+				if other and (other.Position - root.Position).Magnitude < HOLDING_RANGE then
+					table.insert(bodies, special)
+					real[special] = true
+				end
+			end
+		end
 	end
 end
 if #bodies == 0 then
@@ -231,7 +509,29 @@ while os.clock() - from < SAMPLE_SECONDS do
 		end
 	end
 end
+
+local total = { gun = 0, hanging = 0, lip = 0, pieces = 0 }
 for _, body in bodies do
-	report(body, joints[body], widest)
+	local lines, wrong = examine(body, joints[body], widest)
+	local bad = false
+	for key, count in wrong do
+		total[key] += count
+		bad = bad or count > 0
+	end
+	if ALL or bad or real[body] then
+		for _, line in lines do
+			print(TAG, line)
+		end
+	end
 end
-print(TAG, "done:", #bodies, "bodies")
+print(
+	TAG,
+	string.format(
+		"RESULT %d guns off the hand, %d guns in hanging hands, %d grips off the lip, %d bodies in pieces, of %d bodies",
+		total.gun,
+		total.hanging,
+		total.lip,
+		total.pieces,
+		#bodies
+	)
+)

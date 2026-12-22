@@ -14,6 +14,15 @@ reads it rather than naming kinds again.
 | **Metallic** | 6000 | **25/s** | yes | don't be in the lane, then fill the window |
 | **Bacteria Monster** | 3000 | **200/s** | yes | burn it, and stop standing still |
 
+**Arms up means an attack is coming**, from these four and from every other
+special. Both arms go up and forward for the whole of a wind-up and come down as
+the blow lands or the charge starts; a Hunter and a Jockey keep them up through
+the leap. It is the same sign a Common gives before it claws, so a player learns
+it once. `Support.telegraph` in each special's module asks for it, and
+`InfectedBrain:telegraph` times the arms itself, so none can be left in the air.
+It changes nothing about when an attack lands or how hard. A body with an attack
+clip of its own plays that for its ordinary claw instead.
+
 ---
 
 ## The Bacteria Monster
@@ -85,7 +94,9 @@ The thing above a Tank, and deliberately not a bigger one. Every mechanic is
 aimed at one of the three answers a team already has for a Tank:
 
 - **Move as a unit** → the **pound**. A shockwave around its own feet. Standing
-  shoulder to shoulder next to it is the mistake.
+  shoulder to shoulder next to it is the mistake. The floor cracks for 0.7 s
+  first (`MetallicPoundWind`), which cannot be taken for the drills that start a
+  charge: one means get away from its feet, the other means step out of its lane.
 - **Fire in turns** → the **charge**. It is *slower* than a Tank and can be
   walked away from — and then it crosses the gap in one committed line. Backing
   down a corridor is the mistake. Sidestepping is the answer.
@@ -134,9 +145,9 @@ first thing you see it do is:
 - **Artillery** — opens at range with a rock, before anyone has necessarily
   found it.
 - **Stalk** — walks in at survivor pace and **says nothing**. No roar, no
-  announcement, until either its clock runs out or it hits somebody — and then it
-  roars. The audio cue a team relies on to locate a Tank is simply absent until
-  it is already in the room. This is the frightening one.
+  announcement, only its footsteps, until either its clock runs out or it hits
+  somebody — and then it roars. The audio cue a team relies on to locate a Tank
+  is simply absent until it is already in the room. This is the frightening one.
 
 ### Tempo
 
@@ -144,6 +155,12 @@ Every body gets its own multiplier on every cooldown it waits out. Its real job
 is the pack: two Tanks released three seconds apart on identical timing swing in
 unison, which reads as one enormous attack instead of two, and a dodge that beats
 one beats both.
+
+### The swing
+
+Rooted for 0.4 s with both arms up and a grunt (`TankSwing`, heard to 240 studs),
+then the blow, across a 70° arc. A stalking Tank grunts too: it is the first sound
+some players will ever hear from one, and it is the one that lets them step aside.
 
 ### Enrage
 
@@ -403,7 +420,17 @@ it by standing near an edge.
 
 ## Audio
 
-All six `Metallic*` cues are existing samples re-pitched — see
-`docs/AUDIO_NEEDED.md` for what they should be. **Wind** and **vent** are the two
-worth replacing first: they are the only warning before a charge and the only
-signal that the window is open, and the fight is unreadable without them.
+All seven `Metallic*` cues are existing samples re-pitched — see
+`docs/AUDIO_NEEDED.md` for what they should be. **Wind**, **pound wind** and
+**vent** are the three worth replacing first: they are the only warning before a
+charge, the only one before the pound and the only signal that the window is
+open, and the fight is unreadable without them.
+
+The Bacteria Monster roars every 9 to 15 s and can be heard walking in between
+(`BacteriaStep`, wet, every 0.6 s while it moves, to 260 studs), so a team knows
+which side of a wall it is on.
+
+What a special or a boss is heard to do can also be read: INFECTED CAPTIONS in
+the settings writes `[TANK ROARS]  LEFT` on the subtitle line. The words are on
+the sound's own row (`captions` in `AudioConfig`), so a new voice keeps them
+and a new row has none until it is given some.

@@ -2,16 +2,16 @@
 --[[
 	PlayController — the four ways into a round.
 
-	PLAY used to go straight to the mode list, and the mode list went straight to
-	the matchmaker, which chose a server on the player's behalf. That is the right
-	default and a poor ceiling: it is very good at putting you in A round and has
-	no answer at all for putting you in a round with three named people.
+	PLAY on the menu goes straight to the mode cards, and a mode goes straight to
+	the matchmaker, which chooses a server on the player's behalf. That is the
+	right default and a poor ceiling: it is very good at putting you in A round
+	and has no answer at all for putting you in a round with three named people.
 
-	So PLAY opens this, and this asks the question the player actually has:
+	So PARTY, JOIN CODE and SERVERS, over the cards, each open this on their own
+	page (openAt), and it has the ways in that a mode does not:
 
-	  QUICK PLAY     the old path, unchanged. Still first, still the default, and
-	                 still one press from here — a lobby menu that made every
-	                 session cost three taps would be a worse game.
+	  QUICK PLAY     back to the mode cards, which are the quick way. Still first,
+	                 and still one press from here.
 	  CREATE LOBBY   a private server and a code to hand out.
 	  JOIN LOBBY     somebody else's code.
 	  FIND SERVERS   the public browser as a list you choose from, rather than a
@@ -25,9 +25,10 @@
 	reserve a server" rather than doing nothing at all.
 
 	── ITS OWN MODULE ───────────────────────────────────────────────────────────
-	Not four more sections of MainMenuController, which audit.py already reports
-	at 182 of Luau's 200 top-level locals. The menu opens this the same way it
-	opens the shop, and hands QUICK PLAY straight back to its own mode page.
+	Not four more sections of MainMenuController, whose top-level locals are a
+	budget: Luau allows 200 in a file and audit.py fails it at 185. The menu
+	opens this the same way it opens the shop, and hands QUICK PLAY straight
+	back to its own mode page.
 ]]
 
 local Players = game:GetService("Players")
@@ -36,10 +37,8 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
-local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Registry = require(Shared.Util.Registry)
@@ -50,6 +49,7 @@ local UITheme = require(Shared.Config.UITheme)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local ServiceTag = require(script.Parent.ServiceTag)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
 
@@ -97,6 +97,12 @@ local SERVER_ROW_HEIGHT = 34
 local MODE_ROW_HEIGHT = 34
 local CODE_BOX_HEIGHT = 44
 local TOUCH_HEIGHT = PANEL.RowHeightTouch
+--[[ Somebody's name with their card under it (UI/ServiceTag), and the row those
+     two lines want with a mouse. Under a thumb a row has the room already.
+     CARD_CLEAR is what the card leaves at the right for HOST or INVITE. ]]
+local CARD_LINES = (TEXT.Body + 2) + (TEXT.Small + 2)
+local CARD_ROW_HEIGHT = CARD_LINES + 9
+local CARD_CLEAR = 60
 --[[ Tall enough to HOLD a full-size button plus its inset, not merely to
      equal one — an inset button inside a 56-pixel footer is 46, which is 34
      real pixels and still under the standard the footer grew for. ]]
@@ -122,14 +128,14 @@ local ACTIONS = {
 		id = "Quick",
 		title = "QUICK PLAY",
 		line = "Straight into the fullest round we can find.",
-		detail = "The game picks. It prefers a server that already has people in it — a horde needs a crowd, and four survivors spread across four servers is four lonely maps.\n\nPick a mode on the next screen.",
+		detail = "The game picks. It prefers a server that already has people in it — a horde needs a crowd, and four survivors spread across four servers is four lonely maps. In a party you stay together.\n\nPick a mode on the next screen.",
 		verb = "CHOOSE A MODE",
 	},
 	{
 		id = "Create",
 		title = "PARTY",
 		line = "Gather people here, then go together.",
-		detail = "Open a party and invite anyone in this server. Nobody moves until you press START — then the whole party lands in a private round at once.\n\nYou get a code on the way out, for anybody who is somewhere else.",
+		detail = "Open a party and invite anyone in this server. Nobody moves until you press START — then the whole party lands in a private round at once.\n\nYou get a code for anybody who is somewhere else.",
 		verb = "OPEN A PARTY",
 	},
 	{
@@ -163,6 +169,12 @@ local REASONS: { [string]: string } = {
 	pending = "THEY HAVE AN INVITE WAITING ALREADY.",
 	full = "THE PARTY IS FULL.",
 	launching = "THE PARTY IS ALREADY ON ITS WAY.",
+	-- The mode and the two numbers go in as it is shown.
+	toofew = "%s NEEDS %d PLAYERS. THE PARTY HAS %d.",
+	notmoved = "NOT EVERYBODY COULD BE MOVED. PRESS START TO TRY AGAIN.",
+	-- Whose party it was goes in as it is shown.
+	leftbehind = "%s WENT WITHOUT YOU. PRESS JOIN TO FOLLOW.",
+	inside = "YOU ARE ALREADY IN THAT SERVER.",
 }
 
 local PlayController = {}
@@ -235,6 +247,13 @@ end
 
 local function footerHeight(): number
 	return if isTouch() then FOOTER_HEIGHT_TOUCH else FOOTER_HEIGHT
+end
+
+--[[ What the rest of the game calls somebody in this server. A party's people come
+     from the server by username, because no two players share one. ]]
+local function shownName(name: string): string
+	local who = Players:FindFirstChild(name)
+	return if who and who:IsA("Player") then who.DisplayName else name
 end
 
 local function menuIsOpen(): boolean
@@ -381,9 +400,10 @@ end
 	list of servers and PARTY is a list of people, and a panel that reserved room
 	for both would be a panel with an empty half whichever page you are on.
 
-	Three sections in one pass, in the order somebody reads them:
+	Four sections in one pass, in the order somebody reads them:
 	  * an invitation, if one is waiting — first, because it is the only row here
 	    that expires;
+	  * the code, for whoever is not in this server;
 	  * who is in the party;
 	  * who else is in this server, if you are the host and can invite them.
 ]]
@@ -446,6 +466,10 @@ local function refreshParty()
 		order += 1
 		return order
 	end
+	-- How wide a card may be: the list, less its scroll bar, a row's margins and the word at the right.
+	local cardRoom = panel.Size.X.Offset * (1 - ACTION_WIDTH)
+		- (LAYOUT.PanelPadding * 4 + COLUMN_GAP)
+		- (PANEL.ScrollBarWidth + 2 + CARD_CLEAR)
 
 	local function caption(text: string)
 		local label = Widgets.label(serverList, "Caption" .. order, FONT.Heading, TEXT.Tiny, COLOR.TextDim)
@@ -454,7 +478,9 @@ local function refreshParty()
 		label.Text = text
 	end
 
-	local function row(name: string, note: string, accent: Color3?): TextButton
+	--[[ `who` is for a row that is a person in this server: it gets their level and
+	     title beside the name, and their card under it if they have one. ]]
+	local function row(name: string, note: string, accent: Color3?, who: Player?): TextButton
 		local button = Widgets.button(serverList, "Row" .. order)
 		button.LayoutOrder = nextOrder()
 		button.Size =
@@ -468,6 +494,27 @@ local function refreshParty()
 		label.TextTruncate = Enum.TextTruncate.AtEnd
 		label.Text = name
 
+		if who then
+			local tag = ServiceTag.read(who)
+			local card = ServiceTag.card(button, tag, cardRoom)
+			if card and not isTouch() then
+				button.Size = UDim2.new(1, -PANEL.ScrollBarWidth - 2, 0, CARD_ROW_HEIGHT)
+			end
+			if card then
+				label.Position = UDim2.new(0, LAYOUT.PanelPadding, 0.5, -CARD_LINES / 2)
+				label.Size = UDim2.new(0.6, 0, 0, TEXT.Body + 2)
+				card.Position = label.Position + UDim2.fromOffset(0, TEXT.Body + 2)
+			end
+			ServiceTag.wear(label, tag)
+			--[[ Somebody still loading has their level and card in a moment, and a
+			     promotion can land while the page is up. ]]
+			rowTrove:add(ServiceTag.watch(who, function()
+				if state.open and state.choice == "Create" then
+					refreshParty()
+				end
+			end))
+		end
+
 		local right = Widgets.label(button, "Note", FONT.Body, TEXT.Small, COLOR.TextSecondary)
 		right.AnchorPoint = Vector2.new(1, 0)
 		right.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, 0)
@@ -479,7 +526,7 @@ local function refreshParty()
 
 	if party.invitedBy ~= "" then
 		caption("AN INVITATION")
-		local accept = row(party.invitedBy .. " WANTS YOU", "ACCEPT", COLOR.AccentBright)
+		local accept = row(shownName(party.invitedBy) .. " WANTS YOU", "ACCEPT", COLOR.AccentBright)
 		raisedHover(accept)
 		rowTrove:connect(accept.Activated, function()
 			UiSound.play(AudioConfig.UI.MenuConfirm)
@@ -494,6 +541,13 @@ local function refreshParty()
 	end
 
 	if not party.inParty then
+		--[[ A party's own server has a code with no party open in it: the one
+		     that brought everybody here. Whoever lost their connection, or is
+		     late, needs somebody in here to read it to them. ]]
+		if party.code ~= "" then
+			caption("THIS SERVER'S CODE")
+			row(party.code, "BRINGS A FRIEND HERE", COLOR.AccentBright)
+		end
 		if party.invitedBy == "" then
 			local empty = Widgets.label(serverList, "Empty", FONT.Body, TEXT.Small, COLOR.TextDim)
 			empty.LayoutOrder = nextOrder()
@@ -501,6 +555,18 @@ local function refreshParty()
 			empty.TextWrapped = true
 			empty.Text = "NO PARTY YET. OPEN ONE AND EVERYONE IN THIS SERVER BECOMES INVITABLE."
 		end
+		--[[ Who is here, and their cards, before anybody opens a party: between
+		     two rounds in a party's own server there is none open, and this is the
+		     only page of the menu that has anybody's card on it. The others first:
+		     on a tablet there is room for one row before the list has to be
+		     scrolled. ]]
+		caption("IN THIS SERVER")
+		for _, other in Players:GetPlayers() do
+			if other ~= player then
+				row(other.DisplayName, "", COLOR.TextPrimary, other)
+			end
+		end
+		row(player.DisplayName, "YOU", COLOR.AccentBright, player)
 		return
 	end
 
@@ -533,7 +599,12 @@ local function refreshParty()
 	for _, name in party.members do
 		local isHost = name == party.host
 		local mine = name == player.Name
-		row(name, if isHost then "HOST" else "", if mine then COLOR.AccentBright else COLOR.TextPrimary)
+		row(
+			shownName(name),
+			if isHost then "HOST" else "",
+			if mine then COLOR.AccentBright else COLOR.TextPrimary,
+			Players:FindFirstChild(name) :: Player?
+		)
 	end
 
 	--[[ Only the host sees anybody to invite. A member pressing a name would be
@@ -556,7 +627,7 @@ local function refreshParty()
 
 	caption("IN THIS SERVER")
 	for _, other in invitable do
-		local button = row(other.Name, "INVITE", COLOR.TextPrimary)
+		local button = row(other.DisplayName, "INVITE", COLOR.TextPrimary, other)
 		local id = other.UserId
 		raisedHover(button)
 		rowTrove:connect(button.Activated, function()
@@ -682,13 +753,13 @@ local function drawServers(payload: any, emptyText: string?)
 
 		raisedHover(button)
 		rowTrove:connect(button.Activated, function()
-			--[[ Joining a listed server is the same request Quick Play makes: the
-			     matchmaker's own rule is that the server you are already in wins,
-			     then the fullest one it can see — and the row was drawn from that
-			     same list. Sending a JobId the client picked would be asking the
-			     server to trust a client about where to send it. ]]
+			--[[ The row's own server goes with the request, or pressing one would
+			     be Quick Play again, and Quick Play never leaves a server that
+			     can start a round itself. Naming it is not trusting this client
+			     with where to send anybody: the server takes it only if it is a
+			     row it sent here. ]]
 			UiSound.play(AudioConfig.UI.MenuConfirm)
-			Remotes.Event.RequestMode:FireServer(entry.mode or state.mode)
+			Remotes.Event.RequestMode:FireServer(entry.mode or state.mode, entry.jobId)
 			PlayController:close()
 			callController("MainMenuController", "reassertSuppression")
 		end)
@@ -805,7 +876,7 @@ local function onPartyState(payload: any)
 	end
 	--[[ The menu's PLAY line carries the marker, so an invitation is visible
 	     without this panel being open. Same treatment the daily streak gets. ]]
-	callController("MainMenuController", "refreshPlayLine", party.invitedBy)
+	callController("MainMenuController", "refreshPlayLine", shownName(party.invitedBy))
 end
 
 local function onLobbyResult(payload: any)
@@ -840,7 +911,25 @@ local function onLobbyResult(payload: any)
 		end
 	else
 		local reason = tostring(payload.reason or "")
-		showMessage(REASONS[reason] or "THAT DID NOT WORK.", COLOR.Danger)
+		local words = REASONS[reason] or "THAT DID NOT WORK."
+		if reason == "toofew" then
+			local rules = (GameModeConfig :: any)[party.mode]
+			local needs = if rules then rules.MinPlayersToStart else 0
+			words = string.format(words, string.upper(party.mode), needs, #party.members)
+		elseif reason == "leftbehind" then
+			--[[ The host has gone and START with them. The code is the way after
+			     them, so it is typed in here and one press of JOIN is all that is
+			     left to do. Only over the menu: somebody in a round has a better
+			     use for the screen, and finds it here when they look. By name,
+			     because it goes to somebody who never answered as well, and not
+			     everybody who invites them is the friend they came to play with. ]]
+			words = string.format(words, string.upper(tostring(payload.host or "THE PARTY")))
+			codeBox.Text = tostring(payload.code or "")
+			if menuIsOpen() then
+				PlayController:openAt("Join")
+			end
+		end
+		showMessage(words, COLOR.Danger)
 		UiSound.play(AudioConfig.UI.MenuBack)
 	end
 	refresh()
@@ -1108,6 +1197,13 @@ function PlayController:isOpen(): boolean
 	return state.open
 end
 
+--[[ The code this player may hand out, "" for none: their party's, or in a
+     party's own server the one that leads there. For a screen that can be opened
+     in the middle of a round, which this one cannot. ]]
+function PlayController:code(): string
+	return party.code
+end
+
 function PlayController:open()
 	if state.open then
 		return
@@ -1115,9 +1211,9 @@ function PlayController:open()
 	state.open = true
 	state.pending = false
 	state.messageUntil = 0
-	--[[ Rebuilt on every open: the roster can have changed while this panel was
-	     closed, and people joining or leaving the SERVER change who is
-	     invitable without any party event firing at all. ]]
+	--[[ Rebuilt on every open: the roster, and who else is in this server, can
+	     have changed while this panel was closed, and it only follows either
+	     while it is open. ]]
 	if state.choice == "Create" then
 		refreshParty()
 	end
@@ -1129,6 +1225,44 @@ function PlayController:open()
 	claimCursor(true)
 	GamepadFocus.capture(state.firstRow)
 	UiSound.play(AudioConfig.UI.MenuConfirm)
+end
+
+--[[
+	The panel, open on one of its four actions: the mode page's PARTY, JOIN CODE
+	and SERVERS buttons, which know what the player came for.
+
+	It does what pressing that action's row does, the roster or the empty server
+	list redrawn for the page it lands on, and then opens the panel the ordinary
+	way, so the sounds, the cursor and what the panel suppresses are open()'s. The
+	pad is put on the row that was asked for rather than on the first. An action
+	this panel does not have just opens it.
+]]
+function PlayController:openAt(actionId: string)
+	local wanted = nil
+	for _, row in actionRows do
+		if row.id == actionId then
+			wanted = row
+			break
+		end
+	end
+	if not wanted then
+		self:open()
+		return
+	end
+	state.choice = actionId
+	state.pending = false
+	if actionId == "Create" then
+		refreshParty()
+	elseif actionId == "Find" then
+		drawServers(nil, "PRESS REFRESH TO LIST OPEN ROUNDS.")
+	end
+	applyTouchSizing()
+	if state.open then
+		refresh()
+	else
+		self:open()
+	end
+	GamepadFocus.capture(wanted.button)
 end
 
 function PlayController:close()
@@ -1165,22 +1299,22 @@ function PlayController:init()
 end
 
 function PlayController:start()
-	--[[ A round starting closes this. It opens from the lobby menu and the lobby
-	     clock runs while it is up; the menu closing under it handed input and
-	     the HUD back to a round played behind a full-screen panel. ]]
-	-- Not for a player who left the match: their menu stays up, and so may this.
-	trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
-		local now = Workspace:GetAttribute(Attributes.Game.RoundState)
-		if
-			state.open
-			and (now == Enums.RoundState.Starting or now == Enums.RoundState.InProgress)
-			and Players.LocalPlayer:GetAttribute(Attributes.Player.LeftMatch) ~= true
-		then
-			PlayController:close()
-		end
-	end)
+	-- (A round starting closes this through the menu, which takes this with it: MainMenuController:close.)
 	trove:connect(Remotes.Event.LobbyResult.OnClientEvent, onLobbyResult)
 	trove:connect(Remotes.Event.PartyState.OnClientEvent, onPartyState)
+	--[[ People joining or leaving the SERVER change who can be invited, and no
+	     party event says so. A host waiting for a friend had this page open and
+	     went on reading that nobody else was here. Deferred, because somebody
+	     leaving is still in Players while this fires. ]]
+	local function onRoster()
+		task.defer(function()
+			if state.open and state.choice == "Create" then
+				refreshParty()
+			end
+		end)
+	end
+	trove:connect(Players.PlayerAdded, onRoster)
+	trove:connect(Players.PlayerRemoving, onRoster)
 	trove:connect(Remotes.Event.ServerListUpdated.OnClientEvent, function(payload: any)
 		state.pending = false
 		-- Only onto the page it belongs to: it used to replace the party roster.

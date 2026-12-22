@@ -165,6 +165,10 @@ You no longer drop into a live wave. You **watch**, with a card saying
 `WAVE 7 IN PROGRESS · YOU ARE IN THE NEXT ROUND`, and you are spawned
 automatically when this one ends — no menu, no second click.
 
+(Replaced in alpha 62: you still watch the wave, but you are on the team at the
+next breather, not in the next round. See docs/PAUSE_AND_LEAVING.md, *Coming in
+late, and coming back*.)
+
 Before this, a late joiner materialised mid-wave on their feet at full health.
 That is generous to the person who clicked PLAY and it is paid for by the four
 already in the run: a stranger appearing with a starting pistol is a body the
@@ -386,7 +390,8 @@ deliberately — get somebody downed inside a colony and revive them.
 
 Join with a second client while the first is mid-round. The second should get
 the spectate camera and the `WAVE n IN PROGRESS` card — **not** a character —
-and should be spawned into the next round on its own. Press FIND ANOTHER SERVER
+and should be spawned at the next breather on its own (since alpha 62; it used to
+wait for the next round). Press FIND ANOTHER SERVER
 once in Studio to see it refuse politely; a Studio session has nowhere to
 teleport to, which is the failure path worth seeing.
 

@@ -300,6 +300,8 @@ local function wake(brain: any, state: State, root: BasePart, by: Player, dt: nu
 	state.victim = by
 	state.lostTime = 0
 
+	-- No pause first: her brain has been stood down since she sat.
+	Support.telegraph(brain, WAKE_TIME)
 	Support.playSound("WitchStartle", root)
 	Remotes.Event.CameraImpulse:FireClient(by, STARTLE_CAMERA_IMPULSE)
 

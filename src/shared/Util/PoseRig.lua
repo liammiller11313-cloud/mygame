@@ -45,6 +45,8 @@
 	    from the shoulder-to-elbow vector;
 	  * wallFold: the slide-first wall fold for a body lying on the floor;
 	  * liftToFloor: the root lifted so a blended body never sinks too deep;
+	  * ledgeHang: where a hanging body goes and its hands hold on, from the
+	    rig's own arms;
 	  * ledgeTargets: the hand targets on the lip, with R6's outward slide;
 	  * shoulders: the shoulder pivots, worked down the trunk chain only.
 	"F" is the pose frame (x right, y up, z BACK) and "s" the rig's scale.
@@ -81,8 +83,8 @@ export type Rig = {
 export type Pose = { [string]: any }
 export type Targets = { [string]: Vector3 }
 
-type Arm = { u: Vector3, f: Vector3, c: Vector3, front: Vector3, reach: number }
-type Measure = { legLen: number, torsoLen: number, handDepth: number, arms: { [string]: Arm } }
+type Arm = { u: Vector3, f: Vector3, c: Vector3, front: Vector3, reach: number, deep: number }
+type Measure = { legLen: number, torsoLen: number, arms: { [string]: Arm } }
 type Derived = {
 	revision: number,
 	checked: number,
@@ -521,10 +523,32 @@ local function boxLow(size: Vector3, cf: CFrame, axis: Vector3): number
 	return cf.Position:Dot(axis) - reach / 2
 end
 
+--[[ How thick the end of a hanging R15 arm (a hand of `size`, or a forearm
+     with no hand) is toward the wall. An arm raised overhead with its elbow out
+     at the side has turned a quarter turn, which brings its X round to the wall;
+     but the elbow's pole leans back off the wall as well (PoleBack against
+     PoleOut), and that takes some of the turn back and lets its Z in. So the two
+     are weighed by the pole, and a square arm, the block body's, comes out as
+     thick as it is. Taking Z alone, as alpha61 did, or X alone put the arms of
+     broad- or narrow-handed avatars through the wall, or left them hovering. ]]
+local function wallSide(size: Vector3): number
+	return (size.X * LEDGE.PoleOut + size.Z * LEDGE.PoleBack) / (LEDGE.PoleOut + LEDGE.PoleBack)
+end
+
 --[[
-	The rig's own measurements, from its rest pose: the two-bone vectors the
-	ledge grip reaches with, the hand's depth, and how long the legs and the
-	trunk are. Cached with the rest data and rebuilt with it.
+	The rig's own measurements, from its rest pose: how long the legs and the
+	trunk are, and per side what the ledge needs of the arm. Cached with the rest
+	data and rebuilt with it.
+
+	  u, f   the two bones the grip reaches with: shoulder pivot to elbow pivot,
+	         elbow pivot to the hand's end (R6: the whole arm, and nothing)
+	  c      the arm laid straight, shoulder pivot to the hand's end
+	  reach  how far the hand's end gets from the shoulder with the elbow kept
+	         at Ledge.ElbowBend: |u + Rx(ElbowBend) f| (R6: |c|)
+	  deep   half of what the arm's end is thick toward the wall: wallSide of the
+	         hand, or of the forearm where there is no hand (R6: the arm's Z,
+	         since aim turns that arm's front to the wall)
+	  front  the arm's rest front, for aim
 ]]
 local function measure(rig: Rig): Measure
 	local d = refresh(rig)
@@ -549,6 +573,7 @@ local function measure(rig: Rig): Measure
 					c = c,
 					front = d.restRot[keys.r6Arm] * Vector3.new(0, 0, -1),
 					reach = c.Magnitude,
+					deep = size.Z / 2,
 				}
 			end
 		else
@@ -570,6 +595,7 @@ local function measure(rig: Rig): Measure
 					c = u + f,
 					front = d.restRot[keys.upperArm] * Vector3.new(0, 0, -1),
 					reach = (u + turnX(f, LEDGE.ElbowBend)).Magnitude,
+					deep = wallSide(hand or lower) / 2,
 				}
 			end
 		end
@@ -594,16 +620,10 @@ local function measure(rig: Rig): Measure
 	end
 	local head = d.sizes.Head
 	local crown = if head then -boxLow(head, d.rest.Head, -Vector3.yAxis) else hipRest.Y + 3
-	local handName = if kind == "R6"
-		then "Right Arm"
-		elseif d.sizes.RightHand then "RightHand"
-		else "RightLowerArm"
-	local handSize = d.sizes[handName]
 
 	local result: Measure = {
 		legLen = math.max(hipRest.Y - sole, 0.5),
 		torsoLen = math.max(crown - hipRest.Y, 0.5),
-		handDepth = if handSize then handSize.Z else 1,
 		arms = arms,
 	}
 	d.measure = result
@@ -1268,6 +1288,89 @@ function PoseRig.shoulders(rig: Rig, pose: Pose, frame: CFrame, rootCFrame: CFra
 end
 
 --[[
+	PoseRig.ledgeHang(rig, shoulders, nearest, push, free, late) -> (hips, targets)
+
+	Where a body hanging from a ledge goes, and where its hands hold on, worked
+	out from its own proportions so that any build hangs from the lip by its
+	hands with its chest against the wall. Everything is in the edge frame F
+	(origin on the lip's edge, x right, y up, -Z inland, +Z the drop), in studs:
+
+	  shoulders  { R, L }: the shoulder pivots, and
+	  nearest    the smallest z of the pelvis part, chest part and head, both
+	             with the trunk posed and the hip centre on F's origin
+	  push       how far a wall that juts out lower down holds the body off
+	  free       no wall was found (hanging in the open)
+	  late       the one-handed grip: only the right hand holds on
+
+	With s = PoseRig.scale(rig), and each side's reach, deep and c from
+	measure():
+
+	  1. OFF THE WALL, hips.z:
+	       hz = ChestGap - nearest + push          (free: 0)
+	       late: hz += LateSwing * s
+	     and with a wall, never so near that an arm would go through it:
+	       hz = max(hz, HandGap + deep - S.z)      each gripping side
+	       hz = max(hz, LateReach * |c.L| - S.L.z)     late: the free arm's flail
+	  2. THE HANDS, each side, sign +1 right and -1 left:
+	       W = (sign * (|S.x| + GripOut * s), GripUp, HandGap + deep)
+	                                               (free: W.z = S.z + hz)
+	  3. AS LOW AS THE ARMS ARE LONG, hips.y, the lower answer of the gripping
+	     sides, so neither arm is asked for more than it has:
+	       hy = min(W.y - S.y - sqrt(max(0, reach² - dx² - dz²)))
+	       dx = W.x - S.x,  dz = W.z - (S.z + hz)
+
+	Returns the hip centre (0, hy, hz) and { R, L } hand-end targets (both sides,
+	the late grip's left too: a pull-up takes it back). The hands hold on by
+	their ENDS, however long they are. The alpha61 test hung a real avatar with
+	long mitts exactly so, its fingers over the lip on the other player's screen;
+	laying such a hand flat over the lip instead, and hanging by its wrist, lifts
+	the whole body by most of a hand's length and stands its head over the edge.
+]]
+function PoseRig.ledgeHang(
+	rig: Rig,
+	shoulders: Targets,
+	nearest: number,
+	push: number,
+	free: boolean,
+	late: boolean
+): (Vector3, Targets)
+	local arms = measure(rig).arms
+	local scale = refresh(rig).scale
+	local hz = if free then 0 else LEDGE.ChestGap - nearest + push
+	if late then
+		hz += LEDGE.LateSwing * scale
+	end
+	if not free then
+		for _, side in SIDES do
+			if side == "R" or not late then
+				hz = math.max(hz, LEDGE.HandGap + arms[side].deep - shoulders[side].Z)
+			end
+		end
+		if late then
+			hz = math.max(hz, LEDGE.LateReach * arms.L.c.Magnitude - shoulders.L.Z)
+		end
+	end
+
+	local hy = math.huge
+	local targets: Targets = {}
+	for _, side in SIDES do
+		local arm, s = arms[side], shoulders[side]
+		local sign = if side == "L" then -1 else 1
+		local w = Vector3.new(
+			sign * (math.abs(s.X) + LEDGE.GripOut * scale),
+			LEDGE.GripUp,
+			if free then s.Z + hz else LEDGE.HandGap + arm.deep
+		)
+		targets[side] = w
+		if side == "R" or not late then
+			local dx, dz = w.X - s.X, w.Z - (s.Z + hz)
+			hy = math.min(hy, w.Y - s.Y - math.sqrt(math.max(0, arm.reach * arm.reach - dx * dx - dz * dz)))
+		end
+	end
+	return Vector3.new(0, hy, hz), targets
+end
+
+--[[
 	PoseRig.ledgeTargets(rig, shoulders, targets, scale) -> targets
 	(spec A5 step 11 and delta D3)
 
@@ -1405,8 +1508,8 @@ function PoseRig.aim(
 	return { [keys.arm] = upper, [keys.fore] = upper, [keys.hand] = upper }
 end
 
---[[ The rig's measurements (see measure above): legLen, torsoLen, handDepth,
-     and per side the rest bone vectors and the ledge reach. Read-only. ]]
+--[[ The rig's measurements (see measure above): legLen, torsoLen, and per
+     side what the ledge needs of the arm. Read-only. ]]
 function PoseRig.measure(rig: Rig): Measure
 	return measure(rig)
 end

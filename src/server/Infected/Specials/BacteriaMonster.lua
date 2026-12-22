@@ -164,6 +164,10 @@ local BLOOM_OFFSET = 6
 
 local COLONY_COLOR = Color3.fromRGB(150, 178, 96)
 
+--[[ Between footsteps, while it is moving. Slower than the Metallic's 0.5 and
+     the Tank's 0.42, for the slowest walk of the three. ]]
+local FOOTSTEP_INTERVAL = 0.6
+
 type Colony = {
 	part: BasePart,
 	origin: Vector3,
@@ -180,6 +184,7 @@ type State = {
 	damageBank: number,
 	lastHealth: number,
 	nextRoar: number,
+	nextFootstep: number,
 }
 
 local states: { [Model]: State } = {}
@@ -200,6 +205,7 @@ local function ensure(model: Model): State
 			damageBank = 0,
 			lastHealth = if humanoid then humanoid.Health else 0,
 			nextRoar = 0,
+			nextFootstep = 0,
 		}
 		states[model] = state
 	end
@@ -337,6 +343,8 @@ local function sweepColonies(now: number)
 	]]
 	local inAny: { [Player]: boolean } = {}
 	local worst: { [Player]: number } = {}
+	-- Where that worst one is, so the player is shown where it hurts from.
+	local source: { [Player]: Vector3 } = {}
 
 	for index = #colonies, 1, -1 do
 		local colony = colonies[index]
@@ -379,7 +387,10 @@ local function sweepColonies(now: number)
 
 			local ramp = math.clamp(held / COLONY_RAMP, 0, 1)
 			local dps = COLONY_DPS_MIN + (COLONY_DPS_MAX - COLONY_DPS_MIN) * ramp
-			worst[player] = math.max(worst[player] or 0, dps)
+			if dps > (worst[player] or 0) then
+				worst[player] = dps
+				source[player] = colony.origin
+			end
 		end
 
 		--[[ Anybody who left is forgotten, so stepping out and back in starts the
@@ -407,6 +418,11 @@ local function sweepColonies(now: number)
 						damageType = Enums.DamageType.Special,
 						region = Enums.HitRegion.Torso,
 						hitPosition = root.Position,
+						--[[ The growth, not the survivor standing in it, as the
+						     Spitter's acid does. With no source the damage bar
+						     pointed at where they were when it hurt them, which
+						     to somebody running out of it is straight behind. ]]
+						sourcePosition = source[player],
 					})
 				)
 			end
@@ -607,6 +623,15 @@ function BacteriaMonster.onUpdate(model: Model, brain: any, _dt: number)
 	if now >= state.nextRoar then
 		state.nextRoar = now + random:NextNumber(9, 15)
 		Support.playSound("BacteriaRoar", root)
+	end
+
+	--[[ On the movement state rather than on a timer, as the Tank's are, so one
+	     that has stopped is silent. The room is the thing it takes from a team,
+	     and footsteps are how they know which side of the wall it is on. ]]
+	local walker = model:FindFirstChildOfClass("Humanoid")
+	if walker and walker.MoveDirection.Magnitude > 0.1 and now >= state.nextFootstep then
+		state.nextFootstep = now + FOOTSTEP_INTERVAL
+		Support.playSound("BacteriaStep", root)
 	end
 end
 

@@ -173,7 +173,7 @@ local function roundIsLive(): boolean
 	end
 	--[[ And somebody has to be up. A surge sent at an empty map, a broadcast
 	     read to nobody: every event assumes a team, and the honest place to say
-	     so once is here rather than in eight modules. ]]
+	     so once is here rather than in every module. ]]
 	local survivors = Registry.find("SurvivorService")
 	if not survivors or typeof(survivors.getAliveSurvivors) ~= "function" then
 		return false
@@ -381,7 +381,8 @@ end
 	with no lamp). That is not a failure and costs the round nothing: no
 	banner, no cooldown, no count, nothing published, and stop is still called
 	so a module that half-began cleans up. A start may also set
-	`context.announcement` to say something truer than the config's line.
+	`context.announcement` to say something truer than the config's line, and
+	`context.announceFor`, in seconds, when that is more than a glance to read.
 ]]
 local function begin(definition: any, now: number): string
 	local module = modules[definition.id]
@@ -435,7 +436,7 @@ local function begin(definition: any, now: number): string
 	     blackout that never happened. ]]
 	publish(definition, context.endsAt)
 
-	--[[ The banner and the siren, once, at the start. Announced AFTER start
+	--[[ The banner and its sound, once, at the start. Announced AFTER start
 	     succeeded, so a player is never told about an event that did not
 	     happen. ]]
 	Remotes.Event.RandomEvent:FireAllClients({
@@ -449,14 +450,16 @@ local function begin(definition: any, now: number): string
 		local line = context.announcement
 		service:announce(
 			"",
-			if typeof(line) == "string" and line ~= "" then line else definition.announcement
+			if typeof(line) == "string" and line ~= "" then line else definition.announcement,
+			context.announceFor
 		)
 	end
 
 	--[[ The siren is NOT played here. EventController plays it on the remote
-	     above, which is the same event arriving at the same moment, and playing
-	     it from both ends is how you get two sirens a frame apart — the banner's
-	     own sound and a second copy nobody asked for. One producer per sound. ]]
+	     above (for every event but the bonus, which is not a warning), which is
+	     the same event arriving at the same moment, and playing it from both ends
+	     is how you get two sirens a frame apart — the banner's own sound and a
+	     second copy nobody asked for. One producer per sound. ]]
 
 	print(
 		string.format(

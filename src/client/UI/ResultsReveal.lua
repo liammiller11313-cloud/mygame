@@ -62,11 +62,19 @@
 	StrikeSafe and dies slowly, which is also how a dying tube looks.
 
 	── BADGES ──────────────────────────────────────────────────────────────────
-	Everybody on the board gets exactly one, stamped on their row, and each
-	title is handed out at most once — only the two fallbacks repeat. badgesFor
-	walks the players in the scoreboard's own order and reads nothing but the
-	RoundEnded payload, so every client in the server stamps the same word on
-	the same name. See RULES.
+	Every survivor on the board, living or dead, gets exactly one, stamped on
+	their row, and each title is handed out at most once — only the two
+	fallbacks repeat. Two kinds of row can go without: somebody whose connection
+	dropped, who was back and still waiting for a body as the round ended, has
+	one only if they earned it, and the infected of a Versus match have none.
+	badgesFor walks the players in the scoreboard's own order and reads nothing
+	but the RoundEnded payload and the mode, so every client in the server stamps
+	the same word on the same name. See RULES.
+
+	A title is never untrue beside the numbers it is stamped next to. One that
+	says somebody did the most of something is only ever worn by whoever did,
+	and if they already have a badge then nobody wears it: it does not go to the
+	next one down, who would be stamped with it beside a smaller number.
 
 	── SKIP ────────────────────────────────────────────────────────────────────
 	A click, a tap, Enter, Space, A or B jumps every element to its last frame:
@@ -81,8 +89,8 @@
 	let go, so the same press cannot fire it on release.
 
 	── THE PHONE ───────────────────────────────────────────────────────────────
-	Below MENU.COMPACT_HEIGHT the poster gets the layout it never had (COMPACT,
-	below): smaller type, REACHED and TIME on one line, the money top right,
+	Below COMPACT_BELOW the poster gets the layout it never had (COMPACT, below),
+	and so does a computer's window that low: smaller type, REACHED and TIME on one line, the money top right,
 	DAMAGE TAKEN dropped, eight rows that end by 396 and the two buttons side by
 	side along the bottom. The verdict and the facts line stop short of
 	Reveal.CompactDockX, the column the award card docks into on a phone.
@@ -113,11 +121,14 @@ local TextService = game:GetService("TextService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Enums = require(Shared.Enums)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
+local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local LobbyClock = require(script.Parent.LobbyClock)
 local MENU = require(script.Parent.MainMenuLayout)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
@@ -155,9 +166,15 @@ local FACTS_TOP = 0.32
 local MONEY_TOP = 0.3
 local ROWS_TOP = 0.5
 
+--[[ The height, in reference pixels, under which the phone's poster is used.
+     Higher than the menu's own COMPACT_HEIGHT: the rows here start half way
+     down, and in a window between the two the last of eight ran under PLAY
+     AGAIN. ]]
+local COMPACT_BELOW = 830
+
 --[[
 	The phone poster, in reference pixels from the top of a screen shorter than
-	MENU.COMPACT_HEIGHT (and, for Bottom, from its bottom). These are the plan's
+	COMPACT_BELOW (and, for Bottom, from its bottom). These are the plan's
 	numbers, checked on the smallest phone this game supports — 640x360, which
 	is 480 reference pixels — where eight rows of Reveal.CompactRowHeight from
 	RowsY end at 396 and the buttons begin at 402.
@@ -180,6 +197,9 @@ local COMPACT = table.freeze({
 	HeaderHeight = 20,
 	RowsY = 188,
 	Bottom = 22,
+	--[[ What is left between the outcome's last letter and the countdown's chip
+	     (UI/LobbyClock), which hangs over the middle of the same line. ]]
+	ClockGap = 8,
 	DockGap = 12,
 	ReturnX = 0.37,
 	ButtonWidth = 0.26,
@@ -277,7 +297,9 @@ local SKIP_HOLD = 0.25
 
 -- ── badges ──────────────────────────────────────────────────────────────────
 
-local SURVIVOR = "SURVIVOR"
+--[[ Not SURVIVOR, which it used to be: that is the first callsign on the pass, so
+     a row could say it twice, once for good and once for the round. ]]
+local MADE_IT = "MADE IT"
 local FELL_FIGHTING = "FELL FIGHTING"
 
 type Rule = {
@@ -286,31 +308,61 @@ type Rule = {
 	stat: string,
 	-- The least that stat may be to qualify at all.
 	least: number,
+	--[[ Only the highest on the whole board may wear it, badge already or not.
+	     On every title that claims the most of something, and on every one whose
+	     number is a column of this poster. ]]
+	most: boolean?,
+	-- The fewest players on the board for the title to say anything.
+	crowd: number?,
+	--[[ Never in Versus, whose poster holds one half of the match: the other
+	     half's survivors stand on it as the infected, with nothing to their name. ]]
+	wholeRound: boolean?,
+	-- MOST ACCURATE: the fewest shots a share of hits is worth reading off.
+	shots: number?,
 	-- HEADSHOTS: the headshots must also be at least this share of the player's own kills.
 	share: number?,
-	-- NEVER DOWN: standing at the end, never incapacitated, and the team got at least this far.
+	-- NEVER DOWN: standing at the end, never knocked down, never dead, and the team got at least this far.
 	fromWave: number?,
 }
 
 --[[
 	The badges, in the order they are handed out. Each goes to the best player
 	who qualifies and does not have a badge yet, so nobody gets two and the
-	first rule a player wins is the one they wear. Anybody left at the end is a
-	SURVIVOR if they were standing and FELL FIGHTING if not — the only two words
-	that may appear twice on one board.
+	first rule a player wins is the one they wear. Anybody left at the end MADE IT
+	if they were standing and FELL FIGHTING if they were down or dead (see fate)
+	— the only two words that may appear twice on one board. Somebody with no
+	fate, who was watching as it ended, gets neither.
+
+	`score`, `helped` and `accuracy` are worked out in badgesFor, off the row's
+	own counters. MVP is the score: what the round's field work was worth in XP,
+	which is the game's own answer to who did the most. With two players, the
+	better round gets that and the other gets the best title that is true of
+	theirs.
+
+	KILLS, HEADSHOTS and REVIVES are columns on this poster, so ZOMBIE SLAYER,
+	HEADSHOTS and TEAM MEDIC go to the highest number in that column or to
+	nobody. Somebody who picked teammates up, only not the most of them, is a
+	TEAM PLAYER, and so is anybody who healed one or stood in a light tower's
+	ring as it lit. That one needs a team: a player on their own board lit it
+	alone.
 
 	BOSS KILLER counts every boss StatsService counts, the Witch among them,
-	which is why it is not called TANK. The thresholds are what keep a quiet
-	round from handing MOST KILLS to somebody with six.
+	which is why it is not called TANK. MOST DAMAGE DEALT says which, because the
+	damage this poster has a column for is the damage taken. The thresholds are
+	what keep a quiet round from handing ZOMBIE SLAYER to somebody with six, and
+	one lucky shot from being MOST ACCURATE.
 ]]
 local RULES: { Rule } = {
+	{ title = "MVP", stat = "score", least = 1, most = true, crowd = 2, wholeRound = true },
 	{ title = "BOSS KILLER", stat = "bossKills", least = 1 },
-	{ title = "MEDIC", stat = "revives", least = 2 },
-	{ title = "MOST KILLS", stat = "kills", least = 25 },
-	{ title = "HEADSHOTS", stat = "headshots", least = 10, share = 0.4 },
+	{ title = "TEAM MEDIC", stat = "revives", least = 2, most = true },
+	{ title = "ZOMBIE SLAYER", stat = "kills", least = 25, most = true },
+	{ title = "MOST ACCURATE", stat = "accuracy", least = 1, most = true, crowd = 2, shots = 50 },
+	{ title = "HEADSHOTS", stat = "headshots", least = 10, most = true, share = 0.4 },
 	{ title = "PROTECTOR", stat = "specialKills", least = 3 },
-	{ title = "NEVER DOWN", stat = "incaps", least = 0, fromWave = 3 },
-	{ title = "MOST DAMAGE", stat = "damageDealt", least = 1 },
+	{ title = "TEAM PLAYER", stat = "helped", least = 1, crowd = 2 },
+	{ title = "NEVER DOWN", stat = "downs", least = 0, fromWave = 3 },
+	{ title = "MOST DAMAGE DEALT", stat = "damageDealt", least = 1, most = true, crowd = 2 },
 }
 
 local NO_RECORD: { [string]: any } = table.freeze({})
@@ -319,6 +371,7 @@ local NO_BADGES: { [string]: string } = table.freeze({})
 type Entry = {
 	name: string,
 	alive: boolean,
+	fell: boolean,
 	kills: number,
 	record: { [string]: any },
 }
@@ -326,19 +379,57 @@ type Entry = {
 -- A stat off a score record, as a number; anything missing or malformed is 0.
 local function statOf(record: { [string]: any }, key: string): number
 	local value = tonumber(record[key])
-	return if value then value else 0
+	return if value and value == value then value else 0
 end
 
-local function qualifies(rule: Rule, entry: Entry, waveReached: number): boolean
+--[[ A player's row with the three figures worked out of it that the rules also
+     read. A copy, because the payload is the whole poster's.
+
+     The share of shots that hit is taken from the two counts and not from the
+     whole percent the server sends, which would call two players a fraction
+     apart equals and hand MOST ACCURATE to either. ]]
+local function withFigures(fields: { [string]: any }): { [string]: any }
+	local record = table.clone(fields)
+	record.score = ProgressionConfig.fieldXp(fields)
+	record.helped = statOf(fields, "revives") + statOf(fields, "heals") + statOf(fields, "lights")
+	local shots = statOf(fields, "shots")
+	record.accuracy = if shots > 0 then statOf(fields, "hits") / shots * 100 else 0
+	return record
+end
+
+--[[ The highest anybody on the board has of a stat, whatever they are already
+     wearing and whether or not they qualify. So a player who hit with all nine
+     of the shots they fired is not MOST ACCURATE, on nine shots, and nor is
+     anybody else beside them. ]]
+local function highestOf(order: { Entry }, stat: string): number
+	local highest = 0
+	for _, entry in order do
+		highest = math.max(highest, statOf(entry.record, stat))
+	end
+	return highest
+end
+
+-- `highest` is the board's, for a rule only the most of it may wear.
+local function qualifies(rule: Rule, entry: Entry, waveReached: number, highest: number?): boolean
 	local record = entry.record
 	local fromWave = rule.fromWave
 	if fromWave then
-		--[[ An incap count the payload did not carry is not zero, it is unknown,
-		     and NEVER DOWN is a claim — it is never made on half the evidence. ]]
-		return entry.alive and tonumber(record.incaps) == 0 and waveReached >= fromWave
+		--[[ Knockdowns counted as they happened, and deaths. Not `incaps`, the count
+		     toward black and white: a medkit puts that back to none, and so does
+		     coming back from the dead, so a player picked up twice and patched up
+		     was stamped NEVER DOWN. A count the payload did not carry is not zero,
+		     it is unknown, and this is a claim: it is never made on half the
+		     evidence. ]]
+		return entry.alive
+			and tonumber(record.downs) == 0
+			and tonumber(record.deaths) == 0
+			and waveReached >= fromWave
 	end
 	local value = statOf(record, rule.stat)
-	if value < rule.least then
+	if value < rule.least or (highest ~= nil and value < highest) then
+		return false
+	end
+	if rule.shots and statOf(record, "shots") < rule.shots then
 		return false
 	end
 	local share = rule.share
@@ -411,6 +502,7 @@ export type Flags = {
 	-- This player was in the searchlight: the poster says EXTRACTED.
 	extracted: boolean,
 	halfTime: boolean,
+	versus: boolean,
 }
 
 local NO_FLAGS: Flags = table.freeze({
@@ -418,6 +510,7 @@ local NO_FLAGS: Flags = table.freeze({
 	wipe = false,
 	extracted = false,
 	halfTime = false,
+	versus = false,
 })
 
 --[[ Where a moving element rests, from layout, and how far off it it is this
@@ -462,6 +555,8 @@ type State = {
 	refs: Refs,
 	trove: Trove.Trove,
 	compact: boolean,
+	-- How wide the screen is, in reference pixels.
+	width: number,
 
 	outcomeSlot: Slot,
 	ruleSlot: Slot,
@@ -1111,6 +1206,36 @@ local function applyFactsText(self: Reveal)
 	end
 end
 
+--[[
+	How big the outcome is set.
+
+	On a phone it shares its line with the lobby's countdown, which hangs from
+	the top of the screen in the middle and is drawn over this poster: HELD THE
+	LINE used to run under it and lose its last letters. So the word is set as
+	big as it can be and still end ClockGap short of the chip. Only that one is
+	ever cut down much; the rest keep most of their size on every phone.
+
+	Always short of the chip, whether or not one is counting, so the word does
+	not change size when the next round is called.
+]]
+local function outcomeSize(self: Reveal): number
+	if not self.compact then
+		return TEXT.Title
+	end
+	local label = self.refs.outcome
+	local room = self.width * (0.5 - MENU.COLUMN_X) - LobbyClock.getRect().width / 2 - COMPACT.ClockGap
+	if room <= 0 then
+		return TEXT.Display
+	end
+	local ok, bounds = pcall(function()
+		return TextService:GetTextSize(label.Text, TEXT.Display, label.Font, Vector2.new(9999, 999))
+	end)
+	if not ok or bounds.X <= room then
+		return TEXT.Display
+	end
+	return math.max(math.floor(TEXT.Display * room / bounds.X), TEXT.Large)
+end
+
 local function layoutTitle(self: Reveal)
 	local refs = self.refs
 	local compact = self.compact
@@ -1120,7 +1245,7 @@ local function layoutTitle(self: Reveal)
 	local line = if compact then TITLE_LINE_COMPACT else TITLE_LINE
 	local outcome = refs.outcome
 	outcome.AnchorPoint = Vector2.new(0, 0.5)
-	outcome.TextSize = if compact then TEXT.Display else TEXT.Title
+	outcome.TextSize = outcomeSize(self)
 	outcome.Size = UDim2.new(0.8, 0, 0, line)
 	if compact then
 		rebase(self.outcomeSlot, MENU.COLUMN_X, 0, 0, COMPACT.OutcomeY + line / 2)
@@ -1182,13 +1307,13 @@ local function layoutPayout(self: Reveal)
 		payout.TextSize = TEXT.Heading
 		payout.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 0, COMPACT.PayoutY)
 		payout.Size = UDim2.new(0.5, 0, 0, TEXT.Heading + 6)
-		line.TextSize = TEXT.Tiny
+		line.TextSize = TEXT.Small
 		line.Position = UDim2.new(1 - MENU.COLUMN_X, 0, 0, COMPACT.BreakdownY)
 		--[[ In the dock's column, which is the right-hand side of the screen
 		     from the verdict's line down: its two lines are right-aligned and a
 		     third of a phone wide at most, and a box reaching further left would
 		     sit over the verdict's. ]]
-		line.Size = UDim2.new(1 - MENU.COLUMN_X - REVEAL.CompactDockX, 0, 0, TEXT.Tiny * 2 + 4)
+		line.Size = UDim2.new(1 - MENU.COLUMN_X - REVEAL.CompactDockX, 0, 0, TEXT.Small * 2 + 4)
 	else
 		payout.TextSize = TEXT.Display
 		payout.Position = UDim2.new(1 - MENU.COLUMN_X, 0, MONEY_TOP, 0)
@@ -1380,10 +1505,10 @@ function ResultsReveal.new(refs: Refs): Reveal
 	end
 
 	--[[ One chip per row, built now and reused by every poster. Measured once,
-	     too: there are nine words a chip can say, and asking TextService for
+	     too: there are twelve words a chip can say, and asking TextService for
 	     the width of the same word every round would be asking for nothing. ]]
 	local widths: { [string]: number } = {}
-	local titles = { SURVIVOR, FELL_FIGHTING }
+	local titles = { MADE_IT, FELL_FIGHTING }
 	for _, rule in RULES do
 		table.insert(titles, rule.title)
 	end
@@ -1444,6 +1569,7 @@ function ResultsReveal.new(refs: Refs): Reveal
 		refs = refs,
 		trove = Trove.new(),
 		compact = false,
+		width = 0,
 
 		outcomeSlot = newSlot(refs.outcome),
 		ruleSlot = newSlot(refs.rule),
@@ -1458,7 +1584,7 @@ function ResultsReveal.new(refs: Refs): Reveal
 		layerScale = refs.layer:FindFirstChildOfClass("UIScale"),
 		joltShown = 0,
 		verdictLimit = textLimit(TEXT.Small, TEXT.Body),
-		factsLimit = textLimit(TEXT.Tiny, TEXT.Small),
+		factsLimit = textLimit(TEXT.Small, TEXT.Small),
 		againLimit = textLimit(TEXT.Large, TEXT.Heading),
 		continueLimit = textLimit(TEXT.Large, TEXT.Heading),
 		headerLabels = headerLabels,
@@ -1529,16 +1655,17 @@ function ResultsReveal.new(refs: Refs): Reveal
 		ResultsReveal.skip(self)
 	end)
 
-	ResultsReveal.layout(self, UITheme.Scale.ReferenceHeight)
+	ResultsReveal.layout(self, UITheme.Scale.ReferenceHeight, 0)
 	return self
 end
 
 --[[ The poster's geometry for a screen `referenceHeight` reference pixels
-     tall — MainMenuController's layoutColumns calls this every time it lays
-     out the menu. Safe mid-reveal: anything moving keeps moving, from its new
-     resting place. ]]
-function ResultsReveal.layout(self: Reveal, referenceHeight: number)
-	self.compact = referenceHeight < MENU.COMPACT_HEIGHT
+     tall and `referenceWidth` wide — MainMenuController's layoutColumns calls
+     this every time it lays out the menu. Safe mid-reveal: anything moving
+     keeps moving, from its new resting place. ]]
+function ResultsReveal.layout(self: Reveal, referenceHeight: number, referenceWidth: number)
+	self.compact = referenceHeight < COMPACT_BELOW
+	self.width = referenceWidth
 	layoutTitle(self)
 	layoutFacts(self)
 	layoutPayout(self)
@@ -1558,7 +1685,7 @@ end
 
 	`payload` is the RoundEnded payload, for the scores the badges are decided
 	on. `flags` is what the poster is: a victory (EXTRACTED included), a wipe,
-	and whether it is the scoreboard between two Versus halves.
+	whether it is a Versus match's, and the scoreboard between its two halves.
 ]]
 function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
 	local refs = self.refs
@@ -1591,6 +1718,8 @@ function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
 	self.joltShown = 0
 	refs.layer.Position = UDim2.fromOffset(0, 0)
 	self.punch:settle()
+	-- The word is new, and on a phone how big it can be depends on which it is.
+	refs.outcome.TextSize = outcomeSize(self)
 
 	--[[ White for the searchlight that found you, the orange tube for anything
 	     else — half time included, whatever else the payload says. ]]
@@ -1610,7 +1739,7 @@ function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
 	if not flags.halfTime then
 		--[[ Guarded: a scores table this cannot read costs the poster its badges,
 		     never the poster. ]]
-		local ok, decided = pcall(ResultsReveal.badgesFor, scores, waveReached)
+		local ok, decided = pcall(ResultsReveal.badgesFor, scores, waveReached, flags.versus)
 		if ok then
 			badges = decided
 		end
@@ -1914,15 +2043,40 @@ function ResultsReveal.awardDelay(self: Reveal): number?
 end
 
 --[[
+	How the round left a player, off their row: the word printed beside the
+	name, and what the board and the badges sort them by.
+
+	The state says it before `alive` does. A team is nearly always lost with its
+	last players on the floor, and they were down: not standing, and not dead
+	either. Nil for a row with no survivor in the round behind it: somebody whose
+	connection dropped, who is back and watching until they are let in again, or
+	the infected side of a Versus match.
+]]
+function ResultsReveal.fate(record: any): string?
+	local fields: { [string]: any } = if typeof(record) == "table" then record else NO_RECORD
+	if fields.state == Enums.SurvivorState.Spectating then
+		return nil
+	end
+	if
+		fields.state == Enums.SurvivorState.Incapacitated
+		or fields.state == Enums.SurvivorState.LedgeHanging
+	then
+		return "DOWN"
+	end
+	return if fields.alive == true then "STANDING" else "DIED"
+end
+
+--[[
 	The badge each player on a scoreboard gets: name -> title.
 
 	Pure, and deterministic across clients, which is the point of it: it reads
 	only the RoundEnded scores — never what this client counted for itself —
 	and walks the players in the scoreboard's order (standing first, then
 	kills, then name, as fillRows sorts them), so every machine in the server
-	stamps the same word on the same name. `waveReached` is the payload's.
+	stamps the same word on the same name. `waveReached` is the payload's, and
+	`versus` the mode the server says the round was.
 ]]
-function ResultsReveal.badgesFor(scores: any, waveReached: number): { [string]: string }
+function ResultsReveal.badgesFor(scores: any, waveReached: number, versus: boolean?): { [string]: string }
 	local badges: { [string]: string } = {}
 	if typeof(scores) ~= "table" then
 		return badges
@@ -1935,11 +2089,17 @@ function ResultsReveal.badgesFor(scores: any, waveReached: number): { [string]: 
 			     table.sort throws on that — from inside RoundEnded's handler,
 			     which would take the whole poster with it. ]]
 			local kills = tonumber(fields.kills)
+			local fate = ResultsReveal.fate(fields)
+			if versus and fate == nil then
+				-- One of the infected: nobody for the survivors to be measured against.
+				continue
+			end
 			table.insert(order, {
 				name = name,
-				alive = fields.alive == true,
+				alive = fate == "STANDING",
+				fell = fate == "DOWN" or fate == "DIED",
 				kills = if kills == nil or kills ~= kills then -1 else kills,
-				record = fields,
+				record = withFigures(fields),
 			})
 		end
 	end
@@ -1954,10 +2114,14 @@ function ResultsReveal.badgesFor(scores: any, waveReached: number): { [string]: 
 	end)
 
 	for _, rule in RULES do
+		if #order < (rule.crowd or 1) or (versus and rule.wholeRound) then
+			continue
+		end
+		local highest = if rule.most then highestOf(order, rule.stat) else nil
 		local best: Entry? = nil
 		local bestValue = -math.huge
 		for _, entry in order do
-			if badges[entry.name] == nil and qualifies(rule, entry, waveReached) then
+			if badges[entry.name] == nil and qualifies(rule, entry, waveReached, highest) then
 				-- NEVER DOWN has no "most": the first who qualifies wears it.
 				local value = if rule.fromWave then 0 else statOf(entry.record, rule.stat)
 				if best == nil or value > bestValue then
@@ -1972,7 +2136,7 @@ function ResultsReveal.badgesFor(scores: any, waveReached: number): { [string]: 
 	end
 	for _, entry in order do
 		if badges[entry.name] == nil then
-			badges[entry.name] = if entry.alive then SURVIVOR else FELL_FIGHTING
+			badges[entry.name] = if entry.alive then MADE_IT elseif entry.fell then FELL_FIGHTING else nil
 		end
 	end
 	return badges

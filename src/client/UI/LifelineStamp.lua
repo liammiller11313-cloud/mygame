@@ -11,7 +11,8 @@
 	                      hold bar you were watching has just emptied
 	                      (PromptController draws it there). The line under
 	                      SAVED is their name, in their colour.
-	  SOMEBODY SAVED YOU  at Lifeline.CreditY (0.58), where YOU ARE DOWN was
+	  SOMEBODY SAVED YOU  at Lifeline.CreditY (0.58), where YOU ARE DOWN was,
+	                      or just over it on touch and on a phone
 	                      (OverlayController's status card). The line reads BY
 	                      and their name, in their colour, and holds a little
 	                      longer — it is the one moment in a round the game says

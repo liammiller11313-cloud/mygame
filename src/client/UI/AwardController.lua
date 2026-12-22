@@ -25,6 +25,17 @@
 	One card, three lines, everything the round did. It is a summary, and a
 	summary of three things is exactly what a summary is for.
 
+	── THE XP THAT HAS A NAME ───────────────────────────────────────────────────
+	Some of a round's XP is for something worth being told about: the first win of
+	the day, a win beside a friend. The server names each one with what it paid
+	(ProgressionConfig.Bonuses), and all of it is already in the number above.
+	They get a row of their own under the detail line, FIRST WIN +500   WITH A
+	FRIEND +100, and a card that has the LEVEL chip as well is one row taller for
+	it. A phone's card cannot grow, because it docks four pixels above the
+	scoreboard: there the names have the detail line's place while the XP counts
+	and for a breath after it (OPENING_HOLD), and then the line takes it back.
+	The daily drop gets the same row on the card of a claim.
+
 	── LEVEL UP: THE CARD ON THE RESULTS CLOCK ──────────────────────────────────
 	A round's card no longer lands the moment its remote does. It waits for the
 	debrief: MainMenuController:awardDelay says when the last badge has been
@@ -57,16 +68,19 @@
 
 	── WHAT IS NEXT, IN THE CAPTION ─────────────────────────────────────────────
 	On a desktop the EXPERIENCE caption gives way to one note when the detail
-	line comes up: what the round did to the service record (NEW TITLE · ◆
-	FIRST LIGHT, NEW MARK · FIRST BOSS, 12 NEW MARKS), else the tier the Scrip
-	now covers (TIER 07 READY TO CLAIM), else GoalBook's next career goal. At
-	most 30 characters beside the LEVEL chip and 56 without, and never wider
-	than the row in pixels: a form too wide steps down to its shorter one. A
-	phone has no caption row, so it gets a NEW TITLE or NEW MARK part on the
-	detail line instead. A level that crosses a grade (RecordConfig.gradeFor)
-	says PROMOTED · TORCH there — shortened to PROMOTED, then left out, before
-	it could push the Scrip off the end of the line. None of it changes when
-	the card leaves.
+	line comes up: a personal best the round beat (NEW RECORD · FASTEST ESCAPE
+	21:40), else what it did to the service record (NEW TITLE · ◆ FIRST LIGHT,
+	NEW MARK · FIRST BOSS, 12 NEW MARKS), else the tier the Scrip now covers
+	(TIER 07 READY TO CLAIM), else GoalBook's next career goal. The record is
+	first because this card is the only place it is ever said: a title and a mark
+	leave a marker on the menu. At most 30 characters beside the LEVEL chip and
+	56 without, and never wider than the row in pixels: a form too wide steps
+	down to its shorter one. A phone has no caption row, so it gets a NEW RECORD,
+	NEW TITLE or NEW MARK part on the detail line instead. A level that crosses a
+	grade (RecordConfig.gradeFor) says PROMOTED · TORCH there. Everything on that
+	line has shorter ways of being said, and gives way in turn before it could
+	push the Scrip off the end (fitDetail). None of it changes when the card
+	leaves.
 
 	── WHERE THE COUNT STARTS FROM ──────────────────────────────────────────────
 	This card used to draw only the state AFTER the award, and said why: the sync
@@ -139,10 +153,14 @@ local HOLD_SECONDS = 5.0
 --[[ Where it rests, and where it comes from. Off the top rather than fading in:
      a card that arrives from somewhere reads as a thing that just happened, and
      one that fades up reads as a thing that was always there. Reduce Motion is
-     the exception, and fades. ]]
-local RESTING_Y = LAYOUT.ScreenMargin * 2
+     the exception, and fades.
+
+     It rests this high for the results poster under it. The letters of the
+     outcome begin 128 down, and on a tablet the end of the word is under the
+     card; on a computer only HELD THE LINE is long enough to be. The card's
+     foot, its border included, is at 120. ]]
+local RESTING_Y = 26
 local HIDDEN_Y = -(CARD_HEIGHT + 20)
-local HIDDEN_Y_COMPACT = -(AWARD.CompactHeight + 20)
 
 --[[
 	The card's rows, in its own pixels, on a desktop and on a phone.
@@ -167,6 +185,9 @@ local COMPACT = table.freeze({
 	BottomY = AWARD.CompactHeight - 18,
 	SlotY = 20,
 })
+--[[ One row of the card. What a desktop card grows by when it has both a detail
+     line under the headline and named XP to put under that. ]]
+local EXTRA_ROW = TEXT.Small + 4
 
 -- The detail line in its own slot, top right, as it always sat.
 local DETAIL_Y = 24
@@ -189,6 +210,15 @@ local COUNT_UNIT = 100
      but a reward that never appeared because a different screen's clock went
      wrong is the one failure this card must not have. ]]
 local WAIT_CAP = 6
+
+--[[ How long a phone's named XP keeps the detail line's place once the count is
+     done. The LEVEL stamp slams across the middle of the card for most of the
+     count, so without this the names were up and hardly ever seen. The card
+     leaves when it always did: this comes out of its hold. Under Reduce Motion
+     the count takes no time and nothing covers the names, so what they get here
+     is all they get, and it is longer. ]]
+local OPENING_HOLD = 0.9
+local OPENING_HOLD_STILL = 1.8
 
 --[[ A Round award this long after RoundEnded is not that round's, and is not
      held to LeaveBy. Nothing sends one that late; it is here so nothing can. ]]
@@ -256,6 +286,8 @@ local nextOut: TextLabel
 local track: Frame
 local barFill: Frame
 local detail: TextLabel
+-- The XP that has a name, or the daily drop. See THE XP THAT HAS A NAME.
+local extras: TextLabel
 local stamp: LevelStamp.LevelStamp
 local xpCount: UiMotion.CountUp
 local scripCount: UiMotion.CountUp
@@ -293,6 +325,8 @@ type Run = {
 	xScale: number,
 	restY: number,
 	hiddenY: number,
+	-- The bar's row, which a taller card has further down.
+	bottomY: number,
 	reduced: boolean,
 	t: number,
 	shownAt: number,
@@ -322,6 +356,11 @@ type Run = {
 	rollAt: number,
 	detailAt: number,
 	prefix: string,
+	--[[ The detail line as it comes up once the count is done, and what stands
+	     in its place on a phone until then ("" for nothing). ]]
+	line: string,
+	opening: string,
+	openingEnds: number,
 	scripping: boolean,
 	leaving: boolean,
 	leaveT: number,
@@ -334,6 +373,10 @@ type Run = {
 	payload: any,
 	-- The service-record rungs this round passed (ProgressionController:takeFeats).
 	feats: { any },
+	-- And the personal bests it beat (takeRecords), the first to be named first.
+	records: { any },
+	-- What goes on the row of its own, or "" for no row.
+	extra: string,
 	-- The caption's note and its colour, or "" to leave EXPERIENCE up.
 	note: string,
 	noteColor: Color3,
@@ -353,6 +396,7 @@ local run: Run = {
 	xScale = 0.5,
 	restY = RESTING_Y,
 	hiddenY = HIDDEN_Y,
+	bottomY = DESKTOP.BottomY,
 	reduced = false,
 	t = 0,
 	shownAt = 0,
@@ -379,6 +423,9 @@ local run: Run = {
 	rollAt = -1,
 	detailAt = -1,
 	prefix = "",
+	line = "",
+	opening = "",
+	openingEnds = -1,
 	scripping = false,
 	leaving = false,
 	leaveT = 0,
@@ -386,6 +433,8 @@ local run: Run = {
 	bright = false,
 	payload = nil,
 	feats = {},
+	records = {},
+	extra = "",
 	note = "",
 	noteColor = COLOR.TextDim,
 	detailWidth = 0,
@@ -432,28 +481,93 @@ local function levelPart(payload: any, chip: boolean): string
 	return ""
 end
 
---[[ The third line, as its parts: what happened beyond the raw XP. Built as a
-     list and joined, so a round that levelled AND finished two orders says both
-     in one line rather than picking whichever the code checked first.
+--[[ The orders part of the third line, longest way of saying it first: the
+     day's, then the week's, then simply how many there were. { "" } for a round
+     that finished none. ]]
+local function orderForms(payload: any): { string }
+	local daily = if typeof(payload.quests) == "table" then #payload.quests else 0
+	local weekly = if typeof(payload.weekly) == "table" then #payload.weekly else 0
+	if daily + weekly == 0 then
+		return { "" }
+	end
+	local day = if daily == 1 then "ORDER" else daily .. " ORDERS"
+	local week = if weekly == 1 then "WEEKLY ORDER" else weekly .. " WEEKLY ORDERS"
+	if weekly == 0 then
+		return { day .. " COMPLETE", if daily == 1 then "1 ORDER" else day }
+	elseif daily == 0 then
+		return { week .. " COMPLETE", week }
+	end
+	local all = (daily + weekly) .. " ORDERS"
+	return {
+		day .. " COMPLETE" .. SEPARATOR .. week .. " COMPLETE",
+		day .. SEPARATOR .. week,
+		all .. " COMPLETE",
+		all,
+	}
+end
 
-     The Scrip is returned apart from the rest, because on a round's card it is
-     the part that counts up. `lead` stands in for the levels part and `mark`
-     goes last before the Scrip: both are only ever passed by a round's card
-     fitting its line (writeRoundDetail), and without them this is the line
-     every card always had. ]]
-local function detailParts(payload: any, chip: boolean, lead: string?, mark: string?): ({ string }, number)
+--[[ The round's named XP, longest way of saying it first: FIRST WIN +500   WITH
+     A FRIEND +100, then the short names, then the short names alone. { "" }
+     when nothing in it had a name. An id this build does not know is left out:
+     its XP is in the total either way. ]]
+local function bonusForms(payload: any): { string }
+	local long, short, bare = {}, {}, {}
+	local list = if typeof(payload.bonuses) == "table" then payload.bonuses else {}
+	for _, bonus in list do
+		local row = if typeof(bonus) == "table" then ProgressionConfig.Bonuses[bonus.id] else nil
+		local xp = if row then math.floor(tonumber(bonus.xp) or 0) else 0
+		if row and xp > 0 then
+			table.insert(long, row.label .. " +" .. commas(xp))
+			table.insert(short, row.short .. " +" .. commas(xp))
+			table.insert(bare, row.short)
+		end
+	end
+	if #long == 0 then
+		return { "" }
+	end
+	return {
+		table.concat(long, SEPARATOR),
+		table.concat(short, SEPARATOR),
+		table.concat(bare, SEPARATOR),
+	}
+end
+
+--[[ What a claim's drop turned out to be: DAILY DROP +$300, or +◈ 5. "" from a
+     server that did not say. ]]
+local function dropText(drop: any): string
+	if typeof(drop) ~= "table" then
+		return ""
+	end
+	local parts = {}
+	local dollars, scrip = tonumber(drop.dollars) or 0, tonumber(drop.scrip) or 0
+	if dollars > 0 then
+		table.insert(parts, EconomyConfig.Symbol .. commas(dollars))
+	end
+	if scrip > 0 then
+		table.insert(parts, ProgressionConfig.CurrencySymbol .. " " .. commas(scrip))
+	end
+	return if #parts > 0 then "DAILY DROP +" .. table.concat(parts, " ") else ""
+end
+
+--[[ The third line, as its parts in the order they are read: what happened
+     beyond the raw XP. Built as a list and joined, so a round that levelled AND
+     finished two orders says both in one line rather than picking whichever the
+     code checked first. Empty parts are left out. ]]
+local function detailParts(
+	payload: any,
+	lead: string,
+	orders: string,
+	bonus: string,
+	mark: string
+): { string }
 	local parts: { string } = {}
-
-	local first = if lead ~= nil then lead else levelPart(payload, chip)
-	if first ~= "" then
-		table.insert(parts, first)
+	local function add(text: string)
+		if text ~= "" then
+			table.insert(parts, text)
+		end
 	end
-
-	local quests = if typeof(payload.quests) == "table" then #payload.quests else 0
-	if quests > 0 then
-		table.insert(parts, if quests == 1 then "ORDER COMPLETE" else quests .. " ORDERS COMPLETE")
-	end
-
+	add(lead)
+	add(orders)
 	--[[ Only the login card carries this today, and it costs a round card
 	     nothing: a payload with no `dollars` reads 0 and adds no part. Put ahead
 	     of the Scrip because that is the order the streak panel lists them in
@@ -461,14 +575,17 @@ local function detailParts(payload: any, chip: boolean, lead: string?, mark: str
 	     currency comes first. ]]
 	local dollars = tonumber(payload.dollars) or 0
 	if dollars > 0 then
-		table.insert(parts, EconomyConfig.Symbol .. commas(dollars))
+		add(EconomyConfig.Symbol .. commas(dollars))
 	end
+	add(bonus)
+	add(mark)
+	return parts
+end
 
-	if mark and mark ~= "" then
-		table.insert(parts, mark)
-	end
-
-	return parts, math.max(tonumber(payload.scrip) or 0, 0)
+--[[ The Scrip, apart from the rest, because on a round's card it is the part
+     that counts up. ]]
+local function scripOf(payload: any): number
+	return math.max(tonumber(payload.scrip) or 0, 0)
 end
 
 -- The whole line: the parts, then the Scrip at `scrip`.
@@ -479,11 +596,6 @@ local function joinDetail(parts: { string }, scrip: number): string
 		line = if line == "" then amount else line .. SEPARATOR .. amount
 	end
 	return line
-end
-
-local function detailFor(payload: any, chip: boolean): string
-	local parts, scrip = detailParts(payload, chip)
-	return joinDetail(parts, scrip)
 end
 
 -- Characters, not bytes: "·" is two bytes and "◆" three.
@@ -580,7 +692,7 @@ local function lift(label: TextLabel, dy: number)
 		return
 	end
 	lifted[label] = dy
-	local y = (if run.compact then COMPACT.BottomY else DESKTOP.BottomY) + dy
+	local y = run.bottomY + dy
 	if label == nextLabel or label == nextOut then
 		label.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, y)
 	else
@@ -641,13 +753,19 @@ local function drawInk()
 	setText(levelOut, 1 - ink * (1 - roll))
 	setText(nextOut, 1 - ink * (1 - roll))
 
-	local shownDetail = 1
+	--[[ The detail line and the row under it come up together once the count is
+	     done. Until then the line is empty, but on a phone whose round had
+	     named XP, where those names have it. ]]
+	local shownDetail, shownExtras = 1, 1
 	if run.detailAt >= 0 then
 		shownDetail = if run.reduced then 1 else alpha(run.t - run.detailAt, AWARD.DetailFade)
+		shownExtras = shownDetail
 	elseif run.counting then
-		shownDetail = 0
+		shownDetail = if run.opening ~= "" then 1 else 0
+		shownExtras = 0
 	end
 	setText(detail, 1 - ink * shownDetail)
+	setText(extras, 1 - ink * shownExtras)
 
 	--[[ EXPERIENCE until the count is done; then, on a card with a note, the
 	     note, coming up on the detail line's own fade (finishCount swaps the
@@ -694,28 +812,49 @@ local function layout(compact: boolean)
 		end
 	end
 	local rows = if compact then COMPACT else DESKTOP
+	--[[ The row of named XP, on every card but a phone's. Without a chip the
+	     detail line sits beside the headline and the row under it is free. With
+	     one the detail line has that row, and the card grows by one more: up,
+	     because growing down would cover the tops of the outcome's last letters
+	     (RESTING_Y). ]]
+	local hasExtras = run.extra ~= "" and not compact
+	local extraHeight = if hasExtras and run.chip then EXTRA_ROW else 0
+	height += extraHeight
+	extras.Visible = hasExtras
+	extras.Text = run.extra
+	-- Two pixels lower when it is right under the headline, whose figures nearly reach it.
+	extras.Position =
+		UDim2.fromOffset(LAYOUT.PanelPadding + 6, rows.UnderY + (if extraHeight > 0 then extraHeight else 2))
+
 	run.compact = compact
 	run.xScale = if compact then 1 - MENU.COLUMN_X else 0.5
-	run.restY = if compact then AWARD.DockY else RESTING_Y
-	run.hiddenY = if compact then HIDDEN_Y_COMPACT else HIDDEN_Y
+	run.restY = if compact then AWARD.DockY else RESTING_Y - extraHeight
+	run.hiddenY = -(height + 20)
+	run.bottomY = rows.BottomY + extraHeight
 
 	card.AnchorPoint = if compact then Vector2.new(1, 0) else Vector2.new(0.5, 0)
 	card.Size = UDim2.fromOffset(width, height)
 	caption.Visible = not compact
 	headline.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 4, rows.HeadlineY)
-	track.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 34, rows.BottomY + 4)
+	track.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 34, run.bottomY + 4)
 	-- The end labels are placed by lift(); this makes them all redraw for the new row.
 	table.clear(lifted)
 
+	--[[ What the headline's final number, the widest it will be, leaves on its
+	     own row: the chip's on a phone, the detail line's on a card without a
+	     chip. ]]
+	local besideHeadline = width
+		- LAYOUT.PanelPadding * 2
+		- 4
+		- CHIP_GAP
+		- (if run.kind == "Round" then measure(formatXp(run.xp), TEXT.Heading, FONT.Display) else 0)
+
 	--[[ The chip's resting size. A desktop card always has room for StampSlot;
-	     a phone's is measured against the headline's final number, the widest
-	     it will be. ]]
+	     a phone's is measured against that number. ]]
 	local span = AWARD.StampWidth + LevelStamp.Border * 2
 	local slotScale = AWARD.StampSlot
 	if compact and run.chip then
-		local headlineRight = LAYOUT.PanelPadding + 4 + measure(formatXp(run.xp), TEXT.Heading, FONT.Display)
-		local room = width - LAYOUT.PanelPadding - headlineRight - CHIP_GAP
-		slotScale = math.clamp(room / span, SLOT_FLOOR, AWARD.StampSlot)
+		slotScale = math.clamp(besideHeadline / span, SLOT_FLOOR, AWARD.StampSlot)
 	end
 
 	-- Where the chip's column starts, counted in from the card's right edge.
@@ -731,7 +870,7 @@ local function layout(compact: boolean)
 		detail.Size = UDim2.fromOffset(run.detailWidth, TEXT.Small + 4)
 		detail.TextXAlignment = Enum.TextXAlignment.Left
 	else
-		run.detailWidth = width * DETAIL_WIDTH
+		run.detailWidth = math.max(math.min(width * DETAIL_WIDTH, besideHeadline), 0)
 		detail.AnchorPoint = Vector2.new(1, 0)
 		detail.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, DETAIL_Y)
 		detail.Size = UDim2.new(DETAIL_WIDTH, 0, 0, TEXT.Small + 4)
@@ -901,6 +1040,7 @@ end
 local function finishCount()
 	run.counted = true
 	run.detailAt = run.t
+	detail.Text = run.line
 	-- The caption says what is next from here, fading up with the detail line.
 	if run.note ~= "" then
 		caption.Text = run.note
@@ -946,7 +1086,11 @@ local function stepCount(dt: number): boolean
 	if not run.counted then
 		local rolling = xpCount:step(dt)
 		advance(xpCount:value())
-		if not rolling then
+		if not rolling and run.openingEnds < 0 then
+			local hold = if run.reduced then OPENING_HOLD_STILL else OPENING_HOLD
+			run.openingEnds = run.t + (if run.opening ~= "" then hold else 0)
+		end
+		if not rolling and (run.t >= run.openingEnds or run.skipped) then
 			finishCount()
 		end
 		moving = true
@@ -1004,10 +1148,13 @@ local function promotion(): string?
 	return if after > before then grade.label else nil
 end
 
---[[ The word a phone's detail line gets for this round's feats, which its
-     caption row cannot show: the rarer NEW TITLE over NEW MARK, plural for
-     several. "" for none. ]]
-local function markWord(feats: { any }): string
+--[[ The word a phone's detail line gets for what this round did to the service
+     record, which its caption row cannot show: NEW RECORD, then the rarer NEW
+     TITLE over NEW MARK, plural for several. "" for none. ]]
+local function markWord(records: { any }, feats: { any }): string
+	if #records > 0 then
+		return if #records == 1 then "NEW RECORD" else "NEW RECORDS"
+	end
 	if #feats == 0 then
 		return ""
 	end
@@ -1019,49 +1166,83 @@ local function markWord(feats: { any }): string
 	return if #feats == 1 then "NEW MARK" else "NEW MARKS"
 end
 
---[[
-	A round's third line, fitted to the room layout() has just given it.
+-- Whether `text` fits the detail line's room.
+local function detailFits(text: string): boolean
+	return measure(text, TEXT.Small, FONT.Heading) <= run.detailWidth
+end
 
-	PROMOTED · TORCH takes the levels part's place when the round crossed a
-	grade, and a phone adds its NEW TITLE or NEW MARK. Each candidate is
-	measured with the Scrip at its final value against the room beside or under
-	the chip: PROMOTED is shortened, then left out, and then the phone's word,
-	before either could push the Scrip off the end of the line. With nothing to
-	add nothing is measured, and what is left once everything has been dropped
-	is exactly the line this card always drew.
+--[[
+	A round's third line in the longest form that fits the room layout() has
+	just given it, measured with the Scrip at its final value.
+
+	Each part comes with the ways it can be said, longest first, and they give
+	way in this order: the levels (PROMOTED · TORCH, PROMOTED, 2 LEVELS, and
+	nothing at all beside a chip that already says where the round ended), then
+	the orders, then a phone's named XP, and last the word for what is new on the
+	record. The Scrip never does: it used to run off the end of the line on any
+	good round, because "5 LEVELS   2 ORDERS COMPLETE   ◈ 205" is 209 pixels and
+	the chip leaves 159.
 ]]
-local function writeRoundDetail()
-	local payload = run.payload
-	if typeof(payload) ~= "table" then
-		return
-	end
+local function fitDetail(payload: any, bonuses: { string }): { string }
 	local plain = levelPart(payload, run.chip)
 	local leads = { plain }
 	local grade = promotion()
 	if grade then
 		leads = { "PROMOTED" .. NOTE_JOIN .. grade, "PROMOTED", plain }
 	end
-	local word = if run.compact then markWord(run.feats) else ""
+	if run.chip and plain ~= "" then
+		table.insert(leads, "")
+	end
+	local word = if run.compact then markWord(run.records, run.feats) else ""
 	local marks = if word ~= "" then { word, "" } else { "" }
 
-	local parts, scrip = detailParts(payload, run.chip, plain, "")
-	if #leads > 1 or #marks > 1 then
-		local found = false
-		for _, mark in marks do
-			for _, lead in leads do
-				local tryParts, tryScrip = detailParts(payload, run.chip, lead, mark)
-				if measure(joinDetail(tryParts, tryScrip), TEXT.Small, FONT.Heading) <= run.detailWidth then
-					parts, scrip = tryParts, tryScrip
-					found = true
-					break
+	local scrip = scripOf(payload)
+	local parts: { string } = {}
+	for _, mark in marks do
+		for _, bonus in bonuses do
+			for _, orders in orderForms(payload) do
+				for _, lead in leads do
+					parts = detailParts(payload, lead, orders, bonus, mark)
+					if detailFits(joinDetail(parts, scrip)) then
+						return parts
+					end
 				end
-			end
-			if found then
-				break
 			end
 		end
 	end
+	-- Not even the shortest of everything: that, and the truncation set at build.
+	return parts
+end
 
+--[[ A round's third line, and on a phone what stands in its place while the XP
+     counts. ]]
+local function writeRoundDetail()
+	local payload = run.payload
+	if typeof(payload) ~= "table" then
+		return
+	end
+
+	--[[ A phone's named XP: the longest form that fits, in the line's place
+	     until the count is done. A card drawn final has no count to wait for, so
+	     there the names take their chances in the line itself. ]]
+	run.opening = ""
+	local inLine = { "" }
+	if run.compact and run.extra ~= "" then
+		local forms = bonusForms(payload)
+		if run.counting then
+			for _, form in forms do
+				if detailFits(form) then
+					run.opening = form
+					break
+				end
+			end
+		else
+			inLine = forms
+			table.insert(inLine, "")
+		end
+	end
+
+	local parts, scrip = fitDetail(payload, inLine), scripOf(payload)
 	if run.counting then
 		run.scrip = scrip
 		local prefix = table.concat(parts, SEPARATOR)
@@ -1071,15 +1252,17 @@ local function writeRoundDetail()
 		run.prefix = prefix
 		--[[ What the line will say once it lands, so a card with no Scrip to
 		     count still has its orders to fade up. ]]
-		detail.Text = if scrip > 0 then formatDetail(0) else prefix
+		run.line = if scrip > 0 then formatDetail(0) else prefix
+		detail.Text = run.opening
 	else
 		detail.Text = joinDetail(parts, scrip)
 	end
 end
 
 --[[
-	The caption's note: what this round did to the service record, else the
-	tier the Scrip now covers, else GoalBook's next career goal. Each comes in
+	The caption's note: a personal best this round beat, else what it did to the
+	service record, else the tier the Scrip now covers, else GoalBook's next
+	career goal. Each comes in
 	its longest form that is inside `limit` characters AND inside the caption
 	row in pixels; "" leaves EXPERIENCE up.
 ]]
@@ -1087,6 +1270,18 @@ local function noteFor(limit: number): (string, Color3)
 	local room = run.captionWidth
 	local function fits(text: string): boolean
 		return text ~= "" and chars(text) <= limit and measure(text, TEXT.Tiny, FONT.Body) <= room
+	end
+
+	local records = run.records
+	if #records > 0 then
+		local best = records[1]
+		local head = if #records == 1 then "NEW RECORD" else #records .. " NEW RECORDS"
+		for _, form in { head .. NOTE_JOIN .. best.label, head .. NOTE_JOIN .. best.short, head } do
+			if fits(form) then
+				return form, COLOR.AccentBright
+			end
+		end
+		return "", COLOR.TextDim
 	end
 
 	local feats = run.feats
@@ -1431,6 +1626,11 @@ local function onAwarded(payload: any)
 	run.level = 0
 	run.payload = nil
 	run.feats = {}
+	run.records = {}
+	run.extra = ""
+	run.line = ""
+	run.opening = ""
+	run.openingEnds = -1
 	run.note = ""
 	headline.TextColor3 = COLOR.TextPrimary
 	caption.Text = CAPTION
@@ -1455,7 +1655,8 @@ local function onAwarded(payload: any)
 		local streak = math.max(math.floor(tonumber(payload.streak) or 1), 1)
 		headline.Text = string.format("%d DAY STREAK", streak)
 		headline.TextColor3 = COLOR.AccentBright
-		detail.Text = detailFor(payload, false)
+		detail.Text = joinDetail(detailParts(payload, "", "", "", ""), scripOf(payload))
+		run.extra = dropText(payload.drop)
 		drawFinal()
 		arrive(false)
 		startLoop()
@@ -1474,6 +1675,10 @@ local function onAwarded(payload: any)
 	     however long it waits behind the poster. ]]
 	local gotFeats, feats = callController("ProgressionController", "takeFeats", FEAT_AGE)
 	run.feats = if gotFeats and typeof(feats) == "table" then feats else {}
+	-- And the personal bests it beat, handed over the same way.
+	local gotRecords, records = callController("ProgressionController", "takeRecords", FEAT_AGE)
+	run.records = if gotRecords and typeof(records) == "table" then records else {}
+	run.extra = bonusForms(payload)[1]
 
 	--[[ The detail line and the note are written as the card arrives (see
 	     arrive): how much room they have depends on whether it lands as a
@@ -1579,6 +1784,14 @@ local function build()
 	detail.TextTruncate = Enum.TextTruncate.AtEnd
 	detail.Text = ""
 
+	-- Placed by layout(), and only ever on a card that has something to put on it.
+	extras = Widgets.label(card, "Extras", FONT.Heading, TEXT.Small, COLOR.AccentBright)
+	extras.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 6, DESKTOP.UnderY)
+	extras.Size = UDim2.new(1, -(LAYOUT.PanelPadding * 2 + 6), 0, EXTRA_ROW)
+	extras.TextTruncate = Enum.TextTruncate.AtEnd
+	extras.Text = ""
+	extras.Visible = false
+
 	-- Last, so the chip and its shockwave are the newest children: over everything.
 	stamp = LevelStamp.new(card)
 	trove:add(stamp)
@@ -1588,6 +1801,14 @@ local function build()
 
 	run.compact = false
 	drawInk()
+end
+
+--[[ Whether the card stands at the top of the screen right now, where the lobby
+     clock's chip hangs (UI/LobbyClock): on anything but a phone, whose card docks
+     lower. After a Classic win that clock is already running, and the chip is
+     drawn over this, across the XP and the LEVEL it had just earned. ]]
+function AwardController:isAtTop(): boolean
+	return card ~= nil and card.Visible and not run.compact
 end
 
 function AwardController:init()

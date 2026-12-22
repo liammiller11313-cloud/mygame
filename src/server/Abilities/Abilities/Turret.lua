@@ -689,7 +689,8 @@ local function acquire(turret: Emplacement, range: number): (Model?, BasePart?)
 		if entry.distance >= bestDistance then
 			continue
 		end
-		turret.ignore[2] = entry.model
+		-- The whole horde, as in DamageService: bodies never shield each other.
+		turret.ignore[2] = Workspace:FindFirstChild("Infected") or entry.model
 		local clear = RaycastUtil.hasLineOfSight(turret.head.Position, entry.root.Position, turret.ignore)
 		turret.ignore[2] = nil
 		if clear then
@@ -731,7 +732,8 @@ local function manualTarget(turret: Emplacement, direction: Vector3, range: numb
 		if (delta - direction * along).Magnitude > MANUAL_AIM_RADIUS then
 			continue
 		end
-		turret.ignore[2] = entry.model
+		-- The whole horde, as in DamageService: bodies never shield each other.
+		turret.ignore[2] = Workspace:FindFirstChild("Infected") or entry.model
 		local clear = RaycastUtil.hasLineOfSight(origin, entry.root.Position, turret.ignore)
 		turret.ignore[2] = nil
 		if clear then

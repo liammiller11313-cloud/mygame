@@ -35,8 +35,8 @@
 	── WHY WEIGHTS RATHER THAN AN EQUAL ROLL ───────────────────────────────────
 	Because these are not equally good. Weather is the texture of the mode and
 	should be common; a surge is a real difficulty spike and should not be. An
-	equal roll over eight events would land the two aggressive ones a quarter of
-	the time, which is a different game.
+	equal roll over nine events would land the two aggressive ones more than a
+	fifth of the time, which is a different game.
 
 	── AND WHY EVERY EVENT HAS A WINDOW ────────────────────────────────────────
 	`minTime`/`minWave` keep the opening minutes clean. A blackout in wave 1,
@@ -77,7 +77,7 @@ export type EventDefinition = {
 	maxWave: number,
 	--[[ Whether a round may see it more than once at all. The broadcast is
 	     once-only because its whole value is that it is a surprise, and a second
-	     one is a radio station. ]]
+	     one is a radio station. The bonus is because it pays. ]]
 	repeatable: boolean,
 	--[[ Ids that may not be running at the same time as this. Symmetric by
 	     convention and checked both ways by the director anyway, so a one-sided
@@ -167,6 +167,7 @@ EventConfig.Id = table.freeze({
 	ZombieSurge = "ZombieSurge",
 	SupplyDrop = "SupplyDrop",
 	EmergencyBroadcast = "EmergencyBroadcast",
+	BonusObjective = "BonusObjective",
 })
 
 local ID = EventConfig.Id
@@ -299,6 +300,43 @@ EventConfig.Drops = table.freeze({
 		"unionoperation",
 		"itemspawn",
 	}),
+})
+
+export type BonusGoal = {
+	-- The StatsService counter the team has to move.
+	stat: string,
+	-- What a full team of four has to put on it in the event's `duration`.
+	full: number,
+	-- The word after the count on the banner: 12 / 36 INFECTED.
+	noun: string,
+	-- What the announcement asks for, with the number in it.
+	ask: string,
+}
+
+--[[
+	The bonus objective: a short goal the whole team counts toward, met by
+	fighting where they already are.
+
+	A round draws one of `Goals`. `full` is what four players are asked for, and
+	a smaller team is asked for its share of it, by the same headcount scale the
+	horde itself is sized with (GameModeConfig.Headcount's population): 28, 36,
+	50 or 60 Infected, and 9, 12, 17 or 20 headshots, for one, two, three, and four
+	or more. Against the kills scripts/economy.py has a team making, that is a
+	little over half of what it would have put down in the time anyway: worth
+	hurrying for, and never a reason to go looking for trouble.
+
+	HEADSHOTS is the poster's own number, kills by a shot to the head, so the
+	announcement says kills.
+
+	`DoneHold` is how long the finished count stays up before the event ends, so
+	the last one is seen landing.
+]]
+EventConfig.Bonus = table.freeze({
+	Goals = table.freeze({
+		table.freeze({ stat = "kills", full = 60, noun = "INFECTED", ask = "PUT DOWN %d INFECTED" }),
+		table.freeze({ stat = "headshots", full = 20, noun = "HEADSHOTS", ask = "GET %d HEADSHOT KILLS" }),
+	}) :: { BonusGoal },
+	DoneHold = 2,
 })
 
 local DEFINITIONS: { EventDefinition } = {
@@ -442,6 +480,27 @@ local DEFINITIONS: { EventDefinition } = {
 		repeatable = false,
 		conflicts = {},
 		intensity = 0,
+	}),
+	--[[ The one that asks for something, and pays for it: the same XP to everybody
+	     in the round (ProgressionConfig.Xp.Bonus) if the team gets there in time,
+	     and nothing lost if it does not. Once a round, because it pays. Weighted
+	     to turn up in about four in ten of the rounds that run their full length
+	     (docs/RANDOM_EVENTS.md has the numbers). See EventConfig.Bonus. ]]
+	table.freeze({
+		id = ID.BonusObjective,
+		displayName = "BONUS",
+		-- Its module always says something better: how many, of what, and how long.
+		announcement = "BONUS: BEAT THE CLOCK",
+		weight = 24,
+		duration = 90,
+		cooldown = 0,
+		minTime = 150,
+		maxTime = 840,
+		minWave = 3,
+		maxWave = 99,
+		repeatable = false,
+		conflicts = {},
+		intensity = 0.1,
 	}),
 }
 

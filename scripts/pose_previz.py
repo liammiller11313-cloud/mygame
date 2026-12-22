@@ -6,7 +6,7 @@ the game plays.
 
     python3 -I scripts/pose_previz.py
         checks every pose in SurvivorPoseConfig.Poses on block R6 and R15 rigs
-        and prints one line when they all hold (pure Python, about a second):
+        and prints one line when they all hold (pure Python, about two seconds):
           1  the config parses under its format contract, every field known,
              and the two functions this file ports by hand are unchanged;
           2  floor poses after the floor fit: torso and head resting 0.02-0.06
@@ -15,7 +15,12 @@ the game plays.
           3  standing poses after the raise-only clamp: nothing below the dip;
           4  the ledge, at wall gaps 0.4, 1.2, 2.5 and 4.0, hanging free, on the
              late one-handed grip and pulled half and all the way up: hands on
-             their targets, nothing in the wall, the head no higher than allowed;
+             their targets and their ends on the lip, nothing in the wall, the
+             arms and the chest near it, the body hanging from its arms and the
+             head no higher than allowed. On the block rigs and on eleven other
+             builds (LEDGE_RIGS: a real avatar, short and long arms, a big head,
+             bulky limbs, mitts, slim hands, R6 and R15), since it is the one
+             pose whose fit is worked out from the avatar's own proportions;
           5  no limb through a torso;  6  joint limits;
           7  each special's partner: the Hunter on the chest, the tongue at the
              chest, the Jockey at the head, the carry at the Charger's front,
@@ -58,19 +63,20 @@ the game plays.
         PNG sheets (needs numpy and pillow): one per pose, both rigs, from the
         front three-quarter, the left side, high behind and 30 studs away, with
         the partner and the ledge wall drawn. With no pose named it also draws
-        the ledge's variants, the wall fold's cases and a transitions strip per
-        rig; --transitions draws the strips beside named poses too.
+        the ledge's variants and other builds, the wall fold's cases and a
+        transitions strip per rig; --transitions draws the strips beside named
+        poses too.
 
 It ports, function for function, PoseRig's solver (spec A4: rest rotations, the
 joint formula, the root joint solved in target space, the R6 chord fold, FK and
 the ledge IK with the elbow taken from its hinge), its pure fits (the floor fit
-and the raise-only clamp, wallFold, liftToFloor, ledgeTargets), the rest of A5
-(the ledge frame and its closed-form height, the carry frame, the partner yaw),
-the motion and sub-states (B3, the aim's yaw turning the arm about the
-vertical), the transitions (B4), and SurvivorPoseConfig.standHeight and
-.hunterSeat; and reads every number from src/shared/Config/SurvivorPoseConfig.lua
-with the regexes in spec B5. Keep the port in step with the Luau: PoseSelfTest,
---compare and the offline Luau cross-check exist to prove it is.
+and the raise-only clamp, wallFold, liftToFloor, ledgeHang, ledgeTargets), the
+rest of A5 (the ledge frame, the carry frame, the partner yaw), the motion and
+sub-states (B3, the aim's yaw turning the arm about the vertical), the
+transitions (B4), and SurvivorPoseConfig.standHeight and .hunterSeat; and reads
+every number from src/shared/Config/SurvivorPoseConfig.lua with the regexes in
+spec B5. Keep the port in step with the Luau: PoseSelfTest, --compare and the
+offline Luau cross-check exist to prove it is.
 
 The built-in R15 rig is the block rig with its knee and ankle rows only
 approximate (the split of the leg between thigh, shin and foot was never
@@ -138,8 +144,8 @@ REQUIRED = {
             "SlideMax", "FoldHipMaxR6", "YawRate"),
     "Ledge": ("Ray", "RayTop", "RayMid", "RayLow", "LipSearch", "LipProbeIn", "LipProbeUp", "FaceYawMax",
               "ChestGap", "HandGap", "GripUp", "GripOut", "FreeAhead", "ElbowBend", "ElbowMax", "PoleOut",
-              "PoleBack", "FinalBefore", "LateSwing", "FinalKick", "TrembleHz", "Tremble", "PullLift", "PullHip",
-              "PullKnee", "ScrabbleLift", "ScrabbleShift", "ShiftMax"),
+              "PoleBack", "FinalBefore", "LateSwing", "LateReach", "FinalKick", "TrembleHz", "Tremble", "PullLift",
+              "PullHip", "PullKnee", "ScrabbleLift", "ScrabbleShift", "ShiftMax"),
     "Downed": ("AimPitchMin", "AimPitchMax", "AimYaw", "RecoilSpeed", "RecoilDamping", "RecoilShoulder",
                "RecoilElbow", "RecoilNeck", "ReloadShoulder", "ReloadElbow", "ReloadWrist", "ReviveFull",
                "RescuerYaw", "WeakFrom", "WeakTo", "WeakAim", "WeakTrunk", "WeakNeck", "BreathBW", "WritheHip",
@@ -717,6 +723,83 @@ def scaled(spec, k, name):
     return out
 
 
+def reshaped(spec, name, factors):
+    """A rig with some of its parts another size: factors is {part: (x, y, z)}.
+    Each end of a joint moves with the part it is on, which is how Roblox moves
+    an avatar's attachments when one of its parts is another size. Marked `odd`:
+    the limits written for the block body's own proportions do not hold it."""
+    def grown(v, part):
+        k = factors.get(part, (1, 1, 1))
+        return tuple(v[i] * k[i] for i in range(3)) + tuple(v[3:])
+
+    out = dict(spec, name=name, builtin=False, odd=True)
+    out["parts"] = {n: grown(size, n) for n, size in spec["parts"].items()}
+    out["joints"] = [dict(j, c0=grown(j["c0"], j["parent"]), c1=grown(j["c1"], j["child"])) for j in spec["joints"]]
+    return out
+
+
+def _pair(k, *parts):
+    """{part: k} for the right and the left of each named limb part."""
+    return {side + part: k for side in ("Right", "Left") for part in parts}
+
+
+def _twins(part, parent, p0, p1):
+    """The joints of a left and a right part whose offsets mirror each other in
+    x, from the right one's."""
+    named = lambda side, name: name if "Torso" in name else side + name
+    return [_joint(side + part, named(side, parent), (k * p0[0], p0[1], p0[2]), NO_TURN,
+                   (k * p1[0], p1[1], p1[2]), NO_TURN) for side, k in (("Right", 1), ("Left", -1))]
+
+
+# A real avatar: the one the alpha61 test hung from a ledge, straight out of its
+# POSE_RIG line. A bulky astronaut on AnimationConstraints, with mitts four times
+# as long as the block body's hand, seen from another player's screen with its
+# fingers over the lip. It is held to the block body's own limits, so a rule
+# that lifts it out of that hang, as one written for the build after did (by a
+# whole stud, with every check still green), cannot come back.
+ASTRONAUT = {
+    "name": "Astronaut", "kind": "R15", "rigType": "R15", "jointType": "AnimationConstraint", "hipHeight": 2.01675,
+    "parts": dict({ROOT_PART: (2, 2, 1), "LowerTorso": (1.86858, 0.69343, 1.17817),
+                   "UpperTorso": (2.27675, 1.85148, 1.4212), "Head": (1.19342, 1.20015, 1.19513)},
+                  **_pair((0.80447, 1.01908, 0.81101), "UpperArm"), **_pair((0.90661, 0.71316, 0.93247), "LowerArm"),
+                  **_pair((0.85005, 1.17642, 0.99728), "Hand"), **_pair((0.80738, 1.17787, 0.759), "UpperLeg"),
+                  **_pair((0.93351, 1.14988, 0.91255), "LowerLeg"), **_pair((0.95043, 0.46177, 1.21512), "Foot")),
+    "joints": [
+        _joint("LowerTorso", ROOT_PART, (0, -1, 0), NO_TURN, (0, -0.26639, 0.05), NO_TURN),
+        _joint("UpperTorso", "LowerTorso", (0, 0.13856, 0.05), NO_TURN, (0, -0.68445, 0.03212), NO_TURN),
+        _joint("Head", "UpperTorso", (0, 0.93533, 0.03212), NO_TURN, (0, -0.58464, 0), NO_TURN),
+    ] + _twins("UpperArm", "UpperTorso", (1.00132, 0.6954, 0.03212), (-0.25962, 0.45653, -0.07368))
+      + _twins("LowerArm", "UpperArm", (0.24296, -0.28143, -0.07368), (0.04606, 0.32455, -0.09779))
+      + _twins("Hand", "LowerArm", (0.04606, -0.44585, -0.09779), (-0.00124, 0.099, -0.06801))
+      + _twins("UpperLeg", "LowerTorso", (0.50066, -0.26639, 0.05), (0.01116, 0.34299, 0.03546))
+      + _twins("LowerLeg", "UpperLeg", (0.01116, -0.49565, 0.03546), (-0.00818, 0.51336, 0.01507))
+      + _twins("Foot", "LowerLeg", (-0.00818, -0.43138, 0.01507), (-0.0082, 0.00249, 0.16511)),
+}
+
+# What check 4 hangs from a ledge beside the block rigs. The block body's arm is
+# as wide as it is deep and ends in a stub a third of that long, so no mistake
+# about an arm's length, or about which of its sides faces the wall, can show on
+# it. After the real avatar, each of these takes one proportion to its far end;
+# Mitts and Bulky have the thin, broad hands that tell X from Z.
+_ARMS, _LEGS, _MITT = ("UpperArm", "LowerArm"), ("UpperLeg", "LowerLeg"), (0.62, 2.6, 1.3)
+LEDGE_RIGS = [
+    ASTRONAUT,
+    reshaped(BLOCK_R15, "ShortArms", _pair((1, 0.7, 1), *_ARMS)),
+    reshaped(BLOCK_R15, "LongArms", _pair((1, 1.35, 1), *_ARMS)),
+    reshaped(BLOCK_R15, "BigHead", {"Head": (1.9, 1.9, 1.9)}),
+    reshaped(BLOCK_R15, "Bulky", dict(_pair((1.25, 1, 1.25), *_ARMS), **_pair((1.25, 1, 1.25), *_LEGS),
+                                      **_pair(_MITT, "Hand"), UpperTorso=(1.1, 1.06, 1.5))),
+    reshaped(BLOCK_R15, "Mitts", dict(_pair((0.75, 1, 0.75), *_ARMS), **_pair(_MITT, "Hand"),
+                                      UpperTorso=(1, 1, 1.42))),
+    reshaped(BLOCK_R15, "SlimHands", dict(_pair((0.5, 1.2, 0.5), *_ARMS), **_pair((0.4, 2.2, 0.5), "Hand"),
+                                          UpperTorso=(0.75, 0.9, 0.8))),
+    reshaped(BLOCK_R6, "ShortArmsR6", _pair((1, 0.75, 1), " Arm")),
+    reshaped(BLOCK_R6, "LongArmsR6", _pair((1, 1.3, 1), " Arm")),
+    reshaped(BLOCK_R6, "BigHeadR6", {"Head": (1.8, 1.8, 1.8)}),
+    reshaped(BLOCK_R6, "BulkyR6", _pair((1.4, 1, 1.4), " Arm", " Leg")),
+]
+
+
 # PoseRig's segment for each body part (spec A4). An R6 limb is one part, so
 # its segment is the fold (armR6 = armR turned by the elbow's chord).
 R15_SEG = {"LowerTorso": "pelvis", "UpperTorso": "chest", "Head": "head",
@@ -799,6 +882,7 @@ class Rig:
         self.hip_height = float(spec.get("hipHeight", 0.0))
         self.approximate = spec.get("approximate")
         self.builtin = bool(spec.get("builtin"))
+        self.odd = bool(spec.get("odd"))
         self.sizes = {n: tuple(float(v) for v in s) for n, s in spec["parts"].items()}
         self.dumped_stand = spec.get("standHeight")
         segmap = R6_SEG if self.kind == "R6" else R15_SEG
@@ -871,29 +955,29 @@ class Rig:
         self.foot = {s: (names["foot"][s] if names["foot"][s] in self.by_child else names["shin"][s]) for s in "RL"}
         # The arm's rest vectors for the ledge IK (A4), in the root-aligned rest
         # frame: shoulder to elbow (u) and elbow to hand end (f) on R15, and the
-        # whole straight arm (c) on R6, whose front face (the arm part's own -Z
-        # at rest) is the one the aim turns to the wall. reach is how far the
-        # hand end gets from the shoulder: |u + Rx(ElbowBend) f| on R15, so the
-        # hanging arm keeps a slight bend, and |c| on R6 (PoseRig.measure).
+        # whole straight arm (c) on both. An R6 arm is all c, and its front face
+        # (the arm part's own -Z at rest) is the one the aim turns to the wall.
+        # reach is how far the hand end gets from the shoulder: |u +
+        # Rx(ElbowBend) f| on R15, so the hanging arm keeps a slight bend, and
+        # |c| on R6. deep is half of what the arm's end is thick toward the
+        # wall: an R6 arm's Z, and on R15 the hand's X and Z weighed by how the
+        # elbow's pole turns them there (wall_side; PoseRig.measure says why).
         self.ik = {}
         for side in "RL":
             sj = self.by_child[names["upper"][side]]
             shoulder = pt(rest[sj.parent], sj.c0.p)
             hand = self.hand[side]
             end = pt(rest[hand], (0.0, -self.sizes[hand][1] / 2, 0.0))
+            c = sub(end, shoulder)
             if self.kind == "R15":
                 ej = self.by_child[names["lower"][side]]
                 elbow = pt(rest[ej.parent], ej.c0.p)
                 u, f = sub(elbow, shoulder), sub(end, elbow)
-                self.ik[side] = {"u": u, "f": f, "reach": _bent(u, f, LEDGE["ElbowBend"])[1]}
+                self.ik[side] = {"u": u, "f": f, "c": c, "reach": _bent(u, f, LEDGE["ElbowBend"])[1],
+                                 "deep": wall_side(self.sizes[hand]) / 2}
             else:
-                c = sub(end, shoulder)
-                self.ik[side] = {"c": c, "reach": length(c), "front": vrot(self.rr[sj.child], (0.0, 0.0, -1.0))}
-        if self.kind == "R6":
-            hand_part = names["upper"]["R"]
-        else:
-            hand_part = "RightHand" if "RightHand" in self.by_child else names["lower"]["R"]
-        self.hand_depth = self.sizes[hand_part][2]
+                self.ik[side] = {"c": c, "front": vrot(self.rr[sj.child], (0.0, 0.0, -1.0)), "reach": length(c),
+                                 "deep": self.sizes[hand][2] / 2}
         # legLen and torsoLen for the wall fold (PoseRig.measure), standing at
         # rest: hip centre down to the lower sole, hip centre up to the crown,
         # never under half a stud.
@@ -1169,6 +1253,13 @@ def two_bone(rig, side, shoulder, target, pole):
     return {"arm" + side: arm, "fore" + side: fore, "hand" + side: fore}, phi
 
 
+def wall_side(size):
+    """PoseRig's wallSide: how thick a hanging R15 arm's end of `size` is toward
+    the wall, its elbow out at the side and leaning back off it (pole_of)."""
+    out, back = LEDGE["PoleOut"], LEDGE["PoleBack"]
+    return (size[0] * out + size[2] * back) / (out + back)
+
+
 def aim(rig, side, shoulder, target):
     """PoseRig.aim for R6: the straight arm laid on the target, its front face
     (its rest -Z) turned toward F's -Z, the wall."""
@@ -1364,6 +1455,37 @@ def raycast(origin, direction, boxes):
     return best
 
 
+def ledge_hang(rig, shoulders, nearest, push, free, late):
+    """PoseRig.ledgeHang: where a hanging body goes and where its hands hold on,
+    in the edge frame's own space (origin on the lip's edge, -Z inland, +Z the
+    drop). `shoulders` are the shoulder pivots and `nearest` the wall-side
+    corner of the trunk and head, both with the hip centre at the origin;
+    `push` is how far a wall jutting out lower down holds the body off.
+    Returns (the hip centre, the hand-end targets)."""
+    s = rig.s
+    gripping = "R" if late else "RL"
+    hz = 0.0 if free else LEDGE["ChestGap"] - nearest + push
+    if late:
+        hz += LEDGE["LateSwing"] * s
+    if not free:
+        # Arms thicker than the chest, and the late grip's free arm when it is
+        # long, hold the body further off: neither may go through the wall.
+        for side in gripping:
+            hz = max(hz, LEDGE["HandGap"] + rig.ik[side]["deep"] - shoulders[side][2])
+        if late:
+            hz = max(hz, LEDGE["LateReach"] * length(rig.ik["L"]["c"]) - shoulders["L"][2])
+    hy, targets = math.inf, {}
+    for side in "RL":
+        S, ik = shoulders[side], rig.ik[side]
+        W = ((1.0 if side == "R" else -1.0) * (abs(S[0]) + LEDGE["GripOut"] * s), LEDGE["GripUp"],
+             S[2] + hz if free else LEDGE["HandGap"] + ik["deep"])
+        targets[side] = W
+        if side in gripping:
+            dx, dz = W[0] - S[0], W[2] - (S[2] + hz)
+            hy = min(hy, W[1] - S[1] - math.sqrt(max(0.0, ik["reach"] ** 2 - dx * dx - dz * dz)))
+    return (0.0, hy, hz), targets
+
+
 class LedgeFit:
     pass
 
@@ -1379,9 +1501,8 @@ def box_low(cf, size, axis):
 
 def ledge_fit(rig, raw_pose, hrp, boxes, late, progress):
     """The ledge fit (A5 steps 1-8 and 10-11), as SurvivorPoseFit's ledgeFit
-    works it: the edge frame from three rays, the chest set ChestGap off the
-    wall, hand-end targets at the edge, and the hanging height in closed form
-    from the gripping right arm's reach."""
+    works it: the edge frame from three rays, the trunk alone measured in it,
+    then ledge_hang for the hips and the grips."""
     fit = LedgeFit()
     s = rig.s
     look = unit((-hrp.R[0][2], 0.0, -hrp.R[2][2]))
@@ -1426,27 +1547,10 @@ def ledge_fit(rig, raw_pose, hrp, boxes, late, progress):
     s0 = {side: pt(iF, shoulder_at(rig, world, side)) for side in "RL"}
     zF = (F.R[0][2], F.R[1][2], F.R[2][2])
     nearest = min(box_low(world[n], rig.sizes[n], zF) for n in rig.torso_parts) - dot(F.p, zF)
-    hz = 0.0 if fit.free else LEDGE["ChestGap"] - nearest
-    hz += fit.extra
-    if late:
-        hz += LEDGE["LateSwing"] * s
-    # 7: hand-end targets just over the lip, their wall-side faces HandGap off it.
-    targets = {}
-    for side in "RL":
-        sign = 1.0 if side == "R" else -1.0
-        tz = s0[side][2] + hz if fit.free else LEDGE["HandGap"] + rig.hand_depth / 2
-        targets[side] = (sign * (abs(s0[side][0]) + LEDGE["GripOut"] * s), LEDGE["GripUp"], tz)
-    # 8: hang so the right shoulder sits one reach from its target (the right
-    # hand grips in every ledge pose). The R15 reach keeps an ElbowBend so the
-    # arm is not locked dead straight.
-    reach = rig.ik["R"]["reach"]
-    dx = targets["R"][0] - s0["R"][0]
-    dz = targets["R"][2] - (s0["R"][2] + hz)
-    hy = targets["R"][1] - s0["R"][1] - math.sqrt(max(0.0, reach * reach - dx * dx - dz * dz))
-    hy += LEDGE["PullLift"] * s * progress
-    fit.H = (0.0, hy, hz)
-    fit.targets = targets
-    fit.reach = reach
+    # 7-8: the hips off the wall and as low as the arms are long, the hands on
+    # the lip (PoseRig.ledgeHang), then the pull-up's lift.
+    H, fit.targets = ledge_hang(rig, s0, nearest, fit.extra, fit.free, late)
+    fit.H = add(H, (0.0, LEDGE["PullLift"] * s * progress, 0.0))
     return fit
 
 
@@ -2037,10 +2141,49 @@ def face_twist(cf, F):
     return min(turn, 90.0 - turn)
 
 
+def check_grip(rep, sc, label, world, extras):
+    """Check 4's rest clauses, which hold for any build: each gripping hand ends
+    AT the lip, with its arm against the wall and not hovering off it; the body
+    hangs from its arms with its chest, or whatever sticks out furthest,
+    against the wall."""
+    rig, fit = sc.rig, sc.ledge
+    iF, zF = inv(sc.F), (sc.F.R[0][2], sc.F.R[1][2], sc.F.R[2][2])
+    off = dot(sc.F.p, zF)
+
+    def bad(text):
+        rep.fail(sc.key, rig, label, 4, text)
+
+    for side, (S, W) in extras["targets"].items():
+        hand = rig.hand[side]
+        # Where the hand is, not where it was sent.
+        low = pt(iF, end_of(rig, world, hand))[1]
+        rep.worst("ledge %s hand end above the lip" % rig.name, low, larger=False)
+        if low < -0.1:
+            bad("%s hand ends %.2f below the lip (limit 0.10)" % (side, -low))
+        if not fit.free:
+            # The hand, or a forearm thicker than it: that is what rests there.
+            gap = min(box_low(world[n], rig.sizes[n], zF) for n in (hand, rig.names["lower"][side])) - off
+            limit = 0.12 if sc.progress == 0 else 0.25
+            rep.worst("ledge %s arm off the wall" % rig.name, gap)
+            if gap > limit:
+                bad("%s arm %.2f off the wall (limit %.2f)" % (side, gap, limit))
+        if sc.progress == 0:
+            rise, reach = W[1] - S[1], rig.ik[side]["reach"]
+            rep.worst("ledge %s arm raised, share of its reach" % rig.name, rise / reach, larger=False)
+            if rise < 0.6 * reach:
+                bad("%s shoulder only %.2f below the grip (reach %.2f; at least 0.6 of it)" % (side, rise, reach))
+    if not (fit.free or sc.late):
+        gap = min(box_low(world[n], rig.sizes[n], zF) for n in rig.torso_parts) - off
+        rep.worst("ledge %s chest off the wall" % rig.name, gap)
+        if not 0.1 <= gap <= 0.3:
+            bad("the trunk hangs %.2f off the wall (0.10-0.30)" % gap)
+
+
 def check_ledge(rep, sc, label, world, extras, extra):
     """Check 4: hands on their targets, nothing in the wall below the lip, the
-    head no higher than the rig's limit for this grip. The forearm and hand
-    twist is measured and reported, not gated (see below)."""
+    grip and the hang themselves (check_grip, at rest), the head no higher than
+    the block rig's limit for this grip. The forearm and hand twist is measured
+    and reported, not gated (see below)."""
     rig, fit = sc.rig, sc.ledge
     iF = inv(sc.F)
     miss = 0.0
@@ -2052,6 +2195,7 @@ def check_ledge(rep, sc, label, world, extras, extra):
             rep.fail(sc.key, rig, label, 4, "%s hand end %.3f from its target (limit 0.05)" % (side, d))
     rep.worst("ledge %s hand miss%s" % (rig.name, "" if extra == 0 else " (motion)"), miss)
     if extra == 0:
+        check_grip(rep, sc, label, world, extras)
         # D2 also asked for the gripping forearm and hand boxes to twist less
         # than 2 degrees about their own long axis. The lead signed that clause
         # off as report only (2026-12-21): it cannot be met by construction.
@@ -2080,7 +2224,10 @@ def check_ledge(rep, sc, label, world, extras, extra):
         limit, what = (0.0 if rig.kind == "R15" else 0.35), "hanging"
     if extra == 0:
         rep.keep("ledge %s %s%s head top" % (rig.name, sc.label, ""), top)
-    if top > limit + extra:
+    # These limits are for a head about the block's size on arms about the
+    # block's length. How high an odd build's head comes is how long its arms
+    # are; check_grip's share of the reach is what answers for those.
+    if not rig.odd and top > limit + extra:
         rep.fail(sc.key, rig, label, 4, "head top %+.3f against the lip (%s limit %+.2f)" % (top, what, limit))
 
 
@@ -2615,6 +2762,13 @@ def check_all(rigs, rep=None):
         check_transitions(rep, rig)
         check_wall_fold(rep, rig)
         fold_info(rep, rig)
+    if all(rig.builtin for rig in rigs):
+        for spec in LEDGE_RIGS:
+            rig = Rig(spec)
+            for label, key, kw in ledge_variants():
+                sc = Scene(rig, key, **kw)
+                sc.label = label
+                check_scene(rep, sc, label + " ")
     return rep
 
 
@@ -2665,7 +2819,8 @@ def summary(rep, rigs, seconds):
                 "ledge head top %s/%s" % (g("ledge BlockR6 gap 1.2 head top", "%+.2f"),
                                           g("ledge BlockR15 gap 1.2 head top", "%+.2f")),
                 "Jockey head %s" % g("JockeyRide BlockR15 head to rider")]
-        rigs_text = "block R6 and R15 (R15 knee and ankle rows approximate)"
+        rigs_text = ("block R6 and R15 (R15 knee and ankle rows approximate), the ledge on %d other builds"
+                     % len(LEDGE_RIGS))
     else:
         bits = []
         rigs_text = ", ".join(rig_names)
@@ -2700,16 +2855,20 @@ def golden_raw(key):
 def golden_points(rig, key):
     """PoseSelfTest's procedure: compile, F at (root X, floorY, root Z) with
     yaw 0, floorFit (floor) or the raise-only clamp (root), solve, fk; points
-    relative to (root X, floorY, root Z). pelvis is the hip centre."""
+    relative to (root X, floorY, root Z). pelvis is the hip centre. A ledge pose
+    hangs at rest from a wall 1.2 in front (its goldenLedge)."""
     raw = golden_raw(key)
-    pose = compile_pose(raw, rig.kind)
-    hrp = at(0.0, rig.stand, 0.0)
-    floor_y = hrp.p[1] - rig.stand
-    F = at(hrp.p[0], floor_y, hrp.p[2])
-    pose["pelvis"][1] = floor_fit(rig, pose, F, hrp, floor_y, raw["anchor"] == "root")
-    T = masked(rig, solve(rig, pose, F, hrp), raw["mask"])
-    world = fk(rig, T, hrp)
-    base = (hrp.p[0], floor_y, hrp.p[2])
+    if raw["anchor"] == "ledge":
+        sc = Scene(rig, key, gap=1.2)
+        world, hrp = sample(sc, None, {})[2], sc.hrp
+    else:
+        pose = compile_pose(raw, rig.kind)
+        hrp = at(0.0, rig.stand, 0.0)
+        floor_y = hrp.p[1] - rig.stand
+        F = at(hrp.p[0], floor_y, hrp.p[2])
+        pose["pelvis"][1] = floor_fit(rig, pose, F, hrp, floor_y, raw["anchor"] == "root")
+        world = fk(rig, masked(rig, solve(rig, pose, F, hrp), raw["mask"]), hrp)
+    base = (hrp.p[0], hrp.p[1] - rig.stand, hrp.p[2])
     return {
         "pelvis": sub(hip_centre(rig, world), base),
         "chest": sub(world[rig.chest_part].p, base),
@@ -2723,7 +2882,7 @@ GOLDEN_POINTS = ("pelvis", "chest", "head", "handR", "footR")
 
 
 def golden_keys():
-    return sorted([k for k, raw in POSES.items() if raw["anchor"] in ("floor", "root")] + list(PROBE_POSES))
+    return sorted([k for k, raw in POSES.items() if raw["anchor"] != "carry"] + list(PROBE_POSES))
 
 
 def golden_line(rig, key):
@@ -2938,6 +3097,19 @@ def render(out_dir, named, rigs, strips=False):
                 world = sample(sc, None, {})[2]
                 frames.append(views(sc, world, scene_kit(sc, world), "%s %s %s" % (key, label, rig.kind))[0])
         path = os.path.join(out_dir, "ledge_variants.png")
+        render_frames(frames, path, cols=4, **common)
+        paths.append(path)
+    if not named:
+        # The builds check 4 also hangs, two hands and one, from the drop side
+        # and from the side, where a hand off the lip or the wall shows at once.
+        frames = []
+        for spec in LEDGE_RIGS:
+            for label, key, kw in ledge_variants():
+                if label in ("gap 1.2", "late grip"):
+                    sc = Scene(Rig(spec), key, **kw)
+                    world = sample(sc, None, {})[2]
+                    frames += views(sc, world, scene_kit(sc, world), "%s %s" % (spec["name"], label))[:2]
+        path = os.path.join(out_dir, "ledge_builds.png")
         render_frames(frames, path, cols=4, **common)
         paths.append(path)
     if named and not strips:

@@ -23,15 +23,24 @@
 	and hollow when they are not, with the count beside it. A teammate arriving
 	pops their pip. When every one of them is in — downed survivors count, which
 	is the whole point of carrying them — the row flashes and the brackets
-	thicken: ALL IN. On a phone the row would land on the Notice line, so it does
-	not exist there; the countdown's caption carries the 3/4 instead.
+	thicken: ALL IN. A phone's box has no room under the number for the row, and
+	neither has any other with a boss bar and an event's banner over it; there the
+	row goes and the countdown's caption carries the 3/4 instead (hasRow).
 
 	── WHO DECIDES WHAT ────────────────────────────────────────────────────────
 	Nothing here measures a distance. The server's InLight is the only answer
 	there is, so the box cannot light for somebody the bell is about to call
 	HELD THE LINE. The countdown and its caption are WaveController's: it asks
 	getLightState() which words to use and what colour the number should be, and
-	this file asks it where the countdown is (getFocusY) and whether it is up.
+	this file asks it where the countdown is (getCountdownCentre) and whether it
+	is up.
+
+	── ROUND THE COUNTDOWN, WHEREVER THAT IS ───────────────────────────────────
+	The countdown stands clear of the strip under the clock, so a Tank's bar
+	arriving in the last forty seconds moves it, and on a phone shrinks it. The
+	box, the beam and the row are laid out again whenever it does (`layout`): the
+	box is its full size on a desktop, and never reaches past the strip above it
+	or the crosshair below it on anything smaller (UI/TouchLayout.lightBox).
 
 	── WHEN ────────────────────────────────────────────────────────────────────
 	Only while the finale runs: the last wave under way, extraction switched on,
@@ -82,8 +91,11 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local LastLightBeams = require(script.Parent.Parent.Effects.LastLightBeams)
+local SafeArea = require(script.Parent.SafeArea)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
+local TopStack = require(script.Parent.TopStack)
+local TouchLayout = require(script.Parent.TouchLayout)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
@@ -106,10 +118,12 @@ local WAVE_COUNT = GameModeConfig.getWaveCount()
      cannot be required from here; WaveController keeps the same copy. ]]
 local ACTIVE_PHASE = "Active"
 
---[[ Where the countdown sits if WaveController cannot say: its FOCUS_Y. It is
-     asked for at build (getFocusY), so the number has one home; this is only
-     the answer for a client whose WaveController failed to load. ]]
-local FALLBACK_FOCUS_Y = 0.3
+--[[ The shortest box worth drawing: under this the brackets are a pair of
+     equals signs. Only a phone with a boss bar and a banner both up gets here,
+     and the countdown itself is not drawn then either. ]]
+local BOX_MIN = 36
+-- Between the ends of the two side arms on one edge of the box, at their closest.
+local ARM_GAP = 4
 
 --[[ How many pips the row can hold. A Classic team is four; the pool is the
      most players a server takes, so no mode can ever draw a row that is short
@@ -126,6 +140,8 @@ local PIP_STROKE = 2
      whose glyphs stop well short of its own bottom, and the box is 13 px
      taller than the countdown at each end, which is where the row goes. ]]
 local ROW_INSET = 9
+-- In a box shorter than this the row would be on the number at the top of its punch, so it stays out of it.
+local ROW_BOX_MIN = 118
 -- From the last pip to the count beside it.
 local COUNT_GAP = 8
 
@@ -164,14 +180,12 @@ local pips: { Pip } = {}
 local beam: Frame
 
 --[[ The two controllers this one reads from, each found once: WaveController
-     at init, because the box is built round its focal point, and
-     HudController at start(). Both are optional: without HudController the
-     pips take the theme's colours in row order, and without WaveController
-     the box sits at the default focal point and goes up on its own. ]]
+     at init, because the box is built round its countdown, and HudController
+     at start(). Both are optional: without HudController the pips take the
+     theme's colours in row order, and without WaveController the box sits at
+     the focal point and goes up on its own. ]]
 local hud: any = nil
 local wave: any = nil
-
-local focusY = FALLBACK_FOCUS_Y
 
 --[[ Everybody in the server, kept up to date by PlayerAdded and PlayerRemoving
      so the frame loop never asks Players for a fresh table. ]]
@@ -200,6 +214,11 @@ local state = {
 	-- Whether the finale is running, and whether this screen is a phone, this frame.
 	active = false,
 	compact = false,
+
+	-- The box as last laid out: its middle from the top of the screen, and its size.
+	centre = 0,
+	width = 0,
+	height = 0,
 
 	-- The answer, as of the last frame the finale ran.
 	mine = false, -- this player is in the light
@@ -289,7 +308,7 @@ local function setDrop(px: number)
 		return
 	end
 	state.boxDrop = px
-	boxFrame.Position = UDim2.new(0.5, 0, focusY, px)
+	boxFrame.Position = UDim2.new(0.5, 0, 0, state.centre + px)
 end
 
 --[[ The arms' weight: BracketThickness, or BracketAllIn once the whole team is
@@ -322,16 +341,48 @@ end
 
 -- ── layout ──────────────────────────────────────────────────────────────────
 
---[[ Sizes the box, the beam and the row for this screen: the compact box on a
-     phone, and the beam reaching from the top edge exactly to the box's top. ]]
-local function layout()
-	local compact = Stage.isCompact()
+--[[ Where the box goes this frame: the countdown's middle, and as large as this
+     screen's box is or as the strip, the crosshair and a phone's pad leave it. ]]
+local function measure(compact: boolean): (number, number, number)
+	local screen = TouchLayout.now()
+	local centre = screen.height * TouchLayout.Focus
+	if wave and typeof(wave.getCountdownCentre) == "function" then
+		local y = wave:getCountdownCentre()
+		if typeof(y) == "number" then
+			centre = y
+		end
+	end
+	local width, height = TouchLayout.lightBox(
+		screen,
+		TopStack.bottom(),
+		centre,
+		if compact then LAST.BoxWidthCompact else LAST.BoxWidth,
+		if compact then LAST.BoxHeightCompact else LAST.BoxHeight
+	)
+	return centre, width, height
+end
+
+--[[ Sizes the box, the beam and the row for this screen and this strip: the
+     compact box on a phone, side arms no longer than half its height, and the
+     beam reaching from the top edge exactly to the box's top. ]]
+local function layout(compact: boolean, centre: number, width: number, height: number)
 	state.compact = compact
-	local width = if compact then LAST.BoxWidthCompact else LAST.BoxWidth
-	local height = if compact then LAST.BoxHeightCompact else LAST.BoxHeight
+	state.centre = centre
+	state.width = width
+	state.height = height
 	boxFrame.Size = UDim2.fromOffset(width, height)
-	rowFrame.Position = UDim2.new(0.5, 0, focusY, height / 2 - ROW_INSET)
-	beam.Size = UDim2.new(0, if compact then LAST.BeamWidthCompact else LAST.BeamWidth, focusY, -height / 2)
+	boxFrame.Position = UDim2.new(0.5, 0, 0, centre + state.boxDrop)
+	local arm = math.max(math.min(LAST.BracketLength, (height - ARM_GAP) / 2), 0)
+	for _, corner in corners do
+		corner.frame.Size = UDim2.fromOffset(LAST.BracketLength, arm)
+	end
+	rowFrame.Position = UDim2.new(0.5, 0, 0, centre + height / 2 - ROW_INSET)
+	beam.Size = UDim2.fromOffset(
+		if compact then LAST.BeamWidthCompact else LAST.BeamWidth,
+		-- From the top of the glass (build's Sky), which a cutout in the top edge puts above this screen's own.
+		math.max(centre - height / 2, 0) + SafeArea.edges().top
+	)
+	state.rowCount = -1
 end
 
 --[[ The pips for `count` survivors, centred under the number, with the count
@@ -345,6 +396,11 @@ local function layoutRow(count: number)
 		pip.frame.Visible = index <= shown
 		pip.frame.Position = UDim2.new(0, (index - 1) * pitch + LAST.PipWidth / 2, 0.5, 0)
 	end
+end
+
+-- Whether the box has room for the row under the number.
+local function rowFits(): boolean
+	return not state.compact and state.height >= ROW_BOX_MIN
 end
 
 -- ── the brackets ────────────────────────────────────────────────────────────
@@ -612,13 +668,19 @@ local function update(dt: number)
 		end
 		return
 	end
+	local compact = Stage.isCompact()
+	local centre, width, height = measure(compact)
+	if
+		compact ~= state.compact
+		or centre ~= state.centre
+		or width ~= state.width
+		or height ~= state.height
+	then
+		layout(compact, centre, width, height)
+	end
 	if not state.active then
 		state.active = true
-		layout()
 		applyEnabled()
-	elseif Stage.isCompact() ~= state.compact then
-		layout()
-		state.rowCount = -1
 	end
 
 	local now = os.clock()
@@ -647,7 +709,7 @@ local function update(dt: number)
 	setThickness(if allIn then LAST.BracketAllIn else LAST.BracketThickness)
 
 	local framed = shown and countdownUp()
-	local boxWanted = framed and mine
+	local boxWanted = framed and mine and state.height >= BOX_MIN
 	--[[ What is already moving moves first, and only then can something start:
 	     the frame the brackets snap in on shows them a full BracketFrom out at
 	     the whole BracketPunch, rather than one frame into both. ]]
@@ -663,7 +725,7 @@ local function update(dt: number)
 		end
 	end
 	stepBeam(dt, left, boxWanted)
-	stepRow(dt, now, framed and not state.compact and state.alive >= 2)
+	stepRow(dt, now, framed and rowFits() and state.alive >= 2)
 end
 
 -- ── construction ────────────────────────────────────────────────────────────
@@ -684,8 +746,6 @@ end
 local function buildBox(layer: Frame)
 	boxFrame = Widgets.frame(layer, "Box", COLOR.Background, 1)
 	boxFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-	boxFrame.Position = UDim2.fromScale(0.5, focusY)
-	boxFrame.Size = UDim2.fromOffset(LAST.BoxWidth, LAST.BoxHeight)
 	boxFrame.Visible = false
 
 	-- About the box's centre, so the snap swells the four corners outward evenly.
@@ -725,7 +785,6 @@ end
 local function buildRow(layer: Frame)
 	rowFrame = Widgets.frame(layer, "Team", COLOR.Background, 1)
 	rowFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-	rowFrame.Position = UDim2.new(0.5, 0, focusY, LAST.BoxHeight / 2 - ROW_INSET)
 	rowFrame.Visible = false
 
 	for index = 1, ROW_POOL do
@@ -760,7 +819,6 @@ local function buildBeam(layer: Frame)
 	beam = Widgets.frame(layer, "Beam", COLOR.TextPrimary, 1)
 	beam.AnchorPoint = Vector2.new(0.5, 0)
 	beam.Position = UDim2.fromScale(0.5, 0)
-	beam.Size = UDim2.new(0, LAST.BeamWidth, focusY, -LAST.BoxHeight / 2)
 	local fall = Instance.new("UIGradient")
 	fall.Rotation = 90
 	fall.Transparency = NumberSequence.new(0, 1)
@@ -768,22 +826,28 @@ local function buildBeam(layer: Frame)
 end
 
 local function build()
-	if wave and typeof(wave.getFocusY) == "function" then
-		local y = wave:getFocusY()
-		if typeof(y) == "number" then
-			focusY = y
-		end
-	end
-
 	local light = newGui("FL_LightBeam", UITheme.DisplayOrder.LightBeam)
 	beamGui = light
-	buildBeam(ScaleLayer.new(light, "Scaled"))
+	--[[ The column falls from the top of the picture, which on a screen with a
+	     cutout in its top edge (a phone held upright, some tablets) is above
+	     where this screen starts. Only the top: it stands over the countdown,
+	     which is centred on the safe area. Its foot goes up with it, by about
+	     the cutout's height at most, where the light has already faded out. ]]
+	local sky = Widgets.frame(ScaleLayer.new(light, "Scaled"), "Sky", COLOR.Background, 1)
+	sky.Size = UDim2.fromScale(1, 1)
+	SafeArea.cover(sky, { top = true })
+	buildBeam(sky)
 
 	local mark = newGui("FL_LastLight", UITheme.DisplayOrder.LastLight)
 	markGui = mark
 	local layer = ScaleLayer.new(mark, "Scaled")
 	buildBox(layer)
 	buildRow(layer)
+
+	-- Where everything stands until the finale's first frame asks again.
+	local compact = Stage.isCompact()
+	local centre, width, height = measure(compact)
+	layout(compact, centre, width, height)
 end
 
 -- ── the roster ──────────────────────────────────────────────────────────────
@@ -822,6 +886,12 @@ end
 ]]
 function LastLightController:getLightState(): (boolean, number, number, boolean, boolean, boolean)
 	return state.mine, state.inCount, state.alive, state.active, state.standing, state.allIn
+end
+
+--[[ Whether the team's row is under the number, as last laid out. Where it is
+     not, the countdown's caption says the count (WaveController). ]]
+function LastLightController:hasRow(): boolean
+	return rowFits()
 end
 
 --[[ False while the main menu or its results poster is up (MainMenuController's

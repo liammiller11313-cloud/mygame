@@ -50,10 +50,13 @@ local Trove = require(Shared.Util.Trove)
 local Remotes = require(Shared.Net.Remotes)
 local UITheme = require(Shared.Config.UITheme)
 
+local DeathNotice = require(script.Parent.DeathNotice)
 local FreeCursor = require(script.Parent.FreeCursor)
 local Glyph = require(script.Parent.Glyph)
+local Identity = require(script.Parent.Identity)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TopStack = require(script.Parent.TopStack)
+local TouchLayout = require(script.Parent.TouchLayout)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
@@ -78,6 +81,10 @@ local WATCHING_STATES: { [string]: boolean } = {
 
 local CARD_WIDTH = 320
 local CARD_HEIGHT = 40
+--[[ Taller by one line for somebody who died: when they are back, and on how many
+     lives. The death card says it first and then clears off the picture
+     (OverlayController), and this is where it stays. ]]
+local BACK_LINE = 14
 
 --[[
 	How far back the camera sits while following somebody else.
@@ -94,6 +101,13 @@ local CARD_HEIGHT = 40
 ]]
 local SPECTATE_ZOOM_MIN = 9
 local SPECTATE_ZOOM_MAX = 70
+
+--[[ A right mouse button let go inside this many seconds was a press, and means
+     BACK; held longer it was turning the camera. ]]
+local BACK_TAP = 0.25
+
+-- How often the name on the card is looked at again, for its colour and its number.
+local NAME_EVERY = 1
 
 local gui: ScreenGui
 local card: Frame
@@ -112,6 +126,7 @@ local leaveLabel: TextLabel
      seventeen minutes; being unable to press it is the worst version of that. ]]
 local LEAVE_HEIGHT = UITheme.Panel.RowHeightTouch
 local hintLabel: TextLabel
+local backLabel: TextLabel
 
 local state = {
 	watching = false,
@@ -119,16 +134,18 @@ local state = {
 	     character is rebuilt on every respawn and a stale Humanoid would leave
 	     the camera watching a body that no longer exists. ]]
 	target = nil :: Player?,
+	nameAt = 0, -- when their name on the card is looked at again
 	shownName = "",
 	shownHint = "",
+	shownBack = "",
 	--[[
 		Set when this player joined a server whose round had already started.
 
 		They are spectating for a different reason from everybody else on this
-		screen — not dead, not out of lives, just late — and the difference is
-		worth saying, because "WAVE 7 IN PROGRESS · YOU ARE IN THE NEXT ONE" is
-		the whole answer to the question they are actually asking, which is
-		whether the game is broken.
+		screen — not dead, just late, or back after their connection dropped —
+		and the difference is worth saying, because "WAVE 7 IN PROGRESS · YOU
+		JOIN IN 0:42" is the whole answer to the question they are actually
+		asking, which is whether the game is broken.
 
 		It is also the only state in which the way out is offered. A dead
 		survivor has teammates who can defib them; a late joiner has nothing to
@@ -136,10 +153,12 @@ local state = {
 	]]
 	late = false,
 	lateWave = 0,
-	--[[ Late for a Campaign round that takes them at its next breather (the
-	     server says so: RoundInProgress.dropIn), so the promise is that
-	     breather rather than the next round. ]]
+	--[[ Late, and joining the team in this round, as Classic and Campaign let
+	     anybody do who is not out of it (the server says so:
+	     RoundInProgress.dropIn), so the promise is the next breather, or the
+	     finale's next wave, rather than the next round. ]]
 	dropIn = false,
+	countAt = 0, -- when the late card's seconds, or a dead player's way back, are looked at again
 	repickAt = 0,
 	--[[ A cutscene owns the camera (setCinematic). Nothing here writes to it,
 	     and the watching label stays down, until the cutscene lets go. ]]
@@ -206,6 +225,45 @@ local function ownHumanoid(): Humanoid?
 	return if humanoid and humanoid:IsA("Humanoid") then humanoid else nil
 end
 
+--[[
+	The late card's second line: when this player is in.
+
+	It is a promise, and the load-bearing half of the card. Somebody who has just
+	been told they are not playing needs to know they will be, and when.
+
+	Whoever joins the team in this round is told how long that is: the breather
+	starts when the wave on the clock ends. Without a number in a breather, where
+	one waits who dropped out and came back between the same two waves (it is the
+	NEXT breather they join at, a whole wave away), and in Campaign's finale, which
+	has no breathers and takes them as its next wave starts. A wave that ends when
+	the round does has nothing after it, so there the promise is over. So it is
+	with nobody of the team left standing: the round is lost in a moment.
+
+	Whoever does not (out of lives, or back from LEAVE MATCH, or too late) is in
+	the next round, in Classic and in Versus, won or lost: they have asked for it,
+	and the server keeps their pick. Nobody goes from a Campaign round into the
+	next one without picking again, though. Its whole team goes back to the main
+	menu after the poster, watchers too, so there they are told to pick again.
+]]
+local function lateHint(): string
+	local fighting = Attributes.get(Workspace, GA.WavePhase, "") == "Active"
+	local endsAt = Attributes.get(Workspace, GA.WaveEndsAt, 0)
+	local lastWave = fighting and endsAt >= Attributes.get(Workspace, GA.RoundEndsAt, 0) - 0.5
+	if state.dropIn and not lastWave and DeathNotice.othersStand(player) then
+		if Attributes.get(Workspace, GA.CampaignPowered, false) == true then
+			return "YOU JOIN AT THE NEXT WAVE"
+		end
+		local left = math.ceil(endsAt - Workspace:GetServerTimeNow())
+		if fighting and left > 0 then
+			return string.format("YOU JOIN IN %d:%02d", left // 60, left % 60)
+		end
+		return CampaignConfig.Copy.DropInHint
+	end
+	return if Attributes.get(Workspace, GA.Mode, "") == CampaignConfig.Mode
+		then "PICK A MODE AGAIN WHEN THE ROUND ENDS"
+		else "YOU ARE IN THE NEXT ROUND"
+end
+
 local function hintText(): string
 	local input = Registry.find("InputController")
 	local scheme = if input and typeof(input.getScheme) == "function"
@@ -227,9 +285,11 @@ local function hintText(): string
 	return string.format("%s NEXT   %s BACK", nextGlyph, backGlyph)
 end
 
+-- Below, with the rest of the card's height, which redraw can change.
+local claimTop: () -> ()
+
 local function redraw()
 	local target = state.target
-	local name = if target then string.upper(target.DisplayName) else ""
 	--[[ Which of the two ways there is no way back matters to the player reading
 	     it: waiting for a rescue is something a teammate can still fix, and being
 	     out of lives is not. The card says which without them having to work it
@@ -237,10 +297,10 @@ local function redraw()
 	local out = Attributes.get(player, PA.Eliminated, false) == true
 	local text
 	if state.late then
-		--[[ A late joiner is not out and is not waiting on a defib — they are
-		     early for the next round. Saying THAT is the whole point of the
-		     flag: it answers the question they are actually asking, which is
-		     whether the game failed to spawn them. ]]
+		--[[ A late joiner is not waiting on a defib — they are waiting on the
+		     next breather, or the next round. Saying THAT is the whole point of
+		     the flag: it answers the question they are actually asking, which
+		     is whether the game failed to spawn them. ]]
 		-- The live wave, not the one quoted at join: a late joiner can sit
 		-- through several of them.
 		-- Campaign's count of waves fought where there is one: its wave index
@@ -254,9 +314,16 @@ local function redraw()
 			live = Attributes.get(Workspace, GA.WaveIndex, 0)
 		end
 		local wave = math.max(live, state.lateWave)
-		text = if wave > 0 then string.format("WAVE %d IN PROGRESS", wave) else "ROUND IN PROGRESS"
-	elseif name ~= "" then
-		text = if out then "OUT — SPECTATING  " .. name else "SPECTATING  " .. name
+		-- As the wave box beside it has it: a breather is no wave in progress, and nor is the finale.
+		local between = Attributes.get(Workspace, GA.WavePhase, "") == "Breather"
+		text = if Attributes.get(Workspace, GA.CampaignPowered, false) == true
+			then "FINALE IN PROGRESS"
+			elseif wave <= 0 then "ROUND IN PROGRESS"
+			else string.format(if between then "WAVE %d CLEARED" else "WAVE %d IN PROGRESS", wave)
+	elseif target then
+		-- Who, in their own colour, which is how you find them on the panels. The words step back for it.
+		text = Identity.tint(if out then "OUT — SPECTATING  " else "SPECTATING  ", COLOR.TextSecondary)
+			.. Identity.rich(target)
 	else
 		text = "NOBODY LEFT TO WATCH"
 	end
@@ -264,26 +331,26 @@ local function redraw()
 		state.shownName = text
 		nameLabel.Text = text
 	end
-	--[[ The promise, and it is the load-bearing half. Somebody who has just been
-	     told they are not playing needs to know they will be, and when. A
-	     Campaign drop-in's breather is only promised until the finale starts:
-	     its waves run back to back, with no breather left to join at. And
-	     nobody goes from a Campaign round into the next one without picking
-	     again: its whole team goes back to the main menu after the poster,
-	     watchers too. So a Campaign watcher who will not drop in (from POWER
-	     ON, or out of lives, or back from LEAVE MATCH) is told to pick again
-	     when the round ends, not that the next one is theirs. ]]
-	local joinsAtBreather = state.dropIn and Attributes.get(Workspace, GA.CampaignPowered, false) ~= true
-	local campaign = Attributes.get(Workspace, GA.Mode, "") == CampaignConfig.Mode
-	local hint = if state.late and joinsAtBreather
-		then CampaignConfig.Copy.DropInHint
-		elseif state.late and campaign then "PICK A MODE AGAIN WHEN THE ROUND ENDS"
-		elseif state.late then "YOU ARE IN THE NEXT ROUND"
-		elseif target then hintText()
-		else ""
+	local hint = if state.late then lateHint() elseif target then hintText() else ""
 	if hint ~= state.shownHint then
 		state.shownHint = hint
 		hintLabel.Text = hint
+	end
+
+	-- Only for a death: somebody late or only watching has no lives to count.
+	local back = ""
+	if not state.late and Attributes.get(player, PA.State, STATE.Spectating) == STATE.Dead then
+		local way = DeathNotice.wayBack(player)
+		if way ~= "" then
+			back = way .. " \194\183 " .. DeathNotice.lives(player)
+		end
+	end
+	if back ~= state.shownBack then
+		state.shownBack = back
+		backLabel.Text = back
+		backLabel.Visible = back ~= ""
+		card.Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT + if back ~= "" then BACK_LINE else 0)
+		claimTop()
 	end
 end
 
@@ -301,10 +368,10 @@ end
      the revived player walked blind. ]]
 --[[ The card, plus the late joiner's button while it hangs under it. Claiming
      only the card let the objective line and event banner land on the button. ]]
-local function claimTop()
+function claimTop()
 	local height = 0
 	if state.watching then
-		height = CARD_HEIGHT
+		height = CARD_HEIGHT + if state.shownBack ~= "" then BACK_LINE else 0
 		if leaveButton and leaveButton.Visible then
 			height += LAYOUT.ElementGap + LEAVE_HEIGHT
 		end
@@ -372,16 +439,12 @@ end
 ]]
 local function refreshWatching()
 	if not WATCHING_STATES[Attributes.get(player, PA.State, STATE.Spectating)] then
-		--[[ A body again, so whatever this player was late for is over:
-		     Campaign drops a mid-round joiner in at a breather, and a death
+		--[[ A body again, so whatever this player was late for is over: Classic
+		     and Campaign drop a mid-round joiner in at a breather, and a death
 		     later in the same round has to read as one (SPECTATING, the rescue
 		     hint), not as the late card with FIND ANOTHER SERVER under it.
-		     Elsewhere a late joiner's next body is nearly always the next
-		     round's, and the round state has cleared all of this by then. The
-		     exceptions were shown that same wrong card and are not now: a
-		     Versus survivor slot filled mid-match (VersusService gives the
-		     body before RoundInProgress arrives), and a mode picked while the
-		     round was still spawning, which can spawn the picker too. ]]
+		     So does a Versus survivor slot filled mid-match, where
+		     VersusService gives the body before RoundInProgress arrives. ]]
 		if state.late then
 			state.late = false
 			state.lateWave = 0
@@ -419,6 +482,15 @@ local function update()
 		return
 	end
 
+	--[[ Their name is on the card in the colour, and with the number, they had when
+	     it was drawn, and both can change under it: this player can pick the other
+	     PLAYER COLORS while they watch, and the server can give the one being
+	     watched another colour. ]]
+	if state.target and not state.late and os.clock() >= state.nameAt then
+		state.nameAt = os.clock() + NAME_EVERY
+		redraw()
+	end
+
 	--[[ The person being watched can leave, die, or be swallowed by a respawn.
 	     Re-picking is one list walk on a frame where the target became invalid,
 	     and nothing at all on every other frame. ]]
@@ -436,6 +508,14 @@ local function update()
 		end
 	end
 
+	--[[ The seconds on the late card, and what a dead player is waiting for, which is
+	     over the moment the last of the others goes down. Nothing else on it
+	     moves by itself. ]]
+	if (state.late or state.shownBack ~= "") and os.clock() >= state.countAt then
+		state.countAt = os.clock() + 0.25
+		redraw()
+	end
+
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return
@@ -446,6 +526,16 @@ local function update()
 	local wanted = humanoid or ownHumanoid()
 	if wanted and camera.CameraSubject ~= wanted then
 		camera.CameraSubject = wanted
+	end
+
+	--[[ And able to follow them. Somebody who joins in the middle of a round has
+	     never had a body here, and the camera the engine starts with is Fixed: it
+	     turns, but it stays where it is. The engine only frees it at a first body
+	     if nobody had been watched before that, so their own body would not have
+	     moved it either, and they could not have played. The escape's film is the
+	     one other writer, and this has returned long before now while it runs. ]]
+	if wanted and camera.CameraType ~= Enum.CameraType.Custom then
+		camera.CameraType = Enum.CameraType.Custom
 	end
 
 	--[[ Re-asserted for the same reason the subject is: CameraController owns
@@ -483,11 +573,15 @@ local function build()
 	nameLabel.Position = UDim2.fromOffset(0, 5)
 	nameLabel.Size = UDim2.new(1, 0, 0, TEXT.Body + 2)
 	nameLabel.TextXAlignment = Enum.TextXAlignment.Center
+	nameLabel.RichText = true
 
+	-- The size and place of these two are sizeHint's.
 	hintLabel = Widgets.label(card, "Hint", FONT.Body, TEXT.Tiny, COLOR.TextSecondary)
-	hintLabel.Position = UDim2.fromOffset(0, 5 + TEXT.Body + 4)
-	hintLabel.Size = UDim2.new(1, 0, 0, TEXT.Tiny + 2)
 	hintLabel.TextXAlignment = Enum.TextXAlignment.Center
+
+	backLabel = Widgets.label(card, "Back", FONT.Body, TEXT.Tiny, COLOR.TextPrimary)
+	backLabel.TextXAlignment = Enum.TextXAlignment.Center
+	backLabel.Visible = false
 
 	--[[ Under the card and only for a late joiner. Hidden rather than absent, so
 	     the ordinary spectate view — a dead survivor waiting on a defib — is
@@ -500,7 +594,7 @@ local function build()
 	leaveButton.BackgroundTransparency = 0.15
 	leaveButton.Visible = false
 	local stroke = Widgets.stroke(leaveButton, COLOR.Border)
-	leaveLabel = Widgets.label(leaveButton, "Label", FONT.Heading, TEXT.Tiny, COLOR.TextSecondary)
+	leaveLabel = Widgets.label(leaveButton, "Label", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
 	leaveLabel.Size = UDim2.fromScale(1, 1)
 	leaveLabel.TextXAlignment = Enum.TextXAlignment.Center
 	leaveLabel.Text = "FIND ANOTHER SERVER"
@@ -515,21 +609,54 @@ local function build()
 	end)
 end
 
+--[[ The hint, and the line about coming back under it, at the size this screen
+     reads its small type at (UI/TouchLayout). The hint's foot is where it always
+     was in the card, and the other line stands one BACK_LINE lower. ]]
+local function sizeHint()
+	local size = TouchLayout.smallText(TouchLayout.now())
+	for _, line in { { hintLabel, 0 }, { backLabel, BACK_LINE } } do
+		local label, drop = line[1], line[2]
+		label.TextSize = size
+		label.Position = UDim2.fromOffset(0, CARD_HEIGHT - size - 2 + drop)
+		label.Size = UDim2.new(1, 0, 0, size + 2)
+	end
+end
+
 local SpectateController = {}
 
 function SpectateController:init()
 	build()
+	sizeHint()
 	trove:add(TopStack.onChanged(place))
 end
 
 function SpectateController:start()
+	trove:add(TouchLayout.onChanged(sizeHint))
+	sizeHint()
+
 	local input = Registry.find("InputController")
 	if input then
 		trove:add(input:onBegan(input.Action.Fire):connect(function()
 			cycle(1)
 		end))
+		--[[ With a mouse, BACK is a short press and it goes on the release: the
+		     same button held is what turns the camera (InputController lets it
+		     through while the view is not first person), and looking round must
+		     not also change who is being watched. A pad's trigger and the touch
+		     button turn nothing, so theirs answers the press. ]]
+		local pressedAt = 0
 		trove:add(input:onBegan(input.Action.Aim):connect(function()
-			cycle(-1)
+			if input:getScheme() == input.Scheme.Desktop then
+				pressedAt = os.clock()
+			else
+				cycle(-1)
+			end
+		end))
+		trove:add(input:onEnded(input.Action.Aim):connect(function()
+			if pressedAt > 0 and os.clock() - pressedAt < BACK_TAP then
+				cycle(-1)
+			end
+			pressedAt = 0
 		end))
 		--[[ The hint names buttons, so it is redrawn when the buttons change —
 		     a controller picked up mid-round relabels it without a state change
@@ -555,7 +682,8 @@ function SpectateController:start()
 		state.dropIn = payload.dropIn == true
 		state.shownHint = ""
 		if leaveButton then
-			leaveButton.Visible = true
+			-- Not out of a party's own server: the friends are in this one.
+			leaveButton.Visible = payload.private ~= true
 			leaveLabel.Text = "FIND ANOTHER SERVER"
 		end
 		claimTop()
@@ -573,6 +701,8 @@ function SpectateController:start()
 		if typeof(payload) == "table" and typeof(payload.reason) == "string" then
 			hintLabel.Text = string.upper(payload.reason)
 			state.shownHint = hintLabel.Text
+			-- Long enough to read, before the seconds take the line back.
+			state.countAt = os.clock() + 4
 		end
 	end)
 
@@ -593,17 +723,21 @@ function SpectateController:start()
 			end
 		end
 	end)
-	-- Out of lives can arrive a frame after the death that caused it.
-	trove:connect(player:GetAttributeChangedSignal(PA.Eliminated), function()
-		if state.watching then
-			redraw()
-		end
-	end)
-	-- Campaign's count moves on past the stage's 14, so it is heard too, and
-	-- the finale starting takes back the promise of a breather.
-	for _, key in { GA.WaveIndex, GA.CampaignWave, GA.CampaignPowered } do
+	-- Out of lives can arrive a frame after the death that caused it, and so can
+	-- the count of them.
+	for _, key in { PA.Eliminated, PA.Deaths, PA.State } do
+		trove:connect(player:GetAttributeChangedSignal(key), function()
+			if state.watching then
+				redraw()
+			end
+		end)
+	end
+	-- Campaign's count moves on past the stage's 14, so it is heard too, a wave is
+	-- over as its breather starts, and the finale starting takes back the promise
+	-- of a breather, a late joiner's and a dead survivor's alike.
+	for _, key in { GA.WaveIndex, GA.WavePhase, GA.CampaignWave, GA.CampaignPowered } do
 		trove:connect(Workspace:GetAttributeChangedSignal(key), function()
-			if state.late and state.watching then
+			if state.watching then
 				redraw()
 			end
 		end)
@@ -617,6 +751,12 @@ end
      buttons can show the arrows the touch hint names. ]]
 function SpectateController:isWatching(): boolean
 	return state.watching
+end
+
+--[[ Whether there is a teammate on the screen to watch. OverlayController clears
+     the death look off the picture only when there is. ]]
+function SpectateController:hasTarget(): boolean
+	return state.watching and state.target ~= nil
 end
 
 --[[ The next frame after the cutscene lets go picks the watching state up

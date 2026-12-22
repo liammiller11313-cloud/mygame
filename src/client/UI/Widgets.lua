@@ -44,8 +44,10 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AudioConfig = require(Shared.Config.AudioConfig)
 local UITheme = require(Shared.Config.UITheme)
+local Registry = require(Shared.Util.Registry)
 
 local GamepadFocus = require(script.Parent.GamepadFocus)
+local SafeArea = require(script.Parent.SafeArea)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 
@@ -101,6 +103,31 @@ function Widgets.label(
 	return label
 end
 
+--[[
+	A dark edge round a line of text that sits straight on the world.
+
+	The strip along the top of the screen has no plate behind it, and its quiet
+	lines (the wave's number, the round's modifier, a boss's health) are greys and
+	an orange picked against a dark room. In front of a sunlit stone wall they were
+	the wall's own colour, and in a tester's screenshots two of the three could not
+	be made out at all. On a dark screen the edge does not show.
+
+	TextStrokeTransparency does not follow TextTransparency, so a line that fades
+	out would leave its edge standing. This follows it here, off the property
+	itself, so nothing that fades one of these labels has to know about the edge.
+]]
+local TEXT_EDGE = 0.35
+function Widgets.outlined(label: TextLabel, transparency: number?): TextLabel
+	local rest = transparency or TEXT_EDGE
+	local function follow()
+		label.TextStrokeTransparency = 1 - (1 - rest) * (1 - label.TextTransparency)
+	end
+	label.TextStrokeColor3 = COLOR.Background
+	follow()
+	label:GetPropertyChangedSignal("TextTransparency"):Connect(follow)
+	return label
+end
+
 --[[ A button with no chrome of its own. Selectable by a controller from the
      moment it exists, which is the part that kept being forgotten: a screen
      whose buttons are not Selectable is a dead screen on a console, and it looks
@@ -140,6 +167,11 @@ end
 	NOT Selectable because a full-screen one is a place the D-pad can land, where
 	a single press of A would close the panel the player was trying to walk
 	through.
+
+	Full-screen means the glass. On a phone with a notch the screen it is built
+	on stops short of both ends, so it hangs over (SafeArea.cover), here once
+	rather than in every screen that asks for one. The panel in front of it
+	stays in the safe area, where it was.
 ]]
 function Widgets.scrim(parent: Instance, transparency: number): TextButton
 	local scrim = Instance.new("TextButton")
@@ -152,6 +184,7 @@ function Widgets.scrim(parent: Instance, transparency: number): TextButton
 	scrim.Text = ""
 	scrim.Size = UDim2.fromScale(1, 1)
 	scrim.Parent = parent
+	SafeArea.cover(scrim)
 	return scrim
 end
 
@@ -545,19 +578,27 @@ local function riseWith(
 	local riseTween = trove:add(TweenService:Create(rise, RISE_INFO, { Scale = 1 }))
 	local scrimTween =
 		trove:add(TweenService:Create(scrim, SCRIM_INFO, { BackgroundTransparency = PANEL.Scrim }))
-	trove:add(function()
+	local menuTween =
+		trove:add(TweenService:Create(scrim, SCRIM_INFO, { BackgroundTransparency = PANEL.ScrimOverMenu }))
+	local function stopTweens()
 		riseTween:Cancel()
 		scrimTween:Cancel()
-	end)
+		menuTween:Cancel()
+	end
+	trove:add(stopTweens)
+
+	local function overMenu(): boolean
+		local menu = Registry.find("MainMenuController")
+		return menu ~= nil and menu:isOpen()
+	end
 
 	local door = if opts and opts.door == "shutter" then buildDoor(frame, rule, trove) else nil
 
 	-- At rest: full size, full scrim, door away. What a closed panel waits in.
 	local function settle()
-		riseTween:Cancel()
-		scrimTween:Cancel()
+		stopTweens()
 		rise.Scale = 1
-		scrim.BackgroundTransparency = PANEL.Scrim
+		scrim.BackgroundTransparency = if overMenu() then PANEL.ScrimOverMenu else PANEL.Scrim
 		if door then
 			door.stop()
 		end
@@ -569,12 +610,15 @@ local function riseWith(
 			settle()
 			return
 		end
-		riseTween:Cancel()
-		scrimTween:Cancel()
+		stopTweens()
 		rise.Scale = SHOP_FX.RiseFrom
 		scrim.BackgroundTransparency = 1
 		riseTween:Play()
-		scrimTween:Play()
+		if overMenu() then
+			menuTween:Play()
+		else
+			scrimTween:Play()
+		end
 		if door then
 			door.play()
 		end
@@ -637,6 +681,20 @@ function Widgets.panel(
 	title.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 0)
 	title.Size = UDim2.new(0.5, -LAYOUT.PanelPadding, 0, PANEL.HeaderHeight)
 	title.Text = titleText
+	--[[ And clear of Roblox's own buttons where the header is as high up as they
+	     are, which is every page on a phone: CAREER, SHOP and PLAY were wholly
+	     behind them. The title starts where they end instead. ]]
+	local function clearOfRoblox()
+		local insets = SafeArea.read()
+		local factor = frame.AbsoluteSize.X / math.max(frame.Size.X.Offset, 1)
+		local x = LAYOUT.PanelPadding
+		if factor > 0 and frame.AbsolutePosition.Y / factor < insets.top then
+			x = math.max(x, insets.left - frame.AbsolutePosition.X / factor + LAYOUT.PanelPadding)
+		end
+		title.Position = UDim2.fromOffset(math.ceil(x), 0)
+	end
+	trove:connect(frame:GetPropertyChangedSignal("AbsolutePosition"), clearOfRoblox)
+	trove:connect(frame:GetPropertyChangedSignal("AbsoluteSize"), clearOfRoblox)
 
 	local close = Widgets.button(frame, "Close")
 	close.AnchorPoint = Vector2.new(1, 0)

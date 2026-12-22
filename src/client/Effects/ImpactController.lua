@@ -876,14 +876,17 @@ local function flashSlot(): FlashSlot
 end
 
 --[[
-	Where another player's gun actually is.
+	Where the end of another player's barrel is.
 
-	Nothing currently welds a world weapon model to a survivor's hand, so the
-	honest answer is "in front of their hands, along the shot". The lookup still
-	prefers a real Muzzle attachment first, because the moment somebody does
-	attach PlaceholderFactory:buildWeaponModel to a character, the flash should
-	move to the barrel with no change here. Cached per character: a remote SMG
-	would otherwise search a rig fifteen times a second.
+	CarryVisualService puts the gun they hold on their character, and every gun
+	PlaceholderFactory prepares has a Muzzle attachment at its front, so that is the
+	answer. With none (empty hands, a gun this client has not been sent yet) it is
+	a guess: in front of their hands, along the shot. Kept until that gun is put
+	away: a remote SMG would otherwise search a rig fifteen times a second.
+
+	The attachment, by its class as well as its name. Plenty of gun models have a
+	PART called Muzzle, and found first it left that gun's flash and tracers in
+	front of the shooter's face for as long as they held it.
 ]]
 local MUZZLE_FORWARD = 2.2
 local MUZZLE_DROP = 0.4
@@ -898,20 +901,24 @@ local function muzzleCFrame(shooter: Player, origin: Vector3, direction: Vector3
 		muzzles[shooter] = record
 	end
 
+	--[[ Asked of the whole way up to the character, not of its own Parent: a gun the
+	     server has put away can leave the world with its parts still in it, and the
+	     shots after a swap would all start where the old gun last was. ]]
 	local attachment = record.attachment
-	if attachment and attachment.Parent then
+	if attachment and character and attachment:IsDescendantOf(character) then
 		return attachment.WorldCFrame
 	end
 
 	-- A gun can be equipped long after the character spawned, so keep looking —
-	-- slowly. Once found, the search never runs again for that character.
+	-- slowly. Once found, the search does not run again until they swap.
 	local now = os.clock()
 	if character and now >= record.nextProbe then
 		record.nextProbe = now + MUZZLE_PROBE_INTERVAL
-		local found = character:FindFirstChild("Muzzle", true)
-		if found and found:IsA("Attachment") then
-			record.attachment = found
-			return found.WorldCFrame
+		for _, found in character:GetDescendants() do
+			if found.Name == "Muzzle" and found:IsA("Attachment") then
+				record.attachment = found
+				return found.WorldCFrame
+			end
 		end
 	end
 	-- Down the barrel from the shooter's eye, dropped to roughly hand height so
@@ -986,7 +993,25 @@ local function onTracerEffect(payload: any)
 		end
 	end
 	local tint = if typeof(payload.tint) == "Color3" then payload.tint else nil
-	ImpactController:drawTracer(payload.origin, payload.endPosition, payload.weaponId, tint)
+
+	--[[ From the front of their gun, where their muzzle flash already is. `origin`
+	     is the shooter's EYE, because that is where a shot is aimed from, and
+	     drawn from there a friend's tracers left their face and not their barrel.
+	     Only the start moves: the round still stops where the server says it did.
+	     Not past that point, though: a long gun against a wall can have its muzzle
+	     further on than the hit. ]]
+	local from, hit = payload.origin, payload.endPosition
+	local shooter = if typeof(payload.shooter) == "number"
+		then Players:GetPlayerByUserId(payload.shooter)
+		else nil
+	if shooter and typeof(from) == "Vector3" and typeof(hit) == "Vector3" and (hit - from).Magnitude > 0 then
+		local direction = (hit - from).Unit
+		local muzzle = muzzleCFrame(shooter, from, direction).Position
+		if (hit - muzzle):Dot(direction) > 0 then
+			from = muzzle
+		end
+	end
+	ImpactController:drawTracer(from, hit, payload.weaponId, tint)
 end
 
 local function onImpactEffect(payload: any)

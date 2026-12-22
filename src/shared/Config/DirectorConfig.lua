@@ -113,7 +113,13 @@ DirectorConfig.Spawning = table.freeze({
 	MinFlowAhead = -40, -- may spawn slightly behind the team
 	MaxFlowAhead = 240, -- but mostly ahead of them
 	RequireOutOfSight = true,
-	SightCheckFovDegrees = 100,
+	--[[ Side to side, and as wide as the widest picture on an ordinary monitor, or
+	     a zombie appears at the very edge of it: FIELD OF VIEW at 90 and four more
+	     for a sprint is 125 across. At 70, where that setting starts, the same
+	     monitor shows 102, which was already past the 100 this used to be; an iPad
+	     shows 86. A phone held sideways or a wider monitor passes it only with the
+	     setting near its end. ]]
+	SightCheckFovDegrees = 125,
 	MaxSpawnAttempts = 24,
 	--[[ How far above the ground point the old headroom ray looked. Kept for
 	     that check; the real clearance test is now SpawnVolume, which measures
@@ -219,10 +225,10 @@ DirectorConfig.ItemPlacement = table.freeze({
 		the map, which on a hand-built map is one area (a building and its yard,
 		a stretch of street). Min/MaxItemsPerSection above are per section.
 
-		TagMap puts every pad it writes into ONE folder, FL_Nodes, eighteen of
-		them along the whole route. As one section that was two to five items
-		for the entire map, shuffled over all eighteen pads, so most of a
-		restock landed nowhere near the team. So a container whose pads stretch
+		TagMap puts every pad it writes into ONE folder, FL_Nodes, all along the
+		route. As one section that was two to five items for the entire map,
+		shuffled over all of its pads, so most of a restock landed nowhere near
+		the team. So a container whose pads stretch
 		further along the route than about one and a half of these, and that
 		holds more pads than MaxItemsPerSection, is cut into stretches of about
 		this length, each its own section: TagMap's pads along Crossroads'
@@ -240,6 +246,68 @@ DirectorConfig.ItemPlacement = table.freeze({
 		Make it huge to turn the cutting off.
 	]]
 	ItemSectionSpan = 160,
+
+	--[[
+		The pads the game lays itself, near a survivor spawn that has none to
+		speak of.
+
+		On Zombieville the first pad TagMap placed is 468 studs along the route,
+		so a team that had just spawned had nothing to pick up anywhere near it,
+		and neither did a survivor who came back at a breather, which in Classic
+		is at the spawn. A map like that now gets `Count` pads of the game's own
+		as it loads (Level/StartPads), on open floor round the spawn. They restock
+		as one more section, on top of whatever the map's own pads get.
+
+		MinNear        a map with this many of its own pads near the spawn has
+		               answered for itself, and nothing is added. Two, because
+		               Wally takes a pad near the start every round (one 80 to 160
+		               studs along, or the nearest thing to it) and nothing else
+		               is ever put on it: one is his and one is the team's. With
+		               one near pad three rounds in four open with nothing in
+		               reach. With two it is about one in twenty, when the restock's
+		               roll all lands on other pads of that stretch, and asking for
+		               three would put the game's own on a quarter of the maps that
+		               do well enough without. Measured with the real restock over
+		               120 made-up maps with Crossroads' length of route.
+		FarFromSpawn   how near a pad has to be to count: within this of where the
+		               team starts, along the route and as the crow flies, whichever
+		               is the longer. 160 is one restock stretch (ItemSectionSpan)
+		               and the far end of the band Wally and the first light tower
+		               are put in: the game's own measure, three times over, of a
+		               short walk from the start.
+		Lofty          and no more than this over the floor the team starts on, or
+		               over the route beside it: up on a roof or a ceiling it is
+		               nobody's. A survivor takes a thing from up to ten studs away
+		               (GameConfig.Interaction.PickupRange), measured from three
+		               over their own floor, so past 8 only somebody right under it
+		               could reach. The Backrooms' ceiling is about 12.
+		Count          how many are laid. A restock rolls two to five a section, so
+		               four take nearly all of any roll and still read as a few
+		               things on the ground rather than a shop.
+		Nearest        no pad is laid closer than this to any spot a survivor
+		               spawns on, so nobody arrives standing in a medkit.
+		Furthest       nor further than this from the first of them. Every pad is
+		               then in sight of the spawn or a few steps from it, and out
+		               of the way of the first light tower, which is never put
+		               within 50 studs.
+		Apart          and never closer to each other.
+
+		Folder and Tag are what they are found by. The tag is not FL_ItemSpawn on
+		purpose: Wally, the light towers, their puzzles and the sleeper nests all
+		look for that one, and none of them may have these.
+	]]
+	SpawnPads = table.freeze({
+		Enabled = true,
+		MinNear = 2,
+		FarFromSpawn = 160,
+		Lofty = 8,
+		Count = 4,
+		Nearest = 12,
+		Furthest = 45,
+		Apart = 16,
+		Folder = "FL_SpawnPads",
+		Tag = "FL_SpawnPad",
+	}),
 })
 
 --[[ Difficulty presets scale damage and population without touching the tuning

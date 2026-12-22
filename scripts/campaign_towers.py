@@ -30,8 +30,8 @@ the round plays:
   * the three new reads Campaign added to shared services, each ported and
     run too: InfectedService:countNear (no corpse, no sleeper, no Witch),
     LevelService:getPointAtFlow, and StatsService:credit's allow-list, with
-    StatsService's blank() held to Classic's ten counters so a Classic
-    snapshot is byte for byte what it was.
+    StatsService's blank() held to its sixteen counters, `lights` not one of
+    them, so nothing about a light tower is ever sent in Classic or Versus.
 
 A port vouches only for the code it was ported from, so each ported function
 is also held to the exact Luau the port was written from (comments and line
@@ -1150,14 +1150,15 @@ def shared_checks():
         blank is not None
         and luau.tight(blank + "\nend")
         == "local function blank(): {[string]: number} return {kills = 0, specialKills = 0, bossKills = 0, "
-        "headshots = 0, damageDealt = 0, damageTaken = 0, friendlyFire = 0, revives = 0, incaps = 0, deaths = 0} end",
-        "StatsService's blank() changed: a Classic snapshot must keep exactly its ten counters (Campaign's "
+        "headshots = 0, shots = 0, hits = 0, damageDealt = 0, shotgunDamage = 0, damageTaken = 0, friendlyFire = 0, "
+        "revives = 0, heals = 0, incaps = 0, downs = 0, deaths = 0, bonus = 0} end",
+        "StatsService's blank() changed: a snapshot must keep exactly its sixteen counters (Campaign's "
         "`lights` is credited lazily, never blanked in)",
     )
     code = luau.code_of(stats)
     check(
-        re.search(r"local CREDITABLE = table\.freeze\(\{ lights = true \}\)", code) is not None,
-        "StatsService.credit's allow-list must be { lights = true } and nothing else",
+        re.search(r"local CREDITABLE = table\.freeze\(\{ lights = true, heals = true, bonus = true \}\)", code) is not None,
+        "StatsService.credit's allow-list must be { lights = true, heals = true, bonus = true } and nothing else",
     )
     check(
         re.search(r"function StatsService:credit\(.*?if not CREDITABLE\[key\]", code) is not None,
@@ -1175,7 +1176,7 @@ NEUTRAL = (
     ("getRespawnCFrame", r"function CampaignService:getRespawnCFrame\(slot: number\): CFrame\? if not live\(\) then return nil end"),
     ("getPressureScale", r"function CampaignService:getPressureScale\(\): \(number, number\) if not live\(\) then return 1, 1 end"),
     ("onFinaleSurvived", r"function CampaignService:onFinaleSurvived\(\) local round = campaignRound\(\) if not round then return end"),
-    ("resolve", r"function CampaignService:resolve\(victory: boolean\): CampaignVerdict\? if not live\(\) then return nil end"),
+    ("resolve", r"function CampaignService:resolve\(victory: boolean, elapsed: number\?\): CampaignVerdict\? if not live\(\) then return nil end"),
     ("isCutscene", r"function CampaignService:isCutscene\(\): boolean if not live\(\) then return false end"),
     ("isActive", r"function CampaignService:isActive\(\): boolean return live\(\) end"),
     ("getState", r'function CampaignService:getState\(\): string return if live\(\) then \(context :: Ctx\)\.state else "" end'),

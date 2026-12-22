@@ -1037,16 +1037,16 @@ CampaignConfig.Events = table.freeze({
 })
 
 CampaignConfig.Join = table.freeze({
-	--[[ true: a Campaign round takes newcomers until the finale unlocks (every
-	     light tower lit; MatchmakingService's acceptsJoinInProgress). false
-	     keeps it open after that too, but a newcomer only ever joins the team
-	     at a breather (DropInAtBreather, in RoundService's breather), and
-	     the finale has none: from POWER ON its three waves run back to back
-	     (Ladder.finale), then the escape, so anybody let in after POWER ON
-	     only watches, to the poster. Between the unlock and POWER ON the
-	     ladder's waves and breathers still run, so one let in then joins only
-	     if a breather comes before somebody switches the mast on. ]]
+	--[[ true: other servers send newcomers into a Campaign round until the
+	     finale unlocks (every light tower lit; MatchmakingService's
+	     acceptsJoinInProgress), and false, after that too. Only what this
+	     server advertises: a player who is already in it can join the round
+	     for as long as there is a way onto the team (RoundService.hasWayIn). ]]
 	UntilFinale = true,
+	--[[ Whoever is let into a running round joins the team at its next
+	     breather, or as the finale's next wave starts (RoundService's
+	     _dropInWaiting). false: they watch it to the end, unless they were in
+	     before the first wave. ]]
 	DropInAtBreather = true,
 })
 
@@ -1097,11 +1097,14 @@ CampaignConfig.Copy = table.freeze({
 	PosterVerdictLoss = "THE DARK TOOK YOU ON WAVE %d. LIGHT TOWERS %d/%d.",
 	PosterVerdictFinale = "THE DARK TOOK YOU AT THE MAST. LIGHT TOWERS %d/%d.",
 	PosterVerdictWally = "LIGHT TOWERS %d/%d. YOU AND WALLY GOT OUT.",
-	-- The same four on a map with no room for light towers (F9), with no count to give.
+	-- For somebody who watched it go: they were not on it.
+	PosterVerdictWatched = "LIGHT TOWERS %d/%d. THE CHOPPER GOT THEM OUT.",
+	-- The same on a map with no room for light towers (F9), with no count to give.
 	PosterVerdictWinNoTowers = "THE CHOPPER GOT YOU OUT.",
 	PosterVerdictLossNoTowers = "THE DARK TOOK YOU ON WAVE %d.",
 	PosterVerdictFinaleNoTowers = "THE DARK TOOK YOU AT THE MAST.",
 	PosterVerdictWallyNoTowers = "YOU AND WALLY GOT OUT.",
+	PosterVerdictWatchedNoTowers = "THE CHOPPER GOT THEM OUT.",
 	-- A finale lost with no radio mast in it (a light tower or the start sent the signal), never AT THE MAST.
 	PosterVerdictFinaleSignal = "THE DARK TOOK YOU BEFORE THE CHOPPER CAME. LIGHT TOWERS %d/%d.",
 	PosterVerdictFinaleSignalNoTowers = "THE DARK TOOK YOU BEFORE THE CHOPPER CAME.",
@@ -1138,7 +1141,8 @@ CampaignConfig.Copy = table.freeze({
 	ArrowMast = "RADIO MAST",
 	WaveLabel = "WAVE %d",
 	FinaleLabel = "FINALE %d/3",
-	-- The spectate card's promise to a mid-round joiner (Join.DropInAtBreather).
+	-- The spectate card's promise to a late arrival, in Classic too, while it
+	-- has no time to give (SpectateController's lateHint).
 	DropInHint = "YOU JOIN AT THE NEXT BREATHER",
 
 	-- The light towers' puzzles (TowerPuzzles). RADIO, in place of SayUnlock, as

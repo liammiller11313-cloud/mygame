@@ -74,6 +74,7 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local ImageCheck = require(script.Parent.ImageCheck)
+local SafeArea = require(script.Parent.SafeArea)
 
 local DREAD = UITheme.Dread
 
@@ -265,12 +266,16 @@ function Dread:init()
 	     thing that swallows every click if somebody "tidies" a property in. ]]
 	local parent = player:WaitForChild("PlayerGui")
 
+	--[[ Both to the edges of the glass (SafeArea.bleed). Neither has a word on
+	     it to lose behind a phone's notch, and an edge darkness that stops 47
+	     points short of the edge is a line down the picture, not a vignette. ]]
 	edgeGui = Instance.new("ScreenGui")
 	edgeGui.Name = "FL_DreadEdges"
 	edgeGui.ResetOnSpawn = false
 	edgeGui.IgnoreGuiInset = true
 	edgeGui.DisplayOrder = UITheme.DisplayOrder.Dread
 	edgeGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	SafeArea.bleed(edgeGui)
 	edgeGui.Parent = parent
 	trove:add(edgeGui)
 
@@ -280,6 +285,7 @@ function Dread:init()
 	hazeGui.IgnoreGuiInset = true
 	hazeGui.DisplayOrder = UITheme.DisplayOrder.DreadHaze
 	hazeGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	SafeArea.bleed(hazeGui)
 	hazeGui.Parent = parent
 	trove:add(hazeGui)
 
@@ -293,7 +299,10 @@ function Dread:init()
 
 	buildEdges()
 	buildHazeLayer("HazeA", DREAD.HazeAngleA)
-	buildHazeLayer("HazeB", DREAD.HazeAngleB)
+	-- One layer on a handheld: each is a whole screen blended every frame, at 95.5% see-through.
+	if not Device.isHandheld() then
+		buildHazeLayer("HazeB", DREAD.HazeAngleB)
+	end
 end
 
 function Dread:start()

@@ -31,14 +31,54 @@ GoreConfig.Enabled = true
 	          + weapon.gibPower * WeaponGibWeight
 	          + regionBonus
 	          + contactBonus        (added when the shot was inside ContactRange)
-	    gib       when score >= GibScore
-	              OR when overkill >= the kind's own gibThreshold
-	    dismember when score >= DismemberScore and the region is a limb or head
-	    otherwise a clean ragdoll kill
 
+	and then these, in this order, the first that applies deciding:
+
+	    fire              burns the body, which stays whole
+	    an explosion      bursts it, a rocket's own direct hit included
+	    a cutting weapon  takes the limb or the head it struck, when it scores
+	                      DismemberScore (CUT_PRECEDENCE in GoreService: the
+	                      machete, the knife, the M1A EBR, the M24 and the
+	                      scoped Mk18)
+	    gib               when score >= GibScore
+	                      OR when overkill >= the kind's own gibThreshold,
+	                      unless the kill HAS TO LEAVE A BODY (below)
+	    dismember         when score + dismemberPower * 0.5 >= DismemberScore and
+	                      the region is a limb or the head
+	    otherwise         a clean ragdoll kill
+
+	A kind's own flags stand over all of it but the fire (InfectedConfig's
+	`dismemberable` and `gibbable`): a Tank neither bursts nor loses a limb,
+	whatever hit it, and a Boomer may burst and never loses one.
+
+	── THE KILLS THAT HAVE TO LEAVE A BODY ─────────────────────────────────────
+	Two, and both beat the score AND the gibThreshold, on any body that can lose
+	a limb:
+
+	    A BULLET THROUGH THE HEAD, at any range and by any amount. It takes the
+	    head off and leaves the rest lying (BulletHeadshotsNeverGib). A head hit
+	    is four times the damage, so against a Common it fills the overkill term
+	    by itself: an AKM at eight studs scored 1.19 and burst seven headshots in
+	    nine in a playtest, and a .357 or an MK11 passed the Common's threshold of
+	    200 across a street and burst every one.
+
+	    A SHOTGUN BLAST FROM ContactRange OR FURTHER, wherever it hits
+	    (ShotgunGibsOnlyInContact). It takes the limb that was struck, or the
+	    body falls whole. The pump's gibPower of 1.0 needs no contact bonus to
+	    reach GibScore on a full blast, so it alone went on bursting chests across
+	    a street.
+
+	What may still burst a Common is then a short list, and each line of it is a
+	choice the player made: a shotgun inside ContactRange, an explosion, a heavy
+	melee weapon, the FlintLock anywhere but the head, and the .357 in an arm or
+	a leg inside ContactRange. A SAVAGE enchantment bursts whatever it kills,
+	headshots included, because that is what the book promises; DamageService
+	applies it after this roll.
+
+	── WHAT THE NUMBERS MEAN ───────────────────────────────────────────────────
 	`overkillRatio` is (damage dealt - health remaining) / maxHealth, CAPPED at
 	OverkillRatioCap. The cap is not defensive tidying and the second gate is not
-	a footnote; between them they are most of what decides whether this game
+	a footnote; between them they were most of what decided whether this game
 	leaves a body, and leaving either out of this summary is how the Common spent
 	months bursting on every headshot with nobody able to see why from here.
 
@@ -48,8 +88,7 @@ GoreConfig.Enabled = true
 	them up (see its note on a shotgun blast). Counted one pellet at a time, as it
 	used to be, the killing pellet overkilled a Common by 1 to 19 of its 50, and a
 	point-blank chest blast scored like a graze: nine Tactical chest kills in ten
-	fell over in one piece, and past ContactRange the pump's chest kills burst
-	only when a stray pellet happened to kill through the head.
+	fell over in one piece.
 
 	A full blast fills this term (0.275), and from there gibPower decides, as
 	the cap below intends. A full CHEST blast inside ContactRange scores
@@ -59,29 +98,30 @@ GoreConfig.Enabled = true
 	whole with the blast counted, so both are 0.55 now, the Tactical's. See
 	their entries in WeaponConfig.
 
-	The cap bounds this term and nothing else. The kind's own gibThreshold (the
-	second gate, below) is weighed against the raw overkill, and for a shotgun
-	that is the whole blast too. So a blast bursts any kind it overkills by its
-	threshold, exactly as one bullet that hit that hard would: a full-health
-	Spitter (110 health, threshold 60) to any blast of 170 or more, and now and
-	then a Common past ContactRange whose head took a pellet or two (200).
+	The cap bounds this term and nothing else. The kind's own gibThreshold is
+	weighed against the raw overkill, and for a shotgun that is the whole blast
+	too. So inside ContactRange a blast bursts any kind it overkills by its
+	threshold: a full-health Spitter (110 health, threshold 60) to any blast of
+	170 or more.
 
 	THE SECOND GATE IS SUFFICIENT ON ITS OWN. `overkill >= gibThreshold` bursts a
-	body whatever the score says, which is what makes it possible to write "this
-	kind always comes apart" for one archetype without touching the formula. It
-	is also how a threshold set too low silently overrules every other input, so
-	read a kind's gibThreshold against its HEALTH and against a four-times head
-	multiplier before believing it means what it says.
+	body whatever the score says (short of the two kills above), which is what
+	makes it possible to write "this kind always comes apart" for one archetype
+	without touching the formula. It is also how a threshold set too low silently
+	overrules every other input, so read a kind's gibThreshold against its HEALTH
+	and against a four-times head multiplier before believing it means what it
+	says.
 
 	THE CAP EXISTS BECAUSE THE RATIO IS UNBOUNDED. A body small enough for one
 	hit to overkill it several times over pins this term at its maximum for every
 	kill, at which point it is not a term, it is a constant — and a large one,
-	next to three others that total at most 1.5. See OverkillRatioCap.
+	next to three others that total at most 1.5 for everything in the shop. See
+	OverkillRatioCap.
 
-	What the weights are FOR, once both of those are respected: a point-blank
-	shotgun blast should gib, a pistol round to the shin should not, a machete
-	should take the head off cleanly rather than burst anything, and the player
-	should feel the difference without ever being told the rule.
+	What it all adds up to: a point-blank shotgun blast should gib, a pistol
+	round to the shin should not, a headshot or a machete should take the head
+	off cleanly rather than burst anything, and the player should feel the
+	difference without ever being told the rule.
 ]]
 GoreConfig.Scoring = table.freeze({
 	OverkillWeight = 0.55,
@@ -117,6 +157,12 @@ GoreConfig.Scoring = table.freeze({
 		together cut the Common's gib cases from 199 to 105 — a little under
 		half — and moved every special by at most one case, because no special is
 		small enough for the cap to bind.
+
+		The two kills that have to leave a body took it the rest of the way.
+		Counted again over the 34 guns the roll sees today (4 regions, 8 and 40
+		studs, a body at full health and one on its last point), the Common's gib
+		cases went from 105 of 544 to 63: every shotgun inside ContactRange (48),
+		the FlintLock off the head (12), and the .357 in a limb at contact (3).
 	]]
 	OverkillRatioCap = 0.5,
 	WeaponGibWeight = 0.75,
@@ -137,6 +183,11 @@ GoreConfig.Scoring = table.freeze({
 	ExplosiveAlwaysGibs = true,
 	-- Fire never gibs; a burned body should stay recognisably a body.
 	FireNeverGibs = true,
+	--[[ The two kills that have to leave a body, on anything that can lose a
+	     limb: see THE KILLS THAT HAVE TO LEAVE A BODY, above. False hands that
+	     kill back to the score and the gibThreshold. ]]
+	BulletHeadshotsNeverGib = true,
+	ShotgunGibsOnlyInContact = true,
 })
 
 --[[ Which rig parts may be severed, and what stays attached to what. Severing a
@@ -519,10 +570,14 @@ GoreConfig.Blood = table.freeze({
 	a burst into the shins, gone on the same clock. The body is the receipt, so a
 	headshot leaves one that outlasts the fight it happened in.
 
-	A FLOOR, not a replacement. Several archetypes already lie there longer than
-	this — the Tank is 60 and the Witch 45 — and shortening those to make a
-	headshot "special" would be the feature taking something away. It only ever
-	raises: the Jockey's 20 becomes 35, the Tank's 60 stays 60.
+	It has to BE there first. A gun's headshot leaves the body every time now, its
+	head off (Scoring.BulletHeadshotsNeverGib); before that rule an AKM's up close,
+	and a .357's from anywhere, burst it and had nothing for this to keep.
+
+	A FLOOR, not a replacement. The Tank and the Metallic already lie there for
+	60, and shortening those to make a headshot "special" would be the feature
+	taking something away. It only ever raises: the Common's 35 becomes 55, the
+	Tank's 60 stays 60.
 
 	Protected from recycling too, and that is not a detail. MaxRagdolls is 48 and a
 	horde fills it in seconds, so the FIFO is what actually decides how long a body
@@ -540,10 +595,10 @@ GoreConfig.Corpse = table.freeze({
 
 		Without a cap the feature eats the floor. Simulated against a sustained
 		horde — a kill every 350ms into a 48-slot ring — an unlimited protection
-		held headshot bodies for their full 35 seconds and dropped everything else
-		to 1.7, so the room emptied of ordinary corpses to keep the earned ones.
-		That is the gore system getting visibly thinner in exchange for a feature
-		meant to make it richer.
+		held headshot bodies for their full 35 seconds (this was 35 then) and
+		dropped everything else to 1.7, so the room emptied of ordinary corpses to
+		keep the earned ones. That is the gore system getting visibly thinner in
+		exchange for a feature meant to make it richer.
 
 		Past this share the recycling reverts to plain oldest-first — deliberately
 		NOT to recycling protected bodies first, which was the obvious fix and is
@@ -551,21 +606,23 @@ GoreConfig.Corpse = table.freeze({
 		while the earned ones cycled out fastest. Reverting to FIFO instead
 		degrades smoothly to exactly the old behaviour, which is the correct floor.
 
-		At half the ring, with the same simulation:
+		At half the ring, with GoreService's own ring run against that horde:
 
-		  10% headshots   35s earned / 10s ordinary   (was 16s / 16s)
-		  30% headshots   25s earned / 12s ordinary
-		  50% headshots   17s earned / 15s ordinary
-		  90% headshots   16s earned / 17s ordinary   — plain FIFO, as it should be
+		  10% headshots   55s earned / 13s ordinary   (plain FIFO is 17s / 17s)
+		  30% headshots   28s earned / 12s ordinary
+		  50% headshots   18s earned / 16s ordinary
+		  90% headshots   17s earned / 17s ordinary   — plain FIFO, as it should be
+
+		Between hordes nothing is recycled and every headshot body lasts its 55.
 	]]
 	ProtectedShare = 0.5,
 })
 
 --[[ The one place that decides it, because two Debris timers watch every corpse
      — GoreService's and InfectedService's fallback — and the SHORTER one wins.
-     Computed independently in both, the Jockey's 20-second body would have been
-     destroyed by the fallback at 32 while the ragdoll record still believed it
-     had 35, and the feature would have silently not worked on exactly the
+     Computed independently in both, a Common's 35-second body would have been
+     destroyed by the fallback at 47 while the ragdoll record still believed it
+     had 55, and the feature would have silently not worked on exactly the
      archetypes it was most visible on. ]]
 function GoreConfig.corpseLifetime(base: number, region: string?): number
 	if region == Enums.HitRegion.Head then

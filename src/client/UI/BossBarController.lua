@@ -104,6 +104,7 @@ local Stage = require(script.Parent.Stage)
 local TopStack = require(script.Parent.TopStack)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
+local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
@@ -1216,6 +1217,8 @@ local function build()
 	nameLabel.Size = UDim2.new(NAME_SHARE, 0, 0, LABEL_HEIGHT)
 	nameLabel.Text = ""
 	nameLabel.Parent = block
+	-- The bar has a housing and the two lines over it have nothing behind them.
+	Widgets.outlined(nameLabel)
 
 	--[[ The strike-through: Danger, StrikeLine thick, wiped in from the left
 	     edge of the text. It is a child of the label so it sits on the words,
@@ -1246,6 +1249,7 @@ local function build()
 	countLabel.Size = UDim2.new(1 - NAME_SHARE, 0, 0, LABEL_HEIGHT)
 	countLabel.Text = ""
 	countLabel.Parent = block
+	Widgets.outlined(countLabel)
 
 	local countScale = Instance.new("UIScale")
 	countScale.Parent = countLabel

@@ -24,6 +24,16 @@ local Attributes = {}
 -- keep rendering a teammate's slot while they are dead and awaiting a defib.
 Attributes.Player = table.freeze({
 	State = "FL_State", -- string, Enums.SurvivorState
+	--[[ Which survivor this is: their colour on every screen
+	     (UITheme.SurvivorColors, in this order) and, with PLAYER COLORS on
+	     COLORBLIND, the number in front of their name. There are four, and
+	     Classic and Campaign take eight people, so the fifth to the eighth in
+	     a round are 5 to 8 and the four colours go round again. 0 for
+	     somebody only watching while others have all four. Handed out by the
+	     server (Survivors/SurvivorColours): each screen used to number the
+	     team for itself, in the order it met them, so two people playing
+	     together could each see the other in a different colour. ]]
+	Colour = "FL_Colour", -- integer, 0 to 8
 	--[[
 		A multiplier on this survivor's walk speed, from something outside
 		SurvivorService. Absent or 1 means nothing is dragging on them.
@@ -55,6 +65,18 @@ Attributes.Player = table.freeze({
 	IncapCount = "FL_IncapCount", -- number, incaps this map; drives black & white
 	IsBlackAndWhite = "FL_BlackAndWhite", -- boolean, one more down = death
 	ReviveProgress = "FL_ReviveProgress", -- number 0-1, drives the teammate ring
+	--[[ The same help as a clock: when it finishes, and whose hands are on
+	     them. On the person being helped only. An absolute GetServerTimeNow
+	     stamp for the reason BiledUntil is one: every screen counts the
+	     seconds down for itself, off two writes a revive. Both 0 while nobody
+	     is helping, and put back to 0 by everything that ends a hold. ]]
+	HelpEndsAt = "FL_HelpEndsAt", -- number, server time, 0 for nobody
+	HelpedBy = "FL_HelpedBy", -- number, the helper's UserId, 0 for nobody
+	--[[ How much of a survivor on the floor, or hanging from a ledge, is left:
+	     1 the moment it happens, 0 when their time is up. A hit takes some of
+	     it too. In steps of 0.02, which on the floor is a write every three
+	     seconds, and 1 for everybody else. ]]
+	IncapLeft = "FL_IncapLeft", -- number 0-1
 	PinnedBy = "FL_PinnedBy", -- string, Enums.Infected or "" when free
 	--[[ boolean, whether this survivor has readied up in the pre-round window.
 	     On the Player rather than the character because the window opens before
@@ -81,6 +103,13 @@ Attributes.Player = table.freeze({
 	]]
 	IsReady = "FL_LobbyReady", -- boolean
 	IsCrouching = "FL_IsCrouching", -- boolean; the server owns it, the client asks
+	--[[ boolean, nobody is at this player's controls: a minute with no input
+	     while they stood in a running round, or 25 seconds while it waits for
+	     their READY (Client/Input/IdleController, which says it;
+	     SurvivorService writes it down). It is a word on a panel and a name
+	     tag, and the ready gate not waiting for somebody who is not there.
+	     Nothing about health, damage, pay or who has lost ever reads it. ]]
+	Idle = "FL_Idle", -- boolean
 	--[[
 		The walrus, published so every client can see one rather than only the
 		player inside it.
@@ -150,6 +179,14 @@ Attributes.Player = table.freeze({
 	Ability4ReadyAt = "FL_Ability4ReadyAt",
 	Callsign = "FL_Callsign", -- string, a ProgressionConfig reward id or ""
 	Accent = "FL_Accent", -- string, a ProgressionConfig reward id or ""
+	--[[ Three more facts about a player that other players' screens draw: the gun
+	     they have the most kills with, how many campaigns they have escaped and
+	     how many marks their service record has. Written by ProfileService from
+	     the saved profile, on load and as a round is added to it. All three
+	     start at nothing, "" and 0, and a screen leaves out what is nothing. ]]
+	FavouriteWeapon = "FL_FavouriteWeapon", -- string, a WeaponConfig id or ""
+	CampaignWins = "FL_CampaignWins", -- number
+	Marks = "FL_Marks", -- number, out of RecordConfig.total()
 	--[[ Sitting in a turret and driving it by hand. Server-written, so the gate
 	     it feeds is the same fact on every machine: the viewmodel goes away and
 	     the trigger stops firing the gun in your hands, because it is firing the
@@ -470,6 +507,14 @@ Attributes.Game = table.freeze({
 	EventId = "FL_EventId", -- string, an EventConfig id or ""
 	EventName = "FL_EventName", -- string, what to call it on screen
 	EventEndsAt = "FL_EventEndsAt", -- number, absolute GetServerTimeNow stamp
+	--[[ What the BONUS event is asking for and how far the team has got, for the
+	     counter on its banner. Written by its module (Events/BonusObjective) and
+	     only when a number changes; "", 0 and 0 at every other time. State like
+	     the three above it, so a player who drops in halfway through reads the
+	     same count as everybody else. The clock beside it is EventEndsAt. ]]
+	EventGoal = "FL_EventGoal", -- string, the word after the count: "INFECTED"
+	EventCount = "FL_EventCount", -- number, what the team has done, never past EventTarget
+	EventTarget = "FL_EventTarget", -- number, what it has to do
 	--[[ Studio only, and one of the attributes here a PERSON writes (DebugTest
 	     below is another): a tester sets it from the command bar in the Server
 	     view of a Play session, and RandomEventDirector (which only listens
@@ -687,7 +732,7 @@ Attributes.PickupTag = "FL_Pickup"
 	a weapon that does not work.
 
 	The id it grants rides the same instance as an attribute, so the prompt can
-	name what is on the floor before anybody picks it up — "TAKE EMBER" is a
+	name what is on the floor before anybody picks it up — "TAKE EMBER BOOK" is a
 	decision and "TAKE BOOK" is a lottery ticket.
 ]]
 --[[ Wally the Night-Light on the floor. Tagged rather than marked as a pickup
@@ -703,6 +748,13 @@ Attributes.EnchantBookTag = "FL_EnchantBook"
 Attributes.EnchantBook = table.freeze({
 	Id = "FL_EnchantId", -- string, Enums.Enchant
 })
+
+--[[ An infected player's body in Versus before they come into the world
+     (Round/VersusService). Nobody can see it, but it has to collide to walk the
+     level, and a part that collides stops a ray whatever its CanQuery says. So
+     whoever asks what a player is looking at has to leave these out, or the answer
+     is an empty spot in the air that gives them away. ]]
+Attributes.VersusGhostTag = "FL_VersusGhost"
 
 --[[ A Studio test mannequin from the Poses switch (Round/PoseLineup): a
      stand-in survivor that SurvivorPoseController poses exactly as it would a

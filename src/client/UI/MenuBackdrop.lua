@@ -11,18 +11,35 @@
 	The asset is a clean photograph and stays one. Everything that makes it look
 	like this game is stacked on top — see UITheme.Backdrop:
 
-	    tint      multiplied into the image, pulling it into the interface's
-	              orange and taking most of its brightness away
-	    dim       a black sheet heavy enough that white headline type stays
-	              readable over it, and the thing the flicker actually drives
-	    vignette  four edge gradients; the corners double up, which is what a
-	              vignette wants anyway
-	    drift     the image is oversized and never stops moving, except
-	              under Reduce Motion (setSteady, below)
+	    tint        multiplied into the image, pulling it into the interface's
+	                orange and taking most of its brightness away
+	    dim         a black sheet over all of it, and the thing the flicker
+	                actually drives
+	    title-safe  a black sheet down the left that is gone before the
+	                middle, so white headline type stays readable over it
+	    vignette    two side gradients; the letterbox's bars and the lips on
+	                them (UI/MenuCinema) are the top and bottom edges
+	    drift       the image is oversized and never stops moving, except
+	                under Reduce Motion (setSteady, below)
 
 	That split is the point. A grade written into the upload is a grade nobody
-	can change without re-exporting; a grade written here is four numbers in a
-	config next to every other number about how this game looks.
+	can change without re-exporting; a grade written here is a handful of
+	numbers in a config next to every other number about how this game looks.
+
+	── THE COLD OPEN'S REGRADE ─────────────────────────────────────────────────
+	When the menu became the first shot of a film, the grade changed and the
+	picture did not: the photograph is still the user's own bulb, with the same
+	tint, still checked by name. What moved is the sheet round it. The dim came
+	up in the middle (DimBright 0.48, DimDark 0.20, the same 2.4 apart), so the
+	bulb is the brightest thing in the frame, and the title-safe sheet took
+	over keeping the title dark: black at TitleSafeEdge from the left edge
+	out to TitleSafeHold of its own width (0.17 of the screen), then falling
+	off to clear at TitleSafeFalloff of it (0.372), which keeps FADING at
+	least 85% darkened at the bulb's brightest on a 16:9 or 4:3 screen and
+	on a phone (UITheme.Backdrop.DimBright has the numbers) while the bulb
+	comes up beside it, untouched from 0.372 across. The top and bottom
+	vignettes went, because the bars cover those edges and their lips do
+	that job at the bars' inner edges.
 
 	── THE FLICKER ─────────────────────────────────────────────────────────────
 	One number, `level`, from 0 to 1, built from three things that do not agree
@@ -221,10 +238,12 @@ end
 --[[
 	One side of the vignette: black at the edge, gone by `extent` inward.
 
-	Four frames rather than one radial texture, because a radial vignette is an
-	image and an image is a second asset to upload, keep and get wrong. The
-	corners end up darkened twice, which is exactly the falloff a real vignette
-	has anyway.
+	Frames rather than one radial texture, because a radial vignette is an
+	image and an image is a second asset to upload, keep and get wrong. Two of
+	them now, the left and the right: the top and bottom edges are the
+	letterbox's bars, opaque, and a vignette under a bar is darkness nobody
+	can see. The lips on the bars' inner edges (UI/MenuCinema) are the falloff
+	there instead.
 ]]
 local function vignette(parent: Instance, name: string, rotation: number, size: UDim2, position: UDim2)
 	local frame = newFrame(parent, name, Color3.new(), BACKDROP.VignetteStrength)
@@ -291,14 +310,38 @@ function MenuBackdrop:attach(parent: Instance)
 	Widgets.grime(image)
 
 	--[[ The sheet the flicker drives, over the image and under everything else.
-	     See UITheme.Backdrop.DimBright: even at the bulb's brightest this is
-	     most of the way to black, because the menu's headline type is drawn
-	     straight over it. ]]
+	     See UITheme.Backdrop.DimBright: at the bulb's brightest it leaves the
+	     middle about half lit, where nothing is written, and the title-safe
+	     sheet below keeps the left column dark under the headline type. ]]
 	dim = newFrame(root, "Dim", Color3.new(), BACKDROP.DimBright)
 
+	--[[ The title-safe sheet: black down the left, TitleSafeEdge transparent
+	     from the screen's edge out to TitleSafeHold of its own width, then
+	     falling off to clear at TitleSafeFalloff of it, so FADING, LIGHT and
+	     PLAY keep their dark while the bulb in the middle comes up. Not driven
+	     by the flicker: the title's legibility must not depend on how bright
+	     the bulb happens to be this frame. Over the dim and under the side
+	     vignettes, whose darkness stacks on it at the left edge. ]]
+	local titleSafe = newFrame(root, "TitleSafe", Color3.new(), 0)
+	titleSafe.Size = UDim2.fromScale(BACKDROP.TitleSafeWidth, 1)
+	local falloff = Instance.new("UIGradient")
+	falloff.Rotation = 0
+	--[[ The hold's keypoint only where it falls strictly between the edge and
+	     the falloff: two keypoints at the same time are an error, and a hold
+	     of 0 is the plain ramp from the edge. ]]
+	local hold = BACKDROP.TitleSafeHold
+	local keys = { NumberSequenceKeypoint.new(0, BACKDROP.TitleSafeEdge) }
+	if hold > 0 and hold < BACKDROP.TitleSafeFalloff then
+		table.insert(keys, NumberSequenceKeypoint.new(hold, BACKDROP.TitleSafeEdge))
+	end
+	table.insert(keys, NumberSequenceKeypoint.new(BACKDROP.TitleSafeFalloff, 1))
+	table.insert(keys, NumberSequenceKeypoint.new(1, 1))
+	falloff.Transparency = NumberSequence.new(keys)
+	falloff.Parent = titleSafe
+
+	--[[ The sides only: the letterbox's bars cover the top and bottom edges,
+	     and the lips on them are that falloff now (UI/MenuCinema). ]]
 	local extent = BACKDROP.VignetteExtent
-	vignette(root, "VigTop", 90, UDim2.fromScale(1, extent), UDim2.fromScale(0.5, extent * 0.5))
-	vignette(root, "VigBottom", 270, UDim2.fromScale(1, extent), UDim2.fromScale(0.5, 1 - extent * 0.5))
 	vignette(root, "VigLeft", 0, UDim2.fromScale(extent, 1), UDim2.fromScale(extent * 0.5, 0.5))
 	vignette(root, "VigRight", 180, UDim2.fromScale(extent, 1), UDim2.fromScale(1 - extent * 0.5, 0.5))
 

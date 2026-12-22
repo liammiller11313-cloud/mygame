@@ -46,6 +46,14 @@
 	only for a cue whose id is filled in, re-checks on every tick, and picks up a
 	pasted id the moment it appears with no other change anywhere.
 
+	── MUSIC, AND THE BED THAT IS NOT ──────────────────────────────────────────
+	MUSIC on the settings screen turns every cue here but one, and a map's own
+	track with them. The one is Ambient, the quiet bed in the lobby and between
+	waves. It is filed as music because the wave decides when it plays, and no
+	player would call it that, so it answers to AMBIENCE instead: turning the
+	music off leaves the room its air. A cue turned down to nothing is left
+	unplayed, not played in silence.
+
 	── ONE CONNECTION ──────────────────────────────────────────────────────────
 	One Heartbeat, accumulated down to MIX_HZ. Music envelopes move over seconds;
 	running them at frame rate would be sixty times the property writes for a
@@ -69,6 +77,8 @@ local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
+
+local Buses = require(script.Parent.Buses)
 
 local MUSIC = AudioConfig.Music
 local MIX = AudioConfig.Mix
@@ -145,6 +155,11 @@ local WAVE_COUNT = GameModeConfig.getWaveCount()
 local WITCH_DEFINITION = InfectedConfig.get(Enums.Infected.Witch)
 local WITCH_THEME_RADIUS = if WITCH_DEFINITION then WITCH_DEFINITION.hearingRange else 260
 
+--[[ How much of the build-up is played in the lobby when MUSIC is moved there.
+     The bed is all there is to hear in a lobby and MUSIC does not turn it, so
+     without this the control would seem to do nothing. ]]
+local SAMPLE_SECONDS = 4
+
 -- Ceilings for the timed overrides.
 local DEFAULT_HOLD_SECONDS = 20
 local PANIC_SECONDS = DirectorConfig.PanicEvent.Duration
@@ -164,13 +179,12 @@ local MusicController = {}
 local trove = Trove.new()
 local folder: Folder
 
-local enabled = true
-
---[[ The music slider, 0-1. Separate from `enabled` because a player who
-     turns the music down to nothing has not asked the cue machine to stop
-     deciding — the moment they turn it back up it should already be on the
-     right track, not restarting the lobby loop mid-horde. ]]
+--[[ MUSIC and AMBIENCE, each 0-1. At nothing the cue machine goes on deciding:
+     the moment the player turns one back up it should already be on the right
+     track, not restarting the lobby loop mid-horde. AMBIENCE is here only to
+     know when it is nothing: the bed's group carries it (Audio/Buses). ]]
 local musicScale = 1
+local ambienceScale = 1
 
 --[[ One cue's playback.
 
@@ -218,6 +232,8 @@ local function buildSound(name: string, cue: any, index: number): Sound
 	     engine's loop is exactly the hard cut loopCrossfade exists to remove. ]]
 	sound.Looped = cue.looped == true and (cue.loopCrossfade or 0) <= 0
 	sound.Volume = 0
+	-- Before it has a parent, or the menu takes it for an effect (Audio/Buses).
+	Buses:join(sound, if name == CUE.Ambient then "Ambience" else "Music")
 	--[[ Parented under SoundService rather than to a part: music is not a thing
 	     happening somewhere in the room, and a positional music track would
 	     swing across the stereo field every time the player turned around. ]]
@@ -297,9 +313,9 @@ local function applyVolume(name: string, voice: Voice)
 	if not cue then
 		return
 	end
-	-- No master trim here: the music folder lives under SoundService, and its
-	-- sounds are adopted into the master group, which already carries it.
-	local base = cue.volume * musicScale * duckFor(name) * voice.gain
+	-- No master trim here: the group each of these is in already carries it.
+	local slider = if name == CUE.Ambient then 1 else musicScale
+	local base = cue.volume * slider * duckFor(name) * voice.gain
 
 	for index, sound in voice.sounds do
 		local share: number
@@ -447,7 +463,7 @@ end
 	SoundService has a handful of children and this runs on the mix clock, not
 	per frame.
 ]]
-local function mapAmbience(): Sound?
+local function mapTrack(): Sound?
 	for _, child in SoundService:GetChildren() do
 		if child:IsA("Sound") and child:GetAttribute(MapConfig.MusicAttribute) == true then
 			return child
@@ -460,29 +476,31 @@ end
      return it to. Keyed by the Sound itself with weak keys — a swap destroys the
      old one and its entry goes with it, and reading a base off a Sound this
      controller has already turned down would ratchet it toward silence. ]]
-local ambienceBase = (setmetatable({}, { __mode = "k" }) :: any) :: { [Sound]: number }
+local trackBase = (setmetatable({}, { __mode = "k" }) :: any) :: { [Sound]: number }
 
 --[[
 	Holds the map's own Sound under a boss theme, and at the player's own music
-	level.
+	level, in the music's group.
 
 	Both halves are the same argument the wave beds already make. A drone at full
 	volume under a Tank theme is two tracks arguing rather than one rising over
 	the other; and on a map where this Sound IS the music, a player who turned
 	the music down and still hears it has been ignored.
 ]]
-local function applyAmbience(name: string)
-	local sound = mapAmbience()
+local function applyTrack(name: string)
+	local sound = mapTrack()
 	if not sound then
 		return
 	end
-	local base = ambienceBase[sound]
+	local base = trackBase[sound]
 	if not base then
 		base = sound.Volume
-		ambienceBase[sound] = base
+		trackBase[sound] = base
+		-- Out of the group the menu puts whatever arrives under SoundService in.
+		Buses:join(sound, "Music")
 	end
 	local duck = if state.tankActive or name == CUE.WitchTheme then MIX.DuckMusicOnTank else 1
-	local wanted = base * duck * (if enabled then musicScale else 0)
+	local wanted = base * duck * musicScale
 	if math.abs(sound.Volume - wanted) > 0.001 then
 		sound.Volume = wanted
 	end
@@ -492,9 +510,6 @@ end
      state read; nothing here is stateful, so the same inputs always produce the
      same cue and the mixer never has to be told twice. ]]
 local function resolveCue(now: number): string
-	if not enabled then
-		return ""
-	end
 	if state.round == ROUND.Victory then
 		return CUE.Victory
 	end
@@ -565,6 +580,11 @@ local function resolveCue(now: number): string
 	return PACING_CUE[state.pacing] or CUE.Ambient
 end
 
+-- Whether the player has left this cue any volume to be heard at.
+local function turnedUp(name: string): boolean
+	return (if name == CUE.Ambient then ambienceScale else musicScale) > 0
+end
+
 local function setOverride(cue: string, seconds: number, holdsPhase: boolean)
 	state.overrideCue = cue
 	state.overrideUntil = os.clock() + seconds
@@ -615,17 +635,21 @@ local function mix(deltaTime: number)
 	local now = os.clock()
 	local wanted = resolveCue(now)
 
+	--[[ On the mix clock rather than per frame, and unconditionally: a map with
+	     no Sound of its own finds nothing and returns, which is every map but
+	     one. See applyTrack. ]]
+	applyTrack(wanted)
+
+	if not turnedUp(wanted) then
+		wanted = ""
+	end
+
 	-- Build the wanted cue's Sounds on demand. Silent and free while its id is
 	-- still empty.
 	if wanted ~= "" then
 		ensureVoice(wanted)
 	end
 	state.current = wanted
-
-	--[[ On the mix clock rather than per frame, and unconditionally: a map with
-	     no Sound of its own finds nothing and returns, which is every map but
-	     one. See applyAmbience. ]]
-	applyAmbience(wanted)
 
 	for name, voice in voices do
 		local cue = MUSIC[name]
@@ -818,15 +842,11 @@ function MusicController:resume()
 	clearOverride()
 end
 
---[[ The cue the mixer is driving toward. "" when the music is off, and note
-     that a cue with no asset id still reports here — the decision is real even
-     while the bank is incomplete. ]]
+--[[ The cue the mixer is driving toward. "" when the player has turned it down
+     to nothing, and note that a cue with no asset id still reports here — the
+     decision is real even while the bank is incomplete. ]]
 function MusicController:getCue(): string
 	return state.current
-end
-
-function MusicController:setEnabled(value: boolean)
-	enabled = value == true
 end
 
 --[[
@@ -835,8 +855,11 @@ end
 	Applied on the spot rather than at the next mix tick: the slider is being
 	dragged while they listen, and a quarter-second of latency on a volume
 	control reads as the control not working.
+
+	`byHand` is true while the settings screen is open, when somebody is moving it
+	and listening for the difference. See SAMPLE_SECONDS.
 ]]
-function MusicController:setVolume(scale: number)
+function MusicController:setVolume(scale: number, byHand: boolean?)
 	local wanted = if typeof(scale) == "number" and scale == scale then math.clamp(scale, 0, 1) else 1
 	if wanted == musicScale then
 		return
@@ -845,14 +868,23 @@ function MusicController:setVolume(scale: number)
 	for name, voice in voices do
 		applyVolume(name, voice)
 	end
+	if byHand and state.round == ROUND.Lobby then
+		if wanted > 0 then
+			setOverride(CUE.Buildup, SAMPLE_SECONDS, false)
+		else
+			clearOverride()
+		end
+	end
 end
 
 function MusicController:getVolume(): number
 	return musicScale
 end
 
-function MusicController:isEnabled(): boolean
-	return enabled
+--[[ The player's AMBIENCE, 0-1, so that the bed stops when it is nothing. How loud
+     the bed is comes from its group. ]]
+function MusicController:setAmbience(scale: number)
+	ambienceScale = if typeof(scale) == "number" and scale == scale then math.clamp(scale, 0, 1) else 1
 end
 
 --[[ Stops everything immediately, with no fade. For a round teardown, not for

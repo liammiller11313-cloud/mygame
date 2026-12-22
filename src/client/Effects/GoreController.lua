@@ -62,6 +62,7 @@ local Registry = require(Shared.Util.Registry)
 --[[ For the screen-blood droplets: they lay out in offsets, so they have to be
      sized in the same reference pixels the rest of the interface uses. ]]
 local ScaleLayer = require(script.Parent.Parent.UI.ScaleLayer)
+local SafeArea = require(script.Parent.Parent.UI.SafeArea)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
@@ -326,6 +327,7 @@ type DecalSlot = {
 	normal: Vector3,
 	dryUntil: number, -- 0 once the mark has finished darkening
 	dryTime: number,
+	paintAt: number, -- when its colour and its fade are next written
 }
 
 local sprays: { SpraySlot } = table.create(SPRAY_POOL)
@@ -575,6 +577,7 @@ local function decalSlot(): DecalSlot
 			     seconds of a mark's life. ]]
 			dryUntil = 0,
 			dryTime = BLOOD.DecalDryTime,
+			paintAt = 0,
 		}
 		decals[decalCursor] = slot
 	end
@@ -712,6 +715,15 @@ local function updateDecals(now: number)
 			local size = slot.part.Size
 			slot.part.Size = Vector3.new(size.X, diameter, diameter)
 		end
+
+		--[[ Drying and fading are written five times a second, not on every sweep. Drying
+		     is 46 shades of red over nine seconds or more, so each step is still smaller
+		     than one of them, and a full ring of marks no longer changes 1,760 times a
+		     second. A changed part can make the engine rebuild what it is batched with. ]]
+		if now < slot.paintAt then
+			continue
+		end
+		slot.paintAt = now + 0.2
 
 		--[[ Fresh blood is bright and old blood is nearly black. Only while it is
 		     still drying: past that the colour is final and writing it every
@@ -1034,6 +1046,8 @@ local function buildScreenLayer()
 	gui.IgnoreGuiInset = true
 	gui.DisplayOrder = UITheme.DisplayOrder.Vignette
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	-- Blood lands on the whole lens, past a phone's notch too, as the overlay's does.
+	SafeArea.bleed(gui)
 	gui.Parent = player:WaitForChild("PlayerGui")
 	trove:add(gui)
 	screenGui = gui
@@ -1411,6 +1425,17 @@ function GoreController:start()
 
 	trove:connect(Remotes.Event.GoreEvent.OnClientEvent, onGoreEvent)
 	trove:connect(RunService.Heartbeat, update)
+
+	--[[ The chunks, built now and four a frame. The first body to come apart used to
+	     build every one of them in the frame it burst. ]]
+	task.spawn(function()
+		for index = 1, MAX_GIBS do
+			gibSlot()
+			if index % 4 == 0 then
+				task.wait()
+			end
+		end
+	end)
 end
 
 function GoreController:destroy()

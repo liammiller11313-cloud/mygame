@@ -37,8 +37,14 @@ local WAIT_TIMEOUT = 20
 -- (The grouping is documentation only; all of them land in one flat namespace.)
 local EVENTS: { string } = {
 	-- ── Client → Server: player intent ──────────────────────────────────────
-	"FireWeapon", -- {origin: Vector3, direction: Vector3, seed: number, clientTime: number}
-	"ReloadWeapon", -- ()
+	--[[ {origin: Vector3, direction: Vector3, seed: number, clientTime: number,
+	     weaponId: string, seen: {{model: Model, position: Vector3}}?} —
+	     `weaponId` is the gun that fired. The server fires only the gun in hand,
+	     so a packet that names another (or none) is dropped. `seen` is the
+	     living infected the shot met on the shooter's own screen and where each
+	     one's root stood there. A claim, not a hit: see BallisticsService. ]]
+	"FireWeapon",
+	"ReloadWeapon", -- (weaponId: string)               the gun it is for, as above
 	"SwitchSlot", -- (slot: string)
 	"SwingMelee", -- {origin: Vector3, direction: Vector3, clientTime: number, lunge: boolean?}
 	"Shove", -- {origin: Vector3, direction: Vector3}   the L4D panic button
@@ -58,11 +64,21 @@ local EVENTS: { string } = {
 	     the game never stopped" — which is exactly what it could not tell before
 	     this existed. See SurvivorService._computeWalkSpeed. ]]
 	"SetSprintState", -- (isSprinting: boolean)
+	--[[ Nobody has touched the controls for a minute, or for 25 seconds while the
+	     round waits for their READY; or somebody just did (Client/Input
+	     /IdleController). Only the client can know, and all it buys is the word
+	     AFK and a round that does not wait for them, so the server takes its
+	     word for it. ]]
+	"SetIdle", -- (isIdle: boolean)
 	--[[ The player's own comfort setting. Sent from the options panel, validated
 	     against SettingsConfig on arrival, and applied only to damage that
 	     reaches the sender. ]]
 	"SetDifficulty", -- (difficulty: string)
-	"PingLocation", -- {position: Vector3, kind: string}
+	--[[ {position: Vector3, target: BasePart?}: where the player was looking and
+	     the part there. No word of what it is: the server looks, and says so in
+	     Callout. ]]
+	"PingLocation",
+	"SendCallout", -- (index: number) a line off the message wheel, CalloutConfig.Phrases
 
 	-- ── Server → Client: combat feedback ────────────────────────────────────
 	"WeaponFired", -- {shooter, weaponId, origin, direction, seed} — for OTHER players
@@ -76,6 +92,12 @@ local EVENTS: { string } = {
 	"GoreEvent", -- {model, level, part, direction, force}
 	"ImpactEffect", -- {position, normal, material, damageType}
 	"TracerEffect", -- {origin, endPosition, weaponId}
+	--[[ A sound somebody ELSE's hands made, for this client to play where it
+	     happened: a gunshot, a swing, a reload cue. The player who made it
+	     played their own copy at once, and an instance in Workspace cannot be
+	     kept from one client, so the rest are told instead. See
+	     AudioService:_playExcluding and Audio/WorldSoundController. ]]
+	"WorldSound", -- {id, position, volume, pitch, near, far, length?, fadeOut?}
 	--[[ Something in the world just broke: DestructionService (glass, designer
 	     destructibles) and BarricadeService (wood). A MOMENT, not state: the part
 	     is already hidden by replicated properties, and this only tells clients
@@ -105,6 +127,20 @@ local EVENTS: { string } = {
 	"CameraImpulse", -- {position: Vector3, rotation: Vector3, decay: number}
 	"DirectorEvent", -- {kind: string, payload: any} — horde/tank/music cues
 	"Subtitle", -- {speaker: string, text: string, duration: number}
+	--[[ A special infected was just heard: which row of AudioConfig.Infected, and
+	     where. Not a Subtitle, because nobody is speaking: the words are the
+	     row's own, which side they came from depends on where each player is
+	     looking, and anything somebody says goes before them. So the client
+	     writes the line (UI/SubtitleController's cue). Sent by Specials/Support's
+	     playSound, only for a sound that played and only to whoever is near
+	     enough to hear it well, so it tells nobody more than their ears would. ]]
+	"InfectedCue", -- {key: string, position: Vector3}
+	--[[ Somebody on your own side pinged something, or said a line off the
+	     wheel. A ping is {player, kind, label, glyph, position, target?}, the
+	     words from CalloutConfig.describe on the server; a line is {player,
+	     phrase}, a place in CalloutConfig.Phrases. UI/CalloutController draws
+	     both. ]]
+	"Callout",
 	"RoundStateChanged", -- {state, payload}
 	"ObjectiveChanged", -- {text: string, progress: number?}
 	"KillFeed", -- {killer: string, victim: string, weaponId: string, headshot: boolean}
@@ -121,7 +157,10 @@ local EVENTS: { string } = {
 	-- ── Round structure & matchmaking ───────────────────────────────────────
 	"WaveChanged", -- {index, name, announcement, isBreather, endsAt}
 	"RoundEnded", -- {outcome, waveReached, elapsed, scores, extracted, extraction, wally, halfTime}
-	"RequestMode", -- C->S (mode: string) — main menu mode selection
+	--[[ `jobId` only from a row of FIND SERVERS, and only good for a row
+	     ServerListUpdated last sent this player: it asks for that server and no
+	     other. Every other pick is a mode alone, and the matchmaker's to place. ]]
+	"RequestMode", -- C->S (mode: string, jobId: string?) — main menu mode selection
 
 	-- ── Lobbies and the server browser ──────────────────────────────────────
 	--[[ Three ways to end up in a round with other people, and they are genuinely
@@ -144,14 +183,20 @@ local EVENTS: { string } = {
 	"PartyLaunch", -- C->S () — host only; reserves the server and takes everyone
 	--[[ One shape for every recipient, because there is one panel drawing it.
 	     `invitedBy` is set only for somebody with an offer waiting, and is the
-	     whole of what makes the prompt appear. ]]
-	"PartyState", -- {inParty, host, members: {string}, mode, invitedBy: string?}
-	--[[ The answer to any of the three. `code` is set only on a create, and only
-	     the creator ever receives it — a lobby code is a password. ]]
-	"LobbyResult", -- {action, ok: boolean, reason: string, code: string?}
+	     whole of what makes the prompt appear. `code` goes to members only — a
+	     party's code is a password — except in a private server, where it is the
+	     code everybody there came in by and is sent to them all, party or not. ]]
+	"PartyState", -- {inParty, host, members: {string}, mode, code: string, invitedBy: string?}
+	--[[ The answer to a create, a join, an invite or a launch, and later to a
+	     launch or a join whose teleport failed after all. `code` is set only on
+	     a launch: for the host as the party goes, and for somebody it went
+	     without ("leftbehind"), who needs it to follow. That one also gets
+	     `host`, the display name of whose party it was. ]]
+	"LobbyResult", -- {action, ok: boolean, reason: string, code: string?, host: string?}
 	"RequestServerList", -- C->S (mode: string)
 	"ServerListUpdated", -- {mode, servers: {{jobId, mode, state, players, waveIndex}}}
-	"LobbyStateChanged", -- {mode, countdown, players, canStart}
+	-- `pickedBy` is the username of whose pick the countdown is for, "" for nobody's.
+	"LobbyStateChanged", -- {mode, countdown, players, canStart, pickedBy, and what buildPayload adds}
 	"VersusTeamChanged", -- {player, team}
 	"RequestInfectedSpawn", -- C->S (kind: string) — versus class pick
 	"InfectedSpawnOptions", -- {kinds: {string}, respawnAt: number}
@@ -208,15 +253,17 @@ local EVENTS: { string } = {
 	     every OTHER player's screen wants them — see Shared/Net/Attributes. These
 	     three carry what only the owner needs: today's quest counters, how far
 	     the pass has been claimed, and what a round just paid. ]]
-	"ProgressionSynced", -- {xp, level, into, cost, scrip, passTier, degraded, quests, login, day: number, lifetime: {[stat]: number}}
+	"ProgressionSynced", -- {xp, level, into, cost, scrip, passTier, degraded, quests, weekly, login, day: number, week: number, lifetime: {[stat]: number}, favourite: {id: string, kills: number}?}
 	--[[ The client asking for that push, for the same reason RequestProfile
-	     exists: progression can finish loading before the client is listening. ]]
+	     exists: progression can finish loading before the client is listening.
+	     Asked again when CAREER opens and when a day turns over, because what is
+	     owed today changes at midnight UTC with nobody having done anything. ]]
 	"RequestProgression", -- C->S ()
 	--[[ One event per thing worth a toast: a level crossed, a quest finished, a
 	     round's XP totalled. Sent rather than derived from the sync, because
 	     "your level changed" and "here is your level" are different messages and
 	     a client cannot tell a level-up from a fresh join by comparing numbers. ]]
-	"ProgressionAwarded", -- {kind: "Round"|"Pass"|"Login", ...}
+	"ProgressionAwarded", -- {kind: "Round"|"Pass"|"Login", ...}; a Round carries xp, scrip, levels, level, quests: {id}, weekly: {id}, bonuses: {{id, xp}}, a Login carries drop: {dollars, scrip}
 	--[[ Buys the NEXT pass tier. Carries no tier number on purpose — the track is
 	     sequential and a tier that crosses the wire is a tier somebody sets to
 	     20. See ProfileService.claimNextPassTier. ]]
@@ -240,6 +287,16 @@ local EVENTS: { string } = {
 	     asked, because a fetch is a shared resource and everyone waiting on it
 	     wants the answer. See LeaderboardService. ]]
 	"LeaderboardPage", -- {board, rows: {{rank, userId, name, value}}, ok, reason, me}
+
+	-- ── Settings, from one visit to the next ────────────────────────────────
+	--[[ The settings screen's choices, which are the client's own; the server only
+	     keeps them (Economy/SettingsStore). Asked for once, as the profile is and
+	     for the same reason, and answered when the store has answered — which may
+	     be late, or never. A SaveSettings is every choice that is not the default,
+	     not one change of them: a key that is missing was never chosen. ]]
+	"RequestSettings", -- C->S ()
+	"SettingsLoaded", -- {[settingKey]: value}
+	"SaveSettings", -- C->S {[settingKey]: value}
 
 	-- ── Abilities ───────────────────────────────────────────────────────────
 	--[[ Permanent unlocks, equipped before a match and activated during one.
@@ -369,8 +426,9 @@ local EVENTS: { string } = {
 
 	-- ── Pausing, and only when there is nobody to pause on ──────────────────
 	--[[ Asks the server to stop the round. It is granted only when the sender is
-	     ALONE in the server, because a pause is a thing you do to a world and
-	     three other people are also in this one — see PauseService.
+	     ALONE in the server, or with nobody but people whose game is still
+	     loading, because a pause is a thing you do to a world and three other
+	     people are also in this one — see PauseService.
 
 	     No reply remote. The answer is Attributes.Game.Paused, which every client
 	     has to see anyway: the requester learns whether it was granted by
@@ -380,11 +438,12 @@ local EVENTS: { string } = {
 	"SetPause", -- C->S (paused: boolean)
 
 	-- ── Random events ───────────────────────────────────────────────────────
-	--[[ The banner and its siren, once, at the moment an event starts. A remote
-	     rather than an attribute because it is a MOMENT: an attribute would fire
-	     its listener again for anybody who joined mid-event and hand them a siren
-	     for something that started two minutes ago. The event STATE rides
-	     Attributes.Game.Event*, which a joiner reads and a banner does not. ]]
+	--[[ The banner and its sound, once, at the moment an event starts: a siren,
+	     or for the bonus the sound a new objective makes. A remote rather than an
+	     attribute because it is a MOMENT: an attribute would fire its listener
+	     again for anybody who joined mid-event and hand them a siren for something
+	     that started two minutes ago. The event STATE rides Attributes.Game.Event*,
+	     which a joiner reads, and which the bonus's counter is drawn from. ]]
 	"RandomEvent", -- S->C {id: string, name: string, endsAt: number}
 
 	-- ── The vault puzzle ────────────────────────────────────────────────────
@@ -500,9 +559,10 @@ local EVENTS: { string } = {
 	-- ── Joining a server whose round has already started ────────────────────
 	--[[
 		A player who presses PLAY while a wave is running does not interrupt it.
-		They watch instead, and are in the next round automatically — which is
-		what SPECTATING already means to every other system, so the server tells
-		them why rather than changing what they are.
+		They watch instead, which is what SPECTATING already means to every other
+		system, so the server tells them why rather than changing what they are.
+		`dropIn` says they join the team in this round, at its next breather (or
+		as the next wave of Campaign's finale starts). Without it they only watch.
 
 		`FindAnotherServer` is the one way out that is not waiting. It is a
 		Roblox matchmaking teleport, and Roblox does not promise a DIFFERENT
@@ -510,7 +570,7 @@ local EVENTS: { string } = {
 		"join another round", and why the server answers with a failure the
 		client can show rather than leaving somebody staring at a dead button.
 	]]
-	"RoundInProgress", -- S->asker {wave: number, mode: string, dropIn: true?}
+	"RoundInProgress", -- S->asker {wave: number, mode: string, dropIn: true?, private: true?}
 	"FindAnotherServer", -- C->S ()
 	"TeleportFailed", -- S->asker {reason: string}
 
@@ -560,6 +620,7 @@ local UNRELIABLE = table.freeze({
 	WeaponFired = true,
 	ImpactEffect = true,
 	TracerEffect = true,
+	WorldSound = true,
 })
 
 local Remotes = {}
@@ -667,6 +728,10 @@ local function isWatching(player: Player): boolean
 	return WATCHING[player:GetAttribute(Attributes.Player.State)] == true
 		and player:GetAttribute(Attributes.Player.LeftMatch) ~= true
 end
+
+--[[ The same rule for whoever else has to ask who can see or hear something:
+     AudioService, which had the same mistake. ]]
+Remotes.isWatching = isWatching
 
 local function rootOf(player: Player): BasePart?
 	local character = player.Character

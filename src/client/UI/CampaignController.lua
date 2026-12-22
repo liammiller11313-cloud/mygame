@@ -66,13 +66,12 @@
 	UNDER ATTACK) take the row's place; the others would hide the route for
 	minutes, and a red number already says a tower is out.
 
-	The prep's and the breathers' centre countdown is printed over this card
-	on a phone under about 410 pixels tall, in a window under about 480, and
-	under about 600 wherever a boss bar or the spectate card pushes the card
-	down onto it (the prep and the breathers always come before POWER ON, so
-	the wave block over it is its label alone: WaveController's short block).
-	While it is, the card steps aside, unless it is stamping or reading out
-	a ring you are lighting (stepCover).
+	The prep's and the breathers' centre countdown stands under this card, not
+	over it, on every screen: it is placed from where the strip ends
+	(TopStack.bottom, WaveController's placeCallout), and on a phone the
+	objective line steps aside for it rather than this card. So the route and
+	the count are up through the whole of a breather, which is when a team
+	looks at them.
 
 	── WHAT IT READS ───────────────────────────────────────────────────────────
 	What the server publishes and nothing else: the FL_Campaign* attributes on
@@ -166,6 +165,7 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local Identity = require(script.Parent.Identity)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
 local TopStack = require(script.Parent.TopStack)
@@ -244,13 +244,6 @@ local CARD = table.freeze({
 	ChimeGap = 1.5,
 	Filled = "●",
 	Empty = "○",
-	--[[ How long the round's centre countdown has to be printed over the card
-	     before it steps aside, and gone from it before the card comes back
-	     (stepCover), so nothing momentary blinks it. A second's punch never
-	     moves the answer at all (the countdown is measured at its kick's
-	     size), and the number growing for the last ten moves it once. ]]
-	CoverIn = 0.12,
-	CoverOut = 0.3,
 })
 
 --[[ Fixed while it is up, bar or no bar, like the objective line over it:
@@ -361,12 +354,6 @@ local state = {
 	flickerAt = 0,
 	flickerSeed = 0,
 	line = nil :: any, -- the power line while it runs
-	--[[ Whether the card has stepped aside for the countdown, how long the
-	     answer has wanted to change, and when it last came on screen: a card
-	     that has only just come back takes the answer at once. See stepCover. ]]
-	coverHidden = false,
-	coverWait = 0,
-	coverSince = nil :: number?,
 }
 
 --[[ The round as the last refresh read it (HUD.Refresh, and at once after any
@@ -668,11 +655,9 @@ local function build()
 
 	local layer = ScaleLayer.new(gui, "Scaled")
 
-	--[[ A plain Frame. It steps aside for the countdown by hiding (stepCover)
-	     rather than fading: a fade would make it a CanvasGroup, whose text
-	     Roblox renders soft at low graphics quality (most phones) and which
-	     would redraw every frame under the breathing pips, all round, for a
-	     moment that only comes in the prep and the breathers. ]]
+	--[[ A plain Frame, not a CanvasGroup: Roblox renders a group's text soft at
+	     low graphics quality (most phones), and it would redraw every frame
+	     under the breathing pips, all round, for a fade nothing here asks for. ]]
 	local card = Widgets.frame(layer, "Campaign", COLOR.Panel, 0.25)
 	card.AnchorPoint = Vector2.new(0.5, 0)
 	card.Position = UDim2.new(0.5, 0, 0, TopStack.top("Campaign"))
@@ -737,6 +722,7 @@ local function build()
 
 	-- Row C: the step line, or the ring readout; and the stamp over both.
 	ui.hint = newLine("Hint", FONT.Body, COLOR.TextSecondary)
+	ui.hint.RichText = true -- for a carrier's name in their colour (puzzleWords)
 	local stamp = newLine("Stamp", FONT.Heading, COLOR.AccentBright)
 	stamp.Visible = false
 	local stampScale = Instance.new("UIScale")
@@ -746,6 +732,11 @@ local function build()
 end
 
 -- ── the card: where it is and whether it is up ──────────────────────────────
+
+-- How wide it is drawn: the strip asks, to know what is behind it and what clears a phone's pad.
+local function cardWidth(): number
+	return if state.compact then CARD.CompactWidth else CARD.Width
+end
 
 local function cardHeight(): number
 	return if state.compact then COMPACT_HEIGHT else CARD_HEIGHT
@@ -780,7 +771,7 @@ local function applyLayout(compact: boolean)
 	)
 	ui.finale.Size = UDim2.fromOffset(CARD.BarWidth, if compact then CARD.Strip else CARD.BarHeight)
 	if state.shown then
-		TopStack.set("Campaign", cardHeight())
+		TopStack.set("Campaign", cardHeight(), cardWidth())
 		place()
 	end
 end
@@ -799,7 +790,7 @@ end
 local function setShown(shown: boolean)
 	state.shown = shown
 	ui.gui.Enabled = shown
-	TopStack.set("Campaign", if shown then cardHeight() else 0)
+	TopStack.set("Campaign", if shown then cardHeight() else 0, cardWidth())
 	place()
 	if shown then
 		state.dirty = true
@@ -811,7 +802,6 @@ local function setShown(shown: boolean)
 	else
 		-- A moment that happened while nobody could see the card is not owed later.
 		clearStamps()
-		state.coverSince = nil
 	end
 end
 
@@ -873,36 +863,45 @@ local function readRound()
 end
 
 --[[ Who is carrying light tower `index`'s fuse back to its junction box
-     (Attributes.Player.CarryingFuse), by the name the card gives them in
-     `line` (HintFuseHeld or RingFuseHeld, its one %s the name): in capitals,
-     and on a phone cut to CARD.NameChars only when it is longer and the
-     whole line would not fit the one row at TEXT.Tiny; nil while nobody is. ]]
-local function carrierOf(index: number, line: string): string?
+     (Attributes.Player.CarryingFuse), or nil while nobody is. ]]
+local function holderOf(index: number): Player?
 	for _, other in Players:GetPlayers() do
 		if tonumber(other:GetAttribute(PA.CarryingFuse)) == index then
-			local name = string.upper(other.DisplayName)
-			if state.compact and (utf8.len(name) or 0) > CARD.NameChars then
-				--[[ Measured by Roblox in what the line is drawn in, FONT.Heading
-				     (stepFor's puzzle line and the readout alike), at the label's
-				     TextSize, TEXT.Small, against the row widened by Small over
-				     Tiny: text scales with its size, so a line within that still
-				     reads at TEXT.Tiny once shrunk to fit. GetTextSize never
-				     yields; a measure that fails cuts, as the cap alone did. ]]
-				local ok, size = pcall(function()
-					return TextService:GetTextSize(
-						string.format(line, name),
-						TEXT.Small,
-						FONT.Heading,
-						Vector2.new(9999, 100)
-					)
-				end)
-				local room = (CARD.CompactWidth - CARD.Pad * 2) * TEXT.Small / TEXT.Tiny
-				if not ok or typeof(size) ~= "Vector2" or size.X > room then
-					name = string.sub(name, 1, (utf8.offset(name, CARD.NameChars) or 1) - 1) .. "…"
-				end
-			end
-			return name
+			return other
 		end
+	end
+	return nil
+end
+
+--[[ The same teammate by the name the card gives them in `line` (HintFuseHeld or
+     RingFuseHeld, its one %s the name): in capitals, and on a phone cut to
+     CARD.NameChars only when it is longer and the whole line would not fit the
+     one row at TEXT.Tiny; nil while nobody is. ]]
+local function carrierOf(index: number, line: string): string?
+	local other = holderOf(index)
+	if other then
+		local name = string.upper(other.DisplayName)
+		if state.compact and (utf8.len(name) or 0) > CARD.NameChars then
+			--[[ Measured by Roblox in what the line is drawn in, FONT.Heading
+			     (stepFor's puzzle line and the readout alike), at the label's
+			     TextSize, TEXT.Small, against the row widened by Small over
+			     Tiny: text scales with its size, so a line within that still
+			     reads at TEXT.Tiny once shrunk to fit. GetTextSize never
+			     yields; a measure that fails cuts, as the cap alone did. ]]
+			local ok, size = pcall(function()
+				return TextService:GetTextSize(
+					string.format(line, name),
+					TEXT.Small,
+					FONT.Heading,
+					Vector2.new(9999, 100)
+				)
+			end)
+			local room = (CARD.CompactWidth - CARD.Pad * 2) * TEXT.Small / TEXT.Tiny
+			if not ok or typeof(size) ~= "Vector2" or size.X > room then
+				name = string.sub(name, 1, (utf8.offset(name, CARD.NameChars) or 1) - 1) .. "…"
+			end
+		end
+		return name
 	end
 	return nil
 end
@@ -942,6 +941,11 @@ local function puzzleWords(
 			if carrier then
 				text = string.format(held, carrier)
 				color = COLOR.TextSecondary
+				-- Their name in their own colour, which is how you find them on the panels.
+				local holder = holderOf(index)
+				if holder then
+					text = Identity.within(text, carrier, holder)
+				end
 			end
 		end
 	elseif puzzle == "Code" and step == "Enter" and shown ~= "" then
@@ -1376,77 +1380,6 @@ local function paintRows(now: number, dt: number)
 	put(ui.row, "Visible", not compact or not (stamped or (showLine and takesRow)))
 end
 
---[[ Off the countdown. WaveController's centre countdown, the prep's and
-     every breather's, stands at the focal point, 0.3 of the screen down.
-     The prep and the breathers come before POWER ON, so the wave block is
-     its label alone and the card sits 66 reference pixels higher than it
-     will in the finale. On a phone under about 410 pixels tall (546
-     reference pixels) the countdown's caption is printed over the card's
-     one row; in a window under about 480 (643 reference pixels, 666 for a
-     tense second) it reaches the card's lower rows; above that it clears
-     the card, until a boss bar or the spectate card above pushes the card
-     down onto it (under about 600). So while the countdown's ink
-     (getCountdownInk) crosses the card,
-     the card steps aside, CARD.CoverIn after it first does, and comes back
-     CARD.CoverOut after it last did. Not while the card has something to
-     say this moment, a stamp or the readout of a ring this player is
-     working in (one that is not lit: LIT — YOUR CHECKPOINT is where a team
-     stands through a breather, and says nothing the countdown has to wait
-     for): that is the card speaking, at once, and the countdown will still
-     be there when it has finished. The countdown is measured at the size
-     each second's punch kicks it to, and the card where it stands, hidden
-     or not: a card on the edge stays as it is through every tick rather
-     than blinking with each one. ]]
-local function stepCover(dt: number)
-	local covered = false
-	local ring = state.ring
-	local working = ring ~= nil and ring.Parent ~= nil and ring:GetAttribute(TA.State) ~= "Lit"
-	if state.stamp == nil and not working then
-		local wave = Registry.find("WaveController")
-		if wave and typeof(wave.getCountdownInk) == "function" then
-			local ok, left, top, right, bottom = pcall(wave.getCountdownInk, wave)
-			local card = ui.card
-			local layer = card.Parent
-			if ok and typeof(left) == "number" and layer and layer:IsA("GuiObject") then
-				--[[ Where the card stands, in the same terms (reference pixels
-				     from the middle of the screen), worked out from its own
-				     Position and Size on the scaled layer (the size applyLayout
-				     gives it, the place TopStack leaves it) rather than read off
-				     AbsolutePosition, which need not follow a card that is
-				     hidden. ]]
-				local extent = layer.AbsoluteSize / ScaleLayer.getFactor()
-				local size = Vector2.new(card.Size.X.Offset, card.Size.Y.Offset)
-				local corner = Vector2.new(
-					card.Position.X.Scale * extent.X + card.Position.X.Offset - card.AnchorPoint.X * size.X,
-					card.Position.Y.Scale * extent.Y + card.Position.Y.Offset - card.AnchorPoint.Y * size.Y
-				) - extent / 2
-				covered = corner.X + size.X > left
-					and corner.X < right
-					and corner.Y + size.Y > top
-					and corner.Y < bottom
-			end
-		end
-	end
-	--[[ Just come on screen: the countdown it came on with may be a frame
-	     behind it (WaveController steps on its own RenderStepped, in no set
-	     order with this one), so for CARD.CoverIn it takes the answer at once. ]]
-	local since = state.coverSince or state.clock
-	state.coverSince = since
-	if state.clock - since < CARD.CoverIn or state.stamp ~= nil or working then
-		state.coverHidden = covered
-		state.coverWait = 0
-	elseif covered ~= state.coverHidden then
-		state.coverWait += dt
-		if state.coverWait >= (if covered then CARD.CoverIn else CARD.CoverOut) then
-			state.coverHidden = covered
-			state.coverWait = 0
-		end
-	else
-		state.coverWait = 0
-	end
-	put(ui.card, "Visible", not state.coverHidden)
-end
-
 local function stepCard(dt: number)
 	state.clock += dt
 	local wanted = cardWanted()
@@ -1507,7 +1440,6 @@ local function stepCard(dt: number)
 	paintMast(now, reduced)
 	stepStamp(dt)
 	paintRows(now, dt)
-	stepCover(dt)
 end
 
 -- ── the world: the red lights ───────────────────────────────────────────────

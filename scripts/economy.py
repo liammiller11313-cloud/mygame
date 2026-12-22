@@ -273,12 +273,16 @@ def progression(won: dict) -> None:
         (lv for lv in range(1, prog_scalar("MaxLevel")) if scrip_through(lv) >= track), None
     )
     daily = prog_scalar("DailyQuests")
-    quest_scrip = [int(m) for m in re.findall(r"^\t\tscrip = (\d+),", PROG, re.M)]
-    per_day = daily * (sum(quest_scrip) / len(quest_scrip)) if quest_scrip else 0
+    # The day's pool alone: the week's rows below it are written the same way and
+    # pay more, and an average over both would say the pass is quicker than it is.
+    pool = re.search(r"^local QUEST_POOL\b.*?^\}\)", PROG, re.M | re.S)
+    quest_scrip = [int(m) for m in re.findall(r"^\t\tscrip = (\d+),", pool.group(0), re.M)] if pool else []
+    if not quest_scrip:
+        raise SystemExit("economy.py cannot find ProgressionConfig's QUEST_POOL: the pass is not being modelled")
+    per_day = daily * (sum(quest_scrip) / len(quest_scrip))
     print(f"\n  the pass is {len(costs)} tiers, {track:,} scrip in total")
     print(f"  levelling alone pays for it by level {on_levels}")
-    if per_day:
-        print(f"  {daily} dailies a day pays for it in {track / per_day:.0f} days\n")
+    print(f"  {daily} dailies a day pays for it in {track / per_day:.0f} days\n")
 
 
 def main() -> int:

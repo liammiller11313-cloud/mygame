@@ -913,7 +913,7 @@ local function runRestock(value: string): string
 			tonumber(offered) or 0,
 			#rows,
 			if fellBack
-				then "the nearest that could take stock, because none near the team could"
+				then "counting the nearest that could take stock, because none of the map's own near the team could"
 				else "the ones near the team",
 			if #flows > 0 then listed(flows) else "0",
 			countOf(placed, "item"),

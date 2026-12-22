@@ -1,7 +1,7 @@
 --!nonstrict
 --[[
-	GunFacingProbe — which way does the game think each weapon points, and do
-	first person, a teammate's hands and the hotbar picture all agree?
+	GunFacingProbe — which way does the game hold each weapon, and do the hotbar
+	picture, first person and a teammate's hands all say the same?
 
 	Press Play, set the COMMAND BAR to Server, paste this and press Enter. It
 	reads and prints; it changes nothing. Send the whole Output.
@@ -9,23 +9,39 @@
 	── WHY THIS EXISTS ─────────────────────────────────────────────────────────
 	The alpha61 tester found guns held upside down (AK12, M4A1) and backwards
 	(HK416D, M24), and a teammate's copy of the same gun turned a different way
-	again. A gun's direction is worked out from its model, and it is worked out
-	twice: by the client, from the copy in Assets.Viewmodels (first person) or
-	Assets.Weapons (the hotbar picture), and by the server, on the copy it
-	prepares for everyone else's screen. This prints all the answers side by
-	side, so one correction can be chosen that is right in all of them.
+	again. Each place that draws a gun worked its direction out for itself. This
+	script printed all three answers side by side, and the corrections in
+	WeaponConfig (modelRotation) were chosen from what it said.
+
+	They take one answer now, from Shared/Util/ModelFacing, and this asks the same
+	function. So every weapon should say AGREE. One that says DIFFER has two
+	copies of its model in the place that are built differently: the one in
+	Assets.Weapons and the one in Assets.Viewmodels.
+
+	AGREE means the three match. It does not mean they are RIGHT: a gun can be
+	upside down in all three. Compare the directions with the model in Studio, or
+	run IconSheet and look.
 
 	── WHAT IT PRINTS ──────────────────────────────────────────────────────────
 	One line per weapon, [GunFacing], with every direction given as an axis of
-	the model's own pivot (+Y means "along the pivot's up"):
-	  TILE    the barrel and the up side the hotbar picture uses
-	  FIRST   the same for first person's copy ("same" when it is one model)
-	  SERVER  the same for the server's prepared copy, from its Grip
-	  THREE   AGREE or DIFFER, the answer this script is for
-	  parts, size, the hold part, and any Muzzle or Grip of the model's own
+	the artist's model's own pivot (+Y means "along the pivot's up"), corrections
+	included:
+	  HOTBAR  the barrel, and the side that is up, on the hotbar tile
+	  FIRST   the same in first person, and which copy that reads: "own copy" is
+	          the one in Assets.Viewmodels, "server's" the one the game prepared
+	  FRIEND  the same in a teammate's hands
+	          then AGREE or DIFFER, the answer this script is for
+	  by      what decided it, and the correction on top of that
+	  hand    where the hand is: 0% is the muzzle and 100% the butt, then how far
+	          below the middle of the gun. A long gun should be near 64%
+	  muzzle  where the flash leaves a teammate's copy, on the same scale: it
+	          should be near 0%
+	  parts, size, the part it is held by, and any Muzzle or Grip of its own
 	  reach   how far the model stands out from the line of its barrel on each
 	          side: a magazine and a pistol grip hang on the longest side, so
-	          that side is really DOWN. Blank for a gun made of one mesh.
+	          that side is usually DOWN. Blank for a gun made of one mesh
+	The dual pistols get a line for each gun. The four Classic Tools are held by
+	Roblox itself and only say so.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -35,27 +51,10 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ModelFacing = require(Shared.Util.ModelFacing)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
-local GRIPS = { "Grip", "GripAttachment", "RightGripAttachment", "HandGrip" }
-local AXES = {
-	{ "+X", Vector3.xAxis },
-	{ "-X", -Vector3.xAxis },
-	{ "+Y", Vector3.yAxis },
-	{ "-Y", -Vector3.yAxis },
-	{ "+Z", Vector3.zAxis },
-	{ "-Z", -Vector3.zAxis },
-}
+local TAG = "[GunFacing]"
 
-local function axis(v)
-	if not v then
-		return "?"
-	end
-	local unit = v.Unit
-	for _, entry in AXES do
-		if unit:Dot(entry[2]) > 0.94 then
-			return entry[1]
-		end
-	end
-	return string.format("(%.2f %.2f %.2f)", unit.X, unit.Y, unit.Z)
+local function numbers(v)
+	return string.format("%g, %g, %g", v.X, v.Y, v.Z)
 end
 
 local function normalise(name)
@@ -67,11 +66,12 @@ local function modelOf(entry)
 		return nil
 	end
 	if entry:IsA("Folder") then
-		return entry:FindFirstChildOfClass("Model") or entry:FindFirstChildOfClass("Tool")
+		return entry:FindFirstChildWhichIsA("Model")
 	end
-	return if entry:IsA("Model") or entry:IsA("Tool") then entry else nil
+	return if entry:IsA("Model") then entry else nil -- a Tool is a Model too
 end
 
+-- The game's own lookup: each name exactly, then each name loosely.
 local function find(folder, names)
 	if not folder then
 		return nil
@@ -92,6 +92,16 @@ local function find(folder, names)
 	return nil
 end
 
+-- Whether the game prepared this copy. It marks the Grip of every one it does.
+local function isPrepared(model)
+	for _, d in if model then model:GetDescendants() else {} do
+		if d:IsA("Attachment") and d.Name == "Grip" and d:GetAttribute(ModelFacing.TurnedAttribute) then
+			return true
+		end
+	end
+	return false
+end
+
 local function partsOf(model)
 	local parts = {}
 	for _, d in model:GetDescendants() do
@@ -102,60 +112,88 @@ local function partsOf(model)
 	return parts
 end
 
-local function largest(model)
+local function largest(parts)
 	local best, volume = nil, -1
-	for _, part in model:GetDescendants() do
-		if part:IsA("BasePart") then
-			local v = part.Size.X * part.Size.Y * part.Size.Z
-			if v > volume then
-				best, volume = part, v
-			end
+	for _, part in parts do
+		local v = part.Size.X * part.Size.Y * part.Size.Z
+		if v > volume then
+			best, volume = part, v
 		end
 	end
 	return best
 end
 
-local function grip(model)
-	local best, rank = nil, math.huge
-	for _, d in model:GetDescendants() do
-		if d:IsA("Attachment") and d.Parent and d.Parent:IsA("BasePart") then
-			local r = table.find(GRIPS, d.Name)
-			if r and r < rank then
-				best, rank = d, r
-			end
+--[[ `frame`, a place in the world as `copy` stands, moved to where it is on
+     `raw`: by the biggest part of the one and the same part of the other, found
+     by its place in the list, which a clone keeps. Nil when they are not copies
+     of one model. ]]
+local function onRaw(raw, copy, frame)
+	if raw == copy then
+		return frame
+	end
+	local mine, theirs = partsOf(raw), partsOf(copy)
+	local reference = largest(mine)
+	local twin = theirs[table.find(mine, reference) or 0]
+	if not reference or not twin or twin.Name ~= reference.Name then
+		return nil
+	end
+	return reference.CFrame * twin.CFrame:ToObjectSpace(frame)
+end
+
+--[[ How one place holds one gun: the frame on the raw model, and in words. `gun`
+     is the model itself, or one gun of a pair. ]]
+local function heldLike(raw, gun, pivot, rotation, handle)
+	if not gun then
+		return nil, "no model"
+	end
+	local reading = ModelFacing.read(gun, rotation, handle)
+	if not reading then
+		return nil, "no parts"
+	end
+	local frame = onRaw(raw, gun, reading.frame)
+	if not frame then
+		return nil, "another model"
+	end
+	local at = pivot:ToObjectSpace(frame)
+	return frame, ModelFacing.axisName(at.LookVector) .. " top " .. ModelFacing.axisName(at.UpVector), reading
+end
+
+local function same(a, b)
+	return a and b and a.LookVector:Dot(b.LookVector) > 0.99 and a.UpVector:Dot(b.UpVector) > 0.99
+end
+
+-- Where the hand and the muzzle are on the server's copy, as shares of its length from the front.
+local function ends(gun, reading)
+	if not gun or not reading then
+		return ""
+	end
+	local frame = reading.frame
+	local low, high = ModelFacing.extents(gun, frame)
+	local length = math.max(high.Z - low.Z, 0.01)
+	local middle = (low.Y + high.Y) * 0.5
+	local text = string.format(
+		" | hand %d%% back, %.2f %s",
+		math.round(-low.Z / length * 100),
+		math.abs(middle),
+		if middle < 0 then "above" else "below"
+	)
+	for _, d in gun:GetDescendants() do
+		if d:IsA("Attachment") and d.Name == "Muzzle" then
+			local at = frame:PointToObjectSpace(d.WorldPosition)
+			return text .. string.format(" | muzzle %d%%", math.round((at.Z - low.Z) / length * 100))
 		end
 	end
-	return best
+	return text .. " | no muzzle"
 end
 
--- The client's own rule (ItemIcon.weaponFrame, ViewmodelController.pinPivot), without any modelRotation.
-local function clientAxes(model)
-	local pivot = model:GetPivot()
-	local held = grip(model)
-	if held then
-		local frame = pivot:ToObjectSpace(held.WorldCFrame)
-		return frame.LookVector, frame.UpVector, "its own " .. held.Name
-	end
-	local handle = model:FindFirstChild("Handle")
-	local host = model.PrimaryPart or (handle and handle:IsA("BasePart") and handle) or largest(model)
-	local forward = ModelFacing.forwardOf(model, host, pivot)
-	local guessed = ModelFacing.LastWasGuess
-	if ModelFacing.isForward(forward) then
-		return -Vector3.zAxis, Vector3.yAxis, if forward then "a Muzzle" else "assumed"
-	end
-	local up = if math.abs(forward.Y) > 0.9 then Vector3.zAxis else Vector3.yAxis
-	return forward, up, if guessed then "longest side" else "a Muzzle"
-end
-
-local function reach(model, forward)
-	local pivot = model:GetPivot()
+local function reach(model, frame, pivot)
 	local parts, front, back = {}, -math.huge, math.huge
-	for _, part in model:GetDescendants() do
-		if part:IsA("BasePart") and part.Transparency < 1 then
-			local at = pivot:PointToObjectSpace(part.CFrame.Position)
-			local along = at:Dot(forward)
+	local forward = frame.LookVector
+	for _, part in partsOf(model) do
+		if part.Transparency < 1 then
+			local along = part.CFrame.Position:Dot(forward)
 			front, back = math.max(front, along), math.min(back, along)
-			table.insert(parts, { part = part, at = at, along = along })
+			table.insert(parts, { part = part, along = along })
 		end
 	end
 	if #parts < 4 or front - back < 0.05 then
@@ -164,128 +202,197 @@ local function reach(model, forward)
 	local line, n = Vector3.zero, 0
 	for _, p in parts do
 		if p.along > front - (front - back) * 0.2 then
-			line, n = line + (p.at - forward * p.along), n + 1
+			line, n = line + (p.part.CFrame.Position - forward * p.along), n + 1
 		end
 	end
 	line /= math.max(n, 1)
 	local out = {}
-	for _, entry in AXES do
-		if math.abs(entry[2]:Dot(forward)) < 0.3 then
-			local far = 0
-			for _, p in parts do
-				local size = p.part.CFrame:VectorToObjectSpace(pivot:VectorToWorldSpace(entry[2]))
-				local half = (
-					math.abs(size.X) * p.part.Size.X
-					+ math.abs(size.Y) * p.part.Size.Y
-					+ math.abs(size.Z) * p.part.Size.Z
-				) / 2
-				far = math.max(far, (p.at - line):Dot(entry[2]) + half)
-			end
-			table.insert(out, string.format("%s %.2f", entry[1], far))
+	for _, side in
+		{
+			{ "top", frame.UpVector },
+			{ "bottom", -frame.UpVector },
+			{ "right", frame.RightVector },
+			{ "left", -frame.RightVector },
+		}
+	do
+		local far = 0
+		for _, p in parts do
+			local size = p.part.CFrame:VectorToObjectSpace(side[2])
+			local half = (
+				math.abs(size.X) * p.part.Size.X
+				+ math.abs(size.Y) * p.part.Size.Y
+				+ math.abs(size.Z) * p.part.Size.Z
+			) / 2
+			far = math.max(far, (p.part.CFrame.Position - line):Dot(side[2]) + half)
+		end
+		table.insert(
+			out,
+			string.format(
+				"%s %.2f (%s)",
+				side[1],
+				far,
+				ModelFacing.axisName(pivot:VectorToObjectSpace(side[2]))
+			)
+		)
+	end
+	return " | reach " .. table.concat(out, ", ")
+end
+
+local function facts(gun, pivot)
+	local parts, meshes, own = partsOf(gun), 0, {}
+	for _, part in parts do
+		meshes += if part:IsA("MeshPart") then 1 else 0
+	end
+	for _, d in gun:GetDescendants() do
+		if
+			d:IsA("Attachment")
+			and (table.find(ModelFacing.GripNames, d.Name) or table.find(ModelFacing.MuzzleNames, d.Name))
+		then
+			table.insert(own, d.Name)
 		end
 	end
-	return " | reach " .. table.concat(out, " ")
+	local low, high = ModelFacing.extents(gun, pivot)
+	local size = high - low
+	return string.format(
+		" | %d parts %d mesh | size %.2f %.2f %.2f | held by %s | own %s",
+		#parts,
+		meshes,
+		size.X,
+		size.Y,
+		size.Z,
+		if gun.PrimaryPart
+			then "PrimaryPart"
+			elseif gun:FindFirstChild("Handle", true) then "Handle"
+			else "its biggest part",
+		if #own > 0 then table.concat(own, ",") else "none"
+	)
 end
 
 local assets = ReplicatedStorage:FindFirstChild("Assets")
 local kept = ServerStorage:FindFirstChild("Assets")
 local prepared = ServerStorage:FindFirstChild("FL_Templates")
+local agreed, differed, tools, unknown = 0, 0, 0, 0
+
+--[[ One gun, as each place draws it. `raw` is the artist's; the other three are
+     what the hotbar, first person and the server each read. `handle` picks the
+     hold part of one gun of a pair, by its copy. ]]
+local function line(label, raw, pivot, rotation, copies, extra)
+	local tileAt, tile, why = heldLike(raw, copies.tile, pivot, rotation, copies.tileHandle)
+	local firstAt, first = heldLike(raw, copies.first, pivot, rotation, copies.firstHandle)
+	local friendAt, friend, served = heldLike(raw, copies.friend, pivot, rotation, copies.friendHandle)
+	local verdict = "?"
+	if tileAt and firstAt and friendAt then
+		if same(tileAt, firstAt) and same(tileAt, friendAt) then
+			verdict, agreed = "AGREE", agreed + 1
+		else
+			verdict, differed = "DIFFER", differed + 1
+		end
+	else
+		unknown += 1
+	end
+	local rawReading = ModelFacing.read(raw, rotation, copies.rawHandle) or why
+	print(
+		string.format(
+			"%s %s | HOTBAR %s | FIRST %s (%s) | FRIEND %s | %s | by %s%s%s%s%s%s",
+			TAG,
+			label,
+			tile,
+			first,
+			copies.firstFrom,
+			friend,
+			verdict,
+			if rawReading then rawReading.how else "nothing",
+			if rawReading and rawReading.turned then ", then modelRotation " .. numbers(rotation) else "",
+			ends(copies.friend, served),
+			facts(raw, pivot),
+			if tileAt then reach(raw, tileAt, pivot) else "",
+			extra
+		)
+	)
+end
 
 local function show(id, definition)
 	local names = { definition.modelName or id, id, definition.displayName or id }
-	local world = find(assets and assets:FindFirstChild("Weapons"), names)
-	local first = find(assets and assets:FindFirstChild("Viewmodels"), names)
-	local where = if world then "ReplicatedStorage" else nil
-	if not world then
-		world = find(kept and kept:FindFirstChild("Weapons"), names)
-		where = if world then "ServerStorage" else "no model"
+	local weapons = assets and assets:FindFirstChild("Weapons")
+	local views = assets and assets:FindFirstChild("Viewmodels")
+	local tile = find(weapons, names)
+	local first = find(views, names)
+	--[[ The server keeps its copy to itself when a client can read the artist's,
+	     and publishes it under the weapon's id when it cannot. ]]
+	local friend = find(prepared and prepared:FindFirstChild("Weapons"), { id })
+	if not friend and isPrepared(find(weapons, { id })) then
+		friend = find(weapons, { id })
 	end
-	local server = find(prepared and prepared:FindFirstChild("Weapons"), { id })
-	if not world then
-		print(string.format("[GunFacing] %s | %s", id, where))
+	local raw, where = tile, ""
+	if not tile or isPrepared(tile) then
+		raw = find(kept and kept:FindFirstChild("Weapons"), names)
+		where = if raw then " | in ServerStorage" else " | the game's own shape: no model supplied"
+		raw = raw or friend
+	end
+	if not raw then
+		print(string.format("%s %s | no model anywhere", TAG, id))
+		unknown += 1
 		return
 	end
-	if world:IsA("Tool") then
-		print(string.format("[GunFacing] %s | a Tool, held by Roblox's own Grip | %s", id, where))
-		return
-	end
-
-	local forward, up, why = clientAxes(world)
-	local tile = axis(forward) .. " up " .. axis(up)
-	local firstText = "same"
-	if first and first ~= world then
-		if first:IsA("Model") then
-			local f, u, w = clientAxes(first)
-			firstText = axis(f) .. " up " .. axis(u) .. " (" .. w .. ")"
-		else
-			firstText = "a " .. first.ClassName
-		end
-	end
-	local serverText, agree = "not found", "?"
-	if server and server:IsA("Model") then
-		local held = grip(server)
-		if held then
-			local frame = server:GetPivot():ToObjectSpace(held.WorldCFrame)
-			--[[ The prepared copy's pivot is its handle, so its Grip is read
-			     against one part both copies have: the biggest, found by its
-			     place in the list, which a clone keeps even if it was scaled. ]]
-			local reference, twin = largest(world), nil
-			local mine, theirs = partsOf(world), partsOf(server)
-			local index = table.find(mine, reference)
-			if index and theirs[index] and theirs[index].Name == reference.Name then
-				twin = theirs[index]
-				local inTwin = twin.CFrame:ToObjectSpace(held.WorldCFrame)
-				frame = world:GetPivot():ToObjectSpace(reference.CFrame * inTwin)
-			end
-			serverText = axis(frame.LookVector)
-				.. " up "
-				.. axis(frame.UpVector)
-				.. (if twin then "" else " (unmatched)")
-			agree = if frame.LookVector:Dot(forward) > 0.9 and frame.UpVector:Dot(up) > 0.9
-				then "AGREE"
-				else "DIFFER"
-		end
-	end
-
-	local count, meshes = 0, 0
-	for _, d in world:GetDescendants() do
-		if d:IsA("BasePart") then
-			count += 1
-			meshes += if d:IsA("MeshPart") then 1 else 0
-		end
-	end
-	local low, high = ModelFacing.extents(world, world:GetPivot())
-	local size = high - low
-	local own = {}
-	for _, d in world:GetDescendants() do
-		if
-			d:IsA("Attachment") and (table.find(GRIPS, d.Name) or table.find(ModelFacing.MuzzleNames, d.Name))
-		then
-			table.insert(own, d.Name)
-		end
-	end
-	local handle = world:FindFirstChild("Handle", true)
-	print(
-		string.format(
-			"[GunFacing] %s | TILE %s (%s) | FIRST %s | SERVER %s | %s | %d parts %d mesh | size %.2f %.2f %.2f | hold %s%s | own %s%s%s",
-			id,
-			tile,
-			why,
-			firstText,
-			serverText,
-			agree,
-			count,
-			meshes,
-			size.X,
-			size.Y,
-			size.Z,
-			if world.PrimaryPart then "PrimaryPart" elseif handle then "Handle" else "none",
-			if where == "ReplicatedStorage" then "" else " | in " .. where,
-			if #own > 0 then table.concat(own, ",") else "none",
-			if definition.modelRotation then " | modelRotation " .. tostring(definition.modelRotation) else "",
-			reach(world, forward)
+	if definition.nativeTool then
+		tools += 1
+		print(
+			string.format(
+				"%s %s | a Tool, held by Roblox by its own Grip%s",
+				TAG,
+				id,
+				if definition.iconRotation
+					then " | hotbar picture turned by iconRotation " .. numbers(definition.iconRotation)
+					else ""
+			)
 		)
-	)
+		return
+	end
+
+	local copies = {
+		tile = tile,
+		first = first or tile,
+		friend = friend,
+		firstFrom = if not first
+			then "the hotbar's copy"
+			elseif isPrepared(first) then "server's"
+			else "own copy",
+	}
+	local pivot = raw:GetPivot()
+	local rotation = definition.modelRotation
+	local halves = if definition.dualWield then ModelFacing.halvesOf(raw) else nil
+	if not halves then
+		line(id, raw, pivot, rotation, copies, where)
+		return
+	end
+	--[[ A pair, one gun at a time. The server named its halves and kept them in
+	     the order they came, so the first child gun of one is the first of
+	     another. ]]
+	local function gunsIn(model)
+		local guns = {}
+		for _, child in if model then model:GetChildren() else {} do
+			local handle = child:IsA("Model") and child:FindFirstChild("Handle", true)
+			if handle and handle:IsA("BasePart") then
+				table.insert(guns, { model = child, handle = handle })
+			end
+		end
+		return guns
+	end
+	local all = {
+		raw = gunsIn(raw),
+		tile = gunsIn(copies.tile),
+		first = gunsIn(copies.first),
+		friend = gunsIn(friend),
+	}
+	for index, gun in all.raw do
+		local each = { firstFrom = copies.firstFrom, rawHandle = gun.handle }
+		for _, view in { "tile", "first", "friend" } do
+			local match = all[view][index]
+			each[view] = match and match.model
+			each[view .. "Handle"] = match and match.handle
+		end
+		line(string.format("%s gun %d", id, index), gun.model, gun.handle:GetPivot(), rotation, each, where)
+	end
 end
 
 local ids = {}
@@ -298,8 +405,19 @@ for _, id in ids do
 	if definition then
 		local ok, err = pcall(show, id, definition)
 		if not ok then
-			print(string.format("[GunFacing] %s | error: %s", id, tostring(err)))
+			unknown += 1
+			print(string.format("%s %s | error: %s", TAG, id, tostring(err)))
 		end
 	end
 end
-print(string.format("[GunFacing] done: %d weapons", #ids))
+print(
+	string.format(
+		"%s done: %d weapons. %d guns AGREE, %d DIFFER, %d Tools are held by Roblox, %d could not be compared",
+		TAG,
+		#ids,
+		agreed,
+		differed,
+		tools,
+		unknown
+	)
+)

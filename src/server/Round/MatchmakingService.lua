@@ -8,11 +8,12 @@
 	mechanism:
 
 	  1. Here, if here will have them. The server is idle, or it is already running
-	     that mode and is still inside JoinInProgressUntilWave with room. No
-	     teleport, no network round trip — this is the overwhelmingly common case
-	     and it has to feel like the menu closed, not like a matchmaker ran.
+	     that mode and still has a way into it (hasWayIn), with room. No teleport,
+	     no network round trip — this is the overwhelmingly common case and it has
+	     to feel like the menu closed, not like a matchmaker ran.
 	  2. Somebody else's server, found in the MemoryStore browser and reached with
-	     TeleportAsync (see Teleport.lua).
+	     TeleportAsync (see Teleport.lua). Not for a player who is here with
+	     friends, in a party or in a party's own server: they stay together.
 	  3. Nobody's server. This one claims the mode and counts down.
 
 	── FILL SERVERS, DO NOT SPREAD THEM ────────────────────────────────────────
@@ -112,6 +113,9 @@ local MIN_ADVERTISE_GAP = 5
      just fills the log while every player still gets a round here. ]]
 local REMOTE_FAILURE_LIMIT = 3
 
+-- A headcount as a sentence says it.
+local NUMBER_WORDS = table.freeze({ "one", "two", "three", "four", "five", "six", "seven", "eight" })
+
 local MatchmakingService = {}
 
 local serviceTrove = Trove.new()
@@ -120,20 +124,30 @@ local serviceTrove = Trove.new()
 local claimedMode: string? = nil
 local countdownEndsAt = 0 -- absolute server time the lobby countdown fires
 local lobbyHoldUntil = 0 -- the post-round scoreboard window; no countdown until then
---[[ Set as a Campaign round ends, to the end of its post-round window. Until
-     then only a player who has picked since that round ended counts in the
-     lobby's tally, as a head or as a vote (see tallyPreferredMode). It is 0
-     until the first Campaign round ends, and a time already past once that
-     window is over; either way it changes nothing. ]]
+--[[ Set as a round that sends its team home ends (every Campaign round, and a
+     wipe in the other modes), to the end of its post-round window. Until then
+     only a player with a pick that round did not answer counts in the lobby's
+     tally, as a head or as a vote (see lobbyPlayers). It is 0 until the first
+     such round ends, and a time already past once that window is over; either
+     way it changes nothing. ]]
 local picksOnlyUntil = 0
 
 local desired: { [Player]: string } = {} -- the last mode each player asked for
+--[[ Who has picked since the last round began, the players another server sent
+     with a mode among them, and everybody let into a running round (admit). A
+     tie in the lobby's vote goes to these: `desired` outlives a round, so
+     without this last round's CLASSIC would count for as much as the CAMPAIGN
+     somebody has just pressed. RoundService reads it too (hasPicked). Cleared
+     as each round starts, and as it ends for whoever had asked for its mode.
+     Weak-keyed. ]]
+local pickedFresh: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local lastRequestAt: { [Player]: number } = {}
 local teleporting: { [Player]: boolean } = {}
---[[ Who admit() let into a round already under way, to watch it: somebody new
-     to the server, or back from the main menu. Cleared as each round starts,
-     so it only ever names this round's joiners. Only Campaign reads it
-     (isAdmitted): RoundService drops them in at the next breather. Weak-keyed,
+--[[ Who admit() let into a round already under way to join its team at the next
+     breather: somebody new to the server, or back from the main menu or from a
+     dropped connection. Cleared as each round starts, so it only ever names
+     this round's joiners. RoundService reads it (isAdmitted) at each breather
+     of Classic and Campaign, and at each wave of Campaign's finale. Weak-keyed,
      and cleared on PlayerRemoving as well. ]]
 local admittedMidRound: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 --[[ Whom FIND ANOTHER SERVER is moving, and whether admit() had let each into
@@ -143,14 +157,15 @@ local admittedMidRound: { [Player]: boolean } = setmetatable({}, { __mode = "k" 
      throws or TeleportInitFailed reports it later. Cleared with the
      admissions as each round starts, so it never reaches another round. ]]
 local movingAdmitted: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
---[[ Whom another server's matchmaker sent for the round running here
-     (seedFromJoinData), by mode, while their client is still loading. They
-     are admitted when it has booted (onClientBooted, from the bootstrap's
-     RequestInitialState), not at PlayerAdded: admit() makes them a Campaign
-     drop-in, and a breather that came first would spawn a body nobody is at
-     the controls of, standing still on a loading screen into the next wave.
-     Forgotten as each round starts (that round spawns everybody), when the
-     player picks a mode themselves, and on PlayerRemoving. ]]
+--[[ Whom another server's matchmaker sent for the round running here, or a
+     party's code brought into it (seedFromJoinData), by mode, while their
+     client is still loading. They are admitted when it has booted
+     (onClientBooted, from the bootstrap's RequestInitialState), not at
+     PlayerAdded: admit() puts them in the round, now or at the next breather,
+     and that would be a body nobody is at the controls of, standing still on a
+     loading screen into the next wave. Forgotten as each round starts (that
+     round spawns everybody), when the player picks a mode themselves, and on
+     PlayerRemoving. ]]
 local arriving: { [Player]: string } = setmetatable({}, { __mode = "k" }) :: any
 --[[ Whose client has booted, so an arrival seeded after its client already
      reported (a bootstrap still starting this service) is let in at once. ]]
@@ -160,6 +175,10 @@ local booted: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
      move is still going, and that refusal would hand back the admission the
      first one withdrew while it carries the player away. Weak-keyed. ]]
 local findYielding: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+--[[ Whether a round has begun on this server yet. In a party's own server the
+     first one is what START was pressed for, and none after it is: the mode the
+     party's code carries counts until then and no longer (seedFromJoinData). ]]
+local begunHere = false
 
 -- ── cross-server state ──────────────────────────────────────────────────────
 local sortedMap: any = nil
@@ -187,6 +206,7 @@ local sentCanStart = false
 local sentAwaiting = false
 local sentRunning = false
 local sentJoinable = true
+local sentPickedBy = ""
 local sentAt = 0
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -333,32 +353,95 @@ local function roundWaveIndex(): number
 	return 0
 end
 
---[[ Whether a round already under way would still take somebody. Wave
-     JoinInProgressUntilWave is the last one that accepts joiners: past it a
-     newcomer arrives with a pistol, no team and a Tank, which is not a game, so
-     they wait for the next round instead. ]]
+--[[ Whether a round already under way would still take somebody from another
+     server, which is what this one advertises. In Classic and Campaign nobody
+     is put into the middle of a wave: they are in at once before the first one
+     and in a breather, and otherwise they watch and join at the next breather
+     (RoundService.letIn). ]]
 local function acceptsJoinInProgress(): boolean
-	--[[ Campaign is open until its finale unlocks, whatever the wave: its
-	     FL_WaveIndex is the stage, and a slow team is past wave 4 long before
-	     the radio mast has power. CampaignService writes FL_CampaignState, and
-	     an absent or empty one (before prep, or the stub) counts as open. The
-	     joiner watches, then drops in at the next breather (RoundService). ]]
-	if roundMode() == MODES.Campaign then
+	if not roundIsRunning() then
+		return false
+	end
+	local running = roundMode()
+	--[[ Campaign is open to strangers until its finale unlocks, whatever the
+	     wave: its FL_WaveIndex is the stage, and a slow team is past any one
+	     wave long before the radio mast has power. CampaignService writes
+	     FL_CampaignState, and an absent or empty one (before prep, or the
+	     stub) counts as open. ]]
+	if running == MODES.Campaign then
 		local state = Workspace:GetAttribute(Attributes.Game.CampaignState)
 		local open = state == nil or state == "" or state == "Prep" or state == "Towers"
-		return roundIsRunning() and (not CampaignConfig.Join.UntilFinale or open)
+		return not CampaignConfig.Join.UntilFinale or open
 	end
-	return roundIsRunning() and roundWaveIndex() <= MM.JoinInProgressUntilWave
+	--[[ Versus does not wait for a breather: VersusService puts a latecomer on
+	     a side in the middle of a half that is being scored, and past wave
+	     JoinInProgressUntilWave that is no game to send anybody into. ]]
+	if running == MODES.Versus then
+		return roundWaveIndex() <= MM.JoinInProgressUntilWave
+	end
+	-- Classic is open at any wave but its last, which has no breather after it.
+	return roundWaveIndex() < GameModeConfig.getWaveCount()
+end
+
+--[[ And whether it would still take somebody who is in this server already. Not
+     the same question: a teammate who arrives with the finale unlocked, or
+     running, is a friend and not a stranger, and there is still a wave for them
+     to join at. RoundService has the schedule, so it is the one that knows. ]]
+local function hasWayIn(): boolean
+	local service = round()
+	if roundMode() == MODES.Versus or not service or typeof(service.hasWayIn) ~= "function" then
+		return acceptsJoinInProgress()
+	end
+	local ok, way = pcall(service.hasWayIn, service)
+	return ok and way == true
 end
 
 --[[ Case 1 of the resolution order, as one question. In the lobby the answer is
-     about the claim (one round per server, so one mode at a time); mid-round it
-     is about the wave and the headcount. ]]
+     yes only for the mode the lobby is already counting down to, or when it is
+     counting down to nothing at all. ]]
 local function isJoinableHere(mode: string): boolean
 	if roundIsRunning() then
-		return roundMode() == mode and acceptsJoinInProgress() and playerCount() <= maxPlayersFor(mode)
+		return roundMode() == mode and hasWayIn() and playerCount() <= maxPlayersFor(mode)
 	end
 	return claimedMode == nil or claimedMode == mode
+end
+
+--[[ Whether this player belongs in the round running here though there is no way
+     onto its team any more, so that requestMode never goes looking elsewhere
+     for them: that search would send one of two friends to a server full of
+     strangers. Whoever picks Classic in its last wave, or Campaign in the last
+     of its finale, stays to watch the end of it, a couple of minutes at most.
+
+     Not once Campaign's escape has started: a film is no moment to walk in on.
+     Except for somebody whose connection dropped out of this round, who has a
+     place in it at any stage.
+
+     And whoever picks ANY mode in the seconds a round takes to set itself up is
+     in that round, as they were going to be when the countdown reached zero a
+     moment ago. Refused, they were left out of it with nothing on the screen:
+     the menu closes on everybody as the round starts. ]]
+local function belongsHere(player: Player, mode: string): boolean
+	local service = round()
+	if not service or not roundIsRunning() then
+		return false
+	end
+	if typeof(service.isSettingUp) == "function" then
+		local ok, settingUp = pcall(service.isSettingUp, service)
+		if ok and settingUp == true then
+			return true
+		end
+	end
+	if roundMode() ~= mode or mode == MODES.Versus then
+		return false
+	end
+	if mode ~= MODES.Campaign or Workspace:GetAttribute(Attributes.Game.CampaignState) ~= "Cutscene" then
+		return true
+	end
+	if typeof(service.isComingBack) ~= "function" then
+		return false
+	end
+	local ok, back = pcall(service.isComingBack, service, player)
+	return ok and back == true
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -432,15 +515,15 @@ local function isEntryJoinable(entry: any, mode: string): boolean
 		return true
 	end
 	if state == Enums.RoundState.InProgress then
-		--[[ Campaign's door is its finale, not a wave, and its waveIndex is the
-		     stage, which passes JoinInProgressUntilWave long before then. Its
-		     server applies the Campaign rule itself (acceptsJoinInProgress) and
-		     takes its entry down when the door closes (see _step), so a Campaign
-		     entry still listed was open when it was written. ]]
-		if mode == MODES.Campaign then
-			return true
+		--[[ The other server applies its own door (acceptsJoinInProgress) and
+		     takes its entry down as that closes (see _step), so an entry still
+		     listed was open when it was written. Versus is held to the wave
+		     here as well: its door shuts early in a half, and a snapshot is up
+		     to MemoryStoreTtl old. ]]
+		if mode == MODES.Versus then
+			return typeof(entry.waveIndex) == "number" and entry.waveIndex <= MM.JoinInProgressUntilWave
 		end
-		return typeof(entry.waveIndex) == "number" and entry.waveIndex <= MM.JoinInProgressUntilWave
+		return true
 	end
 	-- TeamWipe and Victory are result screens. Sending someone into one lands
 	-- them on a scoreboard for a round they never played.
@@ -570,7 +653,10 @@ end
 	Every player present counts, and anyone who has not picked is counted for the
 	default rather than abstaining: one person choosing Versus must not be able to
 	drag three silent players into it, and a room that actually wants Versus still
-	gets it.
+	gets it. One silent player is another matter: that is a tie, and a tie goes to
+	the one who picked. In a party's own server, once it has played, silence is no
+	vote at all: whoever has said nothing there has just come in by the party's
+	code, and goes along with what the others pick.
 
 	A mode nobody could start at this headcount is not eligible. Three people who
 	all want Versus (MinPlayersToStart 4) get a Classic round instead of a
@@ -602,17 +688,18 @@ local function anyoneHasChosen(): boolean
 	return false
 end
 
-local function tallyPreferredMode(): string?
-	--[[ Except just after a Campaign round, through the post-round window:
-	     then only a player who has picked since it ended counts at all, as a
-	     head or as a vote. The rest of the team is on its way to the main
-	     menu (RoundService sends it there once the poster has had its
-	     seconds). Counted for the default, the ones still reading the poster
-	     would hand the lobby to Classic over the one player who pressed PLAY
-	     AGAIN for another Campaign. Counted as heads, three of them still on
-	     the poster would let one player's Versus pick claim Versus, and the
-	     claim would fall to Classic the moment those three went home, after
-	     that player had been told a Versus round was starting. ]]
+--[[ Who counts in the lobby's tally, as a head and as a vote: everybody in the
+     match. Except just after a round that sends its team home (every Campaign
+     round, and a wipe in the other modes), through the post-round window: then
+     only a player with a pick that round did not answer counts at all. The rest
+     of the team is on its way to the main menu (RoundService sends it there
+     once the poster has had its seconds). Counted for the default, the ones
+     still reading the poster would hand the lobby to Classic over the one
+     player who pressed PLAY AGAIN for another Campaign. Counted as heads,
+     three of them still on the poster would let one player's Versus pick claim
+     Versus, and the claim would fall to Classic the moment those three went
+     home, after that player had been told a Versus round was starting. ]]
+local function lobbyPlayers(): { Player }
 	local picksOnly = serverNow() < picksOnlyUntil
 	local players = {}
 	for _, player in Players:GetPlayers() do
@@ -620,6 +707,11 @@ local function tallyPreferredMode(): string?
 			table.insert(players, player)
 		end
 	end
+	return players
+end
+
+local function tallyPreferredMode(): string?
+	local players = lobbyPlayers()
 	local count = #players
 	if count == 0 then
 		return nil
@@ -640,23 +732,43 @@ local function tallyPreferredMode(): string?
 		return nil
 	end
 
+	local picks: { [string]: number } = {}
+	local silence = if IS_PRIVATE and begunHere then nil else GameModeConfig.DefaultMode
 	for _, player in players do
-		local vote = desired[player] or GameModeConfig.DefaultMode
-		if votes[vote] then
+		local vote = desired[player] or silence
+		if vote and votes[vote] then
 			votes[vote] += 1
+			if pickedFresh[player] then
+				picks[vote] = (picks[vote] or 0) + 1
+			end
 		end
 	end
 
 	local best: string? = nil
 	local bestVotes = -1
 	for mode, tally in votes do
-		-- Ties keep whatever the lobby is already counting down to, then the
-		-- default. Flipping the claim resets the clock, and a lobby that re-rolls
-		-- its clock every time somebody joins never starts.
+		--[[ A tie goes to the mode more people have picked since the last round
+		     began. With two players every disagreement is a tie, and the one
+		     who has just pressed CAMPAIGN has to beat the one who has pressed
+		     nothing, or whose CLASSIC is left over from the round before.
+
+		     Then it keeps whatever the lobby is already counting down to, then
+		     the default. Flipping the claim resets the clock, and a lobby that
+		     re-rolls its clock every time somebody joins never starts. ]]
+		local more = (picks[mode] or 0) - (if best then picks[best] or 0 else 0)
 		local wins = tally > bestVotes
 			or (
 				tally == bestVotes
-				and (mode == claimedMode or (best ~= claimedMode and mode == GameModeConfig.DefaultMode))
+				and (
+					more > 0
+					or (
+						more == 0
+						and (
+							mode == claimedMode
+							or (best ~= claimedMode and mode == GameModeConfig.DefaultMode)
+						)
+					)
+				)
 			)
 		if wins then
 			best = mode
@@ -671,6 +783,21 @@ local function countdownSeconds(): number
 		return 0
 	end
 	return math.max(math.ceil(countdownEndsAt - serverNow()), 0)
+end
+
+--[[ Whose pick the lobby is counting down to, for everybody else's menu. Between
+     rounds each of them picks again on their own, and a countdown alone did not
+     say that a friend already had. "" while a round runs or nobody has picked. ]]
+local function pickedBy(): string
+	if roundIsRunning() or not claimedMode then
+		return ""
+	end
+	for _, player in Players:GetPlayers() do
+		if inMatch(player) and desired[player] == claimedMode then
+			return player.Name
+		end
+	end
+	return ""
 end
 
 --[[ Everything the main menu needs to draw itself. `endsAt` is an absolute
@@ -696,6 +823,7 @@ local function buildPayload(): { [string]: any }
 		inProgress = running,
 		waveIndex = roundWaveIndex(),
 		joinable = isJoinableHere(mode),
+		pickedBy = pickedBy(),
 	}
 end
 
@@ -711,9 +839,10 @@ local function broadcastLobbyState(force: boolean?)
 		and payload.canStart == sentCanStart
 		and payload.awaitingChoice == sentAwaiting
 		and payload.inProgress == sentRunning
-		-- The door closing (a Campaign finale unlocking, a Classic round past its wave) is news too:
-		-- the menu's JOIN IN PROGRESS turns to NEXT ROUND on it, not up to RESEND_INTERVAL later.
+		-- The door closing (the last wave starting, Classic's or the finale's) is news too:
+		-- the menu's JOIN IN PROGRESS goes on it, not up to RESEND_INTERVAL later.
 		and payload.joinable == sentJoinable
+		and payload.pickedBy == sentPickedBy
 	if not force and unchanged and now - sentAt < RESEND_INTERVAL then
 		return
 	end
@@ -722,6 +851,7 @@ local function broadcastLobbyState(force: boolean?)
 	sentCanStart, sentRunning, sentAt = payload.canStart, payload.inProgress, now
 	sentAwaiting = payload.awaitingChoice
 	sentJoinable = payload.joinable
+	sentPickedBy = payload.pickedBy
 	Remotes.Event.LobbyStateChanged:FireAllClients(payload)
 end
 
@@ -806,8 +936,7 @@ local function findAnotherServer(player: Player)
 	end
 	--[[ Withdrawn BEFORE the call: TeleportAsync yields until Roblox accepts
 	     the move, and a breather can land in that wait as well as in the
-	     seconds after it. A second press keeps what the first one withdrew.
-	     Only Campaign reads the admissions. ]]
+	     seconds after it. A second press keeps what the first one withdrew. ]]
 	if movingAdmitted[player] == nil then
 		movingAdmitted[player] = admittedMidRound[player] == true
 	end
@@ -832,6 +961,7 @@ end
      it has to feel like the menu closed rather than like a matchmaker ran. ]]
 local function admit(player: Player, mode: string)
 	desired[player] = mode
+	pickedFresh[player] = true
 
 	local survivors = Registry.find("SurvivorService")
 	if survivors and typeof(survivors.setReady) == "function" then
@@ -845,7 +975,7 @@ local function admit(player: Player, mode: string)
 
 	if roundIsRunning() then
 		--[[
-			A round that is already under way is not interrupted.
+			A wave that is already under way is not interrupted.
 
 			This used to drop the player straight in, on their feet at full
 			health, in the middle of whatever wave was happening. That is
@@ -858,47 +988,56 @@ local function admit(player: Player, mode: string)
 			has ever meant to this codebase — SurvivorService reports Spectating
 			for anybody with no record, SpectateController engages off exactly
 			that, and the breather respawn already refuses to conscript them.
-			Every piece of this was built; none of it was reachable from here.
 
-			They stay admitted. `desired` and setReady above are untouched, so
-			after a Classic or Versus win the next round starts with them in it
-			and they never touch a menu again. (A wipe, and the end of any
-			Campaign round, sends everybody back to the main menu instead,
-			watchers included: see RoundService.endRound.)
+			And they are on the team at the next breather, in Classic and in
+			Campaign: RoundService drops an admitted joiner in there, and this
+			is how it knows one (isAdmitted). Classic used to make them watch
+			the whole round out, up to seventeen minutes of it, for being half
+			a minute late. Campaign's finale has no breathers, and they join
+			as its next wave starts. Before the first wave, or in a breather,
+			there is nothing to interrupt and they are in at once.
 
-			Campaign does not make them wait that long: RoundService drops an
-			admitted joiner in at the next breather, and this is how it knows
-			one (isAdmitted). Never somebody this round has eliminated: out of
-			lives is out, and a walk to the menu and back must not undo it
-			(spawning them would reset the lives they ran out of). Nor anybody
-			LEAVE MATCH took out of this round with a body or a corpse to their
-			name (RoundService remembers, in Campaign only): leaving is final
-			for the round, as in Classic, and a fresh body at full health would
-			be a heal, and their spent lives back, for a trip to the menu.
+			Which of those it is, letIn decides, and it is the one that knows
+			who may not come back: out of lives is out, and leaving is final for
+			the round. A fresh body for either would be a heal, and their spent
+			lives back, for a trip to the menu.
+
+			`desired` and setReady above are untouched. So whoever is still
+			watching when a Classic or Versus round ends, won or lost, is in the
+			next one without touching a menu again. (The end of a Campaign round
+			sends everybody back to the main menu, watchers included: see
+			RoundService.endRound.)
 		]]
-		local eliminated = false
-		if survivors and typeof(survivors.isEliminated) == "function" then
-			local ok, out = pcall(survivors.isEliminated, survivors, player)
-			eliminated = ok and out == true
-		end
-		local returning = false
+		local answer = "watch"
 		local service = round()
-		if service and typeof(service.isCampaignReturner) == "function" then
-			local ok, out = pcall(service.isCampaignReturner, service, player)
-			returning = ok and out == true
+		if service and typeof(service.letIn) == "function" then
+			local ok, said = pcall(service.letIn, service, player)
+			if ok then
+				answer = said
+			else
+				warnOnce("letin", "RoundService:letIn threw: " .. tostring(said))
+			end
 		end
-		admittedMidRound[player] = if eliminated or returning then nil else true
+		if answer == "in" then
+			local words = "You're in."
+			if roundMode() ~= mode then
+				words = string.format("%s round starting.", roundMode())
+			elseif roundState() == Enums.RoundState.Starting then
+				words = "You're in. The first wave has not started."
+			end
+			tell(player, words, true)
+			return
+		end
+		local waiting = answer == "breather" or answer == "wave"
+		admittedMidRound[player] = if waiting then true else nil
 		Remotes.Event.RoundInProgress:FireClient(player, {
-			wave = math.max(roundWaveIndex(), 1),
+			wave = roundWaveIndex(),
 			mode = roundMode(),
-			--[[ Whether this player joins the team at the next breather
-			     (Campaign's drop-in) rather than at the next round, so the
-			     spectate card can say which. Absent in every other mode. ]]
-			dropIn = if roundMode() == MODES.Campaign
-					and CampaignConfig.Join.DropInAtBreather
-					and admittedMidRound[player] == true
-				then true
-				else nil,
+			--[[ Whether this player joins the team in this round rather than in
+			     the next, so the spectate card can say which. ]]
+			dropIn = if waiting then true else nil,
+			-- A party's own server, so the card offers no way out to a stranger's.
+			private = if IS_PRIVATE then true else nil,
 		})
 		return
 	end
@@ -924,6 +1063,10 @@ local function beginRound(mode: string)
 	table.clear(admittedMidRound)
 	table.clear(movingAdmitted)
 	table.clear(arriving)
+	-- And every pick so far has been answered: this round is what they asked for,
+	-- a party's START included.
+	table.clear(pickedFresh)
+	begunHere = true
 
 	local ok, err = pcall(service.startRound, service, mode)
 	if not ok then
@@ -1002,6 +1145,42 @@ local function teleportTo(player: Player, candidates: { any }, mode: string): bo
 	return false
 end
 
+--[[
+	A row of FIND SERVERS, pressed: that server and no other.
+
+	Not requestMode with a hint. That asks this server first, which an idle one
+	never refuses, so two friends on two idle servers each pressed the other's
+	row and each got a countdown of their own. And nothing about the player is
+	settled here, not their pick, not LeftMatch and not this lobby's mode: until
+	the move is made they are exactly where they were, and so they stay if it is
+	not.
+
+	The client names the server but cannot choose it. Only a row LobbyService
+	last showed this player counts, and it is looked up again in the browser
+	first, because a list on a screen goes stale while somebody reads it.
+]]
+local function joinListed(player: Player, jobId: any)
+	if teleporting[player] then
+		return
+	end
+	local lobbies = Registry.find("LobbyService")
+	local row = if lobbies then lobbies:listedServer(player, jobId) else nil
+	if not row then
+		tell(player, "That list is out of date. Refresh it and pick again.", false)
+		return
+	end
+	for _, entry in browse(row.mode) do
+		if entry.jobId == row.jobId then
+			tell(player, "Taking you to that server.", false)
+			if not teleportTo(player, { entry }, row.mode) then
+				tell(player, "Could not reach that server. Refresh the list.", false)
+			end
+			return
+		end
+	end
+	tell(player, "That server is full or no longer open. Refresh the list.", false)
+end
+
 -- ════════════════════════════════════════════════════════════════════════════
 --  Public API
 -- ════════════════════════════════════════════════════════════════════════════
@@ -1038,38 +1217,44 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 	     LeaveMatch handler. ]]
 	player:SetAttribute(Attributes.Player.LeftMatch, false)
 	--[[ And the admission is decided again with it. Clearing LeftMatch is what
-	     lets RoundService's Campaign drop-in take a watcher at the next
-	     breather, so an earlier admission must not outlive this ask: admit()
-	     below marks the player again if this request lets them into the running
-	     round, and one it refuses (another mode, or a Campaign past its door)
-	     leaves them out of this round, which is what the menu tells them.
-	     Only Campaign reads the set (isAdmitted). An arrival's own pick
-	     replaces the one its teleport carried (arriving). ]]
+	     lets RoundService's drop-in take a watcher at the next breather, so an
+	     earlier admission must not outlive this ask: admit() below marks the
+	     player again if this request lets them into the running round, and one
+	     it refuses (another mode, or a Campaign past its door) leaves them out
+	     of this round, which is what the menu tells them. An arrival's own
+	     pick replaces the one its teleport carried (arriving). ]]
 	admittedMidRound[player] = nil
 	movingAdmitted[player] = nil
 	arriving[player] = nil
-	--[[ And the send-home at the end of a Campaign round leaves them be. Once
-	     the poster has had its seconds, RoundService sends that round's team
-	     back to the main menu, and a pick is the choice that send-home exists
-	     to wait for: one made while the poster is up (PLAY AGAIN) must outlast
-	     the poster. LeaveMatch takes its sender off that list too, but this
-	     must not depend on a client sending that first. ]]
+	--[[ And the send-home at the end of a round leaves them be. Once the poster
+	     of a wipe, or of any Campaign round, has had its seconds, RoundService
+	     sends that round's team back to the main menu, and a pick is the
+	     choice that send-home exists to wait for: one made while the poster is
+	     up (PLAY AGAIN) must outlast the poster. LeaveMatch takes its sender
+	     off that list too, but this must not depend on a client sending that
+	     first. ]]
 	local service = round()
 	if service and typeof(service.onModePicked) == "function" then
 		pcall(service.onModePicked, service, player)
 	end
 
 	desired[player] = mode
+	pickedFresh[player] = true
 	refreshClaim()
 
 	-- 1. Here, if here will have them.
-	if isJoinableHere(mode) then
+	if isJoinableHere(mode) or belongsHere(player, mode) then
 		admit(player, mode)
 		return true
 	end
 
-	-- 2. Somebody else's server. This is the only yielding branch.
-	local candidates = browse(mode)
+	--[[ 2. Somebody else's server. This is the only yielding branch, and it is not
+	     for a player with friends here: out of a party's own server, or away
+	     from the rest of a party, one press of the other mode put one of two
+	     friends in a stranger's round and left the other behind. ]]
+	local lobbies = Registry.find("LobbyService")
+	local together = IS_PRIVATE or (lobbies ~= nil and lobbies:hasCompany(player))
+	local candidates = if together then {} else browse(mode)
 	if #candidates > 0 and teleportTo(player, candidates, mode) then
 		return true
 	end
@@ -1097,15 +1282,30 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 			tell(player, string.format("This server is running %s. %s", running, promise), false)
 		end
 	else
-		tell(
-			player,
-			string.format(
-				"No %s server had room. This one is starting %s.",
-				mode,
-				claimedMode or GameModeConfig.DefaultMode
-			),
-			false
-		)
+		--[[ Too few people here for the mode, or too few of them asking for it.
+		     It used to say no other server had room, which is not why, and
+		     tells nobody what would help. ]]
+		local starting = claimedMode or GameModeConfig.DefaultMode
+		local needs, here = minPlayersFor(mode), #lobbyPlayers()
+		if here < needs then
+			tell(
+				player,
+				string.format(
+					"%s needs %s survivors. There %s here, so this is starting %s.",
+					mode,
+					NUMBER_WORDS[needs] or tostring(needs),
+					if here == 1 then "is 1" else "are " .. here,
+					starting
+				),
+				false
+			)
+		else
+			tell(
+				player,
+				string.format("Not enough of you picked %s, so this is starting %s.", mode, starting),
+				false
+			)
+		end
 	end
 	return false
 end
@@ -1129,11 +1329,17 @@ function MatchmakingService:getLobbyState(): { [string]: any }
 	return buildPayload()
 end
 
---[[ Whether admit() let this player into the round that is running now, to
-     watch it (never one it has eliminated). RoundService's Campaign drop-in
-     reads it at each breather. ]]
+--[[ Whether admit() let this player into the round that is running now, and they
+     are waiting to join its team. RoundService's drop-in asks. ]]
 function MatchmakingService:isAdmitted(player: Player): boolean
 	return admittedMidRound[player] == true
+end
+
+--[[ Whether this player has picked a mode since the last round began.
+     RoundService asks as a round is lost: somebody who picked and never got
+     to play is not sent back to the menu with the team that did. ]]
+function MatchmakingService:hasPicked(player: Player): boolean
+	return pickedFresh[player] == true
 end
 
 --[[ The bootstrap's word that this player's client has booted: it invoked
@@ -1141,19 +1347,33 @@ end
      this is idempotent and cheap. An arrival another server's matchmaker sent
      for the round running here (arriving) is let into it now, if that round
      is still running and still takes them; otherwise they keep the vote their
-     teleport seeded, and the menu, as one who arrived past the door does. ]]
+     teleport seeded, and the menu, as one who arrived past the door does.
+
+     So is somebody whose connection dropped out of that round. They were playing
+     it a minute ago, and finding their way back through the menu is a breather
+     missed. ]]
 function MatchmakingService:onClientBooted(player: Player)
 	if typeof(player) ~= "Instance" or not player:IsA("Player") then
 		return
 	end
 	booted[player] = true
 	local mode = arriving[player]
-	if mode == nil then
+	if mode ~= nil then
+		arriving[player] = nil
+		if roundIsRunning() and isJoinableHere(mode) then
+			admit(player, mode)
+		end
 		return
 	end
-	arriving[player] = nil
-	if roundIsRunning() and isJoinableHere(mode) then
-		admit(player, mode)
+
+	local service = round()
+	if desired[player] ~= nil or not service or typeof(service.isComingBack) ~= "function" then
+		return
+	end
+	local ok, back = pcall(service.isComingBack, service, player)
+	if ok and back == true then
+		pickedFresh[player] = true
+		admit(player, roundMode())
 	end
 end
 
@@ -1219,7 +1439,7 @@ function MatchmakingService:_step()
 			claimedMode = nil
 			countdownEndsAt = 0
 			lobbyHoldUntil = serverNow() + MM.PostRoundDuration
-			-- (A Campaign round's picks are already gone: see start.)
+			-- (The picks of a team it sends home are already gone: see start.)
 
 			local survivors = Registry.find("SurvivorService")
 			if survivors and typeof(survivors.setReady) == "function" then
@@ -1230,16 +1450,16 @@ function MatchmakingService:_step()
 		end
 	end
 
-	-- Crossing JoinInProgressUntilWave closes the door, and the browser has to
-	-- hear about it before it sends anyone else.
+	-- A wave can be the one that closes the door (acceptsJoinInProgress), and the
+	-- browser has to hear about it before it sends anyone else.
 	local wave = roundWaveIndex()
 	if wave ~= lastWaveIndex then
 		lastWaveIndex = wave
 		requestAdvertise()
 	end
-	--[[ Campaign's door closes when its finale unlocks, which is no wave at
-	     all (overtime holds the stage at 14), so the browser hears about each
-	     Campaign state change the same way. ]]
+	--[[ Campaign's door to strangers closes when its finale unlocks, which is
+	     no wave at all (overtime holds the stage at 14), so the browser hears
+	     about each Campaign state change the same way. ]]
 	if running and roundMode() == MODES.Campaign then
 		local campaignState = Workspace:GetAttribute(Attributes.Game.CampaignState)
 		if campaignState ~= lastCampaignState then
@@ -1297,7 +1517,7 @@ function MatchmakingService:start()
 		teleportedAt[player] = nil
 	end)
 
-	serviceTrove:connect(Remotes.Event.RequestMode.OnServerEvent, function(player: Player, mode: any)
+	serviceTrove:connect(Remotes.Event.RequestMode.OnServerEvent, function(player: Player, mode: any, id: any)
 		local now = os.clock()
 		local last = lastRequestAt[player]
 		-- Dropped silently rather than answered: a client mashing the menu must
@@ -1306,6 +1526,11 @@ function MatchmakingService:start()
 			return
 		end
 		lastRequestAt[player] = now
+		-- A row of FIND SERVERS names its server as well; every other pick names a mode alone.
+		if id ~= nil then
+			joinListed(player, id)
+			return
+		end
 		self:requestMode(player, mode)
 	end)
 
@@ -1316,7 +1541,17 @@ function MatchmakingService:start()
 	     teleport data, and nothing used to read it, so the party arrived to
 	     "CHOOSE A MODE" and could vote itself into a different one. It seeds
 	     the arrival's vote; it is client-tamperable data, so only a real mode
-	     is taken. ]]
+	     is taken.
+
+	     In a party's own server that is the first round's mode and no more. The
+	     code goes on carrying it all evening, so a friend whose game closed in a
+	     later round came back with a vote for what START had been pressed for:
+	     left in the menu for the rest of a round in another mode, or, with
+	     nobody having picked yet, starting the old one by himself. Once a round
+	     has begun there an arrival goes along with the others instead: into the
+	     round that is running, and between rounds with whatever they pick.
+	     Somebody whose connection dropped out of the round running now is left
+	     to onClientBooted, which lets them back into it at any stage. ]]
 	local function seedFromJoinData(player: Player)
 		local ok, joinData = pcall(player.GetJoinData, player)
 		local data = if ok and typeof(joinData) == "table" then joinData.TeleportData else nil
@@ -1324,15 +1559,23 @@ function MatchmakingService:start()
 		if mode == MODES.Campaign and not campaignHasMap() then
 			mode = nil
 		end
+		local late = IS_PRIVATE and begunHere
+		if mode and late then
+			local service = round()
+			mode = if service and service:isComingBack(player) then nil else roundMode()
+		end
 		if mode and desired[player] == nil then
-			desired[player] = mode
-			refreshClaim()
-			--[[ Sent here by another server's matchmaker for the round this one is
-			     running: let them in, as picking it here would (admit; never a
-			     teleport onward from here), once their client has booted
-			     (arriving, onClientBooted), which is now only if it already has.
-			     A round past its door, or of another mode, leaves them the
-			     seeded vote and the menu. ]]
+			if not late then
+				desired[player] = mode
+				pickedFresh[player] = true
+				refreshClaim()
+			end
+			--[[ Sent here by another server's matchmaker, or by a party's code, for
+			     the round this one is running: let them in, as picking it here
+			     would (admit; never a teleport onward from here), once their
+			     client has booted (arriving, onClientBooted), which is now only
+			     if it already has. A round past its door, or of another mode,
+			     leaves them the menu, and the seeded vote if there is one. ]]
 			if roundIsRunning() and isJoinableHere(mode) then
 				if booted[player] then
 					admit(player, mode)
@@ -1354,6 +1597,7 @@ function MatchmakingService:start()
 
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
 		desired[player] = nil
+		pickedFresh[player] = nil
 		lastRequestAt[player] = nil
 		teleporting[player] = nil
 		admittedMidRound[player] = nil
@@ -1361,11 +1605,22 @@ function MatchmakingService:start()
 		arriving[player] = nil
 		booted[player] = nil
 		requestAdvertise()
+		--[[ Somebody can be here again before Roblox has taken out the Player their
+		     lost connection left behind, and the round keeps their place only as
+		     that one goes (RoundService's `dropped`). Where their game has loaded
+		     already nothing would ask again, so it is asked now. Deferred, for
+		     RoundService to have heard of it too. ]]
+		for _, other in Players:GetPlayers() do
+			if other ~= player and other.UserId == player.UserId and booted[other] then
+				task.defer(self.onClientBooted, self, other)
+			end
+		end
 	end)
 
 	--[[
-		When a Campaign round ends, the picks that started it go too, and only
-		a pick made from then on counts until its post-round window is over
+		When a round sends its team home (every Campaign round, and a wipe in
+		the other modes), the picks that started it go too, and only a pick it
+		did not answer counts until its post-round window is over
 		(picksOnlyUntil).
 
 		Kept, they are what re-claims the mode the moment the round stops,
@@ -1374,23 +1629,39 @@ function MatchmakingService:start()
 		RoundService sends the team to the main menu once the poster has had
 		its seconds; this keeps the lobby from claiming anything before that,
 		so somebody who leaves the poster early (RETURN) does not find a
-		countdown that vanishes a moment later.
+		countdown that vanishes a moment later. RoundService also says who is
+		going (isGoingHome): somebody who asked for a round while this one ran,
+		and never got to play, keeps their pick, and it is what starts the next.
 
 		Heard on roundEnded, which fires inside endRound, not noticed on the
 		next tick as the rest of a round's end is (_step). That tick can come
 		a quarter of a second later, and a pick made in between (somebody
 		already in the menu picking a mode the moment the round ended) used to
 		be wiped with the old ones after its player had been told their round
-		was starting. The round's mode is still Campaign here: it only changes
-		when the next round starts. With no RoundService there is no round to
-		end.
+		was starting. With no RoundService there is no round to end.
 	]]
 	local roundService = round()
 	if roundService and roundService.roundEnded then
 		serviceTrove:add(roundService.roundEnded:connect(function()
-			if roundMode() == MODES.Campaign then
-				table.clear(desired)
-				picksOnlyUntil = serverNow() + MM.PostRoundDuration
+			for _, player in Players:GetPlayers() do
+				if roundService:isGoingHome(player) then
+					desired[player] = nil
+					pickedFresh[player] = nil
+					picksOnlyUntil = serverNow() + MM.PostRoundDuration
+				end
+			end
+		end))
+	end
+
+	--[[ A pick for the mode that has just been played has been answered, a late
+	     one's and that of somebody back from a drop with it (admit). In a tie the
+	     next mode is up to whoever picks from here on. ]]
+	if roundService and roundService.roundEnded then
+		serviceTrove:add(roundService.roundEnded:connect(function()
+			for player in pickedFresh do
+				if desired[player] == roundMode() then
+					pickedFresh[player] = nil
+				end
 			end
 		end))
 	end
@@ -1415,10 +1686,12 @@ function MatchmakingService:start()
 				return
 			end
 			teleporting[player] = nil
-			local reason = if typeof(result) == "EnumItem" then result.Name else tostring(message)
+			warnOnce("movefailed", "a move failed after Roblox had taken it: " .. tostring(message))
 			tell(
 				player,
-				string.format("Could not reach that server (%s). Pick a mode to play here.", reason),
+				if result == Enum.TeleportResult.GameFull
+					then "That server is full. Pick a mode to play here."
+					else "Could not reach that server. Pick a mode to play here.",
 				false
 			)
 		end

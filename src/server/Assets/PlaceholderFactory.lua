@@ -249,12 +249,13 @@ end
 	the reason every weapon out of a classic toolbox pack sat wrong in the fist.
 
 	A purpose-built FPS model is authored barrel-down-Z and needs no correction,
-	which is what ensureGrip's inference assumes. A classic Roblox tool is not
-	built that way and never had to be: the artist modelled the handle at
-	whatever angle was convenient and then wrote the correction into the Tool's
-	Grip property. Throwing that away does not leave the model uncorrected — it
-	leaves it corrected by a GUESS, taken from the longest axis of a mesh whose
-	longest axis is a sword's blade or a launcher's tube.
+	which is what ModelFacing takes a model to be when nothing in it says
+	otherwise. A classic Roblox tool is not built that way and never had to be:
+	the artist modelled the handle at whatever angle was convenient and then
+	wrote the correction into the Tool's Grip property. Throwing that away does
+	not leave the model uncorrected — it leaves it corrected by a GUESS, taken
+	from the longest axis of a mesh whose longest axis is a sword's blade or a
+	launcher's tube.
 
 	So the Grip comes across, as the attachment this pipeline already prefers
 	over anything it works out for itself. The maths is the same identity from
@@ -2327,13 +2328,18 @@ local function findAttachmentNamed(model: Model, name: string): Attachment?
 end
 
 --[[
-	Guarantees the model has a "Handle" to be welded, held and pivoted by.
+	Guarantees the model has a "Handle": the part it is held by, and the part it
+	is welded to and moved by as well, unless it stands askew in the gun (see
+	ensureRoot).
 
 	A supplied gun model almost never has one, and whatever its biggest part is,
 	it is not the grip. An invisible node at the centre of the model's own
-	extents is the one choice that behaves predictably for anything: the
-	viewmodel poses about it, ItemPlacer rests a dropped gun on it, and it never
-	buries the model in the floor the way a grip-shaped pivot would.
+	extents is the one choice that behaves predictably for anything: every part
+	is welded to it, the Grip hangs off it, and it never buries the model in the
+	floor the way a grip-shaped pivot would.
+
+	It stands in the GUN'S axes, front (-Z) down the barrel and top (+Y) up, which
+	is what `reading` says, so an invented one is never askew.
 
 	── AND IT RETURNS WHETHER IT HAD TO INVENT ONE ─────────────────────────────
 	Because the two cases are not interchangeable and ensureGrip was treating
@@ -2344,25 +2350,58 @@ end
 ]]
 local INVENTED_HANDLE_SIZE = 0.4
 
-local function ensureHandle(model: Model): (BasePart?, boolean)
+local function ensureHandle(model: Model, reading: ModelFacing.Reading?): (BasePart?, boolean)
 	local existing = model:FindFirstChild("Handle", true)
 	if existing and existing:IsA("BasePart") then
 		return existing, false
 	end
-
-	local reference = model.PrimaryPart or largestPart(model)
-	if not reference then
-		return nil, false
+	if not reading then
+		return nil, false -- no parts at all, so nothing to stand it in the middle of
 	end
 
-	local min, max = extentsIn(model, reference.CFrame)
+	local min, max = extentsIn(model, reading.frame)
 	local size = INVENTED_HANDLE_SIZE
 	local handle =
-		prop("Handle", V(size, size, size), reference.CFrame * CFrame.new((min + max) * 0.5), GUN.dark)
+		prop("Handle", V(size, size, size), reading.frame * CFrame.new((min + max) * 0.5), GUN.dark)
 	handle.Transparency = 1
 	handle.CanQuery = false
 	handle.Parent = model
 	return handle, true
+end
+
+--[[
+	The part a gun is welded to, moved by and lit from: its PrimaryPart. Its front
+	is ALWAYS the barrel and its top is always the top of the gun.
+
+	Everything that is handed a prepared weapon takes that for granted.
+	CarryVisualService shines a teammate's torch out of this part's front, a gun
+	on the floor is rolled onto its side about it, and first person points each
+	gun of a pair by it. A part this file invents can simply be stood that way. A
+	Handle of the artist's cannot: it has whatever rotation they gave it, and
+	turning it would turn the part they shaped. The M24's faces its own stock.
+
+	So where the Handle is not square with the gun, a node nobody sees takes the
+	job, in the same place. The Handle stays what it always was, the part whose
+	box says where the hand goes.
+]]
+local SQUARE = math.cos(math.rad(1))
+
+local function ensureRoot(model: Model, handle: BasePart, reading: ModelFacing.Reading): BasePart
+	local square = true
+	-- Its pivot as well, which an artist can turn without turning the part.
+	for _, frame in { handle.CFrame, handle:GetPivot() } do
+		local gun = frame:ToObjectSpace(reading.frame)
+		square = square and gun.LookVector.Z < -SQUARE and gun.UpVector.Y > SQUARE
+	end
+	if square then
+		return handle
+	end
+	local root =
+		prop("FL_Root", V(0.1, 0.1, 0.1), CFrame.new(handle.Position) * reading.frame.Rotation, GUN.dark)
+	root.Transparency = 1
+	root.CanQuery = false
+	root.Parent = model
+	return root
 end
 
 -- Parts whose name says "this end of the gun is the loud end".
@@ -2375,44 +2414,12 @@ local BARREL_NAMES = table.freeze({
 	Blade = true,
 })
 
---[[
-	Guarantees a "Muzzle" attachment at the business end.
-
-	A real gun model with no Muzzle means no muzzle flash and tracers leaving
-	from the middle of the receiver, which reads to a player as "the gun is
-	broken". Where the model does not say, the muzzle goes at the forward-most
-	point of the extents along the handle's look vector (-Z), measured against a
-	named barrel part when there is one and against the whole model when there is
-	not.
-]]
---[[
-	Where a survivor's hand goes on this weapon.
-
-	CarryVisualService lines this attachment up with the right hand, so a model
-	without one cannot be held. Three sources, in descending order of how much
-	they actually know:
-
-	  1. An attachment the model already carries. `Grip` is ours; the other three
-	     are what a Roblox Tool and the free models built around one ship with,
-	     and copying the artist's point beats inventing one every time.
-	  2. Nothing — because buildGun already stamped it at the model origin, which
-	     for a shape we authored is exactly right.
-	  3. A guess, for a supplied model that brought neither: the BOTTOM-REAR of
-	     the handle's own box. That is where a hand is on a gun, and it is a far
-	     better guess than the handle's centre — which on a model whose "Handle"
-	     is the whole receiver puts the grip in the middle of the weapon.
-]]
 --[[ Weapons whose hold point this file had to invent, so ensureAssets can name
      them. Filled by adoptWeapon; read once at boot. ]]
 local guessedGrips: { [string]: boolean } = {}
 
---[[ What ensureGrip last concluded about which way a model points, and whether
-     it measured that or assumed it. Written there because that is where the
-     answer is computed, read by adoptWeapon which is the only thing that knows
-     the weapon's id, and reported once at boot. ]]
-local lastFacing: { forward: Vector3?, guessed: boolean, straightened: boolean }? = nil
---[[ weaponId -> the sentence describing what was decided about its facing. World
-     models only: a viewmodel is the same model measured the same way. ]]
+--[[ weaponId -> the sentence describing which way it was taken to point. World
+     models only: a viewmodel is the same model read by the same rule. ]]
 local facingVerdicts: { [string]: string } = {}
 
 --[[ Classes whose box extends well past the hand — a stock, a receiver, a
@@ -2428,102 +2435,72 @@ local LONG_GUN_CLASS = table.freeze({
 	Special = true,
 })
 
-local function ensureGrip(model: Model, handle: BasePart, invented: boolean, longGun: boolean): Attachment
-	--[[ Cleared FIRST, before the early return below can skip past the place it
-	     is set. A model that ships its own Grip leaves this function without
-	     inferring anything, and recordFacing would otherwise read whatever the
-	     PREVIOUS weapon concluded and file it under this one's name — a
-	     diagnostic that confidently reports the wrong gun's answer is worse than
-	     no diagnostic, and this one was written to be trusted. ]]
-	lastFacing = nil
+--[[ The guns whose hand is not where their class would put it: how far BEHIND the
+     middle it goes, as a fraction of half the length, so a minus is ahead of it.
 
-	local existing = findAttachmentNamed(model, "Grip")
-	if existing then
-		return existing
-	end
+     The Walrus Spec's trigger is ahead of its middle, because most of a loaded
+     launcher is tube behind the hand. This is where both hands already held it
+     when the tester called it right, so it is written down rather than worked
+     out. Another gun held too far along goes in here, by the same measure. ]]
+local HOLD_BACK: { [string]: number } = {
+	[Enums.Weapon.RPG7WalrusSpec] = -0.28,
+}
 
-	for _, alias in { "GripAttachment", "RightGripAttachment", "HandGrip" } do
-		local found = findAttachmentNamed(model, alias)
-		if found and found.Parent and found.Parent:IsA("BasePart") then
+--[[
+	Where a survivor's hand goes on this weapon, and which way the gun points when
+	it is there.
+
+	CarryVisualService lines this attachment up with a hand and
+	ViewmodelController lines the same one up with the camera, so a model without
+	one cannot be held. Its front is the barrel and its top is the top of the gun.
+	Neither is decided here: `reading` is ModelFacing's answer for the model as
+	its artist made it, the one the hotbar picture is turned by, with
+	WeaponConfig.modelRotation already in it. This only says it in the space of
+	the part the attachment hangs from.
+
+	WHERE it goes comes from one of three places, in descending order of how much
+	they actually know:
+
+	  1. An attachment the model already carries. `Grip` is ours; the other three
+	     are what a Roblox Tool and the free models built around one ship with,
+	     and copying the artist's point beats inventing one every time.
+	  2. Nothing to do — because buildGun already stamped it at the model origin,
+	     which for a shape we authored is exactly right.
+	  3. A guess, for a supplied model that brought neither: back from the middle
+	     along the barrel, and down. That is where a hand is on a gun, and it is a
+	     far better guess than the middle itself.
+]]
+local function ensureGrip(
+	model: Model,
+	handle: BasePart,
+	invented: boolean,
+	reading: ModelFacing.Reading,
+	weaponId: string,
+	longGun: boolean
+): Attachment
+	local grip = reading.hold
+	if grip then
+		if grip.Name ~= "Grip" then
 			local copy = Instance.new("Attachment")
 			copy.Name = "Grip"
-			copy.CFrame = found.CFrame
-			copy.Parent = found.Parent
-			return copy
+			copy.CFrame = grip.CFrame
+			copy.Parent = grip.Parent
+			grip = copy
 		end
+		--[[ modelRotation turns the gun about the artist's own point, so the hand
+		     stays exactly where they put it. Written only when there is a turn:
+		     an attachment nobody asked to change is left as it came. ]]
+		if reading.turned then
+			grip.CFrame = (grip.Parent :: BasePart).CFrame:ToObjectSpace(reading.frame)
+		end
+		grip:SetAttribute(ModelFacing.TurnedAttribute, true)
+		return grip
 	end
 
-	--[[
-		Invented, and ORIENTED, which it was not.
-
-		This used to be a position and nothing else: half the handle's height down
-		and a third of its LENGTH back, where "length" meant the handle's Z. With
-		an identity rotation the weapon's angle in the fist is then entirely the
-		Handle part's own rotation — and CarryVisualService's own note says why
-		that matters: "every world model is authored barrel-down-Z, so a gripped
-		weapon points where its owner is looking without any correction at all".
-
-		A gun modelled along X is an ordinary way to build one and breaks both
-		halves of that at once: it came out of the survivor's fist at ninety
-		degrees, and the grip point was measured down an axis that was not the
-		barrel. ModelFacing answers which way it actually points; the offsets below
-		are the same two the hand-written version used, taken along that answer
-		rather than along Z.
-
-		For a model already authored barrel-down-Z this produces the identical
-		CFrame it always did — lookAt with forward = -Z is an identity rotation,
-		and the reach and drop collapse to half the handle's Z and Y. A correct
-		model is not touched, which is the property that makes this safe to ship
-		across a roster somebody else built.
-	]]
-	local attachment = Instance.new("Attachment")
-	attachment.Name = "Grip"
-
-	local forward = ModelFacing.forwardOf(model, handle, model:GetPivot()) or -Vector3.zAxis
-	--[[ Said out loud when the answer was a guess AND it changed anything. A gun
-	     that was already facing forward is not worth a line, and one this
-	     straightened on a longest-axis reading is: it is the case the reading can
-	     be wrong about — a dual-wield pair is longest along whichever way the
-	     artist arranged the two, which is not measurable from outside — and the
-	     fix is one Muzzle attachment. See docs/WEAPON_MODELS.md. ]]
-	--[[ Filed for the boot report whether or not anything was done about it.
-	     The warning below only fires when the model WAS straightened, which
-	     leaves the failing case — "decided it was already forward, and was
-	     wrong" — completely silent. That is the case somebody is looking at when
-	     a gun comes out sideways and the log says nothing. ]]
-	lastFacing = {
-		forward = forward,
-		guessed = ModelFacing.LastWasGuess,
-		straightened = not ModelFacing.isForward(forward),
-	}
-
-	if ModelFacing.LastWasGuess and not ModelFacing.isForward(forward) then
-		--[[ model.Name, not the weapon id: adoptWeapon renames the model AFTER
-		     this runs, so what is here is still what the artist called the folder
-		     — which is the name they will be looking for in Studio. ]]
-		warnOnce(
-			"facing:" .. model.Name,
-			string.format(
-				"the %q model is not built barrel-down-Z, so it was straightened from its longest "
-					.. "axis — which is a guess. If it comes out of the hand pointing the wrong way, "
-					.. "add an Attachment called Muzzle at the end of its barrel and the answer "
-					.. "becomes exact. See docs/WEAPON_MODELS.md",
-				model.Name
-			)
-		)
-	end
-	--[[ Into the handle's own space, which is what an Attachment parented to it
-	     is measured in. Up comes from the model's pivot rather than from the
-	     world: the model is sitting in ServerStorage at whatever rotation it was
-	     saved at, so world up means nothing here. ]]
-	local pivot = model:GetPivot()
-	local f = handle.CFrame:VectorToObjectSpace(pivot:VectorToWorldSpace(forward))
-	local u = handle.CFrame:VectorToObjectSpace(pivot.UpVector)
-	if math.abs(u:Dot(f)) > 0.95 then
-		--[[ The barrel points along the model's own up. There is no roll left to
-		     preserve, so any perpendicular will do and the handle's is nearest. ]]
-		u = handle.CFrame:VectorToObjectSpace(pivot.RightVector)
-	end
+	-- The gun's own front and top, in the handle's space, which is what an
+	-- Attachment parented to it is measured in.
+	local frame = handle.CFrame:ToObjectSpace(reading.frame)
+	local f, u = frame.LookVector, frame.UpVector
 
 	--[[
 		WHICH BOX TO MEASURE, AND THE BUG THAT WAS.
@@ -2573,113 +2550,64 @@ local function ensureGrip(model: Model, handle: BasePart, invented: boolean, lon
 		by reasoning about where a hand goes on a firearm rather than by looking
 		at any particular model — which is exactly why a model that cares should
 		ship a Grip attachment and skip all of this. See docs/WEAPON_MODELS.md.
+
+		BACK is away from the corrected barrel. A gun that WeaponConfig turns end
+		for end is still held at its stock end, and it still fills the same place
+		in front of the camera, because the hand moved to the other side of the
+		middle along with the muzzle.
 	]]
-	local backFraction = if longGun then 0.28 else 0.55
+	local backFraction = HOLD_BACK[weaponId] or (if longGun then 0.28 else 0.55)
 	local downFraction = if longGun then 0.62 else 0.42
 	local position = -f * (reach * backFraction) - u * (drop * downFraction)
 
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "Grip"
 	attachment.CFrame = CFrame.lookAt(position, position + f, u)
+	--[[ The turn is in it, or there was none. Either way a client that reads this
+	     copy has nothing left to add. ]]
+	attachment:SetAttribute(ModelFacing.TurnedAttribute, true)
 	attachment.Parent = handle
 	return attachment
 end
 
 --[[
-	The hand-authored roll about the barrel, so third person agrees with first.
+	Guarantees a "Muzzle" attachment at the business end.
 
-	Applied HERE rather than inside ensureGrip, and to whatever grip that
-	returned — because ensureGrip hands back the ARTIST'S own attachment
-	untouched when the model shipped one, and a roll that worked only on invented
-	grips would be a setting that silently stopped applying the moment somebody
-	improved their model.
+	A real gun model with no Muzzle means no muzzle flash and tracers leaving
+	from the middle of the receiver, which reads to a player as "the gun is
+	broken". Where the model does not say, the muzzle goes in the middle of the
+	gun's front face, measured against a named barrel part when there is one and
+	against the whole model when there is not. FRONT is the reading's, turn
+	included: asked any other way, a gun that WeaponConfig turns round flashes
+	from its own stock.
 
-	Negated for the same reason the viewmodel negates it: holdPose aligns this
-	attachment TO the hand, so rolling the attachment by t rolls the model by -t.
-	Both hands apply the negated angles and both rotate the gun the way
-	WeaponConfig.modelRotation says.
+	Whoever placed it, it leaves here with the gun's own axes on it. The flash, the
+	brass, the dropped magazine and a teammate's torch are all laid out along it,
+	and an attachment somebody put on a part in Studio has whatever rotation that
+	part has. Its PLACE is the artist's and is never touched.
 ]]
-local function applyModelRotation(grip: Attachment?, rotation: Vector3?)
-	if not grip or typeof(rotation) ~= "Vector3" or rotation.Magnitude == 0 then
-		return
+local function ensureMuzzle(model: Model, handle: BasePart, reading: ModelFacing.Reading): Attachment
+	local existing: Attachment? = nil
+	for _, name in ModelFacing.MuzzleNames do
+		existing = existing or findAttachmentNamed(model, name)
 	end
-	--[[ Negated on all three axes for the reason the single-axis version was:
-	     holdPose aligns this attachment TO the hand, so rotating the attachment
-	     by r rotates the model by -r. The config says what the MODEL should do
-	     and this is what makes that true. ]]
-	grip.CFrame = grip.CFrame
-		* CFrame.Angles(math.rad(-rotation.X), math.rad(-rotation.Y), math.rad(-rotation.Z))
-	-- Marked, so the first-person build does not turn it a second time.
-	grip:SetAttribute("FL_ModelRotationApplied", true)
-end
+	-- Two more names for the same point. They say where it is and are too vague to
+	-- be believed about which way a gun points, so ModelFacing does not list them.
+	existing = existing or findAttachmentNamed(model, "Fire") or findAttachmentNamed(model, "Shoot")
 
---[[
-	Files what was decided about a model's facing, for the boot report.
-
-	World models only. A viewmodel is the same model measured the same way, so
-	reporting both would print every weapon twice and say nothing new.
-]]
-local function recordFacing(weaponId: string, viewmodel: boolean, model: Model?)
-	if viewmodel then
-		return
-	end
-	local facing = lastFacing
-	lastFacing = nil
-	if not facing then
-		--[[ ensureGrip returned the artist's own Grip without inferring
-		     anything, so there is no verdict to report and saying so is the
-		     honest line: this model's orientation is whatever its author built,
-		     which is the answer we most want and the one we cannot check. ]]
-		local grip = if model then findAttachmentNamed(model, "Grip") else nil
-		if grip and grip:GetAttribute("FL_FromToolGrip") then
-			facingVerdicts[weaponId] = "the Tool's own posed Grip, carried across, nothing inferred"
-		else
-			facingVerdicts[weaponId] = "its own Grip attachment, nothing inferred"
-		end
-		return
-	end
-
-	local direction = facing.forward
-	local axis = "-Z"
-	if direction then
-		local x, y, z = math.abs(direction.X), math.abs(direction.Y), math.abs(direction.Z)
-		if x >= y and x >= z then
-			axis = if direction.X > 0 then "+X" else "-X"
-		elseif y >= z then
-			axis = if direction.Y > 0 then "+Y" else "-Y"
-		else
-			axis = if direction.Z > 0 then "+Z" else "-Z"
-		end
-	end
-
-	if not facing.guessed then
-		facingVerdicts[weaponId] = string.format("%s from its own Muzzle attachment", axis)
-	elseif facing.straightened then
-		facingVerdicts[weaponId] = string.format("%s guessed from its longest axis, STRAIGHTENED", axis)
-	else
-		--[[ The silent case, and the one worth reading. Nothing was measured and
-		     nothing was changed: the model was assumed to be built the right way
-		     round because its longest axis is already its Z, or because no axis
-		     was long enough to argue with. If a gun looks wrong and this is what
-		     the log says about it, the assumption is what is wrong. ]]
-		facingVerdicts[weaponId] = "-Z ASSUMED, nothing measured"
-	end
-end
-
-local function ensureMuzzle(model: Model, handle: BasePart): Attachment
-	local existing = findAttachmentNamed(model, "Muzzle")
-	if existing then
-		return existing
-	end
-
-	-- Somebody else's naming for the same point; copy it rather than guess.
-	for _, alias in { "MuzzlePoint", "FirePoint", "Fire", "Shoot" } do
-		local found = findAttachmentNamed(model, alias)
-		if found and found.Parent and found.Parent:IsA("BasePart") then
+	local host = existing and existing.Parent
+	if existing and host and host:IsA("BasePart") then
+		if existing.Name ~= "Muzzle" then
+			-- Somebody else's naming for the same point; copy it rather than guess.
 			local copy = Instance.new("Attachment")
 			copy.Name = "Muzzle"
-			copy.CFrame = found.CFrame
-			copy.Parent = found.Parent
-			return copy
+			copy.CFrame = existing.CFrame
+			copy.Parent = host
+			existing = copy
 		end
+		existing.CFrame = CFrame.new(existing.CFrame.Position)
+			* host.CFrame:ToObjectSpace(reading.frame).Rotation
+		return existing
 	end
 
 	local subject: Instance = model
@@ -2690,36 +2618,12 @@ local function ensureMuzzle(model: Model, handle: BasePart): Attachment
 		end
 	end
 
-	local min, max = extentsIn(subject, handle.CFrame)
-	local centre = (min + max) * 0.5
-
-	--[[
-		The far end of the barrel, along the barrel — not along -Z.
-
-		Placing it at the -Z face assumes the answer to the question the whole
-		facing system exists to ask, and on a gun modelled barrel-up it put the
-		muzzle on the SIDE of the receiver. Asked here, before the attachment
-		exists, so ModelFacing is reading the model rather than reading this.
-
-		Nil means it could not tell, which for a model whose longest axis is
-		already Z is the same as "-Z" — so the old expression is the fallback and
-		a correctly built gun is placed exactly where it always was.
-	]]
-	local forward = ModelFacing.forwardOf(model, handle, handle.CFrame)
-	local point: Vector3
-	if forward then
-		local half = (max - min) * 0.5
-		local reach = math.abs(forward.X) * half.X
-			+ math.abs(forward.Y) * half.Y
-			+ math.abs(forward.Z) * half.Z
-		point = centre + forward * reach
-	else
-		point = Vector3.new(centre.X, centre.Y, min.Z)
-	end
+	local min, max = extentsIn(subject, reading.frame)
+	local front = V((min.X + max.X) * 0.5, (min.Y + max.Y) * 0.5, min.Z)
 
 	local attachment = Instance.new("Attachment")
 	attachment.Name = "Muzzle"
-	attachment.CFrame = CFrame.new(point)
+	attachment.CFrame = handle.CFrame:ToObjectSpace(reading.frame * CFrame.new(front))
 	--[[ Marked, so ModelFacing does not later mistake this for evidence about
 	     which way the artist built the gun. See ModelFacing.InventedAttribute. ]]
 	attachment:SetAttribute(ModelFacing.InventedAttribute, true)
@@ -2728,15 +2632,46 @@ local function ensureMuzzle(model: Model, handle: BasePart): Attachment
 end
 
 --[[
+	Files which way a supplied weapon was taken to point, for the boot report: its
+	barrel and its top as axes of the model's own pivot, then what that rests on.
+
+	World models only. A viewmodel is the same model read by the same rule, so
+	reporting both would print every weapon twice and say nothing new. And only
+	models somebody supplied: a grey-box is this file's own shape and has nothing
+	to be wrong about.
+]]
+local function recordFacing(weaponId: string, reading: ModelFacing.Reading, rotation: Vector3?)
+	local definition = WeaponConfig.get(weaponId)
+	if definition and definition.nativeTool then
+		facingVerdicts[weaponId] = "a Tool, held by Roblox by its own Grip"
+		return
+	end
+	local how = reading.how
+	if reading.hold and reading.hold:GetAttribute("FL_FromToolGrip") then
+		how = "the Tool's own posed Grip, carried across"
+	end
+	if reading.turned and rotation then
+		how ..= string.format(", then modelRotation %g, %g, %g", rotation.X, rotation.Y, rotation.Z)
+	end
+	facingVerdicts[weaponId] = string.format(
+		"%s, top %s (%s)",
+		ModelFacing.axisName(reading.forward),
+		ModelFacing.axisName(reading.up),
+		how
+	)
+end
+
+--[[
 	Turns any weapon model — grey-box or supplied — into something equippable.
 
-	The whole model rides on the Handle: one weld each, one pivot, one place the
-	effects code has to look. A viewmodel keeps its Handle anchored because it is
-	driven by writing a CFrame every frame and must never be touched by physics;
-	a world model is left loose so whoever equips it can weld it to a hand.
+	The whole model rides on one part, its PrimaryPart (see ensureRoot): one weld
+	each, one pivot, one place the effects code has to look. A viewmodel keeps
+	that part anchored because it is driven by writing a CFrame every frame and
+	must never be touched by physics; a world model is left loose so whoever
+	equips it can weld it to a hand.
 ]]
 --[[
-	One rigid assembly: every part under `root` welded to `handle`, and nothing
+	One rigid assembly: every part under `gun` welded to `root`, and nothing
 	welded across to anything outside it.
 
 	Split out of adoptWeapon because a dual-wield is TWO of these. Welding the
@@ -2744,13 +2679,13 @@ end
 	afterwards, and it is what the single-handle path did to any model that
 	happened to contain two guns.
 ]]
-local function prepareAssembly(root: Instance, handle: BasePart, viewmodel: boolean)
-	for _, part in basePartsOf(root) do
+local function prepareAssembly(gun: Instance, root: BasePart, viewmodel: boolean)
+	for _, part in basePartsOf(gun) do
 		part.CanCollide = false
 		part.Locked = true
-		if part ~= handle then
+		if part ~= root then
 			part.Massless = true
-			weldTo(handle, part)
+			weldTo(root, part)
 		end
 		if viewmodel then
 			-- A viewmodel is drawn, never hit: it must not answer a raycast, cast
@@ -2758,7 +2693,7 @@ local function prepareAssembly(root: Instance, handle: BasePart, viewmodel: bool
 			part.CanQuery = false
 			part.CanTouch = false
 			part.CastShadow = false
-			part.Anchored = part == handle
+			part.Anchored = part == root
 		else
 			part.Anchored = false
 		end
@@ -2768,10 +2703,10 @@ end
 --[[
 	The two halves of a dual-wield model, as { left, right }, or nil.
 
-	What counts is a model containing two or more child Models that each carry
-	their own Handle — which is exactly how a pair is built, because each half is
-	a whole gun somebody modelled once and duplicated. Anything else is one
-	weapon and takes the ordinary path.
+	What counts is ModelFacing's to say: a model containing two or more child
+	Models that each carry their own Handle — which is exactly how a pair is
+	built, because each half is a whole gun somebody modelled once and
+	duplicated. Anything else is one weapon and takes the ordinary path.
 
 	LEFT AND RIGHT ARE DECIDED BY GEOMETRY, not by Explorer order. A duplicated
 	child arrives called "CZ-75(2)" and there is nothing in that name, or in the
@@ -2780,24 +2715,16 @@ end
 	they sit at the same X — stacked, or built one on top of the other — order is
 	the only tiebreak left and it is at least stable.
 ]]
-local function dualHalves(model: Model): { Model }?
-	local halves: { Model } = {}
-	for _, child in model:GetChildren() do
-		if child:IsA("Model") then
-			local handle = child:FindFirstChild("Handle", true)
-			if handle and handle:IsA("BasePart") then
-				table.insert(halves, child)
-			end
-		end
-	end
-	if #halves < 2 then
+local function dualHalves(model: Model): { ModelFacing.Half }?
+	local halves = ModelFacing.halvesOf(model)
+	if not halves then
 		return nil
 	end
 
 	local pivot = model:GetPivot()
 	local a, b = halves[1], halves[2]
-	local ax = pivot:PointToObjectSpace(a:GetPivot().Position).X
-	local bx = pivot:PointToObjectSpace(b:GetPivot().Position).X
+	local ax = pivot:PointToObjectSpace(a.model:GetPivot().Position).X
+	local bx = pivot:PointToObjectSpace(b.model:GetPivot().Position).X
 	if bx < ax then
 		a, b = b, a
 	end
@@ -2824,71 +2751,62 @@ local DUAL_ATTRIBUTE = "FL_DualWield"
 	whole point — CarryVisualService welds one to each hand and the viewmodel
 	poses an arm on each, and neither can do that with a single rigid body.
 
-	The pair's PrimaryPart is the RIGHT half's handle. Something has to answer
+	The pair's PrimaryPart is the RIGHT half's. Something has to answer
 	for the model as a whole — PivotTo, a dropped pickup resting on the floor,
 	the fallback path in holdPose — and the right hand is the one that holds a
 	weapon everywhere else in the game, so a pair that somehow reaches a
 	one-handed path is at least holding the correct gun.
 ]]
-local function adoptDualWeapon(model: Model, halves: { Model }, weaponId: string, viewmodel: boolean): Model?
+local function adoptDualWeapon(
+	model: Model,
+	halves: { ModelFacing.Half },
+	weaponId: string,
+	viewmodel: boolean,
+	rotation: Vector3?
+): Model
 	local left, right = halves[1], halves[2]
-	left.Name = DUAL_LEFT
-	right.Name = DUAL_RIGHT
+	left.model.Name = DUAL_LEFT
+	right.model.Name = DUAL_RIGHT
 
-	local primary: BasePart? = nil
-	for index, half in { left, right } do
-		local handle, invented = ensureHandle(half)
-		if not handle then
-			warnOnce(
-				"nodualparts:" .. weaponId,
-				string.format("half %d of the %s pair has no parts", index, weaponId)
-			)
-			model:Destroy()
-			return nil
-		end
-		half.PrimaryPart = handle
-		prepareAssembly(half, handle, viewmodel)
-		--[[ Per half, and measured against that half rather than against the
-		     pair. A pistol's own box is what says where its grip and its muzzle
-		     are; the pair's box spans both guns and the gap between them, and
-		     every number taken off it would be wrong for either. ]]
-		ensureMuzzle(half, handle)
-		local hadGrip = findAttachmentNamed(half, "Grip") ~= nil
-		local pairDefinition = WeaponConfig.get(weaponId)
-		applyModelRotation(
-			ensureGrip(half, handle, invented, false),
-			pairDefinition and pairDefinition.modelRotation
-		)
-		--[[ Reported for a pair too, and under the pair's id. ModelFacing's own
-		     header calls a dual-wield the case its longest-axis guess is least
-		     able to read — so it is the last weapon that should be missing from
-		     the report, and it was. The right half wins the key: both halves are
-		     the same gun measured the same way. ]]
-		if half == right then
-			recordFacing(weaponId, viewmodel, half)
-		end
-		--[[ Reported like any other guessed grip. A pair took the dual branch and
-		     never reached the single path's bookkeeping, so a pair whose halves
-		     carried neither a Handle nor a Grip was the one weapon in the game
-		     that could be held wrong without saying so. ]]
-		if invented and not hadGrip and not viewmodel then
-			guessedGrips[weaponId] = true
-		end
-		if half == right then
-			primary = handle
+	for _, half in { left, right } do
+		local gun, handle = half.model, half.handle
+		--[[ Per half, and read off that half rather than off the pair, before
+		     anything is added to it. A pistol's own box is what says where its
+		     grip and its muzzle are; the pair's box spans both guns and the gap
+		     between them, and every number taken off it would be wrong for
+		     either. See ModelFacing.halvesOf for why it is read from its Handle. ]]
+		local reading = ModelFacing.read(gun, rotation, handle)
+		if reading then -- always: a half has a Handle, so it has a part to read
+			local root = ensureRoot(gun, handle, reading)
+			gun.PrimaryPart = root
+			prepareAssembly(gun, root, viewmodel)
+			ensureMuzzle(gun, handle, reading)
+			ensureGrip(gun, handle, false, reading, weaponId, false)
+			--[[ Reported for a pair too, and under the pair's id: two guns in one
+			     model is the shape most worth checking, so it is the last weapon
+			     that should be missing from the report, and it was. The right half
+			     wins the key: both halves are the same gun read the same way. ]]
+			if half == right and not viewmodel then
+				recordFacing(weaponId, reading, rotation)
+			end
 		end
 	end
 
-	model.PrimaryPart = primary
+	model.PrimaryPart = right.model.PrimaryPart
 	model:SetAttribute(DUAL_ATTRIBUTE, true)
 	model.Name = weaponId
 	return model
 end
 
-local function adoptWeapon(model: Model, weaponId: string, viewmodel: boolean): Model?
+--[[ `supplied` is whether the model is somebody's art or a grey-box this file
+     built. WeaponConfig.modelRotation is about the art: a stand-in is already the
+     right way round, and turning it would hand a player with no AK-12 in their
+     place an upside-down box. ]]
+local function adoptWeapon(model: Model, weaponId: string, viewmodel: boolean, supplied: boolean): Model?
 	sanitise(model)
 
 	local definition = WeaponConfig.get(weaponId)
+	local rotation = if supplied and definition then definition.modelRotation else nil
 
 	--[[
 		A PAIR, HELD IN TWO HANDS.
@@ -2903,7 +2821,7 @@ local function adoptWeapon(model: Model, weaponId: string, viewmodel: boolean): 
 	if definition and definition.dualWield then
 		local halves = dualHalves(model)
 		if halves then
-			return adoptDualWeapon(model, halves, weaponId, viewmodel)
+			return adoptDualWeapon(model, halves, weaponId, viewmodel, rotation)
 		end
 		warnOnce(
 			"nodual:" .. weaponId,
@@ -2915,27 +2833,58 @@ local function adoptWeapon(model: Model, weaponId: string, viewmodel: boolean): 
 		)
 	end
 
-	local handle, invented = ensureHandle(model)
-	if not handle then
+	--[[
+		READ BEFORE ANYTHING IS ADDED, while the model is still only what its
+		artist made.
+
+		This used to be asked last, of the finished copy, and the copy had already
+		answered: its PrimaryPart was the Handle put there a moment before, so the
+		"pivot" was that part's rotation and not the model's, and the end the hand
+		was at was decided by a node standing in the exact middle, which is to say
+		by rounding. Six guns were rolled a quarter turn on every teammate, and
+		the Tesla Rifle and the M1A EBR were held back to front.
+	]]
+	local reading = ModelFacing.read(model, rotation)
+	local handle, invented = ensureHandle(model, reading)
+	if not handle or not reading then
 		warnOnce("noparts:" .. weaponId, string.format("the %s weapon model has no parts", weaponId))
 		model:Destroy()
 		return nil
 	end
-	model.PrimaryPart = handle
 
-	prepareAssembly(model, handle, viewmodel)
+	--[[ Said out loud when the answer was a guess, it changed something, and nobody
+	     has looked at it since: a modelRotation means somebody has. A gun that
+	     was already facing forward is not worth a line, and a Tool Roblox holds is
+	     not ours to straighten.
 
-	ensureMuzzle(model, handle)
-	--[[ On the viewmodel too. It costs one attachment and it means the two models
-	     agree about where the weapon is held, which is what a future third-person
-	     camera would need to line them up. ]]
+	     model.Name, not the weapon id: it is renamed at the end of this, so what
+	     is here is still what the artist called it, which is the name they will be
+	     looking for in Studio. ]]
+	if reading.guessed and not reading.turned and not (definition and definition.nativeTool) then
+		warnOnce(
+			"facing:" .. model.Name,
+			string.format(
+				"the %q model is not built barrel-down-Z, so it was straightened from its longest "
+					.. "side, which is a guess. If it points the wrong way, in the hands and on its "
+					.. "hotbar tile alike, either add an Attachment called Muzzle at the end of its "
+					.. "barrel or turn it with WeaponConfig.modelRotation. See docs/WEAPON_MODELS.md",
+				model.Name
+			)
+		)
+	end
+
+	local root = ensureRoot(model, handle, reading)
+	model.PrimaryPart = root
+	prepareAssembly(model, root, viewmodel)
+
+	ensureMuzzle(model, handle, reading)
+	--[[ On the viewmodel too. It costs one attachment, and it is what first person
+	     poses the gun by, so its owner and their teammates hold it by one point. ]]
 	local class = definition and definition.class or ""
-	local hadGrip = findAttachmentNamed(model, "Grip") ~= nil
-	applyModelRotation(
-		ensureGrip(model, handle, invented, LONG_GUN_CLASS[class] == true),
-		definition and definition.modelRotation
-	)
-	recordFacing(weaponId, viewmodel, model)
+	ensureGrip(model, handle, invented, reading, weaponId, LONG_GUN_CLASS[class] == true)
+	if supplied and not viewmodel then
+		recordFacing(weaponId, reading, rotation)
+	end
 
 	--[[ Named, once per weapon, when BOTH halves of where-to-hold-it were
 	     guessed. A model that shipped either a Handle part or a Grip attachment
@@ -2943,7 +2892,7 @@ local function adoptWeapon(model: Model, weaponId: string, viewmodel: boolean): 
 	     held where this file's proportions put it, which is a decent guess and
 	     never a right answer. The list is the actionable half: it says which
 	     models to add one attachment to. ]]
-	if invented and not hadGrip and not viewmodel then
+	if invented and not reading.hold and not viewmodel then
 		guessedGrips[weaponId] = true
 	end
 
@@ -3004,7 +2953,7 @@ local function weaponTemplate(definition, category: string, cache, build: () -> 
 		local candidates = modelsIn(supplied)
 		local copy = candidates[1] and cloneAsModel(candidates[1])
 		if copy then
-			prepared = adoptWeapon(copy, definition.id, viewmodel)
+			prepared = adoptWeapon(copy, definition.id, viewmodel, true)
 		end
 		if prepared then
 			resolved[category].real += 1
@@ -3019,7 +2968,7 @@ local function weaponTemplate(definition, category: string, cache, build: () -> 
 	if not prepared then
 		local built = build()
 		if built then
-			prepared = adoptWeapon(built, definition.id, viewmodel)
+			prepared = adoptWeapon(built, definition.id, viewmodel, false)
 		end
 		if prepared then
 			resolved[category].grey += 1
@@ -3792,6 +3741,8 @@ function PlaceholderFactory:buildPickup(slot: string, itemId: string): Model?
 			-- welded together and rotating its parts individually would tear it up.
 			local weapon = self:buildWeaponModel(itemId)
 			if weapon then
+				-- About its PrimaryPart, whose front is the barrel: see ensureRoot.
+				-- Rolled by the Handle, a gun built along X stood on its end.
 				weapon:PivotTo(CFrame.Angles(0, 0, math.rad(90)))
 				local grip = weapon:FindFirstChild("Handle", true)
 				if grip then
@@ -3800,6 +3751,13 @@ function PlaceholderFactory:buildPickup(slot: string, itemId: string): Model?
 					grip.Name = "Grip"
 				end
 				weapon.PrimaryPart = nil
+				--[[ Level again, now that the gun is over on its side. finishPickup
+				     measures the box in the pivot's axes and takes its Y for the
+				     height, so a pivot left lying over with the gun gave it the
+				     gun's own height instead: on an item pad most guns hung above
+				     the floor, some stood on end, and most of their glows were
+				     under it. ]]
+				weapon.WorldPivot = CFrame.new(weapon:GetPivot().Position)
 				built = weapon
 			end
 		end
@@ -5031,8 +4989,10 @@ function PlaceholderFactory:ensureAssets()
 			string.format(
 				"[PlaceholderFactory] %d supplied weapon model(s) carry no Handle part and no Grip "
 					.. "attachment, so where the hand holds them was guessed from their proportions. "
-					.. "Add an Attachment called Grip where the hand goes — and Muzzle at the barrel "
-					.. "— to make it exact. See docs/WEAPON_MODELS.md: %s",
+					.. "Add an Attachment called Grip where the hand goes, front (-Z) down the barrel "
+					.. "and top (+Y) up, and Muzzle at the end of the barrel, to make it exact, and "
+					.. "take out that weapon's modelRotation in WeaponConfig if it has one. See "
+					.. "docs/WEAPON_MODELS.md: %s",
 				#guessed,
 				table.concat(guessed, " · ")
 			)
@@ -5040,7 +5000,7 @@ function PlaceholderFactory:ensureAssets()
 	end
 
 	--[[
-		WHICH WAY EACH SUPPLIED GUN WAS DECIDED TO POINT, AND ON WHAT EVIDENCE.
+		WHICH WAY EACH SUPPLIED GUN POINTS, WHICH SIDE IS UP, AND ON WHAT EVIDENCE.
 
 		Printed for every supplied model rather than only the ones that got
 		changed, because the failure that costs a day is the SILENT one: a model
@@ -5048,11 +5008,12 @@ function PlaceholderFactory:ensureAssets()
 		and therefore said nothing at all about. A gun that comes out sideways
 		with an empty log is a gun nobody can debug.
 
-		Three verdicts, in descending order of how much they can be trusted:
-		measured from an artist's own Muzzle, guessed from the longest axis and
-		straightened, or assumed and left alone. If a weapon looks wrong in the
-		hand, find it here first — the verdict says whether the pipeline made a
-		decision about it or simply never looked.
+		The directions are the finished ones, WeaponConfig.modelRotation included,
+		and they are what the hotbar picture, first person and every teammate see:
+		all three take the same answer. In descending order of how much what comes
+		after them can be trusted: its own Grip, its own Muzzle, its longest side
+		(a guess), and ASSUMED (nothing was measured at all). "then modelRotation"
+		means somebody has looked at the gun and corrected it.
 	]]
 	local facingLines = {}
 	for weaponId, verdict in facingVerdicts do
@@ -5062,12 +5023,12 @@ function PlaceholderFactory:ensureAssets()
 		table.sort(facingLines)
 		print(
 			string.format(
-				"[PlaceholderFactory] which way each supplied weapon was taken to point — "
-					.. "%q means measured, %q means changed, %q means neither. Override any of them "
-					.. "with WeaponConfig.modelRotation. See docs/WEAPON_MODELS.md: %s",
-				"from its own Muzzle attachment",
-				"STRAIGHTENED",
+				"[PlaceholderFactory] which way each supplied weapon points and which side is its top, "
+					.. "as axes of its model's own pivot, and what that rests on. The hotbar, first person "
+					.. "and teammates all use this answer. %q was never measured and %q is a guess; "
+					.. "WeaponConfig.modelRotation corrects either. See docs/WEAPON_MODELS.md: %s",
 				"ASSUMED",
+				"its longest side",
 				table.concat(facingLines, " · ")
 			)
 		)

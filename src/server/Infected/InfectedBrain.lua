@@ -57,6 +57,9 @@
 	    brain:isStaggered()        -> boolean
 	    brain:lureTo(position, duration)     go stand at a point (pipe bomb, bile
 	                                         splash on geometry) and ignore survivors
+	    brain:telegraph(seconds)             arms up for that long: an attack is
+	                                         coming. Call it after pause(); 0 puts
+	                                         them down. See the method.
 	    brain:distanceTo(model)    -> number  planar-ish distance, vertical penalised
 
 	`onUpdate(model, brain, dt)` is called by InfectedService immediately after
@@ -197,13 +200,16 @@ local IDLE_VOCAL_CHANCE = 0.35
 
 -- ── Attacking ───────────────────────────────────────────────────────────────
 -- The windup is a telegraph, so the body must visibly commit to it: it slows
--- almost to a stop and rears its arms back for `definition.attack.windup`.
+-- almost to a stop and throws its arms up for `definition.attack.windup`.
 local ATTACK_WINDUP_SPEED = 0.25
 -- A little grace on the range check when the swing lands. Zero grace means a
 -- single back-step always beats a swing that had already committed; too much
 -- means the telegraph is a lie. This makes dodging a timing read, not a race.
 local ATTACK_WHIFF_TOLERANCE = 1.15
-local SWING_POSE_ANGLE = math.rad(-115)
+--[[ Where the raised arms point, counted from hanging straight down and going up
+     in front: 90 is straight ahead, and past it the hands climb to the height of
+     the head, which is what a player the body is facing can see. ]]
+local SWING_POSE_ANGLE = math.rad(130)
 local SWING_POSE_PARTS = { "RightUpperArm", "LeftUpperArm", "Right Arm", "Left Arm" }
 
 --[[ A sleeper's slump: head on its chest, shoulders rolled forward. Negative
@@ -307,7 +313,10 @@ function InfectedBrain.new(model: Model, definition: any)
 		attackReadyAt = now,
 		swinging = false,
 		windupEnds = 0,
+		-- Whether the arms are up, and how much longer they may stay there. See
+		-- _poseArms.
 		posed = false,
+		armsUpFor = 0,
 		armMotors = nil,
 		--[[ The wood this body is currently swinging at, if the thing in its way
 		     is wood rather than a person. Set for exactly the length of one
@@ -590,6 +599,8 @@ function InfectedBrain:resume()
 		return
 	end
 	self.paused = false
+	-- Whatever a special was threatening with, it is over. See telegraph.
+	self:_setSwingPose(false)
 	self.stuckFor = 0
 	self.forcePathUntil = 0
 	self.repathAt = 0
@@ -736,6 +747,28 @@ function InfectedBrain:lureTo(position: Vector3, duration: number)
 	self:_setSpeed(self.chaseSpeed)
 end
 
+--[[
+	Arms up for `seconds`: a special is winding up the attack it is feared for.
+
+	The same sign a Common gives before it claws, so a player learns it once for
+	the whole horde: arms up, something is coming. It says nothing about when or
+	how hard, which stays the special's own business. Call it AFTER pause(), with
+	the length of the wind-up; the arms come down by themselves when that is over,
+	or at once on 0, and resume(), a claw cut short and death all lower them too.
+
+	The held pose on every rig, including one with an attack clip. That clip is a
+	claw of its own length, and a wind-up lasts up to a second: played here it
+	would swipe at the air and then stand with its arms down for the half that
+	matters. One still finishing its last claw is stopped, so the two never turn
+	the same shoulders at once.
+]]
+function InfectedBrain:telegraph(seconds: number)
+	if seconds > 0 and self.animator then
+		self.animator:stopOnce("attack")
+	end
+	self:_poseArms(seconds)
+end
+
 --[[ Distance with height penalised the same way target selection penalises it,
      so a special asking "how far" gets the answer the brain is acting on. ]]
 function InfectedBrain:distanceTo(model: Model): number
@@ -857,6 +890,20 @@ function InfectedBrain:update(dt: number, snapshot: any)
 	if self.animator then
 		-- Scaled with the body, or a sprinting Common under FAST ZOMBIES skates.
 		self.animator:update(self.definition.runSpeed * self.speedScale)
+	end
+
+	--[[ Raised arms run out here, above the pause guard because a special's
+	     wind-up happens on a paused body. This is also the net under every way
+	     one can be cut short without anybody lowering them: a Versus player's
+	     time runs out in the middle of it and the body stays paused, or a lure
+	     pulls a body off the turret it had started to swing at. Counted in ticks
+	     rather than off the clock, so a solo pause holds the pose with
+	     everything else. ]]
+	if self.posed then
+		self.armsUpFor -= dt
+		if self.armsUpFor <= 0 then
+			self:_poseArms(0)
+		end
 	end
 
 	if self.paused then
@@ -1105,7 +1152,7 @@ function InfectedBrain:_beginSwing(targetRoot: BasePart, now: number, dt: number
 	self.swinging = true
 	self.windupEnds = now + math.max(self.definition.attack.windup, 0)
 	self:_setState(State.Attack)
-	-- Nearly stopped, arms back. The telegraph has to be legible from across a
+	-- Nearly stopped, arms up. The telegraph has to be legible from across a
 	-- room or the windup is just latency.
 	self:_setSpeed(self.chaseSpeed * ATTACK_WINDUP_SPEED)
 	self:_setSwingPose(true)
@@ -1213,7 +1260,7 @@ function InfectedBrain:_stepEmplacement(now: number, dt: number, bar: number): b
 	if self.swinging then
 		--[[ A swing already committed to a PERSON finishes against the person.
 		     Without this the look below could start a turret swing on top of one
-		     already in its windup — a body that reared back at a survivor and then
+		     already in its windup — a body that raised its arms at a survivor and then
 		     turned and hit a box instead, sparing the hit the telegraph promised.
 		     The whole reason the telegraph is worth having is that it is kept. ]]
 		local model = self.emplacement
@@ -1453,7 +1500,7 @@ function InfectedBrain:_landBarricadeSwing(part: BasePart, now: number)
 	     somehow arrived here without one. ]]
 	local towards = aim or (origin + self.root.CFrame.LookVector * reach)
 	local still = service:blocking(origin, towards, reach)
-	if still ~= part then
+	if not still then
 		return
 	end
 
@@ -1461,7 +1508,7 @@ function InfectedBrain:_landBarricadeSwing(part: BasePart, now: number)
 	     hierarchy carries over without a second damage table to keep in step.
 	     Where it is standing goes along so that, if this swing is the one that
 	     finishes the door, the planks fall in AWAY from it — into the room. ]]
-	service:damage(part, self.attackDamage * BarricadeConfig.InfectedDamageScale, origin)
+	service:damage(still, self.attackDamage * BarricadeConfig.InfectedDamageScale, origin)
 end
 
 --[[ Aborts a windup without paying its damage — used by stagger, pause and
@@ -1481,24 +1528,44 @@ function InfectedBrain:_cancelSwing()
 end
 
 --[[
-	Rears the arms back by rotating the shoulder joints.
-
-	Two property writes at the start of a windup and two at the end — no
-	per-frame animation cost, and Motor6D.C0 replicates, so every client sees the
-	tell.
+	The claw's own telegraph: arms up for the length of its windup.
 
 	Skipped entirely when the rig has a real attack clip. Both rotate the same
 	shoulders — the clip through Transform, this through C0 — and the engine
-	composes them, so doing both rears the arms back twice and the swing starts
-	from somewhere behind the body. The clip is the better telegraph where one
-	exists; this is what stands in when none does.
+	composes them, so doing both raises the arms twice and the swing starts from
+	somewhere behind the body. The clip is the better telegraph of a claw where
+	one exists; this is what stands in when none does.
 ]]
 function InfectedBrain:_setSwingPose(on: boolean)
-	if self.posed == on then
-		return
+	if on then
+		local animator = self.animator
+		if animator and typeof(animator.has) == "function" and animator:has("attack") then
+			return
+		end
 	end
-	local animator = self.animator
-	if animator and typeof(animator.has) == "function" and animator:has("attack") then
+	self:_poseArms(if on then self.definition.attack.windup else 0)
+end
+
+--[[
+	Raises both arms up and forward for `seconds`, or lowers them on 0.
+
+	Two property writes to raise them and two to lower them — no per-frame
+	animation cost, and Motor6D.C0 replicates, so every client sees the tell.
+	update() lowers them when the time is up, so no arm can stay in the air
+	because somebody forgot it.
+
+	Turned about the PARENT part's lateral axis, expressed in C0's frame, as
+	_setSleepPose does and for its reason: an R6 shoulder carries a quarter turn
+	in C0, and about C0's own X the arms flew out to the sides. Positive is up in
+	front, for a limb that hangs below its joint. How far it still has to go is
+	measured from where this body's own joint holds the arm, because not every
+	body lets its arms hang: a stand-in's are swept back behind it, and a fixed
+	turn would leave those pointing at the floor.
+]]
+function InfectedBrain:_poseArms(seconds: number)
+	local on = seconds > 0
+	self.armsUpFor = seconds
+	if self.posed == on then
 		return
 	end
 
@@ -1508,7 +1575,13 @@ function InfectedBrain:_setSwingPose(on: boolean)
 		for _, partName in SWING_POSE_PARTS do
 			local motor = RigUtil.findMotorForPart(self.model, partName)
 			if motor then
-				table.insert(poses, { motor = motor, c0 = motor.C0 })
+				local down = motor.C0
+				-- From the middle of the arm to the shoulder: straight up on an arm
+				-- that hangs, so the angle already covered is 0.
+				local rise = down.Position - (down * motor.C1:Inverse()).Position
+				local axis = down.Rotation:Inverse() * Vector3.xAxis
+				local up = down * CFrame.fromAxisAngle(axis, SWING_POSE_ANGLE - math.atan2(rise.Z, rise.Y))
+				table.insert(poses, { motor = motor, down = down, up = up })
 			end
 		end
 		self.armMotors = poses
@@ -1517,7 +1590,7 @@ function InfectedBrain:_setSwingPose(on: boolean)
 	for _, pose in poses do
 		local motor = pose.motor
 		if motor.Parent then
-			motor.C0 = if on then pose.c0 * CFrame.Angles(SWING_POSE_ANGLE, 0, 0) else pose.c0
+			motor.C0 = if on then pose.up else pose.down
 		end
 	end
 	self.posed = on
@@ -1654,6 +1727,29 @@ function InfectedBrain:_trackStuck(dt: number, now: number)
 	if self.state ~= State.Chase and self.state ~= State.Wander then
 		self.stuckFor = 0
 		return
+	end
+
+	--[[ Nor while it gets its breath between two swings. A body pressed against
+	     whoever it is clawing does not move either, and that pause is as long as
+	     STUCK_TIME: it hopped on the spot and threw its route away before nearly
+	     every swing. One that cannot get at its victim has no swing to wait for,
+	     and is still stuck. ]]
+	if now < self.attackReadyAt then
+		self.stuckFor = 0
+		return
+	end
+
+	--[[ Nor one whose own module does its attacking: the Tank's swing never touches
+	     that clock, so it went on hopping beside whoever it had in a corner. As far
+	     as its swing carries (Tank.lua's SWING_REACH), which is further than the
+	     range it is asked from: with a car between them it stands in that gap. ]]
+	if not self.clawsSurvivors and self.target then
+		local victim = RigUtil.getRoot(self.target)
+		local reach = self.definition.attack.range * ATTACK_WHIFF_TOLERANCE
+		if victim and (victim.Position - position).Magnitude <= reach then
+			self.stuckFor = 0
+			return
+		end
 	end
 
 	if moved < STUCK_SPEED * math.max(dt, EPSILON) then

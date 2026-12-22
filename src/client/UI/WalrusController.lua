@@ -26,11 +26,14 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
-local Glyph = require(script.Parent.Glyph)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
+
+local Glyph = require(script.Parent.Glyph)
+local ScaleLayer = require(script.Parent.ScaleLayer)
+local TouchLayout = require(script.Parent.TouchLayout)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
@@ -48,10 +51,14 @@ local PANEL_WIDTH = 260
 --[[ Grown by a row for the keybind hint. See drawHint: a verb on a key nobody
      was told about is a verb nobody presses. ]]
 local PANEL_HEIGHT = 78
---[[ How far above the bottom edge the panel sits. Enough to clear a phone's
-     home indicator and anything else that hugs the very edge, without pushing
-     it up into the middle of the screen where it would cover the fight. ]]
-local BOTTOM_LIFT = 72
+--[[ How far above the bottom margin the panel sits: just over the captions
+     (UI/SubtitleController), without pushing it up into the middle of the screen
+     where it would cover the fight. ]]
+local BOTTOM_LIFT = 118
+--[[ And its height on a phone or under a thumb, where it stands somewhere else
+     (see place): what fits under the captions, its three rows closer together. ]]
+local PANEL_HEIGHT_LOW = 60
+local HOTBAR_TILES = 6 -- HudController's HOTBAR_SLOTS
 local BAR_HEIGHT = 8
 local HINT_HEIGHT = 16
 
@@ -62,6 +69,7 @@ local trove = Trove.new()
 
 local gui: ScreenGui
 local panel: Frame
+local track: Frame
 local title: TextLabel
 local clock: TextLabel
 local hint: TextLabel
@@ -103,7 +111,7 @@ local function build()
 	trove:add(gui)
 
 	--[[
-		Bottom centre, raised clear of the very edge.
+		Down with the rest of your own state (place says exactly where).
 
 		This was top centre, on the reasoning that the boss bar lives there and a
 		walrus is the same kind of statement. It is not: a boss bar is a thing
@@ -111,19 +119,17 @@ local function build()
 		clock you are playing against, and both belong where the rest of your own
 		state is — down with the hotbar and the ammo.
 
-		Centre rather than a corner, because the corners are taken: the hotbar
-		holds the bottom right and the touch pad the bottom left. Raised by
-		BOTTOM_LIFT so it clears anything hugging the very edge on a phone.
+		Inside the scale layer everything else is in. It was in the bare ScreenGui,
+		so a phone drew it a third larger than the rest of the screen, over the
+		crosshair.
 	]]
 	panel = Instance.new("Frame")
 	panel.Name = "Panel"
 	panel.AnchorPoint = Vector2.new(0.5, 1)
-	panel.Position = UDim2.new(0.5, 0, 1, -(LAYOUT.ScreenMargin + BOTTOM_LIFT))
-	panel.Size = UDim2.fromOffset(PANEL_WIDTH, PANEL_HEIGHT)
 	panel.BackgroundColor3 = COLOR.Panel
 	panel.BackgroundTransparency = 0.25
 	panel.BorderSizePixel = 0
-	panel.Parent = gui
+	panel.Parent = ScaleLayer.new(gui, "Scaled")
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = COLOR.BorderBright
@@ -169,7 +175,6 @@ local function build()
 	hint = Instance.new("TextLabel")
 	hint.Name = "Hint"
 	hint.BackgroundTransparency = 1
-	hint.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 26)
 	hint.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, HINT_HEIGHT)
 	hint.Font = FONT.Body
 	hint.TextSize = TEXT.Small
@@ -178,10 +183,9 @@ local function build()
 	hint.Text = ""
 	hint.Parent = panel
 
-	local track = Instance.new("Frame")
+	track = Instance.new("Frame")
 	track.Name = "Track"
 	track.AnchorPoint = Vector2.new(0.5, 1)
-	track.Position = UDim2.new(0.5, 0, 1, -LAYOUT.PanelPadding)
 	track.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, BAR_HEIGHT)
 	track.BackgroundColor3 = COLOR.Border
 	track.BackgroundTransparency = 0.4
@@ -194,6 +198,34 @@ local function build()
 	barFill.BackgroundColor3 = COLOR.AccentBright
 	barFill.BorderSizePixel = 0
 	barFill.Parent = track
+end
+
+--[[ Bottom centre, over the captions, because the corners are taken: the hotbar
+     and the ammo hold the bottom right and the health bars the bottom left. On a
+     phone, and under any thumb, that is the interact prompt's place and nearly the
+     crosshair's. So under a thumb it is on the floor, between the thumbstick and
+     the hotbar, the one strip down there nothing else wants; and on a phone with a
+     controller, which has the health bars there instead, on top of the ammo panel,
+     where the pad would be. ]]
+local function place()
+	local screen = TouchLayout.now()
+	local low = screen.touch or screen.short
+	hint.Position = UDim2.fromOffset(LAYOUT.PanelPadding, if low then 22 else 26)
+	track.Position = UDim2.new(0.5, 0, 1, if low then -LAYOUT.ElementGap else -LAYOUT.PanelPadding)
+	if not low then
+		panel.Position = UDim2.new(0.5, 0, 1, -(LAYOUT.ScreenMargin + BOTTOM_LIFT))
+		panel.Size = UDim2.fromOffset(PANEL_WIDTH, PANEL_HEIGHT)
+	elseif screen.touch then
+		local hotbar = LAYOUT.HotbarSlotWidth * HOTBAR_TILES + LAYOUT.ItemSlotGap * (HOTBAR_TILES - 1)
+		local left, right = screen.stickRight, screen.width - LAYOUT.ScreenMargin - hotbar
+		local air = LAYOUT.ElementGap + LAYOUT.BorderThickness
+		panel.Position = UDim2.new(0, (left + right) / 2, 1, -LAYOUT.ScreenMargin)
+		panel.Size = UDim2.fromOffset(math.min(PANEL_WIDTH, right - left - air * 2), PANEL_HEIGHT_LOW)
+	else
+		local middle = LAYOUT.ScreenMargin + LAYOUT.AmmoPanelWidth / 2
+		panel.Position = UDim2.new(1, -middle, 1, -TouchLayout.padFoot(screen))
+		panel.Size = UDim2.fromOffset(LAYOUT.AmmoPanelWidth, PANEL_HEIGHT_LOW)
+	end
 end
 
 --[[
@@ -267,9 +299,13 @@ end
 
 function WalrusController:init()
 	build()
+	place()
 end
 
 function WalrusController:start()
+	trove:add(TouchLayout.onChanged(place))
+	place()
+
 	trove:connect(RunService.Heartbeat, function()
 		--[[ And only while the HUD is: a walrus under the main menu or the
 		     end-of-round card kept its reticle drawn over them. ]]

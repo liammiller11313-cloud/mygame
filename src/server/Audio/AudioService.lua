@@ -29,11 +29,11 @@
 	`playAt` and `playOn` take an optional `exclude` player. The shooter's own
 	client already played a 2D copy of their gunshot the instant they clicked, so
 	a world emitter they can also hear arrives ~100ms later as an echo of their
-	own gun. PlayerGui is the only container the server can put an instance into
-	and have it replicate to exactly one client, so excluding a listener means
-	one emitter per REMAINING listener instead of one in Workspace. That is worth
-	doing for the handful of sounds that have an owner and wrong for everything
-	else, which is why it is opt-in per call.
+	own gun. An instance in Workspace reaches everybody, so excluding a listener
+	means no instance at all: each REMAINING listener is sent one WorldSound, and
+	their own client plays it where it happened (Audio/WorldSoundController). That
+	is worth doing for the handful of sounds that have an owner and wrong for
+	everything else, which is why it is opt-in per call.
 
 	Six call sites pass one, covering the three sounds in this game that a
 	player makes and hears themselves: the gunshot (BallisticsService), the
@@ -49,39 +49,50 @@
 	CanQuery = false and CanTouch = false, which is not cosmetic: an emitter that
 	answers raycasts would stop the next bullet fired through the space where the
 	last one landed.
+
+	── WHICH VOLUME TURNS IT DOWN ──────────────────────────────────────────────
+	Every Sound made here goes into one of two SoundGroups, FL_World or
+	FL_WorldAmbience, by `bus` on its row. They are the whole of what a player's
+	volumes can do to a sound the server plays: each client turns its own copy of
+	the two (client/Audio/Buses). `adopt` puts in them the Sounds this service did
+	not make, which are the ones a builder left on the map and a Classic Tool's.
 ]]
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Registry = require(Shared.Util.Registry)
+local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
 type SoundDefinition = AudioConfig.SoundDefinition
 
 --[[ One playing sound plus the bookkeeping needed to bill and reclaim it.
 
-     `holders` is a list because an excluded listener forces one emitter per
-     remaining player. They are one VOICE regardless: it is one event in the
-     world, it costs one slot in the budget, and `sound` is whichever copy the
-     sweep reads timing off. ]]
+     `sound` is nil for one sent to the other players instead of played here
+     (_playExcluding). It is one VOICE however many of them were sent it: it is
+     one event in the world and it costs one slot in the budget. ]]
 type Voice = {
-	sound: Sound,
-	holders: { BasePart }?, -- the temporary emitters, when we made any
+	sound: Sound?,
+	holder: BasePart?, -- the temporary emitter, when we made one
 	category: string,
+	definition: SoundDefinition,
 	priority: number,
 	startedAt: number,
 	expiresAt: number,
 	looped: boolean,
+	repeated: boolean, -- the same sound has been started again since
 }
 
 local MIX = AudioConfig.Mix
+local GROUPS = AudioConfig.Groups
 
 -- The definition banks that share the SoundDefinition shape. Music is
 -- deliberately absent: it is a different shape (fade times, no pitch spread)
@@ -123,6 +134,20 @@ local UNKNOWN_CATEGORY = "Other"
 local UNKNOWN_LIFETIME = 12
 local TAIL_GRACE = 0.15 -- slack past TimeLength so nothing is clipped by a rounding error
 
+--[[ A voice this old whose length is still unknown gives way to any newcomer
+     once the same sound has been started again: what is left of it is under the
+     newer copy. Fourteen headshots or footfalls used to be able to keep a whole
+     category silent for UNKNOWN_LIFETIME. One that has not been started again
+     keeps its slot, because it may well be a long one, and those are what people
+     steer by: a Tank's roar, the Witch, the siren of a wave. ]]
+local STALE_AFTER = 1.5
+
+--[[ How long a sound sent to the other players holds its slot. The server has no
+     Sound to time then, so this stands in for the loud part of a shot: long
+     enough that a swarm of them still meets the budget, short enough that the
+     fastest gun in the game, at 18 rounds a second, never does by itself. ]]
+local RELAYED_LIFETIME = 0.5
+
 -- Debris is the belt to the sweep's braces: if this service is ever torn down
 -- or errors mid-round, no emitter part outlives it.
 local DEBRIS_LIFETIME = UNKNOWN_LIFETIME + 4
@@ -133,14 +158,15 @@ local SWEEP_INTERVAL = 0.06
 
 local EMITTER_SIZE = Vector3.new(0.2, 0.2, 0.2)
 
--- Slack past a definition's own rollOffMax when deciding who gets a per-player
--- emitter. The listener is the camera, not the root part this is measured from,
--- and a survivor who runs toward the sound during its tail should still hear it.
+-- Slack past a definition's own rollOffMax when deciding who is sent a sound.
+-- The listener is the camera, not the root part this is measured from, and a
+-- survivor who runs toward the sound during its tail should still hear it.
 local AUDIBLE_SLACK = 40
 
 -- Retrigger timing is scoped, so a UI sound played for four players in the same
 -- frame is four legitimate plays rather than one play and three suppressions.
--- Everything positional shares this one scope.
+-- A sound with an owner is scoped to its owner (_playExcluding); everything
+-- else positional shares this one scope.
 local WORLD_SCOPE = table.freeze({})
 
 -- A stand-in key for "someone passed nil", which cannot itself be a table key.
@@ -158,8 +184,30 @@ AudioService._names = {} :: { [any]: string } -- definition -> "AudioConfig.Gore
 AudioService._retrigger = {} :: { [any]: { [any]: number } } -- scope -> definition -> os.clock()
 AudioService._warned = {} :: { [any]: boolean }
 AudioService._sweepAccumulator = 0
+AudioService._world = nil :: SoundGroup?
+AudioService._ambience = nil :: SoundGroup?
+
+--[[
+	One of the two groups, made or found.
+
+	The volume is written because a new SoundGroup starts at half, which would play
+	every zombie in the game at half. And only here, before the group has a parent,
+	so that it arrives with the group: a later write would reach every client, and
+	put back to full whatever each of them had turned it down to.
+]]
+local function buildGroup(name: string): SoundGroup
+	local existing = SoundService:FindFirstChild(name)
+	local group = if existing and existing:IsA("SoundGroup") then existing else Instance.new("SoundGroup")
+	group.Name = name
+	group.Volume = 1
+	group.Parent = SoundService
+	return group
+end
 
 function AudioService:init()
+	self._world = buildGroup(GROUPS.World)
+	self._ambience = buildGroup(GROUPS.WorldAmbience)
+
 	-- Identity-map every definition to its category once, here, so the hot path
 	-- can bill a sound without a search or a string build.
 	for _, category in CATEGORIES do
@@ -206,6 +254,26 @@ function AudioService:start()
 	self._trove:add(Players.PlayerRemoving:Connect(function(player: Player)
 		self._retrigger[player] = nil
 	end))
+
+	-- What was saved in the place itself. A map's own come in with it, later.
+	self:adopt(Workspace, "Ambience")
+end
+
+--[[
+	Puts every Sound under `root` that has no group into one of ours: the ambience
+	one for `bus` "Ambience", the effects one for anything else.
+
+	For Sounds this service did not make, which no volume on the settings screen
+	would reach otherwise. One that already has a group was put there by whoever
+	built it and is left alone.
+]]
+function AudioService:adopt(root: Instance, bus: string?)
+	local group = if bus == "Ambience" then self._ambience else self._world
+	for _, descendant in root:GetDescendants() do
+		if descendant:IsA("Sound") and descendant.SoundGroup == nil then
+			descendant.SoundGroup = group
+		end
+	end
 end
 
 --[[
@@ -217,8 +285,7 @@ end
 
 	`exclude` leaves one player out of the audience. Pass the shooter for
 	anything they already heard locally; see the header. When it is set, `parent`
-	is ignored — the emitters have to live in each listener's own PlayerGui or
-	they would not be per-player at all.
+	is ignored and nothing is returned: the other clients play it, not this one.
 ]]
 function AudioService:playAt(
 	definition: SoundDefinition,
@@ -246,7 +313,7 @@ function AudioService:playAt(
 		Debris:AddItem(holder, DEBRIS_LIFETIME)
 	end
 
-	self:_track(sound, { holder }, category, definition)
+	self:_track(sound, holder, category, definition)
 	return sound
 end
 
@@ -254,10 +321,11 @@ end
      Use this for anything attached to a body: footsteps, vocalisations, a
      Tank's footfalls.
 
-     `exclude` costs the tracking: a per-player emitter cannot be welded to a
-     part in Workspace, so an excluded-listener sound is fixed at the part's
-     position when it started. Every caller that wants one is a one-shot impact
-     of a tenth of a second, which does not move far enough to notice. ]]
+     `exclude` costs the tracking: what the other clients are sent is a place,
+     so an excluded-listener sound is fixed at the part's position when it
+     started. Every caller that wants one is a reload cue, and nearly all of
+     those are over in a fraction of a second. The Tesla Rifle's is its whole
+     3.6-second recharge, and stays behind when its owner runs on. ]]
 function AudioService:playOn(definition: SoundDefinition, part: BasePart, exclude: Player?): Sound?
 	if typeof(part) ~= "Instance" or not part:IsA("BasePart") then
 		return nil
@@ -286,19 +354,22 @@ function AudioService:playOn(definition: SoundDefinition, part: BasePart, exclud
 end
 
 --[[
-	One emitter per listener, in that listener's own PlayerGui, so the excluded
-	player never receives the instance at all. That container is the only
-	server-side replication filter Roblox offers; there is no way to make a
-	single Workspace emitter inaudible to one client.
+	One WorldSound to every other player in earshot; their clients play it from a
+	part of their own in Workspace. There is no way to make a single server-made
+	emitter inaudible to one client, and the way round that this used to take, a
+	part inside each listener's PlayerGui, is not certain to be a place in the
+	world at all: Roblox's own reference says both that a Sound is positional
+	under any part and that the part has to be in Workspace. Only a second player
+	could have heard a teammate's rifle at full volume from across the map.
 
 	The sample and the pitch are chosen ONCE and shared: this is one event in the
 	world, and two survivors standing together hearing two different waveforms of
 	the same gunshot would read as two guns.
 
-	Returns nil — and costs nothing at all — when nobody is left to hear it,
-	which is the whole of solo play. `_admit` is deliberately called after that
-	check so an unheard sound never spends a voice. The out-of-earshot skip is
-	what keeps this affordable at 22 rounds a second.
+	Costs nothing at all when nobody is left to hear it, which is the whole of
+	solo play. `_admit` is deliberately called after that check so an unheard
+	sound never spends a voice. The out-of-earshot skip is what keeps this
+	affordable at 22 rounds a second.
 ]]
 function AudioService:_playExcluding(definition: SoundDefinition, position: Vector3, exclude: Player): Sound?
 	if definition == nil then
@@ -318,58 +389,60 @@ function AudioService:_playExcluding(definition: SoundDefinition, position: Vect
 	local reach = (definition.rollOffMax or 200) + AUDIBLE_SLACK
 	local reachSquared = reach * reach
 
-	-- The GUIs rather than the players: the second loop would otherwise look each
-	-- one up again, and a player who left in between would be a nil parent.
-	local guis: { Instance } = {}
+	local listeners: { Player } = {}
 	for _, player in Players:GetPlayers() do
 		if player == exclude then
 			continue
 		end
-		local playerGui = player:FindFirstChildOfClass("PlayerGui")
-		if not playerGui then
-			continue
+		--[[ Somebody watching hears from the teammate their camera is on, not
+		     from where their own body fell. Measured from the body, a dead
+		     player lost every reload and swing of the friend they were
+		     following. They are sent it all, as the tracers are (Remotes), and
+		     their own client's roll-off decides. ]]
+		if not Remotes.isWatching(player) then
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if not root or not root:IsA("BasePart") then
+				continue
+			end
+			local offset = root.Position - position
+			if offset:Dot(offset) > reachSquared then
+				-- Out of the definition's own rolloff.
+				continue
+			end
 		end
-		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") and (root.Position - position).Magnitude ^ 2 > reachSquared then
-			-- Out of the definition's own rolloff. At 22 rounds a second an
-			-- emitter for someone who cannot hear it is pure instance churn.
-			continue
-		end
-		table.insert(guis, playerGui)
+		table.insert(listeners, player)
 	end
 
-	if #guis == 0 then
+	if #listeners == 0 then
 		return nil
 	end
 
-	local category = self:_admit(definition, WORLD_SCOPE)
+	--[[ Billed to the player who made it. On the one clock everything else in
+	     the world shares, two players holding the same gun silenced half of
+	     each other's shots: the second inside MinRetriggerInterval is dropped,
+	     and each of the two is heard by somebody different. ]]
+	local category = self:_admit(definition, exclude)
 	if not category then
 		return nil
 	end
 
-	local id = AudioConfig.pickId(definition)
-	local pitch = random:NextNumber(definition.pitchMin or 1, definition.pitchMax or 1)
-
-	local holders = table.create(#guis)
-	local primary: Sound? = nil
-
-	for _, playerGui in guis do
-		local holder = self:_buildEmitter(position)
-		local sound = self:_buildSound(definition, id, pitch)
-		sound.Parent = holder
-		holder.Parent = playerGui
-		sound:Play()
-		self:_scheduleCut(sound, definition)
-		table.insert(holders, holder)
-		if not sound.Looped then
-			Debris:AddItem(holder, DEBRIS_LIFETIME)
-		end
-		primary = primary or sound
+	local payload = {
+		id = AudioConfig.pickId(definition),
+		position = position,
+		volume = definition.volume or 1,
+		pitch = random:NextNumber(definition.pitchMin or 1, definition.pitchMax or 1),
+		near = definition.rollOffMin or 12,
+		far = definition.rollOffMax or 200,
+		length = definition.length,
+		fadeOut = definition.fadeOut,
+	}
+	for _, player in listeners do
+		Remotes.Event.WorldSound:FireClient(player, payload)
 	end
 
-	self:_track(primary :: Sound, holders, category, definition)
-	return primary
+	self:_track(nil, nil, category, definition)
+	return nil
 end
 
 --[[ The anchored, unqueryable, untouchable part a positional sound rides on. ]]
@@ -482,7 +555,9 @@ function AudioService:stopAll()
 		voices[index] = nil
 		-- Stop before destroy: a looped sound can otherwise tick over one more
 		-- buffer on its way out.
-		voice.sound:Stop()
+		if voice.sound then
+			voice.sound:Stop()
+		end
 		self:_destroyVoice(voice)
 	end
 	table.clear(self._categoryCounts)
@@ -535,7 +610,8 @@ function AudioService:_admit(definition: any, scope: any): string?
 	     14-voice UI bucket for a roar and a siren per player (priority 6,
 	     and a tie never evicts) and then an objective tick per player: from
 	     five players up some lost the tick, and at eight two never heard the
-	     siren and nobody heard the tick. MaxConcurrent still caps the total. ]]
+	     siren and nobody heard the tick. A sound with an owner is billed to
+	     its owner for the same reason. MaxConcurrent still caps the total. ]]
 	if typeof(scope) == "Instance" and scope:IsA("Player") then
 		category = category .. "@" .. tostring(scope.UserId)
 	end
@@ -573,6 +649,7 @@ end
      outranks it. Returns false when everything playing matters more. ]]
 function AudioService:_evictWeakest(category: string?, priority: number): boolean
 	local voices = self._voices
+	local now = os.clock()
 	local weakestIndex: number? = nil
 	local weakestPriority = math.huge
 	local weakestStart = math.huge
@@ -582,13 +659,21 @@ function AudioService:_evictWeakest(category: string?, priority: number): boolea
 		--[[ Never a loop. A generator's hum and a hurt survivor's breathing are
 		     started once by their owners and never again, so evicting one in a
 		     busy fight silenced it for the rest of the round. ]]
-		if inScope and not voice.looped and voice.priority < priority then
-			local quieter = voice.priority < weakestPriority
-			local sameButOlder = voice.priority == weakestPriority and voice.startedAt < weakestStart
-			if weakestIndex == nil or quieter or sameButOlder then
-				weakestIndex = index
-				weakestPriority = voice.priority
-				weakestStart = voice.startedAt
+		if inScope and not voice.looped then
+			local sound = voice.sound
+			local stale = voice.repeated
+				and sound ~= nil
+				and sound.TimeLength <= 0
+				and now - voice.startedAt > STALE_AFTER
+			local rank = if stale then -1 else voice.priority
+			if rank < priority then
+				local quieter = rank < weakestPriority
+				local sameButOlder = rank == weakestPriority and voice.startedAt < weakestStart
+				if weakestIndex == nil or quieter or sameButOlder then
+					weakestIndex = index
+					weakestPriority = rank
+					weakestStart = voice.startedAt
+				end
 			end
 		end
 	end
@@ -615,18 +700,16 @@ function AudioService:_release(category: string)
 	end
 end
 
---[[ `id` and `pitch` are passed in only by the per-listener path, which has to
-     give every copy of one event the same waveform. Everywhere else they are
-     rolled here, per play. ]]
-function AudioService:_buildSound(definition: SoundDefinition, id: string?, pitch: number?): Sound
+function AudioService:_buildSound(definition: SoundDefinition): Sound
 	local sound = Instance.new("Sound")
 	-- pickId, never definition.id: reading the field takes the first sample of a
 	-- varied entry every single time, and Impact.Flesh fires on every hit.
-	sound.SoundId = id or AudioConfig.pickId(definition)
+	sound.SoundId = AudioConfig.pickId(definition)
+	sound.SoundGroup = if definition.bus == "Ambience" then self._ambience else self._world
 	sound.Volume = (definition.volume or 1) * MIX.MasterVolume
 	-- A fixed pitch is what turns a 900rpm SMG into a buzzsaw; the per-shot
 	-- spread in the config is the single cheapest thing that stops it.
-	sound.PlaybackSpeed = pitch or random:NextNumber(definition.pitchMin or 1, definition.pitchMax or 1)
+	sound.PlaybackSpeed = random:NextNumber(definition.pitchMin or 1, definition.pitchMax or 1)
 	sound.Looped = definition.looped == true
 	-- InverseTapered holds a sound at full volume close in and then falls off
 	-- fast, which is what makes a distant horde audible as a direction without
@@ -678,23 +761,25 @@ function AudioService:_scheduleCut(sound: Sound, definition: SoundDefinition)
 	end)
 end
 
-function AudioService:_track(
-	sound: Sound,
-	holders: { BasePart }?,
-	category: string,
-	definition: SoundDefinition
-)
+function AudioService:_track(sound: Sound?, holder: BasePart?, category: string, definition: SoundDefinition)
 	local now = os.clock()
+	for _, voice in self._voices do
+		if voice.definition == definition and voice.category == category then
+			voice.repeated = true -- see STALE_AFTER
+		end
+	end
 	table.insert(
 		self._voices,
 		{
 			sound = sound,
-			holders = holders,
+			holder = holder,
 			category = category,
+			definition = definition,
 			priority = definition.priority or 1,
 			startedAt = now,
-			expiresAt = now + UNKNOWN_LIFETIME,
-			looped = sound.Looped,
+			expiresAt = now + (if sound then UNKNOWN_LIFETIME else RELAYED_LIFETIME),
+			looped = sound ~= nil and sound.Looped,
+			repeated = false,
 		} :: Voice
 	)
 end
@@ -714,19 +799,18 @@ function AudioService:_sweep()
 
 	for read = 1, count do
 		local voice = voices[read]
+		local sound = voice.sound
 		-- Parented nowhere means something already took it: Debris beat us to
 		-- it, or a caller destroyed the Sound it was handed. Either way the slot
 		-- is free, and a looped voice has no other way to end.
-		local finished = voice.sound.Parent == nil
+		local finished = sound ~= nil and sound.Parent == nil
 
 		if not finished and not voice.looped then
-			local length = voice.sound.TimeLength
-			if length > 0 then
+			local length = if sound then sound.TimeLength else 0
+			if sound and length > 0 then
 				-- Only knowable once the asset has streamed in, so it is
 				-- recomputed every sweep rather than fixed at play time.
-				voice.expiresAt = voice.startedAt
-					+ length / math.max(voice.sound.PlaybackSpeed, 0.05)
-					+ TAIL_GRACE
+				voice.expiresAt = voice.startedAt + length / math.max(sound.PlaybackSpeed, 0.05) + TAIL_GRACE
 			end
 			finished = now >= voice.expiresAt
 		end
@@ -747,12 +831,9 @@ end
 
 function AudioService:_destroyVoice(voice: Voice)
 	-- Destroying an emitter takes its Sound with it; one Destroy, not two.
-	local holders = voice.holders
-	if holders then
-		for _, holder in holders do
-			holder:Destroy()
-		end
-	else
+	if voice.holder then
+		voice.holder:Destroy()
+	elseif voice.sound then
 		voice.sound:Destroy()
 	end
 end

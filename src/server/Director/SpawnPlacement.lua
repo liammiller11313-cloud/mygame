@@ -306,8 +306,9 @@ end
 	The server has no camera. A character's head faces where its owner's camera
 	faces in first person and in shift-lock, which is how this game is played, so
 	the head's LookVector is the server's honest read on what a player can see.
-	`SightCheckFovDegrees` is deliberately wider than any real camera FOV to
-	absorb the error in that assumption — being slightly too strict here costs a
+	`SightCheckFovDegrees` is wider than the picture on an ordinary screen (see
+	DirectorConfig) to absorb the error in that assumption — being slightly too
+	strict here costs a
 	spawn attempt, and being slightly too loose costs the whole illusion.
 ]]
 local function buildSurvey(survivors: { Model }): number

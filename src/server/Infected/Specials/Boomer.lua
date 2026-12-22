@@ -110,6 +110,16 @@ local BURST_CALL_SECONDS = 12
 
 local SCAN_INTERVAL = 0.2
 
+--[[ The approach: how often it groans as it walks, and how near somebody has to
+     be before it bothers. "Slow and loud" is the whole bargain with this
+     creature, and it used to walk up in silence. The distance is well inside the
+     sound's own reach: past it the groan is too faint to be a warning, and it
+     would take a voice from a sound that is one. ]]
+local GROAN_INTERVAL = 4
+local GROAN_RANGE = 150
+-- With nobody that near: how soon it looks again.
+local GROAN_RECHECK = 0.5
+
 --[[
 	── WHO A BOOMER WALKS AT ───────────────────────────────────────────────────
 	Nobody, until now. The Boomer left target selection entirely to the brain,
@@ -135,6 +145,7 @@ type State = {
 	phase: string,
 	phaseTime: number,
 	nextVomitAt: number,
+	nextGroan: number,
 	scanClock: number,
 	clusterClock: number,
 	target: Player?,
@@ -152,6 +163,7 @@ local function ensure(model: Model): State
 			phase = PHASE.Stalk,
 			phaseTime = 0,
 			nextVomitAt = 0,
+			nextGroan = 0,
 			scanClock = 0,
 			clusterClock = 0,
 			target = nil,
@@ -305,7 +317,9 @@ local function beginVomit(model: Model, brain: any, state: State, root: BasePart
 	-- Rooted while it heaves. The tell is worthless if the Boomer can close the
 	-- distance during it.
 	Support.pauseBrain(brain)
-	Support.playSound("BoomerIdle", root)
+	Support.telegraph(brain, VOMIT_WINDUP)
+	-- Not the groan it walks with: this one means only "it is about to".
+	Support.playSound("BoomerHeave", root)
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid.WalkSpeed = 0
@@ -317,6 +331,8 @@ local function endVomit(model: Model, brain: any, state: State, now: number)
 	state.phaseTime = 0
 	state.target = nil
 	state.nextVomitAt = now + VOMIT_COOLDOWN
+	-- It has just been loud. One Boomer, one voice at a time.
+	state.nextGroan = now + GROAN_INTERVAL
 
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	if humanoid then
@@ -355,7 +371,7 @@ local function stepVomit(model: Model, brain: any, state: State, root: BasePart,
 	     only at the start would make that dodge decorative. ]]
 	local landed = pickVomitTarget(model, root)
 	if landed then
-		Support.playSound("BoomerIdle", root)
+		Support.playSound("BoomerHeave", root)
 		bile(Registry.find("SurvivorService"), landed, BILE_SECONDS_VOMIT)
 
 		--[[ And they come. Called from where the VICTIM is standing rather than
@@ -391,6 +407,14 @@ function Boomer.onUpdate(model: Model, brain: any, dt: number)
 	if state.phase == PHASE.Vomit then
 		stepVomit(model, brain, state, root, dt, now)
 		return
+	end
+
+	if now >= state.nextGroan then
+		local heard = #survivorsWithin(root.Position, GROAN_RANGE) > 0
+		state.nextGroan = now + (if heard then GROAN_INTERVAL else GROAN_RECHECK)
+		if heard then
+			Support.playSound("BoomerIdle", root)
+		end
 	end
 
 	--[[ Steering runs whether or not there is bile ready. The walk IS the

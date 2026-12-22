@@ -62,7 +62,8 @@ ones you can change.
    (standby), a glowing power line runs from the last tower to the mast's switch
    for 6 seconds, and the arrow reads `RADIO MAST`. RADIO: *"That's every light
    tower. Power's flowing to the radio mast. Get it switched on."* From here on
-   nobody can join mid-round. The waves still come while you walk there.
+   no other server sends anybody into the round; a friend who is on this one can
+   still join it (below). The waves still come while you walk there.
 8. **POWER ON.** Hold interact at the mast's `Power Switch`: 3 seconds alone, 3.5
    for two, 4 for three or more. A hit cancels the hold. The red lights blaze and
    flash like an airport mast, the breaker slams in, any random event that is
@@ -255,19 +256,36 @@ sky goes a notch darker, until you relight it.
 
 - **Respawns.** At each breather, dead teammates come back with 50 health beside
   the lit tower nearest the team, or at the map's start when none is lit.
-- **Joining mid-round.** A newcomer watches until the next breather, then drops
-  in at full health beside the lit tower nearest the team (at the start if none
-  is lit); their screen says `YOU JOIN AT THE NEXT BREATHER`. Joining stays
-  open until every tower has been lit. After that a newcomer is told *"This
-  Campaign round is too far in. Pick a mode again when it ends."* Nobody goes
-  from a Campaign round straight into the next one (see *After*), so a watcher
-  who is not going to drop in (the finale has started, say) reads `PICK A MODE
-  AGAIN WHEN THE ROUND ENDS`.
-- **Leaving is final.** Somebody who uses LEAVE MATCH, or quits the game, after
-  wave 1 has started is not dropped back in, even if they rejoin the same
-  server; they can watch the rest of the round and pick a mode again once it
-  ends. Nor is anybody who ran out of lives. (Leaving during the prep with
-  nothing spent, they come back at the first breather.)
+- **Joining mid-round.** Before wave 1, and in any breather, a newcomer who picks
+  CAMPAIGN is in at once, at full health. In a wave they watch, and drop in at
+  the next breather beside the lit tower nearest the team (at the start if none
+  is lit); their screen counts down to it, `YOU JOIN IN 0:42`, and the team is
+  told they are coming. The finale has no breathers, so there they join as its
+  next wave starts (`YOU JOIN AT THE NEXT WAVE`). In its last wave they only
+  watch, and once the escape has started nobody new is let in: *"This Campaign
+  round is too far in. Pick a mode again when it ends."* Nobody goes from a
+  Campaign round straight into the next one (see *After*), so a watcher who is
+  not going to drop in reads `PICK A MODE AGAIN WHEN THE ROUND ENDS`. All of this
+  is for people on this server. The matchmaker stops sending strangers here from
+  others as soon as every tower has been lit.
+- **A dropped connection is not leaving.** Somebody whose connection drops, or who
+  quits the game, and is back on the same server while the round is still
+  running is put back in it as their game finishes loading, with nothing to pick:
+  at the next breather, or at once if one is running (in the finale, as its next
+  wave starts). They come back with the lives they had left and 50 health, and as
+  many falls behind them as they had, so nothing is gained by it. Nothing they had
+  done is lost by it either: their kills, how far their orders had got, and their
+  pay for the round all go on from where they were. Dropping out
+  and coming back in the same breather means waiting for the next one; whoever
+  was out of lives stays out; and whoever died in the finale stays dead in it
+  until the escape, as they would have. In the finale's last wave there is no way
+  in left, so they watch it, and are stood up for the escape with the dead.
+  (Whoever went while the map was loading, or in the prep with nothing spent, is
+  in at once before wave 1 and at the next breather after it, at full health.)
+- **LEAVE MATCH is final.** Somebody who uses it after wave 1 has started is not
+  dropped back in, whether or not they leave the server as well; they can watch
+  the rest of the round and pick a mode again once it ends. (In the prep, with
+  nothing spent, they can change their mind: they are back in at once.)
 - **No sleeper nest** is laid within 80 studs of a lit tower.
 - **Light.** Lit towers and the radio mast stay lit through a Blackout or a Power
   Failure: islands of light. On a map with no `Events/Lights` the blackout takes
@@ -299,7 +317,8 @@ fades to black in a fifth of a second, and under that black (the server waits up
 to a second for every screen to say it has):
 
 - the horde vanishes, anyone down or hanging is stood up, and every pin is let go;
-- the dead are brought back first, even a teammate who was out of lives, on the
+- the dead are brought back first, even a teammate who was out of lives, and with
+  them whoever's connection dropped out of the round and who is back, on the
   ground between the team and the helicopter;
 - everybody is held still where they stand, and nobody can be hurt.
 
@@ -311,7 +330,7 @@ top and bottom and calm music:
 | Opening | the camera climbs the radio mast to its blazing red lights | |
 | Sighting | far out over the map, the helicopter sees the signal and banks toward it, its searchlight sweeping the ground | I SEE YOUR SIGNAL — INBOUND! |
 | Inbound | it comes in low over the rooftops, the searchlight still hunting, filling the picture as it flares | |
-| Spotted | its searchlight hunts for the team, then settles on them, the camera easing in a little as it does | THERE YOU ARE — COMING DOWN! |
+| Spotted | its searchlight hunts for the team, then settles on them, with you in the picture (below), the camera easing in a little as it does | THERE YOU ARE — COMING DOWN! |
 | Touchdown | it sets down with its open door toward you | |
 | Boarding | the whole team runs to it and climbs in | EVERYBODY IN! |
 | Dust-off | it lifts off in its rotor wash, close enough to see who sits in the door, the whole helicopter (all but its blades) staying in the picture as it rises | HOLD ON TO SOMETHING. |
@@ -320,7 +339,9 @@ top and bottom and calm music:
 
 The helicopter has six seats; a seventh and an eighth player stand in the aisle.
 On your own screen you are the last aboard and sit in the open door. The
-helicopter and the people running to it are drawn on each screen; your real
+helicopter and the people running to it are drawn on each screen, each of them a
+copy of that player's own avatar, whether Roblox built it on its older joints or
+on the newer, upgraded ones (docs/ARCHITECTURE.md, Survivor poses); your real
 character never moves. The stand-ins always sit in Roblox's default sit for their
 rig (R15 or R6), whatever animation pack the player wears, because the seats are
 fitted to it; their run and walk are their own. In the built-in helicopter each
@@ -335,6 +356,25 @@ down and out. A helicopter of your own leaves the arms as the sit holds them, an
 its sitters sit still, unless it is a copy of the built-in that still carries
 `FL_BuiltInFit` (see the helicopter, section 2).
 
+Spotted is the shot where you see yourself found. Its camera belongs a few studs
+behind the team, looking up past them at the helicopter. In the three seconds
+before the shot the game looks at what is really round you, and where the radio
+mast, its hut, a building, a wall, low cover or a teammate would stand in front of
+somebody, it moves the camera round you to the nearest place that shows everybody:
+still behind you with the helicopter in the picture, where there is such a place,
+and otherwise from beside you, in front of you or over your head, the survivors
+alone, lit by the light that found them. Each screen chooses for its own player:
+your own whole face comes before anything else, then as many as it can of everyone
+within 30 studs of you. It never stands in a wall or in the mast, nor on the side
+that would have the helicopter turn round between one shot and the next.
+
+It looks for a place with room to spare round you first. Where there is none, as
+between the mast and its hut two or three studs apart, it looks again for one that
+has all of your head in it and no more, so there a shoulder may be behind something.
+Only where a body hardly fits (a passage not two studs wide, walled on both sides)
+can it find no view of you at all: then the shot plays from its usual place, and in
+Studio the Output says so (section 4).
+
 From the approach until the ride out the camera sways very slightly, as if
 hand-held, and the rotor wash buffets it near the ground; both stop with SCREEN
 SHAKE off. The rotor wash is a haze under the hover that thickens as it comes
@@ -342,7 +382,8 @@ down, settles to a light idle within a second of touchdown so the runs read, and
 surges at lift-off; its colour follows the ground (grey off paving, brown off
 grass and earth, pale off sand, white off snow, ice and water). Phones get no
 dust, and build the built-in helicopter without its close-up detail. The rotor
-plays through the master volume. Each pilot line fades out when its moment ends.
+follows MASTER VOLUME and SOUND EFFECTS. Each pilot line fades out when its moment
+ends.
 
 At night, which the real escape always is, the film lights its own helicopter so
 its body reads against the sky: a cool moonlight on the side the camera sees and
@@ -350,10 +391,17 @@ a fainter, colder one behind and above it that catches its edges, from the
 Sighting on, easing off as it comes down to you (the boarding keeps only a fifth
 of it, so it is barely changed) and back up as it lifts; far out, where the fog
 takes the hull, a faint cold sheen on its outline, never seen through a wall; and
-the picture's darks lifted a little and cooled, the sky still black. All of it
-belongs to the film and goes the moment the film ends; nothing in the round's own
-lighting is touched. Before dusk (a preview early in a Classic round) none of it
-is there.
+the picture's darks lifted a little and cooled, the sky still black. In the
+Sighting and the first second of Inbound the helicopter can be 400 studs off (over
+a very tall mast), and there it is drawn more strongly: a brighter edge and a paler
+body, its rotor solid so that it reads as a helicopter at a glance, a brighter
+searchlight beam, and its navigation lights, its searchlight and its red strobe as
+small points of light, the strobe reddening its edges as it flashes (under Reduce
+Motion it glows steadily instead). That fades out as it comes in, and from there on
+the film looks as it did. None of it is a light: nothing slides over the roofs or
+the team as it passes. All of it belongs to the film and goes the moment the film
+ends, however it ends; nothing in the round's own lighting is touched. Before dusk
+(a preview early in a Classic round) none of it is there.
 
 Each screen opens from its own black, so one that starts late fades up on the shot
 under way instead of cutting straight into it, and the black bars are whole from
@@ -373,9 +421,11 @@ the door sitters sit still.
 The film ends on black, and the results poster comes up out of it:
 
 - `ESCAPED` for everyone who boarded (`SURVIVED` for a winner who did not, such
-  as somebody sitting in the main menu; `WIPED OUT` for a loss);
+  as somebody who was only watching; `WIPED OUT` for a loss). It does not come up
+  over the main menu: whoever has that open was not in the round;
 - the verdict: `LIGHT TOWERS 3/3. THE CHOPPER GOT YOU OUT.`, or
-  `LIGHT TOWERS 3/3. YOU AND WALLY GOT OUT.` when Wally made it too. A loss reads
+  `LIGHT TOWERS 3/3. YOU AND WALLY GOT OUT.` when Wally made it too. Whoever only
+  watched them go reads `LIGHT TOWERS 3/3. THE CHOPPER GOT THEM OUT.` A loss reads
   `THE DARK TOOK YOU ON WAVE 9. LIGHT TOWERS 2/3.`, or in the finale
   `THE DARK TOOK YOU AT THE MAST. LIGHT TOWERS 3/3.` (with no radio mast,
   `THE DARK TOOK YOU BEFORE THE CHOPPER CAME. LIGHT TOWERS 3/3.`);
@@ -383,19 +433,24 @@ The film ends on black, and the results poster comes up out of it:
 
 Everybody who boarded earns 150 XP on top of the win (as Last Light and Wally
 pay in Classic), and everybody standing in a light tower's ring when it first
-lit earned 25 XP for it, win or lose (a relight pays nothing).
+lit earned 25 XP for it, win or lose (a relight pays nothing). The escape goes on
+their service record too (CAREER): the map's badge and a title to wear the first
+time, one more campaign won, and their fastest escape if they were there from the
+first wave.
 
 Win or lose, there is no map vote and no next round. Once the poster has had its
 8 seconds, everybody goes back to the main menu, which says `CHOOSE A MODE`:
 nothing is picked and no countdown runs, so nobody is put in another round
-without choosing one. (A Classic win is different: it goes on to the map vote,
-and the lobby counts down to the next round on its own.)
+without choosing one. The line under the poster's buttons counts it down: `BACK TO
+THE MENU IN 8`. (A Classic win is different: it goes on to the map vote, and the
+lobby counts down to the next round on its own. Its poster says `BACK TO THE LOBBY
+IN 30`, and can be closed before that.)
 
 - **PLAY AGAIN** on the poster picks CAMPAIGN for you straight away, and the
   lobby counts down to another Campaign round. The rest of the team still goes to
-  the menu at 8 seconds, and is in that round only if they pick it too (their
-  lobby panel shows its countdown, and the map vote card comes up for them too,
-  as for any round the server is starting; voting on it does not put them in).
+  the menu at 8 seconds. Tonight's sheet shows them that countdown, and the map vote card
+  comes up for them too, as for any round the server is starting: picking the
+  mode puts them in that round, and so does voting on its map.
 - **RETURN** on the poster goes to the menu at once.
 - From the menu, picking a mode starts the lobby countdown, and the map vote runs
   alongside it, as on a fresh server. A Campaign vote never offers the Backrooms.
@@ -511,9 +566,11 @@ tower there (`THROW BLUE, RED, YELLOW, GREEN`, as in the ring; the objective lin
 names the tower), and a name too long for the row is cut short with `…` (most
 names fit whole, all 20 characters).
 
-**The main menu's lobby panel**, during a Campaign round, has the waves fought as
-its big number, with `WAVE · LIGHT TOWERS 2/3` under it while the round still
+**Tonight's sheet on the main menu**, during a Campaign round, reads NOW SHOWING
+over the map's picture and has the waves fought as its big number, with `WAVE · LIGHT TOWERS 2/3` under it while the round still
 takes joiners, then `WAVE · THE FINALE` from every tower lit through the escape.
+Before the round, with the lobby on Campaign, neither the sheet nor the map vote
+mentions Crossroads' loot room, because it stays shut in Campaign.
 
 On a map with no radio mast, the words change: `SEND THE SIGNAL` on the card,
 `HOLD POWER ON AT LIGHT TOWER 3`, `POWER ON SIGNAL` on the prompt, the stamp
@@ -532,6 +589,12 @@ is missing*).
   does not wake the sleeper nests all at once (they wake on their own: gunfire, a
   touch, a hurt sleeper, or giving up). The Emergency Broadcast never plays
   its *"There is no transport"* script in Campaign.
+- **The bonus** is one of those events: put down 36 Infected in 90 seconds, or get
+  12 headshot kills (the numbers for two players), for 75 XP each. It is met
+  wherever the team happens to be fighting, a tower's ring included, and it is
+  the banner's alone: the objective line, the arrow and the card go on as if it
+  were not there. POWER ON stops it unpaid if it has not been met by then
+  (docs/RANDOM_EVENTS.md, *The bonus*).
 - **Which maps get blackouts.** None of the three Campaign maps has an
   `Events/Lights` folder, so Blackout and Power Failure need 8 of the map's own
   lamps (`EventConfig.Fallback.MinLamps`), not counting anything inside the mast.
@@ -1045,8 +1108,8 @@ parts below it, which is close but not exact, and the round checks it again.
 
 ### Starting a round
 
-- Press Play and pick **CAMPAIGN** on the main menu (it is in the Play panel's mode
-  row too). **Solo works**: one player is enough to start a Campaign round.
+- Press PLAY on the main menu and pick the **CAMPAIGN** card (it is in the Play
+  panel's mode row too). **Solo works**: one player is enough to start a Campaign round.
 - The map vote only offers maps that host Campaign.
 - With more players: Test tab > Clients and Servers, 2 to 4 players.
 
@@ -1090,17 +1153,16 @@ the escape: the pause is refused for those 30 seconds.
   step out of the ring. The drum holds the wave there; once 6 or more Commons are
   crowding the ring (more with more players), the tower goes out 8 seconds later.
 
-### The card steps aside in a small window
+### The countdown stands under the card
 
 The big countdown in the middle of the screen, in the prep and every breather,
-sits on the Campaign card on a phone under about 410 pixels tall (844 × 390
-included), and in a window under about 480 pixels tall. A boss bar or the
-spectate card above the card pushes it down onto the countdown in a window under
-about 600 pixels tall too. There the card **steps aside for the countdown and
-comes back when the wave starts. That is by design**, not a bug. It stays up
-while it shows a stamp, or while you stand in a ring that is being lit. Studio's
-docked game view, usually 540 to 650 pixels tall, keeps the card up through the
-countdown unless a boss bar or the spectate card is up.
+stands under the Campaign card on every screen. Where there is less room for it, a
+phone (844 × 390 included) or a small window with a boss bar up, it moves down,
+then shrinks. A small phone with a boss bar and an event's banner up at once has
+none left, and there the wave's own line at the top reads NEXT WAVE IN 10 instead.
+On a phone the **objective line steps aside while the countdown is up and comes
+back when the wave starts. That is by design**: it says the same thing as the
+number.
 
 ### Seeing a warning again
 
@@ -1204,7 +1266,20 @@ The hover line's reasons, word for word (`has`, `is` and `it` when the count is 
 | `[CutsceneController] no way in clear of the radio mast keeps the Sighting readable from its top light: the cutscene flies the most open of them` | the helicopter has no way in that reads well from the top of the mast: a very tall mast, or a crowded spot | Usually fine to leave. A lower top light, or a `Helicopter Pad` in the open, helps. |
 | `[CutsceneController] every way in passes the radio mast: …` or `every way out passes the radio mast: …` | the mast is in the way of every path in or out | Put a `Helicopter Pad` in the open, 40 or more studs from the mast, on the side the team comes from. |
 | `[CutsceneController] no standing room was found near the Finale Beacon, so the preview plays where you are` | preview only: no clear floor about 10 studs from the mast's foot to stand you on | Clear some ground round the foot. |
+| `[CutsceneSpotted] Spotted films from the authored place: 1 of 1 survivors in it, you among them, the helicopter in the shot (places weighed: 1)` | Studio only, once per film, and as normal: where the shot that finds you is about to be filmed from, and who is in it. `the authored place` is six studs straight behind you; where something stands in the way it reads `from -80 degrees round, 6.0 studs off, 0 up` (degrees round you from there), and ends `without the helicopter … the helicopter not in the shot` where it films you from beside you, in front of you or over your head. `half hidden` is somebody with part of their face behind a teammate or low cover | Nothing. If it ever says `you not`, or you are not plainly in the shot it describes, send Claude the line and a screenshot. |
+| `[CutsceneSpotted] no place round you shows anybody, so Spotted keeps its old place (places weighed: 776)` | Studio only: you ended the round somewhere too tight for any camera to see you, so that shot plays from where it always used to, whatever is in front of it | Send Claude the line and a screenshot of where you stood. |
 | `[CutsceneController] Name's avatar could not be copied for the cutscene (…), so they board out of sight` or `… was ready too late for the cutscene …` | that player's avatar could not be copied for the escape | Nothing to do with your map. Send Claude the line. |
+| `[CutsceneController] Name's avatar could not be copied for the cutscene (…), so a body built from it boards instead` or `…, so their real body boards instead` | the copy failed here too, and something else flies in its place: a fresh body made from that player's avatar, with no gun in its hands, or, for your own avatar on your own screen, your real body. The picture can look right, so this line is how you know | The same: send Claude the line. |
+
+In the last two rows the brackets say why the copy failed, and then, where a fresh
+body made from the avatar did not work either, why that one failed. With joints
+missing they read
+`the copy has only 2 working joints of the 4 a body needs: found 15
+AnimationConstraint (2 working: Head, LeftFoot; 13 switched off: …); the avatar
+itself has 15 AnimationConstraint (15 working)`: every joint found on the copy, by
+the part it moves, then a count of the avatar's own. Every avatar should board, on
+either kind of joint Roblox builds them on (`Motor6D`, and the newer
+`AnimationConstraint`), so send the whole line, brackets and all.
 
 ### Something broke in the code
 
@@ -1244,13 +1319,19 @@ skipped, or the round is won on time). Copy the whole line and send it to Claude
 - `[ModelKit] … has no property …; the journal left it alone`
 - `[RoundService] CampaignService:onPrep threw: …` and
   `[RoundService] the Campaign cutscene never ended the round; ending it now`.
+- `[StandInJoints] a stand-in's joints could not be turned, so it keeps its
+  clips' own pose: …`. Whoever it is still runs, climbs in and sits, but without
+  the moves the film makes itself: the arms up at a high door, and a door
+  sitter's arm folding in and its legs swinging.
 - `[CutsceneController]` lines with `could not be planned`, `could not be swept`,
   `stopped on an error`, `could not start`, `was not published`,
   `could not be fitted`, `close failed as the escape began`, `failed: …`, and
   `the radio mast's foot could not be read …`; and
   `the night light could not be built, so the film plays without it: …` or
   `the night light stopped, and the film goes on without it: …`, after which the
-  film plays on as it did before the night light (dark at night).
+  film plays on as it did before the night light (dark at night); and
+  `Spotted's camera keeps its usual place: …`, after which that one shot is filmed
+  from straight behind the team, whatever stands there.
 
 ### Quiet on purpose
 
@@ -1287,7 +1368,7 @@ escape's especially.
 | `Towers.OverrunEnabled` | `true` | crowds never put a tower out. |
 | `TowerPuzzles.Enabled` | `true` | no light tower asks for a puzzle: each unlocks straight to its white ring, and no puzzle spot is chosen or drawn. (`Debug.SkipPuzzles` does the same for a playtest, but still chooses and draws the spots.) |
 | `Cutscene.Enabled` | `true` | no escape: the round is won 1 second after the finale, straight to the results. |
-| `Cutscene.BringBackDead` | `true` | the dead stay down and do not board. |
+| `Cutscene.BringBackDead` | `true` | the dead stay down and do not board, and whoever is back after a dropped connection with no body yet only watches. |
 | `WallyConfig.Enabled` (in `src/shared/Config/WallyConfig.lua`) | `true` | no Wally, in any mode. |
 
 ### The numbers worth trying
@@ -1356,20 +1437,20 @@ saw.
 
 ### Menu and start
 
-- [ ] The main menu shows CLASSIC, VERSUS and CAMPAIGN ("Light the towers. Power
-      the mast. Get out."). Pick CAMPAIGN with the mouse, with a gamepad (A) and on
-      a phone (640 × 360): all three entries are easy to tap, side by side on the
-      phone, and none overlap. In a very small, squarish window (4:3 or 5:4, under
-      about 400 pixels tall) CAMPAIGN shrinks a little to stay inside its entry,
-      and a JOIN IN PROGRESS tag wraps onto two lines.
+- [ ] PLAY on the main menu opens three cards, CLASSIC, VERSUS and CAMPAIGN ("Light
+      the towers. Power the mast. Get out."). Pick CAMPAIGN with the mouse, with a
+      gamepad (A) and on a phone (640 × 360): the cards stand side by side on every
+      screen, none overlap, and each is easy to tap. On a narrow card CAMPAIGN is
+      set a little smaller, on the same line as the other two, and a JOIN IN
+      PROGRESS tag wraps onto two lines.
 - [ ] CAMPAIGN is in the Play panel's mode row too.
 - [ ] Alone, a Campaign round starts.
 - [ ] It is on Zombieville, Clinton or Crossroads, never the Backrooms, and its map
       vote never shows BACKROOMS.
 - [ ] In the prep the dark towers stand down the route, the card reads
       `LIGHT TOWERS 0/3`, the objective reads `Gear up — light tower 1 is up the
-      road` once the ready gate lets go (`Requisition and ready up — the round is
-      waiting on you` before that), and the arrow reads `LIGHT TOWER 1` and stays
+      road` once the ready gate lets go (`Requisition and ready up — wave 1
+      waits for the team` before that), and the arrow reads `LIGHT TOWER 1` and stays
       up through wave 1 (it may blink off for a moment as the round starts).
 - [ ] No cutscene preview plays by itself in a solo Campaign, Classic or Versus
       round; F8 still plays one (but not during Campaign's own escape).
@@ -1559,6 +1640,29 @@ saw.
       ground watching it fly off instead, on purpose. The screen goes black the
       moment the last wave ends: you never see the horde vanish or the dead
       stand up.
+- [ ] Spotted (about 11.6 to 15.2 s in) has you in it, whole head and shoulders,
+      with nothing in front of you: on every map with F8, on Crossroads at night
+      above all (where the mast stands right behind you), and in a real finale
+      with the team wherever it ended. The one place to end a real finale on
+      purpose is between the mast and its hut, in the two or three studs from one
+      to the other: there your whole head is in it, a shoulder perhaps not. Then
+      stand with your back against a wall, with a wall or crates about chin-high
+      behind you, in a corner, in a doorway and in a passage two or three studs
+      wide, and press F8 on a map with no `Finale Beacon`, or with it taken out
+      (with one, F8 moves you to it): none of your face is ever behind any of them,
+      nor cut off by the edge of the picture. The Output says where it films from
+      and who is in it (`[CutsceneSpotted] …`, section 4). From behind you the
+      helicopter is in the picture too, the searchlight itself on screen; from
+      beside you, in front of you or over your head it is out of the picture, on
+      purpose, and at night no sheet or straight edge of light lies across it. Two
+      to four players: each sees their own face whole on their own screen, and the
+      others within 30 studs in it as well.
+      The helicopter never seems to turn round at the cut into the shot or out of
+      it. With Reduce Motion on the same, from one still camera.
+- [ ] Nothing catches as Spotted begins. The game looks for that camera's place
+      through the last three seconds of Inbound, a little each frame: with four
+      players by the mast, on a tablet or a phone, Inbound runs as smoothly as the
+      Sighting before it, and the cut at 11.6 s is on time.
 - [ ] At night (every real escape): in the Sighting, Inbound and the dust-off the
       helicopter's body reads, not only its lights: a dark olive airframe with a
       cool moonlit side toward the camera and a faint cold edge along its roof,
@@ -1570,12 +1674,31 @@ saw.
       them and the team with it (if one does, bring FILL_RANGE and RIM_RANGE
       down toward 30). Once the film has faded and the poster is up, nothing
       of it is left: in the Explorer the helicopter is gone from the camera,
-      and no FL_MoonFill, FL_MoonRim or FL_MoonSheen is anywhere, and
-      Lighting's ClockTime, Brightness and ExposureCompensation read what they
+      and no FL_MoonFill, FL_MoonRim, FL_MoonSheen or FL_NightLamps is anywhere,
+      and Lighting's ClockTime, Brightness and ExposureCompensation read what they
       did before the film. Too bright or too dark: the numbers are at the top
       of src/client/Effects/CutsceneNight.lua (FILL_BRIGHTNESS,
       RIM_BRIGHTNESS, SHEEN_FILL_MAX, SHEEN_EDGE_MAX, LIFT). A preview with F8
       before dusk looks exactly as it used to.
+- [ ] At night by a very tall mast (Crossroads): in the Sighting (about 5 to 7.6 s)
+      and the first second of Inbound the helicopter reads at a glance, 400 studs
+      off: a pale body with a bright cold edge and its rotor turning, a white
+      point at the searchlight and a brighter beam from it, red and green points at
+      the tail's sides, a red flash about once a second that reddens its edges. As
+      it passes behind the mast or a roof all of that is hidden with it, points
+      included. By about 8.8 s it has faded into the look it had before, with no
+      jump but at the cut, and Inbound from there on, Spotted and the dust-off look
+      exactly as they did. The sky stays black, and no light moves over the roofs
+      or the team. The numbers are the FAR_ and LAMP_ ones at the top of
+      CutsceneNight.lua. Reduce Motion on: the red point is steady and the edges
+      never redden.
+- [ ] A film cut short leaves nothing behind. Press F8 at night, and in the Sighting,
+      with the helicopter in view, run
+      `workspace:SetAttribute("FL_RoundState", "Lobby")` in the client's command bar
+      (it changes nothing on the server): the picture fades back up to your own
+      camera, and in the Explorer nothing is left under the camera, neither the
+      helicopter nor FL_NightLamps. Again during Spotted: the same. (Stop the
+      playtest after: that client believes the round is over.)
 - [ ] The ride out is steady (no shake, no blade across the picture, nobody cut
       off at the top), and with Reduce Motion on it holds still on the helicopter
       after a short dip to black.
@@ -1591,6 +1714,20 @@ saw.
       it, the tail and the rotor head staying under the top bar. With Reduce
       Motion on too: there the dust-off is one wide still shot that holds all of
       it from the ground to the dip into the ride (with no ride, as it flies off).
+- [ ] Everybody in the film is their own avatar: play it with a friend and find
+      both of you in the run, the climb and the seats, on both screens, with your
+      own clothes, hair and hats, nobody missing or grey, and no yellow
+      `could not be copied` line in either Output (that line is what tells, alone
+      with F8 as well: a copy that fails can leave the picture looking right). In
+      the open door you face out, legs over the side, never with your back to the
+      camera. The same for one player on R6, if you can (Studio's File > Avatar
+      Settings). Where the door is high the arms swing up, hold and come down with
+      the body, never a beat behind it: for the two who sit in the open door
+      (everybody, when one or two play) that is a cabin floor more than 8 studs
+      over the ground outside it, and for anybody going to a seat inside, more
+      than 6.5. Once somebody sits, no arm or leg twitches, drifts or winds round.
+      When the film is over, no `FL_StandIn` is left under the camera in the
+      Explorer.
 - [ ] The door sitters' outer arms (Seat 1's right, Seat 2's left; you sit in
       Seat 2, or in Seat 1 when the teammate beside you stood aft of you) fold in
       smoothly as they land on the sill. On R15 the arm turns in at the shoulder
@@ -1643,13 +1780,13 @@ saw.
 - [ ] PLAY AGAIN on the poster: the menu opens with a CAMPAIGN countdown, the map
       vote (no BACKROOMS) opens with it once the 30 seconds after the round are
       up, and the next Campaign round starts about 50 seconds after the last one
-      ended. With two players, only the one who pressed PLAY AGAIN is in it; the
-      other goes to the menu at 8 seconds and stays there. Their lobby panel does
-      show that countdown (the panel always shows what the server is doing, and
-      picking CAMPAIGN would join it), and about 30 seconds after the end the map
-      vote card comes up over their menu as well (the vote is shown to everybody
-      on the server). Both are expected, not a bug: the round still starts
-      without them, whether or not they vote.
+      ended.
+- [ ] With two players, only one of them presses PLAY AGAIN: the other goes to the
+      menu at 8 seconds. Tonight's sheet shows them that countdown (it always shows what
+      the server is doing), and about 30 seconds after the end the map vote card
+      comes up over it as well. They vote on it, and nothing else: they are in the
+      round when it starts. If they neither vote nor pick CAMPAIGN, it starts
+      without them.
 - [ ] RETURN on the poster: the menu at once, `CHOOSE A MODE`, no countdown at any
       point.
 - [ ] From the menu, pick CAMPAIGN again: the countdown and the map vote (no
@@ -1664,12 +1801,12 @@ saw.
 - [ ] Phone: every puzzle prompt works with TAP and the USE button, and the keypad
       and the switch panel fit the screen. Gamepad: X opens them, the D-pad moves
       between their buttons, B closes them.
-- [ ] Phone (844 × 390): in the prep and the breathers the card steps aside under
-      the countdown, comes back when the wave lands, and stays up while you light a
-      tower.
-- [ ] Studio's docked game view (540 to 650 pixels tall): the card stays up through
-      the prep and the breathers, clear of the countdown, and steps aside only while
-      a boss bar or the spectate card stands above it. That is by design.
+- [ ] Phone (844 × 390): in the prep and the breathers the card stays up, the
+      countdown is under it, and only the objective line steps aside. It comes back
+      when the wave lands.
+- [ ] Studio's docked game view (540 to 650 pixels tall): the card and the objective
+      line both stay up through the prep and the breathers, clear of the countdown,
+      and a boss bar pushes the countdown down rather than under anything.
 - [ ] Phone: walking straight at a light tower, the arrow and its distance fade
       off the objective line and the card instead of printing over them, and come
       back as you turn away from it.
@@ -1681,7 +1818,7 @@ saw.
 - [ ] A 4:3 tablet (an iPad in the Device Emulator) and a 16:10 window: the escape
       shows the same picture between thicker bars, with nobody cut off in the last
       shot and no rotor showing at the top of it.
-- [ ] The master volume slider turns the rotor down with everything else.
+- [ ] MASTER VOLUME and SOUND EFFECTS each turn the rotor down with everything else.
 - [ ] Gamepad: X holds POWER ON.
 
 ### Classic and Versus after Campaign
@@ -1702,7 +1839,12 @@ With `Debug.PreviewCutscene` off (as committed):
 - [ ] A Classic win still goes on as it always has: the poster, the map vote 8
       seconds in, then the lobby counting down, and the next Classic round starts
       by itself about 50 seconds after the last one ended. A Classic wipe still
-      sends everybody to the menu at 8 seconds.
+      sends everybody to the menu at 8 seconds, except whoever has pressed PLAY
+      AGAIN on the poster by then: their round starts about 50 seconds after the
+      last one ended.
+- [ ] Classic takes a friend in as Campaign does: at once before wave 1 or in a
+      breather, otherwise at the next breather, at any wave (`YOU JOIN IN 0:42`).
+      In wave 15 they watch, and are in the next round.
 - [ ] Versus with 4 players (Clients and Servers) still splits the teams and swaps
       halves.
 - [ ] Versus with 4 players: at half time everybody presses RETURN TO LOBBY and
@@ -1719,19 +1861,36 @@ With `Debug.PreviewCutscene` off (as committed):
       escape.
 - [ ] A settings or vault panel left open as the escape starts closes cleanly.
 - [ ] A friend leaves during the escape: it carries on.
-- [ ] A friend joins mid-round: they watch (`YOU JOIN AT THE NEXT BREATHER`), then
-      drop in at full health beside a lit tower at the next breather. Joining
-      while a tower's puzzle is under way, their card shows its step, and the code
-      or the order once somebody has read it.
+- [ ] A friend joins mid-round: they watch (`YOU JOIN IN 0:42`, counting down to the
+      end of the wave), then drop in at full health beside a lit tower at the next
+      breather. You read that they are coming. Joining while a tower's puzzle is
+      under way, their card shows its step, and the code or the order once
+      somebody has read it.
+- [ ] A friend joins before wave 1, or while a breather is running: they are in at
+      once.
+- [ ] A friend dies once, then closes the game mid-wave and joins you again: they
+      never have to pick a mode. They watch, and drop in at the next breather at 50
+      health with two lives left. If they close it in a breather and are back
+      before the wave starts, they wait for the breather after.
+- [ ] The same in the finale: they join as its next wave starts (`YOU JOIN AT THE
+      NEXT WAVE`), unless they were dead when they went. In its last wave they
+      watch, and are on their feet for the escape: they board, and their poster
+      says `ESCAPED`.
+- [ ] A friend closes the game while the round's map is loading, or in the prep, and
+      joins you again: they never have to pick a mode. Before wave 1 they are in at
+      once, after it at the next breather, at full health.
+- [ ] A friend's connection drops and you are alone: open the pause menu, and the
+      horde stands still until their game has loaded. While they load it reads
+      `PAUSED WHILE (their name) LOADS IN.`
 - [ ] (Live servers) A player the matchmaker sends from another server is let in
       only once their game has loaded, never while still on the loading screen.
-- [ ] Once every tower is lit, a newcomer is told the round is too far in and to
-      pick a mode again when it ends (never that they are in the next one). One who
-      joins during the finale keeps the main menu through the escape and sees the
-      poster.
+- [ ] During the escape a newcomer is told the round is too far in and to pick a
+      mode again when it ends (never that they are in the next one), and keeps the
+      main menu through it and after it: the poster does not come up over the menu.
 - [ ] A friend uses LEAVE MATCH after wave 1 starts: they are not dropped back in
-      this round, and the main menu's lobby panel shows them the number of waves
-      fought, which passes 14 in overtime.
+      this round, not even after closing the game and joining again, and tonight's
+      sheet on the main menu shows them the number of waves fought, which passes 14
+      in overtime.
 - [ ] Two of you finish POWER ON at the same moment: one finale.
 - [ ] Eight players: everybody boards, the seventh and eighth standing in the
       aisle.

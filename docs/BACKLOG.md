@@ -73,6 +73,26 @@ reads as "harder to kill" from the only seat that matters. The honest answer is
 promoting difficulty out of personal settings into a lobby vote, which is a
 bigger change and makes the whole team agree. **Decide before building.**
 
+### 6. A Tank and a Metallic hit through a house wall
+
+Found on 2026-12-22, older than that. A swing asks how far and at what angle,
+never what is in between (`Tank.lua`, `InfectedBrain.lua`), so one walking along
+the outside of a wall hits whoever stands within 12 studs on the inside.
+
+Only looking for a wall before the blow lands is not the fix. It would make a
+closed room, and the far side of a van, places where nothing can touch anybody.
+When the swing starts, whom it lands on and when the Tank counts as stuck have to
+change together, and only for a wall taller than its shoulder. Whether a closed
+room may be safe at all is a design decision.
+
+### 7. A Tank gives up on a roof whose stairs are behind the building
+
+Found on 2026-12-22, older than that. `stepPursue` calls three one-second looks
+without coming nearer "stuck", and the way round a building is longer than that:
+it turns back and runs at the front wall. Offline it never got up in 60 tries.
+Counting a look only when the Tank has hardly moved either is the first thing to
+try. Then check that one led in circles round a pillar still breaks out of it.
+
 ---
 
 ## Gore
@@ -422,7 +442,8 @@ and a thumb goes to what it is reading.
 **The prompt is the button now.** On touch it draws itself as a panel and takes
 the tap — press holds `Interact`, lift releases it, so a tap picks a gun up and a
 held thumb revives a teammate with the bar filling under the finger doing it. The
-corner button stays, and still swaps to PING when there is nothing to use.
+corner button stays, and on a phone still swaps to PING when there is nothing to
+use; a tablet has room for a PING of its own.
 
 ### Controllers were told to press E — **fixed**
 
@@ -621,10 +642,9 @@ single strongest argument in this file for treating prose as code.
 
 - **`InfectedPoseController`** holds its cull and stride bands as literals, and
   duplicates the desktop defaults between module scope and `adoptDeviceBands`.
-- **The ammo-crate broadcast has no consumer.** The server sends which crate
-  went, its index and its respawn time to everybody; the only handler reads one
-  field for one player. A burned crate is information the team needs, and the
-  wire already carries it.
+- **The ammo-crate broadcast is only half read.** The HUD tells everybody who
+  took a crate. Which crate it was and when it comes back are still on the wire
+  and shown to nobody.
 - **Three audio cues are defined with real ids and never played** —
   `UI.MenuPage`, `WeaponReload.Bolt`, `Gore.Squelch`.
 - **Two files are near Luau's 200-locals-per-scope ceiling** — `MainMenuController`

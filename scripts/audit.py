@@ -2230,8 +2230,10 @@ for _path in files:
 # read — and ServiceTag, which resolves titles first, draws it with the earned
 # mark on every one of them. Nothing errors anywhere. A label that repeats a
 # pass label, a grade or a debrief badge word is the same confusion on the
-# screen: "◆ MEDIC" beside the MEDIC badge a debrief just stamped reads as one
-# thing when it is two.
+# screen: "◆ TEAM MEDIC" beside the TEAM MEDIC badge a debrief just stamped
+# reads as one thing when it is two. The pass's own labels are held to the
+# badges the same way. That one did happen: its first callsign and the badge for
+# a round with nothing special in it were both SURVIVOR, on one row.
 #
 # The lengths are budgets other files spend. The id is saved in the profile's
 # callsign slot, so its length is bytes in every save that wears it; eleven is
@@ -2246,8 +2248,14 @@ for _path in files:
 #     may share one — titleEarned reads the counter, but the feats and the
 #     record view find a title BY ITS RUNG (titleAt, first match), so an
 #     off-ladder or second title is earned and never announced;
-#   * every ladder stat must be a LeaderboardConfig.blankLifetime key — a ladder
-#     on a counter nobody keeps reads 0 for everybody, forever;
+#   * every ladder stat must be a LeaderboardConfig.blankLifetime key, or one of
+#     RecordConfig.Mastery's counts, which recordOf adds up from the kills by
+#     weapon — a ladder on a counter nobody keeps reads 0 for everybody, forever;
+#   * a Mastery count is never also a saved counter — recordOf starts each one at
+#     0, so the saved number would be drawn as nothing — and its key is a class
+#     some gun in WeaponConfig has, or nothing ever adds to it;
+#   * every campaign's counter and every personal best is a saved counter, for
+#     the reason a ladder's is;
 #   * rungs strictly ascending — reached() and nextRung() walk them in order;
 #   * Significance names every ladder exactly once, and LiveStats names only
 #     ladders — crossed() ranks by the one, the pending marks walk the other;
@@ -2325,7 +2333,7 @@ if _RECORD_PATH in code:
 
     # ── what the record is compared against ──
     _pc_text = code.get(SRC / "shared/Config/ProgressionConfig.lua", "")
-    _pass_body, _ = _table40(_pc_text, "local PASS_TRACK")
+    _pass_body, _pass_at = _table40(_pc_text, "local PASS_TRACK")
     _pass_ids, _pass_labels = set(), set()
     if _pass_body:
         _pass_ids = set(re.findall(r'\bid = "([^"]*)"', _pass_body))
@@ -2338,12 +2346,20 @@ if _RECORD_PATH in code:
     _badge_words = set()
     if _rules_body:
         _badge_words = set(re.findall(r'\btitle = "([^"]+)"', _rules_body))
-        # The two fallbacks (SURVIVOR, FELL FIGHTING) are constants badgesFor hands out.
+        # The two fallbacks (MADE IT, FELL FIGHTING) are constants badgesFor hands out.
         _hands_out = re.search(r"function ResultsReveal\.badgesFor\b.*?\nend\b", _rr_text, re.S)
         if _hands_out:
             for _const, _word in re.findall(r'^local ([A-Z][A-Z0-9_]*) = "([^"]+)"$', _rr_text, re.M):
                 if re.search(r"\b%s\b" % _const, _hands_out.group(0)):
                     _badge_words.add(_word)
+        for _tier in re.finditer(r'\blabel = "([^"]*)"', _pass_body or ""):
+            for _word in sorted(_badge_words):
+                if re.search(r"(?<![A-Z])%s(?![A-Z])" % re.escape(_word), _tier.group(1)):
+                    problems.append(
+                        f"{rel(SRC / 'shared/Config/ProgressionConfig.lua')}:{lineno(_pc_text, _pass_at + _tier.start())}  "
+                        f"the pass's {_tier.group(1)!r} carries the debrief badge {_word!r} — somebody "
+                        f"wearing it can have the same word twice on their row of the poster"
+                    )
     else:
         _missing40("ResultsReveal's badge RULES", "title labels cannot be checked against the debrief's words")
 
@@ -2367,6 +2383,46 @@ if _RECORD_PATH in code:
     if not _styles:
         _missing40("UITheme.ServiceTag.Grades", "no grade can be checked for a chip style")
 
+    # ── what is counted by weapon and by campaign, and the bests ──
+    _wc_text = code.get(SRC / "shared/Config/WeaponConfig.lua", "")
+    _classes = set(re.findall(r'\bclass = "([^"]+)"', _wc_text))
+    if not _classes:
+        _missing40("WeaponConfig's classes", "no mastery can be checked against a gun")
+    _ma_body, _ma_at = _table40(_rc, "RecordConfig.Mastery =")
+    _mastery = dict(re.findall(r'\b(\w+) = "(\w+)"', _ma_body or ""))
+    if not _mastery:
+        _missing40("RecordConfig.Mastery", "its ladders cannot be told from counters nobody keeps")
+    for _class, _stat in _mastery.items():
+        _line = lineno(_rc, _ma_at)
+        if _classes and _class not in _classes:
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig.Mastery has a row for {_class!r}, which is no "
+                f"WeaponConfig class — no kill ever adds to {_stat!r}"
+            )
+        if _stat in _blank:
+            problems.append(
+                f"{_rc_rel}:{_line}  RecordConfig.Mastery counts {_stat!r}, which is also a "
+                f"LeaderboardConfig.blankLifetime key — recordOf writes the count over the saved number"
+            )
+    _ca_body, _ca_at = _table40(_rc, "RecordConfig.Campaigns =")
+    _campaigns = dict(re.findall(r'\b(\w+) = "(\w+)"', _ca_body or ""))
+    if not _campaigns:
+        _missing40("RecordConfig.Campaigns", "no campaign's counter can be checked")
+    _be_body, _be_at = _table40(_rc, "RecordConfig.Bests =")
+    _bests = [_stat for _stat, _, _ in _rows40(_be_body or "", "stat")]
+    if not _bests:
+        _missing40("RecordConfig.Bests", "no personal best can be checked")
+    for _what, _stats, _at40 in (
+        ("Campaigns", _campaigns.values(), _ca_at),
+        ("Bests", _bests, _be_at),
+    ):
+        for _stat in _stats:
+            if _blank and _stat not in _blank:
+                problems.append(
+                    f"{_rc_rel}:{lineno(_rc, _at40)}  RecordConfig.{_what} names {_stat!r}, which is not "
+                    f"a LeaderboardConfig.blankLifetime key — it is never saved, so it reads 0 forever"
+                )
+
     # ── the record itself ──
     _ladders = {}  # stat -> (rungs, line)
     _lad_body, _lad_at = _table40(_rc, "RecordConfig.Ladders =")
@@ -2383,11 +2439,11 @@ if _RECORD_PATH in code:
                 f"and can never be reached"
             )
         _ladders.setdefault(_stat, (_rungs, _line))
-        if _blank and _stat not in _blank:
+        if _blank and _stat not in _blank and _stat not in _mastery.values():
             problems.append(
-                f"{_rc_rel}:{_line}  RecordConfig ladder {_stat!r} is not a "
-                f"LeaderboardConfig.blankLifetime key — nothing counts it, so every player reads 0 "
-                f"on it forever and its marks cannot be earned"
+                f"{_rc_rel}:{_line}  RecordConfig ladder {_stat!r} is neither a "
+                f"LeaderboardConfig.blankLifetime key nor one of RecordConfig.Mastery's counts — "
+                f"nothing counts it, so every player reads 0 on it forever and its marks cannot be earned"
             )
         if not _rungs:
             problems.append(f"{_rc_rel}:{_line}  RecordConfig ladder {_stat!r} has no rungs audit.py can read")

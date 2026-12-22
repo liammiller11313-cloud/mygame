@@ -6,6 +6,9 @@
 		local inset = SafeArea.read()               -- at layout time, never per frame
 		local width, height = SafeArea.usable(gui)  -- a ScreenGui's own drawable size
 		SafeArea.changed:connect(relayout)          -- at most once a frame
+		SafeArea.bleed(gui)                         -- a screen that is only a tint or a fade
+		SafeArea.cover(scrim)                       -- the backdrop of a screen with words on it
+		local safe = SafeArea.inner(gui)            -- a picture with a whole menu on it
 
 	── WHY ONE MODULE ──────────────────────────────────────────────────────────
 	The menu's kicker is moving into the letterbox's top bar, right beside
@@ -22,10 +25,49 @@
 	laid out inside a ScaleLayer, in reference pixels, so every number returned
 	here is already divided by ScaleLayer's factor and can be used as an offset
 	inside any scaled layer as it stands. usable() does the same for a
-	ScreenGui's own AbsoluteSize, which is the honest measure of what a screen
-	can draw on: a ScreenGui that ignores the inset still stays inside the
-	device's safe area on a phone with a notch, and the camera's viewport does
-	not know that.
+	ScreenGui's own AbsoluteSize, or a frame's, which is the honest measure of
+	what that screen can draw on whatever insets it has.
+
+	── THE PICTURE IS WIDER THAN THE SAFE AREA ─────────────────────────────────
+	A phone with a notch draws the world to the edges of its glass and keeps
+	every ScreenGui, even one that ignores the top bar's inset, inside the
+	device's safe area: on an iPhone 14 held sideways, 47 points in from each
+	end. That is right for anything read or pressed and wrong for anything that
+	is meant to be the picture itself. The tint, the vignette and the fade to
+	black all stopped at that line, so the world stood bright in a strip down
+	each side of a darkened screen. Camera.ViewportSize is the safe area too,
+	so nothing in the numbers ever showed it.
+
+	bleed(gui) is for a screen that is only decoration: it goes to the true
+	edges and nothing on it can be read or pressed, so nothing can be lost
+	behind the notch.
+
+	cover(piece) is for the backdrop of a screen that has words or buttons on
+	it as well: a panel's scrim, a poster's band, the bars of the film. The
+	screen stays in the safe area and that one piece hangs over its edge. This
+	is the one to reach for first, because of what it leaves alone. The
+	ScreenGui keeps its corner and its size, so a layout measured from it, and
+	a mark placed from WorldToViewportPoint, mean what they always meant; and a
+	margin reported wrong would cost a strip of light, never a word under the
+	notch. Widgets.scrim does it for every panel.
+
+	inner(gui) is for a picture with a whole menu on it: the ScreenGui goes to
+	the edges, and the frame handed back is the safe rect, for the layer
+	everything readable lives in. Its corner is then the corner of the glass,
+	some 60 points from the one WorldToViewportPoint counts from, so nothing
+	that follows the world may hang from it, nor from a screen that bleeds.
+	edges() is the margins themselves, in reference px like the rest, for a
+	screen that lays its own bands out.
+
+	Roblox has an older answer of its own: a piece that fills the safe area is
+	stretched to the glass by itself (SafeAreaCompatibility's
+	FullscreenExtension, on by default), where ClipToDeviceSafeArea lets it
+	show, which by default it does not. Roblox asks for it not to be used in
+	new work, it does nothing for a band that is only as wide as the screen,
+	and what it makes of a picture already bigger than the glass is not
+	written down. So every call here sizes its own pieces and switches it off,
+	except on an engine that cannot report the margins, where cover() leaves
+	it to do what this module could not.
 
 	── TopbarInset, GUARDED ────────────────────────────────────────────────────
 	GuiService.TopbarInset is the free part of Roblox's top bar, as a Rect in
@@ -48,16 +90,20 @@
 	── changed ─────────────────────────────────────────────────────────────────
 	Fired with no arguments whenever any of these numbers may have moved: the
 	viewport resizing (which also moves the factor they are divided by), the
-	camera being replaced, or the top bar changing. Those come in bursts — a
-	window being dragged is a resize every frame — so a burst is one deferred
-	fire, at the end of the frame, after ScaleLayer has rescaled its layers.
+	camera being replaced, the top bar changing, or a phone being turned over,
+	which takes a notch from one end of the picture to the other and leaves
+	the viewport exactly the size it was. Those come in bursts — a window
+	being dragged is a resize every frame — so a burst is one deferred fire,
+	at the end of the frame, after ScaleLayer has rescaled its layers.
 	Connected once, when this module loads; no screen has to watch the camera
 	itself.
 
-	Pure apart from that: it builds nothing and owns no loop.
+	Pure apart from that, inner()'s one frame and the pieces handed to cover():
+	it owns no loop.
 ]]
 
 local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -69,6 +115,15 @@ local ScaleLayer = require(script.Parent.ScaleLayer)
 --[[ The share of each edge a television may cut off, which is the margin
      consoles ask anything readable to keep inside. ]]
 local TITLE_SAFE = 0.05
+
+--[[ How long after a phone is turned over the margins are asked for a second
+     time. Nothing says whether they have moved yet when the turn is reported,
+     and half a second is past the end of the phone's own animation. ]]
+local TURN_SETTLE = 0.5
+
+--[[ How far a scale may miss an edge by and still be at it. A scale is kept as a
+     32-bit number, so a third and two thirds need not make a whole. ]]
+local SCALE_SLACK = 0.001
 
 export type Insets = {
 	-- The bottom edge of Roblox's top bar (0 when there is none).
@@ -113,6 +168,75 @@ end
 local function tenFoot(): boolean
 	local ok, answer = pcall(GuiService.IsTenFootInterface, GuiService)
 	return ok and answer == true
+end
+
+-- How far the device's safe area stands in from each edge of the picture.
+export type Edges = { left: number, top: number, right: number, bottom: number }
+
+-- The sides a piece goes past the safe area on: the ones that are true.
+export type Sides = { left: boolean?, top: boolean?, right: boolean?, bottom: boolean? }
+
+--[[ The device's own margins in REAL px, or nil on an engine that cannot say.
+     GetInsetArea gives each area as a Rect measured from the same corner, so
+     the margin is the difference between the whole picture's and the safe
+     one's, edge by edge. ]]
+local function deviceEdges(): Edges?
+	local ok, full, safe = pcall(function()
+		local service = GuiService :: any
+		return service:GetInsetArea(Enum.ScreenInsets.None),
+			service:GetInsetArea(Enum.ScreenInsets.DeviceSafeInsets)
+	end)
+	if not ok or typeof(full) ~= "Rect" or typeof(safe) ~= "Rect" then
+		return nil
+	end
+	return {
+		left = math.max(safe.Min.X - full.Min.X, 0),
+		top = math.max(safe.Min.Y - full.Min.Y, 0),
+		right = math.max(full.Max.X - safe.Max.X, 0),
+		bottom = math.max(full.Max.Y - safe.Max.Y, 0),
+	}
+end
+
+--[[ What one px of offset inside `object` comes to on the screen: every UIScale
+     from it up to its ScreenGui, multiplied. The scale factor in a ScaleLayer,
+     1 straight on a ScreenGui, so the pieces below are measured right in
+     either. ]]
+local function scaleInside(object: Instance?): number
+	local scale = 1
+	local each = object
+	while each and not each:IsA("LayerCollector") do
+		local own = each:FindFirstChildOfClass("UIScale")
+		if own then
+			scale *= own.Scale
+		end
+		each = each.Parent
+	end
+	return math.max(scale, 0.01)
+end
+
+--[[ A margin of `real` px as an offset drawn at `scale`, rounded up. An offset
+     is stored as a whole number, so an iPhone's 47 px at the 0.75 floor would
+     go in as 62 and come out as 46.5: half a px of daylight left down the edge
+     of the glass. ]]
+local function offsetFor(real: number, scale: number): number
+	return math.ceil(real / scale)
+end
+
+--[[ Whether `piece` is at the edge of its layer, or past it, on every side it is
+     to go past. One that has not been given its Size or its Position yet is not. ]]
+local function reaches(piece: GuiObject, sides: Sides?): boolean
+	local position, size, anchor = piece.Position, piece.Size, piece.AnchorPoint
+	local left = position.X.Scale - anchor.X * size.X.Scale
+	local top = position.Y.Scale - anchor.Y * size.Y.Scale
+	local function short(gap: number, wanted: boolean?): boolean
+		return (sides == nil or wanted == true) and gap > SCALE_SLACK
+	end
+	return not (
+		short(left, sides and sides.left)
+		or short(top, sides and sides.top)
+		or short(1 - left - size.X.Scale, sides and sides.right)
+		or short(1 - top - size.Y.Scale, sides and sides.bottom)
+	)
 end
 
 local function flush()
@@ -177,12 +301,152 @@ end
 
 --[[ How much room `gui` has to draw in, in reference px: its own AbsoluteSize
      over the factor. For a ScreenGui that is the rect its ScreenInsets leave
-     it (the device-safe area, for one that ignores the inset), not the
-     camera's whole viewport. ]]
+     it: the device-safe area for one that ignores the inset, and the whole
+     picture for one that bleeds, whose readable room is its inner() frame's. ]]
 function SafeArea.usable(gui: GuiBase2d): (number, number)
 	local scale = factor()
 	local size = gui.AbsoluteSize
 	return size.X / scale, size.Y / scale
+end
+
+--[[ How far the picture runs past the safe area on each side, in whole
+     reference px, rounded up: what a bar or a scrim hanging inside a safe
+     frame has to grow by to reach the glass. All 0 on a screen with no notch,
+     and on an engine that cannot say. ]]
+function SafeArea.edges(): Edges
+	local scale = factor()
+	local real = deviceEdges()
+	if not real then
+		return { left = 0, top = 0, right = 0, bottom = 0 }
+	end
+	return {
+		left = offsetFor(real.left, scale),
+		top = offsetFor(real.top, scale),
+		right = offsetFor(real.right, scale),
+		bottom = offsetFor(real.bottom, scale),
+	}
+end
+
+--[[ `gui` out to the picture's true edges. Only for a screen nothing is read
+     from or pressed on: whatever it draws near an edge can be behind the
+     notch. Set IgnoreGuiInset first, as every screen here does.
+
+     It is also a witness. Where a screen like this has its corner is the
+     margin itself, so the engine moves it at the moment a notch changes ends,
+     which no other signal is promised to follow. ]]
+function SafeArea.bleed(gui: ScreenGui)
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	gui.SafeAreaCompatibility = Enum.SafeAreaCompatibility.None
+	gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(schedule)
+end
+
+--[[ `piece`, which already fills its safe layer, on out to the glass: a scrim,
+     a fade, or a clear frame holding several such layers. `sides` names the
+     sides it goes past, for a piece that only touches some of them (a band
+     across the screen is left and right); left out, it is all four.
+
+     Call it once, with the piece parented and at the Position and Size it has
+     on a screen with no notch, and leave both alone from then on: they are
+     kept right here as the screen changes. A piece its owner goes on resizing
+     goes inside a clear frame that is covered instead. Its parent has to
+     reach the safe area's edge on every side it goes past: a ScaleLayer, a
+     plain ScreenGui or inner()'s frame does.
+
+     Called before the piece is ready it leaves it alone and says so, on every
+     screen, since neither mistake shows on one with no notch when it is made.
+     With no ScreenGui above it yet there is no clipping to switch off, and the
+     strip stays. With no Size yet it would keep that empty one as the Size to
+     go back to, and take the piece off the screen the next time a window is
+     dragged or a phone turned over.
+
+     One px further than the margin wherever there is one. Nothing says how
+     GetInsetArea rounds, and a px of scrim past the glass is nothing where a
+     px short of it is a line of light. ]]
+function SafeArea.cover(piece: GuiObject, sides: Sides?)
+	local gui = piece:FindFirstAncestorWhichIsA("ScreenGui")
+	if not gui or not reaches(piece, sides) then
+		warn(
+			string.format(
+				"[SafeArea] cover(%s) came before the piece had %s. It is left inside the safe area, so on a "
+					.. "phone with a notch the picture stays bright beside it",
+				piece:GetFullName(),
+				if gui then "its Size and Position" else "a ScreenGui above it"
+			)
+		)
+		return
+	end
+	gui.ClipToDeviceSafeArea = false
+	if not deviceEdges() then
+		return
+	end
+	gui.SafeAreaCompatibility = Enum.SafeAreaCompatibility.None
+
+	local position, size, anchor = piece.Position, piece.Size, piece.AnchorPoint
+	local function place()
+		local real = deviceEdges()
+		if not real then
+			return
+		end
+		local scale = scaleInside(piece.Parent)
+		local function past(margin: number, wanted: boolean?): number
+			local goes = sides == nil or wanted == true
+			return if goes and margin > 0 then offsetFor(margin + 1, scale) else 0
+		end
+		local left = past(real.left, sides and sides.left)
+		local top = past(real.top, sides and sides.top)
+		local across = left + past(real.right, sides and sides.right)
+		local down = top + past(real.bottom, sides and sides.bottom)
+		piece.Size = size + UDim2.fromOffset(across, down)
+		piece.Position = position + UDim2.fromOffset(anchor.X * across - left, anchor.Y * down - top)
+	end
+	place()
+	local connection = SafeArea.changed:connect(place)
+	piece.Destroying:Once(function()
+		connection:disconnect()
+	end)
+end
+
+--[[ `gui` out to the true edges, and a clear frame over the device-safe rect
+     back: the parent for its ScaleLayer and everything else that has to be
+     read or pressed. What is parented to `gui` itself reaches the glass.
+     `parent` is for a screen whose pieces hang from one full-size root of its
+     own (the main menu's, switched on and off as one): the frame goes in there
+     instead, in creation order with the rest.
+
+     The frame follows the device (a phone turned over swaps its notch from one
+     side to the other) for as long as the ScreenGui lives. On an engine that
+     cannot measure the margins the ScreenGui is left as it was, inside the safe
+     area, and the frame fills it: the strip at the edges stays, and nothing
+     ends up under a notch. ]]
+function SafeArea.inner(gui: ScreenGui, name: string?, parent: GuiObject?): Frame
+	local frame = Instance.new("Frame")
+	frame.Name = name or "Safe"
+	frame.BackgroundTransparency = 1
+	frame.BorderSizePixel = 0
+	frame.Size = UDim2.fromScale(1, 1)
+	frame.Parent = parent or gui
+
+	if not deviceEdges() then
+		return frame
+	end
+	SafeArea.bleed(gui)
+
+	local function place()
+		local real = deviceEdges()
+		if real then
+			local scale = scaleInside(frame.Parent)
+			local left, top = offsetFor(real.left, scale), offsetFor(real.top, scale)
+			frame.Position = UDim2.fromOffset(left, top)
+			frame.Size =
+				UDim2.new(1, -left - offsetFor(real.right, scale), 1, -top - offsetFor(real.bottom, scale))
+		end
+	end
+	place()
+	local connection = SafeArea.changed:connect(place)
+	gui.Destroying:Once(function()
+		connection:disconnect()
+	end)
+	return frame
 end
 
 -- ── wiring, once ────────────────────────────────────────────────────────────
@@ -202,5 +466,17 @@ end)
 if gotSignal and topbarChanged then
 	topbarChanged:Connect(schedule)
 end
+
+--[[ A phone turned over. A notch at one end only leaves the safe area the size
+     it was, so the viewport never changes, and the margins have to be asked
+     for because of the turn itself. In a thread of its own: PlayerGui may
+     have to be waited for, and loading this module must not wait. ]]
+task.spawn(function()
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	playerGui:GetPropertyChangedSignal("CurrentScreenOrientation"):Connect(function()
+		schedule()
+		task.delay(TURN_SETTLE, schedule)
+	end)
+end)
 
 return SafeArea

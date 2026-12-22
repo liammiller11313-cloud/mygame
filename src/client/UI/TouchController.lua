@@ -20,10 +20,19 @@
 	CROUCH. FIRE's picture follows the slot in your hands, because FIRE spends
 	whatever is up (docs/CONTROLS.md): a knife, a lob, a cross, a capsule.
 	Dead and watching a teammate, FIRE and AIM are the camera's next and back,
-	and show an arrow each. A button a press would do nothing on goes grey: an
-	ability on its clock, or FIRE with a defibrillator up. Each button keeps
-	its word, hidden, and shows it for a verb with no drawing, and every one
-	of them does when UITheme.PadIcon is missing.
+	and show an arrow each, and what a dead player has no use for is put away. A
+	button a press would do nothing on goes grey: an ability on its clock, or FIRE
+	with a defibrillator up. Each button keeps its word, hidden, and shows it for a
+	verb with no drawing, and every one of them does when UITheme.PadIcon is
+	missing.
+
+	── AN ABILITY'S BUTTON IS ITS READOUT ──────────────────────────────────────
+	There is no card for it on touch (AbilityController), so everything the card
+	says is on the button: which ability by its picture, whether it is ready by
+	its light, how long by the seconds counting down over a picture gone dark. It
+	stays lit while its placement is open, because it is what places it. All of it
+	is AbilityController's answer (getReadout), so the button and the card a
+	controller brings back say the same second.
 
 	── WHAT IT DOES NOT DO ──────────────────────────────────────────────────────
 	It never decides what a verb means or whether it is legal. Every button calls
@@ -43,7 +52,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AbilityConfig = require(Shared.Config.AbilityConfig)
@@ -55,10 +63,10 @@ local UITheme = require(Shared.Config.UITheme)
 
 local PadGlyph = require(script.Parent.PadGlyph)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local TouchLayout = require(script.Parent.TouchLayout)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
-local LAYOUT = UITheme.Layout
 --[[ The pictures' size and colours. Nil means the pad keeps its words: every
      button is built, painted and pressed exactly as it was before it had
      pictures, rather than init throwing on the first button and leaving a
@@ -66,26 +74,11 @@ local LAYOUT = UITheme.Layout
 local PAD_ICON = UITheme.PadIcon
 local TEXT = UITheme.TextSize
 
---[[ Reference pixels, like everything else drawn in a scale layer. 64 is about
-     9mm on a phone at the scale floor, which is the smallest target a thumb hits
-     reliably while also being shot at. ]]
-local BUTTON = 64
-local BIG = 86 -- Fire only
-
---[[ Jump sits between the two. It is not a combat verb, so it does not get the
-     trigger's size, but it was invisible at 64 among six identical grey circles
-     — and it is the one button a player hunts for when a Hunter has them cornered
-     against a crate. 76 reads as "different" at a glance without competing with
-     the trigger for the corner. ]]
-local JUMP_SIZE = 76
-
---[[ The ring is the whole of a circular button's edge, so it carries more of the
-     read than a square one's border does and is drawn a little heavier. ]]
-local RING_IDLE = 2
-local RING_HELD = 3
-
 --[[
-	Where each button sits, as an offset from the pad's bottom-right corner.
+	Where each button sits: UI/TouchLayout's Pad, as offsets from the pad's
+	bottom-right corner, because the prompt, the kill feed and the strip under the
+	wave clock all have to know where the pad ends. What each one is for, and why
+	it is where it is, is here.
 
 	Explicit rather than computed from an index, because the arrangement is a
 	THUMB ARC and not a grid. The bottom row is the sweep a right thumb makes
@@ -93,106 +86,58 @@ local RING_HELD = 3
 	mid-fight — and the row above it is a deliberate stretch for the two you have
 	a moment to think about.
 
-	The whole cluster is 230 x 158, which on a small phone is 26% of the width and
-	32% of the height. The version this replaced filled two columns by index and
-	came out 310 tall: half the screen, on the side the player is trying to see
-	down.
+	Sixty-four reference pixels is about 9 mm on a phone at the scale floor, which
+	is the smallest target a thumb hits reliably while also being shot at. FIRE is
+	86 and JUMP 76, and nothing else is bigger. The two rows are 320 by 160: a
+	third of an iPhone's width and height. The version this replaced filled two
+	columns by index and came out 310 tall: half the screen, on the side the
+	player is trying to see down.
+
+	── JUMP AND CROUCH ─────────────────────────────────────────────────────────
+	A column further from the corner than the rest. They are movement rather than
+	combat: wanted often enough to earn a button, rarely enough that they should
+	not sit where a thumb rests. Putting them at the far edge of the arc is also
+	what keeps them off the trigger.
+
+	Jump is the larger of the two and sits on the BOTTOM row, where the thumb
+	already travels, with crouch above it. They used to be the same size in the
+	same column and the wrong one was easier to hit: crouching by accident while
+	trying to clear a rail is a death, and jumping by accident is nothing. It is
+	not a combat verb, so it does not get the trigger's size, but it was invisible
+	at 64 among six identical grey circles, and it is the one button a player
+	hunts for when a Hunter has them cornered against a crate.
+
+	── THE ABILITIES, ON A THIRD ROW, AND ONLY WHEN IT IS EARNED ───────────────
+	Above the other two rather than beside them. An ability is on a five minute
+	cooldown and is a decision, so it must not sit in the arc a thumb RESTS in — a
+	mis-press beside the trigger costs five minutes, which is the most expensive
+	accidental tap in the game. The stretch is the point, the same way jump and
+	crouch are a deliberate reach.
+
+	Each is drawn only while its slot actually holds something. A player with no
+	abilities gets the pad exactly as it was, which is most players and every new
+	one; it grows only for somebody with something to press.
+
+	── AND PING, ON A TABLET ───────────────────────────────────────────────────
+	Over USE, at the inside end of the abilities' row. Pointing something out can
+	wait the half second a stretch costs, and a thumb that stays down there to
+	choose a message is well off the trigger. A phone's row is too short for it,
+	so there it shares USE's button: see CONTEXTUAL.
+
+	── AND SPECIAL, WHICH HAS NO PLACE OF ITS OWN ──────────────────────────────
+	The verb an ability gives you while it is running: a walrus's fire. It is
+	pressed instead of that ability's own button, which has nothing to do until
+	the walrus is over but count its clock, so it takes that button's place for as
+	long as it lasts and gives it back. See walrusSlot.
 ]]
-local PAD_LAYOUT: { [string]: { x: number, y: number, size: number, prominent: boolean? } } = {
-	Fire = { x = 0, y = 0, size = BIG },
-	Reload = { x = 94, y = 0, size = BUTTON },
-	Aim = { x = 166, y = 0, size = BUTTON },
-	Melee = { x = 22, y = 94, size = BUTTON },
-	Shove = { x = 94, y = 94, size = BUTTON },
-	Interact = { x = 166, y = 94, size = BUTTON },
+local PAD_LAYOUT: { [string]: any } = TouchLayout.Pad
+-- Drawn heavier and never fully dimmed. See paint.
+local PROMINENT: { [string]: boolean } = { Jump = true }
 
-	--[[ A third column, further from the corner than the rest. Jump and crouch
-	     are movement rather than combat: wanted often enough to earn a button,
-	     rarely enough that they should not sit where a thumb rests. Putting them
-	     at the far edge of the arc is also what keeps them off the trigger.
-
-	     Jump is the larger of the two and sits on the BOTTOM row, where the thumb
-	     already travels, with crouch above it. They used to be the same size in
-	     the same column and the wrong one was easier to hit: crouching by
-	     accident while trying to clear a rail is a death, and jumping by accident
-	     is nothing. ]]
-	Jump = { x = 232, y = 0, size = JUMP_SIZE, prominent = true },
-	Crouch = { x = 238, y = 94, size = BUTTON },
-
-	--[[
-		── THE ABILITIES, AND WHY THEY WERE NOT HERE ───────────────────────────
-		InputController marks both ability slots `touch = "ABILITY n"`, and its
-		own comment says "Touch gets real buttons: see `touch`, which
-		TouchController draws". It did not. This table is the other half of that
-		sentence and had no rows for them, and the loop below deliberately skips
-		any verb marked for touch with nowhere to put it — so that an unplaced
-		button cannot end up stacked under the fire button.
-
-		The result was that NO ability was reachable on a phone. Not the walrus,
-		not the shield, not any of the six: a mobile player could buy one, equip
-		it, watch its cooldown tick down on the HUD, and never once press it.
-
-		── A THIRD ROW, AND ONLY WHEN IT IS EARNED ─────────────────────────────
-		Above the other two rather than beside them. An ability is on a five
-		minute cooldown and is a decision, so it must not sit in the arc a thumb
-		RESTS in — a mis-press beside the trigger costs five minutes, which is the
-		most expensive accidental tap in the game. The stretch is the point, the
-		same way jump and crouch are a deliberate reach.
-
-		Each is drawn only while its slot actually holds something. A player with
-		no abilities gets the pad exactly as it was, which is most players and
-		every new one; it grows only for somebody with something to press.
-	]]
-	Ability1 = { x = 94, y = 188, size = BUTTON },
-	Ability2 = { x = 166, y = 188, size = BUTTON },
-
-	--[[
-		SPECIAL — the verb an ability gives you while it is running.
-
-		On the same top row as the two abilities and for the same reason: it is a
-		deliberate press, not a reflex, and it must not sit in the arc a thumb
-		rests in. Left of them, on its own, because it is not a third ability —
-		it belongs to whichever one is currently up.
-
-		Drawn only while the player IS something. A survivor sees the pad exactly
-		as it was; a walrus grows one button. That is the same rule the two
-		ability buttons follow, with a different question asked.
-	]]
-	Special = { x = 22, y = 188, size = BUTTON },
-}
-
---[[ The pad is as wide as its leftmost button reaches. Jump is 76 at x=232, so
-     308 — six wider than when both columns were 64. Written out rather than
-     typed as a literal, because the last three times a button moved this number
-     did not, and a pad narrower than its contents clips the far column on the
-     platform least able to spare it. ]]
-local PAD_WIDTH = 232 + JUMP_SIZE
---[[ Three rows now: the top one is the abilities. Written as the row's own
-     offset plus a button rather than as a typed 252, for the same reason the
-     width above is written out — the last three times a button moved, a
-     hand-written total did not. ]]
-local PAD_HEIGHT = 188 + BUTTON
-
---[[ The pad clears the ammo counter, which sits above the hotbar in the same
-     corner. Derived rather than typed: the ammo panel's own position is
-     `ScreenMargin + hotbar height + gap` and its height is on top of that, so a
-     hand-written inset here would silently start overlapping the first time
-     either of those changed. The old one did — by eight pixels, which put the
-     fire button on top of the magazine count. ]]
-local BOTTOM_INSET = LAYOUT.ScreenMargin
-	+ LAYOUT.HotbarSlotHeight
-	+ LAYOUT.ElementGap
-	+ LAYOUT.AmmoPanelHeight
-	+ LAYOUT.ElementGap
-	--[[ And the Dollars line, added to that corner after this sum was written.
-	     It happened exactly as the note above predicted: the stack grew, this
-	     was not updated with it, and the pad's bottom row came to rest on the
-	     balance — 20 pixels of overlap, both right-aligned, on the platform with
-	     the least room to spare. Every term here is a real element from
-	     UITheme.Layout so the next addition moves the pad instead of landing
-	     under it. ]]
-	+ LAYOUT.WalletHeight
-	+ LAYOUT.ElementGap
+--[[ The seconds on an ability's button, as large as the ammo reserve: it is read
+     in the moment a thumb hovers over it and at no other. ]]
+local SECONDS_SIZE = TEXT.Large
+local SECONDS_STROKE = 0.35
 
 --[[ Verbs whose button only appears when the verb would do something. Interact
      is the only one: a permanent USE button is a permanent hole in the screen
@@ -200,7 +145,8 @@ local BOTTOM_INSET = LAYOUT.ScreenMargin
      button appearing IS the affordance — it says "there is something here"
      better than the prompt does. ]]
 --[[
-	The context button: USE when there is something to use, PING otherwise.
+	The context button: USE when there is something to use, and on a phone PING
+	otherwise.
 
 	It was USE alone, hidden whenever PromptController had no target — on the
 	reasoning that a permanent USE button is a permanent hole in the screen for
@@ -208,23 +154,28 @@ local BOTTOM_INSET = LAYOUT.ScreenMargin
 	the hole was real; the answer is to put something in it rather than to leave
 	it empty.
 
-	PING is what goes there, because a phone player could not communicate AT ALL.
-	Ping has no pad button and no slot tile, the pad is already eight buttons wide
-	on a five-inch screen, and typing in Roblox chat mid-horde is not a thing
-	anybody does with two thumbs occupied. In a co-op game whose own briefing ends
-	"NOBODY SURVIVES ALONE", the mobile half of the server was mute.
+	PING is what goes there, because without it a phone player could not
+	communicate AT ALL. The pad is already eight buttons wide on a five-inch
+	screen, and typing in Roblox chat mid-horde is not a thing anybody does with
+	two thumbs occupied. In a co-op game whose own briefing ends "NOBODY SURVIVES
+	ALONE", the mobile half of the server was mute.
 
 	The two never compete: PromptController only reports a verb when the player is
 	looking at something they can act on, and in that moment USE is unambiguously
 	what the button is for. Every other moment it is a callout.
+
+	What that costs is the one thing a phone cannot ping: whatever is close enough
+	to use. A tablet has the room for a ninth button, so there PING has a place of
+	its own that is always up (TouchLayout.pingApart), and this one is USE or
+	nothing.
 ]]
 local CONTEXTUAL: { [string]: boolean } = {
 	Interact = true,
 }
 
---[[ What the context button becomes when its primary verb has no target, and
-     what to call it. Nil for a contextual button with no fallback — that one
-     still simply hides. ]]
+--[[ What the context button becomes on a phone when its primary verb has no
+     target, and what to call it. A contextual button with no fallback, which is
+     every one of them on a tablet, simply hides. ]]
 local CONTEXT_FALLBACK: { [string]: { action: string, label: string } } = {
 	Interact = { action = "Ping", label = "PING" },
 }
@@ -292,35 +243,44 @@ local TOGGLE: { [string]: boolean } = {
 ]]
 --[[ Which ability slot a pad button drives, or nil. Parsed from the action name
      rather than listed, so a third slot needs a key in InputController and a
-     place in PAD_LAYOUT and nothing here. ]]
+     place in TouchLayout.Pad and nothing here. ]]
 local function abilitySlotOf(action: string): number?
 	local index = string.match(action, "^Ability(%d+)$")
 	return if index then tonumber(index) else nil
 end
 
---[[ Whether the SPECIAL button has anything to do, which today means "are you
-     a walrus". Read off the server's own attribute rather than from anything
-     local — the same one WalrusController draws its panel from, so the button
-     and the panel can never disagree about whether you are an animal. ]]
-local function specialAvailable(): boolean
-	return Players.LocalPlayer:GetAttribute(Attributes.Player.IsWalrus) == true
+--[[ What an ability slot has to say: the ability in it ("" for none), the whole
+     seconds until it may be used, and whether its placement is open. All of it
+     AbilityController's, which also takes the press, so there is never a button
+     for a slot a press would do nothing on, and never one missing. ]]
+local function readAbility(slot: number): (string, number, boolean)
+	local abilities = Registry.find("AbilityController")
+	if not abilities or typeof(abilities.getReadout) ~= "function" then
+		return "", 0, false
+	end
+	local ok, id, seconds, aiming = pcall(abilities.getReadout, abilities, slot)
+	if not ok or typeof(id) ~= "string" then
+		return "", 0, false
+	end
+	return id, if typeof(seconds) == "number" then seconds else 0, aiming == true
 end
 
---[[ What that slot holds, or "" for nothing. Asked of the profile, which is
-     the only thing that knows — an ability is equipped in the menu and the pad
-     has no memory of it. A button for an empty slot is a button that refuses
-     every press, and on the platform with the least room to spare. ]]
-local function abilityIn(slot: number): string
-	local store = Registry.find("ProfileController")
-	if not store or typeof(store.getAbilitySlots) ~= "function" then
-		return ""
+--[[ Which slot's button is SPECIAL right now: the one holding BECOME WALRUS
+     while this player is one, or the first if neither does (a walrus somebody
+     was made). Nil for everybody else. Read off the server's own attribute
+     rather than from anything local — the same one WalrusController draws its
+     panel from, so the button and the panel can never disagree about whether
+     you are an animal. ]]
+local function walrusSlot(): number?
+	if player:GetAttribute(Attributes.Player.IsWalrus) ~= true then
+		return nil
 	end
-	local ok, slots = pcall(store.getAbilitySlots, store)
-	if not ok or typeof(slots) ~= "table" then
-		return ""
+	for slot = 1, AbilityConfig.MaxSlots do
+		if readAbility(slot) == Enums.Ability.BecomeWalrus then
+			return slot
+		end
 	end
-	local id = slots[slot]
-	return if typeof(id) == "string" then id else ""
+	return 1
 end
 
 --[[ Whether FIRE and AIM are the spectate camera's next and back right now.
@@ -334,18 +294,6 @@ local function watching(): boolean
 	end
 	local ok, on = pcall(spectate.isWatching, spectate)
 	return ok and on == true
-end
-
---[[ When that slot's ability is next usable, as the server's own stamp. The
-     card in the corner (AbilityController) counts down from the same
-     attribute, so the button and the card cannot disagree about whether it
-     is ready. ]]
-local function readyAt(slot: number): number
-	local _, attribute = AbilityConfig.attributesFor(slot)
-	if not attribute then
-		return 0
-	end
-	return tonumber(player:GetAttribute(attribute)) or 0
 end
 
 local function latchedState(action: string): boolean
@@ -376,11 +324,14 @@ type PadButton = {
 	contextual: boolean,
 	-- Drawn heavier, and never fully dimmed. Fire and Jump.
 	prominent: boolean,
-	-- What the state sweep last painted a LATCHED button, or MELEE (lit while
-	-- the melee slot is up). False for every other button. See LATCHED.
+	-- What the state sweep last painted a LATCHED button, MELEE (lit while the
+	-- melee slot is up) or an ability (lit while its placement is open). False
+	-- for every other button. See LATCHED.
 	lit: boolean,
 	-- The touch currently holding this button down. See newButton's InputBegan.
 	held: InputObject?,
+	-- AIM, switched on by a tap on this button and not yet off again. See TOGGLE.
+	tapped: boolean,
 	--[[ For a contextual button: the verb it is when its target exists, and that
 	     verb's label. `action` swaps between this and CONTEXT_FALLBACK. ]]
 	primary: string?,
@@ -393,9 +344,14 @@ type PadButton = {
 	glyphs: { [string]: any },
 	glyph: string?,
 	ink: Color3,
-	-- A press would do nothing yet: an ability on its clock (see readyAt), or
-	-- FIRE with a defibrillator up. See paint and setQuiet.
+	-- A press would do nothing yet: an ability on its clock, or FIRE with a
+	-- defibrillator up. See paint and setQuiet.
 	quiet: boolean,
+	-- For an ability's button: its slot, whatever verb it is at the moment, and
+	-- its number with the seconds it last said. See setSeconds.
+	slot: number?,
+	seconds: TextLabel?,
+	shownSeconds: number,
 }
 
 local buttons: { PadButton } = {}
@@ -404,6 +360,8 @@ local state = {
 	visible = false,
 	enabled = true,
 	cinematic = false,
+	-- Whether either ability's button is up. The kill feed asks: see hasAbilityButton.
+	abilities = false,
 }
 
 -- ── construction ────────────────────────────────────────────────────────────
@@ -444,11 +402,14 @@ local function paint(entry, held: boolean)
 		then COLOR.AccentBright
 		elseif quiet then PAD_ICON.CoolingRing
 		else COLOR.BorderBright
-	entry.stroke.Thickness = if held or prominent then RING_HELD else RING_IDLE
+	entry.stroke.Thickness = if held or prominent then TouchLayout.RingHeld else TouchLayout.RingIdle
 	-- The word's own two colours, for a pad with no UITheme.PadIcon.
 	local ink = if held then COLOR.AccentBright else COLOR.TextPrimary
 	if PAD_ICON then
-		ink = if held then PAD_ICON.Held elseif quiet then PAD_ICON.Cooling else PAD_ICON.Idle
+		--[[ Further down under the seconds, to the ring's own grey: the picture
+		     still says which ability, and the number is what is read. ]]
+		local cooling = if entry.shownSeconds > 0 then PAD_ICON.CoolingRing else PAD_ICON.Cooling
+		ink = if held then PAD_ICON.Held elseif quiet then cooling else PAD_ICON.Idle
 	end
 	entry.ink = ink
 	entry.label.TextColor3 = ink
@@ -491,6 +452,24 @@ local function showGlyph(entry, name: string?)
 	entry.label.Visible = glyph == nil
 end
 
+--[[ The seconds over an ability's picture, or none: the card's number on the
+     button that has the card's job. White on a button dark enough to read it on
+     (UITheme.PadIcon.CoolingFill), over a picture gone to grey, and outlined
+     against whatever the world is doing behind both. ]]
+local function setSeconds(entry, seconds: number)
+	local label = entry.seconds
+	if not label or entry.shownSeconds == seconds then
+		return
+	end
+	local turned = (entry.shownSeconds > 0) ~= (seconds > 0)
+	entry.shownSeconds = seconds
+	label.Text = if seconds > 0 then tostring(seconds) else ""
+	label.Visible = seconds > 0
+	if turned and not entry.held then
+		paint(entry, entry.lit)
+	end
+end
+
 --[[ Whether a press would do nothing on this button right now. Repaints only
      when the answer moves, and never under a finger: a held button keeps
      looking pressed and takes the new answer when it is let go, because the
@@ -515,8 +494,14 @@ end
 	pad being hidden by a menu. Both of those already raised the release; neither
 	cleared `held`, so the next InputBegan on that button would have seen it as
 	still occupied and refused to press it at all.
+
+	Only the button's own press, though. The same verb can be down on a key or a
+	trigger, where this file has no business letting go of it: a tablet's keyboard
+	holds USE for a revive, and the pad steps aside for that very key press. The
+	server would hear the revive called off with the key still down.
 ]]
 local function releaseEntry(entry, force: boolean?)
+	local pressed = entry.held ~= nil
 	entry.held = nil
 	--[[ A toggled verb does not follow the finger. Lifting off AIM says nothing
 	     about whether the player still wants the sights — that is what the next
@@ -527,7 +512,11 @@ local function releaseEntry(entry, force: boolean?)
 	     who opens a menu mid-aim and comes back to find the sights still up and
 	     nothing on screen saying so is the crouch bug this file already fixed
 	     once, wearing the other verb. ]]
-	if force or not TOGGLE[entry.action] then
+	if TOGGLE[entry.action] then
+		pressed = force == true and entry.tapped
+	end
+	if pressed then
+		entry.tapped = false
 		local input = Registry.find("InputController")
 		if input then
 			input:raise(entry.action, false)
@@ -539,8 +528,14 @@ local function releaseEntry(entry, force: boolean?)
 	     would be a flicker on every tap.
 
 	     Anything else goes back to what the sweep last said it is, which is
-	     unlit for every button but MELEE: a finger coming off MELEE with the
-	     melee weapon still out leaves it lit. ]]
+	     unlit for every button but MELEE and the abilities: a finger coming off
+	     MELEE with the melee weapon still out leaves it lit. An ability is asked
+	     again here, because the press this finger just made may be what opened
+	     its placement, and the sweep has not been round since. ]]
+	local slot = abilitySlotOf(entry.action)
+	if slot then
+		entry.lit = select(3, readAbility(slot))
+	end
 	if not LATCHED[entry.action] then
 		paint(entry, entry.lit)
 	end
@@ -567,7 +562,7 @@ local function newButton(action: string, label: string, size: number, prominent:
 
 	local stroke = Instance.new("UIStroke")
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Thickness = RING_IDLE
+	stroke.Thickness = TouchLayout.RingIdle
 	stroke.Color = COLOR.BorderBright
 	stroke.Parent = frame
 
@@ -614,6 +609,25 @@ local function newButton(action: string, label: string, size: number, prominent:
 		icon = box
 	end
 
+	-- After the picture, so it draws over it. Only an ability's button has one.
+	local slot = abilitySlotOf(action)
+	local seconds: TextLabel? = nil
+	if slot then
+		local count = Instance.new("TextLabel")
+		count.Name = "Seconds"
+		count.BackgroundTransparency = 1
+		count.Size = UDim2.fromScale(1, 1)
+		count.Font = FONT.Numeric
+		count.TextSize = SECONDS_SIZE
+		count.TextColor3 = COLOR.TextPrimary
+		count.TextStrokeColor3 = COLOR.Background
+		count.TextStrokeTransparency = SECONDS_STROKE
+		count.Text = ""
+		count.Visible = false
+		count.Parent = frame
+		seconds = count
+	end
+
 	local entry = {
 		frame = frame,
 		stroke = stroke,
@@ -621,18 +635,23 @@ local function newButton(action: string, label: string, size: number, prominent:
 		action = action,
 		contextual = false,
 		prominent = prominent == true,
-		--[[ What the state sweep last painted a LATCHED button, or MELEE, so it
-		     writes only when the answer moves. False for every other button. ]]
+		--[[ What the state sweep last painted a LATCHED button, MELEE or an
+		     ability, so it writes only when the answer moves. False for every
+		     other button. ]]
 		lit = false,
 		--[[ The touch that is currently holding this button down, or nil. See the
 		     note on InputBegan: the finger owns the verb, not the button. ]]
 		held = nil :: InputObject?,
+		tapped = false,
 		icon = icon,
 		iconPx = if PAD_ICON then size * PAD_ICON.Scale else 0,
 		glyphs = {},
 		glyph = nil :: string?,
 		ink = COLOR.TextPrimary,
 		quiet = false,
+		slot = slot,
+		seconds = seconds,
+		shownSeconds = 0,
 	}
 	paint(entry, false)
 	--[[ An ability button has no picture until the sweep knows what is in its
@@ -665,6 +684,14 @@ local function newButton(action: string, label: string, size: number, prominent:
 	]]
 	trove:connect(frame.InputBegan, function(input: InputObject)
 		if input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		--[[ And only a finger that came down here. Roblox sends a button the touches
+		     that slide over it as well, already on their way (its own jump button
+		     asks the same), and two of them do it all the time: a thumb choosing
+		     from the message wheel, which crosses PUSH, CROUCH, USE and the
+		     abilities, and a thumb turning the view, which crosses PING. ]]
+		if input.UserInputState ~= Enum.UserInputState.Begin then
 			return
 		end
 		--[[ One finger at a time per button. A second touch landing on a button
@@ -701,6 +728,7 @@ local function newButton(action: string, label: string, size: number, prominent:
 			if not wasOn then
 				input_:raise(entry.action, true)
 			end
+			entry.tapped = not wasOn
 			--[[ Remembered so the finger lifting still clears the button's own
 			     state, and so a second finger cannot land on it mid-press. The
 			     verb itself is not released with it — see releaseEntry. ]]
@@ -724,9 +752,13 @@ local function newButton(action: string, label: string, size: number, prominent:
 			paint(entry, entry.lit)
 			return
 		end
+		--[[ Remembered before the verb goes down and not after: whoever answers a
+		     verb answers at once, and may ask which finger it was (getTouch). ]]
+		entry.held = input
 		if input_:raise(entry.action, true) then
-			entry.held = input
 			paint(entry, true)
+		else
+			entry.held = nil
 		end
 	end)
 
@@ -749,18 +781,19 @@ local function build()
 
 	root = ScaleLayer.new(gui, "Scaled")
 
+	--[[ The whole screen, and Active on none of it: a touch between the buttons
+	     goes on through to the camera. ]]
 	pad = Instance.new("Frame")
 	pad.Name = "Pad"
-	pad.AnchorPoint = Vector2.new(1, 1)
-	pad.Position = UDim2.new(1, -LAYOUT.ScreenMargin, 1, -BOTTOM_INSET)
 	pad.BackgroundTransparency = 1
-	pad.Size = UDim2.fromOffset(PAD_WIDTH, PAD_HEIGHT)
+	pad.Size = UDim2.fromScale(1, 1)
 	pad.Parent = root
 
 	--[[ The keymap says which verbs earn a button; PAD_LAYOUT says where each one
 	     goes. A verb marked for touch with no entry in the layout is skipped
 	     rather than stacked at the origin — an unplaced button hiding under the
-	     fire button is worse than a missing one. ]]
+	     fire button is worse than a missing one. SPECIAL is skipped on purpose:
+	     it borrows an ability's. ]]
 	local input = Registry.find("InputController")
 	if not input or typeof(input.getBindings) ~= "function" then
 		return
@@ -769,13 +802,12 @@ local function build()
 	for _, binding in input:getBindings() do
 		local place = binding.touch and PAD_LAYOUT[binding.action]
 		if place then
-			local entry = newButton(binding.action, binding.touch, place.size, place.prominent)
+			local entry = newButton(binding.action, binding.touch, place.size, PROMINENT[binding.action])
 			entry.frame.AnchorPoint = Vector2.new(1, 1)
-			entry.frame.Position = UDim2.new(1, -place.x, 1, -place.y)
 			--[[ Hidden until the state sweep says otherwise, a fifteenth of a
 			     second from now. The alternative is two dead buttons on screen for
 			     the first frame of every round. ]]
-			if abilitySlotOf(binding.action) or binding.action == "Special" then
+			if entry.slot then
 				entry.frame.Visible = false
 			end
 			entry.contextual = CONTEXTUAL[binding.action] == true
@@ -785,7 +817,8 @@ local function build()
 				entry.primary = binding.action
 				entry.primaryLabel = binding.touch
 				--[[ A button with a fallback starts on the fallback rather than
-				     hidden: there is always something to ping. ]]
+				     hidden: there is always something to ping. The first sweep,
+				     before anything is drawn, knows whether this is a tablet. ]]
 				local fallback = CONTEXT_FALLBACK[binding.action]
 				if fallback then
 					entry.action = fallback.action
@@ -799,10 +832,52 @@ local function build()
 	end
 end
 
+--[[ Every button in its place on this screen. The pad stands on the ammo panel,
+     and on a tall screen on the balance's line over it, and the abilities' row
+     comes down on the shortest phones; TouchLayout.button works it out. By the
+     button's own name and not its verb, which moves. ]]
+local function layoutPad()
+	local screen = TouchLayout.now()
+	for _, entry in buttons do
+		local right, foot = TouchLayout.button(screen, entry.frame.Name)
+		entry.frame.Position = UDim2.new(1, -right, 1, -foot)
+	end
+end
+
 -- ── visibility ──────────────────────────────────────────────────────────────
 
+--[[ What a dead player watching a teammate keeps: the camera's two arrows, and
+     PING for as long as they have one (see mayPing). JUMP, RELOAD and the rest
+     have no body to do anything with, and a phone wants the room for the card
+     that says who is being watched. ]]
+local function keptWhileWatching(entry): boolean
+	return entry.action == "Fire" or entry.action == "Aim" or entry.action == "Ping"
+end
+
+--[[ Whether the server takes a ping from this player at all. It does not from
+     anybody Spectating: a late joiner, somebody out for good, and in Versus the
+     whole of the infected side, who have a body and are in no survivor's
+     record. A button that does nothing is worse than none. ]]
+local function mayPing(): boolean
+	return Attributes.get(player, Attributes.Player.State, "") ~= Enums.SurvivorState.Spectating
+end
+
+--[[ Shows or hides a button. Released on the way out: a finger still down on one
+     that vanishes never delivers its InputEnded, and the verb would stay held
+     for the rest of the round. ]]
+local function setShown(entry, shown: boolean)
+	if entry.frame.Visible == shown then
+		return
+	end
+	if not shown then
+		releaseEntry(entry)
+	end
+	entry.frame.Visible = shown
+end
+
 --[[
-	Shows the contextual buttons only while their verb would do something.
+	Shows the contextual buttons only while their verb would do something, and
+	PING's own on a tablet, for whoever may ping.
 
 	Polled from a RenderStepped rather than pushed, because what it is asking —
 	"does PromptController have a target right now" — is itself recomputed every
@@ -828,11 +903,14 @@ local function refreshState()
 
 	--[[ Read once a sweep, not once a button: the slot in your hands decides
 	     FIRE's picture and MELEE's light, watching a teammate turns FIRE and
-	     AIM into the camera's arrows, and the server clock decides which
-	     abilities are ready. ]]
+	     AIM into the camera's arrows and puts the rest away, and being a walrus
+	     turns one ability's button into its fire. ]]
 	local activeSlot = Attributes.get(player, Attributes.Loadout.ActiveSlot, "")
 	local spectating = watching()
-	local now = Workspace:GetServerTimeNow()
+	local breathing = walrusSlot()
+	local pinging = mayPing()
+	local pingApart = TouchLayout.pingApart(TouchLayout.now())
+	local anyAbility = false
 	--[[ The defibrillator rides the health slot like the medkit, and the
 	     trigger cannot use it: InventoryService refuses it on that path,
 	     because a defib is used ON somebody, through USE on their body. So
@@ -865,29 +943,72 @@ local function refreshState()
 			releaseEntry(entry)
 		end
 
+		--[[ The context button's verb, before whether it shows. With a fallback
+		     it is never hidden for want of a target: it swaps verb instead. See
+		     CONTEXT_FALLBACK.
+
+		     Never under a finger that is on PING, though. It may have the message
+		     wheel open (UI/CalloutController), and walking past a medkit would
+		     let go of it for them, half chosen. ]]
+		local fallback = if entry.contextual
+				and pinging
+				and not pingApart
+			then CONTEXT_FALLBACK[entry.primary or entry.action]
+			else nil
+		if entry.contextual then
+			local other = if live then nil else fallback
+			local verb = if other then other.action else entry.primary
+			if entry.action ~= verb and not (entry.held and entry.action == "Ping") then
+				--[[ Let go of the OLD verb before becoming the new one. A finger
+				     down on USE at the instant the target goes out of range would
+				     otherwise leave Interact held for the rest of the round, and
+				     the release would be sent for Ping instead. ]]
+				releaseEntry(entry)
+				entry.action = verb
+				entry.label.Text = if other then other.label else entry.primaryLabel
+				showGlyph(entry, PadGlyph.forAction(verb))
+			end
+		end
+
 		--[[ An ability button exists only while its slot holds something — see
-		     PAD_LAYOUT. Released on the way out, because a slot emptied under a
-		     finger would otherwise leave the verb held with no button left to
-		     raise it. ]]
-		local slot = abilitySlotOf(entry.action)
-		if slot or entry.action == "Special" then
-			-- Asked of the profile once, for both the button and its picture.
-			local ability = if slot then abilityIn(slot) else ""
-			local wanted = if slot then ability ~= "" else specialAvailable()
-			if entry.frame.Visible ~= wanted then
-				if not wanted then
-					releaseEntry(entry)
+		     PAD_LAYOUT — and says everything there is to say about it: its
+		     picture, its seconds and its light. All re-read every sweep, so a
+		     loadout change between rounds, a cooldown the server cut short or a
+		     placement cancelled with the X shows up on the next one. While the
+		     player is a walrus one of them is SPECIAL instead, which is a
+		     different verb on the same button, so the old one is let go first. ]]
+		local slot = entry.slot
+		if slot then
+			local special = slot == breathing
+			local verb = if special then "Special" else entry.frame.Name
+			if entry.action ~= verb then
+				releaseEntry(entry)
+				entry.action = verb
+			end
+			local ability, seconds, aiming = readAbility(slot)
+			local wanted = (special or ability ~= "") and not spectating
+			setShown(entry, wanted)
+			anyAbility = anyAbility or wanted
+			if wanted then
+				showGlyph(entry, if special then PadGlyph.forAction(verb) else PadGlyph.forAbility(ability))
+				setSeconds(entry, if special then 0 else seconds)
+				setQuiet(entry, not special and seconds > 0)
+				local lit = aiming and not special
+				if entry.lit ~= lit then
+					entry.lit = lit
+					if not entry.held then
+						paint(entry, lit)
+					end
 				end
-				entry.frame.Visible = wanted
 			end
-			--[[ An ability button shows its ability, and goes quiet while it is
-			     on its clock. Both are re-read every sweep, so a loadout change
-			     between rounds or a cooldown the server cut short shows up on the
-			     next one. ]]
-			if slot and wanted then
-				showGlyph(entry, PadGlyph.forAbility(ability))
-				setQuiet(entry, readyAt(slot) > now)
+		else
+			local wanted = not spectating or keptWhileWatching(entry)
+			if entry.contextual and not fallback then
+				wanted = wanted and live
+			elseif entry.frame.Name == "Ping" then
+				wanted = wanted and pinging and pingApart
 			end
+			setShown(entry, wanted)
 		end
 
 		--[[ Dead and watching a teammate, FIRE and AIM are the spectate
@@ -932,34 +1053,16 @@ local function refreshState()
 				paint(entry, lit)
 			end
 		end
-		if entry.contextual then
-			local fallback = CONTEXT_FALLBACK[entry.primary or entry.action]
-			if fallback then
-				--[[ Never hidden — it swaps verb instead. See CONTEXT_FALLBACK. ]]
-				local wanted = if live then entry.primary else fallback.action
-				local wantedLabel = if live then entry.primaryLabel else fallback.label
-				if entry.action ~= wanted then
-					--[[ Let go of the OLD verb before becoming the new one. A finger
-					     down on USE at the instant the target goes out of range would
-					     otherwise leave Interact held for the rest of the round, and
-					     the release would be sent for Ping instead. ]]
-					releaseEntry(entry)
-					entry.action = wanted
-					entry.label.Text = wantedLabel
-					showGlyph(entry, PadGlyph.forAction(wanted))
-				end
-				if not entry.frame.Visible then
-					entry.frame.Visible = true
-				end
-			elseif entry.frame.Visible ~= live then
-				entry.frame.Visible = live
-				if not live then
-					--[[ Released on the way out. A finger still down on a button that
-					     vanishes never delivers its InputEnded, and the verb would
-					     stay held for the rest of the round. ]]
-					releaseEntry(entry)
-				end
-			end
+	end
+
+	--[[ The kill feed runs down to the top of the pad, which is a row higher
+	     while there is an ability on it. Told rather than left to ask, because a
+	     row already on screen has to go now. ]]
+	if anyAbility ~= state.abilities then
+		state.abilities = anyAbility
+		local hud = Registry.find("HudController")
+		if hud and typeof(hud.refitKillFeed) == "function" then
+			pcall(hud.refitKillFeed, hud)
 		end
 	end
 end
@@ -972,11 +1075,20 @@ local function refresh()
 	local touch = input and typeof(input.isTouchScheme) == "function" and input:isTouchScheme()
 	state.visible = touch == true
 
+	local was = gui.Enabled
 	gui.Enabled = state.visible and state.enabled and not state.cinematic
 	if not gui.Enabled then
+		--[[ Only on the way out. This runs whenever the screen or the input may have
+		     changed (TouchLayout.onChanged), and on a computer or a console that is
+		     often and the pad is never up: a window dragged wider, or Roblox's own
+		     top bar making room for something, as it did for its health bar at the
+		     first hit. There is nothing of the pad's to let go of then. ]]
+		if not was then
+			return
+		end
 		--[[ A pad that vanishes mid-press leaves the verb held forever, because
-		     the button that would have raised the release is gone. Everything is
-		     let go on the way out. ]]
+		     the button that would have raised the release is gone. Everything it
+		     is holding is let go on the way out. ]]
 		for _, entry in buttons do
 			releaseEntry(entry, true)
 			--[[ Cleared with the paint, or the state sweep would compare against a
@@ -985,7 +1097,13 @@ local function refresh()
 			entry.lit = false
 			paint(entry, false)
 		end
+		return
 	end
+	--[[ And back with the truth on it: a pad that comes up in the middle of a
+	     round, because a tablet's keyboard was put down, shows its abilities and
+	     their seconds on the frame the cards go rather than on the next sweep. ]]
+	layoutPad()
+	refreshState()
 end
 
 -- ── public API ──────────────────────────────────────────────────────────────
@@ -997,7 +1115,19 @@ function TouchController:setVisible(value: boolean)
 	refresh()
 end
 
+--[[ And while a film or the card that ends a round has it. That is the whole
+     screen, on every device, so what is held is let go of whatever holds it: a
+     mouse button still down went on firing behind YOU HELD OUT. Let go of once,
+     not switched off: under the card a new press works. The menus and the film
+     do switch the controls off, and that lets go of them as well
+     (InputController's setEnabled). ]]
 function TouchController:setCinematic(value: boolean)
+	local input = if value and not state.cinematic then Registry.find("InputController") else nil
+	if input then
+		for _, entry in buttons do
+			input:raise(entry.action, false)
+		end
+	end
 	state.cinematic = value
 	refresh()
 end
@@ -1096,15 +1226,31 @@ function TouchController:isShowing(): boolean
 	return gui ~= nil and gui.Enabled
 end
 
+--[[ The finger holding a verb's button down, or nil when none is. The message
+     wheel reads where it has got to: on the pad, the thumb that opened the wheel
+     is the one that chooses from it (UI/CalloutController). ]]
+function TouchController:getTouch(action: string): InputObject?
+	for _, entry in buttons do
+		if entry.held and entry.action == action then
+			return entry.held
+		end
+	end
+	return nil
+end
+
+--[[ Whether either ability's button is up, which is what decides how far down
+     the kill feed may come on a short screen (HudController's feedLimit). ]]
+function TouchController:hasAbilityButton(): boolean
+	return state.abilities
+end
+
 function TouchController:init()
 	build()
 end
 
 function TouchController:start()
-	local input = Registry.find("InputController")
-	if input and input.schemeChanged then
-		trove:add(input.schemeChanged:connect(refresh))
-	end
+	-- The screen turning or another input picked up; both move the pad or take it away.
+	trove:add(TouchLayout.onChanged(refresh))
 
 	--[[ The finger lifting anywhere on the screen, which is the only thing that
 	     genuinely ends a held touch verb. Matched by InputObject identity, so a

@@ -45,7 +45,12 @@
 	    active    which of the three you spawn with
 	    xp        lifetime experience; the level is DERIVED from it, never stored
 	    scrip     the pass currency, spent on the pass and nothing else
-	    quests    { [questId] = progress } for today's set, and the day it is for
+	    quests    { [questId] = progress } for one day's set, and the day it is for
+	    questDay
+	    weekly    the same for one week's set, and the week it is for
+	    questWeek
+	    lifetime  the totals and bests LeaderboardConfig.blankLifetime names
+	    weaponKills     { [weaponId] = kills }, since they started being counted
 	    passTier  how far along the pass track has been claimed
 	    callsign  which two rewards are being worn, by id
 	    accent
@@ -54,13 +59,35 @@
 	    loadoutNames    what the player called each of the three
 	    abilities       the permanent unlock set
 	    abilitySlots    which two are equipped
+	    loginStreak     the login streak, and the day it was last claimed
+	    loginClaimedDay
+	    redeemed        codes used, and what they handed over
+	    passGrants
+	    codeWeapons
+	    goal            the one item being saved for
 
-	Nothing else — and the three above were missing from this list while
+	Nothing else — and half of these were once missing from this list while
 	`serialise` wrote them and `migrate` read them back, which is exactly the
 	kind of quiet drift a list ending in "nothing else" invites. Round stats and
 	settings are deliberately absent: this key is read and written on every join
 	and leave, and every field added to it is weight on the one operation a
 	player waits for.
+
+	── ADDING A FIELD ───────────────────────────────────────────────────────────
+	`migrate` starts from a blank profile and copies over only what is there and
+	of the right type, so a profile saved before a field existed loads with that
+	field's blank value and everything else as it was. That is the whole recipe:
+	a blank value that means "nothing yet", a type check on the way in, a line in
+	`serialise`. Both run inside the UpdateAsync, so an error in either writes
+	nothing, and the player gets a blank profile for the evening instead: a check
+	left out is not a small thing.
+
+	A server still on an older build writes only the fields it knows, so the new
+	ones are gone the next time it saves that player. Nothing older is touched.
+	But builds before the lock's life was cut to LOCK_TTL refreshed a quiet
+	player's lock less often than that, so somebody who goes straight from one of
+	their servers into one of this build's can lose the last minute they played
+	there. Both are why every server is restarted after a publish.
 
 	── WHY THE LEVEL IS NOT A FIELD ─────────────────────────────────────────────
 	It would be a second copy of something `xp` already says, and the only thing
@@ -111,15 +138,22 @@ local KEY_PREFIX = "player_"
 
 	Longer than AUTOSAVE_INTERVAL by a wide margin, because the cost of the two
 	being close is a server stealing a lock from a healthy server that was merely
-	slow. Four missed autosaves is not slowness, it is a server that is gone.
+	slow. Three missed autosaves is not slowness, it is a server that is gone.
+
+	And short enough to wait out, because a server that crashes never gives its
+	locks back. This was five minutes against a loader that gave up after thirty
+	seconds, so everybody on a server that went down came back to a blank profile
+	that saved nothing for the rest of the evening. Two writes a minute for each
+	player is far inside what Roblox allows.
 ]]
-local AUTOSAVE_INTERVAL = 60
-local LOCK_TTL = 300
+local AUTOSAVE_INTERVAL = 30
+local LOCK_TTL = 90
 
 --[[ How many times a load or a save is retried before giving up, and how long
      the wait grows between attempts. DataStore failures are overwhelmingly
      transient — a throttle, a brief outage — and a profile that gave up after
-     one attempt would degrade a lot of sessions that did not need to be. ]]
+     one attempt would degrade a lot of sessions that did not need to be. (The
+     last write of a session goes on for longer: see saveProfile.) ]]
 local MAX_ATTEMPTS = 5
 local RETRY_BASE = 1.5
 
@@ -127,6 +161,11 @@ local RETRY_BASE = 1.5
      rather than leaving them staring at a menu that will not open. They can
      still play; nothing will be written. ]]
 local LOAD_TIMEOUT = 30
+
+--[[ Unless the store is answering and the answer is "locked". Then the real
+     profile is there and will be free, and it is waited for, a little past the
+     longest a dead server's lock can last. ]]
+local LOCK_WAIT = LOCK_TTL + 10
 
 --[[ How often one client may ask for its profile. A booting client asks once;
      anything faster than this is not a booting client. ]]
@@ -190,6 +229,9 @@ export type Profile = {
 	     which rolls the day on load. ]]
 	quests: { [string]: number },
 	questDay: number,
+	-- And this week's, with the week number they belong to: the same two, one step slower.
+	weekly: { [string]: number },
+	questWeek: number,
 	--[[ The login streak, and the day number it was last claimed on. Two fields
 	     and no third: whether there is something to claim RIGHT NOW is derived
 	     from these plus today — see ProgressionConfig.loginStateFor. A stored
@@ -206,6 +248,11 @@ export type Profile = {
 	     The shape is LeaderboardConfig.blankLifetime rather than a literal here,
 	     so a board can never name a field this table does not have. ]]
 	lifetime: { [string]: number },
+	--[[ Kills by weapon id. ONE table, for two questions: which gun they reach for
+	     most, and how far along each class of weapon they are. The class counts
+	     are added up from it whenever they are asked for (recordOf), so there is
+	     no second tally of the same kills to disagree with this one. ]]
+	weaponKills: { [string]: number },
 	passTier: number,
 	--[[ Codes this account has already redeemed, and what redeeming them handed
 	     over. Both persist — see unlockedSet for why passGrants is the one thing
@@ -238,6 +285,9 @@ export type Profile = {
 	--[[ Not persisted. Set by anything that changes the profile; cleared by a
 	     successful save, so a quiet session costs no DataStore writes at all. ]]
 	dirty: boolean,
+	--[[ Not persisted. How many changes this session has made, so a save can tell
+	     whether anything moved while it was on its way. See saveProfile. ]]
+	changes: number,
 	--[[ Not persisted. The token acquire stamped into the stored lock. Every
 	     write checks the lock still carries it, which is what makes "this
 	     session may write" a fact rather than a guess. See saveProfile. ]]
@@ -265,7 +315,49 @@ local storeAvailable = false
 --[[ This server's identity for the lock. JobId is empty in Studio, where there
      is only ever one server, so a constant is both correct and obvious in a
      stored profile somebody is inspecting by hand. ]]
-local JOB_ID = if game.JobId ~= "" then game.JobId else "studio"
+local STUDIO_ID = "studio"
+local JOB_ID = if game.JobId ~= "" then game.JobId else STUDIO_ID
+
+--[[
+	Loads and releases still on their way to or from the store, which the
+	shutdown waits for (see start).
+
+	Neither shows in `profiles`. A player who leaves is taken out of it before
+	their last write has landed, and one who leaves while loading was never in it
+	while the write that took their lock is already flying. The last player out
+	is what closes a server, so with only `profiles` to look at, the shutdown of
+	an ordinary server found nobody, returned at once, and could end the server
+	under that write. The lock then stayed for LOCK_TTL, and the next server that
+	player joined, straight after a party's START as often as not, gave up on it
+	and handed them a blank profile that never saves.
+]]
+local inFlight = 0
+
+--[[
+	One account has one session on a server, and it is its newest Player's.
+
+	Somebody whose connection dropped is often back on this same server while the
+	last write of their old session is still on its way, or while that session is
+	still loading, or before Roblox has taken their old Player out at all. A lock
+	of this server's own is always free to take (lockIsFree), so nothing else would
+	make the new session wait. It would begin from a copy up to AUTOSAVE_INTERVAL
+	old while the newer one was refused; or have its own lock taken by the load of
+	a Player who has gone, and save nothing for the rest of the evening.
+
+	`latest` is that newest Player, and `unfinished` counts the loads and the last
+	writes of the account that have yet to end, both by UserId. See endOthers.
+]]
+local latest: { [number]: Player } = {}
+local unfinished: { [number]: number } = {}
+
+local function begun(id: number)
+	unfinished[id] = (unfinished[id] or 0) + 1
+end
+
+local function ended(id: number)
+	local left = (unfinished[id] or 1) - 1
+	unfinished[id] = if left > 0 then left else nil
+end
 
 local function keyFor(player: Player): string
 	return KEY_PREFIX .. tostring(player.UserId)
@@ -296,12 +388,15 @@ local function blankProfile(): Profile
 		scrip = 0,
 		quests = {},
 		questDay = 0,
+		weekly = {},
+		questWeek = 0,
 		--[[ Zero, which loginStateFor reads as "never claimed" and answers with
 		     day one pending. A new account's first session pays immediately,
 		     which is the correct first impression of a streak. ]]
 		loginStreak = 0,
 		loginClaimedDay = 0,
 		lifetime = LeaderboardConfig.blankLifetime(),
+		weaponKills = {},
 		passTier = 0,
 		--[[ Codes already redeemed, so one cannot be claimed twice, and the
 		     entitlements a code handed over. Both persist; see unlockedSet for
@@ -315,11 +410,13 @@ local function blankProfile(): Profile
 		goal = "",
 		degraded = false,
 		dirty = false,
+		changes = 0,
 	}
 end
 
 --[[ Far enough out that no real clock reaches it, near enough that a corrupted
-     value is obviously corrupt: day 4,000,000 is the year 12,920. ]]
+     value is obviously corrupt: day 4,000,000 is the year 12,920. The week
+     number shares it, and is a seventh of the day's. ]]
 local MAX_QUEST_DAY = 4_000_000
 
 --[[ A number out of a DataStore, made safe. Not paranoia about players — they
@@ -361,6 +458,30 @@ end
 local function syncAbilityMirror(profile: Profile)
 	profile.abilitySlots =
 		LoadoutConfig.abilitiesOf(profile.loadouts[LoadoutConfig.clampIndex(profile.active)])
+end
+
+local function classOf(weaponId: string): string?
+	local definition = WeaponConfig.get(weaponId)
+	return if definition then definition.class else nil
+end
+
+--[[ The service record: the lifetime row and the kills by class of weapon, in
+     one new table. What every title, mark and best is read from, here and on
+     the client. ]]
+local function recordOf(profile: Profile): { [string]: number }
+	return RecordConfig.recordOf(profile.lifetime, profile.weaponKills, classOf)
+end
+
+--[[ The gun with the most kills, and how many. "" and 0 before there are any. A
+     tie goes to the id that sorts first, so it cannot flicker between two. ]]
+local function favouriteOf(profile: Profile): (string, number)
+	local favourite, most = "", 0
+	for weaponId, kills in profile.weaponKills do
+		if kills > most or (kills == most and weaponId < favourite) then
+			favourite, most = weaponId, kills
+		end
+	end
+	return favourite, most
 end
 
 --[[ Whether `id` may be pinned on this profile: a priced, for-sale Dollar item it
@@ -547,6 +668,14 @@ local function migrate(stored: any, isOwner: boolean?): Profile
 	     count (os.time() // 86400, about 20,700 today), and clamping it against
 	     an experience ceiling would only read as though the two were related. ]]
 	profile.questDay = storedNumber(stored.questDay, MAX_QUEST_DAY)
+	if typeof(stored.weekly) == "table" then
+		for id, value in stored.weekly do
+			if typeof(id) == "string" and ProgressionConfig.getWeekly(id) then
+				profile.weekly[id] = storedNumber(value, ProgressionConfig.MaxXp)
+			end
+		end
+	end
+	profile.questWeek = storedNumber(stored.questWeek, MAX_QUEST_DAY)
 	profile.loginStreak = storedNumber(stored.loginStreak, ProgressionConfig.MaxLoginStreak)
 	profile.loginClaimedDay = storedNumber(stored.loginClaimedDay, MAX_QUEST_DAY)
 
@@ -557,6 +686,18 @@ local function migrate(stored: any, isOwner: boolean?): Profile
 	if typeof(stored.lifetime) == "table" then
 		for key in profile.lifetime do
 			profile.lifetime[key] = storedNumber(stored.lifetime[key], LeaderboardConfig.MaxValue)
+		end
+	end
+	--[[ An id the game no longer has is dropped, as it is from `owned`, and so is
+	     a count of nothing: a row that says 0 is a row nobody needs. ]]
+	if typeof(stored.weaponKills) == "table" then
+		for weaponId, value in stored.weaponKills do
+			if typeof(weaponId) == "string" and WeaponConfig.get(weaponId) then
+				local kills = storedNumber(value, LeaderboardConfig.MaxValue)
+				if kills > 0 then
+					profile.weaponKills[weaponId] = kills
+				end
+			end
 		end
 	end
 
@@ -571,10 +712,10 @@ local function migrate(stored: any, isOwner: boolean?): Profile
 			local tier = ProgressionConfig.rewardTier(kind, id)
 			local keep = tier > 0 and tier <= profile.passTier
 			--[[ An earned title (RecordConfig) is a callsign with no tier, kept on the
-			     test setWorn applies: earned from the lifetime row read above, or held
+			     test setWorn applies: earned from the two tables read above, or held
 			     by derivation for an owner. ]]
 			if not keep and tier == 0 and kind == "Callsign" and RecordConfig.getTitle(id) then
-				keep = isOwner == true or RecordConfig.titleEarned(id, profile.lifetime)
+				keep = isOwner == true or RecordConfig.titleEarned(id, recordOf(profile))
 			end
 			if keep then
 				profile[field] = id
@@ -600,8 +741,8 @@ local function migrate(stored: any, isOwner: boolean?): Profile
 end
 
 --[[ The part of a profile that is written. Deliberately built by hand rather
-     than by copying the table: `degraded` and `dirty` are session state and
-     writing either of them into a save would be a bug that outlived the
+     than by copying the table: `degraded`, `dirty` and `changes` are session
+     state and writing any of them into a save would be a bug that outlived the
      session. ]]
 local function serialise(profile: Profile, lock: any): any
 	return {
@@ -617,9 +758,13 @@ local function serialise(profile: Profile, lock: any): any
 		scrip = math.clamp(math.floor(profile.scrip), 0, ProgressionConfig.MaxScrip),
 		quests = profile.quests,
 		questDay = profile.questDay,
+		weekly = profile.weekly,
+		questWeek = profile.questWeek,
 		loginStreak = profile.loginStreak,
 		loginClaimedDay = profile.loginClaimedDay,
 		lifetime = profile.lifetime,
+		-- Omitted until the first kill with one, as `goal` is while there is none.
+		weaponKills = if next(profile.weaponKills) then profile.weaponKills else nil,
 		passTier = profile.passTier,
 		redeemed = profile.redeemed,
 		passGrants = profile.passGrants,
@@ -640,12 +785,17 @@ end
 	Ours is always free to take. Somebody else's is respected until it goes
 	stale, because a fresh lock means that server is still autosaving, which
 	means it is still playing.
+
+	Except a Studio session's. Stop kills it without a word (see BindToClose), so
+	its lock is always left behind, and whoever tested a build and then went
+	straight into the published game was handed a blank profile for the evening. If that Studio session is in fact still running it is the one that
+	gives way: its next write finds the lock gone and it stops saving.
 ]]
 local function lockIsFree(lock: any): boolean
 	if typeof(lock) ~= "table" then
 		return true
 	end
-	if lock.jobId == JOB_ID then
+	if lock.jobId == JOB_ID or lock.jobId == STUDIO_ID then
 		return true
 	end
 	if typeof(lock.at) ~= "number" then
@@ -656,12 +806,17 @@ end
 
 --[[ One UpdateAsync, retried with a growing wait. Returns the transform's
      result, or nil after MAX_ATTEMPTS — which every caller treats as "do not
-     proceed" rather than as "there was nothing there". ]]
-local function update(key: string, transform: (any) -> any?): (boolean, any)
+     proceed" rather than as "there was nothing there".
+
+     `patience` keeps it going past those, for at least that many seconds. ]]
+local function update(key: string, transform: (any) -> any?, patience: number?): (boolean, any)
 	if not store then
 		return false, nil
 	end
-	for attempt = 1, MAX_ATTEMPTS do
+	local startedAt = os.clock()
+	local attempt = 0
+	while true do
+		attempt += 1
 		local ok, result = pcall(function()
 			return (store :: DataStore):UpdateAsync(key, transform)
 		end)
@@ -672,11 +827,11 @@ local function update(key: string, transform: (any) -> any?): (boolean, any)
 			"update:" .. tostring(result),
 			string.format("UpdateAsync failed (attempt %d/%d): %s", attempt, MAX_ATTEMPTS, tostring(result))
 		)
-		if attempt < MAX_ATTEMPTS then
-			task.wait(RETRY_BASE ^ attempt)
+		if attempt >= MAX_ATTEMPTS and os.clock() - startedAt >= (patience or 0) then
+			return false, nil
 		end
+		task.wait(RETRY_BASE ^ math.min(attempt, MAX_ATTEMPTS - 1))
 	end
-	return false, nil
 end
 
 -- ── loading ─────────────────────────────────────────────────────────────────
@@ -895,6 +1050,21 @@ local function publishProgression(player: Player, profile: Profile)
 	player:SetAttribute(PA.Accent, profile.accent)
 end
 
+--[[
+	The three facts about a career that other players' screens draw. Apart from
+	the four above because those move with every level and every Scrip spent, and
+	these only when a round is added to the profile, which is also the only time
+	the whole record is worth walking.
+]]
+local function publishRecord(player: Player, profile: Profile)
+	if not player.Parent then
+		return
+	end
+	player:SetAttribute(PA.FavouriteWeapon, (favouriteOf(profile)))
+	player:SetAttribute(PA.CampaignWins, profile.lifetime.campaignWins or 0)
+	player:SetAttribute(PA.Marks, RecordConfig.marksOf(recordOf(profile)))
+end
+
 --[[ The whole profile, to the one client it belongs to. Sent on load and after
      every change; there is no partial update, because every screen that reads
      this needs all of it and a half-synced shop draws a half-truth. ]]
@@ -944,6 +1114,7 @@ end
 ]]
 local function markChanged(player: Player, profile: Profile, structural: boolean)
 	profile.dirty = true
+	profile.changes += 1
 	publish(player, profile)
 	if structural then
 		ProfileService:sync(player)
@@ -958,8 +1129,11 @@ end
 	locked profile is refused without touching it. The retry loop above then
 	tries again — so a player joining a moment after leaving another server waits
 	for that server's release rather than being handed a stale copy.
+
+	The second answer is whether a lock is what refused it, as opposed to the
+	store not answering: only the first is worth waiting out.
 ]]
-local function acquire(player: Player): Profile?
+local function acquire(player: Player): (Profile?, boolean)
 	local key = keyFor(player)
 	local refused = false
 	--[[ Carried out of the transform rather than re-derived from what
@@ -986,79 +1160,141 @@ local function acquire(player: Player): Profile?
 	end)
 
 	if not ok or refused then
-		return nil
+		return nil, ok and refused
 	end
-	return acquired
+	return acquired, false
 end
 
 --[[ Declared ahead of loadProfile, which has to give a lock back when the
      player left mid-load, and defined below with the rest of saving. ]]
 local saveProfile: (player: Player, profile: Profile, release: boolean, heartbeat: boolean?) -> boolean
 
+--[[ The last write of a session: the profile, with its lock given back. Final,
+     so nothing later from this session may land after it; once, because a
+     closing server lets go of everybody and then sees each of them leave; and
+     counted, so the server does not close under it (inFlight). ]]
+local function letGo(player: Player, profile: Profile)
+	if profile.released then
+		return
+	end
+	profile.released = true
+	inFlight += 1
+	begun(player.UserId)
+	local ok, err = pcall(saveProfile, player, profile, true)
+	ended(player.UserId)
+	inFlight -= 1
+	if not ok then
+		warnOnce("release", "a profile could not be released: " .. tostring(err))
+	end
+end
+
+--[[ Ends whatever session this player's account still has here (see `latest`),
+     and waits for its end: a last write that is still flying, or a load that will
+     hand back what it finds. As long as a lock would be waited for, and for the
+     same reason: the newest copy of the profile is on its way. In all but the
+     moments after a rejoin there is nothing to end and nothing to wait for. ]]
+local function endOthers(player: Player)
+	local id = player.UserId
+	for other, held in table.clone(profiles) do
+		if other ~= player and other.UserId == id then
+			profiles[other] = nil
+			dueAt[other] = nil
+			task.spawn(letGo, other, held)
+		end
+	end
+	local startedAt = os.clock()
+	while latest[id] == player and unfinished[id] and os.clock() - startedAt < LOCK_WAIT do
+		task.wait(0.1)
+	end
+end
+
+--[[ One load, from the first attempt to the profile being in play, or being
+     handed back because its player has gone, or has come back as another. ]]
+local function loadNow(player: Player)
+	local profile: Profile? = nil
+	local startedAt = os.clock()
+	local locked = false
+
+	local function wanted(): boolean
+		return player.Parent ~= nil and latest[player.UserId] == player
+	end
+
+	if storeAvailable then
+		while wanted() and os.clock() - startedAt < (if locked then LOCK_WAIT else LOAD_TIMEOUT) do
+			profile, locked = acquire(player)
+			if profile then
+				break
+			end
+			--[[ Refused because somebody else holds a fresh lock. Wait and
+			     try again rather than stealing: the other server is almost
+			     always this player's previous session, releasing right now,
+			     or one that crashed, whose lock runs out by itself. ]]
+			task.wait(2)
+		end
+	end
+
+	loading[player] = nil
+	if not wanted() then
+		--[[ They left while acquire was in flight. That write took the lock,
+		     and releaseProfile found nothing to release because the profile
+		     was not in `profiles` yet, so without this the lock stayed fresh
+		     for LOCK_TTL. The player's next server, very often the one
+		     matchmaking had just teleported them to, waited out
+		     LOAD_TIMEOUT and gave them a blank profile that never saves. ]]
+		if profile then
+			letGo(player, profile)
+		end
+		return
+	end
+
+	if not profile then
+		--[[ THE ONE RULE. A profile we could not read is a profile we must
+		     never write, so this one is marked and the save path skips it
+		     for the rest of the session. The player can still play, buy and
+		     equip; none of it survives the server. ]]
+		profile = blankProfile()
+		profile.degraded = true
+		warnOnce(
+			"degraded",
+			string.format(
+				"could not load a profile for %s — running in memory for this session, "
+					.. "and NOTHING will be saved. Check that Studio API access is enabled, "
+					.. "or that DataStores are not currently failing.",
+				player.Name
+			)
+		)
+	end
+
+	profiles[player] = profile
+	--[[ Staggered from the moment they joined rather than from server start,
+	     which is what spreads four players' writes apart. ]]
+	dueAt[player] = os.clock() + AUTOSAVE_INTERVAL
+	publish(player, profile)
+	publishProgression(player, profile)
+	publishRecord(player, profile)
+	ProfileService:sync(player)
+	ProfileService.loaded:fire(player, profile)
+end
+
 local function loadProfile(player: Player)
 	if profiles[player] or loading[player] then
 		return
 	end
+	local id = player.UserId
 	loading[player] = true
-
+	latest[id] = player
+	inFlight += 1
 	task.spawn(function()
-		local profile: Profile? = nil
-		local deadline = os.clock() + LOAD_TIMEOUT
-
-		if storeAvailable then
-			while os.clock() < deadline and player.Parent do
-				profile = acquire(player)
-				if profile then
-					break
-				end
-				--[[ Refused because somebody else holds a fresh lock. Wait and
-				     try again rather than stealing: the other server is almost
-				     always this player's previous session, releasing right now. ]]
-				task.wait(2)
-			end
+		pcall(endOthers, player)
+		-- Counted from here: a session cannot wait for its own load.
+		begun(id)
+		local ok, err = pcall(loadNow, player)
+		ended(id)
+		inFlight -= 1
+		if not ok then
+			loading[player] = nil
+			warnOnce("load", "a profile could not be loaded: " .. tostring(err))
 		end
-
-		loading[player] = nil
-		if not player.Parent then
-			--[[ They left while acquire was in flight. That write took the lock,
-			     and releaseProfile found nothing to release because the profile
-			     was not in `profiles` yet, so without this the lock stayed fresh
-			     for LOCK_TTL. The player's next server, very often the one
-			     matchmaking had just teleported them to, waited out
-			     LOAD_TIMEOUT and gave them a blank profile that never saves. ]]
-			if profile then
-				profile.released = true
-				saveProfile(player, profile, true)
-			end
-			return
-		end
-
-		if not profile then
-			--[[ THE ONE RULE. A profile we could not read is a profile we must
-			     never write, so this one is marked and the save path skips it
-			     for the rest of the session. The player can still play, buy and
-			     equip; none of it survives the server. ]]
-			profile = blankProfile()
-			profile.degraded = true
-			warnOnce(
-				"degraded",
-				string.format(
-					"could not load a profile for %s — running in memory for this session, "
-						.. "and NOTHING will be saved. Check that Studio API access is enabled, "
-						.. "or that DataStores are not currently failing.",
-					player.Name
-				)
-			)
-		end
-
-		profiles[player] = profile
-		--[[ Staggered from the moment they joined rather than from server start,
-		     which is what spreads four players' writes apart. ]]
-		dueAt[player] = os.clock() + AUTOSAVE_INTERVAL
-		publish(player, profile)
-		publishProgression(player, profile)
-		ProfileService:sync(player)
-		ProfileService.loaded:fire(player, profile)
 	end)
 end
 
@@ -1071,6 +1307,13 @@ end
 	the profile is degraded, the store is unavailable, or the stored lock now
 	belongs to another server — which means ours went stale and somebody else
 	took it, and whatever they have is newer than whatever we have.
+
+	A session's last write (`release`) is tried for LOCK_TTL seconds and not only
+	MAX_ATTEMPTS times. No later one makes up for it, and until the lock runs out
+	it is the very thing the player's next server is waiting for: a store that did
+	not answer for a quarter of a minute at a round's end used to cost whoever
+	left on the scoreboard the whole round. It can still land on nothing newer,
+	because it writes only while the lock is its own.
 ]]
 function saveProfile(player: Player, profile: Profile, release: boolean, heartbeat: boolean?): boolean
 	if profile.degraded or not storeAvailable then
@@ -1079,8 +1322,8 @@ function saveProfile(player: Player, profile: Profile, release: boolean, heartbe
 	--[[ A clean profile is normally not worth a write, and there is one case
 	     where it is: the write IS the lock refresh.
 
-	     The autosave loop has always scheduled a clean profile at LOCK_TTL * 0.5
-	     for exactly that, and this guard swallowed it — so the branch was dead,
+	     The autosave loop has always scheduled a clean profile's write for
+	     exactly that, and this guard swallowed it — so the branch was dead,
 	     lock.at was never re-stamped, and the heartbeat this file's header
 	     promises did not exist. A player who browsed the shop for five minutes
 	     without buying anything had a stale lock, and the next server they
@@ -1093,6 +1336,11 @@ function saveProfile(player: Player, profile: Profile, release: boolean, heartbe
 
 	local lostLock = false
 	local superseded = false
+	--[[ The change this write is as new as. A save is a round trip, and a kill or
+	     a purchase can land while it is on its way: that change is not in what
+	     was written, and calling the profile clean then would leave it waiting
+	     for the next thing to change, or lose it if the server died first. ]]
+	local written = -1
 	local ok = update(keyFor(player), function(old)
 		--[[ Asked inside the transform, because update() retries it: a flush
 		     that started before the player left can still be retrying after
@@ -1114,11 +1362,12 @@ function saveProfile(player: Player, profile: Profile, release: boolean, heartbe
 			lostLock = true
 			return nil
 		end
+		written = profile.changes
 		return serialise(
 			profile,
 			if release then nil else { jobId = JOB_ID, session = profile.session, at = os.time() }
 		)
-	end)
+	end, if release then LOCK_TTL else nil)
 
 	if superseded then
 		return false
@@ -1135,7 +1384,7 @@ function saveProfile(player: Player, profile: Profile, release: boolean, heartbe
 		profile.degraded = true
 		return false
 	end
-	if ok then
+	if ok and profile.changes == written then
 		profile.dirty = false
 	end
 	return ok
@@ -1146,9 +1395,12 @@ local function releaseProfile(player: Player)
 	profiles[player] = nil
 	loading[player] = nil
 	dueAt[player] = nil
+	-- Not if they are back already: then it is the new Player's.
+	if latest[player.UserId] == player then
+		latest[player.UserId] = nil
+	end
 	if profile then
-		profile.released = true
-		saveProfile(player, profile, true)
+		letGo(player, profile)
 	end
 end
 
@@ -1347,6 +1599,30 @@ function ProfileService:rollQuests(player: Player, day: number)
 	markChanged(player, profile, false)
 end
 
+-- This week's counters and the week they are for, on getQuests's terms.
+function ProfileService:getWeekly(player: Player): ({ [string]: number }, number)
+	local profile = profiles[player]
+	if not profile then
+		return {}, 0
+	end
+	return profile.weekly, profile.questWeek
+end
+
+-- Wipes them and stamps the new week, as rollQuests does for a day.
+function ProfileService:rollWeek(player: Player, week: number)
+	local profile = profiles[player]
+	if not profile or typeof(week) ~= "number" or week ~= week then
+		return
+	end
+	local clean = math.max(math.floor(week), 0)
+	if profile.questWeek == clean then
+		return
+	end
+	profile.weekly = {}
+	profile.questWeek = clean
+	markChanged(player, profile, false)
+end
+
 --[[ This account's lifetime totals, as the stored table. Read-only to callers
      by convention — recordLifetime below is the only thing that writes it, so
      that "best" and "total" are decided in one place. ]]
@@ -1368,9 +1644,10 @@ end
 	four players and a round every seventeen minutes.
 
 	Each field is folded by its own rule: LeaderboardConfig.isBest decides
-	whether a number replaces the stored one when it is larger, or adds to it.
-	Getting that per-FIELD rather than per-caller is what stops a bad round
-	lowering somebody's record and a good one resetting their total.
+	whether a number replaces the stored one when it is larger, or adds to it,
+	and isLeast whether it is the smaller one that is kept. Getting that
+	per-FIELD rather than per-caller is what stops a bad round lowering
+	somebody's record and a good one resetting their total.
 ]]
 function ProfileService:recordLifetime(player: Player, row: { [string]: number }?): { [string]: number }
 	local profile = profiles[player]
@@ -1387,7 +1664,13 @@ function ProfileService:recordLifetime(player: Player, row: { [string]: number }
 		value = math.floor(value)
 
 		local updated: number
-		if LeaderboardConfig.isBest(key) then
+		if LeaderboardConfig.isLeast(key) then
+			-- 0 is no time set yet, and not a time nobody can beat.
+			if current > 0 and value >= current then
+				continue
+			end
+			updated = value
+		elseif LeaderboardConfig.isBest(key) then
 			if value <= current then
 				continue
 			end
@@ -1405,12 +1688,58 @@ function ProfileService:recordLifetime(player: Player, row: { [string]: number }
 	end
 
 	if next(moved) then
+		publishRecord(player, profile)
 		--[[ Not structural: nothing on screen reads these live, and the caller
 		     flushes anyway — a round end already writes the profile for the XP
 		     it just paid. ]]
 		markChanged(player, profile, false)
 	end
 	return moved
+end
+
+--[[ One round's kills by weapon, added to the profile's. An id the game does not
+     have and a count that is not a positive number add nothing, so whatever a
+     caller hands over cannot leave a row the loader would then have to throw
+     away. ]]
+function ProfileService:recordWeapons(player: Player, kills: { [string]: number }?)
+	local profile = profiles[player]
+	if not profile or typeof(kills) ~= "table" then
+		return
+	end
+	local moved = false
+	for weaponId, count in kills do
+		if
+			typeof(weaponId) == "string"
+			and WeaponConfig.get(weaponId)
+			and typeof(count) == "number"
+			and count == count
+			and count >= 1
+		then
+			local total = (profile.weaponKills[weaponId] or 0) + math.floor(count)
+			profile.weaponKills[weaponId] = math.min(total, LeaderboardConfig.MaxValue)
+			moved = true
+		end
+	end
+	if moved then
+		publishRecord(player, profile)
+		markChanged(player, profile, false)
+	end
+end
+
+--[[ The service record as a new table: this account's totals and bests, with its
+     kills by class of weapon added. For the owner's own screen, and for anything
+     that asks whether a title is earned. ]]
+function ProfileService:getRecord(player: Player): { [string]: number }
+	return recordOf(profiles[player] or blankProfile())
+end
+
+-- The gun with the most kills, and how many. "" and 0 before there are any.
+function ProfileService:getFavourite(player: Player): (string, number)
+	local profile = profiles[player]
+	if not profile then
+		return "", 0
+	end
+	return favouriteOf(profile)
 end
 
 --[[ The stored streak and the day it was last claimed on. Both, always: one
@@ -1464,29 +1793,26 @@ function ProfileService:claimLogin(player: Player, day: number): number?
 end
 
 --[[
-	Adds to one quest counter. Returns the new progress and whether THIS call is
-	the one that finished it.
+	Adds to one order's counter, in the day's table or the week's. Returns the new
+	progress and whether THIS call is the one that finished it.
 
-	The second return is the whole reason this is a method rather than a table
+	The second return is the whole reason this is a function rather than a table
 	write. A quest pays once, and "did it just cross the target" is the only
 	question with an answer that cannot be re-derived later: once the counter is
 	saved above the target, a server that restarts cannot tell whether the reward
 	was ever paid. Crossing is detected here, at the one moment it is knowable.
 ]]
-function ProfileService:addQuestProgress(player: Player, id: string, amount: number): (number, boolean)
-	local profile = profiles[player]
-	if not profile or typeof(id) ~= "string" then
-		return 0, false
-	end
-	local quest = ProgressionConfig.getQuest(id)
-	if not quest then
-		return 0, false
-	end
+local function advance(
+	player: Player,
+	profile: Profile,
+	counters: { [string]: number },
+	quest: ProgressionConfig.Quest,
+	amount: number
+): (number, boolean)
+	local before = counters[quest.id] or 0
 	if typeof(amount) ~= "number" or amount ~= amount or amount <= 0 then
-		return profile.quests[id] or 0, false
+		return before, false
 	end
-
-	local before = profile.quests[id] or 0
 	if before >= quest.target then
 		--[[ Already finished and already paid. Not clamped-and-written: a write
 		     here would mark the profile dirty on every kill for the rest of a
@@ -1495,9 +1821,27 @@ function ProfileService:addQuestProgress(player: Player, id: string, amount: num
 	end
 
 	local after = math.min(before + math.floor(amount), quest.target)
-	profile.quests[id] = after
+	counters[quest.id] = after
 	markChanged(player, profile, false)
 	return after, after >= quest.target
+end
+
+function ProfileService:addQuestProgress(player: Player, id: string, amount: number): (number, boolean)
+	local profile = profiles[player]
+	local quest = if profile and typeof(id) == "string" then ProgressionConfig.getQuest(id) else nil
+	if not profile or not quest then
+		return 0, false
+	end
+	return advance(player, profile, profile.quests, quest, amount)
+end
+
+function ProfileService:addWeeklyProgress(player: Player, id: string, amount: number): (number, boolean)
+	local profile = profiles[player]
+	local quest = if profile and typeof(id) == "string" then ProgressionConfig.getWeekly(id) else nil
+	if not profile or not quest then
+		return 0, false
+	end
+	return advance(player, profile, profile.weekly, quest, amount)
 end
 
 function ProfileService:getPassTier(player: Player): number
@@ -1574,10 +1918,10 @@ function ProfileService:setWorn(player: Player, kind: string, id: string): boole
 		local tier = ProgressionConfig.rewardTier(kind, id)
 		local allowed = tier > 0 and tier <= profile.passTier
 		--[[ The one way past the track: an earned title (RecordConfig), worn on the
-		     lifetime row this profile already keeps, or by an owner, who holds
-		     every title by derivation and has nothing written for it. ]]
+		     counts this profile already keeps, or by an owner, who holds every
+		     title by derivation and has nothing written for it. ]]
 		if not allowed and tier == 0 and kind == "Callsign" and RecordConfig.getTitle(id) then
-			allowed = GameConfig.isOwner(player) or RecordConfig.titleEarned(id, profile.lifetime)
+			allowed = GameConfig.isOwner(player) or RecordConfig.titleEarned(id, recordOf(profile))
 		end
 		if not allowed then
 			return false
@@ -1896,8 +2240,8 @@ function ProfileService:isDegraded(player: Player): boolean
 end
 
 --[[ Forces a save now. For anything that has just done something a player would
-     be upset to lose — a purchase — rather than waiting up to a minute for the
-     autosave to come round. ]]
+     be upset to lose — a purchase — rather than waiting up to half a minute for
+     the autosave to come round. ]]
 function ProfileService:flush(player: Player): boolean
 	local profile = profiles[player]
 	if not profile then
@@ -1957,9 +2301,9 @@ function ProfileService:start()
 		One loop at 1Hz rather than a thread per player, and each player carries
 		their own due time from whenever they joined — so four players on a full
 		server are saved at four different moments rather than handing the
-		DataStore four writes in the same frame every minute.
+		DataStore four writes in the same frame every AUTOSAVE_INTERVAL.
 
-		A CLEAN profile is still written, at a slower cadence, because the write
+		A CLEAN profile is written as often as a changed one, because the write
 		is also the lock refresh: a player who buys nothing for ten minutes must
 		not have their lock go stale underneath them and get stolen by the next
 		server they join.
@@ -1996,14 +2340,11 @@ function ProfileService:start()
 				     released, while an earlier save in this same batch yielded. ]]
 				local profile = profiles[player]
 				if profile and not profile.degraded then
-					local dirty = profile.dirty
-					local interval = if dirty then AUTOSAVE_INTERVAL else LOCK_TTL * 0.5
-					dueAt[player] = os.clock() + interval
-					--[[ The clean branch asks for the write explicitly. Half the
-					     lock's life is the cadence this schedule was built
-					     around, and it only means anything now that saveProfile
-					     stops discarding it. ]]
-					saveProfile(player, profile, false, not dirty)
+					dueAt[player] = os.clock() + AUTOSAVE_INTERVAL
+					--[[ A clean profile is written as often as a changed one,
+					     and asks for it: that write is what keeps the lock
+					     fresh, and saveProfile would discard it otherwise. ]]
+					saveProfile(player, profile, false, not profile.dirty)
 				end
 			end
 		end
@@ -2016,24 +2357,28 @@ function ProfileService:start()
 		only chance to release locks — without it every player who was online at
 		a shutdown waits out LOCK_TTL before they can play again. Saves run in
 		parallel because the budget is wall-clock, not work.
+
+		Everybody still here is released, and everything already on its way is
+		waited for (inFlight): the last player to leave is usually why the server
+		is closing, and their own release is then the only write there is.
 	]]
 	game:BindToClose(function()
 		if RunService:IsStudio() then
 			return
 		end
-		local pending = 0
+		-- Collected first: a release yields, and a player can leave while it does.
+		local held = {}
 		for player, profile in profiles do
-			pending += 1
-			--[[ Final, so the autosave loop, still running through these twenty
-			     seconds, cannot land a lock-refreshing write after the release. ]]
-			profile.released = true
-			task.spawn(function()
-				saveProfile(player, profile, true)
-				pending -= 1
-			end)
+			held[player] = profile
 		end
-		local deadline = os.clock() + 20
-		while pending > 0 and os.clock() < deadline do
+		for player, profile in held do
+			-- Final, so the autosave loop, still running through these seconds,
+			-- cannot land a lock-refreshing write after it.
+			task.spawn(letGo, player, profile)
+		end
+		-- Roblox ends the server at thirty, whatever is still on its way.
+		local deadline = os.clock() + 27
+		while inFlight > 0 and os.clock() < deadline do
 			task.wait(0.1)
 		end
 	end)

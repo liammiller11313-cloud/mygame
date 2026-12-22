@@ -415,30 +415,74 @@ export type WeaponDefinition = {
 	]]
 	dualWield: boolean?,
 	--[[
-		A hand-authored rotation for a model the pipeline gets wrong, in DEGREES
-		about the model's own X, Y and Z.
+		A correction for a model that reads wrong, in DEGREES. It turns the gun's
+		pictures (the hotbar's, the shop's and the loadout's), first person and
+		every teammate's copy together, because they all take one answer from
+		Shared/Util/ModelFacing and this is part of it.
 
-		The pipeline measures which way a gun points and straightens it, and when
-		it can measure — the model carries a `Muzzle` attachment the artist
-		placed — it is exact. When it cannot, it guesses from the longest axis,
-		and a guess has two ways to be wrong: it can pick the wrong axis, or it
-		can decide the model is already correct and leave it alone. The second is
-		the dangerous one, because nothing about it appears in the log unless you
-		read the facing report at boot.
+		Most models say nothing about which way they point, so that answer is
+		partly a guess, and a guess has three ways to be wrong: it can take the
+		stock for the muzzle, the magazine for the top, or a model built backwards
+		for one built right. The last is the dangerous one, because nothing gets
+		changed and nothing in the log looks odd.
 
-		This is the escape hatch for both. It is applied on top of whatever the
-		pipeline concluded, in the model's own frame, in BOTH hands — so the
-		first-person and world models cannot disagree.
+		The numbers say what the GUN should do in the hand: x first, which lifts
+		the muzzle, then y, which swings it to the holder's left, then z, which
+		rolls its right side up to the top. The ones that come up:
+		    0, 0, 180    it was upside down
+		    0, 180, 0    it pointed at whoever held it
+		    180, 0, 0    both
+		    0, 0, 90     its top was on its right side (-90: on its left)
+		The lines it turns about are the hand's and do not go round with the gun,
+		so a turn that needs two numbers is hard to work out in your head: once
+		90, 0, 0 has the muzzle pointing at the sky, y only spins it there. Read
+		one of those off instead. Set WEAPON at the top of
+		studio-scripts/IconSheet.lua and run it: every quarter turn, each with its
+		number under it.
 
-		Was `modelRoll`, a single number about Z, which was enough for a gun that
-		is upright but face-on and not enough for one that is pointing the wrong
-		way entirely. Three axes cost nothing and cover every case.
+		The hand and the muzzle follow it. A gun turned round here is held at its
+		real stock end and fires from its real front, for its owner and for
+		everyone watching.
 
-		Prefer a `Muzzle` attachment where you can: it makes the measurement
-		exact, and this stops being needed. This is for when the model is
+		A number belongs to the model it was read off. All of these come from the
+		alpha61 tester's probe, contact sheet and photos. Replace one of those
+		models, or give it a Grip or a Muzzle attachment, and the guess underneath
+		changes: run studio-scripts/GunFacingProbe.lua again, and most likely
+		delete the line. A Grip in the model itself, front down the barrel and top
+		up, is the better fix where you can make it. This is for when the model is
 		somebody else's and you cannot.
 	]]
 	modelRotation: Vector3?,
+	--[[
+		A turn for this weapon's PICTURES and nothing else: the hotbar's
+		(UI/ItemIcon), the shop's and the loadout's (UI/WeaponPreview). On top of
+		modelRotation and written the same way. No hand, muzzle or tracer moves.
+
+		It is for the Classic Tools. Roblox holds those itself, by the Tool's own
+		Grip property, and nothing in that says how a picture of one should lie.
+		Every other weapon is held by the same answer its picture is drawn by, so
+		a picture that is wrong means the hands are wrong too, and the number
+		belongs in modelRotation.
+
+		It turns a Tool and nothing else. In a place without that Tool the picture
+		is the game's own grey shape, which is already the right way round.
+
+		To find one, set WEAPON at the top of studio-scripts/IconSheet.lua and
+		run it: every quarter turn, each with its number under it.
+	]]
+	iconRotation: Vector3?,
+	--[[
+		The share of the hotbar tile's picture this weapon may fill, for that
+		picture only: smaller stands further back. Left out, it is
+		UITheme.ItemIcon.Fill.
+
+		Only for a model that comes out CUT OFF at the picture's edge. The tile
+		stands back far enough for the model's parts, and an old Classic model
+		is one small Part wearing a mesh that can be drawn far bigger than it.
+		No script can ask how big a mesh like that is, so this is judged by eye
+		on studio-scripts/IconSheet.lua.
+	]]
+	iconFill: number?,
 	--[[
 		Whether this weapon is FOUND rather than bought.
 
@@ -1061,17 +1105,17 @@ WeaponConfig.Definitions = {
 			the player.
 
 			This is the escape hatch working as designed rather than a patch over
-			it. ensureGrip measures which way a model points from its longest
-			axis when the artist left no Muzzle attachment, and a launcher tube is
-			longest along the barrel in BOTH directions -- the measurement is
-			exact about the axis and has a coin-flip left in it about the sign.
-			This model lost the flip.
+			it. ModelFacing takes a model with no Muzzle attachment to point down
+			its longest side, and a launcher tube is longest along the barrel in
+			BOTH directions -- the measurement is exact about the axis and has to
+			guess at the sign from where the biggest part is. This model lost the
+			guess.
 
 			The permanent fix is one Attachment called Muzzle at the business end,
 			which makes the reading exact and lets this line be deleted. See
-			docs/WEAPON_MODELS.md. Until then, half a turn about the model's own
-			up axis, applied in both hands so the viewmodel and the world model
-			cannot disagree about which way the rocket leaves.
+			docs/WEAPON_MODELS.md. Until then, half a turn about the gun's own up,
+			in both hands and on the hotbar, so none of them can disagree about
+			which way the rocket leaves.
 		]]
 		modelRotation = Vector3.new(0, 180, 0),
 		--[[ Never left on a shelf, for the same reason the RPG-7 is not: a
@@ -1246,9 +1290,9 @@ WeaponConfig.Definitions = {
 		shellEject = false,
 
 		--[[ Zero, and not because it is gentle. GoreConfig.ExplosiveAlwaysGibs
-		     means the blast already takes apart everything it kills; these fields
-		     drive the DIRECT hit, and a rocket that dismembered on contact and
-		     then gibbed the same body a frame later would be fighting itself. ]]
+		     means a rocket already takes apart everything it kills, the body its
+		     own round struck included (GoreService:evaluate), so there is nothing
+		     left for a gib score or a severed limb to decide. ]]
 		gibPower = 0.0,
 		dismemberPower = 0.0,
 		knockback = 70,
@@ -1330,6 +1374,12 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.TacticalShotty,
 		displayName = "Tactical Shotty",
 		modelName = "Tactical Shotty",
+		--[[ Built standing on its butt, barrel along Y, with its sights on what
+		     ModelFacing takes for its side. Two turns were guessed at here before
+		     anybody could see the model, and both were wrong. This one was read off
+		     the tester's contact sheet and the probe. It is the way both hands
+		     already held this gun; its hotbar picture was seen from above. ]]
+		modelRotation = Vector3.new(0, 0, 90),
 		slot = Enums.Slot.Primary,
 		class = "Shotgun",
 		fireMode = "Pump",
@@ -1358,38 +1408,6 @@ WeaponConfig.Definitions = {
 		recoilHorizontal = 0.85,
 		recoilRecovery = 6.8,
 		kickback = 0.36,
-
-		--[[
-			── STILL UNSET, AND NOW THERE IS A REASON TO EXPECT IT NOT TO MATTER ─
-			Two wrong guesses are recorded here. This model was drawn standing on
-			end, so the pipeline's longest-axis reading takes a VERTICAL axis for
-			the barrel — which throws the facing and, with it, both viewmodel
-			hands, because ViewmodelArms places them as fractions of the model's
-			length along exactly that axis. That is the reported "arms look a bit
-			weird", and it is one cause with two symptoms.
-
-			A quarter turn about Z was the first attempt; it spun the model about
-			an axis that was itself vertical and turned its profile edge-on — a
-			thinner wrong answer. Both attempts were made without being able to
-			see the model, which is not a way to converge, and a third would be
-			the same mistake.
-
-			What IS new: PlaceholderFactory no longer throws away a Tool's Grip.
-			A model drawn standing on end is precisely the case an artist fixes
-			by posing the Tool's Grip property, and that property used to be
-			discarded on the way in — the pipeline was not correcting an
-			uncorrected model, it was overriding an authored answer with a guess.
-			If this gun is supplied as a Tool with a posed Grip, it is now held
-			the way its author meant and this field stays empty for good.
-
-			How to tell, in one line: the boot report prints what was decided for
-			every supplied weapon. "its own Grip attachment, nothing inferred"
-			means the authored answer won and nothing here is needed. "ASSUMED"
-			or "STRAIGHTENED" means it is still being guessed at, and then the
-			fix is one Attachment called Muzzle at the end of the barrel in
-			Studio — which makes the measurement exact — rather than a number
-			here. See docs/WEAPON_MODELS.md.
-		]]
 
 		reloadTime = 0.75,
 		reloadPerShell = 0.42,
@@ -1665,6 +1683,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.MP7A1,
 		displayName = "MP7A1",
 		modelName = "MP7A1",
+		-- Upside down and pointing at whoever held it.
+		modelRotation = Vector3.new(180, 0, 0),
 		slot = Enums.Slot.Primary,
 		class = "SMG",
 		fireMode = "Auto",
@@ -1837,6 +1857,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.M4A1,
 		displayName = "M4A1",
 		modelName = "M4A1",
+		-- Upside down: the magazine was taken for its top.
+		modelRotation = Vector3.new(0, 0, 180),
 		slot = Enums.Slot.Primary,
 		class = "Rifle",
 		fireMode = "Auto",
@@ -1894,6 +1916,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.HK416A5,
 		displayName = "HK416A5",
 		modelName = "HK416A5",
+		-- Upside down: the magazine was taken for its top.
+		modelRotation = Vector3.new(0, 0, 180),
 		slot = Enums.Slot.Primary,
 		class = "Rifle",
 		fireMode = "Auto",
@@ -1951,6 +1975,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.Mk18CQBR,
 		displayName = "Mk 18 CQBR",
 		modelName = "Mk 18 CQBR",
+		-- Upside down: the magazine was taken for its top.
+		modelRotation = Vector3.new(0, 0, 180),
 		slot = Enums.Slot.Primary,
 		class = "Rifle",
 		fireMode = "Auto",
@@ -2008,6 +2034,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.AK12,
 		displayName = "AK-12",
 		modelName = "AK-12",
+		-- Upside down: the magazine was taken for its top.
+		modelRotation = Vector3.new(0, 0, 180),
 		slot = Enums.Slot.Primary,
 		class = "Rifle",
 		fireMode = "Auto",
@@ -2183,6 +2211,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.HK416D,
 		displayName = "HK416D",
 		modelName = "HK416D",
+		-- Built muzzle toward +Z, so it pointed at whoever held it.
+		modelRotation = Vector3.new(0, 180, 0),
 		slot = Enums.Slot.Primary,
 		class = "Rifle",
 		fireMode = "Auto",
@@ -2242,6 +2272,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.HK417,
 		displayName = "HK417",
 		modelName = "HK417",
+		-- Built muzzle toward +Z, so it pointed at whoever held it.
+		modelRotation = Vector3.new(0, 180, 0),
 		slot = Enums.Slot.Primary,
 		class = "Rifle",
 		fireMode = "Auto",
@@ -2477,6 +2509,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.M1AEBR,
 		displayName = "M1A EBR",
 		modelName = "M1A EBR",
+		-- Upside down: the magazine was taken for its top.
+		modelRotation = Vector3.new(0, 0, 180),
 		slot = Enums.Slot.Primary,
 		class = "Marksman",
 		fireMode = "Semi",
@@ -2600,6 +2634,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.M24,
 		displayName = "M24 Sniper",
 		modelName = "M24 Sniper",
+		-- Built muzzle toward +Z, so it pointed at whoever held it.
+		modelRotation = Vector3.new(0, 180, 0),
 		slot = Enums.Slot.Primary,
 		class = "Marksman",
 		fireMode = "Semi",
@@ -2806,6 +2842,15 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.FireAxe,
 		displayName = "Fire Axe",
 		modelName = "Fire Axe",
+		--[[ The one turn nobody is sure of. The blade and the pick stick out to either
+		     side, and the only picture of this model so far sees it edge-on. This is
+		     meant to hang the BLADE down, in the hands and on the hotbar alike. That
+		     picture leans this way: what is nearest the camera in it looks short and
+		     thick, like a pick, and what is furthest off looks thin, like a cutting
+		     edge. It is also the way both hands held the axe before there was a
+		     number here. If it is the pick that hangs down, change the last number
+		     from 90 to -90. ]]
+		modelRotation = Vector3.new(0, 0, 90),
 		slot = Enums.Slot.Melee,
 		class = "Melee",
 		fireMode = "Melee",
@@ -3073,6 +3118,10 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.Flamethrower,
 		displayName = "Flamethrower",
 		modelName = "Flamethrower",
+		--[[ Backwards and upside down: in the tester's photos the perforated nozzle was
+		     behind its owner's back, and the canister, the trigger and the pistol
+		     grip stood up out of the tubes. ]]
+		modelRotation = Vector3.new(180, 0, 0),
 		slot = Enums.Slot.Primary,
 		class = "Special",
 		fireMode = "Auto",
@@ -3329,6 +3378,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.FlintLock,
 		displayName = "FlintLock",
 		modelName = "FlintLock",
+		-- Its trigger guard was on top and its hammer hung below.
+		modelRotation = Vector3.new(0, 0, 180),
 		slot = Enums.Slot.Primary,
 		class = "Special",
 		--[[ Semi, and it is the only one of the three loot weapons that is.
@@ -3474,6 +3525,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.NostalgicPump,
 		displayName = "Nostalgic Pump",
 		modelName = "NostalgicPump",
+		-- Its biggest part is at the muzzle, so that end was taken for the stock.
+		modelRotation = Vector3.new(0, 180, 0),
 		slot = Enums.Slot.Primary,
 		--[[ Shotgun rather than Special, unlike the other three loot weapons. The
 		     class picks the viewmodel pose and this is a shoulder-fired long gun
@@ -3609,6 +3662,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.ClassicSword,
 		displayName = "Classic Sword",
 		modelName = "ClassicSword",
+		-- Point first, and rolled flat so the crossguard shows: it was seen edge-on.
+		iconRotation = Vector3.new(0, 180, 90),
 		-- Its own Tool, its own scripts, its own sounds. See nativeTool.
 		nativeTool = true,
 		slot = Enums.Slot.Melee,
@@ -3726,6 +3781,10 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.ClassicPaintballGun,
 		displayName = "Classic Paintball Gun",
 		modelName = "ClassicPaintballGun",
+		-- Backwards and upside down: the hopper hung under it and the grip stood up.
+		iconRotation = Vector3.new(180, 0, 0),
+		-- Its mesh ran off three edges of its picture.
+		iconFill = 0.6,
 		-- Its own Tool, its own scripts, its own sounds. See nativeTool.
 		nativeTool = true,
 		slot = Enums.Slot.Primary,
@@ -3889,6 +3948,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.ClassicSlingshot,
 		displayName = "Classic Slingshot",
 		modelName = "ClassicSlingshot",
+		-- It lay flat, fork away from the hand. Stood up and turned to face you.
+		iconRotation = Vector3.new(90, 90, 0),
 		-- Its own Tool, its own scripts, its own sounds. See nativeTool.
 		nativeTool = true,
 		slot = Enums.Slot.Secondary,
@@ -4027,6 +4088,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.ClassicRocketLauncher,
 		displayName = "Classic Rocket Launcher",
 		modelName = "ClassicRocketLauncher",
+		-- Its mesh ran off the left edge of its picture.
+		iconFill = 0.85,
 		-- Its own Tool, its own scripts, its own sounds. See nativeTool.
 		nativeTool = true,
 		slot = Enums.Slot.Secondary,

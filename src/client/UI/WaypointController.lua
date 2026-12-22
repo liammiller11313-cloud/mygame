@@ -45,11 +45,11 @@
 	EVAC  BELOW 18m.
 
 	── OFF THE COUNTDOWN ───────────────────────────────────────────────────────
-	The top of the ring is where WaveController's countdown sits, at 0.30 of the
-	screen, and from the flare to the bell the countdown is up the whole time
-	and the flare is where everybody turns to look — which on a desktop put the
-	chevron and EVAC  45m on the seconds themselves for the entire run to the
-	light. So while the arrow or its caption crosses the countdown's ink
+	The top of the ring is where WaveController's countdown sits, about 0.30 of
+	the way down the screen, and from the flare to the bell the countdown is up
+	the whole time and the flare is where everybody turns to look — which on a
+	desktop put the chevron and EVAC  45m on the seconds themselves for the
+	entire run to the light. So while the arrow or its caption crosses the countdown's ink
 	(WaveController:getCountdownRect) the pair fades out, and fades back as it
 	leaves. A player facing the flare needs no arrow, and the countdown is
 	already saying GET TO THE FLARE. Any arrow, any countdown: the loot room's
@@ -75,6 +75,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TopStack = require(script.Parent.TopStack)
+local TouchLayout = require(script.Parent.TouchLayout)
 local UiMotion = require(script.Parent.UiMotion)
 local Widgets = require(script.Parent.Widgets)
 
@@ -84,7 +85,6 @@ local FONT = UITheme.Font
 local INDICATOR = UITheme.DamageIndicator
 local LAST = UITheme.LastLight
 local MOTION = UITheme.Motion
-local TEXT = UITheme.TextSize
 
 local EXTRACTION = GameModeConfig.Extraction
 local GA = Attributes.Game
@@ -109,7 +109,8 @@ local ARROW_REACH = ARROW_WIDTH / math.sqrt(2)
      mark. ]]
 local CAPTION_RADIUS = RADIUS + 26
 local CAPTION_WIDTH = 190
-local CAPTION_HEIGHT = TEXT.Tiny + 4
+-- The caption's label over the size of its type, which is the screen's to say: see sizeCaption.
+local CAPTION_LEADING = 4
 --[[ The caption's outline. Roblox draws a text stroke at its own transparency
      whatever the text's, so anything that fades the caption fades this with
      it — or the words go and leave their outline standing on the screen. ]]
@@ -190,6 +191,13 @@ local state = {
 	shownLabel = "",
 	shownSide = 0, -- 0 across the ground, 1 ABOVE, -1 BELOW: see overhead
 	captionInk = -1, -- the words' width, measured when first needed: see captionInk
+	captionHeight = 0, -- the caption's label, as sizeCaption last set it
+
+	-- Where the two were last put, from the middle of the screen: see getBoxes.
+	arrowX = 0,
+	arrowY = 0,
+	captionX = 0,
+	captionY = 0,
 
 	--[[ How far the arrow and its caption have faded off the countdown, 0 to 1,
 	     and whether they were drawn last frame: marks that come back on screen
@@ -246,12 +254,17 @@ end
      of that: tested by its label, the caption would fade off the countdown at
      twice the angle it actually crosses it. Measured once per new text (step
      forgets the old width when it writes one), and only while there is a
-     countdown to keep off; a measure the service refuses counts as the whole
-     label. ]]
+     countdown to keep off or a friend's mark to keep off this; a measure the
+     service refuses counts as the whole label. ]]
 local function captionInk(): number
 	if state.captionInk < 0 then
 		local ok, bounds = pcall(function()
-			return TextService:GetTextSize(caption.Text, TEXT.Tiny, FONT.Heading, Vector2.new(9999, 999))
+			return TextService:GetTextSize(
+				caption.Text,
+				caption.TextSize,
+				FONT.Heading,
+				Vector2.new(9999, 999)
+			)
 		end)
 		state.captionInk = if ok and typeof(bounds) == "Vector2" then bounds.X else CAPTION_WIDTH
 	end
@@ -341,12 +354,22 @@ local function build()
 	arrowScale.Parent = arrow
 	arrowPunch = UiMotion.Punch.new(arrowScale)
 
-	caption = Widgets.label(layer, "Caption", FONT.Heading, TEXT.Tiny, COLOR.AccentBright)
+	-- Its size and its type are sizeCaption's.
+	caption = Widgets.label(layer, "Caption", FONT.Heading, UITheme.TextSize.Tiny, COLOR.AccentBright)
 	caption.AnchorPoint = Vector2.new(0.5, 0.5)
-	caption.Size = UDim2.fromOffset(CAPTION_WIDTH, CAPTION_HEIGHT)
 	caption.TextXAlignment = Enum.TextXAlignment.Center
 	caption.TextStrokeTransparency = CAPTION_STROKE
 	caption.Visible = false
+end
+
+--[[ The caption at the size this screen reads its small type at, larger on a
+     phone and under a thumb. The width of its words is measured again after. ]]
+local function sizeCaption()
+	local size = TouchLayout.smallText(TouchLayout.now())
+	state.captionHeight = size + CAPTION_LEADING
+	state.captionInk = -1
+	caption.TextSize = size
+	caption.Size = UDim2.fromOffset(CAPTION_WIDTH, state.captionHeight)
 end
 
 --[[ Reads the two attributes and decides whether there is anything to draw. The
@@ -488,10 +511,12 @@ local function step(dt: number)
 	     never reaches — so ABOVE and BELOW are never faded off it. ]]
 	local captionX, captionY = 0, CAPTION_RADIUS
 	if pointing then
-		arrow.Position = UDim2.new(0.5, sin * radius, 0.5, -cos * radius)
+		state.arrowX, state.arrowY = sin * radius, -cos * radius
+		arrow.Position = UDim2.new(0.5, state.arrowX, 0.5, state.arrowY)
 		arrow.Rotation = math.deg(angle) + 45
 		captionX, captionY = sin * CAPTION_RADIUS, -cos * CAPTION_RADIUS
 	end
+	state.captionX, state.captionY = captionX, captionY
 	caption.Position = UDim2.new(0.5, captionX, 0.5, captionY)
 
 	--[[ The distance, in whole studs, under the name. It is the difference
@@ -533,8 +558,16 @@ local function step(dt: number)
 			covered = crosses(sin * radius, -cos * radius, reach, reach, left, top, right, bottom)
 		end
 		if captionShown and not covered then
-			covered =
-				crosses(captionX, captionY, captionInk() / 2, CAPTION_HEIGHT / 2, left, top, right, bottom)
+			covered = crosses(
+				captionX,
+				captionY,
+				captionInk() / 2,
+				state.captionHeight / 2,
+				left,
+				top,
+				right,
+				bottom
+			)
 		end
 	end
 	--[[ And off the strip at the top: the round clock and every card TopStack
@@ -548,7 +581,18 @@ local function step(dt: number)
 	if not covered then
 		local strip = TopStack.bottom() - camera.ViewportSize.Y / ScaleLayer.getFactor() / 2
 		covered = (pointing and -cos * radius - reach < strip)
-			or (captionShown and captionY - CAPTION_HEIGHT / 2 < strip)
+			or (captionShown and captionY - state.captionHeight / 2 < strip)
+	end
+	--[[ And off a wave's card, which has the countdown's place and the width of
+	     the screen: walking at the objective put the arrow on the letters of
+	     THEY KNOW WHERE YOU ARE, and on what the wave had paid. ]]
+	if not covered and wave and typeof(wave.getCardBand) == "function" then
+		local cardTop, cardFoot = wave:getCardBand()
+		if cardTop then
+			local up, half = -cos * radius, state.captionHeight / 2
+			covered = (pointing and up + reach > cardTop and up - reach < cardFoot)
+				or (captionShown and captionY + half > cardTop and captionY - half < cardFoot)
+		end
 	end
 	local cover = if covered then 1 else 0
 	if state.drawn then
@@ -586,15 +630,48 @@ function WaypointController:setCinematic(value: boolean)
 	refresh()
 end
 
+--[[ Where the arrow and its caption are this frame, for whoever has to stay off
+     them: boxes in reference px, four numbers each (left, top, right, bottom),
+     written into `into` after the `count` that are there already. Returns how many
+     there are then. A teammate's ping asks before it is given a place
+     (UI/CalloutController): what a friend points at in a defence is very often
+     where this arrow is pointing, and their mark was printed through its words.
+     None while the pair is down, or has faded off the countdown. ]]
+function WaypointController:getBoxes(into: { number }, count: number): number
+	if not state.active or state.cover >= 0.5 then
+		return count
+	end
+	local screen = TouchLayout.now()
+	local function add(x: number, y: number, halfWidth: number, halfHeight: number)
+		local base = count * 4
+		x += screen.width / 2
+		y += screen.height / 2
+		into[base + 1], into[base + 2] = x - halfWidth, y - halfHeight
+		into[base + 3], into[base + 4] = x + halfWidth, y + halfHeight
+		count += 1
+	end
+	if arrow.Visible then
+		local reach = ARROW_REACH * arrowScale.Scale
+		add(state.arrowX, state.arrowY, reach, reach)
+	end
+	if caption.Visible then
+		add(state.captionX, state.captionY, captionInk() / 2, state.captionHeight / 2)
+	end
+	return count
+end
+
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 function WaypointController:init()
 	build()
+	sizeCaption()
 end
 
 function WaypointController:start()
 	-- Asked every frame the arrow is drawn for where the countdown is; see countdownRect.
 	wave = Registry.find("WaveController")
+	trove:add(TouchLayout.onChanged(sizeCaption))
+	sizeCaption()
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.WaypointPosition), refresh)
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.WaypointLabel), refresh)
 	trove:connect(RunService.RenderStepped, step)

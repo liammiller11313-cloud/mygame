@@ -70,8 +70,8 @@
 	    panel does not jolt for your own fall: the whole screen is saying it.
 	  * A REVIVE, off the floor or off a ledge: the border flashes AccentBright,
 	    the bar shines, the panel punches and the status reads UP for UpTime.
-	  * Going down and getting up switch the bar between its incap face (full,
-	    in HealthIncap) and the truth. The value tracked here switches with it,
+	  * Going down and getting up switch the bar between its incap face (the
+	    time they have left, in HealthIncap) and the truth. The value tracked here switches with it,
 	    so falling is never read as a heal, and standing up on thirty is never
 	    read as losing seventy.
 	  * Dead and Spectating panels do nothing. Whatever was still playing when
@@ -110,9 +110,10 @@
 	needs picking up are information, not movement.
 
 	── PHONES ──────────────────────────────────────────────────────────────────
-	All of it happens inside the 214×42 panel, a few pixels of jolt aside, and
-	none of it is Active: the panels sit under the thumbstick's corner and must
-	never take a touch from it.
+	All of it happens inside the panel, a few pixels of jolt aside, whichever size
+	the panel is: yours is 214×42 everywhere and a teammate's is 28 tall on a
+	phone (UI/TouchLayout). None of it is Active: the panels stand right on top of
+	the thumbstick and must never take a touch from it.
 ]]
 
 local Players = game:GetService("Players")
@@ -260,8 +261,8 @@ local BarFx = {}
 
 -- ── states ──────────────────────────────────────────────────────────────────
 
---[[ The two states in which the bar shows its incap face — full, in
-     HealthIncap, with the revive clock along the bottom — and not the
+--[[ The two states in which the bar shows its incap face — the time they have
+     left, in HealthIncap, with the revive clock along the bottom — and not the
      survivor's health. ]]
 local function onFloor(state: string): boolean
 	return state == STATE.Incapacitated or state == STATE.LedgeHanging
@@ -280,9 +281,10 @@ local function inert(state: string): boolean
 	return state == STATE.Dead or state == STATE.Spectating
 end
 
---[[ The value the bar is drawing, in HP: its incap face reads as full, a dead
-     or empty slot as nothing, and everybody else as health plus temp health,
-     clamped exactly as refreshPanel clamps the fill. ]]
+--[[ The value the bar is drawing, in HP: its incap face counts as full, because
+     time running out of it is not a hit; a dead or empty slot as nothing, and
+     everybody else as health plus temp health, clamped exactly as refreshPanel
+     clamps the fill. ]]
 local function barValue(state: string, total: number): number
 	if onFloor(state) then
 		return MAX_HEALTH

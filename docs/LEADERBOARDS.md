@@ -100,8 +100,9 @@ whole thing, and inventing an answer is worse than not having one.
 ---
 
 `lifetime` is synced to its owner in ProgressionSynced (a copy of the profile's
-row, sent with every progression sync). The 71 marks and 12 titles are worked
-out from it by RecordConfig and never stored. The sync after a round already
+row, with the kills by class of weapon added, sent with every progression sync).
+The 127 marks and 26 titles are worked out from it by RecordConfig and never
+stored. The sync after a round already
 carries that round's fold, because LeaderboardService folds synchronously
 inside the same `roundEnded` fire while the award waits on its flush (see
 MODULES in `init.server.lua`). If that ever slipped, a feat would be announced

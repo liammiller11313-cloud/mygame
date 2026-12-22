@@ -4,7 +4,8 @@
 
 	Four jobs, in the order they compose onto the frame:
 
-	  1. FIELD OF VIEW   pulls in to definition.aimFov over definition.aimTime
+	  1. FIELD OF VIEW   the player's own (SETTINGS), pulling in by the weapon's
+	                     zoom over definition.aimTime
 	  2. RECOIL          ShotPattern's kick, through a spring, recovering at
 	                     definition.recoilRecovery so the pattern is learnable
 	  3. SHAKE           trauma-based, driven by definition.shakeMagnitude and
@@ -18,6 +19,9 @@
 	gamepad and touch look, character rotation, sensitivity settings and
 	accessibility options correctly, and reimplementing all of that to gain
 	nothing but ownership would be a large amount of code and several regressions.
+
+	The two sensitivities this game adds to Roblox's, while aiming and for a
+	thumb, keep to that: Roblox makes the turn, and scaleLook leaves a share of it.
 
 	Everything this controller adds is an offset from that base, so the shot
 	direction WeaponController reads off the camera already includes the recoil
@@ -64,6 +68,8 @@ local Trove = require(Shared.Util.Trove)
      mouse. See applyCameraMode. FreeCursor reaches back the other way through
      the Registry rather than a require, so this stays one-directional. ]]
 local FreeCursor = require(script.Parent.Parent.UI.FreeCursor)
+-- And whether the player has asked for less motion, which the sprint's widening is.
+local UiMotion = require(script.Parent.Parent.UI.UiMotion)
 
 local PA = Attributes.Player
 local STATE = Enums.SurvivorState
@@ -79,10 +85,29 @@ local RENDER_NAME = "FL_Camera"
 -- Roblox's default field of view. Every aimFov in WeaponConfig is expressed
 -- against this, so it is the one number the config does not carry.
 local HIP_FOV = 70
+local HIP_TAN = math.tan(math.rad(HIP_FOV) * 0.5)
+--[[ What FIELD OF VIEW runs between (SettingsConfig's row has the same two, and
+     says why it stops at 60). Held here as well for anything else that asks. ]]
+local MIN_FOV = 60
+local MAX_FOV = 90
 -- Sprinting widens the frame slightly. Small enough to read as speed rather
 -- than as a zoom, and it is the only feedback a sprint key has in this build.
 local SPRINT_FOV_BONUS = 4
 local SPRINT_FOV_SPEED = 6
+--[[ How much faster than a walk the body has to be moving for a sprint to count
+     as one. The server's own margin (SurvivorService's SPRINT_DETECT_MARGIN), and
+     even the heaviest gun runs three studs a second clear of it. ]]
+local SPRINT_MOVING = GameConfig.Survivor.NormalWalkSpeed + 1.5
+
+--[[ scaleLook's limits. Roblox stops the view this far up and down, and goes on
+     from wherever it finds the camera, so a scaled turn has to stop there too.
+     And past LOOK_JUMP in one frame there is no telling which way round the view
+     went, so that frame is left as Roblox made it. It is not a smaller number,
+     because hands are quick: a thumb turns the view a degree for each point it
+     moves, and turning on a zombie moves it a hundred of them in one frame of a
+     busy fight. ]]
+local LOOK_PITCH_LIMIT = math.rad(80)
+local LOOK_JUMP = math.rad(170)
 
 --[[ How far the view drops when crouched, and how fast it gets there. Fast
      enough to feel like ducking, slow enough not to read as a teleport. ]]
@@ -178,6 +203,9 @@ local pinViewIgnore: { Instance } = {}
      ManningTurret branch in applyCameraMode. ]]
 local TURRET_ZOOM_MIN = 7
 local TURRET_ZOOM_MAX = 18
+-- Closer in than this and Roblox has a wall behind the gunner. A little under the near
+-- limit, because its zoom comes to rest there from below.
+local TURRET_ZOOM_WALLED = TURRET_ZOOM_MIN - 0.1
 
 local NO_CHARACTER_STATES: { [string]: boolean } = {
 	[STATE.Dead] = true,
@@ -200,6 +228,15 @@ local state = {
 	aiming = false,
 	aimAlpha = 0, -- raw 0-1 ramp
 	aimEased = 0, -- smoothstepped; this is what the FOV and the viewmodel use
+	fov = HIP_FOV, -- the player's FIELD OF VIEW, from the hip
+	aimSensitivity = 1, -- the player's own, and what scaleLook does with them
+	touchSensitivity = 1,
+	--[[ The camera as Roblox was handed it this frame, so that what it did with
+	     it can be told from where it was. ]]
+	beforeLook = nil :: CFrame?,
+	--[[ A body has just arrived, and Roblox is about to turn the view to the way it
+	     faces. Whatever that comes to, no hand did it. ]]
+	newBody = false,
 	sprintAlpha = 0,
 	crouchAlpha = 0,
 
@@ -229,12 +266,16 @@ local state = {
 
 	hunterView = 0, -- eased 0-1 blend into the floor-pinned camera
 	hunterLogged = false, -- the Studio line for this pin has been printed
+
+	-- The message wheel has the mouse, and the angle the view is kept at. See holdLook.
+	holdingLook = false,
+	heldLook = nil :: CFrame?,
 }
 
 local inputController: any = nil
 
---[[ The screen-shake setting. On by default; see setShakeEnabled for why
-     recoil is not part of it. ]]
+--[[ Whether the camera may shake: SCREEN SHAKE on, and REDUCE MOTION off. See
+     setShakeEnabled for why recoil is not part of it. ]]
 local shakeEnabled = true
 
 local function wrapAngle(angle: number): number
@@ -330,7 +371,9 @@ function CameraController:addTrauma(amount: number)
 end
 
 --[[
-	The screen-shake setting.
+	Whether the camera may shake at all. SettingsController decides, from SCREEN
+	SHAKE and REDUCE MOTION together: the second says "no shakes" in so many words,
+	and for as long as it was told only to the interface the view went on jolting.
 
 	Turns off trauma and world impulses — the two things that move the camera
 	WITHOUT the player asking. Recoil is deliberately untouched: it is the gun
@@ -351,6 +394,28 @@ end
 
 function CameraController:isShakeEnabled(): boolean
 	return shakeEnabled
+end
+
+--[[ FIELD OF VIEW: how wide the view is from the hip, in degrees up and down. How
+     far a weapon zooms goes with it (zoomedFov). This controller stays the only
+     thing that writes the camera's, but for the escape film, which has lenses of
+     its own and puts back the one it found. ]]
+function CameraController:setFieldOfView(degrees: number)
+	state.fov = math.clamp(degrees, MIN_FOV, MAX_FOV)
+end
+
+function CameraController:getFieldOfView(): number
+	return state.fov
+end
+
+--[[ AIM SENSITIVITY and LOOK SENSITIVITY: what share of Roblox's own turn is
+     kept, while aiming and on a touch screen. See scaleLook. ]]
+function CameraController:setAimSensitivity(share: number)
+	state.aimSensitivity = share
+end
+
+function CameraController:setTouchSensitivity(share: number)
+	state.touchSensitivity = share
 end
 
 --[[
@@ -424,6 +489,23 @@ end
 
 function CameraController:isHitStopped(): boolean
 	return os.clock() < state.hitStopUntil
+end
+
+--[[
+	Holds the view where it is, or lets it go again.
+
+	For the message wheel (UI/CalloutController): while it is open the mouse or
+	the right stick is choosing a line, and must not be turning the player round
+	as well. Only the turning is held. Walking, the gun's kick and the shake go
+	on, because the player is still in the middle of a fight.
+
+	In first person only, which is every living survivor who is not in a turret.
+	Anywhere else the camera circles the body, and holding its angle but not its
+	place would shake it.
+]]
+function CameraController:holdLook(on: boolean)
+	state.holdingLook = on == true
+	state.heldLook = nil
 end
 
 -- ── reads ───────────────────────────────────────────────────────────────────
@@ -511,16 +593,112 @@ local function stepCrouch(dt: number)
 	end
 end
 
-local function stepSprint(dt: number)
+-- Whether the player is on a touch screen right now.
+local function onTouch(): boolean
 	if not inputController then
 		inputController = Registry.find("InputController")
 	end
-	local sprinting = false
-	if inputController then
-		sprinting = inputController:isDown(inputController.Action.Sprint) and not state.aiming
+	return inputController ~= nil and inputController:isTouchScheme()
+end
+
+--[[
+	Whether this player is running, for the widening of the view.
+
+	Not whether the key is down. The key is down while they stand still, while they
+	are out of breath and while they are too hurt to run, and with TOGGLE SPRINT on
+	it is up for the whole of a run. The server says whether they were granted one
+	(FL_IsSprinting knows about all of that, and about crouching), and the body
+	says whether it is going anywhere.
+
+	Never on touch, where a full push of the stick always runs: a view that is
+	always four degrees wider has not got wider. And not under REDUCE MOTION, which
+	this is.
+]]
+local function isRunning(): boolean
+	if state.aiming or UiMotion.isReduced() or onTouch() then
+		return false
 	end
-	local target = if sprinting then 1 else 0
+	if Attributes.get(player, PA.IsSprinting, false) ~= true then
+		return false
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return false
+	end
+	local velocity = root.AssemblyLinearVelocity
+	return velocity.X * velocity.X + velocity.Z * velocity.Z > SPRINT_MOVING * SPRINT_MOVING
+end
+
+local function stepSprint(dt: number)
+	local target = if isRunning() then 1 else 0
 	state.sprintAlpha += (target - state.sprintAlpha) * math.min(dt * SPRINT_FOV_SPEED, 1)
+end
+
+--[[ A weapon's zoom at the player's own field of view. What a zoom does is make
+     the middle of the picture a number of times bigger, and that number is the
+     ratio of two tangents rather than of two angles: held to, a scope brings the
+     same zombie the same distance closer whatever the view from the hip is. At 70
+     it is the weapon's own number, untouched. ]]
+local function zoomedFov(aimFov: number): number
+	if state.fov == HIP_FOV then
+		return aimFov
+	end
+	local half = math.tan(math.rad(state.fov) * 0.5) * math.tan(math.rad(aimFov) * 0.5) / HIP_TAN
+	return math.deg(2 * math.atan(half))
+end
+
+--[[
+	The turn Roblox has just made, scaled by the player's own sensitivity.
+
+	Roblox's camera reads the hand, turns the camera it finds, and keeps nothing
+	from one frame to the next but the camera itself. So the turn is what lies
+	between the camera it was handed (beforeLook, taken by the undo step) and the
+	one it left, and writing a share of it back to the camera is all there is to
+	do: the next frame goes on from there, and nothing drifts.
+
+	Left entirely alone at the default, and wherever nothing is being aimed: a
+	teammate being watched, and a screen with buttons on it. A turret is aimed, with
+	the same thumb, so it turns at the same speed although its camera hangs back.
+]]
+local function scaleLook(camera: Camera)
+	local after = camera.CFrame
+	local before = state.beforeLook
+	state.beforeLook = nil
+	local newBody = state.newBody
+	state.newBody = false
+	local share = 1 + (state.aimSensitivity - 1) * state.aimEased
+	if state.touchSensitivity ~= 1 and onTouch() then
+		share *= state.touchSensitivity
+	end
+	if share == 1 or not before or newBody then
+		return
+	end
+	local ownEyes = player.CameraMode == Enum.CameraMode.LockFirstPerson
+	if not ownEyes and (FreeCursor.isHeld() or Attributes.get(player, PA.ManningTurret, false) ~= true) then
+		return
+	end
+
+	local was, now = before.LookVector, after.LookVector
+	local fromYaw, fromPitch = math.atan2(-was.X, -was.Z), math.asin(math.clamp(was.Y, -1, 1))
+	local yaw = wrapAngle(math.atan2(-now.X, -now.Z) - fromYaw)
+	local pitch = math.asin(math.clamp(now.Y, -1, 1)) - fromPitch
+	if (yaw == 0 and pitch == 0) or math.abs(yaw) > LOOK_JUMP or math.abs(pitch) > LOOK_JUMP then
+		return
+	end
+
+	local newPitch = math.clamp(fromPitch + pitch * share, -LOOK_PITCH_LIMIT, LOOK_PITCH_LIMIT)
+	local turned = CFrame.Angles(0, fromYaw + yaw * share, 0) * CFrame.Angles(newPitch, 0, 0)
+	--[[ The camera hangs behind the point it looks at, on the line it looks along, so
+	     it swings with the look: half a stud in first person, seven or more on a
+	     turret. Pulled in from a wall there, it turns where it stands instead: the
+	     place Roblox chose is the only one sure to be clear of that wall, and a swipe
+	     would have looked through it. ]]
+	local eye = camera.Focus.Position
+	local arm = (eye - after.Position).Magnitude
+	camera.CFrame = if not ownEyes and arm < TURRET_ZOOM_WALLED
+		then CFrame.new(after.Position) * turned
+		else CFrame.new(eye) * turned * CFrame.new(0, 0, arm)
 end
 
 --[[ The downed camera. Clamped in the base CFrame rather than as an offset, so
@@ -737,8 +915,19 @@ local function update(deltaTime: number)
 	-- Everything on this controller's clock, which hit-stop scales.
 	local scale = CameraController:getTimeScale()
 	local dt = deltaTime * scale
+	scaleLook(camera)
 
-	local base = clampLying(camera.CFrame, deltaTime)
+	--[[ Roblox's camera has already turned by this frame's look input. Its place
+	     is kept and its angle put back to the one the hold began at. It turns
+	     next frame from whatever is written here, so nothing the mouse did
+	     meanwhile is saved up to come out when the hold ends. ]]
+	local base = camera.CFrame
+	if state.holdingLook and player.CameraMode == Enum.CameraMode.LockFirstPerson then
+		local held = state.heldLook or base.Rotation
+		state.heldLook = held
+		base = CFrame.new(base.Position) * held
+	end
+	base = clampLying(base, deltaTime)
 
 	-- Recorded before the offsets: this is what the viewmodel sways against.
 	local look = base.LookVector
@@ -819,8 +1008,8 @@ local function update(deltaTime: number)
 	state.written = camera.CFrame
 
 	local definition = state.definition
-	local aimFov = if definition then definition.aimFov else HIP_FOV
-	local hipFov = HIP_FOV + SPRINT_FOV_BONUS * state.sprintAlpha
+	local aimFov = zoomedFov(if definition then definition.aimFov else HIP_FOV)
+	local hipFov = state.fov + SPRINT_FOV_BONUS * state.sprintAlpha
 	camera.FieldOfView = hipFov + (aimFov - hipFov) * state.aimEased
 end
 
@@ -874,8 +1063,11 @@ local function applyCameraMode()
 			gunner's skull is the state this exists to get out of.
 		]]
 		player.CameraMode = Enum.CameraMode.Classic
-		player.CameraMinZoomDistance = TURRET_ZOOM_MIN
+		--[[ The far limit first, as in FreeCursor. Roblox brings a near limit that is
+		     over the far one down to it, and on foot the far one is half a stud: the
+		     other way round, the view stayed in the gunner's skull. ]]
 		player.CameraMaxZoomDistance = TURRET_ZOOM_MAX
+		player.CameraMinZoomDistance = TURRET_ZOOM_MIN
 	else
 		player.CameraMode = Enum.CameraMode.LockFirstPerson
 		player.CameraMinZoomDistance = 0.5
@@ -966,6 +1158,11 @@ function CameraController:start()
 		CameraController:hitStop(payload.hitStop, payload.timeScale)
 	end)
 
+	-- The event Roblox's own camera goes by, so both know of it by the same frame. See scaleLook.
+	trove:connect(player.CharacterAdded, function()
+		state.newBody = true
+	end)
+
 	--[[
 		TAKE LAST FRAME'S OFFSETS BACK OFF before Roblox's camera reads the CFrame.
 
@@ -990,6 +1187,8 @@ function CameraController:start()
 			camera.CFrame = camera.CFrame * state.applied:Inverse()
 		end
 		state.applied = CFrame.identity
+		-- What Roblox is about to turn: see scaleLook.
+		state.beforeLook = if camera then camera.CFrame else nil
 	end)
 	RunService:BindToRenderStep(RENDER_NAME, RENDER_PRIORITY, update)
 	trove:add(function()

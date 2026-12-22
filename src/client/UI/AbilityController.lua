@@ -6,8 +6,18 @@
 	things and deliberately no more:
 
 	  1. what the cards say — the name, and READY or a countdown
-	  2. what a keypress means — fire it now, or start choosing a spot
-	  3. the spot, for the two abilities that need one
+	  2. what a press means — fire it now, or start choosing a spot
+	  3. the spot, for the abilities that need one
+
+	── NO CARDS UNDER A THUMB ──────────────────────────────────────────────────
+	On touch the cards are not drawn. The pad has a button for each ability
+	(TouchController), with its picture, its seconds and its light, and a card
+	saying the same thing again stood in the one corner of a phone that already
+	holds the health bars. The cards were the buttons once, before the pad had
+	any; they are only the readout now, for a scheme with a key to press, and the
+	pad's readout asks this file (getReadout), so the two count the same clock and
+	round it the same way. Whether a slot can be pressed is whether it holds an
+	ability, and never whether its card is on screen.
 
 	It decides NOTHING about whether an ability may fire. The press goes to the
 	server, the server checks alive, round, slot, ownership and cooldown, and the
@@ -53,6 +63,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local PadGlyph = require(script.Parent.PadGlyph)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local TouchLayout = require(script.Parent.TouchLayout)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
 
@@ -81,20 +92,23 @@ local TEXT = UITheme.TextSize
 local player = Players.LocalPlayer
 
 --[[ The card. Two lines — what it is, and whether you can use it — because
-     under pressure a player reads the second one and nothing else. ]]
+     under pressure a player reads the second one and nothing else. Fifty-six
+     tall since it was a phone's button as well; it is not one any more, and it
+     kept the height because the key prompt has a line of its own in it. ]]
 local CARD_WIDTH = 138
---[[ PANEL.RowHeightTouch, not a number of its own, because on a phone the card
-     IS the button — see `touch` in buildCard. A phone draws the whole interface
-     at the 0.75 scale floor, so 56 reference pixels is 42 real ones, which is
-     the smallest target this project asks a thumb to hit. It was 44, which is 33
-     real: under the standard everything else on touch is held to. ]]
 local CARD_HEIGHT = PANEL.RowHeightTouch
 local CARD_GAP = 6
 
 --[[ Where the stack sits: bottom-left, above the health block, opposite the
-     hotbar. It is the one corner the HUD leaves empty. ]]
+     hotbar. How far up is TouchLayout.abilityFoot's: over a full team's health
+     bars, whichever size this screen draws those at. ]]
 local STACK_X = LAYOUT.ScreenMargin
-local STACK_Y = 210
+
+--[[ The placement's bar on touch and on any phone: on touch the X at its left
+     end, where the left thumb is and the camera thumb is not, and the words
+     beside it. Wide enough for the hint on one line, or as wide as a narrow phone
+     leaves it, on two. ]]
+local BAR_WIDTH = 320
 
 --[[ How far a target ray may travel before it gives up. Longer than any
      ability's range, because the SERVER clamps to the range — the client's job
@@ -116,9 +130,9 @@ local GHOST_BAD = Color3.fromRGB(206, 46, 32)
 local HINT_PLACE = "AIM AND FIRE TO PLACE IT"
 --[[ Touch says something different because it CONFIRMS differently. On every
      other scheme the confirm is the fire control, which is why it is sunk; on a
-     phone it is the card you tapped to get here, and the fire button goes on
-     being the fire button. ]]
-local HINT_PLACE_TOUCH = "TAP THE ABILITY AGAIN TO PLACE IT"
+     phone it is the pad's button you tapped to get here, lit while it waits, and
+     the fire button goes on being the fire button. ]]
+local HINT_PLACE_TOUCH = "TAP THE ABILITY BUTTON AGAIN TO PLACE IT"
 local HINT_NO_GROUND = "NO SOLID GROUND THERE"
 local HINT_TOO_FAR = "TOO FAR AWAY"
 
@@ -147,9 +161,6 @@ type Card = {
 	status: TextLabel,
 	stroke: UIStroke,
 	key: TextLabel,
-	--[[ The whole card as a tap target, shown on TOUCH ONLY. Hidden on every
-	     other scheme so it cannot eat a mouse click meant for the world. ]]
-	touch: TextButton,
 	id: string,
 	readyAt: number,
 	shownWhole: number,
@@ -169,6 +180,9 @@ local state = {
 	     blindly: stepGhost runs every frame, and re-setting a TextLabel to the
 	     string it already holds is a layout pass sixty times a second. ]]
 	hint = "",
+	--[[ Somebody is being got up, or a crate opened, and the interact prompt has
+	     the bar's place. See layoutReticle. ]]
+	held = false,
 	--[[ A cutscene or an end-of-round card has the screen. No press does
 	     anything while it is set. See setCinematic. ]]
 	cinematic = false,
@@ -192,12 +206,9 @@ local LAYER_FACE = { "X", "Y", "A", "B" }
 	because these are rebindable. A gamepad gets the LAYER prompt, because there
 	is no single button to name: abilities live behind holding the view button,
 	and a card that said "Z" to a controller player would be actively lying to
-	them. Touch gets nothing, because the on-screen button IS the prompt and
-	labelling a button with its own name is noise.
+	them. Touch gets nothing, because it has no card: see the header.
 ]]
---[[ The scheme the player is driving with, or "" when InputController has not
-     registered yet. One place asks, so the card's button and the card's prompt
-     cannot disagree about which scheme is in front of them. ]]
+-- The scheme the player is driving with, or "" when InputController has not registered yet.
 local function schemeName(): string
 	local input = Registry.find("InputController")
 	if not input or typeof(input.getScheme) ~= "function" then
@@ -211,6 +222,31 @@ local function isTouch(): boolean
 	return schemeName() == "Touch"
 end
 
+--[[ Whether the placement's words are a bar in the interact prompt's place,
+     rather than two lines over the crosshair: under a thumb, and on any phone,
+     where over the crosshair is the countdown's place and the crosshair's own top
+     tick. See layoutReticle. ]]
+local function isBarred(): boolean
+	local screen = TouchLayout.now()
+	return screen.touch or screen.short
+end
+
+--[[ Whether USE is being held for something, which keeps the interact prompt in
+     the place the bar would have. Never where the two are apart. ]]
+local function promptHeld(): boolean
+	local prompt = if isBarred() then Registry.find("PromptController") else nil
+	if not prompt or typeof(prompt.isHolding) ~= "function" then
+		return false
+	end
+	local ok, held = pcall(prompt.isHolding, prompt)
+	return ok and held == true
+end
+
+-- What the placement says while the spot is good, for the way this scheme confirms one.
+local function placeHint(): string
+	return if isTouch() then HINT_PLACE_TOUCH else HINT_PLACE
+end
+
 local function keyLabelFor(slot: number): string
 	local input = Registry.find("InputController")
 	if not input then
@@ -219,11 +255,7 @@ local function keyLabelFor(slot: number): string
 
 	local scheme = schemeName()
 	if scheme == "Touch" then
-		--[[ The card is the button on a phone, so the corner says what to do with
-		     it rather than naming a key that does not exist. It used to say
-		     nothing, which was honest when there was no way to fire an ability on
-		     touch at all. ]]
-		return "TAP"
+		return ""
 	end
 	if scheme == "Gamepad" then
 		local face = LAYER_FACE[slot]
@@ -288,11 +320,6 @@ local function refreshSlots()
 
 		local definition = AbilityConfig.get(id)
 		card.frame.Visible = definition ~= nil
-		--[[ Re-asked here rather than once at build, because this runs on
-		     schemeChanged too — a player who picks up a controller mid-round has
-		     to stop having a tap target, and one who puts it down has to get it
-		     back. ]]
-		card.touch.Visible = definition ~= nil and isTouch()
 		if definition then
 			card.name.Text = definition.displayName
 			local key = keyLabelFor(index)
@@ -300,6 +327,13 @@ local function refreshSlots()
 			card.key.Visible = key ~= ""
 		end
 	end
+end
+
+--[[ Whole seconds until a slot may be used again, 0 when it may be: the one
+     rounding for the cards here and the button on the pad. Up, so a slot with
+     half a second left says 1 and never says ready early. ]]
+local function secondsLeft(card: Card): number
+	return math.max(math.ceil(card.readyAt - now()), 0)
 end
 
 local function refreshCooldowns()
@@ -332,12 +366,21 @@ end
 	spot they were aiming at, and a placement refusal is about that spot. It
 	outlives the aim by design — the whole point is that it is still there after
 	the ghost has gone.
+
+	Not where the reticle is a bar (isBarred), which has the interact prompt's
+	place only while a spot is being picked. There the HUD's notice says it: the
+	line that already tells a player what they just did would not work.
 ]]
 local REFUSAL_SECONDS = 2.2
 local refusalUntil = 0
 
 local function showRefusal(reason: string?)
 	local text = if typeof(reason) == "string" and reason ~= "" then reason else "Not right now."
+	local hud = if isBarred() then Registry.find("HudController") else nil
+	if hud and typeof(hud.showNotice) == "function" then
+		pcall(hud.showNotice, hud, text)
+		return
+	end
 	reticleLabel.Text = text
 	reticleLabel.TextColor3 = GHOST_BAD
 	reticleHint.Text = ""
@@ -357,15 +400,14 @@ local function stepRefusal()
 		refusalUntil = 0
 		reticleLabel.TextColor3 = COLOR.AccentBright
 		--[[ A refusal for ANOTHER slot can land mid-placement (pressing a slot
-		     that is cooling down). Hiding the reticle then took the touch CANCEL
-		     with it while the aim carried on, so the aim's own lines come back. ]]
+		     that is cooling down). Hiding the reticle then took the aim's own
+		     lines with it while the aim carried on, so they come back. ]]
 		local card = if state.aiming ~= 0 then cards[state.aiming] else nil
 		if card then
 			local definition = AbilityConfig.get(card.id)
 			reticleLabel.Text = if definition then definition.displayName else ""
-			local placeHint = if isTouch() then HINT_PLACE_TOUCH else HINT_PLACE
-			state.hint = placeHint
-			reticleHint.Text = placeHint
+			state.hint = placeHint()
+			reticleHint.Text = state.hint
 			reticleHint.TextColor3 = COLOR.TextSecondary
 		else
 			reticle.Visible = false
@@ -401,8 +443,8 @@ local function stepGhost()
 	local point = aimPoint()
 
 	local ok = point ~= nil and definition ~= nil and root ~= nil
-	local placeHint = if isTouch() then HINT_PLACE_TOUCH else HINT_PLACE
-	local hint = placeHint
+	local placing = placeHint()
+	local hint = placing
 	local resting: Vector3? = point
 	if ok then
 		local aimed = point :: Vector3
@@ -448,7 +490,7 @@ local function stepGhost()
 	if hint ~= state.hint then
 		state.hint = hint
 		reticleHint.Text = hint
-		reticleHint.TextColor3 = if hint == placeHint then COLOR.TextSecondary else GHOST_BAD
+		reticleHint.TextColor3 = if hint == placing then COLOR.TextSecondary else GHOST_BAD
 	end
 
 	if resting then
@@ -488,9 +530,9 @@ end
 --[[ The cards follow the HUD rather than keeping their own flags: the main menu
      and the end-of-round card both already tell HudController, and a separate
      list here would be one more thing each of them had to remember. Without it
-     the cards sat over the round card reading READY and stayed tappable under
-     the main menu. ]]
+     the cards sat over the round card reading READY. ]]
 local endAim: () -> ()
+local layoutReticle: () -> ()
 
 local function hudShown(): boolean
 	local hud = Registry.find("HudController")
@@ -509,15 +551,22 @@ local function step()
 	if not shown and state.aiming ~= 0 then
 		endAim()
 	end
-	local at = now()
+	-- A revive begun with a spot being picked, or finished: the bar gives way, and comes back.
+	if state.aiming ~= 0 and promptHeld() ~= state.held then
+		state.held = not state.held
+		layoutReticle()
+	end
 	stepGhost()
 	stepRefusal()
+	-- On touch there is nothing here to redraw: the pad's own buttons say it.
+	if not stack.Visible then
+		return
+	end
 	for index, card in cards do
 		if not card.frame.Visible then
 			continue
 		end
-		local remaining = card.readyAt - at
-		local whole = if remaining > 0 then math.ceil(remaining) else 0
+		local whole = secondsLeft(card)
 		if whole == card.shownWhole then
 			continue
 		end
@@ -576,6 +625,10 @@ end
 local function confirmAim(slot: number)
 	if state.ghost and not state.ghostOk then
 		UiSound.play(AudioConfig.UI.MenuBack)
+		-- The bar that says why is waiting for a hold to end (layoutReticle).
+		if not reticle.Visible then
+			showRefusal(state.hint)
+		end
 		return
 	end
 	local point = aimPoint()
@@ -602,19 +655,18 @@ local function beginAim(slot: number)
 
 	if state.aiming == slot then
 		--[[ Pressing the same key again confirms, rather than doing nothing. On a
-		     phone the ability button is the only thing under a thumb, so it has to
-		     be both halves of the gesture. ]]
+		     phone the pad's ability button is the only confirm there is, so it has
+		     to be both halves of the gesture. ]]
 		confirmAim(slot)
 		return
 	end
 
 	endAim()
 	state.aiming = slot
+	state.held = promptHeld()
 	reticle.Visible = true
-	--[[ Asked per placement rather than once, because the scheme can change
-	     between two of them — a player who put a controller down still has to get
-	     the cancel back. ]]
-	reticleCancel.Visible = isTouch()
+	-- The X with it, on the one scheme that has no key to back out with.
+	layoutReticle()
 
 	--[[ A ghost for anything that declares one. Cheap to fail: an ability with
 	     no `preview`, or a preview whose model nobody has uploaded, simply aims
@@ -638,9 +690,8 @@ local function beginAim(slot: number)
 	--[[ Back to the plain instruction on every entry. Without a ghost nothing
 	     ever rewrites it, so an airstrike opened right after a refused turret
 	     placement would still be showing that turret's complaint. ]]
-	local placeHint = if isTouch() then HINT_PLACE_TOUCH else HINT_PLACE
-	state.hint = placeHint
-	reticleHint.Text = placeHint
+	state.hint = placeHint()
+	reticleHint.Text = state.hint
 	reticleHint.TextColor3 = COLOR.TextSecondary
 	reticleLabel.Text = if definition then definition.displayName else ""
 	local card = cards[slot]
@@ -665,9 +716,9 @@ local function beginAim(slot: number)
 		aim, and sinking it stopped them turning at all. It was harmless only for
 		as long as touch had no way to reach placement in the first place.
 
-		A phone confirms with the card it started from, which is a control that
-		exists, is already under a thumb, and is not the one being dragged. See
-		`touch` in buildCard.
+		A phone confirms with the pad's button it started from, which is a control
+		that exists, is already under a thumb, and is not the one being dragged.
+		The pad comes in through press, below, like every other key.
 
 		Torn down with aimTrove the moment the mode ends, so nothing here can
 		outlive the aim and eat a trigger pull afterwards.
@@ -715,11 +766,10 @@ function AbilityController:press(slot: number)
 	if state.cinematic then
 		return
 	end
+	--[[ By what is in the slot, and not by whether its card is up: on touch it
+	     never is. ]]
 	local card = cards[slot]
-	if not card or not card.frame.Visible then
-		return
-	end
-	local definition = AbilityConfig.get(card.id)
+	local definition = if card then AbilityConfig.get(card.id) else nil
 	if not definition then
 		return
 	end
@@ -752,6 +802,15 @@ function AbilityController:press(slot: number)
 		return
 	end
 
+	--[[ Nor down, hanging or held, where the server refuses every one of them. A
+	     placement opened there took the trigger from the pistol, and on a tablet
+	     its bar lay across the YOU ARE DOWN card. ]]
+	if CANNOT_PLACE[tostring(Attributes.get(player, PA.State, STATE.Spectating))] then
+		UiSound.play(AudioConfig.UI.MenuBack)
+		showRefusal("Not while you are down.")
+		return
+	end
+
 	if definition.targeted then
 		beginAim(slot)
 		return
@@ -759,8 +818,40 @@ function AbilityController:press(slot: number)
 	send(slot, nil)
 end
 
+-- Whether a spot is being picked. PromptController asks: the placement's bar, where it is one, has its place.
 function AbilityController:isAiming(): boolean
 	return state.aiming ~= 0
+end
+
+--[[ What a slot has to say, for whatever is saying it: the ability in it ("" for
+     none), the whole seconds until it may be used (0 for ready), and whether
+     its placement is open. TouchController's button is a phone's only readout
+     of any of the three, and it is this card's own answer. ]]
+function AbilityController:getReadout(slot: number): (string, number, boolean)
+	local card = cards[slot]
+	if not card then
+		return "", 0, false
+	end
+	return card.id, secondsLeft(card), state.aiming == slot
+end
+
+--[[ How far down the screen the top of the cards is, border included, in
+     ScaleLayer pixels, or nil while none is drawn. The clue counter over them
+     asks, through TouchLayout.columnFloor. ]]
+function AbilityController:getCardTop(): number?
+	if not (gui and gui.Enabled and stack.Visible) then
+		return nil
+	end
+	for _, card in cards do
+		if card.frame.Visible then
+			local screen = TouchLayout.now()
+			return screen.height
+				- TouchLayout.abilityFoot(screen)
+				- stack.Size.Y.Offset
+				- LAYOUT.BorderThickness
+		end
+	end
+	return nil
 end
 
 --[[
@@ -795,13 +886,12 @@ local function buildCard(index: number)
 	local edge = Widgets.frame(frame, "Edge", COLOR.Accent, 0)
 	edge.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 1, 0)
 
+	-- The size of the name and the key, and where the status falls under them, are layoutCards'.
 	local name = Widgets.label(frame, "Name", FONT.Heading, TEXT.Tiny, COLOR.TextSecondary)
 	name.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 5)
-	name.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Tiny + 2)
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 
 	local status = Widgets.label(frame, "Status", FONT.Numeric, TEXT.Body, COLOR.TextPrimary)
-	status.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 5 + TEXT.Tiny + 3)
 	status.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Body + 2)
 
 	--[[ The key, in the corner, dim. It is the thing a new player needs once and
@@ -809,35 +899,7 @@ local function buildCard(index: number)
 	local key = Widgets.label(frame, "Key", FONT.Body, TEXT.Tiny, COLOR.TextDim)
 	key.AnchorPoint = Vector2.new(1, 1)
 	key.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, -3)
-	--[[ Wide enough for "VIEW+X", which is the longest thing this ever says. A
-	     28-pixel box sized for "Z" truncated the gamepad prompt to nothing. ]]
-	key.Size = UDim2.fromOffset(56, TEXT.Tiny + 2)
 	key.TextXAlignment = Enum.TextXAlignment.Right
-
-	--[[
-		The card as a button, for the one scheme with no key to press.
-
-		Touch had NO way to use an ability at all. The binding declares a
-		`touch` label and TouchController skips any verb with no entry in its
-		PAD_LAYOUT — abilities never got one — so a phone player could buy a
-		three-thousand-dollar airstrike, equip it, and never fire it.
-
-		The card rather than a ninth pad button. The pad is already eight buttons
-		wide on a five-inch screen and its own history is a note about how tall it
-		got; meanwhile this card is already on screen, already says what the
-		ability is, and already says whether it is ready. A button that is also
-		the readout costs nothing and needs no label.
-
-		Last child, so under ZIndexBehavior.Sibling it sits over the text it
-		covers. Hidden off touch: an invisible button in the corner that ate a
-		mouse click would be a worse bug than the one this fixes.
-	]]
-	local touch = Widgets.button(frame, "Tap")
-	touch.Size = UDim2.fromScale(1, 1)
-	touch.Visible = false
-	trove:connect(touch.Activated, function()
-		AbilityController:press(index)
-	end)
 
 	cards[index] = {
 		frame = frame,
@@ -845,11 +907,107 @@ local function buildCard(index: number)
 		status = status,
 		stroke = stroke,
 		key = key,
-		touch = touch,
 		id = "",
 		readyAt = 0,
 		shownWhole = -1,
 	}
+end
+
+--[[ The cards for this screen and this scheme: put away on touch, over the
+     health bars otherwise, their small type a size up on a phone somebody has
+     clipped a controller to. Each redraws its second on the next frame, so a
+     card that has just come back is not showing the one it left with. ]]
+local function layoutCards()
+	local screen = TouchLayout.now()
+	local small = TouchLayout.smallText(screen)
+	stack.Visible = not screen.touch
+	stack.Position = UDim2.new(0, STACK_X, 1, -TouchLayout.abilityFoot(screen))
+	for _, card in cards do
+		card.name.TextSize = small
+		card.name.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, small + 2)
+		card.status.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 5 + small + 3)
+		card.key.TextSize = small
+		--[[ Wide enough for "VIEW+X", which is the longest thing this ever says. A
+		     28-pixel box sized for "Z" truncated the gamepad prompt to nothing. ]]
+		card.key.Size = UDim2.fromOffset(56, small + 2)
+		card.shownWhole = -1
+	end
+end
+
+--[[
+	The placement's words, and on touch its way out.
+
+	With a mouse or a pad it is two lines of text over the crosshair. On a phone
+	that is where the countdown and the crosshair's own top tick are, so it is a
+	bar under the crosshair instead, in the interact prompt's place, and it is one
+	on a tablet too, for the X at its left end: the prompt steps aside while a spot
+	is being picked (PromptController), and TouchLayout keeps the bar off the pad
+	and the left column as it keeps the prompt. A phone with a controller clipped
+	to it has the bar without the X, because B is the way out.
+
+	A hold is the one thing the prompt does not step aside for: a thumb may be on
+	it, and its seconds are what everybody is waiting for. So for as long as one
+	runs the bar is under the prompt on a tablet, and on a phone, where the
+	subtitles are under it, the bar waits. The ghost and the lit button say the
+	placement is still open, and a tap on a spot that will not do says why on the
+	HUD's own line (confirmAim).
+]]
+function layoutReticle()
+	local screen = TouchLayout.now()
+	local touch, barred = screen.touch, isBarred()
+	reticleCancel.Visible = touch and state.aiming ~= 0
+	local align = if touch then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
+	reticleLabel.TextXAlignment = align
+	reticleHint.TextXAlignment = align
+	reticleHint.TextWrapped = barred
+	reticleHint.TextYAlignment = if barred then Enum.TextYAlignment.Top else Enum.TextYAlignment.Center
+	reticleHint.TextSize = TouchLayout.smallText(screen)
+	if not barred then
+		local lines = TEXT.Small + 6 + reticleHint.TextSize + 2
+		local foot = TouchLayout.overCrosshair(screen.height, screen.height * 0.42 - 20 + lines)
+		reticle.Visible = reticle.Visible or state.aiming ~= 0
+		reticle.BackgroundTransparency = 1
+		reticle.AnchorPoint = Vector2.new(0.5, 1)
+		reticle.Position = UDim2.new(0.5, 0, 0, foot)
+		reticle.Size = UDim2.fromOffset(320, lines)
+		reticleLabel.Position = UDim2.fromOffset(0, 0)
+		reticleLabel.Size = UDim2.new(1, 0, 0, TEXT.Small + 2)
+		reticleHint.Position = UDim2.fromOffset(0, TEXT.Small + 6)
+		reticleHint.Size = UDim2.new(1, 0, 0, reticleHint.TextSize + 2)
+		return
+	end
+
+	local left, right, top = TouchLayout.promptRoom(screen)
+	local under = if state.held then TouchLayout.underPrompt(screen) else top
+	local height = TouchLayout.PromptHeight
+	local width = math.min(BAR_WIDTH, right - left)
+	reticle.Visible = state.aiming ~= 0 and under ~= nil
+	reticle.BackgroundTransparency = 0.25
+	reticle.AnchorPoint = Vector2.new(0.5, 0)
+	reticle.Position =
+		UDim2.fromOffset(math.clamp(screen.width / 2, left + width / 2, right - width / 2), under or top)
+	reticle.Size = UDim2.fromOffset(width, height)
+	reticleCancel.Size = UDim2.fromOffset(height, height)
+	-- The words fill what the X leaves: the name, and the hint on the two lines under it.
+	local inset = LAYOUT.PanelPadding + (if touch then height else 0)
+	local room = -inset - (if touch then LAYOUT.ElementGap else LAYOUT.PanelPadding)
+	reticleLabel.Position = UDim2.fromOffset(inset, 4)
+	reticleLabel.Size = UDim2.new(1, room, 0, TEXT.Small + 2)
+	reticleHint.Position = UDim2.fromOffset(inset, 4 + TEXT.Small + 2)
+	reticleHint.Size = UDim2.new(1, room, 0, height - 8 - TEXT.Small - 2)
+end
+
+--[[ The screen changed, or the player picked up another input. In the middle of
+     a placement as much as outside one: a tablet's pad set down with a turret's
+     ghost up gets its X, and the words that go with it, at once. ]]
+local function onScreen()
+	layoutCards()
+	layoutReticle()
+	refreshSlots()
+	if state.aiming ~= 0 and (state.hint == HINT_PLACE or state.hint == HINT_PLACE_TOUCH) then
+		state.hint = placeHint()
+		reticleHint.Text = state.hint
+	end
 end
 
 local function build()
@@ -866,37 +1024,26 @@ local function build()
 
 	stack = Widgets.frame(layer, "Abilities", COLOR.Panel, 1)
 	stack.AnchorPoint = Vector2.new(0, 1)
-	stack.Position = UDim2.new(0, STACK_X, 1, -STACK_Y)
-	stack.Size = UDim2.fromOffset(CARD_WIDTH, AbilityConfig.MaxSlots * (CARD_HEIGHT + CARD_GAP))
+	stack.Size = UDim2.fromOffset(CARD_WIDTH, AbilityConfig.MaxSlots * (CARD_HEIGHT + CARD_GAP) - CARD_GAP)
 	Widgets.list(stack, CARD_GAP)
 
 	for index = 1, AbilityConfig.MaxSlots do
 		buildCard(index)
 	end
 
-	--[[ The targeting prompt, dead centre and above the crosshair. Deliberately
-	     text rather than a world marker: the ground marker is the SERVER's, drawn
-	     when the strike is actually called, and a client-side one would promise
-	     something the server has not agreed to yet. ]]
+	--[[ The targeting prompt, by the crosshair (layoutReticle says where).
+	     Deliberately text rather than a world marker: the ground marker is the
+	     SERVER's, drawn when the strike is actually called, and a client-side
+	     one would promise something the server has not agreed to yet. ]]
 	reticle = Widgets.frame(layer, "Reticle", COLOR.Panel, 1)
-	reticle.AnchorPoint = Vector2.new(0.5, 0.5)
-	reticle.Position = UDim2.fromScale(0.5, 0.42)
-	reticle.Size = UDim2.fromOffset(320, 40)
 	reticle.Visible = false
-
 	reticleLabel = Widgets.label(reticle, "Label", FONT.Heading, TEXT.Small, COLOR.AccentBright)
-	reticleLabel.Size = UDim2.new(1, 0, 0, TEXT.Small + 2)
-	reticleLabel.TextXAlignment = Enum.TextXAlignment.Center
-
 	reticleHint = Widgets.label(reticle, "Hint", FONT.Body, TEXT.Tiny, COLOR.TextSecondary)
-	reticleHint.Position = UDim2.new(0, 0, 0, TEXT.Small + 6)
-	reticleHint.Size = UDim2.new(1, 0, 0, TEXT.Tiny + 2)
-	reticleHint.TextXAlignment = Enum.TextXAlignment.Center
 	--[[ "FIRE" rather than a named button: it is the left mouse and the right
 	     trigger, and the one word covers both. Touch is the exception and gets
 	     its own line — see HINT_PLACE_TOUCH — because on a phone the confirm is
-	     the card rather than the fire control. Rewritten on every beginAim, so
-	     this is only what it says before the first one. ]]
+	     the pad's ability button rather than the fire control. Rewritten on every
+	     beginAim, so this is only what it says before the first one. ]]
 	reticleHint.Text = HINT_PLACE
 
 	--[[
@@ -904,18 +1051,15 @@ local function build()
 
 		Escape is the keyboard's and B is the pad's, and a phone has neither. A
 		touch player who opened a placement and changed their mind could not back
-		out of it: the card tap confirms, and confirming is REFUSED on a red spot
-		— so aiming at the sky and thinking better of it left them holding a mode
-		they could not leave without dying.
+		out of it: a second tap on the ability confirms, and confirming is REFUSED
+		on a red spot — so aiming at the sky and thinking better of it left them
+		holding a mode they could not leave without dying.
 
-		Below the prompt rather than beside it. The middle of the screen is where
-		a thumb drags to aim, and a cancel that sat there would be pressed by
-		accident every time the player looked around.
+		At the left end of the placement's bar, a thumb's square. The right half
+		of the screen is where a thumb drags to aim, and a cancel over there would
+		be pressed by accident every time the player looked around.
 	]]
 	reticleCancel = Widgets.button(reticle, "Cancel")
-	reticleCancel.AnchorPoint = Vector2.new(0.5, 0)
-	reticleCancel.Position = UDim2.new(0.5, 0, 1, LAYOUT.ElementGap)
-	reticleCancel.Size = UDim2.fromOffset(140, PANEL.RowHeightTouch)
 	reticleCancel.BackgroundColor3 = COLOR.PanelRaised
 	reticleCancel.BackgroundTransparency = 0.15
 	reticleCancel.Text = "CANCEL"
@@ -951,6 +1095,9 @@ local function build()
 		endAim()
 		UiSound.play(AudioConfig.UI.MenuBack)
 	end)
+
+	layoutCards()
+	layoutReticle()
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
@@ -1010,7 +1157,9 @@ function AbilityController:start()
 	end)
 
 	--[[ Rebinding changes what the corner of a card says, and so does picking up
-	     a controller — the prompt is per-scheme, so both have to redraw it.
+	     a controller — the prompt is per-scheme, so both have to redraw it. The
+	     second also decides whether there are cards at all, and with a change of
+	     screen it moves everything here (onScreen).
 
 	     Only the second half used to be wired. The rebind listener asked for
 	     `input.created`, which is not a field of InputController at all — the
@@ -1022,10 +1171,8 @@ function AbilityController:start()
 	if settings and settings.changed then
 		trove:add(settings.changed:connect(refreshSlots))
 	end
-	local input = Registry.find("InputController")
-	if input and input.schemeChanged then
-		trove:add(input.schemeChanged:connect(refreshSlots))
-	end
+	trove:add(TouchLayout.onChanged(onScreen))
+	onScreen()
 
 	trove:connect(RunService.RenderStepped, step)
 end

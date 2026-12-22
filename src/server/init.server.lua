@@ -267,6 +267,9 @@ local MODULES = {
 	     roundEnded handler. If it ever slips, a feat is announced one sync
 	     late, never lost: the client compares lifetime sync to sync. ]]
 	"Economy/LeaderboardService",
+	--[[ The settings screen's choices, for the next visit. A store of its own, so
+	     it waits for nothing here and nothing waits for it. ]]
+	"Economy/SettingsStore",
 	--[[ After ProfileService, whose ability set and slot list it reads and writes,
 	     and after ProgressionService for tidiness rather than need. Abilities are
 	     bought with Dollars through ProfileService's own spend, so this does not
@@ -821,10 +824,20 @@ Remotes.Function.RequestInitialState.OnServerInvoke = function(player: Player)
 			report("markClientReady", tostring(player), err)
 		end
 	end
+	--[[ And the pause's: they can see the round from here on, so whoever paused it
+	     while alone gives it back now, not as this player connected. Ahead of
+	     matchmaking, which tells them when they join by the round's clock. ]]
+	local pause = Registry.find("PauseService")
+	if pause and typeof(pause.onClientBooted) == "function" then
+		local ok, err = protect(pause.onClientBooted, pause, player)
+		if not ok then
+			report("pauseOnClientBooted", tostring(player), err)
+		end
+	end
 	--[[ And matchmaking's: somebody another server's matchmaker sent for the
-	     round running here is let into it now rather than at PlayerAdded, so
-	     a Campaign breather cannot drop in a body whose player is still on
-	     the loading screen. ]]
+	     round running here, or whose connection dropped out of it, is let into
+	     it now rather than at PlayerAdded, so a breather cannot drop in a body
+	     whose player is still on the loading screen. ]]
 	local matchmaking = matchmakingService()
 	if matchmaking and typeof(matchmaking.onClientBooted) == "function" then
 		local ok, err = protect(matchmaking.onClientBooted, matchmaking, player)

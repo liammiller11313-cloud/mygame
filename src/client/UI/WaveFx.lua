@@ -67,7 +67,7 @@
 	is, so nothing cuts it and a boss card waits for it.
 
 	On a phone the slab is cut down until it cannot reach the pip row above it
-	— about 92 px on a 520 px screen — and the type with it.
+	— about 116 px on a 520 px screen — and the type with it.
 
 	── THE BOOKS ───────────────────────────────────────────────────────────────
 	Nothing here asks the server for anything. WaveController feeds three things
@@ -100,8 +100,11 @@
 	Last Light lockup, at a higher priority, cuts them, and a cut card fades out
 	within Motion.FastOut. A card that gets no band at all does not show.
 
-	On a phone the band at 0.30 sits right on top of the boss bar, the objective
-	and the event strip, and with all three up it reaches them on anything under
+	The cards stand at 0.30 of the height whatever hangs under the clock, unlike
+	the countdown, which has nothing behind it and gives way (WaveController's
+	placeCallout). On a phone that is right on top of the boss bar and the event
+	strip; the objective line has stepped aside for the card (WaveController's
+	holdObjective). With all three up the band reaches them on anything under
 	about 883 reference px. The poster's slab is always there; the cleared
 	card's goes down wherever the card would land on what the stack is holding
 	as it goes up (TopStack.bottom). That slab is what keeps the card from
@@ -131,6 +134,7 @@ local Enums = require(Shared.Enums)
 local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local UITheme = require(Shared.Config.UITheme)
 
+local SafeArea = require(script.Parent.SafeArea)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
 local TitleFlicker = require(script.Parent.TitleFlicker)
@@ -184,7 +188,7 @@ local THUD_JOLT = table.freeze({ WAVE.StampThud })
 local LOCKUP_CLEARANCE = 4
 --[[ How much of the slab each line of the lockup may take: the logo, then the
      wave's word, with LOCKUP_GAP between. At 140 they come out at the full
-     Title and Heading sizes; on a 92 px phone slab at Display and Heading. ]]
+     Title and Heading sizes; on a 116 px phone slab at Display and Heading. ]]
 local LOCKUP_TITLE_SHARE = 0.6
 local LOCKUP_WORD_SHARE = 0.34
 local LOCKUP_GAP = 4
@@ -808,8 +812,13 @@ function WaveFx.build(root: Frame, focusY: number)
 	--[[ The slab: Background at SlabAlpha, the full width of the screen. On a
 	     desktop it is a dark band the poster sits on; on a phone it is the thing
 	     standing between the poster and the boss bar, objective and event strip
-	     it lands on. ]]
-	local slab = Widgets.frame(group, "Slab", COLOR.Background, 1)
+	     it lands on. Every card sizes it for itself, so it stands in a frame
+	     that goes past the safe area to the glass at both ends, and is as wide
+	     as that: a band that stops at a phone's notch is a box. ]]
+	local ground = Widgets.frame(group, "Ground", COLOR.Background, 1)
+	ground.Size = UDim2.fromScale(1, 1)
+	SafeArea.cover(ground, { left = true, right = true })
+	local slab = Widgets.frame(ground, "Slab", COLOR.Background, 1)
 	slab.AnchorPoint = Vector2.new(0.5, 0.5)
 	slab.Position = CENTRE
 	slab.Size = UDim2.new(1, 0, 0, CARD_HEIGHT)
@@ -1384,7 +1393,7 @@ function WaveFx.lockup(word: string, clearTop: number): boolean
 	lockFlicker.nextAt = LOCKUP_DIP_AT
 
 	--[[ The slab: LockupSlab tall, but never so tall that it reaches the round
-	     block above it — 2 x (0.30 x 520 - 106 - 4) = 92 on a 520 px phone.
+	     block above it — 2 x (0.30 x 520 - 94 - 4) = 116 on a 520 px phone.
 	     Worked out on every screen; anything taller than a phone simply comes
 	     out at the full 140. The type is sized to whatever slab it gets. ]]
 	local slab = WAVE.LockupSlab
@@ -1475,8 +1484,15 @@ function WaveFx.step(dt: number): boolean
 	return true
 end
 
+-- The frame the card that is up is drawn in, or nil while none is. See WaveController:getCardBand.
+function WaveFx.getCard(): Frame?
+	local p = parts
+	return if p and card.kind ~= "none" and p.group.Visible then p.group else nil
+end
+
 --[[ Takes down whatever is up, at once, and gives the band back. For the
-     cinematic: the end of a round takes the whole screen in one frame. ]]
+     cinematic, since the end of a round takes the whole screen in one frame, and
+     for the main menu, under which a card would only be heard. ]]
 function WaveFx.clear()
 	local p = parts
 	if p then

@@ -42,6 +42,15 @@
 	Transform — the Animator rewrites it every frame and would fight us. So a rig
 	with anything playing is skipped entirely. This is the fallback, and it gets
 	out of the way of the real thing.
+
+	── THE ONE THING IT WRITES TO C0 ───────────────────────────────────────────
+	The flinch: chest and head jolt when the body is hurt. That has to show on a
+	body whose clips are playing, which is nearly all of them, and anything put in
+	Transform there is gone by the next frame. So it goes into C0, on this
+	client's own copy and on two joints only, and the clip plays on top of it.
+	The server writes C0 as well (a sleeper's slump), so what it holds there is
+	remembered, put back when the flinch is over, and taken afresh the moment the
+	server has written something new. See stepFlinch.
 ]]
 
 local Players = game:GetService("Players")
@@ -63,7 +72,12 @@ local AnimationCache = require(Shared.Util.AnimationCache)
 local AnimationConfig = require(Shared.Config.AnimationConfig)
 local Trove = require(Shared.Util.Trove)
 
+-- For REDUCE MOTION, which takes the flinch away.
+local UiMotion = require(script.Parent.Parent.UI.UiMotion)
+
 local IA = Attributes.Infected
+-- Enums.SurvivorState values for a player whose camera is not on their body.
+local WATCHING = table.freeze({ Dead = true, Spectating = true })
 
 local InfectedPoseController = {}
 
@@ -101,6 +115,15 @@ local FAR_STRIDE = 3
      — audit.py check 11 catches that, and caught this. ]]
 local dropRigShadows = false
 
+--[[ Handhelds only: how many dead bodies stay drawn. The server keeps up to 48 on the
+     floor for everybody, and late in a round that is more bodies than are alive. Past
+     this many, one that nobody on this screen is looking at is hidden. See thinTheDead. ]]
+local DEAD_DRAWN = math.huge
+-- Seconds a fresh body is safe from it (its wounds are still dripping), and how far off
+-- one has to be to be hidden while it is on the screen.
+local DEAD_FRESH = 10
+local DEAD_NEAR = 80
+
 --[[ Re-read at start and whenever Device revises its answer. Not resolved at
      module scope: Device deliberately answers Mobile before the camera exists,
      and a desktop that asked too early would spend the round posing a 130-stud
@@ -116,6 +139,7 @@ local function adoptDeviceBands()
 	     distance. ]]
 	FAR_STRIDE = Device.pick({ Mobile = 4, Tablet = 4 }, 3)
 	dropRigShadows = Device.isHandheld()
+	DEAD_DRAWN = Device.pick({ Mobile = 14, Tablet = 20 }, math.huge)
 end
 
 --[[ Below this a body is standing. Deliberately generous: a zombie being shoved
@@ -173,6 +197,46 @@ local IDLE = table.freeze({
 	SwaySpeed = 0.55,
 	SwayAmount = 0.05,
 	HeadLoll = 0.26,
+})
+
+--[[
+	The flinch. A body that takes a bullet and walks on as though nothing happened
+	reads as a miss, so chest and head jolt away from the player looking and are
+	still again a third of a second later.
+
+	It is a look and nothing more. It slows nobody down, and it never moves the
+	root, which is what the shooting code compares between the server and each
+	screen. It is small because the server judges a headshot on its own copy of
+	the body, which does not flinch; and it tips along the line of sight of
+	whoever is looking, each on their own screen, so the head they are shooting at
+	hardly moves across it.
+
+	FLINCH_ENABLED switches all of it off.
+]]
+local FLINCH_ENABLED = true
+local FLINCH = table.freeze({
+	--[[ How hard, as a share of the full pose: Min for a scratch, more by the
+	     share of its health the hit took, and never above 1. A boss shows about a
+	     third of that. ]]
+	Min = 0.35,
+	PerHealth = 1.5,
+	Boss = 0.35,
+	-- Seconds. It starts at its hardest, dies away as exp(-age / Fade), and is
+	-- over at Time.
+	Fade = 0.09,
+	Time = 0.35,
+	-- The full pose, in radians: how far each tips away, the chest's twist, and
+	-- how far the head rolls over to one side.
+	ChestTip = math.rad(8),
+	ChestTwist = math.rad(6),
+	HeadTip = math.rad(16),
+	HeadRoll = math.rad(8),
+	--[[ Fire hurts a body four times a second, and twitching for each of those
+	     would look like a fault. While one burns, a loss smaller than this many
+	     seconds of burning is taken for the fire. ]]
+	BurnSeconds = 0.4,
+	-- How near C0 has to be to what we last put there to still be ours.
+	Same = 1e-3,
 })
 
 -- How fast a body eases between standing, walking and running.
@@ -238,6 +302,20 @@ type Joint = {
 	sign: number,
 }
 
+-- One of the two joints the flinch turns.
+type FlinchJoint = {
+	motor: Motor6D,
+	tip: number, -- radians at full strength, from FLINCH
+	twist: number,
+	roll: number,
+	--[[ This flinch's turn at full strength, as an axis times an angle, in the
+	     parent part's own axes. Not the joint's: see "Never assume a joint's hinge
+	     axis" in ARCHITECTURE.md. ]]
+	turn: Vector3,
+	base: CFrame, -- what C0 holds without the flinch
+	written: CFrame?, -- what the flinch last put there, nil while it is not ours
+}
+
 type Body = {
 	model: Model,
 	--[[ Which of a kind's models this body is, for the fallback report. Read once
@@ -281,6 +359,12 @@ type Body = {
 	     gait change and only stopping the old one piled them up on the
 	     Animator past its limit on any long-lived body. ]]
 	localTracks: { [string]: AnimationTrack },
+	-- The flinch. See stepFlinch.
+	flinchJoints: { FlinchJoint },
+	health: number, -- as of last frame, so a drop is a hit
+	flinch: number, -- how hard the one playing began, 0 while there is none
+	flinchAt: number, -- and when
+	flinchSide: number, -- 1 or -1, which way it twists; every hit swaps it
 }
 
 local bodies: { [Model]: Body } = {}
@@ -434,7 +518,150 @@ local function resolveJoints(body: Body): boolean
 		end
 	end
 
+	-- What the flinch turns. An R6 body has no waist, so its chest is the whole
+	-- torso, on the root joint; the root itself stays where it is.
+	table.clear(body.flinchJoints)
+	local function flinches(motor: Motor6D?, tip: number, twist: number, roll: number)
+		if motor then
+			table.insert(body.flinchJoints, {
+				motor = motor,
+				tip = tip,
+				twist = twist,
+				roll = roll,
+				turn = Vector3.zero,
+				base = motor.C0,
+				written = nil,
+			})
+		end
+	end
+	flinches(motors["UpperTorso"] or motors["Torso"], FLINCH.ChestTip, FLINCH.ChestTwist, 0)
+	flinches(motors["Head"], FLINCH.HeadTip, 0, FLINCH.HeadRoll)
+
 	return body.humanoid ~= nil and body.animator ~= nil and body.root ~= nil and #body.joints > 0
+end
+
+-- ── the flinch ──────────────────────────────────────────────────────────────
+
+-- How hard the flinch playing right now is, 0 to 1.
+local function flinchNow(body: Body): number
+	return body.flinch * math.exp(-(clock - body.flinchAt) / FLINCH.Fade)
+end
+
+--[[ Puts both joints back as the server has them. Only where C0 is still what
+     the flinch put there: anything else is newer than what was remembered. ]]
+local function endFlinch(body: Body)
+	if body.flinch == 0 then
+		return
+	end
+	body.flinch = 0
+	for _, joint in body.flinchJoints do
+		local written = joint.written
+		if written and joint.motor.C0:FuzzyEq(written, FLINCH.Same) then
+			joint.motor.C0 = joint.base
+		end
+		joint.written = nil
+	end
+end
+
+-- The body just lost `drop` health: how hard it flinches for that, and which way.
+local function startFlinch(body: Body, humanoid: Humanoid, drop: number, origin: Vector3)
+	local root = body.root
+	--[[ Not before the joints are settled: a body still arriving has its list
+	     built again, and that would remember a pose in the middle of a flinch as
+	     the one to go back to. ]]
+	if not body.resolved or not root or not root.Parent then
+		return
+	end
+
+	-- Where the player looking is, from the body's own point of view.
+	local viewer = root.CFrame:PointToObjectSpace(origin)
+	if viewer:Dot(viewer) > CULL_DISTANCE_SQUARED then
+		return
+	end
+
+	local model = body.model
+	local maximum = math.max(humanoid.MaxHealth, 1)
+	local isBoss = Attributes.get(model, IA.IsBoss, false) == true
+	if Attributes.get(model, IA.Burning, false) == true then
+		local definition = InfectedConfig.get(model:GetAttribute(IA.Kind))
+		if definition then
+			-- A boss is given health to match the size of the team, and burns that
+			-- much faster for it. Everything takes more while it is open to it.
+			local scale = if isBoss then maximum / definition.health else 1
+			scale *= math.max(Attributes.get(model, IA.Vulnerable, 1), 1)
+			if drop < definition.burnDamagePerSecond * scale * FLINCH.BurnSeconds then
+				return
+			end
+		end
+	end
+
+	local strength = math.clamp(FLINCH.Min + FLINCH.PerHealth * drop / maximum, FLINCH.Min, 1)
+	if isBoss then
+		strength *= FLINCH.Boss
+	end
+	-- The harder of this hit and what is left of the last one: automatic fire is
+	-- a shudder, and it does not add up.
+	body.flinch = math.max(strength, flinchNow(body))
+	body.flinchAt = clock
+	body.flinchSide = -body.flinchSide
+
+	-- Straight above or below there is no away, and it rocks backward.
+	local away = Vector3.new(-viewer.X, 0, -viewer.Z)
+	away = if away.Magnitude > 0.1 then away.Unit else Vector3.zAxis
+	-- Turning about this carries the top of the body toward `away`.
+	local tip = Vector3.yAxis:Cross(away)
+	for _, joint in body.flinchJoints do
+		joint.turn = tip * joint.tip + (Vector3.yAxis * joint.twist + away * joint.roll) * body.flinchSide
+	end
+end
+
+--[[
+	One frame of the flinch, for a body in any state.
+
+	A hit is a drop in the Humanoid's health since the last frame. Every client
+	has that number already, so this needs no message from the server; a shotgun
+	blast is one flinch rather than eight, every way of hurting a body counts, and
+	both players see it.
+
+	A body that has died, a player who asked for less motion and the switch above
+	all end it on the spot, with both joints back as they were.
+]]
+local function stepFlinch(body: Body, humanoid: Humanoid?, dead: boolean, origin: Vector3)
+	local health = if humanoid then humanoid.Health else 0
+	local drop = body.health - health
+	body.health = health
+
+	if dead or not FLINCH_ENABLED or UiMotion.isReduced() then
+		endFlinch(body)
+		return
+	end
+	if drop > 0 and humanoid then
+		startFlinch(body, humanoid, drop, origin)
+	end
+	if body.flinch == 0 then
+		return
+	end
+	if clock - body.flinchAt >= FLINCH.Time then
+		endFlinch(body)
+		return
+	end
+
+	local strength = flinchNow(body)
+	for _, joint in body.flinchJoints do
+		local motor = joint.motor
+		local held = motor.C0
+		local written = joint.written
+		if not written or not held:FuzzyEq(written, FLINCH.Same) then
+			-- The first frame of it, or the server has moved this joint since.
+			joint.base = held
+		end
+		local turn = joint.turn * strength
+		-- About the joint's own place, in the parent's axes.
+		local posed = CFrame.fromAxisAngle(turn.Unit, turn.Magnitude) * joint.base.Rotation
+			+ joint.base.Position
+		motor.C0 = posed
+		joint.written = posed
+	end
 end
 
 --[[
@@ -465,6 +692,55 @@ local function stripShadows(model: Instance)
 	for _, descendant in model:GetDescendants() do
 		if descendant:IsA("BasePart") and descendant.CastShadow then
 			descendant.CastShadow = false
+		end
+	end
+end
+
+--[[
+	Hides a dead body, on a handheld and on this screen only. Called once per death.
+
+	Never one that has just fallen, and never one that is on the screen unless it is a
+	long way off, so nothing vanishes while it is being looked at. The farthest goes
+	first. The server's body is untouched, and so is everybody else's picture.
+]]
+local fallen: { { model: Model, at: number } } = {}
+
+local function thinTheDead(model: Model)
+	if DEAD_DRAWN == math.huge then
+		return
+	end
+	for index = #fallen, 1, -1 do
+		if not fallen[index].model.Parent then
+			table.remove(fallen, index)
+		end
+	end
+	table.insert(fallen, { model = model, at = clock })
+
+	local camera = Workspace.CurrentCamera
+	-- Two at the most for each death, so the work never lands in one frame.
+	for _ = 1, 2 do
+		if #fallen <= DEAD_DRAWN or not camera then
+			return
+		end
+		local eye = camera.CFrame
+		local far, which = 14, 0
+		for index, entry in fallen do
+			local offset = entry.model:GetPivot().Position - eye.Position
+			local distance = offset.Magnitude
+			-- 0.4 is 66 degrees off the middle of the screen: past the corner of any view we use.
+			local seen = distance < DEAD_NEAR and offset:Dot(eye.LookVector) > distance * 0.4
+			if distance > far and not seen and clock - entry.at > DEAD_FRESH then
+				far, which = distance, index
+			end
+		end
+		if which == 0 then
+			return
+		end
+		local hidden = table.remove(fallen, which) :: any
+		for _, piece in hidden.model:GetDescendants() do
+			if piece:IsA("BasePart") or piece:IsA("Decal") then
+				piece.LocalTransparencyModifier = 1
+			end
 		end
 	end
 end
@@ -531,6 +807,11 @@ local function track(model: Instance)
 		localTrack = nil,
 		localGait = "",
 		localTracks = {},
+		flinchJoints = {},
+		health = 0,
+		flinch = 0,
+		flinchAt = 0,
+		flinchSide = if random:NextInteger(0, 1) == 0 then 1 else -1,
 	}
 end
 
@@ -544,6 +825,7 @@ local function untrack(model: Instance)
 	     holds a dead body in a walk cycle. ]]
 	local body = bodies[model :: Model]
 	if body then
+		endFlinch(body)
 		for _, loaded in body.localTracks do
 			loaded:Stop(0)
 			loaded:Destroy()
@@ -556,6 +838,12 @@ local function untrack(model: Instance)
 		body.localTrack = nil
 	end
 	bodies[model :: Model] = nil
+	-- A corpse that has been cleared away is not kept waiting for the next death.
+	for index = #fallen, 1, -1 do
+		if fallen[index].model == model then
+			table.remove(fallen, index)
+		end
+	end
 end
 
 -- ── the pose ────────────────────────────────────────────────────────────────
@@ -917,8 +1205,14 @@ end
 local function step(dt: number)
 	clock += dt
 
+	--[[ Measured from the player's own body, except while they are watching
+	     somebody else from the dead: their body lies where it fell, and zombies
+	     round the teammate on their screen stood stiff once that was too far
+	     from it. ]]
 	local character = player.Character
-	local viewer = character and character:FindFirstChild("HumanoidRootPart")
+	local viewer = if WATCHING[Attributes.get(player, Attributes.Player.State, "")]
+		then nil
+		else character and character:FindFirstChild("HumanoidRootPart")
 	local origin = if viewer
 		then (viewer :: BasePart).Position
 		else Workspace.CurrentCamera and Workspace.CurrentCamera.CFrame.Position
@@ -928,6 +1222,7 @@ local function step(dt: number)
 
 	for model, body in bodies do
 		if not model.Parent then
+			endFlinch(body)
 			bodies[model] = nil
 			continue
 		end
@@ -971,9 +1266,23 @@ local function step(dt: number)
 		     and looped the last gait on the ragdoll for its whole lifetime. ]]
 		local humanoid = body.model:FindFirstChildOfClass("Humanoid")
 		local dead = body.model:GetAttribute(IA.IsDead) == true or (humanoid ~= nil and humanoid.Health <= 0)
-		if dead and next(body.localTracks) ~= nil then
-			releaseLocal(body)
+		if dead then
+			if next(body.localTracks) ~= nil then
+				releaseLocal(body)
+			end
+			endFlinch(body)
+			--[[ And let go of. Nothing below is for a corpse, and asking about 48 of them
+			     every frame cost more than asking about the living, and had each kind
+			     reported as a clip that never arrived. Kept until its parts are all here. ]]
+			if body.resolved and body.model:GetAttribute(IA.IsDead) == true then
+				bodies[model] = nil
+				thinTheDead(model)
+			end
+			continue
 		end
+		-- Before the clips are asked about: a body with one playing flinches too,
+		-- and the code below is done with it.
+		stepFlinch(body, humanoid, dead, origin)
 		-- A dead body starts nothing here; the pose code below handles death.
 		local clipped = not dead and hasPlayingTracks(body)
 		if dead then
@@ -1159,6 +1468,9 @@ end
 
 function InfectedPoseController:destroy()
 	trove:destroy()
+	for _, body in bodies do
+		endFlinch(body)
+	end
 	table.clear(bodies)
 end
 

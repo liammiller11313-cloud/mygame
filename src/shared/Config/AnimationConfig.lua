@@ -129,8 +129,9 @@ local ZOMBIE_R6: AnimationSet = {
 
 --[[
 	The R15 set. Richer than the R6 one: distinct walk and run clips, and a real
-	attack swing — which InfectedBrain defers to, skipping its own C0 telegraph
-	rather than rearing the same shoulders back twice.
+	attack swing — which InfectedBrain defers to for an ordinary claw, skipping its
+	own C0 telegraph rather than raising the same shoulders twice. A special's
+	wind-up holds that pose even so: see InfectedBrain:telegraph.
 
 	One idle rather than two. Both ids supplied were the same number, so listing
 	it twice would have meant every body rolling between two identical clips and

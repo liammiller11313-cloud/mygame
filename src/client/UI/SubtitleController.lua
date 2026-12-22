@@ -8,12 +8,21 @@
 	screen, the rest waiting, never two at once.
 
 	The speaker's name is drawn in that survivor's identity colour, the same
-	colour as their HUD panel stripe and their outline through a wall. Three
-	places, one colour, no legend needed.
+	colour as their HUD panel and their outline through a wall, and so is the
+	name in a line about somebody ("NICK is dead."). One colour everywhere, no
+	legend needed.
 
 	When callouts stack up (a Boomer landing on the whole team produces four at
 	once) each line's dwell shortens toward MIN_DWELL rather than the queue
 	playing out in slow motion for eight seconds after the moment has passed.
+
+	── WHAT THE SPECIALS ARE HEARD TO DO ───────────────────────────────────────
+	The same line also writes down the sound a special infected makes, and which
+	way it is: "[HUNTER GROWLS]  LEFT". Those are not callouts and never join the
+	queue. One goes up only while nobody is speaking and is gone the moment
+	somebody does, so a growl can never stand in front of "I'm down!". They have
+	a switch of their own, INFECTED CAPTIONS, and work with SUBTITLES off. See
+	SubtitleController:cue.
 ]]
 
 local Players = game:GetService("Players")
@@ -22,12 +31,19 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
+local AudioConfig = require(Shared.Config.AudioConfig)
+local Enums = require(Shared.Enums)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
+local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local Identity = require(script.Parent.Identity)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local TouchLayout = require(script.Parent.TouchLayout)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
@@ -45,20 +61,19 @@ local BOTTOM_OFFSET = LAYOUT.ScreenMargin + LAYOUT.ItemSlotSize + LAYOUT.Element
 	The line is centred, and the bottom corners of the HUD are not: survivor
 	panels sit in the left one at 214 wide and the ammo readout in the right at
 	190 plus its margin. On a desktop a 720-wide line is nowhere near either of
-	them. On a landscape phone it is — reference pixels are real pixels over the
-	scale factor and the factor floors at 0.75, so a 844-wide screen is 1125
-	reference pixels, and a centred 720 reaches into both columns by about ten
-	pixels in the one band where their heights overlap.
-
-	Ten pixels of a caption clipping the corner of the ammo count is not a
-	disaster. It is also the kind of thing that is invisible in every screenshot
-	taken on a monitor and obvious in the one taken on a phone, which is the
-	worst way for it to be found.
+	them. On a landscape phone it is: an iPhone 14 is a thousand reference pixels
+	across, and a centred 720 would run ninety into the ammo count.
 
 	So the cap is the room BETWEEN the columns rather than a number: whatever is
 	left of the viewport once the wider of the two side panels is subtracted from
 	each edge. On anything desktop-shaped that arithmetic is larger than 720 and
 	nothing changes at all.
+
+	On touch the survivor panels are not down there: they stand on the
+	thumbstick (UI/TouchLayout), and on a phone the lowest of them ends where a
+	caption's third line would begin. The ammo readout still is, and the line is
+	centred, so the same cap holds on both sides. The thumbstick is on the left as
+	well, and on a small tablet its ring reaches further in than a panel would.
 ]]
 local LINE_WIDTH = 720
 local LINE_MIN_WIDTH = 260
@@ -71,6 +86,25 @@ local DEFAULT_DWELL = 2.6
 -- Past this the queue is stale rather than backed up: the fight has moved on.
 local MAX_QUEUE = 4
 
+--[[ A special's sound, in seconds: how long its line stays up, how long it may
+     wait for the line to come free before it is old news, and how soon the same
+     sound may be written again. The last a little under the four seconds a
+     Boomer, a Spitter and a Jockey leave between two of theirs: at four, every
+     second one came a hair too early and was never written. ]]
+local CUE_DWELL = 1.6
+local CUE_STALE = 1.5
+local CUE_REPEAT = 3.8
+-- Studs along the ground. Nearer than this it is on top of you, and any side
+-- the line named would be wrong a step later.
+local CUE_NEAR = 6
+local CUE_SIDES = table.freeze({ AHEAD = 0, RIGHT = 90, BEHIND = 180, LEFT = -90 })
+-- How many degrees nearer the side already written counts as, so that a sound
+-- halfway between two of them does not flicker while the view sways.
+local CUE_HOLD = 10
+-- How far each creature's colour is taken toward white: two of them are too dark
+-- for type this small.
+local CUE_LIGHTEN = 0.25
+
 local SubtitleController = {}
 
 local player = Players.LocalPlayer
@@ -81,11 +115,24 @@ local gui: ScreenGui
 local root: Frame
 local line: TextLabel
 
-local queue: { { speaker: string, text: string, dwell: number } } = {}
+-- Each line as it will be drawn, names coloured. See compose.
+local queue: { { text: string, dwell: number } } = {}
+
+-- Who left the server last, the newest first. "Nick has dropped out." is about one of them.
+local gone: { Player } = {}
+local GONE_KEPT = 4
 
 --[[ The subtitles setting. On by default: a player who never opens the options
      panel should still be told what the Boomer just did. ]]
 local enabled = true
+
+-- The same for the specials' sounds, on its own switch.
+local cuesEnabled = true
+-- The one sound waiting for the line: { key, position, text, side, age }.
+local waiting = nil :: any
+-- When each sound was last written, by its AudioConfig.Infected key.
+local writtenAt: { [string]: number } = {}
+local clock = 0
 
 local state = {
 	cinematic = false,
@@ -104,43 +151,33 @@ local function hex(color: Color3): string
 	)
 end
 
---[[ The speaker's identity colour, matched by name against the roster. A
-     non-player speaker (a radio, the level itself) gets the amber accent, which
-     is the game's own voice. ]]
-local function speakerColor(speaker: string): Color3
-	local hud = Registry.find("HudController")
-	if hud and typeof(hud.getSurvivorColor) == "function" then
-		--[[ Case-blind: requisition callouts name the buyer in capitals, which
-		     matched nobody and drew every "on me" line in the accent colour. ]]
-		local wanted = string.upper(speaker)
-		for _, other in Players:GetPlayers() do
-			if string.upper(other.Name) == wanted or string.upper(other.DisplayName) == wanted then
-				local ok, color = pcall(hud.getSurvivorColor, hud, other)
-				if ok and typeof(color) == "Color3" then
-					return color
-				end
-			end
+--[[ A line as it is drawn: the name in its owner's colour, the words in white. The
+     name is the speaker's, or, in a line nobody speaks, that of whoever it
+     starts with. A speaker who is no player (a radio, the level itself) gets the
+     amber accent, which is the game's own voice.
+
+     Done as the line is queued rather than as it is drawn: the last thing said
+     about somebody can be that they have gone, and by its turn they are not here
+     to be asked their colour. ]]
+local function compose(speaker: string, text: string): string
+	local name = ""
+	if speaker ~= "" then
+		local who = Identity.named(speaker)
+		name = (if who then Identity.rich(who) else Identity.tint(string.upper(speaker), COLOR.Accent))
+			.. "  "
+	else
+		local who = Identity.subject(text, gone)
+		if who then
+			name = Identity.rich(who)
+			text = string.sub(text, #who.DisplayName + 1)
 		end
 	end
-	return COLOR.Accent
+	return string.format('%s<font color="%s">%s</font>', name, hex(COLOR.TextPrimary), text)
 end
 
-local function compose(speaker: string, text: string): string
-	if speaker == "" then
-		return string.format('<font color="%s">%s</font>', hex(COLOR.TextPrimary), text)
-	end
-	return string.format(
-		'<font color="%s">%s</font>  <font color="%s">%s</font>',
-		hex(speakerColor(speaker)),
-		string.upper(speaker),
-		hex(COLOR.TextPrimary),
-		text
-	)
-end
-
---[[ Re-measured whenever a caption is drawn rather than fixed at build. A phone
-     rotates and a window resizes, and this costs two divisions on the frames
-     something is being said. ]]
+--[[ Re-measured whenever a caption is drawn, and for the one already up when
+     the screen or the input changes under it, rather than fixed at build. A
+     phone rotates and a window resizes, and this costs two divisions. ]]
 local function lineWidth(): number
 	local camera = Workspace.CurrentCamera
 	local factor = ScaleLayer.getFactor()
@@ -148,10 +185,13 @@ local function lineWidth(): number
 		return LINE_WIDTH
 	end
 	local room = camera.ViewportSize.X / factor
-	--[[ The wider of the two columns, applied to BOTH edges, because the line is
-	     centred and cannot be kept off one side without being kept off the
-	     other. ]]
-	local side = math.max(LAYOUT.SurvivorPanelWidth, LAYOUT.AmmoPanelWidth) + LAYOUT.ScreenMargin
+	--[[ The wider of the two columns with its border, or the thumbstick, applied
+	     to BOTH edges, because the line is centred and cannot be kept off one
+	     side without being kept off the other. ]]
+	local side = math.max(LAYOUT.SurvivorPanelWidth, LAYOUT.AmmoPanelWidth)
+		+ LAYOUT.ScreenMargin
+		+ LAYOUT.BorderThickness
+	side = math.max(side, TouchLayout.now().stickRight + LAYOUT.ElementGap)
 	return math.max(math.min(LINE_WIDTH, room - side * 2), LINE_MIN_WIDTH)
 end
 
@@ -168,13 +208,90 @@ local function advance()
 	-- before the situation that produced it is over.
 	local pressure = math.min(#queue, MAX_QUEUE) / MAX_QUEUE
 	state.remaining = entry.dwell - (entry.dwell - MIN_DWELL) * pressure
-	line.Text = compose(entry.speaker, entry.text)
+	line.Text = entry.text
 	-- Sized per caption; see lineWidth for why it is not a constant.
 	line.Size = UDim2.fromOffset(lineWidth(), LINE_HEIGHT)
 	state.target = 1
 end
 
+--[[ Which side of where the camera is looking a sound came from, or "" on top
+     of it. Yaw only, and straight up or down read off the camera's own up, as
+     the damage bars do it (OverlayController's updateIndicators). ]]
+local function sideOf(position: Vector3, written: string?): string
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return ""
+	end
+	local view = camera.CFrame
+	local look, up = view.LookVector, view.UpVector
+	local forward = Vector3.new(look.X, 0, look.Z)
+	if forward.Magnitude < 1e-3 then
+		forward = Vector3.new(up.X, 0, up.Z) * (if look.Y < 0 then 1 else -1)
+	end
+	local away = position - view.Position
+	away = Vector3.new(away.X, 0, away.Z)
+	if away.Magnitude < CUE_NEAR or forward.Magnitude < 1e-3 then
+		return ""
+	end
+
+	-- 0 is straight ahead, 90 to the right, 180 behind.
+	local angle = math.deg(math.atan2(forward.X * away.Z - forward.Z * away.X, forward:Dot(away)))
+	local best, least = "", math.huge
+	for side, centre in CUE_SIDES do
+		local off = math.abs((angle - centre + 180) % 360 - 180)
+		if side == written then
+			off -= CUE_HOLD
+		end
+		if off < least then
+			best, least = side, off
+		end
+	end
+	return best
+end
+
+--[[ The side is asked again every frame, because the player turns to look while
+     the line is still up. Written only when the answer changes. ]]
+local function writeCue(entry: any)
+	local side = sideOf(entry.position, entry.side)
+	if side == entry.side then
+		return
+	end
+	entry.side = side
+	line.Text = if side == ""
+		then entry.text
+		else string.format('%s  <font color="%s">%s</font>', entry.text, hex(COLOR.TextPrimary), side)
+end
+
+local function showCue()
+	local entry = waiting
+	waiting = nil
+	writtenAt[entry.key] = clock
+	state.current = entry
+	state.remaining = CUE_DWELL
+	state.target = 1
+	line.Size = UDim2.fromOffset(lineWidth(), LINE_HEIGHT)
+	writeCue(entry)
+end
+
 local function update(dt: number)
+	clock += dt
+	if waiting then
+		waiting.age += dt
+		if waiting.age > CUE_STALE then
+			waiting = nil
+		end
+	end
+	if state.current and state.current.key then
+		writeCue(state.current)
+		if #queue > 0 then
+			--[[ Somebody is speaking. The sound's words are taken down rather than
+			     faded, so that theirs go up in this same frame: the fade held
+			     "I'm down!" back for half a second. ]]
+			state.current = nil
+			state.alpha = 0
+		end
+	end
+
 	if state.cinematic then
 		state.target = 0
 	elseif state.current then
@@ -185,8 +302,12 @@ local function update(dt: number)
 				state.current = nil
 			end
 		end
-	elseif #queue > 0 and state.alpha < 0.02 then
-		advance()
+	elseif state.alpha < 0.02 then
+		if #queue > 0 then
+			advance()
+		elseif waiting then
+			showCue()
+		end
 	end
 
 	local speed = if state.target > state.alpha then MOTION.FastIn else MOTION.FastOut
@@ -251,8 +372,7 @@ function SubtitleController:say(speaker: string, text: string, duration: number?
 	end
 	local dwell = if typeof(duration) == "number" and duration > 0 then duration else DEFAULT_DWELL
 	table.insert(queue, {
-		speaker = if typeof(speaker) == "string" then speaker else "",
-		text = text,
+		text = compose(if typeof(speaker) == "string" then speaker else "", text),
 		dwell = math.clamp(dwell, MIN_DWELL, MAX_DWELL),
 	})
 	while #queue > MAX_QUEUE do
@@ -260,8 +380,61 @@ function SubtitleController:say(speaker: string, text: string, duration: number?
 	end
 end
 
+--[[
+	Writes down a sound a special infected just made, and which way it came from.
+
+	The words are the sound's own, on its row in AudioConfig, and the server says
+	which row and where (Remotes.InfectedCue). Which side that is belongs to each
+	player's own view, so it is worked out here.
+
+	Of several waiting only the newest is kept, and not for long: a growl from two
+	seconds ago is not a warning.
+]]
+function SubtitleController:cue(key: string, position: Vector3)
+	local row = AudioConfig.Infected[key]
+	if not cuesEnabled or state.cinematic or not row or not row.caption then
+		return
+	end
+	--[[ Nor on the infected side of Versus, where the sounds are its own. The mode
+	     is asked first, because the sides outlive a match. ]]
+	if
+		Workspace:GetAttribute(Attributes.Game.Mode) == GameModeConfig.Modes.Versus
+		and player:GetAttribute(Attributes.Player.VersusRole) == Enums.Team.Infected
+	then
+		return
+	end
+	-- Whoever it has hold of knows. "HUNTER CLAWING SOMEBODY" is for the others.
+	if row.kind and player:GetAttribute(Attributes.Player.PinnedBy) == row.kind then
+		return
+	end
+	if clock - (writtenAt[key] or -math.huge) < CUE_REPEAT then
+		return
+	end
+	--[[ The server sends to every body near enough to hear it well, and to
+	     everybody who is only watching. What a watcher hears is what their camera
+	     is near, so that is asked here. ]]
+	local camera = Workspace.CurrentCamera
+	local reach = row.rollOffMax * AudioConfig.CaptionReach
+	if not camera or (camera.CFrame.Position - position).Magnitude > reach then
+		return
+	end
+
+	local definition = row.kind and InfectedConfig.get(row.kind)
+	local color = if definition
+		then definition.outlineColor:Lerp(COLOR.TextPrimary, CUE_LIGHTEN)
+		else COLOR.TextPrimary
+	waiting = {
+		key = key,
+		position = position,
+		text = string.format('<font color="%s">%s</font>', hex(color), row.caption),
+		side = nil,
+		age = 0,
+	}
+end
+
 function SubtitleController:clear()
 	table.clear(queue)
+	waiting = nil
 	state.current = nil
 	state.remaining = 0
 	state.target = 0
@@ -292,6 +465,18 @@ function SubtitleController:isEnabled(): boolean
 	return enabled
 end
 
+--[[ The specials' sounds, on or off, whatever SUBTITLES says. One that is up
+     when they are switched off fades at once, for the reason above. ]]
+function SubtitleController:setCuesEnabled(value: boolean)
+	cuesEnabled = value == true
+	if not cuesEnabled then
+		waiting = nil
+		if state.current and state.current.key then
+			state.remaining = 0
+		end
+	end
+end
+
 function SubtitleController:isBusy(): boolean
 	return state.current ~= nil or #queue > 0
 end
@@ -312,6 +497,25 @@ function SubtitleController:start()
 			tostring(payload.text or ""),
 			if typeof(payload.duration) == "number" then payload.duration else nil
 		)
+	end)
+
+	trove:connect(Players.PlayerRemoving, function(who: Player)
+		table.insert(gone, 1, who)
+		table.remove(gone, GONE_KEPT + 1)
+	end)
+
+	trove:add(TouchLayout.onChanged(function()
+		line.Size = UDim2.fromOffset(lineWidth(), LINE_HEIGHT)
+	end))
+
+	trove:connect(Remotes.Event.InfectedCue.OnClientEvent, function(payload: any)
+		if
+			typeof(payload) == "table"
+			and typeof(payload.key) == "string"
+			and typeof(payload.position) == "Vector3"
+		then
+			SubtitleController:cue(payload.key, payload.position)
+		end
 	end)
 
 	trove:connect(RunService.RenderStepped, update)

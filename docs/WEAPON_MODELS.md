@@ -132,22 +132,24 @@ copy is what the game uses:
 - **Scripts are stripped.** Nothing that ships inside a model gets to run.
 - **Every part is anchored and made unqueryable**, so a weapon in your hands is
   not something bullets can hit or a zombie can walk into.
-- **A `Muzzle` attachment is invented** at the front of the bounding box if the
-  model does not carry one. Add your own named `Muzzle` and tracers and the flash
-  come out of exactly where you put it — **and it is also what tells the game
-  which way your gun points**, so it is the fix for the problem below.
-- **A `Grip` attachment is invented** if the model has neither one nor a part
-  named `Handle`. This is **where the hand holds the gun**, and it is the one
-  worth adding: see below.
+- **A `Muzzle` attachment is invented** in the middle of the gun's front face if
+  the model does not carry one. Add your own named `Muzzle` and tracers and the
+  flash come out of exactly where you put it — **and it also tells the game which
+  way your gun points**.
+- **A `Grip` attachment is invented** if the model does not carry one. It says
+  **where the hand holds the gun, which way the barrel runs and which side is
+  up**, so it is the one worth adding: see below.
 - **A `Sight` or `AimPoint` attachment**, if present, is what gets put on the
   screen's centre line when you aim — so a scope's glass lines up with the
   crosshair instead of merely near it.
-- **The pivot** is your `PrimaryPart` if you set one, then a part named `Handle`,
-  then the biggest part in the model.
+- **What the gun is held by**, when nothing in the model says so, is taken to be
+  your `PrimaryPart` if you set one, then a part named `Handle` directly inside the
+  model, then the biggest part in it. The end furthest from that is taken for the
+  muzzle.
 
 None of this is required. A bare model with no attachments and no PrimaryPart
-works; the five bullets above are what you get for free and what to add if you
-want it exact.
+works; the bullets above are what you get for free and what to add if you want it
+exact.
 
 ### Where the hand goes, and why yours might be wrong
 
@@ -158,12 +160,14 @@ proportions and its **class** in `WeaponConfig`:
 
 | Class | Hand sits |
 |---|---|
-| Shotgun, Rifle, SMG, LMG, Marksman, Launcher | about **64% back** from the muzzle, below the bore |
+| Shotgun, Rifle, SMG, LMG, Marksman, Launcher, Special | about **64% back** from the muzzle, below the bore |
 | Pistol, Melee | about **78% back**, because the model is mostly grip |
 
-That is a decent guess for a rifle-shaped thing and a poor one for anything
-unusual — **a dual-wield pair worst of all**, because where the two halves sit
-relative to each other is not measurable from outside.
+The muzzle here is the finished answer, `modelRotation` included (see below), so a
+gun that had to be turned round is still held at its stock end. That is a decent
+guess for a rifle-shaped thing and a poor one for anything unusual. The RPG-7
+Walrus Spec is one: its trigger is ahead of its middle, so its number is written
+down on its own, in `HOLD_BACK` in `PlaceholderFactory`.
 
 The boot log names every supplied model that had to be guessed at:
 
@@ -173,9 +177,14 @@ attachment, so where the hand holds them was guessed from their proportions ...
 ```
 
 **The fix is one attachment.** Put an `Attachment` called `Grip` on your model
-where the hand should close around it, and none of the above runs — the gun is
-held exactly where you said. Add `Muzzle` at the barrel too and the facing, the
-tracers and the flash all become exact as well.
+where the hand should close around it, **turned so its front (-Z) runs down the
+barrel and its top (+Y) is up**, and none of the above runs: the gun is held
+exactly where and how you said. Add `Muzzle` at the end of the barrel too and the
+tracers and the flash become exact as well.
+
+> If that weapon has a `modelRotation` line in `WeaponConfig`, delete the line in
+> the same change. It corrected the guess your `Grip` replaces, and left in it
+> turns a gun that is now right.
 
 > This used to be broken rather than approximate. The offsets were measured
 > against the *invented* handle — a 0.4-stud cube — instead of against the
@@ -219,6 +228,11 @@ own `Grip` and its own `Muzzle` — and each will use **your** attachment if you
 put one in. A `Grip` in each half is the difference between the pair being held
 exactly where you meant and being held where the proportions guess.
 
+Which way each pistol points is measured from **its own `Handle`**, not from the
+pair and not from the half's pivot. A pair is longest along whichever way you
+arranged the two guns, which says nothing about their barrels, and a duplicate's
+pivot is whatever duplicating it left behind.
+
 What happens then:
 
 | | |
@@ -234,34 +248,89 @@ modelled as a child Model with a part called `Handle` in it looks identical from
 the outside. If the flag is set and the model cannot be split, the boot log says
 so and the pair is held as one gun in one hand rather than not at all.
 
+## Which way your gun points, and which side of it is up
+
+Three things draw your gun: its picture on the hotbar, your own hands, and
+everybody else's view of you. All three want it the same way round, barrel down
+**-Z** and top **+Y**. A gun modelled along X, or upside down, is an ordinary way
+to build one, so the game works out which way yours was built, **once**, and all
+three use that one answer (`Shared/Util/ModelFacing`). So does the gun that turns
+slowly in the shop and the loadout.
+
+1. **A `Grip` attachment**, if the model has one, or failing that a
+   `GripAttachment`, a `RightGripAttachment` or a `HandGrip`. Its front (-Z) is the
+   barrel and its top (+Y) is the top of the gun. Exact, and nothing else is asked.
+2. **A `Muzzle` attachment.** The barrel runs toward it. Exact about the barrel, and
+   it says nothing about which side is up.
+3. **The longest side**, pointed away from the part the gun is held by. **A guess.**
+4. Otherwise the gun is taken to be built right already. **Nobody measured
+   anything.** This is what happens when the longest side is the model's own Z.
+
+In the last three the top is the model's own +Y, or its +Z when the barrel runs
+along Y. That is a guess too: nothing measurable from outside says which side of a
+barrel the sights are on. A barrel already within 35° of -Z is left exactly as you
+built it. A deliberate cant is yours to keep.
+
+Then, on top of all of it, comes **`WeaponConfig.modelRotation`**: the number a
+person writes down when the answer is wrong.
+
+> **It used to be worked out three times.** The hotbar and first person read your
+> model from its own pivot. Everybody else saw a copy measured from a part the game
+> had just added to it, with another idea of which side was up. The AK-12 was
+> upside down in its owner's hands and on its side in their friend's, and the Tesla
+> Rifle was right on the hotbar and backwards in both. If a gun of yours has ever
+> been right in one place and wrong in another, sync this build and look again.
+
 ## The boot log tells you what it decided about every gun
 
-Read this before changing anything, because the pipeline has three verdicts and
-only one of them means it actually looked:
+One line of the server's Output has the finished answer for every model you
+supplied. Here it is with one gun to a line:
 
 ```
-[PlaceholderFactory] which way each supplied weapon was taken to point —
-  M4A1: -Z from its own Muzzle attachment          ← measured. exact.
-  AKM: +Y guessed from its longest axis, STRAIGHTENED   ← changed, on a guess
-  TacticalShotty: -Z ASSUMED, nothing measured     ← never looked
+[PlaceholderFactory] which way each supplied weapon points and which side is its
+top, as axes of its model's own pivot, and what that rests on. ...
+  AKM: -Z, top +Y (nothing, ASSUMED as built)
+  M4A1: -Y, top -Z (its longest side, then modelRotation 0, 0, 180)
+  RPG7: +Y, top +Z (its longest side)
 ```
 
-**`ASSUMED` is the one that costs a day.** It means the model's longest axis was
-already its Z, or no axis was long enough to argue with, so the pipeline decided
-the gun was built the right way round and left it alone. If a weapon looks wrong
-in the hand and its line says `ASSUMED`, the assumption is what is wrong — not
-the grip, not the scale.
+The two directions are the barrel and the top, as axes of **your model's own
+pivot**: the M4A1's barrel runs down its pivot's -Y, with the sights on the -Z side.
+Corrections are already in them. The brackets say what they rest on:
 
-## If a gun is pointing right but lying on its side
+| In the brackets | How far to trust it |
+|---|---|
+| `its own Grip` | You said it. Exact, barrel and top |
+| `its own Muzzle` | The barrel is exact. The top is a guess |
+| `its longest side` | A guess, barrel and top |
+| `nothing, ASSUMED as built` | Never measured at all |
+| `then modelRotation 0, 0, 180` | Somebody looked at the gun and corrected it |
+| `a Tool, held by Roblox by its own Grip` | One of the four Classic Tools: see below |
 
-Pointing a gun forward and rolling it upright are two different questions, and
-the pipeline can only answer the first. It measures the barrel and straightens
-the model onto it — but for a gun modelled **barrel-up** there is no meaningful
-"up" left to read, so the roll it lands on is an arbitrary perpendicular. Fine
-for a cylinder, wrong for anything with a sight rail.
+**`ASSUMED` is the one that costs a day.** The gun was taken to be built the right
+way round and nothing was changed, so nothing in the log looks odd. The HK416D, the
+HK417 and the M24 are built with their muzzles toward +Z, and `ASSUMED` was all the
+log ever said about them.
 
-`WeaponConfig.modelRotation` is the correction — **degrees about the model's own
-X, Y and Z**, applied on top of whatever the pipeline concluded:
+A gun that was turned on a guess nobody has corrected gets a line of its own as well:
+
+```
+[PlaceholderFactory] the "RPG-7" model is not built barrel-down-Z, so it was
+straightened from its longest side, which is a guess. If it points the wrong way,
+in the hands and on its hotbar tile alike, either add an Attachment called Muzzle ...
+```
+
+## If a gun is upside down, backwards or on its side
+
+It is the same in all three places, so the hotbar is the quickest place to see it.
+There are two ways to put it right, and either one fixes all three.
+
+**In the model, with a `Grip` attachment.** The better one. Front down the barrel,
+top up, where the hand closes. A `Muzzle` at the end of the barrel is enough for a
+gun that only points the wrong way: it cannot tell the game which side is up.
+
+**In the code, with `modelRotation`.** For a model that is somebody else's and
+that you would rather not touch:
 
 ```lua
 [Enums.Weapon.TacticalShotty] = {
@@ -269,116 +338,86 @@ X, Y and Z**, applied on top of whatever the pipeline concluded:
     modelRotation = Vector3.new(0, 0, 90),
 ```
 
-Three axes rather than one, because a single roll about Z is enough for a gun
-that is upright but face-on and no use at all for one pointing the wrong way
-entirely. Rotating about an axis that is itself wrong just produces a differently
-wrong answer.
+Degrees, saying what the gun should do in the hand: x first, which lifts the muzzle,
+then y, which swings it to the holder's left, then z, which rolls its right side up to
+the top. The lines it turns about are the hand's, and they do not go round with the gun.
 
-It applies in **both** hands — first person and the world model everyone else
-sees — because a gun that is upright in your hands and on its side in your
-teammate's is worse than one that is wrong in both. It also applies whether or
-not the model needed straightening, and whether or not you shipped your own
-`Grip`: a roll that stopped working the moment somebody improved their model
-would be worse than no setting at all.
+| The gun | `modelRotation` |
+|---|---|
+| is upside down | `0, 0, 180` |
+| points at whoever holds it (left, on the hotbar) | `0, 180, 0` |
+| is both | `180, 0, 0` |
+| has its top on its right side (the hotbar sees it from above) | `0, 0, 90` |
+| has its top on its left side (the hotbar sees it from below) | `0, 0, -90` |
 
-A `Muzzle` attachment does **not** fix this — that settles which way the barrel
-points, which is the other question.
+For anything else, and for any turn that needs two of the three numbers,
+`studio-scripts/IconSheet.lua` finds them. Paste it into the command bar of a Play
+session with the view set to **Client**. With `WEAPON = ""` it puts every weapon and
+item on one screen, with names. With `WEAPON = "M4A1"` it draws that gun every way it
+can be turned, with the number under each: write the one under the picture that is
+right in place of the number the gun has now. Run it again to clear the screen.
 
-## If a gun comes out sideways, or standing on end
+The hand and the muzzle go with the turn. A gun that is turned round is held at its
+real stock end. Its muzzle flash, its tracers and a teammate's torch come from its real
+front, on every screen; your brass flies out of its real right side and the magazine
+drops out of its real underside. A gun with no model of its own is never turned: the
+grey-box is already the right way round.
 
-The first-person pose assumes a weapon's barrel runs down its own **-Z**. A gun
-modelled along X or Y — perfectly ordinary ways to build one — used to be drawn
-lying across the bottom of the screen or standing upright in it, and looked
-enormous doing it, because you were seeing its whole length side-on instead of
-foreshortened down the barrel.
+**A number belongs to the model it was read off.** Give that model a `Grip` or a
+`Muzzle`, or replace it, and the guess underneath starts from somewhere else. Look at
+its tile again; most likely the `modelRotation` line should simply go.
 
-> **This was broken until now, and silently.** The straightening below existed
-> and could never run. Every weapon is guaranteed a `Muzzle` — one is invented at
-> the model's -Z end when the art ships none — and the facing check looked for a
-> muzzle *first*, found that invented one, and concluded the barrel ran down -Z.
-> It was reading back the assumption that placed it. So no supplied model without
-> a hand-placed `Muzzle` was ever straightened, and the warning that would have
-> told you never fired either. An invented muzzle is now marked and ignored by
-> the facing check, and is placed along the real barrel rather than along -Z.
-> If a gun of yours has been standing on end, sync this build and look again.
+## Two copies of one gun
 
-The **world** model had the same problem from the other side: the grip that gets
-invented for a weapon with no `Grip` attachment was a position and nothing else,
-so the angle a survivor held it at was whatever rotation the `Handle` part
-happened to have. A gun modelled along X came out of the fist at ninety degrees.
+What each place reads:
 
-Both are now corrected automatically, by the same measurement: a model whose
-barrel is more than 35° off forward is straightened. In first person that is the
-pivot — which moves nothing and fixes the pose, the scale fit, the muzzle, the
-sight and the arms in one go. In third person it is the grip's orientation. A
-model that is already close to forward is left exactly as you made it, byte for
-byte — a deliberate cant is yours to keep.
+| | What it draws |
+|---|---|
+| **The hotbar picture** | your model in `ReplicatedStorage.Assets.Weapons`, just as you built it; with none there, the server's prepared copy |
+| **Your own hands** | your model in `ReplicatedStorage.Assets.Viewmodels`, just as you built it; with none there, the server's prepared copy |
+| **Everybody else's view of you** | always the server's prepared copy |
 
-The barrel is found in one of two ways:
+The server reads your model before it adds anything to it and writes the answer on
+its copy, so the copies of **one** model cannot disagree. What still can is two
+**different** models under one name: a gun in `Assets.Viewmodels` that was built, or
+had its pivot turned, another way than the one in `Assets.Weapons`. One
+`modelRotation` cannot suit both. Make the two match, or delete the one in
+`Viewmodels` and first person will use the other.
 
-1. **A `Muzzle` attachment**, if the model has one. Exact, and the answer if you
-   want to be certain.
-2. Otherwise the **longest axis, pointed away from the grip** — the `Handle`, the
-   `PrimaryPart`, or the biggest part, whichever it finds first.
-
-So if a weapon still comes out pointing the wrong way, **put an Attachment called
-`Muzzle` at the end of its barrel.** That settles it, and it improves where the
-flash and the tracers come from at the same time.
-
-**Boot tells you when it guessed.** Any model straightened on the longest-axis
-reading is named in the output, with the same advice:
-
-```
-[PlaceholderFactory] the "Dual Pistol" model is not built barrel-down-Z, so it was
-straightened from its longest axis — which is a guess. If it comes out of the hand
-pointing the wrong way, add an Attachment called Muzzle...
-```
-
-A model already facing forward, or one carrying a `Muzzle`, says nothing.
-
-**Dual-wield models are the shape most worth checking.** The longest axis is the
-barrel for one gun and not necessarily for two: a pair of pistols is longest along
-whichever way you arranged them, and nothing measurable from outside can tell
-"end to end" from "side by side". One `Muzzle` on one of the two barrels is the
-whole fix.
+`studio-scripts/GunFacingProbe.lua` (command bar, view set to **Server**) prints all
+three for every gun and says `DIFFER` for one like that. `IconSheet` with
+`HANDS = true` draws every gun from the copy first person uses.
 
 ## The hotbar picture
 
-Your model is also the weapon's picture on the hotbar. The tile shows a copy of
-it side-on, **muzzle to the right**, repainted in one light grey so every gun on
-the bar reads as one set. There is nothing extra to supply for it, and your
-textures and colours do not show there by design: the picture is a shape, and its
-tint says whether the gun is in your hands, in your kit or enchanted (see
-`docs/LOOK.md`).
+Your model is also the weapon's picture on the hotbar: a copy of it seen from the side,
+**muzzle to the right**, in its own colours and textures, on a lighter patch so a black
+gun does not vanish into a black tile. There is nothing extra to supply for it. How it
+is lit, and how its tint says in your hands, in your kit or enchanted, is in
+`docs/LOOK.md`.
 
-It is turned by **the rule the pipeline holds the gun by**: a hold point if the
-copy it reads has one (a `Grip` attachment, or failing that a `GripAttachment`,
-`RightGripAttachment` or `HandGrip`, in that order, or a Tool's posed `Grip`
-property), otherwise the barrel measured the way described above (your `Muzzle`,
-or the longest axis pointed away from the grip), then `WeaponConfig.modelRotation`
-on top. Which copy it reads depends on where your model is kept:
+It is turned by the same answer the hands are, `modelRotation` included. **So a
+picture that is wrong means the gun is wrong in the hands too**, and there is nothing
+to fix for the picture on its own: see "If a gun is upside down, backwards or on its
+side" above.
 
-- **In ServerStorage, or not supplied at all (a grey-box).** The tile reads the
-  prepared copy the server publishes, which carries the pipeline's own `Grip`, the
-  one both hands hold the gun by.
-- **In `ReplicatedStorage.Assets.Weapons`.** The tile finds your model by name
-  before any copy the server prepared, so it reads it as you built it and applies
-  the same rule the pipeline applied when it prepared the copies both hands use.
-- **The four Classic Brickbattle Tools** (Classic Sword, Paintball Gun, Slingshot,
-  Rocket Launcher) have no first-person copy and no carried model: the engine welds
-  the Tool to the hand by its own `Grip` property, posed or not, and the tile takes
-  that same property. A sword whose `Grip` holds it upright, as the classic one is
-  held, stands upright on its tile.
+**The four Classic Brickbattle Tools** (Classic Sword, Paintball Gun, Slingshot, Rocket
+Launcher) are the exception. The engine holds those itself, by the Tool's own `Grip`
+property, so nothing the game works out moves them in the hand, and nothing about the
+hand says how their picture should lie. The tile poses a Tool like any other model,
+from its pivot, and then turns it by that weapon's **`iconRotation`**, which only
+pictures read: this one, and the shop's and the loadout's. It is written the same way as
+`modelRotation`, and `IconSheet` with `WEAPON` set to one of the four gives its numbers
+for `iconRotation`.
 
-So the tile and the hands agree, and **a gun that points the wrong way on its tile
-points the wrong way in your hands too.** One honest exception: a model with no
-hold point at all is measured on both sides by the same rule but from a slightly
-different reference part, so for that one it is the same guess, not always the
-same answer. The fix is the same one either way: a `Muzzle` attachment at the end
-of the barrel makes the answer exact, or `modelRotation` turns it. For the four
-Classic Tools, `modelRotation` turns only the tile, since the engine never reads
-it; their hands follow the Tool's own `Grip`. A separate first-person model you put
-in `Assets.Viewmodels` is not what the tile shows.
+| Field in `WeaponConfig` | What it turns | For |
+|---|---|---|
+| `modelRotation` | its pictures, your hands and everybody else's view, together | every weapon with a model of yours |
+| `iconRotation` | its pictures only | the four Classic Tools |
+
+**A pair** (`dualWield`) is laid out for its picture instead of drawn the way you spaced
+it: the first gun side-on, the second parallel to it, a little behind and ahead, so both
+grips and both muzzles show.
 
 **A tile that shows the weapon's name instead of a picture** means this client
 has no model for it at all. Today that is any LMG, launcher or special

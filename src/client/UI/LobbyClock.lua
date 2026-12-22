@@ -50,18 +50,23 @@
 	covers them: a full panel (SHOP, LOADOUTS, ABILITIES, CAREER, RANKS, CODES,
 	SETTINGS, the PLAY panel, anything in UI/Covering), or neither the poster
 	nor the vote being up while the clock is armed — the results poster, say.
-	The countdown is never off screen; it is only never on it twice.
+	The countdown is hardly ever off screen; it is only never on it twice. The
+	other half of that is theirs: while the chip is up (isShown) the poster and
+	the vote put their own number away, because a panel's scrim does not hide
+	what is behind it. There are two moments with neither. One is HOLD ON, which
+	the menu counts as its poster: this clock is this server's, and the player
+	is leaving it. The other is the few seconds over the results poster when the
+	card with a round's XP stands where the chip hangs: a Classic win starts the
+	clock at once, with most of a minute on it, and the card is not up for long.
 
 	follow(posterUp, voteUp) is that rule, kept here so it is written once.
-	From Round 3 of the menu overhaul, MainMenuController calls it whenever its
-	own visibility changes and on a short poll while the menu is up, because a
-	panel opening over the menu tells nobody. Until then nothing calls it and
-	the chip is never masked. isCovered() is the "a full panel is over the
-	poster" half on its own, for anything else that has to step aside under a
-	panel, so the list of panels stays written once. It works through
-	setMasked, which only switches the chip's
-	ScreenGui: the chip goes on counting while it is masked, and LAST TEN goes
-	on drawing its tape, edge and flash into it, so a chip unmasked in the
+	MainMenuController calls it whenever its own visibility changes and ten
+	times a second besides, because a panel opening over the menu tells nobody.
+	isCovered() is the "a full panel is over the poster" half on its own, for
+	anything else that has to step aside under a panel, so the list of panels
+	stays written once. It works through setMasked, which only switches the
+	chip's ScreenGui: the chip goes on counting while it is masked, and LAST TEN
+	goes on drawing its tape, edge and flash into it, so a chip unmasked in the
 	middle of the last three seconds comes back exactly as it would have been.
 	isRunning still means armed, masked or not.
 
@@ -132,6 +137,9 @@ local tapeGradient: UIGradient? = nil
 local endsAt = 0
 local armed = false
 local shown = -1
+--[[ This player went home from the last round and has not picked again: the
+     clock is the others', and it starts without them. See words. ]]
+local leftOut = false
 --[[ Something else on screen is showing the time (see ONE COUNTDOWN), so the
      chip's ScreenGui is off while it is armed. Only setMasked writes it
      (destroy resets it). ]]
@@ -194,10 +202,10 @@ local function build()
 	big.Size = UDim2.fromOffset(NUMBER_WIDTH, TEXT.Heading + 4)
 	big.Text = "—"
 
-	local line = Widgets.label(frame, "Caption", FONT.Body, TEXT.Tiny, COLOR.TextDim)
+	local line = Widgets.label(frame, "Caption", FONT.Body, TEXT.Small, COLOR.TextDim)
 	line.AnchorPoint = Vector2.new(1, 0.5)
 	line.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, CHIP_HEIGHT * 0.5)
-	line.Size = UDim2.fromOffset(CHIP_WIDTH - NUMBER_WIDTH - LAYOUT.PanelPadding * 3, TEXT.Tiny + 4)
+	line.Size = UDim2.fromOffset(CHIP_WIDTH - NUMBER_WIDTH - LAYOUT.PanelPadding * 3, TEXT.Small + 4)
 	line.TextXAlignment = Enum.TextXAlignment.Right
 	line.Text = "UNTIL IT STARTS"
 
@@ -234,6 +242,16 @@ local function covered(): boolean
 		end
 	end
 	return false
+end
+
+-- Whether the card with a round's XP is standing where the chip hangs.
+local function awardUp(): boolean
+	local award = Registry.find("AwardController")
+	if not award or typeof(award.isAtTop) ~= "function" then
+		return false
+	end
+	local ok, up = pcall(award.isAtTop, award)
+	return ok and up == true
 end
 
 --[[ The chip as it is outside the last three seconds: no tape, the house edge,
@@ -333,6 +351,23 @@ function LobbyClock.set(stamp: number, running: boolean)
 	LobbyClock.update()
 end
 
+--[[ What the clock is counting to, in words, for the chip and for the menu's
+     poster. Somebody who was sent home after a round is not in the next one
+     until they press PLAY or vote, and a bare countdown told them they were. ]]
+function LobbyClock.words(whole: number): string
+	if leftOut then
+		return "PLAY TO JOIN"
+	end
+	return if whole >= 0 and whole <= URGENT then "STARTING" else "UNTIL IT STARTS"
+end
+
+function LobbyClock.setLeftOut(on: boolean)
+	if leftOut ~= on then
+		leftOut = on
+		shown = -1 -- the words again, with the same number
+	end
+end
+
 --[[
 	Driven from the menu's own RenderStepped. Writes only when the whole number
 	moves, so this allocates a string once a second rather than sixty times.
@@ -357,7 +392,7 @@ function LobbyClock.update(dt: number?, second: number?, flash: boolean?, crawl:
 		number.Text = string.format("%d", whole)
 		number.TextColor3 = if whole <= URGENT then COLOR.AccentBright else COLOR.Accent
 		if caption then
-			caption.Text = if whole <= URGENT then "STARTING" else "UNTIL IT STARTS"
+			caption.Text = LobbyClock.words(whole)
 		end
 	end
 	if second ~= nil then
@@ -406,10 +441,12 @@ function LobbyClock.setMasked(on: boolean)
 end
 
 --[[ ONE COUNTDOWN, in one place: the chip steps aside while the menu's poster
-     (`posterUp`) or the map vote (`voteUp`) shows the time, unless a full panel
-     covers them; with neither up it shows. See the header. ]]
+     (`posterUp`) or the map vote (`voteUp`) shows the time, and while a round's
+     XP card is in its place, unless a full panel covers them; with none of them
+     up it shows. See the header. ]]
 function LobbyClock.follow(posterUp: boolean, voteUp: boolean)
-	LobbyClock.setMasked((posterUp == true or voteUp == true) and not covered())
+	local aside = posterUp == true or voteUp == true or awardUp()
+	LobbyClock.setMasked(aside and not covered())
 end
 
 --[[ Whether a full panel is drawn over the poster and the vote, the same

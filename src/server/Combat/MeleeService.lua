@@ -586,9 +586,10 @@ function MeleeService:start()
 		if typeof(payload) ~= "table" then
 			return
 		end
-		-- clientTime rides along in the payload and is ignored for the same
-		-- reason BallisticsService ignores it: nothing in this build records a
-		-- position history to rewind against.
+		-- clientTime rides along in the payload and is ignored. A swing takes in
+		-- 45 degrees to either side, and the two to four studs a Common has gone
+		-- since the attacker saw it rarely carry it out of that. A gun's line is
+		-- thin, so its shots are what need PositionHistory.
 		MeleeService:swing(player, payload.origin, payload.direction, payload.lunge == true)
 	end))
 

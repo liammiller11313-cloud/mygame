@@ -44,6 +44,10 @@ is the only other place that would notice:
   * a lamp shot out in the dark is written down as it was before the blackout
     (DestructionService.collectLooks asks heldByEvent), and the blackout never
     relights a broken lamp (usable() in switch, putBack and stop);
+  * the BONUS counts what the server counts and pays everybody in the round the
+    same, once; it starts only in a wave, never in Versus, asks a small team for
+    less, writes nothing of the round's own (its objective, its arrow, Campaign's
+    card), and comes up without the siren;
   * MapAudit counts with that same search, prints the old "never offered"
     TODOs only while the search is off, and stays read-only.
 
@@ -71,6 +75,9 @@ SUPPORT = ("src", "server", "Events", "Support.lua")
 DIRECTOR = ("src", "server", "Events", "RandomEventDirector.lua")
 BLACKOUT = ("src", "server", "Events", "Events", "Blackout.lua")
 SUPPLY = ("src", "server", "Events", "Events", "SupplyDrop.lua")
+BONUS = ("src", "server", "Events", "Events", "BonusObjective.lua")
+EVENT_SCREEN = ("src", "client", "UI", "EventController.lua")
+ROUND = ("src", "server", "Round", "RoundService.lua")
 SLEEPER = ("src", "server", "Director", "SleeperService.lua")
 DESTRUCTION = ("src", "server", "Level", "DestructionService.lua")
 CAMPAIGN = ("src", "server", "Round", "CampaignService.lua")
@@ -685,6 +692,111 @@ GUARDS = (
         r"putBack\(state\.mains or \{\}\) putBack\(state\.emergency or \{\}\)",
         "Blackout.stop no longer puts its lights back through putBack, which skips broken lamps",
     ),
+    # ── the bonus ──
+    (
+        "bonus-modes",
+        BONUS,
+        "function BonusObjective.supported(",
+        r"return Workspace:GetAttribute\(GA\.Mode\) ~= GameModeConfig\.Modes\.Versus and statsService\(\) ~= nil end",
+        "BonusObjective.supported no longer refuses Versus, where one half's goal would be the other half's "
+        "disadvantage, or no longer wants the StatsService it counts with",
+    ),
+    (
+        "bonus-in-a-wave",
+        BONUS,
+        "function BonusObjective.start(",
+        r"round:getPhase\(\) ~= FIGHTING then return false, ",
+        "BonusObjective.start no longer declines outside a wave: a goal that starts in a breather starts with "
+        "nothing to count",
+    ),
+    (
+        "bonus-wave-word",
+        BONUS,
+        None,
+        r'local FIGHTING = "Active"',
+        "BonusObjective's word for a wave being fought is no longer RoundService's PHASE.Active",
+    ),
+    (
+        "bonus-wave-word-screen",
+        EVENT_SCREEN,
+        None,
+        r'local FIGHTING = "Active"',
+        "EventController's word for a wave being fought is no longer RoundService's PHASE.Active: a phone would "
+        "never show the bonus's counter",
+    ),
+    (
+        "bonus-wave-word-round",
+        ROUND,
+        None,
+        r'local PHASE = table\.freeze\(\{Prep = "Prep", Active = "Active", ',
+        "RoundService's word for a wave being fought is no longer \"Active\", which BonusObjective and "
+        "EventController compare FL_WavePhase and getPhase() with",
+    ),
+    (
+        "bonus-team-size",
+        BONUS,
+        "local function targetFor(",
+        r"goal\.full \* GameModeConfig\.headcountRow\(team\)\.population",
+        "the bonus asks two players for what it asks four: its target no longer follows the horde's own headcount "
+        "scale",
+    ),
+    (
+        "bonus-server-counts",
+        BONUS,
+        "local function addUp(",
+        r"tonumber\(stats:get\(player\)\[state\.goal\.stat\]\) or 0",
+        "the bonus no longer counts off StatsService's own row: a second tally is one more to disagree with the "
+        "poster",
+    ),
+    (
+        "bonus-hears-no-client",
+        BONUS,
+        None,
+        r"OnServerEvent|OnServerInvoke|InvokeClient",
+        "BonusObjective listens to a client: nothing a client sends may count toward the bonus",
+        False,
+    ),
+    (
+        "bonus-once",
+        BONUS,
+        "function BonusObjective.update(",
+        r"if state\.done or not state\.goal or not stats then return end" + GAP
+        + r"if state\.total < state\.target then return end state\.done = true" + GAP + r"pay\(stats\)",
+        "BonusObjective.update can pay twice: `done` has to be asked first and set before anybody is paid",
+    ),
+    (
+        "bonus-same-for-all",
+        BONUS,
+        "local function pay(",
+        r'if isTakingPart\(player\) then paid \+= 1 stats:credit\(player, "bonus", 1\)',
+        "the bonus no longer pays everybody taking part one each, through StatsService's `bonus` counter",
+    ),
+    (
+        "bonus-writes",
+        BONUS,
+        None,
+        r"SetAttribute\((?!GA\.EventGoal,|GA\.EventCount,|GA\.EventTarget,)|Remotes\.(?!Event\.Notice:)|"
+        r"setObjective|CampaignService|LevelService",
+        "BonusObjective writes something besides its own three attributes and the notice that pays it: the "
+        "objective line, the arrow and Campaign's card belong to the round",
+        False,
+    ),
+    (
+        "bonus-no-siren",
+        EVENT_SCREEN,
+        "function EventController:start(",
+        r"if payload\.id == ID\.BonusObjective then cue\(AudioConfig\.UI\.ObjectiveChange\) refreshWorld\(\) "
+        r"return end show\(payload\.name\) cue\(AudioConfig\.Event\.Siren\)",
+        "the bonus comes up with the siren, which says something is coming for you, or the other events without it",
+    ),
+    (
+        "event-heard-where-seen",
+        EVENT_SCREEN,
+        "local function cue(",
+        r"if gui\.Enabled then UiSound\.play\(definition\) end",
+        "the sounds of an event's banner are no longer kept to where the banner is seen: a siren would go off in "
+        "the main menu over somebody else's round",
+    ),
     # ── MapAudit says what the game does ──
     (
         "audit-reads-switch",
@@ -832,6 +944,28 @@ def config_checks():
     )
 
 
+def bonus_checks():
+    config = read(*EVENT_CONFIG)
+    row = re.search(r"table\.freeze\(\{id = ID\.BonusObjective,.*?\}\)", tight(config))
+    fields = dict(re.findall(r"(\w+) = ([\w.]+)", row.group(0))) if row else {}
+    check(
+        fields.get("repeatable") == "false",
+        "the bonus's row in EventConfig is gone or repeatable: it pays, so a round sees it once",
+    )
+    longest = max(int(float(n)) for n in re.findall(r"\bbreather = (\d+)", read("src", "shared", "Config", "GameModeConfig.lua")))
+    check(
+        float(fields.get("duration", 0)) > longest * 2,
+        f"the bonus runs for less than twice the longest breather ({longest} s): one could begin at a wave's end and "
+        "be over before there was anything left to count",
+    )
+    goals = tight(block_after(config, "EventConfig.Bonus = table.freeze({"))
+    asks = re.findall(r'ask = "([^"]*)"', goals)
+    check(
+        len(asks) >= 2 and all(ask.count("%d") == 1 and ask.upper().replace("%D", "%d") == ask for ask in asks),
+        "a goal in EventConfig.Bonus does not say what it asks for in capitals, with its number in it once",
+    )
+
+
 def lamps_checks():
     lamps = tight(read(*LAMPS))
     reads = re.findall(r"(?<![\w.])PuzzleConfig\s*[.:\[]\s*\w*", lamps)
@@ -935,6 +1069,7 @@ def main():
         lamps_checks()
         director_checks()
         blackout_checks()
+        bonus_checks()
         audit_checks()
     except (ConfigError, OSError, KeyError, ValueError, AttributeError, IndexError, TypeError) as err:
         problems.append(f"could not read what this checks: {type(err).__name__}: {err}")
@@ -951,7 +1086,8 @@ def main():
         "fixture-sized model; MinLamps gates the search and Versus keeps authored lights only; the list is built "
         "in slices off the tick and forgotten with the map; no dark event reaches Classic's final wave; POWER ON "
         "wakes no nest; drops keep clear of the towers and decline without throwing; a lamp shot out in the dark "
-        "comes back lit next round; MapAudit counts with the same search and writes nothing"
+        "comes back lit next round; the bonus counts on the server, pays everybody once and writes nothing of the "
+        "round's; MapAudit counts with the same search and writes nothing"
     )
     return 0
 

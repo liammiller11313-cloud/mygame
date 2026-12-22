@@ -55,6 +55,7 @@ local UITheme = require(Shared.Config.UITheme)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local TouchLayout = require(script.Parent.TouchLayout)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
 
@@ -206,33 +207,39 @@ local CLUE_LINE_SECONDS = 3
 	So it moved to the left column, under the orders card, where nothing else
 	draws until the survivor panels at the bottom. The centre is back to the round
 	block, the objective and whatever is transient. OrdersController is ASKED
-	where it ends rather than the number being copied — see its getBottom.
+	where it ends rather than the number being copied — see its getBottom. And
+	TouchLayout is asked how far down it may come: on a phone the panels stand
+	right under it, and they win.
 ]]
---[[ The same width as the orders card above it. A column of two cards that do
-     not agree on where their right edge is reads as two things that happen to be
-     near each other rather than as one column. ]]
-local TRACKER_WIDTH = 208
 --[[ Two lines under the count rather than one.
 
      The refusals this card carries are sentences — "COLLECT THE FIRST CLUE
-     FIRST", "Wrong generator, find the first one!" — and at 208 wide none of
-     them fit on one row. They used to truncate, which turned the one message
-     whose whole job is to name the thing you are missing into a message that
-     names most of it. ]]
+     FIRST", "Wrong generator, find the first one!" — and as wide as this column
+     is, half of them do not fit on one row. They used to truncate, which turned
+     the one message whose whole job is to name the thing you are missing into a
+     message that names most of it.
+
+     It is as wide as the orders card above it (TouchLayout.cardWidth). A column
+     of two cards that do not agree on where their right edge is reads as two
+     things that happen to be near each other rather than as one column. ]]
 local TRACKER_HEIGHT = 68
 local TRACKER_LINES = 2
+-- The count's own line, down to where the lines under it start, and what is left under the last.
+local TRACKER_HEAD = 6 + TEXT.Body + 4
+local TRACKER_FOOT = 5
 local TRACKER_FLASH = 1.6
 local TRACKER_IDLE = 0.45
 local TRACKER_LIVE = 0.0
 
---[[ Under the orders card, at the same left margin.
+--[[ Where this card starts: under the orders card.
 
      OrdersController owns every conditional in that Y — Roblox's chrome inset,
-     the scale factor it is divided by, and whether the profile has landed and
-     the card is on screen at all — so it is asked. Falling back to the plain
-     screen margin means a build with the orders card removed still puts this
-     somewhere sane rather than at zero, under the platform's own buttons. ]]
-local function trackerPosition(): UDim2
+     the scale factor it is divided by, whether the profile has landed and the
+     card is on screen at all, and how much of itself a phone's has room for —
+     so it is asked. Falling back to the plain screen margin means a build with
+     the orders card removed still puts this somewhere sane rather than at zero,
+     under the platform's own buttons. ]]
+local function trackerTop(): number
 	local top = LAYOUT.ScreenMargin
 	local orders = Registry.find("OrdersController")
 	if orders and typeof(orders.getBottom) == "function" then
@@ -241,7 +248,7 @@ local function trackerPosition(): UDim2
 			top = bottom
 		end
 	end
-	return UDim2.fromOffset(LAYOUT.ScreenMargin, top + LAYOUT.ElementGap)
+	return top + LAYOUT.ElementGap
 end
 
 local KEY_GAP = 8
@@ -353,6 +360,14 @@ local state = {
 	     the rest of the time: a permanent panel at the top of the screen for a
 	     side objective is a panel in the way of the horde. ]]
 	flashUntil = 0,
+	-- A refusal is on the card, in place of the instruction. See sayRefusal.
+	refusing = false,
+	--[[ Where the counter's card was last laid out from and down to, so the loop
+	     that follows the column writes nothing while neither moves, and how tall
+	     that made it. ]]
+	trackerTop = -1,
+	trackerFloor = -1,
+	trackerHeight = 0,
 	--[[ The size the panel ASKED for, kept so a rotation or a window resize can
 	     re-clamp against the new viewport rather than against whatever it was
 	     shrunk to last time. ]]
@@ -524,6 +539,45 @@ local function press(key: string)
 end
 
 --[[
+	Fits the counter's card between the orders card and whatever stands at the
+	foot of the column, the survivors' health bars or the ability cards over them.
+
+	With room it is the card it always was: the count, and two lines under it.
+	With less, which is a phone smaller than any this was tested on, or one with a
+	controller clipped to it and two abilities on screen, the lines go first. A
+	refusal then takes the count's line as well while it is up: which clue comes
+	first is worth more, for those two seconds, than how many are left.
+]]
+local function layoutTracker()
+	local screen = TouchLayout.now()
+	local size = TouchLayout.smallText(screen)
+	local line = size + 2
+	local top, floor = trackerTop(), TouchLayout.columnFloor()
+	state.trackerTop = top
+	state.trackerFloor = floor
+
+	local room = floor - LAYOUT.ElementGap - LAYOUT.BorderThickness - top
+	local lines = math.clamp(math.floor((room - TRACKER_HEAD - TRACKER_FOOT) / line), 0, TRACKER_LINES)
+	local height = if lines == TRACKER_LINES
+		then math.min(TRACKER_HEIGHT, room)
+		else TRACKER_HEAD + lines * line + TRACKER_FOOT
+	state.trackerHeight = height
+	trackerCard.Position = UDim2.fromOffset(LAYOUT.ScreenMargin, top)
+	trackerCard.Size = UDim2.fromOffset(TouchLayout.cardWidth(screen), height)
+
+	local whole = state.refusing and lines < TRACKER_LINES
+	trackerCount.Visible = not whole
+	trackerLine.TextSize = size
+	trackerLine.Position = UDim2.fromOffset(LAYOUT.PanelPadding, if whole then TRACKER_FOOT else TRACKER_HEAD)
+	trackerLine.Size = UDim2.new(
+		1,
+		-LAYOUT.PanelPadding * 2,
+		0,
+		line * (if whole then math.floor((height - TRACKER_FOOT * 2) / line) else lines)
+	)
+end
+
+--[[
 	Redraws the counter from the two attributes the server publishes.
 
 	Hidden entirely when no puzzle is armed, which is two maps out of three and
@@ -554,6 +608,7 @@ local function refreshTracker()
 	]]
 	local wanted = total > 0 and label ~= ""
 	trackerGui.Enabled = wanted
+	state.refusing = false
 	if not wanted then
 		return
 	end
@@ -561,7 +616,7 @@ local function refreshTracker()
 	     above it appears when the profile lands, a second or two into a round,
 	     and a counter that was placed before that sits in the gap where the card
 	     was going to be. ]]
-	trackerCard.Position = trackerPosition()
+	layoutTracker()
 
 	--[[
 		The noun and the instruction come off the server, the numbers off the
@@ -638,22 +693,24 @@ local function stepTracker()
 	applyPanelSize()
 
 	--[[
-		Follow the orders card, by comparing rather than by listening.
+		Follow the orders card above and the health bars below, by comparing
+		rather than by listening.
 
-		Its Y moves for three different reasons — the profile landing and the card
-		appearing a second into the round, Roblox's chrome inset changing, and the
-		viewport resizing under a ScaleLayer — and only the last of those has a
-		signal worth connecting to. Recomputing costs one function call and one
-		compare on a frame where nothing moved, and it is correct for every cause
-		including the ones nobody has thought of yet.
+		Its top moves for four different reasons — the profile landing and the
+		card appearing a second into the round, a phone's card opening for a
+		moment, Roblox's chrome inset changing, and the viewport resizing under a
+		ScaleLayer — and its floor whenever a survivor joins or leaves. Recomputing
+		costs a few function calls and two compares on a frame where nothing
+		moved, and it is correct for every cause including the ones nobody has
+		thought of yet.
 
 		Only while the card is up: a hidden counter has nothing to place.
 	]]
-	if trackerGui.Enabled then
-		local wanted = trackerPosition()
-		if trackerCard.Position ~= wanted then
-			trackerCard.Position = wanted
-		end
+	if
+		trackerGui.Enabled
+		and (trackerTop() ~= state.trackerTop or TouchLayout.columnFloor() ~= state.trackerFloor)
+	then
+		layoutTracker()
 	end
 
 	if state.flashUntil > 0 and os.clock() >= state.flashUntil then
@@ -797,8 +854,6 @@ local function buildTracker()
 	trackerCard = Instance.new("CanvasGroup")
 	trackerCard.Name = "Card"
 	trackerCard.AnchorPoint = Vector2.new(0, 0)
-	trackerCard.Position = trackerPosition()
-	trackerCard.Size = UDim2.fromOffset(TRACKER_WIDTH, TRACKER_HEIGHT)
 	trackerCard.BackgroundColor3 = COLOR.Panel
 	trackerCard.BackgroundTransparency = 0.3
 	trackerCard.BorderSizePixel = 0
@@ -814,15 +869,15 @@ local function buildTracker()
 	trackerCount.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Body + 2)
 	trackerCount.TextXAlignment = Enum.TextXAlignment.Left
 
+	-- Its size and its type are layoutTracker's, and so are the card's own.
 	trackerLine = Widgets.label(trackerCard, "Line", FONT.Body, TEXT.Tiny, COLOR.TextSecondary)
-	trackerLine.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 6 + TEXT.Body + 4)
-	trackerLine.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, (TEXT.Tiny + 2) * TRACKER_LINES)
 	trackerLine.TextXAlignment = Enum.TextXAlignment.Left
 	trackerLine.TextYAlignment = Enum.TextYAlignment.Top
 	--[[ Wrapped rather than truncated, and truncated only if it overflows BOTH
 	     rows — so a long refusal loses its tail instead of its point. ]]
 	trackerLine.TextWrapped = true
 	trackerLine.TextTruncate = Enum.TextTruncate.AtEnd
+	layoutTracker()
 end
 
 local function build()
@@ -1172,7 +1227,15 @@ function VaultController:sayRefusal(text: string)
 	     server so a page could show one, and this card is a card. ]]
 	trackerLine.Text = string.gsub(text, "\n", " \226\128\148 ")
 	trackerLine.TextColor3 = COLOR.Danger
+	state.refusing = true
+	layoutTracker()
 	flashTracker()
+end
+
+--[[ How tall the counter's card is, in ScaleLayer pixels, or 0 while it is not
+     up. The orders card asks before it opens over it on a phone. ]]
+function VaultController:getTrackerHeight(): number
+	return if trackerGui and trackerGui.Enabled then state.trackerHeight else 0
 end
 
 function VaultController:close()
@@ -1485,6 +1548,7 @@ function VaultController:start()
 		end
 	end)
 	trove:connect(RunService.Heartbeat, stepTracker)
+	trove:add(TouchLayout.onChanged(layoutTracker))
 	refreshTracker()
 
 	--[[ The cash pile, which pays everybody at once — so everybody is told, not

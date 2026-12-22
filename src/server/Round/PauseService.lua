@@ -14,8 +14,9 @@
 	nobody is not a lie. So: alone, the game genuinely stops. In company, the
 	menu keeps saying the round is still running, because it is.
 
-	The check is on the SERVER and on the player count at the moment of asking,
-	not on anything the client believes about itself.
+	The check is on the SERVER and on who is here at the moment of asking, not on
+	anything the client believes about itself. Somebody whose game is still
+	loading is not here yet: there is nobody at those controls to lie to.
 
 	── WHAT ACTUALLY STOPS ──────────────────────────────────────────────────────
 	  * The horde. InfectedService's loop stops, which also stops burning — a
@@ -38,10 +39,14 @@
 	through the floor, and the horde being frozen is what the pause was for.
 
 	── IT ENDS ITSELF ───────────────────────────────────────────────────────────
-	A second player joining lifts the pause immediately, because from that moment
-	the honest answer changed. So does the pauser leaving, the round ending, and
-	the pauser dying — the last one only matters in Versus, where somebody else
-	can still be playing.
+	A second player lifts the pause as their game finishes loading, because from
+	that moment the honest answer changed. It used to be as they connected, which
+	on a tablet is up to forty seconds earlier, and the second player is mostly
+	the friend the pause was for: their connection had dropped, the one left
+	behind paused to wait for them, and was killed behind an open menu while the
+	other still looked at a loading screen. So does the pauser leaving, the round
+	ending, and the pauser dying — the last one only matters in Versus, where
+	somebody else can still be playing.
 ]]
 
 local Players = game:GetService("Players")
@@ -78,6 +83,14 @@ local owner: Player? = nil
 local TOGGLE_INTERVAL = 0.2
 -- When each player last asked for a pause. Releases are never written here.
 local lastToggle: { [Player]: number } = {}
+
+--[[ Whose game has finished loading, by their own client's word (onClientBooted),
+     or LOADING_LIMIT seconds after they connected without one: a client that
+     never says so must not let somebody else hold the round still for good.
+     A tablet takes ten to forty seconds. Weak-keyed: that word can come after
+     the player has gone. ]]
+local LOADING_LIMIT = 45
+local loaded: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 local function isPaused(): boolean
 	return Workspace:GetAttribute(GA.Paused) == true
@@ -119,14 +132,16 @@ end
 	Whether this player may stop the world right now.
 
 	Alone is the whole rule, and it is counted here rather than trusted from the
-	client. The round check is the other half: pausing the lobby would freeze the
-	Director for a server nobody is playing in, and the menu is already a pause
-	in every sense that matters when no round is running.
+	client: nobody else whose game has loaded. The round check is the other half:
+	pausing the lobby would freeze the Director for a server nobody is playing in,
+	and the menu is already a pause in every sense that matters when no round is
+	running.
 ]]
 local function mayPause(player: Player): boolean
-	local here = Players:GetPlayers()
-	if #here ~= 1 or here[1] ~= player then
-		return false
+	for _, other in Players:GetPlayers() do
+		if other ~= player and loaded[other] then
+			return false
+		end
 	end
 	--[[ Never in Campaign's escape cutscene: it is thirty seconds of film on
 	     the server's clock that ends the round, and there is nothing in it to
@@ -174,8 +189,8 @@ local function onRequest(player: Player, wanted: any)
 		Always safe to honour, because of all it can do:
 		  * It only lifts. The most a release can do is put the round back the
 		    way every Roblox server runs anyway, horde and Director and clock
-		    moving, which is where a second player arriving, the pauser leaving
-		    and the round ending all put it too.
+		    moving, which is where a second player loading in, the pauser
+		    leaving and the round ending all put it too.
 		  * Only the owner's does anything. Anybody else's is the no-op below, so
 		    nobody can lift a pause they do not hold.
 		  * It cannot be turned into the churn the interval is there for. A
@@ -219,6 +234,16 @@ function PauseService:release()
 	release()
 end
 
+--[[ The bootstrap's word that this player's client has booted, the same one
+     matchmaking lets people into a running round on. They can see the round
+     from here on, so nobody else may be holding it still. ]]
+function PauseService:onClientBooted(player: Player)
+	loaded[player] = true
+	if owner ~= nil and owner ~= player then
+		release()
+	end
+end
+
 function PauseService:init()
 	--[[ Cleared on boot rather than assumed. The attribute lives on Workspace and
 	     Workspace survives a script error and a soft restart in Studio, so a
@@ -230,18 +255,26 @@ end
 function PauseService:start()
 	serviceTrove:connect(Remotes.Event.SetPause.OnServerEvent, onRequest)
 
-	--[[ A second player arriving ends it on the spot. This is the whole safety
-	     story for the feature: the only condition that makes a pause honest is
-	     being alone, and the moment that stops being true the pause has to stop
-	     with it — before the joiner has finished loading, let alone noticed. ]]
-	serviceTrove:connect(Players.PlayerAdded, function()
-		if #Players:GetPlayers() > 1 then
-			release()
-		end
-	end)
+	--[[ A second player ends it on the spot. This is the whole safety story for the
+	     feature: the only condition that makes a pause honest is being alone, and
+	     the moment that stops being true the pause has to stop with it. That is
+	     as their game comes up (onClientBooted), or here for one that never says
+	     that it has. ]]
+	local function expect(player: Player)
+		task.delay(LOADING_LIMIT, function()
+			if player.Parent == Players then
+				self:onClientBooted(player)
+			end
+		end)
+	end
+	serviceTrove:connect(Players.PlayerAdded, expect)
+	for _, player in Players:GetPlayers() do
+		expect(player)
+	end
 
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
 		lastToggle[player] = nil
+		loaded[player] = nil
 		if owner == player then
 			release()
 		end

@@ -26,6 +26,12 @@
 	every screen out of PlayerGui ever reached it: a bar hung over the turret in
 	the helicopter's shots, and through the card that says the round is over.
 
+	Being in the world is also why it fades while it would be behind the wave
+	clock or anything hanging under it (refreshCover, at the rate the input is
+	already sent at). It is drawn under every ScreenGui, so a turret on a rooftop
+	put a white bar and half of AUTO out from behind the round's clock, which
+	looks like the clock being broken and not like a turret.
+
 	── THE NUMBERS COME FROM ATTRIBUTES ────────────────────────────────────────
 	Health, MaxHealth and Manned are attributes on the model, written by the
 	Turret ability. So a player who spawns in halfway through a round sees a
@@ -53,6 +59,10 @@ local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
+
+local ScaleLayer = require(script.Parent.ScaleLayer)
+local TopStack = require(script.Parent.TopStack)
+local TouchLayout = require(script.Parent.TouchLayout)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
@@ -145,9 +155,17 @@ local function aimPartOf(turret: Model): PVInstance?
 	return found
 end
 
+-- In REAL pixels, unlike everything on the HUD: a BillboardGui is under no scale layer.
 local BAR_WIDTH = 132
 local BAR_HEIGHT = 6
-local CARD_HEIGHT = 34
+-- What the two lines have over the size of their type, which is the screen's: see sizeBar.
+local LEADING = 2
+--[[ Four ticks of the loop below, a fifth of a second, to fade out behind the
+     strip at the top of the screen and to come back. ]]
+local COVER_TICKS = 4
+local TRACK_REST = 0.25
+local CAPTION_OUTLINE = 0.4
+local HINT_OUTLINE = 0.5
 --[[ How far clear of the top of the model the bar floats. ]]
 local BAR_LIFT = 1.6
 --[[ Past this the bar is not drawn at all. A turret across the map is not
@@ -159,10 +177,13 @@ local HINT_DISTANCE = 15
 type Bar = {
 	gui: BillboardGui,
 	adornee: BasePart,
+	track: Frame,
 	fill: Frame,
 	caption: TextLabel,
 	hint: TextLabel,
 	watch: Trove.Trove,
+	-- How far it has faded out behind the strip, 0 to 1, as last written.
+	cover: number,
 }
 
 local bars: { [Model]: Bar } = {}
@@ -254,6 +275,30 @@ local function refresh(model: Model, bar: Bar)
 	end
 end
 
+--[[ The caption and the hint at a size this screen reads, and the card as tall
+     as that makes them. Real pixels, so a phone's are already points: twelve
+     with a mouse, and never under fourteen for a thumb's device, which is held
+     further off than a monitor stands. ]]
+local function sizeBar(bar: Bar)
+	local size = TEXT.Tiny
+	if TouchLayout.now().touch then
+		size = math.max(TEXT.Small, math.ceil(TEXT.Small * ScaleLayer.getFactor()))
+	end
+	local row = size + LEADING
+	bar.caption.TextSize = size
+	bar.caption.Size = UDim2.new(1, 0, 0, row)
+	bar.hint.TextSize = size
+	bar.hint.Position = UDim2.fromOffset(0, row + 1)
+	bar.hint.Size = UDim2.new(1, 0, 0, row)
+	bar.gui.Size = UDim2.fromOffset(BAR_WIDTH, row * 2 + BAR_HEIGHT)
+end
+
+local function sizeBars()
+	for _, bar in bars do
+		sizeBar(bar)
+	end
+end
+
 local function attach(model: Model)
 	if bars[model] then
 		return
@@ -272,7 +317,6 @@ local function attach(model: Model)
 	gui.AlwaysOnTop = false
 	gui.LightInfluence = 0
 	gui.MaxDistance = BAR_DISTANCE
-	gui.Size = UDim2.fromOffset(BAR_WIDTH, CARD_HEIGHT)
 	--[[ Above the whole MODEL, not above the part the bar is pinned to. The
 	     adornee is the base, which on a supplied turret is a plate on the floor —
 	     measuring from it would draw the bar through the middle of the gun. ]]
@@ -286,23 +330,18 @@ local function attach(model: Model)
 	caption.Name = "Caption"
 	caption.BackgroundTransparency = 1
 	caption.Font = FONT.Heading
-	caption.TextSize = TEXT.Tiny
 	caption.TextColor3 = COLOR.TextSecondary
-	caption.TextStrokeTransparency = 0.4
+	caption.TextStrokeTransparency = CAPTION_OUTLINE
 	caption.Text = "AUTO"
-	caption.Size = UDim2.new(1, 0, 0, TEXT.Tiny + 2)
 	caption.Parent = gui
 
 	local hint = Instance.new("TextLabel")
 	hint.Name = "Hint"
 	hint.BackgroundTransparency = 1
 	hint.Font = FONT.Body
-	hint.TextSize = TEXT.Tiny
 	hint.TextColor3 = COLOR.TextDim
-	hint.TextStrokeTransparency = 0.5
+	hint.TextStrokeTransparency = HINT_OUTLINE
 	hint.Text = "WALK IN TO TAKE CONTROL"
-	hint.Position = UDim2.fromOffset(0, TEXT.Tiny + 3)
-	hint.Size = UDim2.new(1, 0, 0, TEXT.Tiny + 2)
 	hint.Visible = false
 	hint.Parent = gui
 
@@ -312,7 +351,7 @@ local function attach(model: Model)
 	track.Position = UDim2.new(0.5, 0, 1, 0)
 	track.Size = UDim2.fromOffset(BAR_WIDTH, BAR_HEIGHT)
 	track.BackgroundColor3 = COLOR.Background
-	track.BackgroundTransparency = 0.25
+	track.BackgroundTransparency = TRACK_REST
 	track.BorderSizePixel = 0
 	track.Parent = gui
 
@@ -324,9 +363,18 @@ local function attach(model: Model)
 	fill.Parent = track
 
 	local watch = Trove.new()
-	local bar: Bar =
-		{ gui = gui, adornee = adornee, fill = fill, caption = caption, hint = hint, watch = watch }
+	local bar: Bar = {
+		gui = gui,
+		adornee = adornee,
+		track = track,
+		fill = fill,
+		caption = caption,
+		hint = hint,
+		watch = watch,
+		cover = 0,
+	}
 	bars[model] = bar
+	sizeBar(bar)
 
 	--[[ One connection per number rather than one per frame. These change on a
 	     swing and on somebody sitting down, which is a handful of times in a
@@ -367,6 +415,30 @@ local function refreshHints(seated: Model?)
 	end
 end
 
+--[[ Fades each bar that would be drawn behind the wave clock or a card under it,
+     and brings it back as it clears. On the input tick like the hints: one
+     projection a turret, and nothing written while the answer holds. ]]
+local function refreshCover()
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	for _, bar in bars do
+		local at = bar.adornee.Position + bar.gui.StudsOffsetWorldSpace
+		local behind = TopStack.coversBillboard(camera, at, BAR_WIDTH, bar.gui.Size.Y.Offset)
+		local cover = math.clamp(bar.cover + (if behind then 1 else -1) / COVER_TICKS, 0, 1)
+		if cover ~= bar.cover then
+			bar.cover = cover
+			bar.caption.TextTransparency = cover
+			bar.caption.TextStrokeTransparency = CAPTION_OUTLINE + (1 - CAPTION_OUTLINE) * cover
+			bar.hint.TextTransparency = cover
+			bar.hint.TextStrokeTransparency = HINT_OUTLINE + (1 - HINT_OUTLINE) * cover
+			bar.track.BackgroundTransparency = TRACK_REST + (1 - TRACK_REST) * cover
+			bar.fill.BackgroundTransparency = cover
+		end
+	end
+end
+
 --[[ Whether a cutscene has the camera. The aim below is read straight off the
      camera, and a cutscene's camera is flying round a radio mast and a
      helicopter: followed, it would swing the turret after them on the server,
@@ -401,6 +473,10 @@ function TurretController:init()
 end
 
 function TurretController:start()
+	-- A finger taking over from a mouse, or the reverse, changes the size a bar is read at.
+	trove:add(TouchLayout.onChanged(sizeBars))
+	sizeBars()
+
 	trove:connect(RunService.RenderStepped, function()
 		local now = os.clock()
 
@@ -453,6 +529,7 @@ function TurretController:start()
 
 		local seated = seatedNow
 		refreshHints(seated)
+		refreshCover()
 
 		if not seated then
 			--[[ One last trigger-up on the way out of the seat. The server times

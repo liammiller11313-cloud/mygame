@@ -14,10 +14,22 @@
 	on screen while it is being earned.
 
 	── WHAT IT DRAWS AND WHAT IT DELIBERATELY DOES NOT ──────────────────────────
-	Level, the bar into the next one, Scrip, and the three orders with a live
-	count. It does not draw the battle pass: a track you claim between rounds is
-	not something a player acts on with a horde on them, and the card is small
-	because a corner of a shooter is not a menu.
+	Level, the bar into the next one, Scrip, and the day's three orders with a
+	live count, each in the few words that fit beside it (ProgressionConfig's
+	`card`). It does not draw the battle pass: a track you claim between rounds
+	is not something a player acts on with a horde on them, and the card is small
+	because a corner of a shooter is not a menu. The first win of the day and the
+	week's orders are not on it either, for the same reason: a win is not a thing
+	you are partway through, and a week's order moves a little a day. One of
+	those being finished is still said, across the header.
+
+	── ON A PHONE IT IS ITS HEADER ─────────────────────────────────────────────
+	The left column of a phone holds this card, the clue counter under it and up
+	to four health bars over the thumbstick, in 520 reference pixels, and the
+	health bars never give way (UI/TouchLayout). So there the card is the level,
+	the round's XP, the Scrip and the bar, and the three rows are away. They come
+	back for the seconds a moment plays, if there is room for them over the bars;
+	if there is not, an order's moment is said across the header like the rest.
 
 	── THE LEDGER ───────────────────────────────────────────────────────────────
 	The committed bar does not move during a round, and that is correct rather
@@ -30,9 +42,9 @@
 	None of it is banked until the award, and the card never pretends otherwise.
 	It is all in the pending colours — AccentBright figures, the AccentDim
 	segment — and every moment that announces part of it says AT ROUND END or
-	PENDING in words. Victory, extraction and Wally are never in it, because the
-	middle of a round cannot know them; the award card adds them. So for a
-	player still in the match when the round ends, the award is never less
+	PENDING in words. A win and what is paid on top of one are never in it,
+	because the middle of a round cannot know them; the award card adds them. So
+	for a player still in the match when the round ends, the award is never less
 	than the last figure this showed (one who walked out is shown none).
 
 	── IT IS QUIET UNTIL SOMETHING HAPPENS ──────────────────────────────────────
@@ -56,7 +68,6 @@
 	pause away, where there is room to think about it.
 ]]
 
-local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -76,6 +87,7 @@ local UITheme = require(Shared.Config.UITheme)
 local Covering = require(script.Parent.Covering)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
+local TouchLayout = require(script.Parent.TouchLayout)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
@@ -95,28 +107,21 @@ local ROUND = Enums.RoundState
 
 local player = Players.LocalPlayer
 
---[[ Top-left, which is the one corner of the HUD nothing else claims: the
-     survivor panels and the ability cards are bottom-left, the kill feed is
-     top-right, the hotbar and the wallet are bottom-right, and the wave banner
-     owns the centre. ]]
-local CARD_WIDTH = 208
-
 --[[
-	Air between Roblox's own chrome and the top of this card.
+	Top-left, which is the one corner of the HUD nothing else claims: the
+	survivor panels are bottom-left, with the ability cards over them where those
+	are drawn (never on touch), the kill feed is top-right, the hotbar and the
+	wallet are bottom-right, and the wave banner owns the centre.
 
-	The card is in the top-left corner and so is Roblox's unibar — the logo
-	button, the chat toggle, the party icons — and the HUD's ScreenGuis all set
-	IgnoreGuiInset, which is right for a crosshair and a vignette and wrong for
-	the one element that lives exactly where the platform draws its own.
-
-	So this element, alone, puts the inset back. GetGuiInset is asked at build
-	and again on every resize rather than hard-coded, because the answer is not a
-	constant: it is taller on a phone with a notch than on a desktop, and Roblox
-	has changed it more than once. The extra few pixels on top of it are so the
-	card sits UNDER the chrome rather than flush against it.
+	Except that Roblox's unibar is in that corner too — the logo button, the chat
+	toggle, the party icons — and the HUD's ScreenGuis all set IgnoreGuiInset,
+	which is right for a crosshair and a vignette and wrong for the one element
+	that lives exactly where the platform draws its own. So the card starts under
+	the inset, a little clear of it, and asks again on every resize rather than
+	having a number of its own: it is taller on a phone than on a desktop, and
+	Roblox has changed it more than once. TouchLayout.cardTop works it out, and
+	cardWidth how wide a phone's boss bar leaves it: 208, or a little less.
 ]]
-local TOP_BAR_GAP = 6
-
 local LEVEL_HEIGHT = 18
 local BAR_HEIGHT = 4
 local ORDER_HEIGHT = 26
@@ -135,6 +140,10 @@ local ORDER_GAP = 3
      pending text get is about 13 px. ]]
 local SCRIP_WIDTH = 58
 local PENDING_INSET = SCRIP_WIDTH + 2
+--[[ And on a phone, whose card can be 22 px narrower and draws both figures at
+     TextSize.Small: a five-figure Scrip is 45 px of its box there, so the pending
+     figure comes in to just clear of that and of the level. ]]
+local PENDING_INSET_SHORT = 50
 
 --[[ The header plus however many orders the track hands out, written out of the
      same numbers the rows are built from rather than typed — the last three
@@ -146,6 +155,8 @@ local CARD_HEIGHT = LAYOUT.PanelPadding * 2
 	+ BAR_HEIGHT
 	+ LAYOUT.ElementGap
 	+ ProgressionConfig.DailyQuests * (ORDER_HEIGHT + ORDER_GAP)
+-- And with its rows away: the header and the bar.
+local HEADER_HEIGHT = LAYOUT.PanelPadding * 2 + LEVEL_HEIGHT + BAR_HEIGHT
 
 --[[
 	How faded the card sits when nothing is happening to it, and how solid it
@@ -179,21 +190,6 @@ local FADE_SECONDS = 0.5
      fade there was effectively nothing there. ]]
 local CARD_TRANSPARENCY = 0.2
 
---[[
-	Where the card sits, in the scaled layer's reference pixels.
-
-	Roblox's inset arrives in REAL pixels and everything inside a ScaleLayer is
-	in reference pixels, so it has to be divided by the factor before it can be
-	added to a margin — adding the two spaces together is how a card ends up
-	correctly placed on a desktop and half a topbar too high on a phone.
-]]
-local function cardPosition(): UDim2
-	local inset = GuiService:GetGuiInset()
-	local factor = math.max(ScaleLayer.getFactor(), 0.01)
-	local top = LAYOUT.ScreenMargin + inset.Y / factor + TOP_BAR_GAP
-	return UDim2.fromOffset(LAYOUT.ScreenMargin, math.floor(top + 0.5))
-end
-
 local OrdersController = {}
 
 local trove = Trove.new()
@@ -205,6 +201,8 @@ local card: CanvasGroup
 local levelLabel: TextLabel
 local scripLabel: TextLabel
 local barFill: Frame
+-- The three orders' column, put away on a phone. See layoutCard.
+local column: Frame
 --[[ The ledger's pieces: the round's XP so far, the bar's pending segment
      (behind barFill, so the banked part always reads on top), and the one line
      a level or mark moment writes across the header while it is up. ]]
@@ -253,6 +251,8 @@ local state = {
 	--[[ The pending XP the header last drew, so a moment that hands the header
 	     back can put the label back as it was without a redraw. ]]
 	pendingXp = 0,
+	-- Whether the rows are on the card: always, but on a phone, where a moment brings them back.
+	open = true,
 }
 
 --[[
@@ -279,11 +279,11 @@ local ledger = {
 	marks = {} :: { [string]: boolean },
 }
 
---[[ One moment: its words, and where they go. A level or a mark takes the
-     header; an order takes its own row. `cue` rides on the first moment of a
-     batch only (see noteMoments). ]]
+--[[ One moment: its words, and where they go. A level, a mark or one of the
+     week's orders takes the header; one of the day's takes its own row. `cue`
+     rides on the first moment of a batch only (see noteMoments). ]]
 type Moment = {
-	kind: string, -- "level" | "mark" | "order"
+	kind: string, -- "level" | "mark" | "week" | "order"
 	text: string,
 	quest: string?,
 	cue: any?,
@@ -304,7 +304,7 @@ local moments = {
 	queue = {} :: { Moment }, -- [1] is the one on screen while `showing`
 	showing = false,
 	endsAt = 0,
-	header = false, -- a level or mark moment has the header
+	header = false, -- a level, a mark or a weekly order has the header
 	row = nil :: Row?, -- the row an order moment has taken over
 	lastCueAt = -math.huge,
 }
@@ -352,6 +352,47 @@ end
 local function inRound(): boolean
 	local round = Attributes.get(Workspace, GA.RoundState, ROUND.Lobby)
 	return round == ROUND.InProgress or round == ROUND.Starting
+end
+
+--[[ Whether the whole card, rows and all, would clear whatever is under it down
+     the left: the clue counter if it is up, then the health bars. ]]
+local function roomForRows(screen: TouchLayout.Screen): boolean
+	local need = TouchLayout.cardTop(screen) + CARD_HEIGHT + LAYOUT.ElementGap
+	local vault = Registry.find("VaultController")
+	if vault and typeof(vault.getTrackerHeight) == "function" then
+		local ok, height = pcall(vault.getTrackerHeight, vault)
+		if ok and typeof(height) == "number" and height > 0 then
+			need += height + LAYOUT.ElementGap
+		end
+	end
+	return need <= TouchLayout.columnFloor()
+end
+
+--[[ The card's place, size and type on this screen, with its rows on it or not:
+     every screen has them but a phone, which has them only while `moment` is up
+     and only if they fit. Called when the screen or the input changes and as a
+     moment comes and goes. ]]
+local function layoutCard(moment: boolean?)
+	if not card then
+		return
+	end
+	local screen = TouchLayout.now()
+	state.open = not screen.short or (moment == true and roomForRows(screen))
+	column.Visible = state.open
+	card.Position = UDim2.fromOffset(LAYOUT.ScreenMargin, TouchLayout.cardTop(screen))
+	card.Size =
+		UDim2.fromOffset(TouchLayout.cardWidth(screen), if state.open then CARD_HEIGHT else HEADER_HEIGHT)
+
+	local small = TouchLayout.smallText(screen)
+	pendingLabel.TextSize = small
+	pendingLabel.Position = UDim2.new(1, -(if screen.short then PENDING_INSET_SHORT else PENDING_INSET), 0, 2)
+	scripLabel.TextSize = small
+	for _, row in rows do
+		row.text.TextSize = small
+		row.text.Size = UDim2.new(1, -52, 0, small + 2)
+		row.count.TextSize = small
+		row.count.Size = UDim2.fromOffset(50, small + 2)
+	end
 end
 
 --[[ Brightens the card and sets it to fade again, `seconds` from now or
@@ -407,7 +448,17 @@ local function release()
 		row.text.TextColor3 = row.labelColor
 	end
 	moments.showing = false
+	-- A phone's rows go back with it, unless the next moment keeps them.
+	layoutCard()
 end
+
+-- What an order's moment opens with on a phone's header, which has no row to name it.
+local ORDER_DONE = "ORDER DONE · "
+--[[ And one of the week's, which has no row on any screen. Its Scrip is left for
+     CAREER and the award card: with it the line runs past the header, and on a
+     phone, 22 px narrower, "WEEKLY ORDER · +1,000 XP PENDING" is all but 4 px of
+     it at the smallest size. ]]
+local WEEKLY_DONE = "WEEKLY ORDER · "
 
 -- The row drawing quest `id`, if it is on the card.
 local function rowFor(id: string?): Row?
@@ -426,18 +477,20 @@ end
      whose row has gone, which a quest set changing under a round can do — so
      the queue moves straight on to the next. ]]
 local function show(moment: Moment): boolean
-	if moment.kind == "order" then
-		local row = rowFor(moment.quest)
-		if not row then
-			return false
-		end
+	local row = if moment.kind == "order" then rowFor(moment.quest) else nil
+	if moment.kind == "order" and not row then
+		return false
+	end
+	layoutCard(true)
+	if row and state.open then
 		moments.row = row
 		row.text.Text = moment.text
 		row.text.TextColor3 = COLOR.AccentBright
 		flash(row.fill, row.flash)
 	else
 		moments.header = true
-		momentLabel.Text = moment.text
+		-- An order with no row to say it on says what it is about as well.
+		momentLabel.Text = if row then ORDER_DONE .. moment.text else moment.text
 		momentLabel.Visible = true
 		levelLabel.Visible = false
 		pendingLabel.Visible = false
@@ -523,13 +576,14 @@ local function forgetLedger()
 	table.clear(ledger.marks)
 end
 
---[[ A finished order's reward as its row reads it for the moment: +350 XP ·
-     ◈ 50 PENDING. Measured: the largest order in the table comes to 120 px of
-     the row's 136 at TEXT.Tiny. ]]
+--[[ A finished order's reward as its row reads it for the moment: +350 XP ◈ 50
+     PENDING. Measured: every order in the table fits the row's 136, at the 12 or
+     13 of a computer and the 14 of a tablet. No dot between the two rewards: at
+     14 there was no room for one, and it took the end off PENDING. ]]
 local function orderText(order: any): string
 	local text = "+" .. commas(order.xp) .. " XP"
 	if (order.scrip or 0) > 0 then
-		text ..= " · " .. ProgressionConfig.CurrencySymbol .. " " .. commas(order.scrip)
+		text ..= " " .. ProgressionConfig.CurrencySymbol .. " " .. commas(order.scrip)
 	end
 	return text .. " PENDING"
 end
@@ -537,12 +591,13 @@ end
 --[[
 	Compares this draw's pending round with what the ledger has already shown,
 	and queues a moment for each thing that is new: a level the round will bank,
-	then each mark (pendingRound hands them most significant first), then each
-	finished order. That is the priority, so it is the order they queue in and
-	the order a full queue drops them from the back.
+	then a finished order of the week's, which has taken days and has no row to
+	light instead, then each mark (pendingRound hands them most significant
+	first), then each finished order of the day's. That is the priority, so it is
+	the order they queue in and the order a full queue drops them from the back.
 
 	ONE cue for a batch, on its first moment, because that is the most important
-	thing in it: a level's TubeStrike outranks a mark's Stamp, which outranks an
+	thing in it: a level's TubeStrike, a mark's or a weekly order's Stamp, an
 	order's Pickup, and three sounds for one kill is a slot machine. It plays as
 	its moment goes up, so the sound arrives with the words, and never within
 	Ledger.CueGap of the last one.
@@ -576,6 +631,25 @@ local function noteMoments(pending: any)
 	end
 	ledger.level = math.max(ledger.level, pending.level)
 
+	local daily: { Moment } = {}
+	for _, order in pending.orders do
+		if not ledger.orders[order.id] then
+			ledger.orders[order.id] = true
+			if primed and order.weekly then
+				table.insert(fresh, {
+					kind = "week",
+					text = string.format("%s+%s XP PENDING", WEEKLY_DONE, commas(order.xp)),
+					cue = CUE.Stamp,
+				})
+			elseif primed then
+				table.insert(
+					daily,
+					{ kind = "order", text = orderText(order), quest = order.id, cue = CUE.Pickup }
+				)
+			end
+		end
+	end
+
 	for _, mark in pending.marks do
 		if not ledger.marks[mark.key] then
 			ledger.marks[mark.key] = true
@@ -588,17 +662,7 @@ local function noteMoments(pending: any)
 		end
 	end
 
-	for _, order in pending.orders do
-		if not ledger.orders[order.id] then
-			ledger.orders[order.id] = true
-			if primed then
-				table.insert(
-					fresh,
-					{ kind = "order", text = orderText(order), quest = order.id, cue = CUE.Pickup }
-				)
-			end
-		end
-	end
+	table.move(daily, 1, #daily, #fresh + 1, fresh)
 
 	if #fresh == 0 or not momentsAllowed() then
 		return
@@ -617,6 +681,17 @@ local function noteMoments(pending: any)
 end
 
 -- ── drawing ─────────────────────────────────────────────────────────────────
+
+--[[ How far through an order is, in the 50 px beside its words: 149/150, closed
+     up because spaced out it is 53 px at a tablet's size, and a percentage for
+     anything counted in thousands. Rounded down, so nothing says 100% that is
+     not DONE. ]]
+local function countText(progress: number, target: number): string
+	if target >= 1000 then
+		return string.format("%d%%", progress * 100 // target)
+	end
+	return string.format("%d/%d", progress, target)
+end
 
 --[[
 	The header and the bar.
@@ -701,15 +776,13 @@ local function refresh()
 		     round has not banked was the card claiming more than it knows: a
 		     player who leaves before the end is never paid it. ]]
 		local banked = view.complete and not view.pending
-		row.label = string.upper(quest.text)
+		row.label = string.upper(quest.card or quest.text)
 		row.labelColor = if view.complete then COLOR.TextDim else COLOR.TextSecondary
 		if row ~= moments.row then
 			row.text.Text = row.label
 			row.text.TextColor3 = row.labelColor
 		end
-		row.count.Text = if view.complete
-			then "DONE"
-			else string.format("%d / %d", view.progress, quest.target)
+		row.count.Text = if view.complete then "DONE" else countText(view.progress, quest.target)
 		row.count.TextColor3 = if banked
 			then COLOR.HealthGood
 			elseif view.pending then COLOR.AccentBright
@@ -771,15 +844,14 @@ local function buildRow(parent: Instance, index: number)
 	frame.Size = UDim2.new(1, 0, 0, ORDER_HEIGHT)
 	frame.Visible = false
 
+	-- The size of both, and their type, are layoutCard's.
 	local text = Widgets.label(frame, "Text", FONT.Body, TEXT.Tiny, COLOR.TextSecondary)
 	text.Position = UDim2.fromOffset(0, 0)
-	text.Size = UDim2.new(1, -52, 0, TEXT.Tiny + 2)
 	text.TextTruncate = Enum.TextTruncate.AtEnd
 
 	local count = Widgets.label(frame, "Count", FONT.Numeric, TEXT.Tiny, COLOR.TextDim)
 	count.AnchorPoint = Vector2.new(1, 0)
 	count.Position = UDim2.new(1, 0, 0, 0)
-	count.Size = UDim2.fromOffset(50, TEXT.Tiny + 2)
 	count.TextXAlignment = Enum.TextXAlignment.Right
 
 	local track = Widgets.frame(frame, "Track", COLOR.Background, 0.35)
@@ -822,9 +894,6 @@ local function build()
 	card.BackgroundTransparency = CARD_TRANSPARENCY
 	card.BorderSizePixel = 0
 	card.GroupTransparency = IDLE_TRANSPARENCY
-	card.Position = cardPosition()
-	card.Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT)
-
 	card.Parent = layer
 	--[[ Inside the group, so the outline fades with everything else. A card with
 	     a permanent hard edge is a card that stays loud however faded its
@@ -853,7 +922,6 @@ local function build()
 	     pair and the gap to the level is on the side that can afford it. ]]
 	pendingLabel = Widgets.label(inner, "Pending", FONT.Numeric, TEXT.Tiny, COLOR.AccentBright)
 	pendingLabel.AnchorPoint = Vector2.new(1, 0)
-	pendingLabel.Position = UDim2.new(1, -PENDING_INSET, 0, 2)
 	pendingLabel.Size = UDim2.fromOffset(LEDGER.PendingWidth, LEVEL_HEIGHT)
 	pendingLabel.TextXAlignment = Enum.TextXAlignment.Right
 	pendingLabel.Visible = false
@@ -864,7 +932,7 @@ local function build()
 	scripLabel.Size = UDim2.fromOffset(SCRIP_WIDTH, LEVEL_HEIGHT)
 	scripLabel.TextXAlignment = Enum.TextXAlignment.Right
 
-	--[[ A level or a mark moment: one line across the whole header, over the
+	--[[ A level, mark or weekly moment: one line across the whole header, over the
 	     three labels it hides while it is up. TextScaled down to TEXT.Tiny,
 	     because the longest marks (250,000 HEADSHOTS · AT ROUND END, ◆ GUARDIAN
 	     ANGEL · AT ROUND END) run a few px past 188 at TEXT.Small and fit at 13.
@@ -897,7 +965,7 @@ local function build()
 
 	--[[ The orders sit under the bar in their own laid-out column, so adding a
 	     fourth daily quest is a config change rather than three more offsets. ]]
-	local column = Widgets.frame(inner, "Orders", COLOR.Panel, 1)
+	column = Widgets.frame(inner, "Orders", COLOR.Panel, 1)
 	column.Position = UDim2.fromOffset(0, LEVEL_HEIGHT + BAR_HEIGHT + LAYOUT.ElementGap)
 	column.Size = UDim2.new(1, 0, 1, -(LEVEL_HEIGHT + BAR_HEIGHT + LAYOUT.ElementGap))
 	Widgets.list(column, ORDER_GAP)
@@ -905,6 +973,7 @@ local function build()
 	for index = 1, ProgressionConfig.DailyQuests do
 		buildRow(column, index)
 	end
+	layoutCard()
 end
 
 -- ── public ──────────────────────────────────────────────────────────────────
@@ -958,8 +1027,11 @@ end
 	is the mistake TopStack exists to have stopped making in the centre.
 ]]
 function OrdersController:getBottom(): number
-	local top = cardPosition().Y.Offset
-	return if state.visible then top + CARD_HEIGHT else top
+	local top = TouchLayout.cardTop(TouchLayout.now())
+	if not state.visible then
+		return top
+	end
+	return top + (if state.open then CARD_HEIGHT else HEADER_HEIGHT)
 end
 
 function OrdersController:init()
@@ -967,31 +1039,16 @@ function OrdersController:init()
 end
 
 function OrdersController:start()
-	--[[ Re-placed on both of the things that can move it. The viewport changing
-	     changes the ScaleLayer factor the inset is divided by; the inset itself
-	     changes when Roblox's own chrome does, which it does on a phone rotating
-	     and has done between engine versions. Neither is frequent and both leave
-	     the card sitting under the platform's buttons if nothing listens. ]]
-	local function replace()
-		if card then
-			card.Position = cardPosition()
-		end
-	end
-	local camera = Workspace.CurrentCamera
-	if camera then
-		trove:connect(camera:GetPropertyChangedSignal("ViewportSize"), replace)
-	end
-	--[[ Guarded because TopbarInset is a property Roblox added, and asking for a
-	     changed signal on a name the running engine does not have throws. The
-	     card is placed correctly at build with or without this; the signal only
-	     keeps it correct when the platform's own chrome resizes underneath it, so
-	     losing it costs a re-place and not the controller. ]]
-	local ok, signal = pcall(function()
-		return GuiService:GetPropertyChangedSignal("TopbarInset")
-	end)
-	if ok and signal then
-		trove:connect(signal, replace)
-	end
+	--[[ Laid out again on everything that can move it: the viewport changing
+	     changes the factor Roblox's inset is divided by, the inset itself changes
+	     when Roblox's own chrome does, and a finger taking over from a mouse
+	     changes the size its small type is read at. None is frequent and each
+	     leaves the card wrong if nothing listens. A moment on screen keeps its
+	     rows. ]]
+	trove:add(TouchLayout.onChanged(function()
+		layoutCard(moments.row ~= nil)
+	end))
+	layoutCard()
 
 	--[[ Everything this draws is a mirror with a signal, so it redraws on the
 	     change rather than on a clock. `changed` covers a sync, a level, a Scrip

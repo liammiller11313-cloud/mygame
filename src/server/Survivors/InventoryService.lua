@@ -81,6 +81,19 @@ local STARTING_SECONDARY = Enums.Weapon.M1911A1
      both sides of the wire. ]]
 local STARTING_MELEE = Enums.Weapon.Knife
 
+--[[
+	How early the first shot after a reload may be, in seconds.
+
+	The client and the server each time a reload for themselves. The server's
+	clock starts one trip late, and the first shot out of the new magazine takes
+	the same trip to get here, so the two come together and a frame either way
+	decided which was first. When it was the shot, it found the old magazine
+	still in, spent one of the rounds left in it and cut the reload off, and a
+	moment later the shooter's counter fell from 24 to 4. With the real client
+	running against this file, trigger held, that was about one reload in three.
+]]
+local RELOAD_EARLY = 0.25
+
 -- Reload phases. "Tail" is the pump-and-ready after the last shell goes in.
 local PHASE_LOAD = "Load"
 local PHASE_TAIL = "Tail"
@@ -88,10 +101,31 @@ local PHASE_TAIL = "Tail"
 -- Anti-spam on the intent remotes. Not balance; a client cannot be trusted to
 -- send at a sane rate and every one of these touches replicated state.
 local REQUEST_INTERVAL = 0.05
+--[[ How far ahead of that rate they may run, in seconds: requests sent apart
+     arrive together when the connection hiccups between them. Two presses of the
+     swap then lost the second one, and the player was left holding the gun they
+     had just swapped back from. ]]
+local REQUEST_BUNCH = 0.2
 
--- How far in front of the survivor a dropped weapon lands.
+-- How far in front of the survivor a dropped item lands, and how far short of a wall.
 local DROP_FORWARD = 3.5
+local DROP_WALL = 1
+--[[ How far under their hips the floor ahead may be: down a step, and still near
+     enough to pick the thing up again from where they stand. Any lower and it goes
+     at their own feet, however far down those are. ]]
+local DROP_DOWN = 8
+local DROP_PROBE = 60
+-- Where it hangs when there is no floor under them at all.
 local DROP_UP = 1.5
+
+--[[ The level, and nothing that walks on it or lies about on it: the Debris group
+     meets no body, and another pickup does not collide. ProjectileService finds the
+     floor under a broken bottle the same way. ]]
+local dropParams = RaycastParams.new()
+dropParams.FilterType = Enum.RaycastFilterType.Exclude
+dropParams.IgnoreWater = true
+dropParams.CollisionGroup = "Debris"
+dropParams.RespectCanCollide = true
 
 local InventoryService = {}
 
@@ -166,6 +200,43 @@ local function rootOf(player: Player): BasePart?
 	return root and root:IsA("BasePart") and root or nil
 end
 
+--[[
+	Where a dropped item goes: on the floor in front of whoever dropped it, short of
+	any wall, turned the way they face. `half` is half its height.
+
+	A pickup is anchored, so it stays exactly where it is put. These used to be put
+	at chest height and left there: every gun anybody swapped away hung four studs in
+	the air, with its glow under it.
+]]
+local function dropPlace(root: BasePart, half: number): CFrame
+	local from = root.Position
+	-- Level, whatever the body is doing: `half` only lifts it clear standing upright.
+	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	local facing = if look.Magnitude > 0.01 then look.Unit else -Vector3.zAxis
+	local reach = DROP_FORWARD
+	local wall = Workspace:Raycast(from, facing * reach, dropParams)
+	if wall then
+		reach = math.max(wall.Distance - DROP_WALL, 0)
+	end
+	local ahead = from + facing * reach
+	local floor = Workspace:Raycast(ahead, Vector3.new(0, -DROP_DOWN, 0), dropParams)
+		or Workspace:Raycast(from, Vector3.new(0, -DROP_PROBE, 0), dropParams)
+	local at = if floor then floor.Position + Vector3.new(0, half, 0) else ahead + Vector3.new(0, DROP_UP, 0)
+	return CFrame.lookAt(at, at + facing)
+end
+
+--[[ What a slot's gun may hold: its reserve's ceiling and its magazine. A
+     ceiling of 0 or less is everything a refill has no business with: melee and
+     items, a gun that never had a reserve, and the pistols, whose -1 is the
+     infinite-reserve marker rather than a count. ]]
+local function reserveOf(entry: any): (number, number)
+	local definition = WeaponConfig.get(entry.itemId)
+	if not definition or definition.magSize <= 0 then
+		return 0, 0
+	end
+	return RequisitionConfig.reserveCap(Workspace, definition.reserveMax), definition.magSize
+end
+
 -- ─── records ─────────────────────────────────────────────────────────────────
 
 function InventoryService:_ensureRecord(player: Player)
@@ -179,11 +250,12 @@ function InventoryService:_ensureRecord(player: Player)
 		trove = Trove.new(),
 		slots = {}, -- [Enums.Slot] = { itemId, ammo, reserve }
 		activeSlot = Enums.Slot.Secondary,
+		lastWeapon = nil, -- the weapon slot in hand before an item was; see _clearSlot
 		reload = nil,
 		use = nil,
 		stashedSecondary = nil, -- what the incap pistol displaced
 		restoreSlot = nil,
-		lastRequest = {},
+		requestDue = {}, -- when the next request of each kind is due; see _throttled
 		warnedThrow = false,
 		pub = {},
 	}
@@ -244,11 +316,12 @@ function InventoryService:_resetForSpawn(record)
 	     restore a weapon from a life that has ended; `reload` and `use` are
 	     half-finished actions whose timers no longer have anything to finish. ]]
 	record.activeSlot = Enums.Slot.Secondary
+	record.lastWeapon = nil
 	record.reload = nil
 	record.use = nil
 	record.stashedSecondary = nil
 	record.restoreSlot = nil
-	table.clear(record.lastRequest)
+	table.clear(record.requestDue)
 
 	self:_publish(record)
 	self.wiped:fire(record.player)
@@ -266,11 +339,11 @@ end
 --[[ Rate limit for one kind of client request. ]]
 function InventoryService:_throttled(record, key: string): boolean
 	local now = os.clock()
-	local last = record.lastRequest[key]
-	if last and now - last < REQUEST_INTERVAL then
+	local due = record.requestDue[key] or 0
+	if now < due - REQUEST_BUNCH then
 		return true
 	end
-	record.lastRequest[key] = now
+	record.requestDue[key] = math.max(due, now) + REQUEST_INTERVAL
 	return false
 end
 
@@ -490,6 +563,9 @@ function InventoryService:setActiveSlot(player: Player, slot: string): boolean
 
 	self:_endReload(record)
 	self:cancelUse(player)
+	if not SLOT_ITEMS[record.activeSlot] then
+		record.lastWeapon = record.activeSlot
+	end
 	record.activeSlot = slot
 	self:_publish(record)
 	self:_announce(record, slot)
@@ -521,6 +597,28 @@ function InventoryService:consumeAmmo(player: Player, count: number): boolean
 	end
 
 	local rounds = math.max(math.floor(tonumber(count) or 1), 1)
+
+	--[[ The first shot of a new magazine, here before the magazine is: put it in
+	     first (RELOAD_EARLY). A gun that loads shell by shell needs the shell
+	     only when it is empty; with one already in, this shot cuts the reload
+	     short on purpose, below. ]]
+	local reload = record.reload
+	if
+		reload
+		and reload.phase == PHASE_LOAD
+		and reload.slot == record.activeSlot
+		and reload.weaponId == entry.itemId
+	then
+		if not reload.perShell then
+			if reload.timer >= reloadTimeFor(definition) - RELOAD_EARLY then
+				self:_loadMagazine(record, entry, definition)
+				self:_endReload(record)
+			end
+		elseif entry.ammo < rounds and reload.timer >= shellTimeFor(definition) - RELOAD_EARLY then
+			self:_loadShell(record, entry, definition)
+		end
+	end
+
 	if entry.ammo < rounds then
 		return false
 	end
@@ -747,7 +845,8 @@ function InventoryService:cancelUse(player: Player)
 		return
 	end
 	record.use = nil
-	Remotes.Event.InteractPromptChanged:FireClient(player, { visible = false })
+	-- Named, because this player may be holding USE on somebody meanwhile (PromptController).
+	Remotes.Event.InteractPromptChanged:FireClient(player, { visible = false, verb = "Healing" })
 end
 
 --[[
@@ -758,13 +857,21 @@ end
 --[[
 	Tops a survivor back up from an ammo crate.
 
-	Returns the number of rounds actually given, and gives NOTHING when there was
-	nothing to give — which is what lets AmmoCrateService refuse to spend a crate
-	on a player who is already full. Walking into a resupply at full ammo and
-	burning it for nothing would be a genuinely infuriating way to lose one.
+	Returns how many NEW rounds it gave, and gives NOTHING when there is no room
+	for one — which is what lets AmmoCrateService refuse to spend a crate on a
+	player who is already full. Walking into a resupply at full ammo and burning
+	it for nothing would be a genuinely infuriating way to lose one.
+
+	The magazine is filled out of the crate, not out of the player's own reserve.
+	It used to be the reserve's rounds that went in, after the reserve had been
+	topped up: a full reserve and a magazine five short spent the whole crate on
+	moving five rounds the player already had, with RESUPPLIED +5 ROUNDS on the
+	screen, and a gun that had run dry walked away a magazine short of full.
 
 	Infinite-reserve secondaries are skipped for the same reason: a pistol can
 	never be topped up, so it must never count toward "this crate did something".
+	So is a gun that never had a reserve (the Tesla Rifle): what is in it is all
+	it ever gets.
 ]]
 function InventoryService:refillReserve(player: Player, fraction: number, alsoMagazine: boolean): number
 	local record = records[player]
@@ -776,44 +883,52 @@ function InventoryService:refillReserve(player: Player, fraction: number, alsoMa
 	local share = math.clamp(fraction or 1, 0, 1)
 
 	for slot, entry in record.slots do
-		if not entry or entry.itemId == "" then
-			continue
-		end
-		local definition = WeaponConfig.get(entry.itemId)
-		-- Melee has no ammunition, and reserveMax below zero is the
-		-- infinite-reserve marker rather than a count.
-		if not definition or definition.magSize <= 0 or definition.reserveMax < 0 then
+		local cap, magSize = reserveOf(entry)
+		if cap <= 0 then
 			continue
 		end
 
-		local cap = RequisitionConfig.reserveCap(Workspace, definition.reserveMax)
-		local missingReserve = cap - entry.reserve
-		if missingReserve > 0 then
-			local amount = math.floor(cap * share + 0.5)
-			amount = math.min(amount, missingReserve)
-			entry.reserve += amount
-			given += amount
+		local missing = if alsoMagazine then magSize - entry.ammo else 0
+		local most = math.floor(cap * share + 0.5) + (if alsoMagazine then magSize else 0)
+		local amount = math.min(cap - entry.reserve + missing, most)
+		if amount <= 0 then
+			continue
 		end
 
-		if alsoMagazine then
-			local missingMagazine = definition.magSize - entry.ammo
-			if missingMagazine > 0 then
-				local fromReserve = math.min(missingMagazine, entry.reserve)
-				entry.ammo += fromReserve
-				entry.reserve -= fromReserve
-				given += fromReserve
-			end
-		end
+		local loaded = math.min(missing, entry.reserve + amount)
+		entry.ammo += loaded
+		entry.reserve += amount - loaded
+		given += amount
 
-		if given > 0 then
-			self:_announce(record, slot)
+		--[[ A reload in the middle of this has nothing left to do. Left to run, it
+		     kept the gun out of action for the rest of its time, with a full
+		     magazine in it. The publish below tells the client it is over. ]]
+		if record.reload and record.reload.slot == slot and entry.ammo >= magSize then
+			record.reload = nil
 		end
+		self:_announce(record, slot)
 	end
 
 	if given > 0 then
 		self:_publish(record)
 	end
 	return given
+end
+
+--[[ How short of ammunition somebody is: the share of its reserve that is gone,
+     for whichever of their guns has lost the most. 0 is full, or no gun that
+     could ever be topped up; 1 is a gun with nothing spare. AmmoCrateService
+     asks this to decide who a crate is for. ]]
+function InventoryService:ammoNeed(player: Player): number
+	local record = records[player]
+	local need = 0
+	for _, entry in if record then record.slots else {} do
+		local cap = reserveOf(entry)
+		if cap > 0 then
+			need = math.max(need, (cap - entry.reserve) / cap)
+		end
+	end
+	return need
 end
 
 function InventoryService:dropWeapon(player: Player, slot: string): Model?
@@ -853,7 +968,9 @@ function InventoryService:dropWeapon(player: Player, slot: string): Model?
 
 	local root = rootOf(player)
 	if root then
-		model:PivotTo(root.CFrame * CFrame.new(0, DROP_UP, -DROP_FORWARD))
+		-- Its pivot is the middle of its box (PlaceholderFactory.finishPickup).
+		local _, size = model:GetBoundingBox()
+		model:PivotTo(dropPlace(root, size.Y * 0.5))
 	end
 	model.Parent = Workspace
 	drops[model] = true
@@ -1004,6 +1121,7 @@ function InventoryService:clearAll(player: Player)
 	self:cancelUse(player)
 	record.stashedSecondary = nil
 	record.restoreSlot = nil
+	record.lastWeapon = nil
 	for slot in Enums.Slot do
 		if record.slots[slot] then
 			record.slots[slot] = nil
@@ -1026,9 +1144,22 @@ function InventoryService:_clearSlot(record, slot: string)
 		self:_endReload(record)
 	end
 	if record.activeSlot == slot then
+		--[[ A spent item gives back the weapon it was drawn over. It gave the
+		     sidearm, whatever that had been, and on a phone and a controller an
+		     item has to be selected to be used at all: every bomb, pill and
+		     medkit ended with a pistol out and a reach for the rifle. Only for an
+		     item: a gun put down for the one on the floor says nothing about
+		     what came before it. ]]
+		local fallback = if SLOT_ITEMS[slot]
+				and record.lastWeapon
+				and record.slots[record.lastWeapon]
+			then record.lastWeapon
+			else nil
 		-- Never leave a survivor holding an empty hand: fall back to the pistol
 		-- slot, then to anything at all.
-		local fallback = record.slots[Enums.Slot.Secondary] and Enums.Slot.Secondary or nil
+		if not fallback and record.slots[Enums.Slot.Secondary] then
+			fallback = Enums.Slot.Secondary
+		end
 		if not fallback then
 			for candidate in Enums.Slot do
 				if record.slots[candidate] then
@@ -1149,7 +1280,7 @@ function InventoryService:_stepUse(record, dt: number, survivors)
 	end
 
 	record.use = nil
-	Remotes.Event.InteractPromptChanged:FireClient(player, { visible = false })
+	Remotes.Event.InteractPromptChanged:FireClient(player, { visible = false, verb = "Healing" })
 	if survivors and survivors:applyMedkitHeal(player) then
 		self:_clearSlot(record, use.slot)
 		self.itemConsumed:fire(player, use.slot, use.itemId)
@@ -1241,9 +1372,16 @@ function InventoryService:start()
 		self:useItem(player, slot)
 	end)
 
-	serviceTrove:connect(Remotes.Event.ReloadWeapon.OnServerEvent, function(player)
+	serviceTrove:connect(Remotes.Event.ReloadWeapon.OnServerEvent, function(player, weaponId)
 		local record = records[player]
 		if not record or self:_throttled(record, "reload") then
+			return
+		end
+		--[[ The gun it was asked for, and no other. One that runs dry just after
+		     its owner has reached for the next gun asks for a reload as well, and
+		     by the time that lands the next gun is the one in hand: it reloaded by
+		     itself, with nothing on the player's screen moving. ]]
+		if weaponId ~= nil and weaponId ~= self:getActiveWeapon(player) then
 			return
 		end
 		self:beginReload(player)

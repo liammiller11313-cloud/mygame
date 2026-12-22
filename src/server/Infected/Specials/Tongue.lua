@@ -413,6 +413,7 @@ local function beginAim(model: Model, brain: any, state: State, root: BasePart, 
 	-- Rooted while it aims. A Tongue that closes during its own tell is a Tongue
 	-- whose tell told you nothing.
 	Support.pauseBrain(brain)
+	Support.telegraph(brain, AIM_TIME)
 	setSpeed(model, 0)
 	Support.playSound("TongueGrab", root)
 end

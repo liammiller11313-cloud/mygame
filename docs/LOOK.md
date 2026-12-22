@@ -19,7 +19,16 @@ works. It is spent on health, danger and the damage vignette and nowhere else.
 
 The single deliberate exception is `SurvivorColors`: telling four teammates apart
 through a wall is a **function**, not decoration, and four shades of orange
-cannot do it. They stay distinguishable but are all pulled warm.
+cannot do it. They stay distinguishable but are all pulled warm. To somebody who
+does not see red and green apart that is not enough, so the PLAYER COLORS
+setting has a second set, `SurvivorColorsBlind`, with a teal and a violet in it.
+Those two are the only cold colours in the game, and nobody sees them who did not
+ask.
+
+One texture tint, not a palette colour: `UITheme.Outbreak.DriedBlood`, used only
+for the poster's claw grooves and the vote's QUARANTINE stamp. It is never on a
+number, a pressable or anything that changes, so red still means only that
+something is wrong.
 
 ## The dread layer
 
@@ -27,6 +36,10 @@ Two full-screen effects under and over everything, for the whole session. Neithe
 says anything — that is the point. Every other layer in this game is a readout,
 and a game that only ever draws information is a game played in a clean
 rectangle.
+
+Full-screen means the glass. On a phone with a notch both run on past the safe
+area that everything readable keeps to (`SafeArea.bleed`): a darkness at the
+edges that stops 47 points short of the edge is a line down the picture.
 
 ### The edges
 
@@ -70,9 +83,10 @@ moment there is nothing else to look at; below the splash, so the boot logo is
 the one image not seen through dirt.
 
 **Turning it down:** `EdgeStrength` and `HazeTransparency` are the two numbers.
-Bigger transparency = fainter. Phones get `MobileScale` of the edge strength — a
-smaller screen held closer, with the least frame budget to spend on something
-nobody is looking at.
+Bigger transparency = fainter. Phones and tablets get `MobileScale` of the edge
+strength. It is over 1 because these bands are the only edges they have: the four
+in `UI/OverlayController` and the second haze layer are left off there, which saves
+more than two full screens of blending in every frame.
 
 ## The main menu
 
@@ -83,14 +97,20 @@ an asset is a grade nobody can change without re-exporting.
 | | |
 |---|---|
 | `Tint` | multiplied into the image. The only number here that is purely taste |
-| `DimDark` / `DimBright` | a black sheet, and what the flicker actually drives |
-| `VignetteExtent` | four edge gradients, **measured against `COLUMN_X`** in `MainMenuController` — anything that moves the columns has to come back to this number |
+| `DimDark` / `DimBright` | a black sheet, and what the flicker actually drives: 0.20 to 0.48, the same 2.4 apart, so the middle is about half dark at the bulb's brightest |
+| `TitleSafe*` | a black sheet down the left, 62% of the width: 90% black from the edge out to `TitleSafeHold` (28% of its own width, 0.17 of the screen), then clear by `TitleSafeFalloff` (60% of it, 0.372). At the bulb's brightest FADING averages 92% dark on 16:9, 86% on 4:3 and 88% on a 640x360 phone (84% on a 5:4 monitor); from 0.372 across the picture has only the dim over it |
+| `VignetteExtent` | two side gradients (0.30), **measured against `COLUMN_X`** in `MainMenuController`; anything that moves the columns has to come back to this number. The top and bottom edges are the letterbox's |
+| `MatteLip*` | the lips on the letterbox's bars: 36 px from 0.45 at the bar to clear |
+| `PhotoDrop` | moves the photograph down if Studio shows the top bar covering the bulb (0 until then; 0.065 if it does) |
 | `Overscan` / `Drift*` | the image is oversized and never stops moving |
 
 The scrim is not decoration. `DimBright` is the *lightest* the backdrop is ever
-allowed to be and it is still 60% black, because the menu draws white headline
-type straight over it. **A background that looks beautiful in isolation and eats
-the word PLAY has failed.** Raise it and check the title, not the picture.
+allowed to be: about half black in the middle, where nothing is written, and
+with the title-safe sheet about 98% black where the title starts and at least
+85% black across FADING on 16:9, 4:3 and a phone, because the menu draws white
+headline type straight over it. **A background that looks beautiful in isolation
+and eats the word PLAY has failed.** Raise it and check the title, not the
+picture.
 
 ### The flicker
 
@@ -102,6 +122,75 @@ reads as the game having crashed.
 
 The title runs its own fixture on the same idea (`TitleFlicker`), so the word
 LIGHT and the rule under it flicker together as one failing tube.
+
+### The letterbox
+
+The menu is the first shot of a film (UI/MenuCinema). The bars fill margins the
+layout already leaves empty. The top one is 0.13 of the height less 2 (115 at
+900), where Roblox's buttons, the nameplate and the kicker live; the bottom one
+runs from the nav row's band to the foot, 120 tall at every height. Lips on
+their inner edges replace the old top and bottom vignettes, and thin gate marks
+sit in the picture's corners on a desktop. The film grain draws over the
+photograph and the bars and under every word, so a scratch can never cross a
+line of text or a button: about one scratch at a time and a few specks a frame,
+at 0.15 to 0.30 opacity, none under Reduce Motion. The photograph itself is the
+user's own and is never edited, covered or replaced; only the grade round it
+changed.
+
+### Type
+
+`UITheme.Face` is the cold open's type, built-in families only. Oswald Bold for
+PLAY, countdowns and map names; Oswald Medium for the nav labels and buttons;
+Roboto Condensed Regular for the kicker, credits and small print (Roboto
+Condensed ships no Medium); its italic for blurbs; Special Elite for stamps.
+FADING and LIGHT stay on `Font.Stencil`, the brand. LIGHT carries a halation, an
+Accent UIStroke at 0.55 that MainMenuController's updateFlicker writes alongside
+LIGHT's own transparency, so the glow flickers and browns out with the tube
+instead of burning round an unlit word.
+
+A `TextSize` is the height of a whole line, not of its letters: Oswald's capitals
+stand 0.55 of it, Roboto Condensed's 0.60. A size taken off a design drawn in CSS
+pixels has to be multiplied by 1.48 for Oswald and 1.17 for Roboto Condensed to
+draw the same letters, and none can be over 100. So PLAY is 100 (80 on a phone),
+the sheet's countdown 100 (72), its map name 80 (44) and a mode card's title 80
+(44). Nothing on the menu is bigger than PLAY, and a label's box is always a few
+pixels taller than the lines in it.
+
+### Tonight's sheet and the mode cards
+
+Paper on a wall, not panels: `Panel` at 0.06 (a card at 0.25) with the house
+grime, a 2 px edge and square corners. The edge says what state a thing is in, one
+step at a time: `Border` at rest, `BorderBright` under a mouse, a pad or a thumb,
+`Accent` for the one that is current. `AccentBright` is for what is lit: a title
+being looked at, the mast's lamp, the last ten seconds. PARTY has both for as long
+as somebody's invitation waits behind it. A mode with a photograph
+(`UITheme.ModeCard.Pictures`) has it over the whole card, dimmed until it is looked
+at, with the dark rising under its name. One without draws what its rules come down
+to, out of the configs: a tube for every wave, the two sides of the tape, the light
+towers wired to the mast. The sheet has three faint claw marks in the one corner nothing is written in and a
+strip of the case files' tape, and neither moves.
+
+### The outside
+
+The outbreak is outside the safe room, and mostly you hear it. About once a minute
+while the menu's first page sits idle: groaning, somebody trying the door, the
+horde a few streets away, glass, crying, a radio. Each is one row of
+`AudioConfig.MenuOutside`, sound and caption together; on a desktop or tablet the
+caption types into the subtitle line as the sound starts, and a phone hears it
+alone. The first of every session, and one in eight after that, is something heavy
+overhead: the bulb dips twice and a little dust falls from under the top bar. It is
+quiet during the intro, on the mode page, under the vote or any panel, and from 14
+seconds on the lobby clock. Nothing is ever painted on the photograph, a map's
+picture or a vote backdrop.
+
+### Text on the world
+
+A line of HUD text with no plate behind it gets a dark edge, `Widgets.outlined(label)`:
+the wave's number, the clock, the round's modifier, the countdown, a boss's name and
+health. The greys and the orange were picked against a dark room, and in daylight, in
+front of a pale stone wall, two of those lines could not be read at all. The crosshair's
+ticks have the same edge, from `UITheme.Crosshair`. On a dark screen neither shows. The
+edge fades with its text by itself, so a fade needs to touch `TextTransparency` only.
 
 ## Motion
 
@@ -122,30 +211,57 @@ itself: `UI/ItemIcon` puts a copy of the item's own model in a `ViewportFrame`.
 The gun the shop spins, the medkit standing in the map. Change a model and its
 tile changes with it; there is no second picture to keep in step.
 
-**Every model is repainted in one light grey.** Each part keeps its own
-brightness, squeezed up into `LumaFloor`..1, and textures, decals and surface
-maps go. That is not taste. Most gun models are black metal and would draw as a
-hole on a black tile, and a green ammo can or a red cross would be the only
-colours on the bar while meaning nothing. One tone makes models by a dozen
-different artists read as one set, and it leaves the tint free to say what the
-tile's words used to:
+**It keeps the model's own colours, materials and textures.** The wooden stock, the
+red cross and the orange bottle are what say which thing it is. Most of the guns are
+black, though, and a black gun on a black tile is a hole, so three things help it:
 
-| The tile | The picture |
-|---|---|
-| in your hands | `TextPrimary`, the brightest |
-| in your kit | `TextSecondary`, a step down |
-| out of reach (downed: everything but the sidearm) | `TextDim`, 40% see-through |
-| an enchanted weapon | the enchantment's own colour, softened toward `TextSecondary` when it is not in your hands |
-| just picked up | the same short orange flash the border takes |
+- **A plate**: a soft patch of lamplight behind the picture, brightest behind the gun
+  and gone by the ammo count. On it a black gun is a clear dark shape. It is warm
+  because bare steel is about as bright as the plate, and on a grey one a steel gun
+  would disappear.
+- **Light from the upper left**, set so the side of a gun facing you comes out at the
+  part's true colour, its top a little brighter and its muzzle end darker.
+- **A small lift** for a part that is nearly black and has no texture, so its faces
+  are not all one black. Red, green and blue rise by the same amount, so the hue
+  stays where it was.
 
-The border, fill and underline ladder is unchanged. The numbers are
-`UITheme.ItemIcon`: `Ambient` and `Light` are the whole lighting model (lit faces
-come out white, shadowed ones at about 70%), `LightLocal` puts the light in the
-same corner of every tile, and `Fill` is how much of the box a model may take. A
-gun is always seen from its right side with the muzzle pointing right, turned by
-the rule the weapon pipeline poses it by: the gun in a survivor's hands. That is
-also the first-person gun for every model the server prepares; where a model read
-straight out of `ReplicatedStorage` can differ is in `docs/WEAPON_MODELS.md`.
+The tile's state is said twice, on the picture and on the plate, because a tint
+multiplies the picture's own colours and does nothing at all to a black gun:
+
+| The tile | The picture | The plate |
+|---|---|---|
+| in your hands | its true colours | nearly solid |
+| in your kit | a little dimmer | a step fainter |
+| out of reach (downed: everything but the sidearm) | dimmer, and 40% see-through | nearly gone |
+| an enchanted weapon | leans toward the enchantment's colour | leans further |
+| just picked up | leans orange | solid orange for a third of a second, then fades |
+
+Over a dark room a near-black gun stands 4.2:1 against its plate in your hands and
+3.3:1 in your kit, where 3:1 is the usual bar for a graphic. With no plate the one in
+your kit would be 1.1:1, which is not there at all. The table for steel, wood, a medkit
+and a pill bottle sits with the numbers, in `UITheme.ItemIcon`. The border, fill and
+underline ladder is unchanged.
+
+**The orange flash means something landed in that slot**: an item it did not hold, or
+rounds from an ammo crate or from the restock between waves. Drawing a weapon,
+reloading and using a medkit do not flash. Your three weapon tiles flash once when you
+spawn, because that is your kit arriving.
+
+**A `ViewportFrame` does not draw everything.** It has no shadows, lights, particles,
+beams, highlights or GUIs, so those are taken out of the copy. Neon and Glass draw at
+their lowest quality, and there is no sky to reflect, so polished metal shows as its
+plain colour. See-through parts and thin edges blend into the frame's own background
+colour even though that background is not drawn, so it is kept the plate's colour.
+
+**Muzzle to the right, the right way up.** A gun is seen from its right side, turned by
+the same answer it is held by, in your hands and in everybody else's view of you. So a
+picture that is the wrong way round means the gun is too, and one number puts all of it
+right: `modelRotation` in `WeaponConfig`. The four Classic Tools are held by Roblox
+itself, so their pictures, here and in the shop and the loadout, have a turn of their
+own, `iconRotation`, which no hand reads. The dual pistols are laid out for the picture,
+side by side with the second a little behind, so it reads as two.
+`studio-scripts/IconSheet.lua` puts every picture on one screen and finds the number for
+a gun that is the wrong way round; `docs/WEAPON_MODELS.md` says how.
 
 **Where the model comes from.** A weapon: `ReplicatedStorage.Assets.Weapons`,
 where the server publishes a prepared copy of any gun the client could not
@@ -173,8 +289,9 @@ item with no model, the bar carries no words, only pictures and numbers. The wor
 come back only if `UI/PadGlyph` has no drawing for a slot.
 
 **It costs nothing per frame.** A picture is built when a slot's item changes and
-at no other time: not on a shot, not on a reload, not on a selection. Nothing on
-the tile moves, so Reduce Motion has nothing to change. Past `MaxParts` parts
+at no other time: not on a shot, not on a reload, not on a selection. The plate is one
+Frame whose gradient is set once. Nothing on the tile moves, so Reduce Motion has
+nothing to change. Past `MaxParts` parts
 (`MaxPartsHandheld` on a phone) the parts with the smallest faces are hidden,
 which at forty pixels nobody can see, and then removed from the copy, so every
 clone costs only what it draws. A phone also keeps fewer prepared weapons
@@ -226,6 +343,13 @@ Two `scripts/audit.py` checks exist because of bugs in this area:
   decision — a black menu, a blank map card, a boot glow over nothing — which is
   the whole reason the check has to exist. Nobody files a bug against a screen
   that looks intentional.
+- **A tint that stops at the notch.** Not an audit check either:
+  `scripts/screen_edges.py` lists every ScreenGui as decoration, a backdrop or
+  words, and fails on a new one, on anything full-size that does not reach the
+  edges of the glass, and on words that go past the notch with it. It exists
+  because every vignette, haze, scrim and fade in the game ended 47 points short
+  of both ends of an iPhone, and nothing drawn in a window on a desk could show
+  it. `docs/UI_MOTION.md` says which call to make.
 - **A property the class does not have.** Setting one throws, and inside a
   controller's `init()` the boot runner swallows it and reports one failed
   service among forty — the symptom is a layer of the interface that silently

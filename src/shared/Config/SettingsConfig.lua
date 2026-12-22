@@ -4,8 +4,9 @@
 
 	The definitions live here rather than in the panel that draws them so that
 	three things can share one source of truth: the panel, whatever applies each
-	value, and the server for the one setting it has to enforce. A setting added
-	here appears in the interface with no UI change.
+	value, and the server, which enforces one of them and keeps them all until the
+	player's next visit. A setting added here appears in the interface with no UI
+	change.
 
 	── WHAT BELONGS IN HERE ────────────────────────────────────────────────────
 	Choices the PLAYER owns. Not tuning — a number the designer picks lives in
@@ -14,7 +15,7 @@
 	reasonably want different answers: mouse sensitivity yes, shotgun damage no.
 
 	── PERSONAL DIFFICULTY ─────────────────────────────────────────────────────
-	The one setting with a server side. It scales what the infected do to ONE
+	The one setting the server acts on. It scales what the infected do to ONE
 	player and nothing else — not their damage output, not their teammates, not
 	the Director's pacing — so a player who finds the game too punishing can stay
 	in a round with friends who do not. It cannot make anybody stronger: every
@@ -22,19 +23,28 @@
 	difficulty rather than buy them an advantage over the team.
 ]]
 
+local AudioConfig = require(script.Parent.AudioConfig)
+
 local SettingsConfig = {}
 
 export type Definition = {
 	key: string,
 	label: string,
 	category: string,
-	--[[ "toggle" | "choice" | "slider" | "keybind". The panel draws each kind;
-	     nothing else needs to know which is which. ]]
+	--[[ "toggle" | "choice" | "slider" | "keybind" | "preview". The panel draws
+	     each kind; nothing else needs to know which is which. A preview is a
+	     picture of what the rows under it have chosen, and has no value. ]]
 	kind: string,
 	default: any,
 	options: { string }?, -- choice only
 	min: number?, -- slider only
 	max: number?,
+	step: number?, -- slider only: what one press adds; without one, a twentieth of the range
+	unit: string?, -- slider only: "degrees" or "times"; without one, a percentage
+	--[[ The ways of playing the row means something for, by the names in
+	     InputController.Scheme. Without it, all of them, but for a keybind,
+	     which is never for a touch screen. See shownFor. ]]
+	schemes: { string }?,
 	blurb: string?, -- one line under the label, where the name is not enough
 	--[[ keybind only: the InputController action this row rebinds. Named rather
 	     than derived from `key` so a row can be relabelled without breaking the
@@ -42,7 +52,7 @@ export type Definition = {
 	action: string?,
 }
 
-SettingsConfig.Categories = table.freeze({ "GRAPHICS", "AUDIO", "CONTROLS", "GAMEPLAY" })
+SettingsConfig.Categories = table.freeze({ "GRAPHICS", "AUDIO", "CONTROLS", "CROSSHAIR", "GAMEPLAY" })
 
 --[[
 	Personal difficulty, as multipliers on what reaches ONE player.
@@ -108,7 +118,26 @@ SettingsConfig.Definitions = table.freeze({
 		default = 1.0,
 		min = 0.8,
 		max = 1.6,
+		step = 0.04,
 		blurb = "Lifts the picture without opening the fog. 100% is as designed.",
+	},
+	--[[ Up and down, as Roblox counts it, so the same number shows a wide
+	     monitor more to the sides than a tablet: 70 is 102 degrees across on the
+	     one and 86 on the other. CameraController keeps every weapon's zoom in
+	     proportion, so this widens what you see from the hip and never makes a
+	     scope weaker. Not under 60: the longest scope in the game would ask for
+	     the gun to be held further out than ViewmodelController will put it. ]]
+	{
+		key = "fieldOfView",
+		label = "FIELD OF VIEW",
+		category = "GRAPHICS",
+		kind = "slider",
+		default = 70,
+		min = 60,
+		max = 90,
+		step = 5,
+		unit = "degrees",
+		blurb = "How wide you see. Aiming still zooms in by the same amount.",
 	},
 	--[[ Also stills the escape's hand-held sway and its rotor wash's buffet
 	     (CutsceneController's placeCamera). The blurb is held under GORE's
@@ -174,16 +203,40 @@ SettingsConfig.Definitions = table.freeze({
 		default = "FULL",
 		blurb = "Teammates' level and name overhead. COMPACT drops the title.",
 	},
+	--[[ Which four colours the survivors are drawn in, everywhere at once: the
+	     panels, the outlines, the tags, the beacons, the captions. COLORBLIND
+	     is UITheme's second set, which stays apart for every kind of colour
+	     blindness, and puts each survivor's number in front of their name. Only
+	     this screen changes; who is which is the server's and the same for all.
+	     The blurb is held under GORE's, like the one above. ]]
+	{
+		key = "playerColors",
+		label = "PLAYER COLORS",
+		category = "GRAPHICS",
+		kind = "choice",
+		options = { "STANDARD", "COLORBLIND" },
+		default = "STANDARD",
+		blurb = "COLORBLIND: colors easier to tell apart, and a number each.",
+	},
 
 	-- ── audio ───────────────────────────────────────────────────────────────
+	--[[ Four rows over five groups of sound: Audio/Buses says which group is
+	     whose. AMBIENCE has the hum of machines, the weather, the drone that
+	     plays between waves and what is heard outside the main menu. The
+	     infected's own noises in a round are SOUND EFFECTS, because they are
+	     warnings. The step is written out so that pressing down to the end is
+	     nothing at all, whatever was pressed before it, and not the last bit of a
+	     sum of twentieths: MusicController stops a track at nothing, and turns it
+	     down at anything else. ]]
 	{
 		key = "masterVolume",
 		label = "MASTER VOLUME",
 		category = "AUDIO",
 		kind = "slider",
-		default = 0.8,
+		default = AudioConfig.Mix.MasterDefault,
 		min = 0,
 		max = 1,
+		step = 0.05,
 	},
 	{
 		key = "musicVolume",
@@ -193,6 +246,27 @@ SettingsConfig.Definitions = table.freeze({
 		default = 1,
 		min = 0,
 		max = 1,
+		step = 0.05,
+	},
+	{
+		key = "ambienceVolume",
+		label = "AMBIENCE",
+		category = "AUDIO",
+		kind = "slider",
+		default = 1,
+		min = 0,
+		max = 1,
+		step = 0.05,
+	},
+	{
+		key = "sfxVolume",
+		label = "SOUND EFFECTS",
+		category = "AUDIO",
+		kind = "slider",
+		default = 1,
+		min = 0,
+		max = 1,
+		step = 0.05,
 	},
 
 	-- ── controls ────────────────────────────────────────────────────────────
@@ -204,6 +278,38 @@ SettingsConfig.Definitions = table.freeze({
 		default = 1,
 		min = 0.2,
 		max = 3,
+		step = 0.1,
+		unit = "times",
+		schemes = { "Desktop" },
+	},
+	--[[ The same for a thumb. Roblox turns a touch screen's view at one fixed
+	     speed, a degree for each point dragged sideways, and has no slider of
+	     its own for it, as it has for a mouse and for a controller. ]]
+	{
+		key = "touchSensitivity",
+		label = "LOOK SENSITIVITY",
+		category = "CONTROLS",
+		kind = "slider",
+		default = 1,
+		min = 0.3,
+		max = 2.5,
+		step = 0.1,
+		unit = "times",
+		schemes = { "Touch" },
+	},
+	--[[ On every device, and on top of the speed it turns at from the hip. The
+	     turn is the same through a scope as without one, so what is in the
+	     scope goes past more than twice as fast. ]]
+	{
+		key = "aimSensitivity",
+		label = "AIM SENSITIVITY",
+		category = "CONTROLS",
+		kind = "slider",
+		default = 1,
+		min = 0.3,
+		max = 1.5,
+		step = 0.1,
+		unit = "times",
 	},
 	{
 		key = "bindFire",
@@ -239,6 +345,15 @@ SettingsConfig.Definitions = table.freeze({
 		action = "Melee",
 	},
 	{
+		key = "bindLastWeapon",
+		label = "LAST WEAPON",
+		category = "CONTROLS",
+		kind = "keybind",
+		default = "",
+		action = "LastWeapon",
+		blurb = "The weapon before this one. The mouse wheel swaps your guns.",
+	},
+	{
 		key = "bindShove",
 		label = "SHOVE",
 		category = "CONTROLS",
@@ -268,6 +383,8 @@ SettingsConfig.Definitions = table.freeze({
 		category = "CONTROLS",
 		kind = "toggle",
 		default = false,
+		-- Touch always runs (InputController's assertSprintWish), so it has nothing to toggle.
+		schemes = { "Desktop", "Gamepad" },
 		blurb = "Tap to sprint and tap again to stop, instead of holding the key.",
 	},
 	{
@@ -276,7 +393,17 @@ SettingsConfig.Definitions = table.freeze({
 		category = "CONTROLS",
 		kind = "toggle",
 		default = false,
-		blurb = "Tap to crouch and tap again to stand, instead of holding the key.",
+		blurb = "Tap to crouch and tap again to stand, instead of holding it down.",
+	},
+	--[[ For a thumb more than for a finger: on a touch screen RELOAD is beside
+	     FIRE, and a stray tap on it in the middle of a fight costs two seconds. ]]
+	{
+		key = "holdReload",
+		label = "HOLD TO RELOAD",
+		category = "CONTROLS",
+		kind = "toggle",
+		default = false,
+		blurb = "Hold the button a moment to reload; an empty gun still reloads.",
 	},
 	{
 		key = "bindUseItem",
@@ -294,10 +421,21 @@ SettingsConfig.Definitions = table.freeze({
 		default = "",
 		action = "Throw",
 	},
+	-- The message wheel with it: the same key, held.
+	{
+		key = "bindPing",
+		label = "PING",
+		category = "CONTROLS",
+		kind = "keybind",
+		default = "",
+		action = "Ping",
+		blurb = "Tap to mark what you look at. Hold it for the message wheel.",
+	},
 	--[[ The one row here that opens a screen rather than doing something to the
 	     world. It is in the list because a readout nobody can find is a readout
-	     that does not exist — and on a controller or a phone, where this has no
-	     key at all, the row still says so, which is the honest answer. ]]
+	     that does not exist. A controller has no button to give it, so there the
+	     row is a dash, and a touch screen is not shown it at all (see shownFor):
+	     both have it in the pause menu. ]]
 	{
 		key = "bindBackpack",
 		label = "BACKPACK",
@@ -315,9 +453,9 @@ SettingsConfig.Definitions = table.freeze({
 		action = "Requisitions",
 	},
 	--[[ One row per ability slot. Written out rather than generated because this
-	     table is a frozen literal read by a panel that walks it — and because
-	     every gamepad button is taken, these are the rows a controller player
-	     comes here to rebind. See InputController's ABILITY_KEYS. ]]
+	     table is a frozen literal read by a panel that walks it. A controller
+	     reaches these with the view button held, which the row says and cannot
+	     change. See InputController's ABILITY_KEYS and the layer below it. ]]
 	{
 		key = "bindAbility1",
 		label = "ABILITY 1",
@@ -333,6 +471,61 @@ SettingsConfig.Definitions = table.freeze({
 		kind = "keybind",
 		default = "",
 		action = "Ability2",
+	},
+
+	-- ── crosshair ───────────────────────────────────────────────────────────
+	--[[ How it looks, and never how far it opens: the gap between the ticks is
+	     where the next shot can go, and CrosshairController's to say. The real
+	     one is hidden while this panel is up, so a picture over the rows shows the
+	     same ticks on the two grounds they have to be found against. ]]
+	{ key = "crosshairSample", label = "", category = "CROSSHAIR", kind = "preview", default = nil },
+	--[[ The colours are UITheme.Crosshair's. No red and no yellow among them: a
+	     kill flashes the ticks red and a headshot kill gold, and a crosshair
+	     that rests in either would say it all round. ]]
+	{
+		key = "crosshairColor",
+		label = "COLOR",
+		category = "CROSSHAIR",
+		kind = "choice",
+		options = { "WHITE", "GREEN", "CYAN", "PINK" },
+		default = "WHITE",
+	},
+	--[[ How long the ticks are. No longer than this: at full spread they then
+	     reach 57 from the middle, and the kill diamond is drawn at 59. ]]
+	{
+		key = "crosshairSize",
+		label = "SIZE",
+		category = "CROSSHAIR",
+		kind = "slider",
+		default = 1,
+		min = 0.5,
+		max = 1.5,
+		step = 0.1,
+	},
+	{
+		key = "crosshairThickness",
+		label = "THICKNESS",
+		category = "CROSSHAIR",
+		kind = "choice",
+		options = { "THIN", "NORMAL", "THICK" },
+		default = "NORMAL",
+	},
+	{
+		key = "crosshairDot",
+		label = "CENTER DOT",
+		category = "CROSSHAIR",
+		kind = "toggle",
+		default = false,
+	},
+	{
+		key = "crosshairOpacity",
+		label = "OPACITY",
+		category = "CROSSHAIR",
+		kind = "slider",
+		default = 0.85,
+		min = 0.3,
+		max = 1,
+		step = 0.05,
 	},
 
 	-- ── gameplay ────────────────────────────────────────────────────────────
@@ -352,6 +545,14 @@ SettingsConfig.Definitions = table.freeze({
 		kind = "toggle",
 		default = true,
 	},
+	{
+		key = "infectedCaptions",
+		label = "INFECTED CAPTIONS",
+		category = "GAMEPLAY",
+		kind = "toggle",
+		default = true,
+		blurb = "Names each special you can hear, and where.",
+	},
 }) :: { Definition }
 
 --[[ The definition for a key, or nil. Linear because the table is small and a
@@ -365,12 +566,34 @@ function SettingsConfig.get(key: string): Definition?
 	return nil
 end
 
+--[[
+	Whether a row means anything to somebody playing with `scheme`, one of
+	InputController.Scheme's names.
+
+	The key rows used to be shown on a touch screen as well, because a row that
+	says a verb has no key there was the honest answer. Nobody was asking. What a
+	phone or a tablet got was a page of keyboard letters, each of which said PRESS
+	A KEY when it was tapped and went on saying it. So a row is offered where it
+	does something and nowhere else. Its value is kept and still applied either
+	way: the rows change with the input, the player's choices do not.
+]]
+function SettingsConfig.shownFor(definition: Definition, scheme: string): boolean
+	if definition.schemes then
+		return table.find(definition.schemes, scheme) ~= nil
+	end
+	return not (definition.kind == "keybind" and scheme == "Touch")
+end
+
 --[[ Every definition in one category, in declaration order. That order is the
-     order they are drawn in, so it is the design. ]]
-function SettingsConfig.inCategory(category: string): { Definition }
+     order they are drawn in, so it is the design. With a `scheme`, only the rows
+     that mean something to a player using it. ]]
+function SettingsConfig.inCategory(category: string, scheme: string?): { Definition }
 	local found = {}
 	for _, definition in SettingsConfig.Definitions do
-		if definition.category == category then
+		if
+			definition.category == category
+			and (scheme == nil or SettingsConfig.shownFor(definition, scheme))
+		then
 			table.insert(found, definition)
 		end
 	end
@@ -400,10 +623,19 @@ function SettingsConfig.coerce(key: string, value: any): any
 		return value == true
 	elseif definition.kind == "slider" then
 		local number = tonumber(value)
-		if not number then
+		-- The second half is a saved NaN, which is a number that clamps to itself.
+		if not number or number ~= number then
 			return definition.default
 		end
-		return math.clamp(number, definition.min or 0, definition.max or 1)
+		local min, max = definition.min or 0, definition.max or 1
+		if definition.step then
+			--[[ Onto the row's own steps, then rid of the last bit a sum of tenths
+			     leaves behind: ten presses of a tenth are 1, and not the
+			     0.9999999 that a test for "unchanged" does not recognise. ]]
+			local steps = math.floor((number - min) / definition.step + 0.5)
+			number = math.floor((min + steps * definition.step) * 1e6 + 0.5) / 1e6
+		end
+		return math.clamp(number, min, max)
 	elseif definition.kind == "choice" then
 		local text = tostring(value)
 		for _, option in definition.options or {} do
@@ -416,6 +648,42 @@ function SettingsConfig.coerce(key: string, value: any): any
 		return if typeof(value) == "string" then value else definition.default
 	end
 	return definition.default
+end
+
+-- The longest name a key has in Roblox's own lists is well under this.
+local KEY_NAME_LIMIT = 32
+
+--[[
+	A table of choices that came from somewhere else — a client, a data store, an
+	older version of this game — cut down to what can be used: keys that are still
+	settings, each with a value of its own kind, put through coerce.
+
+	Anything else is left out, not turned into the default. A key that is missing
+	was never chosen, and a default in its place would be taken for a choice.
+]]
+function SettingsConfig.clean(raw: any): { [string]: any }
+	local kept: { [string]: any } = {}
+	if typeof(raw) ~= "table" then
+		return kept
+	end
+	for _, definition in SettingsConfig.Definitions do
+		local value = raw[definition.key]
+		local kind = definition.kind
+		local usable = false
+		if kind == "toggle" then
+			usable = typeof(value) == "boolean"
+		elseif kind == "slider" then
+			usable = typeof(value) == "number" and value == value
+		elseif kind == "choice" then
+			usable = table.find(definition.options or {}, value) ~= nil
+		elseif kind == "keybind" then
+			usable = typeof(value) == "string" and value ~= "" and #value <= KEY_NAME_LIMIT
+		end
+		if usable then
+			kept[definition.key] = SettingsConfig.coerce(definition.key, value)
+		end
+	end
+	return kept
 end
 
 return table.freeze(SettingsConfig)

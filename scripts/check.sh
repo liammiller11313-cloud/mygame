@@ -169,8 +169,9 @@ fi
 # The random events' own lamp search (EventConfig.Fallback) and the rules that
 # came with it: the authored folder wins, the radio mast and anything tagged stay
 # lit, the list is built off the tick, no dark event reaches Classic's final
-# wave, POWER ON wakes no nest, drops keep clear of the towers, and MapAudit
-# counts with the same search. Its own block, because the campaign_*.py loop
+# wave, POWER ON wakes no nest, drops keep clear of the towers, MapAudit counts
+# with the same search, and the bonus pays everybody once and writes nothing of
+# the round's. Its own block, because the campaign_*.py loop
 # above does not pick up the name; isolated (python3 -I) like the rest.
 if command -v python3 >/dev/null 2>&1 && [ -f scripts/events_fallback.py ]; then
   echo
@@ -186,4 +187,40 @@ fi
 if command -v python3 >/dev/null 2>&1 && [ -f scripts/pose_previz.py ]; then
   echo
   python3 -I scripts/pose_previz.py || exit 1
+fi
+
+# The map vote's fit (UI/VoteBoardLayout), ported to Python and swept over ten
+# screens, two to six maps, mouse and touch, with and without Roblox's top
+# bar: nothing overlaps, nothing (the buttons included) goes above the top
+# line, photos stay 1.4 to 2.2:1, targets and text keep their size, and the
+# winner's growth stays clear. Pinned to the Luau's statements.
+# Its own block, isolated (python3 -I) like the rest.
+if command -v python3 >/dev/null 2>&1 && [ -f scripts/vote_board.py ]; then
+  echo
+  python3 -I scripts/vote_board.py || exit 1
+fi
+
+# Every ScreenGui the client builds is listed as decoration, a backdrop or words
+# (scripts/screen_edges.py), and on a phone with a notch what darkens or fills
+# the picture reaches the edges of the glass while what is read or pressed stays
+# off them (UI/SafeArea). A screen nobody listed, a full-size piece that stops
+# at the notch, a word that goes past it, or a cover() that comes too early or is
+# undone later fails here. SafeArea's arithmetic is copied, pinned and swept over
+# 13 screens, and nothing may move where there is no notch. Its own block,
+# isolated (python3 -I) like the rest.
+if command -v python3 >/dev/null 2>&1 && [ -f scripts/screen_edges.py ]; then
+  echo
+  python3 -I scripts/screen_edges.py || exit 1
+fi
+
+# The round's screen (UI/TouchLayout and what each controller stands by it),
+# copied to Python and laid out on seven phones, four tablets and three
+# desktops, under a thumb, with a controller and with a mouse, in every state a
+# round has: no two pieces meet but the pairs it lists with a reason, the pad's
+# rings stay 4 px apart and the prompt 12 from the pad and the left column, and
+# a desktop draws what alpha61 drew. Every function it copies is pinned.
+# Its own block, isolated (python3 -I) like the rest.
+if command -v python3 >/dev/null 2>&1 && [ -f scripts/touch_hud.py ]; then
+  echo
+  python3 -I scripts/touch_hud.py || exit 1
 fi

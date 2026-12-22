@@ -507,6 +507,7 @@ local function beginWindUp(
 	dt: number
 )
 	Support.pauseBrain(brain)
+	Support.telegraph(brain, WINDUP_TIME)
 
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	if humanoid then
