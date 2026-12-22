@@ -1,9 +1,10 @@
-# Playtest: alpha 62
+# Playtest: alpha 62 and 63
 
-Everything new since alpha 61, in the order worth testing. None of it has been run
-in Studio yet: it was checked by reading it, by `scripts/check.sh`, and by running the
-real code on a stand-in for the engine. What is left is what only Studio can show:
-how it looks, how it feels, and whether Roblox behaves as its documentation says.
+Everything new since alpha 61, in the order worth testing. Alpha 63 is alpha 62 with
+two guns made smaller. None of it has been run in Studio yet: it was checked by reading
+it, by `scripts/check.sh`, and by running the real code on a stand-in for the engine.
+What is left is what only Studio can show: how it looks, how it feels, and whether
+Roblox behaves as its documentation says.
 
 Tick a box when it behaves. When one does not, write down what you saw, the screen
 size, and the yellow or red lines of the Output.
@@ -15,7 +16,7 @@ Test switches are typed in the command bar with the Test tab on **Server**:
 ## 1. The first ten minutes, one person
 
 - [ ] Pull, connect Rojo, press Play. The Output says `FADING LIGHT — build` with
-      `alpha62` in it and `0 failed`. Send every red or yellow line after that.
+      `alpha63` in it and `0 failed`. Send every red or yellow line after that.
 - [ ] Command bar on Server, paste `studio-scripts/GunFacingProbe.lua`. The last line
       reads `42 guns AGREE, 0 DIFFER`. Send the whole Output.
 - [ ] Command bar on Client, paste `studio-scripts/IconSheet.lua`, take a picture. Set
@@ -83,6 +84,12 @@ Test switches are typed in the command bar with the Test tab on **Server**:
       should look raised to strike, not folded behind the head.
 - [ ] A Boomer and a Spitter are heard before they are seen, and the line at the
       bottom reads `[BOOMER GURGLES]` with the right direction as you turn.
+- [ ] Alone, on the owner's account, which has every gun: take the RPG-7 into one round
+      and the Flare Gun into the next (both are sidearms, and LOADOUTS cannot be opened
+      in a wave). Hold it, set the Test tab to **Server** and look at your own body from
+      the side. The first is as long as the longest rifle, the second the size of a
+      pistol, and both are in one piece. As the game starts the Output says `made 7 studs
+      long, was 18.7` and `made 1.6 studs long, was 7.8`.
 - [ ] Ten headshots with a rifle take the head and leave the body. A Boomer always
       bursts. A shotgun past 25 studs never does.
 
@@ -193,6 +200,9 @@ Test switches are typed in the command bar with the Test tab on **Server**:
       records, and going straight from one into a new server can cost the last minute.
 - [ ] Two real devices: the friend presses Join on the owner's profile and lands on
       the same server.
+- [ ] The owner takes the RPG-7 into one round and the Flare Gun into the next, and the
+      friend looks: the first is as long as the longest rifle, the second the size of a
+      pistol.
 - [ ] Close the game on the iPad in the middle of a wave and join again: they are back
       at the next break with 50 health, with nothing to pick. When the round ends the
       poster has all their kills, from before and after, and they are paid for all of

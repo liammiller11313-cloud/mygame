@@ -2640,7 +2640,12 @@ end
 	models somebody supplied: a grey-box is this file's own shape and has nothing
 	to be wrong about.
 ]]
-local function recordFacing(weaponId: string, reading: ModelFacing.Reading, rotation: Vector3?)
+local function recordFacing(
+	weaponId: string,
+	reading: ModelFacing.Reading,
+	rotation: Vector3?,
+	resized: string?
+)
 	local definition = WeaponConfig.get(weaponId)
 	if definition and definition.nativeTool then
 		facingVerdicts[weaponId] = "a Tool, held by Roblox by its own Grip"
@@ -2653,6 +2658,7 @@ local function recordFacing(weaponId: string, reading: ModelFacing.Reading, rota
 	if reading.turned and rotation then
 		how ..= string.format(", then modelRotation %g, %g, %g", rotation.X, rotation.Y, rotation.Z)
 	end
+	how ..= resized or ""
 	facingVerdicts[weaponId] = string.format(
 		"%s, top %s (%s)",
 		ModelFacing.axisName(reading.forward),
@@ -2798,10 +2804,58 @@ local function adoptDualWeapon(
 	return model
 end
 
+--[[
+	Brings a gun built at another scale to WeaponConfig.worldLength. Answers what it
+	did, in words for the boot report.
+
+	Measured on its longest side, as first person fits it by. That is muzzle to butt,
+	and stays so when a Grip nobody turned, or a wrong modelRotation, has the reading
+	pointing out of its side: measured along that, an RPG-7 came out 37 studs long.
+
+	After `reading` and before everything else here. The reading has to come off the
+	model as its artist left it, and the grip, the muzzle and the pickup's box are
+	all measured on what stands here afterwards. The model shrinks about its pivot,
+	and the reading's frame goes along.
+]]
+local function fitToWorld(
+	model: Model,
+	reading: ModelFacing.Reading,
+	weaponId: string,
+	length: number
+): string?
+	local min, max = extentsIn(model, reading.frame)
+	local size = max - min
+	local built = math.max(size.X, size.Y, size.Z)
+	if built < 1e-3 then
+		return nil
+	end
+	local factor = length / built
+	local pivot = model:GetPivot()
+	local at = pivot:ToObjectSpace(reading.frame)
+	local ok, err = pcall(model.ScaleTo, model, model:GetScale() * factor)
+	if not ok then
+		warnOnce(
+			"worldLength:" .. weaponId,
+			string.format("could not make the %s %g studs long: %s", weaponId, length, tostring(err))
+		)
+		return nil
+	end
+	reading.frame = model:GetPivot() * CFrame.new(at.Position * factor) * at.Rotation
+	--[[ Its own welds go. prepareAssembly welds every part to one root next, so they
+	     hold nothing any more, and one that had not shrunk along with the rest would
+	     pull the gun apart in somebody's hand. ]]
+	for _, joint in model:GetDescendants() do
+		if joint:IsA("JointInstance") or joint:IsA("WeldConstraint") then
+			joint:Destroy()
+		end
+	end
+	return string.format("; made %g studs long, was %.1f", length, built)
+end
+
 --[[ `supplied` is whether the model is somebody's art or a grey-box this file
      built. WeaponConfig.modelRotation is about the art: a stand-in is already the
      right way round, and turning it would hand a player with no AK-12 in their
-     place an upside-down box. ]]
+     place an upside-down box. worldLength is about the art in the same way. ]]
 local function adoptWeapon(model: Model, weaponId: string, viewmodel: boolean, supplied: boolean): Model?
 	sanitise(model)
 
@@ -2845,6 +2899,10 @@ local function adoptWeapon(model: Model, weaponId: string, viewmodel: boolean, s
 		the Tesla Rifle and the M1A EBR were held back to front.
 	]]
 	local reading = ModelFacing.read(model, rotation)
+	local resized: string? = nil
+	if reading and supplied and not viewmodel and definition and definition.worldLength then
+		resized = fitToWorld(model, reading, weaponId, definition.worldLength)
+	end
 	local handle, invented = ensureHandle(model, reading)
 	if not handle or not reading then
 		warnOnce("noparts:" .. weaponId, string.format("the %s weapon model has no parts", weaponId))
@@ -2883,7 +2941,7 @@ local function adoptWeapon(model: Model, weaponId: string, viewmodel: boolean, s
 	local class = definition and definition.class or ""
 	ensureGrip(model, handle, invented, reading, weaponId, LONG_GUN_CLASS[class] == true)
 	if supplied and not viewmodel then
-		recordFacing(weaponId, reading, rotation)
+		recordFacing(weaponId, reading, rotation, resized)
 	end
 
 	--[[ Named, once per weapon, when BOTH halves of where-to-hold-it were

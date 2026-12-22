@@ -454,6 +454,23 @@ export type WeaponDefinition = {
 	]]
 	modelRotation: Vector3?,
 	--[[
+		How long the gun is in the WORLD, in studs from muzzle to butt: in a
+		teammate's hands and lying on the floor. Left out, it is the size its
+		model was built, which is right for a model made at Roblox's scale. This
+		is for one that was not.
+
+		First person needs none. It fits every gun to its own pose, which is why a
+		model eighteen studs long can look right to whoever holds it while everybody
+		they play with sees it go through that player's head.
+
+		The tester's rifles are 3.5 to 7.5 studs long and the pistols 1.5 to 1.7,
+		beside a survivor of a little over five. Like modelRotation it belongs to
+		the model: swap that for one at the right scale and delete the line. Not
+		read for a pair. Leave it off a Classic Tool: Roblox holds the Tool itself,
+		so this would size only the copy on the floor.
+	]]
+	worldLength: number?,
+	--[[
 		A turn for this weapon's PICTURES and nothing else: the hotbar's
 		(UI/ItemIcon), the shop's and the loadout's (UI/WeaponPreview). On top of
 		modelRotation and written the same way. No hand, muzzle or tracer moves.
@@ -777,6 +794,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.FlareGun,
 		displayName = "Flare Gun",
 		modelName = "Flare Gun",
+		-- Built 7.8 long and 5.5 high, as big as whoever held it. As the other pistols.
+		worldLength = 1.6,
 		slot = Enums.Slot.Secondary,
 		class = "Pistol",
 		fireMode = "Semi",
@@ -1221,6 +1240,10 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.RPG7,
 		displayName = "RPG-7",
 		modelName = "RPG-7",
+		--[[ Built 18.7 long, and it went through the head of whoever carried it. As
+		     long as the longest rifles, the Scoped Mk-18 and the M24. The Walrus
+		     Spec was built 5.3 and is left at that. ]]
+		worldLength = 7,
 		slot = Enums.Slot.Secondary,
 		class = "Launcher",
 		fireMode = "Semi",

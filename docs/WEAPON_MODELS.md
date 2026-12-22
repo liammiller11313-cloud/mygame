@@ -124,6 +124,24 @@ Same folder, same rules.
 | Primary | M24 Sniper | `M24 Sniper` · `M24` |
 | Primary | Flamethrower | `Flamethrower` |
 
+### How big it is
+
+In your own view every gun is fitted to its pose, so any scale works there. What
+everybody else sees, in your hands and on the floor, is the size you built. The
+rifles in the game are 3.5 to 7.5 studs long and the pistols about 1.5, next to a
+survivor of a little over five.
+
+Two models were built much bigger than that, so `WeaponConfig` gives each a length
+for the world, in studs from muzzle to butt:
+
+| Weapon | Built | `worldLength` |
+|---|---|---|
+| RPG-7 | 18.7 | 7 |
+| Flare Gun | 7.8 | 1.6 |
+
+Change the number to make one bigger or smaller. If you rebuild the model at the
+right size, delete the line.
+
 ## What happens to your model
 
 It is never cloned into the world raw. A copy is prepared once at boot, and the
@@ -291,7 +309,7 @@ supplied. Here it is with one gun to a line:
 top, as axes of its model's own pivot, and what that rests on. ...
   AKM: -Z, top +Y (nothing, ASSUMED as built)
   M4A1: -Y, top -Z (its longest side, then modelRotation 0, 0, 180)
-  RPG7: +Y, top +Z (its longest side)
+  RPG7: +Y, top +Z (its longest side; made 7 studs long, was 18.7)
 ```
 
 The two directions are the barrel and the top, as axes of **your model's own
@@ -305,6 +323,7 @@ Corrections are already in them. The brackets say what they rest on:
 | `its longest side` | A guess, barrel and top |
 | `nothing, ASSUMED as built` | Never measured at all |
 | `then modelRotation 0, 0, 180` | Somebody looked at the gun and corrected it |
+| `made 7 studs long, was 18.7` | Its `worldLength`, on a teammate and on the floor: see [How big it is](#how-big-it-is) |
 | `a Tool, held by Roblox by its own Grip` | One of the four Classic Tools: see below |
 
 **`ASSUMED` is the one that costs a day.** The gun was taken to be built the right

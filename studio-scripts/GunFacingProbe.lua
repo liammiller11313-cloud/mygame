@@ -32,6 +32,9 @@
 	  FRIEND  the same in a teammate's hands
 	          then AGREE or DIFFER, the answer this script is for
 	  by      what decided it, and the correction on top of that
+	  long    how long a teammate's copy is from muzzle to butt, in studs. The rifles
+	          are 3.5 to 7.5 and the pistols about 1.5. One far outside that was built
+	          at another scale: give it a WeaponConfig.worldLength
 	  hand    where the hand is: 0% is the muzzle and 100% the butt, then how far
 	          below the middle of the gun. A long gun should be near 64%
 	  muzzle  where the flash leaves a teammate's copy, on the same scale: it
@@ -162,7 +165,7 @@ local function same(a, b)
 	return a and b and a.LookVector:Dot(b.LookVector) > 0.99 and a.UpVector:Dot(b.UpVector) > 0.99
 end
 
--- Where the hand and the muzzle are on the server's copy, as shares of its length from the front.
+-- How long the server's copy is, and where the hand and the muzzle are on it, as shares of that from the front.
 local function ends(gun, reading)
 	if not gun or not reading then
 		return ""
@@ -172,7 +175,8 @@ local function ends(gun, reading)
 	local length = math.max(high.Z - low.Z, 0.01)
 	local middle = (low.Y + high.Y) * 0.5
 	local text = string.format(
-		" | hand %d%% back, %.2f %s",
+		" | long %.1f | hand %d%% back, %.2f %s",
+		length,
 		math.round(-low.Z / length * 100),
 		math.abs(middle),
 		if middle < 0 then "above" else "below"

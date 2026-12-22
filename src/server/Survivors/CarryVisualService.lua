@@ -293,9 +293,10 @@ local function longestSide(model: Model): number
 	return math.max(size.X, size.Y, size.Z)
 end
 
---[[ Uniform scale about the model's own pivot. Roblox's Model:ScaleTo only
-     exists for models with a scale-aware rig, so this does it the explicit way:
-     every part's size and its offset from the pivot move together. ]]
+--[[ Uniform scale about the model's own pivot, done by hand: every part's size and
+     its offset from the pivot move together. For a kit or a bottle, whose parts are
+     all there is to it. A gun has attachments that have to come along as well, and
+     PlaceholderFactory's fitToWorld uses Model:ScaleTo for those. ]]
 local function scaleModel(model: Model, factor: number)
 	if math.abs(factor - 1) < 0.01 then
 		return
