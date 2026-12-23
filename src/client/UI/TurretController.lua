@@ -64,6 +64,7 @@ local RoundBar = require(script.Parent.RoundBar)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TopStack = require(script.Parent.TopStack)
 local TouchLayout = require(script.Parent.TouchLayout)
+local TurretSeat = require(script.Parent.TurretSeat)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
@@ -451,6 +452,7 @@ end
 local TurretController = {}
 
 function TurretController:init()
+	trove:add(TurretSeat.build())
 	for _, model in CollectionService:GetTagged(AbilityConfig.TurretTag) do
 		if model:IsA("Model") then
 			attach(model)
@@ -483,6 +485,7 @@ function TurretController:start()
 		     a gun that was firing as it began does not wait out the server's
 		     grace on the last flag it heard. ]]
 		if cutsceneRunning() then
+			TurretSeat.set(false)
 			if wasFiring then
 				wasFiring = false
 				local seated = seatedTurret()
@@ -506,6 +509,7 @@ function TurretController:start()
 			every frame; telling the server is twenty times a second.
 		]]
 		local seatedNow = seatedTurret()
+		TurretSeat.set(seatedNow ~= nil)
 		if seatedNow then
 			local camera = Workspace.CurrentCamera
 			local aim = camera and aimPartOf(seatedNow)
@@ -565,6 +569,7 @@ end
      CutsceneController directly and is untouched by this. ]]
 function TurretController:setCinematic(value: boolean)
 	cinematic = value == true
+	TurretSeat.setCinematic(cinematic)
 	for _, bar in bars do
 		bar.gui.Enabled = not cinematic
 	end

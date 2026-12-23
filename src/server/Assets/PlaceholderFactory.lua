@@ -90,6 +90,7 @@ local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local RigUtil = require(Shared.Util.RigUtil)
 local UITheme = require(Shared.Config.UITheme)
+local WallyConfig = require(Shared.Config.WallyConfig)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local PickupModels = require(script.Parent.PickupModels)
@@ -3508,6 +3509,34 @@ local function finishPickup(model: Model): Model?
 	return model
 end
 
+--[[ Wally, down to WallyConfig.Size if the model is bigger. Only ever a clone, before
+     anything is welded to it: his own joints go, because whoever prepares him next
+     welds every part to one root, and a joint that kept its old length would pull him
+     apart. ]]
+local function fitWally(kind: string, model: Model)
+	if kind ~= Enums.Throwable.Wally then
+		return
+	end
+	local _, size = model:GetBoundingBox()
+	local longest = math.max(size.X, size.Y, size.Z)
+	if longest <= WallyConfig.Size then
+		return
+	end
+	local ok, err = pcall(model.ScaleTo, model, model:GetScale() * WallyConfig.Size / longest)
+	if not ok then
+		warnOnce(
+			"wallySize",
+			string.format("could not make Wally %g studs: %s", WallyConfig.Size, tostring(err))
+		)
+		return
+	end
+	for _, joint in model:GetDescendants() do
+		if joint:IsA("JointInstance") or joint:IsA("WeldConstraint") then
+			joint:Destroy()
+		end
+	end
+end
+
 local throwableTemplates: { [string]: Model? } = {}
 
 --[[ Which of those were built from the LIVE MAP rather than from an assets
@@ -3624,6 +3653,7 @@ function PlaceholderFactory:buildThrowableModel(kind: string): Model?
 			return nil
 		end
 		sanitise(built)
+		fitWally(kind, built)
 
 		local anchor = built.PrimaryPart or built:FindFirstChildWhichIsA("BasePart", true)
 		if not anchor then
@@ -3775,6 +3805,7 @@ function PlaceholderFactory:buildPickup(slot: string, itemId: string): Model?
 			built = candidates[1] and cloneAsModel(candidates[1])
 			if built then
 				sanitise(built)
+				fitWally(itemId, built)
 			end
 		end
 

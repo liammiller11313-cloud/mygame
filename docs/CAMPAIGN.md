@@ -391,6 +391,18 @@ down and out. A helicopter of your own leaves the arms as the sit holds them, an
 its sitters sit still, unless it is a copy of the built-in that still carries
 `FL_BuiltInFit` (see the helicopter, section 2).
 
+**Trees and other things in the way.** The cameras stand where the landing zone
+and the mast put them, and your map is what it is: a tree can stand over a lens,
+or between it and the helicopter. So at each cut the film looks ahead through the
+whole shot, and whatever covers the helicopter, the people or the mast's top light
+is not drawn until the next cut, on that screen only: a whole tree with its trunk,
+its shadow and its lights, a crate stack, a car. Nothing is moved, and it is all
+back when the film ends, however it ends. The ground, walls, floors and buildings
+stay (behind them there may be nothing), as do the mast, the pad, the light towers
+and anything wider than 60 studs; there the camera stands in front of them, as
+before. A tree made of loose parts goes whole too, by what touches its trunk; one
+tree in one Model is still the surest (`CutsceneClear`).
+
 Spotted is the shot where you see yourself found, by the helicopter that finds you.
 Its camera belongs a few studs behind the team, looking up past them at the
 helicopter. In the three seconds before the shot the game looks at what is really
@@ -620,6 +632,8 @@ or `PRESS  FIX THE WIRES AT LIGHT TOWER 4`, with a small line under the code's a
 the switches' that says the answer, or where to find it. Somebody without the fuse
 reads `NEEDS A FUSE` at the box and where it is, with nothing to press. Each is E on
 a keyboard and X on a gamepad; on a phone it reads `TAP TO` and takes the USE button.
+The page a note or a tag opens goes with CLOSE, with the same key again, on going down,
+and on walking about 12 studs from it.
 
 **On a phone** the card is two lines: the sentence, and the route's pips at the head
 of the line under it, with the bar along the foot. Whatever does not fit is set
@@ -1415,6 +1429,8 @@ skipped, or the round is won on time). Copy the whole line and send it to Claude
   clips' own pose: …`. Whoever it is still runs, climbs in and sits, but without
   the moves the film makes itself: the arms up at a high door, and a door
   sitter's arm folding in and its legs swinging.
+- `[CutsceneController] the film goes on with whatever stands in its way: …`: a
+  tree may cover part of the escape. Everything hidden is back. Send Claude the line.
 - `[CutsceneController]` lines with `could not be planned`, `could not be swept`,
   `stopped on an error`, `could not start`, `was not published`,
   `could not be fitted`, `close failed as the escape began`, `failed: …`, and
@@ -1797,6 +1813,11 @@ saw.
       perhaps partly behind another.
       The helicopter never seems to turn round at the cut into the shot or out of
       it. With Reduce Motion on the same, from one still camera.
+- [ ] Among trees (Zombieville), F8 from a few places round the mast: the
+      helicopter is in every shot from the fly-in to the fade, HOLD ON TO
+      SOMETHING above all. A tree in the way is gone from the cut on, whole and
+      with its shadow, and none comes or goes while a shot is on. Afterwards,
+      and after F8 again, every tree is back.
 - [ ] Nothing catches as Spotted begins. The game looks for that camera's place
       through the last three seconds of Inbound, a little each frame: with four
       players by the mast, on a tablet or a phone, Inbound runs as smoothly as the

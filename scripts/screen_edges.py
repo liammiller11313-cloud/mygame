@@ -127,6 +127,7 @@ SCREENS = {
     "FL_InfectedPicker": (WORDS, "the class picker, a panel with no scrim"),
     "FL_LastLight": (WORDS, "the brackets and the team row round the finale's countdown, which is on FL_Wave"),
     "FL_Lesson": (WORDS, "one tip at a time"),
+    "FL_TurretSeat": (WORDS, "how to get out of a turret, at the foot of the screen"),
     "FL_Lifeline": (WORDS, "rescue marks on a ring round the crosshair; WorldToViewportPoint says who is out of sight"),
     "FL_LoadoutPicker": (WORDS, "the loadout card at the start of a round, which has no scrim on purpose"),
     "FL_LobbyClock": (WORDS, "the lobby's countdown"),

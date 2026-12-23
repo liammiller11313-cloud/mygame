@@ -584,10 +584,10 @@ function DirectorService:start()
 		only thing that can fix that is a person moving the node — so it is
 		reported rather than worked around.
 
-		This used to condemn the offending cell of a learned field. There is no
-		field any more: the Director spawns at the level's tagged nodes, and
-		silently retiring one a designer placed would hide exactly the problem
-		they need to see.
+		The Director spawns at the level's tagged nodes, and one that has lost two
+		bodies is left out for the rest of the round (SpawnPlacement.lostFrom): the
+		horde is thinner for every body that never comes. Never in silence. The line
+		below names the node, because moving it is still what mends it.
 	]]
 	local infected = Registry.find("InfectedService")
 	if infected and infected.marooned then
@@ -621,6 +621,7 @@ function DirectorService:start()
 					dressed as a conclusion — "go and look" is worth more.
 				]]
 					local origin = spawnedAt or position
+					SpawnPlacement.lostFrom(origin)
 					local node = nearestNodeName(origin)
 					local drifted = math.floor((position - origin).Magnitude)
 					local seconds = math.floor(window or 0)
@@ -843,6 +844,9 @@ function DirectorService:setWaveBudget(budget: WaveBudget?)
 	     than the one the next wave is about to get. RoundService calls this on
 	     every phase change, which makes it the only place that knows a wave
 	     boundary has happened. See _reportWave. ]]
+	if waveIndex < previous.waveIndex then
+		SpawnPlacement.forgetLost()
+	end
 	if waveIndex ~= previous.waveIndex or isBreather ~= previous.isBreather then
 		self:_reportWave(previous.waveIndex, previous.isBreather == true)
 	end

@@ -187,6 +187,8 @@ local arrowScale: UIScale
 --[[ WaveController, found at start(), for where its countdown is (see
      getCountdownRect). Optional: without it nothing fades off the countdown. ]]
 local wave: any = nil
+-- LessonController, found at start(), for where a tip's card is. Optional in the same way.
+local lesson: any = nil
 
 local state = {
 	--[[ Whether the ring is being drawn at all. Held rather than read off
@@ -632,6 +634,30 @@ local function step(dt: number)
 				captionShown and Signpost.meets(captionX, captionY, captionInk() / 2, state.captionHeight / 2)
 			)
 	end
+	--[[ And off a tip's card, under the crosshair or on a phone at its side: LOOT ROOM and
+	     its arrow, pointing back, were printed over TAKE YOUR PILLS. ]]
+	if not covered and lesson then
+		local tipLeft, tipTop, tipRight, tipFoot = lesson:getRect()
+		if tipLeft then
+			covered = (
+				pointing
+				and crosses(sin * radius, -cos * radius, reach, reach, tipLeft, tipTop, tipRight, tipFoot)
+			)
+				or (
+					captionShown
+					and crosses(
+						captionX,
+						captionY,
+						captionInk() / 2,
+						state.captionHeight / 2,
+						tipLeft,
+						tipTop,
+						tipRight,
+						tipFoot
+					)
+				)
+		end
+	end
 	local cover = if covered then 1 else 0
 	if state.drawn then
 		cover = approach(state.cover, cover, dt / (if covered then MOTION.FastOut else MOTION.Normal))
@@ -711,6 +737,7 @@ end
 function WaypointController:start()
 	-- Asked every frame the arrow is drawn for where the countdown is; see countdownRect.
 	wave = Registry.find("WaveController")
+	lesson = Registry.find("LessonController")
 	trove:add(TouchLayout.onChanged(sizeCaption))
 	sizeCaption()
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.WaypointPosition), refresh)

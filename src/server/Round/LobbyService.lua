@@ -873,6 +873,11 @@ function LobbyService:setReady(player: Player, ready: boolean): boolean
 	end
 	party.ready[player] = if ready then true else nil
 	pushToParty(party)
+	-- READY from somebody who had left a match: they are back, and in on a pick that stands.
+	local matchmaking = Registry.find("MatchmakingService")
+	if ready and player ~= party.host and matchmaking then
+		matchmaking:onPartyJoined(player, party.host)
+	end
 	return true
 end
 

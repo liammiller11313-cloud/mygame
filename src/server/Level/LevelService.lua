@@ -107,6 +107,12 @@ local SPAWN_PADS = DirectorConfig.ItemPlacement.SpawnPads
      or so, and spawning even slightly inside geometry is what the solver
      resolves by flinging the body out of it. ]]
 local SPAWN_ROOT_HEIGHT = 6
+--[[ What a survivor looks at as they are put down (facingOut), in studs: their eyes over
+     the floor, a wall this near ahead, and how far is far enough. ]]
+local EYE_HEIGHT = 4.5
+local WALL_AHEAD = 9
+local VIEW_FAR = 60
+local VIEW_SPREAD = math.rad(12)
 
 --[[ How far apart survivors stand in a fallback spawn ring. Wide enough that
      four characters do not resolve their collisions by shoving each other off a
@@ -1507,7 +1513,60 @@ local function padCFrame(pad: BasePart, index: number, count: number): CFrame
 	return CFrame.lookAt(top, top + facing)
 end
 
+--[[ How far somebody standing there can see along `look`: the nearest thing in three
+     looks close together, because a lamp post in front of a street is not a wall. ]]
+local function openTo(eye: Vector3, look: Vector3, params: RaycastParams): number
+	local nearest = 0
+	for _, turn in { -VIEW_SPREAD, 0, VIEW_SPREAD } do
+		local along = CFrame.Angles(0, turn, 0):VectorToWorldSpace(look)
+		local hit = Workspace:Raycast(eye, along * VIEW_FAR, params)
+		nearest = math.max(nearest, if hit then hit.Distance else VIEW_FAR)
+	end
+	return nearest
+end
+
+--[[ The way the map says a survivor looks as they are put down, unless that is a wall
+     right in front of them: then the side with the most room, and of two alike the one
+     nearer to the map's own. ]]
+local function facingOut(frame: CFrame): CFrame
+	local ignore: { Instance } = {}
+	for _, other in Players:GetPlayers() do
+		if other.Character then
+			table.insert(ignore, other.Character)
+		end
+	end
+	local horde = Workspace:FindFirstChild("Infected")
+	if horde then
+		table.insert(ignore, horde)
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = ignore
+	params.RespectCanCollide = true
+
+	local eye = frame.Position - Vector3.new(0, SPAWN_ROOT_HEIGHT - EYE_HEIGHT, 0)
+	local look = flatLook(frame.LookVector)
+	local best = openTo(eye, look, params)
+	if best >= WALL_AHEAD then
+		return frame
+	end
+	local turned = look
+	for _, degrees in { 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180 } do
+		local side = CFrame.Angles(0, math.rad(degrees), 0):VectorToWorldSpace(look)
+		local room = openTo(eye, side, params)
+		if room > best + 1 then
+			best = room
+			turned = side
+		end
+	end
+	return CFrame.lookAt(frame.Position, frame.Position + turned)
+end
+
 function LevelService:getSurvivorSpawnCFrame(slot: number): CFrame
+	return facingOut(self:_spawnFrame(slot))
+end
+
+function LevelService:_spawnFrame(slot: number): CFrame
 	if survivorSpawnDirty then
 		rebuildSurvivorSpawns()
 	end

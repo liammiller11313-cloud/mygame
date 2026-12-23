@@ -51,6 +51,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local BigBody = require(Shared.Util.BigBody)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local Registry = require(Shared.Util.Registry)
@@ -601,7 +602,15 @@ local function onTheFloor(s: Slide, dt: number, now: number)
 		letGo()
 		return
 	end
-	SlideTackle.step(b.root, s.motion.heading, s.motion.speed * (roundTrip() + LOOK_TIME) + LOOK_EXTRA)
+	--[[ A Tank ends it where he stands: over a body this low there is nothing of him to
+	     run into. And nobody behind him is in the way. ]]
+	local open = BigBody.ahead(b.root.Position, s.motion.heading)
+	if open <= s.motion.speed * dt then
+		letGo()
+		return
+	end
+	local ahead = s.motion.speed * (roundTrip() + LOOK_TIME) + LOOK_EXTRA
+	SlideTackle.step(b.root, s.motion.heading, math.min(ahead, open))
 end
 
 local function inTheAir(s: Slide, dt: number)

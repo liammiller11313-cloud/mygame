@@ -30,11 +30,13 @@
 	which answer from the merged sets the server syncs, so an owner holds
 	everything by derivation and reads ARSENAL COMPLETE without a special case.
 
-	── THE ROSTER COUNT IS ECONOMY.PY'S ────────────────────────────────────────
-	"5 OF 32 OWNED" counts the catalogue rows scripts/economy.py calls
-	purchasable: priced, not soon, not prestige. Counted from EconomyConfig at
-	require, never written down, so a weapon added to the shop moves the shop's
-	footer and the pacing report together.
+	── THE ROSTER COUNT IS THE SHOP'S ROWS ─────────────────────────────────────
+	"5 OF 35 OWNED" counts what the shop's own rows say OWNED on: every weapon
+	that is for sale, the free ones a player starts with among them, and not the
+	SOON rows. It left the free ones out once, and said 0 OF 32 beside a UMP-45
+	that said OWNED. The prestige row comes after the roster, and is counted from
+	the moment it is owned. Counted from EconomyConfig at require, never written
+	down, so a weapon added to the shop moves the footer by itself.
 
 	── ESTIMATES COME FROM THIS SESSION ────────────────────────────────────────
 	`rounds(kind, short)` divides a shortfall by the mean of the last five
@@ -108,13 +110,13 @@ GoalBook.changed = Signal.new()
 
 local trove = Trove.new()
 
---[[ economy.py's "purchasable" set, in catalogue order, and the prestige rows
-     beside it. Built once: the catalogue is frozen. ]]
+--[[ Every weapon there is to own, in catalogue order, the free ones as well, and the
+     prestige rows beside it. Built once: the catalogue is frozen. ]]
 local ROSTER: { any } = {}
 local PRESTIGE: { any } = {}
 local IN_ROSTER: { [string]: boolean } = {}
 for _, entry in EconomyConfig.Catalogue do
-	if not entry.soon and entry.price > 0 then
+	if not entry.soon then
 		if entry.prestige then
 			table.insert(PRESTIGE, entry)
 		else
@@ -237,8 +239,8 @@ end
 
 -- ── the roster ──────────────────────────────────────────────────────────────
 
---[[ Whether `id` is one of the roster rows ownedCount counts: priced, for sale
-     and not prestige. The shop asks it of a purchase to know whether that one
+--[[ Whether `id` is one of the roster rows ownedCount counts: for sale and not
+     prestige. The shop asks it of a purchase to know whether that one
      completed the roster. ]]
 function GoalBook.inRoster(id: any, extra: any?): boolean
 	if id == GoalBook then
@@ -247,20 +249,26 @@ function GoalBook.inRoster(id: any, extra: any?): boolean
 	return typeof(id) == "string" and IN_ROSTER[id] == true
 end
 
---[[ How many roster weapons this player holds, and how many there are: (5, 32).
-     Zero owned until the profile has arrived, rather than a number drawn
+--[[ How many of the shop's weapons this player holds, and how many there are: (5, 35),
+     and one more on both sides for the prestige row once it is theirs. Zero owned until the profile has arrived, rather than a number drawn
      against an empty profile. ]]
 function GoalBook.ownedCount(): (number, number)
 	local store = profile()
-	local owned = 0
+	local owned, total = 0, #ROSTER
 	if store and store:isReady() then
 		for _, entry in ROSTER do
 			if store:owns(entry.id) then
 				owned += 1
 			end
 		end
+		for _, entry in PRESTIGE do
+			if store:owns(entry.id) then
+				owned += 1
+				total += 1
+			end
+		end
 	end
-	return owned, #ROSTER
+	return owned, total
 end
 
 -- ── the target ──────────────────────────────────────────────────────────────
@@ -296,7 +304,7 @@ function GoalBook.target(): (string?, string?, number, string)
 	local bestKind: string? = nil
 	local bestPrice = math.huge
 	for _, entry in ROSTER do
-		if entry.price < bestPrice and not store:owns(entry.id) then
+		if entry.price > 0 and entry.price < bestPrice and not store:owns(entry.id) then
 			bestId, bestKind, bestPrice = entry.id, "weapon", entry.price
 		end
 	end
@@ -378,7 +386,7 @@ end
 
 	  "$1,200 TO THE M4A1 · ~1 ROUND"             "short"
 	  "THE M4A1 IS IN REACH"                       "reach"
-	  "ROSTER 32 OF 32 · $24,000 TO THE RPG-7"     "short", the roster done
+	  "ROSTER 35 OF 35 · $24,000 TO THE RPG-7"     "short", the roster done
 	  "ARSENAL COMPLETE"                           "complete"
 	  ""                                           "none", no profile yet
 

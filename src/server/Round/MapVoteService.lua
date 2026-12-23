@@ -351,6 +351,10 @@ function MapVoteService:cast(player: Player, mapId: string)
 		return
 	end
 	votes[player] = mapId
+	local matchmaking = Registry.find("MatchmakingService")
+	if matchmaking then
+		matchmaking:cameBack(player)
+	end
 	joinCountdown(player)
 	--[[ Before the broadcast, so the shortened deadline rides out with the tally
 	     that caused it rather than one update behind. ]]

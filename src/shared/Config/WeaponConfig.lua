@@ -2816,6 +2816,8 @@ WeaponConfig.Definitions = {
 		modelName = "Machete",
 		-- One mesh with its tip at the back: the alpha65 pictures show a hand on the blade.
 		modelRotation = Vector3.new(0, 180, 0),
+		-- Built 4.1 long, most of a survivor's height. A little longer than the Combat Knife.
+		worldLength = 3.2,
 		slot = Enums.Slot.Melee,
 		class = "Melee",
 		fireMode = "Melee",

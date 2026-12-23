@@ -41,7 +41,9 @@
 	reply arrive in either order). The pad also closes once its player is past
 	the server's reach (twice the interaction range); the board already closes
 	there itself (GeneratorController's REACH), and both close on going down
-	and on the round ending, as they always have.
+	and on the round ending, as they always have. A page closes itself: on the
+	key that opened it, on about 12 studs' walk, and on going down
+	(VaultController's leftBehind).
 ]]
 
 local CollectionService = game:GetService("CollectionService")

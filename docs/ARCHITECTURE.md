@@ -110,6 +110,9 @@ Collision groups to register with `PhysicsService`:
   A question about where a BODY can go is asked in the body's own group instead
   (`RaycastUtil.hasLineOfSight`'s `collisionGroup`; the Charger's wall probe), so
   the horde does not take an empty frame for an open path.
+- `Legs` meets `Survivor` and nothing else, rays that run as `Default` included. It is
+  a Tank's legs, on the machine of whoever stands near one (`Input/LegRoom`): the
+  solid part of a Tank, a Metallic or a Bacteria Monster hangs over people's heads.
 - `Ghost` is a Versus ghost: `Debris`'s rules, except that a broken window stops
   it as it would stop the body it is about to become.
 
@@ -495,6 +498,10 @@ Honours every rule in `DirectorConfig.Spawning`: distance band, flow window,
 out-of-sight requirement (checked against every survivor's camera cone AND a
 line-of-sight raycast), and ground clearance.
 
+A node that has lost two bodies in a round (never nearer to anybody in 25 seconds,
+`InfectedService.marooned`) is left out until the next one, as long as others are
+left (`lostFrom`, `forgetLost`). The Director's warning still names it.
+
 Plus three rules that answer "is this place actually reachable", which is the
 question `SpawnVolume` deliberately does not:
 
@@ -618,7 +625,8 @@ people after three seconds; smashed is gone for the round. His glow fades with
 `AtmosphereService:getProgress`. In one piece at Victory: `RoundEnded.wally`,
 LIGHTS ON, WALLY MADE IT on the verdict, and `ProgressionConfig.Xp.Wally` for
 everyone, named on the award card (`ProgressionConfig.Bonuses.wally`). Numbers
-in `WallyConfig`; off in Versus.
+in `WallyConfig`; off in Versus. A supplied model of any size will do: his clones are
+brought down to `WallyConfig.Size` on the floor and `HandSize` in a hand.
 
 What a player is told of him: the prompt's second line says what he is for, the
 team hears it when he is found, the `wally` tip (`LessonConfig`) says how to set
@@ -727,6 +735,7 @@ Same Registry pattern, same lifecycle.
 |  | | *a slot is asked for on the press and answered a round trip later. `getAskedSlot()` is the one asked for meanwhile, `slotAsked` fires on the press, and `slotDropped` if it is not coming (a second without an answer, or on the floor). Whatever shows which slot is chosen asks it first, or it is a round trip behind a thumb going through the weapons. `getUnanswered()` is every request still on its way, for the hands: a gun and then a medkit is that gun until the kit is there.* |
 | `Input/IdleController.lua` | `"IdleController"` | whether anybody is at the controls: a minute with no sign of them on their feet in a round, or 25 seconds while others wait for their READY, and it sends `SetIdle` |
 | `Input/SlideController.lua` | `"SlideController"` | the slide of whoever plays here: when one starts, the `LinearVelocity` that moves the body for as long as it lasts, and every way it ends. `isSliding()`, `canSlide()` (a press on CROUCH now would start one) and `readyChanged`. The curve is `Shared/Util/SlideMotion`'s, a pure module, and the numbers are `GameConfig.Slide` |
+| `Input/LegRoom.lua` | `"LegRoom"` | keeps people from walking between the legs of a Tank, a Metallic or a Bacteria Monster: a part nobody sees, on this machine only, that lets go rather than push anybody into a wall or off an edge. Where those legs are is `Shared/Util/BigBody`'s, which also ends a slide at them, here and on the server |
 | `Input/SlideTackle.lua` | *(none — a helper)* | the Commons a slide is about to go through: asks the server for them and lets the body past meanwhile |
 | `Effects/SlideDust.lua` | *(none — a helper)* | the dust at the feet of whoever is sliding, in half the color of the floor |
 | `Weapon/WeaponController.lua` | `"WeaponController"` | fire loop, bloom, reload, ammo prediction, sends `FireWeapon` |
@@ -950,8 +959,10 @@ MatchmakingService:onClientBooted(player: Player)  -- the bootstrap's RequestIni
 - **A host's pick is the party's** (`pickForParty`). Everybody in it who is in the
   menu gets the same pick, their votes in before the host's is answered, and
   reads whose it was (`PartyPicked`). Not somebody who is in the running round,
-  who pressed LEAVE MATCH in it or in the last ten seconds, whose client is still
-  loading, or who has picked for themselves since. Saying yes to an invitation
+  whose client is still loading, or who has picked for themselves since. Nor
+  somebody who used LEAVE MATCH, however long ago, until they say that they are back
+  (`cameBack`): a mode picked, PLAY AGAIN, a vote for the next map, READY UP, or JOIN.
+  RETURN TO LOBBY on the poster after a round is not leaving. Saying yes to an invitation
   while the lobby counts down to the host's pick is the same (`onPartyJoined`).
 - **Must degrade gracefully.** MemoryStore is unavailable in Studio and throws;
   wrap every call in `pcall` and fall back to "run it on this server". A developer
@@ -1425,6 +1436,8 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/KeyCap.lua` | *(none — a helper)* | what to press, drawn: a key with soft corners, a controller's button, or the touch pad's own picture, off the live keymap; its tick. For the tips and the HOW TO PLAY page |
 | `UI/LessonController.lua` | `"LessonController"` | TIPS: one card, one tip at a time, at the moment it matters, with a tick when it is done and never again after that. `MOMENTS` says when each is due and what counts as having done it; what it says is `Shared/Config/LessonConfig`; see *Tips and the first page* |
 | `UI/BriefController.lua` | `"BriefController"` | TONIGHT'S JOB, once, at the ready gate of a first Campaign round, in the place of REQUISITIONS; and HOW TO PLAY, from PAUSE and SETTINGS |
+| `UI/PauseController.lua` | `"PauseController"` | the button in the corner and the list behind it; the one place that asks for the solo pause and lets it go, for as long as the list or a panel it led to is up; see `docs/PAUSE_AND_LEAVING.md` |
+| `UI/TurretSeat.lua` | *(none — a helper)* | for the one who sits in a turret: their own head, what they wear and whatever else of them the line of sight runs through is not drawn, and the line at the foot of the screen says how to get out. Driven by `TurretController` |
 | `UI/SettingsController.lua` | `"SettingsController"` | every player preference, and the panel that edits them |
 | `UI/UiMotion.lua` | *(none — a helper)* | the motion toolkit every animated piece of UI is built on; see `docs/UI_MOTION.md` |
 | `UI/Stage.lua` | *(none — a helper)* | WHEN a transient moment may take the middle of the screen or the top strip; see `docs/UI_MOTION.md` |
@@ -1463,6 +1476,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `Effects/CutsceneController.lua` | `"CutsceneController"` | Campaign's escape, flown on every client from `FL_CampaignCutsceneAt`, and its Studio preview (`CampaignConfig.Debug`: `PreviewReplayKey`, F8, and the round-start `PreviewCutscene`, off); takes the camera and gives it back by five independent exits |
 | `Effects/CutsceneTimeline.lua` | *(none — a helper)* | the escape's flight, camera and boarding: pure arithmetic on a landing-zone frame and a time |
 | `Effects/CutsceneNight.lua` | *(none — a helper)* | the escape's night light: moonlight on the cutscene's own helicopter, a far-out sheen and a lift on the film's grade, by how dark Lighting.ClockTime says it is, and through the Sighting and the start of Inbound a stronger far look (a brighter edge and body, solid rotor blades, a brighter beam, its lamps as points of light), and no drawn beam where Spotted has its lamp at the lens's side or behind it; required inside CutsceneController:play, gone with the film |
+| `Effects/CutsceneClear.lua` | *(none — a helper)* | keeps the escape's subject in sight: at each cut it looks along the lines the coming shot will look along, to the helicopter, the people or the mast's top light, and what of the live map covers them or is round the lens (whole trees and props; never ground, walls, buildings or the Campaign's own things) is not drawn until the next cut, on this screen only; still cameras are placed as if it were not there; required inside CutsceneController:play, and the film's trove puts everything back |
 | `Effects/CutsceneSpotted.lua` | *(none — a helper)* | where the escape's Spotted camera stands, and through how wide a lens: the places round the team weighed once, over the three seconds before the shot, against the map, the radio mast and the survivors' own bodies as they are dressed, for the one that shows most of you, the others and the helicopter that finds them; no frame of it over 12 ms or so, and on a machine too slow to weigh them all the best found by the shot; required inside CutsceneController:play, writes only the cutscene's own frame |
 | `Effects/StandInJoints.lua` | *(none — a helper)* | the joints of an avatar's copy in the escape, on either of the two kinds Roblox builds avatars on (Motor6D, or the upgraded AnimationConstraint): finds them, counts them, says which it found when a copy is refused, and turns one on top of its clip (the arms at a high door; a door sitter's outer arm, knees and neck); required inside CutsceneController, let go of with the copy |
 | `Effects/LastLightBeams.lua` | *(none — a helper)* | Last Light's camera-facing beams (the pillar, the searchlight's shaft), its fire and its smoke, faded on this screen where its camera stands in or beside them; started by LastLightController |
@@ -1663,7 +1677,7 @@ The only persistent state in the game but for the choices on the settings screen
 | `Server/Survivors/LoadoutService.lua` | which two weapons you spawn holding |
 | `Client/UI/ProfileController.lua` | this client's mirror; the shop and loadout screens both read it |
 | `Shared/Config/LeaderboardConfig.lua` | the three global boards, and the shape of a lifetime row |
-| `Server/Economy/LeaderboardService.lua` | the OrderedDataStores: publishing at round end, paging on request |
+| `Server/Economy/LeaderboardService.lua` | the OrderedDataStores: publishing at round end, paging on request. Nothing is published from Studio, and no row without a real account behind it (a Studio test's players are -1, -2) is published or shown |
 | `Client/UI/LeaderboardController.lua` | the RANKS panel |
 
 The profile carries a **`lifetime`** row alongside the balance — the only totals

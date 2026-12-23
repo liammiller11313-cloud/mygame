@@ -209,6 +209,7 @@ for the world, in studs from muzzle to butt:
 |---|---|---|
 | RPG-7 | 18.7 | 7 |
 | Flare Gun | 7.8 | 1.6 |
+| Machete | 4.1 long, most of a survivor's height | 3.2, a little over the Combat Knife |
 
 Change the number to make one bigger or smaller. If you rebuild the model at the
 right size, delete the line.

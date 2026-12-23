@@ -1284,6 +1284,18 @@ function LessonController:isUp(): boolean
 	return gui ~= nil and gui.Enabled
 end
 
+--[[ Where the card is while one is up (left, top, right, bottom), in reference pixels from
+     the middle of the screen, or nothing. Its place at rest, from the moment it starts to
+     come in until it starts to go. The objective's arrow keeps off it. ]]
+function LessonController:getRect(): (number?, number?, number?, number?)
+	if not state.now or state.hidden or state.leaving then
+		return nil, nil, nil, nil
+	end
+	local screen = TouchLayout.now()
+	local x, y = ui.x - screen.width / 2, ui.y - screen.height / 2
+	return x - ui.wide / 2, y - ui.tall / 2, x + ui.wide / 2, y + ui.tall / 2
+end
+
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 function LessonController:init()

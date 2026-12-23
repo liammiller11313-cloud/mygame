@@ -64,6 +64,8 @@ local CONTROLLERS = {
 	--[[ CROUCH at a run. It moves the body itself, and the camera, the gun, the
 	     crosshair and the footsteps all ask it whether the player is sliding. ]]
 	"Input/SlideController",
+	-- Nobody walks between a Tank's legs.
+	"Input/LegRoom",
 	"Effects/CameraController",
 	"Weapon/WeaponController",
 	"Weapon/ViewmodelController",

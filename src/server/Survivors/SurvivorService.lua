@@ -34,6 +34,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Attributes = require(Shared.Net.Attributes)
+local BigBody = require(Shared.Util.BigBody)
 local CalloutConfig = require(Shared.Config.CalloutConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
@@ -1134,6 +1135,16 @@ function SurvivorService:_endSlide(record)
 		SlideRules.finish(record.slide, os.clock())
 		Attributes.set(record.player, PA.IsSliding, false)
 	end
+end
+
+--[[ Whether a slide has come to a Tank, which is the end of it. Their own machine has
+     seen that first (SlideController), and this is for one that did not. Half a stud
+     later than there, because nobody stands here quite where they stand on a screen. ]]
+function SurvivorService:_slidInto(record): boolean
+	local root = record.root
+	local velocity = root.AssemblyLinearVelocity
+	local going = Vector3.new(velocity.X, 0, velocity.Z)
+	return going.Magnitude > 1 and BigBody.ahead(root.Position, going.Unit) < -0.5
 end
 
 function SurvivorService:isSliding(player: Player): boolean
@@ -3351,7 +3362,10 @@ end
 function SurvivorService:_stepRecord(record, dt: number, now: number)
 	--[[ Ahead of everything that leaves early: a slide is over in every state, and on
 	     no body at all. ]]
-	if record.slide.on and (SlideRules.overdue(record.slide, now) or not self:_slidable(record)) then
+	if
+		record.slide.on
+		and (SlideRules.overdue(record.slide, now) or not self:_slidable(record) or self:_slidInto(record))
+	then
 		self:_endSlide(record)
 	end
 

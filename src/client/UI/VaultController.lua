@@ -346,6 +346,13 @@ local trackerLine: TextLabel
      a shared one would have an inner panel hand back an outer panel's camera. ]]
 local restore = {}
 
+--[[ How far from a page, in studs, it is put away, and how much further than where it was
+     opened for one opened from about there (Interaction.Range). ]]
+local PAPER_REACH = 12
+local PAPER_STEP = 4
+-- Two things this close together, in seconds, are one press heard twice.
+local SAME_PRESS = 0.1
+
 local state = {
 	open = false,
 	mode = "",
@@ -355,6 +362,11 @@ local state = {
 	route = "",
 	spec = nil :: any,
 	target = nil :: Instance?,
+	--[[ The document that is up, when it was opened, and how far from it, in studs, puts it
+	     away: see leftBehind. Cleared on close. ]]
+	paper = nil :: PVInstance?,
+	paperAt = 0,
+	paperReach = 0,
 	-- This client sent a code and is waiting on the answer; see VaultSolved.
 	submitted = false,
 	-- ACCESS GRANTED is already up; the second of the two signals is a no-op.
@@ -962,6 +974,33 @@ local function build()
 	buildTracker()
 end
 
+-- How far the player's body is from `prop`, or nothing without one.
+local function farFrom(prop: PVInstance): number?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then (root.Position - prop:GetPivot().Position).Magnitude else nil
+end
+
+--[[ Whether the page that is up has been walked away from. The legs are the player's while
+     they read, and a page that stayed was over the screen of somebody a Tank had found. ]]
+local function leftBehind(): boolean
+	local away = if state.paper then farFrom(state.paper) else nil
+	return away ~= nil and away > state.paperReach
+end
+
+-- Whether `key` is what a prop is used with, wherever that has been moved to.
+local function isUseKey(key: Enum.KeyCode): boolean
+	local input = Registry.find("InputController")
+	if input then
+		for _, binding in input:getBindings() do
+			if binding.action == "Interact" and table.find(binding.keys, key) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 -- ── public ──────────────────────────────────────────────────────────────────
 
 function VaultController:isOpen(): boolean
@@ -1269,6 +1308,12 @@ function VaultController:openDocument(clue: Instance?, opts: any?)
 	docText.Text = text
 	docText.Font = fontFrom(clue:GetAttribute(PUZZLE.ClueFont))
 	setPage(nil)
+	if clue:IsA("PVInstance") then
+		-- One read from as far as USE reaches does not go on the first step back.
+		state.paper = clue
+		state.paperReach = math.max(PAPER_REACH, (farFrom(clue) or 0) + PAPER_STEP)
+	end
+	state.paperAt = os.clock()
 	show(
 		"document",
 		DOC_WIDTH,
@@ -1319,6 +1364,7 @@ function VaultController:close()
 	state.route = ""
 	state.spec = nil
 	state.target = nil
+	state.paper = nil
 	state.submitted = false
 	state.granted = false
 	gui.Enabled = false
@@ -1620,6 +1666,11 @@ function VaultController:start()
 		end
 	end)
 	trove:connect(RunService.Heartbeat, stepTracker)
+	trove:connect(RunService.Heartbeat, function()
+		if state.open and state.mode == "document" and leftBehind() then
+			VaultController:close()
+		end
+	end)
 	trove:add(TouchLayout.onChanged(layoutTracker))
 	refreshTracker()
 
@@ -1681,6 +1732,15 @@ function VaultController:start()
 		local key = TYPED[input.KeyCode]
 		if key then
 			press(key)
+		end
+	end)
+
+	--[[ The key that opened a page closes it, and not on the press that did: this hears
+	     that one as well. ]]
+	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
+		local reading = state.open and state.mode == "document" and os.clock() - state.paperAt >= SAME_PRESS
+		if reading and not processed and isUseKey(input.KeyCode) then
+			VaultController:close()
 		end
 	end)
 

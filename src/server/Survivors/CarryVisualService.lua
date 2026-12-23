@@ -78,6 +78,7 @@ local MapConfig = require(Shared.Config.MapConfig)
 local Registry = require(Shared.Util.Registry)
 local RigUtil = require(Shared.Util.RigUtil)
 local Trove = require(Shared.Util.Trove)
+local WallyConfig = require(Shared.Config.WallyConfig)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local KIT = MapConfig.Medkits
@@ -413,11 +414,13 @@ end
 --[[ Refuses to put something enormous in a hand, and does nothing otherwise. A
      supplied prop is already the size its author meant it to be — this is only
      the ceiling, so a model built at map scale by mistake does not become a
-     wardrobe on somebody's arm. ]]
-local function fitToHand(model: Model)
+     wardrobe on somebody's arm. Wally's is lower: he is as broad as he is long, and
+     under the usual ceiling he filled half of his carrier's own view. ]]
+local function fitToHand(model: Model, itemId: string)
 	local longest = longestSide(model)
-	if longest > KIT.CarryMaxSize then
-		scaleModel(model, KIT.CarryMaxSize / math.max(longest, 0.01))
+	local most = if itemId == Enums.Throwable.Wally then WallyConfig.HandSize else KIT.CarryMaxSize
+	if longest > most then
+		scaleModel(model, most / math.max(longest, 0.01))
 	end
 end
 
@@ -495,7 +498,7 @@ local function buildKitModel(itemId: string): Model?
 	if slot == Enums.Slot.Health then
 		fitToBack(model)
 	else
-		fitToHand(model)
+		fitToHand(model, itemId)
 	end
 	return model
 end

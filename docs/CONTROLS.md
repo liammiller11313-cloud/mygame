@@ -122,6 +122,7 @@ not show it there.
   running jump clears 11. Over an edge it comes along too.
 - **Commons in your way are knocked aside**, four in one slide, the way a shove
   does it and without a scratch. The fifth stops you, and so does anything bigger.
+  You do not slide, or walk, between a Tank's legs.
 - **A kill in a slide**, or in the half second after one, pays $1 more and says
   SLIDE KILL beside the crosshair. It has to be the weapon in your hands.
 - A wall ends it. So does going down, being caught, a menu, the message wheel, and
@@ -346,7 +347,8 @@ from PING to a message on the wheel.
 
 **JUMP is beside FIRE, and does what Roblox's own button does.** Hold it and you go
 on jumping. Tap it up to 0.15 seconds before your feet land and it still counts. It
-works in water and on a ladder, it gets you out of a turret, and it never jumps off
+works in water and on a ladder, it gets you out of a turret (a line at the foot of the screen
+says so while you sit in one, but for a thumb, whose JUMP says GET OUT), and it never jumps off
 nothing. Roblox's own is taken off the screen: it draws in the corner where the pad
 is, and the two fought for the same thumb. CROUCH is right over JUMP, and is SLIDE
 while you run.

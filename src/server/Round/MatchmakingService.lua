@@ -113,10 +113,6 @@ local MIN_ADVERTISE_GAP = 5
      just fills the log while every player still gets a round here. ]]
 local REMOTE_FAILURE_LIMIT = 3
 
---[[ Seconds after LEAVE MATCH in which a friend's pick moves nobody: they wanted
-     out of a round a moment ago, whatever has become of it since. ]]
-local LEFT_ALONE = 10
-
 -- A headcount as a sentence says it.
 local NUMBER_WORDS = table.freeze({ "one", "two", "three", "four", "five", "six", "seven", "eight" })
 
@@ -182,12 +178,12 @@ local findYielding: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :
 --[[ How far a party's pick reaches (pickForParty). `takenBy` is the host whose
      pick a member last went along with, `ownWay` the host of a member who has
      picked for themselves since, and is let be until the next round begins.
-     `walkedAt` is when somebody last pressed LEAVE MATCH in a round, on os.clock,
-     and `walkedOut` holds them for as long as that round goes on. ]]
+     `walkedOut` is whoever pressed LEAVE MATCH in a round. No friend's pick moves
+     them, however long ago that was, until they say themselves that they are back
+     (cameBack). ]]
 local along = {
 	takenBy = setmetatable({}, { __mode = "k" }) :: any,
 	ownWay = setmetatable({}, { __mode = "k" }) :: any,
-	walkedAt = setmetatable({}, { __mode = "k" }) :: any,
 	walkedOut = setmetatable({}, { __mode = "k" }) :: any,
 }
 --[[ Whether a round has begun on this server yet. In a party's own server the
@@ -1360,14 +1356,14 @@ local function goesAlong(member: Player, host: Player): boolean
 	if not booted[member] or teleporting[member] or along.ownWay[member] == host then
 		return false
 	end
-	local left = along.walkedAt[member]
-	if left and os.clock() - left < LEFT_ALONE then
-		return false
-	end
-	if roundIsRunning() and along.walkedOut[member] then
-		return false
-	end
-	return not inRound(member)
+	return not along.walkedOut[member] and not inRound(member)
+end
+
+--[[ Somebody who left a match has said that they are back: a mode picked, PLAY AGAIN, a
+     vote for the next map, READY UP, or JOIN on an invitation. From here on they go
+     along with their host again. ]]
+function MatchmakingService:cameBack(player: Player)
+	along.walkedOut[player] = nil
 end
 
 --[[ One member brought along: their request made for them, and a line that says
@@ -1391,8 +1387,9 @@ end
 
 	A host's pick is made for everybody in their party who is in the menu too, so
 	that PLAY means "us" to somebody who has gathered three friends. The rest
-	stay as they are: whoever is in the round, has just walked out of one, is
-	still loading, or has picked for themselves since the last time.
+	stay as they are: whoever is in the round, has walked out of one and not said
+	that they are back, is still loading, or has picked for themselves since the
+	last time.
 
 	Their votes are in before the host's request is answered: Versus needs four,
 	and a party of four has them.
@@ -1403,6 +1400,7 @@ end
 function MatchmakingService:pickForParty(player: Player, requested: any): boolean
 	-- A member who picks for themselves is let be from then on.
 	along.ownWay[player] = along.takenBy[player]
+	self:cameBack(player)
 
 	local mode = normalizeMode(requested)
 	local lobbies = Registry.find("LobbyService")
@@ -1444,10 +1442,16 @@ function MatchmakingService:pickForParty(player: Player, requested: any): boolea
 	return taken
 end
 
---[[ LobbyService's word that somebody has just joined this host's party. With the
-     lobby counting down to what the host picked, they are in on it: the friend
-     who says yes a moment after PLAY is who it was pressed for. ]]
+--[[ LobbyService's word that somebody has just joined this host's party, or is READY
+     in it. ]]
 function MatchmakingService:onPartyJoined(member: Player, host: Player)
+	self:cameBack(member)
+	self:_catchUp(member, host)
+end
+
+--[[ With the lobby counting down to what the host picked, a member is in on it: the
+     friend who says yes a moment after PLAY is who it was pressed for. ]]
+function MatchmakingService:_catchUp(member: Player, host: Player)
 	local mode = desired[host]
 	if roundIsRunning() or not mode or not pickedFresh[host] or not inMatch(host) then
 		return
@@ -1583,7 +1587,6 @@ function MatchmakingService:_step()
 		if not running then
 			-- The round just ended. Clear the claim so the next one is voted for
 			-- from scratch, and hold the clock through the scoreboard.
-			table.clear(along.walkedOut)
 			claimedMode = nil
 			countdownEndsAt = 0
 			lobbyHoldUntil = serverNow() + MM.PostRoundDuration
@@ -1676,6 +1679,7 @@ function MatchmakingService:start()
 		lastRequestAt[player] = now
 		-- A row of FIND SERVERS names its server as well; every other pick names a mode alone.
 		if id ~= nil then
+			self:cameBack(player)
 			joinListed(player, id)
 			return
 		end
@@ -1686,7 +1690,6 @@ function MatchmakingService:start()
 	     the last one out can end the round before this hears of it. ]]
 	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, function(player: Player)
 		if roundIsRunning() or wasRunning then
-			along.walkedAt[player] = os.clock()
 			along.walkedOut[player] = true
 			return
 		end
@@ -1699,7 +1702,7 @@ function MatchmakingService:start()
 				local lobbies = Registry.find("LobbyService")
 				if player.Parent and not inMatch(player) and lobbies and lobbies:hostOf(player) == host then
 					pickedFresh[player] = nil
-					self:onPartyJoined(player, host)
+					self:_catchUp(player, host)
 				end
 			end)
 		end

@@ -2613,11 +2613,11 @@ local function buildNav()
 		     it) and the word stands in the middle of its cell (layoutColumns).
 		     Made before MenuFeel takes the cell over, so it rides the cell's
 		     face with the rest of what the cell draws. ]]
-		local pip = nil
+		local pip, word = nil, 0
 		if definition.id == "Career" then
 			pip = Widgets.frame(holder, "Pip", COLOR.Accent, 0)
 			local TextService = game:GetService("TextService")
-			local ok, word = pcall(
+			local ok, bounds = pcall(
 				TextService.GetTextSize,
 				TextService,
 				definition.title,
@@ -2625,9 +2625,8 @@ local function buildNav()
 				FONT.Heading,
 				Vector2.new(9999, 100)
 			)
-			-- Half the word, which the label's own weight sets a little wider than the one measured.
-			local half = if ok then word.X * 0.52 else TEXT.Large
-			pip.Position = UDim2.new(0.5, math.ceil(half) + 3, 0.5, -MENU.CAREER_PIP * 1.5)
+			-- The label's own weight sets it a little wider than the one measured.
+			word = if ok then bounds.X * 1.04 else TEXT.Large * 2
 			pip.Size = UDim2.fromOffset(MENU.CAREER_PIP, MENU.CAREER_PIP)
 			pip.Visible = false
 		end
@@ -2657,6 +2656,7 @@ local function buildNav()
 			-- nil on the first cell, and on every cell but CAREER.
 			separator = separator,
 			pip = pip,
+			word = word,
 		})
 
 		--[[ Reachable without a cursor: PLAY takes selection when the menu opens,
@@ -2695,6 +2695,15 @@ local function refreshCareerLine()
 		local gotMarker, marker = pcall(career.marker, career)
 		for _, entry in navEntries do
 			if entry.pip then
+				--[[ The word grows to MaxTextSize, which is in REAL px whatever layer it
+				     is in: at a phone's three quarters it is a third wider than it
+				     measures, and the dot stood on its last letter. ]]
+				entry.pip.Position = UDim2.new(
+					0.5,
+					math.ceil(entry.word / 2 / layers[1].scale.Scale) + 5,
+					0.5,
+					-MENU.CAREER_PIP * 1.5
+				)
 				entry.pip.Visible = compactLayout and gotMarker and marker ~= nil
 			end
 		end

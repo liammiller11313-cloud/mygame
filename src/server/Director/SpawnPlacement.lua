@@ -229,6 +229,15 @@ local BROKEN_NODES_NAMED = 4
      keys: a map swap destroys the nodes and this must not hold them alive. ]]
 local nodeUsedAt = (setmetatable({}, { __mode = "k" }) :: any) :: { [Instance]: number }
 
+--[[ How many bodies put on each node were given up without having come nearer to
+     anybody, this round, and how many of those it takes for the node to be left out.
+     See lostFrom. ]]
+local lostAt = (setmetatable({}, { __mode = "k" }) :: any) :: { [Instance]: number }
+local LOST_FOR_GOOD = 2
+-- As far from a node as a batch is scattered round it, and a floor's height over or under it.
+local LOST_NEAR = 4
+local LOST_HIGH = 12
+
 --[[
 	How far the ceiling opens when the strict search finds nothing at all.
 
@@ -408,7 +417,13 @@ end
 local function shuffleNodes()
 	table.clear(nodeOrder)
 	for _, node in nodeCache do
-		table.insert(nodeOrder, node)
+		if (lostAt[node] or 0) < LOST_FOR_GOOD then
+			table.insert(nodeOrder, node)
+		end
+	end
+	-- None left: a team nobody can reach just now says nothing about the nodes.
+	if #nodeOrder == 0 then
+		table.move(nodeCache, 1, #nodeCache, 1, nodeOrder)
 	end
 	for index = #nodeOrder, 2, -1 do
 		local swap = random:NextInteger(1, index)
@@ -667,6 +682,23 @@ function SpawnPlacement.settle(point: Vector3, kind: string?): Vector3?
 		return nil
 	end
 	return ground
+end
+
+--[[ The Director's word that a body it put at `position` never got nearer to anybody.
+     A second one from the same node, and the node is left out until the next round:
+     each of them holds one of the horde's places for as long as it takes to give it up. ]]
+function SpawnPlacement.lostFrom(position: Vector3)
+	for _, node in nodeCache do
+		local off = position - node.Position
+		if math.abs(off.Y) <= LOST_HIGH and off.X * off.X + off.Z * off.Z <= LOST_NEAR * LOST_NEAR then
+			lostAt[node] = (lostAt[node] or 0) + 1
+		end
+	end
+end
+
+-- A new round: every node counts again.
+function SpawnPlacement.forgetLost()
+	table.clear(lostAt)
 end
 
 --[[

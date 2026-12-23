@@ -47,6 +47,14 @@ local WallyConfig = table.freeze({
 	DamageScale = 1.5,
 	GraceSeconds = 2.5,
 
+	--[[ The most he measures along his longest side, in studs. The model may come in at
+	     any size: whatever the game makes of it is a clone, and the clone is brought down
+	     to this (PlaceholderFactory). A smaller one stays as it is. And in a hand, which
+	     is a stud and a half in front of its owner's own eyes: no bigger than a medkit is
+	     there, and clear of the crosshair. ]]
+	Size = 2,
+	HandSize = 1.2,
+
 	-- How far ahead of the carrier THROW sets him down.
 	SetDownDistance = 5,
 	-- Seconds between Chime plays while AudioConfig.Wally.MusicBox has no id.

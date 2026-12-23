@@ -3984,7 +3984,8 @@ local function placeCamera(state, t: number, dt: number, heliPosition: Vector3)
 		     over the ground, and lifting it off anything under the flight would
 		     shake it loose of its mount. ]]
 		if not CutsceneTimeline.rides(t, state.frame) then
-			position = aboveGround(position, state.climbParams or state.params)
+			local params = state.climbParams or state.params
+			position = aboveGround(position, if state.clear then state.clear.past(params) else params)
 		end
 	else
 		--[[ Put once per shot — the tracking shots turn to follow, they never
@@ -3999,6 +4000,10 @@ local function placeCamera(state, t: number, dt: number, heliPosition: Vector3)
 			local away = position - anchor
 			-- Spotted, once settled, stands where it was weighed, clear of all that (CutsceneSpotted).
 			local settled = shot == "Spotted" and state.frame.spotted ~= nil
+			if state.clear then
+				-- Through a tree that will not be drawn, not up against it (CutsceneClear).
+				params = state.clear.placing(anchor, position, params)
+			end
 			if away.Magnitude > 0.1 and not settled then
 				local stand, reach = standOff(anchor, away, params)
 				if stand then
@@ -4023,6 +4028,10 @@ local function placeCamera(state, t: number, dt: number, heliPosition: Vector3)
 			state.cameraPosition = position
 		end
 		position = state.cameraPosition
+	end
+	if state.clear then
+		-- What of the map hides what this take is about is not drawn (CutsceneClear).
+		state.clear.step(t, dt, shot, position)
 	end
 
 	local frame = CFrame.lookAt(position, state.look)
@@ -4149,7 +4158,8 @@ local function driveHelicopter(state, t: number, dt: number): CFrame
 			local reach, width = CutsceneTimeline.beam(t)
 			local origin = parts.lens.Position
 			local direction = parts.lens.CFrame.RightVector
-			local hit = Workspace:Raycast(origin, direction * reach, state.params)
+			local params = if state.clear then state.clear.past(state.params) else state.params
+			local hit = Workspace:Raycast(origin, direction * reach, params)
 			state.beamEnd.Position = if hit then hit.Position else origin + direction * reach
 			if width ~= state.beam.Width1 then
 				state.beam.Width1 = width
@@ -5077,6 +5087,30 @@ function CutsceneController:play(spec): boolean
 			state.settleSpotted = watch
 		else
 			warnOnce("spotted", "Spotted's camera keeps its usual place: " .. tostring(watch))
+		end
+		--[[ And what of the map would hide it all, a tree over the lens or in
+		     front of the helicopter, is not drawn while it does
+		     (CutsceneClear). In the trove, which puts it back however this
+		     ends; a fault in it costs the film only that. ]]
+		local cleared, clear = pcall(function()
+			return require(script.Parent.CutsceneClear).build({
+				frame = frame,
+				model = model,
+				parts = state.parts,
+				mast = state.mast or {},
+				boarders = state.boarders,
+				reduced = state.reduced,
+				rays = function()
+					return rayParams({ model })
+				end,
+				warn = warnOnce,
+			})
+		end)
+		if cleared then
+			state.clear = clear
+			state.trove:add(clear.stop)
+		else
+			warnOnce("clear", "the film goes on with whatever stands in its way: " .. tostring(clear))
 		end
 		--[[ Each run planned again every frame until it starts (planRun), from
 		     wherever its boarder has moved to, so it still arrives on time:

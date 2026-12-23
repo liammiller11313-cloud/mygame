@@ -198,6 +198,12 @@ end
 
 -- ── publishing ──────────────────────────────────────────────────────────────
 
+--[[ Whether an id is an account's. The players of a Studio test have -1, -2 and so on,
+     and there are rows like that on the boards from before this was asked. ]]
+local function isAccount(userId: number?): boolean
+	return userId ~= nil and userId > 0
+end
+
 --[[
 	Writes one player's value to one board.
 
@@ -208,8 +214,14 @@ end
 	lock), and an UpdateAsync costs the same budget while adding a read. The store
 	is a published copy of a number the profile owns, so it is written, not
 	negotiated.
+
+	Never from Studio, which has the same store as the published game: a test would put
+	its scores in front of everybody who plays.
 ]]
 local function publish(board: any, userId: number, value: number)
+	if RunService:IsStudio() or not isAccount(userId) then
+		return
+	end
 	local store = storeFor(board)
 	if not store then
 		return
@@ -470,11 +482,30 @@ local function fetch(board: any)
 		return
 	end
 
-	local ok, result = pcall(function()
+	local ok, result = pcall(function(): any
 		--[[ false = descending, which is the whole point: the top of a board is
 		     the largest values. Same number for the page size and the row count
 		     because a page is exactly what gets drawn. ]]
-		return store:GetSortedAsync(false, LeaderboardConfig.Rows):GetCurrentPage()
+		local listing = store:GetSortedAsync(false, LeaderboardConfig.Rows)
+		local first = listing:GetCurrentPage()
+		local kept = {}
+		for _, entry in first do
+			if isAccount(tonumber(entry.key)) then
+				table.insert(kept, entry)
+			end
+		end
+		-- Nobody loses a place to a row that is left out: the next page fills them up.
+		if #kept < #first and not listing.IsFinished then
+			local more = pcall(function()
+				listing:AdvanceToNextPageAsync()
+			end)
+			for _, entry in if more then listing:GetCurrentPage() else {} do
+				if #kept < LeaderboardConfig.Rows and isAccount(tonumber(entry.key)) then
+					table.insert(kept, entry)
+				end
+			end
+		end
+		return kept
 	end)
 
 	if not ok or typeof(result) ~= "table" then

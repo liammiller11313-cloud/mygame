@@ -58,8 +58,9 @@ The quick way is a party, and it is on the main menu itself:
    screen is the same as picking the mode. After a Classic win the next round starts by
    itself.
 
-A pick takes nobody out of a round, and nobody who has just used LEAVE MATCH. Whoever picks
-something for themselves is let be until the next round. The x on a face, on the PARTY page,
+A pick takes nobody out of a round, and nobody who has used LEAVE MATCH: they stay in the
+menu, however long ago it was, until they press PLAY and a mode, vote on the map, say READY
+UP or JOIN a party. RETURN TO LOBBY after a round is not leaving. Whoever picks something for themselves is let be until the next round. The x on a face, on the PARTY page,
 takes somebody out of the party; LEAVE PARTY is there for everybody else.
 
 Without a party each of you picks for yourself. As soon as one has, PLAY says so to the

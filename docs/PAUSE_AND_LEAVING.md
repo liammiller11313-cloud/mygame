@@ -25,6 +25,20 @@ There is no reply remote and there does not need to be one. The answer is the
 `FL_Paused` attribute on Workspace, which every client watches anyway — a
 refusal is simply the attribute not changing.
 
+### It lasts as long as anything of it is up
+
+SETTINGS, HOW TO PLAY, BACKPACK, CAREER and REQUISITIONS each take the place of the
+list, and closing one, whichever way, brings the list back. The round stays stopped
+all through that, HOW TO PLAY opened from SETTINGS included; RESUME is what starts
+it. It used to start as the list went, with the horde coming at somebody who was
+reading SETTINGS. In company the list comes back in the same way and nothing is
+stopped.
+
+`PauseController` is the one place that asks for the pause and lets it go
+(`setHold`, and `holdRound` for HOW TO PLAY). The round over, a death, the main menu
+or a film ends it at once, list and all, whatever was up. A panel that was open
+already when PAUSE was pressed is not drawn until the list goes.
+
 ### What actually stops
 
 - **The horde.** InfectedService's loop stops, and every body stands where it is,

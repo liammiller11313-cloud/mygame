@@ -77,6 +77,11 @@ export type InfectedDefinition = {
 	     Commons and the specials are all standard-sized rigs where a multiplier
 	     means what it says. ]]
 	targetHeight: number?,
+	--[[ Half of the room its legs take on the floor, in studs, for the ones so big that
+	     the solid part of them hangs over a survivor's head (Util/BigBody). It ends a
+	     slide and keeps people from walking between its legs. Well inside its reach
+	     (attack.range), and nil for whoever is stopped by bodies as they are. ]]
+	legRadius: number?,
 	outlineColor: Color3, -- silhouette colour when highlighted through walls
 
 	-- Gore tuning; see GoreConfig for how these combine with weapon gibPower
@@ -582,6 +587,7 @@ InfectedConfig.Definitions = {
 		bodyColor = Color3.fromRGB(126, 98, 82),
 		accentColor = Color3.fromRGB(88, 62, 52),
 		scale = 2.35,
+		legRadius = 2.4,
 		outlineColor = Color3.fromRGB(232, 48, 32),
 
 		gibThreshold = 2000,
@@ -667,6 +673,7 @@ InfectedConfig.Definitions = {
 		     in agreement so a grey-boxed Metallic is the same size as the real
 		     one. Change targetHeight and this has to be re-solved. ]]
 		scale = 2.98,
+		legRadius = 2.6,
 		--[[
 			Seventeen studs, and the number it is measured against is a Tank.
 
@@ -795,6 +802,7 @@ InfectedConfig.Definitions = {
 		     grey-box proportions add up to 5.70 studs, and 5.70 x 2.11 is 12.0.
 		     Only ever builds the fallback rig. ]]
 		scale = 2.11,
+		legRadius = 2,
 		--[[ Twelve studs — under a Tank's measured 13.6, which is the only size
 		     statement worth making about it. It is not the biggest thing on the
 		     map and it should not look like it is: what makes it a boss is what

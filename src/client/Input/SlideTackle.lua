@@ -15,7 +15,8 @@
 	every shot.
 
 	Anything bigger than a Common is not looked at, and neither is the fifth one. Those
-	are run into, and that is the end of the slide.
+	are run into, and that is the end of the slide. A Tank is too tall to be run into, so
+	SlideController ends it at his feet, and it looks no further than that.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

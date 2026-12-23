@@ -2001,7 +2001,9 @@ function SettingsController:start()
 				end
 				local pause = Registry.find("PauseController")
 				if pause and typeof(pause.isOpen) == "function" and pause:isOpen() then
-					pcall(pause.close, pause)
+					-- As SETTINGS on its list: the round stays stopped, and the list comes back.
+					pcall(pause.choose, pause, "Settings")
+					return
 				end
 			end
 			SettingsController:toggle()

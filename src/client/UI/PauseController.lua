@@ -37,6 +37,14 @@
 	Either way the menu still does what every other menu here does — suppress
 	input, free the cursor, dim the world.
 
+	── AND WHAT IT LEADS TO KEEPS IT ────────────────────────────────────────────
+	SETTINGS, HOW TO PLAY, BACKPACK, CAREER and REQUISITIONS each take the place of
+	this list, and putting one away brings the list back. The pause used to end with
+	the list, so the horde came while somebody alone was reading SETTINGS. It is held
+	now for as long as anything of this is up (setHold), HOW TO PLAY opened over
+	SETTINGS included, and only RESUME, LEAVE MATCH or the round itself ends it. In
+	company the list comes back just the same and says the round is running.
+
 	── LEAVE MATCH ──────────────────────────────────────────────────────────────
 	Takes the player OUT of the round and back to the lobby. It used to open the
 	main menu over a round the player was still very much in — which meant a
@@ -56,6 +64,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -138,6 +147,35 @@ local ENTRIES = {
 	{ id = "Menu", title = "LEAVE MATCH", line = "You drop out. The round goes on without you." },
 }
 
+--[[ The entries that open a panel in the place of this list: whose it is, how it opens,
+     how it is asked whether it is up, and how it is put away. HOW TO PLAY shares its
+     screen with the ready gate's page, which comes back after it. ]]
+local LEADS = {
+	HowTo = { name = "BriefController", open = "openHowTo", up = "isHowTo", close = "dismiss" },
+	Backpack = { name = "BackpackController", open = "open", up = "isOpen", close = "close" },
+	Requisitions = { name = "RequisitionController", open = "open", up = "isOpen", close = "close" },
+	Career = { name = "CareerController", open = "open", up = "isOpen", close = "close" },
+	Settings = { name = "SettingsController", open = "open", up = "isOpen", close = "close" },
+}
+
+--[[ The ScreenGui of each panel this can open over. It is not drawn while the list is up:
+     this one's scrim lets the world through, and a panel under it is read through the list. ]]
+local BEHIND = {
+	ShopController = "FL_Shop",
+	BackpackController = "FL_Backpack",
+	RequisitionController = "FL_Requisitions",
+	CareerController = "FL_Career",
+	AbilityPanelController = "FL_Abilities_Panel",
+	PlayController = "FL_Play",
+	VaultController = "FL_Vault",
+	GeneratorController = "FL_Generator",
+	LoadoutController = "FL_Loadouts",
+	BriefController = "FL_Brief",
+}
+
+-- An ask that was not answered is made again this often, in seconds, while there is nobody else.
+local ASK_AGAIN = 1
+
 local PauseController = {}
 
 local trove = Trove.new()
@@ -157,7 +195,19 @@ local state = {
 	     The main menu turns this off with everything else it suppresses. ]]
 	allowed = true,
 	suppressed = false,
+	-- The entry whose panel is up in the place of the list, a key of LEADS.
+	visit = nil :: string?,
+	askedAt = 0,
+	--[[ Whether the pause is being held in a round, and by somebody still in it: what the
+	     round ending or their death then puts an end to. ]]
+	live = false,
+	standing = false,
 }
+
+-- Who wants the round to stand still: this list and what it leads to, and HOW TO PLAY.
+local holds: { [string]: boolean } = {}
+-- The panels that are up under the list and not drawn for now, by their controller's name.
+local hidden: { [string]: ScreenGui } = {}
 
 local restore = {
 	--[[ Owned here, written by FreeCursor. These screens nest — this one can open
@@ -211,13 +261,22 @@ local function cutsceneRunning(): boolean
 	return asked and fading == true
 end
 
-local function panelIsOpen(name: string): boolean
+local function says(name: string, method: string): boolean
 	local other = Registry.find(name)
-	if not other or typeof(other.isOpen) ~= "function" then
+	if not other or typeof(other[method]) ~= "function" then
 		return false
 	end
-	local ok, open = pcall(other.isOpen, other)
-	return ok and open == true
+	local ok, answer = pcall(other[method], other)
+	return ok and answer == true
+end
+
+local function panelIsOpen(name: string): boolean
+	return says(name, "isOpen")
+end
+
+local function visitIsUp(): boolean
+	local lead = state.visit and LEADS[state.visit]
+	return lead ~= nil and says(lead.name, lead.up)
 end
 
 --[[ Whether this is over another full panel. It opens over BACKPACK and the rest
@@ -257,6 +316,71 @@ local function refreshButton()
 		return
 	end
 	buttonGui.Enabled = state.allowed and not state.open and not menuIsOpen()
+end
+
+-- ── the pause ───────────────────────────────────────────────────────────────
+
+local function roundIsOn(): boolean
+	local round = Workspace:GetAttribute(GA.RoundState)
+	return round == Enums.RoundState.InProgress or round == Enums.RoundState.Starting
+end
+
+local function isStanding(): boolean
+	local mine = Attributes.get(player, PA.State, STATE.Spectating)
+	return mine ~= STATE.Dead and mine ~= STATE.Spectating
+end
+
+local function markLive()
+	state.live = roundIsOn() and not menuIsOpen()
+	state.standing = state.live and isStanding()
+end
+
+local function sendPause(wanted: boolean)
+	state.askedAt = os.clock()
+	Remotes.Event.SetPause:FireServer(wanted)
+end
+
+--[[ The one place that asks for the pause and lets it go. Asked for with the first who
+     wants it and let go with the last, so a page put away over SETTINGS does not start
+     the round under SETTINGS. A release goes out whether or not the pause was ever
+     granted: it is a no-op there, and only releasing what this client believes in is how
+     the two end up disagreeing about whether the horde may move. ]]
+local function setHold(who: string, wanted: boolean)
+	local was = next(holds) ~= nil
+	holds[who] = if wanted then true else nil
+	local now = next(holds) ~= nil
+	if now and not was then
+		markLive()
+	end
+	if now ~= was then
+		sendPause(now)
+	end
+end
+
+-- ── what is under it ────────────────────────────────────────────────────────
+
+local function hideBehind()
+	for name, screen in BEHIND do
+		if panelIsOpen(name) then
+			local other = player.PlayerGui:FindFirstChild(screen)
+			if other and other.Enabled then
+				other.Enabled = false
+				hidden[name] = other
+			end
+		end
+	end
+end
+
+-- One of them, or all. Not one that was closed while it could not be seen.
+local function showBehind(only: string?)
+	for name, screen in table.clone(hidden) do
+		if only == nil or only == name then
+			hidden[name] = nil
+			if panelIsOpen(name) then
+				screen.Enabled = true
+			end
+		end
+	end
 end
 
 -- ── suppression ─────────────────────────────────────────────────────────────
@@ -349,8 +473,7 @@ local function refreshSubtitle()
 	     Nobody was ever misled into danger by it, which is why it survived — but
 	     a pause menu whose one job is to be honest about what is happening behind
 	     it should not be wrong in the one state where nothing is. ]]
-	local round = Workspace:GetAttribute(GA.RoundState)
-	if round ~= Enums.RoundState.InProgress and round ~= Enums.RoundState.Starting then
+	if not roundIsOn() then
 		subtitle.Text = "NO ROUND IS RUNNING."
 		return
 	end
@@ -371,6 +494,55 @@ end
 
 -- ── the entries ─────────────────────────────────────────────────────────────
 
+-- Off the screen, and nothing else: what comes next has the pause and what is under this.
+local function putAway()
+	state.open = false
+	gui.Enabled = false
+	GamepadFocus.release(entries[1] and entries[1].button)
+	setSuppressed(false)
+	claimCursor(false)
+	--[[ The menu can have opened underneath while this was up — RETURN TO MAIN
+	     MENU does exactly that — in which case the restore above has just handed
+	     input and gamepad selection back over a menu that is still on screen. ]]
+	if menuIsOpen() then
+		callController("MainMenuController", "reassertSuppression")
+	end
+	refreshButton()
+end
+
+-- `id` is the entry a controller starts on: the one somebody is coming back from.
+local function putUp(id: string?)
+	state.visit = nil
+	state.open = true
+	gui.Enabled = true
+	hideBehind()
+	--[[ Asked before the line is written, so a granted pause is already true by
+	     the time the first frame of the menu is drawn rather than correcting
+	     itself a moment later. The server refuses in company and the line below
+	     stays honest on its own. ]]
+	setHold("Pause", true)
+	refreshSubtitle()
+
+	setSuppressed(not menuIsOpen())
+	claimCursor(true)
+	refreshButton()
+	local at = 1
+	for index, definition in ENTRIES do
+		at = if definition.id == id then index else at
+	end
+	GamepadFocus.capture(entries[at] and entries[at].button)
+end
+
+-- Nothing of it is left: no list, no pause, no way back to either.
+local function letGo()
+	state.visit = nil
+	if state.open then
+		putAway()
+	end
+	showBehind()
+	setHold("Pause", false)
+end
+
 local function activate(id: string)
 	--[[ One full panel at a time. Whatever this was over goes too, or the CLOSE of the
 	     one opened here would hand the controls back under it. ]]
@@ -379,30 +551,27 @@ local function activate(id: string)
 			callController(name, "close")
 		end
 	end
-	if id == "Resume" then
+	local lead = LEADS[id]
+	if lead then
+		--[[ The list goes first. Each of these does its own suppression and its own
+		     gamepad capture, and two overlays holding both at once is how a player ends
+		     up unable to close either. Over the main menu, or with no round, there is
+		     nothing to hold and nothing to come back to: there it leads on for good. ]]
+		-- And not for one that was up under the list all along: that is RESUME, and it goes with the gate.
+		if roundIsOn() and not menuIsOpen() and not says(lead.name, lead.up) then
+			putAway()
+			state.visit = id
+		else
+			letGo()
+		end
+		-- REQUISITIONS can have been under the list all along, at the ready gate.
+		showBehind(lead.name)
+		callController(lead.name, lead.open)
+		if state.visit and not visitIsUp() then
+			letGo()
+		end
+	elseif id == "Resume" then
 		PauseController:close()
-	elseif id == "HowTo" then
-		-- Closed first, for the same reason SETTINGS is. See below.
-		PauseController:close()
-		callController("BriefController", "openHowTo")
-	elseif id == "Backpack" then
-		-- Closed first, for the same reason SETTINGS is. See below.
-		PauseController:close()
-		callController("BackpackController", "open")
-	elseif id == "Requisitions" then
-		-- Closed first, for the same reason SETTINGS is. See below.
-		PauseController:close()
-		callController("RequisitionController", "open")
-	elseif id == "Career" then
-		-- Closed first, for the same reason SETTINGS is. See below.
-		PauseController:close()
-		callController("CareerController", "open")
-	elseif id == "Settings" then
-		--[[ Closed first. The settings panel does its own suppression and its
-		     own gamepad capture, and two overlays holding both at once is how a
-		     player ends up unable to close either. ]]
-		PauseController:close()
-		callController("SettingsController", "open")
 	elseif id == "Menu" then
 		--[[ Asked before the menu opens, so the round has already let go by the
 		     time the player is looking at the lobby. The server ignores it when
@@ -411,6 +580,45 @@ local function activate(id: string)
 		Remotes.Event.LeaveMatch:FireServer()
 		PauseController:close()
 		callController("MainMenuController", "open")
+	end
+end
+
+--[[ Looked at every frame there is something to look after. The panel the list led to can be
+     put away by its CLOSE, its key, B or whatever comes next, and each of those ends here.
+     And what ends it all does not say so to this file: the round over, a death, the main
+     menu, a film. Then neither the pause nor the list is left, whatever was up. ]]
+local function look()
+	if next(holds) == nil then
+		return
+	end
+	if not state.live then
+		-- Opened in the lobby, and the round has started under it.
+		markLive()
+	elseif not roundIsOn() or menuIsOpen() or cutsceneRunning() or (state.standing and not isStanding()) then
+		letGo()
+		table.clear(holds)
+		sendPause(false)
+		return
+	end
+	if state.open then
+		hideBehind()
+	elseif state.visit and not visitIsUp() then
+		if panelIsOpen("SettingsController") then
+			letGo()
+		else
+			putUp(state.visit)
+		end
+	end
+	--[[ The server drops an ask that comes right after another, and gives no answer to one it
+	     refuses. Only with nobody else there: in company the answer is no. ]]
+	if
+		next(holds) ~= nil
+		and state.live
+		and Workspace:GetAttribute(GA.Paused) ~= true
+		and #Players:GetPlayers() == 1
+		and os.clock() - state.askedAt >= ASK_AGAIN
+	then
+		sendPause(true)
 	end
 end
 
@@ -676,25 +884,20 @@ end
 
 --[[ Not over SETTINGS, whoever asks. A row there may be waiting for a key, and P
      and a pad's View button are both keys: the one that was meant for the row
-     opened this on top of it. ]]
+     opened this on top of it. Over any other panel it led to, it is the way back
+     to the list. That one goes, unless it is REQUISITIONS at the ready gate,
+     which is not this one's to put away. ]]
 function PauseController:open()
 	if state.open or cutsceneRunning() or panelIsOpen("SettingsController") then
 		return
 	end
-	state.open = true
-	gui.Enabled = true
-
-	--[[ Asked before the line is written, so a granted pause is already true by
-	     the time the first frame of the menu is drawn rather than correcting
-	     itself a moment later. The server refuses in company and the line below
-	     stays honest on its own. ]]
-	Remotes.Event.SetPause:FireServer(true)
-	refreshSubtitle()
-
-	setSuppressed(not menuIsOpen())
-	claimCursor(true)
-	refreshButton()
-	GamepadFocus.capture(entries[1] and entries[1].button)
+	local visit = state.visit
+	state.visit = nil
+	local lead = visit and LEADS[visit]
+	if lead and says(lead.name, lead.up) and not says(lead.name, "leavesControls") then
+		callController(lead.name, lead.close)
+	end
+	putUp(visit)
 	UiSound.play(AudioConfig.UI.MenuConfirm)
 end
 
@@ -702,24 +905,22 @@ function PauseController:close()
 	if not state.open then
 		return
 	end
-	state.open = false
-	gui.Enabled = false
-	--[[ Unconditional. Asking the server to release a pause it never granted is
-	     a no-op there, and the alternative — only releasing when this client
-	     believes it is paused — is how a client and a server end up disagreeing
-	     about whether the horde is allowed to move. ]]
-	Remotes.Event.SetPause:FireServer(false)
-	GamepadFocus.release(entries[1] and entries[1].button)
-	setSuppressed(false)
-	claimCursor(false)
-	--[[ The menu can have opened underneath while this was up — RETURN TO MAIN
-	     MENU does exactly that — in which case the restore above has just handed
-	     input and gamepad selection back over a menu that is still on screen. ]]
-	if menuIsOpen() then
-		callController("MainMenuController", "reassertSuppression")
-	end
-	refreshButton()
+	letGo()
 	UiSound.play(AudioConfig.UI.MenuBack)
+end
+
+--[[ One of its entries, as if it had been pressed. For a key that opens the same panel
+     while the list is up. ]]
+function PauseController:choose(id: string)
+	if state.open then
+		activate(id)
+	end
+end
+
+--[[ The solo pause for somebody else's screen: HOW TO PLAY has it from SETTINGS too, with no
+     list behind it. ]]
+function PauseController:holdRound(who: string, wanted: boolean)
+	setHold(who, wanted)
 end
 
 function PauseController:toggle()
@@ -754,8 +955,10 @@ function PauseController:start()
 	for _, signal in { Players.PlayerAdded, Players.PlayerRemoving } do
 		trove:connect(signal, function()
 			task.defer(function()
+				if next(holds) ~= nil then
+					sendPause(true)
+				end
 				if state.open then
-					Remotes.Event.SetPause:FireServer(true)
 					refreshSubtitle()
 				end
 			end)
@@ -842,6 +1045,20 @@ function PauseController:start()
 			refreshSubtitle()
 		end
 	end)
+
+	trove:connect(RunService.Heartbeat, look)
+	--[[ And as soon as a panel it led to goes, so that nothing is drawn between the two.
+	     Deferred, because the panel is still in the middle of closing. ]]
+	for _, lead in LEADS do
+		local screen = player.PlayerGui:FindFirstChild(BEHIND[lead.name] or "FL_Settings")
+		if screen then
+			trove:connect(screen:GetPropertyChangedSignal("Enabled"), function()
+				if state.visit then
+					task.defer(look)
+				end
+			end)
+		end
+	end
 
 	refreshButton()
 end

@@ -49,7 +49,7 @@ local RULE = "  " .. string.rep("-", 68)
 -- Read by RigUtil.makeDebris and by every service that reparents a body, so the
 -- names here are a contract, not a preference.
 local COLLISION_GROUPS =
-	{ "Survivor", "Infected", "Debris", "Gib", "TurretSeat", "Shattered", "Ghost", "Pinner" }
+	{ "Survivor", "Infected", "Debris", "Gib", "TurretSeat", "Shattered", "Ghost", "Pinner", "Legs" }
 
 --[[
 	Pairs that must NOT use the Roblox default of "collides with everything".
@@ -159,6 +159,22 @@ local COLLISION_RULES: { { any } } = {
 	{ "Pinner", "TurretSeat", false },
 	{ "Pinner", "Ghost", false },
 	{ "Pinner", "Pinner", false },
+
+	--[[
+		Where a Tank's legs are, on the machine of whoever stands near one
+		(Client/Input/LegRoom). It stops that survivor and is not there for anything
+		else, rays and overlaps included. The server never makes one.
+	]]
+	{ "Legs", "Survivor", true },
+	{ "Legs", "Default", false },
+	{ "Legs", "Infected", false },
+	{ "Legs", "Debris", false },
+	{ "Legs", "Gib", false },
+	{ "Legs", "TurretSeat", false },
+	{ "Legs", "Shattered", false },
+	{ "Legs", "Ghost", false },
+	{ "Legs", "Pinner", false },
+	{ "Legs", "Legs", false },
 }
 
 --[[

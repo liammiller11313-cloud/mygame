@@ -572,8 +572,7 @@ end
 
 --[[ What the footer says when nothing is wrong: how much of the roster is this
      player's, then the promise that it stays theirs. The count is GoalBook's,
-     which is scripts/economy.py's "purchasable" set — the same 32 the pacing
-     report is written about, so a weapon added to the shop moves both. Once
+     and is of the rows here that say OWNED. Once
      every one is theirs, the line says only that. ]]
 local function footerText(): string
 	local store = profile()
@@ -912,7 +911,7 @@ end
 
 	PURCHASED on the WaveCleared sting, as it always was, except for two
 	purchases that are bigger than that and say so instead:
-	  * the one that completes the roster — ROSTER COMPLETE · 32 OF 32, in
+	  * the one that completes the roster — ROSTER COMPLETE · 35 OF 35, in
 	    AccentBright and on UI.LevelUp rather than the shop's own sting,
 	    because it ends a ladder about sixty-five won rounds long;
 	  * the one that was pinned when BUY was pressed — SAVED FOR IT · THE M4A1
@@ -926,8 +925,8 @@ local function announcePurchase(itemId: string, wasPinned: boolean)
 	local owned, total = GoalBook.ownedCount()
 	--[[ The server syncs the new unlock as it grants it and answers after, so
 	     the gun is normally counted already. If the sync is behind the
-	     answer, it is counted here, so the 32nd gun is never mistaken for the
-	     31st. ]]
+	     answer, it is counted here, so the last gun is never mistaken for the
+	     last but one. ]]
 	if roster and store and not store:owns(itemId) then
 		owned += 1
 	end

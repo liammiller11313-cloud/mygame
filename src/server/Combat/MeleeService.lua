@@ -53,6 +53,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local BigBody = require(Shared.Util.BigBody)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GoreConfig = require(Shared.Config.GoreConfig)
@@ -1042,7 +1043,8 @@ function MeleeService:tackle(player: Player, bodies: { any }): number
 		root.CFrame.LookVector,
 		if velocity.Magnitude > 1 then velocity else Vector3.zero
 	)
-	-- Nobody in the crowd hides the one behind them.
+	-- Nobody in the crowd hides the one behind them. A Tank does: it goes no further than him.
+	local open = BigBody.ahead(root.Position, heading)
 	local ignore: { Instance } = survivors:getSurvivorCharacters()
 	local horde = workspace:FindFirstChild("Infected")
 	if horde then
@@ -1069,7 +1071,7 @@ function MeleeService:tackle(player: Player, bodies: { any }): number
 		if offset.Magnitude > SLIDE.TackleReach + TACKLE_SLACK or along < -TACKLE_SLACK then
 			continue
 		end
-		if not RaycastUtil.hasLineOfSight(root.Position, target.Position, ignore) then
+		if along > open or not RaycastUtil.hasLineOfSight(root.Position, target.Position, ignore) then
 			continue
 		end
 		if not survivors:spendTackle(player) then

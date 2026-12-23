@@ -129,7 +129,6 @@ local state = {
 	asking = false, -- and it is going to again
 	holds = nil :: string?, -- "Soft" or "Hard": what it has taken from the player
 	free = false, -- and whether that was there to take, or another panel had it
-	paused = false, -- the solo pause was asked for
 	from = nil :: Instance?, -- where a controller's highlight was
 }
 local restore =
@@ -558,10 +557,10 @@ function BriefController:openHowTo()
 		return
 	end
 	state.from = GuiService.SelectedObject
-	-- The server grants it to somebody who is alone in a round, and to nobody else.
-	state.paused = ask("MainMenuController", "isOpen") ~= true
-	if state.paused then
-		Remotes.Event.SetPause:FireServer(true)
+	--[[ The solo pause is PAUSE's to ask for and to let go (UI/PauseController): this may be
+	     over SETTINGS, which may be holding the round still itself. ]]
+	if ask("MainMenuController", "isOpen") ~= true then
+		ask("PauseController", "holdRound", "HowTo", true)
 	end
 	show(HOW_TO)
 end
@@ -570,16 +569,19 @@ function BriefController:isOpen(): boolean
 	return state.page ~= nil
 end
 
+-- PAUSE asks: its list comes back when HOW TO PLAY goes, and not the ready gate's page.
+function BriefController:isHowTo(): boolean
+	return state.page == HOW_TO
+end
+
 -- Whether it takes only the trigger, as it does at the ready gate. PAUSE asks, opened over it.
 function BriefController:leavesControls(): boolean
 	return state.holds == "Soft"
 end
 
 local function leave(sound: any)
-	if state.paused then
-		state.paused = false
-		Remotes.Event.SetPause:FireServer(false)
-	end
+	-- Whatever page is up now: the gate's can have taken the place of HOW TO PLAY.
+	ask("PauseController", "holdRound", "HowTo", false)
 	state.gate = false
 	hide()
 	UiSound.play(sound)
@@ -665,12 +667,7 @@ function BriefController:start()
 					place()
 				end
 				refresh()
-				local free = state.free
 				hold(state.holds)
-				-- PAUSE was up over it, and let the world go as it closed.
-				if state.paused and state.free and not free then
-					Remotes.Event.SetPause:FireServer(true)
-				end
 			end
 		end
 	end))
