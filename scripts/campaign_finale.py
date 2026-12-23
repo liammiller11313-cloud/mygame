@@ -83,6 +83,7 @@ def read(*parts):
 CAMPAIGN_PATH = ("src", "shared", "Config", "CampaignConfig.lua")
 LANDING_PATH = ("src", "server", "Round", "Campaign", "Landing.lua")
 FINALE_PATH = ("src", "server", "Round", "Campaign", "Finale.lua")
+SWITCH_PATH = ("src", "shared", "Models", "PowerSwitchModel.lua")
 MODELKIT_PATH = ("src", "server", "Round", "Campaign", "ModelKit.lua")
 CUTSCENE_PATH = ("src", "client", "Effects", "CutsceneController.lua")
 SURVIVOR_PATH = ("src", "server", "Survivors", "SurvivorService.lua")
@@ -1021,7 +1022,14 @@ def name_checks():
     named |= set(re.findall(r'\.Name = "([^"]+)"', finale))
     named |= set(re.findall(r'local GLOW_NAME = "([^"]+)"', finale))
     named |= {MODELS["RedBeaconLight"], MODELS["PowerSwitch"], MODELS["Panel"]}
-    check(len(named) >= 8, f"found only {sorted(named)} as the names Finale puts up; the name test is not reading them")
+    # The switch box's parts are the rows of its own model, and the Box it makes by hand.
+    check(
+        "PowerSwitchModel.build(" in finale,
+        "Finale.lua no longer builds its switch box from PowerSwitchModel, whose part names are read below",
+    )
+    switch = read(*SWITCH_PATH)
+    named |= set(re.findall(r'\{\s*"([^"]+)",\s*V\(', switch)) | set(re.findall(r'\bnewPart\("([^"]+)"', switch))
+    check(len(named) >= 30, f"found only {sorted(named)} as the names Finale puts up; the name test is not reading them")
     for name in sorted(named):
         check(
             re.fullmatch(r"beacon\d+", fold(name)) is None,

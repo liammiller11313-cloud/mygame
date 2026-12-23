@@ -41,7 +41,11 @@ frost patch and an explosion have no object to model in the first place. Adding
 a folder for them would be adding a hook nothing could usefully hang on.
 
 If you later want a different look for one of those, it is a change to that
-ability's own build function — not a model drop.
+ability's own build function — not a model drop. The frost field, the strike's
+mark and the heal's ring are drawn by `src/client/Effects/GroundMarks.lua`: a
+table of cracks, a table of shards, and a few numbers for the rest. Their outer
+edge is the radius the ability really has, so change the drawing and leave the
+edge.
 
 ## The airstrike jet
 

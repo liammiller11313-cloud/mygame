@@ -37,7 +37,7 @@ ones you can change.
    160 studs from where you start. RADIO: *"Light towers are dark up the road.
    Get them burning and the radio mast gets power."*
 2. **Wave 1 unlocks tower 1, sealed.** A blue-grey ring appears on the ground
-   round it, 14 studs out, a thin white beam stands over it, and a grey junction
+   round it, 14 studs out, a thin white beam stands over it, and an open junction
    box on its generator, beside its control panel, says what is wrong: `NO FUSE`,
    under a red lamp. RADIO: *"Light tower 1 is missing its fuse. There's a spare
    close by. Find it."* The arrow reads `FUSE` and points at an amber circle on
@@ -89,9 +89,11 @@ white and the team charges it by standing in the ring.
 #### Its puzzle first
 
 A sealed tower's ring is blue-grey and takes nobody: nobody standing in it counts,
-and its bar cannot start. A grey junction box bolted to the tower's generator,
-beside its control panel, says what is wrong on its little screen, under a red
-lamp, and RADIO says it too. Solve it and the box reads `READY` under a green
+and its bar cannot start. A junction box bolted to the tower's generator, beside
+its control panel, in the same paint and with its door folded open, says what is
+wrong on its little screen, under a red lamp, and RADIO says it too. Below the
+screen is what wants doing: an empty fuse socket, a keypad, four named switches
+or torn wires. Solve it and the box reads `READY` under a green
 lamp, the card stamps `LIGHT TOWER 1 READY`, RADIO says *"Light tower 1's got
 power. Stand in the circle to fire it up."*, the ring turns white, and the tower
 charges exactly as below. A tower that goes out and is relit never asks again.
@@ -101,9 +103,9 @@ The puzzle goes by the tower's number:
 
 | Tower | The box says | RADIO says | What you do |
 |---|---|---|---|
-| 1 | `NO FUSE` | *"Light tower 1 is missing its fuse. There's a spare close by. Find it."* | **The fuse.** A spare fuse, a small glowing cartridge, lies in an olive case marked SPARES. `TAKE FUSE`, carry it back, and `FIT FUSE` at the junction box (only whoever carries it is offered FIT). It takes no slot and changes nothing else: you keep your guns, your items, Wally and your speed, teammates see it glowing at your hip, and their card says `NAME HAS THE FUSE`. Go down, get pinned, die or use LEAVE MATCH and it drops where you were, with a small amber circle on it and the stamp `THE FUSE IS DOWN`; hanging from a ledge keeps it. A respawn or a defib, or leaving the server, drops it where you were last seen. Over water, or with no floor under you, it goes straight back to its case, and so does a fuse left on the ground for 45 seconds. Stay within 3 studs of one spot for 45 seconds with it (jumping on the spot does not count as moving) and you put it down at your feet: `YOU PUT THE FUSE DOWN`. |
-| 2 | `LOCKED` | *"Light tower 2's panel is locked. Somebody left the code on a note nearby."* | **The code.** A note on a clipboard has the box's 3-digit code. `READ PANEL NOTE` opens it on your screen (the world stays sharp behind it); the first to read it calls the code out (*"The code's 4 1 7."*), and every card shows it. Then `UNLOCK LIGHT TOWER 2` at the box opens a keypad, `LIGHT TOWER 2 · PANEL`: type the code on it, or with your keyboard's number keys and Enter. A wrong code says `WRONG CODE` and makes you wait a second; five wrong in a row say `PANEL LOCKED` and lock the keypad for you, and only you, for 10 seconds. The right code from anybody opens it, read or not: `PANEL UNLOCKED`. |
-| 3 | `SWITCH FAULT` | *"Light tower 3's switches go in a set order. It's on a tag nearby."* | **The switches.** A tag on a stake lists four switch colours in the order to throw them. `READ SWITCH TAG` (the first reader calls the order out, *"Switch order: BLUE, RED, YELLOW, GREEN."*, and every card shows it), then `SWITCHES LIGHT TOWER 3` at the box opens four switches, each in its colour with its name on it: `LIGHT TOWER 3 · SWITCHES`. Throw them in the tag's order (keys 1 to 4 work too): `SWITCHES SET`, and the box's own handles go down. A wrong order says `WRONG ORDER — THE SWITCHES SNAP BACK` and makes you wait 1.5 seconds, and never says which one was wrong; three wrong in a row lock them for you for 8 seconds. |
+| 1 | `NO FUSE` | *"Light tower 1 is missing its fuse. There's a spare close by. Find it."* | **The fuse.** A spare fuse, a small glowing cartridge, lies in an open olive case marked SPARES. `TAKE FUSE`, carry it back, and `FIT FUSE` at the junction box (only whoever carries it is offered FIT). It takes no slot and changes nothing else: you keep your guns, your items, Wally and your speed, teammates see it glowing at your hip, and their card says `NAME HAS THE FUSE`. Go down, get pinned, die or use LEAVE MATCH and it drops where you were, with a small amber circle on it and the stamp `THE FUSE IS DOWN`; hanging from a ledge keeps it. A respawn or a defib, or leaving the server, drops it where you were last seen. Over water, or with no floor under you, it goes straight back to its case, and so does a fuse left on the ground for 45 seconds. Stay within 3 studs of one spot for 45 seconds with it (jumping on the spot does not count as moving) and you put it down at your feet: `YOU PUT THE FUSE DOWN`. |
+| 2 | `LOCKED` | *"Light tower 2's panel is locked. Somebody left the code on a note nearby."* | **The code.** A note on a clipboard, nailed to a stake with a lantern on it, has the box's 3-digit code. `READ PANEL NOTE` opens it on your screen (the world stays sharp behind it); the first to read it calls the code out (*"The code's 4 1 7."*), and every card shows it. Then `UNLOCK LIGHT TOWER 2` at the box opens a keypad, `LIGHT TOWER 2 · PANEL`: type the code on it, or with your keyboard's number keys and Enter. A wrong code says `WRONG CODE` and makes you wait a second; five wrong in a row say `PANEL LOCKED` and lock the keypad for you, and only you, for 10 seconds. The right code from anybody opens it, read or not: `PANEL UNLOCKED`. |
+| 3 | `SWITCH FAULT` | *"Light tower 3's switches go in a set order. It's on a tag nearby."* | **The switches.** A tag on a stake with orange flagging lists four switch colours in the order to throw them. `READ SWITCH TAG` (the first reader calls the order out, *"Switch order: BLUE, RED, YELLOW, GREEN."*, and every card shows it), then `SWITCHES LIGHT TOWER 3` at the box opens four switches, each in its colour with its name on it: `LIGHT TOWER 3 · SWITCHES`. Throw them in the tag's order (keys 1 to 4 work too): `SWITCHES SET`, and the box's own handles go down. A wrong order says `WRONG ORDER — THE SWITCHES SNAP BACK` and makes you wait 1.5 seconds, and never says which one was wrong; three wrong in a row lock them for you for 8 seconds. |
 | 4 and 5 | `WIRING FAULT` | *"Light tower 4's wiring is shot. Fix it at the junction box."* | **The wiring.** One generator panel at the box, as on Zombieville: `REWIRE LIGHT TOWER 4` opens `LIGHT TOWER 4 · LOOM SPLICE`, `BUS VOLTAGE` or `PHASE ALIGN`, a different one at each tower. A wrong answer says `FAULT — TRY AGAIN` and brings the same panel back, to try again after 1.5 seconds; the right one says `WIRING FIXED`. There is nothing to find, so the arrow stays on the tower. Tower 4 only comes on a route of 900 studs or more, or with four markers; tower 5 only with five. |
 
 A wrong answer at the box also flashes its lamp and screen and buzzes. The waits
@@ -764,15 +766,29 @@ the switch's parts and group them with Cmd+G, then name the Model
   USE on a phone): 3 seconds alone, 3.5 for two, 4 for three or more. A hit
   cancels it, and Adrenaline shortens it, as with every hold. Two people finishing
   together start one finale.
-- After POWER ON the prompt goes away. Nothing else about the switch changes.
+- After POWER ON the prompt goes away. The game's own cabinet (below) is thrown: its
+  lever goes up to `ON`, its screen turns from `POWER OFF` to `POWER ON` and its
+  lamp from red to green, until the round is over. A switch of your own stays as
+  you built it.
 
-**Missing:** a small hazard-striped switch box (2 studs wide, 3 tall, 1 deep, with
-a red lever and a green light) stands on the ground by the mast's foot, on the
-side the team comes from (toward the last light tower), facing them. It tries 5,
-8 and 11 studs out, round eight directions, for the first spot with floor, room
-and a clear line to the foot; failing that, the first spot it can stand on (the
-mast's plinth included); failing that, the foot itself. It never floats. The
-Output says which.
+**Missing:** the game's own hazard-striped switch box stands on the ground by the
+mast's foot, on the side the team comes from (toward the last light tower), facing
+them: an amber breaker cabinet 2 studs wide and 3 tall on a concrete foot, with a
+big red lever on the door, a lit sign and a screen over it, and a caged red lamp on
+the roof. To a body it is a plain 2 x 3 x 1 box, and to a bullet too until the
+finale unlocks; from then on every part of it stops one, as every part of your own
+switch does. It tries 5, 8 and 11 studs out, round eight directions, for the first
+spot with floor, room and a clear line to the foot; failing that, the first spot it
+can stand on (the mast's plinth included); failing that, the foot itself. It never
+floats. The Output says which.
+
+**A plain one of your own** (a few blocks: a plinth, a box, a cap, a dark face, a
+lever) can be swapped for that cabinet. Paste `studio-scripts/BuildPowerSwitch.lua`
+into the command bar: it lists the Power Switch of every map and changes nothing.
+With `SWAP = true` at its top it puts the cabinet where each plain one stood,
+facing the same way, with its pivot at the same height, and parks the old ones in
+ServerStorage > Parked Power Switches; `PUT_BACK = true` puts them back. It leaves
+alone, and names, any switch it is not sure of.
 
 #### `Helicopter Pad` (optional)
 
@@ -968,8 +984,12 @@ ReplicatedStorage
   `Panel`, its middle 3.55 studs over the ring's floor, on the first flat, visible
   face there that looks toward the team, and never over the `Panel` itself. The
   built-in tower's generator housing is that face. With no such face the box
-  stands on a post on the ground in front of the tower, and failing that it hangs
-  in the air in front; the Output says which (section 4).
+  stands on two posts on the ground in front of the tower, and failing that it
+  hangs in the air in front; the Output says which (section 4). Its door folds
+  back 2 studs along your model on the side away from the `Panel`, so keep dials
+  and lettering out of there (4 to 6 studs from the `Panel`). On a face, a cable
+  pipe runs half a stud out of its other side and into the model. Only its front
+  plate takes a player's aim, and none of it is solid.
 - **Missing:** an empty model is ignored and the built-in tower is used, with a
   line in the Output.
 
@@ -1206,7 +1226,7 @@ shows in the Output window; in a live game, open the console with F9. The
 | `[Campaign.Cutscene] the supplied Helicopter could not be copied for the clients: …` | the helicopter in ServerStorage could not be copied across | Move it to `ReplicatedStorage > Assets > Objectives` yourself. |
 | `[CutsceneController] the cutscene could not be built: …` | the escape could not start on that screen, most often because of a broken supplied helicopter | Take your `Helicopter` out of `Assets/Objectives` and try again, and send Claude the line. |
 | `[BuildLightTower] ServerScriptService.Server.Assets.LightTowerModel is missing. Is Rojo connected and synced?` (or `[BuildHelicopter] ReplicatedStorage.Shared.Models.HelicopterModel is missing …`) | the studio-script could not find the game's code in your place | Connect Rojo and sync, then paste it again. |
-| `[BuildLightTower] LightTowerModel failed to load: …` (or `[BuildHelicopter] HelicopterModel failed to load: …`) | the game's model code has an error | Send Claude the line. |
+| `[BuildLightTower] LightTowerModel failed to load: …` (or `[BuildHelicopter] HelicopterModel failed to load: …`, `[BuildPowerSwitch] PowerSwitchModel failed to load: …`) | the game's model code has an error | Send Claude the line. |
 
 A passed-over pad's reasons, word for word (the numbers are what was measured):
 
@@ -1310,8 +1330,9 @@ skipped, or the round is won on time). Copy the whole line and send it to Claude
   `TowerPuzzleSpots.recheck`, `TowerPuzzleSpots.searchCentre` or
   `TowerPuzzleSpots.draw`), after which the puzzle carries on as best it can.
 - `[Campaign.Finale] could not choose the landing zone: …`,
-  `could not explain the landing zone: …` and `could not check the Power Switch: …`
-  (after either of the last two, the round plays on as normal).
+  `could not explain the landing zone: …`, `could not check the Power Switch: …` and
+  `could not throw the switch: …` (after any of the last three, the round plays on
+  as normal).
 - `[Campaign.Cutscene] SurvivorService has no _respawn, so the dead stay down and do
   not board`, `a dead player could not be brought back to board: …`,
   `the escape has no landing zone to fly to, so the round ends without it`,
@@ -1465,18 +1486,29 @@ saw.
 ### Towers
 
 - [ ] Wave 1 brings tower 1 sealed: a blue-grey ring and the thin white beam, the
-      junction box (grey, on the generator beside its control panel) reading
-      `NO FUSE` under a red lamp, RADIO's *"Light tower 1 is missing its fuse …"*,
+      junction box (in the generator's paint, beside its control panel, its door
+      folded open away from it) reading `NO FUSE` under a red lamp over an empty
+      fuse socket, a dashed line round the place and `70A` in it, RADIO's *"Light
+      tower 1 is missing its fuse …"*,
       the arrow reading `FUSE` toward an amber circle and column 20 to 50 studs
       out, the card reading `FIND THE FUSE FOR LIGHT TOWER 1`, the objective
       `Fit a fuse in light tower 1`, and, standing in the ring,
       `FIND THE FUSE — FOLLOW THE AMBER MARKER` with no bar.
+- [ ] The tower's ring and the amber circle are truly round, with no corners and
+      no flicker against the ground, and have a thinner line, short ticks and a
+      faint glow inside the band that fades without bands of its own. (They lie
+      flat, so from beyond about 150 studs they are a faint line; the beams are
+      what shows from there.) Both beams have soft edges with no upright stripes,
+      close up at night as well, and a lit tower's stands right on its lamps.
 - [ ] The fuse lies in its olive SPARES case inside the circle, glowing, never in
       its middle. `PRESS  TAKE FUSE` (E, X, or TAP and USE on a phone): you keep
       your guns and can shoot, a friend sees it glowing at your hip, your
       character says *"Got the fuse."*, the circle goes, the arrow turns back to
       `LIGHT TOWER 1`, your card says `BRING THE FUSE TO LIGHT TOWER 1` and a
-      friend's says `YOURNAME HAS THE FUSE`.
+      friend's says `YOURNAME HAS THE FUSE`. Until you take it the fuse lies
+      straight in the case's middle slot, whichever way the case is turned, and
+      once you have the case is empty. The words on the outside of its lid read
+      the right way up from behind it.
 - [ ] Only you, carrying it, are offered `FIT FUSE` at the box: a clunk, `READY`
       under a green lamp, the stamp `LIGHT TOWER 1 READY`, RADIO's *"Light tower
       1's got power …"*, a white ring, the objective `Fire up light tower 1`, and
@@ -1499,9 +1531,10 @@ saw.
       `PRESS  SWITCHES LIGHT TOWER 3` opens `LIGHT TOWER 3 · SWITCHES`: four
       switches, each in its colour with its name, with a small `[1]` to `[4]` in a
       corner on a keyboard only, and keys 1 to 4 throw them. On the box itself,
-      each handle's coloured knob sits right over its own name, and the four read
-      left to right in the same order as the switches on your screen. The tag's
-      order says `SWITCHES SET` and the box's handles go down; a wrong order says
+      each handle's coloured grip sits right over its own name, the four names
+      are one size, and they read left to right in the same order as the switches
+      on your screen. The tag's order says `SWITCHES SET` and the box's handles go
+      down, every name still readable under them; a wrong order says
       `WRONG ORDER — THE SWITCHES SNAP BACK`, waits 1.5 seconds and never says which
       was wrong; three wrong in a row lock you out for 8 seconds.
 - [ ] Tower 4 (a route of 900 studs or more, or four `Light Tower Spot` markers):
@@ -1617,8 +1650,11 @@ saw.
 - [ ] POWER ON late, during wave 14 or in overtime: the wave box still says
       `FINALE 1/3`, and the card's first segment is the one filling, through the
       first finale wave, as the poster does, then 2/3 and 3/3.
-- [ ] Take the `Power Switch` out: a hazard-striped switch box stands on the floor
-      at the mast's foot, on the team's side, and the Output says so.
+- [ ] Take the `Power Switch` out: the game's hazard-striped switch box (an amber
+      cabinet with a big red lever) stands on the floor at the mast's foot, on the
+      team's side, and the Output says so. POWER ON holds from every side of it. It
+      reads `POWER OFF`, its lever down, under a red lamp; after POWER ON it reads
+      `POWER ON`, its lever up, under a green one, and the next round it is off again.
 - [ ] Take the whole `Finale Beacon` out: POWER ON moves to the last tower's control
       panel (aim at its bare face, not the gauges in front of it; the junction box
       beside it never takes the aim once its puzzle is done), a red light sits on

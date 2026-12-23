@@ -67,6 +67,7 @@ local Remotes = require(Shared.Net.Remotes)
 local RigUtil = require(Shared.Util.RigUtil)
 local Types = require(Shared.Types)
 
+local TankRockModel = require(script.Parent.Parent.Parent.Assets.TankRockModel)
 local Support = require(script.Parent.Support)
 
 local DEFINITION = InfectedConfig.Definitions[Enums.Infected.Tank]
@@ -140,18 +141,17 @@ local ROCK_MIN_RANGE = 26 -- inside this it just swings
 local ROCK_MAX_RANGE = 220
 local ROCK_TEAR_TIME = 1.1 -- visible, audible, and long enough to break sightline
 --[[ How big the rock reads across. stepTear holds it 0.9 of this above the
-     Tank's root, and the torn chunk tearRock builds comes out about this size:
-     a smaller cube at its heart (ROCK_CORE) with slabs standing proud of its
-     faces and corners. ]]
+     Tank's root, and the chunk of road built round the smaller cube at its
+     heart (ROCK_CORE, Assets/TankRockModel) comes out about this size. ]]
 local ROCK_SIZE = 5.5
---[[ The cube at the heart of the rock, and the only part of it the code moves,
-     throws, raycasts and detonates. It is smaller than ROCK_SIZE because of what
-     is welded round it: at 4.33 the finished chunk shows about as much as the
-     old 5.5 cube did from an average angle (0.95 of it, its silhouette averaged
-     over 2,500 view directions with the rebar). On a 4.8 core the same slabs
-     showed 1.17 of it, 23 percent more than they do here. It must stay the
-     biggest part in the rock, which keeps it the assembly's root. Neither the
-     blast nor the ray test depends on it. ]]
+--[[ The cube at the heart of the rock, unseen, and the only part of it the code
+     moves, throws, raycasts and detonates. It is smaller than ROCK_SIZE because
+     of what is welded round it: at 4.33 the finished chunk shows about as much
+     as a 5.5 cube does from an average angle (0.92 of it, its silhouette
+     averaged over 300 view directions with the rebar). The chunk is scaled
+     with it, so a bigger core is a bigger rock. It must stay the biggest part in
+     the rock, which keeps it the assembly's root. Neither the blast nor the ray
+     test depends on it. ]]
 local ROCK_CORE = 4.33
 local ROCK_SPEED = 130 -- studs per second of flight time budget, not muzzle speed
 local ROCK_MIN_FLIGHT = 0.45
@@ -456,6 +456,7 @@ local function retireRock(state: State, position: Vector3, normal: Vector3)
 	for _, descendant in rock:GetDescendants() do
 		if descendant:IsA("BasePart") then
 			descendant.Transparency = 1
+			descendant.CastShadow = false
 		end
 	end
 	local dust = rock:FindFirstChildOfClass("ParticleEmitter")
@@ -470,10 +471,10 @@ local function retireRock(state: State, position: Vector3, normal: Vector3)
 end
 
 --[[ Where a held rock sits: over the Tank's head, a little in front of it,
-     with its torn +Z face, the one the rebar comes out of, turned toward
-     where the Tank is facing. The old cube looked the same from every side, so
-     it was never turned; the torn chunk is not, and held square to the world
-     it slid round the Tank's head as the Tank turned to aim. ]]
+     with its +Z side turned toward where the Tank is facing. That is the side
+     the chunk's road is tipped to and its rebar comes out of, so whoever it is
+     aiming at is looking at the yellow line. It has to turn with the Tank: held
+     square to the world it slid round the Tank's head as the Tank aimed. ]]
 local function heldFrame(root: BasePart, facing: Vector3): CFrame
 	local at = root.Position + Vector3.new(0, ROCK_SIZE * 0.9, 0) + facing * 2
 	local flat = Vector3.new(facing.X, 0, facing.Z)
@@ -551,139 +552,15 @@ local function stepRock(model: Model, state: State, dt: number)
 	end
 end
 
---[[
-	What the rock looks like: a lump of torn concrete with rebar in it, built
-	round the core cube.
-
-	Eight slabs and wedges in a few greys are welded to the core. A slate wedge
-	slopes across the crown and the torn face sits on +Z, where the rebar comes
-	out. The other six are CORNER caps: a slab laid square across a corner's
-	diagonal, centred just inside it, so the cube's point is buried in the slab
-	and the slab's edges stand out of the three faces round it. All four top
-	corners have one, and two opposite bottom corners do. A rock tumbles in
-	flight and is looked up at while it is held, and the corners and edges are
-	what a box is recognised by: checked numerically, six of the eight corners
-	sit inside a chunk and about two thirds of the edges' length is covered, so
-	whichever way it turns the outline is a broken lump rather than a box with
-	slabs stuck on its faces. Every chunk has about 18 to 44 percent of its
-	volume inside the core (each corner cap 18 to 20, the torn face 40, the
-	raised crown wedge 44), so none floats.
-
-	Positions and sizes are in the core's half-widths, so 1 is a face of the
-	cube and (1, 1, 1) a corner. `turn` is degrees about X, Y and Z, in that
-	order, as CFrame.Angles takes them; a corner cap's turn is the one that
-	points the slab's thin Z axis along the corner's diagonal (for example
-	(-45, 35.26, spin) for the (1, 1, 1) corner), plus a spin about it so no
-	two caps sit square to each other. Changing ROCK_CORE scales the whole lump
-	with it.
-
-	The core stays the biggest part, every way it can be measured. Every chunk
-	is under 2 half-widths along each side and well under the cube's volume,
-	and is massless besides. So the core is the root of the welded assembly,
-	its mass is the throw's mass, and the spin turns about its centre.
-]]
-local ROCK_CHUNKS = table.freeze({
-	-- A slate wedge across the crown, so the top slopes instead of sitting flat.
-	{
-		wedge = true,
-		size = Vector3.new(1.75, 0.75, 1.6),
-		at = Vector3.new(0.05, 1.2, 0),
-		turn = Vector3.new(10, 30, -8),
-		color = Color3.fromRGB(90, 88, 84),
-		material = Enum.Material.Slate,
-	},
-	-- The palest cap, a freshly broken face, over the top +X -Z corner.
-	{
-		wedge = false,
-		size = Vector3.new(1.32, 1.19, 0.7),
-		at = Vector3.new(0.84, 0.84, -0.84),
-		turn = Vector3.new(-135, 35.26, 20),
-		color = Color3.fromRGB(150, 146, 138),
-		material = Enum.Material.Concrete,
-	},
-	{
-		wedge = false,
-		size = Vector3.new(1.19, 1.36, 0.7),
-		at = Vector3.new(-0.84, 0.84, -0.84),
-		turn = Vector3.new(-135, -35.26, -35),
-		color = Color3.fromRGB(128, 124, 117),
-		material = Enum.Material.Concrete,
-	},
-	-- The torn face on +Z, the one the rebar comes out of.
-	{
-		wedge = false,
-		size = Vector3.new(1.7, 1.2, 0.6),
-		at = Vector3.new(0, -0.05, 1.06),
-		turn = Vector3.new(16, -12, 28),
-		color = Color3.fromRGB(106, 103, 97),
-		material = Enum.Material.Rock,
-	},
-	-- The two top corners either side of the torn face.
-	{
-		wedge = false,
-		size = Vector3.new(1.23, 1.14, 0.65),
-		at = Vector3.new(-0.84, 0.84, 0.84),
-		turn = Vector3.new(-45, -35.26, 55),
-		color = Color3.fromRGB(138, 131, 120),
-		material = Enum.Material.Concrete,
-	},
-	{
-		wedge = false,
-		size = Vector3.new(1.14, 1.28, 0.65),
-		at = Vector3.new(0.84, 0.84, 0.84),
-		turn = Vector3.new(-45, 35.26, -15),
-		color = Color3.fromRGB(114, 111, 104),
-		material = Enum.Material.Concrete,
-	},
-	--[[ Two smaller caps under it, on opposite bottom corners. Held (heldFrame),
-	     the core's underside sits on the Tank's head, and these hang off its
-	     corners rather than over the head: each one's middle is 3.1 studs over
-	     the Tank's root and 1.9 out to the side. The -X-Y-Z cap is on the Tank's
-	     right, level with the root front to back, so beside and behind the head,
-	     over the back of the right shoulder; the +X-Y+Z cap is on its left, 3.9
-	     in front of the root, out in front of the face. That is against the
-	     grey-box Tank (PlaceholderFactory), whose head is centred 2.8 over the
-	     root and 2 in front of it and whose shoulder pads top out 3.2 over it;
-	     an artist's Tank stands taller, so look at the rock on it in Studio. ]]
-	{
-		wedge = false,
-		size = Vector3.new(1.1, 0.97, 0.55),
-		at = Vector3.new(0.86, -0.86, 0.86),
-		turn = Vector3.new(45, 35.26, 30),
-		color = Color3.fromRGB(122, 118, 110),
-		material = Enum.Material.Concrete,
-	},
-	{
-		wedge = false,
-		size = Vector3.new(1.06, 1.1, 0.55),
-		at = Vector3.new(-0.86, -0.86, -0.86),
-		turn = Vector3.new(135, -35.26, -20),
-		color = Color3.fromRGB(104, 101, 95),
-		material = Enum.Material.Rock,
-	},
-})
-
---[[ Two bars of rebar out of the torn +Z face, side by side the way they lie in
-     a slab, each bent a different way where the concrete let go of it. Each is
-     a polyline in half-widths, starting deep in the core, and every leg is a
-     rusty cylinder. A leg runs half a bar's width past both of its points,
-     which closes the notch on the outside of the bend. ]]
-local ROCK_REBAR = table.freeze({
-	table.freeze({ Vector3.new(0.45, 0.35, 0.2), Vector3.new(0.5, 0.4, 1.7), Vector3.new(0.75, 0.95, 2.05) }),
-	table.freeze({
-		Vector3.new(-0.4, 0.3, 0.2),
-		Vector3.new(-0.45, 0.35, 1.6),
-		Vector3.new(-0.95, 0.15, 1.95),
-	}),
-})
-local ROCK_REBAR_WIDTH = 0.14 -- in half-widths: 0.3 studs on a 4.33 core, thick enough to read at range
+--[[ The core's own look, which nobody sees: Assets/TankRockModel builds a torn
+     chunk of road round it and hides it. It is what is left to throw if that
+     ever fails (dressRock). ]]
 local ROCK_COLOR = Color3.fromRGB(118, 116, 110)
-local ROCK_RUST = Color3.fromRGB(118, 66, 40)
 
---[[ Dust, from the core's surface. A few puffs a second while it is held, as if
-     it is crumbling in the Tank's hands, and a plume once it is thrown. The
-     plume marks the arc, and the arc is what lets a survivor read an incoming
-     rock. ]]
+--[[ Dust, from the core's surface, which lies a little under the chunk's own. A
+     few puffs a second while it is held, as if it is crumbling in the Tank's
+     hands, and a plume once it is thrown. The plume marks the arc, and the arc
+     is what lets a survivor read an incoming rock. ]]
 local ROCK_DUST_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
 local ROCK_DUST_COLOR = ColorSequence.new(Color3.fromRGB(170, 160, 144), Color3.fromRGB(124, 116, 102))
 local ROCK_DUST_HELD = 5 -- puffs a second while held
@@ -694,79 +571,15 @@ local ROCK_DUST_BURST = 12 -- shaken off at the moment of release
      rather than from a point beside it. ]]
 local ROCK_TRAIL_WIDTH = 2.6
 
---[[ One welded piece of the rock. It is placed off the core first and welded
-     where it sits, since a WeldConstraint keeps the offset the two parts had
-     when it was made. It is parented UNDER the core, so destroyRock, the Debris
-     backstop and the probe's filter all take it with the core. It is massless,
-     so the core alone is the throw's mass and centre. It never collides, never
-     stops a ray and casts no shadow: the core's shadow stands in for the lump. ]]
-local function rockPiece(
-	rock: BasePart,
-	piece: BasePart,
-	size: Vector3,
-	offset: CFrame,
-	color: Color3,
-	material: Enum.Material
-)
-	piece.Size = size
-	piece.CFrame = rock.CFrame * offset
-	piece.Color = color
-	piece.Material = material
-	piece.TopSurface = Enum.SurfaceType.Smooth
-	piece.BottomSurface = Enum.SurfaceType.Smooth
-	piece.Anchored = false
-	piece.Massless = true
-	piece.CanCollide = false
-	piece.CanQuery = false
-	piece.CanTouch = false
-	piece.CastShadow = false
-	piece.Locked = true
-	piece.CollisionGroup = "Debris"
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = rock
-	weld.Part1 = piece
-	weld.Parent = piece
-	piece.Parent = rock
-end
-
---[[ Everything that makes the core look like a torn chunk: the slabs, the
-     rebar, the dust and the streak. Built before the core is parented, so the
-     whole rock reaches the clients in one piece. ]]
+--[[ Everything that makes the core look like a torn chunk: the road, the
+     concrete and the dirt (TankRockModel), the dust and the streak. Built
+     before the core is parented, so the whole rock reaches the clients in one
+     piece. A chunk that will not build leaves the bare core, a cube of
+     concrete that flies and hits exactly the same. ]]
 local function dressRock(rock: BasePart)
-	local half = ROCK_CORE * 0.5
-
-	for _, chunk in ROCK_CHUNKS do
-		local piece: BasePart = if chunk.wedge then Instance.new("WedgePart") else Instance.new("Part")
-		piece.Name = "Chunk"
-		local turn = chunk.turn
-		rockPiece(
-			rock,
-			piece,
-			chunk.size * half,
-			CFrame.new(chunk.at * half) * CFrame.Angles(math.rad(turn.X), math.rad(turn.Y), math.rad(turn.Z)),
-			chunk.color,
-			chunk.material
-		)
-	end
-
-	-- A Cylinder's round faces are at the ends of its X axis; flatOn lays X along the leg.
-	local width = ROCK_REBAR_WIDTH * half
-	for _, rod in ROCK_REBAR do
-		for index = 1, #rod - 1 do
-			local from, to = rod[index] * half, rod[index + 1] * half
-			local leg = to - from
-			local bar = Instance.new("Part")
-			bar.Name = "Rebar"
-			bar.Shape = Enum.PartType.Cylinder
-			rockPiece(
-				rock,
-				bar,
-				Vector3.new(leg.Magnitude + width, width, width),
-				RaycastUtil.flatOn((from + to) * 0.5, leg.Unit),
-				ROCK_RUST,
-				Enum.Material.CorrodedMetal
-			)
-		end
+	local dressed, why = pcall(TankRockModel.dress, rock)
+	if not dressed then
+		warn("[Tank] the rock is a plain cube: " .. tostring(why))
 	end
 
 	--[[ Off the core's surface rather than out of its middle, where a held
@@ -834,14 +647,13 @@ local function dressRock(rock: BasePart)
 	trail.Parent = rock
 end
 
-local function tearRock(_model: Model, root: BasePart, state: State)
+--[[ A rock at `frame`, shedding dust, in nobody's hands yet. For tearRock, and
+     for Round/ModelLineup, which stands one up to be looked at. ]]
+local function buildRock(frame: CFrame): BasePart
 	local rock = Instance.new("Part")
 	rock.Name = "FL_TankRock"
 	rock.Size = Vector3.one * ROCK_CORE
-	--[[ Built at the spot stepTear holds it, worked out the same way. stepTear
-	     does not move it until the next frame, and a rock left where a new part
-	     starts would sit at the world's origin for that frame, shedding dust. ]]
-	rock.CFrame = heldFrame(root, root.CFrame.LookVector)
+	rock.CFrame = frame
 	rock.Color = ROCK_COLOR
 	rock.Material = Enum.Material.Concrete
 	rock.TopSurface = Enum.SurfaceType.Smooth
@@ -854,6 +666,14 @@ local function tearRock(_model: Model, root: BasePart, state: State)
 	rock.Locked = true
 	rock.CollisionGroup = "Debris"
 	dressRock(rock)
+	return rock
+end
+
+local function tearRock(_model: Model, root: BasePart, state: State)
+	--[[ Built at the spot stepTear holds it, worked out the same way. stepTear
+	     does not move it until the next frame, and a rock left where a new part
+	     starts would sit at the world's origin for that frame, shedding dust. ]]
+	local rock = buildRock(heldFrame(root, root.CFrame.LookVector))
 	rock.Parent = Workspace
 
 	state.rock = rock
@@ -1348,5 +1168,7 @@ function Tank.onDespawn(model: Model, brain: any)
 		states[model] = nil
 	end
 end
+
+Tank.buildRock = buildRock
 
 return Tank

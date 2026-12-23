@@ -112,6 +112,8 @@ local WeaponConfig = require(Shared.Config.WeaponConfig)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
+local LightMarks = require(script.Parent.Parent.Assets.LightMarks)
+
 local GA = Attributes.Game
 local PZ = Attributes.Puzzle
 
@@ -1130,7 +1132,98 @@ end
 local BEACON_LIT = Color3.fromRGB(255, 170, 74)
 local BEACON_COLUMN_HEIGHT = 220
 local BEACON_COLUMN_WIDTH = 2.4
+-- How wide its top is, where it has all but faded out.
+local BEACON_COLUMN_TOP = 1.8
 local BEACON_LIGHT_RANGE = 42
+-- The fire is as wide as the bowl it burns in, within these.
+local BEACON_FIRE_MIN = 1
+local BEACON_FIRE_MAX = 6
+
+--[[ How tall the bowl stands in the world, and how wide it is across, however
+     its part is turned: a cylinder standing up has its height along its X. ]]
+local function bowlOf(surface: BasePart): (number, number)
+	local frame, size = surface.CFrame, surface.Size
+	local sides = {
+		{ up = math.abs(frame.RightVector.Y), length = size.X },
+		{ up = math.abs(frame.UpVector.Y), length = size.Y },
+		{ up = math.abs(frame.LookVector.Y), length = size.Z },
+	}
+	local tall = 0
+	for _, side in sides do
+		tall += side.up * side.length
+	end
+	table.sort(sides, function(a, b)
+		return a.up > b.up
+	end)
+	return tall, math.min(sides[2].length, sides[3].length)
+end
+
+--[[ A fire on `part`, whose top is the bowl's mouth: flames `across` studs wide
+     that climb about twice that, embers carried off them, and a little dark
+     smoke, thin enough that the column still reads through it. ]]
+local function burn(part: Part, across: number)
+	local fire = Instance.new("ParticleEmitter")
+	fire.Name = "Fire"
+	fire.Texture = "rbxasset://textures/particles/fire_main.dds"
+	fire.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 226, 150)),
+		ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 150, 50)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 50, 16)),
+	})
+	fire.LightEmission = 0.9
+	fire.LightInfluence = 0
+	fire.Size = NumberSequence.new(across * 0.8, across * 0.2)
+	fire.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.5),
+		NumberSequenceKeypoint.new(0.15, 0.1),
+		NumberSequenceKeypoint.new(0.6, 0.4),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	fire.Lifetime = NumberRange.new(0.5, 0.9)
+	fire.Rate = 30
+	fire.Speed = NumberRange.new(across * 1.4, across * 2.6)
+	fire.Acceleration = Vector3.new(0, across * 1.5, 0)
+	fire.SpreadAngle = Vector2.new(9, 9)
+	fire.Rotation = NumberRange.new(0, 360)
+	fire.RotSpeed = NumberRange.new(-80, 80)
+	fire.Parent = part
+
+	local embers = Instance.new("ParticleEmitter")
+	embers.Name = "Embers"
+	embers.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	embers.Color = ColorSequence.new(Color3.fromRGB(255, 200, 110), Color3.fromRGB(255, 90, 30))
+	embers.LightEmission = 1
+	embers.LightInfluence = 0
+	embers.Size = NumberSequence.new(0.2, 0.05)
+	embers.Lifetime = NumberRange.new(1.2, 2.4)
+	embers.Rate = 9
+	embers.Speed = NumberRange.new(4, 8)
+	embers.Acceleration = Vector3.new(1.2, 2, 0.6)
+	embers.SpreadAngle = Vector2.new(22, 22)
+	embers.Drag = 0.6
+	embers.Parent = part
+
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Name = "Smoke"
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	smoke.Color = ColorSequence.new(Color3.fromRGB(96, 78, 64), Color3.fromRGB(52, 48, 46))
+	smoke.LightEmission = 0
+	smoke.LightInfluence = 0.6
+	smoke.Size = NumberSequence.new(across * 0.5, across * 2.6)
+	smoke.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.2, 0.7),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	smoke.Lifetime = NumberRange.new(2.5, 4)
+	smoke.Rate = 4
+	smoke.Speed = NumberRange.new(4, 6)
+	smoke.Acceleration = Vector3.new(0.8, 0.5, 0.4)
+	smoke.SpreadAngle = Vector2.new(8, 8)
+	smoke.Rotation = NumberRange.new(0, 360)
+	smoke.RotSpeed = NumberRange.new(-20, 20)
+	smoke.Parent = part
+end
 
 local function setBeaconFire(model: Model, set: any, live: boolean)
 	--[[ Through the same helper the clue documents and the fuse numbers use, so
@@ -1143,25 +1236,35 @@ local function setBeaconFire(model: Model, set: any, live: boolean)
 
 	local column = surface:FindFirstChild("FL_BeaconColumn") :: BasePart?
 	if live and not column then
-		column = Instance.new("Part")
-		local part = column :: BasePart
+		--[[ One invisible part at the mouth of the bowl, upright however the bowl
+		     is turned, and everything that says the beacon is lit on it: the fire
+		     and the column that rises out of it. Destroying it puts both out. ]]
+		local tall, wide = bowlOf(surface)
+		local across = math.clamp(wide, BEACON_FIRE_MIN, BEACON_FIRE_MAX)
+		local part = Instance.new("Part")
 		part.Name = "FL_BeaconColumn"
-		part.Size = Vector3.new(BEACON_COLUMN_WIDTH, BEACON_COLUMN_HEIGHT, BEACON_COLUMN_WIDTH)
-		--[[ Rising FROM the beacon rather than centred on it, so the shaft starts
-		     at the fire and goes up instead of burying half of itself in the
-		     ground. ]]
-		part.CFrame = surface.CFrame * CFrame.new(0, BEACON_COLUMN_HEIGHT * 0.5, 0)
+		part.Size = Vector3.new(across * 0.7, 0.2, across * 0.7)
+		part.CFrame = CFrame.new(surface.Position + Vector3.yAxis * tall / 2)
+		part.Transparency = 1
 		part.Anchored = true
 		part.CanCollide = false
 		--[[ Invisible to raycasts, and that is not tidiness. hasLineOfSight is
-		     what every special's grab and every burst is played against, and a
-		     two-hundred-stud pillar that answered a raycast would cut four
+		     what every special's grab and every burst is played against, and
+		     anything over a lit beacon that answered a raycast would cut four
 		     creatures' sightlines across the middle of the map. ]]
 		part.CanQuery = false
 		part.CanTouch = false
-		part.Material = Enum.Material.Neon
-		part.Color = BEACON_LIT
-		part.Transparency = 0.72
+		part.CastShadow = false
+		burn(part, across)
+		-- As high over the bowl's middle as the column has always reached.
+		local foot = Instance.new("Attachment")
+		foot.Name = "Foot"
+		foot.Parent = part
+		local top = Instance.new("Attachment")
+		top.Name = "Top"
+		top.Position = Vector3.new(0, BEACON_COLUMN_HEIGHT - tall / 2, 0)
+		top.Parent = part
+		LightMarks.column(foot, top, BEACON_LIT, BEACON_COLUMN_WIDTH, BEACON_COLUMN_TOP)
 		part.Parent = surface
 
 		local glow = Instance.new("PointLight")

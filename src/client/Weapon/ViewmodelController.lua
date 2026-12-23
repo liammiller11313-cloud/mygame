@@ -96,8 +96,8 @@ export type Pose = {
 	falling through to a generic one. Per-weapon exceptions go in WEAPON_POSE.
 
 	`aim` puts the weapon on the screen's centre line. When a model carries a
-	"Sight" or "AimPoint" attachment, that point is put there instead and this
-	becomes the pose of the model around it.
+	"Sight" or "AimPoint" attachment, that point is put there instead, and all this
+	still says is how far from the eye.
 
 	`length` is what the offsets assume the gun measures along its longest axis.
 	It is what the grey-box is built to and what a supplied model is fitted to,
@@ -247,6 +247,15 @@ local WEAPON_POSE: { [string]: Pose } = {
 		aim = Vector3.new(0, -0.28, -0.95),
 		tilt = math.rad(-4),
 		length = 1.35,
+	},
+	--[[ A shotgun by class, and there is no stock on it to put to a shoulder: it is
+	     held out like a big pistol. At the class's distance a gun this short sits at
+	     the bottom of the picture behind its own two hands, so it comes nearer and up. ]]
+	[Enums.Weapon.SawnOff] = {
+		hip = Vector3.new(0.8, -0.68, -1.45),
+		aim = Vector3.new(0, -0.3, -1.05),
+		tilt = math.rad(-3),
+		length = 1.95,
 	},
 }
 
@@ -596,6 +605,8 @@ local current = {
 	inspectClock = -1,
 	--[[ Which way the next melee stroke travels. See onMeleeSwing. ]]
 	swingSign = 1,
+	--[[ How many a gun that keeps its cases until it opens has fired since it did. ]]
+	spent = 0,
 }
 
 --[[
@@ -1012,7 +1023,7 @@ local function pinPivot(built: Model, definition: any, supplied: boolean)
 	local pair = if definition and definition.dualWield then ModelFacing.halvesOf(built) else nil
 	local reading = if pair
 		then ModelFacing.read(pair[1].model, rotation, pair[1].handle)
-		else ModelFacing.read(built, rotation)
+		else ModelFacing.read(built, rotation, nil, supplied and ModelFacing.isMelee(definition))
 	if not reading then
 		return
 	end
@@ -1257,25 +1268,44 @@ local function buildArms(built: Model, definition: any)
 		two for a bat and an axe as well: swung that way they read as a choice.
 
 		A pair gets two, and neither is a support hand: each holds its own gun.
+
+		A GUN CUT SHORT GETS TWO OF THAT SAME SIZE, when it has an attachment called
+		Support to say where the second one goes. The pair at the end of this function
+		is an avatar's own hands, a stud across, on a gun with a stock: round a
+		Sawn-Off they were all there was to see.
 	]]
 	local across = -current.pose.hip.Z * ViewmodelArms.HandAcross
 	local pistol = definition and definition.class == "Pistol"
+	local melee = definition and definition.fireMode == "Melee"
 	if dual.left and dual.right then
 		buildDualArms(built, character, across)
 		ViewmodelArms.release(character)
 		return
 	end
-	if pistol or definition and definition.fireMode == "Melee" then
+	local support = if pistol or melee then nil else findAttachment(built, { "Support" })
+	if pistol or melee or support then
 		ViewmodelArms.build(
 			built,
 			character,
 			origin,
-			ViewmodelArms.handleOf(built, origin, across, pistol),
+			ViewmodelArms.handleOf(built, origin, across, pistol or support ~= nil),
 			ViewmodelArms.RightRun,
 			ViewmodelArms.RightChain,
 			"Right Arm",
 			across
 		)
+		if support then
+			ViewmodelArms.build(
+				built,
+				character,
+				origin,
+				origin:PointToObjectSpace(support.WorldPosition),
+				ViewmodelArms.LeftRun,
+				ViewmodelArms.LeftChain,
+				"Left Arm",
+				across
+			)
+		end
 		ViewmodelArms.release(character)
 		return
 	end
@@ -1517,6 +1547,7 @@ function ViewmodelController:setWeapon(weaponId: string?, definition: any)
 	--[[ Nor which way the last weapon was mid-swing. Drawing a machete should
 	     always open with the same stroke. ]]
 	current.swingSign = 1
+	current.spent = 0
 
 	-- A weapon swap must not inherit the previous gun's recoil; the springs are
 	-- reset rather than left to settle, which would look like a flinch.
@@ -1799,7 +1830,9 @@ local function buildCasingPool(calibre: string, definition: any): CasingPool
 	return pool
 end
 
-local function ejectShell()
+--[[ `beside` is for one that is tipped out of an opened gun and not thrown by a shot:
+     how far to the side of the first, because two leave together. ]]
+local function ejectShell(beside: number?)
 	if not muzzle then
 		return
 	end
@@ -1826,15 +1859,15 @@ local function ejectShell()
 	--[[ Out of the right of the weapon, back from the muzzle by a fraction of the
 	     weapon's own length rather than by a fixed distance — a constant tuned
 	     for a rifle throws a pistol's brass out of the barrel. ]]
-	local base = muzzle.WorldCFrame * CFrame.new(0.18, 0, current.pose.length * 0.45)
+	local base = muzzle.WorldCFrame * CFrame.new(0.18 + (beside or 0), 0, current.pose.length * 0.45)
 	for _, part in slot.parts do
 		part.Anchored = false
 	end
 	setAmmoVisible(slot.parts, true)
 	-- The root carries the assembly: every other piece is welded to it.
 	shell.CFrame = base * CFrame.Angles(0, math.random() * math.pi * 2, 0)
-	shell.AssemblyLinearVelocity = base.RightVector * definition.ejectSpeed
-		+ base.UpVector * definition.ejectUp
+	local sideways = if beside then definition.ejectSpeed * 0.25 else definition.ejectSpeed
+	shell.AssemblyLinearVelocity = base.RightVector * sideways + base.UpVector * definition.ejectUp
 	shell.AssemblyAngularVelocity = Vector3.new(
 		(math.random() - 0.5) * definition.spin,
 		(math.random() - 0.5) * definition.spin,
@@ -1907,7 +1940,10 @@ local function dropMagazine()
 
 	-- Out of the magazine well: under the receiver, behind the muzzle.
 	local well = muzzle.WorldCFrame * CFrame.new(0, -0.28, current.pose.length * 0.55)
-	root.CFrame = well
+	--[[ Moved whole, with its root in the well. A weld holds nothing together
+	     until it is in the world, and this is not yet: writing the root's CFrame
+	     alone left every other piece where the model was built. ]]
+	container:PivotTo(well * root.CFrame:ToObjectSpace(container:GetPivot()))
 	root.AssemblyLinearVelocity = -well.UpVector * definition.dropSpeed
 		+ well.LookVector * (definition.dropSpeed * 0.25)
 	root.AssemblyAngularVelocity =
@@ -1944,6 +1980,8 @@ end
 	otherwise stack seven of them in the air.
 ]]
 local ROUND_LIFETIME = 0.45
+-- A shell that takes longer than this to load is a reload by itself: the flare gun's 3.6 seconds.
+local LONG_SHELL = 1
 
 local function clearLoadedRound()
 	if roundContainer then
@@ -1972,19 +2010,43 @@ local function showLoadedRound(seconds: number)
 	configureAmmo(root, parts, false)
 	setAmmoVisible(parts, true)
 	for _, part in parts do
-		--[[ Anchored and welded to nothing: it is parented INTO the viewmodel, so
-		     it inherits the gun's motion for free and needs no physics at all.
-		     An unanchored part in a model the camera drags every frame is a part
-		     the solver fights. ]]
+		--[[ Anchored: it is parented INTO the viewmodel, so it inherits the gun's
+		     motion for free and needs no physics at all. An unanchored part in a
+		     model the camera drags every frame is a part the solver fights. ]]
 		part.Anchored = true
 	end
 
-	--[[ Just under the receiver and back from the muzzle — the loading port on
-	     a tube-fed shotgun, and close enough to right on a break-action flare
-	     gun that the hand reads as doing the same job. ]]
-	root.CFrame = muzzle.WorldCFrame
-		* CFrame.new(0.12, -0.22, current.pose.length * 0.42)
-		* CFrame.Angles(0, math.rad(90), 0)
+	--[[ Which way it lies. A round is longer than it is wide, so its longest side
+	     goes along the barrel, whichever axis its maker drew it on: Z with the
+	     nose at -Z, as docs/AMMO_MODELS.md asks; X, which is how a Cylinder
+	     lies; or Y, a shell stood on its base. The axes are those of the Model's
+	     PrimaryPart, when it has one, and not the world's: one turned about to
+	     lie on Z, as a Cylinder has to be, may put the nose at the back, which
+	     is why that document asks for its front to look toward the nose. ]]
+	local box, size = root.CFrame, root.Size
+	if container:IsA("Model") then
+		box, size = container:GetBoundingBox()
+	end
+	local lie = CFrame.identity
+	if size.X > size.Z and size.X >= size.Y then
+		lie = CFrame.Angles(0, math.rad(90), 0)
+	elseif size.Y > size.Z then
+		lie = CFrame.Angles(math.rad(-90), 0, 0)
+	end
+
+	--[[ Beside the gun, level with the barrel and back from the muzzle, clear of
+	     it by the round's own girth. On the LEFT, which is the side the player
+	     looks at: a gun is held low and to the right and a reload tips its top
+	     toward the eye, so a round under it, or on its far side, is behind it.
+
+	     PivotTo, so ALL of it goes. Two anchored parts never follow one another,
+	     welded or not: writing one part's CFrame here took that part to the hand
+	     and left the rest of the round where it was built. By the middle of the
+	     box round it rather than by a part, because which piece of a round is
+	     the biggest, and which way that piece is turned, is its maker's affair. ]]
+	local girth = math.min(size.X, size.Y, size.Z)
+	local hand = muzzle.WorldCFrame * CFrame.new(-(girth * 0.5 + 0.12), 0, current.pose.length * 0.42)
+	container:PivotTo(hand * lie * box:ToObjectSpace(container:GetPivot()))
 	container.Parent = model
 
 	roundContainer = container
@@ -2080,6 +2142,8 @@ function ViewmodelController:onFired(definition: any, _seed: number)
 
 	if definition.shellEject then
 		ejectShell()
+	else
+		current.spent += 1
 	end
 end
 
@@ -2135,6 +2199,11 @@ function ViewmodelController:onReloadStarted(definition: any, perShell: boolean)
 	current.inspectClock = -1
 
 	dropMagazine()
+	-- A gun that breaks open tips out what it has fired, now. A launcher has no case to tip.
+	for index = 1, current.spent do
+		ejectShell((index - 1) * 0.12)
+	end
+	current.spent = 0
 	--[[
 		A weapon that loads one round and is not shell-fed shows it for the whole
 		reload rather than per shell, because there is only one.
@@ -2144,22 +2213,40 @@ function ViewmodelController:onReloadStarted(definition: any, perShell: boolean)
 		ammunition in the game and was previously four seconds of holding
 		nothing. The per-shell weapons take the other branch and get one round
 		per shell, from onShellLoaded below.
+
+		The flare gun is one of those, but its one shell IS its reload, so that
+		shell is in the hand the whole way to the breech too. Shown only once it
+		had gone in, it was there for the last half second of nearly four.
+		onShellLoaded takes it away; the time given here is only a backstop.
 	]]
 	if not perShell then
 		local reloadTime = if definition then tonumber(definition.reloadTime) else nil
 		showLoadedRound(math.max((reloadTime or 1) * 0.8, ROUND_LIFETIME))
+	else
+		local each = if definition then tonumber(definition.reloadPerShell) or 0 else 0
+		if each > LONG_SHELL then
+			showLoadedRound(each + ROUND_LIFETIME)
+		end
 	end
 	current.reloading = true
 end
 
-function ViewmodelController:onShellLoaded()
+function ViewmodelController:onShellLoaded(seconds: number?)
 	local speed = kickPosition.speed
 	kickPosition:impulse(Vector3.new(0, -0.03 * speed * IMPULSE_GAIN, 0.03 * speed * IMPULSE_GAIN))
-	--[[ One shell, carried to the port, for slightly less than the time the next
-	     one takes to arrive — so there is a beat of empty hand between them and
-	     the reload reads as a rhythm rather than as a shell permanently stuck to
-	     the gun. ]]
-	showLoadedRound(ROUND_LIFETIME)
+	--[[ One shell, carried to the port, for less than the time the next one takes
+	     to arrive — so there is a beat of empty hand between them and the reload
+	     reads as a rhythm rather than as a shell permanently stuck to the gun.
+	     Off the time a shell takes now, `seconds`: the shotguns load one every
+	     0.38 to 0.42 seconds, and three quarters of that once the team has FIELD
+	     DRILL, which is sooner than ROUND_LIFETIME is over. ]]
+	local each = seconds
+		or (if current.definition then tonumber(current.definition.reloadPerShell) or 0 else 0)
+	if each > LONG_SHELL then
+		clearLoadedRound() -- it was in the hand all this while, and has just gone in
+	else
+		showLoadedRound(if each > 0 then math.min(ROUND_LIFETIME, each * 0.7) else ROUND_LIFETIME)
+	end
 end
 
 function ViewmodelController:onReloadFinished(_completed: boolean)
@@ -2719,10 +2806,14 @@ local function update(deltaTime: number)
 	     pivot: the point the player is looking through is the one that has to sit
 	     on the centre line, and on a scoped model those are nowhere near each
 	     other. Rotated by the same angles the model is about to be posed with, so
-	     the alignment survives sway, bob and kick instead of only holding still. ]]
+	     the alignment survives sway, bob and kick instead of only holding still.
+
+	     The pose gives the sight its distance from the eye and nothing else. Its
+	     height is for a gun with no sight, whose hand goes that far under the
+	     centre: kept here, it held the sight itself some 16 degrees under the crosshair. ]]
 	local sightOffset = current.sightOffset
 	if sightOffset then
-		aimRest -= rotation:VectorToWorldSpace(sightOffset)
+		aimRest = Vector3.new(0, 0, aimRest.Z) - rotation:VectorToWorldSpace(sightOffset)
 	end
 	--[[ A pair is centred on the pair, not on one of its guns. Applied to the
 	     AIM pose only: from the hip the weapon is deliberately off to one side

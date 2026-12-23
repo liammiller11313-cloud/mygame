@@ -46,6 +46,7 @@ local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local RigUtil = require(Shared.Util.RigUtil)
 
+local Spew = require(script.Parent.Spew)
 local Support = require(script.Parent.Support)
 
 local DEFINITION = InfectedConfig.Definitions[Enums.Infected.Boomer]
@@ -242,10 +243,11 @@ local function burst(model: Model, root: BasePart)
 	if infected and typeof(infected.lureCapped) == "function" then
 		infected:lureCapped(origin, BURST_CALL_RADIUS, BURST_CALL_SECONDS, BURST_CALL_MAX)
 	end
+
+	-- Last, and only a picture: everybody it covers has been covered by now.
+	Spew.burst(origin, BURST_RADIUS)
 end
 
---[[ The closest survivor in front of the Boomer and within vomit range. Nil when
-     there is nobody worth heaving at, which is most ticks. ]]
 --[[ The survivor standing in the most company, or the nearest when nobody is
      grouped up. See the CLUSTER note above. ]]
 local function pickCluster(model: Model, origin: Vector3): Player?
@@ -280,6 +282,8 @@ local function pickCluster(model: Model, origin: Vector3): Player?
 	return best
 end
 
+--[[ The closest survivor in front of the Boomer and within vomit range. Nil when
+     there is nobody worth heaving at, which is most ticks. ]]
 local function pickVomitTarget(model: Model, root: BasePart): Player?
 	local facing = root.CFrame.LookVector
 	local best: Player? = nil
@@ -370,6 +374,7 @@ local function stepVomit(model: Model, brain: any, state: State, root: BasePart,
 	     out of the cone during the wind-up is the dodge, and a vomit that checked
 	     only at the start would make that dodge decorative. ]]
 	local landed = pickVomitTarget(model, root)
+	local covered: Vector3? = nil
 	if landed then
 		Support.playSound("BoomerHeave", root)
 		bile(Registry.find("SurvivorService"), landed, BILE_SECONDS_VOMIT)
@@ -383,7 +388,12 @@ local function stepVomit(model: Model, brain: any, state: State, root: BasePart,
 		if landedRoot and infected and typeof(infected.lureCapped) == "function" then
 			infected:lureCapped(landedRoot.Position, VOMIT_CALL_RADIUS, VOMIT_CALL_SECONDS, VOMIT_CALL_MAX)
 		end
+		covered = if landedRoot then landedRoot.Position else nil
 	end
+	--[[ And what it looks like, hit or miss: at whoever it covered, or straight
+	     out in front when they had got out of the way. The bile is the test
+	     above and lands when it always did; this is not on its way to anybody. ]]
+	Spew.vomit(model, root, covered, VOMIT_RANGE)
 	endVomit(model, brain, state, now)
 end
 

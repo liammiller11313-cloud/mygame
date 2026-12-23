@@ -41,6 +41,23 @@
 	The top is the pivot's own +Y, or its +Z for a barrel that runs along Y,
 	where there is no +Y left to use.
 
+	── A BLADE IS THE OTHER WAY ROUND ──────────────────────────────────────────
+	What a gun is held by, when nothing says, is the biggest part in it. The
+	biggest part of a machete is the blade, and held by that it points at whoever
+	holds it. So for a melee weapon without a Grip or a Muzzle step 3 asks two other
+	things: which part is NAMED for the hand, and else which end the blade or the head
+	is at, and points it there. That works for one built along Z too, where a gun is
+	taken as built. A mark that says nothing about the hand (a PrimaryPart that is the
+	blade, a Handle as long as the weapon) only counts where the shape does not either.
+
+	And a blade that lies flat, like a tray, is stood on its edge, whatever it was
+	marked with. A person who wrote a modelRotation for it has settled that, 0, 0, 0
+	included. See onEdge. The bat and the pipe are round, and are never rolled.
+
+	Both are for the class Melee and nothing else, and not for the Classic Sword,
+	which Roblox holds: isMelee says which weapons they are for, and every caller
+	hands that to read.
+
 	── AND WHERE IT IS WRONG, SOMEBODY SAYS SO BY HAND ─────────────────────────
 	Two of those are guesses. The biggest part of a rifle can sit nearer its
 	muzzle than its stock, and nothing measurable from outside says which side of
@@ -51,7 +68,9 @@
 	Every modelRotation was written down by looking at what this rule answers for
 	that model, on the tester's contact sheet and in the probe's report. Change
 	the rule and each of those numbers is about a different starting point, so do
-	not improve it without a fresh pass of studio-scripts/GunFacingProbe.lua.
+	not improve it without a fresh pass of studio-scripts/GunFacingProbe.lua. (The
+	rule for a blade came later, and could: the one melee weapon with a number, the
+	Fire Axe, is built along Y and comes out the same by both.)
 
 	A model already close to forward is left exactly as its author made it.
 	Overruling a deliberate cant is worse than the bug this fixes.
@@ -108,8 +127,28 @@ ModelFacing.InventedAttribute = "FL_Invented"
      a client reading that copy never turns the gun a second time. ]]
 ModelFacing.TurnedAttribute = "FL_ModelRotationApplied"
 
+--[[ On the Grip the server gives a blade it stood on its edge: that turn, as
+     modelRotation would say it. It is in the copy already. Only
+     studio-scripts/IconSheet.lua needs it, whose numbers are for a weapon that
+     somebody turns by hand, and those are not stood on their edge as well. ]]
+ModelFacing.EdgeAttribute = "FL_StoodOnEdge"
+
 --[[ What the server calls the two guns of a pair in the copies it prepares. ]]
 local PREPARED_HALVES = { "FL_Right", "FL_Left" }
+
+--[[ A part of a melee weapon with one of these in its name is what the hand goes
+     round. The last finds an axe's Shaft too. ]]
+local HOLD_WORDS = { "handle", "grip", "hilt", "haft" }
+
+--[[ The melee weapons that are round. They have no edge to stand on, so nothing rolls
+     them, whatever they are made of: isMelee says "round" for these. ]]
+local ROUND = { BaseballBat = true, LeadPipe = true }
+
+--[[ How many times wider than thick a melee weapon has to be to be plainly a blade.
+     The second is for one that nobody marked, or with a single part to see. A whole
+     machete in one mesh has a box as thick as its handle, which is seldom that flat. ]]
+local FLAT = 2.5
+local FLAT_BARE = 1.3
 
 --[[
 	What read() answers.
@@ -125,8 +164,10 @@ export type Reading = {
 	frame: CFrame,
 	hold: Attachment?,
 	how: string, -- what decided it, in words
-	guessed: boolean, -- it went by the longest side
+	guessed: boolean, -- it was turned by its longest side
 	turned: boolean, -- modelRotation was applied
+	blade: boolean, -- nothing in this melee weapon is marked for the hand
+	edge: Vector3?, -- the turn that stood it on its edge, as modelRotation says one
 	forward: Vector3,
 	up: Vector3,
 }
@@ -134,30 +175,43 @@ export type Reading = {
 --[[ One gun of a pair, and the part it is held by. ]]
 export type Half = { model: Model, handle: BasePart }
 
+local function boxOf(part: BasePart, inverse: CFrame): (Vector3, Vector3)
+	local at = inverse * part.CFrame
+	local half = part.Size * 0.5
+	local low = Vector3.new(math.huge, math.huge, math.huge)
+	local high = -low
+	for _, sx in { -1, 1 } do
+		for _, sy in { -1, 1 } do
+			for _, sz in { -1, 1 } do
+				local corner = at * Vector3.new(half.X * sx, half.Y * sy, half.Z * sz)
+				low = low:Min(corner)
+				high = high:Max(corner)
+			end
+		end
+	end
+	return low, high
+end
+
 --[[
-	A model's own extents, measured in `frame` rather than in world axes.
+	A model's own extents, measured in `frame` rather than in world axes, or those of
+	the parts `only` picks out of it.
 
 	GetBoundingBox answers in the pivot's axes and only in those. This walks the
 	eight corners of every part through any frame it is given, which is what lets
 	a gun be measured along its own barrel once that is known.
 ]]
-function ModelFacing.extents(model: Model, frame: CFrame): (Vector3, Vector3)
+function ModelFacing.extents(
+	model: Model,
+	frame: CFrame,
+	only: ((part: BasePart) -> boolean)?
+): (Vector3, Vector3)
 	local inverse = frame:Inverse()
 	local low = Vector3.new(math.huge, math.huge, math.huge)
 	local high = -low
 	for _, part in model:GetDescendants() do
-		if part:IsA("BasePart") then
-			local at = inverse * part.CFrame
-			local half = part.Size * 0.5
-			for _, sx in { -1, 1 } do
-				for _, sy in { -1, 1 } do
-					for _, sz in { -1, 1 } do
-						local corner = at * Vector3.new(half.X * sx, half.Y * sy, half.Z * sz)
-						low = low:Min(corner)
-						high = high:Max(corner)
-					end
-				end
-			end
+		if part:IsA("BasePart") and (not only or only(part)) then
+			local partLow, partHigh = boxOf(part, inverse)
+			low, high = low:Min(partLow), high:Max(partHigh)
 		end
 	end
 	return low, high
@@ -214,17 +268,18 @@ local function named(model: Instance, names: { string }, real: boolean?): Attach
 	return best
 end
 
---[[ What a gun with no hold point is taken to be held by: its PrimaryPart, a part
-     called Handle, or simply the biggest thing in it. It only settles which END
-     is the muzzle. ]]
-local function heldPart(model: Model): BasePart?
+--[[ What a weapon with no hold point is marked as held by: its PrimaryPart, or a
+     part called Handle. It only settles which END is the muzzle. ]]
+local function markedPart(model: Model): BasePart?
 	if model.PrimaryPart then
 		return model.PrimaryPart
 	end
 	local handle = model:FindFirstChild("Handle")
-	if handle and handle:IsA("BasePart") then
-		return handle
-	end
+	return if handle and handle:IsA("BasePart") then handle else nil
+end
+
+--[[ And what a gun without either is taken to be held by: the biggest thing in it. ]]
+local function biggestPart(model: Model): BasePart?
 	local best: BasePart? = nil
 	local bestVolume = -1
 	for _, descendant in model:GetDescendants() do
@@ -268,9 +323,248 @@ local function fromMuzzle(model: Model, inverse: CFrame, centre: Vector3): Vecto
 	return Vector3.yAxis * math.sign(delta.Y)
 end
 
+-- ── blades ──────────────────────────────────────────────────────────────────
+
+--[[ Whether the rules for a blade are for this weapon. Not for one Roblox holds: its
+     picture has a turn of its own (iconRotation), read off the answer without them. ]]
+function ModelFacing.isMelee(definition: any): boolean | string
+	if definition == nil or definition.class ~= "Melee" or definition.nativeTool == true then
+		return false
+	end
+	return if ROUND[definition.id] then "round" else true
+end
+
+local function isSeen(part: BasePart): boolean
+	return part.Transparency < 0.98
+end
+
+local function seenCount(model: Model): number
+	local count = 0
+	for _, part in model:GetDescendants() do
+		count += if part:IsA("BasePart") and isSeen(part) then 1 else 0
+	end
+	return count
+end
+
+local function isForHand(part: BasePart): boolean
+	local name = string.lower(part.Name)
+	for _, word in HOLD_WORDS do
+		if string.find(name, word, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+--[[
+	How much a part says about where the blade is, or the head.
+
+	Not its size. The grip of a real machete is ten times as thick as the blade and
+	holds more than all of it, and the haft of an axe is bigger than the head. A
+	blade is BROAD AND THIN, so a part counts for its broadest face, squared, and
+	for more the thinner it is. Tried on 24,000 made-up machetes, knives, swords,
+	axes, hammers and bats, that puts the hand on the wrong end of one in fifty.
+	Taking the biggest part for the blade does it to more than one in three.
+]]
+local function broadness(part: BasePart): number
+	local size = part.Size
+	local thin = math.max(math.min(size.X, size.Y, size.Z), 1e-3)
+	local face = size.X * size.Y * size.Z / thin
+	return face * face / math.sqrt(thin)
+end
+
+--[[ The part taken for the blade, or the head: the broadest there is to see. ]]
+local function broadestPart(model: Model): BasePart?
+	local best: BasePart? = nil
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and isSeen(part) and (not best or broadness(part) > broadness(best)) then
+			best = part
+		end
+	end
+	return best
+end
+
+--[[
+	Which half of a flat weapon the hand is in when its broadest part runs the whole
+	length: 1 for the half along `axis`, -1 for the other, 0 when nothing says.
+
+	A real blade goes on under its grip, and a machete can be one mesh with a guard or
+	a rivet beside it. That part is in the middle of the box and says nothing about
+	the ends, so what is thicker than it does: that goes round the handle. Not when
+	something is a good deal wider as well. Then the long part is the haft of an axe.
+	A guard is wide too, but it is short.
+]]
+local function wrappedHalf(
+	model: Model,
+	pivot: CFrame,
+	axis: Vector3,
+	middle: Vector3,
+	length: number
+): number
+	local blade = broadestPart(model)
+	if not blade then
+		return 0
+	end
+	local inverse = pivot:Inverse()
+	local low, high = boxOf(blade, inverse)
+	local size, centre = high - low, (low + high) * 0.5
+	local thin = if axis == Vector3.xAxis then Vector3.yAxis else Vector3.xAxis
+	local wide = Vector3.one - axis - thin
+	if size:Dot(thin) > size:Dot(wide) then
+		thin, wide = wide, thin
+	end
+	if size:Dot(axis) < length * 0.9 or size:Dot(wide) < size:Dot(thin) * 1.5 then
+		return 0
+	end
+	local ahead, behind = 0, 0 -- how thick the rest is in either half, across the blade
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and part ~= blade and isSeen(part) then
+			local partLow, partHigh = boxOf(part, inverse)
+			local across = partHigh - partLow
+			if across:Dot(wide) > size:Dot(wide) * 1.3 and across:Dot(axis) > length * 0.08 then
+				return 0
+			end
+			local out = math.max((partHigh - centre):Dot(thin), (centre - partLow):Dot(thin)) * 2
+			if ((partLow + partHigh) * 0.5 - middle):Dot(axis) > 0 then
+				ahead = math.max(ahead, out)
+			else
+				behind = math.max(behind, out)
+			end
+		end
+	end
+	if math.max(ahead, behind) < size:Dot(thin) * 1.08 or math.abs(ahead - behind) < MIDDLE then
+		return 0
+	end
+	return if ahead > behind then 1 else -1
+end
+
+--[[ Where the parts `wanted` picks are in `frame`, all taken together, each counting
+     for its broadness. Nil when it picks none. ]]
+local function middleOf(
+	model: Model,
+	frame: CFrame,
+	wanted: (part: BasePart, at: Vector3) -> boolean
+): Vector3?
+	local sum, total = Vector3.zero, 0
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			local at = frame:PointToObjectSpace(part.CFrame.Position)
+			if wanted(part, at) then
+				local weight = broadness(part)
+				sum += at * weight
+				total += weight
+			end
+		end
+	end
+	return if total > 0 then sum / total else nil
+end
+
+--[[ How far along `axis` from the middle of a melee weapon's box the hand is, and
+     what says so. 0 and nothing for a weapon that is all one part. ]]
+local function handOnBlade(
+	model: Model,
+	pivot: CFrame,
+	axis: Vector3,
+	middle: Vector3,
+	length: number
+): (number, string?)
+	--[[ By name, unless the part is about in the middle. That is a haft, nearly as
+	     long as the whole axe, and it says nothing about which end the hand is at. ]]
+	local named = middleOf(model, pivot, isForHand)
+	local offset = if named then (named - middle):Dot(axis) else 0
+	if math.abs(offset) > length * 0.1 + MIDDLE then
+		return offset, "held by the part named for it"
+	end
+	local half = wrappedHalf(model, pivot, axis, middle, length)
+	if half ~= 0 then
+		return half * length * 0.5, "held at the end its grip is on"
+	end
+	local broad = middleOf(model, pivot, isSeen)
+	offset = if broad then (middle - broad):Dot(axis) else 0
+	return offset, if math.abs(offset) > MIDDLE then "held at the other end from its blade" else nil
+end
+
+--[[
+	The turn that stands a blade on its edge, written the way modelRotation is, or
+	nil when it needs none. `frame` is the way it lies: front -Z, top +Y.
+
+	It lies flat when it is plainly wider than it is tall, `enough` times: all of it (an
+	axe, whose haft and head are each as thick as they are wide) or its broadest part
+	alone (a machete, whose guard and grip are thick).
+
+	Its top is the side the handle is on. A machete's handle runs along the back of
+	the blade and an axe's haft behind the bit, so that puts the cutting edge down.
+	Where the handle is in the middle, or the weapon is all one part, the right side
+	goes up: 0, 0, 90, as somebody wrote down for the Fire Axe.
+
+	`ours` is for one whose top is this file's guess and not its artist's. That is
+	turned over too, when it stands on its edge with the handle plainly at the bottom.
+]]
+local function onEdge(model: Model, frame: CFrame, ours: boolean, enough: number): Vector3?
+	local low, high = ModelFacing.extents(model, frame, isSeen)
+	local blade = broadestPart(model)
+	if not blade then
+		return nil
+	end
+	local bladeLow, bladeHigh = boxOf(blade, frame:Inverse())
+	local all, alone = high - low, bladeHigh - bladeLow
+	-- With a hair to spare, or 0.75 by 0.3 is flat on one machine and not on the next.
+	local flat = all.X > all.Y * enough - MIDDLE or alone.X > alone.Y * enough - MIDDLE
+	local upright = all.Y > all.X * enough - MIDDLE or alone.Y > alone.X * enough - MIDDLE
+
+	local middle = (low.Z + high.Z) * 0.5
+	-- One that runs on under its grip is as much behind the middle as ahead of it.
+	local through = wrappedHalf(model, frame, Vector3.zAxis, (low + high) * 0.5, all.Z) ~= 0
+	local function isBehind(part: BasePart, at: Vector3): boolean
+		return isForHand(part)
+			or (isSeen(part) and at.Z > middle - MIDDLE and not (through and part == blade))
+	end
+	local hand = middleOf(model, frame, isBehind)
+	local rest = middleOf(model, frame, function(part: BasePart, at: Vector3): boolean
+		return isSeen(part) and not isBehind(part, at)
+	end)
+	local lean = if hand and rest then hand - rest else Vector3.zero
+	if flat then
+		return Vector3.new(0, 0, if lean.X < -MIDDLE then -90 else 90)
+	elseif ours and upright and lean.Y < -all.Y * 0.05 - MIDDLE then
+		return Vector3.new(0, 0, 180)
+	end
+	return nil
+end
+
+--[[
+	The butt of a melee weapon in `frame`: as far back as anything one can see in it
+	reaches, in the middle of what does. The handle runs forward from there, and it
+	is not in the middle of the box: a blade hangs down from it, and an axe's head
+	stands out to one side. Nil for a weapon with nothing to see.
+]]
+function ModelFacing.buttOf(model: Model, frame: CFrame): Vector3?
+	local low, high = ModelFacing.extents(model, frame, isSeen)
+	if low.X > high.X then
+		return nil
+	end
+	local inverse = frame:Inverse()
+	local near = high.Z - (high.Z - low.Z) * 0.02
+	local buttLow, buttHigh = ModelFacing.extents(model, frame, function(part: BasePart): boolean
+		local _, back = boxOf(part, inverse)
+		return isSeen(part) and back.Z >= near
+	end)
+	return Vector3.new((buttLow.X + buttHigh.X) * 0.5, (buttLow.Y + buttHigh.Y) * 0.5, high.Z)
+end
+
+-- ── the answer ──────────────────────────────────────────────────────────────
+
 --[[ The barrel in `pivot` space off the shape alone, or nil when the shape says
-     nothing: it is already longest along Z, or no side is long enough to argue. ]]
-local function fromShape(model: Model, inverse: CFrame, low: Vector3, high: Vector3): Vector3?
+     nothing: it is already longest along Z, or no side is long enough to argue.
+     And, for a blade, what says which end it is held by. ]]
+local function fromShape(
+	model: Model,
+	pivot: CFrame,
+	low: Vector3,
+	high: Vector3,
+	melee: boolean,
+	edged: boolean
+): (Vector3?, string?)
 	local size = high - low
 	local axis, length = Vector3.zAxis, size.Z
 	if size.X > length then
@@ -279,15 +573,33 @@ local function fromShape(model: Model, inverse: CFrame, low: Vector3, high: Vect
 	if size.Y > length then
 		axis, length = Vector3.yAxis, size.Y
 	end
-	if axis == Vector3.zAxis or length < size.Z * AXIS_MARGIN then
+	if axis ~= Vector3.zAxis and length < size.Z * AXIS_MARGIN then
 		return nil
 	end
-	local held = heldPart(model)
-	if not held then
-		return nil
+	local middle = (low + high) * 0.5
+	local held = markedPart(model) or (if melee then nil else biggestPart(model))
+	local offset, by = 0, nil
+	if held then
+		offset = ((pivot:Inverse() * held.CFrame).Position - middle):Dot(axis)
 	end
-	local offset = ((inverse * held.CFrame).Position - (low + high) * 0.5):Dot(axis)
-	return if offset > MIDDLE then -axis else axis
+	--[[ On a blade only a mark that is named for the hand and plainly at one end settles
+	     it. The bat and the pipe were marked before there was a rule for a blade, and
+	     are held as they were. ]]
+	local settled = held and (not edged or isForHand(held) and math.abs(offset) > length * 0.1)
+	if melee and not settled then
+		local shown, how = handOnBlade(model, pivot, axis, middle, length)
+		if not held or math.abs(shown) > length * 0.05 then
+			offset, by, held = shown, how, nil
+		end
+	end
+	-- Built along Z it is left as it is, but for a blade with its handle plainly in front.
+	if axis == Vector3.zAxis then
+		local plain = if held then edged and offset < -length * 0.1 else math.abs(offset) > MIDDLE
+		if not (melee and plain) then
+			return nil
+		end
+	end
+	return if offset > MIDDLE then -axis else axis, by
 end
 
 --[[
@@ -299,16 +611,23 @@ end
 	too: that carries a Grip with this answer already in it.
 
 	`heldBy` measures the model from that part instead of from its own pivot, and
-	only a pair needs it (see halvesOf).
+	only a pair needs it (see halvesOf). `melee` is isMelee's answer for the weapon,
+	and has to come from every caller, or two of them draw one machete two ways.
 ]]
-function ModelFacing.read(model: Model, rotation: any, heldBy: BasePart?): Reading?
+function ModelFacing.read(
+	model: Model,
+	rotation: any,
+	heldBy: BasePart?,
+	melee: (boolean | string)?
+): Reading?
 	local turn = ModelFacing.turn(rotation)
 	local pivot = if heldBy then heldBy:GetPivot() else model:GetPivot()
 	local inverse = pivot:Inverse()
 
 	local frame: CFrame
 	local how: string
-	local guessed = false
+	local guessed, blade = false, false
+	local edge: Vector3? = nil
 
 	local hold = named(model, ModelFacing.GripNames)
 	if hold then
@@ -316,23 +635,38 @@ function ModelFacing.read(model: Model, rotation: any, heldBy: BasePart?): Readi
 		if hold:GetAttribute(ModelFacing.TurnedAttribute) == true then
 			turn = CFrame.identity
 		end
+		local stood = hold:GetAttribute(ModelFacing.EdgeAttribute)
+		edge = if typeof(stood) == "Vector3" then stood else nil
 	else
 		local low, high = ModelFacing.extents(model, pivot)
 		if low.X > high.X then
 			return nil
 		end
 		local centre = (low + high) * 0.5
+		blade = if melee then markedPart(model) == nil else false
 		local forward = fromMuzzle(model, inverse, centre)
 		how = "its own Muzzle"
 		if not forward then
-			forward = fromShape(model, inverse, low, high)
-			guessed = forward ~= nil
-			how = if guessed then "its longest side" else "nothing, ASSUMED as built"
+			local by: string?
+			forward, by = fromShape(model, pivot, low, high, if melee then true else false, melee == true)
+			guessed = forward ~= nil and forward.Z > -ModelFacing.Tolerance
+			how = if not forward
+				then "nothing, ASSUMED as built"
+				elseif by then "its longest side, " .. by
+				else "its longest side"
 		end
 		frame = pivot * CFrame.new(centre)
 		if forward and forward.Z > -ModelFacing.Tolerance then
 			local up = if math.abs(forward.Y) > 0.9 then Vector3.zAxis else Vector3.yAxis
 			frame *= CFrame.lookAt(Vector3.zero, forward, up)
+		end
+		if melee == true and typeof(rotation) ~= "Vector3" then
+			local bare = blade or seenCount(model) == 1
+			edge = onEdge(model, frame, guessed, if bare then FLAT_BARE else FLAT)
+			if edge then
+				frame *= ModelFacing.turn(edge)
+				how ..= ", stood on its edge"
+			end
 		end
 	end
 
@@ -346,6 +680,8 @@ function ModelFacing.read(model: Model, rotation: any, heldBy: BasePart?): Readi
 		how = how,
 		guessed = guessed,
 		turned = turned,
+		blade = blade,
+		edge = edge,
 		forward = pivot:VectorToObjectSpace(frame.LookVector),
 		up = pivot:VectorToObjectSpace(frame.UpVector),
 	}

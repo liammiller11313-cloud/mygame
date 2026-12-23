@@ -316,7 +316,7 @@ function WeaponPreview.setWeapon(self: Preview, weaponId: string?): boolean
 	local pair = if definition and definition.dualWield then ModelFacing.halvesOf(model) else nil
 	local reading = if pair
 		then ModelFacing.read(pair[1].model, rotation, pair[1].handle)
-		else ModelFacing.read(model, rotation)
+		else ModelFacing.read(model, rotation, nil, ModelFacing.isMelee(definition))
 	if reading then
 		local turn =
 			ModelFacing.turn(if definition and template:IsA("Tool") then definition.iconRotation else nil)

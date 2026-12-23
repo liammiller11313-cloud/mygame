@@ -74,48 +74,68 @@ See `DESTRUCTION.md` for the rules and how to make things breakable.
 ## The finale (Last Light)
 
 - [ ] When the flare is lit, go to the pad:
-  - a red road flare (a stick about 1.3 studs long, black cap, glowing tip)
-    lies on the ground there, neither floating nor sunk, with its tip over
-    the middle of the pad;
-  - sparks spit from the tip under a small flame, and the smoke rises from
-    the tip;
-  - the red pillar rises from just over the flame, about a stud above the
-    tip, not from the tip itself;
+  - three red road flares (black caps, white labels) stand on the ground over
+    the middle of the pad, bound with black tape into a tripod about waist high,
+    neither floating nor sunk, on a dark burnt patch that fades out unevenly,
+    with no rings in it;
+  - each of the three burns at its top end, sparks spit off them, and red smoke
+    climbs out of the middle;
+  - the red pillar grows out of the fire itself, with no gap and no flat end,
+    and its edges are soft all the way up: no hard sides and no upright stripes,
+    close up at night as well;
   - the ground round the flare glows red;
   - you can walk through the flare, and shots go through it;
   - on a pad under an awning or a balcony, the flare is on the ground, not
     on the awning.
+- [ ] Look at the ground round it, from close up and from the far side of the
+      map, on desktop and on a phone:
+  - the red circle is truly round, with no corners and no straight sides, and
+    has a thinner line, short ticks and a faint glow inside its band;
+  - EVAC is written in it, in the half your team came from, the right way up as
+    you run in;
+  - twelve glowing red light sticks stand along the band, each on the ground
+    (fewer where there is no floor near the circle's level);
+  - none of it flickers against the ground as you move, and a wall or a body in
+    front of it hides it.
 - [ ] Something lying on the pad does not lift the flare. Before the flare is
       lit, leave a gun, Wally or a turret lying on the middle of the pad it
       will use. With the `LastLight` switch (`RANDOM_EVENTS.md`, *Studio test
       switches*), run it once to see which pad it picks (the Output gives the
       flare's position), put the thing there once that run has ended, and run
       it again from the same spot until it picks that pad again: it picks at
-      random among the pads 80-320 studs from the team. The flare and the band
-      still lie on the floor, through whatever is on the pad, not up on top
-      of it.
+      random among the pads 80-320 studs from the team. The flare still stands
+      and the circle still lies on the floor, through whatever is on the pad,
+      not up on top of it.
+- [ ] The flare is never inside a landed supply crate. Run `SupplyDrop` until one
+      lands on a pad 80-320 studs off, then `LastLight` a few times while it is
+      out: the flare picks another pad. (On a map where that is the only pad it
+      can use, it still goes up there.)
 - [ ] From where you stand when the flare is lit (80-320 studs off), on
       desktop and on a phone:
-  - the red band on the ground shows wherever you can see the ground it lies
-    on, and does not pop in as you get closer;
   - the pillar reads clearly from there: narrow and bright over the flare,
-    widening as it fades higher up.
-- [ ] A flat red band, about 28 studs across, lies on the ground round the
-      flare from the moment it is lit. Walk slowly out across it, then back in:
+    widening as it fades higher up, red by day as well as at night;
+  - the light sticks show round it. The red band lies flat on the ground, so
+    beyond about 150 studs it is a faint line at the most; it comes up as you
+    get closer, without a pop.
+- [ ] The red circle, about 28 studs across, lies on the ground round the flare
+      from the moment it is lit. Walk slowly out across its band, then back in:
   - IN THE LIGHT stays lit while you stand on the band, and goes off as the
     middle of your character passes the band's outer edge (the game measures
     from your character's centre, not your feet; allow a fifth of a second);
   - walking back in, it lights again as the middle of your character reaches
     that edge;
   - at 10 s the searchlight's pool of white light on the ground is about as
-    wide as the band, and its visible shaft comes down out of the dark and
-    fades out over your head (about 17 studs up), never reaching the ground:
-    from anywhere in the circle no flat white or red sheet stands across the
-    ground, the zombies or your view;
-  - stand right on the flare and turn round: the red pillar fades away round
-    you instead of filling the screen, and comes back as you step a few studs
-    off it;
-  - the band, the flare and the searchlight are all gone when the round ends.
+    wide as the band. Up in the dark, off to one side of the red pillar, hangs a
+    small bright lamp with a glare round it, and a soft white shaft slants down
+    out of it toward the pad, with no hard edges and no strips in it. It fades
+    out over your head (about 17 studs up), never reaching the ground: from
+    anywhere in the circle no flat white or red sheet stands across the ground,
+    the zombies or your view;
+  - stand right on the flare and turn round: the red pillar, the flames and the
+    smoke fade away round you instead of filling the screen, and come back as
+    you step a few studs off it;
+  - the circle, the sticks, the flare and the searchlight are all gone when the
+    round ends.
 - [ ] Stand outside the band, about 20 studs from the flare and facing it, with
       zombies about: the ground round the flare is lit red, and nothing else is.
       On Zombieville that red has straight edges, because it is the road the
@@ -145,6 +165,17 @@ See `DESTRUCTION.md` for the rules and how to make things breakable.
 - [ ] **Judge:** in a window 645–675 px tall, standing in the light with a boss
       card up, the IN THE LIGHT brackets can overlap the card's line strip by a
       few pixels.
+
+## Crossroads' beacons
+
+- [ ] Light one beacon of the four. Real flames stand on it, out of the top of
+      the bowl and about as wide as it, with embers and a little smoke, and a
+      soft orange column rises straight up out of them, orange by day too, not a
+      square glowing box round the top of the beacon.
+- [ ] From the far corner of the map at night you can still tell which of the
+      four are burning.
+- [ ] When it burns down and goes out, the flames, the column and the light on
+      the ground all go at once, and lighting it again brings them back.
 
 ## Bosses and hits
 

@@ -719,7 +719,7 @@ function VoteCaseFile.place(card: CaseFile, cell: any, metrics: any, compact: bo
 	card.objective.Visible = showObjective and card.objectiveText ~= nil and card.objectiveText ~= ""
 
 	--[[ YOUR PICK across the seam between the photo and the strip, right of
-     	 centre; NEXT in the middle of the photo. ]]
+	     centre; NEXT in the middle of the photo. ]]
 	local stampWidth = math.min(BOARD.StampWidth, 0.7 * (w - 2 * border))
 	card.stamp.Position = UDim2.fromOffset(0.6 * w, border + photoH)
 	card.stamp.Size = UDim2.fromOffset(stampWidth, stampWidth * BOARD.StampHeight / BOARD.StampWidth)

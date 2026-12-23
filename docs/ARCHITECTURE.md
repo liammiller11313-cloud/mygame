@@ -383,6 +383,29 @@ Sounds go through `Support.playSound(key, part)`, which also sends the words of 
 sound that has them (`captions` in `AudioConfig`) as `InfectedCue`, to whoever
 is near enough to hear it well.
 
+What is SEEN to leave one is `Specials/Spew`: the Spitter's acid in the air, the
+Boomer's stream of bile and the burst when it pops. All of it comes after the
+creature has decided, and none of it is read back. See **The acid in the air**.
+
+### `Assets/PuddleModel.lua`
+```lua
+PuddleModel.acid(disc: BasePart)                       -- the Spitter's pool
+PuddleModel.growth(disc: BasePart): Growth             -- a Bacteria Monster's colony
+PuddleModel.grow(growth: Growth, radius: number)       -- one step of it, on its own sweep
+PuddleModel.waste(disc: BasePart, color: Color3)       -- the split drum's puddle
+PuddleModel.splat(disc: BasePart, at: Vector3, across: number, color: Color3)
+PuddleModel.dry(disc: BasePart, left: number)          -- its last seconds, 1 to 0
+```
+What a hazard on the floor looks like. The service lays one round part, keeps it,
+and measures from it; this lays the shapes on that part, as its children. The
+disc's rim is the rim that hurts and it is never hidden or resized here, and
+nothing that looks wet reaches half a stud past it (three small drops of acid lie
+further out, and a colony's feelers run a stud or two ahead of it). Parts, a
+drawing on the disc's own face, beams for a colony's veins and one emitter, no
+lights and nothing to run: twenty-two parts for a pool or a colony. What glows or
+is seen through is a real Ball or Cylinder, never a SpecialMesh. A look that
+fails warns once and the hazard still hurts.
+
 ### `Director/DirectorService.lua` → `"DirectorService"`
 ```lua
 DirectorService:getPacingState(): string
@@ -441,40 +464,57 @@ ExtractionService:wasExtracted(player: Player): boolean
 ```
 **Last Light**: in the final wave of a co-op round, 40 s before the end a road
 flare is lit on one of the map's `Events/SupplyDrops` pads 80-320 studs from
-the team and the arrow reads EVAC; at 15 s the horde is lured toward it; at 10 s
-a searchlight drops onto it. At zero, survivors (upright or downed) within 14
-studs are EXTRACTED and earn `ProgressionConfig.Xp.Extraction`; everyone else
+the team (not the one a supply drop's crate, `FL_SupplyCrate`, stands on, unless
+no other will do) and the arrow reads EVAC; at 15 s the horde is lured toward
+it; at 10 s a searchlight drops onto it. At zero, survivors (upright or downed)
+within 14 studs are EXTRACTED and earn `ProgressionConfig.Xp.Extraction`; everyone else
 who held out HELD THE LINE. Victory is unchanged. The result rides the
 `RoundEnded` payload as `extracted` (names) and `extraction` (whether a flare
 went up). Numbers in `GameModeConfig.Extraction`; off in Versus and in Campaign,
 whose way out is its helicopter.
 
 What it builds, all in `Workspace.FL_Extraction` and all taken down by
-`clearEffects` with the round: a 1.3-stud road flare (`Road Flare`: a red
-stick, a black cap, a Neon tip) lying at a random heading on the floor under
-the pad, with its tip over the pad's centre. Sparks, a small flame and smoke
-come off the tip, the red light hangs in the flame, and a 140-stud red pillar
-rises from just over the flame (`PILLAR_FOOT`, a stud above the tip), 1.4
-studs wide at its foot and widening to 2.7 at the top as it fades, so it still
-reads from across the map. Round it, a red band on the ground (`Circle`, one
-`CylinderHandleAdornment`, never culled for distance) whose outer edge is
-exactly `Extraction.Radius`, so a survivor standing on the band is in the
-light. The floor is `RaycastUtil.groundAt` from 3 studs over the pad down to 6
-under it, with characters, the `Infected` folder, GoreService's folder,
-pickups (`FL_Pickup`, Wally included), turrets (`FL_Turret`) and
-`FL_Extraction` left out; with no floor there, the pad's centre is used.
-Nothing it builds collides, answers a raycast or takes a touch. The flare and
-the band never change once they are built; the searchlight (`Searchlight`)
-joins them in the folder at 10 s, a SpotLight 36 studs over the pad whose
-visible shaft (`Searchlight Shaft`) ends `RadiusHeight` + 7 studs over it, over
-the head of anybody the circle counts, as wide there as its cone: run down to
-the floor, the camera-facing ribbon stood as a flat sheet between every
-survivor in the circle and the flare. Both beams face the camera, so each
-screen fades them where its own camera stands in or beside one
+`clearEffects` with the round, 50 parts at the most: three road flares taped
+into a tripod about 2.8 studs tall (`Road Flare`, `Assets/FlareModel.lua`), on
+the floor under the pad's center and tilted with it, each burning at its own
+end. Sparks and smoke come off all three, the one red light hangs in their
+flames, and a 140-stud red pillar rises out of them, 1.6 studs wide at its foot
+and widening to 3.1 at the top as it fades, so it still reads from across the
+map. Round them, a red circle on the ground (`Circle`) whose outer edge is
+exactly `Extraction.Radius`, so a survivor standing on the band is in the light;
+EVAC written in it the right way up for the team running in; and twelve light
+sticks (`Light Stick`) along the band, each on its own floor, left out where
+that is more than 2.5 studs off the circle's. The floor is
+`RaycastUtil.groundAt` from 3 studs over the point down to 6 under it, with
+characters, the `Infected` folder, GoreService's folder, pickups (`FL_Pickup`,
+Wally included), turrets (`FL_Turret`), `FL_Extraction` and any part that is
+both invisible and not solid left out; with no floor under the pad, its center
+is used. Nothing it builds collides, answers a raycast or takes a touch. None of
+it changes once it is built; the searchlight joins it in the folder at 10 s: a
+SpotLight straight over the pad, 36 studs up (`Searchlight`), and what is seen of
+it, a glowing `Lamp` with a glare round it 12 studs to one side at that height,
+on a side with open air between it and the pad, and a soft shaft slanting down
+out of it toward the pad. The shaft ends `RadiusHeight` + 7 studs over the pad,
+over the head of anybody the circle counts: run down to the floor, the
+camera-facing ribbons stood as a sheet between every survivor in the circle and
+the flare. Beams face the camera, so each screen fades them, and the fire and
+the smoke, where its own camera stands in or beside them
 (`client/Effects/LastLightBeams.lua`, started by LastLightController): a local
-write of each Beam's Transparency, put back to the server's the moment the
-camera is clear, so a survivor standing on the flare no longer looks out
-through the pillar.
+write of each one's Transparency, put back to the server's the moment the camera
+is clear, so a survivor standing on the flare does not look out through the
+pillar.
+
+The circle, the word and the beams are `Assets/LightMarks.lua`, which also draws
+a light tower's ring and beam, a tower puzzle's amber circle and column, and a
+lit Crossroads beacon's column. A circle is round `UIStroke`s on a SurfaceGui on
+one flat invisible part, not a `CylinderHandleAdornment`, which the engine draws
+with about twenty straight sides; a column is camera-facing Beams laid over each
+other, because one alone is a flat strip with hard edges: 32 of them near the
+foot, each a step of about 3 percent in brightness, then 16 from about 17 studs
+up and 8 from about 40, where nobody is close enough to see the steps (8 in all
+for the amber one, 28 for the searchlight's shaft). It comes in from nothing over
+its first few studs, so it has no cut end. Nothing in it runs by itself: whoever
+made a mark calls its setters when its state changes.
 
 From the flare to the bell it also publishes `Attributes.Player.InLight` on
 every survivor still in the fight (downed included), five times a second and
@@ -577,6 +617,7 @@ PlaceholderFactory:buildInfectedRig(kind: string): Model
 PlaceholderFactory:buildWeaponModel(weaponId: string): Model
 PlaceholderFactory:buildViewmodel(weaponId: string): Model
 PlaceholderFactory:buildPickup(slot: string, itemId: string): Model
+PlaceholderFactory:buildLoosePickup(slot: string, itemId: string): Model   -- the same item off the floor: for a back, a hand or the air
 PlaceholderFactory:buildTestMap(): Model
 PlaceholderFactory:ensureAssets()
 ```
@@ -586,9 +627,20 @@ dismemberment works on them exactly as it will on the user's real models.
 Silhouettes must be distinguishable at a glance: a Tank is huge, a Boomer is
 round, a Hunter is crouched, a Charger has one enormous arm.
 
+What a pickup nobody supplied looks like is `Assets/PickupModels.lua`: a table of
+parts for each of the defibrillator, the pills, the adrenaline, the throwables and
+Wally, and a crate for an id nothing knows. `buildPickup` finishes one with its
+root, its marker on the floor and its glow. The defibrillator is the one players
+see on every map, because no map places one. A supplied model wins over all of
+them, wherever it is shown.
+
 `buildTestMap` produces a small but genuinely playable level — a start safe
 room, three connected sections with cover and elevation, a panic-event
 crescendo, and an end safe room — fully tagged per the table above.
+
+A weapon nobody supplied is the plain shape of its class, but for the Glock 18 and the
+Sawn-Off. `Assets/WeaponModels.lua` has a whole model of each, and `buildGun` asks it by
+weapon id before it goes by class.
 
 ## Client modules
 
@@ -902,7 +954,9 @@ CampaignService:hasEscaped(player: Player): boolean
   (at prep, where each tower's fuse, note or tag goes and where its junction box
   mounts; the pure half is ported and pinned in `scripts/campaign_puzzles.py`),
   `TowerPuzzleProps` (the junction box, the fuse and its case, the note, the tag
-  and the amber circle, built at the unlock), `Finale` (the radio mast),
+  and the amber circle, built at the unlock: the parts the game talks to),
+  `TowerPuzzleModels` (what those look like: rows of parts and the lettering on
+  them, which nothing looks up), `Finale` (the radio mast),
   `Landing` (where the helicopter sets down), `Cutscene` (the server side of the
   escape), `Ladder` (the wave schedule), `ModelKit` (names, ground, the sky
   over a point, supplied models, and the journal that puts every borrowed map
@@ -994,7 +1048,7 @@ attachment, so the Animator's own tracks are back the frame a pose lets go.
 | `Client/Effects/SurvivorPoseFit` | the floor, ledge and wall rays a pose is fitted to |
 | `Server/Infected/Specials/Hunter` | the floor pin: a pinning Hunter moves to the `Pinner` collision group (it collides with Default, so it stays shootable, but not with Survivor, so it can lie on its victim); its corpse keeps the group, and every live exit, and `VersusService._disarm`, put it back to `Infected` |
 | `Client/Effects/CameraController` | the pinned victim's low view, clamped before the downed roll |
-| `Server/Survivors/CarryVisualService` | the gun in the hand and the kit on the back; empty hands on a ledge |
+| `Server/Survivors/CarryVisualService` | the gun or the item in the hand and the medkit or defibrillator on the back; empty hands on a ledge |
 | `Server/Round/PoseLineup` | the Studio lineup behind `FL_DebugTest "Poses"` (stand-ins in every pose, and down/hang/pin/up for a real survivor) |
 
 **A survivor's joints come in two kinds, and nothing may look for just one.** An R6
@@ -1059,7 +1113,8 @@ refilling on those would print items.
 
 It is also where the ART for these three comes from: `getTemplate(itemId)` hands
 back the map's own model, and both `PlaceholderFactory` (pads) and
-`CarryVisualService` (backs) use it, so there is no second copy to keep in sync.
+`CarryVisualService` (backs and hands) use it, so there is no second copy to keep
+in sync.
 
 ### `Level/LedgeService.lua` → `"LedgeService"`
 
@@ -1140,8 +1195,9 @@ service costs the broken glass and never the shot:
 
 ### `Survivors/CarryVisualService.lua` → `"CarryVisualService"`
 
-Mirrors the Health slot onto the character, so the kit is visible on a survivor's
-back to the whole team.
+Mirrors the Health slot and whatever is selected onto the character, so the whole
+team can see a medkit or a defibrillator on a survivor's back and what is in their
+hands. See **What a survivor is carrying, on the survivor**.
 
 ### `Level/AtmosphereService.lua` → `"AtmosphereService"`
 The game is called Fading Light. Make that literal: the round opens at dusk and is
@@ -1178,9 +1234,10 @@ falls back to its own view of the character — a level `LookVector`. Both are
 legitimate entry points; only one of them aims. Anything new that throws should
 send a ray unless it genuinely means "straight ahead".
 
-The thing that flies is a procedural part built unconditionally; the map's model
-is **dressing**, applied when there is one. A missing model is not a failure and
-is not warned about — it means a grey cylinder, not a throw that does not happen.
+The thing that flies is a procedural part built unconditionally, and invisible; the
+model is **dressing** on it, the map's own or the one that comes with the game when
+no map has any. A missing model is not a failure and is not warned about, and it
+never changes how a throw flies or bounces.
 
 ### `Round/TestSwitches.lua` → `"TestSwitches"`
 ```lua
@@ -1196,7 +1253,14 @@ enchantment book in front of the first live survivor (`EnchantService:dropBook`)
 `Tank` releases one through `DirectorService:releaseBoss`, `LastLight` runs
 Last Light on its own clock through ExtractionService's real step, recording
 nothing, and `Restock` runs `LevelService:restockItems` with a report table and
-prints one line per item section. `God` and `Calm` are flags read at call time:
+prints one line per item section. `Poses` and `Models` hand over to
+`Round/PoseLineup` and `Round/ModelLineup`; the second stands up the things the
+game builds in code, from the builders a round calls and taken down to their looks
+(anchored, found by no ray and no touch, no tags, no attributes, no sounds). Where
+a round's own call also does something, its file answers the look alone:
+`EnchantService:bookModel`, `ExtractionService:flareModel`,
+`ProjectileService:wasteModel`, `Tank.buildRock`, `Spitter.layPool` and
+`BacteriaMonster.grownColony`. `God` and `Calm` are flags read at call time:
 SurvivorService asks `isGod` in `damage`, the downed and hanging clocks,
 `ledgeHang` and the body's `Humanoid.Died` handler, which turns a death the
 engine causes in a round (the void, a Brickbattle tool) into a respawn at a
@@ -1245,6 +1309,9 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/SafeArea.lua`, `UI/MapDossier.lua`, `UI/FilmGrain.lua` | *(none — helpers)* | for the menu overhaul: the screen's insets and a television's title-safe margin in reference px, with a `changed` signal, and the calls every scrim, tint and bar in the client reaches the edges of the glass by on a phone with a notch (`cover`, `inner`, `bleed`, `edges`); each map's and mode's case-file lines read from MapConfig, PuzzleConfig, WeaponConfig, InfectedConfig, GameModeConfig and CampaignConfig; the film grain (specks and scratches, 12 fps, owner-stepped, none under Reduce Motion). See `docs/UI_MOTION.md` |
 | `UI/ServiceRecord.lua`, `UI/Covering.lua` | *(none — helpers)* | CAREER's SERVICE RECORD view; the list of screens that draw over the round |
 | `Effects/DebrisController.lua` | `"DebrisController"` | the flying pieces of broken glass, wood, stone and metal; bullet chips off hard walls |
+| `Effects/HazardController.lua` | `"HazardController"` | a Spitter's acid on its way through the air, the bubbles of its pool swelling, and a Bacteria Monster's colony throbbing; see **The acid in the air** |
+| `Effects/AbilityEffects.lua` | `"AbilityEffects"` | what an ability looks like, from `AbilityEvent`: turret tracers, the frost field, the airstrike's mark, plane and blasts, the heal's ring, the walrus's breath |
+| `Effects/GroundMarks.lua` | *(none — a helper)* | the three circles of floor an ability draws (frost, strike, heal): lines on one flat sheet whose outer edge is the radius the server sent, and what stands up along it; moved by AbilityEffects |
 | `UI/CampaignController.lua` | `"CampaignController"` | the Campaign card (the numbered route of light towers and the radio mast, the finale's segments, the step line, the ring readout and the stamps) and Campaign's world effects on this screen: the red lights' pulse, the tower strobes, the kindling flicker, phone light culling and the power line |
 | `UI/TowerPuzzleController.lua` | `"TowerPuzzleController"` | a press on a light tower's puzzle prop (fuse, note, junction box) sent as TowerPuzzleAct, and TowerPuzzleResult routed to VaultController's keypad or GeneratorController's board on their tower route; draws nothing |
 | `Effects/CutsceneController.lua` | `"CutsceneController"` | Campaign's escape, flown on every client from `FL_CampaignCutsceneAt`, and its Studio preview (`CampaignConfig.Debug`: `PreviewReplayKey`, F8, and the round-start `PreviewCutscene`, off); takes the camera and gives it back by five independent exits |
@@ -1252,7 +1319,25 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `Effects/CutsceneNight.lua` | *(none — a helper)* | the escape's night light: moonlight on the cutscene's own helicopter, a far-out sheen and a lift on the film's grade, by how dark Lighting.ClockTime says it is, and through the Sighting and the start of Inbound a stronger far look (a brighter edge and body, solid rotor blades, a brighter beam, its lamps as points of light), and no drawn beam where Spotted has its lamp at the lens's side or behind it; required inside CutsceneController:play, gone with the film |
 | `Effects/CutsceneSpotted.lua` | *(none — a helper)* | where the escape's Spotted camera stands: the places round the team weighed once, over the three seconds before the shot, against the map and the radio mast, so that the survivors are in it; with room to spare round them first, then with what a head alone needs; required inside CutsceneController:play, writes only the cutscene's own frame |
 | `Effects/StandInJoints.lua` | *(none — a helper)* | the joints of an avatar's copy in the escape, on either of the two kinds Roblox builds avatars on (Motor6D, or the upgraded AnimationConstraint): finds them, counts them, says which it found when a copy is refused, and turns one on top of its clip (the arms at a high door; a door sitter's outer arm, knees and neck); required inside CutsceneController, let go of with the copy |
-| `Effects/LastLightBeams.lua` | *(none — a helper)* | Last Light's camera-facing beams (the pillar, the searchlight's shaft) faded on this screen where its camera stands in or beside them; started by LastLightController |
+| `Effects/LastLightBeams.lua` | *(none — a helper)* | Last Light's camera-facing beams (the pillar, the searchlight's shaft), its fire and its smoke, faded on this screen where its camera stands in or beside them; started by LastLightController |
+
+### The acid in the air
+
+A third of a second before a Spitter's pool appears, the acid leaves its mouth.
+The pool is the hazard and nothing about it waits for this; the glob only says
+where it came from and after whom.
+
+- The server hangs one `Attachment` tagged `Attributes.SpitTag` in the creature's
+  head (`Specials/Spew.spit`), with `Attributes.Spit.Target` (whose feet it is
+  steered at) and `Flight` (seconds until it lands). Every client flies its own
+  glob from it on `RenderStepped`, connected only while one is in the air. Moved
+  by the server it would arrive as half a dozen positions.
+- Where the pool will lie is not known until the wind-up ends, so the glob stops
+  short of the floor until the marker carries `Landed`, set in the same frame as
+  the pool is laid. It cannot come down anywhere else.
+- A marker that goes without `Landed` was cut short: a shove, a death, the target
+  gone, a despawn, no floor. The glob goes on that frame. That is why it is a
+  marker and not a remote, which would need a second one to call it back.
 
 ### The pieces of a broken thing
 
@@ -1295,13 +1380,17 @@ server-side, so every client sees the same thing at the same moment:
 | Mount | Shows | Anchor |
 |---|---|---|
 | `Back` | the Health slot, unless it is the selected slot | `UpperTorso` / `Torso` |
-| `Hands` | the selected weapon, or a selected medkit; nothing while hanging from a ledge | `RightHand` / `Right Arm` |
+| `Hands` | whatever is selected: the weapon, medkit, defibrillator, pills or throwable; nothing while hanging from a ledge | `RightHand` / `Right Arm` |
 
 A weapon is held by lining its `Grip` attachment up with the hand rather than by
 a table of per-weapon offsets. `PlaceholderFactory` stamps that attachment on
 every world model and every viewmodel — at the model origin for a shape it
 authored, guessed from the handle's own box for one it was given — so nothing
 downstream has to know what a particular gun looks like.
+
+An item is shown as the model it lies on the floor as: the map's, the user's, or
+the one that comes with the game (`PlaceholderFactory:buildLoosePickup`). Only a
+medkit can have nothing to show, on a map without one.
 
 This is not only decoration. `ImpactController` resolves another player's muzzle
 flash by searching their character for an attachment named `Muzzle`, falling back
@@ -1719,7 +1808,11 @@ ReplicatedStorage/Assets/
 - `<Kind>` matches `Enums.Infected` exactly. `Common/` holds ~13 variants and the
   random pick is what makes a horde read as a crowd instead of a clone army.
 - Weapon models are found by `WeaponConfig` **`modelName`**, not by the enum key —
-  `"(71 Mag) PPSh-41"` is not a valid Luau identifier.
+  `"(71 Mag) PPSh-41"` is not a valid Luau identifier. A model that is plainly meant
+  for a weapon under a name that is not quite its own ("Machette", "Sawed-Off
+  Shotgun") is given the `modelName` at boot, before the asset survey and before any
+  module: `Shared/Util/ModelNames`. So the lookups, five of them on both sides, stay as
+  strict as they are, and the names are settled in one place.
 - The supplied rigs are a mix: **Commons, Hunter, Jockey and Tank are R6; the Charger
   (once the Rusher) is R15.** `RigUtil` and `GoreConfig.Dismemberment.Severable` already cover both.
   Never look a Humanoid up by name — the Charger's is named `Zombie`.

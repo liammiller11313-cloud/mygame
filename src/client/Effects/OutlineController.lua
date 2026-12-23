@@ -18,9 +18,10 @@
 	             round: a special or a boss within THREAT_MAX_DISTANCE, in its
 	             own outline colour (see collectThreats)
 	  PICKUPS    ItemColor within ItemMaxDistance, so a medkit on a shelf is
-	             findable without a search. An enchantment book is the one
-	             exception: its own enchantment's colour, with only a light wash
-	             of fill (BOOK_FILL), so the outline does not hide which one it is
+	             findable without a search. Two kinds get only a light wash of
+	             fill (LIGHT_FILL), so the outline does not hide what they are: an
+	             enchantment book, in its own enchantment's colour, and a pickup
+	             the game builds itself
 
 	── "SOLID ONLY WHEN THEY ARE ACTUALLY HIDDEN" ──────────────────────────────
 	UITheme.Outline.TeammateOccludedOnly asks for the L4D behaviour: a filled
@@ -468,14 +469,22 @@ local function collectThreats(eye: Vector3)
 	end
 end
 
---[[ An enchantment book is outlined in its own enchantment's colour, with only
-     a light wash of fill. At ItemColor and the items' usual fill, every book
-     came out the same orange inside ItemMaxDistance, which hid the one thing
-     that tells a team which enchantment is lying there: its colours, on its
-     covers and its sigil. ]]
-local BOOK_FILL = 0.8
+--[[ The fill over a pickup whose own colours say which thing it is: a light wash.
+     At the items' usual fill, two thirds solid, everything inside ItemMaxDistance
+     came out the same orange.
+
+     On an enchantment book that hid the one thing that tells a team which
+     enchantment is lying there: its colours, on its covers and its sigil. The
+     outline takes its colour as well. On a pickup the game builds itself it hid
+     the green screen, the red stripe and the white label those are known by.
+
+     Only the fill: the line round it stays solid, and that is what finds a thing
+     in the dark or through a wall. A supplied model keeps the usual fill, because
+     how that looks is for whoever made it to say. ]]
+local LIGHT_FILL = 0.8
 local ENCHANT_BOOK_TAG = Attributes.EnchantBookTag
 local ENCHANT_BOOK_ID = Attributes.EnchantBook.Id
+local BUILT_IN = Attributes.Pickup.BuiltIn
 
 local function collectPickups(eye: Vector3)
 	local maxDistance = OUTLINE.ItemMaxDistance
@@ -499,8 +508,10 @@ local function collectPickups(eye: Vector3)
 			if CollectionService:HasTag(model, ENCHANT_BOOK_TAG) then
 				local enchant = EnchantConfig.get(model:GetAttribute(ENCHANT_BOOK_ID))
 				if enchant then
-					color, fill = enchant.color, BOOK_FILL
+					color, fill = enchant.color, LIGHT_FILL
 				end
+			elseif model:GetAttribute(BUILT_IN) then
+				fill = LIGHT_FILL
 			end
 			pushCandidate(model, RANK_ITEM, distance, color, fill, false)
 		end

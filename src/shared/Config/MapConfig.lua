@@ -722,11 +722,11 @@ MapConfig.Ledges = table.freeze({
 })
 
 --[[
-	How a medkit rides on a survivor's back.
+	How a medkit rides on a survivor's back, and a defibrillator the same way.
 
-	Only the medkit: it is the one carried item big enough to read as a
-	silhouette across a room, and that visibility is most of why it is carried at
-	all. A pill bottle on someone's shoulder would be three pixels.
+	Only the Health slot: those two are the carried items big enough to read as a
+	silhouette across a room, and that visibility is most of why they are carried
+	at all. A pill bottle on someone's shoulder would be three pixels.
 
 	There is deliberately no Range in here either. A medkit is a PICKUP, not a
 	station, so both the prompt and the server's reach come from

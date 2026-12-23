@@ -294,9 +294,9 @@ local function longestSide(model: Model): number
 end
 
 --[[ Uniform scale about the model's own pivot, done by hand: every part's size and
-     its offset from the pivot move together. For a kit or a bottle, whose parts are
-     all there is to it. A gun has attachments that have to come along as well, and
-     PlaceholderFactory's fitToWorld uses Model:ScaleTo for those. ]]
+     its offset from the pivot move together, and so do the attachments in it. A
+     Grip left where it was stood off the handle it was put on, and the hand closed
+     on the air above it. ]]
 local function scaleModel(model: Model, factor: number)
 	if math.abs(factor - 1) < 0.01 then
 		return
@@ -307,6 +307,8 @@ local function scaleModel(model: Model, factor: number)
 			local offset = origin:ToObjectSpace(part.CFrame)
 			part.Size *= factor
 			part.CFrame = origin * CFrame.new(offset.Position * factor) * (offset - offset.Position)
+		elseif part:IsA("Attachment") then
+			part.Position *= factor
 		end
 	end
 end
@@ -419,94 +421,79 @@ local function fitToHand(model: Model)
 	end
 end
 
---[[
-	The prop for anything a survivor carries that is not a weapon: the map's
-	medkit and pills, and the user's own throwable models.
+--[[ The size a kit is worn at, and held at: it must not grow on its way from the
+     back to the hands. The map's medkits and the defibrillator are built to be
+     read across a room from the floor, so they are shrunk by CarryScale before
+     the ceiling is even considered. ]]
+local function fitToBack(model: Model)
+	local longest = longestSide(model)
+	local factor = KIT.CarryScale
+	if longest * factor > KIT.CarryMaxSize then
+		factor = KIT.CarryMaxSize / math.max(longest, 0.01)
+	end
+	scaleModel(model, factor)
+end
 
-	Nil is a normal answer and not an error. A map with no pills placed, a Health
-	slot holding a defibrillator — which has no prop this file can reach — or a
-	throwable nobody has supplied a model for, all have nothing to show, and no
-	prop beats a wrong one.
+--[[
+	The prop for anything a survivor carries that is not a weapon, looked for in
+	this order:
+
+	  1. The map's own model. MapItemService has it for a medkit or pills; for a
+	     throwable buildThrowableModel asks there and then in Assets.Throwables.
+	  2. PlaceholderFactory.buildLoosePickup: an Assets.Pickups entry, or the
+	     built-in shape the item has on its pad.
+
+	The second is where a defibrillator always comes from, because no map places
+	one, and a throwable or a pill bottle nobody supplied. All of those used to have
+	nothing to show. A survivor holding a molotov held out an empty fist, and one
+	carrying the thing that brings the dead back looked like one carrying nothing,
+	when a teammate counts on exactly that read to decide whether to push.
+
+	Nil is still a normal answer, for a medkit on a map with none and none in
+	Assets.Pickups: there is no built-in medkit on purpose (see PICKUP_BUILDERS in
+	PlaceholderFactory), and no prop beats a wrong one.
 ]]
 local function buildKitModel(itemId: string): Model?
-	--[[ The Health slot holds a defibrillator as well as a medkit, and the only
-	     prop this file can reach is the map's kit. Showing one for the other was
-	     the actual behaviour until now, despite a comment claiming otherwise —
-	     a defib on somebody's back that reads as a medkit is worse than a bare
-	     back, because a teammate counts on that read to decide whether to push. ]]
-	--[[
-		A throwable in the hand, from the model the user supplied for it.
+	local factory: any = Registry.find("PlaceholderFactory")
+	local family = MapConfig.mapItemFor(itemId)
+	local slot = if Enums.Throwable[itemId]
+		then Enums.Slot.Throwable
+		elseif family then family.slot
+		elseif itemId == Enums.HealthItem.Defibrillator then Enums.Slot.Health
+		else nil
+	if not slot then
+		return nil
+	end
 
-		Until now this returned nil for every throwable, so a survivor holding a
-		molotov held nothing at all — and a teammate deciding whether to push a
-		corridor could not tell a lit bottle from an empty hand. The floor pickup
-		and the object in flight both had a model; the six seconds it spends in
-		somebody's fist did not.
-
-		Nil when nothing is supplied, which is unchanged behaviour for anyone who
-		has not put a model in Assets.Throwables and is deliberately not warned
-		about — see PlaceholderFactory.buildThrowableModel.
-	]]
-	if Enums.Throwable[itemId] then
-		local factory = Registry.find("PlaceholderFactory")
-		local thrown = factory
+	local model: Model? = nil
+	if slot == Enums.Slot.Throwable then
+		model = factory
 			and typeof(factory.buildThrowableModel) == "function"
 			and factory:buildThrowableModel(itemId)
-		--[[ Wally is carried visibly even without supplied art: his grey-box
-		     pickup, minus the floor marker and the pickup glow (WallyService
-		     lights the carrier instead). An invisible walrus is a bug report. ]]
-		if
-			not thrown
-			and itemId == Enums.Throwable.Wally
-			and factory
-			and typeof(factory.buildPickup) == "function"
-		then
-			thrown = factory:buildPickup(Enums.Slot.Throwable, itemId)
-			if thrown then
-				for _, descendant in thrown:GetDescendants() do
-					if descendant.Name == "Marker" or descendant:IsA("Light") then
-						descendant:Destroy()
-					end
-				end
-			end
-		end
-		if not thrown then
-			return nil
-		end
-		tame(thrown)
-		fitToHand(thrown)
-		return thrown
+	elseif family then
+		local mapItems: any = Registry.find("MapItemService")
+		local template = mapItems
+			and typeof(mapItems.getTemplate) == "function"
+			and mapItems:getTemplate(itemId)
+		model = template and template:Clone()
 	end
-
-	--[[ Every item the MAP supplies, which is the medkit and both pills — see
-	     MapConfig.MapItems. Asked of the config rather than named here, so a
-	     fourth family is visible in a hand the day it is declared. ]]
-	if not MapConfig.mapItemFor(itemId) then
+	if not model then
+		model = factory
+			and typeof(factory.buildLoosePickup) == "function"
+			and factory:buildLoosePickup(slot, itemId)
+	end
+	if not model then
 		return nil
 	end
 
-	local mapItems: any = Registry.find("MapItemService")
-	local template = mapItems and typeof(mapItems.getTemplate) == "function" and mapItems:getTemplate(itemId)
-	if not template then
-		return nil
-	end
-
-	local model = template:Clone()
+	--[[ Which item it is, in so many words: a medkit and a defibrillator are worn
+	     on the same mount under the same name, and the hotbar draws its medkit
+	     from the one on your back (UI/ItemIcon). The id alone does not make it a
+	     pickup; that takes a slot and the tag. ]]
+	model:SetAttribute(Attributes.Pickup.ItemId, itemId)
 	tame(model)
-
-	--[[ The MEDKIT is the exception, and it is the only one. It is the one prop
-	     here that spends most of its life on a BACK, built to be read across a
-	     room from the floor, so it is shrunk by CarryScale before the ceiling is
-	     even considered. A pill bottle or a molotov is already the size its
-	     author meant a hand to hold, and shrinking it by another third makes it
-	     something you cannot see at all. ]]
-	if itemId == Enums.HealthItem.Medkit then
-		local size = longestSide(model)
-		local factor = KIT.CarryScale
-		if size * factor > KIT.CarryMaxSize then
-			factor = KIT.CarryMaxSize / math.max(size, 0.01)
-		end
-		scaleModel(model, factor)
+	if slot == Enums.Slot.Health then
+		fitToBack(model)
 	else
 		fitToHand(model)
 	end
@@ -598,7 +585,8 @@ end
 	medkit has:
 
 	  1. A "Grip" attachment. PlaceholderFactory stamps one on every weapon it
-	     hands out, so this is the path every gun takes.
+	     hands out, so this is the path every gun takes. The built-in
+	     defibrillator has one on its carry handle.
 	  2. The centre of the model's own bounding box. A medkit comes off the map
 	     as a prop, not out of the weapon pipeline, and has no attachments at all
 	     — refusing to mount it (which is what this did at first) meant a

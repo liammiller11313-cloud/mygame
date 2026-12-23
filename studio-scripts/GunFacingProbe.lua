@@ -6,6 +6,10 @@
 	Press Play, set the COMMAND BAR to Server, paste this and press Enter. It
 	reads and prints; it changes nothing. Send the whole Output.
 
+	It works with nothing running as well. Nothing has prepared a copy then, so there
+	is nothing to compare, but it says of every model in the folder which weapon it
+	is for and which way the game will hold it.
+
 	── WHY THIS EXISTS ─────────────────────────────────────────────────────────
 	The alpha61 tester found guns held upside down (AK12, M4A1) and backwards
 	(HK416D, M24), and a teammate's copy of the same gun turned a different way
@@ -44,6 +48,10 @@
 	  reach   how far the model stands out from the line of its barrel on each
 	          side: a magazine and a pistol grip hang on the longest side, so
 	          that side is usually DOWN. Blank for a gun made of one mesh
+	  NAME    the model is called something else in the place than the game looks
+	          for, and what to call it
+	  SIZE    a melee weapon shorter than 1.5 studs or longer than 6.5 in the world
+	  TIP     a melee weapon that may be held by the wrong end, and the number for it
 	The dual pistols get a line for each gun. The four Classic Tools are held by
 	Roblox itself and only say so.
 ]]
@@ -53,6 +61,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ModelFacing = require(Shared.Util.ModelFacing)
+local ModelNames = require(Shared.Util.ModelNames)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local TAG = "[GunFacing]"
@@ -146,11 +155,11 @@ end
 
 --[[ How one place holds one gun: the frame on the raw model, and in words. `gun`
      is the model itself, or one gun of a pair. ]]
-local function heldLike(raw, gun, pivot, rotation, handle)
+local function heldLike(raw, gun, pivot, rotation, handle, melee)
 	if not gun then
 		return nil, "no model"
 	end
-	local reading = ModelFacing.read(gun, rotation, handle)
+	local reading = ModelFacing.read(gun, rotation, handle, melee)
 	if not reading then
 		return nil, "no parts"
 	end
@@ -243,7 +252,7 @@ local function reach(model, frame, pivot)
 	return " | reach " .. table.concat(out, ", ")
 end
 
-local function facts(gun, pivot)
+local function facts(gun, pivot, unmarked)
 	local parts, meshes, own = partsOf(gun), 0, {}
 	for _, part in parts do
 		meshes += if part:IsA("MeshPart") then 1 else 0
@@ -265,12 +274,54 @@ local function facts(gun, pivot)
 		size.X,
 		size.Y,
 		size.Z,
-		if gun.PrimaryPart
-			then "PrimaryPart"
+		if unmarked
+			then "the end its blade is not at"
+			elseif gun.PrimaryPart then "PrimaryPart"
 			elseif gun:FindFirstChild("Handle", true) then "Handle"
 			else "its biggest part",
 		if #own > 0 then table.concat(own, ",") else "none"
 	)
+end
+
+--[[ What to look at on a melee weapon. `reading` is of the artist's own model, and
+     `gun` a teammate's copy as `served` reads it, or nil with nothing running. ]]
+local function meleeNotes(raw, reading, gun, served)
+	local text = ""
+	local low, high = ModelFacing.extents(gun or raw, (served or reading).frame)
+	local length = high.Z - low.Z
+	if length < 1.5 or length > 6.5 then
+		text = string.format(
+			" | SIZE %.1f studs is %s for a melee weapon: give it a WeaponConfig.worldLength",
+			length,
+			if length < 1.5 then "short" else "long"
+		)
+	end
+	-- A Grip or a Muzzle of its own, or a modelRotation: somebody has said which end is
+	-- which. Or its shape has: "held by", "held at".
+	if
+		reading.turned
+		or string.find(reading.how, "its own", 1, true)
+		or string.find(reading.how, ", held ", 1, true)
+	then
+		return text
+	end
+	local held = raw.PrimaryPart or raw:FindFirstChild("Handle")
+	local at = reading.frame:PointToObjectSpace(if held then held.CFrame.Position else reading.frame.Position)
+	low, high = ModelFacing.extents(raw, reading.frame)
+	local back = (at.Z - (low.Z + high.Z) * 0.5) / math.max(high.Z - low.Z, 0.01)
+	local why
+	if held and back < -0.02 then
+		why = string.format("the end it is held by, its %s, is at the front", held.Name)
+	elseif #partsOf(raw) == 1 or (held and back < 0.02) then
+		why = "a guess, nothing in it says which end that is"
+	end
+	if not why then
+		return text
+	end
+	-- Its ends change places. Any number also switches off the turn that stands a blade
+	-- on its edge, so where the game made that one it is in the number.
+	local swapped = Vector3.new(0, 180, if reading.edge then -reading.edge.Z else 0)
+	return string.format("%s | TIP %s. Held by the wrong end? modelRotation %s", text, why, numbers(swapped))
 end
 
 local assets = ReplicatedStorage:FindFirstChild("Assets")
@@ -278,13 +329,53 @@ local kept = ServerStorage:FindFirstChild("Assets")
 local prepared = ServerStorage:FindFirstChild("FL_Templates")
 local agreed, differed, tools, unknown = 0, 0, 0, 0
 
+--[[ What the game will find only because it gives the model the weapon's name first,
+     by weapon: see Shared/Util/ModelNames. Nothing once it is running, and it has
+     said so in its own Output then. ]]
+local renamed = {}
+for _, category in ModelNames.Categories do
+	local found, lines = ModelNames.find(category)
+	renamed[category] = {}
+	for _, one in found do
+		renamed[category][one.definition.id] = one.entry
+	end
+	for _, said in lines do
+		print(TAG .. " " .. said)
+	end
+end
+
+-- That model, if it lies in `storage`. A part with no model round it is shown in one.
+local function renamedIn(category, id, storage)
+	local entry = renamed[category][id]
+	if not entry or not entry:IsDescendantOf(storage) then
+		return nil
+	elseif not entry:IsA("BasePart") then
+		return modelOf(entry)
+	end
+	local model = Instance.new("Model")
+	entry:Clone().Parent = model
+	return model
+end
+
+--[[ What the model is called in the place, when that is none of the weapon's names. ]]
+local function nameNote(raw, id, names)
+	local entry = renamed.Weapons[id]
+	local called = if entry then entry.Name else raw:GetAttribute(ModelNames.GivenAttribute)
+	for _, name in names do
+		if not called or normalise(called) == normalise(name) then
+			return ""
+		end
+	end
+	return string.format(' | NAME it is called "%s": rename it to "%s"', called, names[1])
+end
+
 --[[ One gun, as each place draws it. `raw` is the artist's; the other three are
      what the hotbar, first person and the server each read. `handle` picks the
      hold part of one gun of a pair, by its copy. ]]
-local function line(label, raw, pivot, rotation, copies, extra)
-	local tileAt, tile, why = heldLike(raw, copies.tile, pivot, rotation, copies.tileHandle)
-	local firstAt, first = heldLike(raw, copies.first, pivot, rotation, copies.firstHandle)
-	local friendAt, friend, served = heldLike(raw, copies.friend, pivot, rotation, copies.friendHandle)
+local function line(label, raw, pivot, rotation, copies, extra, melee)
+	local tileAt, tile, why = heldLike(raw, copies.tile, pivot, rotation, copies.tileHandle, melee)
+	local firstAt, first = heldLike(raw, copies.first, pivot, rotation, copies.firstHandle, melee)
+	local friendAt, friend, served = heldLike(raw, copies.friend, pivot, rotation, copies.friendHandle, melee)
 	local verdict = "?"
 	if tileAt and firstAt and friendAt then
 		if same(tileAt, firstAt) and same(tileAt, friendAt) then
@@ -295,7 +386,10 @@ local function line(label, raw, pivot, rotation, copies, extra)
 	else
 		unknown += 1
 	end
-	local rawReading = ModelFacing.read(raw, rotation, copies.rawHandle) or why
+	local rawReading = ModelFacing.read(raw, rotation, copies.rawHandle, melee) or why
+	if melee and rawReading then
+		extra = meleeNotes(raw, rawReading, if served then copies.friend else nil, served) .. extra
+	end
 	print(
 		string.format(
 			"%s %s | HOTBAR %s | FIRST %s (%s) | FRIEND %s | %s | by %s%s%s%s%s%s",
@@ -309,7 +403,11 @@ local function line(label, raw, pivot, rotation, copies, extra)
 			if rawReading then rawReading.how else "nothing",
 			if rawReading and rawReading.turned then ", then modelRotation " .. numbers(rotation) else "",
 			ends(copies.friend, served),
-			facts(raw, pivot),
+			facts(
+				raw,
+				pivot,
+				rawReading and (rawReading.blade or string.find(rawReading.how, ", held ", 1, true) ~= nil)
+			),
 			if tileAt then reach(raw, tileAt, pivot) else "",
 			extra
 		)
@@ -320,8 +418,8 @@ local function show(id, definition)
 	local names = { definition.modelName or id, id, definition.displayName or id }
 	local weapons = assets and assets:FindFirstChild("Weapons")
 	local views = assets and assets:FindFirstChild("Viewmodels")
-	local tile = find(weapons, names)
-	local first = find(views, names)
+	local tile = renamedIn("Weapons", id, ReplicatedStorage) or find(weapons, names)
+	local first = renamedIn("Viewmodels", id, ReplicatedStorage) or find(views, names)
 	--[[ The server keeps its copy to itself when a client can read the artist's,
 	     and publishes it under the weapon's id when it cannot. ]]
 	local friend = find(prepared and prepared:FindFirstChild("Weapons"), { id })
@@ -330,7 +428,7 @@ local function show(id, definition)
 	end
 	local raw, where = tile, ""
 	if not tile or isPrepared(tile) then
-		raw = find(kept and kept:FindFirstChild("Weapons"), names)
+		raw = renamedIn("Weapons", id, ServerStorage) or find(kept and kept:FindFirstChild("Weapons"), names)
 		where = if raw then " | in ServerStorage" else " | the game's own shape: no model supplied"
 		raw = raw or friend
 	end
@@ -339,16 +437,18 @@ local function show(id, definition)
 		unknown += 1
 		return
 	end
+	where = nameNote(raw, id, names) .. where
 	if definition.nativeTool then
 		tools += 1
 		print(
 			string.format(
-				"%s %s | a Tool, held by Roblox by its own Grip%s",
+				"%s %s | a Tool, held by Roblox by its own Grip%s%s",
 				TAG,
 				id,
 				if definition.iconRotation
 					then " | hotbar picture turned by iconRotation " .. numbers(definition.iconRotation)
-					else ""
+					else "",
+				where
 			)
 		)
 		return
@@ -367,7 +467,7 @@ local function show(id, definition)
 	local rotation = definition.modelRotation
 	local halves = if definition.dualWield then ModelFacing.halvesOf(raw) else nil
 	if not halves then
-		line(id, raw, pivot, rotation, copies, where)
+		line(id, raw, pivot, rotation, copies, where, ModelFacing.isMelee(definition))
 		return
 	end
 	--[[ A pair, one gun at a time. The server named its halves and kept them in

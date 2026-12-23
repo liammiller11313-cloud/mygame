@@ -72,6 +72,8 @@ local CONTROLLERS = {
 	     not there any more. Tidiness rather than need — it finds them by
 	     Registry name at start(), after every controller has registered. ]]
 	"Effects/DebrisController",
+	-- A Spitter's acid in the air, and its pool simmering. Depends on nothing here.
+	"Effects/HazardController",
 	--[[ The map is pitch dark by the finale and the atmosphere ramp was pointed at
 	     nothing until this existed. See GameConfig.Flashlight. ]]
 	"Effects/FlashlightController",

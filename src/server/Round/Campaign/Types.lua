@@ -122,7 +122,7 @@ export type Tower = {
 	strobe: BasePart?,
 	panel: BasePart?,
 	ring: BasePart, -- the sibling holder part "FL Light Tower n Ring" (ring, beam, sparks)
-	beam: Beam?,
+	beam: any, -- LightMarks.Column: the beam over it
 	cache: { Model },
 	trove: any, -- Trove: the model, the ring holder, beam, hum, sparks
 
@@ -133,7 +133,7 @@ export type Tower = {
 	pads: { BasePart }, -- item pads reserved under its footprint, released by Towers.destroy
 	clearance: number, -- half-diagonal + margin (the pad radius); the respawn ring is max(RespawnRing, it)
 	crown: Vector3, -- just over the middle of the lamps, where the beam rises from
-	adornment: any, -- the CylinderHandleAdornment "Ring"
+	circle: any, -- LightMarks.Ring: the ring on the ground, which `ring` holds
 	sparks: ParticleEmitter?,
 	lensLook: any, -- each lens part's authored look, put back when it goes dark
 	brightness: any, -- each light's built brightness, scaled by lightFactor while lit

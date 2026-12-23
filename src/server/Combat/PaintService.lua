@@ -116,7 +116,7 @@ local PROTECTED: { string } = {
 --[[
 	Materials that are not surfaces.
 
-	Neon and ForceField are how this game draws LIGHT — a beacon's column, a
+	Neon and ForceField are how this game draws LIGHT — a lit beacon's lamp, a
 	Tesla arc, a muzzle flash, an effect part left over from a pool. Their colour
 	is the effect rather than a coat of paint on one, and recolouring them turns
 	a readable signal into a differently-coloured readable signal that now means

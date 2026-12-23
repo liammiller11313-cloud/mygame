@@ -36,6 +36,7 @@ local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local EngineCompat = require(Shared.Util.EngineCompat)
+local ModelNames = require(Shared.Util.ModelNames)
 local Registry = require(Shared.Util.Registry)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 -- Requiring Remotes is what creates ReplicatedStorage.FadingLightNet. It has to
@@ -490,6 +491,23 @@ local function seedGameAttributes()
 	end
 end
 
+-- ── asset names ─────────────────────────────────────────────────────────────
+
+--[[ A weapon model whose name is nearly right gets the right one, for as long as
+     this server runs, and a line saying so. Before the survey and before any
+     module: everything after this looks weapons up by name, and so does every
+     client. See Shared/Util/ModelNames for which models, and why here. ]]
+local function nameModels()
+	local ok, lines = protect(ModelNames.settle)
+	if not ok then
+		report("asset names", "ModelNames", lines)
+		return
+	end
+	for _, said in lines do
+		print("[Fading Light] " .. said)
+	end
+end
+
 -- ── asset survey ────────────────────────────────────────────────────────────
 -- Run BEFORE any module loads. PlaceholderFactory publishes some of its own
 -- grey-box output into ReplicatedStorage.Assets, so counting after it has run
@@ -896,6 +914,7 @@ Players.CharacterAutoLoads = false
 
 seedGameAttributes()
 
+nameModels()
 local assetSummary = surveyAssets()
 
 local collisionStarted = os.clock()

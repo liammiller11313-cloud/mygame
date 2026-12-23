@@ -13,16 +13,19 @@
 	positions the whole server has to agree on, and Roblox replicates them for
 	free. This file does not draw those. What it draws is everything with no
 	physical existence — a tracer, a heal pulse, a frost field, an airstrike
-	marker, a blast — because those are moments rather than objects.
+	marker, a blast — because those are moments rather than objects. The three of
+	them that are "this circle of floor" are drawn by GroundMarks; what is here
+	is when they come, how they move and when they go.
 
 	The airstrike marker is the important one. It is drawn from the same
 	broadcast on every client at the same moment, which is what makes it a
 	warning the whole team shares rather than a private one.
 
 	── EVERYTHING CLEANS ITSELF UP ─────────────────────────────────────────────
-	Each effect is a part with a Debris lifetime and a tween. There is no pool
-	and no per-frame loop: these fire on the order of once every thirty seconds
-	per player, and a pool for that is a cache that is always cold.
+	Each effect is a part, or one Model of them, with a Debris lifetime and its
+	tweens. There is no pool, and no per-frame loop but the breath's: these fire
+	on the order of once every thirty seconds per player, and a pool for that is
+	a cache that is always cold.
 ]]
 
 local Debris = game:GetService("Debris")
@@ -35,14 +38,15 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AbilityConfig = require(Shared.Config.AbilityConfig)
 local Enums = require(Shared.Enums)
+local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
-local COLOR = UITheme.Color
+local GroundMarks = require(script.Parent.GroundMarks)
 
-local CRYO_COLOR = Color3.fromRGB(122, 196, 226)
+local COLOR = UITheme.Color
 
 --[[ The walrus breath. Built-in textures on purpose, the same two every other
      effect file in this folder uses: they ship with the engine, so there is no
@@ -102,24 +106,6 @@ local function decorate(part: BasePart)
 	part.Parent = folder
 end
 
---[[ A flat disc on the ground. The shape three of these five want — a heal
-     radius, a frost field and an airstrike footprint are all "this circle of
-     floor" — and a cylinder lying down is the cheapest honest way to say it. ]]
-local function disc(position: Vector3, radius: number, color: Color3, transparency: number): BasePart
-	local part = Instance.new("Part")
-	part.Name = "FL_AbilityDisc"
-	part.Shape = Enum.PartType.Cylinder
-	part.Size = Vector3.new(0.4, radius * 2, radius * 2)
-	--[[ Rotated onto its face: a Roblox cylinder's length runs down X, so a disc
-	     lying flat is a quarter turn about Z. ]]
-	part.CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.rad(90))
-	part.Color = color
-	part.Material = Enum.Material.Neon
-	part.Transparency = transparency
-	decorate(part)
-	return part
-end
-
 local function fade(part: BasePart, seconds: number, from: number)
 	part.Transparency = from
 	TweenService:Create(part, TweenInfo.new(seconds, Enum.EasingStyle.Linear), { Transparency = 1 }):Play()
@@ -151,6 +137,60 @@ local function turretShot(payload: any)
 	fade(beam, 0.09, 0.15)
 end
 
+--[[ Everything one mark is made of, in one Model, so it goes in one piece
+     whatever was or was not built of it. ]]
+local function group(name: string, seconds: number): Model
+	local model = Instance.new("Model")
+	model.Name = name
+	model.Parent = folder
+	Debris:AddItem(model, seconds)
+	return model
+end
+
+-- Fades one piece of a mark. What is drawn as a Frame has only a background to fade.
+local function vanish(piece: Instance, going: TweenInfo)
+	local goal = if piece:IsA("Frame") then { BackgroundTransparency = 1 } else { Transparency = 1 }
+	TweenService:Create(piece, going, goal):Play()
+end
+
+-- From the middle of a standing survivor to the floor, for a medic over none.
+local ROOT_TO_FLOOR = Vector3.new(0, -3, 0)
+local FLOOR_SEARCH = 8
+local STEP_BACK = 2
+
+--[[ The floor a mark lies on, or nil with none in reach. The spot it was sent for
+     is a medic's own middle, or whatever a crosshair met, and a level crosshair
+     meets a building at the height of its eyes. Straight under that is as often
+     a window sill as the street, so unless the spot is on a floor already it is
+     looked for once more a step back towards whoever sent it, and the lower one
+     is the floor. Nobody's body is one. ]]
+local function floorUnder(spot: Vector3, sender: any): Vector3?
+	local bodies: { Instance } = { Workspace:FindFirstChild("Infected") :: any }
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(bodies, player.Character)
+		end
+	end
+	local floor = RaycastUtil.groundAt(spot, FLOOR_SEARCH, bodies, 0.5)
+	if floor and spot.Y - floor.Y < 0.5 then
+		return floor
+	end
+
+	local body = if typeof(sender) == "Instance" and sender:IsA("Player") then sender.Character else nil
+	local back = if body then (body:GetPivot().Position - spot) * Vector3.new(1, 0, 1) else Vector3.zero
+	if back.Magnitude > STEP_BACK then
+		local nearer = RaycastUtil.groundAt(spot + back.Unit * STEP_BACK, FLOOR_SEARCH, bodies, 0.5)
+		if nearer and (not floor or nearer.Y < floor.Y) then
+			return Vector3.new(spot.X, nearer.Y, spot.Z)
+		end
+	end
+	return floor
+end
+
+local PULSE_SECONDS = 0.45
+-- How much of its full size the ring has when it comes.
+local PULSE_START = 0.2
+
 --[[ A ring that grows out to the heal radius. Growing rather than appearing at
      full size, because the thing a player needs to read is "this reached me",
      and a circle that arrives already drawn does not say that. ]]
@@ -159,32 +199,75 @@ local function healPulse(payload: any)
 		return
 	end
 	local radius = tonumber(payload.radius) or 20
-	local part = disc(payload.position, radius * 0.2, COLOR.HealthGood, 0.55)
-	TweenService:Create(part, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = Vector3.new(0.4, radius * 2, radius * 2),
-		Transparency = 1,
-	}):Play()
-	Debris:AddItem(part, 0.6)
+
+	-- Sent from the medic's own middle. The ring runs along the floor under them.
+	local center = floorUnder(payload.position, payload.player) or payload.position + ROOT_TO_FLOOR
+
+	local model = group("FL_HealPulse", PULSE_SECONDS + 1.1)
+	local pulse = GroundMarks.pulse(model, center, radius, PULSE_START, COLOR.HealthGood)
+
+	local outward = TweenInfo.new(PULSE_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local whole = pulse.sheet.Size
+	pulse.sheet.Size = Vector3.new(whole.X * PULSE_START, whole.Y, whole.Z * PULSE_START)
+	TweenService:Create(pulse.sheet, outward, { Size = whole }):Play()
+	for _, sign in pulse.signs do
+		TweenService:Create(sign.part, outward, { CFrame = sign.ends }):Play()
+	end
+	--[[ Whole for the first half of the way and gone soon after the end of it, so
+	     what is left when it stops is not a circle somebody could stand in. ]]
+	local going = TweenInfo.new(
+		PULSE_SECONDS * 0.6,
+		Enum.EasingStyle.Linear,
+		Enum.EasingDirection.In,
+		0,
+		false,
+		PULSE_SECONDS * 0.5
+	)
+	for _, piece in pulse.fades do
+		vanish(piece, going)
+	end
+	task.delay(PULSE_SECONDS, function()
+		pulse.motes.Enabled = false
+	end)
 end
+
+-- How long the shards take to break through the floor, and to go again.
+local FREEZE_SECONDS = 0.22
+local THAW_SECONDS = 0.6
 
 --[[ The frost field, for as long as the slow lasts. This one is NOT a moment —
      it is a place the team can stand behind and shoot into, so it holds for the
-     ability's whole duration and then fades rather than pulsing. ]]
+     ability's whole duration and then goes rather than pulsing. ]]
 local function cryoField(payload: any)
 	if typeof(payload.position) ~= "Vector3" then
 		return
 	end
 	local radius = tonumber(payload.radius) or 20
 	local duration = tonumber(payload.duration) or 6
-	local part = disc(payload.position, radius, CRYO_COLOR, 0.9)
+	local center = floorUnder(payload.position, payload.player) or payload.position
+	local model = group("FL_Frost", duration + 0.2)
+	local frost = GroundMarks.frost(model, center, radius)
 
-	TweenService:Create(part, TweenInfo.new(0.25), { Transparency = 0.62 }):Play()
-	task.delay(math.max(duration - 0.6, 0), function()
-		if part.Parent then
-			fade(part, 0.6, part.Transparency)
+	local settled = frost.floor.BackgroundTransparency
+	frost.floor.BackgroundTransparency = 0.9
+	TweenService:Create(frost.floor, TweenInfo.new(0.25), { BackgroundTransparency = settled }):Play()
+	local rising = TweenInfo.new(FREEZE_SECONDS, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	for _, shard in frost.shards do
+		shard.part.CFrame = shard.down:Lerp(shard.up, 0.7)
+		TweenService:Create(shard.part, rising, { CFrame = shard.up }):Play()
+	end
+
+	task.delay(math.max(duration - THAW_SECONDS, 0), function()
+		frost.breath.Enabled = false
+		local going = TweenInfo.new(THAW_SECONDS, Enum.EasingStyle.Linear)
+		vanish(frost.floor, going)
+		for _, line in frost.lines do
+			vanish(line, going)
+		end
+		for _, shard in frost.shards do
+			TweenService:Create(shard.part, going, { CFrame = shard.down, Transparency = 1 }):Play()
 		end
 	end)
-	Debris:AddItem(part, duration + 1)
 end
 
 --[[
@@ -329,6 +412,10 @@ local function flyover(position: Vector3, warning: number, heading: Vector3)
 	end)
 end
 
+-- One swell of the strike's red, out or back, and how faint its floor gets.
+local BEAT_SECONDS = 0.35
+local STRIKE_DIM = 0.75
+
 --[[ The airstrike warning. The most important thing in this file: it is the
      only reason 260 damage across five shells is fair, and it has to be
      unmistakable from any angle and at any distance. ]]
@@ -347,29 +434,28 @@ local function marker(payload: any)
 		flyover(payload.position, warning, payload.heading)
 	end
 
-	local ring = disc(payload.position, radius, COLOR.Danger, 0.5)
-	--[[ Pulsing rather than steady. A static red circle reads as scenery on a
-	     map that already has red in it; one that beats reads as a countdown, and
-	     the beat is the only clock the player gets. ]]
-	local pulse = TweenService:Create(
-		ring,
-		TweenInfo.new(0.35, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-		{ Transparency = 0.82 }
+	local center = floorUnder(payload.position, payload.player) or payload.position
+	local model = group("FL_StrikeMark", warning + 0.4)
+	local strike = GroundMarks.strike(model, center, radius, COLOR.Danger)
+	--[[ Pulsing rather than steady, the rim and the red floor inside it together.
+	     A static red circle reads as scenery on a map that already has red in
+	     it; one that beats reads as a countdown. ]]
+	local beating = TweenInfo.new(
+		BEAT_SECONDS,
+		Enum.EasingStyle.Sine,
+		Enum.EasingDirection.InOut,
+		math.ceil((warning + 0.4) / (BEAT_SECONDS * 2)),
+		true
 	)
-	pulse:Play()
-	Debris:AddItem(ring, warning + 0.4)
-
-	--[[ A column of light standing in it, so the marker is visible from cover
-	     and from above rather than only by somebody looking at the floor. ]]
-	local column = Instance.new("Part")
-	column.Name = "FL_StrikeColumn"
-	column.Size = Vector3.new(radius * 0.5, 90, radius * 0.5)
-	column.CFrame = CFrame.new(payload.position + Vector3.new(0, 45, 0))
-	column.Color = COLOR.Danger
-	column.Material = Enum.Material.Neon
-	column.Transparency = 0.93
-	decorate(column)
-	Debris:AddItem(column, warning + 0.2)
+	TweenService:Create(strike.beat, beating, { Transparency = 0.6 }):Play()
+	TweenService:Create(strike.floor, beating, { BackgroundTransparency = STRIKE_DIM }):Play()
+	--[[ And the clock itself: a second ring that starts on the first one and
+	     reaches the middle as the first shell does. ]]
+	TweenService:Create(strike.clock, TweenInfo.new(warning, Enum.EasingStyle.Linear), {
+		Size = UDim2.fromScale(0, 0),
+	}):Play()
+	-- The light over it goes a little sooner, with the shells walking under it.
+	Debris:AddItem(strike.column, warning + 0.2)
 end
 
 local function blast(payload: any)

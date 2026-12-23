@@ -1,20 +1,53 @@
-# Playtest: alpha 62 to 64
+# Playtest: alpha 62 to 65
 
 Everything new since alpha 61, in the order worth testing. Alpha 63 is alpha 62 with
-two guns made smaller. Alpha 64 fixes what the alpha 63 tests found; its own steps are
-in section 0. What alpha 64 changed was checked by reading it, by `scripts/check.sh`,
-and by running the real code on a stand-in for the engine, not in Studio yet. What is
-left is what only Studio can show: how it looks, how it feels, and whether Roblox
-behaves as its documentation says.
+two guns made smaller. Alpha 64 fixes what the alpha 63 tests found, and alpha 65 gives
+every object this game builds in code a better model; their own steps are in section 0.
+What alpha 64 and 65 changed was checked by reading it, by `scripts/check.sh`, and by
+running the real code on a stand-in for the engine, not in Studio yet. What is left is
+what only Studio can show: how it looks, how it feels, and whether Roblox behaves as its
+documentation says.
 
 Tick a box when it behaves. When one does not, write down what you saw, the screen
 size, and the yellow or red lines of the Output.
 
 Test switches are typed in the command bar with the Test tab on **Server**:
 `workspace:SetAttribute("FL_DebugTest", "God:on")`, and the same with `Calm:on`,
-`Tank`, `LastLight`, `Restock`, `EndRound:win`, `EndRound:wipe`, `Poses`.
+`Tank`, `LastLight`, `Restock`, `EndRound:win`, `EndRound:wipe`, `Poses`, `Models`.
 
-## 0. New in alpha 64
+## 0. New in alpha 65: the models
+
+Every model of yours stays exactly as it is and wins over ours. These are the things the
+game builds by itself.
+
+- [ ] `Models` in a Play session: 47 objects in rows in front of you, each with its name and
+      `ours` or `yours` over it. A picture by day and one at night. The Output names whatever
+      found no room; walk to an open place and set it again.
+- [ ] One picture each of `Models:pickups`, `Models:puzzle`, `Models:round`, `Models:books`,
+      `Models:ammo`, `Models:floors` and `Models:weapons`. `Models:off` clears it.
+- [ ] `Models:floors` at night, the four balls in front: is the stretched Neon ball as bright
+      as the round one beside it, and the stretched Glass one as clear? Say yes or no for each.
+- [ ] `Models:puzzle`: the code note, the switch tag and the box's screen can be read from
+      where you would stand, and the lamps show red and green at night.
+- [ ] The Sawn-Off in the shop, in your hands, aimed (the brass bead between the two hammers),
+      through a reload and on a friend. It throws no empty shells when it fires.
+- [ ] Your Glock-18 and your Machete: on the hotbar, in the shop, in your hands and on a
+      friend. Both are yours and not ours in each of the four.
+- [ ] `LastLight`: the red circle is round close up and from far away, and does not flicker on
+      the ground. `workspace:SetAttribute("FL_DebugEvent", "SupplyDrop")`: the crate stands
+      on the ground, its parachute lies on the ground and through nothing, and all five items
+      can be taken.
+- [ ] `Tank`, and stand 40 studs away: it tears a piece of road out of the ground, the piece
+      does not cover its head, and nothing of it is left lying after it bursts.
+- [ ] A Spitter's pool and a Bacteria Monster's patches: one foot on the bright rim burns,
+      one step off it does not. At night the edge is easy to see.
+- [ ] A Campaign round on the iPad, standing beside the first light tower at night, then with
+      several patches or pools round you: does the picture stutter? Write down where.
+- [ ] The four switches beside the masts are still the plain ones. In Edit mode paste
+      `studio-scripts/BuildPowerSwitch.lua` as it is and send what it prints: it changes
+      nothing until its owner says so.
+
+## 0b. New in alpha 64
 
 - [ ] Shoot zombies with a shotgun from about 8, 12 and 18 studs: the body stays on the
       floor with an arm or a leg off, a few steps back at the most. Only a shot from
@@ -34,9 +67,17 @@ Test switches are typed in the command bar with the Test tab on **Server**:
 ## 1. The first ten minutes, one person
 
 - [ ] Pull, connect Rojo, press Play. The Output says `FADING LIGHT — build` with
-      `alpha64b` in it and `0 failed`. Send every red or yellow line after that.
+      `alpha65` in it and `0 failed`. Send every red or yellow line after that.
 - [ ] Command bar on Server, paste `studio-scripts/GunFacingProbe.lua`. The last line
       reads `42 guns AGREE, 0 DIFFER`. Send the whole Output.
+- [ ] A weapon model of yours whose name is a letter off is used anyway, and the Output
+      says so once: `[Fading Light] "Machette" in … is used for the Machete`. Rename it in
+      Studio and the line is gone.
+- [ ] Your machete, on the hotbar, in your hands, on a friend and in the shop: it points
+      away from the hand, the hand is round its handle, and the blade stands on its edge
+      with the sharp side down. If one of those is wrong it is wrong in all four: set
+      `WEAPON = "Machete"` at the top of `IconSheet.lua` and send the number under the
+      picture that is right.
 - [ ] Command bar on Client, paste `studio-scripts/IconSheet.lua`, take a picture. Set
       `HANDS = true` at its top, run it again, take another. Every gun points right
       with its top up in both.

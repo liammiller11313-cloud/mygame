@@ -85,11 +85,16 @@ local GoreConfig = require(Shared.Config.GoreConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local MapConfig = require(Shared.Config.MapConfig)
 local ModelFacing = require(Shared.Util.ModelFacing)
+local ModelNames = require(Shared.Util.ModelNames)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local RigUtil = require(Shared.Util.RigUtil)
 local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
+
+local PickupModels = require(script.Parent.PickupModels)
+
+local WeaponModels = require(script.Parent.WeaponModels)
 
 local PlaceholderFactory = {}
 
@@ -2245,6 +2250,13 @@ local GUNS = {
 --[[ A Cylinder-shaped Part extends along its own X axis, so a barrel-shaped
      cylinder is authored with the length in X and rotated into place. ]]
 local function buildGun(definition): Model?
+	--[[ Two guns are modelled in full, in WeaponModels, and asked for by id before
+	     their class is. Like the shapes above, they are for when nobody has
+	     supplied one: weaponTemplate only comes here then. ]]
+	local own = WeaponModels.build(definition.id)
+	if own then
+		return own
+	end
 	local spec = GUNS[definition.class]
 	if not spec then
 		warnOnce(
@@ -2563,6 +2575,15 @@ local function ensureGrip(
 	local backFraction = HOLD_BACK[weaponId] or (if longGun then 0.28 else 0.55)
 	local downFraction = if longGun then 0.62 else 0.42
 	local position = -f * (reach * backFraction) - u * (drop * downFraction)
+	--[[ As far back as that on a blade without a Handle, but on the line of its butt. A
+	     pistol's grip hangs under the pistol; a machete's is level with its back, and
+	     a hand under the box closed on air. ]]
+	local isBlade = reading.blade or (invented and ModelFacing.isMelee(WeaponConfig.get(weaponId)) == true)
+	local butt = if isBlade then ModelFacing.buttOf(model, reading.frame) else nil
+	if butt then
+		local back = frame:PointToObjectSpace(position).Z
+		position = frame * Vector3.new(butt.X, butt.Y, back)
+	end
 
 	local attachment = Instance.new("Attachment")
 	attachment.Name = "Grip"
@@ -2572,6 +2593,7 @@ local function ensureGrip(
 	attachment:SetAttribute(ModelFacing.TurnedAttribute, true)
 	-- And it is a guess at the hand's place, which ViewmodelArms.handleOf has to know.
 	attachment:SetAttribute(ModelFacing.InventedAttribute, true)
+	attachment:SetAttribute(ModelFacing.EdgeAttribute, reading.edge)
 	attachment.Parent = handle
 	return attachment
 end
@@ -2904,7 +2926,7 @@ local function adoptWeapon(model: Model, weaponId: string, viewmodel: boolean, s
 		by rounding. Six guns were rolled a quarter turn on every teammate, and
 		the Tesla Rifle and the M1A EBR were held back to front.
 	]]
-	local reading = ModelFacing.read(model, rotation)
+	local reading = ModelFacing.read(model, rotation, nil, supplied and ModelFacing.isMelee(definition))
 	local resized: string? = nil
 	if reading and supplied and not viewmodel and definition and definition.worldLength then
 		resized = fitToWorld(model, reading, weaponId, definition.worldLength)
@@ -2921,18 +2943,22 @@ local function adoptWeapon(model: Model, weaponId: string, viewmodel: boolean, s
 	     was already facing forward is not worth a line, and a Tool Roblox holds is
 	     not ours to straighten.
 
-	     model.Name, not the weapon id: it is renamed at the end of this, so what
-	     is here is still what the artist called it, which is the name they will be
-	     looking for in Studio. ]]
+	     The name in the place, not the weapon id: it is the one they will be looking
+	     for in Studio. That is model.Name, which is only changed at the end of this,
+	     unless ModelNames gave the model its weapon's name first. ]]
 	if reading.guessed and not reading.turned and not (definition and definition.nativeTool) then
+		local called = model:GetAttribute(ModelNames.GivenAttribute) or model.Name
+		local isMelee = ModelFacing.isMelee(definition)
 		warnOnce(
-			"facing:" .. model.Name,
+			"facing:" .. called,
 			string.format(
-				"the %q model is not built barrel-down-Z, so it was straightened from its longest "
+				"the %q model is not built %s-down-Z, so it was straightened from its longest "
 					.. "side, which is a guess. If it points the wrong way, in the hands and on its "
-					.. "hotbar tile alike, either add an Attachment called Muzzle at the end of its "
-					.. "barrel or turn it with WeaponConfig.modelRotation. See docs/WEAPON_MODELS.md",
-				model.Name
+					.. "hotbar tile alike, either add an Attachment called %s or turn it with "
+					.. "WeaponConfig.modelRotation. See docs/WEAPON_MODELS.md",
+				called,
+				if isMelee then "tip" else "barrel",
+				if isMelee then "Tip at the end that hits" else "Muzzle at the end of its barrel"
 			)
 		)
 	end
@@ -2961,6 +2987,30 @@ local function adoptWeapon(model: Model, weaponId: string, viewmodel: boolean, s
 	end
 
 	model.Name = weaponId
+	return model
+end
+
+--[[
+	A copy of a Tool as a plain Model: the same parts in the same places, the same
+	pivot and PrimaryPart, so it reads as the Tool does.
+
+	In Roblox's class tree a Tool IS a Model, so cloneAsModel hands one over as it
+	came. In somebody's hands that was a Tool inside their character: Roblox welded it
+	to the right hand in its own way, against the weld CarryVisualService had just
+	made. The four Classic Tools stay as they are, because Roblox is meant to hold
+	those.
+]]
+local function outOfTool(tool: Model): Model
+	local model = Instance.new("Model")
+	model.Name = tool.Name
+	model:SetAttribute(ModelNames.GivenAttribute, tool:GetAttribute(ModelNames.GivenAttribute))
+	model.WorldPivot = tool:GetPivot()
+	local primary = tool.PrimaryPart
+	for _, child in tool:GetChildren() do
+		child.Parent = model
+	end
+	model.PrimaryPart = primary
+	tool:Destroy()
 	return model
 end
 
@@ -3016,10 +3066,21 @@ local function weaponTemplate(definition, category: string, cache, build: () -> 
 	if supplied then
 		local candidates = modelsIn(supplied)
 		local copy = candidates[1] and cloneAsModel(candidates[1])
+		if copy and copy:IsA("Tool") and not definition.nativeTool then
+			copy = outOfTool(copy)
+		end
 		if copy then
 			prepared = adoptWeapon(copy, definition.id, viewmodel, true)
 		end
-		if prepared then
+		--[[ What first person borrowed is no model of anybody's when the world model is
+		     this file's own stand-in, parked in that same folder a moment ago for the
+		     shop to show. Counted as one, it kept the line below that names the weapons
+		     without a model from ever being printed. ]]
+		local standIn = borrowed and greyBoxed.Weapons[definition.id]
+		if prepared and standIn then
+			resolved[category].grey += 1
+			greyBoxed[category][definition.id] = standIn
+		elseif prepared then
 			resolved[category].real += 1
 		else
 			warnOnce(
@@ -3187,6 +3248,14 @@ function PlaceholderFactory:buildWeaponModel(weaponId: string): Model?
 	return if source then source:Clone() else nil
 end
 
+--[[ Whether that model is one of this file's own because nobody supplied one.
+     Known once buildWeaponModel has been asked for it. The asset folders cannot
+     say: this file parks its own in ReplicatedStorage.Assets.Weapons too, for the
+     shop's preview. Round/ModelLineup says which on its labels. ]]
+function PlaceholderFactory:isBuiltInWeapon(weaponId: string): boolean
+	return greyBoxed.Weapons[weaponId] ~= nil
+end
+
 --[[
 	The first-person model.
 
@@ -3236,20 +3305,10 @@ end
 --  Pickups
 -- ════════════════════════════════════════════════════════════════════════════
 
-local PICKUP_BUILDERS: { [string]: (Model) -> () } = {}
-
-local function pickupPart(
-	model: Model,
-	name: string,
-	size: Vector3,
-	offset: Vector3,
-	color: Color3,
-	material: Enum.Material?
-)
-	local part = prop(name, size, CFrame.new(offset), color, material)
-	part.Parent = model
-	return part
-end
+--[[ What the built-in ones look like is PickupModels' business. Each fills the
+     model it is handed and answers the parts a ray should go through: see the end
+     of buildPickup. ]]
+local PICKUP_BUILDERS: { [string]: (Model) -> { BasePart } } = {}
 
 --[[
 	THERE IS NO GENERATED MEDKIT, deliberately.
@@ -3272,102 +3331,20 @@ end
 	it for how, and for why the answer is not cached.
 ]]
 
-PICKUP_BUILDERS[Enums.HealthItem.Defibrillator] = function(model)
-	pickupPart(model, "Case", V(2.0, 1.0, 1.4), V(0, 0.5, 0), UITheme.Color.Warning)
-	pickupPart(model, "PaddleLeft", V(0.6, 0.5, 0.5), V(-0.6, 1.2, 0), UITheme.Color.Panel)
-	pickupPart(model, "PaddleRight", V(0.6, 0.5, 0.5), V(0.6, 1.2, 0), UITheme.Color.Panel)
-	pickupPart(
-		model,
-		"Readout",
-		V(0.7, 0.4, 0.06),
-		V(0, 0.6, -0.72),
-		UITheme.Color.AccentBright,
-		Enum.Material.Neon
-	)
-end
-
-PICKUP_BUILDERS[Enums.PillItem.PainPills] = function(model)
-	pickupPart(model, "Bottle", V(0.7, 1.0, 0.7), V(0, 0.5, 0), UITheme.Color.TextPrimary)
-	pickupPart(model, "Cap", V(0.72, 0.24, 0.72), V(0, 1.1, 0), UITheme.Color.Danger)
-	pickupPart(model, "Label", V(0.72, 0.44, 0.02), V(0, 0.5, -0.36), UITheme.Color.Accent)
-end
-
-PICKUP_BUILDERS[Enums.PillItem.Adrenaline] = function(model)
-	pickupPart(model, "Barrel", V(0.34, 1.3, 0.34), V(0, 0.75, 0), UITheme.Color.TextPrimary)
-	pickupPart(model, "Plunger", V(0.5, 0.16, 0.5), V(0, 1.46, 0), UITheme.Color.Accent)
-	pickupPart(model, "Needle", V(0.1, 0.5, 0.1), V(0, 0.15, 0), UITheme.Color.BorderBright)
-	pickupPart(
-		model,
-		"Fluid",
-		V(0.24, 0.9, 0.24),
-		V(0, 0.72, 0),
-		UITheme.Color.AccentBright,
-		Enum.Material.Neon
-	)
-end
-
-PICKUP_BUILDERS[Enums.Throwable.PipeBomb] = function(model)
-	pickupPart(model, "Pipe", V(0.5, 1.6, 0.5), V(0, 0.8, 0), UITheme.Color.BorderBright)
-	pickupPart(model, "TapeLower", V(0.58, 0.3, 0.58), V(0, 0.4, 0), UITheme.Color.AccentDim)
-	pickupPart(model, "TapeUpper", V(0.58, 0.3, 0.58), V(0, 1.2, 0), UITheme.Color.AccentDim)
-	pickupPart(model, "Light", V(0.18, 0.18, 0.18), V(0, 1.68, 0), UITheme.Color.Danger, Enum.Material.Neon)
-end
-
-PICKUP_BUILDERS[Enums.Throwable.Molotov] = function(model)
-	pickupPart(model, "Bottle", V(0.6, 1.2, 0.6), V(0, 0.6, 0), UITheme.Color.Warning)
-	pickupPart(model, "Neck", V(0.28, 0.4, 0.28), V(0, 1.35, 0), UITheme.Color.Warning)
-	pickupPart(
-		model,
-		"Rag",
-		V(0.22, 0.5, 0.22),
-		V(0, 1.75, 0),
-		UITheme.Color.TextSecondary,
-		Enum.Material.Fabric
-	)
-end
-
---[[ A squat drum, wide and low in chemical green with a band around it —
-     nothing else a survivor can pick up has that silhouette, which is the only
-     thing a grey-box has to work with in a dark room. Maps that supply their own
-     "Hazardous Waste 1" never build this — see the map families in MapConfig. ]]
-PICKUP_BUILDERS[Enums.Throwable.HazardousWaste] = function(model)
-	pickupPart(model, "Drum", V(1.2, 1.3, 1.2), V(0, 0.65, 0), UITheme.Color.Hazard, Enum.Material.Neon)
-	pickupPart(model, "Band", V(1.28, 0.22, 1.28), V(0, 0.85, 0), UITheme.Color.Border)
-	pickupPart(model, "Cap", V(0.5, 0.22, 0.5), V(0, 1.36, 0), UITheme.Color.Border)
-end
-
---[[ Wally the Night-Light: a palm-sized walrus with a lit belly. Rounded hide,
-     two tusks, two eyes and a warm Neon panel where a night-light's bulb would
-     be — the one pickup in the game that is a character rather than a tool.
-     Faces -Z, like every pickup. Assets.Throwables.Wally replaces it. ]]
-PICKUP_BUILDERS[Enums.Throwable.Wally] = function(model)
-	local hide = Color3.fromRGB(132, 98, 78)
-	local ivory = Color3.fromRGB(242, 236, 220)
-	local eye = Color3.fromRGB(22, 20, 20)
-	roundOff(pickupPart(model, "Body", V(1.3, 1.0, 1.1), V(0, 0.55, 0), hide))
-	roundOff(pickupPart(model, "Head", V(0.85, 0.75, 0.8), V(0, 1.22, -0.25), hide))
-	pickupPart(
-		model,
-		"Belly",
-		V(0.7, 0.55, 0.12),
-		V(0, 0.55, -0.56),
-		Color3.fromRGB(255, 214, 140),
-		Enum.Material.Neon
-	)
-	pickupPart(model, "TuskLeft", V(0.1, 0.42, 0.1), V(-0.14, 0.9, -0.6), ivory)
-	pickupPart(model, "TuskRight", V(0.1, 0.42, 0.1), V(0.14, 0.9, -0.6), ivory)
-	pickupPart(model, "EyeLeft", V(0.1, 0.1, 0.06), V(-0.18, 1.36, -0.63), eye)
-	pickupPart(model, "EyeRight", V(0.1, 0.1, 0.06), V(0.18, 1.36, -0.63), eye)
-	pickupPart(model, "FlipperLeft", V(0.5, 0.12, 0.32), V(-0.68, 0.12, -0.15), hide)
-	pickupPart(model, "FlipperRight", V(0.5, 0.12, 0.32), V(0.68, 0.12, -0.15), hide)
-end
+PICKUP_BUILDERS[Enums.HealthItem.Defibrillator] = PickupModels.defibrillator
+PICKUP_BUILDERS[Enums.PillItem.PainPills] = PickupModels.painPills
+PICKUP_BUILDERS[Enums.PillItem.Adrenaline] = PickupModels.adrenaline
+PICKUP_BUILDERS[Enums.Throwable.PipeBomb] = PickupModels.pipeBomb
+PICKUP_BUILDERS[Enums.Throwable.Molotov] = PickupModels.molotov
+PICKUP_BUILDERS[Enums.Throwable.HazardousWaste] = PickupModels.hazardousWaste
+PICKUP_BUILDERS[Enums.Throwable.Wally] = PickupModels.wally
 
 --[[ The floor marker's numbers, lengths in studs. The vertical ones are what
      keeps every pickup resting on the floor, not just a look: see floorMarker
      below. ]]
 local MARKER = table.freeze({
 	--[[ Across. Wider than every pickup this file builds but a dropped gun (the
-	     widest, the defibrillator case, is 2.0), so some glow shows round each
+	     widest, the defibrillator, is 2.0), so some glow shows round each
 	     one. ]]
 	Diameter = 2.4,
 	--[[ How far the disc's middle sits above the item's lowest point, and how
@@ -3400,10 +3377,11 @@ local MARKER = table.freeze({
 	item's own bounding box, measured before finishPickup added the Handle.
 
 	── THE DISC ────────────────────────────────────────────────────────────────
-	A Neon Cylinder part named "Marker": CarryVisualService finds it by that
-	name. A Roblox cylinder's round faces are the ends of its X axis, so lying
-	it flat means pointing X up, which is RaycastUtil.flatOn with the floor's
-	normal. Its height in the world is then its Thickness.
+	A Neon Cylinder part named "Marker": buildLoosePickup and the hotbar's
+	pictures (UI/ItemIcon) find it by that name. A Roblox cylinder's round faces
+	are the ends of its X axis, so lying it flat means pointing X up, which is
+	RaycastUtil.flatOn with the floor's normal. Its height in the world is then
+	its Thickness.
 
 	It must never reach below the item. ItemPlacer and WallyService rest a
 	pickup on the floor by lifting it half the model's height, so a marker
@@ -3417,11 +3395,10 @@ local MARKER = table.freeze({
 	── THE RIM ─────────────────────────────────────────────────────────────────
 	A CylinderHandleAdornment band rather than a second part: it never counts
 	toward the bounding box, and an unlit band is cheap on a phone. It is
-	parented UNDER the disc, with the disc as its Adornee, on purpose. When a
-	survivor carries Wally and nobody supplied a model for him,
-	CarryVisualService builds the walrus in their hands from this pickup and
-	deletes everything in it called "Marker" (and the lights). A rim beside the
-	disc would stay behind on him; under the disc, it goes with it. Cloning the
+	parented UNDER the disc, with the disc as its Adornee, on purpose. An item
+	nobody supplied a model for is carried and thrown as this same pickup, with
+	what is called "Marker" taken out of it (buildLoosePickup). A rim beside the
+	disc would stay behind on it; under the disc, it goes with it. Cloning the
 	pickup points each copy's rim at that copy's own disc.
 ]]
 local function floorMarker(box: CFrame, extents: Vector3): Part
@@ -3514,9 +3491,14 @@ local function finishPickup(model: Model): Model?
 		     it cleared is an item nobody can pick up with nothing on screen to say
 		     why. The two parts this function added itself keep it off on purpose:
 		     the invisible handle and the floor marker must never eat the ray
-		     aimed at the thing standing on them. ]]
+		     aimed at the thing standing on them.
+
+		     The small parts of a gun out of WeaponModels keep it off as well. Its
+		     few big ones answer for it, and the sweep only takes so many parts:
+		     two of these guns on one floor would fill it, and hide the medkit
+		     beside them. ]]
 		if part ~= handle and part ~= marker then
-			part.CanQuery = true
+			part.CanQuery = part:GetAttribute(WeaponModels.Detail) ~= true
 		end
 	end
 	return model
@@ -3555,9 +3537,10 @@ end
 --[[
 	The model a throwable is drawn as, or nil when the user has not supplied one.
 
-	Nil is not a failure and is not warned about: the procedural pickup and the
-	procedural projectile are both perfectly good, and a game with no throwable
-	models in it should say nothing about the fact.
+	Nil is not a failure and is not warned about: the built-in one does in every
+	place a throwable is seen (buildPickup on the floor, buildLoosePickup in a hand
+	and in the air), and a game with no throwable models in it should say nothing
+	about the fact.
 
 	── ONE MODEL, THREE PLACES ─────────────────────────────────────────────────
 	A molotov is seen in a hand, on the floor, and turning over in the air, and
@@ -3822,32 +3805,32 @@ function PlaceholderFactory:buildPickup(slot: string, itemId: string): Model?
 				     the floor, some stood on end, and most of their glows were
 				     under it. ]]
 				weapon.WorldPivot = CFrame.new(weapon:GetPivot().Position)
+				-- One the game built itself is marked as such, like the pickups below.
+				if greyBoxed.Weapons[itemId] then
+					weapon:SetAttribute(Attributes.Pickup.BuiltIn, true)
+				end
 				built = weapon
 			end
 		end
 
+		local details: { BasePart } = {}
 		if not built then
 			built = Instance.new("Model")
-			local builder = PICKUP_BUILDERS[itemId]
-			if builder then
-				builder(built)
-			else
-				-- An unknown id still has to become something a player can pick
-				-- up: a plain crate is better than a nil return.
-				pickupPart(
-					built,
-					"Crate",
-					V(1.4, 1.2, 1.4),
-					V(0, 0.6, 0),
-					UITheme.Color.AccentDim,
-					Enum.Material.WoodPlanks
-				)
-			end
+			-- An unknown id still has to become something a player can pick up: a
+			-- plain crate is better than a nil return.
+			local builder = PICKUP_BUILDERS[itemId] or PickupModels.crate
+			details = builder(built)
 		end
 
 		local finished = finishPickup(built)
 		if not finished then
 			return nil
+		end
+		--[[ finishPickup has every part answer rays, which is right for a mesh
+		     somebody supplied. A built-in model is up to forty-two parts, so only
+		     its big shapes do. See PickupModels.assemble for what that is for. ]]
+		for _, part in details do
+			part.CanQuery = false
 		end
 		source = park("Pickups", key, finished)
 		pickupTemplates[key] = source
@@ -3856,6 +3839,50 @@ function PlaceholderFactory:buildPickup(slot: string, itemId: string): Model?
 	local clone = source:Clone()
 	clone.Name = itemId
 	return clone
+end
+
+--[[
+	The same item off the floor: for a back, a hand, or the air.
+
+	Whatever buildPickup answers, the user's model or the built-in one, without
+	what finishPickup put there for something lying on a pad: the marker under it
+	and the glow, which is the light in the root. A light of the model's own stays.
+	What a built-in one has spilt on the floor stays there as well, and its root
+	goes back to the middle of what is left: that is what it is thrown by.
+
+	The built-in models lose their lettering as well. These copies are hidden by
+	making their parts see-through (the kit under a survivor who is lying on it,
+	a whole body in the escape cutscene), and a SurfaceGui does not go with its
+	part, so the words would be left hanging in the air.
+
+	Its joints go too. Whoever takes it holds every part to a root of their own,
+	and may scale the model first, and an old joint would pull against both.
+]]
+function PlaceholderFactory:buildLoosePickup(slot: string, itemId: string): Model?
+	local model = self:buildPickup(slot, itemId)
+	if not model then
+		return nil
+	end
+	local root = model.PrimaryPart
+	local spilt = false
+	for _, descendant in model:GetDescendants() do
+		if descendant.Name == PickupModels.Spill then
+			spilt = true
+			descendant:Destroy()
+		elseif
+			descendant.Name == "Marker"
+			or descendant.Name == PickupModels.Lettering
+			or (descendant:IsA("Light") and descendant.Parent == root)
+			or descendant:IsA("JointInstance")
+			or descendant:IsA("WeldConstraint")
+		then
+			descendant:Destroy()
+		end
+	end
+	if spilt and root then
+		root.CFrame = CFrame.new((model:GetBoundingBox()).Position)
+	end
+	return model
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -5013,7 +5040,13 @@ function PlaceholderFactory:ensureAssets()
 	]]
 	local missingModels = {}
 	for weaponId, tried in greyBoxed.Viewmodels do
-		table.insert(missingModels, string.format("%s (searched: %s)", weaponId, table.concat(tried, ", ")))
+		-- One the game models itself is no grey box, and is still named: a model somebody
+		-- did supply, under a name nothing matches, would be listed nowhere else.
+		local ours = if WeaponModels.has(weaponId) then "the game's own model; " else ""
+		table.insert(
+			missingModels,
+			string.format("%s (%ssearched: %s)", weaponId, ours, table.concat(tried, ", "))
+		)
 	end
 	if #missingModels > 0 then
 		table.sort(missingModels)

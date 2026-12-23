@@ -263,7 +263,8 @@ EventConfig.Fallback = table.freeze({
 	The pile lands on a part in Events/SupplyDrops, never within
 	TowerMargin + the pile's spread + a light tower's ring radius
 	(CampaignConfig.Towers.Radius) of a light tower or any other Campaign
-	prop's bounding box: a tower can stand on the same pad. A part whose name
+	prop's bounding box, or of Last Light's flare while it burns: a tower and a
+	flare can stand on the same pad. A part whose name
 	says nothing (every word in GenericWords, or a bare number: "Part",
 	"Pad 3", "SupplyDrop") gets a line by distance instead of "near the
 	Part": CloseBy and FarOut studs from the team are the bands.

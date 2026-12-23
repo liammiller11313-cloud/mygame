@@ -51,8 +51,9 @@ local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local Workspace = game:GetService("Workspace")
 
 --[[ Where each Tool ends up, by the name it currently has in Workspace. The
-     right-hand side is WeaponConfig's `modelName` and has to match it exactly —
-     that is the only string connecting a model to a weapon.
+     right-hand side is WeaponConfig's `modelName`, the string that connects a model
+     to a weapon. The game forgives a slip in it (Shared/Util/ModelNames) and says so
+     in the Output every time it starts, so it is written right here.
 
      Add a row here if you build another one; nothing else needs to change,
      because PlaceholderFactory looks the folder up by name at boot. ]]
@@ -66,6 +67,7 @@ local RENAMES: { [string]: string } = {
 	["Lead Pipe"] = "Pipe",
 	["Leadpipe"] = "Pipe",
 	["Machete"] = "Machete",
+	["Machette"] = "Machete",
 }
 
 --[[ Classes that do not survive the move. Scripts are the important one — see
@@ -112,37 +114,22 @@ local function strip(instance: Instance): number
 	return #doomed
 end
 
---[[ The part the game welds to a hand.
-
-     Prefers one actually named Handle, which is what a Tool has and what the
-     factory looks for. Falls back to the largest part, because a model whose
-     handle is called "Grip" or "Union" still has to work — the factory would
-     otherwise pick one for you and it may not pick the one you meant. ]]
+--[[ The part the game welds to a hand: one actually named Handle, which is what a
+     Tool has. A model without one is left without one, and the game works out which
+     end is held (Shared/Util/ModelFacing). This used to mark the largest part
+     instead, and the game believes a mark: on a machete that is the blade. ]]
 local function findHandle(model: Model): BasePart?
 	local named = model:FindFirstChild("Handle")
-	if named and named:IsA("BasePart") then
-		return named
-	end
-	local best: BasePart? = nil
-	local bestVolume = -1
-	for _, descendant in model:GetDescendants() do
-		if descendant:IsA("BasePart") then
-			local size = descendant.Size
-			local volume = size.X * size.Y * size.Z
-			if volume > bestVolume then
-				best = descendant
-				bestVolume = volume
-			end
-		end
-	end
-	return best
+	return if named and named:IsA("BasePart") then named else nil
 end
 
 --[[ A Tool becomes a Model with the same contents. Done by moving children
-     rather than by cloning, so nothing is duplicated and Ctrl+Z is one step. ]]
-local function toModel(tool: Instance, name: string): Model
+     rather than by cloning, so nothing is duplicated and Ctrl+Z is one step. The
+     pivot comes with them: which way a weapon was built is read from it. ]]
+local function toModel(tool: Tool, name: string): Model
 	local model = Instance.new("Model")
 	model.Name = name
+	model.WorldPivot = tool:GetPivot()
 	for _, child in tool:GetChildren() do
 		child.Parent = model
 	end
@@ -191,14 +178,15 @@ for _, child in source:GetChildren() do
 
 	stripped += strip(model)
 
-	local handle = findHandle(model)
-	if not handle then
+	if not model:FindFirstChildWhichIsA("BasePart", true) then
 		warn(string.format("[OrganizeMelee] %s has no parts at all — skipped", target))
 		model:Destroy()
 		continue
 	end
-	handle.Name = "Handle"
-	model.PrimaryPart = handle
+	local handle = findHandle(model)
+	if handle then
+		model.PrimaryPart = handle
+	end
 
 	--[[ Anchored parts do not follow a weld, so a weapon left anchored stays in
 	     the middle of the map while the survivor walks away holding nothing. The

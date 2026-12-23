@@ -103,6 +103,8 @@ local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
+local PowerSwitchModel = require(Shared.Models.PowerSwitchModel)
+
 local Landing = require(script.Parent.Landing)
 local ModelKit = require(script.Parent.ModelKit)
 local Types = require(script.Parent.Types)
@@ -128,7 +130,7 @@ local GLOW_NAME = "FL_CampaignRedGlow"
 local SAY_ANNOUNCE = 3.2
 -- The fallback switch box, and how far above or below the mast's foot its
 -- floor may be.
-local SWITCH_SIZE = Vector3.new(2, 3, 1)
+local SWITCH_SIZE = PowerSwitchModel.Size
 local SWITCH_STEP = 4
 -- A switch spot must have none of the mast's hut or platform over it this high up.
 local ROOF_CHECK = 60
@@ -165,10 +167,6 @@ local FLOOR_LIFT = 0.1
 
 local UNLIT_RED = Color3.fromRGB(92, 20, 16)
 local SWITCH_BODY = Color3.fromRGB(64, 68, 72)
-local HAZARD_YELLOW = Color3.fromRGB(236, 190, 36)
-local HAZARD_BLACK = Color3.fromRGB(22, 22, 24)
-local LEVER_RED = Color3.fromRGB(168, 30, 26)
-local INDICATOR_GREEN = Color3.fromRGB(70, 255, 110)
 local POLE_GREY = Color3.fromRGB(118, 120, 124)
 local LZ_RED = Color3.fromRGB(255, 40, 30)
 
@@ -472,56 +470,15 @@ local function redBall(ctx: Ctx, centre: Vector3): Part
 	return ball
 end
 
---[[ The fallback POWER ON target: a 2 x 3 x 1 switch box standing on `floor`,
-     its front (hazard stripes, the lever, a green indicator) toward `front`,
-     the side the team comes from. ]]
+--[[ The fallback POWER ON target: Models/PowerSwitchModel's cabinet, standing on
+     `floor` with its front (the lever, the hazard stripes) toward `front`, the
+     side the team comes from. To a body it is a plain box, SWITCH_SIZE, and to a
+     ray too until unlock makes every part of the power target answer one. Its
+     pivot is that box's middle. ]]
 local function buildSwitchBox(ctx: Ctx, floor: Vector3, front: Vector3): Model
-	local model = Instance.new("Model")
-	model.Name = MODELS.PowerSwitch
 	local facing = flatUnit(front) or Vector3.xAxis
-	local base = CFrame.lookAt(floor, floor + facing)
-	local face = -SWITCH_SIZE.Z / 2 -- the box's front face, toward `front`
-
-	local body =
-		prop("Box", SWITCH_SIZE, base * CFrame.new(0, SWITCH_SIZE.Y / 2, 0), SWITCH_BODY, Enum.Material.Metal)
-	body.CanCollide = true
-	body.CanQuery = true
-	body.Parent = model
-	local plate = prop(
-		"Hazard",
-		Vector3.new(1.9, 0.7, 0.05),
-		base * CFrame.new(0, 0.55, face - 0.025),
-		HAZARD_YELLOW,
-		Enum.Material.SmoothPlastic
-	)
-	plate.Parent = model
-	for _, x in { -0.6, -0.2, 0.2, 0.6 } do
-		local stripe = prop(
-			"Stripe",
-			Vector3.new(0.16, 0.8, 0.06),
-			base * CFrame.new(x, 0.55, face - 0.04) * CFrame.Angles(0, 0, math.rad(45)),
-			HAZARD_BLACK,
-			Enum.Material.SmoothPlastic
-		)
-		stripe.Parent = model
-	end
-	local lever = prop(
-		"Lever",
-		Vector3.new(0.2, 0.8, 0.2),
-		base * CFrame.new(0.55, 2.05, face - 0.15),
-		LEVER_RED,
-		Enum.Material.SmoothPlastic
-	)
-	lever.Parent = model
-	local indicator = prop(
-		"Indicator",
-		Vector3.new(0.3, 0.3, 0.06),
-		base * CFrame.new(-0.5, 2.5, face - 0.03),
-		INDICATOR_GREEN,
-		Enum.Material.Neon
-	)
-	indicator.Parent = model
-	model.PrimaryPart = body
+	local model = PowerSwitchModel.build(CFrame.lookAt(floor, floor + facing))
+	model.Name = MODELS.PowerSwitch
 	place(ctx, model, propsFolder())
 	return model
 end
@@ -1192,8 +1149,9 @@ end
 
 --[[ POWER ON (CampaignService has already set the state to Finale, so a
      second hold finishing finds canPowerOn false; poweredAt is stamped here):
-     every red light blazes, the target is untagged, the breaker and the hum,
-     the lure toward the site and, for a team of three or more, the panic.
+     every red light blazes, the target is untagged, the game's own switch is
+     thrown (a map author's own stays as it is), the breaker and the hum, the
+     lure toward the site and, for a team of three or more, the panic.
      False when this round's mast was already powered. ]]
 function Finale.powerOn(ctx: Ctx, _player: Player): boolean
 	if not isCtx(ctx) or (ctx.state ~= "Finale" and ctx.state ~= "Unlocked") then
@@ -1213,6 +1171,17 @@ function Finale.powerOn(ctx: Ctx, _player: Player): boolean
 	local switch = finale.switch
 	if switch then
 		CollectionService:RemoveTag(switch, Attributes.CampaignPowerTag)
+		-- Only a look: a fault in it must never cost the round what follows.
+		local thrown, why = pcall(
+			PowerSwitchModel.throw,
+			switch,
+			function(part: Instance, property: string, value: any)
+				return ctx.journal:set(part, property, value)
+			end
+		)
+		if not thrown then
+			warnOnce("throw", "could not throw the switch: " .. tostring(why))
+		end
 	end
 
 	local site = Finale.getSite(ctx)

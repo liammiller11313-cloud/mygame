@@ -48,8 +48,22 @@ lamps, below.)
   Campaign also uses them for its light towers and the helicopter's landing. A
   drop never lands within a light tower's ring radius + the pile's spread + 4
   studs (about 21 studs) of a light tower or any other Campaign prop's bounding
-  box, because a tower can stand on the same pad; with no pad clear, the drop is
-  not offered.
+  box, because a tower can stand on the same pad, nor that near Last Light's
+  flare while it burns, which is lit on one of them too; with no pad clear, the
+  drop is not offered.
+
+  What a drop looks like: a broken wooden crate in the middle of the pad, 2.6
+  studs square and 2.7 high, the five pickups in a ring of 3.2 studs round it, and
+  its orange and cream parachute lying up to 10 studs out through a gap between
+  two of them, picked at random. A strobe on the lid blinks, which is
+  how it is found at night; there is still no waypoint. The game builds it
+  (`Assets/SupplyCrateModel`) and nothing has to be supplied. The crate stands on
+  the ground under the pad, even when the pad was left a little over it. The
+  parachute is only laid where the ground is fairly level and nothing half a stud
+  high or more stands in the way (a lamp post, a low wall, a turret), so a pad on
+  a small roof or between walls gets the crate without it.
+  Survivors, the horde, shots and the TAKE prompt all go straight through both.
+  They go with the pile when the drop is over.
 
 ## Maps with no `Events/Lights`: the game finds the lamps
 
@@ -263,7 +277,7 @@ nothing: 2.49 events per round with the rule, 2.48 without.
 |---|---|
 | Rain / fog / storm | `AtmosphereService:setWeather` — a mood, like the boss mood |
 | Zombie surge | `DirectorService:triggerPanicEvent` — the existing horde |
-| Supply drop | `ItemPlacer:spawnPickup` — the existing pickups, and the map's own medkit model |
+| Supply drop | `ItemPlacer:spawnPickup` — the existing pickups, and the map's own medkit model. The crate among them (`Assets/SupplyCrateModel`) is only a look |
 | Broadcast, drop callout | `RoundService:announce` — the existing subtitle voice |
 | Bonus | `StatsService`'s own `kills` and `headshots` to count, its `bonus` to pay — the round's XP |
 | Every announcement but the bonus's | the banner, plus `AudioConfig.Event.Siren` |
@@ -384,9 +398,11 @@ gets its own copy of the game's modules, not the running ones). And **EndRound**
 ends the round in progress at once, as a win or a wipe, so what comes after a
 round can be checked without playing one out. **Poses** stands stand-in
 survivors in every code-built pose, and puts a real survivor down, on a ledge or
-under a special, so the poses can be reviewed from a client.
-`Round/TestSwitches.lua` owns all of it (the lineup itself is
-`Round/PoseLineup.lua`).
+under a special, so the poses can be reviewed from a client. **Models** stands up
+the things this game builds in code, from the pickups to the Tank's rock, so what
+each looks like can be judged in the real engine without playing to it.
+`Round/TestSwitches.lua` owns all of it (the lineups themselves are
+`Round/PoseLineup.lua` and `Round/ModelLineup.lua`).
 
 **In Studio, during a Play session**:
 
@@ -407,6 +423,9 @@ workspace:SetAttribute("FL_DebugTest", "EndRound")
 workspace:SetAttribute("FL_DebugTest", "EndRound:wipe")
 workspace:SetAttribute("FL_DebugTest", "Poses")
 workspace:SetAttribute("FL_DebugTest", "Poses:off")
+workspace:SetAttribute("FL_DebugTest", "Models")
+workspace:SetAttribute("FL_DebugTest", "Models:puzzle")
+workspace:SetAttribute("FL_DebugTest", "Models:off")
 ```
 
 `Poses` puts up the whole lineup (5 rows of stand-ins, one column per pose) in
@@ -431,11 +450,14 @@ for a real survivor use a two-player test and run it in the other player's windo
 There each gun's line also says which way it points: near 0 up or down is level,
 the way a rifle is held.
 
+`Models` puts up everything below, in rows in front of the first player with a
+body, the small things nearest. See *Models*.
+
 `Book`, `Tank` and `LastLight` need a round in progress (wave 1 or later).
 `Restock` and `EndRound` need a round running too, but its prep counts. `God`
 and `Calm` can be set at any time, the lobby and prep included, and stay set
 until you change them or the
-Play session ends.
+Play session ends. `Poses` and `Models` need only a player with a body.
 
 The attribute is cleared as soon as it is read, so setting the same value again
 does it again. Every line it prints starts `[TestSwitches] FL_DebugTest`, the
@@ -468,7 +490,49 @@ What each one prints when it works:
   `[TestSwitches] FL_DebugTest "Restock": offered 2 of 5 sections, the ones near the team (survivors at route 4), and placed 5 items. The pads now hold 5 items, and 3 pads are claimed for the round. ...`
 - `[TestSwitches] FL_DebugTest "God:on": God is ON: no survivor takes damage, goes down or dies from anything the game does, ...`
 - `[TestSwitches] FL_DebugTest "Calm:on": Calm is ON: removed 23 Commons, 2 Hunters and 1 Spitter (the bosses stay: 1 Tank). Nothing but a boss spawns until Calm:off: ...`
+- `[TestSwitches] FL_DebugTest "Models:pickups": 8 of 8 stand in front of <name>; yours: PAIN PILLS, MOLOTOV; the rest are ours; Models:off clears them, and so do the end of the round or the map, and ten minutes`
 - `[TestSwitches] FL_DebugTest "EndRound": ended the Campaign round as a Victory, through RoundService:endRound; the results poster and the post-round flow follow as after a real ending. Its rewards are real too: the round's money, XP and leaderboard stats are paid, and saved to your profile and the leaderboards when Studio API access is on`
+
+### Models
+
+Every model is built by the code that builds it in a round, and one of yours wins
+here where it wins there. The label over each says which it is: `ours`, or `yours`
+(from your Assets folders, or from the map you are on).
+
+| Value | What stands there |
+|---|---|
+| `Models` | all of it, in rows |
+| `Models:pickups` | the defibrillator, pain pills, adrenaline, pipe bomb, molotov, waste drum and Wally, and the crate that anything with no model of its own is on the floor |
+| `Models:puzzle` | a light tower's puzzle box in its five looks, the fuse in its case and on the floor, the code note and the switch tag |
+| `Models:round` | the finale's power switch, Last Light's flare and its pillar, the Tank's rock, and the supply drop with its parachute |
+| `Models:books` | the four enchantment books |
+| `Models:ammo` | the seven empty cases a gun throws out, and the ten magazines, shells and rounds a hand loads |
+| `Models:floors` | the waste pool, the bacteria colony grown to its full size, the acid pool, and four balls (below) |
+| `Models:weapons` | the Glock 18 and the Sawn-Off |
+| `Models:off` | nothing: all of it goes. So it does when the round or the map ends, when you ask for `Models` again, and after ten minutes |
+
+They are only there to be looked at. Walk and shoot through them: nothing can be
+taken, used or heard, and the acid hurts nobody.
+
+Not there: the light tower, its amber search circle and the helicopter, which a
+Campaign round shows; Last Light's circle, which `LastLight` shows; and what only
+your own screen draws, which shows when it happens in a round (the frost field, the
+airstrike's marker, the heal pulse, flying spit, how a puddle bubbles and throbs,
+muzzle flashes, bullet holes, the hotbar's pictures).
+
+Stand in the open, facing the longest way, and look straight ahead: each group is
+laid out to fit one screenshot from there. A thing whose place is taken by a wall or
+a car goes to the nearest free one, and what finds no room is named in the Output, as
+is anything that could not be built. All of it at once wants about 90 studs of open
+ground.
+
+For a look by day and one at night, do it in the prep: the sun is low then, and
+`game.Lighting.ClockTime = 0` in the command bar makes it night until wave 1.
+
+The four balls are a question, not models. Two are true balls, and two are parts
+stretched into ovals by a `SpecialMesh`; Roblox's reference does not say whether Neon
+and Glass show on those. If the stretched Neon ball does not glow at night like the
+one beside it, nothing oval in this game may be Neon, and the same goes for Glass.
 
 ### Ending a round
 
@@ -741,7 +805,7 @@ Every refusal is `[TestSwitches] FL_DebugTest "<value>" refused: <why>`:
 | Why | What it means |
 |---|---|
 | `no round is in progress with a survivor up; start one and wait for wave 1` | `Book`, `Tank` or `LastLight`. Prep is refused too: wave 1 starting clears every book and resets the Director |
-| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Tank, LastLight, Restock, God (God:on, God:off), Calm (Calm:on, Calm:off), EndRound (EndRound:win, EndRound:wipe) and Poses (Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, Poses:pin:<Kind>:<name>, Poses:up:<name>)` | a typo |
+| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Tank, LastLight, Restock, God (God:on, God:off), Calm (Calm:on, Calm:off), EndRound (EndRound:win, EndRound:wipe), Poses (Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, Poses:pin:<Kind>:<name>, Poses:up:<name>) and Models (Models:<group>, Models:off)` | a typo |
 | `no round is running; start one (prep counts) so the map and the team are where a restock would find them` | `Restock` in the lobby or on the scoreboard |
 | `this map has no FL_ItemSpawn pads, so there is nothing to restock ...` | `Restock`: the map has no pads (run TagMap on it) and the game found nowhere near the spawn to lay its own; the map's item folders still refill by themselves |
 | `LevelService:restockItems threw: <error>` | `Restock`: the restock raised an error; the text after `threw:` says where |
@@ -749,7 +813,8 @@ Every refusal is `[TestSwitches] FL_DebugTest "<value>" refused: <why>`:
 | `"<word>" is neither win nor wipe; EndRound takes win, wipe, or nothing for a win` | `EndRound:<word>` with something other than win or wipe |
 | `not a Poses value; they are ...` | `Poses:<something>` that is not a lineup value |
 | `a lineup is still loading; wait for its line in the Output` | `Poses` pressed again before the last lineup finished |
-| `no player has a body with a HumanoidRootPart to stand the lineup in front of` | `Poses` in the lobby, before anybody has spawned |
+| `no player has a body with a HumanoidRootPart to stand the lineup in front of` (or `the models`) | `Poses` or `Models` in the lobby, before anybody has spawned |
+| `no group is called "<name>"; they are Models (all of them), Models:pickups, ...` | `Models:<name>` with a name that is not one |
 | `"<word>" is neither on nor off; God takes on, off, or nothing to turn it over` (or `Calm takes ...`) | `God:<word>` or `Calm:<word>` with something other than on or off |
 | `no enchantment is called "<name>"; they are EMBER, FROSTBITE, LEECH, SAVAGE` | `Book:<name>` with a name that is not one |
 | `no live survivor has a body right now; set it again in a moment` | `Book`: everybody is respawning |

@@ -3,12 +3,17 @@
 Every weapon in the game draws a **grey-box stand-in** until it finds a model of
 yours. This is the contract for handing it one.
 
+The **Glock 18** and the **Sawn-Off** are the exception: without a model of yours
+they are finished ones the game builds itself (`Assets/WeaponModels`). Yours wins
+over those just the same.
+
 ## The short version
 
-Put the model in **`ServerStorage` → `Assets` → `Weapons`** and name it exactly
-one of the names in the tables below. That is the whole thing. A `Model` or a
-`Tool` both work — a Tool is what the toolbox gives you and what a free model
-usually is, and it is accepted as-is.
+Put the model in **`ServerStorage` → `Assets` → `Weapons`** and give it one of
+the names in the tables below. That is the whole thing. A `Model`, a `Tool` or a
+single `MeshPart` all work — a Tool is what the toolbox gives you and what a free
+model usually is, and it is accepted as-is. A name that is nearly right works too, and
+the Output says what the right one is: see [Did it work?](#did-it-work).
 
 ```
 ServerStorage
@@ -24,7 +29,7 @@ ServerStorage
 > **A wrapper model is fine.** `Flare Gun` containing `SAIPH Flare Gun`
 > containing the parts works exactly like parts sat directly in it — the
 > pipeline collects them through `GetDescendants` and looks for a `Handle`
-> recursively. Only the name of the OUTER entry has to match the table.
+> recursively. Only the name of the OUTER entry is looked at.
 >
 > The flare gun also wants **two ammo models**, and they are in a different
 > place: see `docs/AMMO_MODELS.md`. `Flare Shell` (live) and
@@ -47,19 +52,39 @@ difference is a few hundred kilobytes.
 
 ## Did it work?
 
-Press Play and read the output. Two lines answer it:
+Press Play and read the server's Output. These lines answer it:
 
 ```
-[PlaceholderFactory] weapons 32 supplied / 5 grey-boxed · viewmodels 32 / 5 · ...
-[PlaceholderFactory] 5 weapon(s) are drawn as grey-box stand-ins because no model
-was found for them ... Machete (searched: Machete) · Knife (searched: Knife, Combat Knife) ...
+[Fading Light] "Machette" in ReplicatedStorage.Assets.Weapons is used for the Machete.
+Rename it to "Machete" in Studio, and it will always be found.
+[PlaceholderFactory] weapons 44 supplied / 1 grey-boxed · viewmodels 44 / 1 · ...
+[PlaceholderFactory] 1 weapon(s) are drawn as grey-box stand-ins because no model
+was found for them ... Glock18 (searched: Glock 18, Glock18)
 ```
 
-The second line names every weapon still on a stand-in **and the exact spellings
-it looked for**. If your machete is in the folder and still listed there, the name
-does not match — that is almost always what has gone wrong. The match ignores
-case, spaces, hyphens, underscores and dots, so `fire_axe` and `Fire Axe` are the
-same name, but `Axe` on its own is not.
+**The first** comes once for every model whose name is not quite a weapon's. Capitals,
+spaces and punctuation never count: `fire_axe` and `Fire Axe` are the same name, and
+nothing is said about it. Past that, a weapon with no model under its own names takes
+one from the same folder
+
+- that is called by **another common name** of the weapon, one of those under "Also
+  taken for it" in the tables below;
+- or whose name is **one slip** away from any of its names: a letter added, missing or
+  wrong, or two neighbors changed round. Never a digit, nor a letter that goes with one:
+  a Glock 17 is not a Glock 18, and an HK416C is not an HK416D. A name of fewer than six
+  letters and digits has to be right.
+
+Your place file stays as it is, so do rename the model there. When the name fits two
+weapons, or two models fit one weapon, nothing is guessed: the line says which they are
+and what to call the right one.
+
+**The last** names every weapon still on a stand-in **and the names it looked for**. If
+your machete is in the folder and still listed there, its name is further off than one
+slip, or there is not one part in it. A gun listed with `the game's own model` in its
+brackets has no model of yours either, and is drawn as the game's.
+
+Before you press Play, `studio-scripts/GunFacingProbe.lua` in the command bar says the
+same about your folder, and which way the game will hold each model in it.
 
 ## Melee
 
@@ -67,69 +92,115 @@ same name, but `Axe` on its own is not.
 ServerStorage → Assets → Weapons
 ```
 
-| Weapon | Name the model one of these | Length it is fitted to |
-|---|---|---|
-| Machete | `Machete` | 1.6 studs |
-| Fire Axe | `Fire Axe` · `FireAxe` | 2.0 studs |
-| Baseball Bat | `Baseball Bat` · `BaseballBat` | 2.1 studs |
-| Lead Pipe | `Pipe` · `LeadPipe` · `Lead Pipe` | 1.5 studs |
-| Combat Knife | `Knife` · `Combat Knife` | 0.9 studs |
+| Weapon | Name the model one of these | Also taken for it | Length in your own view |
+|---|---|---|---|
+| Machete | `Machete` | | 1.6 studs |
+| Fire Axe | `Fire Axe` · `FireAxe` | `Axe` · `Fireman's Axe` | 2.0 studs |
+| Baseball Bat | `Baseball Bat` · `BaseballBat` | `Bat` | 2.1 studs |
+| Lead Pipe | `Pipe` · `LeadPipe` · `Lead Pipe` | `Metal Pipe` | 1.5 studs |
+| Combat Knife | `Knife` · `Combat Knife` | | 0.9 studs |
 
-**About that length column.** A supplied model is measured along its longest axis
-and scaled to the number shown, so it frames the same way whatever scale it was
-built at. Anything already within about 45% of it is left exactly as you made it.
-This is also why a knife is not a machete: they used to share one number, and a
-combat knife was being blown up to a machete's size and drawn as a slab across
+**About that length column.** In your own view a supplied model is measured along
+its longest axis and scaled to the number shown, so it frames the same way whatever
+scale it was built at. Anything already within about 45% of it is left exactly as you
+made it. This is also why a knife is not a machete: they used to share one number, and
+a combat knife was being blown up to a machete's size and drawn as a slab across
 the bottom of the screen.
 
-If your model comes out too big or too small, it is not this table you want —
-build it near the right size and it will be left alone.
+Everybody else sees the size you built, in your hand and on the floor. See
+[How big it is](#how-big-it-is).
+
+### Which end is held, and standing on its edge
+
+A machete out of the toolbox mostly says nothing about how it is held, and what is true
+of a gun is wrong for it: the biggest part of a gun is the one you hold, and the biggest
+part of a machete is the blade. So a melee weapon with no `Grip` and no `Muzzle` is read
+in its own way:
+
+1. It is held by the part **named for it**: `handle`, `grip`, `hilt` or `haft` anywhere
+   in the name. Not one that runs the whole length, which says nothing about the end.
+2. Otherwise it is held at the end where its blade or its head is **not**. The part that
+   is broadest and thinnest is taken for the blade. If that part runs the whole length,
+   on under the grip, it is held at the end where something goes round it: a grip, a
+   guard, rivets.
+
+A `PrimaryPart` that is called something else, or a `Handle` that runs the whole length,
+only counts when neither of the two gives an answer: it can just as well be the blade.
+(The Baseball Bat and the Lead Pipe are held by their `PrimaryPart` or `Handle`, if they
+have one.)
+
+And a blade that lies flat, like a tray, is **stood on its edge**, when it is plainly
+wider than it is thick: 1.3 times is enough for one that is all one part or has nothing
+marked in it, any other has to be 2.5 times. The side its handle is on goes to the top,
+which puts the sharp edge of most machetes and axes at the bottom. A blade with a
+`PrimaryPart` or a `Handle` is stood up as well. One with a `Grip` or a `modelRotation`
+is not, because those say how it is meant to be held. Nor are the Baseball Bat and the
+Lead Pipe: they have no edge.
+
+Two things nobody can measure from outside:
+
+| What you see | What to do |
+|---|---|
+| It is held by the wrong end. A machete made of **one part** has a tip and a butt that look the same to the game | `GunFacingProbe` gives the `modelRotation` for it, after `TIP` |
+| The sharp edge is on top | Run `IconSheet` with `WEAPON = "Machete"` and take the number under the picture that is right |
+
+Any `modelRotation` switches off the turn onto the edge, `0, 0, 0` included. The numbers
+from those two scripts have that turn in them. The ones in the table further down do not.
 
 ## Guns
 
 Same folder, same rules.
 
-| Slot | Weapon | Name the model one of these |
-|---|---|---|
-| Secondary | M1911A1 | `M1911` · `M1911A1` |
-| Secondary | M9 | `M9` |
-| Secondary | .357 Magnum | `.357 Magnum` · `Magnum357` |
-| Secondary | Dual Pistols | `Dual Pistol` · `DualBerettas` |
-| Secondary | Glock 18 | `Glock 18` · `Glock18` |
-| Secondary | Sawn-Off | `Sawn-Off` · `SawnOff` |
-| Secondary | RPG-7 | `RPG-7` · `RPG7` |
-| Secondary | Flare Gun | `Flare Gun` · `FlareGun` |
-| Primary | Shotgun | `Shotgun` |
-| Primary | Tactical Shotty | `Tactical Shotty` · `TacticalShotty` |
-| Primary | M1014 | `M1014` |
-| Primary | DAO-12 | `DAO-12` · `DAO12` |
-| Primary | PPSh-41 | `(71 Mag) PPSh-41` · `PPSh41` · `PPSh-41` |
-| Primary | Kriss Vector .45 | `Kriss Vector .45` · `KrissVector` |
-| Primary | MP7A1 | `MP7A1` |
-| Primary | UMP-45 | `UMP-45` · `UMP45` |
-| Primary | AKS-74U | `AKS-74U` · `AKS74U` |
-| Primary | M4A1 | `M4A1` |
-| Primary | HK416A5 | `HK416A5` |
-| Primary | Mk 18 CQBR | `Mk 18 CQBR` · `Mk18CQBR` |
-| Primary | AK-12 | `AK-12` · `AK12` |
-| Primary | AKM | `AKM` |
-| Primary | M16A4 | `M16A4` |
-| Primary | HK416D | `HK416D` |
-| Primary | HK417 | `HK417` |
-| Primary | M249 | `M249` |
-| Primary | M60E4 | `M60E4` |
-| Primary | Scoped Mk-18 | `Scoped Mk-18` · `ScopedMk18` |
-| Primary | M1A EBR | `M1A EBR` · `M1AEBR` |
-| Primary | MK11 Mod 0 | `MK11 Mod 0` · `MK11` |
-| Primary | M24 Sniper | `M24 Sniper` · `M24` |
-| Primary | Flamethrower | `Flamethrower` |
+| Slot | Weapon | Name the model one of these | Also taken for it |
+|---|---|---|---|
+| Secondary | M1911A1 | `M1911` · `M1911A1` | `1911` · `Colt 1911` · `Colt M1911` |
+| Secondary | M9 | `M9` | `Beretta M9` |
+| Secondary | .357 Magnum | `.357 Magnum` · `Magnum357` | `Magnum` · `Revolver` |
+| Secondary | Dual Pistols | `Dual Pistol` · `Dual Pistols` · `DualBerettas` | |
+| Secondary | Glock 18 | `Glock 18` · `Glock18` | `Glock` · `Glock 18C` · `G18` |
+| Secondary | Sawn-Off | `Sawn-Off` · `SawnOff` | `Sawed-Off` · `Sawed-Off Shotgun` · `Sawn-Off Shotgun` |
+| Secondary | RPG-7 | `RPG-7` · `RPG7` | `RPG` |
+| Secondary | RPG-7 Walrus Spec | `RPG-7 Walrus Spec` · `RPG7WalrusSpec` | |
+| Secondary | Flare Gun | `Flare Gun` · `FlareGun` | `Flare Pistol` |
+| Primary | Shotgun | `Shotgun` | |
+| Primary | Tactical Shotty | `Tactical Shotty` · `TacticalShotty` | `Tactical Shotgun` |
+| Primary | M1014 | `M1014` | `XM1014` · `Benelli M4` |
+| Primary | DAO-12 | `DAO-12` · `DAO12` | |
+| Primary | Nostalgic Pump | `NostalgicPump` · `Nostalgic Pump` | |
+| Primary | PPSh-41 | `(71 Mag) PPSh-41` · `PPSh41` · `PPSh-41` | `PPSh` |
+| Primary | Kriss Vector .45 | `Kriss Vector .45` · `KrissVector` | `Vector` |
+| Primary | MP7A1 | `MP7A1` | `MP7` |
+| Primary | UMP-45 | `UMP-45` · `UMP45` | `UMP` |
+| Primary | AKS-74U | `AKS-74U` · `AKS74U` | `AK-74U` |
+| Primary | M4A1 | `M4A1` | `M4` |
+| Primary | HK416A5 | `HK416A5` | |
+| Primary | Mk 18 CQBR | `Mk 18 CQBR` · `Mk18CQBR` | `Mk 18` |
+| Primary | AK-12 | `AK-12` · `AK12` | |
+| Primary | AKM | `AKM` | |
+| Primary | M16A4 | `M16A4` | `M16` |
+| Primary | HK416D | `HK416D` | |
+| Primary | HK417 | `HK417` | |
+| Primary | M249 | `M249` | `M249 SAW` |
+| Primary | M60E4 | `M60E4` | `M60` |
+| Primary | Scoped Mk-18 | `Scoped Mk-18` · `ScopedMk18` | |
+| Primary | M1A EBR | `M1A EBR` · `M1AEBR` | `M14 EBR` |
+| Primary | MK11 Mod 0 | `MK11 Mod 0` · `MK11` | |
+| Primary | M24 Sniper | `M24 Sniper` · `M24` | `M24 Sniper Rifle` |
+| Primary | Flamethrower | `Flamethrower` | `Flame Gun` |
+| Primary | Tesla Rifle | `Tesla Rifle` · `TeslaRifle` | |
+| Primary | FlintLock | `FlintLock` | `Flintlock Pistol` |
+
+The four Classic Tools are the only ones that have to be a `Tool`, and have to be in
+`ReplicatedStorage`: `ClassicSword`, `ClassicPaintballGun`, `ClassicSlingshot` and
+`ClassicRocketLauncher`. See `docs/BRICKBATTLE_WEAPONS.md`.
 
 ### How big it is
 
 In your own view every gun is fitted to its pose, so any scale works there. What
 everybody else sees, in your hands and on the floor, is the size you built. The
-rifles in the game are 3.5 to 7.5 studs long and the pistols about 1.5, next to a
-survivor of a little over five.
+rifles in the game are 3.5 to 7.5 studs long, the melee weapons 3 to 5.4 and the
+pistols about 1.5, next to a survivor of a little over five. `GunFacingProbe` says `SIZE`
+for a melee weapon shorter than 1.5 studs or longer than 6.5.
 
 Two models were built much bigger than that, so `WeaponConfig` gives each a length
 for the world, in studs from muzzle to butt:
@@ -163,7 +234,8 @@ copy is what the game uses:
 - **What the gun is held by**, when nothing in the model says so, is taken to be
   your `PrimaryPart` if you set one, then a part named `Handle` directly inside the
   model, then the biggest part in it. The end furthest from that is taken for the
-  muzzle.
+  muzzle. (A machete, a knife and an axe are held by what looks like a handle: see
+  [above](#which-end-is-held-and-standing-on-its-edge).)
 
 None of this is required. A bare model with no attachments and no PrimaryPart
 works; the bullets above are what you get for free and what to add if you want it
@@ -192,6 +264,11 @@ that closes round the handle**: at your `Grip`, else round the part called `Hand
 where that is at the butt, else round the butt of a blade, or the back of a pistol where
 its grip hangs. The hand is your avatar's own, drawn as small as the weapon is. Every
 other gun has two, one behind the trigger and one under the front.
+
+**A gun with no stock can have two hands of that small size**, as the game's own
+Sawn-Off does: the right one at its `Grip`, and the left one at an `Attachment` called
+`Support`. Put that just under the fore-end, where the palm goes. Pistols and melee
+weapons take no notice of it.
 
 The boot log names every supplied model that had to be guessed at:
 
@@ -286,7 +363,8 @@ slowly in the shop and the loadout.
    barrel and its top (+Y) is the top of the gun. Exact, and nothing else is asked.
 2. **A `Muzzle` attachment.** The barrel runs toward it. Exact about the barrel, and
    it says nothing about which side is up.
-3. **The longest side**, pointed away from the part the gun is held by. **A guess.**
+3. **The longest side**, pointed away from the part the gun is held by. **A guess.** For
+   a melee weapon with nothing marked in it, away from its handle or toward its blade.
 4. Otherwise the gun is taken to be built right already. **Nobody measured
    anything.** This is what happens when the longest side is the model's own Z.
 
@@ -327,6 +405,10 @@ Corrections are already in them. The brackets say what they rest on:
 | `its own Grip` | You said it. Exact, barrel and top |
 | `its own Muzzle` | The barrel is exact. The top is a guess |
 | `its longest side` | A guess, barrel and top |
+| `its longest side, held by the part named for it` | A melee weapon with a part called handle, grip, hilt or haft. As good as that name |
+| `its longest side, held at the other end from its blade` | A melee weapon without one. A guess, and mostly right |
+| `its longest side, held at the end its grip is on` | The same for one whose blade runs the whole length |
+| `stood on its edge` | A blade that lay flat. Which edge is the sharp one is a guess |
 | `nothing, ASSUMED as built` | Never measured at all |
 | `then modelRotation 0, 0, 180` | Somebody looked at the gun and corrected it |
 | `made 7 studs long, was 18.7` | Its `worldLength`, on a teammate and on the floor: see [How big it is](#how-big-it-is) |
@@ -410,7 +492,8 @@ had its pivot turned, another way than the one in `Assets.Weapons`. One
 `Viewmodels` and first person will use the other.
 
 `studio-scripts/GunFacingProbe.lua` (command bar, view set to **Server**) prints all
-three for every gun and says `DIFFER` for one like that. `IconSheet` with
+three for every gun and says `DIFFER` for one like that, and `NAME` for a model that
+should be renamed. `IconSheet` with
 `HANDS = true` draws every gun from the copy first person uses.
 
 ## The hotbar picture

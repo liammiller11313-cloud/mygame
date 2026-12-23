@@ -22,7 +22,9 @@ round plays:
     clear of the other towers, the mast, Wally, the spawn and the other
     spots, inside RayBudget and SpotBudget. The junction box's aim is cast at
     the built-in light tower (LightTowerModel's own rows) and must land on
-    the generator housing, clear of the Panel, the door handles and the roof.
+    the generator housing, clear of the Panel, the door handles and the roof;
+    so must every part of the cabinet drawn round it (TowerPuzzleModels' own
+    rows: its rain hood, its open door, its conduit).
   * Level/Puzzles/TowerCode.lua and TowerOrder.lua, over 5,000 rolls each:
     the code and the switch order printed exactly once in each text, equal
     to the answer read back out of the same roll; never all one digit, never
@@ -35,7 +37,8 @@ the other and this fails, naming the function and where the two part.
 
 Then the config (Kinds' first three are the user's, the bands nest, the
 marker reaches past the arrow's arrival, every cooldown over the packet
-floor), the format arguments and length of every Campaign Copy line that
+floor, the box and the papers still the sizes their looks are drawn for), the
+format arguments and length of every Campaign Copy line that
 takes any (COPY_ARGS), the phone card's one row (every line that can take it,
 a stamp, a ring readout or an urgent step, fits its 224 px at TextSize.Tiny
 with its widest values, measured in Oswald's advances; a name cut to
@@ -65,6 +68,7 @@ line takes a %s and a %d, which argument is the tower.
 Needs only Python 3, runs isolated (python3 -I), and borrows campaign_ladder.py's
 Luau reader, putting scripts/ on sys.path itself.
 """
+import itertools
 import math
 import os
 import random
@@ -91,6 +95,7 @@ THEME_PATH = ("src", "shared", "Config", "UITheme.lua")
 MODEL_PATH = ("src", "server", "Assets", "LightTowerModel.lua")
 SPOTS_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleSpots.lua")
 PROPS_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleProps.lua")
+LOOKS_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleModels.lua")
 CODE_PATH = ("src", "server", "Level", "Puzzles", "TowerCode.lua")
 ORDER_PATH = ("src", "server", "Level", "Puzzles", "TowerOrder.lua")
 
@@ -882,6 +887,16 @@ def config_checks():
         3 <= PUZZLES["SwitchCount"] <= len(WIRES),
         f"SwitchCount is {PUZZLES['SwitchCount']}, outside 3..{len(WIRES)} (GeneratorConfig.Wires)",
     )
+    # TowerPuzzleModels is drawn for these sizes and does not follow them: change one, and draw it again.
+    for name, size, drawn in (
+        ("JunctionSize", PUZZLES["JunctionSize"], (2, 2.4, 0.9)),
+        ("Note.paper", NOTE["paper"], (1.6, 2, 0.05)),
+        ("Tag.paper", TAG["paper"], (1.2, 1.6, 0.05)),
+    ):
+        check(
+            max(abs(a - b) for a, b in zip((size.X, size.Y, size.Z), drawn)) < 1e-6,
+            f"TowerPuzzles.{name} is {size}, but TowerPuzzleModels draws what goes round it for {drawn}",
+        )
     panel_kinds = PUZZLES["PanelKinds"]
     check(len(panel_kinds) > 0, "TowerPuzzles.PanelKinds is empty")
     check(
@@ -1601,6 +1616,66 @@ def placement_checks():
     scenario(f"a walled yard on a budget of {PUZZLES['RayBudget']}", yard(15.3), seeds=range(1, 4), expect=walled)
 
 
+# A row of LightTowerModel's or TowerPuzzleModels': its name, size, place, turn and flags.
+MODEL_ROW = re.compile(
+    r'^\t\{ "([^"]+)", V\((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\), at\((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)((?:, -?[\d.]+)*)\), '
+    r'(?:rgb\([^)]*\)|[\w.]+), [\w.]+(?:, "([^"]*)")?',
+    re.M,
+)
+
+
+def posed(v, angles):
+    """`v` as CFrame.Angles turns it, in degrees: about Z, then Y, then X."""
+    rx, ry, rz = (math.radians(a) for a in angles)
+    x, y = v.X * math.cos(rz) - v.Y * math.sin(rz), v.X * math.sin(rz) + v.Y * math.cos(rz)
+    x, z = x * math.cos(ry) + v.Z * math.sin(ry), v.Z * math.cos(ry) - x * math.sin(ry)
+    return V3(x, y * math.cos(rx) - z * math.sin(rx), y * math.sin(rx) + z * math.cos(rx))
+
+
+def looks_on_tower_checks(rows, centre):
+    """What stands out of the box in its looks (TowerPuzzleModels: the rain hood, the open door, the
+    conduit) goes into nothing on the tower either. Each part by the box round it, in the tower's space."""
+    looks = luau.read(*LOOKS_PATH)
+    hinge = re.search(r"^local HINGE = at\((-?[\d.]+), (-?[\d.]+), (-?[\d.]+), 0, (-?[\d.]+), 0\)", looks, re.M)
+    if not check(hinge, "TowerPuzzleModels' HINGE is gone, or turns about more than Y"):
+        return
+    pin, swing = V3(*(float(hinge.group(i)) for i in (1, 2, 3))), (0, float(hinge.group(4)), 0)
+    for table in ("CABINET", "DOOR", "FITTINGS"):
+        block = re.search(rf"^local {table} = \{{\n(.*?)^\}}", looks, re.M | re.S)
+        text = block.group(1) if block else ""
+        parts, named = list(MODEL_ROW.finditer(text)), re.findall(r'\{\s*"', text)
+        check(
+            parts and len(parts) == len(named),
+            f"{len(parts)} of the {len(named)} rows in TowerPuzzleModels' {table} could be read; the pattern stopped matching",
+        )
+        for match in parts:
+            half = V3(*(float(match.group(i)) for i in (2, 3, 4))) * 0.5
+            at = V3(*(float(match.group(i)) for i in (5, 6, 7)))
+            angles = ([float(v) for v in match.group(8).split(",")[1:]] + [0, 0, 0])[:3]
+            corners = []
+            for signs in itertools.product((-1, 1), repeat=3):
+                corner = at + posed(V3(half.X * signs[0], half.Y * signs[1], half.Z * signs[2]), angles)
+                if table == "DOOR":
+                    corner = pin + posed(corner, swing)
+                # The box looks out along the tower's +Z, and its own front is -Z: half a turn about Y.
+                corners.append((centre.X - corner.X, centre.Y + corner.Y, centre.Z - corner.Z))
+            low, high = [min(axis) for axis in zip(*corners)], [max(axis) for axis in zip(*corners)]
+            for row in rows:
+                size, c = row["size"] * 0.5, row["centre"]
+                if row["clear"]:
+                    continue
+                inset = 0.01  # it may rest against the housing, as its lugs and its flange do
+                into = (
+                    low[0] + inset < c.X + size.X
+                    and high[0] - inset > c.X - size.X
+                    and low[1] + inset < c.Y + size.Y
+                    and high[1] - inset > c.Y - size.Y
+                    and low[2] + inset < c.Z + size.Z
+                    and high[2] - inset > c.Z - size.Z
+                )
+                check(not into, f"the junction box's {match.group(1)} goes into the built-in tower's {row['name']}")
+
+
 def junction_checks():
     """The junction box's first aim, cast at the built-in light tower, lands on the
     generator housing beside the Panel, and the box mounted there touches nothing
@@ -1608,12 +1683,7 @@ def junction_checks():
     or a door handle."""
     model = luau.read(*MODEL_PATH)
     rows = []
-    for match in re.finditer(
-        r'^\t\{ "([^"]+)", V\((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\), at\((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)((?:, -?[\d.]+)*)\), '
-        r'(?:rgb\([^)]*\)|[\w.]+), [\w.]+(?:, "([^"]*)")?',
-        model,
-        re.M,
-    ):
+    for match in MODEL_ROW.finditer(model):
         name = match.group(1)
         size = V3(*(float(match.group(i)) for i in (2, 3, 4)))
         centre = V3(*(float(match.group(i)) for i in (5, 6, 7)))
@@ -1713,6 +1783,7 @@ def junction_checks():
             and c.Z + half.Z > centre.Z - size.Z / 2 + inset
         )
         check(not overlaps, f"the junction box on the built-in tower runs into its {row['name']} (JunctionHeight {PUZZLES['JunctionHeight']})")
+    looks_on_tower_checks(rows, centre)
 
 
 def search_checks():
@@ -1973,10 +2044,11 @@ def name_checks():
     for n in range(1, TOWERS["MaxTowers"] + 1):
         names.add(f"{MODELS['PuzzleSpot']} {n}")
     names.add(MODELS["PuzzleSpot"])
-    for path in (SPOTS_PATH, PROPS_PATH):
+    for path in (SPOTS_PATH, PROPS_PATH, LOOKS_PATH):
         text = luau.read(*path)
         names |= set(re.findall(r'\.Name = "([^"]+)"', text))
-        names |= set(re.findall(r'(?:piece|rod)\(\s*"([^"]+)"', text))
+        names |= set(re.findall(r'\b(?:piece|run)\(\s*"([^"]+)"', text))
+        names |= set(re.findall(r'\{\s*"([^"]+)",\s*(?:V\(|KEY_SIZE)', text))
         names |= set(re.findall(r'cube\("([^"]+)"', text))
     reasons = set(re.findall(r'return false, "([^"]+)"', SPOTS)) | {UNMEASURED}
     names |= {"Puzzle " + reason for reason in reasons}
@@ -2588,11 +2660,12 @@ LEAD_GUARDS = (
     (
         PROPS_PATH,
         "local function buildSwitches(",
-        r"local x = span / 2 - span \* \(slot - 0\.5\) / count (?:(?!table\.insert\(box\.switches).)*"
-        r"UDim2\.fromScale\(\(slot - 1\) / count, 0\)",
-        "buildSwitches no longer puts switch 1 at the box's +X, the left of a player facing its front, where the "
-        "names strip's Front-face gui draws the first name: the handles would read mirrored against their names and "
-        "the board",
+        r"local x = span / 2 - span \* \(slot - 0\.5\) / count local mount = base \* CFrame\.new\(x, [\d.]+, 0\) "
+        r"(?:(?!table\.insert\(box\.switches|\blocal mount\b).)*local pivot = mount \* CFrame\.new\(0, "
+        r'(?:(?!table\.insert\(box\.switches|\blocal mount\b).)*local name = piece\("Name", '
+        r"(?:(?!table\.insert\(box\.switches|\blocal mount\b).)*mount \* CFrame\.new\(0, -NAME_DROP, ",
+        "buildSwitches no longer puts switch 1 at the box's +X, the left of a player facing its front, with its own "
+        "name straight under it: the handles would read mirrored against the board, or against their names",
     ),
     (
         PROPS_PATH,

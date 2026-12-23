@@ -7,7 +7,8 @@
 	itself: a ViewportFrame holding a clone of the model the rest of the game
 	already shows for it. The gun the shop spins, the medkit standing in the
 	map, the bottle on a Director pad. Change the model and the icon changes
-	with it; there is no second picture to keep in step.
+	with it; there is no second picture to keep in step, but for the few pickups
+	that come with the game (STAND_INS).
 
 	── ITS OWN COLOURS, ON A LIGHTER PLATE ─────────────────────────────────────
 	The model keeps the colours, materials, textures and surface maps its
@@ -70,13 +71,13 @@
 
 	Anything else: a supplied Assets.Pickups or Assets.Throwables entry, then a
 	live pickup of the same id lying in the world (every pickup carries
-	Attributes.PickupTag and its id; Wally carries his own tag), then the
-	medkit on this player's own back. When none of those exists yet, a
-	stand-in built from the same parts PlaceholderFactory's grey-boxes use,
-	marked provisional and replaced the moment a real one turns up. The back
-	mount is provisional too, and so is anything found while a new map is
-	being drawn or lying outside the loaded map: all of those can be the last
-	map's art (see recordFor).
+	Attributes.PickupTag and its id; Wally carries his own tag), then the kit on
+	this player's own back. When none of those exists yet, or the only ones there
+	are the server's built-in ones, a stand-in: the built-in one drawn again for
+	a tile (STAND_INS), marked provisional and replaced the moment a real one
+	turns up. The back mount is provisional too, and so is anything found while a
+	new map is being drawn or lying outside the loaded map: all of those can be
+	the last map's art (see recordFor).
 
 	Nothing found at all is not an error: set() answers false and the tile
 	shows the item's name, which is what it did before this file existed.
@@ -139,11 +140,15 @@ local ASSETS = "Assets"
      under Assets (rigs, viewmodels, ammo) is not a hotbar item. ]]
 local ITEM_FOLDERS: { [string]: boolean } = { Weapons = true, Pickups = true, Throwables = true }
 
---[[ CarryVisualService's name for the kit on a survivor's back. Only a medkit
-     ever goes there, which is what makes it safe to read: the hand mount is
-     not used, because for a moment after a pickup it can still be holding the
-     previous item. ]]
+--[[ CarryVisualService's name for the kit on a survivor's back: a medkit or a
+     defibrillator, and it says which (see backMount). The hand mount is not
+     used. ]]
 local CARRIED_BACK = "FL_CarriedBack"
+
+--[[ The mark on a pickup nobody made a model for (Assets/PickupModels, on the
+     server). A tile does not copy one of those: STAND_INS is the same thing drawn
+     for this size, in fewer parts, and is all there the moment it is asked for. ]]
+local BUILT_IN = Attributes.Pickup.BuiltIn
 
 --[[ The glowing disc PlaceholderFactory puts under a floor pickup. A clone of a
      live pickup brings it along, and a medkit icon with a dinner plate under
@@ -213,67 +218,174 @@ local EMPTY_SIGNS: { [string]: { string } } = {
      away on its own, so the tile can show or hide its words. ]]
 type Changed = () -> ()
 
+-- Position, then a turn in degrees, for the stand-ins below.
+local function at(x: number, y: number, z: number, rx: number?, ry: number?, rz: number?): CFrame
+	return CFrame.new(x, y, z) * CFrame.Angles(math.rad(rx or 0), math.rad(ry or 0), math.rad(rz or 0))
+end
+
+--[[ A cylinder lies along its own X. `up` stands one on end and `fore` points one
+     at the front; its size reads height (or length) first, then its width twice. ]]
+local function up(x: number, y: number, z: number): CFrame
+	return at(x, y, z, 0, 0, 90)
+end
+local function fore(x: number, y: number, z: number): CFrame
+	return at(x, y, z, 0, 90, 0)
+end
+
+local V = Vector3.new
+local rgb = Color3.fromRGB
+local INK, STEEL, IRON, PAPER = rgb(24, 24, 26), rgb(150, 153, 158), rgb(66, 68, 72), rgb(232, 232, 228)
+local SHELL, HIDE, IVORY = rgb(226, 104, 34), rgb(132, 98, 78), rgb(242, 236, 220)
+local RED, YELLOW, OLIVE = rgb(198, 38, 30), rgb(226, 180, 40), rgb(124, 116, 62)
+local TRACE, GLASS = rgb(190, 255, 205), rgb(98, 56, 26)
+
 --[[
-	Stand-ins, for the consumables the map has not shown this client yet.
+	Stand-ins: what an item looks like when nobody has made a model of it, or the
+	map has not shown this client the one it has.
 
-	The same parts, sizes and colours as PlaceholderFactory's grey-boxes
-	(PICKUP_BUILDERS), so a stand-in is the object a pickup would be on a map
-	with no art for it. The medkit is the exception: the server builds none on
-	purpose (a map with no kit has no kit), so this one is icon-only.
+	The same things as the built-in pickups (Assets/PickupModels, on the server),
+	in the same places and the same colours, so a tile is the object that was
+	lying on the floor. Drawn again rather than copied because a tile is forty
+	pixels high: only the parts that carry the outline and the colours, a little
+	bolder, and nothing on a side this picture never sees. Change one, change the
+	other.
 
-	{ size, offset, colour, sphere? }
+	The front is -Z, and each is wider across than it is deep: the picture looks at
+	the broadest side of the box (towardCamera), and a bottle deeper than it is wide
+	would show its side and not its label.
+
+	The medkit is the exception: the server builds none on purpose (a map with no
+	kit has no kit), so this one is for this picture alone.
+
+	{ size, where, colour, shape? }   shape: "cyl", "ball", or "round", which is an
+	                                  ellipsoid filling the size; none is a block
 ]]
 local STAND_INS: { [string]: { { any } } } = {
 	[Enums.HealthItem.Medkit] = {
-		{ Vector3.new(2.0, 1.3, 0.8), Vector3.new(0, 0.65, 0), COLOR.TextPrimary },
-		{ Vector3.new(0.9, 0.16, 0.18), Vector3.new(0, 1.46, 0), COLOR.Border },
-		{ Vector3.new(0.14, 0.24, 0.18), Vector3.new(-0.38, 1.34, 0), COLOR.Border },
-		{ Vector3.new(0.14, 0.24, 0.18), Vector3.new(0.38, 1.34, 0), COLOR.Border },
-		{ Vector3.new(0.56, 0.18, 0.06), Vector3.new(0, 0.65, -0.43), COLOR.Danger },
-		{ Vector3.new(0.18, 0.56, 0.06), Vector3.new(0, 0.65, -0.43), COLOR.Danger },
+		{ V(2.0, 1.3, 0.8), at(0, 0.65, 0), OLIVE },
+		{ V(2.05, 0.12, 0.85), at(0, 0.72, 0), rgb(84, 78, 42) },
+		{ V(0.24, 1.35, 0.85), at(0.72, 0.65, 0), rgb(84, 78, 42) },
+		{ V(0.24, 1.35, 0.85), at(-0.72, 0.65, 0), rgb(84, 78, 42) },
+		{ V(0.9, 0.16, 0.18), at(0, 1.5, 0), IRON },
+		{ V(0.14, 0.24, 0.18), at(-0.38, 1.38, 0), IRON },
+		{ V(0.14, 0.24, 0.18), at(0.38, 1.38, 0), IRON },
+		{ V(1.06, 0.98, 0.06), at(0, 0.65, -0.44), RED },
+		{ V(0.7, 0.22, 0.06), at(0, 0.65, -0.48), PAPER },
+		{ V(0.22, 0.7, 0.06), at(0, 0.65, -0.485), PAPER },
 	},
 	[Enums.HealthItem.Defibrillator] = {
-		{ Vector3.new(2.0, 1.0, 1.4), Vector3.new(0, 0.5, 0), COLOR.Warning },
-		{ Vector3.new(0.6, 0.5, 0.5), Vector3.new(-0.6, 1.2, 0), COLOR.Panel },
-		{ Vector3.new(0.6, 0.5, 0.5), Vector3.new(0.6, 1.2, 0), COLOR.Panel },
-		{ Vector3.new(0.7, 0.4, 0.06), Vector3.new(0, 0.6, -0.72), COLOR.AccentBright },
+		{ V(1.84, 0.9, 0.94), at(0, 0.5, 0), SHELL },
+		{ V(1.88, 0.94, 0.1), at(0, 0.5, 0.1), INK },
+		{ V(0.25, 0.4, 0.4), up(0.8, 0.125, -0.35), INK, "cyl" },
+		{ V(0.25, 0.4, 0.4), up(-0.8, 0.125, -0.35), INK, "cyl" },
+		{ V(0.25, 0.4, 0.4), up(-0.8, 0.125, 0.35), INK, "cyl" },
+		{ V(0.25, 0.4, 0.4), up(0.8, 0.875, -0.35), INK, "cyl" },
+		{ V(0.25, 0.4, 0.4), up(-0.8, 0.875, -0.35), INK, "cyl" },
+		{ V(0.25, 0.4, 0.4), up(-0.8, 0.875, 0.35), INK, "cyl" },
+		{ V(0.25, 0.4, 0.4), up(0.8, 0.875, 0.35), INK, "cyl" },
+		-- Two paddles, and the handle behind them.
+		{ V(0.16, 0.58, 0.58), up(0.33, 1.03, -0.08), STEEL, "cyl" },
+		{ V(0.16, 0.58, 0.58), up(-0.33, 1.03, -0.08), STEEL, "cyl" },
+		{ V(0.6, 0.24, 0.2), fore(0.33, 1.26, -0.08), INK },
+		{ V(0.6, 0.24, 0.2), fore(-0.33, 1.26, -0.08), INK },
+		{ V(1.14, 0.2, 0.2), at(0, 1.42, 0.37), INK, "cyl" },
+		{ V(0.14, 0.5, 0.14), at(0.5, 1.18, 0.37), INK },
+		{ V(0.14, 0.5, 0.14), at(-0.5, 1.18, 0.37), INK },
+		-- The front: a heart trace on a green screen, a red button, a white plate.
+		{ V(1.0, 0.54, 0.06), at(0, 0.66, -0.49), INK },
+		{ V(0.62, 0.42, 0.04), at(0.14, 0.67, -0.52), rgb(16, 116, 70) },
+		{ V(0.17, 0.06, 0.04), at(0.345, 0.61, -0.54), TRACE },
+		{ V(0.06, 0.24, 0.04), at(0.225, 0.71, -0.545, 0, 0, 24), TRACE },
+		{ V(0.06, 0.32, 0.04), at(0.12, 0.67, -0.55, 0, 0, -21), TRACE },
+		{ V(0.2, 0.06, 0.04), at(-0.03, 0.59, -0.54), TRACE },
+		{ V(0.08, 0.27, 0.27), fore(-0.33, 0.68, -0.55), RED, "cyl" },
+		{ V(0.88, 0.3, 0.06), at(0, 0.21, -0.49), PAPER },
+		{ V(0.24, 0.15, 0.08), at(0.23, 0.21, -0.52, 0, 0, -48), RED, "round" },
+		{ V(0.24, 0.15, 0.08), at(0.29, 0.21, -0.525, 0, 0, 48), RED, "round" },
 	},
 	[Enums.PillItem.PainPills] = {
-		{ Vector3.new(0.7, 1.0, 0.7), Vector3.new(0, 0.5, 0), COLOR.TextPrimary },
-		{ Vector3.new(0.72, 0.24, 0.72), Vector3.new(0, 1.1, 0), COLOR.Danger },
-		{ Vector3.new(0.72, 0.44, 0.02), Vector3.new(0, 0.5, -0.36), COLOR.Accent },
+		{ V(0.95, 0.7, 0.7), up(0, 0.475, 0), rgb(226, 122, 26), "cyl" },
+		{ V(0.44, 0.73, 0.73), up(0, 0.37, 0), PAPER, "cyl" },
+		{ V(0.12, 0.75, 0.75), up(0, 0.55, 0), RED, "cyl" },
+		{ V(0.27, 0.8, 0.8), up(0, 1.08, 0), PAPER, "cyl" },
+		{ V(0.34, 0.36, 0.1), at(0, 0.34, -0.327), PAPER },
+		{ V(0.19, 0.36, 0.06), at(0.207, 0.34, -0.281, 0, -52, 0), PAPER },
+		{ V(0.19, 0.36, 0.06), at(-0.207, 0.34, -0.281, 0, 52, 0), PAPER },
+		{ V(0.28, 0.07, 0.04), at(0, 0.41, -0.375), INK },
+		{ V(0.28, 0.07, 0.04), at(0, 0.29, -0.375), INK },
 	},
 	[Enums.PillItem.Adrenaline] = {
-		{ Vector3.new(0.34, 1.3, 0.34), Vector3.new(0, 0.75, 0), COLOR.TextPrimary },
-		{ Vector3.new(0.5, 0.16, 0.5), Vector3.new(0, 1.46, 0), COLOR.Accent },
-		{ Vector3.new(0.1, 0.5, 0.1), Vector3.new(0, 0.15, 0), COLOR.BorderBright },
+		{ V(0.34, 0.48, 0.48), up(0, 0.17, 0), rgb(224, 106, 30), "cyl" },
+		{ V(0.09, 0.52, 0.52), up(0, 0.37, 0), INK, "cyl" },
+		{ V(0.92, 0.4, 0.4), up(0, 0.83, 0), PAPER, "cyl" },
+		{ V(0.54, 0.42, 0.42), up(0, 0.68, 0), YELLOW, "cyl" },
+		{ V(0.24, 0.26, 0.08), at(0, 1.12, -0.17), INK },
+		{ V(0.13, 0.16, 0.08), at(0, 1.12, -0.19), rgb(255, 166, 56) },
+		{ V(0.09, 0.47, 0.47), up(0, 1.31, 0), INK, "cyl" },
+		{ V(0.3, 0.37, 0.37), up(0, 1.49, 0), rgb(48, 84, 156), "cyl" },
+		{ V(0.09, 0.74, 0.14), at(0.28, 1.02, 0), STEEL },
 	},
 	[Enums.Throwable.PipeBomb] = {
-		{ Vector3.new(0.5, 1.6, 0.5), Vector3.new(0, 0.8, 0), COLOR.BorderBright },
-		{ Vector3.new(0.58, 0.3, 0.58), Vector3.new(0, 0.4, 0), COLOR.AccentDim },
-		{ Vector3.new(0.58, 0.3, 0.58), Vector3.new(0, 1.2, 0), COLOR.AccentDim },
-		{ Vector3.new(0.18, 0.18, 0.18), Vector3.new(0, 1.68, 0), COLOR.Danger },
+		{ V(0.28, 0.6, 0.6), up(0, 0.15, 0), IRON, "cyl" },
+		{ V(1.2, 0.44, 0.44), up(0, 0.82, 0), STEEL, "cyl" },
+		{ V(0.28, 0.6, 0.6), up(0, 1.45, 0), IRON, "cyl" },
+		{ V(0.12, 0.48, 0.48), up(0, 0.52, 0), INK, "cyl" },
+		{ V(0.12, 0.48, 0.48), up(0, 1.08, 0), INK, "cyl" },
+		{ V(0.24, 0.24, 0.24), at(0, 1.68, 0), COLOR.Danger, "ball" },
+		{ V(0.42, 0.34, 0.16), at(0, 0.8, -0.25), INK },
+		{ V(0.32, 0.2, 0.05), at(0, 0.81, -0.32), rgb(214, 44, 30) },
+		{ V(0.2, 0.3, 0.3), at(-0.29, 0.72, 0.02), INK },
+		{ V(0.23, 0.17, 0.33), at(-0.29, 0.95, 0.02), rgb(196, 118, 48) },
+		{ V(0.07, 0.64, 0.07), at(-0.355, 1.31, -0.04, 0, 0, 5), RED },
+		{ V(0.3, 0.07, 0.07), at(-0.24, 1.63, -0.03), RED },
+		{ V(0.07, 0.74, 0.07), at(0.145, 1.27, -0.335, 4, 0, -3), YELLOW },
+		{ V(0.07, 0.07, 0.28), at(0.11, 1.63, -0.23, 0, -24, 0), YELLOW },
 	},
 	[Enums.Throwable.Molotov] = {
-		{ Vector3.new(0.6, 1.2, 0.6), Vector3.new(0, 0.6, 0), COLOR.Warning },
-		{ Vector3.new(0.28, 0.4, 0.28), Vector3.new(0, 1.35, 0), COLOR.Warning },
-		{ Vector3.new(0.22, 0.5, 0.22), Vector3.new(0, 1.75, 0), COLOR.TextSecondary },
+		{ V(0.1, 0.62, 0.62), up(0, 0.05, 0), GLASS, "cyl" },
+		{ V(0.7, 0.6, 0.6), up(0, 0.45, 0), rgb(206, 118, 32), "cyl" },
+		{ V(0.6, 0.6, 0.6), at(0, 0.86, 0), GLASS, "ball" },
+		{ V(0.5, 0.26, 0.26), up(0, 1.3, 0), GLASS, "cyl" },
+		{ V(0.11, 0.34, 0.34), up(0, 1.54, 0), GLASS, "cyl" },
+		{ V(0.22, 0.64, 0.64), up(0, 0.4, 0), IVORY, "cyl" },
+		{ V(0.3, 0.3, 0.3), at(0, 1.66, 0), IVORY, "ball" },
+		{ V(0.09, 0.48, 0.24), at(0.19, 1.48, 0, 0, 0, 5), IVORY },
+		{ V(0.12, 0.36, 0.17), at(0.25, 1.12, -0.03, 0, 0, 14), rgb(170, 128, 82) },
+		{ V(0.09, 0.4, 0.2), at(-0.17, 1.55, 0.02, 0, 0, -20), IVORY },
 	},
 	[Enums.Throwable.HazardousWaste] = {
-		{ Vector3.new(1.2, 1.3, 1.2), Vector3.new(0, 0.65, 0), COLOR.Hazard },
-		{ Vector3.new(1.28, 0.22, 1.28), Vector3.new(0, 0.85, 0), COLOR.Border },
-		{ Vector3.new(0.5, 0.22, 0.5), Vector3.new(0, 1.36, 0), COLOR.Border },
+		{ V(1.3, 1.16, 1.16), up(0, 0.67, 0), rgb(214, 164, 42), "cyl" },
+		{ V(0.1, 1.27, 1.27), up(0, 0.05, 0), IRON, "cyl" },
+		{ V(0.09, 1.25, 1.25), up(0, 0.37, 0), rgb(176, 128, 30), "cyl" },
+		{ V(0.09, 1.25, 1.25), up(0, 0.94, 0), rgb(176, 128, 30), "cyl" },
+		{ V(0.14, 1.2, 1.2), up(0, 1.23, 0), COLOR.Hazard, "cyl" },
+		{ V(0.11, 1.3, 1.3), up(0, 1.33, 0), INK, "cyl" },
+		{ V(0.08, 1.08, 1.08), up(0, 1.37, 0), rgb(214, 164, 42), "cyl" },
+		{ V(0.62, 0.2, 0.2), up(0.45, 0.94, -0.395), COLOR.Hazard, "cyl" },
+		{ V(0.24, 0.24, 0.24), at(0.45, 0.63, -0.4), COLOR.Hazard, "ball" },
+		{ V(0.6, 0.13, 0.13), up(0.456, 0.33, -0.42), COLOR.Hazard, "cyl" },
+		{ V(0.32, 0.16, 0.16), up(-0.31, 1.08, -0.44), COLOR.Hazard, "cyl" },
+		{ V(0.19, 0.19, 0.19), at(-0.31, 0.92, -0.44), COLOR.Hazard, "ball" },
+		{ V(0.13, 0.58, 0.58), up(0.52, 0.065, -0.5), COLOR.Hazard, "cyl" },
+		{ V(0.48, 0.48, 0.05), at(-0.04, 0.6, -0.59, 0, 0, 45), INK },
+		{ V(0.37, 0.37, 0.05), at(-0.04, 0.6, -0.61, 0, 0, 45), PAPER },
+		{ V(0.09, 0.2, 0.05), at(-0.04, 0.66, -0.63), INK },
+		{ V(0.09, 0.08, 0.05), at(-0.04, 0.49, -0.63), INK },
 	},
 	[Enums.Throwable.Wally] = {
-		{ Vector3.new(1.3, 1.0, 1.1), Vector3.new(0, 0.55, 0), Color3.fromRGB(132, 98, 78), true },
-		{ Vector3.new(0.85, 0.75, 0.8), Vector3.new(0, 1.22, -0.25), Color3.fromRGB(132, 98, 78), true },
-		{ Vector3.new(0.7, 0.55, 0.12), Vector3.new(0, 0.55, -0.56), Color3.fromRGB(255, 214, 140) },
-		{ Vector3.new(0.1, 0.42, 0.1), Vector3.new(-0.14, 0.9, -0.6), Color3.fromRGB(242, 236, 220) },
-		{ Vector3.new(0.1, 0.42, 0.1), Vector3.new(0.14, 0.9, -0.6), Color3.fromRGB(242, 236, 220) },
-		{ Vector3.new(0.1, 0.1, 0.06), Vector3.new(-0.18, 1.36, -0.63), Color3.fromRGB(22, 20, 20) },
-		{ Vector3.new(0.1, 0.1, 0.06), Vector3.new(0.18, 1.36, -0.63), Color3.fromRGB(22, 20, 20) },
-		{ Vector3.new(0.5, 0.12, 0.32), Vector3.new(-0.68, 0.12, -0.15), Color3.fromRGB(132, 98, 78) },
-		{ Vector3.new(0.5, 0.12, 0.32), Vector3.new(0.68, 0.12, -0.15), Color3.fromRGB(132, 98, 78) },
+		{ V(1.3, 1.02, 1.5), at(0, 0.56, 0.18), HIDE, "round" },
+		{ V(1.0, 0.74, 0.9), at(0, 0.93, -0.02), HIDE, "round" },
+		{ V(0.86, 0.76, 0.8), at(0, 1.16, -0.18), HIDE, "round" },
+		{ V(0.72, 0.72, 0.72), at(0, 0.38, -0.32), rgb(255, 214, 140), "ball" },
+		{ V(0.38, 0.3, 0.32), at(0.15, 1.04, -0.54), rgb(176, 140, 114), "round" },
+		{ V(0.38, 0.3, 0.32), at(-0.15, 1.04, -0.54), rgb(176, 140, 114), "round" },
+		{ V(0.2, 0.14, 0.12), at(0, 1.17, -0.65), INK, "round" },
+		{ V(0.15, 0.48, 0.13), at(0.14, 0.82, -0.62, -6, 0, 4), IVORY, "round" },
+		{ V(0.15, 0.48, 0.13), at(-0.14, 0.82, -0.62, -6, 0, -4), IVORY, "round" },
+		{ V(0.16, 0.16, 0.16), at(0.22, 1.3, -0.48), INK, "ball" },
+		{ V(0.16, 0.16, 0.16), at(-0.22, 1.3, -0.48), INK, "ball" },
+		{ V(0.62, 0.18, 0.36), at(0.66, 0.16, -0.2, 0, 24, -14), rgb(104, 76, 60), "round" },
+		{ V(0.62, 0.18, 0.36), at(-0.66, 0.16, -0.2, 0, -24, 14), rgb(104, 76, 60), "round" },
 	},
 }
 
@@ -400,6 +512,8 @@ end
 	none inside, `prefer` (what the cached picture was made from) wins while it
 	is still lying there, so a tile is not rebuilt for every pickup that spawns
 	somewhere else; then the first found.
+
+	A built-in one is passed over: see BUILT_IN.
 ]]
 local function livePickup(itemId: string, prefer: Instance?): (Instance?, boolean)
 	local isWally = itemId == Enums.Throwable.Wally
@@ -410,6 +524,7 @@ local function livePickup(itemId: string, prefer: Instance?): (Instance?, boolea
 		if
 			found:IsA("Model")
 			and (isWally or found:GetAttribute(Attributes.Pickup.ItemId) == itemId)
+			and not found:GetAttribute(BUILT_IN)
 			and found:IsDescendantOf(Workspace)
 		then
 			if map and found:IsDescendantOf(map) then
@@ -422,12 +537,16 @@ local function livePickup(itemId: string, prefer: Instance?): (Instance?, boolea
 	return (if preferred then prefer else first), false
 end
 
+--[[ The kit on this player's own back, if it is the one asked for. Checked,
+     because both Health items go there: for a moment after a swap the back still
+     shows the one that was given up. ]]
 local function backMount(itemId: string): Instance?
-	if itemId ~= Enums.HealthItem.Medkit then
-		return nil
-	end
 	local character = player.Character
-	return if character then character:FindFirstChild(CARRIED_BACK) else nil
+	local kit = if character then character:FindFirstChild(CARRIED_BACK) else nil
+	if kit and kit:GetAttribute(Attributes.Pickup.ItemId) == itemId and not kit:GetAttribute(BUILT_IN) then
+		return kit
+	end
+	return nil
 end
 
 local function standIn(itemId: string): Model?
@@ -441,12 +560,16 @@ local function standIn(itemId: string): Model?
 		local part = Instance.new("Part")
 		part.Name = "Part" .. index
 		part.Size = entry[1]
-		part.CFrame = CFrame.new(entry[2])
+		part.CFrame = entry[2]
 		part.Color = entry[3]
+		part.Shape = if entry[4] == "cyl"
+			then Enum.PartType.Cylinder
+			elseif entry[4] == "ball" then Enum.PartType.Ball
+			else Enum.PartType.Block
 		part.Anchored = true
 		part.TopSurface = Enum.SurfaceType.Smooth
 		part.BottomSurface = Enum.SurfaceType.Smooth
-		if entry[4] then
+		if entry[4] == "round" then
 			local mesh = Instance.new("SpecialMesh")
 			mesh.MeshType = Enum.MeshType.Sphere
 			mesh.Parent = part
@@ -684,7 +807,8 @@ end
 	a gun. This is where each used to have a rule of its own.
 ]]
 local function weaponFrame(model: Model, definition: any, heldBy: BasePart?): CFrame
-	local reading = ModelFacing.read(model, if definition then definition.modelRotation else nil, heldBy)
+	local rotation = if definition then definition.modelRotation else nil
+	local reading = ModelFacing.read(model, rotation, heldBy, ModelFacing.isMelee(definition))
 	return if reading then reading.frame else model:GetPivot()
 end
 

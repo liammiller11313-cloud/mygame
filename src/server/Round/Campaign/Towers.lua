@@ -52,10 +52,11 @@
 
 	Beside it, never inside it (a 140-stud beam inside the model would make its
 	bounding box 140 studs tall): one invisible part, FL Light Tower n Ring, at
-	the ring's centre. It holds the ring (a CylinderHandleAdornment: a flat
-	band on the ground, unlit, cheap on a phone), the two attachments the beam
-	runs between (the crown, and BeamHeight above it), the beam, the sparks,
-	and the sounds, which play from it.
+	the ring's center. In it are the ring (Assets/LightMarks: a round band
+	drawn on the ground, unlit, its outer edge exactly Radius out), the two
+	attachments the beam runs between (the crown, and BeamHeight above it), the
+	beam (LightMarks again: a soft column), the sparks, and the sounds, which
+	play from it.
 
 	The built-in tower, and never a supplied one (that is its author's own),
 	is dressed as well, inside the model so it goes with it: a soft light
@@ -82,6 +83,7 @@ local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local Trove = require(Shared.Util.Trove)
 
+local LightMarks = require(script.Parent.Parent.Parent.Assets.LightMarks)
 local LightTowerModel = require(script.Parent.Parent.Parent.Assets.LightTowerModel)
 local ModelKit = require(script.Parent.ModelKit)
 local Types = require(script.Parent.Types)
@@ -119,11 +121,9 @@ local RESPAWN_BEARINGS = 8
 local RESPAWN_MARGIN = 1.5
 local RESPAWN_STEP = 4
 
--- The ring on the ground: a band this wide, lifted this far off the floor so it
--- does not flicker into it.
+-- The ring on the ground: a band this wide, with this many ticks round it.
 local RING_WIDTH = 0.6
-local RING_HEIGHT = 0.12
-local RING_LIFT = 0.15
+local RING_TICKS = 12
 local RING_COLOR = table.freeze({
 	Sealed = Color3.fromRGB(122, 146, 186),
 	Dark = Color3.fromRGB(240, 240, 236),
@@ -132,6 +132,10 @@ local RING_COLOR = table.freeze({
 	Blown = Color3.fromRGB(220, 52, 40),
 })
 local LOCATOR_COLOR = Color3.fromRGB(235, 242, 255)
+--[[ How wide the thin beam is drawn. A column's light is gone at its edges, so
+     one no wider than the config asks for looks thinner than that, and from
+     across a map there are only a few pixels of it. ]]
+local LOCATOR_WIDTH = TOWERS.LocatorBeamWidth * 1.4
 
 -- The cache: the first item straight out from the Panel, the rest this many
 -- degrees either side round the ring.
@@ -789,23 +793,14 @@ function Towers.build(index: number, site: Site, folder: Folder): Tower
 	-- The ring, the beam and the sparks, beside the model rather than in it.
 	local holder = holderPart(model.Name .. " Ring", CFrame.new(site.position))
 	trove:add(holder)
-	local ring = Instance.new("CylinderHandleAdornment")
-	ring.Name = "Ring"
-	ring.Adornee = holder
-	ring.Radius = TOWERS.Radius
-	-- A band, not a disc. Guarded: on an engine without it the ring is a disc, not a missing tower.
-	pcall(function()
-		ring.InnerRadius = math.max(TOWERS.Radius - RING_WIDTH, 0)
-	end)
-	ring.Height = RING_HEIGHT
-	-- A handle cylinder's axis is its Z; a quarter turn about X stands it up.
-	ring.CFrame = CFrame.new(0, RING_LIFT, 0) * CFrame.Angles(math.rad(90), 0, 0)
-	ring.Color3 = RING_COLOR.Dark
-	ring.Transparency = TOWERS.RingTransparency
-	ring.AlwaysOnTop = false
-	ring.ZIndex = 0
-	ring.Visible = false
-	ring.Parent = holder
+	local circle = LightMarks.ring("Ring", site.position, heading, {
+		radius = TOWERS.Radius,
+		band = RING_WIDTH,
+		color = RING_COLOR.Dark,
+		clear = TOWERS.RingTransparency,
+		ticks = RING_TICKS,
+	}, holder)
+	LightMarks.showRing(circle, false)
 
 	--[[ Parented BEFORE their world positions are set, as ExtractionService
 	     learned: an attachment with no parent stores a world position as its
@@ -819,20 +814,8 @@ function Towers.build(index: number, site: Site, folder: Folder): Tower
 	high.Parent = holder
 	high.WorldPosition = crown + Vector3.yAxis * TOWERS.BeamHeight
 
-	local beam = Instance.new("Beam")
-	beam.Name = "Beam"
-	beam.Attachment0 = low
-	beam.Attachment1 = high
-	beam.FaceCamera = true
-	beam.Segments = 1
-	beam.LightEmission = 1
-	beam.LightInfluence = 0
-	beam.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.25),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	beam.Enabled = false
-	beam.Parent = holder
+	local beam = LightMarks.column(low, high, LOCATOR_COLOR, LOCATOR_WIDTH, LOCATOR_WIDTH)
+	LightMarks.showColumn(beam, false)
 
 	local sparks = Instance.new("ParticleEmitter")
 	sparks.Name = "Sparks"
@@ -951,7 +934,7 @@ function Towers.build(index: number, site: Site, folder: Folder): Tower
 		isTarget = false,
 		clearance = clearance,
 		crown = crown,
-		adornment = ring,
+		circle = circle,
 		sparks = sparks,
 		lensLook = lensLook,
 		brightness = brightness,
@@ -1093,10 +1076,9 @@ function Towers.apply(tower: Tower)
 			applyLit(tower, state == "Lit")
 		end
 		applyExhaust(tower, state)
-		local ring = tower.adornment
-		if ring then
-			ring.Visible = state ~= "Locked"
-			ring.Color3 = RING_COLOR[state] or RING_COLOR.Dark
+		if tower.circle then
+			LightMarks.showRing(tower.circle, state ~= "Locked")
+			LightMarks.colorRing(tower.circle, RING_COLOR[state] or RING_COLOR.Dark)
 		end
 	end
 
@@ -1108,15 +1090,16 @@ function Towers.apply(tower: Tower)
 		tower.beamLook = beamLook
 		local beam = tower.beam
 		if beam then
-			beam.Enabled = beamLook ~= "Off"
+			LightMarks.showColumn(beam, beamLook ~= "Off")
 			if beamLook == "Lit" then
-				beam.Color = ColorSequence.new(LightTowerModel.LightColor)
-				beam.Width0 = TOWERS.LitBeamWidth
-				beam.Width1 = TOWERS.LitBeamWidth * 2
+				LightMarks.setColumn(
+					beam,
+					LightTowerModel.LightColor,
+					TOWERS.LitBeamWidth,
+					TOWERS.LitBeamWidth * 2
+				)
 			elseif beamLook == "Locator" then
-				beam.Color = ColorSequence.new(LOCATOR_COLOR)
-				beam.Width0 = TOWERS.LocatorBeamWidth
-				beam.Width1 = TOWERS.LocatorBeamWidth
+				LightMarks.setColumn(beam, LOCATOR_COLOR, LOCATOR_WIDTH, LOCATOR_WIDTH)
 			end
 		end
 	end

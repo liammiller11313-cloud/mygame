@@ -151,15 +151,16 @@ end
 
 --[[ The model first person builds a weapon from: ViewmodelController's own
      order, its own folder first and then the world models, and in each the
-     exact names before the loose ones. ]]
-local function handModel(definition: any): Instance?
+     exact names before the loose ones. Or the one the hotbar's picture is of,
+     which is out of the world models alone. ]]
+local function handModel(definition: any, onlyWeapons: boolean?): Instance?
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	local names = { definition.modelName or definition.id, definition.id, definition.displayName }
 	local function modelOf(entry: Instance?): Instance?
 		local found = if entry and entry:IsA("Folder") then entry:FindFirstChildWhichIsA("Model") else entry
 		return if found and found:IsA("Model") then found else nil
 	end
-	for _, folderName in { "Viewmodels", "Weapons" } do
+	for _, folderName in if onlyWeapons then { "Weapons" } else { "Viewmodels", "Weapons" } do
 		local folder = assets and assets:FindFirstChild(folderName)
 		local loose = {}
 		for _, name in names do
@@ -192,16 +193,24 @@ local function inHand(icon: any): boolean
 	return true
 end
 
---[[ The field in WeaponConfig that one weapon's numbers are for, and what is in
-     it now. ]]
-local field, current = "modelRotation", nil
+--[[ The field in WeaponConfig that one weapon's numbers are for, what is in it now,
+     and the turn a blade with nothing in it was given by the game. ]]
+local field, current, edge = "modelRotation", nil, nil
 
 if WEAPON ~= "" then
 	local definition: any = WeaponConfig.get(WEAPON)
 	local isTool = definition.nativeTool == true
 	field = if isTool then "iconRotation" else "modelRotation"
 	current = definition[field]
-	local now = current or Vector3.zero
+	--[[ A blade that would lie flat is stood on its edge by the game itself, until
+	     somebody writes a number for it. So that turn is the number it has now, and
+	     the ones under the pictures are what to write in place of it. ]]
+	if not isTool and not current then
+		local model = handModel(definition, not HANDS)
+		local reading = model and ModelFacing.read(model, nil, nil, ModelFacing.isMelee(definition))
+		edge = reading and reading.edge
+	end
+	local now = current or edge or Vector3.zero
 	--[[ The way a gun is held has its modelRotation in it already. That comes off
 	     again before the turn being tried goes on, so the number under a picture
 	     is the whole of the field and not something to add to it. ]]
@@ -390,6 +399,11 @@ if WEAPON ~= "" then
 		TAG,
 		if current
 			then string.format("%s is Vector3.new(%s) now", field, numbers(current))
+			elseif edge then string.format(
+				"it has no %s now, and the game turns it to stand on its edge by itself, which is %s",
+				field,
+				numbers(edge)
+			)
 			else string.format("it has no %s now", field),
 		"- send the numbers under the picture that is the right way round"
 	)

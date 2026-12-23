@@ -47,7 +47,10 @@ It is **slow**. No charge, no leap, walks below survivor pace. You can leave
 whenever you like. You just can't *stay*.
 
 It seeds **colonies** — growth on the floor that damages, slows you to 55%, and
-keeps spreading after it lands. Two sources:
+keeps spreading after it lands. A colony is a wet heap of the creature's own pale
+flesh on a dark stain, with glowing veins and blisters that throb. It swells as
+the stain widens, and thin feelers run a stud or two ahead of it. The rim of the
+stain is exactly where it starts to hurt; the feelers are harmless. Two sources:
 
 1. **Where it walks**, on a slow drip every 26 studs. On its own that's a Spitter
    with a longer fuse.
@@ -204,27 +207,26 @@ don't stand in front of it — is now the behaviour that kills it faster.
 
 ### What the rock looks like
 
-A torn lump of concrete that reads about as big as the 5.5-stud cube it
-replaced: averaged over every angle it is seen from, its silhouette is 0.95 of
-the cube's. Eight slabs and wedges in a few greys stand out of a 4.33-stud
-concrete core at odd angles: a wedge across the crown, a torn face, and slabs
-laid across six of its eight corners, so the cube's corners and most of its
-edges are buried and the outline is a broken lump whichever way it tumbles.
-(The corner slabs went onto the old 4.8-stud core first, which made it 1.17 of
-the cube; the core was cut to 4.33 to bring it back.) Two rusty bars of rebar
-poke out of the torn face, each bent. The Tank holds it overhead with that face
-toward whoever it is aiming at, turning with it, and it sheds a few puffs of
-dust a second. Once thrown it trails a plume of dust and a faint streak, which
-marks its arc in the dark, and where it lands it bursts into a cloud of dust
-that hangs, with the plume, until it settles. The burst rock is set upright on
-whatever it hit, so the cloud starts on the floor or against the wall, never
-half inside it.
+A chunk of the road: a broken slab of asphalt with a scrap of yellow line on it,
+the concrete it was laid on, in slabs of its own with the rebar torn out of them,
+and the earth that came up with it in clods, with a few stones, a root and the
+end of a pipe in it. It is built from 48 blocks, wedges, balls and rods sunk into
+one another at odd angles, so the outline is a crooked lump whichever way it
+tumbles, and it reads about as big as a 5.5-stud cube (averaged over every angle
+it is seen from, its silhouette is 0.92 of the cube's). The Tank holds it over
+its head, with its face left to be seen and the road tipped toward whoever it is
+aiming at, turning with it, and it sheds a few puffs of dust a second. Once
+thrown it trails a plume of dust and a faint streak, which marks its
+arc in the dark, and where it lands it bursts into a cloud of dust that hangs,
+with the plume, until it settles. The burst rock is set upright on whatever it
+hit, so the cloud starts on the floor or against the wall, never half inside it.
 
-Only the core counts. It is still the part named `FL_TankRock` that the throw
-moves, raycasts and detonates. Everything welded to it is massless, never
-collides and never stops a ray, so the throw, the blast and cover work exactly
-as they did. The layout is `ROCK_CHUNKS` and `ROCK_REBAR` in `Specials/Tank.lua`,
-written in the core's half-widths, so changing `ROCK_CORE` scales the whole lump.
+Only the core counts: a 4.33-stud cube, unseen in the middle. It is still the
+part named `FL_TankRock` that the throw moves, raycasts and detonates. Everything
+welded to it is massless, never collides and never stops a ray, so the throw, the
+blast and cover work exactly as they did. The layout is `Assets/TankRockModel`,
+drawn round a core of that size, so changing `ROCK_CORE` in `Specials/Tank.lua`
+scales the whole chunk.
 
 ---
 

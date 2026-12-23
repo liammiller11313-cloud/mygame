@@ -427,7 +427,9 @@ matters most for the small ones, since a pill bottle on a dark floor has no ligh
 of its own. (Until 2026-09-05 this only worked for items the Director dropped:
 the scan looked at the top of `Workspace` and a map's items are three levels down
 inside the map model, so the ones placed by hand were the only ones in the game
-with no outline on them.)
+with no outline on them.) Your models are filled with that colour as well. The ones
+the game builds itself get only a light wash of it, as the enchantment books do, so
+their own colours show: `LIGHT_FILL` in `Effects/OutlineController`.
 
 **Your models are the game's models.** These folders are not only *where* the
 items are — they are what the items *look like*, everywhere. When the Director
@@ -508,7 +510,8 @@ the map.
 
 > `Assets/Throwables` still works as a fallback for a throwable no map places.
 > Every throwable has a map folder today, so nothing uses it and the game
-> creates no empty folders in there.
+> creates no empty folders in there. With no model in either place, the game's own
+> pipe bomb, molotov or drum is used, on the pad, in the hand and in the air.
 
 ### How medkits behave
 
@@ -533,9 +536,10 @@ The prop on the back is scaled down from your own model, and anything larger tha
 would otherwise become a wardrobe on somebody's shoulder. `CarryOffset` in
 `MapConfig` moves it if it sits wrong on your rig.
 
-Only the medkit rides on a back. A pill bottle on someone's shoulder would be
-three pixels, and the point of carrying a kit visibly is that the team can read
-it across a room.
+Only the medkit and the defibrillator ride on a back. A pill bottle on someone's
+shoulder would be three pixels, and the point of carrying a kit visibly is that the
+team can read it across a room. The defibrillator is the game's own model, orange
+with a green heart trace, so nobody takes it for a medkit.
 
 ### How pills and adrenaline behave
 

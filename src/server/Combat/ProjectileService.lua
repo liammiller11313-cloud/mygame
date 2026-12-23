@@ -80,6 +80,8 @@ local Types = require(Shared.Types)
 local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
+local PuddleModel = require(script.Parent.Parent.Assets.PuddleModel)
+
 local THROWABLE = Enums.Throwable
 local VALIDATION = GameConfig.HitValidation
 local COLOR = UITheme.Color
@@ -139,6 +141,10 @@ local THROW_SPEED = 86
 local THROW_LIFT = 16
 local THROW_TUMBLE = 9 -- rad/s of spin, purely so it reads as thrown
 local THROW_FORWARD_OFFSET = 2.2 -- spawned clear of the thrower's own shoulder
+
+--[[ How an item-pad model lies on the thrown body. The body is a cylinder along
+     its own X; an item on a pad stands along Y. See _spawnProjectile. ]]
+local PAD_ITEM_LIE = CFrame.Angles(0, 0, math.rad(-90))
 
 -- Nothing lives forever. A throwable that somehow never lands is still gone by
 -- this point, and the fuse timers below are all well under it.
@@ -303,6 +309,8 @@ local UNKNOWN_FUSE = 8
 local ZONE_LURE_RADIUS = PIPE_LURE_RADIUS -- who comes running; the same earshot
 local ZONE_LURE_REFRESH = 0.5
 local ZONE_FADE_TIME = 2.0
+-- The leak's rate as a share of the mist's. See `leaks` above.
+local LEAK_SHARE = 0.35
 
 --[[ Same ceiling and same reasoning as the fire pools: the oldest zone is
      retired rather than a thrown item refused. It is a ceiling on ZONES rather
@@ -947,9 +955,9 @@ function ProjectileService:_spawnProjectile(
 	body.CustomPhysicalProperties = PhysicalProperties.new(2.5, 0.6, 0.35, 1, 1)
 
 	local light: PointLight? = nil
-	--[[ The pipe bomb's blinking head, kept so a supplied model can hide it. See
-	     the dressing block below: the LIGHT is gameplay and stays either way, the
-	     little neon ball it hangs on is only there because the grey-box needs
+	--[[ The pipe bomb's blinking head, kept so the dressing can hide it. See the
+	     dressing block below: the LIGHT is gameplay and stays either way, the
+	     little neon ball it hangs on is only there because a bare body needs
 	     something to be. ]]
 	local lampPart: BasePart? = nil
 
@@ -1004,7 +1012,8 @@ function ProjectileService:_spawnProjectile(
 	end
 
 	--[[
-		The user's own model, when they have supplied one.
+		What it looks like: the user's own model, or the one that lies on an item
+		pad when they have supplied none.
 
 		Dressing only: the procedural part stays and keeps being the physics body,
 		it is simply made invisible. That is deliberate rather than lazy — the
@@ -1026,15 +1035,22 @@ function ProjectileService:_spawnProjectile(
 	local dressing = factory
 		and typeof(factory.buildThrowableModel) == "function"
 		and factory:buildThrowableModel(kind)
+	--[[ A supplied model lies in the body's own axes, as its author left it. A pad
+	     item stands up, so its top goes to the end the light hangs at. ]]
+	local lie = CFrame.identity
+	if not dressing and factory and typeof(factory.buildLoosePickup) == "function" then
+		dressing = factory:buildLoosePickup(Enums.Slot.Throwable, kind)
+		lie = PAD_ITEM_LIE
+	end
 	if dressing then
 		body.Transparency = 1
-		--[[ The light survives, its neon ball does not: a real pipe bomb model
-		     carries its own head, and a spare glowing sphere parked where the
-		     grey-box's used to be would be floating beside it. ]]
+		--[[ The light survives, its neon ball does not: a pipe bomb model carries
+		     its own head, and a spare glowing sphere parked where the bare body's
+		     used to be would be floating beside it. ]]
 		if lampPart then
 			lampPart.Transparency = 1
 		end
-		dressing:PivotTo(body.CFrame)
+		dressing:PivotTo(body.CFrame * lie)
 		for _, part in dressing:GetDescendants() do
 			if part:IsA("BasePart") then
 				--[[ Anchored outranks the weld below it: an anchored part is one
@@ -1808,48 +1824,35 @@ end
 --  Lure zones: the gathering point
 -- ════════════════════════════════════════════════════════════════════════════
 
---[[ One puddle, built to whichever ZONES spec was handed in. Every number a
-     zone could differ in arrives through `spec` rather than being written here,
-     which is what keeps this general enough for a second one. ]]
-function ProjectileService:_spawnLureZone(owner: Player?, position: Vector3, body: BasePart?, spec: any)
-	if #self._zones >= MAX_ZONES then
-		self:_retireLureZone(1)
-	end
-
-	local ignore: { Instance } = if body then { body } else {}
+--[[ What a zone looks like and nothing more: the puddle on the floor under
+     `position`, its splashes, the mist and the leak. It calls nobody, makes no
+     sound and is in nothing yet: _spawnLureZone does all that, and
+     Round/ModelLineup lays one to be looked at (wasteModel). ]]
+local function layZone(
+	position: Vector3,
+	ignore: { Instance },
+	spec: any
+): (BasePart, ParticleEmitter, ParticleEmitter?)
 	local origin = groundedAt(position, ignore) + Vector3.new(0, 0.2, 0)
 
-	local trove = Trove.new()
 	local anchor = Instance.new("Part")
 	anchor.Name = "FL_LureZone"
 	anchor.Shape = Enum.PartType.Cylinder
 	anchor.Size = Vector3.new(0.3, spec.poolSize, spec.poolSize)
 	-- Cylinders point down their X axis, so a puddle is one laid on its side.
 	anchor.CFrame = CFrame.new(origin) * CFrame.Angles(0, 0, math.rad(90))
-	anchor.Color = spec.color
-	anchor.Material = Enum.Material.Neon
-	anchor.Transparency = 0.35
 	decorate(anchor)
-	anchor.Parent = self:_container()
-	trove:add(anchor)
+	PuddleModel.waste(anchor, spec.color)
 
+	--[[ Splashes, each on the floor it finds where it fell. Clear of the puddle:
+	     one that lands in it is a part nobody will see, and a ring of them just
+	     touching it is a flower. ]]
 	for _ = 1, spec.cells do
 		local angle = random:NextNumber(0, math.pi * 2)
-		local reach = random:NextNumber(0, spec.splashRadius * 0.8)
-		local splat = Instance.new("Part")
-		splat.Name = "Splat"
-		splat.Shape = Enum.PartType.Cylinder
-		local size = random:NextNumber(2.5, 6)
-		splat.Size = Vector3.new(0.2, size, size)
-		splat.CFrame = CFrame.new(
+		local reach = random:NextNumber(spec.poolSize * 0.66, spec.splashRadius * 0.8)
+		local fell =
 			groundedAt(origin + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach), ignore)
-				+ Vector3.new(0, 0.15, 0)
-		) * CFrame.Angles(0, 0, math.rad(90))
-		splat.Color = spec.color
-		splat.Material = Enum.Material.Neon
-		splat.Transparency = 0.45
-		decorate(splat)
-		splat.Parent = anchor
+		PuddleModel.splat(anchor, fell, random:NextNumber(1.6, 5), spec.color)
 	end
 
 	local mist = Instance.new("ParticleEmitter")
@@ -1864,6 +1867,8 @@ function ProjectileService:_spawnLureZone(owner: Player?, position: Vector3, bod
 	mist.Rate = spec.mistRate
 	mist.Speed = NumberRange.new(1, 4)
 	mist.SpreadAngle = Vector2.new(60, 60)
+	-- The puddle lies on its side, so its own Top points along the floor.
+	mist.EmissionDirection = Enum.NormalId.Right
 	mist.Parent = anchor
 
 	--[[ The second emitter, and only for a spec that asks for it. Sparks rather
@@ -1871,8 +1876,9 @@ function ProjectileService:_spawnLureZone(owner: Player?, position: Vector3, bod
 	     room through: the mist above says "there is something on the floor",
 	     this says "and it is still coming out". Parented to the anchor so both
 	     die with the zone on one Destroy. ]]
+	local leak: ParticleEmitter? = nil
 	if spec.leaks then
-		local leak = Instance.new("ParticleEmitter")
+		leak = Instance.new("ParticleEmitter")
 		leak.Texture = SPARK_TEXTURE
 		leak.Color = ColorSequence.new(spec.color)
 		leak.Size = NumberSequence.new({
@@ -1887,14 +1893,37 @@ function ProjectileService:_spawnLureZone(owner: Player?, position: Vector3, bod
 		--[[ Thin on purpose. A split drum venting is a stream, not a smoke
 		     machine, and the thing that makes it read at distance is that it
 		     RISES and is lit rather than that there is a lot of it. ]]
-		leak.Rate = spec.mistRate * 0.35
+		leak.Rate = spec.mistRate * LEAK_SHARE
 		leak.Speed = NumberRange.new(3, 7)
 		leak.SpreadAngle = Vector2.new(18, 18)
 		-- Straight up out of the drum, and unaffected by the mist's drift.
+		leak.EmissionDirection = Enum.NormalId.Right
 		leak.Acceleration = Vector3.new(0, 2.5, 0)
 		leak.LightEmission = 0.6
 		leak.Parent = anchor
 	end
+	return anchor, mist, leak
+end
+
+--[[ The waste a drum spills, as it looks and nothing more. ]]
+function ProjectileService:wasteModel(position: Vector3): BasePart
+	local anchor = layZone(position, {}, ZONES[THROWABLE.HazardousWaste])
+	return anchor
+end
+
+--[[ One puddle, built to whichever ZONES spec was handed in. Every number a
+     zone could differ in arrives through `spec` rather than being written here,
+     which is what keeps this general enough for a second one. ]]
+function ProjectileService:_spawnLureZone(owner: Player?, position: Vector3, body: BasePart?, spec: any)
+	if #self._zones >= MAX_ZONES then
+		self:_retireLureZone(1)
+	end
+
+	local trove = Trove.new()
+	local anchor, mist, leak = layZone(position, if body then { body } else {}, spec)
+	local origin = anchor.Position
+	anchor.Parent = self:_container()
+	trove:add(anchor)
 
 	playAt(SOUND.Shatter, origin)
 	-- The horde's own alert call, at the splash rather than at a survivor. It is
@@ -1907,6 +1936,7 @@ function ProjectileService:_spawnLureZone(owner: Player?, position: Vector3, bod
 		trove = trove,
 		anchor = anchor,
 		mist = mist,
+		leak = leak,
 		startedAt = os.clock(),
 		endsAt = os.clock() + spec.duration,
 		lureAt = 0,
@@ -1937,7 +1967,10 @@ function ProjectileService:_stepLureZone(record: any, index: number, now: number
 	if remaining <= ZONE_FADE_TIME then
 		local fade = math.clamp(remaining / ZONE_FADE_TIME, 0, 1)
 		record.mist.Rate = record.spec.mistRate * fade
-		record.anchor.Transparency = 1 - 0.65 * fade
+		if record.leak then
+			record.leak.Rate = record.spec.mistRate * LEAK_SHARE * fade
+		end
+		PuddleModel.dry(record.anchor, fade)
 	end
 
 	--[[ And that is the whole step. A lure zone never walks the survivor list:

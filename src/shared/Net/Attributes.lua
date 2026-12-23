@@ -366,6 +366,11 @@ Attributes.Pickup = table.freeze({
 	ItemId = "FL_ItemId", -- string
 	Ammo = "FL_Ammo", -- number, magazine contents for a dropped gun
 	Reserve = "FL_Reserve", -- number
+	--[[ On the ones nobody supplied a model for, which the game builds itself: the
+	     items in Assets/PickupModels and a gun of its own. Two things on a client
+	     go by it. The outline lies lightly over them (Effects/OutlineController),
+	     and a hotbar tile draws its own small version of the items (UI/ItemIcon). ]]
+	BuiltIn = "FL_BuiltInPickup", -- boolean
 })
 
 --[[
@@ -533,7 +538,7 @@ Attributes.Game = table.freeze({
 	     the first survivor, a Tank through the Director's own boss release, or
 	     a Last Light on its own clock that records nothing — says why in the
 	     Output if it will not, and clears it. See docs/RANDOM_EVENTS.md. ]]
-	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Tank | LastLight | Restock | God[:on|off] | Calm[:on|off] | EndRound[:win|wipe] | Poses[:<value>], or nil
+	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Tank | LastLight | Restock | God[:on|off] | Calm[:on|off] | EndRound[:win|wipe] | Poses[:<value>] | Models[:<group>|off], or nil
 
 	--[[ The pre-round ready gate. `ReadyHold` is true while wave 1 is waiting on
 	     the team; the two counts are published rather than left for each client
@@ -760,6 +765,17 @@ Attributes.EnchantBook = table.freeze({
      whoever asks what a player is looking at has to leave these out, or the answer
      is an empty spot in the air that gives them away. ]]
 Attributes.VersusGhostTag = "FL_VersusGhost"
+
+--[[ A Spitter's acid on its way to the floor: an Attachment in the creature's
+     mouth, there from the moment the acid leaves it (Specials/Spew). Every
+     client flies its own glob from it (Effects/HazardController), and one whose
+     marker goes away without Landed was cut short and is dropped. ]]
+Attributes.SpitTag = "FL_Spit"
+Attributes.Spit = table.freeze({
+	Target = "FL_SpitTarget", -- number, UserId of the survivor it is steered at
+	Flight = "FL_SpitFlight", -- number, seconds from now until it lands
+	Landed = "FL_SpitLanded", -- Vector3, where the pool lies; not there until it does
+})
 
 --[[ A Studio test mannequin from the Poses switch (Round/PoseLineup): a
      stand-in survivor that SurvivorPoseController poses exactly as it would a

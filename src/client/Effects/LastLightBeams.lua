@@ -1,33 +1,39 @@
 --!strict
 --[[
-	LastLightBeams — Last Light's beams, faded on this screen where its camera
-	stands in or right beside one.
+	LastLightBeams — Last Light's beams, fire and smoke, faded on this screen
+	where its camera stands in or right beside them.
 
 	── WHY ─────────────────────────────────────────────────────────────────────
 	ExtractionService draws the flare's pillar and the searchlight's shaft as
-	camera-facing Beams: a flat ribbon that turns to face whoever looks at it.
-	From across the map that is what makes them read from every side. From
-	inside one it is a flat see-through sheet standing across the lens, with
-	straight edges, turning as the player turns. The pillar's foot is a stud
-	and a half over the flare, a stud and a half wide, red and two thirds
-	opaque, and added to the picture (LightEmission 1), and Last Light sends
-	every survivor to the flare: one standing on it looked out through a red
-	sheet that filled the screen. The searchlight's shaft now ends over the
-	head of anybody the circle counts (ExtractionService), but a survivor on a
-	roof in the circle can still be under it.
+	columns of camera-facing Beams: flat ribbons that turn to face whoever looks
+	at them. From across the map that is what makes them read from every side.
+	From inside one it is a see-through sheet standing across the lens, with
+	straight edges, turning as the player turns. The pillar rises out of the
+	flare's fire with a column of red smoke round it, and Last Light sends every
+	survivor to the flare: one standing on it looked out through a red sheet
+	that filled the screen. The searchlight's shaft ends over the head of
+	anybody the circle counts (ExtractionService), but a survivor on a roof in
+	the circle can still be under it.
 
-	So each Beam in Workspace.FL_Extraction is faded on this screen alone as
-	the camera comes within FADE_OUTER studs of its edge, and is gone by
-	FADE_INNER: measured from the nearest point on the line between its two
-	attachments, less half the beam's width there. From further out it is
-	exactly what the server built.
+	So each Beam and each ParticleEmitter in Workspace.FL_Extraction is faded on
+	this screen alone as the camera comes within FADE_OUTER studs of its edge,
+	and is gone by FADE_INNER: measured from the nearest point on the line up
+	the middle of it, less half its width there (`reach`). From further out it
+	is exactly what the server built.
 
 	── WHAT IT WRITES ──────────────────────────────────────────────────────────
-	Only each Beam's Transparency, locally (a client's write to a replicated
+	Only each one's Transparency, locally (a client's write to a replicated
 	property is never sent back), scaled from the sequence the server built,
-	which is kept the first time a beam is seen and written back the moment
-	the camera is clear of it. The beams go with the folder when the flare
+	which is kept the first time it is seen and written back the moment the
+	camera is clear of it. An emitter's reaches the smoke already in the air as
+	well as what it sends up next. They all go with the folder when the flare
 	does, and this forgets them.
+
+	── WHAT IT COSTS ───────────────────────────────────────────────────────────
+	The folder also holds the flares, the circle and the light sticks, a couple
+	of hundred things that are neither. So it is walked when it comes and when
+	something is added to it, not every frame; and where each beam and emitter
+	stands is asked for once, because none of them moves or changes once built.
 
 	LastLightController starts it (one RenderStepped, which returns at once
 	while there is no flare).
@@ -43,10 +49,10 @@ local Trove = require(Shared.Util.Trove)
 -- ExtractionService's folder for the flare, its circle and the searchlight.
 local FOLDER = "FL_Extraction"
 
---[[ Gone with the camera within FADE_INNER studs of a beam's edge, whole from
-     FADE_OUTER: wide enough that the ribbon never fills the lens before it
-     has faded (at 5 studs a 1.4-stud pillar is a sliver of the screen), and
-     close enough that anybody a few steps off still sees it rise. ]]
+--[[ Gone with the camera within FADE_INNER studs of the edge, whole from
+     FADE_OUTER: wide enough that a ribbon never fills the lens before it has
+     faded (at 5 studs a 1.4-stud pillar is a sliver of the screen), and close
+     enough that anybody a few steps off still sees the pillar rise. ]]
 local FADE_INNER = 0.5
 local FADE_OUTER = 5
 -- Steps finer than this are not written: nothing on screen changes for them.
@@ -54,18 +60,29 @@ local STEP = 0.02
 
 local LastLightBeams = {}
 
-type Entry = { original: NumberSequence, shown: number }
+type Entry = {
+	original: NumberSequence,
+	shown: number,
+	-- Where it is, as visibility() takes it; `from` is nil until a beam has both its ends.
+	from: Vector3?,
+	to: Vector3,
+	width0: number,
+	width1: number,
+}
 
-local entries: { [Beam]: Entry } = {}
+local entries: { [Instance]: Entry } = {}
+-- The folder they came out of, and whether something has been added to it since it was walked.
+local walked: Instance? = nil
+local fresh = false
 
 local function smooth(x: number): number
 	x = math.clamp(x, 0, 1)
 	return x * x * (3 - 2 * x)
 end
 
---[[ How much of a beam from `from` to `to`, `width0` wide at `from` and
-     `width1` at `to`, a camera at `eye` sees: 0 inside it, 1 from FADE_OUTER
-     off its edge. Pure, for the offline check. ]]
+--[[ How much of a column of light or smoke from `from` to `to`, `width0` wide
+     at `from` and `width1` at `to`, a camera at `eye` sees: 0 inside it, 1 from
+     FADE_OUTER off its edge. Pure, for the offline check. ]]
 function LastLightBeams.visibility(
 	eye: Vector3,
 	from: Vector3,
@@ -98,10 +115,36 @@ function LastLightBeams.faded(original: NumberSequence, shown: number): NumberSe
 	return NumberSequence.new(points)
 end
 
+--[[ The column a beam or an emitter fills, as visibility() takes it: from one
+     of a beam's attachments to the other; and from where an emitter stands
+     straight up, as far as its fastest and longest-lived particle gets, as wide
+     as a particle is when it is born and when it dies. Nil for anything else. ]]
+function LastLightBeams.reach(light: Instance): (Vector3?, Vector3, number, number)
+	if light:IsA("Beam") then
+		local low, high = light.Attachment0, light.Attachment1
+		if low and high then
+			return low.WorldPosition, high.WorldPosition, light.Width0, light.Width1
+		end
+	elseif light:IsA("ParticleEmitter") then
+		local source = light.Parent
+		local from = if source and source:IsA("Attachment")
+			then source.WorldPosition
+			elseif source and source:IsA("BasePart") then source.Position
+			else nil
+		if from then
+			local sizes = light.Size.Keypoints
+			local rise = Vector3.yAxis * light.Speed.Max * light.Lifetime.Max
+			return from, from + rise, sizes[1].Value, sizes[#sizes].Value
+		end
+	end
+	return nil, Vector3.zero, 0, 0
+end
+
 local function step()
 	local folder = Workspace:FindFirstChild(FOLDER)
 	if not folder then
-		if next(entries) ~= nil then
+		if walked then
+			walked = nil
 			table.clear(entries)
 		end
 		return
@@ -114,42 +157,50 @@ local function step()
 	if not camera then
 		return
 	end
-	local eye = camera.CFrame.Position
-	for _, beam in folder:GetDescendants() do
-		if beam:IsA("Beam") then
-			local a0, a1 = beam.Attachment0, beam.Attachment1
-			if a0 and a1 then
-				local entry = entries[beam]
-				if not entry then
-					entry = { original = beam.Transparency, shown = 1 }
-					entries[beam] = entry
-				end
-				local shown = LastLightBeams.visibility(
-					eye,
-					a0.WorldPosition,
-					a1.WorldPosition,
-					beam.Width0,
-					beam.Width1
-				)
-				-- Whole and gone exactly, steps in between.
-				if shown > 1 - STEP then
-					shown = 1
-				elseif shown < STEP then
-					shown = 0
-				end
-				if
-					math.abs(shown - entry.shown) >= STEP
-					or (shown ~= entry.shown and (shown == 0 or shown == 1))
-				then
-					entry.shown = shown
-					beam.Transparency = LastLightBeams.faded(entry.original, shown)
-				end
+	if folder ~= walked then
+		walked, fresh = folder, true
+		table.clear(entries)
+		folder.DescendantAdded:Connect(function() -- goes with the folder
+			fresh = true
+		end)
+	end
+	if fresh then
+		fresh = false
+		for _, light in folder:GetDescendants() do
+			if not entries[light] and (light:IsA("Beam") or light:IsA("ParticleEmitter")) then
+				entries[light] = {
+					original = light.Transparency,
+					shown = 1,
+					from = nil,
+					to = Vector3.zero,
+					width0 = 0,
+					width1 = 0,
+				}
 			end
 		end
 	end
-	for beam in entries do
-		if not beam:IsDescendantOf(folder) then
-			entries[beam] = nil
+	local eye = camera.CFrame.Position
+	for light, entry in entries do
+		if not entry.from then
+			entry.from, entry.to, entry.width0, entry.width1 = LastLightBeams.reach(light)
+		end
+		local from = entry.from
+		if from then
+			local look = light :: any -- a Beam or a ParticleEmitter, and both have a Transparency
+			local shown = LastLightBeams.visibility(eye, from, entry.to, entry.width0, entry.width1)
+			-- Whole and gone exactly, steps in between.
+			if shown > 1 - STEP then
+				shown = 1
+			elseif shown < STEP then
+				shown = 0
+			end
+			if
+				math.abs(shown - entry.shown) >= STEP
+				or (shown ~= entry.shown and (shown == 0 or shown == 1))
+			then
+				entry.shown = shown
+				look.Transparency = LastLightBeams.faded(entry.original, shown)
+			end
 		end
 	end
 end

@@ -54,6 +54,8 @@ local WeaponConfig = require(Shared.Config.WeaponConfig)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
+local EnchantBookModel = require(script.Parent.Parent.Assets.EnchantBookModel)
+
 local LA = Attributes.Loadout
 local DROP = EnchantConfig.Drop
 
@@ -301,27 +303,25 @@ end
 	Assets/Enchantments named after the enchantment wins over this, exactly the
 	way a supplied weapon model wins over a built gun.
 
-	Until somebody makes one, it is built as a real book rather than the glowing
-	slab it started as: dark covers tinted toward the enchantment's colour, cream
-	pages, a round spine with three glowing bands, brass caps on the fore-edge
-	corners, and a glowing sigil through both covers that is different for each
-	enchantment. The book spins, so each cover faces the team half the time. Its
-	light on the floor and its Neon are what find it from the far end of a dark
-	arena; the sigil's shape and the sparkles are for the walk up to it.
+	Until somebody makes one, Assets/EnchantBookModel builds a real book rather than
+	the glowing slab it started as: an old one in tooled leather, with a glowing
+	sigil through both covers and marks of its own for each enchantment.
+
+	Answers the book, and whether it is the user's own.
 ]]
-local function buildBook(enchant: EnchantConfig.Enchant): Model
+local function buildBook(enchant: EnchantConfig.Enchant): (Model, boolean)
 	local factory = Registry.find("PlaceholderFactory")
 	if factory and typeof(factory.buildSuppliedModel) == "function" then
 		local ok, supplied = pcall(factory.buildSuppliedModel, factory, "Enchantments", enchant.displayName)
 		if ok and typeof(supplied) == "Instance" and supplied:IsA("Model") then
-			--[[ Set up the way the built book's Handle below is, so a book
+			--[[ Set up the way the built book's Handle is, so a book
 			     dropped into the folder needs nothing done to it in Studio:
 			     the factory only cleans a supplied model. Every part is pinned
 			     (the book is moved by PivotTo, never by physics), walked
 			     through, and QUERYABLE ON THE DEBRIS GROUP — the Handle's
-			     comment says why both. A book with no light of its own gets
-			     the built book's light: it has to be found at the far end of a
-			     dark arena. ]]
+			     comment in EnchantBookModel says why both. A book with no
+			     light of its own gets the built book's light: it has to be
+			     found at the far end of a dark arena. ]]
 			local lit = false
 			for _, descendant in supplied:GetDescendants() do
 				if descendant:IsA("BasePart") then
@@ -343,387 +343,22 @@ local function buildBook(enchant: EnchantConfig.Enchant): Model
 				glow.Shadows = false
 				glow.Parent = core
 			end
-			return supplied
+			return supplied, true
 		end
 	end
 
-	local model = Instance.new("Model")
-	model.Name = "FL_EnchantBook"
+	return EnchantBookModel.build(enchant, BOOK_LIGHT_BRIGHTNESS), false
+end
 
-	--[[
-		The Handle: the box the old glowing slab filled, kept to the stud (the
-		same 1.6 x 2.1 x 0.45, the same centre) and now invisible. It is the one
-		piece the TAKE prompt can find, so it is as big as the whole book: aim at
-		a cover, the spine or a brass corner and the ray lands on it. It is also
-		the only anchored part, the PrimaryPart, and the middle of the book, which
-		is the point stepBooks spins it about.
-	]]
-	local handle = Instance.new("Part")
-	handle.Name = "Handle"
-	handle.Size = Vector3.new(1.6, 2.1, 0.45)
-	handle.Transparency = 1
-	handle.Anchored = true
-	handle.CanCollide = false
-	--[[
-		QUERYABLE, and on the Debris group. Both halves matter and they pull in
-		opposite directions.
-
-		It has to answer a raycast and the arm's-reach sweep, because those are
-		how PromptController finds anything — CanQuery off is the setting a gib
-		and a corpse use precisely so they are invisible to queries, and a book
-		nobody can look at is a book with no prompt and no way to take it.
-
-		But a queryable part in the open is a part that can stop a bullet meant for
-		the next zombie, which would make the reward cost a kill. The Debris group
-		is the existing answer: BallisticsService's isPierceable returns true for
-		it unconditionally, the same way it does for a severed limb, so a round
-		passes straight through and still hits what is behind.
-	]]
-	handle.CanQuery = true
-	handle.CollisionGroup = "Debris"
-	handle.CanTouch = false
-	handle.CastShadow = false
-	handle.Parent = model
-	model.PrimaryPart = handle
-
-	--[[
-		Every other piece is welded to the Handle and left unanchored.
-
-		stepBooks turns and bobs the book twenty times a second with
-		Model:PivotTo. An anchored part replicates its own CFrame, so a book of
-		fifteen anchored pieces would send fifteen positions to every player on
-		every tick. Welded, unanchored pieces follow their anchored root instead:
-		only the Handle's movement goes over the network, and the rest of the
-		book comes along with it on each client.
-
-		Massless, walked through and untouchable, and NOT queryable: the Handle
-		already answers for the whole book, and classifyInstance walks up to the
-		model whichever part it is handed, so a second queryable piece could only
-		ever be a second thing in a bullet's way. No shadows: a prop this small
-		casts one nobody sees, at a price a phone pays every frame.
-
-		Every frame below is in the Handle's own space, which is the book's: X
-		across, with the spine down the -X edge and the fore-edge at +X; Y up; Z
-		through the book from one cover to the other.
-	]]
-	local function piece(
-		part: BasePart,
-		name: string,
-		size: Vector3,
-		frame: CFrame,
-		color: Color3,
-		material: Enum.Material
-	): BasePart
-		part.Name = name
-		part.Size = size
-		part.CFrame = handle.CFrame * frame
-		part.Color = color
-		part.Material = material
-		part.TopSurface = Enum.SurfaceType.Smooth
-		part.BottomSurface = Enum.SurfaceType.Smooth
-		part.Anchored = false
-		part.Massless = true
-		part.CanCollide = false
-		part.CanQuery = false
-		part.CanTouch = false
-		part.CastShadow = false
-		part.CollisionGroup = "Debris"
-		part.Parent = model
-		-- After the CFrame: a WeldConstraint keeps the offset the parts had when it was joined.
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = handle
-		weld.Part1 = part
-		weld.Parent = part
-		return part
+--[[ The book a boss would drop, as a model and nothing more: nowhere yet, and
+     nothing about it to pick up. For Round/ModelLineup, which stands every model
+     up to be looked at. ]]
+function EnchantService:bookModel(enchantId: string): (Model?, boolean)
+	local enchant = EnchantConfig.get(enchantId)
+	if not enchant then
+		return nil, false
 	end
-
-	--[[ A WedgePart laid flat across the book and run through it along Z. A
-	     wedge's solid half is a right triangle whose square corner is at the
-	     bottom of its back face; `corner` is where that corner goes, and `rise`
-	     and `run` are its two legs, at right angles to each other, pointing any
-	     way across the covers. ]]
-	local function triangle(
-		name: string,
-		corner: Vector3,
-		rise: Vector3,
-		run: Vector3,
-		depth: number,
-		color: Color3,
-		material: Enum.Material
-	): BasePart
-		local up = rise.Unit
-		return piece(
-			Instance.new("WedgePart"),
-			name,
-			Vector3.new(depth, rise.Magnitude, run.Magnitude),
-			CFrame.fromMatrix(corner + (rise + run) / 2, up:Cross(-run.Unit), up),
-			color,
-			material
-		)
-	end
-
-	local half = handle.Size / 2
-	--[[ The spine's axis. The bands round the back are as deep as the book, so
-	     the axis is half the book's depth in from the -X edge. ]]
-	local spineX = -half.X + half.Z
-	local board = 0.06 -- how thick each cover is
-	--[[ How far the covers stand past the pages at the head, the tail and the
-	     fore-edge, the way a hardback's do. ]]
-	local square = 0.05
-	-- The covers run from the spine's axis to the fore-edge.
-	local coverWidth = half.X - spineX
-	local coverX = (half.X + spineX) / 2
-
-	--[[ Dark leather leaning a quarter of the way toward the enchantment's own
-	     colour: EMBER's comes out tan, FROSTBITE's slate, LEECH's olive and
-	     SAVAGE's oxblood, all dark enough that the sigil is the brightest thing
-	     on them. The spine is the same leather in shadow. ]]
-	local leather = Color3.fromRGB(32, 22, 18):Lerp(enchant.color, 0.24)
-	local spineLeather = leather:Lerp(Color3.new(0, 0, 0), 0.4)
-	local glow = enchant.color
-
-	--[[
-		The spine: a round back 0.03 slimmer than the book on each side, so the
-		covers' edges show at the hinge, and three raised bands as deep as the
-		book, so they stand 0.03 proud of the back and finish flush with the
-		covers. The back is 0.02 shorter than the covers, so its ends never
-		flicker against theirs.
-
-		The bands glow. For a quarter of every turn the spine is the side the
-		team is looking at, and without them that quarter would be dark leather
-		and nothing else.
-	]]
-	-- A cylinder's axis is its own X; this turns it to stand on Y.
-	local upright = CFrame.Angles(0, 0, math.rad(90))
-	local spineDepth = half.Z * 2 - 0.06
-	local spine = Instance.new("Part")
-	spine.Shape = Enum.PartType.Cylinder
-	piece(
-		spine,
-		"Spine",
-		Vector3.new(half.Y * 2 - 0.02, spineDepth, spineDepth),
-		CFrame.new(spineX, 0, 0) * upright,
-		spineLeather,
-		Enum.Material.Fabric
-	)
-	for index, height in { -0.54, 0, 0.54 } do
-		local band = Instance.new("Part")
-		band.Shape = Enum.PartType.Cylinder
-		piece(
-			band,
-			"Band" .. index,
-			Vector3.new(0.08, half.Z * 2, half.Z * 2),
-			CFrame.new(spineX, height, 0) * upright,
-			glow,
-			Enum.Material.Neon
-		)
-	end
-
-	--[[ The covers, named for the Handle's faces (Front is its -Z face, Back
-	     its +Z). Their inner ends run under the round back. ]]
-	for _, side in { -1, 1 } do
-		piece(
-			Instance.new("Part"),
-			if side < 0 then "FrontCover" else "BackCover",
-			Vector3.new(coverWidth, half.Y * 2, board),
-			CFrame.new(coverX, 0, side * (half.Z - board / 2)),
-			leather,
-			Enum.Material.Fabric
-		)
-	end
-
-	--[[ The pages: cream, set back from the covers' edges, and run into the
-	     spine at the back so the round back hides that end of the block. ]]
-	local pagesFrom = spineX - square
-	local pagesTo = half.X - square
-	piece(
-		Instance.new("Part"),
-		"Pages",
-		Vector3.new(pagesTo - pagesFrom, half.Y * 2 - square * 2, half.Z * 2 - board * 2),
-		CFrame.new((pagesFrom + pagesTo) / 2, 0, 0),
-		Color3.fromRGB(226, 214, 184),
-		Enum.Material.SmoothPlastic
-	)
-
-	--[[ Brass caps on the two fore-edge corners: a triangle across each corner
-	     and through the whole book, 0.01 past the edges it wraps and 0.015
-	     proud of the covers, so it never flickers against the leather it sits
-	     on. ]]
-	for index, side in { 1, -1 } do
-		triangle(
-			"Corner" .. index,
-			Vector3.new(half.X + 0.01, side * (half.Y + 0.01), 0),
-			Vector3.new(0, -side * 0.24, 0),
-			Vector3.new(-0.24, 0, 0),
-			half.Z * 2 + 0.03,
-			Color3.fromRGB(186, 146, 70),
-			Enum.Material.Metal
-		)
-	end
-
-	--[[
-		The sigil, in Neon and the enchantment's own colour: the colour the
-		prompt names it in and the HUD tile it will light, so all three read as
-		one thing.
-
-		Every piece runs straight through the book and stands 0.02 proud of both
-		covers, so one set of parts draws it on each side: the book spins, and
-		each cover faces the team half the time. Pieces of one sigil overlap
-		where they meet, which leaves no seam because they are the same Neon.
-
-		Centred on the leather between the spine and the fore-edge, a little
-		above half height, and a different shape for each enchantment, keyed by
-		its id, so the book says which one it is before the prompt does.
-	]]
-	local sigilDepth = half.Z * 2 + 0.04
-	local centre = Vector3.new(coverX, 0.05, 0)
-	local pieces = 0
-	local function sigilName(): string
-		pieces += 1
-		return "Sigil" .. pieces
-	end
-	-- A bar across the centre, `angle` radians round from lying along X.
-	local function bar(length: number, width: number, angle: number)
-		piece(
-			Instance.new("Part"),
-			sigilName(),
-			Vector3.new(length, width, sigilDepth),
-			CFrame.new(centre) * CFrame.Angles(0, 0, angle),
-			glow,
-			Enum.Material.Neon
-		)
-	end
-	-- A triangle of the sigil, its square corner given from the centre.
-	local function shard(corner: Vector3, rise: Vector3, run: Vector3)
-		triangle(sigilName(), centre + corner, rise, run, sigilDepth, glow, Enum.Material.Neon)
-	end
-	--[[ A teardrop, point up: a disc, and above it a triangle (two wedges back
-	     to back) whose sides just touch the disc, so the outline runs on from
-	     the round to the point without a corner. ]]
-	local function teardrop(bulbY: number, radius: number, pointY: number)
-		local disc = Instance.new("Part")
-		disc.Shape = Enum.PartType.Cylinder
-		piece(
-			disc,
-			sigilName(),
-			Vector3.new(sigilDepth, radius * 2, radius * 2),
-			CFrame.new(centre + Vector3.new(0, bulbY, 0)) * CFrame.Angles(0, math.rad(90), 0),
-			glow,
-			Enum.Material.Neon
-		)
-		-- Where the sides touch the disc: the tangents to it from the point.
-		local cosine = radius / (pointY - bulbY)
-		local touchY = bulbY + radius * cosine
-		local halfWidth = radius * math.sqrt(1 - cosine * cosine)
-		for _, side in { -1, 1 } do
-			shard(
-				Vector3.new(0, touchY, 0),
-				Vector3.new(0, pointY - touchY, 0),
-				Vector3.new(side * halfWidth, 0, 0)
-			)
-		end
-	end
-
-	if enchant.id == Enums.Enchant.Ember then
-		--[[ A flame: a teardrop with a lick flaring off each shoulder. Each lick
-		     is a wedge with its square corner and short leg buried in the round,
-		     so only its tip shows, leaning out past the middle tongue. ]]
-		teardrop(-0.28, 0.25, 0.64)
-		local lean = math.rad(26)
-		for _, side in { -1, 1 } do
-			shard(
-				Vector3.new(side * 0.08, -0.34, 0),
-				Vector3.new(side * math.sin(lean), math.cos(lean), 0) * 0.7,
-				Vector3.new(-side * math.cos(lean), math.sin(lean), 0) * 0.3
-			)
-		end
-	elseif enchant.id == Enums.Enchant.Frostbite then
-		--[[ A six-point star of bars, with a small diamond where they cross.
-		     0.12 wide: any thinner and from across an arena the bars are a
-		     pixel each and the star is gone. The diamond is 0.3 a side (0.42
-		     from point to point) to show past bars that wide: its two side points stand about 0.09
-		     out past where the slanted bars' edges cross, and it fills the
-		     inner corners between the arms a little. At 0.2 the bars hid all
-		     but a sliver of it. ]]
-		for _, degrees in { 90, 30, -30 } do
-			bar(1.04, 0.12, math.rad(degrees))
-		end
-		bar(0.3, 0.3, math.rad(45))
-	elseif enchant.id == Enums.Enchant.Leech then
-		-- A drop of blood.
-		teardrop(-0.18, 0.28, 0.58)
-	elseif enchant.id == Enums.Enchant.Savage then
-		--[[ Three claw slashes, the middle one longest: long wedges, blunt where
-		     the claw went in and tapering to nothing where it came out. A wedge
-		     looks heaviest at its blunt end and along its straight edge, so each
-		     is nudged down, and toward its slanted side, from where its middle
-		     would put it; without that the three look high and off to one side. ]]
-		local lean = math.rad(18)
-		local down = Vector3.new(math.sin(lean), -math.cos(lean), 0)
-		local across = Vector3.new(math.cos(lean), math.sin(lean), 0)
-		for index, length in { 0.9, 1.1, 0.9 } do
-			local offset = index - 2
-			shard(
-				across * (offset * 0.25 - 0.05) + down * (math.abs(offset) * 0.06 - length * 0.44),
-				down * length,
-				across * 0.16
-			)
-		end
-	else
-		--[[ A plain diamond, for an enchantment added to EnchantConfig without a
-		     sigil of its own here, so it still drops a finished book. ]]
-		bar(0.52, 0.52, math.rad(45))
-	end
-
-	--[[
-		A slow glitter in the enchantment's colour, lit by itself (LightEmission
-		1, LightInfluence 0) so it twinkles in the dark. About six a second,
-		small, and born inside the Handle's box: each is thrown out fast enough
-		to clear the covers before drag stops it, then drifts up, so most of its
-		two seconds are spent just outside the book where it can be seen. Made
-		once and run by each client: after the book appears it costs the network
-		nothing.
-	]]
-	local sparkle = Instance.new("ParticleEmitter")
-	sparkle.Name = "Sparkle"
-	sparkle.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	sparkle.Color = ColorSequence.new(enchant.color)
-	sparkle.LightEmission = 1
-	sparkle.LightInfluence = 0
-	sparkle.Rate = 6
-	sparkle.Lifetime = NumberRange.new(1.4, 2.2)
-	sparkle.Speed = NumberRange.new(2.5, 4)
-	sparkle.SpreadAngle = Vector2.new(180, 180)
-	sparkle.Drag = 5
-	sparkle.Acceleration = Vector3.new(0, 1.2, 0)
-	sparkle.Rotation = NumberRange.new(0, 360)
-	sparkle.RotSpeed = NumberRange.new(-90, 90)
-	sparkle.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0),
-		NumberSequenceKeypoint.new(0.25, 0.22),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	sparkle.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.1),
-		NumberSequenceKeypoint.new(0.7, 0.3),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	sparkle.Parent = handle
-
-	--[[ The book's only light, at its middle and in the enchantment's colour.
-	     The pool it lays on the floor is the first thing anybody sees of the
-	     book from across a dark arena, and it is brighter than the slab's was
-	     (BOOK_LIGHT_BRIGHTNESS is 3, the slab's was 2): the slab was a block of
-	     Neon the size of the book, and the real book's glow is a sigil and
-	     three bands, about a tenth of that. ]]
-	local light = Instance.new("PointLight")
-	light.Color = enchant.color
-	light.Range = 14
-	light.Brightness = BOOK_LIGHT_BRIGHTNESS
-	light.Shadows = false
-	light.Parent = handle
-
-	return model
+	return buildBook(enchant)
 end
 
 --[[ Drops one where a boss died. Public so a designer or a future mode can hand

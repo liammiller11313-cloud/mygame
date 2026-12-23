@@ -62,6 +62,10 @@
 	  Poses         stand-in survivors in every pose (Round/PoseLineup), and
 	                down/hang/pin/up switches for a real survivor; Poses:off
 	                clears everything it made
+	  Models        the things this game builds in code, in rows, each with its
+	                name over it, to be looked at and nothing else
+	                (Round/ModelLineup); Models:<group> one group closer up,
+	                Models:off all of it gone
 
 	God and Calm are the two that stay set. They are plain booleans in this
 	file, false when every Play session starts, never saved and never
@@ -970,13 +974,22 @@ function TestSwitches:debugTest(value: string): string
 		report(value, text)
 		return status
 	end
+	-- And the models to look at (Round/ModelLineup), the same way.
+	if key == "models" then
+		local status, text = require(script.Parent.ModelLineup).run(value, argument)
+		if status == "refused" then
+			return refuse(value, text)
+		end
+		report(value, text)
+		return status
+	end
 	return refuse(
 		value,
 		string.format(
 			"not a test switch; the values are Book, Book:<%s>, Tank, LastLight, Restock, God (God:on, "
-				.. "God:off), Calm (Calm:on, Calm:off), EndRound (EndRound:win, EndRound:wipe) and Poses "
+				.. "God:off), Calm (Calm:on, Calm:off), EndRound (EndRound:win, EndRound:wipe), Poses "
 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
-				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>)",
+				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>) and Models (Models:<group>, Models:off)",
 			enchantNames()
 		)
 	)
@@ -1039,8 +1052,9 @@ function TestSwitches:start()
 end
 
 function TestSwitches:destroy()
-	-- The lineup's stand-ins, partners and props go with the switches.
+	-- The lineups go with the switches: the poses' stand-ins, partners and props, and the models.
 	require(script.Parent.PoseLineup).clear()
+	require(script.Parent.ModelLineup).clear()
 	serviceTrove:destroy()
 end
 

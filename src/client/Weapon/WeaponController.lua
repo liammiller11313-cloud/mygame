@@ -1507,7 +1507,7 @@ local function stepReload(dt: number)
 				WeaponController.ammoChanged:fire(state.ammo, state.reserve)
 				playLocal(cue(definition, "ShellInsert"))
 				if viewmodel then
-					viewmodel:onShellLoaded()
+					viewmodel:onShellLoaded(shell)
 				end
 				if state.ammo >= definition.magSize then
 					reload.phase = "Tail"

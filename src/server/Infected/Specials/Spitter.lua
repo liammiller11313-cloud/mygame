@@ -27,9 +27,11 @@
 	── WHY THE POOL IS A PART AND NOT AN EFFECT ────────────────────────────────
 	A survivor has to be able to SEE exactly where the acid is, from any angle,
 	including through their own teammates. A client-side effect would be
-	beautiful and would kill people unfairly. One flat, bright, server-owned part
-	is the honest version, and it is the same part the damage test uses — so what
-	you see is precisely what hurts.
+	beautiful and would kill people unfairly. One round, bright, server-owned
+	part is the honest version: the disc placePool lays is the only thing the
+	damage test measures, and it is lit out to its rim, so the edge you see is
+	the edge that hurts. Everything lying on it (Assets/PuddleModel) is dressing,
+	and the few drops outside the rim are harmless.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -45,6 +47,8 @@ local Registry = require(Shared.Util.Registry)
 local RigUtil = require(Shared.Util.RigUtil)
 local Types = require(Shared.Types)
 
+local PuddleModel = require(script.Parent.Parent.Parent.Assets.PuddleModel)
+local Spew = require(script.Parent.Spew)
 local Support = require(script.Parent.Support)
 
 local DEFINITION = InfectedConfig.Definitions[Enums.Infected.Spitter]
@@ -56,6 +60,8 @@ local PHASE = table.freeze({
 })
 
 local SPIT_WINDUP = 0.6
+-- How much of the wind-up the acid spends in the air, at its end.
+local SPIT_FLIGHT = 0.33
 local SPIT_RANGE = 90
 local SPIT_MIN_RANGE = 14
 local SPIT_CONE = math.rad(45)
@@ -131,8 +137,6 @@ local RETREAT_FANS = { 0, 45, -45, 80, -80 }
      whole life walking backwards without looking. ]]
 local RETREAT_MAX_DROP = 8
 
-local POOL_COLOR = Color3.fromRGB(150, 190, 62)
-
 type Pool = {
 	part: BasePart,
 	expiresAt: number,
@@ -147,6 +151,8 @@ type State = {
 	nextHiss: number,
 	scanClock: number,
 	target: Player?,
+	-- What is in the air, from SPIT_FLIGHT before the end of the wind-up.
+	spit: Attachment?,
 	--[[ Whether the brain is currently stood down so this module can walk the
 	     body backwards. Tracked rather than inferred so pauseBrain is called on
 	     the transition and not every frame — it also issues a stop(), and a stop
@@ -188,6 +194,7 @@ local function ensure(model: Model): State
 			nextHiss = 0,
 			scanClock = 0,
 			target = nil,
+			spit = nil,
 			retreating = false,
 			retreatClock = 0,
 			probe = probe,
@@ -206,29 +213,9 @@ local function setSpeed(model: Model, speed: number)
 	end
 end
 
---[[ Lays a pool on the ground under a point. Returns nothing: a spit that finds
-     no floor simply does not land, which is correct — acid arcing into a void
-     should not pool in midair. ]]
-local function placePool(origin: Vector3, attacker: Model)
-	--[[ Every body ignored, not only the Spitter's own. `origin` is the victim's
-	     root, and a search that excluded only the attacker found the victim's
-	     hat: the pool floated at head height and, under a damage band measured up
-	     from the floor, burned nobody standing in it. See
-	     Support.groundUnderBodies. ]]
-	local ground, normal = Support.groundUnderBodies(origin, 40, attacker)
-	if not ground or not normal then
-		return
-	end
-
-	-- FIFO past the ceiling. The oldest pool goes, never the newest: the one a
-	-- player is standing next to right now is the one that matters.
-	while #pools >= MAX_POOLS do
-		local oldest = table.remove(pools, 1)
-		if oldest and oldest.part then
-			oldest.part:Destroy()
-		end
-	end
-
+--[[ What a pool looks like, on that ground, and nothing more: it burns nobody
+     until placePool ticks it. Round/ModelLineup lays one to be looked at. ]]
+local function layPool(ground: Vector3, normal: Vector3): BasePart
 	local part = Instance.new("Part")
 	part.Name = "FL_AcidPool"
 	part.Shape = Enum.PartType.Cylinder
@@ -240,9 +227,34 @@ local function placePool(origin: Vector3, attacker: Model)
 	part.CanCollide = false
 	part.CanQuery = false
 	part.CanTouch = false
-	part.Material = Enum.Material.Neon
-	part.Color = POOL_COLOR
-	part.Transparency = 0.35
+	PuddleModel.acid(part)
+	return part
+end
+
+--[[ Lays a pool on the ground under a point, and returns it. A spit that finds no
+     floor simply does not land and returns nothing, which is correct — acid
+     arcing into a void should not pool in midair. ]]
+local function placePool(origin: Vector3, attacker: Model): BasePart?
+	--[[ Every body ignored, not only the Spitter's own. `origin` is the victim's
+	     root, and a search that excluded only the attacker found the victim's
+	     hat: the pool floated at head height and, under a damage band measured up
+	     from the floor, burned nobody standing in it. See
+	     Support.groundUnderBodies. ]]
+	local ground, normal = Support.groundUnderBodies(origin, 40, attacker)
+	if not ground or not normal then
+		return nil
+	end
+
+	-- FIFO past the ceiling. The oldest pool goes, never the newest: the one a
+	-- player is standing next to right now is the one that matters.
+	while #pools >= MAX_POOLS do
+		local oldest = table.remove(pools, 1)
+		if oldest and oldest.part then
+			oldest.part:Destroy()
+		end
+	end
+
+	local part = layPool(ground, normal)
 	part.Parent = Workspace
 
 	--[[ So other creatures can see it as ground worth putting somebody on. The
@@ -262,6 +274,7 @@ local function placePool(origin: Vector3, attacker: Model)
 		nextTick = now + ACID_TICK,
 		standing = {},
 	})
+	return part
 end
 
 --[[ One tick of every live pool. Called from onUpdate rather than from a loop of
@@ -502,6 +515,12 @@ local function pickTarget(model: Model, root: BasePart): Player?
 	return best
 end
 
+--[[ Whatever is in the air will not land. Safe to call when nothing is. ]]
+local function dropSpit(state: State)
+	Spew.swallow(state.spit)
+	state.spit = nil
+end
+
 local Spitter = {}
 
 function Spitter.onSpawn(model: Model, brain: any)
@@ -543,6 +562,7 @@ function Spitter.onUpdate(model: Model, brain: any, dt: number)
 
 	if state.phase == PHASE.Spit then
 		if Support.isStaggered(brain) then
+			dropSpit(state)
 			state.phase = PHASE.Recover
 			state.phaseTime = 0
 			setSpeed(model, DEFINITION.walkSpeed)
@@ -556,6 +576,14 @@ function Spitter.onUpdate(model: Model, brain: any, dt: number)
 		local _, victimRoot = Support.rootOf(target)
 		if victimRoot then
 			Support.faceTowards(brain, root, victimRoot.Position, dt)
+		else
+			-- Nobody left to throw it at, so nothing will land.
+			dropSpit(state)
+		end
+
+		local left = SPIT_WINDUP - state.phaseTime
+		if target and victimRoot and not state.spit and left > 0 and left <= SPIT_FLIGHT then
+			state.spit = Spew.spit(model, root, target, left)
 		end
 
 		if state.phaseTime >= SPIT_WINDUP then
@@ -565,8 +593,13 @@ function Spitter.onUpdate(model: Model, brain: any, dt: number)
 			local landed = if victimRoot then victimRoot.Position else nil
 			if landed then
 				Support.playSound("SpitterSpit", root)
-				placePool(landed, model)
+				local pool = placePool(landed, model)
+				if pool then
+					Spew.land(state.spit, pool.Position)
+					state.spit = nil
+				end
 			end
+			dropSpit(state)
 			state.phase = PHASE.Recover
 			state.phaseTime = 0
 			state.target = nil
@@ -641,6 +674,8 @@ function Spitter.onDeath(model: Model, brain: any, _ctx: any)
 	local state = states[model]
 	if state then
 		state.retreating = false
+		-- The corpse keeps its head for a while, and the marker is in it.
+		dropSpit(state)
 	end
 	Support.resumeBrain(brain)
 	states[model] = nil
@@ -656,5 +691,7 @@ function Spitter.onDeath(model: Model, brain: any, _ctx: any)
 		audio:play("Infected", "SpitterDeath", root.Position)
 	end
 end
+
+Spitter.layPool = layPool
 
 return Spitter

@@ -290,7 +290,7 @@ local function buttOf(
 ): (Vector3, number)
 	local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
 	for _, part in built:GetDescendants() do
-		if part:IsA("BasePart") then
+		if part:IsA("BasePart") and part.Transparency < 0.98 then
 			local at, half = origin:ToObjectSpace(part.CFrame), part.Size * 0.5
 			local x, y, z = at.XVector * half.X, at.YVector * half.Y, at.ZVector * half.Z
 			local reach = Vector3.new(
@@ -317,8 +317,9 @@ end
 
 	A Grip somebody put in the model says it. The one the server makes up does not: it
 	hangs under the weapon by a share of the height. So it is worked out here, from
-	the part called Handle where that is at the butt, and from the whole weapon where
-	it is not (the server puts one in the middle of a model that came without).
+	the part called Handle where that is at the butt, and where it is not (the server
+	puts one in the middle of a model that came without) from the whole of a pistol,
+	and for melee from whatever does reach the butt.
 ]]
 local function handleOf(built: Model, origin: CFrame, across: number, pistol: boolean): Vector3
 	for _, descendant in built:GetDescendants() do
@@ -350,8 +351,10 @@ local function handleOf(built: Model, origin: CFrame, across: number, pistol: bo
 	if pistol then
 		return middle + Vector3.new(0, -size.Y * PISTOL_DOWN, size.Z * PISTOL_BACK)
 	end
-	local line, ahead = buttOf(built, origin, across, size.Z, high.Z)
-	return Vector3.new(line.X, line.Y, high.Z - ahead)
+	-- The same butt the server puts its Grip on. What nobody sees is no part of it.
+	local butt = ModelFacing.buttOf(built, origin) or Vector3.new(middle.X, middle.Y, high.Z)
+	local _, ahead = buttOf(built, origin, across, size.Z, butt.Z)
+	return butt - Vector3.new(0, 0, ahead)
 end
 
 --[[

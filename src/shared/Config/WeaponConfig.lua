@@ -440,6 +440,10 @@ export type WeaponDefinition = {
 		studio-scripts/IconSheet.lua and run it: every quarter turn, each with its
 		number under it.
 
+		A blade that lies flat is stood on its edge by the game until there is a
+		number here. Any number stops that, 0, 0, 0 included; the ones under
+		IconSheet's pictures have that turn in them.
+
 		The hand and the muzzle follow it. A gun turned round here is held at its
 		real stock end and fires from its real front, for its owner and for
 		everyone watching.
@@ -1053,7 +1057,9 @@ WeaponConfig.Definitions = {
 		tracerWidth = 0.06,
 		tracerColor = WHITE_HOT,
 		muzzleFlashSize = 1.5,
-		shellEject = true,
+		-- It breaks open. The fired hulls stay in the barrels until it does, so no shot
+		-- throws one out of the side the way a pump gun's does.
+		shellEject = false,
 
 		gibPower = 0.85,
 		dismemberPower = 0.9,

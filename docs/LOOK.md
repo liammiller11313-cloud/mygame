@@ -209,7 +209,8 @@ so two layers never disagree about how big a stud of interface is. See
 Each hotbar tile is a picture of what is in the slot, and the picture is the item
 itself: `UI/ItemIcon` puts a copy of the item's own model in a `ViewportFrame`.
 The gun the shop spins, the medkit standing in the map. Change a model and its
-tile changes with it; there is no second picture to keep in step.
+tile changes with it. The one thing drawn twice is a pickup nobody has made a model
+of: a tile is forty pixels high, so it has its own version of those (below).
 
 **It keeps the model's own colours, materials and textures.** The wooden stock, the
 red cross and the orange bottle are what say which thing it is. Most of the guns are
@@ -266,11 +267,18 @@ a gun that is the wrong way round; `docs/WEAPON_MODELS.md` says how.
 **Where the model comes from.** A weapon: `ReplicatedStorage.Assets.Weapons`,
 where the server publishes a prepared copy of any gun the client could not
 otherwise read. A consumable: a supplied `Assets.Pickups` or `Assets.Throwables`
-model, then a live pickup of the same item lying in the map, then the medkit on
-your own back, then a plain stand-in. The stand-in, the medkit on your back and a
-pickup lying outside the map itself (a drop, a Director pad's) are all swapped out
-the moment the map's own pickup turns up, because each of them can still be the
-last map's medkit just after a map vote. So a medkit's tile is that map's medkit.
+model, then a live pickup of the same item lying in the map, then the kit on your
+own back, then a stand-in. The stand-in, the kit on your back and a pickup lying
+outside the map itself (a drop, a Director pad's) are all swapped out the moment
+the map's own pickup turns up, because each of them can still be the last map's
+medkit just after a map vote. So a medkit's tile is that map's medkit.
+
+**The stand-ins are the game's own pickups, drawn for this size.** The defibrillator
+is the one everybody sees, because no map places one. `STAND_INS` in `UI/ItemIcon`
+has the same shapes and colours as `Assets/PickupModels`, which builds the ones on
+the floor, in fewer and bolder parts: 9 to 26 of them. The tile uses its own even
+with the real one lying there. Change one, change the other.
+
 The copy in a tile has its tags and pickup attributes taken off, so nothing in the
 game mistakes a picture for something lying on the floor.
 

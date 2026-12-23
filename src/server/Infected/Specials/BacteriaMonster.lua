@@ -78,6 +78,7 @@ local Registry = require(Shared.Util.Registry)
 local RigUtil = require(Shared.Util.RigUtil)
 local Types = require(Shared.Types)
 
+local PuddleModel = require(script.Parent.Parent.Parent.Assets.PuddleModel)
 local Support = require(script.Parent.Support)
 
 local BacteriaMonster = {}
@@ -162,14 +163,13 @@ local BLOOM_PER_DAMAGE = 300
      that is already on you. A few studs out is a warning with a step in it. ]]
 local BLOOM_OFFSET = 6
 
-local COLONY_COLOR = Color3.fromRGB(150, 178, 96)
-
 --[[ Between footsteps, while it is moving. Slower than the Metallic's 0.5 and
      the Tank's 0.42, for the slowest walk of the three. ]]
 local FOOTSTEP_INTERVAL = 0.6
 
 type Colony = {
 	part: BasePart,
+	growth: PuddleModel.Growth,
 	origin: Vector3,
 	bornAt: number,
 	expiresAt: number,
@@ -216,9 +216,32 @@ end
      so it is correct on the frame it is asked whatever the sweep rate is — and
      the part's visible size is set from the same number, so what a player sees
      is exactly what damages them. ]]
-local function radiusOf(colony: Colony, now: number): number
+local function radiusOf(colony: { bornAt: number }, now: number): number
 	local alpha = math.clamp((now - colony.bornAt) / GROW_SECONDS, 0, 1)
 	return SEED_RADIUS + (FULL_RADIUS - SEED_RADIUS) * alpha
+end
+
+--[[ What a fresh one looks like, on that ground, and nothing more: it hurts and
+     slows nobody until plant has it swept. ]]
+local function layColony(ground: Vector3, normal: Vector3): (BasePart, PuddleModel.Growth)
+	local part = Instance.new("Part")
+	part.Name = "FL_Bacteria"
+	part.Shape = Enum.PartType.Cylinder
+	part.Size = Vector3.new(COLONY_HEIGHT, SEED_RADIUS * 2, SEED_RADIUS * 2)
+	--[[ Laid flat on the surface it found, so growth on a ramp is on the ramp
+	     rather than hovering over it at an angle nobody can read. ]]
+	part.CFrame = RaycastUtil.flatOn(ground + normal * (COLONY_HEIGHT * 0.5), normal)
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	return part, PuddleModel.growth(part)
+end
+
+--[[ And what one looks like at `radius`: the disc, and all that has come up in it. ]]
+local function spread(part: BasePart, growth: PuddleModel.Growth, radius: number)
+	part.Size = Vector3.new(COLONY_HEIGHT, radius * 2, radius * 2)
+	PuddleModel.grow(growth, radius)
 end
 
 --[[ Lays one on the floor under a point, or does not.
@@ -253,20 +276,7 @@ local function plant(origin: Vector3, source: Model)
 		end
 	end
 
-	local part = Instance.new("Part")
-	part.Name = "FL_Bacteria"
-	part.Shape = Enum.PartType.Cylinder
-	part.Size = Vector3.new(COLONY_HEIGHT, SEED_RADIUS * 2, SEED_RADIUS * 2)
-	--[[ Laid flat on the surface it found, so growth on a ramp is on the ramp
-	     rather than hovering over it at an angle nobody can read. ]]
-	part.CFrame = RaycastUtil.flatOn(ground + normal * (COLONY_HEIGHT * 0.5), normal)
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.Material = Enum.Material.Glass
-	part.Color = COLONY_COLOR
-	part.Transparency = 0.25
+	local part, growth = layColony(ground, normal)
 	part.Parent = Workspace
 
 	--[[ Debris as well as the sweep. If this module ever stops ticking — the
@@ -277,6 +287,7 @@ local function plant(origin: Vector3, source: Model)
 	local now = os.clock()
 	table.insert(colonies, {
 		part = part,
+		growth = growth,
 		origin = ground,
 		bornAt = now,
 		expiresAt = now + COLONY_SECONDS,
@@ -357,7 +368,7 @@ local function sweepColonies(now: number)
 		--[[ Grown on the same clock it is measured by, so the circle a player
 		     can see is exactly the circle that hurts them. ]]
 		local radius = radiusOf(colony, now)
-		colony.part.Size = Vector3.new(COLONY_HEIGHT, radius * 2, radius * 2)
+		spread(colony.part, colony.growth, radius)
 
 		if now < colony.nextTick then
 			continue
@@ -661,6 +672,18 @@ function BacteriaMonster.onDespawn(model: Model, brain: any)
 	states[model] = nil
 	Support.resumeBrain(brain)
 	clearColonies()
+end
+
+--[[ One as it stands at the end of its life, hurting and slowing nobody: for
+     Round/ModelLineup, which lays one to be looked at. Taken through every sweep
+     a live one is, because what has come up in it by then depends on them. ]]
+function BacteriaMonster.grownColony(ground: Vector3, normal: Vector3): BasePart
+	local part, growth = layColony(ground, normal)
+	local born = { bornAt = 0 }
+	for sweep = 1, math.floor(COLONY_SECONDS / COLONY_TICK) do
+		spread(part, growth, radiusOf(born, sweep * COLONY_TICK))
+	end
+	return part
 end
 
 return BacteriaMonster

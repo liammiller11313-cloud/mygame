@@ -22,15 +22,17 @@
 	clears an arrow it put up itself.
 
 	── WHAT IS ON THE GROUND ───────────────────────────────────────────────────
-	The flare itself, burning where it lies with its tip over the pad's centre,
-	and a red band round it whose outer edge is the circle's, so a team running
-	in can see where the light counts before the searchlight shows them; with
-	nothing on the ground, the edge of the circle was a guess until the HUD
-	lit. Above them it is light and sound: the pillar, the smoke, and at ten
-	seconds the searchlight. There is no helicopter, which is cheaper on a phone
-	and scarier in the dark. All of it is parts, particles, beams, lights and
-	one adornment built in this file, so there is no asset to upload or to go
-	missing.
+	Three road flares lashed into a tripod (Assets/FlareModel), burning over the
+	pad's center, and a red circle round them whose outer edge is the one that
+	counts (Assets/LightMarks), with EVAC written in it and light sticks stood
+	along it, as a landing zone is marked in the field: a team running in can
+	see where the light counts before the searchlight shows them. With nothing
+	on the ground, the edge of the circle was a guess until the HUD lit. Above
+	them it is light and sound: the pillar, the smoke, and at ten seconds the
+	searchlight, a lamp off to one side aimed at the pad. There is no helicopter
+	behind it, which is cheaper on a phone and scarier in the dark. All of it is
+	parts, particles, beams and lights built in code, so there is no asset to
+	upload or to go missing.
 
 	── WHO IS IN THE LIGHT, BEFORE THE BELL ────────────────────────────────────
 	The circle used to be asked about exactly once, at zero, and the answer was
@@ -63,6 +65,8 @@ local RigUtil = require(Shared.Util.RigUtil)
 local Registry = require(Shared.Util.Registry)
 local Trove = require(Shared.Util.Trove)
 
+local FlareModel = require(script.Parent.Parent.Assets.FlareModel)
+local LightMarks = require(script.Parent.Parent.Assets.LightMarks)
 local Support = require(script.Parent.Parent.Events.Support)
 
 local CONFIG = GameModeConfig.Extraction
@@ -85,10 +89,10 @@ local SEARCHLIGHT_HEIGHT = 36
 --[[ The searchlight's cone: its SpotLight's Angle (the whole cone, so a half
      angle of 22.5 degrees, which lights a circle about as wide as the
      extraction's on the pad), and where the visible shaft of it ends, this
-     far over the pad. Not on the pad: the shaft is a camera-facing Beam, a
-     flat ribbon turned toward each viewer, and run down to the floor it was
-     as wide as the circle there and stood between every survivor in the
-     circle and the flare, a flat see-through sheet across the ground, the
+     far over the pad. Not on the pad: the shaft is made of camera-facing
+     Beams, flat ribbons turned toward each viewer, and run down to the floor
+     it was as wide as the circle there and stood between every survivor in
+     the circle and the flare, a see-through sheet across the ground, the
      horde and the team, turning as they turned. Ending it over the head of
      anybody the circle counts (RadiusHeight over the pad, plus a tall
      avatar's eye) keeps it a shaft of light coming down out of the dark;
@@ -96,69 +100,28 @@ local SEARCHLIGHT_HEIGHT = 36
      what shows where it lands. ]]
 local SEARCHLIGHT_ANGLE = 45
 local SEARCHLIGHT_SHAFT_END = CONFIG.RadiusHeight + 7
+--[[ What is seen of it is off to one side: this far from over the pad, a lamp
+     this wide with a glare round it this wide, and the shaft slanting down out
+     of it toward the pad. Straight over the pad it stood round the red pillar
+     like a shade on a lamp. The light on the ground stays straight above, so
+     that its pool is the circle. ]]
+local SEARCHLIGHT_ASIDE = 12
+local SEARCHLIGHT_LAMP = 1.5
+local SEARCHLIGHT_GLARE = 10
+-- How much of the cone the shaft fills: the heart of it, the only part bright enough to see in the air.
+local SEARCHLIGHT_HEART = 0.66
 
---[[ The road flare, as lengths of cylinder laid end to end, in studs along it
-     from the middle of its burning tip toward the cap: the Neon tip, the red
-     stick, and a black cap sleeved over the far end, 1.3 studs in all. Longer
-     than a real flare beside a survivor, because this is the length that still
-     reads as one from a few strides off. ]]
-local FLARE_RODS = table.freeze({
-	table.freeze({
-		name = "Tip",
-		from = -0.06,
-		to = 0.06,
-		width = 0.17,
-		color = Color3.fromRGB(255, 176, 150),
-		material = Enum.Material.Neon,
-	}),
-	table.freeze({
-		name = "Stick",
-		from = 0.06,
-		to = 1.12,
-		width = 0.2,
-		color = Color3.fromRGB(190, 32, 28),
-		material = Enum.Material.SmoothPlastic,
-	}),
-	table.freeze({
-		name = "Cap",
-		from = 1.08,
-		to = 1.24,
-		width = 0.24,
-		color = Color3.fromRGB(34, 32, 32),
-		material = Enum.Material.SmoothPlastic,
-	}),
-})
---[[ How far off the floor the flare's axis lies: the cap's radius, so the
-     widest piece rests on the floor and no piece is sunk into it. ]]
-local FLARE_AXIS = 0.12
---[[ How far over the tip the red light hangs: in the middle of the flame,
-     where the light of a real flare comes from. Down on the floor its light
-     would only graze the floor, and ShadowMap lights a surface by how squarely
-     the light falls on it, so the red pool round the flare would all but
-     vanish. With FLARE_AXIS it puts the light 0.57 over the floor. It used to
-     hang 0.6 over the pad's centre, which on a pad laid flush is half the
-     pad's thickness lower, so on a thick pad the pool is a little brighter
-     than it was. ]]
-local FLAME_LIFT = 0.45
---[[ Where the pillar's foot stands, over the burning tip: at the top of the
-     flame's licks rather than on the tip itself. The pillar is a wide,
-     additive ribbon that always faces the camera, and standing on the tip it
-     laid a red glow over the whole flare whenever the flare pointed away from
-     the viewer; up here the flame fills the gap, so it still reads as rising
-     out of the fire. Its foot is narrower than the searchlight's for the same
-     reason. ]]
-local PILLAR_FOOT = 1
-local PILLAR_FOOT_WIDTH = 1.4
---[[ And its width at the top, where it has faded out. Wider than the foot on
-     purpose: a beam's width runs straight from one end to the other, so
-     narrowing only the foot thinned the whole 140 studs, and the beacon read
-     about 40 percent fainter from across the map. Its area weighted by how
-     opaque it is (the beam fades from 0.35 see-through at the foot to clear at
-     the top), 0.65 x 140 x (2 x 1.4 + 2.7) / 6 = 83.4 square studs, is the old
-     2.5-to-0.5 pillar's again; narrowed at the foot alone it was 50.1. It is
-     fainter than the old one for the first third of the way up, over the
-     flare, and stronger above that. ]]
-local PILLAR_TOP_WIDTH = 2.7
+--[[ How wide the pillar is at its foot, narrow so that it hides little of the
+     fire it rises out of, and at its top, where it has faded out. Wider there on
+     purpose: a beam's width runs straight from one end to the other, and a
+     pillar narrow all the way up was about 40 percent fainter from across the
+     map. ]]
+local PILLAR_FOOT_WIDTH = 1.6
+local PILLAR_TOP_WIDTH = 3.1
+-- How far under the burning ends it starts, so that it has come in by the flames.
+local PILLAR_SUNK = 1.4
+-- The part the light, the sparks and the smoke hang in, between the burning ends.
+local FLAME_SIZE = Vector3.new(0.8, 0.2, 0.8)
 
 --[[ The floor under the pad is searched for from this far over the pad's
      centre down to this far under it. The rise is small on purpose: an awning
@@ -166,19 +129,32 @@ local PILLAR_TOP_WIDTH = 2.7
      own default starts ten studs up, higher than a shop awning. ]]
 local FLOOR_RISE = 3
 local FLOOR_DEPTH = 6
---[[ The steepest floor a flare lies along (the floor normal's Y): about 37
-     degrees. Anything steeper reads as level, so a flare never lies up a
-     wall or a step's edge. ]]
+--[[ The steepest floor the flare leans with (the floor normal's Y): about 37
+     degrees. Anything steeper reads as level, so it never leans with a wall
+     or a step's edge. ]]
 local FLOOR_UP = 0.8
+-- At most this many parts nobody can see or stand on are looked through on the way down.
+local FLOOR_GHOSTS = 6
 
---[[ The band on the ground that marks the circle: this wide inward from the
-     circle's edge, this thick and lifted this far off the floor so it never
-     flickers into it (the light tower ring's thickness and lift), and this
-     see-through. ]]
+-- The band on the ground that marks the circle: this wide inward from its edge, and this see-through.
 local BAND_WIDTH = 0.8
-local BAND_HEIGHT = 0.12
-local BAND_LIFT = 0.15
 local BAND_TRANSPARENCY = 0.4
+local BAND_TICKS = 12
+--[[ The word in the circle, on the side the team comes from: how far from the
+     middle, how wide and how deep, all beside the circle's radius. Much deeper
+     than letters are, as a road's are drawn: somebody running at them sees the
+     ground almost edge on. ]]
+local WORD_OUT = 0.54
+local WORD_ACROSS = 0.64
+local WORD_DEEP = 0.47
+local WORD_COLOR = Color3.fromRGB(255, 214, 196)
+local WORD_TRANSPARENCY = 0.35
+--[[ The light sticks along the band: how many, how far from upright they stand
+     at the most, in degrees, and how far their floor may be from the circle's.
+     One that would stand further up or down marks nothing, so it is left out. ]]
+local STICKS = 12
+local STICK_LEAN = 7
+local STICK_STEP = 2.5
 
 -- Engine textures, which ship with every client and cannot fail to load mid-round.
 local FIRE_TEXTURE = "rbxasset://textures/particles/fire_main.dds"
@@ -198,6 +174,7 @@ local state = {
 	lured = false,
 	lit = false,
 	effects = nil :: any, -- a Trove of the flare, its circle and the searchlight
+	way = Vector3.zAxis, -- the flat way the team runs in, from when the flare went up
 	extracted = {} :: { [Player]: boolean },
 	happened = false, -- a flare went up this round
 	lightAt = 0, -- os.clock() of the next InLight pass
@@ -344,6 +321,7 @@ local function reset()
 	end
 	state.armed = false
 	state.pad = nil
+	state.way = Vector3.zAxis
 	state.flared = false
 	state.lured = false
 	state.lit = false
@@ -476,19 +454,10 @@ end
 --  The pad, the flare, its circle and the searchlight
 -- ════════════════════════════════════════════════════════════════════════════
 
---[[ A supply-drop pad in the distance band, at random so the same map does not
-     always send the team the same way. With none in the band, the farthest pad
-     there is: a long run is still a run. Nil on a map with no pads at all. ]]
-local function pickPad(): Vector3?
-	local pads = Support.dropPoints()
-	if #pads == 0 then
-		warnOnce("nopads", "this map has no Events/SupplyDrops parts; no extraction this round")
-		return nil
-	end
-	local centre = Support.teamCentre()
-	if not centre then
-		return nil
-	end
+--[[ The one of `pads` that is a fair run from `centre`: any in the distance
+     band, at random so the same map does not always send the team the same way.
+     With none in the band, the one that misses it by least, within reason. ]]
+local function fairRun(pads: { BasePart }, centre: Vector3): Vector3?
 	local inBand: { Vector3 } = {}
 	local nearest, nearestMiss = nil, math.huge
 	for _, part in pads do
@@ -509,58 +478,67 @@ local function pickPad(): Vector3?
 	if nearest and nearestMiss <= CONFIG.MinDistance * 0.5 then
 		return nearest
 	end
-	warnOnce(
-		"band",
-		"no supply-drop pad on this map is a fair run from where the team stood; no extraction this round"
-	)
 	return nil
 end
 
---[[ Every part Last Light puts in the world: anchored, and it never collides,
-     never answers a raycast and never registers a touch, because all of it
-     sits in the middle of the last fight of the round. A flare a survivor
-     stubs a foot on, a holder that stops a shot meant for the zombie behind
-     it, or a touch that lands on it instead of on a body would each be a bug
-     nobody could see the cause of. No shadow: every piece is small, and it is
-     drawn on every phone in the server. ]]
-local function piece(name: string, size: Vector3, cframe: CFrame): Part
+--[[ The pad the flare goes up on. A supply drop lands on the same pads and can
+     still be there (Events/Events/SupplyDrop), and lit on that pad the flares
+     would burn inside its crate: so not that one, unless no other will do. Nil
+     on a map with no pad that will. ]]
+local function pickPad(): Vector3?
+	local pads = Support.dropPoints()
+	if #pads == 0 then
+		warnOnce("nopads", "this map has no Events/SupplyDrops parts; no extraction this round")
+		return nil
+	end
+	local centre = Support.teamCentre()
+	if not centre then
+		return nil
+	end
+	local crate = Workspace:FindFirstChild("FL_SupplyCrate")
+	local landed = if crate and crate:IsA("Model") then crate:GetPivot().Position else nil
+	local clear, crated = {}, {}
+	for _, part in pads do
+		local under = landed ~= nil and (part.Position - landed).Magnitude < CONFIG.Radius
+		table.insert(if under then crated else clear, part)
+	end
+	local pad = fairRun(clear, centre) or fairRun(crated, centre)
+	if not pad then
+		warnOnce(
+			"band",
+			"no supply-drop pad on this map is a fair run from where the team stood; no extraction this round"
+		)
+	end
+	return pad
+end
+
+--[[ An invisible part for lights and effects to hang on; the searchlight's lamp
+     is one that is made to show. Like everything else Last Light puts in the
+     world (FlareModel, LightMarks) it is anchored, and it never collides, never
+     answers a raycast and never registers a touch, because all of it sits in
+     the middle of the last fight of the round. A flare a survivor stubs a foot
+     on, a holder that stops a shot meant for the zombie behind it, or a touch
+     that lands on it instead of on a body would each be a bug nobody could see
+     the cause of. ]]
+local function holder(name: string, size: Vector3, position: Vector3, parent: Instance): Part
 	local part = Instance.new("Part")
 	part.Name = name
 	part.Size = size
+	part.Transparency = 1
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false
 	part.CanTouch = false
 	part.CastShadow = false
-	part.CFrame = cframe
-	return part
-end
-
---[[ An invisible one, for lights and effects: it hangs in the middle of the
-     fight, so nothing may stand on it, shoot it or touch it. ]]
-local function holder(name: string, position: Vector3, parent: Instance): Part
-	local part = piece(name, Vector3.new(0.2, 0.2, 0.2), CFrame.new(position))
-	part.Transparency = 1
+	part.CFrame = CFrame.new(position)
 	part.Parent = parent
 	return part
 end
 
---[[
-	The floor under the pad, for the flare to lie on and the band to sit on.
-
-	Not the pad's own centre: a pad laid flush with the ground has its centre
-	half its thickness under the floor, and one left a little proud floats. So
-	the floor is found straight down from FLOOR_RISE over the pad, and with
-	nothing there before FLOOR_DEPTH under it, the pad's centre is the answer.
-
-	Bodies are not floor. Every character, the horde (alive and dead) and the
-	gore are left out, or the flare could come down on a corpse's back; so is
-	this service's own folder, though nothing in it answers a raycast anyway.
-
-	Returns the point and the floor's normal, with any floor steeper than
-	FLOOR_UP read as level.
-]]
-local function floorUnder(pad: Vector3, folder: Instance): (Vector3, Vector3)
+--[[ What is not floor. Bodies are not: every character, the horde (alive and
+     dead) and the gore, or the flare could come down on a corpse's back. Nor
+     is this service's own folder, though nothing in it answers a raycast. ]]
+local function notFloor(folder: Instance): { Instance }
 	local ignore: { Instance } = { folder }
 	for _, player in Players:GetPlayers() do
 		if player.Character then
@@ -586,61 +564,173 @@ local function floorUnder(pad: Vector3, folder: Instance): (Vector3, Vector3)
 			table.insert(ignore, item)
 		end
 	end
-	local floor, normal = RaycastUtil.groundAt(pad, FLOOR_DEPTH, ignore, FLOOR_RISE)
-	if not floor then
-		return pad, Vector3.yAxis
-	end
-	if not normal or normal.Y < FLOOR_UP then
-		normal = Vector3.yAxis
-	end
-	return floor, normal
+	return ignore
 end
 
---[[ The frame a lying flare is built in: X along it from the burning tip
-     toward the cap, Y out of the floor, the origin on the floor under the tip.
-     `heading` turns it about the floor's normal. The heading is laid along the
+--[[
+	The floor under `point`: under the pad's center, for the flare to stand on
+	and the circle to lie on, and under each light stick.
+
+	Not the pad's own center: a pad laid flush with the ground has its center
+	half its thickness under the floor, and one left a little proud floats. So
+	the floor is found straight down from FLOOR_RISE over the point to
+	FLOOR_DEPTH under it. A part nobody can see or stand on (a zone, a marker
+	left in the map) is looked through, and goes on `ignore` for the next point.
+
+	Returns the floor, nil with none there, and its normal, with any floor
+	steeper than FLOOR_UP read as level.
+]]
+local function floorUnder(point: Vector3, ignore: { Instance }): (Vector3?, Vector3)
+	for _ = 0, FLOOR_GHOSTS do
+		local floor, normal, part = RaycastUtil.groundAt(point, FLOOR_DEPTH, ignore, FLOOR_RISE)
+		if not part or part.CanCollide or part.Transparency < 1 then
+			return floor, if normal and normal.Y >= FLOOR_UP then normal else Vector3.yAxis
+		end
+		table.insert(ignore, part)
+	end
+	return nil, Vector3.yAxis
+end
+
+--[[ The frame the flare is built in: its origin on the floor, Y out of the
+     floor, and X turned to `heading` about that. The heading is laid along the
      floor before it is used, and on a floor no steeper than FLOOR_UP what is
      left of it is never shorter than 0.8, so it always points somewhere. ]]
-local function lyingFrame(floor: Vector3, normal: Vector3, heading: number): CFrame
+local function standingFrame(floor: Vector3, normal: Vector3, heading: number): CFrame
 	local flat = Vector3.new(math.cos(heading), 0, math.sin(heading))
 	local along = (flat - normal * flat:Dot(normal)).Unit
 	return CFrame.fromMatrix(floor, along, normal)
 end
 
-local function beam(from: Attachment, to: Attachment, color: Color3, width0: number, width1: number): Beam
-	local b = Instance.new("Beam")
-	b.Attachment0 = from
-	b.Attachment1 = to
-	b.Color = ColorSequence.new(color)
-	b.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.35),
+--[[
+	The tripod of road flares (FlareModel) on `frame`, burning. Each of the three
+	burns at its own end; the sparks and the smoke come off all of them, the red
+	light hangs in their flames, and the pillar rises out of the same place and
+	reads through fog from across the map.
+]]
+local function burningFlare(frame: CFrame): Model
+	local flare, burning = FlareModel.build(frame)
+
+	--[[ In the middle of the burning ends, upright whatever the floor is doing,
+	     so its Top is the sky's: the smoke climbs and the pillar stands straight
+	     up. ]]
+	local flame = holder("Flame", FLAME_SIZE, frame * Vector3.new(0, FlareModel.TipHeight, 0), flare)
+	local light = Instance.new("PointLight")
+	light.Color = FLARE_COLOR
+	light.Range = 26
+	light.Brightness = 3
+	light.Shadows = false
+	light.Parent = flame
+
+	--[[ ParticleEmitters rather than Fires: a Fire's Size stops at 2, a bonfire
+	     on a stick this thick. Quick, bright licks out of each burning end, the
+	     way it points, white at the root and red at the top. ]]
+	for _, tip in burning do
+		local fire = Instance.new("ParticleEmitter")
+		fire.Name = "Fire"
+		fire.Texture = FIRE_TEXTURE
+		fire.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 206, 186)),
+			ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 96, 72)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 24, 20)),
+		})
+		fire.LightEmission = 1
+		fire.LightInfluence = 0
+		fire.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.42),
+			NumberSequenceKeypoint.new(0.3, 0.62),
+			NumberSequenceKeypoint.new(1, 0.12),
+		})
+		fire.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.1),
+			NumberSequenceKeypoint.new(0.6, 0.4),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		fire.Lifetime = NumberRange.new(0.28, 0.5)
+		fire.Rate = 14
+		fire.Speed = NumberRange.new(2, 3.6)
+		fire.Acceleration = Vector3.new(0, 4, 0)
+		fire.SpreadAngle = Vector2.new(6, 6)
+		fire.Rotation = NumberRange.new(0, 360)
+		fire.RotSpeed = NumberRange.new(-90, 90)
+		-- Drawn a little toward the camera, so it shows in front of the end it starts inside.
+		fire.ZOffset = 0.2
+		fire.Parent = tip
+	end
+
+	-- Sparks spat off the ends that fall back round them, as a flare's do.
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Name = "Sparks"
+	sparks.Texture = SPARK_TEXTURE
+	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 236, 214), Color3.fromRGB(255, 110, 70))
+	sparks.LightEmission = 1
+	sparks.LightInfluence = 0
+	sparks.Size = NumberSequence.new(0.18, 0)
+	sparks.Lifetime = NumberRange.new(0.35, 0.8)
+	sparks.Rate = 34
+	sparks.Speed = NumberRange.new(6, 12)
+	sparks.SpreadAngle = Vector2.new(50, 50)
+	sparks.Acceleration = Vector3.new(0, -35, 0)
+	sparks.Drag = 2
+	sparks.Parent = flame
+
+	--[[ Smoke with the smoke texture: an emitter given none draws the sparkle
+	     star. Thin and small where it leaves the fire, so it never hides the
+	     flare it comes from, then thick as it climbs. ]]
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Name = "Smoke"
+	smoke.Texture = SMOKE_TEXTURE
+	smoke.Color = ColorSequence.new(Color3.fromRGB(255, 120, 100), Color3.fromRGB(90, 40, 40))
+	smoke.LightEmission = 0.4
+	smoke.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.6),
+		NumberSequenceKeypoint.new(0.25, 2.2),
+		NumberSequenceKeypoint.new(1, 6.5),
+	})
+	smoke.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.7),
+		NumberSequenceKeypoint.new(0.25, 0.4),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	b.LightEmission = 1
-	b.LightInfluence = 0
-	b.Width0 = width0
-	b.Width1 = width1
-	b.FaceCamera = true
-	b.Segments = 1
-	b.Parent = from.Parent
-	return b
+	smoke.Lifetime = NumberRange.new(3, 5)
+	smoke.Rate = 10
+	smoke.Speed = NumberRange.new(4, 6)
+	smoke.SpreadAngle = Vector2.new(10, 10)
+	smoke.EmissionDirection = Enum.NormalId.Top
+	smoke.Parent = flame
+
+	--[[ The pillar, out of the fire into the sky. Its beams face the camera, so
+	     from inside it, standing on the flare, it is a red sheet across the
+	     lens: every screen fades it, the smoke, and the searchlight's shaft,
+	     where its own camera stands in or beside them (client Effects/
+	     LastLightBeams), and this is built the same for everybody. ]]
+	local foot = Instance.new("Attachment")
+	foot.Name = "PillarFoot"
+	foot.Position = Vector3.new(0, -PILLAR_SUNK, 0)
+	foot.Parent = flame
+	local sky = Instance.new("Attachment")
+	sky.Name = "Sky"
+	sky.Position = Vector3.new(0, PILLAR_HEIGHT, 0)
+	sky.Parent = flame
+	LightMarks.column(foot, sky, FLARE_COLOR, PILLAR_FOOT_WIDTH, PILLAR_TOP_WIDTH)
+	return flare
 end
 
 --[[
-	The flare, and the circle it marks, in Workspace.FL_Extraction.
+	The flare, and the circle it marks, in Workspace.FL_Extraction until
+	clearEffects.
 
-	A road flare thrown down on the pad, burning: a red stick with a black cap
-	on one end and a Neon tip on the other, lying on the floor under the pad
-	at any heading, its tip over the pad's centre so that the pillar, the band
-	and the searchlight all share one middle. Sparks spit off the tip and a
-	small flame stands on it. The red light hangs in the flame (FLAME_LIFT)
-	and the smoke rises from the tip. The pillar rises from just over the
-	flame (PILLAR_FOOT above the tip) and reads through fog from across the
-	map.
+	The burning tripod (burningFlare) stands on the floor under the pad's
+	center, tilted with it and turned at random.
 
-	Round it, a red band on the ground whose outer edge is exactly Radius from
-	the pad's centre. Both stay until clearEffects. Shadows off throughout: one
-	light, about forty seconds, on every phone in the server.
+	Round it is the circle, centered on the pad itself, the very point inLight
+	measures from, and its OUTER edge is the line: inLight measures where a
+	survivor's root is, and a root over any part of the band is within Radius,
+	so standing on the band is standing in the light. EVAC is written in it the
+	right way up for the team it is calling, and light sticks stand along the
+	band, each on its own floor, so the circle still reads where a curb or a
+	slope hides the band.
+
+	One light and no shadows: about forty seconds, on every phone in the server.
 ]]
 local function lightFlare(pad: Vector3)
 	clearEffects()
@@ -652,178 +742,59 @@ local function lightFlare(pad: Vector3)
 	folder.Parent = Workspace
 	trove:add(folder)
 
-	local floor, normal = floorUnder(pad, folder)
+	-- With no floor under the pad, its center is the answer.
+	local ignore = notFloor(folder)
+	local found, normal = floorUnder(pad, ignore)
+	local floor = found or pad
+	local center = Vector3.new(pad.X, floor.Y, pad.Z)
 
-	local flare = Instance.new("Model")
-	flare.Name = "Road Flare"
-	local frame = lyingFrame(floor, normal, random:NextNumber(0, math.pi * 2))
-	for _, rod in FLARE_RODS do
-		local part = piece(
-			rod.name,
-			Vector3.new(rod.to - rod.from, rod.width, rod.width),
-			frame * CFrame.new((rod.from + rod.to) * 0.5, FLARE_AXIS, 0)
-		)
-		-- A Roblox cylinder's round faces are the ends of its X: here, along the flare.
-		part.Shape = Enum.PartType.Cylinder
-		part.Color = rod.color
-		part.Material = rod.material
-		part.Parent = flare
+	burningFlare(standingFrame(floor, normal, random:NextNumber(0, math.pi * 2))).Parent = folder
+
+	-- The flat way the team runs in, which the word is read along.
+	local team = Support.teamCentre()
+	local way = if team then Vector3.new(pad.X - team.X, 0, pad.Z - team.Z) else Vector3.zAxis
+	way = if way.Magnitude > 1 then way.Unit else Vector3.zAxis
+	state.way = way
+	local radius = CONFIG.Radius
+	LightMarks.ring("Circle", center, way, {
+		radius = radius,
+		band = BAND_WIDTH,
+		color = FLARE_COLOR,
+		clear = BAND_TRANSPARENCY,
+		ticks = BAND_TICKS,
+	}, folder)
+	LightMarks.word(CONFIG.Label, center - way * radius * WORD_OUT, way, {
+		across = radius * WORD_ACROSS,
+		deep = radius * WORD_DEEP,
+		color = WORD_COLOR,
+		clear = WORD_TRANSPARENCY,
+	}, folder)
+
+	-- Half a step round from `way`, so none stands in front of the word.
+	local lean = math.rad(STICK_LEAN)
+	for index = 1, STICKS do
+		local bearing = CFrame.Angles(0, (index - 0.5) * math.pi * 2 / STICKS, 0)
+		local at = center + bearing:VectorToWorldSpace(way) * (radius - BAND_WIDTH / 2)
+		local ground = floorUnder(at, ignore)
+		if ground and math.abs(ground.Y - center.Y) <= STICK_STEP then
+			local tilt = CFrame.Angles(random:NextNumber(-lean, lean), 0, random:NextNumber(-lean, lean))
+			local stick = FlareModel.stake(CFrame.new(ground) * tilt)
+			stick.Parent = folder
+		end
 	end
-
-	--[[ The holder hangs straight over the tip, upright whatever the floor is
-	     doing, so its Top is the sky's: the flame and the smoke climb and the
-	     pillar stands straight up. ]]
-	local tip = frame * Vector3.new(0, FLARE_AXIS, 0)
-	local flame = holder("Flame", tip + Vector3.new(0, FLAME_LIFT, 0), flare)
-	local light = Instance.new("PointLight")
-	light.Color = FLARE_COLOR
-	light.Range = 26
-	light.Brightness = 3
-	light.Shadows = false
-	light.Parent = flame
-
-	-- Where the fire, the sparks and the smoke start: on the tip itself.
-	local burn = Instance.new("Attachment")
-	burn.Name = "Burn"
-	burn.Position = Vector3.new(0, -FLAME_LIFT, 0)
-	burn.Parent = flame
-
-	--[[ A ParticleEmitter rather than a Fire: a Fire's Size stops at 2, a
-	     bonfire on a stick this long. Quick, bright licks that climb about a
-	     stud off the tip at most, white at the root and red at the top. ]]
-	local fire = Instance.new("ParticleEmitter")
-	fire.Name = "Fire"
-	fire.Texture = FIRE_TEXTURE
-	fire.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 226, 206)),
-		ColorSequenceKeypoint.new(0.4, Color3.fromRGB(255, 110, 80)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(200, 30, 24)),
-	})
-	fire.LightEmission = 1
-	fire.LightInfluence = 0
-	fire.Size = NumberSequence.new(0.5, 0.12)
-	fire.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.1),
-		NumberSequenceKeypoint.new(0.6, 0.4),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	fire.Lifetime = NumberRange.new(0.22, 0.4)
-	fire.Rate = 30
-	fire.Speed = NumberRange.new(1.2, 2.4)
-	fire.Acceleration = Vector3.new(0, 3, 0)
-	fire.SpreadAngle = Vector2.new(8, 8)
-	fire.Rotation = NumberRange.new(0, 360)
-	fire.RotSpeed = NumberRange.new(-90, 90)
-	--[[ Drawn a little toward the camera, so the flame shows in front of the
-	     tip it starts inside, and less of its root is lost in the floor. ]]
-	fire.ZOffset = 0.2
-	fire.Parent = burn
-
-	--[[ Sparks spat off the tip that fall back round it, as a flare's do: a
-	     fountain about a stud high that lands within about two studs. ]]
-	local sparks = Instance.new("ParticleEmitter")
-	sparks.Name = "Sparks"
-	sparks.Texture = SPARK_TEXTURE
-	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 236, 214), Color3.fromRGB(255, 110, 70))
-	sparks.LightEmission = 1
-	sparks.LightInfluence = 0
-	sparks.Size = NumberSequence.new(0.14, 0)
-	sparks.Lifetime = NumberRange.new(0.25, 0.55)
-	sparks.Rate = 30
-	sparks.Speed = NumberRange.new(5, 10)
-	sparks.SpreadAngle = Vector2.new(50, 50)
-	sparks.Acceleration = Vector3.new(0, -35, 0)
-	sparks.Drag = 2
-	sparks.Parent = burn
-
-	--[[ Smoke with the smoke texture: an emitter given none draws the sparkle
-	     star. Thin and small where it leaves the tip, so it never hides the
-	     flare it comes from, then thick as it climbs. ]]
-	local smoke = Instance.new("ParticleEmitter")
-	smoke.Name = "Smoke"
-	smoke.Texture = SMOKE_TEXTURE
-	smoke.Color = ColorSequence.new(Color3.fromRGB(255, 120, 100), Color3.fromRGB(90, 40, 40))
-	smoke.LightEmission = 0.4
-	smoke.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.5),
-		NumberSequenceKeypoint.new(0.25, 2),
-		NumberSequenceKeypoint.new(1, 6),
-	})
-	smoke.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.6),
-		NumberSequenceKeypoint.new(0.2, 0.3),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	smoke.Lifetime = NumberRange.new(3, 5)
-	smoke.Rate = 10
-	smoke.Speed = NumberRange.new(3, 5)
-	smoke.SpreadAngle = Vector2.new(12, 12)
-	smoke.EmissionDirection = Enum.NormalId.Top
-	smoke.Parent = burn
-
-	--[[ The pillar, from just over the flame (PILLAR_FOOT) into the sky. A
-	     camera-facing ribbon, so from inside it, standing on the flare, it is
-	     a red sheet across the lens: every screen fades it, and the
-	     searchlight's shaft, where its own camera stands in or beside them
-	     (client Effects/LastLightBeams), and this is built the same for
-	     everybody. ]]
-	local foot = Instance.new("Attachment")
-	foot.Name = "PillarFoot"
-	foot.Position = burn.Position + Vector3.new(0, PILLAR_FOOT, 0)
-	foot.Parent = flame
-	local sky = Instance.new("Attachment")
-	sky.Name = "Sky"
-	sky.Position = foot.Position + Vector3.new(0, PILLAR_HEIGHT, 0)
-	sky.Parent = flame
-	local pillar = beam(foot, sky, FLARE_COLOR, PILLAR_FOOT_WIDTH, PILLAR_TOP_WIDTH)
-	pillar.Name = "Pillar"
-
-	flare.Parent = folder
-
-	--[[
-		The circle, on the ground. Its OUTER edge is the line: inLight measures
-		where a survivor's root is, and a root over any part of the band is
-		within Radius, so standing on the band is standing in the light. Built
-		as the light tower's ring is (Towers): one cylinder adornment on an
-		invisible holder, a band rather than a disc, laid flat, a hair off the
-		floor, and hidden by whatever stands in front of it (AlwaysOnTop off),
-		so it reads as paint on the ground rather than a ring on the screen.
-		Centred on the pad itself, the very point inLight measures from.
-	]]
-	local circle = holder("Circle", Vector3.new(pad.X, floor.Y, pad.Z), folder)
-	local band = Instance.new("CylinderHandleAdornment")
-	band.Name = "Band"
-	band.Adornee = circle
-	band.Radius = CONFIG.Radius
-	-- A band, not a disc. Guarded: on an engine without it the band is a disc, not a missing circle.
-	pcall(function()
-		band.InnerRadius = math.max(CONFIG.Radius - BAND_WIDTH, 0)
-	end)
-	band.Height = BAND_HEIGHT
-	-- A handle cylinder's axis is its Z; a quarter turn about X lays it flat.
-	band.CFrame = CFrame.new(0, BAND_LIFT, 0) * CFrame.Angles(math.rad(90), 0, 0)
-	band.Color3 = FLARE_COLOR
-	band.Transparency = BAND_TRANSPARENCY
-	band.AlwaysOnTop = false
-	band.ZIndex = 0
-	--[[ Never culled for distance: the team reads it while running in from as
-	     far as MaxDistance, and a band that popped in at the last stretch would
-	     tell them nothing they could still act on. Guarded, like InnerRadius. ]]
-	pcall(function()
-		band.AdornCullingMode = Enum.AdornCullingMode.Never
-	end)
-	band.Parent = circle
 end
 
---[[ A cone of white light onto the pad from above, as if from something
-     hovering in the dark that nobody ever sees. ]]
+--[[ A white light onto the pad from above, and out of the dark beside it the
+     lamp it seems to come from, as if from something hovering there that nobody
+     ever sees. ]]
 local function dropSearchlight(pad: Vector3)
 	local trove = state.effects
 	local folder = Workspace:FindFirstChild("FL_Extraction")
 	if not trove or not folder then
 		return
 	end
-	local head = holder("Searchlight", pad + Vector3.new(0, SEARCHLIGHT_HEIGHT, 0), folder)
+	local above = pad + Vector3.yAxis * SEARCHLIGHT_HEIGHT
+	local head = holder("Searchlight", Vector3.one * 0.2, above, folder)
 	-- Straight down, with an up vector that is not parallel to it.
 	head.CFrame = CFrame.lookAt(head.Position, pad, Vector3.zAxis)
 	local spot = Instance.new("SpotLight")
@@ -837,21 +808,60 @@ local function dropSearchlight(pad: Vector3)
 	spot.Shadows = false
 	spot.Parent = head
 
+	--[[ The lamp hangs left or right of the way the team runs in, which shows
+	     them its shaft from the side; or on the first side round from there with
+	     open air between it and the pad's middle, so that it never shines out of
+	     a wall; straight above with none. ]]
+	local over = pad + Vector3.yAxis * SEARCHLIGHT_SHAFT_END
+	local at = above
+	local ignore = notFloor(folder)
+	local across = state.way:Cross(Vector3.yAxis) * (if random:NextNumber() < 0.5 then -1 else 1)
+	for side = 0, 7 do
+		local turned = CFrame.Angles(0, side * math.pi / 4, 0):VectorToWorldSpace(across)
+		local beside = above + turned * SEARCHLIGHT_ASIDE
+		if RaycastUtil.hasLineOfSight(over, beside, ignore) then
+			at = beside
+			break
+		end
+	end
+	local lamp = holder("Lamp", Vector3.one * SEARCHLIGHT_LAMP, at, folder)
+	lamp.Shape = Enum.PartType.Ball
+	lamp.Material = Enum.Material.Neon
+	lamp.Color = SEARCHLIGHT_COLOR
+	lamp.Transparency = 0
+
+	-- Its glare: always two of them, one coming as the other goes, so that it holds steady.
+	local glare = Instance.new("ParticleEmitter")
+	glare.Name = "Glare"
+	glare.Texture = SPARK_TEXTURE
+	glare.Color = ColorSequence.new(SEARCHLIGHT_COLOR)
+	glare.LightEmission = 1
+	glare.LightInfluence = 0
+	glare.Size = NumberSequence.new(SEARCHLIGHT_GLARE)
+	glare.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.5, 0.3),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	glare.Lifetime = NumberRange.new(1)
+	glare.Rate = 2
+	glare.Speed = NumberRange.new(0)
+	glare.LockedToPart = true
+	glare.ZOffset = 1 -- in front of the lamp it hangs in
+	glare.Parent = lamp
+
 	local from = Instance.new("Attachment")
-	from.Parent = head
+	from.Parent = lamp
 	--[[ Parented BEFORE the world position is set. An attachment with no parent
-	     stores a world position as its local one, and the beam then ended the
-	     pad's coordinates away in the head's rotated space, hundreds of studs
-	     underground. ]]
+	     stores a world position as its local one, and the shaft would end the
+	     pad's coordinates away from the lamp, hundreds of studs off. ]]
 	local to = Instance.new("Attachment")
-	to.Parent = head
-	--[[ The shaft ends SEARCHLIGHT_SHAFT_END over the pad (see there), as wide
-	     there as the cone it draws is, and fades out on its way down to it. ]]
-	to.WorldPosition = pad + Vector3.new(0, SEARCHLIGHT_SHAFT_END, 0)
-	local spread = math.tan(math.rad(SEARCHLIGHT_ANGLE / 2))
-	local shaft =
-		beam(from, to, SEARCHLIGHT_COLOR, 3, 2 * (SEARCHLIGHT_HEIGHT - SEARCHLIGHT_SHAFT_END) * spread)
-	shaft.Name = "Searchlight Shaft"
+	to.Parent = lamp
+	--[[ The shaft ends SEARCHLIGHT_SHAFT_END over the pad (see there), on the line
+	     from the lamp to the pad, and fades out on its way down to there. ]]
+	to.WorldPosition = pad + (at - pad) * (SEARCHLIGHT_SHAFT_END / SEARCHLIGHT_HEIGHT)
+	local cone = 2 * (at - to.WorldPosition).Magnitude * math.tan(math.rad(SEARCHLIGHT_ANGLE / 2))
+	LightMarks.shaft(from, to, SEARCHLIGHT_COLOR, SEARCHLIGHT_LAMP, cone * SEARCHLIGHT_HEART)
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -1102,6 +1112,12 @@ function ExtractionService:debugRun(): (boolean, string)
 			where,
 			CONFIG.FlareAt
 		)
+end
+
+--[[ The flare as it burns, without its circle and in nothing yet, for
+     Round/ModelLineup, which stands every model up to be looked at. ]]
+function ExtractionService:flareModel(frame: CFrame): Model
+	return burningFlare(frame)
 end
 
 function ExtractionService:init()
