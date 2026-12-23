@@ -107,6 +107,7 @@ local ImageCheck = require(script.Parent.ImageCheck)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local ShopFloor = require(script.Parent.ShopFloor)
 local UiSound = require(script.Parent.UiSound)
+local WayBack = require(script.Parent.WayBack)
 local WeaponPreview = require(script.Parent.WeaponPreview)
 local Widgets = require(script.Parent.Widgets)
 
@@ -1649,21 +1650,9 @@ function ShopController:start()
 	trove:connect(Workspace:GetPropertyChangedSignal("CurrentCamera"), watchViewport)
 	watchViewport()
 
-	--[[ B backs out, which is what B does on every console screen there has ever
-	     been. Checked before the processed guard because the panel is focused
-	     while it is up and its own presses arrive marked processed. ]]
-	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
-		if not state.open then
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.ButtonB then
-			ShopController:close()
-			return
-		end
-		if not processed and input.KeyCode == Enum.KeyCode.Escape then
-			ShopController:close()
-		end
-	end)
+	trove:add(WayBack.on(gui, function()
+		ShopController:close()
+	end))
 end
 
 function ShopController:destroy()

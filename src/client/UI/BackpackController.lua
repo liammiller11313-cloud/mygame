@@ -67,6 +67,7 @@ local Identity = require(script.Parent.Identity)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local ServiceTag = require(script.Parent.ServiceTag)
 local UiSound = require(script.Parent.UiSound)
+local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
@@ -827,26 +828,18 @@ function BackpackController:start()
 		in this file could not be. That binding cannot close the panel: this
 		screen suppresses InputController while it is up, exactly as every other
 		screen does, so the action is unbound for as long as there is anything to
-		close. Hence a raw listener here, which nothing suppresses.
+		close. Hence a raw listener here, which nothing suppresses. The bound key
+		is whatever the player rebound it to, so it is asked for rather than
+		assumed.
 	]]
 	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
-		if not state.open then
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.ButtonB then
-			BackpackController:close()
-			return
-		end
-		--[[ B again, and Escape. The bound key is whatever the player rebound it
-		     to, so it is asked for rather than assumed — and Escape is here
-		     because processed input from Roblox's own menu never reaches us. ]]
-		if processed then
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.Escape or boundToBackpack(input.KeyCode) then
+		if state.open and not processed and boundToBackpack(input.KeyCode) then
 			BackpackController:close()
 		end
 	end)
+	trove:add(WayBack.on(gui, function()
+		BackpackController:close()
+	end))
 end
 
 function BackpackController:destroy()

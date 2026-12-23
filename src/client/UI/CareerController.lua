@@ -89,7 +89,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -110,6 +109,7 @@ local ServiceRecord = require(script.Parent.ServiceRecord)
 local ServiceTag = require(script.Parent.ServiceTag)
 local ShopFloor = require(script.Parent.ShopFloor)
 local UiSound = require(script.Parent.UiSound)
+local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
@@ -1855,21 +1855,9 @@ function CareerController:start()
 	trove:connect(Workspace:GetPropertyChangedSignal("CurrentCamera"), watchViewport)
 	watchViewport()
 
-	--[[ B backs out, which is what B does on every console screen there has ever
-	     been. Checked before the processed guard because the panel is focused
-	     while it is up and its own presses arrive marked processed. ]]
-	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
-		if not state.open then
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.ButtonB then
-			CareerController:close()
-			return
-		end
-		if not processed and input.KeyCode == Enum.KeyCode.Escape then
-			CareerController:close()
-		end
-	end)
+	trove:add(WayBack.on(gui, function()
+		CareerController:close()
+	end))
 end
 
 function CareerController:destroy()

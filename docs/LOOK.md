@@ -337,7 +337,11 @@ Two `scripts/audit.py` checks exist because of bugs in this area:
   everyone and plays perfectly in Studio for whoever uploaded it: the developer
   is the one person structurally guaranteed not to hear the problem. And
   `AudioConfig` ships deliberate blanks, so a missing cue reads as a row nobody
-  has filled in yet rather than as a failure.
+  has filled in yet rather than as a failure. Each id is fetched as a `Sound`: up to
+  alpha63 the bare id went in, Roblox asked for the wrong kind of asset, and every
+  join printed about 105 yellow `Asset type does not match requested type` and
+  checked nothing. The sounds of a fight come first, four at a time, once the join's
+  own downloads are through.
 
   Every one of these failures leaves behind something that looks like a design
   decision — a black menu, a blank map card, a boot glow over nothing — which is

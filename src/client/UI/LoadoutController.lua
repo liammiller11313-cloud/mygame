@@ -37,7 +37,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
-local TextService = game:GetService("TextService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -59,7 +58,9 @@ local Covering = require(script.Parent.Covering)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local TopStack = require(script.Parent.TopStack)
 local UiSound = require(script.Parent.UiSound)
+local WayBack = require(script.Parent.WayBack)
 local WeaponPreview = require(script.Parent.WeaponPreview)
 local TouchLayout = require(script.Parent.TouchLayout)
 local Widgets = require(script.Parent.Widgets)
@@ -129,7 +130,8 @@ local ACTIVE_HEIGHT_TOUCH = PANEL.RowHeightTouch
 local PREVIEW_HEIGHT = 0.38
 
 --[[
-	The round-start picker: how long it stays up, and how big it is.
+	The round-start picker: how long it stays up. How big it is and where it goes
+	are UI/TouchLayout's (loadout), which knows what else is on the screen then.
 
 	It used to be a 640×74 strip of three unlabelled cards with a two-digit clock
 	in the corner, clickable and nothing else. On a controller or a phone there
@@ -143,21 +145,18 @@ local PREVIEW_HEIGHT = 0.38
 	and a modal that traps them there would be the wrong trade for a convenience.
 ]]
 local PICKER_SECONDS = 14
--- One line, as wide as it likes. GetTextSize wraps at the bound it is given.
-local MEASURE_BOUND = Vector2.new(9999, 100)
-
-local PICKER_WIDTH = 720
-local PICKER_HEIGHT = 168
-local PICKER_HEADER = 30
-local PICKER_FOOTER = 26
---[[ The gap the two footer labels keep between them, and the narrowest the left
-     one may be squeezed to before the right one is dropped instead. ]]
+-- The gap the two footer labels keep between them.
 local FOOTER_GAP = 16
-local FOOTER_MIN_FOOT = 150
---[[ The depleting bar across the top. A number counting down tells you the time
-     left; a bar tells you without being read, which is the whole difference
-     between a deadline you notice and one that expires on you. ]]
-local PICKER_BAR = 3
+--[[ What a line of it is allowed for over its measure. A phone draws the type at
+     three quarters of the size it was measured at, and so small it can come out a
+     little wider than its share: TAP TO CHOOSE, in a box of exactly its measured
+     width, lost its last word. ]]
+local TYPE_SLACK = 1.06
+-- What the right one says, the most that fits first.
+local PICKER_HINTS = table.freeze({
+	finger = table.freeze({ "TAP TO CHOOSE" }),
+	keys = table.freeze({ "◄ ►  CHOOSE      ENTER  CONFIRM", "ENTER  CONFIRM" }),
+})
 --[[ Under this much of the window left, the bar and the clock turn to the danger
      colour. A quarter is late enough to mean something and early enough to still
      act on. ]]
@@ -165,26 +164,6 @@ local PICKER_URGENT = 0.25
 --[[ How long the card stays up after the player answers, showing that it took
      the press. ]]
 local PICKER_HOLD = 0.7
-
---[[
-	How far off the bottom the card sits: clear of the entire bottom-right stack.
-
-	Derived rather than eyeballed, because eyeballing it is what put the old strip
-	straight through the ammo counter on a phone. A phone in landscape is about
-	500 reference pixels tall, not 900 — the picker at a fixed offset that looked
-	generous on a monitor had nowhere to go there.
-
-	Read bottom-up: screen margin, hotbar, gap, ammo panel, gap, the Dollars line,
-	gap. Every one of those is a real element from UITheme.Layout, so the card
-	moves if any of them is resized instead of quietly overlapping it.
-]]
-local PICKER_BOTTOM = LAYOUT.ScreenMargin
-	+ LAYOUT.HotbarSlotHeight
-	+ LAYOUT.ElementGap
-	+ LAYOUT.AmmoPanelHeight
-	+ LAYOUT.ElementGap
-	+ LAYOUT.WalletHeight
-	+ LAYOUT.ElementGap
 
 --[[
 	Answering the picker from a keyboard: arrows to move, Enter to take it.
@@ -251,6 +230,9 @@ local pickerRoot: Frame
 local pickerBarFill: Frame
 local pickerFoot: TextLabel
 local pickerHint: TextLabel
+--[[ The heading, and EDIT: a word in it, or for a finger a cell of its own at the
+     end of the cards (refreshPickerSize). ]]
+local pickerHead: { title: TextLabel, edit: TextButton, word: TextLabel, edge: UIStroke }
 
 local state = {
 	open = false,
@@ -279,6 +261,12 @@ local state = {
 	     not ask for, and the card row only starts looking like a keyboard control
 	     once somebody presses an arrow. ]]
 	pickerCursor = 0,
+	--[[ Where the picker is (TouchLayout.loadout), and the two things that can move
+	     under it on a phone, as they were then: the foot of the strip and the top of
+	     the health bars. ]]
+	pickerPlace = nil :: TouchLayout.Loadout?,
+	pickerAbove = -1,
+	pickerBelow = -1,
 	firstCard = nil :: TextButton?,
 }
 
@@ -840,21 +828,96 @@ local function placePickList(touch: boolean)
 	pickList.Size = UDim2.new(1, 0, 1 - PREVIEW_HEIGHT, -(backHeight + 6))
 end
 
-local function refreshPickerButtons()
+local function lineWidth(text: string, size: number, font: Enum.Font): number
+	return TouchLayout.textWidth(text, size, font) * TYPE_SLACK
+end
+
+--[[
+	The lines of one card, from its top: what it is called, the weapon, the pistol
+	and the melee. The last two share a line where one holds both. A weapon too
+	long for its line is set smaller, and then on as many lines as it takes where
+	there is height for them. What a low card has no room for is left off, from
+	the bottom.
+]]
+local function layoutPickerCard(entry: any, place: TouchLayout.Loadout, small: number)
+	local room = place.cardWidth - place.gap * 2
+	local y = place.first
+	-- `under` is what the line after this one takes, for one that is not to push it off.
+	local function line(
+		label: TextLabel,
+		words: string,
+		tall: number,
+		largest: number,
+		wide: number,
+		under: number
+	)
+		local least = math.min(largest, TEXT.Small)
+		local size = TouchLayout.fitText(words, label.Font, wide / TYPE_SLACK, largest, least)
+		-- A name the player gave it stays on its one line, however long: it is not to push the weapon off.
+		local rows = if label == entry.title
+			then 1
+			else TouchLayout.textRows(words, size, label.Font, wide / TYPE_SLACK)
+		local left = place.cardHeight - y
+		if size * rows > left or (size * rows + under > left and tall + under <= left) then
+			-- The weapon has whatever lines there are. The other two are cut to one, so that both can be there.
+			rows = if label == entry.name then math.max(left // size, 1) else 1
+		end
+		local high = math.max(size * rows, tall)
+		label.Text = words
+		label.TextSize = size
+		label.TextWrapped = rows > 1
+		label.Position = UDim2.fromOffset(place.gap, y)
+		-- Taller than its lines are where there is more than one, for none to be lost to rounding.
+		label.Size = UDim2.fromOffset(wide, high + (if rows > 1 then 2 else 0))
+		label.Visible = high <= left
+		y += high
+	end
+
+	-- ACTIVE is said only beside a whole name. The card it is about is lit either way.
+	local called = entry.title.Text
+	entry.badged = lineWidth(called, small, FONT.Body) + CARD_GAP + BADGE_WIDTH <= room
+	entry.key.TextSize = small
+	entry.key.Position = UDim2.new(1, -place.gap, 0, y)
+	entry.key.Size = UDim2.fromOffset(BADGE_WIDTH, place.title)
+	line(
+		entry.title,
+		called,
+		place.title,
+		small,
+		if entry.badged then room - CARD_GAP - BADGE_WIDTH else room,
+		0
+	)
+	line(entry.name, entry.name.Text, place.weapon, TEXT.Body, room, 0)
+	local both = string.format("%s   ·   %s", entry.sidearm, entry.melee)
+	if lineWidth(both, TEXT.Small, FONT.Body) <= room then
+		line(entry.sub, both, place.other, TEXT.Small, room, 0)
+		entry.last.Visible = false
+	else
+		line(entry.sub, entry.sidearm, place.other, TEXT.Small, room, place.other)
+		line(entry.last, entry.melee, place.other, TEXT.Small, room, 0)
+	end
+
+	-- LOCKED IN is at the foot of the card, or where its name was if there is no line left there.
+	local foot = place.cardHeight - place.first - place.other
+	entry.apart = y <= foot
+	entry.chosen.TextSize = small
+	entry.chosen.Position = UDim2.fromOffset(place.gap, if entry.apart then foot else place.first)
+	entry.chosen.Size = UDim2.fromOffset(room, place.other)
+end
+
+local function refreshPickerCards()
 	local store = profile()
 	local active = activeIndex()
+	local small = TouchLayout.smallText(TouchLayout.now())
 	for index, entry in pickerButtons do
 		local loadout = if store then store:getLoadout(index) else LoadoutConfig.sanitise(nil, nil)
 		entry.name.Text = weaponName(loadout[Enums.Slot.Primary])
-		--[[ Both of the other two on one line. The picker is where the choice is
+		--[[ Both of the other two as well. The picker is where the choice is
 		     actually made and it was summarising two slots out of three — a card
 		     that does not mention the melee is a card you have to leave to find
 		     out what you are picking. ]]
-		entry.sub.Text = string.format(
-			"%s   ·   %s",
-			weaponName(loadout[Enums.Slot.Secondary]),
-			weaponName(loadout[Enums.Slot.Melee])
-		)
+		entry.sidearm = weaponName(loadout[Enums.Slot.Secondary])
+		entry.melee = weaponName(loadout[Enums.Slot.Melee])
 		local selected = index == active
 		--[[ Two different states on the same row, so they must not look alike.
 		     ACTIVE is the one you spawn with and it FILLS; the keyboard cursor is
@@ -869,6 +932,10 @@ local function refreshPickerButtons()
 			then LAYOUT.BorderThickness + 1
 			else LAYOUT.BorderThickness
 		entry.title.TextColor3 = if selected then COLOR.AccentBright else COLOR.TextSecondary
+		-- The lines under the weapon as well: the gray they are in elsewhere is lost on the fill.
+		for _, label in { entry.sub, entry.last } do
+			label.TextColor3 = if selected then COLOR.TextPrimary else COLOR.TextDim
+		end
 		--[[ And its name, kept current here rather than only at build. The picker
 		     is built once and shown at the start of every round, so a loadout
 		     renamed between two of them would otherwise still be showing the name
@@ -887,20 +954,44 @@ local function refreshPickerButtons()
 			then 0.2
 			elseif selected then 0.55
 			else 0.94
-		entry.key.Visible = selected and not state.pickerLocked
-		entry.chosen.Visible = selected and state.pickerLocked
+		if state.pickerPlace then
+			layoutPickerCard(entry, state.pickerPlace, small)
+		end
+		local chosen = selected and state.pickerLocked
+		entry.key.Visible = selected and not chosen and entry.badged
+		entry.chosen.Visible = chosen
+		entry.title.Visible = entry.apart or not chosen
 	end
+end
 
+--[[ A line of the picker's own: under the cards, or in the heading where there is
+     no room under them. ]]
+local function sayInPicker(text: string, color: Color3)
+	local below = pickerFoot.Visible
+	pickerFoot.Text = text
+	pickerFoot.TextColor3 = color
+	pickerHead.title.Text = if below then "PICK A LOADOUT" else text
+	pickerHead.title.TextColor3 = if below then COLOR.TextPrimary else color
+end
+
+local function refreshPickerWords()
 	--[[ What happens if nobody presses anything. Stated rather than left to be
 	     discovered, because the whole point of a default is that it is fine —
-	     and a countdown with an unnamed consequence reads as a threat. ]]
-	if pickerFoot then
-		local name = nameFor(active)
-		pickerFoot.Text = if state.pickerLocked
-			then string.upper(name) .. " LOCKED IN"
-			else "KEEPING " .. string.upper(name) .. " IF YOU DO NOT CHOOSE"
-		pickerFoot.TextColor3 = if state.pickerLocked then COLOR.Accent else COLOR.TextDim
+	     and a countdown with an unnamed consequence reads as a threat. Not in
+	     the heading, which has the question itself to ask. ]]
+	local name = string.upper(nameFor(activeIndex()))
+	if state.pickerLocked then
+		sayInPicker(name .. " LOCKED IN", COLOR.Accent)
+	elseif pickerFoot.Visible then
+		sayInPicker("KEEPING " .. name .. " IF YOU DO NOT CHOOSE", COLOR.TextDim)
+	else
+		sayInPicker("PICK A LOADOUT", COLOR.TextPrimary)
 	end
+end
+
+local function refreshPickerButtons()
+	refreshPickerCards()
+	refreshPickerWords()
 end
 
 --[[
@@ -929,10 +1020,7 @@ local function choosePicker(index: number)
 	]]
 	local store = profile()
 	if not store or typeof(store.isReady) ~= "function" or not store:isReady() then
-		if pickerFoot then
-			pickerFoot.Text = "STILL LOADING YOUR LOADOUTS"
-			pickerFoot.TextColor3 = COLOR.Danger
-		end
+		sayInPicker("STILL LOADING YOUR LOADOUTS", COLOR.Danger)
 		UiSound.play(AudioConfig.UI.MenuBack)
 		return
 	end
@@ -955,6 +1043,7 @@ local function choosePicker(index: number)
 end
 
 local pickerObscured: () -> boolean
+local refreshPickerSize: () -> ()
 
 local function setPickerVisible(visible: boolean)
 	if not pickerGui then
@@ -963,14 +1052,10 @@ local function setPickerVisible(visible: boolean)
 	local was = pickerGui.Enabled
 	pickerGui.Enabled = visible
 	if visible then
-		--[[ No relayout here, deliberately. The footer is measured against the
-		     LONGEST phrasing its text can take rather than its current one, so
-		     the layout does not move when the wording changes from "KEEPING X IF
-		     YOU DO NOT CHOOSE" to "X LOCKED IN" — and nothing else about opening
-		     the picker changes what fits. Only the viewport does, and
-		     refreshPickerSize is wired to that. ]]
 		state.pickerLocked = false
 		state.pickerCursor = 0
+		-- What is round it on a phone is not what was there at the start of the last round.
+		refreshPickerSize()
 		state.pickerWindow = PICKER_SECONDS
 		state.pickerUntil = os.clock() + PICKER_SECONDS
 		if pickerBarFill then
@@ -1257,8 +1342,8 @@ local function buildPanel(layer: Frame)
 	pickBack.AnchorPoint = Vector2.new(1, 0)
 	pickBack.Position = UDim2.new(1, 0, PREVIEW_HEIGHT, 0)
 	--[[ Wider as well as taller on a phone. This is the way out of the picker and
-	     the only one a finger has — a controller presses B and a keyboard presses
-	     Escape, but touch has neither. ]]
+	     the only one a finger has: a controller presses B and a keyboard presses
+	     BACKSPACE, and touch has neither. ]]
 	pickBack.Size = if isTouch()
 		then UDim2.fromOffset(120, BACK_HEIGHT_TOUCH)
 		else UDim2.fromOffset(70, TEXT.Large)
@@ -1300,11 +1385,9 @@ local function buildPicker()
 	--[[ A real card, not a floating row of buttons. It has a background and an
 	     outline for one reason: this appears over a lit safe room with survivors
 	     moving through it, and the old transparent strip was regularly unreadable
-	     against a wall. It does NOT get a scrim — see PICKER_HEIGHT. ]]
+	     against a wall. It does NOT get a scrim — see PICKER_SECONDS. Where it is,
+	     how big, and where everything in it goes, is refreshPickerSize's. ]]
 	local root = Widgets.frame(layer, "Root", COLOR.Panel, PANEL.Transparency)
-	root.AnchorPoint = Vector2.new(0.5, 1)
-	root.Position = UDim2.new(0.5, 0, 1, -PICKER_BOTTOM)
-	root.Size = UDim2.fromOffset(PICKER_WIDTH, PICKER_HEIGHT)
 	Widgets.stroke(root, COLOR.Border)
 	pickerRoot = root
 
@@ -1312,19 +1395,15 @@ local function buildPicker()
 	     stays as well: the bar is what gets noticed and the number is what gets
 	     read, and neither does the other one's job. ]]
 	local barTrack = Widgets.frame(root, "BarTrack", COLOR.Background, 0.4)
-	barTrack.Size = UDim2.new(1, 0, 0, PICKER_BAR)
+	barTrack.Size = UDim2.new(1, 0, 0, TouchLayout.PickerBar)
 	pickerBarFill = Widgets.frame(barTrack, "Fill", COLOR.Accent, 0)
 	pickerBarFill.Size = UDim2.fromScale(1, 1)
 
 	local title = Widgets.label(root, "Title", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
-	title.Position = UDim2.fromOffset(LAYOUT.PanelPadding, PICKER_BAR)
-	title.Size = UDim2.new(0.6, 0, 0, PICKER_HEADER)
 	title.Text = "PICK A LOADOUT"
 
 	pickerClock = Widgets.label(root, "Clock", FONT.Numeric, TEXT.Large, COLOR.TextSecondary)
 	pickerClock.AnchorPoint = Vector2.new(1, 0)
-	pickerClock.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, PICKER_BAR)
-	pickerClock.Size = UDim2.fromOffset(48, PICKER_HEADER)
 	pickerClock.TextXAlignment = Enum.TextXAlignment.Right
 
 	--[[ The way through to the full editor, for the player whose answer is "none
@@ -1333,12 +1412,10 @@ local function buildPicker()
 	     back to the menu. ]]
 	local edit = Widgets.button(root, "Edit")
 	edit.AnchorPoint = Vector2.new(1, 0)
-	edit.Position = UDim2.new(1, -(LAYOUT.PanelPadding + 56), 0, PICKER_BAR)
-	edit.Size = UDim2.fromOffset(90, PICKER_HEADER)
 	local editLabel = Widgets.label(edit, "Label", FONT.Body, TEXT.Small, COLOR.TextDim)
 	editLabel.Size = UDim2.fromScale(1, 1)
-	editLabel.TextXAlignment = Enum.TextXAlignment.Right
 	editLabel.Text = "EDIT"
+	pickerHead = { title = title, edit = edit, word = editLabel, edge = Widgets.stroke(edit, COLOR.Border) }
 	Widgets.hover(trove, edit, editLabel)
 	trove:connect(edit.Activated, function()
 		UiSound.play(AudioConfig.UI.MenuConfirm)
@@ -1353,17 +1430,8 @@ local function buildPicker()
 		LoadoutController:open()
 	end)
 
-	local cardTop = PICKER_BAR + PICKER_HEADER
-	local cardHeight = PICKER_HEIGHT - cardTop - PICKER_FOOTER - LAYOUT.PanelPadding
-	local count = LoadoutConfig.MaxLoadouts
-	local usable = PICKER_WIDTH - LAYOUT.PanelPadding * 2 - CARD_GAP * (count - 1)
-	local cardWidth = usable / count
-
-	for index = 1, count do
+	for index = 1, LoadoutConfig.MaxLoadouts do
 		local button = Widgets.button(root, "Pick" .. index)
-		button.Position =
-			UDim2.fromOffset(LAYOUT.PanelPadding + (index - 1) * (cardWidth + CARD_GAP), cardTop)
-		button.Size = UDim2.fromOffset(cardWidth, cardHeight)
 		button.BackgroundColor3 = COLOR.Panel
 		button.BackgroundTransparency = 0.94
 		local stroke = Widgets.stroke(button, COLOR.Border)
@@ -1381,14 +1449,8 @@ local function buildPicker()
 			stroke.Color = if under then COLOR.AccentBright elseif selected then COLOR.Accent else COLOR.Border
 		end)
 
+		-- Truncated, because a name the player typed can be longer than its card.
 		local label = Widgets.label(button, "Title", FONT.Body, TEXT.Tiny, COLOR.TextSecondary)
-		label.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 4)
-		--[[ BADGE_WIDTH, not a guess. This reserved 18px against a badge that is
-		     46 wide, so on a card narrow enough for the two to meet the title drew
-		     straight through it and the card read "LOADOUTACTIVE". Truncated as
-		     well, because reserving the space only helps until the title itself is
-		     longer than what is left. ]]
-		label.Size = UDim2.new(1, -(LAYOUT.PanelPadding * 2 + BADGE_WIDTH + CARD_GAP), 0, TEXT.Body)
 		label.TextTruncate = Enum.TextTruncate.AtEnd
 		label.Text = nameFor(index)
 
@@ -1397,31 +1459,24 @@ local function buildPicker()
 		     difference in border colour. ]]
 		local key = Widgets.label(button, "Badge", FONT.Body, TEXT.Tiny, COLOR.Accent)
 		key.AnchorPoint = Vector2.new(1, 0)
-		key.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, 4)
-		key.Size = UDim2.fromOffset(BADGE_WIDTH, TEXT.Body)
 		key.TextXAlignment = Enum.TextXAlignment.Right
 		key.Text = "ACTIVE"
 		key.Visible = false
 
-		--[[ Truncated, not clipped. Nothing here clips its children, so on a phone
-		     — where three cards share about 456 reference pixels — "Kriss Vector
-		     .45" would otherwise be drawn straight across the card beside it. ]]
+		--[[ Truncated, not clipped. Nothing here clips its children, so a line still
+		     too long for its card would be drawn straight across the one beside it. ]]
 		local name = Widgets.label(button, "Name", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
-		name.Position = UDim2.fromOffset(LAYOUT.PanelPadding, TEXT.Body + 6)
-		name.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Large)
 		name.TextTruncate = Enum.TextTruncate.AtEnd
 
+		-- The pistol and the melee, on one line or on these two: see layoutPickerCard.
 		local sub = Widgets.label(button, "Sub", FONT.Body, TEXT.Small, COLOR.TextDim)
-		sub.Position = UDim2.fromOffset(LAYOUT.PanelPadding, TEXT.Body + TEXT.Large + 6)
-		sub.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Body)
 		sub.TextTruncate = Enum.TextTruncate.AtEnd
+		local last = Widgets.label(button, "Last", FONT.Body, TEXT.Small, COLOR.TextDim)
+		last.TextTruncate = Enum.TextTruncate.AtEnd
 
 		--[[ The confirmation, sitting on the card that was chosen rather than
 		     somewhere else on screen. Hidden until the press lands. ]]
 		local chosen = Widgets.label(button, "Chosen", FONT.Heading, TEXT.Tiny, COLOR.Background)
-		chosen.AnchorPoint = Vector2.new(0, 1)
-		chosen.Position = UDim2.new(0, LAYOUT.PanelPadding, 1, -4)
-		chosen.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Body)
 		chosen.Text = "LOCKED IN"
 		chosen.Visible = false
 
@@ -1431,8 +1486,14 @@ local function buildPicker()
 			title = label,
 			name = name,
 			sub = sub,
+			last = last,
 			key = key,
 			chosen = chosen,
+			sidearm = "",
+			melee = "",
+			-- Whether there is room for ACTIVE beside the name, and a line of its own for LOCKED IN.
+			badged = false,
+			apart = true,
 		}
 
 		trove:connect(button.Activated, function()
@@ -1442,143 +1503,101 @@ local function buildPicker()
 
 	--[[ The two halves of the footer. Both are sized in refreshPickerSize from
 	     what their text actually measures rather than from a fixed fraction of
-	     the panel — see there. Truncation is the backstop for the case where
-	     even the short hint does not fit. ]]
+	     the panel — see there. ]]
 	pickerFoot = Widgets.label(root, "Foot", FONT.Body, TEXT.Tiny, COLOR.TextDim)
 	pickerFoot.AnchorPoint = Vector2.new(0, 1)
-	pickerFoot.Position = UDim2.new(0, LAYOUT.PanelPadding, 1, 0)
-	pickerFoot.Size = UDim2.new(0.62, -LAYOUT.PanelPadding, 0, PICKER_FOOTER)
 	pickerFoot.TextTruncate = Enum.TextTruncate.AtEnd
 
 	pickerHint = Widgets.label(root, "Hint", FONT.Body, TEXT.Tiny, COLOR.TextDim)
 	pickerHint.AnchorPoint = Vector2.new(1, 1)
-	pickerHint.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, 0)
-	pickerHint.Size = UDim2.new(0.38, -LAYOUT.PanelPadding, 0, PICKER_FOOTER)
 	pickerHint.TextXAlignment = Enum.TextXAlignment.Right
-	pickerHint.TextTruncate = Enum.TextTruncate.AtEnd
 end
 
---[[ Fits the picker to the screen, and hides the number keys on a scheme that
-     has none. Same width problem as every other panel here: the layer's width in
-     reference pixels moves with the aspect ratio, and 720 hangs off both edges
-     of a phone held upright. ]]
 --[[
-	How wide a string draws, in reference pixels.
-
-	Everything in this panel lives inside a ScaleLayer, so a label's TextSize is
-	already in reference space and this measures in the same space the layout is
-	written in — no factor to apply.
-
-	Needed because the picker's footer is two labels, one pinned left and one
-	pinned right, and the strings are near the limit of the space at full width.
-	The panel narrows to fit a phone; the strings do not. Guessing at a fraction
-	was what put "IF YOU DO NOT CHOOSE" through "ENTER CONFIRM".
+	Puts the picker where there is room for it (UI/TouchLayout.loadout, which says
+	where that is and why) and everything in it where that leaves it. On a phone it
+	goes by what is over it and under it, so the loop in `start` asks again when
+	either has moved.
 ]]
-local function textWidth(text: string, font: Enum.Font, size: number): number
-	local ok, bounds = pcall(function()
-		return TextService:GetTextSize(text, size, font, MEASURE_BOUND)
-	end)
-	if ok and typeof(bounds) == "Vector2" then
-		return bounds.X
-	end
-	--[[ A conservative estimate if the service refuses. RobotoCondensed and
-	     Oswald both run under 0.6em per glyph, so this over-estimates, and
-	     over-estimating only costs a shorter hint. ]]
-	return #text * size * 0.6
-end
-
-local function refreshPickerSize()
+function refreshPickerSize()
 	if not pickerRoot then
 		return
 	end
-	local camera = Workspace.CurrentCamera
-	local factor = ScaleLayer.getFactor()
-	local viewport = if camera and factor > 0 then camera.ViewportSize / factor else nil
-	local available = if viewport then viewport.X else PICKER_WIDTH
-	local width = math.min(PICKER_WIDTH, math.max(available - LAYOUT.ScreenMargin * 2, 300))
-	--[[ On touch it stands where the interact prompt does, between the team's
-	     panels and the pad: in the middle it lay on JUMP and CROUCH, and a tap
-	     for one of those took LOADOUT 3. Not on a phone, where that room is too
-	     narrow for three names. ]]
-	local middle = UDim.new(0.5, 0)
 	local screen = TouchLayout.now()
-	if screen.touch and not screen.short then
-		local left, right = TouchLayout.promptRoom(screen)
-		width = math.min(PICKER_WIDTH, right - left)
-		middle = UDim.new(0, (left + right) / 2)
-	end
-	pickerRoot.Position = UDim2.new(middle, UDim.new(1, -PICKER_BOTTOM))
-	pickerRoot.Size = UDim2.fromOffset(width, PICKER_HEIGHT)
+	local small = TouchLayout.smallText(screen)
+	local above, below = TopStack.bottom(), TouchLayout.columnFloor()
+	state.pickerAbove, state.pickerBelow = above, below
+	-- The wave block by itself is narrow this far down, and the picker starts beside its last line.
+	local reach =
+		TopStack.beside(TouchLayout.cardTop(screen) - LAYOUT.ElementGap - LAYOUT.BorderThickness, above)
+	local place = TouchLayout.loadout(screen, #pickerButtons, if reach > 0 then above else 0, below)
+	state.pickerPlace = place
+	pickerRoot.Position = UDim2.fromOffset(place.left, place.top)
+	pickerRoot.Size = UDim2.fromOffset(place.width, place.height)
+	-- Solid on a phone, where it is over two cards with words on them.
+	pickerRoot.BackgroundTransparency = if screen.short then 0 else PANEL.Transparency
 
-	local count = LoadoutConfig.MaxLoadouts
-	local usable = width - LAYOUT.PanelPadding * 2 - CARD_GAP * (count - 1)
-	local cardWidth = usable / count
-	local cardTop = PICKER_BAR + PICKER_HEADER
-	local cardHeight = PICKER_HEIGHT - cardTop - PICKER_FOOTER - LAYOUT.PanelPadding
+	local headed = place.header > 0
+	pickerHead.title.Visible = headed
+	pickerHead.title.Position = UDim2.fromOffset(place.gap, TouchLayout.PickerBar)
+	pickerHead.title.Size = UDim2.new(0.6, 0, 0, place.header)
+	pickerClock.Visible = headed
+	pickerClock.Position = UDim2.new(1, -place.gap, 0, TouchLayout.PickerBar)
+	pickerClock.Size = UDim2.fromOffset(48, place.header)
+
+	local cell = place.edit > 0
+	local edit = pickerHead.edit
+	pickerHead.edge.Enabled = cell
+	pickerHead.word.TextXAlignment = if cell then Enum.TextXAlignment.Center else Enum.TextXAlignment.Right
+	edit.Position = if cell
+		then UDim2.new(1, -place.gap, 0, place.cardTop)
+		else UDim2.new(1, -(place.gap + 56), 0, TouchLayout.PickerBar)
+	edit.Size = if cell
+		then UDim2.fromOffset(place.edit, place.cardHeight)
+		else UDim2.fromOffset(90, place.header)
+
 	for index, entry in pickerButtons do
-		entry.button.Position =
-			UDim2.fromOffset(LAYOUT.PanelPadding + (index - 1) * (cardWidth + CARD_GAP), cardTop)
-		entry.button.Size = UDim2.fromOffset(cardWidth, cardHeight)
+		local across = place.gap + (index - 1) * (place.cardWidth + place.gap)
+		entry.button.Position = UDim2.fromOffset(across, place.cardTop)
+		entry.button.Size = UDim2.fromOffset(place.cardWidth, place.cardHeight)
 	end
+	refreshPickerCards()
 
 	--[[
-		The key hint, only where those keys exist. A phone is told to tap and a
+		The key hint, only where those keys exist. A finger is told to tap and a
 		pad is told nothing, because a pad player is already moving a highlight
 		they can see.
 
-		Then the footer is divided by what the two strings MEASURE rather than by
-		a fixed 0.62/0.38 split. The split was fine at the full 720 and wrong
-		everywhere else: the panel shrinks to fit the screen and the strings do
-		not, so the left label ran under the right one and the picker read
-		"...IF YOU DO NOT CHOOSDOSE  ENTER CONFIRM".
-
-		The hint gets what it needs and the foot gets the rest, because the hint
-		is the shorter of the two and is the one that tells you which key to
-		press. If even the short hint cannot fit beside a foot worth reading, the
-		hint goes — the foot states what happens if you do nothing, which is the
-		half a player who is out of room most needs.
+		It is there only beside the whole of the other half, which says what
+		happens if you do nothing and is what a player who is out of room most
+		needs. The whole of it is its longest phrasing and not its current one, or
+		the two would run into each other when the wording changes, with the widest
+		name a player can have typed: M is the widest glyph in the face.
 	]]
-	if pickerHint then
-		local wanted = if isTouch() then "TAP TO CHOOSE" else "◄ ►  CHOOSE      ENTER  CONFIRM"
-		local room = width - LAYOUT.PanelPadding * 2
-		local hintWidth = textWidth(wanted, FONT.Body, TEXT.Tiny)
-
-		--[[
-			The foot's longest phrasing, not its current one: the text changes
-			between "KEEPING X IF YOU DO NOT CHOOSE" and "X LOCKED IN" while the
-			picker is open, and a layout measured from the short one would start
-			overlapping the moment it grew back.
-
-			And X is now whatever the player CALLED it, which is why the name in
-			the measurement is the widest one they could have typed rather than
-			the widest default. "LOADOUT 3" is nine characters and a name can be
-			eighteen; measured against the default, the first player to name a
-			loadout properly would have pushed this line back under the hint.
-
-			M is the widest glyph in the face, so this over-reserves for any real
-			name — which is the safe direction: the hint is the half this layout
-			is willing to drop when there is no room, and it says so below.
-		]]
-		local footWidth = textWidth(
-			"KEEPING " .. string.rep("M", LoadoutConfig.MaxNameLength) .. " IF YOU DO NOT CHOOSE",
-			FONT.Body,
-			TEXT.Tiny
-		)
-
-		if hintWidth + footWidth + FOOTER_GAP > room and not isTouch() then
-			wanted = "ENTER  CONFIRM"
-			hintWidth = textWidth(wanted, FONT.Body, TEXT.Tiny)
+	local room = place.width - place.gap * 2
+	local longest =
+		string.format("KEEPING %s IF YOU DO NOT CHOOSE", string.rep("M", LoadoutConfig.MaxNameLength))
+	local free = room - lineWidth(longest, small, FONT.Body) - FOOTER_GAP
+	local hint, hintWidth = "", 0
+	if place.footer > 0 and scheme() ~= "Gamepad" then
+		for _, words in if isTouch() then PICKER_HINTS.finger else PICKER_HINTS.keys do
+			local wide = lineWidth(words, small, FONT.Body)
+			if hint == "" and wide <= free then
+				-- With the gap in its box, where nothing else is.
+				hint, hintWidth = words, wide + FOOTER_GAP
+			end
 		end
-
-		local fits = hintWidth + FOOTER_MIN_FOOT + FOOTER_GAP <= room
-		pickerHint.Text = wanted
-		pickerHint.Visible = scheme() ~= "Gamepad" and fits
-		pickerHint.Size = UDim2.fromOffset(hintWidth, PICKER_FOOTER)
-
-		if pickerFoot then
-			local taken = if pickerHint.Visible then hintWidth + FOOTER_GAP else 0
-			pickerFoot.Size = UDim2.fromOffset(math.max(room - taken, 0), PICKER_FOOTER)
-		end
+	end
+	pickerHint.Text = hint
+	pickerHint.TextSize = small
+	pickerHint.Position = UDim2.new(1, -place.gap, 1, 0)
+	pickerHint.Size = UDim2.fromOffset(hintWidth, place.footer)
+	pickerFoot.TextSize = small
+	pickerFoot.Position = UDim2.new(0, place.gap, 1, 0)
+	pickerFoot.Size = UDim2.fromOffset(room - hintWidth, place.footer)
+	if pickerFoot.Visible ~= (place.footer > 0) then
+		pickerFoot.Visible = place.footer > 0
+		refreshPickerWords()
 	end
 end
 
@@ -1731,8 +1750,7 @@ end
 
 	A full-screen editor nobody can click a single control in is what that
 	produced: CLOSE, the loadout cards, the slot rows, SET ACTIVE and the rename
-	box all unreachable, with Escape the only way out. That is the exact case
-	FreeCursor was written for.
+	box all unreachable. That is the exact case FreeCursor was written for.
 ]]
 function LoadoutController:open()
 	if state.open then
@@ -1932,6 +1950,11 @@ function LoadoutController:start()
 				end
 			end
 
+			-- A warning came up over it, or somebody joined and has a health bar under it.
+			if TopStack.bottom() ~= state.pickerAbove or TouchLayout.columnFloor() ~= state.pickerBelow then
+				refreshPickerSize()
+			end
+
 			local remaining = state.pickerUntil - os.clock()
 			if remaining <= 0 then
 				setPickerVisible(false)
@@ -1990,22 +2013,14 @@ function LoadoutController:start()
 		end
 	end)
 
-	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
-		if not state.open then
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.ButtonB then
-			if state.choosing ~= "" then
-				LoadoutController:_closePicker()
-			else
-				LoadoutController:close()
-			end
-			return
-		end
-		if not processed and input.KeyCode == Enum.KeyCode.Escape then
+	-- The weapon list is over the rest of the panel, so it is the first to go.
+	trove:add(WayBack.on(gui, function()
+		if state.choosing ~= "" then
+			LoadoutController:_closePicker()
+		else
 			LoadoutController:close()
 		end
-	end)
+	end))
 end
 
 function LoadoutController:destroy()

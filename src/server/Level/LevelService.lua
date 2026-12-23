@@ -1944,7 +1944,7 @@ local function findStartPads(): string?
 		return nil
 	end
 
-	local pads, furthest = StartPads.lay(root, spawns)
+	local pads, furthest, report = StartPads.lay(root, spawns, placed > 0)
 	for _, pad in pads do
 		table.insert(startPads, pad)
 	end
@@ -1957,22 +1957,37 @@ local function findStartPads(): string?
 	)
 	if #pads == 0 then
 		return string.format(
-			"%s: %s, and the game found no open floor within %d studs of the spawn to lay any on. So that the "
+			"%s: %s, and the game found nowhere within %d studs of the spawn to lay any (%s). So that the "
 				.. "team starts near something, %s",
 			root.Name,
 			why,
 			SPAWN_PADS.Furthest,
+			StartPads.told(report),
 			byHand
 		)
 	end
+	--[[ What the first search turned down, wherever it could not lay them all: on a
+	     map nobody can see from here, this line is the only way to learn why. ]]
+	local refusals = ""
+	if #pads < SPAWN_PADS.Count or report.search > 1 then
+		refusals = string.format(
+			"%s (%s). ",
+			if report.search > 1
+				then "There was no open, level, anchored floor for them, so they are on the best there is"
+				else "There was room for no more",
+			StartPads.told(report)
+		)
+	end
 	return string.format(
-		"%s: %s, so the game laid %d automatic pads round the spawn, up to %.0f studs out (%s). That does the "
-			.. "job. To choose the spots yourself instead, %s. %s",
+		"%s: %s, so the game laid %d automatic pad%s round the spawn, up to %.0f studs out (%s). That does the "
+			.. "job. %sTo choose the spots yourself instead, %s. %s",
 		root.Name,
 		why,
 		#pads,
+		if #pads == 1 then "" else "s",
 		furthest,
 		SPAWN_PADS.Folder,
+		refusals,
 		byHand,
 		if #own > 0
 			then "Running studio-scripts/TagMap.lua again puts some there as well, but it replaces the FL_Nodes "

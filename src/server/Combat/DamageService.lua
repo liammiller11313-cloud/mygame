@@ -400,9 +400,9 @@ end
 	kind's own gibThreshold is weighed against the raw overkill, so it sees the
 	whole blast too, and a full-health Spitter (threshold 60) now bursts to any
 	blast of 170 or more, as it would to one bullet that hard in the chest. Both
-	are up close only: from ContactRange (22 studs) out no blast bursts a body
+	are at arm's length only: from ShotgunGibRange out no blast bursts a body
 	that can lose a limb, however much of it landed, and there the tally only
-	decides whether the limb it struck comes off (ShotgunGibsOnlyInContact).
+	decides whether a limb comes off (ShotgunGibsOnlyUpClose).
 	The kill and its rewards never read the gore level, so this changes only
 	what is left lying.
 

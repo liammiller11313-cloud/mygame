@@ -57,6 +57,7 @@ local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TouchLayout = require(script.Parent.TouchLayout)
 local UiSound = require(script.Parent.UiSound)
+local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
@@ -264,8 +265,8 @@ local KEYS = {
 	{ "CLR", "0", "ENTER" },
 }
 
---[[ The keyboard on the pad: both rows of digits, Enter, and Backspace (BACK,
-     which takes the last digit off; the pad itself has only CLR). ]]
+--[[ The keyboard on the pad: both rows of digits and Enter. Backspace is the way
+     back as well (see start), so it is not one of these. ]]
 local TYPED: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.Zero] = "0",
 	[Enum.KeyCode.One] = "1",
@@ -289,13 +290,17 @@ local TYPED: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.KeypadNine] = "9",
 	[Enum.KeyCode.Return] = "ENTER",
 	[Enum.KeyCode.KeypadEnter] = "ENTER",
-	[Enum.KeyCode.Backspace] = "BACK",
 }
 
 --[[ How long a pad sits on its success before it closes itself: long enough
      to read ACCESS GRANTED or PANEL UNLOCKED, short enough not to stand
      between a player and the next thing. ]]
 local GRANT_DWELL = 1.1
+
+--[[ How long after a digit came off Backspace still only rubs out: a run of
+     presses is somebody clearing the pad, and the one past the last digit is
+     not them leaving it. ]]
+local ERASE_RUN = 0.6
 
 local VaultController = {}
 
@@ -348,6 +353,8 @@ local state = {
 	     number so a leading zero survives — 0832 is a perfectly good code and a
 	     number would silently make it 832. ]]
 	input = "",
+	-- When Backspace last took a digit off it, by os.clock(). See the way back in start.
+	erasedAt = -math.huge,
 	digits = 4,
 	--[[ Absolute server-time stamp the keypad will take another answer at, from
 	     the server. Never a countdown: the client subtracts its own clock, so it
@@ -492,7 +499,7 @@ local function press(key: string)
 		return
 	end
 
-	-- Backspace, from the keyboard: the last digit off.
+	-- Backspace, from the keyboard: the last digit off. The pad itself has only CLR.
 	if key == "BACK" then
 		if state.input ~= "" then
 			state.input = string.sub(state.input, 1, -2)
@@ -1612,12 +1619,21 @@ function VaultController:start()
 		end
 	end)
 
-	-- B closes, as on every other panel.
-	trove:connect(UserInputService.InputBegan, function(input: InputObject)
-		if state.open and input.KeyCode == Enum.KeyCode.ButtonB then
-			VaultController:close()
+	--[[ B closes, as on every other panel, and so does Backspace on a page or on a
+	     pad with nothing typed. While there is a digit it takes that off. ]]
+	trove:add(WayBack.on(gui, function(key: Enum.KeyCode)
+		if key == Enum.KeyCode.Backspace and state.mode == "keypad" then
+			if state.input ~= "" then
+				state.erasedAt = os.clock()
+				press("BACK")
+				return
+			end
+			if os.clock() - state.erasedAt < ERASE_RUN then
+				return
+			end
 		end
-	end)
+		VaultController:close()
+	end))
 end
 
 function VaultController:destroy()

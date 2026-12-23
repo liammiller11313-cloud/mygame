@@ -49,6 +49,7 @@ local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiSound = require(script.Parent.UiSound)
 local TouchLayout = require(script.Parent.TouchLayout)
+local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
@@ -61,8 +62,7 @@ local PA = Attributes.Player
 
 local player = Players.LocalPlayer
 
---[[ Wide enough for "WAITING…" over "3 / 4 READY" without either wrapping, and
-     PANEL.RowHeightTouch tall so it is a real target on a phone. ]]
+-- Wide enough for "WAITING…" over "3 / 4 READY" without either wrapping. How tall is applyTouchSizing's.
 local READY_WIDTH = 168
 
 local PANEL_WIDTH = 660
@@ -101,6 +101,7 @@ local gui: ScreenGui
 local panel: Frame
 local closeButton: TextButton
 local scrim: TextButton? = nil
+local fade: UIGradient
 local balanceLabel: TextLabel
 local list: ScrollingFrame
 local footRule: Frame
@@ -124,6 +125,10 @@ local readyButton: TextButton
 local readyStroke: UIStroke
 local readyLabel: TextLabel
 local readyCount: TextLabel
+--[[ The seconds to wave 1, in the other half of READY's row. This panel opens by
+     itself over the big number in the middle of the screen, and whoever is reading
+     it is who that number is for. ]]
+local startLabel: TextLabel
 
 local state = {
 	open = false,
@@ -264,9 +269,12 @@ local function setSuppressed(value: boolean, soft: boolean?)
 	--[[ No click-eater during the soft hold. It covered the whole screen above
 	     the touch pad, the thumbstick and the prompts, so on a phone every tap
 	     meant for them closed the panel instead. Fire is muted, so a click into
-	     the world does not shoot. ]]
+	     the world does not shoot. A panel fades toward its foot, for a scrim to be
+	     behind it: with none this one stays whole, or on a phone the hotbar is read
+	     through its last line. ]]
 	if scrim then
 		scrim.Visible = not wantSoft
+		fade.Enabled = not wantSoft
 	end
 
 	if wantSoft then
@@ -363,6 +371,15 @@ end
 
 -- ── drawing ─────────────────────────────────────────────────────────────────
 
+-- In the words the big number has over it (WaveController).
+local function refreshStart()
+	local waves = Registry.find("WaveController")
+	local left = if waves then waves:getWaveTimeRemaining() else 0
+	startLabel.Text = if left > 0
+		then string.format("%s %d", if holding() then "STARTS IN" else "FIRST WAVE IN", math.ceil(left))
+		else ""
+end
+
 local function refresh()
 	if not state.open then
 		return
@@ -445,8 +462,12 @@ local function refresh()
 		row.frame.BackgroundTransparency = if recommended then 0.86 else 0.94
 	end
 
-	if readyRoot.Visible ~= hold then
+	-- The seconds stay for whoever the gate did not wait for, and is still deciding: see closeAfterHold.
+	local counting = Workspace:GetAttribute(GA.WavePhase) == PHASE_PREP
+	refreshStart()
+	if readyRoot.Visible ~= hold or startLabel.Visible ~= counting then
 		readyRoot.Visible = hold
+		startLabel.Visible = counting
 		applyTouchSizing()
 	end
 	if hold then
@@ -475,7 +496,10 @@ end
 -- ── build ───────────────────────────────────────────────────────────────────
 
 function applyTouchSizing()
-	local height = if isTouch() then ROW_HEIGHT_TOUCH else ROW_HEIGHT
+	-- READY and every BUY are at least a fingertip tall, which on a phone is more than the touch height.
+	local tap = if isTouch() then TouchLayout.now().tap else 0
+	local height = if isTouch() then math.max(ROW_HEIGHT_TOUCH, tap + 16) else ROW_HEIGHT
+	local readyHeight = math.max(PANEL.RowHeightTouch, tap)
 	for _, row in rows do
 		row.frame.Size = UDim2.new(1, -PANEL.ScrollBarWidth - 2, 0, height)
 		row.button.Size = UDim2.fromOffset(BUY_WIDTH, height - 16)
@@ -489,9 +513,11 @@ function applyTouchSizing()
 		     bottom of the BUY column, and a tap on the last BUY readied up. ]]
 		local bottom = PANEL.FooterHeight
 			+ LAYOUT.PanelPadding
-			+ (if readyRoot and readyRoot.Visible then PANEL.RowHeightTouch else 0)
+			+ (if readyRoot.Visible or startLabel.Visible then readyHeight else 0)
 		list.Position = UDim2.fromOffset(LAYOUT.PanelPadding, top)
 		list.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -(top + bottom))
+		readyRoot.Size = UDim2.fromOffset(READY_WIDTH, readyHeight)
+		startLabel.Size = UDim2.new(1, -(READY_WIDTH + LAYOUT.PanelPadding * 3), 0, readyHeight)
 	end
 end
 
@@ -601,6 +627,7 @@ local function build()
 	panel = chrome.frame
 	closeButton = chrome.close
 	scrim = chrome.scrim
+	fade = panel:FindFirstChildWhichIsA("UIGradient") :: UIGradient
 
 	balanceLabel = Widgets.label(panel, "Balance", FONT.Numeric, TEXT.Body, COLOR.Accent)
 	balanceLabel.AnchorPoint = Vector2.new(1, 0)
@@ -667,8 +694,12 @@ local function build()
 	readyRoot = Widgets.frame(panel, "Ready", COLOR.Panel, 1)
 	readyRoot.AnchorPoint = Vector2.new(1, 1)
 	readyRoot.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, -PANEL.FooterHeight)
-	readyRoot.Size = UDim2.fromOffset(READY_WIDTH, PANEL.RowHeightTouch)
 	readyRoot.Visible = false
+
+	startLabel = Widgets.label(panel, "Start", FONT.Heading, TEXT.Large, COLOR.Accent)
+	startLabel.AnchorPoint = Vector2.new(0, 1)
+	startLabel.Position = UDim2.new(0, LAYOUT.PanelPadding, 1, -PANEL.FooterHeight)
+	startLabel.Visible = false
 
 	readyButton = Widgets.button(readyRoot, "Button")
 	readyButton.Size = UDim2.fromScale(1, 1)
@@ -785,6 +816,15 @@ function RequisitionController:start()
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.ReadyNeeded), refresh)
 	trove:connect(player:GetAttributeChangedSignal(PA.Scrip), refresh)
 	trove:connect(player:GetAttributeChangedSignal(PA.Ready), refresh)
+	-- All but the seconds to wave 1, and those only while there is somebody to read them.
+	trove:add(task.spawn(function()
+		while true do
+			task.wait(0.2)
+			if state.open and startLabel.Visible then
+				refreshStart()
+			end
+		end
+	end))
 
 	--[[
 		The pre-round window opens the panel by itself.
@@ -917,23 +957,15 @@ function RequisitionController:start()
 		if not state.open or os.clock() - state.openedAt < SAME_PRESS then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.ButtonB then
-			RequisitionController:dismiss()
-			return
-		end
 		-- During the soft hold the panel's own key is muted, so it arrives
 		-- processed; it is still the way to close what the hold auto-opened.
 		if boundToPanel(input.KeyCode) and (not processed or (state.softSuppressed and not typing())) then
 			RequisitionController:dismiss()
-			return
-		end
-		if processed then
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.Escape then
-			RequisitionController:dismiss()
 		end
 	end)
+	trove:add(WayBack.on(gui, function()
+		RequisitionController:dismiss()
+	end))
 
 	local viewportConnection: RBXScriptConnection? = nil
 	local function watchViewport()

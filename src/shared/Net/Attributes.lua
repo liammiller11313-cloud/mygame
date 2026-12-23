@@ -60,6 +60,11 @@ Attributes.Player = table.freeze({
 	     Shot n's seed is ShotPattern.seedFor(base, n) on both machines, so the
 	     client can predict its pellets and can no longer choose them. ]]
 	ShotSeed = "FL_ShotSeed", -- integer
+	--[[ How many of this player's shots the server has dealt with, taken or refused.
+	     A refused one changes nothing in the ammo below, and the shooter's screen has
+	     already counted it as spent: this is how it knows that nothing is still on
+	     its way and that the server's number is the right one. ]]
+	ShotsHeard = "FL_ShotsHeard", -- integer
 	Health = "FL_Health", -- number, 0-100 permanent health
 	TempHealth = "FL_TempHealth", -- number, decaying pills/adrenaline buffer
 	IncapCount = "FL_IncapCount", -- number, incaps this map; drives black & white

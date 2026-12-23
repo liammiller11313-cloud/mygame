@@ -77,6 +77,7 @@ local Glyph = require(script.Parent.Glyph)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
+local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
 local FreeCursor = require(script.Parent.FreeCursor)
 
@@ -214,6 +215,8 @@ local state = {
 	--[[ The keybind row waiting for an input, and when it started waiting. ]]
 	capturing = nil :: any,
 	captureAt = 0,
+	-- When a waiting row last took a press, by os.clock(): the way back hears that press too.
+	heardAt = -math.huge,
 	--[[ REDUCE MOTION has no saved answer and follows Roblox's own switch. Set
 	     by init and by RESET DEFAULTS, cleared by the row's first change. ]]
 	followsRoblox = false,
@@ -504,9 +507,10 @@ local function boundKeyText(action: string): string
 end
 
 --[[ The keys that do something no row here can say. Roblox walks and turns the view
-     with these and opens its chat, P pauses, and O is this screen. A verb is asked
-     before any of them and keeps the press to itself, so MELEE put on W swung, and
-     nobody could walk forward. ]]
+     with these and opens its chat, P pauses, BACKSPACE goes back a screen
+     (UI/WayBack), and O is this screen. A verb is asked before any of them and
+     keeps the press to itself, so MELEE put on W swung, and nobody could walk
+     forward. ]]
 local SPOKEN_FOR: { [any]: string } = {
 	[Enum.KeyCode.W] = "WALKING",
 	[Enum.KeyCode.A] = "WALKING",
@@ -518,6 +522,7 @@ local SPOKEN_FOR: { [any]: string } = {
 	[Enum.KeyCode.Right] = "LOOKING",
 	[Enum.KeyCode.Slash] = "CHAT",
 	[Enum.KeyCode.P] = "PAUSE",
+	[Enum.KeyCode.Backspace] = "GOING BACK",
 	[Enum.KeyCode.O] = "SETTINGS",
 }
 
@@ -951,13 +956,14 @@ end
 --[[ The line under the rows. While the server has not said what it kept, what is
      changed now will not be kept either, a key as little as a volume, and that is
      said rather than left to be found out. After that CONTROLS says how a key is
-     changed, but only to somebody with keys: a touch screen has none, and every
-     button on a controller has its verb already. ]]
+     changed, and which one goes back, since that has no row; but only to somebody
+     with keys: a touch screen has none, and every button on a controller has its
+     verb already. ]]
 local function refreshHint()
 	local keys = state.category == "CONTROLS" and currentScheme() == "Desktop"
 	hint.Text = if not state.kept
 		then "CHANGES LAST UNTIL YOU LEAVE THE GAME"
-		elseif keys then "SELECT A ROW, THEN PRESS THE KEY YOU WANT"
+		elseif keys then "SELECT A ROW, THEN PRESS A KEY · BACKSPACE (MAC: DELETE) GOES BACK"
 		else "CHANGES APPLY IMMEDIATELY"
 end
 
@@ -1105,9 +1111,9 @@ end
 --[[
 	Turns a captured input into a binding.
 
-	The two refusals are deliberate. Escape belongs to Roblox — binding it means
-	losing the platform menu — and a key that already does something is refused
-	with the name of what has it rather than taken: see ownerOf.
+	The two refusals are deliberate. Escape opens Roblox's own menu whatever it is
+	bound to, so it only ends the asking; and a key that already does something is
+	refused with the name of what has it rather than taken: see ownerOf.
 ]]
 local function completeCapture(key: any)
 	local row = state.capturing
@@ -1810,13 +1816,19 @@ function SettingsController:start()
 	end
 	trove:connect(UserInputService.InputEnded, endHold)
 
+	-- Not on the press a row was waiting for, whichever of the two listeners hears it first.
+	trove:add(WayBack.on(gui, function()
+		if not state.capturing and os.clock() - state.heardAt >= CAPTURE_GRACE then
+			SettingsController:close()
+		end
+	end))
+
 	--[[
 		Opening it mid-round.
 
-		O rather than Escape, which belongs to Roblox and cannot be taken without
-		taking the platform menu with it. The view/select button is the pad's
-		equivalent and is the one face button Roblox leaves alone — Start is its
-		own menu.
+		O rather than Escape, which belongs to Roblox and cannot be taken. The
+		view/select button is the pad's equivalent and is the one face button
+		Roblox leaves alone — Start is its own menu.
 	]]
 	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
 		--[[ A capture has to see the key BEFORE the processed check: the panel is
@@ -1826,6 +1838,7 @@ function SettingsController:start()
 			if os.clock() - state.captureAt < CAPTURE_GRACE then
 				return
 			end
+			state.heardAt = os.clock()
 			if input.KeyCode == Enum.KeyCode.Escape then
 				endCapture()
 				return
@@ -1839,15 +1852,6 @@ function SettingsController:start()
 			then
 				completeCapture(input.UserInputType)
 			end
-			return
-		end
-
-		--[[ B closes it, which is what B does on every console screen there has
-		     ever been. Checked before the processed guard because the panel is
-		     focused while it is up, so its own presses arrive marked processed —
-		     and a pad player who cannot back out of a menu is stuck in it. ]]
-		if state.open and input.KeyCode == Enum.KeyCode.ButtonB then
-			SettingsController:close()
 			return
 		end
 

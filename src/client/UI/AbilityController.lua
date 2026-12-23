@@ -45,7 +45,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ContextActionService = game:GetService("ContextActionService")
 local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -65,6 +64,7 @@ local PadGlyph = require(script.Parent.PadGlyph)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TouchLayout = require(script.Parent.TouchLayout)
 local UiSound = require(script.Parent.UiSound)
+local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
 
 local GA = Attributes.Game
@@ -151,7 +151,7 @@ local stack: Frame
 local reticle: Frame
 local reticleLabel: TextLabel
 local reticleHint: TextLabel
---[[ The way out of a placement on a phone, where Escape and B do not exist.
+--[[ The way out of a placement on a phone, where Backspace and B do not exist.
      Shown on touch only — see `build`. ]]
 local reticleCancel: TextButton
 
@@ -175,7 +175,8 @@ local state = {
 	     field or an airstrike, whose target is a patch of floor rather than an
 	     object that has to fit somewhere. ]]
 	ghost = nil :: Model?,
-	ghostOk = false,
+	-- What the ghost was last coloured for, and nil while it has not been yet.
+	ghostOk = nil :: boolean?,
 	--[[ What the prompt currently says. Compared against rather than written
 	     blindly: stepGhost runs every frame, and re-setting a TextLabel to the
 	     string it already holds is a layout pass sixty times a second. ]]
@@ -683,9 +684,11 @@ local function beginAim(slot: number)
 		if ghost then
 			aimTrove:add(ghost)
 		end
-		--[[ Forced to disagree, so the first stepGhost paints it whichever it
-		     actually is rather than trusting the colour it was cloned with. ]]
-		state.ghostOk = false
+		--[[ Neither yes nor no, so the first stepGhost paints it whichever it
+		     actually is. It said no here, which is also the answer to a spot too
+		     far off: that was no change, and the ghost stood there in the green it
+		     is made in with TOO FAR AWAY written over it. ]]
+		state.ghostOk = nil
 	end
 	--[[ Back to the plain instruction on every entry. Without a ghost nothing
 	     ever rewrites it, so an airstrike opened right after a refused turret
@@ -741,17 +744,14 @@ local function beginAim(slot: number)
 		ContextActionService:UnbindAction(AIM_ACTION)
 	end)
 
-	--[[ Cancelling stays a plain listener, and deliberately ignores
-	     `processed`: B is crouch, which InputController sinks, so every B press
-	     arrives processed and a pad player could never back out of a red ghost.
-	     Crouching as you back out is harmless. Escape is the Roblox menu's, and
-	     opening that menu is as good a reason to drop the aim as any. ]]
-	aimTrove:connect(UserInputService.InputBegan, function(input: InputObject)
-		if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.ButtonB then
-			endAim()
-			UiSound.play(AudioConfig.UI.MenuBack)
-		end
-	end)
+	--[[ Backed out of like a screen (UI/WayBack), with whatever is over the round
+	     going first. On a pad B is crouch as well, and crouching as you back out
+	     is harmless. Roblox's own menu, which is what Escape opens, is as good a
+	     reason to drop the aim as any. ]]
+	aimTrove:add(WayBack.on(gui, function()
+		endAim()
+		UiSound.play(AudioConfig.UI.MenuBack)
+	end))
 	aimTrove:connect(GuiService.MenuOpened, endAim)
 end
 
@@ -1049,7 +1049,7 @@ local function build()
 	--[[
 		A real way out, for the one scheme with no cancel key.
 
-		Escape is the keyboard's and B is the pad's, and a phone has neither. A
+		Backspace is the keyboard's and B is the pad's, and a phone has neither. A
 		touch player who opened a placement and changed their mind could not back
 		out of it: a second tap on the ability confirms, and confirming is REFUSED
 		on a red spot — so aiming at the sky and thinking better of it left them

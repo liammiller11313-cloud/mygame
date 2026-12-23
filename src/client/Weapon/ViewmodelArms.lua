@@ -18,6 +18,11 @@
 	two smaller files.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ModelFacing = require(Shared.Util.ModelFacing)
+
 local ViewmodelArms = {}
 
 -- ── arms ────────────────────────────────────────────────────────────────────
@@ -48,12 +53,33 @@ local ViewmodelArms = {}
 	something the player will never look at.
 ]]
 
--- Where the hands sit on the weapon, as fractions of its own bounding box, so
--- the same numbers land correctly on a pistol and on a battle rifle.
+-- Where the two hands sit on a gun with a stock, as fractions of its own bounding
+-- box, so the same numbers land correctly on a machine pistol and on a battle rifle.
 local GRIP_BACK = 0.16 -- toward the shooter, along the weapon's length
 local GRIP_DROP = 0.34 -- below the bore line: a grip hangs under the receiver
 local SUPPORT_FORWARD = 0.28 -- the off hand, forward along the handguard
 local SUPPORT_DROP = 0.22
+
+--[[
+	The hand of a weapon that has only the one: a melee weapon, a pistol, each gun of
+	a pair. Nothing else in the picture holds it, so it closes ROUND the handle (see
+	handleOf) and the fractions above do not place it. They put it under the weapon
+	by a third of its height, which for the Fire Axe is its head, and behind it: the
+	axe hung in the air, and of a pistol's hand an ordinary avatar showed nothing.
+
+	Across is how wide it is drawn, as a share of how far off the weapon is held, so
+	it is as big on the screen with a knife as with an axe. These weapons are drawn
+	at a third to a half of their size in the world, and an avatar's own hand, a stud
+	across, would hide the whole of one behind it. Reach is how much arm there is
+	behind the hand, in hands: enough to run off the screen through a whole swing.
+]]
+local HAND_ACROSS = 0.24
+local HAND_REACH = 6.5
+
+--[[ Where the grip of a pistol is when no part of it says so, as shares of the
+     whole gun: behind its middle, and under it. ]]
+local PISTOL_BACK = 0.33
+local PISTOL_DOWN = 0.17
 
 -- Which way each arm runs back toward the camera. The right arm comes in tighter
 -- than the left because the shooting hand sits behind the gun while the support
@@ -150,6 +176,9 @@ end
 	direction the rest of the arm travels away from it. The chain is laid out by
 	walking outward from the hand, each segment placed end to end, so an R15 arm
 	comes out bent at roughly the angle a real one would be.
+
+	With `across` the hand closes ROUND handAt instead of starting there, and the
+	arm is drawn small enough for that hand to be so many studs wide.
 ]]
 local function buildAvatarArm(
 	built: Model,
@@ -158,10 +187,19 @@ local function buildAvatarArm(
 	handAt: Vector3,
 	run: Vector3,
 	chain: { string },
-	r6Name: string
+	r6Name: string,
+	across: number?
 )
 	local direction = origin:VectorToWorldSpace(run.Unit)
 	local handWorld = origin * CFrame.new(handAt)
+
+	--[[ How a limb lies along the arm. Its own Y is its length, and its -Y the end
+	     away from the shoulder: the fingers, on a hand. So -Y points at the weapon,
+	     with the thumb's side to the weapon's top. Laid the other way, every hand
+	     held its gun by the wrist. ]]
+	local function lie(centre: Vector3): CFrame
+		return CFrame.lookAt(centre, centre - direction, origin.UpVector) * CFrame.Angles(math.pi / 2, 0, 0)
+	end
 
 	-- R15 first: three parts, hand at the weapon, upper arm furthest away.
 	local parts: { BasePart } = {}
@@ -173,17 +211,26 @@ local function buildAvatarArm(
 	end
 
 	if #parts > 0 then
-		local cursor = 0
+		local hand = parts[1].Size
+		local scale = if across then across / math.max(hand.X, hand.Z, 0.05) else 1
+		local cursor = if across then hand.Y * scale * -0.5 else 0
 		-- parts[1] is the hand; each subsequent segment is pushed further back
 		-- along `direction` by its own length.
-		for _, part in parts do
+		for index, part in parts do
 			local length = math.max(part.Size.Y, part.Size.Z, 0.2)
-			local centre = handWorld.Position + direction * (cursor + length * 0.5)
-			-- Limb meshes are authored along their own Y axis, so the arm is
-			-- aimed by pointing that axis down the run direction.
-			part.CFrame = CFrame.lookAt(centre, centre + direction) * CFrame.Angles(math.pi / 2, 0, 0)
+			if across then
+				length = part.Size.Y * scale
+				if index == #parts then
+					length = math.max(length, HAND_REACH * across - cursor)
+				end
+				part.Size = Vector3.new(part.Size.X * scale, length, part.Size.Z * scale)
+			end
+			cursor += length * 0.5
+			part.CFrame = lie(handWorld.Position + direction * cursor)
 			part.Parent = built
-			cursor += length * 0.92 -- slight overlap, so there is no seam at a joint
+			-- To the back of the part itself (a block avatar's hand is a slab a third
+			-- as long as it is wide), less a slight overlap, so there is no seam.
+			cursor += part.Size.Y * 0.42
 		end
 		return
 	end
@@ -192,8 +239,14 @@ local function buildAvatarArm(
 	local single = cloneAvatarPart(character, r6Name)
 	if single then
 		local length = math.max(single.Size.Y, 0.4)
-		local centre = handWorld.Position + direction * (length * 0.42)
-		single.CFrame = CFrame.lookAt(centre, centre + direction) * CFrame.Angles(math.pi / 2, 0, 0)
+		local back = length * 0.42
+		if across then
+			local scale = across / math.max(single.Size.X, single.Size.Z, 0.05)
+			length = math.max(single.Size.Y * scale, HAND_REACH * across)
+			back = (length - across) * 0.5 -- its last stretch is the hand
+			single.Size = Vector3.new(single.Size.X * scale, length, single.Size.Z * scale)
+		end
+		single.CFrame = lie(handWorld.Position + direction * back)
 		single.Parent = built
 		return
 	end
@@ -201,24 +254,104 @@ local function buildAvatarArm(
 	--[[ Nothing to clone. This is the window between spawning and the avatar
 	     replicating, and it is short — but a weapon floating with no hands at all
 	     during it looks far worse than a plain pair, so one is built. ]]
+	local scale = if across then across / FALLBACK_HAND.X else 1
+	local length = if across then HAND_REACH * across else FALLBACK_LENGTH
 	local hand = Instance.new("Part")
 	hand.Name = "FL_Hand"
-	hand.Size = FALLBACK_HAND
+	hand.Size = FALLBACK_HAND * scale
 	hand.Color = FALLBACK_SKIN
 	hand.Material = Enum.Material.SmoothPlastic
 	prepareArmPart(hand)
 	hand.CFrame = handWorld
 	hand.Parent = built
 
-	local mid = handWorld.Position + direction * (FALLBACK_LENGTH * 0.5 - 0.1)
+	-- From inside the hand's back, and no nearer: its corners came out through the knuckles.
+	local mid = handWorld.Position + direction * (length * 0.5 + 0.12 * scale)
 	local forearm = Instance.new("Part")
 	forearm.Name = "FL_Forearm"
-	forearm.Size = Vector3.new(FALLBACK_THICKNESS, FALLBACK_THICKNESS, FALLBACK_LENGTH)
+	forearm.Size = Vector3.new(FALLBACK_THICKNESS * scale, FALLBACK_THICKNESS * scale, length)
 	forearm.Color = FALLBACK_SLEEVE
 	forearm.Material = Enum.Material.Fabric
 	prepareArmPart(forearm)
 	forearm.CFrame = CFrame.lookAt(mid, mid + direction)
 	forearm.Parent = built
+end
+
+--[[ The end of a melee weapon that is held, in its own frame: the middle line of the
+     parts that reach it, and how far ahead of the very end the hand closes. The arm
+     leaves the handle at an angle, so the end of a thick one (the Lead Pipe) came out
+     through the wrist unless the hand sits nearer to it. ]]
+local function buttOf(
+	built: Model,
+	origin: CFrame,
+	across: number,
+	length: number,
+	back: number
+): (Vector3, number)
+	local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
+	for _, part in built:GetDescendants() do
+		if part:IsA("BasePart") then
+			local at, half = origin:ToObjectSpace(part.CFrame), part.Size * 0.5
+			local x, y, z = at.XVector * half.X, at.YVector * half.Y, at.ZVector * half.Z
+			local reach = Vector3.new(
+				math.abs(x.X) + math.abs(y.X) + math.abs(z.X),
+				math.abs(x.Y) + math.abs(y.Y) + math.abs(z.Y),
+				math.abs(x.Z) + math.abs(y.Z) + math.abs(z.Z)
+			)
+			if at.Position.Z + reach.Z > back - across * 0.5 then
+				low, high = low:Min(at.Position - reach), high:Max(at.Position + reach)
+			end
+		end
+	end
+	local thick, ahead = math.min(high.X - low.X, high.Y - low.Y) * 0.5, math.min(across * 0.5, length * 0.15)
+	if thick < across * 0.5 then -- thicker than the hand is the box of a whole mesh, which says nothing
+		ahead = math.clamp((across * 0.5 - thick * 0.88) / 0.48, 0, ahead)
+	end
+	return (low + high) * 0.5, ahead
+end
+
+--[[
+	Where the one hand of a weapon closes, in the weapon's own frame (`origin`: front
+	-Z, top +Y). For melee that is round the handle at its butt; for a `pistol`, round
+	the grip that hangs from the back of it. `across` is how wide the hand is.
+
+	A Grip somebody put in the model says it. The one the server makes up does not: it
+	hangs under the weapon by a share of the height. So it is worked out here, from
+	the part called Handle where that is at the butt, and from the whole weapon where
+	it is not (the server puts one in the middle of a model that came without).
+]]
+local function handleOf(built: Model, origin: CFrame, across: number, pistol: boolean): Vector3
+	for _, descendant in built:GetDescendants() do
+		if
+			descendant:IsA("Attachment")
+			and table.find(ModelFacing.GripNames, descendant.Name)
+			and descendant:GetAttribute(ModelFacing.InventedAttribute) ~= true
+		then
+			return origin:PointToObjectSpace(descendant.WorldPosition)
+		end
+	end
+
+	local low, high = ModelFacing.extents(built, origin)
+	local size, middle = high - low, (low + high) * 0.5
+	local handle = built:FindFirstChild("Handle", true)
+	if handle and handle:IsA("BasePart") then
+		local at = origin:ToObjectSpace(handle.CFrame)
+		local deep = handle.Size * Vector3.new(at.XVector.Z, at.YVector.Z, at.ZVector.Z)
+		local back = at.Position.Z + (math.abs(deep.X) + math.abs(deep.Y) + math.abs(deep.Z)) * 0.5
+		-- A pistol's has to hang as well: the part might be its slide, or all of it.
+		local hangs = at.Position.Y < middle.Y - size.Y * 0.05
+		if high.Z - back < size.Z * 0.25 and (hangs or not pistol) then
+			--[[ One shorter than the hand (a grip that hangs, on the game's own Machete
+			     as well) is held by its middle, a longer one at its end. ]]
+			local _, ahead = buttOf(built, origin, across, size.Z, back)
+			return Vector3.new(at.Position.X, at.Position.Y, math.max(at.Position.Z, back - ahead))
+		end
+	end
+	if pistol then
+		return middle + Vector3.new(0, -size.Y * PISTOL_DOWN, size.Z * PISTOL_BACK)
+	end
+	local line, ahead = buttOf(built, origin, across, size.Z, high.Z)
+	return Vector3.new(line.X, line.Y, high.Z - ahead)
 end
 
 --[[
@@ -273,7 +406,10 @@ ViewmodelArms.LeftRun = LEFT_RUN
 ViewmodelArms.RightChain = R15_RIGHT
 ViewmodelArms.LeftChain = R15_LEFT
 
+ViewmodelArms.HandAcross = HAND_ACROSS
+
 ViewmodelArms.build = buildAvatarArm
+ViewmodelArms.handleOf = handleOf
 ViewmodelArms.release = releaseCharacter
 
 return ViewmodelArms

@@ -31,16 +31,20 @@
 	  BODY    its name, state, joint type, and whether the root is anchored
 	  SIZES   its upper arm, forearm, hand, chest and head
 	  GUN     one line for each hand that holds one: where it is in that hand's
-	          own space, how far its grip is from the hand's, and how far it is
-	          from where its weld says. The first is the same on the server and on
-	          every client, and the other two are nothing, or something is wrong.
-	          (Only a gun has a grip to measure: not a kit, not a throwable.)
+	          own space, how far its grip is from the hand's, which way it points
+	          (up or down, and off to a side of where the body faces), and how far
+	          it is from where its weld says. The first is the same on the server
+	          and on every client, and the two distances are nothing, or something
+	          is wrong. (Only a gun has a grip and a barrel to measure: not a kit,
+	          not a throwable.)
 	  KIT     whether the kit on the back is hidden (a lying body's is, on
 	          clients)
 	  LEDGE   a hanging body's hands: how far the end of each is above the lip
 	          (0.15 is what the poser asks for), how far its arm's near side is
 	          off the wall, and the chest's gap. Only a client's are posed: the
-	          server's hang down at the sides
+	          server's hang down at the sides. A thing of the map's that stands
+	          over the lip is named, and is not the lip: the lineup stands
+	          wherever you do, so part of it can be in the scenery
 	  ROOTS   the assembly root of the body, the hand and the gun
 	  ARM     each right-arm joint: kinematic, enabled, its Transform
 	  GAPS    the widest gap any body joint opened over two seconds, and which
@@ -51,8 +55,14 @@
 ]]
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+
+local Config = ReplicatedStorage.Shared.Config
+-- The poser's own numbers, so this looks for a wall exactly where it does (wallOf).
+local LEDGE = require(Config.SurvivorPoseConfig).Ledge
+local HANG_DROP = require(Config.MapConfig).Ledges.HangDrop
 
 -- Print every stand-in's block, not only the ones with something wrong.
 local ALL = false
@@ -69,13 +79,11 @@ local MEASURED = { "RightUpperArm", "RightLowerArm", "RightHand", "Right Arm", "
 --[[ What counts as wrong, in studs. The gun's is how far its grip is from the
      hand's, or it from where its own weld puts it; the ledge's are
      pose_previz.py's check 4, a little wider, because a hand here is caught
-     mid-sway or half way through a pull-up. HANG_DROP is MapConfig.Ledges'. ]]
+     mid-sway or half way through a pull-up. ]]
 local GUN_OFF = 0.05
 local PIECES = 0.05
 local HAND_LOW = -0.15
 local ARM_GAP = 0.3
-local HANG_DROP = 2.6
-local WALL_REACH = 4.5
 local HOLDING_RANGE = 6
 
 -- CarryVisualService's HAND_OFFSET: where a gun sits against the hand's own grip point.
@@ -231,10 +239,33 @@ local function gripOff(body: Model, limb: BasePart, part: BasePart): number?
 	return nil
 end
 
---[[ The wall and lip a hanging body faces, looked for the way the poser looks:
-     from the root, HangDrop under the lip, along the way it faces. Nil when
-     nothing is there (hanging in the open). ]]
-local function wallOf(body: Model, root: BasePart): (Vector3?, Vector3?)
+--[[ Which way a gun points, against the way the body faces. Its handle's front is
+     the barrel (PlaceholderFactory ensureRoot). A rifle is held level, so a gun
+     well down is a hold gone wrong, and a pair that splays shows it to the side. ]]
+local function pointing(part: BasePart, root: BasePart): string
+	local way = root.CFrame:VectorToObjectSpace(part.CFrame.LookVector)
+	local up = math.deg(math.asin(math.clamp(way.Y, -1, 1)))
+	local side = math.deg(math.atan2(way.X, -way.Z))
+	return string.format(
+		"points %.0f deg %s and %.0f %s",
+		math.abs(up),
+		if up < 0 then "down" else "up",
+		math.abs(side),
+		if side < 0 then "left" else "right"
+	)
+end
+
+--[[ The wall and lip a hanging body faces, found by the poser's own rule and
+     numbers (SurvivorPoseFit ledgeFit): from the root, HangDrop under the lip,
+     along the way it faces, through whatever a survivor walks through. Nil when
+     nothing is there (hanging in the open).
+
+     A top more than LipSearch from where the root says the lip is belongs to
+     something standing over the wall. The poser leaves it alone, and so must
+     this: it once took any top up to 1.5 over the wall for the lip, and a thing
+     of the map's one stud over one stand-in's wall read as a grip 0.85 off. What
+     it is comes back as the third answer, for the line to name. ]]
+local function wallOf(body: Model, root: BasePart): (Vector3?, Vector3?, string?)
 	local ignore: { Instance } = { body }
 	for _, player in Players:GetPlayers() do
 		if player.Character then
@@ -255,21 +286,38 @@ local function wallOf(body: Model, root: BasePart): (Vector3?, Vector3?)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = ignore
+	params.CollisionGroup = "Survivor"
 	params.RespectCanCollide = true
 
 	local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
 	local lip = root.Position + Vector3.new(0, HANG_DROP, 0)
-	local face = Workspace:Raycast(lip - Vector3.new(0, 0.3, 0), look * WALL_REACH, params)
-	if not face then
-		return nil, nil
+	local face = Workspace:Raycast(lip - Vector3.new(0, LEDGE.RayTop, 0), look * LEDGE.Ray, params)
+	if not face or face.Distance > LEDGE.ShiftMax then
+		return nil, nil, nil
 	end
+	local inward = Vector3.new(-face.Normal.X, 0, -face.Normal.Z)
+	local facing = if inward.Magnitude > 1e-3
+			and inward.Unit:Dot(look) >= math.cos(math.rad(LEDGE.FaceYawMax))
+		then inward.Unit
+		else look
 	local top = Workspace:Raycast(
-		face.Position + look * 0.3 + Vector3.new(0, 1.8, 0),
-		Vector3.new(0, -3.5, 0),
+		face.Position + facing * LEDGE.LipProbeIn + Vector3.new(0, LEDGE.LipProbeUp, 0),
+		Vector3.new(0, -3, 0),
 		params
 	)
-	local height = if top then top.Position.Y else lip.Y
-	return Vector3.new(face.Position.X, height, face.Position.Z), face.Normal
+	local height, over = lip.Y, nil
+	if top and math.abs(top.Position.Y - lip.Y) <= LEDGE.LipSearch then
+		height = top.Position.Y
+	elseif top then
+		local rise = top.Position.Y - lip.Y
+		over = string.format(
+			"the map's %s is %.2f %s the lip",
+			top.Instance.Name,
+			math.abs(rise),
+			if rise < 0 then "under" else "over"
+		)
+	end
+	return Vector3.new(face.Position.X, height, face.Position.Z), -facing, over
 end
 
 --[[ One hanging body's hands against its lip. Returns the text and whether it
@@ -277,7 +325,7 @@ end
      seconds the left lets go and flails, so a left hand off the lip on its own
      is said and not counted. ]]
 local function ledgeReport(body: Model, root: BasePart): (string, boolean)
-	local edge, normal = wallOf(body, root)
+	local edge, normal, over = wallOf(body, root)
 	if not edge or not normal then
 		return "no wall found in front (hanging in the open)", false
 	end
@@ -314,6 +362,9 @@ local function ledgeReport(body: Model, root: BasePart): (string, boolean)
 				(chest.Position - edge):Dot(normal) - halfAlong(chest, normal)
 			)
 		)
+	end
+	if over then
+		table.insert(words, over)
 	end
 	return table.concat(words, "; "), lost
 end
@@ -384,7 +435,13 @@ local function examine(body: Model, joints: { any }, widest: { [any]: number }):
 				"in",
 				limb.Name,
 				turned(limb.CFrame:ToObjectSpace(mount.Part1.CFrame)),
-				if grip then string.format("| grip %.3f studs from the hand's", grip) else "| no grip point",
+				if grip
+					then string.format(
+						"| grip %.3f studs from the hand's | %s",
+						grip,
+						pointing(mount.Part1, root)
+					)
+					else "| no grip point",
 				"| held by a",
 				mount.ClassName,
 				if off then string.format("%.3f studs from where it says", off) else ""

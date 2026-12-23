@@ -62,14 +62,14 @@ GoreConfig.Enabled = true
 	    nine in a playtest, and a .357 or an MK11 passed the Common's threshold of
 	    200 across a street and burst every one.
 
-	    A SHOTGUN BLAST FROM ContactRange OR FURTHER, wherever it hits
-	    (ShotgunGibsOnlyInContact). It takes the limb that was struck, or the
-	    body falls whole. The pump's gibPower of 1.0 needs no contact bonus to
-	    reach GibScore on a full blast, so it alone went on bursting chests across
-	    a street.
+	    A SHOTGUN BLAST FROM ShotgunGibRange OR FURTHER, wherever it hits. It
+	    takes the limb that was struck, and from inside ContactRange an arm when
+	    it was the chest. That line stood at ContactRange, 22 studs, which is most
+	    of a fight: every pump kill in it hid the whole body and left a few
+	    chunks, and two people playing together reported zombies that vanish.
 
 	What may still burst a Common is then a short list, and each line of it is a
-	choice the player made: a shotgun inside ContactRange, an explosion, a heavy
+	choice the player made: a shotgun inside ShotgunGibRange, an explosion, a heavy
 	melee weapon, the FlintLock anywhere but the head, and the .357 in an arm or
 	a leg inside ContactRange. A SAVAGE enchantment bursts whatever it kills,
 	headshots included, because that is what the book promises; DamageService
@@ -91,7 +91,7 @@ GoreConfig.Enabled = true
 	fell over in one piece.
 
 	A full blast fills this term (0.275), and from there gibPower decides, as
-	the cap below intends. A full CHEST blast inside ContactRange scores
+	the cap below intends. A full CHEST blast inside ShotgunGibRange scores
 	0.275 + 0.75 * gibPower + 0.15 + 0.35, so it bursts only from a gibPower of
 	0.5 up. The M1014 (0.45, a best of 1.11) and the DAO-12 (0.40, 1.08) were
 	under that line and still left about nine point-blank chest kills in ten
@@ -100,7 +100,7 @@ GoreConfig.Enabled = true
 
 	The cap bounds this term and nothing else. The kind's own gibThreshold is
 	weighed against the raw overkill, and for a shotgun that is the whole blast
-	too. So inside ContactRange a blast bursts any kind it overkills by its
+	too. So inside ShotgunGibRange a blast bursts any kind it overkills by its
 	threshold: a full-health Spitter (110 health, threshold 60) to any blast of
 	170 or more.
 
@@ -163,10 +163,14 @@ GoreConfig.Scoring = table.freeze({
 		studs, a body at full health and one on its last point), the Common's gib
 		cases went from 105 of 544 to 63: every shotgun inside ContactRange (48),
 		the FlintLock off the head (12), and the .357 in a limb at contact (3).
+		Since ShotgunGibRange, the 48 are left only at arm's length.
 	]]
 	OverkillRatioCap = 0.5,
 	WeaponGibWeight = 0.75,
 	ContactRange = 22,
+	--[[ How near a shotgun blast has to be to burst a body that can lose a limb, in
+	     studs. Arm's length: near enough that nobody wonders where the body went. ]]
+	ShotgunGibRange = 6,
 	ContactBonus = 0.35,
 
 	GibScore = 1.15,
@@ -187,7 +191,7 @@ GoreConfig.Scoring = table.freeze({
 	     limb: see THE KILLS THAT HAVE TO LEAVE A BODY, above. False hands that
 	     kill back to the score and the gibThreshold. ]]
 	BulletHeadshotsNeverGib = true,
-	ShotgunGibsOnlyInContact = true,
+	ShotgunGibsOnlyUpClose = true, -- ShotgunGibRange, above
 })
 
 --[[ Which rig parts may be severed, and what stays attached to what. Severing a

@@ -6,6 +6,7 @@ desktop size the game is played on, and nothing on top of anything else.
     python3 -I scripts/touch_hud.py              check (check.sh runs this)
     python3 -I scripts/touch_hud.py --table      also print where things stand
     python3 -I scripts/touch_hud.py --alpha61    list what the numbers of alpha61 put on what
+    python3 -I scripts/touch_hud.py --alpha63    the same for alpha63's loadout card
     python3.12 -I scripts/touch_hud.py --sheet hud.png [--fonts DIR]
                                                  draw the phones and the tablets (needs PIL)
 
@@ -26,7 +27,9 @@ screen nobody draws.
 `Alpha61` is the same screen by the numbers those pictures were taken with. It
 is in here for two reasons. The check has to find in it every overlap the tester
 photographed (PHOTOGRAPHED), or it is not checking anything; and on a desktop
-with a mouse the two have to come out the same to the pixel.
+with a mouse the two have to come out the same to the pixel. `Alpha63` is this
+screen with PICK A LOADOUT by its numbers, which the tester found over the pad and
+over the seconds to the start (REPORTED), and is here for the first reason.
 
 Every piece is a list of marks (a panel, a line of type, a ring), what is
 compared is the marks' ink with their borders, and --sheet draws the same marks,
@@ -76,7 +79,7 @@ def complain(message):
 @lru_cache(None)
 def source(name):
     folder = CONFIG if name in ("UITheme", "GameModeConfig", "CampaignConfig", "AbilityConfig", "EventConfig",
-                                "CalloutConfig") else UI
+                                "CalloutConfig", "LoadoutConfig", "WeaponConfig") else UI
     with open(os.path.join(folder, name + ".lua"), encoding="utf-8") as handle:
         return handle.read()
 
@@ -243,6 +246,7 @@ def piece_gap(a, b):
 
 # ── the screens ─────────────────────────────────────────────────────────────
 TOPBAR = 58  # points: Roblox's own top bar, on everything
+FINGER = 44  # points: the least a fingertip can be asked to hit, whatever TouchLayout says
 CHROME = (16, 12, 208, 56)  # and its buttons in it, measured on the tester's iPad
 
 # (name, width, height, what a notch takes off each side), in points.
@@ -256,13 +260,15 @@ class Screen:
     def __init__(self, name, width, height, notch, scheme):
         self.name, self.scheme = f"{name} {scheme}", scheme
         self.device = name
-        width -= 2 * notch
         self.factor = factor = clamp(height / SCALE["ReferenceHeight"], SCALE["Min"], SCALE["Max"])
+        self.glass = width / factor  # with what is beside a notch, which nothing here is drawn in
+        width -= 2 * notch
         self.width, self.height = width / factor, height / factor
         self.touch = scheme == "touch"
         self.short = self.height < MOMENT["CompactHeight"]
         self.topbar = TOPBAR / factor
         self.chrome = CHROME[2] / factor
+        self.tap = math.ceil(FINGER / factor)
         self.stick, self.stick_top, self.stick_right = None, 0, 0
         if self.touch:
             out, up, radius = T["STICK_BIG" if min(width, height - TOPBAR) > T["STICK_SPLIT"] else "STICK_SMALL"]
@@ -277,11 +283,15 @@ def layout_numbers():
     out = {key: number("TouchLayout", key) for key in (
         "CLEAR", "STICK_SPLIT", "STICK_CLEAR", "SLIM_PANEL", "MAX_PANELS", "CARD_WIDTH", "CLOCK_HALF", "PIPS_HALF",
         "PIPS_AT", "DIGIT_TOP", "DIGIT_FOOT", "TIGHT", "SMALLEST", "PROMPT_Y", "PROMPT_CLEAR", "STATUS_Y",
-        "STATUS_HALF")}
+        "STATUS_HALF", "FINGER")}
     for key in ("STICK_SMALL", "STICK_BIG"):
         stick = re.search(r"^local %s = table\.freeze\(\{ out = (\d+), up = (\d+), radius = (\d+) \}\)" % key, text, re.M)
         out[key] = tuple(float(value) for value in stick.groups())
-    for key in ("RingIdle", "RingHeld", "NoticeY", "Focus", "PromptHeight"):
+    picker = re.search(r"^local PICKER = table\.freeze\(\{ (.*) \}\)", text, re.M).group(1)
+    out["PICKER"] = {key: float(value) for key, value in re.findall(r"(\w+) = (\d+)", picker)}
+    for key in ("PICKER_FULL", "PICKER_SHORT"):
+        out[key] = table_numbers(text, f"local {key} = table.freeze(")
+    for key in ("RingIdle", "RingHeld", "NoticeY", "Focus", "PromptHeight", "PickerBar"):
         out[key] = float(re.search(r"^TouchLayout\.%s = ([0-9.]+)" % key, text, re.M).group(1))
     spots = re.findall(r"^\t(\w+) = \{ x = (\d+), y = (\d+), size = (\d+) \} :: Spot,", text, re.M)
     out["Pad"] = {name: (float(x), float(y), float(size)) for name, x, y, size in spots}
@@ -441,6 +451,35 @@ def under_prompt(s):
     return None if s.short else prompt_room(s)[2] + T["PromptHeight"] + T["PROMPT_CLEAR"] + STROKE * 2
 
 
+def loadout(s, count, above, below):
+    """Where PICK A LOADOUT is, and how its cards share it."""
+    shape = T["PICKER_SHORT" if s.short else "PICKER_FULL"]
+    gap, (left, right, prompt) = shape["gap"], prompt_room(s)
+    top = prompt + T["PromptHeight"] + T["PROMPT_CLEAR"] + STROKE * 2
+    foot = s.height - (MARGIN + LAYOUT["ItemSlotSize"] + GAP * 3 + BODY * 2) - GAP - STROKE
+    left = max(left, s.stick_right + GAP + STROKE)
+    if s.short:
+        left, right = MARGIN, s.width / 2 - REACH - CLEAR - STROKE
+        top = max(card_top(s), above + GAP + STROKE)
+        foot = min(below - GAP, prompt - T["PROMPT_CLEAR"] - STROKE) - STROKE
+    width = min(T["PICKER"]["Width"], right - left)
+    three = shape["first"] + shape["title"] + shape["weapon"] + shape["other"]
+    least, worst = (s.tap, s.tap) if s.touch else (three, three - shape["other"])
+    height = clamp(foot - top, T["PickerBar"] + worst, T["PICKER"]["Height"])
+    spare = max(height - T["PickerBar"] - least, 0)
+    header = shape["header"] if spare >= shape["header"] + gap else 0
+    cards = height - T["PickerBar"] - header - gap
+    whole = three + shape["other"] * (shape["others"] - 1)
+    footer = shape["footer"] if header > 0 and cards - shape["footer"] >= whole else 0
+    over = header if header > 0 else min(gap, spare / 2)
+    under = gap + footer if header > 0 else over
+    edit = max(T["PICKER"]["Edit"], s.tap) if s.touch or header == 0 else 0
+    row = width - gap * (count + 1) - (edit + gap if edit > 0 else 0)
+    return dict(shape, left=clamp(s.width / 2, left + width / 2, right - width / 2) - width / 2, top=top, width=width,
+                height=height, header=header, footer=footer, cardTop=T["PickerBar"] + over,
+                cardWidth=math.floor(row / count), cardHeight=height - T["PickerBar"] - over - under, edit=edit)
+
+
 def status_room(s):
     if s.touch or s.short:
         return prompt_room(s)
@@ -588,6 +627,20 @@ BOX_MIN, ROW_BOX_MIN, ROW_INSET, COUNT_GAP = (
 RAIL_H = HEADING + 2 + 2 + 1 + TINY + 1 + 3 + RUN["FuseHeight"] + 2 + SMALL
 WALRUS_W, WALRUS_H = number("WalrusController", "PANEL_WIDTH"), number("WalrusController", "PANEL_HEIGHT")
 WALRUS_FOOT, WALRUS_LOW = MARGIN + number("WalrusController", "BOTTOM_LIFT"), number("WalrusController", "PANEL_HEIGHT_LOW")
+
+
+# PICK A LOADOUT's cards: a loadout as it comes, one with the longest names there are, and one whose own name is as long
+# as a player can make it.
+LOADOUTS, NAME_MOST = (int(re.search(r"^LoadoutConfig\.%s = (\d+)" % key, source("LoadoutConfig"), re.M).group(1))
+                       for key in ("MaxLoadouts", "MaxNameLength"))
+ROSTER = re.findall(r'displayName = "([^"]+)",(?:(?!displayName).)*?\bslot = Enums\.Slot\.(\w+)', source("WeaponConfig"), re.S)
+LONGEST = [max((name.upper() for name, slot in ROSTER if slot == wanted), key=lambda name: text_width(name, SMALL, "body"))
+           for wanted in ("Primary", "Secondary", "Melee")]
+OWNED = (("LOADOUT 1", "UMP-45", "M1911A1", "COMBAT KNIFE"), ("LOADOUT 2", *LONGEST),
+         ("M" * NAME_MOST, "KRISS VECTOR .45", "M1911A1", "FIRE AXE"))
+BADGE_W, LOADOUT_GAP, FOOTER_GAP, TYPE_SLACK = (
+    number("LoadoutController", key) for key in ("BADGE_WIDTH", "CARD_GAP", "FOOTER_GAP", "TYPE_SLACK"))
+PICKER_HINTS = {"touch": ("TAP TO CHOOSE",), "mouse": ("◄ ►  CHOOSE      ENTER  CONFIRM", "ENTER  CONFIRM"), "pad": ()}
 
 
 def status_rows(shape):
@@ -1116,6 +1169,88 @@ class Hud:
             piece.text(line, BODY, "body", self.cx, self.s.height - CAPTION_FOOT - (index + 1) * BODY, "centre")
         yield piece
 
+    def loadout_place(self):
+        above = self.strip.bottom()
+        # The wave block by itself is narrow as low as this starts.
+        reached = self.strip.beside(card_top(self.s) - GAP - STROKE, above) > 0
+        return loadout(self.s, LOADOUTS, above if reached else 0, self.column_floor())
+
+    def loadout(self):
+        """PICK A LOADOUT, up for the first seconds of a round that is getting ready (LoadoutController)."""
+        s, place, small = self.s, self.loadout_place(), small_text(self.s)
+        left, top, gap, bar = place["left"], place["top"], place["gap"], T["PickerBar"]
+        right, solid = left + place["width"], "solid" if s.short else "panel"  # over two cards on a phone
+        piece = Piece("loadout card", "loadout", taps=True).panel(left, top, place["width"], place["height"], None, solid)
+        piece.panel(left, top, place["width"] * 0.7, bar, 0, "accent")
+
+        def heading(words, size, face, x, align, colour):
+            piece.text(words, size, face, x, top + bar + (place["header"] - size) / 2, align, colour)
+            return piece.shapes[-1]
+        if place["header"]:
+            said = heading("PICK A LOADOUT", BODY, "head", left + gap, "left", "text")
+            clock = heading("14", LARGE, "body", right - gap, "right", "dim")
+            edit = clock if place["edit"] else heading("EDIT", SMALL, "body", right - gap - 56, "right", "dim")
+            if said[2] > edit[0] or edit[2] > clock[0] and edit is not clock:
+                complain(f"{s.name}: the words in the loadout card's heading run into each other")
+
+        card, tall = top + place["cardTop"], place["cardHeight"]
+        cells = [(left + gap + index * (place["cardWidth"] + gap), place["cardWidth"]) for index in range(LOADOUTS)]
+        for index, ((x, wide), owned) in enumerate(zip(cells, OWNED)):
+            piece.panel(x, card, wide, tall, None, solid if index else "raised")
+            self.loadout_card(piece, x + gap, card, place, small, index == 0, *owned)
+        if place["edit"]:
+            cells.append((right - gap - place["edit"], place["edit"]))
+            piece.panel(right - gap - place["edit"], card, place["edit"], tall, None, solid)
+            piece.text("EDIT", SMALL, "body", right - gap - place["edit"] / 2, card + (tall - SMALL) / 2, "centre", "dim")
+        least = min(tall, *(wide for _, wide in cells))
+        if s.touch and least < FINGER / s.factor - 1e-6:
+            complain(f"{s.name}, {self.at['name']}: a finger has {least * s.factor:.0f} points of the loadout card to hit, "
+                     f"under {FINGER}")
+
+        if place["footer"]:
+            room, line = place["width"] - gap * 2, top + place["height"] - (place["footer"] + small) / 2
+            words, hint = f"KEEPING {'M' * NAME_MOST} IF YOU DO NOT CHOOSE", 0
+            free = room - text_width(words, small, "body") * TYPE_SLACK - FOOTER_GAP
+            for told in PICKER_HINTS[s.scheme]:
+                if not hint and text_width(told, small, "body") * TYPE_SLACK <= free:
+                    hint = text_width(told, small, "body") * TYPE_SLACK + FOOTER_GAP
+                    piece.text(told, small, "body", right - gap, line, "right", "dim")
+            piece.text(cut(words, small, "body", room - hint), small, "body", left + gap, line, "left", "dim")
+        yield piece
+
+    def loadout_card(self, piece, x, top, place, small, active, name, weapon, sidearm, melee):
+        """The lines of one of its cards, from the top (layoutPickerCard)."""
+        room, tall, y = place["cardWidth"] - place["gap"] * 2, place["cardHeight"], place["first"]
+
+        def line(words, face, high, largest, wide, colour, wraps=True, under=0):
+            nonlocal y
+            size = fit_text(words, face, wide / TYPE_SLACK, largest, min(largest, SMALL))
+            rows = break_lines(words, size, face, wide / TYPE_SLACK) if wraps else [words]
+            left = tall - y
+            if size * len(rows) > left or (size * len(rows) + under > left and high + under <= left):
+                most = max(math.floor((tall - y) / size), 1) if words == weapon else 1
+                rows = rows[:most - 1] + [" ".join(rows[most - 1:])]
+            high = max(size * len(rows), high)
+            shown, at = y + high <= tall, top + y + (high - size * len(rows)) / 2
+            for index, row in enumerate(rows if shown else ()):
+                piece.text(cut(row, size, face, wide), size, face, x, at + index * size, "left", colour)
+            y += high
+            return shown and all(text_width(row, size, face) <= wide for row in rows)
+
+        badged = text_width(name, small, "body") * TYPE_SLACK + LOADOUT_GAP + BADGE_W <= room
+        if badged and active:
+            piece.text("ACTIVE", small, "body", x + room, top + y + (place["title"] - small) / 2, "right", "accent")
+        line(name, "body", place["title"], small, room - LOADOUT_GAP - BADGE_W if badged else room, "accent", False)
+        three = place["first"] + place["title"] + place["weapon"] + place["other"]
+        if not line(weapon, "head", place["weapon"], BODY, room, "text") and tall >= three:
+            complain(f"{self.s.name}, {self.at['name']}: the loadout card has no room for the whole of {weapon!r}")
+        both = f"{sidearm}   ·   {melee}"
+        if text_width(both, SMALL, "body") * TYPE_SLACK <= room:
+            line(both, "body", place["other"], SMALL, room, "dim")
+        else:
+            line(sidearm, "body", place["other"], SMALL, room, "dim", under=place["other"])
+            line(melee, "body", place["other"], SMALL, room, "dim")
+
     def walrus(self):
         """Over the captions; under a thumb on the floor beside the hotbar, and on a phone with a controller on the
         ammo panel."""
@@ -1443,6 +1578,8 @@ class Hud:
             if at.get("holding") and not s.short:
                 out.extend(self.prompt())
             out.extend(self.wheel())
+        if at["picking"]:
+            out.extend(self.loadout())
         return out
 
 
@@ -1596,12 +1733,26 @@ class Alpha61(Hud):
                 s.width - 22 - x - size / 2, s.height - 194 - y - size / 2, size, 3, words)
 
 
+# ── the round-start picker as alpha63 drew it ───────────────────────────────
+class Alpha63(Hud):
+    """PICK A LOADOUT by the numbers of 3.0.0-alpha63, written out for the same reason: 720 by 168, its foot 194 up,
+    whatever was there. On a tablet it had the prompt's width. The rest is this tree's, which is what it was."""
+
+    def loadout(self):
+        s = self.s
+        width, middle = min(720, max(s.glass - 44, 300)), s.width / 2
+        if s.touch and not s.short:
+            left, right, _ = prompt_room(s)
+            width, middle = min(720, right - left), (left + right) / 2
+        yield Piece("loadout card", "loadout", taps=True).panel(middle - width / 2, s.height - 194 - 168, width, 168)
+
+
 # ── what happens together ───────────────────────────────────────────────────
 NOTHING = dict(block="full", label="WAVE 12 / 15", clock="8:41", modifier="", boss=False, watch="", objective="",
                progress=False, campaign=False, event="", bonus="", fought=True, notice="", countdown=None, light=False,
                earned=False, run=False, prompt="", holding=False, loss="", key="E", wheel=False, placing=False, status=None,
                caption=False, walrus=False, orders=True, moment=False, clue=False, refusal=False, survivors=4, abilities=2,
-               mixed=False, new=False)
+               mixed=False, new=False, picking=False)
 SHORT_PROMPT = "TAP TO TAKE MEDKIT"
 LONG_PROMPTS = ("HOLD TO REVIVE XX_SHADOWHUNTER_2011", "TAP TO TAKE CLASSIC ROCKET LAUNCHER",
                 "TAP TO SET THE SWITCHES AT LIGHT TOWER 3", "TAP TO SHOVE XX_SHADOWHUNTER_2011 FREE")
@@ -1657,6 +1808,15 @@ def situations():
     yield "a clue out of order", dict(wave, refusal=True), True
     yield "getting ready", dict(label="READY UP", objective="REQUISITION AND READY UP — WAVE 1 WAITS FOR THE TEAM",
                                 prompt=SHORT_PROMPT, countdown=("STARTS IN", 90, False), fought=False), True
+    # The round is getting ready and the loadout card is up, which is over everything else here. No event comes up before
+    # wave 1, and there is room for one all the same.
+    picking = dict(label="READY UP", objective="REQUISITION AND READY UP — WAVE 1 WAITS FOR THE TEAM", new=True, picking=True,
+                   modifier="EXPLODER INVASION", countdown=("STARTS IN", 45, False), caption=True, fought=False)
+    yield "picking a loadout", dict(picking, prompt=LONG_PROMPTS[1], loss=LOSS), True
+    yield "picking a loadout, a warning", dict(picking, countdown=("BRACE", 10, True), notice=NOTICE, prompt=SHORT_PROMPT), True
+    yield "picking a loadout, an event", dict(picking, event=EVENT_NAME, prompt=SHORT_PROMPT), True
+    yield "Campaign, picking a loadout", dict(picking, block="label", campaign=True, prompt=SHORT_PROMPT), False
+    yield "Campaign, picking a loadout, a warning", dict(picking, block="label", campaign=True, notice=NOTICE), False
     yield "the break", dict(rest, countdown=("NEXT WAVE IN", 25, False), prompt=SHORT_PROMPT), True
     yield "the break's last seconds", dict(tense, prompt=LONG_PROMPTS[1]), True
     yield "the break with a Tank left over", dict(tense, boss=True), True
@@ -1744,6 +1904,8 @@ ALLOWED = (
                        "kill run", "kill feed"} | LEFT, lambda s: True, math.inf,
      "it is up for as long as PING is held and no longer, over the middle of the screen and whatever is there; it is "
      "drawn over all of that and takes no touch, and the pad is what it has to keep off"),
+    ("loadout card", {"orders card", "clue card"}, lambda s: s.short, math.inf,
+     "on a phone it is up there for the fourteen seconds nothing on those two is needed, and drawn solid over them"),
 )
 
 
@@ -1764,6 +1926,8 @@ def needed(a, b):
         return PROMPT_APART
     if kinds == {"wheel", "ring"}:
         return RINGS_APART
+    if "loadout" in kinds and kinds & {"ring", "prompt"}:
+        return PROMPT_APART
     return 0
 
 
@@ -1834,16 +1998,30 @@ PHOTOGRAPHED = (
 )
 
 
-def alpha61_faults(screens):
-    """{(device, one, the other): the least space between them} over everything that can be up."""
+# And what they said of alpha63's loadout card: over half the buttons and the seconds to the start on an iPhone. On the
+# iPad it was in the prompt's place.
+REPORTED = (
+    ("844x390", "loadout card", ("CROUCH", "JUMP", "INTERACT", "AIM", "RELOAD", "SHOVE", "countdown", "crosshair")),
+    ("1080x810", "loadout card", ("prompt",)),
+)
+
+
+def faults_of(layout, screens, wanted):
+    """{(device, one, the other): the least space between them} over everything that can be up in `wanted`."""
     found = {}
     for s in screens:
-        # alpha61 had neither the bonus nor the wheel, nor a second line under the prompt.
-        for at in (at for at in every_situation(False) if not at["new"] and not at["bonus"]):
-            for one, other, gap, _ in faults(Alpha61(s, at)):
+        for at in filter(wanted, every_situation(False)):
+            for one, other, gap, _ in faults(layout(s, at)):
                 for key in ((s.device, one, other), (s.device, other, one)):
                     found[key] = min(gap, found.get(key, gap))
     return found
+
+
+def older_faults(build, screens):
+    if build == "alpha63":
+        return faults_of(Alpha63, screens, lambda at: at["picking"])
+    # alpha61 had neither the bonus nor the wheel, nor a second line under the prompt.
+    return faults_of(Alpha61, screens, lambda at: not at["new"] and not at["bonus"])
 
 
 # What may stand differently from alpha61 on a desktop: these, and only where alpha61 printed one of them on something.
@@ -1918,7 +2096,7 @@ def billboards():
 # The two files copied from top to bottom, and the functions copied out of the others, by the checksum of their code:
 # comments, wrapping and spacing do not count. When one changes, this fails. Copy the change into the function here that
 # does the same job, look at --sheet, and put the new number in; the message says what it is.
-ENTIRE = {"TouchLayout": 2214553998, "TopStack": 265390912}
+ENTIRE = {"TouchLayout": 39892237, "TopStack": 265390912}
 WHOLE = {
     "WaveController": (
         ("local function sizeNumber(", 1283347035), ("local function placeCallout(", 380181115),
@@ -1972,6 +2150,9 @@ WHOLE = {
     ),
     "SpectateController": (
         ("local function sizeHint(", 1275033605),
+    ),
+    "LoadoutController": (
+        ("local function layoutPickerCard(", 2953836412), ("function refreshPickerSize(", 1012723057),
     ),
     "WalrusController": (
         ("local function place(", 1927215425),
@@ -2106,6 +2287,15 @@ STATEMENTS = (
     ("NametagController", "TopStack.coversBillboard(camera, at, width * scale, NAMETAG.Height * scale)"),
     ("NametagController", "alpha *= 1 - entry.behind"),
     ("TurretController", "TopStack.coversBillboard(camera, at, BAR_WIDTH, bar.gui.Size.Y.Offset)"),
+    # The loadout card is where the room is when it comes up, and goes with it.
+    ("LoadoutController", "state.pickerLocked = false state.pickerCursor = 0 refreshPickerSize()"),
+    ("LoadoutController", "if TopStack.bottom() ~= state.pickerAbove or TouchLayout.columnFloor() ~= state.pickerBelow then "
+                          "refreshPickerSize() end"),
+    ("LoadoutController", 'finger = table.freeze({ "TAP TO CHOOSE" }), '
+                          'keys = table.freeze({ "◄ ►  CHOOSE      ENTER  CONFIRM", "ENTER  CONFIRM" })'),
+    ("LoadoutController", "return TouchLayout.textWidth(text, size, font) * TYPE_SLACK"),
+    ("LoadoutController", 'pickerHead.title.Text = if below then "PICK A LOADOUT" else text'),
+    ("LoadoutController", "trove:add(input.schemeChanged:connect(refreshPickerSize))"),
     # Not laid out by any of this: it stands where it always has.
     ("KillRun", "holder.Position = UDim2.new(0.5, RUN.RailOffset, 0.5, 0)"),
     ("PauseController", "pauseButton.Position = UDim2.new(1, -LAYOUT.ScreenMargin, 0, LAYOUT.ScreenMargin)"),
@@ -2144,7 +2334,7 @@ def pin_faults():
 # ── the picture ─────────────────────────────────────────────────────────────
 COLOURS = {
     "text": (238, 234, 226), "dim": (168, 162, 150), "accent": (232, 148, 44), "bright": (255, 196, 92),
-    "danger": (226, 66, 48), "warning": (240, 190, 70), "panel": (22, 20, 18), "raised": (52, 46, 40),
+    "danger": (226, 66, 48), "warning": (240, 190, 70), "panel": (22, 20, 18), "raised": (52, 46, 40), "solid": (22, 20, 18),
     "health": (232, 148, 44), "pips": (190, 184, 172), "key": (238, 234, 226), "roblox": (120, 124, 130),
     "ring": (170, 120, 52), "quiet": (109, 99, 84),
 }
@@ -2165,6 +2355,8 @@ SHEET = (
     ("1080x810", "touch", "down, being helped", {}),
     ("1080x810", "touch", "choosing a message", {}), ("844x390", "touch", "choosing a message", {}),
     ("1080x810", "touch", "a wave, over a gun with one already", {}), ("844x390", "touch", "a wave, a friend held down", {}),
+    ("844x390", "touch", "picking a loadout", {}), ("640x360", "touch", "picking a loadout, a warning", {}),
+    ("1080x810", "touch", "picking a loadout", {}), ("844x390", "pad", "picking a loadout", {}),
 )
 CELL, GUTTER, HEAD = 1000, 28, 34
 FILES = {"head": "oswald.ttf", "body": "robotocondensed.ttf", "stencil": "specialelite.ttf"}
@@ -2293,12 +2485,13 @@ def main():
     touch = [Screen(*device, "touch") for device in PHONES + TABLETS]
     held = [Screen(*device, "pad") for device in PHONES + TABLETS]  # a controller clipped to one, or paired with it
     desktops = [Screen(*device, "mouse") for device in DESKTOPS]
-    if "--alpha61" in args:
-        for (device, one, other), gap in sorted(alpha61_faults(touch).items()):
-            if one < other:
-                apart = f"{-gap:.0f} px over each other" if gap < 0 else f"{gap:.0f} px apart"
-                print(f"{device:9s} {the(one)} and {the(other)}: {apart}")
-        return 0
+    for build in ("alpha61", "alpha63"):
+        if f"--{build}" in args:
+            for (device, one, other), gap in sorted(older_faults(build, touch).items()):
+                if one < other:
+                    apart = f"{-gap:.0f} px over each other" if gap < 0 else f"{gap:.0f} px apart"
+                    print(f"{device:9s} {the(one)} and {the(other)}: {apart}")
+            return 0
     if option(args, "--sheet"):
         draw_sheet(option(args, "--sheet"), option(args, "--fonts"), Alpha61 if "--before" in args else Hud)
         return 0
@@ -2326,12 +2519,14 @@ def main():
                  f"{', a clue card' if at['clue'] else ''}): {the(one)} is {apart} {the(other)}"
                  + (f", which needs {need:g} clear" if need else ""))
     billboards()
-    found = alpha61_faults([s for s in touch if s.device in ("844x390", "1080x810")])
-    for device, one, others in PHOTOGRAPHED:
-        for other in others:
-            if (device, one, other) not in found:
-                complain(f"this check has gone blind: alpha61 had {the(one)} on {the(other)} on a {device}, and it "
-                         "does not see it")
+    seen = [s for s in touch if s.device in ("844x390", "1080x810")]
+    for build, had in (("alpha61", PHOTOGRAPHED), ("alpha63", REPORTED)):
+        found = older_faults(build, seen)
+        for device, one, others in had:
+            for other in others:
+                if (device, one, other) not in found:
+                    complain(f"this check has gone blind: {build} had {the(one)} on {the(other)} on a {device}, and it "
+                             "does not see it")
     if problems:
         print("touch hud: FAILED", file=sys.stderr)
         for problem in problems[:40]:
@@ -2341,7 +2536,8 @@ def main():
         return 1
     print(f"touch hud: {layouts} layouts on {len(PHONES)} phones, {len(TABLETS)} tablets and {len(DESKTOPS)} desktops "
           f"(touch, a controller, a mouse): nothing on anything but {len(ALLOWED)} pairs written down, rings {RINGS_APART} apart, "
-          f"the prompt {PROMPT_APART} from the pad and the left column; {still} desktop layouts as alpha61 had them to the pixel; "
+          f"the prompt {PROMPT_APART} from the pad and the left column, the loadout card {PROMPT_APART} from the pad; "
+          f"{still} desktop layouts as alpha61 had them to the pixel; "
           f"{' and '.join(name + '.lua' for name in ENTIRE)} and {pinned} functions and statements pinned")
     return 0
 

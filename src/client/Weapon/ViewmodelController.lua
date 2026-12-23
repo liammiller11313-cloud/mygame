@@ -60,6 +60,7 @@ local AmmoConfig = require(Shared.Config.AmmoConfig)
 local GameConfig = require(Shared.Config.GameConfig)
 local ModelFacing = require(Shared.Util.ModelFacing)
 local ViewmodelArms = require(script.Parent.ViewmodelArms)
+local MuzzleFlash = require(script.Parent.Parent.Effects.MuzzleFlash)
 local Registry = require(Shared.Util.Registry)
 local Device = require(Shared.Util.Device)
 local Spring = require(Shared.Util.Spring)
@@ -329,7 +330,7 @@ end
 --[[
 	The field of view the offsets above were authored against — Roblox's default,
 	and what the camera sits at from the hip until the player changes it (FIELD OF
-	VIEW). See hipDepth for a view narrower than this.
+	VIEW). See hipDepth for any other.
 
 	Apparent size goes as 1/tan(fov/2), so a scope that pulls the frame from 70
 	degrees to the M1A EBR's 34 magnifies the weapon 2.3x. Left uncompensated the
@@ -340,6 +341,13 @@ end
 ]]
 local POSE_FOV = 70
 local POSE_FOV_TAN = math.tan(math.rad(POSE_FOV) * 0.5)
+--[[ How much of a chosen view the hip pose answers, by standing nearer or further off.
+     With none of it (0) a pistol is nearly a third smaller at 90 than at 60, and
+     further in from its corner. With all of it (1) the hand would stand still on the
+     screen and the gun, that much nearer the eye, would come out two fifths longer. At
+     this much a pistol's outline keeps its size to a twentieth, and any other weapon's
+     to about an eighth. ]]
+local VIEW_SHARE = 0.7
 -- The narrowest gun in the roster, the M1A EBR at 34 degrees, asks for 2.3x.
 local MAX_FOV_COMPENSATION = 3
 
@@ -443,7 +451,13 @@ local MUZZLE_SMOKE = 2
 
 	Floors of 3 and 1 stay below, so a shot on a phone still flashes — the
 	existing math.max is what keeps this from ever silencing a gun.
+
+	The floor of 1 is a puff a shot, though, and at eleven hundred rounds a minute
+	that is eighteen a second whatever the device. So smoke is rationed by the clock
+	as well: a puff every MUZZLE_SMOKE_EVERY seconds at the most, and the smaller
+	the device the longer it waits. A slow gun never notices.
 ]]
+local MUZZLE_SMOKE_EVERY = 0.12
 local muzzleSparkScale = 1
 local muzzleSmokeScale = 1
 
@@ -548,10 +562,9 @@ local dual = {
 local roundContainer: Instance? = nil
 local roundExpiry = 0
 
-local flashPart: BasePart? = nil
-local flashLight: PointLight? = nil
-local flashSparks: ParticleEmitter? = nil
-local flashSmoke: ParticleEmitter? = nil
+--[[ The gun's MuzzleFlash, with what this file hangs on it: `light`, `sparks`,
+     `smoke`, and `smokeAt`, when the next puff is due. ]]
+local flash: any = nil
 local flashUntil = 0
 
 local swayPosition = Spring.new(Vector3.zero, SWAY_SPEED, SWAY_DAMPING)
@@ -568,6 +581,8 @@ local current = {
 	     centre line, which is what makes a scoped model's glass line up with the
 	     crosshair instead of merely near it. ]]
 	sightOffset = nil :: Vector3?,
+	--[[ The least share of its hip distance it may be held at. See leastDepth. ]]
+	leastDepth = 0,
 	aiming = false,
 	aimAlpha = 0,
 	bobPhase = 0,
@@ -1045,8 +1060,8 @@ end
 --[[ Cloned from the player's own avatar, in Weapon/ViewmodelArms — every
      function there takes what it needs as an argument, which is what let it
      move out of this file. What a given weapon DOES with them is below: a
-     pistol gets one hand, a pair gets two grips, everything else gets a grip
-     and a forestock. ]]
+     pistol or a blade gets one hand, a pair gets two grips, everything else gets
+     a grip and a forestock. ]]
 
 --[[
 	How a pair is arranged in front of the camera. One table, like `dual` below,
@@ -1153,10 +1168,32 @@ local function poseDualHalves(built: Model): boolean
 	return true
 end
 
---[[ One arm per gun, each at its own gun's grip rather than at the model's.
-     The pair has been spread by poseDualHalves, so the two hands end up as far
-     apart as the guns are — which is the entire point of the spread. ]]
-local function buildDualArms(built: Model, character: Model?, drop: number, depth: number)
+--[[
+	How near the lens a wide FIELD OF VIEW may bring this weapon, as a share of its
+	hip distance.
+
+	Roblox draws nothing nearer than the camera's near plane, a tenth to half a stud
+	by device, so a gun held nearer than this would have its back cut open in the
+	corner of the picture. One that is under the picture there, or a launcher right
+	of it, has nothing to lose. Measured for the widest picture there is (90 degrees
+	and a sprint's 4, on a phone) so that running cannot move the gun, and before the
+	arms go on.
+]]
+local function leastDepth(built: Model, pose: Pose): number
+	local camera = Workspace.CurrentCamera
+	local near = -(camera and camera.NearPlaneZ or -0.5)
+	local edge = near * math.tan(math.rad(47)) -- half the picture's height, that near
+	local low, high = ModelFacing.extents(built, built:GetPivot())
+	if pose.hip.Y + high.Y < -edge or pose.hip.X + low.X > edge * 2.2 then
+		return 0
+	end
+	return math.min((high.Z + near) / -pose.hip.Z, 1)
+end
+
+--[[ One arm per gun, each round its own gun's grip rather than the model's. The
+     pair has been spread by poseDualHalves, so the two hands end up as far apart as
+     the guns are — which is the entire point of the spread. ]]
+local function buildDualArms(built: Model, character: Model?, across: number)
 	for _, entry in
 		{
 			{
@@ -1164,32 +1201,32 @@ local function buildDualArms(built: Model, character: Model?, drop: number, dept
 				run = ViewmodelArms.RightRun,
 				chain = ViewmodelArms.RightChain,
 				r6 = "Right Arm",
-				side = 1,
 			},
 			{
 				half = dual.left,
 				run = ViewmodelArms.LeftRun,
 				chain = ViewmodelArms.LeftChain,
 				r6 = "Left Arm",
-				side = -1,
 			},
 		}
 	do
 		local half = entry.half
 		if half and half.Parent then
 			--[[ The arm is placed against the PAIR's origin, like every other
-			     arm in this file, but at the offset of its own gun — so the two
+			     arm in this file, but at the grip of its own gun — so the two
 			     calls differ only in where the hand goes and which limbs are
 			     cloned. ]]
-			local at = built:GetPivot():ToObjectSpace(half:GetPivot()).Position
+			local gun = half:GetPivot()
+			local grip = gun * ViewmodelArms.handleOf(half, gun, across, true)
 			ViewmodelArms.build(
 				built,
 				character,
 				built:GetPivot(),
-				Vector3.new(at.X, at.Y - drop * ViewmodelArms.GripDrop, at.Z + depth * ViewmodelArms.GripBack),
+				built:GetPivot():PointToObjectSpace(grip),
 				entry.run,
 				entry.chain,
-				entry.r6
+				entry.r6,
+				across
 			)
 		end
 	end
@@ -1203,11 +1240,45 @@ local function buildArms(built: Model, definition: any)
 		return
 	end
 
+	current.leastDepth = leastDepth(built, current.pose)
+
 	local origin = built:GetPivot()
 	-- Weapons point down -Z, so +Z is toward the shooter.
 	local depth = math.max(size.Z, 0.4)
 	local drop = math.max(size.Y, 0.25)
 	local character = player.Character
+
+	--[[
+		ONE HAND, FOR A PISTOL AND FOR MELEE, and it closes round the handle.
+
+		A sidearm is held in one: a second hand floating under the barrel looks far
+		worse than none. And a blade has nothing where a forestock is, so on melee the
+		second one hung somewhere past the tip. One-handed is the right default of the
+		two for a bat and an axe as well: swung that way they read as a choice.
+
+		A pair gets two, and neither is a support hand: each holds its own gun.
+	]]
+	local across = -current.pose.hip.Z * ViewmodelArms.HandAcross
+	local pistol = definition and definition.class == "Pistol"
+	if dual.left and dual.right then
+		buildDualArms(built, character, across)
+		ViewmodelArms.release(character)
+		return
+	end
+	if pistol or definition and definition.fireMode == "Melee" then
+		ViewmodelArms.build(
+			built,
+			character,
+			origin,
+			ViewmodelArms.handleOf(built, origin, across, pistol),
+			ViewmodelArms.RightRun,
+			ViewmodelArms.RightChain,
+			"Right Arm",
+			across
+		)
+		ViewmodelArms.release(character)
+		return
+	end
 
 	ViewmodelArms.build(
 		built,
@@ -1218,35 +1289,6 @@ local function buildArms(built: Model, definition: any)
 		ViewmodelArms.RightChain,
 		"Right Arm"
 	)
-
-	--[[
-		One hand for a pistol, and one for melee.
-
-		The support hand is placed against a GUN'S geometry — forward along the
-		model by ViewmodelArms.SupportForward, where a forestock is. A blade has nothing there,
-		so a two-handed melee put a floating left hand somewhere past the tip.
-		Nobody saw it while the melee pose was off the bottom of the frame; the
-		moment that was fixed it was the first thing on screen.
-
-		All five melee weapons share one class, so this cannot be per weapon
-		without a new field, and one-handed is the right default of the two: a bat
-		or an axe swung one-handed reads as a choice, and a hand hovering in front
-		of a knife reads as a bug.
-	]]
-	--[[ A pair gets two arms and neither is a support hand: each holds its own
-	     gun, at its own gun's grip. Returning before the pistol early-return
-	     below, which exists for the opposite reason — a lone pistol has nothing
-	     for a second hand to do. ]]
-	if dual.left and dual.right then
-		buildDualArms(built, character, drop, depth)
-		ViewmodelArms.release(character)
-		return
-	end
-
-	if definition and (definition.class == "Pistol" or definition.fireMode == "Melee") then
-		return
-	end
-
 	ViewmodelArms.build(
 		built,
 		character,
@@ -1340,10 +1382,7 @@ local function destroyModel()
 	dual.muzzleRight = nil
 	dual.nextIsLeft = false
 	dual.centreShift = 0
-	flashPart = nil
-	flashLight = nil
-	flashSparks = nil
-	flashSmoke = nil
+	flash = nil
 	flashUntil = 0
 	current.sightOffset = nil
 end
@@ -1353,23 +1392,18 @@ local function buildFlash(definition: any)
 		return
 	end
 
-	--[[ One part, reused for every shot, parented inside the model so PivotTo
+	--[[ One flash, reused for every shot, parented inside the model so PivotTo
 	     carries it along. Creating and destroying a flash per round is the kind
-	     of allocation that only shows up as a stutter at 900rpm. ]]
+	     of allocation that only shows up as a stutter at 900rpm.
+
+	     Until the first shot its part is the size of the glowing box it used to be.
+	     buildArms measures the model with the flash in it, and that is the size
+	     every hand in the game was placed by. ]]
 	local size = definition.muzzleFlashSize
-	local part = Instance.new("Part")
-	part.Name = "FL_MuzzleFlash"
+	flash = MuzzleFlash.new(model, "FL_MuzzleFlash", MuzzleFlash.Own)
+	local part = flash.part
 	part.Size = Vector3.new(0.35 * size, 0.35 * size, 0.5 * size)
-	part.Color = definition.tracerColor
-	part.Material = Enum.Material.Neon
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false
-	part.Transparency = 1
 	part.CFrame = muzzle.WorldCFrame
-	part.Parent = model
 
 	local light = Instance.new("PointLight")
 	light.Color = definition.tracerColor
@@ -1385,8 +1419,8 @@ local function buildFlash(definition: any)
 		Sparks are the fast, bright, directional half — unburnt powder thrown
 		forward down the barrel line, gone inside a tenth of a second. Smoke is
 		the slow half: a small puff that lingers just long enough to still be
-		there for the next round, so sustained fire builds a haze at the muzzle
-		instead of each shot looking identical and separate.
+		there for the next round, so sustained fire leaves a wisp hanging by the
+		muzzle instead of each shot looking identical and separate.
 
 		Both are Emit()-on-demand with Rate 0, so they cost nothing between shots
 		and never need to be enabled and disabled. One pair per weapon, built
@@ -1396,22 +1430,27 @@ local function buildFlash(definition: any)
 	]]
 	local sparks = Instance.new("ParticleEmitter")
 	sparks.Name = "FL_MuzzleSparks"
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 	sparks.Rate = 0
 	sparks.Enabled = false
 	--[[ Out of the front, which on this part is the end of the barrel. An emitter
 	     left alone throws from the TOP of its part, so the powder went up. ]]
 	sparks.EmissionDirection = Enum.NormalId.Front
+	--[[ Slivers along the way they fly. The picture is a four-pointed star, and a
+	     handful of those beside a barrel is a sparkler. Squash is negative because
+	     this orientation lays the picture's WIDTH along the flight, and they are not
+	     spun, which would turn them off it. ]]
+	sparks.Orientation = Enum.ParticleOrientation.VelocityParallel
+	sparks.Squash = NumberSequence.new(-4)
 	sparks.Speed = NumberRange.new(14 * size, 26 * size)
 	sparks.Lifetime = NumberRange.new(0.04, 0.11)
-	sparks.Rotation = NumberRange.new(0, 360)
-	sparks.RotSpeed = NumberRange.new(-220, 220)
 	sparks.SpreadAngle = Vector2.new(14, 14)
 	sparks.Acceleration = Vector3.new(0, -28, 0)
 	sparks.LightEmission = 1
 	sparks.LightInfluence = 0
 	sparks.Color = ColorSequence.new(definition.tracerColor)
 	sparks.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.22 * size),
+		NumberSequenceKeypoint.new(0, 0.2 * size),
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	sparks.Transparency = NumberSequence.new(0)
@@ -1419,34 +1458,41 @@ local function buildFlash(definition: any)
 
 	local smoke = Instance.new("ParticleEmitter")
 	smoke.Name = "FL_MuzzleSmoke"
+	--[[ Said out loud: an emitter left alone draws the engine's sparkle, and for a
+	     long time this one hung big grey stars over the gun. ]]
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
 	smoke.Rate = 0
 	smoke.Enabled = false
-	smoke.Speed = NumberRange.new(2.5 * size, 5 * size)
-	smoke.Lifetime = NumberRange.new(0.25, 0.55)
+	--[[ Off to the right, where the brass goes. Straight up from the muzzle is
+	     straight through whatever is in the sights. ]]
+	smoke.EmissionDirection = Enum.NormalId.Right
+	smoke.Speed = NumberRange.new(1.4 * size, 3 * size)
+	smoke.Drag = 2
+	smoke.Lifetime = NumberRange.new(0.35, 0.6)
 	smoke.Rotation = NumberRange.new(0, 360)
-	smoke.RotSpeed = NumberRange.new(-40, 40)
-	smoke.SpreadAngle = Vector2.new(22, 22)
+	smoke.RotSpeed = NumberRange.new(-60, 60)
+	smoke.SpreadAngle = Vector2.new(24, 24)
 	--[[ Drifts UP, not down. Hot gas rises, and a puff that falls reads as dust
 	     kicked off the gun rather than as something that just burned. ]]
-	smoke.Acceleration = Vector3.new(0, 4, 0)
-	smoke.LightEmission = 0.15
+	smoke.Acceleration = Vector3.new(0, 1.5, 0)
+	smoke.LightEmission = 0.1
 	smoke.LightInfluence = 1
-	smoke.Color = ColorSequence.new(Color3.fromRGB(96, 92, 88))
+	smoke.Color = ColorSequence.new(Color3.fromRGB(168, 164, 158))
 	smoke.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.18 * size),
-		NumberSequenceKeypoint.new(1, 1.1 * size),
+		NumberSequenceKeypoint.new(0, 0.12 * size),
+		NumberSequenceKeypoint.new(1, 0.7 * size),
 	})
 	smoke.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.55),
-		NumberSequenceKeypoint.new(0.35, 0.72),
+		NumberSequenceKeypoint.new(0, 0.5),
+		NumberSequenceKeypoint.new(0.3, 0.72),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	smoke.Parent = part
 
-	flashPart = part
-	flashLight = light
-	flashSparks = sparks
-	flashSmoke = smoke
+	flash.light = light
+	flash.sparks = sparks
+	flash.smoke = smoke
+	flash.smokeAt = 0
 end
 
 --[[
@@ -2002,35 +2048,33 @@ function ViewmodelController:onFired(definition: any, _seed: number)
 		One flash, moved to whichever gun just fired, rather than two flashes
 		alternately shown: the flash carries a light and two PointLights strobing
 		on and off at 620rpm is both more expensive and worse-looking than one
-		that moves. `muzzle` follows it so the tracer leaves the same barrel the
-		flash did — they are read from the same place one line apart, and a
-		tracer from the other hand is the tell that would make this look broken.
+		that moves. It goes where `muzzle` goes, below, and so does the tracer —
+		they are read from the same place one line apart, and a tracer from the
+		other hand is the tell that would make this look broken.
 	]]
 	if dual.muzzleLeft and dual.muzzleRight then
 		local firing = if dual.nextIsLeft then dual.muzzleLeft else dual.muzzleRight
 		dual.nextIsLeft = not dual.nextIsLeft
 		if firing then
 			muzzle = firing
-			if flashPart then
-				flashPart.CFrame = firing.WorldCFrame
-			end
 		end
 	end
 
-	if flashPart and flashLight then
-		flashPart.Transparency = 0.1
-		flashLight.Enabled = true
-		flashUntil = os.clock() + FLASH_SECONDS
+	if flash and muzzle then
+		local now = os.clock()
+		local camera = Workspace.CurrentCamera
+		flash:show(muzzle.WorldCFrame, definition, if camera then camera.CFrame else nil)
+		flash.light.Enabled = true
+		flashUntil = now + FLASH_SECONDS
 
 		--[[ Scaled by the weapon's own flash size, so a .357 throws a handful of
 		     sparks and the shotgun throws a fistful. A shell-fed gun that emitted
 		     the same count as a Vector would read as identical at every calibre. ]]
 		local scale = definition.muzzleFlashSize
-		if flashSparks then
-			flashSparks:Emit(math.max(math.floor(MUZZLE_SPARKS * scale * muzzleSparkScale), 3))
-		end
-		if flashSmoke then
-			flashSmoke:Emit(math.max(math.floor(MUZZLE_SMOKE * scale * muzzleSmokeScale), 1))
+		flash.sparks:Emit(math.max(math.floor(MUZZLE_SPARKS * scale * muzzleSparkScale), 3))
+		if now >= flash.smokeAt then
+			flash.smokeAt = now + MUZZLE_SMOKE_EVERY / muzzleSmokeScale
+			flash.smoke:Emit(math.max(math.floor(MUZZLE_SMOKE * scale * muzzleSmokeScale), 1))
 		end
 	end
 
@@ -2466,11 +2510,9 @@ local function update(deltaTime: number)
 
 	if flashUntil > 0 and now >= flashUntil then
 		flashUntil = 0
-		if flashPart then
-			flashPart.Transparency = 1
-		end
-		if flashLight then
-			flashLight.Enabled = false
+		if flash then
+			flash:hide()
+			flash.light.Enabled = false
 		end
 	end
 	stepShells(now)
@@ -2689,20 +2731,26 @@ local function update(deltaTime: number)
 		aimRest += rotation:VectorToWorldSpace(Vector3.new(dual.centreShift, 0, 0))
 	end
 
-	--[[ And from the hip, for a player who has chosen a narrower view than the
-	     poses were drawn for: further off by as much as that view magnifies, so
-	     the gun keeps its size. In depth alone, because it is the frame that came
-	     in and not the gun that moved: pushed out along its own line it would be
-	     the right size and off the bottom of the screen. ]]
+	--[[ And from the hip, for a player who has chosen another view than the poses
+	     were drawn for: further off in a narrow one, nearer in a wide one, so the gun
+	     keeps its size and its corner (VIEW_SHARE). In depth alone, because it is the
+	     frame that changed and not the gun that moved: pushed along its own line it
+	     would be the right size and off the bottom of the screen.
+
+	     The kick and the lean come in as far as the gun has, and none of it by the
+	     time it is aimed. It goes by the CHOSEN view, so a sprint still widens past the
+	     gun. leastDepth is the lens's own limit. ]]
 	local chosen = if cameraController then cameraController:getFieldOfView() else POSE_FOV
-	local hipDepth = math.max(POSE_FOV_TAN / math.tan(math.rad(chosen) * 0.5), 1)
-	local rest = (pose.hip * Vector3.new(1, 1, hipDepth)):Lerp(aimRest, aimAlpha)
-	local offset = rest
+	local hipDepth =
+		math.max((POSE_FOV_TAN / math.tan(math.rad(chosen) * 0.5)) ^ VIEW_SHARE, current.leastDepth)
+	local offset = (
+		pose.hip:Lerp(aimRest, aimAlpha)
 		+ swayOffset
 		+ kickOffset
 		+ Vector3.new(bobX, bobY, 0)
 		+ INSPECT_OFFSET * inspectScale
 		+ RELOAD_DROP * reloadScale
+	) * Vector3.new(1, 1, hipDepth + (1 - hipDepth) * aimAlpha)
 
 	model:PivotTo(camera.CFrame * CFrame.new(offset) * rotation)
 end

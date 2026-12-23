@@ -62,6 +62,7 @@ local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiSound = require(script.Parent.UiSound)
+local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
@@ -1509,15 +1510,9 @@ function GeneratorController:start()
 		end
 	end)
 
-	--[[ The needle, on the one puzzle that has one. Guarded on `running` rather
-	     than on the kind, so the four layouts that never set it cost one boolean
-	     test a frame and nothing else. ]]
-	-- B closes, as on every other panel.
-	trove:connect(UserInputService.InputBegan, function(input: InputObject)
-		if state.open and input.KeyCode == Enum.KeyCode.ButtonB then
-			self:close()
-		end
-	end)
+	trove:add(WayBack.on(gui, function()
+		self:close()
+	end))
 
 	--[[ The keyboard's 1 to N throw the switch bank's switches. Never input the
 	     game already took, so a number typed into the chat stays in the chat;
@@ -1531,6 +1526,9 @@ function GeneratorController:start()
 		switchKey(index)
 	end)
 
+	--[[ The needle, on the one puzzle that has one. Guarded on `running` rather
+	     than on the kind, so the four layouts that never set it cost one boolean
+	     test a frame and nothing else. ]]
 	trove:connect(RunService.Heartbeat, function(dt: number)
 		if state.running and gaugeStep then
 			gaugeStep(dt)

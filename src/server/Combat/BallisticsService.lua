@@ -84,6 +84,7 @@ type ShooterState = {
 	isAiming: boolean,
 	seedBase: number, -- issued at join, published as Attributes.Player.ShotSeed
 	shots: number, -- FireWeapon packets received, which numbers each shot's seed
+	told: number, -- the last of them published as Attributes.Player.ShotsHeard
 }
 
 local BallisticsService = {}
@@ -132,6 +133,10 @@ local RATE_WINDOW = 1.0
 	about one bad moment on a phone's connection.
 ]]
 local FIRE_EARLY = 0.3
+
+--[[ How often a shooter is told how many shots have been dealt with, in seconds. It is
+     also all that goes out, however many packets somebody sends. ]]
+local HEARD_INTERVAL = 0.1
 
 -- ShotPattern.seedFor's range. A seed outside it is not one this build issued.
 local SEED_MIN = ShotPattern.SEED_MIN
@@ -239,6 +244,7 @@ local function stateFor(player: Player): ShooterState
 			isAiming = false,
 			seedBase = ShotPattern.newBase(),
 			shots = 0,
+			told = 0,
 		}
 		shooters[player] = state
 		player:SetAttribute(Attributes.Player.ShotSeed, state.seedBase)
@@ -562,6 +568,24 @@ function BallisticsService:start()
 		BallisticsService:resolveShot(player, payload.origin, payload.direction, seed, payload.seen)
 	end))
 
+	--[[ A refused shot leaves the ammo as it was. The shooter's screen has already taken
+	     the round off, and with nothing to tell it otherwise it went on showing the gun
+	     emptier than it was until some later shot was taken. ]]
+	local tellAt = 0
+	trove:add(RunService.Heartbeat:Connect(function()
+		local now = os.clock()
+		if now < tellAt then
+			return
+		end
+		tellAt = now + HEARD_INTERVAL
+		for player, state in shooters do
+			if state.told ~= state.shots then
+				state.told = state.shots
+				player:SetAttribute(Attributes.Player.ShotsHeard, state.shots)
+			end
+		end
+	end))
+
 	if VALIDATION.LagCompensation then
 		trove:add(RunService.Heartbeat:Connect(function()
 			local now = os.clock()
@@ -621,9 +645,9 @@ end
 	can read the shot without listening for anything.
 
 	Every rejection returns an empty array and says nothing to the client. The
-	client already drew its own tracer; it reconciles from the ammo attributes and
-	the absence of a hitmarker, which is quieter and far harder to probe than an
-	error would be.
+	client already drew its own tracer; it reconciles from the ammo attributes (once
+	ShotsHeard says that this shot has been dealt with, whichever way) and the absence
+	of a hitmarker, which is quieter and far harder to probe than an error would be.
 ]]
 function BallisticsService:resolveShot(
 	shooter: Player,

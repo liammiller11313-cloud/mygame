@@ -2587,6 +2587,8 @@ local function buildObjective()
 	label.Position = UDim2.fromScale(0.5, 0)
 	label.Size = UDim2.new(1, 0, 0, 20)
 	label.TextXAlignment = Enum.TextXAlignment.Center
+	-- No plate behind it either, and orange on a pale sky is hardly there: see Widgets.outlined.
+	Widgets.outlined(label)
 
 	local bar = Widgets.frame(frame, "Progress", COLOR.Background)
 	bar.AnchorPoint = Vector2.new(0.5, 0)

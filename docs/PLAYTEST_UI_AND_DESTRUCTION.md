@@ -273,8 +273,10 @@ YOU LEAVE THE GAME, and that is right.
       SPRINT. Leave the panel open and press a key on a keyboard, or a button on a
       controller: the rows change to that device's, once, and the panel stays put.
 - [ ] FIELD OF VIEW at 60 and at 90, with a pistol, a rifle and the shotgun: the
-      gun sits in the corner it sits in at 70, at the same size, and no gap opens at
-      the wrists or the sleeves. Aim: it zooms by as much as it does at 70.
+      gun sits in the corner it sits in at 70, at about the same size (a wide view draws
+      a long one a little longer), and no gap opens at the wrists or the sleeves. Aim: it
+      zooms by as much as it does at 70, and the gun itself may look about a quarter
+      smaller at 90 than it does at 70.
 - [ ] LOOK SENSITIVITY at its lowest and its highest, on the iPad: look straight up
       and straight down and hold it there, then turn right round twice. Nothing
       sticks, jumps or drifts. While somebody is firing, the kick still comes back.
@@ -295,7 +297,8 @@ YOU LEAVE THE GAME, and that is right.
       gold, whatever the colour. On a phone the picture stays where it is while the
       rows under it scroll.
 - [ ] On a computer, SETTINGS, CONTROLS, pick MELEE and press W: the row says WALKING
-      HAS IT and MELEE keeps its key. O, P and `/` are refused the same way.
+      HAS IT and MELEE keeps its key. O, P, `/` and Backspace are refused the same
+      way.
 - [ ] Two players in one round, and listen. At the default volumes nothing is louder
       or quieter than it was. Then on one device only:
   - SOUND EFFECTS at 0: zombies, both guns, bullet hits and the siren go; the music,

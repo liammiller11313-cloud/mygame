@@ -5,7 +5,7 @@
 	Three outcomes, chosen by GoreConfig.Scoring and nothing else: a clean
 	ragdoll, a limb coming off, or the body replaced by chunks. Two kills always
 	leave a body, whatever the score says: a gun's headshot, which takes the
-	head, and a shotgun kill from past ContactRange (see `evaluate`). Nothing in
+	head, and a shotgun kill from past ShotgunGibRange (see `evaluate`). Nothing in
 	this file invents a balance number; every threshold, count, lifetime and
 	ceiling is read from GoreConfig, InfectedConfig or WeaponConfig.
 
@@ -489,17 +489,19 @@ end
 	── A SHOTGUN BURSTS BODIES UP CLOSE AND NOWHERE ELSE ───────────────────────
 	The same playtest: past 22 studs the pump still burst six kills in six, the
 	overkill of a whole blast on top of its gibPower of 1.0 being enough without
-	the contact bonus, where the Tactical and the M1014 burst none in seven. Now
-	none of them does. What a player learns is one line, "close enough and it
-	comes apart", and it is true of every shotgun.
+	the contact bonus, where the Tactical and the M1014 burst none in seven. The
+	line then stood at those 22 studs, which is most of a fight, and a burst takes
+	the whole body away: the next two people to play saw zombies that vanish. It
+	stands at arm's length now (ShotgunGibRange). What a player learns is one
+	line, "close enough and it comes apart", and it is true of every shotgun.
 ]]
 local function leavesBody(ctx): boolean
 	if ctx.damageType == DAMAGE.Bullet then
 		return SCORING.BulletHeadshotsNeverGib and ctx.region == REGION.Head
 	end
 	return ctx.damageType == DAMAGE.Pellet
-		and SCORING.ShotgunGibsOnlyInContact
-		and ctx.distance >= SCORING.ContactRange
+		and SCORING.ShotgunGibsOnlyUpClose
+		and ctx.distance >= SCORING.ShotgunGibRange
 end
 
 --[[
@@ -527,7 +529,7 @@ end
 	multiplier before believing it says what it means to.
 
 	AND TWO KILLS NEVER REACH EITHER GIB GATE. A bullet through the head, and a
-	shotgun blast from past ContactRange, have to leave a body behind when the
+	shotgun blast from past ShotgunGibRange, have to leave a body behind when the
 	body is one that can lose a limb: `leavesBody`, above, says why.
 
 	The dismember gate additionally weights the weapon's `dismemberPower`, which
@@ -654,6 +656,15 @@ function GoreService:evaluate(model: Model, ctx, overkill: number, maxHealth: nu
 
 	if mayCut and dismemberScore >= SCORING.DismemberScore then
 		local part = self:_pickSeverablePart(model, ctx)
+		if part then
+			return LEVEL.Dismember, part
+		end
+	end
+
+	--[[ A blast in the chest from close by has nothing under it to take off, and a
+	     body that only falls over says nothing about what hit it. An arm goes. ]]
+	if holdsTogether and ctx.damageType == DAMAGE.Pellet and ctx.distance < SCORING.ContactRange then
+		local part = self:_pickSeverablePart(model, { region = REGION.Arm })
 		if part then
 			return LEVEL.Dismember, part
 		end

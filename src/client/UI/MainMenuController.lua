@@ -348,9 +348,7 @@ local state = {
 	     showing of the vote that was. ]]
 	underVote = false,
 	voteOpenedAt = 0,
-	--[[ Whether a full panel was over the menu when it was last asked, and when
-	     to ask again: see the poll in `update`. ]]
-	covered = false,
+	-- When to ask again whether a full panel is over the menu: see the poll in `update`.
 	chipCheckAt = 0,
 
 	pending = "", -- the mode we asked for and have not been answered about
@@ -815,7 +813,7 @@ end
 
 	Called on open as well as on the press, so a menu reopened after a round
 	always comes back on Root rather than wherever it was left. `back` is the
-	player turning back: BACK, B or Escape.
+	player turning back: BACK, B or BACKSPACE.
 ]]
 local function setPage(page: string, back: boolean?)
 	local modes = page == "Modes"
@@ -1631,11 +1629,10 @@ end
 	It hides nothing on the menu — see refreshVisibility — but the menu still
 	tracks it so gamepad focus can move to the vote's cards instead of staying
 	on a mode button behind them, which would eat every D-pad press the vote
-	wanted; so the lobby clock's chip steps aside for the vote's own clock; and
-	so B and Escape are the vote's while it is up. LAST TEN reads it too, once a
-	frame from updateCountdown: the card is pushed here as it shows and as it
-	goes, its result's hold included, so it is current for every frame the menu
-	draws.
+	wanted; and so the lobby clock's chip steps aside for the vote's own clock.
+	LAST TEN reads it too, once a frame from updateCountdown: the card is pushed
+	here as it shows and as it goes, its result's hold included, so it is current
+	for every frame the menu draws.
 
 	A card that comes up over a player who is already in the round is sent away
 	again (yieldToRound's rule). It is an old one: a vote held while this client
@@ -1904,13 +1901,11 @@ local function update(dt: number)
 	local now = os.clock()
 	--[[ ONE COUNTDOWN, in the header. A panel opening over the menu does not say
 	     so, and it is the one thing that brings the chip back while the poster
-	     is still up, so it is asked about here; so is whether one is up at all,
-	     which B and Escape have to know (see start). Before the return: the
-	     chip can be up with the menu shut. ]]
+	     is still up, so it is asked about here. Before the return: the chip can
+	     be up with the menu shut. ]]
 	if now >= state.chipCheckAt then
 		state.chipCheckAt = now + MENU.CHIP_POLL
 		LobbyClock.follow(state.open or state.teleporting, state.voteOpen)
-		state.covered = state.open and LobbyClock.isCovered()
 	end
 
 	if not (state.open or state.results) then
@@ -3661,54 +3656,30 @@ function MainMenuController:start()
 	trove:connect(Remotes.Event.HitConfirmed.OnClientEvent, MainMenuStats.onHitConfirmed)
 
 	--[[
-		The way back off the mode page without a mouse.
+		The way back off the mode page without a mouse (UI/WayBack, so the map vote
+		and every panel opened from this page go first).
 
-		Escape and B are what every other screen in this game closes on, and the
-		modes are a page rather than a panel, so they step back one instead of
+		B and BACKSPACE are what every other screen in this game closes on, and
+		the modes are a page rather than a panel, so they step back one instead of
 		closing anything. On the root page they do nothing at all — the main menu
 		in the lobby is not something a player should be able to dismiss into an
 		empty screen.
-
-		`processed` is respected for Escape so going to the Roblox menu is not
-		also a page change. Not for B: with a card selected the engine marks B
-		processed, which is every press on this page.
 	]]
-	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
-		--[[ LIGHTS ON: any press finishes the title's intro on the frame it
-		     happens. Nothing here sinks it, so it still lands on whatever it
-		     hit — a tap on PLAY at t 0.2 opens the modes. ]]
+	trove:add(require(script.Parent.WayBack).on(gui, function()
+		local selected = GuiService.SelectedObject
+		if selected == nil or selected:IsDescendantOf(gui) then
+			setPage("Root", true)
+		end
+	end, function(): boolean
+		return state.open and state.page == "Modes" and not state.teleporting
+	end))
+	--[[ LIGHTS ON: any press finishes the title's intro on the frame it
+	     happens. Nothing here sinks it, so it still lands on whatever it
+	     hit — a tap on PLAY at t 0.2 opens the modes. ]]
+	trove:connect(UserInputService.InputBegan, function(input: InputObject)
 		if state.open and MenuIntro.isPress(input) then
 			state.intro:skip()
 		end
-		if not state.open or state.page ~= "Modes" or state.teleporting then
-			return
-		end
-		local key = input.KeyCode
-		if key ~= Enum.KeyCode.ButtonB and key ~= Enum.KeyCode.Escape then
-			return
-		end
-		--[[ Only when the press is the menu's. Both keys also hide the map vote,
-		     which sits over this page through the countdown, and close every panel
-		     opened from it, PARTY's own among them; taking the press here as well
-		     turned the page under them, cleared the vote's pad selection, and
-		     played two MenuBacks for one press. The vote puts off hiding until
-		     this has run, so asking it is enough. A panel does not, and may have
-		     closed already by the time this runs, so it counts if one was up when
-		     the menu last asked. ]]
-		if state.voteOpen or state.covered or LobbyClock.isCovered() then
-			return
-		end
-		if key == Enum.KeyCode.Escape then
-			if processed then
-				return
-			end
-		else
-			local selected = GuiService.SelectedObject
-			if selected ~= nil and not selected:IsDescendantOf(gui) then
-				return
-			end
-		end
-		setPage("Root", true)
 	end)
 	--[[ And a pad picked up with the menu already on screen, which is nobody's
 	     opening: it lands where a pad that opened it would have. Only with nothing

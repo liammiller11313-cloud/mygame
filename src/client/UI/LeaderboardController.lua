@@ -46,7 +46,6 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -63,6 +62,7 @@ local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local ServiceTag = require(script.Parent.ServiceTag)
 local UiSound = require(script.Parent.UiSound)
+local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
@@ -745,24 +745,9 @@ end
 function LeaderboardController:start()
 	trove:connect(Remotes.Event.LeaderboardPage.OnClientEvent, onPage)
 
-	--[[ B backs out, which is what B does on every console screen there has ever
-	     been — and it is checked BEFORE the processed guard, because the panel is
-	     focused while it is up and its own presses arrive marked processed. This
-	     had only the Escape half, which is a screen a controller can open and
-	     cannot leave. Copied deliberately from CareerController rather than
-	     invented, so the two behave identically. ]]
-	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
-		if not state.open then
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.ButtonB then
-			LeaderboardController:close()
-			return
-		end
-		if not processed and input.KeyCode == Enum.KeyCode.Escape then
-			LeaderboardController:close()
-		end
-	end)
+	trove:add(WayBack.on(gui, function()
+		LeaderboardController:close()
+	end))
 
 	--[[ A tag appears the moment its owner joins, and goes when they leave. Both
 	     matter on this screen: a board is mostly strangers, and the two or three

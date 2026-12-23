@@ -183,9 +183,15 @@ proportions and its **class** in `WeaponConfig`:
 
 The muzzle here is the finished answer, `modelRotation` included (see below), so a
 gun that had to be turned round is still held at its stock end. That is a decent
-guess for a rifle-shaped thing and a poor one for anything unusual. The RPG-7
-Walrus Spec is one: its trigger is ahead of its middle, so its number is written
-down on its own, in `HOLD_BACK` in `PlaceholderFactory`.
+guess for a rifle-shaped thing and a poor one for anything unusual. The two rocket
+launchers are held further forward, by a grip near the middle of the tube, so each has
+a number of its own in `HOLD_BACK` in `PlaceholderFactory`.
+
+**In your own view a pistol, each gun of a pair and a melee weapon are held by one hand
+that closes round the handle**: at your `Grip`, else round the part called `Handle`
+where that is at the butt, else round the butt of a blade, or the back of a pistol where
+its grip hangs. The hand is your avatar's own, drawn as small as the weapon is. Every
+other gun has two, one behind the trigger and one under the front.
 
 The boot log names every supplied model that had to be guessed at:
 
@@ -309,7 +315,7 @@ supplied. Here it is with one gun to a line:
 top, as axes of its model's own pivot, and what that rests on. ...
   AKM: -Z, top +Y (nothing, ASSUMED as built)
   M4A1: -Y, top -Z (its longest side, then modelRotation 0, 0, 180)
-  RPG7: +Y, top +Z (its longest side; made 7 studs long, was 18.7)
+  RPG7: +Y, top -Z (its longest side, then modelRotation 0, 0, 180; made 7 studs long, was 18.7)
 ```
 
 The two directions are the barrel and the top, as axes of **your model's own
@@ -334,7 +340,7 @@ log ever said about them.
 A gun that was turned on a guess nobody has corrected gets a line of its own as well:
 
 ```
-[PlaceholderFactory] the "RPG-7" model is not built barrel-down-Z, so it was
+[PlaceholderFactory] the "Shotgun" model is not built barrel-down-Z, so it was
 straightened from its longest side, which is a guess. If it points the wrong way,
 in the hands and on its hotbar tile alike, either add an Attachment called Muzzle ...
 ```

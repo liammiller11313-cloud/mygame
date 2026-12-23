@@ -60,6 +60,7 @@ local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local EventConfig = require(Shared.Config.EventConfig)
 local Device = require(Shared.Util.Device)
+local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
@@ -120,10 +121,10 @@ local RAIN = table.freeze({
 	[ID.Thunderstorm] = 1.35,
 })
 
---[[ The volume of rain above the camera, and how far up it starts. Tall enough
-     that a drop is on screen for long enough to read as a streak, and wide
-     enough that turning does not reveal an edge. ]]
-local RAIN_HEIGHT = 40
+--[[ The volume of rain above the camera, and how far up it starts. Over the top of
+     the picture and no higher, because a drop costs the same on its way down to it,
+     and wide enough that turning does not reveal an edge. ]]
+local RAIN_HEIGHT = 22
 local RAIN_SPREAD = 34
 
 --[[
@@ -137,11 +138,21 @@ local RAIN_SPREAD = 34
 
 	Every other effect in this client already scales this way; see
 	ImpactController and OutlineController, whose numbers these are modelled on.
-	Rain reads as rain at a third of it, because a drop lasts most of a second
-	and the eye counts streaks rather than particles.
+	Rain reads as rain at a third of it, because the eye counts streaks rather
+	than particles.
 ]]
 local RAIN_RATE = 900
 local RAIN_DEVICE_SCALE = Device.scale({ Mobile = 0.3, Tablet = 0.55 })
+--[[ The most one emitter makes in a second, whatever it is asked for: Roblox's own
+     limit, and a quarter of it on a phone or a tablet. All of the rain asked of one
+     emitter was under half of it on a computer and a fifth of it on a tablet, so it
+     is shared between as many as it takes. ]]
+local RAIN_EMITTER_MOST = 400 * Device.scale({ Mobile = 0.25, Tablet = 0.25 })
+--[[ It stops at a roof. The drops fall round the camera and through anything, and one
+     of the maps is all indoors: with something to be seen over the camera, no new ones
+     are made. How far up is looked, in studs, and how often, in seconds. ]]
+local ROOF_HEIGHT = 200
+local ROOF_INTERVAL = 0.2
 
 local EventController = {}
 
@@ -157,7 +168,7 @@ local counterClock: TextLabel
 local counterPunch: UiMotion.Punch
 
 local rainPart: BasePart? = nil
-local rainEmitter: ParticleEmitter? = nil
+local rainEmitters: { ParticleEmitter } = {}
 local rainConnection: RBXScriptConnection? = nil
 
 local hideAt = 0
@@ -509,20 +520,41 @@ local function stopRain()
 		rainConnection:Disconnect()
 		rainConnection = nil
 	end
-	if rainEmitter then
+	for _, emitter in rainEmitters do
 		--[[ Rate to zero rather than destroyed immediately: the drops already in
 		     the air finish falling, and rain that vanishes mid-screen is worse
 		     than rain that eases off. ]]
-		rainEmitter.Rate = 0
+		emitter.Rate = 0
 	end
 	local part = rainPart
 	rainPart = nil
-	rainEmitter = nil
+	table.clear(rainEmitters)
 	if part then
 		task.delay(2, function()
 			part:Destroy()
 		end)
 	end
+end
+
+-- Whether something is over `eye`. What cannot be seen (a map's own lid) does not count.
+local function underRoof(eye: Vector3): boolean
+	local bodies: { Instance } = {}
+	for _, other in Players:GetPlayers() do -- a helmet is no roof, one's own or whoever's eyes these are
+		if other.Character then
+			table.insert(bodies, other.Character)
+		end
+	end
+	local params = RaycastUtil.excluding(bodies)
+	for _ = 1, 4 do
+		local hit = Workspace:Raycast(eye, Vector3.yAxis * ROOF_HEIGHT, params)
+		if not hit then
+			return false
+		elseif hit.Instance.Transparency < 0.9 then
+			return true
+		end
+		params:AddToFilter(hit.Instance)
+	end
+	return false
 end
 
 local function startRain(strength: number)
@@ -551,35 +583,47 @@ local function startRain(strength: number)
 	     to stream. ]]
 	part.Parent = camera
 
-	local emitter = Instance.new("ParticleEmitter")
-	emitter.Name = "Drops"
-	emitter.Color = ColorSequence.new(Color3.fromRGB(176, 190, 202))
-	--[[ Long and thin: a raindrop at speed is a streak, and a round particle
-	     falling fast reads as snow. ]]
-	emitter.Size = NumberSequence.new(0.06)
-	emitter.Squash = NumberSequence.new(14)
-	emitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.35),
-		NumberSequenceKeypoint.new(0.85, 0.45),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	emitter.Lifetime = NumberRange.new(0.55, 0.8)
-	emitter.Speed = NumberRange.new(78, 96)
-	emitter.SpreadAngle = Vector2.new(4, 4)
-	emitter.Rate = RAIN_RATE * strength * RAIN_DEVICE_SCALE
-	emitter.Acceleration = Vector3.new(0, -40, 0)
-	emitter.LightEmission = 0.25
-	emitter.LightInfluence = 1
-	emitter.Rotation = NumberRange.new(0, 0)
-	emitter.ZOffset = 1
-	--[[ Straight down. The emitter is aimed by the PART's orientation, and the
-	     part is re-aimed every frame below so the rain keeps falling downward
-	     however the camera is pointed. ]]
-	emitter.EmissionDirection = Enum.NormalId.Bottom
-	emitter.Parent = part
+	local rate = RAIN_RATE * strength * RAIN_DEVICE_SCALE
+	local share = math.ceil(rate / RAIN_EMITTER_MOST)
+	for _ = 1, share do
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Name = "Drops"
+		--[[ Roblox's own glint, which is what an emitter has anyway: pulled out this
+		     long it is a pale line, bright in the middle and thin at both ends. ]]
+		emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		emitter.Color = ColorSequence.new(Color3.fromRGB(176, 190, 202))
+		--[[ Long and thin: a raindrop at speed is a streak, and a round particle
+		     falling fast reads as snow. Squash is how much taller than Size a drop is
+		     drawn and how much narrower, less one, so this is a stud and a quarter by
+		     a twelfth. At the fourteen it had, a drop was a third of a pixel wide
+		     ten studs away, and it rained without anybody seeing it. ]]
+		emitter.Size = NumberSequence.new(0.32)
+		emitter.Squash = NumberSequence.new(3)
+		emitter.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.1, 0.4),
+			NumberSequenceKeypoint.new(0.85, 0.5),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		-- Down past the feet of whoever is looking, and no further.
+		emitter.Lifetime = NumberRange.new(0.38, 0.5)
+		emitter.Speed = NumberRange.new(78, 96)
+		emitter.SpreadAngle = Vector2.new(4, 4)
+		emitter.Rate = rate / share
+		emitter.Acceleration = Vector3.new(0, -40, 0)
+		emitter.LightEmission = 0.25
+		emitter.LightInfluence = 1
+		emitter.Rotation = NumberRange.new(0, 0)
+		emitter.ZOffset = 1
+		--[[ Straight down. The emitter is aimed by the PART's orientation, and the
+		     part is re-aimed every frame below so the rain keeps falling downward
+		     however the camera is pointed. ]]
+		emitter.EmissionDirection = Enum.NormalId.Bottom
+		emitter.Parent = part
+		table.insert(rainEmitters, emitter)
+	end
 
 	rainPart = part
-	rainEmitter = emitter
 
 	--[[
 		The rain's own sound, if there is one yet.
@@ -618,6 +662,7 @@ local function startRain(strength: number)
 		through an event with nothing in the log. Reading the camera fresh each
 		frame is the only version that survives that.
 	]]
+	local lookAt = 0
 	rainConnection = RunService.RenderStepped:Connect(function()
 		--[[ `rainPart ~= part` means this connection belongs to rain that has
 		     already been replaced. stopRain disconnects before it destroys, so
@@ -630,7 +675,16 @@ local function startRain(strength: number)
 		if part.Parent ~= current then
 			part.Parent = current
 		end
-		part.CFrame = CFrame.new(current.CFrame.Position + Vector3.new(0, RAIN_HEIGHT, 0))
+		local eye = current.CFrame.Position
+		part.CFrame = CFrame.new(eye + Vector3.new(0, RAIN_HEIGHT, 0))
+		local now = os.clock()
+		if now >= lookAt then
+			lookAt = now + ROOF_INTERVAL
+			local open = not underRoof(eye)
+			for _, emitter in rainEmitters do
+				emitter.Enabled = open
+			end
+		end
 	end)
 end
 

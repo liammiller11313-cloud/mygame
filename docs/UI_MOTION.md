@@ -342,7 +342,7 @@ tablets and three desktops and fails if two pieces of it meet.
 | Menu subtitle | one centred line, its middle 36 above navTop, between `COLUMN_X` and 24 short of the sheet. Rules and orders take turns, typed on at 45 characters a second and held 8 s; the first comes 1.9 s after the lights. Root page only, gone at 10 s or less on the lobby clock, under the vote, on a phone, and where PLAY leaves it under 52. A caption whose sound was cut off by the vote, HOLD ON or a turn of the page does not come back; the next line does |
 | Nav row | seven cells 56 tall between hairlines, each word centred in its cell with its underline 2 under it. On a phone the sub-line is gone and the word stands in the middle of the cell, the hairlines are 44 tall, and CAREER's dot stands 3 off the word's top right corner |
 | Lobby clock's chip | ONE COUNTDOWN: never up with the sheet's number or the vote's seconds. It steps aside for those, and while it is up they are put away (UI/MenuTonight, `MapVoteController`), because a panel does not hide what is behind it. `LobbyClock.follow(posterUp, voteUp)`, called by MainMenuController whenever its own visibility changes and ten times a second, masks it on the root page, the mode page, under the vote and under HOLD ON (where there is no countdown at all: the clock is this server's, and the player is leaving it); it comes back over any full panel and with the results poster, whose outcome stops 8 short of it on a phone. It steps aside for the award card too, which rests in the same place on anything but a phone (`AwardController:isAtTop`): a Classic win starts the clock at once, and the chip used to stand across the XP and the LEVEL for as long as the card was up. It goes on counting while masked, so LAST TEN is right when it returns |
-| FL_MapVote | measures its own AbsoluteSize over the factor (`SafeArea.usable`). That is the device-safe area, so a notch is already left out. Nothing goes above max(66, Roblox's top bar + 6), HIDE included: it shares the TOP footer, or the foot of the side column, with MAIN MENU, and they split a phone's column evenly. The board is not yet inside a console's 5% title-safe margin on the left, right and bottom (an open item). It is laid out again on a resize, a SafeArea change or an input-scheme change (UI/VoteBoardLayout): four maps at 1080p are SIDE 2x2, three are TOP 1x3. The seconds beside the fuse are the lobby's while LobbyClock runs, through the result's hold (ONE COUNTDOWN); the vote ticks its own last five only after a round. The winner's 1.06 grows into the GrowRoom left round the block. B and Escape hide the vote only when nothing that owns them (any full panel, by `LobbyClock.isCovered`, or Roblox's menu) is open over it now or was on the last frame drawn; the hide runs deferred, after every InputBegan listener has heard the press. A controller lands on the player's pick, else on the first file, and never while a panel is over the vote: it lands as the panel goes |
+| FL_MapVote | measures its own AbsoluteSize over the factor (`SafeArea.usable`). That is the device-safe area, so a notch is already left out. Nothing goes above max(66, Roblox's top bar + 6), HIDE included: it shares the TOP footer, or the foot of the side column, with MAIN MENU, and they split a phone's column evenly. The board is not yet inside a console's 5% title-safe margin on the left, right and bottom (an open item). It is laid out again on a resize, a SafeArea change or an input-scheme change (UI/VoteBoardLayout): four maps at 1080p are SIDE 2x2, three are TOP 1x3. The seconds beside the fuse are the lobby's while LobbyClock runs, through the result's hold (ONE COUNTDOWN); the vote ticks its own last five only after a round. The winner's 1.06 grows into the GrowRoom left round the block. B and Backspace hide the vote only when no panel is over it and Roblox's own menu is shut (`UI/WayBack`: a press is for the screen on top and no other). A controller lands on the player's pick, else on the first file, and never while a panel is over the vote: it lands as the panel goes |
 | Panels, hotbar, ammo, wallet, boss bar | animate only inside their own rectangles; boss-kill shards stay within 60 px under the bar; a survivor panel's jolt is at most 6 px either side of its slot |
 
 ### Phones and tablets
@@ -364,6 +364,7 @@ once, and back.
 | Kill feed | 3 rows with an ability button up, 4 without, 294 wide | 4 rows, 380 wide |
 | Objective line | steps aside while the countdown or a card has the middle of the screen, and while a taller strip has no room for it; back the moment there is | always there |
 | Balance | inside the ammo panel, bottom left, under the magazine's number, 14 px | over the ammo panel |
+| PICK A LOADOUT (the first 14 s) | on the left, 83 down to the health bars at most, 22–441: over the orders header and the clue card, and drawn solid there | under the prompt, 611–772, between the left column and the pad |
 | Smallest type read in a fight | `TextSize.Small` (14, ten and a half points) | the same |
 
 The health bars win: the cards above them give way, and they never do.
@@ -392,6 +393,18 @@ short block hangs anything high enough to need.
 button has the picture, the seconds left over a picture gone dark, and a lit ring
 while its placement is open, all from `AbilityController:getReadout(slot)`, so the
 button and the card a controller brings back count the same clock.
+
+**PICK A LOADOUT** (`TouchLayout.loadout`) comes up over a round that is getting
+ready, and is never on the pad, the prompt, the crosshair or the seconds to the
+start: nobody can use or read what it is on. A computer and a tablet have room for
+it under the prompt's place and over two lines of subtitles. A phone has none
+there, so it goes up on the left, from under the strip down to the health bars and
+across to the crosshair, and moves with both. The cards come first: with less room
+the line under them goes, then the heading. Under a thumb a card and EDIT are never
+less than 44 points either way. REQUISITIONS, which opens after it, is over the
+middle of the screen, so the seconds are in its foot beside READY. It has no scrim
+then, and its plate does not fade toward the foot as a panel's does over one: on a
+phone that is where the hotbar is.
 
 To change any of it: the numbers are in `UI/TouchLayout`, and
 `python3 -I scripts/touch_hud.py` says what then meets what. It copies that module and

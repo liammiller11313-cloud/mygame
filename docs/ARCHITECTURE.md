@@ -323,7 +323,8 @@ GoreService:getActiveCounts(): { ragdolls: number, gibs: number, limbs: number, 
 Implements the scoring formula documented in `GoreConfig.Scoring` exactly, the
 two kills that must leave a body included: a bullet through the head takes the
 head off and never bursts the rest, at any range, and a shotgun blast from
-`ContactRange` (22 studs) or further bursts nothing that can lose a limb. A kind
+`ShotgunGibRange` (6 studs) or further bursts nothing that can lose a limb: it takes
+a limb, or the body falls whole. A kind
 that cannot be cut up (the Boomer) goes by the score and its own threshold at any
 range, and an explosion bursts anything that can burst. Enforces every ceiling in
 `GoreConfig.Budget` by recycling the oldest object — never by refusing to render.
@@ -551,8 +552,10 @@ the two ends of the map a team is never too far from the first or last stretch
 near the survivor spawn and in reach there, it lays up to four pads of its own
 through `Level/StartPads.lua` (a plain module: `near` counts the map's, and
 `studio-scripts/MapAudit.lua` asks it too; `lay` finds open floor on foot from the
-spawn; `choose` spreads the pads over it) and says so in one Output line. They live
-in the live map's copy, so they go with it.
+spawn, and where there is none looks again by looser rules, down to the floor the
+team itself stands on; `choose` spreads the pads over it; `told` counts what was
+turned down) and says so in one Output line. They live in the live map's copy, so
+they go with it.
 
 Flow distance is measured along an ordered chain of `FlowNode` parts tagged with
 `CollectionService`. Everything about the level is discovered from tags and
@@ -612,7 +615,8 @@ Same Registry pattern, same lifecycle.
 | `UI/CalloutController.lua` | `"CalloutController"` | pings and messages: a tap on PING asks the server to mark what is under the crosshair, a hold opens `UI/CalloutWheel.lua`, and what comes back (`Remotes.Event.Callout`) is drawn as a mark on the thing or a chip over the speaker. `SurvivorService` decides what was pinged and what it is called, with `Shared/Config/CalloutConfig.lua`, and sends it to the pinger's own side only. Marks keep off LIFELINE's beacons, the waypoint's arrow and the countdown, each of which says where it is (`getBoxes`, `getCountdownRect`) |
 | `UI/SubtitleController.lua` | `"SubtitleController"` | callouts and captions, one line at a time; while nobody is speaking, also what a special infected is heard to do and which side it is on (`InfectedCue`, the INFECTED CAPTIONS setting) |
 | `UI/OverlayController.lua` | `"OverlayController"` | vignette, incap/death screens (and who is getting you up, and in how long), chapter cards, bile |
-| `Effects/ImpactController.lua` | `"ImpactController"` | tracers, impact sparks, surface hits |
+| `Effects/ImpactController.lua` | `"ImpactController"` | tracers, impact sparks, and what a round leaves in a surface: a pit in a broken rim, by material, or a splat of paint |
+| `Effects/MuzzleFlash.lua` | *(none — a helper)* | the two frames of fire at the end of a barrel, in your own hands (`ViewmodelController`) and in a teammate's (`ImpactController`): its shape by the weapon's class, its size by `muzzleFlashSize`, its color by `tracerColor`, no two shots alike, and in your own hands never over what is in the sights |
 | `Effects/GoreController.lua` | `"GoreController"` | client-side blood, gibs, decals from `GoreEvent` |
 | `Effects/OutlineController.lua` | `"OutlineController"` | teammate and item silhouettes |
 | `Audio/MusicController.lua` | `"MusicController"` | Director-driven music cross-fades |
@@ -621,7 +625,10 @@ Same Registry pattern, same lifecycle.
 Client rules:
 - The client may **predict** its own muzzle flash, tracer, recoil and ammo count
   immediately on click, then reconcile from the server. It must never predict a
-  kill, a hit number, or a state change.
+  kill, a hit number, or a state change. A shot the server refuses changes no
+  attribute, so `BallisticsService` also publishes how many it has dealt with
+  (`Attributes.Player.ShotsHeard`, ten times a second at most), and the counter goes
+  back to the server's number once that is every shot sent.
 - Every `ScreenGui` is built in code (no `.rbxmx`), parented to `PlayerGui`,
   with `ResetOnSpawn = false` and the `DisplayOrder` from `UITheme.DisplayOrder`.
 - All UI reads colour, size, font and timing from `UITheme`. No literal colours.
@@ -1209,9 +1216,10 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/MapVoteController.lua` | `"MapVoteController"` | end-of-round and fresh-server map vote |
 | `UI/ScaleLayer.lua` | *(none — a helper, not a controller)* | resolution independence for every ScreenGui |
 | `UI/GamepadFocus.lua` | *(none — a helper)* | GuiService.SelectedObject, so a controller can reach a screen |
+| `UI/WayBack.lua` | *(none — a helper)* | B and Backspace: which screen a press closes. One listener for all of them; the one on top goes, and only that one |
 | `UI/ImageCheck.lua` | *(none — a helper)* | fetches every image id once and warns by name when one will not draw |
 | `UI/TouchController.lua` | `"TouchController"` | the on-screen pad, only under the touch scheme; an ability's button is its readout there, from `AbilityController:getReadout` |
-| `UI/TouchLayout.lua` | *(none — a helper)* | where the in-round interface stands on a phone, on a tablet and round a thumb: the thumbstick, the left column, the pad's places, the countdown under the strip, the prompt's room. Every number two controllers have to agree on. `now()` is the screen in reference px, `onChanged` a resize or a change of input; copied and pinned by `scripts/touch_hud.py`; see *Phones and tablets* in `docs/UI_MOTION.md` |
+| `UI/TouchLayout.lua` | *(none — a helper)* | where the in-round interface stands on a phone, on a tablet and round a thumb: the thumbstick, the left column, the pad's places, the countdown under the strip, the prompt's room, the round-start picker's. Every number two controllers have to agree on. `now()` is the screen in reference px, `onChanged` a resize or a change of input; copied and pinned by `scripts/touch_hud.py`; see *Phones and tablets* in `docs/UI_MOTION.md` |
 | `UI/TopStack.lua` | *(none — a helper)* | WHERE each card under the round clock goes: one ordered strip, who steps aside in it, whether a piece fits over a phone's pad, and whether a nametag or a turret's bar is behind it |
 | `UI/PadGlyph.lua` | *(none — a helper)* | the touch pad's pictures, drawn from Frames (bars, dots, rings, clipped arcs) in a 100-unit box: one per verb, FIRE's per-slot variants, the spectate arrows on FIRE and AIM, one per ability, and the X that cancels a placement on touch; `UI/ItemIcon` borrows the per-slot ones as the hotbar's empty-slot signs; see `docs/CONTROLS.md` and `scripts/pad_glyph_previz.py` |
 | `UI/SettingsController.lua` | `"SettingsController"` | every player preference, and the panel that edits them |
@@ -1586,7 +1594,10 @@ not listed keeps its value and is still applied.
 FIELD OF VIEW is `CameraController`'s. A weapon's `aimFov` is written against 70, so
 at any other view its zoom is worked out again to magnify by the same amount
 (`zoomedFov`), and `ViewmodelController` holds the gun further off in a view under
-70, so it keeps its size. AIM and LOOK SENSITIVITY are there too: Roblox makes the
+70 and nearer in one over it, so from the hip its outline keeps its size and its
+corner (`VIEW_SHARE`). It comes no nearer than the device can draw (`leastDepth`, from
+the camera's near plane), and down the sights it does not come nearer at all.
+AIM and LOOK SENSITIVITY are there too: Roblox makes the
 turn and `scaleLook` leaves a share of it, on foot and on a turret alike. The
 Director's own idea of what a player can see is
 `DirectorConfig.Spawning.SightCheckFovDegrees`, which has to be at least as wide as
@@ -1609,8 +1620,8 @@ value passes `SettingsConfig.clean` in both directions, and a key kept for one v
 that another verb has by now is left out, as the row itself would refuse it.
 
 **Keys.** A row refuses a key that something else has and says what: another verb,
-or walking, the chat, the pause menu and this screen, which are not in the keymap
-(`SPOKEN_FOR`). On a controller the rows say which button each verb is on; none can
+or walking, the chat, the pause menu, going back and this screen, which are not in
+the keymap (`SPOKEN_FOR`). On a controller the rows say which button each verb is on; none can
 be changed from there, because every button has a verb. RESET DEFAULTS puts every
 verb back on the keys it shipped with, which `InputController` remembers
 (`restoreKeys`), and it has to be pressed twice, because what it throws away was
@@ -1657,6 +1668,11 @@ Two rules follow from it:
   remote directly. That keeps one definition of what a verb costs — the disabled
   check, the held-state bookkeeping and the forward are the same code for a
   finger as for a trigger.
+
+And one for leaving: **a screen that can be backed out of hands `WayBack.on` its
+ScreenGui and what closes it**, and never listens for B itself. Two screens that
+both listened both closed on one press. Backspace is the keyboard's B. Escape is
+Roblox's and never a way back.
 
 ### Screen layout contract
 

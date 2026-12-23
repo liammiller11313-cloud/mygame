@@ -36,7 +36,8 @@
 	          are 3.5 to 7.5 and the pistols about 1.5. One far outside that was built
 	          at another scale: give it a WeaponConfig.worldLength
 	  hand    where the hand is: 0% is the muzzle and 100% the butt, then how far
-	          below the middle of the gun. A long gun should be near 64%
+	          below the middle of the gun. A long gun should be near 64%, but the
+	          RPG-7 near 49% and its Walrus Spec near 36%: see HOLD_BACK
 	  muzzle  where the flash leaves a teammate's copy, on the same scale: it
 	          should be near 0%
 	  parts, size, the part it is held by, and any Muzzle or Grip of its own

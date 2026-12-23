@@ -35,7 +35,6 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -52,6 +51,7 @@ local GamepadFocus = require(script.Parent.GamepadFocus)
 local GoalBook = require(script.Parent.GoalBook)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiSound = require(script.Parent.UiSound)
+local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
@@ -624,18 +624,9 @@ function AbilityPanelController:start()
 		trove:add(store.changed:connect(refresh))
 	end
 
-	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
-		if not state.open then
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.ButtonB then
-			AbilityPanelController:close()
-			return
-		end
-		if not processed and input.KeyCode == Enum.KeyCode.Escape then
-			AbilityPanelController:close()
-		end
-	end)
+	trove:add(WayBack.on(gui, function()
+		AbilityPanelController:close()
+	end))
 
 	local viewportConnection: RBXScriptConnection? = nil
 	local function watchViewport()

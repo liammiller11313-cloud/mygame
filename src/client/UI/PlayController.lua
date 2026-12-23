@@ -51,6 +51,7 @@ local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local ServiceTag = require(script.Parent.ServiceTag)
 local UiSound = require(script.Parent.UiSound)
+local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
@@ -1350,18 +1351,9 @@ function PlayController:start()
 	trove:connect(Workspace:GetPropertyChangedSignal("CurrentCamera"), watchViewport)
 	watchViewport()
 
-	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
-		if not state.open then
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.ButtonB then
-			PlayController:close()
-			return
-		end
-		if not processed and input.KeyCode == Enum.KeyCode.Escape then
-			PlayController:close()
-		end
-	end)
+	trove:add(WayBack.on(gui, function()
+		PlayController:close()
+	end))
 
 	--[[ Enter commits from the code box, which is the only place on this panel a
 	     keyboard is already in use. Everywhere else it would be a hidden second

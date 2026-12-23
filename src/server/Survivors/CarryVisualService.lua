@@ -851,9 +851,9 @@ local function holdIdleId(player: Player, character: Model?): number?
 				well and is zero seconds long. It loads, sits at Action priority
 				over the walk cycle, and poses nothing — so it beats the generic
 				ToolNone below by being present, and the arm swings anyway. That is
-				not hypothetical here: the Shotgun idle is exactly this, so the one
-				weapon that most needs a two-handed low-ready is the only one in the
-				armoury with no hold pose at all.
+				not hypothetical here: the Shotgun idle was exactly this until it
+				was published again (the alpha61 probe read a shotgun holder's
+				arms in a hold of its own).
 
 				Gated on isLoaded, not on length alone. Length is also zero for a
 				clip whose asset has not landed yet, and dropping one of those would
@@ -980,9 +980,8 @@ local function setHoldPose(player: Player, wanted: boolean)
 		A clip published before any keyframes were saved fetches successfully and
 		is zero seconds long. It loads, wins the shoulder at Action priority, and
 		poses nothing — so it beats Roblox's generic ToolNone below by being
-		present, and the arm swings as if the hands were empty. The Shotgun idle in
-		this place is exactly that, which is why the one weapon most in need of a
-		two-handed low-ready is the only one without a hold pose.
+		present, and the arm swings as if the hands were empty. The Shotgun idle
+		was once exactly that (see holdIdleId).
 
 		Deferred, because Length is not populated the instant a track is created —
 		and read through AnimationCache, which only believes a zero once the fetch

@@ -65,6 +65,12 @@ end
 	deployable without its behaviour. Collision, queries and touch are all off —
 	a preview a player can walk into, shoot, or be blocked by is a preview that
 	is part of the world, which is the one thing it must not be.
+
+	With a `color`, every piece of it is that colour, and stays free to be given
+	another: the caller sets each part's Color. So nothing is left on a part that is
+	drawn instead of its Color. A mesh's texture is, a SurfaceAppearance is, and so
+	are the colours a union was made with, and a turret with any of them went on
+	looking like a turret where the spot was bad as much as where it was good.
 ]]
 function AbilityAssets.ghost(id: string, transparency: number, color: Color3?): Model?
 	local template = AbilityAssets.find(id)
@@ -79,18 +85,27 @@ function AbilityAssets.ghost(id: string, transparency: number, color: Color3?): 
 			part.CanQuery = false
 			part.CanTouch = false
 			part.CastShadow = false
-			part.Transparency = transparency
+			-- A part nobody sees on the turret, a hit box say, is not in its preview either.
+			if part.Transparency < 1 then
+				part.Transparency = transparency
+			end
 			if color then
 				part.Color = color
 				--[[ Neon so the tint reads at the same strength whatever the
 				     model's own materials were. A ghost tinted green over a dark
 				     metal texture is a dark green nobody can tell from red. ]]
 				part.Material = Enum.Material.Neon
+				if part:IsA("MeshPart") then
+					part.TextureID = ""
+				elseif part:IsA("PartOperation") then
+					part.UsePartColor = true
+				end
 			end
-		elseif part:IsA("Decal") or part:IsA("Texture") then
-			--[[ Stripped rather than faded. A decal on a tinted ghost is the one
-			     thing that still shows its original colours through the tint. ]]
+		elseif part:IsA("Decal") or part:IsA("Texture") or part:IsA("SurfaceAppearance") then
+			-- Stripped rather than faded: each still shows its own colours through a tint.
 			part:Destroy()
+		elseif part:IsA("FileMesh") and color then
+			part.TextureId = ""
 		end
 	end
 	return clone

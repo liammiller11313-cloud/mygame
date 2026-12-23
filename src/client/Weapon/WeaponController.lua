@@ -99,17 +99,13 @@ local MOVING_SPEED_SQUARED = 9
      guaranteed centre pellet, so the shot always draws where the crosshair was. ]]
 local MAX_PREDICTED_TRACERS = 3
 
---[[ The server is behind us by a round trip while we are firing, so a HIGHER
-     server ammo count is normally just latency, not disagreement. We only
-     believe an upward correction once the trigger has been quiet this long. A
-     lower count is believed immediately, and so is a refill: see
-     refreshLoadout. ]]
+--[[ How long the server may take to answer before what was predicted here is looked
+     at again. A reload it has not confirmed by then is dropped. ]]
 local RECONCILE_GRACE = 0.4
 
 --[[ The grace, stretched for a slow connection. The server's IsReloading and
      ammo arrive a round trip after the request, and a fixed 0.4 s cancelled
-     every reload, and bounced the ammo counter, for anyone whose ping was
-     above about 350 ms. ]]
+     every reload for anyone whose ping was above about 350 ms. ]]
 local function reconcileGrace(): number
 	local ok, ping = pcall(function()
 		return (Players.LocalPlayer :: any):GetNetworkPing()
@@ -576,8 +572,10 @@ local function refreshLoadout(force: boolean)
 	end
 
 	local ammo, reserve = readSlotAmmo(slot, definition)
-	local now = os.clock()
-	local quiet = now - state.lastPredictAt >= reconcileGrace()
+	local serverReloading = Attributes.get(player, LA.IsReloading, false)
+	-- Nothing fired here is still on its way: the server has dealt with every shot
+	-- sent, and what it says it has left is after all of them, taken or refused.
+	local settled = Attributes.get(player, PA.ShotsHeard, 0) >= shotsSent
 
 	--[[
 		Filled by something other than a reload: an ammo crate, the top-up between
@@ -596,14 +594,14 @@ local function refreshLoadout(force: boolean)
 	]]
 	local filled = not switched
 		and (reserve > state.serverReserve or (ammo > state.serverAmmo and not state.serverReloading))
-	if switched or quiet then
+	if switched or settled then
 		state.unseenShots = 0
 	elseif ammo < state.serverAmmo then
 		state.unseenShots = math.max(ammo - state.ammo, 0)
 	end
 	state.serverAmmo = ammo
 	state.serverReserve = reserve
-	state.serverReloading = Attributes.get(player, LA.IsReloading, false)
+	state.serverReloading = serverReloading
 	if filled then
 		state.ammo = math.max(ammo - state.unseenShots, 0)
 		state.reserve = reserve
@@ -618,11 +616,12 @@ local function refreshLoadout(force: boolean)
 		A weapon swap: the server, always — nothing was predicted yet.
 		Mid-reload: neither. Both sides are counting shells on their own clock and
 		will disagree by up to one; correcting each other every shell is a counter
-		that visibly stutters while you watch it. The last shell sets
-		lastPredictAt, so the grace window below covers the round trip.
+		that visibly stutters while you watch it.
 		Otherwise: a LOWER server count is believed at once, because only a round
-		that was really spent makes it lower, and a higher one is latency until the
-		trigger has been quiet for a round trip's worth of grace.
+		that was really spent makes it lower. Not while the server is reloading:
+		then it is the magazine that is in already here and not yet there. A HIGHER
+		one is latency until the server has dealt with every shot sent, and after
+		that it is the shots it refused.
 	]]
 	local believeServer
 	if switched then
@@ -630,7 +629,7 @@ local function refreshLoadout(force: boolean)
 	elseif state.reload then
 		believeServer = false
 	else
-		believeServer = ammo < state.ammo or quiet
+		believeServer = if ammo < state.ammo then not serverReloading else settled
 	end
 
 	if believeServer then
@@ -640,7 +639,7 @@ local function refreshLoadout(force: boolean)
 			state.reserve = reserve
 			WeaponController.ammoChanged:fire(ammo, reserve)
 		end
-	elseif state.reserve ~= reserve and not state.reload then
+	elseif state.reserve ~= reserve and not state.reload and not serverReloading then
 		-- The reserve is not predicted while firing, so it is safe to take on its
 		-- own; it only moves when the server actually spends it.
 		state.reserve = reserve
@@ -1706,6 +1705,8 @@ function WeaponController:init()
 		LA.PrimaryReserve,
 		-- For telling a refill from a reload: see refreshLoadout.
 		LA.IsReloading,
+		-- A shot was refused, and no ammo changes to say so.
+		PA.ShotsHeard,
 	}
 	for _, name in WATCHED do
 		trove:connect(player:GetAttributeChangedSignal(name), function()
@@ -1913,12 +1914,11 @@ function WeaponController:start()
 			     mid-reload. IsReloading is its answer; once a round trip has
 			     passed and it still says no, the local mirror is wrong and is
 			     dropped rather than left to finish into a magazine that never
-			     filled. Nor is there anything on its way to wait for: no shot has
-			     been fired since, so the server's count stands, lower or higher. ]]
+			     filled. No shot has been fired since, so the server's count stands,
+			     lower or higher. ]]
 			local serverReloading = Attributes.get(player, LA.IsReloading, false)
 			if not serverReloading and now - state.reload.startedAt > reconcileGrace() then
 				endReload(false)
-				state.lastPredictAt = 0
 				refreshLoadout(false)
 			else
 				stepReload(dt)
@@ -1968,9 +1968,9 @@ function WeaponController:start()
 			end
 		end
 
-		--[[ The upward half of reconciliation. Only runs when an earlier
-		     attribute update was disbelieved, so a player who is not shooting
-		     does no work here at all. ]]
+		--[[ An update that was not believed when it came, read again: one that landed
+		     in the middle of a reload has nothing after it to say so. Only runs while
+		     there is one, so a player who is not shooting does no work here at all. ]]
 		if state.pendingReconcile and not state.reload and now - state.lastPredictAt >= reconcileGrace() then
 			refreshLoadout(false)
 		end

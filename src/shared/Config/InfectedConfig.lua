@@ -167,10 +167,9 @@ InfectedConfig.Definitions = {
 			the small pistols and the shotguns (whose pellets were then counted
 			one at a time) fell short. A blast is counted whole now (see
 			DamageService), so a shotgun blast with a pellet or two in the head
-			can pass 200 as well, and that decides nothing: inside ContactRange
-			it bursts on its score anyway, and from there out no blast may burst
-			a body that can lose a limb (GoreConfig.Scoring,
-			ShotgunGibsOnlyInContact).
+			can pass 200 as well, and that decides nothing: inside
+			ShotgunGibRange it bursts on its score anyway, and from there out no
+			blast may burst a body that can lose a limb (GoreConfig.Scoring).
 
 			gibThreshold is a SUFFICIENT condition rather than an extra gate, and
 			gib() deletes the body outright. So the ordinary kill in this game — a
@@ -812,6 +811,17 @@ InfectedConfig.Definitions = {
 		corpseLifetime = 45,
 	},
 } :: { [string]: InfectedDefinition }
+
+--[[ How fast every kind moves, against the speeds written above: one number for
+     all of them. A little under 1 since the first two people to play together found
+     them a little too fast. A Common still runs down anybody who only walks, and
+     sprinting still leaves it behind (GameConfig.Survivor). ]]
+InfectedConfig.Pace = 0.92
+
+for _, definition in InfectedConfig.Definitions do
+	definition.walkSpeed *= InfectedConfig.Pace
+	definition.runSpeed *= InfectedConfig.Pace
+end
 
 --[[
 	── COMMON TIERS ────────────────────────────────────────────────────────────

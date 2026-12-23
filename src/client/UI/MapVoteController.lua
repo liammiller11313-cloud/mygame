@@ -113,6 +113,7 @@ local UiSound = require(script.Parent.UiSound)
 local VoteBoardLayout = require(script.Parent.VoteBoardLayout)
 local VoteCaseFile = require(script.Parent.VoteCaseFile)
 local VoteWinner = require(script.Parent.VoteWinner)
+local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
 
 local BOARD = UITheme.VoteBoard
@@ -249,9 +250,8 @@ local state = {
 	-- The board wants laying out again the next time the screen shows.
 	dirty = true,
 	scheme = "Desktop",
-	--[[ Something that owns B and Escape was over the vote on the last frame
-	     drawn (see onInput), and Roblox's own menu is open (MenuOpened and
-	     MenuClosed). ]]
+	--[[ Something that has the pad was over the vote on the last frame drawn (see
+	     update), and Roblox's own menu is open (MenuOpened and MenuClosed). ]]
 	covered = false,
 	robloxMenu = false,
 	--[[ A round has been played on this server since this client arrived.
@@ -337,10 +337,9 @@ local function currentScheme(): string
 	return if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then "Touch" else "Desktop"
 end
 
---[[ Whether something that owns the pad, B and Escape is over the vote right
-     now: any full panel, by the one list UI/LobbyClock keeps, or Roblox's own
-     menu. Asked once a frame while the vote is up (state.covered) and again at
-     a press. ]]
+--[[ Whether something that has the pad is over the vote right now: any full
+     panel, by the one list UI/LobbyClock keeps, or Roblox's own menu. Asked
+     once a frame while the vote is up (state.covered). ]]
 local function coverOpen(): boolean
 	return state.robloxMenu or LobbyClock.isCovered()
 end
@@ -1344,52 +1343,21 @@ local function onRoster()
 	end)
 end
 
---[[ B and Escape hide the vote only when the press is the vote's: nothing
-     selected or something on this screen selected, and nothing over it that
-     B and Escape belong to, neither now nor on the last frame drawn. ]]
-local function mayDismiss(): boolean
-	if state.covered or coverOpen() then
-		return false
-	end
+--[[ B and BACKSPACE hide the vote (UI/WayBack: only while no panel is over it),
+     unless a pad is on something that is not the vote's. ]]
+local function goBack()
 	local selected = GuiService.SelectedObject
-	return selected == nil or selected:IsDescendantOf(screen)
+	if selected == nil or selected:IsDescendantOf(screen) then
+		MapVoteController:dismiss()
+	end
 end
 
---[[
-	Keys 1-9 vote for the file with that number. Pad B, processed or not as
-	the menu's B (with a file selected the engine marks every B processed),
-	and Escape, only unprocessed so the Roblox menu is not also a hide.
-
-	One B is heard by every InputBegan listener: the panels over the vote,
-	the menu under it and this one. Roblox does not promise which runs first,
-	and each order had its own fault. With a panel's listener first, the
-	panel closed and this one then found nothing over the vote and hid it on
-	the same B. With this one first, the vote hid at once and the menu then
-	found no vote up and sent its page back to Root on the same B. So a panel
-	that was over the vote on the last frame drawn still owns the press
-	(state.covered, kept by update), and the hide waits until every listener
-	has heard the press (task.defer), so the menu still finds the vote up and
-	leaves B and Escape alone.
-]]
+-- Keys 1-9 vote for the file with that number.
 local function onInput(input: InputObject, processed: boolean)
-	if not state.visible then
+	if not state.visible or processed or state.resolved then
 		return
 	end
-	local key = input.KeyCode
-	if key == Enum.KeyCode.ButtonB or (key == Enum.KeyCode.Escape and not processed) then
-		if mayDismiss() then
-			task.defer(function()
-				if state.visible and mayDismiss() then
-					MapVoteController:dismiss()
-				end
-			end)
-		end
-		return
-	end
-	if processed or state.resolved then
-		return
-	end
-	local index = table.find(KEYS, key)
+	local index = table.find(KEYS, input.KeyCode)
 	if index and cards[index] then
 		castVote(cards[index].id)
 	end
@@ -1402,7 +1370,7 @@ local function update(dt: number)
 		return
 	end
 	local now = os.clock()
-	-- For the next frame's B and Escape: see onInput. As what was over the vote goes, the pad lands.
+	-- As what was over the vote goes, the pad lands.
 	local covered = coverOpen()
 	local uncovered = state.covered and not covered
 	state.covered = covered
@@ -1821,11 +1789,11 @@ function MapVoteController:start()
 	trove:connect(Players.PlayerRemoving, onRoster)
 
 	trove:connect(UserInputService.InputBegan, onInput)
+	trove:add(WayBack.on(screen, goBack))
 	trove:connect(RunService.RenderStepped, update)
 
-	--[[ Roblox's own menu takes B and Escape while it is open, the same as a
-	     full panel does (coverOpen). Connected last: nothing above depends on
-	     it. ]]
+	--[[ Roblox's own menu has the pad while it is open, the same as a full panel
+	     does (coverOpen). Connected last: nothing above depends on it. ]]
 	trove:connect(GuiService.MenuOpened, function()
 		state.robloxMenu = true
 	end)

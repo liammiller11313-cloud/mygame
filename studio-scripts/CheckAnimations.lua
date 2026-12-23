@@ -48,6 +48,14 @@
 	actually moved. Either way it is ground truth; the `rig` field in
 	AnimationConfig is a claim, and this is the check on it.
 
+	── AND WHERE A GUN POINTS IN EACH ──────────────────────────────────────────
+	A second, shorter table, for the weapon clips. A gun lies along the hand that
+	holds it, so the clip's own keyframes say which way it points: how far off
+	level (minus is down), then how far off to the side (minus is left), lowest to
+	highest over the clip. A hold is right near 0. A shot or a reload that is far
+	from the hold it plays over makes the gun jump there and back on a teammate's
+	screen. The left hand's numbers matter for a pair of pistols.
+
 	── WHAT "MY GUN ANIMATIONS DO NOT SHOW UP" USUALLY MEANS ───────────────────
 	Usually, that they are working.
 
@@ -317,6 +325,56 @@ local R15_ONLY = {
 	RightFoot = true,
 }
 
+--[[ What each weapon clip does with a gun in either hand, as text, by id. ]]
+local aims: { [number]: { [string]: string } } = {}
+
+--[[ Where a gun in one hand points through a clip, or "-" when the clip leaves
+     that arm alone and the hold under it shows. The turns from the hips to the
+     hand, one after the other, are the whole of it on an R15 body, whose joints
+     all rest square, and a gun points out past the fingers: down the hand's own
+     Y. A joint with no key at one moment keeps the last one it had. ]]
+local function aimOf(keyframes: { any }, side: string): string
+	local chain = { "LowerTorso", "UpperTorso", side .. "UpperArm", side .. "LowerArm", side .. "Hand" }
+	local turns: { [string]: CFrame } = {}
+	local armed = false
+	local lowest, highest, leftmost, rightmost = math.huge, -math.huge, math.huge, -math.huge
+	for _, keyframe in keyframes do
+		local hand = CFrame.identity
+		for _, name in chain do
+			local pose = keyframe:FindFirstChild(name, true)
+			if pose and pose:IsA("Pose") and pose.Weight > 0 then
+				turns[name] = pose.CFrame.Rotation
+				armed = armed or string.find(name, "Torso") == nil
+			end
+			hand *= turns[name] or CFrame.identity
+		end
+		local way = -hand.YVector
+		local up = math.deg(math.asin(math.clamp(way.Y, -1, 1)))
+		local off = math.deg(math.atan2(way.X, -way.Z))
+		lowest, highest = math.min(lowest, up), math.max(highest, up)
+		leftmost, rightmost = math.min(leftmost, off), math.max(rightmost, off)
+	end
+	if not armed then
+		return "-"
+	end
+	-- Whole degrees, and never "-0": the 0 added on turns that into a plain one.
+	return string.format(
+		"%+4d to %+4d, side %+4d to %+4d",
+		math.round(lowest) + 0,
+		math.round(highest) + 0,
+		math.round(leftmost) + 0,
+		math.round(rightmost) + 0
+	)
+end
+
+local function readAims(id: number, sequence: any)
+	local keyframes = sequence:GetKeyframes()
+	table.sort(keyframes, function(a, b)
+		return a.Time < b.Time
+	end)
+	aims[id] = { right = aimOf(keyframes, "Right"), left = aimOf(keyframes, "Left") }
+end
+
 --[[ The clip's own keyframes, which name the parts they drive. This is the
      answer rather than an estimate of it — but the fetch can be refused for an
      asset this account does not own, so it reports "no answer" separately from
@@ -338,6 +396,9 @@ local function rigFromKeyframes(id: number): string?
 				sawR15 = true
 			end
 		end
+	end
+	if sawR15 then
+		pcall(readAims, id, sequence)
 	end
 	sequence:Destroy()
 
@@ -525,6 +586,35 @@ for _, id in order do
 	end
 
 	print(string.format("  %s  %-18s %5.2fs  %-6s  %s", status, tostring(id), length, rig, what))
+end
+
+print("")
+print("  where a gun points in each weapon clip, in degrees (see the top of this script)")
+print(string.format("  %-18s %-31s %-31s %s", "id", "right hand", "left hand", "what it is"))
+print("  " .. RULE)
+-- The generic hold as well: it is what a melee weapon, a kit or a bottle is held in.
+local gunClips: { [number]: boolean } = { [AnimationConfig.SurvivorHold.R15] = true }
+for _, set in AnimationConfig.Weapon do
+	for _, id in set do
+		gunClips[id] = true
+	end
+end
+for _, id in AnimationConfig.WeaponFallback do
+	gunClips[id] = true
+end
+for _, id in order do
+	if gunClips[id] then
+		local aim = aims[id] or { right = "could not be read", left = "" }
+		print(
+			string.format(
+				"  %-18s %-31s %-31s %s",
+				tostring(id),
+				aim.right,
+				aim.left,
+				table.concat(labels[id], ", ")
+			)
+		)
+	end
 end
 
 print("")

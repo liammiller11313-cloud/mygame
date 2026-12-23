@@ -53,8 +53,9 @@
 
 	ITEM PADS: how many FL_ItemSpawn pads the team can use near where it starts,
 	by the rule the game lays its own pads by (Server.Level.StartPads, required
-	read-only: what is asked of it here only adds up), then where the pads sit
-	along the route, and any that are up on something. Measured along the
+	read-only: what is asked of it here only adds up), and with too few what part
+	the team starts on; then where the pads sit along the route, and any that are
+	up on something. Measured along the
 	FL_FlowNode chain as the restock measures it, from the spawn the first
 	survivor is given. What a pad or a spawn stands on is worked out from the boxes
 	of the parts below it, as for a Light Tower Puzzle Spot; the round casts a ray.
@@ -2492,6 +2493,19 @@ local function auditItemPads(root: Model)
 			)
 		else
 			todo(string.format("%s, so the team starts with nothing to pick up: %s", why, own))
+		end
+		-- Half of why a start may have no room for them (StartPads' header).
+		if under and not under:IsA("Terrain") then
+			info(
+				string.format(
+					"  the team starts on %s%s",
+					under:GetFullName(),
+					if StartPads.nobodyStands(under, root)
+						then ", which is called Roof, Wall or Ceiling"
+						elseif not under.Anchored then ", which is not anchored"
+						else ""
+				)
+			)
 		end
 	end
 

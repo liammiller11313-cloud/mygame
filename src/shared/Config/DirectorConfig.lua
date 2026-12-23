@@ -255,8 +255,9 @@ DirectorConfig.ItemPlacement = table.freeze({
 		so a team that had just spawned had nothing to pick up anywhere near it,
 		and neither did a survivor who came back at a breather, which in Classic
 		is at the spawn. A map like that now gets `Count` pads of the game's own
-		as it loads (Level/StartPads), on open floor round the spawn. They restock
-		as one more section, on top of whatever the map's own pads get.
+		as it loads (Level/StartPads), on open floor round the spawn or, with none,
+		on the best there is. They restock as one more section, on top of whatever
+		the map's own pads get.
 
 		MinNear        a map with this many of its own pads near the spawn has
 		               answered for itself, and nothing is added. Two, because
@@ -286,6 +287,9 @@ DirectorConfig.ItemPlacement = table.freeze({
 		               things on the ground rather than a shop.
 		Nearest        no pad is laid closer than this to any spot a survivor
 		               spawns on, so nobody arrives standing in a medkit.
+		Closest        nor, where a start has no room for that (a tower top, a
+		               closet), closer than this: a survivor and an item, two studs
+		               each side of their middles, still do not touch.
 		Furthest       nor further than this from the first of them. Every pad is
 		               then in sight of the spawn or a few steps from it, and out
 		               of the way of the first light tower, which is never put
@@ -303,6 +307,7 @@ DirectorConfig.ItemPlacement = table.freeze({
 		Lofty = 8,
 		Count = 4,
 		Nearest = 12,
+		Closest = 4,
 		Furthest = 45,
 		Apart = 16,
 		Folder = "FL_SpawnPads",

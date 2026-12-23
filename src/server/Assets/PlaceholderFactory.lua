@@ -2312,6 +2312,8 @@ local function buildGun(definition): Model?
 		local grip = Instance.new("Attachment")
 		grip.Name = "Grip"
 		grip.CFrame = gripHost.CFrame:Inverse()
+		-- The TOP of the handle, on every shape here: see ViewmodelArms.handleOf.
+		grip:SetAttribute(ModelFacing.InventedAttribute, true)
 		grip.Parent = gripHost
 	end
 
@@ -2444,6 +2446,8 @@ local LONG_GUN_CLASS = table.freeze({
      out. Another gun held too far along goes in here, by the same measure. ]]
 local HOLD_BACK: { [string]: number } = {
 	[Enums.Weapon.RPG7WalrusSpec] = -0.28,
+	-- On its rear hand grip, which puts the tube over the shoulder and the bell behind it.
+	[Enums.Weapon.RPG7] = -0.03,
 }
 
 --[[
@@ -2566,6 +2570,8 @@ local function ensureGrip(
 	--[[ The turn is in it, or there was none. Either way a client that reads this
 	     copy has nothing left to add. ]]
 	attachment:SetAttribute(ModelFacing.TurnedAttribute, true)
+	-- And it is a guess at the hand's place, which ViewmodelArms.handleOf has to know.
+	attachment:SetAttribute(ModelFacing.InventedAttribute, true)
 	attachment.Parent = handle
 	return attachment
 end

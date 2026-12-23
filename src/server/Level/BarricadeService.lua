@@ -120,7 +120,8 @@ probeParams.RespectCanCollide = false
      rate-limited even though the damage is not. ]]
 local SPLINTER_INTERVAL = 0.12
 
-local SPLINTER_COLOUR = ColorSequence.new(Color3.fromRGB(146, 108, 66), Color3.fromRGB(74, 52, 30))
+-- The inside of a plank, which is paler than any face of it that has been outdoors.
+local SPLINTER_COLOUR = ColorSequence.new(Color3.fromRGB(210, 170, 116), Color3.fromRGB(134, 100, 62))
 
 --[[ The break's burst, in hits' worth of splinters. It was three, when the
      particles were the whole of what made a break read as one. The clients
@@ -163,10 +164,17 @@ local function splinters(part: BasePart): ParticleEmitter?
 	attachment.Parent = part
 
 	local emitter = Instance.new("ParticleEmitter")
+	--[[ Slivers. The picture is Roblox's four-pointed glint, and whole it is a
+	     star: pulled out to two and a half times its Size and as much narrower it is
+	     long, thin and pointed at both ends, which is what comes off a plank. ]]
+	emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	emitter.Squash = NumberSequence.new(1.5)
 	emitter.Color = SPLINTER_COLOUR
+	-- Lit by the room, like the plank. An emitter made in code glows in the dark.
+	emitter.LightInfluence = 1
 	emitter.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.32),
-		NumberSequenceKeypoint.new(1, 0.05),
+		NumberSequenceKeypoint.new(0, 0.42),
+		NumberSequenceKeypoint.new(1, 0.2),
 	})
 	emitter.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.1),

@@ -74,6 +74,19 @@ the ammo counter. Once a reload has started you can let go, and pulling the
 trigger on an empty gun still reloads at once. Swapping guns with the button still
 down reloads neither of them.
 
+## Going back
+
+**Backspace** (a Mac's keyboard calls it **delete**) goes back on a keyboard and **B** on
+a controller: off the mode page, out of any panel, out of the map vote, and out of a
+placement. The screen in front closes and only that one; press again for the one behind
+it. In a round with nothing open Backspace does nothing, and B is crouch as ever. While you are typing
+(a join code, a code, a loadout's name) Backspace rubs out a letter, and on a
+keypad it does for as long as there is a digit. SETTINGS will not give the key to
+anything else: GOING BACK HAS IT. A finger has BACK and CLOSE on the screen.
+
+**Not Escape.** That opens Roblox's own menu in every game, and a game cannot take
+it away. Nothing on the screen may say otherwise.
+
 ## On a console with a pointer
 
 A PS5 drives a cursor with the DualSense touchpad, and an Xbox has a virtual

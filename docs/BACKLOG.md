@@ -405,7 +405,7 @@ something having to remember to.
 ### The line you were supposed to break was invisible — **fixed**
 
 `Tongue.lua`'s header promises two counters, and `lineHolds` genuinely enforces
-both on every frame of the reel and the hold: break line of sight, *or* put your
+both on every frame of the aim and the reel: break line of sight, *or* put your
 own body between the tongue and your friend. Nothing drew the line. A survivor
 was dragged across a street by nothing at all, and the play the header describes
 was one no player could see to make.
@@ -415,6 +415,12 @@ exactly as long as the pin. It is **dead straight on purpose** — `lineHolds`
 tests a straight raycast, so a beam that sagged prettily would draw a line nobody
 is playing against: a teammate steps into the curve, breaks nothing, and
 reasonably concludes the counter is broken. What is drawn is the ray.
+
+Since alpha64 it looks like a tongue. The line is three beams over each other, a dark
+edge, the red and a thin shine, thicker at the mouth than at the victim, and the end
+of it is wound twice and a quarter round their chest. All of that is beams between
+attachments on their own body: no part, so nothing that could catch, block or weigh
+somebody who is being moved by a CFrame write. `clearLine` still takes all of it away.
 
 ### Three of the four pins killed you in silence — **fixed**
 

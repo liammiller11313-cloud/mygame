@@ -445,7 +445,7 @@ export type WeaponDefinition = {
 		everyone watching.
 
 		A number belongs to the model it was read off. All of these come from the
-		alpha61 tester's probe, contact sheet and photos. Replace one of those
+		alpha61 and alpha63 probes, contact sheets and photos. Replace one of those
 		models, or give it a Grip or a Muzzle attachment, and the guess underneath
 		changes: run studio-scripts/GunFacingProbe.lua again, and most likely
 		delete the line. A Grip in the model itself, front down the barrel and top
@@ -1240,6 +1240,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.RPG7,
 		displayName = "RPG-7",
 		modelName = "RPG-7",
+		-- The two posts on the tube are its hand grips, and they stood up. They hang now.
+		modelRotation = Vector3.new(0, 0, 180),
 		--[[ Built 18.7 long, and it went through the head of whoever carried it. As
 		     long as the longest rifles, the Scoped Mk-18 and the M24. The Walrus
 		     Spec was built 5.3 and is left at that. ]]
@@ -2865,14 +2867,7 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.FireAxe,
 		displayName = "Fire Axe",
 		modelName = "Fire Axe",
-		--[[ The one turn nobody is sure of. The blade and the pick stick out to either
-		     side, and the only picture of this model so far sees it edge-on. This is
-		     meant to hang the BLADE down, in the hands and on the hotbar alike. That
-		     picture leans this way: what is nearest the camera in it looks short and
-		     thick, like a pick, and what is furthest off looks thin, like a cutting
-		     edge. It is also the way both hands held the axe before there was a
-		     number here. If it is the pick that hangs down, change the last number
-		     from 90 to -90. ]]
+		-- The blade hangs down and the pick stands up, as the alpha63 pictures show.
 		modelRotation = Vector3.new(0, 0, 90),
 		slot = Enums.Slot.Melee,
 		class = "Melee",

@@ -129,19 +129,94 @@ local SMOKE_TICK = 0.25
 ]]
 local SMOKE_EFFECT = 0.9
 --[[ Emission stops before the cloud does, so it thins out instead of vanishing
-     between two frames while somebody is looking at it. ]]
-local SMOKE_SETTLE = 2.2
+     between two frames while somebody is looking at it. As long as the oldest puff
+     lives: any less and the last of them are cut off where they stand. ]]
+local SMOKE_SETTLE = 1.5
 --[[ A ceiling across every Tongue on the server, the same shape the acid pools
      have. Four dead Tongues in one room is a wall of particles and a frame
      budget nobody agreed to spend. ]]
 local MAX_CLOUDS = 4
 
-local SMOKE_COLOR = Color3.fromRGB(96, 104, 96)
+--[[ A puff's color, from the moment it appears to when it is gone. Two shades, so
+     that puffs of different ages stand out against each other: in one shade a cloud
+     is a flat grey hole in the picture. ]]
+local SMOKE_COLOR = ColorSequence.new(Color3.fromRGB(116, 124, 114), Color3.fromRGB(80, 88, 82))
+local SMOKE_PICTURE = "rbxasset://textures/particles/smoke_main.dds"
+--[[ Where the puffs appear: anywhere in a drum this wide and this tall. A puff is ten
+     studs across and drifts outward, so the ones at the rim end about where
+     SMOKE_RADIUS does. The edge you can see is the edge that blinds. ]]
+local SMOKE_DRUM = Vector3.new(28, 5, 28)
+--[[ Puffs a second: a rush while it bursts, because it blinds from its first tick and
+     has to be there by then, and after that enough to replace the ones that fade.
+     About thirty are in the air at once. That is what a cloud costs, and the
+     price is per pixel: stand in it and every puff in front of you is painted over
+     most of the screen. ]]
+local SMOKE_RUSH = 50
+local SMOKE_RUSH_SECONDS = 0.35
+local SMOKE_RATE = 23
 
--- The tongue itself. Wet red, thick enough to read across a street.
-local LINE_COLOR = Color3.fromRGB(150, 41, 44)
-local LINE_WIDTH = 0.45
-local LINE_TRANSPARENCY = 0.1
+--[[ The tongue itself: how wide it is at the mouth, thick enough to read across a
+     street, where it reaches them, and at its very tip. ]]
+local TONGUE_MOUTH = 0.62
+local TONGUE_CHEST = 0.36
+local TONGUE_TIP = 0.12
+
+--[[ A beam is a flat strip that turns to face whoever is looking, and one strip of
+     red is a ribbon. Three of them, one over the other, are something wet and round:
+     a dark edge wider than the rest, the red, blotched the way flesh is, and a thin
+     light that comes and goes along it. `wide` is a share of the tongue's own width
+     there, and `over` how far in front of the tongue each is drawn, in studs. ]]
+local FLESH = Color3.fromRGB(160, 54, 57)
+local DARK_FLESH = Color3.fromRGB(132, 35, 41)
+local STRANDS = {
+	{
+		name = "Edge",
+		wide = 1.32,
+		over = 0,
+		color = ColorSequence.new(Color3.fromRGB(66, 18, 22)),
+		fade = NumberSequence.new(0),
+		light = 0.1,
+	},
+	{
+		name = "",
+		wide = 1,
+		over = 0.02,
+		color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, FLESH),
+			ColorSequenceKeypoint.new(0.2, DARK_FLESH),
+			ColorSequenceKeypoint.new(0.4, FLESH),
+			ColorSequenceKeypoint.new(0.6, DARK_FLESH),
+			ColorSequenceKeypoint.new(0.8, FLESH),
+			ColorSequenceKeypoint.new(1, FLESH),
+		}),
+		fade = NumberSequence.new(0),
+		light = 0.1,
+	},
+	{
+		name = "Shine",
+		wide = 0.12,
+		over = 0.04,
+		color = ColorSequence.new(Color3.fromRGB(240, 178, 172)),
+		fade = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.7),
+			NumberSequenceKeypoint.new(0.2, 0.3),
+			NumberSequenceKeypoint.new(0.4, 0.8),
+			NumberSequenceKeypoint.new(0.6, 0.35),
+			NumberSequenceKeypoint.new(0.8, 0.8),
+			NumberSequenceKeypoint.new(1, 0.5),
+		}),
+		light = 0.4,
+	},
+}
+
+--[[ And the end of it, wound twice and a quarter round their chest. A half turn is one
+     curve from one side of the body to the other, behind them and in front of them by
+     turns. COIL_CLEAR is how far it stands off the chest, and the other two are where
+     on it the coil starts and ends, as shares of the chest's own height from its middle. ]]
+local COIL_HALVES = 4
+local COIL_CLEAR = 0.22
+local COIL_TOP = 0.28
+local COIL_BOTTOM = -0.26
 
 type State = {
 	phase: string,
@@ -153,7 +228,7 @@ type State = {
 	nextHitAt: number,
 	nextRattle: number,
 	owned: BasePart?,
-	line: { Instance }?, -- the beam and its two attachments, destroyed together
+	line: { Instance }?, -- everything the tongue is drawn with, destroyed together
 	ignore: { Instance },
 }
 
@@ -313,7 +388,7 @@ end
 	Draws the tongue.
 
 	The header promises two counters and the code enforces both — lineHolds is
-	checked every frame of the reel and the hold, and a teammate's body breaks it
+	checked every frame of the aim and the reel, and a teammate's body breaks it
 	as surely as a wall does. Neither is playable if nobody can see where the
 	line runs, and until this existed the victim was dragged across the street by
 	nothing at all. So the beam is not decoration: it is the geometry the counter
@@ -323,38 +398,92 @@ end
 	who, facing the wrong way, may be looking straight down it.
 ]]
 local function drawLine(state: State, root: BasePart, victimRoot: BasePart)
+	local line: { Instance } = {}
+	state.line = line
+
+	local function attach(name: string, part: BasePart, frame: CFrame): Attachment
+		local attachment = Instance.new("Attachment")
+		attachment.Name = name
+		attachment.CFrame = frame
+		attachment.Parent = part
+		table.insert(line, attachment)
+		return attachment
+	end
+
 	-- Up and forward off the root, so it leaves the creature at about mouth
 	-- height rather than out of its stomach.
-	local from = Instance.new("Attachment")
-	from.Name = "FL_TongueFrom"
-	from.Position = Vector3.new(0, 1.2, -0.6)
-	from.Parent = root
+	local from = attach("FL_TongueFrom", root, CFrame.new(0, 1.2, -0.6))
+	local to = attach("FL_TongueTo", victimRoot, CFrame.identity)
 
-	local to = Instance.new("Attachment")
-	to.Name = "FL_TongueTo"
-	to.Parent = victimRoot
+	--[[ One length of it, `bow0` and `bow1` how far it swings out along its ends' own X
+	     axes. All of it hangs under the mouth, wherever its ends are, so no strip can
+	     outlive the creature. ]]
+	local function stretch(
+		name: string,
+		start: Attachment,
+		finish: Attachment,
+		wide0: number,
+		wide1: number,
+		bow0: number,
+		bow1: number
+	)
+		for _, strand in STRANDS do
+			local beam = Instance.new("Beam")
+			beam.Name = name .. strand.name
+			beam.Attachment0 = start
+			beam.Attachment1 = finish
+			beam.Color = strand.color
+			beam.Transparency = strand.fade
+			beam.LightEmission = strand.light
+			beam.Width0 = wide0 * strand.wide
+			beam.Width1 = wide1 * strand.wide
+			beam.CurveSize0 = bow0
+			beam.CurveSize1 = bow1
+			beam.Segments = 10
+			beam.FaceCamera = true
+			beam.ZOffset = strand.over
+			beam.Parent = from
+			table.insert(line, beam)
+		end
+	end
 
-	local beam = Instance.new("Beam")
-	beam.Name = "FL_Tongue"
-	beam.Attachment0 = from
-	beam.Attachment1 = to
-	beam.Color = ColorSequence.new(LINE_COLOR)
-	beam.Width0 = LINE_WIDTH
-	beam.Width1 = LINE_WIDTH
 	--[[ Dead straight, and that is the point rather than a saving. lineHolds
 	     tests a straight raycast between these two bodies, so a beam that sagged
 	     prettily would be drawing a line nobody is actually playing against: a
 	     teammate would step into the curve, break nothing, and reasonably
 	     conclude the counter is broken. What is drawn is the ray. ]]
-	beam.CurveSize0 = 0
-	beam.CurveSize1 = 0
-	beam.Segments = 1
-	beam.FaceCamera = true
-	beam.LightEmission = 0.1
-	beam.Transparency = NumberSequence.new(LINE_TRANSPARENCY)
-	beam.Parent = from
+	stretch("FL_Tongue", from, to, TONGUE_MOUTH, TONGUE_CHEST, 0, 0)
 
-	state.line = { beam, from, to }
+	--[[ The rest is round the chest: beams between attachments on their own body, and
+	     nothing else. They are being dragged by a CFrame write, and a part on them
+	     would be one more thing to catch on the way, weigh them down or trip somebody.
+
+	     It arrives at each side of the chest and leaves it square to it, which is where
+	     the attachments' X axes point, and a bow of four thirds of the depth is what
+	     brings the middle of a curve out exactly that far. The first length has only a
+	     quarter of the way to go, from where the line ends to the side of the chest: a
+	     held body leans, and its chest is seldom quite where the line stops. ]]
+	local body = victimRoot.Parent
+	local torso = body and (body:FindFirstChild("UpperTorso") or body:FindFirstChild("Torso"))
+	local chest = if torso and torso:IsA("BasePart") then torso else victimRoot
+	local size = chest.Size
+	local across = size.X * 0.5 + COIL_CLEAR
+	local bow = (size.Z * 0.5 + COIL_CLEAR) * 4 / 3
+
+	local before, wide = to, TONGUE_CHEST
+	for index = 0, COIL_HALVES do
+		local along = index / COIL_HALVES
+		local side = if index % 2 == 0 then 1 else -1
+		local ring = attach(
+			"FL_TongueCoil",
+			chest,
+			CFrame.new(across * side, size.Y * (COIL_TOP + (COIL_BOTTOM - COIL_TOP) * along), 0)
+				* CFrame.Angles(0, -math.pi * 0.5 * side, 0)
+		)
+		local narrower = TONGUE_CHEST + (TONGUE_TIP - TONGUE_CHEST) * along
+		stretch("FL_TongueCoil", before, ring, wide, narrower, if index == 0 then 0 else bow, bow)
+		before, wide = ring, narrower
+	end
 end
 
 local function clearLine(state: State)
@@ -595,6 +724,7 @@ type Cloud = {
 	part: BasePart,
 	emitter: ParticleEmitter,
 	expiresAt: number,
+	rushEndsAt: number?, -- until it has burst
 	stopEmitAt: number,
 	nextTick: number,
 }
@@ -622,7 +752,7 @@ local function burst(root: BasePart)
 
 	local part = Instance.new("Part")
 	part.Name = "FL_TongueSmoke"
-	part.Size = Vector3.new(1, 1, 1)
+	part.Size = SMOKE_DRUM
 	part.CFrame = CFrame.new(root.Position + Vector3.new(0, 2, 0))
 	part.Anchored = true
 	part.CanCollide = false
@@ -636,27 +766,28 @@ local function burst(root: BasePart)
 
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = "FL_Smoke"
-	emitter.Color = ColorSequence.new(SMOKE_COLOR)
-	--[[ Grows as it drifts, the way a released gas does, and it is also what
-	     makes a cloud with a 17-stud reach look like it has one — a puff that
-	     stayed small would read as decoration on a corpse rather than as
-	     something with an edge you can step out of. ]]
+	emitter.Texture = SMOKE_PICTURE
+	emitter.Color = SMOKE_COLOR
+	emitter.Shape = Enum.ParticleEmitterShape.Cylinder
+	emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	emitter.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	-- Grows as it drifts, the way a released gas does.
 	emitter.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 6),
-		NumberSequenceKeypoint.new(1, 22),
+		NumberSequenceKeypoint.new(0, 8, 1),
+		NumberSequenceKeypoint.new(1, 12, 1.5),
 	})
 	--[[ In at both ends. A particle that appears at full opacity pops, and one
 	     that vanishes at full opacity leaves a hole in the cloud. ]]
 	emitter.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.25, 0.45),
-		NumberSequenceKeypoint.new(0.75, 0.5),
+		NumberSequenceKeypoint.new(0.2, 0.15),
+		NumberSequenceKeypoint.new(0.7, 0.25),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	emitter.Lifetime = NumberRange.new(2.4, 3.4)
-	emitter.Rate = 26
-	emitter.Speed = NumberRange.new(1.5, 4)
-	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Lifetime = NumberRange.new(1.15, SMOKE_SETTLE)
+	emitter.Rate = SMOKE_RUSH
+	emitter.Speed = NumberRange.new(0.5, 1.5)
+	emitter.SpreadAngle = Vector2.new(0, 0)
 	emitter.Rotation = NumberRange.new(0, 360)
 	emitter.RotSpeed = NumberRange.new(-18, 18)
 	--[[ It sinks, slowly. Smoke from a body on the ground pools at knee height
@@ -674,6 +805,7 @@ local function burst(root: BasePart)
 		part = part,
 		emitter = emitter,
 		expiresAt = now + SMOKE_SECONDS,
+		rushEndsAt = now + SMOKE_RUSH_SECONDS,
 		stopEmitAt = now + SMOKE_SECONDS - SMOKE_SETTLE,
 		nextTick = now,
 	})
@@ -708,6 +840,11 @@ local function sweepClouds(now: number)
 			table.remove(clouds, index)
 			cloud.part:Destroy()
 			continue
+		end
+
+		if cloud.rushEndsAt and now >= cloud.rushEndsAt then
+			cloud.rushEndsAt = nil
+			cloud.emitter.Rate = SMOKE_RATE
 		end
 
 		--[[ Stops emitting before it stops existing, so the cloud thins out

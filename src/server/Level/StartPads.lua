@@ -57,12 +57,28 @@
 	from where it stands beats one it cannot, so what is behind a parked car is
 	taken only when what is beside it will not do.
 
+	── AND WHERE THERE IS NO SUCH FLOOR ────────────────────────────────────────
+	A start can be good to stand on and fail all of that: bricks held by joints
+	instead of anchored, a tower top with a drop all round it, a floor in a model
+	called Wall, a stand for each spawn. Crossroads got no pads up to alpha63. So
+	when that search lays none, looser ones follow (SEARCHES), until the start has
+	MinNear:
+	  * as a survivor's legs go, up a jump and down as much. What was wrong with a
+	    spot is now its price (`roughSpot`), so the best there is goes first;
+	  * closer: every few studs, and as near anybody's spawn as Closest. This is
+	    the floor the team stands on, and it is good because the team stands on it;
+	  * and what is left: the ground below, for spawns up on stands with room for
+	    nobody else, and water to the chest. Last, because it is a drop nobody
+	    climbs back up, and an item under water is hard to see.
+	None of them goes where a body does not fit, so what is laid can be got at.
+	`told` counts what the first search turned down, for the Output.
+
 	── WHAT IS PURE ────────────────────────────────────────────────────────────
-	`choose`, `gap`, `lofty`, `near`, `nobodyStands` and `why` read their arguments
-	and nothing else, so studio-scripts/MapAudit.lua can ask them of a map that is
-	still in storage, where no ray reaches. The rest looks at the world, and every
-	floor it finds comes from `floorUnder`, which never answers with a Roof, a Wall
-	or a Ceiling.
+	`choose`, `gap`, `lofty`, `near`, `nobodyStands`, `told` and `why` read their
+	arguments and nothing else, so studio-scripts/MapAudit.lua can ask them of a map
+	that is still in storage, where no ray reaches. The rest looks at the world, and
+	every floor it finds comes from `floorUnder`, which never answers with a Roof, a
+	Wall or a Ceiling, unless there is nothing else under the team (`any`, in `lay`).
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -108,6 +124,16 @@ local NEIGHBOURS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
 -- The furthest it walks, against Furthest in a straight line: six seconds on
 -- foot. A cell further round than that is not near the spawn, whatever a map says.
 local WALK_FACTOR = 2
+--[[ And as a survivor's legs go, for the looser searches: up JUMP (a jump rises 6.4
+     studs with Roblox's JumpPower, 7.2 with its JumpHeight) and down as much, so
+     there is always a way back, or down FALL when nothing else will do: a fall
+     hurts nobody here. What goes there is BODY, a survivor from the knee up, swept
+     across at the height of the higher floor and BODY_HALF past the far end. ]]
+local JUMP = 5
+local FALL = 40
+local BODY = Vector3.new(2, 3.5, 0.2)
+local BODY_HALF = 1
+local HEAD = KNEE + BODY.Y
 
 -- How far out a pad is liked best, and how far from the others: nearer than
 -- CROWD to one already chosen costs a cell a stud a stud.
@@ -119,7 +145,8 @@ local CROWD = 36
 local CRAMPED = 12
 local HIDDEN = 12
 local TIGHT = 40
--- Most cells tried in one map load, so a crowded spawn cannot make it hitch.
+-- Most cells tried in one search (in a looser one, most that would do), so a crowded
+-- spawn cannot make a map load hitch.
 local BUDGET = 160
 
 -- A spot: level to this much for this far round, with this much room over it.
@@ -148,7 +175,29 @@ local BIG_PART = 30
 -- A part all but invisible and not solid is a trigger or a zone, not a thing.
 local INVISIBLE = 0.95
 
+--[[ What the looser searches charge for what the first turns down (roughSpot): a
+     floor that is not fixed to anything, each corner of an item over a step, a bush
+     or shallow water round it, a doorway. HALF_ITEM is all the room they ask for:
+     ItemPlacer takes an item to be three studs across. ]]
+local HALF_ITEM = 1.5
+local LOOSE = 6
+local UNEVEN = 3
+local GROWN = 25
+local DOOR = 60
+
 local PAD_THICKNESS = 0.2
+
+--[[ One way of looking for places: how far apart the ones it looks at are, how
+     near a spawn and how near each other pads may go, how far down it goes and how
+     deep in water. The last two are nil for the first, which goes on foot and by
+     the strict rules. ]]
+type Search = { cell: number, nearest: number, apart: number, drop: number?, wade: number? }
+local SEARCHES: { Search } = {
+	{ cell = CELL, nearest = RULES.Nearest, apart = RULES.Apart },
+	{ cell = CELL, nearest = RULES.Nearest, apart = RULES.Apart, drop = JUMP, wade = KNEE },
+	{ cell = CELL / 2, nearest = RULES.Closest, apart = CELL, drop = JUMP, wade = KNEE },
+	{ cell = CELL / 2, nearest = RULES.Closest, apart = CELL, drop = FALL, wade = CHEST },
+}
 
 --[[ One cell the walk reached: where it is on the grid, its floor, how far it
      is from the spawn across the ground, and how much longer than that the walk
@@ -161,8 +210,40 @@ export type Cell = {
 	out: number,
 	detour: number,
 }
--- What a pad on a cell costs over one on open ground, or nil where none may go.
-export type SpotTest = (Cell) -> number?
+-- What a pad on a cell costs over one on open ground, or nil where none may go
+-- and why (a key of REFUSED).
+export type SpotTest = (Cell) -> (number?, string?)
+
+--[[ What became of a search for places, for `told`. `search` is the one that laid
+     the last pad, 0 when none did. The rest is the first one's: how many places it
+     looked at, how many it turned down for each reason, and what the team starts
+     on: its path in the map, and what is wrong with it if something is. ]]
+export type Report = {
+	search: number,
+	looked: number,
+	refused: { [string]: number },
+	floor: string?,
+	fault: string?,
+}
+
+-- Why a place was turned down, as `told` says it: "12 " and one of these.
+local REFUSED = table.freeze({
+	spawn = "too near a spawn",
+	drop = "over a drop",
+	high = "up a step too high",
+	wall = "behind something",
+	named = "called Roof, Wall or Ceiling",
+	foreign = "not part of the map",
+	loose = "not anchored",
+	low = "too low to stand in",
+	uneven = "not level",
+	edge = "half over an edge",
+	wet = "under water",
+	taken = "taken up by something",
+	tight = "against a wall",
+	doorway = "in a doorway",
+	boxed = "boxed in",
+})
 
 --[[ Where the team starts: the first survivor's spawn point, how far along the
      route it is, and the height of the floor under it (nil when there is none to
@@ -251,6 +332,37 @@ function StartPads.why(total: number, count: number, nearest: number?): string
 	return "every one of its item pads is up on a roof, a ceiling or a wall"
 end
 
+--[[ What the first search made of a start it could not lay every pad at, in
+     words, for the same line: how many places it looked at and what was wrong with
+     them, most of them first, then what the team starts on. ]]
+function StartPads.told(report: Report): string
+	local counts = {}
+	for why, count in report.refused do
+		table.insert(counts, { why = why, count = count })
+	end
+	table.sort(counts, function(a, b): boolean
+		if a.count ~= b.count then
+			return a.count > b.count
+		end
+		return a.why < b.why
+	end)
+	local parts = {}
+	for _, entry in counts do
+		table.insert(parts, string.format("%d %s", entry.count, REFUSED[entry.why] or entry.why))
+	end
+	local floor = if report.floor
+		then string.format(
+			"the team starts on %s%s",
+			report.floor,
+			if report.fault then ", which is " .. REFUSED[report.fault] else ""
+		)
+		else string.format("there is no floor within %d studs under the first spawn", SPAWN_DROP)
+	if #parts == 0 then
+		return floor
+	end
+	return string.format("%d places looked at: %s; %s", report.looked, table.concat(parts, ", "), floor)
+end
+
 --[[ Whether `part` is named as somewhere nobody stands (MapConfig.NeverStandOn):
      the part itself, or a model it sits inside, short of a Folder or a Model
      straight inside the map. That last is SpawnPlacement's rule rather than
@@ -286,11 +398,19 @@ end
 	as four corners, and where one side is a wall they bunch as little as the room
 	allows. Ties go to the first cell on the grid: the same map gets the same pads
 	every time it loads, which is what lets a team learn them.
+
+	`kept` is what an earlier search chose already: it stays, and counts.
 ]]
-function StartPads.choose(cells: { Cell }, count: number, apart: number, test: SpotTest): { Cell }
+function StartPads.choose(
+	cells: { Cell },
+	count: number,
+	apart: number,
+	test: SpotTest,
+	kept: { Cell }?
+): { Cell }
 	local answers: { [Cell]: number | false } = {}
-	local chosen: { Cell } = {}
-	for _ = 1, count do
+	local chosen: { Cell } = if kept then table.clone(kept) else {}
+	while #chosen < count do
 		local open = {}
 		for _, cell in cells do
 			local cost = math.abs(cell.out - PREFER) + cell.detour
@@ -364,19 +484,27 @@ end
 
 --[[ The floor under `position`, from `rise` over it down to `drop` under it, and
      the part that is the floor. Nil when there is none, or when what is there is
-     somewhere nobody stands. ]]
+     somewhere nobody stands, and then which of the two. With `any`, whatever is
+     there is a floor (see lay). ]]
 local function floorUnder(
 	position: Vector3,
 	rise: number,
 	drop: number,
 	root: Instance,
-	params: RaycastParams
-): (Vector3?, BasePart?)
+	params: RaycastParams,
+	any: boolean?
+): (Vector3?, BasePart?, string?)
 	local hit = Workspace:Raycast(position + UP * rise, UP * -(rise + drop), params)
-	if not hit or StartPads.nobodyStands(hit.Instance, root) then
-		return nil, nil
+	if not hit then
+		return nil, nil, "drop"
+	elseif not any and StartPads.nobodyStands(hit.Instance, root) then
+		return nil, nil, "named"
 	end
-	return hit.Position, hit.Instance
+	return hit.Position, hit.Instance, nil
+end
+
+local function ofTheMap(part: BasePart, root: Instance): boolean
+	return part:IsA("Terrain") or part:IsDescendantOf(root)
 end
 
 --[[ The floor the team starts on: the one under `spawn`, as long as it is the
@@ -384,7 +512,7 @@ end
      lobby, and nothing is ever laid there. ]]
 local function startFloor(spawn: Vector3, root: Instance, params: RaycastParams): (Vector3?, BasePart?)
 	local floor, part = floorUnder(spawn, 0, SPAWN_DROP, root, params)
-	if not floor or not part or not (part:IsA("Terrain") or part:IsDescendantOf(root)) then
+	if not floor or not part or not ofTheMap(part, root) then
 		return nil, nil
 	end
 	return floor, part
@@ -409,41 +537,107 @@ local function flatDistance(a: Vector3, b: Vector3): number
 	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
 end
 
+--[[ Whether a survivor's body gets from the floor at `from` to the one at `to`:
+     headroom to come up to the higher of the two, and nothing in the way across
+     at that height, for as wide and as tall as they are. ]]
+local function fitsThrough(from: Vector3, to: Vector3, params: RaycastParams): boolean
+	local level = math.max(from.Y, to.Y)
+	if
+		level > from.Y and Workspace:Raycast(from + UP * KNEE, UP * (level - from.Y + HEAD - KNEE), params)
+	then
+		return false
+	end
+	local at = Vector3.new(from.X, level + KNEE + BODY.Y / 2, from.Z)
+	local toward = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
+	return Workspace:Blockcast(CFrame.lookAt(at, at + toward), BODY, toward + toward.Unit * BODY_HALF, params)
+		== nil
+end
+
+--[[ One step of the walk: the floor a survivor on `from` gets to at `over`, which
+     is beside them and level with them, and the part it is; or nil, and why not.
+     On foot, for the first search: a step up or a couple down, and nothing at
+     knee or chest height on the way. On their legs for the others: whatever they
+     can jump up to, or down to, and fit. ]]
+local function stepTo(
+	from: Vector3,
+	over: Vector3,
+	drop: number?,
+	root: Instance,
+	params: RaycastParams,
+	any: boolean?
+): (Vector3?, BasePart?, string?)
+	if drop then
+		local whyNot: string? = nil
+		-- From a step over the last floor first, so that a low roof is met from below.
+		for _, rise in { RISE, JUMP + 1 } do
+			local floor, part, why = floorUnder(over, rise, drop, root, params, any)
+			if floor and part then
+				if floor.Y - from.Y > JUMP then
+					why = "high"
+				elseif not any and not ofTheMap(part, root) then
+					why = "foreign"
+				elseif fitsThrough(from, floor, params) then
+					return floor, part, nil
+				end
+			end
+			whyNot = whyNot or why or "wall"
+		end
+		return nil, nil, whyNot
+	end
+
+	local floor, part, why = floorUnder(over, RISE, STEP_DOWN, root, params)
+	if not floor then
+		-- A ray does not see what it starts in: a wall, or a cliff going up, is no drop.
+		local wall = why == "drop" and Workspace:Raycast(from + UP * KNEE, over - from, params) ~= nil
+		return nil, nil, if wall then "wall" else why
+	elseif floor.Y - from.Y > STEP_UP then
+		return nil, nil, "high"
+	end
+	for _, height in { KNEE, CHEST } do
+		if Workspace:Raycast(from + UP * height, floor - from, params) then
+			return nil, nil, "wall"
+		end
+	end
+	return floor, part, nil
+end
+
 --[[ Every cell within Furthest of `start` a survivor could walk to from it, in
      the order the walk reached them, which is nearest on foot first. Only the
-     ones a pad may go on are of use, but the walk has to cross the rest. ]]
-local function walk(start: Vector3, startPart: BasePart, root: Instance, params: RaycastParams): { Cell }
+     ones a pad may go on are of use, but the walk has to cross the rest. And why
+     each place beside them that it never got to was turned down. ]]
+local function walk(
+	start: Vector3,
+	startPart: BasePart,
+	search: Search,
+	root: Instance,
+	params: RaycastParams,
+	any: boolean?
+): ({ Cell }, { [string]: string })
+	local pitch = search.cell
 	local cells: { Cell } = { { ix = 0, iz = 0, floor = start, part = startPart, out = 0, detour = 0 } }
 	-- How many cells it took to reach each one, by the same index.
 	local steps: { number } = { 0 }
 	local seen: { [string]: boolean } = { ["0,0"] = true }
+	local turned: { [string]: string } = {}
 	local head = 1
 	while head <= #cells do
 		local from, walked = cells[head], steps[head]
 		head += 1
-		if walked * CELL >= RULES.Furthest * WALK_FACTOR then
+		if walked * pitch >= RULES.Furthest * WALK_FACTOR then
 			break
 		end
 		for _, offset in NEIGHBOURS do
 			local ix, iz = from.ix + offset[1], from.iz + offset[2]
 			local key = ix .. "," .. iz
-			local across = Vector3.new(ix * CELL, 0, iz * CELL)
+			local across = Vector3.new(ix * pitch, 0, iz * pitch)
 			if seen[key] or across.Magnitude > RULES.Furthest then
 				continue
 			end
 			local over = Vector3.new(start.X + across.X, from.floor.Y, start.Z + across.Z)
-			local floor, part = floorUnder(over, RISE, STEP_DOWN, root, params)
-			if not floor or not part or floor.Y - from.floor.Y > STEP_UP then
-				continue
-			end
-			local blocked = false
-			for _, height in { KNEE, CHEST } do
-				blocked = blocked
-					or Workspace:Raycast(from.floor + UP * height, floor - from.floor, params) ~= nil
-			end
-			-- Not marked when it is blocked: it may still be reached from another side.
-			if not blocked then
+			local floor, part, why = stepTo(from.floor, over, search.drop, root, params, any)
+			if floor and part then
 				seen[key] = true
+				turned[key] = nil
 				table.insert(steps, walked + 1)
 				table.insert(cells, {
 					ix = ix,
@@ -451,12 +645,15 @@ local function walk(start: Vector3, startPart: BasePart, root: Instance, params:
 					floor = floor,
 					part = part,
 					out = across.Magnitude,
-					detour = (walked + 1 - math.abs(ix) - math.abs(iz)) * CELL,
+					detour = (walked + 1 - math.abs(ix) - math.abs(iz)) * pitch,
 				})
+			else
+				-- Not marked as seen: it may still be reached from another side.
+				turned[key] = why or "wall"
 			end
 		end
 	end
-	return cells
+	return cells, turned
 end
 
 -- How far apart the walls are across `at`, along `side`, by a ray each way of DOORWAY at most.
@@ -519,39 +716,19 @@ local function hemmedIn(eye: Vector3, params: RaycastParams): string?
 	return if corridor then "Corridor" elseif narrow then "Doorway" else nil
 end
 
---[[ Whether a pad may go on `cell` (see WHERE, in the header), and what it
-     costs over an open spot in sight of `start`: CRAMPED where only four of the
-     rays reach, TIGHT in a corridor, and HIDDEN on top where something stands
-     between the two. Nil when it may not. ]]
-local function testSpot(
-	cell: Cell,
-	start: Vector3,
-	root: Instance,
-	params: RaycastParams,
-	water: RaycastParams,
-	overlap: OverlapParams
-): number?
-	local floor, part = cell.floor, cell.part
-	local terrain = part:IsA("Terrain")
-	if not terrain and not (part.Anchored and part:IsDescendantOf(root)) then
-		return nil
-	end
-	if Workspace:Raycast(floor + UP * 0.5, UP * STANDING_ROOM, params) then
-		return nil
-	end
-	for _, corner in { { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } } do
-		local at = floor + Vector3.new(corner[1] * LEVEL_REACH, 0, corner[2] * LEVEL_REACH)
-		local under = floorUnder(at, RISE, LEVEL_STEP * 2, root, params)
-		if not under or math.abs(under.Y - floor.Y) > LEVEL_STEP then
-			return nil
-		end
-	end
-	-- Terrain only, water seen: the floor test looks through a pond to its bed.
-	local splash = Workspace:Raycast(floor + UP * STANDING_ROOM, UP * (0.05 - STANDING_ROOM), water)
-	if splash and splash.Material == Enum.Material.Water then
-		return nil
-	end
+--[[ How deep the water over `floor` is, 0 where it is dry. Terrain only, water seen:
+     the floor test looks through a pond to its bed. Looked for from standing height
+     over `level`, or over the floor itself when that is the higher. ]]
+local function waterOver(floor: Vector3, level: number, water: RaycastParams): number
+	local from = math.max(level, floor.Y) + STANDING_ROOM
+	local splash = Workspace:Raycast(Vector3.new(floor.X, from, floor.Z), UP * (floor.Y + 0.05 - from), water)
+	return if splash and splash.Material == Enum.Material.Water then splash.Position.Y - floor.Y else 0
+end
 
+--[[ Whether something stands where an item on `floor` would: solid, or only to be
+     seen. By the boxes round things, so only for what is small enough for its box
+     to say where it is. ]]
+local function standsIn(floor: Vector3, part: BasePart, overlap: OverlapParams): boolean
 	local box = CFrame.new(floor + UP * (ITEM_BOX.Y / 2 + ITEM_LIFT))
 	for _, other in Workspace:GetPartBoundsInBox(box, ITEM_BOX, overlap) do
 		local size = other.Size
@@ -561,8 +738,44 @@ local function testSpot(
 			and (other.CanCollide or other.Transparency < INVISIBLE)
 			and math.max(size.X, size.Y, size.Z) <= BIG_PART
 		then
-			return nil
+			return true
 		end
+	end
+	return false
+end
+
+--[[ Whether a pad may go on `cell` (see WHERE, in the header), and what it
+     costs over an open spot in sight of `start`: CRAMPED where only four of the
+     rays reach, TIGHT in a corridor, and HIDDEN on top where something stands
+     between the two. Nil when it may not, and why. ]]
+local function testSpot(
+	cell: Cell,
+	start: Vector3,
+	root: Instance,
+	params: RaycastParams,
+	water: RaycastParams,
+	overlap: OverlapParams
+): (number?, string?)
+	local floor, part = cell.floor, cell.part
+	if not ofTheMap(part, root) then
+		return nil, "foreign"
+	elseif not part:IsA("Terrain") and not part.Anchored then
+		return nil, "loose"
+	end
+	if Workspace:Raycast(floor + UP * 0.5, UP * STANDING_ROOM, params) then
+		return nil, "low"
+	end
+	for _, corner in { { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } } do
+		local at = floor + Vector3.new(corner[1] * LEVEL_REACH, 0, corner[2] * LEVEL_REACH)
+		local under = floorUnder(at, RISE, LEVEL_STEP * 2, root, params)
+		if not under or math.abs(under.Y - floor.Y) > LEVEL_STEP then
+			return nil, "uneven"
+		end
+	end
+	if waterOver(floor, floor.Y, water) > 0 then
+		return nil, "wet"
+	elseif standsIn(floor, part, overlap) then
+		return nil, "taken"
 	end
 
 	local eye = floor + UP * SITES.OpenHeight
@@ -581,41 +794,128 @@ local function testSpot(
 	local narrow = false
 	for ray = 1, rays do
 		if lengths[ray] < ELBOW then
-			return nil
+			return nil, "tight"
 		end
 		narrow = narrow or lengths[ray] + lengths[(ray - 1 + rays // 2) % rays + 1] < DOORWAY
 	end
 	-- With no room and no walls to be a corridor, it is a corner behind something.
 	local hemmed = if roomy or narrow then hemmedIn(eye, params) else nil
 	if hemmed == "Doorway" or (not hemmed and not roomy) then
-		return nil
+		return nil, if hemmed then "doorway" else "boxed"
 	end
 	local cost = if hemmed then TIGHT elseif open >= SITES.OpenStrict[1] then 0 else CRAMPED
 	if Workspace:Raycast(start + UP * SITES.OpenHeight, floor - start, params) then
 		cost += HIDDEN
 	end
-	return cost
+	return cost, nil
+end
+
+--[[ testSpot for the looser searches: what is wrong with a spot is its price, and
+     it is turned down only where nothing could be laid, or taken from. It has to
+     be in water no deeper than `wade`, high enough to stand up in, floor for the
+     whole of a pad, and clear of anything solid for half an item round. That by rays
+     at the item's own height: the box round a rock is mostly air. ]]
+local function roughSpot(
+	cell: Cell,
+	start: Vector3,
+	wade: number,
+	root: Instance,
+	params: RaycastParams,
+	water: RaycastParams,
+	overlap: OverlapParams
+): (number?, string?)
+	local floor, part = cell.floor, cell.part
+	if Workspace:Raycast(floor + UP * 0.5, UP * (HEAD - 0.5), params) then
+		return nil, "low"
+	end
+	-- From over the team's level too: a ray that sets out inside a lake may not see it.
+	local depth = math.max(waterOver(floor, floor.Y, water), waterOver(floor, start.Y, water))
+	if depth > wade then
+		return nil, "wet"
+	end
+	-- Off the level the team is on, a stud up or down costs what a stud away does.
+	local cost = math.abs(floor.Y - start.Y) + if depth > 0 then GROWN else 0
+
+	local rays, reach = SITES.OpenRays, SITES.OpenRelaxed[2]
+	local eye = floor + UP * SITES.OpenHeight
+	local open = 0
+	for ray = 1, rays do
+		local bearing = (ray - 1) * (math.pi * 2 / rays)
+		local toward = Vector3.new(math.cos(bearing), 0, math.sin(bearing))
+		if Workspace:Raycast(floor + UP * KNEE, toward * HALF_ITEM, params) then
+			return nil, "taken"
+		end
+		local hit = Workspace:Raycast(eye, toward * reach, params)
+		if hit and hit.Distance < HALF_ITEM then
+			return nil, "tight"
+		end
+		open += if hit then 0 else 1
+	end
+	for _, corner in { { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } } do
+		local toward = Vector3.new(corner[1], 0, corner[2])
+		if not floorUnder(floor + toward, KNEE, STEP_UP, root, params, true) then
+			return nil, "edge"
+		end
+		local under = floorUnder(floor + toward * LEVEL_REACH, KNEE, STEP_UP, root, params, true)
+		cost += if under and math.abs(under.Y - floor.Y) <= LEVEL_STEP then 0 else UNEVEN
+	end
+
+	local hemmed = hemmedIn(eye, params)
+	if hemmed then
+		cost += if hemmed == "Doorway" then DOOR else TIGHT
+	elseif open < SITES.OpenRelaxed[1] then
+		cost += CRAMPED
+	end
+
+	-- Fixed to something that is anchored is as good as anchored.
+	local assembly = part.AssemblyRootPart
+	if not (part.Anchored or (assembly and assembly.Anchored)) then
+		cost += LOOSE
+	end
+	if standsIn(floor, part, overlap) then
+		cost += GROWN
+	end
+	if Workspace:Raycast(start + UP * SITES.OpenHeight, floor - start, params) then
+		cost += HIDDEN
+	end
+	return cost, nil
+end
+
+-- Where something is inside the map ("Tower/Part"), or in the world when it is not in it.
+local function pathIn(root: Instance, part: Instance): string
+	if part:IsA("Terrain") or not part:IsDescendantOf(root) then
+		return part:GetFullName()
+	end
+	local names = { part.Name }
+	local node = part.Parent
+	while node and node ~= root do
+		table.insert(names, 1, node.Name)
+		node = node.Parent
+	end
+	return table.concat(names, "/")
 end
 
 --[[
 	Lays the pads: up to SpawnPads.Count of them in a folder inside `root`, round
 	`spawns` (every spot a survivor starts on, the first of them the one the search
-	sets out from). Returns the pads and how far the furthest is from it, across
-	the ground; an empty list, and nothing built, when there is nowhere to put one
-	or the team does not start on the map's own floor (a map with no spawn of its
-	own can put them in the lobby).
+	sets out from). `own` when those are the map's own spawns, and not a guess or the
+	lobby's. Returns the pads, how far the furthest is from the first spawn, across
+	the ground, and what became of the search, for `told`. An empty list, and nothing
+	built, when there is nowhere to put one, or when spawns that are not the map's own
+	stand on something that is not either (they can be in the lobby).
+
+	The first search is by the strict rules, and one pad from it is enough. Only
+	where it lays none do the looser ones follow, each adding to what the one before
+	it found, until there are MinNear.
 ]]
-function StartPads.lay(root: Instance, spawns: { Vector3 }): ({ BasePart }, number)
+function StartPads.lay(root: Instance, spawns: { Vector3 }, own: boolean?): ({ BasePart }, number, Report)
+	local report: Report = { search = 0, looked = 0, refused = {} }
 	local first = spawns[1]
 	if not first then
-		return {}, 0
+		return {}, 0, report
 	end
 	local ignore = worldIgnore()
 	local params = solidParams(ignore)
-	local start, startPart = startFloor(first, root, params)
-	if not start or not startPart then
-		return {}, 0
-	end
 	local water = RaycastParams.new()
 	water.FilterType = Enum.RaycastFilterType.Include
 	water.FilterDescendantsInstances = { Workspace.Terrain }
@@ -625,26 +925,106 @@ function StartPads.lay(root: Instance, spawns: { Vector3 }): ({ BasePart }, numb
 	overlap.FilterType = Enum.RaycastFilterType.Exclude
 	overlap.FilterDescendantsInstances = ignore
 
-	local cells = {}
-	for _, cell in walk(start, startPart, root, params) do
-		local clear = true
-		for _, spawn in spawns do
-			clear = clear and flatDistance(cell.floor, spawn) >= RULES.Nearest
-		end
-		if clear then
-			table.insert(cells, cell)
+	--[[ Where the looser searches set out from: the floor of the first spawn that has
+	     one, or that they all fall to when none does. `any` when that is called a
+	     wall, or is no part of the map (a baseplate under all of them): the team
+	     stands on it, so there the name and the owner say nothing against the floor
+	     beside it either. ]]
+	local ground: Vector3? = nil
+	local groundPart: BasePart? = nil
+	local any = false
+	for _, drop in { SPAWN_DROP, SPAWN_DROP + FALL } do
+		for index, spawn in spawns do
+			if ground then
+				break
+			end
+			local floor, part = floorUnder(spawn, 0, drop, root, params, true)
+			if not floor or not part then
+				continue
+			end
+			local foreign, named = not ofTheMap(part, root), StartPads.nobodyStands(part, root)
+			if index == 1 and drop == SPAWN_DROP then
+				local loose = not part:IsA("Terrain") and not part.Anchored
+				report.floor = pathIn(root, part)
+				report.fault = if foreign
+					then "foreign"
+					elseif named then "named"
+					elseif loose then "loose"
+					else nil
+			end
+			if own or not foreign then
+				ground, groundPart, any = floor, part, foreign or named
+			end
 		end
 	end
-	local budget = BUDGET
-	local chosen = StartPads.choose(cells, RULES.Count, RULES.Apart, function(cell: Cell): number?
-		if budget <= 0 then
-			return nil
+
+	local chosen: { Cell } = {}
+	for index, search in SEARCHES do
+		-- One from the first search is enough, as it always was.
+		if #chosen >= (if index == 2 then 1 else RULES.MinNear) then
+			break
 		end
-		budget -= 1
-		return testSpot(cell, start, root, params, water, overlap)
-	end)
+		local loosely = search.drop ~= nil
+		local start, startPart = ground, groundPart
+		if not loosely then
+			start, startPart = startFloor(first, root, params)
+		end
+		if not start or not startPart then
+			continue
+		end
+
+		local looked = 0
+		local refused: { [string]: number } = {}
+		local function refuse(why: string)
+			looked += 1
+			refused[why] = (refused[why] or 0) + 1
+		end
+		local reached, turned = walk(start, startPart, search, root, params, loosely and any)
+		for _, why in turned do
+			refuse(why)
+		end
+		local cells = {}
+		for _, cell in reached do
+			local clear = true
+			for _, spawn in spawns do
+				clear = clear and flatDistance(cell.floor, spawn) >= search.nearest
+			end
+			if clear then
+				table.insert(cells, cell)
+			else
+				refuse("spawn")
+			end
+		end
+		local budget = BUDGET
+		local before = #chosen
+		chosen = StartPads.choose(cells, RULES.Count, search.apart, function(cell: Cell): (number?, string?)
+			if budget <= 0 then
+				return nil, nil
+			end
+			local cost, why
+			if search.wade then
+				cost, why = roughSpot(cell, start, search.wade, root, params, water, overlap)
+			else
+				cost, why = testSpot(cell, start, root, params, water, overlap)
+			end
+			-- roughSpot turns one down for a few rays, so it may look at every place there is.
+			budget -= if cost or not loosely then 1 else 0
+			if why then
+				refuse(why)
+			else
+				looked += 1
+			end
+			return cost, why
+		end, chosen)
+		if #chosen > before then
+			report.search = index
+		end
+		if not loosely then
+			report.looked, report.refused = looked, refused
+		end
+	end
 	if #chosen == 0 then
-		return {}, 0
+		return {}, 0, report
 	end
 
 	local folder = Instance.new("Folder")
@@ -669,7 +1049,7 @@ function StartPads.lay(root: Instance, spawns: { Vector3 }): ({ BasePart }, numb
 		furthest = math.max(furthest, cell.out)
 	end
 	folder.Parent = root
-	return pads, furthest
+	return pads, furthest, report
 end
 
 return StartPads

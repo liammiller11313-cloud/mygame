@@ -64,6 +64,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local MuzzleFlash = require(script.Parent.MuzzleFlash)
+
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DestructionConfig = require(Shared.Config.DestructionConfig)
 local Device = require(Shared.Util.Device)
@@ -111,16 +113,18 @@ local IMPACT_POOL = 24
      because a hole in a wall is not gore. They outlive the fight that made
      them by design — a room you have already fought through should look like
      it. ]]
---[[ A hole is a translucent cylinder, which is fill rate that cannot batch, and
-     it is resident for the better part of half a minute. Desktop and console
-     keep the full set — see the note above on a fought-through room looking like
-     it. A handheld keeps the read and pays for a third of it.
+--[[ A hole is four small solid parts (spawnHole), resident for the better part of
+     half a minute. Desktop and console keep the full set, 224 parts — see the note
+     above on a fought-through room looking like it. A tablet keeps the look and
+     pays for 128. On a phone a hole is a few pixels across: there it is the pit and
+     one piece of its rim, 36 parts in all.
 
      Set in init, not here: Device answers its safe floor before the camera
      exists, and a desktop that asked too early would spend the round with a
      phone's pool. `holeSlot` creates its slots lazily, so raising this later
      simply lets the ring buffer grow into it. ]]
 local HOLE_POOL = 56
+local HOLE_PARTS = 4
 local HOLE_LIFETIME = 26
 local HOLE_FADE = 5
 local HOLE_THICKNESS = 0.06
@@ -136,8 +140,25 @@ local function adoptDeviceScale()
 	sparkScale = Device.pick({ Mobile = 0.5, Tablet = 0.7 }, 1)
 	dustScale = Device.pick({ Mobile = 0.35, Tablet = 0.6 }, 1)
 	HOLE_POOL = Device.pick({ Mobile = 18, Tablet = 32 }, 56)
+	HOLE_PARTS = Device.pick({ Mobile = 2, Tablet = 4 }, 4)
 end
-local HOLE_OFFSET = 0.02 -- lifted off the surface so it cannot z-fight
+
+--[[ How far the face of each layer stands off the surface: near enough to lie flat on
+     it, and far enough apart that nothing flickers against the wall or the layer under
+     it. Paint goes over a hole's rim and under the rest, so a round into wet paint
+     still shows.
+
+     Holes overlap, so each one also stands LIFT further out than the last, eight deep,
+     and the second piece of a rim half of that over the first. From across a street
+     so thin a step is nothing, and it does not matter there: a layer is one flat
+     color for each kind of surface, so whichever is drawn is the same. Give every
+     hole a shade of its own and a burst into one spot starts to shimmer. ]]
+local FACE_RIM = 0.02
+local FACE_PAINT = 0.035
+local FACE_SLOPE = 0.05
+local FACE_PIT = 0.065
+local LIFT = 0.0007
+local LIFTS = 8
 
 --[[ The boxes of parts that have just broken, kept for BROKEN_MEMORY seconds
      so a late ImpactEffect cannot hang a hole in the gap they left. See
@@ -145,8 +166,8 @@ local HOLE_OFFSET = 0.02 -- lifted off the surface so it cannot z-fight
      carry and still arrive at all; short enough that a hole in the wall
      behind the window, shot through the gap a moment later, is drawn.
 
-     BROKEN_MARGIN pads the box. A hole sits HOLE_OFFSET off the surface, and
-     a margin a little wider than that catches it without reaching the next
+     BROKEN_MARGIN pads the box. A hole sits a few hundredths off the surface,
+     and a margin a little wider than that catches it without reaching the next
      wall over.
 
      BROKEN_POOL is where the list starts, not a ceiling: see clearHoles. ]]
@@ -225,6 +246,13 @@ end
 	The colours here are the only invented numbers in this file. No config
 	describes what concrete dust looks like, because no gameplay decision
 	depends on it — if one ever does, this table is the place it moves from.
+
+	`holeSize` is the whole mark, `holeColor` the pit in the middle of it, and `rim`
+	what the round broke off round that: its color, the color of the slope down to
+	the pit, and the two flat pieces it is made of, laid across each other. `long`
+	and `wide` are a piece's size as a share of the mark's, `turn` is how many
+	degrees lie between the two, and with `grain` both run along the board (grainOf)
+	instead of any way round. A class with no holeColor keeps no mark. See spawnHole.
 ]]
 local GRAVITY_PULL = Vector3.new(0, -84, 0)
 local NO_PULL = Vector3.zero
@@ -234,6 +262,7 @@ local MATERIALS = {
 		sparkCount = 4,
 		sparkColor = twoTone(Color3.fromRGB(255, 236, 196), Color3.fromRGB(150, 142, 128)),
 		sparkSize = shrink(0.09, 0.06),
+		sparkSquash = 0,
 		sparkSpeed = NumberRange.new(9, 20),
 		sparkLifetime = NumberRange.new(0.14, 0.3),
 		sparkLight = 0.6,
@@ -249,14 +278,22 @@ local MATERIALS = {
 		dustSpread = 62,
 		dustTransparency = fadeOut(0.35),
 
-		holeColor = Color3.fromRGB(52, 49, 45),
-		holeSize = 0.42,
+		holeColor = Color3.fromRGB(30, 28, 26),
+		holeSize = 0.5,
+		rim = {
+			color = Color3.fromRGB(182, 176, 164),
+			slope = Color3.fromRGB(110, 104, 95),
+			long = NumberRange.new(0.78, 1.05),
+			wide = NumberRange.new(0.6, 0.85),
+			turn = NumberRange.new(38, 75),
+		},
 	},
 
 	Metal = {
 		sparkCount = 16,
 		sparkColor = twoTone(Color3.fromRGB(255, 246, 214), Color3.fromRGB(226, 108, 24)),
 		sparkSize = shrink(0.1, 0.05),
+		sparkSquash = 0,
 		sparkSpeed = NumberRange.new(20, 46),
 		sparkLifetime = NumberRange.new(0.16, 0.42),
 		sparkLight = 1,
@@ -272,15 +309,24 @@ local MATERIALS = {
 		dustSpread = 50,
 		dustTransparency = fadeOut(0.55),
 
-		holeColor = Color3.fromRGB(34, 32, 31),
-		holeSize = 0.3,
+		holeColor = Color3.fromRGB(18, 17, 17),
+		holeSize = 0.34,
+		-- Bare metal where the paint has gone, and hardly any of it.
+		rim = {
+			color = Color3.fromRGB(176, 174, 168),
+			slope = Color3.fromRGB(86, 84, 82),
+			long = NumberRange.new(0.72, 0.88),
+			wide = NumberRange.new(0.68, 0.8),
+			turn = NumberRange.new(40, 50),
+		},
 	},
 
 	Wood = {
 		-- Splinters, not sparks: slower, no light, and they tumble out flat.
 		sparkCount = 9,
 		sparkColor = twoTone(Color3.fromRGB(176, 132, 78), Color3.fromRGB(96, 66, 36)),
-		sparkSize = shrink(0.16, 0.1),
+		sparkSize = shrink(0.26, 0.16),
+		sparkSquash = 1.5,
 		sparkSpeed = NumberRange.new(7, 17),
 		sparkLifetime = NumberRange.new(0.3, 0.65),
 		sparkLight = 0,
@@ -296,8 +342,17 @@ local MATERIALS = {
 		dustSpread = 58,
 		dustTransparency = fadeOut(0.4),
 
-		holeColor = Color3.fromRGB(38, 27, 18),
-		holeSize = 0.38,
+		holeColor = Color3.fromRGB(28, 19, 12),
+		holeSize = 0.44,
+		-- Torn along the grain, down to wood that has never seen daylight.
+		rim = {
+			color = Color3.fromRGB(186, 149, 102),
+			slope = Color3.fromRGB(108, 76, 46),
+			long = NumberRange.new(1.05, 1.5),
+			wide = NumberRange.new(0.42, 0.62),
+			turn = NumberRange.new(10, 26),
+			grain = true,
+		},
 	},
 
 	Glass = {
@@ -305,6 +360,7 @@ local MATERIALS = {
 		sparkCount = 18,
 		sparkColor = twoTone(Color3.fromRGB(236, 250, 255), Color3.fromRGB(158, 198, 214)),
 		sparkSize = shrink(0.13, 0.07),
+		sparkSquash = 0,
 		sparkSpeed = NumberRange.new(14, 34),
 		sparkLifetime = NumberRange.new(0.3, 0.7),
 		sparkLight = 0.75,
@@ -320,8 +376,16 @@ local MATERIALS = {
 		dustSpread = 40,
 		dustTransparency = fadeOut(0.7),
 
-		holeColor = Color3.fromRGB(206, 224, 232),
-		holeSize = 0.5,
+		holeColor = Color3.fromRGB(70, 84, 92),
+		holeSize = 0.42,
+		-- Cracks, and a ring of crushed glass.
+		rim = {
+			color = Color3.fromRGB(212, 228, 236),
+			slope = Color3.fromRGB(226, 238, 243),
+			long = NumberRange.new(1.4, 2.6),
+			wide = NumberRange.new(0.08, 0.11),
+			turn = NumberRange.new(50, 90),
+		},
 	},
 
 	Water = {
@@ -329,6 +393,7 @@ local MATERIALS = {
 		sparkCount = 13,
 		sparkColor = twoTone(Color3.fromRGB(226, 244, 250), Color3.fromRGB(140, 176, 194)),
 		sparkSize = shrink(0.14, 0.09),
+		sparkSquash = 0,
 		sparkSpeed = NumberRange.new(10, 24),
 		sparkLifetime = NumberRange.new(0.25, 0.55),
 		sparkLight = 0.35,
@@ -346,12 +411,14 @@ local MATERIALS = {
 
 		holeColor = nil,
 		holeSize = 0,
+		rim = nil,
 	},
 
 	Dirt = {
 		sparkCount = 6,
 		sparkColor = twoTone(Color3.fromRGB(122, 96, 64), Color3.fromRGB(72, 56, 38)),
 		sparkSize = shrink(0.2, 0.12),
+		sparkSquash = 0,
 		sparkSpeed = NumberRange.new(6, 15),
 		sparkLifetime = NumberRange.new(0.3, 0.6),
 		sparkLight = 0,
@@ -367,8 +434,15 @@ local MATERIALS = {
 		dustSpread = 66,
 		dustTransparency = fadeOut(0.3),
 
-		holeColor = Color3.fromRGB(42, 33, 24),
-		holeSize = 0.55,
+		holeColor = Color3.fromRGB(28, 22, 16),
+		holeSize = 0.7,
+		rim = {
+			color = Color3.fromRGB(128, 104, 75),
+			slope = Color3.fromRGB(74, 58, 42),
+			long = NumberRange.new(0.8, 1.1),
+			wide = NumberRange.new(0.65, 0.9),
+			turn = NumberRange.new(38, 75),
+		},
 	},
 }
 
@@ -413,8 +487,10 @@ local enabled = true
 
 type TracerSlot = { part: BasePart, until_: number }
 type ImpactSlot = { part: BasePart, spark: ParticleEmitter, dust: ParticleEmitter, class: string? }
-type HoleSlot = { part: BasePart, bornAt: number, transparency: number }
-type FlashSlot = { part: BasePart, light: PointLight, until_: number }
+--[[ `parts` are in HOLE_SHAPES' order and made as they are first needed; `used` is how
+     many of them this mark has, because a splat takes a slot over from a hole. ]]
+type HoleSlot = { parts: { BasePart }, used: number, bornAt: number, transparency: number }
+type FlashSlot = { flash: any, light: PointLight, until_: number }
 type BrokenBox = { cframe: CFrame, half: Vector3, until_: number }
 
 local tracers: { TracerSlot } = table.create(TRACER_POOL)
@@ -625,6 +701,8 @@ local function applyClass(slot: ImpactSlot, className: string, class: any)
 	local spark = slot.spark
 	spark.Color = class.sparkColor
 	spark.Size = class.sparkSize
+	-- Pulled out long and thin for wood, whose sparks are splinters.
+	spark.Squash = NumberSequence.new(class.sparkSquash)
 	spark.Speed = class.sparkSpeed
 	spark.Lifetime = class.sparkLifetime
 	spark.LightEmission = class.sparkLight
@@ -643,34 +721,63 @@ local function applyClass(slot: ImpactSlot, className: string, class: any)
 	dust.Acceleration = NO_PULL
 end
 
-local function holeSlot(): HoleSlot
+-- The pit (or a splat), the two pieces of the rim, the slope between them.
+local HOLE_SHAPES = {
+	{ name = "FL_BulletHole", shape = Enum.PartType.Cylinder },
+	{ name = "FL_BulletRim", shape = Enum.PartType.Block },
+	{ name = "FL_BulletRim", shape = Enum.PartType.Block },
+	{ name = "FL_BulletSlope", shape = Enum.PartType.Cylinder },
+}
+
+-- The next slot in the ring, with `used` parts in it and the rest put away.
+local function holeSlot(used: number): HoleSlot
 	holeCursor = (holeCursor % HOLE_POOL) + 1
 	local slot = holes[holeCursor]
 	if not slot then
-		local part = newEffectPart("FL_BulletHole")
-		part.Shape = Enum.PartType.Cylinder
-		part.Material = Enum.Material.SmoothPlastic
-		slot = { part = part, bornAt = 0, transparency = 0 }
+		slot = { parts = {}, used = 0, bornAt = 0, transparency = 0 }
 		holes[holeCursor] = slot
 	end
+	for index = #slot.parts + 1, used do
+		local part = newEffectPart(HOLE_SHAPES[index].name)
+		part.Shape = HOLE_SHAPES[index].shape
+		part.Material = Enum.Material.SmoothPlastic
+		slot.parts[index] = part
+	end
+	for index = used + 1, #slot.parts do
+		slot.parts[index].Transparency = 1
+	end
+	slot.used = used
 	return slot
 end
 
---[[ A flat disc pressed against the surface. A Decal would be the obvious tool
-     and it is the wrong one: a Decal needs a Texture asset id, and this project
-     deliberately ships with no asset ids at all. A thin cylinder needs nothing,
-     reads correctly at every distance a player will see it from, and can be
+local function fadeHole(slot: HoleSlot, transparency: number)
+	for index = 1, slot.used do
+		slot.parts[index].Transparency = transparency
+	end
+end
+
+--[[ A flat disc pressed against the surface, `face` off it. A Decal would be the
+     obvious tool and it is the wrong one: a Decal needs a Texture asset id, and this
+     project deliberately ships with no asset ids at all. A thin cylinder needs
+     nothing, reads correctly at every distance a player will see it from, and can be
      recycled like everything else here. ]]
+local function layDisc(part: BasePart, flat: CFrame, face: number, across: number, color: Color3)
+	part.Size = Vector3.new(HOLE_THICKNESS, across, across)
+	-- A cylinder's flat ends are its local X; `flat` has the surface normal down -Z.
+	part.CFrame = flat * CFrame.new(0, 0, HOLE_THICKNESS * 0.5 - face) * CFrame.Angles(0, math.pi * 0.5, 0)
+	part.Color = color
+end
+
 --[[
 	How wide a paint splat is, and why it is a constant rather than a multiple of
 	the material's own holeSize.
 
-	holeSize runs from 0.3 to 0.55 across the classes and is ZERO on the ones
+	holeSize runs from 0.34 to 0.7 across the classes and is ZERO on the ones
 	that do not mark at all. A paintball gun has to leave something on glass, so
 	scaling off a number that is sometimes nothing would give a gun that silently
 	stops working on certain surfaces — which is the exact failure the whole
-	mark-without-recolouring path in PaintService exists to avoid. Three times a
-	bullet hole at its widest, which reads as a splat rather than as a big hole.
+	mark-without-recolouring path in PaintService exists to avoid. Twice the
+	widest bullet hole and more, which reads as a splat rather than as a big hole.
 ]]
 local SPLAT_SIZE = 1.5
 
@@ -694,6 +801,30 @@ local function insideBroken(position: Vector3): boolean
 	return false
 end
 
+--[[ How far from upright the grain of the wood under a mark runs, in degrees about
+     its face: along a board, however it has been nailed up, and up anything too wide
+     to be one. ]]
+local BOARD_WIDTH = 2.5
+
+local function grainOf(flat: CFrame): number
+	local out = flat.LookVector
+	local hit = Workspace:Raycast(flat.Position + out * 0.2, out * -0.6)
+	if not hit then
+		return 0
+	end
+	local at, size = flat:ToObjectSpace(hit.Instance.CFrame), hit.Instance.Size
+	-- Its three sides as they lie in the face, longest first.
+	local sides = { at.XVector * size.X, at.YVector * size.Y, at.ZVector * size.Z }
+	table.sort(sides, function(a, b)
+		return a.X * a.X + a.Y * a.Y > b.X * b.X + b.Y * b.Y
+	end)
+	local long, short = sides[1], sides[2]
+	if Vector2.new(short.X, short.Y).Magnitude > BOARD_WIDTH then
+		return 0
+	end
+	return math.deg(math.atan2(-long.X, long.Y))
+end
+
 local function spawnHole(position: Vector3, normal: Vector3, class: any, scale: number, paint: Color3?)
 	--[[ A round that hit a pane or a crate a moment before it broke, whose
 	     ImpactEffect lost the race with the break's WorldBroken: the remotes
@@ -711,22 +842,49 @@ local function spawnHole(position: Vector3, normal: Vector3, class: any, scale: 
 	if not color or size <= 0 then
 		return
 	end
-	local slot = holeSlot()
-	local part = slot.part
+	local slot = holeSlot(if paint then 1 else HOLE_PARTS)
+	local parts = slot.parts
 	local diameter = size * random:NextNumber(0.8, 1.25)
+	-- The surface itself: X and Y along it, -Z straight out.
+	local flat = faceAlong(position + normal * (LIFT * (holeCursor % LIFTS)), normal)
 
-	part.Size = Vector3.new(HOLE_THICKNESS, diameter, diameter)
-	-- Rotate the lookAt frame so the cylinder's flat face (its local X axis)
-	-- lies along the surface normal, then spin it so no two holes match.
-	part.CFrame = faceAlong(position + normal * HOLE_OFFSET, normal)
-		* CFrame.Angles(0, math.pi * 0.5, 0)
-		* CFrame.Angles(random:NextNumber(0, math.pi * 2), 0, 0)
-	part.Color = color
-	--[[ Wet paint is opaque; a bullet hole is a scuff. A splat drawn at a hole's
-	     transparency over a part the server has just recoloured would be
-	     invisible against its own colour. ]]
-	slot.transparency = if paint then random:NextNumber(0, 0.06) else random:NextNumber(0.12, 0.32)
-	part.Transparency = slot.transparency
+	if paint then
+		layDisc(parts[1], flat, FACE_PAINT, diameter, color)
+		--[[ Wet paint is opaque, or very nearly: over a part the server has just
+		     recoloured, a splat to see through would be invisible against its own
+		     colour. ]]
+		slot.transparency = random:NextNumber(0, 0.06)
+	else
+		--[[ No two alike: each piece has its own length and width, lies a little off
+		     the middle, and the pair is turned any way round. ]]
+		local rim = class.rim
+		local turn = if rim.grain
+			then grainOf(flat) + random:NextNumber(-10, 10)
+			else random:NextNumber(0, 180)
+		local between = random:NextNumber(rim.turn.Min, rim.turn.Max)
+		for index = 1, math.min(2, slot.used - 1) do
+			local piece = parts[index + 1]
+			piece.Size = Vector3.new(
+				diameter * random:NextNumber(rim.wide.Min, rim.wide.Max),
+				diameter * random:NextNumber(rim.long.Min, rim.long.Max),
+				HOLE_THICKNESS
+			)
+			piece.CFrame = flat
+				* CFrame.new(
+					diameter * random:NextNumber(-0.06, 0.06),
+					diameter * random:NextNumber(-0.06, 0.06),
+					HOLE_THICKNESS * 0.5 - FACE_RIM - LIFT * 0.5 * (index - 1)
+				)
+				* CFrame.Angles(0, 0, math.rad(turn + between * (index - 1.5)))
+			piece.Color = rim.color
+		end
+		if slot.used >= 4 then
+			layDisc(parts[4], flat, FACE_SLOPE, diameter * 0.66, rim.slope)
+		end
+		layDisc(parts[1], flat, FACE_PIT, diameter * 0.4, color)
+		slot.transparency = 0
+	end
+	fadeHole(slot, slot.transparency)
 	slot.bornAt = os.clock()
 end
 
@@ -736,10 +894,10 @@ local function updateHoles(now: number)
 			local age = now - slot.bornAt
 			if age >= HOLE_LIFETIME then
 				slot.bornAt = 0
-				slot.part.Transparency = 1
+				fadeHole(slot, 1)
 			elseif age > HOLE_LIFETIME - HOLE_FADE then
 				local alpha = (age - (HOLE_LIFETIME - HOLE_FADE)) / HOLE_FADE
-				slot.part.Transparency = slot.transparency + (1 - slot.transparency) * alpha
+				fadeHole(slot, slot.transparency + (1 - slot.transparency) * alpha)
 			end
 		end
 	end
@@ -824,9 +982,9 @@ function ImpactController:clearHoles(cframe: CFrame, size: Vector3)
 	end
 	local half = size * 0.5 + Vector3.one * BROKEN_MARGIN
 	for _, slot in holes do
-		if slot.bornAt > 0 and inBox(cframe, half, slot.part.Position) then
+		if slot.bornAt > 0 and inBox(cframe, half, slot.parts[1].Position) then
 			slot.bornAt = 0
-			slot.part.Transparency = 1
+			fadeHole(slot, 1)
 		end
 	end
 
@@ -863,13 +1021,12 @@ local function flashSlot(): FlashSlot
 	flashCursor = (flashCursor % FLASH_POOL) + 1
 	local slot = flashes[flashCursor]
 	if not slot then
-		local part = newEffectPart("FL_RemoteFlash")
-		part.Material = Enum.Material.Neon
+		local flash = MuzzleFlash.new(folder, "FL_RemoteFlash", MuzzleFlash.Friend)
 		local light = Instance.new("PointLight")
 		light.Shadows = false
 		light.Enabled = false
-		light.Parent = part
-		slot = { part = part, light = light, until_ = 0 }
+		light.Parent = flash.part
+		slot = { flash = flash, light = light, until_ = 0 }
 		flashes[flashCursor] = slot
 	end
 	return slot
@@ -944,11 +1101,8 @@ function ImpactController:muzzleFlash(position: CFrame | Vector3, direction: Vec
 
 	local slot = flashSlot()
 	local size = definition.muzzleFlashSize
-	local part = slot.part
-	part.Size = Vector3.new(0.42 * size, 0.42 * size, 0.62 * size)
-	part.CFrame = frame
-	part.Color = definition.tracerColor
-	part.Transparency = 0.1
+	local camera = Workspace.CurrentCamera
+	slot.flash:show(frame, definition, if camera then camera.CFrame else nil)
 	slot.light.Color = definition.tracerColor
 	slot.light.Range = FLASH_LIGHT_RANGE * size
 	slot.light.Brightness = FLASH_LIGHT_BRIGHTNESS
@@ -960,7 +1114,7 @@ local function updateFlashes(now: number)
 	for _, slot in flashes do
 		if slot.until_ > 0 and now >= slot.until_ then
 			slot.until_ = 0
-			slot.part.Transparency = 1
+			slot.flash:hide()
 			slot.light.Enabled = false
 		end
 	end

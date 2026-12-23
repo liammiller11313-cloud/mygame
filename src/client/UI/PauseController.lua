@@ -72,6 +72,7 @@ local Covering = require(script.Parent.Covering)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiSound = require(script.Parent.UiSound)
+local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
 local FreeCursor = require(script.Parent.FreeCursor)
 
@@ -755,11 +756,10 @@ function PauseController:start()
 	end
 
 	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
-		--[[ B and P close it before the processed guard: the overlay is focused
-		     while it is up, so its own presses arrive marked processed, and a
-		     player who cannot back out of a pause menu is genuinely stuck. ]]
+		--[[ P closes it before the processed guard: the overlay is focused while it
+		     is up, so its own presses arrive marked processed. ]]
 		if state.open then
-			if input.KeyCode == Enum.KeyCode.ButtonB or input.KeyCode == Enum.KeyCode.P then
+			if input.KeyCode == Enum.KeyCode.P then
 				PauseController:close()
 			end
 			return
@@ -767,12 +767,15 @@ function PauseController:start()
 		if processed then
 			return
 		end
-		--[[ P, and only P, on the press. Not Escape and not Start: both belong to
-		     Roblox, and taking either would take the platform menu with it. ]]
+		--[[ P, and only P, on the press. Not Escape and not Start: both open Roblox's
+		     own menu, whatever a game does with them. ]]
 		if input.KeyCode == Enum.KeyCode.P then
 			PauseController:open()
 		end
 	end)
+	trove:add(WayBack.on(gui, function()
+		PauseController:close()
+	end))
 
 	--[[
 		The pad's view button, on RELEASE rather than on press.

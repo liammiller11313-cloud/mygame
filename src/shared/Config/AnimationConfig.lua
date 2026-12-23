@@ -70,7 +70,7 @@ export type AnimationSet = {
 
 	  * Walk and run are the SAME id. That is how the package ships — the zombie
 	    has one gait — and it is fine here because InfectedAnimator scales
-	    playback rate to the body's real speed, so a Common sprinting at 21 plays
+	    playback rate to the body's real speed, so a Common at a full run plays
 	    the same clip faster rather than skating.
 	  * There is no attack in this package. The telegraph is already a pose change
 	    on the server (InfectedBrain:_setSwingPose), which is what that pose has
@@ -92,7 +92,7 @@ export type AnimationSet = {
 
 	── WALK AND RUN ARE THE SAME ID, DELIBERATELY ──────────────────────────────
 	One gait, played faster. InfectedAnimator scales playback to the body's real
-	speed, so a Common sprinting at 21 plays this clip fast and the same Common
+	speed, so a Common at a full run plays this clip fast and the same Common
 	shambling at 9 plays it slow — which is the whole reason a second clip would
 	be redundant rather than better — and why InfectedAnimator divides by the
 	body's own SCALE as well as its speed, so a Tank with legs 2.35x as long
@@ -248,9 +248,10 @@ AnimationConfig.SurvivorHold = table.freeze({
 	different problems and one clip cannot be good at both.
 
 	── PRIORITY ────────────────────────────────────────────────────────────────
-	The hold pose loops at Action. These layer above it: a shot at Action2, a
-	reload at Action3, so a shot fired the instant a reload finishes cannot
-	half-override the reload that is still playing out. Roblox blends equal
+	The hold pose loops at Action. These layer above it: the draw at Action2, a
+	shot at Action3, a reload at Action4 (CarryVisualService WEAPON_PRIORITY), so
+	a shot fired the instant a reload finishes cannot half-override the reload
+	that is still playing out. Roblox blends equal
 	priorities by weight, which for two clips both keying the right arm looks like
 	neither of them.
 
@@ -321,18 +322,14 @@ local PUMP_SHOTGUN = 126191920793940
 	weapon comes up, and at the distance a teammate sees it that reads the same
 	whether what came up is an M4 or a Kriss.
 
-	The generic two-handed low-ready beside it is the SMG's, and nothing else's.
-	Every other gun has a hold of its own now — a sidearm held out on one arm, a
-	rifle across the chest and a shotgun at the shoulder are three different
-	poses, and one clip for all of them was the compromise that made the pistols
-	look wrong. It stays here rather than being renamed IDLE_SMG because it is
-	also what any gun added without a hold inherits.
+	There used to be a hold beside it, 117670476393944, one two-handed low-ready
+	for every gun. It lowers both arms, so the barrel points about 40 degrees
+	down. Nothing plays it now: a sidearm, a shotgun and everything held like a
+	rifle have holds of their own.
 
-	Melee gets neither. It is one-handed, it is drawn differently, and the pose
-	that suits a rifle across the chest is wrong for a machete — it keeps Roblox's
-	generic ToolNone from SurvivorHold above.
+	Melee does not get the draw. It is one-handed and drawn differently, and it
+	keeps Roblox's generic ToolNone from SurvivorHold above.
 ]]
-local IDLE_GUN = 117670476393944
 local EQUIP_GUN = 125430658600847
 
 AnimationConfig.Weapon = table.freeze({
@@ -377,12 +374,19 @@ AnimationConfig.Weapon = table.freeze({
 		equip = EQUIP_GUN,
 	}),
 
-	--[[ The submachine guns have their own pair now. They spent one commit on the
-	     rifle's, which was right in shape and long in the arms. ]]
+	--[[ Held level, on the rifle's hold. They were the last guns on the low-ready
+	     (see EQUIP_GUN), so a friend with a UMP shot at zombies with it pointing
+	     at the floor.
+
+	     The rifle's shot comes with the rifle's hold. A shot starts again from the
+	     hold for every round, so one made over a lower pose would saw the gun up
+	     and down ten to eighteen times a second. The reload is the SMG's own: it
+	     happens once, and a gun that dips for its magazine is a gun being
+	     reloaded. ]]
 	SMG = table.freeze({
-		fire = FIRE_SMG,
+		fire = FIRE_RIFLE,
 		reload = RELOAD_SMG,
-		idle = IDLE_GUN,
+		idle = IDLE_RIFLE,
 		equip = EQUIP_GUN,
 	}),
 
@@ -409,7 +413,7 @@ AnimationConfig.Weapon = table.freeze({
 
 	--[[ Melee has no fire or reload and wants none: the swing is MeleeService's
 	     arc and the viewmodel's kick, and a clip keying the right arm would fight
-	     both. It has no idle or equip either — see IDLE_GUN above. ]]
+	     both. It has no idle or equip either — see EQUIP_GUN above. ]]
 })
 
 --[[
@@ -529,8 +533,8 @@ function AnimationConfig.allIds(): { number }
 		take(set.idle)
 		take(set.pump)
 	end
-	--[[ And the spares. They are the SMG's own ids today, so `take` dedupes them
-	     away — but the moment they are not, an unpreloaded fallback would be a
+	--[[ And the spares. No gun fires the first of them as its own, so this is the
+	     only line that fetches it, and an unpreloaded fallback would be a
 	     fallback that also plays nothing. ]]
 	for _, id in AnimationConfig.WeaponFallback do
 		take(id)

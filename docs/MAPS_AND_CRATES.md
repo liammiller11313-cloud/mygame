@@ -176,8 +176,24 @@ is reached on foot from the spawn, round things and through gates and doors but
 never over a wall: never on a spot a survivor spawns on, in a doorway or on its
 threshold, under water, on or inside a prop, or up on a roof, and in sight of the
 spawn where there is room. A corridor will do when there is nothing wider. The
-same map gets the same ones every time. A tight start gets fewer. One with no room
-at all gets none, and the Output then asks you to place some.
+same map gets the same ones every time. A tight start gets fewer.
+
+**Where a start has no floor like that, it gets the best there is.** Crossroads
+got none up to alpha63. The game now looks again, less strictly each time, until it
+has at least two:
+
+1. as a survivor's legs go, up a jump and down as much, on floor that is not
+   anchored, not level, overgrown, in shallow water or under a low beam. A model
+   called `Wall`, `Roof` or `Ceiling` counts as floor when the team itself starts
+   on it;
+2. closer in, down to 4 studs from where somebody spawns: round the edge of a
+   tower top, in the corners of a closet;
+3. and on the ground below, when each spawn is up on a stand with room for nobody
+   else.
+
+It never puts one where a survivor cannot get through to, nor on a spot somebody
+spawns on. A team with no floor under it, or with no room on it for anything else,
+gets none, and the Output then asks you to place some.
 
 They are one more section, so every restock tops them up with its own 2–5 items,
 on top of what the map's own pads get. Nothing else ever uses them: Wally, the
@@ -191,14 +207,34 @@ When it happens the Output has one line for it:
 [LevelService] Zombieville: its nearest item pad is 468 studs from where the team starts, so the game laid 4 automatic pads round the spawn, up to 25 studs out (FL_SpawnPads). That does the job. To choose the spots yourself instead, ...
 ```
 
+When the strict search could not lay all four, the same line says what it turned
+down, counted, and what the team starts on:
+
+```
+... That does the job. There was no open, level, anchored floor for them, so they are on the best there is (177 places looked at: 155 not anchored, 22 too near a spawn; the team starts on Tower/Part, which is not anchored). To choose the spots yourself instead, ...
+```
+
+| It says | It means |
+|---|---|
+| not anchored | the floor is a part with Anchored off, whether or not it is joined to something |
+| over a drop, up a step too high | more than 4 studs down, more than 2.5 up |
+| behind something | a wall or a prop stands between it and the spawn, at knee or chest height |
+| called Roof, Wall or Ceiling | see *Naming a surface nothing may spawn on* |
+| not level | the floor two studs out is more than 0.75 studs higher or lower |
+| taken up by something | a prop, a bush or one of the map's items is there |
+| too low to stand in | something solid less than 7.5 studs over the floor |
+| against a wall, in a doorway, boxed in | no room for an item, or it would be in the way |
+| too near a spawn | within 12 studs of a spot somebody spawns on |
+
 **There is nothing to fix.** To choose the spots yourself all the same, tag two or
 more flat parts `FL_ItemSpawn` within 160 studs of the spawn, along the route, and
 the game lays none. Running `TagMap.lua` again puts four there too, but it replaces
 `FL_Nodes`, and the map then has fewer items out than with the game's own pads: its
 four share the route's first stretch, where the game's are an area of their own.
-`studio-scripts/MapAudit.lua` says which maps this happens on without pressing
-Play. Never tag anything `FL_SpawnPad` yourself: that one is the game's own. To
-switch it off for every map, set `SpawnPads.Enabled = false`.
+`studio-scripts/MapAudit.lua` says which maps this happens on, and what part the
+team starts on there, without pressing Play. Never tag anything `FL_SpawnPad`
+yourself: that one is the game's own. To switch it off for every map, set
+`SpawnPads.Enabled = false`.
 
 #### How it got here
 
@@ -237,11 +273,11 @@ and wave 1.
 | | Prep and wave 1 | Classic wave 4, nothing taken | A restock with the shelves emptied |
 |---|---|---|---|
 | **Zombieville as it is tagged now** (18 pads, the first 468 studs along) | about 8 to 11 items, 3 or 4 of them round the spawn (was 3, the nearest 468 studs off) | about 10 to 12, all 4 spawn pads full (was 3) | about 8 to 11 |
-| **Crossroads as it is tagged now** (18 pads, five stretches) | unchanged: about 4 to 6, now and then 3 | about 5 to 8 | about 4 to 6 |
+| **Crossroads as it is tagged now** (18 pads, five stretches, fewer than two near the start) | about 8 to 10 items, 3 or 4 of them round the spawn where there is room for all four pads (4 to 6 up to alpha63, when it got none) | about 9 to 12 | about 8 to 10 |
 | **Any map run through TagMap again** (22 pads, four of them at the start) | about 5 to 7, two or three of them round the spawn | about 7 or 8, 3 or 4 of them round the spawn | about 5 to 7 |
 
-A map whose Output has no line about automatic pads does what Crossroads does.
-One that has the line gets 3 or 4 items more than that, round the spawn. Campaign
+A map tagged like Crossroads whose Output has no line about automatic pads puts out
+3 or 4 items fewer than that row, and none of them has to be near the spawn. Campaign
 puts out within an item of Classic's prep on every row. These are what most rounds
 land on, not limits: a section rolls 2 to 5, and a hurt team rolls nearer 5.
 
@@ -407,13 +443,16 @@ in sync.
 > not** — no map kit means no kit, because your model is the only medkit the
 > game has.
 
-> **A model with no parts in it is skipped**, with one warning per scan naming
-> it: `Medkits/Medkit 1 in Zombieville has no parts, so it is skipped: delete
-> it, or put the medkit's parts in it.` It is not a spawn point and its copy is
-> never used as the item's look; the first model that does have parts is. Until
-> alpha59 an empty first model became the family's look, and since the game
-> cannot build a medkit out of nothing, no medkit appeared on any item pad,
-> supply drop or tower cache on that map.
+> **A model with no parts in it is skipped**, with one warning a server naming
+> it: `Medkits/Medkit 1 in Zombieville has no parts in it, so there is nothing
+> there to take and the game leaves it out.` The other medkits work and nothing
+> breaks: there is one fewer on the map. To clear the line, stop the game, find
+> the model under `ServerStorage > Maps > Zombieville > Medkits` and delete it, or
+> copy the parts of another medkit into it and move them to where it should stand.
+> An empty model is never used as the item's look; the first one that does have
+> parts is. Until alpha59 an empty first model was, and since the game cannot
+> build a medkit out of nothing, no medkit appeared on any item pad, supply drop
+> or tower cache on that map.
 >
 > If the model does have parts in Studio, check their **Archivable** box: the
 > game plays a copy of the map, and a copy leaves out every part with
@@ -674,11 +713,12 @@ is choosing to walk into. It never moves.
 
 Vote by clicking or tapping a file, with keys **1**-**9** (a keycap on each file
 says which), or with the pad's A. You can change your vote until the clock runs
-out, and YOUR PICK moves with it. **HIDE** (or B, or Escape) puts the vote away
-without withdrawing your vote, until the next vote. While a panel (the
-shop, the settings, the pause menu, any that fills the screen) or Roblox's own
-menu is open over the vote, B and Escape close that first and leave the vote up,
-and a controller stays in the panel until it goes. **MAIN MENU** hides it and opens the menu. The turnout
+out, and YOUR PICK moves with it. **HIDE** (or B on a controller, or Backspace)
+puts the vote away without withdrawing your vote, until the next vote. While a
+panel (the shop, the settings, the pause menu, any that fills the screen) is open
+over the vote, B and Backspace close that first and leave the vote up, and a
+controller stays in the panel until it goes. While Roblox's own menu is open they
+are that menu's. **MAIN MENU** hides it and opens the menu. The turnout
 line counts the players in the server, exactly what the early settle counts (3
 OF 4 VOTED).
 

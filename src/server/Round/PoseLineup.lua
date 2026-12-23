@@ -1111,8 +1111,27 @@ local function buildMannequin(context: any, template: any, spec: any, x: number,
 	write(entry, PM.ShotPitch, 0)
 	write(entry, PM.Variant, spec.variant)
 
-	--[[ The stand-in goes into the world first, so the mannequin never arrives
-	     on a client pointing at a partner that has not. ]]
+	--[[ The wall goes into the world before the body that hangs from it. The
+	     poser looks for one as the hang starts and keeps its answer, so a wall
+	     that reached a client a frame later was never found: the body hung in
+	     the open, and at 0.4 half inside it. ]]
+	if spec.gap then
+		local wall = prop(
+			"Part",
+			string.format("%s · %s · wall", spec.label, template.name),
+			LAYOUT.LedgeWall,
+			rootFrame
+				* CFrame.new(
+					0,
+					LAYOUT.LedgeWall.Y / 2 - LAYOUT.LedgeRootUp,
+					-(spec.gap + LAYOUT.LedgeWall.Z / 2)
+				)
+		)
+		context.trove:add(wall)
+		wall.Parent = context.props
+	end
+	--[[ And the stand-in, so the mannequin never arrives on a client pointing at
+	     a partner that has not. ]]
 	if partner then
 		place(partner, partnerRoot, partnerFrame)
 		context.trove:add(partner)
@@ -1130,21 +1149,6 @@ local function buildMannequin(context: any, template: any, spec: any, x: number,
 
 	context.trove:add(model)
 	model.Parent = context.bodies
-	if spec.gap then
-		local wall = prop(
-			"Part",
-			string.format("%s · %s · wall", spec.label, template.name),
-			LAYOUT.LedgeWall,
-			rootFrame
-				* CFrame.new(
-					0,
-					LAYOUT.LedgeWall.Y / 2 - LAYOUT.LedgeRootUp,
-					-(spec.gap + LAYOUT.LedgeWall.Z / 2)
-				)
-		)
-		context.trove:add(wall)
-		wall.Parent = context.props
-	end
 	playTracks(model, spec, template)
 	return entry
 end

@@ -262,6 +262,17 @@ local function hasPart(instance: Instance): boolean
 	return instance:FindFirstChildWhichIsA("BasePart", true) ~= nil
 end
 
+-- A fault in a stored map is said once a server: the map is scanned again every
+-- time it is played, and it cannot have been put right in between.
+local warned: { [string]: boolean } = {}
+local function warnOnce(key: string, message: string)
+	if warned[key] then
+		return
+	end
+	warned[key] = true
+	warn("[MapItemService] " .. message)
+end
+
 -- "Medkits/Medkit 1": where something is inside the map, for a warning a
 -- person has to go and find it from.
 local function pathIn(root: Instance, instance: Instance): string
@@ -309,7 +320,7 @@ local function buildFamily(root: Instance, family: MapConfig.MapItemFamily): num
 		order += 1
 
 		--[[
-			An EMPTY Model is skipped, and said so once per scan.
+			An EMPTY Model is skipped, and said so.
 
 			Zombieville's "Medkits/Medkit 1" was a Model with nothing in it, and it
 			took every Director-placed medkit on that map with it. It sorts first,
@@ -326,16 +337,18 @@ local function buildFamily(root: Instance, family: MapConfig.MapItemFamily): num
 			Left in the map exactly as it was, undressed, for somebody to fix.
 		]]
 		if child:IsA("Model") and not hasPart(child) then
-			-- "the medkit's", "the pain pills'": the thing, not the model's name.
-			local thing = string.lower(family.modelName)
-			local whose = if string.sub(thing, -1) == "s" then thing .. "'" else thing .. "'s"
-			warn(
+			local path = pathIn(root, child)
+			warnOnce(
+				"empty:" .. root.Name .. "/" .. path,
 				string.format(
-					"[MapItemService] %s in %s has no parts, so it is skipped: delete it, or put the "
-						.. "%s parts in it.",
-					pathIn(root, child),
+					"%s in %s has no parts in it, so there is nothing there to take and the game leaves it out. "
+						.. "In Studio, with the game stopped, find it under ServerStorage > %s > %s and delete it, "
+						.. "or copy the parts of another %s into it and move them to its place.",
+					path,
 					root.Name,
-					whose
+					MapConfig.StorageFolder,
+					root.Name,
+					family.modelName
 				)
 			)
 			continue
@@ -376,11 +389,13 @@ local function buildFamily(root: Instance, family: MapConfig.MapItemFamily): num
 			if template then
 				template:Destroy()
 			end
-			warn(
+			local path = pathIn(root, model)
+			warnOnce(
+				"uncopied:" .. root.Name .. "/" .. path,
 				string.format(
-					"[MapItemService] %s in %s cannot be copied, so it is skipped: Archivable is off "
-						.. "on it or on every part in it. Turn Archivable on for the model and its parts.",
-					pathIn(root, model),
+					"%s in %s cannot be copied, so it is skipped: Archivable is off on it or on every part in "
+						.. "it. Turn Archivable on for the model and its parts.",
+					path,
 					root.Name
 				)
 			)

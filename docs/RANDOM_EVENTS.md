@@ -424,9 +424,12 @@ To check the poses by numbers rather than by eye, paste
 `studio-scripts/PoseWeldProbe.lua` into the command bar twice, once on **Current:
 Server** and once in the client that is watching. Each run ends in one `RESULT`
 line, and the pass is four zeros: no gun off its hand, none in a hanging hand, no
-grip off the lip, no body in pieces. Nobody's own body is posed on their own
-screen, so for a real survivor use a two-player test and run it in the other
-player's window.
+grip off the lip, no body in pieces. The lineup stands wherever you do, so part of
+it can be in the scenery; a thing of the map's over a wall's edge is named beside
+that body and is not a fault. Nobody's own body is posed on their own screen, so
+for a real survivor use a two-player test and run it in the other player's window.
+There each gun's line also says which way it points: near 0 up or down is level,
+the way a rifle is held.
 
 `Book`, `Tank` and `LastLight` need a round in progress (wave 1 or later).
 `Restock` and `EndRound` need a round running too, but its prep counts. `God`
@@ -574,7 +577,7 @@ item roll came up would, and then says what each item section did. The pads are
 the `FL_ItemSpawn` ones (docs/MAPS_AND_CRATES.md, *Restock sections*): TagMap's
 along the route (18, or 22 since alpha62), cut into stretches of about 160 studs,
 or a hand-built map's own areas. On a map with too few near the survivor spawn
-there are also the four the game laid there itself, a section of their own called
+there are also up to four the game laid there itself, a section of their own called
 `"FL_SpawnPads"`. The wave's item roll and the NO AMMO DROPS modifier are not
 asked, as the Airdrop does not ask them.
 
@@ -586,7 +589,7 @@ round, how many still hold an item, how many are free), and one verdict:
 | The line ends | Why it placed no more |
 |---|---|
 | `restocked: placed 3. No more because that was its whole roll: 3, from 2 to 5 (a hurt team rolls nearer 5)` | **the roll**: each section rolls how many to place, 2 to 5 for a healthy team, the bottom rising toward 5 as the team is hurt, and it placed them all |
-| `... No more because it rolled 4 and ran out of free pads first` | **free pads**: it rolled more than it had free pads (a TagMap stretch has 3 or 4, and `FL_SpawnPads` has 4) |
+| `... No more because it rolled 4 and ran out of free pads first` | **free pads**: it rolled more than it had free pads (a TagMap stretch has 3 or 4, and `FL_SpawnPads` up to 4) |
 | `restocked: placed nothing, because no pad in it was free (each holds stock or is claimed)` | **free pads**: every pad still holds an item (nobody took it since the last restock) or is claimed |
 | `... No more because 2 of its roll failed to build (...)` | **the build**: an item the map cannot make. ItemPlacer or PlaceholderFactory names it once a server, higher in the Output; usually a medkit on a map with no usable `Medkits` folder model |
 | `not restocked: too far from the team. No survivor is in it or the stretch next to it (the nearest is 2 stretches away, 320 studs along the route)` | **distance**, for a stretch: only the stretch each survivor is in and one either side restock |
@@ -621,9 +624,9 @@ docs/MAPS_AND_CRATES.md has the numbers, map by map.
 
 1. Turn God and Calm on during prep (*A long solo check*, below).
 2. Still in prep, run `Restock`. Stretches 1 and 2 say `restocked`, and the rest
-   say `too far from the team`. On Zombieville there is a line above them for
-   `"FL_SpawnPads"` that says `restocked` as well, and the items it counts are
-   round the spawn: look for them. Now and then stretch 1 says every pad in it is
+   say `too far from the team`. On Zombieville and Crossroads there is a line above
+   them for `"FL_SpawnPads"` that says `restocked` as well, and the items it counts
+   are round the spawn: look for them. Now and then stretch 1 says every pad in it is
    claimed instead, when Wally (and in Campaign light tower 1 and its puzzle
    spot) took all of its pads, and stretch 2 alone says `restocked`. The prep
    restock has just filled stretches 1 and 2, so they place little or nothing
@@ -740,7 +743,7 @@ Every refusal is `[TestSwitches] FL_DebugTest "<value>" refused: <why>`:
 | `no round is in progress with a survivor up; start one and wait for wave 1` | `Book`, `Tank` or `LastLight`. Prep is refused too: wave 1 starting clears every book and resets the Director |
 | `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Tank, LastLight, Restock, God (God:on, God:off), Calm (Calm:on, Calm:off), EndRound (EndRound:win, EndRound:wipe) and Poses (Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, Poses:pin:<Kind>:<name>, Poses:up:<name>)` | a typo |
 | `no round is running; start one (prep counts) so the map and the team are where a restock would find them` | `Restock` in the lobby or on the scoreboard |
-| `this map has no FL_ItemSpawn pads, so there is nothing to restock ...` | `Restock`: the map has no pads (run TagMap on it) and the game found no open floor near the spawn to lay its own on; the map's item folders still refill by themselves |
+| `this map has no FL_ItemSpawn pads, so there is nothing to restock ...` | `Restock`: the map has no pads (run TagMap on it) and the game found nowhere near the spawn to lay its own; the map's item folders still refill by themselves |
 | `LevelService:restockItems threw: <error>` | `Restock`: the restock raised an error; the text after `threw:` says where |
 | `no round is running (the prep counts); start one first` | `EndRound` in the lobby or on a results poster |
 | `"<word>" is neither win nor wipe; EndRound takes win, wipe, or nothing for a win` | `EndRound:<word>` with something other than win or wipe |

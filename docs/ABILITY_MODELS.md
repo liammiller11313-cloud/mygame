@@ -124,9 +124,12 @@ than deploying immediately.
 - A translucent copy of the model follows the crosshair, standing on the floor
   and facing away from you — which is the direction it will cover.
 - **Green** means the server will accept it. **Red** means it will not, and the
-  prompt says which: `NO SOLID GROUND THERE` or `TOO FAR AWAY`.
-- Fire to place, press the ability key again to place, or Escape / B to cancel.
-  A red spot refuses the confirm and leaves you still placing.
+  prompt says which: `NO SOLID GROUND THERE` or `TOO FAR AWAY`. It is that one
+  color from end to end, whatever the model is made of: a texture, a
+  `SurfaceAppearance` or a union's own colors would be drawn instead of it, so
+  the copy leaves them out. The turret that is placed keeps them.
+- Fire to place, press the ability key again to place, or Backspace / B to
+  cancel. A red spot refuses the confirm and leaves you still placing.
 - **On a phone or a tablet it is the pad's ability button.** Tap it to start
   placing, which lights it, drag to aim, tap it again to place, or tap the X at
   the end of the bar under the crosshair to cancel. The fire button stays the

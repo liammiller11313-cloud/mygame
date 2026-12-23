@@ -382,7 +382,10 @@ local function buildBlock()
 	modifierLabel.TextXAlignment = Enum.TextXAlignment.Center
 	modifierLabel.Text = ""
 
-	local row = newFrame(block, "Pips", COLOR.Panel, 1)
+	--[[ On a dark rail, which only shows in front of something pale: there the pips
+	     still to come were the sky's own grey, and the row was as long as the round
+	     had got. ]]
+	local row = newFrame(block, "Pips", COLOR.Background, 0.45)
 	row.AnchorPoint = Vector2.new(0.5, 1)
 	row.Position = UDim2.new(0.5, 0, 1, -MODIFIER_HEIGHT)
 	row.Size = UDim2.fromOffset(WAVE_COUNT * PIP_WIDTH + (WAVE_COUNT - 1) * PIP_GAP, PIP_HEIGHT)

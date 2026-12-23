@@ -66,6 +66,9 @@ local CLEAR = 4
 -- How far the crosshair's ticks stand from the middle at full spread.
 local REACH = CROSSHAIR.MaxGap + CROSSHAIR.Length
 
+-- A fingertip, in real px.
+local FINGER = 44
+
 export type Screen = {
 	-- The device-safe picture, in reference px.
 	width: number,
@@ -81,6 +84,8 @@ export type Screen = {
 	-- How far up from the foot the resting thumbstick's ring reaches, and how far in from the left. 0 without touch.
 	stickTop: number,
 	stickRight: number,
+	-- The least across, either way, that a fingertip can be asked to hit.
+	tap: number,
 }
 
 local TouchLayout = {}
@@ -160,6 +165,7 @@ function TouchLayout.now(): Screen
 		chrome = if known then SafeArea.read().left else 0,
 		stickTop = stickTop,
 		stickRight = stickRight,
+		tap = math.ceil(FINGER / factor),
 	})
 	lastScreen = screen
 	return screen
@@ -214,6 +220,16 @@ function TouchLayout.textWidth(text: string, size: number, font: Enum.Font): num
 		return TextService:GetTextSize(text, size, font, ONE_LINE)
 	end)
 	return if ok and typeof(bounds) == "Vector2" then bounds.X else (utf8.len(text) or #text) * size * GUESS
+end
+
+-- How many lines `text` takes in a box `wide` across, breaking at its spaces.
+function TouchLayout.textRows(text: string, size: number, font: Enum.Font, wide: number): number
+	local ok, bounds = pcall(function()
+		return TextService:GetTextSize(text, size, font, Vector2.new(wide, ONE_LINE.X))
+	end)
+	return if ok and typeof(bounds) == "Vector2"
+		then math.max(math.round(bounds.Y / size), 1)
+		else math.ceil(TouchLayout.textWidth(text, size, font) / wide)
 end
 
 --[[ The size `text` is set in to fit `room`: `largest` if it fits, else as much
@@ -643,6 +659,128 @@ function TouchLayout.underPrompt(screen: Screen): number?
 	end
 	local _, _, top = TouchLayout.promptRoom(screen)
 	return top + TouchLayout.PromptHeight + PROMPT_CLEAR + STROKE * 2
+end
+
+-- ── the round-start picker ──────────────────────────────────────────────────
+
+-- The bar along the picker's top edge, which runs down with its clock.
+TouchLayout.PickerBar = 3
+
+export type Loadout = {
+	left: number,
+	top: number,
+	width: number,
+	height: number,
+	-- The heading's row and the line under the cards; 0 where there is no room for it.
+	header: number,
+	footer: number,
+	-- The cards, from the picker's own top, and the space round them and between them.
+	cardTop: number,
+	cardWidth: number,
+	cardHeight: number,
+	gap: number,
+	-- How wide EDIT's own cell is at the end of their row; 0 where it is a word in the heading.
+	edit: number,
+	-- On a card: down to its first line, then what its name, the weapon and each line under that take.
+	first: number,
+	title: number,
+	weapon: number,
+	other: number,
+}
+
+local PICKER = table.freeze({ Width = 720, Height = 168, Edit = 60 })
+--[[ The pistol and the melee are on one line, or have one each on a phone, whose
+     cards are too narrow for both. ]]
+local PICKER_FULL = table.freeze({
+	header = 30,
+	footer = 26,
+	gap = 10,
+	first = 4,
+	title = 19,
+	weapon = 22,
+	other = 17,
+	others = 1,
+})
+local PICKER_SHORT = table.freeze({
+	header = 24,
+	footer = 20,
+	gap = 6,
+	first = 3,
+	title = 16,
+	weapon = 18,
+	other = 16,
+	others = 2,
+})
+-- Two lines of subtitles, up from the foot (SubtitleController).
+local SUBTITLES = MARGIN + LAYOUT.ItemSlotSize + GAP * 3 + TEXT.Body * 2
+
+--[[
+	PICK A LOADOUT, which comes up over a round that is getting ready
+	(LoadoutController), `count` cards in a row. Nobody can use or read what it is
+	on, and for as long as it is up that must be nothing they need: not the pad,
+	not the prompt, not the crosshair and not the seconds to the start.
+
+	Under the prompt's place, and over the subtitles, on a computer and a tablet.
+	A phone has no such room: there the pad and the thumbstick have the lower half
+	between them, and it goes up on the left, from under the strip down to the
+	health bars and across to the crosshair. The orders card and the clue card
+	are behind it, which say nothing anybody needs before the first wave.
+
+	`above` is the foot of what hangs in the strip as low as the picker starts, or
+	0 with nothing there, and `below` is where the left column must end
+	(columnFloor). Both move, and on a phone it goes by them. The cards come
+	first, then the heading, then the line under them.
+]]
+function TouchLayout.loadout(screen: Screen, count: number, above: number, below: number): Loadout
+	local shape = if screen.short then PICKER_SHORT else PICKER_FULL
+	local gap = shape.gap
+	local left, right, prompt = TouchLayout.promptRoom(screen)
+	local top = prompt + TouchLayout.PromptHeight + PROMPT_CLEAR + STROKE * 2
+	local foot = screen.height - SUBTITLES - GAP - STROKE
+	-- Lower than the prompt it is beside the thumbstick, which is wider than the left column on a small tablet.
+	left = math.max(left, screen.stickRight + GAP + STROKE)
+	if screen.short then
+		left, right = MARGIN, screen.width / 2 - REACH - CLEAR - STROKE
+		top = math.max(TouchLayout.cardTop(screen), above + GAP + STROKE)
+		foot = math.min(below - GAP, prompt - PROMPT_CLEAR - STROKE) - STROKE
+	end
+	local width = math.min(PICKER.Width, right - left)
+
+	-- What a card is worth before the heading is: a fingertip, or with nobody's finger on it three lines, or at worst two.
+	local three = shape.first + shape.title + shape.weapon + shape.other
+	local least = if screen.touch then screen.tap else three
+	local worst = if screen.touch then screen.tap else three - shape.other
+	local height = math.clamp(foot - top, TouchLayout.PickerBar + worst, PICKER.Height)
+	local spare = math.max(height - TouchLayout.PickerBar - least, 0)
+	local header = if spare >= shape.header + gap then shape.header else 0
+	local cards = height - TouchLayout.PickerBar - header - gap
+	local whole = three + shape.other * (shape.others - 1)
+	local footer = if header > 0 and cards - shape.footer >= whole then shape.footer else 0
+	-- With no room for a heading there is hardly any for the space round the cards either.
+	local over = if header > 0 then header else math.min(gap, spare / 2)
+	local under = if header > 0 then gap + footer else over
+
+	-- A word in the heading is nothing a finger can hit.
+	local edit = if screen.touch or header == 0 then math.max(PICKER.Edit, screen.tap) else 0
+	local row = width - gap * (count + 1) - (if edit > 0 then edit + gap else 0)
+	return {
+		-- Not a clamp, which throws where its two ends come out a hair the wrong way round: they are one number here.
+		left = math.max(math.min((screen.width + width) / 2, right) - width, left),
+		top = top,
+		width = width,
+		height = height,
+		header = header,
+		footer = footer,
+		cardTop = TouchLayout.PickerBar + over,
+		cardWidth = math.floor(row / count),
+		cardHeight = height - TouchLayout.PickerBar - over - under,
+		gap = gap,
+		edit = edit,
+		first = shape.first,
+		title = shape.title,
+		weapon = shape.weapon,
+		other = shape.other,
+	}
 end
 
 -- ── the card of somebody who is down ────────────────────────────────────────

@@ -30,7 +30,6 @@
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -44,6 +43,7 @@ local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiSound = require(script.Parent.UiSound)
+local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
@@ -431,41 +431,13 @@ end
 function CodesController:start()
 	trove:connect(Remotes.Event.CodeResult.OnClientEvent, onResult)
 
-	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
-		if not state.open then
-			return
-		end
-		--[[
-			B backs out, as it does on every other panel in the game. This screen
-			was the one that did not have it — the only way out was Escape, which
-			a console does not have, so a controller could open CODES and could
-			not leave it.
-
-			Before the processed guard, because the panel is focused while it is
-			up and its own presses arrive marked processed. It follows Escape's
-			rule about the text box for the same reason: while somebody is typing,
-			back means abandon the typing, and taking two intentions from one
-			press is how a player loses a code they were halfway through.
-		]]
-		--[[ A opening the keyboard is GamepadFocus's job, not this panel's — see
-		     GamepadFocus.field. Three screens have a text box in them and one
-		     handler for all of them is the difference between a fix and three
-		     copies of one. ]]
-		if input.KeyCode == Enum.KeyCode.ButtonB then
-			if field:IsFocused() then
-				field:ReleaseFocus(false)
-			else
-				CodesController:close()
-			end
-			return
-		end
-		if processed then
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.Escape and not field:IsFocused() then
-			CodesController:close()
-		end
-	end)
+	--[[ Never while somebody is typing (UI/WayBack): back means abandon the typing
+	     then, and taking two intentions from one press is how a player loses a
+	     code they were halfway through. A opening the keyboard is GamepadFocus's
+	     job, not this panel's: see GamepadFocus.field. ]]
+	trove:add(WayBack.on(gui, function()
+		CodesController:close()
+	end))
 end
 
 function CodesController:destroy()

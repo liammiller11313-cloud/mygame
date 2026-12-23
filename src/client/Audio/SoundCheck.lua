@@ -3,10 +3,9 @@
 	SoundCheck — did that cue actually arrive?
 
 	The same job UI/ImageCheck does for pictures, for the largest asset bank in
-	the game. Sixty-eight ids in AudioConfig, and until this existed not one of
-	them was ever checked against anything: AudioService warns when a row is
-	EMPTY, which is a different question entirely — "did somebody paste an id"
-	rather than "does the id resolve".
+	the game: every id in AudioConfig, about a hundred. AudioService warns when a
+	row is EMPTY, which is a different question entirely — "did somebody paste an
+	id" rather than "does the id resolve".
 
 	── WHY AUDIO NEEDS ITS OWN, WHEN THE ENGINE ALREADY COMPLAINS ──────────────
 	A Sound whose id cannot be fetched does produce an engine line, which an
@@ -27,10 +26,23 @@
 	A missing picture looks broken; a missing sound looks unfinished, and nobody
 	files a bug against unfinished.
 
+	── AS SOUNDS, AND NOT AS IDS ───────────────────────────────────────────────
+	PreloadAsync used to be handed the bare id strings. A string does not say what
+	kind of thing it names, and Roblox asked for the wrong kind: "Asset type does not
+	match requested type", once for every id at every join, up to alpha63, with not
+	one sound checked or loaded by it. So each id goes in as a Sound, which is what
+	the game will play it with. (UI/ImageCheck made the same mistake with pictures.)
+
 	── IT ALSO WARMS THE BANK, WHICH IS NOT A SIDE EFFECT ──────────────────────
-	PreloadAsync is what ContentProvider is for. Checking every cue at join means
-	the first shotgun blast of the round is not the one that streams in late, and
-	that is worth the round trip on its own.
+	A Sound is fetched when it is first played, so the first shotgun blast of a
+	round is the one that comes in late, unless something fetched it before. That
+	is worth the round trip on its own, and it sets the order: guns, what they hit
+	and the horde first (FIRST), the music last.
+
+	── AND IT KEEPS OUT OF THE WAY ─────────────────────────────────────────────
+	A join has pictures and a whole map to fetch, on an iPad's connection. So this
+	waits for the first rush to pass, never longer than HOLD, and then has no more
+	than AT_ONCE sounds on their way together. Nothing waits for it.
 
 	Runs once, on the client, at boot. Nothing here changes what is heard.
 ]]
@@ -46,36 +58,70 @@ local SoundCheck = {}
 
 local checked = false
 
---[[ Every cue that names this id, so a failure can say "the M4 shot" rather
-     than a number. One sample is shared by several cues on purpose — the
-     reload's three phases all ride GunReload — so this is a list. ]]
-local function collect(): ({ [string]: { string } }, number)
-	local names: { [string]: { string } } = {}
+--[[ The banks of AudioConfig a fight cannot do without, in the order they are
+     fetched. Every other bank comes after these, and LAST after those: long
+     recordings, which fade in anyway. ]]
+local FIRST = {
+	"WeaponFire",
+	"WeaponLoop",
+	"WeaponVoice",
+	"Impact",
+	"Infected",
+	"WeaponReload",
+	"MeleeImpact",
+	"WeaponLunge",
+	"Gore",
+	"Explosion",
+	"Survivor",
+}
+local LAST = { "MenuOutside", "Music" }
+
+-- Sounds on their way together: enough to be through the fight's in a few
+-- seconds, and few enough to leave the line to the pictures.
+local AT_ONCE = 4
+-- How long it waits at most for the client to have nothing else to fetch, and
+-- how often it looks. A fight is rarely that close to a join.
+local HOLD = 15
+local HOLD_POLL = 0.5
+
+--[[ One id, every cue that names it, so a failure can say "the M4 shot" rather
+     than a number, and its turn: the earliest of the banks it is in. One sample is
+     shared by several cues on purpose — the reload's three phases all ride
+     GunReload — so the names are a list. ]]
+type Cue = { id: string, labels: { string }, turn: number, tried: boolean? }
+
+local function turnOf(category: string): number
+	return table.find(FIRST, category) or (if table.find(LAST, category) then math.huge else #FIRST + 1)
+end
+
+local function collect(): ({ Cue }, number)
+	local cues: { [string]: Cue } = {}
 	local rows = 0
 
-	local function note(id: any, label: string)
+	local function note(id: any, label: string, turn: number)
 		if typeof(id) ~= "string" or id == "" then
 			return -- a deliberate blank. See the header.
 		end
-		local list = names[id]
-		if list then
-			if not table.find(list, label) then
-				table.insert(list, label)
-			end
-		else
-			names[id] = { label }
+		local cue = cues[id]
+		if not cue then
+			cue = { id = id, labels = {}, turn = turn }
+			cues[id] = cue
+		end
+		cue.turn = math.min(cue.turn, turn)
+		if not table.find(cue.labels, label) then
+			table.insert(cue.labels, label)
 		end
 	end
 
 	--[[ Every bank in AudioConfig, walked rather than listed. A hand-kept list
 	     here had fallen to half of what AudioService plays and skipped Music
 	     entirely. Nested banks (weapon -> cue) are walked one level deeper. ]]
-	local function visit(definition: any, label: string)
+	local function visit(definition: any, label: string, turn: number)
 		rows += 1
-		note(definition.id, label)
+		note(definition.id, label, turn)
 		if typeof(definition.ids) == "table" then
 			for _, id in definition.ids do
-				note(id, label)
+				note(id, label, turn)
 			end
 		end
 	end
@@ -84,24 +130,36 @@ local function collect(): ({ [string]: { string } }, number)
 		if typeof(category) ~= "string" or typeof(bank) ~= "table" then
 			continue
 		end
+		local turn = turnOf(category)
 		for key, entry in bank do
 			if typeof(entry) ~= "table" then
 				continue
 			end
 			local label = string.format("AudioConfig.%s.%s", category, tostring(key))
 			if entry.id ~= nil or entry.ids ~= nil then
-				visit(entry, label)
+				visit(entry, label, turn)
 			else
 				for inner, definition in entry do
 					if typeof(definition) == "table" and (definition.id ~= nil or definition.ids ~= nil) then
-						visit(definition, label .. "." .. tostring(inner))
+						visit(definition, label .. "." .. tostring(inner), turn)
 					end
 				end
 			end
 		end
 	end
 
-	return names, rows
+	-- By turn, and by id inside one: a table is walked in no order worth the name.
+	local list: { Cue } = {}
+	for _, cue in cues do
+		table.insert(list, cue)
+	end
+	table.sort(list, function(a, b): boolean
+		if a.turn ~= b.turn then
+			return a.turn < b.turn
+		end
+		return a.id < b.id
+	end)
+	return list, rows
 end
 
 --[[ Typos, caught without a network. Deliberately the same rules UI/ImageCheck
@@ -131,6 +189,22 @@ local function shapeProblem(id: string): string?
 	return nil
 end
 
+--[[ Fetches one id the way the game will play it, and says why not when it does
+     not come. Nil when it came, or when nothing was said about it either way. The
+     Sound is only for asking with: what it fetched stays on this device after it
+     is gone, and a hundred of them kept would each hold a recording in memory. ]]
+local function fetch(id: string): string?
+	local sound = Instance.new("Sound")
+	sound.SoundId = id
+	local status: any = nil
+	ContentProvider:PreloadAsync({ sound }, function(_content: string, fetchStatus: any)
+		status = fetchStatus
+	end)
+	local came = status == nil or status == Enum.AssetFetchStatus.Success or sound.IsLoaded
+	sound:Destroy()
+	return if came then nil else tostring(status)
+end
+
 --[[ Checks the whole bank once. Safe to call again; it does nothing the second
      time, because the answer cannot change for the life of the client. ]]
 function SoundCheck.run()
@@ -139,69 +213,85 @@ function SoundCheck.run()
 	end
 	checked = true
 
-	local names, rows = collect()
+	local cues, rows = collect()
 
-	local pending: { string } = {}
-	for id, labels in names do
-		local problem = shapeProblem(id)
+	local pending: { Cue } = {}
+	for _, cue in cues do
+		local problem = shapeProblem(cue.id)
 		if problem then
 			warn(
 				string.format(
 					"[SoundCheck] %s will never play: %s (%s)",
-					table.concat(labels, ", "),
+					table.concat(cue.labels, ", "),
 					problem,
-					id
+					cue.id
 				)
 			)
 		else
-			table.insert(pending, id)
+			table.insert(pending, cue)
 		end
 	end
 
-	if #pending == 0 then
+	local total = #pending
+	if total == 0 then
 		return
 	end
 
-	--[[ Spawned, and in ONE call. PreloadAsync yields until every id resolves or
-	     gives up, and a bank this size on a cold join is several seconds — all
-	     of it before the player would otherwise have heard anything. Handing it
-	     the whole list lets Roblox pipeline the fetches instead of paying that
-	     round trip sixty-eight times. ]]
-	task.spawn(function()
-		local failed = 0
-		local ok, err = pcall(function()
-			ContentProvider:PreloadAsync(pending, function(content: string, fetchStatus: any)
-				if fetchStatus == Enum.AssetFetchStatus.Success then
-					return
+	local at, failed = 0, 0
+	local lanes = AT_ONCE
+	local stopped = false
+
+	--[[ Takes the next one off the list until there are none. A sound that did not
+	     come goes to the end of it for a second try before anything is said: a
+	     connection that dropped one is no fault of the id. ]]
+	local function lane()
+		while at < #pending and not stopped do
+			at += 1
+			local cue = pending[at]
+			local ok, why = pcall(fetch, cue.id)
+			if not ok then
+				if not stopped then
+					stopped = true
+					warn(string.format("[SoundCheck] could not check the sound bank: %s", tostring(why)))
 				end
+			elseif why and not cue.tried then
+				cue.tried = true
+				table.insert(pending, cue)
+			elseif why then
 				failed += 1
-				local labels = names[content]
 				warn(
 					string.format(
 						"[SoundCheck] %s could not be fetched (%s). Audio is licensed per PLACE: an "
 							.. "id that is moderated, private, or uploaded under an account that does "
 							.. "not own this experience is silent for every player and still plays in "
 							.. "Studio for whoever uploaded it. (%s)",
-						if labels then table.concat(labels, ", ") else "a cue",
-						tostring(fetchStatus),
-						content
+						table.concat(cue.labels, ", "),
+						why,
+						cue.id
 					)
 				)
-			end)
-		end)
-		if not ok then
-			warn(string.format("[SoundCheck] could not check the sound bank: %s", tostring(err)))
-			return
+			end
 		end
-		if failed > 0 then
+		lanes -= 1
+		if lanes == 0 and failed > 0 then
 			warn(
 				string.format(
 					"[SoundCheck] %d of %d sound id(s) across %d cue(s) will not play on this client.",
 					failed,
-					#pending,
+					total,
 					rows
 				)
 			)
+		end
+	end
+
+	task.spawn(function()
+		local waited = 0
+		repeat
+			waited += task.wait(HOLD_POLL)
+		until ContentProvider.RequestQueueSize == 0 or waited >= HOLD
+		for _ = 1, AT_ONCE do
+			task.spawn(lane)
 		end
 	end)
 end
