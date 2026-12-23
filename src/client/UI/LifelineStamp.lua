@@ -23,12 +23,12 @@
 	pixels.
 
 	── HOW IT LANDS ────────────────────────────────────────────────────────────
-	A Background slab inside a 2 px Accent box, tilted three degrees like a
-	rubber stamp (square on a phone, where a tilt across a narrow screen reads
-	as a mistake). It slams down from Lifeline.StampFrom to 1 over StampTime on
-	inQuad — slow at first and fast at the end, which is how a stamp hits paper
-	rather than how a card floats in — with UI.Saved under it. Then it holds,
-	and fades.
+	A Background slab with round corners inside a 2 px Accent line, tilted three
+	degrees like a rubber stamp (level on a phone, where a tilt across a narrow
+	screen reads as a mistake). It slams down from Lifeline.StampFrom to 1 over
+	StampTime on inQuad — slow at first and fast at the end, which is how a stamp
+	hits paper rather than how a card floats in — with UI.Saved under it. Then it
+	holds, and fades.
 
 	It never queues. A new stamp replaces the one on screen, which is the screen
 	contract's rule for anything personal: the newest thing that happened to YOU
@@ -145,17 +145,8 @@ function LifelineStamp.build(parent: Instance)
 	frame.Visible = false
 	slab = frame
 
-	--[[ Mitred, not the stroke's default round join: the house corner is
-	     square, and a 2 px box with rounded corners reads as an app badge
-	     rather than as ink. ]]
-	local stroke = Instance.new("UIStroke")
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Color = COLOR.Accent
-	stroke.Thickness = LIFE.Stroke
-	stroke.LineJoinMode = Enum.LineJoinMode.Miter
-	stroke.Transparency = 1
-	stroke.Parent = frame
-	box = stroke
+	box = Widgets.edge(frame, UITheme.Shape.Tile, COLOR.Accent, LIFE.Stroke)
+	box.Transparency = 1
 
 	-- Scales from the slab's centre, which is its anchor, so the slam lands in place.
 	local scale = Instance.new("UIScale")

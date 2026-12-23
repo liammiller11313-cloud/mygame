@@ -63,9 +63,11 @@ local UITheme = require(Shared.Config.UITheme)
 local DeathNotice = require(script.Parent.DeathNotice)
 local HelpClock = require(script.Parent.HelpClock)
 local Identity = require(script.Parent.Identity)
+local RoundBar = require(script.Parent.RoundBar)
 local SafeArea = require(script.Parent.SafeArea)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TouchLayout = require(script.Parent.TouchLayout)
+local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
@@ -494,6 +496,8 @@ local function buildIndicators()
 			NumberSequenceKeypoint.new(1, 1),
 		})
 		gradient.Parent = arrow
+		-- It is turned to any angle, and only a frame with a corner has smooth edges then.
+		Widgets.round(arrow)
 
 		indicators[index] = { frame = arrow, position = Vector3.zero, age = math.huge }
 	end
@@ -513,6 +517,10 @@ local function buildStatus()
 	statusLine.RichText = true -- for the helper's name in their colour
 
 	statusWarning = newLabel(statusPanel, "Warning", FONT.Heading, TEXT.Body, COLOR.Danger)
+	-- Nothing is behind any of the three but the street, and it may be noon.
+	for _, label in { statusTitle, statusLine, statusWarning } do
+		Widgets.outlined(label)
+	end
 
 	--[[ Somebody is picking you up. This is the single most important thing a
 	     downed player can know, and it is the difference between holding still
@@ -521,8 +529,7 @@ local function buildStatus()
 	statusProgress.AnchorPoint = Vector2.new(0.5, 0)
 	statusProgress.Visible = false
 
-	statusProgressFill = newFrame(statusProgress, "Fill", COLOR.AccentBright, 0)
-	statusProgressFill.Size = UDim2.new(0, 0, 1, 0)
+	statusProgressFill = RoundBar.fill(statusProgress, "Fill", COLOR.AccentBright)
 end
 
 --[[ Puts the card where this screen has the room for it (TouchLayout.statusRoom),
@@ -551,8 +558,7 @@ local function placeStatus()
 	statusProgress.Size = UDim2.fromOffset(shape.bar.across, shape.bar.tall)
 
 	width = math.min(width, right - left)
-	statusPanel.Position =
-		UDim2.fromOffset(math.clamp(screen.width / 2, left + width / 2, right - width / 2), top)
+	statusPanel.Position = UDim2.fromOffset(TouchLayout.middle(screen, left, right, width), top)
 	statusPanel.Size = UDim2.fromOffset(width, shape.bar.y + shape.bar.tall)
 end
 
@@ -674,8 +680,9 @@ local HELPING: { [string]: string } = table.freeze({
 --[[ The revive clock, as seen by the person it is for. ]]
 local function refreshReviveProgress()
 	local progress = if HELPING[state.survivorState] then Attributes.get(player, PA.ReviveProgress, 0) else 0
+	local bar = (if TouchLayout.now().short then STATUS_SHORT else STATUS_FULL).bar
 	statusProgress.Visible = progress > 0
-	statusProgressFill.Size = UDim2.new(math.clamp(progress, 0, 1), 0, 1, 0)
+	statusProgressFill.Size = RoundBar.size(math.clamp(progress, 0, 1), bar.across / bar.tall)
 end
 
 -- The seconds until that is done, or nil while nobody is at it.
@@ -734,7 +741,8 @@ local function refreshState()
 		statusWarning.Text = DeathNotice.lives(player)
 	elseif downed then
 		statusTitle.Text = if state.survivorState == STATE.LedgeHanging then "HANGING ON" else "YOU ARE DOWN"
-		statusTitle.TextColor3 = COLOR.HealthIncap
+		-- The words' red, as on the team's panels: the bar's is too dark to read letters in.
+		statusTitle.TextColor3 = COLOR.Danger
 		-- Black and white is the difference between "get me up" and "get me up
 		-- or that is the campaign", so it says so in as many words.
 		statusWarning.Text = if state.blackAndWhite then "BLACK AND WHITE — THE NEXT DOWN IS FATAL" else ""
@@ -934,7 +942,8 @@ end
 
 -- ── blood on the lens ───────────────────────────────────────────────────────
 
-local function spawnDroplets(count: number)
+-- `color` is whose blood it is: the player's own unless a zombie died on the lens.
+local function spawnDroplets(count: number, color: Color3?)
 	if not SCREEN_BLOOD.Enabled or not bloodEnabled then
 		return
 	end
@@ -954,6 +963,7 @@ local function spawnDroplets(count: number)
 		entry.frame.Rotation = random:NextNumber(0, 180)
 		entry.peak = random:NextNumber(0.25, 0.55)
 		entry.age = 0
+		entry.frame.BackgroundColor3 = color or COLOR.Blood
 		entry.frame.Visible = true
 		entry.frame.BackgroundTransparency = entry.peak
 	end
@@ -1076,6 +1086,7 @@ local function broadcastCinematic(value: boolean)
 			     over the one moment the game is not asking the player to do
 			     anything. ]]
 			"WaypointController",
+			"LessonController",
 			--[[ The boss bar and its shards, on their own two ScreenGuis, so
 			     hiding the HUD's never hid them: a Tank's bar hanging over YOU
 			     HELD OUT, still claiming its slot in the strip, and a kill's
@@ -1237,7 +1248,7 @@ local function onScreenEffect(payload: any)
 		state.smokeDuration = SMOKE_FADE
 		state.smokeUntil = math.max(state.smokeUntil, os.clock() + (duration or SMOKE_FADE))
 	elseif effect == EFFECT.Blood then
-		spawnDroplets(SCREEN_BLOOD.DropletsPerHit)
+		spawnDroplets(payload.count or SCREEN_BLOOD.DropletsPerHit, payload.color)
 	end
 end
 
@@ -1572,8 +1583,21 @@ function OverlayController:setBrightness(scale: number)
 	personalGrade.Enabled = true
 end
 
-function OverlayController:screenEffect(effect: string, duration: number?, intensity: number?)
-	onScreenEffect({ effect = effect, duration = duration, intensity = intensity })
+-- `color` and `count` are for "Blood" and come from GoreController, on a kill.
+function OverlayController:screenEffect(
+	effect: string,
+	duration: number?,
+	intensity: number?,
+	color: Color3?,
+	count: number?
+)
+	onScreenEffect({
+		effect = effect,
+		duration = duration,
+		intensity = intensity,
+		color = color,
+		count = count,
+	})
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────

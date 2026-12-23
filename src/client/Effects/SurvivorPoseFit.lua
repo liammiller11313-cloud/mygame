@@ -13,7 +13,9 @@
 	  * floor: on the floor under the root, turned the way the root faces (or
 	    toward a partner), then fitted so the lowest corner of the torso or head
 	    sits just on the floor whatever the avatar's proportions;
-	  * root: the same frame with no fit, only a clamp that stops a limb sinking;
+	  * root: the same frame with no fit, only a clamp that stops a limb sinking
+	    (a slide's is turned toward where the body is going and laid along the
+	    ground: travelTurn and slope);
 	  * ledge: an edge frame on the wall face at the lip (see ledgeFit);
 	  * carry: hung off the Charger's own rendered root, because the victim and
 	    the Charger replicate separately at 44 studs/s and anything placed
@@ -46,6 +48,7 @@ local SurvivorPoseConfig = require(Shared.Config.SurvivorPoseConfig)
 local FIT = SurvivorPoseConfig.Fit
 local LEDGE = SurvivorPoseConfig.Ledge
 local CHARGER = SurvivorPoseConfig.Charger
+local SLIDE = SurvivorPoseConfig.Slide
 local LINEUP = SurvivorPoseConfig.Lineup
 local HANG_DROP = MapConfig.Ledges.HangDrop
 
@@ -62,6 +65,8 @@ local PARAMS_REFRESH = 0.5
 local LEDGE_REFIT_MOVE = 0.2
 -- Below this the floor under the head and feet is too close to measure a tilt.
 local PITCH_MIN_SPAN = 0.5
+-- A body slower than this, in studs a second, is not going anywhere (travelTurn).
+local TRAVEL_MIN_SPEED = 4
 --[[ The angles and pelvis offsets the wall fold changes (PoseRig.wallFold), kept
      as differences from the pose at rest so motion still rides on top. ]]
 local FOLD_FIELDS = table.freeze({ "kneeR", "kneeL", "hipR", "hipL", "neck", "pelvisY", "pelvisZ" })
@@ -199,6 +204,7 @@ function SurvivorPoseFit.newState(seed: number)
 		floorPos = nil,
 		fits = {},
 		yaw = nil,
+		travel = nil,
 		probeAt = -math.huge,
 		fresh = true,
 		pitch = 0,
@@ -224,6 +230,7 @@ function SurvivorPoseFit.resetPose(fit)
 	table.clear(fit.fits)
 	fit.ledge = nil
 	fit.yaw = nil
+	fit.travel = nil
 	fit.probeAt = -math.huge
 	fit.fresh = true
 	fit.pitch = 0
@@ -258,6 +265,19 @@ function SurvivorPoseFit.floorY(fit, root: BasePart, standHeight: number, scale:
 	return y
 end
 
+--[[ The floor of a sliding body: where a standing one's is, below its own root.
+     A slide crosses a whole step of a staircase between two frames, and a ray
+     would throw the body up and down by it each time, while the root rides the
+     same stairs smoothly. It goes on record as the floor reading, so the blend's
+     lift, which asks floorY, works from it too. ]]
+function SurvivorPoseFit.standingFloor(fit, root: BasePart, standHeight: number, now: number): number
+	local position = root.Position
+	fit.floorY = position.Y - standHeight
+	fit.floorAt = now
+	fit.floorPos = position
+	return fit.floorY
+end
+
 --[[ A root's heading as a yaw angle, the way CFrame.Angles(0, yaw, 0) reads
      it: atan2(-look.X, -look.Z) of the flattened LookVector. ]]
 function SurvivorPoseFit.yawOf(cf: CFrame): number
@@ -286,6 +306,56 @@ function SurvivorPoseFit.turnToward(fit, target: number, dt: number): number
 	local step = math.rad(FIT.YawRate) * dt
 	fit.yaw = wrapAngle(fit.yaw + math.clamp(wrapAngle(target - fit.yaw), -step, step))
 	return fit.yaw
+end
+
+--[[
+	How far a sliding body's legs are turned from where it faces, in radians:
+	toward the way it is going, so somebody sliding to one side has the foot out
+	to that side and the gun still on what they shoot at. No further than
+	TravelYaw. From TravelBack on it comes back to nothing, so that a body going
+	straight backward has its legs in front of it like anybody's. A body too
+	slow to tell keeps the turn it had. The first answer of a pose is taken as
+	it is: the entry blend is already easing.
+]]
+function SurvivorPoseFit.travelTurn(fit, facing: number, velocity: Vector3, dt: number): number
+	local limit = math.rad(SLIDE.TravelYaw)
+	if Vector3.new(velocity.X, 0, velocity.Z).Magnitude >= TRAVEL_MIN_SPEED then
+		local off = wrapAngle(math.atan2(-velocity.X, -velocity.Z) - facing)
+		local size = math.min(math.abs(off), limit)
+		local back = math.rad(SLIDE.TravelBack)
+		if math.abs(off) > back then
+			size *= (math.pi - math.abs(off)) / (math.pi - back)
+		end
+		local target = math.sign(off) * size
+		fit.travel = if fit.travel then approach(fit.travel, target, SLIDE.TravelRate, dt) else target
+	end
+	return fit.travel or 0
+end
+
+--[[
+	How the ground slopes under a sliding body, in radians, positive where it
+	rises ahead: from a ray down on either side of the root along `frame`'s own
+	Z, so the leg in front lies along a ramp or a flight of stairs instead of
+	through it. Cast every frame, since the body crosses a new stud of floor
+	every other one. Either ray missing (over an edge) means flat, and so does
+	anything steeper than a floor can be.
+]]
+function SurvivorPoseFit.slope(fit, frame: CFrame, floorY: number, scale: number, dt: number): number
+	local reach = SLIDE.SlopeReach * scale
+	local top = floorY + FIT.PitchRise * scale
+	local down = Vector3.new(0, -2 * FIT.PitchRise * scale, 0)
+	local back = frame.ZVector * reach
+	local ahead = castFloor(Vector3.new(frame.X - back.X, top, frame.Z - back.Z), down)
+	local behind = castFloor(Vector3.new(frame.X + back.X, top, frame.Z + back.Z), down)
+	local target = 0
+	if ahead and behind then
+		local limit = math.rad(SLIDE.SlopeMax)
+		local pitch = math.atan2(ahead.Position.Y - behind.Position.Y, 2 * reach)
+		target = if math.abs(pitch) <= limit * 1.5 then math.clamp(pitch, -limit, limit) else 0
+	end
+	fit.pitch = if fit.fresh then target else approach(fit.pitch, target, SLIDE.SlopeRate, dt)
+	fit.fresh = false
+	return fit.pitch
 end
 
 -- The floor and root anchors' frame: on the floor under the root, yawed.

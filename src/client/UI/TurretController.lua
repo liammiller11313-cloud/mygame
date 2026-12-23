@@ -60,6 +60,7 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local RoundBar = require(script.Parent.RoundBar)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TopStack = require(script.Parent.TopStack)
 local TouchLayout = require(script.Parent.TouchLayout)
@@ -263,7 +264,7 @@ local function refresh(model: Model, bar: Bar)
 	local current = math.clamp(tonumber(model:GetAttribute(TA.Health)) or 0, 0, maximum)
 	local fraction = current / maximum
 
-	bar.fill.Size = UDim2.fromScale(fraction, 1)
+	bar.fill.Size = RoundBar.size(fraction, BAR_WIDTH / BAR_HEIGHT)
 	bar.fill.BackgroundColor3 = healthColour(fraction)
 
 	if model:GetAttribute(TA.Manned) == true then
@@ -355,12 +356,7 @@ local function attach(model: Model)
 	track.BorderSizePixel = 0
 	track.Parent = gui
 
-	local fill = Instance.new("Frame")
-	fill.Name = "Fill"
-	fill.Size = UDim2.fromScale(1, 1)
-	fill.BackgroundColor3 = COLOR.HealthGood
-	fill.BorderSizePixel = 0
-	fill.Parent = track
+	local fill = RoundBar.fill(track, "Fill", COLOR.HealthGood)
 
 	local watch = Trove.new()
 	local bar: Bar = {

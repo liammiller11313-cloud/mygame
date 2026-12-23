@@ -2814,6 +2814,8 @@ WeaponConfig.Definitions = {
 		id = Enums.Weapon.Machete,
 		displayName = "Machete",
 		modelName = "Machete",
+		-- One mesh with its tip at the back: the alpha65 pictures show a hand on the blade.
+		modelRotation = Vector3.new(0, 180, 0),
 		slot = Enums.Slot.Melee,
 		class = "Melee",
 		fireMode = "Melee",

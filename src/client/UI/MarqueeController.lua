@@ -1031,6 +1031,7 @@ local function build()
 	end
 
 	underline = Widgets.frame(card, "Underline", COLOR.Danger, 1)
+	Widgets.round(underline)
 
 	nameLabel = Widgets.label(card, "Name", FONT.Stencil, TEXT.Display, COLOR.TextPrimary)
 	nameLabel.AnchorPoint = Vector2.new(0.5, 0)
@@ -1078,6 +1079,13 @@ function MarqueeController:setCinematic(value: boolean)
 	if state.cinematic then
 		clearAll()
 	end
+end
+
+--[[ Where the card that is up ends, in px from the top of the screen, or nil while none is.
+     For the Campaign's own card, which says what to do next and goes down under this one for
+     as long as it stands (UI/CampaignController). ]]
+function MarqueeController:getFoot(): number?
+	return if show.entry then show.top + card.Size.Y.Offset else nil
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────

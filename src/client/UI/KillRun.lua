@@ -105,6 +105,7 @@ local EconomyConfig = require(Shared.Config.EconomyConfig)
 local UITheme = require(Shared.Config.UITheme)
 
 local UiMotion = require(script.Parent.UiMotion)
+local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
 local FEEL = UITheme.Feel
@@ -277,6 +278,7 @@ local function newBar(parent: Instance, name: string, color: Color3, top: number
 	bar.Name = name
 	bar.Position = UDim2.fromOffset(0, top)
 	bar.Size = UDim2.fromOffset(RUN.RailWidth, height)
+	Widgets.round(bar)
 	bar.BackgroundColor3 = color
 	bar.BorderSizePixel = 0
 	bar.Parent = parent

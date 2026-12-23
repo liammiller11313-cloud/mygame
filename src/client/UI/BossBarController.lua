@@ -56,8 +56,8 @@
 	    second as a pale chunk, then slides away (UiMotion.Trail). It flashes
 	    white only when a hit lands after a quiet gap, so a team on full auto
 	    never makes it strobe.
-	  * YOUR OWN ROUNDS LIGHT THE EDGE. HitConfirmed goes only to the shooter,
-	    so the white tick on the fill's leading edge belongs to you alone. It is
+	  * YOUR OWN ROUNDS LIGHT THE TIP. HitConfirmed goes only to the shooter,
+	    so the white the fill's round end turns belongs to you alone. It is
 	    how you tell your damage from the team's.
 	  * THE QUARTERS CRACK. At 75 and 50 per cent the notch flashes, chips fly
 	    (UI/BossBreak), the count punches and the metal cracks. At 25 per cent,
@@ -75,8 +75,11 @@
 	setCinematic), which take the bar, its slot and its shards off the screen
 	and give them back lit. No other module writes the bar.
 
+	The bar has round ends and nothing in it is clipped by them, so the fill and
+	the trail are RoundBar's: inside the bar at every length.
+
 	REDUCE MOTION keeps the information and drops the movement. The trail, the
-	edge, the notch flash and every sound stay. There are no shards, no jolt and
+	tip, the notch flash and every sound stay. There are no shards, no jolt and
 	no strike: the intro is one plain fade to the final values, and a kill fades
 	the bar out.
 ]]
@@ -99,6 +102,7 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local BossBreak = require(script.Parent.BossBreak)
+local RoundBar = require(script.Parent.RoundBar)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
 local TopStack = require(script.Parent.TopStack)
@@ -109,6 +113,7 @@ local Widgets = require(script.Parent.Widgets)
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 local BREAK = UITheme.BossBreak
 local FEEL = UITheme.Feel
@@ -121,6 +126,7 @@ local player = Players.LocalPlayer
 
 local BAR_WIDTH = 420
 local BAR_HEIGHT = 10
+local BAR_ASPECT = BAR_WIDTH / BAR_HEIGHT
 local LABEL_HEIGHT = TEXT.Small + 2
 local BLOCK_HEIGHT = LABEL_HEIGHT + LAYOUT.ElementGap + BAR_HEIGHT
 
@@ -224,7 +230,7 @@ local barFill: Frame
 local trackStroke: UIStroke
 -- The pale chunk a hit leaves behind, drawn under the fill.
 local trailFrame: Frame
--- The white tick on the fill's leading edge, lit by your own rounds.
+-- The white tip of the fill, lit by your own rounds.
 local edgeFrame: Frame
 -- The line a kill draws through the name.
 local strikeFrame: Frame
@@ -461,7 +467,7 @@ local function paint(housing: number, fill: number, name: number, count: number)
 	if drawn.housing ~= housing then
 		drawn.housing = housing
 		barTrack.BackgroundTransparency = 1 - housing * (1 - TRACK_ALPHA)
-		trackStroke.Transparency = 1 - housing
+		trackStroke.Transparency = 1 - housing * (1 - SHAPE.EdgeRest)
 		for _, notch in notchFrames do
 			notch.BackgroundTransparency = 1 - housing
 		end
@@ -484,7 +490,7 @@ local function drawFill(fraction: number)
 	local width = math.max(fraction, 0)
 	if drawn.fillSize ~= width then
 		drawn.fillSize = width
-		barFill.Size = UDim2.fromScale(width, 1)
+		barFill.Size = RoundBar.size(width, BAR_ASPECT)
 	end
 end
 
@@ -495,15 +501,15 @@ local function colorFill(color: Color3)
 	end
 end
 
---[[ The trail and the edge, which show only on a bar that is fully lit; (0, 1,
-     1) hides both. The trail is drawn from the left edge UNDER the fill, so the
-     fill covers all of it except the slice between the fill's edge and where
+--[[ The trail and the tip, which show only on a bar that is fully lit; (0, 1,
+     1) hides both. The trail is drawn from the left end UNDER the fill, so the
+     fill covers all of it except the slice between the fill's end and where
      the bar stood a moment ago. One write a frame instead of two. ]]
 local function drawMarks(trailValue: number, trailAlpha: number, edgeAlpha: number)
 	local width = math.max(trailValue, 0)
 	if drawn.trail ~= width then
 		drawn.trail = width
-		trailFrame.Size = UDim2.fromScale(width, 1)
+		trailFrame.Size = RoundBar.size(width, BAR_ASPECT)
 	end
 	if drawn.trailAlpha ~= trailAlpha then
 		drawn.trailAlpha = trailAlpha
@@ -513,10 +519,13 @@ local function drawMarks(trailValue: number, trailAlpha: number, edgeAlpha: numb
 		drawn.edgeAlpha = edgeAlpha
 		edgeFrame.BackgroundTransparency = edgeAlpha
 	end
-	-- It rides the fill's leading edge, and is only moved while it can be seen.
+	--[[ It is the fill's own round end: a dot as tall as the fill, at the end of
+	     it. Only moved while it can be seen. ]]
 	if edgeAlpha < 1 and drawn.edgeAt ~= state.shown then
 		drawn.edgeAt = state.shown
-		edgeFrame.Position = UDim2.new(state.shown, 0, 1, -BAR_HEIGHT / 2)
+		local fill = RoundBar.size(state.shown, BAR_ASPECT)
+		edgeFrame.Position = UDim2.fromScale(fill.X.Scale, 0.5)
+		edgeFrame.Size = UDim2.fromScale(fill.Y.Scale / BAR_ASPECT, fill.Y.Scale)
 	end
 end
 
@@ -1093,7 +1102,7 @@ local function stepIntro(dt: number, now: number, model: Model)
 end
 
 --[[ The lit bar, one frame of it: the fill chasing the truth, the notches,
-     the colour, the trail, the edge and the notch flashes. ]]
+     the colour, the trail, the tip and the notch flashes. ]]
 local function stepBar(dt: number, now: number, model: Model)
 	local gap = state.fraction - state.shown
 	if math.abs(gap) > 0.0005 then
@@ -1121,7 +1130,7 @@ local function stepBar(dt: number, now: number, model: Model)
 	     the same frame. ]]
 	colorFill(restingColor(model, now))
 
-	--[[ Drawn before it decays, so the frame your round lands on shows the edge
+	--[[ Drawn before it decays, so the frame your round lands on shows the tip
 	     fully lit. ]]
 	drawMarks(trail:step(dt, now), if now < fx.flashUntil then 0 else BREAK.TrailAlpha, 1 - fx.edge)
 	fx.edge = math.max(fx.edge - BREAK.EdgeDecay * dt, 0)
@@ -1231,6 +1240,7 @@ local function build()
 	strikeFrame.Position = UDim2.fromScale(0, 0.5)
 	strikeFrame.Size = UDim2.fromOffset(0, BREAK.StrikeLine)
 	strikeFrame.Visible = false
+	Widgets.round(strikeFrame)
 	strikeFrame.Parent = nameLabel
 
 	countLabel = Instance.new("TextLabel")
@@ -1265,30 +1275,14 @@ local function build()
 	barTrack.Position = UDim2.fromScale(0, 1)
 	barTrack.Size = UDim2.new(1, 0, 0, BAR_HEIGHT)
 	barTrack.Parent = block
+	-- paint() is what lights it, and writes how see-through it is from then on.
+	trackStroke = Widgets.edge(barTrack)
 
-	trackStroke = Instance.new("UIStroke")
-	trackStroke.Color = COLOR.Border
-	trackStroke.Thickness = LAYOUT.BorderThickness
-	trackStroke.Parent = barTrack
-
-	--[[ Created before the fill, and one ZIndex under it, so the fill covers the
-	     whole trail except the slice a hit has just taken off. ]]
-	trailFrame = Instance.new("Frame")
-	trailFrame.Name = "Trail"
-	trailFrame.BackgroundColor3 = COLOR.TextPrimary
+	--[[ One ZIndex under the fill, so the fill covers the whole trail except the
+	     slice a hit has just taken off. ]]
+	trailFrame = RoundBar.fill(barTrack, "Trail", COLOR.TextPrimary, 1)
 	trailFrame.BackgroundTransparency = 1
-	trailFrame.BorderSizePixel = 0
-	trailFrame.Size = UDim2.fromScale(0, 1)
-	trailFrame.ZIndex = 1
-	trailFrame.Parent = barTrack
-
-	barFill = Instance.new("Frame")
-	barFill.Name = "Fill"
-	barFill.BackgroundColor3 = COLOR.Danger
-	barFill.BorderSizePixel = 0
-	barFill.Size = UDim2.fromScale(1, 1)
-	barFill.ZIndex = 2
-	barFill.Parent = barTrack
+	barFill = RoundBar.fill(barTrack, "Fill", COLOR.Danger, 2)
 
 	--[[ The quarters, cut into the fill: created after it and drawn over it, in
 	     the colour of the screen behind everything. They are what makes "a
@@ -1309,19 +1303,16 @@ local function build()
 		fx.notchLit[index] = false
 	end
 
-	--[[ On the block rather than the track, so it can stand EdgeProud above and
-	     below the bar. It is a sibling of the track at a higher ZIndex, so it
-	     draws over everything in the track. ]]
+	-- Over everything else in the track, and never outside the fill: see drawMarks.
 	edgeFrame = Instance.new("Frame")
-	edgeFrame.Name = "Edge"
+	edgeFrame.Name = "Tip"
 	edgeFrame.BackgroundColor3 = COLOR.TextPrimary
 	edgeFrame.BackgroundTransparency = 1
 	edgeFrame.BorderSizePixel = 0
-	edgeFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-	edgeFrame.Position = UDim2.new(1, 0, 1, -BAR_HEIGHT / 2)
-	edgeFrame.Size = UDim2.fromOffset(BREAK.EdgeWidth, BAR_HEIGHT + BREAK.EdgeProud * 2)
-	edgeFrame.ZIndex = 2
-	edgeFrame.Parent = block
+	edgeFrame.AnchorPoint = Vector2.new(1, 0.5)
+	edgeFrame.ZIndex = 4
+	Widgets.round(edgeFrame)
+	edgeFrame.Parent = barTrack
 end
 
 -- ── showing and hiding ──────────────────────────────────────────────────────
@@ -1426,7 +1417,7 @@ function BossBarController:start()
 		trove:add(connection)
 	end
 
-	--[[ The edge, for your own rounds. HitConfirmed is sent to the shooter and
+	--[[ The tip, for your own rounds. HitConfirmed is sent to the shooter and
 	     nobody else, and carries isBoss on every hit, but a Witch is a boss
 	     too. So the hit must also land within EdgeRange of the boss the bar is
 	     following. Otherwise a round into a Witch would light the Tank's bar. A

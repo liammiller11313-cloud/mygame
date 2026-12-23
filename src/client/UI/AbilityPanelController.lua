@@ -58,6 +58,7 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 
 local player = Players.LocalPlayer
@@ -433,7 +434,7 @@ local function buildSlotButton(index: number, width: number)
 	button.Size = UDim2.fromOffset(width, SLOTBAR_HEIGHT)
 	button.BackgroundColor3 = COLOR.PanelRaised
 	button.BackgroundTransparency = 0.62
-	local stroke = Widgets.stroke(button, COLOR.Border)
+	local stroke = Widgets.edge(button, SHAPE.Row)
 
 	local label = Widgets.label(button, "Label", FONT.Body, TEXT.Tiny, COLOR.TextDim)
 	label.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 5)
@@ -458,19 +459,17 @@ local function buildRow(entry: any)
 	local row = Widgets.frame(list, entry.id, COLOR.PanelRaised, PANEL.RaisedFill)
 	row.LayoutOrder = entry.price
 	row.Size = UDim2.new(1, -PANEL.ScrollBarWidth - 2, 0, ROW_HEIGHT)
-	local stroke = Widgets.stroke(row, COLOR.Border)
-
-	local edge = Widgets.frame(row, "Edge", COLOR.Accent, 0)
-	edge.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 1, 0)
+	local stroke = Widgets.edge(row, SHAPE.Row)
+	local edge = Widgets.stripe(row, "Edge", COLOR.Accent)
 
 	local title = Widgets.label(row, "Title", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
-	title.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 4, 8)
+	title.Position = UDim2.fromOffset(Widgets.StripeText, 8)
 	title.Size = UDim2.new(1, -(ACTION_WIDTH + LAYOUT.PanelPadding * 3), 0, TEXT.Body + 2)
 	title.TextTruncate = Enum.TextTruncate.AtEnd
 	title.Text = entry.displayName
 
 	local blurb = Widgets.label(row, "Blurb", FONT.Body, TEXT.Small, COLOR.TextSecondary)
-	blurb.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 4, 8 + TEXT.Body + 4)
+	blurb.Position = UDim2.fromOffset(Widgets.StripeText, 8 + TEXT.Body + 4)
 	blurb.Size = UDim2.new(1, -(ACTION_WIDTH + LAYOUT.PanelPadding * 3), 0, TEXT.Small + 2)
 	blurb.TextTruncate = Enum.TextTruncate.AtEnd
 	blurb.Text = entry.blurb
@@ -481,7 +480,7 @@ local function buildRow(entry: any)
 	button.Size = UDim2.fromOffset(ACTION_WIDTH, ROW_HEIGHT - 16)
 	button.BackgroundColor3 = COLOR.PanelRaised
 	button.BackgroundTransparency = PANEL.ActionFill
-	Widgets.stroke(button, COLOR.Border)
+	Widgets.edge(button, SHAPE.Row)
 
 	local action = Widgets.label(button, "Label", FONT.Heading, TEXT.Small, COLOR.TextPrimary)
 	action.Size = UDim2.fromScale(1, 1)
@@ -542,14 +541,14 @@ local function build()
 	list.Position = UDim2.fromOffset(LAYOUT.PanelPadding, BODY_TOP)
 	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	Widgets.list(list, LAYOUT.ElementGap)
+	Widgets.lineRoom(list)
 	for _, entry in AbilityConfig.Definitions do
 		buildRow(entry)
 	end
 
-	local footRule = Widgets.frame(panel, "FootRule", COLOR.Border, 0)
+	local footRule = Widgets.glow(panel, "FootRule", COLOR.Border)
 	footRule.AnchorPoint = Vector2.new(0, 1)
 	footRule.Position = UDim2.new(0, 0, 1, -PANEL.FooterHeight)
-	footRule.Size = UDim2.new(1, 0, 0, LAYOUT.BorderThickness)
 
 	hint = Widgets.label(panel, "Hint", FONT.Body, TEXT.Small, COLOR.TextDim)
 	hint.AnchorPoint = Vector2.new(0, 1)

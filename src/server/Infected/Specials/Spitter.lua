@@ -22,7 +22,8 @@
 	like a Common and die there with nothing to attack with. It backs off while
 	it is reloading now, and only while it is reloading — see KEEP_DISTANCE. The
 	creature is still meant to be punished for spitting; it is not meant to
-	delete itself between spits.
+	delete itself between spits. Far enough away it stands and stares, which is
+	when it is easiest to shoot.
 
 	── WHY THE POOL IS A PART AND NOT AN EFFECT ────────────────────────────────
 	A survivor has to be able to SEE exactly where the acid is, from any angle,
@@ -117,11 +118,24 @@ local MAX_POOLS = 4
 
 	So while it is reloading it backs off, and only while it is reloading. The
 	moment the acid is ready it closes again like anything else, which is when it
-	is supposed to be shootable. KEEP_DISTANCE sits comfortably inside SPIT_RANGE
-	(90) so the retreat never takes it out of its own reach — a Spitter that
-	kited itself out of range would be worse than one that suicided.
+	is supposed to be shootable. All three distances sit inside SPIT_RANGE (90) so
+	the retreat never takes it out of its own reach — a Spitter that kited itself
+	out of range would be worse than one that suicided.
+
+	── THREE DISTANCES, OR IT SPINS ────────────────────────────────────────────
+	There was one. A stud past it the brain had the body back and walked it at the
+	survivor, a stud inside it turned round and ran: twice a second, for all
+	thirteen seconds. So it backs off from under KEEP_DISTANCE until it is
+	KEEP_ENOUGH away, and then stands and stares at them. The brain gets it back
+	when they are KEEP_LET_GO away, on a shove, or when the acid is ready.
 ]]
 local KEEP_DISTANCE = 44
+local KEEP_ENOUGH = 52
+local KEEP_LET_GO = 62
+--[[ Standing, it turns to them once it is this far off, and then all the way. Every step
+     of a turn is a CFrame sent to every client. ]]
+local STARE_LOOSE = math.cos(math.rad(12))
+local STARE_TIGHT = math.cos(math.rad(2.5))
 local RETREAT_STEP = 20
 local RETREAT_INTERVAL = 0.2
 
@@ -154,10 +168,16 @@ type State = {
 	-- What is in the air, from SPIT_FLIGHT before the end of the wind-up.
 	spit: Attachment?,
 	--[[ Whether the brain is currently stood down so this module can walk the
-	     body backwards. Tracked rather than inferred so pauseBrain is called on
-	     the transition and not every frame — it also issues a stop(), and a stop
-	     every frame is a body that never goes anywhere. ]]
+	     body backwards, or stand it where it is far enough. Tracked rather than
+	     inferred so pauseBrain is called on the transition and not every frame —
+	     it also issues a stop(), and a stop every frame is a body that never goes
+	     anywhere. ]]
 	retreating: boolean,
+	-- Whether it is backing off right now, rather than standing far enough away.
+	backing: boolean,
+	-- Whom it stares at while it stands, and whether it is turning to them.
+	threatRoot: BasePart?,
+	turning: boolean,
 	retreatClock: number,
 	--[[ The retreat's own cast, which is NOT the sightline cast the spit uses.
 	     RaycastUtil.hasLineOfSight runs with RespectCanCollide false so that a
@@ -196,6 +216,9 @@ local function ensure(model: Model): State
 			target = nil,
 			spit = nil,
 			retreating = false,
+			backing = false,
+			threatRoot = nil,
+			turning = false,
 			retreatClock = 0,
 			probe = probe,
 			probeFolder = nil,
@@ -408,6 +431,8 @@ local function endRetreat(model: Model, brain: any, state: State)
 		return
 	end
 	state.retreating = false
+	state.backing = false
+	state.threatRoot = nil
 	setSpeed(model, DEFINITION.walkSpeed)
 	Support.resumeBrain(brain)
 end
@@ -423,8 +448,21 @@ local function stepRetreat(model: Model, brain: any, state: State, root: BasePar
 
 	local threat, distance = nearestSurvivor(root.Position)
 	local _, threatRoot = Support.rootOf(threat)
-	if not threatRoot or distance >= KEEP_DISTANCE then
+	if not threatRoot or distance > (if state.retreating then KEEP_LET_GO else KEEP_ENOUGH) then
 		endRetreat(model, brain, state)
+		return
+	end
+	state.threatRoot = threatRoot
+
+	-- Far enough: it stands. pauseBrain stops it too, on the way in.
+	if distance >= (if state.backing then KEEP_ENOUGH else KEEP_DISTANCE) then
+		if not state.retreating then
+			state.retreating = true
+			Support.pauseBrain(brain)
+		elseif state.backing and brain and typeof(brain.stop) == "function" then
+			brain:stop()
+		end
+		state.backing = false
 		return
 	end
 
@@ -473,13 +511,40 @@ local function stepRetreat(model: Model, brain: any, state: State, root: BasePar
 		return
 	end
 
-	if not state.retreating then
+	if not state.backing then
+		if state.retreating then
+			-- Out of a stare: the brain gives the turning back to the legs, and only it can.
+			Support.resumeBrain(brain)
+		end
 		state.retreating = true
+		state.backing = true
 		Support.pauseBrain(brain)
 		setSpeed(model, DEFINITION.runSpeed)
 	end
 	if brain and typeof(brain.moveTo) == "function" then
 		brain:moveTo(destination)
+	end
+end
+
+--[[ While it stands far enough off, it keeps its eyes on whoever is nearest. ]]
+local function stare(brain: any, state: State, root: BasePart, dt: number)
+	local threatRoot = state.threatRoot
+	if not state.retreating or state.backing or not threatRoot or not threatRoot.Parent then
+		return
+	end
+	local there = threatRoot.Position
+	local flat = Vector3.new(there.X - root.Position.X, 0, there.Z - root.Position.Z)
+	if flat.Magnitude < 0.1 then
+		return
+	end
+	local facing = root.CFrame.LookVector:Dot(flat.Unit)
+	if facing < STARE_LOOSE then
+		state.turning = true
+	elseif facing > STARE_TIGHT then
+		state.turning = false
+	end
+	if state.turning then
+		Support.faceTowards(brain, root, there, dt)
 	end
 end
 
@@ -640,6 +705,7 @@ function Spitter.onUpdate(model: Model, brain: any, dt: number)
 	     throw, and only while there is none. See KEEP_DISTANCE. ]]
 	if now < state.nextSpitAt then
 		stepRetreat(model, brain, state, root, dt)
+		stare(brain, state, root, dt)
 		return
 	end
 
@@ -683,8 +749,7 @@ function Spitter.onDeath(model: Model, brain: any, _ctx: any)
 	--[[ Its own death cry. A special's death is its module's to voice:
 	     InfectedService plays CommonDeath only for bodies that are not
 	     specials, so without this a Spitter died silent. Played at the spot,
-	     not on the body: a gibbed corpse is swept 0.2 s after the kill, and
-	     a sound parented to it would go with it. ]]
+	     not on the body, which is about to be thrown. ]]
 	local root = RigUtil.getRoot(model)
 	local audio: any = Registry.find("AudioService")
 	if root and audio and typeof(audio.play) == "function" then

@@ -20,11 +20,11 @@
 	── THE FOOTPRINT DOES NOT MOVE ─────────────────────────────────────────────
 	Each pip keeps its 13 x 4 track and its 4 px gap, so the row is still 251
 	wide and nothing that measures the block — getReservedTopHeight, TopStack,
-	the boss bar hanging under it — moves a pixel. What makes a tube read as LIT
-	is a halo inside each track: taller than the track, spilling 3 px above and
-	below it, drawn under the fill. A child of the TRACK and never of the row,
-	because the row's UIListLayout would lay a child of its own out as a
-	sixteenth pip.
+	the boss bar hanging under it — moves a pixel. A tube has round ends, and what
+	makes it read as LIT is a halo inside each track, round as well: taller than
+	the track, spilling 3 px above and below it, drawn under the fill. A child of
+	the TRACK and never of the row, because the row's UIListLayout would lay a
+	child of its own out as a sixteenth pip.
 
 	── WHO WRITES WHAT ─────────────────────────────────────────────────────────
 	WaveController still builds the row and still owns the LIVE pip's width,
@@ -75,6 +75,7 @@ local UITheme = require(Shared.Config.UITheme)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
+local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
 local FEEL = UITheme.Feel
@@ -112,7 +113,7 @@ for step = 0, COOL_STEPS do
 end
 
 local FULL = UDim2.fromScale(1, 1)
-local EMPTY = UDim2.fromScale(0, 1)
+local EMPTY = UDim2.new()
 
 --[[ The halo's own soft edge: clear at the top and the bottom, solid through
      the middle, so a 10 px band over a 4 px tube reads as light falling off
@@ -548,6 +549,7 @@ function WaveTubes.build(pips: { Pip }, space: GuiObject)
 		halo.BackgroundColor3 = COLOR.Accent
 		halo.BackgroundTransparency = TUBES.HaloOld
 		halo.BorderSizePixel = 0
+		Widgets.round(halo)
 		-- Under the fill: a glow behind the tube, never a film over it.
 		halo.ZIndex = 1
 		halo.Visible = false
@@ -577,7 +579,7 @@ function WaveTubes.build(pips: { Pip }, space: GuiObject)
 		}
 	end
 
-	--[[ The live pip's leading edge: one steady point of light where the fill has
+	--[[ The live pip's leading edge: one steady bead of light where the fill has
 	     got to. A child of the live fill, anchored on its right edge, so it rides
 	     the fill as WaveController grows it without a single write from here.
 	     It does not flicker. A flickering light on the edge of the screen for
@@ -590,6 +592,7 @@ function WaveTubes.build(pips: { Pip }, space: GuiObject)
 	spark.BackgroundColor3 = COLOR.AccentBright
 	spark.BackgroundTransparency = 0
 	spark.BorderSizePixel = 0
+	Widgets.round(spark)
 	spark.ZIndex = 3
 	spark.Visible = false
 	if pips[1] then
@@ -604,6 +607,7 @@ function WaveTubes.build(pips: { Pip }, space: GuiObject)
 	wire.BackgroundColor3 = COLOR.AccentBright
 	wire.BackgroundTransparency = 0
 	wire.BorderSizePixel = 0
+	Widgets.round(wire)
 	-- Over the row, which is the block's only other child at this height.
 	wire.ZIndex = 3
 	wire.Visible = false

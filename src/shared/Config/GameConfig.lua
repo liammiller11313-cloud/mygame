@@ -26,7 +26,7 @@ local GameConfig = {}
 	none. If it is stale, the log says so honestly: the code in Studio is at least
 	as new as this date, and no newer than the push that set it.
 ]]
-GameConfig.BuildStamp = "2026-12-22-alpha65"
+GameConfig.BuildStamp = "2026-12-23-alpha66"
 
 --[[
 	What the game calls itself, on screen.
@@ -403,6 +403,107 @@ GameConfig.Shove = table.freeze({
 	SelfDamageToPinned = 0, -- shoving a pinned teammate frees, never hurts them
 })
 
+--[[
+	THE SLIDE: CROUCH pressed while running.
+
+	Down on one leg with a burst of speed that bleeds away, the gun still up; then
+	crouched if the key is still down, or up and running if it is not. A jump out of
+	it takes the speed along.
+
+	It is a dodge and a way to move with style, not a way to outrun anything. A
+	minute of flat ground on Shared/Util/SlideMotion and the stamina above, every
+	press on the first frame it could work and the wind spent the best way there is:
+
+	    running            24.0 studs/s
+	    slide jumps        23.8
+	    slides, tapped     23.5
+	    slides, held       22.8
+
+	Under adrenaline, where running costs nothing: 32.5, 32.4, 31.7 and 29.1. So
+	running stays the fastest way anywhere, which is what decides whether a horde is
+	left behind.
+
+	Client/Input/SlideController moves the body, since a player's own game owns their
+	character's physics. The server (Survivors/SlideRules) says who may, takes the
+	wind for it and tells everybody else.
+]]
+GameConfig.Slide = table.freeze({
+	--[[ What counts as running: this many times the speed they would WALK at just
+	     then, with whatever is in their hands and in their blood. Walking and
+	     standing, the same key crouches as it always did. ]]
+	RunMargin = 1.15,
+	--[[ How long a run is remembered. On a keyboard the finger that lets go of
+	     Shift is often the one on its way to Ctrl. ]]
+	RunMemory = 0.2,
+	--[[ A press this long before a slide could start is kept for it: the last
+	     moment of the wait between two, or of a jump. ]]
+	PressMemory = 0.2,
+	--[[ And in the air with the key held down, as long as a jump takes. Jump, press
+	     and land sliding: the server has slowed them to a crouch by then, so the run
+	     they jumped with is what counts. ]]
+	AirMemory = 0.5,
+
+	--[[ Wind for one slide, of a hundred, on top of what running it costs. Spent on
+	     running, the same fifteen are ten more studs than a walk; spent here, seven.
+	     Three as fast as they come, and the running between, empty the bar. ]]
+	StaminaCost = 15,
+	-- From the end of one, or from touching down after a jump out of it.
+	Cooldown = 0.7,
+
+	--[[ Times the speed they were running at: 36 from a plain sprint of 26. The
+	     same everywhere up to StartSpeedMax, which is what a light gun or
+	     adrenaline would go past. ]]
+	Boost = 1.4,
+	StartSpeedMax = 37.5,
+	-- Downhill gains a little on that, and no more than this.
+	SpeedMax = 42,
+	--[[ What the floor takes off, a second, and how much more of it every second:
+	     36 to a crouch walk in 0.9 seconds and 22 studs, most of it lost at the
+	     end, so the burst lasts long enough to be felt. ]]
+	Friction = 18,
+	FrictionRise = 27,
+	--[[ And what a slope gives or takes: this times its rise over its run. A flight
+	     of stairs down is worth more than the floor takes at first; the same stairs
+	     up end a slide in half a second. ]]
+	SlopePull = 60,
+	--[[ Degrees a second the way they lean on the stick can bend it. Enough to go
+	     round the car they are sliding at, not enough to turn a corner. ]]
+	SteerRate = 90,
+	-- Pulled back on instead, it stops them this much sooner.
+	BrakeDrag = 45,
+	--[[ Over once it is down to this much of the run it came out of. With the key up
+	     that is walking pace, 18 of 26, and they are on their feet and running
+	     again; held, it goes on to 10, which is a crouch. ]]
+	RisesAt = 0.69,
+	EndsAt = 0.385,
+	MaxTime = 1.6, -- seconds, down the longest hill there is
+
+	--[[ A jump out of it is as high as any other and keeps this much of the speed,
+	     and the air takes AirDrag a second: 13 studs across where a running jump
+	     clears 11. ]]
+	JumpKeep = 0.92,
+	AirDrag = 10,
+	-- And over an edge, or in the air so long, the fall is theirs again.
+	AirTime = 0.7,
+
+	--[[ How long a slide's kill is still a slide's after it is over: the shot that
+	     was already on its way. ]]
+	KillGrace = 0.5,
+
+	--[[ Commons in the way are knocked aside like a shove does it, without a
+	     scratch, and never more than this many in one slide: a slide would otherwise
+	     stop dead in a crowd, because a body does not pass through a body. Nothing
+	     bigger moves for anybody. ]]
+	TackleMax = 4,
+	TackleWidth = 2.6, -- studs either side of the line they are sliding on
+	TackleReach = 13, -- and no further ahead than this, however slow the connection
+
+	-- What it looks like from inside, on top of a crouch (GameConfig.Survivor).
+	CameraDrop = 2.4, -- studs the view lowers by, in place of CrouchCameraDrop
+	CameraRoll = 3, -- degrees it leans
+	CameraWiden = 7, -- degrees of field of view, at the start of it
+})
+
 --[[ Networked hit validation. The client raycasts for responsiveness and the
      server re-checks; these are the tolerances that keep that honest. ]]
 GameConfig.HitValidation = table.freeze({
@@ -590,7 +691,8 @@ GameConfig.Recoil = table.freeze({
 
 GameConfig.Corpses = table.freeze({
 	--[[
-		How many corpses may exist at once. Past this the OLDEST is recycled.
+		How many corpses may exist at once. Past this one of them has to go, the
+		oldest that nobody is looking at first (GoreConfig.Leaving).
 
 		This is what actually decides whether a body lasts its corpseLifetime, and
 		at 26 it decided "no": a horde puts 26 bodies on the floor in seconds, so

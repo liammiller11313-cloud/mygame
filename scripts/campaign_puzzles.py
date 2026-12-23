@@ -29,6 +29,13 @@ round plays:
     the code and the switch order printed exactly once in each text, equal
     to the answer read back out of the same roll; never all one digit, never
     left to right; no placeholder left; the print short enough for the paper.
+  * Shared/Util/WireFlow.lua and Level/Puzzles/TowerFuse.lua, the wires behind
+    tower 1's fuse, over FUSE_DEALS boards: each can be finished, is dark as
+    dealt and stays dark whatever one tile is turned, takes the current into
+    its first tile, needs between FuseTurns' turns, and is like no other of its
+    round; the fewest turns are counted again by brute force on small boards;
+    and three kinds of player who have never seen one play it, to hold how long
+    it takes them and how often each earns the bonus.
 
 A port vouches only for the code it was ported from, so each ported function
 is also held to the exact Luau the port was written from (comments and line
@@ -38,11 +45,9 @@ the other and this fails, naming the function and where the two part.
 Then the config (Kinds' first three are the user's, the bands nest, the
 marker reaches past the arrow's arrival, every cooldown over the packet
 floor, the box and the papers still the sizes their looks are drawn for), the
-format arguments and length of every Campaign Copy line that
-takes any (COPY_ARGS), the phone card's one row (every line that can take it,
-a stamp, a ring readout or an urgent step, fits its 224 px at TextSize.Tiny
-with its widest values, measured in Oswald's advances; a name cut to
-CARD.NameChars), the name test (no name the puzzles place or ask an author for
+format arguments of every Campaign Copy line that takes any (COPY_ARGS), no
+word of the Campaign's that says "beacon" (that the guide's sentences fit the
+card is touch_hud.py's), the name test (no name the puzzles place or ask an author for
 folds to Crossroads' Beacon 1..4), pacing (a slow team's last tower lit before
 overtime, with the worst puzzle budgets) and brute force (one player guessing
 is never quicker than reading; four taking turns can match a reader on the
@@ -91,12 +96,16 @@ MAP_PATH = ("src", "shared", "Config", "MapConfig.lua")
 GAME_PATH = ("src", "shared", "Config", "GameConfig.lua")
 WAYPOINT_PATH = ("src", "client", "UI", "WaypointController.lua")
 CARD_UI_PATH = ("src", "client", "UI", "CampaignController.lua")
-THEME_PATH = ("src", "shared", "Config", "UITheme.lua")
+GUIDE_UI_PATH = ("src", "client", "UI", "CampaignGuide.lua")
 MODEL_PATH = ("src", "server", "Assets", "LightTowerModel.lua")
 SPOTS_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleSpots.lua")
 PROPS_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleProps.lua")
 LOOKS_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleModels.lua")
+TOWERS_PATH = ("src", "server", "Round", "Campaign", "Towers.lua")
 CODE_PATH = ("src", "server", "Level", "Puzzles", "TowerCode.lua")
+FUSE_PATH = ("src", "server", "Level", "Puzzles", "TowerFuse.lua")
+FLOW_PATH = ("src", "shared", "Util", "WireFlow.lua")
+ECONOMY_PATH = ("src", "shared", "Config", "EconomyConfig.lua")
 ORDER_PATH = ("src", "server", "Level", "Puzzles", "TowerOrder.lua")
 
 
@@ -184,6 +193,10 @@ def as_vector(value):
     raise ConfigError(f"expected a Vector3.new(x, y, z), found {value!r}")
 
 
+# The longest a slow player is given to connect the fuse once it is in its box, seconds (fuse_checks plays it).
+CONNECT_WORST = 25
+
+
 # ── the config, read from the Luau ──────────────────────────────────────────
 
 
@@ -212,6 +225,8 @@ try:
     SITES = luau.table_after(CC, "CampaignConfig.Sites = table.freeze({", RESOLVE)
     MODELS = luau.table_after(CC, "CampaignConfig.Models = table.freeze({", RESOLVE)
     COPY = luau.table_after(CC, "CampaignConfig.Copy = table.freeze({", RESOLVE)
+    GUIDE = luau.table_after(CC, "CampaignConfig.Guide = table.freeze({", RESOLVE)
+    NUDGE = luau.table_after(CC, "CampaignConfig.Nudge = table.freeze({", RESOLVE)
     DEBUG = luau.table_after(CC, "CampaignConfig.Debug = table.freeze({", RESOLVE)
     for key in ("SpotRoom", "JunctionSize"):
         PUZZLES[key] = as_vector(PUZZLES[key])
@@ -228,6 +243,15 @@ try:
     INTERACTION = luau.table_after(luau.read(*GAME_PATH), "GameConfig.Interaction = table.freeze({", RESOLVE)
     ARRIVED = int(re.search(r"^local ARRIVED = (\d+)", luau.read(*WAYPOINT_PATH), re.M).group(1))
     PUZZLE_SPOT_RE = re.compile(r"beacon\d+")
+
+    FUSE = luau.read(*FUSE_PATH)
+    FUSE_TRIES = luau_constant(FUSE, "TRIES")
+    FUSE_SHAPES = [
+        int(sides)
+        for sides in re.search(r"^local SHAPES = table\.freeze\(\{([\d, ]+)\}\)", FUSE, re.M).group(1).split(",")
+    ]
+    MAX_ANSWER = int(re.search(r"^GeneratorConfig\.MaxAnswer = (\d+)", GC, re.M).group(1))
+    CLEAN_BONUS = int(re.search(r"^EconomyConfig\.CleanFuseBonus = (\d+)", luau.read(*ECONOMY_PATH), re.M).group(1))
 
     SPOTS = luau.read(*SPOTS_PATH)
     UNMEASURED = luau_constant(SPOTS, "UNMEASURED")
@@ -586,6 +610,208 @@ def order_surfaces(values):  # TowerOrder.surfaces
     return fill(TAG["print"], filled), fill(page, filled)
 
 
+# ── the ports: WireFlow and TowerFuse ───────────────────────────────────────
+#
+# A board is WireFlow.Board as a dict; a tile is its number, from 1, and lists of tiles start at 0 here.
+
+SIDES = (1, 2, 4, 8)  # WireFlow.Sides: Up, Right, Down, Left
+OPPOSITE = {1: 4, 2: 8, 4: 1, 8: 2}  # WireFlow.Opposite
+
+
+def flow_turned(sides, turns):  # WireFlow.turned
+    for _ in range(turns % 4):
+        sides = (sides - 8) * 2 + 1 if sides >= 8 else sides * 2
+    return sides
+
+
+def flow_has(sides, wanted):  # WireFlow.has
+    return sides & wanted == wanted
+
+
+def flow_beside(board, tile, side):  # WireFlow.beside
+    columns = board["columns"]
+    column = (tile - 1) % columns + 1
+    if side == 1:
+        return tile - columns if tile > columns else 0
+    if side == 2:
+        return tile + 1 if column < columns else 0
+    if side == 4:
+        return tile + columns if tile <= columns * (board["rows"] - 1) else 0
+    return tile - 1 if column > 1 else 0
+
+
+def flow_gates(board):  # WireFlow.gates
+    return (board["entry"] - 1) * board["columns"] + 1, board["exit"] * board["columns"]
+
+
+def flow_of(board, turns):  # WireFlow.flow: (depth, from, ends, lit)
+    count = board["columns"] * board["rows"]
+    first, last = flow_gates(board)
+    tiles = board["tiles"]
+    depth, came = [0] * count, [0] * count
+    ends, lit = [], False
+    if not flow_has(flow_turned(tiles[first - 1], turns[first - 1]), 8):
+        ends.append((0, 2, first))
+        return depth, came, ends, lit
+    depth[first - 1], came[first - 1] = 1, 8
+    queue = [first]
+    head = 0
+    while head < len(queue):
+        tile = queue[head]
+        head += 1
+        sides = flow_turned(tiles[tile - 1], turns[tile - 1])
+        for side in SIDES:
+            if side == came[tile - 1] or not flow_has(sides, side):
+                continue
+            if tile == last and side == 2:
+                lit = True
+                continue
+            after = flow_beside(board, tile, side)
+            joined = after > 0 and flow_has(flow_turned(tiles[after - 1], turns[after - 1]), OPPOSITE[side])
+            if not joined:
+                ends.append((tile, side, after))
+            elif depth[after - 1] == 0:
+                depth[after - 1], came[after - 1] = depth[tile - 1] + 1, OPPOSITE[side]
+                queue.append(after)
+    return depth, came, ends, lit
+
+
+def fuse_ways(board, low, high):  # TowerFuse.ways
+    first, last = flow_gates(board)
+    found = []
+    way = [first]
+    used = {first}
+
+    def go(tile):
+        if tile == last and len(way) >= low:
+            found.append(list(way))
+        if len(way) >= high:
+            return
+        for side in SIDES:
+            after = flow_beside(board, tile, side)
+            if after > 0 and after not in used:
+                used.add(after)
+                way.append(after)
+                go(after)
+                way.pop()
+                used.discard(after)
+
+    go(first)
+    return found
+
+
+def fuse_side_to(board, tile, other):  # TowerFuse.lua sideTo
+    for side in SIDES:
+        if flow_beside(board, tile, side) == other:
+            return side
+    return 0
+
+
+def fuse_other_side(sides, place):  # TowerFuse.lua otherSide
+    for side in SIDES:
+        if not flow_has(sides, side):
+            place -= 1
+            if place == 0:
+                return side
+    return 0
+
+
+def fuse_turns_to(sides, wanted):  # TowerFuse.lua turnsTo
+    for turns in range(4):
+        if flow_has(flow_turned(sides, turns), wanted):
+            return turns
+    return None
+
+
+def fuse_fewest(board):  # TowerFuse.fewest
+    first, last = flow_gates(board)
+    best = None
+    used = {first}
+
+    def go(tile, came, spent):
+        nonlocal best
+        for side in SIDES:
+            turns = fuse_turns_to(board["tiles"][tile - 1], came + side) if side != came else None
+            if turns is not None and (best is None or spent + turns < best):
+                if tile == last and side == 2:
+                    best = spent + turns
+                else:
+                    after = flow_beside(board, tile, side)
+                    if after > 0 and after not in used:
+                        used.add(after)
+                        go(after, OPPOSITE[side], spent + turns)
+                        used.discard(after)
+
+    go(first, 8, 0)
+    return best
+
+
+def fuse_lay(rng, ways=fuse_ways):  # TowerFuse.lua lay (`ways`: fuse_checks hands in one that remembers)
+    columns, rows = PUZZLES["FuseColumns"], PUZZLES["FuseRows"]
+    board = {
+        "columns": columns,
+        "rows": rows,
+        "entry": rng.NextInteger(1, rows),
+        "exit": rng.NextInteger(1, rows),
+        "tiles": [0] * (columns * rows),
+    }
+    tiles = board["tiles"]
+    found = ways(board, PUZZLES["FuseRoute"][0], PUZZLES["FuseRoute"][1])
+    if len(found) == 0:
+        return None
+    way = found[rng.NextInteger(1, len(found)) - 1]
+    for place, tile in enumerate(way, start=1):
+        came = 8 if place == 1 else fuse_side_to(board, tile, way[place - 2])
+        to = 2 if place == len(way) else fuse_side_to(board, tile, way[place])
+        tiles[tile - 1] = came + to
+        if rng.NextNumber() < PUZZLES["FuseTee"]:
+            tiles[tile - 1] += fuse_other_side(came + to, rng.NextInteger(1, 2))
+    for tile in range(1, columns * rows + 1):
+        if tiles[tile - 1] == 0:
+            tiles[tile - 1] = FUSE_SHAPES[rng.NextInteger(1, len(FUSE_SHAPES)) - 1]
+        tiles[tile - 1] = flow_turned(tiles[tile - 1], rng.NextInteger(0, 3))
+    first = way[0]
+    tiles[first - 1] = flow_turned(tiles[first - 1], fuse_turns_to(tiles[first - 1], 8) or 0)
+    return board
+
+
+def fuse_key(board):  # TowerFuse.key
+    return "%d:%d:%s" % (board["entry"], board["exit"], ",".join(str(sides) for sides in board["tiles"]))
+
+
+def fuse_deal(rng, dealt, ways=fuse_ways):  # TowerFuse.deal
+    low, high = PUZZLES["FuseTurns"][0], PUZZLES["FuseTurns"][1]
+    for _ in range(FUSE_TRIES):
+        board = fuse_lay(rng, ways)
+        if not board:
+            return None
+        fewest = fuse_fewest(board)
+        key = fuse_key(board)
+        if fewest is not None and low <= fewest <= high and key not in dealt:
+            dealt.add(key)
+            return dict(board, fewest=fewest, budget=fewest + PUZZLES["FuseSlack"])
+    return None
+
+
+def fuse_read(deal, answer):  # TowerFuse.read
+    count = deal["columns"] * deal["rows"]
+    if len(answer) != count + 1:
+        return None, 0
+    turns = []
+    least = 0
+    for tile in range(1, count + 1):
+        turn = answer[tile - 1]
+        if turn < 0 or turn > 3:
+            return None, 0
+        turns.append(turn)
+        least += min(turn, 4 - turn)
+    return turns, max(answer[count], least)
+
+
+def fuse_check(deal, turns):  # TowerFuse.check
+    return flow_of(deal, turns)[3]
+
+
 # What each port above was written from, exactly (campaign_ladder.tight of it).
 # Filled from `--pins`; a function that changes fails the run until its port and
 # this text are brought back into step.
@@ -837,6 +1063,151 @@ LUAU_PORTED = (
         'ine} local page = TAG.texts[values.variant] or TAG.texts[1] return PuzzleConfig.fill(TAG.print, '
         'fill), PuzzleConfig.fill(page, fill) end'
     ),
+    (
+        ('src', 'shared', 'Util', 'WireFlow.lua'),
+        'function WireFlow.turned(',
+        'flow_turned',
+        'function WireFlow.turned(sides: number, turns: number): number for _ = 1, turns % 4 do sides = i'
+        'f sides >= 8 then (sides - 8) * 2 + 1 else sides * 2 end return sides end'
+    ),
+    (
+        ('src', 'shared', 'Util', 'WireFlow.lua'),
+        'function WireFlow.has(',
+        'flow_has',
+        'function WireFlow.has(sides: number, wanted: number): boolean return bit32.band(sides, wanted) ='
+        '= wanted end'
+    ),
+    (
+        ('src', 'shared', 'Util', 'WireFlow.lua'),
+        'function WireFlow.beside(',
+        'flow_beside',
+        'function WireFlow.beside(board: Board, tile: number, side: number): number local columns = board'
+        '.columns local column = (tile - 1) % columns + 1 if side == 1 then return if tile > columns then'
+        ' tile - columns else 0 elseif side == 2 then return if column < columns then tile + 1 else 0 els'
+        'eif side == 4 then return if tile <= columns * (board.rows - 1) then tile + columns else 0 end r'
+        'eturn if column > 1 then tile - 1 else 0 end'
+    ),
+    (
+        ('src', 'shared', 'Util', 'WireFlow.lua'),
+        'function WireFlow.gates(',
+        'flow_gates',
+        'function WireFlow.gates(board: Board): (number, number) return (board.entry - 1) * board.columns'
+        ' + 1, board.exit * board.columns end'
+    ),
+    (
+        ('src', 'shared', 'Util', 'WireFlow.lua'),
+        'function WireFlow.flow(',
+        'flow_of',
+        'function WireFlow.flow(board: Board, turns: {number}): Flow local count = board.columns * board.'
+        'rows local first, last = WireFlow.gates(board) local depth, from = table.create(count, 0), table'
+        '.create(count, 0) local ends: {End} = {} local flow = {depth = depth, from = from, ends = ends, '
+        'lit = false} if not WireFlow.has(WireFlow.turned(board.tiles[first], turns[first]), 8) then tabl'
+        'e.insert(ends, {tile = 0, side = 2, next = first}) return flow end depth[first], from[first] = 1'
+        ', 8 local queue = {first} local head = 1 while head <= #queue do local tile = queue[head] head +'
+        '= 1 local sides = WireFlow.turned(board.tiles[tile], turns[tile]) for _, side in SIDES do if sid'
+        'e == from[tile] or not WireFlow.has(sides, side) then continue end if tile == last and side == 2'
+        ' then flow.lit = true continue end local next = WireFlow.beside(board, tile, side) local joined '
+        '= next > 0 and WireFlow.has(WireFlow.turned(board.tiles[next], turns[next]), OPPOSITE[side]) if '
+        'not joined then table.insert(ends, {tile = tile, side = side, next = next}) elseif depth[next] ='
+        '= 0 then depth[next], from[next] = depth[tile] + 1, OPPOSITE[side] table.insert(queue, next) end'
+        ' end end return flow end'
+    ),
+    (
+        ('src', 'server', 'Level', 'Puzzles', 'TowerFuse.lua'),
+        'function TowerFuse.ways(',
+        'fuse_ways',
+        'function TowerFuse.ways(board: WireFlow.Board, low: number, high: number): {{number}} local firs'
+        't, last = WireFlow.gates(board) local found = {} local way = {first} local used = {[first] = tru'
+        'e} local function go(tile: number) if tile == last and #way >= low then table.insert(found, tabl'
+        'e.clone(way)) end if #way >= high then return end for _, side in SIDES do local next = WireFlow.'
+        'beside(board, tile, side) if next > 0 and not used[next] then used[next] = true table.insert(way'
+        ', next) go(next) table.remove(way) used[next] = nil end end end go(first) return found end'
+    ),
+    (
+        ('src', 'server', 'Level', 'Puzzles', 'TowerFuse.lua'),
+        'local function sideTo(',
+        'fuse_side_to',
+        'local function sideTo(board: WireFlow.Board, tile: number, other: number): number for _, side in'
+        ' SIDES do if WireFlow.beside(board, tile, side) == other then return side end end return 0 end'
+    ),
+    (
+        ('src', 'server', 'Level', 'Puzzles', 'TowerFuse.lua'),
+        'local function otherSide(',
+        'fuse_other_side',
+        'local function otherSide(sides: number, place: number): number for _, side in SIDES do if not Wi'
+        'reFlow.has(sides, side) then place -= 1 if place == 0 then return side end end end return 0 end'
+    ),
+    (
+        ('src', 'server', 'Level', 'Puzzles', 'TowerFuse.lua'),
+        'local function turnsTo(',
+        'fuse_turns_to',
+        'local function turnsTo(sides: number, wanted: number): number? for turns = 0, 3 do if WireFlow.h'
+        'as(WireFlow.turned(sides, turns), wanted) then return turns end end return nil end'
+    ),
+    (
+        ('src', 'server', 'Level', 'Puzzles', 'TowerFuse.lua'),
+        'function TowerFuse.fewest(',
+        'fuse_fewest',
+        'function TowerFuse.fewest(board: WireFlow.Board): number? local first, last = WireFlow.gates(boa'
+        'rd) local best: number? = nil local used = {[first] = true} local function go(tile: number, from'
+        ': number, spent: number) for _, side in SIDES do local turns = if side ~= from then turnsTo(boar'
+        'd.tiles[tile], from + side) else nil if turns and (best == nil or spent + turns < best) then if '
+        'tile == last and side == 2 then best = spent + turns else local next = WireFlow.beside(board, ti'
+        'le, side) if next > 0 and not used[next] then used[next] = true go(next, OPPOSITE[side], spent +'
+        ' turns) used[next] = nil end end end end end go(first, 8, 0) return best end'
+    ),
+    (
+        ('src', 'server', 'Level', 'Puzzles', 'TowerFuse.lua'),
+        'local function lay(',
+        'fuse_lay',
+        'local function lay(random: Random): WireFlow.Board? local columns, rows = PUZZLES.FuseColumns, P'
+        'UZZLES.FuseRows local board = {columns = columns, rows = rows, entry = random:NextInteger(1, row'
+        's), exit = random:NextInteger(1, rows), tiles = table.create(columns * rows, 0)} local ways = To'
+        'werFuse.ways(board, PUZZLES.FuseRoute[1], PUZZLES.FuseRoute[2]) if #ways == 0 then return nil en'
+        'd local way = ways[random:NextInteger(1, #ways)] for place, tile in way do local from = if place'
+        ' == 1 then 8 else sideTo(board, tile, way[place - 1]) local to = if place == #way then 2 else si'
+        'deTo(board, tile, way[place + 1]) board.tiles[tile] = from + to if random:NextNumber() < PUZZLES'
+        '.FuseTee then board.tiles[tile] += otherSide(from + to, random:NextInteger(1, 2)) end end for ti'
+        'le = 1, columns * rows do if board.tiles[tile] == 0 then board.tiles[tile] = SHAPES[random:NextI'
+        'nteger(1, #SHAPES)] end board.tiles[tile] = WireFlow.turned(board.tiles[tile], random:NextIntege'
+        'r(0, 3)) end local first = way[1] board.tiles[first] = WireFlow.turned(board.tiles[first], turns'
+        'To(board.tiles[first], 8) or 0) return board end'
+    ),
+    (
+        ('src', 'server', 'Level', 'Puzzles', 'TowerFuse.lua'),
+        'function TowerFuse.key(',
+        'fuse_key',
+        'function TowerFuse.key(board: WireFlow.Board): string return string.format("%d:%d:%s", board.ent'
+        'ry, board.exit, table.concat(board.tiles, ",")) end'
+    ),
+    (
+        ('src', 'server', 'Level', 'Puzzles', 'TowerFuse.lua'),
+        'function TowerFuse.deal(',
+        'fuse_deal',
+        'function TowerFuse.deal(random: Random, dealt: {[string]: boolean}): Deal? local low, high = PUZ'
+        'ZLES.FuseTurns[1], PUZZLES.FuseTurns[2] for _ = 1, TRIES do local board = lay(random) if not boa'
+        'rd then return nil end local fewest = TowerFuse.fewest(board) local key = TowerFuse.key(board) i'
+        'f fewest and fewest >= low and fewest <= high and not dealt[key] then dealt[key] = true return {'
+        'columns = board.columns, rows = board.rows, entry = board.entry, exit = board.exit, tiles = boar'
+        'd.tiles, fewest = fewest, budget = fewest + PUZZLES.FuseSlack} end end return nil end'
+    ),
+    (
+        ('src', 'server', 'Level', 'Puzzles', 'TowerFuse.lua'),
+        'function TowerFuse.read(',
+        'fuse_read',
+        'function TowerFuse.read(deal: Deal, answer: {number}): ({number}?, number) local count = deal.co'
+        'lumns * deal.rows if #answer ~= count + 1 then return nil, 0 end local turns = {} local least = '
+        '0 for tile = 1, count do local turn = answer[tile] if turn < 0 or turn > 3 then return nil, 0 en'
+        'd turns[tile] = turn least += math.min(turn, 4 - turn) end return turns, math.max(answer[count +'
+        ' 1], least) end'
+    ),
+    (
+        ('src', 'server', 'Level', 'Puzzles', 'TowerFuse.lua'),
+        'function TowerFuse.check(',
+        'fuse_check',
+        'function TowerFuse.check(deal: Deal, turns: {number}): boolean return WireFlow.flow(deal, turns)'
+        '.lit end'
+    ),
 )
 
 
@@ -915,6 +1286,30 @@ def config_checks():
     floor = PUZZLES["PacketFloor"]
     for key in ("CodeCooldown", "SwitchCooldown", "PanelCooldown"):
         check(floor <= PUZZLES[key], f"PacketFloor ({floor}) is over {key} ({PUZZLES[key]}): a fair retry would be dropped")
+    check(floor <= PUZZLES["FuseCooldown"], f"PacketFloor ({floor}) is over FuseCooldown ({PUZZLES['FuseCooldown']})")
+    tiles = PUZZLES["FuseColumns"] * PUZZLES["FuseRows"]
+    check(
+        tiles + 1 <= MAX_ANSWER,
+        f"a fuse's board of {tiles} tiles answers with {tiles + 1} numbers, over GeneratorConfig.MaxAnswer "
+        f"({MAX_ANSWER}): Pack.sanitise would refuse every answer and nobody could connect it",
+    )
+    check(
+        2 <= PUZZLES["FuseTurns"][0] <= PUZZLES["FuseTurns"][1] and PUZZLES["FuseSlack"] >= 0,
+        f"FuseTurns {list(PUZZLES['FuseTurns'])} must start at 2 or more (never lit by one lucky tap), in order, with a "
+        f"FuseSlack of 0 or more",
+    )
+    towers = luau.read(*TOWERS_PATH)
+    most, half = luau_constant(towers, "HEAD_START_MOST"), luau_constant(towers, "HALF")
+    check(
+        0 < PUZZLES["FuseCharge"] <= most < half,
+        f"FuseCharge ({PUZZLES['FuseCharge']}) must be over 0 and no more than Towers' HEAD_START_MOST ({most}), itself "
+        f"under HALF ({half}), where the horde is called",
+    )
+    check(
+        PUZZLES["FuseLetThrough"] >= 4 * CONNECT_WORST,
+        f"FuseLetThrough ({PUZZLES['FuseLetThrough']} s) lets a fuse through before a slow player ({CONNECT_WORST} s) has "
+        f"had four goes at it: the mini game would finish itself",
+    )
     check(PUZZLES["RayBudget"] > 0, f"TowerPuzzles.RayBudget is {PUZZLES['RayBudget']}: the spot search could measure nothing")
     check(1 <= PUZZLES["SpotKeep"] <= PUZZLES["SpotBudget"], "SpotKeep must be at least 1 and no more than SpotBudget")
     check(
@@ -1025,6 +1420,164 @@ def template_checks():
     widest = {"tower": TOWERS["MaxTowers"], "code": " ".join("8" * digits), "sequence": ", ".join(longest), "tech": "", "date": "", "line": ""}
     print_fits(fill(NOTE["print"], widest), "the note with its longest values")
     print_fits(fill(TAG["print"], widest), "the tag with its longest values")
+
+
+# ── the fuse's boards, and who plays them ───────────────────────────────────
+
+FUSE_DEALS = 2000
+# Who plays: seconds to think before each tile, how often they turn one once too often, how far ahead they look.
+PLAYERS = {
+    "careful": {"think": 1.0, "slip": 0.02, "look": 3},
+    "ordinary": {"think": 0.9, "slip": 0.05, "look": 2},
+    "careless": {"think": 0.6, "slip": 0.15, "look": 1},
+}
+SECONDS_TO_LOOK, SECONDS_A_TAP = 1.5, 0.32
+
+
+def play_fuse(deal, rng, think, slip, look):
+    """Somebody who has never seen the board, at it. They follow the light: they turn the tile it stops at until
+    it takes the current on, toward the lamp where they can and where it looks, `look` tiles ahead, as if one could
+    go on; they turn back and try another way when they are stuck. Returns their turns and their seconds."""
+    tiles = list(deal["tiles"])
+    board = dict(deal, tiles=tiles)
+    still = [0] * len(tiles)
+    first, last = flow_gates(board)
+    columns = board["columns"]
+    used, seconds = 0, SECONDS_TO_LOOK
+
+    def ways_on(tile, came, seen):
+        for side in SIDES:
+            if side == came or fuse_turns_to(tiles[tile - 1], came + side) is None:
+                continue
+            after = flow_beside(board, tile, side)
+            if tile == last and side == 2:
+                yield side, 0
+            elif after > 0 and after not in seen:
+                yield side, after
+
+    def hopeful(tile, came, seen, ahead):
+        return ahead == 0 or any(
+            after == 0 or hopeful(after, OPPOSITE[side], seen | {after}, ahead - 1)
+            for side, after in ways_on(tile, came, seen)
+        )
+
+    def go(tile, came, seen):
+        nonlocal used, seconds
+        choices = []
+        for side, after in ways_on(tile, came, seen):
+            if after == 0:
+                choices.append((-9, side, after))
+            elif hopeful(after, OPPOSITE[side], seen | {after}, look - 1):
+                column, row = (after - 1) % columns + 1, (after - 1) // columns + 1
+                away = columns - column + abs(row - board["exit"])
+                choices.append((away + rng.NextNumber(0, 0.9), side, after))
+        for _, side, after in sorted(choices):
+            seconds += think * rng.NextNumber(0.6, 1.5)
+            while not flow_has(tiles[tile - 1], came + side) or rng.NextNumber() < slip:
+                tiles[tile - 1] = flow_turned(tiles[tile - 1], 1)
+                used += 1
+                seconds += SECONDS_A_TAP * rng.NextNumber(0.7, 1.4)
+            if after == 0 or go(after, OPPOSITE[side], seen | {after}):
+                return True
+        return False
+
+    done = go(first, 8, {first})
+    check(done and flow_of(board, still)[3], f"a player finds no way across the board {fuse_key(deal)}")
+    return used, seconds
+
+
+def at_share(values, share):
+    return sorted(values)[int(len(values) * share)]
+
+
+def fuse_checks():
+    """Every board dealt keeps TowerFuse's promises. Returns what the summary says of them."""
+    remembered = {}
+
+    def ways(board, low, high):  # fuse_ways, once for each pair of rows
+        key = (board["entry"], board["exit"])
+        if key not in remembered:
+            remembered[key] = fuse_ways(board, low, high)
+        return remembered[key]
+
+    # The fewest turns, counted again without any of the port's cleverness: every way to turn a small board.
+    rng = Rng(4)
+    for number in range(8):
+        small = {"columns": 3, "rows": 2, "entry": rng.NextInteger(1, 2), "exit": rng.NextInteger(1, 2)}
+        small["tiles"] = [flow_turned(FUSE_SHAPES[rng.NextInteger(1, len(FUSE_SHAPES)) - 1], rng.NextInteger(0, 3)) for _ in range(6)]
+        lit = [sum(turns) for turns in itertools.product(range(4), repeat=6) if flow_of(small, turns)[3]]
+        counted = min(lit) if lit else None
+        check(
+            fuse_fewest(small) == counted,
+            f"small board {number} ({fuse_key(small)}): TowerFuse.fewest says {fuse_fewest(small)}, trying every way "
+            f"to turn it says {counted}",
+        )
+
+    low, high = PUZZLES["FuseTurns"]
+    rows_met, keys, needed, shapes = set(), set(), [], {2: 0, 3: 0}
+    played = {name: ([], [], []) for name in PLAYERS}
+    for seed in range(FUSE_DEALS):
+        rng = Rng(seed)
+        dealt = set()
+        deal = fuse_deal(rng, dealt, ways)
+        if not check(deal is not None, f"seed {seed}: no board in {FUSE_TRIES} tries: the fuse would connect by being fitted"):
+            return None
+        what = f"seed {seed}, board {fuse_key(deal)}"
+        first, _ = flow_gates(deal)
+        depth, _, ends, lit = flow_of(deal, [0] * len(deal["tiles"]))
+        check(not lit, f"{what}: the lamp is lit as dealt")
+        check(depth[first - 1] == 1 and len(ends) > 0, f"{what}: the first tile does not take the current, so nothing shows how it runs")
+        check(low <= deal["fewest"] <= high, f"{what}: it needs {deal['fewest']} turns, outside FuseTurns {[low, high]}")
+        check(deal["budget"] == deal["fewest"] + PUZZLES["FuseSlack"], f"{what}: its budget is not its fewest turns and FuseSlack")
+        rows_met.add((deal["entry"], deal["exit"]))
+        keys.add(fuse_key(deal))
+        needed.append(deal["fewest"])
+        for sides in deal["tiles"]:
+            shapes[bin(sides).count("1")] += 1
+        if seed < 300:
+            for tile in range(len(deal["tiles"])):
+                for turn in (1, 2, 3):
+                    turns = [0] * len(deal["tiles"])
+                    turns[tile] = turn
+                    check(not fuse_check(deal, turns), f"{what}: turning tile {tile + 1} alone lights the lamp")
+        if seed < 250:
+            again = fuse_deal(Rng(seed), dealt, ways)
+            check(again is not None and fuse_key(again) != fuse_key(deal), f"{what}: a second one in its round is the same, or none")
+            for name, kind in PLAYERS.items():
+                used, seconds = play_fuse(deal, rng, **kind)
+                played[name][0].append(used)
+                played[name][1].append(seconds)
+                played[name][2].append(used <= deal["budget"])
+        if problems:
+            return None
+    rows = PUZZLES["FuseRows"]
+    check(len(rows_met) == rows * rows, f"{FUSE_DEALS} boards put the fuse and the lamp in only {len(rows_met)} pairs of rows")
+    check(len(keys) >= FUSE_DEALS * 0.99, f"{FUSE_DEALS} boards were only {len(keys)} different ones")
+    check(at_share(needed, 0.5) >= (low + high) / 2 - 2, f"half the boards need {at_share(needed, 0.5)} turns or fewer: too few")
+
+    # What comes back: a board's shape, every tile's turns in range, and never fewer turns than those can have taken.
+    count = len(deal["tiles"])
+    for answer, why in (([0] * count, "a number short"), ([0] * (count + 2), "a number over"),
+                        ([4] + [0] * count, "a tile turned 4"), ([-1] + [0] * count, "a tile turned -1"), ([], "nothing")):
+        check(fuse_read(deal, answer) == (None, 0), f"TowerFuse.read takes an answer with {why}")
+    check(fuse_read(deal, [1, 2, 3] + [0] * (count - 3) + [0]) == ([1, 2, 3] + [0] * (count - 3), 4), "a claim of no turns at all is believed")
+    check(fuse_read(deal, [1] + [0] * (count - 1) + [9])[1] == 9, "TowerFuse.read forgets turns that were made")
+
+    # Ten to twenty seconds for somebody new, about a dozen turns, and a bonus that care earns.
+    used, seconds, clean = played["ordinary"]
+    check(
+        10 <= at_share(seconds, 0.5) <= 20 and at_share(seconds, 0.9) <= CONNECT_WORST,
+        f"the fuse's board takes somebody new {at_share(seconds, 0.5):.0f} s, one in ten over {at_share(seconds, 0.9):.0f}: "
+        f"it is meant for ten to twenty, and the pacing below gives it {CONNECT_WORST}",
+    )
+    check(9 <= at_share(used, 0.5) <= 15, f"the fuse's board takes somebody new {at_share(used, 0.5)} turns, not a dozen or so")
+    share = {name: sum(played[name][2]) / len(played[name][2]) for name in PLAYERS}
+    check(
+        share["careful"] >= 0.65 and share["careless"] <= 0.65 and share["careful"] > share["ordinary"] > share["careless"],
+        "the clean job goes to " + ", ".join(f"{100 * part:.0f}% of {name} players" for name, part in share.items())
+        + ": care should earn it more often than not, and haste should not",
+    )
+    return at_share(used, 0.5), at_share(seconds, 0.5), share
 
 
 # ── the spot search on synthetic worlds ─────────────────────────────────────
@@ -1833,95 +2386,52 @@ def deal_checks():
 # said; s: a name, the spoken code or the spoken order, a boss or a panel's title). "" takes none.
 COPY_ARGS = {
     "SayFuse": "d", "SayCode": "d", "SaySwitches": "d", "SayPanel": "d", "SayGotFuse": "", "SayReadCode": "s",
-    "SayReadOrder": "s", "ClauseFuse": "d", "ClauseCode": "d", "ClauseSwitches": "d", "ClausePanel": "d",
-    "HintFuse": "d", "HintFuseCarry": "d", "HintFuseHeld": "s", "HintCode": "d", "HintCodeKnown": "sd",
-    "HintSwitches": "d", "HintSwitchesKnown": "sd", "HintPanel": "d", "RingSealed": "", "RingFuse": "",
-    "RingFuseCarry": "", "RingFuseHeld": "s", "RingCode": "", "RingCodeKnown": "s", "RingSwitches": "",
-    "RingSwitchesKnown": "s", "RingPanel": "", "StampReady": "d", "StampFuseDropped": "", "ArrowFuse": "",
-    "ArrowNote": "", "ArrowTag": "", "PromptFuse": "", "PadHeading": "d", "PadStatus": "", "SwitchTitle": "d",
-    "SwitchInstruction": "", "PanelTitle": "ds", "BoxNoFuse": "", "BoxLocked": "", "BoxSwitches": "",
-    "BoxWiring": "", "BoxReady": "", "ReplyStepUp": "", "ReplyWait": "", "ReplyLocked": "", "ReplyWrongCode": "",
+    "SayReadOrder": "s", "SayFuseIn": "", "ClauseFuse": "d", "ClauseConnect": "d", "ClauseCode": "d", "ClauseSwitches": "d",
+    "ClausePanel": "d", "StampReady": "d", "StampFuseDropped": "", "StampFuseIn": "", "StampCleanFuse": "ss",
+    "ArrowFuse": "", "ArrowConnect": "", "ArrowNote": "", "ArrowTag": "", "PromptNoFuse": "", "PromptFuse": "",
+    "PromptConnect": "", "FuseTitle": "", "FuseTouch": "", "FuseMouse": "", "FusePad": "", "FuseMouseBack": "",
+    "FusePadBack": "", "FuseBonus": "s", "FuseLabel": "", "LampLabel": "", "PadHeading": "d", "SwitchTitle": "d",
+    "PanelTitle": "ds", "BoxNoFuse": "", "BoxLocked": "", "BoxSwitches": "",
+    "BoxWiring": "", "BoxConnect": "", "BoxReady": "", "BoxLit": "",
+    "ReplyConnected": "", "ReplyClean": "", "ReplyGap": "", "ReplyStepUp": "", "ReplyWait": "", "ReplyLocked": "", "ReplyWrongCode": "",
     "ReplyUnlocked": "", "ReplyWrongOrder": "", "ReplySwitchesSet": "", "ReplyFault": "", "ReplyFixed": "",
     "ReplyDone": "", "ReplyFuseTaken": "", "ReplyPutDown": "", "ReplyNoFuse": "",
     # Every other Campaign line that takes an argument, and two the lobby and the finale show bare. A wave
-    # (LobbyTowers, SayNoSites, SayNoSitesSignal, Poster*, HintNoSites, WaveLabel, FinaleLabel), a count
-    # (LobbyTowers' and the posters' towers lit and total), a percentage (RingLighting) or the boss's name
-    # (SayThreat) where it is not the tower. HintHoldOut takes none, though the card passes it the finale
-    # wave all the same (COPY_SPARE_ARGS).
+    # (LobbyTowers, SayNoSites, SayNoSitesSignal, Poster*, WaveLabel, FinaleLabel), a count (LobbyTowers' and the
+    # posters' towers lit and total, StampToGo's still to go) or the boss's name (SayThreat) where it is not the
+    # tower.
     "LobbyTowers": "dd", "LobbyFinale": "", "ClauseTower": "d", "ClauseSignal": "d", "ClauseFinaleSignal": "d",
     "SayUnlock": "d", "SayLit": "d", "SayThreat": "sd", "SayBlown": "d", "SayRelit": "d", "SayAllLitSignal": "d",
     "SayNoSites": "d", "SayNoSitesSignal": "d", "PosterVerdictWin": "dd", "PosterVerdictLoss": "ddd",
     "PosterVerdictFinale": "dd", "PosterVerdictWally": "dd", "PosterVerdictWatched": "dd", "PosterVerdictLossNoTowers": "d",
-    "PosterVerdictFinaleSignal": "dd", "PosterReached": "d", "HintGetTo": "d", "HintOut": "d",
-    "HintPowerOnTower": "d", "HintThreat": "d", "HintHoldOut": "", "HintNoSites": "d", "RingLighting": "d",
-    "StampLit": "d", "StampLost": "d", "ArrowTower": "d", "WaveLabel": "d", "FinaleLabel": "d",
+    "PosterVerdictFinaleSignal": "dd", "PosterReached": "d", "StampLit": "d", "StampToGo": "dd", "StampAllLit": "",
+    "StampLost": "d", "ClauseSignalStart": "", "ArrowTower": "d", "WaveLabel": "d", "FinaleLabel": "d",
 }
-# A player's name on the card: Roblox display names run to 20 characters.
-LONGEST_NAME = "W" * 20
+
+
+def words_in(table, name):
+    """(name, line) for every line of a config table, tables in it included."""
+    for key, value in table.items() if isinstance(table, dict) else enumerate(table, 1):
+        if isinstance(value, str):
+            yield f"{name}.{key}", value
+        elif isinstance(value, (dict, list)):
+            yield from words_in(value, f"{name}.{key}")
 
 
 def copy_checks():
-    longest_code = " ".join("8" * PUZZLES["CodeDigits"])
-    longest_order = ", ".join(sorted(WIRES, key=len, reverse=True)[: PUZZLES["SwitchCount"]])
     for key, wanted in COPY_ARGS.items():
         text = COPY.get(key)
         if not check(isinstance(text, str), f"Copy.{key} is missing"):
             continue
         found = "".join(re.findall(r"%([ds])", text.replace("%%", "")))
         check(found == wanted, f"Copy.{key} takes %{', %'.join(found) or ' nothing'}, but the code passes {wanted or 'nothing'}: {text!r}")
-        check("beacon" not in text.lower(), f"Copy.{key} says \"beacon\" on screen: {text!r}")
-        if key.startswith(("Hint", "Ring")):
-            subs = {
-                "HintFuseHeld": LONGEST_NAME, "RingFuseHeld": LONGEST_NAME, "HintCodeKnown": longest_code,
-                "RingCodeKnown": longest_code, "HintSwitchesKnown": longest_order, "RingSwitchesKnown": longest_order,
-            }
-            values = [subs.get(key, "") if kind == "s" else str(TOWERS["MaxTowers"]) for kind in wanted]
-            shown = text
-            for value in values:
-                shown = re.sub(r"%[ds]", lambda _m, v=value: v, shown, count=1)
-            check(len(shown) <= 52, f"Copy.{key} is {len(shown)} characters with its longest values (at most 52): {shown!r}")
+    # A beacon is Crossroads' own, and nobody in Campaign may be sent to one.
+    for table, name in ((COPY, "Copy"), (GUIDE, "Guide"), (NUDGE, "Nudge")):
+        for where, text in words_in(table, name):
+            check("beacon" not in text.lower(), f'{where} says "beacon" to a Campaign player: {text!r}')
 
 
-# ── the phone card's one row ────────────────────────────────────────────────
-#
-# On a phone the Campaign card is one row, CompactWidth less two Pad (224 reference px), drawn at the 0.75
-# floor, where TextSize.Tiny (12) is the 9 real px no text may go under (docs/UI_MOTION.md). A stamp, the
-# readout of the ring a player stands in or an urgent step line takes it, TextScaled (CampaignController's
-# newLine), so a line too wide for 224 px at 12 is drawn smaller than that. The 52-character cap above is the
-# desktop's proxy; this measures.
-
-# Oswald Regular (UITheme.Font.Heading, the face of every line that can take the row), thousandths of an em
-# per character, read from the TTF's hmtx table. No kerning, so a sum is never narrower than Roblox draws it
-# (checked against a kerned layout of every line below: 0 to 143 per mille wider). Anything else counts a
-# whole em, as a fallback glyph would.
-OSWALD_EM = {
-    " ": 229, "A": 492, "B": 524, "C": 515, "D": 527, "E": 407, "F": 391, "G": 535, "H": 561, "I": 248,
-    "J": 301, "K": 495, "L": 397, "M": 660, "N": 528, "O": 539, "P": 480, "Q": 541, "R": 519, "S": 473,
-    "T": 413, "U": 543, "V": 505, "W": 729, "X": 482, "Y": 481, "Z": 417, "0": 517, "1": 378, "2": 478,
-    "3": 477, "4": 483, "5": 476, "6": 503, "7": 386, "8": 499, "9": 502, ",": 187, ".": 188, "'": 127,
-    "%": 891, "—": 1030, "–": 559, "-": 303, ":": 197, "·": 176, "…": 553, "?": 483, "!": 208,
-}
-# Every Copy line that can take the row: the stamps (onBeat), the ring readouts (readoutFor, RingLighting
-# measured with its dots below) and the urgent step lines (stepFor: the target's puzzle, a tower under
-# attack). puzzleWords' lines are all here, the ring's and the step line's, but for HintSwitchesKnown, which
-# is measured only if the code builds a phone's step line with it (phone_row_checks asks).
-PHONE_LINES = (
-    "StampLit", "StampLost", "StampReady", "StampFuseDropped", "StampPower", "HudSignal", "StampLive",
-    "StampSignal", "StampChopper", "RingIdle", "RingBlocked", "RingLit", "RingRelight", "RingSealed", "RingFuse",
-    "RingFuseCarry", "RingFuseHeld", "RingCode", "RingCodeKnown", "RingSwitches", "RingSwitchesKnown",
-    "RingPanel", "HintFuse", "HintFuseCarry", "HintFuseHeld", "HintCode", "HintCodeKnown", "HintSwitches",
-    "HintPanel", "HintThreat",
-)
-# What each %s on the row is filled with: a display name, the spoken code or the spoken order.
-PHONE_TEXT = {
-    "RingFuseHeld": "name", "HintFuseHeld": "name", "RingCodeKnown": "code", "HintCodeKnown": "code",
-    "RingSwitchesKnown": "order", "HintSwitchesKnown": "order",
-}
 FORMAT_FIELD = re.compile(r"%[-+ #0]*\d*(?:\.\d+)?[a-zA-Z]")
-
-
-def oswald_em(text):
-    return sum(OSWALD_EM.get(ch, 1000) for ch in text) / 1000
 
 
 def format_fields(line):
@@ -1929,101 +2439,10 @@ def format_fields(line):
     return [field[-1] for field in FORMAT_FIELD.findall(line.replace("%%", ""))]
 
 
-def formatted(line, values):
-    """`line` as string.format draws it with `values`, in order."""
-    queue = list(values)
-    return re.sub(r"%%|" + FORMAT_FIELD.pattern, lambda m: "%" if m.group(0) == "%%" else str(queue.pop(0)), line)
-
-
 def scoped(path, header):
     """luau.tight() of the top-level function `header` in the file at `path`, or None when it has none."""
     body = luau.body_of(luau.read(*path), header)
     return luau.tight(body + "\nend") if body is not None else None
-
-
-def phone_row_checks():
-    """Every line that can take the phone card's one row fits it at TextSize.Tiny with its widest values.
-    Returns how many lines it measured."""
-    card = luau.read(*CARD_UI_PATH)
-    sizes = luau.numbers_in(card, "local CARD = table.freeze({", "CompactWidth", "Pad")
-    cut = re.search(r"^\tNameChars = (\d+),", luau.block_after(card, "local CARD = table.freeze({"), re.M)
-    # A display name runs to 20 characters. On a phone, carrierOf leaves one of NameChars or fewer whole, and cuts
-    # a longer one to NameChars (the last an ellipsis, narrower than a W) only when Roblox measures its line too
-    # wide for the row; so NameChars W's is the widest name the row ever draws. No NameChars: no name is cut.
-    name_chars = min(int(cut.group(1)), 20) if cut else 20
-    theme = luau.read(*THEME_PATH)
-    tiny = luau.numbers_in(theme, "UITheme.TextSize = table.freeze({", "Tiny")["Tiny"]
-    row = sizes["CompactWidth"] - 2 * sizes["Pad"]
-    room = row / tiny
-    check(
-        re.search(r"^\tHeading = Enum\.Font\.Oswald,", luau.block_after(theme, "UITheme.Font = table.freeze({"), re.M)
-        is not None,
-        "UITheme.Font.Heading is no longer Oswald, the face OSWALD_EM measures the phone card's row in",
-    )
-    layout = scoped(CARD_UI_PATH, "local function applyLayout(") or ""
-    check(
-        "UDim2.fromOffset(if compact then CARD.CompactWidth else CARD.Width, cardHeight())" in layout
-        and "label.Size = UDim2.new(1, -CARD.Pad * 2, 0, height)" in layout,
-        "applyLayout no longer makes the phone's row CompactWidth less two Pad wide, the width phone_row_checks "
-        "measures every line that can take it against",
-    )
-
-    # Which lines can take the row, from the code that builds them.
-    words = scoped(CARD_UI_PATH, "local function puzzleWords(") or ""
-    lines = list(PHONE_LINES)
-    if not re.search(r"\bif inRing or state\.compact then string\.format\(COPY\.RingSwitchesKnown, shown\)", words):
-        lines.append("HintSwitchesKnown")  # a phone builds the switch order's step line as the desktop does
-    named = set(re.findall(r"\bCOPY\.(\w+)", words))
-    for header in ("local function onBeat(", "local function readoutFor("):
-        named |= set(re.findall(r"\bCOPY\.(\w+)", scoped(CARD_UI_PATH, header) or ""))
-    steps = scoped(CARD_UI_PATH, "local function stepFor(") or ""
-    for urgent in re.findall(r"\breturn ((?:(?!\breturn\b).)*?), FONT\.\w+, true\b", steps):
-        named |= set(re.findall(r"\bCOPY\.(\w+)", urgent))
-    if "HintSwitchesKnown" not in lines:
-        named.discard("HintSwitchesKnown")
-    for key in sorted(named - set(lines) - {"RingLighting"}):
-        check(
-            False,
-            f"Copy.{key} can take the phone card's one row (a stamp, a ring readout or an urgent step line) but "
-            "phone_row_checks does not measure it: add it to PHONE_LINES",
-        )
-    check(
-        len(named) >= 25, f"the phone row's producers named only {len(named)} Copy lines; their patterns stopped matching"
-    )
-
-    # Each at its widest: the widest tower number, code and switch bank by advance, the widest name.
-    tower = max((str(n) for n in range(1, TOWERS["MaxTowers"] + 1)), key=oswald_em)
-    digit = int(max("0123456789", key=oswald_em))
-    count = PUZZLES["SwitchCount"]
-    bank = sorted(WIRES, key=oswald_em, reverse=True)[:count]
-    fills = {
-        "name": "W" * name_chars,
-        "code": code_spoken({"digits": [digit] * PUZZLES["CodeDigits"]}),
-        "order": order_spoken({"bank": bank, "order": list(range(1, count + 1))}),
-    }
-    for key in lines:
-        line = COPY.get(key)
-        if not check(isinstance(line, str), f"Copy.{key} is missing"):
-            continue
-        values = [tower if field == "d" else fills.get(PHONE_TEXT.get(key)) for field in format_fields(line)]
-        if not check(
-            None not in values, f"phone_row_checks does not know what fills Copy.{key}'s %s: add it to PHONE_TEXT"
-        ):
-            continue
-        shown = formatted(line, values)
-        check(
-            oswald_em(shown) <= room,
-            f"Copy.{key} is {oswald_em(shown):.2f} em with its widest values, over the {room:.2f} that fit the phone "
-            f"card's {row}-px row at TextSize.Tiny ({tiny}): TextScaled would draw it under 9 real px: {shown!r}",
-        )
-    # The readout while a ring fills: the percentage and a dot per worker out of MaxWorkers, an em each (not Oswald's).
-    lighting = formatted(COPY.get("RingLighting", ""), [100]) + " " + "●" * TOWERS["MaxWorkers"]
-    check(
-        oswald_em(lighting) <= room,
-        f"the ring readout {lighting!r} is {oswald_em(lighting):.2f} em, over the {room:.2f} that fit the phone "
-        "card's row",
-    )
-    return len(lines) + 1
 
 
 def fold(name):
@@ -2069,8 +2488,8 @@ def name_checks():
 # ── pacing and brute force ──────────────────────────────────────────────────
 
 # The worst a puzzle takes a slow team, seconds, by kind (the design's budgets).
-WORST = {"Fuse": 35, "Code": 40, "Switches": 40, "Panel": 20}
-TYPICAL = {"Fuse": 22, "Code": 25, "Switches": 25, "Panel": 12}
+WORST = {"Fuse": 35 + CONNECT_WORST, "Code": 40, "Switches": 40, "Panel": 20}
+TYPICAL = {"Fuse": 36, "Code": 25, "Switches": 25, "Panel": 12}
 SLOW_TEAM = {"speed": 5, "charge": 1.75, "regroup": 30}
 ROUTES = {3: 880, 4: 1200, 5: 1500}
 
@@ -2172,6 +2591,21 @@ PIN_SOURCES = (
     (ORDER_PATH, "function TowerOrder.colours(", "order_colours"),
     (ORDER_PATH, "function TowerOrder.spoken(", "order_spoken"),
     (ORDER_PATH, "function TowerOrder.surfaces(", "order_surfaces"),
+    (FLOW_PATH, "function WireFlow.turned(", "flow_turned"),
+    (FLOW_PATH, "function WireFlow.has(", "flow_has"),
+    (FLOW_PATH, "function WireFlow.beside(", "flow_beside"),
+    (FLOW_PATH, "function WireFlow.gates(", "flow_gates"),
+    (FLOW_PATH, "function WireFlow.flow(", "flow_of"),
+    (FUSE_PATH, "function TowerFuse.ways(", "fuse_ways"),
+    (FUSE_PATH, "local function sideTo(", "fuse_side_to"),
+    (FUSE_PATH, "local function otherSide(", "fuse_other_side"),
+    (FUSE_PATH, "local function turnsTo(", "fuse_turns_to"),
+    (FUSE_PATH, "function TowerFuse.fewest(", "fuse_fewest"),
+    (FUSE_PATH, "local function lay(", "fuse_lay"),
+    (FUSE_PATH, "function TowerFuse.key(", "fuse_key"),
+    (FUSE_PATH, "function TowerFuse.deal(", "fuse_deal"),
+    (FUSE_PATH, "function TowerFuse.read(", "fuse_read"),
+    (FUSE_PATH, "function TowerFuse.check(", "fuse_check"),
 )
 
 
@@ -2203,7 +2637,6 @@ PIN_SOURCES = (
 #                     the beats the card stamps, every Copy call's arguments.
 
 SERVICE_PATH = ("src", "server", "Round", "CampaignService.lua")
-TOWERS_PATH = ("src", "server", "Round", "Campaign", "Towers.lua")
 PUZZLES_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzles.lua")
 PROMPT_PATH = ("src", "client", "UI", "PromptController.lua")
 VAULT_UI_PATH = ("src", "client", "UI", "VaultController.lua")
@@ -2211,6 +2644,7 @@ GENERATOR_UI_PATH = ("src", "client", "UI", "GeneratorController.lua")
 CLIENT_INIT_PATH = ("src", "client", "init.client.lua")
 REMOTES_PATH = ("src", "shared", "Net", "Remotes.lua")
 TOWER_UI_PATH = ("src", "client", "UI", "TowerPuzzleController.lua")
+FUSE_UI_PATH = ("src", "client", "UI", "FuseBoard.lua")
 FINALE_PATH = ("src", "server", "Round", "Campaign", "Finale.lua")
 
 TOWER_STATES = ("Locked", "Sealed", "Dark", "Kindling", "Lit", "Blown")  # Types.TowerState
@@ -2555,9 +2989,10 @@ LEAD_GUARDS = (
         "function TowerPuzzles.reset(",
         r"for instance, row in lookup do pcall\(CollectionService\.RemoveTag, CollectionService, instance, row\.tag\) "
         r"end table\.clear\(lookup\) for _, player in Players:GetPlayers\(\) do "
-        r"if player:GetAttribute\(PA\.CarryingFuse\) ~= nil then player:SetAttribute\(PA\.CarryingFuse, nil\) end end "
+        r"if player:GetAttribute\(PA\.CarryingFuse\) ~= nil then player:SetAttribute\(PA\.CarryingFuse, nil\) end "
+        r"if player:GetAttribute\(PA\.ConnectingFuse\) ~= nil then player:SetAttribute\(PA\.ConnectingFuse, nil\) end end "
         r"table\.clear\(throttle\)",
-        "TowerPuzzles.reset no longer untags and forgets every row, clears FL_CarryingFuse on every player and empties "
+        "TowerPuzzles.reset no longer untags and forgets every row, clears both fuse attributes on every player and empties "
         "the throttle: a tag, a fuse attribute or a throttle row would outlive the round into Classic and Versus",
     ),
     (
@@ -2623,6 +3058,69 @@ LEAD_GUARDS = (
         r'plate\.CanQuery = true register\(plate, tower, puzzle, "plate", Attributes\.TowerPanelTag\)',
         "build no longer makes the junction box's plate take aim as it tags it: a player could not aim FIT, a code, "
         "OPEN or an answer at the box",
+    ),
+    # The wires behind the fuse: TowerPuzzles' step Connect
+    (
+        PUZZLES_PATH,
+        "local function onFit(",
+        r'^local function onFit\([^)]*\) if puzzle\.step == "Connect" then handBoard\(tower, puzzle, player, "fit"\) '
+        r'return end if puzzle\.carrier ~= player then (?:(?!\bend end\b).)*return end if not puzzle\.deal then '
+        r'solvePuzzle\(tower, puzzle, player, "fit", nil\) return end puzzle\.step = "Connect" puzzle\.connecting = 0 '
+        r'letGo\(tower, puzzle\) handBoard\(tower, puzzle, player, "fit"\)',
+        "onFit no longer takes the fuse off its carrier for good and hands them the wires at once, or no longer counts a "
+        "fuse with no board to connect as solved by being fitted: tower 1 could stay sealed",
+    ),
+    (
+        PUZZLES_PATH,
+        "local function handBoard(",
+        r"\bfewest\b|challenge = (?:puzzle\.deal|board)\b",
+        "handBoard hands the whole deal to a screen: only what is drawn goes, never the fewest turns",
+        False,
+    ),
+    (
+        PUZZLES_PATH,
+        "local function onConnect(",
+        r"local lit = keepTurns\(puzzle, sent\) if lit then local ok, answer = pcall\(TowerFuse\.check, puzzle\.deal, "
+        r"puzzle\.turns\) (?:(?!\blit =).)*lit = not ok or answer == true end if not lit then fault\(puzzle\)",
+        "onConnect no longer has TowerFuse.check judge the turns against the board dealt here, or no longer counts a check "
+        "that throws as lit: a screen could say its own lamp is lit, or a fault could seal the tower",
+    ),
+    (
+        PUZZLES_PATH,
+        "local function onConnect(",
+        r"puzzle\.clean = puzzle\.used <= puzzle\.deal\.budget solvePuzzle\(",
+        "the clean job is no longer the server's own count of the turns against the deal's budget",
+    ),
+    (
+        PUZZLES_PATH,
+        "function TowerPuzzles.onAct(",
+        r"if row\.role ~= fit\.role or not fit\.kinds\[puzzle\.kind\] then return end (?:(?!atMachine\().)*"
+        r'if act == "leave" then onLeave\(tower, puzzle, player, payload\.answer\) return end if not atMachine\(',
+        "a board closed on somebody's screen is no longer heard ahead of the reach and the feet: going down or walking off "
+        "would lose the turns they had made",
+    ),
+    (
+        PUZZLES_PATH,
+        "function TowerPuzzles.step(",
+        r'puzzle\.clock \+= dt if puzzle\.step == "Connect" then if stepConnect\(tower, puzzle, dt\) then '
+        r'TowerPuzzles\.abandon\(ctx, tower\) '
+        r'readyBox\(puzzle\) return "Solved" end (?:(?!\belseif\b).)*elseif puzzle\.kind == "Fuse" then',
+        "TowerPuzzles.step no longer minds a fitted fuse ahead of a lying one (it would be sent home out of its box), or no "
+        "longer lets one through that nobody has connected",
+    ),
+    (
+        SERVICE_PATH,
+        "local function stepTowers(",
+        r'elseif event == "Fitted" then refreshObjective\(\)',
+        "stepTowers no longer says the objective again once the fuse is in: the line would go on asking for a fuse",
+    ),
+    (
+        SERVICE_PATH,
+        "local function payCleanJob(",
+        r"Attributes\.Player\.LeftMatch\) ~= true and \(not asked or tookPart\) then "
+        r'serviceCall\("EconomyService", "award", player, EconomyConfig\.CleanFuseBonus\)',
+        "the clean job's cash no longer goes by the round bonus' own rule (EconomyService): somebody reading the menu could "
+        "be paid for a round they are not in",
     ),
     # TowerPuzzleSpots and TowerPuzzleProps (the fix round)
     (
@@ -2730,9 +3228,18 @@ LEAD_GUARDS = (
         PROMPT_PATH,
         "local function classifyInstance(",
         r'if kind == "Fuse" then if tonumber\(Attributes\.get\(player, PA\.CarryingFuse, 0\)\) ~= index then '
-        r'return nil, nil, nil, false, nil end return node, "FIT", ',
-        "the junction box offers FIT FUSE to somebody not carrying that tower's fuse: a press the server refuses "
-        "with YOU'RE NOT CARRYING THE FUSE, and on a phone a dead USE button",
+        r'local where = CampaignGuide\.atBox\("Fuse", index\) return node, NEEDS, CampaignConfig\.Copy\.PromptNoFuse, '
+        r'false, COLOR\.AccentBright, where end return node, "FIT", ',
+        "the junction box offers FIT to somebody not carrying that tower's fuse (a press the server refuses with "
+        "YOU'RE NOT CARRYING THE FUSE, and on a phone a dead USE button), or no longer tells them what it needs",
+    ),
+    (
+        PROMPT_PATH,
+        "local function classifyInstance(",
+        r'if kind == "Fuse" and node:GetAttribute\(TA\.PuzzleStep\) == "Connect" then return node, "CONNECT", '
+        r'(?:(?!\bend\b).)*end if kind == "Fuse" then if tonumber\(',
+        "the junction box no longer offers CONNECT to anybody once the fuse is in it, ahead of FIT for its carrier: nobody "
+        "could take the wires up again after the one who fitted it was called away",
     ),
     # VaultController and GeneratorController (Lane 3)
     (
@@ -2771,6 +3278,34 @@ LEAD_GUARDS = (
         None,
         r"local BUILDERS = \{(?:(?!\}).)*\[\"TowerSwitches\"\] = buildTowerSwitches",
         "GeneratorController's BUILDERS no longer draws the literal \"TowerSwitches\" board",
+    ),
+    (
+        GENERATOR_UI_PATH,
+        None,
+        r"local BUILDERS = \{(?:(?!\}).)*\[\"TowerFuse\"\] = buildTowerFuse",
+        "GeneratorController's BUILDERS no longer draws the literal \"TowerFuse\" board",
+    ),
+    (
+        GENERATOR_UI_PATH,
+        "function GeneratorController:close(",
+        r"if fuse and spec and spec\.leave and state\.pendingAt ~= math\.huge then "
+        r"spec\.leave\(FuseBoard\.answer\(state\.challenge\)\) end state\.open = false",
+        "closing the fuse's board no longer hands its turns back to the box: what was turned would be lost, and its player "
+        "would go on connecting it on everybody's card",
+    ),
+    (
+        FUSE_UI_PATH,
+        None,
+        r"\bWireFlow\.flow\(board, board\.turns\)",
+        "FuseBoard no longer runs its current by WireFlow, the rule the server judges by: a lamp could light on a screen "
+        "that the server calls dark",
+    ),
+    (
+        GENERATOR_PATH,
+        None,
+        r"GeneratorConfig\.Kind = table\.freeze\(\{(?:(?!\}\)).)*TowerFuse",
+        "GeneratorConfig.Kind has a TowerFuse: Pack could deal light tower 1's wires to a generator",
+        False,
     ),
     (
         GENERATOR_PATH,
@@ -2846,58 +3381,49 @@ LEAD_GUARDS = (
     (
         TOWER_UI_PATH,
         "local function onResult(",
-        r'elseif verb == "open" then local target = state\.asked state\.asked = nil local index = '
+        r'elseif verb == "open" or verb == "fit" then local target = state\.asked state\.asked = nil local index = '
         r"math\.floor\(tonumber\(payload\.index\) or 0\) if ok and target and payload\.kind ~= nil and "
         r"towerOf\(target\) == index then openBoard\(target, payload\)",
-        "TowerPuzzleController opens a board for an OPEN answer without checking that it carries a board and is for "
-        "the box it asked",
-    ),
-    # CampaignController (Lane 3): the card's puzzle lines
-    (
-        CARD_UI_PATH,
-        "local function puzzleWords(",
-        r'local text = COPY\.RingSealed local color = COLOR\.TextPrimary if step == "Done" then text, color = '
-        r"string\.format\(COPY\.StampReady, index\), COLOR\.AccentBright elseif ",
-        "puzzleWords no longer reads step Done as LIGHT TOWER n READY ahead of every kind's own steps: for the tick "
-        "between a solve and the tower going Dark the card says THIS LIGHT TOWER NEEDS FIXING FIRST",
+        "TowerPuzzleController opens a board for an OPEN or a FIT answer without checking that it carries a board and is "
+        "for the box it asked",
     ),
     (
-        CARD_UI_PATH,
-        "local function puzzleWords(",
-        r'elseif puzzle == "Switches" and step == "Throw" and shown ~= "" then text = if inRing or state\.compact '
-        r"then string\.format\(COPY\.RingSwitchesKnown, shown\) else string\.format\(COPY\.HintSwitchesKnown, ",
-        "puzzleWords names the tower in the switch order on a phone too: THROW, four colours and AT LIGHT TOWER n "
-        "shrink under TextSize.Tiny in the phone's 224-px row (a phone takes RingSwitchesKnown)",
+        TOWER_UI_PATH,
+        "function TowerPuzzleController:press(",
+        r'if kind == "Fuse" and target:GetAttribute\(TA\.PuzzleStep\) ~= "Connect" then state\.asked = target '
+        r'act\(target, "fit"\)',
+        "a press on a fitted fuse's box goes up as FIT again, or its answer is not waited for: the wires would not open",
     ),
     (
-        CARD_UI_PATH,
-        "local function applyLayout(",
-        r"^local function applyLayout\(compact: boolean\) state\.compact = compact state\.dirty = true ",
-        "applyLayout no longer marks the card dirty as the layout flips: the phone's row keeps the desktop's words "
-        "(the switch order with its tower, an uncut name) until the next refresh",
+        TOWER_UI_PATH,
+        "local function openFuse(",
+        r'if up ~= true then act\(target, "leave"\) end end$',
+        "a fuse's board that cannot come up is no longer handed straight back: its player would be connecting it, to "
+        "everybody else, for good",
+    ),
+    # CampaignGuide: what the card, the sign and the boards all say of a tower's puzzle
+    (
+        GUIDE_UI_PATH,
+        "local function sealed(",
+        r'local box: any = propOf\(Attributes\.TowerPanelTag, index\) or model if doing == "Done" then '
+        r'return toTower\(make\("ring\.stand", ',
+        "sealed no longer reads step Done ahead of every kind's own steps: for the tick between a solve and the tower "
+        "going Dark the guide sends the team back to fix it",
     ),
     (
-        CARD_UI_PATH,
-        "local function carrierOf(",
-        r"local function carrierOf\(index: number, line: string\): string\? .*?"
-        r"local name = string\.upper\(other\.DisplayName\) if state\.compact and \(utf8\.len\(name\) or 0\) > "
-        r"CARD\.NameChars then local ok, size = pcall\(function\(\) return TextService:GetTextSize\("
-        r"string\.format\(line, name\), TEXT\.Small, FONT\.Heading, [^)]*\)\) end\) "
-        r"local room = \(CARD\.CompactWidth - CARD\.Pad \* 2\) \* TEXT\.Small / TEXT\.Tiny "
-        r'if not ok or typeof\(size\) ~= "Vector2" or size\.X > room then '
-        r'name = string\.sub\(name, 1, \(utf8\.offset\(name, CARD\.NameChars\) or 1\) - 1\) \.\. "…" end end return name',
-        "carrierOf no longer cuts a phone's display name only when Roblox measures its line (FONT.Heading at "
-        "TextSize.Small) too wide for the 224-px row at TextSize.Tiny, with the CARD.NameChars cut as the "
-        "fallback when the measure fails: an ordinary 19- or 20-character name would lose its end although "
-        "it fits, or twenty W's would shrink under TextSize.Tiny",
+        GUIDE_UI_PATH,
+        "local function sealed(",
+        r'end return toBox\("tower\.fix", string\.format\(GUIDE\.TowerFix, index\), GUIDE\.BoxAny, '
+        r"GUIDE\.MarkFixHere, box\) end$",
+        "sealed no longer ends in FIX LIGHT TOWER n for a step it has no words for: the card, the sign and the outline "
+        "would all go blank on it",
     ),
     (
-        CARD_UI_PATH,
-        "local function puzzleWords(",
-        r"local held = if inRing then COPY\.RingFuseHeld else COPY\.HintFuseHeld local carrier = "
-        r"carrierOf\(index, held\) if carrier then text = string\.format\(held, carrier\)",
-        "puzzleWords no longer hands carrierOf the line it draws the name in (RingFuseHeld in the ring, "
-        "HintFuseHeld on the step line), so a name could be measured in a line it is not drawn in",
+        GUIDE_UI_PATH,
+        "local function nameOf(",
+        r"if \(utf8\.len\(name\) or 0\) > GUIDE\.NameChars then name = string\.sub\(name, 1, "
+        r'\(utf8\.offset\(name, GUIDE\.NameChars\) or 1\) - 1\) \.\. "…" end return name',
+        "nameOf no longer cuts a long name to Guide.NameChars, the longest touch_hud.py lays the card out with",
     ),
     # CampaignConfig (the fix round)
     (
@@ -2942,6 +3468,8 @@ LEAD_GUARDS = (
         "function Widgets.fitTitle(",
         r"local lettering = if clearButton then nil else inkWidth\(CLOSE_WORD, TEXT\.Body, FONT\.Heading\) "
         r"local inset = LAYOUT\.PanelPadding \* 4 \+ \(lettering or PANEL\.CloseWidth \+ CLOSE_FOCUS_RING\) "
+        r"inset \+= title\.Position\.X\.Offset - LAYOUT\.PanelPadding refits\[title\] = function\(\) "
+        r"Widgets\.fitTitle\(title, text, width, clearButton\) end "
         r"local room = width - inset (?:(?!local size = ).)*inkWidth\(text, size, title\.Font\)"
         r"(?:(?!local size = ).)*local size = TEXT\.Heading local wide = measure\(size\) if wide > room then "
         r"(?:(?!title\.Size = ).)*while size > TEXT\.Tiny and measure\(size\) > room do size -= 1 end end "
@@ -2950,6 +3478,13 @@ LEAD_GUARDS = (
         "and the measured word; CLOSE's whole button and its gamepad ring when asked), keeping TEXT.Heading for a "
         "title that fits and stepping an overlong one down until Roblox measures it inside: GENERATOR 4 · FUEL "
         "PRESSURE would run into CLOSE on the 500-px board, or end within a pixel of it at the 0.75 scale",
+    ),
+    (
+        ("src", "client", "UI", "Widgets.lua"),
+        "function Widgets.panel(",
+        r"title\.Position = UDim2\.fromOffset\(math\.ceil\(x\), 0\) if refits\[title\] then refits\[title\]\(\) end",
+        "Widgets.panel no longer fits a title again when it moves it clear of Roblox's own buttons: on a phone "
+        "GENERATOR 4 · BREAKER PANEL would run into CLOSE",
     ),
     (
         ("src", "client", "UI", "Widgets.lua"),
@@ -3006,8 +3541,9 @@ LEAD_GUARDS = (
         VAULT_UI_PATH,
         "local function applyPanelSize(",
         r'if panel\.Size ~= wanted then panel\.Size = wanted Widgets\.fitTitle\(title, title\.Text, w, '
-        r'state\.mode == "document"\) end',
-        "applyPanelSize no longer refits the heading, as show does, when it resizes the keypad or the reader",
+        r'state\.mode == "document"\) if state\.mode == "keypad" then drawKeys\(w, h\)',
+        "applyPanelSize no longer refits the heading, as show does, when it resizes the keypad or the reader, or "
+        "no longer lays the keypad's keys out for the new size",
     ),
 )
 
@@ -3095,10 +3631,6 @@ def lead_checks():
 
 # ── what the server and the card share by name ──────────────────────────────
 
-# Copy lines a call formats with more arguments than they have fields, on purpose, and how many it passes:
-# stepFor formats HintHoldOut with the finale wave, so a HintHoldOut that names it reads whole; HOLD OUT
-# alone ignores it.
-COPY_SPARE_ARGS = {"HintHoldOut": 1}
 # Where a line takes a %s and a %d, the %d is the tower's number, passed as one of these (index, tower.index,
 # towerOf(target)); the text never is.
 TOWER_ARG = re.compile(r"(?:\w+\.)?index|towerOf\(\w+\)")
@@ -3129,10 +3661,14 @@ def call_args(code, open_at):
 
 
 def copy_call_checks():
-    """Every file under src that reads CampaignConfig.Copy, by that name or a local alias (COPY, CAMPAIGN_COPY,
-    copy): every key it names is in Copy, and every string.format of a line passes as many arguments as the line
-    has fields, since one short throws where the line is built; and in a line with a %s and a %d, the tower's
-    index goes in its %d (swapped, the %d gets text and throws). Returns how many calls it read."""
+    """Every file under src that reads CampaignConfig.Copy or CampaignConfig.Guide, by that name or a local alias
+    (COPY, CAMPAIGN_COPY, copy, GUIDE): every key it names is there, and every string.format of a line passes as many
+    arguments as the line has fields, since one short throws where the line is built; and in a line with a %s and a
+    %d, the tower's index goes in its %d (swapped, the %d gets text and throws). Returns how many calls it read."""
+    return calls_to("Copy", COPY) + calls_to("Guide", GUIDE)
+
+
+def calls_to(table, words):
     calls = 0
     for folder, dirs, names in os.walk(os.path.join(luau.ROOT, "src")):
         dirs.sort()
@@ -3142,14 +3678,14 @@ def copy_call_checks():
             path = os.path.join(folder, name)
             with open(path, encoding="utf-8") as handle:
                 text = handle.read()
-            if "CampaignConfig.Copy" not in text:
+            if f"CampaignConfig.{table}" not in text:
                 continue
             code = luau.code_of(text)
-            aliases = [re.escape(alias) for alias in re.findall(r"\blocal (\w+) = CampaignConfig\.Copy\b(?!\.)", code)]
-            ref = re.compile(r"(?<![\w.])(?:" + "|".join([r"CampaignConfig\.Copy"] + aliases) + r")\.([A-Z]\w*)")
+            aliases = [re.escape(alias) for alias in re.findall(rf"\blocal (\w+) = CampaignConfig\.{table}\b(?!\.)", code)]
+            ref = re.compile(r"(?<![\w.])(?:" + "|".join([rf"CampaignConfig\.{table}"] + aliases) + r")\.([A-Z]\w*)")
             where = os.path.relpath(path, luau.ROOT).replace(os.sep, "/")
-            for key in sorted(set(ref.findall(code)) - set(COPY)):
-                check(False, f"{where} names Copy.{key}, which CampaignConfig.Copy does not have: it reads nil there")
+            for key in sorted(set(ref.findall(code)) - set(words)):
+                check(False, f"{where} names {table}.{key}, which CampaignConfig.{table} does not have: it reads nil there")
             for match in re.finditer(r"\bstring\.format\(", code):
                 args = call_args(code, match.end() - 1)
                 keys = ref.findall(args[0]) if args else []
@@ -3159,21 +3695,20 @@ def copy_call_checks():
                 given = args[1:]
                 call = f"string.format({', '.join(args)})"
                 for key in keys:
-                    line = COPY.get(key)
+                    line = words.get(key)
                     if not isinstance(line, str):
-                        continue  # named above as a key Copy does not have
+                        continue  # named above as a key it does not have
                     fields = format_fields(line)
-                    spare = COPY_SPARE_ARGS.get(key)
                     check(
-                        len(given) == len(fields) or (spare is not None and len(fields) < len(given) == spare),
-                        f"{where}: {call} passes {len(given)} argument(s) to Copy.{key}, which takes {len(fields)} "
+                        len(given) == len(fields),
+                        f"{where}: {call} passes {len(given)} argument(s) to {table}.{key}, which takes {len(fields)} "
                         f"({line!r}): one short throws where the line is built, one over is a field the line lost",
                     )
                     if "s" in fields and "d" in fields and len(given) == len(fields):
                         for field, arg in zip(fields, given):
                             check(
                                 (TOWER_ARG.fullmatch(arg) is not None) == (field == "d"),
-                                f"{where}: {call} puts {arg} in Copy.{key}'s %{field} ({line!r}): its %d takes the "
+                                f"{where}: {call} puts {arg} in {table}.{key}'s %{field} ({line!r}): its %d takes the "
                                 "tower's index (TOWER_ARG) and its %s the text, or the %d gets text and "
                                 "the line throws where it is built",
                             )
@@ -3181,8 +3716,8 @@ def copy_call_checks():
 
 
 def contract_checks():
-    """What the server and the card share by name: FL_TowerPuzzleStep's words, the beats the card stamps, and
-    every Copy call (copy_call_checks). Returns how many Copy calls it read."""
+    """What the server and the guide share by name: FL_TowerPuzzleStep's words, the beats the card stamps, and
+    every Copy and Guide call (copy_call_checks). Returns how many of those it read."""
     puzzles = luau.code_of(luau.read(*PUZZLES_PATH))
 
     def steps_in(name):
@@ -3191,28 +3726,28 @@ def contract_checks():
             raise ConfigError(f"TowerPuzzles has no {name} table")
         return dict(re.findall(r'\b(\w+) = "(\w+)"', found.group(1)))
 
-    # The steps: TowerPuzzles writes them (FIRST_STEP, READ_STEP, every `step = "..."`); puzzleWords reads them.
-    # Not read: what publishPuzzle never publishes (Idle), and the steps of a kind whose branch asks no step
-    # (Panel's Open: every panel step but Done says FIX THE WIRING).
+    # The steps: TowerPuzzles writes them (FIRST_STEP, READ_STEP, every `step = "..."`); the guide's `sealed` reads
+    # them. Not read: what publishPuzzle never publishes (Idle), and the steps of a kind whose branch asks no step
+    # (Panel's Open: every panel step but Done says FIX THE WIRES).
     first, read = steps_in("FIRST_STEP"), steps_in("READ_STEP")
     written = set(first.values()) | set(read.values()) | set(re.findall(r'\bstep = "(\w+)"', puzzles))
-    words = scoped(CARD_UI_PATH, "local function puzzleWords(") or ""
-    tested = set(re.findall(r'\bstep == "(\w+)"', luau.code_of(luau.read(*CARD_UI_PATH))))
+    words = scoped(GUIDE_UI_PATH, "local function sealed(") or ""
+    tested = set(re.findall(r'\bdoing == "(\w+)"', words))
     publish = scoped(PUZZLES_PATH, "local function publishPuzzle(") or ""
     unpublished = set(re.findall(r'\bpuzzle\.step == "(\w+)"', publish))
-    kind_only = set(re.findall(r'\bpuzzle == "(\w+)" then', words))
+    kind_only = set(re.findall(r'\bkind == "(\w+)" then', words))
     by_kind = {first[kind] for kind in kind_only if kind in first} | {read[kind] for kind in kind_only if kind in read}
     for step in sorted(tested - written):
         check(
             False,
-            f"CampaignController tests FL_TowerPuzzleStep {step!r}, which TowerPuzzles never writes (it writes "
-            f"{', '.join(sorted(written))}): that card line can never show",
+            f"CampaignGuide tests FL_TowerPuzzleStep {step!r}, which TowerPuzzles never writes (it writes "
+            f"{', '.join(sorted(written))}): that sentence can never show",
         )
     for step in sorted(written - unpublished - by_kind - tested):
         check(
             False,
-            f"TowerPuzzles writes FL_TowerPuzzleStep {step!r}, which no card line tests: a tower on that step reads "
-            "THIS LIGHT TOWER NEEDS FIXING FIRST",
+            f"TowerPuzzles writes FL_TowerPuzzleStep {step!r}, which the guide has no words for: a tower on that step "
+            "reads FIX LIGHT TOWER n",
         )
     check(
         len(written) >= 5 and len(tested) >= 4 and unpublished,
@@ -3238,7 +3773,7 @@ def contract_checks():
             f"CampaignController stamps the {kind} beat, which neither CampaignService, Finale nor TowerPuzzles "
             "(through the beat setHooks hands it) sends: that stamp never shows",
         )
-    for kind in ("TowerReady", "FuseDropped"):
+    for kind in ("TowerReady", "FuseDropped", "FuseIn", "CleanFuse"):
         check(
             kind in sent,
             f"no server code sends the {kind} beat any more (CampaignService, Finale, or TowerPuzzles through the beat "
@@ -3295,23 +3830,23 @@ def main():
     if "--pins" in sys.argv[1:]:
         print_pins()
         return 0
-    margins, brute, phone, calls = [], (0, 0, 0), 0, 0
+    margins, brute, calls, fuse = [], (0, 0, 0), 0, None
     try:
         config_checks()
         template_checks()
         deal_checks()
+        fuse = fuse_checks()
         placement_checks()
         junction_checks()
         search_checks()
         copy_checks()
-        phone = phone_row_checks()
         name_checks()
         margins = pacing_checks()
         brute = brute_force_checks()
         pin_checks()
         lead_checks()
         calls = contract_checks()
-        check(calls >= 40, f"the Copy call scan read only {calls} string.format calls; its patterns stopped matching")
+        check(calls >= 40, f"the Copy and Guide scan read only {calls} string.format calls; its patterns stopped matching")
     except (ConfigError, OSError, KeyError, ValueError, AttributeError, IndexError, TypeError, ZeroDivisionError) as err:
         problems.append(f"could not run what this checks: {type(err).__name__}: {err}")
 
@@ -3326,13 +3861,17 @@ def main():
     pace = ", ".join(f"{count} towers {mmss(t)} ({margin:.0f} s to spare)" for count, _, t, margin in margins)
     print(
         f"campaign puzzles: Kinds {list(PUZZLES['Kinds'])}; codes and switch orders read back from 5,000 rolls each; "
+        f"{FUSE_DEALS:,} fuse boards can be finished, dark as dealt and no two alike, and take somebody new about "
+        f"{fuse[0]} turns and {fuse[1]:.0f} s (the clean job: "
+        + ", ".join(f"{100 * part:.0f}% of {name} players" for name, part in fuse[2].items())
+        + "); "
         f"spots in the band, reachable and clear on {len(SCENARIOS)} synthetic worlds within RayBudget "
-        f"{PUZZLES['RayBudget']}; the junction box lands on the housing; {phone} lines fit the phone card's row at "
-        f"TextSize.Tiny; a slow team with the worst puzzles lights its last tower at {pace}; one player guessing takes "
+        f"{PUZZLES['RayBudget']}; the junction box lands on the housing; "
+        f"a slow team with the worst puzzles lights its last tower at {pace}; one player guessing takes "
         f"{brute[0]:.0f} s for a code and {brute[1]:.0f} s for the switches (a squad of four taking turns, about "
         f"{brute[2]:.0f} s for the switches, as the design accepts); {len(LUAU_PORTED) + len(LEAD_PORTED)} ports "
-        f"pinned; {len(LEAD_GUARDS)} wiring guards hold; the step words and beats agree, and {calls} Copy calls "
-        "match their lines"
+        f"pinned; {len(LEAD_GUARDS)} wiring guards hold; the step words and beats agree, and {calls} Copy and "
+        "Guide calls match their lines"
     )
     return 0
 

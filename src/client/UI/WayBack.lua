@@ -6,6 +6,8 @@
 			ShopController:close()
 		end))
 
+	It is also where the screen on top is known, which UI/TabKeys asks: `front`.
+
 	A pad goes back with B and a keyboard with BACKSPACE. It is not Escape:
 	Escape opens Roblox's own menu whatever a game does, and a game cannot take
 	it away. Every screen used to wait for it all the same, stayed up under
@@ -85,6 +87,21 @@ local function onTop(): Screen?
 	return top
 end
 
+-- MenuIsOpen as well, or a MenuClosed that never came would take the way back for good.
+local function robloxHasIt(): boolean
+	return (menuUp and GuiService.MenuIsOpen) or os.clock() - menuShutAt < SAME_PRESS
+end
+
+--[[ The ScreenGui a press made now is about: the one on top, or nil with none up, with
+     somebody typing, or with Roblox's own menu over all of them. ]]
+function WayBack.front(): ScreenGui?
+	if robloxHasIt() or UserInputService:GetFocusedTextBox() then
+		return nil
+	end
+	local screen = onTop()
+	return if screen then screen.gui else nil
+end
+
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	--[[ B whether or not something had it already: with a button selected the engine
 	     says so of every B, and in a round crouch sinks its own. BACKSPACE only if
@@ -94,8 +111,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 	if key ~= Enum.KeyCode.ButtonB and (key ~= Enum.KeyCode.Backspace or processed) then
 		return
 	end
-	-- MenuIsOpen as well, or a MenuClosed that never came would take the way back for good.
-	if (menuUp and GuiService.MenuIsOpen) or os.clock() - menuShutAt < SAME_PRESS then
+	if robloxHasIt() then
 		return
 	end
 	local box = UserInputService:GetFocusedTextBox()

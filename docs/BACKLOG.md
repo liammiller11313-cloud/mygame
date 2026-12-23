@@ -38,6 +38,23 @@ testing, so if it reproduces, start at the third:
   screen — which is the working case — but if the geometry differs, ours may be
   landing off the safe area. That is the thing to photograph first.
 
+**Alpha66 changed the button, not the evidence.** Two players asked for a jump
+button that was there all along, and reading and measuring it found four ways to
+take it for missing or broken, all four now closed:
+
+- it was the far end of the row, 41 mm from FIRE on an iPad 9, with two arrowheads
+  on it and no word. It is beside FIRE, with Roblox's own arrow, and says JUMP;
+- a press in the air, or on the edge of a step, was thrown away, holding it was one
+  jump, and in water it was none. It does what Roblox's own does now
+  (`InputController`'s `stepThumbJump`);
+- a tablet in its keyboard case, tapped once while the game was loading, had no pad
+  for as long as its player used nothing but fingers (`initialScheme`);
+- anything that switched the pad's screen off from outside left it off. It puts
+  itself back (`TouchController.start`).
+
+None of that has been on a real iPad yet. **Close this after somebody has jumped on
+one**, on the ground, held, and just before landing.
+
 ### 2. An Apex boss is not actually any bigger
 
 Found on 2026-09-05 while sizing the Metallic, and **left alone on purpose** —
@@ -496,7 +513,7 @@ The lobby waits for a mode to be claimed before it starts counting, and
 (`UITheme.DisplayOrder.LobbyClock`) precisely so a player spending their dollars
 can see how long they have.
 
-### Bodies should last 35 seconds — **built, then reported again, then fixed properly**
+### Bodies should last 35 seconds — **built, reported twice more, and now they stay**
 
 The lifetime was never the thing to change: `GameConfig.Corpses.MaxRagdolls` is
 a COUNT and at 26 it recycled every body within seconds of a horde landing.
@@ -525,6 +542,21 @@ cuts the Common's gib cases from 199 to 105 across the whole roster.
 The lesson both times is the same and is why this entry is long: **a symptom
 about bodies disappearing is not evidence about corpse lifetimes.** Twice the
 number in the config named after the symptom was innocent.
+
+**And a third time, on 2026-12-23,** and the number was innocent again. Two causes:
+
+- A burst hid the whole body and drew a few lumps in its place. Every shotgun kill
+  inside 22 studs was one, and every explosion.
+- A body was weighed at a fifth of its weight, because `RigUtil.getMass` left out
+  Massless parts and a living rig is Massless in all but its root. So every kill that
+  took a head or a limb, with any gun, threw it five times too fast: 20 to 60 studs
+  away half a second later.
+
+Nothing is taken away any more. A burst is the zombie's own head, arms, legs and
+trunk, which stay where they land; a limb that is shot off lies there as long as its
+body; and a body goes when nobody is looking, or sinks and fades. See GoreService in
+`docs/ARCHITECTURE.md`. If it is ever reported again, `studio-scripts/BodyProbe.lua`
+follows thirty bodies in a Play session and says what became of each.
 
 ### Ledge hanging was built and unreachable — **fixed**
 
@@ -651,8 +683,8 @@ single strongest argument in this file for treating prose as code.
 - **The ammo-crate broadcast is only half read.** The HUD tells everybody who
   took a crate. Which crate it was and when it comes back are still on the wire
   and shown to nobody.
-- **Three audio cues are defined with real ids and never played** —
-  `UI.MenuPage`, `WeaponReload.Bolt`, `Gore.Squelch`.
+- **Two audio cues are defined with real ids and never played** —
+  `UI.MenuPage`, `WeaponReload.Bolt`.
 - **Two files are near Luau's 200-locals-per-scope ceiling** — `MainMenuController`
   at 181 and `ViewmodelController` at 167. Both compile. The fix is splitting
   them, not shaving names, and it is a job on its own.

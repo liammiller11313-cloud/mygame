@@ -58,6 +58,7 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 local MM = GameModeConfig.Matchmaking
 local MODES = GameModeConfig.Modes
@@ -68,6 +69,7 @@ local PANEL_WIDTH = 820
 local PANEL_MAX_HEIGHT = 560
 local HEADER_HEIGHT = PANEL.HeaderHeight
 local FOOTER_HEIGHT = PANEL.FooterHeight
+local RULE_LIFT = 3
 
 --[[ The four actions down the left, the detail for the chosen one on the right.
      A fraction so it survives a phone, exactly as the shop's LIST_WIDTH does. ]]
@@ -362,7 +364,8 @@ end
 local function applyTouchSizing()
 	local foot = footerHeight()
 	if footRule then
-		footRule.Position = UDim2.new(0, 0, 1, -foot)
+		-- A gap over the button, which has a line of its own.
+		footRule.Position = UDim2.new(0, 0, 1, -foot - RULE_LIFT)
 	end
 	if hint then
 		hint.Size = UDim2.new(0.6, 0, 0, foot)
@@ -488,6 +491,7 @@ local function refreshParty()
 			UDim2.new(1, -PANEL.ScrollBarWidth - 2, 0, if isTouch() then TOUCH_HEIGHT else SERVER_ROW_HEIGHT)
 		button.BackgroundColor3 = COLOR.PanelRaised
 		button.BackgroundTransparency = PANEL.RaisedFill
+		Widgets.round(button, SHAPE.Row)
 
 		local label = Widgets.label(button, "Name", FONT.Heading, TEXT.Body, accent or COLOR.TextPrimary)
 		label.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 0)
@@ -736,6 +740,7 @@ local function drawServers(payload: any, emptyText: string?)
 			UDim2.new(1, -PANEL.ScrollBarWidth - 2, 0, if isTouch() then TOUCH_HEIGHT else SERVER_ROW_HEIGHT)
 		button.BackgroundColor3 = COLOR.PanelRaised
 		button.BackgroundTransparency = PANEL.RaisedFill
+		Widgets.round(button, SHAPE.Row)
 
 		local name = Widgets.label(button, "Name", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
 		name.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 0)
@@ -960,18 +965,16 @@ local function buildAction(index: number, definition: any, top: number)
 	button.Size = UDim2.new(ACTION_WIDTH, -LAYOUT.PanelPadding, 0, ACTION_HEIGHT)
 	button.BackgroundColor3 = COLOR.PanelRaised
 	button.BackgroundTransparency = PANEL.RaisedFill
-	Widgets.stroke(button, COLOR.Border)
-
-	local bar = Widgets.frame(button, "Bar", COLOR.Accent, 0)
-	bar.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 1, 0)
+	Widgets.edge(button, SHAPE.Tile)
+	Widgets.stripe(button, "Bar", COLOR.Accent)
 
 	local title = Widgets.label(button, "Title", FONT.Heading, TEXT.Large, COLOR.TextPrimary)
-	title.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 6, 8)
+	title.Position = UDim2.fromOffset(Widgets.StripeText, 8)
 	title.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Large + 2)
 	title.Text = definition.title
 
 	local line = Widgets.label(button, "Line", FONT.Body, TEXT.Small, COLOR.TextDim)
-	line.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 6, 8 + TEXT.Large + 4)
+	line.Position = UDim2.fromOffset(Widgets.StripeText, 8 + TEXT.Large + 4)
 	line.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Small + 2)
 	line.TextTruncate = Enum.TextTruncate.AtEnd
 	line.Text = definition.line
@@ -1022,7 +1025,7 @@ local function buildModeRow(top: number, left: number, width: number)
 		button.Size = UDim2.new(1 / #ids, -6, 1, 0)
 		button.BackgroundColor3 = COLOR.PanelRaised
 		button.BackgroundTransparency = PANEL.RaisedFill
-		Widgets.stroke(button, COLOR.Border)
+		Widgets.edge(button, SHAPE.Row)
 
 		local label = Widgets.label(button, "Label", FONT.Heading, TEXT.Body, COLOR.TextDim)
 		label.Size = UDim2.fromScale(1, 1)
@@ -1120,7 +1123,7 @@ local function build()
 	codeBox.Size = UDim2.new(1 - ACTION_WIDTH, detailWidth, 0, 44)
 	codeBox.Visible = false
 	codeBox.Parent = panel
-	Widgets.stroke(codeBox, COLOR.Border)
+	Widgets.edge(codeBox, SHAPE.Row)
 	--[[ Reachable and typeable on a controller. Without it a console player can
 	     see a friend's lobby code, open this panel, and have no control that puts
 	     a cursor in the box — see GamepadFocus.field. ]]
@@ -1157,10 +1160,9 @@ local function build()
 	serverList.Visible = false
 	Widgets.list(serverList, LAYOUT.ElementGap)
 
-	footRule = Widgets.frame(panel, "FootRule", COLOR.Border, 0)
+	footRule = Widgets.glow(panel, "FootRule", COLOR.Border)
 	footRule.AnchorPoint = Vector2.new(0, 1)
-	footRule.Position = UDim2.new(0, 0, 1, -FOOTER_HEIGHT)
-	footRule.Size = UDim2.new(1, 0, 0, LAYOUT.BorderThickness)
+	footRule.Position = UDim2.new(0, 0, 1, -FOOTER_HEIGHT - RULE_LIFT)
 
 	hint = Widgets.label(panel, "Hint", FONT.Body, TEXT.Small, COLOR.TextDim)
 	hint.AnchorPoint = Vector2.new(0, 1)
@@ -1174,7 +1176,7 @@ local function build()
 	actionButton.Size = UDim2.fromOffset(210, FOOTER_HEIGHT - 10)
 	actionButton.BackgroundColor3 = COLOR.PanelRaised
 	actionButton.BackgroundTransparency = PANEL.ActionFill
-	local commitStroke = Widgets.stroke(actionButton, COLOR.Border)
+	local commitStroke = Widgets.edge(actionButton, SHAPE.Row)
 
 	actionLabel = Widgets.label(actionButton, "Label", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
 	actionLabel.Size = UDim2.fromScale(1, 1)

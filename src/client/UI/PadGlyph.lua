@@ -8,7 +8,7 @@
 	(docs/LOOK.md), so every glyph here is made of the same few UI primitives
 	the rest of the interface already uses:
 
-	  bar   a filled rectangle, square ends, any rotation
+	  bar   a filled rectangle, its corners just taken off, any rotation
 	  pill  a rectangle with fully rounded ends (UICorner 0.5)
 	  dot   a filled circle
 	  ring  a circle outline: a Frame with a UIStroke, drawn outside it
@@ -31,15 +31,16 @@
 	── THE RULES THE TABLE KEEPS ───────────────────────────────────────────────
 	Strokes are 9 to 11 units; a fine line is 8 and nothing is under 6. On the
 	smallest button on the smallest phone a unit is about 0.3 real pixels, so
-	that is a 3-pixel stroke and a 2-pixel hairline at worst. One colour per
+	that is a 3-pixel stroke and a 2-pixel hairline at worst, and three quarters of
+	that while a picture has its name under it (BUTTON NAMES). One colour per
 	glyph, no cut-outs: a hole would have to be painted in the button's own
 	fill, which is see-through, so it would show the world as a darker blob.
 
 	── CHANGING ONE ────────────────────────────────────────────────────────────
 	The table below is data. Render it before you ship it:
 	`python3 scripts/pad_glyph_previz.py src/client/UI/PadGlyph.lua out.png`
-	draws this file's table at phone and desktop size, idle, held and cooling,
-	over a dark and a bright world, and fails on a malformed part.
+	draws this file's table at phone and desktop size, idle, held, cooling and
+	with a name, over a dark and a bright world, and fails on a malformed part.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -67,6 +68,121 @@ local IMAGES: { [string]: string } = if PAD_ICON then PAD_ICON.Images else {}
        { "arc", x, y, diameter, stroke, side, keep }   side R/L/T/B is cut away
        { "dome", x, y, w, h, keep }        keep = share of the height left ]]
 local GLYPHS: { [string]: { { any } } } = {
+	--[[ The ones no button wears: what a tip and the HOW TO PLAY page point at
+	     (UI/LessonController, UI/BriefController). Round ends throughout, as the cards
+	     they are on have. First the two thumbs, or the two sticks: one pushed up, and one
+	     that goes to both sides. ]]
+	ThumbLeft = {
+		{ "ring", 50, 58, 72, 8 },
+		{ "dot", 50, 40, 38 },
+	},
+	ThumbRight = {
+		{ "dot", 50, 50, 34 },
+		{ "pill", 17, 43, 24, 9, -45 },
+		{ "pill", 17, 57, 24, 9, 45 },
+		{ "pill", 83, 43, 24, 9, 45 },
+		{ "pill", 83, 57, 24, 9, -45 },
+	},
+	-- A light tower: a trailer on two wheels, its mast, its lamps.
+	LightTower = {
+		{ "pill", 50, 68, 64, 22, 0 },
+		{ "pill", 13, 76, 18, 6, 0 },
+		{ "dot", 36, 85, 18 },
+		{ "dot", 64, 85, 18 },
+		{ "bar", 50, 40, 7, 40, 0 },
+		{ "pill", 32, 18, 24, 14, -14 },
+		{ "pill", 68, 18, 24, 14, 14 },
+		{ "pill", 50, 13, 16, 13, 0 },
+	},
+	-- The radio mast: two legs to a point, two braces, a wave either side of its tip.
+	Mast = {
+		{ "pill", 40, 62, 7, 74, 10 },
+		{ "pill", 60, 62, 7, 74, -10 },
+		{ "bar", 50, 48, 18, 6, 0 },
+		{ "bar", 50, 68, 26, 6, 0 },
+		{ "dot", 50, 20, 14 },
+		{ "arc", 50, 20, 44, 6, "L", 0.28 },
+		{ "arc", 50, 20, 44, 6, "R", 0.28 },
+	},
+	--[[ A light tower's puzzle: the fuse, the box it goes in, its wire going to a lamp,
+	     the note, the keypad, the switches and the wires that have come off. ]]
+	Fuse = {
+		{ "bar", 50, 50, 44, 26, 0 },
+		{ "pill", 23, 50, 12, 40, 0 },
+		{ "pill", 77, 50, 12, 40, 0 },
+	},
+	FuseBox = {
+		{ "pill", 50, 13, 80, 7, 0 },
+		{ "pill", 50, 87, 80, 7, 0 },
+		{ "pill", 13.5, 50, 7, 81, 0 },
+		{ "pill", 86.5, 50, 7, 81, 0 },
+		{ "bar", 50, 50, 34, 20, 0 },
+		{ "pill", 29, 50, 9, 32, 0 },
+		{ "pill", 71, 50, 9, 32, 0 },
+	},
+	Connect = {
+		{ "dot", 16, 74, 22 },
+		{ "pill", 34, 74, 40, 10, 0 },
+		{ "pill", 49, 51, 10, 56, 0 },
+		{ "pill", 58, 28, 28, 10, 0 },
+		{ "ring", 82, 28, 32, 8 },
+		{ "dot", 82, 28, 10 },
+	},
+	Note = {
+		{ "pill", 50, 12, 64, 7, 0 },
+		{ "pill", 50, 88, 64, 7, 0 },
+		{ "pill", 21.5, 50, 7, 83, 0 },
+		{ "pill", 78.5, 50, 7, 83, 0 },
+		{ "pill", 50, 34, 36, 7, 0 },
+		{ "pill", 50, 51, 36, 7, 0 },
+		{ "pill", 43, 68, 22, 7, 0 },
+	},
+	Keypad = {
+		{ "dot", 24, 24, 19 },
+		{ "dot", 50, 24, 19 },
+		{ "dot", 76, 24, 19 },
+		{ "dot", 24, 50, 19 },
+		{ "dot", 50, 50, 19 },
+		{ "dot", 76, 50, 19 },
+		{ "dot", 24, 76, 19 },
+		{ "dot", 50, 76, 19 },
+		{ "dot", 76, 76, 19 },
+	},
+	Switches = {
+		{ "pill", 17, 53, 8, 66, 0 },
+		{ "dot", 17, 28, 21 },
+		{ "pill", 39, 53, 8, 66, 0 },
+		{ "dot", 39, 76, 21 },
+		{ "pill", 61, 53, 8, 66, 0 },
+		{ "dot", 61, 28, 21 },
+		{ "pill", 83, 53, 8, 66, 0 },
+		{ "dot", 83, 76, 21 },
+	},
+	Wires = {
+		{ "dot", 14, 24, 18 },
+		{ "dot", 86, 24, 18 },
+		{ "dot", 14, 50, 18 },
+		{ "dot", 86, 50, 18 },
+		{ "dot", 14, 76, 18 },
+		{ "dot", 86, 76, 18 },
+		{ "pill", 50, 37, 76, 8, 19 },
+		{ "pill", 50, 37, 76, 8, -19 },
+		{ "pill", 50, 76, 68, 8, 0 },
+	},
+	-- Three of them, together.
+	Team = {
+		{ "dot", 50, 27, 27 },
+		{ "dome", 50, 74, 46, 56, 0.86 },
+		{ "dot", 12, 41, 19 },
+		{ "dome", 12, 77, 24, 38, 0.86 },
+		{ "dot", 88, 41, 19 },
+		{ "dome", 88, 77, 24, 38, 0.86 },
+	},
+	-- Something that hurts: an exclamation mark.
+	Danger = {
+		{ "pill", 50, 38, 16, 54, 0 },
+		{ "dot", 50, 82, 18 },
+	},
 	-- FIRE with a gun up: a cartridge. Tip, a gap, the case, a gap, the rim.
 	Shoot = {
 		{ "dome", 50, 31, 34, 42, 0.62 },
@@ -80,11 +196,14 @@ local GLYPHS: { [string]: { { any } } } = {
 		{ "bar", 50, 50, 92, 8, 0 },
 		{ "dot", 50, 50, 18 },
 	},
-	-- RELOAD: a circular arrow, open on the right, head on the upper end.
+	--[[ RELOAD: an arrow going round, open on the right. Its head is solid and points the
+	     way the ring turns there; two thin strokes pointing down read as a C and a tick. ]]
 	Reload = {
-		{ "arc", 47, 52, 70, 11, "R", 0.78 },
-		{ "bar", 73.5, 30.5, 26, 11, 45 },
-		{ "bar", 81.5, 30.5, 26, 11, -45 },
+		{ "arc", 47, 56, 74, 12, "R", 0.68 },
+		{ "dot", 60, 83.8, 13 },
+		{ "pill", 63.5, 36.5, 34, 13, -20 },
+		{ "pill", 69.5, 24, 34, 13, 70 },
+		{ "pill", 68, 31.5, 28, 18, 25 },
 	},
 	-- MELEE, and FIRE with the melee slot up: a knife, point up and right.
 	Melee = {
@@ -94,7 +213,7 @@ local GLYPHS: { [string]: { { any } } } = {
 		{ "bar", 33, 67, 34, 10, 45 },
 		{ "bar", 24, 76, 24, 13, -45 },
 	},
-	-- PUSH: an open palm.
+	-- SHOVE: an open palm.
 	Shove = {
 		{ "bar", 54, 64, 46, 34, 0 },
 		{ "bar", 36, 36, 9, 30, 0 },
@@ -103,18 +222,34 @@ local GLYPHS: { [string]: { { any } } } = {
 		{ "bar", 72, 37, 9, 28, 0 },
 		{ "bar", 27, 64, 9, 26, -35 },
 	},
-	-- JUMP: two chevrons up.
+	--[[ JUMP: a solid arrow up with a line under it, which is the sign on Roblox's own
+	     jump button and so the one every phone player already knows. It was two
+	     chevrons, which say "rank up". ]]
 	Jump = {
-		{ "bar", 39.5, 42, 34, 11, -45 },
-		{ "bar", 60.5, 42, 34, 11, 45 },
-		{ "bar", 39.5, 68, 34, 11, -45 },
-		{ "bar", 60.5, 68, 34, 11, 45 },
+		{ "pill", 37, 34, 54, 17, -45 },
+		{ "pill", 63, 34, 54, 17, 45 },
+		{ "bar", 50, 50, 28, 46, 0 },
+		{ "pill", 50, 87, 30, 10, 0 },
 	},
-	-- CROUCH: one chevron down onto a floor line.
+	-- CROUCH: somebody down on one knee, seen from the side.
 	Crouch = {
-		{ "bar", 39.5, 40, 34, 11, 45 },
-		{ "bar", 60.5, 40, 34, 11, -45 },
-		{ "bar", 50, 76, 70, 11, 0 },
+		{ "dot", 60, 18, 22 },
+		{ "pill", 49, 46, 18, 37, 28 },
+		{ "pill", 70, 42, 30, 10, 14 },
+		{ "pill", 56, 64, 37, 15, -8 },
+		{ "pill", 70, 76, 13, 33, 6 },
+		{ "pill", 33, 72, 14, 32, 24 },
+		{ "pill", 23, 86, 28, 12, 0 },
+	},
+	-- SLIDE, which is CROUCH's button at a run: the same somebody leaning back, a leg out in front.
+	Slide = {
+		{ "dot", 26, 32, 21 },
+		{ "pill", 42, 56, 18, 44, -44 },
+		{ "pill", 74, 78, 50, 14, 6 },
+		{ "pill", 65, 62, 32, 13, -28 },
+		{ "pill", 79, 66, 13, 28, -16 },
+		{ "pill", 22, 65, 11, 34, 12 },
+		{ "pill", 50, 94, 92, 7, 0 },
 	},
 	-- USE: a hand, one finger up.
 	Use = {
@@ -261,8 +396,9 @@ local GLYPHS: { [string]: { { any } } } = {
 
 --[[ Which glyph each pad verb shows. Ping is a tablet's own button, and what a
      phone's context button becomes when there is nothing to use
-     (TouchController's CONTEXT_FALLBACK). The ability buttons are not here:
-     they show the ability in their slot, see forAbility. ]]
+     (TouchController's CONTEXT_FALLBACK). CROUCH shows Slide while a press on it
+     would be one (TouchController). The ability buttons are not here: they show the
+     ability in their slot, see forAbility. ]]
 local ACTION_GLYPH: { [string]: string } = {
 	Fire = "Shoot",
 	Aim = "Aim",
@@ -339,9 +475,14 @@ local function solid(parent: Instance, x: number, y: number, w: number, h: numbe
 	return frame
 end
 
-local function round(frame: Frame)
+--[[ How far a bar's corners are taken off, in units. About a real pixel on a phone:
+     too little to see as a shape, and enough that nothing on the pad has a hard edge. ]]
+local BAR_CORNER = 3
+
+-- `share` of the shorter side; a half, which is all the way round, for a pill and the circles.
+local function round(frame: Frame, share: number?)
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.CornerRadius = UDim.new(share or 0.5, 0)
 	corner.Parent = frame
 end
 
@@ -427,6 +568,7 @@ function PadGlyph.build(parent: GuiObject, name: string, boxPx: number)
 
 	local fills: { Frame } = {}
 	local strokes: { UIStroke } = {}
+	local weights: { number } = {} -- each stroke's thickness, in units
 	local images: { ImageLabel } = {}
 
 	if hasImage then
@@ -446,9 +588,8 @@ function PadGlyph.build(parent: GuiObject, name: string, boxPx: number)
 			if kind == "bar" or kind == "pill" then
 				local frame = solid(root, x, y, part[4], part[5])
 				frame.Rotation = part[6]
-				if kind == "pill" then
-					round(frame)
-				end
+				local taken = if kind == "bar" then BAR_CORNER / math.min(part[4], part[5]) else 0.5
+				round(frame, math.min(taken, 0.5))
 				table.insert(fills, frame)
 			elseif kind == "dot" then
 				local frame = solid(root, x, y, part[4], part[4])
@@ -456,9 +597,11 @@ function PadGlyph.build(parent: GuiObject, name: string, boxPx: number)
 				table.insert(fills, frame)
 			elseif kind == "ring" then
 				table.insert(strokes, ring(root, x, y, part[4], part[5], boxPx))
+				table.insert(weights, part[5])
 			elseif kind == "arc" then
 				local box = arcBox(x, y, part[4], part[6], part[7])
 				table.insert(strokes, ring(clip(root, box), x, y, part[4], part[5], boxPx, box))
+				table.insert(weights, part[5])
 			elseif kind == "dome" then
 				local w, h = part[4], part[5]
 				-- Its top `keep`, with CLIP_SLACK on every side but the cut.
@@ -476,6 +619,7 @@ function PadGlyph.build(parent: GuiObject, name: string, boxPx: number)
 		frame = root,
 		fills = fills,
 		strokes = strokes,
+		weights = weights,
 		images = images,
 		color = nil :: Color3?,
 		clear = 0,
@@ -513,6 +657,14 @@ function Glyph:setFade(clear: number)
 	end
 	for _, image in self.images do
 		image.ImageTransparency = clear
+	end
+end
+
+--[[ For a box that is another size now. A ring's stroke is the one thing in pixels;
+     the rest is in shares of the box and follows by itself. ]]
+function Glyph:setBox(boxPx: number)
+	for index, stroke in self.strokes do
+		stroke.Thickness = self.weights[index] * boxPx / 100
 	end
 end
 

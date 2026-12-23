@@ -552,6 +552,93 @@ function ModelFacing.buttOf(model: Model, frame: CFrame): Vector3?
 	return Vector3.new((buttLow.X + buttHigh.X) * 0.5, (buttLow.Y + buttHigh.Y) * 0.5, high.Z)
 end
 
+-- ── the end of the barrel ───────────────────────────────────────────────────
+
+--[[ What a barrel is called, and what is screwed onto the end of one. "cano" is
+     Portuguese for it, and one of the owner's guns says so. ]]
+local BORE_WORDS =
+	{ "muzzle", "barrel", "cano", "suppressor", "silencer", "compensator", "flashhider", "brake" }
+
+--[[ How far behind the front of a gun something may end and still be at its end, as a
+     share of its length: anything, and something that is called a barrel. ]]
+local BORE_NEAR = 0.04
+local BORE_NEAR_NAMED = 0.25
+
+--[[ Taller than this share of the gun and it is not a barrel but the gun, or most of
+     it, in one piece: the middle of that is somewhere over the trigger. ]]
+local BORE_TALL = 0.62
+
+--[[ Then nothing says where the barrel is, except that guns are alike. In the tester's
+     list of forty models it is this far under the top, as a share of the height,
+     give or take a tenth: over it are the sights, under it all the rest. ]]
+local BORE_HIGH = 0.26
+
+--[[
+	The end of a gun's barrel in `frame` (-Z down the barrel, +Y out of the top), for
+	a model whose artist did not mark it with a Muzzle. Nil for one with no parts.
+
+	It was the middle of the gun's front, measured on the whole box, and none of the
+	owner's guns has a Muzzle. A gun hangs down from its barrel, by its grip and its
+	magazine, so the middle of the UMP's box is half a stud under the barrel and every
+	flash and every shot came out there.
+
+	So: of the parts that reach the front, the one most like the end of a barrel, which
+	is as wide as it is tall. A front sight is as near, and thin. Then forward along
+	that line to whatever is furthest out on it, a suppressor for one.
+]]
+function ModelFacing.bore(model: Model, frame: CFrame): Vector3?
+	local low, high = ModelFacing.extents(model, frame, isSeen)
+	if low.X > high.X then
+		low, high = ModelFacing.extents(model, frame)
+		if low.X > high.X then
+			return nil
+		end
+	end
+	local length, height = high.Z - low.Z, high.Y - low.Y
+	local inverse = frame:Inverse()
+
+	local boxes: { { low: Vector3, high: Vector3 } } = {}
+	local at: Vector3? = nil
+	local best = -math.huge
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and isSeen(part) then
+			local partLow, partHigh = boxOf(part, inverse)
+			table.insert(boxes, { low = partLow, high = partHigh })
+			local name = string.lower(part.Name)
+			local called = false
+			for _, word in BORE_WORDS do
+				called = called or string.find(name, word, 1, true) ~= nil
+			end
+			local reach = length * (if called then BORE_NEAR_NAMED else BORE_NEAR) + MIDDLE
+			local behind = partLow.Z - low.Z
+			local wide, tall = partHigh.X - partLow.X, partHigh.Y - partLow.Y
+			if behind <= reach and tall <= height * BORE_TALL + MIDDLE then
+				local middle = (partLow + partHigh) * 0.5
+				local round = math.min(wide, tall) / math.max(wide, tall, MIDDLE)
+				-- Of two alike the higher one: a tube of shells or a bipod's leg runs under the barrel.
+				local score = round
+					+ (if called then 0.5 else 0)
+					- 0.5 * behind / reach
+					+ 0.2 * (middle.Y - low.Y) / math.max(height, MIDDLE)
+				if score > best then
+					best, at = score, Vector3.new(middle.X, middle.Y, partLow.Z)
+				end
+			end
+		end
+	end
+	if not at then
+		return Vector3.new((low.X + high.X) * 0.5, high.Y - height * BORE_HIGH, low.Z)
+	end
+
+	local front = at.Z
+	for _, box in boxes do
+		if at.X >= box.low.X and at.X <= box.high.X and at.Y >= box.low.Y and at.Y <= box.high.Y then
+			front = math.min(front, box.low.Z)
+		end
+	end
+	return Vector3.new(at.X, at.Y, front)
+end
+
 -- ── the answer ──────────────────────────────────────────────────────────────
 
 --[[ The barrel in `pivot` space off the shape alone, or nil when the shape says

@@ -71,6 +71,7 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local RECORD = UITheme.Record
 local TEXT = UITheme.TextSize
 
@@ -313,7 +314,7 @@ local function drawLadder(row: any, lifetime: { [string]: number }, live: { [str
 		row.tween:Cancel()
 		row.tween = nil
 	end
-	row.fill.Size = UDim2.fromScale(fraction, 1)
+	Widgets.setFill(row.fill, fraction, RECORD.BarHeight)
 	row.target = fraction
 end
 
@@ -460,8 +461,10 @@ local function buildLadderRow(self: any, order: number, ladder: RecordConfig.Lad
 	local track = Widgets.frame(frame, "Track", COLOR.Background, 0.25)
 	track.Position = UDim2.fromOffset(PAD, BAR_TOP)
 	track.Size = UDim2.new(1, -PAD * 2, 0, RECORD.BarHeight)
+	Widgets.round(track)
 	local fill = Widgets.frame(track, "Fill", COLOR.Accent, 0)
-	fill.Size = UDim2.fromScale(0, 1)
+	Widgets.round(fill)
+	Widgets.setFill(fill, 0, RECORD.BarHeight)
 
 	table.insert(self.ladders, {
 		ladder = ladder,
@@ -480,14 +483,13 @@ local function buildTitleRow(self: any, trove: any, order: number, title: Record
 	button.LayoutOrder = order
 	button.Size = UDim2.new(1, -ROW_INSET, 0, RECORD.TitleRowHeight)
 
-	local mark = Widgets.frame(button, "Mark", COLOR.Border, 0)
-	mark.AnchorPoint = Vector2.new(0, 0.5)
-	mark.Position = UDim2.fromScale(0, 0.5)
-	mark.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 0.6, 0)
+	Widgets.round(button, SHAPE.Row)
+	local plate = Widgets.plate(button)
+	local mark = Widgets.stripe(button, "Mark", COLOR.Border)
 
 	local name = Widgets.label(button, "Name", FONT.Heading, TEXT.Body, COLOR.TextDim)
-	name.Position = UDim2.fromOffset(PAD, 0)
-	name.Size = UDim2.new(NAME_SHARE, -PAD, 1, 0)
+	name.Position = UDim2.fromOffset(Widgets.StripeText, 0)
+	name.Size = UDim2.new(NAME_SHARE, -Widgets.StripeText, 1, 0)
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 	-- Every row carries the mark: these are the earned titles, held or not yet.
 	name.Text = RecordConfig.EarnedMark .. title.label
@@ -499,15 +501,10 @@ local function buildTitleRow(self: any, trove: any, order: number, title: Record
 	status.TextXAlignment = Enum.TextXAlignment.Right
 	status.TextTruncate = Enum.TextTruncate.AtEnd
 
-	local under = Widgets.rule(button, "Under", COLOR.Border)
-	under.AnchorPoint = Vector2.new(0, 1)
-	under.Position = UDim2.fromScale(0, 1)
-	under.BackgroundTransparency = 0.6
-
 	trove:connect(button.Activated, function()
 		pressTitle(self, title)
 	end)
-	Widgets.rowHover(trove, button)
+	Widgets.rowHover(trove, button, nil, plate)
 
 	table.insert(self.titles, { title = title, button = button, mark = mark, name = name, status = status })
 end
@@ -678,7 +675,7 @@ function ServiceRecord.fillIn(self: any)
 			row.tween:Cancel()
 		end
 		if row.target then
-			row.fill.Size = UDim2.fromScale(row.target, 1)
+			Widgets.setFill(row.fill, row.target, RECORD.BarHeight)
 		end
 		row.tween = ShopFloor.fillIn(row.fill, index)
 	end

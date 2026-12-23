@@ -2,56 +2,66 @@
 --[[
 	GoreService — the quarter-second the rest of the combat loop exists to reach.
 
-	Three outcomes, chosen by GoreConfig.Scoring and nothing else: a clean
-	ragdoll, a limb coming off, or the body replaced by chunks. Two kills always
-	leave a body, whatever the score says: a gun's headshot, which takes the
-	head, and a shotgun kill from past ShotgunGibRange (see `evaluate`). Nothing in
-	this file invents a balance number; every threshold, count, lifetime and
-	ceiling is read from GoreConfig, InfectedConfig or WeaponConfig.
+	Three outcomes, chosen by GoreConfig.Scoring and nothing else: the body falls
+	whole, it loses the limb that was struck, or it bursts into its own head, arms,
+	legs and trunk. Two kills never burst one, whatever the score says: a gun's
+	headshot, which takes the head, and a shotgun kill from past ShotgunGibRange (see
+	`evaluate`). Nothing in this file invents a balance number; every threshold, count,
+	lifetime and ceiling is read from GoreConfig, InfectedConfig or WeaponConfig.
+
+	── NOBODY VANISHES ─────────────────────────────────────────────────────────
+	A burst used to hide the body and have lumps drawn in its place, and a limb that
+	came off went by itself after fourteen seconds. What people saw was zombies that
+	disappear. So nothing is taken away any more. What comes off is the body's own: it
+	stays in the body's model with its sleeve on, lies where it fell for as long as the
+	rest does, and all of it goes together, when nobody is looking (`_makeRoom`).
 
 	── WHO OWNS WHAT ───────────────────────────────────────────────────────────
 	The server/client split here is deliberate, and it is the reason forty-six
 	bodies can come apart in the same second without the frame budget dying.
 
 	The SERVER owns everything four players must AGREE on:
-	  * ragdoll physics — a corpse is a real object at a real position, and two
-	    players looking at a different pile of bodies is a bug
-	  * severed limbs — a leg on the floor is world state, not decoration
-	  * every budget, every lifetime, and the outgoing event throttle
+	  * where a body fell. Two players looking at a different pile is a bug
+	  * which of its limbs is off, and where that lies
+	  * how long it stays and when it goes, every budget, and the event throttle
 
-	The CLIENT owns pure decoration, which is an order of magnitude cheaper
-	rendered locally and which nobody has to agree on:
-	  * blood spray, mist, and the wall decals that make a room remember a fight
-	  * blood pools under settled bodies
-	  * gib chunks
-
-	Gib chunks are the important one. Nine parts per body across a horde is
-	thousands of networked physics objects for something that is on screen for
-	twelve seconds. So a gib does NOT replicate as parts: the server hides the
-	body, decides the chunk count against its own budget, and sends ONE
-	GoreEvent carrying a seed. Every client in range builds the same chunks from
-	the same shared GoreConfig and the same seed, so the explosion reads
-	identically for everyone without a single replicated instance.
+	The CLIENT owns what only has to look right, which is an order of magnitude
+	cheaper rendered locally and which nobody has to agree on: spray, splats, pools,
+	holes, the raw end of a cut and the meat between the pieces. All of that comes out
+	of ONE event with a seed in it, and out of what the body itself shows, so every
+	screen draws the same mess without a single replicated part.
 
 	── THE GoreEvent PAYLOAD ───────────────────────────────────────────────────
+	One for each kill and none after it, and one for a hit that did not kill.
+
 	Remotes.fireInRange("GoreEvent", position, GoreConfig.Budget.CullDistance, {
-	    model     Model?    the body, nil for an incidental blood hit
+	    model     Model?    the body
 	    level     string    Enums.GoreLevel — None / Dismember / Gib / Incinerate
-	    part      string?   severed part name (Dismember), or the struck part
+	    cause     string    what did it: Small, Rifle, Shotgun, Blade, Blunt,
+	                        Explosion, Fire or Other
+	    cuts      {string}  the limbs that came off, by the names of their parts
+	    part      string?   the struck part's name
+	    offset    Vector3?  where on that part, in its own space, so that a hole stays
+	                        on a body that has moved since
 	    position  Vector3   where it happened; also the cull origin
 	    normal    Vector3   surface normal at the impact, for spray direction
-	    direction Vector3   unit direction of travel, for decal projection
-	    force     number    impulse magnitude actually applied, studs/sec
+	    direction Vector3   unit direction of travel, for what flies out behind
+	    force     number    how fast the body was thrown, studs/sec
 	    scale     number    blood volume multiplier on GoreConfig.Blood counts
-	    seed      number    deterministic chunk/spatter seed
-	    count     number?   gib chunk count the server's budget allows
+	    seed      number    deterministic seed for whatever is drawn
+	    count     number?   pieces of meat, for a body that burst
 	    decal     boolean   the server already rolled DecalChance; just draw it
-	    pool      boolean   a settled body: grow a pool here over PoolGrowTime
 	    kill      boolean   false for an incidental hit
 	    hitStop   number    seconds of freeze, 0 for none
 	    timeScale number    how far the world slows during that freeze
 	    attacker  Player?   ONLY this player freezes — see below
 	})
+
+	The rest the body says for itself. Both faces of a cut carry an Attachment named
+	BodyPieces.CutName and the limb's name, its Y axis out of the cut. The trunk's
+	Anchored turns true when the body has come to rest, which is when it starts to lie
+	in a pool. Attributes.Infected.Going turns true when it is about to leave while
+	somebody looks.
 
 	Hit-stop is the cheapest trick in the satisfaction toolbox and the reason a
 	kill lands physically instead of just resolving. But it belongs to the player
@@ -61,17 +71,21 @@
 	the freeze is theirs.
 
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
-	One Heartbeat connection for the whole subsystem, sweeping at SWEEP_INTERVAL.
-	No per-corpse connection, no per-frame allocation, and every ceiling in
-	GoreConfig.Budget enforced by recycling the OLDEST object rather than by
-	refusing to render — a shot that produces no gore feels broken, and feeling
-	broken is worse than costing a frame.
+	One Heartbeat connection for the whole subsystem, sweeping at SWEEP_INTERVAL. No
+	per-corpse connection, no per-frame allocation. A body that has come to rest is
+	anchored and costs draw calls and nothing else, so what is budgeted is the ones
+	still falling (MaxMovingPieces) and how many lie there (MaxActiveRagdolls), and the
+	OLDEST makes room rather than the newest being refused — a shot that produces no
+	gore feels broken, and feeling broken is worse than costing a frame.
 ]]
 
 local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+
+local BodyPieces = require(script.Parent.BodyPieces)
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 
@@ -90,28 +104,24 @@ local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local SCORING = GoreConfig.Scoring
 local LIMBS = GoreConfig.Dismemberment
+local FALL = GoreConfig.Fall
+local TEAR = GoreConfig.Tear
 local GIBS = GoreConfig.Gibs
 local BLOOD = GoreConfig.Blood
 local HITSTOP = GoreConfig.HitStop
 local BUDGET = GoreConfig.Budget
 local CORPSE = GoreConfig.Corpse
-
---[[ How much of a limb's cross-section its stump cap fills. Under 1 on purpose:
-     a cap as wide as the limb sits proud of the socket and rings the joint
-     instead of filling it. ]]
-local STUMP_FILL = 0.92
+local LEAVING = GoreConfig.Leaving
 local DEATH_ANIM = GoreConfig.DeathAnimation
 local REGION = Enums.HitRegion
 local LEVEL = Enums.GoreLevel
 local DAMAGE = Enums.DamageType
 
--- GameConfig.Corpses restates three of GoreConfig.Budget's ceilings, currently
--- with identical values. Rather than pick a winner and let the other drift into
--- a lie, take the tighter of each pair: whichever file is edited, the number
+-- GameConfig.Corpses restates this ceiling of GoreConfig.Budget's, currently
+-- with the same value. Rather than pick a winner and let the other drift into
+-- a lie, take the tighter of the two: whichever file is edited, the number
 -- that protects the frame is the one that wins.
 local MAX_RAGDOLLS = math.min(BUDGET.MaxActiveRagdolls, GameConfig.Corpses.MaxRagdolls)
-local MAX_GIBS = math.min(BUDGET.MaxActiveGibs, GameConfig.Corpses.MaxGibs)
-local MAX_DECALS = math.min(BUDGET.MaxActiveDecals, GameConfig.Corpses.MaxBloodDecals)
 
 local random = Random.new()
 
@@ -209,32 +219,58 @@ local SWEEP_INTERVAL = 0.2
 -- in GoreConfig because it describes Roblox's mass units, not the game.
 local REFERENCE_BODY_MASS = 14
 
--- A hard ceiling on launch speed, in studs a second: a few steps back, and still
--- in front of whoever fired. Without it a light or badly-scaled rig hit by a
--- shotgun leaves the map, and a corpse nobody can find is not gore.
-local MAX_RAGDOLL_SPEED = 30
+--[[ What a dead body is made of, whatever its author built it from: as heavy as
+     plastic, with a grip on the floor (Roblox takes the middle of the two that touch)
+     and no bounce. ]]
+local FLESH = PhysicalProperties.new(0.7, FALL.Friction, 0, 1, 100)
 
--- Bodies and limbs get a little lift so they tumble instead of sliding. Gibs
--- have GoreConfig.Gibs.UpwardBias for this; ragdolls need far less of it or a
--- kill reads as a cartoon launch.
-local RAGDOLL_LIFT = 0.22
+-- From corner to corner of a Common's arm, in studs.
+local COMMON_LIMB = 2.5
 
--- A limb never flies slower than LimbImpulse and never faster than this many
--- times it, no matter what the weapon's knockback claims.
-local LIMB_IMPULSE_CEILING = 3
+-- A piece this near to the middle of the body, in studs, was on neither side of it.
+local IN_THE_MIDDLE = 0.25
+
+-- How fast a hit may turn a body over, in radians a second. A round through the
+-- ankle would otherwise spin a small one like a coin.
+local TURN_MAX = 7
+
+--[[ How fast a body that hardly moves is tipped over, for one of a Common's size, and
+     how fast is fast enough to go over by itself. On a rigid-body model one that nothing
+     pushed stood on its dead legs for a second or two, and a Tank now and then for good. ]]
+local TIP = 2.5
+local TIP_BELOW = 8
+-- How high the middle of a body that size stands over its feet.
+local HIPS = 3
+
+--[[ And one that is not going limp (see `gib`), which has no knees to give way. Any
+     slower and one in ten comes to rest on its feet. ]]
+local TOPPLE = 6
 
 -- Blood volume multipliers handed to the client as `scale`. They multiply
 -- GoreConfig.Blood's particle counts and decal size; the counts themselves stay
 -- in the config where they belong.
 local BLOOD_SCALE_HIT = 1.0
-local BLOOD_SCALE_KILL = 1.35
-local BLOOD_SCALE_DISMEMBER = 1.8
-local BLOOD_SCALE_GIB = 2.6
+local BLOOD_SCALE = table.freeze({
+	[LEVEL.None] = 1.35,
+	[LEVEL.Incinerate] = 1.35,
+	[LEVEL.Dismember] = 1.8,
+	[LEVEL.Gib] = 2.6,
+})
 
--- A body is "settled" once it stops moving for this long, which is when a pool
--- starts growing under it.
+--[[ Which side of the line a gun is on, for GoreConfig.Cause: a pistol's or an SMG's
+     round leaves a small hole, and what it hardly ever takes off is how the roster
+     already says so. From here up it goes through and out at the back. ]]
+local RIFLE_CUTS = 0.4
+-- And which melee weapon has an edge: a pipe breaks things, a sword opens them.
+local BLADE_CUTS = 0.5
+
+-- A body is "settled" once none of its pieces has moved for this long.
 local SETTLE_SPEED = 2.0
 local SETTLE_TIME = 0.6
+
+-- Past FALL.MaxSettle, anything slower than this is only rocking and is stopped.
+-- A body still falling down a shaft is not.
+local ROCKING_SPEED = 8
 
 --[[
 	The floor on how long a corpse gets to be a corpse before it becomes scenery.
@@ -251,29 +287,25 @@ local SETTLE_TIME = 0.6
 ]]
 local RAGDOLL_MIN_FALL = 1.2
 
---[[ How many of a rig's parts the settle test watches. Disabling the motors
-     makes every limb its own assembly, so the root's velocity is not the body's:
-     the torso is the heaviest and most constrained piece and comes to rest
-     first, while the arms and legs are still swinging. Watching only the root
-     froze bodies mid-collapse. Sampled rather than exhaustive because this runs
-     per corpse per sweep and a dozen parts times a full graveyard is not free. ]]
-local SETTLE_SAMPLE = 6
+-- When the chest reaches the floor, and when a limb that came off does.
+local BODY_LANDS = 0.3
+local LIMB_LANDS = 0.45
+
+-- Bodies nobody can see are taken this many at a time, so that a floor that was
+-- filled by one bomb is not emptied in one step on every client.
+local GONE_A_SWEEP = 6
 
 -- Slack past a managed lifetime before Debris takes over. The sweep normally
 -- gets there first; this only matters if this service is ever torn down or
 -- throws mid-round, and a severed arm that outlives the server is a haunting.
-local DEBRIS_GRACE = 6
+local DEBRIS_GRACE = 14
+
+-- How long an answer about everybody's GORE setting holds, in seconds.
+local ASK_EVERY = 2
 
 -- Kill-grade events may overdraw the throttle; incidental spray may not.
 local PRIORITY_BLOOD = 1
 local PRIORITY_KILL = 2
-
---[[ A built-in engine texture, the same one every client effect in this game
-     draws blood with. Built in specifically: this emitter is created on the
-     SERVER and replicated, so it appears on a client that has loaded nothing,
-     and an asset id that has to stream is an asset id that can arrive after the
-     zombie it belonged to is already dead. ]]
-local BLEED_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
 
 -- No infected kind attribute means no per-kind lifetime, so a stray body falls
 -- back to the Common's rather than to a number invented here.
@@ -320,6 +352,30 @@ local JOINT_LIMITS = table.freeze({
 
 local DEFAULT_JOINT_LIMIT = table.freeze({ upper = 45, twistLow = -35, twistHigh = 35 })
 
+--[[ And by the part a joint moves, which is asked first. Half the zombies were put
+     together by hand, and their joints are called whatever their author called them:
+     a knee named "Motor6D" bent both ways. ]]
+local JOINT_OF = table.freeze({
+	Head = "Neck",
+	UpperTorso = "Waist",
+	["Left Arm"] = "Left Shoulder",
+	["Right Arm"] = "Right Shoulder",
+	["Left Leg"] = "Left Hip",
+	["Right Leg"] = "Right Hip",
+	LeftUpperArm = "LeftShoulder",
+	RightUpperArm = "RightShoulder",
+	LeftLowerArm = "LeftElbow",
+	RightLowerArm = "RightElbow",
+	LeftHand = "LeftWrist",
+	RightHand = "RightWrist",
+	LeftUpperLeg = "LeftHip",
+	RightUpperLeg = "RightHip",
+	LeftLowerLeg = "LeftKnee",
+	RightLowerLeg = "RightKnee",
+	LeftFoot = "LeftAnkle",
+	RightFoot = "RightAnkle",
+})
+
 -- The root joint is left alone: HumanoidRootPart is a collision box, not a body
 -- part, and freeing it just adds a floating brick to every corpse.
 local ROOT_JOINTS = table.freeze({ Root = true, RootJoint = true })
@@ -329,6 +385,19 @@ for _, name in LIMBS.Severable do
 	SEVERABLE[name] = true
 end
 table.freeze(SEVERABLE)
+
+-- Where a burst body comes apart: the neck, the shoulders and the hips.
+local TEAR_AT = table.freeze({
+	"Head",
+	"Left Arm",
+	"Right Arm",
+	"Left Leg",
+	"Right Leg",
+	"LeftUpperArm",
+	"RightUpperArm",
+	"LeftUpperLeg",
+	"RightUpperLeg",
+})
 
 --[[
 	Which parts a region may cost you, best first. Uppers come first on purpose:
@@ -357,11 +426,44 @@ local REGION_PARTS = table.freeze({
 
 local EMPTY_LIST = table.freeze({})
 
+-- What a dead body is to this service, from the kill until it is gone.
+type Body = {
+	model: Model,
+	pieces: BodyPieces.Pieces?, -- while it falls
+	trunk: BasePart?,
+	loose: { BasePart }, -- the first part of every piece that moves on its own
+	-- What came off: the names, and each one's bones.
+	cuts: { string },
+	limbs: { [string]: { [BasePart]: boolean } },
+	sockets: { BallSocketConstraint },
+	carried: Vector3, -- what it still had of its own speed when it was thrown
+	fell: boolean,
+	popped: boolean, -- it burst like a balloon, and has no trunk to lie there
+	settled: boolean,
+	protected: boolean,
+	fellAt: number,
+	slackAt: number,
+	slack: number,
+	stillFor: number,
+	expiresAt: number,
+}
+
+-- Somebody who may be looking. No `look` is somebody who may be looking anywhere.
+type Eye = { at: Vector3, look: Vector3? }
+
 local function unitOr(vector: Vector3, fallback: Vector3): Vector3
 	if vector.Magnitude < 1e-4 then
 		return fallback
 	end
 	return vector.Unit
+end
+
+local function flat(vector: Vector3): Vector3
+	return Vector3.new(vector.X, 0, vector.Z)
+end
+
+local function between(range: { number }): number
+	return random:NextNumber(range[1], range[2])
 end
 
 local function randomSpin(magnitude: number): Vector3
@@ -410,17 +512,21 @@ end
 local GoreService = {}
 
 GoreService._trove = Trove.new()
+--[[ Whatever else belongs to the gore and to no body. Nothing does today: other
+     services ask for it by this name to leave it out of their raycasts. ]]
 GoreService._folder = nil :: Folder?
 
--- FIFO, oldest first. Recycling means "destroy index 1", which is why these are
--- arrays and not sets.
-GoreService._ragdolls = {} :: { any }
-GoreService._limbs = {} :: { any }
-GoreService._gibBatches = {} :: { any }
-GoreService._decals = {} :: { any }
+--[[ Every dead body there is, by its model. A strong table, emptied by hand in the
+     sweep: a weak one whose value holds its own key never lets go of either, and the
+     server's memory doubled over a long round. ]]
+GoreService._bodies = {} :: { [Model]: Body }
 
-GoreService._gibCount = 0
-GoreService._decalCount = 0
+-- The ones that have fallen, oldest first: "the oldest makes room" is index 1 of an
+-- array and not a question for a set.
+GoreService._ragdolls = {} :: { Body }
+
+-- And the ones on their way out: still drawn, no longer counted.
+GoreService._leaving = {} :: { { body: Body, at: number } }
 
 -- Survivor bodies are ragdolled but never recycled and never destroyed: they
 -- are defibrillator targets, and deleting one deletes a teammate's only way
@@ -428,17 +534,13 @@ GoreService._decalCount = 0
 -- SurvivorService replaced on a respawn and keep the counts honest.
 GoreService._survivorBodies = {} :: { Model }
 
--- Weak keys throughout: a model destroyed by another service must not pin its
--- bookkeeping in memory for the rest of the round.
-GoreService._processed = setmetatable({}, { __mode = "k" })
-GoreService._ragdolled = setmetatable({}, { __mode = "k" })
-GoreService._joints = setmetatable({}, { __mode = "k" })
-GoreService._decapitating = setmetatable({}, { __mode = "k" })
-
 GoreService._tokens = BUDGET.MaxGoreEventsPerSecond
 GoreService._tokensAt = os.clock()
 GoreService._suppressed = 0
 GoreService._sweepAccumulator = 0
+
+GoreService._whole = false
+GoreService._askedAt = -math.huge
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
@@ -464,12 +566,34 @@ function GoreService:start()
 			self:_sweep(elapsed)
 		end
 	end))
+
+	--[[ Nearly every kill comes here through DamageService. A turret's rounds go to
+	     InfectedService directly and the Brickbattle tools to the Humanoid itself, and
+	     what those killed stood there, stiff, until its time was up. So every death is
+	     looked at again once the shot that made it is over: a shotgun's bodies are
+	     handed over when its last pellet has landed, later than this fires. ]]
+	local infected = Registry.find("InfectedService")
+	if infected and infected.died then
+		self._trove:add(infected.died:connect(function(model: Model, _: string, ctx: any)
+			task.delay(0, function()
+				self:_takeStray(model, ctx)
+			end)
+		end))
+	end
+
+	-- The floor they lie on goes with the map, and they would hang where it was.
+	local maps = Registry.find("MapService")
+	if maps and maps.mapChanged then
+		self._trove:add(maps.mapChanged:connect(function()
+			self:clear()
+		end))
+	end
 end
 
 -- ── the roll ────────────────────────────────────────────────────────────────
 
 --[[
-	Whether this kill has to leave a body on the floor: no gib gate is asked,
+	Whether this kill has to leave a whole body on the floor: no gib gate is asked,
 	neither the score nor the kind's gibThreshold, and the kill takes the limb
 	it struck or drops the body whole. evaluate asks it only of a body that can
 	lose a limb, so the Boomer and the Bacteria Monster, which can only burst,
@@ -491,10 +615,9 @@ end
 	The same playtest: past 22 studs the pump still burst six kills in six, the
 	overkill of a whole blast on top of its gibPower of 1.0 being enough without
 	the contact bonus, where the Tactical and the M1014 burst none in seven. The
-	line then stood at those 22 studs, which is most of a fight, and a burst takes
-	the whole body away: the next two people to play saw zombies that vanish. It
-	stands at arm's length now (ShotgunGibRange). What a player learns is one
-	line, "close enough and it comes apart", and it is true of every shotgun.
+	line is a distance instead (ShotgunGibRange), near enough to see it happen.
+	What a player learns is one line, "close enough and it comes apart", and it
+	is true of every shotgun.
 ]]
 local function leavesBody(ctx): boolean
 	if ctx.damageType == DAMAGE.Bullet then
@@ -503,6 +626,21 @@ local function leavesBody(ctx): boolean
 	return ctx.damageType == DAMAGE.Pellet
 		and SCORING.ShotgunGibsOnlyUpClose
 		and ctx.distance >= SCORING.ShotgunGibRange
+end
+
+--[[ A round that goes off is the explosion, its direct hit included. The RPG-7's hits
+     as a bullet and kills a Common outright, and the blast that follows it skips the
+     dead, so the one body a rocket struck in the chest was the one body it left whole,
+     with everything around it in pieces. ]]
+local function isExplosion(ctx, weapon): boolean
+	return ctx.damageType == DAMAGE.Explosive
+		or (weapon ~= nil and weapon.blastRadius ~= nil and weapon.blastDamage ~= nil)
+end
+
+--[[ And one that sets things alight is fire, whatever it is fired from: the
+     Flamethrower's comes as pellets and the Flare Gun's as a bullet. ]]
+local function isFire(ctx, weapon): boolean
+	return ctx.damageType == DAMAGE.Fire or (weapon ~= nil and weapon.ignites == true)
 end
 
 --[[
@@ -582,8 +720,12 @@ function GoreService:evaluate(model: Model, ctx, overkill: number, maxHealth: nu
 	-- a body, which is the whole reason Incinerate is its own gore level. This
 	-- gate runs first so that even a body which cannot come apart still reads as
 	-- having burned rather than as having simply fallen over.
-	if ctx.damageType == DAMAGE.Fire then
+	if isFire(ctx, weapon) then
 		return (if SCORING.FireNeverGibs then LEVEL.Incinerate else LEVEL.Gib), nil
+	end
+
+	if self:_staysWhole() then
+		return LEVEL.None, nil
 	end
 
 	--[[
@@ -611,13 +753,7 @@ function GoreService:evaluate(model: Model, ctx, overkill: number, maxHealth: nu
 		return LEVEL.None, nil
 	end
 
-	--[[ A round that goes off is the explosion, its direct hit included. The
-	     RPG-7's hits as a bullet and kills a Common outright, and the blast that
-	     follows it skips the dead, so the one body a rocket struck in the chest
-	     was the one body it left whole, with everything around it in pieces. ]]
-	local explosive = ctx.damageType == DAMAGE.Explosive
-		or (weapon ~= nil and weapon.blastRadius ~= nil and weapon.blastDamage ~= nil)
-	if explosive and SCORING.ExplosiveAlwaysGibs and mayBurst then
+	if isExplosion(ctx, weapon) and SCORING.ExplosiveAlwaysGibs and mayBurst then
 		return LEVEL.Gib, nil
 	end
 
@@ -663,9 +799,10 @@ function GoreService:evaluate(model: Model, ctx, overkill: number, maxHealth: nu
 	end
 
 	--[[ A blast in the chest from close by has nothing under it to take off, and a
-	     body that only falls over says nothing about what hit it. An arm goes. ]]
+	     body that only falls over says nothing about what hit it. An arm goes, the
+	     one nearer to where it landed. ]]
 	if holdsTogether and ctx.damageType == DAMAGE.Pellet and ctx.distance < SCORING.ContactRange then
-		local part = self:_pickSeverablePart(model, { region = REGION.Arm })
+		local part = self:_pickSeverablePart(model, { region = REGION.Arm, hitPosition = ctx.hitPosition })
 		if part then
 			return LEVEL.Dismember, part
 		end
@@ -682,16 +819,36 @@ function GoreService:_pickSeverablePart(model: Model, ctx): string?
 		return nil -- torso hits do not sever anything; they gib or they do not
 	end
 
-	local _, motors = collectRig(model)
+	local _, motors, children = collectRig(model)
 
 	local hitPart = ctx.hitPart
 	if hitPart and SEVERABLE[hitPart.Name] and motors[hitPart.Name] then
 		return hitPart.Name
 	end
 
-	-- Otherwise pick a limb of the right region that this rig actually has,
-	-- starting at a random index so an unlucky ricochet does not always take the
-	-- same arm off every zombie in the horde.
+	--[[ Otherwise the limb of the right region that is nearest to the hit: a round
+	     through a sleeve that is a part of its own took the arm off the other side.
+	     Half an arm only when it was clearly that half. ]]
+	local at = ctx.hitPosition
+	if at and at ~= Vector3.zero then
+		local nearest: string? = nil
+		local best = math.huge
+		for _, name in candidates do
+			local motor = motors[name]
+			local limb = motor and children[motor]
+			if limb then
+				local far = (limb.Position - at).Magnitude
+					+ (if string.find(name, "Lower", 1, true) then 0.5 else 0)
+				if far < best then
+					nearest, best = name, far
+				end
+			end
+		end
+		return nearest
+	end
+
+	-- And with no hit to go by, one this rig actually has, starting at a random
+	-- index so that a horde does not always lose the same arm.
 	local count = #candidates
 	local start = random:NextInteger(1, count)
 	for offset = 0, count - 1 do
@@ -703,24 +860,171 @@ function GoreService:_pickSeverablePart(model: Model, ctx): string?
 	return nil
 end
 
+--[[
+	Whether nothing comes apart on this server: GoreConfig.Ceiling is at Clean, or
+	everybody here has GORE at OFF.
+
+	Everybody, because it is one body and they all look at it. Somebody with GORE at
+	OFF among people who want it still sees pieces, clean ones; that setting takes
+	their own screen's blood away and not other people's.
+]]
+function GoreService:_staysWhole(): boolean
+	if (GoreConfig :: any).Ceiling == "Clean" then
+		return true
+	end
+	local now = os.clock()
+	if now >= self._askedAt + ASK_EVERY then
+		self._askedAt = now
+		local settings = Registry.find("SettingsStore")
+		local players = Players:GetPlayers()
+		local whole = #players > 0 and settings ~= nil
+		if whole then
+			for _, player in players do
+				if settings:choiceOf(player, "gore") ~= "OFF" then
+					whole = false
+					break
+				end
+			end
+		end
+		self._whole = whole
+	end
+	return self._whole
+end
+
+-- ── what did it, and where ──────────────────────────────────────────────────
+
+--[[ What killed it, in one word. How a burst flies starts from this here
+     (GoreConfig.Tear), and what the blood looks like on every screen. ]]
+local function causeOf(ctx, weapon): string
+	if isFire(ctx, weapon) then
+		return "Fire"
+	elseif isExplosion(ctx, weapon) then
+		return "Explosion"
+	elseif ctx.damageType == DAMAGE.Melee or (weapon ~= nil and weapon.class == "Melee") then
+		return if weapon and weapon.dismemberPower >= BLADE_CUTS then "Blade" else "Blunt"
+	elseif ctx.damageType == DAMAGE.Pellet then
+		return "Shotgun"
+	elseif ctx.damageType == DAMAGE.Bullet then
+		if weapon and weapon.gibPower <= 0 and weapon.dismemberPower <= 0 then
+			return "Other" -- the Tesla Rifle's bolt makes no hole
+		end
+		-- No weapon is a turret, which is a machine gun on legs.
+		return if weapon and weapon.dismemberPower < RIFLE_CUTS then "Small" else "Rifle"
+	end
+	return "Other"
+end
+
+local function torsoOf(model: Model): BasePart?
+	for _, name in { "Torso", "UpperTorso", "LowerTorso" } do
+		local part = model:FindFirstChild(name, true)
+		if part and part:IsA("BasePart") then
+			return part
+		end
+	end
+	return nil
+end
+
+--[[ The struck part's name, and where on it. Every screen finds the part by its name, so
+     where that would lead to another one, to the root nobody sees or to a hat, it is said
+     as a place on the head or the torso instead. ]]
+local function struckAt(model: Model, ctx): (string?, Vector3?)
+	local part = ctx.hitPart
+	if typeof(part) ~= "Instance" or not part:IsA("BasePart") or not part:IsDescendantOf(model) then
+		return nil, nil
+	end
+	local at = if ctx.hitPosition ~= Vector3.zero then ctx.hitPosition else part.Position
+	if
+		part.Name == "HumanoidRootPart"
+		or model:FindFirstChild(part.Name, true) ~= part
+		or part:FindFirstAncestorWhichIsA("Accoutrement")
+	then
+		local head = if ctx.region == REGION.Head then model:FindFirstChild("Head", true) else nil
+		part = if head and head:IsA("BasePart") then head else torsoOf(model)
+		if not part then
+			return nil, nil
+		end
+	end
+	return part.Name, part.CFrame:PointToObjectSpace(at)
+end
+
+--[[ Which way it was hit. Some of what kills does not say (a Brickbattle tool, a fall),
+     and then it is away from whoever did it, or out of its own back. ]]
+local function wayOf(ctx, root: BasePart?): Vector3
+	local way = unitOr(ctx.direction, Vector3.zero)
+	if way ~= Vector3.zero then
+		return way
+	end
+	local by = ctx.attackerModel or (ctx.attacker and ctx.attacker.Character)
+	local from = if typeof(by) == "Instance" and by:IsA("Model") then RigUtil.getRoot(by) else nil
+	if root and from then
+		way = unitOr(flat(root.Position - from.Position), Vector3.zero)
+	end
+	if way == Vector3.zero and root then
+		way = -root.CFrame.LookVector
+	end
+	return unitOr(way, Vector3.new(0, 0, -1))
+end
+
 -- ── the kill ────────────────────────────────────────────────────────────────
+
+local function newBody(model: Model): Body
+	return {
+		model = model,
+		pieces = nil,
+		trunk = nil,
+		loose = {},
+		cuts = {},
+		limbs = {},
+		sockets = {},
+		carried = Vector3.zero,
+		fell = false,
+		popped = false,
+		settled = false,
+		protected = false,
+		fellAt = 0,
+		slackAt = math.huge,
+		slack = 0,
+		stillFor = 0,
+		expiresAt = math.huge,
+	}
+end
+
+--[[ Read once, when the first joint is about to go, and not a moment sooner: what is
+     loose on the head is fastened to it by the reading, which would hold up a death
+     clip that is still playing. ]]
+local function piecesOf(body: Body): BodyPieces.Pieces
+	local pieces = body.pieces
+	if not pieces then
+		pieces = BodyPieces.read(body.model)
+		body.pieces = pieces
+	end
+	return pieces :: BodyPieces.Pieces
+end
+
+-- Whether this body is in GoreService's hands already.
+function GoreService:has(model: Model): boolean
+	return self._bodies[model] ~= nil
+end
 
 --[[
 	Everything that happens to a body at the moment it stops working. Called by
-	DamageService once per death, with the level already decided by evaluate.
+	DamageService once per death, with the level already decided by evaluate. A `stray`
+	is a death nobody aimed (see `start`), and nobody's screen freezes for it: a
+	turret's owner is somewhere else, shooting at something else.
 ]]
-function GoreService:processKill(model: Model, ctx, result)
+function GoreService:processKill(model: Model, ctx, result, stray: boolean?)
 	if not GoreConfig.Enabled or not model or not model.Parent then
 		return
 	end
 	-- A corpse must never be worth gore twice. Two pellets from the same blast
 	-- land on the same frame, and both of them resolve as kills.
-	if self._processed[model] then
+	if self._bodies[model] then
 		return
 	end
-	self._processed[model] = true
+	local body = newBody(model)
+	self._bodies[model] = body
 
-	ctx = ctx or Types.newDamageContext()
+	ctx = ctx or Types.newDamageContext({ damageType = DAMAGE.Environment })
 	local level = (result and result.goreLevel) or LEVEL.None
 	local severed = result and result.severedPart
 
@@ -734,11 +1038,10 @@ function GoreService:processKill(model: Model, ctx, result)
 	     back into a plain fall here, after evaluate had decided they popped. ]]
 	local kind = model:GetAttribute(Attributes.Infected.Kind)
 	local archetype = InfectedConfig.get(kind or "")
-	if archetype and level ~= LEVEL.Incinerate then
-		if level == LEVEL.Gib and archetype.gibbable == false then
-			level = LEVEL.None
-			severed = nil
-		elseif level == LEVEL.Dismember and archetype.dismemberable ~= true then
+	if level == LEVEL.Gib or level == LEVEL.Dismember then
+		local may = archetype == nil
+			or (if level == LEVEL.Gib then archetype.gibbable ~= false else archetype.dismemberable == true)
+		if not may or self:_staysWhole() then
 			level = LEVEL.None
 			severed = nil
 		end
@@ -759,21 +1062,23 @@ function GoreService:processKill(model: Model, ctx, result)
 	local position = if ctx.hitPosition ~= Vector3.zero
 		then ctx.hitPosition
 		else (root and root.Position or Vector3.zero)
-	local direction = unitOr(ctx.direction, Vector3.new(0, 0, -1))
-	local normal = unitOr(ctx.hitNormal, -direction)
-
 	local weapon = if ctx.weaponId then WeaponConfig.get(ctx.weaponId) else nil
-	-- No weapon means fire, a fall or a special's claws. Those bodies crumple
-	-- where they stand rather than flying, which is correct: nothing pushed them.
-	local knockback = if weapon then weapon.knockback else 0
+	local cause = causeOf(ctx, weapon)
+	local direction = wayOf(ctx, root)
+	local normal = unitOr(ctx.hitNormal, -direction)
+	-- Before anything moves: the struck part is about to be somewhere else.
+	local part, offset = struckAt(model, ctx)
 
-	if level == LEVEL.Gib then
-		self:gib(model, position, direction, ctx.attacker)
-		return
+	-- With no weapon it is a turret, a blast, fire, a fall or a special's claws. The
+	-- last three crumple where they stand, which is correct: nothing pushed them.
+	local push = if weapon then weapon.knockback else FALL.Unarmed[ctx.damageType] or 0
+	if cause == "Fire" then
+		push = 0
 	end
 
 	--[[
-		The death clip gets the body first, and the ragdoll waits for it.
+		The death clip gets the body first, and the ragdoll waits for it. Off unless
+		GoreConfig.DeathAnimation says otherwise.
 
 		InfectedService starts the clip in _retire, which runs off Humanoid.Died
 		and therefore BEFORE this — and writes how long it runs. Ragdolling now
@@ -797,51 +1102,70 @@ function GoreService:processKill(model: Model, ctx, result)
 		)
 	end
 
+	local applied = 0
 	if hold > 0 then
 		--[[ No impulse on a held ragdoll. The knockback is the body's REACTION to
 		     being shot, and the clip is already performing one — applying it a
 		     second later would jerk a corpse that had finished falling. ]]
 		task.delay(hold, function()
 			if model.Parent then
-				self:ragdoll(model, nil, ctx.region, level)
+				self:ragdoll(model, nil, ctx.region, { lies = true })
 			end
 		end)
-	end
-	local applied = if hold > 0 then 0 else self:ragdoll(model, direction * knockback, ctx.region, level)
-
-	if level == LEVEL.Dismember then
-		severed = severed or self:_pickSeverablePart(model, ctx)
-		if severed then
-			-- The limb leaves faster than the body it came off, always.
-			self:dismember(model, severed, direction, math.max(knockback, LIMBS.LimbImpulse), ctx.attacker)
-		else
+	elseif level == LEVEL.Gib then
+		applied = self:gib(model, direction, cause, ctx)
+	else
+		if level == LEVEL.Dismember then
+			severed = severed or self:_pickSeverablePart(model, ctx)
+		end
+		applied = self:ragdoll(model, direction * push, ctx.region, {
+			at = position,
+			cuts = if severed then { severed } else nil,
+		})
+		if severed and body.limbs[severed] then
+			self:_throwLimb(body, severed, direction, push)
+		elseif level == LEVEL.Dismember then
 			level = LEVEL.None
 		end
 	end
 
-	if level ~= LEVEL.Dismember then
-		local audio = Registry.find("AudioService")
-		if audio then
-			audio:playAt(AudioConfig.Gore.BodyFall, position)
-		end
-		self:_emit({
-			model = model,
-			level = level,
-			part = if ctx.hitPart then ctx.hitPart.Name else nil,
-			position = position,
-			normal = normal,
-			direction = direction,
-			force = applied,
-			scale = BLOOD_SCALE_KILL,
-			seed = random:NextInteger(1, 2 ^ 31 - 1),
-			decal = self:_rollDecal(BLOOD.DecalChanceOnKill),
-			pool = false,
-			kill = true,
-			hitStop = self:_hitStopFor(level, ctx),
-			timeScale = HITSTOP.TimeScale,
-			attacker = ctx.attacker,
-		}, PRIORITY_KILL)
+	self:_sound(body, level, position, hold)
+
+	-- The one event this death gets.
+	self:_emit({
+		model = model,
+		level = level,
+		cause = cause,
+		cuts = body.cuts,
+		part = part,
+		offset = offset,
+		position = position,
+		normal = normal,
+		direction = direction,
+		force = applied,
+		scale = BLOOD_SCALE[level] or 1,
+		seed = random:NextInteger(1, 2 ^ 31 - 1),
+		count = if level == LEVEL.Gib then random:NextInteger(GIBS.CountMin, GIBS.CountMax) else nil,
+		decal = self:_rollDecal(BLOOD.DecalChanceOnKill),
+		kill = true,
+		hitStop = if stray then 0 else self:_hitStopFor(level, ctx),
+		timeScale = HITSTOP.TimeScale,
+		attacker = ctx.attacker,
+	}, PRIORITY_KILL)
+end
+
+--[[ A death DamageService never heard of (see `start`). Rolled like any other, with
+     nothing to spare past zero, because nobody said how hard it was. ]]
+function GoreService:_takeStray(model: Model, ctx: any)
+	if self._bodies[model] or not GoreConfig.Enabled or not model.Parent then
+		return
 	end
+	local context = if typeof(ctx) == "table"
+		then ctx
+		else Types.newDamageContext({ damageType = DAMAGE.Environment })
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local level, severed = self:evaluate(model, context, 0, if humanoid then humanoid.MaxHealth else 1)
+	self:processKill(model, context, { goreLevel = level, severedPart = severed }, true)
 end
 
 --[[ Which freeze this kill earns. Gib beats headshot beats plain kill; the
@@ -859,245 +1183,70 @@ function GoreService:_hitStopFor(level: string, ctx): number
 	return HITSTOP.KillSeconds
 end
 
--- ── ragdoll ─────────────────────────────────────────────────────────────────
-
---[[
-	Turns a rig into a corpse and returns the launch speed actually applied.
-
-	Motor6Ds are DISABLED rather than destroyed. A disabled motor stops holding
-	its joint exactly as a destroyed one would, but it survives for dismember()
-	to destroy properly and leaves the door open to un-ragdolling a body later —
-	which RigUtil's comments assume is possible.
-]]
---[[ `region` is the hit region the kill landed on, and the only thing it decides
-     is how long the body stays — see GoreConfig.Corpse. Optional, because plenty
-     of callers ragdoll a body no shot was responsible for. ]]
-function GoreService:ragdoll(model: Model, impulse: Vector3?, region: string?, level: string?): number
-	if not model or not model.Parent or self._ragdolled[model] then
-		return 0
+--[[ What it sounds like: the cut or the burst at once where it happens, and the body
+     when it reaches the floor, which is a moment later and somewhere else. ]]
+function GoreService:_sound(body: Body, level: string, position: Vector3, hold: number)
+	local audio = Registry.find("AudioService")
+	if not audio then
+		return
 	end
-	self._ragdolled[model] = true
-
-	local parts, motors, children = collectRig(model)
-	-- Mass is read BEFORE makeDebris, which marks parts massless. A Common and a
-	-- Charger have to answer the same shot differently, and this is the number
-	-- that makes them.
-	local mass = RigUtil.getMass(model)
-
-	local humanoid = model:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		-- Every one of these matters: a Humanoid left enabled will fight the
-		-- constraints, try to stand its corpse back up, and keep playing the
-		-- walk animation on a body lying face down.
-		humanoid.BreakJointsOnDeath = false
-		humanoid.RequiresNeck = false
-		humanoid.AutoRotate = false
-		humanoid.PlatformStand = true
-		humanoid.WalkSpeed = 0
-		humanoid.JumpPower = 0
-		humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, false)
-		humanoid:SetStateEnabled(Enum.HumanoidStateType.Running, false)
-		humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
-		humanoid:ChangeState(Enum.HumanoidStateType.Physics)
-
-		local animator = humanoid:FindFirstChildOfClass("Animator")
-		if animator then
-			for _, track in animator:GetPlayingAnimationTracks() do
-				track:Stop(0)
-			end
-		end
-	end
-
-	local joints: { [string]: BallSocketConstraint } = {}
-	for partName, motor in motors do
-		if ROOT_JOINTS[motor.Name] then
-			continue
-		end
-		--[[ The limb end handed in from the walk collectRig already did. Asked
-		     per motor, it was a fresh walk of the whole rig for every joint of
-		     every body that died. ]]
-		local constraint = self:_replaceMotor(motor, children[motor])
-		if constraint then
-			joints[partName] = constraint
-		end
-	end
-	if next(joints) == nil then
-		self:_releaseUpgradedJoints(model, joints)
-	end
-	self._joints[model] = joints
-
-	--[[ A rig that yielded no constraints cannot ragdoll — there is nothing to
-	     bend. The body still goes limp-ish because the Humanoid is on
-	     PlatformStand, but it stays one rigid slab and tips over as a statue,
-	     which is exactly what "they don't ragdoll" looks like.
-
-	     This used to fail in complete silence. PlaceholderFactory audits every
-	     rig's joints when it prepares the template and says so loudly, but that
-	     check runs once per KIND at boot, and it does not fire for a rig whose
-	     joints exist under names GoreConfig does not list — that rig has motors,
-	     passes the audit's severable test, and still lands here with none it is
-	     allowed to replace. Warned once per kind, because the alternative is one
-	     line per corpse for the rest of the round. ]]
-	if next(joints) == nil then
-		local rigKind = tostring(model:GetAttribute(Attributes.Infected.Kind) or model.Name)
-		warnOnce(
-			"noragdoll:" .. rigKind,
-			string.format(
-				"%s produced no ragdoll joints, so its corpses stay rigid. Every Motor6D on the "
-					.. "rig was either absent, missing a Part0/Part1, or named as a root joint. "
-					.. "Check the rig has Motor6Ds joining its limbs to the torso.",
-				rigKind
-			)
+	if level == LEVEL.Gib then
+		audio:playAt(AudioConfig.Gore.Gib, position)
+	elseif level == LEVEL.Dismember then
+		audio:playAt(
+			if body.cuts[1] == "Head" then AudioConfig.Gore.Decapitate else AudioConfig.Gore.Dismember,
+			position
 		)
 	end
-
-	-- Contract call: corpses must never block a doorway, answer a raycast meant
-	-- for a live target, or shove a survivor off a ledge.
-	RigUtil.makeDebris(model)
-
-	local root = RigUtil.getRoot(model)
-	local isSurvivorBody = RigUtil.isSurvivor(model)
-	for _, part in parts do
-		-- makeDebris clears CanCollide, which would drop every corpse through
-		-- the floor. The Debris collision group already stops bodies colliding
-		-- with survivors, infected, gibs and each other, so putting world
-		-- collision back is what the group was for — it only restores the floor.
-		if part ~= root then
-			part.CanCollide = true
-		end
-		-- A dead survivor is an interaction target for the rest of the round, so
-		-- their body stays queryable or the defib prompt can never find it.
-		if isSurvivorBody then
-			part.CanQuery = true
-		end
-	end
-
-	local speed = 0
-	if impulse and impulse.Magnitude > 0 then
-		-- Distributing one velocity across the body, rather than an impulse on
-		-- one part, is what stops a corpse tearing itself inside out on the
-		-- frame it dies. Mass decides how much of the weapon's knockback the
-		-- body actually takes.
-		speed = math.min(impulse.Magnitude * (REFERENCE_BODY_MASS / mass), MAX_RAGDOLL_SPEED)
-		local velocity = unitOr(impulse, Vector3.new(0, 0, -1)) * speed + Vector3.yAxis * speed * RAGDOLL_LIFT
-		-- Adding to the velocity rather than setting it keeps the momentum a
-		-- sprinting Common already had, so a body shot mid-stride carries. Once
-		-- per ASSEMBLY though: parts that are still joined share one velocity,
-		-- and applying it per part would multiply the launch by the number of
-		-- them and fire the corpse out of the level.
-		local boosted: { [BasePart]: boolean } = {}
-		for _, part in parts do
-			local assembly = part.AssemblyRootPart
-			if assembly and not boosted[assembly] then
-				boosted[assembly] = true
-				assembly.AssemblyLinearVelocity += velocity
-			end
-		end
-		if root then
-			root.AssemblyAngularVelocity += randomSpin(speed * RAGDOLL_LIFT)
-		end
-	end
-
-	if isSurvivorBody then
-		table.insert(self._survivorBodies, model)
-		return speed
-	end
-
-	local definition = InfectedConfig.get(model:GetAttribute(Attributes.Infected.Kind) or "")
-	local base = if definition then definition.corpseLifetime else FALLBACK_CORPSE_LIFETIME
-	--[[ A headshot body lies there longer. GoreConfig owns the rule because
-	     InfectedService's fallback Debris timer has to reach the same answer —
-	     two timers watch every corpse and the shorter one wins. ]]
-	local lifetime = GoreConfig.corpseLifetime(base, region)
-	--[[ Every headshot body, not only the ones the floor actually lengthened. The
-	     Tank already lies there for 60, so the clock does nothing for it — but
-	     the FIFO is what really decides how long a body lasts during a horde, and
-	     a Tank you put down with a headshot is the single corpse most worth
-	     keeping. ]]
-	local protected = region == REGION.Head
-
-	--[[
-		FIFO recycling. Past the ceiling the OLDEST body goes, never the newest:
-		the corpse a player is looking at right now is the one that matters, and
-		refusing to make it would read as the gore system being broken.
-
-		Headshot bodies are passed over while anything else is available. Without
-		that the longer lifetime is decorative — a horde fills all 48 slots in
-		seconds, so the FIFO, not the clock, is what actually decides how long a
-		body lasts, and the one the player earned would go at the same moment as
-		the one that fell over in a doorway.
-
-		Passed over rather than exempt, and only while they are under their share
-		of the ring — GoreConfig.Corpse.ProtectedShare, which exists because an
-		unlimited protection emptied the floor of everything else. Past it this
-		reverts to plain oldest-first, so the worst case is exactly the behaviour
-		it replaced rather than something new to go wrong.
-	]]
-	while #self._ragdolls >= MAX_RAGDOLLS do
-		local held = 0
-		for _, entry in self._ragdolls do
-			if entry.protected then
-				held += 1
-			end
-		end
-		--[[ Index 1 is the oldest body of all, and it is where this starts and
-		     where it stays once protected bodies are over their share. ]]
-		local victim = 1
-		if held <= MAX_RAGDOLLS * CORPSE.ProtectedShare then
-			for index, entry in self._ragdolls do
-				if not entry.protected then
-					victim = index
-					break
+	local function lands(after: number, sound: any, part: BasePart?)
+		if part then
+			task.delay(after, function()
+				if part.Parent then
+					audio:playAt(sound, part.Position)
 				end
-			end
-		end
-		local oldest = table.remove(self._ragdolls, victim)
-		if oldest and oldest.model then
-			oldest.model:Destroy()
+			end)
 		end
 	end
-
-	--[[ A spread across the rig rather than the first few, so the sample reaches
-	     the extremities. `parts` comes off GetDescendants in tree order — torso
-	     and root first, hands and feet last — and taking the head of that list
-	     would watch exactly the pieces that stop moving first. ]]
-	local watch: { BasePart } = {}
-	if root then
-		table.insert(watch, root)
+	if not body.popped then
+		lands(hold + BODY_LANDS, AudioConfig.Gore.BodyFall, body.trunk or RigUtil.getRoot(body.model))
 	end
-	local stride = math.max(math.floor(#parts / SETTLE_SAMPLE), 1)
-	for i = 1, #parts, stride do
-		local part = parts[i]
-		if part ~= root then
-			table.insert(watch, part)
-		end
-		if #watch >= SETTLE_SAMPLE then
-			break
-		end
+	local limb = if body.cuts[1] then body.model:FindFirstChild(body.cuts[1], true) else nil
+	if limb and limb:IsA("BasePart") then
+		lands(LIMB_LANDS, AudioConfig.Gore.Squelch, limb)
 	end
-
-	local now = os.clock()
-	table.insert(self._ragdolls, {
-		model = model,
-		root = root,
-		watch = watch,
-		protected = protected,
-		--[[ How much this body bleeds when it settles. Read here rather than at
-		     settle time because by then the level is long gone — the record is all
-		     that is left of how the body died. ]]
-		poolScale = (level and BLOOD.PoolScale[level]) or 1,
-		expiresAt = now + lifetime,
-		-- Not before this. See RAGDOLL_MIN_FALL.
-		settleFrom = now + RAGDOLL_MIN_FALL,
-		stillFor = 0,
-		settled = false,
-	})
-	Debris:AddItem(model, lifetime + DEBRIS_GRACE)
-
-	return speed
 end
 
---[[ A limited ball socket between two attachments, with the limits GoreConfig
+-- ── a body falls ────────────────────────────────────────────────────────────
+
+--[[ Lets a Humanoid go. Every one of these matters: one left enabled will fight the
+     constraints, try to stand its corpse back up, and keep playing the walk animation
+     on a body lying face down. ]]
+local function letGo(model: Model): Humanoid?
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if not humanoid then
+		return nil
+	end
+	humanoid.BreakJointsOnDeath = false
+	humanoid.RequiresNeck = false
+	humanoid.AutoRotate = false
+	humanoid.PlatformStand = true
+	humanoid.WalkSpeed = 0
+	humanoid.JumpPower = 0
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, false)
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Running, false)
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
+	humanoid:ChangeState(Enum.HumanoidStateType.Physics)
+
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	if animator then
+		for _, track in animator:GetPlayingAnimationTracks() do
+			track:Stop(0)
+		end
+	end
+	return humanoid
+end
+
+--[[ A limited ball socket between two attachments, with the limits this file
      tunes for that joint's name. ]]
 local function buildSocket(
 	jointName: string,
@@ -1119,24 +1268,20 @@ local function buildSocket(
 	return socket
 end
 
---[[ One Motor6D becomes one BallSocketConstraint at exactly the same place. The
-     attachments are built from C0/C1 so the joint sits where the rig's author
-     put it, whatever the rig type or scale. ]]
---[[ The limb end of one motor, during a ragdoll. The rig has already been
-     walked by collectRig at this point, so this asks the same question the same
-     way rather than a second, differently-wrong way. ]]
-local function childOf(motor: Motor6D): BasePart?
-	return RigUtil.motorChild(motor)
-end
+--[[
+	One Motor6D becomes one BallSocketConstraint at exactly the same place. The
+	attachments are built from C0/C1 so the joint sits where the rig's author
+	put it, whatever the rig type or scale.
 
-function GoreService:_replaceMotor(motor: Motor6D, knownChild: BasePart?): BallSocketConstraint?
+	The motor is DISABLED rather than destroyed. It stops holding its joint exactly as
+	a destroyed one would, and leaves the door open to un-ragdolling a body later —
+	which RigUtil's comments assume is possible.
+]]
+local function replaceMotor(motor: Motor6D, child: BasePart, jointName: string): BallSocketConstraint?
 	local part0, part1 = motor.Part0, motor.Part1
 	if not part0 or not part1 then
 		return nil
 	end
-	--[[ Which end the limb is on, for the socket's parent below. The constraint
-	     itself is symmetric and works either way; where it LIVES is not. ]]
-	local child = knownChild or childOf(motor) or part1
 
 	local a0 = Instance.new("Attachment")
 	a0.Name = "FL_RagdollA0"
@@ -1148,14 +1293,757 @@ function GoreService:_replaceMotor(motor: Motor6D, knownChild: BasePart?): BallS
 	a1.CFrame = motor.C1
 	a1.Parent = part1
 
-	-- Parented to the CHILD part so that severing that part takes its joint with
-	-- it, and so a limb reparented out of the body carries its own constraints.
-	-- On a backwards-wired rig that is Part0, not Part1 — leaving the socket on
+	-- Parented to the CHILD part so that whatever takes the limb takes its joint with
+	-- it. On a backwards-wired rig that is Part0, not Part1 — leaving the socket on
 	-- the torso is a constraint that outlives the limb it was holding.
-	local socket = buildSocket(motor.Name, a0, a1, child)
+	local socket = buildSocket(jointName, a0, a1, child)
 
 	motor.Enabled = false
 	return socket
+end
+
+--[[
+	How the shot turns the body: what of its push went in at `at` (FALL.Spot) works on
+	the body round its middle, as it would on anything that heavy and that long.
+
+	Worked out for the whole body and given to every piece, rather than pushed into the
+	part that was hit. That part is loose by now, and all of it would go into a leg torn
+	from under the body and not into the body.
+]]
+local function turnFrom(
+	pieces: BodyPieces.Pieces,
+	centre: Vector3,
+	mass: number,
+	at: Vector3?,
+	way: Vector3,
+	speed: number
+): Vector3
+	if not at then
+		return Vector3.zero
+	end
+	local push = (at - centre):Cross(way) * (math.min(speed * 0.6, FALL.Spot) * mass)
+	if push.Magnitude < 1e-3 then
+		return Vector3.zero
+	end
+	local axis = push.Unit
+	local inertia = 0
+	for _, part in pieces.parts do
+		local arm = part.Position - centre
+		local along = arm:Dot(axis)
+		local size = part.Size
+		-- As far out as it is, and as big as it is round its own middle.
+		inertia += part:GetMass() * (arm:Dot(arm) - along * along + size:Dot(size) / 18)
+	end
+	return axis * math.min(push.Magnitude / math.max(inertia, 0.01), TURN_MAX)
+end
+
+--[[
+	Turns a rig into a corpse and returns the launch speed actually applied.
+
+	`impulse` is which way it was pushed, as long as the weapon's knockback. `region` is
+	the hit region the kill landed on, and the only thing it decides is how long the
+	body stays — see GoreConfig.Corpse. `hit` is the rest of the shot: `at`, where it
+	landed; `cuts`, the limbs it takes off; `stiff`, for a body that is to fall in one
+	piece (see `gib`); and `lies`, for one that is on the floor already. All optional,
+	because plenty of callers ragdoll a body no shot was responsible for.
+]]
+function GoreService:ragdoll(
+	model: Model,
+	impulse: Vector3?,
+	region: string?,
+	hit: { at: Vector3?, cuts: { string }?, stiff: boolean?, lies: boolean? }?
+): number
+	if not model or not model.Parent then
+		return 0
+	end
+	if RigUtil.isSurvivor(model) then
+		return self:_ragdollSurvivor(model, impulse)
+	end
+	local body = self._bodies[model]
+	if not body then
+		body = newBody(model)
+		self._bodies[model] = body
+	elseif body.fell then
+		return 0
+	end
+	body.fell = true
+
+	local pieces = piecesOf(body)
+	local trunk = pieces.trunk
+	local root = pieces.root
+	body.trunk = trunk
+	--[[ What it was doing when it died. Held to what a body may be thrown at: a blast of
+	     Roblox's own has thrown it already, and out of the map. ]]
+	local carried = if trunk then trunk.AssemblyLinearVelocity else Vector3.zero
+	local fast = flat(carried).Magnitude
+	if fast > FALL.MaxSpeed then
+		carried = flat(carried) * (FALL.MaxSpeed / fast) + Vector3.yAxis * math.min(carried.Y, FALL.MaxSpeed)
+	end
+
+	local humanoid = letGo(model)
+
+	-- What comes off first, while the joints still say where it was. And what had come
+	-- off before it got here.
+	for _, name in pieces.off do
+		body.limbs[name] = BodyPieces.below(pieces, pieces.bones[name])
+		table.insert(body.cuts, name)
+	end
+	for _, name in hit and hit.cuts or EMPTY_LIST do
+		local inside = BodyPieces.cut(pieces, name)
+		if inside then
+			body.limbs[name] = inside
+			table.insert(body.cuts, name)
+		end
+	end
+	local limp = not (hit and hit.stiff)
+	if limp then
+		BodyPieces.goLimp(pieces, function(motor: Motor6D, bone: BasePart)
+			local socket = replaceMotor(motor, bone, JOINT_OF[bone.Name] or motor.Name)
+			if socket then
+				table.insert(body.sockets, socket)
+			end
+		end)
+
+		--[[ A rig that yielded no constraints cannot ragdoll — there is nothing to
+		     bend. It stays one rigid slab and tips over as a statue, which is exactly
+		     what "they don't ragdoll" looks like.
+
+		     This used to fail in complete silence. PlaceholderFactory audits every
+		     rig's joints when it prepares the template and says so loudly, but that
+		     check runs once per KIND at boot. Warned once per kind, because the
+		     alternative is one line per corpse for the rest of the round. ]]
+		if #body.sockets == 0 and #body.cuts == 0 and #pieces.off == 0 then
+			local rigKind = tostring(model:GetAttribute(Attributes.Infected.Kind) or model.Name)
+			warnOnce(
+				"noragdoll:" .. rigKind,
+				string.format(
+					"%s produced no ragdoll joints, so its corpses stay rigid. Every Motor6D on the "
+						.. "rig was either absent, missing a Part0/Part1, or on the root. "
+						.. "Check the rig has Motor6Ds joining its limbs to the torso.",
+					rigKind
+				)
+			)
+		end
+	end
+
+	--[[ Corpses must never block a doorway, answer a raycast meant for a live target, or
+	     shove a survivor off a ledge: the Debris group stops them colliding with
+	     survivors, infected, gibs and each other, and leaves the floor. What it wears
+	     goes with it, and a hat on a dead zombie stopped rounds like a live one's. ]]
+	for _, part in pieces.worn do
+		part.Anchored = false
+		part.CollisionGroup = "Debris"
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+	end
+	--[[ And its own parts weigh again, the root too: a living rig is Massless in all but
+	     that one, and an arm that weighs nothing is thrown by nothing. ]]
+	local mass = 0
+	local centre = Vector3.zero
+	for _, part in pieces.parts do
+		part.Anchored = false
+		part.CollisionGroup = "Debris"
+		part.CanCollide = part ~= root
+		part.CanQuery = false
+		part.CanTouch = false
+		part.Massless = false
+		part.CustomPhysicalProperties = FLESH
+		local weight = part:GetMass()
+		mass += weight
+		centre += part.Position * weight
+	end
+	mass = math.max(mass, 0.01)
+	centre /= mass
+
+	--[[ The state machine is off for good, and before the pieces are thrown. While it
+	     runs it sets which parts are solid, every step: the arms and legs of a body it
+	     still held went through the floor as soon as they had been made solid. Nothing
+	     in a ragdoll needs it, because constraints do the falling. ]]
+	if humanoid then
+		humanoid.EvaluateStateMachine = false
+	end
+
+	body.loose = BodyPieces.loosePieces(pieces, limp)
+	local speed = 0
+	local thrown = Vector3.zero
+	local turn = Vector3.zero
+	if impulse and impulse.Magnitude > 0 then
+		-- Mass decides how much of the weapon's knockback the body actually takes: a
+		-- Common and a Charger have to answer the same shot differently.
+		speed = math.min(impulse.Magnitude * (REFERENCE_BODY_MASS / mass), FALL.MaxSpeed)
+		-- Down is the floor's, which gives nothing back: a zombie shot from above
+		-- would only be pressed against it.
+		local way = impulse.Unit
+		way = Vector3.new(way.X, math.max(way.Y, 0) + FALL.Lift, way.Z)
+		thrown = way * speed
+		-- And only a share of the run it was in goes on. Falling goes on.
+		carried = Vector3.new(
+			carried.X * FALL.Keep,
+			if carried.Y > 0 then carried.Y * FALL.Keep else carried.Y,
+			carried.Z * FALL.Keep
+		)
+		turn = turnFrom(pieces, centre, mass, hit and hit.at, way, speed)
+	end
+	body.carried = carried
+
+	local size = (mass / REFERENCE_BODY_MASS) ^ (1 / 3)
+	local pace = flat(carried + thrown).Magnitude
+	if pace < TIP_BELOW and not (hit and hit.lies) then
+		-- Over its own feet, and the way it was going if it was going anywhere.
+		local over = unitOr(flat(carried + thrown), unitOr(flat(randomSpin(1)), Vector3.xAxis))
+		local tip = Vector3.yAxis:Cross(over) * (TIP * (1 - pace / TIP_BELOW) / math.sqrt(size))
+		turn += tip
+		thrown += tip:Cross(Vector3.yAxis * (HIPS * size))
+	end
+
+	--[[ The whole of it moves as one thing in the first instant, whatever has just come
+	     loose: one speed, and a turn round the middle of the body. Handing each piece
+	     its share of that is what stops a corpse tearing itself inside out on the frame
+	     it dies. ]]
+	for _, top in body.loose do
+		--[[ The server works out every piece itself. Left alone, a loose part near a
+		     player goes to that player's device to simulate, and a tablet would be
+		     moving the bodies as well as drawing them. ]]
+		pcall(top.SetNetworkOwner, top, nil)
+		top.AssemblyLinearVelocity = carried + thrown + turn:Cross(top.AssemblyCenterOfMass - centre)
+		top.AssemblyAngularVelocity = turn
+	end
+
+	local stiffness = math.max(mass / REFERENCE_BODY_MASS, 0.2)
+	for _, socket in body.sockets do
+		socket.MaxFrictionTorque = FALL.JointFriction * stiffness
+	end
+
+	local definition = InfectedConfig.get(model:GetAttribute(Attributes.Infected.Kind) or "")
+	local base = if definition then definition.corpseLifetime else FALLBACK_CORPSE_LIFETIME
+	--[[ A headshot body lies there longer. GoreConfig owns the rule because
+	     InfectedService's fallback Debris timer has to reach the same answer —
+	     two timers watch every corpse and the shorter one wins. ]]
+	local lifetime = GoreConfig.corpseLifetime(base, region)
+	--[[ Every headshot body, not only the ones the floor actually lengthened. The
+	     Tank already lies there for 60, so the clock does nothing for it — but
+	     how full the floor is really decides how long a body lasts during a horde, and
+	     a Tank you put down with a headshot is the single corpse most worth
+	     keeping. ]]
+	body.protected = region == REGION.Head
+
+	local now = os.clock()
+	body.fellAt = now
+	body.slackAt = now + FALL.SlackAfter
+	body.slack = FALL.JointSlack * stiffness
+	body.expiresAt = now + lifetime
+	table.insert(self._ragdolls, body)
+	Debris:AddItem(model, lifetime + LEAVING.Patience + LEAVING.Gone + DEBRIS_GRACE)
+
+	return speed
+end
+
+-- ── coming apart ────────────────────────────────────────────────────────────
+
+--[[ A spin for a piece of that size, any way at all or more or less about `axis`. A
+     boss's arm turned as fast as a Common's has its hand going at ninety studs a
+     second. ]]
+local function spinFor(piece: BasePart, magnitude: number, axis: Vector3?): Vector3
+	local way = if axis then unitOr(axis + randomSpin(0.4), axis) else randomSpin(1)
+	return way * (magnitude * math.min(1, COMMON_LIMB / math.max(piece.Size.Magnitude, 0.1)))
+end
+
+--[[ Throws what has come off, the forearm and the hand with the arm, as one thing. ]]
+local function throwPiece(body: Body, inside: { [BasePart]: boolean }, velocity: Vector3, spin: Vector3)
+	local middle: Vector3? = nil
+	for _, top in body.loose do
+		if inside[top] then
+			middle = middle or top.AssemblyCenterOfMass
+			top.AssemblyLinearVelocity = velocity + spin:Cross(top.AssemblyCenterOfMass - (middle :: Vector3))
+			top.AssemblyAngularVelocity = spin
+		end
+	end
+end
+
+--[[ To one side of a shot that goes `along`: the side this piece was on, and either for
+     one that was in the middle, as a head is. The body goes down along the shot, and a
+     head thrown the same way lay inside the chest it came off, more often than not. ]]
+local function sideOf(limb: BasePart, trunk: BasePart, along: Vector3): Vector3
+	local out = flat(limb.Position - trunk.Position)
+	if along == Vector3.zero then
+		return unitOr(out, unitOr(flat(randomSpin(1)), Vector3.xAxis))
+	end
+	local side = Vector3.yAxis:Cross(along)
+	local on = side:Dot(out)
+	if math.abs(on) < IN_THE_MIDDLE then
+		on = random:NextNumber(-1, 1)
+	end
+	return if on < 0 then -side else side
+end
+
+--[[ One limb leaves a body that stays whole otherwise: down the shot, out to the side,
+     and up, so that it lands beside it and not across the street. ]]
+function GoreService:_throwLimb(body: Body, name: string, direction: Vector3, push: number)
+	local limb = piecesOf(body).bones[name]
+	local trunk = body.trunk
+	if not limb or not trunk then
+		return
+	end
+	local along = unitOr(flat(direction), Vector3.zero)
+	local aside = sideOf(limb, trunk, along)
+	local speed = math.clamp(push, LIMBS.LimbImpulse, LIMBS.LimbImpulseMax)
+	throwPiece(
+		body,
+		body.limbs[name],
+		body.carried
+			+ (along * LIMBS.LimbAlong + aside * LIMBS.LimbAside + Vector3.yAxis * LIMBS.LimbUp) * speed,
+		spinFor(limb, LIMBS.LimbSpin)
+	)
+end
+
+-- How many loose pieces the server is moving, over every body still falling.
+function GoreService:_countMoving(): number
+	local moving = 0
+	for _, body in self._ragdolls do
+		if not body.settled then
+			moving += #body.loose
+		end
+	end
+	return moving
+end
+
+--[[
+	The body comes apart into its own head, arms, legs and trunk, and they stay.
+	Returns the speed of the trunk. How many joints let go and how the pieces fly is
+	GoreConfig.Tear's, by what did it.
+
+	Which joints is a roll, but the limb that was struck is always one of them, and a
+	pipe that burst a skull has the head off whatever else goes.
+]]
+function GoreService:gib(model: Model, direction: Vector3, cause: string, ctx: any): number
+	local body = self._bodies[model]
+	if not body then
+		body = newBody(model)
+		self._bodies[model] = body
+	end
+	local plan = TEAR[cause] or TEAR.Other
+	local pieces = piecesOf(body)
+
+	local names: { string } = {}
+	for _, name in TEAR_AT do
+		local bone = pieces.bones[name]
+		if bone and pieces.motor[bone] then
+			table.insert(names, random:NextInteger(1, #names + 1), name)
+		end
+	end
+	local first = pieces.boneOf[ctx.hitPart]
+	while first and not table.find(TEAR_AT, first.Name) do
+		first = pieces.parent[first]
+	end
+	local firstName = if first then first.Name elseif cause == "Blunt" then "Head" else nil
+	local index = if firstName then table.find(names, firstName) else nil
+	if index then
+		table.remove(names, index)
+		table.insert(names, 1, firstName :: string)
+	end
+
+	--[[ A horde under a bomb asks for hundreds of loose pieces in one step. Past the
+	     budget each body loses one limb and the rest of it goes over in one piece: two
+	     things for the server to move, and still nobody vanishes. ]]
+	local crowded = self:_countMoving() >= BUDGET.MaxMovingPieces
+	local count = if crowded then 1 else random:NextInteger(plan.Joints[1], plan.Joints[2])
+
+	--[[ One that has no limbs to lose is a skin full of something (see `evaluate`), and
+	     the skin is what bursts: its head, its arms and its legs are what lands. ]]
+	local kind = InfectedConfig.get(model:GetAttribute(Attributes.Infected.Kind) or "")
+	local pops = kind ~= nil and kind.dismemberable ~= true
+	if pops then
+		count = #names
+	end
+
+	local taken: { string } = {}
+	for which = 1, math.min(count, #names) do
+		taken[which] = names[which]
+	end
+	self:ragdoll(model, nil, ctx.region, { cuts = taken, stiff = crowded })
+
+	local trunk = body.trunk
+	if not trunk then
+		return 0
+	end
+	-- Each piece out from the body and on down the shot, and up.
+	local along = unitOr(flat(direction), Vector3.zero)
+	local carried = body.carried * FALL.Keep
+	for name, inside in body.limbs do
+		local limb = pieces.bones[name]
+		local out = flat(limb.Position - trunk.Position)
+		if out.Magnitude < IN_THE_MIDDLE then
+			out = sideOf(limb, trunk, along)
+		end
+		out = unitOr(out + along * 0.3, unitOr(flat(randomSpin(1)), Vector3.xAxis))
+		local velocity = carried
+			+ (out * 0.55 + along * 0.45) * between(plan.Out)
+			+ Vector3.yAxis * between(plan.Up)
+		throwPiece(body, inside, velocity, spinFor(limb, between(TEAR.Spin)))
+	end
+
+	if pops and #body.cuts > 0 then
+		self:_burstTrunk(body, pieces)
+		return 0
+	end
+
+	--[[ The rest of it goes at half of that and a third of the way up, and over, away
+	     from what hit it. With its legs still on it and any spin at all, one now and
+	     then came down sitting. ]]
+	local rest: { [BasePart]: boolean } = {}
+	for _, top in body.loose do
+		rest[top] = true
+		for _, inside in body.limbs do
+			if inside[top] then
+				rest[top] = nil
+				break
+			end
+		end
+	end
+	local velocity = carried + along * (between(plan.Out) * 0.5) + Vector3.yAxis * (between(plan.Up) * 0.35)
+	local over = unitOr(Vector3.yAxis:Cross(along), Vector3.xAxis)
+	local spin = spinFor(trunk, TEAR.Spin[1] * 0.4, over)
+	if crowded then
+		-- Nothing in it bends, so it needs more than that, and may as well go forwards.
+		local side = if random:NextNumber() < 0.5 then -over else over
+		spin = unitOr(side + randomSpin(0.4), side) * TOPPLE
+	end
+	throwPiece(body, rest, velocity, spin)
+	return velocity.Magnitude
+end
+
+-- Whether this is drawn whatever its part's Transparency says.
+local function shows(thing: Instance): boolean
+	return thing:IsA("Decal")
+		or thing:IsA("ParticleEmitter")
+		or thing:IsA("Fire")
+		or thing:IsA("Smoke")
+		or thing:IsA("Light")
+		or thing:IsA("Beam")
+		or thing:IsA("LayerCollector")
+end
+
+--[[
+	The trunk of something that pops is gone, with everything that was on it.
+
+	Not destroyed: hidden where it burst and anchored there, which is what tells the
+	clients to start the pool under it, and the root it is on is what the sound of the
+	burst is playing on. Whatever else was on it does go.
+]]
+function GoreService:_burstTrunk(body: Body, pieces: BodyPieces.Pieces)
+	local off: { [BasePart]: boolean } = {}
+	for _, inside in body.limbs do
+		for bone in inside do
+			off[bone] = true
+		end
+	end
+	for part, bone in pieces.boneOf do
+		if off[bone] then
+			continue
+		end
+		if part ~= bone and part ~= pieces.root then
+			part:Destroy()
+			continue
+		end
+		part.Anchored = true
+		part.CanCollide = false
+		part.Transparency = 1
+		for _, thing in part:GetDescendants() do
+			if shows(thing) and thing:FindFirstAncestorWhichIsA("BasePart") == part then
+				thing:Destroy()
+			end
+		end
+	end
+	local loose: { BasePart } = {}
+	for _, top in body.loose do
+		if off[top] then
+			table.insert(loose, top)
+		end
+	end
+	body.loose = loose
+	body.popped = true
+end
+
+-- ── going, when nobody looks ────────────────────────────────────────────────
+
+--[[
+	Everybody who may be looking, and which way. Nil is everywhere: somebody only
+	watching has a camera of their own, and so has a film, and nothing says where.
+
+	A survivor's root faces where their camera does, so it needs no word from their own
+	screen. That is not so for one who is down, hanging, pinned or on a turret, nor for
+	an infected player in Versus, and those look all round.
+]]
+local function lookouts(): { Eye }?
+	if Workspace:GetAttribute(Attributes.Game.CampaignState) == "Cutscene" then
+		return nil
+	end
+	local eyes: { Eye } = {}
+	for _, player in Players:GetPlayers() do
+		if Remotes.isWatching(player) then
+			return nil
+		elseif player:GetAttribute(Attributes.Player.LeftMatch) == true then
+			continue
+		end
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			local state = player:GetAttribute(Attributes.Player.State)
+			local ahead = (state == Enums.SurvivorState.Healthy or state == Enums.SurvivorState.Hurt)
+				and player:GetAttribute(Attributes.Player.ManningTurret) ~= true
+			table.insert(eyes, {
+				at = root.Position,
+				look = if ahead then unitOr(flat(root.CFrame.LookVector), Vector3.zAxis) else nil,
+			})
+		end
+	end
+	return eyes
+end
+
+--[[ Whether any piece of this body may be in somebody's sight. Walls are not asked:
+     behind one it only fades for nobody. ]]
+local function isSeen(body: Body, eyes: { Eye }?): boolean
+	if not eyes then
+		return true
+	end
+	for _, top in body.loose do
+		if not top.Parent then
+			continue
+		end
+		for _, eye in eyes do
+			local to = top.Position - eye.at
+			local far = to.Magnitude
+			if far < LEAVING.Near then
+				return true
+			elseif far < BUDGET.CullDistance then
+				local ahead = flat(to)
+				-- From a roof, looking down, one is seen that lies behind the feet.
+				if not eye.look or math.abs(to.Y) > ahead.Magnitude then
+					return true
+				end
+				-- It is longer than the spot it is asked for by, hence Reach.
+				if unitOr(ahead + eye.look * LEAVING.Reach, eye.look):Dot(eye.look) > LEAVING.Facing then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+--[[
+	Turns a settled corpse from a physics body into scenery.
+
+	A ragdoll that has stopped moving is still a full simulation: a dozen parts
+	with BallSocketConstraints between them, solved every frame and replicated to
+	every client, for a body that is not going anywhere. That cost is why the
+	corpse ceiling was 26, and 26 is a few seconds during a horde — which is the
+	whole of "bodies disappear instantly".
+
+	Anchoring is invisible at the moment it happens, because the only bodies that
+	reach here have been below SETTLE_SPEED for SETTLE_TIME. What it buys is that
+	a corpse past this point costs draw calls and nothing else, which is what
+	makes keeping them for thirty-five seconds affordable rather than a trade
+	against the frame rate.
+
+	The constraints are left in place rather than destroyed. They are inert
+	against anchored parts, removing them is a dozen more Instance operations on
+	a frame that just did some, and leaving them means a corpse can be unfrozen
+	later — for a body a Tank punts across the room, if that is ever wanted —
+	without rebuilding the ragdoll.
+]]
+local function freezeCorpse(body: Body)
+	body.settled = true
+	for _, descendant in body.model:GetDescendants() do
+		if descendant:IsA("BasePart") then
+			descendant.Anchored = true
+			--[[ And no longer solid. Anchored, it needs no floor under it, and CanQuery
+			     = false only counts on a part that is not CanCollide: until now every
+			     body on the floor still stopped every ray. ]]
+			descendant.CanCollide = false
+		end
+	end
+	-- Nobody asks about its joints again, and the list names every one of its parts.
+	body.pieces = nil
+	table.clear(body.sockets)
+end
+
+function GoreService:_drop(body: Body)
+	self._bodies[body.model] = nil
+	body.model:Destroy()
+end
+
+--[[ Somebody is looking, so it does not blink out: every screen lets it sink into the
+     floor and fade (the attribute is what tells them), and then the server takes it. ]]
+function GoreService:_fade(body: Body, now: number)
+	if not body.settled then
+		freezeCorpse(body)
+	end
+	body.model:SetAttribute(Attributes.Infected.Going, true)
+	table.insert(self._leaving, { body = body, at = now + LEAVING.Gone })
+end
+
+--[[
+	Which body makes room, and whether anybody will see it go.
+
+	The oldest that nobody can see, and never one that somebody can while there is
+	another. The body a player is looking at right now is the one that matters.
+
+	Headshot bodies are passed over while anything else is available. Without that the
+	longer lifetime is decorative — a horde fills all 48 slots in seconds, so how full
+	the floor is, not the clock, is what actually decides how long a body lasts, and the
+	one the player earned would go at the same moment as the one that fell over in a
+	doorway.
+
+	Passed over rather than exempt, and only while they are under their share of the
+	floor — GoreConfig.Corpse.ProtectedShare, which exists because an unlimited
+	protection emptied the floor of everything else. Past it this reverts to plain
+	oldest-first, so the worst case is exactly the behaviour it replaced rather than
+	something new to go wrong.
+]]
+function GoreService:_pickLeaver(eyes: { Eye }?): (number, boolean)
+	local held = 0
+	for _, body in self._ragdolls do
+		if body.protected then
+			held += 1
+		end
+	end
+	local spared = held <= MAX_RAGDOLLS * CORPSE.ProtectedShare
+	local unseen, plain = nil :: number?, nil :: number?
+	for index, body in self._ragdolls do
+		if not (spared and body.protected) then
+			plain = plain or index
+			if not isSeen(body, eyes) then
+				return index, false
+			end
+		elseif not unseen and not isSeen(body, eyes) then
+			unseen = index
+		end
+	end
+	if unseen then
+		return unseen, false
+	end
+	return plain or 1, true
+end
+
+--[[
+	Makes room on a full floor, and sees off the bodies whose time is up.
+
+	Those wait for backs to turn, for as long as LEAVING.Patience. A full floor cannot
+	wait: with all of it in view the oldest fades, a few at a time, and while they do
+	the floor holds up to LEAVING.Spare more than it should.
+]]
+function GoreService:_makeRoom(now: number)
+	local bodies = self._ragdolls
+	local over = #bodies - MAX_RAGDOLLS
+	local oldest = math.huge
+	for _, body in bodies do
+		oldest = math.min(oldest, body.expiresAt)
+	end
+	if over <= 0 and now < oldest then
+		return
+	end
+
+	local eyes = lookouts()
+	local gone = 0
+	while over > 0 do
+		local index, seen = self:_pickLeaver(eyes)
+		if seen then
+			if #self._leaving >= LEAVING.MaxFading and #bodies <= MAX_RAGDOLLS + LEAVING.Spare then
+				break
+			end
+			self:_fade(table.remove(bodies, index) :: Body, now)
+		else
+			if gone >= GONE_A_SWEEP then
+				break
+			end
+			gone += 1
+			self:_drop(table.remove(bodies, index) :: Body)
+		end
+		over -= 1
+	end
+
+	for index = #bodies, 1, -1 do
+		local body = bodies[index]
+		if now < body.expiresAt then
+			continue
+		end
+		if not isSeen(body, eyes) then
+			if gone < GONE_A_SWEEP then
+				gone += 1
+				table.remove(bodies, index)
+				self:_drop(body)
+			end
+		elseif now >= body.expiresAt + LEAVING.Patience and #self._leaving < LEAVING.MaxFading then
+			table.remove(bodies, index)
+			self:_fade(body, now)
+		end
+	end
+end
+
+-- Every body at once.
+function GoreService:clear()
+	for model in self._bodies do
+		model:Destroy()
+	end
+	table.clear(self._bodies)
+	table.clear(self._ragdolls)
+	table.clear(self._leaving)
+end
+
+-- ── a survivor's body ───────────────────────────────────────────────────────
+
+--[[ Goes limp like anybody's and otherwise is nothing like a zombie's: it never comes
+     apart, it is never recycled and never destroyed, and it answers raycasts, because
+     somebody is coming with a defibrillator. ]]
+function GoreService:_ragdollSurvivor(model: Model, impulse: Vector3?): number
+	if table.find(self._survivorBodies, model) then
+		return 0
+	end
+
+	local parts, motors, children = collectRig(model)
+	-- Mass is read BEFORE makeDebris, which marks parts massless.
+	local mass = RigUtil.getMass(model)
+	letGo(model)
+
+	local limp = false
+	for _, motor in motors do
+		local child = children[motor]
+		if not ROOT_JOINTS[motor.Name] and child then
+			limp = replaceMotor(motor, child, motor.Name) ~= nil or limp
+		end
+	end
+	if not limp then
+		self:_releaseUpgradedJoints(model)
+	end
+
+	RigUtil.makeDebris(model)
+	local root = RigUtil.getRoot(model)
+	for _, part in parts do
+		part.CanCollide = part ~= root
+		-- An interaction target for the rest of the round: the defib prompt could
+		-- never find one that is not queryable.
+		part.CanQuery = true
+	end
+	table.insert(self._survivorBodies, model)
+
+	if not impulse or impulse.Magnitude <= 0 then
+		return 0
+	end
+	local speed = math.min(impulse.Magnitude * (REFERENCE_BODY_MASS / mass), FALL.MaxSpeed)
+	local velocity = impulse.Unit * speed + Vector3.yAxis * speed * FALL.Lift
+	-- Added to what it had, and once per ASSEMBLY: parts that are still joined share
+	-- one velocity, and per part it would be multiplied by the number of them.
+	local boosted: { [BasePart]: boolean } = {}
+	for _, part in parts do
+		local assembly = part.AssemblyRootPart
+		if assembly and not boosted[assembly] then
+			boosted[assembly] = true
+			assembly.AssemblyLinearVelocity += velocity
+		end
+	end
+	return speed
 end
 
 --[[
@@ -1179,7 +2067,7 @@ end
 	by name, for the same reason as ROOT_JOINTS: the root is a collision box,
 	and freeing it drops a loose brick through the floor beside the body.
 ]]
-function GoreService:_releaseUpgradedJoints(model: Model, joints: { [string]: BallSocketConstraint })
+function GoreService:_releaseUpgradedJoints(model: Model)
 	local root = RigUtil.getRoot(model)
 	local sockets: { [BasePart]: { [BasePart]: BallSocketConstraint } } = {}
 	local animated: { AnimationConstraint } = {}
@@ -1213,478 +2101,48 @@ function GoreService:_releaseUpgradedJoints(model: Model, joints: { [string]: Ba
 		if socket then
 			socket.Enabled = true
 		else
-			socket = buildSocket(joint.Name, a0, a1, part1)
+			buildSocket(joint.Name, a0, a1, part1)
 		end
 		joint.Enabled = false
-		joints[part1.Name] = socket
 	end
-end
-
--- ── dismemberment ───────────────────────────────────────────────────────────
-
---[[
-	Takes a part off, along with everything downstream of it. Returns whether the
-	limb actually came away, so callers can fall back to a plain ragdoll.
-
-	`attacker` is optional and decides nothing about the physics — it is only who
-	gets the hit-stop freeze. A caller outside processKill may leave it out; the
-	limb still comes off, nobody's screen just stutters for it.
-]]
-function GoreService:dismember(
-	model: Model,
-	partName: string,
-	direction: Vector3,
-	force: number,
-	attacker: Player?
-): boolean
-	if not GoreConfig.Enabled or not model or not model.Parent or not SEVERABLE[partName] then
-		return false
-	end
-
-	local motor = RigUtil.findMotorForPart(model, partName)
-	if not motor or not motor.Part1 or not motor.Part0 then
-		return false
-	end
-
-	local humanoid = model:FindFirstChildOfClass("Humanoid")
-	if humanoid and partName == "Head" then
-		-- Roblox kills a Humanoid the instant it loses its head, which would take
-		-- the death outside DamageService entirely: no kill feed, no Director
-		-- intensity, no gore roll. The decapitation still kills — through the
-		-- funnel, at the bottom of this function — but it kills on our terms.
-		humanoid.RequiresNeck = false
-	end
-
-	local limbRoot = motor.Part1
-	local anchorPart = motor.Part0
-	-- The joint's own world position: a stump should bleed from the socket, not
-	-- from the middle of the limb that just left.
-	local stump = (anchorPart.CFrame * motor.C0).Position
-	local away = unitOr(limbRoot.Position - anchorPart.Position, Vector3.yAxis)
-
-	-- The whole chain leaves together. Blowing off an upper arm and leaving the
-	-- forearm hanging in mid-air is the failure mode GoreConfig.Children exists
-	-- to prevent.
-	local freed: { BasePart } = { limbRoot }
-	for _, childName in LIMBS.Children[partName] or EMPTY_LIST do
-		local child = model:FindFirstChild(childName, true)
-		if child and child:IsA("BasePart") then
-			table.insert(freed, child)
-		end
-	end
-
-	motor:Destroy()
-	local joints = self._joints[model]
-	if joints and joints[partName] then
-		joints[partName]:Destroy()
-		joints[partName] = nil
-	end
-	-- Backstop for a limb severed off a body that was never ragdolled: the
-	-- constraint is always parented to the child part and always named.
-	local stale = limbRoot:FindFirstChild("FL_Ragdoll")
-	if stale then
-		stale:Destroy()
-	end
-
-	--[[ Both ends of the cut, sized to the limb's own cross-section so a Tank's
-	     shoulder and a Common's wrist each get one that fits. Slightly under the
-	     limb's width: a cap as wide as the socket sits proud of it and rings the
-	     joint rather than filling it.
-
-	     BEFORE the throw below, not after. Welding a part into an assembly is a
-	     change to that assembly, and doing it a line after the velocity was
-	     assigned invites the engine to recompute the body around the new mass and
-	     lose the impulse — a severed arm that dropped straight down instead of
-	     flying. Massless makes that unlikely rather than impossible, and the
-	     ordering makes it moot. ]]
-	local socket = math.min(limbRoot.Size.X, limbRoot.Size.Z) * STUMP_FILL
-	--[[ The cap on the BODY, kept. The delayed pumps below fire from wherever
-	     this has got to rather than from where the cut happened — see
-	     GoreConfig's SpurtFollowMax. The limb's own cap is not kept, because a
-	     limb that has been thrown is exactly the thing those pumps must not
-	     chase. ]]
-	local bodyCap: BasePart? = nil
-	if socket > 0 then
-		bodyCap = self:_capStump(anchorPart, stump, socket)
-		self:_capStump(limbRoot, stump, socket)
-	end
-
-	-- Workspace is the fallback only if init() never ran; a limb parented to nil
-	-- would vanish on the frame it was severed.
-	local folder = self._folder or Workspace
-	local speed = math.clamp(force, LIMBS.LimbImpulse, LIMBS.LimbImpulse * LIMB_IMPULSE_CEILING)
-	local velocity = unitOr(direction, away) * speed
-		+ away * speed * RAGDOLL_LIFT
-		+ Vector3.yAxis * speed * RAGDOLL_LIFT
-	local spin = randomSpin(LIMBS.LimbSpin)
-
-	for _, part in freed do
-		-- Out of the character and into the gore folder, so the limb outlives or
-		-- outdies its body on its own LimbLifetime rather than being taken with
-		-- the corpse whenever that gets recycled.
-		part.Parent = folder
-		part.CanCollide = true
-		part.CanQuery = false
-		part.CanTouch = false
-		part.Massless = false
-		part.CollisionGroup = "Debris"
-		part.AssemblyLinearVelocity = velocity
-		part.AssemblyAngularVelocity = spin
-	end
-
-	while #self._limbs >= BUDGET.MaxActiveLimbs do
-		local oldest = table.remove(self._limbs, 1)
-		if oldest then
-			for _, part in oldest.parts do
-				part:Destroy()
-			end
-		end
-	end
-	table.insert(self._limbs, {
-		parts = freed,
-		expiresAt = os.clock() + LIMBS.LimbLifetime,
-		--[[ Whether this limb has already bled where it stopped, and how long it
-		     has been stopped for. See the sweep. ]]
-		pooled = false,
-		stillFor = 0,
-	})
-	for _, part in freed do
-		Debris:AddItem(part, LIMBS.LimbLifetime + DEBRIS_GRACE)
-	end
-
-	local isHead = partName == "Head"
-	local audio = Registry.find("AudioService")
-	if audio then
-		audio:playAt(if isHead then AudioConfig.Gore.Decapitate else AudioConfig.Gore.Dismember, stump)
-	end
-
-	self:_emit({
-		model = model,
-		level = LEVEL.Dismember,
-		part = partName,
-		position = stump,
-		normal = away,
-		direction = unitOr(direction, away),
-		force = speed,
-		scale = BLOOD_SCALE_DISMEMBER,
-		seed = random:NextInteger(1, 2 ^ 31 - 1),
-		decal = self:_rollDecal(BLOOD.DecalChanceOnKill),
-		pool = false,
-		kill = true,
-		hitStop = if HITSTOP.Enabled then HITSTOP.KillSeconds else 0,
-		timeScale = HITSTOP.TimeScale,
-		attacker = attacker,
-	}, PRIORITY_KILL)
-
-	--[[
-		And then it keeps bleeding.
-
-		One burst at the moment of the cut is what every wound here used to be: a
-		frame of spray, then a limb tumbling away clean. Two smaller, later ones at
-		the same point turn that into something that PUMPS, which is what the eye
-		reads as a body still emptying rather than an effect that has finished.
-
-		Fired from the stump's world position rather than from anything on the
-		body, so it does not matter whether the corpse is still there by the time
-		they land — and at PRIORITY_BLOOD, so a horde throttles these away before
-		it throttles a kill anybody is looking at.
-	]]
-	for beat, delay in BLOOD.SpurtDelays do
-		task.delay(delay, function()
-			--[[ Where the wound is NOW, not where it was. A maimed Common keeps
-			     running, and pumps left behind at the old joint position hang in
-			     mid-air a stride back — which is the one way this effect can
-			     read as broken rather than as blood.
-
-			     Clamped to SpurtFollowMax so a ragdoll the physics has thrown
-			     across the room does not drag them with it: past that distance
-			     the cut is better described by where it happened than by where
-			     the body ended up. ]]
-			local at = stump
-			if bodyCap and bodyCap.Parent then
-				local moved = bodyCap.Position - stump
-				at = if moved.Magnitude <= LIMBS.SpurtFollowMax
-					then bodyCap.Position
-					else stump + moved.Unit * LIMBS.SpurtFollowMax
-			end
-			self:_emit({
-				model = nil,
-				level = LEVEL.Dismember,
-				part = partName,
-				position = at,
-				normal = away,
-				direction = away,
-				force = speed * 0.5,
-				scale = BLOOD_SCALE_DISMEMBER * BLOOD.SpurtFalloff ^ beat,
-				seed = random:NextInteger(1, 2 ^ 31 - 1),
-				decal = false,
-				pool = false,
-				kill = false,
-				hitStop = 0,
-				timeScale = HITSTOP.TimeScale,
-				attacker = nil,
-			}, PRIORITY_BLOOD)
-		end)
-	end
-
-	if isHead and LIMBS.DecapitationIsLethal then
-		self:_killByDecapitation(model, direction)
-	end
-
-	return true
-end
-
---[[
-	Fills the hole a severed limb leaves.
-
-	A Roblox part is a shell, so cutting one off a rig exposes the INSIDE of the
-	socket — a decapitated Common had a clean hollow neck with the skybox visible
-	down it, which is the one moment the gore system was drawing attention to
-	being made of boxes. A ball of dark tissue jammed into the opening is the
-	whole fix, and both ends need one: the body keeps a stump and the limb that
-	just left keeps a cut end.
-
-	Massless and non-collidable, so a cap can never change how the limb it rides
-	on tumbles — a severed arm is a physics body a player watches fly, and it has
-	to fly the same way it did before this existed. Parented to the part it caps
-	rather than to the model, so it is destroyed by whatever destroys that part
-	and there is no second lifetime to get wrong.
-]]
---[[ The drip that hangs off a cap. See GoreConfig.Dismemberment's stump-bleed
-     note for why this is an instance on the body rather than a broadcast. ]]
-local function bleedFrom(cap: BasePart, diameter: number)
-	if not LIMBS.StumpBleeds then
-		return
-	end
-
-	local drip = Instance.new("ParticleEmitter")
-	drip.Name = "FL_StumpBleed"
-	drip.Texture = BLEED_TEXTURE
-	--[[ Down. A ParticleEmitter's EmissionDirection is a face of the part it
-	     lives on, and the cap is a ball welded into the socket — so Bottom is
-	     the opening, whichever way the limb it came off was pointing. ]]
-	drip.EmissionDirection = Enum.NormalId.Bottom
-	drip.Rate = LIMBS.StumpBleedRate
-	drip.Speed = NumberRange.new(LIMBS.StumpBleedSpeed * 0.4, LIMBS.StumpBleedSpeed)
-	--[[ Wide, because a wound does not aim. The narrow cone the spray uses is a
-	     thing arriving under pressure; this is a thing falling out. ]]
-	drip.SpreadAngle = Vector2.new(55, 55)
-	drip.Lifetime = NumberRange.new(LIMBS.StumpBleedLifetime * 0.6, LIMBS.StumpBleedLifetime)
-	--[[ Sized off the socket, so a Tank's shoulder drips in proportion to a
-	     Tank and a Common's wrist does not throw a Tank's droplets. ]]
-	local size = LIMBS.StumpBleedSize * math.max(diameter, 0.2)
-	drip.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, size),
-		NumberSequenceKeypoint.new(1, size * 0.55),
-	})
-	--[[ Fresh at the wound, dark by the time it lands — the same two-colour
-	     read the client's spray uses, for the same reason: undarkened blood
-	     falling through a dim room looks like paint. ]]
-	drip.Color = ColorSequence.new(BLOOD.Color, BLOOD.DarkColor)
-	drip.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.1),
-		NumberSequenceKeypoint.new(0.7, 0.25),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	-- Gravity, near enough. Weight is the whole read.
-	drip.Acceleration = Vector3.new(0, -70, 0)
-	drip.LightEmission = 0
-	drip.LightInfluence = 1
-	drip.Parent = cap
-
-	--[[ And it stops. A corpse that bleeds for its whole forty-five seconds on
-	     the floor is an emitter nobody is looking at, times the limb budget.
-	     Disabled rather than destroyed so the pooled-instance cost is paid once
-	     and the cap stays exactly the object it was. ]]
-	task.delay(LIMBS.StumpBleedSeconds, function()
-		if drip.Parent then
-			drip.Enabled = false
-		end
-	end)
-end
-
-function GoreService:_capStump(host: BasePart, at: Vector3, diameter: number): BasePart
-	local cap = Instance.new("Part")
-	cap.Name = "FL_Stump"
-	cap.Shape = Enum.PartType.Ball
-	cap.Size = Vector3.new(diameter, diameter, diameter)
-	cap.Color = BLOOD.DarkColor
-	cap.Material = Enum.Material.SmoothPlastic
-	cap.Reflectance = GIBS.Wetness
-	cap.CanCollide = false
-	--[[ Never queryable, for the same reason a gib is not: a piece of scenery
-	     that stops a bullet meant for the next zombie costs a kill and is
-	     invisible while doing it. ]]
-	cap.CanQuery = false
-	cap.CanTouch = false
-	cap.CastShadow = false
-	cap.Massless = true
-	cap.Locked = true
-	cap.CFrame = CFrame.new(at)
-	cap.Parent = host
-
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = host
-	weld.Part1 = cap
-	weld.Parent = cap
-
-	bleedFrom(cap, diameter)
-	return cap
-end
-
---[[
-	A body with no head is dead, whatever the damage arithmetic said. It has to
-	die through the damage funnel and not by writing to a Humanoid, because every
-	consumer of a death — the kill feed, the Director's intensity, the round
-	tally — hangs off DamageService, and a body that quietly stopped existing
-	would be invisible to all of them.
-]]
-function GoreService:_killByDecapitation(model: Model, direction: Vector3)
-	if self._decapitating[model] or not RigUtil.isAlive(model) then
-		return
-	end
-	local humanoid = model:FindFirstChildOfClass("Humanoid")
-	if not humanoid then
-		return
-	end
-	local damageService = Registry.find("DamageService")
-	if not damageService then
-		return
-	end
-
-	self._decapitating[model] = true
-	local root = RigUtil.getRoot(model)
-	local definition = InfectedConfig.get(model:GetAttribute(Attributes.Infected.Kind) or "")
-	local resistance = if definition then math.max(definition.damageResistance, 0.01) else 1
-
-	-- Region Torso, and exactly the health remaining once the funnel's own
-	-- resistance multiplier has been divided back out. Lethal to the point and
-	-- no further: the head is already off, and an inflated number here would
-	-- roll an overkill big enough to gib a body that has just been dismembered.
-	damageService:applyDamage(
-		model,
-		humanoid.Health / resistance,
-		Types.newDamageContext({
-			damageType = Enums.DamageType.Melee,
-			region = REGION.Torso,
-			hitPosition = if root then root.Position else Vector3.zero,
-			hitNormal = -direction,
-			direction = direction,
-		})
-	)
-end
-
--- ── gibbing ─────────────────────────────────────────────────────────────────
-
---[[
-	The body stops existing and becomes chunks. The chunks themselves are built
-	on each client from the seed below — see the header for why they are not
-	replicated parts. `attacker` is optional and only decides who freezes.
-]]
-function GoreService:gib(model: Model, origin: Vector3, direction: Vector3, attacker: Player?)
-	if not GoreConfig.Enabled or not model or not model.Parent then
-		return
-	end
-
-	local parts = collectRig(model)
-	local root = RigUtil.getRoot(model)
-	local position = if root then root.Position else origin
-	local dir = unitOr(direction, Vector3.new(0, 0, -1))
-
-	-- Hidden, not destroyed on the spot: the model is the client's handle for
-	-- the body that just stopped existing, and destroying it in the same frame
-	-- the event goes out can beat the event to the client.
-	for _, part in parts do
-		part.Transparency = 1
-		part.CanCollide = false
-		part.CanQuery = false
-		part.CanTouch = false
-	end
-	--[[ And everything else that draws. collectRig leaves out accessories on
-	     purpose, and a Decal renders on a part that is invisible, so a burst
-	     body left its helmet, armour and face hanging in the air until the
-	     sweep took the model. ]]
-	for _, descendant in model:GetDescendants() do
-		if descendant:IsA("BasePart") then
-			descendant.Transparency = 1
-			descendant.CanCollide = false
-			descendant.CanQuery = false
-			descendant.CanTouch = false
-		elseif descendant:IsA("Decal") or descendant:IsA("Texture") then
-			descendant.Transparency = 1
-		end
-	end
-	local humanoid = model:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		humanoid:ChangeState(Enum.HumanoidStateType.Physics)
-		humanoid.PlatformStand = true
-	end
-
-	-- A gibbed body is no longer a ragdoll and must not hold a ragdoll slot.
-	self:_forgetRagdoll(model)
-	self._ragdolled[model] = true
-	-- Spread out: a pipe bomb bursts two dozen in one step, and their removal used to land
-	-- in one step as well, 0.2 s later, on every client.
-	Debris:AddItem(model, SWEEP_INTERVAL + random:NextNumber(0, 0.6))
-
-	-- The budget decides the count, and it decides it downward rather than
-	-- refusing: fewer chunks still reads as an explosion, no chunks reads as a
-	-- bug. Never below CountMin — the floor is what keeps a gib a gib.
-	local wanted = random:NextInteger(GIBS.CountMin, GIBS.CountMax)
-	local headroom = MAX_GIBS - self._gibCount
-	local count = math.clamp(math.min(wanted, math.max(headroom, 0)), GIBS.CountMin, GIBS.CountMax)
-
-	while self._gibCount + count > MAX_GIBS and #self._gibBatches > 0 do
-		local oldest = table.remove(self._gibBatches, 1)
-		self._gibCount -= oldest.count
-	end
-	self._gibCount += count
-	table.insert(self._gibBatches, { count = count, expiresAt = os.clock() + GIBS.Lifetime })
-
-	local audio = Registry.find("AudioService")
-	if audio then
-		audio:playAt(AudioConfig.Gore.Gib, position)
-	end
-
-	self:_emit({
-		model = model,
-		level = LEVEL.Gib,
-		part = nil,
-		position = position,
-		normal = -dir,
-		direction = dir,
-		force = GIBS.ImpulseMax,
-		scale = BLOOD_SCALE_GIB,
-		seed = random:NextInteger(1, 2 ^ 31 - 1),
-		count = count,
-		decal = self:_rollDecal(BLOOD.DecalChanceOnKill),
-		pool = false,
-		kill = true,
-		hitStop = if HITSTOP.Enabled then HITSTOP.GibSeconds else 0,
-		timeScale = HITSTOP.TimeScale,
-		attacker = attacker,
-	}, PRIORITY_KILL)
 end
 
 -- ── blood ───────────────────────────────────────────────────────────────────
 
 --[[
-	The three layers of GoreConfig.Blood, from one event: spray along the surface
-	normal, a mist that hangs for an instant, and a decal projected down the shot
-	line onto whatever was behind the target.
-
-	This is the incidental-hit entry point — DamageService calls it for every
-	flesh hit that did not kill. Kills emit their own richer event rather than
-	calling through here, so a single death is one packet and not three.
+	A hit that did not kill. DamageService calls it for every flesh hit, with the body
+	and the shot's context, so that the hole is drawn on whoever was hit and stays
+	there. Kills send their own richer event rather than calling through here, so a
+	single death is one packet and not three.
 ]]
-function GoreService:spawnBlood(position: Vector3, normal: Vector3, direction: Vector3, scale: number)
+function GoreService:spawnBlood(
+	position: Vector3,
+	normal: Vector3,
+	direction: Vector3,
+	scale: number,
+	model: Model?,
+	ctx: any
+)
 	if not GoreConfig.Enabled then
 		return
 	end
+	local weapon = if ctx and ctx.weaponId then WeaponConfig.get(ctx.weaponId) else nil
+	local cause = if ctx then causeOf(ctx, weapon) else "Other"
+	-- Burning does not bleed, and it hurts everybody it holds four times a second.
+	if cause == "Fire" then
+		return
+	end
+	local part, offset = nil, nil
+	if model and ctx then
+		part, offset = struckAt(model, ctx)
+	end
 	self:_emit({
-		model = nil,
+		model = model,
 		level = LEVEL.None,
-		part = nil,
+		cause = cause,
+		cuts = EMPTY_LIST,
+		part = part,
+		offset = offset,
 		position = position,
 		normal = unitOr(normal, Vector3.yAxis),
 		direction = unitOr(direction, -unitOr(normal, Vector3.yAxis)),
@@ -1692,7 +2150,6 @@ function GoreService:spawnBlood(position: Vector3, normal: Vector3, direction: V
 		scale = (scale or 1) * BLOOD_SCALE_HIT,
 		seed = random:NextInteger(1, 2 ^ 31 - 1),
 		decal = self:_rollDecal(BLOOD.DecalChanceOnHit),
-		pool = false,
 		kill = false,
 		hitStop = if HITSTOP.Enabled then HITSTOP.NormalHitSeconds else 0,
 		timeScale = HITSTOP.TimeScale,
@@ -1700,27 +2157,12 @@ function GoreService:spawnBlood(position: Vector3, normal: Vector3, direction: V
 	}, PRIORITY_BLOOD)
 end
 
---[[
-	Rolls the decal chance ONCE, on the server, so every client in range agrees
-	on whether this hit left a mark. The projection raycast itself happens on the
-	client — it is the same geometry there and it costs the server nothing.
-
-	Returns false when the decal ceiling is full rather than recycling a specific
-	decal: the client owns the actual instances and applies the same FIFO cap
-	from the same shared config, so the ledger here only has to stay honest for
-	getActiveCounts and for the throttle.
-]]
+--[[ Rolls the decal chance ONCE, on the server, so every client in range agrees
+     on whether this hit left a mark. The projection raycast itself happens on the
+     client — it is the same geometry there and it costs the server nothing — and so
+     does the ceiling on how many marks there are. ]]
 function GoreService:_rollDecal(chance: number): boolean
-	if not BLOOD.DecalEnabled or random:NextNumber() > chance then
-		return false
-	end
-	while self._decalCount >= MAX_DECALS and #self._decals > 0 do
-		table.remove(self._decals, 1)
-		self._decalCount -= 1
-	end
-	self._decalCount += 1
-	table.insert(self._decals, os.clock() + BLOOD.DecalLifetime)
-	return true
+	return BLOOD.DecalEnabled and random:NextNumber() <= chance
 end
 
 -- ── throttle and sweep ──────────────────────────────────────────────────────
@@ -1760,129 +2202,89 @@ function GoreService:_emit(payload, priority: number): boolean
 	return true
 end
 
-function GoreService:_forgetRagdoll(model: Model)
-	for index, record in self._ragdolls do
-		if record.model == model then
-			table.remove(self._ragdolls, index)
-			return
-		end
-	end
-end
-
---[[ The one loop. Expiry for corpses, limbs and ledger entries, plus the pool
-     check — a few dozen records at 5Hz, allocating nothing except on the frame
-     a body actually settles and sends its pool event. ]]
 --[[
-	Turns a settled corpse from a physics body into scenery.
+	Whether a body has come to rest, and what happens when it has.
 
-	A ragdoll that has stopped moving is still a full simulation: a dozen parts
-	with BallSocketConstraints between them, solved every frame and replicated to
-	every client, for a body that is not going anywhere. That cost is why the
-	corpse ceiling was 26, and 26 is a few seconds during a horde — which is the
-	whole of "bodies disappear instantly".
+	Every loose piece is asked, not the trunk alone. Letting the motors go makes every
+	limb its own assembly: the torso is the heaviest and most constrained of them and
+	comes to rest first, while the arms and legs are still swinging, and one that was
+	torn off is still in the air. Watching only the trunk froze bodies mid-collapse.
 
-	Anchoring is invisible at the moment it happens, because the only bodies that
-	reach here have been below SETTLE_SPEED for SETTLE_TIME. What it buys is that
-	a corpse past this point costs draw calls and nothing else, which is what
-	makes keeping them for thirty-five seconds affordable rather than a trade
-	against the frame rate.
-
-	The constraints are left in place rather than destroyed. They are inert
-	against anchored parts, removing them is a dozen more Instance operations on
-	a frame that just did some, and leaving them means a corpse can be unfrozen
-	later — for a body a Tank punts across the room, if that is ever wanted —
-	without rebuilding the ragdoll.
+	It is then ANCHORED, always. This is the budget: MAX_RAGDOLLS is 48 because a
+	settled corpse costs draw calls and nothing else. If freezing were optional then so
+	is that ceiling, and a room full of bodies is 48 live simulations.
 ]]
-local function freezeCorpse(model: Model)
-	for _, descendant in model:GetDescendants() do
-		if descendant:IsA("BasePart") then
-			descendant.Anchored = true
-			--[[ And no longer solid. Anchored, it needs no floor under it, and CanQuery
-			     = false (makeDebris) only counts on a part that is not CanCollide: until
-			     now every body on the floor still stopped every ray. ]]
-			descendant.CanCollide = false
+function GoreService:_settle(body: Body, now: number, deltaTime: number)
+	if now >= body.slackAt then
+		body.slackAt = math.huge
+		for _, socket in body.sockets do
+			socket.MaxFrictionTorque = body.slack
 		end
 	end
-
-	--[[ And the state machine with it. A Humanoid keeps evaluating its own state
-	     every frame whether or not the body under it can move, and forty-eight of
-	     them is forty-eight state machines running on the server for corpses that
-	     are, by this point, scenery bolted to the floor.
-
-	     `ragdoll` already disabled the states that could stand a body back up and
-	     put it into Physics; this is the evaluation itself, and it is only safe
-	     here — a body still falling needs its state machine to know it landed. ]]
-	local humanoid = model:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		humanoid.EvaluateStateMachine = false
+	if now < body.fellAt + RAGDOLL_MIN_FALL then
+		return
+	end
+	local fastest = 0
+	for _, top in body.loose do
+		if top.Parent then
+			fastest = math.max(fastest, top.AssemblyLinearVelocity.Magnitude)
+		end
+	end
+	if fastest >= (if now >= body.fellAt + FALL.MaxSettle then ROCKING_SPEED else SETTLE_SPEED) then
+		body.stillFor = 0
+		return
+	end
+	body.stillFor += deltaTime
+	if body.stillFor >= SETTLE_TIME then
+		freezeCorpse(body)
 	end
 end
 
+-- Whether there is anything of it left. What falls out of the world is destroyed by
+-- Roblox, part by part, and leaves an empty model.
+local function isThere(body: Body): boolean
+	if body.model.Parent == nil then
+		return false
+	elseif body.settled then
+		return true
+	end
+	for _, top in body.loose do
+		if top.Parent then
+			return true
+		end
+	end
+	return not body.fell
+end
+
+--[[ The one loop, a few dozen records at 5Hz. It allocates nothing except where a body
+     leaves. ]]
 function GoreService:_sweep(deltaTime: number)
 	local now = os.clock()
 
 	for index = #self._ragdolls, 1, -1 do
-		local record = self._ragdolls[index]
-		local model = record.model
-		if not model or not model.Parent then
+		local body = self._ragdolls[index]
+		if not isThere(body) then
 			table.remove(self._ragdolls, index)
-			continue
+			self:_drop(body)
+		elseif not body.settled then
+			self:_settle(body, now, deltaTime)
 		end
-		if now >= record.expiresAt then
-			table.remove(self._ragdolls, index)
-			model:Destroy()
-			continue
+	end
+
+	self:_makeRoom(now)
+
+	for index = #self._leaving, 1, -1 do
+		local going = self._leaving[index]
+		if now >= going.at or going.body.model.Parent == nil then
+			table.remove(self._leaving, index)
+			self:_drop(going.body)
 		end
+	end
 
-		--[[ Settling. Two separate things happen the moment a body stops moving,
-		     and they must not be wired together:
-
-		       * It is ANCHORED, always. This is the budget. MAX_RAGDOLLS is 48
-		         because a settled corpse costs draw calls and nothing else; if
-		         freezing were optional then so is that ceiling, and a room full
-		         of bodies is 48 live simulations instead of scenery.
-
-		       * It bleeds into the floor, IF pools are enabled. That is a
-		         cosmetic setting a player or a low-end preset can turn off, and
-		         turning off a decal must never quietly turn off the physics
-		         budget with it. ]]
-		if not record.settled and now >= record.settleFrom then
-			local moving = false
-			for _, part in record.watch do
-				if part.Parent and part.AssemblyLinearVelocity.Magnitude >= SETTLE_SPEED then
-					moving = true
-					break
-				end
-			end
-			if not moving then
-				record.stillFor += deltaTime
-				if record.stillFor >= SETTLE_TIME then
-					record.settled = true
-					freezeCorpse(model)
-					local root = record.root
-					if BLOOD.PoolEnabled and root and root.Parent then
-						self:_emit({
-							model = model,
-							level = LEVEL.None,
-							part = nil,
-							position = root.Position,
-							normal = Vector3.yAxis,
-							direction = Vector3.yAxis * -1,
-							force = 0,
-							scale = record.poolScale or 1,
-							seed = random:NextInteger(1, 2 ^ 31 - 1),
-							decal = false,
-							pool = true,
-							kill = false,
-							hitStop = 0,
-							timeScale = HITSTOP.TimeScale,
-							attacker = nil,
-						}, PRIORITY_BLOOD)
-					end
-				end
-			else
-				record.stillFor = 0
-			end
+	-- And whatever somebody else took away, from the list that would keep it for good.
+	for model in self._bodies do
+		if model.Parent == nil then
+			self._bodies[model] = nil
 		end
 	end
 
@@ -1891,73 +2293,6 @@ function GoreService:_sweep(deltaTime: number)
 		if not body or not body.Parent then
 			table.remove(self._survivorBodies, index)
 		end
-	end
-
-	for index = #self._limbs, 1, -1 do
-		local record = self._limbs[index]
-		if now >= record.expiresAt then
-			table.remove(self._limbs, index)
-			for _, part in record.parts do
-				part:Destroy()
-			end
-			continue
-		end
-
-		--[[
-			A limb that has come to rest bleeds into the floor, once.
-
-			Gibs already mark where they land and a settled corpse already pools, so
-			an arm was the one thing in this system that could tumble to a stop on
-			a clean floor and stay clean — which read as the limb being scenery
-			that had been placed rather than something that had just come off a
-			body.
-
-			Same settle test the corpses use, on the limb ROOT only: the forearm and
-			hand that came away with an upper arm are one object as far as this is
-			concerned, and three stains under one arm is a puddle rather than a
-			limb. Small and short-lived — see GoreConfig.Blood.LimbPoolScale — because
-			marks come out of the same ceiling as the gunfight's own splatter.
-		]]
-		local root = record.parts[1]
-		if not record.pooled and BLOOD.PoolEnabled and root and root.Parent then
-			if root.AssemblyLinearVelocity.Magnitude >= SETTLE_SPEED then
-				record.stillFor = 0
-			else
-				record.stillFor = (record.stillFor or 0) + deltaTime
-				if record.stillFor >= SETTLE_TIME then
-					record.pooled = true
-					self:_emit({
-						model = nil,
-						level = LEVEL.None,
-						part = nil,
-						position = root.Position,
-						normal = Vector3.yAxis,
-						direction = -Vector3.yAxis,
-						force = 0,
-						scale = BLOOD.LimbPoolScale,
-						seed = random:NextInteger(1, 2 ^ 31 - 1),
-						decal = false,
-						pool = true,
-						poolLifetime = BLOOD.LimbPoolLifetime,
-						kill = false,
-						hitStop = 0,
-						timeScale = HITSTOP.TimeScale,
-						attacker = nil,
-					}, PRIORITY_BLOOD)
-				end
-			end
-		end
-	end
-
-	-- The ledgers hold no instances, only counts: the client owns the chunks and
-	-- decals themselves and expires them from the same shared config.
-	while #self._gibBatches > 0 and now >= self._gibBatches[1].expiresAt do
-		local oldest = table.remove(self._gibBatches, 1)
-		self._gibCount -= oldest.count
-	end
-	while #self._decals > 0 and now >= self._decals[1] do
-		table.remove(self._decals, 1)
-		self._decalCount -= 1
 	end
 end
 
@@ -1969,9 +2304,8 @@ end
 function GoreService:getActiveCounts()
 	return {
 		ragdolls = #self._ragdolls + #self._survivorBodies,
-		gibs = self._gibCount,
-		limbs = #self._limbs,
-		decals = self._decalCount,
+		leaving = #self._leaving,
+		moving = self:_countMoving(),
 		suppressed = self._suppressed,
 	}
 end

@@ -32,8 +32,10 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local Glyph = require(script.Parent.Glyph)
+local RoundBar = require(script.Parent.RoundBar)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TouchLayout = require(script.Parent.TouchLayout)
+local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
@@ -131,10 +133,7 @@ local function build()
 	panel.BorderSizePixel = 0
 	panel.Parent = ScaleLayer.new(gui, "Scaled")
 
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = COLOR.BorderBright
-	stroke.Thickness = 2
-	stroke.Parent = panel
+	Widgets.edge(panel, UITheme.Shape.Card, COLOR.BorderBright)
 
 	title = Instance.new("TextLabel")
 	title.Name = "Title"
@@ -192,12 +191,7 @@ local function build()
 	track.BorderSizePixel = 0
 	track.Parent = panel
 
-	barFill = Instance.new("Frame")
-	barFill.Name = "Fill"
-	barFill.Size = UDim2.fromScale(1, 1)
-	barFill.BackgroundColor3 = COLOR.AccentBright
-	barFill.BorderSizePixel = 0
-	barFill.Parent = track
+	barFill = RoundBar.fill(track, "Fill", COLOR.AccentBright)
 end
 
 --[[ Bottom centre, over the captions, because the corners are taken: the hotbar
@@ -294,7 +288,9 @@ local function draw()
 	if pool > maxPool then
 		maxPool = pool
 	end
-	barFill.Size = UDim2.fromScale(if maxPool > 0 then math.clamp(pool / maxPool, 0, 1) else 0, 1)
+	local long = panel.Size.X.Offset - LAYOUT.PanelPadding * 2
+	barFill.Size =
+		RoundBar.size(if maxPool > 0 then math.clamp(pool / maxPool, 0, 1) else 0, long / BAR_HEIGHT)
 end
 
 function WalrusController:init()

@@ -105,8 +105,8 @@ local UP = Vector3.yAxis
      alone, with the helicopter out of the picture (`at`: nil where it looks
      past them at the helicopter); the longest its lens closes to, in
      degrees, or some of that would be cut off (`lens`, SpottedFovEnd where
-     nothing is); and where the searchlight comes to rest, among those it
-     shows (`light`). ]]
+     nothing is, and wider than Fov where that alone holds them all); and
+     where the searchlight comes to rest, among those it shows (`light`). ]]
 export type Spotted = {
 	eye: Vector3,
 	heads: { Vector3 },
@@ -874,8 +874,9 @@ local FIN = Vector3.new(0, 13.76, 25.75)
      Under Reduce Motion every shot is a fixed framing: the helicopter still
      flies through it, but nothing about the camera moves (the Away shot's
      rides with the helicopter, held still on it, without its float), and
-     each keeps the lens it was sized for (Fov for most, and the dust-off's
-     one wide enough to hold all of it: stillFraming), where with it off
+     each keeps the lens it was sized for (Fov for most, Spotted's wider
+     where CutsceneSpotted settled on that, and the dust-off's wide enough
+     to hold all of it: stillFraming), where with it off
      Inbound, Spotted, Touchdown and the dust-off each have their own
      (InboundFov, SpottedFovEnd, TouchdownFov, DustOffFov to FovFar). ]]
 function CutsceneTimeline.camera(
@@ -956,7 +957,8 @@ function CutsceneTimeline.camera(
 		     CutsceneSpotted settled it, from what is really round them, or
 		     without that where spottedPoint has it, stepped round them from a
 		     mast in the way (once a play). The lens creeps in as the light
-		     finds them (spottedFov), or as far as that settled on. ]]
+		     finds them (spottedFov), or as far as that settled on, which may
+		     be wider than Fov throughout, Reduce Motion or not. ]]
 		local lens = if reduced then fov else spottedFov(t)
 		local subject = if reduced then hoverPoint(frame) else heli
 		local chosen = frame.spotted
@@ -968,7 +970,7 @@ function CutsceneTimeline.camera(
 		     (heldLook); or, where it films them alone with the helicopter out
 		     of the picture, at the survivors themselves. ]]
 		subject = chosen.at or subject
-		lens = if reduced then lens else math.max(lens, chosen.lens)
+		lens = math.max(lens, chosen.lens)
 		return chosen.eye, heldLook(chosen.eye, subject, lens, chosen.heads), lens, not reduced, false
 	end
 

@@ -1,5 +1,7 @@
 # Playtest: alpha 62 to 65
 
+Alpha 66 has a list of its own: `docs/PLAYTEST_ALPHA_66.md`. Test that one first.
+
 Everything new since alpha 61, in the order worth testing. Alpha 63 is alpha 62 with
 two guns made smaller. Alpha 64 fixes what the alpha 63 tests found, and alpha 65 gives
 every object this game builds in code a better model; their own steps are in section 0.
@@ -69,7 +71,7 @@ game builds by itself.
 ## 1. The first ten minutes, one person
 
 - [ ] Pull, connect Rojo, press Play. The Output says `FADING LIGHT — build` with
-      `alpha65` in it and `0 failed`. Send every red or yellow line after that.
+      the build you pulled in it and `0 failed`. Send every red or yellow line after that.
 - [ ] Command bar on Server, paste `studio-scripts/GunFacingProbe.lua`. The last line
       reads `42 guns AGREE, 0 DIFFER`. Send the whole Output.
 - [ ] A weapon model of yours whose name is a letter off is used anyway, and the Output
@@ -192,7 +194,7 @@ game builds by itself.
 - [ ] Computer: hold Q, move the mouse to a line, let go. The view stands still while the
       wheel is up, does not jump, and turns as usual straight after. Then tap Q ten times
       as fast as you can: the wheel always goes away.
-- [ ] iPad: drag a finger across PING, PUSH, CROUCH, JUMP and FIRE as when turning: none
+- [ ] iPad: drag a finger across PING, SHOVE, CROUCH, JUMP and FIRE as when turning: none
       of them does anything. Hold PING and slide to each line, over the other buttons:
       only the line is said.
 - [ ] iPad: hold USE to revive somebody and hold PING with another finger. REVIVING and
@@ -226,8 +228,12 @@ game builds by itself.
       spots you shows your head and shoulders with nothing in front.
 - [ ] Two players through a real finale: both screens show both avatars board. Stand in
       the gap between the radio mast and its hut as it ends, which is where the shot used
-      to be blocked: from 12 to 15 seconds in, your whole head is in the picture with
-      nothing in front of it. Send that frame and the `[CutsceneSpotted]` line.
+      to be blocked: from 12 to 15 seconds in, your own head is in the picture with nothing
+      in front of it, and so is the helicopter. A few studs apart in there it has all three;
+      right beside each other there may be no place that shows both of you and the
+      helicopter, and then the line ends `the helicopter not in the shot` and it films the
+      two of you from the side the light falls on. Send that frame and the
+      `[CutsceneSpotted]` line of both screens.
 - [ ] A picture for the menu: F8 at night on the map with the tall tower, frames
       between 5 and 8 seconds in, the helicopter and the tower in the upper half,
       cropped to 800 x 1200 with no black bars. Do not upload it or change the place.

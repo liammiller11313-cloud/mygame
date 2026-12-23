@@ -177,6 +177,7 @@ local TITLE_HEIGHT = NAMETAG.Height - ROW_HEIGHT
 local TEXT_OUTLINE = 0.4
 -- The plate under the chip: dark enough to put an outline grade on something.
 local PLATE_REST = 0.45
+local CHIP_ROUND = UITheme.Shape.Piece
 --[[ Opacity moves in twentieths. Finer steps are invisible at ten ticks a
      second; this many means a teammate walking slowly through the fade band
      writes a handful of properties a second, not ten. ]]
@@ -439,6 +440,17 @@ local function build(other: Player)
 
 	local chip = ServiceTag.chip(root, NAMETAG.ChipHeight)
 	chip.frame.ZIndex = plate.ZIndex + 1
+	--[[ Round on this tag, like everything else drawn over the game. The chip is the
+	     main menu's too, and there it is cut square with the rest of the page, so
+	     it is rounded here and not where it is made. A bar over or under it is a
+	     short line clear of the corners. ]]
+	Widgets.round(plate, CHIP_ROUND)
+	Widgets.round(chip.frame, CHIP_ROUND)
+	for _, part in { "BarAbove", "BarBelow" } do
+		local bar = chip.frame:FindFirstChild(part) :: Frame
+		bar.Position += UDim2.fromOffset(CHIP_ROUND, 0)
+		bar.Size -= UDim2.fromOffset(CHIP_ROUND * 2, 0)
+	end
 
 	local name = Widgets.label(root, "Name", FONT.Heading, TEXT.Small, COLOR.TextPrimary)
 	name.TextTruncate = Enum.TextTruncate.AtEnd

@@ -641,9 +641,10 @@ end
 
 --[[
 	Makes every part of a rig non-collidable with players and unqueryable by
-	raycasts. Applied to corpses and gibs so a pile of bodies never blocks a
-	doorway, absorbs a bullet meant for a live target, or shoves a survivor off
-	a ledge — all three are classic zombie-game failure modes.
+	raycasts, so that a body never blocks a doorway, absorbs a bullet meant for a
+	live target, or shoves a survivor off a ledge — all three are classic
+	zombie-game failure modes. A dead zombie gets the same from GoreService, in the
+	one pass that also gives its parts their weight.
 ]]
 function RigUtil.makeDebris(model: Model)
 	for _, part in RigUtil.getBodyParts(model) do

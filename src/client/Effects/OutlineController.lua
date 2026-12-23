@@ -7,7 +7,7 @@
 	in trouble because their silhouette starts pulsing. That is the entire
 	reason the HUD can afford to be four small panels in a corner.
 
-	Four things are outlined and nothing else:
+	Five things are outlined and nothing else:
 	  TEAMMATES  in their identity colour from UITheme.getSurvivorColor, at
 	             UITheme.Outline.TeammateTransparency
 	  TROUBLE    an incapacitated teammate is ALWAYS fully visible and pulses at
@@ -22,6 +22,9 @@
 	             fill (LIGHT_FILL), so the outline does not hide what they are: an
 	             enchantment book, in its own enchantment's colour, and a pickup
 	             the game builds itself
+	  THE JOB    in a Campaign round, the one thing the team is to use next, near
+	             it: the fuse, the note, the light tower's box, the mast's switch.
+	             The same thing the card and the sign are about (see collectGoal)
 
 	── "SOLID ONLY WHEN THEY ARE ACTUALLY HIDDEN" ──────────────────────────────
 	UITheme.Outline.TeammateOccludedOnly asks for the L4D behaviour: a filled
@@ -55,6 +58,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Device = require(Shared.Util.Device)
 local EnchantConfig = require(Shared.Config.EnchantConfig)
 local Enums = require(Shared.Enums)
@@ -63,6 +67,8 @@ local Registry = require(Shared.Util.Registry)
 local RequisitionConfig = require(Shared.Config.RequisitionConfig)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
+
+local CampaignGuide = require(script.Parent.Parent.UI.CampaignGuide)
 
 local OUTLINE = UITheme.Outline
 local PA = Attributes.Player
@@ -125,13 +131,30 @@ local RANK_TEAMMATE = 1
      and the cap is spent from the top, so when the screen is full it is the
      ammo box that stops being outlined and not the Hunter. ]]
 local RANK_THREAT = 2
-local RANK_ITEM = 3
+-- What the team is here to do comes before anything it could pick up on the way.
+local RANK_GOAL = 3
+local RANK_ITEM = 4
 
 --[[ How far a spotted special is drawn from. Shorter than the teammate range on
      purpose: this is meant to answer "what is about to reach me", not to hand
      the team a map of every special on the level, which would turn the horde
      into a to-do list and delete the tension the specials exist to create. ]]
 local THREAT_MAX_DISTANCE = 140
+
+--[[ How near the Campaign's next thing is outlined from. Further off the sign over it has the
+     say, and one fuse glowing across a town would be the search done for them. ]]
+local GOAL_MAX_DISTANCE = 60
+-- A line round it and a light wash: what it is has to stay readable (the box's screen, the note's words).
+local GOAL_FILL = 0.75
+-- What can be one: a thing the team uses. A light tower itself never is, being lit up enough.
+local GOAL_TAGS = table.freeze({
+	Attributes.TowerFuseTag,
+	Attributes.TowerNoteTag,
+	Attributes.TowerPanelTag,
+	Attributes.CampaignPowerTag,
+})
+-- A junction box's name in the world, whatever its tower's number: its plate is what is tagged.
+local BOX_NAME = (string.gsub(CampaignConfig.Models.JunctionName, "%%d", ""))
 
 -- Sub-frame transparency changes are invisible and are not worth a write.
 local TRANSPARENCY_EPSILON = 0.01
@@ -518,6 +541,29 @@ local function collectPickups(eye: Vector3)
 	end
 end
 
+--[[ The next thing to do in a Campaign round, once they are near enough for it to be one
+     thing among others: CampaignGuide's goal, so what glows is what the card and the sign
+     are about. Of a junction box it is the whole box, not only the plate on its front. ]]
+local function collectGoal(eye: Vector3)
+	local step = CampaignGuide.read()
+	local goal = if step then step.goal else nil
+	if typeof(goal) ~= "Instance" then
+		return
+	end
+	for _, tag in GOAL_TAGS do
+		if CollectionService:HasTag(goal, tag) then
+			local place = CampaignGuide.placeOf(goal) :: Vector3
+			local distance = (place - eye).Magnitude
+			if distance <= GOAL_MAX_DISTANCE then
+				local box = goal:FindFirstAncestorOfClass("Model")
+				local whole = if box and string.find(box.Name, BOX_NAME, 1, true) then box else goal
+				pushCandidate(whole, RANK_GOAL, distance, UITheme.Color.AccentBright, GOAL_FILL, false)
+			end
+			return
+		end
+	end
+end
+
 local function applyCandidates()
 	table.sort(candidates, byUrgency)
 
@@ -595,6 +641,7 @@ local function scan()
 	candidateCount = 0
 	collectTeammates(eye)
 	collectThreats(eye)
+	collectGoal(eye)
 	collectPickups(eye)
 
 	-- Trailing entries keep stale instance references alive; clear them so a

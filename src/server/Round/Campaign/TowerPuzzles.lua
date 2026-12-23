@@ -7,10 +7,11 @@
 
 	── WHAT IT IS ──────────────────────────────────────────────────────────────
 	By tower order (CampaignConfig.TowerPuzzles.Kinds): tower 1 is missing its
-	fuse, and a spare lies in a case nearby; tower 2's junction box is locked,
-	and the code is on a note nearby; tower 3's switches go in an order printed
-	on a tag nearby; towers 4 and 5 each want one generator panel fixed at the
-	box. A tower with a puzzle unlocks SEALED (Towers.seal): a blue-grey ring
+	fuse, a spare lies in a case nearby, and once it is in its box the wires
+	behind it have to be connected; tower 2's junction box is locked, and the
+	code is on a note nearby; tower 3's switches go in an order printed on a
+	tag nearby; towers 4 and 5 each want one generator panel fixed at the box.
+	A tower with a puzzle unlocks SEALED (Towers.seal): a blue-grey ring
 	that takes no workers, stepped here instead of by Towers.step. Once solved,
 	`step` says so once and CampaignService turns the tower Dark (Towers.solve),
 	to be lit exactly as before; a relight never asks again.
@@ -23,12 +24,13 @@
 	            nothing can be read or taken early.
 	  arm       at the unlock: the spot measured again (then its spares, whose
 	            pads are reserved once one is taken, then the junction box
-	            itself), the code, the order or the panel rolled, the props
-	            built (TowerPuzzleProps) and tagged, and the amber circle put
-	            round a point near the thing.
+	            itself), the code, the order, the panel or the fuse's board
+	            rolled, the props built (TowerPuzzleProps) and tagged, and the
+	            amber circle put round a point near the thing.
 	  onAct     a press on a tagged prop (Remotes.TowerPuzzleAct).
 	  step      five times a second while the tower is Sealed: the fuse's
-	            carrier watched, a fuse left lying sent home, the attributes.
+	            carrier watched, a fuse left lying sent home, whoever connects
+	            it watched, the attributes.
 	  reset     at teardown: every prop, tag, pad, attribute and throttle gone.
 
 	── WHAT A CLIENT SEES ──────────────────────────────────────────────────────
@@ -38,34 +40,38 @@
 	  TowerFuseTag   the fuse's floor Model (its PrimaryPart is the hit box)
 	  TowerNoteTag   the note's or the tag's Model, with FL_ClueText on it
 	  TowerPanelTag  the junction box's plate, a BasePart, with FL_TowerPuzzle
-	                 (the kind), FL_TowerIndex and, for a code, FL_PuzzleDigits
+	                 (the kind), FL_TowerPuzzleStep, FL_TowerIndex and, for a
+	                 code, FL_PuzzleDigits
 	FL_TowerIndex is on the fuse and the paper as well. On the tower model,
 	each written only when it changes and left at Done once solved:
-	FL_TowerPuzzle (the kind), FL_TowerPuzzleStep (Find, Carry, Done for the
-	fuse; Find, Enter, Done for the code; Find, Throw, Done for the switches;
-	Open, Done for a panel) and FL_TowerPuzzleShown (the code or the order as
-	said, from the first read on). On the carrier's Player, FL_CarryingFuse =
-	the tower's index.
+	FL_TowerPuzzle (the kind), FL_TowerPuzzleStep (Find, Carry, Connect, Done
+	for the fuse; Find, Enter, Done for the code; Find, Throw, Done for the
+	switches; Open, Done for a panel) and FL_TowerPuzzleShown (the code or the
+	order as said, from the first read on). On the carrier's Player,
+	FL_CarryingFuse = the tower's index; on whoever has the fuse's board open,
+	FL_ConnectingFuse, the same.
 
 	── A PRESS, IN ORDER ───────────────────────────────────────────────────────
 	The shape; the packet floor (silent, before anything can answer, so a
 	crafted client gets no outbound amplifier); the prop, known props only;
 	the tower Sealed and its puzzle unsolved (after the solve, a code, a
-	switches, a panel or an open press is answered ALREADY DONE, so a waiting
-	panel closes); the act fitting the prop and the kind; the player on their
-	feet and in reach; then the state flips, and only after it the sounds, the
-	looks, the callout and the answer. A solve answers the asker before it
-	untags anything, so their panel says PANEL UNLOCKED before it closes. The
-	code, the order and a panel's solution never leave this process: no
-	payload and no attribute carries them, and all a client learns is what the
-	paper prints.
+	switches, a panel, a connect or an open press is answered ALREADY DONE, so
+	a waiting panel closes); the act fitting the prop and the kind; the player
+	on their feet and in reach; then the state flips, and only after it the
+	sounds, the looks, the callout and the answer. A solve answers the asker
+	before it untags anything, so their panel says PANEL UNLOCKED before it
+	closes. The code, the order and a panel's solution never leave this
+	process: no payload and no attribute carries them, and all a client learns
+	is what the paper prints. (A `leave` is no press: somebody closing the
+	fuse's board, often because they went down. It is never answered, and
+	needs only that they had that board open.)
 
 	── TIME ────────────────────────────────────────────────────────────────────
-	The fuse's timers (an idle carrier, a dropped fuse going home) and the
-	"Got the fuse." gap run on the puzzle's own clock, which only `step`
-	advances, so a solo pause freezes them with the round. Cooldowns and
-	lockouts are each player's own, on server time, which is all anti-spam
-	needs.
+	The fuse's timers (an idle carrier, a dropped fuse going home, a fuse
+	nobody connects) and the "Got the fuse." gap run on the puzzle's own clock,
+	which only `step` advances, so a solo pause freezes them with the round.
+	Cooldowns and lockouts are each player's own, on server time, which is all
+	anti-spam needs.
 
 	── THE FUSE, CARRIED LIKE WALLY ────────────────────────────────────────────
 	In no inventory slot: a Player attribute and a cartridge at the hip, so
@@ -74,12 +80,24 @@
 	server, where they were last seen; no floor, or water, sends it back to
 	its case, and so does lying untouched for FuseReturnSeconds. Hanging from
 	a ledge keeps it. A carrier who stays put for FuseIdleSeconds puts it down.
+	FIT ends all of that: the fuse is in its box for good.
+
+	── AND CONNECTED BY ANYBODY ────────────────────────────────────────────────
+	The board is dealt at the unlock (Level/Puzzles/TowerFuse) and is the box's,
+	not a player's. FIT hands it to whoever fitted the fuse at once, CONNECT to
+	anybody after that, as it was last left: closing it hands back how its tiles
+	stand (`leave`), so what is turned stays turned. Two at once each work their
+	own copy and cannot get in each other's way; the first lamp lit is the
+	solve. The turns a claim carries are read against the board dealt here, and
+	whether they light the lamp is TowerFuse's to say.
 
 	── NEVER SEALED FOR GOOD ───────────────────────────────────────────────────
 	A prepare that throws gives no tower a puzzle; an arm that fails takes its
 	props down again, and the tower unlocks straight to its white ring; a step
 	that throws is abandoned (`abandon`) and the tower solved. CampaignService
-	does all three, warned once.
+	does all three, warned once. A fuse with no board to connect does its job by
+	being fitted; a board that cannot be judged counts as lit; and one nobody
+	has connected for FuseLetThrough, for whatever reason, is let through.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -100,6 +118,7 @@ local Trove = require(Shared.Util.Trove)
 
 local Pack = require(script.Parent.Parent.Parent.Level.Generators.Pack)
 local TowerCode = require(script.Parent.Parent.Parent.Level.Puzzles.TowerCode)
+local TowerFuse = require(script.Parent.Parent.Parent.Level.Puzzles.TowerFuse)
 local TowerOrder = require(script.Parent.Parent.Parent.Level.Puzzles.TowerOrder)
 local ModelKit = require(script.Parent.ModelKit)
 local TowerPuzzleProps = require(script.Parent.TowerPuzzleProps)
@@ -185,6 +204,8 @@ local ACTS = table.freeze({
 	fit = false,
 	code = true,
 	open = true,
+	connect = true,
+	leave = false,
 	switches = true,
 	panel = true,
 })
@@ -194,7 +215,9 @@ local FITS = table.freeze({
 	read = { role = "paper", kinds = { Code = true, Switches = true } },
 	fit = { role = "plate", kinds = { Fuse = true } },
 	code = { role = "plate", kinds = { Code = true } },
-	open = { role = "plate", kinds = { Switches = true, Panel = true } },
+	open = { role = "plate", kinds = { Fuse = true, Switches = true, Panel = true } },
+	connect = { role = "plate", kinds = { Fuse = true } },
+	leave = { role = "plate", kinds = { Fuse = true } },
 	switches = { role = "plate", kinds = { Switches = true } },
 	panel = { role = "plate", kinds = { Panel = true } },
 })
@@ -228,6 +251,8 @@ local TowerPuzzles = {}
 local lookup: { [Instance]: Row } = {}
 -- serverNow() of each player's last act past the shape check: the packet floor.
 local throttle: { [Player]: number } = {}
+-- The keys of this round's fuse boards (TowerFuse.key), so no two are alike.
+local dealtBoards: { [string]: boolean } = {}
 -- CampaignService's, handed over once (setHooks): its beat, the one CampaignBeat sender.
 local hooks = { beat = nil :: any }
 
@@ -263,6 +288,28 @@ local function facing(at: Vector3, toward: Vector3): CFrame
 	return CFrame.lookAt(at, level)
 end
 
+--[[ The floor beside a junction box, just out from its front and along the
+     trailer away from the Panel, on the ring's floor: where the thing goes on
+     the junction tier, and the circle once the fuse is in its box. The paper
+     faces out, so a player standing back from the box reads it. ]]
+local function besideBox(tower: Tower, plan: PuzzlePlan): (Vector3, CFrame)
+	local mount = plan.junction
+	local out = flatUnit(mount.LookVector, flatUnit(plan.front, Vector3.zAxis))
+	local along = flatUnit(plan.axis, out:Cross(Vector3.yAxis))
+	local panel = tower.panel
+	if panel and flat(panel.Position - mount.Position):Dot(along) > 0 then
+		along = -along
+	end
+	local point = mount.Position + out * JUNCTION_OUT + along * JUNCTION_SIDE
+	local ringY = tower.site.position.Y
+	local floor =
+		ModelKit.groundBelow(Vector3.new(point.X, ringY + JUNCTION_RISE, point.Z), {}, JUNCTION_RISE * 2)
+	if not floor or math.abs(floor.Y - ringY) > JUNCTION_RISE then
+		floor = Vector3.new(point.X, ringY, point.Z)
+	end
+	return floor, facing(floor, floor + out)
+end
+
 local function rootOf(player: Player?): BasePart?
 	local character = player and player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -296,14 +343,17 @@ local function guarded(label: string, fn: (...any) -> ...any, ...: any): any
 	return result
 end
 
-local function playOn(definition: any, part: Instance?)
+-- The sound, for a loop its owner has to stop; nil when none was played.
+local function playOn(definition: any, part: Instance?): Sound?
 	if typeof(part) ~= "Instance" or not part:IsA("BasePart") or not part.Parent then
-		return
+		return nil
 	end
 	local audio = Registry.find("AudioService")
 	if audio and typeof(audio.playOn) == "function" then
-		pcall(audio.playOn, audio, definition, part)
+		local ok, sound = pcall(audio.playOn, audio, definition, part)
+		return if ok and typeof(sound) == "Instance" then sound else nil
 	end
+	return nil
 end
 
 -- A player's own line, through the radio's queue: their name in capitals, and what they said.
@@ -422,6 +472,11 @@ local function publishPuzzle(tower: Tower, puzzle: TowerPuzzle)
 	setAttribute(model, TA.Puzzle, puzzle.kind)
 	setAttribute(model, TA.PuzzleStep, puzzle.step)
 	setAttribute(model, TA.PuzzleShown, puzzle.shown)
+	-- On the box as well, where a prompt asks: at Connect it is anybody's to press.
+	local plate = plateOf(puzzle)
+	if plate then
+		setAttribute(plate, TA.PuzzleStep, puzzle.step)
+	end
 end
 
 -- The amber circle gone, and the arrow back on the tower at the next tick (arrowFor).
@@ -460,6 +515,24 @@ local function letGo(tower: Tower, puzzle: TowerPuzzle)
 	local hip = puzzle.hip
 	puzzle.hip = nil
 	discard(puzzle, hip)
+end
+
+--[[ `player` has the fuse's board open: said on them (FL_ConnectingFuse), for
+     every card. Only while it still names this tower does it come off again. ]]
+local function showConnecting(tower: Tower, player: Player, on: boolean)
+	if on then
+		setAttribute(player, PA.ConnectingFuse, tower.index)
+	elseif player:GetAttribute(PA.ConnectingFuse) == tower.index then
+		player:SetAttribute(PA.ConnectingFuse, nil)
+	end
+end
+
+-- Nobody has the board open any more: it is solved, given up on or torn down.
+local function freeHands(tower: Tower, puzzle: TowerPuzzle)
+	for player in puzzle.hands do
+		showConnecting(tower, player, false)
+	end
+	table.clear(puzzle.hands)
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -571,6 +644,29 @@ local function atMachine(player: Player, target: Instance, range: number): boole
 	return (root.Position - (target :: PVInstance):GetPivot().Position).Magnitude <= range
 end
 
+--[[ The box of a puzzle that is done: READY under its green lamp, the switches
+     thrown, or the fuse seated with the current in it (a spark, and a hum for as
+     long as the box stands), and the sounds of it. ]]
+local function readyBox(puzzle: TowerPuzzle)
+	local box, plate = puzzle.box, plateOf(puzzle)
+	if puzzle.kind == "Fuse" then
+		guarded("TowerPuzzleProps.fitFuse", TowerPuzzleProps.fitFuse, box)
+	elseif puzzle.kind == "Switches" then
+		guarded("TowerPuzzleProps.setSwitches", TowerPuzzleProps.setSwitches, box, puzzle.colours or {}, true)
+	end
+	guarded("TowerPuzzleProps.setBox", TowerPuzzleProps.setBox, box, "Ready")
+	if puzzle.kind == "Fuse" then
+		playOn(AudioConfig.Campaign.FuseSpark, plate)
+		local hum = playOn(AudioConfig.Campaign.FuseHum, plate)
+		if hum then
+			puzzle.props:add(hum)
+		end
+	elseif puzzle.kind == "Switches" then
+		playOn(AudioConfig.Campaign.PuzzleClunk, plate)
+	end
+	playOn(AudioConfig.Campaign.PuzzleReady, plate)
+end
+
 --[[ Solved, by `player`'s `act`. The state is already flipped when this
      runs; the asker hears it before anything else moves, so their panel says
      so before its tag goes. Then every prop is untagged, the plate stops
@@ -587,17 +683,8 @@ local function solvePuzzle(tower: Tower, puzzle: TowerPuzzle, player: Player, ac
 	end
 	hideSearch(puzzle)
 	letGo(tower, puzzle)
-	local box = puzzle.box
-	if puzzle.kind == "Fuse" then
-		guarded("TowerPuzzleProps.fitFuse", TowerPuzzleProps.fitFuse, box)
-	elseif puzzle.kind == "Switches" then
-		guarded("TowerPuzzleProps.setSwitches", TowerPuzzleProps.setSwitches, box, puzzle.colours or {}, true)
-	end
-	guarded("TowerPuzzleProps.setBox", TowerPuzzleProps.setBox, box, "Ready")
-	if puzzle.kind == "Fuse" or puzzle.kind == "Switches" then
-		playOn(AudioConfig.Campaign.PuzzleClunk, plate)
-	end
-	playOn(AudioConfig.Campaign.PuzzleReady, plate)
+	freeHands(tower, puzzle)
+	readyBox(puzzle)
 	publishPuzzle(tower, puzzle)
 end
 
@@ -665,15 +752,129 @@ local function onTake(tower: Tower, puzzle: TowerPuzzle, player: Player, fuse: I
 	sendResult(player, "take", tower.index, true)
 end
 
--- FIT: only the carrier, and then it is done.
+--[[ The fuse's board, to `player` alone, as the answer to their `act`: the
+     tiles as they were dealt, and as the last to close it left them. They are
+     connecting it from here on (the step's watch, and `leave`, end it). ]]
+local function handBoard(tower: Tower, puzzle: TowerPuzzle, player: Player, act: string)
+	local board = puzzle.deal
+	puzzle.hands[player] = true
+	showConnecting(tower, player, true)
+	sendResult(player, act, tower.index, true, nil, nil, {
+		kind = "TowerFuse",
+		challenge = {
+			columns = board.columns,
+			rows = board.rows,
+			entry = board.entry,
+			exit = board.exit,
+			tiles = table.clone(board.tiles),
+			turns = table.clone(puzzle.turns),
+			used = puzzle.used,
+			budget = board.budget,
+		},
+		title = COPY.FuseTitle,
+	})
+end
+
+--[[ FIT: only the carrier. The fuse leaves them for good and stays in the box,
+     whose wires are next: the one who fitted it has the board at once, the
+     circle goes to the foot of the box and everybody hears what to do. Their
+     own second press finds it in, and is anybody's press on the box by then.
+     With no board to connect (none could be dealt) a fitted fuse is the solve. ]]
 local function onFit(tower: Tower, puzzle: TowerPuzzle, player: Player)
+	if puzzle.step == "Connect" then
+		handBoard(tower, puzzle, player, "fit")
+		return
+	end
 	if puzzle.carrier ~= player then
 		local reason = if puzzle.carrier then COPY.ReplyFuseTaken else COPY.ReplyNoFuse
 		sendResult(player, "fit", tower.index, false, reason)
 		notice(player, reason)
 		return
 	end
-	solvePuzzle(tower, puzzle, player, "fit", nil)
+	if not puzzle.deal then
+		solvePuzzle(tower, puzzle, player, "fit", nil)
+		return
+	end
+	puzzle.step = "Connect"
+	puzzle.connecting = 0
+	letGo(tower, puzzle)
+	handBoard(tower, puzzle, player, "fit")
+	guarded("TowerPuzzleProps.fitFuse", TowerPuzzleProps.fitFuse, puzzle.box)
+	guarded("TowerPuzzleProps.setBox", TowerPuzzleProps.setBox, puzzle.box, "Connect")
+	playOn(AudioConfig.Campaign.PuzzleClunk, plateOf(puzzle))
+	local foot = guarded("besideBox", besideBox, tower, puzzle.plan)
+	if typeof(foot) == "Vector3" then
+		showSearch(puzzle, foot, PUZZLES.DroppedRadius)
+	end
+	publishPuzzle(tower, puzzle)
+	callout(player, COPY.SayFuseIn)
+	if typeof(hooks.beat) == "function" then
+		pcall(hooks.beat, "FuseIn", { index = tower.index, position = tower.site.position })
+	end
+end
+
+--[[ How a player's tiles stand, off the wire: kept as the box's own when it is a
+     board at all. `answer` is Pack.sanitise's and then TowerFuse.read's. ]]
+local function keepTurns(puzzle: TowerPuzzle, sent: any): boolean
+	local answer = Pack.sanitise(sent)
+	local turns, used = nil, 0
+	if answer then
+		turns, used = TowerFuse.read(puzzle.deal, answer)
+	end
+	if not turns then
+		return false
+	end
+	puzzle.turns, puzzle.used = turns, used
+	return true
+end
+
+--[[ CONNECT's claim, the moment a screen lights the lamp: the turns are read
+     against the board dealt here and the lamp is lit when TowerFuse says so. A
+     claim that is short keeps what was turned and the board stays theirs. A
+     check that throws counts as lit: never sealed for good. ]]
+local function onConnect(tower: Tower, puzzle: TowerPuzzle, player: Player, sent: any, now: number)
+	local index = tower.index
+	if puzzle.step ~= "Connect" then
+		return
+	end
+	local entry = triesOf(puzzle, player)
+	if now - entry.at < PUZZLES.FuseCooldown then
+		sendResult(player, "connect", index, false, COPY.ReplyWait, entry.at + PUZZLES.FuseCooldown)
+		return
+	end
+	entry.at = now
+	local lit = keepTurns(puzzle, sent)
+	if lit then
+		local ok, answer = pcall(TowerFuse.check, puzzle.deal, puzzle.turns)
+		if not ok then
+			warnOnce("check", "TowerFuse.check threw, so the fuse counts as connected: " .. tostring(answer))
+		end
+		lit = not ok or answer == true
+	end
+	if not lit then
+		fault(puzzle)
+		sendResult(player, "connect", index, false, COPY.ReplyGap, now + PUZZLES.FuseCooldown)
+		return
+	end
+	puzzle.clean = puzzle.used <= puzzle.deal.budget
+	solvePuzzle(
+		tower,
+		puzzle,
+		player,
+		"connect",
+		if puzzle.clean then COPY.ReplyClean else COPY.ReplyConnected
+	)
+end
+
+--[[ LEAVE: the board closed on somebody's screen, by them or because they went
+     down. How its tiles stand is kept for the next to open it. ]]
+local function onLeave(tower: Tower, puzzle: TowerPuzzle, player: Player, sent: any)
+	if not puzzle.hands[player] then
+		return
+	end
+	puzzle.hands[player] = nil
+	showConnecting(tower, player, false)
+	keepTurns(puzzle, sent)
 end
 
 --[[ READ: the page is already open on the reader's screen. The first read
@@ -733,11 +934,18 @@ local function onCode(tower: Tower, puzzle: TowerPuzzle, player: Player, code: a
 	solvePuzzle(tower, puzzle, player, "code", COPY.ReplyUnlocked)
 end
 
---[[ OPEN at the box: the board to draw. The switches' is the bank's colours
-     (the box shows them anyway), drawn by the client's own TowerSwitches
+--[[ OPEN at the box: the board to draw. The fuse's once it is in (before that
+     no prompt offers it, and nobody is answered); the switches' is the bank's
+     colours (the box shows them anyway), drawn by the client's own TowerSwitches
      board; a panel's is its deal's drawable half, never its solution. ]]
 local function onOpen(tower: Tower, puzzle: TowerPuzzle, player: Player)
 	local index = tower.index
+	if puzzle.kind == "Fuse" then
+		if puzzle.step == "Connect" then
+			handBoard(tower, puzzle, player, "open")
+		end
+		return
+	end
 	if puzzle.kind == "Switches" then
 		sendResult(player, "open", index, true, nil, nil, {
 			kind = "TowerSwitches",
@@ -865,6 +1073,14 @@ local function freshPuzzle(kind: string, plan: PuzzlePlan, panelKind: string?): 
 		tier = plan.tier,
 		atHome = false,
 		homeSearch = nil,
+		-- The fuse's board: how its tiles stand, how many turns that took, who has it
+		-- open, how long it has waited, and what `step` and the bonus need to know.
+		turns = {},
+		used = 0,
+		hands = {},
+		connecting = 0,
+		fitted = false,
+		clean = false,
 	}
 end
 
@@ -948,6 +1164,16 @@ local function rollFor(tower: Tower, puzzle: TowerPuzzle, random: Random): (bool
 			return false, string.format("Pack dealt no %s panel", tostring(panelKind)), ""
 		end
 		puzzle.deal = deal
+	elseif kind == "Fuse" then
+		--[[ Not a reason to fail the arm: the tower still wants its fuse, and with
+		     no board FIT alone does the job (onFit). ]]
+		local deal = guarded("TowerFuse.deal", TowerFuse.deal, random, dealtBoards)
+		if typeof(deal) == "table" then
+			puzzle.deal = deal
+			puzzle.turns = table.create(#deal.tiles, 0)
+		else
+			warnOnce("board", "TowerFuse dealt no board, so a fuse connects by being fitted")
+		end
 	end
 	return true, "", ""
 end
@@ -984,27 +1210,6 @@ local function spotAtUnlock(ctx: Ctx, tower: Tower, plan: PuzzlePlan): (Vector3?
 		)
 	)
 	return nil, "Junction"
-end
-
---[[ The junction tier's floor point: just out from the box's front and along
-     the trailer away from the Panel, on the ring's floor. The paper faces
-     out, so a player standing back from the box reads it. ]]
-local function besideBox(tower: Tower, plan: PuzzlePlan): (Vector3, CFrame)
-	local mount = plan.junction
-	local out = flatUnit(mount.LookVector, flatUnit(plan.front, Vector3.zAxis))
-	local along = flatUnit(plan.axis, out:Cross(Vector3.yAxis))
-	local panel = tower.panel
-	if panel and flat(panel.Position - mount.Position):Dot(along) > 0 then
-		along = -along
-	end
-	local point = mount.Position + out * JUNCTION_OUT + along * JUNCTION_SIDE
-	local ringY = tower.site.position.Y
-	local floor =
-		ModelKit.groundBelow(Vector3.new(point.X, ringY + JUNCTION_RISE, point.Z), {}, JUNCTION_RISE * 2)
-	if not floor or math.abs(floor.Y - ringY) > JUNCTION_RISE then
-		floor = Vector3.new(point.X, ringY, point.Z)
-	end
-	return floor, facing(floor, floor + out)
 end
 
 --[[ arm's body, inside its pcall: the roll, the box, the thing and its circle,
@@ -1153,6 +1358,27 @@ local function stepCarried(tower: Tower, puzzle: TowerPuzzle, dt: number)
 	end
 end
 
+--[[ The fuse in its box, waiting to be connected. Whoever has its board open is
+     looked at: gone down or walked off, they are not connecting it any more (the
+     board on their own screen has closed, and hands its turns back by itself).
+     Nobody connecting it for FuseLetThrough is the way past whatever a round
+     cannot see: a screen the board will not open on, or hands that cannot turn
+     it. The tower is let through then, with no bonus. Returns whether it is. ]]
+local function stepConnect(tower: Tower, puzzle: TowerPuzzle, dt: number): boolean
+	local plate = plateOf(puzzle)
+	for player in puzzle.hands do
+		if
+			plate
+			and player:GetAttribute(PA.ConnectingFuse) ~= nil
+			and not atMachine(player, plate, REACH)
+		then
+			showConnecting(tower, player, false)
+		end
+	end
+	puzzle.connecting += dt
+	return puzzle.connecting >= PUZZLES.FuseLetThrough - EPSILON
+end
+
 -- The fuse lying somewhere: built again at home if it went missing, home if left too long.
 local function stepLying(tower: Tower, puzzle: TowerPuzzle, dt: number)
 	local thing = puzzle.thing
@@ -1188,6 +1414,7 @@ function TowerPuzzles.prepare(ctx: Ctx)
 	if not PUZZLES.Enabled then
 		return
 	end
+	table.clear(dealtBoards)
 	local random = Random.new()
 	local kinds = {}
 	local panels = 0
@@ -1299,10 +1526,10 @@ function TowerPuzzles.arm(ctx: Ctx, tower: Tower): (boolean, string?)
 	return false, if ok then tostring(why) else tostring(built)
 end
 
---[[ A puzzle given up on (an arm that failed, a step that threw), so its
-     tower can be solved: every prop untagged, the circle gone, the carrier
-     let go (and a fuse left lying taken away), the box READY and the step
-     Done. Nothing here can seal the tower again. ]]
+--[[ A puzzle given up on (an arm that failed, a step that threw, a fuse nobody
+     connected in time), so its tower can be solved: every prop untagged, the
+     circle gone, the carrier let go (and a fuse left lying taken away), the
+     box READY and the step Done. Nothing here can seal the tower again. ]]
 function TowerPuzzles.abandon(_ctx: Ctx?, tower: Tower)
 	local puzzle = tower.puzzle
 	if not puzzle then
@@ -1317,6 +1544,7 @@ function TowerPuzzles.abandon(_ctx: Ctx?, tower: Tower)
 	end
 	hideSearch(puzzle)
 	letGo(tower, puzzle)
+	freeHands(tower, puzzle)
 	if puzzle.kind == "Fuse" and puzzle.thing then
 		local fuse = puzzle.thing
 		puzzle.thing = nil
@@ -1332,17 +1560,28 @@ function TowerPuzzles.abandon(_ctx: Ctx?, tower: Tower)
 end
 
 --[[ One tick of a Sealed tower: the puzzle's clock, the fuse's rules, the
-     attributes on a change. Returns "Solved" once, the tick after the solve.
-     A Sealed tower with no armed puzzle is "Solved" at once: never sealed
-     for good. ]]
-function TowerPuzzles.step(_ctx: Ctx, tower: Tower, dt: number, _roster: number): string?
+     attributes on a change. Returns "Solved" once, the tick after the solve,
+     and "Fitted" once, the tick after the fuse goes into its box: the team's
+     line has something new to say. A Sealed tower with no armed puzzle is
+     "Solved" at once: never sealed for good. ]]
+function TowerPuzzles.step(ctx: Ctx, tower: Tower, dt: number, _roster: number): string?
 	local puzzle = tower.puzzle
 	if not puzzle or not puzzle.armed then
 		return "Solved"
 	end
 	if not puzzle.solved then
 		puzzle.clock += dt
-		if puzzle.kind == "Fuse" then
+		if puzzle.step == "Connect" then
+			if stepConnect(tower, puzzle, dt) then
+				TowerPuzzles.abandon(ctx, tower)
+				readyBox(puzzle)
+				return "Solved"
+			end
+			if not puzzle.fitted then
+				puzzle.fitted = true
+				return "Fitted"
+			end
+		elseif puzzle.kind == "Fuse" then
 			if puzzle.carrier then
 				stepCarried(tower, puzzle, dt)
 			else
@@ -1370,13 +1609,18 @@ function TowerPuzzles.onAct(ctx: Ctx?, player: Player, payload: any)
 		return
 	end
 
-	-- 2. The packet floor: silent, and before anything here can answer.
+	--[[ 2. The packet floor: silent, and before anything here can answer. A
+	     leave neither waits for it nor counts toward it: it is never answered,
+	     is heard once for each board handed out, and must not cost its player
+	     the press that opens the board again. ]]
 	local now = serverNow()
-	local last = throttle[player]
-	if last and now - last < PUZZLES.PacketFloor then
-		return
+	if act ~= "leave" then
+		local last = throttle[player]
+		if last and now - last < PUZZLES.PacketFloor then
+			return
+		end
+		throttle[player] = now
 	end
-	throttle[player] = now
 
 	-- 3. Known props only, of this round's towers.
 	local row = lookup[target]
@@ -1414,6 +1658,12 @@ function TowerPuzzles.onAct(ctx: Ctx?, player: Player, payload: any)
 		return
 	end
 
+	-- A board closed on their screen: no press, so nothing about where they stand or how.
+	if act == "leave" then
+		onLeave(tower, puzzle, player, payload.answer)
+		return
+	end
+
 	-- 6. On their feet, and in reach of the prop.
 	if not atMachine(player, target, if act == "take" then PUZZLES.FuseClaimRange else REACH) then
 		sendResult(player, act, index, false, COPY.ReplyStepUp)
@@ -1434,6 +1684,8 @@ function TowerPuzzles.onAct(ctx: Ctx?, player: Player, payload: any)
 		onCode(tower, puzzle, player, payload.code, now)
 	elseif act == "open" then
 		onOpen(tower, puzzle, player)
+	elseif act == "connect" then
+		onConnect(tower, puzzle, player, payload.answer, now)
 	elseif act == "switches" then
 		onSwitches(tower, puzzle, player, payload.answer, now)
 	elseif act == "panel" then
@@ -1441,16 +1693,21 @@ function TowerPuzzles.onAct(ctx: Ctx?, player: Player, payload: any)
 	end
 end
 
--- SurvivorService.stateChanged: a carrier going down, pinned, dead or watching drops it where they are.
+--[[ SurvivorService.stateChanged: a carrier going down, pinned, dead or watching
+     drops it where they are, and anybody off their feet is not connecting one
+     (their board closes, and hands its turns back: onLeave). ]]
 function TowerPuzzles.onState(ctx: Ctx?, player: Player, newState: string)
-	if not ctx or not DROP_STATES[newState] then
+	if not ctx or not UPRIGHT_ONLY[newState] then
 		return
 	end
 	for _, tower in ctx.towers do
 		local puzzle = tower.puzzle
-		if puzzle and puzzle.carrier == player then
-			local root = rootOf(player)
-			dropFuse(tower, puzzle, if root then root.Position else puzzle.lastAt)
+		if puzzle then
+			showConnecting(tower, player, false)
+			if puzzle.carrier == player and DROP_STATES[newState] then
+				local root = rootOf(player)
+				dropFuse(tower, puzzle, if root then root.Position else puzzle.lastAt)
+			end
 		end
 	end
 end
@@ -1480,6 +1737,7 @@ function TowerPuzzles.onLeft(ctx: Ctx?, player: Player)
 		local puzzle = tower.puzzle
 		if puzzle then
 			puzzle.tries[player] = nil
+			puzzle.hands[player] = nil
 			if puzzle.carrier == player then
 				dropFuse(tower, puzzle, puzzle.lastAt)
 			end
@@ -1490,11 +1748,13 @@ end
 --[[ Where the arrow points for this tower while an amber circle shows: its
      key (the step and the circle's version in it, so a moved circle moves the
      arrow), a point over the circle's centre and FUSE, CODE NOTE or SWITCH
-     TAG. Nil otherwise, and the arrow points at the tower. ]]
+     TAG, or CONNECT THE FUSE once it is in its box. Nil otherwise, and the
+     arrow points at the tower. ]]
 function TowerPuzzles.arrowFor(tower: Tower): (string?, Vector3?, string?)
 	local puzzle = tower.puzzle
 	local search = puzzle and puzzle.search
-	local label = puzzle and ARROW_LABEL[puzzle.kind]
+	local label = puzzle
+		and (if puzzle.step == "Connect" then COPY.ArrowConnect else ARROW_LABEL[puzzle.kind])
 	if not search or not label or puzzle.solved or tower.state ~= "Sealed" then
 		return nil, nil, nil
 	end
@@ -1506,8 +1766,15 @@ end
 -- The objective's clause while the tower is Sealed ("fit a fuse in light tower 1"), nil without a puzzle.
 function TowerPuzzles.clauseFor(tower: Tower): string?
 	local puzzle = tower.puzzle
-	local line = puzzle and CLAUSE_LINE[puzzle.kind]
+	local line = puzzle
+		and (if puzzle.step == "Connect" then COPY.ClauseConnect else CLAUSE_LINE[puzzle.kind])
 	return if line then string.format(line, tower.index) else nil
+end
+
+-- How far this tower starts charged for a clean job at its puzzle (FuseCharge); nil without one, or before it is done.
+function TowerPuzzles.bonusFor(tower: Tower): number?
+	local puzzle = tower.puzzle
+	return if puzzle and puzzle.solved and puzzle.clean then PUZZLES.FuseCharge else nil
 end
 
 -- RADIO as the tower unlocks Sealed: what is wrong with it. SayUnlock without a puzzle.
@@ -1517,9 +1784,18 @@ function TowerPuzzles.sayFor(tower: Tower): string
 	return string.format(line or COPY.SayUnlock, tower.index)
 end
 
+-- What the tower's box says from its puzzle on: LIT while the tower is, READY while it is not.
+function TowerPuzzles.showLit(tower: Tower, lit: boolean)
+	local puzzle = tower.puzzle
+	if puzzle and puzzle.box then
+		guarded("TowerPuzzleProps.showLit", TowerPuzzleProps.showLit, puzzle.box, lit)
+	end
+end
+
 --[[ Teardown: every prop, marker and cartridge (the puzzles' troves), every
-     tag and row, every pad the plans reserved, FL_CarryingFuse on every
-     player and every throttle. Safe with no context, and twice. ]]
+     tag and row, every pad the plans reserved, FL_CarryingFuse and
+     FL_ConnectingFuse on every player and every throttle. Safe with no
+     context, and twice. ]]
 function TowerPuzzles.reset(ctx: Ctx?)
 	local placer = Registry.find("ItemPlacer")
 	if ctx then
@@ -1547,6 +1823,9 @@ function TowerPuzzles.reset(ctx: Ctx?)
 	for _, player in Players:GetPlayers() do
 		if player:GetAttribute(PA.CarryingFuse) ~= nil then
 			player:SetAttribute(PA.CarryingFuse, nil)
+		end
+		if player:GetAttribute(PA.ConnectingFuse) ~= nil then
+			player:SetAttribute(PA.ConnectingFuse, nil)
 		end
 	end
 	table.clear(throttle)

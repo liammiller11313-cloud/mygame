@@ -59,7 +59,7 @@ export type TowerPuzzle = {
 	kind: string, -- "Fuse" | "Code" | "Switches" | "Panel"
 	plan: PuzzlePlan,
 	-- "Idle" until it is armed at the unlock; then a fuse goes Find, Carry (back to Find when
-	-- dropped), a code Find, Enter, the switches Find, Throw, a panel Open; "Done" once solved
+	-- dropped), Connect, a code Find, Enter, the switches Find, Throw, a panel Open; "Done" once solved
 	step: string,
 	solved: boolean,
 	reported: boolean, -- step has returned "Solved", which it does once
@@ -78,7 +78,7 @@ export type TowerPuzzle = {
 	order: { number }?, -- the switches' bank positions in throw order (server only)
 	colours: { string }?, -- the switch bank's names, left to right, as the box shows them
 	panelKind: string?, -- the GeneratorConfig.Kind dealt to a Panel
-	deal: any, -- that panel's Pack.deal, solution and all (server only)
+	deal: any, -- that panel's Pack.deal, solution and all, or a fuse's TowerFuse.deal (server only)
 	shown: string?, -- the code or the order as said, once read (FL_TowerPuzzleShown)
 	read: boolean, -- somebody has read the note or the tag
 	calledOut: boolean, -- and the reader has said it
@@ -94,6 +94,12 @@ export type TowerPuzzle = {
 	tier: string, -- where the thing went at the unlock: plan.tier, "Spare" or "Junction"
 	atHome: boolean, -- the fuse lies in its case (not counting toward FuseReturnSeconds)
 	homeSearch: { centre: Vector3, radius: number }?, -- the case's circle, put back when the fuse returns home
+	turns: { number }, -- a fuse's board as it was last left: the quarter turns each tile stands at
+	used: number, -- and how many turns that took, whoever made them
+	hands: { [Player]: boolean }, -- who has the fuse's board open, and may hand its turns back
+	connecting: number, -- seconds the fuse has been in its box with its wires not joined
+	fitted: boolean, -- step has said "Fitted", which it does once
+	clean: boolean, -- its lamp was lit within deal.budget turns: the bonus
 }
 
 export type Tower = {
@@ -130,6 +136,7 @@ export type Tower = {
 	age: number, -- seconds this tower has been stepped (paused time excluded)
 	threat: number, -- 0..1: how close a knock or an overrun is to blowing it (FL_TowerThreat)
 	isTarget: boolean, -- the tower the objective and the arrow point at
+	isNext: boolean, -- the same, and before it has power the one that is about to: the light stands over it
 	pads: { BasePart }, -- item pads reserved under its footprint, released by Towers.destroy
 	clearance: number, -- half-diagonal + margin (the pad radius); the respawn ring is max(RespawnRing, it)
 	crown: Vector3, -- just over the middle of the lamps, where the beam rises from

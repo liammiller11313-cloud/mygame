@@ -127,6 +127,7 @@ local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local ImageCheck = require(script.Parent.ImageCheck)
 local PadGlyph = require(script.Parent.PadGlyph)
+local Widgets = require(script.Parent.Widgets)
 
 local ICON = UITheme.ItemIcon
 local COLOR = UITheme.Color
@@ -1123,9 +1124,9 @@ function ItemIcon.new(parent: GuiObject, name: string?)
 	--[[ The plate: the soft patch of light a black gun stands out against. It
 	     reaches past the holder to the tile's own top and sides, because a
 	     lighter box inside the tile would be a frame round the picture rather
-	     than light behind it. Its gradient is only transparency and is set
-	     once; paint() moves the plate's own colour and transparency, which is
-	     the cheap half of the two. ]]
+	     than light behind it. So it is round as the tile is, which does not clip
+	     it. Its gradient is only transparency and is set once; paint() moves the
+	     plate's own colour and transparency, which is the cheap half of the two. ]]
 	local plate = Instance.new("Frame")
 	plate.Name = "Plate"
 	plate.BackgroundColor3 = ICON.Plate
@@ -1135,6 +1136,7 @@ function ItemIcon.new(parent: GuiObject, name: string?)
 	plate.Size = UDim2.new(1, ICON.Inset * 2, 1, ICON.Top + ICON.PlateTail)
 	plate.Visible = false
 	plate.Parent = holder
+	Widgets.round(plate, UITheme.Shape.Tile)
 	local fade = Instance.new("UIGradient")
 	fade.Rotation = 90
 	fade.Transparency = ICON.PlateFade

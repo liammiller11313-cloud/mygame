@@ -1,10 +1,12 @@
 --!nonstrict
 --[[
-	SurvivorPoseController — teammates lie down, hang, and get pinned, on screen.
+	SurvivorPoseController — teammates lie down, hang, slide, and get pinned, on
+	screen.
 
 	Survivors are the players' own avatars, and the game ships no animations of
 	its own (nobody on the project can publish one). So until now a downed,
-	ledge-hanging or pinned teammate simply stood upright. This poses them from
+	ledge-hanging or pinned teammate simply stood upright, and a sliding one
+	would run on the spot at twice the speed. This poses them from
 	code: every frame, for every OTHER survivor (and every Studio mannequin from
 	the Poses lineup), it works out the pose for their state and writes each
 	joint's Transform.
@@ -24,12 +26,20 @@
 	and anything written earlier is overwritten by Animate's walk and the
 	weapon-hold clips that keep playing underneath. It writes every frame,
 	throttled Animator frames included: skipping one flashes the idle pose.
-	Only StandInJoints, for the escape's copies, uses PreSimulation besides this
-	(docs/ARCHITECTURE.md).
+	Two others use PreSimulation besides this, neither to write a joint of a
+	living survivor: StandInJoints, for the escape's copies, and SlideController,
+	for the push on the player's own body (docs/ARCHITECTURE.md).
 
 	It writes Transform only: never C0, C1, the parts, the attachments or any
 	Animator or track property. Joints a pose does not own (the Jockey rider's
 	legs) stay on the avatar's own animation.
+
+	── A GUN IN A SLIDE ────────────────────────────────────────────────────────
+	The chest of a sliding body leans back and turns, and the gun must not: it
+	is shooting. The hold belongs to the weapon's own clip, which cannot be read
+	here, so it is not replaced. The arms keep the turn in the world that clip
+	gives them this frame and hang from wherever the pose puts the shoulders
+	(PoseRig.holdTurn), so a shot and a reload play through it as well.
 
 	── BLENDING WITHOUT A POP ──────────────────────────────────────────────────
 	Every change of pose cross-fades from what was last written. Leaving a pose
@@ -75,6 +85,7 @@ local STATE = Enums.SurvivorState
 local FLAGS = SurvivorPoseConfig.Flags
 local FIT = SurvivorPoseConfig.Fit
 local BLEND = SurvivorPoseConfig.Blend
+local SLIDE = SurvivorPoseConfig.Slide
 local POSES = SurvivorPoseConfig.Poses
 
 local SurvivorPoseController = {}
@@ -102,6 +113,7 @@ local PIN_KEYS = table.freeze({
 })
 local LEDGE_KEYS = table.freeze({ Ledge = true, LedgeLate = true })
 local SMOKER_KEYS = table.freeze({ SmokerDrag = true, SmokerHold = true })
+local SLIDE_KEYS = table.freeze({ Slide = true, SlideOneHand = true })
 --[[ Poses whose body lies across the floor, hangs off a wall or rides the
      Charger: those take the local no-collide (A9), so a walker on this client
      does not trip over a body the server still holds upright. ]]
@@ -213,6 +225,8 @@ local function transitionFor(old: string?, new: string?)
 			return spec
 		elseif old and PIN_KEYS[old] then
 			return plain(BLEND.UprightRelease, outCubic, false)
+		elseif old and SLIDE_KEYS[old] then
+			return plain(BLEND.SlideUp, smoothstep, false)
 		end
 		return plain(BLEND.Retarget, smoothstep, false)
 	end
@@ -234,13 +248,17 @@ local function transitionFor(old: string?, new: string?)
 			return viaKey(BLEND.ToDowned, BLEND.ToDownedVia, BLEND.ToDownedViaAt, smoothstep, inQuad, true)
 		elseif LEDGE_KEYS[old] then
 			return plain(BLEND.LedgeToDowned, smoothstep, true)
-		elseif PIN_KEYS[old] then
+		elseif PIN_KEYS[old] or SLIDE_KEYS[old] then
+			-- A slider is as low as a pinned body: straight down, with no crouch on the way.
 			return plain(BLEND.PoseToDowned, smoothstep, true)
 		end
 		return plain(BLEND.Retarget, smoothstep, true)
 	end
-	if old == nil then
-		if LEDGE_KEYS[new] then
+	-- Caught out of a slide is caught standing: the special is as quick either way.
+	if old == nil or (SLIDE_KEYS[old] and not SLIDE_KEYS[new]) then
+		if SLIDE_KEYS[new] then
+			return plain(BLEND.ToSlide, smoothstep, false)
+		elseif LEDGE_KEYS[new] then
 			return plain(BLEND.ToLedge, smoothstep, false)
 		elseif new == "HunterPin" or new == "HunterFend" then
 			return plain(BLEND.ToHunter, inQuad, new == "HunterPin")
@@ -491,6 +509,7 @@ local function addBody(model: Instance, player: Player?, mannequin: boolean)
 		ctx = {},
 		fitted = {},
 		baseFrame = nil,
+		holdTurn = nil,
 		corpse = nil,
 		corpseSpent = false,
 		seenAlive = false,
@@ -840,6 +859,7 @@ local function changeKey(body, rig, key: string?, now: number)
 	body.trans = trans
 	body.key = key
 	body.keyStart = now
+	body.holdTurn = nil
 	body.settleFrom = if spec.settle then now + spec.duration else nil
 	body.restSink = 0
 	body.fullSince = nil
@@ -887,18 +907,44 @@ local function measureRestSink(body, rig, pose, frame: CFrame, overrides, now: n
 	return if sink > REST_SINK_NOISE then sink else 0
 end
 
+-- ── a gun in a slide ────────────────────────────────────────────────────────
+
+--[[
+	What the live Transform of each held arm is turned by this frame, by the
+	name of the part it drives (PoseRig.holdTurn). The turn the avatar's own
+	animation gives the chest is followed through HoldTau rather than frame by
+	frame: the run goes on playing under a slide, and its sway, played at half
+	again its speed, would have the gun wagging in the hands. `target` is the
+	pose's own answer for the frame, already solved.
+]]
+local function heldArms(body, rig, arms: string, target, dt: number)
+	local throttled = readThrottled(body)
+	local live = {}
+	for _, joint in rig.joints do
+		live[joint.name] = sampleBase(body, joint, throttled)
+	end
+	local hold = PoseRig.chestTurn(rig, live)
+	if body.holdTurn then
+		hold = body.holdTurn:Lerp(hold, 1 - math.exp(-dt / SLIDE.HoldTau))
+	end
+	body.holdTurn = hold
+	return PoseRig.holdTurn(rig, arms, PoseRig.chestTurn(rig, target), hold)
+end
+
 -- ── the target for this frame ───────────────────────────────────────────────
 
 --[[
-	The Transforms the current pose wants this frame, and the joints it owns.
+	The Transforms the current pose wants this frame, the joints it owns, and
+	what turns the arms it only holds (nil for a pose that holds none).
 	Works out the frame for the pose's anchor (A5), the fitted pelvis, this
 	frame's angles from SurvivorPoseSelect, the ledge IK, the ground pitch and
-	wall fold for a downed body, and the landing settle.
+	wall fold for a downed body, the way and the slope of a slide, and the
+	landing settle.
 ]]
 local function buildTarget(body, rig, now: number, dt: number, gain: number)
 	local key = body.key
 	if not key then
-		return nil, EMPTY_SET
+		return nil, EMPTY_SET, nil
 	end
 	local kind = rig.kind
 	local base = compiledFor(kind, key)
@@ -956,7 +1002,9 @@ local function buildTarget(body, rig, now: number, dt: number, gain: number)
 		SurvivorPoseSelect.build(sub, ctx, pose)
 		restPose, restFrame = base, frame
 	else
-		local floorY = SurvivorPoseFit.floorY(fit, root, 3 * scale, scale, now)
+		local floorY = if base.face == "travel"
+			then SurvivorPoseFit.standingFloor(fit, root, 3 * scale, now)
+			else SurvivorPoseFit.floorY(fit, root, 3 * scale, scale, now)
 		local yaw = SurvivorPoseFit.yawOf(rootCFrame)
 		if base.face == "partner" then
 			local partner = sub.partner
@@ -964,6 +1012,12 @@ local function buildTarget(body, rig, now: number, dt: number, gain: number)
 				then SurvivorPoseFit.bearing(rootCFrame.Position, partner.Position)
 				else nil
 			yaw = SurvivorPoseFit.turnToward(fit, bearing or yaw, dt)
+		end
+		local twist = 0
+		if base.face == "travel" then
+			local way = SurvivorPoseSelect.travel(sub, rootCFrame, now - body.keyStart)
+			twist = SurvivorPoseFit.travelTurn(fit, yaw, way, dt)
+			yaw += twist
 		end
 		local flat = SurvivorPoseFit.floorFrame(rootCFrame.Position, floorY, yaw)
 		body.baseFrame = flat
@@ -983,6 +1037,15 @@ local function buildTarget(body, rig, now: number, dt: number, gain: number)
 		SurvivorPoseSelect.build(sub, ctx, pose)
 		frame = flat
 		restPose, restFrame = ctx.base, flat
+		if base.face == "travel" then
+			--[[ The legs along the ground and the way the body is going; the chest
+			     turned back to where it faces, and most of the slope given back. ]]
+			local slope = SurvivorPoseFit.slope(fit, flat, floorY, scale, dt)
+			frame = flat * CFrame.Angles(slope, 0, 0)
+			pose.twist = math.deg(twist)
+			pose.waist -= Vector3.new(SLIDE.SlopeChest * math.deg(slope), 0, 0)
+			restFrame = frame
+		end
 		if key == "Downed" then
 			--[[ The wall fold first (slide, fold, refit: spec delta D4), so the
 			     pitch probe below measures the head and feet where they now are;
@@ -1038,7 +1101,11 @@ local function buildTarget(body, rig, now: number, dt: number, gain: number)
 		end
 	end
 	SurvivorPoseSelect.clampBends(pose)
-	return PoseRig.solve(rig, pose, frame, rootCFrame, overrides), PoseRig.maskSet(rig, base.mask)
+	local target = PoseRig.solve(rig, pose, frame, rootCFrame, overrides)
+	local held = if base.arms == "hold" or base.arms == "holdR"
+		then heldArms(body, rig, base.arms, target, dt)
+		else nil
+	return target, PoseRig.maskSet(rig, base.mask, base.arms), held
 end
 
 -- ── writing ─────────────────────────────────────────────────────────────────
@@ -1137,9 +1204,10 @@ end
 	its snapshot, through the via keyframe if there is one, to that target,
 	and the blended body is kept out of the floor (liftBlend). The last frame
 	of a transition writes the target exactly and lets go of the joints the new
-	pose does not own.
+	pose does not own. An arm in `held` goes where the live base has it, turned
+	by the entry there.
 ]]
-local function blendWrite(body, rig, target, mask, now: number, dt: number)
+local function blendWrite(body, rig, target, mask, held, now: number, dt: number)
 	checkLanding(body, rig, now)
 	local trans = body.trans
 	local throttled = readThrottled(body)
@@ -1163,6 +1231,9 @@ local function blendWrite(body, rig, target, mask, now: number, dt: number)
 		end
 		local b = sampleBase(body, joint, throttled)
 		local destination = if inMask and target then target[name] or b else b
+		if held and held[name] then
+			destination = held[name] * b
+		end
 		local out = destination
 		if trans then
 			local from = (if source then source[name] else trans.from[joint]) or b
@@ -1254,8 +1325,8 @@ local function stepBody(body, now: number, dt: number, cutscene: boolean, gain: 
 		end
 		return
 	end
-	local target, mask = buildTarget(body, rig, now, dt, gain)
-	blendWrite(body, rig, target, mask, now, dt)
+	local target, mask, held = buildTarget(body, rig, now, dt, gain)
+	blendWrite(body, rig, target, mask, held, now, dt)
 	sideEffects(body, rig, now)
 end
 

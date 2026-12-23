@@ -1216,9 +1216,11 @@ local function standOn(point: Vector3): Vector3
 			table.insert(ignore, other.Character)
 		end
 	end
-	local gore = Workspace:FindFirstChild("FL_Gore")
-	if gore then
-		table.insert(ignore, gore)
+	for _, name in { "Infected", "FL_Gore" } do
+		local folder = Workspace:FindFirstChild(name)
+		if folder then
+			table.insert(ignore, folder)
+		end
 	end
 
 	local ground, _normal, floor = RaycastUtil.groundAt(point, GROUND_SEARCH, ignore)

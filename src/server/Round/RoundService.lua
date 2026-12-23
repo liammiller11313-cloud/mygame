@@ -345,6 +345,8 @@ local sawLivingSurvivor = false
 local downSince = 0
 local warnedFinal = false
 local accumulator = 0
+-- When the round last said a line of its own, for whoever would rather not talk over it: see quietFor.
+local spokeAt = -math.huge
 
 local warned: { [string]: boolean } = {}
 local function warnOnce(key: string, message: string)
@@ -375,6 +377,7 @@ end
      one saying it — SubtitleController draws that name in their identity colour
      — and "" for a line that belongs to nobody in particular. ]]
 local function say(speaker: string, text: string, duration: number?)
+	spokeAt = serverNow()
 	Remotes.Event.Subtitle:FireAllClients({
 		speaker = speaker,
 		text = text,
@@ -410,7 +413,7 @@ end
 
 	This file stays the line's only writer and Classic's strings are untouched;
 	CampaignService only supplies the CLAUSE, what the team is meant to be doing
-	right now ("fire up light tower 2", "power up the radio mast"), lowercase.
+	right now ("put the fuse in light tower 1", "switch on the radio mast"), lowercase.
 	The line is that goal and nothing more: `Gear up — <clause>` when the gate
 	lets go, and `<Clause>` alone through every wave, breather and finale wave
 	and the cutscene. The wave box and the centre countdown carry the live
@@ -2407,6 +2410,11 @@ function RoundService:announce(speaker: any, text: any, duration: any)
 		text,
 		if typeof(duration) == "number" then duration else nil
 	)
+end
+
+-- How many seconds the round's own voice, RADIO included, has been quiet for.
+function RoundService:quietFor(): number
+	return serverNow() - spokeAt
 end
 
 function RoundService:isRunning(): boolean

@@ -167,6 +167,10 @@ UITheme.Color = table.freeze({
 	the vocabulary an industrial surface has — corners that are braced, and
 	surfaces that are not perfectly flat.
 
+	The braces and the tape are the paper's now: the main menu's page and the vote,
+	a wave's card and a boss's. What is played and pressed (the HUD, the boards, the
+	panels) kept the uneven surface and went round: UITheme.Shape, further down.
+
 	All of it is procedural. This project ships no marketplace image assets, so
 	every one of these is frames, strokes and gradients, which also means they
 	cost nothing to load and cannot 404 in a live game.
@@ -188,7 +192,8 @@ UITheme.Color = table.freeze({
 ]]
 
 --[[
-	Corner brackets: four Ls at the corners of a panel instead of a closed box.
+	Corner brackets: four Ls at the corners of a box instead of a closed line, round
+	PLAY and the one-sheet on the main menu.
 
 	A complete one-pixel rectangle is the most neutral shape an interface has. The
 	same rectangle with its edges left open and its corners braced is a crate, a
@@ -196,9 +201,9 @@ UITheme.Color = table.freeze({
 	frames.
 ]]
 UITheme.Bracket = table.freeze({
-	--[[ Bigger than they were. 16x2 corner ticks on a 700px panel are a detail
+	--[[ Bigger than they were. 16x2 corner ticks on a 700px box are a detail
 	     nobody registers; 24x3 is a frame the eye reads as deliberate, which is
-	     the difference between a panel that HAS brackets and a panel that looks
+	     the difference between a box that HAS brackets and a box that looks
 	     bracketed. ]]
 	Length = 24,
 	Thickness = 3,
@@ -228,19 +233,20 @@ UITheme.Grime = table.freeze({
 --[[
 	── QUARANTINE TAPE ─────────────────────────────────────────────────────────
 
-	Diagonal caution stripes, drawn under the title of every panel in the game.
+	Diagonal caution stripes: across the menu's and the vote's paper, on a wave's
+	card and on a boss's. Never on a panel, whose title has a line of light under it.
 
 	This is the fourth deliberate break in the three-colour rule, after the
 	survivor colours, the bile and the hazard green, and it is the only one that
 	is decoration rather than information. It earns that on genre alone: black
 	and yellow diagonals are the most recognisable "this area is not safe"
 	signal there is, they belong to the same world as a boarded window and a
-	spray-painted arrow, and one band of them under a panel title does more to
-	say what kind of game this is than any amount of restraint elsewhere.
+	spray-painted arrow, and one band of them does more to say what kind of game
+	this is than any amount of restraint elsewhere.
 
 	Drawn with a UIGradient rather than a texture — hard-edged keypoint pairs,
-	rotated — so it costs no asset, cannot fail to load, and rescales with the
-	panel. Count is capped by Roblox's twenty-keypoint limit on a ColorSequence,
+	rotated — so it costs no asset, cannot fail to load, and rescales with what it
+	is on. Count is capped by Roblox's twenty-keypoint limit on a ColorSequence,
 	which is two per band.
 ]]
 UITheme.Stripe = table.freeze({
@@ -540,25 +546,63 @@ UITheme.Face = table.freeze({
 	Typed = Font.fromEnum(Enum.Font.SpecialElite),
 })
 
+--[[
+	── SHAPE ───────────────────────────────────────────────────────────────────
+
+	How round a thing is, by what it is.
+
+	The HUD, the mini games' boards and every panel were square boxes with thick
+	grey lines, braced at the corners and taped under the title. The two people who
+	play it every evening asked for a better shape and no rough edges. So a box is
+	round by its size, its line is thin and quiet until it has something to say, a
+	bar has round ends, and what underlines a title is a line of light.
+
+	The bigger the thing the rounder its corner, so that a key cap on a card on a
+	board still reads as one family. The main menu's own page and the map vote are
+	not part of this: they are paper on a wall (docs/LOOK.md) and stay cut square.
+
+	Reference pixels, like every size in here. Widgets.round, edge and glow draw it.
+]]
+UITheme.Shape = table.freeze({
+	Piece = 6, -- a key cap, a chip, a tag, a small sign
+	Row = 8, -- a row of a list, a button with a word on it
+	Tile = 12, -- a hotbar slot, a key of a keypad, a card in a grid
+	Card = 14, -- a card that stands on the HUD by itself
+	Modal = 22, -- a panel or a board of its own
+
+	-- The line round a box, and how see-through it is while it is the resting grey.
+	Edge = 1.5,
+	EdgeRest = 0.45,
+
+	--[[ A colour down the left of a card (whose card it is, what state it is in): a
+	     short round pill standing clear of the corner instead of a bar cut square
+	     along the whole side. ]]
+	StripeWidth = 4,
+	StripeInset = 6,
+
+	-- The line of light under a title: full in the middle, gone at both ends.
+	Glow = 2,
+	GlowFade = 0.14,
+})
+
 -- ── Layout ──────────────────────────────────────────────────────────────────
 UITheme.Layout = table.freeze({
 	ScreenMargin = 22,
 	PanelPadding = 10,
 	ElementGap = 6,
-	--[[ Zero, not two. "L4D is squared off; rounding it makes it look mobile"
-	     was already the rule and two pixels was hedging it — at a 2px radius the
-	     corner reads as a soft app tile rather than as something stamped out of
-	     sheet metal. Square is the genre. ]]
+	--[[ Cut square: the main menu's page and the vote, and what a controller has
+	     selected on them. Everything else is round by its size (UITheme.Shape). ]]
 	CornerRadius = 0,
-	--[[ Two, not one. A hairline is a diagram of a box; two pixels is a box.
-	     Together with the border colour above this is most of what turns a panel
-	     from a floating label into a stencilled equipment crate, and it is the
-	     single cheapest thing that makes a button look pressable. ]]
+	--[[ Two, not one, for a line round something square: a hairline is a diagram of a
+	     box, two pixels is a box. A round one has Shape.Edge. ]]
 	BorderThickness = 2,
 
+	--[[ A panel of the team, and what stands between two. Their lines are drawn
+	     outside them, so of the six there are three to be seen: at four the two lines
+	     ran beside each other as one thick one. ]]
 	SurvivorPanelWidth = 214,
-	SurvivorPanelHeight = 42,
-	SurvivorPanelGap = 4,
+	SurvivorPanelHeight = 40,
+	SurvivorPanelGap = 6,
 	HealthBarHeight = 9,
 
 	AmmoPanelWidth = 190,
@@ -575,7 +619,7 @@ UITheme.Layout = table.freeze({
 	HotbarSlotHeight = 58,
 
 	ItemSlotSize = 46,
-	ItemSlotGap = 5,
+	ItemSlotGap = 6,
 
 	--[[ The pause button in the top-right corner. Here rather than privately in
 	     PauseController for the same reason the hotbar's size is: the kill feed
@@ -593,6 +637,13 @@ UITheme.Layout = table.freeze({
 	     picker ended up drawn across the ammo counter on a phone. One
 	     definition, three readers. ]]
 	WalletHeight = 20,
+
+	--[[ A button's name on a key cap: LB at the end of a row of tabs. Widgets.keySign.
+	     Round and thin-edged, as the button on the controller is. ]]
+	KeySignHeight = 16,
+	KeySignPad = 6,
+	KeySignRadius = 6,
+	KeySignEdge = 1.5,
 })
 
 --[[
@@ -624,7 +675,7 @@ UITheme.Panel = table.freeze({
 	     game was replaced by. ]]
 	Transparency = 0.04,
 
-	--[[ The title bar: name on the left, CLOSE on the right, an accent rule
+	--[[ The title bar: name on the left, CLOSE on the right, a line of light
 	     underneath. 44 is sized by the CLOSE button rather than by the type — it
 	     is the panel's way out on a phone, and a thumb needs something to hit. ]]
 	HeaderHeight = 44,
@@ -1123,8 +1174,7 @@ UITheme.BossBreak = table.freeze({
 	TrailAlpha = 0.45,
 	TrailFlashGap = 0.35,
 	TrailFlashTime = 0.06,
-	EdgeWidth = 2,
-	EdgeProud = 3,
+	-- The white the fill's tip turns when your own round lands: how fast it goes, and how near the boss it must land.
 	EdgeDecay = 8,
 	EdgeRange = 12,
 	Notches = table.freeze({ 0.75, 0.5, 0.25 }),
@@ -1279,11 +1329,12 @@ UITheme.Tubes = table.freeze({
 	BloomScale = 1.8,
 	BloomTime = 0.35,
 	CoolTime = 0.35,
-	SparkWidth = 2,
-	SparkHeight = 8,
+	-- A round bead, and a round-ended dash: three is the least that is not a square speck on a phone.
+	SparkWidth = 6,
+	SparkHeight = 6,
 	CircuitTime = 0.25,
-	CircuitWidth = 6,
-	CircuitHeight = 2,
+	CircuitWidth = 7,
+	CircuitHeight = 3,
 	CircuitPulse = 0.15,
 })
 
@@ -1332,8 +1383,8 @@ UITheme.Marquee = table.freeze({
 
 --[[
 	LAST LIGHT: the finale. Read by LastLightController — the IN THE LIGHT box,
-	its brackets, the beam and the team row — and by WaveController for the
-	clock.
+	its two round brackets, the beam and the team row — and by WaveController for
+	the clock.
 
 	FinaleWindow is the last forty seconds, when the flare is down and the clock
 	starts asking you to stand in it. The beam is drawn UNDER the HUD
@@ -1346,9 +1397,8 @@ UITheme.LastLight = table.freeze({
 	BoxHeight = 130,
 	BoxWidthCompact = 260,
 	BoxHeightCompact = 110,
-	BracketLength = 40,
-	BracketThickness = 4,
-	BracketAllIn = 6,
+	BracketThickness = 3,
+	BracketAllIn = 5,
 	BracketFrom = 30,
 	BracketPunch = 1.15,
 	BracketTime = 0.10,
@@ -1392,7 +1442,7 @@ UITheme.Lifeline = table.freeze({
 	Stroke = 2,
 	CrossLength = 14,
 	CrossThickness = 4,
-	BarHeight = 3,
+	BarHeight = 4,
 	Pop = 1.6,
 	PopTime = 0.14,
 	Breathe = 0.12,
@@ -2294,7 +2344,7 @@ UITheme.Nametag = table.freeze({
 	somebody who said a line off the wheel. Read by UI/CalloutController; what
 	they say is CalloutConfig's.
 
-	A mark is a square full of the pinger's colour with a dark picture in it,
+	A mark is a round-cornered square of the pinger's colour with a dark picture in it,
 	which is LIFELINE's beacon turned inside out, at the same 28 px: a thing
 	somebody pointed at and a friend who needs you must never look alike. Off the
 	screen the two share LIFELINE's ring, and the beacon keeps its place. Clear is
@@ -2556,9 +2606,9 @@ UITheme.Scale = table.freeze({
 	wider glyph needs the difference on top, counted per character:
 	KeyCharWidth for one the stencil face draws (its letters and digits are 7.5
 	to 9.8 px, the "1" 8), KeyFallbackWidth for one it does not have. The D-pad
-	arrows a gamepad shows on both weapon tiles are not in the stencil face, so
-	Roblox draws them from a fallback face, about 11 px in DejaVu Sans; a
-	gamepad's key therefore drops below 77, where the "1" holds to 74.
+	arrows are not in the stencil face, so Roblox draws them from a fallback
+	face, about 11 px in DejaVu Sans; on a gun's tile one would therefore drop
+	below 77, where the "1" holds to 74.
 
 	EmptySign and EmptySignSize are an empty slot's sign: the touch pad's own
 	picture for what the slot holds (UI/PadGlyph), in this colour, in a square
@@ -2642,19 +2692,19 @@ UITheme.ItemIcon = table.freeze({
 	rest; Held is pressed or switched on (AIM, CROUCH, MELEE while the melee
 	weapon is out), the same orange the ring takes.
 
-	Cooling is a button a press would do nothing on yet: an ability still on
-	its clock, or FIRE with a defibrillator up. Its picture takes Cooling, its
-	edge CoolingRing, and its fill the BackgroundTransparency CoolingFill,
-	lower than the 0.45 at rest, so the button darkens. The darker fill is
-	what keeps a grey picture readable outdoors: TextSecondary on it is about
-	3.5:1 against a bright sky, where TextDim on the resting fill was 1.5:1
-	and all but vanished.
+	Cooling is a button a press would do nothing on: an ability still on its
+	clock, FIRE with a defibrillator up, or most of them for somebody who is
+	down. Its picture takes Cooling, its edge CoolingRing, and its fill the
+	BackgroundTransparency CoolingFill, lower than the 0.45 most have at rest,
+	so the button darkens. The darker fill is what keeps a grey picture
+	readable outdoors: TextSecondary on it is about 3.5:1 against a bright sky,
+	where TextDim on the resting fill was 1.5:1 and all but vanished.
 
 	Images: an uploaded picture per glyph name (Shoot, Throw, Heal, Pills,
-	Melee, Aim, Reload, Shove, Jump, Crouch, Use, Ping, Breath, Next, Back,
-	Cancel, Shield, Turret, FieldMedic, CryoBlast, Airstrike, Walrus). Empty,
-	and nothing needs it; an id replaces that drawing, tinted the same way,
-	and is checked by UI/ImageCheck.
+	Melee, Aim, Reload, Shove, Jump, Crouch, Slide, Use, Ping, Breath, Next,
+	Back, Cancel, Shield, Turret, FieldMedic, CryoBlast, Airstrike, Walrus).
+	Empty, and nothing needs it; an id replaces that drawing, tinted the same
+	way, and is checked by UI/ImageCheck.
 ]]
 UITheme.PadIcon = table.freeze({
 	Scale = 0.62,

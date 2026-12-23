@@ -46,12 +46,14 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local BoardPieces = require(script.Parent.BoardPieces)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
@@ -64,6 +66,7 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 
 local GA = Attributes.Game
@@ -252,8 +255,10 @@ local function trackerTop(): number
 	return top + LAYOUT.ElementGap
 end
 
-local KEY_GAP = 8
 local READOUT_HEIGHT = 64
+local STATUS_HEIGHT = TEXT.Small + 6
+-- Where the keys start under them: past the bed the keys lie in, which reaches out that far (BoardPieces.bed).
+local GRID_TOP = READOUT_HEIGHT + LAYOUT.ElementGap + STATUS_HEIGHT + LAYOUT.ElementGap + BoardPieces.Gap
 
 --[[ The pad, row by row, exactly as it reads on a real one. "C" clears and "E"
      enters; both are drawn with words rather than symbols because a glyph on a
@@ -319,6 +324,7 @@ local docText: TextLabel
      the body is white and this gradient tints it, so switching a page between
      paper and screen is one assignment rather than three. ]]
 local docAge: UIGradient
+local docEdge: UIStroke
 
 --[[ In Lighting rather than in the ScreenGui, because that is where a
      post-process effect goes. Owned by the trove so a client teardown cannot
@@ -326,6 +332,10 @@ local docAge: UIGradient
 local blur: BlurEffect
 local blurTween: Tween? = nil
 local keyButtons: { [string]: TextButton } = {}
+local keyGrid: Frame
+local keyTrove = Trove.new()
+-- What the keys were drawn for: the grid's width and height, and the scale of the screen.
+local keysFit = Vector3.zero
 
 local trackerGui: ScreenGui
 local trackerCard: CanvasGroup
@@ -614,6 +624,15 @@ local function refreshTracker()
 		this file knowing which map it is on.
 	]]
 	local wanted = total > 0 and label ~= ""
+	--[[ In a Campaign round the light towers are the job. This stood beside them in the
+	     same orange from the first second (GENERATORS 0/5, POWER THEM IN ORDER), and on a
+	     phone it was the only order on the screen before every wave. There it comes up once
+	     the team has done the first of its things, in grey; the things themselves say what
+	     they are to whoever walks up to one. ]]
+	local aside = Workspace:GetAttribute(GA.Mode) == GameModeConfig.Modes.Campaign
+	if aside and found <= 0 then
+		wanted = false
+	end
 	trackerGui.Enabled = wanted
 	state.refusing = false
 	if not wanted then
@@ -644,7 +663,7 @@ local function refreshTracker()
 		trackerCount.TextColor3 = COLOR.HealthGood
 		trackerLine.TextColor3 = COLOR.AccentBright
 	else
-		trackerCount.TextColor3 = COLOR.AccentBright
+		trackerCount.TextColor3 = if aside then COLOR.TextSecondary else COLOR.AccentBright
 		trackerLine.TextColor3 = COLOR.TextSecondary
 	end
 end
@@ -676,6 +695,56 @@ local function fitPanel(width: number, height: number): (number, number)
 	return w, h
 end
 
+--[[
+	The keys, for a pad `width` by `height`. They are laid out in the screen's own pixels
+	(BoardPieces), so they are drawn again when it is another size or another screen,
+	and at no other time.
+]]
+local function drawKeys(width: number, height: number)
+	local w = width - LAYOUT.PanelPadding * 2
+	local h = height - PANEL.HeaderHeight - LAYOUT.PanelPadding * 2 - GRID_TOP
+	local fit = Vector3.new(w, h, ScaleLayer.getFactor())
+	if fit == keysFit then
+		return
+	end
+	keysFit = fit
+	keyTrove:clean()
+	table.clear(keyButtons)
+	for _, child in keyGrid:GetChildren() do
+		child:Destroy()
+	end
+
+	local sheet = BoardPieces.sheet(keyGrid, w, h)
+	sheet:bed()
+	local columns = sheet:cells(sheet.width, #KEYS[1])
+	local rows = sheet:cells(sheet.height, #KEYS)
+	for row, keys in KEYS do
+		for column, name in keys do
+			local across, down = columns[column], rows[row]
+			local key = sheet:key(keyTrove, "Key" .. name, across.at, down.at, across.size, down.size)
+			key.label.Text = name
+			key.label.Font = FONT.Numeric
+			key.label.TextSize = TEXT.Heading * sheet.unit
+			--[[ ENTER and CLR are words, not numerals, so they get the body face
+			     at a smaller size — a four-letter word in the numeric display face
+			     overflows a square button on a phone. ]]
+			if name == "ENTER" or name == "CLR" then
+				key.label.Font = FONT.Heading
+				key.label.TextSize = TEXT.Body * sheet.unit
+				key.label.TextColor3 = if name == "ENTER" then COLOR.AccentBright else COLOR.TextSecondary
+			end
+			-- The one that sends it.
+			if name == "ENTER" then
+				key.paint(COLOR.Accent)
+			end
+			keyTrove:connect(key.button.Activated, function()
+				press(name)
+			end)
+			keyButtons[name] = key.button
+		end
+	end
+end
+
 --[[ Re-applied rather than set once, because a phone rotates and a window
      resizes while a panel is open. Compared before assigning, so the frames
      where nothing moved cost two math.min calls. ]]
@@ -688,6 +757,11 @@ local function applyPanelSize()
 	if panel.Size ~= wanted then
 		panel.Size = wanted
 		Widgets.fitTitle(title, title.Text, w, state.mode == "document")
+		if state.mode == "keypad" then
+			drawKeys(w, h)
+			-- A controller's place was on a key that has just gone.
+			GamepadFocus.capture(keyButtons["5"] or closeButton)
+		end
 	end
 end
 
@@ -741,54 +815,22 @@ local function buildKeypad(parent: Instance)
 		UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -(PANEL.HeaderHeight + LAYOUT.PanelPadding * 2))
 	keypadBody.Visible = false
 
-	readout = Widgets.label(keypadBody, "Readout", FONT.Numeric, TEXT.Display, COLOR.AccentBright)
-	readout.Size = UDim2.new(1, 0, 0, READOUT_HEIGHT)
+	-- What has been typed, in a window like a cash register's.
+	local window = Widgets.frame(keypadBody, "Window", BoardPieces.Hollow, 0)
+	window.Size = UDim2.new(1, 0, 0, READOUT_HEIGHT)
+	Widgets.edge(window, SHAPE.Tile)
+	readout = Widgets.label(window, "Readout", FONT.Numeric, TEXT.Display, COLOR.AccentBright)
+	readout.Size = UDim2.fromScale(1, 1)
 	readout.TextXAlignment = Enum.TextXAlignment.Center
-
-	local readoutRule = Widgets.frame(keypadBody, "ReadoutRule", COLOR.Border, 0)
-	readoutRule.Position = UDim2.fromOffset(0, READOUT_HEIGHT)
-	readoutRule.Size = UDim2.new(1, 0, 0, LAYOUT.BorderThickness)
 
 	statusLabel = Widgets.label(keypadBody, "Status", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
 	statusLabel.Position = UDim2.fromOffset(0, READOUT_HEIGHT + LAYOUT.ElementGap)
-	statusLabel.Size = UDim2.new(1, 0, 0, TEXT.Small + 6)
+	statusLabel.Size = UDim2.new(1, 0, 0, STATUS_HEIGHT)
 	statusLabel.TextXAlignment = Enum.TextXAlignment.Center
 
-	local gridTop = READOUT_HEIGHT + LAYOUT.ElementGap + TEXT.Small + 6 + LAYOUT.ElementGap
-	local grid = Widgets.frame(keypadBody, "Grid", COLOR.Panel, 1)
-	grid.Position = UDim2.fromOffset(0, gridTop)
-	grid.Size = UDim2.new(1, 0, 1, -gridTop)
-
-	local columns = #KEYS[1]
-	for row, keys in KEYS do
-		for column, key in keys do
-			local button = Widgets.button(grid, "Key" .. key)
-			button.Size = UDim2.new(1 / columns, -KEY_GAP, 1 / #KEYS, -KEY_GAP)
-			button.Position = UDim2.new((column - 1) / columns, 0, (row - 1) / #KEYS, 0)
-			button.BackgroundColor3 = COLOR.PanelRaised
-			button.BackgroundTransparency = 0.1
-			local stroke = Widgets.stroke(button, COLOR.BorderBright)
-
-			local label = Widgets.label(button, "Label", FONT.Numeric, TEXT.Heading, COLOR.TextPrimary)
-			label.Size = UDim2.fromScale(1, 1)
-			label.TextXAlignment = Enum.TextXAlignment.Center
-			label.Text = key
-			--[[ ENTER and CLR are words, not numerals, so they get the body face
-			     at a smaller size — a four-letter word in the numeric display face
-			     overflows a square button on a phone. ]]
-			if key == "ENTER" or key == "CLR" then
-				label.Font = FONT.Heading
-				label.TextSize = TEXT.Body
-				label.TextColor3 = if key == "ENTER" then COLOR.Accent else COLOR.TextSecondary
-			end
-
-			Widgets.outlineHover(trove, button, stroke)
-			trove:connect(button.Activated, function()
-				press(key)
-			end)
-			keyButtons[key] = button
-		end
-	end
+	keyGrid = Widgets.frame(keypadBody, "Grid", COLOR.Panel, 1)
+	keyGrid.Position = UDim2.fromOffset(0, GRID_TOP)
+	keyGrid.Size = UDim2.new(1, 0, 1, -GRID_TOP)
 end
 
 local function buildDocument(parent: Instance)
@@ -799,7 +841,7 @@ local function buildDocument(parent: Instance)
 	docBody.Position = UDim2.fromOffset(LAYOUT.PanelPadding, PANEL.HeaderHeight + LAYOUT.PanelPadding)
 	docBody.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -(PANEL.HeaderHeight + LAYOUT.PanelPadding * 2))
 	docBody.Visible = false
-	Widgets.stroke(docBody, PAPER_SHADE)
+	docEdge = Widgets.edge(docBody, SHAPE.Tile, PAPER_SHADE)
 
 	--[[ Dirtier toward the bottom than the top. A flat rectangle of cream is a UI
 	     colour; paper that is darker where it has been held is a thing that has
@@ -866,7 +908,7 @@ local function buildTracker()
 	trackerCard.BorderSizePixel = 0
 	trackerCard.GroupTransparency = TRACKER_IDLE
 	trackerCard.Parent = layer
-	Widgets.stroke(trackerCard, COLOR.Border)
+	Widgets.edge(trackerCard, SHAPE.Card)
 
 	--[[ Left-aligned, like the orders rows above it. Centred text was right when
 	     this card was centred on the screen and is wrong in a column: two cards
@@ -908,8 +950,10 @@ local function build()
 	local layer = ScaleLayer.new(gui, "Scaled")
 	local chrome = Widgets.panel(layer, trove, "SECURITY VAULT", function()
 		VaultController:close()
-	end)
+	end, { whole = true })
 	panel = chrome.frame
+	-- Takes the presses that miss a key: let through, one between two of them reaches the scrim, which closes the pad.
+	panel.Active = true
 	title = chrome.title
 	closeButton = chrome.close
 
@@ -946,6 +990,7 @@ local function setPage(ink: any)
 			then ColorSequence.new(SCREEN, SCREEN_SHADE)
 			else ColorSequence.new(PAPER, PAPER_SHADE)
 	end
+	docEdge.Color = if screen then BoardPieces.MetalDark else PAPER_SHADE
 	docText.TextColor3 = if hasInk then ink else INK
 end
 
@@ -1023,6 +1068,9 @@ local function show(mode: string, width: number, height: number, heading: string
 	     short of CLOSE's whole button, which takes a gamepad's first focus
 	     below: its highlight would otherwise sit over a headline's digit. ]]
 	Widgets.fitTitle(title, heading, fitWidth, mode == "document")
+	if mode == "keypad" then
+		drawKeys(fitWidth, fitHeight)
+	end
 	keypadBody.Visible = mode == "keypad"
 	docBody.Visible = mode == "document"
 	gui.Enabled = true
@@ -1061,6 +1109,8 @@ local function openPadOn(route: string, target: Instance?, spec: any)
 	state.digits = math.clamp(math.floor(tonumber(spec.digits) or 4), 1, 8)
 	state.input = ""
 	refreshReadout()
+	-- A light tower's says the code, or where it is, and is read at arm's length on a phone.
+	statusLabel.TextSize = if route == "tower" then TEXT.Body else TEXT.Small
 	setStatus(tostring(spec.status or ""), COLOR.TextSecondary)
 
 	local height = if isTouch() then PANEL_HEIGHT + PANEL.RowHeightTouch else PANEL_HEIGHT
@@ -1155,6 +1205,21 @@ function VaultController:isOpenFor(target: Instance?): boolean
 		and state.route == "tower"
 		and target ~= nil
 		and state.target == target
+end
+
+--[[ What the tower pad open for `target` reads while it waits, now that it may have
+     changed: somebody has found the note. An answer that is being read (WRONG CODE,
+     the seconds of a lockout) stays until the pad is back to waiting. ]]
+function VaultController:padSays(target: Instance?, text: string)
+	local spec = state.spec
+	if not self:isOpenFor(target) or not spec or spec.status == text then
+		return
+	end
+	local waiting = statusLabel.Text == tostring(spec.status or "")
+	spec.status = text
+	if waiting and not state.granted then
+		setStatus(text, COLOR.TextSecondary)
+	end
 end
 
 --[[ A tower's answer to a code (TowerPuzzleResult, act "code"), handed on by
@@ -1637,6 +1702,7 @@ function VaultController:start()
 end
 
 function VaultController:destroy()
+	keyTrove:destroy()
 	trove:destroy()
 	table.clear(keyButtons)
 end

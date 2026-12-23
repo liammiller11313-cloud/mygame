@@ -6,8 +6,8 @@ it did not: you can **sit in it and drive it**, and the **horde attacks it**.
 ## Manning it
 
 Walk into the seat behind the gun. That is the whole interaction — no prompt, no
-key, and the same on all three platforms. Jump (or the touch JUMP button, or A on
-a pad) to get out.
+key, and the same on all three platforms. Jump (or the touch JUMP button, which says
+GET OUT while you sit there, or A on a pad) to get out.
 
 The seat is on its own collision group so **only survivors can touch it**. A
 Roblox Seat otherwise seats any Humanoid that walks over it, and the thing most
@@ -56,8 +56,9 @@ in the map is walking toward the noise.
 ## The horde attacks it
 
 Infected within **22 studs** break off and swing at the turret with the same
-windup, the same cooldown and the same damage they would spend on a person,
-scaled by 2.5. Roughly:
+windup, the same cooldown (a Common rests a tenth of a second longer between two
+claws at a person) and the same damage they would spend on a person, scaled by
+2.5. Roughly:
 
 | Attacking it | Time to destroy 250 HP |
 |---|---|

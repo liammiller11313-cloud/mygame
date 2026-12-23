@@ -74,6 +74,7 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 local LA = Attributes.Loadout
 local PA = Attributes.Player
@@ -424,17 +425,16 @@ local function refreshSquad()
 		order += 1
 		local row = Widgets.frame(squadList, "Mate" .. order, COLOR.PanelRaised, PANEL.RaisedFill)
 		row.LayoutOrder = order
-		Widgets.stroke(row, COLOR.Border)
+		Widgets.edge(row, SHAPE.Row)
 		rowTrove:add(row)
 
 		-- Whose row it is, the way their panel says it: the stripe and the name in their colour.
-		local edge = Widgets.frame(row, "Edge", Identity.color(other), 0)
-		edge.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 1, 0)
+		Widgets.stripe(row, "Edge", Identity.color(other))
 
 		-- Centred as a block, for the same reason the kit rows are. See buildKitRow.
 		local body = Widgets.frame(row, "Body", nil, 1)
 		body.AnchorPoint = Vector2.new(0, 0.5)
-		body.Position = UDim2.new(0, LAYOUT.PanelPadding + 4, 0.5, 0)
+		body.Position = UDim2.new(0, Widgets.StripeText, 0.5, 0)
 
 		local tag = ServiceTag.read(other)
 		local card = ServiceTag.card(body, tag, lineWidth)
@@ -560,10 +560,8 @@ local function buildKitRow(index: number, entry: any)
 	local row = Widgets.frame(kitList, entry.slot, COLOR.PanelRaised, PANEL.RaisedFill)
 	row.LayoutOrder = index
 	row.Size = UDim2.new(1, -PANEL.ScrollBarWidth - 2, 0, ROW_HEIGHT)
-	Widgets.stroke(row, COLOR.Border)
-
-	local edge = Widgets.frame(row, "Edge", COLOR.Accent, 0)
-	edge.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 1, 0)
+	Widgets.edge(row, SHAPE.Row)
+	local edge = Widgets.stripe(row, "Edge", COLOR.Accent)
 
 	--[[ The three lines live in a block of their OWN height, centred in the row,
 	     rather than at fixed offsets from the top. That is what lets the row grow
@@ -571,8 +569,8 @@ local function buildKitRow(index: number, entry: any)
 	     becomes margin above and below instead of all of it underneath. ]]
 	local body = Widgets.frame(row, "Body", nil, 1)
 	body.AnchorPoint = Vector2.new(0, 0.5)
-	body.Position = UDim2.new(0, LAYOUT.PanelPadding + 4, 0.5, 0)
-	body.Size = UDim2.new(1, -(LAYOUT.PanelPadding * 2 + 4), 0, KIT_CONTENT_HEIGHT)
+	body.Position = UDim2.new(0, Widgets.StripeText, 0.5, 0)
+	body.Size = UDim2.new(1, -(Widgets.StripeText + LAYOUT.PanelPadding), 0, KIT_CONTENT_HEIGHT)
 
 	local title = Widgets.label(body, "Title", FONT.Body, TEXT.Tiny, COLOR.TextDim)
 	title.Size = UDim2.new(0.6, 0, 0, TEXT.Tiny + 2)
@@ -616,7 +614,7 @@ local function build()
 	local layer = ScaleLayer.new(gui, "Scaled")
 	local chrome = Widgets.panel(layer, trove, "BACKPACK", function()
 		BackpackController:close()
-	end)
+	end, { whole = true })
 	panel = chrome.frame
 	closeButton = chrome.close
 
@@ -629,6 +627,7 @@ local function build()
 	kitList.Position = UDim2.fromOffset(LAYOUT.PanelPadding, BODY_TOP)
 	kitList.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	Widgets.list(kitList, LAYOUT.ElementGap)
+	Widgets.lineRoom(kitList)
 	for index, entry in KIT_SLOTS do
 		buildKitRow(index, entry)
 	end
@@ -643,11 +642,11 @@ local function build()
 	squadList.Position = UDim2.new(KIT_WIDTH, LAYOUT.PanelPadding + COLUMN_GAP, 0, BODY_TOP)
 	squadList.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	Widgets.list(squadList, LAYOUT.ElementGap)
+	Widgets.lineRoom(squadList)
 
-	footRule = Widgets.frame(panel, "FootRule", COLOR.Border, 0)
+	footRule = Widgets.glow(panel, "FootRule", COLOR.Border)
 	footRule.AnchorPoint = Vector2.new(0, 1)
 	footRule.Position = UDim2.new(0, 0, 1, -PANEL.FooterHeight)
-	footRule.Size = UDim2.new(1, 0, 0, LAYOUT.BorderThickness)
 
 	hint = Widgets.label(panel, "Hint", FONT.Body, TEXT.Small, COLOR.TextDim)
 	hint.AnchorPoint = Vector2.new(0, 1)

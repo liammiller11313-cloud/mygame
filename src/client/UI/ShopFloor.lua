@@ -82,6 +82,7 @@ local COLOR = UITheme.Color
 local FEEL = UITheme.Feel
 local FONT = UITheme.Font
 local MOTION = UITheme.Motion
+local SHAPE = UITheme.Shape
 local SHOP_FX = UITheme.ShopFx
 local TEXT = UITheme.TextSize
 
@@ -89,8 +90,10 @@ local ShopFloor = {}
 
 -- ── the stat bars ───────────────────────────────────────────────────────────
 
+-- How tall a stat's bar is: ShopController makes them.
+ShopFloor.StatHeight = 6
 -- Where an empty bar sits: a sliver, never nothing, so the track reads as a bar.
-local EMPTY = UDim2.fromScale(SHOP_FX.StatFloor, 1)
+local EMPTY = Widgets.fillSize(SHOP_FX.StatFloor, ShopFloor.StatHeight)
 
 local FLASH_INFO = TweenInfo.new(SHOP_FX.StatFlash, MOTION.Easing, MOTION.EasingDirection)
 
@@ -176,7 +179,7 @@ function ShopFloor.draw(bar: Bar, index: number, key: string, value: number, ope
 	if not comparable then
 		bar.fill.Size = EMPTY
 	end
-	local goal = UDim2.fromScale(fraction, 1)
+	local goal = Widgets.fillSize(fraction, ShopFloor.StatHeight)
 	if UiMotion.isReduced() then
 		bar.fill.Size = goal
 	else
@@ -255,7 +258,7 @@ function Owned.new(parent: Frame, trove: any): Owned
 	chip.TextXAlignment = Enum.TextXAlignment.Center
 	chip.Text = OWNED_TEXT
 	chip.Visible = false
-	Widgets.stroke(chip, COLOR.Accent, OWNED_BORDER)
+	Widgets.edge(chip, SHAPE.Piece, COLOR.Accent, OWNED_BORDER)
 
 	local stampScale = Instance.new("UIScale")
 	stampScale.Parent = chip
@@ -444,7 +447,7 @@ function ShopFloor.fillIn(fill: Frame, place: number): Tween?
 		return nil
 	end
 	local goal = fill.Size
-	fill.Size = UDim2.new(0, 0, goal.Y.Scale, goal.Y.Offset)
+	fill.Size = UDim2.new(0, goal.X.Offset, goal.Y.Scale, goal.Y.Offset)
 	local tween = TweenService:Create(fill, cascadeInfo(place), { Size = goal })
 	tween:Play()
 	return tween
@@ -518,6 +521,7 @@ function Pips.new(row: Frame, count: number, gap: number, trove: any): Pips
 		lamp.AnchorPoint = Vector2.new(0.5, 0.5)
 		lamp.Position = UDim2.fromScale(0.5, 0.5)
 		lamp.Size = UDim2.fromScale(1, 1)
+		Widgets.round(lamp)
 		local lampScale = Instance.new("UIScale")
 		lampScale.Parent = lamp
 
@@ -788,6 +792,7 @@ function RowBank.new(row: GuiObject, lamp: GuiObject, trove: any): RowBank
 	local wash = Widgets.frame(row, "Bank", COLOR.AccentBright, 1)
 	wash.Size = UDim2.fromScale(1, 1)
 	wash.ZIndex = 0
+	Widgets.round(wash, SHAPE.Row)
 	return setmetatable({
 		wash = wash,
 		flash = trove:add(TweenService:Create(wash, CLAIM_INFO, { BackgroundTransparency = 1 })),

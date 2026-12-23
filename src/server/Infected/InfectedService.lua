@@ -33,10 +33,10 @@
 
 	        <= 55 studs    every visit   in your face; must feel frame-accurate
 	        <= 140 studs   10 Hz         visible, but you cannot read its feet
-	        <= 320 studs   4 Hz          a shape moving in the distance
+	        <= 320 studs   6.7 Hz        a shape moving in the distance
 	        beyond         1.33 Hz       nobody can see it; it just needs to arrive
 
-	    A tick's dt is the real elapsed time since that entity last ran, so a 4 Hz
+	    A tick's dt is the real elapsed time since that entity last ran, so a 7 Hz
 	    brain moves at the same speed as a 60 Hz one — it just decides less often.
 	    The cap means a full 46-strong horde standing on the team is updated over
 	    two frames rather than one; 16ms of decision latency on a shambling crowd
@@ -108,9 +108,40 @@ local MAX_COMMON_UPDATES_PER_FRAME = 24
 local UPDATE_BANDS = {
 	{ distance = 55, interval = 0 },
 	{ distance = 140, interval = 0.1 },
-	{ distance = 320, interval = 0.25 },
+	--[[ A runner covers 2.9 studs in this, less than InfectedBrain's WAYPOINT_RADIUS,
+	     so it has the next point of its path before it stands on this one. At 0.25 it
+	     covered 4.8, and stopped at every point to be told where to go next. ]]
+	{ distance = 320, interval = 0.15 },
 }
 local DISTANT_INTERVAL = 0.75
+
+-- ── The crowd ───────────────────────────────────────────────────────────────
+-- Infected do not collide with each other (init.server.lua says why), so what keeps a
+-- dozen Commons out of one spot is that each knows where the others stand: one list
+-- for all of them, made ten times a second. See InfectedBrain, "Room".
+local CROWD_INTERVAL = 0.1
+-- Only those near a survivor. Further off two bodies in one place are one shape.
+local CROWD_DISTANCE = 45
+--[[ The way out. A crowd that shares the ground round a survivor could close the ring
+     behind them, which the pile it used to make never did. So every survivor has one: of
+     sixteen directions the one with the most room between the Commons on either side of
+     it that a survivor can really walk. InfectedBrain keeps the Commons out of it. ]]
+local RING_DISTANCE = 9
+local RING_HEIGHT = 5 -- a body on the floor above is not in anybody's way
+local WAY_OUT_STEP = math.pi * 2 / 16
+local WAYS_OUT: { Vector3 } = {}
+for index = 1, 16 do
+	local bearing = (index - 1) * WAY_OUT_STEP
+	WAYS_OUT[index] = Vector3.new(math.sin(bearing), 0, math.cos(bearing))
+end
+-- Open this far, as wide as a survivor and over a curb, and with a floor at the end of it
+-- that is no further down than they would step without thinking.
+local WAY_OUT_LENGTH = 8
+local WAY_OUT_SIZE = Vector3.new(1.6, 3, 0.2)
+local WAY_OUT_FLOOR = Vector3.new(0, -8, 0)
+-- How much more room, in radians, another direction has to have before the way out moves
+-- there. Two as good as each other would otherwise trade places at every look.
+local WAY_OUT_STICKS = math.rad(20)
 
 -- Membership changes when someone dies, spawns or leaves — several times a
 -- minute, not several times a second. Positions inside it refresh every frame.
@@ -167,7 +198,7 @@ local SPAWN_CLEARANCE = 0.15
 
 -- Longer than GoreService's own Debris grace, so this only ever fires when the
 -- gore system did not take the body at all.
-local CORPSE_FALLBACK_GRACE = 12
+local CORPSE_FALLBACK_GRACE = 20
 
 -- A brain that throws every tick is a bug in a special module, and warning once
 -- per frame per zombie would bury it. After this many it gets despawned.
@@ -267,7 +298,20 @@ function InfectedService:init()
 
 	-- Reused forever. Rebuilding these tables 60 times a second is exactly the
 	-- kind of allocation that turns into a garbage-collection spike mid-horde.
-	self._snapshot = { count = 0, entries = {}, builtAt = 0, updatedAt = 0 }
+	self._snapshot = {
+		count = 0,
+		entries = {},
+		builtAt = 0,
+		updatedAt = 0,
+		crowd = { count = 0, at = 0, reach = CROWD_DISTANCE, x = {}, y = {}, z = {}, who = {} },
+	}
+	-- Scratch for _wayOut, reused for the same reason.
+	self._bearings = {} :: { number }
+	self._rooms = {} :: { number }
+	self._wayParams = RaycastParams.new()
+	self._wayParams.CollisionGroup = "Survivor"
+	self._wayParams.RespectCanCollide = true
+	self._wayParams.IgnoreWater = true
 
 	--[[ What a line-of-sight test is allowed to pass through. Rebuilt on a timer
 	     rather than per query for the same reason as the snapshot above. ]]
@@ -1259,9 +1303,11 @@ function InfectedService:_retire(record: any, ctx: any)
 		neither calls the other.
 
 		Zero, or no brain at all, means ragdoll immediately: exactly the old
-		behaviour, which is what a body with no death clip should still get.
+		behaviour, which is what a body with no death clip should still get. And
+		with the clip switched off nobody asks for it, or it would start here and be
+		cut off on the same frame.
 	]]
-	if record.brain and model.Parent then
+	if GoreConfig.DeathAnimation.Enabled and record.brain and model.Parent then
 		local seconds = record.brain:playDeath()
 		if seconds > 0 then
 			model:SetAttribute(Attributes.Infected.DeathHold, seconds)
@@ -1282,10 +1328,8 @@ function InfectedService:_retire(record: any, ctx: any)
 	if not record.definition.isSpecial and record.root.Parent then
 		local audio = Registry.find("AudioService")
 		if audio then
-			--[[ At the spot rather than on the root. GoreService sweeps a
-			     gibbed body 0.2 s after the kill (every explosive kill gibs),
-			     and a sound parented to it went with it: the death cry was a
-			     click. ]]
+			--[[ At the spot rather than on the root, which is about to be
+			     thrown: a cry comes from where it was killed. ]]
 			audio:play("Infected", "CommonDeath", record.root.Position)
 		end
 	end
@@ -1293,20 +1337,24 @@ function InfectedService:_retire(record: any, ctx: any)
 	self.died:fire(model, kind, ctx)
 	self:_publishCounts()
 
-	--[[ GoreService owns the corpse and schedules its own removal with a longer
-	     grace. This only ever fires when it did not get the body at all — gore
-	     disabled in GoreConfig, or the service erroring — because a level that
-	     slowly fills with standing corpses is worse than no gore.
+	--[[ GoreService owns the corpse and takes it away itself. This only ever fires
+	     when it did not get the body at all — gore disabled in GoreConfig, or the
+	     service erroring — because a level that slowly fills with standing corpses
+	     is worse than no gore.
 
 	     Through GoreConfig.corpseLifetime rather than off the definition
 	     directly, because this timer is a CEILING on every corpse and not only on
 	     the ones it was written for: two Debris items watch the same model and the
 	     shorter one wins. A headshot Jockey would have been swept at 32 seconds
-	     while the ragdoll record still believed it had 35. ]]
+	     while the ragdoll record still believed it had 35. And past the time a body
+	     whose life is up may wait for backs to turn (GoreConfig.Leaving). ]]
 	local region = if typeof(ctx) == "table" then ctx.region else nil
 	Debris:AddItem(
 		model,
-		GoreConfig.corpseLifetime(record.definition.corpseLifetime, region) + CORPSE_FALLBACK_GRACE
+		GoreConfig.corpseLifetime(record.definition.corpseLifetime, region)
+			+ GoreConfig.Leaving.Patience
+			+ GoreConfig.Leaving.Gone
+			+ CORPSE_FALLBACK_GRACE
 	)
 end
 
@@ -1370,6 +1418,16 @@ function InfectedService:stagger(model: Model, direction: Vector3, duration: num
 	end
 
 	record.brain:stagger(duration)
+
+	--[[ What every screen draws the reel from. Here and not in the brain, because a sleeper
+	     getting up goes through brain:stagger too and nobody has pushed it. A hair of
+	     difference in the length, or the same shove twice would be no change at all. ]]
+	local flat = if typeof(direction) == "Vector3"
+		then Vector3.new(direction.X, 0, direction.Z)
+		else Vector3.zero
+	if flat.Magnitude > EPSILON then
+		model:SetAttribute(Attributes.Infected.Shoved, flat.Unit * (duration * random:NextNumber(1, 1.02)))
+	end
 
 	local root = record.root
 	if root and root.Parent and typeof(direction) == "Vector3" and direction.Magnitude > EPSILON then
@@ -1620,11 +1678,14 @@ end
 	    for i = 1, snapshot.count do
 	        local entry = snapshot.entries[i]  -- player, character, root,
 	    end                                    -- position, incapacitated,
-	                                           -- noiseAt, noiseWeight
+	                                           -- noiseAt, noiseWeight, wayOut
 
 	`entries` is longer than `count` whenever the team has shrunk: the tables are
 	reused rather than reallocated, so anything past `count` is stale. Never use
 	#entries.
+
+	`crowd` is the Commons near a survivor, for InfectedBrain alone, with the same rule
+	about `count`. `wayOut` is which way a survivor can leave it. See _refreshCrowd.
 ]]
 function InfectedService:getSurvivorSnapshot(): any
 	return self._snapshot
@@ -1823,10 +1884,14 @@ function InfectedService:setPaused(on: boolean)
 	self._paused = wanted
 	if wanted then
 		self._pausedAt = os.clock()
-		-- A Humanoid walks on to its last MoveTo point with no script running.
+		-- A Humanoid walks on to its last MoveTo point with no script running, and a
+		-- walk cycle goes on under a body that has stopped.
 		for _, record in self._alive do
 			if record.brain then
 				record.brain:stop()
+				if record.brain.animator then
+					record.brain.animator:stand()
+				end
 			end
 		end
 		return
@@ -1874,6 +1939,7 @@ function InfectedService:_step()
 
 	local now = os.clock()
 	self:_refreshSnapshot(now)
+	self:_refreshCrowd(now)
 
 	--[[
 		What a special left BEHIND, which nothing else was ticking.
@@ -2228,6 +2294,99 @@ function InfectedService:_refreshSnapshot(now: number)
 			entry.noiseWeight = 0
 		end
 	end
+end
+
+--[[ Where every Common near a survivor stands, and which way each survivor can still
+     leave them. The tables are reused, like the snapshot they hang on. ]]
+function InfectedService:_refreshCrowd(now: number)
+	local snapshot = self._snapshot
+	local crowd = snapshot.crowd
+	if now - crowd.at < CROWD_INTERVAL then
+		return
+	end
+	crowd.at = now
+
+	local count = 0
+	for _, record in self._alive do
+		-- Not a sleeper: nobody should wait for that one to move on.
+		if record.priority or record.dead or record.dormant or record.nearest > CROWD_DISTANCE then
+			continue
+		end
+		count += 1
+		local at = record.root.Position
+		crowd.x[count], crowd.y[count], crowd.z[count] = at.X, at.Y, at.Z
+		crowd.who[count] = record.brain
+	end
+	-- What a bigger crowd left behind would keep its dead in memory.
+	for index = count + 1, crowd.count do
+		crowd.who[index] = nil
+	end
+	crowd.count = count
+
+	if snapshot.count > 0 and count > 0 then
+		self:_refreshSightIgnore()
+		self._wayParams.FilterDescendantsInstances = self._sightIgnore
+	end
+	for index = 1, snapshot.count do
+		local entry = snapshot.entries[index]
+		entry.wayOut = self:_wayOut(entry, crowd)
+	end
+end
+
+--[[ Which way one survivor can leave the crowd round them, as a flat direction. Nil while
+     nobody is near them, and where there is no way that a survivor could walk. ]]
+function InfectedService:_wayOut(entry: any, crowd: any): Vector3?
+	local here = entry.position
+	local bearings = self._bearings
+	table.clear(bearings)
+	for index = 1, crowd.count do
+		local x, z = crowd.x[index] - here.X, crowd.z[index] - here.Z
+		if
+			x * x + z * z < RING_DISTANCE * RING_DISTANCE
+			and math.abs(crowd.y[index] - here.Y) < RING_HEIGHT
+		then
+			table.insert(bearings, math.atan2(x, z))
+		end
+	end
+	if #bearings == 0 then
+		return nil
+	end
+
+	local last = entry.wayOut
+	local rooms = self._rooms
+	for index, direction in WAYS_OUT do
+		local bearing = (index - 1) * WAY_OUT_STEP
+		local room = math.pi
+		for _, other in bearings do
+			room = math.min(room, math.abs((other - bearing + math.pi) % (math.pi * 2) - math.pi))
+		end
+		rooms[index] = room + (if direction == last then WAY_OUT_STICKS else 0)
+	end
+
+	-- The best that is open. In a street that is the first one asked.
+	for _ = 1, #WAYS_OUT do
+		local best = 1
+		for index, room in rooms do
+			if room > rooms[best] then
+				best = index
+			end
+		end
+		if self:_isOpen(here, WAYS_OUT[best]) then
+			return WAYS_OUT[best]
+		end
+		rooms[best] = -1
+	end
+	return nil
+end
+
+--[[ Whether a survivor standing at `here` could walk off that way. ]]
+function InfectedService:_isOpen(here: Vector3, direction: Vector3): boolean
+	local along = direction * WAY_OUT_LENGTH
+	local params = self._wayParams
+	if Workspace:Blockcast(CFrame.lookAlong(here, direction), WAY_OUT_SIZE, along, params) then
+		return false
+	end
+	return Workspace:Raycast(here + along, WAY_OUT_FLOOR, params) ~= nil
 end
 
 -- ════════════════════════════════════════════════════════════════════════════

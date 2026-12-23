@@ -69,6 +69,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
+local EconomyConfig = require(Shared.Config.EconomyConfig)
 local Enums = require(Shared.Enums)
 local EventConfig = require(Shared.Config.EventConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
@@ -95,6 +96,7 @@ local COPY = CampaignConfig.Copy
 local TOWERS = CampaignConfig.Towers
 local FINALE = CampaignConfig.Finale
 local CUTSCENE = CampaignConfig.Cutscene
+local NUDGE = CampaignConfig.Nudge
 
 -- The longest tick: a hitch longer than this is counted as this long.
 local MAX_STEP = 1
@@ -124,6 +126,8 @@ local lastOut = 0
 local nextBrightnessAt = 0
 -- serverNow() the round is ended at when there is no cutscene to wait for, 0 none.
 local endAt = 0
+-- Where the team was when it last got anything done (stuckAt), when on `clock` RADIO reminds it next, and how often it has.
+local nudge = { key = nil :: string?, dueAt = 0, said = 0 }
 
 local warned: { [string]: boolean } = {}
 
@@ -196,11 +200,12 @@ local function clearGame(name: string, neutral: any)
 end
 
 --[[ A moment, to every client: TowerUnlocked, TowerReady (its puzzle solved),
-     FuseDropped (sent by Campaign/TowerPuzzles through the hook start() hands
+     CleanFuse (and the fuse connected cleanly: the bonus), FuseDropped and
+     FuseIn (sent by Campaign/TowerPuzzles through the hook start() hands
      it), TowerKindled, TowerLit, TowerThreat, TowerBlown, TowerRelit,
-     FinaleUnlocked, PowerOn (`name`, who threw it) or ChopperClose, with
-     `index`, `position` and `seconds` where they mean something. Moments
-     only: the state is in attributes. ]]
+     FinaleUnlocked, PowerOn (`name`, who threw it), ChopperClose or Nudge
+     (RADIO has just reminded them), with `index`, `position` and `seconds`
+     where they mean something. Moments only: the state is in attributes. ]]
 local function beat(kind: string, payload: { [string]: any }?)
 	payload = payload or {}
 	payload.kind = kind
@@ -270,8 +275,15 @@ local function updateTarget()
 		end
 	end
 	ctx.target = target
+	-- Before wave 1, and in the breath between two towers, the one that is about to have power:
+	-- the light stands over it already, so there is somewhere to be walking to.
+	local due = target
 	for _, tower in ctx.towers do
+		if due == 0 and not tower.everLit then
+			due = tower.index
+		end
 		tower.isTarget = tower.index == target
+		tower.isNext = tower.index == due
 	end
 	if target > 0 then
 		clauseTower = target
@@ -334,9 +346,9 @@ end
 --[[ Where the arrow points now: the next tower to light (tower 1 through
      prep, the target once it is unlocked, and the one about to unlock in
      between; while its puzzle shows an amber circle, the circle, labelled
-     FUSE, CODE NOTE or SWITCH TAG), then the power prompt (RADIO MAST, or
-     LIGHT TOWER n for a signal tower) through the finale, and nothing in the
-     cutscene. ]]
+     FUSE, CODE NOTE, SWITCH TAG or CONNECT THE FUSE), then the power prompt
+     (RADIO MAST, or LIGHT TOWER n for a signal tower) through the finale,
+     and nothing in the cutscene. ]]
 local function arrowTarget(ctx: Ctx): (string?, Vector3?, string?)
 	local state = ctx.state
 	if state == "Prep" or state == "Towers" then
@@ -464,6 +476,7 @@ local function teardown()
 	lastOut = 0
 	nextBrightnessAt = 0
 	endAt = 0
+	nudge.key, nudge.dueAt, nudge.said = nil, 0, 0
 end
 
 --[[ An author's Light Tower Spot markers are hidden for the round (they should
@@ -578,6 +591,21 @@ local function unlockTower(tower: Tower, refresh: boolean)
 	end
 end
 
+--[[ A clean job at a tower's puzzle (TowerPuzzles.bonusFor): the tower starts
+     `share` charged, and everybody in the round is paid a little, by the rule
+     the round's own bonus goes by (dead is still in it, reading the menu is
+     not). The card stamps it, after the tower's READY. ]]
+local function payCleanJob(tower: Tower, share: number)
+	Towers.headStart(tower, share)
+	for _, player in Players:GetPlayers() do
+		local asked, tookPart = serviceCall("StatsService", "tookPart", player)
+		if player:GetAttribute(Attributes.Player.LeftMatch) ~= true and (not asked or tookPart) then
+			serviceCall("EconomyService", "award", player, EconomyConfig.CleanFuseBonus)
+		end
+	end
+	beat("CleanFuse", { index = tower.index, position = tower.site.position })
+end
+
 --[[ A Sealed tower's puzzle is done (TowerPuzzles.step said so, or gave up):
      its ring turns white and it is lit like any other. The card stamps LIGHT
      TOWER n READY, and RADIO says the line an unlock without a puzzle says. ]]
@@ -585,6 +613,10 @@ local function onPuzzleSolved(tower: Tower)
 	Towers.solve(tower)
 	updateTarget()
 	beat("TowerReady", { index = tower.index, position = tower.site.position })
+	local asked, share = pcall(TowerPuzzles.bonusFor, tower)
+	if asked and share then
+		payCleanJob(tower, share)
+	end
 	say(string.format(COPY.SayUnlock, tower.index))
 	refreshArrow()
 	publish()
@@ -670,6 +702,7 @@ local function onTowerEvent(tower: Tower, event: string, workers: { Player }, ce
 		local relit = tower.relight
 		Towers.refreshBrightness(tower, skyProgress())
 		Towers.apply(tower)
+		TowerPuzzles.showLit(tower, true)
 		playAt(tower, "TowerLit")
 		if not relit then
 			--[[ Credited for the first lighting only. A relight is the same
@@ -700,6 +733,7 @@ local function onTowerEvent(tower: Tower, event: string, workers: { Player }, ce
 		say(string.format(COPY.SayThreat, name, index))
 	elseif event == "Blown" then
 		Towers.apply(tower)
+		TowerPuzzles.showLit(tower, false)
 		Towers.sparks(tower)
 		playAt(tower, "TowerBlown")
 		beat("TowerBlown", { index = index, position = position })
@@ -803,6 +837,8 @@ local function stepTowers(ctx: Ctx, dt: number)
 				onPuzzleSolved(tower)
 			elseif event == "Solved" then
 				onPuzzleSolved(tower)
+			elseif event == "Fitted" then
+				refreshObjective() -- the fuse is in, and the clause asks for its wires now
 			end
 		elseif state ~= "Locked" then
 			local inside = workers[tower] or none
@@ -874,6 +910,94 @@ local function stepCutscene(ctx: Ctx)
 	end
 end
 
+-- ════════════════════════════════════════════════════════════════════════════
+--  A team that is getting nowhere
+-- ════════════════════════════════════════════════════════════════════════════
+
+--[[ What RADIO would say to them now: where they have got to, as a key that changes
+     with anything they get done, and the line with the tower it names. Nil with
+     nothing to be stuck at. ]]
+local function stuckAt(ctx: Ctx): (string?, string, number)
+	local lines = NUDGE.Lines
+	if ctx.state == "Unlocked" then
+		local signal = ctx.finale.signalTower
+		if signal > 0 then
+			return "signal", lines.Signal, signal
+		end
+		return "mast", if isSignal(ctx) then lines.SignalStart else lines.Mast, 0
+	elseif ctx.state ~= "Towers" then
+		return nil, "", 0
+	end
+	local tower = ctx.towers[ctx.target]
+	if not tower then
+		return nil, "", 0 -- no light towers at all, or the breath between two of them
+	end
+	local puzzle = tower.puzzle
+	if tower.state == "Sealed" and puzzle then
+		local at = puzzle.kind .. ":" .. tostring(puzzle.step)
+		local line = lines[at] or lines[puzzle.kind] or lines.Fix
+		if puzzle.step == "Find" then
+			line ..= if puzzle.search then NUDGE.Circle else NUDGE.Close
+		end
+		local holder = puzzle.carrier and puzzle.carrier.Name
+		return string.format("%d:%s:%s", tower.index, at, tostring(holder)), line, tower.index
+	end
+	local workers, progress = tower.workers or 0, tonumber(tower.progress) or 0
+	local line = lines.Ring
+	if tower.contested and workers > 0 then
+		line = lines.Blocked
+	elseif progress > 0 and workers == 0 and tower.kindled then
+		line = lines.Back -- not the start a clean fuse gave it, which nobody has stood in yet
+	end
+	return string.format("%d:ring:%d", tower.index, math.floor(progress * 20)), line, tower.index
+end
+
+-- Nobody listens to the radio with a friend on the floor, and nobody on the floor needs telling to walk.
+local function busyWithEachOther(): boolean
+	local up = 0
+	for _, player in Players:GetPlayers() do
+		local _, state = serviceCall("SurvivorService", "getState", player)
+		if
+			state == Enums.SurvivorState.Incapacitated
+			or state == Enums.SurvivorState.LedgeHanging
+			or state == Enums.SurvivorState.Pinned
+		then
+			return true
+		elseif state == Enums.SurvivorState.Healthy or state == Enums.SurvivorState.Hurt then
+			up += 1
+		end
+	end
+	return up == 0
+end
+
+--[[ RADIO says what a tower needs once, as it unlocks, and that is the second a wave
+     begins: a team that missed it fought waves for the rest of the round. So with
+     nothing done for NUDGE.First seconds it is said again, in the words of what
+     they are stuck at, then every NUDGE.Every, NUDGE.Most times; anything they get
+     done starts the wait over. A reminder that comes due with a friend on the floor
+     or somebody on the radio waits for that. The card and the sign swell with it
+     (the beat). ]]
+local function stepNudge(ctx: Ctx)
+	local key, line, index = stuckAt(ctx)
+	if key ~= nudge.key then
+		nudge.key, nudge.dueAt, nudge.said = key, clock + NUDGE.First, 0
+		return
+	end
+	if
+		key == nil
+		or nudge.said >= NUDGE.Most
+		or clock < nudge.dueAt
+		or busyWithEachOther()
+		or (tonumber(roundCall("quietFor")) or math.huge) < NUDGE.Quiet
+	then
+		return
+	end
+	nudge.said += 1
+	nudge.dueAt = clock + NUDGE.Every
+	say(string.format(line, index))
+	beat("Nudge", { index = index })
+end
+
 local function step(dt: number)
 	local ctx = context :: Ctx
 	clock += dt
@@ -901,6 +1025,7 @@ local function step(dt: number)
 			warnOnce("finalestep", "Finale.step threw: " .. tostring(err))
 		end
 	end
+	stepNudge(ctx)
 	publish()
 	healArrow()
 end
@@ -1015,8 +1140,8 @@ function CampaignService:onPrep()
 end
 
 --[[ The objective line's clause, lowercase, for RoundService to put in the
-     moment ("Gear up — light tower 1 is up the road", "Fire up light tower
-     2", "Fit a fuse in light tower 1"). Nil: the round's own fallback line. ]]
+     moment ("Gear up — go to light tower 1", "Put the fuse in light tower 1",
+     "Switch on the radio mast"). Nil: the round's own fallback line. ]]
 function CampaignService:getClause(): string?
 	if not live() then
 		return nil
@@ -1030,7 +1155,7 @@ function CampaignService:getClause(): string?
 		if clauseTower <= 0 then
 			return nil
 		end
-		-- A Sealed tower names its job instead ("fit a fuse in light tower 1").
+		-- A Sealed tower names its job instead ("put the fuse in light tower 1").
 		local tower = ctx.towers[clauseTower]
 		if tower and tower.state == "Sealed" then
 			local ok, clause = pcall(TowerPuzzles.clauseFor, tower)
@@ -1043,8 +1168,8 @@ function CampaignService:getClause(): string?
 		if signal > 0 then
 			return string.format(COPY.ClauseSignal, signal)
 		end
-		-- F9 with no mast either: a signal with no tower to name ("send the signal").
-		return if isSignal(ctx) then string.lower(COPY.HudSignal) else COPY.ClauseMast
+		-- F9 with no mast either: a signal with no tower to name.
+		return if isSignal(ctx) then COPY.ClauseSignalStart else COPY.ClauseMast
 	elseif state == "Finale" then
 		if signal > 0 then
 			return string.format(COPY.ClauseFinaleSignal, signal)
@@ -1422,7 +1547,7 @@ function CampaignService:start()
 	     (TowerPuzzles.onAct checks everything else, rate first); the fuse's
 	     carrier going down, pinned, dead or watching, or wiped by a respawn,
 	     drops it; and a leaver, always, so no throttle row outlives them.
-	     TowerPuzzles fires FuseDropped through this file's `beat`. ]]
+	     TowerPuzzles fires FuseDropped and FuseIn through this file's `beat`. ]]
 	TowerPuzzles.setHooks({ beat = beat })
 	Remotes.Event.TowerPuzzleAct.OnServerEvent:Connect(function(player: Player, payload: any)
 		if live() then

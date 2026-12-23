@@ -31,22 +31,26 @@ ones you can change.
 
 ### Step by step
 
-1. **Prep.** The ready gate (up to 45 s) and the 15-second prep are Classic's.
+1. **Prep.** The ready gate (up to 45 s) and the 15-second prep are Classic's. The
+   first time somebody plays Campaign, `TONIGHT'S JOB` is there in place of
+   REQUISITIONS: light the towers, switch on the radio mast, hold out, in three
+   pictures, with `READY` and `SHOP` under them.
    Every light tower is already standing down the route, dark and locked, so you
    can see the whole journey. The arrow points at `LIGHT TOWER 1`, usually 50 to
    160 studs from where you start. RADIO: *"Light towers are dark up the road.
    Get them burning and the radio mast gets power."*
 2. **Wave 1 unlocks tower 1, sealed.** A blue-grey ring appears on the ground
-   round it, 14 studs out, a thin white beam stands over it, and an open junction
+   round it, 14 studs out, a thin orange beam has stood over it since the prep, and an open junction
    box on its generator, beside its control panel, says what is wrong: `NO FUSE`,
    under a red lamp. RADIO: *"Light tower 1 is missing its fuse. There's a spare
-   close by. Find it."* The arrow reads `FUSE` and points at an amber circle on
+   close by. Find it."* A sign reads `FUSE` and stands over an amber circle on
    the ground 20 to 50 studs away.
-3. **Its puzzle.** Find the fuse, carry it back and fit it at the junction box
-   (every tower has its own puzzle: *Its puzzle first*, below). The box reads
+3. **Its puzzle.** Find the fuse, carry it back, fit it at the junction box and
+   connect the wires behind it, a small board of its own (*Connect the fuse*,
+   below; every tower has its own puzzle: *Its puzzle first*). The box reads
    `READY` under a green lamp, the card stamps `LIGHT TOWER 1 READY`, the ring
-   turns white, and RADIO says *"Light tower 1's got power. Stand in the circle
-   to fire it up."*
+   turns white, and RADIO says *"Light tower 1's got power. Stand in the
+   white circle to light it."*
 4. **Stand in the ring.** The first person in starts the bar. The generator
    cranks loud enough to hear 260 studs away, and the horde nearby comes for it.
    With the whole team in the ring, tower 1 takes 12 seconds.
@@ -60,8 +64,8 @@ ones you can change.
    whole time.
 7. **Every tower lit.** The radio mast's red lights come on dim and breathing
    (standby), a glowing power line runs from the last tower to the mast's switch
-   for 6 seconds, and the arrow reads `RADIO MAST`. RADIO: *"That's every light
-   tower. Power's flowing to the radio mast. Get it switched on."* From here on
+   for 6 seconds, and the sign reads `RADIO MAST`. RADIO: *"That's every light
+   tower. Power's flowing to the radio mast. Get to it and switch it on."* From here on
    no other server sends anybody into the round; a friend who is on this one can
    still join it (below). The waves still come while you walk there.
 8. **POWER ON.** Hold interact at the mast's `Power Switch`: 3 seconds alone, 3.5
@@ -94,8 +98,8 @@ its control panel, in the same paint and with its door folded open, says what is
 wrong on its little screen, under a red lamp, and RADIO says it too. Below the
 screen is what wants doing: an empty fuse socket, a keypad, four named switches
 or torn wires. Solve it and the box reads `READY` under a green
-lamp, the card stamps `LIGHT TOWER 1 READY`, RADIO says *"Light tower 1's got
-power. Stand in the circle to fire it up."*, the ring turns white, and the tower
+lamp (`LIT` once the tower is), the card stamps `LIGHT TOWER 1 READY`, RADIO says *"Light tower 1's got
+power. Stand in the white circle to light it."*, the ring turns white, and the tower
 charges exactly as below. A tower that goes out and is relit never asks again.
 There is no XP for a puzzle.
 
@@ -103,10 +107,10 @@ The puzzle goes by the tower's number:
 
 | Tower | The box says | RADIO says | What you do |
 |---|---|---|---|
-| 1 | `NO FUSE` | *"Light tower 1 is missing its fuse. There's a spare close by. Find it."* | **The fuse.** A spare fuse, a small glowing cartridge, lies in an open olive case marked SPARES. `TAKE FUSE`, carry it back, and `FIT FUSE` at the junction box (only whoever carries it is offered FIT). It takes no slot and changes nothing else: you keep your guns, your items, Wally and your speed, teammates see it glowing at your hip, and their card says `NAME HAS THE FUSE`. Go down, get pinned, die or use LEAVE MATCH and it drops where you were, with a small amber circle on it and the stamp `THE FUSE IS DOWN`; hanging from a ledge keeps it. A respawn or a defib, or leaving the server, drops it where you were last seen. Over water, or with no floor under you, it goes straight back to its case, and so does a fuse left on the ground for 45 seconds. Stay within 3 studs of one spot for 45 seconds with it (jumping on the spot does not count as moving) and you put it down at your feet: `YOU PUT THE FUSE DOWN`. |
-| 2 | `LOCKED` | *"Light tower 2's panel is locked. Somebody left the code on a note nearby."* | **The code.** A note on a clipboard, nailed to a stake with a lantern on it, has the box's 3-digit code. `READ PANEL NOTE` opens it on your screen (the world stays sharp behind it); the first to read it calls the code out (*"The code's 4 1 7."*), and every card shows it. Then `UNLOCK LIGHT TOWER 2` at the box opens a keypad, `LIGHT TOWER 2 · PANEL`: type the code on it, or with your keyboard's number keys and Enter. A wrong code says `WRONG CODE` and makes you wait a second; five wrong in a row say `PANEL LOCKED` and lock the keypad for you, and only you, for 10 seconds. The right code from anybody opens it, read or not: `PANEL UNLOCKED`. |
-| 3 | `SWITCH FAULT` | *"Light tower 3's switches go in a set order. It's on a tag nearby."* | **The switches.** A tag on a stake with orange flagging lists four switch colours in the order to throw them. `READ SWITCH TAG` (the first reader calls the order out, *"Switch order: BLUE, RED, YELLOW, GREEN."*, and every card shows it), then `SWITCHES LIGHT TOWER 3` at the box opens four switches, each in its colour with its name on it: `LIGHT TOWER 3 · SWITCHES`. Throw them in the tag's order (keys 1 to 4 work too): `SWITCHES SET`, and the box's own handles go down. A wrong order says `WRONG ORDER — THE SWITCHES SNAP BACK` and makes you wait 1.5 seconds, and never says which one was wrong; three wrong in a row lock them for you for 8 seconds. |
-| 4 and 5 | `WIRING FAULT` | *"Light tower 4's wiring is shot. Fix it at the junction box."* | **The wiring.** One generator panel at the box, as on Zombieville: `REWIRE LIGHT TOWER 4` opens `LIGHT TOWER 4 · LOOM SPLICE`, `BUS VOLTAGE` or `PHASE ALIGN`, a different one at each tower. A wrong answer says `FAULT — TRY AGAIN` and brings the same panel back, to try again after 1.5 seconds; the right one says `WIRING FIXED`. There is nothing to find, so the arrow stays on the tower. Tower 4 only comes on a route of 900 studs or more, or with four markers; tower 5 only with five. |
+| 1 | `NO FUSE` | *"Light tower 1 is missing its fuse. There's a spare close by. Find it."* | **The fuse.** A spare fuse, a small glowing cartridge, lies in an open olive case marked SPARES. `TAKE FUSE`, carry it back, and `PUT IN THE FUSE` at the junction box (anybody without it reads `NEEDS A FUSE` there, and where the fuse is). It takes no slot and changes nothing else: you keep your guns, your items, Wally and your speed, teammates see it glowing at your hip, and their card says `COVER NAME TO THE TOWER`. Go down, get pinned, die or use LEAVE MATCH and it drops where you were, with a small amber circle on it and the stamp `THE FUSE IS DOWN`; hanging from a ledge keeps it. A respawn or a defib, or leaving the server, drops it where you were last seen. Over water, or with no floor under you, it goes straight back to its case, and so does a fuse left on the ground for 45 seconds. Stay within 3 studs of one spot for 45 seconds with it (jumping on the spot does not count as moving) and you put it down at your feet: `YOU PUT THE FUSE DOWN`. Putting it in ends all of that: the fuse stays in the box, and its wires come up on your screen (*Connect the fuse*, below). |
+| 2 | `LOCKED` | *"Light tower 2's box is locked. Somebody left the code on a note close by. Find it."* | **The code.** A note on a clipboard, nailed to a stake with a lantern on it, has the box's 3-digit code. `READ CODE NOTE` opens it on your screen (the world stays sharp behind it); the first to read it calls the code out (*"The code's 4 1 7."*), and every card shows it. Then `TYPE THE CODE AT LIGHT TOWER 2` at the box opens a keypad, `LIGHT TOWER 2 · PANEL`, with the code on it (`THE NOTE SAYS 4 1 7`, or where to find it until somebody has): type the code on it, or with your keyboard's number keys and Enter. A wrong code says `WRONG CODE` and makes you wait a second; five wrong in a row say `PANEL LOCKED` and lock the keypad for you, and only you, for 10 seconds. The right code from anybody opens it, read or not: `PANEL UNLOCKED`. |
+| 3 | `SWITCH FAULT` | *"Light tower 3's switches go in a set order. It's on a tag close by. Find it."* | **The switches.** A tag on a stake with orange flagging lists four switch colours in the order to set them. `READ SWITCH TAG` (the first reader calls the order out, *"Switch order: BLUE, RED, YELLOW, GREEN."*, and every card shows it), then `SET THE SWITCHES AT LIGHT TOWER 3` at the box opens four switches, the order over them, each in its colour with its name on it: `LIGHT TOWER 3 · SWITCHES`. Set them in the tag's order (keys 1 to 4 work too): `SWITCHES SET`, and the box's own handles go down. A wrong order says `WRONG ORDER. START AGAIN` and makes you wait 1.5 seconds, and never says which one was wrong; three wrong in a row lock them for you for 8 seconds. |
+| 4 and 5 | `WIRING FAULT` | *"Light tower 4's wires are shot. Fix them in the box on its side."* | **The wiring.** One generator panel at the box, as on Zombieville: `FIX THE WIRES AT LIGHT TOWER 4` opens `LIGHT TOWER 4 · LOOM SPLICE`, `BUS VOLTAGE` or `PHASE ALIGN`, a different one at each tower. A wrong answer says `FAULT — TRY AGAIN` and brings the same panel back, to try again after 1.5 seconds; the right one says `WIRING FIXED`. There is nothing to find, so the sign stays on the box. Tower 4 only comes on a route of 900 studs or more, or with four markers; tower 5 only with five. |
 
 A wrong answer at the box also flashes its lamp and screen and buzzes. The waits
 and lockouts are each player's own, so a teammate can try while you wait. A press
@@ -115,15 +119,43 @@ feet), or `SOMEBODY ALREADY HAS THE FUSE` when two of you press TAKE together.
 An open keypad or panel closes when somebody else solves its puzzle, and an
 answer sent just after their solve comes back `ALREADY DONE`.
 
-**The amber circle.** For the fuse, the note and the tag, the arrow reads `FUSE`,
-`CODE NOTE` or `SWITCH TAG` and points at the middle of an amber circle on the
+**Connect the fuse.** `PUT IN THE FUSE` leaves the fuse in the box for good and opens
+`CONNECT THE FUSE` at once: twelve tiles, four across and three down, with the
+fuse on their left and a lamp on their right. On each is a piece of wire, turned
+some way. Turn a tile a quarter with a tap or a click (right click turns it back;
+on a gamepad the stick or the D-pad moves, A turns and X turns back). You see the
+current go: every wire it reaches is lit and moving, and it sparks where it stops.
+When it gets to the lamp you are done, with nothing more to press: a surge runs
+down the line, the lamp strikes on, and in the world the fuse in the box lights
+up with a spark and hums from then on. It is about a dozen turns, ten to twenty
+seconds for somebody new. Every round deals a new board, never solved as dealt and
+never solved by a single turn.
+
+The horde does not wait. Close the board, walk off or go down and you are back in
+the fight at once, and what you turned stays turned. Nobody has to carry the fuse
+again: the box reads `CONNECT IT` under an amber lamp, a small amber circle lies at
+its foot, the card says `CONNECT THE FUSE` with the sign on the box, and anybody on the team
+gets the board with `CONNECT THE FUSE` at the box, just as it was left. Two can
+work at it at once, each on their own copy: the first lamp lit is the one that
+counts. A fuse still not connected two minutes after it went in connects by itself.
+
+**The clean job.** Light the lamp in no more than four turns over the fewest its
+board needs, and the tower starts with 30% of its bar full and everybody in the
+round gets $50: the card stamps `CLEAN JOB! +$50 EACH, 30% CHARGED`. The small
+lights beside `BONUS $50` on the board are the turns you still have for it. Care
+gets it about four times in five, hurry one time in three.
+
+**The amber circle.** For the fuse, the note and the tag, the sign reads `FUSE`,
+`CODE NOTE` or `SWITCH TAG` and stands over the middle of an amber circle on the
 ground, 9 studs from its middle to its edge, with a 14-stud amber column of light
 standing in it. The thing is inside the circle, 3 to 7 studs from its middle and
-never on it, and glows a little. The arrow comes down once you are about 22 studs
-from the middle (as it does at a tower), and the circle shows you the rest. Once
-the fuse is taken or the note or tag is read, the circle goes and the arrow points
-back at the tower. A dropped fuse gets a smaller circle, 5 studs out, centred right
-on it, and the arrow points at that.
+never on it, and glows a little. From 24 studs the sign leaves the circle's middle
+for the thing itself, and stays on it until you can press for it: with the thing
+behind you it stands beside the crosshair with an arrow the way to turn. From 60
+studs the thing has an outline. Once the fuse is taken or the note or tag is read,
+the circle goes and the sign stands over the box. A dropped fuse gets a smaller
+circle, 5 studs out, centred right on it, and the sign goes to that. So does the
+junction box once the fuse is in it, until it is connected.
 
 **Where the fuse, the note and the tag go.** The game picks the spot at prep and
 puts the thing there when the tower unlocks: 20 to 50 studs from the middle of the
@@ -140,11 +172,12 @@ spot is blocked by the time the tower unlocks (debris, a fallen wall, or an item
 lying on it: a medkit, Wally, a dropped gun), the first clear spare among the up
 to five chosen with it is used. Where nothing fits it goes just outside the ring
 (16 to 18 studs out), and failing that right beside the junction box, with no
-circle (the arrow stays on the tower). A tower is never sealed for good, and a
+circle (the sign is on the thing itself). A tower is never sealed for good, and a
 `Light Tower Puzzle Spot` marker (section 2) beats all of this.
 
-Each puzzle should take 20 to 40 seconds with a horde on you, and a 3-tower round
-about a minute longer than it did. Random events go on while you work one
+Each puzzle should take 20 to 40 seconds with a horde on you (the fuse up to a
+minute, with its wires), and a 3-tower round about a minute and a half longer than
+with none. Random events go on while you work one
 (*Everything else in a Campaign round*, below). With `TowerPuzzles.Enabled` off, or
 `Debug.SkipPuzzles` on, no tower asks for a puzzle: each one unlocks straight to
 its white ring, and RADIO says *"Light tower 1's got power …"* at once.
@@ -171,7 +204,7 @@ guard.
 
 - **The bar never goes back down.** A tower left half lit is still half lit when
   you come back to it.
-- **BLOCKED.** The bar stops while the horde in the ring is 2 or more ahead of
+- **Zombies in it stop it.** The bar stops while the horde in the ring is 2 or more ahead of
   the people in it. A Common or a special counts 1, a Tank, Metallic or Bacteria
   Monster counts 6, and a Witch or a sleeping Common never counts. Alone, 3
   zombies stop you; four of you are stopped by 6. One Tank stops a crew of four.
@@ -239,11 +272,11 @@ A lit tower can be put out two ways:
   Pull the boss away.
 - **Overrun:** Commons crowd its ring with nobody standing in it, for 8 seconds:
   6 of them for a solo player, 7 for two, 8 for three, 9 for four, 10 for five
-  or more. The pip flashes and the card reads `UNDER ATTACK` for this too.
+  or more. The pip flashes and the card reads `IS UNDER ATTACK` for this too.
 
 When it goes out, the lamps, beam and hum stop, sparks fly, black smoke pours
 from the built-in tower's exhaust, RADIO says *"We lost
-light tower 2. The dark's spreading!"* and the card stamps `LIGHT TOWER 2 LOST`.
+light tower 2. The dark's spreading!"* and the card stamps `LIGHT TOWER 2 WENT OUT`.
 Six seconds later the ring is white again and you can relight it in **half** the
 time (6 seconds for tower 1 with the whole team). A relight never asks for the
 puzzle again. It still draws a crowd, but never a panic horde, and drops no second
@@ -358,21 +391,23 @@ down and out. A helicopter of your own leaves the arms as the sit holds them, an
 its sitters sit still, unless it is a copy of the built-in that still carries
 `FL_BuiltInFit` (see the helicopter, section 2).
 
-Spotted is the shot where you see yourself found. Its camera belongs a few studs
-behind the team, looking up past them at the helicopter. In the three seconds
-before the shot the game looks at what is really round you, and where the radio
-mast, its hut, a building, a wall, low cover or a teammate would stand in front of
-somebody, it moves the camera round you to the nearest place that shows everybody:
-still behind you with the helicopter in the picture, where there is such a place,
-and otherwise from beside you, in front of you or over your head, the survivors
-alone, lit by the light that found them. Each screen chooses for its own player:
-your own whole face comes before anything else, then as many as it can of everyone
-within 30 studs of you. It never stands in a wall or in the mast, nor on the side
-that would have the helicopter turn round between one shot and the next.
+Spotted is the shot where you see yourself found, by the helicopter that finds you.
+Its camera belongs a few studs behind the team, looking up past them at the
+helicopter. In the three seconds before the shot the game looks at what is really
+round you, and at what you are all wearing: where the radio mast, its hut, a
+building, a wall, low cover or a teammate would stand in front of somebody, or your
+own big helmet in front of the helicopter, it moves the camera to the best place it
+finds: round you, lower, higher, further back, over a shoulder, or on a wider lens.
 
-It looks for a place with room to spare round you first. Where there is none, as
-between the mast and its hut two or three studs apart, it looks again for one that
-has all of your head in it and no more, so there a shoulder may be behind something.
+Each screen chooses for its own player. You are in it first of all, with most of
+your face. Then the most it can show: everyone within 30 studs of you, and the
+helicopter with its searchlight. A teammate partly behind something is a better
+picture than one with no helicopter in it; and where no place has them all and the
+helicopter, as between the mast and its hut with a friend right beside you, it films
+the survivors alone, close, from the side the light that found them falls on. It
+never stands in a wall or in the mast, nor on the side that would have the
+helicopter turn round between one shot and the next.
+
 Only where a body hardly fits (a passage not two studs wide, walled on both sides)
 can it find no view of you at all: then the shot plays from its usual place, and in
 Studio the Output says so (section 4).
@@ -471,56 +506,85 @@ waves stop counting at 14, so stalling earns nothing.
 
 ### What the screen shows
 
-**The Campaign card**, at the top of the screen, under the objective line:
+**One next step, in one set of words.** In every moment of a Campaign round the game
+knows the one thing to do now (`UI/CampaignGuide`), and everything that speaks of it
+says the same: the card at the top, the sign over the thing itself, the outline on
+it, the box's boards and prompt, and RADIO. The words are `CampaignConfig.Guide`.
 
-| When | Top row | Bar | Bottom row |
-|---|---|---|---|
-| Prep and the towers | `LIGHT TOWERS 1/3` and the route: a numbered pip per tower, a road between two, the radio mast's diamond last | the next tower's bar, once it has started (a relight shows only in the ring readout) | the step line: a sealed tower's puzzle (`FIND THE FUSE FOR LIGHT TOWER 1`…), `LIGHT TOWER 3 UNDER ATTACK`, `LIGHT TOWER 1 IS OUT — RELIGHT IT`, or `GET TO LIGHT TOWER 2` |
-| Every tower lit | `POWER UP THE RADIO MAST` and the route, with no count (a phone shows the route and `3/3`) | — | `HOLD POWER ON AT THE SWITCH`, or `LIGHT TOWER n UNDER ATTACK` |
-| The finale | `CHOPPER` and the route, no clock (the wave box's is the one clock) | a segment per finale wave, as long as it runs: done ones lit, the current one filling (red in the last 10 seconds), the rest empty; each strikes on as its wave starts | `HOLD OUT`, or `LIGHT TOWER n UNDER ATTACK` |
-| The escape | hidden | | |
+**The Campaign card**, at the top of the screen, where Classic has its objective line
+(which steps aside for it):
 
-The pips carry their tower's number: grey (not unlocked yet), the number and an
-outline breathing amber (the one to light next), the same in white with a bar
-across its foot (its puzzle comes first), amber rising behind the number (being
-lit), a red outline pulsing over the stalled fill (BLOCKED), warm all over (lit),
-flashing red (a boss or a crowd is putting it out), a red cross (just went out), a
-red outline and number (out, ready to relight). The road between two pips lights
-once both are lit, and the road into the mast once every tower has been. After
-them a diamond stands for the radio mast: hollow, then breathing with the red
-lights on standby, then flashing with them once powered. The count is the towers
-that have ever been lit, the ones that count toward the finale.
+| Row | What it says |
+|---|---|
+| the sentence | what to do, an arrow that turns toward it and how far it is: `GO TO LIGHT TOWER 1  68m`. In a light tower's circle, how much of it is lit instead, and a dot for everybody in it out of the crew there could be: `STAY IN THE CIRCLE  63% ●●○○` |
+| under it | where it is, or why: `IT'S IN THE ORANGE CIRCLE`. In red, `LIGHT TOWER n IS UNDER ATTACK` or `LIGHT TOWER n WENT OUT`, for as long as that is so |
+| the route | `LIGHT TOWERS`, a numbered pip per tower, a road between two, the radio mast's diamond last, and `1/3` |
+| the foot | how much of the circle is lit; in the finale a segment per finale wave, as long as it runs: done ones lit, the current one filling (red in the last 10 seconds), the rest empty, each striking on as its wave starts |
 
-**The step line**, the bottom row when you are not in a ring, says the one next
-step the objective line, the arrow and the pips do not: a sealed tower's puzzle,
-then `LIGHT TOWER n UNDER ATTACK` in red, then the phase's own line, then a tower
-that is out (only while the target is not being lit), then `GET TO LIGHT TOWER n`.
-A sealed tower's puzzle reads `FIND THE FUSE FOR LIGHT TOWER 1`, then
-`BRING THE FUSE TO LIGHT TOWER 1` while you carry it, or `NAME HAS THE FUSE`
-while a teammate does; `FIND THE CODE FOR LIGHT TOWER 2`, then
-`ENTER 4 1 7 AT LIGHT TOWER 2` once anybody has read the note;
-`FIND THE SWITCH ORDER FOR LIGHT TOWER 3`, then
-`THROW BLUE, RED, YELLOW, GREEN AT LIGHT TOWER 3`;
-`FIX THE WIRING AT LIGHT TOWER 4`; and, the moment a puzzle is solved, before its
-stamp, `LIGHT TOWER n READY`.
+What it says, in the order a round goes:
 
-**The ring readout.** Standing in a ring, the bottom row tells you what that
-tower is doing: `STAND HERE TO LIGHT IT`, `LIGHTING 63% ●●○○` (a dot for each
-person in the ring, out of the crew your team can bring, four at most),
-`BLOCKED — CLEAR THE RING` in red, `LIT — YOUR CHECKPOINT`, or
-`STAND HERE TO RELIGHT IT`. In a sealed tower's ring it says what its puzzle
-wants instead, with no bar: `FIND THE FUSE — FOLLOW THE AMBER MARKER`,
-`FIT THE FUSE AT THE JUNCTION BOX` (you carry it), `NAME HAS THE FUSE`,
-`FIND THE NOTE WITH THE CODE`, `ENTER 4 1 7 AT THE JUNCTION BOX`,
-`FIND THE TAG WITH THE ORDER`, `THROW BLUE, RED, YELLOW, GREEN`,
-`FIX THE WIRING AT THE JUNCTION BOX`, `LIGHT TOWER n READY` the moment it is
-solved (before its stamp), or just `THIS LIGHT TOWER NEEDS FIXING FIRST`. A chime
-plays as you step in.
+| When | The sentence | Under it |
+|---|---|---|
+| on the way, and before wave 1 | `GO TO LIGHT TOWER 1` | `THE ORANGE TRAILER WITH THE LAMPS ON TOP` |
+| there before it has power | `WAIT HERE` | `LIGHT TOWER 1 GETS POWER WITH WAVE 1` |
+| the fuse | `FIND THE FUSE`; `PUT THE FUSE IN THE TOWER` (you carry it) or `COVER NAME TO THE TOWER` (they do); `CONNECT THE FUSE` or `COVER NAME AT THE TOWER` | `IT'S IN THE ORANGE CIRCLE`; `THE BOX THAT SAYS NO FUSE` or `THEY HAVE THE FUSE`; `TURN THE WIRES IN THE BOX` or `THEY ARE CONNECTING THE FUSE` |
+| the code | `FIND THE NOTE WITH THE CODE`, then `TYPE 4 1 7 AT THE TOWER` once anybody has read it | `IT'S IN THE ORANGE CIRCLE`, `THE BOX THAT SAYS LOCKED` |
+| the switches | `FIND THE TAG WITH THE COLORS`, then `SET THE SWITCHES IN THIS ORDER` | `IT'S IN THE ORANGE CIRCLE`, then the order, each colour in its colour |
+| the wiring | `FIX THE WIRES AT THE TOWER` | `THE BOX THAT SAYS WIRING FAULT` |
+| its circle | `STAND IN THE WHITE CIRCLE`, `STAY IN THE CIRCLE`, or in red `KILL THE ZOMBIES IN THE CIRCLE` | `MORE PEOPLE IN IT, FASTER LIGHT`, `STAY IN IT UNTIL THE LAMPS COME ON`, `THEY STOP THE LIGHT` |
+| away from it while it is being lit, or left half lit | `GO AND HELP AT THE TOWER`, `GO BACK TO THE CIRCLE` | `NAME IS IN THE CIRCLE`, `IT STAYS AT 40% UNTIL SOMEBODY IS IN IT` |
+| every tower lit | `GO TO THE RADIO MAST`, then `SWITCH ON THE RADIO MAST` from 30 studs | `THE TALL ONE WITH THE RED LIGHTS`, `HOLD E ON THE SWITCH` (the key or the button you have; `USE` on a phone) |
+| the finale | `HOLD THE RADIO MAST` | `STAY TOGETHER UNTIL THE CLOCK RUNS OUT` |
+| the escape | the card is gone | |
 
-**Stamps** flash in the card for 1.6 seconds each, one after another:
-`LIGHT TOWER 2 LIT` (a relight too), `LIGHT TOWER 1 LOST`,
-`LIGHT TOWER 1 READY` (its puzzle solved), `THE FUSE IS DOWN`,
-`POWER AT THE RADIO MAST`, `RADIO MAST LIVE` and `CHOPPER ONE MINUTE OUT`.
+It is never empty: a puzzle step it has no words for reads `FIX LIGHT TOWER n`, and
+somebody who joined a second ago reads it all at once. Watching a teammate, it is
+theirs: how far, and whose circle.
+
+The pips carry their tower's number: grey (no power yet), the number and an outline
+breathing amber (the one to light next, its puzzle done or not), amber rising behind
+the number (being lit), a red outline pulsing over the stalled fill (too many
+zombies in its circle), warm all over (lit), flashing red (a boss or a crowd is
+putting it out), a red cross (just went out), a red outline and number (out, ready
+to relight). The road between two pips lights once both are lit, and the road into
+the mast once every tower has been. After them a diamond stands for the radio mast:
+hollow, then breathing with the red lights on standby, then flashing with them once
+powered. The count is the towers that have ever been lit, the ones that count toward
+the finale.
+
+**Stamps** take the sentence's place for 2.4 seconds each, one after another, and
+the sentence goes down a line meanwhile: `LIGHT TOWER 1 LIT, 2 TO GO`,
+`EVERY LIGHT TOWER IS LIT` (a relight says `LIGHT TOWER 1 LIT`),
+`LIGHT TOWER 1 WENT OUT`, `LIGHT TOWER 1 READY` (its puzzle solved),
+`THE FUSE IS DOWN`, `THE FUSE IS IN`, `CLEAN JOB! +$50 EACH, 30% CHARGED` (the wires
+behind it, connected with hardly a turn wasted), `THE RADIO MAST HAS POWER`,
+`THE RADIO MAST IS ON` and `CHOPPER ONE MINUTE OUT`. One waits up to 4 seconds for a
+wave's card to be out of the way, and is dropped if it is no longer true by then. A
+chime plays as you step into a circle.
+
+**The sign** stands over the next thing to do and names it, with how far it is:
+`LIGHT TOWER 1 68m`, `FUSE 31m`, `FUSE GOES HERE`, `CONNECT IT HERE`, `TYPE IT HERE`,
+`SET THEM HERE`, `FIX IT HERE`, `RADIO MAST`. Within a few steps of the thing it is a
+small soft diamond on it, and once the prompt is up for it, nothing. With the thing
+behind you or off the screen, however near, it stands beside the crosshair with an
+arrow the way to turn. It keeps off the strip at the top, the countdown, a wave's
+card, the crosshair, a phone's buttons and a tip; it is gone in a circle, under a
+menu or a page, and while you are down.
+
+**The outline.** Within 60 studs the thing itself has a soft amber outline (the fuse,
+the note, the tag, the whole junction box), one of the few outlines a screen may have
+at once.
+
+**RADIO reminds a team that is getting nowhere.** With the same step still to do
+after 45 seconds, and nothing moving on it, RADIO says it once more in other words,
+then every minute, three times at most; the card and the sign swell twice as it does
+(never under Reduce Motion). It waits while somebody is down or being helped, and for
+8 seconds after anything else RADIO says, a new wave's line included. The lines and
+the times are `CampaignConfig.Nudge`.
+
+**The map's own side job** (Zombieville's generators, Clinton's clues) is not on the
+screen in a Campaign round until your team has done the first of it, and is in grey
+then, so there is one job and not two.
 
 **The wave box** reads `WAVE n`, the true count (never "of 15"), `WAVE n CLEARED`
 in a breather, and `FINALE 1/3` to `FINALE 3/3` once the mast is on. Its row of
@@ -531,42 +595,46 @@ its last-wave HOLD countdown in the middle of the screen never show. Each new wa
 lands with its announcement and a line like `WAVE 6 — Aftermath` or
 `FINALE 2/3 — Hold The Mast`.
 
-**The objective line** is the goal and nothing else (the wave box and the
-countdown carry the numbers), in capitals on screen: `Gear up — light tower 1 is
-up the road`; then, for each tower, its job while its puzzle waits
-(`Fit a fuse in light tower 1`, `Unlock light tower 2's panel`,
-`Set light tower 3's switches`, `Fix the wiring at light tower 4`) and, once that
-is done, `Fire up light tower 1` through every wave and breather until it is lit;
-then `Power up the radio mast`, `Hold the radio mast — chopper inbound`, and
-`Get to the chopper`. It changes, and slides in, only when the goal does; with
-Reduce Motion on it fades in where it stands. With no light towers it falls back
-to `Wave 5 — Aftermath` and `Regroup — wave 6 in 12 seconds`, and with no mast
-either, `Hold on · finale 2/3`.
+**The objective** is the goal and nothing else. In a Campaign round the card has its
+place on the screen, so it is only on the main menu's sheet: for each tower its job
+while its puzzle waits (`Put the fuse in light tower 1`, then
+`Connect the fuse in light tower 1`; `Type the code at light tower 2`,
+`Set light tower 3's switches`, `Fix the wires at light tower 4`) and, once that is
+done, `Stand in the white circle at light tower 1` through every wave and breather
+until it is lit; then `Switch on the radio mast`,
+`Hold the radio mast — chopper inbound`, and `Get to the chopper`.
 
-**The arrow** points at the next tower to light, labelled `LIGHT TOWER 2`, then
-at the Power Switch, labelled `RADIO MAST`, and is gone in the escape. While a
-sealed tower's fuse, note or tag waits to be found, it points at the amber circle
-round it instead, labelled `FUSE`, `CODE NOTE` or `SWITCH TAG`, and goes back to
-the tower once the thing is taken or read (a dropped fuse takes it again). When a
-side puzzle opens its loot room, the loot room's arrow takes over until the next
-breather; then the arrow goes back to the towers.
+**The arrow** at the foot of the screen is Classic's, and in a Campaign round it is
+not drawn for anything the sign is on. When a side puzzle opens its loot room, that
+arrow comes up for the loot room, in quiet grey, until the next breather, and the
+sign stays on the towers.
 
-**The prompt** at the switch reads `HOLD  POWER ON RADIO MAST`, with E in a box
+**The prompt** at the switch reads `HOLD  SWITCH ON THE RADIO MAST`, with E in a box
 on a keyboard, X on a gamepad, and the USE button on a phone. The puzzles' prompts
-are presses, not holds: `PRESS  TAKE FUSE` on the fuse, `PRESS  READ PANEL NOTE`
+are presses, not holds: `PRESS  TAKE FUSE` on the fuse, `PRESS  READ CODE NOTE`
 or `PRESS  READ SWITCH TAG` on the note or the tag, and at the junction box
-`PRESS  FIT FUSE` (only for whoever carries the fuse),
-`PRESS  UNLOCK LIGHT TOWER 2`, `PRESS  SWITCHES LIGHT TOWER 3` or
-`PRESS  REWIRE LIGHT TOWER 4`. Each is E on a keyboard and X on a gamepad; on a
-phone it reads `TAP` and takes the USE button.
+`PRESS  PUT IN THE FUSE` (only for whoever carries the fuse),
+`PRESS  CONNECT THE FUSE` (for anybody, once it is in),
+`PRESS  TYPE THE CODE AT LIGHT TOWER 2`, `PRESS  SET THE SWITCHES AT LIGHT TOWER 3`
+or `PRESS  FIX THE WIRES AT LIGHT TOWER 4`, with a small line under the code's and
+the switches' that says the answer, or where to find it. Somebody without the fuse
+reads `NEEDS A FUSE` at the box and where it is, with nothing to press. Each is E on
+a keyboard and X on a gamepad; on a phone it reads `TAP TO` and takes the USE button.
 
-**On a phone** the card is one row: the route and `1/3`, or `CHOPPER` and the
-route over a thin strip of finale segments. The ring readout, a stamp, a puzzle
-step or `UNDER ATTACK` takes that row while it has something to say; the other
-step lines stay off a phone. To fit that row, the switch order leaves out its
-tower there (`THROW BLUE, RED, YELLOW, GREEN`, as in the ring; the objective line
-names the tower), and a name too long for the row is cut short with `…` (most
-names fit whole, all 20 characters).
+**On a phone** the card is two lines: the sentence, and the route's pips at the head
+of the line under it, with the bar along the foot. Whatever does not fit is set
+smaller, then the pips give way to the words. With a boss bar over the card and an
+event or a warning under it, a small phone has room for the sentence alone.
+`scripts/touch_hud.py` lays all of it out on every phone, with the longest names.
+
+**Nothing covers it.** The card is drawn over a wave's card, and goes down under a
+boss's for the second and a half one is up.
+
+**Tips**, for somebody who has not done a thing yet (docs/CONTROLS.md, *Tips, and HOW
+TO PLAY*). Campaign has four of its own, in pictures, the first time each kind of
+puzzle is met: `FIND`, `PUT IT IN`, `CONNECT`, `LIGHT IT` for the fuse; `READ`,
+`TYPE IT`, `LIGHT IT` for the code; `READ`, `SET THEM`, `LIGHT IT` for the switches;
+`FIX THEM`, `LIGHT IT` for the wiring. Never with anything near enough to hurt.
 
 **Tonight's sheet on the main menu**, during a Campaign round, reads NOW SHOWING
 over the map's picture and has the waves fought as its big number, with `WAVE · LIGHT TOWERS 2/3` under it while the round still
@@ -574,10 +642,11 @@ takes joiners, then `WAVE · THE FINALE` from every tower lit through the escape
 Before the round, with the lobby on Campaign, neither the sheet nor the map vote
 mentions Crossroads' loot room, because it stays shut in Campaign.
 
-On a map with no radio mast, the words change: `SEND THE SIGNAL` on the card,
-`HOLD POWER ON AT LIGHT TOWER 3`, `POWER ON SIGNAL` on the prompt, the stamp
-`SIGNAL SENT`, and the arrow labelled with that tower (section 2, *When a piece
-is missing*).
+On a map with no radio mast, the words change: `GO BACK TO LIGHT TOWER 3`, then
+`SWITCH ON THE SIGNAL` there, on the card and on the prompt, the stamp
+`THE SIGNAL IS ON`, and the sign on that tower (section 2, *When a piece is
+missing*). With no room for a light tower either, the card reads
+`HOLD OUT UNTIL WAVE 6`, then `GO BACK TO THE START`.
 
 ### Everything else in a Campaign round
 
@@ -594,7 +663,7 @@ is missing*).
 - **The bonus** is one of those events: put down 36 Infected in 90 seconds, or get
   12 headshot kills (the numbers for two players), for 75 XP each. It is met
   wherever the team happens to be fighting, a tower's ring included, and it is
-  the banner's alone: the objective line, the arrow and the card go on as if it
+  the banner's alone: the card and the sign go on as if it
   were not there. POWER ON stops it unpaid if it has not been met by then
   (docs/RANDOM_EVENTS.md, *The bonus*).
 - **Which maps get blackouts.** None of the three Campaign maps has an
@@ -762,7 +831,7 @@ the switch's parts and group them with Cmd+G, then name the Model
 - Until every tower is lit it is scenery.
 - Then it is the POWER ON target. The arrow and the power line point at it, and
   the game makes sure it can be aimed at, even if you switched its CanQuery off.
-- The prompt reads `HOLD  POWER ON RADIO MAST` (E on a keyboard, X on a gamepad,
+- The prompt reads `HOLD  SWITCH ON THE RADIO MAST` (E on a keyboard, X on a gamepad,
   USE on a phone): 3 seconds alone, 3.5 for two, 4 for three or more. A hit
   cancels it, and Adrenaline shortens it, as with every hold. Two people finishing
   together start one finale.
@@ -966,7 +1035,7 @@ ReplicatedStorage
 - **One model.** A folder of several versions uses only the first.
 - **Not part of your model** (the game adds them beside it): the ring on the
   ground (blue-grey while sealed, white, amber while being lit, warm when lit, red
-  when out), the thin white beam while it is the tower to light next, the thick
+  when out), the thin orange beam while it is the tower to light next, the thick
   warm beam 140 studs up while it is lit, the sparks, and the junction box.
 - **Built-in tower only.** The game dresses its own tower as well: a soft shaft
   of light out of each lens while it is lit, `LIGHT TOWER 2` (its own number)
@@ -1100,12 +1169,12 @@ ReplicatedStorage
 | a `Red Beacon Light` | a red ball 1.5 studs over the top of the mast |
 | the `Power Switch`, or one that is a Folder or an empty Model | the hazard-striped switch box at the mast's foot |
 | a `Helicopter Pad` | the game's own search, then the hover |
-| room for any light tower | **the finale opens at wave 6 instead.** RADIO at prep: *"There's no room for light towers here. The radio mast powers up on wave 6."* (With no radio mast either: *"... The signal switch at the start gets power on wave 6."*) The card reads `NO ROOM FOR LIGHT TOWERS` and `THE FINALE OPENS ON WAVE 6`. POWER ON is at the radio mast if there is one, otherwise at a switch box 8 studs in front of the start with a red light on a 12-stud pole. The poster gives no tower count. |
+| room for any light tower | **the finale opens at wave 6 instead.** RADIO at prep: *"There's no room for light towers here. The radio mast gets power on wave 6."* (With no radio mast either: *"... The signal switch at the start gets power on wave 6."*) The card reads `HOLD OUT UNTIL WAVE 6` and `THEN THE RADIO MAST GETS POWER` (or the switch at the start), over `NO ROOM FOR LIGHT TOWERS`. POWER ON is at the radio mast if there is one, otherwise at a switch box 8 studs in front of the start with a red light on a 12-stud pole. The poster gives no tower count. |
 | a route | towers aimed straight out from the start (100, 220 and 340 studs), on supply-drop parts, item pads or a ring of spots round it; markers do better |
 | markers | the automatic picks |
 | a `Light Tower Puzzle Spot` | the game's own spot 20 to 50 studs out, then just outside the ring, then right beside the junction box |
 
-The sounds are stand-ins for now, eleven of them: docs/AUDIO_NEEDED.md (Campaign).
+The sounds are stand-ins for now, thirteen of them: docs/AUDIO_NEEDED.md (Campaign).
 
 ---
 
@@ -1159,10 +1228,10 @@ either way). `studio-scripts/Preflight.lua` reminds you of each one left on.
 Alone in the server, the pause menu really pauses (docs/PAUSE_AND_LEAVING.md): the
 horde, the Director and the round clock stop, and every Campaign timer with them:
 the tower bars, a boss's knock, an overrun, the 3-second unlock, the 6-second
-cooldown, a dropped fuse's 45 seconds and a still carrier's 45 seconds, the
-finale's pulls and its clock. The keypad's and the switches' waits and lockouts
-are the exception: they run on the server's clock, as anti-spam does. Not during
-the escape: the pause is refused for those 30 seconds.
+cooldown, a dropped fuse's 45 seconds and a still carrier's 45 seconds, a fitted
+fuse's two minutes, the finale's pulls and its clock. The keypad's and the
+switches' waits and lockouts are the exception: they run on the server's clock, as
+anti-spam does. Not during the escape: the pause is refused for those 30 seconds.
 
 ### Getting a light knocked out or overrun
 
@@ -1180,9 +1249,7 @@ stands under the Campaign card on every screen. Where there is less room for it,
 phone (844 × 390 included) or a small window with a boss bar up, it moves down,
 then shrinks. A small phone with a boss bar and an event's banner up at once has
 none left, and there the wave's own line at the top reads NEXT WAVE IN 10 instead.
-On a phone the **objective line steps aside while the countdown is up and comes
-back when the wave starts. That is by design**: it says the same thing as the
-number.
+On a phone the Campaign card stays up through all of it.
 
 ### Seeing a warning again
 
@@ -1286,8 +1353,8 @@ The hover line's reasons, word for word (`has`, `is` and `it` when the count is 
 | `[CutsceneController] no way in clear of the radio mast keeps the Sighting readable from its top light: the cutscene flies the most open of them` | the helicopter has no way in that reads well from the top of the mast: a very tall mast, or a crowded spot | Usually fine to leave. A lower top light, or a `Helicopter Pad` in the open, helps. |
 | `[CutsceneController] every way in passes the radio mast: …` or `every way out passes the radio mast: …` | the mast is in the way of every path in or out | Put a `Helicopter Pad` in the open, 40 or more studs from the mast, on the side the team comes from. |
 | `[CutsceneController] no standing room was found near the Finale Beacon, so the preview plays where you are` | preview only: no clear floor about 10 studs from the mast's foot to stand you on | Clear some ground round the foot. |
-| `[CutsceneSpotted] Spotted films from the authored place: 1 of 1 survivors in it, you among them, the helicopter in the shot (places weighed: 1)` | Studio only, once per film, and as normal: where the shot that finds you is about to be filmed from, and who is in it. `the authored place` is six studs straight behind you; where something stands in the way it reads `from -80 degrees round, 6.0 studs off, 0 up` (degrees round you from there), and ends `without the helicopter … the helicopter not in the shot` where it films you from beside you, in front of you or over your head. `half hidden` is somebody with part of their face behind a teammate or low cover | Nothing. If it ever says `you not`, or you are not plainly in the shot it describes, send Claude the line and a screenshot. |
-| `[CutsceneSpotted] no place round you shows anybody, so Spotted keeps its old place (places weighed: 776)` | Studio only: you ended the round somewhere too tight for any camera to see you, so that shot plays from where it always used to, whatever is in front of it | Send Claude the line and a screenshot of where you stood. |
+| `[CutsceneSpotted] Spotted films from the authored place: 1 of 1 survivors in it, you among them, the helicopter in the shot (places weighed: 1)` | Studio only, once per film, and as normal: where the shot that finds you is about to be filmed from, and who is in it. `the authored place` is six studs straight behind you; where that shows less than another it reads `from -80 degrees round, 6.0 studs off, 0 up` (degrees round you from there), with `, a 68-degree lens` where only a wider one holds them all. `the helicopter in the shot` is at least half of it, seen past everybody's own head; `only by its searchlight` is that and little more; and `without the helicopter … the helicopter not in the shot` films you alone. `half hidden` is somebody with a fifth of their head or more behind a teammate, the mast, cover or their own shoulders, or over the edge of the picture | Nothing. If it ever says `you not`, or the picture is not what it describes, send Claude the line and a screenshot. |
+| `[CutsceneSpotted] found no place round you that shows anybody, so Spotted keeps its old place (places weighed: 532)` | Studio only: you ended the round somewhere too tight for any camera to see you, so that shot plays from where it always used to, whatever is in front of it | Send Claude the line and a screenshot of where you stood. |
 | `[CutsceneController] Name's avatar could not be copied for the cutscene (…), so they board out of sight` or `… was ready too late for the cutscene …` | that player's avatar could not be copied for the escape | Nothing to do with your map. Send Claude the line. |
 | `[CutsceneController] Name's avatar could not be copied for the cutscene (…), so a body built from it boards instead` or `…, so their real body boards instead` | the copy failed here too, and something else flies in its place: a fresh body made from that player's avatar, with no gun in its hands, or, for your own avatar on your own screen, your real body. The picture can look right, so this line is how you know | The same: send Claude the line. |
 
@@ -1329,6 +1396,9 @@ skipped, or the round is won on time). Copy the whole line and send it to Claude
   `[Campaign.Puzzles]` lines ending `threw: …` (`TowerPuzzleProps.…`,
   `TowerPuzzleSpots.recheck`, `TowerPuzzleSpots.searchCentre` or
   `TowerPuzzleSpots.draw`), after which the puzzle carries on as best it can.
+  Two more are the fuse's wires alone, and either way tower 1 goes on:
+  `TowerFuse dealt no board, so a fuse connects by being fitted` and
+  `TowerFuse.check threw, so the fuse counts as connected: …`.
 - `[Campaign.Finale] could not choose the landing zone: …`,
   `could not explain the landing zone: …`, `could not check the Power Switch: …` and
   `could not throw the switch: …` (after any of the last three, the round plays on
@@ -1410,6 +1480,7 @@ escape's especially.
 | `Towers.Cache` | section 1 | what each tower drops the first time it lights |
 | `Towers.LureLimit`, `HalfPanicWaves` | {4, 6, 8, 10, …}, {0, 0, 1, 1, 1, 2, 2, 2} | Commons a tower's noise draws, and the half-way panic horde, by team size |
 | `Towers.Radius` | 14 | the ring's size |
+| `Towers.LocatorBeamWidth` | 2 | how wide the orange beam over the tower to light next is |
 | `Towers.NestClearance` | 80 | how near a lit tower no sleeper nest is laid |
 | `Towers.MobileLitLights`, `LightCullDistance` | 2, 260 | on phones, how many lit towers keep their floodlights on, and out to how far |
 | `Sites.FirstBandMin`, `FirstBandMax` | 50, 160 | how far from the start tower 1 may stand |
@@ -1430,9 +1501,15 @@ escape's especially.
 | `TowerPuzzles.SpotMin`, `SpotMax`, `SpotTarget` | 20, 50, 32 | how far from a tower's middle its fuse, note or tag may go, and the distance it aims at |
 | `TowerPuzzles.SearchRadius`, `SearchOffset`, `DroppedRadius` | 9, {3, 7}, 5 | the amber circle's size, how far its middle sits from the thing, and a dropped fuse's circle |
 | `TowerPuzzles.FuseIdleSeconds`, `FuseReturnSeconds` | 45, 45 | how long a carrier may stand still before they put the fuse down, and how long a dropped fuse lies before it goes back to its case |
+| `TowerPuzzles.FuseColumns`, `FuseRows`, `FuseRoute`, `FuseTurns`, `FuseTee` | 4, 3, {6, 9}, {8, 14}, 0.2 | the board behind the fuse: its tiles, how many of them the way to the lamp takes, the fewest turns a board may need (the least and the most), and how often a tile on the way has a third arm |
+| `TowerPuzzles.FuseSlack`, `FuseCharge` | 4, 0.3 | the clean job: the turns over the fewest that still earn it, and how full the tower's bar starts. The cash is `CleanFuseBonus` in `src/shared/Config/EconomyConfig.lua`, 50 |
+| `TowerPuzzles.FuseCooldown`, `FuseLetThrough` | 0.5, 120 | the wait between two tries to say the lamp is lit, and how long after it was fitted a fuse nobody connects connects itself |
 | `TowerPuzzles.CodeDigits`, `CodeCooldown`, `CodeLockAfter`, `CodeLockSeconds` | 3, 1, 5, 10 | the code's length, the wait after each try, and how many wrong codes in a row lock a player out, and for how long |
 | `TowerPuzzles.SwitchCount`, `SwitchCooldown`, `SwitchLockAfter`, `SwitchLockSeconds` | 4, 1.5, 3, 8 | the same for the switches |
 | `TowerPuzzles.PanelCooldown` | 1.5 | the wait after a generator panel's FAULT |
+| `Nudge.First`, `Every`, `Most`, `Quiet` | 45, 60, 3, 8 | RADIO's reminder: seconds with nothing done before the first, and between two, how many, and how long after anything else RADIO says |
+| `Guide.ThingAt`, `SwitchAt`, `HoldAt` | 24, 30, 40 | how near the sign leaves the circle's middle for the thing in it, how near the mast's switch the card says SWITCH ON, and how far from the mast the finale points back to it |
+| `Hud.StampSeconds`, `StampWait` | 2.4, 4 | how long a stamp stands on the card, and how long it waits for a wave's card |
 | `TowerPuzzles.MarkerReach`, `MarkerDrop` | 60, 50 | how near a tower an unnumbered `Light Tower Puzzle Spot` must be, and how far under a marker its floor may be |
 | `TowerPuzzles.Note`, `Tag`, `Lines` | | what the note and the tag print, the pages a reader opens, and the odd line on them |
 | `Ladder` | | overtime: how much harder each wave gets, and how often a Tank comes |
@@ -1471,8 +1548,9 @@ saw.
 - [ ] In the prep the dark towers stand down the route, the card reads
       `LIGHT TOWERS 0/3`, the objective reads `Gear up — light tower 1 is up the
       road` once the ready gate lets go (`Requisition and ready up — wave 1
-      waits for the team` before that), and the arrow reads `LIGHT TOWER 1` and stays
-      up through wave 1 (it may blink off for a moment as the round starts).
+      waits for the team` before that), and the sign over the tower reads `LIGHT TOWER 1`
+      and how far it is, under an orange beam, and turns you round with an arrow when
+      your back is to it.
 - [ ] No cutscene preview plays by itself in a solo Campaign, Classic or Versus
       round; F8 still plays one (but not during Campaign's own escape).
 - [ ] The wave box reads `WAVE 1` (no "/ 15", no row of pips) and shows no clock:
@@ -1485,15 +1563,19 @@ saw.
 
 ### Towers
 
-- [ ] Wave 1 brings tower 1 sealed: a blue-grey ring and the thin white beam, the
+- [ ] Wave 1 brings tower 1 sealed: a blue-grey ring under the thin orange beam, the
       junction box (in the generator's paint, beside its control panel, its door
       folded open away from it) reading `NO FUSE` under a red lamp over an empty
       fuse socket, a dashed line round the place and `70A` in it, RADIO's *"Light
       tower 1 is missing its fuse …"*,
-      the arrow reading `FUSE` toward an amber circle and column 20 to 50 studs
-      out, the card reading `FIND THE FUSE FOR LIGHT TOWER 1`, the objective
-      `Fit a fuse in light tower 1`, and, standing in the ring,
-      `FIND THE FUSE — FOLLOW THE AMBER MARKER` with no bar.
+      a sign reading `FUSE` over an amber circle and column 20 to 50 studs out, and
+      the card reading `FIND THE FUSE` and `IT'S IN THE ORANGE CIRCLE`, in the ring too.
+- [ ] Stand at the tower with your back to the fuse, 12 studs off and then 5: the sign
+      stands beside the crosshair, reads `FUSE`, and its arrow turns you round.
+- [ ] Press at the box without the fuse: `NEEDS A FUSE`, and where it is, and nothing
+      to press.
+- [ ] Do nothing for 45 seconds: RADIO says the step once more, and the card and the
+      sign swell twice. Not while a friend is down, and three times at most.
 - [ ] The tower's ring and the amber circle are truly round, with no corners and
       no flicker against the ground, and have a thinner line, short ticks and a
       faint glow inside the band that fades without bands of its own. (They lie
@@ -1503,42 +1585,59 @@ saw.
 - [ ] The fuse lies in its olive SPARES case inside the circle, glowing, never in
       its middle. `PRESS  TAKE FUSE` (E, X, or TAP and USE on a phone): you keep
       your guns and can shoot, a friend sees it glowing at your hip, your
-      character says *"Got the fuse."*, the circle goes, the arrow turns back to
-      `LIGHT TOWER 1`, your card says `BRING THE FUSE TO LIGHT TOWER 1` and a
-      friend's says `YOURNAME HAS THE FUSE`. Until you take it the fuse lies
+      character says *"Got the fuse."*, the circle goes, the sign moves to the box and
+      reads `FUSE GOES HERE`, your card says `PUT THE FUSE IN THE TOWER` and a
+      friend's says `COVER YOURNAME TO THE TOWER`. Until you take it the fuse lies
       straight in the case's middle slot, whichever way the case is turned, and
       once you have the case is empty. The words on the outside of its lid read
       the right way up from behind it.
-- [ ] Only you, carrying it, are offered `FIT FUSE` at the box: a clunk, `READY`
-      under a green lamp, the stamp `LIGHT TOWER 1 READY`, RADIO's *"Light tower
-      1's got power …"*, a white ring, the objective `Fire up light tower 1`, and
-      then the charge as before.
+- [ ] Only you, carrying it, are offered `PUT IN THE FUSE` at the box: a clunk, the fuse
+      seated in the box, `CONNECT IT` under an amber lamp, your character says
+      *"The fuse is in! Now connect it."*, the stamp `THE FUSE IS IN`, the
+      card `CONNECT THE FUSE`, and the board
+      `CONNECT THE FUSE` on your screen at once.
+- [ ] The board: the first tile is lit and sparks where the current stops. A tap or
+      a click turns a tile and the light follows; right click turns it back; on a
+      gamepad a white ring shows the tile, the stick or the D-pad moves it, A turns
+      and X turns back. Reach the lamp: a surge down the line, the lamp strikes on,
+      `CONNECTED`, and the board closes by itself. Then `READY` under a green lamp,
+      the fuse in the box glowing, sparking once and humming, the stamp
+      `LIGHT TOWER 1 READY`, RADIO's *"Light tower 1's got power …"*, a white ring,
+      the card `STAND IN THE WHITE CIRCLE`, and then the charge as before.
+- [ ] Every tile is easy to hit with a thumb on a phone, nothing on the board is cut
+      off or under the notch, and the next round's board is a different one.
+- [ ] Close the board half done (or go down, or walk away): you can shoot at once.
+      Anybody who presses `CONNECT THE FUSE` at the box finds the tiles as you left
+      them, and the sign and the card say so until it is done. A friend's card
+      reads `COVER YOURNAME AT THE TOWER` while you have it open.
+- [ ] Waste no turns: `CLEAN JOB! +$50 EACH, 30% CHARGED`, $50 for everybody and the
+      tower's bar already 30% full. Turn tiles round and round first: `CONNECTED`
+      and no bonus.
 - [ ] With a friend, go down carrying the fuse: `THE FUSE IS DOWN`, a small amber
-      circle on it and the arrow `FUSE`. Leave it 45 seconds: it is back in its
+      circle on it and the sign `FUSE`. Leave it 45 seconds: it is back in its
       case. Stand still holding it for 45 seconds: `YOU PUT THE FUSE DOWN`. Hop
       on the spot holding it, without stepping sideways, for 45 seconds: you
       still put it down, at your feet, and under an awning it lies on the
       ground, not on the awning.
-- [ ] Tower 2: `PRESS  READ PANEL NOTE` on the clipboard opens the page with the
+- [ ] Tower 2: `PRESS  READ CODE NOTE` on the clipboard opens the page with the
       world still sharp, your character says *"The code's x y z."*, and every card
-      reads `ENTER x y z AT LIGHT TOWER 2`. `PRESS  UNLOCK LIGHT TOWER 2` opens the
+      reads `TYPE x y z AT THE TOWER`. `PRESS  TYPE THE CODE AT LIGHT TOWER 2` opens the
       keypad headed `LIGHT TOWER 2 · PANEL`, with three slots and
-      `ENTER THE CODE FROM THE NOTE`; the number keys, Enter and Backspace work, but
+      `THE NOTE SAYS x y z`; the number keys, Enter and Backspace work, but
       not while you type in the chat; a wrong code says `WRONG CODE` and makes you
       wait a second; five in a row say `PANEL LOCKED` for 10 seconds, for you only;
       the right one says `PANEL UNLOCKED` and the keypad closes.
 - [ ] Tower 3: `PRESS  READ SWITCH TAG` on the tag, then
-      `PRESS  SWITCHES LIGHT TOWER 3` opens `LIGHT TOWER 3 · SWITCHES`: four
-      switches, each in its colour with its name, with a small `[1]` to `[4]` in a
+      `PRESS  SET THE SWITCHES AT LIGHT TOWER 3` opens `LIGHT TOWER 3 · SWITCHES`:
+      the tag's order over four switches, each in its colour with its name, with a small `[1]` to `[4]` in a
       corner on a keyboard only, and keys 1 to 4 throw them. On the box itself,
       each handle's coloured grip sits right over its own name, the four names
       are one size, and they read left to right in the same order as the switches
       on your screen. The tag's order says `SWITCHES SET` and the box's handles go
       down, every name still readable under them; a wrong order says
-      `WRONG ORDER — THE SWITCHES SNAP BACK`, waits 1.5 seconds and never says which
-      was wrong; three wrong in a row lock you out for 8 seconds.
+      `WRONG ORDER. START AGAIN`, waits 1.5 seconds and never says which was wrong; three wrong in a row lock you out for 8 seconds.
 - [ ] Tower 4 (a route of 900 studs or more, or four `Light Tower Spot` markers):
-      `PRESS  REWIRE LIGHT TOWER 4` opens `LIGHT TOWER 4 · LOOM SPLICE`,
+      `PRESS  FIX THE WIRES AT LIGHT TOWER 4` opens `LIGHT TOWER 4 · LOOM SPLICE`,
       `BUS VOLTAGE` or `PHASE ALIGN`; a wrong answer says `FAULT — TRY AGAIN` and
       brings the same panel back; the right one says `WIRING FIXED`. With five
       markers, tower 5's panel is a different one.
@@ -1546,33 +1645,34 @@ saw.
       switches, the wiring panels), and on Zombieville every generator board's,
       ends well short of CLOSE; a long one, like `LIGHT TOWER 4 · LOOM SPLICE`
       or `GENERATOR 4 · FUEL PRESSURE`, may be a size or two smaller instead.
-- [ ] Two players: one has the keypad or the switches open when the other solves
-      it, and it closes (the solver's says `PANEL UNLOCKED` or `SWITCHES SET`
-      first). Both press TAKE on the fuse at once: one gets it, and the other is
-      told `SOMEBODY ALREADY HAS THE FUSE`.
+- [ ] Two players: one has the keypad, the switches or the fuse's board open when the
+      other solves it, and it closes (the solver's says `PANEL UNLOCKED`,
+      `SWITCHES SET` or `CONNECTED` first). Both press TAKE on the fuse at once: one
+      gets it, and the other is told `SOMEBODY ALREADY HAS THE FUSE`.
 - [ ] A tower that goes out and is relit never asks for its puzzle again.
 - [ ] `Debug.SkipPuzzles = true`: every tower unlocks straight to its white ring,
       with RADIO's *"Light tower n's got power …"*.
-- [ ] Once tower 1's puzzle is done, through wave 1 and its breather the objective
-      reads `Fire up light tower 1`, with no wave number or seconds, and slides in
-      again only when it names a new goal; with Reduce Motion on it fades in with
-      no drop.
-- [ ] The card's pips read 1, 2, 3; a road lights between two lit towers; a sealed
-      tower's pip is white with a bar across its foot; a tower being lit with the
+- [ ] From the first second of the prep to the escape the card is never empty, the
+      sign, the prompt and RADIO never say anything else than it, and no other order
+      stands on the screen (no `GENERATORS 0/5`, no objective line under it).
+- [ ] The card's pips read 1, 2, 3; a road lights between two lit towers; the tower
+      to light next breathes amber; a tower being lit with the
       horde in its ring shows a pulsing red outline; a tower that is out has a red
       number; under Reduce Motion the outlines hold steady.
-- [ ] Alone in the ring: `STAND HERE TO LIGHT IT` and a chime, then
-      `LIGHTING n% ●`; the bar fills in about 12 seconds (3 with QuickTest); the
-      crank draws zombies, and RADIO says *"That thing's loud …"*.
-- [ ] With a friend it fills faster, and the readout shows a dot for each of you.
-- [ ] Alone, with 3 or more zombies in the ring: `BLOCKED — CLEAR THE RING` in red,
-      and the bar stops. It never goes back down.
+- [ ] Alone in the ring: a chime, then `STAY IN THE CIRCLE  n%`; the bar fills in
+      about 12 seconds (3 with QuickTest); the crank draws zombies, and RADIO says
+      *"That thing's loud …"*.
+- [ ] With a friend it fills faster, and the card shows a dot for each of you. Step out
+      while they stay: `GO AND HELP AT THE TOWER`.
+- [ ] Alone, with 3 or more zombies in the ring: `KILL THE ZOMBIES IN THE CIRCLE` in
+      red, and the bar stops. It never goes back down.
 - [ ] When it lights: the lamps blaze, the beam goes up, the hum starts (on the
       built-in tower four soft shafts of light fan out and down from the lenses
       to the ground, and its exhaust puffs light grey), Pain Pills
       appear in front of the control panel, RADIO speaks, the card stamps
-      `LIGHT TOWER 1 LIT`, and 3 seconds later tower 2 unlocks, sealed, with
-      RADIO's *"Light tower 2's panel is locked …"*. Its strobe breathes slow amber
+      `LIGHT TOWER 1 LIT, 2 TO GO` over `GO TO LIGHT TOWER 2`, the box reads `LIT`, and
+      3 seconds later tower 2 unlocks, sealed, with RADIO's *"Light tower 2's box is
+      locked …"*. Its strobe breathes slow amber
       while it is next (sealed or not), flashes fast while being lit, and glows
       steady once lit.
 - [ ] Walk round a built-in tower: `LIGHT TOWER n` in dark print on the white
@@ -1585,15 +1685,14 @@ saw.
 - [ ] With a friend (alone, dying is a wipe), die in a wave: at the next breather
       you come back beside the lit tower, outside the trailer, not at the start.
 - [ ] Let wave 5's Tank stand in a lit ring: the pip flashes red as it steps in,
-      the card reads `LIGHT TOWER n UNDER ATTACK`, *"The Tank is on light tower
+      the card's second line reads `LIGHT TOWER n IS UNDER ATTACK` in red, *"The Tank is on light tower
       n!"* comes 1.2 seconds later, and 2.5 seconds after it stepped in the tower
-      goes out (sparks, the `LIGHT TOWER n LOST` stamp, the strobe flashing red for
+      goes out (sparks, the `LIGHT TOWER n WENT OUT` stamp, the strobe flashing red for
       3 seconds, heavy black smoke from the built-in tower's exhaust until the
-      ring is white again). The horde grows and the sky darkens. Out of the ring the card
-      says `LIGHT TOWER n IS OUT — RELIGHT IT` (while there is still a tower to
-      light, its puzzle done and its bar not filling); 6 seconds later the ring is
-      white, the readout in it says `STAND HERE TO RELIGHT IT`, and it relights in
-      half the time.
+      ring is white again). The horde grows and the sky darkens. For 6 seconds the
+      card's second line says `LIGHT TOWER n WENT OUT`; then the ring is white, the card
+      in it says `STAY IN THE CIRCLE` and `LIGHT TOWER n WENT OUT. LIGHT IT AGAIN`, and
+      it relights in half the time.
 - [ ] During a wave, throw a Hazardous Waste into a lit ring and step out: 8 seconds
       after 6 or more Commons crowd the ring, the tower goes out.
 - [ ] `Light Tower Spot` and `Light Tower Puzzle Spot` markers are invisible during
@@ -1625,21 +1724,21 @@ saw.
 ### Mast and finale
 
 - [ ] When the last tower lights: the red lights go dim and breathe, a glowing
-      power line runs from that tower to the switch for 6 seconds, the arrow reads
-      `RADIO MAST`, the card stamps `POWER AT THE RADIO MAST` and then reads
-      `POWER UP THE RADIO MAST` (no count; a phone shows the route and `3/3`) and
-      `HOLD POWER ON AT THE SWITCH`, and RADIO speaks.
+      power line runs from that tower to the switch for 6 seconds, the sign reads
+      `RADIO MAST`, the card stamps `EVERY LIGHT TOWER IS LIT` and
+      `THE RADIO MAST HAS POWER` and reads `GO TO THE RADIO MAST`, then
+      `SWITCH ON THE RADIO MAST` near it, and RADIO speaks.
 - [ ] DrawSites: a red disc on open, level ground at least 30 studs from the mast's
       foot. A `Helicopter Pad` you placed within 120 studs of the mast is the one
       used, or the Output names it and says which test it failed.
-- [ ] At the switch: `HOLD  POWER ON RADIO MAST` (E on a keyboard, X on a gamepad,
+- [ ] At the switch: `HOLD  SWITCH ON THE RADIO MAST` (E on a keyboard, X on a gamepad,
       USE on a phone). A hit cancels it. Alone it takes 3 seconds.
 - [ ] POWER ON: every red light turns bright red and flashes about 40 times a
       minute, never fully off; the breaker and the hum play; zombies stream to the
-      mast; *"The mast is live! …"*; the stamp `RADIO MAST LIVE`; the wave box reads
+      mast; *"The mast is live! …"*; the stamp `THE RADIO MAST IS ON`; the wave box reads
       `FINALE 1/3` and its clock appears now, counting down from 2:30, and turns
-      red at 0:10; the card reads `CHOPPER` with no clock, and its first finale
-      segment strikes on and fills.
+      red at 0:10; the card reads `HOLD THE RADIO MAST` with no clock, and its first
+      finale segment strikes on and fills.
 - [ ] Each finale wave's segment strikes on with a short tick as the wave starts
       (a silent fade under Reduce Motion); in the last 10 seconds the current
       segment turns red.
@@ -1658,8 +1757,8 @@ saw.
 - [ ] Take the whole `Finale Beacon` out: POWER ON moves to the last tower's control
       panel (aim at its bare face, not the gauges in front of it; the junction box
       beside it never takes the aim once its puzzle is done), a red light sits on
-      top of that tower, and the screen says `SEND THE SIGNAL`, then
-      `SIGNAL SENT`.
+      top of that tower, and the card says `GO BACK TO LIGHT TOWER n`, then
+      `SWITCH ON THE SIGNAL`, and stamps `THE SIGNAL IS ON`.
 - [ ] Settings > REDUCE MOTION on: the red lights hold steady, the strobes glow
       steady amber, and a tower being lit does not flicker.
 
@@ -1676,23 +1775,25 @@ saw.
       ground watching it fly off instead, on purpose. The screen goes black the
       moment the last wave ends: you never see the horde vanish or the dead
       stand up.
-- [ ] Spotted (about 11.6 to 15.2 s in) has you in it, whole head and shoulders,
-      with nothing in front of you: on every map with F8, on Crossroads at night
-      above all (where the mast stands right behind you), and in a real finale
-      with the team wherever it ended. The one place to end a real finale on
-      purpose is between the mast and its hut, in the two or three studs from one
-      to the other: there your whole head is in it, a shoulder perhaps not. Then
+- [ ] Spotted (about 11.6 to 15.2 s in) has you in it with the helicopter that
+      finds you, nothing in front of your head, and your head not in front of the
+      helicopter: on every map with F8, on Crossroads above all (where the mast
+      stands right behind you), in the biggest helmet, hat or hair you have, and in
+      a real finale with the team wherever it ended. The one place to end a real
+      finale on purpose is between the mast and its hut, in the two or three studs
+      from one to the other: there your head is in it, a shoulder perhaps not, and
+      with a friend right beside you the helicopter perhaps not either. Then
       stand with your back against a wall, with a wall or crates about chin-high
       behind you, in a corner, in a doorway and in a passage two or three studs
       wide, and press F8 on a map with no `Finale Beacon`, or with it taken out
-      (with one, F8 moves you to it): none of your face is ever behind any of them,
-      nor cut off by the edge of the picture. The Output says where it films from
-      and who is in it (`[CutsceneSpotted] …`, section 4). From behind you the
-      helicopter is in the picture too, the searchlight itself on screen; from
-      beside you, in front of you or over your head it is out of the picture, on
-      purpose, and at night no sheet or straight edge of light lies across it. Two
-      to four players: each sees their own face whole on their own screen, and the
-      others within 30 studs in it as well.
+      (with one, F8 moves you to it): your face is never behind any of them, nor cut
+      off by the edge of the picture. The Output says where it films from, who is in
+      it and whether the helicopter is (`[CutsceneSpotted] …`, section 4), and the
+      picture is what it says. Where it says `without the helicopter`, no sheet or
+      straight edge of light lies across the picture at night. Two to four players:
+      each sees their own face on their own screen, a teammate's shoulder in front of
+      its chin at the most, and the others within 30 studs in it as well, one of them
+      perhaps partly behind another.
       The helicopter never seems to turn round at the cut into the shot or out of
       it. With Reduce Motion on the same, from one still camera.
 - [ ] Nothing catches as Spotted begins. The game looks for that camera's place
@@ -1831,21 +1932,19 @@ saw.
 
 ### Phone and accessibility
 
-- [ ] Phone: the card is one row (the numbered pips and `1/3`, later `CHOPPER`
-      and the pips over a thin strip of finale segments); the ring readout, a
-      stamp, a puzzle step or UNDER ATTACK takes that row while it shows.
+- [ ] Phone: the card is two lines, the sentence and, under it, the numbered pips and
+      where to look; both read at arm's length, and nothing of the HUD is on them. A
+      wave's card comes up behind it, a boss's puts it down under itself for a second.
+- [ ] Phone: the sign is never on a button, and its arrow beside the crosshair never
+      hides what you aim at.
 - [ ] Phone: every puzzle prompt works with TAP and the USE button, and the keypad
       and the switch panel fit the screen. Gamepad: X opens them, the D-pad moves
       between their buttons, B closes them.
-- [ ] Phone (844 × 390): in the prep and the breathers the card stays up, the
-      countdown is under it, and only the objective line steps aside. It comes back
-      when the wave lands.
-- [ ] Studio's docked game view (540 to 650 pixels tall): the card and the objective
-      line both stay up through the prep and the breathers, clear of the countdown,
+- [ ] Phone (844 × 390): in the prep and the breathers the card stays up, and the
+      countdown is under it.
+- [ ] Studio's docked game view (540 to 650 pixels tall): the card stays
+      up through the prep and the breathers, clear of the countdown,
       and a boss bar pushes the countdown down rather than under anything.
-- [ ] Phone: walking straight at a light tower, the arrow and its distance fade
-      off the objective line and the card instead of printing over them, and come
-      back as you turn away from it.
 - [ ] Phone: only the two nearest lit towers keep their floodlights on (every lit
       lens still glows).
 - [ ] Phone: the escape runs smoothly, no thumbstick shows during the flight, and it
@@ -1855,7 +1954,7 @@ saw.
       shows the same picture between thicker bars, with nobody cut off in the last
       shot and no rotor showing at the top of it.
 - [ ] MASTER VOLUME and SOUND EFFECTS each turn the rotor down with everything else.
-- [ ] Gamepad: X holds POWER ON.
+- [ ] Gamepad: X holds the mast's switch, and the card says so by its sign.
 
 ### Classic and Versus after Campaign
 

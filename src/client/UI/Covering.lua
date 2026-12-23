@@ -71,6 +71,7 @@ Covering.Screens = table.freeze({
 	"VaultController",
 	"GeneratorController",
 	"LoadoutController",
+	"BriefController",
 })
 
 --[[ One screen's own answer. Anything that is not registered, has no isOpen,

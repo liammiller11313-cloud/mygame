@@ -9,55 +9,73 @@ editing it by hand.
 | Fire | Left mouse | RT | FIRE button |
 | Aim | Right mouse | LT | AIM button |
 | Reload | R | Y | RELOAD button |
-| Shove | Middle mouse | RB | PUSH button |
-| Melee weapon | V | LB | MELEE button |
+| Shove | Middle mouse | R3 | SHOVE button |
+| Next weapon, weapon before | — | RB, LB | — |
+| Melee weapon | V | LB from the primary, RB from the secondary | MELEE button |
 | Sprint | Shift | L3 | *always on* |
 | Jump | Space | A | JUMP button |
 | Crouch | Ctrl / C | B | CROUCH button |
+| Slide | Ctrl / C while you run | B while you run | CROUCH button while you run |
 | Use / revive / pick up | E | X | USE button |
 | Use the held item | H, or **fire** | **Fire** (RT) | **FIRE button** |
 | Throw | G, or **fire** | **Fire** (RT), or D-pad ► twice | **FIRE button**, or the tile twice |
-| Swap weapon | Mouse wheel | D-pad ◄ | tap the ammo counter |
+| Swap your two guns | Mouse wheel | RB from the primary, LB from the secondary | tap the ammo counter |
 | Last weapon | Y | — | — |
-| Primary | 1 | — | hotbar tile |
-| Secondary | 2 | — | hotbar tile |
+| Primary | 1 | RB, LB | hotbar tile |
+| Secondary | 2 | RB, LB | hotbar tile |
 | Throwable | 3 | D-pad ► | hotbar tile |
 | Health item | 4 | D-pad ▼ | hotbar tile |
 | Pills | 5 | D-pad ▲ | hotbar tile |
 | Ability 1 / 2 | Z / X | hold View, then X / Y | the ability's own button |
 | Special (as a walrus) | F | View | SPECIAL button |
-| Ping | tap Q | tap R3 | PING button; on a phone it is the USE button, when there is nothing to use |
-| Say something | hold Q | hold R3 | hold PING |
+| Ping | tap Q | tap D-pad ◄ | PING button; on a phone it is the USE button, when there is nothing to use |
+| Say something | hold Q | hold D-pad ◄ | hold PING |
+| The tab before, the next tab | click it | LB, RB | tap it |
 | Backpack | B | pause menu | pause menu |
 | Requisitions | T | pause menu | pause menu |
 
 **On the dashes that are not gaps.** Touch has no sprint button because
 touch *always* sprints — the pad is eight buttons wide on a five-inch screen and
 a ninth for something a player wants on permanently is a button that is always
-held. The five slot rows have no pad or touch button of their own because the
-hotbar is already on screen saying what is in each slot: on touch its tiles are
-the tap targets, and a controller reaches the three that matter on the D-pad.
+held. The five slot rows have no touch button of their own because the hotbar is
+already on screen saying what is in each slot, and its tiles are the tap targets.
 One tap selects; a second tap on a consumable uses it, the same press-again rule
-the D-pad follows. Last weapon is the keyboard's alone because the other two
-already have it between them: their swap also goes back to the gun from anything
-else, and their melee button puts the melee weapon away again.
+the D-pad follows. A keyboard has a key for every weapon, so nothing goes round
+them there; SETTINGS has rows for both, NEXT WEAPON and PREVIOUS WEAPON, if you
+want them on keys. Last weapon is the keyboard's alone because the other two do not
+need it: on a controller every weapon is one press from every other, and under a
+thumb the swap goes back to the gun from anything else and the melee button puts
+the melee weapon away again.
 
 ## Two guns, and getting back to one
 
 **One flick of the mouse wheel is one swap**, whichever way it turns and however
-many notches it sends. It is the same verb as the D-pad's ◄ and the ammo counter
-on a touchscreen: the other gun; or, with an item or the melee weapon out, the
-gun you had before it. Where the wheel already has a job it keeps it: scrolling a
-menu, and moving the camera while you are behind a turret or dead and watching a
-teammate. And a shove is not a swap: SHOVE is a press of the same wheel, and
-pressing one often turns it, so a flick does nothing with a shove right behind it
-(0.08 seconds) or in the 0.4 seconds after one.
+many notches it sends. It is the same verb as the ammo counter on a touchscreen: the
+other gun; or, with an item or the melee weapon out, the gun you had before it.
+Where the wheel already has a job it keeps it: scrolling a menu, and moving the
+camera while you are behind a turret or dead and watching a teammate. And a shove is
+not a swap: SHOVE is a press of the same wheel, and pressing one often turns it, so
+a flick does nothing with a shove right behind it (0.08 seconds) or in the 0.4
+seconds after one.
 
 **Y is the weapon before this one**, the melee weapon included, and Y again comes
 back. With an item out it is the weapon you put away for it. Items themselves are
 never remembered, so it cannot hand you a slot that a bomb left empty. Whichever
 key brought the melee weapon out, V puts it away for what you drew it over.
 SETTINGS has Y under CONTROLS, as LAST WEAPON, if you want another key.
+
+**On a controller RB is the next weapon and LB the one before**, round the three in
+the hotbar's order: primary, secondary, melee, and round again. A slot with nothing
+in it is passed over. With a bomb, a medkit or pills out either one is the weapon you
+put away for it. Every press is one step on from the last, however fast you press
+and however far away the server is. LB and RB are drawn over the three tiles, one at
+either end. With only one weapon to your name they turn it over in your hands, as
+pressing its number again does.
+
+**A weapon comes up on the press**, on all three platforms, and not when the server
+has answered: the hands, the tile and the counter all go at once, and a shot fired
+straight after is the new gun's. If the server never answers, or you go down first,
+what you had comes back.
 
 **Using an item gives you back what you were holding.** Throw the bomb, take the
 pills, finish the medkit, and the rifle is in your hands again if it was before.
@@ -68,11 +86,51 @@ item has to be selected before it can be used, that was after every item.
 
 HOLD TO RELOAD, in SETTINGS under CONTROLS, is off until you turn it on. With it
 on, the reload button does nothing until it has been down for 0.3 seconds, on all
-three. It is there for a thumb most of all: RELOAD is beside FIRE, and a stray tap
-in a fight costs a whole reload. A press that was too short says HOLD TO RELOAD on
-the ammo counter. Once a reload has started you can let go, and pulling the
-trigger on an empty gun still reloads at once. Swapping guns with the button still
-down reloads neither of them.
+three. It is there for a thumb most of all: RELOAD is in the row a thumb rests on,
+and a stray tap in a fight costs a whole reload. A press that was too short says HOLD
+TO RELOAD on the ammo counter. Once a reload has started you can let go, and pulling
+the trigger on an empty gun still reloads at once. Swapping guns with the button
+still down reloads neither of them.
+
+## Sliding
+
+**Run, and press crouch.** You go down on one leg and shoot forward, for a moment
+faster than anybody runs, and about 20 studs on it is over: crouched if the key is
+still down, up and running if it is not. The press is enough, so let go when you
+like. That is so with TOGGLE CROUCH on as well: the press you slide on is a hold,
+and letting go of it always stands you up. Standing, walking or down the sights the
+same key crouches as it always has. A thumb always runs, so on a touch screen every
+CROUCH with the stick right over is a slide.
+
+**On a touch screen a tap on CROUCH is enough**, because a thumb cannot stay on it and
+fire: you go down and stay down, and the next tap stands you up. Keep the thumb there
+for more than about a third of a second and you are down for as long as it stays. At a
+run a tap is a slide and nothing else, and you come out of it running. A jump, a menu or
+leaving the app stands you up too. TOGGLE CROUCH changes none of this, so SETTINGS does
+not show it there.
+
+- **It is a dodge, not a way to outrun anything.** One takes 15 of your 100 wind,
+  the next can start 0.7 seconds after the last is over, and a minute of sliding as
+  often as you can gets you a little less far than a minute of running. Without the
+  wind for it the key crouches.
+- **Shoot, aim and reload all through it.** A gun shoots as well from a slide as
+  from a crouch, and SPRINT, held or pressed again, does not lower your sights.
+- It goes the way you were going, not the way you look, and leaning on the stick
+  bends it a little. Pull back and it stops sooner. Down a ramp or a flight of
+  stairs it gathers speed and goes on for up to 1.6 seconds; up one it is soon over.
+- **Jump out of it** and most of the speed comes along: 13 studs across, where a
+  running jump clears 11. Over an edge it comes along too.
+- **Commons in your way are knocked aside**, four in one slide, the way a shove
+  does it and without a scratch. The fifth stops you, and so does anything bigger.
+- **A kill in a slide**, or in the half second after one, pays $1 more and says
+  SLIDE KILL beside the crosshair. It has to be the weapon in your hands.
+- A wall ends it. So does going down, being caught, a menu, the message wheel, and
+  starting to type.
+
+Your friends see you do it: down on one leg with the gun still up, and the dust. The
+view leans and widens, which REDUCE MOTION turns off; it still goes down.
+
+The numbers are all in `GameConfig.Slide`.
 
 ## Going back
 
@@ -86,6 +144,19 @@ anything else: GOING BACK HAS IT. A finger has BACK and CLOSE on the screen.
 
 **Not Escape.** That opens Roblox's own menu in every game, and a game cannot take
 it away. Nothing on the screen may say otherwise.
+
+## Through the tabs
+
+**LB and RB go through the tabs of a menu** on a controller: the categories in the
+SHOP and in SETTINGS, the three loadouts, the boards in RANKS, and THE PASS and the
+SERVICE RECORD in CAREER. They go round again at the ends. Both are drawn at the ends
+of the tabs for as long as a controller is what you are using, and the highlight lands
+in the new tab: on its first row, on the same slot of the other loadout, or on the tab
+itself where the list has nothing to press.
+
+They are the screen in front's and no other's. Nothing changes weapon behind it, not
+even in a round that started while it was open; and with Roblox's own menu up, or
+while you are typing, they do nothing here.
 
 ## On a console with a pointer
 
@@ -147,12 +218,14 @@ It keeps off the waypoint's arrow and the big seconds between waves in the same 
 
 **Held for a fifth of a second it is the message wheel**: HELP!, LET'S GO!, AMMO
 HERE!, THANKS!, RELOADING!, WAIT!, I NEED HEALING!, YES! Move the mouse, slide the
-thumb or push the right stick toward one and let go to say it; let go in the
-middle to say nothing. Where there is a cursor, behind a turret or dead and
-watching, take it to the line. The mouse and the stick do not turn you while it is
-open, and you can still walk and shoot. The others see the line over your head for
-three seconds, or on the ring when you are off their screen. A slow tap is still a
-tap: let go within 0.35 seconds and it was a ping, though the wheel has flashed up.
+thumb or push the right stick toward one and let go to say it; let go in the middle
+to say nothing. Where there is a cursor, behind a turret or dead and watching, take
+it to the line. The mouse and the stick do not turn you while it is open, and you
+can still walk and shoot. On a controller the left thumb holds the wheel open on the
+D-pad and the right one chooses, so there you stand still for as long as it is up.
+The others see the line over your head for three seconds, or on the ring when you
+are off their screen. A slow tap is still a tap: let go within 0.35 seconds and it
+was a ping, though the wheel has flashed up.
 
 Both make a sound and both are written in the captions, and with SUBTITLES off
 the mark, the message and the sound are still there. The server names what was
@@ -169,13 +242,31 @@ keyboard and a controller, and TAP TO or HOLD TO under a thumb.
 |---|---|
 | Something to take | TAKE and its real name. With that slot full, a second line says what goes on the floor for it: DROPS YOUR M4A1 |
 | A boss's book | TAKE EMBER BOOK. It goes on the weapon in your hands, and with an item in them the second line says TAKE OUT A WEAPON FIRST |
-| Something to work | what pressing does: POWER UP, SWITCH ON, UNLOCK, SET THE SWITCHES AT, GO THROUGH, READ, FIT, REWIRE |
+| Something to work | what pressing does: POWER UP, SWITCH ON, TYPE THE CODE AT, SET THE SWITCHES AT, FIX THE WIRES AT, GO THROUGH, READ, PUT IN, CONNECT |
+| A Campaign light tower's box, without its fuse | NEEDS A FUSE and where it is, with nothing to press |
 | While a hold runs | what is happening and the seconds left: REVIVING NICK · 3 |
 | A medkit on yourself | HEALING YOURSELF · 4, with no key, because it goes on by itself |
 | A friend an infected has hold of | SHOVE NICK FREE, with the shove's key. Under a thumb a tap on it is the shove. Only from where a shove would reach them |
 
 If somebody is already helping the friend you are holding USE on, a line says so:
 NICK IS ALREADY BEING HELPED.
+
+## Tips, and HOW TO PLAY
+
+The game says how a thing is done when it is the thing to do, and only to somebody
+who has not done it: SHOVE THEM BACK with two of them on you, RELOAD with the gun
+nearly empty, HELP BEN UP with Ben on the floor. The key, the button or the pad's own
+picture beside the words is the one the verb is on at that moment, moved or not. On a
+touch screen the button itself glows as well.
+
+A tip goes with a tick when you do it, and what you have done once is never mentioned
+again, on any device you play on. So somebody who knows the game sees next to none.
+Under a thumb a tap on the card puts it away for good. **SETTINGS, GAMEPLAY, TIPS**
+switches them off.
+
+**HOW TO PLAY**, on the pause page and in SETTINGS under GAMEPLAY, has what there is
+to do and every button on what you are holding. SHOW TIPS AGAIN on it starts all of
+them over.
 
 ## Three deaths and your round is over
 
@@ -214,6 +305,14 @@ failure available is looking at the wrong person.
 With a mouse, Aim is a short right click. Hold the right button down and it looks
 round instead, as it does behind a turret.
 
+## Connecting the fuse
+
+Campaign's first light tower has a board of wires behind its fuse
+(docs/CAMPAIGN.md, *Connect the fuse*). A tap or a **left click** turns a tile a
+quarter, and a **right click** turns it back. On a controller the left stick or the
+D-pad goes from tile to tile, **A** turns and **X** turns back. B, Backspace and
+CLOSE leave it, as they leave any panel, and what you turned stays turned.
+
 ## The trigger uses what is in your hands
 
 With a **medkit or pills** selected, the fire button uses them on yourself — the
@@ -236,42 +335,67 @@ actually goes, because it is what the eye is already reading. A tablet has room 
 PING as well, over USE and always up, so the very thing USE would pick up can be
 pointed out first; a phone has one button that is either. It is a thumb tall,
 no wider than its words, and never within 12 pixels of another button, so a thumb
-meant for JUMP cannot pick a gun up. A name too long for a small phone is set
+meant for the pad cannot pick a gun up. A name too long for a small phone is set
 smaller rather than cut.
 
-**A button is pressed by a finger that comes down on it.** One that slides over it
-on the way somewhere else does nothing: not a thumb turning the view, and not one
-choosing from the message wheel, which stands beside PUSH, CROUCH and USE.
+**A button is pressed by a finger that comes down on it**, or beside it by no more
+than half the gap to the next one, so a near miss still counts. Not beside an
+ability's: a stray tap there costs minutes. A finger that slides over a button on the
+way somewhere else does nothing: not a thumb turning the view, and not one on its way
+from PING to a message on the wheel.
+
+**JUMP is beside FIRE, and does what Roblox's own button does.** Hold it and you go
+on jumping. Tap it up to 0.15 seconds before your feet land and it still counts. It
+works in water and on a ladder, it gets you out of a turret, and it never jumps off
+nothing. Roblox's own is taken off the screen: it draws in the corner where the pad
+is, and the two fought for the same thumb. CROUCH is right over JUMP, and is SLIDE
+while you run.
+
+**A thumb on FIRE can turn you.** Slide the one that is on FIRE, JUMP or CROUCH and
+the view turns as it does for a thumb anywhere else, at your LOOK and AIM
+SENSITIVITY. The first 6 points of it count for nothing, so a tap on the trigger does
+not nudge your aim.
 
 **The hotbar is the other button.** Tap a slot to select it, tap it again to
 spend a consumable. That is how a phone player takes a medkit or pills — there
 is no separate USE-ITEM button and there does not need to be one.
 
-**So is the ammo counter: tap it to swap your two guns.** It is right under FIRE,
-where the gun tiles are the far end of the row, and the tab on its left with an
-arrow each way is there to say so. A finger that lands on it within 0.2 seconds of
-FIRE going down or up does nothing. On a small phone the two are a few pixels
-apart, and that close behind a shot or a burst it was meant for the trigger.
+**So is the ammo counter: tap it to swap your two guns.** It is right under FIRE
+and JUMP, where the gun tiles are the far end of the row, and the tab on its left with
+an arrow each way is there to say so. A finger that lands on it within 0.2 seconds of
+either going down or up does nothing. On a small phone they are a few pixels apart,
+and that close behind a shot or a jump it was meant for the button. There the top
+edge of the counter is the pad's as well, for a thumb that comes down a little low.
 
-Roblox's own jump button is suppressed and replaced, because it draws in the
-bottom-right corner where the pad already lives and the two fought for the same
-thumb.
+**While you are in a round the pad is on the screen**, and so is the HUD. Whatever
+else switches either of them off, they put themselves back at once. For a picture
+without them, hide what is in them: the frame called Scaled in `FL_Touch` and in
+`FL_Hud`.
 
 **The buttons are pictures.** A thumb reads a shape at a glance; it does not
 read CROUCH. Every pad button shows a picture built from the same plain shapes
 as the rest of the interface (`UI/PadGlyph`), so there is nothing to upload and
 nothing that can fail to load. The names in the table at the top are still the
-buttons' names. A picture turns orange with its ring while the button is held.
+buttons' names. A picture turns orange with its ring while the button is held. FIRE
+and JUMP are the two a thumb goes to without looking, so they are larger, with a
+heavier ring.
+
+**In your first rounds the word is under the picture too**, because somebody has to
+have seen a picture before to read it. Until level 10 they stay. Past it they are
+there for one whole round, once, because the buttons moved in alpha66 and whoever
+knew the old pad has to find JUMP as well. They go between two rounds, never in the
+middle of a fight. BUTTON NAMES, in SETTINGS under CONTROLS on a touchscreen, keeps
+the words for good (ON), or does without them from the start (OFF).
 
 | Button | Picture | Changes when |
 |---|---|---|
 | FIRE | a cartridge | a knife with melee up, a lob arc with a throwable up, a cross with the medkit up, a capsule with pills or adrenaline up; a grey cross with the defibrillator up; a forward arrow while you watch a teammate |
 | AIM | a scope | lit orange while aiming; a back arrow while you watch a teammate |
 | RELOAD | a circular arrow | |
-| PUSH | an open palm | |
+| SHOVE | an open palm | |
 | MELEE | a knife | lit orange while the melee weapon is out |
-| JUMP | two chevrons up, on the orange-filled button | |
-| CROUCH | a chevron down onto a line | lit while crouched |
+| JUMP | an arrow up from a line, as on Roblox's own jump button | its word is GET OUT while you sit in a turret |
+| CROUCH | somebody on one knee | lit while crouched; SLIDE, somebody sliding along the floor, while a press would be a slide, and lit until the slide is over |
 | USE | a hand with a finger up | comes and goes with the prompt; on a phone it is PING the rest of the time, and stays PING under a thumb that is on it |
 | PING | a map pin | a tablet's own button, always up |
 | ABILITY 1 / 2 | the ability's own picture | dark with the seconds left over it while on its cooldown; lit while you pick a spot; only there with an ability in the slot |
@@ -283,9 +407,12 @@ item the trigger cannot spend is the defibrillator. It rides the health slot,
 but a defib is used *on* somebody, with USE on their body, so FIRE keeps the
 cross and greys it rather than promise a heal.
 
-A grey button is one a press would do nothing on yet: an ability on its clock,
-or FIRE with a defibrillator. Its fill darkens with it, so the grey picture
-still reads against a bright sky.
+A grey button is one a press would do nothing on: an ability on its clock, FIRE
+with a defibrillator, and for somebody who cannot use them most of the others. On
+the floor FIRE, AIM, RELOAD and PING stay lit; hanging from a ledge or held by an
+infected, PING alone. In a turret AIM, RELOAD, SHOVE and CROUCH go grey, FIRE is its
+trigger and JUMP the way out. A walrus has no use for FIRE and SHOVE: SPECIAL is its
+fire. The fill darkens with it, so the grey picture still reads against a bright sky.
 
 **An ability's button is all there is of it on touch.** A keyboard or a controller
 has a card in the corner for each ability; under a thumb the button says all of
@@ -320,19 +447,31 @@ it ships. An uploaded image can stand in for any one of them through
 
 ## Controller
 
-The layout is Left 4 Dead 2's, not Roblox's default:
+Fifteen buttons, and every one has its verb:
 
-- **X** is use, revive and pick up. **Y** is reload. A is jump, B is crouch.
-- **LB** swings the melee weapon, **RB** shoves.
-- The **D-pad** is items, in L4D2's order rather than the 1-5 order: ► throwable,
-  ▼ health, ▲ pills, ◄ swaps between primary and secondary.
-- **Abilities** are on the view button: **hold View, then press a face button.**
+- **RT** fires and **LT** aims. **X** is use, revive and pick up. **Y** is reload.
+  **A** is jump, **B** is crouch.
+- **RB** is the next weapon, **LB** the one before. See "Two guns" above. The melee
+  weapon is one of the three, so it needs no button of its own: LB from your primary,
+  RB from your secondary, and RT swings it.
+- **R3**, the right stick's own click, shoves. It is the panic button, and this is
+  the one place for it that costs the aiming thumb nothing. **L3** sprints.
+- The **D-pad** is items and your voice: ► throwable, ▼ health, ▲ pills, and ◄ pings.
+  Held, ◄ opens the message wheel, and the right stick chooses.
+- **Abilities** are on the view button: **hold View, then press X or Y.**
   Every other button on the pad is spoken for and Start belongs to Roblox, so the
   pause menu was the only thing that could afford to share — a tap still opens
-  it, and a hold opens the ability layer instead.
-- **R3**, the right stick's own click, pings; held, it opens the message wheel and
-  the same stick chooses.
-- Every menu takes the stick and A/B.
+  it, and a hold opens the ability layer instead. For a walrus the same button is
+  SPECIAL.
+- Every menu takes the stick, A and B, and LB and RB for its tabs.
+
+On a PlayStation controller the screen says L1, R1, L2 and R2 where this page says LB,
+RB, LT and RT.
+
+**If you had changed a button before LB and RB went round the weapons**, you keep it
+unless it is one that another verb has now. Then your verb goes back to the button it
+ships with, because one press may not do two things. SETTINGS, CONTROLS says which
+button each verb is on.
 
 Nothing draws a keyboard glyph on a controller. If you see a letter on a prompt
 that is not a face button, that is a bug — report it with the screen it was on.
@@ -342,7 +481,8 @@ that is not a face button, that is a bug — report it with the screen it was on
 | | Check |
 |---|---|
 | **Computer** | Does one flick of the wheel swap your guns once, and never with a menu open or right after a shove? Does Y come back to the weapon you had? |
-| **Touch** | Can you revive a downed teammate? Take a medkit and use it, and have your rifle back after? Does a tap on the ammo counter swap your guns? Place and confirm an ability? Does every pad button read without its word? Do the seconds on an ability's button count down to a bright picture? Can a thumb on JUMP ever set the prompt off? Dead, do FIRE and AIM show arrows that change who you watch? |
-| **Controller** | Does every prompt name a face button rather than a letter? Can you reach every menu without touching a mouse? |
+| **Touch** | Is JUMP the first button you find? Held, does it go on jumping, and does a tap just before you land still count? Does the view turn, at the speed it always does, while the thumb that slides is on FIRE? In your first rounds, does every button have its word? Can you revive a downed teammate? Take a medkit and use it, and have your rifle back after? Does a tap on the ammo counter swap your guns? Place and confirm an ability? Does every pad button read without its word? Do the seconds on an ability's button count down to a bright picture? Can a thumb on the pad ever set the prompt off? On the floor, is what works still lit and the rest grey? Dead, do FIRE and AIM show arrows that change who you watch? |
+| **Controller** | Do RB and LB go round your weapons one step for every press, however fast? Does R3 shove? Does D-pad ◄ mark a thing, and held, does the right stick choose from the wheel? In the shop, do LB and RB go through the categories and leave your weapon alone? Does every prompt name a face button rather than a letter? Can you reach every menu without touching a mouse? |
 | **Tablet** | Does the JUMP button work? This is the one open report on the list — see docs/BACKLOG.md #1. |
+| **All three** | Does a tip ever tell you something you had just done, or come back once it had its tick? Does it name the button that verb is really on, after you have moved it in SETTINGS as well? |
 | **All three** | Does the round-timer area of the screen ever stack two cards on one another? Does a tap on ping mark the thing for the other player, with the right name? Does holding it open the wheel, does the view hold still meanwhile, and does the other player see and hear the line? |

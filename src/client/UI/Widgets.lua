@@ -36,10 +36,12 @@
 	when to play without any of those screens telling it.
 ]]
 
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AudioConfig = require(Shared.Config.AudioConfig)
@@ -56,6 +58,7 @@ local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local MOTION = UITheme.Motion
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local BRACKET = UITheme.Bracket
 local GRIME = UITheme.Grime
 local SHOP_FX = UITheme.ShopFx
@@ -74,8 +77,9 @@ function Widgets.frame(parent: Instance, name: string, color: Color3?, transpare
 	return frame
 end
 
---[[ A hairline. Every division in this interface is one pixel of border or
-     accent — never a panel, never a card, never a drop shadow. ]]
+--[[ A hairline, side to side: what the menu's own page and the vote divide with. On
+     a panel or a board, where it would run into the round line, it is Widgets.glow
+     in the border's grey. ]]
 function Widgets.rule(parent: Instance, name: string, color: Color3?): Frame
 	local rule = Widgets.frame(parent, name, color or COLOR.Border, 0)
 	rule.Size = UDim2.new(1, 0, 0, LAYOUT.BorderThickness)
@@ -144,8 +148,9 @@ function Widgets.button(parent: Instance, name: string): TextButton
 	return button
 end
 
---[[ A one-pixel outline on an existing object, in the theme's border colour.
-     Returned so a caller can recolour it on hover without looking it up. ]]
+--[[ An outline on an existing object, in the theme's border colour. Returned so a
+     caller can recolour it on hover without looking it up. A box that is round has
+     Widgets.edge below instead. ]]
 function Widgets.stroke(parent: GuiObject, color: Color3?, thickness: number?): UIStroke
 	local stroke = Instance.new("UIStroke")
 	--[[ Border, always. Every caller means an outline, and the default
@@ -156,6 +161,311 @@ function Widgets.stroke(parent: GuiObject, color: Color3?, thickness: number?): 
 	stroke.Thickness = thickness or LAYOUT.BorderThickness
 	stroke.Parent = parent
 	return stroke
+end
+
+--[[
+	Rounds an object: by a radius of UITheme.Shape, or with none given all the way,
+	which is what a bar, a pip and a dot want at any size. Asked again, it changes
+	the corner it made.
+
+	A corner does not clip what is inside the box. A fill, a stripe or a picture
+	that reaches into one draws its own square corner over it, so it gets a corner
+	of its own or stands clear.
+]]
+function Widgets.round(object: GuiObject, radius: number?): UICorner
+	local corner = object:FindFirstChildOfClass("UICorner") or Instance.new("UICorner")
+	corner.CornerRadius = if radius then UDim.new(0, radius) else UDim.new(0.5, 0)
+	corner.Parent = object
+	return corner
+end
+
+--[[
+	The line round a box of the HUD, a board or a panel: thin, round with the box,
+	and half see-through while it is the resting grey. Any other colour is saying
+	something (in your hands, running out, yours) and is drawn solid, so a caller
+	only ever sets its Color, as on Widgets.stroke.
+]]
+function Widgets.edge(object: GuiObject, radius: number?, color: Color3?, thickness: number?): UIStroke
+	Widgets.round(object, radius)
+	local stroke = Widgets.stroke(object, color, thickness or SHAPE.Edge)
+	local function follow()
+		stroke.Transparency = if stroke.Color == COLOR.Border then SHAPE.EdgeRest else 0
+	end
+	follow()
+	stroke:GetPropertyChangedSignal("Color"):Connect(follow)
+	return stroke
+end
+
+--[[ A line of light: what stands under a title, where the tape was. As wide as its
+     parent, bright in the middle and gone before either end, so it never meets a
+     round corner. ]]
+function Widgets.glow(parent: Instance, name: string, tone: Color3?, height: number?): Frame
+	local line = Widgets.frame(parent, name, tone or COLOR.Accent, 0)
+	line.Size = UDim2.new(1, 0, 0, height or SHAPE.Glow)
+	local fade = Instance.new("UIGradient")
+	fade.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(SHAPE.GlowFade, 0.1),
+		NumberSequenceKeypoint.new(1 - SHAPE.GlowFade, 0.1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	fade.Parent = line
+	return line
+end
+
+--[[ A colour down the left of a card or a row: whose it is, what state it is in. A
+     short round pill, clear of both corners. The words beside it start at
+     StripeText. ]]
+Widgets.StripeText = SHAPE.StripeInset + SHAPE.StripeWidth + 8
+function Widgets.stripe(parent: GuiObject, name: string, color: Color3?): Frame
+	local stripe = Widgets.frame(parent, name, color or COLOR.Accent, 0)
+	stripe.AnchorPoint = Vector2.new(0, 0.5)
+	stripe.Position = UDim2.new(0, SHAPE.StripeInset, 0.5, 0)
+	stripe.Size = UDim2.new(0, SHAPE.StripeWidth, 1, -SHAPE.Row * 2)
+	Widgets.round(stripe)
+	return stripe
+end
+
+--[[ The size of the fill in a round bar `height` tall, `alpha` (0 to 1) of the way
+     along. Never narrower than it is tall: a sliver would be cut square, and stick
+     out of the bar's round end. A bar with nothing in it hides its fill. ]]
+function Widgets.fillSize(alpha: number, height: number): UDim2
+	local share = math.clamp(alpha, 0, 1)
+	return UDim2.new(share, (1 - share) * height, 1, 0)
+end
+
+-- Fills a bar whose fill nothing is moving.
+function Widgets.setFill(fill: GuiObject, alpha: number, height: number)
+	fill.Size = Widgets.fillSize(alpha, height)
+	fill.Visible = alpha > 0
+end
+
+--[[
+	What a row of a list stands on: a soft round plate a hair shorter than the row.
+	The rows themselves go on touching, so a finger that lands between two is still on
+	one of them, and it is the plates that stand apart.
+
+	`plateLook` says which of its three looks it has: at rest, under the cursor, or
+	the one that is picked.
+]]
+local PLATE_GAP = 4
+local PLATE_LOOKS = table.freeze({
+	rest = table.freeze({ color = COLOR.PanelRaised, transparency = 0.45 }),
+	-- Enough to answer the pointer, and less than what the picked one has.
+	over = table.freeze({ color = COLOR.TextPrimary, transparency = 0.88 }),
+	picked = table.freeze({ color = COLOR.Accent, transparency = 0.86 }),
+})
+
+function Widgets.plateLook(plate: GuiObject, look: "rest" | "over" | "picked")
+	local paint = PLATE_LOOKS[look]
+	plate.BackgroundColor3 = paint.color
+	plate.BackgroundTransparency = paint.transparency
+end
+
+-- `left` and `right`: how far in from the ends of the row it stands, where a row is wider than what is drawn of it.
+function Widgets.plate(row: GuiObject, left: number?, right: number?): Frame
+	local plate = Widgets.frame(row, "Plate")
+	plate.Position = UDim2.fromOffset(left or 0, PLATE_GAP / 2)
+	plate.Size = UDim2.new(1, -(left or 0) - (right or 0), 1, -PLATE_GAP)
+	-- Under everything else on the row, whatever is made first.
+	plate.ZIndex = 0
+	Widgets.round(plate, SHAPE.Row)
+	Widgets.plateLook(plate, "rest")
+	return plate
+end
+
+-- One line, as wide as it likes. GetTextSize wraps at the bound it is given.
+local TITLE_BOUND = Vector2.new(9999, 100)
+-- Ems a character if TextService will not answer: wider than any capital in SpecialElite.
+local TITLE_GUESS = 0.75
+
+-- How wide a line of text is drawn, or nil if Roblox cannot say. It never yields.
+local function inkWidth(text: string, size: number, font: Enum.Font): number?
+	local ok, bounds = pcall(function()
+		return TextService:GetTextSize(text, size, font, TITLE_BOUND)
+	end)
+	return if ok and typeof(bounds) == "Vector2" then bounds.X else nil
+end
+
+--[[
+	A word on a small round plate: what a thing costs, that it is yours, that it is
+	the one in use. `say` puts the word on it, makes the plate as wide as that needs
+	and returns how wide; with nothing to say it is not there.
+]]
+export type Chip = {
+	box: Frame,
+	label: TextLabel,
+	say: (text: string, color: Color3?) -> number,
+}
+local CHIP_PAD = 8
+
+function Widgets.chip(parent: Instance, name: string, font: Enum.Font, size: number, color: Color3): Chip
+	local box = Widgets.frame(parent, name, color, 0.88)
+	Widgets.round(box, SHAPE.Piece)
+	local label = Widgets.label(box, "Label", font, size, color)
+	label.Size = UDim2.fromScale(1, 1)
+	label.TextXAlignment = Enum.TextXAlignment.Center
+
+	local function say(text: string, tone: Color3?): number
+		label.Text = text
+		if tone then
+			label.TextColor3 = tone
+			box.BackgroundColor3 = tone
+		end
+		box.Visible = text ~= ""
+		local ink = inkWidth(text, size, font) or (utf8.len(text) or #text) * size * TITLE_GUESS
+		local width = math.ceil(ink) + CHIP_PAD * 2
+		box.Size = UDim2.fromOffset(width, size + CHIP_PAD)
+		return width
+	end
+	return { box = box, label = label, say = say }
+end
+
+--[[
+	A switch: a round knob in a round slot, at the left end for off and at the right,
+	with the slot lit, for on. `set` slides it there, or with `still` (a page being
+	drawn) and under Reduce Motion has it there at once.
+]]
+export type Switch = { slot: Frame, set: (on: boolean, still: boolean?) -> () }
+local SWITCH_WIDTH = 34
+local SWITCH_HEIGHT = 18
+local SWITCH_INSET = 3
+local SWITCH_INFO = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+function Widgets.switch(parent: Instance, name: string): Switch
+	local slot = Widgets.frame(parent, name, COLOR.Background, 0.2)
+	slot.Size = UDim2.fromOffset(SWITCH_WIDTH, SWITCH_HEIGHT)
+	local line = Widgets.edge(slot, nil, COLOR.Border)
+	local across = SWITCH_HEIGHT - SWITCH_INSET * 2
+	local knob = Widgets.frame(slot, "Knob", COLOR.TextDim, 0)
+	knob.Size = UDim2.fromOffset(across, across)
+	Widgets.round(knob)
+
+	local function set(on: boolean, still: boolean?)
+		local goal = {
+			Position = UDim2.fromOffset(
+				if on then SWITCH_WIDTH - SWITCH_INSET - across else SWITCH_INSET,
+				SWITCH_INSET
+			),
+			BackgroundColor3 = if on then COLOR.AccentBright else COLOR.TextDim,
+		}
+		slot.BackgroundColor3 = if on then COLOR.AccentDim else COLOR.Background
+		line.Color = if on then COLOR.Accent else COLOR.Border
+		if still or UiMotion.isReduced() then
+			knob.Position = goal.Position
+			knob.BackgroundColor3 = goal.BackgroundColor3
+		else
+			TweenService:Create(knob, SWITCH_INFO, goal):Play()
+		end
+	end
+	set(false, true)
+	return { slot = slot, set = set }
+end
+
+--[[
+	One tab of a row: its word, and while it is the one that is open a soft round
+	plate behind it with a pill of light at its foot. The button is the whole of its
+	share of the row, so there is no gap between two tabs for a finger to land in.
+]]
+export type Tab = { button: TextButton, label: TextLabel, choose: (on: boolean) -> () }
+local TAB_GAP = 6
+local TAB_LIGHT = 3
+
+-- The `index`th of `total` in a row that runs from one side of a panel to the other.
+function Widgets.tab(parent: Instance, name: string, text: string, index: number, total: number): Tab
+	local button = Widgets.button(parent, name)
+	button.Size = UDim2.new(1 / total, 0, 1, 0)
+	button.Position = UDim2.new((index - 1) / total, 0, 0, 0)
+	Widgets.round(button, SHAPE.Row)
+
+	-- The outermost two stop where the panel's words do.
+	local left = if index == 1 then LAYOUT.PanelPadding else TAB_GAP / 2
+	local right = if index == total then LAYOUT.PanelPadding else TAB_GAP / 2
+	local plate = Widgets.plate(button, left, right)
+	Widgets.plateLook(plate, "picked")
+	local light = Widgets.frame(plate, "Light", COLOR.Accent, 0)
+	light.AnchorPoint = Vector2.new(0.5, 1)
+	light.Position = UDim2.new(0.5, 0, 1, -2)
+	light.Size = UDim2.new(0.4, 0, 0, TAB_LIGHT)
+	Widgets.round(light)
+	local label = Widgets.label(button, "Label", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
+	label.Position = UDim2.fromOffset(left, 0)
+	label.Size = UDim2.new(1, -left - right, 1, 0)
+	label.TextXAlignment = Enum.TextXAlignment.Center
+	label.Text = text
+
+	local function choose(on: boolean)
+		plate.BackgroundTransparency = if on then PLATE_LOOKS.picked.transparency else 1
+		light.Visible = on
+		label.TextColor3 = if on then COLOR.AccentBright else COLOR.TextSecondary
+	end
+	choose(false)
+	return { button = button, label = label, choose = choose }
+end
+
+--[[
+	Tells what is drawn on a button when it is held down: `show(true)` as the mouse, a
+	finger or a controller's A goes down on it, `show(false)` as that lets go or slides
+	off.
+
+	The button itself stays where it is (MenuFeel, THE HIT RECT NEVER MOVES): a press
+	that moved or shrank it would take its edge out from under the pointer, and a
+	button let go outside itself is never pressed. What moves is what is drawn on it.
+]]
+local presses: { [GuiButton]: (down: boolean) -> () } = {}
+local held: ((down: boolean) -> ())? = nil
+
+local function letGo()
+	local show = held
+	held = nil
+	if show then
+		show(false)
+	end
+end
+
+local function goDown(show: (down: boolean) -> ())
+	if held ~= show then
+		letGo()
+		held = show
+		show(true)
+	end
+end
+
+UserInputService.InputBegan:Connect(function(input: InputObject)
+	local selected = if input.KeyCode == Enum.KeyCode.ButtonA then GuiService.SelectedObject else nil
+	local show = selected and presses[selected :: GuiButton]
+	if show then
+		goDown(show)
+	end
+end)
+-- Wherever it lets go: a finger lifted off a button never tells the button.
+UserInputService.InputEnded:Connect(function(input: InputObject)
+	local kind = input.UserInputType
+	if
+		kind == Enum.UserInputType.MouseButton1
+		or kind == Enum.UserInputType.Touch
+		or input.KeyCode == Enum.KeyCode.ButtonA
+	then
+		letGo()
+	end
+end)
+
+function Widgets.press(trove: any, button: GuiButton, show: (down: boolean) -> ())
+	presses[button] = show
+	trove:connect(button.MouseButton1Down, function()
+		goDown(show)
+	end)
+	trove:connect(button.MouseLeave, function()
+		if held == show then
+			letGo()
+		end
+	end)
+	trove:add(function()
+		presses[button] = nil
+		if held == show then
+			held = nil
+		end
+	end)
 end
 
 --[[
@@ -191,10 +501,10 @@ end
 --[[
 	The chrome every modal panel in this game wears.
 
-	Scrim, centred panel, one-pixel outline, a title on the left, a CLOSE on the
-	right, and the accent rule that separates the header from the body. Four
-	screens built that same sequence by hand and no two of them agreed on the
-	numbers — see UITheme.Panel for what the drift actually looked like.
+	Scrim, centred panel, round corners and a quiet line round it, a title on the
+	left, a CLOSE on the right, and the line of light that separates the header from
+	the body. Four screens built that same sequence by hand and no two of them agreed
+	on the numbers — see UITheme.Panel for what the drift actually looked like.
 
 	The caller supplies only what is genuinely its own: how wide it wants to be
 	and what happens when the player leaves. Everything else comes from the
@@ -206,12 +516,13 @@ end
 	imposed from here would only be overwritten a frame later.
 ]]
 --[[
-	Four corner brackets on an existing frame.
+	Four corner brackets on an existing frame: the main menu's PLAY and its one-sheet,
+	and nothing that is round (docs/LOOK.md).
 
 	Parented to the frame and sized in offsets, so they follow it through every
 	resize without anything recomputing them. Drawn OVER the content on purpose:
 	a bracket that a scrolling list slides under stops reading as part of the
-	panel's edge.
+	frame's edge.
 ]]
 function Widgets.brackets(frame: GuiObject, color: Color3?): ()
 	local tint = color or COLOR.Accent
@@ -242,7 +553,9 @@ function Widgets.brackets(frame: GuiObject, color: Color3?): ()
 end
 
 --[[
-	A band of quarantine tape — hard-edged diagonal caution stripes.
+	A band of quarantine tape — hard-edged diagonal caution stripes: on the menu's
+	paper and the vote's, on a wave's card and a boss's. A panel's title has a line of
+	light under it instead (Widgets.glow).
 
 	Built from a UIGradient rather than an image, which matters for three
 	reasons: it needs no uploaded asset (and this place's asset permissions are
@@ -322,6 +635,9 @@ export type PanelOptions = {
 	     should — it is the one screen where the metaphor is literal, and a door
 	     on every panel would be a door nobody notices by the third. ]]
 	door: string?,
+	--[[ Whole all the way down, without the fade toward its foot. For what opens over
+	     the HUD: on a phone the hotbar is under it, and was read through its last line. ]]
+	whole: boolean?,
 }
 
 -- ── the rise ────────────────────────────────────────────────────────────────
@@ -360,8 +676,8 @@ local SCRIM_INFO = TweenInfo.new(SHOP_FX.ScrimTime, MOTION.Easing, MOTION.Easing
 	The shop's door.
 
 	A slatted shutter over everything below the header, which rolls up into the
-	header on every open while the tape above it crawls one stripe, as if the
-	roller were dragging it. When the bottom rail reaches the top it flashes
+	header on every open while the line of light above it runs in from the left, as
+	if the roller were winding it. When the bottom rail reaches the top it flashes
 	AccentBright for one frame — the door hitting its stop — and the whole thing
 	is gone.
 
@@ -375,24 +691,27 @@ local SCRIM_INFO = TweenInfo.new(SHOP_FX.ScrimTime, MOTION.Easing, MOTION.Easing
 	slat staying the size it was.
 
 	It stops ShopFx.RailThickness short of the top, so the rail is still inside
-	the clip, just under the tape, for the frame it flashes in.
+	the clip, just under the line of light, for the frame it flashes in.
+
+	── WHY IT IS TALLER THAN THE BODY ──────────────────────────────────────────
+	The panel's two lower corners are round, and a clip cuts square, so the shutter
+	has the panel's corner itself. Its upper two would leave gaps under the header:
+	it starts that much higher up, where the clip cuts them off.
 
 	── ITS PLACE IN THE STACK ──────────────────────────────────────────────────
 	At the panel's ZIndex + 5. Everything a screen builds on the panel takes the
-	default ZIndex, so the door covers all of it; the corner brackets are at +6
-	and stay crisp on top of the door, which is what keeps the panel reading as
-	one object through the whole roll. A screen that wants this door must not
-	give its own children a ZIndex of 6 or more.
+	default ZIndex, so the door covers all of it. A screen that wants this door must
+	not give its own children a ZIndex of 6 or more.
 
 	It is a Frame, and a Frame never takes a click, so the rows under it are as
 	live while it rolls as they are after.
 ]]
 -- In, not out: the door accelerates into its housing and stops dead at the top.
 local ROLL_INFO = TweenInfo.new(SHOP_FX.ShutterTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-local CRAWL_INFO = TweenInfo.new(SHOP_FX.ShutterTime, Enum.EasingStyle.Linear)
+local LIGHT_INFO = TweenInfo.new(SHOP_FX.ShutterTime, Enum.EasingStyle.Linear)
 
-local SHUTTER_DOWN = UDim2.fromScale(0, 0)
-local SHUTTER_UP = UDim2.new(0, 0, -1, SHOP_FX.RailThickness)
+local SHUTTER_DOWN = UDim2.fromOffset(0, -SHAPE.Modal)
+local SHUTTER_UP = UDim2.new(0, 0, -1, SHOP_FX.RailThickness - SHAPE.Modal)
 
 --[[ The rail's flash is held for this many frame-starts. A tween finishes
      wherever in the frame Roblox steps it, so hiding on the first one can land
@@ -405,27 +724,15 @@ local FLASH_FRAMES = 2
 local MAX_SLATS = 10
 
 --[[ A slat's lit face and the groove under it, as MULTIPLIERS on the shutter's
-     PanelRaised fill — a UIGradient's colour multiplies the frame's, exactly as
-     the tape's does. TextPrimary leaves the face at very nearly PanelRaised and
+     PanelRaised fill — a UIGradient's colour multiplies the frame's. TextPrimary leaves the face at very nearly PanelRaised and
      Border takes the groove down to about the Background black: dark metal,
      lit from above, in the panel's own colours. No new colour, and no literal
      one. ]]
 local SLAT_FACE = COLOR.TextPrimary
 local SLAT_GROOVE = COLOR.Border
 
---[[
-	One stripe of the tape, as a distance in the gradient's Offset.
-
-	The tape is STRIPE.Count bands of alternating light and dark, laid along a
-	gradient turned STRIPE.Rotation degrees, so one stripe — a light band and the
-	dark one after it — is 2 / Count of the gradient's length along that turned
-	axis. Offset moves the gradient along the band's own width, so the same
-	stripe measured that way is longer by 1 / cos(Rotation). A crawl of exactly
-	that much lands the pattern on itself, which is what lets it start one stripe
-	back and end at rest with nothing to snap.
-]]
-local TAPE_STRIPE = (2 / STRIPE.Count) / math.max(math.abs(math.cos(math.rad(STRIPE.Rotation))), 0.05)
-local TAPE_BACK = Vector2.new(-TAPE_STRIPE, 0)
+-- Where the line of light starts from as the door goes up: a whole width to the left, all of it out of sight.
+local LIGHT_BACK = Vector2.new(-1, 0)
 
 --[[ The slats: each one a ramp from lit face to groove, then a hard edge into
      the next — the hazard tape's STRIPE_EPSILON trick, two keypoints a slat. ]]
@@ -453,8 +760,8 @@ type Door = {
 	stop: () -> (),
 }
 
---[[ Builds the door, hidden, over `frame`'s body. `rule` is the header tape: its
-     height says where the body starts and its gradient is what crawls. ]]
+--[[ Builds the door, hidden, over `frame`'s body. `rule` is the line of light under
+     the title: its height says where the body starts, and it runs in on its gradient. ]]
 local function buildDoor(frame: Frame, rule: Frame, trove: any): Door
 	local top = PANEL.HeaderHeight + rule.Size.Y.Offset
 
@@ -466,8 +773,9 @@ local function buildDoor(frame: Frame, rule: Frame, trove: any): Door
 	door.Visible = false
 
 	local shutter = Widgets.frame(door, "Shutter", COLOR.PanelRaised, 0)
-	shutter.Size = UDim2.fromScale(1, 1)
+	shutter.Size = UDim2.new(1, 0, 1, SHAPE.Modal)
 	shutter.Position = SHUTTER_DOWN
+	Widgets.round(shutter, SHAPE.Modal)
 	local slats = Instance.new("UIGradient")
 	slats.Name = "Slats"
 	-- Ninety degrees runs the gradient top to bottom, so the slats lie flat.
@@ -475,16 +783,17 @@ local function buildDoor(frame: Frame, rule: Frame, trove: any): Door
 	slats.Color = SLATS
 	slats.Parent = shutter
 
-	-- A child of the shutter, so the slats' gradient never touches it.
+	-- A child of the shutter, so the slats' gradient never touches it. From corner to corner of its foot.
 	local rail = Widgets.frame(shutter, "Rail", COLOR.Accent, 0)
-	rail.AnchorPoint = Vector2.new(0, 1)
-	rail.Position = UDim2.fromScale(0, 1)
-	rail.Size = UDim2.new(1, 0, 0, SHOP_FX.RailThickness)
+	rail.AnchorPoint = Vector2.new(0.5, 1)
+	rail.Position = UDim2.fromScale(0.5, 1)
+	rail.Size = UDim2.new(1, -SHAPE.Modal * 2, 0, SHOP_FX.RailThickness)
+	Widgets.round(rail)
 
-	local tape = rule:FindFirstChildWhichIsA("UIGradient")
+	local light = rule:FindFirstChildWhichIsA("UIGradient")
 	local roll = trove:add(TweenService:Create(shutter, ROLL_INFO, { Position = SHUTTER_UP }))
-	local crawl = if tape
-		then trove:add(TweenService:Create(tape, CRAWL_INFO, { Offset = Vector2.zero }))
+	local run = if light
+		then trove:add(TweenService:Create(light, LIGHT_INFO, { Offset = Vector2.zero }))
 		else nil
 
 	local flash: RBXScriptConnection? = nil
@@ -500,15 +809,15 @@ local function buildDoor(frame: Frame, rule: Frame, trove: any): Door
 	-- Everything back at rest and out of sight. Safe to call at any point.
 	local function stop()
 		roll:Cancel()
-		if crawl then
-			crawl:Cancel()
+		if run then
+			run:Cancel()
 		end
 		endFlash()
 		door.Visible = false
 		shutter.Position = SHUTTER_DOWN
 		rail.BackgroundColor3 = COLOR.Accent
-		if tape then
-			tape.Offset = Vector2.zero
+		if light then
+			light.Offset = Vector2.zero
 		end
 	end
 
@@ -532,8 +841,8 @@ local function buildDoor(frame: Frame, rule: Frame, trove: any): Door
 	end)
 	trove:add(function()
 		roll:Cancel()
-		if crawl then
-			crawl:Cancel()
+		if run then
+			run:Cancel()
 		end
 		endFlash()
 	end)
@@ -541,12 +850,12 @@ local function buildDoor(frame: Frame, rule: Frame, trove: any): Door
 	local function play()
 		stop()
 		door.Visible = true
-		if tape then
-			tape.Offset = TAPE_BACK
+		if light then
+			light.Offset = LIGHT_BACK
 		end
 		roll:Play()
-		if crawl then
-			crawl:Play()
+		if run then
+			run:Play()
 		end
 	end
 
@@ -644,6 +953,8 @@ end
 
 -- What CLOSE says. Widgets.fitTitle measures the same word, so the two cannot disagree.
 local CLOSE_WORD = "CLOSE"
+-- The titles Widgets.fitTitle has fitted, and what fits each again where it has to start further in.
+local refits: { [TextLabel]: () -> () } = {}
 
 function Widgets.panel(
 	parent: Instance,
@@ -658,14 +969,13 @@ function Widgets.panel(
 	local frame = Widgets.frame(parent, "Panel", COLOR.Panel, PANEL.Transparency)
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	frame.Position = UDim2.fromScale(0.5, 0.5)
-	Widgets.stroke(frame, COLOR.Border)
-	--[[ The genre pass, applied once here rather than five times. Every modal in
+	--[[ Its shape and its surface, once here rather than twelve times. Every modal in
 	     the game comes through this function — the shop, the loadout screen,
-	     settings, career and play — so a surface treatment added here is a
-	     treatment the whole interface gets, and one that cannot drift between
-	     screens because there is only one of it. ]]
-	Widgets.grime(frame)
-	Widgets.brackets(frame)
+	     settings, career, play and the boards — so none of them can drift. ]]
+	Widgets.edge(frame, SHAPE.Modal)
+	if not (opts and opts.whole) then
+		Widgets.grime(frame)
+	end
 
 	--[[ Vertically centred in the header rather than sat at a fixed offset, so
 	     the title and the CLOSE opposite it share a baseline no matter what the
@@ -688,18 +998,28 @@ function Widgets.panel(
 		local insets = SafeArea.read()
 		local factor = frame.AbsoluteSize.X / math.max(frame.Size.X.Offset, 1)
 		local x = LAYOUT.PanelPadding
-		if factor > 0 and frame.AbsolutePosition.Y / factor < insets.top then
+		-- Roblox counts AbsolutePosition from under its bar, and SafeArea from the top of the glass.
+		local top = frame.AbsolutePosition.Y + GuiService:GetGuiInset().Y
+		if factor > 0 and top / factor < insets.top then
 			x = math.max(x, insets.left - frame.AbsolutePosition.X / factor + LAYOUT.PanelPadding)
 		end
 		title.Position = UDim2.fromOffset(math.ceil(x), 0)
+		if refits[title] then
+			refits[title]()
+		end
 	end
 	trove:connect(frame:GetPropertyChangedSignal("AbsolutePosition"), clearOfRoblox)
 	trove:connect(frame:GetPropertyChangedSignal("AbsoluteSize"), clearOfRoblox)
+	trove:add(function()
+		refits[title] = nil
+	end)
 
 	local close = Widgets.button(frame, "Close")
 	close.AnchorPoint = Vector2.new(1, 0)
 	close.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, 0)
 	close.Size = UDim2.fromOffset(PANEL.CloseWidth, PANEL.HeaderHeight)
+	-- Nothing is drawn on it: this is the shape of a controller's outline round it.
+	Widgets.round(close, SHAPE.Row)
 	local closeLabel = Widgets.label(close, "Label", FONT.Heading, TEXT.Body, COLOR.TextSecondary)
 	closeLabel.Size = UDim2.fromScale(1, 1)
 	closeLabel.TextXAlignment = Enum.TextXAlignment.Right
@@ -707,13 +1027,9 @@ function Widgets.panel(
 	Widgets.hover(trove, close, closeLabel)
 	trove:connect(close.Activated, onClose)
 
-	--[[ Tape, not a rule. This was a two-pixel bright line, which is the header
-	     underline of every dark app ever made. Every modal in the game comes
-	     through this function, so one change here puts a band of caution stripes
-	     under the title of the shop, the loadout, settings, career and play at
-	     once — and it is the single loudest thing available for saying what kind
-	     of game this is. ]]
-	local rule = Widgets.hazardBand(frame, "HeadRule")
+	--[[ A line of light, gone before it gets to either side, so it never meets the
+	     round line of the panel. ]]
+	local rule = Widgets.glow(frame, "HeadRule")
 	rule.Position = UDim2.fromOffset(0, PANEL.HeaderHeight)
 
 	riseWith(parent, trove, scrim, frame, rule, opts)
@@ -753,25 +1069,19 @@ end
 	so a failure errs small rather than into CLOSE. Never under TEXT.Tiny,
 	which no title here reaches, even in a panel clamped to its narrowest.
 ]]
--- One line, as wide as it likes. GetTextSize wraps at the bound it is given.
-local TITLE_BOUND = Vector2.new(9999, 100)
 -- How far GamepadFocus's highlight reaches outside a button: its 3-px margin and 3-px stroke.
 local CLOSE_FOCUS_RING = 6
--- Ems a character if TextService will not answer: wider than any capital in SpecialElite.
-local TITLE_GUESS = 0.75
-
-local function inkWidth(text: string, size: number, font: Enum.Font): number?
-	local ok, bounds = pcall(function()
-		return TextService:GetTextSize(text, size, font, TITLE_BOUND)
-	end)
-	return if ok and typeof(bounds) == "Vector2" then bounds.X else nil
-end
 
 function Widgets.fitTitle(title: TextLabel, text: string, width: number, clearButton: boolean?)
 	-- CLOSE's lettering, as Widgets.panel draws it; the whole button, and the
 	-- highlight GamepadFocus draws round it, when asked or if it cannot be measured.
 	local lettering = if clearButton then nil else inkWidth(CLOSE_WORD, TEXT.Body, FONT.Heading)
 	local inset = LAYOUT.PanelPadding * 4 + (lettering or PANEL.CloseWidth + CLOSE_FOCUS_RING)
+	-- On a phone it starts further in, past Roblox's own buttons (Widgets.panel).
+	inset += title.Position.X.Offset - LAYOUT.PanelPadding
+	refits[title] = function()
+		Widgets.fitTitle(title, text, width, clearButton)
+	end
 	local room = width - inset
 	local function measure(size: number): number
 		return inkWidth(text, size, title.Font) or (utf8.len(text) or #text) * size * TITLE_GUESS
@@ -789,6 +1099,41 @@ function Widgets.fitTitle(title: TextLabel, text: string, width: number, clearBu
 	title.Text = text
 end
 
+--[[
+	A button to press, on a round key cap: LB, L1. For a sign that stands by itself
+	beside what the button does, at the ends of a row of tabs (UI/TabKeys) and of the
+	gun tiles on the hotbar.
+
+	`say` puts a name on it (UI/Glyph has them) and makes the cap as wide as that
+	needs, and returns how wide that is.
+]]
+export type KeySign = {
+	box: Frame,
+	label: TextLabel,
+	stroke: UIStroke,
+	say: (name: string) -> number,
+}
+
+function Widgets.keySign(parent: Instance, name: string): KeySign
+	local box = Widgets.frame(parent, name, COLOR.PanelRaised, 0.15)
+	local round = Instance.new("UICorner")
+	round.CornerRadius = UDim.new(0, LAYOUT.KeySignRadius)
+	round.Parent = box
+	local label = Widgets.label(box, "Key", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
+	label.Size = UDim2.fromScale(1, 1)
+	label.TextXAlignment = Enum.TextXAlignment.Center
+
+	local function say(text: string): number
+		label.Text = text
+		local ink = inkWidth(text, TEXT.Small, FONT.Heading) or #text * TEXT.Small * TITLE_GUESS
+		local width = math.max(math.ceil(ink) + LAYOUT.KeySignPad * 2, LAYOUT.KeySignHeight)
+		box.Size = UDim2.fromOffset(width, LAYOUT.KeySignHeight)
+		return width
+	end
+	local stroke = Widgets.stroke(box, COLOR.BorderBright, LAYOUT.KeySignEdge)
+	return { box = box, label = label, stroke = stroke, say = say }
+end
+
 --[[ A scrolling surface with the theme's hairline bar. Four screens wrote these
      same eight properties; two of them forgot ScrollingDirection, which is how
      a vertical list ends up draggable sideways into empty space. ]]
@@ -803,6 +1148,20 @@ function Widgets.scroller(parent: Instance, name: string): ScrollingFrame
 	scroller.ScrollingDirection = Enum.ScrollingDirection.Y
 	scroller.Parent = parent
 	return scroller
+end
+
+--[[ Room at the sides of a list for the lines round its rows. A line is drawn outside
+     its box, and a list cuts off what is outside itself: rows as wide as the list kept
+     their corners and lost their sides. ]]
+Widgets.LineRoom = 2
+function Widgets.lineRoom(list: ScrollingFrame)
+	local room = UDim.new(0, Widgets.LineRoom)
+	local padding = Instance.new("UIPadding")
+	padding.PaddingLeft = room
+	padding.PaddingRight = room
+	padding.PaddingTop = room
+	padding.PaddingBottom = room
+	padding.Parent = list
 end
 
 --[[ A vertical list layout with even spacing. The single most repeated four
@@ -831,44 +1190,55 @@ function Widgets.hover(trove: any, button: GuiButton, label: TextLabel, color: C
 end
 
 --[[
-	The wash a list row gets under the cursor.
+	The wash a list row gets under the cursor: on the row itself, which has a round
+	corner of its own, or on the plate it stands on.
 
 	Every row in this interface is a target and until now only the settings rows
 	admitted it: a shop row and a loadout pick row did nothing at all on hover, so
-	the same-looking row in two panels behaved differently. A near-invisible white
-	at 0.88 is enough — this is a pointer confirmation, not a selection state, and
-	anything stronger competes with the row that IS selected.
-]]
-local ROW_HOVER = 0.88
+	the same-looking row in two panels behaved differently.
 
---[[ `restore` is for a list whose rows also have a RESTING fill — a selected
-     shop row sits at 0.9 — because clearing to fully transparent on mouse-leave
-     would wipe the selection until the next redraw. Pass the function that owns
-     that state and it stays the only thing that decides it. ]]
-function Widgets.rowHover(trove: any, button: GuiButton, restore: (() -> ())?)
+	`restore` is for a list whose rows also have a RESTING fill — a selected shop
+	row sits at 0.9 — because putting it back to nothing on mouse-leave would wipe
+	the selection until the next redraw. Pass the function that owns that state and
+	it stays the only thing that decides it.
+]]
+function Widgets.rowHover(trove: any, button: GuiButton, restore: (() -> ())?, plate: GuiObject?)
 	trove:connect(button.MouseEnter, function()
-		button.BackgroundColor3 = COLOR.TextPrimary
-		button.BackgroundTransparency = ROW_HOVER
+		Widgets.plateLook(plate or button, "over")
 	end)
 	trove:connect(button.MouseLeave, function()
 		if restore then
 			restore()
+		elseif plate then
+			Widgets.plateLook(plate, "rest")
 		else
 			button.BackgroundTransparency = 1
 		end
 	end)
 end
 
---[[ The outline lift a raised card or entry gets under the cursor. Four screens
-     wrote this same two-connection pair by hand. Returns nothing; the caller
-     keeps its own reference to the stroke for the SELECTED state, which is a
-     different thing and outlives the pointer. ]]
+--[[ The outline lift a raised card or entry gets under the cursor, and the dark it
+     goes while it is held down. Four screens wrote this by hand. Returns nothing;
+     the caller keeps its own reference to the stroke for the SELECTED state, which
+     is a different thing and outlives the pointer. ]]
+local PRESSED = 0.55
 function Widgets.outlineHover(trove: any, button: GuiButton, stroke: UIStroke)
 	trove:connect(button.MouseEnter, function()
 		stroke.Color = COLOR.BorderBright
 	end)
 	trove:connect(button.MouseLeave, function()
 		stroke.Color = COLOR.Border
+	end)
+	local rest, down = button.BackgroundColor3, button.BackgroundColor3
+	Widgets.press(trove, button, function(pressed: boolean)
+		if pressed then
+			rest = button.BackgroundColor3
+			down = rest:Lerp(COLOR.Background, PRESSED)
+			button.BackgroundColor3 = down
+		elseif button.BackgroundColor3 == down then
+			-- Unless what the press did has given it another colour meanwhile.
+			button.BackgroundColor3 = rest
+		end
 	end)
 end
 

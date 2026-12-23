@@ -26,7 +26,9 @@ the game plays.
              chest, the Jockey at the head, the carry at the Charger's front,
              the pummel's feet at the Charger, and the pistol forearm on the
              aim (low, level and high, to the left, ahead and to the right),
-             with the hand at the shooter's eye when aimed straight ahead;
+             with the hand at the shooter's eye when aimed straight ahead; and
+             the slide: hips low, a leg well out in front and near the floor,
+             the head no higher than a crouch, the hands off the ground;
           8  2-7 again over 2.4 s of motion and every sub-state, 0.08 looser;
           9  every transition in SurvivorPoseConfig.Blend, lifted the way the
              game lifts a blend (PoseRig.liftToFloor, its floor lowered only as
@@ -68,8 +70,9 @@ the game plays.
         poses too.
 
 It ports, function for function, PoseRig's solver (spec A4: rest rotations, the
-joint formula, the root joint solved in target space, the R6 chord fold, FK and
-the ledge IK with the elbow taken from its hinge), its pure fits (the floor fit
+joint formula, the root joint solved in target space, the R6 chord fold, a
+slide's twist and held arms, FK and the ledge IK with the elbow taken from its
+hinge), its pure fits (the floor fit
 and the raise-only clamp, wallFold, liftToFloor, ledgeHang, ledgeTargets), the
 rest of A5 (the ledge frame, the carry frame, the partner yaw), the motion and
 sub-states (B3, the aim's yaw turning the arm about the vertical), the
@@ -132,8 +135,8 @@ BEND_FIELDS = ("elbowR", "elbowL", "kneeR", "kneeL")
 WORD_FIELDS = {
     "anchor": ("floor", "root", "ledge", "carry"),
     "mask": ("full", "upper"),
-    "face": ("root", "partner", "wall"),
-    "arms": ("ik", "ikR"),
+    "face": ("root", "partner", "wall", "travel"),
+    "arms": ("ik", "ikR", "hold", "holdR"),
 }
 
 # The numbers this port reads, table by table. A missing one is a config
@@ -154,10 +157,11 @@ REQUIRED = {
     "Charger": ("CarryPelvis", "CarryRootHeight", "VictimOffset", "SlamPeriod", "SlamImpactAt", "SlamLiftEnd",
                 "SlamLift", "SlamTrunk", "SlamHip", "SlamBounce", "SlamArms"),
     "Jockey": ("LeanMax", "RiderOffset"),
+    "Slide": ("TravelYaw", "SlopeMax", "SlopeChest"),
     "Blend": ("ToDowned", "ToDownedVia", "ToDownedViaAt", "PoseToDowned", "LedgeToDowned", "GetUp", "GetUpVia",
               "GetUpViaAt", "ToLedge", "LedgeUp", "LedgeUpFrom", "ToHunter", "ToSmoker", "SmokerSwap", "ToCarry",
-              "CarryToPummel", "ToUpper", "UprightRelease", "ToCorpse", "CorpseFromUpright", "Retarget",
-              "SettleOmega", "SettleZeta", "SettleTrunk", "SettlePelvis"),
+              "CarryToPummel", "ToUpper", "UprightRelease", "ToSlide", "SlideUp", "ToCorpse", "CorpseFromUpright",
+              "Retarget", "SettleOmega", "SettleZeta", "SettleTrunk", "SettlePelvis"),
     "R6Fold": ("ArmUpper", "ArmLower", "LegUpper", "LegLower"),
 }
 
@@ -414,15 +418,16 @@ def read_other(path, table, key):
 
 CFG = None
 FIT = LEDGE = DOWNED = HUNTER_CFG = CHARGER_CFG = JOCKEY_CFG = BLEND = JOLT = FOLD = POSES = MOTION = FLAGS = None
+SLIDE_CFG = None
 HANG_DROP = None
 
 
 def bind(cfg):
     global CFG, FIT, LEDGE, DOWNED, HUNTER_CFG, CHARGER_CFG, JOCKEY_CFG, BLEND, JOLT, FOLD, POSES, MOTION, FLAGS
-    global HANG_DROP
+    global HANG_DROP, SLIDE_CFG
     CFG = cfg
     FLAGS, FIT, LEDGE, DOWNED = cfg["Flags"], cfg["Fit"], cfg["Ledge"], cfg["Downed"]
-    HUNTER_CFG, CHARGER_CFG, JOCKEY_CFG = cfg["Hunter"], cfg["Charger"], cfg["Jockey"]
+    HUNTER_CFG, CHARGER_CFG, JOCKEY_CFG, SLIDE_CFG = cfg["Hunter"], cfg["Charger"], cfg["Jockey"], cfg["Slide"]
     BLEND, JOLT, FOLD, POSES, MOTION = cfg["Blend"], cfg["Jolt"], cfg["R6Fold"], cfg["Poses"], cfg["Motion"]
     HANG_DROP = read_other(MAP_CONFIG, "MapConfig.Ledges", "HangDrop")
 
@@ -1056,10 +1061,19 @@ def compile_pose(raw, kind):
     # Not a config field (the parser refuses it there): the Downed aim's yaw in
     # degrees, which segments() turns the right arm by about F's vertical (D6).
     pose.setdefault(AIM_YAW, 0.0)
+    # Nor is this one: how far a slide's frame is turned from where the body
+    # faces, in degrees (the controller's, from the way the body is going).
+    pose.setdefault(TWIST, 0.0)
     return pose
 
 
-AIM_YAW = "aimYaw"  # PoseRig.segments reads the same field
+AIM_YAW = "aimYaw"  # PoseRig.segments reads the same fields
+TWIST = "twist"
+
+
+def holds(arms, side):
+    """PoseRig's holds: whether a pose leaves this arm in the avatar's own hold."""
+    return arms == "hold" or (arms == "holdR" and side == "R")
 
 
 def copy_pose(pose):
@@ -1073,13 +1087,21 @@ def segments(rig, pose, overrides=None):
     S = {}
     pelvis = angles(*pose["trunk"])
     chest = mul(pelvis, angles(*pose["waist"]))
+    # A slide's twist: the chest and what hangs from it turned back to where
+    # the body faces, about F's vertical, while the legs go on where F points.
+    facing = IDENTITY
+    if pose.get(TWIST):
+        facing = ry(-pose[TWIST])
+        chest = mul(facing, chest)
     S["pelvis"], S["chest"] = pelvis, chest
     S["head"] = mul(chest, angles(*pose["neck"]))
     r6 = rig.kind == "R6"
     overrides = overrides or {}
     for side in "RL":
         held = overrides.get("arm" + side)
-        arm = mul(chest, angles(*pose["shoulder" + side]))
+        # An arm in the avatar's own hold hangs from the facing: the hold does
+        # not lean with the chest. The config's angles stand in for that hold.
+        arm = mul(facing if holds(pose.get("arms"), side) else chest, angles(*pose["shoulder" + side]))
         if side == "R" and pose.get(AIM_YAW):
             # D6: the aim's yaw turns the whole arm about F's vertical (pre-
             # multiplied, in F's frame). Added to shoulderR.y it twisted the arm
@@ -1710,6 +1732,12 @@ def pose_at(sc, t, st):
         lx, lz = st["lean"]
         p["waist"][0] += clamp(lx, -JOCKEY_CFG["LeanMax"], JOCKEY_CFG["LeanMax"])
         p["waist"][2] += clamp(lz, -JOCKEY_CFG["LeanMax"], JOCKEY_CFG["LeanMax"])
+    if "twist" in st:
+        p[TWIST] = st["twist"]
+    if "slope" in st:
+        # The ground's own slope turns the whole frame, floor and all, so what is
+        # left to check in it is what the chest gives back.
+        p["waist"][0] -= SLIDE_CFG["SlopeChest"] * st["slope"]
     if "settle" in st:
         g = st["settle"]
         p["trunk"][0] += BLEND["SettleTrunk"] * g
@@ -1727,6 +1755,7 @@ def pose_at(sc, t, st):
 HUNTER = CHARGER = SMOKER = JOCKEY = None
 PIN_KEYS = ("HunterPin", "HunterFend", "SmokerDrag", "SmokerHold", "ChargerCarry", "ChargerPummel", "JockeyRide",
             "Struggle")
+SLIDE_KEYS = ("Slide", "SlideOneHand")
 LEDGE_ROOT_Y = 5.0  # PoseLineup's ledge mannequins: the root 5.0 up, the lip at 7.6
 LEDGE_WALL = (6.0, 7.6, 2.0)
 
@@ -2007,6 +2036,13 @@ def check_limits(rep, sc, label, pose, extras):
             rep.fail(sc.key, rig, label, 6, "shoulder%s z %.1f outside +-120" % (side, z))
 
 
+SLIDE_HIPS = 1.1  # a slide's hip centre, at most this high (2.0 standing), times the rig's scale
+SLIDE_LEG = 1.2  # its front foot at least this far ahead of the hips, legs turned to the side and all
+SLIDE_FOOT = 0.75  # and its sole at most this high
+SLIDE_HEAD = 4.0  # the crown at most this high (5.2 standing)
+SLIDE_HAND = 0.5  # the hands at least this high
+
+
 def forearm_angles(rig, world, F):
     """The pistol forearm's pitch and yaw in the pose frame (0, 0 is level and
     straight ahead of the body)."""
@@ -2069,6 +2105,23 @@ def check_special(rep, sc, label, pose, world, extra, st):
                 for n in ("UpperTorso", "LowerTorso"):
                     if inside(p, c.world[n], c.rig.sizes[n]):
                         rep.fail(key, rig, label, 7, "%s foot inside the Charger's %s" % (side, n))
+    elif key in SLIDE_KEYS:
+        s = rig.s
+        hips = hip_centre(rig, world)
+        foot = local_of(end_of(rig, world, rig.foot["R"]), sc.F)
+        lead = local_of(hips, sc.F)[2] - foot[2]
+        crown = hi_y(world["Head"], rig.sizes["Head"]) - sc.floor_y
+        hands = min(end_of(rig, world, rig.hand[side])[1] for side in "RL") - sc.floor_y
+        rep.worst("%s %s hips up" % (key, rig.name), hips[1] - sc.floor_y)
+        rep.worst("%s %s front foot ahead of the hips" % (key, rig.name), lead, larger=False)
+        rep.worst("%s %s crown up" % (key, rig.name), crown)
+        for what, value, limit, over in (("hips %.3f up", hips[1] - sc.floor_y, SLIDE_HIPS * s, True),
+                                         ("front foot %.3f ahead of the hips", lead, SLIDE_LEG * s, False),
+                                         ("front sole %.3f up", foot[1], SLIDE_FOOT * s, True),
+                                         ("crown %.3f up", crown, SLIDE_HEAD * s, True),
+                                         ("a hand %.3f up", hands, SLIDE_HAND * s, False)):
+            if (value > limit + extra) if over else (value < limit - extra):
+                rep.fail(key, rig, label, 7, (what + " (%s %.2f)") % (value, "at most" if over else "at least", limit))
     elif key == "Downed" and not (st.get("reload") or st.get("revive")):
         # The pistol is lowered on purpose to reload and while being revived (no
         # shots then). A weakening survivor still shoots until the bleed-out,
@@ -2280,6 +2333,11 @@ def sub_samples(sc):
             for lz in (-lm, 0.0, lm):
                 if lx or lz:
                     out += [("lean %+.0f/%+.0f t=%.1f" % (lx, lz, t), t, {"lean": (lx, lz)}) for t in MOTION_TIMES]
+    if key in SLIDE_KEYS:
+        # Going to either side of where it faces, on the flat and on a ramp.
+        for twist in (-SLIDE_CFG["TravelYaw"], 0.0, SLIDE_CFG["TravelYaw"]):
+            for slope in (-SLIDE_CFG["SlopeMax"], 0.0, SLIDE_CFG["SlopeMax"]):
+                out.append(("legs %+.0f, slope %+.0f" % (twist, slope), None, {"twist": twist, "slope": slope}))
     return out
 
 
@@ -2381,6 +2439,16 @@ def transition_rows():
              for k in ("Downed", "DownedRevive", "Ledge", "LedgeLate") + PIN_KEYS]
     rows.append(("upright -> Corpse", "upright", "Corpse", B["CorpseFromUpright"], B["ToDownedVia"],
                  B["ToDownedViaAt"], "smoothstep", "inQuad", True))
+    # The slide: in from the run, out to it, and whatever catches a slider.
+    for k in SLIDE_KEYS:
+        rows.append(("upright -> %s" % k, "upright", k, B["ToSlide"], None, 0, "smoothstep", None, False))
+        rows.append(("%s -> released" % k, k, "released", B["SlideUp"], None, 0, "smoothstep", None, False))
+        rows.append(("%s -> Downed" % k, k, "Downed", B["PoseToDowned"], None, 0, "smoothstep", None, True))
+        rows.append(("%s -> Corpse" % k, k, "Corpse", B["ToCorpse"], None, 0, "smoothstep", None, True))
+    rows.append(("Slide -> SlideOneHand", "Slide", "SlideOneHand", B["Retarget"], None, 0, "smoothstep", None, False))
+    rows.append(("SlideOneHand -> Slide", "SlideOneHand", "Slide", B["Retarget"], None, 0, "smoothstep", None, False))
+    rows += [("Slide -> %s" % r[2], "Slide") + r[2:] for r in list(rows)
+             if r[1] == "upright" and r[2] in PIN_KEYS + ("Ledge",)]
     # "Anything else": the unknown-pin Struggle resolving to a known kind.
     rows += [("Struggle -> %s" % k, "Struggle", k, B["Retarget"], None, 0, "smoothstep", None, k == "HunterPin")
              for k in PIN_KEYS if k != "Struggle"]
@@ -2837,14 +2905,18 @@ def summary(rep, rigs, seconds):
 # ── golden lines (spec C2) ──────────────────────────────────────────────────
 
 
-# The cross-check's two probe poses, test-only (never in the config): on the
+# The cross-check's probe poses, test-only (never in the config): on the
 # standard rigs no configured pose makes the floor fit's limb-dip raise (A5 step
-# 3) fire, so a bug there could not show in --compare. These two make it fire.
-# studio-scripts/PoseSelfTest.lua carries the same two tables.
+# 3) fire, so a bug there could not show in --compare. The first two make it
+# fire. The third is turned the way a slide to the side is, which no pose at rest
+# is. studio-scripts/PoseSelfTest.lua carries the same three tables.
 PROBE_POSES = {
     "ProbeLegDown": {"anchor": "floor", "mask": "full", "face": "root", "pelvis": (0.0, 0.6, 0.2),
                      "trunk": (88.0, 0.0, 0.0), "hipR": (-88.0, 0.0, 0.0)},
     "ProbeLowStand": {"anchor": "root", "mask": "full", "face": "root", "pelvis": (0.0, 1.3, 0.0)},
+    "ProbeTwist": {"anchor": "root", "mask": "full", "face": "root", "arms": "holdR", "twist": 40.0,
+                   "pelvis": (0.0, 1.4, 0.2), "trunk": (30.0, 0.0, 0.0), "waist": (-10.0, 0.0, 0.0),
+                   "shoulderR": (60.0, 0.0, 0.0), "shoulderL": (20.0, 0.0, -30.0)},
 }
 
 
@@ -3000,6 +3072,11 @@ def scene_kit(sc, world):
         grip = mul(mul(world[hand], at(0.0, -size[1] / 2 + (0.15 if rig.kind == "R15" else 0.25), 0.0)),
                    angles(-90, 0, 0))
         kit.part("V_gun", (0.22, 0.45, 1.0), mul(grip, at(0.0, -0.12, -0.35)), (30, 30, 34))
+    if sc.key in SLIDE_KEYS:
+        # The hold stands in for the real one, and so does this for the gun.
+        end = end_of(rig, world, rig.hand["R"])
+        hold = mul(at(*end), ry(yaw_of(sc.hrp)))
+        kit.part("V_gun", (0.22, 0.45, 2.6), mul(hold, at(0.0, 0.2, -0.5)), (30, 30, 34))
     if sc.partner is not None:
         p = sc.partner
         for n, cf in p.world.items():
@@ -3115,7 +3192,8 @@ def render(out_dir, named, rigs, strips=False):
     if named and not strips:
         return paths
     strip = ("upright -> Downed", "Downed -> released", "upright -> HunterPin", "ChargerCarry -> ChargerPummel",
-             "Ledge -> pulled up", "upright -> Corpse", "SmokerDrag -> Corpse")
+             "Ledge -> pulled up", "upright -> Corpse", "SmokerDrag -> Corpse", "upright -> Slide",
+             "Slide -> released")
     rows = {r[0]: r for r in transition_rows()}
     for rig in rigs:
         tr = Transitioner(rig)

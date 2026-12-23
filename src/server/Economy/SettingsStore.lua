@@ -7,7 +7,8 @@
 	from one server to the next by itself (SettingsController). What it cannot do
 	is remember them once the game is closed. So this keeps one small table for
 	each player, hands it over when their client asks, and writes down what the
-	client says has changed. Nothing on the server reads what is in it.
+	client says has changed. Nothing on the server reads what is in it, except the
+	one question GoreService has: whether everybody here has GORE at OFF (choiceOf).
 
 	── NOT IN THE PROFILE ──────────────────────────────────────────────────────
 	ProfileService gives the reason in its own header: that key is read and
@@ -31,6 +32,13 @@
 	Every table carries the time of its last change. A player on their way to
 	another server is leaving this one while they arrive there, and a slow goodbye
 	from here must not land on top of something they have already changed there.
+
+	Marks are the exception, being no choice of anybody's: what a player has been
+	taught (SettingsConfig.readMarks). They are written down in the middle of a
+	fight, by a server that may have read an old table, on whichever device the
+	player has picked up. So a write that brings nothing else puts them into the
+	table that is there and leaves the rest of it, and its time, as they were; and
+	no write takes one out.
 ]]
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -80,7 +88,8 @@ type Record = {
 	     since. Nothing is written before that. ]]
 	loaded: boolean,
 	values: { [string]: any },
-	changedAt: number, -- os.time(), which two servers can compare
+	-- The last choice made here: os.time(), which two servers can compare. 0 while there is none.
+	changedAt: number,
 	dirty: boolean, -- changed since it was last written
 	dueAt: number, -- os.clock() before which it is not written again
 	writing: boolean,
@@ -138,17 +147,20 @@ end
 
 -- ── writing ─────────────────────────────────────────────────────────────────
 
---[[ One write of what the record holds now. Stopped by returning nothing from the
-     transform when the store already has something newer. ]]
+--[[ One write of what the record holds now. What the store has stands if it is
+     newer, or if nothing was chosen here: then only the marks it is missing go into
+     it, and with none missing the write is stopped by returning nothing. ]]
 local function put(key: string, record: Record): boolean
 	record.dirty = false
 	local at, values = record.changedAt, record.values
 	local ok, err = pcall((store :: DataStore).UpdateAsync, store, key, function(old: any)
 		local theirs = if typeof(old) == "table" then tonumber(old.at) else nil
-		if theirs and theirs > at and theirs < at + CLOCK_TRUST then
-			return nil
+		local kept = if typeof(old) == "table" and typeof(old.values) == "table" then old.values else nil
+		if kept and (at == 0 or (theirs and theirs > at and theirs < at + CLOCK_TRUST)) then
+			local joined = SettingsConfig.withMarks(kept, values)
+			return if joined == kept then nil else { at = theirs or 0, values = joined }
 		end
-		return { at = at, values = values }
+		return { at = at, values = SettingsConfig.withMarks(values, kept) }
 	end)
 	if not ok then
 		record.dirty = true
@@ -197,12 +209,16 @@ end
 local function take(record: Record, payload: any)
 	record.heardAt = os.clock()
 	record.held = nil
-	local values = SettingsConfig.clean(payload)
-	if same(values, record.values) then
+	local before = record.values
+	local values = SettingsConfig.withMarks(SettingsConfig.clean(payload), before)
+	if same(values, before) then
 		return
 	end
+	-- Something other than a mark: a choice, and as of now.
+	if not same(values, SettingsConfig.withMarks(before, values)) then
+		record.changedAt = os.time()
+	end
 	record.values = values
-	record.changedAt = os.time()
 	record.dirty = true
 end
 
@@ -229,6 +245,13 @@ local function onSave(player: Player, payload: any)
 			end
 		end)
 	end
+end
+
+--[[ What this player has chosen for one row. Nil for a row they never touched, which is
+     at its default, and for as long as the store has not answered. ]]
+function SettingsStore:choiceOf(player: Player, key: string): any
+	local record = records[player]
+	return if record then record.values[key] else nil
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────

@@ -41,6 +41,10 @@
 	function here, so the offline cross-check can run it beside its Python port
 	value for value. Each one's comment states the rule to that precision:
 	  * segments: the aim yaw turns the right arm about F's vertical (aimYaw);
+	    a slide's twist turns the chest and what hangs from it back about the
+	    same vertical, and arms "hold" hang from the facing, not the chest;
+	  * holdTurn: what keeps a gun pointing where the avatar's own animation
+	    points it while the chest under it leans and turns;
 	  * twoBone: the elbow's rest direction comes from the elbow hinge, never
 	    from the shoulder-to-elbow vector;
 	  * wallFold: the slide-first wall fold for a body lying on the floor;
@@ -186,6 +190,15 @@ PoseRig.UPPER_R15 = table.freeze({
 	"LeftHand",
 })
 PoseRig.UPPER_R6 = table.freeze({ "Head", "Right Arm", "Left Arm" })
+
+--[[ Whether a pose leaves this arm on the avatar's own animation, which is
+     where the gun is held: `arms` "hold" leaves both, "holdR" the right alone
+     (a one-handed weapon, with the left arm the pose's). Nothing below such an
+     arm's shoulder is written, and the shoulder is only turned by what keeps
+     the arm as that animation has it (holdTurn). ]]
+local function holds(arms: any, side: string): boolean
+	return arms == "hold" or (arms == "holdR" and side == "R")
+end
 
 --[[ The field names one side of the body uses, built once rather than glued
      together with .. every frame. ]]
@@ -646,10 +659,30 @@ end
 		S.armR = Ry(aimYaw) * (S.chest * A(shoulderR))       (aimYaw absent: 0)
 
 	On R6 the elbow's chord fold is applied after that, on the turned arm.
+
+	A slide's `twist`, in degrees, is how far F is turned away from where the
+	body faces, because its legs point where it is going. The chest is turned
+	back by it about the same vertical, so the head and the gun stay on the
+	facing whichever way the legs go:
+
+		S.chest = Ry(-twist) * (S.pelvis * A(waist))        (twist absent: 0)
+
+	An arm the pose leaves in the avatar's own hold (`arms`, see holds) hangs
+	from the facing instead of the chest, since that hold does not lean with
+	the body: its angles here only stand in for the hold, for the floor fit and
+	the offline pictures, and the controller writes the live one (holdTurn).
+
+		S.arm = Ry(-twist) * A(shoulder)
 ]]
 local function segments(kind: string, pose: Pose, overrides: { [string]: CFrame }?): { [string]: CFrame }
 	local pelvis = angles(vec(pose, "trunk"))
 	local chest = pelvis * angles(vec(pose, "waist"))
+	local twist = num(pose, "twist")
+	local facing = IDENTITY
+	if twist ~= 0 then
+		facing = CFrame.Angles(0, -rad(twist), 0)
+		chest = facing * chest
+	end
 	local out: { [string]: CFrame } = {
 		pelvis = pelvis,
 		chest = chest,
@@ -662,7 +695,7 @@ local function segments(kind: string, pose: Pose, overrides: { [string]: CFrame 
 		local held = if overrides then overrides[keys.arm] else nil
 		local arm = held
 		if not arm then
-			arm = chest * angles(vec(pose, keys.shoulder))
+			arm = (if holds(pose.arms, side) then facing else chest) * angles(vec(pose, keys.shoulder))
 			if side == "R" and aimYaw ~= 0 then
 				arm = CFrame.Angles(0, rad(aimYaw), 0) * arm
 			end
@@ -1568,14 +1601,17 @@ function PoseRig.limbEnd(rig: Rig, frames: { [string]: CFrame }, side: string, l
 end
 
 --[[ The set of part names a mask ("full" or "upper") takes over on this rig,
-     cached per rig. A part the rig does not have is simply absent. ]]
-function PoseRig.maskSet(rig: Rig, mask: string): { [string]: boolean }
+     less what a held arm leaves to the avatar's animation (`arms`, see holds):
+     its forearm and hand. Cached per rig. A part the rig does not have is
+     simply absent. ]]
+function PoseRig.maskSet(rig: Rig, mask: string, arms: string?): { [string]: boolean }
 	local perRig = maskCache[rig]
 	if not perRig then
 		perRig = {}
 		maskCache[rig] = perRig
 	end
-	local cached = perRig[mask]
+	local wanted = if holds(arms, "R") then mask .. "/" .. (arms :: string) else mask
+	local cached = perRig[wanted]
 	if cached then
 		return cached
 	end
@@ -1595,8 +1631,55 @@ function PoseRig.maskSet(rig: Rig, mask: string): { [string]: boolean }
 			set[joint.name] = true
 		end
 	end
-	perRig[mask] = set
+	for _, side in SIDES do
+		if holds(arms, side) then
+			set[SIDE_KEYS[side].lowerArm] = nil
+			set[SIDE_KEYS[side].handPart] = nil
+		end
+	end
+	perRig[wanted] = set
 	return set
+end
+
+--[[ How the chest part is turned against the root, given Transforms (a missing
+     one counts as the identity). Rotation only. ]]
+function PoseRig.chestTurn(rig: Rig, transforms: { [string]: CFrame }): CFrame
+	local chest = PoseRig.fk(rig, transforms, IDENTITY)[chestName(rig.kind)]
+	return if chest then chest.Rotation else IDENTITY
+end
+
+--[[
+	PoseRig.holdTurn(rig, arms, chest, hold) -> { [part name]: CFrame }
+
+	What the live Transform of a held arm is turned by, so that the gun in it
+	goes on pointing where the avatar's own animation points it. `hold` is the
+	chest's turn against the root under that animation alone, `chest` its turn
+	under the pose (chestTurn of each). For the joint from the chest to the
+	upper arm (R15) or the arm (R6), with T its live Transform:
+
+		T' = K * T,   K = C0⁻¹ * chest⁻¹ * hold * C0        (rotations)
+
+	The arm keeps its turn in the world and only its shoulder moves, so the
+	chest may lean back and twist under a gun that stays on its target. The
+	hold itself is never read: whatever clip the weapon plays, a shot and a
+	reload included, comes through as it is. One entry per held arm; empty for
+	a pose that holds none.
+]]
+function PoseRig.holdTurn(rig: Rig, arms: string, chest: CFrame, hold: CFrame): { [string]: CFrame }
+	local d = refresh(rig)
+	local relative = chest:Inverse() * hold
+	local out: { [string]: CFrame } = {}
+	for _, side in SIDES do
+		local keys = SIDE_KEYS[side]
+		local joint = if holds(arms, side)
+			then jointNamed(rig, if rig.kind == "R6" then keys.r6Arm else keys.upperArm)
+			else nil
+		if joint then
+			local c0 = d.c0[joint].Rotation
+			out[joint.name] = (c0:Inverse() * relative * c0).Rotation
+		end
+	end
+	return out
 end
 
 --[[ Which part is the chest and which the pelvis, for the callers that place

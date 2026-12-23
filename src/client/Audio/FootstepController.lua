@@ -27,6 +27,12 @@
 	Movement itself is read locally, from the humanoid, because "is this body
 	moving right now" is a question the client can answer sixty times a second
 	for free and the server should not be asked sixty times a second at all.
+
+	── AND A SLIDE HAS NO STEPS ────────────────────────────────────────────────
+	So it is a third gait, and the scrape takes the place of the feet. A teammate's
+	comes from the server's word for it like the run does; the player's own from
+	SlideController, which calls `refresh`, because a scrape a tenth of a second
+	after the key is somebody else's.
 ]]
 
 local Players = game:GetService("Players")
@@ -63,6 +69,7 @@ local GROUNDED = table.freeze({
 
 local FootstepController = {}
 
+local localPlayer = Players.LocalPlayer
 local trove = Trove.new()
 local random = Random.new()
 local accumulator = 0
@@ -203,6 +210,14 @@ local function unwatch(player: Player)
 	end
 end
 
+local function isSliding(player: Player): boolean
+	if player ~= localPlayer then
+		return player:GetAttribute(PA.IsSliding) == true
+	end
+	local slides = Registry.find("SlideController")
+	return slides ~= nil and slides:isSliding()
+end
+
 local function step()
 	for player, entry in tracked do
 		local humanoid = entry.humanoid
@@ -221,7 +236,10 @@ local function step()
 
 		local wanted = ""
 		if moving then
-			wanted = if player:GetAttribute(PA.IsSprinting) == true then "Sprint" else "Walk"
+			wanted = if isSliding(player)
+				then "Slide"
+				elseif player:GetAttribute(PA.IsSprinting) == true then "Sprint"
+				else "Walk"
 		end
 
 		if wanted ~= entry.gait then
@@ -234,6 +252,11 @@ local function step()
 			end
 		end
 	end
+end
+
+--[[ Now, rather than at the next tick. ]]
+function FootstepController:refresh()
+	step()
 end
 
 function FootstepController:init() end

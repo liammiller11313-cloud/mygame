@@ -12,7 +12,12 @@
 	  the note or tag  READ   the page opens here at once (VaultController's
 	                          reader, the world left sharp), and act "read"
 	  the junction box, by its FL_TowerPuzzle:
-	    Fuse           FIT    act "fit" (offered only to the fuse's carrier)
+	    Fuse           FIT    act "fit" (offered only to the fuse's carrier);
+	                          its answer opens the wires behind the fuse, the
+	                          same board as CONNECT below
+	    Fuse, fitted   CONNECT  act "open", for anybody; the board says "connect"
+	                          when its lamp is lit, and "leave" when it closes
+	                          before that, with how its tiles stand
 	    Code           UNLOCK VaultController's keypad on the tower route; its
 	                          ENTER sends act "code" with what was typed
 	    Switches/Panel        act "open": the server deals the board, and its
@@ -24,7 +29,8 @@
 	Like the keypad and the generator panel it borrows, this decides nothing.
 	The code, the switch order and a panel's solution never reach this side
 	(Remotes.lua, TowerPuzzleAct): every act goes up as a press, and the server
-	answers (TowerPuzzleResult) with ok, the words, and for "open" the board.
+	answers (TowerPuzzleResult) with ok, the words, and for "open" and "fit"
+	the board.
 	A refused TAKE, FIT or OPEN (out of reach) also comes as a Notice, so here
 	it is only a sound.
 
@@ -47,11 +53,13 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
+local EconomyConfig = require(Shared.Config.EconomyConfig)
 local GameConfig = require(Shared.Config.GameConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
+local CampaignGuide = require(script.Parent.CampaignGuide)
 local UiSound = require(script.Parent.UiSound)
 
 local COPY = CampaignConfig.Copy
@@ -76,8 +84,8 @@ local trove = Trove.new()
 
 local state = {
 	pad = nil :: Instance?, -- the junction box whose keypad this opened, until it closes
-	board = nil :: Instance?, -- the junction box whose switch bank or panel this opened last
-	asked = nil :: Instance?, -- the junction box an "open" is waiting on
+	board = nil :: Instance?, -- the junction box whose switch bank, panel or wires this opened last
+	asked = nil :: Instance?, -- the junction box an "open" or a "fit" is waiting on
 }
 
 -- ── helpers ─────────────────────────────────────────────────────────────────
@@ -114,14 +122,47 @@ local function act(target: Instance, verb: string, code: string?, answer: { numb
 	Remotes.Event.TowerPuzzleAct:FireServer({ target = target, act = verb, code = code, answer = answer })
 end
 
---[[ The board the server dealt for `target` (its answer to "open"): the
-     switch bank, or one generator panel. Not for a box whose tag came down
-     meanwhile: somebody solved it, and the server will not take an answer. ]]
+--[[ The wires behind a fitted fuse: how a tile is turned, in the words of what the
+     player is holding, and what the board says to the box. A board the server
+     dealt that cannot come up (its player went down while it was on its way) is
+     handed straight back, or its player would be connecting it to everybody. ]]
+local function openFuse(target: Instance, payload: any)
+	local scheme = askController("InputController", "getScheme")
+	local touch, pad = scheme == "Touch", scheme == "Gamepad"
+	local up = askController("GeneratorController", "openFor", target, "TowerFuse", payload.challenge, {
+		title = payload.title,
+		instruction = if touch then COPY.FuseTouch elseif pad then COPY.FusePad else COPY.FuseMouse,
+		hint = if touch then "" elseif pad then COPY.FusePadBack else COPY.FuseMouseBack,
+		bonus = string.format(COPY.FuseBonus, "$" .. EconomyConfig.CleanFuseBonus),
+		fuse = COPY.FuseLabel,
+		lamp = COPY.LampLabel,
+		done = COPY.ReplyConnected,
+		submit = function(answer: { number })
+			act(target, "connect", nil, answer)
+		end,
+		leave = function(answer: { number })
+			act(target, "leave", nil, answer)
+		end,
+	})
+	if up ~= true then
+		act(target, "leave")
+	end
+end
+
+--[[ The board the server dealt for `target` (its answer to "open", or to "fit"):
+     the switch bank, one generator panel, or the wires behind the fuse. Not for
+     a box whose tag came down meanwhile: somebody solved it, and the server
+     will not take an answer. ]]
 local function openBoard(target: Instance, payload: any)
 	if typeof(payload.challenge) ~= "table" or not CollectionService:HasTag(target, PANEL_TAG) then
 		return
 	end
 	local kind = tostring(payload.kind or "")
+	if kind == "TowerFuse" then
+		state.board = target
+		openFuse(target, payload)
+		return
+	end
 	local switches = kind == "TowerSwitches"
 	local title = payload.title
 	if typeof(title) ~= "string" or title == "" then
@@ -132,7 +173,8 @@ local function openBoard(target: Instance, payload: any)
 	state.board = target
 	callController("GeneratorController", "openFor", target, kind, payload.challenge, {
 		title = title,
-		instruction = if switches then COPY.SwitchInstruction else nil,
+		-- The order itself once anybody has read the tag: on a phone the board is over the card that says it.
+		instruction = if switches then CampaignGuide.atBox("Switches", towerOf(target)) else nil,
 		done = if switches then COPY.ReplySwitchesSet else COPY.ReplyFixed,
 		submit = function(answer: { number })
 			act(target, if switches then "switches" else "panel", nil, answer)
@@ -153,9 +195,9 @@ local function onResult(payload: any)
 	local ok = payload.ok == true
 	if verb == "code" then
 		callController("VaultController", "padResult", state.pad, payload)
-	elseif verb == "switches" or verb == "panel" then
+	elseif verb == "switches" or verb == "panel" or verb == "connect" then
 		callController("GeneratorController", "panelResult", state.board, payload)
-	elseif verb == "open" then
+	elseif verb == "open" or verb == "fit" then
 		local target = state.asked
 		state.asked = nil
 		local index = math.floor(tonumber(payload.index) or 0)
@@ -174,7 +216,9 @@ local function onResult(payload: any)
 end
 
 --[[ The pad, every frame one is up: forgotten once it has closed, and closed
-     once its player has walked past the server's reach. ]]
+     once its player has walked past the server's reach. Until then it says the
+     code as soon as a teammate has found the note, however long it has been
+     open. ]]
 local function step()
 	local pad = state.pad
 	if not pad then
@@ -189,7 +233,9 @@ local function step()
 	if root and root:IsA("BasePart") and (root.Position - pad:GetPivot().Position).Magnitude > REACH then
 		callController("VaultController", "closeFor", pad, false)
 		state.pad = nil
+		return
 	end
+	callController("VaultController", "padSays", pad, CampaignGuide.atBox("Code", towerOf(pad)))
 end
 
 -- ── public ──────────────────────────────────────────────────────────────────
@@ -210,7 +256,8 @@ function TowerPuzzleController:press(target: Instance?)
 		act(target, "read")
 	elseif CollectionService:HasTag(target, PANEL_TAG) then
 		local kind = target:GetAttribute(TA.Puzzle)
-		if kind == "Fuse" then
+		if kind == "Fuse" and target:GetAttribute(TA.PuzzleStep) ~= "Connect" then
+			state.asked = target
 			act(target, "fit")
 		elseif kind == "Code" then
 			state.pad = target
@@ -218,7 +265,7 @@ function TowerPuzzleController:press(target: Instance?)
 				digits = tonumber(target:GetAttribute(PUZZLE.Digits))
 					or CampaignConfig.TowerPuzzles.CodeDigits,
 				heading = string.format(COPY.PadHeading, towerOf(target)),
-				status = COPY.PadStatus,
+				status = CampaignGuide.atBox("Code", towerOf(target)),
 				done = COPY.ReplyUnlocked,
 				denied = COPY.ReplyWrongCode,
 				blur = false,
@@ -226,7 +273,7 @@ function TowerPuzzleController:press(target: Instance?)
 					act(target, "code", code)
 				end,
 			})
-		elseif kind == "Switches" or kind == "Panel" then
+		elseif kind == "Fuse" or kind == "Switches" or kind == "Panel" then
 			state.asked = target
 			act(target, "open")
 		end

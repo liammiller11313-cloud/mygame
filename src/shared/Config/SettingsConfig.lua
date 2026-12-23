@@ -24,6 +24,8 @@
 ]]
 
 local AudioConfig = require(script.Parent.AudioConfig)
+local GoreConfig = require(script.Parent.GoreConfig)
+local LessonConfig = require(script.Parent.LessonConfig)
 
 local SettingsConfig = {}
 
@@ -31,9 +33,11 @@ export type Definition = {
 	key: string,
 	label: string,
 	category: string,
-	--[[ "toggle" | "choice" | "slider" | "keybind" | "preview". The panel draws
-	     each kind; nothing else needs to know which is which. A preview is a
-	     picture of what the rows under it have chosen, and has no value. ]]
+	--[[ "toggle" | "choice" | "slider" | "keybind" | "preview" | "action" | "marks".
+	     The panel draws each kind; nothing else needs to know which is which. A
+	     preview is a picture of what the rows under it have chosen, and has no
+	     value. An action opens something, and has none either. Marks are a list
+	     that is kept and never drawn: see readMarks. ]]
 	kind: string,
 	default: any,
 	options: { string }?, -- choice only
@@ -100,10 +104,11 @@ SettingsConfig.Definitions = table.freeze({
 		label = "GORE",
 		category = "GRAPHICS",
 		kind = "choice",
-		options = { "FULL", "LOW", "OFF" },
-		default = "FULL",
-		-- Honest about its reach: severed limbs are the server's and still fall.
-		blurb = "Blood and gibs on your screen. LOW thins them; OFF removes both.",
+		-- What GoreConfig.Ceiling leaves of FULL, LOW and OFF, the most first.
+		options = GoreConfig.choices(),
+		default = GoreConfig.choices()[1],
+		-- Honest about its reach: heads and limbs are the server's and still come off.
+		blurb = "LOW: half the blood, no meat or bone. OFF: no blood at all.",
 	},
 	--[[ The one setting most likely to be the difference between playing this
 	     game and giving up on it. AtmosphereService ends the round in the dark,
@@ -311,6 +316,19 @@ SettingsConfig.Definitions = table.freeze({
 		step = 0.1,
 		unit = "times",
 	},
+	--[[ The words under the pictures on the touch pad. AUTO is a player's first rounds
+	     and no longer (TouchController). A switch would have said OFF to a new player
+	     with the words in front of them. ]]
+	{
+		key = "buttonNames",
+		label = "BUTTON NAMES",
+		category = "CONTROLS",
+		kind = "choice",
+		options = { "AUTO", "ON", "OFF" },
+		default = "AUTO",
+		blurb = "The words on your buttons. AUTO: for your first rounds.",
+		schemes = { "Touch" },
+	},
 	{
 		key = "bindFire",
 		label = "FIRE",
@@ -344,6 +362,27 @@ SettingsConfig.Definitions = table.freeze({
 		default = "",
 		action = "Melee",
 	},
+	--[[ A controller's bumpers, round the three weapons. A keyboard has a key for each
+	     slot and ships with nothing on these two, so there the rows name the bumper
+	     until the player puts a key on them. ]]
+	{
+		key = "bindNextWeapon",
+		label = "NEXT WEAPON",
+		category = "CONTROLS",
+		kind = "keybind",
+		default = "",
+		action = "NextWeapon",
+		blurb = "Round your guns and your melee weapon, in the hotbar's order.",
+	},
+	{
+		key = "bindPreviousWeapon",
+		label = "PREVIOUS WEAPON",
+		category = "CONTROLS",
+		kind = "keybind",
+		default = "",
+		action = "PreviousWeapon",
+		blurb = "The same, the other way round.",
+	},
 	{
 		key = "bindLastWeapon",
 		label = "LAST WEAPON",
@@ -376,6 +415,7 @@ SettingsConfig.Definitions = table.freeze({
 		kind = "keybind",
 		default = "",
 		action = "Crouch",
+		blurb = "Press it while you run and you slide.",
 	},
 	{
 		key = "toggleSprint",
@@ -393,10 +433,12 @@ SettingsConfig.Definitions = table.freeze({
 		category = "CONTROLS",
 		kind = "toggle",
 		default = false,
+		-- On the touch pad a tap stays crouched whatever this says (SlideController).
+		schemes = { "Desktop", "Gamepad" },
 		blurb = "Tap to crouch and tap again to stand, instead of holding it down.",
 	},
-	--[[ For a thumb more than for a finger: on a touch screen RELOAD is beside
-	     FIRE, and a stray tap on it in the middle of a fight costs two seconds. ]]
+	--[[ For a thumb more than for a finger: on a touch screen RELOAD is next to where a
+	     thumb turns the view, and a stray tap on it in a fight costs two seconds. ]]
 	{
 		key = "holdReload",
 		label = "HOLD TO RELOAD",
@@ -553,6 +595,28 @@ SettingsConfig.Definitions = table.freeze({
 		default = true,
 		blurb = "Names each special you can hear, and where.",
 	},
+	-- ── learning the game ───────────────────────────────────────────────────
+	-- UI/LessonController's. Off, it still writes down what the player does, so on again it starts there.
+	{
+		key = "tips",
+		label = "TIPS",
+		category = "GAMEPLAY",
+		kind = "toggle",
+		default = true,
+		blurb = "One short hint at a time, only for what you haven't done yet.",
+	},
+	{
+		key = "howToPlay",
+		label = "HOW TO PLAY",
+		category = "GAMEPLAY",
+		kind = "action",
+		default = nil,
+		blurb = "What to do, every button, and SHOW TIPS AGAIN.",
+	},
+	--[[ What this player has been taught: every tip they have done or read, and the
+	     page at the ready gate. Not a choice, and on no tab. It is here because this
+	     is what comes back to a player on every device they have. ]]
+	{ key = "taught", label = "", category = "HIDDEN", kind = "marks", default = "" },
 }) :: { Definition }
 
 --[[ The definition for a key, or nil. Linear because the table is small and a
@@ -610,6 +674,98 @@ function SettingsConfig.defaults(): { [string]: any }
 	return values
 end
 
+-- The longest a mark is, how much of a list is read at all, and how much of one is kept.
+local MARK_LIMIT = 24
+local MARKS_READ = 20000
+local MARKS_LIMIT = 900
+-- And the most often a player can have asked for everything again.
+local AGAIN_LIMIT = 9999
+
+--[[
+	A row of kind "marks" is a list that only ever grows: short words with a space
+	between them, in order, each of them once. "2 Hunter brief heal".
+
+	The number in front is how often the player has asked to be told everything again
+	(LessonController's SHOW TIPS AGAIN); without one it is never. It is what lets two
+	lists be put together, from two devices or from a server that was slow to save,
+	and neither undo the other: of two with different numbers the higher one stands,
+	and two with the same number are joined. So a mark is never lost, and an old list
+	that turns up late does not take SHOW TIPS AGAIN back.
+
+	Anything that is not a word of letters, digits and dots is left out.
+]]
+function SettingsConfig.readMarks(list: any): (number, { [string]: boolean })
+	local again = 0
+	local marks: { [string]: boolean } = {}
+	if typeof(list) == "string" then
+		for word in string.gmatch(string.sub(list, 1, MARKS_READ), "%S+") do
+			if #word > MARK_LIMIT or string.find(word, "[^%w%.]") then
+				continue
+			elseif string.find(word, "%D") then
+				marks[word] = true
+			else
+				local number = tonumber(word) or 0
+				again = if number <= AGAIN_LIMIT then math.max(again, number) else again
+			end
+		end
+	end
+	return again, marks
+end
+
+--[[ The other way. The game's own marks go in before any word it does not know (a
+     newer version's, or rubbish), so that those can never crowd one of them out. ]]
+function SettingsConfig.writeMarks(again: number, marks: { [string]: boolean }): string
+	local own, other = {}, {}
+	for word in marks do
+		table.insert(if LessonConfig.isMark(word) then own else other, word)
+	end
+	table.sort(other)
+	local kept, length = {}, 0
+	for _, words in { own, other } do
+		for _, word in words do
+			length += #word + 1
+			if length <= MARKS_LIMIT then
+				table.insert(kept, word)
+			end
+		end
+	end
+	table.sort(kept)
+	if again > 0 then
+		table.insert(kept, 1, tostring(math.min(again, AGAIN_LIMIT)))
+	end
+	return table.concat(kept, " ")
+end
+
+function SettingsConfig.joinMarks(a: any, b: any): string
+	local again, marks = SettingsConfig.readMarks(a)
+	local otherAgain, others = SettingsConfig.readMarks(b)
+	if otherAgain > again then
+		again, marks = otherAgain, others
+	elseif otherAgain == again then
+		for word in others do
+			marks[word] = true
+		end
+	end
+	return SettingsConfig.writeMarks(again, marks)
+end
+
+--[[ `values` with every mark of `other`'s in it as well: the same table back if it
+     has them all, and otherwise a copy, never a change to either. ]]
+function SettingsConfig.withMarks(values: { [string]: any }, other: { [string]: any }?): { [string]: any }
+	local joined = values
+	for _, definition in SettingsConfig.Definitions do
+		if definition.kind == "marks" then
+			local key = definition.key
+			local list = SettingsConfig.joinMarks(values[key], if other then other[key] else nil)
+			if list ~= (values[key] or "") then
+				joined = if joined == values then table.clone(values) else joined
+				joined[key] = list
+			end
+		end
+	end
+	return joined
+end
+
 --[[ Clamps or snaps a value to what its definition allows. Everything that
      writes a setting goes through this, so a bad value from a stale save or a
      hand-edited client cannot reach the thing that applies it. ]]
@@ -646,6 +802,8 @@ function SettingsConfig.coerce(key: string, value: any): any
 		return definition.default
 	elseif definition.kind == "keybind" then
 		return if typeof(value) == "string" then value else definition.default
+	elseif definition.kind == "marks" then
+		return SettingsConfig.writeMarks(SettingsConfig.readMarks(value))
 	end
 	return definition.default
 end
@@ -678,6 +836,8 @@ function SettingsConfig.clean(raw: any): { [string]: any }
 			usable = table.find(definition.options or {}, value) ~= nil
 		elseif kind == "keybind" then
 			usable = typeof(value) == "string" and value ~= "" and #value <= KEY_NAME_LIMIT
+		elseif kind == "marks" then
+			usable = SettingsConfig.coerce(definition.key, value) ~= ""
 		end
 		if usable then
 			kept[definition.key] = SettingsConfig.coerce(definition.key, value)

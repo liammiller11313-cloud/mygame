@@ -114,6 +114,7 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local RoundBar = require(script.Parent.RoundBar)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
 local TitleFlicker = require(script.Parent.TitleFlicker)
@@ -384,8 +385,9 @@ local function buildBlock()
 
 	--[[ On a dark rail, which only shows in front of something pale: there the pips
 	     still to come were the sky's own grey, and the row was as long as the round
-	     had got. ]]
+	     had got. Its ends are the first pip's and the last one's. ]]
 	local row = newFrame(block, "Pips", COLOR.Background, 0.45)
+	Widgets.round(row)
 	row.AnchorPoint = Vector2.new(0.5, 1)
 	row.Position = UDim2.new(0.5, 0, 1, -MODIFIER_HEIGHT)
 	row.Size = UDim2.fromOffset(WAVE_COUNT * PIP_WIDTH + (WAVE_COUNT - 1) * PIP_GAP, PIP_HEIGHT)
@@ -403,10 +405,7 @@ local function buildBlock()
 		track.LayoutOrder = index
 		track.Size = UDim2.fromOffset(PIP_WIDTH, PIP_HEIGHT)
 
-		local fill = newFrame(track, "Fill", COLOR.Accent, 0)
-		fill.Size = UDim2.new(0, 0, 1, 0)
-
-		pips[index] = { track = track, fill = fill }
+		pips[index] = { track = track, fill = RoundBar.fill(track, "Fill", COLOR.Accent) }
 	end
 
 	--[[ The pips become tubes: a halo inside each track and a spark on the live
@@ -1039,7 +1038,7 @@ local function update(dt: number)
 			local width = if state.lastLight then 1 - spent else spent
 			if math.abs(width - state.pipFill) > PIP_EPSILON then
 				state.pipFill = width
-				fill.Size = UDim2.new(width, 0, 1, 0)
+				fill.Size = RoundBar.size(width, PIP_WIDTH / PIP_HEIGHT)
 			end
 		end
 	end

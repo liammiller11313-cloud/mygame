@@ -207,6 +207,15 @@ none. While somebody is helping them, `FL_HelpEndsAt` (server time) and
 (`Remotes.Event.SetIdle`): it is a word on screen, and a ready gate that does
 not wait for them, and no rule about health, damage, pay or losing may ever
 read it.
+A slide (`Remotes.Event.SetSlideState`) starts on the player's own machine, on the
+frame the key goes down, and is agreed to here or not: `Survivors/SlideRules.lua`, a
+helper, holds who may (upright, running just now, 15 wind, 0.7 s since the last),
+takes the wind, and ends one that nobody has said the end of. `FL_IsSliding` is that
+answer and what every other screen draws; `FL_SlideWind` says whether there is wind
+for another. `isSliding(player)`, `isSlideKill(ctx)` (the weapon in their hands,
+during one or half a second after) and `spendTackle(player)` (four Commons a slide,
+asked by `MeleeService:tackle`) are for the rest of the server. Nothing a client can
+send gives it more than one slide's worth of any of them.
 A revive or a defib that a PLAYER finished sends `Remotes.Event.Rescued`
 `{player, rescuer}` to those two people only (LIFELINE's SAVED stamp);
 `defibrillate(player, by?)` takes who held the paddles for that credit, and a
@@ -275,8 +284,8 @@ BallisticsService:resolveShot(shooter: Player, origin: Vector3, direction: Vecto
 - Casts with `RaycastUtil.pierce`, treating live infected as pierceable up to
   `definition.penetration`. What the round cannot hurt is a free pass that
   spends no penetration and adds no penetration falloff (up to 12 in one
-  cast; past that each costs a point like anything else): corpses, gibs,
-  severed limbs, the enchantment book and Versus ghosts, and, with friendly
+  cast; past that each costs a point like anything else): corpses and what came
+  off them, the enchantment book and Versus ghosts, and, with friendly
   fire off (the shipped setting), teammates (who are left out of the cast
   anyway). A prop a blast has thrown is not a free pass: going
   through it costs a point of penetration, and the shot marks it and can
@@ -314,24 +323,52 @@ dismemberment bias. Shove deals no damage: it staggers everything in
 GoreService:evaluate(model: Model, ctx: DamageContext, overkill: number, maxHealth: number): (string, string?)
     -- returns (Enums.GoreLevel, severedPartName?)
 GoreService:processKill(model: Model, ctx: DamageContext, result: DamageResult)
-GoreService:ragdoll(model: Model, impulse: Vector3?)
-GoreService:dismember(model: Model, partName: string, direction: Vector3, force: number)
-GoreService:gib(model: Model, origin: Vector3, direction: Vector3)
-GoreService:spawnBlood(position: Vector3, normal: Vector3, direction: Vector3, scale: number)
-GoreService:getActiveCounts(): { ragdolls: number, gibs: number, limbs: number, decals: number }
+GoreService:ragdoll(model: Model, impulse: Vector3?, region: string?, hit: { at, cuts, stiff, lies }?): number
+GoreService:spawnBlood(position: Vector3, normal: Vector3, direction: Vector3, scale: number, model: Model?, ctx: DamageContext?)
+GoreService:has(model: Model): boolean              -- is this dead body in its hands
+GoreService:clear()                                 -- every dead body at once (a new map does it)
+GoreService:getActiveCounts(): { ragdolls: number, leaving: number, moving: number, suppressed: number }
 ```
 Implements the scoring formula documented in `GoreConfig.Scoring` exactly, the
 two kills that must leave a body included: a bullet through the head takes the
 head off and never bursts the rest, at any range, and a shotgun blast from
-`ShotgunGibRange` (6 studs) or further bursts nothing that can lose a limb: it takes
+`ShotgunGibRange` (10 studs) or further bursts nothing that can lose a limb: it takes
 a limb, or the body falls whole. A kind
 that cannot be cut up (the Boomer) goes by the score and its own threshold at any
-range, and an explosion bursts anything that can burst. Enforces every ceiling in
-`GoreConfig.Budget` by recycling the oldest object — never by refusing to render.
-Ragdolling replaces `Motor6D`s with `BallSocketConstraint`s and moves the model to
-the `Debris` collision group via `RigUtil.makeDebris`. All visual gore is
-replicated with
-`Remotes.fireInRange("GoreEvent", ...)` using `GoreConfig.Budget.CullDistance`.
+range, and an explosion bursts anything that can burst. With `GoreConfig.Ceiling`
+at `Clean`, or GORE at OFF for everybody on the server, nothing comes apart.
+
+**No killed zombie vanishes.** What the server does with a body:
+
+- **It falls at once, away from the shot** (`GoreConfig.Fall`). `Motor6D`s become
+  `BallSocketConstraint`s, the parts weigh what they weigh and are solid, the
+  Humanoid's state machine is off for good, and the whole body gets one speed and
+  one turn round the place that was hit. The owner's death clip can go first
+  (`GoreConfig.DeathAnimation.Enabled`); it is off.
+- **What comes off is the body's own part.** A burst (`GoreConfig.Tear`) lets the
+  neck, the shoulders and the hips go, a single limb leaves by
+  `GoreConfig.Dismemberment`. The pieces stay in the body's model, so their clothes
+  stay on, and lie there for as long as the rest. `Combat/BodyPieces` reads which
+  part belongs to which piece on any rig, however it was put together. The Boomer
+  and the Bacteria Monster lose their trunk instead; the Tank and the Metallic never
+  come apart.
+- **It is anchored when every piece has come to rest,** and from then on costs draw
+  calls and nothing else.
+- **It goes when nobody is looking** (`GoreConfig.Leaving`): when its time is up, or
+  when more than `Budget.MaxActiveRagdolls` lie there, and then the oldest first and a
+  headshot's last. One that has to go in plain sight gets
+  `Attributes.Infected.Going`; every screen sinks and fades it, and the server takes
+  it away after that.
+- Past `Budget.MaxMovingPieces` loose pieces, a body in a blast loses one limb and
+  falls in one piece.
+
+A kill sends **one** `GoreEvent`, with `Remotes.fireInRange` and
+`GoreConfig.Budget.CullDistance`, and nothing after it; a hit that does not kill sends
+one of the same shape. The fields are in GoreService's header. The rest the body says
+for itself: both faces of a cut carry an Attachment, `FL_Joint_` and the limb's name,
+its Y axis out of the cut, and the trunk's `Anchored` turning true is what starts the
+pool under it. Kills that never pass DamageService (a turret's, a Classic tool's) are
+picked up from `InfectedService.died`.
 
 ### `Infected/InfectedService.lua` → `"InfectedService"`
 ```lua
@@ -349,12 +386,22 @@ Owns one shared update loop that ticks every brain. Do **not** give each
 infected its own `RunService` connection — 46 heartbeat connections is how a
 horde tanks the framerate.
 
+`stagger` also writes which way the push went and how long the body stumbles
+(`Attributes.Infected.Shoved`), and every screen draws the reel from that. So
+anything that knocks a body about should come through here.
+
+Ten times a second the same loop lists the Commons near a survivor
+(`_refreshCrowd`), and for each survivor the side with the most room that they
+could really walk off by (`_wayOut`). Both hang on the survivor snapshot that
+every brain is handed.
+
 ### `Infected/InfectedBrain.lua`
 ```lua
 InfectedBrain.new(model: Model, definition: InfectedDefinition): Brain
 brain:update(dt: number)
 brain:setTarget(target: Model?)
 brain:telegraph(seconds: number)   -- arms up that long: an attack is coming
+brain:ride()                       -- every frame that something else carries the body: its legs hang
 brain:destroy()
 ```
 Common infected AI: pick the nearest reachable survivor, path toward them,
@@ -362,6 +409,25 @@ re-path on a budget (never every frame), attack on cooldown with a readable
 windup, wander when idle. Uses `PathfindingService` with a fallback to direct
 movement when a path fails, because a Common that stops moving is worse than a
 Common that walks into a wall.
+
+**Room.** Infected pass through each other, so that a horde never wedges in a
+doorway. What keeps twelve Commons from standing in one spot is that each knows
+where the others are:
+
+- running in, it is pushed aside by any that is nearer than 2.8 studs, and
+  forgets about them for a second and a half when that gets it nowhere;
+- it stops at arm's length of its victim, or behind one that has its place there
+  already, and steps out of a place that is somebody else's;
+- it keeps out of its victim's way out, so there is always a side to leave by if
+  the map has one;
+- still on its way in, it claws as it walks and does not stop for it. Walking on
+  beats that claw, as before.
+
+Specials do none of this: they have business of their own round a survivor. All
+the distances are at the top of the module, under **Room**. A Common that stands
+in its place loses no claw to a hop or a turn, so it rests `CLAW_REST` longer
+between two claws at a survivor. That keeps the horde as dangerous as it was: in
+the test it hits 5% less hard than before there was room.
 
 ### `Infected/Specials/*.lua`
 One module per special: `Hunter`, `Smoker`, `Boomer`, `Charger`, `Witch`, `Tank`.
@@ -651,13 +717,17 @@ Same Registry pattern, same lifecycle.
 |---|---|---|
 | `init.client.lua` | — | bootstrap |
 | `Input/InputController.lua` | `"InputController"` | keybinds, forwards intent, exposes `Signal`s per action |
+|  | | *a slot is asked for on the press and answered a round trip later. `getAskedSlot()` is the one asked for meanwhile, `slotAsked` fires on the press, and `slotDropped` if it is not coming (a second without an answer, or on the floor). Whatever shows which slot is chosen asks it first, or it is a round trip behind a thumb going through the weapons. `getUnanswered()` is every request still on its way, for the hands: a gun and then a medkit is that gun until the kit is there.* |
 | `Input/IdleController.lua` | `"IdleController"` | whether anybody is at the controls: a minute with no sign of them on their feet in a round, or 25 seconds while others wait for their READY, and it sends `SetIdle` |
+| `Input/SlideController.lua` | `"SlideController"` | the slide of whoever plays here: when one starts, the `LinearVelocity` that moves the body for as long as it lasts, and every way it ends. `isSliding()`, `canSlide()` (a press on CROUCH now would start one) and `readyChanged`. The curve is `Shared/Util/SlideMotion`'s, a pure module, and the numbers are `GameConfig.Slide` |
+| `Input/SlideTackle.lua` | *(none — a helper)* | the Commons a slide is about to go through: asks the server for them and lets the body past meanwhile |
+| `Effects/SlideDust.lua` | *(none — a helper)* | the dust at the feet of whoever is sliding, in half the color of the floor |
 | `Weapon/WeaponController.lua` | `"WeaponController"` | fire loop, bloom, reload, ammo prediction, sends `FireWeapon` |
 |  | | *ammo is PREDICTED here. Anything drawing a count reads `getAmmo()`/`getWeaponId()` for the slot `getActiveSlot()` reports, and repaints on `ammoChanged`/`weaponChanged`. Reading `LA.PrimaryAmmo` for the gun in hand puts the counter a round trip behind the muzzle flash — and a local Studio server has no round trip, so it looks perfect while you test it.* |
 | `Weapon/ViewmodelController.lua` | `"ViewmodelController"` | first-person model, sway, bob, recoil kick, muzzle flash |
 | `Effects/CameraController.lua` | `"CameraController"` | FOV, aim transition, shake, recoil, hit-stop |
 | `UI/HudController.lua` | `"HudController"` | survivor panels, ammo, item slots, objective; steps BLEED BARS (`UI/BarFx.lua`). `getSurvivorColor(player)` and `getSurvivorMark(player)` are who somebody is, for everything else that draws them |
-| `UI/TeamPanel.lua` | *(none — a helper)* | the one word on a survivor panel, in order of what matters most (UP IN 3, HELP!, B&W, AFK, and on a teammate with nothing wrong what is in their hands), and its colours |
+| `UI/TeamPanel.lua` | *(none — a helper)* | the one word on a survivor panel, in order of what matters most (UP IN 3, HELP!, B&W, AFK, and on a teammate with nothing wrong what is in their hands), and its colours; it gives the name what that word leaves, and strikes out a dead player's |
 | `UI/Identity.lua` | *(none — a helper)* | a player's name as every screen prints it: capitals, in their colour, with their number in front when PLAYER COLORS is on COLORBLIND |
 | `UI/HelpClock.lua` | *(none — a helper)* | the seconds until whoever is helping a survivor is done, and who that is, for the panel, the status card and LIFELINE |
 | `UI/ItemIcon.lua` | *(none — a helper)* | the hotbar tiles' pictures: each item drawn from its own model in a ViewportFrame, in its own colours and textures, on a lighter plate, with its state in the tint and the plate; a gun is turned by `Shared/Util/ModelFacing`, which first person and `PlaceholderFactory` ask as well, so a picture and both hands always agree (`WeaponConfig.modelRotation` corrects all three, and the gun in `UI/WeaponPreview`; `iconRotation`, which only pictures read, is for the four Classic Tools Roblox holds itself); an empty slot's small dim sign is borrowed from `UI/PadGlyph`; built only when a slot's item changes; see `docs/LOOK.md`, and `studio-scripts/IconSheet.lua` to see them all |
@@ -669,14 +739,15 @@ Same Registry pattern, same lifecycle.
 | `UI/OverlayController.lua` | `"OverlayController"` | vignette, incap/death screens (and who is getting you up, and in how long), chapter cards, bile |
 | `Effects/ImpactController.lua` | `"ImpactController"` | tracers, impact sparks, and what a round leaves in a surface: a pit in a broken rim, by material, or a splat of paint |
 | `Effects/MuzzleFlash.lua` | *(none — a helper)* | the two frames of fire at the end of a barrel, in your own hands (`ViewmodelController`) and in a teammate's (`ImpactController`): its shape by the weapon's class, its size by `muzzleFlashSize`, its color by `tracerColor`, no two shots alike, and in your own hands never over what is in the sights |
-| `Effects/GoreController.lua` | `"GoreController"` | client-side blood, gibs, decals from `GoreEvent` |
-| `Effects/OutlineController.lua` | `"OutlineController"` | teammate and item silhouettes |
+| `Effects/GoreController.lua` | `"GoreController"` | everything a `GoreEvent` shows: blood, wounds, cut ends, meat; see **Blood, wounds and meat** |
+| `Effects/OutlineController.lua` | `"OutlineController"` | teammate and item silhouettes, and the Campaign's next thing to do (`UI/CampaignGuide`) |
 | `Audio/MusicController.lua` | `"MusicController"` | Director-driven music cross-fades |
 | `Audio/Buses.lua` | `"Buses"` | the five sound groups and what turns each one; see **The five sound groups**, under `Audio/AudioService.lua` |
 
 Client rules:
 - The client may **predict** its own muzzle flash, tracer, recoil and ammo count
-  immediately on click, then reconcile from the server. It must never predict a
+  immediately on click, and which of its guns is in hand immediately on the key,
+  then reconcile from the server. It must never predict a
   kill, a hit number, or a state change. A shot the server refuses changes no
   attribute, so `BallisticsService` also publishes how many it has dealt with
   (`Attributes.Player.ShotsHeard`, ten times a second at most), and the counter goes
@@ -686,12 +757,13 @@ Client rules:
 - All UI reads colour, size, font and timing from `UITheme`. No literal colours.
   `docs/LOOK.md` is the map of which number does what.
 - One `RunService.RenderStepped` connection per controller, maximum. A
-  survivor's joints are posed in `RunService.PreSimulation` instead, which two
-  files use: `SurvivorPoseController`, and `Effects/StandInJoints` while a joint
-  of a copy in the escape is turned. The Animator writes every joint's
-  `Transform` just before PreSimulation fires, so a pose written there has the
-  last word for this frame; written in RenderStepped it would land a frame late
-  or be overwritten.
+  survivor's joints are posed in `RunService.PreSimulation` instead, by
+  `SurvivorPoseController`, and by `Effects/StandInJoints` while a joint of a copy
+  in the escape is turned. The Animator writes every joint's `Transform` just
+  before PreSimulation fires, so a pose written there has the last word for this
+  frame; written in RenderStepped it would land a frame late or be overwritten.
+  `Input/SlideController` is the third and last file to use it, and writes no joint:
+  the speed it asks the body for has to be there before physics takes the frame.
 
 ---
 
@@ -950,7 +1022,8 @@ CampaignService:hasEscaped(player: Player): boolean
   `Towers` (one tower's rule and look), `TowerPuzzles`
   (the job each tower asks for before it lights: a tower that has one unlocks
   Sealed, is stepped there instead of by `Towers.step`, and goes Dark once
-  solved; the presses, the fuse's carry and drops, the reset), `TowerPuzzleSpots`
+  solved; the presses, the fuse's carry and drops, the board its wires are and how
+  that stands, the reset), `TowerPuzzleSpots`
   (at prep, where each tower's fuse, note or tag goes and where its junction box
   mounts; the pure half is ported and pinned in `scripts/campaign_puzzles.py`),
   `TowerPuzzleProps` (the junction box, the fuse and its case, the note, the tag
@@ -963,19 +1036,26 @@ CampaignService:hasEscaped(player: Player): boolean
   property back) and
   `Types`. The code and the switch order are rolled server-side by
   `Level/Puzzles/TowerCode` and `TowerOrder`, from the same values the note and
-  the tag print. Towers and their puzzles' props are built outside the map, in
+  the tag print. The wires behind tower 1's fuse are dealt and judged by
+  `Level/Puzzles/TowerFuse`, which knows the fewest turns a board needs; where the
+  current runs on one is `Shared/Util/WireFlow`, one rule for the server that says
+  the lamp is lit and the screen that shows it (`UI/FuseBoard`), and both are ported
+  and pinned in `scripts/campaign_puzzles.py`. Towers and their puzzles' props are built outside the map, in
   `Workspace.FL_Campaign`.
 - State reaches clients as attributes (`Attributes.Game.Campaign*`,
   `Attributes.LightTower` on each tower model, its puzzle's `FL_TowerPuzzle`,
   `FL_TowerPuzzleStep` and `FL_TowerPuzzleShown` among them,
-  `Attributes.Player.CampaignSeat` and `Attributes.Player.CarryingFuse`); moments
-  as `Remotes.Event.CampaignBeat` (TowerReady when a puzzle is solved, and
+  `Attributes.Player.CampaignSeat`, `Attributes.Player.CarryingFuse` and
+  `Attributes.Player.ConnectingFuse`); moments
+  as `Remotes.Event.CampaignBeat` (TowerReady when a puzzle is solved, CleanFuse
+  after it when its wires were joined with few turns, and FuseIn and
   FuseDropped, sent by `TowerPuzzles` through the `beat` CampaignService hands it,
+  and Nudge when RADIO reminds a team that is getting nowhere,
   so CampaignService stays the one sender), and each screen in the round says it
   has gone black for the escape with `Remotes.Event.CampaignBlack`. A press on a
   puzzle's prop goes up as `Remotes.Event.TowerPuzzleAct` and is answered, to the
-  asker alone, by `TowerPuzzleResult`; neither ever carries the code, the order
-  or a panel's solution. Its tags (`FL_CampaignProp`, `FL_CampaignPower`,
+  asker alone, by `TowerPuzzleResult`; neither ever carries the code, the order,
+  a panel's solution or the fewest turns a fuse's board needs. Its tags (`FL_CampaignProp`, `FL_CampaignPower`,
   `FL_CampaignRedLight`, `FL_CampaignBeacon` (the one radio mast every screen
   climbs), the towers' `FL_LightTower`, `FL_TowerLamp` and `FL_TowerStrobe`, and
   the puzzles' `FL_TowerFuse`, `FL_TowerNote` and `FL_TowerPanel`, on a prop only
@@ -986,14 +1066,14 @@ CampaignService:hasEscaped(player: Player): boolean
 ### Infected animation
 
 Two systems walk a body, and which one runs depends on what the rig shipped with.
-Two small poses go on top of either.
+Two more turn a few joints on top of either.
 
 | | Owner | Drives | When |
 |---|---|---|---|
 | `Server/Infected/InfectedAnimator` | server | `AnimationTrack`s | the rig harvested ids, **or** `AnimationConfig` supplies them |
 | `Client/Effects/InfectedPoseController` | client | `Motor6D.Transform` | neither did |
-| `Server/Infected/InfectedBrain:_poseArms` | server | `Motor6D.C0`, both shoulders | arms up: a claw's windup on a rig with no attack clip, and every special's and boss's wind-up |
-| `InfectedPoseController`'s flinch | client | `Motor6D.C0`, chest and head, its own copy only | a third of a second after any hit, on every rig; put back exactly; none under Reduce Motion |
+| `Server/Infected/InfectedBrain:_poseArms` | server | `Motor6D.C0`, both shoulders | arms up: every special's and boss's wind-up |
+| `Client/Effects/InfectedMotion` | client | `Motor6D.C0` of its own copy only: shoulders, chest, head, and the hips of an R6 body | a Common's claw, a special's arms on their way up and down, the reel of a shove, the chest lagging behind the feet, and the flinch of a hit; put back exactly; under Reduce Motion the arms alone |
 
 Animation sources are tried rig-first, then `Shared/Config/AnimationConfig`, then
 procedural. A rig that shipped its own walk keeps it — it knows its own
@@ -1007,16 +1087,39 @@ for the day one kind should move differently, and is still checked against the
 rig before it is used.
 
 The engine resolves a joint as `C0 * Transform * C1:Inverse()`, which is what
-lets the brain's windup pose, the flinch and a walk cycle coexist without any of
-them knowing about the others.
+lets raised arms, a flinch and a walk cycle coexist without the clip knowing
+about either.
 
-Two rules:
+**The legs follow the ground, not the order.** `InfectedAnimator` measures how far
+the root came since the last tick and plays the walk or the run at that speed
+(`AnimationConfig.gaitRate`), so a body held up against its victim stands, and one
+that rolls to a stop walks to it. A new order is believed for a quarter of a
+second, so the legs start with the body. Walk and run are one track where they are
+one clip. Whether a change of speed reaches a client is documented nowhere, so each
+screen checks it against the ground too (`InfectedPoseController`'s `matchLegs`).
+
+**A claw is a number.** `Attributes.Infected.Claw` counts a Common's claws, and
+every screen draws each one, hands down as the damage lands. The server's own copy
+keeps its arms down, because a shot is judged by that copy: with the arms up in
+front of the face, one headshot in ten on a clawing Common hit an arm. A rig with
+an attack clip of its own is not counted and plays that.
+
+Rules:
 
 - **A continuous gait must never be driven from the server.** `Motor6D.C0`
-  replicates, which is why the brain can pose an attack windup for two property
+  replicates, which is why the brain can pose a special's windup for two property
   writes — but forty-six bodies × eight joints × sixty frames is a quarter of a
   million replicated writes a second. Discrete poses on the server, continuous
   motion on the client.
+- **`InfectedMotion` is the only thing on a client that writes a zombie's `C0`.**
+  It remembers what the server holds there, lays its turn on that, and takes it
+  afresh when the server writes. A second writer would take that turn for the
+  server's, and the body would stay bent. Anything new that turns a joint on a
+  screen goes through it, as the flinch does.
+- **What a screen adds stays near what the server has.** No root is ever moved on
+  a client: `HitValidation` compares exactly that. And on a body of a Common's size
+  the drawn head is never more than about 0.6 studs from the server's, which is why
+  chest and head tip 18 degrees at the most.
 - **Every animation set declares the rig it addresses.** A Roblox animation is a
   keyframe sequence addressed to named joints: an R6 clip on an R15 rig loads,
   reports itself as playing, and moves nothing. That is worse than doing nothing,
@@ -1034,8 +1137,8 @@ Two rules:
 ### Survivor poses
 
 The other survivors' bodies are posed in code on each client when they are
-downed, hanging from a ledge, pinned by a special or dead; the local body never
-is (first person). `Client/Effects/SurvivorPoseController` writes absolute
+downed, hanging from a ledge, pinned by a special, dead or sliding; the local body
+never is (first person). `Client/Effects/SurvivorPoseController` writes absolute
 `Transform`s every frame in `RunService.PreSimulation`, on Motor6D and
 AnimationConstraint rigs, R15 and R6, and never touches `C0`, `C1` or an
 attachment, so the Animator's own tracks are back the frame a pose lets go.
@@ -1045,7 +1148,7 @@ attachment, so the Animator's own tracks are back the frame a pose lets go.
 | `Shared/Config/SurvivorPoseConfig` | every pose, motion, blend and fitting number |
 | `Shared/Util/PoseRig` | the solver: pose tables to Transforms, FK, two-bone IK, the floor fit, `wallFold`, `liftToFloor`, `ledgeHang`, `ledgeTargets` (pure functions) |
 | `Client/Effects/SurvivorPoseSelect` | which pose a body's state and partner call for, and the downed pistol's aim |
-| `Client/Effects/SurvivorPoseFit` | the floor, ledge and wall rays a pose is fitted to |
+| `Client/Effects/SurvivorPoseFit` | the floor, ledge and wall rays a pose is fitted to; the way and the slope of a slide |
 | `Server/Infected/Specials/Hunter` | the floor pin: a pinning Hunter moves to the `Pinner` collision group (it collides with Default, so it stays shootable, but not with Survivor, so it can lie on its victim); its corpse keeps the group, and every live exit, and `VersusService._disarm`, put it back to `Infected` |
 | `Client/Effects/CameraController` | the pinned victim's low view, clamped before the downed roll |
 | `Server/Survivors/CarryVisualService` | the gun or the item in the hand and the medkit or defibrillator on the back; empty hands on a ledge |
@@ -1062,6 +1165,15 @@ on an AnimationConstraint by the same turn layered into `Transform`, on top of
 its clip. The infected are the game's own rigs, or models of yours, and stay on
 Motor6Ds: the procedural poser, the attack windup and dismemberment look for
 nothing else.
+
+**In a slide the arms are the gun's, not the pose's.** The run and the weapon's hold
+go on playing under it, and the hold is a clip nobody here can read. So the pose has
+the hips, the legs, the back and the head, and each arm keeps the turn in the world
+that the clip gives it, hung from wherever the back has put the shoulder
+(`PoseRig.holdTurn`): the body lies back under a gun that stays on its target, and a
+shot or a reload plays as ever. With a melee weapon Roblox's hold is one arm only, and
+the other is the pose's (`SlideOneHand`). The legs point where the body is going and
+the chest where it faces, up to 50 degrees apart.
 
 Survivors are never ragdolled (DamageService skips `processKill` for them), so a
 dead survivor's body holds the Corpse pose until `CharacterRemoving`.
@@ -1280,18 +1392,23 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/MapVoteController.lua` | `"MapVoteController"` | end-of-round and fresh-server map vote |
 | `UI/ScaleLayer.lua` | *(none — a helper, not a controller)* | resolution independence for every ScreenGui |
 | `UI/GamepadFocus.lua` | *(none — a helper)* | GuiService.SelectedObject, so a controller can reach a screen |
-| `UI/WayBack.lua` | *(none — a helper)* | B and Backspace: which screen a press closes. One listener for all of them; the one on top goes, and only that one |
+| `UI/WayBack.lua` | *(none — a helper)* | B and Backspace: which screen a press closes. One listener for all of them; the one on top goes, and only that one. `front()` is that screen, for anything else that belongs to it alone |
+| `UI/TabKeys.lua` | *(none — a helper)* | LB and RB through the tabs of the screen on top, sunk so that they are not a weapon as well, and the two signs at the ends of the row while a controller is in use |
 | `UI/ImageCheck.lua` | *(none — a helper)* | fetches every image id once and warns by name when one will not draw |
-| `UI/TouchController.lua` | `"TouchController"` | the on-screen pad, only under the touch scheme; an ability's button is its readout there, from `AbilityController:getReadout` |
+| `UI/TouchController.lua` | `"TouchController"` | the on-screen pad, only under the touch scheme; an ability's button is its readout there, from `AbilityController:getReadout`. `point(verb)` makes one button glow until it is pressed, for whoever is teaching; `takeDrag()` is how far the thumbs on FIRE, JUMP and CROUCH have slid, which `CameraController` turns the view by |
 | `UI/TouchLayout.lua` | *(none — a helper)* | where the in-round interface stands on a phone, on a tablet and round a thumb: the thumbstick, the left column, the pad's places, the countdown under the strip, the prompt's room, the round-start picker's. Every number two controllers have to agree on. `now()` is the screen in reference px, `onChanged` a resize or a change of input; copied and pinned by `scripts/touch_hud.py`; see *Phones and tablets* in `docs/UI_MOTION.md` |
 | `UI/TopStack.lua` | *(none — a helper)* | WHERE each card under the round clock goes: one ordered strip, who steps aside in it, whether a piece fits over a phone's pad, and whether a nametag or a turret's bar is behind it |
-| `UI/PadGlyph.lua` | *(none — a helper)* | the touch pad's pictures, drawn from Frames (bars, dots, rings, clipped arcs) in a 100-unit box: one per verb, FIRE's per-slot variants, the spectate arrows on FIRE and AIM, one per ability, and the X that cancels a placement on touch; `UI/ItemIcon` borrows the per-slot ones as the hotbar's empty-slot signs; see `docs/CONTROLS.md` and `scripts/pad_glyph_previz.py` |
+| `UI/PadGlyph.lua` | *(none — a helper)* | the touch pad's pictures, drawn from Frames (bars with their corners off, pills, dots, rings, clipped arcs) in a 100-unit box: one per verb, FIRE's per-slot variants, the spectate arrows on FIRE and AIM, one per ability, and the X that cancels a placement on touch; `UI/ItemIcon` borrows the per-slot ones as the hotbar's empty-slot signs; see `docs/CONTROLS.md` and `scripts/pad_glyph_previz.py` |
+| `UI/KeyCap.lua` | *(none — a helper)* | what to press, drawn: a key with soft corners, a controller's button, or the touch pad's own picture, off the live keymap; its tick. For the tips and the HOW TO PLAY page |
+| `UI/LessonController.lua` | `"LessonController"` | TIPS: one card, one tip at a time, at the moment it matters, with a tick when it is done and never again after that. `MOMENTS` says when each is due and what counts as having done it; what it says is `Shared/Config/LessonConfig`; see *Tips and the first page* |
+| `UI/BriefController.lua` | `"BriefController"` | TONIGHT'S JOB, once, at the ready gate of a first Campaign round, in the place of REQUISITIONS; and HOW TO PLAY, from PAUSE and SETTINGS |
 | `UI/SettingsController.lua` | `"SettingsController"` | every player preference, and the panel that edits them |
 | `UI/UiMotion.lua` | *(none — a helper)* | the motion toolkit every animated piece of UI is built on; see `docs/UI_MOTION.md` |
 | `UI/Stage.lua` | *(none — a helper)* | WHEN a transient moment may take the middle of the screen or the top strip; see `docs/UI_MOTION.md` |
 | `UI/MarqueeController.lua` | `"MarqueeController"` | the boss card: the name, tier and counter of a boss as it arrives |
 | `UI/LastLightController.lua` | `"LastLightController"` | the finale's IN THE LIGHT box, the beam over it and the team row, from `Attributes.Player.InLight`; `getLightState()` feeds WaveController's countdown |
 | `UI/LifelineController.lua` | `"LifelineController"` | LIFELINE: a beacon for a teammate down, hanging or pinned, or dead while you carry a defibrillator: over them while they are on the screen, on a ring while they are not; and on the ring for Wally under attack; the SAVED stamp for a revive, a defib (`Remotes.Event.Rescued`) or a pin save. Draws through `UI/LifelineBeacon.lua` and `UI/LifelineStamp.lua`; pin saves are matched in `UI/LifelineSaves.lua` |
+| `UI/RoundBar.lua` | *(none — a helper)* | what fills a bar with round ends: how long and how tall a fill is at a share of its bar, so that none ever stands out of the ends; health, a boss's, a hold, a reload and the wave's pips are all its |
 | `UI/BarFx.lua` | *(none — a helper)* | BLEED BARS: what a survivor panel does when its health moves — the damage chunk, border and stripe flashes, jolts, the shine and UP; stepped by HudController |
 | `UI/KillConfirm.lua` | *(none — a helper)* | CRIT & CONFIRM's kill diamond and struck-through kill tag; built and stepped by HitmarkerController |
 | `UI/LifelineBeacon.lua`, `UI/LifelineStamp.lua`, `UI/LifelineSaves.lua` | *(none — helpers)* | LIFELINE's beacon drawing, its SAVED stamp, and the pin-save matching that pairs a kill with a release of the same kind inside `Lifeline.SaveWindow` (0.5 s) and 12 studs of the freed teammate (`SAVE_RADIUS`; the Tongue, which holds from range, on time alone); the pinned player's BY credit comes off the kill feed, which has no position, so it is kind and time alone: given once the window after their release has closed, only if they are still Healthy or Hurt then (down, dead, hanging or pinned again: no stamp, and the answer is spent either way), and not at all when two teammates killed that kind inside it |
@@ -1312,12 +1429,16 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `Effects/HazardController.lua` | `"HazardController"` | a Spitter's acid on its way through the air, the bubbles of its pool swelling, and a Bacteria Monster's colony throbbing; see **The acid in the air** |
 | `Effects/AbilityEffects.lua` | `"AbilityEffects"` | what an ability looks like, from `AbilityEvent`: turret tracers, the frost field, the airstrike's mark, plane and blasts, the heal's ring, the walrus's breath |
 | `Effects/GroundMarks.lua` | *(none — a helper)* | the three circles of floor an ability draws (frost, strike, heal): lines on one flat sheet whose outer edge is the radius the server sent, and what stands up along it; moved by AbilityEffects |
-| `UI/CampaignController.lua` | `"CampaignController"` | the Campaign card (the numbered route of light towers and the radio mast, the finale's segments, the step line, the ring readout and the stamps) and Campaign's world effects on this screen: the red lights' pulse, the tower strobes, the kindling flicker, phone light culling and the power line |
+| `UI/CampaignController.lua` | `"CampaignController"` | the Campaign card (what to do next, how far it is and why, the numbered route of light towers and the radio mast, the finale's segments and the stamps) and Campaign's world effects on this screen: the red lights' pulse, the tower strobes, the kindling flicker, phone light culling and the power line |
+| `UI/CampaignGuide.lua` | *(none — a helper)* | the one next thing to do in a Campaign round, for whoever the camera is behind: `read()` gives the sentence, the line under it, where it is and what the sign over it says, worked out from what the server publishes and never empty. The card, the sign, the outline, the towers' boards, the prompt at their box and the tips all ask it, so no two can disagree; the words are `CampaignConfig.Guide` |
+| `UI/Signpost.lua` | *(none — a helper)* | the sign over that thing, or beside the crosshair with an arrow while it is out of sight; WaypointController builds it, steps it and answers for where it is (`getBoxes`), and draws its own arrow for nothing the guide is on (`CampaignGuide.owns`) |
+| `UI/Arrow.lua` | *(none — a helper)* | the round arrow the card and the sign turn |
 | `UI/TowerPuzzleController.lua` | `"TowerPuzzleController"` | a press on a light tower's puzzle prop (fuse, note, junction box) sent as TowerPuzzleAct, and TowerPuzzleResult routed to VaultController's keypad or GeneratorController's board on their tower route; draws nothing |
+| `UI/FuseBoard.lua` | *(none — a helper)* | CONNECT THE FUSE: the board GeneratorController draws for a tower's fuse, twelve round tiles of wire between the fuse and the lamp, with the current shown as it runs (`Shared/Util/WireFlow`); laid out in whole pixels, built once for each board, stepped and closed by GeneratorController |
 | `Effects/CutsceneController.lua` | `"CutsceneController"` | Campaign's escape, flown on every client from `FL_CampaignCutsceneAt`, and its Studio preview (`CampaignConfig.Debug`: `PreviewReplayKey`, F8, and the round-start `PreviewCutscene`, off); takes the camera and gives it back by five independent exits |
 | `Effects/CutsceneTimeline.lua` | *(none — a helper)* | the escape's flight, camera and boarding: pure arithmetic on a landing-zone frame and a time |
 | `Effects/CutsceneNight.lua` | *(none — a helper)* | the escape's night light: moonlight on the cutscene's own helicopter, a far-out sheen and a lift on the film's grade, by how dark Lighting.ClockTime says it is, and through the Sighting and the start of Inbound a stronger far look (a brighter edge and body, solid rotor blades, a brighter beam, its lamps as points of light), and no drawn beam where Spotted has its lamp at the lens's side or behind it; required inside CutsceneController:play, gone with the film |
-| `Effects/CutsceneSpotted.lua` | *(none — a helper)* | where the escape's Spotted camera stands: the places round the team weighed once, over the three seconds before the shot, against the map and the radio mast, so that the survivors are in it; with room to spare round them first, then with what a head alone needs; required inside CutsceneController:play, writes only the cutscene's own frame |
+| `Effects/CutsceneSpotted.lua` | *(none — a helper)* | where the escape's Spotted camera stands, and through how wide a lens: the places round the team weighed once, over the three seconds before the shot, against the map, the radio mast and the survivors' own bodies as they are dressed, for the one that shows most of you, the others and the helicopter that finds them; no frame of it over 12 ms or so, and on a machine too slow to weigh them all the best found by the shot; required inside CutsceneController:play, writes only the cutscene's own frame |
 | `Effects/StandInJoints.lua` | *(none — a helper)* | the joints of an avatar's copy in the escape, on either of the two kinds Roblox builds avatars on (Motor6D, or the upgraded AnimationConstraint): finds them, counts them, says which it found when a copy is refused, and turns one on top of its clip (the arms at a high door; a door sitter's outer arm, knees and neck); required inside CutsceneController, let go of with the copy |
 | `Effects/LastLightBeams.lua` | *(none — a helper)* | Last Light's camera-facing beams (the pillar, the searchlight's shaft), its fire and its smoke, faded on this screen where its camera stands in or beside them; started by LastLightController |
 
@@ -1371,6 +1492,51 @@ DebrisController:getActiveCounts(): { fragments: number, chips: number }
   `DebrisConfig.Chips`, rate-limited, off on phones.
 - Silent — the server plays the break. Wired into
   `SettingsController.applyGoreBudget` like `GoreController`.
+
+### Blood, wounds and meat
+
+`GoreController` is the client half of a kill. Nothing it draws is replicated: every
+client in range feeds the seed of the one `GoreEvent` to `Random.new` against the same
+map, and gets the same splat on the same wall.
+
+| File | What it draws |
+|---|---|
+| `Effects/GoreController.lua` | what is in the air, on four emitters a slot, and which of the rest an event asks for, by its `cause` (`GoreConfig.Cause`) |
+| `Effects/GoreShapes.lua` | nothing: what a splat, a pool, a hole, a cut end and a lump are made of, as rows of flat ovals. Every color comes from here, out of `GoreConfig.palette()` |
+| `Effects/GorePieces.lua` | the parts, made once and painted again, and who gives up a place when all are in use |
+| `Effects/GoreMarks.lua` | splats, what runs down from them, single drops, pools, and the black a blast leaves |
+| `Effects/GoreWounds.lua` | holes, and both ends of what came off, welded to the body |
+| `Effects/GoreMeat.lua` | loose meat |
+| `Effects/GoreLeaving.lua` | a body that leaves while somebody looks (`Attributes.Infected.Going`), and skin burnt black |
+
+```lua
+GoreController:setEnabled(value: boolean)                 -- GORE; these three are
+GoreController:setGibs(value: boolean)                    -- SettingsController's
+GoreController:setQuality(scale: number)                  -- applyGoreBudget
+GoreController:clearMarks(cframe: CFrame, size: Vector3)  -- DebrisController, a box that broke
+GoreController:clearAll()                                 -- the map is going
+GoreController:spawnBlood(position: Vector3, normal: Vector3?, scale: number?)
+GoreController:screenBlood(count: number?, color: Color3?)
+GoreController:getActiveCounts(): { [string]: number }
+```
+
+- **Blood lands where it was thrown.** A splat is followed through its fall, and fitted to
+  what is there when it arrives: every oval of it lies on something with all of it, or is
+  cut back to the edge. A mark goes along with a door that moves and goes away with a
+  board that breaks; blood on its way to a window that breaks flies on through it.
+- **A pool waits for the body.** The trunk's `Anchored` turning true starts it.
+- **What is on a body is welded to it** and stays in `Workspace.FL_Gore`, never in the
+  body's own model. There are more cuts under a bomb than places for them, so each end is
+  remembered while its body lies there and the places go to the ends nearest to the eye.
+- **Nothing is built when somebody dies.** `GoreConfig.Slots` has the rings by device, filled
+  a few a frame after joining: at most 122 parts drawn on a phone, 286 on a tablet, 424 on
+  a console and 1010 on a computer. What a crowd that dies at once asks for is spread over a
+  few frames, 1.5 ms of each.
+- **One color.** `GoreConfig.BloodStyle` is `"Red"` or `"Green"`, and no file that draws a
+  zombie's blood has a color of its own. A survivor's own is `UITheme.Color.Blood`.
+- **GORE** is FULL, LOW (half the splats; no meat, wounds or bone) or OFF (none of it, and what
+  is there goes). `GoreConfig.Ceiling` is the most this place allows whatever a player
+  picks: `"Full"`, `"Toned"` (LOW) or `"Clean"` (OFF, and the server takes nothing apart).
 
 ### What a survivor is carrying, on the survivor
 
@@ -1664,6 +1830,26 @@ goes to the edges of the glass, so the photograph, the letterbox and the grounds
 the results poster and HOLD ON fill it, and everything read or pressed hangs from a
 frame over the safe area (`SafeArea.inner`).
 
+### Tips and the first page
+
+A new player is told what to do when there is something to do. `Shared/Config/
+LessonConfig.lua` has the words, `UI/LessonController.lua` the moments, and neither
+ever names a key: what is drawn is asked of the keymap as it is then (`UI/KeyCap`).
+
+Five rules. A tip comes only when its moment has gone on for a second or two with
+nothing done about it. It goes with a tick when THIS player does the thing, and
+without one when the moment passes or a teammate did it. What has been done once,
+told or not, is written down (`taught`, under *Settings*) and never mentioned again.
+One at a time, and danger takes the card from everything else (`rank`,
+`GivesWay`). And nothing at all until it is known what was taught before, because a
+player of forty rounds told to walk in the middle of a fight is worse than a new one
+told late: `LessonController:knows()`.
+
+To add one: a row in `LessonConfig`, and a row in `MOMENTS` with `now`, `wait` and
+`did`. A tip with nothing to do about it (`read`) needs no `did`. A light tower's
+puzzle is taught in pictures (`strip`), the first time each kind is met, by the step
+`UI/CampaignGuide` says is next.
+
 ### Settings
 
 `Shared/Config/SettingsConfig.lua` declares WHAT the options are — key, kind,
@@ -1676,9 +1862,9 @@ One panel, opened from the main menu's `SETTINGS` line, from the pause menu, and
 from `O` on a keyboard. It has five tabs: GRAPHICS, AUDIO, CONTROLS, CROSSHAIR and
 GAMEPLAY. A row is listed only where it does something
 (`SettingsConfig.shownFor`): a touch screen has no key rows, no MOUSE SENSITIVITY
-and no TOGGLE SPRINT, and only a touch screen has LOOK SENSITIVITY. The list is
-drawn again when the player picks up another input while it is open. A row that is
-not listed keeps its value and is still applied.
+and no TOGGLE SPRINT, and only a touch screen has LOOK SENSITIVITY and BUTTON
+NAMES. The list is drawn again when the player picks up another input while it is
+open. A row that is not listed keeps its value and is still applied.
 
 FIELD OF VIEW is `CameraController`'s. A weapon's `aimFov` is written against 70, so
 at any other view its zoom is worked out again to magnify by the same amount
@@ -1687,7 +1873,9 @@ at any other view its zoom is worked out again to magnify by the same amount
 corner (`VIEW_SHARE`). It comes no nearer than the device can draw (`leastDepth`, from
 the camera's near plane), and down the sights it does not come nearer at all.
 AIM and LOOK SENSITIVITY are there too: Roblox makes the
-turn and `scaleLook` leaves a share of it, on foot and on a turret alike. The
+turn and `scaleLook` leaves a share of it, on foot and on a turret alike. For a thumb
+that is on FIRE, JUMP or CROUCH, whose touch Roblox's camera never sees, `turnByThumb`
+makes it first. The
 Director's own idea of what a player can see is
 `DirectorConfig.Spawning.SightCheckFovDegrees`, which has to be at least as wide as
 the widest view that can be chosen on an ordinary 16:9 screen; a phone held sideways
@@ -1706,15 +1894,28 @@ Roblox's own menu opens over it, because that is how a player leaves. They are
 written at most every 30 s and once as the player leaves — and never before the
 store has been read, so a table that could not be read is not written over. Every
 value passes `SettingsConfig.clean` in both directions, and a key kept for one verb
-that another verb has by now is left out, as the row itself would refuse it.
+that another verb has by now is left out, as the row itself would refuse it. That goes
+for a key a teleport carried in as well: the last server may have been running an older
+version of the game, with other keys.
 
 **Keys.** A row refuses a key that something else has and says what: another verb,
 or walking, the chat, the pause menu, going back and this screen, which are not in
 the keymap (`SPOKEN_FOR`). On a controller the rows say which button each verb is on; none can
-be changed from there, because every button has a verb. RESET DEFAULTS puts every
+be changed from there, because every button has a verb. MELEE has no button of its own
+there, and its row names the two that go round the weapons. RESET DEFAULTS puts every
 verb back on the keys it shipped with, which `InputController` remembers
 (`restoreKeys`), and it has to be pressed twice, because what it throws away was
 kept for good.
+
+**What was taught** is kept in the same table, in the one row nobody sees: `taught`,
+of the kind `marks`. That is a list of short words that only ever grows, "Hunter
+brief heal", and no choice of anybody's (`SettingsConfig.readMarks`). So two of them
+are never weighed against each other but joined, by the client as an answer comes and
+by the server as it writes; a write that brings nothing but a mark leaves the rest of
+the table, and its time, as they were; and RESET DEFAULTS does not touch it. A number
+in front, "2 Hunter brief", counts how often the player has asked for SHOW TIPS
+AGAIN, and a list with a higher number stands over one with a lower: an old list that
+turns up late, from another device or a slow goodbye, takes nothing back.
 
 **Personal difficulty** is the one setting the server acts on. The client sends
 `SetDifficulty`; the server coerces it through the same `SettingsConfig` table
@@ -1729,7 +1930,8 @@ Two origins, and they are not the same:
 
 - **The ray** starts at `CameraController:getAimCFrame()`. You shoot where you
   look, and the aim carries only its share of the recoil and none of the shake.
-- **The tracer** starts at `ViewmodelController:getMuzzlePosition()`. In first
+- **The tracer** starts at `ViewmodelController:getMuzzle()`, and stays on it until
+  the round has left the barrel, because the gun moves on under it. In first
   person the gun sits below and right of the eye, so a tracer drawn from the
   camera visibly leaves the player's face.
 
@@ -1756,12 +1958,22 @@ Two rules follow from it:
 - **On-screen buttons call `InputController:raise(action, down)`**, never a
   remote directly. That keeps one definition of what a verb costs — the disabled
   check, the held-state bookkeeping and the forward are the same code for a
-  finger as for a trigger.
+  finger as for a trigger. JUMP is the one verb a key never brings here: Roblox's
+  own script answers Space and A, and `InputController` writes `Humanoid.Jump` for
+  a thumb, one render step after that script has written its own. So a jump is
+  heard from `onBegan("Jump")` or the humanoid's state, on all three schemes, and
+  not from `UserInputService.JumpRequest`, which our button does not raise.
 
 And one for leaving: **a screen that can be backed out of hands `WayBack.on` its
 ScreenGui and what closes it**, and never listens for B itself. Two screens that
 both listened both closed on one press. Backspace is the keyboard's B. Escape is
 Roblox's and never a way back.
+
+And one for tabs: **a screen that has them hands `TabKeys.on` its ScreenGui, the Frame
+they are in, and what a step to either side does**, and never listens for LB and RB
+itself. What that hands back is where the highlight lands: something to press in the new
+tab, or nothing to leave it where it is. A list with no tabs is not one of these. PLAY's
+four ways in and the two ability slots are choices on a page, and the stick reaches them.
 
 ### Screen layout contract
 

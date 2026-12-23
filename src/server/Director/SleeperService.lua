@@ -623,8 +623,10 @@ local function wakeReason(nest: any, now: number, snapshot: any): string?
 			continue
 		end
 		local position = entry.position
+		-- With the key held down a slide is a crouch as well, and nobody sneaks at that speed.
 		local crouching = entry.player ~= nil
 			and entry.player:GetAttribute(Attributes.Player.IsCrouching) == true
+			and entry.player:GetAttribute(Attributes.Player.IsSliding) ~= true
 		local reach = if crouching then CONFIG.CrouchContactRadius else CONFIG.ContactRadius
 		local reachSquared = reach * reach
 		for _, model in nest.bodies do

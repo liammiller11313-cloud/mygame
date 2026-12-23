@@ -5,11 +5,12 @@
 	SurvivorPoseController asks this, every frame, for each body it poses:
 
 	  * observe(): read the body's replicated state (FL_State, FL_PinnedBy, the
-	    revive bar, health, reload, the shots it fires) and keep the few running
-	    values the poses need: time in state, speed, the partner who pinned it,
-	    the teammate reviving it;
+	    revive bar, health, reload, the shots it fires, FL_IsSliding) and keep the
+	    few running values the poses need: time in state, speed, the partner who
+	    pinned it, the teammate reviving it;
 	  * key(): the pose for that state (spec A6), with the Smoker's drag/hold
-	    hysteresis and the Charger's carry/pummel rule;
+	    hysteresis and the Charger's carry/pummel rule; an upright body has none
+	    unless it is sliding;
 	  * build(): the pose's angles for this frame, with everything that makes it
 	    alive (B3): aim and recoil on the downed pistol, the reload, the sit-up
 	    while being revived, weakening as the bleed-out nears, breathing, writhe,
@@ -30,6 +31,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AnimationConfig = require(Shared.Config.AnimationConfig)
 local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
@@ -37,6 +39,7 @@ local Remotes = require(Shared.Net.Remotes)
 local RigUtil = require(Shared.Util.RigUtil)
 local Spring = require(Shared.Util.Spring)
 local SurvivorPoseConfig = require(Shared.Config.SurvivorPoseConfig)
+local WeaponConfig = require(Shared.Config.WeaponConfig)
 local SurvivorPoseFit = require(script.Parent.SurvivorPoseFit)
 local UiMotion = require(script.Parent.Parent.UI.UiMotion)
 
@@ -50,6 +53,7 @@ local LEDGE = SurvivorPoseConfig.Ledge
 local DOWNED = SurvivorPoseConfig.Downed
 local CHARGER = SurvivorPoseConfig.Charger
 local JOCKEY = SurvivorPoseConfig.Jockey
+local SLIDE = SurvivorPoseConfig.Slide
 local MOTION = SurvivorPoseConfig.Motion
 local JOLT = SurvivorPoseConfig.Jolt
 local LINEUP = SurvivorPoseConfig.Lineup
@@ -69,6 +73,11 @@ local ALIVE = table.freeze({
 local UPRIGHT = table.freeze({
 	[STATE.Healthy] = true,
 	[STATE.Hurt] = true,
+})
+-- The slots a gun can be in, and where the id of the one in it is written.
+local GUN_ID = table.freeze({
+	[Enums.Slot.Primary] = LA.PrimaryId,
+	[Enums.Slot.Secondary] = LA.SecondaryId,
 })
 
 -- Motion rows that are the ledge's leg kicks: scaled down by the pull-up and the final seconds.
@@ -200,6 +209,20 @@ local function read(sub, playerKey: string?, mannequinKey: string?, default: any
 	return Attributes.get(sub.player, playerKey, default)
 end
 
+--[[ Whether both hands are on what this body holds. CarryVisualService plays a
+     gun class its own two-handed hold (AnimationConfig.Weapon) and gives
+     anything else Roblox's one-armed one, which leaves the left arm swinging to
+     the run. A lineup mannequin has no slots, only what is in its hands. ]]
+local function twoHanded(sub): boolean
+	if sub.mannequin then
+		return sub.model:FindFirstChild("FL_CarriedHands") ~= nil
+	end
+	local slot = GUN_ID[read(sub, LA.ActiveSlot, nil, "")]
+	local definition = if slot then WeaponConfig.get(read(sub, slot, nil, "")) else nil
+	local set = if definition then AnimationConfig.forWeaponClass(definition.class) else nil
+	return set ~= nil and set.idle ~= nil
+end
+
 --[[ The root of whichever model an ObjectValue, a beam or a search turned up,
      or nil. ]]
 local function rootOf(model: Instance?): BasePart?
@@ -310,6 +333,7 @@ function SurvivorPoseSelect.newSubject(model: Model, player: Player?, mannequin:
 		health = nil,
 		hitAt = -math.huge,
 		reloading = false,
+		sliding = false,
 		blackAndWhite = false,
 		velocity = Vector3.zero,
 		lastPosition = nil,
@@ -382,6 +406,9 @@ function SurvivorPoseSelect.observe(sub, rig, now: number, dt: number)
 	sub.pull = toward(sub.pull, pullTarget, stepLimit)
 	sub.blackAndWhite = read(sub, PA.IsBlackAndWhite, nil, false) == true
 	sub.reloading = read(sub, LA.IsReloading, PM.Reloading, false) == true
+	sub.sliding = if sub.mannequin
+		then read(sub, nil, PM.Variant, "") == "Slide"
+		else read(sub, PA.IsSliding, nil, false) == true
 
 	local health = if sub.mannequin
 		then read(sub, nil, PM.Health, 100)
@@ -476,6 +503,9 @@ function SurvivorPoseSelect.key(sub, current: string?, humanoid: Humanoid, now: 
 		local late = SurvivorPoseSelect.timeInState(sub, now) >= HANG_TIME - LEDGE.LateBefore
 		return if late and sub.progress <= 0 then "LedgeLate" else "Ledge"
 	elseif state ~= STATE.Pinned then
+		if sub.sliding and UPRIGHT[state] then
+			return if twoHanded(sub) then "Slide" else "SlideOneHand"
+		end
 		return nil
 	end
 
@@ -521,6 +551,17 @@ function SurvivorPoseSelect.key(sub, current: string?, humanoid: Humanoid, now: 
 		return "Struggle"
 	end
 	return current
+end
+
+--[[ Which way a sliding body is going, for the way its legs point. A lineup
+     mannequin stands still, so its way is made up, as the Jockey's steering is:
+     forward, swinging as far as the legs turn to one side and then the other. ]]
+function SurvivorPoseSelect.travel(sub, rootCFrame: CFrame, t: number): Vector3
+	if not sub.mannequin then
+		return sub.velocity
+	end
+	local swing = math.rad(SLIDE.TravelYaw) * math.sin(TWO_PI * t / SLIDE.ShowTurn)
+	return (rootCFrame * CFrame.Angles(0, swing, 0)).LookVector * JOCKEY.ShowSpeed
 end
 
 --[[ Whether a ledge hang has reached its final seconds (A5 step 13): weaker

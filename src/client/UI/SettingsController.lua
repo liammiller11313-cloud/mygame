@@ -43,12 +43,13 @@
 	defaults or what a teleport brought are in force. When it comes it fills in
 	only what has not been decided since, because what a player has just changed,
 	or changed on the server before this one, is newer than anything written down.
-	See `decided`.
+	See `decided`. What they have been taught is put together with it instead, and
+	never replaced: see addMark.
 
 	── REBINDING ───────────────────────────────────────────────────────────────
 	A keybind row captures the next input and hands it to InputController:rebind,
 	preserving the keys of the OTHER families: rebinding RELOAD to T must not
-	silently take the gamepad's X button away from it. A key already spoken for
+	silently take the gamepad's Y button away from it. A key already spoken for
 	is refused with the name of the verb that owns it rather than being stolen,
 	because stealing it can leave that verb with nothing bound to it at all. So is
 	a key that walking, the chat, the pause menu or this screen needs. RESET
@@ -65,6 +66,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local GoreConfig = require(Shared.Config.GoreConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local SettingsConfig = require(Shared.Config.SettingsConfig)
@@ -75,6 +77,7 @@ local UITheme = require(Shared.Config.UITheme)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local Glyph = require(script.Parent.Glyph)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local TabKeys = require(script.Parent.TabKeys)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 local WayBack = require(script.Parent.WayBack)
@@ -85,6 +88,7 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 
 local player = Players.LocalPlayer
@@ -117,9 +121,19 @@ local STEP_GAP = LAYOUT.ElementGap
 local STEP_WIDTH_TOUCH = 52
 local STEP_WIDTH_NARROW = 40
 local STEP_GAP_TOUCH = LAYOUT.ElementGap * 2
-local STEP_PLATE_INSET = 4
+local STEP_PLATE_INSET = 7
 -- What is left beside them for the number.
 local VALUE_WIDTH = 70
+
+--[[ A row runs from one side of the panel to the scroll bar, which stands clear of the
+     panel's line, and its plate from the first of the title's letters to the last of
+     CLOSE's. Its words start this far in from the ends of the row. ]]
+local ROW_LEFT = LAYOUT.PanelPadding * 2
+local PLATE_RIGHT = LAYOUT.PanelPadding - PANEL.ScrollBarWidth - LAYOUT.ElementGap
+local ROW_RIGHT = PLATE_RIGHT + LAYOUT.PanelPadding
+-- A slider's bar, and the room OFF takes to the right of its switch.
+local BAR_HEIGHT = LAYOUT.BorderThickness * 2
+local WORD_WIDTH = 34
 
 -- Where the rows begin, under the tabs.
 local LIST_TOP = HEADER_HEIGHT + TAB_HEIGHT + 6
@@ -485,14 +499,22 @@ local PAD_LAYER = { Ability1 = "VIEW+X", Ability2 = "VIEW+Y" }
      its button, as every prompt in the round names it, or a dash for a verb it has
      no button for. With a keyboard and mouse it is their key, and a verb only a
      controller has prints that button instead of a dash, because "nothing" and "not
-     on this device" are different answers. ]]
+     on this device" are different answers.
+
+     MELEE has no button of its own on a controller either, and is not out of reach:
+     its row names the two that go round the weapons. ]]
 local function boundKeyText(action: string): string
 	local binding = bindingFor(action)
 	if not binding then
 		return "—"
 	end
 	if currentScheme() == "Gamepad" then
-		local button = PAD_LAYER[action] or Glyph.forKeys(binding.keys, "Gamepad")
+		local button = PAD_LAYER[action] or Glyph.spelled(Glyph.forKeys(binding.keys, "Gamepad"))
+		if button == "" and action == "Melee" then
+			local before, after =
+				Glyph.forAction("PreviousWeapon", "Gamepad"), Glyph.forAction("NextWeapon", "Gamepad")
+			button = string.format("%s / %s", before, after)
+		end
 		return if button ~= "" then button else "—"
 	end
 	local fallback: any = nil
@@ -510,8 +532,12 @@ end
      with these and opens its chat, P pauses, BACKSPACE goes back a screen
      (UI/WayBack), and O is this screen. A verb is asked before any of them and
      keeps the press to itself, so MELEE put on W swung, and nobody could walk
-     forward. ]]
+     forward. On a controller it is the two sticks, and the button that opens
+     Roblox's own menu whatever else is on it. ]]
 local SPOKEN_FOR: { [any]: string } = {
+	[Enum.KeyCode.Thumbstick1] = "WALKING",
+	[Enum.KeyCode.Thumbstick2] = "LOOKING",
+	[Enum.KeyCode.ButtonStart] = "ROBLOX'S MENU",
 	[Enum.KeyCode.W] = "WALKING",
 	[Enum.KeyCode.A] = "WALKING",
 	[Enum.KeyCode.S] = "WALKING",
@@ -569,10 +595,14 @@ end
 --[[
 	The gore budget, from the two settings that feed it.
 
-	Quality is the player's ceiling on particle count; gore is whether bodies
-	come apart at all. LOW gore halves the particles as well as keeping the
-	limbs on, because "less gore" that sprays the same amount of blood is not
-	less gore.
+	Quality is the player's ceiling on how much is drawn; gore is what of it is.
+	FULL is everything. LOW is half the blood, and no meat, wounds or bone. OFF is no
+	blood at all, and takes away what is on the screen now. What comes off a body is
+	the server's and the same for everybody, so neither keeps one whole; the server
+	does that only when nobody here has gore on.
+
+	What a player picked is then held under GoreConfig.Ceiling, which is this
+	place's and not theirs.
 
 	Debris takes the quality and nothing else. A window breaking is not gore,
 	and a player who turned the blood off has not asked for glass that breaks
@@ -582,18 +612,15 @@ end
 ]]
 local function applyGoreBudget()
 	local quality = SettingsConfig.Quality[values.quality] or 1
-	local scale = quality
-	if values.gore == "LOW" then
-		scale *= 0.5
-	end
-	callController("GoreController", "setEnabled", values.gore ~= "OFF")
-	callController("GoreController", "setGibs", values.gore == "FULL")
-	callController("GoreController", "setQuality", scale)
+	local gore = GoreConfig.allowed(values.gore)
+	callController("GoreController", "setEnabled", gore ~= "OFF")
+	callController("GoreController", "setGibs", gore == "FULL")
+	callController("GoreController", "setQuality", quality)
 	--[[ And the lens, which is drawn by OverlayController rather than by the gore
 	     controller — it owns the layer the vignette composites on. Without this
 	     the setting takes the gibs away and leaves the player looking through the
 	     blood. ]]
-	callController("OverlayController", "setBloodEnabled", values.gore ~= "OFF")
+	callController("OverlayController", "setBloodEnabled", gore ~= "OFF")
 	callController("DebrisController", "setQuality", quality)
 end
 
@@ -638,6 +665,7 @@ local COVERING_PANELS = {
 	"PlayController",
 	"BackpackController",
 	"RequisitionController",
+	"BriefController",
 	"AbilityPanelController",
 	"VaultController",
 	"GeneratorController",
@@ -712,6 +740,8 @@ local function applySetting(key: string, value: any)
 		callController("CameraController", "setTouchSensitivity", value)
 	elseif key == "aimSensitivity" then
 		callController("CameraController", "setAimSensitivity", value)
+	elseif key == "buttonNames" then
+		callController("TouchController", "setNames", value)
 	elseif string.sub(key, 1, 9) == "crosshair" then
 		callController("CrosshairController", "setStyle", key, value)
 	elseif key == "toggleSprint" then
@@ -724,6 +754,8 @@ local function applySetting(key: string, value: any)
 		callController("SubtitleController", "setEnabled", value == true)
 	elseif key == "infectedCaptions" then
 		callController("SubtitleController", "setCuesEnabled", value == true)
+	elseif key == "tips" then
+		callController("LessonController", "setEnabled", value == true)
 	elseif key == "difficulty" then
 		--[[ The only setting the server does anything about. It validates it
 		     again on arrival; this is a request, not an instruction. ]]
@@ -761,6 +793,8 @@ local function valueText(definition: any, value: any): string
 		return tostring(value)
 	elseif definition.kind == "keybind" then
 		return boundKeyText(definition.action or "")
+	elseif definition.kind == "action" then
+		return "OPEN"
 	elseif definition.unit == "times" then
 		return string.format("%.2f", value)
 	elseif definition.unit == "degrees" then
@@ -769,7 +803,8 @@ local function valueText(definition: any, value: any): string
 	return string.format("%d%%", math.floor(value * 100 + 0.5))
 end
 
-local function refreshRow(row: any)
+-- `still`: a row being drawn, whose switch is not to slide.
+local function refreshRow(row: any, still: boolean?)
 	local definition = row.definition
 	-- A picture has nothing to say in words, and is drawn again by whoever draws it.
 	if definition.kind == "preview" then
@@ -797,7 +832,10 @@ local function refreshRow(row: any)
 	if row.fill then
 		local span = (definition.max or 1) - (definition.min or 0)
 		local alpha = if span > 0 then (value - (definition.min or 0)) / span else 0
-		row.fill.Size = UDim2.new(math.clamp(alpha, 0, 1), 0, 1, 0)
+		Widgets.setFill(row.fill, alpha, BAR_HEIGHT)
+	end
+	if row.switch then
+		row.switch.set(value == true, still)
 	end
 end
 
@@ -898,8 +936,8 @@ end
 	at all, one that is SPOKEN_FOR, and one that another verb has. A row refuses that
 	key when it is pressed, for the reason in the header, but a key from last time has
 	had no row to refuse it: the player may have given it to something else since, or
-	this version of the game may ship with something new on it, and one press would do
-	two things.
+	this version of the game may ship with something new on it (LB and RB, which were
+	MELEE and SHOVE), and one press would do two things.
 
 	What another verb has means what it will have once the rest of `kept` is in
 	force, or two verbs that had swapped keys would each find the other in the way.
@@ -916,9 +954,14 @@ local function leaveOutTakenKeys(kept: { [string]: any })
 		end
 	end
 
+	-- The key a row of `kept` puts on its verb: none if it only says "as shipped".
+	local function givenTo(row: string?): string?
+		local name = if row and not decided[row] then kept[row] else nil
+		return if name ~= "" then name else nil
+	end
+
 	local function willHave(binding: any, name: string): boolean
-		local row = rowOf[binding.action]
-		local given = if row and not decided[row] then kept[row] else nil
+		local given = givenTo(rowOf[binding.action])
 		if given == name then
 			return true
 		end
@@ -937,8 +980,8 @@ local function leaveOutTakenKeys(kept: { [string]: any })
 		changed = false
 		for _, definition in SettingsConfig.Definitions do
 			local action, row = definition.action, definition.key
-			local name = if action and not decided[row] then kept[row] else nil
-			if name ~= nil then
+			local name = if action then givenTo(row) else nil
+			if name then
 				local key = keyFromName(name)
 				local out = key == nil or SPOKEN_FOR[key] ~= nil
 				for _, binding in bindings do
@@ -977,7 +1020,13 @@ local function onKept(payload: any)
 	for _, definition in SettingsConfig.Definitions do
 		local key = definition.key
 		local value = kept[key]
-		if decided[key] then
+		if definition.kind == "marks" then
+			local joined = SettingsConfig.joinMarks(value, values[key])
+			newer = newer or joined ~= (value or "")
+			if joined ~= values[key] then
+				take(key, joined)
+			end
+		elseif decided[key] then
 			newer = newer or mine[key] ~= value
 		elseif value ~= nil then
 			take(key, value)
@@ -1170,12 +1219,14 @@ end
      was pressing something to see it change. ]]
 local function buildPreview(definition: any): any
 	local holder = Widgets.frame(panel, definition.key, COLOR.Background, 1)
-	holder.Position = UDim2.fromOffset(0, LIST_TOP)
-	holder.Size = UDim2.new(1, -(PANEL.ScrollBarWidth + LAYOUT.ElementGap), 0, PREVIEW_HEIGHT)
+	holder.Position = UDim2.fromOffset(LAYOUT.PanelPadding, LIST_TOP)
+	holder.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, PREVIEW_HEIGHT - LAYOUT.ElementGap / 2)
 	for side, ground in { UITheme.Crosshair.SampleDark, UITheme.Crosshair.SamplePale } do
 		local half = Widgets.frame(holder, "Ground" .. side, ground, 0)
-		half.Position = UDim2.fromScale((side - 1) * 0.5, 0)
-		half.Size = UDim2.fromScale(0.5, 1)
+		half.AnchorPoint = Vector2.new(side - 1, 0)
+		half.Position = UDim2.fromScale(side - 1, 0)
+		half.Size = UDim2.new(0.5, -LAYOUT.ElementGap / 2, 1, 0)
+		Widgets.edge(half, SHAPE.Tile)
 		callController("CrosshairController", "sample", half)
 	end
 	return { definition = definition, button = holder }
@@ -1189,11 +1240,13 @@ local function buildRow(definition: any, index: number): any
 	local holder = Widgets.button(list, definition.key)
 	--[[ Short of the full width by the scrollbar, so a value hard against the
 	     right edge is not half-covered by it on the categories that scroll. ]]
-	holder.Size = UDim2.new(1, -(PANEL.ScrollBarWidth + LAYOUT.ElementGap), 0, height)
+	holder.Size = UDim2.new(1, -LAYOUT.ElementGap, 0, height)
 	holder.LayoutOrder = index
+	Widgets.round(holder, SHAPE.Row)
+	local plate = Widgets.plate(holder, LAYOUT.PanelPadding, PLATE_RIGHT)
 
 	local label = Widgets.label(holder, "Label", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
-	label.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 0)
+	label.Position = UDim2.fromOffset(ROW_LEFT, 0)
 
 	--[[ A row with a line of explanation stacks; one without centres. Two layouts
 	     rather than one with an empty second line, because a label floating above
@@ -1201,7 +1254,7 @@ local function buildRow(definition: any, index: number): any
 	local blurbLabel: TextLabel? = nil
 	if definition.blurb then
 		label.Size = UDim2.new(0.55, 0, 0, TEXT.Large + 4)
-		label.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 4)
+		label.Position = UDim2.fromOffset(ROW_LEFT, 4)
 
 		local blurb = Widgets.label(
 			holder,
@@ -1210,7 +1263,7 @@ local function buildRow(definition: any, index: number): any
 			if isTouch() then TEXT.Small else TEXT.Tiny,
 			COLOR.TextDim
 		)
-		blurb.Position = UDim2.fromOffset(LAYOUT.PanelPadding, TEXT.Large + 2)
+		blurb.Position = UDim2.fromOffset(ROW_LEFT, TEXT.Large + 2)
 		blurb.Size = UDim2.new(0.62, 0, 0, TEXT.Body)
 		blurb.Text = definition.blurb
 		blurbLabel = blurb
@@ -1221,14 +1274,9 @@ local function buildRow(definition: any, index: number): any
 
 	local value = Widgets.label(holder, "Value", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
 	value.AnchorPoint = Vector2.new(1, 0)
-	value.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, 0)
+	value.Position = UDim2.new(1, -ROW_RIGHT, 0, 0)
 	value.Size = UDim2.new(0.3, 0, 1, 0)
 	value.TextXAlignment = Enum.TextXAlignment.Right
-
-	local rule = Widgets.frame(holder, "Rule", COLOR.Border, 0.4)
-	rule.AnchorPoint = Vector2.new(0, 1)
-	rule.Position = UDim2.new(0, 0, 1, 0)
-	rule.Size = UDim2.new(1, 0, 0, LAYOUT.BorderThickness)
 
 	local row = {
 		definition = definition,
@@ -1236,6 +1284,7 @@ local function buildRow(definition: any, index: number): any
 		value = value,
 		blurb = blurbLabel,
 		fill = nil,
+		switch = nil :: Widgets.Switch?,
 		flashUntil = nil,
 	}
 
@@ -1260,29 +1309,33 @@ local function buildRow(definition: any, index: number): any
 		local gap = if touch and wide then STEP_GAP_TOUCH else STEP_GAP
 		-- From the row's right padding to the number: the pair, and the space before it.
 		local pair = buttonWidth * 2 + gap + STEP_GAP
-		value.Position = UDim2.new(1, -(LAYOUT.PanelPadding + pair), 0, 0)
+		value.Position = UDim2.new(1, -(ROW_RIGHT + pair), 0, 0)
 		value.Size = UDim2.new(0, VALUE_WIDTH, 1, 0)
 
 		local track = Widgets.frame(holder, "Track", COLOR.Border, 0.2)
+		-- How far off the middle of the row the buttons are: up, where the bar is under them.
+		local lift = 0
 		if definition.blurb and not touch then
+			lift = -3
 			--[[ Under the value and its step buttons when the row has a blurb:
 			     the left column holds the blurb, and the bar drew through it. A
 			     touch row is taller, with room under the blurb and none under
 			     buttons that are as tall as it is. ]]
 			track.AnchorPoint = Vector2.new(1, 1)
-			track.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, -3)
-			track.Size = UDim2.fromOffset(VALUE_WIDTH + pair, LAYOUT.BorderThickness * 2)
+			track.Position = UDim2.new(1, -ROW_RIGHT, 1, -4)
+			track.Size = UDim2.fromOffset(VALUE_WIDTH + pair, BAR_HEIGHT)
 		else
-			track.Position = UDim2.fromOffset(LAYOUT.PanelPadding, height - 10)
-			track.Size = UDim2.new(0.55, 0, 0, LAYOUT.BorderThickness * 2)
+			track.Position = UDim2.fromOffset(ROW_LEFT, height - 12)
+			track.Size = UDim2.new(0.55, 0, 0, BAR_HEIGHT)
 		end
+		Widgets.round(track)
 		row.fill = Widgets.frame(track, "Fill", COLOR.Accent, 0)
-		row.fill.Size = UDim2.new(0, 0, 1, 0)
+		Widgets.round(row.fill)
 
 		local function stepButton(name: string, text: string, offsetFromRight: number, direction: number)
 			local step = Widgets.button(holder, name)
 			step.AnchorPoint = Vector2.new(1, 0.5)
-			step.Position = UDim2.new(1, -offsetFromRight, 0.5, 0)
+			step.Position = UDim2.new(1, -offsetFromRight, 0.5, lift)
 			step.Size = UDim2.fromOffset(buttonWidth, buttonHeight)
 			--[[ The plate is the button itself for a mouse, and a frame inside it
 			     for a thumb: see STEP_WIDTH_TOUCH. ]]
@@ -1294,12 +1347,13 @@ local function buildRow(definition: any, index: number): any
 			end
 			plate.BackgroundColor3 = COLOR.PanelRaised
 			plate.BackgroundTransparency = PANEL.RaisedFill
+			Widgets.round(step, SHAPE.Row)
 			--[[ Outlined, like every other raised surface in this interface. It
 			     used to be an opaque tile with no border, which was the only
 			     pressable thing in the game drawn that way — and at the shared
 			     fill an unbordered tile is nearly invisible against the panel. The
 			     border is what says "button" at 30 pixels square. ]]
-			Widgets.outlineHover(rowTrove, step, Widgets.stroke(plate, COLOR.Border))
+			Widgets.outlineHover(rowTrove, step, Widgets.edge(plate, SHAPE.Row))
 			local sign = Widgets.label(step, "Sign", FONT.Heading, TEXT.Large, COLOR.TextPrimary)
 			sign.Size = UDim2.fromScale(1, 1)
 			sign.TextXAlignment = Enum.TextXAlignment.Center
@@ -1334,8 +1388,8 @@ local function buildRow(definition: any, index: number): any
 			return step
 		end
 
-		stepButton("Down", "−", LAYOUT.PanelPadding + buttonWidth + gap, -1)
-		stepButton("Up", "+", LAYOUT.PanelPadding, 1)
+		stepButton("Down", "−", ROW_RIGHT + buttonWidth + gap, -1)
+		stepButton("Up", "+", ROW_RIGHT, 1)
 
 		--[[ The row itself is not a button for a slider: there is no sensible
 		     answer to "the player pressed the volume". Selection lands on the two
@@ -1345,15 +1399,28 @@ local function buildRow(definition: any, index: number): any
 		rowTrove:connect(holder.Activated, function()
 			beginCapture(row)
 		end)
+	elseif definition.kind == "action" then
+		-- HOW TO PLAY, the only one. In front of this screen, which is still there after it.
+		rowTrove:connect(holder.Activated, function()
+			callController("BriefController", "openHowTo")
+		end)
 	else
 		rowTrove:connect(holder.Activated, function()
 			cycleValue(definition)
 		end)
 	end
 
-	Widgets.rowHover(rowTrove, holder)
+	-- ON and OFF have a switch beside the word.
+	if definition.kind == "toggle" then
+		local switch = Widgets.switch(holder, "Switch")
+		switch.slot.AnchorPoint = Vector2.new(1, 0.5)
+		switch.slot.Position = UDim2.new(1, -ROW_RIGHT - WORD_WIDTH, 0.5, 0)
+		row.switch = switch
+	end
 
-	refreshRow(row)
+	Widgets.rowHover(rowTrove, holder, nil, plate)
+
+	refreshRow(row, true)
 	return row
 end
 
@@ -1370,7 +1437,7 @@ end
 --[[ The list, from the tabs down to the footer, less what stands over it. ]]
 local function placeList(above: number)
 	list.Position = UDim2.fromOffset(0, LIST_TOP + above)
-	list.Size = UDim2.new(1, 0, 1, -(LIST_TOP + above + FOOTER_HEIGHT + 2))
+	list.Size = UDim2.new(1, -PANEL.ScrollBarWidth, 1, -(LIST_TOP + above + FOOTER_HEIGHT + 2))
 end
 
 --[[ `keepPlace` leaves the list where it was scrolled to: for rows drawn again
@@ -1410,9 +1477,7 @@ local function renderCategory(category: string, keepPlace: boolean?)
 	refreshPanelSize()
 
 	for _, tab in tabs do
-		local selected = tab.category == category
-		tab.label.TextColor3 = if selected then COLOR.AccentBright else COLOR.TextSecondary
-		tab.underline.BackgroundTransparency = if selected then 0 else 1
+		tab.choose(tab.category == category)
 	end
 
 	refreshHint()
@@ -1593,12 +1658,47 @@ function SettingsController:set(key: string, value: any): boolean
 	return true
 end
 
+-- ── marks ───────────────────────────────────────────────────────────────────
+--[[
+	What the player has been taught, for UI/LessonController and UI/BriefController: a
+	list that only grows, and not a choice (SettingsConfig.readMarks). It travels and is
+	kept with the choices, but two of them are always put together, here as an answer
+	comes and on the server as it writes, so nothing is taught twice for having been
+	learned on the other device. RESET DEFAULTS leaves it alone.
+]]
+
+--[[ Whether the server has said what was kept. Until it has, a mark that is missing may
+     only be late. ]]
+function SettingsController:isKept(): boolean
+	return state.kept
+end
+
+-- A copy of the list, and how often it has been begun again.
+function SettingsController:getMarks(key: string): ({ [string]: boolean }, number)
+	local again, marks = SettingsConfig.readMarks(values[key])
+	return marks, again
+end
+
+function SettingsController:addMark(key: string, mark: string)
+	local again, marks = SettingsConfig.readMarks(values[key])
+	marks[mark] = true
+	setValue(key, SettingsConfig.writeMarks(again, marks), true)
+end
+
+-- All of them, on every device: a list with the next number stands over any with this one.
+function SettingsController:clearMarks(key: string)
+	local again = SettingsConfig.readMarks(values[key])
+	setValue(key, SettingsConfig.writeMarks(again + 1, {}), true)
+end
+
 --[[ Everything back to the shipped defaults, the keys with it. Applied through the
      same path as a click, so nothing can be reset in the store and left running in
      the game. ]]
 function SettingsController:resetDefaults()
 	for _, definition in SettingsConfig.Definitions do
-		if definition.kind == "keybind" then
+		if definition.kind == "marks" then
+			continue
+		elseif definition.kind == "keybind" then
 			--[[ A keybind's default is the empty string, which means "whatever
 			     InputController shipped with", and only InputController still knows
 			     what that was. A changed key is kept from one evening to the next, so
@@ -1607,6 +1707,8 @@ function SettingsController:resetDefaults()
 				callController("InputController", "restoreKeys", definition.action)
 				take(definition.key, definition.default)
 			end
+			-- One that was left out at the start is still there to be carried on.
+			saveSetting(definition.key, definition.default)
 		elseif definition.key == "reduceMotion" then
 			--[[ Back to following Roblox, which is what this row does until it is
 			     touched; its `default` is only what that comes to where Roblox's
@@ -1632,22 +1734,9 @@ end
 -- ── build ───────────────────────────────────────────────────────────────────
 
 local function buildTab(category: string, index: number, total: number)
-	local holder = Widgets.button(tabHolder, category)
-	holder.Size = UDim2.new(1 / total, 0, 1, 0)
-	holder.Position = UDim2.new((index - 1) / total, 0, 0, 0)
-
-	local label = Widgets.label(holder, "Label", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
-	label.Size = UDim2.fromScale(1, 1)
-	label.TextXAlignment = Enum.TextXAlignment.Center
-	label.Text = category
-
-	local underline = Widgets.frame(holder, "Underline", COLOR.Accent, 1)
-	underline.AnchorPoint = Vector2.new(0.5, 1)
-	underline.Position = UDim2.new(0.5, 0, 1, 0)
-	underline.Size = UDim2.new(0.7, 0, 0, LAYOUT.BorderThickness * 2)
-
-	local tab = { category = category, label = label, underline = underline, button = holder }
-	trove:connect(holder.Activated, function()
+	local tab: any = Widgets.tab(tabHolder, category, category, index, total)
+	tab.category = category
+	trove:connect(tab.button.Activated, function()
 		if state.category ~= category then
 			renderCategory(category)
 			UiSound.play(AudioConfig.UI.MenuHover)
@@ -1688,13 +1777,12 @@ local function build()
 	placeList(0)
 	Widgets.list(list)
 
-	--[[ The footer, drawn the way the shop's is: a hairline across the panel, a
+	--[[ The footer, drawn the way the shop's is: a quiet line across the panel, a
 	     hint on the left, one action on the right. Both were floating against the
 	     bottom edge with nothing separating them from the last row. ]]
-	local footRule = Widgets.frame(panel, "FootRule", COLOR.Border, 0)
+	local footRule = Widgets.glow(panel, "FootRule", COLOR.Border)
 	footRule.AnchorPoint = Vector2.new(0, 1)
 	footRule.Position = UDim2.new(0, 0, 1, -FOOTER_HEIGHT)
-	footRule.Size = UDim2.new(1, 0, 0, LAYOUT.BorderThickness)
 
 	hint = Widgets.label(panel, "Hint", FONT.Body, TEXT.Small, COLOR.TextDim)
 	hint.AnchorPoint = Vector2.new(0, 1)
@@ -1706,6 +1794,7 @@ local function build()
 	reset.AnchorPoint = Vector2.new(1, 1)
 	reset.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, 0)
 	reset.Size = UDim2.fromOffset(140, FOOTER_HEIGHT)
+	Widgets.round(reset, SHAPE.Row)
 	local resetLabel = Widgets.label(reset, "Label", FONT.Body, TEXT.Small, COLOR.TextDim)
 	resetLabel.Size = UDim2.fromScale(1, 1)
 	resetLabel.TextXAlignment = Enum.TextXAlignment.Right
@@ -1741,11 +1830,19 @@ end
 
 function SettingsController:init()
 	build()
+	local carried: { [string]: any } = {}
+	for _, definition in SettingsConfig.Definitions do
+		local value = loadSetting(definition.key)
+		if value ~= nil and typeof(value) == typeof(definition.default) then
+			carried[definition.key] = SettingsConfig.coerce(definition.key, value)
+		end
+	end
+	-- The last server may have been running an older version of the game, with other keys.
+	leaveOutTakenKeys(carried)
 	for _, definition in SettingsConfig.Definitions do
 		local key = definition.key
-		local carried = loadSetting(key)
-		if carried ~= nil and typeof(carried) == typeof(definition.default) then
-			values[key] = SettingsConfig.coerce(key, carried)
+		if carried[key] ~= nil then
+			values[key] = carried[key]
 			decided[key] = true
 		else
 			values[key] = SettingsConfig.coerce(key, definition.default)
@@ -1822,6 +1919,15 @@ function SettingsController:start()
 			SettingsController:close()
 		end
 	end))
+	trove:add(TabKeys.on(gui, tabHolder, function(step: number)
+		-- Nor on that press: a row waiting for its key is to hear LB like any other.
+		if state.capturing then
+			return false
+		end
+		renderCategory(TabKeys.beside(SettingsConfig.Categories, state.category, step))
+		UiSound.play(AudioConfig.UI.MenuHover)
+		return firstRowButton
+	end, LAYOUT.PanelPadding))
 
 	--[[
 		Opening it mid-round.
@@ -1841,6 +1947,10 @@ function SettingsController:start()
 			state.heardAt = os.clock()
 			if input.KeyCode == Enum.KeyCode.Escape then
 				endCapture()
+				return
+			end
+			-- A stick with a thumb resting on it is not somebody choosing a button.
+			if input.KeyCode == Enum.KeyCode.Thumbstick1 or input.KeyCode == Enum.KeyCode.Thumbstick2 then
 				return
 			end
 			if input.KeyCode ~= Enum.KeyCode.Unknown then
@@ -1873,11 +1983,14 @@ function SettingsController:start()
 				     hotkey opened this UNDER it, and Resume then handed the
 				     round its input back beneath an open settings panel. Any
 				     other full panel up already owns the screen. Not REQUISITIONS
-				     at the ready gate: it opens by itself there, and this comes up
-				     in front of it, as it does from the pause menu. ]]
+				     at the ready gate, or the page that is there in its place once:
+				     they open by themselves there, and this comes up in front of
+				     them, as it does from the pause menu. ]]
 				local gate = Workspace:GetAttribute(Attributes.Game.ReadyHold) == true
+				local brief = Registry.find("BriefController")
 				for _, name in COVERING_PANELS do
 					local passed = gate and name == "RequisitionController"
+						or name == "BriefController" and brief ~= nil and brief:leavesControls()
 					local controller = if passed then nil else Registry.find(name)
 					if controller and typeof(controller.isOpen) == "function" then
 						local ok, open = pcall(controller.isOpen, controller)

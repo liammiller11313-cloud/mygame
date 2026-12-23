@@ -13,7 +13,8 @@
 
 	  1. A Common that stops moving is far worse than one that walks into a wall.
 	     Every failure path — no path, path pending, path exhausted, stuck —
-	     falls back to walking straight at the target.
+	     falls back to walking straight at the target. The one that may stand is the
+	     one that has arrived: at arm's length, or behind somebody who is (Room).
 
 	  2. Nothing here may cost a frame. 46 of these run at once, so the brain does
 	     no per-frame allocation, never owns a RunService connection (InfectedService
@@ -60,6 +61,8 @@
 	    brain:telegraph(seconds)             arms up for that long: an attack is
 	                                         coming. Call it after pause(); 0 puts
 	                                         them down. See the method.
+	    brain:ride()                         something else carries the body: its legs
+	                                         hang. Call it every frame of a ride.
 	    brain:distanceTo(model)    -> number  planar-ish distance, vertical penalised
 
 	`onUpdate(model, brain, dt)` is called by InfectedService immediately after
@@ -169,6 +172,11 @@ local REPATH_MIN, REPATH_MAX = 0.6, 1.2
 local DIRECT_CHASE_RANGE = 130
 local MAX_DIRECT_HEIGHT_DELTA = 16
 local WAYPOINT_RADIUS = 3.5
+-- A Humanoid has arrived this far before the point, and then stands until it is told
+-- where to go next. So one that would be there before its next tick is sent on now, if
+-- the path goes on straight; at a corner that would take it into the wall.
+local ARRIVES_EARLY = 1.2
+local STRAIGHT_ON_COS = math.cos(math.rad(30))
 -- After this many consecutive failures the target is somewhere the navmesh
 -- cannot reach; stop paying for ComputeAsync and just walk at them.
 local PATH_FAILURE_LIMIT = 3
@@ -184,6 +192,8 @@ local MOVE_REISSUE_INTERVAL = 3
 -- ── Stuck detection ─────────────────────────────────────────────────────────
 local STUCK_SPEED = 1.5 -- studs/second below which we are not really moving
 local STUCK_TIME = 0.9
+-- An idle stroll that has stood this long is over: it has arrived, or met a wall.
+local STROLL_OVER = 0.3
 -- After coming unstuck, insist on a real path for a while. Whatever the body
 -- walked into is still there, and going straight at the target again would just
 -- wedge it against the same crate.
@@ -198,6 +208,63 @@ local WANDER_MIN, WANDER_MAX = 2.5, 6.0
 local IDLE_MIN, IDLE_MAX = 1.5, 4.5
 local IDLE_VOCAL_CHANCE = 0.35
 
+-- ── Room ────────────────────────────────────────────────────────────────────
+-- Commons pass through each other, so that a horde never wedges in a doorway, and each
+-- used to walk to the very point its victim stands on: a dozen that had arrived stood
+-- in one spot and looked like one. So each keeps clear of the others as it runs in,
+-- stops at arm's length, and waits behind whoever got there first.
+
+-- Nearer than this two bodies push each other away. A body is 2 studs wide and 4 with
+-- its arms, so a crowd still stands elbow to elbow.
+local ROOM = 2.8
+local ROOM_HEIGHT = 5 -- one on the floor above is not in the way
+local ROOM_INTERVAL = 0.12 -- how often a body looks round; between looks it remembers
+-- Running in, a full push moves its aim this many studs aside, but never by more than
+-- this share of the way to go: past 31 degrees it would run round its victim.
+local ASIDE = 9
+local ASIDE_SHARE = 0.6
+-- It aims this far past its victim. Aimed at them, it arrives, stops dead, and starts
+-- again at every step they take. Not past one on another level: that way is a drop.
+local AIM_PAST = 4
+local AIM_PAST_HEIGHT = 3
+-- Getting nowhere for this long, it goes straight for a while, room or no room: pushed
+-- aside, a crowd would press itself against the wall beside a door.
+local PRESSED_TIME = 0.2
+local STRAIGHT_FOR = 1.5
+
+-- Where it stops: arm's length, well inside the claw's reach. Once there it stays until
+-- its victim is further off, or one who shifts their feet would set the ring walking.
+local STAND_DISTANCE = 3.2
+local STAND_UNTIL = 4.4
+-- Never under somebody on a roof, nor over somebody on a ledge: those it has to go on
+-- trying to reach. A survivor who only jumps is back down within this many seconds, and
+-- that is no reason to break the ring.
+local STAND_HEIGHT = 4
+local JUMP_OVER = 0.6
+-- This near its victim a body waits behind one that has its place and stands in the way:
+-- 0.3 of a push from ahead is somebody 2 studs in front.
+local QUEUE_DISTANCE = 10
+local QUEUE_JOIN = 0.3
+local QUEUE_LEAVE = 0.15
+-- Pushed harder than this it stands in somebody else's place, and steps out of it at a
+-- walk, this far at a time.
+local CROWDED = 0.35
+local STEP_ASIDE = 2.5
+-- Everybody within reach of a survivor keeps this far off their way out (InfectedService,
+-- "The way out"): at arm's length that leaves 3 studs between two bodies, and a survivor
+-- is 2 wide. One that stands nearer to it than the second goes round until it is clear.
+local WAY_OUT_COS = math.cos(math.rad(55))
+local IN_THE_WAY_COS = math.cos(math.rad(45))
+-- Nor does one go where the floor drops by more than the step is long: a stair is fine,
+-- the edge of a roof is not. A runner is not sent aside without a look this far ahead.
+local FLOOR_AHEAD = 4
+local FLOOR_FROM = Vector3.new(0, 2, 0) -- over the root
+local ROOT_HEIGHT = 3 -- the root over the floor, on R6 and R15 alike at a Common's size
+
+-- No two Commons run at quite the same pace, so a crowd strings out. As many are faster
+-- than InfectedConfig says as are slower, and the slowest still outpaces a walk.
+local PACE_SPREAD = 0.03
+
 -- ── Attacking ───────────────────────────────────────────────────────────────
 -- The windup is a telegraph, so the body must visibly commit to it: it slows
 -- almost to a stop and throws its arms up for `definition.attack.windup`.
@@ -206,6 +273,23 @@ local ATTACK_WINDUP_SPEED = 0.25
 -- single back-step always beats a swing that had already committed; too much
 -- means the telegraph is a lie. This makes dodging a timing read, not a race.
 local ATTACK_WHIFF_TOLERANCE = 1.15
+-- A Common still on its way in claws as it walks, at this share of its speed, instead of
+-- stopping dead at every claw. It has come a stud and a half nearer by the time it lands,
+-- so it gets no grace: walking on still beats it. Nearer than this it stops to claw.
+local WALKING_SWING_SPEED = 0.35
+local WALKING_SWING_REACH = 1
+local WALKING_SWING_FROM = 3.5
+-- And it rests this much longer between two claws at a survivor: one that stands in its
+-- place loses none of them to a hop or a turn, and the horde is to hit no harder for it.
+local CLAW_REST = 0.1
+-- A Common this near to facing its victim is left as it is: every turn is a CFrame sent
+-- to every client, and nobody sees 8 degrees.
+local FACING_ENOUGH = math.rad(8)
+
+-- How long one ride() lasts. A special calls it every frame, so this only has to outlive
+-- the gap between two, and one that stops calling it has its legs back by itself.
+local RIDE_LASTS = 0.25
+
 --[[ Where the raised arms point, counted from hanging straight down and going up
      in front: 90 is straight ahead, and past it the hands climb to the height of
      the head, which is what a player the body is facing can see. ]]
@@ -221,6 +305,13 @@ local SLEEP_POSE = {
 }
 
 local EPSILON = 1e-4
+
+--[[ What would hold a Common up: asked as its own collision group, so bodies, corpses and
+     gibs are not a floor. One params for every brain; nothing yields between using it. ]]
+local floorParams = RaycastParams.new()
+floorParams.CollisionGroup = "Infected"
+floorParams.RespectCanCollide = true
+floorParams.IgnoreWater = true
 
 -- One shared Random for every brain in the game: 46 Random objects to jitter a
 -- timer is 46 objects too many, and nothing here needs an independent stream.
@@ -306,18 +397,39 @@ function InfectedBrain.new(model: Model, definition: any)
 		moveIssued = nil :: Vector3?,
 		moveIssuedAt = 0,
 
+		interval = 0, -- seconds since the tick before, and about as many to the next
 		lastPosition = root.Position,
 		stuckFor = 0,
 		forcePathUntil = 0,
 
+		--[[ Its place in the crowd. `view` is the snapshot update() was handed, `push`
+		     what the bodies beside it add up to and `queue` those of them it waits for.
+		     See _lookRound and _takePlace. ]]
+		view = nil :: any,
+		push = Vector3.zero,
+		queue = Vector3.zero,
+		step = nil :: Vector3?,
+		makesWay = false,
+		lookAt = 0,
+		aside = Vector3.zero,
+		asideAt = 0,
+		standing = false,
+		levelAt = 0, -- when its victim was last on its own level
+		clear = false,
+		clearAt = 0,
+		pressedFor = 0,
+		straightUntil = 0,
+
 		attackReadyAt = now,
 		swinging = false,
+		walkingSwing = false, -- this one goes on walking. See _beginSwing
 		windupEnds = 0,
 		-- Whether the arms are up, and how much longer they may stay there. See
 		-- _poseArms.
 		posed = false,
 		armsUpFor = 0,
 		armMotors = nil,
+		claws = 0, -- thrown so far. See _poseArms
 		--[[ The wood this body is currently swinging at, if the thing in its way
 		     is wood rather than a person. Set for exactly the length of one
 		     windup: it is what tells the landing which of the two swings this
@@ -348,6 +460,7 @@ function InfectedBrain.new(model: Model, definition: any)
 		emplacementLookAt = 0,
 
 		staggerUntil = 0,
+		rideUntil = 0,
 		lurePosition = nil :: Vector3?,
 		lureUntil = 0,
 
@@ -381,6 +494,15 @@ function InfectedBrain.new(model: Model, definition: any)
 	self.chillUntil = 0
 
 	self.chaseSpeed = if self.sprints then definition.runSpeed else definition.walkSpeed
+	--[[ A special has business of its own with the ground round a survivor, and there are
+	     never enough of them to pile up. ]]
+	self.keepsRoom = not definition.isSpecial
+	if self.keepsRoom then
+		self.chaseSpeed *= random:NextNumber(1 - PACE_SPREAD, 1 + PACE_SPREAD)
+	end
+	-- Which way this one goes when it stands in exactly the same spot as another.
+	local side = random:NextNumber(0, math.pi * 2)
+	self.side = Vector3.new(math.cos(side), 0, math.sin(side))
 
 	-- One Path instance per brain, reused for every ComputeAsync. Creating one
 	-- per re-path would allocate an Instance a second per zombie.
@@ -490,6 +612,8 @@ function InfectedBrain:_assignTarget(target: Model?)
 	end
 
 	self:_cancelSwing()
+	self:_leavePlace()
+	self.clearAt = 0
 	self.target = target
 	self.targetPlayer = if target then Players:GetPlayerFromCharacter(target) else nil
 	self.waypoints = nil
@@ -589,6 +713,7 @@ function InfectedBrain:pause()
 	end
 	self.paused = true
 	self:_cancelSwing()
+	self:_leavePlace()
 	self.waypoints = nil
 	self.moveIssued = nil
 	self:_setState(State.Controlled)
@@ -657,6 +782,9 @@ function InfectedBrain:faceTowards(position: Vector3, dt: number)
 	end
 
 	local angle = select(2, (current:ToObjectSpace(desired)):ToAxisAngle())
+	if self.keepsRoom and angle < FACING_ENOUGH then
+		return
+	end
 	if angle <= maxStep then
 		root.CFrame = desired
 	else
@@ -714,6 +842,7 @@ function InfectedBrain:stagger(duration: number)
 	local now = os.clock()
 	self.staggerUntil = math.max(self.staggerUntil, now + duration)
 	self:_cancelSwing()
+	self:_leavePlace()
 	-- A shove invalidates the path: the body is somewhere else now.
 	self.waypoints = nil
 	self.moveIssued = nil
@@ -767,6 +896,13 @@ function InfectedBrain:telegraph(seconds: number)
 		self.animator:stopOnce("attack")
 	end
 	self:_poseArms(seconds)
+end
+
+--[[ Something else is carrying this body: a Jockey is on somebody's back, a Hunter on
+     their chest. It goes over the ground at their pace, and without this its legs would
+     run in the air for it. See InfectedAnimator.update. ]]
+function InfectedBrain:ride()
+	self.rideUntil = os.clock() + RIDE_LASTS
 end
 
 --[[ Distance with height penalised the same way target selection penalises it,
@@ -879,17 +1015,23 @@ function InfectedBrain:update(dt: number, snapshot: any)
 		— or, if it was paused before its first tick, nothing at all, and stood in
 		its rest pose while being flown around the map.
 
-		Safe above the guard because InfectedAnimator.update reads the HUMANOID and
-		nothing else: Health, GetState, and MoveDirection * WalkSpeed. It has no
-		opinion about the AI state and never asks for one. It does need the guards
-		above it, though — destroy() nils this field, and a body whose model or
-		root has gone is not one to ask about its own speed.
+		Safe above the guard because InfectedAnimator.update reads the BODY and
+		nothing else: its Humanoid, and how far its root has come since the last
+		tick. It has no opinion about the AI state and never asks for one. All it is
+		told is that a shove or a ride is carrying the body, because then the ground
+		goes by and the feet are not what does it. It does need the guards above it,
+		though — destroy() nils this field, and a body whose model or root has gone is
+		not one to ask about its own speed.
 
-		One vector compare per body per tick, on the loop that is already running.
+		A few numbers per body per tick, on the loop that is already running.
 	]]
 	if self.animator then
 		-- Scaled with the body, or a sprinting Common under FAST ZOMBIES skates.
-		self.animator:update(self.definition.runSpeed * self.speedScale)
+		self.animator:update(
+			self.definition.runSpeed * self.speedScale,
+			dt,
+			os.clock() < math.max(self.staggerUntil, self.rideUntil)
+		)
 	end
 
 	--[[ Raised arms run out here, above the pause guard because a special's
@@ -924,6 +1066,8 @@ function InfectedBrain:update(dt: number, snapshot: any)
 		local service = Registry.find("InfectedService")
 		snapshot = service and service:getSurvivorSnapshot()
 	end
+	self.view = snapshot
+	self.interval = dt
 
 	self:_trackStuck(dt, now)
 
@@ -1092,7 +1236,7 @@ function InfectedBrain:_chase(target: Model, targetRoot: BasePart, now: number, 
 	local attack = self.definition.attack
 	local distance = (targetRoot.Position - self.root.Position).Magnitude
 
-	-- Mid-windup: hold position, keep facing, and land or whiff when it expires.
+	-- Mid-windup: hold position or walk on, keep facing, and land or whiff at its end.
 	if self.swinging then
 		--[[ A swing already committed to wood finishes against the wood. Falling
 		     through to the survivor here would land a claw on somebody standing
@@ -1109,7 +1253,11 @@ function InfectedBrain:_chase(target: Model, targetRoot: BasePart, now: number, 
 			end
 			return
 		end
-		self:faceTowards(targetRoot.Position, dt)
+		if self.walkingSwing then
+			self:_travelTo(targetRoot.Position, now, true)
+		else
+			self:faceTowards(targetRoot.Position, dt)
+		end
 		if now >= self.windupEnds then
 			self:_landSwing(target, targetRoot, now, distance)
 		end
@@ -1144,31 +1292,45 @@ function InfectedBrain:_chase(target: Model, targetRoot: BasePart, now: number, 
 	if self.state ~= State.Chase then
 		self:_setState(State.Chase)
 	end
+	if self.keepsRoom and self:_takePlace(targetRoot, now, dt) then
+		return
+	end
 	self:_setSpeed(self.chaseSpeed)
-	self:_travelTo(targetRoot.Position, now)
+	self:_travelTo(targetRoot.Position, now, true)
 end
 
 function InfectedBrain:_beginSwing(targetRoot: BasePart, now: number, dt: number)
 	self.swinging = true
 	self.windupEnds = now + math.max(self.definition.attack.windup, 0)
 	self:_setState(State.Attack)
+	--[[ At a survivor, and still on its way to them: it strides on through the claw.
+	     Wood and turrets do not walk away, so those are clawed standing. ]]
+	local atSurvivor = self.barricade == nil and self.emplacement == nil
+	local walks = self.keepsRoom
+		and atSurvivor
+		and not self.standing
+		and (targetRoot.Position - self.root.Position).Magnitude > WALKING_SWING_FROM
+	self.walkingSwing = walks
 	-- Nearly stopped, arms up. The telegraph has to be legible from across a
-	-- room or the windup is just latency.
-	self:_setSpeed(self.chaseSpeed * ATTACK_WINDUP_SPEED)
+	-- room or the windup is just latency. One that stands in its place already has.
+	if walks then
+		self:_setSpeed(self.chaseSpeed * WALKING_SWING_SPEED)
+	elseif not self.standing then
+		self:_setSpeed(self.chaseSpeed * ATTACK_WINDUP_SPEED)
+	end
 	self:_setSwingPose(true)
 	-- If the rig shipped an attack animation, play it over the windup so the
 	-- telegraph InfectedConfig asks for is something the player can actually see
 	-- rather than a body standing still for a fifth of a second.
 	if self.animator then
-		self.animator:playOnce(
-			"attack",
-			self.definition.attack.windup + self.definition.attack.cooldown * 0.5
-		)
+		self.animator:playOnce("attack")
 	end
-	self:faceTowards(targetRoot.Position, dt)
-	self.waypoints = nil
-	self.moveIssued = nil
-	self.humanoid:MoveTo(self.root.Position)
+	if not walks then
+		self:faceTowards(targetRoot.Position, dt)
+		if not self.standing or self.moveIssued then
+			self:stop()
+		end
+	end
 
 	if not self.definition.isSpecial then
 		local audio = Registry.find("AudioService")
@@ -1186,15 +1348,18 @@ function InfectedBrain:_landSwing(target: Model, targetRoot: BasePart, now: numb
 	self.emplacementRoot = nil
 	self.emplacementOwner = nil
 	self:_setSwingPose(false)
-	self:_setAutoRotate(true)
-	self.attackReadyAt = now + self.definition.attack.cooldown
+	-- One that stands goes on facing its victim by hand. See _takePlace.
+	self:_setAutoRotate(not self.standing)
+	self.attackReadyAt = now + self.definition.attack.cooldown + (if self.keepsRoom then CLAW_REST else 0)
 	self:_setState(State.Chase)
 	self:_setSpeed(self.chaseSpeed)
 
 	-- Re-checked at the moment of impact, not at the moment of commitment. This
 	-- is what makes the windup a real telegraph: back out of the arc in time and
 	-- the swing genuinely misses.
-	if distance > self.definition.attack.range * ATTACK_WHIFF_TOLERANCE then
+	local reach = if self.walkingSwing then WALKING_SWING_REACH else ATTACK_WHIFF_TOLERANCE
+	self.walkingSwing = false
+	if distance > self.definition.attack.range * reach then
 		return
 	end
 	if not target.Parent or not RigUtil.isAlive(target) then
@@ -1366,6 +1531,7 @@ function InfectedBrain:_stepEmplacement(now: number, dt: number, bar: number): b
 		self:_setState(State.Chase)
 		self:_setSpeed(self.chaseSpeed)
 	end
+	self:_leavePlace()
 	self:_travelTo(part.Position, now)
 	return true
 end
@@ -1518,6 +1684,7 @@ function InfectedBrain:_cancelSwing()
 		return
 	end
 	self.swinging = false
+	self.walkingSwing = false
 	self.barricade = nil
 	self.barricadeAim = nil
 	self.emplacement = nil
@@ -1549,10 +1716,18 @@ end
 --[[
 	Raises both arms up and forward for `seconds`, or lowers them on 0.
 
-	Two property writes to raise them and two to lower them — no per-frame
-	animation cost, and Motor6D.C0 replicates, so every client sees the tell.
-	update() lowers them when the time is up, so no arm can stay in the air
-	because somebody forgot it.
+	── A COMMON'S ARE ONLY COUNTED ─────────────────────────────────────────────
+	Its claw is one more in an attribute, and every screen draws the swing for itself
+	(client Effects/InfectedMotion), with the hands down as the damage lands. The arms
+	of THIS copy stay where they hang, because this copy is what a shot is judged by:
+	held up in front of the face they took one headshot in ten on a clawing Common.
+
+	── A SPECIAL'S REALLY GO UP ────────────────────────────────────────────────
+	It holds them there for a wind-up of up to a second, and what every screen shows
+	in front of its face is then truly in front of its face. Two property writes to
+	raise them and two to lower them — no per-frame animation cost, and Motor6D.C0
+	replicates, so every client sees the tell. update() lowers them when the time is
+	up, so no arm can stay in the air because somebody forgot it.
 
 	Turned about the PARENT part's lateral axis, expressed in C0's frame, as
 	_setSleepPose does and for its reason: an R6 shoulder carries a quarter turn
@@ -1566,6 +1741,15 @@ function InfectedBrain:_poseArms(seconds: number)
 	local on = seconds > 0
 	self.armsUpFor = seconds
 	if self.posed == on then
+		return
+	end
+
+	if not self.definition.isSpecial then
+		self.posed = on
+		if on then
+			self.claws = self.claws % 1000 + 1
+			self.model:SetAttribute(Attributes.Infected.Claw, self.claws)
+		end
 		return
 	end
 
@@ -1600,6 +1784,21 @@ end
 --  Movement
 -- ════════════════════════════════════════════════════════════════════════════
 
+--[[ Whether a body at `here` is done with this point of its path: near enough, or there
+     before its next tick, `stride` studs from now, with the path going straight on. ]]
+local function isReached(here: Vector3, point: PathWaypoint, after: PathWaypoint?, stride: number): boolean
+	local left = horizontalDistance(here, point.Position)
+	if left < WAYPOINT_RADIUS then
+		return true
+	end
+	local jump = Enum.PathWaypointAction.Jump
+	if left > stride + ARRIVES_EARLY or not after or after.Action == jump or point.Action == jump then
+		return false
+	end
+	local way, on = point.Position - here, after.Position - point.Position
+	return way:Dot(on) > STRAIGHT_ON_COS * way.Magnitude * on.Magnitude
+end
+
 --[[
 	Walks toward a point. Pathfinding is a BUDGET, not a per-frame service:
 
@@ -1613,8 +1812,11 @@ end
 	  * If there is no path yet, or the path failed, or it ran out of waypoints,
 	    we walk straight at them anyway. A Common that stops moving is far worse
 	    than one that walks into a wall.
+
+	Straight, a Common keeps its room on the way (_aimIn). `chasing` says that the point
+	is where its victim stands.
 ]]
-function InfectedBrain:_travelTo(destination: Vector3, now: number)
+function InfectedBrain:_travelTo(destination: Vector3, now: number, chasing: boolean?)
 	local root = self.root
 
 	if now >= self.repathAt then
@@ -1645,7 +1847,8 @@ function InfectedBrain:_travelTo(destination: Vector3, now: number)
 		local waypoint = waypoints[index]
 		-- Consume every waypoint already reached; a fast sprinter can clear two
 		-- in one tick, and stopping to visit each one produces a stutter-walk.
-		while waypoint and horizontalDistance(root.Position, waypoint.Position) < WAYPOINT_RADIUS do
+		local stride = self.speed * self.interval
+		while waypoint and isReached(root.Position, waypoint, waypoints[index + 1], stride) do
 			index += 1
 			waypoint = waypoints[index]
 		end
@@ -1662,7 +1865,43 @@ function InfectedBrain:_travelTo(destination: Vector3, now: number)
 		self.waypoints = nil
 	end
 
-	self:_moveTo(destination, now)
+	self:_moveTo(if self.keepsRoom then self:_aimIn(destination, now, chasing == true) else destination, now)
+end
+
+--[[
+	The point of a fresh path to go for first.
+
+	Number 1 is where the body stood when it asked, and the answer takes a moment in
+	which it has run on. Started at number 2 whatever it had done, it turned right round
+	for a step. So: the nearest one, or the one after it when that is behind the body
+	already. Never further along than it can have come since it asked, because a path
+	round a wall passes just as close on the other side of it; and never over a jump.
+]]
+local function takeUp(points: { PathWaypoint }, here: Vector3, come: number): number
+	local index, nearest = 2, math.huge
+	local along = 0
+	for at = 2, #points do
+		along += (points[at].Position - points[at - 1].Position).Magnitude
+		if at > 2 and along > come then
+			break
+		end
+		local far = (points[at].Position - here).Magnitude
+		if far < nearest then
+			index, nearest = at, far
+		end
+		if points[at].Action == Enum.PathWaypointAction.Jump then
+			break
+		end
+	end
+	local point, after = points[index], points[index + 1]
+	if
+		after
+		and point.Action ~= Enum.PathWaypointAction.Jump
+		and (after.Position - point.Position):Dot(here - point.Position) > 0
+	then
+		index += 1
+	end
+	return index
 end
 
 --[[ ComputeAsync yields, so it never runs on the caller's thread. The result is
@@ -1674,6 +1913,7 @@ function InfectedBrain:_requestPath(destination: Vector3)
 	self.pathPending = true
 
 	local origin = self.root.Position
+	local askedAt = os.clock()
 	task.spawn(function()
 		local path = self.path
 		local ok = path ~= nil and pcall(function()
@@ -1686,9 +1926,10 @@ function InfectedBrain:_requestPath(destination: Vector3)
 		end
 
 		if ok and path.Status == Enum.PathStatus.Success then
-			self.waypoints = path:GetWaypoints()
-			-- Waypoint 1 is where we already are.
-			self.waypointIndex = 2
+			local points = path:GetWaypoints()
+			self.waypoints = points
+			self.waypointIndex =
+				takeUp(points, self.root.Position, (os.clock() - askedAt) * self.speed + WAYPOINT_RADIUS)
 			self.pathFailures = 0
 		else
 			self.waypoints = nil
@@ -1723,6 +1964,9 @@ function InfectedBrain:_trackStuck(dt: number, now: number)
 	local position = self.root.Position
 	local moved = (position - self.lastPosition).Magnitude
 	self.lastPosition = position
+	local still = moved < STUCK_SPEED * math.max(dt, EPSILON)
+	-- Sent somewhere and not getting there. See _lookAside.
+	self.pressedFor = if still and self.moveIssued and not self.standing then self.pressedFor + dt else 0
 
 	if self.state ~= State.Chase and self.state ~= State.Wander then
 		self.stuckFor = 0
@@ -1733,8 +1977,8 @@ function InfectedBrain:_trackStuck(dt: number, now: number)
 	     whoever it is clawing does not move either, and that pause is as long as
 	     STUCK_TIME: it hopped on the spot and threw its route away before nearly
 	     every swing. One that cannot get at its victim has no swing to wait for,
-	     and is still stuck. ]]
-	if now < self.attackReadyAt then
+	     and is still stuck. Nor one that stands because it has arrived. ]]
+	if now < self.attackReadyAt or self.standing then
 		self.stuckFor = 0
 		return
 	end
@@ -1752,22 +1996,270 @@ function InfectedBrain:_trackStuck(dt: number, now: number)
 		end
 	end
 
-	if moved < STUCK_SPEED * math.max(dt, EPSILON) then
-		self.stuckFor += dt
-		if self.stuckFor >= STUCK_TIME then
-			self.stuckFor = 0
-			self.humanoid.Jump = true
-			self.waypoints = nil
-			self.moveIssued = nil
-			-- Re-path on the very next tick, and refuse to go direct for a
-			-- while: whatever it walked into has not moved.
-			self.repathAt = 0
-			self.pathBlockedUntil = 0
-			self.forcePathUntil = now + STUCK_PATH_WINDOW
-		end
-	else
+	if not still then
 		self.stuckFor = 0
+		return
 	end
+	self.stuckFor += dt
+
+	--[[ An idle stroll has nothing to get past: it ends where it was going, or at a wall.
+	     Taken for stuck, every Common that had walked its few steps hopped on the spot. ]]
+	if self.state == State.Wander and not self.lurePosition then
+		if self.stuckFor >= STROLL_OVER then
+			self.stuckFor = 0
+			self.wanderUntil = 0
+		end
+		return
+	end
+
+	if self.stuckFor >= STUCK_TIME then
+		self.stuckFor = 0
+		self.humanoid.Jump = true
+		self.waypoints = nil
+		self.moveIssued = nil
+		-- Re-path on the very next tick, and refuse to go direct for a
+		-- while: whatever it walked into has not moved.
+		self.repathAt = 0
+		self.pathBlockedUntil = 0
+		self.forcePathUntil = now + STUCK_PATH_WINDOW
+	end
+end
+
+-- ════════════════════════════════════════════════════════════════════════════
+--  Room
+-- ════════════════════════════════════════════════════════════════════════════
+
+--[[
+	Looks at the bodies round this one, at most every ROOM_INTERVAL, and says whether it
+	did. What it leaves behind:
+
+	    push    away from every one that is too near, harder the nearer
+	    queue   the part of it that comes from those who have their place round the same
+	            victim. It waits behind those and no others: one that is still running
+	            clears the way by itself, and one that is stuck may never.
+
+	The list says who is worth asking (InfectedService:_refreshCrowd). Where each one
+	stands is asked of it now: the list is a tenth of a second old, two studs to a runner.
+]]
+function InfectedBrain:_lookRound(now: number): boolean
+	if now < self.lookAt then
+		return false
+	end
+	self.lookAt = now + ROOM_INTERVAL
+
+	local push, queue = Vector3.zero, Vector3.zero
+	local crowd = self.view and self.view.crowd
+	if crowd then
+		local here = self.root.Position
+		local reach = ROOM + 2
+		for index = 1, crowd.count do
+			local other = crowd.who[index]
+			if
+				other == self
+				or math.abs(crowd.x[index] - here.X) > reach
+				or math.abs(crowd.z[index] - here.Z) > reach
+				or math.abs(crowd.y[index] - here.Y) > ROOM_HEIGHT
+			then
+				continue
+			end
+			local at = other.root.Position
+			local away = Vector3.new(here.X - at.X, 0, here.Z - at.Z)
+			local far = away.Magnitude
+			if far >= ROOM then
+				continue
+			end
+			-- In the very same spot there is no way between them, so each has a side.
+			local shove = if far < 0.2 then self.side else away * ((ROOM - far) / ROOM / far)
+			push += shove
+			if other.standing and other.target == self.target then
+				queue += shove
+			end
+		end
+	end
+	self.push = push
+	self.queue = queue
+	return true
+end
+
+--[[ Whether there is a floor to step on `along` studs away at `at`, no further down than
+     that. ]]
+function InfectedBrain:_hasFloor(at: Vector3, along: number): boolean
+	local down = Vector3.new(0, -(FLOOR_FROM.Y + ROOT_HEIGHT + along), 0)
+	return Workspace:Raycast(at + FLOOR_FROM, down, floorParams) ~= nil
+end
+
+--[[ Where a Common walking straight at a point really heads: past it when that is its
+     victim, and aside from whoever runs beside it. ]]
+function InfectedBrain:_aimIn(destination: Vector3, now: number, chasing: boolean): Vector3
+	local here = self.root.Position
+	local way = Vector3.new(destination.X - here.X, 0, destination.Z - here.Z)
+	local far = way.Magnitude
+	if far < 0.5 then
+		return destination
+	end
+	local ahead = way / far
+	if chasing and math.abs(destination.Y - here.Y) < AIM_PAST_HEIGHT then
+		destination += ahead * AIM_PAST
+		far += AIM_PAST
+	end
+	return destination + self:_lookAside(ahead, far, now)
+end
+
+--[[ The aside in that: worked out at a look round and kept until the next. ]]
+function InfectedBrain:_lookAside(ahead: Vector3, far: number, now: number): Vector3
+	if now < self.asideAt then
+		return self.aside
+	end
+	self.asideAt = now + ROOM_INTERVAL
+	self.aside = Vector3.zero
+
+	if self.pressedFor > PRESSED_TIME then
+		self.straightUntil = now + STRAIGHT_FOR
+	end
+	local crowd = self.view and self.view.crowd
+	if now < self.straightUntil or not crowd or far > crowd.reach then
+		return self.aside
+	end
+
+	self:_lookRound(now)
+	local push = self.push
+	local across = push - ahead * push:Dot(ahead)
+	local size = across.Magnitude
+	if size < 0.05 then
+		return self.aside
+	end
+	local aside = across * (math.min(size * ASIDE, far * ASIDE_SHARE) / size)
+	local heading = (ahead * far + aside).Unit
+	if self:_hasFloor(self.root.Position + heading * FLOOR_AHEAD, FLOOR_AHEAD) then
+		self.aside = aside
+	end
+	return self.aside
+end
+
+--[[ Whether nothing but bodies stands between this one and its victim. Three studs away
+     through a wall is not arm's length: from there the way in is round by the door, and
+     a body that took that for its place would stand outside for good. ]]
+function InfectedBrain:_isClear(targetRoot: BasePart, now: number): boolean
+	if now >= self.clearAt then
+		self.clearAt = now + random:NextNumber(REPATH_MIN, REPATH_MAX)
+		local ignore: { Instance } = { self.model, self.target }
+		local view = self.view
+		for index = 1, if view then view.count else 0 do
+			table.insert(ignore, view.entries[index].character)
+		end
+		self.clear = RaycastUtil.hasLineOfSight(self.root.Position, targetRoot.Position, ignore, "Infected")
+	end
+	return self.clear
+end
+
+--[[ Which way its victim can still get out of the crowd round them. ]]
+function InfectedBrain:_wayOut(): Vector3?
+	local view = self.view
+	for index = 1, if view then view.count else 0 do
+		local entry = view.entries[index]
+		if entry.character == self.target then
+			return entry.wayOut
+		end
+	end
+	return nil
+end
+
+--[[
+	Stops a body that has come as far as it should: at arm's length of its victim, or
+	behind somebody who is. True when it has been seen to and there is no walking in to
+	do this tick.
+
+	To stand is one MoveTo to where it is and then nothing but turning. One that stands in
+	its victim's way out or in somebody else's place steps out of it first.
+]]
+function InfectedBrain:_takePlace(targetRoot: BasePart, now: number, dt: number): boolean
+	local here, there = self.root.Position, targetRoot.Position
+	local offset = Vector3.new(here.X - there.X, 0, here.Z - there.Z)
+	local near = offset.Magnitude
+	local standing = self.standing
+	if math.abs(there.Y - here.Y) < STAND_HEIGHT then
+		self.levelAt = now
+	end
+	if
+		near > QUEUE_DISTANCE
+		or now - self.levelAt > (if standing then JUMP_OVER else 0)
+		or not self:_isClear(targetRoot, now)
+	then
+		self:_leavePlace()
+		return false
+	end
+
+	local looked = self:_lookRound(now)
+	local out = if near > 0.1 then offset / near else self.side
+	local arrived = near < (if standing then STAND_UNTIL else STAND_DISTANCE)
+	local waits = self.queue:Dot(out) > (if standing then QUEUE_LEAVE else QUEUE_JOIN)
+	local wayOut = self:_wayOut()
+	local inTheWay = wayOut ~= nil
+		and near < self.definition.attack.range
+		and out:Dot(wayOut) > (if self.makesWay then WAY_OUT_COS else IN_THE_WAY_COS)
+	if not arrived and not waits and not inTheWay then
+		self:_leavePlace()
+		return false
+	end
+
+	self.standing = true
+	self.makesWay = inTheWay
+	if looked or not standing then
+		self.step = if inTheWay
+			then self:_stepRound(out, wayOut :: Vector3)
+			elseif self.push.Magnitude > CROWDED then self:_stepOut(out, wayOut)
+			else nil
+	end
+	if self.step then
+		self.waypoints = nil
+		self:_setSpeed(self.definition.walkSpeed)
+		self:_moveTo(here + self.step * STEP_ASIDE, now)
+	elseif not standing or self.moveIssued then
+		self:stop()
+	end
+	self:faceTowards(there, dt)
+	return true
+end
+
+--[[ Off its place: which way it faces is the Humanoid's business again. ]]
+function InfectedBrain:_leavePlace()
+	if self.standing then
+		self.standing = false
+		self.makesWay = false
+		self.step = nil
+		self:_setAutoRotate(true)
+	end
+end
+
+--[[ Round its victim, the short way out of their way out. `out` is the way from the victim
+     to this body. ]]
+function InfectedBrain:_stepRound(out: Vector3, wayOut: Vector3): Vector3?
+	local round = Vector3.new(-out.Z, 0, out.X)
+	local toward = round:Dot(wayOut)
+	-- Right in the middle of it either way is as short, and two there each take their own.
+	if toward > 0.05 or (toward > -0.05 and self.side.X > 0) then
+		round = -round
+	end
+	return if self:_hasFloor(self.root.Position + round * STEP_ASIDE, STEP_ASIDE) then round else nil
+end
+
+--[[ Which way out of somebody else's place, or nil to stay in it: aside or back, never
+     nearer the victim, never into their way out and never off an edge. ]]
+function InfectedBrain:_stepOut(out: Vector3, wayOut: Vector3?): Vector3?
+	local push = self.push
+	local step = push - out * math.min(push:Dot(out), 0)
+	if wayOut and out:Dot(wayOut) > WAY_OUT_COS then
+		local round = step - out * step:Dot(out)
+		if round:Dot(wayOut) > 0 then
+			step = out
+		end
+	end
+
+	if step.Magnitude < 0.05 then
+		return nil
+	end
+	step = step.Unit
+	return if self:_hasFloor(self.root.Position + step * STEP_ASIDE, STEP_ASIDE) then step else nil
 end
 
 -- ════════════════════════════════════════════════════════════════════════════

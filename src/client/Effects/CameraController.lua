@@ -113,6 +113,12 @@ local LOOK_JUMP = math.rad(170)
      enough to feel like ducking, slow enough not to read as a teleport. ]]
 local CROUCH_DROP = GameConfig.Survivor.CrouchCameraDrop
 local CROUCH_SPEED = 9
+--[[ A slide goes lower than that, and there sooner: 0.15 seconds of a slide's 0.9.
+     Leaning over and opening up are what makes it one, and both are only for show, so
+     REDUCE MOTION takes them. Down the sights a third of the lean is left. ]]
+local SLIDE = GameConfig.Slide
+local SLIDE_SPEED = 16
+local SLIDE_AIM_LEAN = 0.35
 
 --[[ Peak displacement of a spring kicked with velocity v0 is v0/(w*e), so
      pre-multiplying an impulse by w*e makes the config number the actual peak.
@@ -238,7 +244,11 @@ local state = {
 	     faces. Whatever that comes to, no hand did it. ]]
 	newBody = false,
 	sprintAlpha = 0,
-	crouchAlpha = 0,
+	low = 0, -- studs the view is down, crouched or sliding
+
+	slideAlpha = 0, -- eased 0-1; the gun goes by it as well
+	slideLean = 0, -- eased, -1 to 1
+	slideWiden = 0, -- eased 0-1, and it goes as the speed does
 
 	trauma = 0,
 	roughness = DEFAULT_ROUGHNESS,
@@ -273,6 +283,7 @@ local state = {
 }
 
 local inputController: any = nil
+local slideController: any = nil
 
 --[[ Whether the camera may shake: SCREEN SHAKE on, and REDUCE MOTION off. See
      setShakeEnabled for why recoil is not part of it. ]]
@@ -546,6 +557,12 @@ function CameraController:getTrauma(): number
 	return state.trauma
 end
 
+--[[ 0 on their feet, 1 in a slide. The viewmodel reads this, so that the gun goes over
+     as the view goes down. ]]
+function CameraController:getSlideAlpha(): number
+	return state.slideAlpha
+end
+
 -- ── the frame ───────────────────────────────────────────────────────────────
 
 local function stepAim(dt: number)
@@ -566,31 +583,60 @@ local function stepAim(dt: number)
 	state.aimEased = alpha * alpha * (3 - 2 * alpha)
 end
 
+local function isSliding(): boolean
+	if not slideController then
+		slideController = Registry.find("SlideController")
+	end
+	return slideController ~= nil and slideController:isSliding()
+end
+
 --[[
-	Drops the view to where a crouched head would be.
+	Drops the view to where a crouched head would be, or a sliding one.
 
 	Eased rather than snapped, and driven off the SERVER's attribute rather than
 	off the key — the server decides whether a crouch was granted (it refuses one
 	from a survivor who is down), and a camera that ducked on a refused request
-	would be the view disagreeing with the body.
+	would be the view disagreeing with the body. A slide is the player's own game's:
+	it has the body on the way before the server has heard.
+
+	One height for both, so that a slide ending in a crouch comes up to it, and does
+	not go by way of standing.
 
 	CameraOffset rather than moving the camera CFrame: the offset is applied by
 	the humanoid, so it follows the character through everything else this
 	controller does to the frame.
 ]]
 local function stepCrouch(dt: number)
-	local wanted = Attributes.get(player, Attributes.Player.IsCrouching, false) and 1 or 0
-	if math.abs(state.crouchAlpha - wanted) < 0.001 then
-		state.crouchAlpha = wanted
+	local sliding = isSliding()
+	local wanted = if sliding
+		then SLIDE.CameraDrop
+		elseif Attributes.get(player, Attributes.Player.IsCrouching, false) then CROUCH_DROP
+		else 0
+	if math.abs(state.low - wanted) < 0.001 then
+		state.low = wanted
 	else
-		state.crouchAlpha += (wanted - state.crouchAlpha) * math.min(dt * CROUCH_SPEED, 1)
+		state.low += (wanted - state.low) * math.min(dt * (if sliding then SLIDE_SPEED else CROUCH_SPEED), 1)
 	end
 
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
-		humanoid.CameraOffset = Vector3.new(0, -CROUCH_DROP * state.crouchAlpha, 0)
+		humanoid.CameraOffset = Vector3.new(0, -state.low, 0)
 	end
+end
+
+--[[ The rest of a slide: over on one side, and wider for as long as the burst lasts. ]]
+local function stepSlide(dt: number)
+	local sliding = isSliding()
+	local step = math.min(dt * SLIDE_SPEED, 1)
+	state.slideAlpha += ((if sliding then 1 else 0) - state.slideAlpha) * step
+
+	local lean, widen = 0, 0
+	if sliding and not UiMotion.isReduced() then
+		widen, lean = slideController:getRush()
+	end
+	state.slideLean += (lean - state.slideLean) * step
+	state.slideWiden += (widen - state.slideWiden) * step
 end
 
 -- Whether the player is on a touch screen right now.
@@ -648,6 +694,42 @@ local function zoomedFov(aimFov: number): number
 	return math.deg(2 * math.atan(half))
 end
 
+--[[ Roblox's own speeds for a thumb on the world (its CameraInput): a degree a
+     point across, and two thirds of one up and down, which it eases off as the view
+     leaves the horizon, to a quarter of it straight up. ]]
+local THUMB_ACROSS = math.rad(1)
+local THUMB_DOWN = math.rad(0.66)
+local THUMB_STEEP = 0.25
+
+--[[
+	Whether the view is ours to turn for a thumb that is on a button (turnByThumb).
+
+	Roblox's camera leaves a touch alone that a button has taken, in the scripts we have
+	read. Should one of theirs turn for it after all, ours on top would be twice the
+	speed. So the first drag only watches: a dozen points of thumb over three frames or
+	more, and what Roblox's own camera made of them. Nothing means it is ours, from then on.
+]]
+local WATCH_POINTS = 12
+local WATCH_FRAMES = 3
+local WATCH_SHARE = 0.25
+local thumb = { ours = false, points = 0, frames = 0, asked = 0, expected = 0, turned = 0 }
+
+local function watchThumb(before: CFrame?, after: CFrame)
+	if thumb.asked == 0 then
+		return
+	end
+	if before then
+		thumb.expected += thumb.asked
+		thumb.turned += before.LookVector:Cross(after.LookVector).Magnitude
+	end
+	thumb.asked = 0
+	thumb.frames += 1
+	if thumb.points >= WATCH_POINTS and thumb.frames >= WATCH_FRAMES then
+		thumb.ours = thumb.turned < thumb.expected * WATCH_SHARE
+		thumb.points, thumb.frames, thumb.expected, thumb.turned = 0, 0, 0, 0
+	end
+end
+
 --[[
 	The turn Roblox has just made, scaled by the player's own sensitivity.
 
@@ -665,6 +747,7 @@ local function scaleLook(camera: Camera)
 	local after = camera.CFrame
 	local before = state.beforeLook
 	state.beforeLook = nil
+	watchThumb(before, after)
 	local newBody = state.newBody
 	state.newBody = false
 	local share = 1 + (state.aimSensitivity - 1) * state.aimEased
@@ -699,6 +782,53 @@ local function scaleLook(camera: Camera)
 	camera.CFrame = if not ownEyes and arm < TURRET_ZOOM_WALLED
 		then CFrame.new(after.Position) * turned
 		else CFrame.new(eye) * turned * CFrame.new(0, 0, arm)
+end
+
+-- 1, or -1 for a player who has Roblox's camera inverted, which is a thumb's up and down as well.
+local function upIsUp(): number
+	local ok, way = pcall(function()
+		return UserSettings():GetService("UserGameSettings"):GetCameraYInvertValue()
+	end)
+	return if ok and way == -1 then -1 else 1
+end
+
+--[[
+	Turns the view by a thumb that is on FIRE, JUMP or CROUCH (TouchController.takeDrag),
+	as Roblox turns it for any other.
+
+	Before Roblox's camera, which goes on from wherever it finds the view, and after
+	beforeLook is taken, so LOOK SENSITIVITY and AIM SENSITIVITY scale this turn with
+	the rest of the frame's (scaleLook).
+]]
+local function turnByThumb(camera: Camera)
+	if not onTouch() then
+		return
+	end
+	local pad = Registry.find("TouchController")
+	if not pad or typeof(pad.takeDrag) ~= "function" then
+		return
+	end
+	-- Taken either way, or the view would make up for all of it at once when the hold ends.
+	local across, down = pad:takeDrag()
+	if (across == 0 and down == 0) or state.holdingLook or FreeCursor.isHeld() then
+		return
+	end
+	if not thumb.ours then
+		thumb.points += math.abs(across) + math.abs(down)
+		thumb.asked = math.sqrt((across * THUMB_ACROSS) ^ 2 + (down * THUMB_DOWN) ^ 2)
+		return
+	end
+	local look = camera.CFrame.LookVector
+	local yaw = math.atan2(-look.X, -look.Z) - across * THUMB_ACROSS
+	local pitch = math.asin(math.clamp(look.Y, -1, 1))
+	local ease = 1
+	if down * pitch < 0 then
+		ease += (THUMB_STEEP - 1) * (2 * math.abs(pitch) / math.pi) ^ 0.75
+	end
+	pitch -= down * THUMB_DOWN * ease * upIsUp()
+	camera.CFrame = CFrame.new(camera.CFrame.Position)
+		* CFrame.Angles(0, yaw, 0)
+		* CFrame.Angles(math.clamp(pitch, -LOOK_PITCH_LIMIT, LOOK_PITCH_LIMIT), 0, 0)
 end
 
 --[[ The downed camera. Clamped in the base CFrame rather than as an offset, so
@@ -938,6 +1068,7 @@ local function update(deltaTime: number)
 	stepAim(dt)
 	stepSprint(dt)
 	stepCrouch(dt)
+	stepSlide(dt)
 
 	local kick = recoil:update(dt)
 	local impulseOffset = impulsePosition:update(dt)
@@ -945,7 +1076,8 @@ local function update(deltaTime: number)
 
 	state.trauma = math.max(state.trauma - TRAUMA_DECAY * dt, 0)
 
-	local target = base * CFrame.Angles(math.rad(kick.X), math.rad(kick.Y), 0)
+	local lean = SLIDE.CameraRoll * state.slideLean * (1 - state.aimEased * (1 - SLIDE_AIM_LEAN))
+	local target = base * CFrame.Angles(math.rad(kick.X), math.rad(kick.Y), math.rad(lean))
 
 	--[[
 		Where the shot actually goes, recorded before the shake and the impulse
@@ -1009,7 +1141,9 @@ local function update(deltaTime: number)
 
 	local definition = state.definition
 	local aimFov = zoomedFov(if definition then definition.aimFov else HIP_FOV)
-	local hipFov = state.fov + SPRINT_FOV_BONUS * state.sprintAlpha
+	-- The wider of the two, not both: they go into a slide at a run.
+	local hipFov = state.fov
+		+ math.max(SPRINT_FOV_BONUS * state.sprintAlpha, SLIDE.CameraWiden * state.slideWiden)
 	camera.FieldOfView = hipFov + (aimFov - hipFov) * state.aimEased
 end
 
@@ -1189,6 +1323,9 @@ function CameraController:start()
 		state.applied = CFrame.identity
 		-- What Roblox is about to turn: see scaleLook.
 		state.beforeLook = if camera then camera.CFrame else nil
+		if camera then
+			turnByThumb(camera)
+		end
 	end)
 	RunService:BindToRenderStep(RENDER_NAME, RENDER_PRIORITY, update)
 	trove:add(function()

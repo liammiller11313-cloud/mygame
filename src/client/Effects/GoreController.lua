@@ -2,30 +2,39 @@
 --[[
 	GoreController — the client half of the payoff.
 
-	GoreService owns everything four players have to agree on: ragdolls, severed
-	limbs, the event throttle, the budgets. It owns none of the decoration,
-	because decoration is an order of magnitude cheaper rendered locally and
-	nobody has to agree on it. So a body coming apart arrives here as ONE
-	GoreEvent packet and this file builds the rest:
+	GoreService owns everything four players have to agree on: the bodies, what comes
+	off them, how they fall, how long they lie there. It owns none of the decoration,
+	because decoration is an order of magnitude cheaper drawn locally and nobody has to
+	agree on it. So a kill arrives here as ONE GoreEvent packet, and this file says what
+	is drawn for it:
 
-	  blood spray along the surface normal, and a mist that hangs behind it
-	  a blood decal projected down the shot line onto whatever was behind them
-	  gib chunks, built from the server's seed so every client sees the same ones
-	  a pool that grows under a body once it stops moving
-	  screen blood, when the one being hit is you
+	  in the air     blood out of the far side of the body, the way the shot went, and
+	                 some of it back at whoever fired (below)
+	  on the world   splats, runs, drops, and a pool once the body lies still (GoreMarks)
+	  on the body    bullet holes, and both ends of what came off (GoreWounds)
+	  loose          meat (GoreMeat)
+	  a body going   sinking and fading, or burnt black (GoreLeaving)
+
+	── WHAT DID IT ─────────────────────────────────────────────────────────────
+	The packet names its cause, and GoreConfig.Cause says what that looks like: a pistol
+	leaves a small hole and a short splat, a rifle a small one in front, a big one behind
+	and a long splat, a shotgun five holes and a broad one, a blade a clean cut, fire no
+	blood at all. A packet without a cause is from a server that does not know them, and
+	is read by its level as it always was.
 
 	── THE SEED IS THE POINT ───────────────────────────────────────────────────
-	Nine chunks per body across a 46-strong horde is thousands of networked
-	physics objects for something that is on screen for twelve seconds. So gibs
-	are not replicated: the server picks a count and a seed, and every client in
-	range feeds that seed to Random.new() and builds the same chunks from the
-	same shared GoreConfig. The explosion reads identically for everyone and
-	costs one packet.
+	None of this is replicated. Every client in range feeds the same seed to Random.new()
+	against the same world, so four players see the same splat on the same wall for the
+	price of one packet.
+
+	── ONE PALETTE ─────────────────────────────────────────────────────────────
+	Every color here comes from GoreConfig.palette(), by way of GoreShapes.Ink. Blood is
+	red or green by one word in that file, and no color of its own hides in this one.
 
 	── WHAT THIS FILE DELIBERATELY DOES NOT DO ─────────────────────────────────
 	  * hit-stop — CameraController listens to GoreEvent itself and owns the
 	    freeze; doing it here as well would double the effect on every kill
-	  * ragdoll physics, severed limbs, corpse lifetimes — all server-owned
+	  * bodies, limbs, corpse lifetimes — all server-owned
 	  * screen blood, WHEN OverlayController is present. It already spawns
 	    droplets from DamageTaken using the same GoreConfig.ScreenBlood numbers,
 	    so this controller routes through it and only builds its own droplet
@@ -34,17 +43,13 @@
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	A horde dying to an auto shotgun hammers this file harder than anything else
 	in the project, so:
-	  * ring buffers everywhere. Enforcing MaxActiveGibs / MaxActiveDecals by
-	    recycling the oldest is not a check here, it is the data structure — and
-	    recycling is the ONLY legal way to stay under a cap. A shot that produces
-	    no gore feels broken, and feeling broken is worse than costing a frame.
-	  * ParticleEmitters are created once per pooled node and re-aimed, never
-	    created per hit. The sequences they read are built once at module load.
+	  * rings everywhere, sized by the device (GoreConfig.Slots) and built once, a few
+	    slots a frame. Nothing is made when somebody is shot.
+	  * what a blast in a crowd asks for is spread over a few frames (GoreMarks.after).
 	  * anything past GoreConfig.Budget.CullDistance is dropped before it costs
 	    an instance, a raycast or a property write.
-	  * ONE Heartbeat connection, sweeping at SWEEP_HZ rather than every frame.
-	    Decal fades run over seconds and pools grow over PoolGrowTime; neither
-	    can tell the difference, and the horde can.
+	  * ONE Heartbeat connection. What flies or is attached to something that moves is
+	    looked at every frame; growing, drying and settling twenty times a second.
 ]]
 
 local Players = game:GetService("Players")
@@ -53,132 +58,89 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
-local GameConfig = require(Shared.Config.GameConfig)
 local GoreConfig = require(Shared.Config.GoreConfig)
 local Device = require(Shared.Util.Device)
 local Registry = require(Shared.Util.Registry)
+
+local GoreLeaving = require(script.Parent.GoreLeaving)
+local GoreMarks = require(script.Parent.GoreMarks)
+local GoreMeat = require(script.Parent.GoreMeat)
+local GoreShapes = require(script.Parent.GoreShapes)
+local GoreWounds = require(script.Parent.GoreWounds)
 
 --[[ For the screen-blood droplets: they lay out in offsets, so they have to be
      sized in the same reference pixels the rest of the interface uses. ]]
 local ScaleLayer = require(script.Parent.Parent.UI.ScaleLayer)
 local SafeArea = require(script.Parent.Parent.UI.SafeArea)
+local UiMotion = require(script.Parent.Parent.UI.UiMotion)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local BLOOD = GoreConfig.Blood
-local GIBS = GoreConfig.Gibs
 local BUDGET = GoreConfig.Budget
+local CAUSES = GoreConfig.Cause
+local FIRE = GoreConfig.Fire
 local SCREEN = GoreConfig.ScreenBlood
+local INK = GoreShapes.Ink
 local LEVEL = Enums.GoreLevel
 
---[[
-	What KIND of machine this is, for the gore budget below.
+--[[ What this machine can draw. Read again in init, and whenever Device changes its mind:
+     at module scope the camera may not exist yet, and Device answers with the phone's
+     share rather than guessing upward. ]]
+local budget = GoreConfig.budgetFor(Device.get())
 
-	Not InputController's scheme, which answers a different question: that one
-	tracks what the player is holding, and a phone with a bluetooth controller
-	paired to it reports Gamepad while still being a phone. This asks about the
-	hardware, which does not change, and is read once at load because the ring
-	buffers are sized from it.
-
-	Detected here rather than borrowed from a service because this runs at module
-	scope — before any controller has started — and three lines of duplication
-	beats a load-order dependency that only breaks in the field.
-]]
---[[ From Shared/Util/Device now, which is the same three checks this file used
-     to own — with two bugs out of them. It tested `not KeyboardEnabled`, so a
-     phone with a paired Bluetooth keyboard got the DESKTOP budget, permanently,
-     because the answer was frozen at module scope. And it could not tell a
-     tablet from a phone, because that needs the viewport and the camera does not
-     exist this early. Device is lazy for exactly that reason. ]]
-local DEVICE_BUDGET = GoreConfig.budgetFor(Device.get())
-
---[[ GameConfig.Corpses restates two of GoreConfig.Budget's ceilings. Rather
-     than pick a winner and let the other drift into a lie, take the tighter of
-     each pair — the same rule GoreService applies on the server, so the two
-     ledgers cannot disagree about what the budget is.
-
-     The device budget is a third voice in the same argument and wins the same
-     way: whichever ceiling is lowest is the ceiling. A phone gets 36 gibs and 64
-     decals where a desktop gets the full ninety and hundred and sixty, because
-     ninety loose physics bodies is what takes a handset's frame rate down during
-     exactly the moment the game is trying to be exciting. ]]
-local MAX_GIBS = math.min(BUDGET.MaxActiveGibs, GameConfig.Corpses.MaxGibs, DEVICE_BUDGET.gibs)
-local MAX_DECALS = math.min(BUDGET.MaxActiveDecals, GameConfig.Corpses.MaxBloodDecals, DEVICE_BUDGET.decals)
-
---[[
-	Multiplies every particle count in a burst. See GoreConfig.budgetFor: all
-	four layers survive on every device, at fewer particles each.
-
-	Two inputs, and the SMALLER of them wins — which is what `setQuality`
-	enforces. The device budget is what the hardware can push; the player's
-	quality setting is what they want to look at. Somebody on a desktop who
-	prefers a clean screen gets their LOW; somebody on a phone gets the device
-	floor whatever they pick, because a setting cannot buy them a GPU.
-]]
 --[[ The two inputs to particleScale, kept separately because either can move
      on its own: the player changes the quality setting, or Device revises its
      answer once the camera exists. Multiplying them at the point of change and
      keeping only the product meant whichever moved second silently discarded
      the other. ]]
 local qualityScale = 1
-local particleScale = DEVICE_BUDGET.particles
-
---[[ The blood a flying chunk leaves behind it. Rate is per second and the window
-     is short: a gib is airborne for well under a second of its twelve-second
-     life, and an emitter left running past that is ninety of them bleeding into
-     the floor. ]]
-local GIB_TRAIL_RATE = 26
-local GIB_TRAIL_SECONDS = 0.85
-
-local CULL_DISTANCE_SQUARED = BUDGET.CullDistance * BUDGET.CullDistance
-
--- Blood spray and mist bursts are short. Twenty nodes is more than the server's
--- MaxGoreEventsPerSecond can fill inside one MistLifetime, so a node is never
--- re-aimed while its own mist is still hanging.
-local SPRAY_POOL = 20
-
--- Expiry, fades and pool growth all run on human timescales. Sweeping at 20Hz
--- instead of 60 is the same behaviour for a third of the cost.
---[[ When a loose chunk stops counting as a physics body. See updateGibs. Both
-     are generous: a gib nudged along the floor by a passing Common is still
-     moving, and anchoring it mid-slide is the one way this could be seen. ]]
-local GIB_SETTLE_SPEED = 1.5
-local GIB_SETTLE_TIME = 0.5
+local particleScale = budget.particles
 
 local SWEEP_HZ = 20
 local SWEEP_INTERVAL = 1 / SWEEP_HZ
 
-local DECAL_THICKNESS = 0.05
-local DECAL_OFFSET = 0.03 -- lifted off the surface so it cannot z-fight
+--[[ How far off each thing stops being worth drawing, in studs as the eye measures them: a
+     body through a scope counts as near as it looks. The spray and one splat go all the
+     way to BUDGET.CullDistance. ]]
+local CUTS_WITHIN = 170
+local MEAT_WITHIN = 120
+local FINE_WITHIN = 90
 
---[[ How far past a broken part's faces a mark, or a chunk lying on it, still
-     counts as ON it. See clearMarks. A decal sits DECAL_OFFSET off its
-     surface; a chunk at rest on a crate's lid sits half its own height above
-     it, and the biggest gib is a little over a stud. ]]
-local MARK_MARGIN = 0.15
-local GIB_REST_MARGIN = 1.5
+--[[ How thick a body is along a shot when its own part cannot say, and never more than
+     this: the spray leaves the far side of it, not the far side of a Tank's reach. ]]
+local BODY_DEPTH = 1.1
+local BODY_DEPTH_MOST = 3.2
 
---[[ A decal's shape. Blood does not land in circles: stretching one axis and
-     spinning the disc is the whole difference between a splat and a coaster. ]]
-local DECAL_STRETCH_MIN = 0.55
-local DECAL_STRETCH_MAX = 1.0
+--[[ How long the client waits for a dead body to lie still before it gives up on its pool.
+     The server stops one that is still rocking after six seconds. ]]
+local FALLING_MOST = 30
 
--- Gib chunks are boxes with unequal sides. Perfectly cubic chunks read as dice.
-local GIB_ASPECT_MIN = 0.55
-local GIB_ASPECT_MAX = 1.0
+-- Two explosions this close together are one, and leave one black mark.
+local SCORCH_GAP = 0.6
+local SCORCH_NEAR = 14
 
---[[ Charred remains. Enums.GoreLevel.Incinerate exists and GoreService emits
-     it, but no config describes what burning looks like — GoreConfig covers
-     blood, gibs and screen blood only. These two colours are the invented ones
-     in this file; everything else is read from config. ]]
+--[[ How far under the middle of a body that lies still its floor may be, over half of what
+     the body itself measures: it may lie on another one, and a Tank's back is high. ]]
+local FLOOR_NEAR = 4.4
+local FLOOR_UNDER = 2.8
+-- A trunk that burst is hidden where it stood, and that is chest high on somebody big.
+local FLOOR_BURST = 10
+
+-- How wide a pool is that an older server asks for by its own scale.
+local OLD_POOL = 3.6
+
+-- The two colors of something that burns. Not blood, so not the palette's.
 local EMBER_COLOR = Color3.fromRGB(255, 148, 52)
 local SMOKE_COLOR = Color3.fromRGB(46, 42, 40)
 
--- Engine textures, not marketplace assets: they ship with the client.
-local SPRAY_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
-local MIST_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
+--[[ Engine textures, not marketplace assets: they ship with the client. The soft one for
+     everything wet: the sparkle has four points, and blood thrown with it was stars. ]]
+local SOFT_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
+local SPARK_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
 
 --[[ The ScreenEffect verb OverlayController answers to for lens blood. The
      effect vocabulary lives in that controller rather than in Enums, so this is
@@ -193,8 +155,8 @@ local random = Random.new()
      and fast, so it stretches hard; a gout is a heavy blob that deforms rather
      than becoming a line, so it stretches about half as much. Both relax back
      to round as they slow. ]]
-local SPRAY_STREAK = 2.6
-local GOUT_STREAK = 1.3
+local SPRAY_STREAK = 2.2
+local GOUT_STREAK = 0.9
 
 local function shrink(start: number, peak: number): NumberSequence
 	return NumberSequence.new({
@@ -204,40 +166,47 @@ local function shrink(start: number, peak: number): NumberSequence
 	})
 end
 
-local function fadeOut(start: number): NumberSequence
+--[[ Opens out and thins away, which is what a mist does. The one before shrank and held
+     its color to the end, and eight of them in one spot were a ball. ]]
+local function spreadOut(start: number, finish: number): NumberSequence
 	return NumberSequence.new({
 		NumberSequenceKeypoint.new(0, start),
-		NumberSequenceKeypoint.new(0.65, start),
+		NumberSequenceKeypoint.new(0.4, start + (finish - start) * 0.7),
+		NumberSequenceKeypoint.new(1, finish),
+	})
+end
+
+local function thinOut(start: number): NumberSequence
+	return NumberSequence.new({
+		NumberSequenceKeypoint.new(0, start),
+		NumberSequenceKeypoint.new(0.35, start + (1 - start) * 0.35),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 end
 
---[[ Two looks, built once. Blood darkens as it travels (fresh at the wound,
-     nearly black by the time it lands), and char is the same shape of burst
-     with the colour of a body that stopped being one. ]]
+--[[ Two looks, built once. Blood darkens as it travels, and char is the same shape of
+     burst with the color of a body that stopped being one. ]]
 local STYLES = {
 	Blood = {
-		sprayColor = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, BLOOD.Color),
-			ColorSequenceKeypoint.new(1, BLOOD.DarkColor),
-		}),
-		spraySize = shrink(0.34, 0.2),
-		spraySpeed = NumberRange.new(BLOOD.SpraySpeed * 0.45, BLOOD.SpraySpeed),
+		sprayColor = ColorSequence.new(INK.Fresh, INK.Blood),
+		spraySize = shrink(0.3, 0.24),
+		spraySpeed = NumberRange.new(BLOOD.SpraySpeed * 0.35, BLOOD.SpraySpeed),
 		sprayLifetime = NumberRange.new(BLOOD.SprayLifetime * 0.6, BLOOD.SprayLifetime),
 		sprayLight = 0,
 		sprayAcceleration = Vector3.new(0, -96, 0),
 
-		mistColor = ColorSequence.new(BLOOD.DarkColor),
-		mistSize = shrink(BLOOD.MistSize * 0.4, BLOOD.MistSize),
-		mistSpeed = NumberRange.new(1.5, 5),
-		mistLifetime = NumberRange.new(BLOOD.MistLifetime * 0.55, BLOOD.MistLifetime),
-		mistTransparency = fadeOut(0.42),
+		mistColor = ColorSequence.new(INK.Mist),
+		mistSize = spreadOut(BLOOD.MistSize * 0.25, BLOOD.MistSize),
+		mistSpeed = NumberRange.new(1, BLOOD.MistSpeed),
+		mistLifetime = NumberRange.new(BLOOD.MistLifetime * 0.5, BLOOD.MistLifetime),
+		mistTransparency = thinOut(BLOOD.MistClear),
+		mistSpread = 24,
 
 		--[[ Gouts keep the fresh colour the whole way. Spray darkens because it
 		     is a fine mist oxidising in flight; a heavy droplet has not been in
 		     the air long enough for that to be true, and darkening it just makes
 		     it read as dirt. ]]
-		goutColor = ColorSequence.new(BLOOD.Color),
+		goutColor = ColorSequence.new(INK.Fresh),
 		goutSize = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, BLOOD.GoutSize),
 			NumberSequenceKeypoint.new(0.8, BLOOD.GoutSize * 0.85),
@@ -248,15 +217,11 @@ local STYLES = {
 		-- Full gravity. This is the layer that is supposed to fall.
 		goutAcceleration = Vector3.new(0, -110, 0),
 
-		squibColor = ColorSequence.new(Color3.fromRGB(214, 74, 62)),
-		squibLight = 1,
+		popColor = ColorSequence.new(INK.Pop),
 	},
 
 	Char = {
-		sprayColor = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, EMBER_COLOR),
-			ColorSequenceKeypoint.new(1, SMOKE_COLOR),
-		}),
+		sprayColor = ColorSequence.new(EMBER_COLOR, SMOKE_COLOR),
 		spraySize = shrink(0.26, 0.14),
 		spraySpeed = NumberRange.new(BLOOD.SpraySpeed * 0.3, BLOOD.SpraySpeed * 0.7),
 		sprayLifetime = NumberRange.new(BLOOD.SprayLifetime, BLOOD.SprayLifetime * 1.6),
@@ -264,28 +229,22 @@ local STYLES = {
 		sprayAcceleration = Vector3.new(0, -18, 0),
 
 		mistColor = ColorSequence.new(SMOKE_COLOR),
-		mistSize = shrink(BLOOD.MistSize * 0.5, BLOOD.MistSize * 1.6),
+		mistSize = spreadOut(0.9, 2.9),
 		mistSpeed = NumberRange.new(1, 4),
-		mistLifetime = NumberRange.new(BLOOD.MistLifetime, BLOOD.MistLifetime * 1.8),
-		mistTransparency = fadeOut(0.55),
+		mistLifetime = NumberRange.new(0.9, 1.6),
+		mistTransparency = thinOut(0.55),
+		mistSpread = 70,
 
 		--[[ A burned body throws embers rather than gouts: same heavy arc, but
 		     they glow and they cool on the way down, which is the whole reason
 		     the gout layer is styled rather than shared. ]]
-		goutColor = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, EMBER_COLOR),
-			ColorSequenceKeypoint.new(1, SMOKE_COLOR),
-		}),
-		goutSize = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, BLOOD.GoutSize * 0.55),
-			NumberSequenceKeypoint.new(1, 0),
-		}),
+		goutColor = ColorSequence.new(EMBER_COLOR, SMOKE_COLOR),
+		goutSize = NumberSequence.new(0.26, 0),
 		goutSpeed = NumberRange.new(BLOOD.GoutSpeed * 0.25, BLOOD.GoutSpeed * 0.7),
 		goutLifetime = NumberRange.new(BLOOD.GoutLifetime, BLOOD.GoutLifetime * 1.7),
 		goutAcceleration = Vector3.new(0, -42, 0),
 
-		squibColor = ColorSequence.new(EMBER_COLOR),
-		squibLight = 1,
+		popColor = ColorSequence.new(EMBER_COLOR),
 	},
 }
 
@@ -297,56 +256,44 @@ local player = Players.LocalPlayer
 local trove = Trove.new()
 
 local folder: Folder
-local enabled = GoreConfig.Enabled
 
-type SpraySlot = {
+-- What the GORE setting asks for, under what this place allows (GoreConfig.Ceiling).
+local enabled = GoreConfig.Enabled and GoreConfig.allowed("FULL") ~= "OFF"
+local full = GoreConfig.allowed("FULL") == "FULL"
+local filling = false
+
+type SprayNode = {
 	part: BasePart,
-	squib: ParticleEmitter,
+	pop: ParticleEmitter,
 	spray: ParticleEmitter,
 	gout: ParticleEmitter,
 	mist: ParticleEmitter,
 	style: string?,
 }
-type GibSlot = {
-	part: BasePart,
-	expiresAt: number,
-	trail: ParticleEmitter,
-	trailUntil: number,
-	-- When this chunk stops being a physics body. 0 while it is still moving.
-	settleAt: number,
-	--[[ Whether this chunk leaves a mark where it lands. Decided when it is
-	     thrown, from the shared seed, and spent once. ]]
-	mark: boolean,
-}
-type DecalSlot = {
-	part: BasePart,
-	expiresAt: number,
-	transparency: number,
-	growUntil: number, -- 0 unless this is a pool that is still spreading
-	targetSize: number,
-	normal: Vector3,
-	dryUntil: number, -- 0 once the mark has finished darkening
-	dryTime: number,
-	paintAt: number, -- when its colour and its fade are next written
-}
 
-local sprays: { SpraySlot } = table.create(SPRAY_POOL)
-local gibs: { GibSlot } = table.create(MAX_GIBS)
-local decals: { DecalSlot } = table.create(MAX_DECALS)
-
+local sprays: { SprayNode } = {}
 local sprayCursor = 0
-local gibCursor = 0
-local decalCursor = 0
+
+-- Bodies on their way to the floor, each waiting to bleed on it once it lies still.
+type Fallen = {
+	model: Model,
+	trunk: BasePart,
+	limbs: { BasePart },
+	size: number,
+	bulk: number,
+	seed: number,
+	until_: number,
+	pooled: boolean,
+}
+local fallen: { Fallen } = {}
+
+-- Burnt ones, still smoking.
+local smoking: { { trunk: BasePart, until_: number, nextAt: number } } = {}
+
+local lastScorchAt = -math.huge
+local lastScorch = Vector3.zero
 
 local sweepAccumulator = 0
-
---[[ "Gib" is registered by the server bootstrap and collides with Default only,
-     which is exactly what a chunk wants: it bounces off the floor and never
-     shoves a survivor. Probed once because assigning an unregistered group name
-     throws, and a client running against a server that never booted should lose
-     its gib collisions rather than its gibs. ]]
-local gibGroup: string? = nil
-local gibGroupProbed = false
 
 -- Screen blood. Owned by OverlayController when it exists; this is the fallback.
 local overlayOwnsScreenBlood = false
@@ -354,16 +301,10 @@ local screenGui: ScreenGui? = nil
 local droplets: { { frame: Frame, age: number, peak: number } } = {}
 local dropletCursor = 0
 
---[[ One RaycastParams for every decal projection in the round, refiltered only
-     when the target changes. A fresh one per hit is an allocation the GC
-     eventually charges to a frame in the middle of a horde. ]]
-local decalParams = RaycastParams.new()
-local decalFilter: { Instance } = {}
-
 -- ── helpers ─────────────────────────────────────────────────────────────────
 
 local function unitOr(vector: any, fallback: Vector3): Vector3
-	if typeof(vector) == "Vector3" and vector.Magnitude > 1e-4 then
+	if typeof(vector) == "Vector3" and vector.Magnitude > 1e-4 and vector == vector then
 		return vector.Unit
 	end
 	return fallback
@@ -377,33 +318,27 @@ local function faceAlong(position: Vector3, direction: Vector3): CFrame
 	return CFrame.lookAt(position, position + direction, up)
 end
 
-local function tooFar(position: Vector3): boolean
+--[[ How far off a place is, and how far off it LOOKS: through a scope a body at a hundred
+     and fifty studs fills the glass, and drawing it as a far one would show. Nil when it is
+     too far to draw at all, or there is no camera to draw it for. ]]
+local function seenFrom(position: Vector3): number?
 	local camera = Workspace.CurrentCamera
 	if not camera then
-		return true
+		return nil
 	end
-	local delta = position - camera.CFrame.Position
-	return delta:Dot(delta) > CULL_DISTANCE_SQUARED
+	local far = (position - camera.CFrame.Position).Magnitude
+	if not (far <= BUDGET.CullDistance) then
+		return nil
+	end
+	-- 0.7 is the half height of the usual 70 degrees, at one stud.
+	return far * math.min(math.tan(math.rad(camera.FieldOfView) * 0.5) / 0.7, 1)
 end
 
-local function newGorePart(name: string): BasePart
-	local part = Instance.new("Part")
-	part.Name = name
-	part.Anchored = true
-	part.CanCollide = false
-	-- Never queryable. A chunk of somebody that stops a bullet meant for the
-	-- next zombie is the worst kind of bug: invisible, and it costs a kill.
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false
-	part.Locked = true
-	part.Transparency = 1
-	part.Material = Enum.Material.SmoothPlastic
-	part.Parent = folder
-	return part
+local function number(value: any, fallback: number): number
+	return if typeof(value) == "number" and value == value then value else fallback
 end
 
--- ── spray and mist ──────────────────────────────────────────────────────────
+-- ── in the air ──────────────────────────────────────────────────────────────
 
 --[[
 	`streak` turns a particle from a facing-camera dot into something aligned with
@@ -416,7 +351,7 @@ end
 	is dropped for those, because a particle already oriented by its velocity has
 	nothing left to spin about that would not look like a wobble.
 ]]
-local function newEmitter(host: BasePart, name: string, texture: string, streak: number?): ParticleEmitter
+local function newEmitter(host: Instance, name: string, texture: string, streak: number?): ParticleEmitter
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = name
 	emitter.Texture = texture
@@ -427,54 +362,69 @@ local function newEmitter(host: BasePart, name: string, texture: string, streak:
 
 	if streak then
 		emitter.Orientation = Enum.ParticleOrientation.VelocityParallel
-		emitter.Squash = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, streak),
-			-- Relaxes back toward round as it slows, so a droplet that has spent
-			-- its speed stops pretending it is still travelling.
-			NumberSequenceKeypoint.new(1, 0),
-		})
+		-- Relaxes back toward round as it slows, so a droplet that has spent its speed
+		-- stops pretending it is still travelling.
+		emitter.Squash = NumberSequence.new(streak, 0)
 	else
 		emitter.Rotation = NumberRange.new(0, 360)
-		emitter.RotSpeed = NumberRange.new(-140, 140)
+		emitter.RotSpeed = NumberRange.new(-90, 90)
 	end
 
 	emitter.Parent = host
 	return emitter
 end
 
-local function spraySlot(): SpraySlot
-	sprayCursor = (sprayCursor % SPRAY_POOL) + 1
-	local slot = sprays[sprayCursor]
-	if not slot then
-		local part = newGorePart("FL_Blood")
-		part.Size = Vector3.new(0.1, 0.1, 0.1)
-		slot = {
-			part = part,
-			--[[ Four layers, front to back in the order the eye reads them: the
-			     squib pops, the spray streaks out, the gouts arc and fall, the
-			     mist hangs where it happened. Each one alone reads as an effect;
-			     together they read as an event. ]]
-			squib = newEmitter(part, "Squib", SPRAY_TEXTURE),
-			spray = newEmitter(part, "Spray", SPRAY_TEXTURE, SPRAY_STREAK),
-			gout = newEmitter(part, "Gout", SPRAY_TEXTURE, GOUT_STREAK),
-			mist = newEmitter(part, "Mist", MIST_TEXTURE),
-			style = nil,
-		}
-		sprays[sprayCursor] = slot
+local function newSpray(): SprayNode
+	local part = Instance.new("Part")
+	part.Name = "FL_Spray"
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Locked = true
+	part.Transparency = 1
+	--[[ Blood leaves from all through the body and not from one point of it, and a mist
+	     that starts in one point is a ball. The pop is the hit itself, so that one does. ]]
+	part.Size = Vector3.new(0.7, 0.7, 0.5)
+	local point = Instance.new("Attachment")
+	point.Parent = part
+	local node = {
+		part = part,
+		--[[ Four layers, front to back in the order the eye reads them: the
+		     squib pops, the spray streaks out, the gouts arc and fall, the
+		     mist hangs where it happened. Each one alone reads as an effect;
+		     together they read as an event. ]]
+		pop = newEmitter(point, "Pop", SPARK_TEXTURE),
+		spray = newEmitter(part, "Spray", SOFT_TEXTURE, SPRAY_STREAK),
+		gout = newEmitter(part, "Gout", SOFT_TEXTURE, GOUT_STREAK),
+		mist = newEmitter(part, "Mist", SOFT_TEXTURE),
+		style = nil,
+	}
+	part.Parent = folder
+	return node
+end
+
+local function sprayNode(): SprayNode
+	sprayCursor = (sprayCursor % math.max(budget.slots.Sprays, 1)) + 1
+	local node = sprays[sprayCursor]
+	if not node then
+		node = newSpray()
+		sprays[sprayCursor] = node
 	end
-	return slot
+	return node
 end
 
 --[[ Applied only when a pooled node changes style, which during a horde it
      essentially never does. ]]
-local function applyStyle(slot: SpraySlot, styleName: string)
-	if slot.style == styleName then
+local function applyStyle(node: SprayNode, styleName: string)
+	if node.style == styleName then
 		return
 	end
-	slot.style = styleName
+	node.style = styleName
 	local style = STYLES[styleName]
 
-	local spray = slot.spray
+	local spray = node.spray
 	spray.Color = style.sprayColor
 	spray.Size = style.spraySize
 	spray.Speed = style.spraySpeed
@@ -485,7 +435,7 @@ local function applyStyle(slot: SpraySlot, styleName: string)
 	spray.Acceleration = style.sprayAcceleration
 	spray.Transparency = NumberSequence.new(0)
 
-	local gout = slot.gout
+	local gout = node.gout
 	gout.Color = style.goutColor
 	gout.Size = style.goutSize
 	gout.Speed = style.goutSpeed
@@ -505,536 +455,77 @@ local function applyStyle(slot: SpraySlot, styleName: string)
 
 	--[[ The squib does not travel. It is a flash at the wound, so it barely
 	     moves, barely lives, and is bright enough to find at any distance. ]]
-	local squib = slot.squib
-	squib.Color = style.squibColor
-	squib.LightEmission = style.squibLight
-	squib.LightInfluence = 0
-	squib.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, BLOOD.SquibSize),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	squib.Speed = NumberRange.new(0.5, 3)
-	squib.Lifetime = NumberRange.new(BLOOD.SquibLifetime * 0.6, BLOOD.SquibLifetime)
-	squib.SpreadAngle = Vector2.new(60, 60)
-	squib.Drag = 8
-	squib.Acceleration = Vector3.zero
-	squib.Transparency = NumberSequence.new(0)
+	local pop = node.pop
+	pop.Color = style.popColor
+	pop.LightEmission = 1
+	pop.LightInfluence = 0
+	pop.Size = NumberSequence.new(BLOOD.SquibSize, 0)
+	pop.Speed = NumberRange.new(0.5, 3)
+	pop.Lifetime = NumberRange.new(BLOOD.SquibLifetime * 0.6, BLOOD.SquibLifetime)
+	pop.SpreadAngle = Vector2.new(60, 60)
+	pop.Drag = 8
 
-	local mist = slot.mist
+	local mist = node.mist
 	mist.Color = style.mistColor
 	mist.Size = style.mistSize
 	mist.Speed = style.mistSpeed
 	mist.Lifetime = style.mistLifetime
 	mist.Transparency = style.mistTransparency
-	-- The mist hangs where the hit happened rather than following it out.
-	mist.SpreadAngle = Vector2.new(90, 90)
-	mist.Drag = 6
-	mist.Acceleration = Vector3.zero
+	mist.SpreadAngle = Vector2.new(style.mistSpread, style.mistSpread)
+	-- It leaves with the spray and is stopped by the air almost at once.
+	mist.Drag = 5
+	--[[ A little of its own color in the dark: a mist lit by nothing is a black cloud where
+	     the hit was. ]]
+	mist.LightInfluence = 0.75
+end
+
+--[[ What is left of this second's particles (GoreConfig.Slots' Air). A burst gets what it
+     asks for, or a part of it when a crowd has just died: nobody looks at the tenth body
+     of one blast, and a phone that drew it whole would stop drawing for a moment. ]]
+local air = budget.slots.Air
+local airAt = os.clock()
+
+local function afford(wanted: number): number
+	local now = os.clock()
+	local most = budget.slots.Air
+	air = math.min(air + (now - airAt) * most, most)
+	airAt = now
+	local share = math.clamp(air / math.max(wanted, 1), 0.2, 1)
+	air = math.max(air - wanted * share, 0)
+	return share
 end
 
 --[[
-	The two airborne layers of GoreConfig.Blood. `scale` is the server's blood
-	volume multiplier — 1.0 for an incidental hit, 2.6 for a gib — and it
-	multiplies the particle COUNTS, never the config's own numbers.
+	One burst, `share` of a whole one. Every count is scaled by the device as well as by
+	the hit. A phone gets the same four layers — dropping one would change what the effect
+	READS as, not just what it costs — at a fraction of the particles.
+
+	`pop` is the flash of the hit, and only where the hit was: the side the blood leaves by
+	has none.
 ]]
-local function burst(position: Vector3, normal: Vector3, scale: number, styleName: string)
-	local slot = spraySlot()
-	applyStyle(slot, styleName)
-	slot.part.CFrame = faceAlong(position, normal)
+local function burst(position: Vector3, way: Vector3, share: number, styleName: string, pop: boolean)
+	local node = sprayNode()
+	applyStyle(node, styleName)
+	node.part.CFrame = faceAlong(position, way)
 
-	--[[ Every count is scaled by the device as well as by the hit. A phone gets
-	     the same four layers — dropping one would change what the effect READS
-	     as, not just what it costs — at a fraction of the particle count, which
-	     is the term that actually decides whether the frame holds. ]]
-	local budget = scale * particleScale
-
-	slot.squib:Emit(math.max(1, math.floor(BLOOD.SquibParticles * budget + 0.5)))
-	slot.spray:Emit(math.max(1, math.floor(BLOOD.SprayParticles * budget + 0.5)))
-	slot.gout:Emit(math.max(1, math.floor(BLOOD.GoutParticles * budget + 0.5)))
-	slot.mist:Emit(math.max(1, math.floor(BLOOD.MistParticles * budget + 0.5)))
+	local count = share * particleScale
+	count *= afford((BLOOD.SprayParticles + BLOOD.GoutParticles + BLOOD.MistParticles) * count)
+	if pop then
+		node.pop:Emit(math.max(1, math.floor(BLOOD.SquibParticles * particleScale + 0.5)))
+	end
+	node.spray:Emit(math.max(1, math.floor(BLOOD.SprayParticles * count + 0.5)))
+	node.gout:Emit(math.max(1, math.floor(BLOOD.GoutParticles * count + 0.5)))
+	node.mist:Emit(math.max(1, math.floor(BLOOD.MistParticles * math.min(count, 1.6) + 0.5)))
 end
 
--- ── decals and pools ────────────────────────────────────────────────────────
-
-local function decalSlot(): DecalSlot
-	--[[ The ring buffer IS the budget: reaching MaxActiveDecals recycles the
-	     oldest mark rather than refusing to draw a new one. ]]
-	decalCursor = (decalCursor % MAX_DECALS) + 1
-	local slot = decals[decalCursor]
-	if not slot then
-		local part = newGorePart("FL_BloodDecal")
-		part.Shape = Enum.PartType.Cylinder
-		slot = {
-			part = part,
-			expiresAt = 0,
-			transparency = 0,
-			growUntil = 0,
-			targetSize = 0,
-			normal = Vector3.yAxis,
-			--[[ When this mark stops darkening, and over how long. Zero means it
-			     is done and the colour is left alone — which is most of them most
-			     of the time, and is why drying costs nothing past the first few
-			     seconds of a mark's life. ]]
-			dryUntil = 0,
-			dryTime = BLOOD.DecalDryTime,
-			paintAt = 0,
-		}
-		decals[decalCursor] = slot
-	end
-	return slot
+local function puff(position: Vector3)
+	local node = sprayNode()
+	applyStyle(node, "Char")
+	node.part.CFrame = faceAlong(position, Vector3.yAxis)
+	node.mist:Emit(1)
 end
 
---[[ Lays a disc flat against a surface. A Decal would be the obvious tool and
-     it is the wrong one here: a Decal needs a Texture asset id and this project
-     ships with none, so an untextured Decal would render nothing at all. A thin
-     cylinder needs no asset, reads at every distance, and recycles. ]]
-local function placeDisc(slot: DecalSlot, position: Vector3, normal: Vector3, diameter: number)
-	local part = slot.part
-	part.Size = Vector3.new(
-		DECAL_THICKNESS,
-		diameter,
-		diameter * random:NextNumber(DECAL_STRETCH_MIN, DECAL_STRETCH_MAX)
-	)
-	part.CFrame = faceAlong(position + normal * DECAL_OFFSET, normal)
-		* CFrame.Angles(0, math.pi * 0.5, 0)
-		* CFrame.Angles(random:NextNumber(0, math.pi * 2), 0, 0)
-	--[[ Always fresh, and it dries from here — which replaces the coin flip
-	     between fresh and dark this used to do. That coin flip WAS the variety
-	     mechanism, so the variety has to come from somewhere: it comes from age
-	     now, which is better, because a bright mark next to a dark one means
-	     something instead of being noise. Each one dries on its own slightly
-	     different clock so two laid in the same instant do not move in lockstep. ]]
-	part.Color = BLOOD.Color
-	slot.dryTime = BLOOD.DecalDryTime * random:NextNumber(0.75, 1.35)
-	slot.dryUntil = os.clock() + slot.dryTime
-	slot.transparency = random:NextNumber(0.04, 0.2)
-	part.Transparency = slot.transparency
-	slot.normal = normal
-end
-
---[[ The body itself must never catch its own spatter: a decal painted inside a
-     corpse that is about to be cleaned up leaves the wall clean. The filter
-     table is reused rather than rebuilt — assigning the property copies it, so
-     one table serves every projection in the round. ]]
-local function setDecalFilter(body: Instance?)
-	local count = 0
-	local character = player.Character
-	if character then
-		count += 1
-		decalFilter[count] = character
-	end
-	if typeof(body) == "Instance" then
-		count += 1
-		decalFilter[count] = body
-	end
-	for index = #decalFilter, count + 1, -1 do
-		decalFilter[index] = nil
-	end
-	decalParams.FilterDescendantsInstances = decalFilter
-end
-
---[[
-	The mark on the wall behind the target.
-
-	The server rolled DecalChanceOnHit / OnKill already, so every client in range
-	agrees on whether this hit left one; the projection raycast is ours because
-	the geometry is identical here and it costs the server nothing.
-]]
---[[ `lifetime` overrides how long the mark lasts. Gib land marks pass a short
-     one: they are small smears under debris, they arrive in far greater numbers
-     than wall splatter, and at the full DecalLifetime they would crowd the
-     gunfight off the walls. Everything else takes the default. ]]
-local function projectDecal(
-	position: Vector3,
-	direction: Vector3,
-	scale: number,
-	body: Instance?,
-	lifetime: number?
-)
-	if not BLOOD.DecalEnabled then
-		return
-	end
-
-	setDecalFilter(body)
-	local result = Workspace:Raycast(position, direction * BLOOD.DecalMaxDistance, decalParams)
-	if not result then
-		return
-	end
-
-	local slot = decalSlot()
-	local diameter = random:NextNumber(BLOOD.DecalSizeMin, BLOOD.DecalSizeMax) * math.min(scale, 2)
-	placeDisc(slot, result.Position, result.Normal, diameter)
-	slot.growUntil = 0
-	slot.targetSize = diameter
-	--[[ A pool's own lifetime, not a wall mark's. See GoreConfig.Blood.PoolLifetime
-	     for why the two differ — at the wall figure, pools alone over-subscribed
-	     the whole decal ring during a horde. ]]
-	-- A mark on a wall: the long-lived one. Pools are the short one, and the two
-	-- were swapped, which carpeted floors with circles and left walls clean.
-	slot.expiresAt = os.clock() + (lifetime or BLOOD.DecalLifetime)
-end
-
---[[ A body that has stopped moving starts bleeding into the floor. It spends a
-     decal slot because that is what it is — the ceiling that matters is the
-     total number of red marks in the level, not which kind they are. ]]
---[[ `scale` is how much this body bled — GoreConfig.Blood.PoolScale, decided by
-     what was done to it — and `lifetime` overrides how long the stain lasts.
-     A severed limb passes both: a small stain that goes when the limb does. ]]
-local function growPool(position: Vector3, scale: number?, lifetime: number?)
-	if not BLOOD.PoolEnabled then
-		return
-	end
-	setDecalFilter(nil)
-	local result = Workspace:Raycast(position, Vector3.new(0, -BLOOD.DecalMaxDistance, 0), decalParams)
-	local at = if result then result.Position else position
-	local normal = if result then result.Normal else Vector3.yAxis
-
-	local slot = decalSlot()
-	placeDisc(slot, at, normal, BLOOD.DecalSizeMin)
-	--[[ Floored at the size a mark starts on. A scale small enough to ask for a
-	     pool that never grows past its own seed would animate for two and a half
-	     seconds and visibly do nothing. ]]
-	slot.targetSize = math.max(BLOOD.PoolMaxSize * (scale or 1), BLOOD.DecalSizeMin)
-	slot.growUntil = os.clock() + BLOOD.PoolGrowTime
-	slot.expiresAt = os.clock() + (lifetime or BLOOD.PoolLifetime)
-end
-
-local function updateDecals(now: number)
-	for _, slot in decals do
-		if slot.expiresAt <= 0 then
-			continue
-		end
-
-		if slot.growUntil > 0 then
-			local remaining = slot.growUntil - now
-			if remaining <= 0 then
-				slot.growUntil = 0
-			end
-			local alpha = math.clamp(1 - math.max(remaining, 0) / BLOOD.PoolGrowTime, 0, 1)
-			local diameter = BLOOD.DecalSizeMin + (slot.targetSize - BLOOD.DecalSizeMin) * alpha
-			local size = slot.part.Size
-			slot.part.Size = Vector3.new(size.X, diameter, diameter)
-		end
-
-		--[[ Drying and fading are written five times a second, not on every sweep. Drying
-		     is 46 shades of red over nine seconds or more, so each step is still smaller
-		     than one of them, and a full ring of marks no longer changes 1,760 times a
-		     second. A changed part can make the engine rebuild what it is batched with. ]]
-		if now < slot.paintAt then
-			continue
-		end
-		slot.paintAt = now + 0.2
-
-		--[[ Fresh blood is bright and old blood is nearly black. Only while it is
-		     still drying: past that the colour is final and writing it every
-		     frame would be a property write per decal forever for no change. ]]
-		if slot.dryUntil > 0 then
-			local left = slot.dryUntil - now
-			if left <= 0 then
-				slot.dryUntil = 0
-				slot.part.Color = BLOOD.DarkColor
-			else
-				local dried = 1 - left / math.max(slot.dryTime, 0.01)
-				slot.part.Color = BLOOD.Color:Lerp(BLOOD.DarkColor, math.clamp(dried, 0, 1))
-			end
-		end
-
-		local remaining = slot.expiresAt - now
-		if remaining <= 0 then
-			slot.expiresAt = 0
-			slot.part.Transparency = 1
-		elseif remaining < BLOOD.DecalFadeTime then
-			local alpha = 1 - remaining / BLOOD.DecalFadeTime
-			slot.part.Transparency = slot.transparency + (1 - slot.transparency) * alpha
-		end
-	end
-end
-
--- ── gibs ────────────────────────────────────────────────────────────────────
-
-local function resolveGibGroup(): string?
-	if gibGroupProbed then
-		return gibGroup
-	end
-	gibGroupProbed = true
-	local probe = Instance.new("Part")
-	local ok = pcall(function()
-		probe.CollisionGroup = "Gib"
-	end)
-	probe:Destroy()
-	gibGroup = if ok then "Gib" else nil
-	return gibGroup
-end
-
-local function gibSlot(): GibSlot
-	-- Same rule as decals: the ring buffer is the budget, and the oldest chunk
-	-- is the one that goes.
-	gibCursor = (gibCursor % MAX_GIBS) + 1
-	local slot = gibs[gibCursor]
-	if not slot then
-		local part = newGorePart("FL_Gib")
-		part.Color = GIBS.Color
-		--[[ Meat is wet. A matte chunk reads as brick, and these are usually seen
-		     under a flashlight where the difference is most of the effect. ]]
-		part.Reflectance = GIBS.Wetness
-
-		--[[
-			Some of the pool are LUMPS rather than boxes.
-
-			Rolled once when the slot is BUILT, not per spawn: nothing is created
-			or destroyed at the moment a body bursts, which is the one moment in
-			this system that cannot afford it. The pool is then walked round-robin
-			for the rest of the round, so a burst draws whatever mix the pool holds
-			and every burst gets both.
-
-			A Sphere SpecialMesh is a primitive and needs no asset. Because gib
-			sizes already vary per axis it comes out as an irregular blob rather
-			than a ball, which is what makes the mix read as something torn apart
-			instead of as rubble.
-		]]
-		if math.random() < GIBS.MeshShare then
-			local mesh = Instance.new("SpecialMesh")
-			mesh.MeshType = Enum.MeshType.Sphere
-			mesh.Parent = part
-		end
-		--[[ GoreConfig.Gibs.CollideWithPlayers is false, and the "Gib" group is
-		     exactly that rule: it collides with Default and nothing else, so a
-		     chunk bounces off the floor and never shoves a survivor. ]]
-		local group = resolveGibGroup()
-		if group then
-			part.CollisionGroup = group
-		end
-
-		--[[
-			A chunk that flies and leaves nothing behind reads as a prop being
-			thrown. The trail is what makes it read as part of a body.
-
-			Continuous rather than a burst, because the point is the LINE it draws
-			through the air — and switched off after a short window rather than
-			run for the gib's whole twelve-second lifetime, since a chunk that has
-			come to rest on the floor should not still be bleeding upward. That
-			window is the only reason this is affordable at ninety gibs.
-		]]
-		local trail = Instance.new("ParticleEmitter")
-		trail.Name = "Trail"
-		trail.Texture = SPRAY_TEXTURE
-		trail.Enabled = false
-		trail.Rate = GIB_TRAIL_RATE * particleScale
-		trail.Color = ColorSequence.new(BLOOD.DarkColor)
-		trail.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.16),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		trail.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.15),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		trail.Lifetime = NumberRange.new(0.2, 0.45)
-		trail.Speed = NumberRange.new(0, 1.5)
-		trail.SpreadAngle = Vector2.new(180, 180)
-		trail.Acceleration = Vector3.new(0, -70, 0)
-		trail.Drag = 1
-		trail.LightEmission = 0
-		trail.Parent = part
-
-		slot = { part = part, expiresAt = 0, trail = trail, trailUntil = 0, settleAt = 0, mark = false }
-		gibs[gibCursor] = slot
-	end
-	return slot
-end
-
---[[
-	The body, replaced by chunks.
-
-	Every number comes from the shared seed, so four clients build four
-	identical explosions from one packet. `count` is the server's, because only
-	the server knows how much of the gib budget the rest of the horde has
-	already spent.
-]]
---[[ GORE: LOW thins a gib to its floor. Not to nothing: the server makes a
-     gibbed body invisible and relies on the chunks to stand in for it, so a
-     gib with none just blinks out of existence. See setGibs. ]]
-local fullGibs = true
-
-local function spawnGibs(position: Vector3, direction: Vector3, seed: number, count: number?)
-	local rng = Random.new(seed)
-	local wanted = count or rng:NextInteger(GIBS.CountMin, GIBS.CountMax)
-	local total = if fullGibs then math.clamp(wanted, GIBS.CountMin, GIBS.CountMax) else GIBS.CountMin
-	local collides = resolveGibGroup() ~= nil
-
-	for _ = 1, total do
-		local slot = gibSlot()
-		local part = slot.part
-
-		--[[ Bone or meat, off the shared seed like everything else here, so the
-		     same chunk is the same substance on all four clients. See
-		     GoreConfig.Gibs.BoneShare for why a burst needs both. ]]
-		local bone = rng:NextNumber() < GIBS.BoneShare
-
-		if bone then
-			--[[ Stained rather than clean, and dry rather than wet. A pale chunk
-			     carrying the flesh reflectance reads as a wet lump, which is the
-			     one way this can look worse than no bone at all. ]]
-			part.Color = GIBS.BoneColor:Lerp(BLOOD.DarkColor, rng:NextNumber(0, GIBS.BoneStainMax))
-			part.Reflectance = GIBS.BoneWetness
-		else
-			--[[ Deep tissue is nearly black and surface flesh is bright; a burst
-			     carrying both reads as a body, and one flat colour reads as a
-			     colour. From the shared seed, so four clients tint the same chunk
-			     the same. ]]
-			part.Color = GIBS.Color:Lerp(BLOOD.DarkColor, rng:NextNumber(0, GIBS.DarkMixMax))
-			--[[ Written back every spawn rather than only once at build time: the
-			     pool is round-robin, so this slot may have been a bone shard on
-			     the last body that burst and would still be dry. ]]
-			part.Reflectance = GIBS.Wetness
-		end
-
-		local size = rng:NextNumber(GIBS.SizeMin, GIBS.SizeMax)
-		-- Chunks, not dice: unequal sides on every axis.
-		part.Anchored = true
-		--[[ A shard is squashed on the two minor axes hard enough to read as a
-		     flake, which works for the boxes and for the sphere-meshed lumps
-		     alike — the mesh is rolled once when the slot is built and this
-		     function does not get to choose it. ]]
-		local minor = if bone then GIBS.BoneAspect else 1
-		part.Size = Vector3.new(
-			size,
-			size * rng:NextNumber(GIB_ASPECT_MIN, GIB_ASPECT_MAX) * minor,
-			size * rng:NextNumber(GIB_ASPECT_MIN, GIB_ASPECT_MAX) * minor
-		)
-		part.CFrame = CFrame.new(
-			position
-				+ Vector3.new(rng:NextNumber(-0.6, 0.6), rng:NextNumber(-0.4, 0.8), rng:NextNumber(-0.6, 0.6))
-		) * CFrame.Angles(
-			rng:NextNumber(0, math.pi * 2),
-			rng:NextNumber(0, math.pi * 2),
-			rng:NextNumber(0, math.pi * 2)
-		)
-		part.Transparency = 0
-		part.CanCollide = collides
-
-		--[[ Thrown along the shot with a scatter, plus UpwardBias so chunks
-		     tumble instead of skidding along the floor. ]]
-		local scatter = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-1, 1), rng:NextNumber(-1, 1))
-		local heading = (direction + scatter * 0.55 + Vector3.yAxis * GIBS.UpwardBias)
-		heading = if heading.Magnitude > 1e-3 then heading.Unit else Vector3.yAxis
-
-		part.Anchored = false
-		part.AssemblyLinearVelocity = heading * rng:NextNumber(GIBS.ImpulseMin, GIBS.ImpulseMax)
-		part.AssemblyAngularVelocity = Vector3.new(
-			rng:NextNumber(-GIBS.SpinMax, GIBS.SpinMax),
-			rng:NextNumber(-GIBS.SpinMax, GIBS.SpinMax),
-			rng:NextNumber(-GIBS.SpinMax, GIBS.SpinMax)
-		)
-		local now = os.clock()
-		slot.expiresAt = now + GIBS.Lifetime
-		--[[ A recycled slot can still be carrying the settle deadline of the
-		     chunk before it, and a stale one already in the past would anchor
-		     this chunk on the first frame its velocity dipped — mid-flight. ]]
-		slot.settleAt = 0
-		--[[ Only while it is actually travelling. Long enough to draw the arc,
-		     short enough that a chunk which has landed is not still bleeding. ]]
-		slot.trailUntil = now + GIB_TRAIL_SECONDS
-		slot.trail.Enabled = true
-		--[[ A shard draws a thinner line out of the body than a piece of meat
-		     does. Set per spawn because the pool is round-robin and the slot
-		     carries whatever the last chunk through it was. ]]
-		slot.trail.Rate = GIB_TRAIL_RATE * particleScale * (if bone then GIBS.BoneTrailShare else 1)
-		--[[ From the shared seed, so the same chunks mark the floor on every
-		     client and four players walk through one room rather than four.
-
-		     Never for bone. The floor marks are what make a fought-through room
-		     read as fought-through, and they are the surface the player looks at
-		     most — a pale shard smearing one like a piece of meat spends the
-		     contrast the shard exists to create.
-
-		     Drawn BEFORE the bone test rather than after `and`, so the roll is
-		     spent either way. Short-circuiting it would make the number of draws
-		     depend on what each chunk turned out to be, and every client after
-		     the first shard would be reading a different point in a stream whose
-		     whole job is to be the same one. ]]
-		local marks = rng:NextNumber() < GIBS.LandMarkChance
-		slot.mark = marks and not bone
-	end
-end
-
-local function retireGib(slot: GibSlot)
-	slot.expiresAt = 0
-	slot.trailUntil = 0
-	slot.settleAt = 0
-	--[[ Cleared, or a chunk retired in mid-air would hand its unspent mark to
-	     whatever the slot is thrown as next. ]]
-	slot.mark = false
-	slot.trail.Enabled = false
-	local part = slot.part
-	part.Anchored = true
-	--[[ Not collidable once spent. CanQuery = false only takes effect on a part
-	     that is also CanCollide = false, so up to ninety invisible chunks kept
-	     answering raycasts, and blood landed on them and floated. ]]
-	part.CanCollide = false
-	part.Transparency = 1
-	part.AssemblyLinearVelocity = Vector3.zero
-	part.AssemblyAngularVelocity = Vector3.zero
-end
-
-local function updateGibs(now: number)
-	for _, slot in gibs do
-		--[[ The trail stops long before the chunk does. A gib lives twelve
-		     seconds and is airborne for well under one of them; leaving the
-		     emitter running is ninety emitters bleeding into the floor. ]]
-		if slot.trailUntil > 0 and now >= slot.trailUntil then
-			slot.trailUntil = 0
-			slot.trail.Enabled = false
-		end
-		if slot.expiresAt > 0 and now >= slot.expiresAt then
-			retireGib(slot)
-			continue
-		end
-
-		--[[
-			A chunk that has come to rest stops being a physics body.
-
-			Same trade GoreService makes for corpses, and for the same reason: a
-			gib is airborne for well under a second and then lies on the floor for
-			eleven more, and for those eleven the solver is still integrating it,
-			resolving its contacts and waking it whenever something brushes past.
-			Ninety of those is a constant physics load on the client for chunks
-			that are, visibly, not going anywhere.
-
-			Anchoring is invisible at the moment it happens because it only
-			happens after the chunk has been under GIB_SETTLE_SPEED for
-			GIB_SETTLE_TIME. Roblox's own sleeping does some of this, but a body
-			resting on another body it can collide with is woken constantly during
-			a horde, which is exactly when this needs to hold.
-		]]
-		if slot.expiresAt > 0 and not slot.part.Anchored then
-			if slot.part.AssemblyLinearVelocity.Magnitude >= GIB_SETTLE_SPEED then
-				slot.settleAt = 0
-			elseif slot.settleAt == 0 then
-				slot.settleAt = now + GIB_SETTLE_TIME
-			elseif now >= slot.settleAt then
-				slot.settleAt = 0
-				slot.part.Anchored = true
-				--[[ The moment it stops is the moment it has landed somewhere, and
-				     the only moment worth a raycast: once per chunk, not once per
-				     sweep. Straight down rather than along the shot, because what
-				     is being marked is the floor it came to rest on. ]]
-				if slot.mark then
-					slot.mark = false
-					projectDecal(
-						slot.part.Position,
-						-Vector3.yAxis,
-						GIBS.LandMarkScale,
-						nil,
-						GIBS.LandMarkLifetime
-					)
-				end
-			end
-		end
-	end
-end
-
--- ── screen blood (fallback only) ────────────────────────────────────────────
+-- ── on the lens ─────────────────────────────────────────────────────────────
 
 --[[ Built ONLY when OverlayController is absent. It already owns lens blood,
      reading the same GoreConfig.ScreenBlood numbers off DamageTaken, and two
@@ -1056,7 +547,6 @@ local function buildScreenLayer()
 		local frame = Instance.new("Frame")
 		frame.Name = "Droplet" .. index
 		frame.AnchorPoint = Vector2.new(0.5, 0.5)
-		frame.BackgroundColor3 = UITheme.Color.Blood
 		frame.BackgroundTransparency = 1
 		frame.BorderSizePixel = 0
 		frame.Visible = false
@@ -1070,7 +560,8 @@ local function buildScreenLayer()
 	end
 end
 
-local function spawnDroplets(count: number)
+-- `color` is whose blood it is: a survivor's own is the interface's red, always.
+local function spawnDroplets(count: number, color: Color3?)
 	if not SCREEN.Enabled or #droplets == 0 then
 		return
 	end
@@ -1084,6 +575,7 @@ local function spawnDroplets(count: number)
 		     screen in a way it never did anywhere else. ]]
 		local scale = ScaleLayer.getFactor()
 		local size = random:NextNumber(18, 56) * scale
+		entry.frame.BackgroundColor3 = color or UITheme.Color.Blood
 		entry.frame.Size = UDim2.fromOffset(size, size * random:NextNumber(0.5, 1.15))
 		entry.frame.Position = UDim2.fromScale(random:NextNumber(0.04, 0.96), random:NextNumber(0.04, 0.96))
 		entry.frame.Rotation = random:NextNumber(0, 180)
@@ -1107,8 +599,6 @@ local function updateDroplets(deltaTime: number)
 	end
 end
 
--- ── the event ───────────────────────────────────────────────────────────────
-
 --[[
 	Blood on the lens from a kill YOU made.
 
@@ -1128,26 +618,14 @@ end
 ]]
 local lastSplashAt = 0
 
-local function splashLens(position: Vector3, level: string?)
+local function splashLens(position: Vector3)
 	if not SCREEN.SplashOnKill then
 		return
 	end
-	--[[ Incinerate is deliberately absent as well as everything below Dismember:
-	     a burning body throws embers and smoke, and red on the lens from one
-	     would read as a wound the player does not have. ]]
-	if level ~= LEVEL.Gib and level ~= LEVEL.Dismember then
-		return
-	end
-
 	local camera = Workspace.CurrentCamera
-	if not camera then
+	if not camera or (position - camera.CFrame.Position).Magnitude > SCREEN.SplashDistance then
 		return
 	end
-	local delta = position - camera.CFrame.Position
-	if delta:Dot(delta) > SCREEN.SplashDistance * SCREEN.SplashDistance then
-		return
-	end
-
 	local now = os.clock()
 	if now - lastSplashAt < SCREEN.SplashCooldown then
 		return
@@ -1157,7 +635,391 @@ local function splashLens(position: Vector3, level: string?)
 	--[[ Through the public method rather than straight to spawnDroplets, because
 	     that is where the gore-off check and the OverlayController hand-off live,
 	     and a player who turned gore off did not ask for a red screen. ]]
-	GoreController:screenBlood(SCREEN.SplashDroplets)
+	GoreController:screenBlood(SCREEN.SplashDroplets, INK.Blood)
+end
+
+-- ── a kill ──────────────────────────────────────────────────────────────────
+
+--[[ The way each splat of a kill leaves the body, off the line of the shot: degrees up and
+     to the side. With something behind the body the first goes on into it, and the second
+     comes down on the floor in front of that. With nothing there they all come down a few
+     steps behind the body: thrown flat, they landed so far off that they were nobody's. ]]
+local AT_WALL = {
+	{ 9, 3 },
+	{ -20, 9 },
+	{ 25, 17 },
+	{ -11, 24 },
+	{ 15, 26 },
+	{ -32, 28 },
+}
+local IN_OPEN = {
+	{ -16, 3 },
+	{ -27, 12 },
+	{ -10, 16 },
+	{ -21, 28 },
+	{ -36, 18 },
+	{ -7, 9 },
+}
+local BEHIND = 11
+
+local function turned(way: Vector3, up: number, side: number): Vector3
+	local frame = faceAlong(Vector3.zero, way) * CFrame.Angles(math.rad(up), math.rad(side), 0)
+	return frame.LookVector
+end
+
+-- How thick the struck body is along the shot, so that blood comes out behind it.
+local function depthOf(model: Model?, direction: Vector3): number
+	local trunk = if model then GoreWounds.partOf(model, nil, nil) else nil
+	if not trunk then
+		return BODY_DEPTH
+	end
+	local way = trunk.CFrame:VectorToObjectSpace(direction)
+	local size = trunk.Size
+	return math.clamp(
+		math.abs(way.X) * size.X + math.abs(way.Y) * size.Y * 0.5 + math.abs(way.Z) * size.Z,
+		0.6,
+		BODY_DEPTH_MOST
+	)
+end
+
+-- How much bigger than a Common a body is, by its trunk.
+local function bulkOf(model: Model?): number
+	local trunk = if model then GoreWounds.partOf(model, nil, nil) else nil
+	return if trunk then math.clamp(trunk.Size.X / 2, 0.7, 2.4) else 1
+end
+
+--[[ What a packet from a server without causes comes to. Its levels say what became of the
+     body, and those are the looks they always had. ]]
+local LEVEL_CAUSE = {
+	[LEVEL.Gib] = "Shotgun",
+	[LEVEL.Dismember] = "Rifle",
+	[LEVEL.Incinerate] = "Fire",
+}
+
+local function causeOf(payload: any): (string, any)
+	local name = payload.cause
+	if typeof(name) ~= "string" or not CAUSES[name] then
+		name = LEVEL_CAUSE[payload.level] or "Small"
+	end
+	return name, CAUSES[name]
+end
+
+--[[ Blood out of an open cut: at once, twice more and weaker from wherever the body has got
+     to by then, and then it drips for a few seconds. ]]
+local function pump(opening: any, share: number, near: boolean, seed: number)
+	local mouth = opening.host.CFrame * opening.at
+	burst(mouth.Position + mouth.UpVector * 0.2, mouth.UpVector, share, "Blood", false)
+	for beat, delay in BLOOD.SpurtDelays do
+		GoreMarks.after(delay, function()
+			-- Gone, or the trunk of something that burst, which is only hidden.
+			if opening.host.Parent == nil or opening.host.Transparency >= 0.95 then
+				return
+			end
+			local at = opening.host.CFrame * opening.at
+			local weaker = BLOOD.SpurtFalloff ^ beat
+			burst(at.Position + at.UpVector * 0.2, at.UpVector, share * weaker, "Blood", false)
+			if near then
+				local rng = Random.new(seed + beat)
+				GoreMarks.drop(
+					at.Position + at.UpVector * 0.25,
+					at.UpVector * 16 * weaker
+						+ Vector3.new(rng:NextNumber(-5, 5), rng:NextNumber(2, 7), rng:NextNumber(-5, 5)),
+					rng:NextNumber(0.12, 0.2)
+				)
+			end
+		end)
+	end
+	if near then
+		GoreWounds.drip(opening)
+	end
+end
+
+--[[ Both ends of everything that came off, and the blood out of the trunk's. Where a cut
+     is, the server has marked on the body itself, and that can arrive a moment after the
+     packet that names it: it is waited for, and not for long. ]]
+local MARK_WAIT = 0.03
+local MARK_TRIES = 3
+
+local function openCuts(
+	model: Model,
+	cuts: { any },
+	cause: any,
+	scale: number,
+	seed: number,
+	seen: number,
+	tries: number
+)
+	local joints = GoreWounds.jointsOf(model)
+	if tries < MARK_TRIES and next(joints) == nil then
+		GoreMarks.after(MARK_WAIT, function()
+			openCuts(model, cuts, cause, scale, seed, seen, tries + 1)
+		end)
+		return
+	end
+	for index, limb in cuts do
+		if typeof(limb) == "string" then
+			GoreMarks.soon(function()
+				local opening = GoreWounds.cut(model, limb, joints, cause.Torn, seed + index * 13, seen)
+				if opening then
+					pump(opening, scale * 0.36, seen < FINE_WITHIN, seed + index * 29)
+				end
+			end)
+		end
+	end
+end
+
+local function scorch(position: Vector3, direction: Vector3, seed: number)
+	local now = os.clock()
+	-- The blast was on the near side of the body, a few steps back the way it was thrown.
+	local at = position - direction * Vector3.new(1, 0, 1) * 3
+	if now - lastScorchAt < SCORCH_GAP and (at - lastScorch).Magnitude < SCORCH_NEAR then
+		return
+	end
+	lastScorchAt, lastScorch = now, at
+	GoreMarks.after(0, function()
+		GoreMarks.pool(at + Vector3.yAxis, GoreConfig.Scorch.Size, seed, FLOOR_NEAR, nil, true)
+	end)
+end
+
+--[[ A body that burned: embers, black skin and smoke. No blood anywhere, which is what says
+     it was fire. ]]
+local function burnt(model: Model?, position: Vector3, normal: Vector3, scale: number)
+	burst(position, normal, scale * CAUSES.Fire.Spray, "Char", true)
+	if not model then
+		return
+	end
+	GoreLeaving.burn(model)
+	local trunk = GoreWounds.partOf(model, nil, nil)
+	if trunk then
+		local now = os.clock()
+		table.insert(
+			smoking,
+			{ trunk = trunk, until_ = now + FIRE.SmokeSeconds + FIRE.Seconds, nextAt = now }
+		)
+	end
+end
+
+-- Blood thrown out of a body onto the world: the kill's splats, and its single drops.
+local function throwBlood(
+	from: Vector3,
+	direction: Vector3,
+	cause: any,
+	bulk: number,
+	fan: { { number } },
+	decal: boolean,
+	seed: number,
+	seen: number
+)
+	local fineness = if seen > FINE_WITHIN then 1 else budget.slots.Detail
+	local rng = Random.new(seed)
+	local fast = BLOOD.ThrowMin + (BLOOD.ThrowMax - BLOOD.ThrowMin) * cause.Power
+	local size = cause.Size * math.sqrt(bulk)
+	for index = 1, #fan do
+		-- Drawn for all of them, so that every device throws its first few the same way.
+		local side = if rng:NextNumber() < 0.5 then -1 else 1
+		local up, wide = fan[index][1] + rng:NextNumber(-4, 4), fan[index][2] * rng:NextNumber(0.6, 1.3)
+		local speed = fast * (if index == 1 then 1 else rng:NextNumber(0.5, 0.9))
+		local small = if index == 1 then 1 else rng:NextNumber(0.4, 0.68)
+		if decal and index <= cause.Splats[fineness] then
+			GoreMarks.splat(
+				from,
+				turned(direction, up, wide * side) * speed,
+				size * small,
+				cause.Power,
+				seed + index * 7,
+				seen
+			)
+		end
+	end
+
+	if seen > FINE_WITHIN or cause.Size <= 0 then
+		return
+	end
+	for _ = 1, math.ceil(budget.slots.PerKill * qualityScale) do
+		-- A few come back at whoever fired.
+		local way = if rng:NextNumber() < BLOOD.FarShare then direction else -direction
+		GoreMarks.drop(
+			from,
+			turned(way, rng:NextNumber(-20, 30), rng:NextNumber(-32, 32))
+				* rng:NextNumber(0.3, 0.8)
+				* math.max(fast, 30),
+			rng:NextNumber(0.08, 0.19)
+		)
+	end
+end
+
+--[[ Waits for a body to lie still, which the server says by anchoring it, and then lets it
+     bleed on the floor: a pool under the trunk, and less under what came off. ]]
+local function fall(model: Model, cause: any, cuts: { any }, bulk: number, seed: number)
+	if cause.Pool <= 0 then
+		return
+	end
+	local trunk = GoreWounds.partOf(model, nil, nil)
+		or model:FindFirstChild("Torso", true)
+		or model:FindFirstChild("UpperTorso", true)
+		or model.PrimaryPart
+	if not trunk or not trunk:IsA("BasePart") then
+		return
+	end
+	local limbs = {}
+	for _, name in cuts do
+		local limb = if typeof(name) == "string" then model:FindFirstChild(name, true) else nil
+		if limb and limb:IsA("BasePart") then
+			table.insert(limbs, limb)
+		end
+	end
+	table.insert(fallen, {
+		model = model,
+		trunk = trunk,
+		limbs = limbs,
+		size = math.min(cause.Pool + #cuts * BLOOD.PoolPerCut, BLOOD.PoolMost) * bulk,
+		bulk = bulk,
+		seed = seed,
+		until_ = os.clock() + FALLING_MOST,
+		pooled = false,
+	})
+end
+
+local function killed(payload: any, position: Vector3, normal: Vector3, direction: Vector3, seen: number)
+	local name, cause = causeOf(payload)
+	local model = if typeof(payload.model) == "Instance" and payload.model:IsA("Model")
+		then payload.model
+		else nil
+	local scale = math.max(number(payload.scale, 1), 0)
+	local seed = number(payload.seed, 0)
+	local level = payload.level
+	-- Named by a server that says what came off. An older one has drawn its own stumps.
+	local cuts = if typeof(payload.cuts) == "table" then payload.cuts else {}
+	local apart = #cuts > 0 or level == LEVEL.Gib or level == LEVEL.Dismember
+
+	if name == "Fire" then
+		burnt(model, position, normal, scale)
+		return
+	end
+
+	--[[ Everything starts on the shooter's side of the body, where there is certainly air: the
+	     far side may be inside a wall. The spray comes out behind the body, or this side of
+	     whatever is right behind it. ]]
+	local bulk = bulkOf(model)
+	local near = position - direction * 0.4
+	local depth = depthOf(model, direction)
+	local room = GoreMarks.open(near, direction, BEHIND)
+	local out = near + direction * math.max(math.min(depth + 0.3, room - 0.35), 0)
+	local share = scale * cause.Spray * (if seen > MEAT_WITHIN then 0.5 else 1)
+	burst(out, turned(direction, 7, 0), share * BLOOD.FarShare, "Blood", false)
+	burst(position, normal, share * (1 - BLOOD.FarShare), "Blood", true)
+
+	local fan = if room < BEHIND then AT_WALL else IN_OPEN
+	GoreMarks.soon(function()
+		throwBlood(near, direction, cause, bulk, fan, payload.decal ~= false, seed, seen)
+	end)
+	if name == "Explosion" then
+		scorch(position, direction, seed)
+	end
+
+	--[[ A server without `cuts` hides a burst body and counts on this to stand in for it, so
+	     it gets everything it asked for, on any device and with GORE on LOW. ]]
+	local standsIn = level == LEVEL.Gib and payload.cuts == nil
+	if apart and (full or standsIn) and seen < MEAT_WITHIN then
+		local most = cause.Meat[budget.slots.Detail]
+		local count = if standsIn
+			then number(payload.count, 6)
+			elseif level == LEVEL.Gib then math.min(number(payload.count, most), most)
+			else math.ceil(most * 0.6)
+		GoreMeat.throw(near + direction * depth * 0.5, direction, count, math.sqrt(bulk), seed + 101)
+	end
+
+	if model then
+		if seen < CUTS_WITHIN and #cuts > 0 then
+			openCuts(model, cuts, cause, scale, seed, seen, 0)
+		end
+		if full and seen < FINE_WITHIN then
+			local struck = if typeof(payload.part) == "string" then payload.part else nil
+			local offset = if typeof(payload.offset) == "Vector3" then payload.offset else nil
+			-- A bomb has no one place it went in: that is the trunk, on the side it was on.
+			if name == "Explosion" then
+				struck, offset = nil, nil
+			end
+			GoreMarks.soon(function()
+				GoreWounds.hit(
+					model,
+					struck,
+					offset,
+					direction,
+					cause.Wound,
+					cause.WoundSize,
+					cause.Wounds,
+					cause.Exit,
+					seed + 211
+				)
+			end)
+		end
+		if payload.cause ~= nil then
+			fall(model, cause, cuts, bulk, seed + 307)
+		end
+	end
+
+	if apart then
+		splashLens(position)
+	end
+end
+
+--[[ A hit that did not kill: a little out of both sides, a hole that stays in whoever was
+     hit, and at most a drop or two on the floor. The splats are for kills: a rifle on a Tank
+     is ten hits a second, and would have every mark in the room for itself. ]]
+local function struck(payload: any, position: Vector3, normal: Vector3, direction: Vector3, seen: number)
+	local name, cause = causeOf(payload)
+	local model = if typeof(payload.model) == "Instance" and payload.model:IsA("Model")
+		then payload.model
+		else nil
+	local scale = math.max(number(payload.scale, 1), 0)
+	local seed = number(payload.seed, 0)
+	if name == "Fire" then
+		return
+	end
+	-- An older server's second and third beat of a cut.
+	if payload.cause == nil and payload.level == LEVEL.Dismember then
+		burst(position, normal, scale * 0.6, "Blood", false)
+		return
+	end
+	burst(position, normal, scale * 0.55, "Blood", true)
+	if seen > FINE_WITHIN then
+		return
+	end
+	local near = position - direction * 0.4
+	if model and cause.Power > 0.5 then
+		local depth = depthOf(model, direction)
+		local room = GoreMarks.open(near, direction, depth + 1)
+		burst(
+			near + direction * math.max(math.min(depth + 0.3, room - 0.35), 0),
+			direction,
+			scale * 0.4,
+			"Blood",
+			false
+		)
+	end
+	if payload.decal == true then
+		local rng = Random.new(seed)
+		GoreMarks.drop(
+			near,
+			turned(direction, rng:NextNumber(-20, 25), rng:NextNumber(-25, 25)) * rng:NextNumber(18, 40),
+			rng:NextNumber(0.12, 0.24)
+		)
+	end
+	if model and full and typeof(payload.part) == "string" and typeof(payload.offset) == "Vector3" then
+		-- One pellet of a blast is one hole; the five of them are for the blast that killed.
+		GoreWounds.hit(
+			model,
+			payload.part,
+			payload.offset,
+			direction,
+			cause.Wound,
+			if cause.Wound == "Slash" then cause.WoundSize * 0.7 else cause.WoundSize,
+			1,
+			0,
+			seed + 211
+		)
+	end
 end
 
 local function onGoreEvent(payload: any)
@@ -1165,62 +1027,49 @@ local function onGoreEvent(payload: any)
 		return
 	end
 	local position = payload.position
-	if typeof(position) ~= "Vector3" or tooFar(position) then
+	if typeof(position) ~= "Vector3" then
+		return
+	end
+	local seen = seenFrom(position)
+	if not seen then
 		return
 	end
 
-	local scale = if typeof(payload.scale) == "number" then math.max(payload.scale, 0) else 1
 	local normal = unitOr(payload.normal, Vector3.yAxis)
 	local direction = unitOr(payload.direction, -normal)
 
-	--[[ A settled body. No spray, no decal — just the stain spreading under it,
-	     which is what makes a room look fought-in a minute later. ]]
+	--[[ A settled body, from a server that says so itself. `scale` carries how much it bled,
+	     and `poolLifetime` how long the stain should last. ]]
 	if payload.pool == true then
-		--[[ `scale` carries how much this body bled and `poolLifetime` how long the
-		     stain should last — a corpse leaves a full one, a severed limb a small
-		     one that goes when the limb does. ]]
-		growPool(
+		GoreMarks.pool(
 			position,
-			scale,
+			math.clamp(OLD_POOL * number(payload.scale, 1), 1.1, BLOOD.PoolMost),
+			number(payload.seed, 0),
+			FLOOR_NEAR,
 			if typeof(payload.poolLifetime) == "number" then payload.poolLifetime else nil
 		)
 		return
 	end
 
-	local level = payload.level
-	burst(position, normal, scale, if level == LEVEL.Incinerate then "Char" else "Blood")
-
-	--[[ A stump throws blood along the bone rather than back down the bullet,
-	     so it gets a second burst aimed away from the body. GoreConfig's own
-	     BLOOD_SCALE_DISMEMBER is already in `scale`; this is the direction, not
-	     more volume. ]]
-	if level == LEVEL.Dismember then
-		burst(position + normal * 0.35, normal, scale * 0.5, "Blood")
+	if payload.kill == true then
+		killed(payload, position, normal, direction, seen)
+	else
+		struck(payload, position, normal, direction, seen)
 	end
-
-	if payload.decal == true and level ~= LEVEL.Incinerate then
-		projectDecal(position, direction, scale, payload.model)
-	end
-
-	if level == LEVEL.Gib then
-		local seed = if typeof(payload.seed) == "number" then payload.seed else 0
-		spawnGibs(position, direction, seed, payload.count)
-	end
-
-	splashLens(position, level)
 end
 
 -- ── public API ──────────────────────────────────────────────────────────────
 
 --[[
-	Blood on the lens, for the player being hit rather than the one shooting.
+	Blood on the lens: the player's own when they are hit, or a zombie's from a kill made
+	right in front of them, in which case `color` is its blood.
 
 	Routed to OverlayController when it exists — it owns the vignette and the
 	bile wash, and lens blood belongs on the same layer as those or it composites
 	wrong. The local droplet pool below exists only so that a client running
 	without that controller still gets the feedback.
 ]]
-function GoreController:screenBlood(count: number?)
+function GoreController:screenBlood(count: number?, color: Color3?)
 	--[[ `enabled` as well as the config flag: a player who turned gore off did
 	     not ask for a clean kill and a red screen. The damage vignette is
 	     OverlayController's and is untouched by the setting — that one is a
@@ -1230,7 +1079,7 @@ function GoreController:screenBlood(count: number?)
 	end
 	local overlay = Registry.find("OverlayController")
 	if overlay and typeof(overlay.screenEffect) == "function" then
-		local ok = pcall(overlay.screenEffect, overlay, OVERLAY_BLOOD_EFFECT, nil, 1)
+		local ok = pcall(overlay.screenEffect, overlay, OVERLAY_BLOOD_EFFECT, nil, 1, color, count)
 		if ok then
 			return
 		end
@@ -1238,88 +1087,115 @@ function GoreController:screenBlood(count: number?)
 	if not screenGui then
 		buildScreenLayer()
 	end
-	spawnDroplets(count or SCREEN.DropletsPerHit)
+	spawnDroplets(count or SCREEN.DropletsPerHit, color)
 end
 
 --[[ Blood at a world position, for anything that wants some and has no gore
      event to ride on — a melee finisher, a scripted set piece. `scale`
      multiplies GoreConfig.Blood's particle counts. ]]
 function GoreController:spawnBlood(position: Vector3, normal: Vector3?, scale: number?)
-	if not enabled or typeof(position) ~= "Vector3" or tooFar(position) then
+	if not enabled or typeof(position) ~= "Vector3" or not seenFrom(position) then
 		return
 	end
-	burst(position, unitOr(normal, Vector3.yAxis), math.max(scale or 1, 0), "Blood")
-end
-
-local function insideBox(cframe: CFrame, half: Vector3, position: Vector3): boolean
-	local offset = cframe:PointToObjectSpace(position)
-	return math.abs(offset.X) <= half.X and math.abs(offset.Y) <= half.Y and math.abs(offset.Z) <= half.Z
+	burst(position, unitOr(normal, Vector3.yAxis), math.max(scale or 1, 0), "Blood", true)
 end
 
 --[[
-	Takes the blood off a part that has just broken, and lets go of the chunks
+	Takes the blood off a part that has just broken, and lets go of the meat
 	lying on it. DebrisController calls this for every part DestructionService
 	breaks, with the part's box.
 
-	A decal is a disc laid against whatever the projection hit, and a settled
-	gib is anchored wherever it stopped. Neither knows what it is resting on, so
-	a window shot out behind a zombie left that zombie's blood hanging in the
+	A window shot out behind a zombie used to leave that zombie's blood hanging in the
 	empty frame for the better part of a minute, and the meat on a crate's lid
-	stayed in the air where the lid used to be. Pools are decals too, and go the
-	same way. A box rather than the part, because the part is already hidden
-	and its box is all that is left of it.
-
-	Let go rather than cleared, for the chunks: they fall to the floor and settle
-	again, which is what anybody watching expects them to do.
+	stayed in the air where the lid used to be. A box rather than the part, because the
+	part is already hidden and its box is all that is left of it.
 ]]
 function GoreController:clearMarks(cframe: CFrame, size: Vector3)
 	if typeof(cframe) ~= "CFrame" or typeof(size) ~= "Vector3" then
 		return
 	end
-	local half = size * 0.5 + Vector3.one * MARK_MARGIN
-	for _, slot in decals do
-		if slot.expiresAt > 0 and insideBox(cframe, half, slot.part.Position) then
-			slot.expiresAt = 0
-			slot.growUntil = 0
-			slot.dryUntil = 0
-			slot.part.Transparency = 1
-		end
-	end
-
-	local resting = size * 0.5 + Vector3.one * GIB_REST_MARGIN
-	for _, slot in gibs do
-		local part = slot.part
-		if slot.expiresAt > 0 and part.Anchored and insideBox(cframe, resting, part.Position) then
-			part.Anchored = false
-			slot.settleAt = 0
-		end
-	end
+	GoreMarks.clear(cframe, size)
+	GoreMeat.release(cframe, size)
 end
 
+--[[ All of it, now: the map it lay on is going, or the player asked for none. Bodies are the
+     server's and stay as they are. ]]
+function GoreController:clearAll()
+	GoreMarks.empty()
+	GoreWounds.empty()
+	GoreMeat.empty()
+	table.clear(fallen)
+	table.clear(smoking)
+end
+
+--[[ How much of each ring is used and how finely it is drawn, from the two settings that
+     feed it. EFFECT QUALITY scales the rings and takes a step of detail on LOW; GORE on LOW
+     halves the splats and leaves out meat, wounds and bone. ]]
+local function applySettings()
+	local share = if qualityScale >= 0.9 then 1 elseif qualityScale >= 0.45 then 0.75 else 0.5
+	local detail = budget.slots.Detail
+	if qualityScale < 0.45 then
+		detail = math.max(detail - 1, 1)
+	end
+	particleScale = budget.particles * qualityScale
+	GoreMarks.setShare(share, if full then 1 else 0.5, detail)
+	GoreWounds.setShare(share, full, detail)
+	GoreMeat.setShare(share, full, particleScale)
+end
+
+local function fillRings()
+	if filling then
+		return
+	end
+	filling = true
+	task.spawn(function()
+		-- A slot or two of each kind a frame, so that no frame builds a whole ring.
+		while enabled and folder and folder.Parent do
+			local done = GoreMarks.fill()
+			done = GoreWounds.fill() and done
+			done = GoreMeat.fill() and done
+			if #sprays < budget.slots.Sprays then
+				table.insert(sprays, newSpray())
+				done = false
+			end
+			if done then
+				break
+			end
+			task.wait()
+		end
+		filling = false
+	end)
+end
+
+--[[ OFF draws no blood, wounds, cut ends or meat, and takes away what is on the screen now.
+     The zombie still falls, and still comes apart: its pieces are the server's and the same
+     for everybody. ]]
 function GoreController:setEnabled(value: boolean)
-	enabled = value == true and GoreConfig.Enabled
+	local was = enabled
+	enabled = value == true and GoreConfig.Enabled and GoreConfig.allowed("FULL") ~= "OFF"
+	if was and not enabled then
+		self:clearAll()
+	elseif enabled and not was then
+		fillRings()
+	end
 end
 
---[[ Whether gibs fly at full count on this client. The GORE setting's LOW
-     used to be only half the particles, which EFFECT QUALITY already does; it
-     now also thins every gib to the fewest chunks that still read as one. ]]
+--[[ GORE on FULL, or on LOW: bodies come apart, less blood, and no meat, wounds or bone. ]]
 function GoreController:setGibs(value: boolean)
-	fullGibs = value == true
+	full = value == true and GoreConfig.allowed("FULL") == "FULL"
+	applySettings()
 end
 
 --[[
-	Scales this client's particle budget by the player's quality setting.
+	Scales this client's blood by the player's quality setting.
 
 	`scale` is 0-1 from SettingsConfig.Quality. It never RAISES the budget: the
 	device ceiling is a hardware fact and the setting can only ask for less than
 	it, so the two are multiplied rather than the setting replacing the ceiling.
-
-	Only new bursts are affected. What is already on screen keeps the count it
-	was born with, which is invisible — a burst lives under a second.
 ]]
 function GoreController:setQuality(scale: number)
-	qualityScale = if typeof(scale) == "number" and scale == scale then math.clamp(scale, 0, 1) else 1
-	particleScale = DEVICE_BUDGET.particles * qualityScale
+	qualityScale = math.clamp(number(scale, 1), 0, 1)
+	applySettings()
 end
 
 function GoreController:getQuality(): number
@@ -1332,22 +1208,83 @@ end
 
 --[[ What is on screen right now, for a debug overlay. The mirror of
      GoreService:getActiveCounts, for the half of the gore this client owns. ]]
-function GoreController:getActiveCounts(): { gibs: number, decals: number }
-	local liveGibs, liveDecals = 0, 0
-	for _, slot in gibs do
-		if slot.expiresAt > 0 then
-			liveGibs += 1
-		end
-	end
-	for _, slot in decals do
-		if slot.expiresAt > 0 then
-			liveDecals += 1
-		end
-	end
-	return { gibs = liveGibs, decals = liveDecals }
+function GoreController:getActiveCounts(): { [string]: number }
+	local marks, worn = GoreMarks.counts(), GoreWounds.counts()
+	return {
+		gibs = GoreMeat.count(),
+		decals = marks.splats + marks.runs + marks.pools + marks.drops,
+		splats = marks.splats,
+		runs = marks.runs,
+		pools = marks.pools,
+		drops = marks.drops,
+		wounds = worn.wounds,
+		cuts = worn.cuts,
+	}
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
+
+local function floorUnder(part: BasePart): number
+	return if part.Transparency >= 0.95 then FLOOR_BURST else part.Size.Magnitude * 0.5 + FLOOR_UNDER
+end
+
+--[[ Bodies that have come to rest bleed where they lie. The trunk once, and each piece that
+     came off once: the first two a small pool of their own, the rest a drop. ]]
+local function updateFallen(now: number)
+	for index = #fallen, 1, -1 do
+		local entry = fallen[index]
+		if entry.model.Parent == nil or now > entry.until_ then
+			table.remove(fallen, index)
+			continue
+		end
+		if not entry.pooled and entry.trunk.Anchored then
+			entry.pooled = true
+			GoreMarks.soon(function()
+				GoreMarks.pool(entry.trunk.Position, entry.size, entry.seed, floorUnder(entry.trunk))
+			end)
+		end
+		for which = #entry.limbs, 1, -1 do
+			local limb = entry.limbs[which]
+			if limb.Parent == nil then
+				table.remove(entry.limbs, which)
+			elseif limb.Anchored then
+				table.remove(entry.limbs, which)
+				GoreMarks.soon(function()
+					if which <= 2 and budget.slots.Detail > 1 then
+						GoreMarks.pool(
+							limb.Position,
+							BLOOD.PoolPiece * entry.bulk,
+							entry.seed + which,
+							floorUnder(limb)
+						)
+					else
+						GoreMarks.drop(limb.Position, Vector3.new(1, -6, 1), 0.7 * entry.bulk)
+					end
+				end)
+			end
+		end
+		if entry.pooled and #entry.limbs == 0 then
+			table.remove(fallen, index)
+		end
+	end
+end
+
+local function updateSmoking(now: number)
+	for index = #smoking, 1, -1 do
+		local entry = smoking[index]
+		if entry.trunk.Parent == nil or now > entry.until_ then
+			table.remove(smoking, index)
+		elseif now >= entry.nextAt then
+			entry.nextAt = now + 0.34
+			puff(entry.trunk.Position)
+		end
+	end
+end
+
+-- Where a piece of meat came to rest: a smear under it.
+local function meatLanded(position: Vector3)
+	GoreMarks.drop(position, Vector3.new(0.6, -8, 0.4), random:NextNumber(0.24, 0.42))
+end
 
 local function update(deltaTime: number)
 	-- Only ever non-empty when this controller owns the lens, but keyed off the
@@ -1357,36 +1294,48 @@ local function update(deltaTime: number)
 		updateDroplets(deltaTime)
 	end
 
+	local now = os.clock()
+	GoreMarks.step(now)
+	GoreWounds.step(now)
+	GoreLeaving.step(now)
+
 	sweepAccumulator += deltaTime
 	if sweepAccumulator < SWEEP_INTERVAL then
 		return
 	end
 	sweepAccumulator = 0
 
-	local now = os.clock()
-	updateGibs(now)
-	updateDecals(now)
+	--[[ REDUCE MOTION: drops appear where they land, pools and runs at their full size, meat
+	     does not spin and a leaving body fades where it lies. Nothing is taken away. ]]
+	local still = UiMotion.isReduced()
+	GoreMarks.setStill(still)
+	GoreMeat.setStill(still)
+	GoreLeaving.setStill(still)
+
+	GoreMarks.sweep(now)
+	GoreWounds.sweep(now)
+	GoreMeat.sweep(now, meatLanded)
+	updateFallen(now)
+	updateSmoking(now)
 end
 
 --[[
-	Re-reads the device budget and the ceilings that come off it.
-
-	Called from init and again whenever Device.changed fires, and both matter for
-	the same reason: at MODULE scope the camera may not exist yet, and Device
-	deliberately answers Mobile in that case rather than guessing upward. Sizing
-	a desktop's pools from that answer would be the low-budget bug in reverse —
-	so the numbers above are a floor, and this is the measurement.
-
-	Raising a ceiling afterwards is safe: `gibSlot` and `decalSlot` create their
-	slots on demand, so a larger MAX simply lets the ring buffer grow into it.
-	Lowering one leaves a few slots past the cursor that are never reused again,
-	which is a handful of parts and not worth code to reclaim.
+	Makes the rings this device can carry, empty. Called from init, and again if Device
+	changes its answer, which a mouse plugged into a tablet does: a slot has as many pieces
+	as its device draws, so another device's are no use to it and go.
 ]]
-local function adoptDeviceBudget()
-	DEVICE_BUDGET = GoreConfig.budgetFor(Device.get())
-	MAX_GIBS = math.min(BUDGET.MaxActiveGibs, GameConfig.Corpses.MaxGibs, DEVICE_BUDGET.gibs)
-	MAX_DECALS = math.min(BUDGET.MaxActiveDecals, GameConfig.Corpses.MaxBloodDecals, DEVICE_BUDGET.decals)
-	particleScale = DEVICE_BUDGET.particles * qualityScale
+local function buildRings()
+	budget = GoreConfig.budgetFor(Device.get())
+	folder:ClearAllChildren()
+	table.clear(sprays)
+	sprayCursor = 0
+	table.clear(fallen)
+	table.clear(smoking)
+	GoreMarks.build(folder, budget.slots)
+	GoreWounds.build(folder, budget.slots)
+	GoreMeat.build(folder, budget.slots)
+	applySettings()
+	fillRings()
 end
 
 function GoreController:init()
@@ -1395,14 +1344,13 @@ function GoreController:init()
 	folder.Parent = Workspace
 	trove:add(folder)
 
-	decalParams.FilterType = Enum.RaycastFilterType.Exclude
-	decalParams.IgnoreWater = true
-	decalParams.RespectCanCollide = false
-
-	--[[ The camera exists by now, so this is the first answer worth trusting —
-	     see adoptDeviceBudget. ]]
-	adoptDeviceBudget()
-	trove:add(Device.changed:connect(adoptDeviceBudget))
+	--[[ The camera exists by now, so this is the first answer worth trusting. ]]
+	buildRings()
+	trove:add(Device.changed:connect(function()
+		if GoreConfig.budgetFor(Device.get()).slots ~= budget.slots then
+			buildRings()
+		end
+	end))
 end
 
 function GoreController:start()
@@ -1425,24 +1373,20 @@ function GoreController:start()
 
 	trove:connect(Remotes.Event.GoreEvent.OnClientEvent, onGoreEvent)
 	trove:connect(RunService.Heartbeat, update)
-
-	--[[ The chunks, built now and four a frame. The first body to come apart used to
-	     build every one of them in the frame it burst. ]]
-	task.spawn(function()
-		for index = 1, MAX_GIBS do
-			gibSlot()
-			if index % 4 == 0 then
-				task.wait()
-			end
+	--[[ The map takes its floors along when it goes, and the blood on Terrain would be left
+	     lying in the next one. ]]
+	trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.MapPhase), function()
+		if Workspace:GetAttribute(Attributes.Game.MapPhase) == "Unload" then
+			self:clearAll()
 		end
 	end)
+	GoreLeaving.start()
 end
 
 function GoreController:destroy()
 	trove:destroy()
+	GoreLeaving.stop()
 	table.clear(sprays)
-	table.clear(gibs)
-	table.clear(decals)
 	table.clear(droplets)
 	screenGui = nil
 end

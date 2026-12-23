@@ -533,7 +533,7 @@ local muzzle: Attachment? = nil
 	the frame the player is least able to spare one.
 
 	`muzzle` still points at whichever gun last fired, so every existing reader —
-	the tracer origin, the flash, getMuzzlePosition — keeps working unchanged for
+	the tracer origin, the flash, getMuzzle — keeps working unchanged for
 	every weapon that is not a pair.
 ]]
 local dual = {
@@ -673,6 +673,14 @@ local RELOAD_SECONDS = 0.16 -- how fast the lean eases in and out
 local RELOAD_ROLL = math.rad(34)
 local RELOAD_PITCH = math.rad(-11)
 local RELOAD_DROP = Vector3.new(0.04, -0.10, 0.06)
+
+--[[ And a slide. The gun goes over on its side and in toward the middle, the way it
+     does when the arm behind it is all that holds somebody up, and stays where it can
+     be fired from: the barrel keeps its line. Down the sights it does none of this, for
+     the reason the reload does not. The view leans too (CameraController), and the two
+     go by one number. ]]
+local SLIDE_ROLL = math.rad(15)
+local SLIDE_OFFSET = Vector3.new(-0.07, 0.05, 0.05)
 
 --[[ Ease in and out of a 0..1 ramp. The motion is a trapezoid and every corner
      of it goes through here, so nothing in the inspect starts or stops abruptly. ]]
@@ -1333,15 +1341,15 @@ local function buildArms(built: Model, definition: any)
 end
 
 --[[ Every model gets a Muzzle. When the art did not ship one it is invented at
-     the forward-most point of the bounding box — the tip of the barrel, now that
-     pinPivot has pointed the pivot down it — so the flash, the tracer origin and
-     the ejection port have somewhere to be either way.
+     the end of the barrel (ModelFacing.bore, now that pinPivot has pointed the
+     pivot down it), or for a melee weapon in the middle of the front of its box,
+     so the flash, the tracer origin and the ejection port have somewhere to be.
 
      One the artist did ship keeps its place and takes the gun's own axes, as the
      server gives the copies it prepares: the brass, the dropped magazine and the
      flash are laid out along it, and an attachment put on a part in Studio has
      whatever rotation that part has. ]]
-local function ensureMuzzle(built: Model, host: BasePart): Attachment
+local function ensureMuzzle(built: Model, host: BasePart, isGun: boolean): Attachment
 	local existing = findAttachment(built, MUZZLE_NAMES)
 	if existing then
 		existing.WorldCFrame = CFrame.new(existing.WorldPosition) * built:GetPivot().Rotation
@@ -1355,7 +1363,11 @@ local function ensureMuzzle(built: Model, host: BasePart): Attachment
 	     ModelFacing.InventedAttribute. ]]
 	attachment:SetAttribute(ModelFacing.InventedAttribute, true)
 	attachment.Parent = host
-	attachment.WorldCFrame = boxCFrame * CFrame.new(0, 0, -size.Z * 0.5)
+	local pivot = built:GetPivot()
+	local bore = if isGun then ModelFacing.bore(built, pivot) else nil
+	attachment.WorldCFrame = if bore
+		then pivot * CFrame.new(bore)
+		else boxCFrame * CFrame.new(0, 0, -size.Z * 0.5)
 	return attachment
 end
 
@@ -1615,18 +1627,18 @@ function ViewmodelController:setWeapon(weaponId: string?, definition: any)
 		muzzle = dual.muzzleRight
 	end
 	--[[ The fallback is also the ordinary path: one gun, one muzzle, invented at
-	     the front of the box when the art shipped none. ]]
+	     the end of its barrel when the art shipped none. ]]
 	if not muzzle then
-		muzzle = ensureMuzzle(built, host)
+		muzzle = ensureMuzzle(built, host, not (definition and definition.class == "Melee"))
 	end
 	current.sightOffset = sightOffsetOf(built)
 
 	buildFlash(definition)
 
 	--[[ Arms go on LAST, and that ordering is load-bearing: an invented muzzle is
-	     the forward-most point of the bounding box and the sight offset is
-	     measured off it too, so adding a forearm before either of them would put
-	     the muzzle flash on the player's elbow. ]]
+	     looked for among the parts of the model and the sight offset is measured
+	     off it too, so adding a forearm before either of them could put the muzzle
+	     flash on the player's elbow. ]]
 	buildArms(built, definition)
 
 	local camera = Workspace.CurrentCamera
@@ -2159,15 +2171,16 @@ end
 	between differs, and drawing it from here is what makes a shot look like it
 	came out of the gun.
 
+	The attachment and not only where it is: a shot is on screen for some five
+	frames, and the gun has moved on in every one of them. Whoever draws it asks
+	the attachment again until the round has left the barrel.
+
 	Nil while the viewmodel is hidden (third person, spectating, downed with no
-	model), and the caller falls back to the camera rather than skipping the
-	tracer — a tracer from slightly the wrong place beats no tracer at all.
+	model). The gun in the character's hands stands in for it then, and without
+	one the camera: a tracer from slightly the wrong place beats no tracer at all.
 ]]
-function ViewmodelController:getMuzzlePosition(): Vector3?
-	if not model or not muzzle then
-		return nil
-	end
-	return muzzle.WorldPosition
+function ViewmodelController:getMuzzle(): Attachment?
+	return if model and not current.hidden then muzzle else nil
 end
 
 --[[
@@ -2713,7 +2726,9 @@ local function update(deltaTime: number)
 		speed = math.sqrt(velocity.X * velocity.X + velocity.Z * velocity.Z)
 	end
 
-	local bobTarget = math.clamp(speed / GameConfig.Survivor.SprintSpeed, 0, 1)
+	local slid = if cameraController then cameraController:getSlideAlpha() else 0
+	-- Nobody is taking steps in a slide, however fast it goes.
+	local bobTarget = math.clamp(speed / GameConfig.Survivor.SprintSpeed, 0, 1) * (1 - slid)
 	current.bobAmount += (bobTarget - current.bobAmount) * math.min(dt * BOB_SMOOTHING, 1)
 	current.bobPhase += speed * BOB_FREQUENCY * dt
 
@@ -2767,6 +2782,7 @@ local function update(deltaTime: number)
 	local wantedRoll = if current.reloading then 1 else 0
 	current.reloadRoll += (wantedRoll - current.reloadRoll) * math.min(dt / RELOAD_SECONDS, 1)
 	local reloadScale = current.reloadRoll * (1 - aimAlpha)
+	local slideScale = slid * (1 - aimAlpha) * (1 - reloadScale)
 
 	--[[ Push the pose out by however much the frame narrowed. Same direction from
 	     the camera, so the weapon does not move on screen; further away, so it
@@ -2799,6 +2815,9 @@ local function update(deltaTime: number)
 	     own long axis rather than about the camera's. ]]
 	if reloadScale > 0 then
 		rotation = rotation * CFrame.Angles(RELOAD_PITCH * reloadScale, 0, RELOAD_ROLL * reloadScale)
+	end
+	if slideScale > 0 then
+		rotation = rotation * CFrame.Angles(0, 0, SLIDE_ROLL * slideScale)
 	end
 
 	local aimRest = pose.aim * fovScale
@@ -2841,6 +2860,7 @@ local function update(deltaTime: number)
 		+ Vector3.new(bobX, bobY, 0)
 		+ INSPECT_OFFSET * inspectScale
 		+ RELOAD_DROP * reloadScale
+		+ SLIDE_OFFSET * slideScale
 	) * Vector3.new(1, 1, hipDepth + (1 - hipDepth) * aimAlpha)
 
 	model:PivotTo(camera.CFrame * CFrame.new(offset) * rotation)

@@ -38,12 +38,16 @@
 	hold of. It shows the shove's own key, and it never counts as something to use
 	(see getVerb).
 
+	And one is not about pressing anything: NEEDS A FUSE, at a Campaign light tower's
+	box with nobody's fuse in hand, with where the fuse is on the smaller line. It
+	has no key and nothing to tap, and it is only there when nothing else is.
+
 	── UNDER A THUMB IT IS A BUTTON, AND SAYS SO ───────────────────────────────
 	On touch the prompt is pressed, not read and answered with a key: a thumb's
 	height, as wide as its own words and no wider, worded for a finger (TAP TO
 	TAKE MEDKIT, HOLD TO REVIVE NICK), and never within a thumb's slip of another
-	button. It was 460 wide whatever it said, over the lower half of JUMP, so a
-	thumb on JUMP could pick a gun up. UI/TouchLayout says what room it has; a
+	button. It was 460 wide whatever it said, over half of the pad's nearest one,
+	so a thumb on that could pick a gun up. UI/TouchLayout says what room it has; a
 	name too long for that is set smaller, never cut. While a placement is open it
 	steps aside, because the placement's own bar is in its place
 	(AbilityController). Not in the middle of a hold, though: a thumb is on it, and
@@ -73,14 +77,18 @@ local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local CalloutWheel = require(script.Parent.CalloutWheel)
+local CampaignGuide = require(script.Parent.CampaignGuide)
 local Glyph = require(script.Parent.Glyph)
+local RoundBar = require(script.Parent.RoundBar)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TouchLayout = require(script.Parent.TouchLayout)
+local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local MOTION = UITheme.Motion
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 
 local LA = Attributes.Loadout
@@ -166,7 +174,9 @@ local PROMPT_HEIGHT = 46
 -- The key's box, and the air either side of a key with a longer name than E.
 local KEY_BOX = 26
 local KEY_PAD = 6
-local PROGRESS_HEIGHT = 3
+-- The hold's bar, and how far it stands off the foot of the plate there is under a thumb.
+local PROGRESS_HEIGHT = 4
+local PROGRESS_FOOT = 7
 --[[ The smaller line, by its middle: this far under the first line's. Under a
      thumb the first goes up by LOSS_LIFT to make room, so the two stand in the
      middle of the plate together. Anywhere else it stays where it always is. ]]
@@ -179,12 +189,14 @@ local TOUCH_TEXT_MIN = 11
 --[[
 	What a verb is called.
 
-	Most verbs here are words already: TAKE, READ, FIT, UNLOCK, REWIRE, LIGHT,
-	RESCUE, RESUPPLY, REVIVE, PULL UP, HEAL, POWER ON. These are the ones that are
-	not. KEYPAD SECURITY VAULT and POWER GENERATOR 3 are labels, and only somebody
-	who knows the puzzle could say what pressing would do. The words alone change;
-	everything that acts on a verb (the puzzles' presses, the pad's USE) goes on
-	reading the one it always had.
+	Most verbs here are words already: TAKE, READ, LIGHT, RESCUE, RESUPPLY, REVIVE,
+	PULL UP, HEAL. These are the ones that are not. KEYPAD SECURITY VAULT and POWER
+	GENERATOR 3 are labels, and only somebody who knows the puzzle could say what
+	pressing would do. The words alone change; everything that acts on a verb (the
+	puzzles' presses, the pad's USE) goes on reading the one it always had.
+
+	The light towers' four say what the Campaign's card says for the same job
+	(CampaignConfig.Guide).
 ]]
 local VERB: { [string]: string } = {
 	POWER = "POWER UP",
@@ -192,7 +204,14 @@ local VERB: { [string]: string } = {
 	KEYPAD = "UNLOCK",
 	SWITCHES = "SET THE SWITCHES AT",
 	ENTER = "GO THROUGH",
+	FIT = "PUT IN THE",
+	UNLOCK = "TYPE THE CODE AT",
+	REWIRE = "FIX THE WIRES AT",
+	["POWER ON"] = "SWITCH ON THE",
 }
+
+-- What a thing says that is short of something: there is nothing to press, and no target for a press to be about.
+local NEEDS = "NEEDS"
 
 -- And what it turns into once the server says the hold has begun.
 local DOING: { [string]: string } = {
@@ -201,7 +220,7 @@ local DOING: { [string]: string } = {
 	HEAL = "HEALING",
 	RESCUE = "RESCUING",
 	RESUPPLY = "RESUPPLYING",
-	["POWER ON"] = "POWERING ON",
+	["POWER ON"] = "SWITCHING ON THE",
 }
 
 -- Where to read what is in a slot already, which is what taking another for it puts down.
@@ -236,10 +255,12 @@ local gui: ScreenGui
 local root: Frame
 local panel: Frame
 local keyBox: Frame
+local keyLine: UIStroke
 local keyLabel: TextLabel
 --[[ The prompt itself, as a button, on a touchscreen only. See makeTappable. ]]
 local tapButton: TextButton
 local tapPlate: Frame
+local tapLine: UIStroke
 local textLabel: TextLabel
 local loseLabel: TextLabel
 local progressBar: Frame
@@ -292,6 +313,8 @@ local state = {
 	shownKey = "",
 	-- The same words without their colour tags, as last laid out. See layoutPrompt.
 	plain = "",
+	-- How many times as long as it is tall the hold's bar is, for RoundBar.
+	barAspect = 1,
 	interactKey = "E",
 	shoveKey = "",
 	--[[ Whether the player is on a touchscreen, from InputController's scheme
@@ -335,15 +358,7 @@ local function build()
 	keyBox.BorderSizePixel = 0
 	keyBox.Parent = panel
 
-	local keyCorner = Instance.new("UICorner")
-	keyCorner.CornerRadius = UDim.new(0, LAYOUT.CornerRadius)
-	keyCorner.Parent = keyBox
-
-	local keyStroke = Instance.new("UIStroke")
-	keyStroke.Color = COLOR.Accent
-	keyStroke.Thickness = LAYOUT.BorderThickness
-	keyStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	keyStroke.Parent = keyBox
+	keyLine = Widgets.edge(keyBox, SHAPE.Piece, COLOR.Accent)
 
 	keyLabel = Instance.new("TextLabel")
 	keyLabel.Name = "Glyph"
@@ -389,15 +404,7 @@ local function build()
 	     under Sibling ZIndex ordering. ]]
 	tapPlate.Parent = panel
 
-	local plateCorner = Instance.new("UICorner")
-	plateCorner.CornerRadius = UDim.new(0, LAYOUT.CornerRadius)
-	plateCorner.Parent = tapPlate
-
-	local plateStroke = Instance.new("UIStroke")
-	plateStroke.Color = COLOR.Accent
-	plateStroke.Thickness = LAYOUT.BorderThickness
-	plateStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	plateStroke.Parent = tapPlate
+	tapLine = Widgets.edge(tapPlate, SHAPE.Tile, COLOR.Accent)
 
 	textLabel = Instance.new("TextLabel")
 	textLabel.Name = "Text"
@@ -411,6 +418,8 @@ local function build()
 	textLabel.RichText = true
 	textLabel.Text = ""
 	textLabel.Parent = panel
+	-- Only a thumb's prompt has a plate. Everybody else's is words on whatever is behind them.
+	Widgets.outlined(textLabel)
 
 	loseLabel = Instance.new("TextLabel")
 	loseLabel.Name = "Loses"
@@ -421,24 +430,19 @@ local function build()
 	loseLabel.TextColor3 = COLOR.TextSecondary
 	loseLabel.Text = ""
 	loseLabel.Parent = panel
+	Widgets.outlined(loseLabel)
 
 	progressBar = Instance.new("Frame")
 	progressBar.Name = "Progress"
 	progressBar.AnchorPoint = Vector2.new(0.5, 1)
-	progressBar.Position = UDim2.new(0.5, 0, 1, 0)
-	progressBar.Size = UDim2.new(1, 0, 0, PROGRESS_HEIGHT)
+	-- Where it is and how long is layoutPrompt's.
 	progressBar.BackgroundColor3 = COLOR.Background
 	progressBar.BackgroundTransparency = 0.25
 	progressBar.BorderSizePixel = 0
 	progressBar.Visible = false
 	progressBar.Parent = panel
 
-	progressFill = Instance.new("Frame")
-	progressFill.Name = "Fill"
-	progressFill.Size = UDim2.new(0, 0, 1, 0)
-	progressFill.BackgroundColor3 = COLOR.Accent
-	progressFill.BorderSizePixel = 0
-	progressFill.Parent = progressBar
+	progressFill = RoundBar.fill(progressBar, "Fill", COLOR.Accent)
 
 	--[[ Last, so it is the topmost sibling and the tap reaches it rather than
 	     the labels. Transparent and text-free: the panel underneath is what the
@@ -604,13 +608,27 @@ local function layoutPrompt()
 	loseLabel.TextXAlignment = align
 
 	if not state.touch then
-		local width = if screen.short then math.min(PROMPT_WIDTH, right - left) else PROMPT_WIDTH
+		--[[ The key and its words are in the middle together, and the hold's bar is as
+		     long as the two of them. They hung from the left end of a box 460 wide,
+		     so a short one was all to the left of the crosshair over a bar that ran
+		     on far past it. ]]
+		local size, most = TEXT.Large, math.huge
+		if screen.short then
+			most = math.min(PROMPT_WIDTH, right - left)
+			size = TouchLayout.fitText(state.plain, FONT.Heading, most - indent, TEXT.Large, TEXT.Small)
+		end
+		local words = math.max(
+			TouchLayout.textWidth(state.plain, size, FONT.Heading),
+			TouchLayout.textWidth(loses, TEXT.Small, FONT.Heading)
+		)
+		local width = math.min(indent + math.ceil(words), most)
+		textLabel.TextSize = size
 		panel.AnchorPoint = Vector2.new(0.5, if screen.short then 0 else 0.5)
 		panel.Position = if screen.short then UDim2.new(0.5, 0, 0, top) else UDim2.fromScale(0.5, 0.63)
 		panel.Size = UDim2.fromOffset(width, PROMPT_HEIGHT)
-		textLabel.TextSize = if screen.short
-			then TouchLayout.fitText(state.plain, FONT.Heading, width - indent, TEXT.Large, TEXT.Small)
-			else TEXT.Large
+		progressBar.Position = UDim2.fromScale(0.5, 1)
+		progressBar.Size = UDim2.new(1, 0, 0, PROGRESS_HEIGHT)
+		state.barAspect = width / PROGRESS_HEIGHT
 		return
 	end
 	local room = right - left - TOUCH_PAD * 2
@@ -621,11 +639,15 @@ local function layoutPrompt()
 	)
 	local width = math.min(words, room) + TOUCH_PAD * 2
 	-- In the middle if it fits there, and otherwise as near it as the pad allows.
-	local middle = math.clamp(screen.width / 2, left + width / 2, right - width / 2)
+	local middle = TouchLayout.middle(screen, left, right, width)
 	textLabel.TextSize = size
 	panel.AnchorPoint = Vector2.new(0.5, 0)
 	panel.Position = UDim2.fromOffset(middle, top)
 	panel.Size = UDim2.fromOffset(width, TouchLayout.PromptHeight)
+	-- Inside the plate, under the words and as wide as they are, clear of its round corners.
+	progressBar.Position = UDim2.new(0.5, 0, 1, -PROGRESS_FOOT)
+	progressBar.Size = UDim2.new(1, -TOUCH_PAD * 2, 0, PROGRESS_HEIGHT)
+	state.barAspect = (width - TOUCH_PAD * 2) / PROGRESS_HEIGHT
 end
 
 -- `words` in a colour of their own, and nothing at all for none.
@@ -807,12 +829,18 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 		end
 		if CollectionService:HasTag(node, Attributes.TowerPanelTag) then
 			--[[ The junction box. FIT only for whoever carries this tower's fuse:
-			     anybody else would be offered a press the server refuses. ]]
+			     anybody else would be offered a press the server refuses, and is
+			     told what it is short of instead. ]]
 			local index = math.floor(tonumber(node:GetAttribute(TA.Index)) or 0)
 			local kind = node:GetAttribute(TA.Puzzle)
+			-- The fuse is in: CONNECT, for anybody, until the wires behind it are joined.
+			if kind == "Fuse" and node:GetAttribute(TA.PuzzleStep) == "Connect" then
+				return node, "CONNECT", CampaignConfig.Copy.PromptConnect, false, COLOR.AccentBright
+			end
 			if kind == "Fuse" then
 				if tonumber(Attributes.get(player, PA.CarryingFuse, 0)) ~= index then
-					return nil, nil, nil, false, nil
+					local where = CampaignGuide.atBox("Fuse", index)
+					return node, NEEDS, CampaignConfig.Copy.PromptNoFuse, false, COLOR.AccentBright, where
 				end
 				return node, "FIT", CampaignConfig.Copy.PromptFuse, false, COLOR.AccentBright
 			end
@@ -824,7 +852,14 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 			if not verb then
 				return nil, nil, nil, false, nil
 			end
-			return node, verb, string.format(CampaignConfig.Copy.ArrowTower, index), false, COLOR.Accent
+			-- The code or the order, or where it is, before anybody opens the box to find that out.
+			local known = CampaignGuide.atBox(kind, index)
+			return node,
+				verb,
+				string.format(CampaignConfig.Copy.ArrowTower, index),
+				false,
+				COLOR.Accent,
+				known
 		end
 		--[[
 			The vault puzzle: a keypad and four documents somebody left behind.
@@ -1039,6 +1074,9 @@ local function scan()
 	local origin = camera.CFrame.Position
 	local look = camera.CFrame.LookVector
 
+	-- What something here is short of, said only if there turns out to be nothing to do here at all.
+	local short: { subject: string, color: Color3, where: string }? = nil
+
 	-- What you are looking at wins. Range is the interact range; a pickup is
 	-- re-checked against its own, shorter range below.
 	local hit = Workspace:Raycast(origin, look * INTERACT_RANGE, rayParams)
@@ -1046,7 +1084,10 @@ local function scan()
 		local target, verb, subject, holdable, color, loses = classifyInstance(hit.Instance)
 		if target and verb then
 			local limit = if verb == "TAKE" then PICKUP_RANGE else INTERACT_RANGE
-			if (hit.Position - root.Position).Magnitude <= limit then
+			local reached = (hit.Position - root.Position).Magnitude <= limit
+			if reached and verb == NEEDS then
+				short = { subject = subject or "", color = color or COLOR.TextPrimary, where = loses or "" }
+			elseif reached then
 				state.target = target
 				state.verb = verb
 				state.subject = subject or ""
@@ -1163,7 +1204,10 @@ local function scan()
 		local isCharacter = target ~= nil
 			and target:IsA("Model")
 			and Players:GetPlayerFromCharacter(target) ~= nil
-		if target and verb and not isCharacter then
+		if target and verb == NEEDS then
+			short = short
+				or { subject = subject or "", color = color or COLOR.TextPrimary, where = loses or "" }
+		elseif target and verb and not isCharacter then
 			nearBest = target
 			nearVerb = verb
 			nearSubject = subject
@@ -1181,6 +1225,11 @@ local function scan()
 		state.holdable = nearHoldable
 		state.subjectColor = nearColor or COLOR.TextPrimary
 		state.loses = nearLoses or ""
+	elseif short then
+		state.verb = NEEDS
+		state.subject = short.subject
+		state.subjectColor = short.color
+		state.loses = short.where
 	end
 end
 
@@ -1389,7 +1438,9 @@ local function composeText(): (string, string, string, string)
 	else
 		prefix = if state.holdable then hold else press
 		verb, subject, loses = state.verb, state.subject, state.loses
-		if state.pinned then
+		if verb == NEEDS then
+			prefix, key = "", ""
+		elseif state.pinned then
 			after, key = " FREE", state.shoveKey
 		elseif verb == "ENTER" and string.sub(subject, 1, 7) == "RETURN " then
 			-- A door that says what going through it does is already the end of the sentence.
@@ -1463,7 +1514,7 @@ local function update(dt: number)
 
 	if state.holding and state.duration > 0 then
 		state.elapsed = math.min(state.elapsed + dt, state.duration)
-		progressFill.Size = UDim2.new(state.elapsed / state.duration, 0, 1, 0)
+		progressFill.Size = RoundBar.size(state.elapsed / state.duration, state.barAspect)
 	end
 
 	--[[ The placement's bar has this place, unless a hold does: a thumb may be on
@@ -1510,7 +1561,7 @@ local function update(dt: number)
 	     build: this is a strip of screen a touch player cannot turn from, so it
 	     must not outlive the thing it is for by even a fade. ]]
 	local plated = visible and state.touch
-	local tappable = plated and not healingSelf()
+	local tappable = plated and not healingSelf() and (state.holding or state.verb ~= NEEDS)
 	if tapButton.Visible ~= tappable then
 		tapButton.Visible = tappable
 	end
@@ -1523,8 +1574,10 @@ local function update(dt: number)
 		loseLabel.TextTransparency = fade
 		keyLabel.TextTransparency = fade
 		keyBox.BackgroundTransparency = 0.15 + fade * 0.85
+		keyLine.Transparency = fade
 		if plated then
 			tapPlate.BackgroundTransparency = 0.25 + fade * 0.75
+			tapLine.Transparency = fade
 		end
 		progressBar.Visible = state.holding and state.duration > 0
 		progressBar.BackgroundTransparency = 0.25 + fade * 0.75
@@ -1567,8 +1620,8 @@ function PromptController:getVerb(): string
 	if state.requestVerb ~= "" and os.clock() - state.lastRequest < REQUEST_GRACE then
 		return state.requestVerb
 	end
-	-- SHOVE is not something to use: the pad would put a USE up that does nothing for them.
-	return if state.pinned then "" else state.verb
+	-- Neither SHOVE nor NEEDS is something to use: the pad would put a USE up that does nothing for them.
+	return if state.pinned or state.verb == NEEDS then "" else state.verb
 end
 
 --[[ Whether a revive, a crate or anything else that takes holding is under way, or
@@ -1641,7 +1694,7 @@ function PromptController:start()
 			state.holding = false
 			state.duration = 0
 			state.elapsed = 0
-			progressFill.Size = UDim2.new(0, 0, 1, 0)
+			progressFill.Size = UDim2.new()
 			return
 		end
 
@@ -1649,7 +1702,7 @@ function PromptController:start()
 		state.serverVerb = tostring(payload.verb or "")
 		state.duration = if typeof(payload.duration) == "number" then payload.duration else 0
 		state.elapsed = 0
-		progressFill.Size = UDim2.new(0, 0, 1, 0)
+		progressFill.Size = UDim2.new()
 
 		--[[ The server names a player by their account and everything else by its
 		     model. A player gets the name and the colour the panel gives them;

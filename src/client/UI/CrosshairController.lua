@@ -371,7 +371,12 @@ local function update(dt: number)
 		and it stays honest, because it is the same number the cone moved by.
 	]]
 	local floor = CROSSHAIR.MinGap
-	if Attributes.get(player, PA.IsCrouching, false) then
+	-- A slide is braced like a crouch, and WeaponController's cone goes by the same two answers.
+	local slides = Registry.find("SlideController")
+	local braced = if slides
+		then slides:isSliding() or slides:isCrouched()
+		else Attributes.get(player, PA.IsCrouching, false)
+	if braced then
 		floor *= GameConfig.Survivor.CrouchSpreadMultiplier
 	end
 	local target = math.clamp(floor + currentSpread() * CROSSHAIR.GapPerDegree, floor, CROSSHAIR.MaxGap)

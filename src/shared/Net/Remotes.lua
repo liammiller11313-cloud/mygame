@@ -64,6 +64,14 @@ local EVENTS: { string } = {
 	     the game never stopped" — which is exactly what it could not tell before
 	     this existed. See SurvivorService._computeWalkSpeed. ]]
 	"SetSprintState", -- (isSprinting: boolean)
+	--[[ A slide, already begun: it has to start on the frame the key goes down, and
+	     a player's own game moves their body. True asks for it, and a server that will
+	     not have it says so by never setting FL_IsSliding; false says it is over. See
+	     Survivors/SlideRules. ]]
+	"SetSlideState", -- (isSliding: boolean)
+	--[[ The Commons that slide is about to go through. A claim, like `seen` above:
+	     the server looks at each of them, and at how many it has been told of. ]]
+	"SlideTackle", -- (bodies: {Model})
 	--[[ Nobody has touched the controls for a minute, or for 25 seconds while the
 	     round waits for their READY; or somebody just did (Client/Input
 	     /IdleController). Only the client can know, and all it buys is the word
@@ -87,7 +95,8 @@ local EVENTS: { string } = {
 	-- downgrades a Tank hit to an ordinary one. boss is the boss's Model, on boss
 	-- hits only: HitmarkerController keys its damage stack on it, so two Tanks are
 	-- two numbers rather than one sum that belongs to neither.
-	"HitConfirmed", -- {region, damage, killed, isHeadshot, position, damageType, isBoss, kind?, boss?}
+	-- inSlide is there on a kill made in a slide (SurvivorService:isSlideKill) and on nothing else.
+	"HitConfirmed", -- {region, damage, killed, isHeadshot, position, damageType, isBoss, kind?, boss?, inSlide?}
 	"DamageTaken", -- {amount, sourcePosition, damageType} — vignette + direction arrow
 	"GoreEvent", -- {model, level, part, direction, force}
 	"ImpactEffect", -- {position, normal, material, damageType}
@@ -587,18 +596,22 @@ local EVENTS: { string } = {
 	"CampaignBlack", -- C->S ()
 	--[[ The light towers' puzzles (Campaign/TowerPuzzles): one act for each
 	     press on a tagged prop, which is one of take (the fuse), read (the
-	     note or the tag), fit (the fuse), code, open (the switches or a
-	     panel), and switches and panel (their answers). A malformed act, an
-	     unknown target, an act its prop does not take (before the solve) or
-	     a second act inside the packet floor gets no answer at all, and nor
-	     does a press that crossed a change on the wire: the carrier's own
-	     second take, a take on an old fuse while nobody carries it (dropped
-	     or sent home since), or a take, read or fit after the solve. A take
-	     while somebody else carries the fuse is told so, and a code, open,
-	     switches or panel press after the solve is told ALREADY DONE. The
-	     answer goes to the asker alone, and open's carries the board to
-	     draw; a refused take, fit or open (out of reach) is also said as a
-	     Notice.
+	     note or the tag), fit (the fuse), code, open (the fuse's wires once
+	     it is in, the switches or a panel), and connect, switches and panel
+	     (their answers). leave is no press: a player closing the fuse's
+	     board hands back how its tiles stand. A malformed act, an unknown
+	     target, an act its prop does not take (before the solve) or a second
+	     act inside the packet floor gets no answer at all, and nor does a
+	     leave, or a press that crossed a change on the wire: the carrier's
+	     own second take, a take on an old fuse while nobody carries it
+	     (dropped or sent home since), or a take, read or fit after the solve.
+	     A take while somebody else carries the fuse is told so, and a code,
+	     open, connect, switches or panel press after the solve is told
+	     ALREADY DONE. The answer goes to the asker alone, and fit's and
+	     open's carry the board to draw; a refused take, fit or open (out of
+	     reach) is also said as a Notice.
+	     connect's and leave's answer is the quarter turns each tile stands
+	     at, row by row, and last how many turns it took.
 	     The code, the switch order and a panel's solution are never in
 	     either payload: what a client learns is what the note and the tag
 	     print. retryAt is absolute server time. ]]

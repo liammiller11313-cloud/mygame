@@ -18,11 +18,11 @@
 	not (their head outside the middle 80% of it, or behind you) it is on a ring
 	around the crosshair, on the bearing they are at. It is
 
-	  * a 28 px square on a dark panel, its 2 px stroke in their identity colour
+	  * a 28 px square with round corners, its 2 px line in their identity colour
 	    (Identity) — the colour says WHO;
 	  * a glyph inside it — a medic cross for down or hanging, a red ! for
 	    pinned — which says WHAT;
-	  * a 28 x 3 bar under it that fills as somebody revives them;
+	  * a 28 x 4 bar under it that fills as somebody revives them;
 	  * and a caption outside it: their name, and DOWN · 24m, HANGING · 24m or
 	    HUNTER · 24m, the special in red because a pin is the one thing up here
 	    that is killing somebody right now. While somebody is getting them up it

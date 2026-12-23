@@ -796,6 +796,26 @@ local function stepLockup(p: Parts, dt: number)
 	end
 end
 
+--[[ How much of a length of tape is there from one end to the other. It runs out
+     over the last twentieth: it is 640 px of tape across a wider screen, and an
+     end cut straight off is the end of a box. ]]
+local TAPE_ENDS = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 1),
+	NumberSequenceKeypoint.new(0.07, 0),
+	NumberSequenceKeypoint.new(0.93, 0),
+	NumberSequenceKeypoint.new(1, 1),
+})
+
+local function buildTape(parent: Frame, name: string, tone: Color3?): Frame
+	local band = Widgets.hazardBand(parent, name, WAVE.TapeHeight, tone)
+	band.Size = UDim2.fromScale(1, 1)
+	local stripes = band:FindFirstChildOfClass("UIGradient")
+	if stripes then
+		stripes.Transparency = TAPE_ENDS
+	end
+	return band
+end
+
 -- ── public ──────────────────────────────────────────────────────────────────
 
 --[[ Builds both cards, hidden, into WaveController's scaled layer, centred on
@@ -840,10 +860,8 @@ function WaveFx.build(root: Frame, focusY: number)
 		--[[ Both colours are built here, once, and a poster shows one of them:
 		     the yellow tape, or Danger on a boss wave. Re-tinting one band would
 		     mean rebuilding its stripe sequence every poster. ]]
-		local caution = Widgets.hazardBand(slider, "Caution", WAVE.TapeHeight)
-		caution.Size = UDim2.fromScale(1, 1)
-		local danger = Widgets.hazardBand(slider, "Danger", WAVE.TapeHeight, COLOR.Danger)
-		danger.Size = UDim2.fromScale(1, 1)
+		local caution = buildTape(slider, "Caution")
+		local danger = buildTape(slider, "Danger", COLOR.Danger)
 		danger.Visible = false
 
 		tapes[index] = {
@@ -906,15 +924,15 @@ function WaveFx.build(root: Frame, focusY: number)
 	local waveScale = Instance.new("UIScale")
 	waveScale.Parent = waveTitle
 
-	--[[ CLEARED: the stencil word in a 2 px box, both in the accent, tipped
-	     StampRotation degrees the way a rubber stamp never quite lands square.
-	     Its width is the word's, measured once. ]]
+	--[[ CLEARED: the stencil word in a 2 px line with round corners, both in the
+	     accent, tipped StampRotation degrees the way a rubber stamp never quite
+	     lands level. Its width is the word's, measured once. ]]
 	local stampWidth = textWidth("CLEARED", FONT.Stencil, TEXT.Heading) + STAMP_PAD * 2
 	local stamp = Widgets.frame(cleared, "Stamp", COLOR.Background, 1)
 	stamp.AnchorPoint = Vector2.new(0.5, 0.5)
 	stamp.Size = UDim2.fromOffset(stampWidth, TEXT.Heading + 8)
 	stamp.Rotation = WAVE.StampRotation
-	local stampStroke = Widgets.stroke(stamp, COLOR.Accent, 2)
+	local stampStroke = Widgets.edge(stamp, UITheme.Shape.Row, COLOR.Accent, 2)
 	local stampText = Widgets.label(stamp, "Word", FONT.Stencil, TEXT.Heading, COLOR.Accent)
 	stampText.Size = UDim2.fromScale(1, 1)
 	stampText.TextXAlignment = Enum.TextXAlignment.Center
@@ -977,6 +995,7 @@ function WaveFx.build(root: Frame, focusY: number)
 	spark.Size = UDim2.fromOffset(WAVE.SparkSize, WAVE.SparkSize)
 	spark.ZIndex = 4
 	spark.Visible = false
+	Widgets.round(spark)
 
 	local outCubic = UiMotion.ease.outCubic
 	parts = {

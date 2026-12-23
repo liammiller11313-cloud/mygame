@@ -106,6 +106,7 @@ local GoalBook = require(script.Parent.GoalBook)
 local ImageCheck = require(script.Parent.ImageCheck)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local ShopFloor = require(script.Parent.ShopFloor)
+local TabKeys = require(script.Parent.TabKeys)
 local UiSound = require(script.Parent.UiSound)
 local WayBack = require(script.Parent.WayBack)
 local WeaponPreview = require(script.Parent.WeaponPreview)
@@ -115,6 +116,7 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local SHOP_FX = UITheme.ShopFx
 local TEXT = UITheme.TextSize
 
@@ -612,12 +614,12 @@ local function refreshRows()
 		row.status.TextColor3 = color
 
 		local selected = state.selected == row.entry.id
-		row.bar.BackgroundTransparency = if selected then 0 else 1
+		row.bar.Visible = selected
 		row.name.TextColor3 = if row.entry.soon
 			then COLOR.TextDim
 			elseif selected then COLOR.AccentBright
 			else COLOR.TextPrimary
-		row.button.BackgroundTransparency = if selected then 0.9 else 1
+		Widgets.plateLook(row.plate, if selected then "picked" else "rest")
 	end
 end
 
@@ -833,13 +835,12 @@ local function buildRow(entry: any, index: number)
 	local button = Widgets.button(list, entry.id)
 	button.Size = UDim2.new(1, -(PANEL.ScrollBarWidth + LAYOUT.ElementGap), 0, height)
 	button.LayoutOrder = index
-	button.BackgroundColor3 = COLOR.TextPrimary
-
-	local bar = Widgets.frame(button, "Bar", COLOR.Accent, 1)
-	bar.Size = UDim2.new(0, 3, 1, 0)
+	Widgets.round(button, SHAPE.Row)
+	local plate = Widgets.plate(button)
+	local bar = Widgets.stripe(plate, "Bar", COLOR.Accent)
 
 	local name = Widgets.label(button, "Name", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
-	name.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 0)
+	name.Position = UDim2.fromOffset(Widgets.StripeText, 0)
 	name.Size = UDim2.new(0.62, 0, 1, 0)
 	name.Text = displayNameOf(entry)
 
@@ -849,16 +850,11 @@ local function buildRow(entry: any, index: number)
 	status.Size = UDim2.new(0.36, 0, 1, 0)
 	status.TextXAlignment = Enum.TextXAlignment.Right
 
-	local rule = Widgets.frame(button, "Rule", COLOR.Border, 0.5)
-	rule.AnchorPoint = Vector2.new(0, 1)
-	rule.Position = UDim2.new(0, 0, 1, 0)
-	rule.Size = UDim2.new(1, 0, 0, LAYOUT.BorderThickness)
-
-	local row = { entry = entry, button = button, name = name, status = status, bar = bar }
-	--[[ refreshRows rather than a bare clear: a SELECTED row rests at 0.9, and
-	     wiping it to transparent on mouse-leave would drop the selection
-	     highlight until something else happened to redraw. ]]
-	Widgets.rowHover(rowTrove, button, refreshRows)
+	local row = { entry = entry, button = button, name = name, status = status, bar = bar, plate = plate }
+	--[[ refreshRows rather than a bare clear: putting a SELECTED row back to rest on
+	     mouse-leave would drop the selection highlight until something else
+	     happened to redraw. ]]
+	Widgets.rowHover(rowTrove, button, refreshRows, plate)
 	rowTrove:connect(button.Activated, function()
 		if state.selected ~= entry.id then
 			UiSound.play(AudioConfig.UI.MenuHover)
@@ -887,9 +883,7 @@ local function renderCategory(category: string)
 	list.CanvasSize = UDim2.fromOffset(0, #entries * rowHeight())
 
 	for _, tab in tabs do
-		local selected = tab.category == category
-		tab.label.TextColor3 = if selected then COLOR.AccentBright else COLOR.TextSecondary
-		tab.underline.BackgroundTransparency = if selected then 0 else 1
+		tab.choose(tab.category == category)
 	end
 
 	--[[ Selection follows the tab rather than persisting across it: a detail
@@ -997,27 +991,15 @@ end
 -- ── build ───────────────────────────────────────────────────────────────────
 
 local function buildTab(category: string, index: number, total: number)
-	local holder = Widgets.button(tabHolder, category)
-	holder.Size = UDim2.new(1 / total, 0, 1, 0)
-	holder.Position = UDim2.new((index - 1) / total, 0, 0, 0)
-
-	local label = Widgets.label(holder, "Label", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
-	label.Size = UDim2.fromScale(1, 1)
-	label.TextXAlignment = Enum.TextXAlignment.Center
-	label.Text = category
-
-	local underline = Widgets.frame(holder, "Underline", COLOR.Accent, 1)
-	underline.AnchorPoint = Vector2.new(0.5, 1)
-	underline.Position = UDim2.new(0.5, 0, 1, 0)
-	underline.Size = UDim2.new(0.7, 0, 0, LAYOUT.BorderThickness * 2)
-
-	trove:connect(holder.Activated, function()
+	local tab: any = Widgets.tab(tabHolder, category, category, index, total)
+	tab.category = category
+	trove:connect(tab.button.Activated, function()
 		if state.category ~= category then
 			UiSound.play(AudioConfig.UI.MenuHover)
 			renderCategory(category)
 		end
 	end)
-	table.insert(tabs, { category = category, label = label, underline = underline, button = holder })
+	table.insert(tabs, tab)
 end
 
 local function buildStatRow(index: number, top: number, height: number)
@@ -1033,10 +1015,12 @@ local function buildStatRow(index: number, top: number, height: number)
 	local track = Widgets.frame(holder, "Track", COLOR.Border, 0.4)
 	track.AnchorPoint = Vector2.new(1, 0.5)
 	track.Position = UDim2.new(1, 0, 0.5, 0)
-	track.Size = UDim2.new(0.62, 0, 0, LAYOUT.BorderThickness * 3)
+	track.Size = UDim2.new(0.62, 0, 0, ShopFloor.StatHeight)
+	Widgets.round(track)
 
 	local fill = Widgets.frame(track, "Fill", COLOR.Accent, 0)
-	fill.Size = UDim2.new(0, 0, 1, 0)
+	fill.Size = Widgets.fillSize(0, ShopFloor.StatHeight)
+	Widgets.round(fill)
 
 	--[[ The fill is the bar ShopFloor moves; refreshStats says where to. ]]
 	statRows[index] = { holder = holder, fill = fill, label = label, bar = ShopFloor.bar(fill, trove) }
@@ -1098,7 +1082,7 @@ local function buildDetail(parent: Frame)
 	buyButton.BackgroundColor3 = COLOR.PanelRaised
 	buyButton.BackgroundTransparency = PANEL.ActionFill
 
-	Widgets.stroke(buyButton, COLOR.Border)
+	Widgets.edge(buyButton, SHAPE.Row)
 	buyLabel = Widgets.label(buyButton, "Label", FONT.Heading, TEXT.Body, COLOR.AccentBright)
 	buyLabel.Size = UDim2.fromScale(1, 1)
 	buyLabel.TextXAlignment = Enum.TextXAlignment.Center
@@ -1186,10 +1170,9 @@ local function build()
 	     nothing in it, while this warning was crammed into the header where it
 	     ran through the accent rule and over the tabs. A warning about the whole
 	     screen belongs across the whole width of it. ]]
-	local footRule = Widgets.frame(panel, "FootRule", COLOR.Border, 0)
+	local footRule = Widgets.glow(panel, "FootRule", COLOR.Border)
 	footRule.AnchorPoint = Vector2.new(0, 1)
 	footRule.Position = UDim2.new(0, 0, 1, -FOOTER_HEIGHT)
-	footRule.Size = UDim2.new(1, 0, 0, LAYOUT.BorderThickness)
 
 	warningLabel = Widgets.label(panel, "Warning", FONT.Body, TEXT.Small, COLOR.Danger)
 	warningLabel.AnchorPoint = Vector2.new(0, 1)
@@ -1653,6 +1636,11 @@ function ShopController:start()
 	trove:add(WayBack.on(gui, function()
 		ShopController:close()
 	end))
+	trove:add(TabKeys.on(gui, tabHolder, function(step: number)
+		UiSound.play(AudioConfig.UI.MenuHover)
+		renderCategory(TabKeys.beside(EconomyConfig.Categories, state.category, step))
+		return state.firstRow
+	end, LAYOUT.PanelPadding))
 end
 
 function ShopController:destroy()

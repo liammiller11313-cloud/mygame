@@ -1,7 +1,8 @@
 --!strict
 --[[
 	LifelineBeacon — one of LIFELINE's beacons, as Instances: the square, the
-	glyph inside it, the bar under it and the caption beside it.
+	glyph inside it, the bar under it and the caption beside it. All of it with
+	round corners and round ends, like the marks of UI/CalloutController.
 
 	LifelineController decides who a beacon is for, what it says, where it goes
 	and how it comes and goes; this is only how that looks. It owns no loop and
@@ -18,9 +19,9 @@
 	         hanging from a ledge, or dead with somebody here who can bring them
 	         back. A death takes the upright away.
 	  bang   a red "!", drawn as a bar over a dot — pinned.
-	  bulb   Wally's: a 12 x 12 AccentBright square in a 24 x 24 halo at 0.75.
+	  bulb   Wally's: an AccentBright bulb, 12 across, in a halo of 24 at 0.75.
 
-	Under it, a 28 x 3 AccentBright bar on a dark track: a revive's progress,
+	Under it, a 28 x 4 AccentBright bar on a dark track: a revive's progress,
 	or Wally's health. Beside it, the caption: the name at Small, and under it
 	what is wrong, or how long until it is put right, and how far, at Tiny — the
 	two smallest sizes this interface allows, and at the phone's 0.75 floor still
@@ -48,6 +49,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local UITheme = require(Shared.Config.UITheme)
 
+local RoundBar = require(script.Parent.RoundBar)
 local UiMotion = require(script.Parent.UiMotion)
 local Widgets = require(script.Parent.Widgets)
 
@@ -312,6 +314,7 @@ local function glyphBar(parent: Instance, name: string, color: Color3, width: nu
 	bar.AnchorPoint = Vector2.new(0.5, 0.5)
 	bar.Position = UDim2.fromScale(0.5, 0.5)
 	bar.Size = UDim2.fromOffset(width, height)
+	Widgets.round(bar)
 	return bar
 end
 
@@ -350,15 +353,10 @@ function LifelineBeacon.new(parent: Instance, index: number, wally: boolean): Be
 	box.AnchorPoint = Vector2.new(0.5, 0.5)
 	box.Position = UDim2.fromScale(0.5, 0.5)
 	box.Size = UDim2.fromScale(1, 1)
-	--[[ Mitred, not the stroke's default round join: the house corner is
-	     square, and a rounded 2 px corner on a 28 px square is an app icon. ]]
-	local boxStroke = Instance.new("UIStroke")
-	boxStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	boxStroke.Thickness = LIFE.Stroke
-	boxStroke.LineJoinMode = Enum.LineJoinMode.Miter
-	boxStroke.Color = COLOR.Border
+	Widgets.round(box, UITheme.Shape.Piece)
+	-- Not Widgets.edge: how see-through this line is, is paint's to write.
+	local boxStroke = Widgets.stroke(box, COLOR.Border, LIFE.Stroke)
 	boxStroke.Transparency = 1
-	boxStroke.Parent = box
 	-- The pop and the breath, about the square's centre (its anchor, above).
 	local boxScale = Instance.new("UIScale")
 	boxScale.Parent = box
@@ -391,8 +389,8 @@ function LifelineBeacon.new(parent: Instance, index: number, wally: boolean): Be
 	bar.Position = UDim2.fromOffset(0, LIFE.Beacon + BAR_GAP)
 	bar.Size = UDim2.fromOffset(LIFE.Beacon, LIFE.BarHeight)
 	bar.Visible = false
-	local fill = Widgets.frame(bar, "Fill", COLOR.AccentBright, 1)
-	fill.Size = UDim2.fromOffset(0, LIFE.BarHeight)
+	local fill = RoundBar.fill(bar, "Fill", COLOR.AccentBright)
+	fill.BackgroundTransparency = 1
 
 	local caption = Widgets.frame(holder, "Caption", COLOR.Panel, 1)
 	caption.Size = UDim2.fromOffset(CAPTION_WIDTH, CAPTION_HEIGHT)
@@ -408,6 +406,7 @@ function LifelineBeacon.new(parent: Instance, index: number, wally: boolean): Be
 	strike.Position = UDim2.fromScale(0.5, 0.5)
 	strike.Size = UDim2.fromOffset(strikeWidth + 4, LIFE.Stroke)
 	strike.Visible = false
+	Widgets.round(strike)
 
 	local self: Beacon = setmetatable({
 		index = index,
@@ -571,7 +570,7 @@ function LifelineBeacon.setFill(self: Beacon, fraction: number, always: boolean)
 	setShown(self.bar, always or width > 0)
 	if width ~= self.fillWidth then
 		self.fillWidth = width
-		self.fill.Size = UDim2.fromOffset(width, LIFE.BarHeight)
+		self.fill.Size = RoundBar.size(width / LIFE.Beacon, LIFE.Beacon / LIFE.BarHeight)
 	end
 end
 

@@ -37,8 +37,8 @@
 	backToStalk, and backToStalk puts the group back on a Hunter that lives
 	through it. A Hunter KILLED on the chest keeps Pinner: put back to Infected,
 	its corpse would collide with the survivor it is lying inside for the whole
-	death clip (up to GoreConfig's MaxHold) and shove them, and GoreService
-	makes every corpse Debris once the clip ends anyway. VersusService's time
+	death clip, where GoreConfig.DeathAnimation plays one, and shove them, and
+	GoreService makes every corpse Debris as it falls anyway. VersusService's time
 	limit, the one exit that skips backToStalk, puts the group back itself.
 
 	The seat stands on the floor every client lays the survivor on: the floor
@@ -394,8 +394,8 @@ end
 
 	Except when the Hunter is DYING (onDeath sets state.dying before it lets
 	go). Its corpse is still lying inside the survivor's standing body, and
-	GoreService holds it for the death clip, up to GoreConfig's MaxHold of
-	1.1 s, before it ragdolls it and makes it Debris (RigUtil.makeDebris). Put
+	where the death clip is switched on GoreService holds it for that, up to
+	GoreConfig's MaxHold of 1.1 s, before it ragdolls it and makes it Debris. Put
 	back to Infected for that hold, it collided with the freed survivor and
 	shoved them (the review measured 0.43 studs of overlap with the HRP).
 	Left in Pinner it passes through survivors and every other body, is still
@@ -900,6 +900,7 @@ local function stepPin(model: Model, brain: any, state: State, root: BasePart, n
 		root.CFrame = riding
 	end
 	root.AssemblyLinearVelocity = Vector3.zero
+	Support.ride(brain)
 
 	if now >= state.nextGrowl then
 		state.nextGrowl = now + PIN_GROWL_INTERVAL

@@ -6,7 +6,8 @@
 	between a hitscan weapon that feels like a laser pointer and one that feels
 	like a gun:
 
-	  TRACERS       a thin hot line from the muzzle to wherever the round stopped
+	  TRACERS       a streak of light that leaves the muzzle and flies to where the
+	                round stopped
 	  SURFACE HITS  sparks, dust, debris and a hole, chosen by what was struck
 	  REMOTE FIRE   a teammate's muzzle flash, so you can see who is engaging
 
@@ -41,7 +42,8 @@
 	  * an impact node whose material class has not changed skips its property
 	    writes entirely, which is the common case when a firefight settles into
 	    one room
-	  * ONE RenderStepped connection drives every fade in the file
+	  * ONE render step drives every flight and every fade in the file, after the
+	    camera and the gun have been placed, so a shot starts at the barrel you see
 
 	Every pooled part is CanQuery = false. A spent tracer or a bullet hole that
 	answered a raycast would eat the next round fired through the same space,
@@ -84,6 +86,10 @@ local dustScale = 1
 
 local DAMAGE = Enums.DamageType
 
+-- After the camera (+1) and the gun in your hands (+3) have been placed.
+local RENDER_NAME = "FL_ImpactController"
+local RENDER_PRIORITY = Enum.RenderPriority.Camera.Value + 4
+
 --[[ Effects past here are never drawn. The same distance the server uses to
      decide whether to send them at all (GoreConfig.Budget.CullDistance), so a
      client that receives an event from just inside the radius and then turns
@@ -91,13 +97,55 @@ local DAMAGE = Enums.DamageType
 local CULL_DISTANCE = GoreConfig.Budget.CullDistance
 local CULL_DISTANCE_SQUARED = CULL_DISTANCE * CULL_DISTANCE
 
---[[ A tracer is a suggestion of a round in flight, not a projectile. Long
-     enough to register in peripheral vision, short enough that eight of them
-     never turn the screen into a light show. No config owns this: WeaponConfig
-     carries the tracer's width and colour, its lifetime is presentation. ]]
-local TRACER_FADE = 0.05
-local TRACER_TRANSPARENCY = 0.15
+--[[
+	A tracer is a suggestion of a round in flight, not a projectile: the hit has
+	been decided by the time it is drawn. It was one straight stick of light from
+	end to end for a twentieth of a second, and stood still while the gun moved on.
+
+	Now it is a point with a tail. The point crosses the room in LEAST seconds at
+	the least, which is three frames, and MOST at the most; the tail stays in the
+	barrel for TAIL seconds and then follows it in. LEAD is how far along it is on
+	the first frame, so that a shot is there the moment the trigger is pulled. All
+	of it is over in a tenth of a second: long enough to register in peripheral
+	vision, short enough that eight of them never turn the screen into a light show.
+	No config owns this: WeaponConfig carries the width and the color.
+]]
+local TRACER_SPEED = 1500 -- studs a second
+local TRACER_LEAST = 0.045
+local TRACER_MOST = 0.14
+local TRACER_TAIL = 0.035
+local TRACER_LEAD = 1 / 60
 local TRACER_POOL = 32
+
+--[[ How wide it is at the point, against WeaponConfig's tracerWidth, and at the end
+     that is still in the barrel. The light round it is this much wider again. And
+     never thinner than about a pixel, this share of how far off it is, or a round
+     down a street breaks into dots. ]]
+local TRACER_POINT = 1.5
+local TRACER_ROOT = 0.35
+local TRACER_GLOW = 4.5
+local TRACER_THIN = 0.0014
+
+--[[ Solid at the point. The near end is there while it is in the barrel and gone
+     as soon as it has left. ]]
+local TRACER_IN_BARREL = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0.25),
+	NumberSequenceKeypoint.new(1, 0),
+})
+local TRACER_IN_FLIGHT = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 1),
+	NumberSequenceKeypoint.new(0.5, 0.45),
+	NumberSequenceKeypoint.new(1, 0),
+})
+local TRACER_GLOW_FADE = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 1),
+	NumberSequenceKeypoint.new(0.6, 0.86),
+	NumberSequenceKeypoint.new(1, 0.72),
+})
+local TRACER_HOT = Color3.fromRGB(255, 252, 244)
+
+-- The light round a round is one more Beam on each, and a phone does without it.
+local tracerGlow = true
 
 -- Below this a tracer is a dot on the muzzle, and CFrame.lookAt has nothing to
 -- aim at. Point-blank shots get the muzzle flash and the impact instead.
@@ -141,6 +189,7 @@ local function adoptDeviceScale()
 	dustScale = Device.pick({ Mobile = 0.35, Tablet = 0.6 }, 1)
 	HOLE_POOL = Device.pick({ Mobile = 18, Tablet = 32 }, 56)
 	HOLE_PARTS = Device.pick({ Mobile = 2, Tablet = 4 }, 4)
+	tracerGlow = Device.pick({ Mobile = false, Tablet = true }, true)
 end
 
 --[[ How far the face of each layer stands off the surface: near enough to lie flat on
@@ -485,7 +534,23 @@ local trove = Trove.new()
 local folder: Folder
 local enabled = true
 
-type TracerSlot = { part: BasePart, until_: number }
+--[[ `source` is the end of the barrel it came out of, for as long as the tail is in
+     it; `from` is where that was last. `bornAt` is nil until its first frame. ]]
+type TracerSlot = {
+	tail: Attachment,
+	head: Attachment,
+	core: Beam,
+	glow: Beam?,
+	weaponId: string?,
+	source: Attachment?,
+	from: Vector3,
+	to: Vector3,
+	width: number,
+	flight: number,
+	bornAt: number?,
+	live: boolean,
+	leaving: boolean,
+}
 type ImpactSlot = { part: BasePart, spark: ParticleEmitter, dust: ParticleEmitter, class: string? }
 --[[ `parts` are in HOLE_SHAPES' order and made as they are first needed; `used` is how
      many of them this mark has, because a splat takes a slot over from a hole. ]]
@@ -574,22 +639,123 @@ end
 
 -- ── tracers ─────────────────────────────────────────────────────────────────
 
+--[[ Every tracer hangs on this one part, which stands at the middle of the world and
+     is never seen, so an attachment's own position is its place in the world. ]]
+local tracerHost: BasePart? = nil
+
+local function newStreak(name: string, tail: Attachment, head: Attachment, brightness: number): Beam
+	local beam = Instance.new("Beam")
+	beam.Name = name
+	beam.Attachment0 = tail
+	beam.Attachment1 = head
+	beam.FaceCamera = true
+	beam.Segments = 4
+	-- Light of its own, laid over what is behind it.
+	beam.LightInfluence = 0
+	beam.LightEmission = 1
+	beam.Brightness = brightness
+	beam.Enabled = false
+	return beam
+end
+
 local function tracerSlot(): TracerSlot
+	local host = tracerHost
+	if not host then
+		host = newEffectPart("FL_Tracers")
+		host.CFrame = CFrame.identity
+		tracerHost = host
+	end
 	tracerCursor = (tracerCursor % TRACER_POOL) + 1
 	local slot = tracers[tracerCursor]
 	if not slot then
-		slot = { part = newEffectPart("FL_Tracer"), until_ = 0 }
-		slot.part.Material = Enum.Material.Neon
+		local tail, head = Instance.new("Attachment"), Instance.new("Attachment")
+		tail.Name, head.Name = "Tail", "Head"
+		tail.Parent, head.Parent = host, host
+		local core = newStreak("Round", tail, head, 3)
+		core.Parent = host
+		slot = {
+			tail = tail,
+			head = head,
+			core = core,
+			glow = nil,
+			weaponId = nil,
+			source = nil,
+			from = Vector3.zero,
+			to = Vector3.zero,
+			width = 0,
+			flight = TRACER_LEAST,
+			bornAt = nil,
+			live = false,
+			leaving = false,
+		}
 		tracers[tracerCursor] = slot
+	end
+	if tracerGlow and not slot.glow then
+		local glow = newStreak("Light", slot.tail, slot.head, 1)
+		glow.Transparency = TRACER_GLOW_FADE
+		glow.Parent = host
+		slot.glow = glow
+		slot.weaponId = nil -- so that the next shot colors this one too
 	end
 	return slot
 end
 
+local function endTracer(slot: TracerSlot)
+	slot.live = false
+	slot.source = nil
+	slot.core.Enabled = false
+	if slot.glow then
+		slot.glow.Enabled = false
+	end
+end
+
+--[[ One tracer, one frame on. The first one it is seen on is its start, whatever
+     part of the frame the shot fell in. ]]
+local function stepTracer(slot: TracerSlot, now: number, eye: Vector3)
+	local bornAt = slot.bornAt or now
+	slot.bornAt = bornAt
+	local age = now - bornAt + TRACER_LEAD
+	if age >= slot.flight + TRACER_TAIL then
+		endTracer(slot)
+		return
+	end
+
+	local inBarrel = age <= TRACER_TAIL
+	local source = slot.source
+	if source and inBarrel and source:IsDescendantOf(Workspace) then
+		slot.from = source.WorldPosition
+	end
+	if slot.leaving == inBarrel then
+		slot.leaving = not inBarrel
+		slot.core.Transparency = if inBarrel then TRACER_IN_BARREL else TRACER_IN_FLIGHT
+	end
+
+	local from, way = slot.from, slot.to - slot.from
+	local head = from + way * math.min(age / slot.flight, 1)
+	slot.head.Position = head
+	slot.tail.Position = from + way * math.max((age - TRACER_TAIL) / slot.flight, 0)
+
+	local point = math.max(slot.width * TRACER_POINT, (head - eye).Magnitude * TRACER_THIN)
+	slot.core.Width1 = point
+	slot.core.Width0 = if inBarrel then slot.width * TRACER_ROOT else 0
+	slot.core.Enabled = true
+	local glow = slot.glow
+	if glow then
+		glow.Width1 = point * TRACER_GLOW
+		glow.Width0 = 0
+		glow.Enabled = tracerGlow
+	end
+end
+
 --[[
-	The line the round travelled. Drawn as one stretched Neon box rather than a
-	Beam: a Beam needs two Attachments and therefore two more instances per
-	shot, and at 900rpm that is forty-five instances a second for something on
-	screen for three frames.
+	The round on its way. Beams and not a stretched Neon box, because a Beam comes to
+	a point, fades along its length and always shows its width to whoever is looking.
+	Every one of them is made once and used again: a shot makes nothing.
+
+	`source` is the Muzzle the shot leaves by, when there is one: the start of the
+	streak stays on it until the round has left the barrel. A gun that is carried
+	forward at a run is a third of a stud further on every frame, and a line that
+	began where the muzzle WAS came out of the middle of the gun.
 ]]
 --[[ `tint` overrides the weapon's own tracerColor for this shot, and exists for
      exactly one gun: a paintball gun whose pellets are all the same green is a
@@ -597,7 +763,13 @@ end
      colour comes off the shot seed, so the streak the shooter draws locally and
      the splat the server puts down are the same colour without either of them
      asking the other. See WeaponConfig.paintColor. ]]
-function ImpactController:drawTracer(origin: Vector3, endPosition: Vector3, weaponId: string, tint: Color3?)
+function ImpactController:drawTracer(
+	origin: Vector3,
+	endPosition: Vector3,
+	weaponId: string,
+	tint: Color3?,
+	source: Attachment?
+)
 	if not enabled or typeof(origin) ~= "Vector3" or typeof(endPosition) ~= "Vector3" then
 		return
 	end
@@ -624,33 +796,36 @@ function ImpactController:drawTracer(origin: Vector3, endPosition: Vector3, weap
 	if (nearest - eye):Dot(nearest - eye) > CULL_DISTANCE_SQUARED then
 		return
 	end
-	-- And never longer than a part can be.
-	if length > 2048 then
-		delta = delta * (2048 / length)
-		endPosition = origin + delta
-		length = 2048
-	end
 
 	local slot = tracerSlot()
-	local part = slot.part
-	local width = definition.tracerWidth
-	part.Size = Vector3.new(width, width, length)
-	part.CFrame = faceAlong(origin + delta * 0.5, delta / length)
-	part.Color = if typeof(tint) == "Color3" then tint else definition.tracerColor
-	part.Transparency = TRACER_TRANSPARENCY
-	slot.until_ = os.clock() + TRACER_FADE
+	local tinted = typeof(tint) == "Color3"
+	if tinted or slot.weaponId ~= weaponId then
+		-- White-hot at the point, the gun's own color behind it. Paint is paint all the way.
+		local color: Color3 = if tinted then tint :: Color3 else definition.tracerColor
+		slot.core.Color = if tinted then ColorSequence.new(color) else ColorSequence.new(color, TRACER_HOT)
+		if slot.glow then
+			slot.glow.Color = ColorSequence.new(color)
+		end
+		slot.weaponId = if tinted then nil else weaponId
+	end
+	slot.source = source
+	slot.from, slot.to = origin, endPosition
+	slot.width = definition.tracerWidth
+	slot.flight = math.clamp(length / TRACER_SPEED, TRACER_LEAST, TRACER_MOST)
+	slot.bornAt = nil
+	slot.live = true
+	-- The next frame draws it, and writes the near end's look because it cannot match this.
+	slot.leaving = true
 end
 
 local function updateTracers(now: number)
+	local eye = cameraPosition()
 	for _, slot in tracers do
-		if slot.until_ > 0 then
-			local remaining = slot.until_ - now
-			if remaining <= 0 then
-				slot.until_ = 0
-				slot.part.Transparency = 1
+		if slot.live then
+			if eye then
+				stepTracer(slot, now, eye)
 			else
-				local alpha = remaining / TRACER_FADE
-				slot.part.Transparency = 1 - (1 - TRACER_TRANSPARENCY) * alpha
+				endTracer(slot)
 			end
 		end
 	end
@@ -1050,7 +1225,9 @@ local MUZZLE_DROP = 0.4
 
 local MUZZLE_PROBE_INTERVAL = 1
 
-local function muzzleCFrame(shooter: Player, origin: Vector3, direction: Vector3): CFrame
+--[[ The Muzzle of the gun a player has in their hands, or nil when there is none or it
+     has not been found yet. ]]
+local function muzzleOf(shooter: Player): Attachment?
 	local character = shooter.Character
 	local record = muzzles[shooter]
 	if not record or record.character ~= character then
@@ -1063,7 +1240,7 @@ local function muzzleCFrame(shooter: Player, origin: Vector3, direction: Vector3
 	     shots after a swap would all start where the old gun last was. ]]
 	local attachment = record.attachment
 	if attachment and character and attachment:IsDescendantOf(character) then
-		return attachment.WorldCFrame
+		return attachment
 	end
 
 	-- A gun can be equipped long after the character spawned, so keep looking —
@@ -1074,9 +1251,21 @@ local function muzzleCFrame(shooter: Player, origin: Vector3, direction: Vector3
 		for _, found in character:GetDescendants() do
 			if found.Name == "Muzzle" and found:IsA("Attachment") then
 				record.attachment = found
-				return found.WorldCFrame
+				return found
 			end
 		end
+	end
+	return nil
+end
+
+function ImpactController:muzzleOf(shooter: Player): Attachment?
+	return muzzleOf(shooter)
+end
+
+local function muzzleCFrame(shooter: Player, origin: Vector3, direction: Vector3): CFrame
+	local attachment = muzzleOf(shooter)
+	if attachment then
+		return attachment.WorldCFrame
 	end
 	-- Down the barrel from the shooter's eye, dropped to roughly hand height so
 	-- the flash reads as coming from a gun rather than from their forehead.
@@ -1158,14 +1347,16 @@ local function onTracerEffect(payload: any)
 	local shooter = if typeof(payload.shooter) == "number"
 		then Players:GetPlayerByUserId(payload.shooter)
 		else nil
+	local source: Attachment? = nil
 	if shooter and typeof(from) == "Vector3" and typeof(hit) == "Vector3" and (hit - from).Magnitude > 0 then
 		local direction = (hit - from).Unit
 		local muzzle = muzzleCFrame(shooter, from, direction).Position
 		if (hit - muzzle):Dot(direction) > 0 then
 			from = muzzle
+			source = muzzleOf(shooter)
 		end
 	end
-	ImpactController:drawTracer(from, hit, payload.weaponId, tint)
+	ImpactController:drawTracer(from, hit, payload.weaponId, tint, source)
 end
 
 local function onImpactEffect(payload: any)
@@ -1221,9 +1412,10 @@ end
 function ImpactController:setEnabled(value: boolean)
 	enabled = value == true
 	if not enabled then
-		local now = os.clock()
-		updateTracers(now + TRACER_FADE)
-		updateFlashes(now + FLASH_TIME)
+		for _, slot in tracers do
+			endTracer(slot)
+		end
+		updateFlashes(os.clock() + FLASH_TIME)
 	end
 end
 
@@ -1236,7 +1428,7 @@ end
 function ImpactController:getCounts(): { tracers: number, holes: number, flashes: number }
 	local liveTracers, liveHoles, liveFlashes = 0, 0, 0
 	for _, slot in tracers do
-		if slot.until_ > 0 then
+		if slot.live then
 			liveTracers += 1
 		end
 	end
@@ -1280,12 +1472,16 @@ function ImpactController:start()
 	trove:connect(Remotes.Event.TracerEffect.OnClientEvent, onTracerEffect)
 	trove:connect(Remotes.Event.ImpactEffect.OnClientEvent, onImpactEffect)
 	trove:connect(Remotes.Event.WeaponFired.OnClientEvent, onWeaponFired)
-	trove:connect(RunService.RenderStepped, update)
+	RunService:BindToRenderStep(RENDER_NAME, RENDER_PRIORITY, update)
+	trove:add(function()
+		RunService:UnbindFromRenderStep(RENDER_NAME)
+	end)
 end
 
 function ImpactController:destroy()
 	trove:destroy()
 	table.clear(tracers)
+	tracerHost = nil
 	table.clear(impacts)
 	table.clear(holes)
 	table.clear(flashes)

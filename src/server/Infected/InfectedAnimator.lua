@@ -14,7 +14,7 @@
 	frame, and forty-six copies of it is forty-six scripts competing for the
 	scheduler during exactly the moment the frame budget matters most. This drives
 	every infected from InfectedService's single existing loop instead, and it
-	picks a track by reading MoveDirection, which is one vector compare per body.
+	picks a track by the ground the body covers, which is one subtraction per body.
 
 	The whole thing degrades to silence: a rig with no ids animates nothing and
 	warns once, rather than erroring per zombie per frame.
@@ -97,53 +97,49 @@ local MOVING_EPSILON = 0.1
      jitter of a Humanoid standing on a slope does not. See the airborne branch
      in update. ]]
 local AIRBORNE_SPEED = 3
+-- And how long it still counts as off the ground after that: at the top of a leap it is
+-- neither rising nor falling, and for those few frames its legs would run.
+local AIRBORNE_LASTS = 0.12
 local RUN_FRACTION = 0.62
 
 --[[
-	How fast a track's playback is scaled to match the body's actual speed.
+	── THE LEGS FOLLOW THE GROUND, NOT THE ORDER ───────────────────────────────
+	The gait used to come from what the body had been TOLD: MoveDirection times
+	WalkSpeed. A body pressed against whoever it was clawing has been told to run, so
+	it ran on the spot; one that a shove or a script moved had been told nothing, so
+	it slid along standing. And orders come and go several times a second behind a
+	player who strolls, and each change started the step from its first frame.
 
-	A zombie moving at 21 studs/sec playing a 16 studs/sec walk cycle is the
-	"moonwalking" look; matching the rate fixes it for free.
-
-	── AND BY THE BODY'S SIZE, WHICH IS THE HALF THAT WAS MISSING ──────────────
-	Stride length goes with LEG length. A rig scaled 2.35x covers 2.35x the
-	ground per cycle of the same clip, so the speed it should be measured against
-	is 16 * 2.35, not 16.
-
-	Dividing by the bare 16 was not a small error. The Tank walks at 16 studs —
-	faster than a Common shambling at 9 — so it played its walk at 1.0x while the
-	Common played at 0.56x: the heaviest thing in the game had the briskest gait
-	in it, and its feet slipped 2.35x on every step. Now it plays at 0.43x, which
-	is both slower than any Common and the rate its own legs actually imply.
-
-	Every kind gets this, not just the Tank: the Jockey at 0.82x scale takes
-	quicker steps for the same ground, the Charger at 1.25x takes longer ones.
+	So how fast the legs go is measured: how far the root came since the last tick.
+	Which of the two gaits it is still comes from the order, because a runner that
+	slows for a claw is not suddenly a walker.
 ]]
-local BASE_WALK_SPEED = 16
---[[
-	The floor is a fraction of a body's NATURAL gait, so it scales with the body.
-	A flat 0.5 sat above the Tank's correct 0.43 and would have clamped away the
-	entire fix above.
+-- Studs a second that start the legs, and below which they stop. Apart, or a body that
+-- only just moves would start and stop its step at every tick.
+local STEP_FROM = 2
+local STEP_UNTIL = 1.5
+-- Seconds of that before the legs stop: a stop between two orders is not a stand.
+local STAND_AFTER = 0.35
+-- Seconds the order has to ask for the other gait before the legs change to it.
+local GAIT_HOLD = 0.5
+-- The measuring is smoothed over this long, and never believes a body that was moved by
+-- a script in one go: nothing walks at this many times its run.
+local GROUND_SMOOTH = 0.1
+local GROUND_MOST = 2.5
+-- A new order is taken at its word this long, so the legs start with the body and not
+-- a moment after it. Only if the last one had lasted, because orders that come and go
+-- say nothing.
+local ORDER_BELIEVED = 0.25
+local ORDER_LASTED = 0.4
 
-	0.25 rather than the 0.5 it was, because the job it was written for is now
-	done elsewhere. It was there to stop a STATIONARY body playing at half rate —
-	but a stationary body is in the `idle` role now, which is not rate-matched at
-	all, so the floor never sees one. What it still guards is the band between
-	MOVING_EPSILON and a real walk, where the raw ratio approaches zero and
-	AdjustSpeed(0) would freeze the clip into a statue mid-step.
-
-	At 0.5 it was also clamping a body that genuinely walks slowly: the Witch
-	shambles at 5 studs, wants 0.30x, got 0.50x, and slipped 60% on every step.
-	The floor now sits below her, and above only speeds too small to read.
-
-	The ceiling does not scale. It is about the clip becoming an unreadable blur,
-	and 2.4x looks the same on any size of body.
-]]
-local MIN_RATE = 0.25
 --[[ How far a gait's playback rate has to move before it is worth telling every
      client about. See setState. A hundredth of a stride is invisible in a walk
      cycle and comfortably above the frame-to-frame jitter in MoveDirection. ]]
 local RATE_EPSILON = 0.01
+--[[ And by how much of itself, and how often at most. The measured ground is less even
+     than the order was, and a step a twentieth too quick cannot be seen. ]]
+local RATE_SHARE = 0.05
+local RATE_INTERVAL = 0.15
 
 --[[ What playDeath reports when the clip's own Length is not available yet. Long
      enough to read as a collapse, short enough that a body whose animation never
@@ -189,7 +185,6 @@ local PRELOAD_GRACE = 2
 	A looping clip restarted at its own loop point is not visible.
 ]]
 local GAIT_REASSERT = 3
-local MAX_RATE = 2.4
 
 --[[ A body's scale, from its kind. Falls back to 1 for a kind with no
      definition, which is the same thing the old fixed divisor assumed. ]]
@@ -214,6 +209,8 @@ local IDLE_WEIGHTED: { [string]: boolean } = {
 }
 
 local FADE = 0.18
+-- The step into the fall. See playDeath.
+local DEATH_FADE = 0.12
 
 --[[ One generator for the whole module. Each body draws its idle variant from
      it at spawn, so the choice differs per zombie without every zombie paying
@@ -342,9 +339,19 @@ function InfectedAnimator.new(model: Model, kind: string)
 		     rate-matched gait replicating a new speed to every client on every
 		     frame of every body in the near band. ]]
 		rate = -1,
+		rateAt = 0, -- when it may be sent again
 		-- Set once, by playDeath, and never cleared: a body only dies once.
 		dying = false,
-		oneShotUntil = 0,
+
+		-- The legs. See update.
+		lastAt = nil :: Vector3?,
+		ground = 0, -- studs a second the body really covers
+		stoodFor = 0,
+		otherFor = 0, -- how long the order has asked for the other gait
+		order = 0, -- studs a second it was last told to go
+		orderAt = 0,
+		believeUntil = 0,
+		airborneUntil = 0,
 	}, InfectedAnimator)
 
 	--[[ Loads one Animation instance and keeps the track. Shared by both sources
@@ -491,6 +498,15 @@ function InfectedAnimator.new(model: Model, kind: string)
 		end
 	end
 
+	--[[ ONE track where walk and run are one clip, which is what the R6 set and every
+	     rig with a single gait have. Two tracks of it started over from the first frame
+	     at every change between them; one only changes its speed. ]]
+	local walk, run = self.tracks.walk, self.tracks.run
+	if walk and run and self.trackIds.walk == self.trackIds.run then
+		run:Destroy()
+		self.tracks.run = walk
+	end
+
 	if next(self.tracks) == nil then
 		--[[ Per variant, and it names the rig, because this is the message that
 		     ends a search: a body here is one the poser shambles and drags, which
@@ -544,28 +560,6 @@ function InfectedAnimator.setState(self, role: string, speed: number)
 	end
 	local track = self.tracks[key]
 
-	if self.current ~= key then
-		for name, other in self.tracks do
-			if name ~= key and other.IsPlaying and other.Looped then
-				other:Stop(FADE)
-			end
-		end
-		if not track.IsPlaying then
-			track:Play(FADE)
-		end
-		self.current = key
-		self.assertedAt = os.clock()
-		--[[ Published on the change only, so this costs a handful of replicated
-		     writes per body per second at worst. It is what lets the client's
-		     fallback report say whether the server had started a clip at all —
-		     see Attributes.Infected.Gait. ]]
-		self.model:SetAttribute(Attributes.Infected.Gait, key)
-		--[[ A different track carries its own speed, so the cached rate says
-		     nothing about it. Forgetting this is how a body switching from run to
-		     walk at a matching numeric rate keeps the run's playback speed. ]]
-		self.rate = -1
-	end
-
 	--[[ Only a GAIT is rate-matched. Walking and running are clips whose feet
 	     have to keep up with the ground, and scaling them to the body's real
 	     speed is what stops the moonwalk. Nothing else is: an idle, a fall or a
@@ -574,10 +568,37 @@ function InfectedAnimator.setState(self, role: string, speed: number)
 	     drop off a catwalk in slow motion. ]]
 	local rate = 1
 	if RATE_MATCHED[role] then
-		local stride = BASE_WALK_SPEED * self.bodyScale
-		rate = math.clamp(speed / stride, MIN_RATE / self.bodyScale, MAX_RATE)
+		rate = AnimationConfig.gaitRate(speed, self.bodyScale)
 	elseif IDLE_WEIGHTED[role] then
 		rate = 1 / math.sqrt(self.bodyScale)
+	end
+
+	if self.current ~= key then
+		-- By track and not by name: walk and run may be one and the same.
+		local before = self.tracks[self.current]
+		for _, other in self.tracks do
+			if other ~= track and other.IsPlaying and other.Looped then
+				other:Stop(FADE)
+			end
+		end
+		if not track.IsPlaying then
+			-- At its own speed from the first frame, not corrected a frame later.
+			track:Play(FADE, 1, rate)
+			self.rate = rate
+			self.rateAt = os.clock() + RATE_INTERVAL
+		elseif before ~= track then
+			--[[ A different track carries its own speed, so the cached rate says
+			     nothing about it. Forgetting this is how a body switching from run
+			     to walk at a matching numeric rate keeps the run's playback speed. ]]
+			self.rate = -1
+		end
+		self.current = key
+		self.assertedAt = os.clock()
+		--[[ Published on the change only, so this costs a handful of replicated
+		     writes per body per second at worst. It is what lets the client's
+		     fallback report say whether the server had started a clip at all —
+		     see Attributes.Infected.Gait. ]]
+		self.model:SetAttribute(Attributes.Infected.Gait, key)
 	end
 
 	--[[
@@ -590,14 +611,19 @@ function InfectedAnimator.setState(self, role: string, speed: number)
 		wire to say nothing, which costs the server frame time and costs every
 		client the bandwidth and the work of applying them.
 
-		The epsilon is what makes it worth doing. A humanoid's MoveDirection jitters
-		by a fraction of a percent every frame as pathfinding nudges it, so an exact
-		comparison would almost never match and this would be the same code with an
-		extra branch. A hundredth of a stride is far below what an eye can see in a
-		walk cycle and far above the noise.
+		The margin is what makes it worth doing. The ground a body covers is never
+		quite the same two ticks running, so an exact comparison would almost never
+		match and this would be the same code with an extra branch. See RATE_SHARE.
 	]]
-	if math.abs(rate - self.rate) < RATE_EPSILON then
-		return
+	if self.rate >= 0 then
+		local now = os.clock()
+		if
+			now < self.rateAt
+			or math.abs(rate - self.rate) < math.max(self.rate * RATE_SHARE, RATE_EPSILON)
+		then
+			return
+		end
+		self.rateAt = now + RATE_INTERVAL
 	end
 	self.rate = rate
 	track:AdjustSpeed(rate)
@@ -719,6 +745,12 @@ local function dropFailed(self)
 				track:Stop(0)
 			end
 			track:Destroy()
+			-- Walk and run may be one track, and then it is gone from both.
+			for other, held in self.tracks do
+				if held == track then
+					self.tracks[other] = nil
+				end
+			end
 		end
 		self.tracks[role] = nil
 		self.trackIds[role] = nil
@@ -753,9 +785,33 @@ local function dropFailed(self)
 	publishAnimated(self.model, next(self.tracks) ~= nil)
 end
 
---[[ Reads the body and picks a state. This is the only thing the brain has to
-     call; everything above is bookkeeping. ]]
-function InfectedAnimator.update(self, runSpeed: number)
+--[[ How fast the body really covers ground, whoever moves it: its own legs, a charge
+     that carries it, a Versus player, or nothing at all against a wall. ]]
+local function measureGround(self, runSpeed: number, dt: number)
+	local root = self.root
+	if not root or dt <= 0 then
+		return
+	end
+	local at, last = root.Position, self.lastAt
+	self.lastAt = at
+	if not last then
+		return
+	end
+	local covered = Vector3.new(at.X - last.X, 0, at.Z - last.Z).Magnitude / dt
+	covered = math.min(covered, runSpeed * GROUND_MOST)
+	self.ground += (covered - self.ground) * math.min(dt / GROUND_SMOOTH, 1)
+end
+
+--[[
+	Reads the body and picks a state. This is the only thing the brain has to
+	call; everything above is bookkeeping.
+
+	`dt` is the time since the last call. `carried` says that a shove or somebody it rides
+	is moving the body: it goes over the ground, and its feet have nothing to do with it.
+]]
+function InfectedAnimator.update(self, runSpeed: number, dt: number, carried: boolean)
+	measureGround(self, runSpeed, dt)
+
 	--[[ Once, a couple of seconds in, and then never again — see dropFailed. It
 	     runs from here rather than on a timer because this is already the tick
 	     every live body pays, and a body that never ticks has no animation to be
@@ -765,7 +821,10 @@ function InfectedAnimator.update(self, runSpeed: number)
 		dropFailed(self)
 	end
 
-	if os.clock() < self.oneShotUntil then
+	--[[ Not during a claw too. A swing plays at Action, over the Movement of the legs,
+	     and held to their last order for the length of it they ran on under a body
+	     that had stopped. ]]
+	if self.dying then
 		return
 	end
 
@@ -791,19 +850,24 @@ function InfectedAnimator.update(self, runSpeed: number)
 
 		Restricted to IDLE deliberately. Every body the client's fallback has ever
 		reported — across three builds and two dozen lines — was in the idle state,
-		and never once in walk or run. That is exactly what this predicts: a
-		walking body flips between walk, run and idle as the brain steers it, each
-		flip fires a fresh Play, and no client stays behind for long. A stationary
-		body announces once, when it stopped, and then never again.
+		and never once in walk or run. A walking body stops, starts and claws, each
+		of those fires a fresh Play, and a client that arrives in between starts the
+		clip for itself from the gait it reads (InfectedPoseController's
+		driveLocally). A stationary body announces once, when it stopped, and then
+		never again.
 
-		Re-playing a one-second looping idle is invisible. Doing the same to a walk
-		cycle every three seconds would be a visible stutter, so it is not done —
-		and if a walking body ever does turn up in that report, the gait it prints
-		will say so and this can widen with evidence instead of guesswork.
+		And only as the idle comes round to its first frame, where starting it again
+		changes nothing. Anywhere else in it, chest and arms jump back to the
+		beginning of a breath. Doing it to a walk cycle would be a visible stutter at
+		any frame a client is a little ahead or behind, so it is not done.
 	]]
-	if self.current == "idle" and os.clock() - self.assertedAt > GAIT_REASSERT then
+	local idle = self.tracks.idle
+	if
+		self.current == "idle"
+		and os.clock() - self.assertedAt > GAIT_REASSERT
+		and (not idle or idle.Length <= 0 or idle.TimePosition < math.max(dt, 1 / 30) * 1.5)
+	then
 		self.assertedAt = os.clock()
-		local idle = self.tracks.idle
 		if idle then
 			--[[ STOPPED FIRST, and that is the whole point of the pair. Play() on a
 			     track that is already playing is not guaranteed to do anything —
@@ -812,10 +876,10 @@ function InfectedAnimator.update(self, runSpeed: number)
 			     first guarantees the next Play is a real state change with a real
 			     event behind it.
 
-			     Free of visual cost on a one-second looping idle, which is the only
-			     gait this runs for. ]]
+			     Free of visual cost at its loop point, which is the only place this
+			     runs. ]]
 			idle:Stop(0)
-			idle:Play(0)
+			idle:Play(0, 1, if self.rate > 0 then self.rate else 1)
 		end
 	end
 
@@ -841,7 +905,7 @@ function InfectedAnimator.update(self, runSpeed: number)
 		the ground is directly observable. A falling body has vertical velocity; a
 		body standing on a floor does not, whatever it says about itself. So the
 		state picks WHICH airborne clip and the velocity decides WHETHER to play
-		one, and a Humanoid stuck in the wrong state costs at most a frame of the
+		one, and a Humanoid stuck in the wrong state costs a few frames of the
 		wrong gait instead of an entire life.
 
 		Deliberately not FloorMaterial: a Humanoid that has failed to find the
@@ -857,20 +921,52 @@ function InfectedAnimator.update(self, runSpeed: number)
 			     refusing to play a fall clip at all on a body we cannot measure. ]]
 			local rising = if root then math.abs(root.AssemblyLinearVelocity.Y) > AIRBORNE_SPEED else true
 			if rising then
+				self.airborneUntil = os.clock() + AIRBORNE_LASTS
+			end
+			if os.clock() < self.airborneUntil then
 				self:setState(role, 0)
 				return
 			end
 		end
 	end
 
-	local speed = humanoid.MoveDirection.Magnitude * humanoid.WalkSpeed
-	if speed <= MOVING_EPSILON then
-		self:setState("idle", 0)
-	elseif speed >= runSpeed * RUN_FRACTION then
-		self:setState("run", speed)
-	else
-		self:setState("walk", speed)
+	-- A new order is believed for a moment, and after that the ground is. See above.
+	local now = os.clock()
+	local order = humanoid.MoveDirection.Magnitude * humanoid.WalkSpeed
+	if math.abs(order - self.order) > 1 then
+		local lasted = now - self.orderAt > ORDER_LASTED
+		self.believeUntil = if order > MOVING_EPSILON and lasted then now + ORDER_BELIEVED else 0
+		self.order = order
+		self.orderAt = now
 	end
+	local speed = if carried then 0 elseif now < self.believeUntil then order else self.ground
+
+	local current = self.current
+	local striding = current == "walk" or current == "run"
+	if speed > (if striding then STEP_UNTIL else STEP_FROM) then
+		self.stoodFor = 0
+	else
+		self.stoodFor += dt
+		if carried or not striding or self.stoodFor >= STAND_AFTER then
+			self.otherFor = 0
+			self:setState("idle", 0)
+			return
+		end
+	end
+
+	--[[ Which gait: by the order, or by the ground for a body nobody gives any (a charge,
+	     a Versus player). A claw on the way and a stop are over before GAIT_HOLD is. ]]
+	local pace = if order > MOVING_EPSILON then order else speed
+	local gait = if pace >= runSpeed * RUN_FRACTION then "run" else "walk"
+	if striding and gait ~= current then
+		self.otherFor += dt
+		if self.otherFor < GAIT_HOLD then
+			gait = current
+		end
+	else
+		self.otherFor = 0
+	end
+	self:setState(gait, speed)
 end
 
 --[[
@@ -893,18 +989,18 @@ function InfectedAnimator.playDeath(self): number
 	end
 
 	self.dying = true
-	-- The loops go first and go instantly. A body cannot be mid-stride and
-	-- collapsing at the same time, and a crossfade here reads as a stumble.
+	--[[ The step goes out as the fall comes in. Cut off at once it left nothing under the
+	     first frames of the clip, and the body stood straight for them before it fell.
+	     The clip is Action4, so where both have a say the fall wins. ]]
 	for name, other in self.tracks do
 		if name ~= "death" and other.IsPlaying then
-			other:Stop(0)
+			other:Stop(DEATH_FADE)
 		end
 	end
 
 	track.Priority = Enum.AnimationPriority.Action4
 	track.Looped = false
-	track:Play(0.05)
-	self.oneShotUntil = os.clock() + track.Length
+	track:Play(DEATH_FADE)
 
 	--[[ Length can be zero for a clip whose asset has not finished loading. Zero
 	     would tell the caller to ragdoll on the same frame, which is the exact
@@ -913,26 +1009,22 @@ function InfectedAnimator.playDeath(self): number
 end
 
 --[[ Plays a non-looping track over the top of whatever is moving. Used for the
-     attack swing, so the telegraph the config asks for is actually visible. ]]
-function InfectedAnimator.playOnce(self, role: string, holdFor: number?)
+     attack swing, so the telegraph the config asks for is actually visible. The legs
+     go on under it: see update. ]]
+function InfectedAnimator.playOnce(self, role: string)
 	local track = self.tracks[role]
-	if not track then
-		return
+	if track then
+		track:Play(0.08)
 	end
-	track:Play(0.08)
-	self.oneShotUntil = os.clock() + (holdFor or track.Length)
 end
 
---[[ Cuts a one-shot off before its end and gives the gait back at once. For a
-     special that starts its real attack while its last claw is still playing: the
-     arms are about to be raised by hand (InfectedBrain:telegraph), and the rest
-     of playOnce's hold would keep the legs walking under a body that has
-     stopped. ]]
+--[[ Cuts a one-shot off before its end. For a special that starts its real attack while
+     its last claw is still playing: the arms are about to be raised by hand
+     (InfectedBrain:telegraph), and the clip would turn the same shoulders. ]]
 function InfectedAnimator.stopOnce(self, role: string)
 	local track = self.tracks[role]
 	if track and track.IsPlaying then
 		track:Stop(0.1)
-		self.oneShotUntil = 0
 	end
 end
 
@@ -941,6 +1033,14 @@ end
      both rotate the same shoulders, and doing both rotates them twice. ]]
 function InfectedAnimator.has(self, role: string): boolean
 	return self.tracks[role] ~= nil
+end
+
+--[[ Stands it where it is. For the moment the whole horde is held (a solo pause): nothing
+     calls update until the game goes on, and the legs would run on the spot. ]]
+function InfectedAnimator.stand(self)
+	if not self.dying then
+		self:setState("idle", 0)
+	end
 end
 
 function InfectedAnimator.stopAll(self)
@@ -960,19 +1060,19 @@ end
 
 function InfectedAnimator.destroy(self)
 	self:stopAll()
-	for name, track in self.tracks do
-		--[[ The death clip is left playing and left alive. Destroying an
-		     AnimationTrack stops it, and this runs while the body is still
-		     performing the collapse GoreService is waiting on — the Animator
-		     itself belongs to the Humanoid and goes with the corpse, so the
-		     track has somewhere to live without us. ]]
-		if not (self.dying and name == "death") then
+	--[[ A dying body's tracks are left alone. Destroying an AnimationTrack stops it, and
+	     this runs while the body is still performing the collapse GoreService is
+	     waiting on, with its last step fading out under it — the Animator itself
+	     belongs to the Humanoid and goes with the corpse, so they have somewhere to
+	     live without us. ]]
+	if not self.dying then
+		for _, track in self.tracks do
 			pcall(function()
 				track:Destroy()
 			end)
-			self.tracks[name] = nil
 		end
 	end
+	table.clear(self.tracks)
 end
 
 return InfectedAnimator

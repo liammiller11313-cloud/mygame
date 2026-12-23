@@ -11,7 +11,8 @@
 
 	  Clean kill   the body ragdolls, takes an impulse along the bullet, bleeds
 	  Dismember    the struck limb detaches, spurts, and tumbles separately
-	  Gib          the body is replaced by chunks and a burst of blood
+	  Gib          the body bursts into its own head, arms, legs and trunk, and
+	               they stay where they land
 
 	The roll that picks between them is deliberately weighted toward the weapon
 	that earned it: a point-blank shotgun blast should gib, a pistol round to the
@@ -64,9 +65,11 @@ GoreConfig.Enabled = true
 
 	    A SHOTGUN BLAST FROM ShotgunGibRange OR FURTHER, wherever it hits. It
 	    takes the limb that was struck, and from inside ContactRange an arm when
-	    it was the chest. That line stood at ContactRange, 22 studs, which is most
-	    of a fight: every pump kill in it hid the whole body and left a few
-	    chunks, and two people playing together reported zombies that vanish.
+	    it was the chest. That line stood at ContactRange, 22 studs, while a burst
+	    still hid the whole body and left a few chunks, and two people playing
+	    together reported zombies that vanish. A burst leaves the body's own
+	    pieces now (GoreConfig.Tear), and the line stands where a player is near
+	    enough to see it happen.
 
 	What may still burst a Common is then a short list, and each line of it is a
 	choice the player made: a shotgun inside ShotgunGibRange, an explosion, a heavy
@@ -163,14 +166,14 @@ GoreConfig.Scoring = table.freeze({
 		studs, a body at full health and one on its last point), the Common's gib
 		cases went from 105 of 544 to 63: every shotgun inside ContactRange (48),
 		the FlintLock off the head (12), and the .357 in a limb at contact (3).
-		Since ShotgunGibRange, the 48 are left only at arm's length.
+		Since ShotgunGibRange, the 48 are left only up close.
 	]]
 	OverkillRatioCap = 0.5,
 	WeaponGibWeight = 0.75,
 	ContactRange = 22,
 	--[[ How near a shotgun blast has to be to burst a body that can lose a limb, in
-	     studs. Arm's length: near enough that nobody wonders where the body went. ]]
-	ShotgunGibRange = 6,
+	     studs. It was 6 for as long as a burst took the body away with it. ]]
+	ShotgunGibRange = 10,
 	ContactBonus = 0.35,
 
 	GibScore = 1.15,
@@ -194,9 +197,9 @@ GoreConfig.Scoring = table.freeze({
 	ShotgunGibsOnlyUpClose = true, -- ShotgunGibRange, above
 })
 
---[[ Which rig parts may be severed, and what stays attached to what. Severing a
-     parent takes its children with it: blowing off an upper arm takes the whole
-     arm, which is what a player expects and what looks right. ]]
+--[[ Which rig parts may be severed. Whatever hangs from one leaves with it, by the
+     rig's own joints: blowing off an upper arm takes the whole arm, which is what a
+     player expects and what looks right. ]]
 GoreConfig.Dismemberment = table.freeze({
 	Severable = {
 		"Head",
@@ -219,225 +222,328 @@ GoreConfig.Dismemberment = table.freeze({
 		"Right Leg",
 	},
 
-	-- Cutting a part off also frees everything downstream of it.
-	Children = {
-		LeftUpperArm = { "LeftLowerArm", "LeftHand" },
-		LeftLowerArm = { "LeftHand" },
-		RightUpperArm = { "RightLowerArm", "RightHand" },
-		RightLowerArm = { "RightHand" },
-		LeftUpperLeg = { "LeftLowerLeg", "LeftFoot" },
-		LeftLowerLeg = { "LeftFoot" },
-		RightUpperLeg = { "RightLowerLeg", "RightFoot" },
-		RightLowerLeg = { "RightFoot" },
-	},
+	--[[
+		How a limb leaves: at the weapon's knockback, held between the two impulses,
+		in studs a second. Up takes that much, and Along and Aside are shares of it
+		down the shot and out to the side of it, where the body does not fall on it.
 
-	-- A decapitation is always lethal, whatever the damage arithmetic said.
-	DecapitationIsLethal = true,
-	LimbLifetime = 14,
-	LimbImpulse = 26,
+		Low on purpose. It used to be thrown at up to 78 and an arm landed 34 studs
+		away, where nobody saw it. On a rigid-body model an SMG's lands about five
+		studs off and a shotgun's ten, and none past fifteen.
+
+		There is no lifetime for it any more. It is part of its body, sleeve and
+		all, and lies there for as long as the rest of it does.
+	]]
+	LimbImpulse = 16,
+	LimbImpulseMax = 26,
+	LimbUp = 1.0,
+	LimbAlong = 0.45,
+	LimbAside = 0.6,
 	LimbSpin = 14,
-
-	--[[
-		── AND THEN THE STUMP KEEPS BLEEDING ───────────────────────────────────
-		The one thing missing from a dismemberment that otherwise had everything.
-
-		A cut used to be three moments and then nothing: the burst, two delayed
-		pumps, and a body that walked away from its own arm completely clean. A
-		Common with one arm off looked, two seconds later, exactly like a Common
-		that had never been hit — which is the gore system spending its most
-		expensive effect and then erasing the evidence of it.
-
-		Both halves of the cut get one. The stump on the BODY is what makes a
-		maimed zombie read as maimed for the rest of its life, and the stump on
-		the LIMB is what turns a tumbling arm into something that was recently
-		attached to somebody. They are the same emitter with the same numbers,
-		because it is the same wound.
-
-		── WHY IT IS A SERVER PART AND NOT A BROADCAST ─────────────────────────
-		Everything else in this system is a client effect fired off a throttled
-		event, and for good reason — a burst is a moment and moments do not need
-		to be agreed on. A drip is not a moment. It runs for seconds, it moves
-		with a body that is walking, and every player has to see it on the same
-		zombie, so it belongs on the instance rather than in a broadcast. It is
-		also cheaper that way: one replicated emitter against a stream of events
-		at four a second per stump.
-
-		── THE NUMBERS ─────────────────────────────────────────────────────────
-		Rate   is per second and deliberately low. This is dripping, not spraying;
-		       the spray already happened. High enough to be continuous at a
-		       walking pace, low enough that forty maimed bodies is not a fog.
-		Seconds is how long before it stops. Bounded because a corpse lying on the
-		       floor for forty-five seconds should stop emptying at some point,
-		       and an emitter that never switches off is a cost that only ever
-		       grows. Comfortably longer than a Common survives being maimed.
-		Speed  is barely anything. Gravity does the work — that is what makes it
-		       read as weight rather than as pressure.
-	]]
-	StumpBleeds = true,
-	StumpBleedRate = 14,
-	StumpBleedSeconds = 9,
-	StumpBleedSpeed = 2.5,
-	StumpBleedLifetime = 1.1,
-	StumpBleedSize = 0.42,
-
-	--[[
-		How far along the stump the two delayed pumps are allowed to follow.
-
-		They used to fire at a FIXED world point: wherever the joint was at the
-		instant of the cut. That is correct for a body that fell over and wrong
-		for every body that did not — a Common that loses an arm and keeps
-		running leaves its own two pumps hanging in mid-air a second behind it,
-		which reads as a bug rather than as blood.
-
-		So they follow the stump part, up to this far. The cap is a real
-		instance with a real position and asking it where it is costs nothing.
-		The clamp is for the ragdoll case: a limb the physics has flung across
-		the room should not drag the pumps with it, because a pump that travels
-		thirty studs is not a pump, it is a comet.
-	]]
-	SpurtFollowMax = 12,
 })
 
---[[ Gibbing. The body is hidden and replaced with chunks thrown along the shot
-     direction, with enough randomness that no two gibs read as identical. ]]
+--[[
+	THE COLOR OF IT. One switch, for everything that comes out of a zombie: spray,
+	mist, splats, pools, wounds, cut ends, meat, and the drops on the lens when one
+	is killed in front of it. `palette()` is the only place that reads it, and no
+	file that draws a zombie's blood has a red of its own.
+
+	"Red" is blood as it is. "Green" is infected blood, the same shapes in a color no
+	real blood has: Roblox's rating questions ask whether blood is realistic, and
+	name an unnatural color as what makes it not so. Bone says whether a cut end
+	shows one.
+
+	A survivor's own blood (the lens when YOU are hit, UITheme.Color.Blood) is not a
+	zombie's and stays red either way.
+]]
+GoreConfig.BloodStyle = "Red"
+
+export type Palette = {
+	Fresh: Color3, -- as it leaves the body
+	Blood: Color3, -- a moment later, and what a pool is
+	Dry: Color3,
+	Soaked: Color3, -- the cloth round a wound
+	Hole: Color3,
+	Meat: Color3,
+	Deep: Color3, -- the dark inside of a cut
+	Fat: Color3,
+	BoneColor: Color3,
+	Mist: Color3, -- what hangs in the air. Lighter than blood, or it reads as smoke
+	Pop: Color3, -- the flash of the hit itself
+	Bone: boolean,
+}
+
+GoreConfig.Palettes = table.freeze({
+	Red = table.freeze({
+		Fresh = Color3.fromRGB(142, 12, 12),
+		Blood = Color3.fromRGB(108, 12, 12),
+		Dry = Color3.fromRGB(50, 10, 9),
+		Soaked = Color3.fromRGB(58, 8, 9),
+		Hole = Color3.fromRGB(22, 4, 5),
+		Meat = Color3.fromRGB(128, 30, 28),
+		Deep = Color3.fromRGB(64, 10, 12),
+		Fat = Color3.fromRGB(176, 122, 88),
+		BoneColor = Color3.fromRGB(222, 212, 188),
+		Mist = Color3.fromRGB(168, 20, 20),
+		Pop = Color3.fromRGB(214, 74, 62),
+		Bone = true,
+	}),
+	--[[ Dark and dull, and it has to stay that. The bright, yellowish and glowing greens of
+	     this game are a Spitter's acid, a split drum's pool and the Bacteria Monster's
+	     growth, and somebody who has learned to jump over those must not have to jump
+	     over this. ]]
+	Green = table.freeze({
+		Fresh = Color3.fromRGB(60, 86, 30),
+		Blood = Color3.fromRGB(47, 67, 25),
+		Dry = Color3.fromRGB(34, 48, 20),
+		Soaked = Color3.fromRGB(24, 34, 15),
+		Hole = Color3.fromRGB(10, 14, 7),
+		Meat = Color3.fromRGB(74, 84, 44),
+		Deep = Color3.fromRGB(33, 45, 21),
+		Fat = Color3.fromRGB(114, 116, 82),
+		BoneColor = Color3.fromRGB(214, 206, 184),
+		Mist = Color3.fromRGB(76, 104, 42),
+		Pop = Color3.fromRGB(110, 132, 74),
+		Bone = true,
+	}),
+}) :: { [string]: Palette }
+
+function GoreConfig.palette(): Palette
+	return GoreConfig.Palettes[GoreConfig.BloodStyle] or GoreConfig.Palettes.Red
+end
+
+--[[
+	The most any player may ask for with the GORE setting, whatever they pick:
+	"Full", "Toned" (LOW: bodies come apart, less blood, no meat, wounds or bone) or
+	"Clean" (OFF: no blood at all). For whoever answers the rating questions; the
+	setting's own row stops offering what is over it.
+]]
+GoreConfig.Ceiling = "Full"
+
+local CHOICES = table.freeze({ "OFF", "LOW", "FULL" })
+local CEILINGS = table.freeze({ Clean = 1, Toned = 2, Full = 3 })
+
+-- What the GORE setting comes to once the ceiling has had its say.
+function GoreConfig.allowed(choice: string): string
+	local most = CEILINGS[GoreConfig.Ceiling] or #CHOICES
+	return CHOICES[math.min(table.find(CHOICES, choice) or most, most)]
+end
+
+-- And the choices its row has left, the most first.
+function GoreConfig.choices(): { string }
+	local list = {}
+	for index = CEILINGS[GoreConfig.Ceiling] or #CHOICES, 1, -1 do
+		table.insert(list, CHOICES[index])
+	end
+	return list
+end
+
+--[[
+	What did it. GoreService names the cause of every kill and every hit, and this
+	is what each one looks like, so that a body says what killed it.
+
+	Power   0 to 1: how hard the blood is thrown. Harder is further, longer and
+	        narrower, with more of it thrown ahead in drops.
+	Size    how wide the wet middle of its splat is, in studs.
+	Splats  how many it leaves, and Meat how many pieces a torn body throws, each on
+	        a phone, a tablet and a computer.
+	Spray   multiplies the particles of the hit.
+	Wound   what is left in the skin: "Hole", "Slash", "Bruise", or "" for none; how
+	        many, how wide, and how wide it is where it came out at the back (Exit).
+	Torn    whether its cut ends have ragged edges. A blade's do not.
+	Pool    how wide the pool under the body grows, in studs, before what came off.
+]]
+export type Cause = {
+	Power: number,
+	Size: number,
+	Splats: { number },
+	Meat: { number },
+	Spray: number,
+	Wound: string,
+	Wounds: number,
+	WoundSize: number,
+	Exit: number,
+	Torn: boolean,
+	Pool: number,
+}
+
+local function cause(row: Cause): Cause
+	return table.freeze(row)
+end
+
+GoreConfig.Cause = table.freeze({
+	Small = cause({
+		Power = 0.4,
+		Size = 0.85,
+		Splats = { 1, 1, 1 },
+		Meat = { 1, 1, 2 },
+		Spray = 0.8,
+		Wound = "Hole",
+		Wounds = 1,
+		WoundSize = 0.27,
+		Exit = 0,
+		Torn = true,
+		Pool = 3.7,
+	}),
+	Rifle = cause({
+		Power = 0.9,
+		Size = 1,
+		Splats = { 1, 2, 3 },
+		Meat = { 1, 2, 4 },
+		Spray = 1.1,
+		Wound = "Hole",
+		Wounds = 1,
+		WoundSize = 0.24,
+		Exit = 0.55,
+		Torn = true,
+		Pool = 4,
+	}),
+	Shotgun = cause({
+		Power = 0.85,
+		Size = 1.7,
+		Splats = { 1, 3, 6 },
+		Meat = { 2, 4, 7 },
+		Spray = 1.5,
+		Wound = "Hole",
+		Wounds = 5,
+		WoundSize = 0.24,
+		Exit = 0,
+		Torn = true,
+		Pool = 4.1,
+	}),
+	Blade = cause({
+		Power = 0.95,
+		Size = 1.1,
+		Splats = { 1, 2, 3 },
+		Meat = { 0, 1, 2 },
+		Spray = 1,
+		Wound = "Slash",
+		Wounds = 1,
+		WoundSize = 1.4,
+		Exit = 0,
+		Torn = false,
+		Pool = 3.9,
+	}),
+	Blunt = cause({
+		Power = 0.55,
+		Size = 0.9,
+		Splats = { 1, 1, 2 },
+		Meat = { 1, 2, 3 },
+		Spray = 0.8,
+		Wound = "Bruise",
+		Wounds = 1,
+		WoundSize = 0.62,
+		Exit = 0,
+		Torn = true,
+		Pool = 3.2,
+	}),
+	Explosion = cause({
+		Power = 1,
+		Size = 1.3,
+		Splats = { 1, 2, 4 },
+		Meat = { 2, 4, 6 },
+		Spray = 1.4,
+		Wound = "Hole",
+		Wounds = 5,
+		WoundSize = 0.22,
+		Exit = 0,
+		Torn = true,
+		Pool = 2.6,
+	}),
+	-- No blood at all: what burned is black, and smokes (GoreConfig.Fire).
+	Fire = cause({
+		Power = 0,
+		Size = 0,
+		Splats = { 0, 0, 0 },
+		Meat = { 0, 0, 0 },
+		Spray = 1,
+		Wound = "",
+		Wounds = 0,
+		WoundSize = 0,
+		Exit = 0,
+		Torn = false,
+		Pool = 0,
+	}),
+	Other = cause({
+		Power = 0.6,
+		Size = 1,
+		Splats = { 1, 1, 2 },
+		Meat = { 1, 2, 3 },
+		Spray = 1,
+		Wound = "",
+		Wounds = 0,
+		WoundSize = 0,
+		Exit = 0,
+		Torn = true,
+		Pool = 2.6,
+	}),
+}) :: { [string]: Cause }
+
+-- What an explosion leaves on the ground under it, once a blast and not once a body.
+GoreConfig.Scorch = table.freeze({
+	Size = 5,
+	Color = Color3.fromRGB(26, 24, 24),
+})
+
+--[[ A body fire killed. Skin, clothes, face and hair go toward Color over Seconds,
+     in Steps and not every frame, because each step makes the engine draw the body
+     anew; then it smokes. ]]
+GoreConfig.Fire = table.freeze({
+	Color = Color3.fromRGB(28, 24, 22),
+	Share = 0.86,
+	Seconds = 1.5,
+	Steps = 5,
+	SmokeSeconds = 4,
+})
+
+--[[
+	Meat: the loose pieces a body throws when something comes off it. The pieces of
+	the body itself, its head and limbs, are the server's; these are each screen's
+	own, from the shared seed. CountMin and CountMax are the server's roll for a body
+	that is torn apart, and each device throws no more of them than its cause allows.
+]]
 GoreConfig.Gibs = table.freeze({
-	CountMin = 5,
-	CountMax = 9,
-	SizeMin = 0.35,
-	SizeMax = 1.15,
-	Lifetime = 12,
-	ImpulseMin = 22,
-	ImpulseMax = 58,
-	UpwardBias = 0.45,
-	SpinMax = 30,
-	Color = Color3.fromRGB(122, 26, 26),
-	CollideWithPlayers = false, -- gibs are decoration; never let them shove you
-
-	--[[
-		What a chunk of somebody looks like, as opposed to a chunk of anything.
-
-		Every gib used to be the same flat colour in the same box, so a body burst
-		into a handful of identical red dice. Three cheap things fix most of that,
-		and none of them costs a draw call:
-
-		MeshShare   how many chunks are LUMPS rather than boxes. A SpecialMesh set
-		            to Sphere costs nothing — it is a primitive, not an asset — and
-		            since gib sizes already vary per axis it comes out as an
-		            irregular blob rather than a ball. A mix reads best: all boxes
-		            is rubble, all blobs is bubbles, and the two together read as
-		            something torn apart.
-		DarkMixMax  how far toward the dark blood colour a chunk may sit. Deep
-		            tissue is nearly black and surface flesh is bright, and having
-		            both in one burst is most of what makes it look like a body
-		            instead of a colour.
-		Wetness     a little reflectance. Meat is wet; matte chunks read as brick.
-		            Small on purpose — anything higher turns them into mirrors under
-		            a flashlight, which is the lighting these are usually seen in.
-	]]
-	MeshShare = 0.5,
-	DarkMixMax = 0.85,
-	Wetness = 0.08,
-
-	--[[
-		── AND SOME OF IT IS BONE ──────────────────────────────────────────────
-		The tell of a cheap gib system, and the last one left in this one.
-
-		Everything above varies a chunk's SHAPE and its DARKNESS, and both of
-		those are variations on one idea: red. A burst of nine red things, however
-		well shaped and however well graded, still reads at a glance as a red
-		cloud — because there is no second material in it for the red to be red
-		AGAINST. A body is not one substance and a body coming apart should not
-		look like one.
-
-		Three or four pale splinters in a burst of nine is all it takes. They are
-		the only light thing in a dark effect, so the eye lands on them, and what
-		it reads is "that was a person" rather than "that was a colour". This is
-		the single highest-contrast thing that can be added to a gib and it costs
-		one comparison and three property writes per chunk.
-
-		── WHAT MAKES A SHARD A SHARD ──────────────────────────────────────────
-		Not the colour on its own. Bone is also THIN — a splinter, not a lump —
-		and it is DRY where meat is wet, so a shard that kept the flesh
-		reflectance would read as a pale wet lump, which is worse than no bone at
-		all. BoneAspect squashes two of the three axes hard enough that both the
-		box chunks and the sphere-meshed ones come out as flakes.
-
-		And a shard does not leave a smear where it lands. A piece of bone that
-		marked the floor like a piece of meat would undo the contrast on the one
-		surface the player spends the most time looking at.
-	]]
-	BoneShare = 0.24,
-	BoneColor = Color3.fromRGB(222, 214, 194),
-	--[[ How far toward the blood colour a shard may sit. Bone that came out of a
-	     body is not clean bone; the range keeps a few of them nearly white and
-	     stains the rest, which is more convincing than either extreme. ]]
-	BoneStainMax = 0.4,
-	BoneAspect = 0.3,
-	BoneWetness = 0.0,
-	--[[ Shards bleed less on the way out. Not none: a splintered bone leaves a
-	     body wet, and a pale chunk drawing no line at all separates from the
-	     burst and reads as debris that was already in the room. ]]
-	BoneTrailShare = 0.35,
-
-	--[[
-		The mark a chunk leaves where it comes to rest.
-
-		Gibs used to fly, land, lie there for twelve seconds and vanish leaving the
-		floor exactly as clean as before — so a room you had gibbed six bodies in
-		looked, a quarter of a minute later, like nowhere anything had happened.
-		Decals already exist for the walls behind a shot; this is the same idea for
-		the ground under the pieces, and it is most of what makes a fought-through
-		room read as fought-through.
-
-		A fraction rather than all of them. Marks come out of the same ceiling as
-		every other red mark in the level — MaxActiveDecals — so a chunk that
-		leaves one is spending the budget a wall splatter would otherwise have, and
-		ninety chunks each claiming a slot would push the actual gunfight off the
-		walls. A third is enough to read as accumulation.
-
-		Small, too: this is a smear under a piece of meat, not the pool a whole body
-		bleeds. The scale multiplies DecalSizeMin..Max, so a third of the smallest
-		wall mark is about right.
-	]]
-	LandMarkChance = 0.33,
-	LandMarkScale = 0.35,
-
-	--[[
-		And they go sooner than a wall mark does, which is what keeps them from
-		taking the level over.
-
-		Decals live 45 seconds and a gib lives 12, so at a saturated gib pool the
-		marks outlive nearly four full turnovers of the chunks that made them:
-		ninety gibs a third of which mark, three and three-quarter times over, is
-		about a hundred and ten marks out of a hundred and sixty. The gunfight
-		would have been pushed off the walls by the debris on the floor.
-
-		Fourteen seconds holds the share at roughly a fifth of the ring — and it
-		holds it there on every device, because the gib pool and the decal ring are
-		scaled by the same device budget, so the arithmetic comes out the same on a
-		phone as on a desktop.
-
-		It is also just correct: this is a smear under one piece of meat, and it has
-		no business outlasting the pool a whole body bled.
-	]]
-	LandMarkLifetime = 14,
+	CountMin = 4,
+	CountMax = 7,
+	SizeMin = 0.34,
+	SizeMax = 0.68,
+	--[[ How long a piece lies there. The ring gives the oldest up first, so this only
+	     decides it when nobody has been killed for a while. ]]
+	Lifetime = 60,
+	ImpulseMin = 14,
+	ImpulseMax = 40,
+	UpwardBias = 0.7,
+	SpinMax = 18,
+	-- Splinters of bone among the meat, where the palette shows bone.
+	BoneShare = 0.2,
+	-- How often a piece leaves a mark where it comes to rest.
+	LandMarkChance = 0.6,
 })
 
---[[ Blood. Split into three layers that read at different distances: a spray you
-     see at the moment of impact, a mist that hangs for an instant, and a decal
-     that stays on the wall so the room remembers the fight. ]]
+--[[ Blood. In the air in four layers that read at different distances: the pop of
+     the hit, a spray, heavy drops, and a mist that hangs for an instant. Then on the
+     world, where it stays: splats, what runs down from them, single drops, and the
+     pool under the body. ]]
 GoreConfig.Blood = table.freeze({
-	Color = Color3.fromRGB(104, 16, 16),
-	DarkColor = Color3.fromRGB(58, 8, 8),
+	-- For what is not drawn from the shapes, a pipe bomb's smoke among them.
+	DarkColor = GoreConfig.palette().Dry,
 
-	SprayParticles = 14,
+	--[[ How much of a kill's spray leaves by the far side of the body, the way the
+	     shot went. The rest comes back at whoever fired. ]]
+	FarShare = 0.7,
+
+	SprayParticles = 17,
 	SpraySpeed = 34,
-	SpraySpread = 26, -- degrees around the surface normal
+	SpraySpread = 24, -- degrees around the way it goes
 	SprayLifetime = 0.55,
 
-	MistParticles = 8,
-	MistLifetime = 0.9,
-	MistSize = 1.8,
+	--[[ Few, thin and gone in half a second, and carried along with the spray: many
+	     dark ones in one place were a black ball where the hit should have been. ]]
+	MistParticles = 7,
+	MistSpeed = 11,
+	MistLifetime = 0.6,
+	MistSize = 1.5,
+	MistClear = 0.68,
 
 	--[[
 		The heavy layer: gouts.
@@ -452,27 +558,11 @@ GoreConfig.Blood = table.freeze({
 		more violent than forty that do not, and they are the expensive ones — big
 		particles that live a full second are the layer that costs fill rate.
 	]]
-	--[[
-		The second and third beats of a wound.
-
-		A cut artery does not puff once and stop, and one burst is what every wound
-		in this game was: a single frame of spray at the moment of the cut, then a
-		limb tumbling away clean. Two smaller, later bursts at the same point turn
-		that into something that pumps — which is what the eye reads as a body
-		still emptying rather than an effect that has finished playing.
-
-		Only on a body coming APART. A clean kill is a clean kill, and putting an
-		arterial spurt on every Common that falls over would spend the difference
-		this is meant to create.
-	]]
-	SpurtDelays = { 0.22, 0.52 },
-	SpurtFalloff = 0.55,
-
 	GoutParticles = 6,
 	GoutSpeed = 20,
 	GoutSpread = 38,
 	GoutLifetime = 1.05,
-	GoutSize = 0.5,
+	GoutSize = 0.42,
 
 	--[[ The squib: a single bright pop on the frame of impact, gone in three.
 	     It is the cheapest readability win in the whole system — the eye finds
@@ -482,88 +572,49 @@ GoreConfig.Blood = table.freeze({
 	SquibLifetime = 0.07,
 	SquibSize = 0.7,
 
-	-- Decals are sprayed onto whatever is behind the target, along the shot line.
+	--[[ The second and third beats of a cut: seconds after it, and how much weaker each
+	     is than the one before. A cut artery does not puff once and stop, and these
+	     two are what the eye reads as a body still emptying. ]]
+	SpurtDelays = { 0.22, 0.52 },
+	SpurtFalloff = 0.55,
+	-- Then it drips, for this long.
+	DripSeconds = 4,
+
+	--[[ What lands. A drop falls at Gravity, so where blood ends up is where it was
+	     thrown and not a circle under the body; a splat is thrown at ThrowMin to
+	     ThrowMax studs a second by its cause's Power. ]]
+	Gravity = 85,
+	ThrowMin = 24,
+	ThrowMax = 52,
+
 	DecalEnabled = true,
-	DecalMaxDistance = 20,
-	DecalSizeMin = 1.2,
-	DecalSizeMax = 4.5,
-	DecalLifetime = 45,
-	DecalFadeTime = 6,
-
-	--[[
-		How long a mark takes to go from fresh to dried.
-
-		Blood does this in life — bright red oxidises to near-black within a
-		couple of minutes — and it is worth having because it puts AGE on the
-		floor. A room you fought through five seconds ago and a room you fought
-		through a minute ago used to look identical until the decals began to
-		fade out entirely; now the fresh ones are bright and the old ones are
-		dark, so the trail behind a team reads as a trail.
-
-		Twelve seconds rather than a literal two minutes: a decal only lives 45,
-		and drying that outlasted the mark would never be seen finishing.
-	]]
-	DecalDryTime = 12,
 	DecalChanceOnHit = 0.55,
 	DecalChanceOnKill = 1.0,
+	--[[ How long a splat stays when nothing newer wants its place, a single drop, and
+	     how long each takes to go: it dries away to nothing, it does not fade. ]]
+	DecalLifetime = 90,
+	DropLifetime = 60,
+	GoTime = 5,
+
+	--[[ Fresh blood is bright and wet, old blood nearly black and dull. A minute, in
+	     steps: a mark is painted six times in its life and not once a frame. ]]
+	DryTime = 60,
+	DrySteps = 6,
+	Wet = 0.16,
+	Damp = 0.02,
 
 	-- Pooling under a body that has stopped moving.
 	PoolEnabled = true,
-	PoolGrowTime = 2.5,
-	PoolMaxSize = 6.5,
+	PoolGrowTime = 2.6,
+	PoolLifetime = 80,
+	-- How much wider for each head, arm or leg that came off, and the most of it.
+	PoolPerCut = 0.35,
+	PoolMost = 5.4,
+	-- And under a head or a limb of its own.
+	PoolPiece = 2.1,
 
-	--[[
-		How long a stain under a body lasts, as opposed to a mark on a wall.
-
-		Pools used to take DecalLifetime, the full 45 seconds, and that quietly
-		crowded everything else off the level. A pool is created for every body
-		that settles, so during a sustained horde — a kill every 350ms into a
-		48-slot corpse ring — they arrive at nearly three a second, and at 45
-		seconds that is about 130 live pools out of a 160-decal ceiling. Add the
-		gib landing marks and the ring was over-subscribed before the gunfight had
-		put a single splatter on a wall: the floor was a solid carpet of overlapping
-		circles and the walls were clean, which is the opposite of what a room that
-		has been fought through looks like.
-
-		22 seconds holds pools at about 40% of the ring and leaves a third of it
-		free for the fight itself. It is also long enough to outlive the body — the
-		corpse ring recycles at around 16 seconds under that same pressure — so the
-		blood is still there after the body has gone, which is the point.
-	]]
-	PoolLifetime = 22,
-
-	--[[
-		How much a body bleeds, by what was done to it.
-
-		Every corpse used to leave the same stain: a clean headshot and a body torn
-		open at the shoulder produced identical circles of identical size, which is
-		the one place the gore system said the same thing about two events it had
-		spent everything else distinguishing.
-
-		Multiplies the pool only — the grow time is unchanged, so a bigger stain
-		spreads faster rather than lingering half-formed. A burned body pools least
-		of all: cauterised is the whole point of burning, and a charred corpse in a
-		wide red pool reads as the two effects not knowing about each other.
-
-		Gibbing is absent on purpose. A gibbed body is replaced by chunks and never
-		ragdolls, so it never reaches the pool at all; the chunks leave their own
-		marks where they land.
-	]]
-	PoolScale = {
-		Dismember = 1.7,
-		Incinerate = 0.4,
-	},
-
-	--[[ The stain a severed limb leaves where it comes to rest.
-
-	     Small and short-lived, and both of those are budget rather than taste:
-	     marks come out of the same MaxActiveDecals ceiling as the wall splatter
-	     from the gunfight, and forty limbs each holding a full-size, full-length
-	     pool would push that fight off the walls. A limb only lives LimbLifetime
-	     anyway, so a stain that outlasted it by thirty seconds would be a puddle
-	     with nothing in it. ]]
-	LimbPoolScale = 0.32,
-	LimbPoolLifetime = 16,
+	--[[ How long a run takes to reach the bottom of its thread. ]]
+	RunTime = 3,
 })
 
 --[[
@@ -698,34 +749,97 @@ GoreConfig.HitStop = table.freeze({
 	TimeScale = 0.06, -- how far the world slows during the freeze
 })
 
---[[ Performance ceilings. Gore is the first thing to blow a frame budget, and a
-     zombie game that stutters during a horde has failed at the one moment it
-     needed to hold up. These caps are not optional. ]]
 --[[
-	The death animation, and the one rule that keeps it from breaking anything.
+	The death clip, and the rule that keeps it from breaking anything.
 
-	A death clip and a ragdoll both want the same Motor6Ds, and the ragdoll wins
-	by disabling them — so the clip goes first and the ragdoll is held for its
-	length. MaxHold is the safety: a clip that is long, mis-authored, or
-	reporting a nonsense length can never leave a body standing upright waiting
-	on an animation that is not coming. Past MaxHold the body ragdolls whatever
-	the clip thinks it is doing.
+	Enabled = true brings the owner's own clip back: a clean kill plays it first
+	and only then falls. Off, every body falls from the hit that killed it.
 
-	Only ever applies to a clean kill. Dismemberment, gibbing and incineration
-	ragdoll on the frame they always did: a body coming apart at the shoulder
-	does not first perform a tidy collapse.
-
-	Enabled = false restores exactly the old behaviour — every death ragdolls
-	immediately — and is the one switch to reach for if a clip misbehaves.
+	It is off because a clip falls one way whatever hit the body, and for its whole
+	second nothing pushes the body at all. A clip and a ragdoll want the same
+	Motor6Ds, so the clip has to go first and the fall has to wait. MaxHold is
+	the longest it waits, so a clip that is long, mis-authored or reporting a
+	nonsense length can never leave a body standing. A body that comes apart or
+	burns never waited.
 ]]
 GoreConfig.DeathAnimation = table.freeze({
-	Enabled = true,
+	Enabled = false,
 	MaxHold = 1.1,
 })
 
+--[[
+	How a dead body falls.
+
+	The shot pushes all of it alike, and Spot of that goes in where it landed, which
+	turns the body round the place: hit in the shoulder it spins, in the chest it
+	tips back. Of its own running speed it keeps only Keep. A Common sprints at 21
+	and the starting gun pushes with 13, so with all of it kept a zombie shot in the
+	chest ran on, dead, at whoever shot it.
+
+	The joints are stiff for a moment and then slack. Stiff all the way down it
+	falls like a board; slack from the start, like a sack.
+
+	The numbers come from a rigid-body model, not from Roblox's own solver: the
+	chest on the floor in 0.2 to 0.4 s, and most bodies within ten studs, all within
+	fifteen. If bodies slide in Studio, raise Friction; if they turn over, lower Spot.
+]]
+GoreConfig.Fall = table.freeze({
+	MaxSpeed = 30, -- studs a second, whatever the weapon claims
+	Spot = 10,
+	Lift = 0.22, -- upward, as a share of the push
+	Keep = 0.35,
+	JointFriction = 60, -- for a body as heavy as a Common; a heavier one gets more
+	JointSlack = 12,
+	SlackAfter = 0.2,
+	Friction = 0.9,
+	MaxSettle = 6, -- seconds; a body still rocking after them is stopped
+	-- What pushes a body no weapon killed: the turret's rounds, a blast.
+	Unarmed = table.freeze({ Bullet = 20, Explosive = 45 }),
+})
+
+--[[
+	A burst: which of the neck, the shoulders and the hips let go, and how the
+	pieces fly. Joints is how many, Out and Up are studs a second, each picked
+	between its two numbers. The trunk goes at half of Out and a third of Up.
+
+	Keyed by what did it (GoreService's cause), and Other is everything without a
+	row. On the same model the pieces land about six studs off after a shotgun and
+	ten after an explosion.
+]]
+GoreConfig.Tear = table.freeze({
+	Shotgun = table.freeze({ Joints = { 3, 4 }, Out = { 14, 24 }, Up = { 24, 36 } }),
+	Explosion = table.freeze({ Joints = { 5, 5 }, Out = { 18, 30 }, Up = { 34, 50 } }),
+	Blunt = table.freeze({ Joints = { 1, 2 }, Out = { 12, 20 }, Up = { 16, 28 } }),
+	Blade = table.freeze({ Joints = { 2, 3 }, Out = { 10, 16 }, Up = { 14, 24 } }),
+	Other = table.freeze({ Joints = { 2, 4 }, Out = { 12, 20 }, Up = { 20, 32 } }),
+	Spin = table.freeze({ 8, 16 }), -- radians a second
+})
+
+--[[
+	How a body goes, when its time is up or the floor is full: behind everybody's
+	back. When somebody is looking it waits, and then it sinks and fades on every
+	screen (Attributes.Infected.Going) and the server takes it away Gone seconds after
+	saying so, which has to be longer than the 1.2 a screen takes over it.
+
+	Seen means nearer than Near, or in front of a player and nearer than the blood is
+	drawn (Budget.CullDistance). Walls are not asked, so a body behind one may fade for
+	nobody, which costs nothing.
+]]
+GoreConfig.Leaving = table.freeze({
+	Gone = 1.5,
+	Patience = 30, -- seconds a body whose time is up waits for backs to turn
+	MaxFading = 8, -- at once; the next ones wait
+	Spare = 24, -- bodies over MaxActiveRagdolls while they wait
+	Near = 14,
+	Facing = 0.34, -- the cosine of 70 degrees, past the corner of the widest view
+	Reach = 4, -- studs a body sticks out round the spot that is asked about
+})
+
+--[[ Performance ceilings. Gore is the first thing to blow a frame budget, and a
+     zombie game that stutters during a horde has failed at the one moment it
+     needed to hold up. These caps are not optional. ]]
 GoreConfig.Budget = table.freeze({
 	MaxActiveGibs = 90,
-	MaxActiveLimbs = 40,
 	MaxActiveDecals = 160,
 	--[[ Kept equal to GameConfig.Corpses.MaxRagdolls on purpose: GoreService
 	     takes the TIGHTER of the two, so raising one and not the other is a
@@ -733,6 +847,11 @@ GoreConfig.Budget = table.freeze({
 	     which settled corpses being anchored is what pays for — see the note on
 	     GameConfig.Corpses.MaxRagdolls for why that is affordable. ]]
 	MaxActiveRagdolls = 48,
+	--[[ Loose pieces the server is moving at once, over all bodies. A limp body is six
+	     of them (eleven on an R15 rig), about what a horde on the end of an automatic
+	     keeps in the air. A bomb in a crowd asks for hundreds: past this one limb
+	     comes off each body and the rest of it falls in one piece. ]]
+	MaxMovingPieces = 96,
 	MaxGoreEventsPerSecond = 26, -- server-side throttle during a full horde
 	CullDistance = 260, -- gore beyond this is never sent to a client
 })
@@ -740,17 +859,11 @@ GoreConfig.Budget = table.freeze({
 --[[
 	The ceilings above are what a desktop can push. A phone cannot.
 
-	Ninety loose gibs, forty limbs and a hundred and sixty blood decals is a lot
-	of draw calls and a lot of physics bodies, and on a handset it is the single
-	most likely thing to take the frame rate down during exactly the moment the
-	game is trying to be exciting. Gore that arrives at fifteen frames a second is
-	not more gore, it is less game.
-
-	Scaled per client rather than lowered for everyone: the desktop numbers are
-	the ones the effect was designed around and there is no reason to spend them.
+	A share of a full load, for whoever draws loose pieces of anything: the blood's
+	particles below, and the pieces of a broken window (Effects/DebrisController).
 	Console sits in between — fixed hardware, real GPU, but a shared memory budget
-	and a player sitting three metres from the screen who will not miss the
-	hundred and sixtieth decal.
+	and a player sitting three metres from the screen who will not miss the last
+	few of anything.
 
 	The event throttle and the cull distance are deliberately NOT scaled. Both are
 	server-side decisions about what to SEND, and one client's hardware cannot be
@@ -771,39 +884,117 @@ GoreConfig.BudgetScale = table.freeze({
 })
 
 --[[
-	The client-side ceilings for a device class.
+	How much blood one screen holds at once, by device. Each number is a ring of slots
+	made once at the start: nothing is built when somebody is shot, and past the last
+	slot the mark nobody would miss is given up for the new one.
 
-	Gibs and decals only, deliberately. Limbs and ragdolls are counted on the
-	SERVER — they are physics bodies every client shares — so there is no
-	per-device version of them to return, and offering one here would be a number
-	that looked authoritative and changed nothing.
+	Detail  how finely each is drawn: a splat is 4 parts on a phone, 7 on a tablet,
+	        and 16 on a computer for the Fine ones, the nearest.
+	Drops   single drops, and PerKill how many of them one kill throws.
+	Runs    what runs down a wall from a splat. A phone has none.
+	Cuts    cut ends, two for each limb that came off.
+	Wounds  holes in bodies, of 5 parts on a computer, 3 on a tablet and 2 on a phone.
+	Air     particles a second. A crowd that dies at once shares them out.
 
-	Floored rather than merely scaled, so even the smallest device still shows
-	gore instead of a clean kill. The entire point of the system is that killing
-	is satisfying; a budget that rounded toward zero would quietly delete the
-	feature on the platform with the most players.
+	With all of it on screen a tablet comes to 286 parts, a phone to 122 and a computer to
+	a thousand. If an iPad 9 ever drops frames in a horde, halve its Splats first.
 ]]
-function GoreConfig.budgetFor(deviceClass: string): { gibs: number, decals: number, particles: number }
-	local scale = GoreConfig.BudgetScale[deviceClass] or 1.0
+export type Slots = {
+	Detail: number,
+	Fine: number,
+	Splats: number,
+	Runs: number,
+	Pools: number,
+	Drops: number,
+	PerKill: number,
+	Meat: number,
+	Cuts: number,
+	Wounds: number,
+	Drips: number,
+	Sprays: number,
+	Air: number,
+}
+
+GoreConfig.Slots = table.freeze({
+	Desktop = table.freeze({
+		Detail = 3,
+		Fine = 12,
+		Splats = 24,
+		Runs = 12,
+		Pools = 12,
+		Drops = 40,
+		PerKill = 6,
+		Meat = 24,
+		Cuts = 40,
+		Wounds = 30,
+		Drips = 12,
+		Sprays = 24,
+		Air = 1400,
+	}),
+	Console = table.freeze({
+		Detail = 2,
+		Fine = 0,
+		Splats = 17,
+		Runs = 8,
+		Pools = 8,
+		Drops = 28,
+		PerKill = 4,
+		Meat = 17,
+		Cuts = 28,
+		Wounds = 17,
+		Drips = 8,
+		Sprays = 18,
+		Air = 900,
+	}),
+	Tablet = table.freeze({
+		Detail = 2,
+		Fine = 0,
+		Splats = 12,
+		Runs = 4,
+		Pools = 8,
+		Drops = 16,
+		PerKill = 3,
+		Meat = 10,
+		Cuts = 16,
+		Wounds = 10,
+		Drips = 6,
+		Sprays = 16,
+		Air = 700,
+	}),
+	Mobile = table.freeze({
+		Detail = 1,
+		Fine = 0,
+		Splats = 8,
+		Runs = 0,
+		Pools = 6,
+		Drops = 10,
+		PerKill = 2,
+		Meat = 6,
+		Cuts = 10,
+		Wounds = 10,
+		Drips = 4,
+		Sprays = 12,
+		Air = 450,
+	}),
+}) :: { [string]: Slots }
+
+--[[
+	One device's share: its slots, and what its particle COUNTS are multiplied by.
+
+	Every device gets all four layers of a burst, because dropping one changes what
+	the effect reads as rather than only what it costs — a hit with no squib reads as
+	a miss at distance, and one with no gouts reads as a graze. What scales is how many
+	particles each layer emits, and softer than everything else here: they are gone in
+	a second, and a two-droplet spray looks broken rather than cheap. Square-rooting
+	the device scale halves the cut.
+
+	A class nobody listed gets the phone's, so a new one can never cost more than it
+	can carry.
+]]
+function GoreConfig.budgetFor(deviceClass: string): { slots: Slots, particles: number }
+	local scale = GoreConfig.BudgetScale[deviceClass] or GoreConfig.BudgetScale.Mobile
 	return {
-		gibs = math.max(math.floor(GoreConfig.Budget.MaxActiveGibs * scale), 12),
-		decals = math.max(math.floor(GoreConfig.Budget.MaxActiveDecals * scale), 24),
-
-		--[[
-			A multiplier on particle COUNTS, not a cap on layers.
-
-			Every device gets all four layers of a blood burst, because dropping
-			one changes what the effect reads as rather than only what it costs —
-			a hit with no squib reads as a miss at distance, and one with no gouts
-			reads as a graze. What scales is how many particles each layer emits,
-			which is the term that actually decides whether a handset holds its
-			frame during a horde.
-
-			Softer than the gib and decal scale. Those are persistent objects that
-			accumulate; particles are transient, and cutting them as hard would
-			leave a phone with a two-droplet spray that looks broken rather than
-			cheap. Square-rooting the device scale halves the cut.
-		]]
+		slots = GoreConfig.Slots[deviceClass] or GoreConfig.Slots.Mobile,
 		particles = math.max(math.sqrt(scale), 0.45),
 	}
 end

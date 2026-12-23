@@ -24,8 +24,9 @@
 	── THE HIGHLIGHT ────────────────────────────────────────────────────────────
 	Roblox draws its own selection box, and it is a rounded blue rectangle. In a
 	palette of black, white and orange that reads as a bug. `style` swaps it for
-	an orange hairline that matches everything else, applied per button because
-	SelectionImageObject is a per-object property.
+	an orange outline that matches everything else, applied per button because
+	SelectionImageObject is a per-object property. It is as round as the thing it
+	goes round (`fit`).
 ]]
 
 local GuiService = game:GetService("GuiService")
@@ -40,6 +41,9 @@ local COLOR = UITheme.Color
 local LAYOUT = UITheme.Layout
 
 local GamepadFocus = {}
+
+-- How far outside a button its outline stands.
+local MARGIN = 3
 
 --[[ One shared template, cloned per button. SelectionImageObject wants an
      instance it can parent inside the selected object, and handing the same one
@@ -97,8 +101,8 @@ local function highlightTemplate(): Frame
 	frame.BorderSizePixel = 0
 	-- Slightly larger than the button, so the outline reads as around it rather
 	-- than as a border drawn on it.
-	frame.Position = UDim2.fromOffset(-3, -3)
-	frame.Size = UDim2.new(1, 6, 1, 6)
+	frame.Position = UDim2.fromOffset(-MARGIN, -MARGIN)
+	frame.Size = UDim2.new(1, MARGIN * 2, 1, MARGIN * 2)
 
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, LAYOUT.CornerRadius)
@@ -112,6 +116,25 @@ local function highlightTemplate(): Frame
 
 	template = frame
 	return frame
+end
+
+--[[ Gives the outline the corner of its button, wider by the margin, so the two run
+     side by side. Read when the button is selected, for most are given their corner
+     after they are styled. One with none, as on the main menu's page, keeps a square
+     outline round its square self. ]]
+local function fit(button: GuiObject)
+	local ring = button.SelectionImageObject
+	local corner = if ring and ring.Name == "FL_Selection"
+		then ring:FindFirstChildOfClass("UICorner")
+		else nil
+	if not corner then
+		return
+	end
+	local own = button:FindFirstChildOfClass("UICorner")
+	local radius = if own then own.CornerRadius else nil
+	corner.CornerRadius = if radius
+		then UDim.new(radius.Scale, radius.Offset + MARGIN)
+		else UDim.new(0, LAYOUT.CornerRadius)
 end
 
 local function isGamepad(): boolean
@@ -210,6 +233,7 @@ function GamepadFocus.capture(button: Instance?)
 	     padTookOver to have something to put selection back onto, and a button
 	     that is merely Selectable costs nothing while the cursor is in use. ]]
 	GamepadFocus.style(button)
+	fit(button)
 	lastCaptured = button
 	--[[ Remembered, not selected. While the pointer owns the screen, forcing
 	     selection here is the exact fight this module gave up. ]]
@@ -258,6 +282,14 @@ function GamepadFocus.field(box: Instance?)
 		end
 	end)
 end
+
+-- Every way a selection gets anywhere, the D-pad's own steps among them.
+GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
+	local selected = GuiService.SelectedObject
+	if selected then
+		fit(selected)
+	end
+end)
 
 --[[ One handler for every field in the game rather than one per screen. A
      selected TextBox is the only case it acts on, so A everywhere else still

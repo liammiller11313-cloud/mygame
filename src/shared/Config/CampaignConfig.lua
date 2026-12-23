@@ -228,8 +228,8 @@ CampaignConfig.Towers = table.freeze({
 	BrightnessMax = 3.4,
 	BrightnessRefresh = 10,
 	BeamHeight = 140,
-	LocatorBeamWidth = 0.6,
-	LitBeamWidth = 2.4,
+	LocatorBeamWidth = 2, -- the amber light over the tower to go to, seen over the roofs
+	LitBeamWidth = 2.4, -- and over a lit one, twice this at the top
 	RingTransparency = 0.6,
 
 	-- Phones keep the spotlights of this many lit towers, nearest first, and
@@ -358,6 +358,28 @@ CampaignConfig.TowerPuzzles = table.freeze({
 	FuseIdleMove = 3,
 	FuseReturnSeconds = 45, -- a dropped fuse left this long goes back to its case
 	FuseSayGap = 10, -- the carrier says "Got the fuse." at most this often per tower
+	--[[ Fitted, the fuse stays in its box, and the wires behind it are still to
+	     connect (step Connect): a board of FuseColumns by FuseRows tiles, each
+	     a piece of wire turned some way, dealt by Level/Puzzles/TowerFuse. A
+	     tap turns one a quarter, and the current gets from the fuse to the lamp
+	     along FuseRoute tiles or thereabouts. FuseTurns is the fewest turns a
+	     dealt board may need, least and most: ten or so, which with a wrong one
+	     here and there is a dozen, and ten to twenty seconds for somebody who
+	     has never seen it (scripts/campaign_puzzles.py plays it). ]]
+	FuseColumns = 4,
+	FuseRows = 3,
+	FuseRoute = { 6, 9 },
+	FuseTurns = { 8, 14 },
+	FuseTee = 0.2, -- how often a tile on the way has a third arm
+	--[[ The clean job: connected in no more than the fewest turns and this many
+	     over, one tile turned once round too often. The tower then starts
+	     FuseCharge of its first bar full, and everyone in the round gets
+	     EconomyConfig.CleanFuseBonus. ]]
+	FuseSlack = 4,
+	FuseCharge = 0.3,
+	FuseCooldown = 0.5, -- between two claims from one player that the lamp is lit
+	-- Nobody has connected it for this long (a board that will not open on somebody's screen, say): it is let through.
+	FuseLetThrough = 120,
 
 	-- 2 the code. Cooldowns and lockouts are each player's own.
 	CodeDigits = 3,
@@ -390,7 +412,7 @@ CampaignConfig.TowerPuzzles = table.freeze({
 		pixelsPerStud = 100,
 		textSize = 28,
 		font = "SpecialElite",
-		prompt = "PANEL NOTE",
+		prompt = "CODE NOTE",
 		print = "LIGHT TOWER {tower}\nPANEL CODE\n{code}",
 		texts = {
 			"LIGHT TOWER {tower}\nJUNCTION BOX CODE\n\n{code}\n\n{line}\n\n- {tech}, MAINTENANCE",
@@ -407,7 +429,7 @@ CampaignConfig.TowerPuzzles = table.freeze({
 		prompt = "SWITCH TAG",
 		print = "TOWER {tower} SWITCHES\n{sequence}",
 		texts = {
-			"TOWER {tower} SWITCHES\n\nTHROW IN THIS ORDER:\n{sequence}\n\nGET IT WRONG AND THEY ALL\nSNAP BACK.\n\n- {tech}",
+			"TOWER {tower} SWITCHES\n\nSET THEM IN THIS ORDER:\n{sequence}\n\nGET IT WRONG AND THEY ALL\nSNAP BACK.\n\n- {tech}",
 			"DO NOT TOUCH\nUNLESS YOU KNOW THE ORDER\n\n{sequence}\n\n{line}\n\n{tech}, {date}",
 			"START-UP ORDER, TOWER {tower}\n\n{sequence}\n\n{tech}",
 		},
@@ -708,7 +730,8 @@ CampaignConfig.Cutscene = table.freeze({
 	SweepHold = 2.0, -- seconds into Spotted the searchlight stops hunting and holds on the team
 	--[[ A lens for each of four shots, as vertical fields of view in
 	     degrees, with Reduce Motion off (with it on, each still framing
-	     keeps the lens it was sized on: Fov, below, but the dust-off's,
+	     keeps the lens it was sized on: Fov, below, but Spotted's where
+	     CutsceneSpotted settles on a wider one, and the dust-off's,
 	     which opens as wide as it takes to hold the whole airframe between
 	     the bars from where it sits to the dip into the ride, and the run
 	     out too with no ride beside the door: about 66 to 91 degrees, as
@@ -1050,9 +1073,154 @@ CampaignConfig.Join = table.freeze({
 	DropInAtBreather = true,
 })
 
+--[[
+	RADIO again, for a team that is getting nowhere (CampaignService's stepNudge): what a light
+	tower needs is said once as it unlocks, in the second a wave begins, and a team that missed
+	it would fight waves for the rest of the round. A line whose thing has an orange circle
+	round it ends on Circle, and on Close where there was no room for one.
+]]
+CampaignConfig.Nudge = table.freeze({
+	First = 45, -- seconds with nothing done before the first reminder...
+	Every = 60, -- ...and between that and the next
+	Most = 3, -- then it is left alone until something moves
+	Quiet = 8, -- not this soon after the round last said anything, the line a wave starts with included
+	Circle = " Look in the orange circle.",
+	Close = " It's right by the tower.",
+	Lines = table.freeze({
+		["Fuse:Find"] = "Light tower %d won't start without its fuse.",
+		["Fuse:Carry"] = "The fuse goes in light tower %d. Get it there.",
+		["Fuse:Connect"] = "The fuse is in light tower %d. Turn the wires in the box to connect it.",
+		["Code:Find"] = "The code for light tower %d is on a note.",
+		["Code:Enter"] = "You've got the code. Type it in at light tower %d.",
+		["Switches:Find"] = "The switch order for light tower %d is on a tag.",
+		["Switches:Throw"] = "You know the order. Set the switches at light tower %d.",
+		Panel = "Light tower %d still needs its wires fixed. It's the box on its side.",
+		Fix = "Light tower %d needs fixing first. It's the box on its side.", -- a step with no line of its own
+		Ring = "Light tower %d is ready. Stand in the white circle, all of you.",
+		Back = "Light tower %d isn't lit yet. Get back in the circle.",
+		Blocked = "There are zombies in light tower %d's circle. Kill them, or it won't light.",
+		Mast = "The radio mast has power. Get to it and switch it on.",
+		Signal = "Go back to light tower %d and switch on the signal.",
+		SignalStart = "Go back to where you started and switch on the signal.",
+	}),
+})
+
+--[[
+	The guide: the one next thing to do, in words a first-timer knows (UI/CampaignGuide).
+	The card, the sign over the thing itself, the light towers' boards and what stands under
+	the prompt all use these, and RADIO's reminders the same words, so no two of them name a
+	thing differently. A sentence is at most about 26 letters and is read at a glance; the
+	line under it says where or why. No jargon: a circle and not a ring, a box and not a
+	junction box, set and not throw (THROW is a button of its own). %d is the light tower's
+	number; %s is a teammate's name, the code, the order or a key.
+]]
+CampaignConfig.Guide = table.freeze({
+	-- On the keypad and the switches themselves, and under the prompt at their box.
+	PadKnown = "THE NOTE SAYS %s",
+	PadUnknown = "THE CODE IS ON A NOTE. FIND IT FIRST.",
+	SwitchKnown = "SET THEM: %s",
+	SwitchUnknown = "THE ORDER IS ON A TAG. FIND IT FIRST.",
+	-- One page at the ready gate, once (UI/BriefController).
+	Brief = table.freeze({
+		Title = "TONIGHT'S JOB",
+		Rows = table.freeze({
+			table.freeze({ picture = "LightTower", say = "LIGHT THE TOWERS", why = "FOLLOW THE ORANGE MARK" }),
+			table.freeze({
+				picture = "Mast",
+				say = "SWITCH ON THE RADIO MAST",
+				why = "WHEN EVERY TOWER IS LIT",
+			}),
+			table.freeze({ picture = "Team", say = "HOLD OUT", why = "STAY ALIVE. STAY TOGETHER." }),
+		}),
+	}),
+	Reach = 6, -- studs from a thing that is "there": the sign is a mark on it and says no distance
+	ThingAt = 24, -- from this near the thing in a circle, the sign leaves the circle's middle for it
+	SwitchAt = 30, -- from this near the mast's switch, SWITCH ON instead of GO
+	HoldAt = 40, -- in the finale the sign is over the mast for whoever is further from it than this
+	NameChars = 14, -- a longer name is cut to this many letters, the last an ellipsis
+
+	-- To a light tower, and at one that has no power yet.
+	TowerGo = "GO TO LIGHT TOWER %d",
+	TowerLook = "THE ORANGE TRAILER WITH THE LAMPS ON TOP",
+	TowerWait = "WAIT HERE",
+	TowerFirst = "LIGHT TOWER %d GETS POWER WITH WAVE 1",
+	TowerSoon = "LIGHT TOWER %d GETS POWER IN A MOMENT",
+	-- 1 the fuse.
+	FuseFind = "FIND THE FUSE",
+	InCircle = "IT'S IN THE ORANGE CIRCLE",
+	ByTower = "IT'S RIGHT BY THE TOWER", -- no room for a circle: the thing stands beside its box
+	FuseFit = "PUT THE FUSE IN THE TOWER",
+	BoxFuse = "THE BOX THAT SAYS NO FUSE",
+	FuseHeld = "%s HAS THE FUSE", -- under the prompt at the box; on the card it is a job:
+	FuseCover = "COVER %s TO THE TOWER",
+	FuseCoverSub = "THEY HAVE THE FUSE",
+	FuseConnect = "CONNECT THE FUSE",
+	BoxConnect = "TURN THE WIRES IN THE BOX",
+	FuseGuard = "COVER %s AT THE TOWER",
+	FuseGuardSub = "THEY ARE CONNECTING THE FUSE",
+	Somebody = "YOUR FRIEND", -- for the moment before the game knows who
+	-- 2 the code.
+	CodeFind = "FIND THE NOTE WITH THE CODE",
+	CodeType = "TYPE %s AT THE TOWER",
+	BoxCode = "THE BOX THAT SAYS LOCKED",
+	-- 3 the switches, whose order is the line under the sentence.
+	SwitchFind = "FIND THE TAG WITH THE COLORS",
+	SwitchSet = "SET THE SWITCHES IN THIS ORDER",
+	-- 4 and 5 the wiring; and anything else a light tower may ever ask for first.
+	PanelFix = "FIX THE WIRES AT THE TOWER",
+	BoxPanel = "THE BOX THAT SAYS WIRING FAULT",
+	TowerFix = "FIX LIGHT TOWER %d",
+	BoxAny = "THE BOX ON ITS SIDE",
+	-- Its circle.
+	RingStand = "STAND IN THE WHITE CIRCLE",
+	RingFaster = "MORE PEOPLE IN IT, FASTER LIGHT",
+	RingAlone = "STAY IN IT UNTIL THE LAMPS COME ON",
+	RingStay = "STAY IN THE CIRCLE",
+	RingHelp = "GO AND HELP AT THE TOWER",
+	RingMate = "%s IS IN THE CIRCLE",
+	RingBack = "GO BACK TO THE CIRCLE",
+	RingKept = "IT STAYS AT %d%% UNTIL SOMEBODY IS IN IT",
+	RingClear = "KILL THE ZOMBIES IN THE CIRCLE",
+	RingClearSub = "THEY STOP THE LIGHT",
+	RingAgain = "LIGHT TOWER %d WENT OUT. LIGHT IT AGAIN",
+	-- The radio mast; on a map without one, the last light tower or a switch at the start.
+	MastGo = "GO TO THE RADIO MAST",
+	MastGoSub = "THE TALL ONE WITH THE RED LIGHTS",
+	MastHold = "SWITCH ON THE RADIO MAST",
+	MastHoldSub = "HOLD %s ON THE SWITCH",
+	SignalGo = "GO BACK TO LIGHT TOWER %d",
+	StartGo = "GO BACK TO THE START",
+	SignalGoSub = "THE SWITCH FOR THE SIGNAL IS THERE",
+	SignalHold = "SWITCH ON THE SIGNAL",
+	-- The finale, and a map with no room for a light tower.
+	FinaleMast = "HOLD THE RADIO MAST",
+	FinaleTower = "HOLD LIGHT TOWER %d",
+	FinaleHold = "HOLD OUT",
+	FinaleSub = "STAY TOGETHER UNTIL THE CLOCK RUNS OUT",
+	WaveHold = "HOLD OUT UNTIL WAVE %d",
+	WaveMast = "THEN THE RADIO MAST GETS POWER",
+	WaveSignal = "THEN THE SWITCH AT THE START GETS POWER",
+	-- In red, in place of the line under the sentence, while it is so.
+	UnderAttack = "LIGHT TOWER %d IS UNDER ATTACK",
+	WentOut = "LIGHT TOWER %d WENT OUT",
+	-- What the sign over the thing says.
+	MarkTower = "LIGHT TOWER %d",
+	MarkFuse = "FUSE",
+	MarkFuseHere = "FUSE GOES HERE",
+	MarkConnect = "CONNECT IT HERE",
+	MarkNote = "CODE NOTE",
+	MarkCodeHere = "TYPE IT HERE",
+	MarkTag = "SWITCH TAG",
+	MarkSwitchHere = "SET THEM HERE",
+	MarkFixHere = "FIX IT HERE",
+	MarkMast = "RADIO MAST",
+	MarkSwitch = "SWITCH",
+})
+
 CampaignConfig.Hud = table.freeze({
 	Refresh = 0.25,
-	StampSeconds = 1.6,
+	StampSeconds = 2.4, -- how long a moment (LIGHT TOWER 1 LIT) stands on the card
+	StampWait = 4, -- and how long it waits, at most, for a wave's card to be out of the way
 })
 
 CampaignConfig.Copy = table.freeze({
@@ -1064,28 +1232,29 @@ CampaignConfig.Copy = table.freeze({
 	Radio = "RADIO",
 	Pilot = "PILOT",
 
-	PrepSay = "Light towers are dark up the road. Get them burning and the radio mast gets power.",
-	ClausePrep = "light tower 1 is up the road",
-	ClauseTower = "fire up light tower %d",
-	ClauseMast = "power up the radio mast",
-	ClauseSignal = "send the signal from light tower %d",
+	PrepSay = "The light towers up the road are dark. Get them lit and the radio mast gets power.",
+	ClausePrep = "go to light tower 1",
+	ClauseTower = "stand in the white circle at light tower %d",
+	ClauseMast = "switch on the radio mast",
+	ClauseSignal = "switch on the signal at light tower %d",
+	ClauseSignalStart = "switch on the signal", -- a map with no light tower to name either
 	ClauseFinaleMast = "hold the radio mast — chopper inbound",
 	ClauseFinaleSignal = "hold light tower %d — chopper inbound",
 	ClauseCutscene = "get to the chopper",
 
-	SayUnlock = "Light tower %d's got power. Stand in the circle to fire it up.",
+	SayUnlock = "Light tower %d's got power. Stand in the white circle to light it.",
 	SayKindle = "That thing's loud. They'll hear it!",
 	SayLit = "Light tower %d is lit. We can regroup there.",
 	SayThreat = "The %s is on light tower %d!",
 	SayBlown = "We lost light tower %d. The dark's spreading!",
 	SayRelit = "Light tower %d is back on.",
-	SayAllLit = "That's every light tower. Power's flowing to the radio mast. Get it switched on.",
-	SayAllLitSignal = "That's every light tower. Send the signal from light tower %d.",
+	SayAllLit = "That's every light tower. Power's flowing to the radio mast. Get to it and switch it on.",
+	SayAllLitSignal = "That's every light tower. Go back to light tower %d and switch on the signal.",
 	SayPowerOn = "The mast is live! Chopper's two and a half minutes out. Hold them off!",
 	SaySignalOn = "Signal's out! Chopper's two and a half minutes out. Hold them off!",
 	SayChopperClose = "Chopper's a minute out!",
 	SayLastCall = "Chopper's here. Hold on!",
-	SayNoSites = "There's no room for light towers here. The radio mast powers up on wave %d.",
+	SayNoSites = "There's no room for light towers here. The radio mast gets power on wave %d.",
 	-- The same with no radio mast either (F9): the switch box at the start sends the signal.
 	SayNoSitesSignal = "There's no room for light towers here. The signal switch at the start gets power on wave %d.",
 	VictoryLine = "You made it out.",
@@ -1110,31 +1279,20 @@ CampaignConfig.Copy = table.freeze({
 	PosterVerdictFinaleSignalNoTowers = "THE DARK TOOK YOU BEFORE THE CHOPPER CAME.",
 	PosterReached = "REACHED   WAVE %d",
 
+	-- The card's row of light towers, over what the guide says (Guide).
 	HudTowers = "LIGHT TOWERS",
-	HudMast = "POWER UP THE RADIO MAST",
-	HudSignal = "SEND THE SIGNAL",
-	HudChopper = "CHOPPER",
-	-- The card's bottom row when nobody is in a ring, and its title with no room for a tower (F9).
-	HintGetTo = "GET TO LIGHT TOWER %d",
-	HintOut = "LIGHT TOWER %d IS OUT — RELIGHT IT",
-	HintPowerOn = "HOLD POWER ON AT THE SWITCH",
-	HintPowerOnTower = "HOLD POWER ON AT LIGHT TOWER %d",
-	HintThreat = "LIGHT TOWER %d UNDER ATTACK", -- a boss or a crowd is putting a lit tower out
-	HintHoldOut = "HOLD OUT",
 	HudNoSites = "NO ROOM FOR LIGHT TOWERS",
-	HintNoSites = "THE FINALE OPENS ON WAVE %d",
-	RingIdle = "STAND HERE TO LIGHT IT",
-	RingLighting = "LIGHTING %d%%",
-	RingBlocked = "BLOCKED — CLEAR THE RING",
-	RingLit = "LIT — YOUR CHECKPOINT",
-	RingRelight = "STAND HERE TO RELIGHT IT",
+	-- The moments it stamps over its sentence.
 	StampLit = "LIGHT TOWER %d LIT",
-	StampLost = "LIGHT TOWER %d LOST",
-	StampPower = "POWER AT THE RADIO MAST",
-	StampLive = "RADIO MAST LIVE",
-	StampSignal = "SIGNAL SENT",
+	StampToGo = "LIGHT TOWER %d LIT, %d TO GO",
+	StampAllLit = "EVERY LIGHT TOWER IS LIT",
+	StampLost = "LIGHT TOWER %d WENT OUT",
+	StampPower = "THE RADIO MAST HAS POWER",
+	StampPowerSignal = "THE SIGNAL HAS POWER", -- a map with no radio mast
+	StampLive = "THE RADIO MAST IS ON",
+	StampSignal = "THE SIGNAL IS ON",
 	StampChopper = "CHOPPER ONE MINUTE OUT",
-	PromptVerb = "POWER ON",
+	PromptVerb = "POWER ON", -- the verb's name; PromptController's VERB prints it SWITCH ON
 	PromptMast = "RADIO MAST",
 	PromptSignal = "SIGNAL",
 	ArrowTower = "LIGHT TOWER %d",
@@ -1148,70 +1306,72 @@ CampaignConfig.Copy = table.freeze({
 	-- The light towers' puzzles (TowerPuzzles). RADIO, in place of SayUnlock, as
 	-- a tower with one unlocks; SayUnlock follows once it is solved.
 	SayFuse = "Light tower %d is missing its fuse. There's a spare close by. Find it.",
-	SayCode = "Light tower %d's panel is locked. Somebody left the code on a note nearby.",
-	SaySwitches = "Light tower %d's switches go in a set order. It's on a tag nearby.",
-	SayPanel = "Light tower %d's wiring is shot. Fix it at the junction box.",
+	SayCode = "Light tower %d's box is locked. Somebody left the code on a note close by. Find it.",
+	SaySwitches = "Light tower %d's switches go in a set order. It's on a tag close by. Find it.",
+	SayPanel = "Light tower %d's wires are shot. Fix them in the box on its side.",
 	-- Said by the player who took the fuse, or who first read the note or the tag.
 	SayGotFuse = "Got the fuse.",
+	SayFuseIn = "The fuse is in! Now connect it.", -- by the player who fitted it
 	SayReadCode = "The code's %s.",
 	SayReadOrder = "Switch order: %s.",
 	-- The objective while the tower is sealed, in place of ClauseTower.
-	ClauseFuse = "fit a fuse in light tower %d",
-	ClauseCode = "unlock light tower %d's panel",
+	ClauseFuse = "put the fuse in light tower %d",
+	ClauseConnect = "connect the fuse in light tower %d",
+	ClauseCode = "type the code at light tower %d",
 	ClauseSwitches = "set light tower %d's switches",
-	ClausePanel = "fix the wiring at light tower %d",
-	-- The card's bottom row while the target is sealed; %s is the carrier's name, the code or the order.
-	HintFuse = "FIND THE FUSE FOR LIGHT TOWER %d",
-	HintFuseCarry = "BRING THE FUSE TO LIGHT TOWER %d",
-	HintFuseHeld = "%s HAS THE FUSE",
-	HintCode = "FIND THE CODE FOR LIGHT TOWER %d",
-	HintCodeKnown = "ENTER %s AT LIGHT TOWER %d",
-	HintSwitches = "FIND THE SWITCH ORDER FOR LIGHT TOWER %d",
-	HintSwitchesKnown = "THROW %s AT LIGHT TOWER %d",
-	HintPanel = "FIX THE WIRING AT LIGHT TOWER %d",
-	-- The ring readout in a sealed tower's ring; RingSealed when there is nothing more to say.
-	RingSealed = "THIS LIGHT TOWER NEEDS FIXING FIRST",
-	RingFuse = "FIND THE FUSE — FOLLOW THE AMBER MARKER",
-	RingFuseCarry = "FIT THE FUSE AT THE JUNCTION BOX",
-	RingFuseHeld = "%s HAS THE FUSE",
-	RingCode = "FIND THE NOTE WITH THE CODE",
-	RingCodeKnown = "ENTER %s AT THE JUNCTION BOX",
-	RingSwitches = "FIND THE TAG WITH THE ORDER",
-	RingSwitchesKnown = "THROW %s",
-	RingPanel = "FIX THE WIRING AT THE JUNCTION BOX",
+	ClausePanel = "fix the wires at light tower %d",
 	StampReady = "LIGHT TOWER %d READY",
 	StampFuseDropped = "THE FUSE IS DOWN",
+	StampFuseIn = "THE FUSE IS IN",
+	StampCleanFuse = "CLEAN JOB! +%s EACH, %s CHARGED", -- the bonus, for the whole team ("$50", "30%")
 	-- The team arrow while it points at an amber circle; ArrowTower again after.
 	ArrowFuse = "FUSE",
+	ArrowConnect = "CONNECT THE FUSE",
 	ArrowNote = "CODE NOTE",
 	ArrowTag = "SWITCH TAG",
-	PromptFuse = "FUSE", -- TAKE FUSE, and FIT FUSE at the junction box
+	PromptNoFuse = "A FUSE", -- NEEDS A FUSE at the junction box, for anybody who has none
+	PromptFuse = "FUSE", -- TAKE FUSE, and PUT IN THE FUSE at the junction box
+	PromptConnect = "THE FUSE", -- CONNECT THE FUSE at the junction box, once it is in
 	-- The keypad, and the switch and generator panels, opened at the junction box.
 	-- The tower boards' titles share PanelTitle's dot (a dash ran PanelTitle into CLOSE), so
 	-- light towers 2 to 5 read alike.
 	PadHeading = "LIGHT TOWER %d · PANEL",
-	PadStatus = "ENTER THE CODE FROM THE NOTE",
 	SwitchTitle = "LIGHT TOWER %d · SWITCHES",
-	SwitchInstruction = "THROW THE SWITCHES IN THE ORDER ON THE TAG",
 	-- %s: GeneratorConfig.Presentation's title for the panel. A dot, not a dash: with the dash
 	-- LOOM SPLICE, BUS VOLTAGE and PHASE ALIGN ran into CLOSE on the 500-px board.
 	PanelTitle = "LIGHT TOWER %d · %s",
+	--[[ The fuse's board. Its title is all it has to say; the line under it is how
+	     a tile is turned, by what the player is holding. ]]
+	FuseTitle = "CONNECT THE FUSE",
+	FuseTouch = "TAP A TILE TO TURN IT. REACH THE LAMP.",
+	FuseMouse = "CLICK A TILE TO TURN IT. REACH THE LAMP.",
+	FusePad = "A TURNS A TILE. REACH THE LAMP.",
+	FuseMouseBack = "RIGHT CLICK TURNS IT BACK",
+	FusePadBack = "X TURNS IT BACK",
+	FuseBonus = "BONUS %s", -- over a light for every turn a clean job has left; %s is the money
+	FuseLabel = "FUSE",
+	LampLabel = "LAMP",
 	-- The junction box's screen.
 	BoxNoFuse = "NO FUSE",
+	BoxConnect = "CONNECT IT", -- the fuse is in, its wires are not
 	BoxLocked = "LOCKED",
 	BoxSwitches = "SWITCH FAULT",
 	BoxWiring = "WIRING FAULT",
 	BoxReady = "READY",
+	BoxLit = "LIT", -- in its place for as long as the tower is
 	-- What the server answers a press with; a refused TAKE, FIT or OPEN (out of reach) also comes as a Notice.
 	ReplyStepUp = "STEP UP TO IT",
 	ReplyWait = "WAIT",
 	ReplyLocked = "PANEL LOCKED",
 	ReplyWrongCode = "WRONG CODE",
 	ReplyUnlocked = "PANEL UNLOCKED",
-	ReplyWrongOrder = "WRONG ORDER — THE SWITCHES SNAP BACK",
+	ReplyWrongOrder = "WRONG ORDER. START AGAIN",
 	ReplySwitchesSet = "SWITCHES SET",
 	ReplyFault = "FAULT — TRY AGAIN",
 	ReplyFixed = "WIRING FIXED",
+	ReplyConnected = "CONNECTED",
+	ReplyClean = "CONNECTED. CLEAN JOB!",
+	ReplyGap = "NOT CONNECTED YET",
 	ReplyDone = "ALREADY DONE",
 	ReplyFuseTaken = "SOMEBODY ALREADY HAS THE FUSE",
 	ReplyNoFuse = "YOU'RE NOT CARRYING THE FUSE",

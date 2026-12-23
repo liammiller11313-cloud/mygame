@@ -811,7 +811,7 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 		local gore = Registry.find("GoreService")
 		if gore and typeof(gore.spawnBlood) == "function" then
 			local scale = math.clamp(result.dealt / math.max(humanoid.MaxHealth, 1), MIN_BLOOD_SCALE, 1)
-			gore:spawnBlood(ctx.hitPosition, ctx.hitNormal, ctx.direction, scale)
+			gore:spawnBlood(ctx.hitPosition, ctx.hitNormal, ctx.direction, scale, target, ctx)
 		end
 	end
 
@@ -959,6 +959,8 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 
 	local attacker = ctx.attacker
 	if attacker and attacker.Parent then
+		local survivors = Registry.find("SurvivorService")
+		local inSlide = result.killed and not isSurvivor and survivors ~= nil and survivors:isSlideKill(ctx)
 		-- The hitmarker is the player's only proof the server agreed with them.
 		-- It goes out immediately and carries the real, post-multiplier number.
 		--[[ `kind` rides along on a KILL only, and is what lets the client weight
@@ -993,6 +995,8 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 			kind = if result.killed and not isSurvivor
 				then target:GetAttribute(Attributes.Infected.Kind)
 				else nil,
+			-- On a kill made in a slide, and absent from every other: what SLIDE KILL is drawn from.
+			inSlide = if inSlide then true else nil,
 			--[[ WHICH boss, on a boss hit and never on anything else. The client
 			     adds a boss's hits into one damage number, and `isBoss` alone
 			     cannot tell it that a Tank pack is two Tanks, or that the Witch

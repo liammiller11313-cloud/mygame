@@ -34,6 +34,10 @@
 	you are aiming at. Nothing on this path deals damage to anyone — Shove's
 	SelfDamageToPinned is 0 and this file never calls applyDamage at all.
 
+	── AND A SLIDE ─────────────────────────────────────────────────────────────
+	`tackle` is a third way into the shove's stagger, for the Commons a sliding
+	survivor goes through. It has no arc and no button: see the function.
+
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	Targets come from InfectedService's live list rather than a spatial query:
 	during a horde that list is exactly the set we care about, and walking it is
@@ -100,6 +104,11 @@ local MeleeService = {}
 
 local VALIDATION = GameConfig.HitValidation
 local SHOVE = GameConfig.Shove
+local SLIDE = GameConfig.Slide
+--[[ This server's copy of somebody sliding runs a little behind the body their own game
+     moves, and the word about a Common comes from there. So it may be this much further
+     off than a tackle reaches, or already this far behind them. ]]
+local TACKLE_SLACK = 5
 
 -- Same distance gore and ballistics use, for the same reason: a fight across the
 -- map must not cost a distant client anything.
@@ -599,6 +608,12 @@ function MeleeService:start()
 		end
 		MeleeService:shove(player, payload.origin, payload.direction)
 	end))
+
+	trove:add(Remotes.Event.SlideTackle.OnServerEvent:Connect(function(player: Player, bodies: any)
+		if typeof(bodies) == "table" then
+			MeleeService:tackle(player, bodies)
+		end
+	end))
 end
 
 --[[
@@ -1002,6 +1017,80 @@ function MeleeService:shove(player: Player, origin: Vector3, direction: Vector3)
 	end
 
 	return staggered
+end
+
+--[[
+	The Commons a slide goes through. Returns how many it knocked aside.
+
+	The client names them (Client/Input/SlideTackle) a moment before it is on them,
+	since it is the one that knows where it is going. That is all it is believed about:
+	this server has them sliding, the slide has some left to spend, and every body is a
+	living Common in front of them, in reach, with nothing solid between. Each gets a
+	shove's stagger and no damage, off to whichever side of the slide it stands on.
+	Specials and bosses do not move for a slide: they are what ends one.
+]]
+function MeleeService:tackle(player: Player, bodies: { any }): number
+	local survivors = Registry.find("SurvivorService")
+	local character = player.Character
+	local root = character and RigUtil.getRoot(character)
+	if not survivors or not character or not root or not survivors:isSliding(player) then
+		return 0
+	end
+	local velocity = root.AssemblyLinearVelocity
+	local heading = pushDirectionFor(
+		Vector3.zero,
+		root.CFrame.LookVector,
+		if velocity.Magnitude > 1 then velocity else Vector3.zero
+	)
+	-- Nobody in the crowd hides the one behind them.
+	local ignore: { Instance } = survivors:getSurvivorCharacters()
+	local horde = workspace:FindFirstChild("Infected")
+	if horde then
+		table.insert(ignore, horde)
+	end
+
+	local moved = 0
+	for index = 1, SLIDE.TackleMax do
+		local model = bodies[index]
+		if
+			typeof(model) ~= "Instance"
+			or not model:IsA("Model")
+			or model:GetAttribute(Attributes.Infected.Kind) ~= Enums.Infected.Common
+			or not RigUtil.isAlive(model)
+		then
+			continue
+		end
+		local target = RigUtil.getRoot(model)
+		if not target then
+			continue
+		end
+		local offset = target.Position - root.Position
+		local along = offset:Dot(heading)
+		if offset.Magnitude > SLIDE.TackleReach + TACKLE_SLACK or along < -TACKLE_SLACK then
+			continue
+		end
+		if not RaycastUtil.hasLineOfSight(root.Position, target.Position, ignore) then
+			continue
+		end
+		if not survivors:spendTackle(player) then
+			break
+		end
+		-- Dead in front of them there is no side to go to, so they take turns.
+		local aside = Vector3.new(offset.X, 0, offset.Z) - heading * along
+		if aside.Magnitude < 0.3 then
+			aside = heading:Cross(if index % 2 == 0 then -Vector3.yAxis else Vector3.yAxis)
+		end
+		if staggerInfected(model, target, (aside.Unit * 0.85 + heading * 0.55).Unit) then
+			moved += 1
+			if moved == 1 then
+				local audio = Registry.find("AudioService")
+				if audio then
+					audio:playAt(AudioConfig.Impact.Flesh, target.Position)
+				end
+			end
+		end
+	end
+	return moved
 end
 
 Registry.register("MeleeService", MeleeService)

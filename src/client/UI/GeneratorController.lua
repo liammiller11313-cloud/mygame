@@ -35,9 +35,10 @@
 	Campaign's light towers have the other: TowerPuzzleController opens a board
 	the server dealt for a tower's junction box with openFor, a spec says where
 	an answer goes, and panelResult hears back. Towers 4 and 5 draw one of the
-	five above; tower 3 draws a sixth, the switch bank, which only this side
-	knows (no generator is ever dealt it). Neither route's answers touch the
-	other's panel.
+	five above; tower 3 draws a sixth, the switch bank, and tower 1 a seventh,
+	the wires behind its fuse (UI/FuseBoard), which only this side knows (no
+	generator is ever dealt either). Neither route's answers touch the other's
+	panel.
 ]]
 
 local GuiService = game:GetService("GuiService")
@@ -58,7 +59,9 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local BoardPieces = require(script.Parent.BoardPieces)
 local FreeCursor = require(script.Parent.FreeCursor)
+local FuseBoard = require(script.Parent.FuseBoard)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiSound = require(script.Parent.UiSound)
@@ -69,6 +72,7 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 
 local GA = Attributes.Game
@@ -94,8 +98,10 @@ local player = Players.LocalPlayer
 local PANEL_WIDTH = 500
 local PANEL_HEIGHT = 440
 
-local INSTRUCTION_HEIGHT = 38
+local INSTRUCTION_HEIGHT = 32
 local FOOTER_HEIGHT = 36
+-- Under the board: its bed reaches a gap past the tiles (BoardPieces.bed), and stands a gap clear of the footer.
+local UNDER_BODY = LAYOUT.ElementGap + BoardPieces.Gap
 local CLEAR_WIDTH = 118
 
 --[[ How long the panel sits on ONLINE before it closes itself. Long enough to
@@ -108,16 +114,11 @@ local DONE_DWELL = 0.9
      gets no reply at all frees the board again after PENDING_TIMEOUT. ]]
 local REACH = GameConfig.Interaction.Range * 2
 local PENDING_TIMEOUT = 3
+-- A lit lamp the server has not taken (a claim lost, or sent from a step too far away) is said again this often.
+local CLAIM_AGAIN = 1
 
---[[ The gauge, in reference pixels. Tall enough that a needle inside a band is
-     unambiguous on a phone at the 0.75 scale floor. ]]
-local GAUGE_HEIGHT = 54
-local NEEDLE_WIDTH = 4
+-- STOP, in reference pixels.
 local STOP_HEIGHT = 62
-
--- The switch bank's tiles: the colour band across each one's top, and the margin round things inside.
-local SWITCH_BAND = 16
-local SWITCH_INSET = 6
 
 local GeneratorController = {}
 
@@ -211,6 +212,13 @@ local gaugeStep: ((number) -> ())? = nil
      other layout. An upvalue for the same reason as gaugeStep. ]]
 local switchKey: ((number) -> ())? = nil
 
+--[[ A light tower's fuse while its board is up (UI/FuseBoard), when it last said
+     its lamp is lit, and the server's good news while the lamp is still coming
+     on. Upvalues for the same reason. ]]
+local fuse: any = nil
+local claimedAt = -math.huge
+local held: any = nil
+
 -- The keyboard's digits, both rows, as switch numbers.
 local SWITCH_KEYS: { [Enum.KeyCode]: number } = {
 	[Enum.KeyCode.One] = 1,
@@ -253,8 +261,9 @@ local SWITCH_KEYS: { [Enum.KeyCode]: number } = {
 ]]
 local PANEL_CHROME = PANEL.HeaderHeight
 	+ INSTRUCTION_HEIGHT
+	+ LAYOUT.ElementGap
+	+ UNDER_BODY
 	+ FOOTER_HEIGHT
-	+ LAYOUT.ElementGap * 2
 	+ LAYOUT.PanelPadding
 local PANEL_MIN_BODY = 200
 local PANEL_MIN_WIDTH = 320
@@ -275,6 +284,9 @@ local PANEL_MIN_WIDTH = 320
 local function panelSize(): (number, number)
 	local wantWidth = PANEL_WIDTH
 	local wantHeight = PANEL_HEIGHT + (if isTouch() then PANEL.RowHeightTouch else 0)
+	if state.kind == "TowerFuse" then
+		wantWidth, wantHeight = FuseBoard.Width, FuseBoard.Height
+	end
 
 	local camera = Workspace.CurrentCamera
 	local factor = ScaleLayer.getFactor()
@@ -297,12 +309,12 @@ local function bodyHeight(): number
 	     is built in the same frame the panel is resized, and on that frame
 	     AbsoluteSize is still whatever it was before, or zero. ]]
 	local _, height = panelSize()
-	return height
-		- PANEL.HeaderHeight
-		- INSTRUCTION_HEIGHT
-		- FOOTER_HEIGHT
-		- LAYOUT.ElementGap * 2
-		- LAYOUT.PanelPadding
+	return height - PANEL_CHROME
+end
+
+-- And how wide, for the same reason and the same way.
+local function bodyWidth(): number
+	return (panelSize()) - LAYOUT.PanelPadding * 2
 end
 
 --[[ Whether the main menu is up. Same three lines every panel in this folder
@@ -331,6 +343,14 @@ local function cutsceneRunning(): boolean
 	end
 	local ok, running = pcall(cutscene.isRunning, cutscene)
 	return ok and running == true
+end
+
+--[[ Whether a board the server has just dealt may come up: none is, no cutscene
+     has the screen, and its player is still on their feet. The answer to a press
+     is a round trip old, and the watch that closes a board when its player goes
+     down hears only the going down. ]]
+local function mayOpen(): boolean
+	return not state.open and not cutsceneRunning() and not SHUT_STATES[Attributes.get(player, PA.State, "")]
 end
 
 local function callController(name: string, method: string, ...: any)
@@ -383,18 +403,21 @@ end
 
 -- ── the chrome ──────────────────────────────────────────────────────────────
 
---[[ A button with a border and a centred word in it. Every one of the five
-     layouts is made of these, so the touch target, the outline and the hover
-     are decided once. ]]
-local function tile(parent: Instance, name: string): (TextButton, TextLabel, UIStroke)
-	local button = Widgets.button(parent, name)
-	button.BackgroundColor3 = COLOR.PanelRaised
-	button.BackgroundTransparency = 0
-	local stroke = Widgets.stroke(button, COLOR.Border)
-	local label = Widgets.label(button, "Label", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
-	label.Size = UDim2.fromScale(1, 1)
-	label.TextXAlignment = Enum.TextXAlignment.Center
-	return button, label, stroke
+-- What a board is drawn on: the whole of the body, over its bed.
+local function newSheet(): BoardPieces.Sheet
+	local sheet = BoardPieces.sheet(body, bodyWidth(), bodyHeight())
+	sheet:bed()
+	return sheet
+end
+
+--[[ The one line a board can have over its tiles, in the panel's largest type: what
+     everything under it has to add up or turn to. Returns where they start. ]]
+local function readout(sheet: BoardPieces.Sheet, text: string): number
+	local line = sheet:label(sheet.frame, "Target", FONT.Numeric, TEXT.Heading, COLOR.AccentBright)
+	local high = sheet:px(TEXT.Heading + 4)
+	line.Size = UDim2.new(1, 0, 0, high)
+	line.Text = text
+	return high + sheet:px(BoardPieces.Gap)
 end
 
 local function build()
@@ -411,8 +434,12 @@ local function build()
 	local layer = ScaleLayer.new(gui, "Scaled")
 	local chrome = Widgets.panel(layer, trove, "GENERATOR", function()
 		GeneratorController:close()
-	end)
+	end, { whole = true })
 	panel = chrome.frame
+	--[[ Takes the presses that miss a button. Not active, a Frame lets them
+	     through to the scrim behind it, and the scrim closes the screen: a thumb
+	     between two tiles would shut the board. ]]
+	panel.Active = true
 	title = chrome.title
 	closeButton = chrome.close
 
@@ -425,18 +452,7 @@ local function build()
 	body = Widgets.frame(panel, "Body", COLOR.Panel, 1)
 	body.Position =
 		UDim2.fromOffset(LAYOUT.PanelPadding, PANEL.HeaderHeight + INSTRUCTION_HEIGHT + LAYOUT.ElementGap)
-	body.Size = UDim2.new(
-		1,
-		-LAYOUT.PanelPadding * 2,
-		1,
-		-(
-				PANEL.HeaderHeight
-				+ INSTRUCTION_HEIGHT
-				+ FOOTER_HEIGHT
-				+ LAYOUT.ElementGap * 2
-				+ LAYOUT.PanelPadding
-			)
-	)
+	body.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -PANEL_CHROME)
 
 	--[[ CLEAR on the left and the status line filling the rest. CLEAR exists on
 	     every layout because four of the five are sequences: a player who
@@ -448,12 +464,10 @@ local function build()
 	footer.Position = UDim2.new(0, LAYOUT.PanelPadding, 1, -LAYOUT.PanelPadding)
 	footer.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, FOOTER_HEIGHT)
 
-	local stroke
-	clearButton, clearLabel, stroke = tile(footer, "Clear")
-	clearButton.Size = UDim2.fromOffset(CLEAR_WIDTH, FOOTER_HEIGHT)
+	local clear = BoardPieces.on(footer):key(trove, "Clear", 0, 0, CLEAR_WIDTH, FOOTER_HEIGHT, SHAPE.Row)
+	clearButton, clearLabel = clear.button, clear.label
 	clearLabel.Text = "CLEAR"
 	clearLabel.TextSize = TEXT.Small
-	Widgets.outlineHover(trove, clearButton, stroke)
 	trove:connect(clearButton.Activated, function()
 		GeneratorController:reset()
 	end)
@@ -506,8 +520,39 @@ end
 
 	Nothing is checked locally. The panel lights the row it has moved on to and
 	sends all four at once, because it does not know and must not appear to know
-	whether the third one was right.
+	whether the third one was right. The wire it lays goes wherever it was sent.
 ]]
+-- As shares of the board across: a wire's plate and a terminal's key. And how far a cut end sticks out of either.
+local WIRE_PLATE = 0.22
+local WIRE_TERMINAL = 0.46
+local CUT_END = 22
+
+--[[ Whose end this is: its color in a round cap and its name beside it, the two of them
+     in the middle of a tile `w` by `h`. ]]
+local function legend(
+	sheet: BoardPieces.Sheet,
+	parent: Instance,
+	w: number,
+	h: number,
+	wire: any,
+	ink: Color3
+): TextLabel
+	local cap = sheet:even(22)
+	local gap = sheet:px(9)
+	-- As wide as the longest of the names, so that the caps stand under each other.
+	local words = sheet:px(46)
+	local x = (w - cap - gap - words) // 2
+	local y = h // 2
+	sheet:disc("Dot", x + cap // 2, y, cap, wire.color:Lerp(COLOR.Background, 0.5), parent)
+	sheet:disc("Dot", x + cap // 2, y, sheet:even(16), wire.color, parent)
+	local name = sheet:label(parent, "Name", FONT.Heading, TEXT.Body, ink)
+	name.Position = UDim2.fromOffset(x + cap + gap, 0)
+	name.Size = UDim2.new(1, -(x + cap + gap), 1, 0)
+	name.TextXAlignment = Enum.TextXAlignment.Left
+	name.Text = wire.name
+	return name
+end
+
 local function buildWireMatch()
 	local wires = state.challenge.wires or {}
 	local terminals = state.challenge.terminals or {}
@@ -516,10 +561,22 @@ local function buildWireMatch()
 		return
 	end
 
-	local rowHeight = bodyHeight() // count
-	local wireRows: { Frame } = {}
-	local wireDots: { Frame } = {}
-	local wireStrokes: { UIStroke } = {}
+	local sheet = newSheet()
+	local width = sheet.width
+	local rows = sheet:cells(sheet.height, count)
+	local plateWidth = math.round(width * WIRE_PLATE)
+	local keyWidth = math.round(width * WIRE_TERMINAL)
+	local cut = sheet:px(CUT_END)
+	-- The tips of the cut ends: what a wire that is laid has to join.
+	local left, right = plateWidth + cut, width - keyWidth - cut
+	local function middle(index: number): number
+		return rows[index].at + rows[index].size // 2
+	end
+
+	local plates: { Frame } = {}
+	local names: { TextLabel } = {}
+	local lines: { UIStroke } = {}
+	local lights: { (on: boolean) -> () } = {}
 
 	--[[ Spliced is dim, next is bright, not-yet is normal. Three states rather
 	     than two, because "which row am I answering" is the only thing this
@@ -529,65 +586,95 @@ local function buildWireMatch()
 		for index = 1, count do
 			local done = index <= #state.answer
 			local active = index == #state.answer + 1
-			wireRows[index].BackgroundTransparency = if done then 0.6 else 0
-			wireDots[index].BackgroundTransparency = if done then 0.6 else 0
-			wireStrokes[index].Color = if active then COLOR.AccentBright else COLOR.Border
+			plates[index].BackgroundColor3 = if done
+				then COLOR.PanelRaised:Lerp(COLOR.Background, 0.6)
+				else COLOR.PanelRaised
+			names[index].TextTransparency = if done then 0.5 else 0
+			lines[index].Color = if active then COLOR.AccentBright else COLOR.Border
+			lights[index](active)
 		end
 		setStatus(string.format("%d / %d SPLICED", #state.answer, count), COLOR.TextSecondary)
 	end
 
-	for index = 1, count do
-		local y = (index - 1) * rowHeight
-		local rowInset = 4
+	--[[ A laid wire goes across, up or down, and across. Each has an upright of its
+	     own to do it in, so no two of them run into one line: one that goes down takes
+	     the furthest right that the wires above it leave it, and one that goes up the
+	     furthest left, which is where they cross each other least. ]]
+	local taken: { [number]: boolean } = {}
+	local function laneFor(from: number, to: number): number
+		local wanted = if to > from then count - from + 1 else from
+		local lane = wanted
+		for away = 0, count - 1 do
+			local nearer = if wanted - away >= 1 and not taken[wanted - away] then wanted - away else nil
+			local further = if wanted + away <= count and not taken[wanted + away] then wanted + away else nil
+			local free = nearer or further
+			if free then
+				lane = free
+				break
+			end
+		end
+		taken[lane] = true
+		local bend = sheet:px(BoardPieces.Bend)
+		local first, last = left + bend, right - bend
+		return math.round(first + (last - first) * (lane - 1) / math.max(count - 1, 1))
+	end
 
-		--[[ The wire. A swatch and its NAME, because a puzzle whose only channel
+	--[[ What the player pressed, right or wrong: this wire to that terminal, in this
+	     wire's color, and a sleeve where it meets the other end. ]]
+	local function lay(wire: number, terminal: number)
+		local join = right + cut // 2
+		sheet:wire(
+			Vector2.new(plateWidth + sheet:px(2), middle(wire)),
+			Vector2.new(join, middle(terminal)),
+			if wire == terminal then left else laneFor(wire, terminal),
+			GeneratorConfig.wire(wires[wire]).color
+		)
+		local w, h = sheet:even(14), sheet:even(22)
+		local sleeve = sheet:box(
+			"Sleeve",
+			join - w // 2,
+			middle(terminal) - h // 2,
+			w,
+			h,
+			BoardPieces.Metal,
+			SHAPE.Piece
+		)
+		Widgets.stroke(sleeve, COLOR.Background, sheet:px(2))
+	end
+
+	for index = 1, count do
+		local row, y = rows[index], middle(index)
+		--[[ The wire. Its color and its NAME, because a puzzle whose only channel
 		     is hue is a puzzle a colourblind player cannot do — and this is
 		     optional content in a co-op game, which is the version of
 		     "inaccessible" where your team goes and does it without you. ]]
-		local row = Widgets.frame(body, "Wire" .. index, COLOR.PanelRaised, 0)
-		row.Position = UDim2.fromOffset(0, y)
-		row.Size = UDim2.new(0.46, 0, 0, rowHeight - rowInset)
-		wireStrokes[index] = Widgets.stroke(row, COLOR.Border)
-		wireRows[index] = row
-
 		local wire = GeneratorConfig.wire(wires[index])
-		local dot = Widgets.frame(row, "Dot", wire.color, 0)
-		dot.AnchorPoint = Vector2.new(0, 0.5)
-		dot.Position = UDim2.new(0, 8, 0.5, 0)
-		dot.Size = UDim2.fromOffset(22, 22)
-		wireDots[index] = dot
-
-		local name = Widgets.label(row, "Name", FONT.Heading, TEXT.Small, COLOR.TextPrimary)
-		name.Position = UDim2.fromOffset(38, 0)
-		name.Size = UDim2.new(1, -46, 1, 0)
-		name.Text = wire.name
+		lights[index] = sheet:light(left - sheet:px(4), y, 40, COLOR.AccentBright)
+		sheet:cutEnd(plateWidth, y, cut, false, wire.color)
+		local plate =
+			sheet:box("Wire" .. index, 0, row.at, plateWidth, row.size, COLOR.PanelRaised, SHAPE.Tile)
+		lines[index] = sheet:edge(plate, SHAPE.Tile)
+		plates[index] = plate
+		names[index] = legend(sheet, plate, plateWidth, row.size, wire, COLOR.TextPrimary)
 
 		--[[ The terminal. A button, and the only half of the row that is
 		     pressable — the wires are a legend, not a control. ]]
 		local terminal = GeneratorConfig.wire(terminals[index])
-		local button, label, stroke = tile(body, "Terminal" .. index)
-		button.AnchorPoint = Vector2.new(1, 0)
-		button.Position = UDim2.new(1, 0, 0, y)
-		button.Size = UDim2.new(0.46, 0, 0, rowHeight - rowInset)
-		label.Text = terminal.name
-		label.TextSize = TEXT.Small
-		label.TextColor3 = terminal.color
-		Widgets.outlineHover(bodyTrove, button, stroke)
+		sheet:cutEnd(width - keyWidth, y, cut, true, terminal.color)
+		local key = sheet:key(bodyTrove, "Terminal" .. index, width - keyWidth, row.at, keyWidth, row.size)
+		key.label.Visible = false
+		legend(sheet, key.face, keyWidth, row.size, terminal, terminal.color)
 		if index == 1 then
-			state.firstButton = button
+			state.firstButton = key.button
 		end
 
-		local terminalDot = Widgets.frame(button, "Dot", terminal.color, 0)
-		terminalDot.AnchorPoint = Vector2.new(0, 0.5)
-		terminalDot.Position = UDim2.new(0, 8, 0.5, 0)
-		terminalDot.Size = UDim2.fromOffset(22, 22)
-
-		bodyTrove:connect(button.Activated, function()
+		bodyTrove:connect(key.button.Activated, function()
 			if not accepting() or #state.answer >= count then
 				return
 			end
 			table.insert(state.answer, index)
 			UiSound.play(AudioConfig.Generator.Press)
+			lay(#state.answer, index)
 			refresh()
 			if #state.answer >= count then
 				submit()
@@ -611,6 +698,58 @@ end
 	first and half want the highest, so a player who has done it before still has
 	to read the line — and one who assumes gets a fault rather than a generator.
 ]]
+--[[ Down a tall plate with something to throw on it: where its name starts, where its
+     lamp and its slot are, and under the slot the room for the turn it was thrown in.
+     Across it, the slot. And how much of the slot a breaker's handle has. ]]
+local BANK = table.freeze({ Name = 10, Lamp = 54, Slot = 74, Foot = 46, Across = 52, Grip = 0.4 })
+
+type Bank = {
+	button: TextButton,
+	name: TextLabel,
+	lamp: (on: boolean) -> (),
+	mark: (text: string) -> (),
+	throw: BoardPieces.Throw,
+}
+
+-- One breaker, or (`knob`) one switch of a tower's bank, `color` its light.
+local function drawBank(
+	sheet: BoardPieces.Sheet,
+	name: string,
+	column: BoardPieces.Cell,
+	color: Color3,
+	knob: boolean
+): Bank
+	local height = sheet.height
+	local throw: BoardPieces.Throw
+	local button = sheet:plate(bodyTrove, name, column.at, 0, column.size, height, function(down: boolean)
+		throw.hold(down and accepting())
+	end).button
+	local x = column.size // 2
+	local label = sheet:label(button, "Label", FONT.Heading, TEXT.Large, COLOR.TextPrimary)
+	label.Position = UDim2.fromOffset(0, sheet:px(BANK.Name))
+	label.Size = UDim2.new(1, 0, 0, sheet:px(TEXT.Large + 6))
+
+	local across = sheet:even(BANK.Across)
+	local slot = height - sheet:px(BANK.Slot) - sheet:px(BANK.Foot)
+	throw = sheet:throw(
+		x,
+		sheet:px(BANK.Slot),
+		across,
+		slot,
+		if knob then across - sheet:px(4) * 2 else math.round(slot * BANK.Grip),
+		color,
+		knob,
+		button
+	)
+	return {
+		button = button,
+		name = label,
+		lamp = sheet:lamp("Lamp", x, sheet:px(BANK.Lamp), 12, color, button),
+		mark = sheet:badge("Mark", x, height - sheet:px(BANK.Foot) // 2, 28, button),
+		throw = throw,
+	}
+end
+
 local function buildBreakerOrder()
 	local ratings = state.challenge.ratings or {}
 	local count = #ratings
@@ -635,37 +774,30 @@ local function buildBreakerOrder()
 		then "THROW THE BREAKERS FROM LOWEST RATING TO HIGHEST"
 		else "THROW THE BREAKERS FROM HIGHEST RATING TO LOWEST"
 
-	local width = 1 / count
-	local marks: { TextLabel } = {}
+	local sheet = newSheet()
+	local columns = sheet:cells(sheet.width, count)
+	local banks: { Bank } = {}
 
-	--[[ The order the player put each breaker in, under its rating. Without it a
+	--[[ The order the player put each breaker in, under it. Without it a
 	     half-finished sequence is invisible and CLEAR is the only way to be sure
 	     what you have already thrown. ]]
 	local function refresh()
 		for index = 1, count do
 			local at = table.find(state.answer, index)
-			marks[index].Text = if at then tostring(at) else ""
+			banks[index].mark(if at then tostring(at) else "")
+			banks[index].lamp(at ~= nil)
 		end
 		setStatus(string.format("%d / %d THROWN", #state.answer, count), COLOR.TextSecondary)
 	end
 
 	for index = 1, count do
-		local button, label, stroke = tile(body, "Breaker" .. index)
-		button.Position = UDim2.new(width * (index - 1), 3, 0, 0)
-		button.Size = UDim2.new(width, -6, 1, 0)
-		label.Text = string.format("%dA", ratings[index])
-		label.Position = UDim2.fromOffset(0, -12)
-		Widgets.outlineHover(bodyTrove, button, stroke)
+		local bank = drawBank(sheet, "Breaker" .. index, columns[index], COLOR.Accent, false)
+		local button = bank.button
+		bank.name.Text = string.format("%dA", ratings[index])
+		banks[index] = bank
 		if index == 1 then
 			state.firstButton = button
 		end
-
-		local mark = Widgets.label(button, "Mark", FONT.Numeric, TEXT.Small, COLOR.AccentBright)
-		mark.AnchorPoint = Vector2.new(0.5, 1)
-		mark.Position = UDim2.new(0.5, 0, 1, -8)
-		mark.Size = UDim2.new(1, 0, 0, TEXT.Small + 2)
-		mark.TextXAlignment = Enum.TextXAlignment.Center
-		marks[index] = mark
 
 		bodyTrove:connect(button.Activated, function()
 			if not accepting() or #state.answer >= count then
@@ -679,6 +811,7 @@ local function buildBreakerOrder()
 			end
 			table.insert(state.answer, index)
 			UiSound.play(AudioConfig.Generator.Press)
+			bank.throw.up()
 			refresh()
 			if #state.answer >= count then
 				submit()
@@ -700,6 +833,47 @@ end
 	be able to correct it without starting again — and it is why this layout
 	keeps a `picked` set beside the answer list.
 ]]
+--[[ A battery on a cell's key, to the left of its volts: the cap, the case, and as much
+     charge in it as its volts are of the strongest one's. Returns what lights it. ]]
+local function battery(
+	sheet: BoardPieces.Sheet,
+	key: BoardPieces.Key,
+	w: number,
+	h: number,
+	share: number
+): (on: boolean) -> ()
+	local across, tall = sheet:even(34), math.min(sheet:px(66), math.round(h * 0.6))
+	local cap = sheet:px(5)
+	local gap = sheet:px(14)
+	local words = sheet:px(48)
+	local x = (w - across - gap - words) // 2
+	local y = (h - tall + cap) // 2
+	local nub = sheet:even(14)
+	sheet:box("Cap", x + (across - nub) // 2, y - cap, nub, cap * 3, BoardPieces.MetalDark, 3, key.face)
+	local case = sheet:box("Battery", x, y, across, tall, BoardPieces.Hollow, SHAPE.Row, key.face)
+	local line = Widgets.stroke(case, BoardPieces.MetalDark, sheet:px(LAYOUT.BorderThickness))
+	local inset = sheet:px(4)
+	local charge = math.max(math.round((tall - inset * 2) * share), sheet:px(SHAPE.Row))
+	local fill = sheet:box(
+		"Charge",
+		inset,
+		tall - inset - charge,
+		across - inset * 2,
+		charge,
+		COLOR.AccentDim,
+		SHAPE.Row - 4,
+		case
+	)
+	key.label.Position = UDim2.fromOffset(x + across + gap, 0)
+	key.label.Size = UDim2.new(0, words, 1, 0)
+	key.label.TextXAlignment = Enum.TextXAlignment.Left
+	key.label.TextSize = TEXT.Large * sheet.unit
+	return function(on: boolean)
+		fill.BackgroundColor3 = if on then COLOR.AccentBright else COLOR.AccentDim
+		line.Color = if on then COLOR.Accent else BoardPieces.MetalDark
+	end
+end
+
 local function buildVoltageMatch()
 	local cells = state.challenge.cells or {}
 	local target = tonumber(state.challenge.target) or 0
@@ -714,17 +888,13 @@ local function buildVoltageMatch()
 	     different problem from two. ]]
 	instruction.Text = string.format("SELECT %d CELLS THAT ADD UP TO THE BUS TARGET", pick)
 
-	local header = Widgets.label(body, "Target", FONT.Numeric, TEXT.Heading, COLOR.AccentBright)
-	header.Size = UDim2.new(1, 0, 0, TEXT.Heading + 6)
-	header.TextXAlignment = Enum.TextXAlignment.Center
-	header.Text = string.format("BUS TARGET  %dV", target)
-
-	local columns = 3
-	local rows = math.ceil(count / columns)
-	local gridTop = TEXT.Heading + 12
-	local gridHeight = math.max(bodyHeight() - gridTop, 60)
-	local buttons: { TextButton } = {}
-	local strokes: { UIStroke } = {}
+	local sheet = newSheet()
+	local gridTop = readout(sheet, string.format("BUS TARGET  %dV", target))
+	local columns = sheet:cells(sheet.width, 3)
+	local rows = sheet:cells(sheet.height - gridTop, math.ceil(count / 3))
+	local most = math.max(table.unpack(cells))
+	local keys: { BoardPieces.Key } = {}
+	local charges: { (on: boolean) -> () } = {}
 
 	--[[ The running total beside the target, which is the whole reason this is
 	     an addition puzzle rather than a search: a player two cells in can see
@@ -733,8 +903,8 @@ local function buildVoltageMatch()
 		local sum = 0
 		for index = 1, count do
 			local on = state.picked[index] == true
-			strokes[index].Color = if on then COLOR.AccentBright else COLOR.Border
-			buttons[index].BackgroundTransparency = if on then 0.35 else 0
+			keys[index].paint(if on then COLOR.AccentBright else COLOR.Border)
+			charges[index](on)
 			if on then
 				sum += cells[index]
 			end
@@ -746,27 +916,12 @@ local function buildVoltageMatch()
 	end
 
 	for index = 1, count do
-		local column = (index - 1) % columns
-		local row = (index - 1) // columns
-		local button, label, stroke = tile(body, "Cell" .. index)
-		button.Position = UDim2.new(column / columns, 3, 0, gridTop + row * (gridHeight // rows))
-		button.Size = UDim2.new(1 / columns, -6, 0, (gridHeight // rows) - 6)
-		label.Text = string.format("%dV", cells[index])
-		--[[ Not Widgets.outlineHover: the same stroke carries the selection,
-		     and a plain hover-out painted a picked cell back to unpicked. ]]
-		local function rest(): Color3
-			return if state.picked[index] == true then COLOR.AccentBright else COLOR.Border
-		end
-		bodyTrove:connect(button.MouseEnter, function()
-			if state.picked[index] ~= true then
-				stroke.Color = COLOR.BorderBright
-			end
-		end)
-		bodyTrove:connect(button.MouseLeave, function()
-			stroke.Color = rest()
-		end)
-		buttons[index] = button
-		strokes[index] = stroke
+		local column, row = columns[(index - 1) % 3 + 1], rows[(index - 1) // 3 + 1]
+		local key = sheet:key(bodyTrove, "Cell" .. index, column.at, gridTop + row.at, column.size, row.size)
+		local button = key.button
+		keys[index] = key
+		charges[index] = battery(sheet, key, column.size, row.size, cells[index] / most)
+		key.label.Text = string.format("%dV", cells[index])
 		if index == 1 then
 			state.firstButton = button
 		end
@@ -817,6 +972,112 @@ end
 	client can therefore always stop it perfectly; see this file's header and
 	GeneratorConfig's for why that is the correct trade rather than a hole.
 ]]
+-- Degrees the needle travels, from where it starts down on the left, over the top, to down on the right.
+local GAUGE_TURN = 270
+local GAUGE_START = -GAUGE_TURN / 2
+-- The dial from its rim inward, in reference pixels: the rim, the track's middle, and the track across.
+local GAUGE_RIM = 4
+local GAUGE_TRACK_IN = 18
+local GAUGE_TRACK = 18
+-- Between two of its lamps, in degrees.
+local GAUGE_LAMPS = 18
+local GAUGE_FACE = Color3.fromRGB(24, 23, 18)
+
+type Gauge = {
+	needle: (at: number) -> (), -- 0 to 1
+	band: (low: number, high: number) -> (),
+	stage: (stage: number) -> (),
+}
+
+--[[
+	The gauge, on the pipe it measures, in the upper `room` of the sheet: a round dial, a
+	track round it with the green band in it, and the needle. The part of the track the
+	needle never reaches, at the bottom, has a lamp for every stage.
+
+	The dial's face is one flat color, because the band's two sides are cut to a curve
+	with it (BoardPieces, arc).
+]]
+local function drawGauge(sheet: BoardPieces.Sheet, room: number, widest: number, stages: number): Gauge
+	local gap = sheet:px(BoardPieces.Gap)
+	local across = (math.min(room - gap * 2, sheet.width) // 2) * 2
+	local x, y = sheet.width // 2, gap + across // 2
+
+	-- The pipe comes up from under STOP on one side and goes down behind it on the other.
+	local flange, high = sheet:px(12), sheet:even(50)
+	for _, side in { -1, 1 } do
+		sheet:pipe(x, y, x + side * (x - sheet:px(34)), room + sheet:px(SHAPE.Tile))
+		local out = across // 2 + gap
+		local at = if side < 0 then x - out - flange else x + out
+		sheet:box("Flange", at, y - high // 2, flange, high, BoardPieces.Metal, SHAPE.Piece)
+	end
+
+	local rim = sheet:px(GAUGE_RIM)
+	local track = sheet:even(GAUGE_TRACK)
+	local radius = across // 2 - sheet:px(GAUGE_TRACK_IN)
+	local face = sheet:disc("Gauge", x, y, across - rim * 2, GAUGE_FACE)
+	Widgets.stroke(face, BoardPieces.MetalDark, rim)
+	local center = across // 2 - rim
+	sheet:ring("Track", center, center, radius * 2, track, BoardPieces.Hollow, face)
+	local band = sheet:arc(
+		center,
+		center,
+		radius,
+		track,
+		widest * GAUGE_TURN,
+		COLOR.Hazard:Lerp(COLOR.Background, 0.15),
+		GAUGE_FACE,
+		face
+	)
+	-- A place on the dial: an angle, and how far out from its middle.
+	local function around(degrees: number, out: number): (number, number)
+		local angle = math.rad(degrees)
+		return math.round(center + math.sin(angle) * out), math.round(center - math.cos(angle) * out)
+	end
+	for mark = 0, 10 do
+		local mx, my = around(GAUGE_START + GAUGE_TURN * mark / 10, radius - track // 2 - sheet:px(10))
+		sheet:disc("Mark", mx, my, sheet:even(if mark % 5 == 0 then 7 else 4), COLOR.TextDim, face)
+	end
+
+	local lamps: { (on: boolean) -> () } = {}
+	for stage = 1, stages do
+		local lx, ly = around(180 + ((stages + 1) / 2 - stage) * GAUGE_LAMPS, radius)
+		lamps[stage] = sheet:lamp("Stage" .. stage, lx, ly, 10, COLOR.AccentBright, face)
+	end
+	local label = sheet:label(face, "Stage", FONT.Heading, TEXT.Body, COLOR.TextSecondary)
+	label.Position = UDim2.fromOffset(0, center + math.round(radius * 0.44))
+	label.Size = UDim2.new(1, 0, 0, sheet:px(TEXT.Body + 4))
+
+	local turn = sheet:needle(
+		center,
+		center,
+		sheet:px(12),
+		radius + track // 2 - sheet:px(2),
+		sheet:even(7),
+		COLOR.TextPrimary,
+		face
+	)
+	sheet:disc("Hub", center, center, sheet:even(34), BoardPieces.MetalDark, face)
+	sheet:disc("Hub", center, center, sheet:even(26), BoardPieces.Metal, face)
+	sheet:disc("Hub", center, center, sheet:even(8), BoardPieces.Hollow, face)
+
+	local function needle(at: number)
+		turn(GAUGE_START + GAUGE_TURN * at)
+	end
+	needle(0)
+	return {
+		needle = needle,
+		band = function(low: number, high: number)
+			band(GAUGE_START + GAUGE_TURN * low, GAUGE_START + GAUGE_TURN * high)
+		end,
+		stage = function(now: number)
+			label.Text = string.format("STAGE %d OF %d", now, stages)
+			for stage, lit in lamps do
+				lit(stage <= now)
+			end
+		end,
+	}
+end
+
 local function buildPressureValve()
 	local stages = state.challenge.stages or {}
 	local span = tonumber(state.challenge.span) or GeneratorConfig.GaugeSpan
@@ -824,32 +1085,21 @@ local function buildPressureValve()
 		return
 	end
 
-	local track = Widgets.frame(body, "Gauge", COLOR.Background, 0.15)
-	track.AnchorPoint = Vector2.new(0, 0.5)
-	track.Position = UDim2.new(0, 0, 0.42, 0)
-	track.Size = UDim2.new(1, 0, 0, GAUGE_HEIGHT)
-	Widgets.stroke(track, COLOR.Border)
+	local sheet = newSheet()
+	local stopHeight = sheet:px(STOP_HEIGHT)
+	local widest = 0
+	for _, stage in stages do
+		widest = math.max(widest, stage.high - stage.low)
+	end
+	local gauge = drawGauge(sheet, sheet.height - stopHeight, widest / span, #stages)
 
-	local band = Widgets.frame(track, "Band", COLOR.Hazard, 0.35)
-	band.Size = UDim2.new(0, 0, 1, 0)
-
-	local needle = Widgets.frame(track, "Needle", COLOR.TextPrimary, 0)
-	needle.AnchorPoint = Vector2.new(0.5, 0)
-	needle.Size = UDim2.new(0, NEEDLE_WIDTH, 1, 0)
-
-	local stageLabel = Widgets.label(body, "Stage", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
-	stageLabel.Position = UDim2.fromOffset(0, 0)
-	stageLabel.Size = UDim2.new(1, 0, 0, TEXT.Small + 4)
-	stageLabel.TextXAlignment = Enum.TextXAlignment.Center
-
-	local stop, stopText, stopStroke = tile(body, "Stop")
-	stop.AnchorPoint = Vector2.new(0.5, 1)
-	stop.Position = UDim2.new(0.5, 0, 1, 0)
-	stop.Size = UDim2.new(1, 0, 0, STOP_HEIGHT)
-	stopText.Text = "STOP"
-	stopText.TextSize = TEXT.Large
-	Widgets.outlineHover(bodyTrove, stop, stopStroke)
-	state.firstButton = stop
+	local stop = sheet:key(bodyTrove, "Stop", 0, sheet.height - stopHeight, sheet.width, stopHeight)
+	stop.label.Text = "STOP"
+	stop.label.TextSize = TEXT.Large * sheet.unit
+	-- The wheel and the word in the middle together.
+	stop.label.Position = UDim2.fromOffset(sheet:px(21), 0)
+	sheet:wheel(sheet.width // 2 - sheet:px(24), sheet:px(STOP_HEIGHT - 3) // 2, 30, COLOR.Danger, stop.face)
+	state.firstButton = stop.button
 
 	--[[ Redrawn on every stage rather than tweened between them. The band moves
 	     and changes width at the same instant the needle restarts, and a player
@@ -860,9 +1110,8 @@ local function buildPressureValve()
 		if not stage then
 			return
 		end
-		band.Position = UDim2.new(stage.low / span, 0, 0, 0)
-		band.Size = UDim2.new((stage.high - stage.low) / span, 0, 1, 0)
-		stageLabel.Text = string.format("STAGE %d OF %d", state.stage, #stages)
+		gauge.band(stage.low / span, stage.high / span)
+		gauge.stage(state.stage)
 		setStatus("HOLD STEADY", COLOR.TextSecondary)
 	end
 
@@ -882,10 +1131,10 @@ local function buildPressureValve()
 			state.needle = 0
 			state.sweep = 1
 		end
-		needle.Position = UDim2.new(state.needle / span, 0, 0, 0)
+		gauge.needle(state.needle / span)
 	end
 
-	bodyTrove:connect(stop.Activated, function()
+	bodyTrove:connect(stop.button.Activated, function()
 		if not accepting() or not state.running then
 			return
 		end
@@ -930,6 +1179,59 @@ end
 	copy, because asking a client what it thinks the answer is and then checking
 	its arithmetic against itself is not a check.
 ]]
+-- How much of a dial's plate its window has, and the room for the lamps on either side of its knob.
+local DIAL_WINDOW = 0.36
+local DIAL_LAMPS = 26
+
+type Dial = {
+	plate: BoardPieces.Plate,
+	number: TextLabel,
+	line: UIStroke, -- round its window
+	turn: (step: number, still: boolean?) -> (),
+}
+
+--[[ One dial: the number it stands at in a window, and under that its knob, in the middle
+     of what is left of the plate. A plate can be a pixel wider than the next, and the
+     knobs are all sized for the narrowest. ]]
+local function drawDial(
+	sheet: BoardPieces.Sheet,
+	index: number,
+	column: BoardPieces.Cell,
+	narrowest: number,
+	top: number,
+	steps: number,
+	target: number
+): Dial
+	local height = sheet.height - top
+	local plate = sheet:plate(bodyTrove, "Dial" .. index, column.at, top, column.size, height)
+	local inset = sheet:px(SHAPE.Row)
+	local tall = math.round(height * DIAL_WINDOW)
+	local window = sheet:box(
+		"Window",
+		inset,
+		inset,
+		column.size - inset * 2,
+		tall,
+		BoardPieces.Hollow,
+		SHAPE.Row,
+		plate.button
+	)
+	local room = height - tall - inset
+	return {
+		plate = plate,
+		number = sheet:label(window, "Label", FONT.Heading, TEXT.Display, COLOR.TextPrimary),
+		line = sheet:edge(window, SHAPE.Row),
+		turn = sheet:knob(
+			column.size // 2,
+			tall + inset + room // 2,
+			math.min(narrowest, room) / sheet.unit - DIAL_LAMPS * 2,
+			steps,
+			target,
+			plate.button
+		),
+	}
+end
+
 local function buildPhaseAlign()
 	local dealt = state.challenge.dials or {}
 	local target = tonumber(state.challenge.target) or 0
@@ -939,28 +1241,30 @@ local function buildPhaseAlign()
 		return
 	end
 
-	local header = Widgets.label(body, "Target", FONT.Numeric, TEXT.Heading, COLOR.AccentBright)
-	header.Size = UDim2.new(1, 0, 0, TEXT.Heading + 6)
-	header.TextXAlignment = Enum.TextXAlignment.Center
-	header.Text = string.format("ALIGN EVERY DIAL TO %d", target)
+	local sheet = newSheet()
+	local top = readout(sheet, string.format("ALIGN EVERY DIAL TO %d", target))
+	local columns = sheet:cells(sheet.width, count)
+	local narrowest = columns[1].size
+	for _, column in columns do
+		narrowest = math.min(narrowest, column.size)
+	end
+	local dials: { Dial } = {}
 
-	local top = TEXT.Heading + 14
-	local height = math.max(bodyHeight() - top, 60)
-	local labels: { TextLabel } = {}
-	local strokes: { UIStroke } = {}
-
-	--[[ A dial on the target is green and outlined; everything else is plain.
+	--[[ A dial on the target is lit and outlined; everything else is plain.
 	     The count under it is what tells a player whether the press they just
 	     made helped, which on a coupled board is not obvious from the dials
 	     alone. ]]
-	local function refresh()
+	local function refresh(still: boolean?)
 		local right = 0
 		for index = 1, count do
 			local value = state.dials[index] or 0
-			labels[index].Text = tostring(value)
 			local on = value == target
-			labels[index].TextColor3 = if on then COLOR.HealthGood else COLOR.TextPrimary
-			strokes[index].Color = if on then COLOR.AccentBright else COLOR.Border
+			local dial = dials[index]
+			dial.number.Text = tostring(value)
+			dial.number.TextColor3 = if on then COLOR.AccentBright else COLOR.TextPrimary
+			dial.line.Color = if on then COLOR.Accent else COLOR.Border
+			dial.turn(value, still)
+			dial.plate.paint(if on then COLOR.AccentBright else COLOR.Border)
 			if on then
 				right += 1
 			end
@@ -969,24 +1273,9 @@ local function buildPhaseAlign()
 	end
 
 	for index = 1, count do
-		local button, label, stroke = tile(body, "Dial" .. index)
-		button.Position = UDim2.new((index - 1) / count, 4, 0, top)
-		button.Size = UDim2.new(1 / count, -8, 0, height)
-		label.TextSize = TEXT.Display
-		-- The aligned outline shares this stroke; see the VoltageMatch cells.
-		local function aligned(): boolean
-			return (state.dials[index] or 0) == target
-		end
-		bodyTrove:connect(button.MouseEnter, function()
-			if not aligned() then
-				stroke.Color = COLOR.BorderBright
-			end
-		end)
-		bodyTrove:connect(button.MouseLeave, function()
-			stroke.Color = if aligned() then COLOR.AccentBright else COLOR.Border
-		end)
-		labels[index] = label
-		strokes[index] = stroke
+		local dial = drawDial(sheet, index, columns[index], narrowest, top, modulus, target)
+		local button = dial.plate.button
+		dials[index] = dial
 		if index == 1 then
 			state.firstButton = button
 		end
@@ -1030,7 +1319,7 @@ local function buildPhaseAlign()
 		end)
 	end
 
-	refresh()
+	refresh(true)
 end
 
 -- ── 6. a light tower's switch bank ──────────────────────────────────────────
@@ -1070,9 +1359,9 @@ end
 	order never does. The answer is the switches' places in the order thrown,
 	the shape every layout here sends.
 
-	Each switch is a tall tile: a band in its wire's colour, its NAME large
-	(the colour is never the only channel), and under it the place it was
-	thrown in, as the breakers show theirs. A small [n] shows the key that
+	Each switch is a tall plate: its NAME large (the colour is never the only
+	channel), a knob in its wire's colour in a slot, and under it the place it was
+	thrown in, as the breakers show theirs. A small key cap shows the key that
 	throws it, on a keyboard only, in the corner, quiet, so nobody takes it
 	for the order. Thrown once each; the bank sends itself at the full count,
 	and a wrong order snaps them all back (panelResult redraws the board).
@@ -1083,16 +1372,16 @@ local function buildTowerSwitches()
 	if count < 1 then
 		return
 	end
+	local sheet = newSheet()
 	local keyboard = onKeyboard()
-	local width = 1 / count
-	local tiles: { TextButton } = {}
-	local marks: { TextLabel } = {}
+	local columns = sheet:cells(sheet.width, count)
+	local banks: { Bank } = {}
 
 	local function refresh()
 		for index = 1, count do
 			local at = table.find(state.answer, index)
-			marks[index].Text = if at then tostring(at) else ""
-			tiles[index].BackgroundTransparency = if at then 0.35 else 0
+			banks[index].mark(if at then tostring(at) else "")
+			banks[index].lamp(at ~= nil)
 		end
 		setStatus(string.format("%d / %d THROWN", #state.answer, count), COLOR.TextSecondary)
 	end
@@ -1103,6 +1392,7 @@ local function buildTowerSwitches()
 		end
 		table.insert(state.answer, index)
 		UiSound.play(AudioConfig.Generator.Press)
+		banks[index].throw.up()
 		refresh()
 		if #state.answer >= count then
 			submit()
@@ -1111,42 +1401,35 @@ local function buildTowerSwitches()
 
 	for index = 1, count do
 		local wire = wireNamed(colours[index])
-		local button, label, stroke = tile(body, "Switch" .. index)
-		button.Position = UDim2.new(width * (index - 1), 3, 0, 0)
-		button.Size = UDim2.new(width, -6, 1, 0)
-		Widgets.outlineHover(bodyTrove, button, stroke)
-		tiles[index] = button
+		local bank = drawBank(sheet, "Switch" .. index, columns[index], wire.color, true)
+		local button = bank.button
+		banks[index] = bank
 		if index == 1 then
 			state.firstButton = button
 		end
-
-		local band = Widgets.frame(button, "Band", wire.color, 0)
-		band.Position = UDim2.fromOffset(SWITCH_INSET, SWITCH_INSET)
-		band.Size = UDim2.new(1, -SWITCH_INSET * 2, 0, SWITCH_BAND)
-
-		label.Text = wire.name
-		label.TextScaled = true
-		label.AnchorPoint = Vector2.new(0.5, 0.5)
-		label.Position = UDim2.fromScale(0.5, 0.5)
-		label.Size = UDim2.new(1, -SWITCH_INSET * 2, 0, TEXT.Large + 6)
+		bank.name.Text = wire.name
+		bank.name.TextScaled = true
 		local fit = Instance.new("UITextSizeConstraint")
-		fit.MaxTextSize = TEXT.Large
-		fit.MinTextSize = TEXT.Small
-		fit.Parent = label
+		fit.MaxTextSize = TEXT.Large * sheet.unit
+		fit.MinTextSize = TEXT.Small * sheet.unit
+		fit.Parent = bank.name
 
 		if keyboard then
-			local key = Widgets.label(button, "Key", FONT.Numeric, TEXT.Tiny, COLOR.TextDim)
-			key.Position = UDim2.fromOffset(SWITCH_INSET, SWITCH_INSET * 2 + SWITCH_BAND)
-			key.Size = UDim2.new(1, -SWITCH_INSET * 2, 0, TEXT.Tiny + 2)
-			key.Text = string.format("[%d]", index)
+			-- Level with the name, and well away from the turn it was thrown in.
+			local across = sheet:px(20)
+			local cap = sheet:box(
+				"Cap",
+				sheet:px(SHAPE.Row),
+				sheet:px(BANK.Name) + (sheet:px(TEXT.Large + 6) - across) // 2,
+				across,
+				across,
+				BoardPieces.Hollow,
+				SHAPE.Piece,
+				button
+			)
+			sheet:edge(cap, SHAPE.Piece)
+			sheet:label(cap, "Key", FONT.Numeric, TEXT.Tiny, COLOR.TextDim).Text = tostring(index)
 		end
-
-		local mark = Widgets.label(button, "Mark", FONT.Numeric, TEXT.Small, COLOR.AccentBright)
-		mark.AnchorPoint = Vector2.new(0.5, 1)
-		mark.Position = UDim2.new(0.5, 0, 1, -8)
-		mark.Size = UDim2.new(1, 0, 0, TEXT.Small + 2)
-		mark.TextXAlignment = Enum.TextXAlignment.Center
-		marks[index] = mark
 
 		bodyTrove:connect(button.Activated, function()
 			throw(index)
@@ -1155,6 +1438,55 @@ local function buildTowerSwitches()
 
 	switchKey = throw
 	refresh()
+end
+
+-- ── 7. a light tower's fuse ─────────────────────────────────────────────────
+
+--[[
+	Campaign's light tower 1: the wires behind a fuse that has just been fitted,
+	turned until the current gets from it to the lamp (Campaign/TowerPuzzles).
+
+	UI/FuseBoard draws it, turns it and says when it is lit; here it is opened,
+	stepped and sent. The literal "TowerFuse", as with the switch bank. Two things
+	are its own. Nothing is ever cleared: a tile turned stays turned, through a
+	redraw and through closing it (spec.leave hands the turns back), so CLEAR
+	steps aside for the bonus. And there is no SUBMIT: the lamp is the answer.
+]]
+local function buildTowerFuse()
+	local challenge, spec = state.challenge, state.spec or {}
+	if typeof(challenge.tiles) ~= "table" or typeof(challenge.turns) ~= "table" then
+		return
+	end
+	clearButton.Visible = false
+	local width = panelSize()
+	fuse = FuseBoard.new(body, clearButton.Parent :: Instance, {
+		challenge = challenge,
+		width = width - LAYOUT.PanelPadding * 2,
+		height = bodyHeight(),
+		touch = isTouch(),
+		bonus = spec.bonus or "",
+		fuse = spec.fuse or "",
+		lamp = spec.lamp or "",
+		close = closeButton,
+		accepting = accepting,
+	})
+	bodyTrove:add(fuse)
+	instruction.TextSize = TEXT.Body
+	claimedAt = -math.huge
+	state.firstButton = fuse:first()
+	setStatus(spec.hint or "", COLOR.TextSecondary)
+end
+
+--[[ The lamp is lit, so the answer goes up, and again after CLAIM_AGAIN for as long
+     as it is lit and nobody has taken it. ]]
+local function claimFuse()
+	if not fuse:lit() or not accepting() or os.clock() - claimedAt < CLAIM_AGAIN then
+		return
+	end
+	claimedAt = os.clock()
+	state.answer = FuseBoard.answer(state.challenge)
+	submit()
+	setStatus("", COLOR.TextSecondary) -- the current on its way to the lamp says CHECKING better
 end
 
 -- ── drawing whichever one it is ─────────────────────────────────────────────
@@ -1167,6 +1499,7 @@ local BUILDERS = {
 	[KIND.PhaseAlign] = buildPhaseAlign,
 	-- The literal, not KIND.TowerSwitches: no generator is ever dealt it (see buildTowerSwitches).
 	["TowerSwitches"] = buildTowerSwitches,
+	["TowerFuse"] = buildTowerFuse,
 }
 
 --[[ Back to the board as it was dealt, keeping the puzzle. Not a re-roll: the
@@ -1184,6 +1517,9 @@ local function redraw()
 
 	gaugeStep = nil
 	switchKey = nil
+	fuse = nil
+	held = nil
+	clearButton.Visible = true
 	state.firstButton = nil
 	state.running = false
 	state.pending = false
@@ -1205,6 +1541,7 @@ local function redraw()
 	local present = GeneratorConfig.Presentation[state.kind]
 	local told = if state.spec then state.spec.instruction else nil
 	instruction.Text = if typeof(told) == "string" then told elseif present then present.instruction else ""
+	instruction.TextSize, instruction.TextColor3 = TEXT.Small, COLOR.TextSecondary
 
 	for index, value in state.challenge.dials or {} do
 		state.dials[index] = value
@@ -1282,6 +1619,15 @@ local function openBoard(target: Instance, order: number, kind: string, challeng
 	UiSound.play(AudioConfig.Generator.Open)
 end
 
+-- Ready for another answer: the board as it was dealt, or a fuse's as it stands.
+local function again()
+	if fuse then
+		state.pending = false
+	else
+		redraw()
+	end
+end
+
 --[[ A board's answer, on either route: GeneratorResult's for a generator,
      panelResult's for a tower. A fault keeps the panel open on the board the
      player was working, cleared back to the dealt state, because the
@@ -1309,6 +1655,12 @@ local function settle(payload: any)
 				else tostring(spec.done or ""),
 			COLOR.HealthGood
 		)
+		if fuse then
+			-- Up over the board and large: nobody looks down at a footer with a lamp coming on beside it.
+			instruction.Text = statusLabel.Text
+			instruction.TextSize, instruction.TextColor3 = TEXT.Large, COLOR.AccentBright
+			statusLabel.Text = ""
+		end
 		UiSound.play(AudioConfig.Generator.Solved)
 		local target = state.target
 		task.delay(DONE_DWELL, function()
@@ -1319,9 +1671,22 @@ local function settle(payload: any)
 		return
 	end
 
-	redraw()
+	again()
 	setStatus(tostring(payload.reason or "FAULT"), COLOR.Danger)
 	UiSound.play(AudioConfig.Generator.Fault)
+end
+
+--[[ The answer to a tower's board. Good news for a fuse waits until its lamp is on:
+     it is back while the current is still running down the line. The words the
+     server sent win over none, whichever of the two ways here came first. ]]
+local function answered(payload: any)
+	if payload.ok == true and fuse and fuse:striking() then
+		if not held or held.reason == nil then
+			held = payload
+		end
+		return
+	end
+	settle(payload)
 end
 
 --[[
@@ -1333,7 +1698,7 @@ end
 	cutsceneRunning.
 ]]
 function GeneratorController:open(payload: any)
-	if state.open or typeof(payload) ~= "table" or cutsceneRunning() then
+	if typeof(payload) ~= "table" or not mayOpen() then
 		return
 	end
 	local target = payload.generator
@@ -1358,22 +1723,25 @@ function GeneratorController:open(payload: any)
 end
 
 --[[ A board for one of Campaign's light towers (TowerPuzzleController, on
-     its TowerPuzzleResult for "open"): the junction box `target`, the kind
-     and challenge the server dealt it, and a spec of title, instruction
+     its TowerPuzzleResult for "open" or "fit"): the junction box `target`, the
+     kind and challenge the server dealt it, and a spec of title, instruction
      (optional, over the kind's own line), done (its success words when the
-     server sends none) and submit(answer). The same refusals as open(). ]]
-function GeneratorController:openFor(target: Instance?, kind: string, challenge: any, spec: any)
-	if state.open or typeof(target) ~= "Instance" or typeof(spec) ~= "table" or cutsceneRunning() then
-		return
+     server sends none) and submit(answer); a fuse's has its own words and
+     leave(answer) besides (buildTowerFuse). The same refusals as open().
+     Returns whether it is up. ]]
+function GeneratorController:openFor(target: Instance?, kind: string, challenge: any, spec: any): boolean
+	if typeof(target) ~= "Instance" or typeof(spec) ~= "table" or not mayOpen() then
+		return false
 	end
 	state.route = "tower"
 	state.spec = spec
 	openBoard(target, 0, tostring(kind or ""), challenge, tostring(spec.title or "PANEL"))
+	return true
 end
 
---[[ A tower board's answer (TowerPuzzleResult, act "switches" or "panel"),
-     handed on by TowerPuzzleController: acted on only by the board open for
-     that box, and not once it is already saying it is done. ]]
+--[[ A tower board's answer (TowerPuzzleResult, act "switches", "panel" or
+     "connect"), handed on by TowerPuzzleController: acted on only by the board
+     open for that box, and not once it is already saying it is done. ]]
 function GeneratorController:panelResult(target: Instance?, payload: any)
 	if typeof(payload) ~= "table" or not state.open or state.route ~= "tower" or state.target ~= target then
 		return
@@ -1381,7 +1749,7 @@ function GeneratorController:panelResult(target: Instance?, payload: any)
 	if state.pending and state.pendingAt == math.huge then
 		return
 	end
-	settle(payload)
+	answered(payload)
 end
 
 --[[ Closes the tower board open for `target`, if it is. `solved`: somebody
@@ -1396,7 +1764,7 @@ function GeneratorController:closeFor(target: Instance?, solved: boolean?)
 		return
 	end
 	if solved and state.pending then
-		settle({ ok = true })
+		answered({ ok = true })
 		return
 	end
 	self:close()
@@ -1406,15 +1774,23 @@ function GeneratorController:close()
 	if not state.open then
 		return
 	end
+	-- A fuse nobody has connected yet: how its tiles stand goes back to the box, for whoever is next.
+	local spec = state.spec
+	if fuse and spec and spec.leave and state.pendingAt ~= math.huge then
+		spec.leave(FuseBoard.answer(state.challenge))
+	end
 	state.open = false
 	state.running = false
 	state.pending = false
+	state.pendingAt = 0
 	state.target = nil
 	state.challenge = nil
 	state.route = ""
 	state.spec = nil
 	gaugeStep = nil
 	switchKey = nil
+	fuse = nil
+	held = nil
 	bodyTrove:clean()
 	gui.Enabled = false
 	GamepadFocus.release(nil)
@@ -1519,6 +1895,11 @@ function GeneratorController:start()
 	     the weapon slots on the same keys stay quiet, since InputController is
 	     switched off while the panel is up (setSuppressed). ]]
 	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
+		-- X turns a fuse's tile back, whether or not something has it already: with a tile selected it is ours.
+		if fuse and input.KeyCode == Enum.KeyCode.ButtonX then
+			fuse:turnFocused()
+			return
+		end
 		local index = SWITCH_KEYS[input.KeyCode]
 		if processed or not index or not state.open or not switchKey then
 			return
@@ -1533,6 +1914,18 @@ function GeneratorController:start()
 		if state.running and gaugeStep then
 			gaugeStep(dt)
 		end
+		if fuse then
+			if not fuse:fits() then
+				redraw() -- a screen of another size: its board is laid out in real pixels
+			end
+			fuse:step(dt)
+			claimFuse()
+			if held and not fuse:striking() then
+				local news = held
+				held = nil
+				settle(news)
+			end
+		end
 
 		--[[ A phone turned sideways with a wire panel open, or a window dragged
 		     narrower. Compared before assigning, so a frame where nothing moved
@@ -1540,7 +1933,7 @@ function GeneratorController:start()
 		     because every row in the body was sized against the height that just
 		     changed. ]]
 		if state.open and state.pending and os.clock() - state.pendingAt > PENDING_TIMEOUT then
-			redraw()
+			again()
 			setStatus("NO RESPONSE \226\128\148 STAY AT THE MACHINE", COLOR.Danger)
 		end
 		if state.open and state.target then

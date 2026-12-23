@@ -81,7 +81,7 @@ local alpha = UiMotion.alpha
      house hairline because this is a stamp, not a panel: the ink sits heavy on
      the edge. The fill is the dark the badges on the results poster rest on,
      so the chip reads over the headline it lands on. ]]
-local BORDER = 3
+local BORDER = 2
 local FILL = 0.15
 
 --[[ The shockwave's stroke, from the moment of impact to the moment it is
@@ -351,7 +351,7 @@ function LevelStamp.new(card: Frame): LevelStamp
 	chip.Size = UDim2.fromOffset(AWARD.StampWidth, AWARD.StampHeight)
 	chip.ZIndex = CHIP_Z
 	chip.Visible = false
-	local stroke = Widgets.stroke(chip, COLOR.Accent, BORDER)
+	local stroke = Widgets.edge(chip, UITheme.Shape.Piece, COLOR.Accent, BORDER)
 
 	local label = Widgets.label(chip, "Label", FONT.Sign, TEXT.Heading, COLOR.AccentBright)
 	label.Size = UDim2.fromScale(1, 1)
@@ -376,6 +376,7 @@ function LevelStamp.new(card: Frame): LevelStamp
 	band.Position = UDim2.new(0, -BORDER, 1, BORDER + BAND_GAP)
 	band.ZIndex = CHIP_Z
 	band.Visible = false
+	Widgets.round(band)
 
 	--[[ The shockwave is the card's child rather than the chip's, so the chip's
 	     own scale does not multiply the size it grows to. Sized in apply(). ]]
@@ -383,6 +384,7 @@ function LevelStamp.new(card: Frame): LevelStamp
 	shock.AnchorPoint = Vector2.new(0.5, 0.5)
 	shock.ZIndex = SHOCK_Z
 	shock.Visible = false
+	Widgets.round(shock, UITheme.Shape.Card)
 	local shockStroke = Widgets.stroke(shock, COLOR.AccentBright, SHOCK_FROM)
 
 	return setmetatable({

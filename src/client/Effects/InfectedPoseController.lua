@@ -22,7 +22,7 @@
 	of what makes a horde read as a horde.
 
 	── WHY THE CLIENT ──────────────────────────────────────────────────────────
-	Motor6D.C0 replicates, which is why InfectedBrain can pose the attack windup
+	Motor6D.C0 replicates, which is why InfectedBrain can pose a special's windup
 	from the server for the cost of two property writes. A CONTINUOUS gait is a
 	different proposition: forty-six bodies times eight joints times sixty frames
 	is a quarter of a million replicated property writes a second, which is not a
@@ -43,14 +43,14 @@
 	with anything playing is skipped entirely. This is the fallback, and it gets
 	out of the way of the real thing.
 
-	── THE ONE THING IT WRITES TO C0 ───────────────────────────────────────────
-	The flinch: chest and head jolt when the body is hurt. That has to show on a
-	body whose clips are playing, which is nearly all of them, and anything put in
-	Transform there is gone by the next frame. So it goes into C0, on this
-	client's own copy and on two joints only, and the clip plays on top of it.
-	The server writes C0 as well (a sleeper's slump), so what it holds there is
-	remembered, put back when the flinch is over, and taken afresh the moment the
-	server has written something new. See stepFlinch.
+	── WHAT GOES ON TOP OF A CLIP ──────────────────────────────────────────────
+	The claw, a shove, the weight of the chest behind the feet, and the flinch of a
+	body that is hurt. Those have to show on a body whose clips are playing, which
+	is nearly all of them, and anything put in Transform there is gone by the next
+	frame. So they go into C0, on this client's own copy, and the clip plays on top.
+	Effects/InfectedMotion is the only thing here that writes one. This file decides
+	which bodies are near enough for it, works out the flinch, and tells it when the
+	server has counted a claw or a shove. See stepMotion.
 ]]
 
 local Players = game:GetService("Players")
@@ -72,7 +72,8 @@ local AnimationCache = require(Shared.Util.AnimationCache)
 local AnimationConfig = require(Shared.Config.AnimationConfig)
 local Trove = require(Shared.Util.Trove)
 
--- For REDUCE MOTION, which takes the flinch away.
+local InfectedMotion = require(script.Parent.InfectedMotion)
+-- For REDUCE MOTION, which leaves only the arms of an attack.
 local UiMotion = require(script.Parent.Parent.UI.UiMotion)
 
 local IA = Attributes.Infected
@@ -109,6 +110,26 @@ local NEAR_DISTANCE = 90
 local NEAR_DISTANCE_SQUARED = NEAR_DISTANCE * NEAR_DISTANCE
 local FAR_STRIDE = 3
 
+--[[ How near a body has to be for its claws and shoves to be drawn (InfectedMotion), and
+     for the weight of its chest, which is the only part that is always at work. Past the
+     first a Common's claw is not shown at all, so that has to stay well outside any claw
+     a player could step away from. A flinch shows as far as bodies are posed.
+
+     Specials have a distance of their own, the same on every device: there are never many,
+     and past it the arms of one jump up and down with the server. ]]
+local MOTION_DISTANCE_SQUARED = 90 * 90
+local SPECIAL_DISTANCE_SQUARED = 90 * 90
+local SWAY_DISTANCE_SQUARED = 60 * 60
+-- A body that is only swaying is worked out every so many frames.
+local SWAY_STRIDE = 1
+
+--[[ How often a walking body's legs are held against the ground on this screen, how much
+     of their speed they may be off, and how long a new gait is left alone: the server starts
+     the legs with the order, a moment before the body is up to speed. See matchLegs. ]]
+local LEGS_INTERVAL = 0.1
+local LEGS_OFF = 0.15
+local LEGS_NEW = 0.3
+
 --[[ Whether to take the dynamic shadow casters off each rig as it appears. See
      stripShadows. Declared HERE, above the function that assigns it: below it,
      `dropRigShadows = ...` is not in scope and silently writes a global instead
@@ -138,6 +159,10 @@ local function adoptDeviceBands()
 	     is the term that scales with the number of bodies rather than with
 	     distance. ]]
 	FAR_STRIDE = Device.pick({ Mobile = 4, Tablet = 4 }, 3)
+	MOTION_DISTANCE_SQUARED = Device.pick({ Mobile = 30, Tablet = 40 }, 90) ^ 2
+	SWAY_DISTANCE_SQUARED = Device.pick({ Mobile = 18, Tablet = 24 }, 60) ^ 2
+	SWAY_STRIDE = if Device.isHandheld() then 2 else 1
+	LEGS_INTERVAL = if Device.isHandheld() then 0.2 else 0.1
 	dropRigShadows = Device.isHandheld()
 	DEAD_DRAWN = Device.pick({ Mobile = 14, Tablet = 20 }, math.huge)
 end
@@ -235,8 +260,6 @@ local FLINCH = table.freeze({
 	     would look like a fault. While one burns, a loss smaller than this many
 	     seconds of burning is taken for the fire. ]]
 	BurnSeconds = 0.4,
-	-- How near C0 has to be to what we last put there to still be ours.
-	Same = 1e-3,
 })
 
 -- How fast a body eases between standing, walking and running.
@@ -302,20 +325,6 @@ type Joint = {
 	sign: number,
 }
 
--- One of the two joints the flinch turns.
-type FlinchJoint = {
-	motor: Motor6D,
-	tip: number, -- radians at full strength, from FLINCH
-	twist: number,
-	roll: number,
-	--[[ This flinch's turn at full strength, as an axis times an angle, in the
-	     parent part's own axes. Not the joint's: see "Never assume a joint's hinge
-	     axis" in ARCHITECTURE.md. ]]
-	turn: Vector3,
-	base: CFrame, -- what C0 holds without the flinch
-	written: CFrame?, -- what the flinch last put there, nil while it is not ours
-}
-
 type Body = {
 	model: Model,
 	--[[ Which of a kind's models this body is, for the fallback report. Read once
@@ -360,11 +369,29 @@ type Body = {
 	     Animator past its limit on any long-lived body. ]]
 	localTracks: { [string]: AnimationTrack },
 	-- The flinch. See stepFlinch.
-	flinchJoints: { FlinchJoint },
 	health: number, -- as of last frame, so a drop is a hit
 	flinch: number, -- how hard the one playing began, 0 while there is none
 	flinchAt: number, -- and when
 	flinchSide: number, -- 1 or -1, which way it twists; every hit swaps it
+	--[[ Its turn of the chest and of the head at full strength, as an axis times an
+	     angle, in the parent part's own axes. Not the joint's: see "Never assume a
+	     joint's hinge axis" in ARCHITECTURE.md. ]]
+	flinchChest: Vector3,
+	flinchHead: Vector3,
+	-- What goes on top of its clips. See stepMotion.
+	motion: InfectedMotion.Motion?,
+	isNear: boolean, -- near enough for all of it, as of last frame
+	claws: any, -- the server's count of its claws and its last shove, as last seen
+	shoved: any,
+	skipped: number, -- frames without a step, and the seconds in them
+	skippedFor: number,
+	-- Its legs. See matchLegs.
+	legsAt: number,
+	legsGait: string,
+	legsFrom: Vector3?, -- where it stood at the last look, and when that was
+	legsFromAt: number,
+	legTracks: { AnimationTrack },
+	legTracksUntil: number,
 }
 
 local bodies: { [Model]: Body } = {}
@@ -518,24 +545,15 @@ local function resolveJoints(body: Body): boolean
 		end
 	end
 
-	-- What the flinch turns. An R6 body has no waist, so its chest is the whole
-	-- torso, on the root joint; the root itself stays where it is.
-	table.clear(body.flinchJoints)
-	local function flinches(motor: Motor6D?, tip: number, twist: number, roll: number)
-		if motor then
-			table.insert(body.flinchJoints, {
-				motor = motor,
-				tip = tip,
-				twist = twist,
-				roll = roll,
-				turn = Vector3.zero,
-				base = motor.C0,
-				written = nil,
-			})
-		end
-	end
-	flinches(motors["UpperTorso"] or motors["Torso"], FLINCH.ChestTip, FLINCH.ChestTwist, 0)
-	flinches(motors["Head"], FLINCH.HeadTip, 0, FLINCH.HeadRoll)
+	--[[ Made again with the list, and safely: nothing is ever drawn on a body before it
+	     is resolved, so there is never a turn left on a joint that this would forget. ]]
+	local definition = InfectedConfig.get(model:GetAttribute(IA.Kind))
+	body.motion = InfectedMotion.attach(
+		motors,
+		seedFor(model),
+		if definition then definition.scale else 1,
+		definition ~= nil and definition.isSpecial
+	)
 
 	return body.humanoid ~= nil and body.animator ~= nil and body.root ~= nil and #body.joints > 0
 end
@@ -547,28 +565,9 @@ local function flinchNow(body: Body): number
 	return body.flinch * math.exp(-(clock - body.flinchAt) / FLINCH.Fade)
 end
 
---[[ Puts both joints back as the server has them. Only where C0 is still what
-     the flinch put there: anything else is newer than what was remembered. ]]
-local function endFlinch(body: Body)
-	if body.flinch == 0 then
-		return
-	end
-	body.flinch = 0
-	for _, joint in body.flinchJoints do
-		local written = joint.written
-		if written and joint.motor.C0:FuzzyEq(written, FLINCH.Same) then
-			joint.motor.C0 = joint.base
-		end
-		joint.written = nil
-	end
-end
-
 -- The body just lost `drop` health: how hard it flinches for that, and which way.
 local function startFlinch(body: Body, humanoid: Humanoid, drop: number, origin: Vector3)
 	local root = body.root
-	--[[ Not before the joints are settled: a body still arriving has its list
-	     built again, and that would remember a pose in the middle of a flinch as
-	     the one to go back to. ]]
 	if not body.resolved or not root or not root.Parent then
 		return
 	end
@@ -610,58 +609,102 @@ local function startFlinch(body: Body, humanoid: Humanoid, drop: number, origin:
 	away = if away.Magnitude > 0.1 then away.Unit else Vector3.zAxis
 	-- Turning about this carries the top of the body toward `away`.
 	local tip = Vector3.yAxis:Cross(away)
-	for _, joint in body.flinchJoints do
-		joint.turn = tip * joint.tip + (Vector3.yAxis * joint.twist + away * joint.roll) * body.flinchSide
-	end
+	body.flinchChest = tip * FLINCH.ChestTip + Vector3.yAxis * (FLINCH.ChestTwist * body.flinchSide)
+	body.flinchHead = tip * FLINCH.HeadTip + away * (FLINCH.HeadRoll * body.flinchSide)
 end
 
 --[[
-	One frame of the flinch, for a body in any state.
+	One frame of the flinch.
 
 	A hit is a drop in the Humanoid's health since the last frame. Every client
 	has that number already, so this needs no message from the server; a shotgun
 	blast is one flinch rather than eight, every way of hurting a body counts, and
 	both players see it.
 
-	A body that has died, a player who asked for less motion and the switch above
-	all end it on the spot, with both joints back as they were.
+	A player who asked for less motion and the switch above both end it on the spot.
 ]]
-local function stepFlinch(body: Body, humanoid: Humanoid?, dead: boolean, origin: Vector3)
+local function stepFlinch(body: Body, humanoid: Humanoid?, origin: Vector3)
 	local health = if humanoid then humanoid.Health else 0
 	local drop = body.health - health
 	body.health = health
 
-	if dead or not FLINCH_ENABLED or UiMotion.isReduced() then
-		endFlinch(body)
+	if not FLINCH_ENABLED or UiMotion.isReduced() then
+		body.flinch = 0
 		return
 	end
 	if drop > 0 and humanoid then
 		startFlinch(body, humanoid, drop, origin)
 	end
-	if body.flinch == 0 then
-		return
-	end
 	if clock - body.flinchAt >= FLINCH.Time then
-		endFlinch(body)
+		body.flinch = 0
+	end
+end
+
+-- ── on top of the clip ──────────────────────────────────────────────────────
+
+--[[
+	One frame of everything that goes on top of this body's clip: the flinch from above,
+	and near enough the claws and shoves the server has counted and the weight of its
+	chest. See InfectedMotion, which does the work.
+]]
+local function stepMotion(body: Body, dt: number, origin: Vector3)
+	local motion, root = body.motion, body.root
+	if not motion or not body.resolved or not root or not root.Parent then
 		return
 	end
 
-	local strength = flinchNow(body)
-	for _, joint in body.flinchJoints do
-		local motor = joint.motor
-		local held = motor.C0
-		local written = joint.written
-		if not written or not held:FuzzyEq(written, FLINCH.Same) then
-			-- The first frame of it, or the server has moved this joint since.
-			joint.base = held
-		end
-		local turn = joint.turn * strength
-		-- About the joint's own place, in the parent's axes.
-		local posed = CFrame.fromAxisAngle(turn.Unit, turn.Magnitude) * joint.base.Rotation
-			+ joint.base.Position
-		motor.C0 = posed
-		joint.written = posed
+	local chest, head = Vector3.zero, Vector3.zero
+	if body.flinch > 0 then
+		local strength = flinchNow(body)
+		chest, head = body.flinchChest * strength, body.flinchHead * strength
 	end
+
+	local frame = root.CFrame
+	local offset = frame.Position - origin
+	local distanceSquared = offset:Dot(offset)
+	if distanceSquared > (if motion.raises then SPECIAL_DISTANCE_SQUARED else MOTION_DISTANCE_SQUARED) then
+		body.isNear = false
+		InfectedMotion.stepFar(motion, chest, head)
+		return
+	end
+
+	local claws, shoved = body.model:GetAttribute(IA.Claw), body.model:GetAttribute(IA.Shoved)
+	local calm = UiMotion.isReduced()
+	if not body.isNear then
+		-- What happened to it out there is over.
+		body.isNear = true
+		body.claws, body.shoved = claws, shoved
+		body.skipped, body.skippedFor = 0, 0
+		InfectedMotion.enter(motion)
+	end
+	if shoved ~= body.shoved then
+		body.shoved = shoved
+		if typeof(shoved) == "Vector3" then
+			InfectedMotion.shove(motion, frame:VectorToObjectSpace(shoved), shoved.Magnitude, calm)
+		end
+	end
+	if claws ~= body.claws then
+		body.claws = claws
+		if typeof(claws) == "number" then
+			InfectedMotion.claw(motion, claws)
+		end
+	end
+
+	--[[ A body that only sways can miss a frame. One whose arms the server raises cannot:
+	     the frame it does that in would show them up there already. ]]
+	body.skipped += 1
+	body.skippedFor += dt
+	if
+		body.skipped < SWAY_STRIDE
+		and body.flinch == 0
+		and not motion.raises
+		and not InfectedMotion.isBusy(motion)
+	then
+		return
+	end
+	local passed = body.skippedFor
+	body.skipped, body.skippedFor = 0, 0
+	InfectedMotion.step(motion, passed, frame, chest, head, distanceSquared < SWAY_DISTANCE_SQUARED, calm)
 end
 
 --[[
@@ -807,11 +850,24 @@ local function track(model: Instance)
 		localTrack = nil,
 		localGait = "",
 		localTracks = {},
-		flinchJoints = {},
 		health = 0,
 		flinch = 0,
 		flinchAt = 0,
 		flinchSide = if random:NextInteger(0, 1) == 0 then 1 else -1,
+		flinchChest = Vector3.zero,
+		flinchHead = Vector3.zero,
+		motion = nil,
+		isNear = false,
+		claws = nil,
+		shoved = nil,
+		skipped = 0,
+		skippedFor = 0,
+		legsAt = 0,
+		legsGait = "",
+		legsFrom = nil,
+		legsFromAt = 0,
+		legTracks = {},
+		legTracksUntil = 0,
 	}
 end
 
@@ -825,7 +881,9 @@ local function untrack(model: Instance)
 	     holds a dead body in a walk cycle. ]]
 	local body = bodies[model :: Model]
 	if body then
-		endFlinch(body)
+		if body.motion then
+			InfectedMotion.release(body.motion)
+		end
 		for _, loaded in body.localTracks do
 			loaded:Stop(0)
 			loaded:Destroy()
@@ -1063,6 +1121,60 @@ local function driveLocally(body: Body): boolean
 	return true
 end
 
+--[[
+	Holds a walking body's legs to the ground on this screen.
+
+	The server plays a walk at the speed the body goes and corrects it as that changes.
+	The first comes with the clip. Whether the corrections reach a client is written down
+	nowhere, and people report both. A body that breaks from a walk into a run does it on
+	one and the same track, so without them it would run with a walker's legs. Each screen
+	looks for itself, then, and where the server's word has come through there is nothing
+	left to do.
+
+	By how far the root has come since the last look, not by its velocity: a Versus
+	player's body is anchored and has none.
+]]
+local function matchLegs(body: Body)
+	if clock < body.legsAt then
+		return
+	end
+	body.legsAt = clock + LEGS_INTERVAL
+
+	local gait = Attributes.get(body.model, IA.Gait, "")
+	local animator, root = body.animator, body.root
+	if (gait ~= "walk" and gait ~= "run") or not body.isNear or not animator or not root then
+		body.legsGait = ""
+		return
+	end
+	local at, from, since = root.Position, body.legsFrom, clock - body.legsFromAt
+	body.legsFrom, body.legsFromAt = at, clock
+	if gait ~= body.legsGait then
+		body.legsGait = gait
+		body.legsAt = clock + LEGS_NEW
+		body.legTracksUntil = 0
+		body.legsFrom = nil
+		return
+	end
+	if not from then
+		return
+	end
+
+	if clock >= body.legTracksUntil then
+		body.legTracksUntil = clock + TRACK_CHECK_INTERVAL
+		local ok, tracks = pcall(animator.GetPlayingAnimationTracks, animator)
+		body.legTracks = if ok and typeof(tracks) == "table" then tracks else {}
+	end
+	local definition = InfectedConfig.get(body.model:GetAttribute(IA.Kind))
+	local speed = Vector3.new(at.X - from.X, 0, at.Z - from.Z).Magnitude / since
+	local rate = AnimationConfig.gaitRate(speed, if definition then definition.scale else 1)
+	for _, playing in body.legTracks do
+		-- The gait is the one clip here that goes round. A claw is played once.
+		if playing.Looped and playing.IsPlaying and math.abs(playing.Speed - rate) > rate * LEGS_OFF then
+			playing:AdjustSpeed(rate)
+		end
+	end
+end
+
 --[[ Hands the joints back, once. Called every frame while a rig's own clips are
      playing, so the flag matters: eight property writes a frame for a body this
      controller is deliberately not driving is eight writes a frame of nothing. ]]
@@ -1222,7 +1334,9 @@ local function step(dt: number)
 
 	for model, body in bodies do
 		if not model.Parent then
-			endFlinch(body)
+			if body.motion then
+				InfectedMotion.release(body.motion)
+			end
 			bodies[model] = nil
 			continue
 		end
@@ -1270,7 +1384,13 @@ local function step(dt: number)
 			if next(body.localTracks) ~= nil then
 				releaseLocal(body)
 			end
-			endFlinch(body)
+			-- What this screen added to it goes out over a few frames, not in one.
+			if body.motion and body.resolved then
+				if InfectedMotion.stepDead(body.motion, dt) then
+					continue
+				end
+				body.motion = nil
+			end
 			--[[ And let go of. Nothing below is for a corpse, and asking about 48 of them
 			     every frame cost more than asking about the living, and had each kind
 			     reported as a clip that never arrived. Kept until its parts are all here. ]]
@@ -1280,9 +1400,10 @@ local function step(dt: number)
 			end
 			continue
 		end
-		-- Before the clips are asked about: a body with one playing flinches too,
-		-- and the code below is done with it.
-		stepFlinch(body, humanoid, dead, origin)
+		-- Before the clips are asked about: a body with one playing claws and flinches
+		-- too, and the code below is done with it.
+		stepFlinch(body, humanoid, origin)
+		stepMotion(body, dt, origin)
 		-- A dead body starts nothing here; the pose code below handles death.
 		local clipped = not dead and hasPlayingTracks(body)
 		if dead then
@@ -1303,6 +1424,7 @@ local function step(dt: number)
 
 		if clipped then
 			clearPose(body)
+			matchLegs(body)
 			--[[ Cleared, so a body that flickers to the fallback for a frame and
 			     recovers never accumulates toward the report. Only an unbroken run
 			     counts. ]]
@@ -1469,7 +1591,9 @@ end
 function InfectedPoseController:destroy()
 	trove:destroy()
 	for _, body in bodies do
-		endFlinch(body)
+		if body.motion then
+			InfectedMotion.release(body.motion)
+		end
 	end
 	table.clear(bodies)
 end

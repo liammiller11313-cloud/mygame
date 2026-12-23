@@ -131,6 +131,7 @@ local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local MOTION = UITheme.Motion
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local REVEAL = UITheme.Reveal
 local TEXT = UITheme.TextSize
 
@@ -707,7 +708,7 @@ local function drawBar(fraction: number, bright: boolean)
 	local fill = math.floor(math.clamp(fraction, 0, 1) * FILL_STEPS + 0.5) / FILL_STEPS
 	if fill ~= run.fill then
 		run.fill = fill
-		barFill.Size = UDim2.fromScale(fill, 1)
+		Widgets.setFill(barFill, fill, BAR_HEIGHT)
 	end
 	if bright ~= run.bright then
 		run.bright = bright
@@ -730,7 +731,7 @@ end
 local function drawInk()
 	local ink = run.ink
 	setFill(card, 1 - ink * (1 - PANEL.Transparency))
-	setStroke(cardStroke, 1 - ink)
+	setStroke(cardStroke, 1 - ink * (1 - SHAPE.EdgeRest))
 	setFill(edge, 1 - ink)
 	setText(headline, 1 - ink)
 	setFill(track, 1 - ink * (1 - TRACK_FILL))
@@ -1734,10 +1735,8 @@ local function build()
 	card.Position = UDim2.new(0.5, 0, 0, HIDDEN_Y)
 	card.Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT)
 	card.Visible = false
-	cardStroke = Widgets.stroke(card, COLOR.Border)
-
-	edge = Widgets.frame(card, "Edge", COLOR.Accent, 0)
-	edge.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 1, 0)
+	cardStroke = Widgets.edge(card, SHAPE.Card)
+	edge = Widgets.stripe(card, "Edge", COLOR.Accent)
 
 	caption = Widgets.label(card, "Caption", FONT.Body, TEXT.Tiny, COLOR.TextDim)
 	caption.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 6, 8)
@@ -1773,8 +1772,10 @@ local function build()
 	track = Widgets.frame(card, "Track", COLOR.Background, TRACK_FILL)
 	track.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 34, DESKTOP.BottomY + 4)
 	track.Size = UDim2.new(1, -(LAYOUT.PanelPadding * 2 + 68), 0, BAR_HEIGHT)
+	Widgets.round(track)
 	barFill = Widgets.frame(track, "Fill", COLOR.Accent, 0)
-	barFill.Size = UDim2.fromScale(0, 1)
+	Widgets.round(barFill)
+	Widgets.setFill(barFill, 0, BAR_HEIGHT)
 
 	detail = Widgets.label(card, "Detail", FONT.Heading, TEXT.Small, COLOR.Accent)
 	detail.AnchorPoint = Vector2.new(1, 0)

@@ -16,14 +16,17 @@
 	every controller player in the game to press E.
 
 	── THE FACE BUTTONS KEEP THEIR LETTERS ─────────────────────────────────────
-	A Roblox game cannot know whether the pad in somebody's hands is an Xbox or a
-	PlayStation one. A/B/X/Y are the Roblox KeyCode names and are right on Xbox;
-	drawing a ✕ or a ○ instead would be wrong on the other half of the audience.
-	The D-pad gets arrows because "DPADUP" is four times as wide and reads as a
-	debug string.
+	A/B/X/Y are the Roblox KeyCode names and are right on Xbox; drawing a ✕ or a ○
+	instead would be wrong on the other half of the audience. The D-pad gets arrows
+	because "DPADUP" is four times as wide and reads as a debug string.
+
+	The bumpers and the triggers are the ones a player looks for by name, and that
+	name is not the same on both: LB on an Xbox controller is L1 on a PlayStation
+	one. The engine knows which is connected, and is asked. See shoulderName.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Registry = require(Shared.Util.Registry)
@@ -54,17 +57,22 @@ local GAMEPAD: { [string]: string } = {
 	ButtonR2 = "R2",
 	ButtonL3 = "L3",
 	ButtonR3 = "R3",
-	--[[ "VIEW", which is the Xbox name. A Roblox game cannot know whether it is
-	     on an Xbox or a PlayStation pad — the same reason every other entry here
-	     is a letter or an arrow rather than a symbol — and AbilityController
-	     already says VIEW for the layer button, so this is the word this game
-	     has settled on for it.
+	--[[ "VIEW", which is the Xbox name. AbilityController already says VIEW for the
+	     layer button, so this is the word this game has settled on for it.
 
 	     Absent until now, which was not an oversight so much as an unused row:
 	     nothing was bound to Select. The walrus SPECIAL is, and without this
 	     forKeys would have fallen through the gamepad branch, found nothing, and
 	     told a controller player to press F. ]]
 	ButtonSelect = "VIEW",
+}
+
+-- What an Xbox controller has written on the four that differ. See shoulderName.
+local XBOX: { [string]: string } = {
+	ButtonL1 = "LB",
+	ButtonR1 = "RB",
+	ButtonL2 = "LT",
+	ButtonR2 = "RT",
 }
 
 --[[ The keys with a word on them rather than a character. Nothing ships on one of
@@ -94,6 +102,21 @@ local KEYBOARD: { [string]: string } = {
 	Right = "RIGHT",
 }
 
+--[[
+	A bumper or a trigger by the name on the controller in the player's hands.
+
+	Roblox answers "ButtonLB" for an Xbox one and "ButtonL1" for a PlayStation one,
+	and also for one it has no names for, most of which have L1 written on them too.
+	If it does not answer at all the Xbox name stands, beside the other Xbox names
+	this game prints.
+]]
+local function shoulderName(key: any): string
+	local ok, said = pcall(function()
+		return UserInputService:GetStringForKeyCode(key)
+	end)
+	return if ok and said == key.Name then GAMEPAD[key.Name] else XBOX[key.Name]
+end
+
 function Glyph.isGamepadKey(key: any): boolean
 	return typeof(key) == "EnumItem" and key.EnumType == Enum.KeyCode and GAMEPAD[key.Name] ~= nil
 end
@@ -115,7 +138,7 @@ function Glyph.forKeys(keys: { any }, scheme: string?): string
 	if scheme == "Gamepad" then
 		for _, key in keys do
 			if Glyph.isGamepadKey(key) then
-				return GAMEPAD[key.Name]
+				return if XBOX[key.Name] then shoulderName(key) else GAMEPAD[key.Name]
 			end
 		end
 		return ""
@@ -176,6 +199,13 @@ function Glyph.forAction(action: string, scheme: string?, controller: any?): str
 		end
 	end
 	return ""
+end
+
+--[[ A glyph for a sentence or a list, where an arrow with nothing round it does not
+     say whose arrow it is: D-PAD ◄. ]]
+function Glyph.spelled(glyph: string): string
+	local arrow = glyph == "▲" or glyph == "▼" or glyph == "◄" or glyph == "►"
+	return if arrow then "D-PAD " .. glyph else glyph
 end
 
 return Glyph

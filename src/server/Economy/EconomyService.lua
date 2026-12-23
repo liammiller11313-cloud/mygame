@@ -162,7 +162,10 @@ local function onInfectedDied(_model: Model, kind: string, ctx: any)
 	     context that decided the headshot multiplier, so the money and the
 	     hitmarker agree about what just happened. ]]
 	local isHeadshot = ctx.region == Enums.HitRegion.Head
-	pay(attacker, EconomyConfig.rewardForKill(kind, isHeadshot), "kills")
+	-- And the slide off the same question the word SLIDE KILL is drawn from.
+	local survivors = Registry.find("SurvivorService")
+	local inSlide = survivors ~= nil and survivors:isSlideKill(ctx)
+	pay(attacker, EconomyConfig.rewardForKill(kind, isHeadshot, inSlide), "kills")
 end
 
 --[[ Marks everybody currently in the server as having played this round.

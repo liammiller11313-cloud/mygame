@@ -58,6 +58,14 @@
 	ring's top reaches the round clock and the cards under it, and an arrow
 	pointing straight ahead at a light tower sat on Campaign's card, its
 	caption on the objective line that already named the tower.
+
+	── A CAMPAIGN ROUND ────────────────────────────────────────────────────────
+	Has more to say than one spot on the map: the box, the note, the switch itself, and
+	never nothing. There a sign stands over the next thing (UI/Signpost, which this
+	builds, steps and answers for), and this arrow is not drawn for what the sign is
+	already over. A side puzzle's loot room still gets it, in grey: it is worth the walk,
+	and it is not what the team is there for. Classic and Versus have no sign, and their
+	arrow is the one it always was.
 ]]
 
 local Players = game:GetService("Players")
@@ -70,10 +78,13 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Registry = require(Shared.Util.Registry)
+local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local CampaignGuide = require(script.Parent.CampaignGuide)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local Signpost = require(script.Parent.Signpost)
 local TopStack = require(script.Parent.TopStack)
 local TouchLayout = require(script.Parent.TouchLayout)
 local UiMotion = require(script.Parent.UiMotion)
@@ -216,6 +227,8 @@ local state = {
 	launching = false,
 	launchClock = 0,
 	pulses = 0,
+
+	aside = false, -- drawn in grey, for a loot room in a Campaign round
 }
 
 --[[ How close counts as arrived for whatever the arrow is pointing at now. ]]
@@ -403,10 +416,28 @@ local function refresh()
 	end
 end
 
+-- The accent, or grey while the sign over the Campaign's next thing has it.
+local function tint(aside: boolean)
+	if aside ~= state.aside then
+		state.aside = aside
+		local tone = if aside then COLOR.TextSecondary else COLOR.AccentBright
+		arrow.BackgroundColor3 = tone
+		caption.TextColor3 = tone
+	end
+end
+
 local function step(dt: number)
+	local signed = Signpost.step(dt, state.cinematic)
 	if not state.active then
 		return
 	end
+	if signed and CampaignGuide.owns(state.label) then
+		arrow.Visible = false
+		caption.Visible = false
+		state.drawn = false
+		return
+	end
+	tint(signed)
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return
@@ -594,6 +625,13 @@ local function step(dt: number)
 				or (captionShown and captionY + half > cardTop and captionY - half < cardFoot)
 		end
 	end
+	-- And off the sign over a Campaign's next thing, which comes first.
+	if not covered and signed then
+		covered = (pointing and Signpost.meets(sin * radius, -cos * radius, reach, reach))
+			or (
+				captionShown and Signpost.meets(captionX, captionY, captionInk() / 2, state.captionHeight / 2)
+			)
+	end
 	local cover = if covered then 1 else 0
 	if state.drawn then
 		cover = approach(state.cover, cover, dt / (if covered then MOTION.FastOut else MOTION.Normal))
@@ -636,8 +674,10 @@ end
      there are then. A teammate's ping asks before it is given a place
      (UI/CalloutController): what a friend points at in a defence is very often
      where this arrow is pointing, and their mark was printed through its words.
-     None while the pair is down, or has faded off the countdown. ]]
+     None while the pair is down, or has faded off the countdown. A Campaign's
+     sign is one of them, for the same reason. ]]
 function WaypointController:getBoxes(into: { number }, count: number): number
+	count = Signpost.getBoxes(into, count)
 	if not state.active or state.cover >= 0.5 then
 		return count
 	end
@@ -665,6 +705,7 @@ end
 function WaypointController:init()
 	build()
 	sizeCaption()
+	trove:add(Signpost.build())
 end
 
 function WaypointController:start()
@@ -674,6 +715,12 @@ function WaypointController:start()
 	sizeCaption()
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.WaypointPosition), refresh)
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.WaypointLabel), refresh)
+	-- RADIO reminds a team that is getting nowhere, and the sign swells with the card.
+	trove:connect(Remotes.Event.CampaignBeat.OnClientEvent, function(payload: any)
+		if typeof(payload) == "table" and payload.kind == "Nudge" then
+			Signpost.swell()
+		end
+	end)
 	trove:connect(RunService.RenderStepped, step)
 	--[[ Read once at boot as well as on change, so a player who joins after the
 	     gate is already open sees the arrow rather than waiting for a change that

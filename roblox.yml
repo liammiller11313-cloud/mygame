@@ -25,6 +25,7 @@ globals:
   plugin.*: { any: true }
   shared: { any: true }
   shared.*: { any: true }
+  UserSettings: { any: true }
   _G: { any: true }
   _G.*: { any: true }
   Instance: { any: true }

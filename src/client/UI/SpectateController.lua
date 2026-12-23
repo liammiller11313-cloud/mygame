@@ -80,11 +80,13 @@ local WATCHING_STATES: { [string]: boolean } = {
 }
 
 local CARD_WIDTH = 320
-local CARD_HEIGHT = 40
+local CARD_HEIGHT = 44
 --[[ Taller by one line for somebody who died: when they are back, and on how many
      lives. The death card says it first and then clears off the picture
      (OverlayController), and this is where it stays. ]]
-local BACK_LINE = 14
+local BACK_LINE = 16
+-- What is left under the last line, whichever it is, so that no word stands on the card's edge.
+local CARD_FOOT = 5
 
 --[[
 	How far back the camera sits while following somebody else.
@@ -125,6 +127,8 @@ local leaveLabel: TextLabel
      and it is offered to somebody who has just been told they cannot play for
      seventeen minutes; being unable to press it is the worst version of that. ]]
 local LEAVE_HEIGHT = UITheme.Panel.RowHeightTouch
+-- Not as wide as the card: on the narrowest phone that reached under the thumb on AIM.
+local LEAVE_WIDTH = 240
 local hintLabel: TextLabel
 local backLabel: TextLabel
 
@@ -567,10 +571,10 @@ local function build()
 	card.AnchorPoint = Vector2.new(0.5, 0)
 	card.Position = UDim2.new(0.5, 0, 0, TopStack.top("Spectate"))
 	card.Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT)
-	Widgets.stroke(card, COLOR.Border)
+	Widgets.edge(card, UITheme.Shape.Tile)
 
 	nameLabel = Widgets.label(card, "Name", FONT.Heading, TEXT.Body, COLOR.AccentBright)
-	nameLabel.Position = UDim2.fromOffset(0, 5)
+	nameLabel.Position = UDim2.fromOffset(0, 6)
 	nameLabel.Size = UDim2.new(1, 0, 0, TEXT.Body + 2)
 	nameLabel.TextXAlignment = Enum.TextXAlignment.Center
 	nameLabel.RichText = true
@@ -589,11 +593,11 @@ local function build()
 	leaveButton = Widgets.button(card, "Leave")
 	leaveButton.AnchorPoint = Vector2.new(0.5, 0)
 	leaveButton.Position = UDim2.new(0.5, 0, 1, LAYOUT.ElementGap)
-	leaveButton.Size = UDim2.fromOffset(CARD_WIDTH, LEAVE_HEIGHT)
+	leaveButton.Size = UDim2.fromOffset(LEAVE_WIDTH, LEAVE_HEIGHT)
 	leaveButton.BackgroundColor3 = COLOR.PanelRaised
 	leaveButton.BackgroundTransparency = 0.15
 	leaveButton.Visible = false
-	local stroke = Widgets.stroke(leaveButton, COLOR.Border)
+	local stroke = Widgets.edge(leaveButton, UITheme.Shape.Tile)
 	leaveLabel = Widgets.label(leaveButton, "Label", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
 	leaveLabel.Size = UDim2.fromScale(1, 1)
 	leaveLabel.TextXAlignment = Enum.TextXAlignment.Center
@@ -610,14 +614,15 @@ local function build()
 end
 
 --[[ The hint, and the line about coming back under it, at the size this screen
-     reads its small type at (UI/TouchLayout). The hint's foot is where it always
-     was in the card, and the other line stands one BACK_LINE lower. ]]
+     reads its small type at (UI/TouchLayout). The hint's foot is CARD_FOOT over the
+     card's while there is only the one, and the other line stands one BACK_LINE
+     lower. ]]
 local function sizeHint()
 	local size = TouchLayout.smallText(TouchLayout.now())
 	for _, line in { { hintLabel, 0 }, { backLabel, BACK_LINE } } do
 		local label, drop = line[1], line[2]
 		label.TextSize = size
-		label.Position = UDim2.fromOffset(0, CARD_HEIGHT - size - 2 + drop)
+		label.Position = UDim2.fromOffset(0, CARD_HEIGHT - CARD_FOOT - size + drop)
 		label.Size = UDim2.new(1, 0, 0, size + 2)
 	end
 end

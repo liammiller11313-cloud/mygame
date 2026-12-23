@@ -108,6 +108,16 @@ Attributes.Player = table.freeze({
 	]]
 	IsReady = "FL_LobbyReady", -- boolean
 	IsCrouching = "FL_IsCrouching", -- boolean; the server owns it, the client asks
+	--[[ A slide (GameConfig.Slide): down on one leg out of a run. The player's own
+	     game starts it on the frame the key goes down and moves the body; this is the
+	     server agreeing to it, and what every other screen draws the pose, the dust
+	     and the scrape from. The server clears it by itself when the longest slide
+	     there is would be over. ]]
+	IsSliding = "FL_IsSliding", -- boolean
+	--[[ Whether there is wind for one. Stamina itself is not published, and this is
+	     the one thing about it a player's own game has to know before the key goes
+	     down. ]]
+	SlideWind = "FL_SlideWind", -- boolean
 	--[[ boolean, nobody is at this player's controls: a minute with no input
 	     while they stood in a running round, or 25 seconds while it waits for
 	     their READY (Client/Input/IdleController, which says it;
@@ -254,6 +264,12 @@ Attributes.Player = table.freeze({
 	     or dropped and when the round ends. The fuse is in no inventory slot:
 	     nothing else about the player changes while they carry it. ]]
 	CarryingFuse = "FL_CarryingFuse",
+	--[[ number?, the light tower whose fuse this player is connecting: they
+	     have its board open at the junction box. For the card, which says so to
+	     everybody else (NAME IS CONNECTING IT). Written only by
+	     Campaign/TowerPuzzles, cleared when they close the board, go down, walk
+	     off or somebody connects it, and when the round ends. ]]
+	ConnectingFuse = "FL_ConnectingFuse",
 })
 
 -- Written on the Player instance, read by the ammo counter.
@@ -329,6 +345,10 @@ Attributes.Infected = table.freeze({
 	     read by GoreService as how long to hold the ragdoll so the collapse is
 	     animated rather than replaced. Absent means ragdoll now. ]]
 	DeathHold = "FL_DeathHold",
+	--[[ boolean, on a dead one that is about to be taken away while somebody looks at
+	     it. The clients sink and fade it, and the server destroys it a moment later
+	     (GoreConfig.Leaving). ]]
+	Going = "FL_Going",
 	--[[
 		boolean. Whether this body has any animation track that can actually drive
 		it — written by InfectedAnimator, read by the client's procedural poser.
@@ -358,6 +378,13 @@ Attributes.Infected = table.freeze({
 		they look identical.
 	]]
 	Gait = "FL_Gait",
+	--[[ number, 1 to 1000 and round again: how many claws a body with no attack clip of
+	     its own has thrown. Every change is one, and each screen draws it (client
+	     Effects/InfectedMotion). A count and not a flag, so two in a row are two. ]]
+	Claw = "FL_Claw",
+	--[[ Vector3: the way a shove threw it, flat, as long as the seconds it stumbles for.
+	     Written by InfectedService:stagger; each screen draws the body reel. ]]
+	Shoved = "FL_Shoved",
 })
 
 -- Written on a dropped pickup Model so the interact prompt can label it.
@@ -792,7 +819,7 @@ Attributes.PoseMannequin = table.freeze({
 	Health = "FL_PoseHealth", -- number, drops play the pose's hit jolt
 	Shot = "FL_PoseShot", -- number, each change counts as one shot
 	ShotPitch = "FL_PoseShotPitch", -- number, degrees, the shot's pitch
-	Variant = "FL_PoseVariant", -- string, "Fend" shows the Hunter pin without the floor pin
+	Variant = "FL_PoseVariant", -- string, "Fend" shows the Hunter pin without the floor pin, "Slide" a slide
 })
 
 --[[ A map fixture the game's own blackout search must leave lit
@@ -841,7 +868,8 @@ Attributes.KeepLitTag = "FL_KeepLit"
 	                     Attributes.Puzzle ClueText (the page), CluePrompt and
 	                     ClueFont for the reader.
 	  TowerPanelTag      the junction box's front plate, with FL_TowerPuzzle,
-	                     FL_TowerIndex and, for a code, FL_PuzzleDigits.
+	                     FL_TowerPuzzleStep, FL_TowerIndex and, for a code,
+	                     FL_PuzzleDigits.
 ]]
 Attributes.LightTowerTag = "FL_LightTower"
 Attributes.CampaignPropTag = "FL_CampaignProp"
@@ -869,13 +897,14 @@ Attributes.LightTower = table.freeze({
 	Relight = "FL_TowerRelight", -- boolean, this cycle is a relight
 	--[[ Its puzzle (CampaignConfig.TowerPuzzles), by Campaign/TowerPuzzles:
 	     written when it unlocks Sealed, and left at Done once solved, which
-	     a relight never undoes. Puzzle and Index are on the junction box's
-	     plate as well. Step goes Find, Carry (and back to Find if the fuse is
-	     dropped), Done for a fuse; Find, Enter, Done for a code; Find, Throw,
-	     Done for the switches; Open, Done for a panel. Shown is set by the
-	     first player to read the note or the tag, for every teammate's card. ]]
+	     a relight never undoes. Puzzle, Step and Index are on the junction
+	     box's plate as well. Step goes Find, Carry (and back to Find if the
+	     fuse is dropped), Connect (it is in its box, its wires are not joined),
+	     Done for a fuse; Find, Enter, Done for a code; Find, Throw, Done for
+	     the switches; Open, Done for a panel. Shown is set by the first player
+	     to read the note or the tag, for every teammate's card. ]]
 	Puzzle = "FL_TowerPuzzle", -- string?, Fuse | Code | Switches | Panel
-	PuzzleStep = "FL_TowerPuzzleStep", -- string?, Find | Carry | Enter | Throw | Open | Done
+	PuzzleStep = "FL_TowerPuzzleStep", -- string?, Find | Carry | Connect | Enter | Throw | Open | Done
 	PuzzleShown = "FL_TowerPuzzleShown", -- string?, the code ("4 1 7") or the switch order, as said
 })
 

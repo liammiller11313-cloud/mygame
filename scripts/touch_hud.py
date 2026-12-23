@@ -38,12 +38,13 @@ advance widths; on the tester's screenshots that lands within 3%.
 
 What is not in it, and why. The wave poster and the boss card cover a band of the
 screen on purpose, from edge to edge, for under two seconds, and UI/Stage has them
-take turns; the SAVED stamp stands for about one where the prompt just was. The
-waypoint's arrow and its words go round a ring to wherever the target is, so they
-reach everything in turn (WaypointController): they fade under the strip and the
-countdown, pass behind the prompt and the subtitles with the target behind you, and
-over the rim of CROUCH and the top of the hotbar on a phone, which are still there to
-press. Marks on somebody in the world (names, beacons, damage) move with them. The
+take turns, with the Campaign card going down under the second; the SAVED stamp stands
+for about one where the prompt just was. The waypoint's arrow and its words go round a
+ring to wherever the target is, so they reach everything in turn (WaypointController):
+they fade under the strip and the countdown, pass behind the prompt and the subtitles
+with the target behind you, and over the rim of the pad's end and the top of the hotbar on a
+phone, which are still there to press. The Campaign's sign looks for a place clear of
+all this every frame (Signpost). Marks on somebody in the world (names, beacons, damage) move with them. The
 infected's side of Versus has a screen of its own, whose picker is a menu over the
 pad (InfectedController). And a phone held upright: the game is laid out for
 landscape.
@@ -104,6 +105,7 @@ def theme(table):
 LAYOUT, TEXT, SCALE = theme("Layout"), theme("TextSize"), theme("Scale")
 CROSSHAIR, MOMENT, PANEL = theme("Crosshair"), theme("Moment"), theme("Panel")
 LAST, RUN, LEDGER, WHEEL = theme("LastLight"), theme("KillRun"), theme("Ledger"), theme("Wheel")
+SHAPE = theme("Shape")  # how round a thing is, and the thin line round it, which TouchLayout's STROKE leaves room for
 TINY, SMALL, BODY, LARGE, HEADING, DISPLAY, TITLE = (
     TEXT[key] for key in ("Tiny", "Small", "Body", "Large", "Heading", "Display", "Title"))
 MARGIN, GAP, PAD, STROKE = LAYOUT["ScreenMargin"], LAYOUT["ElementGap"], LAYOUT["PanelPadding"], LAYOUT["BorderThickness"]
@@ -112,6 +114,11 @@ PANEL_W, PANEL_H, PANEL_GAP = LAYOUT["SurvivorPanelWidth"], LAYOUT["SurvivorPane
 
 def clamp(value, low, high):
     return min(max(value, low), high)
+
+
+def middle_of(screen, left, right, width):
+    """TouchLayout.middle."""
+    return max(left + width / 2, min(screen.width / 2, right - width / 2))
 
 
 # ── type ────────────────────────────────────────────────────────────────────
@@ -291,7 +298,7 @@ def layout_numbers():
     out["PICKER"] = {key: float(value) for key, value in re.findall(r"(\w+) = (\d+)", picker)}
     for key in ("PICKER_FULL", "PICKER_SHORT"):
         out[key] = table_numbers(text, f"local {key} = table.freeze(")
-    for key in ("RingIdle", "RingHeld", "NoticeY", "Focus", "PromptHeight", "PickerBar"):
+    for key in ("RingIdle", "RingHeld", "PadReach", "NoticeY", "Focus", "PromptHeight", "PickerBar"):
         out[key] = float(re.search(r"^TouchLayout\.%s = ([0-9.]+)" % key, text, re.M).group(1))
     spots = re.findall(r"^\t(\w+) = \{ x = (\d+), y = (\d+), size = (\d+) \} :: Spot,", text, re.M)
     out["Pad"] = {name: (float(x), float(y), float(size)) for name, x, y, size in spots}
@@ -351,12 +358,15 @@ def button(s, name):
     return MARGIN + x, min(pad_foot(s) + y, highest), size
 
 
+PAD_ENDS = ("Melee", "Reload")  # TouchLayout.PadEnds
+
+
 def ping_apart(s):
     return s.touch and not s.short
 
 
 def feed_rows(s, abilities, row, most):
-    _, foot, size = button(s, "Ability1" if abilities or ping_apart(s) else "Crouch")
+    _, foot, size = button(s, "Ability1" if abilities or ping_apart(s) else PAD_ENDS[0])
     top = s.height - foot - size - T["RingHeld"]
     return clamp(math.floor((top - CLEAR - MARGIN) / row), 1, most)
 
@@ -382,7 +392,7 @@ def strip_floor(s):
     floor = s.height / 2 - REACH - CLEAR
     if not s.touch:
         return floor, math.inf, math.inf
-    right, foot, size = button(s, "Crouch")
+    right, foot, size = button(s, PAD_ENDS[0])
     shoulder = s.height - foot - size - T["RingHeld"] - CLEAR
     half = s.width / 2 - right - size - T["RingHeld"] - CLEAR
     return floor, shoulder, half
@@ -405,7 +415,7 @@ def countdown(s, above, armed):
     room = foot - top
     if room >= INK_FOOT - INK_TOP:
         half = COUNTDOWN_BOX / 2
-        centre = clamp(s.height * T["Focus"], top - INK_TOP + half, foot - INK_FOOT + half)
+        centre = max(top - INK_TOP + half, min(s.height * T["Focus"], foot - INK_FOOT + half))
         rise = (centre - above - STROKE) / (half - INK_TOP)
         fall = (foot + CLEAR - centre) / (INK_FOOT - half)
         return centre, COUNTDOWN_BOX, 0, CAPTION_BOX + NUMBER_BOX / 2, NUMBER_BOX, True, min(rise, fall) - 1
@@ -426,6 +436,52 @@ def strip_room(s, foot, most):
     return 2 * (min(side, half) if foot > shoulder else side)
 
 
+def card_height(rows):
+    return rows["top"] + rows["say"] + rows["sub"] + rows["row"] + rows["foot"]
+
+
+def measure_card(rows, room, said, towers=5):
+    """CampaignController's `measure`: the Campaign card's words set in `room`."""
+    short = rows is not CARD_FULL
+    crew = max(said["dots"] * (CARD["Dot"] + CARD["DotGap"]) - CARD["DotGap"], 0)
+    beside = (CARD["Needle"] + CARD["Gap"] if said["pointing"] else 0) + (crew + CARD["Gap"] if said["dots"] else 0)
+    measured = said["figure"] != ""
+    if measured:
+        far = CARD["Gap"] + text_width(said["figure"], CARD["FarSizePhone" if short else "FarSize"], "body")
+        measured = not said["pointing"] or text_width(said["say"], CARD["SayLeast"], "head") + beside + far <= room
+        beside += far if measured else 0
+    say = fit_text(said["say"], "head", room - beside, rows["saySize"], CARD["SayLeast"])
+    across = text_width(said["say"], say, "head") + beside
+    route, words, sub = 0, 0, rows["subSize"]
+    if rows["sub"] > 0:
+        if short:
+            route = towers * (CARD["Pip"] + CARD["PipGap"]) + CARD["Pip"] + CARD["RouteGap"]
+            sub = fit_text(said["sub"], "body", room - route, rows["subSize"], SMALL)
+            if text_width(said["sub"], sub, "body") > room - route:
+                route = 0
+        sub = fit_text(said["sub"], "body", room - route, rows["subSize"], TINY)
+        words = text_width(said["sub"], sub, "body")
+    width = math.ceil((max(across, route + words) + CARD["Side"] * 2) / CARD["Step"]) * CARD["Step"]
+    width = max(width, CARD["LeastPhone" if short else "Least"])
+    return dict(rows=rows, width=width, say=say, sub=sub, across=across, measured=measured, route=route, words=words,
+                routed=rows is CARD_FULL or route > 0, left=math.floor((width - route - words) / 2),
+                over=max(across, route + words) - room)
+
+
+def fit_card(s, strip, said, towers=5):
+    """And its `fit`: on a phone the card's two lines, or its sentence alone when what else is in the strip would not
+    clear the crosshair or the pad with both there."""
+    side = CARD["Side"] * 2
+    if not s.short:
+        return measure_card(CARD_FULL, CARD["Most"] - side, said, towers)
+    clear = s.width - (s.chrome + CARD["Clear"]) * 2
+    card = measure_card(CARD_PHONE, min(strip_room(s, 0, CARD["Most"]), clear) - side, said, towers)
+    if strip.fits("Campaign", card_height(CARD_PHONE), card["width"], *strip_floor(s)):
+        return card
+    foot = strip.top("Campaign") + card_height(CARD_BRIEF)
+    return measure_card(CARD_BRIEF, min(strip_room(s, foot, CARD["Most"]), clear) - side, said, towers)
+
+
 def light_box(s, above, centre, width, height):
     foot = band_foot(s, True)
     tall = max(min(height, 2 * min(centre - above - STROKE, foot - STROKE - centre)), 0)
@@ -438,7 +494,7 @@ def prompt_room(s):
     left = MARGIN + PANEL_W + STROKE + clear
     right = s.width - left
     if s.touch:
-        for name in ("Crouch", "Jump"):
+        for name in PAD_ENDS:
             edge, _, size = button(s, name)
             right = min(right, s.width - edge - size - T["RingHeld"] - clear)
     top = s.height * T["PROMPT_Y"] - T["PromptHeight"] / 2
@@ -577,11 +633,17 @@ PUNCH_CALM, PUNCH_TENSE = number("WaveController", "PUNCH_CALM"), number("WaveCo
 BOSS_W, BOSS_H = number("BossBarController", "BAR_WIDTH"), SMALL + 2 + GAP + number("BossBarController", "BAR_HEIGHT")
 WATCH_W, WATCH_H = number("SpectateController", "CARD_WIDTH"), number("SpectateController", "CARD_HEIGHT")
 WATCH_BACK = number("SpectateController", "BACK_LINE")  # a dead player's line: when they are back, and their lives
-LEAVE_H = PANEL["RowHeightTouch"]
+WATCH_FOOT = number("SpectateController", "CARD_FOOT")  # and what is left under the last line
+LEAVE_W, LEAVE_H = number("SpectateController", "LEAVE_WIDTH"), PANEL["RowHeightTouch"]
 CARD = table_numbers(source("CampaignController"), "local CARD = table.freeze(")
-CARD_ROW, CARD_HINT = SMALL + 6, SMALL + 4
-CAMPAIGN_H = CARD["Pad"] + CARD_ROW + CARD["Gap"] + CARD["BarHeight"] + CARD["Gap"] + CARD_HINT + CARD["Pad"]
-CAMPAIGN_SHORT_H = CARD["Pad"] + CARD_ROW + CARD["Pad"]
+CARD_FULL, CARD_PHONE, CARD_BRIEF = ({key: float(value) for key, value in re.findall(r"(\w+) = ([0-9.]+)", re.search(
+    r"^\t%s = table\.freeze\(\{ (.*) \}\)" % look, source("CampaignController"), re.M).group(1))}
+    for look in ("Full", "Phone", "Brief"))
+CARD_EDGE = theme("Shape")["Edge"]
+# What the Campaign's guide can say, by the names CampaignConfig.Guide has for it, and the moments the card stamps.
+GUIDE, CAMPAIGN_COPY = (dict(re.findall(r'^\t(\w+) = "([^"]+)",', re.search(
+    r"^CampaignConfig\.%s = (.*?)^\}\)" % table, source("CampaignConfig"), re.M | re.S).group(1), re.M)) for table in ("Guide", "Copy"))
+STAMPS = {key: text for key, text in CAMPAIGN_COPY.items() if key.startswith("Stamp")}
 EVENT_W, EVENT_H, EVENT_PAD = number("EventController", "BANNER_WIDTH"), BODY + 14, number("EventController", "BANNER_PAD")
 COUNTER_PAD, COUNTER_GAP, COUNTER_POP = (number("EventController", "COUNTER_" + key) for key in ("PAD", "GAP", "POP"))
 OBJECTIVE_H, OBJECTIVE_W = number("HudController", "OBJECTIVE_HEIGHT"), number("HudController", "OBJECTIVE_WIDTH")
@@ -591,12 +653,13 @@ NOTICE_LINE = LARGE + 6
 FEED_ROW, FEED_W, FEED_NARROW = (number("HudController", "KILLFEED_" + key) for key in ("ROW_HEIGHT", "WIDTH", "NARROW"))
 FEED_MAX, TOUCH_FEED = number("HudController", "KILLFEED_MAX") + 2, number("HudController", "TOUCH_FEED_LIMIT")
 EARN_Y, EARN_RISE = number("HudController", "EARN_Y"), number("HudController", "EARN_RISE")
-EARN, SWAP = ({key: float(value) for key, value in re.findall(
+EARN, SWAP, MARKER = ({key: float(value) for key, value in re.findall(
     r"(\w+) = ([0-9.]+)", re.search(r"^local %s = (.*)$" % table, source("HudController"), re.M).group(1))}
-    for table in ("EARN_SHORT", "SWAP"))
+    for table in ("EARN_SHORT", "SWAP", "MARKER"))
 TILES = re.search(r"^local HOTBAR_SLOTS = \{(.*)\}", source("HudController"), re.M).group(1).count("SLOT.")
-TILE_MIN, TILE_LIT = number("HudController", "HOTBAR_SLOT_MIN_WIDTH"), 3  # the border of the one in the player's hands
-STRIPE = number("HudController", "STRIPE_WIDTH")
+# How narrow a tile may be, and the line round the one in the player's hands.
+TILE_MIN, TILE_LIT = number("HudController", "HOTBAR_SLOT_MIN_WIDTH"), SHAPE["Edge"] + MARKER["Held"]
+OBJECTIVE_LINE = number("HudController", "OBJECTIVE_LINE")
 AMMO_W, AMMO_H, RESERVE_W = LAYOUT["AmmoPanelWidth"], LAYOUT["AmmoPanelHeight"], number("HudController", "RESERVE_WIDTH")
 HOTBAR_H = LAYOUT["HotbarSlotHeight"]
 AMMO_FOOT = MARGIN + HOTBAR_H + GAP
@@ -611,15 +674,19 @@ TRACKER_HEAD, TRACKER_FOOT = 6 + BODY + 4, number("VaultController", "TRACKER_FO
 ABILITY_W, ABILITY_GAP = number("AbilityController", "CARD_WIDTH"), number("AbilityController", "CARD_GAP")
 ABILITY_H = PANEL["RowHeightTouch"]
 ABILITY_STACK = 2 * (ABILITY_H + ABILITY_GAP) - ABILITY_GAP
+# Where the words of a card with a colour down its side start: eight clear of the colour.
+STRIPED = SHAPE["StripeInset"] + SHAPE["StripeWidth"] + 8
+ABILITY_TOP = number("AbilityController", "CARD_TOP")
 BAR_W = number("AbilityController", "BAR_WIDTH")
 SECONDS_SIZE = LARGE
 PROMPT_W, PROMPT_H, KEY_BOX = (number("PromptController", key) for key in ("PROMPT_WIDTH", "PROMPT_HEIGHT", "KEY_BOX"))
 TOUCH_PAD, TOUCH_TEXT_MIN = number("PromptController", "TOUCH_PAD"), number("PromptController", "TOUCH_TEXT_MIN")
-HOLD_BAR = number("PromptController", "PROGRESS_HEIGHT")  # along the prompt's foot, as wide as it is, while a hold runs
+# While a hold runs: along the foot of a thumb's plate and inside it, or right under the words where there is no plate.
+HOLD_BAR, HOLD_FOOT = number("PromptController", "PROGRESS_HEIGHT"), number("PromptController", "PROGRESS_FOOT")
 KEY_PAD, LOSS_DROP, LOSS_LIFT = (number("PromptController", key) for key in ("KEY_PAD", "LOSS_DROP", "LOSS_LIFT"))
 # The message wheel's plates: (what one says, its middle from the wheel's, its width), clockwise from the top.
 PHRASES = re.findall(r'^\ttable\.freeze\(\{ label = "([^"]+)", line = ', source("CalloutConfig"), re.M)
-WHEEL_EDGE = STROKE * 3
+WHEEL_EDGE = SHAPE["Edge"] * 2
 CAPTION_FOOT = MARGIN + LAYOUT["ItemSlotSize"] + GAP * 3
 CAPTION_W, CAPTION_MIN = number("SubtitleController", "LINE_WIDTH"), number("SubtitleController", "LINE_MIN_WIDTH")
 BOX_MIN, ROW_BOX_MIN, ROW_INSET, COUNT_GAP = (
@@ -654,10 +721,11 @@ def status_rows(shape):
 STATUS_FULL, STATUS_SHORT = status_rows("STATUS_FULL"), status_rows("STATUS_SHORT")
 
 # What a panel has inside it, full and slim (HudController's PANEL_SHAPE): the name's line, its height and type, the
-# bar and what is under it; and the most the word on the right may take of either.
-PANEL_FULL = dict(nameY=3, line=18, text=BODY, bar=LAYOUT["HealthBarHeight"], foot=7)
-PANEL_SLIM = dict(nameY=2, line=16, text=SMALL, bar=6, foot=3)
-PANEL_WORD = 96
+# bar and what is under it, and what is left of all that and right of it.
+PANEL_FULL = dict(nameY=3, line=18, text=BODY, bar=LAYOUT["HealthBarHeight"], foot=8, left=STRIPED, right=12)
+PANEL_SLIM = dict(nameY=2, line=16, text=SMALL, bar=6, foot=4, left=STRIPED, right=12)
+# The most the word on the right may take of either, the least kept for one, and what is between it and the name.
+PANEL_WORD, LEAST_WORD, BETWEEN = 96, number("TeamPanel", "LEAST_WORD"), number("TeamPanel", "BETWEEN")
 
 # The team and the word on each panel (UI/TeamPanel), you first and then by their numbers, which is from the top of the
 # stack down to you: the longest name there is beside the longest thing anybody can hold, and two in trouble.
@@ -743,12 +811,9 @@ class Hud:
         """The strip once everything in `order` has come up, one after another."""
         s, at, up = self.s, self.at, set()
         strip = Strip(self.reserved(), self.strip_start)
-        strip.listeners = [lambda: self.place_objective(strip), lambda: self.place_notice(strip, "Notice" in up),
-                           lambda: "Event" in up and self.place_event(strip)]
+        strip.listeners = [lambda: self.place_objective(strip), lambda: self.towers_told() and self.place_card(strip),
+                           lambda: self.place_notice(strip, "Notice" in up), lambda: "Event" in up and self.place_event(strip)]
         try:
-            if self.towers_told():
-                strip.set("Campaign", CAMPAIGN_SHORT_H if s.short else CAMPAIGN_H,
-                          CARD["CompactWidth"] if s.short else CARD["Width"])
             strip.announce()
             for name in order:
                 up.add(name)
@@ -766,6 +831,12 @@ class Hud:
 
     def towers_told(self):
         return self.at["campaign"]
+
+    def place_card(self, strip):
+        """The Campaign card, in the objective line's place and as wide as what it says."""
+        strip.aside("Objective", "Campaign", True)
+        strip.card = fit_card(self.s, strip, self.at["campaign"])
+        strip.set("Campaign", card_height(strip.card["rows"]), strip.card["width"])
 
     def place_objective(self, strip):
         s, at = self.s, self.at
@@ -822,47 +893,23 @@ class Hud:
             piece = Piece("spectate card").panel(cx - WATCH_W / 2, top, WATCH_W, self.watch_height())
             piece.text("SPECTATING  XX_SHADOWHUNTER_2011", BODY, "head", cx, top + 6, "centre", "accent")
             size = self.watch_hint()
-            piece.text("TAP THE ARROWS TO CHANGE", size, "body", cx, top + WATCH_H - size - 1, "centre", "dim")
+            line = top + WATCH_H - WATCH_FOOT - size + 1
+            piece.text("TAP THE ARROWS TO CHANGE", size, "body", cx, line, "centre", "dim")
             if self.watch_height() > WATCH_H:
-                piece.text("BACK WHEN THE WAVE ENDS \u00b7 2 LIVES LEFT", size, "body", cx, top + WATCH_H - size - 1 + WATCH_BACK,
-                           "centre")
+                piece.text("BACK WHEN THE WAVE ENDS \u00b7 2 LIVES LEFT", size, "body", cx, line + WATCH_BACK, "centre")
             yield piece
             if at["watch"] == "leave":
-                yield (Piece("leave button", taps=True).panel(cx - WATCH_W / 2, top + WATCH_H + GAP, WATCH_W, LEAVE_H)
+                yield (Piece("leave button", taps=True).panel(cx - LEAVE_W / 2, top + WATCH_H + GAP, LEAVE_W, LEAVE_H)
                        .text("FIND ANOTHER SERVER", SMALL, "head", cx, top + WATCH_H + GAP + LEAVE_H / 2 - 7, "centre"))
         if strip.claim("Objective"):
             top = strip.top("Objective")
             size = strip.objective
             piece = Piece("objective").text(at["objective"], size, "head", cx, top + (20 - size) / 2, "centre", "accent")
             if at["progress"]:
-                piece.panel(cx - strip.objective_bar / 2, top + 22, strip.objective_bar, 2, 0, "accent")
+                piece.panel(cx - strip.objective_bar / 2, top + 22, strip.objective_bar, OBJECTIVE_LINE, 0, "accent")
             yield piece
         if strip.claim("Campaign"):
-            top = strip.top("Campaign")
-            w, h = strip.widths["Campaign"], strip.claim("Campaign")
-            piece, row = Piece("Campaign card").panel(cx - w / 2, top, w, h), top + CARD["Pad"]
-            # One row, centred: what it is about where there is room for it, the towers and the mast, and the count.
-            helicopter = at["block"] == "clock"
-            title, count = "CHOPPER" if helicopter else "" if short else "LIGHT TOWERS", "" if helicopter else "3/5"
-            pitch = CARD["Pip"] + CARD["PipGap"]
-            wide = 6 * pitch - CARD["PipGap"]
-            before, after = (8 + text_width(words, SMALL, face) if words else 0
-                             for words, face in ((title, "head"), (count, "body")))
-            x = cx - (before + wide + after) / 2
-            if title:
-                piece.text(title, SMALL, "head", x, row + (CARD_ROW - SMALL) / 2)
-            for tower in range(6):
-                left, y = x + before + tower * pitch, row + (CARD_ROW - CARD["Pip"]) / 2
-                piece.panel(left, y, CARD["Pip"], CARD["Pip"], 0, "health" if tower < 3 else "raised")
-                if tower < 5:
-                    piece.text(str(tower + 1), TINY, "body", left + CARD["Pip"] / 2, y + 2, "centre")
-            if count:
-                piece.text(count, SMALL, "body", x + before + wide + 8, row + (CARD_ROW - SMALL) / 2)
-            if not short:
-                hint = "HOLD OUT" if helicopter else "GET TO LIGHT TOWER 3"
-                size = scaled(self.s, hint, "body", w - CARD["Pad"] * 2, CARD_HINT, SMALL, CARD["HintMin"])
-                piece.text(hint, size, "body", cx, top + h - CARD["Pad"] - (CARD_HINT + size) / 2, "centre", "dim")
-            yield piece
+            yield self.campaign_card(strip.top("Campaign"))
         if strip.claim("Event") and at["bonus"]:
             top, (w, (pad, worded, middle)) = strip.top("Event"), self.counter()
             left, line = cx - w / 2, top + (EVENT_H - BODY) / 2
@@ -876,6 +923,48 @@ class Hud:
             words, w = self.event_words()
             yield (Piece("event banner").panel(cx - w / 2, top, w, EVENT_H, None, "warning")
                    .text(words, BODY, "head", cx, top + (EVENT_H - BODY) / 2, "centre", "warning"))
+
+    def campaign_card(self, top):
+        """The sentence with what stands beside it; then, unless that is all there is room for, the line under it, the
+        route (a row of its own, or on a phone the head of that line) and the bar at the foot."""
+        said, card, cx = self.at["campaign"], self.strip.card, self.cx
+        rows, w, short = card["rows"], card["width"], card["rows"] is not CARD_FULL
+        piece = Piece("Campaign card").panel(cx - w / 2, top, w, card_height(rows), CARD_EDGE)
+        x, middle = cx - card["across"] / 2, top + rows["top"] + rows["say"] / 2
+        if said["pointing"]:
+            piece.panel(x, middle - CARD["Needle"] / 2, CARD["Needle"], CARD["Needle"], 0, "accent")
+            x += CARD["Needle"] + CARD["Gap"]
+        piece.text(said["say"], card["say"], "head", x, middle - card["say"] / 2, "left", "accent" if said["stamp"] else "text")
+        x += text_width(said["say"], card["say"], "head") + CARD["Gap"]
+        if card["measured"]:
+            size = CARD["FarSizePhone" if short else "FarSize"]
+            piece.text(said["figure"], size, "body", x, middle - size / 2, "left", "accent")
+            x += text_width(said["figure"], size, "body") + CARD["Gap"]
+        for dot in range(said["dots"]):
+            piece.panel(x + dot * (CARD["Dot"] + CARD["DotGap"]), middle - CARD["Dot"] / 2, CARD["Dot"], CARD["Dot"], 1, "accent")
+        if rows["sub"] <= 0:
+            return piece
+        second = top + rows["top"] + rows["say"]
+        piece.text(said["sub"], card["sub"], "body", cx - w / 2 + card["left"] + card["route"],
+                   second + (rows["sub"] - card["sub"]) / 2, "left", "dim")
+        # Five towers' pips and the mast's.
+        pitch = CARD["Pip"] + CARD["PipGap"]
+        wide, left, y = 6 * pitch - CARD["PipGap"], cx - w / 2 + card["left"], second + rows["sub"] / 2
+        if not short:
+            # The title and the count are the towers' own, and stand down for the finale.
+            title, count = ("LIGHT TOWERS", "3/5") if self.at["block"] != "clock" else ("", "")
+            before, after = (8 + text_width(words, SMALL, face) if words else 0
+                             for words, face in ((title, "head"), (count, "body")))
+            left, y = cx - (before + wide + after) / 2 + before, second + rows["sub"] + rows["row"] / 2
+            if title:
+                piece.text(title, SMALL, "head", left - before, y - SMALL / 2, "left", "dim")
+                piece.text(count, SMALL, "body", left + wide + 8, y - SMALL / 2, "left", "dim")
+        for tower in range(6) if card["routed"] else ():
+            piece.panel(left + tower * pitch, y - CARD["Pip"] / 2, CARD["Pip"], CARD["Pip"], 0, "health" if tower < 3 else "raised")
+            if tower < 5:
+                piece.text(str(tower + 1), TINY, "body", left + tower * pitch + CARD["Pip"] / 2, y - TINY / 2, "centre")
+        return piece.panel(cx - w / 2 + CARD["Side"], top + card_height(rows) - (rows["foot"] + CARD["Bar"]) / 2,
+                           w - CARD["Side"] * 2, CARD["Bar"], 1, "accent")
 
     def watch_hint(self):
         return small_text(self.s)
@@ -960,7 +1049,7 @@ class Hud:
         """The IN THE LIGHT box round the countdown, and the team's row in a tall one."""
         centre, (width, height) = self.countdown_place()[0], self.light_size()
         if height >= BOX_MIN:
-            yield Piece("light box", "frame").panel(self.cx - width / 2, centre - height / 2, width, height, 0, "brackets")
+            yield Piece("light box", "frame").panel(self.cx - width / 2, centre - height / 2, width, height, 0, "round")
         if self.has_row():
             yield self.team_row(centre + height / 2 - ROW_INSET)
 
@@ -1013,7 +1102,7 @@ class Hud:
         lines = [*(shape[row] for row in ("title", "line", "warning")), (shape["bar"][0], 0, 0)]
         if any(size > tall or y + tall > below[0] for (y, tall, size), below in zip(lines, lines[1:])):
             complain(f"{s.name}: the lines of the card of somebody down run into each other")
-        yield self.status_card(shape, clamp(s.width / 2, left + width / 2, right - width / 2), top, rows, helped)
+        yield self.status_card(shape, middle_of(s, left, right, width), top, rows, helped)
 
     def status_card(self, shape, middle, top, rows, helped):
         piece = Piece("status card")
@@ -1045,13 +1134,14 @@ class Hud:
         if wide > room:
             complain(f"{s.name}: the prompt {words!r} is wider than its room of {room:.0f} at {size:g}")
         width = min(wide, room) + TOUCH_PAD * 2
-        middle = clamp(s.width / 2, left + width / 2, right - width / 2)
+        middle = middle_of(s, left, right, width)
         centre = top + T["PromptHeight"] / 2 - (LOSS_LIFT if loss else 0)
         piece = Piece("prompt", "prompt", taps=True).panel(middle - width / 2, top, width, T["PromptHeight"], None, "raised")
         piece.text(words, size, "head", middle, centre - size / 2, "centre")
         self.loss(piece, middle, centre, "centre")
         if self.at["holding"]:
-            piece.panel(middle - width / 2, top + T["PromptHeight"] - HOLD_BAR, width, HOLD_BAR, 0, "accent")
+            piece.panel(middle - width / 2 + TOUCH_PAD, top + T["PromptHeight"] - HOLD_FOOT - HOLD_BAR, width - TOUCH_PAD * 2,
+                        HOLD_BAR, 0, "accent")
         yield piece
 
     def loss(self, piece, x, centre, align):
@@ -1064,10 +1154,14 @@ class Hud:
                 complain(f"{self.s.name}: the prompt's second line, {words!r}, is not clear of the first or of its plate")
 
     def keyed_prompt(self, top, w, h, key, bar, smallest=22):
-        """With a key to press: the glyph's box and the words after it, at the left of a clear panel."""
+        """With a key to press: the glyph's box and the words after it, the two of them in the middle together, no wider
+        than `w`, and the hold's bar as long as they are."""
         words = self.at["prompt"].replace("TAP TO ", "PRESS  ").replace("HOLD TO ", "HOLD  ")
         box = max(math.ceil(text_width(self.at["key"], BODY, "head")) + KEY_PAD * 2, key)
-        left, size = self.cx - w / 2, fit_text(words, "head", w - box - 12, 22, smallest)
+        size = fit_text(words, "head", w - box - 12, 22, smallest)
+        wide = max(text_width(words, size, "head"), text_width(self.at["loss"], SMALL, "head"))
+        w = box + 12 + math.ceil(wide)
+        left = self.cx - w / 2
         piece = Piece("prompt").panel(left, top + (h - key) / 2, box, key, None, "key")
         piece.text(words, size, "head", left + box + 12, top + (h - size) / 2)
         self.loss(piece, left + box + 12, top + h / 2, "left")
@@ -1083,7 +1177,7 @@ class Hud:
         reach_left, reach_right = (max((w / 2 + WHEEL_EDGE) * lit + side * x for _, x, _, w in plates) for side in (-1, 1))
         x, thumb = s.width / 2, None
         if s.touch:
-            right, _, size = button(s, "Crouch")
+            right, _, size = button(s, PAD_ENDS[0])
             x = min(x, s.width - right - size - T["RingHeld"] - WHEEL["Clear"] - reach_right)
             right, foot, size = button(s, "Ping" if ping_apart(s) else "Interact")
             thumb = (s.width - right - size / 2, s.height - foot - size / 2, size / 2 + T["RingHeld"])
@@ -1132,7 +1226,7 @@ class Hud:
                 return  # on a phone it waits for the hold to end
         height = T["PromptHeight"]
         width = min(BAR_W, right - left)
-        x = clamp(s.width / 2, left + width / 2, right - width / 2) - width / 2
+        x = middle_of(s, left, right, width) - width / 2
         inset = PAD + (height if s.touch else 0)
         room = width - inset - (GAP if s.touch else PAD)
         hint = "TAP THE ABILITY BUTTON AGAIN TO PLACE IT" if s.touch else "AIM AND FIRE TO PLACE IT"
@@ -1280,17 +1374,20 @@ class Hud:
         return [0, *range(self.at["survivors"] - 1, 0, -1)]
 
     def survivor(self, row, y, height, shape, small):
-        inset = STRIPE + PAD
         piece = Piece("health bar" if row else "your health bar", "column").panel(MARGIN, y, PANEL_W, height)
-        (name, status, tone), room = TEAM[row], PANEL_W - inset - PAD - PANEL_WORD - 2
+        (name, status, tone), wide = TEAM[row], PANEL_W - shape["left"] - shape["right"]
+        # The name has what the word beside it leaves (TeamPanel.fit), or in alpha61 what the longest one would have.
+        word = math.ceil(text_width(status, small, "body")) if status else 0
+        room = wide - shape.get("kept", clamp(word, LEAST_WORD, PANEL_WORD) + BETWEEN)
         name = cut(name, shape["text"], "head", room)
         status = cut(status, small, "body", PANEL_WORD)
-        piece.text(name, shape["text"], "head", MARGIN + inset, y + shape["nameY"] + (shape["line"] - shape["text"]) / 2)
+        piece.text(name, shape["text"], "head", MARGIN + shape["left"],
+                   y + shape["nameY"] + (shape["line"] - shape["text"]) / 2)
         if status:
-            piece.text(status, small, "body", MARGIN + PANEL_W - PAD, y + shape["nameY"] + (shape["line"] - small) / 2,
-                       "right", tone)
+            piece.text(status, small, "body", MARGIN + PANEL_W - shape["right"],
+                       y + shape["nameY"] + (shape["line"] - small) / 2, "right", tone)
         bar_top = y + height - shape["foot"] - shape["bar"]
-        return piece.panel(MARGIN + inset, bar_top, PANEL_W - inset - PAD, shape["bar"], 0, "health")
+        return piece.panel(MARGIN + shape["left"], bar_top, wide, shape["bar"], 0, "health")
 
     def panel_top(self):
         n = self.at["survivors"]
@@ -1397,10 +1494,13 @@ class Hud:
         if self.s.scheme == "pad":
             words = (*words[:2], "VIEW+" + "XY"[index])
         words = (*words[:2], key or words[2])
+        taken = math.ceil(text_width(words[2], small, "body")) + GAP
+        if text_width(words[0], small, "head") > ABILITY_W - STRIPED - PAD - taken:
+            complain(f"{self.s.name}: {words[0]!r} is cut short beside {words[2]!r} on its card")
         return (Piece("ability card", "column").panel(MARGIN, y, ABILITY_W, ABILITY_H)
-                .text(words[0], small, "head", MARGIN + PAD, y + 6)
-                .text(words[1], BODY, "body", MARGIN + PAD, y + 5 + small + 4)
-                .text(words[2], small, "body", MARGIN + ABILITY_W - PAD, y + ABILITY_H - 3 - small, "right", "dim"))
+                .text(words[0], small, "head", MARGIN + STRIPED, y + ABILITY_TOP + 1)
+                .text(words[1], BODY, "body", MARGIN + STRIPED, y + ABILITY_TOP + small + 4)
+                .text(words[2], small, "body", MARGIN + ABILITY_W - PAD, y + ABILITY_TOP + 1, "right", "dim"))
 
     # the corners ---------------------------------------------------------------
     def feed_shape(self):
@@ -1446,15 +1546,18 @@ class Hud:
         yield (Piece("pause button", taps=True).panel(x, MARGIN, size, size)
                .panel(x + 15, MARGIN + 12, 4, 16, 0, "text").panel(x + 21, MARGIN + 12, 4, 16, 0, "text"))
         top = s.height - AMMO_FOOT - AMMO_H
-        ammo = Piece("ammo panel", taps=self.swaps()).panel(s.width - MARGIN - AMMO_W, top, AMMO_W, AMMO_H)
-        if self.swaps():  # the tab that says the panel is the button that swaps the two guns
-            ammo.panel(s.width - MARGIN - AMMO_W - SWAP["Tab"], top, SWAP["Tab"] - STROKE, AMMO_H)
+        # Wider to the left by the two arrows that say it is the button that swaps the two guns, where it is one.
+        wide = AMMO_W + (SWAP["Tab"] if self.swaps() else 0)
+        ammo = Piece("ammo panel", taps=self.swaps()).panel(s.width - MARGIN - wide, top, wide, AMMO_H)
+        if self.swaps():  # and the line between them and the counter
+            ammo.panel(s.width - MARGIN - wide + SWAP["Tab"] + PAD / 2 - 2, top + SHAPE["Card"], 2,
+                       AMMO_H - SHAPE["Card"] * 2, 0, "quiet")
         right, name, count = s.width - MARGIN - PAD, "CLASSIC ROCKET LAUNCHER", "/ 426"
         size = scaled(s, name, "head", AMMO_W - PAD * 2, 16, SMALL, TINY)
-        ammo.text(name, size, "head", right, top + 5 + (16 - size) / 2, "right", "dim")
+        ammo.text(name, size, "head", right, top + self.WEAPON_TOP + (16 - size) / 2, "right", "dim")
         size = scaled(s, count, "body", RESERVE_W, LARGE + 4, LARGE, SMALL)
         ammo.text(count, size, "body", right, top + AMMO_H - 10 - (LARGE + 4 + size) / 2, "right", "dim")
-        ammo.panel(right - AMMO_W + PAD * 2, top + AMMO_H - 4, AMMO_W - PAD * 2, 2, 0, "dim")  # while it reloads
+        self.reload_line(ammo, s.width - MARGIN - wide, top, wide)
         # Under the reserve, the longest of what is said there; its shape is its capitals' ink, as the digits' is below.
         said, line = "HOLD TO RELOAD", top + AMMO_H - 3 - SMALL
         ammo._add(("text", said, SMALL, "body", right - text_width(said, SMALL, "body"), line, "accent"),
@@ -1466,13 +1569,22 @@ class Hud:
                   (right - RESERVE_W - wide, line + size * STENCIL_TOP, right - RESERVE_W, line + size * STENCIL_FOOT))
         yield ammo
         yield self.wallet()
-        gaps = (TILES - 1) * LAYOUT["ItemSlotGap"]
+        yield self.hotbar(LAYOUT["ItemSlotGap"], SHAPE["Edge"], TILE_LIT)
+
+    WEAPON_TOP = 3  # the gun's name, from the top of the ammo panel
+
+    def reload_line(self, ammo, left, top, wide):
+        """While it reloads: on the panel's own foot, from one round corner to the other."""
+        ammo.panel(left + SHAPE["Card"], top + AMMO_H - 0.5, wide - SHAPE["Card"] * 2, 3, 0, "dim")
+
+    def hotbar(self, gap, edge, lit):
+        s, gaps = self.s, (TILES - 1) * gap
         width = clamp((s.width - MARGIN * 2 - gaps) / TILES, TILE_MIN, LAYOUT["HotbarSlotWidth"])
         hotbar = Piece("hotbar", taps=s.touch)
         for slot in range(TILES):
-            left = s.width - MARGIN - (TILES * width + gaps) + slot * (width + LAYOUT["ItemSlotGap"])
-            hotbar.panel(left, s.height - MARGIN - HOTBAR_H, width, HOTBAR_H, STROKE if slot else TILE_LIT)
-        yield hotbar
+            left = s.width - MARGIN - (TILES * width + gaps) + slot * (width + gap)
+            hotbar.panel(left, s.height - MARGIN - HOTBAR_H, width, HOTBAR_H, edge if slot else lit)
+        return hotbar
 
     def swaps(self):
         """Whether the ammo panel is a button, with its tab: under a thumb."""
@@ -1481,14 +1593,15 @@ class Hud:
     def wallet(self):
         s = self.s
         if s.short:
-            left, foot = s.width - MARGIN - AMMO_W + PAD, s.height - AMMO_FOOT - 4
+            left, foot = s.width - MARGIN - AMMO_W + PAD, s.height - AMMO_FOOT - 3
             return Piece("wallet").text("$123,456", SMALL, "body", left, foot - SMALL, "left", "dim")
-        return self.tall_wallet()
+        return self.tall_wallet(PAD)
 
-    def tall_wallet(self):
+    def tall_wallet(self, inset):
         tall = LAYOUT["WalletHeight"]
         top = self.s.height - AMMO_FOOT - AMMO_H - GAP - tall
-        return Piece("wallet").text("$123,456", BODY, "body", self.s.width - MARGIN, top + (tall - BODY) / 2, "right", "dim")
+        return Piece("wallet").text("$123,456", BODY, "body", self.s.width - MARGIN - inset, top + (tall - BODY) / 2,
+                                    "right", "dim")
 
     # the pad -------------------------------------------------------------------
     WORDS = {"Fire": "FIRE", "Reload": "RELOAD", "Aim": "AIM", "Jump": "JUMP", "Melee": "MELEE", "Shove": "SHOVE",
@@ -1624,6 +1737,34 @@ class Alpha61(Hud):
         # The card is what gave way on a phone then, and the line under it did not.
         return self.at["campaign"] and not (self.s.short and self.at["countdown"])
 
+    def place_card(self, strip):
+        strip.set("Campaign", 32 if self.s.short else 61, 236 if self.s.short else 320)
+
+    def campaign_card(self, top):
+        # One row, centred: what it is about where there is room for it, the towers and the mast, and the count.
+        helicopter, short, cx = self.at["block"] == "clock", self.s.short, self.cx
+        w, h = (236, 32) if short else (320, 61)
+        piece, row = Piece("Campaign card").panel(cx - w / 2, top, w, h), top + 6
+        title, count = "CHOPPER" if helicopter else "" if short else "LIGHT TOWERS", "" if helicopter else "3/5"
+        wide = 6 * 22 - 6
+        before, after = (8 + text_width(words, 14, face) if words else 0
+                         for words, face in ((title, "head"), (count, "body")))
+        x = cx - (before + wide + after) / 2
+        if title:
+            piece.text(title, 14, "head", x, row + 3)
+        for tower in range(6):
+            left = x + before + tower * 22
+            piece.panel(left, row + 2, 16, 16, 0, "health" if tower < 3 else "raised")
+            if tower < 5:
+                piece.text(str(tower + 1), 12, "body", left + 8, row + 4, "centre")
+        if count:
+            piece.text(count, 14, "body", x + before + wide + 8, row + 3)
+        if not short:
+            hint = "HOLD OUT" if helicopter else "GET TO LIGHT TOWER 3"
+            size = scaled(self.s, hint, "body", w - 12, 18, 14, 9)
+            piece.text(hint, size, "body", cx, top + h - 6 - (18 + size) / 2, "centre", "dim")
+        return piece
+
     def place_objective(self, strip):
         strip.objective, strip.objective_bar = 17, 220
         strip.set("Objective", 28 if self.at["objective"] else 0, 560)
@@ -1674,6 +1815,16 @@ class Alpha61(Hud):
         yield (Piece("prompt", "prompt", taps=True).panel(self.cx - 230, top, 460, 46, None, "raised")
                .text(words, 22, "head", self.cx, top + 12, "centre"))
 
+    def keyed_prompt(self, top, w, h, key, bar, smallest=22):
+        # From the left end of a clear panel 460 wide, with a bar as wide as that.
+        words = self.at["prompt"].replace("TAP TO ", "PRESS  ").replace("HOLD TO ", "HOLD  ")
+        box = max(math.ceil(text_width(self.at["key"], BODY, "head")) + KEY_PAD * 2, key)
+        left, size = self.cx - w / 2, fit_text(words, "head", w - box - 12, 22, smallest)
+        piece = Piece("prompt").panel(left, top + (h - key) / 2, box, key, None, "key")
+        piece.text(words, size, "head", left + box + 12, top + (h - size) / 2)
+        self.loss(piece, left + box + 12, top + h / 2, "left")
+        return piece.panel(left, top + h - bar, w, bar, 0, "accent") if self.at["holding"] else piece
+
     def placement(self):
         if not self.s.touch:
             yield self.placement_lines(self.s.height * 0.42 - 20, 12)
@@ -1689,7 +1840,16 @@ class Alpha61(Hud):
     def survivors(self):
         foot = 22 + (200 if self.s.touch else 0)
         for up, row in enumerate(self.rows()):
-            yield self.survivor(row, self.s.height - foot - up * 46 - 42, 42, PANEL_FULL, 12)
+            yield self.survivor(row, self.s.height - foot - up * 46 - 42, 42, self.PANEL, 12)
+
+    PANEL = dict(nameY=3, line=18, text=17, bar=9, foot=7, left=13, right=10, kept=98)
+    WEAPON_TOP = 5
+
+    def reload_line(self, ammo, left, top, wide):
+        ammo.panel(left + 10, top + 72, 170, 2, 0, "dim")
+
+    def hotbar(self, gap, edge, lit):
+        return super().hotbar(5, 2, 3)
 
     def cards_drawn(self):
         return self.at["abilities"] > 0
@@ -1717,7 +1877,7 @@ class Alpha61(Hud):
         return False
 
     def wallet(self):
-        return self.tall_wallet()
+        return self.tall_wallet(0)
 
     def pad_names(self):
         # Every button stayed up over a dead player's screen.
@@ -1736,7 +1896,20 @@ class Alpha61(Hud):
 # ── the round-start picker as alpha63 drew it ───────────────────────────────
 class Alpha63(Hud):
     """PICK A LOADOUT by the numbers of 3.0.0-alpha63, written out for the same reason: 720 by 168, its foot 194 up,
-    whatever was there. On a tablet it had the prompt's width. The rest is this tree's, which is what it was."""
+    whatever was there. On a tablet it had the prompt's width. The rest is this tree's, which is what it was, but for
+    the pad: its buttons have changed places since."""
+
+    PAD = {"Fire": (0, 0, 86), "Reload": (96, 0, 64), "Aim": (170, 0, 64), "Jump": (244, 0, 76), "Melee": (22, 96, 64),
+           "Shove": (96, 96, 64), "Interact": (170, 96, 64), "Crouch": (250, 96, 64), "Ability1": (22, 190, 64),
+           "Ability2": (96, 190, 64), "Ping": (170, 190, 64)}
+
+    def pad(self):
+        now, T["Pad"] = T["Pad"], self.PAD
+        try:
+            pieces = list(super().pad())
+        finally:
+            T["Pad"] = now
+        return iter(pieces)
 
     def loadout(self):
         s = self.s
@@ -1749,7 +1922,7 @@ class Alpha63(Hud):
 
 # ── what happens together ───────────────────────────────────────────────────
 NOTHING = dict(block="full", label="WAVE 12 / 15", clock="8:41", modifier="", boss=False, watch="", objective="",
-               progress=False, campaign=False, event="", bonus="", fought=True, notice="", countdown=None, light=False,
+               progress=False, campaign=None, event="", bonus="", fought=True, notice="", countdown=None, light=False,
                earned=False, run=False, prompt="", holding=False, loss="", key="E", wheel=False, placing=False, status=None,
                caption=False, walrus=False, orders=True, moment=False, clue=False, refusal=False, survivors=4, abilities=2,
                mixed=False, new=False, picking=False)
@@ -1761,7 +1934,7 @@ HELD_PROMPT = "PULLING UP XX_SHADOWHUNTER_2011 · 0"
 LOSS = "DROPS YOUR CLASSIC PAINTBALL GUN"
 # What the middle of the message wheel says while nothing on it is chosen (CalloutWheel's HOW and CANCEL).
 WHEEL_SAYS = {"touch": ("SLIDE YOUR THUMB", "LET GO TO CANCEL"), "mouse": ("MOVE THE MOUSE", "LET GO TO CANCEL"),
-              "pad": ("RIGHT STICK", "LET GO TO CANCEL")}
+              "pad": ("PUSH THE RIGHT STICK", "LET GO TO CANCEL")}
 EVENT_NAME = "EMERGENCY BROADCAST"
 # The longest warning there is: a book refused (EnchantService).
 NOTICE = "THIS WEAPON CANNOT HOLD AN ENCHANTMENT — SWITCH WEAPONS"
@@ -1779,12 +1952,25 @@ BONUS = max((f"{full} / {full} {noun}" for full, noun in re.findall(r'full = (\d
 BONUS_PAID = "BONUS DONE · +75 XP AT ROUND END"
 
 
+def says(say, sub, figure="888m", pointing=True, dots=0, stamp=False):
+    """What the Campaign card has on it: the guide's sentence and the line under it, how far at its widest (or how much
+    of the circle is lit, and a dot for each of the crew). A `stamp` is a moment, over the sentence of the next job."""
+    return dict(say=say, sub=sub, figure="" if stamp else figure, pointing=pointing and not stamp, dots=dots, stamp=stamp)
+
+
+# The longest a teammate's name is on the card (Guide.NameChars), in the widest letters a name comes in.
+MATE = "SHADOWHUNTER_…"
+
+
 def situations():
     """(name, what is on, whether it can be with a clue hunt running), each a moment of a round that comes up."""
     wave = dict(objective="WAVE 12 OF 15 — THE LAST LIGHT", modifier="EXPLODER INVASION", caption=True, earned=True)
     rest = dict(label="WAVE 11 CLEARED", objective="REGROUP — WAVE 12 IN 25 SECONDS", caption=True, fought=False)
-    towers = dict(block="label", label="WAVE 6", campaign=True, objective="FIX THE WIRING AT LIGHT TOWER 3", caption=True)
-    finale = dict(block="clock", label="FINALE 1/3", campaign=True, objective="HOLD THE RADIO MAST — CHOPPER INBOUND")
+    towers = dict(block="label", label="WAVE 6", campaign=says(GUIDE["SwitchSet"], "GREEN · VIOLET · YELLOW · WHITE"),
+                  objective="SET LIGHT TOWER 3'S SWITCHES", caption=True)
+    finale = dict(block="clock", label="FINALE 1/3", campaign=says(GUIDE["FinaleMast"], GUIDE["FinaleSub"]),
+                  objective="HOLD THE RADIO MAST — CHOPPER INBOUND")
+    ready = says(GUIDE["TowerGo"] % 1, GUIDE["TowerLook"])
     last = dict(label="LAST LIGHT", clock="0:38", objective="WAVE 15 OF 15 — THE LAST LIGHT", light=True,
                 countdown=("GET IN THE LIGHT", 38, True), caption=True, earned=True)
     tense = dict(rest, countdown=("BRACE", 10, True))
@@ -1815,8 +2001,8 @@ def situations():
     yield "picking a loadout", dict(picking, prompt=LONG_PROMPTS[1], loss=LOSS), True
     yield "picking a loadout, a warning", dict(picking, countdown=("BRACE", 10, True), notice=NOTICE, prompt=SHORT_PROMPT), True
     yield "picking a loadout, an event", dict(picking, event=EVENT_NAME, prompt=SHORT_PROMPT), True
-    yield "Campaign, picking a loadout", dict(picking, block="label", campaign=True, prompt=SHORT_PROMPT), False
-    yield "Campaign, picking a loadout, a warning", dict(picking, block="label", campaign=True, notice=NOTICE), False
+    yield "Campaign, picking a loadout", dict(picking, block="label", campaign=ready, prompt=SHORT_PROMPT), False
+    yield "Campaign, picking a loadout, a warning", dict(picking, block="label", campaign=ready, notice=NOTICE), False
     yield "the break", dict(rest, countdown=("NEXT WAVE IN", 25, False), prompt=SHORT_PROMPT), True
     yield "the break's last seconds", dict(tense, prompt=LONG_PROMPTS[1]), True
     yield "the break with a Tank left over", dict(tense, boss=True), True
@@ -1826,9 +2012,13 @@ def situations():
     yield "Last Light with a Tank", dict(last, boss=True), False
     yield "Last Light with a Tank and an event", dict(last, boss=True, event=EVENT_NAME), False
     yield "Campaign, the towers", dict(towers, prompt=LONG_PROMPTS[2], progress=True), False
-    yield "Campaign, the towers with a Tank and an event", dict(towers, boss=True, event=EVENT_NAME), False
-    yield "Campaign, the towers, everything", dict(towers, boss=True, event=EVENT_NAME, notice=NOTICE), False
-    pause = dict(towers, countdown=("BRACE", 10, True), fought=False)
+    yield "Campaign, the towers with a Tank and an event", dict(towers, boss=True, event=EVENT_NAME, campaign=says(
+        GUIDE["RingStay"], GUIDE["RingAgain"] % 3, "100%", False, dots=4)), False
+    yield "Campaign, the towers, everything", dict(towers, boss=True, event=EVENT_NAME, notice=NOTICE, campaign=says(
+        GUIDE["FuseCover"] % MATE, GUIDE["FuseCoverSub"])), False
+    yield "Campaign, a tower lit", dict(towers, prompt=SHORT_PROMPT, campaign=says(
+        "LIGHT TOWER 2 LIT, 3 TO GO", GUIDE["TowerGo"] % 3, stamp=True)), False
+    pause = dict(towers, countdown=("BRACE", 10, True), fought=False, campaign=says(GUIDE["TowerGo"] % 4, GUIDE["TowerLook"]))
     yield "Campaign, the break", dict(pause, label="WAVE 6 CLEARED"), False
     yield "Campaign, the break with a Tank", dict(pause, boss=True), False
     yield "Campaign, the finale", dict(finale, prompt=SHORT_PROMPT), False
@@ -1852,7 +2042,8 @@ def situations():
     yield "joined late", dict(wave, watch="leave", earned=False), True
     yield "joined late, the break", dict(tense, watch="leave"), True
     yield "joined late, the break with a Tank", dict(tense, watch="leave", boss=True), True
-    yield "Campaign, watching", dict(towers, watch="card", boss=True), False
+    yield "Campaign, watching", dict(towers, watch="card", boss=True, campaign=says(
+        GUIDE["RingHelp"], GUIDE["RingMate"] % MATE)), False
     # The bonus, which can be up with any of it but the last wave and Campaign's finale. On a phone it comes and goes,
     # and these are the seconds it is there.
     yield "a wave with a bonus", dict(wave, bonus=BONUS, prompt=SHORT_PROMPT), True
@@ -1890,15 +2081,15 @@ RINGS = {name.upper() for name in T["Pad"]}
 LEFT = {"orders card", "clue card", "health bar", "your health bar", "ability card"}
 ALLOWED = (
     ("light box", "countdown", lambda s: True, 90,
-     "the box is four brackets drawn round the countdown"),
+     "the box is two round brackets, one either side of the countdown"),
     ("team row", "light box", lambda s: True, 17,
-     "the row sits on the box's lower edge, between its two bottom brackets"),
+     "the row sits on the box's lower edge, where neither bracket reaches"),
     ("earned money", "crosshair", lambda s: not s.short, 32,
      "it climbs out from under the lower tick, which only comes down that far at the widest a gun can spread"),
     ("wallet", "ammo panel", lambda s: s.short, 21,
      "a phone keeps the balance inside the panel, in the corner under the magazine's number (checked apart)"),
     ("kill run", RINGS, lambda s: s.short and s.width < 930, 40,
-     "KillRun's rail, two digits beside the crosshair for as long as a streak lasts, reaches JUMP and CROUCH on "
+     "KillRun's rail, two digits beside the crosshair for as long as a streak lasts, reaches RELOAD and MELEE on "
      "the two narrowest phones; it takes no touch"),
     ("message wheel", {"crosshair", "caption", "earned money", "objective", "wave clock", "wave block", "event banner", "notice",
                        "kill run", "kill feed"} | LEFT, lambda s: True, math.inf,
@@ -1958,13 +2149,42 @@ SMALL_PRINT = {
     "kill feed": "a row too long for the room beside the clock is set smaller, down to TextSize.Tiny, before it is cut",
     "prompt": "a prompt with a twenty-letter name in it is set smaller, and never cut",
     "status card": "so is the line that says who is helping, on the two narrowest phones",
-    "Campaign card": "the towers' numbers, in pips sixteen px across; the count beside them is full size",
+    "Campaign card": "the towers' numbers, in pips eighteen px across, and a second line too long for the narrowest phones",
 }
+
+
+THUMB = 44  # real px, the least a fingertip is given
+
+
+def reach_faults(hud):
+    """A button of the pad takes a finger a little outside its ring (TouchLayout.PadReach), and no further than the next
+    button does, or than anything else there is to press. The bottom row reaches further down (REACH_UNDER), over the top
+    of the ammo counter where that is right under it, and leaves the counter a thumb's height."""
+    s, pads = hud.s, {}
+    under = float(re.search(r"^local REACH_UNDER = (\d+)", source("TouchController"), re.M).group(1))
+    for name in hud.pad_names():
+        right, foot, size = button(s, name)
+        out = 0 if name.startswith("Ability") else T["PadReach"]
+        pads[name.upper()] = (s.width - right - size - out, s.height - foot - size - out,
+                              s.width - right + out, s.height - foot + out)
+    # Their boxes without the borders, which take nothing.
+    others = [(piece.name, (x, y, x + wide, y + tall)) for piece in hud.pieces() if piece.taps
+              for kind, x, y, wide, tall, *_ in piece.marks if kind == "panel"]
+    for name, box in pads.items():
+        lower = box[3] + under
+        for other, shape in others if T["Pad"].get(name.title(), (0, 1))[1] == 0 else ():
+            if min(box[2], shape[2]) - max(box[0], shape[0]) > 1e-6 and shape[1] < lower and shape[3] > box[3]:
+                if other != "ammo panel" or (shape[3] - lower) * s.factor < THUMB:
+                    complain(f"{s.name}, {hud.at['name']}: under {name} a finger is taken from {the(other)}")
+        for other, shape in others + [(other, shape) for other, shape in pads.items() if other > name]:
+            if min(box[2], shape[2]) - max(box[0], shape[0]) > 1e-6 and min(box[3], shape[3]) - max(box[1], shape[1]) > 1e-6:
+                complain(f"{s.name}, {hud.at['name']}: a finger beside {name} is taken from {the(other)}")
 
 
 def touch_faults(hud):
     """What a thumb needs, and an eye at a phone's distance, piece by piece."""
     s, pieces = hud.s, hud.pieces()
+    reach_faults(hud)
     for piece in pieces:
         for mark in piece.marks:
             # In our px, or for the two pieces whose type is in real px, in those.
@@ -2006,6 +2226,38 @@ REPORTED = (
 )
 
 
+def pad_words():
+    """BUTTON NAMES: every word a button can say under its picture, as (button, word, its size), and where that is:
+    the picture's size, its middle and the word's, in shares of the button. Out of TouchController and the keymap."""
+    pad, keys = source("TouchController"), open(os.path.join(ROOT, "src/client/Input/InputController.lua"), encoding="utf-8").read()
+    named = re.search(r"^local NAMED = table\.freeze\(\{ Scale = ([\d.]+), Y = ([\d.]+), Word = ([\d.]+) \}\)", pad, re.M)
+    said = dict(re.findall(r'^\t(\w+) = "([A-Z ]+)",', re.search(r"^local WORDS\b.*?^\}", pad, re.M | re.S).group(0), re.M))
+    fire = {"Shoot", "Melee", "Throw", "Heal", "Pills", "Next"}
+    words = [("Fire" if picture in fire else "Aim" if picture == "Back" else "Crouch" if picture == "Slide" else "Ability1", word)
+             for picture, word in said.items()]
+    words += [(name, word) for name, word in re.findall(r'action = Action\.(\w+),[^{}]*\{[^{}]*\},[^{}]*?touch = "([A-Z]+)"', keys)
+              if name in T["Pad"]]
+    heavy = re.findall(r"(\w+) = true", re.search(r"^local PROMINENT\b.*$", pad, re.M).group(0))
+    words = [(name, word, LARGE if name in heavy else BODY) for name, word in words + [("Interact", "PING"), ("Jump", "GET OUT")]]
+    return words, tuple(float(share) for share in named.groups())
+
+
+def name_faults():
+    """Each of those words inside its button's ring, and under the picture and not on it."""
+    words, (scale, middle, line) = pad_words()
+    for name, word, tall in words:
+        size = T["Pad"][name][2]
+        # Its capitals, which are half of a line of Oswald and stand in the middle of it.
+        low = (line - 0.5) * size + tall * 0.27
+        room = 2 * math.sqrt(max((size / 2) ** 2 - low ** 2, 0)) - 4
+        wide = text_width(word, tall, "head")
+        if wide > room:
+            complain(f"{word} is {wide:.0f} wide under {name.upper()}'s picture, where the ring leaves it {room:.0f}")
+        if line * size - tall / 2 < (middle + scale / 2) * size:
+            complain(f"{word} runs into the picture on {name.upper()}")
+    return len(words)
+
+
 def faults_of(layout, screens, wanted):
     """{(device, one, the other): the least space between them} over everything that can be up in `wanted`."""
     found = {}
@@ -2029,11 +2281,35 @@ def older_faults(build, screens):
 MOVES = {"countdown", "light box", "team row", "wave block", "earned money"}
 
 
+# What alpha66 made round (UITheme.Shape), with even gaps and its words clear of its edges. That is not alpha61's to the
+# pixel any more. It is still in its place, and that is what is asked of it: no side of it further out than alpha61 had
+# it by more than this. The hotbar's six tiles are a pixel further apart, the balance ends over the last digit of the
+# count under it and not over the panel's edge, and four health bars are two pixels less with even gaps, so the ability
+# cards over them stand as much lower.
+RESHAPED = {"health bar": 0, "your health bar": 0, "ammo panel": 1, "wallet": PAD, "hotbar": 5, "prompt": 1, "light box": 0,
+            "ability card": 2}
+
+
+def reshaped(s, at, one, other):
+    """The pieces of alpha66's that are not in the place alpha61 had them in."""
+    now, then = ([(p.name, p.box) for p in pieces if p.name in RESHAPED] for pieces in (one, other))
+    if at["prompt"] and s.scheme == "mouse":
+        # Its words hung from the left end of a clear box 460 wide. They are in the middle of it.
+        then = [(name, (s.width / 2 - 230, box[1], s.width / 2 + 230, box[3]) if name == "prompt" else box) for name, box in then]
+    if [name for name, _ in now] != [name for name, _ in then]:
+        return {name for name, _ in now} ^ {name for name, _ in then} or {name for name, _ in now}
+    return {name for (name, a), (_, b) in zip(now, then)
+            if max(b[0] - a[0], b[1] - a[1], a[2] - b[2], a[3] - b[3]) > RESHAPED[name] + 1e-6}
+
+
 def unmoved(s, at):
-    """Whether every piece is where alpha61 had it, to the pixel."""
+    """Whether every piece is where alpha61 had it, to the pixel but for what is RESHAPED."""
     old = Alpha61(s, at)
-    one, other = ([(p.name, p.shapes, [m[1:3] for m in p.marks if m[0] == "text"]) for p in hud.pieces()]
-                  for hud in (Hud(s, at), old))
+    pieces = Hud(s, at).pieces(), old.pieces()
+    for name in sorted(reshaped(s, at, *pieces)):
+        complain(f"{s.name}, {at['name']}: the {name} is not where alpha61 had it, and it was only to be made round")
+    one, other = ([(p.name, p.shapes, [m[1:3] for m in p.marks if m[0] == "text"]) for p in drawn if p.name not in RESHAPED]
+                  for drawn in pieces)
     different = {piece[0] for piece in one if piece not in other} | {piece[0] for piece in other if piece not in one}
     if different and (different - MOVES or not {name for fault in faults(old) for name in fault[:2]} & MOVES):
         complain(f"{s.name}, {at['name']}: the {' and the '.join(sorted(different))} moved from where alpha61 had it, "
@@ -2063,6 +2339,44 @@ def bonus_faults(hud):
         complain(f"{s.name}, {at['name']}: the bonus puts the objective line away")
     if at["countdown"] and hud.countdown_place() not in [other.countdown_place() for other in without]:
         complain(f"{s.name}, {at['name']}: the bonus moves the countdown, or makes it smaller")
+
+
+# Which of the guide's words are the card's sentence and which the line under it. The rest are on the boards and the sign,
+# which are not in here. And the longest thing each %s and %d stands for, where it is no name and no light tower.
+SENTENCES = """TowerGo TowerWait TowerFix FuseFind FuseFit FuseCover FuseConnect FuseGuard CodeFind CodeType SwitchFind
+    SwitchSet PanelFix RingStand RingStay RingHelp RingBack RingClear MastGo MastHold SignalGo StartGo SignalHold FinaleMast
+    FinaleTower FinaleHold WaveHold""".split()
+UNDER = """TowerLook TowerFirst TowerSoon InCircle ByTower BoxFuse FuseCoverSub BoxConnect FuseGuardSub BoxCode BoxPanel BoxAny
+    RingFaster RingAlone RingMate RingKept RingClearSub RingAgain MastGoSub MastHoldSub SignalGoSub FinaleSub WaveMast
+    WaveSignal UnderAttack WentOut""".split()
+ELSEWHERE = ("Pad", "Switch", "Mark", "Somebody", "Title", "FuseHeld")
+FILLED = {"CodeType": "749", "MastHoldSub": "USE", "WaveHold": 13, "RingKept": 100, "StampCleanFuse": ("$888", "88%"),
+          "StampToGo": (5, 4)}
+
+
+def guide_faults(phones):
+    """Each of them, and every stamp, is whole on every phone with nothing else in the strip: the sentence no smaller
+    than CARD.SayLeast, and the line under it no smaller than anything else there. Returns how many there are."""
+    for key in GUIDE:
+        if key not in SENTENCES and key not in UNDER and not key.startswith(ELSEWHERE):
+            complain(f"Guide.{key} is a sentence or the line under one, and touch_hud.py does not know which")
+    lines = {key: GUIDE.get(key, "") for key in SENTENCES + UNDER} | STAMPS
+    for key, text in lines.items():
+        if not text:
+            complain(f"CampaignConfig.Guide has no {key}, which touch_hud.py lays out")
+        elif "%" in text:
+            lines[key] = text % FILLED.get(key, MATE if "%s" in text else 5)
+    for s in phones:
+        room = min(strip_room(s, 0, CARD["Most"]), s.width - (s.chrome + CARD["Clear"]) * 2) - CARD["Side"] * 2
+        for key, text in lines.items():
+            if key in UNDER:
+                size = fit_text(text, "body", room, CARD_PHONE["subSize"], SMALL)
+                over = text_width(text, size, "body") - room
+            else:
+                over = measure_card(CARD_BRIEF, room, says(text, "", stamp=key in STAMPS))["over"]
+            if over > 0.5:
+                complain(f"{s.name}: the Campaign card has no room for {text!r} ({key}), by {over:.0f} px")
+    return len(lines)
 
 
 def billboards():
@@ -2096,7 +2410,7 @@ def billboards():
 # The two files copied from top to bottom, and the functions copied out of the others, by the checksum of their code:
 # comments, wrapping and spacing do not count. When one changes, this fails. Copy the change into the function here that
 # does the same job, look at --sheet, and put the new number in; the message says what it is.
-ENTIRE = {"TouchLayout": 39892237, "TopStack": 265390912}
+ENTIRE = {"TouchLayout": 2250098507, "TopStack": 265390912}
 WHOLE = {
     "WaveController": (
         ("local function sizeNumber(", 1283347035), ("local function placeCallout(", 380181115),
@@ -2104,11 +2418,14 @@ WHOLE = {
         ("function WaveController:getReservedTopHeight(", 3043984413),
     ),
     "HudController": (
-        ("local function shapePanel(", 435558483), ("local function relayout(", 3666802566),
+        ("local function shapePanel(", 2345068083), ("local function relayout(", 158964142),
         ("local function feedLimit(", 2355855023), ("local function setRow(", 2154035109),
-        ("local function layoutFeed(", 3408998236), ("local function placeWallet(", 1324765451),
-        ("local function positionObjective(", 3063936403), ("local function placeNotice(", 3486874818),
+        ("local function layoutFeed(", 3408998236), ("local function placeWallet(", 3679646650),
+        ("local function positionObjective(", 2347109540), ("local function placeNotice(", 3486874818),
         ("local function earnPosition(", 3393782312), ("function HudController:getPanelTop(", 3744624688),
+    ),
+    "TeamPanel": (
+        ("function TeamPanel.fit(", 1846093247),
     ),
     "OrdersController": (
         ("local function roomForRows(", 2528588965), ("local function layoutCard(", 665956881),
@@ -2118,8 +2435,8 @@ WHOLE = {
         ("local function trackerTop(", 2389727728), ("local function layoutTracker(", 2860904362),
     ),
     "AbilityController": (
-        ("local function isBarred(", 3077824425), ("local function layoutCards(", 3723252502),
-        ("function layoutReticle(", 2226100147), ("local function promptHeld(", 1437469582),
+        ("local function isBarred(", 3077824425), ("local function layoutCards(", 1724642335),
+        ("function layoutReticle(", 833153418), ("local function promptHeld(", 1437469582),
         ("function AbilityController:getReadout(", 3662691114),
         ("function AbilityController:getCardTop(", 3334770773),
     ),
@@ -2128,14 +2445,14 @@ WHOLE = {
         ("local function setSeconds(", 3616375760),
     ),
     "PromptController": (
-        ("local function layoutPrompt(", 128218347), ("local function placing(", 980366350),
+        ("local function layoutPrompt(", 3094354130), ("local function placing(", 980366350),
         ("local function healingSelf(", 4076812426), ("local function holdingUse(", 3747751848),
     ),
     "CalloutWheel": (
-        ("local function placeWheel(", 399471089),
+        ("local function placeWheel(", 1251091188),
     ),
     "OverlayController": (
-        ("local function placeStatus(", 2093373166),
+        ("local function placeStatus(", 3272306489),
     ),
     "SubtitleController": (
         ("local function lineWidth(", 4207179326),
@@ -2146,10 +2463,10 @@ WHOLE = {
         ("local function place(", 3567375259),
     ),
     "LastLightController": (
-        ("local function measure(", 2418688977), ("local function layout(", 112262507),
+        ("local function measure(", 2418688977), ("local function layout(", 366868602),
     ),
     "SpectateController": (
-        ("local function sizeHint(", 1275033605),
+        ("local function sizeHint(", 653377637),
     ),
     "LoadoutController": (
         ("local function layoutPickerCard(", 2953836412), ("function refreshPickerSize(", 1012723057),
@@ -2158,7 +2475,9 @@ WHOLE = {
         ("local function place(", 1927215425),
     ),
     "CampaignController": (
-        ("local function cardWidth(", 672844561), ("local function cardHeight(", 3896679472),
+        ("local function cardWidth(", 42443655), ("local function cardHeight(", 967533779),
+        ("local function heightOf(", 3227097680), ("local function place(", 2776286638),
+        ("local function measure(", 3206163554), ("local function fit(", 1974654382),
     ),
 }
 
@@ -2191,15 +2510,18 @@ STATEMENTS = (
     ("WaveController", "caption ~= CAPTION.AllIn and not rowed"),
     ("HudController", "panelHolder.Position = UDim2.new(0, LAYOUT.ScreenMargin, 1, -foot)"),
     ("HudController", "local foot = TouchLayout.panelFoot(TouchLayout.now())"),
-    ("HudController", "local PANEL_SHAPE = table.freeze({ Word = 96,"),
-    ("HudController", "Full = table.freeze({ nameY = 3, line = 18, text = TEXT.Body, bar = LAYOUT.HealthBarHeight, foot = 7 })"),
-    ("HudController", "Slim = table.freeze({ nameY = 2, line = 16, text = TEXT.Small, bar = 6, foot = 3 })"),
+    ("HudController", "local PANEL_SHAPE = table.freeze({ Left = SHAPE.StripeInset + SHAPE.StripeWidth + 8, Right = 12, Word = 96,"),
+    ("HudController", "Full = table.freeze({ nameY = 3, line = 18, text = TEXT.Body, bar = LAYOUT.HealthBarHeight, foot = 8,"),
+    ("HudController", "Slim = table.freeze({ nameY = 2, line = 16, text = TEXT.Small, bar = 6, foot = 4,"),
+    ("AbilityController", "card.name.Size = UDim2.new(1, -(CARD_LEFT + LAYOUT.PanelPadding + taken), 0, size + 2)"),
     ("HudController", "local NOTICE_LINE = TEXT.Large + 6"),
     ("HudController", "magazine.Position = UDim2.new(1, -(LAYOUT.PanelPadding + RESERVE_WIDTH), 1, -4)"),
     ("HudController", "word.Position = UDim2.new(0, LAYOUT.PanelPadding, 1, -3)"),
-    ("HudController", "swap.Position = UDim2.fromOffset(-LAYOUT.BorderThickness, 0) "
-                      "swap.Size = UDim2.new(0, SWAP.Tab - LAYOUT.BorderThickness, 1, 0)"),
-    ("HudController", "ammo.tap.Active = touch ammo.swap.Visible = touch"),
+    ("HudController", "name.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, 3)"),
+    ("HudController", "swap.Size = UDim2.new(0, SWAP.Tab + LAYOUT.PanelPadding / 2, 1, 0)"),
+    ("HudController", "ammo.tap.Active = touch ammo.swap.Visible = touch ammo.panel.Size = UDim2.fromOffset(LAYOUT.AmmoPanelWidth "
+                      "+ (if touch then SWAP.Tab else 0), LAYOUT.AmmoPanelHeight)"),
+    ("HudController", "tap.Size = UDim2.fromScale(1, 1) tap.ZIndex = panel.ZIndex + 4"),
     ("HudController", "panelHolder.AnchorPoint = Vector2.new(0, 1)"),
     ("HudController", "applyTouchLayout() positionObjective() placeNotice()"),
     ("HudController", "trove:add(TopStack.onChanged(layoutFeed))"),
@@ -2215,11 +2537,12 @@ STATEMENTS = (
     ("SpectateController", "local LEAVE_HEIGHT = UITheme.Panel.RowHeightTouch"),
     ("SpectateController", "card.AnchorPoint = Vector2.new(0.5, 0)"),
     ("SpectateController", "leaveButton.Position = UDim2.new(0.5, 0, 1, LAYOUT.ElementGap)"),
-    ("CampaignController", "local CARD_HEIGHT = CARD.Pad + CARD.Row + CARD.Gap + CARD.BarHeight + CARD.Gap + CARD.Hint "
-                           "+ CARD.Pad"),
-    ("CampaignController", "local COMPACT_HEIGHT = CARD.Pad + CARD.Row + CARD.Pad"),
-    ("CampaignController", 'TopStack.set("Campaign", if shown then cardHeight() else 0, cardWidth())'),
+    ("CampaignController", "SubLeast = TEXT.Tiny, SubBesideRoute = TEXT.Small,"),
+    ("CampaignController", 'TopStack.set("Campaign", if state.shown then cardHeight() + state.under else 0, cardWidth())'),
+    ("CampaignController", 'TopStack.stepAside("Objective", "Campaign", shown)'),
     ("CampaignController", "card.AnchorPoint = Vector2.new(0.5, 0)"),
+    ("CampaignController", "Widgets.edge(card, SHAPE.Card)"),
+    ("CampaignController", "wear(if compact then CARD.Phone else CARD.Full) claim()"),
     ("EventController", "local BANNER_HEIGHT = TEXT.Body + 14"),
     ("EventController", "banner.AnchorPoint = Vector2.new(0.5, 0)"),
     ("EventController", "trove:add(TopStack.onChanged(place))"),
@@ -2242,6 +2565,8 @@ STATEMENTS = (
     ("PromptController", "if barred then state.alpha = 0 end"),
     ("PromptController", "local tappable = plated and not healingSelf()"),
     ("AbilityController", "local CARD_HEIGHT = PANEL.RowHeightTouch"),
+    ("AbilityController", "local CARD_LEFT = SHAPE.StripeInset + SHAPE.StripeWidth + 8"),
+    ("AbilityController", "key.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, CARD_TOP)"),
     ("AbilityController", "AbilityConfig.MaxSlots * (CARD_HEIGHT + CARD_GAP) - CARD_GAP"),
     ("AbilityController", "stack.Visible = not screen.touch"),
     ("AbilityController", "stack.AnchorPoint = Vector2.new(0, 1)"),
@@ -2254,8 +2579,8 @@ STATEMENTS = (
     ("CalloutWheel", "math.ceil(TouchLayout.textWidth(phrase.label, TEXT.Body, FONT.Heading) + WHEEL.PlatePad * 2)"),
     ("CalloutWheel", "local half = (width / 2 + EDGE_LIT) * WHEEL.LitScale reachLeft = math.max(reachLeft, half - x) "
                      "reachRight = math.max(reachRight, half + x)"),
-    ("CalloutWheel", "local EDGE_LIT = LAYOUT.BorderThickness * 3"),
-    ("CalloutWheel", 'Desktop = "MOVE THE MOUSE", Touch = "SLIDE YOUR THUMB", Gamepad = "RIGHT STICK"'),
+    ("CalloutWheel", "local EDGE_LIT = SHAPE.Edge * 2"),
+    ("CalloutWheel", 'Desktop = "MOVE THE MOUSE", Touch = "SLIDE YOUR THUMB", Gamepad = "PUSH THE RIGHT STICK"'),
     ("CalloutWheel", 'local CANCEL = "LET GO TO CANCEL"'),
     ("PromptController", 'if CalloutWheel.isUp() and not staysUnderWheel() then return "", "", state.shownKey, "" end'),
     ("PromptController", "return state.holding and not TouchLayout.now().short"),
@@ -2267,6 +2592,8 @@ STATEMENTS = (
     ("TouchController", "trove:add(TouchLayout.onChanged(refresh))"),
     ("TouchController", "newButton(binding.action, binding.touch, place.size, PROMINENT[binding.action])"),
     ("TouchController", "count.TextSize = SECONDS_SIZE"),
+    ("TouchController", "local size = if entry.prominent then TEXT.Large else TEXT.Body"),
+    ("TouchController", 'local word = if seated then "GET OUT" else entry.word'),
     ("TouchController", "setSeconds(entry, if special then 0 else seconds)"),
     ("TouchController", "local lit = aiming and not special"),
     # The pad lets go of a key only on its own way out: this runs at every resize, and a computer never has the pad up.
@@ -2423,10 +2750,19 @@ def draw_screen(hud, k, face, Image, ImageDraw):
                             a, b = (cx + dx * gap, cy + dy * gap), (cx + dx * (gap + length), cy + dy * (gap + length))
                             paint.line((*a, *b), fill=(238, 234, 226, 230), width=round(half * 2))
                     continue
-                if fill == "brackets":
-                    arm, thick = at(min(LAST["BracketLength"], (tall - 4) / 2), LAST["BracketThickness"])
+                if fill == "round":
+                    thick, x0, y0, x1, y1 = *at(LAST["BracketThickness"]), *box
+                    ring = Image.new("RGBA", over.size)
+                    ImageDraw.Draw(ring).rounded_rectangle(box, *at(SHAPE["Modal"]), outline=(*COLOURS["text"], 255), width=thick)
+                    third = (x1 - x0) * 0.3
+                    for x in (x0, x1 - third):
+                        half = (round(x), y0, round(x + third) + 1, y1 + 1)
+                        over.paste(ring.crop(half), half[:2], ring.crop(half))
+                    continue
+                if fill == "brackets":  # alpha61's four
+                    arm, thick = at(min(40, (tall - 4) / 2), 4)
                     x0, y0, x1, y1 = box
-                    side = at(LAST["BracketLength"])[0]
+                    side = at(40)[0]
                     for cx, cy, dx, dy in ((x0, y0, 1, 1), (x1, y0, -1, 1), (x0, y1, 1, -1), (x1, y1, -1, -1)):
                         for ex, ey in ((cx + dx * side, cy + dy * thick), (cx + dx * thick, cy + dy * arm)):
                             corner = (min(cx, ex), min(cy, ey), max(cx, ex), max(cy, ey))
@@ -2438,7 +2774,7 @@ def draw_screen(hud, k, face, Image, ImageDraw):
                 paint.rectangle(box, fill=(*COLOURS["panel" if fill == "warning" else fill], alpha))
             elif mark[0] == "ring":
                 _, cx, cy, radius, border, words, colour = mark
-                if colour in ("ring", "quiet") and piece.name != "JUMP":  # JUMP's is the heavier one at rest as well
+                if colour in ("ring", "quiet") and piece.name not in ("FIRE", "JUMP"):  # heavier at rest as well
                     border = T["RingIdle"]
                 box = at(cx - radius - border, cy - radius - border, cx + radius + border, cy + radius + border)
                 paint.ellipse(box, fill=(18, 17, 16, 120 if colour != "roblox" else 40), outline=(*COLOURS[colour], 255),
@@ -2510,8 +2846,8 @@ def main():
                     touch_faults(hud)
                 if at["bonus"]:
                     bonus_faults(hud)
-            # alpha61 had no bonus to have it anywhere, nor any of what is marked new.
-            if s.scheme == "mouse" and not at["bonus"] and not at["new"]:
+            # alpha61 had no bonus to have it anywhere, nor any of what is marked new, and its Campaign card was another.
+            if s.scheme == "mouse" and not (at["bonus"] or at["new"] or at["campaign"]):
                 still += unmoved(s, at)
     for (name, one, other), (gap, need, at) in worst.items():
         apart = f"{-gap:.0f} px over" if gap < 0 else f"{gap:.1f} px from"
@@ -2519,6 +2855,8 @@ def main():
                  f"{', a clue card' if at['clue'] else ''}): {the(one)} is {apart} {the(other)}"
                  + (f", which needs {need:g} clear" if need else ""))
     billboards()
+    named = name_faults()
+    told = guide_faults([s for s in touch if s.short])
     seen = [s for s in touch if s.device in ("844x390", "1080x810")]
     for build, had in (("alpha61", PHOTOGRAPHED), ("alpha63", REPORTED)):
         found = older_faults(build, seen)
@@ -2536,8 +2874,9 @@ def main():
         return 1
     print(f"touch hud: {layouts} layouts on {len(PHONES)} phones, {len(TABLETS)} tablets and {len(DESKTOPS)} desktops "
           f"(touch, a controller, a mouse): nothing on anything but {len(ALLOWED)} pairs written down, rings {RINGS_APART} apart, "
+          f"{len(RESHAPED)} pieces rounder than alpha61's and in its places, "
           f"the prompt {PROMPT_APART} from the pad and the left column, the loadout card {PROMPT_APART} from the pad; "
-          f"{still} desktop layouts as alpha61 had them to the pixel; "
+          f"{named} words inside their buttons; {still} desktop layouts as alpha61 had them to the pixel; {told} lines of the Campaign's guide whole on every phone; "
           f"{' and '.join(name + '.lua' for name in ENTIRE)} and {pinned} functions and statements pinned")
     return 0
 

@@ -4,9 +4,11 @@
 	this screen.
 
 	── THE CARD ────────────────────────────────────────────────────────────────
-	TopStack's "Campaign" slot, under the objective line it explains and above
-	the event banner. It claims its height while it is up and nothing while it
-	is not, so every other mode's strip is the one it always was.
+	The one place that always says what to do next, and where. TopStack's
+	"Campaign" slot, in the place of the objective line, which steps aside for
+	as long as the card is up: two lines about one job were two sets of words. It
+	claims its height while it is up and nothing while it is not, so every other
+	mode's strip is the one it always was.
 
 	It is up only in a Campaign round (FL_Mode) that is starting or running
 	(FL_RoundState), while Campaign itself is in Prep, Towers, Unlocked or
@@ -15,73 +17,63 @@
 	told it to hide (setCinematic, setVisible). Never in Classic, in Versus, in
 	the lobby, under a menu or a card, or through the escape cutscene.
 
-	  Prep, Towers  LIGHT TOWERS  1/3 and the ROUTE: a numbered pip per tower,
-	                a road between two that lights once both ends are lit, and
-	                the radio mast's diamond last. The target's bar under it
-	                once it has started. Under it the STEP LINE (below).
-	  Unlocked      POWER UP THE RADIO MAST (SEND THE SIGNAL without one), the
-	                mast's pip pulsing with the red lights' own standby pulse.
-	                HOLD POWER ON AT THE SWITCH.
-	  Finale        CHOPPER and the route, the mast's pip red and pulsing with
-	                the lights, and no clock: the wave box's is the finale's
-	                one clock. The bar is a segment per finale wave, as long as
-	                that wave runs: done ones lit, the one under way filling
-	                (red in the last call, Finale.LastCallAt), the rest empty
-	                slots, each striking on as its wave starts. HOLD OUT.
+	  the sentence  an arrow that turns toward it, what to do, and how far it
+	                is: GO TO LIGHT TOWER 1  68m. In a light tower's circle how
+	                much of it is lit instead, and a dot for everybody in it out
+	                of the crew there could be.
+	  under it      where it is, or why: IT'S IN THE ORANGE CIRCLE. In red
+	                while a lit tower is being put out.
+	  the route     LIGHT TOWERS, a numbered pip per tower with a road between
+	                two that lights once both ends are lit, the radio mast's
+	                diamond last, and 1/3.
+	  the foot      how much of the circle is lit; and through the finale a
+	                segment per finale wave, as long as that wave runs: done ones
+	                lit, the one under way filling (red in the last call,
+	                Finale.LastCallAt), the rest empty, each striking on as its
+	                wave starts. No clock: the wave box's is the finale's one
+	                clock.
 
-	A pip says its tower's number: grey (not unlocked yet); the number and an
-	outline breathing amber (the one to light next); the same in white, with
-	a bar across its foot, while its puzzle comes first (Sealed); amber
-	rising behind it (being lit); a red outline pulsing over a stalled fill
-	(BLOCKED: enough of the horde in the ring to stop it); warm all over
-	(lit); flashing red (a boss or a crowd is putting it out); a red cross
-	(just went out); a red outline and number (out, ready to relight). A
-	number over a fill is drawn in the dark Background, so it reads on amber.
+	The first two are UI/CampaignGuide's answer word for word, and the sign over
+	the thing, its outline and the tips are handed the same one. Nothing in here
+	decides what comes next.
 
-	THE STEP LINE, the bottom row when nobody is standing in a ring, says the
-	one next step the objective, the arrow and the pips do not already say,
-	the first of: the target's puzzle (FIND THE FUSE FOR LIGHT TOWER 1, ENTER
-	4 1 7 AT LIGHT TOWER 2...), LIGHT TOWER 3 UNDER ATTACK, the phase's own
-	line (HOLD POWER ON AT THE SWITCH, HOLD OUT), LIGHT TOWER 1 IS OUT —
-	RELIGHT IT while the target is not being lit, GET TO LIGHT TOWER 2.
+	On a phone (Stage.isCompact) the route stands at the head of the second line
+	and the card is those two lines. Whatever does not fit the strip is set
+	smaller, and then the route gives way to the words. With a boss bar over it and
+	an event or a warning under it there is not room for both lines, and it is the
+	sentence alone.
 
-	Standing in a light tower's ring, the bottom line becomes the RING READOUT:
-	STAND HERE TO LIGHT IT, LIGHTING 63% ●●○○ (a dot per worker, out of the
-	crew the roster can bring), BLOCKED — CLEAR THE RING, LIT — YOUR
-	CHECKPOINT or STAND HERE TO RELIGHT IT, or a sealed tower's puzzle (FIT
-	THE FUSE AT THE JUNCTION BOX...), worked out here from this player's own
-	root against the tower's pivot (its ring's centre) and its attributes,
-	with UI.InLight once on the way in.
+	A pip says its tower's number: grey (no power yet); the number and an
+	outline breathing amber (the one to light next); amber rising behind it
+	(being lit); a red outline pulsing over a stalled fill (BLOCKED: enough of
+	the horde in the ring to stop it); warm all over (lit); flashing red (a boss
+	or a crowd is putting it out); a red cross (just went out); a red outline and
+	number (out, ready to relight). A number over a fill is drawn in the dark
+	Background, so it reads on amber.
 
-	The round's moments (Remotes.CampaignBeat) are STAMPS inside the card —
-	LIGHT TOWER 2 LIT, LIGHT TOWER 1 LOST, LIGHT TOWER 1 READY (its puzzle
-	solved), THE FUSE IS DOWN, POWER AT THE RADIO MAST, RADIO MAST LIVE,
-	CHOPPER ONE MINUTE OUT — HUD.StampSeconds each, one after another, so
-	none of them ever argues with the wave poster or the boss card for a lane
-	in UI/Stage.
+	The round's moments (Remotes.CampaignBeat) are STAMPS in the sentence's
+	place — LIGHT TOWER 1 LIT, 2 TO GO, LIGHT TOWER 1 WENT OUT, THE FUSE IS DOWN,
+	THE RADIO MAST HAS POWER — HUD.StampSeconds each, one after another. The line
+	under a stamp is the next thing to do, so that is never off the card. A stamp
+	waits for a wave's card to be out of the way, HUD.StampWait at most, and is
+	thrown away if what it says stopped being true meanwhile.
 
-	On a phone (Stage.isCompact) the card is one row, the route and 1/3 (or
-	CHOPPER and the route, the finale's segments a thin strip under it), and
-	the ring readout, a stamp, or the step line's two urgent steps (a puzzle,
-	UNDER ATTACK) take the row's place; the others would hide the route for
-	minutes, and a red number already says a tower is out.
+	NOTHING COVERS IT. It is drawn over the wave's card, whose slab crosses the
+	strip on a phone, and stands under a boss's card for the second and a half
+	one is up (MarqueeController:getFoot). When RADIO reminds a team that is
+	getting nowhere (the beat Nudge), the card swells twice, and the sign with it.
 
 	The prep's and the breathers' centre countdown stands under this card, not
 	over it, on every screen: it is placed from where the strip ends
-	(TopStack.bottom, WaveController's placeCallout), and on a phone the
-	objective line steps aside for it rather than this card. So the route and
-	the count are up through the whole of a breather, which is when a team
-	looks at them.
+	(TopStack.bottom, WaveController's placeCallout). So the route and the count
+	are up through the whole of a breather, which is when a team looks at them.
 
 	── WHAT IT READS ───────────────────────────────────────────────────────────
 	What the server publishes and nothing else: the FL_Campaign* attributes on
-	Workspace, each tower's own (Attributes.LightTower, its puzzle's steps
-	among them), who carries a tower's fuse (Attributes.Player.CarryingFuse),
-	the tags, and the beats for the stamps and the power line. A tower's
-	state is read before its workers, which are 0 while it is Blown.
-	TowerThreat's `name` is the boss's, not a player's, and nothing here
-	prints it. The state is all attributes, so a player who joins late reads
-	it all on their first refresh.
+	Workspace, each tower's own (Attributes.LightTower), the tags, and the beats
+	for the stamps and the power line. TowerThreat's `name` is the boss's, not a
+	player's, and nothing here prints it. The state is all attributes, so a
+	player who joins late reads it all on their first refresh.
 
 	── THE WORLD EFFECTS ───────────────────────────────────────────────────────
 	All local, so none of it replicates, and none of it hides with the card:
@@ -150,13 +142,13 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TextService = game:GetService("TextService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
+local EconomyConfig = require(Shared.Config.EconomyConfig)
 local Device = require(Shared.Util.Device)
 local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
@@ -165,10 +157,12 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
-local Identity = require(script.Parent.Identity)
+local Arrow = require(script.Parent.Arrow)
+local CampaignGuide = require(script.Parent.CampaignGuide)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
 local TopStack = require(script.Parent.TopStack)
+local TouchLayout = require(script.Parent.TouchLayout)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
 local Widgets = require(script.Parent.Widgets)
@@ -176,10 +170,10 @@ local Widgets = require(script.Parent.Widgets)
 local COLOR = UITheme.Color
 local FEEL = UITheme.Feel
 local FONT = UITheme.Font
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 
 local GA = Attributes.Game
-local PA = Attributes.Player
 local TA = Attributes.LightTower
 local COPY = CampaignConfig.Copy
 local FINALE = CampaignConfig.Finale
@@ -189,68 +183,76 @@ local CUE = AudioConfig.UI
 
 local CAMPAIGN = GameModeConfig.Modes.Campaign
 local ROUND = Enums.RoundState
-local SURVIVOR = Enums.SurvivorState
 
 -- ── the card's numbers ──────────────────────────────────────────────────────
 
 local CARD = table.freeze({
-	-- The spectate card's width and look, the card it sits under when both are up.
-	Width = 320,
-	CompactWidth = 236,
-	Pad = 6,
-	Gap = 4,
-	Row = TEXT.Small + 6, -- row A: the title, the pips, the count
-	BarWidth = 220,
-	BarHeight = 3,
-	Hint = TEXT.Small + 4, -- row C: the step line, the readout, a stamp
-	--[[ Only a net, for text the copy cannot foresee (a name in another
-	     alphabet). Every line the card prints is written to fit its row at
-	     TEXT.Tiny or more, the phone's one row of 224 included (12 there is
-	     the 9 real pixels of the 0.75 floor). ]]
-	HintMin = 9,
-	--[[ A cap, on a phone, for a display name longer than this whose line
-	     would not fit the 224 at TEXT.Tiny (measured: carrierOf), or any
-	     name longer than this when the measure fails: it is cut to this many
-	     characters, the last an ellipsis. Eighteen W's (the widest capital)
-	     and HAS THE FUSE are 259 px at TEXT.Small, so even that line stays at
-	     TEXT.Tiny in the 224. A name whose line fits is shown whole, up to
-	     the 20 characters a display name can have. ]]
-	NameChars = 18,
-	--[[ The route. A pip holds its tower's number at TEXT.Tiny, which is 9
-	     real pixels at the phone's 0.75 floor, the smallest text may go; the
-	     road between two pips is as long as the gap they leave. Five towers
-	     and the mast take 5 x 16 + 5 x 6 + 16 = 126, beside the longest title
-	     in the desktop row and the count in the phone's. ]]
-	Pip = 16,
+	--[[ Its rows from the top and the type they are set in, on a full screen and
+	     on a phone, whose route stands at the head of the second. A phone draws
+	     all of this at 0.75, so 24 there is 18 real pixels and 15 is 11. Brief is a
+	     phone's with only the sentence. ]]
+	Full = table.freeze({ top = 6, say = 31, saySize = 28, sub = 20, subSize = 16, row = 24, foot = 11 }),
+	Phone = table.freeze({ top = 3, say = 28, saySize = 24, sub = 19, subSize = 15, row = 0, foot = 10 }),
+	Brief = table.freeze({ top = 3, say = 26, saySize = 24, sub = 0, subSize = 15, row = 0, foot = 3 }),
+	--[[ As wide as its longer line, between these two. Most is what the objective
+	     line may take, whose place this has; on a phone it is what the strip has
+	     between the cards (TouchLayout.stripRoom) and between Roblox's own buttons,
+	     if either is less. ]]
+	Least = 300,
+	LeastPhone = 240,
+	Most = 560,
+	Side = 16, -- from either end to the words, and to the bar at the foot
+	Clear = 12, -- from Roblox's buttons
+	Step = 8, -- its width goes in steps of this, so a changing figure never moves it
+	--[[ No line is set smaller than this to make it fit. How far gives way before
+	     the sentence is cut into, and the route before the second line is smaller
+	     than anything else a phone has to be read at. ]]
+	SayLeast = 17,
+	SubLeast = TEXT.Tiny,
+	SubBesideRoute = TEXT.Small,
+	Needle = 20, -- the arrow beside the sentence
+	FarSize = 19, -- how far, or how much of the circle is lit
+	FarSizePhone = 17,
+	Gap = 10, -- between the arrow, the words, how far and the crew
+	Dot = 8, -- one of the crew in the circle
+	DotGap = 4,
+	--[[ The route. A pip holds its tower's number at TEXT.Tiny, which is 9 real
+	     pixels on a phone, the smallest text may go; the road between two is as
+	     long as the gap they leave. ]]
+	Pip = 18,
 	PipGap = 6,
+	RouteGap = 10, -- from the route to the words beside it, on a phone
 	Road = 2, -- the road's thickness
 	Mast = 11, -- the mast's diamond, before its quarter turn
-	Seal = 3, -- the bar across a sealed tower's pip, at its foot
+	Cross = 11, -- each stroke of a cross, and how thick it is
+	CrossWidth = 3,
+	Bar = 5, -- the foot's bar, a ring's progress or the finale's segments
+	SegmentGap = 5,
 	-- The target's outline breathes over this many seconds; a threatened tower flashes this often.
 	TargetPeriod = 1.2,
 	ThreatFlashes = 4,
 	BlockedPulse = 2, -- a blocked ring's red outline, pulses a second
-	--[[ The finale's bar: a segment per finale wave, this far apart, as long as
-	     its wave runs (40, 50 and 60 seconds: 57, 71 and 86 of the 220). On a
-	     phone they are a strip this thin in the card's bottom padding. ]]
-	SegmentGap = 3,
-	Strip = 2,
-	StampPeak = 1.18,
+	StampPeak = 1.12,
 	StampKick = 0.3,
 	StampFade = 0.3,
 	-- Moments queue rather than cut each other off; past this many the oldest goes.
 	StampQueue = 3,
+	-- What a moment says is held against the round only once the round has had this long to arrive.
+	StampTrust = 0.5,
+	-- RADIO's reminder: this much larger and back, twice.
+	Swell = 1.08,
+	SwellTime = 0.45,
+	Swells = 2,
+	-- Down under a boss's card and up again, in px a second.
+	Lower = 800,
 	-- A step in and out on a ring's edge chimes once, not once a frame.
 	ChimeGap = 1.5,
-	Filled = "●",
-	Empty = "○",
 })
 
---[[ Fixed while it is up, bar or no bar, like the objective line over it:
-     TopStack hands the event banner the strip under this, and a card that
-     changed height as a tower started would shuffle the banner with it. ]]
-local CARD_HEIGHT = CARD.Pad + CARD.Row + CARD.Gap + CARD.BarHeight + CARD.Gap + CARD.Hint + CARD.Pad
-local COMPACT_HEIGHT = CARD.Pad + CARD.Row + CARD.Pad
+-- The line under the sentence: brighter than the HUD's quiet grey, because it is read at arm's length.
+local SUB_INK = COLOR.TextSecondary:Lerp(COLOR.TextPrimary, 0.5)
+-- And its red, lifted off Danger the same way: Danger on this card is 3.8:1, and words need 4.5.
+local WARN_INK = COLOR.Danger:Lerp(COLOR.TextPrimary, 0.3)
 local MAX_PIPS = TOWERS.MaxTowers
 
 -- ── the world's numbers ─────────────────────────────────────────────────────
@@ -327,25 +329,34 @@ local CampaignController = {}
 local player = Players.LocalPlayer
 local trove = Trove.new()
 
---[[ The card's instances, made once in init: gui, card, row, title, pips (one
-     per possible tower), mast, mastEdge and mastRoad, count, bar and fill,
-     finale and its segments (one per finale wave), hint, stamp and punch. ]]
-local ui: any = { pips = {}, segments = {} }
+--[[ The card's instances, made once in init: gui, card and swell, line (the
+     sentence's row) with compass, needle, say, far and crew with its dots, stamp and
+     punch, sub, row with title, pips (one per possible tower), mast, mastEdge,
+     mastRoad and count, bar and fill, finale and its segments (one per finale
+     wave). ]]
+local ui: any = { pips = {}, segments = {}, dots = {} }
 
 local state = {
 	visible = true,
 	cinematic = false,
 	shown = false,
 	compact = false,
+	look = CARD.Full :: any, -- the rows it is drawn in: CARD.Full, Phone or Brief
+	width = CARD.Least,
+	top = 0, -- where the strip has it
+	fitted = "", -- the words the width and the type were last worked out for: see fit
+	routed = true, -- whether the route has its place, which on a phone the words can take
+	measured = true, -- and whether how far has
 	dirty = true,
 	refreshAt = 0,
 	clock = 0, -- the card's frame clock
 	world = 0, -- the world effects' clock
 	ring = nil :: Model?, -- the ring this player stands in
 	chimedAt = -math.huge,
-	readout = "",
-	readoutColor = COLOR.TextPrimary,
 	stamp = nil :: any,
+	swells = 0, -- how many of a reminder's swells are still to come
+	under = 0, -- how far a boss's card has put it down, and how far of that it has come
+	lowered = 0,
 	--[[ The finale wave the segments last drew as under way: 0 before the
 	     finale, -1 while unknown (the card has just come on screen), when
 	     the wave it finds is taken as it is rather than struck on. ]]
@@ -357,25 +368,16 @@ local state = {
 }
 
 --[[ The round as the last refresh read it (HUD.Refresh, and at once after any
-     attribute or beat): Campaign's state, the count, the target, the mast's
-     label, each tower by its index, and the words that follow from them. ]]
+     attribute or beat): Campaign's state, the count, the target and each tower
+     by its index. What to do next is not in here: that is UI/CampaignGuide's. ]]
 local view = {
 	phase = "",
 	total = 0,
 	ever = 0,
 	target = 0,
-	label = "",
 	roundEndsAt = 0,
 	waveEndsAt = 0,
-	roster = 1,
 	towers = {} :: { [number]: any },
-	title = nil :: string?,
-	count = nil :: string?,
-	-- The step line (stepFor), and whether it is one of the two that take a phone's row.
-	hint = "",
-	hintColor = COLOR.TextSecondary,
-	hintFont = FONT.Body,
-	urgent = false,
 }
 
 -- What the tags say is in the world right now.
@@ -454,20 +456,6 @@ local function cutsceneRunning(): boolean
 	return false
 end
 
---[[ SurvivorService:getRosterCount as the client can see it: everybody with
-     a survivor state who is not just watching. The crew the readout's dots
-     count out of is this, up to Towers.MaxWorkers. ]]
-local function rosterCount(): number
-	local count = 0
-	for _, other in Players:GetPlayers() do
-		local survivor = other:GetAttribute(PA.State)
-		if survivor ~= nil and survivor ~= SURVIVOR.Spectating then
-			count += 1
-		end
-	end
-	return math.max(count, 1)
-end
-
 -- How long the finale's `order`th wave runs: its row's duration, or QuickTest's short one.
 local function waveSeconds(order: number): number
 	local row = CampaignConfig.FinaleWaves[order]
@@ -521,7 +509,23 @@ local function newList(parent: Instance, padding: number): UIListLayout
 	return layout
 end
 
--- A pip's number, centred in a pip-sized box.
+-- One of a row's words, as wide as it sets.
+local function newWord(
+	parent: Instance,
+	name: string,
+	font: Enum.Font,
+	size: number,
+	color: Color3,
+	order: number
+)
+	local label = Widgets.label(parent, name, font, size, color)
+	label.AutomaticSize = Enum.AutomaticSize.X
+	label.Size = UDim2.fromScale(0, 1)
+	label.LayoutOrder = order
+	return label
+end
+
+-- A pip's number, in the middle of a pip-sized box.
 local function newNumber(parent: Instance, order: number, color: Color3): TextLabel
 	local label = Widgets.label(parent, "Number", FONT.Numeric, TEXT.Tiny, color)
 	label.Size = UDim2.fromOffset(CARD.Pip, CARD.Pip)
@@ -539,37 +543,36 @@ local function newRoad(parent: Instance): Frame
 	return road
 end
 
---[[ One tower's pip: an outline, its number, a fill that rises from the
-     bottom, a bar across its foot while its puzzle comes first, and a cross
-     for one that has been put out; the road in from the one before (none
-     before the first). The fill clips a second copy of the number, drawn in
-     the dark Background, so whatever height it has reached the number reads:
-     dark over the fill, its own colour above it. All drawn from frames, so
-     nothing waits on an image. ]]
+--[[ One tower's pip: a round outline, its number, a fill that rises from the
+     bottom and a cross for one that has just been put out; the road in from the
+     one before (none before the first). The fill is a whole round pip behind a
+     window as tall as what is lit, so its top is level and its foot is round,
+     and the window shows a second copy of the number with it, drawn in the dark
+     Background: whatever height it has reached the number reads, dark over the
+     fill and its own colour above it. All frames, so nothing waits on an
+     image. ]]
 local function newPip(parent: Instance, order: number): any
 	local frame = Widgets.frame(parent, "Pip" .. order, COLOR.Background, 0.35)
 	frame.Size = UDim2.fromOffset(CARD.Pip, CARD.Pip)
 	frame.LayoutOrder = order
+	Widgets.round(frame)
 	local outline = Widgets.stroke(frame, COLOR.Border, 1)
 	local road = if order > 1 then newRoad(frame) else nil
 
 	local number = newNumber(frame, order, COLOR.TextDim)
 
-	local fill = Widgets.frame(frame, "Fill", COLOR.Accent, 0)
+	local level = Widgets.frame(frame, "Level", COLOR.Panel, 1)
+	level.AnchorPoint = Vector2.new(0, 1)
+	level.Position = UDim2.fromScale(0, 1)
+	level.Size = UDim2.fromScale(1, 0)
+	level.ClipsDescendants = true
+	level.Visible = false
+	local fill = Widgets.frame(level, "Fill", COLOR.Accent, 0)
 	fill.AnchorPoint = Vector2.new(0, 1)
 	fill.Position = UDim2.fromScale(0, 1)
-	fill.Size = UDim2.fromScale(1, 0)
-	fill.ClipsDescendants = true
-	fill.Visible = false
-	local inked = newNumber(fill, order, COLOR.Background)
-	inked.AnchorPoint = Vector2.new(0, 1)
-	inked.Position = UDim2.fromScale(0, 1)
-
-	local seal = Widgets.frame(frame, "Seal", COLOR.TextSecondary, 0)
-	seal.AnchorPoint = Vector2.new(0, 1)
-	seal.Position = UDim2.fromScale(0, 1)
-	seal.Size = UDim2.new(1, 0, 0, CARD.Seal)
-	seal.Visible = false
+	fill.Size = UDim2.fromOffset(CARD.Pip, CARD.Pip)
+	Widgets.round(fill)
+	newNumber(fill, order, COLOR.Background)
 
 	local cross = Widgets.frame(frame, "Cross", COLOR.Panel, 1)
 	cross.Size = UDim2.fromScale(1, 1)
@@ -578,8 +581,9 @@ local function newPip(parent: Instance, order: number): any
 		local slash = Widgets.frame(cross, "Slash", COLOR.Danger, 0)
 		slash.AnchorPoint = Vector2.new(0.5, 0.5)
 		slash.Position = UDim2.fromScale(0.5, 0.5)
-		slash.Size = UDim2.new(1, 0, 0, 2)
+		slash.Size = UDim2.fromOffset(CARD.Cross, CARD.CrossWidth)
 		slash.Rotation = angle
+		Widgets.round(slash)
 	end
 
 	return {
@@ -587,34 +591,31 @@ local function newPip(parent: Instance, order: number): any
 		outline = outline,
 		road = road,
 		number = number,
+		level = level,
 		fill = fill,
-		seal = seal,
 		cross = cross,
 	}
 end
 
 --[[ The finale's bar: a slot per finale wave, as long as its share of the
-     finale, CARD.SegmentGap apart, each with an outline and a fill. A
-     segment's strike (t, heard, striking) is its own, since each starts as
-     its own wave does. The last takes whatever rounding left, so the row is
-     exactly BarWidth long. ]]
+     finale, CARD.SegmentGap apart, each with an outline and a fill. A segment's
+     strike (t, heard, striking) is its own, since each starts as its own wave
+     does. In shares of the box, so the row is as long as the card is wide. ]]
 local function newSegments(parent: Instance)
 	local box = Widgets.frame(parent, "Finale", COLOR.Panel, 1)
-	box.AnchorPoint = Vector2.new(0.5, 0)
 	box.Visible = false
 	ui.finale = box
 	local count = #CampaignConfig.FinaleWaves
-	local room = CARD.BarWidth - CARD.SegmentGap * (count - 1)
-	local x = 0
+	local before = 0
 	for order = 1, count do
-		local width = if order == count
-			then CARD.BarWidth - x
-			else math.floor(room * waveSeconds(order) / FINALE_SECONDS + 0.5)
+		local share = waveSeconds(order) / FINALE_SECONDS
 		local track = Widgets.frame(box, "Segment" .. order, COLOR.Background, 0.2)
-		track.Position = UDim2.fromOffset(x, 0)
-		track.Size = UDim2.new(0, width, 1, 0)
+		track.Position = UDim2.fromScale(before, 0)
+		track.Size = UDim2.new(share, if order < count then -CARD.SegmentGap else 0, 1, 0)
+		Widgets.round(track)
 		local fill = Widgets.frame(track, "Fill", COLOR.Accent, 0)
 		fill.Size = UDim2.fromScale(0, 1)
+		Widgets.round(fill)
 		ui.segments[order] = {
 			edge = Widgets.stroke(track, COLOR.Border, 1),
 			fill = fill,
@@ -622,21 +623,8 @@ local function newSegments(parent: Instance)
 			heard = 0,
 			striking = false,
 		}
-		x += width + CARD.SegmentGap
+		before += share
 	end
-end
-
--- Row C's two labels: the step line (or the readout) and the stamp over it. Shrunk to fit, never past HintMin.
-local function newLine(name: string, font: Enum.Font, color: Color3): TextLabel
-	local label = Widgets.label(ui.card, name, font, TEXT.Small, color)
-	label.AnchorPoint = Vector2.new(0.5, 0)
-	label.TextXAlignment = Enum.TextXAlignment.Center
-	label.TextScaled = true
-	local fit = Instance.new("UITextSizeConstraint")
-	fit.MaxTextSize = TEXT.Small
-	fit.MinTextSize = CARD.HintMin
-	fit.Parent = label
-	return label
 end
 
 local function build()
@@ -644,9 +632,10 @@ local function build()
 	gui.Name = "FL_CampaignCard"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
-	--[[ The HUD's layer, beside the objective line it sits under; the menus
-	     and the cards are above it. ]]
-	gui.DisplayOrder = UITheme.DisplayOrder.Hud
+	--[[ Over the HUD and over the wave's card, whose slab crosses the strip on a
+	     phone (WaveFx, one above the HUD): what to do next was behind it for as
+	     long as it was up. The menus and the full-screen cards are above it. ]]
+	gui.DisplayOrder = UITheme.DisplayOrder.Hud + 2
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Enabled = false
 	gui.Parent = player:WaitForChild("PlayerGui")
@@ -658,29 +647,61 @@ local function build()
 	--[[ A plain Frame, not a CanvasGroup: Roblox renders a group's text soft at
 	     low graphics quality (most phones), and it would redraw every frame
 	     under the breathing pips, all round, for a fade nothing here asks for. ]]
-	local card = Widgets.frame(layer, "Campaign", COLOR.Panel, 0.25)
+	local card = Widgets.frame(layer, "Campaign", COLOR.Panel, 0.12)
 	card.AnchorPoint = Vector2.new(0.5, 0)
-	card.Position = UDim2.new(0.5, 0, 0, TopStack.top("Campaign"))
-	card.Size = UDim2.fromOffset(CARD.Width, CARD_HEIGHT)
-	Widgets.stroke(card, COLOR.Border)
+	Widgets.edge(card, SHAPE.Card)
 	ui.card = card
+	local swell = Instance.new("UIScale")
+	swell.Parent = card
+	ui.swell = UiMotion.Punch.new(swell)
 
-	-- Row A: what the round is about now, the route, and the count.
+	-- The sentence: which way, what, and how far or how much of it.
+	local line = Widgets.frame(card, "Line", COLOR.Panel, 1)
+	newList(line, CARD.Gap)
+	ui.line = line
+	local compass = Widgets.frame(line, "Compass", COLOR.Panel, 1)
+	compass.Size = UDim2.fromOffset(CARD.Needle, CARD.Needle)
+	compass.LayoutOrder = 1
+	ui.compass = compass
+	local needle = Arrow.new(compass, "Needle", CARD.Needle, COLOR.AccentBright)
+	needle.Position = UDim2.fromScale(0.5, 0.5)
+	ui.needle = needle
+	ui.say = newWord(line, "Say", FONT.Heading, CARD.Full.saySize, COLOR.TextPrimary, 2)
+	ui.say.RichText = true -- for a teammate's name in their colour
+	ui.far = newWord(line, "Far", FONT.Numeric, CARD.FarSize, COLOR.AccentBright, 3)
+	local crew = Widgets.frame(line, "Crew", COLOR.Panel, 1)
+	crew.LayoutOrder = 4
+	ui.crew = crew
+	for order = 1, TOWERS.MaxWorkers do
+		local dot = Widgets.frame(crew, "Dot" .. order, COLOR.AccentBright, 0)
+		dot.Position = UDim2.fromOffset((order - 1) * (CARD.Dot + CARD.DotGap), 0)
+		dot.Size = UDim2.fromOffset(CARD.Dot, CARD.Dot)
+		Widgets.round(dot)
+		Widgets.stroke(dot, COLOR.AccentBright, 1)
+		ui.dots[order] = dot
+	end
+
+	-- A moment, in the sentence's place.
+	local stamp = Widgets.label(card, "Stamp", FONT.Heading, CARD.Full.saySize, COLOR.AccentBright)
+	stamp.TextXAlignment = Enum.TextXAlignment.Center
+	stamp.Visible = false
+	local stampScale = Instance.new("UIScale")
+	stampScale.Parent = stamp
+	ui.stamp = stamp
+	ui.punch = UiMotion.Punch.new(stampScale)
+
+	-- The line under it.
+	ui.sub = Widgets.label(card, "Sub", FONT.Body, CARD.Full.subSize, SUB_INK)
+	ui.sub.RichText = true -- for the order of the switches, each in its colour
+
+	-- The route: what it is, a pip per tower with the mast after them, and the count.
 	local row = Widgets.frame(card, "Row", COLOR.Panel, 1)
-	row.Position = UDim2.fromOffset(0, CARD.Pad)
-	row.Size = UDim2.new(1, 0, 0, CARD.Row)
 	newList(row, 8)
 	ui.row = row
-
-	local title = Widgets.label(row, "Title", FONT.Heading, TEXT.Small, COLOR.TextPrimary)
-	title.AutomaticSize = Enum.AutomaticSize.X
-	title.Size = UDim2.fromOffset(0, CARD.Row)
-	title.LayoutOrder = 1
-	ui.title = title
-
+	ui.title = newWord(row, "Title", FONT.Heading, TEXT.Small, SUB_INK, 1)
 	local pipBox = Widgets.frame(row, "Pips", COLOR.Panel, 1)
 	pipBox.AutomaticSize = Enum.AutomaticSize.X
-	pipBox.Size = UDim2.fromOffset(0, CARD.Row)
+	pipBox.Size = UDim2.fromScale(0, 1)
 	pipBox.LayoutOrder = 2
 	newList(pipBox, CARD.PipGap)
 	for order = 1, MAX_PIPS do
@@ -699,81 +720,76 @@ local function build()
 	diamond.Position = UDim2.fromScale(0.5, 0.5)
 	diamond.Size = UDim2.fromOffset(CARD.Mast, CARD.Mast)
 	diamond.Rotation = 45
+	Widgets.round(diamond, CARD.Mast / 4)
 	ui.mast = diamond
 	ui.mastEdge = Widgets.stroke(diamond, COLOR.Border, 1)
+	ui.count = newWord(row, "Count", FONT.Numeric, TEXT.Small, SUB_INK, 3)
 
-	local count = Widgets.label(row, "Count", FONT.Numeric, TEXT.Small, COLOR.TextSecondary)
-	count.AutomaticSize = Enum.AutomaticSize.X
-	count.Size = UDim2.fromOffset(0, CARD.Row)
-	count.LayoutOrder = 3
-	ui.count = count
-
-	-- Row B: the target's progress, or the finale's segments (placed by applyLayout).
+	-- The foot: how much of the circle is lit, or the finale's segments.
 	local bar = Widgets.frame(card, "Bar", COLOR.Background, 0.2)
-	bar.AnchorPoint = Vector2.new(0.5, 0)
-	bar.Position = UDim2.new(0.5, 0, 0, CARD.Pad + CARD.Row + CARD.Gap)
-	bar.Size = UDim2.fromOffset(CARD.BarWidth, CARD.BarHeight)
 	bar.Visible = false
+	Widgets.round(bar)
 	ui.bar = bar
-	local fill = Widgets.frame(bar, "Fill", COLOR.Accent, 0)
-	fill.Size = UDim2.fromScale(0, 1)
-	ui.fill = fill
+	ui.fill = Widgets.frame(bar, "Fill", COLOR.Accent, 0)
+	Widgets.round(ui.fill)
 	newSegments(card)
-
-	-- Row C: the step line, or the ring readout; and the stamp over both.
-	ui.hint = newLine("Hint", FONT.Body, COLOR.TextSecondary)
-	ui.hint.RichText = true -- for a carrier's name in their colour (puzzleWords)
-	local stamp = newLine("Stamp", FONT.Heading, COLOR.AccentBright)
-	stamp.Visible = false
-	local stampScale = Instance.new("UIScale")
-	stampScale.Parent = stamp
-	ui.stamp = stamp
-	ui.punch = UiMotion.Punch.new(stampScale)
 end
 
 -- ── the card: where it is and whether it is up ──────────────────────────────
 
 -- How wide it is drawn: the strip asks, to know what is behind it and what clears a phone's pad.
 local function cardWidth(): number
-	return if state.compact then CARD.CompactWidth else CARD.Width
+	return state.width
+end
+
+local function heightOf(look: any): number
+	return look.top + look.say + look.sub + look.row + look.foot
 end
 
 local function cardHeight(): number
-	return if state.compact then COMPACT_HEIGHT else CARD_HEIGHT
+	return heightOf(state.look)
 end
 
--- Under whatever is above it in the strip right now: a boss bar arriving moves it.
+--[[ Under whatever is above it in the strip right now: a boss bar arriving moves
+     it, and a boss's card puts it down. What else is in the strip is also what
+     says how much of a phone it may take, so the words are worked out again. ]]
 local function place()
+	state.top = TopStack.top("Campaign")
+	state.fitted = ""
 	if ui.card then
-		ui.card.Position = UDim2.new(0.5, 0, 0, TopStack.top("Campaign"))
+		ui.card.Position = UDim2.new(0.5, 0, 0, state.top + state.lowered)
 	end
 end
 
---[[ The desktop card, or the phone's one row: on a phone the bar goes, the
-     finale's segments become a strip in the bottom padding, and the readout,
-     the stamps and the urgent steps take the row's place. ]]
-local function applyLayout(compact: boolean)
-	state.compact = compact
-	-- The puzzle lines' words depend on it (carrierOf, puzzleWords): rebuilt this frame, not a refresh later.
-	state.dirty = true
-	ui.card.Size = UDim2.fromOffset(if compact then CARD.CompactWidth else CARD.Width, cardHeight())
-	local y = if compact then CARD.Pad else CARD.Pad + CARD.Row + CARD.Gap + CARD.BarHeight + CARD.Gap
-	local height = if compact then CARD.Row else CARD.Hint
-	for _, label in { ui.hint, ui.stamp } do
-		label.Position = UDim2.new(0.5, 0, 0, y)
-		label.Size = UDim2.new(1, -CARD.Pad * 2, 0, height)
+--[[ Tells the strip what this takes: the card, and what a boss's card has put it
+     down by, so whatever hangs under it goes down with it. ]]
+local function claim()
+	TopStack.set("Campaign", if state.shown then cardHeight() + state.under else 0, cardWidth())
+	place()
+end
+
+--[[ Lays the card out in `look`. Where the route and the words begin along a
+     phone's second line is fit's, which knows how long they are. ]]
+local function wear(look: any)
+	state.look = look
+	local compact = look ~= CARD.Full
+	ui.line.Position = UDim2.fromOffset(0, look.top)
+	ui.line.Size = UDim2.new(1, 0, 0, look.say)
+	ui.stamp.Position = UDim2.fromOffset(0, look.top)
+	ui.stamp.Size = UDim2.new(1, 0, 0, look.say)
+	ui.far.TextSize = if compact then CARD.FarSizePhone else CARD.FarSize
+	local second = look.top + look.say
+	if not compact then
+		ui.row.Position = UDim2.fromOffset(0, second + look.sub)
+		ui.row.Size = UDim2.new(1, 0, 0, look.row)
 	end
-	ui.finale.Position = UDim2.new(
-		0.5,
-		0,
-		0,
-		CARD.Pad + CARD.Row + (if compact then (CARD.Pad - CARD.Strip) / 2 else CARD.Gap)
-	)
-	ui.finale.Size = UDim2.fromOffset(CARD.BarWidth, if compact then CARD.Strip else CARD.BarHeight)
-	if state.shown then
-		TopStack.set("Campaign", cardHeight(), cardWidth())
-		place()
+	for _, piece in { ui.bar, ui.finale } do
+		piece.AnchorPoint = Vector2.new(0.5, 0.5)
+		piece.Position = UDim2.new(0.5, 0, 1, -look.foot / 2)
+		piece.Size = UDim2.new(1, -CARD.Side * 2, 0, CARD.Bar)
 	end
+	ui.sub.Visible = look.sub > 0
+	ui.card.Size = UDim2.fromOffset(cardWidth(), cardHeight())
 end
 
 local function clearStamps()
@@ -790,8 +806,9 @@ end
 local function setShown(shown: boolean)
 	state.shown = shown
 	ui.gui.Enabled = shown
-	TopStack.set("Campaign", if shown then cardHeight() else 0, cardWidth())
-	place()
+	state.under, state.lowered = 0, 0
+	claim()
+	TopStack.stepAside("Objective", "Campaign", shown)
 	if shown then
 		state.dirty = true
 		-- Nor is a wave that started meanwhile struck on now: the segments take the finale as they find it.
@@ -802,6 +819,8 @@ local function setShown(shown: boolean)
 	else
 		-- A moment that happened while nobody could see the card is not owed later.
 		clearStamps()
+		state.swells = 0
+		ui.swell:settle()
 	end
 end
 
@@ -824,12 +843,33 @@ local function cardWanted(): boolean
 	return hudShown()
 end
 
+--[[ A boss's card crosses the whole strip for as long as it is up, and this one
+     would be behind it. It goes down under it instead, and back up after. ]]
+local function stepUnder(dt: number)
+	local marquee = Registry.find("MarqueeController")
+	local foot = if marquee and typeof(marquee.getFoot) == "function" then marquee:getFoot() else nil
+	local under = if foot then math.max(foot + UITheme.Layout.ElementGap - state.top, 0) else 0
+	if under ~= state.under then
+		state.under = under
+		claim()
+	end
+	if state.lowered ~= under then
+		local most = if UiMotion.isReduced() then math.huge else CARD.Lower * dt
+		state.lowered += math.clamp(under - state.lowered, -most, most)
+		place()
+	end
+end
+
 -- ── the card: reading the round ─────────────────────────────────────────────
 
--- A string attribute, or "" when it is missing or something else.
-local function wordsOf(instance: Instance, name: string): string
-	local value = instance:GetAttribute(name)
-	return if typeof(value) == "string" then value else ""
+-- The light tower with this number, if its model is here.
+local function towerAt(index: number): Model?
+	for model in towers do
+		if model.Parent and math.floor(tonumber(model:GetAttribute(TA.Index)) or 0) == index then
+			return model
+		end
+	end
+	return nil
 end
 
 local function readRound()
@@ -837,218 +877,23 @@ local function readRound()
 	view.total = math.max(math.floor(tonumber(Workspace:GetAttribute(GA.CampaignTowersTotal)) or 0), 0)
 	view.ever = math.max(math.floor(tonumber(Workspace:GetAttribute(GA.CampaignTowersEver)) or 0), 0)
 	view.target = math.floor(tonumber(Workspace:GetAttribute(GA.CampaignTarget)) or 0)
-	view.label = Attributes.get(Workspace, GA.CampaignMastLabel, "")
 	view.roundEndsAt = tonumber(Workspace:GetAttribute(GA.RoundEndsAt)) or 0
 	view.waveEndsAt = tonumber(Workspace:GetAttribute(GA.WaveEndsAt)) or 0
-	view.roster = rosterCount()
 	table.clear(view.towers)
 	for model in towers do
 		local index = if model.Parent then math.floor(tonumber(model:GetAttribute(TA.Index)) or 0) else 0
 		if index >= 1 then
-			-- The state first: a Blown tower's workers read 0, and none are read here.
 			view.towers[index] = {
-				model = model,
 				index = index,
 				state = Attributes.get(model, TA.State, "Locked"),
 				progress = math.clamp(tonumber(model:GetAttribute(TA.Progress)) or 0, 0, 1),
 				everLit = model:GetAttribute(TA.EverLit) == true,
 				threat = tonumber(model:GetAttribute(TA.Threat)) or 0,
 				contested = model:GetAttribute(TA.Contested) == true,
-				puzzle = wordsOf(model, TA.Puzzle),
-				step = wordsOf(model, TA.PuzzleStep),
-				shown = wordsOf(model, TA.PuzzleShown),
 			}
 		end
 	end
 end
-
---[[ Who is carrying light tower `index`'s fuse back to its junction box
-     (Attributes.Player.CarryingFuse), or nil while nobody is. ]]
-local function holderOf(index: number): Player?
-	for _, other in Players:GetPlayers() do
-		if tonumber(other:GetAttribute(PA.CarryingFuse)) == index then
-			return other
-		end
-	end
-	return nil
-end
-
---[[ The same teammate by the name the card gives them in `line` (HintFuseHeld or
-     RingFuseHeld, its one %s the name): in capitals, and on a phone cut to
-     CARD.NameChars only when it is longer and the whole line would not fit the
-     one row at TEXT.Tiny; nil while nobody is. ]]
-local function carrierOf(index: number, line: string): string?
-	local other = holderOf(index)
-	if other then
-		local name = string.upper(other.DisplayName)
-		if state.compact and (utf8.len(name) or 0) > CARD.NameChars then
-			--[[ Measured by Roblox in what the line is drawn in, FONT.Heading
-			     (stepFor's puzzle line and the readout alike), at the label's
-			     TextSize, TEXT.Small, against the row widened by Small over
-			     Tiny: text scales with its size, so a line within that still
-			     reads at TEXT.Tiny once shrunk to fit. GetTextSize never
-			     yields; a measure that fails cuts, as the cap alone did. ]]
-			local ok, size = pcall(function()
-				return TextService:GetTextSize(
-					string.format(line, name),
-					TEXT.Small,
-					FONT.Heading,
-					Vector2.new(9999, 100)
-				)
-			end)
-			local room = (CARD.CompactWidth - CARD.Pad * 2) * TEXT.Small / TEXT.Tiny
-			if not ok or typeof(size) ~= "Vector2" or size.X > room then
-				name = string.sub(name, 1, (utf8.offset(name, CARD.NameChars) or 1) - 1) .. "…"
-			end
-		end
-		return name
-	end
-	return nil
-end
-
---[[ What a sealed tower's puzzle asks of the team next: on the step line,
-     naming the tower (`inRing` false), or as the readout of its own ring,
-     where the junction box is right there (true). The steps are the tower's
-     own attributes (Attributes.LightTower Puzzle, PuzzleStep, PuzzleShown),
-     and the code or the switch order is shown once anybody has read the note
-     or the tag. On a phone the order goes without its tower, as in the ring:
-     with it the line is too long for the phone's one row, and the objective
-     line over the card names the tower. A fuse on its way back is yours to
-     fit, or a teammate's to cover. Done is the moment between a solve and
-     the next tick, which turns the tower Dark and stamps LIGHT TOWER n
-     READY: it says that already. A kind or a step this does not know, or
-     one that has not replicated yet, says only that the tower needs fixing
-     first. ]]
-local function puzzleWords(
-	index: number,
-	puzzle: string,
-	step: string,
-	shown: string,
-	inRing: boolean
-): (string, Color3)
-	local text = COPY.RingSealed
-	local color = COLOR.TextPrimary
-	if step == "Done" then
-		text, color = string.format(COPY.StampReady, index), COLOR.AccentBright
-	elseif puzzle == "Fuse" and step == "Find" then
-		text = if inRing then COPY.RingFuse else string.format(COPY.HintFuse, index)
-	elseif puzzle == "Fuse" and step == "Carry" then
-		if tonumber(player:GetAttribute(PA.CarryingFuse)) == index then
-			text = if inRing then COPY.RingFuseCarry else string.format(COPY.HintFuseCarry, index)
-		else
-			local held = if inRing then COPY.RingFuseHeld else COPY.HintFuseHeld
-			local carrier = carrierOf(index, held)
-			if carrier then
-				text = string.format(held, carrier)
-				color = COLOR.TextSecondary
-				-- Their name in their own colour, which is how you find them on the panels.
-				local holder = holderOf(index)
-				if holder then
-					text = Identity.within(text, carrier, holder)
-				end
-			end
-		end
-	elseif puzzle == "Code" and step == "Enter" and shown ~= "" then
-		text = if inRing
-			then string.format(COPY.RingCodeKnown, shown)
-			else string.format(COPY.HintCodeKnown, shown, index)
-	elseif puzzle == "Code" and (step == "Find" or step == "Enter") then
-		text = if inRing then COPY.RingCode else string.format(COPY.HintCode, index)
-	elseif puzzle == "Switches" and step == "Throw" and shown ~= "" then
-		text = if inRing or state.compact
-			then string.format(COPY.RingSwitchesKnown, shown)
-			else string.format(COPY.HintSwitchesKnown, shown, index)
-	elseif puzzle == "Switches" and (step == "Find" or step == "Throw") then
-		text = if inRing then COPY.RingSwitches else string.format(COPY.HintSwitches, index)
-	elseif puzzle == "Panel" then
-		text = if inRing then COPY.RingPanel else string.format(COPY.HintPanel, index)
-	end
-	return text, color
-end
-
---[[ THE STEP LINE: row C when nobody is standing in a ring. The one next
-     step the objective, the arrow and the pips do not already say, the first
-     of:
-       1. the target's puzzle while it is sealed, the job in hand;
-       2. LIGHT TOWER n UNDER ATTACK: a boss or a crowd is putting a lit tower
-          out (its pip flashes red, and this says which);
-       3. the phase's own line: HOLD POWER ON, HOLD OUT (the wave box says
-          which finale wave), or why there are no towers at all;
-       4. a tower that is out, named only while the target is not being lit,
-          so the line never pulls the team off the job in hand;
-       5. the next tower never lit.
-     The first two are urgent: set in Oswald, and they take a phone's one row
-     (the fourth return). The rest stay off a phone, where they would hide the
-     route for minutes on end, and a red pip number already says a tower is
-     out. ]]
-local function stepFor(): (string, Color3, Enum.Font, boolean)
-	local phase = view.phase
-	local target = view.towers[view.target]
-	if (phase == "Prep" or phase == "Towers") and target and target.state == "Sealed" then
-		local text, color = puzzleWords(target.index, target.puzzle, target.step, target.shown, false)
-		return text, color, FONT.Heading, true
-	end
-	for index = 1, view.total do
-		local info = view.towers[index]
-		if info and info.state == "Lit" and info.threat > 0 then
-			return string.format(COPY.HintThreat, index), COLOR.Danger, FONT.Heading, true
-		end
-	end
-	if phase == "Unlocked" then
-		if view.label == COPY.PromptSignal and view.total > 0 then
-			return string.format(COPY.HintPowerOnTower, view.total), COLOR.TextSecondary, FONT.Body, false
-		end
-		return COPY.HintPowerOn, COLOR.TextSecondary, FONT.Body, false
-	elseif phase == "Finale" then
-		--[[ Formatted with the wave all the same, so a HintHoldOut that still
-		     says FINALE %d/3 reads whole; HOLD OUT alone ignores it. ]]
-		return string.format(COPY.HintHoldOut, finaleOrder(view.roundEndsAt - view.waveEndsAt)),
-			COLOR.TextSecondary,
-			FONT.Body,
-			false
-	elseif view.total <= 0 then
-		return string.format(COPY.HintNoSites, FINALE.UnlockFallbackStage),
-			COLOR.TextSecondary,
-			FONT.Body,
-			false
-	end
-	if not (target and target.state == "Kindling") then
-		for index = 1, view.total do
-			local info = view.towers[index]
-			if info and info.everLit and info.state ~= "Lit" then
-				return string.format(COPY.HintOut, index), COLOR.Warning, FONT.Body, false
-			end
-		end
-	end
-	-- The next tower never lit: the target, or in the moment before it unlocks, the one about to.
-	for index = 1, view.total do
-		local info = view.towers[index]
-		if info and not info.everLit then
-			return string.format(COPY.HintGetTo, index), COLOR.TextSecondary, FONT.Body, false
-		end
-	end
-	return "", COLOR.TextSecondary, FONT.Body, false
-end
-
-local function refreshView()
-	readRound()
-	local phase = view.phase
-	if phase == "Finale" then
-		view.title, view.count = COPY.HudChopper, nil
-	elseif phase == "Unlocked" then
-		view.title = if view.label == COPY.PromptSignal then COPY.HudSignal else COPY.HudMast
-		-- With no room for a tower (F9) there is no count to give, on a phone either: never 0/0.
-		view.count = if view.total > 0 then string.format("%d/%d", view.ever, view.total) else nil
-	elseif view.total <= 0 then
-		view.title, view.count = COPY.HudNoSites, nil
-	else
-		view.title = COPY.HudTowers
-		view.count = string.format("%d/%d", view.ever, view.total)
-	end
-	view.hint, view.hintColor, view.hintFont, view.urgent = stepFor()
-end
-
--- ── the card: the ring readout ──────────────────────────────────────────────
 
 --[[ The ring this player is standing in, if any: the nearest unlocked tower
      whose ring holds their root, the server's own test (FL_TowerRadius
@@ -1076,56 +921,22 @@ local function ringAt(): Model?
 	return best
 end
 
-local function readoutFor(model: Model): (string, Color3)
-	local towerState = model:GetAttribute(TA.State)
-	if towerState == "Sealed" then
-		-- Its puzzle first: the ring takes no workers until the junction box says READY.
-		return puzzleWords(
-			math.floor(tonumber(model:GetAttribute(TA.Index)) or 0),
-			wordsOf(model, TA.Puzzle),
-			wordsOf(model, TA.PuzzleStep),
-			wordsOf(model, TA.PuzzleShown),
-			true
-		)
-	elseif towerState == "Lit" then
-		return COPY.RingLit, COLOR.AccentBright
-	elseif towerState == "Blown" then
-		-- Out, and on its cooldown: it can be relit in a moment, from right here.
-		return COPY.RingRelight, COLOR.TextSecondary
-	elseif model:GetAttribute(TA.Contested) == true then
-		return COPY.RingBlocked, COLOR.Danger
-	end
-	--[[ Kindling is progress off 0, though the attribute's first 0.02 step can
-	     still read 0: it is LIGHTING 0% then, never back to STAND HERE. ]]
-	if towerState == "Kindling" then
-		local progress = math.clamp(tonumber(model:GetAttribute(TA.Progress)) or 0, 0, 1)
-		local workers =
-			math.clamp(math.floor(tonumber(model:GetAttribute(TA.Workers)) or 0), 0, TOWERS.MaxWorkers)
-		local crew = math.max(math.min(view.roster, TOWERS.MaxWorkers), workers)
-		local dots = string.rep(CARD.Filled, workers) .. string.rep(CARD.Empty, crew - workers)
-		return string.format(COPY.RingLighting, math.floor(progress * 100 + 0.5)) .. " " .. dots,
-			COLOR.AccentBright
-	end
-	local words = if model:GetAttribute(TA.Relight) == true then COPY.RingRelight else COPY.RingIdle
-	return words, COLOR.TextPrimary
-end
-
 -- ── the card: drawing it ────────────────────────────────────────────────────
 
 --[[ What a tower's pip should say. See the header. BLOCKED is the server's
      own Contested on a ring being lit, where it has stopped the fill; on a
      ring nobody has started, two of the horde wandering through would blink
-     the target's "come here" red and back, so there it is left to the
-     readout. A sealed tower's ring takes no workers at all. ]]
+     the target's "come here" red and back, so there it is left to the sentence
+     of whoever is standing in it. ]]
 local function towerKind(info: any, target: number): string
 	local towerState = info.state
 	if towerState == "Lit" then
 		return if info.threat > 0 then "Threat" else "Lit"
-	elseif towerState == "Blown" or towerState == "Locked" or towerState == "Sealed" then
+	elseif towerState == "Blown" or towerState == "Locked" then
 		return towerState
 	elseif towerState == "Kindling" then
 		return if info.contested then "Blocked" else "Kindling"
-	elseif info.index == target then
+	elseif towerState == "Sealed" or info.index == target then
 		return "Target"
 	elseif info.everLit then
 		return "Out"
@@ -1156,12 +967,10 @@ local function paintPip(pip: any, info: any, reduced: boolean, roadLit: boolean)
 	local edge, edgeAlpha, edgeWidth = COLOR.Border, 0.5, 1
 	local fillColor, fillHeight = COLOR.Accent, 0
 	local ink = COLOR.TextDim
-	local sealed, out = false, false
-	if kind == "Target" or kind == "Sealed" then
-		-- "Come here": the outline breathes. Sealed, in the white of the Locator beam over it, with a bar across its foot.
-		sealed = kind == "Sealed"
-		edge = if sealed then COLOR.TextPrimary else COLOR.AccentBright
-		ink, edgeWidth = edge, 1.5
+	local out = false
+	if kind == "Target" then
+		-- "Come here", its puzzle still to do or not: the outline breathes, amber like the light over it.
+		edge, edgeWidth, ink = COLOR.AccentBright, 1.5, COLOR.AccentBright
 		edgeAlpha = if reduced
 			then 0
 			else 0.55 * (0.5 + 0.5 * math.cos(state.clock * math.pi * 2 / CARD.TargetPeriod))
@@ -1196,12 +1005,12 @@ local function paintPip(pip: any, info: any, reduced: boolean, roadLit: boolean)
 	put(pip.outline, "Transparency", edgeAlpha)
 	put(pip.outline, "Thickness", edgeWidth)
 	put(pip.number, "TextColor3", ink)
-	put(pip.fill, "Visible", fillHeight > 0)
+	put(pip.number, "Visible", not out)
+	put(pip.level, "Visible", fillHeight > 0)
 	if fillHeight > 0 then
-		put(pip.fill, "Size", UDim2.fromScale(1, fillHeight))
+		put(pip.level, "Size", UDim2.fromScale(1, fillHeight))
 		put(pip.fill, "BackgroundColor3", fillColor)
 	end
-	put(pip.seal, "Visible", sealed)
 	put(pip.cross, "Visible", out)
 	if pip.road then
 		paintRoad(pip.road, roadLit)
@@ -1232,15 +1041,20 @@ local function paintMast(now: number, reduced: boolean)
 	paintRoad(ui.mastRoad, phase == "Unlocked" or phase == "Finale")
 end
 
---[[ The finale's segments. The wave under way is read off the clock as the
-     step line reads it; the ones before it are done (AccentBright), the ones
-     after it empty slots (Background with a Border outline), and it fills in
-     Accent with its outline lit, both Danger in the last call
+-- How long a bar's fill is for `share` of it: never shorter than its round ends are.
+local function fillSize(share: number): UDim2
+	return UDim2.new(share, math.max(CARD.Bar * (1 - share), 0), 1, 0)
+end
+
+--[[ The finale's segments. The wave under way is read off the clock as
+     WaveController's label reads it; the ones before it are done (AccentBright),
+     the ones after it empty slots (Background with a Border outline), and it
+     fills in Accent with its outline lit, both Danger in the last call
      (Finale.LastCallAt). A segment strikes on as its wave starts
-     (Feel.StrikeFast: a slot 3 pixels tall and under 90 long, well inside
-     the small-light rule), from the empty slot's look to its own, with
-     UI.TubeStrike on each on-edge; under Reduce Motion the same change is a
-     Feel.ReducedFade fade with no tick (UiMotion.strikeAt and strikeTicks). ]]
+     (Feel.StrikeFast: a slot 5 pixels tall, well inside the small-light rule),
+     from the empty slot's look to its own, with UI.TubeStrike on each on-edge;
+     under Reduce Motion the same change is a Feel.ReducedFade fade with no tick
+     (UiMotion.strikeAt and strikeTicks). ]]
 local function paintFinale(now: number, dt: number)
 	local order = finaleOrder(view.roundEndsAt - view.waveEndsAt)
 	if order ~= state.order then
@@ -1276,40 +1090,68 @@ local function paintFinale(now: number, dt: number)
 		put(segment.edge, "Transparency", edgeAlpha)
 		put(segment.fill, "Visible", fill > 0)
 		if fill > 0 then
-			put(segment.fill, "Size", UDim2.fromScale(fill, 1))
+			put(segment.fill, "Size", fillSize(fill))
 			put(segment.fill, "BackgroundColor3", fillColor)
 			put(segment.fill, "BackgroundTransparency", 1 - lit)
 		end
 	end
 end
 
-local function pushStamp(text: string, color: Color3, cue: any?)
+-- ── the card: the round's moments ───────────────────────────────────────────
+
+--[[ Puts a moment in line. `still` says whether it is still so, for one that had
+     to wait: LIGHT TOWER 1 LIT is not news once a Tank has put it out. ]]
+local function pushStamp(text: string, color: Color3, cue: any?, still: (() -> boolean)?)
 	if not state.shown or text == "" then
 		return
 	end
 	if #stamps >= CARD.StampQueue then
 		table.remove(stamps, 1)
 	end
-	table.insert(stamps, { text = text, color = color, cue = cue })
+	table.insert(stamps, { text = text, color = color, cue = cue, still = still, since = state.clock })
+end
+
+--[[ The next one there is room for, or nil. A wave's card has the whole screen
+     for a second or two, and a moment said under it is a moment nobody saw, so
+     it waits; HUD.StampWait is where it stops waiting. With no line under it for
+     the sentence it waits as well, and then is not said: what to do is. ]]
+local function nextStamp(): any
+	local wave = Registry.find("WaveController")
+	local carded = wave and typeof(wave.getCardBand) == "function" and wave:getCardBand() ~= nil
+	local crowded = state.look.sub == 0
+	while stamps[1] do
+		local first = stamps[1]
+		local waited = state.clock - first.since
+		if (carded or crowded) and waited < HUD.StampWait then
+			return nil
+		end
+		table.remove(stamps, 1)
+		if not crowded and (not first.still or waited <= CARD.StampTrust or first.still()) then
+			return first
+		end
+	end
+	return nil
 end
 
 local function stepStamp(dt: number)
 	local current = state.stamp
-	if current and state.clock >= current.endsAt then
+	if current and (state.clock >= current.endsAt or state.look.sub == 0) then
 		state.stamp = nil
 		current = nil
 	end
 	local label = ui.stamp
-	if not current and #stamps > 0 then
-		current = table.remove(stamps, 1)
-		current.endsAt = state.clock + HUD.StampSeconds
-		state.stamp = current
-		label.Text = current.text
-		label.TextColor3 = current.color
-		label.TextTransparency = 0
-		ui.punch:kick(CARD.StampPeak, CARD.StampKick)
-		if current.cue then
-			UiSound.play(current.cue)
+	if not current then
+		current = nextStamp()
+		if current then
+			current.endsAt = state.clock + HUD.StampSeconds
+			state.stamp = current
+			label.Text = current.text
+			label.TextColor3 = current.color
+			label.TextTransparency = 0
+			ui.punch:kick(CARD.StampPeak, CARD.StampKick)
+			if current.cue then
+				UiSound.play(current.cue)
+			end
 		end
 	end
 	if current then
@@ -1320,109 +1162,190 @@ local function stepStamp(dt: number)
 	ui.punch:step(dt)
 end
 
-local function paintRows(now: number, dt: number)
-	local phase = view.phase
-	local compact = state.compact
-
-	--[[ Row A. On a phone the title shows only in the finale, or with no towers
-	     to count (F9). No clock in the finale, on either: the wave box's is
-	     the one. ]]
-	local title = view.title
-	put(ui.title, "Visible", title ~= nil and (not compact or phase == "Finale" or view.total <= 0))
-	if title then
-		put(ui.title, "Text", title)
+-- RADIO's reminder, on the card: it swells and comes back, once more after the first has settled.
+local function stepSwell(dt: number)
+	if state.swells > 0 and not ui.swell.moving then
+		state.swells -= 1
+		ui.swell:kick(CARD.Swell, CARD.SwellTime)
 	end
-	local count = if phase == "Unlocked" and not compact then nil else view.count
-	put(ui.count, "Visible", count ~= nil)
-	if count then
-		put(ui.count, "Text", count)
-	end
-
-	-- Row B: the target's progress once it has started (not on a phone), or the finale's segments.
-	local fill: number? = nil
-	if not compact and (phase == "Prep" or phase == "Towers") then
-		local target = view.towers[view.target]
-		if target and target.progress > 0 then
-			fill = target.progress
-		end
-	end
-	put(ui.bar, "Visible", fill ~= nil)
-	if fill then
-		put(ui.fill, "Size", UDim2.fromScale(fill, 1))
-	end
-	put(ui.finale, "Visible", phase == "Finale")
-	if phase == "Finale" then
-		paintFinale(now, dt)
-	else
-		state.order = 0
-	end
-
-	--[[ Row C: a stamp over everything, else the readout in a ring, else the
-	     step line. On a phone it takes the one row from the route, and only
-	     for a stamp, the readout or an urgent step. ]]
-	local stamped = state.stamp ~= nil
-	local inRing = state.ring ~= nil
-	local text, color, font = "", COLOR.TextSecondary, FONT.Body
-	local takesRow = inRing
-	if inRing then
-		text, color, font = state.readout, state.readoutColor, FONT.Heading
-	elseif not compact or view.urgent then
-		text, color, font = view.hint, view.hintColor, view.hintFont
-		takesRow = view.urgent
-	end
-	local showLine = not stamped and text ~= ""
-	put(ui.hint, "Visible", showLine)
-	if showLine then
-		put(ui.hint, "Text", text)
-		put(ui.hint, "TextColor3", color)
-		put(ui.hint, "Font", font)
-	end
-	put(ui.row, "Visible", not compact or not (stamped or (showLine and takesRow)))
+	ui.swell:step(dt)
 end
 
-local function stepCard(dt: number)
-	state.clock += dt
-	local wanted = cardWanted()
+-- ── the card: the words ─────────────────────────────────────────────────────
 
-	--[[ The ring is followed whether or not the card is up, so stepping into
-	     one under a menu is not chimed when the menu closes. ]]
-	local ring = if next(towers) ~= nil then ringAt() else nil
-	local entered = ring ~= state.ring
-	if entered then
-		state.ring = ring
-		if ring and wanted and state.clock - state.chimedAt >= CARD.ChimeGap then
-			state.chimedAt = state.clock
-			UiSound.play(CUE.InLight)
+-- A line as it is measured: without its colours.
+local function plain(text: string): string
+	return (string.gsub(text, "<[^>]->", ""))
+end
+
+--[[ How large the two lines are set in `look` with `room` for them, and how wide
+     that makes the card. The sentence is one row with what stands beside it (the
+     arrow, `figure` at its widest, a dot for each of the crew), and how far goes
+     before the sentence is cut into, since the sign over the thing says it too. On
+     a phone the route and the second line are another row, and the words come
+     first: they are set down to SubBesideRoute with the route, then it goes. ]]
+local function measure(
+	look: any,
+	room: number,
+	first: string,
+	second: string,
+	pointing: boolean,
+	figure: string,
+	dots: number
+): any
+	local compact = look ~= CARD.Full
+	local crew = math.max(dots * (CARD.Dot + CARD.DotGap) - CARD.DotGap, 0)
+	local beside = (if pointing then CARD.Needle + CARD.Gap else 0)
+		+ (if dots > 0 then crew + CARD.Gap else 0)
+	local measured = figure ~= ""
+	if measured then
+		local size = if compact then CARD.FarSizePhone else CARD.FarSize
+		local far = CARD.Gap + TouchLayout.textWidth(figure, size, FONT.Numeric)
+		local least = TouchLayout.textWidth(first, CARD.SayLeast, FONT.Heading)
+		measured = not pointing or least + beside + far <= room
+		beside += if measured then far else 0
+	end
+	local saySize = TouchLayout.fitText(first, FONT.Heading, room - beside, look.saySize, CARD.SayLeast)
+	local across = TouchLayout.textWidth(first, saySize, FONT.Heading) + beside
+
+	local route, words, subSize = 0, 0, look.subSize
+	if look.sub > 0 then
+		if compact then
+			route = view.total * (CARD.Pip + CARD.PipGap) + CARD.Pip + CARD.RouteGap
+			subSize = TouchLayout.fitText(second, FONT.Body, room - route, look.subSize, CARD.SubBesideRoute)
+			if TouchLayout.textWidth(second, subSize, FONT.Body) > room - route then
+				route = 0
+			end
 		end
+		subSize = TouchLayout.fitText(second, FONT.Body, room - route, look.subSize, CARD.SubLeast)
+		words = TouchLayout.textWidth(second, subSize, FONT.Body)
 	end
 
-	if not wanted then
-		if state.shown then
-			setShown(false)
-		end
+	local width = math.max(across, route + words) + CARD.Side * 2
+	return {
+		width = math.max(
+			math.ceil(width / CARD.Step) * CARD.Step,
+			if compact then CARD.LeastPhone else CARD.Least
+		),
+		saySize = saySize,
+		subSize = subSize,
+		crew = crew,
+		measured = measured,
+		route = route, -- how much of a phone's second line it takes, the gap after it included
+		words = words,
+	}
+end
+
+--[[ Sets the card out round what it says. On a phone that is two lines, for as
+     long as everything else in the strip still clears the crosshair and the pad
+     with them there (TopStack.fits), and the sentence alone when it would not.
+     Worked out only when the words change, or the strip or the screen does
+     (place, start). ]]
+local function fit(first: string, second: string, pointing: boolean, figure: string, dots: number)
+	local key = table.concat({ first, second, tostring(pointing), figure, dots, view.total }, "|")
+	if key == state.fitted then
 		return
 	end
-	-- Asked only while the card is wanted: every other mode pays one attribute read a frame here.
-	local compact = Stage.isCompact()
-	if compact ~= state.compact then
-		applyLayout(compact)
+	state.fitted = key
+	local look = if state.compact then CARD.Phone else CARD.Full
+	local screen = TouchLayout.now()
+	-- Wide enough to reach Roblox's buttons it would hang under them, and jump down and up as the words change.
+	local clear = if state.compact then screen.width - (screen.chrome + CARD.Clear) * 2 else CARD.Most
+	local side = CARD.Side * 2
+	local function shaped(foot: number): any
+		local room = math.min(TouchLayout.stripRoom(screen, foot, CARD.Most), clear) - side
+		return measure(look, room, first, second, pointing, figure, dots)
 	end
-	if not state.shown then
-		setShown(true)
+	local shape = shaped(0)
+	if state.compact then
+		local floor, shoulder, half = TouchLayout.stripFloor(screen)
+		if not TopStack.fits("Campaign", heightOf(look), shape.width, floor, shoulder, half) then
+			look = CARD.Brief
+			shape = shaped(state.top + heightOf(look))
+		end
 	end
 
-	local refreshed = false
-	if state.dirty or state.clock >= state.refreshAt then
-		state.dirty = false
-		state.refreshAt = state.clock + HUD.Refresh
-		refreshView()
-		refreshed = true
+	local changed = look ~= state.look or shape.width ~= state.width
+	if look ~= state.look then
+		wear(look)
 	end
-	if ring and (refreshed or entered) then
-		state.readout, state.readoutColor = readoutFor(ring)
+	ui.crew.Size = UDim2.fromOffset(shape.crew, CARD.Dot)
+	ui.say.TextSize = shape.saySize
+	ui.stamp.TextSize = shape.saySize
+	ui.sub.TextSize = shape.subSize
+	state.measured = shape.measured
+	state.routed = look == CARD.Full or shape.route > 0
+	-- The route and the words beside it are one line, in the middle of the card together.
+	local left = math.floor((shape.width - shape.route - shape.words) / 2)
+	local down = look.top + look.say
+	ui.sub.Position = UDim2.fromOffset(left + shape.route, down)
+	-- A little over, so a measure half a pixel short never wraps it.
+	ui.sub.Size = UDim2.fromOffset(shape.words + 4, look.sub)
+	if look ~= CARD.Full then
+		ui.row.Position = UDim2.fromOffset(left, down)
+		ui.row.Size = UDim2.fromOffset(math.max(shape.route - CARD.RouteGap, 0), look.sub)
 	end
+	if changed then
+		state.width = shape.width
+		ui.card.Size = UDim2.fromOffset(shape.width, cardHeight())
+		claim()
+	end
+end
 
+--[[ The guide's answer, in its own words: what to do, how far, and the line under
+     it. A moment takes the sentence's place, and the sentence goes down a line. ]]
+local function paintWords(step: any)
+	local stamp = state.stamp
+	local turn, away, far = CampaignGuide.wayTo(step)
+	local progress = step.progress
+	local pointing = stamp == nil and far ~= "" and away > step.reach
+	-- The widest these figures get, so the card stands still while they count.
+	local widest = if away > step.reach then "888m" else far
+	if progress then
+		far, widest = string.format("%d%%", math.floor(progress * 100 + 0.5)), "100%"
+	end
+	local dots = if stamp == nil and progress and step.inRing and step.crew > 1 then step.crew else 0
+
+	put(ui.compass, "Visible", pointing)
+	if pointing then
+		put(ui.needle, "Rotation", turn)
+	end
+	put(ui.line, "Visible", stamp == nil)
+	put(ui.say, "Text", step.say)
+	put(ui.say, "TextColor3", step.tone)
+	put(ui.far, "Text", far)
+	put(ui.crew, "Visible", dots > 0)
+	for order, dot in ui.dots do
+		put(dot, "Visible", order <= dots)
+		put(dot, "BackgroundTransparency", if order <= step.workers then 0 else 1)
+	end
+	local second = if stamp then step.say else step.sub
+	put(ui.sub, "Text", second)
+	put(ui.sub, "TextColor3", if stamp then COLOR.TextPrimary elseif step.warn then WARN_INK else SUB_INK)
+
+	if stamp then
+		fit(stamp.text, plain(second), false, "", 0)
+	else
+		fit(plain(step.say), plain(second), pointing, widest, dots)
+	end
+	put(ui.far, "Visible", far ~= "" and state.measured)
+
+	put(ui.bar, "Visible", progress ~= nil and state.look.sub > 0)
+	if progress then
+		put(ui.fill, "Size", fillSize(progress))
+		put(ui.fill, "BackgroundColor3", if step.id == "ring.clear" then COLOR.Danger else COLOR.AccentBright)
+	end
+end
+
+-- The route's row: the title and the count are a full screen's, and stand down for the finale.
+local function paintRoute(now: number)
 	local reduced = UiMotion.isReduced()
+	local counted = not state.compact and view.phase ~= "Finale"
+	put(ui.title, "Visible", counted)
+	put(ui.title, "Text", if view.total > 0 then COPY.HudTowers else COPY.HudNoSites)
+	put(ui.count, "Visible", counted and view.total > 0)
+	put(ui.count, "Text", string.format("%d/%d", view.ever, view.total))
+	put(ui.row, "Visible", state.routed)
 	local litBefore = false
 	for order = 1, MAX_PIPS do
 		local pip = ui.pips[order]
@@ -1436,10 +1359,59 @@ local function stepCard(dt: number)
 			litBefore = lit
 		end
 	end
-	local now = Workspace:GetServerTimeNow()
 	paintMast(now, reduced)
+end
+
+local function stepCard(dt: number)
+	state.clock += dt
+	local wanted = cardWanted()
+
+	--[[ The ring is followed whether or not the card is up, so stepping into
+	     one under a menu is not chimed when the menu closes. ]]
+	local ring = if next(towers) ~= nil then ringAt() else nil
+	if ring ~= state.ring then
+		state.ring = ring
+		if ring and wanted and state.clock - state.chimedAt >= CARD.ChimeGap then
+			state.chimedAt = state.clock
+			UiSound.play(CUE.InLight)
+		end
+	end
+
+	-- Asked only while the card is wanted: every other mode pays one attribute read a frame here.
+	local step = if wanted then CampaignGuide.read() else nil
+	if not step then
+		if state.shown then
+			setShown(false)
+		end
+		return
+	end
+	local compact = Stage.isCompact()
+	if compact ~= state.compact then
+		state.compact = compact
+		wear(if compact then CARD.Phone else CARD.Full)
+		claim()
+	end
+	if not state.shown then
+		setShown(true)
+	end
+	stepUnder(dt)
+
+	if state.dirty or state.clock >= state.refreshAt then
+		state.dirty = false
+		state.refreshAt = state.clock + HUD.Refresh
+		readRound()
+	end
+	local now = Workspace:GetServerTimeNow()
+	paintRoute(now)
 	stepStamp(dt)
-	paintRows(now, dt)
+	paintWords(step)
+	put(ui.finale, "Visible", view.phase == "Finale" and state.look.sub > 0)
+	if view.phase == "Finale" then
+		paintFinale(now, dt)
+	else
+		state.order = 0
+	end
+	stepSwell(dt)
 end
 
 -- ── the world: the red lights ───────────────────────────────────────────────
@@ -1977,12 +1949,40 @@ end
 
 -- ── the beats ───────────────────────────────────────────────────────────────
 
+local function isLit(index: number): boolean
+	local model = towerAt(index)
+	return model ~= nil and model:GetAttribute(TA.State) == "Lit"
+end
+
+--[[ LIGHT TOWER 1 LIT, 2 TO GO: what is left, counted without this one, whose own
+     attributes may still be on their way. One that was lit before and is lit
+     again changes no count. ]]
+local function litWords(index: number, again: boolean): string
+	local total = math.floor(tonumber(Workspace:GetAttribute(GA.CampaignTowersTotal)) or 0)
+	local left = 0
+	for order = 1, total do
+		local model = towerAt(order)
+		if order ~= index and not (model and model:GetAttribute(TA.EverLit) == true) then
+			left += 1
+		end
+	end
+	if again or total <= 0 then
+		return string.format(COPY.StampLit, index)
+	elseif left <= 0 then
+		return COPY.StampAllLit
+	end
+	return string.format(COPY.StampToGo, index, left)
+end
+
 --[[ A moment of the round (Remotes.CampaignBeat). The state it changed is in
      the attributes, so this only stamps it on the card, and starts the power
      line, which is a moment too. TowerUnlocked, TowerKindled and TowerThreat
      earn no stamp: the pips already say them. TowerReady is a tower's puzzle
-     solved, its ring taking workers from now on. FuseDropped goes up with no
-     cue: most drops are a carrier going down, which has one of its own. ]]
+     solved, its ring taking workers from now on, and CleanFuse, right after
+     it, the bonus for a fuse connected cleanly: what everybody gets, and what
+     the tower starts with. FuseDropped goes up with no cue: most drops are a
+     carrier going down, which has one of its own. Nudge is RADIO saying again
+     what the card says all along, so the card swells. ]]
 local function onBeat(payload: any)
 	if typeof(payload) ~= "table" then
 		return
@@ -1991,20 +1991,35 @@ local function onBeat(payload: any)
 	local kind = payload.kind
 	local index = math.floor(tonumber(payload.index) or 0)
 	if (kind == "TowerLit" or kind == "TowerRelit") and index > 0 then
-		pushStamp(string.format(COPY.StampLit, index), COLOR.AccentBright, CUE.Stamp)
+		pushStamp(litWords(index, kind == "TowerRelit"), COLOR.AccentBright, CUE.Stamp, function()
+			return isLit(index)
+		end)
 	elseif kind == "TowerBlown" and index > 0 then
-		pushStamp(string.format(COPY.StampLost, index), COLOR.Danger, CUE.TeammateDown)
+		pushStamp(string.format(COPY.StampLost, index), WARN_INK, CUE.TeammateDown, function()
+			return not isLit(index)
+		end)
 	elseif kind == "TowerReady" and index > 0 then
 		pushStamp(string.format(COPY.StampReady, index), COLOR.AccentBright, CUE.Stamp)
 	elseif kind == "FuseDropped" then
 		pushStamp(COPY.StampFuseDropped, COLOR.Warning, nil)
+	elseif kind == "FuseIn" then
+		pushStamp(COPY.StampFuseIn, COLOR.AccentBright, CUE.Stamp)
+	elseif kind == "CleanFuse" then
+		local charge = math.floor(CampaignConfig.TowerPuzzles.FuseCharge * 100 + 0.5) .. "%"
+		pushStamp(
+			string.format(COPY.StampCleanFuse, "$" .. EconomyConfig.CleanFuseBonus, charge),
+			COLOR.AccentBright,
+			CUE.Stamp
+		)
 	elseif kind == "FinaleUnlocked" then
 		startPowerLine(if typeof(payload.position) == "Vector3" then payload.position else nil)
-		pushStamp(if isSignal() then COPY.HudSignal else COPY.StampPower, COLOR.AccentBright, nil)
+		pushStamp(if isSignal() then COPY.StampPowerSignal else COPY.StampPower, COLOR.AccentBright, nil)
 	elseif kind == "PowerOn" then
-		pushStamp(if isSignal() then COPY.StampSignal else COPY.StampLive, FINALE.RedColor, CUE.Saved)
+		pushStamp(if isSignal() then COPY.StampSignal else COPY.StampLive, COLOR.AccentBright, CUE.Saved)
 	elseif kind == "ChopperClose" then
 		pushStamp(COPY.StampChopper, COLOR.TextPrimary, nil)
+	elseif kind == "Nudge" and state.shown then
+		state.swells = CARD.Swells
 	end
 end
 
@@ -2037,28 +2052,20 @@ end
 -- The light tower the card is pointing the team at (FL_CampaignTarget), or nil.
 function CampaignController:getTarget(): Model?
 	local target = math.floor(tonumber(Workspace:GetAttribute(GA.CampaignTarget)) or 0)
-	if target <= 0 then
-		return nil
-	end
-	for model in towers do
-		if model.Parent and model:GetAttribute(TA.Index) == target then
-			return model
-		end
-	end
-	return nil
+	return if target > 0 then towerAt(target) else nil
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 function CampaignController:init()
 	build()
-	applyLayout(false)
+	wear(CARD.Full)
 end
 
 function CampaignController:start()
 	trove:connect(Remotes.Event.CampaignBeat.OnClientEvent, onBeat)
 	--[[ The card's attributes refresh it at once; each tower's own are read on
-	     the HUD.Refresh tick, which is all a pip or a readout needs. ]]
+	     the HUD.Refresh tick, which is all a pip needs. ]]
 	for _, name in
 		{
 			GA.Mode,
@@ -2070,8 +2077,6 @@ function CampaignController:start()
 			GA.CampaignTowersEver,
 			GA.CampaignTowersTotal,
 			GA.CampaignTarget,
-			GA.CampaignMastLabel,
-			GA.CampaignPowered,
 		}
 	do
 		trove:connect(Workspace:GetAttributeChangedSignal(name), markDirty)
@@ -2128,6 +2133,10 @@ function CampaignController:start()
 	end)
 
 	trove:add(TopStack.onChanged(place))
+	-- A screen of another size has another room for the same words.
+	trove:add(TouchLayout.onChanged(function()
+		state.fitted = ""
+	end))
 	trove:connect(RunService.RenderStepped, stepCard)
 	trove:connect(RunService.Heartbeat, stepWorld)
 end
@@ -2148,7 +2157,7 @@ function CampaignController:destroy()
 	uncullAll()
 	stopPowerLine()
 	if state.shown then
-		TopStack.set("Campaign", 0)
+		setShown(false)
 	end
 	trove:destroy()
 end

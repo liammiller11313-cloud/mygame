@@ -42,8 +42,10 @@
 	  hand    where the hand is: 0% is the muzzle and 100% the butt, then how far
 	          below the middle of the gun. A long gun should be near 64%, but the
 	          RPG-7 near 49% and its Walrus Spec near 36%: see HOLD_BACK
-	  muzzle  where the flash leaves a teammate's copy, on the same scale: it
-	          should be near 0%
+	  muzzle  where the flash and the shots leave a teammate's copy, on the same
+	          scale: it should be near 0%. Then how far under the top of the gun
+	          that is, in hundredths of its height: the end of the barrel is mostly
+	          10 to 40 under. 50 is the middle of the gun, and is wrong
 	  parts, size, the part it is held by, and any Muzzle or Grip of its own
 	  reach   how far the model stands out from the line of its barrel on each
 	          side: a magazine and a pistol grip hang on the longest side, so
@@ -194,7 +196,12 @@ local function ends(gun, reading)
 	for _, d in gun:GetDescendants() do
 		if d:IsA("Attachment") and d.Name == "Muzzle" then
 			local at = frame:PointToObjectSpace(d.WorldPosition)
-			return text .. string.format(" | muzzle %d%%", math.round((at.Z - low.Z) / length * 100))
+			return text
+				.. string.format(
+					" | muzzle %d%%, %d under the top",
+					math.round((at.Z - low.Z) / length * 100),
+					math.round((high.Y - at.Y) / math.max(high.Y - low.Y, 0.01) * 100)
+				)
 		end
 	end
 	return text .. " | no muzzle"

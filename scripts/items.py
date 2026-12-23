@@ -127,17 +127,23 @@ need("_onCarrierLostEverything" in FILES["mapitems"],
 # ── 3b. every slot is reachable on every scheme ────────────────────────────
 # A verb a controller or a phone cannot reach is a verb those players do not
 # have, and it fails silently — nothing errors, the button simply is not there.
-# Desktop has the number row; a pad reaches Primary/Secondary through
-# CycleWeapon and the rest through the D-pad; touch reaches all five through the
-# hotbar tiles, which is the ONLY route it has.
+# Desktop has the number row and V; a pad goes round the three weapons on its
+# bumpers and has the D-pad for the rest; touch reaches all six through the hotbar
+# tiles, which is the ONLY route it has.
 inp = read("client/Input/InputController.lua")
-for slot, padkey in (("Primary", "CycleWeapon"), ("Secondary", "CycleWeapon"),
-                     ("Throwable", "DPadRight"), ("Health", "DPadDown"), ("Pills", "DPadUp")):
-    need("Enums.Slot.%s" % slot in inp,
+rows = dict(re.findall(r"\{\s*action = Action\.(\w+),\s*keys = \{([^}]*)\}", inp))
+for slot, action in (("Primary", "Slot1"), ("Secondary", "Slot2"), ("Melee", "Melee"),
+                     ("Throwable", "Slot3"), ("Health", "Slot4"), ("Pills", "Slot5")):
+    need(re.search(r"action = Action\.%s\b[^}]*\}[^}]*slot = Enums\.Slot\.%s\b" % (action, slot), inp),
          "slot %r has no binding row in InputController, so no scheme can select it" % slot)
-need("DPadLeft" in inp,
-     "CycleWeapon has lost its D-pad key; a controller can no longer reach the "
-     "primary or the secondary, because neither has a D-pad row of its own")
+for slot, action, padkey in (("Throwable", "Slot3", "DPadRight"), ("Health", "Slot4", "DPadDown"),
+                             ("Pills", "Slot5", "DPadUp")):
+    need("KeyCode.%s" % padkey in rows.get(action, ""),
+         "slot %r has lost its D-pad key (%s), and a controller has no other way to it" % (slot, padkey))
+for action, padkey in (("NextWeapon", "ButtonR1"), ("PreviousWeapon", "ButtonL1")):
+    need("KeyCode.%s" % padkey in rows.get(action, ""),
+         "%s has lost its bumper (%s); a controller goes round the primary, the secondary and "
+         "the melee weapon with it, and none of the three has a button of its own" % (action, padkey))
 need("entry.tap.Active = touch" in read("client/UI/HudController.lua")
      or "tap.Active" in read("client/UI/HudController.lua"),
      "the hotbar tiles are never made tappable, which is the only way a touch "

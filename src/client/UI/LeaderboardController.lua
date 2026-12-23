@@ -61,6 +61,7 @@ local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local ServiceTag = require(script.Parent.ServiceTag)
+local TabKeys = require(script.Parent.TabKeys)
 local UiSound = require(script.Parent.UiSound)
 local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
@@ -69,6 +70,7 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local SERVICE_TAG = UITheme.ServiceTag
 local TEXT = UITheme.TextSize
 local PA = Attributes.Player
@@ -315,6 +317,7 @@ end
 
 local function buildRow(index: number)
 	local row = Widgets.frame(listFrame, "Row" .. index, COLOR.PanelRaised, PANEL.RaisedFill)
+	Widgets.round(row, SHAPE.Row)
 	row.LayoutOrder = index
 	row.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
 	row.Visible = false
@@ -599,6 +602,7 @@ local function buildTabs(top: number): number
 		button.Size = UDim2.new(1 / count, -gap * (count - 1) / count, 1, 0)
 		button.BackgroundColor3 = COLOR.PanelRaised
 		button.BackgroundTransparency = 1
+		Widgets.round(button, SHAPE.Row)
 
 		local label = Widgets.label(button, "Label", FONT.Heading, TEXT.Body, COLOR.TextDim)
 		label.Size = UDim2.fromScale(1, 1)
@@ -626,7 +630,7 @@ local function buildSelfRow()
 	card.AnchorPoint = Vector2.new(0, 1)
 	card.Position = UDim2.new(0, LAYOUT.PanelPadding, 1, -LAYOUT.PanelPadding)
 	card.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, SELF_HEIGHT)
-	Widgets.stroke(card, COLOR.Accent)
+	Widgets.edge(card, SHAPE.Row, COLOR.Accent)
 
 	selfRank = Widgets.label(card, "Rank", FONT.Numeric, TEXT.Body, COLOR.AccentBright)
 	selfRank.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 0)
@@ -747,6 +751,17 @@ function LeaderboardController:start()
 
 	trove:add(WayBack.on(gui, function()
 		LeaderboardController:close()
+	end))
+	-- The highlight goes to the tab: nothing in the list below can be pressed.
+	trove:add(TabKeys.on(gui, tabButtons[1].button.Parent, function(step: number)
+		for _, tab in tabButtons do
+			if tab.id == state.board then
+				local wanted = TabKeys.beside(tabButtons, tab, step)
+				selectBoard(wanted.id)
+				return wanted.button
+			end
+		end
+		return nil
 	end))
 
 	--[[ A tag appears the moment its owner joins, and goes when they leave. Both

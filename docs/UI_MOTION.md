@@ -32,8 +32,9 @@ all down, and the map of where each moment is allowed to draw.
 | `src/client/UI/MenuOutside.lua` | what the safe room hears: one far-off sound at a time, the first 20 to 35 s after the menu opens and then 60 to 100 s apart, the heavy one with two dips of the bulb and a little dust from under the top bar, and the cold start's generator. Not during the intro, off the root page, at 14 s or less on the lobby clock, or under the vote or a panel; one in the air is let go of over 0.2 s when one of those starts (at 10 s on the clock). No loop of its own: built and stepped by MenuCinema |
 | `src/client/UI/VoteBoardLayout.lua` | the map vote's fit, as arithmetic: the TOP or SIDE shell and the grid that gives the photos the most room inside the vote's own AbsoluteSize, never above Roblox's top bar, with GrowRoom left for the winner's 1.06; pure, mirrored line for line by `scripts/vote_board.py` |
 | `src/client/UI/VoteCaseFile.lua` | one map on the vote as a case file: photo first, the strip, the hand-cut tallies, YOUR PICK, the keycap tab, the deal and the focus snap; pooled, stepped by MapVoteController |
-| `src/client/UI/Widgets.lua` (`panel`) | every modal panel rises in when its ScreenGui is enabled; `opts.door = "shutter"` gives the shop its roller door |
+| `src/client/UI/Widgets.lua` (`panel`) | every modal panel rises in when its ScreenGui is enabled; `opts.door = "shutter"` gives the shop its roller door, and the line of light under the title runs in from the left as it goes up |
 | `src/client/UI/ShopFloor.lua` | SHOP FLOOR: the shop's stat bars, OWNED chip and balance roll, and Career's fills, streak pips and claim landings (`RowBank`, `Pop`) — called by ShopController, CareerController and UI/ServiceRecord |
+| `src/client/UI/FuseBoard.lua` | CONNECT THE FUSE: a tile's quarter turn, the current running on from it tile by tile, the sparks where it stops, the surge and the lamp striking on; under Reduce Motion a tile is turned at once, the light is there without running, nothing pulses or flies, and the lamp comes on in a plain fade — stepped by GeneratorController |
 | `src/client/UI/ServiceRecord.lua` | the SERVICE RECORD view in CAREER's right column: its ladder bars filled from empty (`ShopFloor.fillIn`, `ShopFx.CareerStagger` apart) whenever it comes on screen — drawn by CareerController |
 | `UITheme.Feel` … `UITheme.ShopFx` | every number, one table per feature |
 | `AudioConfig.UI`, "THE MOTION PASS: STAND-INS" | the thirteen new cues |
@@ -78,8 +79,9 @@ end
 strike.heard = UiMotion.strikeTicks(strike.t, FEEL.StrikeFast, UI.TubeStrike, strike.heard)
 ```
 
-Everything else stays in the house style: stencil stamps, hazard tape, square
-frames, three colours, red only for danger, no images. There are no glints on
+Everything else stays in the house style: stencil stamps, hazard tape on what is
+paper, round frames on what is played and pressed (docs/LOOK.md, Shape), three
+colours, red only for danger, no images. There are no glints on
 titles anywhere; the one shine the game allows is `Sweep`, on a survivor bar.
 
 ## The toolkit — `UiMotion`
@@ -215,8 +217,8 @@ Who uses it, and how:
 | OrdersController | no ticket: `goingAt("Focus", Wave)` holds its moment queue while a wave poster, cleared card or the Last Light lockup is up, and the held moment goes up, words and cue together, the frame the card is done; a covering panel still drops the queue |
 | BossBarController | no ticket: `busy("Top")`, `pending("Top")` and `goingAt("Focus", LastLight)` — it claims its slot dark, waits at least 0.1 s (so a card requested a few frames after the bar still holds it) and at most `UITheme.BossBreak.IntroMaxWait` (2.5 s) under a card that is up, and strikes on as the card leaves. The Last Light lockup, and a card queued behind a poster or the lockup, hold it dark and start that wait over; `Marquee.MaxWait + IntroMaxWait` (5.5 s) is the ceiling. The two never call each other |
 | LastLightController (IN THE LIGHT) | no ticket: it frames the countdown, which already holds Focus (`WaveController:isCountdownShown`), wherever that stands (`WaveController:getCountdownCentre()`, asked every frame it is up, because a boss bar arriving moves it), and asks `isCompact()` for its phone layout |
-| WaypointController (the arrow) | no ticket: every frame it draws, it asks `WaveController:getCountdownRect()` and fades the arrow and its caption while either crosses the countdown's ink, or reaches up into the top strip (`TopStack.bottom()`: the round clock and the cards under it) |
-| CampaignController (the Campaign card) | no ticket, and nothing to ask: the countdown stands under the strip, so it is never on the card, and the route stays up through the whole of a breather, which is when a team reads it. (It used to step aside for the countdown on a phone.) A plain Frame, not a CanvasGroup, for the sake of crisp text at low graphics quality |
+| WaypointController (the arrow) | no ticket: every frame it draws, it asks `WaveController:getCountdownRect()` and fades the arrow and its caption while either crosses the countdown's ink, or reaches up into the top strip (`TopStack.bottom()`: the round clock and the cards under it). In a Campaign round `UI/Signpost` has its place: the sign over the next thing to do moves out of the way of the strip, the countdown, a wave's card (`WaveController:getCardBand()`), the crosshair and the pad instead of fading, and beside the crosshair when there is no room over the thing |
+| CampaignController (the Campaign card) | no ticket, and nothing to ask: the countdown stands under the strip, so it is never on the card, and the route stays up through the whole of a breather, which is when a team reads it. It is drawn over a wave's card (Hud + 2), its stamps wait up to `CampaignConfig.Hud.StampWait` for one to be gone, and while a boss's card crosses the strip it goes down under it (`MarqueeController:getFoot()`) and back. A plain Frame, not a CanvasGroup, for the sake of crisp text at low graphics quality |
 
 A desktop boss card does not wait for the countdown: rule 5 — the countdown
 is an occupant of Focus, and the card only waits *for* Focus. Below `ShareHeight`,
@@ -288,11 +290,14 @@ SettingsController for this.
 | THE LEDGER | the orders card's moments (LEVEL n AT ROUND END, a mark, an order's PENDING line) keep their words and their cue and lose only the 0.25 s fill flash, unlike the shop's claim flash; the card still brightens for the moment |
 | NAMETAGS | no motion to remove; opacity follows distance in 0.05 steps at 10 Hz |
 | A ZOMBIE THAT IS HIT | it does not flinch: chest and head stay as they are, and one that is under way when the setting goes on ends there. The blood, the sound and the hit mark still say that it landed (`InfectedPoseController`) |
+| BLOOD AND MEAT | drops appear where they land, a pool and what runs down a wall at their full size, meat does not spin, and a body that leaves fades where it lies instead of sinking. The spray, the marks and the sound stay (`GoreController`) |
 | INFECTED CAPTIONS | no motion to remove: a caption fades in and out as every subtitle does, and LEFT turning to BEHIND is a change of words |
+| A ZOMBIE THAT CLAWS OR IS SHOVED | the arms still go up and strike, a Common's and a special's, because they say that an attack is coming; the chest does not go in after them. A shove throws nothing back but ends the claw, and the body still slides and stumbles. Chests do not lag behind the feet (`InfectedMotion`) |
 | THE ESCAPE | each shot holds one still framing on one fixed lens: no lens creep in Spotted, no dust-off zoom, no hand-held sway and no rotor-wash buffet (both also stop with SCREEN SHAKE off, through `shakeAllowed()`), no float on the ride out; the anti-collision lamps hold steady, lit and casting no light; the door sitters sit still in the last shot. The letterbox is whole from the first frame for everyone; the opening's own black, the cabin light's turn to red, a pilot line's fade-out and the door sitters' outer arms folding in as they sit (a pose, not a movement), and hidden for the moment their hop back carries them in past the door's post, all stay |
 | AWARD NOTE AND NAMEPLATE | no motion to remove: the award card's caption note swaps in on the detail line's fade (at once under Reduce Motion), the debrief's service tags fade in with their rows, and the menu nameplate never moves |
 | THE OBJECTIVE LINE | a new line no longer drops 6 px into place: it is written at its place and fades in over `Feel.ReducedFade` (0.2 s, linear). HudController's setObjective, in every mode |
-| THE CAMPAIGN CARD | the target's and a sealed tower's breathing outline, a blocked tower's pulse and the radio mast's breath and pulse hold steady; a threatened pip is steady red; a stamp goes up without its punch; a finale segment fades in over 0.2 s with no tick instead of striking. CampaignController's world effects too: the red lights hold steady, the strobes glow steady amber (steady red for the three seconds after a tower goes out), a tower being lit does not flicker, and the power line is one steady beam with no bands running down it |
+| THE CAMPAIGN CARD | the target's breathing outline, a blocked tower's pulse and the radio mast's breath and pulse hold steady; a threatened pip is steady red; a stamp goes up without its punch; RADIO's reminder swells neither the card nor the sign; the card goes under a boss's at once; a finale segment fades in over 0.2 s with no tick instead of striking. CampaignController's world effects too: the red lights hold steady, the strobes glow steady amber (steady red for the three seconds after a tower goes out), a tower being lit does not flicker, and the power line is one steady beam with no bands running down it |
+| THE PAD'S GLOW | the button a player is being shown (`TouchController:point`) is filled with the accent and stays so, rather than breathing |
 | THE BONUS | its count does not jump as it moves: the number changes where it stands. The counter still fades in and out, and its clock still turns red |
 
 **Information is never removed.** Fills, colours, numbers, chunks, fuses and the
@@ -317,7 +322,7 @@ tablets and three desktops and fails if two pieces of it meet.
 | Notice | bottom-anchored at 0.42 (`TouchLayout.NoticeY`); on a phone the last line of the strip, 22 px type, only while it is up; smaller where it has to be, and words too long for one line even at 14 take two of those in the same 28 px. A crate you opened says RESUPPLIED on the objective line, or here while a phone's break has that line away |
 | Crosshair / kill diamond | ±53 at full spread, ±57 at the largest SIZE a player can choose (inside the 4 `TouchLayout` keeps clear of it) / ±59 |
 | THE RUN rail | +64 to +120 right of centre, ±35 vertically, layer 16 — clear of the rings. Down in every state the crosshair hides for (Incapacitated, LedgeHanging, Pinned, Dead, Spectating): going down flushes the run as a takeover card does, "+$" goes back to its popups, and kills from the floor still climb the kill cue's ladder |
-| Status card | as wide as its words, its top at 0.58·h − 60 (462 at 900) and never over the middle; on touch and on a phone in the interact prompt's place, which is empty then, so its words are off JUMP and the countdown a dead player sees is clear of it (`TouchLayout.statusRoom`); layer 40 (Overlay), up while Incapacitated or LedgeHanging, and Dead for the first 3 s and again while somebody is bringing you back: the stencil title 0–38, line 42–66 (WAITING FOR HELP, or who is helping and the seconds they still need), warning 70–94, revive bar at 100, 8 tall; on a phone, which has 60 px there, 0–22, 22–38, 38–54 and 56, 4 tall. On a desktop its title crosses the rail's fuse and money, so the rail is down whenever the card is up |
+| Status card | as wide as its words, its top at 0.58·h − 60 (462 at 900) and never over the middle; on touch and on a phone in the interact prompt's place, which is empty then, so its words are off the pad and the countdown a dead player sees is clear of it (`TouchLayout.statusRoom`); layer 40 (Overlay), up while Incapacitated or LedgeHanging, and Dead for the first 3 s and again while somebody is bringing you back: the stencil title 0–38, line 42–66 (WAITING FOR HELP, or who is helping and the seconds they still need), warning 70–94, revive bar at 100, 8 tall; on a phone, which has 60 px there, 0–22, 22–38, 38–54 and 56, 4 tall. On a desktop its title crosses the rail's fuse and money, so the rail is down whenever the card is up |
 | Kill tag | on the body; a tag that would enter [−60, +144] × ±40 around the crosshair sits left of −60 (the rail's mirror), layer 16. Boss damage stack: 34 above the latest hit point, one per body (HitConfirmed's boss); a second boss under the same fire gets an accent number of its own that drifts like any other — the same fire being a hit on the stack's own body inside the last 0.14 s (HitmarkerController's `AGGREGATE_WINDOW`), or a second body that already has its number; once the stack has counted its body's kill, the next hit on another body moves it at once; between two living bodies it stays with the first until a hit lands on the second with neither of those true, or the first's `BossStackWindow` (0.6 s) runs out |
 | Rings | damage 130; waypoint 156 (caption 182) — the arrow and its caption fade out together (`Motion.FastOut`, back over `Motion.Normal`) while either reaches up into the top strip (`TopStack.bottom()`, which on a phone the ring's top does: walking straight at a light tower), or crosses the countdown's ink (`WaveController:getCountdownRect()`: as wide as the wider of its two lines and as tall as it is laid out, 104 px with room to spare, both at the 1.2 tick swell or as much of one as its place allows), about ±27° either side of straight up at every height up to about 1090 (narrower above, as the countdown climbs out of the ring's reach, and nothing past about 1260: a 4K screen at the 1.35 scale cap is 1600); inside the EVAC circle across the ground but more than `Extraction.RadiusHeight` over or under the pad (measured from the root, as the server does), no arrow, and the caption at the bottom of its ring reads EVAC  ABOVE 13m / EVAC  BELOW 18m; Lifeline beacons 206 on layer 7, for teammates off the screen; one on it has theirs over their body instead, the square's middle 34 above their head, at 35% within 64 of the crosshair (the nametags' own line), and sliding between the two in 0.15 s; either way a beacon's whole block stays between `TopStack.top("Event") + 32` and h − 116, and its caption goes inside the ring, or under the square, when clamped or out of room |
 | IN THE LIGHT | the box round the countdown wherever that stands, 300 × 130 (260 × 110 compact) or what the strip, the crosshair and a phone's pad leave it (`TouchLayout.lightBox`), layer 14; the team row inside it under the number, in a full-size box only, and where there is no row the caption has the count (IN THE LIGHT 3/4); the beam from the top edge to the box's top, layer 9 |
@@ -325,6 +330,9 @@ tablets and three desktops and fails if two pieces of it meet.
 | Message wheel | eight plates round the middle, 168 across and 110 up; on touch as far left as keeps it 12 clear of the pad. Over everything but the menus while PING is held; the prompt steps aside for it, but the words of a hold that is running stay, and the wheel moves up to stand 12 over them; a phone has no room for both, and there they go too |
 | Interact prompt | 460 × 46 centred at 0.63, a second line 14 px tall under the first when something would be dropped; under a thumb 56 tall, as wide as its words, 12 clear of the pad and the left column border to border, and on a phone from 0.5 + 59 px down. A medkit on yourself reads HEALING YOURSELF and is not a button: nothing is held |
 | Ability placement | two lines over the crosshair at 0.42; on touch and on every phone a 320 × 56 bar in the prompt's place, which steps aside for it, with the X at its left end on touch. Not for a hold: a revive keeps the prompt, and the bar is right under it on a tablet (`TouchLayout.underPrompt`) and waits on a phone |
+| Tips | one card (`UI/LessonController`), as wide as its words and 66 to 108 tall, its top 78 under the prompt's (617 at 900), in the middle or as far from it as keeps it off the pad: over the captions, and where PICK A LOADOUT stood. On a phone on the left, under the orders card and the clue card, and no further across than that picker. 46 lower on a tablet while YOU ARE DOWN has the prompt's place. In and out in 0.2 s, 22 px of travel and a fade, the fade alone under Reduce Motion; done, its key turns bright with a tick for 0.9 s. Away, with what is left of its time to come, while a panel, the menu, a film, the wheel, a placement, a wave's card or anything else on the Focus or the Top lane is up. Layer 11, which it shares with the wave poster: they are never up together |
+| TONIGHT'S JOB | in the place of REQUISITIONS at the ready gate, once: up to 800 wide, under the big number (from 328 at 900), beside the pad on a tablet; on a phone over the middle, with the seconds in its foot. No scrim, as that page has none there |
+| HOW TO PLAY | a panel up to 1040 wide, one layer over SETTINGS, which stays up under it |
 | Personal lines | "+$" 0.565 (outside a run only), or on a phone left of the crosshair, its right edge 64 from the middle and 40 to 26 under it; from the floor 104 lower on a tall screen without touch, up to just under the status card and not through it; SAVED BY credit 0.58; SAVED stamp 0.63. The old 0.62 streak label is gone, and with it the streak/prompt collision |
 | Orders card | top-left, inside its own 208 × 135 card on the Hud layer, its header alone (42 tall) on a phone, where the rows come back for a moment if there is room over the health bars and the moment is said across the header (ORDER DONE · +350 XP ◈ 50 PENDING) if there is not; one moment at a time, 3.0 s each (`Ledger.MomentSeconds`), a queue of 3 counting the one on screen (`Ledger.MomentQueue`), one cue per batch on its most important moment (level TubeStrike > mark Stamp > order Pickup) and never two within `Ledger.CueGap` (1.0 s); dropped while a covering screen (`UI/Covering`) or the main menu is up, and cut if one opens; held, queue intact, while a wave poster, cleared card or the Last Light lockup holds Focus (`goingAt("Focus", Wave)`), so its cue never lands on theirs; the words AT ROUND END / PENDING mark everything unbanked |
 | CAREER | claims celebrate inside the panel: the claimed tier row's wash (`ShopFx.ClaimFlash`) and name pop, the banner callsign's pop when the claim put it on, and a footer message for 3.2 s (TIER 07 · FIELD MEDIC — NOW WORN, or — CLAIMED · PICK TO WEAR over an earned title; 12 DAY STREAK · $1,200 ◈ 28 BANKED); AwardController shows no TIER or STREAK card while CAREER is open; over a live round the banner's pending segment (AccentDim) and words (TextDim) say PENDING / AT ROUND END |
@@ -358,8 +366,8 @@ once, and back.
 
 | Piece | Phone (844 × 390: 1000 × 520 of ours) | Tablet (1080 × 810: 1200 × 900) |
 |---|---|---|
-| Left column, from the top | orders header 83–125, clue card 131–199, four health bars 250–388, the resting thumbstick from 396 | orders card 92–227, clue card 233–301, four health bars 505–685, the thumbstick from 693 |
-| Health bars | yours 42 tall at the foot of the stack, teammates' 28 | all 42 |
+| Left column, from the top | orders header 83–125, clue card 131–199, four health bars 246–388, the resting thumbstick from 396 | orders card 92–227, clue card 233–301, four health bars 507–685, the thumbstick from 693 |
+| Health bars | yours 40 tall at the foot of the stack, teammates' 28 | all 40 |
 | Pad | from 168 up: two rows of four, 320 × 160, and the abilities' row over them, clear of the pause button | from 194 up, the same, with PING at the inside end of the abilities' row |
 | Kill feed | 3 rows with an ability button up, 4 without, 294 wide | 4 rows, 380 wide |
 | Objective line | steps aside while the countdown or a card has the middle of the screen, and while a taller strip has no room for it; back the moment there is | always there |
@@ -380,7 +388,7 @@ large as the room allows. Watching a teammate there is no crosshair, and it may
 come down to the middle of the screen, where the card of somebody dead starts.
 
 **The strip on a phone** has to end above the crosshair at full spread, and a line
-that hangs as low as CROUCH has to be narrow enough to pass it
+that hangs as low as the pad's upper row has to be narrow enough to pass it
 (`TouchLayout.stripFloor`, asked through `TopStack.fits`). A boss bar and
 Campaign's card always stay. The objective line gives way first; an event's banner
 drops to its name where the whole of it would reach the pad, and waits while a
@@ -401,10 +409,11 @@ it under the prompt's place and over two lines of subtitles. A phone has none
 there, so it goes up on the left, from under the strip down to the health bars and
 across to the crosshair, and moves with both. The cards come first: with less room
 the line under them goes, then the heading. Under a thumb a card and EDIT are never
-less than 44 points either way. REQUISITIONS, which opens after it, is over the
-middle of the screen, so the seconds are in its foot beside READY. It has no scrim
-then, and its plate does not fade toward the foot as a panel's does over one: on a
-phone that is where the hotbar is.
+less than 44 points either way. It does not come up at all for somebody whose three
+loadouts are the same, as everybody's are to begin with. REQUISITIONS, which opens
+after it, is over the middle of the screen, so the seconds are in its foot beside
+READY. It has no scrim then, and its plate does not fade toward the foot as a panel's
+does over one: on a phone that is where the hotbar is.
 
 To change any of it: the numbers are in `UI/TouchLayout`, and
 `python3 -I scripts/touch_hud.py` says what then meets what. It copies that module and
@@ -439,7 +448,7 @@ Layers added to `UITheme.DisplayOrder`:
 | 6 | **Callouts** — teammates' marks and messages, under the beacons they keep off |
 | 7 | **Lifeline** — beacons and SAVED stamps, under the HUD and the poster |
 | 9 | **LightBeam** — the Last Light beam, light on the scene rather than a readout |
-| 10 / 11 / 12 | Hud / wave poster (Hud + 1) / touch pad (Hud + 2) |
+| 10 / 11 / 12 | Hud / wave poster and tips (Hud + 1) / touch pad (Hud + 2) |
 | 13 | **Marquee** — the boss card |
 | 14 | **LastLight** — IN THE LIGHT brackets and team row |
 | 15 / 16 | Crosshair / Hitmarker (THE RUN rail, the kill diamond and tag, the boss stack) |

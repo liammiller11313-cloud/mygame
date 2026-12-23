@@ -42,10 +42,13 @@ numbers the game plays.
         is watched through the mast, and Spotted, stepped round the team
         from the mast, keeps them in the frame as long as from straight
         behind them; Spotted as the game settles it just before the shot
-        (CutsceneSpotted, ported: settle_spotted) shows every one of one to
-        four survivors, whole heads in the picture, with nothing of the mast
-        or the map in front of them, and none of the searchlight's Beam
-        drawn from a lamp at the lens's side or behind it (check_spotted),
+        (CutsceneSpotted, ported: settle_spotted) shows one to four survivors,
+        bare-headed or in big helmets, their heads in the picture with no
+        mast, map or teammate in front of them, and the helicopter that finds
+        them with nobody's own head in front of it, wherever a place shows
+        both (one of them may be left out of it for that, and the output says
+        so); and none of the searchlight's Beam is drawn from a lamp at the
+        lens's side or behind it (check_spotted),
         in the open and where the authored camera is blocked (SPOTTED_SCENES:
         a lattice mast right behind them, its hut or a building beside it, two
         studs between the one and the other, a wall, a corner, a passage and
@@ -854,15 +857,15 @@ def camera(t, fr, reduced, heli):
         # Just behind the team: where CutsceneSpotted settled it (settle_spotted), its look
         # held low enough for the heads it shows (held_look), or without that stepped round
         # them from a mast in the way (spotted_point), straight at the helicopter. The lens
-        # creeps in from Fov to SpottedFovEnd as the light finds them, or as far as it settled.
+        # creeps in from Fov to SpottedFovEnd as the light finds them, or as far as it settled,
+        # which may be wider than Fov (and then is under Reduce Motion too).
         lens = fov if reduced else spotted_fov(t)
         subject = hover_point(fr) if reduced else heli
         chosen = fr.get("spotted")
         if chosen is None:
             return kept(spotted_point, fr), subject, lens, not reduced, False
         subject = chosen["at"] or subject
-        if not reduced:
-            lens = max(lens, chosen["lens"])
+        lens = max(lens, chosen["lens"])
         return chosen["eye"], held_look(chosen["eye"], subject, lens, chosen["heads"])[0], lens, not reduced, False
     if name == "Touchdown":
         # On the door side, the team's side (touchdown_point).
@@ -1286,20 +1289,39 @@ def read_module(name):
 
 
 SPOT, _SPOT_TEXT = read_module("CutsceneSpotted")
-# Its STAGES: whether each is of the survivors alone (from beside them, in
-# front of them or over them, the helicopter out of the picture), and its places
-# (degrees round from straight behind the team, studs back, studs up, cost), the
-# nearest the authored place first.
+
+
+def spot_list(name):
+    """One of CutsceneSpotted's lists at its top level: numbers, or points on
+    the helicopter (SHAPE takes some of HULL's)."""
+    body = re.search(r"^local %s = \{(.*?)\}$" % name, _SPOT_TEXT, re.M | re.S).group(1)
+    if "Vector3" not in body:
+        return [float(v) for v in re.findall(r"-?[\d.]+", body)]
+    points = []
+    for hull, point in re.findall(r"HULL\[(\d+)\]|Vector3\.new\(([^)]*)\)", body):
+        points.append(SPOT_HULL[int(hull) - 1] if hull else [float(v) for v in point.split(",")])
+    return points
+
+
+SPOT_HULL = spot_list("HULL")
+SPOT_SHAPE = spot_list("SHAPE")
+SPOT_FACES = spot_list("FACES")
+SPOT_WIDER = spot_list("WIDER")
+# Its STAGES: the places of each (degrees round from straight behind them, studs
+# off, studs up, cost), the nearest the authored place first.
 SPOT_STAGES = []
-for _alone, *_ways in re.findall(r"\{\s*alone = (\w+),\s+turns = \{ ([\d., ]+) \},\s+outs = \{ ([\d., ]+) \},"
-                                 r"\s+ups = \{ ([\d., ]+) \},?\s*\}", _SPOT_TEXT):
-    _turns, _outs, _ups = ([float(v) for v in way.split(",")] for way in _ways)
-    SPOT_STAGES.append((_alone == "true", sorted(
-        ((turn * sign, out, up, turn / 20 + abs(out - 6) / 2.5 + up / 2 + (0.1 if sign < 0 else 0.0))
-         for turn in _turns for out in _outs for up in _ups for sign in ((1, -1) if turn % 180 else (1,))),
-        key=lambda place: (round(place[3], 6), abs(place[0]), place[2]))))
-SPOT_HULL = [[float(v) for v in point] for point in
-             re.findall(r"^\tVector3\.new\((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\),", _SPOT_TEXT, re.M)]
+for _every, _to, _outs, _ups, _rings in re.findall(
+        r"every = (\d+),\s+to = (\d+),\s+outs = \{([^}]*)\},\s+ups = \{([^}]*)\},\s+rings = \{((?:\s*\{[^}]*\},?)*)\s*\}",
+        _SPOT_TEXT):
+    _outs, _ups = ([float(v) for v in re.findall(r"-?[\d.]+", way)] for way in (_outs, _ups))
+    _rings = [[float(v) for v in ring.split(",")] for ring in re.findall(r"\{([^}]*)\}", _rings)]
+    SPOT_STAGES.append(sorted(
+        ((turn * sign, out, up, turn / 20 + abs(out - 6) / 2.5 + abs(up) / 2 + (0.1 if sign < 0 else 0.0))
+         for turn in range(0, int(_to) + 1, int(_every)) for out, up in _rings + [[out, up] for out in _outs for up in _ups]
+         for sign in ((1, -1) if turn % 180 else (1,))),
+        key=lambda place: (round(place[3], 6), abs(place[0]), place[2])))
+if len(SPOT_STAGES) != len(re.findall(r"\bevery = \d", _SPOT_TEXT)):
+    raise SystemExit("cutscene_previz: not all of CutsceneSpotted's STAGES could be read")
 # The ways round a lens that room() casts: against everything, and its ROUND, against the mast.
 SPOT_LENS_WAYS = [UP] + [[math.cos(math.radians(turn)), 0.0, math.sin(math.radians(turn))] for turn in range(0, 360, 45)]
 SPOT_ROUND = [way for turn in range(0, 360, 45)
@@ -1359,6 +1381,34 @@ class Boxes:
         return False
 
 
+    def off(self, p):
+        """How far p is from the nearest of them."""
+        return min([math.sqrt(sum(max(abs(dot(axis, p) - m) - h, 0.0) ** 2 for axis, m, h in zip(axes, middle, half)))
+                    for axes, middle, half in self.rows] or [math.inf])
+
+    def first(self, a, b):
+        """How far along the line from a to b it first enters any of them, as
+        a share of it, or None: what a ray from a meets, which is nothing of
+        what it starts in."""
+        found = None
+        for axes, middle, half in self.rows:
+            low, high = 0.0, 1.0
+            for axis, m, h in zip(axes, middle, half):
+                start, step = dot(axis, a) - m, dot(axis, sub(b, a))
+                if abs(step) < 1e-9:
+                    if abs(start) > h:
+                        break
+                else:
+                    t0, t1 = sorted(((-h - start) / step, (h - start) / step))
+                    low, high = max(low, t0), min(high, t1)
+                    if low > high:
+                        break
+            else:
+                if low > 0 and (found is None or low < found):
+                    found = low
+        return found
+
+
 class Surroundings:
     """What is round the team, as CutsceneSpotted's World asks it of the live
     map: here the ground at `floor` and boxes, `solid` for the map's (a wall,
@@ -1370,20 +1420,30 @@ class Surroundings:
     def __init__(self, solid=(), mast=(), floor=0.0, boxed=()):
         self.solid, self.mast, self.floor, self.boxed = Boxes(solid), Boxes(mast), floor, Boxes(boxed)
 
-    def masted(self, eye, point, short, berth):
+    def masted(self, eye, point, short, pad):
         far = length(sub(point, eye))
-        return far > short and self.mast.hit(eye, lerp(eye, point, (far - short) / far), berth["pad"])
+        return far > short and self.mast.hit(eye, lerp(eye, point, (far - short) / far), pad)
 
-    def sees(self, eye, point, short, berth):
+    def sees(self, eye, point, short):
         far = length(sub(point, eye))
         if far <= short:
             return True
         end = lerp(eye, point, (far - short) / far)
-        return not (self.solid.hit(end, eye) or self.mast.hit(end, eye)
-                    or self.masted(eye, point, max(short, SPOT["REACHED"]), berth))
+        return not (self.solid.hit(eye, end) or self.mast.hit(eye, end))
+
+    def met(self, a, b):
+        found = [share for share in (self.solid.first(a, b), self.mast.first(a, b)) if share is not None]
+        return min(found) if found else None
 
     def lift(self, spot):
-        return [spot[0], max(spot[1], self.floor + 2.0), spot[2]]  # aboveGround, on level ground
+        """CutsceneController's aboveGround, over the floor and the boxes; and
+        no place, lifted further than LIFT_MOST."""
+        top = add(spot, [0, 0.5 if self.met(spot, add(spot, [0, 8, 0])) is not None else 8.0, 0])
+        low = [spot[0], spot[1] - 22, spot[2]]
+        share = self.met(top, low)
+        below = max(self.floor, top[1] + (low[1] - top[1]) * share if share is not None else -math.inf)
+        up = max(spot[1], below + 2.0)
+        return [spot[0], up, spot[2]] if up - spot[1] <= SPOT["LIFT_MOST"] else None
 
     def room(self, eye, berth):
         def meets(boxes, way, reach):
@@ -1397,23 +1457,52 @@ class Surroundings:
         return not any(meets(self.mast, way, berth["mast"]) for way in SPOT_ROUND)
 
 
-def survivor(root):
-    """A survivor as the shot weighs them (CutsceneSpotted's Body), the
-    figure's: a head 1.2 studs across, its middle 1.5 over the root."""
-    return {"root": list(root), "head": add(root, [0, 1.5, 0]), "chin": add(root, [0, 0.9, 0]),
-            "crown": add(root, [0, 2.1, 0]), "chest": add(root, [0, 0.3, 0])}
+def survivor(root, facing=(0.0, 0.0, -1.0), helmet=False):
+    """A survivor as the shot weighs them (CutsceneSpotted's Body), looking the
+    way `facing`: the figure's, a head 1.2 studs across, its middle 1.5 over
+    the root; or (`helmet`) one in a ball of a helmet 2.4 studs across, a rocket
+    on their back, as big as such an avatar comes."""
+    own = yaw_frame(root, yaw_of(facing))
+    middle, wide, tall = (2.24, 1.18, 1.34) if helmet else (1.5, SPOT["FACE"], 0.6)
+    head = add(root, [0, middle, 0])
+    bulk = [(head, wide, tall)] if helmet else [(head, wide * SPOT["DRUM"], tall * SPOT["DRUM"])]
+    if helmet:
+        bulk.append((own * [0.0, 0.2, 0.975], 0.5, 1.6))
+    return {"root": list(root), "head": head, "chin": sub(head, [0, tall, 0]), "crown": add(head, [0, tall, 0]),
+            "wide": wide, "chest": add(root, [0, 0.3, 0]), "trunk": Boxes([(own, (4.0, 2.0, 1.0))]),
+            "trunkAt": list(root), "bulk": bulk}
+
+
+def covered(eggs, eye, point):
+    """CutsceneSpotted's: whether any of `eggs` (middle, half how wide, half
+    how tall) stands on the line from eye to point."""
+    for middle, wide, tall in eggs:
+        squash = wide / tall
+        fx, fy, fz = eye[0] - middle[0], (eye[1] - middle[1]) * squash, eye[2] - middle[2]
+        wx, wy, wz = point[0] - eye[0], (point[1] - eye[1]) * squash, point[2] - eye[2]
+        s = min(max(-(fx * wx + fy * wy + fz * wz) / max(wx * wx + wy * wy + wz * wz, 1e-6), 0.0), 1.0)
+        if math.sqrt((fx + wx * s) ** 2 + (fy + wy * s) ** 2 + (fz + wz * s) ** 2) < wide:
+            return True
+    return False
 
 
 def pick_spotted(fr, centre, bodies, mine, world):
     """CutsceneSpotted.pick, function for function: where Spotted's camera
     stands for `bodies` in the `world` round them, or None where no place
-    shows anybody; and what it shows."""
+    shows anybody; and what it shows (`shown` and `half`: which of them)."""
     a, b = SHOT["Spotted"]
     bare = {k: v for k, v in fr.items() if k != "spotted"}
     halfway, ending = (a + b) / 2, b - 0.01
-    moments = [camera(t, bare, reduced, helicopter(t, fr) * centre)[1:3]
-               for t, reduced in [(a + (ending - a) * k / 6, False) for k in range(7)] + [(halfway, True)]]
-    last = moments[6][0]
+    watched = int(SPOT["WATCHED"])
+    # Each: what the shot looks at, through what lens, and where HULL and SHAPE are by then.
+    moments = []
+    for k in range(watched + 1):
+        reduced = k == watched
+        t = halfway if reduced else a + (ending - a) * k / (watched - 1)
+        cf = helicopter(t, fr)
+        subject, fov = camera(t, bare, reduced, cf * centre)[1:3]
+        moments.append((subject, fov, [cf * point for point in SPOT_HULL], [cf * point for point in SPOT_SHAPE]))
+    last = moments[watched - 1]
     cuts = []
     for reduced in (False, True):
         gap = CUT["ReduceMotionCut"] / 2 if reduced else 0.001
@@ -1424,46 +1513,116 @@ def pick_spotted(fr, centre, bodies, mine, world):
             cf = helicopter(t, fr)
             cuts.append((t, reduced, cf, cf * centre, pos, unit(sub(look, pos)),
                          _facing_on_screen(there, there * centre, pos, look, fov)))
-    hovering = helicopter(ending, fr)
-    hull = [hovering * point for point in SPOT_HULL]
 
-    def behind_another(eye, index, face):
-        to = sub(bodies[index]["chin" if face else "head"], eye)
-        run = to[0] * to[0] + to[2] * to[2]
-        for k, other in enumerate(bodies):
-            if k != index and run > 1e-6:
-                offset = sub(other["root"], eye)
-                s = (offset[0] * to[0] + offset[2] * to[2]) / run
-                if 0 < s < 0.95:
-                    miss = math.hypot(offset[0] - to[0] * s, offset[2] - to[2] * s) - (SPOT["FACE"] * s if face else 0.0)
-                    across = SPOT["DEEP"] / math.sqrt(run)
-                    height = eye[1] + min(to[1] * (s - across), to[1] * (s + across))
-                    if (miss < SPOT["BODY"] and height < other["crown"][1]) \
-                            or (face and miss < SPOT["ARMS"] and height < other["root"][1] + SPOT["SHOULDERS"]):
-                        return True
+    def uncovered(eye, fine):
+        to = sub(last[0], eye)
+        far = length(to)
+
+        def near(middle, reach):
+            gap = sub(middle, eye)
+            along_ = dot(gap, to) / far
+            return along_ > 0 and length(sub(gap, mul(to, along_ / far))) - reach < SPOT["HULL_REACH"] * along_ / far
+
+        eggs = [(middle, wide * SPOT["AIR"], tall * SPOT["AIR"]) for body in bodies for middle, wide, tall in body["bulk"]]
+        eggs = [egg for egg in eggs if near(egg[0], max(egg[1], egg[2]))]
+        trunks = [body["trunk"] for body in bodies if near(body["trunkAt"], math.sqrt(2.0 ** 2 + 1.0 + 0.25))]
+        rows = [[not covered(eggs, eye, point) and not any(trunk.hit(eye, point) for trunk in trunks)
+                 for point in moment[3 if fine else 2]] for moment in moments]
+        return rows, sum(map(sum, rows)) / (len(rows) * len(rows[0]))
+
+    def unwalled(eye, rows, fine):
+        for i, there in enumerate(last[3 if fine else 2]):
+            clears, was = False, None
+            for k, moment in enumerate(moments):
+                point = moment[3][i] if fine else moment[2][0] if i == 0 else there
+                if was is None or length(sub(point, was)) > 2:
+                    was = point
+                    clears = world.sees(eye, point, 0) and not (fine and world.masted(eye, point, 0, SPOT["TIGHT_PAD"]))
+                rows[k][i] = rows[k][i] and clears
+        return sum(map(sum, rows)) / (len(rows) * len(rows[0]))
+
+    def apart_from(index, other):
+        return other != index and length(sub(bodies[other]["head"], bodies[index]["head"])) >= bodies[index]["wide"]
+
+    def mate_hides(eye, index, point):
+        return any(apart_from(index, k) and (other["trunk"].hit(eye, point) or covered(other["bulk"], eye, point))
+                   for k, other in enumerate(bodies))
+
+    def behind_another(eye, index):
+        body = bodies[index]
+        for face in (body["head"], body["chin"]):
+            to = sub(face, eye)
+            run = to[0] * to[0] + to[2] * to[2]
+            for k, other in enumerate(bodies):
+                if run > 1e-6 and apart_from(index, k):
+                    offset = sub(other["root"], eye)
+                    s = (offset[0] * to[0] + offset[2] * to[2]) / run
+                    if 0 < s < 0.95:
+                        miss = math.hypot(offset[0] - to[0] * s, offset[2] - to[2] * s) - body["wide"] * s
+                        across = SPOT["DEEP"] / math.sqrt(run)
+                        height = eye[1] + min(to[1] * (s - across), to[1] * (s + across))
+                        if (miss < max(SPOT["BODY"], other["wide"]) and height < other["crown"][1]) \
+                                or (miss < SPOT["ARMS"] and height < other["root"][1] + SPOT["SHOULDERS"]):
+                            return True
         return False
 
     def heads_of(shown):
         chins = [bodies[index]["chin"] for index in shown]
         return chins + [bodies[index]["crown"] for index in shown], mean_of(chins)
 
-    def holds(eye, shown, heads, looked_at, lens):
+    def holds(eye, shown, heads, looked_at, lens, rows):
         sides, tops = [], []
-        if mine in shown:
-            head, crown = bodies[mine]["head"], bodies[mine]["crown"]
-            along = mul(flat(sub(head, eye)), SPOT["FACE"])
-            across = cross(along, UP)
-            sides, tops = [add(head, across), sub(head, across)], [add(crown, along), sub(crown, along)]
-        before = None
-        for subject, fov in moments:
+        if mine is not None and mine in shown:
+            body = bodies[mine]
+            along_ = flat(sub(body["head"], eye))
+            across = mul(cross(along_, UP), body["wide"])
+            sides = [add(body["head"], across), sub(body["head"], across)]
+            tops = [add(body["crown"], mul(along_, SPOT["FACE"])), sub(body["crown"], mul(along_, SPOT["FACE"]))]
+        before, through, look, seen, light = None, 0, None, 0, 0
+        for k, (subject, fov, hull, _) in enumerate(moments):
             subject, fov = looked_at or subject, max(fov, lens)
-            if (subject, fov) != before:
-                before = (subject, fov)
+            if before is None or fov != through or length(sub(subject, before)) > 1:
+                before, through = subject, fov
                 look, fits = held_look(eye, subject, fov, heads)
                 if not fits or not all(in_frame(eye, look, fov, side) for side in sides) \
                         or not all(in_frame(eye, look, fov, top, 1.0) for top in tops):
-                    return False
-        return True
+                    return False, 0.0, 0.0
+            for i, point in enumerate(hull if rows else ()):
+                if rows[k][i] and in_frame(eye, look, fov, point, 1.0):
+                    seen += 1
+                    light += i == 0
+        return True, seen / (len(moments) * len(SPOT_HULL)), light / len(moments)
+
+    def closely(eye, shown, heads, looked_at, lens):
+        views = []
+        for subject, fov, _, _ in moments:
+            fov = max(fov, lens)
+            views.append((held_look(eye, looked_at or subject, fov, heads)[0], fov))
+        seen = light = 0
+        if looked_at is None:
+            rows = uncovered(eye, True)[0]
+            unwalled(eye, rows, True)
+            for k, moment in enumerate(moments):
+                for i, point in enumerate(moment[3]):
+                    if rows[k][i] and in_frame(eye, *views[k], point, 1.0):
+                        seen += 1
+                        light += i == 0
+        hidden = []
+        for index in shown:
+            body = bodies[index]
+            out = mul(cross(flat(sub(body["head"], eye)), UP), body["wide"])
+            up = mul(sub(body["crown"], body["chin"]), 0.5)
+            gone = 0
+            for turn in range(30, 361, 30):
+                far = 0.85 if turn % 60 == 0 else 0.45
+                point = add(body["head"], mul(add(mul(out, math.cos(math.radians(turn))),
+                                                  mul(up, math.sin(math.radians(turn)))), far))
+                neck = [0, SPOT["NECK"], 0]
+                gone += any(not in_frame(eye, *view_, point, 1.0) for view_ in (views[0], views[watched - 1])) \
+                    or body["trunk"].hit(add(eye, neck), add(point, neck)) \
+                    or mate_hides(eye, index, point) or not world.sees(eye, point, 0)
+            hidden.append(gone)
+        return seen / (len(moments) * len(SPOT_SHAPE)), light / len(moments), hidden
 
     def cuts_well(chosen):
         trial = dict(fr, spotted=chosen)
@@ -1478,147 +1637,248 @@ def pick_spotted(fr, centre, bodies, mine, world):
                 return False
         return True
 
-    def worth(you, whole, half, with_them, chests, opened):
-        return 2000 * you + 100 * whole + 60 * half + with_them + 2 * chests / len(bodies) + opened / 2
+    def worth(you, faces, with_them, chests, airy):
+        return 2000 * you + faces + with_them + 2 * chests / len(bodies) + airy / 2
 
-    def view_of(alone, seen):
-        return 15 if alone else 10 * seen + (50 if seen >= SPOT["HELI_SHARE"] - 1e-6 else -15)
+    def view_of(seen, light):
+        if seen >= SPOT["HELI_SHARE"] - 1e-6:
+            return 50 + 30 * seen + 20 * light
+        return 20 + 30 * seen + 20 * light if light >= SPOT["HELI_SHARE"] - 1e-6 else -math.inf
 
     roots = [body["root"] for body in bodies]
     team = mean_of(roots)
-    # Its ROOMY, and its TIGHT for the second search.
-    roomy = {"shoulder": SPOT["SHOULDER"], "pad": SPOT["MAST_PAD"], "mast": SPOT["MAST_ROOM"], "lens": SPOT["LENS_ROOM"]}
-    tight = {name: SPOT["TIGHT_" + name.upper()] for name in roomy}
-    taken = [None, -math.inf, None, False]
+    roomy_berth = {"mast": SPOT["MAST_ROOM"], "lens": SPOT["LENS_ROOM"]}
+    tight_berth = {"mast": SPOT["TIGHT_MAST"], "lens": SPOT["TIGHT_LENS"]}
+    taken = [None, -math.inf, None]
     tried = [0]
+    everybody_whole = SPOT_FACES[2] * len(bodies)
+    fov_plain = CUT["Fov"]
 
-    def weigh(eye, place, alone, cost, berth):
-        authored = cost == 0
-        if berth is tight:
-            cost += SPOT["TIGHT_COST"]
-        if any(length(sub(root, eye)) < SPOT["NEAREST"] for root in roots):
-            return False
-        distance = length(sub(roots[mine] if mine is not None else team, eye))
-        cost += SPOT["FAR_COST"] * max(distance - SPOT["FAR_FROM"], 0)
+    def hopeful(cost):
+        return worth(2, everybody_whole, view_of(1, 1), len(bodies), 2) - cost > taken[1] + SPOT["LEAST"]
 
-        def beaten(you, whole, half):
-            return worth(you, whole, half, view_of(alone, 1), whole + half, 2) - cost <= taken[1]
-
-        if beaten(2, len(bodies), 0):
-            return False
-
-        def in_sight(index):
-            head = bodies[index]["head"]
-            across = mul(cross(flat(sub(head, eye)), UP), berth["shoulder"])
-            return not behind_another(eye, index, False) and world.sees(eye, head, 0, berth) \
-                and world.sees(eye, add(head, across), SPOT["BESIDE"], berth) \
-                and world.sees(eye, sub(head, across), SPOT["BESIDE"], berth)
-
-        def face_in_sight(index):
-            head = bodies[index]["head"]
-            cheek = mul(cross(flat(sub(head, eye)), UP), SPOT["CHEEK"])
-            return not behind_another(eye, index, True) and all(
-                world.sees(eye, point, 0, berth)
-                for point in (bodies[index]["chin"], bodies[index]["crown"], add(head, cheek), sub(head, cheek)))
-
-        sight = {}
-        if mine is not None:
-            sight[mine] = 0 if not in_sight(mine) else 2 if face_in_sight(mine) else 1
-            if beaten(sight[mine], len(bodies), 0):
-                return False
-        for index in range(len(bodies)):
-            if index != mine:
-                sight[index] = 2 if in_sight(index) else 0
-        order = [index for index in range(len(bodies)) if sight[index] > 0]
-
-        def counted(indices):
-            whole = sum(sight[index] == 2 for index in indices)
-            you = 2 if mine is None else (sight[mine] if mine in indices else 0)
-            return you, whole, len(indices) - whole
-
-        if not order or beaten(*counted(order)):
-            return False
-        for index in order:
-            if index != mine and not face_in_sight(index):
-                sight[index] = 1
-        if beaten(*counted(order)):
-            return False
-        order.sort(key=lambda index: (index != mine, length(sub(bodies[index]["head"], eye)), index))
-        shown = []
-        for index in order:
-            heads, middle = heads_of(shown + [index])
-            if holds(eye, shown + [index], heads, middle if alone else None, CUT["Fov"]):
-                shown.append(index)
-        you, whole, half = counted(shown)
-        if not shown or beaten(you, whole, half) or not world.room(eye, berth):
-            return False
-        heads, middle = heads_of(shown)
-        looked_at = middle if alone else None
-        points = [] if alone else [point for point in hull if world.sees(eye, point, 0, berth)]  # its `open`
-        seen, lens = -1.0, CUT["Fov"]
-        for longest in (CUT["SpottedFovEnd"], (CUT["SpottedFovEnd"] + CUT["Fov"]) / 2, CUT["Fov"]):  # its LENSES
-            if seen < SPOT["HELI_WHOLE"] - 1e-6 and holds(eye, shown, heads, looked_at, longest):
-                held = held_look(eye, last, longest, heads)[0]
-                share = 1.0 if alone else sum(in_frame(eye, held, longest, point, 1.0) for point in points) / len(hull)
-                if share > seen + 1e-6:
-                    seen, lens = share, longest
-        seen = 0.0 if alone else max(seen, 0.0)
-        chosen = {"eye": list(eye), "heads": heads, "at": looked_at, "lens": lens,
-                  "light": sub(mean_of([bodies[index]["root"] for index in shown]), UP)}
-        if not cuts_well(chosen):
-            return False
-        chests = sum(world.sees(eye, bodies[index]["chest"], 0, berth) for index in shown)
-        first = bodies[shown[0]]["head"]
-        beside = mul(cross(flat(sub(first, eye)), UP), SPOT["AROUND"])
-        airy = sum(not world.masted(eye, point, SPOT["BESIDE"], berth)
-                   for point in (add(first, beside), sub(first, beside)))
-        score = worth(you, whole, half, view_of(alone, seen), chests, airy) - cost
-        if score > taken[1]:
-            taken[:] = [chosen, score, {"shown": shown, "half": [index for index in shown if sight[index] == 1],
-                                        "of": len(bodies), "you": you, "heli": seen >= SPOT["HELI_SHARE"] - 1e-6,
-                                        "place": place}, distance <= SPOT["FAR_FROM"]]
-        enough = alone or seen >= SPOT["HELI_SHARE" if authored else "HELI_WHOLE"] - 1e-6
-        return whole == len(bodies) == chests and airy == 2 and enough and distance <= SPOT["FAR_FROM"]
-
-    def attempt(spot, place, alone, cost, berth):
-        tried[0] += 1
-        return weigh(spot, place, alone, cost, berth)
-
-    def framed():
-        return taken[2] is not None and (taken[2]["heli"] or taken[0]["at"] is not None)
-
-    def search(berth):
-        home = camera(halfway, bare, False, helicopter(halfway, fr) * centre)[0]
-        if attempt(world.lift(home), "the authored place", False, 0, berth):
+    def weigh(eye, place, cost, high):
+        authored = tried[0] == 1
+        if any(length(sub(body["root"], eye)) < SPOT["NEAREST"]
+               or length(sub(body["head"], eye)) < body["wide"] + SPOT["FADED"] for body in bodies):
             return
-        anchors = [team] + ([roots[mine]] if mine is not None and len(bodies) > 1 else [])
-        for number, (alone, places) in enumerate(SPOT_STAGES, 1):
-            best = taken[2]
-            if number >= 4 and berth is roomy:
+        you = roots[mine] if mine is not None else team
+        distance = length(sub(you, eye))
+        shade = SPOT["SHADE"] * (1 - dot(flat(sub(eye, you)), flat(sub(fr["lz"], you)))) / 2
+
+        def viewed(solo, seen, light, lens):
+            wide = max(math.tan(math.radians(lens) / 2) / math.tan(math.radians(fov_plain) / 2), 1)
+            return (SPOT["ALONE"] - shade if solo else view_of(seen, light)) \
+                - SPOT["FAR_COST" if solo else "FAR_COST_WITH"] * max(distance * wide - SPOT["FAR_FROM"], 0) \
+                - (SPOT["WIDE_COST"] if lens > fov_plain else 0)
+
+        rows, most = uncovered(eye, False)
+        apart = [0.0]
+
+        def beaten(level, faces):
+            with_them = max(viewed(False, most, 1 if most > 0 else 0, fov_plain) - apart[0], viewed(True, 0, 0, fov_plain))
+            return worth(level, faces, with_them, len(bodies), 2) - cost <= taken[1] + SPOT["LEAST"]
+
+        if beaten(2, everybody_whole):
+            return
+        roomy = [True]
+        crowded = [behind_another(eye, index) for index in range(len(bodies))]
+        sight = [3] * len(bodies)
+
+        def graded(index):
+            body = bodies[index]
+            way = cross(flat(sub(body["head"], eye)), UP)
+            out = mul(way, SPOT["CHEEK"] * body["wide"] / SPOT["FACE"])
+            seen, hidden = [], 0
+            for k, point in enumerate((body["head"], body["crown"], body["chin"], add(body["head"], out),
+                                       sub(body["head"], out))):
+                if crowded[index] and mate_hides(eye, index, point) or k > 0 and not world.sees(eye, point, 0):
+                    hidden += 1
+                    if hidden > 2:
+                        return 0
+                else:
+                    seen.append(point)
+            tall = max(length(sub(body["crown"], body["chin"])) / 2, length(out))
+            if world.masted(eye, body["head"], SPOT["REACHED"], tall + SPOT["TIGHT_PAD"]):
+                roomy[0] = False
+                for point in seen:
+                    if world.masted(eye, point, SPOT["REACHED"], SPOT["TIGHT_PAD"]):
+                        hidden += 1
+                        if hidden > 2:
+                            return 0
+            if roomy[0]:
+                room = SPOT["SHOULDER"] + SPOT["MAST_PAD"]
+                roomy[0] = not world.masted(eye, body["head"], room, room) and all(
+                    world.sees(eye, add(body["head"], mul(way, side * SPOT["SHOULDER"])), SPOT["BESIDE"]) for side in (-1, 1))
+            return 3 - hidden
+
+        def pressed(index):
+            return 0 if not crowded[index] else SPOT["PRESSED"] if index == mine else SPOT["CROWDED"]
+
+        def face_of(index):
+            return SPOT_FACES[sight[index] - 1] - pressed(index) if sight[index] > 0 else 0
+
+        def level():
+            return 0 if mine is not None and sight[mine] == 0 else 2
+
+        def faces_of(indices):
+            return sum(face_of(index) for index in indices)
+
+        all_of = range(len(bodies))
+        if beaten(2, faces_of(all_of)):
+            return
+        order_of = ([mine] if mine is not None else []) + [index for index in all_of if index != mine]
+        for index in order_of:
+            if not world.sees(bodies[index]["head"], eye, 0):
+                sight[index] = 0
+            if beaten(level(), faces_of(all_of)):
                 return
-            if best and best["you"] == 2:
-                whole = len(best["shown"]) - len(best["half"]) == len(bodies)
-                if number == 2 and whole and best["heli"] and taken[3] \
-                        or number == 3 and framed() and (berth is roomy or len(best["shown"]) == len(bodies)) \
-                        or number >= 4:
+        in_sight = [index for index in all_of if sight[index] > 0]
+        if most > 0 and in_sight and not held_look(eye, last[0], SPOT_WIDER[-1], heads_of(in_sight)[0])[1]:
+            apart[0] = min([math.inf] + [face_of(index) for index in in_sight if index != mine])
+            if beaten(level(), faces_of(all_of)):
+                return
+        if mine is not None and sight[mine] > 0:
+            sight[mine] = graded(mine)
+            if beaten(level(), faces_of(all_of)):
+                return
+        if high:
+            lifted = world.lift(eye)
+            if lifted is None or length(sub(lifted, eye)) > 0.01:
+                if lifted is not None:
+                    weigh(lifted, place, cost, False)
+                return
+        if most > 0:
+            most = unwalled(eye, rows, False)
+            if beaten(level(), faces_of(all_of)):
+                return
+        order = []
+        for index in all_of:
+            if index != mine and sight[index] > 0:
+                sight[index] = graded(index)
+                if beaten(level(), faces_of(all_of)):
                     return
-            for index, anchor in enumerate(anchors, 1):
-                back = flat(sub(anchor, fr["lz"]))
-                for turn, out, up, cost in places if number < 3 or index == len(anchors) else ():
-                    way = rotate_y(back, turn)
-                    behind = max([0.0] + [dot(sub(root, anchor), way) for root in (roots if index == 1 and number < 3 else ())])
-                    if attempt(world.lift(add(add(anchor, mul(way, out + behind)), [0, up, 0])),
-                               "%d degrees round, %.1f studs off, %g up%s"
-                               % (turn, out + behind, up, ", without the helicopter" if alone else ""),
-                               alone, cost + (index - 1) / 2, berth):
-                        return
+            if sight[index] > 0:
+                order.append(index)
+        if not order:
+            return
+        order.sort(key=lambda index: (index != mine, length(sub(bodies[index]["head"], eye)), index))
+
+        lenses = [fov_plain] if authored else [fov_plain] + SPOT_WIDER
+        pictures = []
+        for solo in (True,) if most == 0 else (False,) if authored else (False, True):
+            if solo and pictures and worth(level(), faces_of(all_of), viewed(True, 0, 0, fov_plain), 0, 0) <= pictures[0][0]:
+                break
+            best = [None]
+
+            def kept_picture(held, lens):
+                heads, middle = heads_of(held)
+                fits, share, lit = holds(eye, held, heads, middle if solo else None, lens, None if solo else rows)
+                if fits:
+                    first = level() if (mine if mine is not None else held[0]) in held else 0
+                    value = worth(first, faces_of(held), viewed(solo, share, lit, lens), 0, 0)
+                    if value > (best[0][0] if best[0] else -math.inf):
+                        best[0] = (value, solo, list(held), share, lit, lens)
+                return fits
+
+            def through_lenses(held):
+                fits = False
+                for lens in lenses:
+                    fits = kept_picture(held, lens) or fits
+                    if fits and (solo or best[0] and best[0][3] >= SPOT["HELI_WHOLE"] - 1e-6):
+                        break
+                return fits
+
+            if (apart[0] > 0 and not solo or not through_lenses(order)) and len(order) > 1:
+                held = []
+                for index in order:
+                    held.append(index)
+                    if not kept_picture(held, lenses[-1]):
+                        held.pop()
+                if held and len(lenses) > 1:
+                    through_lenses(held)
+            if best[0]:
+                pictures.append(best[0])
+        if len(pictures) > 1 and pictures[1][0] > pictures[0][0]:
+            pictures.reverse()
+        if not pictures or pictures[0][0] + 3 - cost <= taken[1] + SPOT["LEAST"]:
+            return
+        if not world.room(eye, roomy_berth):
+            roomy[0] = False
+            if not world.room(eye, tight_berth):
+                return
+        cost += 0 if roomy[0] else SPOT["TIGHT_COST"]
+        for value, solo, held, seen, light, lens in pictures:
+            heads, middle = heads_of(held)
+            looked_at = middle if solo else None
+            if lens == fov_plain and value + 3 - cost > taken[1]:
+                for longest in (CUT["SpottedFovEnd"], (CUT["SpottedFovEnd"] + fov_plain) / 2, fov_plain):  # its LENSES
+                    fits, share, lit = holds(eye, held, heads, looked_at, longest, None if solo else rows)
+                    if fits and (solo or share >= min(SPOT["HELI_WHOLE"], seen) - 1e-6):
+                        lens, seen, light = longest, share, lit
+                        break
+            chests = sum(world.sees(eye, bodies[index]["chest"], 0) for index in held)
+            first = bodies[held[0]]["head"]
+            beside = mul(cross(flat(sub(first, eye)), UP), SPOT["AROUND"])
+            airy = sum(not world.masted(eye, point, SPOT["BESIDE"], SPOT["MAST_PAD"])
+                       for point in (add(first, beside), sub(first, beside)))
+            faces = faces_of(held)
+            whole = level() if (mine if mine is not None else held[0]) in held else 0
+            if worth(whole, faces, viewed(solo, seen, light, lens), chests, airy) - cost <= taken[1]:
+                continue
+            seen, light, hidden = closely(eye, held, heads, looked_at, lens)
+            faces, shown, half, yours = 0, [], [], 2 if mine is None else 0
+            for index, lost in zip(held, hidden):
+                own = index == (mine if mine is not None else held[0])
+                if lost <= SPOT["MOST_LOST"]:
+                    faces += SPOT_FACES[2] - pressed(index) - SPOT["FACE_LOST"] * (2 * lost if own else max(lost - 1, 0))
+                if lost <= SPOT["NONE_LOST"]:
+                    shown.append(index)
+                    if lost > 1:
+                        half.append(index)
+                if own:
+                    whole = 0 if lost > SPOT["MOST_LOST"] else 1 if lost > SPOT["HALF_LOST"] else 2
+                if index == mine:
+                    yours = 0 if lost > SPOT["NONE_LOST"] else 1 if lost > 1 else 2
+            score = worth(whole, faces, viewed(solo, seen, light, lens), chests, airy) - cost
+            chosen = {"eye": list(eye), "heads": heads, "at": looked_at, "lens": lens,
+                      "light": sub(mean_of([roots[index] for index in held]), UP)}
+            if score > taken[1] and cuts_well(chosen):
+                taken[:] = [chosen, score, {
+                    "shown": shown, "half": half, "of": len(bodies), "you": yours,
+                    "heli": 0 if solo else 2 if seen >= SPOT["HELI_SHARE"] - 1e-6 else 1,
+                    "place": place + (", a %d-degree lens" % lens if lens > fov_plain else "")
+                    + (", without the helicopter" if solo else "")}]
+                if roomy[0] and faces == everybody_whole and chests == len(bodies) and airy == 2 \
+                        and seen >= SPOT["HELI_CLEAR"] and distance <= SPOT["FAR_FROM"]:
+                    taken[1] = math.inf
+                return
+
+    def attempt(spot, place, cost):
+        tried[0] += 1
+        high = spot[1] - (roots[mine] if mine is not None else team)[1] >= 1.5
+        eye = spot if high else world.lift(spot)
+        if eye is not None:
+            weigh(eye, place, cost, high)
 
     if bodies:
-        search(roomy)
-        if not taken[2] or taken[2]["you"] < 2 or len(taken[2]["shown"]) < len(bodies) or not framed():
-            search(tight)
-    report = taken[2] or {"shown": [], "half": [], "of": len(bodies), "you": 0, "heli": False,
-                          "place": "the authored place"}
+        attempt(camera(halfway, bare, False, helicopter(halfway, fr) * centre)[0], "the authored place", 0)
+        anchors = [team] + ([roots[mine]] if mine is not None and len(bodies) > 1 else [])
+        for number, places in enumerate(SPOT_STAGES, 1):
+            for index, anchor in enumerate(anchors, 1):
+                if number == len(SPOT_STAGES) and index < len(anchors):
+                    continue  # that one is round you alone
+                back = flat(sub(anchor, fr["lz"]))
+                for turn, out, up, cost in places:
+                    cost += (index - 1) / 2
+                    if not hopeful(cost):
+                        break
+                    way = rotate_y(back, turn)
+                    past = roots if index == 1 and (number < len(SPOT_STAGES) or len(anchors) == 1) else ()
+                    behind = max([0.0] + [dot(sub(root, anchor), way) for root in past])
+                    attempt(add(add(anchor, mul(way, out + behind)), [0, up, 0]),
+                            "%d degrees round, %.1f studs off, %g up" % (turn, out + behind, up), cost)
+    report = taken[2] or {"shown": [], "half": [], "of": len(bodies), "you": 0, "heli": 0, "place": "the authored place"}
     return taken[0], dict(report, tried=tried[0])
 
 
@@ -6579,28 +6839,27 @@ def check_cuts(fr, centre, nose):
 
 
 # Spotted's survivors (check_spotted). What the shot is for is seeing yourself
-# found, so as the game plays it (settled: CutsceneSpotted, settle_spotted) it is
-# held to showing them, measured here and not as CutsceneSpotted weighs it. Of
-# HEAD_POINTS on each of them (across their head and the shoulders either side of
-# it, from the chin to the crown), nothing of the map or the mast hides more than
-# HIDDEN_MOST from where the lens stands, or HIDDEN_HALF of anybody's it says is
-# half hidden; and where there is room for no more than a head (a SNUG scene), none
-# of those on it. No teammate stands in front of your face, nor of anybody's it says
-# is whole (figures square to the lens, their arms down, as wide as they go; one
-# point of the nine may graze), nor is the middle of a face it says is half hidden
-# behind another's head or body; every whole head is in the picture at every sample,
-# yours from side to side and to the edges of its top (HEAD_SIDE); the lens is in
-# nothing, on nobody and above ground; the helicopter is in the picture too, in the
-# open, its searchlight inside the bars, wherever a place shows it with them; and
-# both cuts keep the line and are no jumps, Reduce Motion off and on.
-HEAD_POINTS = tuple((x, y) for y in (0.9, 1.5, 2.1) for x in (-1.0, -0.5, 0.0, 0.5, 1.0))
-HEAD_SIDE = 0.6
-HIDDEN_MOST = 2
-HIDDEN_HALF = 7
+# found, and what finds you, so as the game plays it (settled: CutsceneSpotted,
+# settle_spotted) it is held to showing both, measured here and not as
+# CutsceneSpotted weighs it. Of HEAD_POINTS all over the head of each survivor it
+# shows, with the helmet it is in, the map, the mast and the others (each as
+# wide as they are, facing the way they do) hide no more than HIDDEN_MOST from
+# where the lens stands, or HIDDEN_HALF of somebody's it says is half hidden;
+# every head is in the picture at every sample, yours from side to side and to
+# the edges of its top; the lens is in nothing, on nobody and above ground; and both
+# cuts keep the line and are no jumps, Reduce Motion off and on. The helicopter is
+# in the picture too wherever a place shows it with them: at least HELI_SEEN of
+# eight points on it in the open and inside the picture, over the shot, with
+# nobody's own head in front of it either; and its searchlight inside the bars
+# for LAMP_SEEN of it at least.
+HEAD_POINTS = tuple((x, y) for y in (-0.8, 0.0, 0.8) for x in (-0.85, -0.45, 0.0, 0.45, 0.85))
+HIDDEN_MOST = 5
+HIDDEN_HALF = 11
+OWN_MOST = 8  # and their own shoulders, from low down and close by, no more than these of them (from behind: the lowest five)
+HELI_SEEN = 0.4
+LAMP_SEEN = 0.2
 IN_THE_MAST = 2.0  # studs from its axis: a team "there" is stood in it (the sweep's guard a stud off a thin one)
 AGAINST_THE_MAST = 4.5  # and here right against it: only from in front of them may there be a clear view
-FACE = 0.75  # studs either side of a head's middle that are its face
-WITH_ARMS, WITHOUT_ARMS = 3.85, 2.0  # how wide a figure square to the lens is
 
 # Where the shot used to be blocked, or could be: (what, whether the authored
 # camera is blocked there, the radio mast's lattice as its foot (studs behind you,
@@ -6608,20 +6867,23 @@ WITH_ARMS, WITHOUT_ARMS = 3.85, 2.0  # how wide a figure square to the lens is
 # (behind, right, degrees turned, wide, deep, tall), the map's boxes (behind,
 # right, how high its middle, degrees turned, size), the team (behind, right; you
 # first; one to four of them, or as many as are there), and the most of them the
-# helicopter has to be in the shot with, where some place behind them shows it).
-# The lattices right behind you are the tester's Crossroads, one with its hut
-# beside it. With no lattice of its own a scene keeps the frame's mast, 12 studs
-# straight behind you, where F8 has it. SNUG after that: you stand where there is
-# room for a head and no more, the mast's lattice at your back and its hut or a
-# building in your face, two to three studs from one to the other (`between`),
-# which is where the owner's tester filmed a real finale; or in a passage two
-# studs wide, or one closed ahead of you (`passage`), that points between two of
-# the places a search looks from first. And GUYED: the mast's four guy wires are
-# one mesh, whose box holds the whole site.
+# helicopter has to be in the shot with: as many as any place shows with it). The
+# lattices right behind you are the tester's Crossroads, one with its hut beside
+# it. With no lattice of its own a scene keeps the frame's mast, 12 studs straight
+# behind you, where F8 has it. Then where there is room for a head and no more:
+# the mast's lattice at your back and its hut or a building in your face, two to
+# three studs from one to the other (`between`), where the owner's tester filmed
+# real finales, alone and with a friend; or a passage two studs wide, or one
+# closed ahead of you (`passage`), that points between two of the places a search
+# looks from first. HELMETS: everybody in a ball of a helmet, wider than a bare
+# head, a rocket on their back; and with the landing zone FAR_OFF studs from the team
+# yours hides the helicopter from straight behind you. GUYED: the mast's four
+# guy wires are one mesh, whose box holds the whole site.
 HUDDLE = ((0.0, 0.0), (-3.0, -3.0), (1.5, 3.2), (-4.5, 2.5))
 IN_FRONT = ((0.0, 0.0), (-1.5, -3.4), (-3.5, 2.8), (-5.0, -1.5))
 HEMMED = ((0.0, 0.0), (0.0, -4.5), (3.5, -5.0))
-SNUG, GUYED = "snug", "guyed"
+BESIDE_YOU = ((0.0, 0.0), (0.4, -3.4))
+GUYED, HELMETS, FAR_OFF = "guyed", "helmets", 56.0
 
 
 def between(apart):
@@ -6643,31 +6905,36 @@ def passage(wide, turned, ahead=None):
 
 SPOTTED_SCENES = (
     ("in the open", False, None, None, (), HUDDLE, 4),
-    ("a lattice mast right behind you", True, (4.5, 1.0, 2.4), None, (), IN_FRONT, 1),
+    ("in the open, everybody in a helmet", False, None, None, (), HUDDLE, 4, HELMETS),
+    ("in the open, everybody in a helmet, the landing zone far off", False, None, None, (), HUDDLE, 4, HELMETS, FAR_OFF),
+    ("a lattice mast right behind you", True, (4.5, 1.0, 2.4), None, (), IN_FRONT, 4),
+    ("a lattice mast right behind you, everybody in a helmet", True, (4.5, 1.0, 2.4), None, (), IN_FRONT, 3, HELMETS),
     ("a lattice mast right behind you, its hut beside it", True, (4.5, 1.0, 2.4), (3.0, -9.0, 90.0, 13.0, 9.0, 9.0), (),
-     IN_FRONT, 0),
-    ("a wide lattice mast right behind you", True, (6.0, -1.0, 3.2), None, (), IN_FRONT, 1),
+     IN_FRONT, 2),
+    ("a wide lattice mast right behind you", True, (6.0, -1.0, 3.2), None, (), IN_FRONT, 4),
     ("a lattice mast right behind you, a building beside it", True, (4.5, -1.0, 2.4), None,
-     ((2.0, 9.0, 8.0, 0.0, (9.0, 16.0, 14.0)),), IN_FRONT, 1),
-    ("in the lee of the mast's hut", True, (9.0, -9.0, 2.2), (7.8, 0.5, 0.0, 13.0, 9.0, 9.0), (), IN_FRONT, 1),
+     ((2.0, 9.0, 8.0, 0.0, (9.0, 16.0, 14.0)),), IN_FRONT, 4),
+    ("in the lee of the mast's hut", True, (9.0, -9.0, 2.2), (7.8, 0.5, 0.0, 13.0, 9.0, 9.0), (), IN_FRONT, 4),
     ("either side of a lattice mast", None, (0.5, 5.4, 2.0), None, (), ((0.0, 0.0), (0.5, 10.8), (-6.0, 6.0), (-7.5, 2.0)),
-     1),
-    ("backs to a wall", True, None, None, ((2.3, 0.0, 7.0, 0.0, (40.0, 14.0, 1.0)),), IN_FRONT, 1),
+     4),
+    ("backs to a wall", True, None, None, ((2.3, 0.0, 7.0, 0.0, (40.0, 14.0, 1.0)),), IN_FRONT, 4),
     ("in a corner", True, None, None, ((2.3, 0.0, 7.0, 0.0, (40.0, 14.0, 1.0)), (0.0, 3.4, 7.0, 90.0, (40.0, 14.0, 1.0))),
-     ((0.0, 0.0), (-1.0, -3.5), (-4.5, 0.5), (-5.0, -4.0)), 1),
+     ((0.0, 0.0), (-1.0, -3.5), (-4.5, 0.5), (-5.0, -4.0)), 4),
     ("in an alley", None, None, None, ((0.0, 5.0, 10.0, 90.0, (40.0, 20.0, 1.0)), (0.0, -5.0, 10.0, 90.0, (40.0, 20.0, 1.0))),
      ((0.0, 0.0), (-3.0, -2.5), (1.5, 2.8), (-5.0, 1.5)), 4),
     ("under a roof", None, None, None, ((0.0, 0.0, 9.5, 0.0, (24.0, 1.0, 24.0)),), HUDDLE, 0),
-    ("between a lattice mast and its hut, 2 studs apart", True, *between(2.0), (), HEMMED, 0, SNUG),
-    ("between a lattice mast and its hut, 2.4 studs apart", True, *between(2.4), (), HEMMED, 0, SNUG),
-    ("between a lattice mast and its hut, 2.8 studs apart", True, *between(2.8), (), HEMMED, 0, SNUG),
+    ("between a lattice mast and its hut, 2 studs apart", True, *between(2.0), (), HEMMED, 4),
+    ("between a lattice mast and its hut, 2.4 studs apart", True, *between(2.4), (), HEMMED, 4),
+    ("between a lattice mast and its hut, 2.8 studs apart", True, *between(2.8), (), HEMMED, 4),
+    ("side by side between a lattice mast and its hut", True, *between(2.6), (), BESIDE_YOU, 1),
+    ("side by side between a lattice mast and its hut, both in helmets", True, *between(2.8), (), BESIDE_YOU, 1, HELMETS),
     ("between a lattice mast and a building, 2.2 studs apart", True, between(2.2)[0], None,
-     ((-(1.1 + 4.5), 0.0, 4.5, 0.0, (13.0, 9.0, 9.0)),), HEMMED, 0, SNUG),
-    ("in a passage 2 studs wide", True, None, None, passage(2.0, 12.0), HUDDLE[:1], 0, SNUG),
-    ("in a niche 2 studs wide, open only behind you", True, None, None, passage(2.0, 12.0, 1.5), HUDDLE[:1], 0, SNUG),
-    ("a wall chin-high at your back", True, None, None, ((2.0, 0.0, 2.0, 0.0, (60.0, 4.0, 1.0)),), IN_FRONT, 0),
-    ("a thin post at your back", True, None, None, ((1.8, 0.28, 6.0, 0.0, (0.5, 12.0, 0.5)),), IN_FRONT, 2),
-    ("a guyed lattice mast right behind you", True, (4.5, 1.0, 2.4), None, (), IN_FRONT, 1, GUYED),
+     ((-(1.1 + 4.5), 0.0, 4.5, 0.0, (13.0, 9.0, 9.0)),), HEMMED, 2),
+    ("in a passage 2 studs wide", True, None, None, passage(2.0, 12.0), HUDDLE[:1], 0),
+    ("in a niche 2 studs wide, open only behind you", True, None, None, passage(2.0, 12.0, 1.5), HUDDLE[:1], 0),
+    ("a wall chin-high at your back", True, None, None, ((2.0, 0.0, 2.0, 0.0, (60.0, 4.0, 1.0)),), IN_FRONT, 4),
+    ("a thin post at your back", True, None, None, ((1.8, 0.28, 6.0, 0.0, (0.5, 12.0, 0.5)),), IN_FRONT, 4),
+    ("a guyed lattice mast right behind you", True, (4.5, 1.0, 2.4), None, (), IN_FRONT, 4, GUYED),
     ("a teammate where the camera belongs", None, None, None, (), ((0.0, 0.0), (6.0, 0.3), (-3.0, -3.0), (1.5, 3.2)), 4),
 )
 
@@ -6677,6 +6944,9 @@ def spotted_scene(row, door_rest, team, count):
     frame, the survivors and the Surroundings."""
     _, _, tower, shed, walls, spots, _, *more = row
     fr = example_frame(door_rest, "beacon", team, None, 0.0, 120.0)
+    if FAR_OFF in more:
+        back = mul(flat(sub(fr["board"], fr["lz"])), FAR_OFF - flat_distance(fr["board"], fr["lz"]))
+        fr = dict(fr, **{name: add(fr[name], back) for name in ("board", "beaconFoot", "beacon")})
     facing = yaw_frame([fr["board"][0], fr["lz"][1], fr["board"][2]], yaw_of(sub(fr["lz"], fr["board"])))
 
     def ground(behind, right, turned=0.0, up=0.0):
@@ -6696,7 +6966,10 @@ def spotted_scene(row, door_rest, team, count):
             masts.append((look_at(lerp(top, anchor, 0.5), anchor), (0.15, 0.15, length(sub(anchor, top)))))
         boxed.append((foot * at(0, 22.5, 0), (57.0, 45.0, 57.0)))
     solid = [(ground(behind, right, turned, up), size) for behind, right, up, turned, size in walls]
-    bodies = [survivor(add(ground(behind, right).p, [0, 2.5, 0])) for behind, right in spots[:count]]
+    # Each facing a way of their own: you at the hover, the others a third of the way round from the one before.
+    ahead = sub(fr["lz"], fr["board"])
+    bodies = [survivor(add(ground(behind, right).p, [0, 2.5, 0]), rotate_y(ahead, 120.0 * k), HELMETS in more)
+              for k, (behind, right) in enumerate(spots[:count])]
     return fr, bodies, Surroundings(solid, masts, boxed=boxed)
 
 
@@ -6704,9 +6977,23 @@ def blocked_by(world, eye, point):
     return world.solid.hit(eye, point) or world.mast.hit(eye, point)
 
 
+def in_the_way(body, eye, point):
+    """Whether any of a survivor stands on the line from eye to point: their
+    trunk with its arms, their head (a bare one a drum, as wide from every
+    side), and what is on their back."""
+    if body["trunk"].hit(eye, point):
+        return True
+    if body["wide"] > SPOT["FACE"]:
+        return covered(body["bulk"], eye, point)
+    drum = yaw_frame(body["head"], yaw_of(sub(eye, body["head"])))
+    return Boxes([(drum, (1.2, 1.2, 1.2))]).hit(eye, point) or covered(body["bulk"][1:], eye, point)
+
+
 def head_points(body, eye):
-    across = cross(flat(sub(body["root"], eye)), UP)
-    return [add(add(body["root"], [0, y, 0]), mul(across, x)) for x, y in HEAD_POINTS]
+    """HEAD_POINTS of a survivor's head as shares of half its width and height, square to the lens."""
+    across = mul(cross(flat(sub(body["head"], eye)), UP), body["wide"])
+    up = mul(sub(body["crown"], body["chin"]), 0.5)
+    return [add(add(body["head"], mul(up, y)), mul(across, x)) for x, y in HEAD_POINTS]
 
 
 def spotted_eye(fr, centre):
@@ -6714,13 +7001,12 @@ def spotted_eye(fr, centre):
     return camera(halfway, fr, False, helicopter(halfway, fr) * centre)[0]
 
 
-def check_spotted(fr, centre, nose, bodies=None, world=None, with_heli=True, snug=False):
+def check_spotted(fr, centre, nose, bodies=None, world=None, with_heli=True):
     """The survivors in Spotted, settled as the game settles it for `bodies`
     (you first; you alone by default) in `world` (the frame's own mast by
     default): see HEAD_POINTS. You must be in it, and everybody it says is in
     it as well as it says. with_heli: whether the helicopter must be in the
-    shot with them; snug: whether there is room round them for no more than
-    their heads. Returns the problems and what settle_spotted reports."""
+    shot with them. Returns the problems and what settle_spotted reports."""
     bodies = bodies or [survivor(add(fr["board"], [0, 2.5, 0]))]
     world = world or Surroundings(mast=mast_of(fr))
     settled, report = settle_spotted(fr, bodies, 0, world)
@@ -6733,7 +7019,7 @@ def check_spotted(fr, centre, nose, bodies=None, world=None, with_heli=True, snu
     from_where = " (from %s)" % report["place"]
     if eye[1] < fr["lz"][1] + 1.5:
         problems.append("Spotted: the camera is underground" + from_where)
-    if world.solid.hit(eye, eye, 0.5) or world.mast.hit(eye, eye, 0.5):
+    if min(world.solid.off(eye), world.mast.off(eye)) < 0.5:
         problems.append("Spotted: the camera stands in or against something" + from_where)
     views = [(reduced, t) + view(t, settled, centre, reduced) for reduced in (False, True) for t in times]
     if 0 not in report["shown"]:
@@ -6744,25 +7030,20 @@ def check_spotted(fr, centre, nose, bodies=None, world=None, with_heli=True, snu
             problems.append("Spotted: the camera stands on %s" % who + from_where)
         if k not in report["shown"]:
             continue  # left out, and it says so
-        points = head_points(body, eye)
-        half = k in report["half"]
-        asked = [point for (x, _), point in zip(HEAD_POINTS, points) if not snug or abs(x) <= HEAD_SIDE]
-        hidden = sum(blocked_by(world, eye, point) for point in asked)
-        if hidden > (HIDDEN_HALF if half else 0 if snug else HIDDEN_MOST):
-            problems.append("Spotted: the map or the mast hides %d of %d points on %s" % (hidden, len(asked), who)
-                            + from_where)
-        others = Boxes([(yaw_frame(other["root"], yaw_of(sub(eye, other["root"]))) * at(*middle), size)
-                        for j, other in enumerate(bodies) if j != k
-                        for middle, size in (((0, 0, 0), (WITHOUT_ARMS if half else WITH_ARMS, 2.0, 1.0)),
-                                             ((0, 1.5, 0), (1.2, 1.2, 1.2)))])
-        face = [point for (x, _), point in zip(HEAD_POINTS, points) if abs(x) <= (0.0 if half else FACE)]
-        behind = sum(others.hit(eye, point) for point in face)
-        if behind > 1:
-            problems.append("Spotted: a teammate stands in front of %s (%d of %d points of their face)"
-                            % (who, behind, len(face)) + from_where)
+        others = [other for j, other in enumerate(bodies) if j != k]
+        hidden = sum(blocked_by(world, eye, point) or any(in_the_way(other, eye, point) for other in others)
+                     for point in head_points(body, eye))
+        if hidden > (HIDDEN_HALF if k in report["half"] else HIDDEN_MOST):
+            problems.append("Spotted: %d of %d points on %s's head are hidden, and it says %s"
+                            % (hidden, len(HEAD_POINTS), who, "half" if k in report["half"] else "none") + from_where)
+        own = sum(body["trunk"].hit(eye, point) for point in head_points(body, eye))
+        if own > OWN_MOST and k not in report["half"]:
+            problems.append("Spotted: %s own shoulders hide %d of %d points on their head, and it says none"
+                            % ("your" if k == 0 else who + "'s", own, len(HEAD_POINTS)) + from_where)
         # Yours from side to side as well, and to the edges of its top, near and far, up to the bar.
-        along = mul(flat(sub(body["head"], eye)), HEAD_SIDE)
-        across = cross(along, UP)
+        along = flat(sub(body["head"], eye))
+        across = mul(cross(along, UP), body["wide"])
+        along = mul(along, SPOT["FACE"])
         whole = [body["chin"], body["crown"]] + ([add(body["head"], across), sub(body["head"], across)] if k == 0 else [])
         tops = [add(body["crown"], along), sub(body["crown"], along)] if k == 0 else []
         out = [(reduced, t) for reduced, t, _, _, pos, look, fov in views
@@ -6772,7 +7053,6 @@ def check_spotted(fr, centre, nose, bodies=None, world=None, with_heli=True, snu
             problems.append("Spotted%s: %s out of the frame for %d of %d samples, first at t=%.2f"
                             % (" (Reduce Motion)" if out[0][0] else "", "your head is" if k == 0 else who + "'s head is",
                                len(out), len(views), out[0][1]) + from_where)
-    alone = settled["spotted"]["at"] is not None
     # The searchlight's Beam: whole with its lamp in the picture, and none of it drawn from a lamp at the lens's side or behind.
     for reduced, t, cf, _, pos, look, fov in views:
         lamp = cf * SPOT_HULL[0]
@@ -6781,35 +7061,34 @@ def check_spotted(fr, centre, nose, bodies=None, world=None, with_heli=True, snu
             problems.append("Spotted%s: %.2f of the searchlight's Beam is drawn at t=%.2f with its lamp %.0f degrees off the look"
                             % (" (Reduce Motion)" if reduced else "", drawn, t, off) + from_where)
             break
-    if not alone:
-        for reduced, t, _, heli, pos, look, fov in views:
-            if not in_frame(pos, look, fov, heli, 0.95):
-                problems.append("Spotted%s: the helicopter is out of frame at t=%.2f"
-                                % (" (Reduce Motion)" if reduced else "", t) + from_where)
-                break
-    # Nor may it be a look up past them at what hides the helicopter, whether it has to be in the shot or not.
-    if with_heli or not alone:
-        cf = helicopter(b - 0.5, settled)
-        seen = 0 if alone else sum(not blocked_by(world, eye, cf * point) for point in (centre, nose, ROTOR_HUB, SKIDS, FIN))
-        if seen < 3:
-            problems.append("Spotted: %d of 5 points on the helicopter in sight with the team" % seen + from_where)
-        # And the light that finds them: its searchlight, inside the bars for
-        # most of it (as the shot opens it is still swinging round to the hover).
-        dark = 0 if alone else sum(not in_frame(pos, look, fov, cf * SPOT_HULL[0], 1.0) for _, _, cf, _, pos, look, fov in views)
-        if dark > len(views) // 4:
+    if with_heli and report["heli"] < 2:
+        problems.append("Spotted: the helicopter is not in it" + from_where)
+    if report["heli"] == 2:
+        # As much of it as it says, past everybody and everything; and the light that finds them.
+        seen = lamp = 0
+        points = [centre, nose, ROTOR_HUB, SKIDS, [3.5, 6.0, -3.0], [-3.5, 6.0, -3.0], [0.0, 3.0, -9.0], [0.0, 6.0, 3.0]]
+        for _, _, cf, _, pos, look, fov in views:
+            seen += sum(in_frame(pos, look, fov, cf * point, 1.0) and not blocked_by(world, eye, cf * point)
+                        and not any(in_the_way(body, eye, cf * point) for body in bodies) for point in points)
+            lamp += in_frame(pos, look, fov, cf * SPOT_HULL[0], 1.0)
+        if seen < HELI_SEEN * len(points) * len(views):
+            problems.append("Spotted: it says the helicopter is in the shot, and %.0f%% of it is"
+                            % (100 * seen / len(points) / len(views)) + from_where)
+        if lamp < LAMP_SEEN * len(views):
             problems.append("Spotted: the searchlight itself is over the bar or out at the side for %d of %d samples"
-                            % (dark, len(views)) + from_where)
+                            % (len(views) - lamp, len(views)) + from_where)
     problems += [p for p in check_cuts(settled, centre, nose) if "Spotted" in p]
     return problems, report
 
 
 def check_spotted_scenes(door_rest, centre, nose):
     """check_spotted on SPOTTED_SCENES, every one with the team at eight
-    bearings and one to four of them; that in the open with you alone the shot
-    stands where it is authored; and that the authored camera is blocked
-    where a scene is there for that (more than HIDDEN_MOST of you hidden from
-    it), or the scene would test nothing. Returns the problems, how many
-    were settled, and how many of them on the survivors alone."""
+    bearings and one to four of them; that nobody is left out of it, but one of
+    them for the helicopter, and you never are; that in the open, bare-headed
+    and alone, the shot stands where it is authored; and that the authored
+    camera is blocked where a scene is there for that (more than HIDDEN_MOST of
+    you hidden from it), or the scene would test nothing. Returns the problems,
+    how many were settled, and how many of them without the helicopter."""
     problems, count, turned = [], 0, 0
     for index, row in enumerate(SPOTTED_SCENES):
         what, blocked, _, _, _, spots, with_heli, *more = row
@@ -6817,13 +7096,13 @@ def check_spotted_scenes(door_rest, centre, nose):
             many = min(1 + (index + k) % 4, len(spots))
             fr, bodies, world = spotted_scene(row, door_rest, k * 45.0, many)
             label = " [%s, %d of them, bearing %d]" % (what, many, k * 45)
-            found, report = check_spotted(fr, centre, nose, bodies, world, many <= with_heli, SNUG in more)
+            found, report = check_spotted(fr, centre, nose, bodies, world, many <= with_heli)
             problems += [p + label for p in found]
-            if len(report["shown"]) < many or report["you"] < 2:
+            if len(report["shown"]) < many - (report["heli"] == 2) or report["you"] < 1:
                 problems.append("Spotted: it settles for %d of %d survivors, you %s"
                                 % (len(report["shown"]), many, ("not", "half hidden", "whole")[report["you"]])
                                 + label)
-            if blocked is False and many == 1 and report["place"] != "the authored place":
+            if blocked is False and many == 1 and HELMETS not in more and report["place"] != "the authored place":
                 problems.append("Spotted: moved from where it is authored to %s, with nothing in its way"
                                 % report["place"] + label)
             eye = spotted_eye(fr, centre)
@@ -6832,7 +7111,7 @@ def check_spotted_scenes(door_rest, centre, nose):
                 problems.append("the authored camera already sees you (%d of %d points hidden): the scene tests nothing"
                                 % (hidden, len(HEAD_POINTS)) + label)
             count += 1
-            turned += report["place"].endswith("without the helicopter")
+            turned += report["heli"] < 2
     return problems, count, turned
 
 
@@ -8191,8 +8470,8 @@ def main():
     problems += found
     print("  Spotted settled in %d of those frames, you alone, and in %d with one to four survivors round a lattice"
           % (masts["found"], settled))
-    print("    mast, its hut, a building, walls, low cover and a roof, and with two studs between two of those: every")
-    print("    survivor shown, %d of those shots without the helicopter in it" % turned)
+    print("    mast, its hut, a building, walls, low cover and a roof, with two studs between two of those, and in")
+    print("    helmets: %d of those shots without the helicopter in it" % turned)
     if problems:
         for p in problems[:30]:
             print("  PROBLEM:", p)
@@ -8202,12 +8481,14 @@ def main():
     print("  no jumps; the camera stays above ground; each shot's subject is in frame; all sat before the dust-off;")
     print("  every cut keeps the helicopter facing the same way and moves the camera enough not to jump; the")
     print("  opening cut is made under full black; the Sighting reads through fog and never whips; the approach,")
-    print("  the hover, the descent and the dust-off are not watched through the mast; Spotted shows every")
-    print("  survivor, no mast, wall or teammate in front of your face; the searchlight and the camera's sway")
-    print("  never snap; the ride out stands clear of the airframe and the rotors, the door's")
-    print("  sitters whole and in focus in its frame (and without door seats, or where the cut into it would")
-    print("  cross the line, the dust-off's shot to the end); the rotor never passes through the mast, nor lands")
-    print("  beside it; a stand-in mast leaves the team and every camera their room; the whole airframe stays")
+    print("  the hover, the descent and the dust-off are not watched through the mast; Spotted shows you and the")
+    print("  others, no mast, wall, teammate or shoulder of your own in front of your face nor anybody's head in")
+    print("  front of the helicopter;")
+    print("  the searchlight and the camera's sway never snap; the ride out stands clear of the airframe and the")
+    print("  rotors, the door's sitters whole and in focus in its frame (and without door seats, or where the")
+    print("  cut into it would cross the line, the dust-off's shot to the end); the rotor never passes through the")
+    print("  mast, nor lands beside it; a stand-in mast leaves the team and every camera their room; the whole")
+    print("  airframe stays")
     print("  between the bars through Touchdown and the dust-off; the lenses, the sway, the buffet and the")
     print("  flight's pace stay within their limits;")
     print("  every boarder has a place (you always), hops no higher than HopMaxRise with the feet over the sill")

@@ -20,6 +20,8 @@ the blow lands or the charge starts; a Hunter and a Jockey keep them up through
 the leap. It is the same sign a Common gives before it claws, so a player learns
 it once. `Support.telegraph` in each special's module asks for it, and
 `InfectedBrain:telegraph` times the arms itself, so none can be left in the air.
+Each screen swings them up and strikes them down (`InfectedMotion`); the server
+only says when.
 It changes nothing about when an attack lands or how hard. A body with an attack
 clip of its own plays that for its ordinary claw instead.
 

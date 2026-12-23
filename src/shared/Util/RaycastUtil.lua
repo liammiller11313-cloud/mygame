@@ -323,8 +323,7 @@ end
 	its edge like a wheel. The Spitter's acid pool and the Bacteria Monster's
 	colonies were both built that way.
 
-	The quarter turn is about Y instead, which swings Z's job onto X, and is the
-	construction GoreController's blood marks have always used. Checked
+	The quarter turn is about Y instead, which swings Z's job onto X. Checked
 	numerically on a floor, a ramp and a wall before this replaced the other.
 
 	The up vector only has to be anything not parallel to the normal; a

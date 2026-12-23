@@ -18,13 +18,13 @@ server in half and lets the other side play the special infected.
 |---|---|
 | **AI Director** | Watches how hard the team is being pressed and deliberately backs off, so the next horde lands on a team that just had time to breathe. Pacing, population, special scheduling, boss placement and item placement all flow from it. |
 | **Ballistics** | Hitscan with per-region damage (4× headshots), penetration, distance falloff, per-shot bloom and deterministic shotgun spread that guarantees tracers land where pellets land. |
-| **Gore** | Ragdolls, dismemberment with correct limb chains, gibbing, three-layer blood, wall decals, and hit-stop on kills. |
+| **Gore** | Bodies that fall away from the shot, lose the limb that was hit, or burst into their own pieces, and stay where they land; three-layer blood, wall decals, and hit-stop on kills. |
 | **Survivors** | The full L4D health model: temp health that decays, incapacitation, bleed-out, revives, black-and-white, ledge hangs, friendly fire. |
 | **Infected** | A common horde built from 13 rig variants, plus the Hunter (pounces and pins), Jockey (rides you and steers), Charger (charges in a straight line you can dodge), Witch (summons the horde and hunts you) and Tank. |
 | **Atmosphere** | The round opens at dusk and is pitch dark by wave 7, driven off the round clock rather than a free-running timer — so the light level always reads as how far through the round you are. The title is meant literally. |
 | **UI** | A Left 4 Dead HUD in black, white and orange — survivor bars bottom-left, ammo bottom-right, teammate silhouettes through walls, a wave clock up top, and almost nothing else. |
 
-> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_62.md`](docs/PLAYTEST_ALPHA_62.md):
+> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_66.md`](docs/PLAYTEST_ALPHA_66.md):
 > everything new, in the order worth trying it. Playing with somebody on another
 > device is [`docs/PLAYING_WITH_A_FRIEND.md`](docs/PLAYING_WITH_A_FRIEND.md), from the
 > invitation to what to do when one of you drops out.
@@ -185,7 +185,7 @@ reasoning behind it. Nothing is hard-coded elsewhere.
 | `InfectedConfig.lua` | Health, speeds, attacks, awareness, spawn cost, gore |
 | `GameConfig.lua` | Survivor health model, hit regions, shove, hit validation |
 | `DirectorConfig.lua` | Intensity, pacing, population, specials, bosses, difficulty |
-| `GoreConfig.lua` | The gore scoring formula, dismemberment, gibs, blood, budgets |
+| `GoreConfig.lua` | The gore scoring formula, dismemberment, what each kind of kill looks like, the blood's color, budgets by device |
 | `UITheme.lua` | Every colour, font, size and timing in the interface |
 | `AudioConfig.lua` | Sound ids and mixing |
 
@@ -201,11 +201,17 @@ A few worth knowing about:
   wave. Shortening `Relax` makes it relentless; lengthening it makes it tense.
 - **`GoreConfig.Scoring`** decides when a body ragdolls, loses a limb, or comes
   apart entirely. `GibScore` is the dial for how visceral the game is. Two kills
-  leave a body whatever it says, when the body is one that can lose a limb: a
+  never burst it whatever it says, when the body is one that can lose a limb: a
   bullet through the head takes the head off, and no shotgun bursts it from past
-  `ContactRange`. (The Boomer and the Bacteria Monster can only burst, and still do.)
+  `ShotgunGibRange`. (The Boomer and the Bacteria Monster can only burst, and still do.)
+- **`GoreConfig.Fall`, `.Tear` and `.Leaving`** are how a body falls, how its pieces
+  fly, and how it goes. If bodies slide, raise `Fall.Friction`; if they turn over,
+  lower `Fall.Spot`.
 - **`GoreConfig.Budget`** ceilings are not optional — they're what keep a
   46-zombie horde from tanking the framerate.
+- **`GoreConfig.BloodStyle`** is `"Red"` or `"Green"`, for every drop that comes out of a
+  zombie. **`GoreConfig.Ceiling`** is the most gore this place allows, whatever a player
+  picks in SETTINGS: `"Full"`, `"Toned"` or `"Clean"`.
 
 ---
 

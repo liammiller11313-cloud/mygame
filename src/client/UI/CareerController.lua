@@ -108,6 +108,7 @@ local ScaleLayer = require(script.Parent.ScaleLayer)
 local ServiceRecord = require(script.Parent.ServiceRecord)
 local ServiceTag = require(script.Parent.ServiceTag)
 local ShopFloor = require(script.Parent.ShopFloor)
+local TabKeys = require(script.Parent.TabKeys)
 local UiSound = require(script.Parent.UiSound)
 local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
@@ -116,6 +117,7 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local RECORD = UITheme.Record
 local TAG = UITheme.ServiceTag
 local TEXT = UITheme.TextSize
@@ -131,6 +133,7 @@ local PANEL_MAX_HEIGHT = 620
 
 local HEADER_HEIGHT = PANEL.HeaderHeight
 local FOOTER_HEIGHT = PANEL.FooterHeight
+local RULE_LIFT = 3
 
 --[[ The banner across the top: level, the bar, and the Scrip balance. Tall
      enough for a display-size number, because the level IS the headline of this
@@ -144,6 +147,8 @@ local QUEST_WIDTH = 0.42
 
 local COLUMN_GAP = 14
 local SECTION_LABEL_HEIGHT = 20
+-- The longer caption, SERVICE RECORD, is 60 wide, and LB and RB take 28 at either end.
+local VIEW_ROW_WIDTH = 126
 
 local QUEST_ROW_HEIGHT = 62
 
@@ -285,6 +290,7 @@ local streakPips: ShopFloor.Pips
 local questHolder: ScrollingFrame
 local questCaption: TextLabel
 local weekCaption: TextLabel
+local viewRow: Frame
 local passCaption: TextLabel
 local tierList: ScrollingFrame
 -- The service record, in the tier list's rect. See UI/ServiceRecord.
@@ -599,10 +605,10 @@ local function refreshBanner()
 		xpTween = nil
 	end
 	if not xpTween then
-		xpFill.Size = UDim2.fromScale(committed, 1)
+		Widgets.setFill(xpFill, committed, BAR_HEIGHT)
 	end
 	xpGoal = committed
-	pendingFill.Size = UDim2.fromScale(ahead, 1)
+	Widgets.setFill(pendingFill, ahead, BAR_HEIGHT)
 
 	local banked = if cost <= 0 then "MAX LEVEL" else commas(into) .. " / " .. commas(cost) .. " XP"
 	if pending and pending.xp > 0 then
@@ -731,26 +737,28 @@ local function buildQuestRow(name: string, order: number, quest: ProgressionConf
 	local row = Widgets.frame(questHolder, name, COLOR.PanelRaised, PANEL.RaisedFill)
 	row.LayoutOrder = order
 	row.Size = UDim2.new(1, 0, 0, QUEST_ROW_HEIGHT)
-	Widgets.stroke(row, COLOR.Border)
-
-	local edge = Widgets.frame(row, "Edge", COLOR.Border, 0)
-	edge.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 1, 0)
+	Widgets.edge(row, SHAPE.Row)
+	Widgets.stripe(row, "Edge", COLOR.Border)
+	local left = Widgets.StripeText
+	local across = -(left + LAYOUT.PanelPadding)
 
 	local text = Widgets.label(row, "Text", FONT.Body, TEXT.Body, COLOR.TextPrimary)
-	text.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 8)
-	text.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Body + 4)
+	text.Position = UDim2.fromOffset(left, 8)
+	text.Size = UDim2.new(1, across, 0, TEXT.Body + 4)
 	text.TextTruncate = Enum.TextTruncate.AtEnd
 	text.Text = quest.text
 
 	local track = Widgets.frame(row, "Track", COLOR.Background, 0.25)
-	track.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 32)
-	track.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, BAR_HEIGHT)
+	track.Position = UDim2.fromOffset(left, 32)
+	track.Size = UDim2.new(1, across, 0, BAR_HEIGHT)
+	Widgets.round(track)
 	local fill = Widgets.frame(track, "Fill", COLOR.TextSecondary, 0)
-	fill.Size = UDim2.fromScale(0, 1)
+	Widgets.round(fill)
+	Widgets.setFill(fill, 0, BAR_HEIGHT)
 
 	local count = Widgets.label(row, "Count", FONT.Numeric, TEXT.Small, COLOR.TextSecondary)
-	count.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 32 + BAR_HEIGHT + 4)
-	count.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Small + 2)
+	count.Position = UDim2.fromOffset(left, 32 + BAR_HEIGHT + 4)
+	count.Size = UDim2.new(1, across, 0, TEXT.Small + 2)
 	count.Text = ""
 
 	table.insert(questRows, { id = quest.id, fill = fill, count = count, text = text })
@@ -865,7 +873,7 @@ local function refreshQuests()
 			row.tween = nil
 		end
 		if not row.tween then
-			row.fill.Size = UDim2.fromScale(share, 1)
+			Widgets.setFill(row.fill, share, BAR_HEIGHT)
 		end
 		row.goal = share
 
@@ -1014,7 +1022,8 @@ local function layoutFooter()
 	--[[ The full touch height on a phone, inset only on a desktop where the
 	     pointer is exact. ]]
 	local buttonHeight = if touch then PANEL.RowHeightTouch else foot - 10
-	footRule.Position = UDim2.new(0, 0, 1, -foot)
+	-- A gap over the buttons, which have a line of their own.
+	footRule.Position = UDim2.new(0, 0, 1, -foot - RULE_LIFT)
 	claimButton.Size = UDim2.fromOffset(CLAIM_WIDTH, buttonHeight)
 	toggleButton.Size = UDim2.fromOffset(RECORD.ToggleWidth, buttonHeight)
 
@@ -1156,6 +1165,26 @@ local function applyView(view: string)
 	toggleLabel.Text = if onRecord then "THE PASS" else "SERVICE RECORD"
 end
 
+--[[ The other view, by the toggle or by a controller's bumpers. The player's pick is
+     kept for the session: from here on every open shows what they last chose rather
+     than what defaultView would. ]]
+local function switchView()
+	state.chosen = if state.view == "record" then "pass" else "record"
+	applyView(state.chosen)
+	refresh()
+	if state.view == "record" then
+		record:fillIn()
+	end
+	UiSound.play(AudioConfig.UI.MenuConfirm)
+end
+
+--[[ Where a pad lands on a view: on the first tier, or on the toggle when the record
+     is up. The record's first title sits below all of its ladders, and selecting it
+     would scroll them out of sight. ]]
+local function viewLanding(): GuiButton?
+	return if state.view == "record" then toggleButton else state.firstRow
+end
+
 --[[ The view an open starts on: the player's own pick once they have made one
      this session; else the record when the pass is finished, since nothing is
      left on it to buy and the record keeps moving; else the record when it is
@@ -1265,28 +1294,28 @@ local function buildBanner()
 	local banner = Widgets.frame(panel, "Banner", COLOR.PanelRaised, PANEL.RaisedFill)
 	banner.Position = UDim2.fromOffset(LAYOUT.PanelPadding, HEADER_HEIGHT + LAYOUT.PanelPadding)
 	banner.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, BANNER_HEIGHT)
-	Widgets.stroke(banner, COLOR.Border)
+	Widgets.edge(banner, SHAPE.Tile)
 
 	--[[ The accent stripe down the left edge. Every raised surface in this
 	     interface earns one; without it a filled rectangle reads as a hole rather
 	     than as a card. ]]
-	local edge = Widgets.frame(banner, "Edge", COLOR.Accent, 0)
-	edge.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 1, 0)
+	Widgets.stripe(banner, "Edge", COLOR.Accent)
 
 	local caption = Widgets.label(banner, "Caption", FONT.Body, TEXT.Tiny, COLOR.TextDim)
-	caption.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 6, 8)
+	caption.Position = UDim2.fromOffset(Widgets.StripeText, 8)
 	caption.Size = UDim2.fromOffset(120, TEXT.Tiny + 2)
 	caption.Text = "LEVEL"
 
 	levelLabel = Widgets.label(banner, "Level", FONT.Display, TEXT.Display, COLOR.TextPrimary)
-	levelLabel.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 4, LEVEL_TOP)
+	levelLabel.Position = UDim2.fromOffset(Widgets.StripeText, LEVEL_TOP)
 	levelLabel.Size = UDim2.fromOffset(120, TEXT.Display)
 	levelLabel.Text = "1"
 
 	-- Written by refreshBanner: the grade's colour, as wide as the number.
 	levelRule = Widgets.frame(banner, "GradeRule", COLOR.TextDim, 0)
-	levelRule.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 4, LEVEL_RULE_TOP)
+	levelRule.Position = UDim2.fromOffset(Widgets.StripeText, LEVEL_RULE_TOP)
 	levelRule.Size = UDim2.fromOffset(TAG.MinWidth, LAYOUT.BorderThickness)
+	Widgets.round(levelRule)
 
 	--[[ RichText: the grade in TextDim, then the callsign in its accent. Accent
 	     is the line's own colour, which the callsign takes when no accent is
@@ -1302,11 +1331,14 @@ local function buildBanner()
 	local track = Widgets.frame(banner, "XpTrack", COLOR.Background, 0.25)
 	track.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 132, 44)
 	track.Size = UDim2.new(1, -(LAYOUT.PanelPadding * 2 + 132 + 150), 0, BAR_HEIGHT)
+	Widgets.round(track)
 	-- Made first, so the committed fill draws over it.
 	pendingFill = Widgets.frame(track, "Pending", COLOR.AccentDim, 0)
-	pendingFill.Size = UDim2.fromScale(0, 1)
 	xpFill = Widgets.frame(track, "Fill", COLOR.Accent, 0)
-	xpFill.Size = UDim2.fromScale(0, 1)
+	for _, fill in { pendingFill, xpFill } do
+		Widgets.round(fill)
+		Widgets.setFill(fill, 0, BAR_HEIGHT)
+	end
 
 	xpLabel = Widgets.label(banner, "Xp", FONT.Numeric, TEXT.Small, COLOR.TextSecondary)
 	xpLabel.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 132, 44 + BAR_HEIGHT + 4)
@@ -1353,10 +1385,8 @@ local function buildStreak()
 	     buildQuests, which uses the quest's own index. ]]
 	card.LayoutOrder = 0
 	card.Size = UDim2.new(1, 0, 0, STREAK_CARD_HEIGHT)
-	Widgets.stroke(card, COLOR.Accent)
-
-	local edge = Widgets.frame(card, "Edge", COLOR.Accent, 0)
-	edge.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 1, 0)
+	-- The line round it is the same orange: a stripe inside that would be two beside each other.
+	Widgets.edge(card, SHAPE.Tile, COLOR.Accent)
 
 	streakLabel = Widgets.label(card, "Days", FONT.Heading, TEXT.Small, COLOR.TextPrimary)
 	streakLabel.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 8)
@@ -1385,7 +1415,7 @@ local function buildStreak()
 	streakButton.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, STREAK_BUTTON_HEIGHT)
 	streakButton.BackgroundColor3 = COLOR.PanelRaised
 	streakButton.BackgroundTransparency = PANEL.ActionFill
-	local stroke = Widgets.stroke(streakButton, COLOR.Border)
+	local stroke = Widgets.edge(streakButton, SHAPE.Row)
 
 	streakButtonLabel = Widgets.label(streakButton, "Label", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
 	streakButtonLabel.Size = UDim2.fromScale(1, 1)
@@ -1439,11 +1469,9 @@ local function buildTierRow(index: number, reward: ProgressionConfig.PassTier)
 	local button = Widgets.button(tierList, "Tier" .. index)
 	button.LayoutOrder = index
 	button.Size = UDim2.new(1, -PANEL.ScrollBarWidth - 2, 0, TIER_ROW_HEIGHT)
-
-	local mark = Widgets.frame(button, "Mark", COLOR.Border, 0)
-	mark.AnchorPoint = Vector2.new(0, 0.5)
-	mark.Position = UDim2.fromScale(0, 0.5)
-	mark.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 0.6, 0)
+	Widgets.round(button, SHAPE.Row)
+	local plate = Widgets.plate(button)
+	local mark = Widgets.stripe(button, "Mark", COLOR.Border)
 
 	--[[ Anchored on its left middle: the claim's pop (RowBank, below) grows the
 	     name out of its own first letter, and at the full ClaimPunch the
@@ -1451,7 +1479,7 @@ local function buildTierRow(index: number, reward: ProgressionConfig.PassTier)
 	     phone. ]]
 	local name = Widgets.label(button, "Name", FONT.Heading, TEXT.Body, COLOR.TextDim)
 	name.AnchorPoint = Vector2.new(0, 0.5)
-	name.Position = UDim2.new(0, LAYOUT.PanelPadding, 0.5, 0)
+	name.Position = UDim2.new(0, Widgets.StripeText, 0.5, 0)
 	name.Size = UDim2.new(0.62, 0, 1, 0)
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 	--[[ Written here as well as in refreshTiers so the track reads correctly on
@@ -1465,16 +1493,11 @@ local function buildTierRow(index: number, reward: ProgressionConfig.PassTier)
 	cost.Size = UDim2.new(0.36, 0, 1, 0)
 	cost.TextXAlignment = Enum.TextXAlignment.Right
 
-	local under = Widgets.rule(button, "Under", COLOR.Border)
-	under.AnchorPoint = Vector2.new(0, 1)
-	under.Position = UDim2.fromScale(0, 1)
-	under.BackgroundTransparency = 0.6
-
 	trove:connect(button.Activated, function()
 		wearTier(index)
 		refresh()
 	end)
-	Widgets.rowHover(trove, button)
+	Widgets.rowHover(trove, button, nil, plate)
 
 	if index == 1 then
 		state.firstRow = button
@@ -1524,6 +1547,7 @@ local function build()
 	questHolder.Size = UDim2.new(QUEST_WIDTH, -LAYOUT.PanelPadding, 1, bodyHeight - SECTION_LABEL_HEIGHT)
 	questHolder.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	Widgets.list(questHolder, LAYOUT.ElementGap)
+	Widgets.lineRoom(questHolder)
 
 	buildStreak()
 
@@ -1534,10 +1558,14 @@ local function build()
 	weekCaption.TextYAlignment = Enum.TextYAlignment.Bottom
 	weekCaption.Text = "THIS WEEK"
 
-	-- Follows the view: THE PASS or SERVICE RECORD. See applyView.
-	passCaption = Widgets.label(panel, "PassCaption", FONT.Heading, TEXT.Small, COLOR.TextDim)
-	passCaption.Position = UDim2.new(QUEST_WIDTH, LAYOUT.PanelPadding + COLUMN_GAP, 0, top)
-	passCaption.Size = UDim2.new(1 - QUEST_WIDTH, 0, 0, SECTION_LABEL_HEIGHT)
+	--[[ Follows the view: THE PASS or SERVICE RECORD. See applyView. In a row of its
+	     own, only as wide as the longer of the two and a sign at either end of it
+	     (UI/TabKeys): the record's counts have the rest of the line. ]]
+	viewRow = Widgets.frame(panel, "Views", COLOR.Panel, 1)
+	viewRow.Position = UDim2.new(QUEST_WIDTH, LAYOUT.PanelPadding + COLUMN_GAP, 0, top)
+	viewRow.Size = UDim2.fromOffset(VIEW_ROW_WIDTH, SECTION_LABEL_HEIGHT)
+	passCaption = Widgets.label(viewRow, "PassCaption", FONT.Heading, TEXT.Small, COLOR.TextDim)
+	passCaption.Size = UDim2.fromScale(1, 1)
 	passCaption.Text = "THE PASS"
 
 	tierList = Widgets.scroller(panel, "Tiers")
@@ -1564,10 +1592,9 @@ local function build()
 	})
 	record.root.Position = UDim2.new(QUEST_WIDTH, LAYOUT.PanelPadding + COLUMN_GAP, 0, top)
 
-	footRule = Widgets.frame(panel, "FootRule", COLOR.Border, 0)
+	footRule = Widgets.glow(panel, "FootRule", COLOR.Border)
 	footRule.AnchorPoint = Vector2.new(0, 1)
-	footRule.Position = UDim2.new(0, 0, 1, -FOOTER_HEIGHT)
-	footRule.Size = UDim2.new(1, 0, 0, LAYOUT.BorderThickness)
+	footRule.Position = UDim2.new(0, 0, 1, -FOOTER_HEIGHT - RULE_LIFT)
 
 	--[[ Wrapped, and scaled down only when it must: the size constraint keeps
 	     it at Small wherever it fits (every phone, every desktop), and lets a
@@ -1595,7 +1622,7 @@ local function build()
 	toggleButton.Size = UDim2.fromOffset(RECORD.ToggleWidth, FOOTER_HEIGHT - 10)
 	toggleButton.BackgroundColor3 = COLOR.PanelRaised
 	toggleButton.BackgroundTransparency = PANEL.RaisedFill
-	local toggleStroke = Widgets.stroke(toggleButton, COLOR.Border)
+	local toggleStroke = Widgets.edge(toggleButton, SHAPE.Row)
 
 	toggleLabel = Widgets.label(toggleButton, "Label", FONT.Heading, TEXT.Body, COLOR.TextSecondary)
 	toggleLabel.Size = UDim2.fromScale(1, 1)
@@ -1603,17 +1630,7 @@ local function build()
 	toggleLabel.Text = "SERVICE RECORD"
 	Widgets.outlineHover(trove, toggleButton, toggleStroke)
 
-	trove:connect(toggleButton.Activated, function()
-		--[[ The player's pick, kept for the session: from here on every open
-		     shows what they last chose rather than what defaultView would. ]]
-		state.chosen = if state.view == "record" then "pass" else "record"
-		applyView(state.chosen)
-		refresh()
-		if state.view == "record" then
-			record:fillIn()
-		end
-		UiSound.play(AudioConfig.UI.MenuConfirm)
-	end)
+	trove:connect(toggleButton.Activated, switchView)
 
 	claimButton = Widgets.button(panel, "Claim")
 	claimButton.AnchorPoint = Vector2.new(1, 1)
@@ -1621,7 +1638,7 @@ local function build()
 	claimButton.Size = UDim2.fromOffset(CLAIM_WIDTH, FOOTER_HEIGHT - 10)
 	claimButton.BackgroundColor3 = COLOR.PanelRaised
 	claimButton.BackgroundTransparency = PANEL.ActionFill
-	local claimStroke = Widgets.stroke(claimButton, COLOR.Border)
+	local claimStroke = Widgets.edge(claimButton, SHAPE.Row)
 
 	claimLabel = Widgets.label(claimButton, "Label", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
 	claimLabel.Size = UDim2.fromScale(1, 1)
@@ -1733,10 +1750,7 @@ function CareerController:open()
 	fillOnOpen()
 	setSuppressed(not menuIsOpen())
 	claimCursor(true)
-	--[[ A pad lands on the first tier, or on the toggle when the record is up:
-	     the record's first title sits below all of its ladders, and selecting
-	     it would scroll them out of sight on open. ]]
-	GamepadFocus.capture(if state.view == "record" then toggleButton else state.firstRow)
+	GamepadFocus.capture(viewLanding())
 	UiSound.play(AudioConfig.UI.MenuConfirm)
 end
 
@@ -1857,6 +1871,11 @@ function CareerController:start()
 
 	trove:add(WayBack.on(gui, function()
 		CareerController:close()
+	end))
+	-- Two views, so either bumper is the other one.
+	trove:add(TabKeys.on(gui, viewRow, function()
+		switchView()
+		return viewLanding()
 	end))
 end
 

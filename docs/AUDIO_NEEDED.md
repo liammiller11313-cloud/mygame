@@ -96,6 +96,7 @@ Each needs to be identifiable in under half a second through a firefight.
 | **Boomer heave** (`BoomerHeave`) | A stand-in today — the same groan, lower and louder. Wanted: a retch. It starts the vomit and plays again as that lands, so nobody may mistake it for the gurgle. |
 | **Spitter hiss** (`SpitterIdle`) | A stand-in today — the Hunter's growl pitched well above everything the Hunter does with it. Wanted: a hiss, nothing like a growl. Heard every 4 s while it walks up or backs off to reload, and as it rears up to spit. |
 | **Adrenaline shot** | A stand-in today — the survivor's gasp, pitched down. Wanted: the injector itself. A hard click and a hiss, then the gasp on top. It carries further than the pill bottle on purpose, because a teammate hearing it has learned that somebody is about to run at something. |
+| **Slide** (`Footstep.Slide`) | A stand-in today — the dirt impact, pitched well down and looped. Wanted: about a second of cloth and boot scraping along concrete, with a hard start and a soft end, one that loops without a seam for a long ramp. It is heard by everybody near, and most often by the player doing it, so it must not be harsh. |
 | **Witch cry** | Distant, quiet sobbing. Audible from very far away, and genuinely unsettling. This one should make players *slow down*. |
 | **Witch summon** | A rising wail that resolves into a scream — the moment she calls the horde. Everyone in the round should know what just happened. |
 | **Witch startle** | A shriek, then silence. |
@@ -227,22 +228,22 @@ mono and heard through a wall.
 
 ---
 
-## Campaign — eleven stand-ins
+## Campaign — thirteen stand-ins
 
 Campaign, the third mode, has its own cues in `AudioConfig.Campaign`: the light
 towers and their puzzles, the radio mast and the helicopter. Every one of them
 **borrows a sample the bank already has** — the puzzle generator's start-up and
 hum, the generator panel's fault and solved sounds, the loot-room gate, a metal
-and a glass impact — pitched away from the cue each one borrows from, so they all
-play and none of them is right. All eleven are live in Campaign rounds (on the
-menu since alpha52): `TowerThreat` and `TowerBlown` only when a boss or a crowd
-goes for a lit tower, the three `Puzzle` cues at a light tower's junction box
-while its puzzle is being worked, and `RotorLoop` in the escape and in the
+and a glass impact, the Tesla rifle's shot and hum — pitched away from the cue each
+one borrows from, so they all play and none of them is right. All thirteen are live
+in Campaign rounds (on the menu since alpha52): `TowerThreat` and `TowerBlown` only
+when a boss or a crowd goes for a lit tower, the three `Puzzle` cues and the two
+`Fuse` cues at a light tower's junction box, and `RotorLoop` in the escape and in the
 cutscene preview. The Campaign card also borrows four cues from the UI motion
 pass above: `Stamp`, `TeammateDown`, `Saved` and `InLight`. How a round plays:
 `docs/CAMPAIGN.md`.
 
-Replace the `id` in that row. The three loops (`TowerRun`, `MastHum`,
+Replace the `id` in that row. The four loops (`TowerRun`, `FuseHum`, `MastHum`,
 `RotorLoop`) must **loop seamlessly**, with no fade at either end; the rest are
 one-shots. Each tower and the mast play from where they stand, so a team hears
 a tower start up streets away.
@@ -254,9 +255,11 @@ a tower start up streets away.
 | **TowerLit** | A tower's lamps blaze on | The loot-room gate opening, pitched up | 1–2 s | A **"lights on" clunk**: a heavy contactor slamming in as four floodlights strike, with the ballast's whine rising under it. |
 | **TowerThreat** | A Tank (or a Metallic, or the Bacteria Monster) is standing on a lit tower and about to knock it out | A metal impact, pitched down | under 1 s | A **metal clang**: something huge hitting the trailer's steel. It has to cut through a Tank fight. |
 | **TowerBlown** | A tower is knocked out or overrun and goes dark | A glass impact, pitched down | 1–2 s | A **sputter and pop**: the generator coughing out and a lamp bursting, then nothing. |
-| **PuzzleClunk** | A sealed light tower's puzzle solved by a fuse fitted in its junction box, or by its switches set; from the box, heard 90 studs out | A metal impact, pitched well down | under 1 s | A **heavy electrical clunk**: a fuse or a big switch going home. Short. |
+| **PuzzleClunk** | A fuse fitted in a light tower's junction box, or its switches set; from the box, heard 90 studs out | A metal impact, pitched well down | under 1 s | A **heavy electrical clunk**: a fuse or a big switch going home. Short. |
 | **PuzzleFault** | A wrong code, a wrong switch order or a generator panel's FAULT at a light tower's junction box; heard 60 studs out | The generator panel's fault, pitched a little down | under 1 s | A **short electrical buzz**: a refusal heard only near the box. |
 | **PuzzleReady** | Any light tower's puzzle done: the box reads READY and its lamp turns green; heard 140 studs out | The generator panel's solved chime, pitched down | 1–2 s | A **relay closing**: a contactor's thunk with a hum rising under it, the tower ready to light. |
+| **FuseSpark** | The wires behind a light tower's fuse joined up (CONNECT THE FUSE), as the box turns READY; from the fuse, heard 70 studs out | The Tesla rifle's shot, pitched up | under 1 s | A **spark catching**: one crack of electricity across a gap, and gone. |
+| **FuseHum** | Loops at that junction box from then on, only for somebody close to it | The Tesla rifle's idle hum, pitched down and quiet | 2–4 s loop | A **small live hum**: current in an old fuse, just heard from beside the box. |
 | **MastPowerOn** | POWER ON at the radio mast: the finale starts; carries 420 studs | The generator start-up, pitched far down | 3–5 s | The **radio mast powering on**: a heavy breaker slam, then a rising transformer hum. Heavy, low and far-carrying. |
 | **MastHum** | Loops at the radio mast through the finale | The generator hum, pitched far down | 3–6 s loop | A **transformer hum**: low mains hum with a little crackle in it, heard from 160 studs. |
 | **RotorLoop** | The helicopter in the escape cutscene, from the helicopter itself | The generator hum, pitched down to a thump | 3–6 s loop | A **helicopter rotor**: the heavy beat of the blades over a turbine's whine, close enough to feel. |
@@ -265,7 +268,12 @@ Creator Store terms that tend to find these: `generator start`, `diesel engine
 start`, `engine idle loop`, `light switch clunk`, `breaker switch`, `power on`,
 `electrical hum`, `transformer hum`, `metal clang`, `light bulb pop`, `power
 down`, `helicopter loop`, `rotor loop`, `fuse box`, `electrical buzz`, `relay
-click`, `contactor`.
+click`, `contactor`, `electric spark`.
+
+One more plays on the screen alone, in `AudioConfig.Generator`: **Current**, a tick
+for each tile the current gets into on the fuse's board, rising from the fuse to the
+lamp. It is the generator panel's press today, pitched well up. Wanted: a **tiny
+electric tick**, under 0.1 s, clean enough to hear ten times in a second.
 
 ---
 

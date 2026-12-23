@@ -97,6 +97,7 @@ local INDICATOR = UITheme.DamageIndicator
 local LIFE = UITheme.Lifeline
 local MOTION = UITheme.Motion
 local NAMETAG = UITheme.Nametag
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 
 local CUE = AudioConfig.UI
@@ -129,6 +130,8 @@ local PIPS = 0.8
      square with its border; the tail under it points at the thing. ]]
 local MARK_HALF = CALLOUT.Mark / 2 + CALLOUT.Stroke
 local TAIL_REACH = CALLOUT.Tail / math.sqrt(2)
+-- The point of the tail, which is no sharper than the square it hangs from.
+local TAIL_ROUND = 2
 -- From the square's middle up to the first line of words, or down to it, or across.
 local WORDS_GAP = MARK_HALF + CALLOUT.Clear
 -- The words' outline: they are read over the whole of the world, like a beacon's.
@@ -505,7 +508,7 @@ local function hint()
 	end
 	state.hinted = true
 	local scheme = input:getScheme()
-	local key = if scheme == "Touch" then "PING" else Glyph.forAction("Ping", scheme, input)
+	local key = if scheme == "Touch" then "PING" else Glyph.spelled(Glyph.forAction("Ping", scheme, input))
 	if key ~= "" then
 		say("", string.format("Hold %s to say something.", key))
 	end
@@ -632,14 +635,11 @@ local function wordsLabel(parent: Instance, name: string, size: number, color: C
 	return label
 end
 
-local function outlined(frame: Frame, color: Color3): UIStroke
-	local stroke = Instance.new("UIStroke")
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.LineJoinMode = Enum.LineJoinMode.Miter
-	stroke.Thickness = CALLOUT.Stroke
-	stroke.Color = color
+-- Not Widgets.edge: how see-through this line is, is paint's to write.
+local function outlined(frame: Frame, radius: number): UIStroke
+	Widgets.round(frame, radius)
+	local stroke = Widgets.stroke(frame, COLOR.Background, CALLOUT.Stroke)
 	stroke.Transparency = 1
-	stroke.Parent = frame
 	return stroke
 end
 
@@ -664,13 +664,13 @@ local function newSign(owner: Player, chip: boolean): Sign
 		tail.Position = UDim2.fromOffset(0, CALLOUT.Mark / 2)
 		tail.Size = UDim2.fromOffset(CALLOUT.Tail, CALLOUT.Tail)
 		tail.Rotation = 45
-		tailStroke = outlined(tail, COLOR.Background)
+		tailStroke = outlined(tail, TAIL_ROUND)
 	end
 	local box = Widgets.frame(holder, "Box", COLOR.Panel, 1)
 	-- Hung from its middle, which is what a UIScale scales it about.
 	box.AnchorPoint = Vector2.new(0.5, 0.5)
 	box.Size = UDim2.fromOffset(CALLOUT.Mark, CALLOUT.Mark)
-	local stroke = outlined(box, COLOR.Background)
+	local stroke = outlined(box, if chip then SHAPE.Row else SHAPE.Piece)
 	if not chip then
 		icon = Widgets.frame(box, "Picture", COLOR.Panel, 1)
 		icon.AnchorPoint = Vector2.new(0.5, 0.5)

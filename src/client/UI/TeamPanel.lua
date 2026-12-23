@@ -1,7 +1,7 @@
 --!strict
 --[[
-	TeamPanel — what a survivor panel says: the one word on its right, and the
-	colours that say whose panel it is.
+	TeamPanel — what a survivor panel says: the one word on its right, how much of
+	the name there is room for beside it, and the colours that say whose panel it is.
 
 	HudController builds the panels, sizes them and moves their bars, and BarFx is
 	what they do when somebody is hit. There is room for one word, so which one it
@@ -33,8 +33,10 @@ local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local HelpClock = require(script.Parent.HelpClock)
+local TouchLayout = require(script.Parent.TouchLayout)
 
 local COLOR = UITheme.Color
+local FONT = UITheme.Font
 local LA = Attributes.Loadout
 local PA = Attributes.Player
 local SLOT = Enums.Slot
@@ -87,6 +89,10 @@ export type Panel = {
 	stripe: Frame,
 	stripeRest: Color3,
 	name: TextLabel,
+	strike: Frame,
+	status: TextLabel,
+	statusText: string,
+	bar: Frame,
 	-- The seconds the word is counting down, or nil while it is not a countdown.
 	seconds: number?,
 }
@@ -134,9 +140,10 @@ function TeamPanel.words(record: Panel): (string, Color3)
 	elseif survivorState == STATE.Dead then
 		return "DEAD", COLOR.Danger
 	elseif survivorState == STATE.Incapacitated then
-		return "HELP!", COLOR.HealthIncap
+		-- The red the words use. The bar's, which these were in, is too dark to read letters in.
+		return "HELP!", COLOR.Danger
 	elseif survivorState == STATE.LedgeHanging then
-		return "HANGING", COLOR.HealthIncap
+		return "HANGING", COLOR.Danger
 	elseif survivorState == STATE.Pinned then
 		local by = Attributes.get(target, PA.PinnedBy, "")
 		return if by ~= "" then string.upper(by) else "PINNED", COLOR.Danger
@@ -162,12 +169,57 @@ function TeamPanel.isStale(record: Panel): boolean
 	return record.seconds ~= nil and HelpClock.seconds(record.player) ~= record.seconds
 end
 
+--[[ What is kept between the name and the word, and the least that is kept for a
+     word while there is none: BarFx writes UP there, and never asks. ]]
+local BETWEEN = 8
+local LEAST_WORD = 18
+-- The line through a dead player's name: how thick, and how far past the letters it goes.
+local STRIKE = 2
+local STRIKE_PAST = 3
+
+--[[
+	Fits the name to what the word beside it leaves of the panel, and strikes it out
+	when they are dead.
+
+	The name had the same hundred pixels whatever was on its right, so a long one was
+	cut short next to nothing, on your own panel most of all. The two of them are as
+	wide together as the bar under them. Called when either has changed.
+
+	A panel that is out used to have an X drawn across it from corner to corner, two
+	thin lines at eleven degrees through the name and the word that say who it was
+	and what happened. One line through the name says the same, as it does for a boss
+	and a special that are dead, and the word is left to be read.
+]]
+function TeamPanel.fit(record: Panel)
+	local across = record.bar.Size.X.Offset
+	if across <= 0 then
+		-- Built and not laid out yet: whoever lays it out asks again.
+		return
+	end
+	local word = 0
+	if record.statusText ~= "" then
+		word = TouchLayout.textWidth(record.statusText, record.status.TextSize, FONT.Body)
+	end
+	word = math.clamp(math.ceil(word), LEAST_WORD, record.status.Size.X.Offset)
+	local name = record.name
+	local room = across - word - BETWEEN
+	name.Size = UDim2.fromOffset(room, name.Size.Y.Offset)
+
+	local dead = record.state == STATE.Dead
+	record.strike.Visible = dead
+	if dead then
+		local long = math.min(TouchLayout.textWidth(name.Text, name.TextSize, FONT.Heading), room)
+		record.strike.Position = UDim2.new(0, -STRIKE_PAST, 0.5, 1)
+		record.strike.Size = UDim2.fromOffset(math.ceil(long) + STRIKE_PAST * 2, STRIKE)
+	end
+end
+
 --[[
 	Whose panel it is: the stripe and the name, in the survivor's own colour.
 
 	Black and white takes the colour out of both, and so does being dead or away,
-	so that the word is the one coloured thing left on the panel. `stripeRest` is
-	what BarFx ends a stripe flash on.
+	so that the word, and the line through a dead player's name, are the one coloured
+	thing left on the panel. `stripeRest` is what BarFx ends a stripe flash on.
 ]]
 function TeamPanel.paint(record: Panel)
 	local gone = record.state == STATE.Dead or record.state == STATE.Spectating

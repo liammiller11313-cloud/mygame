@@ -11,8 +11,8 @@
 
 	── WHAT MAY BE PREDICTED, AND WHAT MAY NOT ─────────────────────────────────
 	Predicted here: muzzle flash, tracer, recoil, shake, fire sound, the ammo
-	count, and the reload clock. Every one of those is presentation the server
-	will agree with or quietly correct.
+	count, the reload clock, and which gun is in hand (slotInHand). Every one of
+	those is presentation the server will agree with or quietly correct.
 
 	Never predicted: a hit, a damage number, a kill, a state change. Those arrive
 	as HitConfirmed / GoreEvent and belong to the controllers that own them. A
@@ -30,8 +30,9 @@
 	line-for-line mirror of BallisticsService's:
 
 	    base   = isAiming and spreadAim or spreadHip
-	    base  += spreadMoving          while actually moving
+	    base  += spreadMoving          while actually moving, but not in a slide
 	    cone   = min(base + bloom, max(spreadMax, base))
+	    cone  *= CrouchSpreadMultiplier while crouched, or in a slide
 	    bloom += bloomPerShot          after the shot
 	    bloom -= bloomRecovery * dt    continuously
 
@@ -390,6 +391,22 @@ local function isMoving(): boolean
 	return velocity.X * velocity.X + velocity.Z * velocity.Z > MOVING_SPEED_SQUARED
 end
 
+--[[ In a slide, from the frame the key went down. The server has been told before any
+     shot that follows, so its cone changes on the same shot this one does. ]]
+local function isSliding(): boolean
+	local slides = Registry.find("SlideController")
+	return slides ~= nil and slides:isSliding()
+end
+
+-- Crouched, by the server's word for it. SlideController knows when that is about to change.
+local function isCrouched(): boolean
+	local slides = Registry.find("SlideController")
+	if slides then
+		return slides:isCrouched()
+	end
+	return Attributes.get(player, PA.IsCrouching, false) == true
+end
+
 local function survivorState(): string
 	return Attributes.get(player, PA.State, STATE.Spectating)
 end
@@ -418,7 +435,9 @@ local function coneFor(): number
 		return 0
 	end
 	local base = if state.aiming then definition.spreadAim else definition.spreadHip
-	if isMoving() then
+	-- A slide is the fastest anybody goes and the steadiest: nothing under the gun is taking steps.
+	local sliding = isSliding()
+	if not sliding and isMoving() then
 		base += definition.spreadMoving
 	end
 	-- max() guards a definition whose spreadMax sits under its own base spread:
@@ -429,7 +448,7 @@ local function coneFor(): number
 	     BallisticsService.coneFor does, off the same server-owned attribute —
 	     the crosshair renders this and the server fires it, so the two agreeing
 	     is the whole contract. ]]
-	if Attributes.get(player, PA.IsCrouching, false) then
+	if sliding or isCrouched() then
 		cone *= GameConfig.Survivor.CrouchSpreadMultiplier
 	end
 	return cone
@@ -486,6 +505,38 @@ local function activeWeaponId(slot: string): string
 	return ""
 end
 
+--[[
+	The slot whose gun is in this player's hands: the one just asked for, from the
+	press on, and otherwise the one the server says.
+
+	A swap used to come up when the server had answered, a round trip after the
+	press. The shots fired meanwhile were the old gun's and the server threw them
+	away; a trigger pulled in that time was let go of again by the swap arriving; and
+	going round three weapons with a bumper was pressing at something that had not
+	moved yet. The request goes out before any shot from the new gun, so the server
+	has it in hand as well by the time one arrives.
+
+	Between this game's own guns only. An item and a classic Tool are put in the hand
+	by the server, and until it has done that the gun is still the thing on screen: the
+	last one asked for, or the one from before.
+]]
+local function slotInHand(): string
+	local active = Attributes.get(player, LA.ActiveSlot, Enums.Slot.Secondary)
+	local input = Registry.find("InputController")
+	local from = WeaponConfig.get(activeWeaponId(active))
+	if (from and from.nativeTool) or not input or typeof(input.getUnanswered) ~= "function" then
+		return active
+	end
+	local asked = input:getUnanswered()
+	for index = #asked, 1, -1 do
+		local to = WeaponConfig.get(activeWeaponId(asked[index]))
+		if to and not to.nativeTool then
+			return asked[index]
+		end
+	end
+	return active
+end
+
 local function endReload(finished: boolean)
 	if not state.reload then
 		return
@@ -514,7 +565,7 @@ end
 	attribute change rather than polled, so an idle player costs nothing.
 ]]
 local function refreshLoadout(force: boolean)
-	local slot = Attributes.get(player, LA.ActiveSlot, Enums.Slot.Secondary)
+	local slot = slotInHand()
 	local weaponId = activeWeaponId(slot)
 	local definition = if weaponId ~= "" then WeaponConfig.get(weaponId) else nil
 
@@ -810,18 +861,20 @@ local function drawTracers(origin: Vector3, direction: Vector3, seed: number, sp
 		visibly leaves the player's face. Same hit point, different line, and the
 		line is the only part anybody sees.
 
-		Falls back to the camera when there is no viewmodel — third person,
-		spectating — which is also the case where the two are close enough not to
-		matter.
+		With no viewmodel on screen (third person) it starts at the gun in the
+		character's own hands, as a teammate's does, and at the camera when there
+		is no such gun either.
 	]]
-	local visualOrigin = origin
 	local viewmodel = Registry.find("ViewmodelController")
-	if viewmodel and typeof(viewmodel.getMuzzlePosition) == "function" then
-		local ok, muzzlePosition = pcall(viewmodel.getMuzzlePosition, viewmodel)
-		if ok and typeof(muzzlePosition) == "Vector3" then
-			visualOrigin = muzzlePosition
-		end
+	local muzzle: Attachment? = nil
+	if viewmodel and typeof(viewmodel.getMuzzle) == "function" then
+		local ok, found = pcall(viewmodel.getMuzzle, viewmodel)
+		muzzle = if ok and typeof(found) == "Instance" then found else nil
 	end
+	if not muzzle and typeof(impacts.muzzleOf) == "function" then
+		muzzle = impacts:muzzleOf(player)
+	end
+	local visualOrigin = if muzzle then muzzle.WorldPosition else origin
 
 	local directions = ShotPattern.generate(direction, seed, definition.pellets, spread)
 	local count = math.min(#directions, MAX_PREDICTED_TRACERS)
@@ -836,7 +889,7 @@ local function drawTracers(origin: Vector3, direction: Vector3, seed: number, sp
 		local pellet = directions[index]
 		local hit = Workspace:Raycast(origin, pellet * range, params)
 		local endPosition = if hit then hit.Position else origin + pellet * range
-		impacts:drawTracer(visualOrigin, endPosition, definition.id, tint)
+		impacts:drawTracer(visualOrigin, endPosition, definition.id, tint, muzzle)
 	end
 end
 
@@ -1101,10 +1154,12 @@ end
 	moment the player was aiming hardest.
 
 	── AND IT IS GATED ON THE SLOT, NOT ON WHAT YOU CARRY ──────────────────────
-	It asks which slot is actually out rather than what is in the pack. The slot
-	attribute lags a SwitchSlot by one round trip, which means pressing 4 and
-	clicking inside a tenth of a second does nothing and wants a second click.
-	That is the right way round for the trade.
+	It asks what is actually in the hands (slotInHand) rather than what is in the
+	pack. An item is there a round trip after it was asked for, which means pressing
+	4 and clicking inside a tenth of a second does nothing and wants a second click.
+	That is the right way round for the trade. A gun is there at once: a trigger
+	pulled right after coming back to one from a bomb is that gun's, and the bomb
+	stays in the bag.
 
 	It delegates the WHICH to InputController, whose actions already resolve it,
 	rather than firing a remote from here. Named rather than referenced because
@@ -1118,7 +1173,7 @@ local TRIGGER_ACTION: { [string]: string } = {
 }
 
 local function useHeldConsumable(): boolean
-	local wanted = TRIGGER_ACTION[Attributes.get(player, LA.ActiveSlot, "")]
+	local wanted = TRIGGER_ACTION[slotInHand()]
 	if not wanted then
 		return false
 	end
@@ -1853,11 +1908,15 @@ function WeaponController:start()
 			end
 		end
 	end))
-	-- Reaching for another gun ends the hold on this one, now and not a round trip
-	-- later when it is in the player's hands.
+	-- Reaching for another gun ends the hold on this one and brings that one up, now
+	-- and not a round trip later. If the server is not having it, this one comes back.
 	if input.slotAsked then
 		trove:add(input.slotAsked:connect(function()
 			state.reloadPressedAt = 0
+			refreshLoadout(false)
+		end))
+		trove:add(input.slotDropped:connect(function()
+			refreshLoadout(false)
 		end))
 	end
 	trove:add(input:onBegan(Action.Shove):connect(function()
@@ -1870,9 +1929,12 @@ function WeaponController:start()
 	     rifle in hand sent the server a swing carrying a rifle's definition. ]]
 
 	-- Sprinting cancels the sights. You cannot run and aim, and letting the
-	-- player try is how they end up doing neither.
+	-- player try is how they end up doing neither. In a slide it asks for the run
+	-- that comes after it, and the sights stay up.
 	trove:add(input:onBegan(Action.Sprint):connect(function()
-		WeaponController:setAiming(false)
+		if not isSliding() then
+			WeaponController:setAiming(false)
+		end
 	end))
 
 	refreshLoadout(true)

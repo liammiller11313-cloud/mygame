@@ -1,7 +1,8 @@
 --!strict
 --[[
 	CutsceneSpotted — where the escape's Spotted camera stands, so that the
-	survivors are in its picture whatever they stand beside.
+	survivors are in its picture with the helicopter that finds them, whatever
+	they stand beside and whatever they wear.
 
 	── WHY ─────────────────────────────────────────────────────────────────────
 	Spotted is the moment the searchlight finds the team, and what it is for is
@@ -12,79 +13,94 @@
 	the lee of the mast's own hut, against a wall, in the two or three studs
 	between any two of those. From there the shot looked through the lattice at
 	half a helmet, with the helicopter behind the hut's roof; backed against a
-	wall it was pulled in front of the team, and showed nobody at all.
+	wall it was pulled in front of the team, and showed nobody at all. And in
+	the open, from straight behind somebody in a big round helmet, that helmet
+	stood in front of the helicopter.
 
 	── WHAT IT DOES ────────────────────────────────────────────────────────────
 	Once, just before the shot, it weighs the places a camera could stand
 	round the team against what is really there, and takes the best (STAGES):
 
-	  * the authored one (CutsceneTimeline's) first, and at once if it shows
-	    everybody: nothing of the map or the mast between the lens and any of
-	    them, each whole head in the picture, the helicopter in it and in the
-	    open too;
-	  * else round behind them, as low: straight behind and six studs off
-	    first, further back for a team spread out, a little higher to see over
-	    a shoulder, out to 80 degrees round, where the lens still holds them
-	    and the helicopter together;
-	  * and where no place behind them shows everybody with the helicopter
-	    from near enough to you (FAR_FROM), from beside and in front of them
-	    as well: the survivors alone, close, lit by the light that found them,
-	    with the helicopter out of the picture;
-	  * and where none of those will do, from over your head, all round you.
+	  * the authored one (CutsceneTimeline's) first, and at once if nothing is
+	    missing from it: every head whole, with room round it, and most of the
+	    helicopter in the open;
+	  * then round behind them, out to 80 degrees round, straight behind and
+	    six studs off first;
+	  * then all round them, lower, higher and further off: over a shoulder,
+	    over what stands in the way, from where a wider lens (WIDER) has
+	    everybody and the helicopter in together;
+	  * and last from close to you, all round: a passage or a niche two studs
+	    wide shows you only to a lens on its own line.
 
-	Best is the one that shows you, your whole face; then the most of the
-	others (every survivor within GROUP studs of you: one to four, or as many
-	as board), one of them half hidden sooner than none of the helicopter;
-	then with that in the shot, or else the survivors alone; then the nearest
-	to you and to the authored one. None of them stands in a wall, in the mast
-	or over a teammate, crosses the line the shots either side of it keep (the
-	helicopter faces the same way on screen across both cuts, Reduce Motion on
-	or off, or neither way), or cuts as a jump.
+	The best is (`worth`):
 
-	All of that is asked for with room to spare: your shoulders clear of what
-	you stand beside, the mast half a stud off every line of sight (ROOMY). A
-	gap of two or three studs between the mast and its hut has none to spare.
-	So where that search ends without the whole of your face, or with somebody
-	left out, the same places are weighed once more with the room a head needs
-	and no more (TIGHT); and while none of those has the whole of your face,
-	some from close in, all round you: a passage or a niche two studs wide
-	shows you only to a lens on its own line.
+	  1. one that shows you, most of your face;
+	  2. of those, the one that shows most: the faces of the others (every
+	     survivor within GROUP studs of you: one to four, or as many as board),
+	     the rest of yours, which counts double, and the helicopter, which
+	     counts for nearly one whole face. So part of a teammate goes sooner than
+	     the helicopter does, and the helicopter sooner than a teammate;
+	  3. with no more of the helicopter to be had than its searchlight, that;
+	     and with not even that the survivors alone, close, from the side the
+	     light that found them falls on;
+	  4. and of places that show as much, the nearest to you and to the
+	     authored one, with room round it (ROOMY, or it loses TIGHT_COST).
 
-	With no place even then (a gap a body hardly fits in, walled on both
-	sides) the shot plays from the authored one as it always did (placeCamera
-	pulls it in front of what is behind it), and the output says so.
+	The helicopter used to come after everybody's whole face, and between a
+	mast and its hut it was then left out on every screen. What finds them is
+	what the shot is about, and a shoulder in front of a chin costs it less.
+
+	None of the places stands in a wall, in the mast or over a teammate,
+	crosses the line the shots either side of it keep (the helicopter faces the
+	same way on screen across both cuts, Reduce Motion on or off, or neither
+	way), or cuts as a jump. With no place that shows anybody (a gap a body
+	hardly fits in, walled on both sides) the shot plays from the authored one
+	as it always did (placeCamera pulls it in front of what is behind it), and
+	the output says so.
 
 	What it settles goes on the frame (frame.spotted): CutsceneTimeline.camera
 	films from it, its look held low enough to keep those heads whole above the
 	bottom bar and turned enough to bring them well in from the side, its lens
-	closing in only as far as leaves the helicopter in with them; and the
-	searchlight comes to rest among those it shows. It touches nothing else, so
-	there is nothing to give back.
+	closing in only as far as leaves the helicopter in with them, or opened as
+	wide as that takes; and the searchlight comes to rest among those it shows.
+	It touches nothing else, so there is nothing to give back.
 
 	── HOW IT SEES ─────────────────────────────────────────────────────────────
-	Along the lines from the lens to a survivor's head and to either side of it,
-	and, for the whole of their face, to their chin, their crown and both
-	cheeks, two ways:
-	  * rays against everything the cutscene's rays see (the map, the mast's
-	    walls and legs), looking through what nobody can see (INVISIBLE);
-	  * and the radio mast's own parts by their shapes, however thin: a ray
-	    slips between a lattice's struts, and a camera does not. Anything of
-	    the mast within MAST_PAD of a line is in the way of it.
+	As the camera does, all through the shot and not at one instant: the
+	helicopter swings round to face the team, and the lens closes in. In the
+	way of a line from the lens to a head or to the helicopter are:
+	  * the survivors' own bodies, as they are dressed: a helmet, hair, a hat,
+	    what is on their back; and yours above all, as the camera stands nearest
+	    to you. Their own shoulders too, in front of their own face, for a lens
+	    low down and close by (`closely`);
+	  * what rays meet of everything the cutscene's rays see (the map, the
+	    mast's walls and legs), looking through what nobody can see (INVISIBLE);
+	  * and the radio mast's own parts, however thin: a ray slips between a
+	    lattice's struts, and a camera does not. Anything of the mast within a
+	    berth's `pad` of a line to a face is in the way of it, and so it is of
+	    the helicopter in the last look at a picture.
+	First with a few lines to each, so that a place which could not be better
+	than the best so far is let go for a ray or two (`weigh`); and a picture
+	about to be taken once more, closely, with a dozen over every head and all
+	of the helicopter's outline (`closely`). What the output says of a picture
+	is what that found.
 
 	── HOW IT IS CALLED ────────────────────────────────────────────────────────
 	CutsceneController.play() asks `watch` for a step and calls it every frame
 	before it places the camera; it does nothing until LEAD before the shot,
 	and from then on each frame weighs its share of the places that could be
-	left: as many as come to the same for every frame until the shot. So it is
-	settled in time at any frame rate, and no frame carries the rest of it. Only
-	a screen that starts the film with the shot already on weighs them all at
-	once, under its own opening black.
+	left: as many as come to the same for every frame until the shot, and no
+	more than there is time for (BUDGET, HURRY). So it is settled in time at any
+	frame rate, and no frame stands still for it. Only a screen that starts the
+	film with the shot already on weighs what it can at once (LATE), under its
+	own opening black.
 
 	`pick` is the choice on its own, given what is round the team as a World:
 	scripts/cutscene_previz.py ports it with a world of boxes, reading its
 	numbers from here, and fails if it leaves out, or lets anything stand in
-	front of, any of one to four survivors beside a mast, its hut, a building,
-	a wall, between two of them, and the rest of its SPOTTED_SCENES.
+	front of, any of one to four survivors, bare-headed or in helmets, beside a
+	mast, its hut, a building, a wall, between two of them, and the rest of its
+	SPOTTED_SCENES, or the helicopter where a place shows it with them.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -107,45 +123,63 @@ end
 type Frame = CutsceneTimeline.Frame
 type Spotted = CutsceneTimeline.Spotted
 
---[[ A survivor as the shot weighs them: their root, the middle, the bottom
-     and the top of their head, and their chest. ]]
-export type Body = { root: Vector3, head: Vector3, chin: Vector3, crown: Vector3, chest: Vector3 }
+--[[ Something that can stand in the way: as an upright egg, its middle, half
+     how wide it is and half how tall; or as a box, turned any way. ]]
+type Egg = { at: Vector3, wide: number, tall: number }
+type Box = { cf: CFrame, half: Vector3 }
 
---[[ How much room a place has to have (ROOMY, or TIGHT): how far out to
-     either side of a head its two side lines pass, how far the mast is kept
-     off every line, and how far the mast, and anything else, off the lens. ]]
-export type Berth = { shoulder: number, pad: number, mast: number, lens: number }
+--[[ A survivor as the shot weighs them: their root; the middle, the bottom and
+     the top of their head with what it is inside (a helmet, hair), and half
+     how wide that is; their chest; and all of them that can stand in the way
+     of something else: their trunk with its arms, and that head, a hat and
+     what is on their back (`bulk`). ]]
+export type Body = {
+	root: Vector3,
+	head: Vector3,
+	chin: Vector3,
+	crown: Vector3,
+	wide: number,
+	chest: Vector3,
+	trunk: Box,
+	bulk: { Egg },
+}
 
---[[ What is round the team, asked a line at a time, with the room it is to have:
+--[[ How much room there is at a place (ROOMY, or TIGHT): how far the mast is
+     kept off every line to a face, and how far the mast, and anything else, off
+     the lens. ]]
+export type Berth = { pad: number, mast: number, lens: number }
+
+--[[ What is round the team, asked a line at a time:
        sees    whether nothing at all stands between a camera at `eye` and
                `point`, up to `short` studs short of it;
-       masted  whether any of the radio mast does;
+       masted  whether any of the radio mast comes within `pad` of that line;
        lift    `spot` clear of the ground, nil where that is no place for it;
-       room    whether a lens at `eye` has air round it. ]]
+       room    whether a lens at `eye` has a berth's air round it. ]]
 export type World = {
-	sees: (eye: Vector3, point: Vector3, short: number, berth: Berth) -> boolean,
-	masted: (eye: Vector3, point: Vector3, short: number, berth: Berth) -> boolean,
+	sees: (eye: Vector3, point: Vector3, short: number) -> boolean,
+	masted: (eye: Vector3, point: Vector3, short: number, pad: number) -> boolean,
 	lift: (spot: Vector3) -> Vector3?,
 	room: (eye: Vector3, berth: Berth) -> boolean,
 }
 
 --[[ What came of it, for the output: how many it shows of how many
-     survivors, how many of those with some of their face hidden (`half`: past
-     a teammate's shoulder, or over low cover), you (2 all of your face, 1 some
-     of it, 0 not at all), the helicopter, from where, and how many places were
-     weighed. ]]
+     survivors, how many of those with some of their head out of sight (`half`:
+     behind a teammate, cover or their own shoulders, or over the picture's
+     edge), you (2 all of your head, 1 some of it, 0 not at all), the helicopter
+     (2 in the shot, 1 no more of it than its searchlight, 0 not), from where, and
+     how many places were weighed. ]]
 export type Report = {
 	shown: number,
 	half: number,
 	of: number,
 	you: number,
-	heli: boolean,
+	heli: number,
 	place: string,
 	tried: number,
 }
 
--- Called before every place, with how many there could still be, that one among them, for a caller spreading the work.
-type Pause = (left: number) -> ()
+-- Called before every place, with how many there could still be, that one among them, for a caller spreading the work: true is enough of it.
+type Pause = (left: number) -> boolean?
 
 -- ── the numbers ─────────────────────────────────────────────────────────────
 
@@ -158,49 +192,79 @@ type Pause = (left: number) -> ()
 local LEAD = 3
 local SLICE = 8
 --[[ And no more in one frame than BUDGET seconds of it while there are RUSH
-     seconds left or more: a place where everybody is seen costs many times one
-     where nobody is, and eight of those together would drop a frame. What a
-     frame leaves, the ones after it take (their share grows with it). ]]
+     seconds left or more, and HURRY after that: a place where everybody is seen
+     costs many times one where nobody is, and eight of those together would
+     drop a frame. What a frame leaves, the ones after it take (their share
+     grows with it). A machine too slow to have weighed them all by the shot
+     films from the best it has found: a place as good as most, where all that
+     was left at once would stop the film dead. A screen that only starts with
+     the shot already on has LATE for all of it, under its own opening black. ]]
 local BUDGET = 0.004
 local RUSH = 0.75
+local HURRY = 0.012
+local LATE = 0.2
 
 local GROUP = 30 -- studs from you within which a teammate is somebody the shot should show
---[[ No body's root nearer the lens than this: nearer, it fills the picture,
-     and inside about a stud and a half of any of it the lens fades it out
-     (CutsceneController's LENS_FADE_FAR). ]]
+--[[ No body's root nearer the lens than this: nearer, it fills the picture.
+     Nor the lens within FADED studs of anybody's head: the lens fades out what
+     it is that near (CutsceneController's LENS_FADE_FAR). ]]
 local NEAREST = 2.5
+local FADED = 1.5
 --[[ And not much further from you than FAR_FROM, by when you are getting small
      in it: every stud past that costs a place FAR_COST of the points `worth`
-     gives it (with the helicopter in the shot 50, one survivor more 100). ]]
+     gives it. A wider lens than Fov makes you as small as standing further
+     back does, and is counted as that. ]]
 local FAR_FROM = 9
 local FAR_COST = 6
+local FAR_COST_WITH = 3 -- with the helicopter in it, which is worth standing back for
+local WIDE_COST = 2
 --[[ A body between the lens and another hides them if the line to the middle
-     of their head passes within BODY studs of it and under the top of its
-     head, anywhere across it (DEEP studs before and past its middle). Their
-     whole face, FACE studs either side of that and down to the chin, is clear
-     of it only past its arms too: ARMS studs out, or over its shoulders
-     (SHOULDERS over its root). ]]
+     of their head passes within BODY studs of it (or within its own head, where
+     that is wider) and under the top of its head, anywhere across it (DEEP
+     studs before and past its middle). Their whole face, as far out as it
+     goes and down to the chin, is clear of it only past its arms too: ARMS
+     studs out, or over its shoulders (SHOULDERS over its root). ]]
 local BODY = 1.1
 local DEEP = 1
-local FACE = 0.6
+local FACE = 0.6 -- half how wide a bare head is
 local ARMS = 2.2
 local SHOULDERS = 1
-
---[[ A survivor is shown when the lines to the middle of their head and
-     SHOULDER studs to either side of it are clear: the side ones up to BESIDE
-     studs short of them, so a wall they lean on is beside them, not in front.
-     And all of their face is when those to their chin, their crown and CHEEK
-     studs to either side of its middle are too: cover no higher than a chin,
-     or a post between two of those lines, hides near half a head from a lens
-     that looked no further. ]]
+--[[ And somebody's own shoulders hide their face from a lens low down and close
+     by: a picture of somebody's arm, with them said to be in it. They are taken
+     for NECK lower than they are, or every chin would be half gone from behind. ]]
+local NECK = 0.25
+--[[ A survivor is shown when the line to the middle of their head is clear,
+     and by how many of those to their chin, their crown and CHEEK studs to
+     either side of its middle (more on a wider head) are: cover no higher than
+     a chin, or a post beside its middle, hides near half a head from a lens
+     that looked no further. And there is room round them where the lines
+     SHOULDER studs to either side are clear too, up to BESIDE studs short of
+     them, so a wall they lean on is beside them and not in front. ]]
 local SHOULDER = 1.1
 local BESIDE = 1.5
 local CHEEK = 0.5
+--[[ What a face is worth in a picture, by how many of those five points of it
+     are in sight: three, four, or all of it (`graded`), which is hopeful, since
+     a chin behind a shoulder is little of a head. A picture about to be taken
+     is judged by twelve points all over each head (`closely`): FACE_LOST less
+     for each of them out of sight but the first, or twice that for every one of
+     yours; nothing for a face with more than MOST_LOST of them gone; and with
+     more than HALF_LOST of yours, it does not show you as it should. Somebody
+     with more than NONE_LOST gone is not in it, for the output. With a
+     teammate right beside the line to a face it is worth CROWDED less, and
+     yours PRESSED. ]]
+local FACES = { 70, 90, 100 }
+local CROWDED = 10
+local PRESSED = 35
+local FACE_LOST = 15
+local HALF_LOST = 3
+local MOST_LOST = 6
+local NONE_LOST = 9
 --[[ And the mast crowds the picture where it comes within MAST_PAD of a line
      AROUND studs to either side: of places as good, the one without it wins. ]]
 local AROUND = 3
 
---[[ The mast's parts, as wide as this round each of them, stand in the way
+--[[ The mast's parts, as wide as MAST_PAD round each of them, stand in the way
      (half the gap between a lattice's struts); but the last REACHED studs to
      a survivor are left to the ray, or a strut beside their ear would count.
      No lens nearer than MAST_ROOM to one of them, nor LENS_ROOM to anything. ]]
@@ -208,19 +272,18 @@ local MAST_PAD = 0.5
 local REACHED = 1
 local MAST_ROOM = 1.5
 local LENS_ROOM = 1
-local ROOMY: Berth = { shoulder = SHOULDER, pad = MAST_PAD, mast = MAST_ROOM, lens = LENS_ROOM }
---[[ The same four for the second search: the side lines at the edges of the
-     head itself, the mast only just off them, and the lens nearer to things
-     (further than its near plane still, so it never sees into them). All of
-     the above asks for over three studs clear round a head, and between the
-     mast and its hut there are often two. What it finds loses TIGHT_COST, so
-     that a place with room round it, showing as much, keeps the shot. ]]
-local TIGHT_SHOULDER = 0.6
+local ROOMY: Berth = { pad = MAST_PAD, mast = MAST_ROOM, lens = LENS_ROOM }
+--[[ The least there may be of the same: the mast only just off the lines, and
+     the lens nearer to things (further than its near plane still, so it never
+     sees into them). All of the above asks for over three studs clear round a
+     head, and between the mast and its hut there are often two. A place with no
+     more room than that loses TIGHT_COST, so that one with room round it,
+     showing as much, keeps the shot. ]]
 local TIGHT_PAD = 0.2
 local TIGHT_MAST = 1
 local TIGHT_LENS = 0.6
 local TIGHT_COST = 10
-local TIGHT: Berth = { shoulder = TIGHT_SHOULDER, pad = TIGHT_PAD, mast = TIGHT_MAST, lens = TIGHT_LENS }
+local TIGHT: Berth = { pad = TIGHT_PAD, mast = TIGHT_MAST, lens = TIGHT_LENS }
 --[[ The ways the mast is looked for round a lens: eight level, and eight up
      and eight down between those, so that no leg or bar stands near it unseen
      between two of them. ]]
@@ -240,23 +303,57 @@ local MAST_TALL = 45
 local LIFT_MOST = 3 -- a place the ground lifts further than this is a roof or a bank, not a place to stand
 local INVISIBLE = 0.95 -- as CutsceneController's: nobody can see it, so it hides nobody
 
---[[ The helicopter is in the shot when HELI_SHARE of these are, in the open
-     and in the picture as the shot ends, its lens at its longest (each of
-     LENSES tried for that in turn, the authored end of its creep first): its
-     searchlight, either side of its cabin, its rotor's mast and its middle,
-     over its pivot (the built-in's; one of your own is taken for its size). A
-     place other than the authored one is only taken at once with HELI_WHOLE of
-     them. ]]
+--[[ What the helicopter is looked for by, over its pivot (the built-in's; one
+     of your own is taken for its size): its searchlight, either side of its
+     cabin, its rotor's mast and its middle; and for a picture about to be taken
+     by SHAPE, which stands for its whole outline. It is in the shot when
+     HELI_SHARE of them are, in the open and in the picture, on average over
+     WATCHED moments from the shot's start to its end and in Reduce Motion's one
+     framing: it swings round to face the team as the light comes onto them,
+     and the lens closes in. With HELI_WHOLE of them no other lens is asked for
+     more; and the search is over at once with HELI_CLEAR of them, all but a
+     corner of it, and nothing else missing. HULL_REACH is how far any of them
+     is from its middle. ]]
 local HULL = {
 	Vector3.new(0, 2.2, -10.5),
-	Vector3.new(-3.5, 6, 0),
-	Vector3.new(3.5, 6, 0),
-	Vector3.new(0, 12, 0),
+	Vector3.new(-3.5, 9.3, -5),
+	Vector3.new(3.5, 9.3, -5),
 	Vector3.new(0, 7.3, 3.55),
+	Vector3.new(0, 3, 0),
 }
-local HELI_SHARE = 0.6
+local SHAPE = {
+	HULL[1],
+	Vector3.new(0, 6, -13),
+	Vector3.new(0, 9.3, -5),
+	HULL[2],
+	HULL[3],
+	Vector3.new(-3.5, 9.3, 3),
+	Vector3.new(3.5, 9.3, 3),
+	Vector3.new(-3.5, 3, -5),
+	Vector3.new(3.5, 3, -5),
+	HULL[5],
+	Vector3.new(0, 3, 4),
+}
+local HULL_REACH = 15
+-- And nobody's head comes nearer than this much of its own size to a line to it, or the helicopter would sit on it like a hat.
+local AIR = 1.25
+local HELI_SHARE = 0.5
 local HELI_WHOLE = 0.8
+local HELI_CLEAR = 0.95
+local WATCHED = 4
+--[[ The lens at its longest, each of these tried in turn, the authored end of
+     its creep first; and wider than the shot's own (WIDER, no wider than the
+     previz lets a lens be) where that holds somebody more, or the helicopter. ]]
 local LENSES = { CUT.SpottedFovEnd, (CUT.SpottedFovEnd + CUT.Fov) / 2, CUT.Fov }
+local WIDER = { 68, 75 }
+
+--[[ What a picture of the survivors alone is worth of what one with the
+     helicopter is (`viewOf`), and how much less from behind them than from the
+     side its light falls on. ]]
+local ALONE = 15
+local SHADE = 12
+-- And no place is looked into that could not beat the best so far by LEAST: nobody would see the difference.
+local LEAST = 4
 
 --[[ The cuts either side, as scripts/cutscene_previz.py holds every one: the
      helicopter never facing one way on screen before and the other after
@@ -266,52 +363,56 @@ local NEUTRAL = 0.2
 local JUMP_MOVE = 15
 local JUMP_ANGLE = 25
 
---[[ The places tried after the authored one, a stage at a time and in each
-     the nearest it first (`cost`): how many degrees round the team from
-     straight behind them (away from the landing zone), how many studs back
-     from the rearmost of them, and how many up from the authored height.
-       1  behind them, out to 80 degrees round, the furthest the lens holds
-          them and the helicopter together;
-       2  `alone`, from beside them round to in front, while the best of those
-          leaves out somebody or the helicopter, or is far from you;
-       3  `alone`, from over your head, all round you, while you are left out
-          (a team packed into an alcove with you at the back of it), or the
-          best so far looks up at a helicopter that something hides; and in
-          the second search (TIGHT) while anybody is;
-       4  `alone`, close in, from beside you round to in front of you, in
-          steps small enough that one of them looks down whatever passage you
-          stand in, on a level with you or over the head of somebody in it
-          with you, and
-       5  the same from behind you: both in the second search only, and only
-          while none of the others has the whole of your face. ]]
+--[[ The places, each stage's nearest the authored one first: degrees round from
+     straight behind them, studs off, studs up, and what being there costs of
+     what it shows. Every pair of `outs` and `ups`, and the pairs in `rings`,
+     either way round to `to`. The last stage is weighed round you alone; the
+     others round the team's middle, past the rearmost of them, and round you.
+     The high ones well back are for two of you close together in a gap: over
+     what walls you in, down at both and up at the helicopter.
+     (scripts/cutscene_previz.py reads these tables: no comments inside them.) ]]
 type Place = { turn: number, out: number, up: number, cost: number }
-local STAGES: { { alone: boolean, places: { Place } } } = {}
+local STAGES: { { Place } } = {}
 for _, stage in
 	{
-		{ alone = false, turns = { 0, 20, 40, 60, 80 }, outs = { 6, 4.5, 8, 10, 12 }, ups = { 0, 1.5, 2.5 } },
-		{ alone = true, turns = { 90, 105, 130, 155, 180 }, outs = { 6, 8, 4.5, 3.5 }, ups = { 0, 2, 3.5 } },
-		{ alone = true, turns = { 180, 150, 120, 90, 60, 30, 0 }, outs = { 6, 4.5, 8 }, ups = { 3.5, 5, 7 } },
+		{ every = 20, to = 80, outs = { 6, 4.5, 8, 10, 12 }, ups = { 0, 1.5, 2.5 }, rings = {} },
 		{
-			alone = true,
-			turns = { 90, 100, 110, 120, 130, 140, 150, 160, 170, 180 },
-			outs = { 3.5 },
-			ups = { 0, 4 },
+			every = 10,
+			to = 180,
+			outs = {},
+			ups = {},
+			rings = {
+				{ 4.5, -1 },
+				{ 3.5, 7 },
+				{ 3.5, 9 },
+				{ 10, 2.5 },
+				{ 13, 5.5 },
+				{ 17, 0.5 },
+				{ 20, 2.5 },
+				{ 10, 7 },
+				{ 16, 8 },
+			},
 		},
-		{ alone = true, turns = { 0, 10, 20, 30, 40, 50, 60, 70, 80 }, outs = { 3.5 }, ups = { 0, 4 } },
+		{ every = 10, to = 180, outs = {}, ups = {}, rings = { { 3.5, 0 }, { 5, 4 } } },
 	}
 do
+	local rings = table.clone(stage.rings)
+	for _, out in stage.outs do
+		for _, up in stage.ups do
+			table.insert(rings, { out, up })
+		end
+	end
 	local places: { Place } = {}
-	for _, turn in stage.turns do
-		for _, out in stage.outs do
-			for _, up in stage.ups do
-				for sign = 1, -1, -2 do
-					if sign == 1 or turn % 180 ~= 0 then
-						local cost = turn / 20
-							+ math.abs(out - 6) / 2.5
-							+ up / 2
-							+ (if sign < 0 then 0.1 else 0)
-						table.insert(places, { turn = turn * sign, out = out, up = up, cost = cost })
-					end
+	for turn = 0, stage.to, stage.every do
+		for _, ring in rings do
+			for sign = 1, -1, -2 do
+				if sign == 1 or turn % 180 ~= 0 then
+					local out, up = ring[1], ring[2]
+					local cost = turn / 20
+						+ math.abs(out - 6) / 2.5
+						+ math.abs(up) / 2
+						+ (if sign < 0 then 0.1 else 0)
+					table.insert(places, { turn = turn * sign, out = out, up = up, cost = cost })
 				end
 			end
 		end
@@ -324,7 +425,7 @@ do
 		end
 		return a.up < b.up
 	end)
-	table.insert(STAGES, { alone = stage.alone, places = places })
+	table.insert(STAGES, places)
 end
 
 local CutsceneSpotted = {}
@@ -340,6 +441,37 @@ local function meanOf(points: { Vector3 }): Vector3
 		sum += point
 	end
 	return sum / math.max(#points, 1)
+end
+
+--[[ Whether the line from `a` to `b` passes within `pad` of a box. ]]
+local function crosses(box: Box, a: Vector3, b: Vector3, pad: number): boolean
+	local from = box.cf:PointToObjectSpace(a)
+	local way = box.cf:PointToObjectSpace(b) - from
+	way = Vector3.new( -- never quite level with a side, or there would be nothing to divide by
+		if math.abs(way.X) < 1e-9 then 1e-9 else way.X,
+		if math.abs(way.Y) < 1e-9 then 1e-9 else way.Y,
+		if math.abs(way.Z) < 1e-9 then 1e-9 else way.Z
+	)
+	local reach = box.half + Vector3.one * pad
+	local one, two = (-reach - from) / way, (reach - from) / way
+	local low, high = one:Min(two), one:Max(two)
+	return math.max(low.X, low.Y, low.Z, 0) <= math.min(high.X, high.Y, high.Z, 1)
+end
+
+--[[ Whether any of `eggs` stands on the line from `eye` to `point`: each
+     squashed to a ball, and the line with it. ]]
+local function covered(eggs: { Egg }, eye: Vector3, point: Vector3): boolean
+	for _, egg in eggs do
+		local squash = egg.wide / egg.tall
+		local from, way = eye - egg.at, point - eye
+		from = Vector3.new(from.X, from.Y * squash, from.Z)
+		way = Vector3.new(way.X, way.Y * squash, way.Z)
+		local s = math.clamp(-from:Dot(way) / math.max(way:Dot(way), 1e-6), 0, 1)
+		if (from + way * s).Magnitude < egg.wide then
+			return true
+		end
+	end
+	return false
 end
 
 -- ── the choice ──────────────────────────────────────────────────────────────
@@ -367,18 +499,26 @@ function CutsceneSpotted.pick(
 	local function middleAt(t: number): Vector3
 		return CutsceneTimeline.helicopter(t, frame):PointToWorldSpace(centre)
 	end
-	--[[ What the shot looks at, and through what lens, from its start to its
-	     end, and under Reduce Motion throughout. ]]
-	local moments: { { subject: Vector3, fov: number } } = {}
+	--[[ The shot, moment by moment from its start to its end, and last under
+	     Reduce Motion throughout: what it looks at, through what lens, and
+	     where HULL and SHAPE are by then. ]]
+	local moments: { { subject: Vector3, fov: number, hull: { Vector3 }, shape: { Vector3 } } } = {}
 	local halfway, ending = (shot.from + shot.to) / 2, shot.to - 0.01
-	for k = 0, 6 do
-		local t = shot.from + (ending - shot.from) * k / 6
-		local _, subject, fov = CutsceneTimeline.camera(t, bare, false, middleAt(t))
-		table.insert(moments, { subject = subject, fov = fov })
+	for k = 1, WATCHED + 1 do
+		local reduced = k > WATCHED
+		local t = if reduced then halfway else shot.from + (ending - shot.from) * (k - 1) / (WATCHED - 1)
+		local cf = CutsceneTimeline.helicopter(t, frame)
+		local _, subject, fov = CutsceneTimeline.camera(t, bare, reduced, cf:PointToWorldSpace(centre))
+		local hull: { Vector3 }, shape: { Vector3 } = {}, {}
+		for _, point in HULL do
+			table.insert(hull, cf:PointToWorldSpace(point))
+		end
+		for _, point in SHAPE do
+			table.insert(shape, cf:PointToWorldSpace(point))
+		end
+		table.insert(moments, { subject = subject, fov = fov, hull = hull, shape = shape })
 	end
-	local last = moments[#moments]
-	local _, hover, stillFov = CutsceneTimeline.camera(halfway, bare, true, middleAt(halfway))
-	table.insert(moments, { subject = hover, fov = stillFov })
+	local last = moments[WATCHED]
 
 	-- The views it is cut with: Inbound's last and Touchdown's first, Reduce Motion off and on (a dip between).
 	local cuts = {}
@@ -401,30 +541,101 @@ function CutsceneSpotted.pick(
 			})
 		end
 	end
-	local hull: { Vector3 } = {}
-	local hovering = CutsceneTimeline.helicopter(ending, frame)
-	for _, point in HULL do
-		table.insert(hull, hovering:PointToWorldSpace(point))
+
+	--[[ What of the helicopter nobody stands in front of from `eye`, moment by
+	     moment, and how much of it all that is: of HULL, or (`fine`) of SHAPE. ]]
+	local function uncovered(eye: Vector3, fine: boolean): ({ { boolean } }, number)
+		local to = last.subject - eye
+		local far = to.Magnitude
+		local function near(at: Vector3, reach: number): boolean
+			local gap = at - eye
+			local along = gap:Dot(to) / far
+			return along > 0 and (gap - to * (along / far)).Magnitude - reach < HULL_REACH * along / far
+		end
+		local eggs: { Egg }, trunks: { Box } = {}, {}
+		for _, body in bodies do
+			for _, egg in body.bulk do
+				local wide, tall = egg.wide * AIR, egg.tall * AIR
+				if near(egg.at, math.max(wide, tall)) then
+					table.insert(eggs, { at = egg.at, wide = wide, tall = tall })
+				end
+			end
+			if near(body.trunk.cf.Position, body.trunk.half.Magnitude) then
+				table.insert(trunks, body.trunk)
+			end
+		end
+		local rows: { { boolean } }, open = {}, 0
+		for _, moment in moments do
+			local row: { boolean } = {}
+			for _, point in if fine then moment.shape else moment.hull do
+				local clear = eggs[1] == nil or not covered(eggs, eye, point)
+				for _, trunk in trunks do
+					clear = clear and not crosses(trunk, eye, point, 0)
+				end
+				table.insert(row, clear)
+				open += if clear then 1 else 0
+			end
+			table.insert(rows, row)
+		end
+		return rows, open / (#moments * #rows[1])
+	end
+	--[[ And of that (`open`), what the map and the mast leave. A point is cast
+	     for again once it has moved two studs; but of HULL only the searchlight
+	     is, as the rest turns about the rotor, near enough where it was. ]]
+	local function unwalled(eye: Vector3, open: { { boolean } }, fine: boolean): number
+		local count = 0
+		for i, there in if fine then last.shape else last.hull do
+			local clears, was = false, nil :: Vector3?
+			for k, moment in moments do
+				local point = if fine then moment.shape[i] elseif i == 1 then moment.hull[1] else there
+				if not was or (point - was).Magnitude > 2 then
+					was = point
+					clears = world.sees(eye, point, 0)
+						and not (fine and world.masted(eye, point, 0, TIGHT_PAD))
+				end
+				open[k][i] = open[k][i] and clears
+				count += if open[k][i] then 1 else 0
+			end
+		end
+		return count / (#moments * #open[1])
 	end
 
-	-- Whether one of the others stands in front of body `index`, seen from `eye`: of the middle of its head, or of any of its `face`.
-	local function behindAnother(eye: Vector3, index: number, face: boolean): boolean
-		local to = (if face then bodies[index].chin else bodies[index].head) - eye
-		local run = to.X * to.X + to.Z * to.Z
+	-- Whether body `other` is somebody else than `index`, and not in one spot with them: whose face it is nobody could tell.
+	local function apartFrom(index: number, other: number): boolean
+		return other ~= index and (bodies[other].head - bodies[index].head).Magnitude >= bodies[index].wide
+	end
+	-- Whether one of the others stands in front of a point on the head of body `index`; and anywhere in front of their face.
+	local function mateHides(eye: Vector3, index: number, point: Vector3): boolean
 		for k, other in bodies do
-			if k ~= index and run > 1e-6 then
-				local offset = other.root - eye
-				local s = (offset.X * to.X + offset.Z * to.Z) / run
-				if s > 0 and s < 0.95 then
-					local miss = Vector3.new(offset.X - to.X * s, 0, offset.Z - to.Z * s).Magnitude
-						- (if face then FACE * s else 0)
-					local across = DEEP / math.sqrt(run)
-					local height = eye.Y + math.min(to.Y * (s - across), to.Y * (s + across))
-					if
-						(miss < BODY and height < other.crown.Y)
-						or (face and miss < ARMS and height < other.root.Y + SHOULDERS)
-					then
-						return true
+			if
+				apartFrom(index, k)
+				and (crosses(other.trunk, eye, point, 0) or covered(other.bulk, eye, point))
+			then
+				return true
+			end
+		end
+		return false
+	end
+	local function behindAnother(eye: Vector3, index: number): boolean
+		local body = bodies[index]
+		for _, face in { body.head, body.chin } do
+			local to = face - eye
+			local run = to.X * to.X + to.Z * to.Z
+			for k, other in bodies do
+				if run > 1e-6 and apartFrom(index, k) then
+					local offset = other.root - eye
+					local s = (offset.X * to.X + offset.Z * to.Z) / run
+					if s > 0 and s < 0.95 then
+						local miss = Vector3.new(offset.X - to.X * s, 0, offset.Z - to.Z * s).Magnitude
+							- body.wide * s
+						local across = DEEP / math.sqrt(run)
+						local height = eye.Y + math.min(to.Y * (s - across), to.Y * (s + across))
+						if
+							(miss < math.max(BODY, other.wide) and height < other.crown.Y)
+							or (miss < ARMS and height < other.root.Y + SHOULDERS)
+						then
+							return true
+						end
 					end
 				end
 			end
@@ -446,32 +657,37 @@ function CutsceneSpotted.pick(
 	end
 	--[[ Whether a look from `eye` holds the heads of all of `shown` (`heads`,
 	     headsOf) all through the shot, its lens closing to `lens` at the
-	     longest: a look at the helicopter, or at `at` instead of it. Those
-	     points are down the middle of each head, so the sides of yours are
-	     asked for as well, and the edges of its top toward the lens and away
-	     from it (up to the bar), or the picture's own edge could cut into it
-	     from close by. ]]
+	     longest: a look at the helicopter, or at `at` instead of it; and how
+	     much of the helicopter it has of what is `open`, on average, and for how
+	     much of the shot its searchlight. Those points are down the middle of
+	     each head, so the sides of yours are asked for as well, and the edges of
+	     its top toward the lens and away from it (up to the bar), or the
+	     picture's own edge could cut into it from close by. ]]
 	local function holds(
 		eye: Vector3,
 		shown: { number },
 		heads: { Vector3 },
 		at: Vector3?,
-		lens: number
-	): boolean
+		lens: number,
+		open: { { boolean } }?
+	): (boolean, number, number)
 		local sides: { Vector3 }, tops: { Vector3 } = {}, {}
 		if mine and table.find(shown, mine) then
-			local head, crown = bodies[mine].head, bodies[mine].crown
-			local along = flat(head - eye) * FACE
-			local across = along:Cross(UP)
-			sides = { head + across, head - across }
-			tops = { crown + along, crown - along }
+			local body = bodies[mine]
+			local along = flat(body.head - eye)
+			local across = along:Cross(UP) * body.wide
+			sides = { body.head + across, body.head - across }
+			tops = { body.crown + along * FACE, body.crown - along * FACE }
 		end
-		local before: Vector3?, through = nil, 0
-		for _, moment in moments do
+		local before: Vector3?, through, look = nil, 0, Vector3.zero
+		local seen, light = 0, 0
+		for k, moment in moments do
 			local subject, fov = at or moment.subject, math.max(moment.fov, lens)
-			if subject ~= before or fov ~= through then -- most are the same again, looking at the survivors alone
+			-- The look before does again where the helicopter has hardly moved since, or it is the survivors who are looked at.
+			if not before or fov ~= through or (subject - before).Magnitude > 1 then
 				before, through = subject, fov
-				local look, fits = CutsceneTimeline.heldLook(eye, subject, fov, heads)
+				local fits
+				look, fits = CutsceneTimeline.heldLook(eye, subject, fov, heads)
 				for _, side in sides do
 					fits = fits and CutsceneTimeline.inFrame(eye, look, fov, side)
 				end
@@ -479,11 +695,75 @@ function CutsceneSpotted.pick(
 					fits = fits and CutsceneTimeline.inFrame(eye, look, fov, top, 1)
 				end
 				if not fits then
-					return false
+					return false, 0, 0
+				end
+			end
+			for i, point in if open then moment.hull else {} do
+				if open and open[k][i] and CutsceneTimeline.inFrame(eye, look, fov, point, 1) then
+					seen += 1
+					light += if i == 1 then 1 else 0
 				end
 			end
 		end
-		return true
+		return true, seen / (#moments * #HULL), light / #moments
+	end
+
+	--[[ A picture that `holds` found as it really is, before it is taken: how much
+	     of the helicopter's whole outline it has, for how much of the shot its
+	     searchlight, and of twelve points all over the head of each of `shown` how
+	     many something stands in front of or the picture's edge cuts off. ]]
+	local function closely(
+		eye: Vector3,
+		shown: { number },
+		heads: { Vector3 },
+		at: Vector3?,
+		lens: number
+	): (number, number, { number })
+		local views: { { look: Vector3, fov: number } } = {}
+		for _, moment in moments do
+			local fov = math.max(moment.fov, lens)
+			local look = CutsceneTimeline.heldLook(eye, at or moment.subject, fov, heads)
+			table.insert(views, { look = look, fov = fov })
+		end
+		local seen, light = 0, 0
+		if not at then
+			local open = uncovered(eye, true)
+			unwalled(eye, open, true)
+			for k, moment in moments do
+				for i, point in moment.shape do
+					if
+						open[k][i] and CutsceneTimeline.inFrame(eye, views[k].look, views[k].fov, point, 1)
+					then
+						seen += 1
+						light += if i == 1 then 1 else 0
+					end
+				end
+			end
+		end
+		local hidden: { number } = {}
+		for n, index in shown do
+			local body = bodies[index]
+			local out = flat(body.head - eye):Cross(UP) * body.wide
+			local up = (body.crown - body.chin) / 2
+			hidden[n] = 0
+			for turn = 30, 360, 30 do
+				local round, far = math.rad(turn), if turn % 60 == 0 then 0.85 else 0.45
+				local point = body.head + (out * math.cos(round) + up * math.sin(round)) * far
+				local cut = false
+				for _, view in { views[1], views[WATCHED] } do
+					cut = cut or not CutsceneTimeline.inFrame(eye, view.look, view.fov, point, 1)
+				end
+				if
+					cut
+					or crosses(body.trunk, eye + UP * NECK, point + UP * NECK, 0)
+					or mateHides(eye, index, point)
+					or not world.sees(eye, point, 0)
+				then
+					hidden[n] += 1
+				end
+			end
+		end
+		return seen / (#moments * #SHAPE), light / #moments, hidden
 	end
 
 	-- Whether the cuts into and out of a shot from there keep the line, and are no jumps.
@@ -505,34 +785,24 @@ function CutsceneSpotted.pick(
 		return true
 	end
 
-	--[[ How good a place is by what it shows: you (Report's), how many whole
-	     faces and how many half hidden, what is in it with them (`view`),
-	     chests as well, and the mast kept off to either side (`airy`, of 2).
-	     You outweigh all the rest together. One survivor more, seen at all,
-	     outweighs having the helicopter in it, and having that outweighs one
-	     of them whole sooner than half hidden; the rest settles between places
-	     as good, with how far each is from the authored one, and from you (its
-	     `cost`). ]]
-	local function worth(
-		you: number,
-		whole: number,
-		half: number,
-		view: number,
-		chests: number,
-		airy: number
-	): number
-		return 2000 * you + 100 * whole + 60 * half + view + 2 * chests / #bodies + airy / 2
+	--[[ How good a picture is by what it shows: you, the faces in it
+	     (FACES, each by how much of it there is), what is in it with them
+	     (`view`), chests as well, and the mast kept off to either side (`airy`,
+	     of 2). Being in it (2: as you should be; 1: half) outweighs all the rest
+	     together. ]]
+	local function worth(you: number, faces: number, view: number, chests: number, airy: number): number
+		return 2000 * you + faces + view + 2 * chests / #bodies + airy / 2
 	end
-	--[[ The helicopter in the shot, and the more of it the better; else the
-	     survivors alone; and least, by more than the furthest of those places
-	     costs, a look past them up at a helicopter with too little of it in
-	     sight (`seen`) to count, which is a picture of the wall in front of it
-	     with somebody in a corner. ]]
-	local function viewOf(alone: boolean, seen: number): number
-		if alone then
-			return 15
+	--[[ With the helicopter in it, the more of it the better, and with its
+	     searchlight, which is what finds them; with little more of it than that,
+	     coming down onto them; or none. ]]
+	local function viewOf(seen: number, light: number): number
+		if seen >= HELI_SHARE - 1e-6 then
+			return 50 + 30 * seen + 20 * light
+		elseif light >= HELI_SHARE - 1e-6 then
+			return 20 + 30 * seen + 20 * light
 		end
-		return 10 * seen + (if seen >= HELI_SHARE - 1e-6 then 50 else -15)
+		return -math.huge
 	end
 
 	local everybody: { Vector3 } = {}
@@ -541,91 +811,180 @@ function CutsceneSpotted.pick(
 	end
 	local team = meanOf(everybody)
 	local taken: Spotted?, takenScore: number, takenReport: Report? = nil, -math.huge, nil
-	local takenNear = false -- no further from you than FAR_FROM
 	local tried = 0
 
-	--[[ A camera at `eye`, `cost` of how good it is lost by where it is: taken
-	     if it is better than what has been so far (a place that cannot be is
-	     let go as soon as that shows, before the dearer questions). Returns
-	     whether nothing could be better. ]]
-	local function weigh(eye: Vector3, place: string, alone: boolean, cost: number, berth: Berth): boolean
-		local authored = cost == 0
-		if berth == TIGHT then
-			cost += TIGHT_COST
-		end
+	-- Whether from there, `cost` of how good it is lost by where it is, any picture could be better than the best so far.
+	local function hopeful(cost: number): boolean
+		return worth(2, FACES[3] * #bodies, viewOf(1, 1), #bodies, 2) - cost > takenScore + LEAST
+	end
+	--[[ A camera at `eye`, looking past them at the helicopter, or at them alone:
+	     taken if it is better than what has been so far. A place that cannot be
+	     is let go as soon as that shows, so the cheap questions come first.
+	     `high`: not yet put on the ground (try). ]]
+	local weigh: (eye: Vector3, place: string, cost: number, high: boolean) -> ()
+	function weigh(eye: Vector3, place: string, cost: number, high: boolean)
+		local authored = tried == 1 -- which keeps the shot's own lens, and looks at the helicopter
 		for _, body in bodies do
-			if (body.root - eye).Magnitude < NEAREST then
-				return false
+			if (body.root - eye).Magnitude < NEAREST or (body.head - eye).Magnitude < body.wide + FADED then
+				return
 			end
 		end
-		local distance = ((if mine then bodies[mine].root else team) - eye).Magnitude
-		cost += FAR_COST * math.max(distance - FAR_FROM, 0)
-		local function beaten(you: number, whole: number, half: number): boolean
-			return worth(you, whole, half, viewOf(alone, 1), whole + half, 2) - cost <= takenScore
+		local you = if mine then bodies[mine].root else team
+		local distance = (you - eye).Magnitude
+		--[[ What a picture has besides them, less what it loses by how small you are in
+		     it, through a lens of `lens` or closing in from Fov: with the helicopter,
+		     or (`solo`) of them alone, from the side its light falls on sooner than
+		     from behind. ]]
+		local shade = SHADE * (1 - flat(eye - you):Dot(flat(frame.lz - you))) / 2
+		local function viewed(solo: boolean, seen: number, light: number, lens: number): number
+			local wide = math.max(math.tan(math.rad(lens) / 2) / math.tan(math.rad(CUT.Fov) / 2), 1)
+			return (if solo then ALONE - shade else viewOf(seen, light))
+				- (if solo then FAR_COST else FAR_COST_WITH) * math.max(distance * wide - FAR_FROM, 0)
+				- (if lens > CUT.Fov then WIDE_COST else 0)
 		end
-		if beaten(2, #bodies, 0) then
-			return false -- not even with everybody whole in it
+		local open, most = uncovered(eye, false)
+		local apart = 0 -- what leaving somebody out would lose, where no lens holds all of them with the helicopter
+		local function beaten(level: number, faces: number): boolean
+			local view = math.max(
+				viewed(false, most, if most > 0 then 1 else 0, CUT.Fov) - apart,
+				viewed(true, 0, 0, CUT.Fov)
+			)
+			return worth(level, faces, view, #bodies, 2) - cost <= takenScore + LEAST
 		end
-		-- Whether somebody is seen from there at all, and whether all of their face is.
-		local function inSight(index: number): boolean
-			local head = bodies[index].head
-			local across = flat(head - eye):Cross(UP) * berth.shoulder
-			return not behindAnother(eye, index, false)
-				and world.sees(eye, head, 0, berth)
-				and world.sees(eye, head + across, BESIDE, berth)
-				and world.sees(eye, head - across, BESIDE, berth)
+		if beaten(2, FACES[3] * #bodies) then
+			return -- not even with everybody whole in it
 		end
-		local function faceInSight(index: number): boolean
+		--[[ How much of somebody's face is seen from there, its middle in sight: 3 for
+		     all five points of it, 2 or 1 for all but one or two (past a teammate's
+		     shoulder, over cover, beside a strut), 0 for less. And whether all that is
+		     with room to spare (`roomy`). ]]
+		local roomy, crowded = true, {} :: { boolean }
+		local function graded(index: number, behind: boolean): number
 			local body = bodies[index]
-			local cheek = flat(body.head - eye):Cross(UP) * CHEEK
-			return not behindAnother(eye, index, true)
-				and world.sees(eye, body.chin, 0, berth)
-				and world.sees(eye, body.crown, 0, berth)
-				and world.sees(eye, body.head + cheek, 0, berth)
-				and world.sees(eye, body.head - cheek, 0, berth)
+			local way = flat(body.head - eye):Cross(UP)
+			local out = way * (CHEEK * body.wide / FACE)
+			local seen: { Vector3 }, hidden = {}, 0
+			for k, point in { body.head, body.crown, body.chin, body.head + out, body.head - out } do
+				if behind and mateHides(eye, index, point) or k > 1 and not world.sees(eye, point, 0) then
+					hidden += 1
+					if hidden > 2 then
+						return 0
+					end
+				else
+					table.insert(seen, point)
+				end
+			end
+			-- The mast kept off all of them at once; or, where it is not, off each.
+			local high = math.max((body.crown - body.chin).Magnitude / 2, out.Magnitude)
+			if world.masted(eye, body.head, REACHED, high + TIGHT.pad) then
+				roomy = false
+				for _, point in seen do
+					if world.masted(eye, point, REACHED, TIGHT.pad) then
+						hidden += 1
+						if hidden > 2 then
+							return 0
+						end
+					end
+				end
+			end
+			if roomy then
+				roomy = not world.masted(eye, body.head, SHOULDER + ROOMY.pad, SHOULDER + ROOMY.pad)
+				for side = -1, 1, 2 do
+					roomy = roomy and world.sees(eye, body.head + way * (side * SHOULDER), BESIDE)
+				end
+			end
+			return 3 - hidden
+		end
+		local sight: { number } = {}
+		-- What somebody loses by a teammate right beside the line to them.
+		local function pressed(index: number): number
+			return if not crowded[index] then 0 elseif index == mine then PRESSED else CROWDED
+		end
+		-- What there is of somebody's face, in points.
+		local function faceOf(index: number): number
+			return if sight[index] > 0 then FACES[sight[index]] - pressed(index) else 0
+		end
+		-- Before a single ray.
+		local faces = 0
+		for index in bodies do
+			sight[index], crowded[index] = 3, behindAnother(eye, index)
+			faces += faceOf(index)
+		end
+		if beaten(2, faces) then
+			return
+		end
+		-- You (`worth`), as far as is known; a screen whose player does not board asks for nobody in particular.
+		local function level(index: number?): number
+			return if index and sight[index] == 0 then 0 else 2
 		end
 
-		-- How well each is, as Report has you. You first, then the others.
-		local sight: { number } = {}
-		if mine then
-			sight[mine] = if not inSight(mine) then 0 elseif faceInSight(mine) then 2 else 1
-			if beaten(sight[mine], #bodies, 0) then
-				return false
+		--[[ You first, then the middle of everybody else's face, then the helicopter,
+		     then the rest of theirs. Nobody is seen the middle of whose face is not;
+		     and it is looked for from there: a ray does not see what it starts in,
+		     and that could be the lens. ]]
+		local function looked(index: number, whole: boolean): boolean
+			faces -= faceOf(index)
+			if whole then
+				sight[index] = graded(index, crowded[index])
+			elseif not world.sees(bodies[index].head, eye, 0) then
+				sight[index] = 0
+			end
+			faces += faceOf(index)
+			return not beaten(level(mine), faces)
+		end
+		if mine and not looked(mine, false) then
+			return
+		end
+		local inSight: { number } = {}
+		for index in bodies do
+			if index ~= mine and not looked(index, false) then
+				return
+			elseif sight[index] > 0 then
+				table.insert(inSight, index)
+			end
+		end
+		if most > 0 and inSight[1] then
+			local _, fits = CutsceneTimeline.heldLook(eye, last.subject, WIDER[#WIDER], (headsOf(inSight)))
+			if not fits then
+				apart = math.huge
+				for _, index in inSight do
+					apart = if index == mine then apart else math.min(apart, faceOf(index))
+				end
+				if beaten(level(mine), faces) then
+					return
+				end
+			end
+		end
+		if mine and sight[mine] > 0 and not looked(mine, true) then
+			return
+		end
+		if high then
+			-- As near the ground as it may stand, and weighed again if that is not here.
+			local lifted = world.lift(eye)
+			if not lifted or (lifted - eye).Magnitude > 0.01 then
+				if lifted then
+					weigh(lifted, place, cost, false)
+				end
+				return
+			end
+		end
+		if most > 0 then
+			most = unwalled(eye, open, false)
+			if beaten(level(mine), faces) then
+				return
 			end
 		end
 		local order: { number } = {}
 		for index in bodies do
-			if index ~= mine then
-				sight[index] = if inSight(index) then 2 else 0
+			if index ~= mine and sight[index] > 0 and not looked(index, true) then
+				return
 			end
 			if sight[index] > 0 then
 				table.insert(order, index)
 			end
 		end
-		local function counted(list: { number }): (number, number, number)
-			local you, whole, half = if mine then 0 else 2, 0, 0
-			for _, index in list do
-				if index == mine then
-					you = sight[index]
-				end
-				if sight[index] == 2 then
-					whole += 1
-				else
-					half += 1
-				end
-			end
-			return you, whole, half
-		end
-		if #order == 0 or beaten(counted(order)) then
-			return false
-		end
-		for _, index in order do
-			if index ~= mine and not faceInSight(index) then
-				sight[index] = 1
-			end
-		end
-		if beaten(counted(order)) then
-			return false
+		if #order == 0 then
+			return
 		end
 		table.sort(order, function(a: number, b: number): boolean
 			if a == mine or b == mine then
@@ -634,159 +993,226 @@ function CutsceneSpotted.pick(
 			local from, to = (bodies[a].head - eye).Magnitude, (bodies[b].head - eye).Magnitude
 			return if from ~= to then from < to else a < b
 		end)
-		-- And of those, whose heads the picture holds together.
-		local shown: { number } = {}
-		for _, index in order do
-			table.insert(shown, index)
-			local heads, middle = headsOf(shown)
-			if not holds(eye, shown, heads, if alone then middle else nil, CUT.Fov) then
-				table.remove(shown)
+
+		--[[ The best picture of each kind from there: of those, whose heads it
+		     holds together, through the shot's own lens or a wider one where that
+		     holds more. ]]
+		local pictures = {}
+		for _, solo in if most == 0 then { true } elseif authored then { false } else { false, true } do
+			if
+				solo
+				and pictures[1]
+				and worth(level(mine), faces, viewed(true, 0, 0, CUT.Fov), 0, 0) <= pictures[1].value
+			then
+				break
 			end
-		end
-		local you, whole, half = counted(shown)
-		if #shown == 0 or beaten(you, whole, half) or not world.room(eye, berth) then
-			return false
-		end
-		local roots: { Vector3 } = {}
-		for _, index in shown do
-			table.insert(roots, bodies[index].root)
-		end
-		local heads, middle = headsOf(shown)
-		local at = if alone then middle else nil
-		--[[ Its lens closing no further than has them all in, and the most of the
-		     helicopter in with them. ]]
-		local open: { Vector3 } = {}
-		for _, point in if alone then {} else hull do
-			if world.sees(eye, point, 0, berth) then
-				table.insert(open, point)
+			local best
+			-- Whether a lens of `lens` holds all of `held`; and that picture kept if it is the best.
+			local function kept(held: { number }, lens: number): boolean
+				local heads, middle = headsOf(held)
+				local fits, share, lit =
+					holds(eye, held, heads, if solo then middle else nil, lens, if solo then nil else open)
+				if not fits then
+					return false
+				end
+				local sum = 0
+				for _, index in held do
+					sum += faceOf(index)
+				end
+				local first = if table.find(held, mine or held[1]) then level(mine) else 0
+				local value = worth(first, sum, viewed(solo, share, lit, lens), 0, 0)
+				if value > (if best then best.value else -math.huge) then
+					best = {
+						value = value,
+						solo = solo,
+						held = table.clone(held),
+						faces = sum,
+						seen = share,
+						light = lit,
+						lens = lens,
+					}
+				end
+				return true
 			end
-		end
-		local seen, lens = -1, CUT.Fov
-		for _, longest in LENSES do
-			if seen < HELI_WHOLE - 1e-6 and holds(eye, shown, heads, at, longest) then
-				local look = CutsceneTimeline.heldLook(eye, last.subject, longest, heads)
-				local held = if alone then 1 else 0
-				for _, point in open do
-					if CutsceneTimeline.inFrame(eye, look, longest, point, 1) then
-						held += 1 / #hull
+			-- All of them, as narrow as holds them and most of the helicopter; or else as many as the widest does, the nearest first.
+			local lenses = if authored then { CUT.Fov } else { CUT.Fov, WIDER[1], WIDER[2] }
+			local function through(held: { number }): boolean
+				local fits = false
+				for _, lens in lenses do
+					fits = kept(held, lens) or fits
+					if fits and (solo or best and best.seen >= HELI_WHOLE - 1e-6) then
+						break
 					end
 				end
-				if held > seen + 1e-6 then
-					seen, lens = held, longest
+				return fits
+			end
+			if (apart > 0 and not solo or not through(order)) and order[2] then
+				local held: { number } = {}
+				for _, index in order do
+					table.insert(held, index)
+					if not kept(held, lenses[#lenses]) then
+						table.remove(held)
+					end
+				end
+				if held[1] and lenses[2] then
+					through(held)
 				end
 			end
-		end
-		seen = if alone then 0 else math.max(seen, 0)
-		local chosen: Spotted = { eye = eye, heads = heads, at = at, lens = lens, light = meanOf(roots) - UP }
-		if not cutsWell(chosen) then
-			return false
-		end
-
-		local chests = 0
-		for _, index in shown do
-			if world.sees(eye, bodies[index].chest, 0, berth) then
-				chests += 1
+			if best then
+				table.insert(pictures, best)
 			end
 		end
-		local first = bodies[shown[1]].head
-		local beside = flat(first - eye):Cross(UP) * AROUND
-		local airy = 0
-		for _, point in { first + beside, first - beside } do
-			if not world.masted(eye, point, BESIDE, berth) then
-				airy += 1
+		if pictures[2] and pictures[2].value > pictures[1].value then
+			pictures[1], pictures[2] = pictures[2], pictures[1]
+		end
+		if not pictures[1] or pictures[1].value + 3 - cost <= takenScore + LEAST then
+			return
+		end
+		if not world.room(eye, ROOMY) then
+			roomy = false
+			if not world.room(eye, TIGHT) then
+				return
 			end
 		end
-		local score = worth(you, whole, half, viewOf(alone, seen), chests, airy) - cost
-		if score > takenScore then
-			taken, takenScore, takenNear = chosen, score, distance <= FAR_FROM
-			takenReport = {
-				shown = #shown,
-				half = half,
+		cost += if roomy then 0 else TIGHT_COST
+		for _, picture in pictures do
+			local solo, held, seen, light, lens =
+				picture.solo, picture.held, picture.seen, picture.light, picture.lens
+			local heads, middle = headsOf(held)
+			local at = if solo then middle else nil
+			-- Closing no further than has them all in, and as much of the helicopter in with them.
+			for _, longest in if lens == CUT.Fov and picture.value + 3 - cost > takenScore then LENSES else {} do
+				local fits, share, lit = holds(eye, held, heads, at, longest, if solo then nil else open)
+				if fits and (solo or share >= math.min(HELI_WHOLE, seen) - 1e-6) then
+					lens, seen, light = longest, share, lit
+					break
+				end
+			end
+			local roots: { Vector3 }, chests = {}, 0
+			for _, index in held do
+				table.insert(roots, bodies[index].root)
+				chests += if world.sees(eye, bodies[index].chest, 0) then 1 else 0
+			end
+			local first = bodies[held[1]].head
+			local beside = flat(first - eye):Cross(UP) * AROUND
+			local airy = 0
+			for _, point in { first + beside, first - beside } do
+				airy += if world.masted(eye, point, BESIDE, MAST_PAD) then 0 else 1
+			end
+			local faces, whole = picture.faces, if table.find(held, mine or held[1]) then level(mine) else 0
+			local function scored(): number
+				return worth(whole, faces, viewed(solo, seen, light, lens), chests, airy) - cost
+			end
+			local score = scored()
+			local report: Report = {
+				shown = 0,
+				half = 0,
 				of = #bodies,
-				you = you,
-				heli = seen >= HELI_SHARE - 1e-6,
-				place = place,
+				you = if mine then 0 else 2,
+				heli = 0,
+				place = place
+					.. (if lens > CUT.Fov then string.format(", a %d-degree lens", lens) else "")
+					.. (if solo then ", without the helicopter" else ""),
 				tried = 0,
 			}
+			if score > takenScore then
+				local hidden: { number }
+				seen, light, hidden = closely(eye, held, heads, at, lens)
+				faces, report.heli = 0, if solo then 0 elseif seen >= HELI_SHARE - 1e-6 then 2 else 1
+				for n, index in held do
+					local lost, own = hidden[n], index == (mine or held[1])
+					if lost <= MOST_LOST then
+						faces += FACES[3] - pressed(index)
+						faces -= FACE_LOST * (if own then 2 * lost else math.max(lost - 1, 0))
+					end
+					report.shown += if lost <= NONE_LOST then 1 else 0
+					report.half += if lost > 1 and lost <= NONE_LOST then 1 else 0
+					if own then
+						whole = if lost > MOST_LOST then 0 elseif lost > HALF_LOST then 1 else 2
+					end
+					if index == mine then
+						report.you = if lost > NONE_LOST then 0 elseif lost > 1 then 1 else 2
+					end
+				end
+				score = scored()
+			end
+			local chosen: Spotted =
+				{ eye = eye, heads = heads, at = at, lens = lens, light = meanOf(roots) - UP }
+			if score > takenScore and cutsWell(chosen) then
+				taken, takenScore, takenReport = chosen, score, report
+				if
+					roomy
+					and faces == FACES[3] * #bodies
+					and chests == #bodies
+					and airy == 2
+					and seen >= HELI_CLEAR
+					and distance <= FAR_FROM
+				then
+					takenScore = math.huge -- the nearest there is to where it belongs with nothing missing
+				end
+				return
+			end
 		end
-		local enough = alone or seen >= (if authored then HELI_SHARE else HELI_WHOLE) - 1e-6
-		return whole == #bodies and chests == #bodies and airy == 2 and enough and distance <= FAR_FROM
 	end
 
 	local anchors = { team }
 	if mine and #bodies > 1 then
 		table.insert(anchors, bodies[mine].root)
 	end
-	local all = 1 -- places a search goes through, at the most
-	for number, stage in STAGES do
-		all += #stage.places * (if number < 3 then #anchors else 1)
+	-- The team's middle and you, but the last of STAGES round you alone.
+	local function lists(number: number): number
+		return if number < #STAGES then #anchors else 1
 	end
-	local left = 0 -- and that are still to come
-	-- Whether the best so far has the helicopter in it, or is of them alone: not a look up at what hides it.
-	local function framed(): boolean
-		return takenReport ~= nil and taken ~= nil and (takenReport.heli or taken.at ~= nil)
+	local left = 1 -- places still to come, at the most
+	for number, places in STAGES do
+		left += #places * lists(number)
 	end
-
-	-- The authored place, then each of STAGES as far as it has to go.
-	local function search(berth: Berth)
-		local function try(spot: Vector3?, place: string, alone: boolean, cost: number): boolean
-			if pause then
-				pause(left)
-			end
-			left -= 1
-			tried += 1
-			return spot ~= nil and weigh(spot, place, alone, cost, berth)
-		end
-		local home = CutsceneTimeline.camera(halfway, bare, false, middleAt(halfway))
-		if try(world.lift(home), "the authored place", false, 0) then
+	local function try(spot: Vector3, place: string, cost: number)
+		if pause and pause(left) then
+			takenScore = math.huge -- what there is has to do
 			return
 		end
-		for number, stage in STAGES do
-			local best = takenReport
-			if number >= 4 and berth == ROOMY then
-				return -- those are the second search's
-			elseif best and best.you == 2 then
-				local whole = best.shown - best.half == #bodies
-				if
-					number == 2 and whole and best.heli and takenNear
-					or number == 3 and framed() and (berth == ROOMY or best.shown == #bodies)
-					or number >= 4
-				then
-					return
-				end
-			end
-			for index, anchor in anchors do
-				local back = flat(anchor - frame.lz)
-				for _, place in if number < 3 or index == #anchors then stage.places else {} do
-					local out = CFrame.Angles(0, math.rad(place.turn), 0) * back
-					-- From the team's middle, back past the rearmost of them.
-					local behind = 0
-					for _, root in if index == 1 and number < 3 then everybody else {} do
-						behind = math.max(behind, (root - anchor):Dot(out))
-					end
-					local spot = anchor + out * (place.out + behind) + UP * place.up
-					local where = string.format(
-						"%d degrees round, %.1f studs off, %g up%s",
-						place.turn,
-						place.out + behind,
-						place.up,
-						if stage.alone then ", without the helicopter" else ""
-					)
-					local cost = place.cost + (index - 1) / 2
-					if try(world.lift(spot), where, stage.alone, cost) then
-						return
-					end
-				end
-			end
+		left -= 1
+		tried += 1
+		--[[ Clear of the ground first where a slope could come up to it; higher than
+		     that, only once it sees you (weigh): most places do not. ]]
+		local high = spot.Y - (if mine then bodies[mine].root else team).Y >= 1.5
+		local eye = if high then spot else world.lift(spot)
+		if eye then
+			weigh(eye, place, cost, high)
 		end
 	end
 	if bodies[1] then
-		left = 2 * all
-		search(ROOMY)
-		if not takenReport or takenReport.you < 2 or takenReport.shown < #bodies or not framed() then
-			-- Nothing there with room to spare: whatever a head alone has the room for.
-			left = all
-			search(TIGHT)
+		-- The authored place, then each of STAGES, for as long as anything there could be better.
+		try((CutsceneTimeline.camera(halfway, bare, false, middleAt(halfway))), "the authored place", 0)
+		for number, places in STAGES do
+			for index = #anchors - lists(number) + 1, #anchors do
+				local anchor = anchors[index]
+				local back = flat(anchor - frame.lz)
+				for k, place in places do
+					local cost = place.cost + (index - 1) / 2
+					if not hopeful(cost) then
+						left -= #places - k + 1 -- nor are the rest: they cost more
+						break
+					end
+					local out = CFrame.Angles(0, math.rad(place.turn), 0) * back
+					-- From the team's middle, back past the rearmost of them.
+					local behind = 0
+					for _, root in if index == 1 and lists(number) == #anchors then everybody else {} do
+						behind = math.max(behind, (root - anchor):Dot(out))
+					end
+					try(
+						anchor + out * (place.out + behind) + UP * place.up,
+						string.format(
+							"%d degrees round, %.1f studs off, %g up",
+							place.turn,
+							place.out + behind,
+							place.up
+						),
+						cost
+					)
+				end
+			end
 		end
 	end
 	local report: Report = takenReport
@@ -795,7 +1221,7 @@ function CutsceneSpotted.pick(
 			half = 0,
 			of = #bodies,
 			you = 0,
-			heli = false,
+			heli = 0,
 			place = "the authored place",
 			tried = 0,
 		}
@@ -820,32 +1246,6 @@ export type Spec = {
 	rays: () -> RaycastParams,
 	lift: (position: Vector3, params: RaycastParams) -> Vector3,
 }
-
-type Box = { cf: CFrame, half: Vector3 }
-
---[[ Whether the line from `a` to `b` passes within `pad` of a box. ]]
-local function crosses(box: Box, a: Vector3, b: Vector3, pad: number): boolean
-	local from = box.cf:PointToObjectSpace(a)
-	local way = box.cf:PointToObjectSpace(b) - from
-	local low, high = 0, 1
-	for _, axis in
-		{ { from.X, way.X, box.half.X }, { from.Y, way.Y, box.half.Y }, { from.Z, way.Z, box.half.Z } }
-	do
-		local start, step, reach = axis[1], axis[2], axis[3] + pad
-		if math.abs(step) < 1e-9 then
-			if math.abs(start) > reach then
-				return false
-			end
-		else
-			local t0, t1 = (-reach - start) / step, (reach - start) / step
-			low, high = math.max(low, math.min(t0, t1)), math.min(high, math.max(t0, t1))
-			if low > high then
-				return false
-			end
-		end
-	end
-	return true
-end
 
 --[[ What the lines are weighed against of the mast, near enough to `middle`
      to come between a camera there and the team or the hover: what the
@@ -932,18 +1332,18 @@ local function liveWorld(spec: Spec, cast: { Instance }, blind: { Box }, bodies:
 		return true
 	end
 
-	local function masted(eye: Vector3, point: Vector3, short: number, berth: Berth): boolean
+	local function masted(eye: Vector3, point: Vector3, short: number, pad: number): boolean
 		local gap = point - eye
 		local far = gap.Magnitude
 		if far <= short then
 			return false
 		end
 		local way = gap * ((far - short) / far)
-		if cast[1] and Workspace:Spherecast(eye, berth.pad, way, onMast) then
+		if cast[1] and pad > 0 and Workspace:Spherecast(eye, pad, way, onMast) then
 			return true
 		end
 		for _, box in boxes do
-			if crosses(box, eye, eye + way, berth.pad) then
+			if crosses(box, eye, eye + way, pad) then
 				return true
 			end
 		end
@@ -952,14 +1352,13 @@ local function liveWorld(spec: Spec, cast: { Instance }, blind: { Box }, bodies:
 
 	return {
 		masted = masted,
-		sees = function(eye: Vector3, point: Vector3, short: number, berth: Berth): boolean
+		sees = function(eye: Vector3, point: Vector3, short: number): boolean
 			local gap = point - eye
 			local far = gap.Magnitude
 			if far <= short then
 				return true
 			end
-			return not blocked(eye + gap * ((far - short) / far), eye)
-				and not masted(eye, point, math.max(short, REACHED), berth)
+			return not blocked(eye, eye + gap * ((far - short) / far)) and not masted(eye, point, short, 0)
 		end,
 		lift = function(spot: Vector3): Vector3?
 			--[[ aboveGround looks down from eight studs over the camera and stands
@@ -1002,6 +1401,101 @@ local function liveWorld(spec: Spec, cast: { Instance }, blind: { Box }, bodies:
 	}
 end
 
+--[[ The box round a part at `cf`, as its lowest and its highest corner. The
+     longest of its sides counts for no more than the middle one, at the end
+     nearest `by`: one mesh of a helmet and its antenna is the helmet, and a
+     sword on somebody's back is as wide as its blade. But (`tall`) as high as
+     it is: a rocket on their back stands in the way from end to end. ]]
+local function boxOf(cf: CFrame, size: Vector3, by: Vector3, tall: boolean): (Vector3, Vector3)
+	local half = size / 2
+	local thin, long = math.min(half.X, half.Y, half.Z), math.max(half.X, half.Y, half.Z)
+	local middle = half.X + half.Y + half.Z - thin - long
+	local at, reach = cf.Position, Vector3.zero
+	for axis, side in { half.X, half.Y, half.Z } do
+		local way = if axis == 1 then cf.RightVector elseif axis == 2 then cf.UpVector else cf.LookVector
+		local over = math.max(side - middle, 0)
+		local shift = way * math.clamp((by - cf.Position):Dot(way), -over, over)
+		at += if tall then Vector3.new(shift.X, 0, shift.Z) else shift
+		local short = side - over
+		reach += Vector3.new(
+			math.abs(way.X) * short,
+			math.abs(way.Y) * (if tall then side else short),
+			math.abs(way.Z) * short
+		)
+	end
+	return at - reach, at + reach
+end
+
+--[[ A body as the shot weighs it. What it wears with its head inside it (a
+     helmet, hair) is its head, on screen; anything else it wears over its
+     neck, and anything under it, is one thing each that can stand in the way.
+     None of them counts for more than HUGE either way, or somebody inside a
+     balloon could be shown from nowhere. ]]
+local HUGE = 1.6
+local DRUM = 1.2
+local TRUNK = Vector3.new(2, 1, 0.5) -- half of a body with its arms down, round its root
+local function bodyOf(model: Model, root: BasePart): Body
+	-- Measured the way they face, or a helmet turned to the map's axes would come out half as wide again.
+	local own = CFrame.lookAt(root.Position, root.Position + flat(root.CFrame.LookVector))
+	local head = model:FindFirstChild("Head")
+	local at, half, wide = UP * 1.5, 0.6, FACE
+	if head and head:IsA("BasePart") then
+		at, half = own:PointToObjectSpace(head.Position), head.Size.Y / 2
+		-- As wide as its own mesh, which may be a helmet; any other head is a mesh inside a part of another size.
+		wide = if head:IsA("MeshPart") then math.max(FACE, head.Size.X / 2, head.Size.Z / 2) else FACE
+	end
+	local neck = at.Y - half
+	local low, high = at - Vector3.new(wide, half, wide), at + Vector3.new(wide, half, wide)
+	local hat: { Vector3 }, pack: { Vector3 }, bare = {}, {}, true
+	for _, part in model:GetDescendants() do
+		if
+			part:IsA("BasePart")
+			and part.Transparency < INVISIBLE
+			and part:FindFirstAncestorWhichIsA("Accoutrement")
+		then
+			local there = own:ToObjectSpace(part.CFrame)
+			local from, to = boxOf(there, part.Size, at, false)
+			if at:Max(from) == at and at:Min(to) == at then
+				low, high, bare = low:Min(from), high:Max(to), false
+			else
+				from, to = boxOf(there, part.Size, at, true)
+				local other = if (from.Y + to.Y) / 2 > neck then hat else pack
+				other[1] = if other[1] then other[1]:Min(from) else from
+				other[2] = if other[2] then other[2]:Max(to) else to
+			end
+		end
+	end
+	local function eggOf(from: Vector3, to: Vector3): Egg
+		local size = (to - from) / 2
+		return {
+			at = own:PointToWorldSpace((from + to) / 2),
+			wide = math.clamp(math.max(size.X, size.Z), 0.1, HUGE),
+			tall = math.clamp(size.Y, 0.1, HUGE),
+		}
+	end
+	local whole = eggOf(Vector3.new(low.X, math.max(low.Y, neck), low.Z), high)
+	-- A head with nothing on it is nearer a drum than an egg, and hides as much as one DRUM as large.
+	local bulk: { Egg } = { whole }
+	if bare then
+		bulk[1] = { at = whole.at, wide = whole.wide * DRUM, tall = whole.tall * DRUM }
+	end
+	for _, box in { hat, pack } do
+		if box[1] then
+			table.insert(bulk, eggOf(box[1], box[2]))
+		end
+	end
+	return {
+		root = root.Position,
+		head = whole.at,
+		chin = whole.at - UP * whole.tall,
+		crown = whole.at + UP * whole.tall,
+		wide = whole.wide,
+		chest = root.Position + UP * 0.3,
+		trunk = { cf = own, half = TRUNK },
+		bulk = bulk,
+	}
+end
+
 --[[ The boarders as the shot weighs them: those within GROUP of you, or of
      where the team boards from on a screen whose player does not. ]]
 local function bodiesOf(spec: Spec): ({ Body }, number?)
@@ -1010,18 +1504,7 @@ local function bodiesOf(spec: Spec): ({ Body }, number?)
 		local model: Model? = boarder.model
 		local root = model and model.Parent and model:FindFirstChild("HumanoidRootPart")
 		if model and root and root:IsA("BasePart") then
-			local head = model:FindFirstChild("Head")
-			local at, half = root.Position + UP * 1.5, 0.6
-			if head and head:IsA("BasePart") then
-				at, half = head.Position, head.Size.Y / 2
-			end
-			local body: Body = {
-				root = root.Position,
-				head = at,
-				chin = at - UP * half,
-				crown = at + UP * half,
-				chest = root.Position + UP * 0.3,
-			}
+			local body = bodyOf(model, root)
 			table.insert(all, body)
 			if model == spec.mine then
 				mine = body
@@ -1063,7 +1546,7 @@ function CutsceneSpotted.watch(spec: Spec): (t: number) -> boolean
 		if RunService:IsStudio() and not chosen then
 			print(
 				string.format(
-					"[CutsceneSpotted] no place round you shows anybody, so Spotted keeps its old place (places weighed: %d)",
+					"[CutsceneSpotted] found no place round you that shows anybody, so Spotted keeps its old place (places weighed: %d)",
 					report.tried
 				)
 			)
@@ -1080,7 +1563,10 @@ function CutsceneSpotted.watch(spec: Spec): (t: number) -> boolean
 						elseif report.you == 2 then ", you among them"
 						elseif report.you == 1 then ", you half hidden"
 						else ", you not",
-					if report.heli then "in the shot" else "not in the shot",
+					if report.heli == 2
+						then "in the shot"
+						elseif report.heli == 1 then "only by its searchlight"
+						else "not in the shot",
 					report.tried
 				)
 			)
@@ -1096,19 +1582,19 @@ function CutsceneSpotted.watch(spec: Spec): (t: number) -> boolean
 		end
 		--[[ This frame's share: of what could be left, as much as this frame is
 		     of the time there is until the shot, so a slow screen weighs more a
-		     frame and is done as soon. With the shot on, all of it: the camera
-		     is placed once, and in this frame. ]]
+		     frame and is done as soon. With the shot on, all there is time for:
+		     the camera is placed once, and in this frame. ]]
 		local passed = t - (last or t)
-		last = t
-		local share = SLICE
+		local share, most = SLICE, if t < shot.from - RUSH then BUDGET else HURRY
 		if t >= shot.from then
-			share = math.huge
+			share, most = math.huge, if last then HURRY else LATE
 		elseif passed > 0 then
 			share = math.max(share, math.ceil(left * passed / (shot.from - t)))
 		end
-		local began = os.clock()
+		last = t
+		local began, spent = os.clock(), false
 		repeat
-			local resumed, result = coroutine.resume(settling)
+			local resumed, result = coroutine.resume(settling, spent)
 			if not resumed then
 				error(result, 0)
 			elseif coroutine.status(settling) == "dead" then
@@ -1116,7 +1602,8 @@ function CutsceneSpotted.watch(spec: Spec): (t: number) -> boolean
 			end
 			left = result
 			share -= 1
-		until share <= 0 or t < shot.from - RUSH and os.clock() - began > BUDGET
+			spent = os.clock() - began > most
+		until share <= 0 or spent and t < shot.from
 		return false
 	end
 end

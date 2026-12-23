@@ -645,6 +645,10 @@ AudioConfig.Generator = {
 	Fault = sound(ID.PanelFault, 0.55, 0.98, 1.04, 30, 3),
 	Solved = sound(ID.PanelSolved, 0.6, 0.99, 1.02, 30, 4),
 	Open = sound(ID.PanelOpen, 0.5, 0.99, 1.02, 30, 3),
+	--[[ CONNECT THE FUSE (UI/FuseBoard): the current getting into one more tile,
+	     from the bottom of the band at the fuse to its top at the lamp. Above the
+	     press (0.95-1.07) and UI.TubeStrike (1.22-1.30), which share the sample. ]]
+	Current = sound(ID.PanelPress, 0.3, 1.38, 1.9, 30, 2),
 }
 
 AudioConfig.WeaponReload = {
@@ -731,9 +735,15 @@ AudioConfig.Event.RainLoop.bus = "Ambience"
 AudioConfig.Footstep = {
 	Walk = sound(ID.FootstepWalk, 0.35, 0.94, 1.06, 42, 1),
 	Sprint = sound(ID.FootstepSprint, 0.45, 0.96, 1.04, 60, 1),
+	--[[ A slide: the dirt impact pitched well down. This file once had that for a
+	     body falling, and gave it up because it read as a sack of gravel, which is
+	     what is wanted here. A stand-in all the same (docs/AUDIO_NEEDED.md). Louder
+	     than a step because it is heard once, where a step is a loop of them. ]]
+	Slide = sound(ID.ImpactDirt, 0.62, 0.55, 0.62, 70, 1),
 } :: { [string]: SoundDefinition }
 AudioConfig.Footstep.Walk.looped = true
 AudioConfig.Footstep.Sprint.looped = true
+AudioConfig.Footstep.Slide.looped = true
 
 AudioConfig.Barricade = {
 	Hit = sound(ID.ImpactWood, 0.42, 0.86, 1.12, 90, 1),
@@ -926,6 +936,22 @@ AudioConfig.Campaign = {
 	PuzzleClunk = sound(ID.ImpactMetal, 0.75, 0.62, 0.7, 90, 3),
 	PuzzleFault = sound(ID.PanelFault, 0.7, 0.92, 0.98, 60, 3),
 	PuzzleReady = sound(ID.PanelSolved, 0.85, 0.86, 0.9, 140, 4),
+	-- The fuse's wires joining up at the box: the crack of a spark, and from then on
+	-- a small hum for as long as the box stands. The Tesla rifle's shot is 0.95-1.06
+	-- and its idle 1.0.
+	FuseSpark = sound(ID.TeslaArc, 0.35, 1.3, 1.42, 70, 3),
+	FuseHum = {
+		id = ID.TeslaHum,
+		ids = nil,
+		volume = 0.16,
+		pitchMin = 0.8,
+		pitchMax = 0.84,
+		rollOffMin = 6,
+		rollOffMax = 32,
+		looped = true,
+		priority = 1,
+		bus = "Ambience",
+	},
 	-- The radio mast's breaker going in: heavy, low and far-carrying.
 	MastPowerOn = sound(ID.GeneratorStart, 1.0, 0.78, 0.84, 420, 8),
 	MastHum = {

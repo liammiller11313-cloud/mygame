@@ -221,10 +221,12 @@ copy is what the game uses:
 - **Scripts are stripped.** Nothing that ships inside a model gets to run.
 - **Every part is anchored and made unqueryable**, so a weapon in your hands is
   not something bullets can hit or a zombie can walk into.
-- **A `Muzzle` attachment is invented** in the middle of the gun's front face if
-  the model does not carry one. Add your own named `Muzzle` and tracers and the
-  flash come out of exactly where you put it — **and it also tells the game which
-  way your gun points**.
+- **A `Muzzle` attachment is invented** at the end of the barrel if the model does
+  not carry one: of the parts that reach the front, the one that is as wide as it is
+  tall (`ModelFacing.bore`). A gun made of one mesh says nothing about its barrel,
+  and gets it a quarter of the way down from its top, where most guns have it. Add
+  your own named `Muzzle` and the flash and the shots come out of exactly where you
+  put it — **and it also tells the game which way your gun points**.
 - **A `Grip` attachment is invented** if the model does not carry one. It says
   **where the hand holds the gun, which way the barrel runs and which side is
   up**, so it is the one worth adding: see below.

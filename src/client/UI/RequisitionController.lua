@@ -56,6 +56,7 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 local GA = Attributes.Game
 local PA = Attributes.Player
@@ -199,9 +200,22 @@ end
      setSuppressed for why the two are separated. ]]
 --[[ Backpack and Requisitions too: both open a panel, and a backpack opened
      over this one fought it for the same suppression flags, so closing either
-     handed input back under the other. ]]
-local HOLD_MUTED =
-	{ "Fire", "Aim", "Reload", "Melee", "Shove", "Throw", "UseItem", "Backpack", "Requisitions" }
+     handed input back under the other. And the two that go round the weapons: LB and
+     RB are what a controller goes through a screen's tabs with, so here, where there
+     are none, they do nothing rather than change the gun behind it. ]]
+local HOLD_MUTED = {
+	"Fire",
+	"Aim",
+	"Reload",
+	"Melee",
+	"NextWeapon",
+	"PreviousWeapon",
+	"Shove",
+	"Throw",
+	"UseItem",
+	"Backpack",
+	"Requisitions",
+}
 
 --[[
 	Takes the world away from the player while this panel is up — except before
@@ -535,7 +549,7 @@ local function refreshPanelSize()
 	local height =
 		math.min(PANEL_MAX_HEIGHT, (if viewport then viewport.Y else PANEL_MAX_HEIGHT) * PANEL.HeightScale)
 	--[[ Beside the pad on a tablet, not on it: before wave 1 this is up while the
-	     player can still walk about, and READY lay on JUMP. ]]
+	     player can still walk about, and READY lay on its buttons. ]]
 	local middle = UDim.new(0.5, 0)
 	local screen = TouchLayout.now()
 	if screen.touch and not screen.short then
@@ -551,19 +565,17 @@ local function buildRow(entry: any)
 	local row = Widgets.frame(list, entry.id, COLOR.PanelRaised, PANEL.RaisedFill)
 	row.LayoutOrder = entry.order
 	row.Size = UDim2.new(1, -PANEL.ScrollBarWidth - 2, 0, ROW_HEIGHT)
-	local stroke = Widgets.stroke(row, COLOR.Border)
-
-	local edge = Widgets.frame(row, "Edge", COLOR.Accent, 0)
-	edge.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 1, 0)
+	local stroke = Widgets.edge(row, SHAPE.Row)
+	local edge = Widgets.stripe(row, "Edge", COLOR.Accent)
 
 	local title = Widgets.label(row, "Title", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
-	title.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 4, 8)
+	title.Position = UDim2.fromOffset(Widgets.StripeText, 8)
 	title.Size = UDim2.new(1, -(BUY_WIDTH + PRICE_WIDTH + LAYOUT.PanelPadding * 4), 0, TEXT.Body + 2)
 	title.TextTruncate = Enum.TextTruncate.AtEnd
 	title.Text = entry.displayName
 
 	local blurb = Widgets.label(row, "Blurb", FONT.Body, TEXT.Small, COLOR.TextSecondary)
-	blurb.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 4, 8 + TEXT.Body + 4)
+	blurb.Position = UDim2.fromOffset(Widgets.StripeText, 8 + TEXT.Body + 4)
 	blurb.Size = UDim2.new(1, -(BUY_WIDTH + PRICE_WIDTH + LAYOUT.PanelPadding * 4), 0, TEXT.Small + 2)
 	blurb.TextTruncate = Enum.TextTruncate.AtEnd
 	blurb.Text = entry.blurb
@@ -581,7 +593,7 @@ local function buildRow(entry: any)
 	button.Size = UDim2.fromOffset(BUY_WIDTH, ROW_HEIGHT - 16)
 	button.BackgroundColor3 = COLOR.PanelRaised
 	button.BackgroundTransparency = PANEL.ActionFill
-	Widgets.stroke(button, COLOR.Border)
+	Widgets.edge(button, SHAPE.Row)
 
 	local buyLabel = Widgets.label(button, "Label", FONT.Heading, TEXT.Tiny, COLOR.TextPrimary)
 	buyLabel.Size = UDim2.fromScale(1, 1)
@@ -665,14 +677,14 @@ local function build()
 	     depending on whether the modifier advice is on screen. ]]
 	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	Widgets.list(list, LAYOUT.ElementGap)
+	Widgets.lineRoom(list)
 	for _, entry in RequisitionConfig.Catalogue do
 		buildRow(entry)
 	end
 
-	footRule = Widgets.frame(panel, "FootRule", COLOR.Border, 0)
+	footRule = Widgets.glow(panel, "FootRule", COLOR.Border)
 	footRule.AnchorPoint = Vector2.new(0, 1)
 	footRule.Position = UDim2.new(0, 0, 1, -PANEL.FooterHeight)
-	footRule.Size = UDim2.new(1, 0, 0, LAYOUT.BorderThickness)
 
 	hint = Widgets.label(panel, "Hint", FONT.Body, TEXT.Small, COLOR.TextDim)
 	hint.AnchorPoint = Vector2.new(0, 1)
@@ -693,7 +705,8 @@ local function build()
 	]]
 	readyRoot = Widgets.frame(panel, "Ready", COLOR.Panel, 1)
 	readyRoot.AnchorPoint = Vector2.new(1, 1)
-	readyRoot.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, -PANEL.FooterHeight)
+	-- Clear of the line under it.
+	readyRoot.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, -PANEL.FooterHeight - LAYOUT.ElementGap)
 	readyRoot.Visible = false
 
 	startLabel = Widgets.label(panel, "Start", FONT.Heading, TEXT.Large, COLOR.Accent)
@@ -705,7 +718,7 @@ local function build()
 	readyButton.Size = UDim2.fromScale(1, 1)
 	readyButton.BackgroundColor3 = COLOR.PanelRaised
 	readyButton.BackgroundTransparency = 0.1
-	readyStroke = Widgets.stroke(readyButton, COLOR.BorderBright)
+	readyStroke = Widgets.edge(readyButton, SHAPE.Row, COLOR.BorderBright)
 
 	readyLabel = Widgets.label(readyButton, "Label", FONT.Heading, TEXT.Small, COLOR.TextPrimary)
 	readyLabel.Position = UDim2.fromOffset(0, 4)
@@ -755,6 +768,13 @@ function RequisitionController:open()
 	claimCursor(true)
 	GamepadFocus.capture(closeButton)
 	UiSound.play(AudioConfig.UI.MenuConfirm)
+end
+
+--[[ From SHOP on the page that has the gate the first time, and put away again with the
+     gate as if it had opened by itself. ]]
+function RequisitionController:openAtGate()
+	state.autoOpened = true
+	self:open()
 end
 
 function RequisitionController:close()
@@ -851,14 +871,22 @@ function RequisitionController:start()
 
 		And only for somebody who is in the round. Whoever let the countdown go
 		by still has the main menu up, and this opened across PLAY, which is
-		their way in to the friend who did not.
+		their way in to the friend who did not. They are asked as they come in
+		(followOut).
 	]]
+	local out = false
 	local function openForHold()
 		if not holding() or state.open then
 			return
 		end
 		local spectating = Enums.SurvivorState.Spectating
 		if menuIsOpen() and Attributes.get(player, PA.State, spectating) == spectating then
+			out = true
+			return
+		end
+		-- What the round is comes before what to buy for it, the first time (UI/BriefController).
+		local brief = Registry.find("BriefController")
+		if brief and brief:takesGate(openForHold) then
 			return
 		end
 		state.autoOpened = true
@@ -894,7 +922,6 @@ function RequisitionController:start()
 	--[[ And at once for somebody who walks out of the round: it lay over the main
 	     menu, READY and all, until everybody else had pressed theirs. Whoever comes
 	     straight back in is asked again, or the others would wait out the clock. ]]
-	local out = false
 	local function followOut()
 		if player:GetAttribute(PA.LeftMatch) == true then
 			out = true
@@ -903,7 +930,8 @@ function RequisitionController:start()
 			out = false
 			local picker = Registry.find("LoadoutController")
 			if not (picker and picker:isPickerOpen()) then
-				openForHold()
+				-- Once the menu has heard of it as well, and is out of the way.
+				task.defer(openForHold)
 			end
 		end
 	end

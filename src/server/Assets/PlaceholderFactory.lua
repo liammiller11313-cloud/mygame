@@ -772,13 +772,12 @@ end
 -- ════════════════════════════════════════════════════════════════════════════
 --  Infected rigs
 --
---  The joint names below are load-bearing for the GREY-BOX rigs. GoreService
---  looks a limb up by the name of the Motor6D's CHILD part and reads its
---  ragdoll limits from the Motor6D's own name; GoreConfig.Dismemberment.
---  per-joint ragdoll limits from the Motor6D's own name; GoreConfig.
---  Dismemberment.Severable lists the part names it may take off. All three
---  have to agree, so every rig — grey-box or supplied — is verified against
---  GoreConfig once, when its template is prepared.
+--  The PART names below are load-bearing. GoreService looks a limb up by the
+--  name of the Motor6D's CHILD part and reads its ragdoll limits from that name
+--  as well, and only for one it does not know from the joint's own; GoreConfig.
+--  Dismemberment.Severable lists the part names it may take off. They have to
+--  agree, so every rig — grey-box or supplied — is verified against GoreConfig
+--  once, when its template is prepared.
 -- ════════════════════════════════════════════════════════════════════════════
 
 local RIG_JOINTS = table.freeze({
@@ -2603,18 +2602,22 @@ end
 
 	A real gun model with no Muzzle means no muzzle flash and tracers leaving
 	from the middle of the receiver, which reads to a player as "the gun is
-	broken". Where the model does not say, the muzzle goes in the middle of the
-	gun's front face, measured against a named barrel part when there is one and
-	against the whole model when there is not. FRONT is the reading's, turn
-	included: asked any other way, a gun that WeaponConfig turns round flashes
-	from its own stock.
+	broken". Where the model does not say, ModelFacing.bore finds the end of the
+	barrel; on a melee weapon it is the middle of the front face, of a named part
+	when there is one. FRONT is the reading's, turn included: asked any other way,
+	a gun that WeaponConfig turns round flashes from its own stock.
 
 	Whoever placed it, it leaves here with the gun's own axes on it. The flash, the
 	brass, the dropped magazine and a teammate's torch are all laid out along it,
 	and an attachment somebody put on a part in Studio has whatever rotation that
 	part has. Its PLACE is the artist's and is never touched.
 ]]
-local function ensureMuzzle(model: Model, handle: BasePart, reading: ModelFacing.Reading): Attachment
+local function ensureMuzzle(
+	model: Model,
+	handle: BasePart,
+	reading: ModelFacing.Reading,
+	isGun: boolean
+): Attachment
 	local existing: Attachment? = nil
 	for _, name in ModelFacing.MuzzleNames do
 		existing = existing or findAttachmentNamed(model, name)
@@ -2647,7 +2650,8 @@ local function ensureMuzzle(model: Model, handle: BasePart, reading: ModelFacing
 	end
 
 	local min, max = extentsIn(subject, reading.frame)
-	local front = V((min.X + max.X) * 0.5, (min.Y + max.Y) * 0.5, min.Z)
+	local front = if isGun then ModelFacing.bore(model, reading.frame) else nil
+	front = front or V((min.X + max.X) * 0.5, (min.Y + max.Y) * 0.5, min.Z)
 
 	local attachment = Instance.new("Attachment")
 	attachment.Name = "Muzzle"
@@ -2814,7 +2818,7 @@ local function adoptDualWeapon(
 			local root = ensureRoot(gun, handle, reading)
 			gun.PrimaryPart = root
 			prepareAssembly(gun, root, viewmodel)
-			ensureMuzzle(gun, handle, reading)
+			ensureMuzzle(gun, handle, reading, true)
 			ensureGrip(gun, handle, false, reading, weaponId, false)
 			--[[ Reported for a pair too, and under the pair's id: two guns in one
 			     model is the shape most worth checking, so it is the last weapon
@@ -2967,7 +2971,7 @@ local function adoptWeapon(model: Model, weaponId: string, viewmodel: boolean, s
 	model.PrimaryPart = root
 	prepareAssembly(model, root, viewmodel)
 
-	ensureMuzzle(model, handle, reading)
+	ensureMuzzle(model, handle, reading, not (definition and definition.class == "Melee"))
 	--[[ On the viewmodel too. It costs one attachment, and it is what first person
 	     poses the gun by, so its owner and their teammates hold it by one point. ]]
 	local class = definition and definition.class or ""

@@ -18,8 +18,8 @@
 	  thumb   where it is now, from where it went down on PING. The wheel stands
 	          to the left of the pad, so a thumb is never on top of the line it is
 	          choosing.
-	  stick   which way the right one is pushed. PING is that stick's own click,
-	          so the thumb is on it already.
+	  stick   which way the right one is pushed. PING is on the D-pad, so one
+	          thumb holds the wheel open and the other points.
 
 	Only the direction counts, never the distance: the plate nearest to that way
 	is the one that is lit. Back in the middle nothing is, and letting go there
@@ -32,9 +32,9 @@
 	room for both: there the words are away while it is up, as every other prompt is.
 
 	── NOT BY COLOUR ALONE ─────────────────────────────────────────────────────
-	The lit plate is filled with light and its words go dark, its edge is three
-	times as heavy and it stands a little larger. The words in the middle change
-	with it, from how to choose to what letting go will do.
+	The lit plate is filled with light and its words go dark, its edge is twice
+	as heavy and it stands a little larger. The words in the middle change with
+	it, from how to choose to what letting go will do.
 
 	Under REDUCE MOTION the wheel fades in and out and nothing on it moves or
 	grows.
@@ -57,8 +57,8 @@ local Widgets = require(script.Parent.Widgets)
 local COLOR = UITheme.Color
 local FEEL = UITheme.Feel
 local FONT = UITheme.Font
-local LAYOUT = UITheme.Layout
 local MOTION = UITheme.Motion
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 local WHEEL = UITheme.Wheel
 
@@ -68,8 +68,8 @@ local PHRASES = CalloutConfig.Phrases
 local REST = 0.12
 -- How much of a plate is there while none of them can be said.
 local PLATE_OFF = 0.4
-local EDGE = LAYOUT.BorderThickness
-local EDGE_LIT = LAYOUT.BorderThickness * 3
+local EDGE = SHAPE.Edge
+local EDGE_LIT = SHAPE.Edge * 2
 -- The words in the middle: two lines, and the air round them.
 local HUB_WIDTH = 140
 local HUB_LEADING = 4
@@ -84,7 +84,7 @@ local KEEP = math.rad(5)
 local HOW: { [string]: string } = table.freeze({
 	Desktop = "MOVE THE MOUSE",
 	Touch = "SLIDE YOUR THUMB",
-	Gamepad = "RIGHT STICK",
+	Gamepad = "PUSH THE RIGHT STICK",
 })
 local CANCEL = "LET GO TO CANCEL"
 local SAY = "LET GO\nTO SAY IT"
@@ -188,7 +188,7 @@ local function placeWheel()
 	local screen = TouchLayout.now()
 	local x = screen.width / 2
 	if screen.touch then
-		local right, _, size = TouchLayout.button(screen, "Crouch")
+		local right, _, size = TouchLayout.button(screen, TouchLayout.PadEnds[1])
 		x = math.min(x, screen.width - right - size - TouchLayout.RingHeld - WHEEL.Clear - reachRight)
 	end
 	x = math.max(x, reachLeft + WHEEL.Clear)
@@ -227,6 +227,7 @@ function CalloutWheel.build(parent: Instance): ScreenGui
 
 	hub = Widgets.frame(wheel, "Hub", COLOR.Panel, 1)
 	hub.AnchorPoint = Vector2.new(0.5, 0.5)
+	Widgets.round(hub, SHAPE.Tile)
 	hubLabel = Widgets.label(hub, "Words", FONT.Heading, TEXT.Tiny, COLOR.TextPrimary)
 	hubLabel.Size = UDim2.fromScale(1, 1)
 	hubLabel.TextXAlignment = Enum.TextXAlignment.Center
@@ -244,13 +245,10 @@ function CalloutWheel.build(parent: Instance): ScreenGui
 		frame.Position = UDim2.fromOffset(x, y)
 		frame.Size = UDim2.fromOffset(width, WHEEL.PlateHeight)
 		frame.Visible = false
-		local stroke = Instance.new("UIStroke")
-		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		stroke.LineJoinMode = Enum.LineJoinMode.Miter
-		stroke.Thickness = EDGE
-		stroke.Color = COLOR.BorderBright
+		Widgets.round(frame, SHAPE.Row)
+		-- Not Widgets.edge: how see-through this line is, is paint's to write.
+		local stroke = Widgets.stroke(frame, COLOR.BorderBright, EDGE)
 		stroke.Transparency = 1
-		stroke.Parent = frame
 		local scale = Instance.new("UIScale")
 		scale.Parent = frame
 		local label = Widgets.label(frame, "Words", FONT.Heading, TEXT.Body, COLOR.TextPrimary)

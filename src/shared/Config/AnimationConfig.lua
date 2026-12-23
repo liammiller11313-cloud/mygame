@@ -72,10 +72,10 @@ export type AnimationSet = {
 	    has one gait — and it is fine here because InfectedAnimator scales
 	    playback rate to the body's real speed, so a Common at a full run plays
 	    the same clip faster rather than skating.
-	  * There is no attack in this package. The telegraph is already a pose change
-	    on the server (InfectedBrain:_setSwingPose), which is what that pose has
-	    always been for. Death IS here, supplied separately — see the note on the
-	    R15 set for how it and the ragdoll share one body.
+	  * There is no attack in this package, so a Common's claw is drawn in code, by
+	    every screen for itself (client Effects/InfectedMotion). Death IS here,
+	    supplied separately — see the note on the R15 set for how it and the
+	    ragdoll share one body.
 	  * The package's "toolnone" is deliberately absent. It is the idle arm pose
 	    for a character holding no tool, an overlay from Roblox's own Animate
 	    script; nothing in this game holds a tool and nothing would ever play it.
@@ -99,9 +99,9 @@ export type AnimationSet = {
 	takes 2.35x fewer strides to cross the same ground.
 
 	── NO ATTACK ───────────────────────────────────────────────────────────────
-	The R15 set below has an attack; this one does not, so an R6 body still
-	telegraphs its swing with InfectedBrain's C0 pose, which is what that pose
-	has always been for.
+	The R15 set below has an attack; this one does not. An R6 Common's claw is
+	counted by the server (InfectedBrain:_poseArms) and drawn by every screen
+	(client Effects/InfectedMotion). An attack clip here would take its place.
 
 	This set has a death clip and the R15 one does not — see the note there. The
 	one id that was in both is an R6 clip, so it was only ever doing anything
@@ -123,15 +123,15 @@ local ZOMBIE_R6: AnimationSet = {
 	fall = { 133938170527213 },
 	climb = { 125750800 },
 	--[[ See the R15 note on death: the clip plays, and the ragdoll waits for it
-	     rather than replacing it. ]]
+	     rather than replacing it. Both only while GoreConfig.DeathAnimation is on. ]]
 	death = { 85609984089861 },
 }
 
 --[[
 	The R15 set. Richer than the R6 one: distinct walk and run clips, and a real
-	attack swing — which InfectedBrain defers to for an ordinary claw, skipping its
-	own C0 telegraph rather than raising the same shoulders twice. A special's
-	wind-up holds that pose even so: see InfectedBrain:telegraph.
+	attack swing — which InfectedBrain defers to for an ordinary claw, rather than
+	have the same shoulders turned twice. A special's wind-up raises its arms even
+	so: see InfectedBrain:telegraph.
 
 	One idle rather than two. Both ids supplied were the same number, so listing
 	it twice would have meant every body rolling between two identical clips and
@@ -574,6 +574,57 @@ function AnimationConfig.forInfected(kind: string, rig: string): AnimationSet?
 		return if override.rig == rig then override else nil
 	end
 	return AnimationConfig.ByRig[rig]
+end
+
+--[[
+	How fast a walk or run clip has to play to match the body's actual speed.
+
+	The server plays it at this (InfectedAnimator), and every screen holds its own copy
+	of the body to it (InfectedPoseController's matchLegs).
+
+	A zombie moving at 21 studs/sec playing a 16 studs/sec walk cycle is the
+	"moonwalking" look; matching the rate fixes it for free.
+
+	── AND BY THE BODY'S SIZE, WHICH IS THE HALF THAT WAS MISSING ──────────────
+	Stride length goes with LEG length. A rig scaled 2.35x covers 2.35x the
+	ground per cycle of the same clip, so the speed it should be measured against
+	is 16 * 2.35, not 16.
+
+	Dividing by the bare 16 was not a small error. The Tank walks at 16 studs —
+	faster than a Common shambling at 9 — so it played its walk at 1.0x while the
+	Common played at 0.56x: the heaviest thing in the game had the briskest gait
+	in it, and its feet slipped 2.35x on every step. Now it plays at 0.43x, which
+	is both slower than any Common and the rate its own legs actually imply.
+
+	Every kind gets this, not just the Tank: the Jockey at 0.82x scale takes
+	quicker steps for the same ground, the Charger at 1.25x takes longer ones.
+]]
+local BASE_WALK_SPEED = 16
+--[[
+	The floor is a fraction of a body's NATURAL gait, so it scales with the body.
+	A flat 0.5 sat above the Tank's correct 0.43 and would have clamped away the
+	entire fix above.
+
+	0.25 rather than the 0.5 it was, because the job it was written for is now
+	done elsewhere. It was there to stop a STATIONARY body playing at half rate —
+	but a stationary body is in the `idle` role now, which is not rate-matched at
+	all, so the floor sees one only for the moment before its legs stop. What it
+	still guards is the band between that and a real walk, where the raw ratio
+	approaches zero and AdjustSpeed(0) would freeze the clip into a statue
+	mid-step.
+
+	At 0.5 it was also clamping a body that genuinely walks slowly: the Witch
+	shambles at 5 studs, wants 0.30x, got 0.50x, and slipped 60% on every step.
+	The floor now sits below her, and above only speeds too small to read.
+
+	The ceiling does not scale. It is about the clip becoming an unreadable blur,
+	and 2.4x looks the same on any size of body.
+]]
+local MIN_RATE = 0.25
+local MAX_RATE = 2.4
+
+function AnimationConfig.gaitRate(speed: number, scale: number): number
+	return math.clamp(speed / (BASE_WALK_SPEED * scale), MIN_RATE / scale, MAX_RATE)
 end
 
 return table.freeze(AnimationConfig)

@@ -192,6 +192,28 @@ SurvivorPoseConfig.Jockey = table.freeze({
 	RiderOffset = { 0, 2, 0.7 },
 })
 
+--[[ The slide's legs point where the body is going and its chest where it
+     faces: TravelYaw is the furthest the two part, about as far as a waist
+     turns, and TravelRate how fast the legs follow, per second. Past TravelBack
+     off the facing the body is going backward and the legs come round in front
+     of it again (SurvivorPoseFit.travelTurn). The ground is felt for SlopeReach
+     before and behind the root, and the legs lie along it up to SlopeMax;
+     SlopeChest is the share of that the chest gives back, so a body going down
+     a ramp is not thrown on its face. HoldTau smooths the run's sway out of the
+     gun, in seconds. ShowTurn is the lineup's: how long a mannequin's legs take
+     to swing out to one side, across to the other and back. ]]
+SurvivorPoseConfig.Slide = table.freeze({
+	TravelYaw = 50,
+	TravelBack = 120,
+	TravelRate = 14,
+	SlopeReach = 1.6,
+	SlopeMax = 30,
+	SlopeRate = 14,
+	SlopeChest = 0.6,
+	HoldTau = 0.25,
+	ShowTurn = 6,
+})
+
 SurvivorPoseConfig.Blend = table.freeze({
 	ToDowned = 0.55,
 	ToDownedVia = "Buckle",
@@ -211,6 +233,8 @@ SurvivorPoseConfig.Blend = table.freeze({
 	CarryToPummel = 0.12,
 	ToUpper = 0.25,
 	UprightRelease = 0.35,
+	ToSlide = 0.13,
+	SlideUp = 0.2,
 	ToCorpse = 0.6,
 	CorpseFromUpright = 0.55,
 	Retarget = 0.25,
@@ -445,6 +469,60 @@ SurvivorPoseConfig.Poses = table.freeze({
 		shoulderL = { 146, 0, -24 },
 		elbowL = 92,
 	}),
+	--[[ The angles of a held arm ("hold": both, "holdR": the right) are never
+	     played: they stand in for the weapon's own hold in the offline checks
+	     and pictures (PoseRig.holdTurn has what the game does). The leg in
+	     front is the right one and the left is folded under: the camera and
+	     the gun of the player who slides lean away from it. An R6 leg is one
+	     piece and cannot fold, so it trails flat behind instead. ]]
+	Slide = table.freeze({
+		anchor = "root",
+		mask = "full",
+		face = "travel",
+		arms = "hold",
+		pelvis = { 0, 0.78, 0.3 },
+		trunk = { 50, 0, 0 },
+		waist = { -22, 0, 0 },
+		neck = { -26, 0, 0 },
+		shoulderR = { 38, 0, -8 },
+		elbowR = 78,
+		shoulderL = { 62, 0, 28 },
+		elbowL = 40,
+		hipR = { 22, 0, 5 },
+		kneeR = 6,
+		ankleR = { 12, 0, 0 },
+		hipL = { 22, 0, -38 },
+		kneeL = 140,
+		ankleL = { -80, 0, 0 },
+		r6_hipR = { 33, 0, 4 },
+		r6_kneeR = 0,
+		r6_hipL = { -122, 0, -14 },
+		r6_kneeL = 0,
+	}),
+	SlideOneHand = table.freeze({
+		anchor = "root",
+		mask = "full",
+		face = "travel",
+		arms = "holdR",
+		pelvis = { 0, 0.78, 0.3 },
+		trunk = { 50, 0, 0 },
+		waist = { -22, 0, 0 },
+		neck = { -26, 0, 0 },
+		shoulderR = { 80, 0, 0 },
+		elbowR = 10,
+		shoulderL = { -30, 0, -48 },
+		elbowL = 26,
+		hipR = { 22, 0, 5 },
+		kneeR = 6,
+		ankleR = { 12, 0, 0 },
+		hipL = { 22, 0, -38 },
+		kneeL = 140,
+		ankleL = { -80, 0, 0 },
+		r6_hipR = { 33, 0, 4 },
+		r6_kneeR = 0,
+		r6_hipL = { -122, 0, -14 },
+		r6_kneeL = 0,
+	}),
 	Struggle = table.freeze({
 		anchor = "root",
 		mask = "upper",
@@ -604,6 +682,16 @@ SurvivorPoseConfig.Motion = table.freeze({
 		{ "elbowL", 1, 15, 2, 3.6416, 0 },
 		{ "waist", 3, 7, 1.1, 0, 0 },
 		{ "neck", 2, 12, 1.7, 0, 0 },
+	}),
+	Slide = table.freeze({
+		{ "trunk", 1, 1.2, 5.3, 0, 0 },
+		{ "neck", 1, 1, 5.3, 1.2, 0 },
+		{ "hipR", 1, 1.5, 7.1, 0.6, 0 },
+	}),
+	SlideOneHand = table.freeze({
+		{ "trunk", 1, 1.2, 5.3, 0, 0 },
+		{ "neck", 1, 1, 5.3, 1.2, 0 },
+		{ "hipR", 1, 1.5, 7.1, 0.6, 0 },
 	}),
 	Struggle = table.freeze({
 		{ "shoulderR", 1, 25, 2, 0, 0 },

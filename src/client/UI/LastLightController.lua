@@ -10,9 +10,9 @@
 	Attributes.Player.InLight. This draws it.
 
 	── WHAT YOU SEE ────────────────────────────────────────────────────────────
-	Step into the circle and four white brackets snap round the countdown out of
-	thirty pixels of nothing, a relay chime closes (UI.InLight), and a pale
-	column of light falls from the top of the screen onto the box — the
+	Step into the circle and a round white bracket snaps to either side of the
+	countdown out of thirty pixels of nothing, a relay chime closes (UI.InLight),
+	and a pale column of light falls from the top of the screen onto the box — the
 	searchlight, seen from underneath it. Step out and the brackets drop away,
 	and the light cuts off on the spot: a light that faded would say you were
 	still half in it. At ten seconds the real searchlight drops onto the pad
@@ -69,7 +69,7 @@
 
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	One RenderStepped, which returns in its first few lines for every second of
-	every round except the last forty. Every Instance — eight bracket arms,
+	every round except the last forty. Every Instance — the brackets' one line,
 	eight pips, one beam — is made at init. While the finale runs it reads two
 	attributes off each player in the server, keeps the list of players itself
 	rather than asking Players for a new one every frame, and writes a property
@@ -104,6 +104,7 @@ local COLOR = UITheme.Color
 local FEEL = UITheme.Feel
 local FONT = UITheme.Font
 local LAST = UITheme.LastLight
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 
 local CUE = AudioConfig.UI
@@ -118,12 +119,10 @@ local WAVE_COUNT = GameModeConfig.getWaveCount()
      cannot be required from here; WaveController keeps the same copy. ]]
 local ACTIVE_PHASE = "Active"
 
---[[ The shortest box worth drawing: under this the brackets are a pair of
-     equals signs. Only a phone with a boss bar and a banner both up gets here,
-     and the countdown itself is not drawn then either. ]]
+--[[ The shortest box worth drawing: under this there is no side left between a
+     bracket's two bends. Only a phone with a boss bar and a banner both up gets
+     here, and the countdown itself is not drawn then either. ]]
 local BOX_MIN = 36
--- Between the ends of the two side arms on one edge of the box, at their closest.
-local ARM_GAP = 4
 
 --[[ How many pips the row can hold. A Classic team is four; the pool is the
      most players a server takes, so no mode can ever draw a row that is short
@@ -133,7 +132,7 @@ local ROW_POOL = 8
 --[[ A pip's outline is a UIStroke, which draws OUTSIDE its frame. The frame is
      made this much smaller on every side, so the outline's outer edge — and the
      solid pip's — is exactly LastLight.PipWidth by PipHeight. ]]
-local PIP_STROKE = 2
+local PIP_STROKE = SHAPE.Edge
 
 --[[ The row sits inside the box, under the number: its centre is this far up
      from the box's bottom edge. The countdown's number is a Title-sized label
@@ -145,16 +144,18 @@ local ROW_BOX_MIN = 118
 -- From the last pip to the count beside it.
 local COUNT_GAP = 8
 
-type Corner = {
-	frame: Frame,
-	across: Frame, -- the arm along the top or bottom edge
-	down: Frame, -- the arm down the side, stopping short of `across`
-	ax: number, -- the corner as a fraction of the box: 0 left / 1 right
-	ay: number, -- 0 top / 1 bottom
-	dx: number, -- which way is outward: -1 or +1
-	dy: number,
-	offset: number, -- the snap offset last written
-}
+--[[ How much of the line round the box is there, from its left side to its right:
+     all of it round either end, fading as it turns in along the top and the foot,
+     and nothing over and under the countdown. One line with one gradient, so a
+     bracket has no joint in it anywhere. ]]
+local BRACKET_FADE = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0),
+	NumberSequenceKeypoint.new(0.12, 0),
+	NumberSequenceKeypoint.new(0.3, 1),
+	NumberSequenceKeypoint.new(0.7, 1),
+	NumberSequenceKeypoint.new(0.88, 0),
+	NumberSequenceKeypoint.new(1, 0),
+})
 
 type Pip = {
 	frame: Frame,
@@ -173,7 +174,9 @@ local markGui: ScreenGui? = nil
 local beamGui: ScreenGui? = nil
 local boxFrame: Frame
 local boxPunch: UiMotion.Punch
-local corners: { Corner } = {}
+-- What the two brackets are drawn round, inside the box by as much as their line is thick.
+local boxLine: Frame
+local boxStroke: UIStroke
 local rowFrame: Frame
 local countLabel: TextLabel
 local pips: { Pip } = {}
@@ -233,11 +236,12 @@ local state = {
 	-- The brackets.
 	box = "off", -- "off" | "enter" | "on" | "leave"
 	boxClock = 0,
-	boxFrom = 1, -- the arms' transparency when the current enter or leave began
+	boxFrom = 1, -- their transparency when the current enter or leave began
 	reduced = false, -- the current enter or leave is running under Reduce Motion
-	boxAlpha = 1, -- the arms' transparency last written
+	boxAlpha = 1, -- their transparency last written
 	boxDrop = 0, -- the drop last written
-	thickness = 0, -- the arms' thickness last written
+	snap = 0, -- how far outside the box they are, last written
+	thickness = 0, -- and how thick
 
 	-- The beam: how far it is faded in, its transparency at the top, and what was last written.
 	beamLevel = 0,
@@ -282,25 +286,29 @@ end
 
 -- ── writes ──────────────────────────────────────────────────────────────────
 
-local function setArms(alpha: number)
+local function setBrackets(alpha: number)
 	if state.boxAlpha == alpha then
 		return
 	end
 	state.boxAlpha = alpha
-	for _, corner in corners do
-		corner.across.BackgroundTransparency = alpha
-		corner.down.BackgroundTransparency = alpha
-	end
+	boxStroke.Transparency = alpha
 end
 
--- Every corner `px` outward along its own diagonal.
-local function setSnap(px: number)
-	for _, corner in corners do
-		if corner.offset ~= px then
-			corner.offset = px
-			corner.frame.Position = UDim2.new(corner.ax, corner.dx * px, corner.ay, corner.dy * px)
-		end
+--[[ The brackets `snap` px outside the box all round, and `thickness` thick:
+     BracketThickness, or BracketAllIn once the whole team is in. A stroke is drawn
+     outside its frame, so the frame is that much inside: the box is as large as
+     its room and never larger, whatever the line. ]]
+local function setLine(snap: number, thickness: number)
+	if state.snap == snap and state.thickness == thickness then
+		return
 	end
+	state.snap = snap
+	if state.thickness ~= thickness then
+		state.thickness = thickness
+		boxStroke.Thickness = thickness
+	end
+	local grown = (snap - thickness) * 2
+	boxLine.Size = UDim2.new(1, grown, 1, grown)
 end
 
 local function setDrop(px: number)
@@ -309,22 +317,6 @@ local function setDrop(px: number)
 	end
 	state.boxDrop = px
 	boxFrame.Position = UDim2.new(0.5, 0, 0, state.centre + px)
-end
-
---[[ The arms' weight: BracketThickness, or BracketAllIn once the whole team is
-     in. The side arm stops where the edge arm starts, so a corner is one L of
-     one thickness rather than two strips overlapping — overlapping halves of a
-     fading corner would show as a brighter square at the bend. ]]
-local function setThickness(thickness: number)
-	if state.thickness == thickness then
-		return
-	end
-	state.thickness = thickness
-	for _, corner in corners do
-		corner.across.Size = UDim2.new(1, 0, 0, thickness)
-		corner.down.Size = UDim2.new(0, thickness, 1, -thickness)
-		corner.down.Position = UDim2.new(corner.ax, 0, 0, if corner.dy < 0 then thickness else 0)
-	end
 end
 
 local function applyEnabled()
@@ -363,8 +355,8 @@ local function measure(compact: boolean): (number, number, number)
 end
 
 --[[ Sizes the box, the beam and the row for this screen and this strip: the
-     compact box on a phone, side arms no longer than half its height, and the
-     beam reaching from the top edge exactly to the box's top. ]]
+     compact box on a phone, and the beam reaching from the top edge exactly to
+     the box's top. ]]
 local function layout(compact: boolean, centre: number, width: number, height: number)
 	state.compact = compact
 	state.centre = centre
@@ -372,10 +364,6 @@ local function layout(compact: boolean, centre: number, width: number, height: n
 	state.height = height
 	boxFrame.Size = UDim2.fromOffset(width, height)
 	boxFrame.Position = UDim2.new(0.5, 0, 0, centre + state.boxDrop)
-	local arm = math.max(math.min(LAST.BracketLength, (height - ARM_GAP) / 2), 0)
-	for _, corner in corners do
-		corner.frame.Size = UDim2.fromOffset(LAST.BracketLength, arm)
-	end
 	rowFrame.Position = UDim2.new(0.5, 0, 0, centre + height / 2 - ROW_INSET)
 	beam.Size = UDim2.fromOffset(
 		if compact then LAST.BeamWidthCompact else LAST.BeamWidth,
@@ -408,15 +396,15 @@ end
 local function hideBox()
 	state.box = "off"
 	boxPunch:settle()
-	setSnap(0)
+	setLine(0, state.thickness)
 	setDrop(0)
-	setArms(1)
+	setBrackets(1)
 	boxFrame.Visible = false
 end
 
 --[[ Snap in: on at once, thirty pixels outside the box and swollen to
      BracketPunch, and home in BracketTime. Under Reduce Motion a fade from
-     wherever the arms are. ]]
+     however far gone they are. ]]
 local function startEnter()
 	state.box = "enter"
 	state.boxClock = 0
@@ -424,8 +412,8 @@ local function startEnter()
 	state.boxFrom = state.boxAlpha
 	setDrop(0)
 	if not state.reduced then
-		setSnap(LAST.BracketFrom)
-		setArms(0)
+		setLine(LAST.BracketFrom, state.thickness)
+		setBrackets(0)
 		boxPunch:kick(LAST.BracketPunch, LAST.BracketTime)
 	end
 	boxFrame.Visible = true
@@ -437,7 +425,7 @@ local function startLeave()
 	state.reduced = UiMotion.isReduced()
 	state.boxFrom = state.boxAlpha
 	boxPunch:settle()
-	setSnap(0)
+	setLine(0, state.thickness)
 end
 
 local function stepBox(dt: number)
@@ -450,10 +438,10 @@ local function stepBox(dt: number)
 		local a
 		if state.reduced then
 			a = UiMotion.alpha(t, FEEL.ReducedFade)
-			setArms(UiMotion.lerp(state.boxFrom, 0, a))
+			setBrackets(UiMotion.lerp(state.boxFrom, 0, a))
 		else
 			a = UiMotion.alpha(t, LAST.BracketTime)
-			setSnap(LAST.BracketFrom * (1 - UiMotion.ease.outQuad(a)))
+			setLine(LAST.BracketFrom * (1 - UiMotion.ease.outQuad(a)), state.thickness)
 		end
 		if a >= 1 then
 			state.box = "on"
@@ -461,7 +449,7 @@ local function stepBox(dt: number)
 	elseif state.box == "leave" then
 		-- Down LeaveDrop and out, over LeaveTime. Under Reduce Motion it only fades.
 		local a = UiMotion.alpha(t, LAST.LeaveTime)
-		setArms(UiMotion.lerp(state.boxFrom, 1, a))
+		setBrackets(UiMotion.lerp(state.boxFrom, 1, a))
 		if not state.reduced then
 			setDrop(LAST.LeaveDrop * UiMotion.ease.outQuad(a))
 		end
@@ -706,7 +694,7 @@ local function update(dt: number)
 		state.flashUntil = now + LAST.AllInFlash
 	end
 	state.allIn = allIn
-	setThickness(if allIn then LAST.BracketAllIn else LAST.BracketThickness)
+	setLine(state.snap, if allIn then LAST.BracketAllIn else LAST.BracketThickness)
 
 	local framed = shown and countdownUp()
 	local boxWanted = framed and mine and state.height >= BOX_MIN
@@ -748,38 +736,20 @@ local function buildBox(layer: Frame)
 	boxFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 	boxFrame.Visible = false
 
-	-- About the box's centre, so the snap swells the four corners outward evenly.
+	-- About the box's centre, so the snap swells it outward evenly.
 	local scale = Instance.new("UIScale")
 	scale.Parent = boxFrame
 	boxPunch = UiMotion.Punch.new(scale)
 
-	for _, side in { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } } do
-		local dx, dy = side[1], side[2]
-		local ax, ay = (dx + 1) / 2, (dy + 1) / 2
-		local frame = Widgets.frame(boxFrame, "Corner", COLOR.Background, 1)
-		frame.AnchorPoint = Vector2.new(ax, ay)
-		frame.Position = UDim2.fromScale(ax, ay)
-		frame.Size = UDim2.fromOffset(LAST.BracketLength, LAST.BracketLength)
-
-		local across = Widgets.frame(frame, "Across", COLOR.TextPrimary, 1)
-		across.AnchorPoint = Vector2.new(0, ay)
-		across.Position = UDim2.fromScale(0, ay)
-
-		local down = Widgets.frame(frame, "Down", COLOR.TextPrimary, 1)
-		down.AnchorPoint = Vector2.new(ax, 0)
-
-		table.insert(corners, {
-			frame = frame,
-			across = across,
-			down = down,
-			ax = ax,
-			ay = ay,
-			dx = dx,
-			dy = dy,
-			offset = 0,
-		})
-	end
-	setThickness(LAST.BracketThickness)
+	boxLine = Widgets.frame(boxFrame, "Line", COLOR.Background, 1)
+	boxLine.AnchorPoint = Vector2.new(0.5, 0.5)
+	boxLine.Position = UDim2.fromScale(0.5, 0.5)
+	boxStroke = Widgets.edge(boxLine, SHAPE.Modal, COLOR.TextPrimary, LAST.BracketThickness)
+	boxStroke.Transparency = 1
+	local fade = Instance.new("UIGradient")
+	fade.Transparency = BRACKET_FADE
+	fade.Parent = boxStroke
+	setLine(0, LAST.BracketThickness)
 end
 
 local function buildRow(layer: Frame)
@@ -793,7 +763,7 @@ local function buildRow(layer: Frame)
 		frame.AnchorPoint = Vector2.new(0.5, 0.5)
 		frame.Size = UDim2.fromOffset(LAST.PipWidth - PIP_STROKE * 2, LAST.PipHeight - PIP_STROKE * 2)
 		frame.Visible = false
-		local stroke = Widgets.stroke(frame, COLOR.TextPrimary, PIP_STROKE)
+		local stroke = Widgets.edge(frame, nil, COLOR.TextPrimary, PIP_STROKE)
 		local scale = Instance.new("UIScale")
 		scale.Parent = frame
 		pips[index] = {

@@ -18,6 +18,15 @@
 	  THE TAG      the dead thing's name in capitals with a line wiped through
 	               it: HUNTER, crossed out. It holds, then rises and fades.
 
+	And one that has nothing to do with weight:
+
+	  SLIDE KILL   the two words on a small round plate, for a kill made in a
+	               slide, a Common's included: it paid a little more
+	               (EconomyConfig.SlideKillBonus) and this is why. In the accent
+	               and with no line through it, because it is not the name of
+	               anything dead. One of them, however many the slide gets:
+	               another kill keeps it up.
+
 	── WHAT DOES NOT GET THEM ──────────────────────────────────────────────────
 	The PeakBosses. A Tank going down already has the loudest moment in the
 	game — its bar shatters, and the bar strikes its name through itself — and
@@ -56,7 +65,8 @@
 	── ONE SET OF FRAMES, STEPPED BY ITS OWNER ─────────────────────────────────
 	Two pools of KillConfirm.Pool, built once inside HitmarkerController's scale
 	layer on FL_Hitmarkers and stepped from that controller's one frame loop. A
-	fourth kill inside the same breath reuses the oldest. Nothing here owns a
+	fourth kill inside the same breath reuses the oldest. The slide's words have a
+	tag of their own after the pool's, so no name takes their place. Nothing here owns a
 	RenderStepped or creates an instance after build, a frame with nothing
 	showing writes nothing, and nothing is written unless it changed. No sound:
 	the kill cue has already said it.
@@ -72,6 +82,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiMotion = require(script.Parent.UiMotion)
+local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
 local CONFIRM = UITheme.KillConfirm
@@ -91,6 +102,16 @@ local TAG_STROKE = 0.35
      drawn in the wrong place; a little past them reads as a hand crossing it
      out. ]]
 local STRIKE_OVERHANG = 2
+--[[ What a kill made in a slide says, and the plate it says it on: a chip like the
+     HUD's others, soft enough that the street still shows through it. Up a little
+     longer than a name, which only has to be recognised where this is read. ]]
+local SLIDE_WORDS = "SLIDE KILL"
+local SLIDE_HOLD = 0.9
+local PLATE_PAD = 9
+local PLATE_CORNER = 7
+local PLATE_FADE = 0.2
+local EDGE_WIDTH = 1.5
+local EDGE_FADE = 0.35
 --[[ Above everything else on the layer — the marks, the rail and the damage
      numbers all sit at the default of 1. Whatever else the kill set off, the
      name is what has to be legible. ]]
@@ -119,10 +140,8 @@ local ZONE_RIGHT = math.max(RUN.RailOffset, RUN.SlideFrom)
 
 -- Never nearer the edge of the screen than this.
 local SCREEN_MARGIN = 8
--- Between two tags stacked one under the other.
-local TAG_GAP = 2
-
-local TAG_LIFE = CONFIRM.TagHold + CONFIRM.TagFade
+-- Between two tags stacked one under the other, the edge of the slide's plate outside its box.
+local TAG_GAP = 4
 
 -- One line, as wide as it likes. GetTextSize wraps at the bound it is given.
 local MEASURE_BOUND = Vector2.new(9999, 100)
@@ -156,6 +175,10 @@ type Tag = {
 	--[[ Reduce Motion as it stood when the tag went up. A tag that changed its
 	     mind halfway through would drop back the distance it had risen. ]]
 	still: boolean,
+	struck: boolean, -- a name, with a line to go through it
+	edge: UIStroke?, -- the edge of its plate, for the one that has a plate
+	hold: number, -- seconds before it starts to go
+	pad: number, -- what its box has past the words, each side
 	-- Where it rests, in layer pixels from the top left, and how wide it is.
 	left: number,
 	top: number,
@@ -170,7 +193,7 @@ type Tag = {
 local KillConfirm = {}
 
 local rings: { Ring } = {}
-local tags: { Tag } = {}
+local tags: { Tag } = {} -- the pool, and after it the slide's
 local ringCursor = 0
 local tagCursor = 0
 
@@ -196,12 +219,10 @@ local function newRing(parent: Instance, index: number): Ring
 	frame.Visible = false
 
 	--[[ Only an outline: the middle of the crosshair stays open while it flies.
-	     Mitred, because everything else in this interface has square corners
-	     and a two-pixel round join is just enough to make a diamond look
-	     soft. ]]
+	     Its points are as round as every small sign's on this HUD. ]]
+	Widgets.round(frame, UITheme.Shape.Piece)
 	local stroke = Instance.new("UIStroke")
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.LineJoinMode = Enum.LineJoinMode.Miter
 	stroke.Thickness = CONFIRM.RingStroke
 	stroke.Color = MARK.KillColor
 	stroke.Transparency = 0
@@ -219,7 +240,7 @@ local function newRing(parent: Instance, index: number): Ring
 	}
 end
 
-local function newTag(parent: Instance, index: number): Tag
+local function newTag(parent: Instance, index: number | string): Tag
 	--[[ The label IS the tag: its box is the word plus the overhang, sized
 	     when it goes up, so the line under it runs from its left edge to its
 	     right and nothing has to work out where the letters start. Oswald
@@ -254,6 +275,7 @@ local function newTag(parent: Instance, index: number): Tag
 	strike.BackgroundTransparency = 0
 	strike.BorderSizePixel = 0
 	strike.Visible = false
+	Widgets.round(strike)
 	strike.Parent = label
 
 	label.Parent = parent
@@ -263,6 +285,10 @@ local function newTag(parent: Instance, index: number): Tag
 		live = false,
 		startedAt = 0,
 		still = false,
+		struck = true,
+		edge = nil,
+		hold = CONFIRM.TagHold,
+		pad = STRIKE_OVERHANG,
 		left = 0,
 		top = 0,
 		width = 0,
@@ -275,6 +301,17 @@ end
 
 -- ── the name ────────────────────────────────────────────────────────────────
 
+local function widthOf(text: string): number
+	local ok, bounds = pcall(function()
+		return TextService:GetTextSize(text, TEXT.Small, FONT.Heading, MEASURE_BOUND)
+	end)
+	return math.ceil(
+		if ok and typeof(bounds) == "Vector2"
+			then bounds.X
+			else (utf8.len(text) or #text) * TEXT.Small * GLYPH_GUESS
+	)
+end
+
 --[[ The tag's text and its width at Small, for a kind. Its definition's
      displayName where there is one — "Tongue", not some internal id — and the
      kind itself for anything the roster does not know yet. ]]
@@ -285,13 +322,7 @@ local function nameFor(kind: string): (string, number)
 	end
 	local definition = InfectedConfig.get(kind)
 	local name = string.upper(if definition then definition.displayName else kind)
-	local ok, bounds = pcall(function()
-		return TextService:GetTextSize(name, TEXT.Small, FONT.Heading, MEASURE_BOUND)
-	end)
-	local width = if ok and typeof(bounds) == "Vector2"
-		then bounds.X
-		else (utf8.len(name) or #name) * TEXT.Small * GLYPH_GUESS
-	width = math.ceil(width)
+	local width = widthOf(name)
 	names[kind] = name
 	widths[kind] = width
 	return name, width
@@ -432,17 +463,16 @@ local function endTag(tag: Tag)
 	tag.label.Visible = false
 end
 
-local function startTag(kind: string, color: Color3, x: number, y: number, now: number)
-	tagCursor = tagCursor % #tags + 1
-	--[[ The oldest, which may still be showing. blockerOf skips it, so a name
-	     never stacks under the tag it is about to replace. ]]
-	local tag = tags[tagCursor]
-	if not tag then
-		return
-	end
-
-	local name, textWidth = nameFor(kind)
-	local width = textWidth + STRIKE_OVERHANG * 2
+local function startTag(
+	tag: Tag,
+	name: string,
+	textWidth: number,
+	color: Color3,
+	x: number,
+	y: number,
+	now: number
+)
+	local width = textWidth + tag.pad * 2
 	local left, top = place(tag, width, x, y)
 
 	tag.live = true
@@ -461,6 +491,10 @@ local function startTag(kind: string, color: Color3, x: number, y: number, now: 
 	label.Position = UDim2.fromOffset(left, top)
 	label.TextTransparency = 0
 	label.TextStrokeTransparency = TAG_STROKE
+	if tag.edge then
+		label.BackgroundTransparency = PLATE_FADE
+		tag.edge.Transparency = EDGE_FADE
+	end
 
 	local strike = tag.strike
 	strike.Size = UDim2.fromOffset(0, CONFIRM.StrikeThickness)
@@ -478,22 +512,23 @@ end
 	One tag's frame, at `now` seconds on the clock its start was stamped with.
 
 	  t 0            the name, whole, at full strength
-	  t StrikeDelay  the line starts across it, left to right, over StrikeTime
-	  t TagHold      it rises TagRise and fades, over TagFade
-	  t TagLife      gone, and back in the pool
+	  t StrikeDelay  the line starts across it, left to right, over StrikeTime;
+	                 not across the slide's words, which are nobody's name
+	  t hold         it rises TagRise and fades, over TagFade; TagHold for a name
+	  t hold+TagFade gone, and back in the pool
 
 	Under Reduce Motion the line is simply there from StrikeDelay, and the
 	fade happens where the tag stands.
 ]]
 local function stepTag(tag: Tag, now: number)
 	local t = now - tag.startedAt
-	if t >= TAG_LIFE then
+	if t >= tag.hold + CONFIRM.TagFade then
 		endTag(tag)
 		return
 	end
 
 	local wipe = 0
-	if t >= CONFIRM.StrikeDelay then
+	if tag.struck and t >= CONFIRM.StrikeDelay then
 		wipe = if tag.still then 1 else UiMotion.alpha(t - CONFIRM.StrikeDelay, CONFIRM.StrikeTime)
 	end
 	local strikeWidth = tag.width * wipe
@@ -506,12 +541,16 @@ local function stepTag(tag: Tag, now: number)
 		end
 	end
 
-	local fade = UiMotion.alpha(t - CONFIRM.TagHold, CONFIRM.TagFade)
+	local fade = UiMotion.alpha(t - tag.hold, CONFIRM.TagFade)
 	if tag.fade ~= fade then
 		tag.fade = fade
 		tag.label.TextTransparency = fade
 		tag.label.TextStrokeTransparency = UiMotion.lerp(TAG_STROKE, 1, fade)
 		tag.strike.BackgroundTransparency = fade
+		if tag.edge then
+			tag.label.BackgroundTransparency = UiMotion.lerp(PLATE_FADE, 1, fade)
+			tag.edge.Transparency = UiMotion.lerp(EDGE_FADE, 1, fade)
+		end
 	end
 
 	local rise = if tag.still then 0 else CONFIRM.TagRise * UiMotion.ease.outQuad(fade)
@@ -534,6 +573,23 @@ function KillConfirm.build(parent: Instance)
 	for index = 1, CONFIRM.Pool do
 		tags[index] = newTag(parent, index)
 	end
+	local slide = newTag(parent, "Slide")
+	slide.struck = false
+	slide.hold = SLIDE_HOLD
+	slide.pad = PLATE_PAD
+	slide.label.TextColor3 = COLOR.Accent
+	slide.label.BackgroundColor3 = COLOR.Panel
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, PLATE_CORNER)
+	corner.Parent = slide.label
+	local edge = Instance.new("UIStroke")
+	edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	edge.Thickness = EDGE_WIDTH
+	edge.Color = COLOR.Accent
+	edge.Transparency = EDGE_FADE
+	edge.Parent = slide.label
+	slide.edge = edge
+	tags[CONFIRM.Pool + 1] = slide
 end
 
 --[[ Whether a kill of `kind`, weighing `weight` (HitmarkerController's
@@ -560,10 +616,35 @@ function KillConfirm.onKill(kind: string, isHeadshot: boolean, x: number, y: num
 	if not UiMotion.isReduced() then
 		startRing(color, now)
 	end
-	startTag(kind, color, x, y, now)
+	tagCursor = tagCursor % CONFIRM.Pool + 1
+	--[[ The oldest, which may still be showing. blockerOf skips it, so a name
+	     never stacks under the tag it is about to replace. ]]
+	local tag = tags[tagCursor]
+	if tag then
+		local name, width = nameFor(kind)
+		startTag(tag, name, width, color, x, y, now)
+	end
 end
 
---[[ One frame, from HitmarkerController's loop. Costs six boolean reads when
+--[[ A kill made in a slide. In the middle of the screen, which place then keeps clear of
+     the crosshair like any other: it is about the player and not about the body. ]]
+function KillConfirm.onSlideKill(now: number)
+	local tag = tags[CONFIRM.Pool + 1]
+	if not tag then
+		return
+	end
+	if tag.live then
+		tag.startedAt = now
+		return
+	end
+	local camera = Workspace.CurrentCamera
+	local factor = ScaleLayer.getFactor()
+	local x = (if camera then camera.ViewportSize.X else FALLBACK_WIDTH) / factor * 0.5
+	local y = (if camera then camera.ViewportSize.Y else FALLBACK_HEIGHT) / factor * 0.5
+	startTag(tag, SLIDE_WORDS, widthOf(SLIDE_WORDS), MARK.KillColor, x, y, now)
+end
+
+--[[ One frame, from HitmarkerController's loop. Costs seven boolean reads when
      nothing is showing, which is nearly always. ]]
 function KillConfirm.step(now: number)
 	local still = UiMotion.isReduced()

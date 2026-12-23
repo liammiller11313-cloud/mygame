@@ -95,6 +95,7 @@ local Widgets = require(script.Parent.Widgets)
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
+local SHAPE = UITheme.Shape
 local LEDGER = UITheme.Ledger
 local MOMENT = UITheme.Moment
 local MOTION = UITheme.Motion
@@ -730,8 +731,8 @@ local function drawLedger(level: number, into: number, cost: number, pending: an
 			committed = 0
 		end
 	end
-	barFill.Size = UDim2.fromScale(committed, 1)
-	pendingFill.Size = UDim2.fromScale(ahead, 1)
+	Widgets.setFill(barFill, committed, BAR_HEIGHT)
+	Widgets.setFill(pendingFill, ahead, BAR_HEIGHT)
 end
 
 local function refresh()
@@ -787,7 +788,7 @@ local function refresh()
 			then COLOR.HealthGood
 			elseif view.pending then COLOR.AccentBright
 			else COLOR.TextDim
-		row.fill.Size = UDim2.fromScale(math.clamp(view.progress / math.max(quest.target, 1), 0, 1), 1)
+		Widgets.setFill(row.fill, view.progress / math.max(quest.target, 1), BAR_HEIGHT - 1)
 		row.rest = if banked then COLOR.HealthGood else COLOR.Accent
 		if row.flash.PlaybackState ~= Enum.PlaybackState.Playing then
 			row.fill.BackgroundColor3 = row.rest
@@ -859,8 +860,11 @@ local function buildRow(parent: Instance, index: number)
 	track.Position = UDim2.new(0, 0, 1, -4)
 	track.Size = UDim2.new(1, 0, 0, BAR_HEIGHT - 1)
 
+	Widgets.round(track)
+
 	local fill = Widgets.frame(track, "Fill", COLOR.Accent, 0)
-	fill.Size = UDim2.fromScale(0, 1)
+	Widgets.round(fill)
+	Widgets.setFill(fill, 0, BAR_HEIGHT - 1)
 
 	rows[index] = {
 		frame = frame,
@@ -898,7 +902,7 @@ local function build()
 	--[[ Inside the group, so the outline fades with everything else. A card with
 	     a permanent hard edge is a card that stays loud however faded its
 	     contents are. ]]
-	Widgets.stroke(card, COLOR.Border)
+	Widgets.edge(card, SHAPE.Card)
 
 	local inner = Widgets.frame(card, "Inner", COLOR.Panel, 1)
 	inner.Position = UDim2.fromOffset(LAYOUT.PanelPadding, LAYOUT.PanelPadding)
@@ -950,17 +954,20 @@ local function build()
 	local barTrack = Widgets.frame(inner, "Bar", COLOR.Background, 0.35)
 	barTrack.Position = UDim2.fromOffset(0, LEVEL_HEIGHT)
 	barTrack.Size = UDim2.new(1, 0, 0, BAR_HEIGHT)
+	Widgets.round(barTrack)
 
 	--[[ The round's pending XP, under the committed fill, so the part already
 	     banked always reads on top of the part that is not. Explicit ZIndex
 	     rather than build order: the two are siblings on a Sibling-sorted gui. ]]
 	pendingFill = Widgets.frame(barTrack, "Pending", COLOR.AccentDim, 0)
-	pendingFill.Size = UDim2.fromScale(0, 1)
+	Widgets.round(pendingFill)
+	Widgets.setFill(pendingFill, 0, BAR_HEIGHT)
 	pendingFill.ZIndex = 1
 	pendingFlash = TweenService:Create(pendingFill, FLASH_INFO, { BackgroundColor3 = COLOR.AccentDim })
 
 	barFill = Widgets.frame(barTrack, "Fill", COLOR.AccentBright, 0)
-	barFill.Size = UDim2.fromScale(0, 1)
+	Widgets.round(barFill)
+	Widgets.setFill(barFill, 0, BAR_HEIGHT)
 	barFill.ZIndex = 2
 
 	--[[ The orders sit under the bar in their own laid-out column, so adding a

@@ -87,17 +87,21 @@ local LAYOUT = UITheme.Layout
 -- The touch pad's picture size, for the X on the touch CANCEL. See `build`.
 local PAD_ICON = UITheme.PadIcon
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 
 local player = Players.LocalPlayer
 
---[[ The card. Two lines — what it is, and whether you can use it — because
-     under pressure a player reads the second one and nothing else. Fifty-six
-     tall since it was a phone's button as well; it is not one any more, and it
-     kept the height because the key prompt has a line of its own in it. ]]
+--[[ The card. Two lines — what it is with its key across from it, and whether you
+     can use it — because under pressure a player reads the second one and nothing
+     else. CARD_TOP is what is over the first, and as much is left under the
+     second. Fifty-six tall since it was a phone's button as well. ]]
 local CARD_WIDTH = 138
 local CARD_HEIGHT = PANEL.RowHeightTouch
 local CARD_GAP = 6
+local CARD_TOP = 9
+-- Where the words start, clear of the colour down the side as on a survivor panel.
+local CARD_LEFT = SHAPE.StripeInset + SHAPE.StripeWidth + 8
 
 --[[ Where the stack sits: bottom-left, above the health block, opposite the
      hotbar. How far up is TouchLayout.abilityFoot's: over a full team's health
@@ -326,6 +330,12 @@ local function refreshSlots()
 			local key = keyLabelFor(index)
 			card.key.Text = key
 			card.key.Visible = key ~= ""
+			-- The name has what the key leaves of their line: "VIEW+X" is a good part of it.
+			local size = card.name.TextSize
+			local taken = if key ~= ""
+				then math.ceil(TouchLayout.textWidth(key, size, FONT.Body)) + LAYOUT.ElementGap
+				else 0
+			card.name.Size = UDim2.new(1, -(CARD_LEFT + LAYOUT.PanelPadding + taken), 0, size + 2)
 		end
 	end
 end
@@ -881,24 +891,26 @@ local function buildCard(index: number)
 	frame.LayoutOrder = index
 	frame.Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT)
 	frame.Visible = false
-	local stroke = Widgets.stroke(frame, COLOR.BorderBright)
+	local stroke = Widgets.edge(frame, SHAPE.Tile, COLOR.BorderBright)
 
-	local edge = Widgets.frame(frame, "Edge", COLOR.Accent, 0)
-	edge.Size = UDim2.new(0, LAYOUT.BorderThickness * 2, 1, 0)
+	local stripe = Widgets.frame(frame, "Stripe", COLOR.Accent, 0)
+	stripe.Position = UDim2.fromOffset(SHAPE.StripeInset, CARD_TOP)
+	stripe.Size = UDim2.new(0, SHAPE.StripeWidth, 1, -CARD_TOP * 2)
+	Widgets.round(stripe)
 
 	-- The size of the name and the key, and where the status falls under them, are layoutCards'.
 	local name = Widgets.label(frame, "Name", FONT.Heading, TEXT.Tiny, COLOR.TextSecondary)
-	name.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 5)
+	name.Position = UDim2.fromOffset(CARD_LEFT, CARD_TOP)
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 
 	local status = Widgets.label(frame, "Status", FONT.Numeric, TEXT.Body, COLOR.TextPrimary)
-	status.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Body + 2)
+	status.Size = UDim2.new(1, -(CARD_LEFT + LAYOUT.PanelPadding), 0, TEXT.Body + 2)
 
-	--[[ The key, in the corner, dim. It is the thing a new player needs once and
-	     never again, so it is present and quiet rather than absent or loud. ]]
+	--[[ The key, across from the name, dim. It is the thing a new player needs once
+	     and never again, so it is present and quiet rather than absent or loud. ]]
 	local key = Widgets.label(frame, "Key", FONT.Body, TEXT.Tiny, COLOR.TextDim)
-	key.AnchorPoint = Vector2.new(1, 1)
-	key.Position = UDim2.new(1, -LAYOUT.PanelPadding, 1, -3)
+	key.AnchorPoint = Vector2.new(1, 0)
+	key.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, CARD_TOP)
 	key.TextXAlignment = Enum.TextXAlignment.Right
 
 	cards[index] = {
@@ -923,9 +935,9 @@ local function layoutCards()
 	stack.Visible = not screen.touch
 	stack.Position = UDim2.new(0, STACK_X, 1, -TouchLayout.abilityFoot(screen))
 	for _, card in cards do
+		-- How wide the name may be is refreshSlots', which knows the key beside it.
 		card.name.TextSize = small
-		card.name.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, small + 2)
-		card.status.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 5 + small + 3)
+		card.status.Position = UDim2.fromOffset(CARD_LEFT, CARD_TOP + small + 3)
 		card.key.TextSize = small
 		--[[ Wide enough for "VIEW+X", which is the longest thing this ever says. A
 		     28-pixel box sized for "Z" truncated the gamepad prompt to nothing. ]]
@@ -984,8 +996,7 @@ function layoutReticle()
 	reticle.Visible = state.aiming ~= 0 and under ~= nil
 	reticle.BackgroundTransparency = 0.25
 	reticle.AnchorPoint = Vector2.new(0.5, 0)
-	reticle.Position =
-		UDim2.fromOffset(math.clamp(screen.width / 2, left + width / 2, right - width / 2), under or top)
+	reticle.Position = UDim2.fromOffset(TouchLayout.middle(screen, left, right, width), under or top)
 	reticle.Size = UDim2.fromOffset(width, height)
 	reticleCancel.Size = UDim2.fromOffset(height, height)
 	-- The words fill what the X leaves: the name, and the hint on the two lines under it.
@@ -1037,8 +1048,12 @@ local function build()
 	     one would promise something the server has not agreed to yet. ]]
 	reticle = Widgets.frame(layer, "Reticle", COLOR.Panel, 1)
 	reticle.Visible = false
+	Widgets.round(reticle, SHAPE.Tile)
 	reticleLabel = Widgets.label(reticle, "Label", FONT.Heading, TEXT.Small, COLOR.AccentBright)
 	reticleHint = Widgets.label(reticle, "Hint", FONT.Body, TEXT.Tiny, COLOR.TextSecondary)
+	-- Over the crosshair there is no bar behind them.
+	Widgets.outlined(reticleLabel)
+	Widgets.outlined(reticleHint)
 	--[[ "FIRE" rather than a named button: it is the left mouse and the right
 	     trigger, and the one word covers both. Touch is the exception and gets
 	     its own line — see HINT_PLACE_TOUCH — because on a phone the confirm is
@@ -1067,7 +1082,8 @@ local function build()
 	reticleCancel.TextSize = TEXT.Small
 	reticleCancel.TextColor3 = COLOR.TextPrimary
 	reticleCancel.Visible = false
-	Widgets.stroke(reticleCancel, COLOR.BorderBright)
+	-- Its corners at the bar's left end are the bar's own.
+	Widgets.edge(reticleCancel, SHAPE.Tile, COLOR.BorderBright)
 	--[[ An X rather than the word: everything else a phone presses mid-fight
 	     is a picture now, and this is the pad's own X (UI/PadGlyph), sized the
 	     share of the button's height that a pad picture takes of its circle.

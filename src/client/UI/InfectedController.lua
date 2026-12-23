@@ -40,10 +40,12 @@ local UITheme = require(Shared.Config.UITheme)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiSound = require(script.Parent.UiSound)
+local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 
 local player = Players.LocalPlayer
@@ -87,6 +89,12 @@ local BLURB = {
 local ROW_HEIGHT = 58
 local ROW_GAP = LAYOUT.ElementGap
 local PANEL_WIDTH = 340
+-- Where the panel's own lines start, clear of its round corner. The rows stand PanelPadding in.
+local TEXT_LEFT = LAYOUT.PanelPadding + 8
+-- In a row: the colour's air above and under it, and where its key and its words start.
+local STRIPE_AIR = 10
+local ROW_KEY = 18
+local ROW_WORDS = 38
 local NUMBER_KEYS = {
 	Enum.KeyCode.One,
 	Enum.KeyCode.Two,
@@ -241,30 +249,29 @@ local function buildRows()
 		row.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
 		row.Position = UDim2.fromOffset(0, (index - 1) * (ROW_HEIGHT + ROW_GAP))
 
-		local stroke = Instance.new("UIStroke")
-		stroke.Color = COLOR.Border
-		stroke.Thickness = LAYOUT.BorderThickness
-		stroke.Parent = row
+		local stroke = Widgets.edge(row, SHAPE.Tile)
 
 		-- The class's own outline colour as an identity stripe, so the picker and
 		-- the silhouette a survivor sees through a wall agree with each other.
 		local stripe =
 			newFrame(row, "Stripe", if definition then definition.outlineColor else COLOR.Accent, 0)
-		stripe.Size = UDim2.new(0, 3, 1, 0)
+		stripe.Position = UDim2.fromOffset(SHAPE.StripeInset, STRIPE_AIR)
+		stripe.Size = UDim2.fromOffset(SHAPE.StripeWidth, ROW_HEIGHT - STRIPE_AIR * 2)
+		Widgets.round(stripe)
 
 		local key = newLabel(row, "Key", FONT.Numeric, TEXT.Small, COLOR.TextDim)
-		key.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 6, 0)
+		key.Position = UDim2.fromOffset(ROW_KEY, 0)
 		key.Size = UDim2.fromOffset(16, ROW_HEIGHT)
 		key.Text = tostring(index)
 
 		local name = newLabel(row, "Name", FONT.Heading, TEXT.Large, COLOR.TextPrimary)
-		name.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 26, 6)
-		name.Size = UDim2.new(1, -(LAYOUT.PanelPadding + 34), 0, TEXT.Large + 4)
+		name.Position = UDim2.fromOffset(ROW_WORDS, 6)
+		name.Size = UDim2.new(1, -(ROW_WORDS + 8), 0, TEXT.Large + 4)
 		name.Text = string.upper(if definition then definition.displayName else kind)
 
 		local blurb = newLabel(row, "Blurb", FONT.Body, TEXT.Tiny, COLOR.TextSecondary)
-		blurb.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 26, 6 + TEXT.Large + 2)
-		blurb.Size = UDim2.new(1, -(LAYOUT.PanelPadding + 34), 0, TEXT.Body)
+		blurb.Position = UDim2.fromOffset(ROW_WORDS, 6 + TEXT.Large + 2)
+		blurb.Size = UDim2.new(1, -(ROW_WORDS + 8), 0, TEXT.Body)
 		blurb.Text = BLURB[kind] or ""
 
 		local button = Instance.new("TextButton")
@@ -491,19 +498,20 @@ local function build()
 	root = newFrame(ScaleLayer.new(screen, "Scaled"), "Root", COLOR.Background, 0.25)
 	placeRoot()
 	root.Size = UDim2.fromOffset(PANEL_WIDTH, 0)
+	Widgets.edge(root, SHAPE.Modal)
 
 	titleLabel = newLabel(root, "Title", FONT.Display, TEXT.Heading, COLOR.TextPrimary)
-	titleLabel.Position = UDim2.fromOffset(LAYOUT.PanelPadding, LAYOUT.PanelPadding)
-	titleLabel.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Heading + 4)
+	titleLabel.Position = UDim2.fromOffset(TEXT_LEFT, LAYOUT.PanelPadding)
+	titleLabel.Size = UDim2.new(1, -TEXT_LEFT * 2, 0, TEXT.Heading + 4)
 	titleLabel.Text = "PICK YOUR INFECTED"
 
 	clockLabel = newLabel(root, "Clock", FONT.Body, TEXT.Small, COLOR.TextSecondary)
-	clockLabel.Position = UDim2.fromOffset(LAYOUT.PanelPadding, LAYOUT.PanelPadding + TEXT.Heading + 6)
-	clockLabel.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Body)
+	clockLabel.Position = UDim2.fromOffset(TEXT_LEFT, LAYOUT.PanelPadding + TEXT.Heading + 6)
+	clockLabel.Size = UDim2.new(1, -TEXT_LEFT * 2, 0, TEXT.Body)
 
-	local rule = newFrame(root, "Rule", COLOR.Border, 0)
-	rule.Position = UDim2.fromOffset(LAYOUT.PanelPadding, LAYOUT.PanelPadding + TEXT.Heading + TEXT.Body + 12)
-	rule.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, 1)
+	local rule = Widgets.glow(root, "Rule")
+	rule.Position = UDim2.fromOffset(LAYOUT.PanelPadding, LAYOUT.PanelPadding + TEXT.Heading + TEXT.Body + 11)
+	rule.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, SHAPE.Glow)
 
 	local rowsTop = LAYOUT.PanelPadding + TEXT.Heading + TEXT.Body + 20
 	rowsFolder = newFrame(root, "Rows", COLOR.Background, 1)
@@ -513,8 +521,8 @@ local function build()
 	buildRows()
 
 	teamLabel = newLabel(root, "Team", FONT.Body, TEXT.Tiny, COLOR.TextDim)
-	teamLabel.Position = UDim2.fromOffset(LAYOUT.PanelPadding, rowsTop + 4 * ROW_HEIGHT + 3 * ROW_GAP + 8)
-	teamLabel.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Body)
+	teamLabel.Position = UDim2.fromOffset(TEXT_LEFT, rowsTop + 4 * ROW_HEIGHT + 3 * ROW_GAP + 8)
+	teamLabel.Size = UDim2.new(1, -TEXT_LEFT * 2, 0, TEXT.Body)
 
 	root.Size = UDim2.fromOffset(
 		PANEL_WIDTH,

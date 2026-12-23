@@ -1527,7 +1527,7 @@ function ResultsReveal.new(refs: Refs): Reveal
 		chip.Size = UDim2.fromOffset(REVEAL.BadgeWidthMin, REVEAL.BadgeHeight)
 		chip.ZIndex = 2
 		chip.Visible = false
-		local stroke = Widgets.stroke(chip, COLOR.Accent, LAYOUT.BorderThickness)
+		local stroke = Widgets.edge(chip, UITheme.Shape.Piece, COLOR.Accent)
 		local label = Widgets.label(chip, "Label", FONT.Heading, TEXT.Small, COLOR.Accent)
 		label.Size = UDim2.fromScale(1, 1)
 		label.TextXAlignment = Enum.TextXAlignment.Center

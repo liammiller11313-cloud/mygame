@@ -50,6 +50,7 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 
 local player = Players.LocalPlayer
@@ -287,7 +288,7 @@ local function build()
 	local box = Widgets.frame(panel, "Field", COLOR.PanelRaised, PANEL.ActionFill)
 	box.Position = UDim2.fromOffset(LAYOUT.PanelPadding, fieldTop)
 	box.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, FIELD_HEIGHT)
-	Widgets.stroke(box, COLOR.Border)
+	Widgets.edge(box, SHAPE.Row)
 
 	field = Instance.new("TextBox")
 	field.Name = "Input"
@@ -320,6 +321,7 @@ local function build()
 		there was just no way to enter it.
 	]]
 	field.Parent = box
+	Widgets.round(field, SHAPE.Row)
 	GamepadFocus.field(field)
 
 	redeemButton = Widgets.button(panel, "Redeem")
@@ -328,7 +330,7 @@ local function build()
 	redeemButton.Size = UDim2.fromOffset(200, BUTTON_HEIGHT)
 	redeemButton.BackgroundColor3 = COLOR.PanelRaised
 	redeemButton.BackgroundTransparency = PANEL.ActionFill
-	Widgets.stroke(redeemButton, COLOR.Border)
+	Widgets.edge(redeemButton, SHAPE.Row)
 
 	redeemLabel = Widgets.label(redeemButton, "Label", FONT.Heading, TEXT.Body, COLOR.AccentBright)
 	redeemLabel.Size = UDim2.fromScale(1, 1)

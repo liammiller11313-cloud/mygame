@@ -34,6 +34,7 @@
 	closed halfway through an edit leaves nothing half-changed behind it.
 ]]
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -58,6 +59,7 @@ local Covering = require(script.Parent.Covering)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local ScaleLayer = require(script.Parent.ScaleLayer)
+local TabKeys = require(script.Parent.TabKeys)
 local TopStack = require(script.Parent.TopStack)
 local UiSound = require(script.Parent.UiSound)
 local WayBack = require(script.Parent.WayBack)
@@ -69,6 +71,7 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 local ROUND = Enums.RoundState
 
@@ -86,6 +89,8 @@ local HEADER_HEIGHT = PANEL.HeaderHeight
 local CARD_WIDTH = 0.32
 local CARD_HEIGHT = 96
 local CARD_GAP = 10
+-- The line under the three cards that LB and RB stand at the ends of on a controller.
+local CARD_KEYS_HEIGHT = 20
 
 --[[ The ACTIVE badge's width. A constant because the card title has to reserve
      it: the title is left-aligned and the badge is right-aligned inside the same
@@ -217,6 +222,7 @@ local slotRows: { any } = {}
      thing worth carrying. ]]
 local slotScroll: ScrollingFrame
 local cards: { any } = {}
+local cardKeys: Frame
 local pickList: ScrollingFrame
 local pickTitle: TextLabel
 local pickBack: TextButton
@@ -411,7 +417,7 @@ local function refreshCards()
 			then COLOR.Accent
 			elseif isActive then COLOR.BorderBright
 			else COLOR.Border
-		card.stroke.Thickness = if isEditing then LAYOUT.BorderThickness + 1 else LAYOUT.BorderThickness
+		card.stroke.Thickness = if isEditing then SHAPE.Edge + 1 else SHAPE.Edge
 		card.title.TextColor3 = if isEditing then COLOR.AccentBright else COLOR.TextPrimary
 		--[[ Not while the player is inside the box. A refresh lands on every
 		     profile sync, and rewriting the field under a cursor would delete
@@ -546,8 +552,9 @@ local function buildAbilityPickRow(slot: number, abilityId: string, index: numbe
 	local button = Widgets.button(pickList, if empty then "None" else abilityId)
 	button.Size = UDim2.new(1, -(PANEL.ScrollBarWidth + LAYOUT.ElementGap), 0, height)
 	button.LayoutOrder = index
-	button.BackgroundColor3 = COLOR.TextPrimary
 	button.Selectable = owned == true
+	Widgets.round(button, SHAPE.Row)
+	local plate = Widgets.plate(button)
 
 	local name = Widgets.label(button, "Name", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
 	name.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 0)
@@ -576,11 +583,6 @@ local function buildAbilityPickRow(slot: number, abilityId: string, index: numbe
 		status.Text = definition.blurb
 	end
 
-	local rule = Widgets.frame(button, "Rule", COLOR.Border, 0.6)
-	rule.AnchorPoint = Vector2.new(0, 1)
-	rule.Position = UDim2.new(0, 0, 1, 0)
-	rule.Size = UDim2.new(1, 0, 0, LAYOUT.BorderThickness)
-
 	rowTrove:connect(button.Activated, function()
 		if owned then
 			chooseAbility(slot, abilityId)
@@ -594,7 +596,7 @@ local function buildAbilityPickRow(slot: number, abilityId: string, index: numbe
 		end
 	end)
 	if owned then
-		Widgets.rowHover(rowTrove, button)
+		Widgets.rowHover(rowTrove, button, nil, plate)
 	end
 end
 
@@ -612,8 +614,9 @@ local function buildPickRow(slot: string, weaponId: string, index: number)
 	local button = Widgets.button(pickList, weaponId)
 	button.Size = UDim2.new(1, -(PANEL.ScrollBarWidth + LAYOUT.ElementGap), 0, height)
 	button.LayoutOrder = index
-	button.BackgroundColor3 = COLOR.TextPrimary
 	button.Selectable = owned == true
+	Widgets.round(button, SHAPE.Row)
+	local plate = Widgets.plate(button)
 
 	local name = Widgets.label(button, "Name", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
 	name.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 0)
@@ -635,11 +638,6 @@ local function buildPickRow(slot: string, weaponId: string, index: number)
 	else
 		status.Text = if price then "LOCKED · " .. EconomyConfig.format(price) else "LOCKED"
 	end
-
-	local rule = Widgets.frame(button, "Rule", COLOR.Border, 0.6)
-	rule.AnchorPoint = Vector2.new(0, 1)
-	rule.Position = UDim2.new(0, 0, 1, 0)
-	rule.Size = UDim2.new(1, 0, 0, LAYOUT.BorderThickness)
 
 	rowTrove:connect(button.Activated, function()
 		if owned then
@@ -668,7 +666,7 @@ local function buildPickRow(slot: string, weaponId: string, index: number)
 	     cursor is a row promising something it will not do. It still updates the
 	     preview, because seeing what you have not bought yet is the point. ]]
 	if owned then
-		Widgets.rowHover(rowTrove, button)
+		Widgets.rowHover(rowTrove, button, nil, plate)
 	end
 	rowTrove:connect(button.MouseEnter, function()
 		showPreviewFor(weaponId)
@@ -928,9 +926,7 @@ local function refreshPickerCards()
 			then COLOR.AccentBright
 			elseif selected then COLOR.Accent
 			else COLOR.Border
-		entry.stroke.Thickness = if under or selected
-			then LAYOUT.BorderThickness + 1
-			else LAYOUT.BorderThickness
+		entry.stroke.Thickness = if under or selected then SHAPE.Edge + 1 else SHAPE.Edge
 		entry.title.TextColor3 = if selected then COLOR.AccentBright else COLOR.TextSecondary
 		-- The lines under the weapon as well: the gray they are in elsewhere is lost on the fill.
 		for _, label in { entry.sub, entry.last } do
@@ -1095,6 +1091,33 @@ local function setPickerVisible(visible: boolean)
 	end
 end
 
+--[[ Three loadouts with the same things in them, which is what everybody begins with. The
+     first thing a new player saw of a round was a choice between three cards that said
+     the same. Only when the profile is here to say so. ]]
+local function nothingToPick(): boolean
+	local store = profile()
+	if not store or not store:isReady() then
+		return false
+	end
+	for index = 2, LoadoutConfig.MaxLoadouts do
+		if not LoadoutConfig.equal(store:getLoadout(1), store:getLoadout(index)) then
+			return false
+		end
+	end
+	return true
+end
+
+-- As a round starts. What waits for the picker to be gone hears that it is, either way.
+local function offerPicker()
+	if nothingToPick() then
+		task.defer(function()
+			LoadoutController.pickerClosed:fire()
+		end)
+	else
+		setPickerVisible(true)
+	end
+end
+
 -- ── build: the panel ────────────────────────────────────────────────────────
 
 local function buildCard(index: number, parent: Frame)
@@ -1103,7 +1126,7 @@ local function buildCard(index: number, parent: Frame)
 	button.Size = UDim2.new(1, 0, 0, CARD_HEIGHT)
 	button.BackgroundColor3 = COLOR.PanelRaised
 	button.BackgroundTransparency = PANEL.RaisedFill
-	local stroke = Widgets.stroke(button, COLOR.Border)
+	local stroke = Widgets.edge(button, SHAPE.Tile)
 
 	--[[ Reserves the badge beside it, for the reason the picker card does: both
 	     are a left-aligned title and a right-aligned ACTIVE inside one row, and a
@@ -1209,6 +1232,23 @@ local function buildCard(index: number, parent: Frame)
 	end)
 end
 
+--[[ The loadout before or after the one on show, for a controller's bumpers: the cards
+     are this screen's tabs, down its side. The highlight stays on the row it was on, so
+     that the pistols of all three can be looked through with one thumb, and out of a
+     weapon list it goes back to the row that list was for. ]]
+local function stepCard(step: number): GuiObject?
+	local at, choosing = GuiService.SelectedObject, state.choosing ~= ""
+	state.editing = (state.editing - 1 + step) % LoadoutConfig.MaxLoadouts + 1
+	UiSound.play(AudioConfig.UI.MenuHover)
+	LoadoutController:_closePicker()
+	for _, row in slotRows do
+		if row.button == at then
+			return row.button
+		end
+	end
+	return if choosing then nil else cards[state.editing].button
+end
+
 local function buildSlotRow(index: number, entry: any)
 	local slot = entry.key
 	local button = Widgets.button(slotScroll, "Slot" .. slot)
@@ -1218,7 +1258,7 @@ local function buildSlotRow(index: number, entry: any)
 	button.Size = UDim2.new(1, 0, 0, if isTouch() then SLOT_HEIGHT_TOUCH else SLOT_HEIGHT)
 	button.BackgroundColor3 = COLOR.PanelRaised
 	button.BackgroundTransparency = PANEL.RaisedFill
-	local stroke = Widgets.stroke(button, COLOR.Border)
+	local stroke = Widgets.edge(button, SHAPE.Row)
 
 	local label = Widgets.label(button, "Label", FONT.Body, TEXT.Tiny, COLOR.TextDim)
 	label.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 4)
@@ -1281,6 +1321,9 @@ local function buildPanel(layer: Frame)
 	for index = 1, LoadoutConfig.MaxLoadouts do
 		buildCard(index, left)
 	end
+	cardKeys = Widgets.frame(left, "Keys", COLOR.Panel, 1)
+	cardKeys.Position = UDim2.fromOffset(0, LoadoutConfig.MaxLoadouts * (CARD_HEIGHT + CARD_GAP))
+	cardKeys.Size = UDim2.new(1, 0, 0, CARD_KEYS_HEIGHT)
 
 	right = Widgets.frame(body, "Right", COLOR.Panel, 1)
 	right.Position = UDim2.new(CARD_WIDTH, LAYOUT.ScreenMargin, 0, 0)
@@ -1301,6 +1344,7 @@ local function buildPanel(layer: Frame)
 	     and the scroller is what makes that a scroll rather than a row drawn
 	     underneath a button. ]]
 	slotScroll = Widgets.scroller(right, "Slots")
+	Widgets.lineRoom(slotScroll)
 	slotScroll.Position = UDim2.new(0, 0, PREVIEW_HEIGHT, 0)
 	slotScroll.Size = UDim2.new(
 		1,
@@ -1319,7 +1363,7 @@ local function buildPanel(layer: Frame)
 	activeButton.Size = UDim2.fromOffset(230, if isTouch() then ACTIVE_HEIGHT_TOUCH else 38)
 	activeButton.BackgroundColor3 = COLOR.PanelRaised
 	activeButton.BackgroundTransparency = PANEL.ActionFill
-	Widgets.stroke(activeButton, COLOR.Border)
+	Widgets.edge(activeButton, SHAPE.Row)
 	activeLabel = Widgets.label(activeButton, "Label", FONT.Heading, TEXT.Body, COLOR.AccentBright)
 	activeLabel.Size = UDim2.fromScale(1, 1)
 	activeLabel.TextXAlignment = Enum.TextXAlignment.Center
@@ -1348,6 +1392,7 @@ local function buildPanel(layer: Frame)
 		then UDim2.fromOffset(120, BACK_HEIGHT_TOUCH)
 		else UDim2.fromOffset(70, TEXT.Large)
 	pickBack.Visible = false
+	Widgets.round(pickBack, SHAPE.Row)
 	local backLabel = Widgets.label(pickBack, "Label", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
 	backLabel.Size = UDim2.fromScale(1, 1)
 	backLabel.TextXAlignment = Enum.TextXAlignment.Right
@@ -1388,15 +1433,18 @@ local function buildPicker()
 	     against a wall. It does NOT get a scrim — see PICKER_SECONDS. Where it is,
 	     how big, and where everything in it goes, is refreshPickerSize's. ]]
 	local root = Widgets.frame(layer, "Root", COLOR.Panel, PANEL.Transparency)
-	Widgets.stroke(root, COLOR.Border)
+	Widgets.edge(root, SHAPE.Card)
 	pickerRoot = root
 
-	--[[ The deadline, as a bar across the top edge. The digit beside the title
+	--[[ The deadline, as a bar along the top edge, from corner to corner. The digit beside the title
 	     stays as well: the bar is what gets noticed and the number is what gets
 	     read, and neither does the other one's job. ]]
 	local barTrack = Widgets.frame(root, "BarTrack", COLOR.Background, 0.4)
-	barTrack.Size = UDim2.new(1, 0, 0, TouchLayout.PickerBar)
+	barTrack.Position = UDim2.fromOffset(SHAPE.Card, 0)
+	barTrack.Size = UDim2.new(1, -SHAPE.Card * 2, 0, TouchLayout.PickerBar)
+	Widgets.round(barTrack)
 	pickerBarFill = Widgets.frame(barTrack, "Fill", COLOR.Accent, 0)
+	Widgets.round(pickerBarFill)
 	pickerBarFill.Size = UDim2.fromScale(1, 1)
 
 	local title = Widgets.label(root, "Title", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
@@ -1415,7 +1463,7 @@ local function buildPicker()
 	local editLabel = Widgets.label(edit, "Label", FONT.Body, TEXT.Small, COLOR.TextDim)
 	editLabel.Size = UDim2.fromScale(1, 1)
 	editLabel.Text = "EDIT"
-	pickerHead = { title = title, edit = edit, word = editLabel, edge = Widgets.stroke(edit, COLOR.Border) }
+	pickerHead = { title = title, edit = edit, word = editLabel, edge = Widgets.edge(edit, SHAPE.Tile) }
 	Widgets.hover(trove, edit, editLabel)
 	trove:connect(edit.Activated, function()
 		UiSound.play(AudioConfig.UI.MenuConfirm)
@@ -1434,7 +1482,7 @@ local function buildPicker()
 		local button = Widgets.button(root, "Pick" .. index)
 		button.BackgroundColor3 = COLOR.Panel
 		button.BackgroundTransparency = 0.94
-		local stroke = Widgets.stroke(button, COLOR.Border)
+		local stroke = Widgets.edge(button, SHAPE.Tile)
 		-- Hover-out restores from state: the plain helper wiped the ACTIVE and
 		-- cursor outlines this same stroke carries.
 		trove:connect(button.MouseEnter, function()
@@ -1683,8 +1731,10 @@ local function applyTouchSizing()
 	     to be recomputed whenever either the count or the height changes. ]]
 	if slotScroll then
 		slotScroll.Size = UDim2.new(1, 0, 1 - PREVIEW_HEIGHT, -(activeHeight + LAYOUT.ElementGap))
-		slotScroll.CanvasSize =
-			UDim2.fromOffset(0, #slotRows * rowHeight + math.max(#slotRows - 1, 0) * ROW_GAP)
+		slotScroll.CanvasSize = UDim2.fromOffset(
+			0,
+			#slotRows * rowHeight + math.max(#slotRows - 1, 0) * ROW_GAP + Widgets.LineRoom * 2
+		)
 	end
 
 	if activeButton then
@@ -1835,6 +1885,10 @@ function LoadoutController:start()
 			end
 			if pickerGui and pickerGui.Enabled then
 				refreshPickerButtons()
+				-- They came while it was up, and there was nothing to ask.
+				if not state.pickerLocked and nothingToPick() then
+					setPickerVisible(false)
+				end
 			end
 		end))
 	end
@@ -1852,7 +1906,7 @@ function LoadoutController:start()
 			return
 		end
 		if payload.state == ROUND.Starting then
-			setPickerVisible(true)
+			offerPicker()
 		elseif payload.state ~= ROUND.Lobby then
 			setPickerVisible(false)
 		end
@@ -1864,7 +1918,7 @@ function LoadoutController:start()
 	     after READY. ]]
 	trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
 		if Attributes.get(Workspace, Attributes.Game.RoundState, ROUND.Lobby) == ROUND.Starting then
-			setPickerVisible(true)
+			offerPicker()
 		end
 	end)
 
@@ -1873,7 +1927,7 @@ function LoadoutController:start()
 	     a listener that did not exist yet. The attribute is the same fact without
 	     the race. ]]
 	if Attributes.get(Workspace, Attributes.Game.RoundState, ROUND.Lobby) == ROUND.Starting then
-		setPickerVisible(true)
+		offerPicker()
 	end
 
 	--[[
@@ -2021,6 +2075,7 @@ function LoadoutController:start()
 			LoadoutController:close()
 		end
 	end))
+	trove:add(TabKeys.on(gui, cardKeys, stepCard))
 end
 
 function LoadoutController:destroy()

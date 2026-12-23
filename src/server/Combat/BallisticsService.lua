@@ -21,8 +21,9 @@
 	    weapon definition and the shooter's own accumulated bloom:
 
 	        base   = isAiming and spreadAim or spreadHip
-	        base  += spreadMoving          while the shooter is actually moving
+	        base  += spreadMoving          while the shooter is moving, but not in a slide
 	        cone   = min(base + bloom, spreadMax)
+	        cone  *= CrouchSpreadMultiplier while they are crouched, or in a slide
 	        bloom += bloomPerShot          after the shot, capped at spreadMax
 	        bloom -= bloomRecovery * dt    continuously since the last shot
 
@@ -301,7 +302,12 @@ end
      whole reason to crouch behind an automatic. Read from the attribute rather
      than from anything the client sent: the server owns crouch, and WeaponController
      reads the same attribute so the crosshair cannot promise a cone this will not
-     fire. ]]
+     fire.
+
+     A slide is a crouch that is going somewhere: it has the crouch's multiplier and
+     none of the penalty for moving, because nobody is taking steps in one. Only a
+     slide this server agreed to; the client goes by its own, which it asked for
+     before it fired. ]]
 local function coneFor(
 	shooter: Player,
 	state: ShooterState,
@@ -310,13 +316,14 @@ local function coneFor(
 	humanoid: Humanoid
 ): number
 	local base = if state.isAiming then definition.spreadAim else definition.spreadHip
-	if isMoving(character, humanoid) then
+	local sliding = Attributes.get(shooter, Attributes.Player.IsSliding, false)
+	if not sliding and isMoving(character, humanoid) then
 		base += definition.spreadMoving
 	end
 	-- max() guards a definition whose spreadMax is under its own base spread:
 	-- bloom may only ever widen the cone, never tighten it.
 	local cone = math.min(base + state.bloom, math.max(definition.spreadMax, base))
-	if Attributes.get(shooter, Attributes.Player.IsCrouching, false) then
+	if sliding or Attributes.get(shooter, Attributes.Player.IsCrouching, false) then
 		cone *= GameConfig.Survivor.CrouchSpreadMultiplier
 	end
 	return cone
@@ -330,11 +337,11 @@ end
 	         nothing when passesFree below says so
 	  false  the round stops here
 
-	Corpses, gibs and severed limbs return true unconditionally. RigUtil.makeDebris
-	already sets CanQuery = false on them so they should never appear at all; this
-	covers the frame between a humanoid reaching zero and GoreService taking the
-	body, during which a fresh corpse must not eat the bullet meant for the Common
-	standing behind it.
+	Corpses and what came off them return true unconditionally. GoreService sets
+	CanQuery = false on them, which counts for nothing while they are falling and
+	solid; and this covers the frame between a humanoid reaching zero and GoreService
+	taking the body, during which a fresh corpse must not eat the bullet meant for
+	the Common standing behind it.
 
 	So does a Versus ghost (the "Ghost" group). Its root has to collide to walk
 	the level, and a part that collides answers raycasts whatever its CanQuery
@@ -400,9 +407,9 @@ end
 	only ever throws the live map's own parts and never moves them out of it
 	(blast searches the live root and nothing else, propRootOf keeps to it,
 	stepFlights drops a flight that leaves it), and nothing else in the game
-	puts a "Debris" part in the map: a corpse stays in Workspace.Infected or is
-	a player's own body, limbs go to GoreService's FL_Gore, the book and the
-	Tank's rock to Workspace, a pipe bomb to ProjectileService's folder. The
+	puts a "Debris" part in the map: a corpse stays in Workspace.Infected, with
+	whatever came off it, or is a player's own body, the book and the
+	Tank's rock go to Workspace, a pipe bomb to ProjectileService's folder. The
 	pieces a break throws are drawn by each client and never reach this.
 
 	Asked only of the Debris group, which a round seldom meets.

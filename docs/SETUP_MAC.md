@@ -330,6 +330,15 @@ the symptom looked like a code failure rather than a content one.
 CheckAnimations is the other half: it needs the network and its own rig tests,
 so it is separate.
 
+And one for while you play, with the command bar on **Server**:
+
+```
+studio-scripts/BodyProbe.lua        what became of each dead zombie
+```
+
+Paste it, kill thirty, and it says of every body whether it stayed, flew off, sank,
+fell out of the world or was taken away, and why. It only reads.
+
 ## Your models are safe
 
 Rojo only manages what `default.project.json` declares — the `src/` tree plus a few

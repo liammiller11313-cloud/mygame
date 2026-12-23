@@ -71,6 +71,10 @@ PLAYERS = 4
 # for a DECENT player — the one the pacing target is written for.
 KILL_SHARE = 0.35
 HEADSHOT_RATE = 0.25
+# And how many are made in a slide, or in the half second after one. This is somebody who
+# likes them. There is wind for 22 of them a minute at the very most, which is 0.4 of the
+# time, and a weapon still costs 1.9 won rounds then.
+SLIDE_RATE = 0.08
 
 
 def scalar(name):
@@ -155,10 +159,16 @@ WAVES = waves()
 
 START = scalar("StartingDollars")
 HEADSHOT = scalar("HeadshotBonus")
+SLIDE = scalar("SlideKillBonus")
 VICTORY = scalar("VictoryBonus")
 DEFEAT = scalar("DefeatBonus")
 WAVE_BONUS = scalar("WaveBonus")
 CAP = scalar("MaxPerRound")
+CLEAN_FUSE = scalar("CleanFuseBonus")
+
+# The most a Campaign round's extra may add to a won round. It is on top of the
+# income modeled here, which never counts it, so it stays a thank you.
+EXTRA_MAX = 0.03
 
 
 def round_income(waves_reached: int, won: bool) -> dict:
@@ -175,8 +185,9 @@ def round_income(waves_reached: int, won: bool) -> dict:
 
     mine = lambda n: n * KILL_SHARE  # noqa: E731
 
-    common_pay = mine(commons) * (REWARDS.get("Common", 2) + HEADSHOT * HEADSHOT_RATE)
-    special_pay = mine(specials) * (REWARDS.get("Hunter", 5) + HEADSHOT * HEADSHOT_RATE)
+    extra = HEADSHOT * HEADSHOT_RATE + SLIDE * SLIDE_RATE
+    common_pay = mine(commons) * (REWARDS.get("Common", 2) + extra)
+    special_pay = mine(specials) * (REWARDS.get("Hunter", 5) + extra)
     boss_pay = mine(bosses) * REWARDS.get("Tank", 8)
     bonus = (VICTORY if won else DEFEAT) + WAVE_BONUS * waves_reached
 
@@ -297,7 +308,7 @@ def main() -> int:
 
     print(f"  {len(WAVES)} waves, {sum(w['duration'] for w in WAVES) / 60:.0f} minutes of combat")
     print(f"  ASSUMED: the team kills {TEAM_KILLS_PER_SECOND}/s, one player takes "
-          f"{KILL_SHARE:.0%} of it, {HEADSHOT_RATE:.0%} headshots")
+          f"{KILL_SHARE:.0%} of it, {HEADSHOT_RATE:.0%} headshots, {SLIDE_RATE:.0%} from a slide")
     print("  (everything else below is read from the config)\n")
 
     won = round_income(len(WAVES), True)
@@ -309,7 +320,8 @@ def main() -> int:
         print(f"  {label:<18}${r['kills']:>8,.0f}${r['bonus']:>8,.0f}${r['total']:>9,.0f}   "
               f"{r['commons']:.0f} commons, {r['specials']:.0f} specials, {r['bosses']:.1f} bosses")
     print(f"\n  a deep loss is worth {deep['total'] / early['total']:.1f}x a shallow one")
-    print(f"  kills are {won['kills'] / won['total']:.0%} of a won round — the rest is finishing it\n")
+    print(f"  kills are {won['kills'] / won['total']:.0%} of a won round — the rest is finishing it")
+    print(f"  a clean fuse (Campaign) adds ${CLEAN_FUSE}, {CLEAN_FUSE / won['total']:.1%} of a won round\n")
 
     print(f"{bar}\n  PROGRESSION — the axis that does not reset\n{bar}\n")
     progression(won)
@@ -397,6 +409,11 @@ def main() -> int:
         problems.append(
             f"the starting balance buys the two cheapest items at once "
             f"(${sum(two_cheapest):,} against ${START:,}); the first visit should be one choice"
+        )
+    if not 0 < CLEAN_FUSE <= won["total"] * EXTRA_MAX:
+        problems.append(
+            f"a clean fuse pays ${CLEAN_FUSE}: it must pay something, and no more than {EXTRA_MAX:.0%} of a won "
+            f"round (${won['total'] * EXTRA_MAX:,.0f}), or it is an income the prices here do not know of"
         )
     if won["total"] > CAP * 0.8:
         problems.append(f"a normal won round (${won['total']:,.0f}) is close to MaxPerRound (${CAP:,})")

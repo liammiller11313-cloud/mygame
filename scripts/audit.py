@@ -328,7 +328,7 @@ LUA_GLOBALS = {
     "pairs","pcall","print","rawequal","rawget","rawlen","rawset","require","select",
     "setmetatable","tonumber","tostring","type","typeof","unpack","warn","xpcall",
     "collectgarbage","gcinfo","delay","spawn","wait","tick","time","elapsedTime",
-    "settings","version","Instance","Vector2","Vector3","CFrame","Color3","UDim","UDim2",
+    "settings","UserSettings","version","Instance","Vector2","Vector3","CFrame","Color3","UDim","UDim2",
     "Ray","Rect","Region3","BrickColor","NumberRange","NumberSequence","ColorSequence",
     "NumberSequenceKeypoint","ColorSequenceKeypoint","PhysicalProperties","TweenInfo",
     "Random","Enum","game","workspace","script","shared","string","table","math","os",
@@ -1653,7 +1653,8 @@ if _input.exists():
         # And the verbs a player cannot finish a round without. A console build
         # that cannot pick a gun up is not a console build.
         _pad = {k for k in _seen if k.startswith("Button") or k.startswith("DPad")}
-        for _need in ("Fire", "Aim", "Reload", "Interact", "Jump", "Crouch", "Melee", "Shove"):
+        # The melee weapon has none of its own: the bumpers go round all three weapons.
+        for _need in ("Fire", "Aim", "Reload", "Interact", "Jump", "Crouch", "NextWeapon", "PreviousWeapon", "Shove"):
             _has = any(
                 _seen[k] == _need for k in _pad
             )

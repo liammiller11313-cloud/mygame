@@ -89,6 +89,14 @@ function Support.telegraph(brain: any, seconds: number)
 	end
 end
 
+--[[ Somebody else carries this body: its legs hang instead of running in the air. Every
+     frame of a ride; it is over by itself when the calls stop. See InfectedBrain:ride. ]]
+function Support.ride(brain: any)
+	if brain and typeof(brain.ride) == "function" then
+		brain:ride()
+	end
+end
+
 function Support.setBrainTarget(brain: any, target: Model?)
 	if brain and typeof(brain.setTarget) == "function" then
 		brain:setTarget(target)

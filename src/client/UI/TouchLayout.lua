@@ -361,17 +361,27 @@ TouchLayout.RingHeld = 3
 ]]
 TouchLayout.Pad = table.freeze({
 	Fire = { x = 0, y = 0, size = 86 } :: Spot,
-	Reload = { x = 96, y = 0, size = 64 } :: Spot,
-	Aim = { x = 170, y = 0, size = 64 } :: Spot,
-	Jump = { x = 244, y = 0, size = 76 } :: Spot,
-	Melee = { x = 22, y = 96, size = 64 } :: Spot,
-	Shove = { x = 96, y = 96, size = 64 } :: Spot,
+	Jump = { x = 96, y = 0, size = 80 } :: Spot,
+	Aim = { x = 186, y = 0, size = 64 } :: Spot,
+	Reload = { x = 260, y = 0, size = 60 } :: Spot,
+	Shove = { x = 22, y = 96, size = 64 } :: Spot,
+	Crouch = { x = 96, y = 96, size = 64 } :: Spot,
 	Interact = { x = 170, y = 96, size = 64 } :: Spot,
-	Crouch = { x = 250, y = 96, size = 64 } :: Spot,
+	Melee = { x = 250, y = 96, size = 64 } :: Spot,
 	Ability1 = { x = 22, y = 190, size = 64 } :: Spot,
 	Ability2 = { x = 96, y = 190, size = 64 } :: Spot,
 	Ping = { x = 170, y = 190, size = 64 } :: Spot,
 })
+
+--[[ How far past its edge a button still takes a finger: half of a gap, so one that
+     comes down between two of them is on one of them. It went to the world behind the
+     pad, and a JUMP pressed a millimeter off did nothing at all. The abilities have
+     none of it, being the two nobody should press by accident. ]]
+TouchLayout.PadReach = 5
+
+--[[ The button furthest in of each of the two rows that are always there, the upper
+     one first: where the pad ends, for whatever has to stay beside it. ]]
+TouchLayout.PadEnds = table.freeze({ "Melee", "Reload" })
 
 --[[ Whether PING has a place of its own, over USE at the end of the abilities'
      row. A tablet has the room. On a phone that row runs into the pause button,
@@ -406,7 +416,7 @@ end
      otherwise. ]]
 function TouchLayout.feedRows(screen: Screen, abilities: boolean, rowHeight: number, most: number): number
 	local third = abilities or TouchLayout.pingApart(screen)
-	local _, foot, size = TouchLayout.button(screen, if third then "Ability1" else "Crouch")
+	local _, foot, size = TouchLayout.button(screen, if third then "Ability1" else TouchLayout.PadEnds[1])
 	local top = screen.height - foot - size - TouchLayout.RingHeld
 	return math.clamp(math.floor((top - CLEAR - MARGIN) / rowHeight), 1, most)
 end
@@ -465,7 +475,7 @@ function TouchLayout.stripFloor(screen: Screen): (number, number, number)
 	if not screen.touch then
 		return floor, math.huge, math.huge
 	end
-	local right, foot, size = TouchLayout.button(screen, "Crouch")
+	local right, foot, size = TouchLayout.button(screen, TouchLayout.PadEnds[1])
 	local shoulder = screen.height - foot - size - TouchLayout.RingHeld - CLEAR
 	local half = screen.width / 2 - right - size - TouchLayout.RingHeld - CLEAR
 	return floor, shoulder, half
@@ -556,7 +566,8 @@ function TouchLayout.countdown(height: number, above: number, armed: boolean): C
 
 	if room >= INK_FOOT - INK_TOP then
 		local half = COUNTDOWN_BOX / 2
-		local centre = math.clamp(height * TouchLayout.Focus, top - INK_TOP + half, foot - INK_FOOT + half)
+		local centre =
+			math.max(top - INK_TOP + half, math.min(height * TouchLayout.Focus, foot - INK_FOOT + half))
 		local rise = (centre - above - STROKE) / (half - INK_TOP)
 		local fall = (foot + CLEAR - centre) / (INK_FOOT - half)
 		return {
@@ -619,16 +630,27 @@ end
 -- ── the prompt ──────────────────────────────────────────────────────────────
 
 --[[ A thumb's height, and what it keeps off: 12 px from the nearest button and
-     from the left column, border to border. A tap meant for JUMP that lands on
+     from the left column, border to border. A tap meant for RELOAD that lands on
      TAKE is a gun on the floor. ]]
 TouchLayout.PromptHeight = 56
 local PROMPT_Y = 0.63
 local PROMPT_CLEAR = 12
 
+--[[ The middle of something `width` wide that has to stand between `left` and `right`:
+     the screen's own if it fits there, and otherwise as near it as it goes.
+
+     Not math.clamp, which raises an error when its two ends cross. They cross by
+     rounding alone for something exactly as wide as its room, and a window that has
+     not been measured yet is one pixel wide and has less room than none. Two screens
+     broke on that as the game started, and stayed broken for the whole visit. ]]
+function TouchLayout.middle(screen: Screen, left: number, right: number, width: number): number
+	return math.max(left + width / 2, math.min(screen.width / 2, right - width / 2))
+end
+
 --[[ The room the prompt has, and an ability's placement when that is in its
      place: a left limit, a right limit, and a top. The buttons it could reach are
-     CROUCH and JUMP, whose left edges are within 3 px of each other. On a short
-     screen it hangs right under the crosshair's reach, because the subtitles want
+     the two at the pad's end, whose left edges are within 6 px of each other. On a
+     short screen it hangs right under the crosshair's reach, because the subtitles want
      what is below it; there it holds for a controller as well, which has no pad
      to keep off. ]]
 function TouchLayout.promptRoom(screen: Screen): (number, number, number)
@@ -637,7 +659,7 @@ function TouchLayout.promptRoom(screen: Screen): (number, number, number)
 	local left = MARGIN + LAYOUT.SurvivorPanelWidth + STROKE + clear
 	local right = screen.width - left
 	if screen.touch then
-		for _, name in { "Crouch", "Jump" } do
+		for _, name in TouchLayout.PadEnds do
 			local edge, _, size = TouchLayout.button(screen, name)
 			right = math.min(right, screen.width - edge - size - TouchLayout.RingHeld - clear)
 		end
@@ -793,7 +815,7 @@ local STATUS_HALF = 60
      dead: a left limit, a right limit and a top, as promptRoom's are. On touch
      and on every phone it is the prompt's own place, which is empty whenever the
      card is up: nobody on the floor can pick anything up. That keeps its words
-     off JUMP, and leaves what is over it to the countdown, which a dead player
+     off the pad, and leaves what is over it to the countdown, which a dead player
      watches with no crosshair under it and so may use the middle of the screen
      (bandFoot). Everywhere else it is where it always was, just under the middle
      and never over it. ]]

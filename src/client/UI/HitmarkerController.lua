@@ -53,6 +53,7 @@
 	crossed out — UI/KillConfirm, built into this layer and stepped from this
 	loop like the run. The crosshair flashes the gold for a headshot kill too
 	(CrosshairController.flash), so one kill is one colour everywhere it shows.
+	A kill made in a slide says SLIDE KILL in the same place, whatever it was.
 
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	Every instance is built once at init and recycled. One RenderStepped, no
@@ -80,6 +81,7 @@ local KillRun = require(script.Parent.KillRun)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
+local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
 local CONFIRM = UITheme.KillConfirm
@@ -251,6 +253,10 @@ local function buildMark(name: string, size: number, color: Color3, rotation: nu
 	-- The inner gap keeps the target visible through the middle of the mark.
 	local gap = size * 0.35
 	local length = size - gap
+	--[[ Round ends, and a pixel more for the X. A bar that is turned has a stair
+	     down either side unless it has a corner, and a corner does nothing to one
+	     two pixels wide. ]]
+	local thickness = MARK.Thickness + (if rotation ~= 0 then 1 else 0)
 
 	local bars: { Frame } = {}
 	for index = 1, 4 do
@@ -261,8 +267,9 @@ local function buildMark(name: string, size: number, color: Color3, rotation: nu
 		bar.BorderSizePixel = 0
 		local vertical = index <= 2
 		bar.Size = if vertical
-			then UDim2.fromOffset(MARK.Thickness, length)
-			else UDim2.fromOffset(length, MARK.Thickness)
+			then UDim2.fromOffset(thickness, length)
+			else UDim2.fromOffset(length, thickness)
+		Widgets.round(bar)
 		local offset = gap + length * 0.5
 		if index == 1 then
 			bar.Position = UDim2.new(0.5, 0, 0.5, -offset)
@@ -919,7 +926,8 @@ function HitmarkerController:mark(
 	position: Vector3?,
 	kind: string?,
 	isBoss: boolean?,
-	boss: Instance?
+	boss: Instance?,
+	inSlide: boolean?
 )
 	local now = os.clock()
 	local weight = 0
@@ -971,6 +979,9 @@ function HitmarkerController:mark(
 		if KillConfirm.earns(kind, weight) then
 			local x, y = screenPointFor(position)
 			KillConfirm.onKill(kind, isHeadshot, x, y, now)
+		end
+		if inSlide then
+			KillConfirm.onSlideKill(now)
 		end
 	else
 		punch(if isHeadshot then marks.Headshot else marks.Hit)
@@ -1057,7 +1068,8 @@ function HitmarkerController:start()
 			if typeof(payload.position) == "Vector3" then payload.position else nil,
 			if typeof(payload.kind) == "string" then payload.kind else nil,
 			payload.isBoss == true,
-			if typeof(payload.boss) == "Instance" then payload.boss else nil
+			if typeof(payload.boss) == "Instance" then payload.boss else nil,
+			payload.inSlide == true
 		)
 
 		--[[

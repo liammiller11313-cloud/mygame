@@ -832,6 +832,7 @@ local function stepRide(model: Model, brain: any, state: State, root: BasePart, 
 	-- Jockey is furniture bolted to their shoulders for the duration.
 	root.CFrame = victimRoot.CFrame * CFrame.new(0, 2.0, 0.7)
 	root.AssemblyLinearVelocity = Vector3.zero
+	Support.ride(brain)
 
 	if now >= state.nextCackle then
 		state.nextCackle = now + RIDE_CACKLE_INTERVAL

@@ -50,6 +50,7 @@ local Trove = require(Shared.Util.Trove)
 local Types = require(Shared.Types)
 local EngineCompat = require(Shared.Util.EngineCompat)
 
+local SlideRules = require(script.Parent.SlideRules)
 local SurvivorColours = require(script.Parent.SurvivorColours)
 
 local S = GameConfig.Survivor
@@ -503,6 +504,7 @@ function SurvivorService:_ensureRecord(player: Player)
 		--[[ Whether this player is asking to sprint. True by default: see
 		     _computeWalkSpeed for why a silent client must keep sprinting. ]]
 		sprinting = true,
+		slide = SlideRules.new(),
 		idle = false, -- nobody at the controls, by their own screen's word
 		ledgeRemaining = 0,
 		--[[ Where a hanging survivor is held, and where they end up when the hang
@@ -543,6 +545,7 @@ function SurvivorService:_ensureRecord(player: Player)
 			incapLeft = -1,
 			pinned = nil,
 			flow = -1,
+			slideWind = nil,
 		},
 	}
 
@@ -588,6 +591,7 @@ function SurvivorService:_destroyRecord(player: Player)
 	end
 	self:_cancelInteraction(record)
 	self:_cancelHelp(record)
+	self:_endSlide(record)
 	record.trove:destroy()
 	records[player] = nil
 
@@ -876,6 +880,9 @@ function SurvivorService:_setState(record, newState: string)
 		record.crouching = false
 		Attributes.set(record.player, Attributes.Player.IsCrouching, false)
 	end
+	if not self:_isUpright(record) then
+		self:_endSlide(record)
+	end
 	-- Nor is it AFK. Every word that takes its place matters more, and nobody
 	-- has much to press down there.
 	if not self:_isUpright(record) then
@@ -1080,6 +1087,80 @@ function SurvivorService:_computeWalkSpeed(record): number
 	end
 
 	return speed
+end
+
+-- ── the slide ────────────────────────────────────────────────────────────────
+
+--[[ Whether this body is one that could be sliding: on its feet, in no seat, no
+     walrus, and still its own player's to move. A blast, a Charger and a grapple all
+     take the body away from the player for as long as they throw it about
+     (Specials/Support.launch), and that is the end of a slide for everybody else too. ]]
+function SurvivorService:_slidable(record): boolean
+	local player, humanoid, root = record.player, record.humanoid, record.root
+	if not self:_isUpright(record) or not humanoid or not root or root.Parent == nil then
+		return false
+	end
+	if root.Anchored or humanoid.Sit then
+		return false
+	end
+	if player:GetAttribute(PA.IsWalrus) == true or player:GetAttribute(PA.ManningTurret) == true then
+		return false
+	end
+	local ok, owner = pcall(root.GetNetworkOwner, root)
+	return not ok or owner == player
+end
+
+function SurvivorService:_beginSlide(record)
+	local now = os.clock()
+	if not SlideRules.due(record.slide, now) or not self:_slidable(record) then
+		return
+	end
+	-- Adrenaline spends no wind, here for the reason it spends none on running.
+	if not self:_hasAdrenaline(record) then
+		if not SlideRules.affords(record.stamina, record.sprintLocked) then
+			return
+		end
+		record.stamina -= GameConfig.Slide.StaminaCost
+		if record.stamina <= 0 then
+			record.sprintLocked = true
+		end
+	end
+	SlideRules.begin(record.slide, now)
+	Attributes.set(record.player, PA.IsSliding, true)
+end
+
+function SurvivorService:_endSlide(record)
+	if record.slide.on then
+		SlideRules.finish(record.slide, os.clock())
+		Attributes.set(record.player, PA.IsSliding, false)
+	end
+end
+
+function SurvivorService:isSliding(player: Player): boolean
+	local record = records[player]
+	return record ~= nil and record.slide.on
+end
+
+--[[ Whether a kill was made in a slide, or in the moment after one: a little more money
+     (EconomyConfig.SlideKillBonus) and two words on the screen of whoever made it.
+
+     With the weapon in their hands, and nothing else. A fire they lit, a bomb they
+     threw and a turret they put down go on killing whatever they are doing by then. ]]
+function SurvivorService:isSlideKill(ctx: any): boolean
+	local attacker = ctx and ctx.attacker
+	local record = attacker and records[attacker]
+	if not record or ctx.weaponId == nil or not SlideRules.lately(record.slide, os.clock()) then
+		return false
+	end
+	local inventory = Registry.find("InventoryService")
+	return inventory ~= nil and (inventory:getActiveWeapon(attacker)) == ctx.weaponId
+end
+
+--[[ One Common more for the slide they are in, if they are in one and it has any left.
+     MeleeService:tackle asks for each. ]]
+function SurvivorService:spendTackle(player: Player): boolean
+	local record = records[player]
+	return record ~= nil and SlideRules.tackle(record.slide)
 end
 
 --[[ Pushes state onto the Humanoid: movement lockout, jump lockout, turn lockout
@@ -3268,6 +3349,12 @@ end
 -- ─── the one loop ────────────────────────────────────────────────────────────
 
 function SurvivorService:_stepRecord(record, dt: number, now: number)
+	--[[ Ahead of everything that leaves early: a slide is over in every state, and on
+	     no body at all. ]]
+	if record.slide.on and (SlideRules.overdue(record.slide, now) or not self:_slidable(record)) then
+		self:_endSlide(record)
+	end
+
 	local state = record.state
 	if state == STATE.Spectating or state == STATE.Dead then
 		return
@@ -3347,6 +3434,9 @@ function SurvivorService:_stepRecord(record, dt: number, now: number)
 			walking *= S.AdrenalineSpeedBonus
 		end
 		sprinting = planar > walking + SPRINT_DETECT_MARGIN
+		if record.appliedSprint then
+			SlideRules.saw(record.slide, now, planar, record.appliedSpeed)
+		end
 	end
 	if sprinting then
 		--[[ Adrenaline does not spend wind. Without this the fifteen seconds are
@@ -3361,13 +3451,20 @@ function SurvivorService:_stepRecord(record, dt: number, now: number)
 				record.sprintLocked = true
 			end
 		end
-	elseif record.stamina < S.MaxStamina then
+	elseif record.stamina < S.MaxStamina and not record.slide.on then
 		-- Downed and pinned survivors get their wind back too; standing up with
-		-- an empty bar just means dying two seconds later.
+		-- an empty bar just means dying two seconds later. Nobody does in a slide,
+		-- the slow end of it included: it would hand back some of what it cost.
 		record.stamina = math.min(record.stamina + S.SprintStaminaRegen * dt, S.MaxStamina)
 		if record.sprintLocked and record.stamina >= S.MaxStamina * SPRINT_RECOVER_FRACTION then
 			record.sprintLocked = false
 		end
+	end
+
+	local wind = self:_hasAdrenaline(record) or SlideRules.hasWind(record.stamina, record.sprintLocked)
+	if record.pub.slideWind ~= wind then
+		record.pub.slideWind = wind
+		Attributes.set(player, PA.SlideWind, wind)
 	end
 
 	self:_applyHumanoid(record)
@@ -3722,6 +3819,22 @@ function SurvivorService:start()
 			return
 		end
 		record.sprinting = wanted == true
+	end)
+
+	--[[ A slide, which the player's own game has begun already (Client/Input
+	     /SlideController). Throttled like the two above: the press is, the release
+	     never. Nothing goes back when the answer is no, because FL_IsSliding not
+	     coming is the answer, and the client waits for it. ]]
+	serviceTrove:connect(Remotes.Event.SetSlideState.OnServerEvent, function(player, wanted)
+		local record = records[player]
+		if not record then
+			return
+		end
+		if wanted ~= true then
+			self:_endSlide(record)
+		elseif stateRequestAllowed(player, "slide", STATE_REMOTE_COOLDOWN) then
+			self:_beginSlide(record)
+		end
 	end)
 
 	--[[

@@ -172,6 +172,13 @@ EconomyConfig.DefaultKillReward = 2
      how. A Common headshot pays 3. ]]
 EconomyConfig.HeadshotBonus = 1
 
+--[[ Added for a kill made in a slide, or in the moment after one: the same Dollar a
+     head is worth, and on top of it, so a Common shot in the head from a slide pays 4.
+     Somebody who slides as often as there is wind for it, all round long, and kills as
+     much as anybody meanwhile, takes home about a fifteenth more. What counts as one is
+     SurvivorService:isSlideKill's to say. ]]
+EconomyConfig.SlideKillBonus = 1
+
 --[[
 	The top of the band, enforced rather than described.
 
@@ -213,6 +220,12 @@ EconomyConfig.DefeatBonus = 200
      round, split into more pieces. scripts/economy.py is what caught it and is
      what decides whether the number is still right. ]]
 EconomyConfig.WaveBonus = 28
+
+--[[ Campaign: each survivor's share when light tower 1's fuse is connected
+     cleanly (CampaignConfig.TowerPuzzles, FuseSlack), once a round. A thank you,
+     not an income: about two waves' worth, two per cent of a won round.
+     scripts/economy.py holds it there. ]]
+EconomyConfig.CleanFuseBonus = 50
 
 --[[ A hard ceiling on what one round can pay, whatever happens inside it.
 
@@ -520,9 +533,12 @@ end
 --[[ What one kill pays, before it is added to a round total. Kept here rather
      than in the service so the earning rules and the numbers they use cannot end
      up in two files with two opinions. ]]
-function EconomyConfig.rewardForKill(kind: string, isHeadshot: boolean): number
+function EconomyConfig.rewardForKill(kind: string, isHeadshot: boolean, inSlide: boolean?): number
 	local base = EconomyConfig.KillReward[kind] or EconomyConfig.DefaultKillReward
 	local total = base + (if isHeadshot then EconomyConfig.HeadshotBonus else 0)
+	if inSlide then
+		total += EconomyConfig.SlideKillBonus
+	end
 	return math.clamp(total, EconomyConfig.MinKillReward, EconomyConfig.MaxKillReward)
 end
 

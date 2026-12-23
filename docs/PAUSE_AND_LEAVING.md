@@ -27,9 +27,9 @@ refusal is simply the attribute not changing.
 
 ### What actually stops
 
-- **The horde.** InfectedService's loop stops. Burning stops with it, because
-  the burn tick rides that loop — a player who paused while on fire should not
-  come back to a corpse.
+- **The horde.** InfectedService's loop stops, and every body stands where it is,
+  legs and all. Burning stops with it, because the burn tick rides that loop — a
+  player who paused while on fire should not come back to a corpse.
 - **The Director.** Its clock freezes, so it resumes into the decision it was
   about to make rather than into a backlog of them.
 - **The round.** The schedule is held still using the same push-`startedAt`-
@@ -58,6 +58,13 @@ It used to go as the second player connected, up to forty seconds earlier on a
 tablet. That second player is mostly a friend whose connection dropped, and the
 one who had paused to wait for them was killed behind the open menu while the
 other was still looking at a loading screen.
+
+### HOW TO PLAY holds it too
+
+The page behind the menu's second entry is a page to read, and somebody who reads it
+is mostly new and often alone. So it asks for the pause again as it opens, by the
+same rules, and lets go of it as it closes. In company the round goes on behind it, as
+it does behind SETTINGS.
 
 ### Cutscenes, and a menu shut in a hurry
 

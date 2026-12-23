@@ -4,11 +4,11 @@
 	four switches that put a real survivor into one.
 
 	── WHY ──────────────────────────────────────────────────────────────────────
-	The survivor poses (downed, hanging off a ledge, pinned, dead) are drawn by
-	each client on the OTHER survivors' bodies (SurvivorPoseController). Nobody
-	ever sees their own, so a tester on their own sees none of them, and most of
-	them need a special, a ledge or a second player to set up at all. This
-	stands a mannequin in every pose, in every kind of rig, in front of the
+	The survivor poses (downed, hanging off a ledge, pinned, dead, sliding) are
+	drawn by each client on the OTHER survivors' bodies (SurvivorPoseController).
+	Nobody ever sees their own, so a tester on their own sees none of them, and
+	most of them need a special, a ledge or a second player to set up at all.
+	This stands a mannequin in every pose, in every kind of rig, in front of the
 	tester: a survivor body with no player, tagged Attributes.PoseMannequinTag,
 	which the poser treats exactly like a teammate, reading the
 	Attributes.PoseMannequin values off the model instead of a player's
@@ -26,9 +26,9 @@
 	                     changed, but a pin whose stand-in goes is let go by
 	                     SurvivorService's own check
 	  cycle              every 4 s each column swaps between its state and
-	                     Healthy (the Corpse column: Dead and Healthy), to show
-	                     every way in and out; again to stop. Builds the lineup
-	                     if there is none
+	                     Healthy (the Corpse column: Dead and Healthy; the Slide
+	                     column: sliding and not), to show every way in and out;
+	                     again to stop. Builds the lineup if there is none
 	  <Column>           one column, every row (the names are in COLUMNS)
 	  down:<name>        SurvivorService:incapacitate. Works under God; a third
 	                     down kills, and the line says so before it happens
@@ -50,7 +50,7 @@
 	of rigs, 14 to 46 studs ahead: a copy of that player's own character (the
 	real joint type and the real gun on the back and in the hands), their look
 	rebuilt as R15 and as R6, and Roblox's plain block body as R15 and as R6.
-	Seventeen columns across: the eleven floor, standing and pinned poses facing
+	Eighteen columns across: the twelve floor, standing and pinned poses facing
 	the player, then the six ledge columns side-on to their walls so the walls
 	never hide the rows behind. Each mannequin's label reads
 	"<column> · <row> · <joint type>".
@@ -230,7 +230,8 @@ local PARTNER_KIND = table.freeze({
      label     what its mannequins' labels and names say
      state     the survivor state it shows
      pinnedBy  the pinning kind, "" for none (Struggle's unknown pin is "")
-     variant   "Fend" to show a Hunter pin without the floor pin
+     variant   "Fend" to show a Hunter pin without the floor pin, "Slide" a
+               slide, which is no state of its own
      partner   which stand-in special stands with it (PARTNER_KIND), or nil
      reach     how far to the mannequin's right its Smoker stands
      hit, hitEvery  health clawed off, and how often (the special's damage and
@@ -243,7 +244,7 @@ local PARTNER_KIND = table.freeze({
      bank      1 for the floor and pin bank, 2 for the ledge bank
      single    whether a single-column value builds it
      floor     a pose that lies on the floor (a back kit is added)
-     pistol    holds the pistol (the downed poses) ]]
+     pistol    holds the pistol (the downed poses and the slide) ]]
 local function column(fields: { [string]: any }): { [string]: any }
 	local pose = SurvivorPoseConfig.Poses[fields.key]
 	local clock = fields.clock or 0
@@ -265,11 +266,11 @@ local function column(fields: { [string]: any }): { [string]: any }
 		bank = fields.bank or 1,
 		single = fields.single ~= false,
 		floor = pose ~= nil and pose.anchor == "floor",
-		pistol = fields.key == "Downed" or fields.key == "DownedRevive",
+		pistol = fields.key == "Downed" or fields.key == "DownedRevive" or fields.key == "Slide",
 	})
 end
 
---[[ The seventeen columns, left to right. The health ticks are each special's
+--[[ The eighteen columns, left to right. The health ticks are each special's
      own damage and cooldown (InfectedConfig): a Hunter's 6 every 0.55 s, and
      so on. The Smoker stands 10 studs off for the drag and 6 for the hold,
      either side of SurvivorPoseConfig.Fit's 6.3, and to the mannequin's
@@ -331,6 +332,7 @@ local COLUMNS = {
 	}),
 	column({ key = "Struggle", state = STATE.Pinned }),
 	column({ key = "Corpse", state = STATE.Dead, driver = "Corpse" }),
+	column({ key = "Slide", state = STATE.Healthy, variant = "Slide" }),
 	column({
 		key = "Ledge",
 		label = "Ledge 0.4",
@@ -673,7 +675,7 @@ end
 	carries the player's Animate and Health scripts), a Tool gone (the engine
 	holds one, not CarryVisualService's mount, so `carry` could not put it away
 	on the ledges), sounds and a spawn force field gone (a copy of a body
-	mid-round would otherwise play its sounds and wear its bubble seventeen
+	mid-round would otherwise play its sounds and wear its bubble eighteen
 	times over), this file's own props gone (a copy of a player the pin switch
 	holds carries its partner link and tongue end, and the poser would read that
 	stale link before the column's own), tags gone, every part walked through
@@ -953,7 +955,7 @@ end
 
 --[[ The clips a real survivor's body would be playing under the pose: the
      hold for what is in its hands at Action (the pistol's own idle for the
-     downed poses, Roblox's generic one otherwise), and Animate's idle at
+     poses that hold it, Roblox's generic one otherwise), and Animate's idle at
      Core. The poser replaces them on every joint it owns, and blends back to
      them when it lets go, so a mannequin with nothing playing would show a
      release landing on the rest pose instead. ]]
@@ -1214,6 +1216,9 @@ local function drive()
 		end
 		write(entry, PM.State, state)
 		carry(entry, state)
+		if spec.variant == "Slide" then
+			write(entry, PM.Variant, if resting then "" else spec.variant)
+		end
 		if spec.wraps then
 			write(entry, PM.Clock, wrappedClock(spec.clock, now - entry.stateAt))
 		end

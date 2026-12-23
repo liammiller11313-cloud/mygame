@@ -33,6 +33,7 @@ local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -67,15 +68,16 @@ local Action = table.freeze({
 	Interact = "Interact",
 	UseItem = "UseItem",
 	Throw = "Throw",
-	--[[ Primary <-> Secondary in one press. Exists because a controller has ten
-	     buttons and this game has eighteen verbs: the D-pad is worth more spent
-	     on the three consumables, which are unusable without it, than on two
-	     weapon slots that a single swap covers. The mouse wheel is the same
-	     swap (see start), and so is the ammo counter under a thumb. ]]
+	--[[ Round the weapons a survivor carries, in the hotbar's order, one way and the
+	     other: a controller's bumpers. See weaponBeside. ]]
+	NextWeapon = "NextWeapon",
+	PreviousWeapon = "PreviousWeapon",
+	--[[ Primary <-> Secondary, for what turns or is tapped and is not a key: the mouse
+	     wheel (see start) and the ammo counter under a thumb. ]]
 	CycleWeapon = "CycleWeapon",
 	--[[ Back to the weapon before this one, whichever of the three it was, or
 	     from an item to the weapon that was put away for it. Keyboard only: a
-	     pad's swap and its melee button do this between them. ]]
+	     pad has the two above. ]]
 	LastWeapon = "LastWeapon",
 	Slot1 = "Slot1",
 	Slot2 = "Slot2",
@@ -121,17 +123,35 @@ local Action = table.freeze({
 	row because they are the same verb.
 
 	── THE GAMEPAD LAYOUT ───────────────────────────────────────────────────────
-	A controller has ten buttons and four D-pad directions for eighteen verbs, so
-	the D-pad follows Left 4 Dead 2's console layout rather than mirroring the
-	1-5 keys: up is pills, down is the medkit, right is the throwable, left swaps
-	weapon. That is not a stylistic choice — the previous layout spent all four
-	directions on weapon slots and left the three CONSUMABLES with no button at
-	all, so a pad player could carry a medkit and never use it, hold pills and
-	never take them, and pick up a molotov they could not throw.
+	Fifteen buttons, and every one has its verb:
 
-	The rest of the button budget is spent the way the platform expects it:
-	triggers shoot and aim, bumpers are the two panic moves, A jumps, B crouches,
-	X reloads, Y interacts.
+	  RT, LT        fire, aim
+	  RB, LB        the next weapon, the one before
+	  X, Y, A, B    use, reload, jump, crouch
+	  L3, R3        sprint, shove
+	  D-pad         ▲ pills, ▼ medkit, ► throwable, ◄ ping
+	  View          the pause menu; held, the abilities; a walrus's SPECIAL
+
+	The bumpers go round the weapons because that is what they do in Roblox's own
+	hotbar and in other shooters that have one, and because no thumb leaves its stick
+	for it. They were MELEE and SHOVE, and the two guns were swapped on the D-pad,
+	for which the left thumb has to stop walking.
+
+	SHOVE is the panic button, so it may not cost a thumb anything: it is the click
+	of the stick the right one is on already, where most shooters have their melee
+	attack. PING was there and could move, because nobody pings to stay alive, and
+	because the message wheel, which is PING held, is pointed at with that stick. It
+	was hard to push while it was being pressed in. Now the left thumb holds the
+	wheel open and the right one points.
+
+	The melee weapon has no button of its own. It is one of the three that the
+	bumpers go round, so it is one press away from either gun: LB from the primary,
+	RB from the pistol.
+
+	The rest of the D-pad is the three CONSUMABLES, and not the 1-5 keys in order.
+	With weapon slots on all four directions a pad player could carry a medkit and
+	never use it, hold pills and never take them, and pick up a molotov they could
+	not throw.
 
 	── PRESS-AGAIN-TO-USE ───────────────────────────────────────────────────────
 	Selecting a consumable that is ALREADY selected uses it. That is what makes
@@ -162,18 +182,18 @@ local BINDINGS: { Binding } = {
 		touch = "AIM",
 	},
 	--[[ Y on a pad, not X. See Action.Interact below for why: X is the use
-	     button on every console shooter there is, and reload is what moves. ]]
+	     button on nearly every console shooter, and reload is what moves. ]]
 	{
 		action = Action.Reload,
 		keys = { Enum.KeyCode.R, Enum.KeyCode.ButtonY },
 		touch = "RELOAD",
 	},
 	-- The panic button. Mouse 3 rather than a letter because it has to be
-	-- reachable without taking a finger off movement.
+	-- reachable without taking a finger off movement, and R3 for the same reason.
 	{
 		action = Action.Shove,
-		keys = { Enum.UserInputType.MouseButton3, Enum.KeyCode.ButtonR1 },
-		touch = "PUSH",
+		keys = { Enum.UserInputType.MouseButton3, Enum.KeyCode.ButtonR3 },
+		touch = "SHOVE",
 	},
 	--[[ Carries `slot` so the hotbar tile can draw the key that reaches it, the
 	     way every other slot row does. The BEHAVIOUR is not the generic slot
@@ -181,10 +201,14 @@ local BINDINGS: { Binding } = {
 	     rather than selects, and which runs before the generic path. ]]
 	{
 		action = Action.Melee,
-		keys = { Enum.KeyCode.V, Enum.KeyCode.ButtonL1 },
+		keys = { Enum.KeyCode.V },
 		touch = "MELEE",
 		slot = Enums.Slot.Melee,
 	},
+	--[[ Nothing on a keyboard, which has a key for each slot. SETTINGS has a row
+	     for both, for a player who wants them there. ]]
+	{ action = Action.NextWeapon, keys = { Enum.KeyCode.ButtonR1 } },
+	{ action = Action.PreviousWeapon, keys = { Enum.KeyCode.ButtonL1 } },
 	{ action = Action.Sprint, keys = { Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3 } },
 	-- Passed through: Roblox's own control script owns the jump itself, and
 	-- sinking Space would break jumping to fix nothing. We only want to know.
@@ -193,9 +217,8 @@ local BINDINGS: { Binding } = {
 
 	     It still earns a touch button. Roblox draws its own on a phone, in the
 	     bottom-RIGHT corner — which is exactly where the pad anchors, so the two
-	     fought for the same thumb. TouchController.suppressRobloxJump now
-	     actually removes Roblox's; for a long time this comment said it did
-	     while nothing anywhere was doing it. ]]
+	     fought for the same thumb. TouchController.suppressRobloxJump takes
+	     Roblox's away, and stepThumbJump does the jumping for ours. ]]
 	{
 		action = Action.Jump,
 		keys = { Enum.KeyCode.Space, Enum.KeyCode.ButtonA },
@@ -210,14 +233,14 @@ local BINDINGS: { Binding } = {
 	--[[
 		X, and this was Y.
 
-		Left 4 Dead 2 on a 360 pad puts Use on X and Reload on Y, and so does
-		nearly every console shooter since — X is the button a player's thumb goes
-		to when they want to pick a thing up, and they will find it there without
-		reading anything. Y was simply wrong, and the prompt made it worse by
-		drawing a keyboard E over it (see Glyph), so a controller player was told
-		to press a key they do not have for a button they would not have guessed.
+		Left 4 Dead 2 on a 360 pad puts Use on X, and so does nearly every console
+		shooter since — X is the button a player's thumb goes to when they want to
+		pick a thing up, and they will find it there without reading anything. Y was
+		simply wrong, and the prompt made it worse by drawing a keyboard E over it
+		(see Glyph), so a controller player was told to press a key they do not have
+		for a button they would not have guessed.
 
-		Reload took Y, which is also where L4D2 has it.
+		Reload took Y.
 	]]
 	{
 		action = Action.Interact,
@@ -229,11 +252,12 @@ local BINDINGS: { Binding } = {
 	     what press-again-to-use is for. ]]
 	{ action = Action.UseItem, keys = { Enum.KeyCode.H } },
 	{ action = Action.Throw, keys = { Enum.KeyCode.G } },
-	{ action = Action.CycleWeapon, keys = { Enum.KeyCode.DPadLeft } },
+	-- No key: it is raised (see `raise`) and never pressed.
+	{ action = Action.CycleWeapon, keys = {} },
 	{ action = Action.LastWeapon, keys = { Enum.KeyCode.Y } },
 
-	--[[ The D-pad half of each row follows L4D2's console layout, not the 1-5
-	     order: up pills, down medkit, right throwable. See the header. ]]
+	--[[ The D-pad half of each row is not the 1-5 order: up pills, down medkit,
+	     right throwable. See the header. ]]
 	{ action = Action.Slot1, keys = { Enum.KeyCode.One }, slot = Enums.Slot.Primary },
 	{ action = Action.Slot2, keys = { Enum.KeyCode.Two }, slot = Enums.Slot.Secondary },
 	{
@@ -244,7 +268,8 @@ local BINDINGS: { Binding } = {
 	{ action = Action.Slot4, keys = { Enum.KeyCode.Four, Enum.KeyCode.DPadDown }, slot = Enums.Slot.Health },
 	{ action = Action.Slot5, keys = { Enum.KeyCode.Five, Enum.KeyCode.DPadUp }, slot = Enums.Slot.Pills },
 
-	{ action = Action.Ping, keys = { Enum.KeyCode.Q, Enum.KeyCode.ButtonR3 }, touch = "PING" },
+	-- The message wheel with it, held. ◄ keeps the stick that points at the wheel free.
+	{ action = Action.Ping, keys = { Enum.KeyCode.Q, Enum.KeyCode.DPadLeft }, touch = "PING" },
 	--[[
 		F and the pad's View button.
 
@@ -255,12 +280,10 @@ local BINDINGS: { Binding } = {
 		two can ever meet.
 
 		ButtonSelect because it is the last free button on the pad and this is the
-		verb that can afford it. Every other button is spoken for: triggers shoot
-		and aim, bumpers are the panic moves, the four faces are jump, crouch,
-		reload and interact, the D-pad is the three consumables plus the weapon
-		swap, and both sticks click for sprint and ping. Select is reachable
-		without moving a thumb off a stick, which matters for a verb you press
-		while an animal the size of a car is being charged at.
+		verb that can afford it: every other one is spoken for (see THE GAMEPAD
+		LAYOUT). Select is reachable without moving a thumb off a stick, which
+		matters for a verb you press while an animal the size of a car is being
+		charged at.
 	]]
 	{
 		action = Action.Special,
@@ -357,8 +380,11 @@ local Scheme = table.freeze({
 InputController.Scheme = Scheme
 InputController.schemeChanged = Signal.new() -- (scheme: string)
 --[[ The player has asked for a slot: a key, the wheel, the counter, a tile. On the
-     press, so a round trip before their hands hold anything else. ]]
+     press, so a round trip before the server has put anything else in their hands. ]]
 InputController.slotAsked = Signal.new() -- (slot: string)
+--[[ And is not getting it: no answer came, or they went down first. What was drawn on
+     the press goes back to what the server says. See getAskedSlot. ]]
+InputController.slotDropped = Signal.new() -- ()
 
 local trove = Trove.new()
 local scheme = Scheme.Desktop
@@ -368,6 +394,12 @@ local endedSignals: { [string]: Signal.Signal } = {}
 local bindingFor: { [string]: Binding } = {}
 local enabled = true
 local player = Players.LocalPlayer
+
+--[[ JUMP under a thumb (stepThumbJump): how long one tap goes on asking, for feet
+     that are not down yet, and until when the last one does. ]]
+local JUMP_ASKS = 0.15
+local jumpUntil = 0
+local JUMP_NAME = "FL_ThumbJump"
 
 --[[ The keys each verb shipped with. rebind puts another list in its row, so once a
      player has changed one, this is the only place the old ones are written. ]]
@@ -437,7 +469,8 @@ local function isCrouching(): boolean
 	return Attributes.get(player, Attributes.Player.IsCrouching, false) == true
 end
 
-local function setDown(action: string, isDown: boolean)
+-- `byThumb`: it is the touch pad's button, and not a key or something letting go for them.
+local function setDown(action: string, isDown: boolean, byThumb: boolean?)
 	if down[action] == isDown then
 		return
 	end
@@ -468,7 +501,15 @@ local function setDown(action: string, isDown: boolean)
 	     a client keeping its own flag would come back from a jump believing it
 	     was still crouched and spend the next tap standing up from a stand. ]]
 	if action == Action.Crouch then
-		if not crouchToggle then
+		--[[ The press a slide came out of is a hold whatever the setting says, so
+		     letting go of it always stands them up. And under a thumb a tap leaves them
+		     crouched, whatever it says. SlideController knows both. ]]
+		local slides = Registry.find("SlideController")
+		local holds = slides and slides:holdsCrouch(isDown, byThumb)
+		if holds == nil then
+			holds = not crouchToggle
+		end
+		if holds then
 			Remotes.Event.SetCrouchState:FireServer(isDown)
 		elseif isDown then
 			Remotes.Event.SetCrouchState:FireServer(not isCrouching())
@@ -548,6 +589,15 @@ local function initialScheme(): string
 	if GuiService:IsTenFootInterface() then
 		return Scheme.Gamepad
 	end
+	--[[ What has been used already goes before what there is. LastInputTypeChanged says
+	     that the kind of input has changed, and not that there was some: a tablet in
+	     its keyboard case, tapped once while the game was loading, had no pad for as
+	     long as its player used nothing but fingers. Only these two, because it may
+	     name a mouse before there has been any input at all. ]]
+	local used = schemeFor(UserInputService:GetLastInputType())
+	if used == Scheme.Touch or used == Scheme.Gamepad then
+		return used
+	end
 	if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
 		return Scheme.Touch
 	end
@@ -619,6 +669,8 @@ local WEAPON_SLOTS: { [string]: boolean } = {
 	[Enums.Slot.Secondary] = true,
 	[Enums.Slot.Melee] = true,
 }
+-- And in the order the hotbar has them, which is the order the bumpers go round them in.
+local WEAPON_ORDER = { Enums.Slot.Primary, Enums.Slot.Secondary, Enums.Slot.Melee }
 
 --[[
 	Which slot the player has ASKED for, which is not the same as the one the
@@ -633,10 +685,12 @@ local WEAPON_SLOTS: { [string]: boolean } = {
 
 	The window is generous because being wrong is nearly free: the second press
 	sends a UseItem for a slot the server may not agree is selected, and the
-	server ignores it.
+	server ignores it. A gun drawn on the press goes back when it is over.
 ]]
 local SELECT_MEMORY = 1.0
 local lastSelect = { slot = "", at = 0 }
+-- Every request that has had no answer yet, oldest first; lastSelect is the last of them.
+local unanswered: { string } = {}
 
 --[[ What the melee was drawn OVER, by its own key or by Y, so pressing the melee
      key again puts that back. Empty when the player got to the melee some other
@@ -652,16 +706,26 @@ local meleeReturn = ""
 	Followed off the server's own attribute (noteSlot) rather than off the keys, so
 	a slot the server changed by itself is remembered too: the gun it hands back
 	after an item, a respawn.
+
+	`chosen` is the one that is not behind the keys: the last weapon asked for,
+	whether or not the server has answered.
 ]]
-local held = { weapon = "", before = "", gun = Enums.Slot.Primary }
+local held = { weapon = "", before = "", gun = Enums.Slot.Primary, chosen = "" }
 
 local function noteSlot()
 	local slot = activeSlot()
 	--[[ The server has answered, so the request is not needed to stand in for it
 	     any more. Kept for its whole second, it went on naming the bomb after the
 	     bomb was thrown and the rifle was back, and a swap in that second was
-	     worked out from a slot nobody was holding. ]]
-	if slot == lastSelect.slot then
+	     worked out from a slot nobody was holding.
+
+	     It answers in order, so this is for the oldest request for that slot, and any
+	     before it were refused. There, back and there again is one slot twice: with the
+	     first answer taken for the last, the second put the gun away for a moment. ]]
+	for _ = 1, table.find(unanswered, slot) or 0 do
+		table.remove(unanswered, 1)
+	end
+	if #unanswered == 0 then
 		lastSelect.slot = ""
 	end
 	-- On the floor the pistol is the only choice, so it is not one to remember.
@@ -674,29 +738,106 @@ local function noteSlot()
 	if slot ~= Enums.Slot.Melee then
 		held.gun = slot
 	end
+	-- Not if another weapon has been asked for since: the last of them is what was chosen.
+	for _, asked in unanswered do
+		if WEAPON_SLOTS[asked] and slotHolds(asked) then
+			return
+		end
+	end
+	held.chosen = slot
 end
 
---[[ Not a request for an empty slot. The server refuses those, so nothing would
-     ever clear it (noteSlot), and for the rest of its second the wheel and Y worked
-     from a bomb nobody was holding and asked for the gun already in hand. ]]
-local function selectedSlot(): string
+--[[ The slot asked for that the server has not answered for yet, or nil. Not a
+     request for an empty slot. The server refuses those, so nothing would ever
+     clear it (noteSlot), and for the rest of its second the wheel and Y worked from
+     a bomb nobody was holding and asked for the gun already in hand. ]]
+local function askedSlot(): string?
 	if slotHolds(lastSelect.slot) and os.clock() - lastSelect.at < SELECT_MEMORY then
 		return lastSelect.slot
 	end
-	return activeSlot()
+	return nil
 end
 
---[[ Asks the server for a slot, and remembers having asked. Not on the floor or
-     over a ledge, where it refuses every one of them: a key pressed down there
-     would still be standing in for the answer once the player was up again. ]]
-local function askFor(slot: string)
+local function selectedSlot(): string
+	return askedSlot() or activeSlot()
+end
+
+--[[ On the floor, or over a ledge. The server refuses every slot from either. ]]
+local function slotsLocked(): boolean
 	local survivor = Attributes.get(player, Attributes.Player.State, "")
-	if survivor ~= Enums.SurvivorState.Incapacitated and survivor ~= Enums.SurvivorState.LedgeHanging then
+	return survivor == Enums.SurvivorState.Incapacitated or survivor == Enums.SurvivorState.LedgeHanging
+end
+
+-- The request is not going to be answered, and stands in for nothing any more.
+local function dropAsked()
+	table.clear(unanswered)
+	if lastSelect.slot ~= "" then
+		lastSelect.slot = ""
+		held.chosen = held.weapon
+		InputController.slotDropped:fire()
+	end
+end
+
+--[[ Asks the server for a slot, and remembers having asked. Not while the slots are
+     locked: a key pressed down there would still be standing in for the answer once
+     the player was up again. And an empty slot does not take the place of one that is
+     on its way. The server answers only the other, and the gun that is up for it
+     already would go back until it did. ]]
+local function askFor(slot: string)
+	if not slotsLocked() and (slotHolds(slot) or not askedSlot()) then
+		local now = os.clock()
 		lastSelect.slot = slot
-		lastSelect.at = os.clock()
+		lastSelect.at = now
+		table.insert(unanswered, slot)
+		if WEAPON_SLOTS[slot] and slotHolds(slot) then
+			held.chosen = slot
+		end
+		task.delay(SELECT_MEMORY, function()
+			-- Unless another press has been made since, which is then the one to wait for.
+			if lastSelect.at == now then
+				dropAsked()
+			end
+		end)
 	end
 	InputController.slotAsked:fire(slot)
 	Remotes.Event.SwitchSlot:FireServer(slot)
+end
+
+--[[
+	The weapon one step along from the one in hand, `step` being 1 or -1: round again
+	at the end, past any slot with nothing in it. Nil when there is no other.
+
+	One step from what was last ASKED for, so three quick presses are three steps
+	however far away the server is. And from a bomb, a medkit or pills it is no step
+	at all but the way back, whichever bumper it was: to the weapon that was put
+	away for it, or if that is gone since, to the first there is.
+]]
+local function weaponBeside(step: number): string?
+	local current, count = selectedSlot(), #WEAPON_ORDER
+	local at = table.find(WEAPON_ORDER, current)
+	if not at then
+		if slotHolds(held.chosen) then
+			return held.chosen
+		end
+		at, step = 0, 1
+	end
+	for far = 1, count do
+		local slot = WEAPON_ORDER[(at - 1 + step * far) % count + 1]
+		if slot ~= current and slotHolds(slot) then
+			return slot
+		end
+	end
+	return nil
+end
+
+--[[ Turns the weapon in hand over, for a press that asked for the one already there.
+     Purely local: no remote, no server state. It is what the weapon looks like, and
+     nobody else needs to be told. ]]
+local function turnOver()
+	local viewmodel = Registry.find("ViewmodelController")
+	if viewmodel and typeof(viewmodel.inspect) == "function" then
+		pcall(viewmodel.inspect, viewmodel)
+	end
 end
 
 local function forward(action: string)
@@ -767,7 +908,9 @@ local function forward(action: string)
 			else
 				Remotes.Event.UseItem:FireServer(binding.slot)
 			end
-			lastSelect.slot = ""
+			--[[ The request for the slot, if this came before its answer, still stands:
+			     forgotten here, the tile of the gun lit up again until the item came.
+			     A third press uses it again, which the server refuses. ]]
 			return
 		end
 
@@ -781,15 +924,9 @@ local function forward(action: string)
 			would have burned their medkit. Looking at a gun costs nothing and is
 			cancelled by anything that matters, so there is no such trap here and
 			no reason to hide it from the players with a keyboard.
-
-			Purely local: no remote, no server state. It is what the weapon looks
-			like, and nobody else needs to be told.
 		]]
 		if WEAPON_SLOTS[binding.slot] and selectedSlot() == binding.slot then
-			local viewmodel = Registry.find("ViewmodelController")
-			if viewmodel and typeof(viewmodel.inspect) == "function" then
-				pcall(viewmodel.inspect, viewmodel)
-			end
+			turnOver()
 			return
 		end
 
@@ -797,82 +934,34 @@ local function forward(action: string)
 		return
 	end
 
-	--[[
-		Jump, forwarded here because a touch button cannot reach the control
-		script the way a key can.
-
-		On a keyboard, Space is handled by Roblox's own controls and this binding
-		only observes it — which is why the row is marked `pass`. A finger on an
-		on-screen button has no such path, so the jump has to be performed here.
-
-		── WHY THIS IS NOT `humanoid.Jump = true` ──────────────────────────────
-		It was, and on a phone it did nothing at all.
-
-		Roblox's ControlModule WRITES that property every frame, from whatever its
-		own controller thinks the player is asking for — `humanoid.Jump =
-		controller:GetIsJumping()`. On a phone that controller is TouchJump, whose
-		button this game hides (see TouchController.suppressRobloxJump), so it
-		reports false forever. Our `true` was set between two frames and
-		overwritten by the control loop before the physics step could ever consume
-		it. On a keyboard nobody noticed, because there Space never reached this
-		branch for real — Roblox's own controller was doing the jumping.
-
-		ChangeState drives the humanoid's state machine directly, which is not a
-		property the ControlModule assigns, so nothing stomps it.
-
-		── AND WHY IT NEEDS A GROUND CHECK ─────────────────────────────────────
-		That directness is also the hazard. `Jump = true` was quietly safe because
-		the state machine ignores it in mid-air; ChangeState does not ask, so
-		without this guard the button becomes an infinite air-jump — hold it and
-		walk over the map. FloorMaterial is Air exactly when there is nothing
-		underfoot, and Climbing is the one grounded-enough state that has no
-		floor.
-	]]
+	--[[ JUMP, from the pad's button: a key's never gets here (the row is `pass`).
+	     The press only starts the asking. stepThumbJump does it, every frame the
+	     thumb is down. ]]
 	if action == Action.Jump then
-		local character = player.Character
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if not humanoid or humanoid.Health <= 0 then
-			return
-		end
-		--[[
-			── SEATED FIRST, AND BEFORE BOTH GUARDS BELOW ──────────────────────
-			Jump is how you leave a turret, and neither guard under this one lets
-			you. A seated humanoid's FloorMaterial is Air — it is sitting, not
-			standing on anything — so the ground check refuses every press, which
-			is the whole of "you can't jump out of the turret whenever you want".
+		jumpUntil = os.clock() + JUMP_ASKS
+		return
+	end
 
-			ChangeState(Jumping) would not have unseated it anyway. `Sit = false`
-			is the call that leaves a Seat, and it is a different mechanism from
-			jumping rather than a variant of it.
-
-			Above the JumpPower guard as well, deliberately. A survivor manning a
-			turret when a Hunter pins somebody they were covering has to be able to
-			get out, and the seat is not the grip that guard exists to protect.
-		]]
-		if humanoid.Sit then
-			humanoid.Sit = false
+	if action == Action.NextWeapon or action == Action.PreviousWeapon then
+		local target = weaponBeside(if action == Action.NextWeapon then 1 else -1)
+		if not target then
+			-- The only weapon there is, all the way round: the press-again rule.
+			turnOver()
 			return
 		end
-		--[[ Zero while a survivor is pinned or downed — SurvivorService drops both
-		     to immobilise them — and a state change would jump them out of a
-		     Hunter's grip. ]]
-		if humanoid.JumpPower <= 0 and humanoid.JumpHeight <= 0 then
-			return
+		-- Drawn over what is in hand now, as the melee key would have it.
+		if target == Enums.Slot.Melee then
+			meleeReturn = selectedSlot()
 		end
-		local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
-			or humanoid:GetState() == Enum.HumanoidStateType.Climbing
-		if grounded then
-			humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-		end
+		askFor(target)
 		return
 	end
 
 	if action == Action.CycleWeapon or action == Action.LastWeapon then
-		--[[ One press covers both weapon slots, which is what frees the D-pad for
-		     the consumables. From anything that is not a gun it lands on the one
-		     last in hand: coming off a medkit that is what you want back. It was
-		     always the primary, which was the wrong gun for anybody who had been
-		     using the other. ]]
+		--[[ The other gun. From anything that is not a gun it lands on the one last
+		     in hand: coming off a medkit that is what you want back. It was always
+		     the primary, which was the wrong gun for anybody who had been using
+		     the other. ]]
 		local current = selectedSlot()
 		local target = if current == Enums.Slot.Primary
 			then Enums.Slot.Secondary
@@ -964,6 +1053,54 @@ local function forward(action: string)
 	end
 end
 
+--[[
+	JUMP under a thumb, the way Roblox's own button does it: it asks for a jump in
+	every frame the thumb is down, and the body jumps in the ones it can.
+
+	── WHY EVERY FRAME, AND WHY AFTER ROBLOX'S ─────────────────────────────────
+	Roblox's control script writes Humanoid.Jump in every frame, from its own keys
+	and its own button. Ours it knows nothing about, and theirs is hidden
+	(TouchController.suppressRobloxJump), so on a phone it writes false: a true set
+	once, on the press, was gone before the body could read it. Written in the same
+	frame just after that script it stands.
+
+	It was ChangeState(Jumping) for a while, which nobody overwrites. But that is a
+	push and not a wish: it had to be refused with no floor under the feet, so a tap
+	in the air or on the edge of a step was thrown away, holding the button was one
+	jump, and in water it was none.
+
+	── AND NEVER TWICE ─────────────────────────────────────────────────────────
+	The body answers only where it can jump: on a floor, a ladder, in water, in a
+	seat. In the air it does nothing, however long the thumb stays down. A tap asks
+	for JUMP_ASKS on its own, so one a moment too soon still counts as the feet
+	land, and stops asking once it has been answered. Pinned, down or hanging the
+	server has taken the jump away (SurvivorService), and there it does not ask.
+]]
+local function stepThumbJump()
+	-- By a thumb. Roblox's own script answers a key.
+	local held = down[Action.Jump] == true and scheme == Scheme.Touch
+	if not held and os.clock() >= jumpUntil then
+		return
+	end
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	local power = if humanoid.UseJumpPower then humanoid.JumpPower else humanoid.JumpHeight
+	if power <= 0 then
+		-- But it lets go of a turret's seat, whatever happened to them in it.
+		if humanoid.Sit then
+			humanoid.Sit = false
+		end
+		return
+	end
+	if humanoid:GetState() == Enum.HumanoidStateType.Jumping then
+		jumpUntil = 0
+	end
+	humanoid.Jump = true
+end
+
 -- ── binding ─────────────────────────────────────────────────────────────────
 
 --[[
@@ -1047,6 +1184,10 @@ end
      they landed on top of the HUD, and they ignore the theme and the viewport
      scale besides. TouchController draws the pad instead and calls raise(). ]]
 local function bind(binding: Binding)
+	-- One with no key is only ever raised.
+	if #binding.keys == 0 then
+		return
+	end
 	ContextActionService:BindActionAtPriority(
 		PREFIX .. binding.action,
 		handle(binding),
@@ -1057,7 +1198,9 @@ local function bind(binding: Binding)
 end
 
 local function unbind(binding: Binding)
-	ContextActionService:UnbindAction(PREFIX .. binding.action)
+	if #binding.keys > 0 then
+		ContextActionService:UnbindAction(PREFIX .. binding.action)
+	end
 end
 
 -- ── the gamepad ability layer ───────────────────────────────────────────────
@@ -1073,8 +1216,8 @@ end
 	── WHY THE VIEW BUTTON IS THE ONE THAT CAN AFFORD IT ───────────────────────
 	Making a button a modifier means its own verb can no longer fire on press —
 	it has to wait for the release to find out whether you were holding it. For
-	MELEE or SHOVE that is unacceptable: both are panic buttons and a fifth of a
-	second of latency is a death. The view button opens the PAUSE MENU, which is
+	SHOVE or the next weapon that is unacceptable: both are pressed in a panic and a
+	fifth of a second of latency is a death. The view button opens the PAUSE MENU, which is
 	the one thing on the pad where nobody can feel a delay, so it is the only
 	honest donor.
 
@@ -1257,6 +1400,21 @@ function InputController:restoreKeys(action: string): boolean
 	return keys ~= nil and self:rebind(action, keys)
 end
 
+--[[ The slot the player has asked for and the server has not answered for yet, or
+     nil. Whoever draws which slot is chosen draws this one, from slotAsked until the
+     answer or slotDropped: one that waits a round trip feels like a button that did
+     not take, and with a bumper the next press counts on from it. ]]
+function InputController:getAskedSlot(): string?
+	return askedSlot()
+end
+
+--[[ And everything before it that has had no answer either, oldest first. For whoever
+     draws the hands, which are not always at the last of them: a gun and then a medkit,
+     asked for inside one round trip, is that gun until the kit is there. ]]
+function InputController:getUnanswered(): { string }
+	return if os.clock() - lastSelect.at < SELECT_MEMORY then unanswered else {}
+end
+
 --[[ The live keymap, for a rebinding UI to render. Rows are the live tables —
      edit them through :rebind, not by hand, or the CAS binding goes stale. ]]
 function InputController:getBindings(): { Binding }
@@ -1282,7 +1440,7 @@ function InputController:raise(action: string, isDown: boolean): boolean
 	if isDown and (not enabled or muted[action] or UserInputService:GetFocusedTextBox() ~= nil) then
 		return false
 	end
-	setDown(action, isDown)
+	setDown(action, isDown, scheme == Scheme.Touch)
 	if isDown then
 		forward(action)
 	end
@@ -1314,6 +1472,7 @@ function InputController:setEnabled(value: boolean)
 	end
 	enabled = value
 	if not enabled then
+		jumpUntil = 0
 		for action, isDown in down do
 			if isDown then
 				setDown(action, false)
@@ -1486,8 +1645,20 @@ function InputController:start()
 		end
 	end)
 
+	-- One past the step Roblox's own control script writes the jump in.
+	RunService:BindToRenderStep(JUMP_NAME, Enum.RenderPriority.Input.Value + 1, stepThumbJump)
+	trove:add(function()
+		RunService:UnbindFromRenderStep(JUMP_NAME)
+	end)
+
 	noteSlot()
 	trove:connect(player:GetAttributeChangedSignal(Attributes.Loadout.ActiveSlot), noteSlot)
+	-- Down with a request still on its way: the floor has the pistol, whatever was asked for.
+	trove:connect(player:GetAttributeChangedSignal(Attributes.Player.State), function()
+		if slotsLocked() then
+			dropAsked()
+		end
+	end)
 
 	--[[
 		The mouse wheel swaps the two guns, whichever way it is turned: one flick,

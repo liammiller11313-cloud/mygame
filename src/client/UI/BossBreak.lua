@@ -55,6 +55,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local UiMotion = require(script.Parent.UiMotion)
+local Widgets = require(script.Parent.Widgets)
 
 local BREAK = UITheme.BossBreak
 local COLOR = UITheme.Color
@@ -77,6 +78,10 @@ local KILL_SPREAD = 18
 local KILL_JITTER = 30
 local KILL_RISE_MIN = 120
 local KILL_RISE_MAX = 200
+
+--[[ How round a piece is. The bar has no hard corner to break into, and a corner is
+     also what makes the engine smooth the edges of a frame that is turned. ]]
+local CORNER = 3
 
 -- Degrees a second, either way.
 local SPIN_MIN = 180
@@ -175,6 +180,7 @@ function BossBreak.build(parent: Instance): ScreenGui
 		frame.BackgroundColor3 = COLOR.TextPrimary
 		frame.BorderSizePixel = 0
 		frame.Visible = false
+		Widgets.round(frame, CORNER)
 		frame.Parent = layer
 		shards[index] = {
 			frame = frame,
@@ -234,7 +240,7 @@ end
 --[[
 	The kill: the rectangle (left, top, width, height) breaks into `count` equal
 	slices across its width. Each slice starts exactly over its own part of the
-	bar, so on its first frame the bar looks whole. Each one cools from
+	bar, so on its first frame the bar is all there, cracked. Each one cools from
 	`fromColor` to `toColor` as it flies. The coordinates are the same as
 	burst's: left from the centre of the screen, top from its top.
 ]]

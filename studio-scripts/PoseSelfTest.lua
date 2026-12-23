@@ -28,7 +28,7 @@
 	  POSE_GOLDEN Downed StdR15 pelvis=(x,y,z) chest=(...) head=(...) handR=(...) footR=(...)
 	One POSE_RIG line per rig, then one POSE_GOLDEN line for every pose that
 	stands or lies on the floor, for both ledge poses (hung from a lip that is
-	worked out, not built: see goldenLedge), and for two test-only probe poses
+	worked out, not built: see goldenLedge), and for three test-only probe poses
 	(PROBES below). Only the Charger's carry is left to the lineup, since it
 	needs a Charger. The points are where that body part ends up,
 	relative to the point on the floor under the root, in studs, three
@@ -139,10 +139,11 @@ local BODY_PARTS = {
 		["Left Leg"] = true,
 	},
 }
---[[ Two test-only poses (never in SurvivorPoseConfig): on the standard rigs no
+--[[ Three test-only poses (never in SurvivorPoseConfig): on the standard rigs no
      configured pose makes the floor fit's limb-dip raise fire (spec A5 step
-     3), so a bug in it could not show in --compare. These two make it fire.
-     scripts/pose_previz.py carries the same two tables (PROBE_POSES). ]]
+     3), so a bug in it could not show in --compare. The first two make it fire.
+     The third is turned as a slide to the side is, which no pose at rest is.
+     scripts/pose_previz.py carries the same three tables (PROBE_POSES). ]]
 local PROBES = {
 	ProbeLegDown = {
 		anchor = "floor",
@@ -153,6 +154,18 @@ local PROBES = {
 		hipR = { -88, 0, 0 },
 	},
 	ProbeLowStand = { anchor = "root", mask = "full", face = "root", pelvis = { 0, 1.3, 0 } },
+	ProbeTwist = {
+		anchor = "root",
+		mask = "full",
+		face = "root",
+		arms = "holdR",
+		twist = 40,
+		pelvis = { 0, 1.4, 0.2 },
+		trunk = { 30, 0, 0 },
+		waist = { -10, 0, 0 },
+		shoulderR = { 60, 0, 0 },
+		shoulderL = { 20, 0, -30 },
+	},
 }
 local HIPS = { R15 = { "RightUpperLeg", "LeftUpperLeg" }, R6 = { "Right Leg", "Left Leg" } }
 local PELVIS = { R15 = "LowerTorso", R6 = "Torso" }
@@ -568,7 +581,7 @@ folder.Name = "FL_PoseSelfTest"
 folder.Parent = Workspace
 local ok, failure = pcall(function()
 	print(
-		string.format("%s %d rig(s), %d pose(s) each (2 of them test-only probes)", TAG, #entries, #poseKeys)
+		string.format("%s %d rig(s), %d pose(s) each (3 of them test-only probes)", TAG, #entries, #poseKeys)
 	)
 	for index, entry in entries do
 		stage(entry.model, index, folder)

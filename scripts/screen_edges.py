@@ -90,6 +90,7 @@ SCREENS = {
     # A panel: Widgets.panel's scrim behind it.
     "FL_Abilities_Panel": (BACKDROP, "a panel"),
     "FL_Backpack": (BACKDROP, "a panel"),
+    "FL_Brief": (BACKDROP, "a panel"),
     "FL_Career": (BACKDROP, "a panel"),
     "FL_Codes_Panel": (BACKDROP, "a panel"),
     "FL_Generator": (BACKDROP, "a panel"),
@@ -116,7 +117,7 @@ SCREENS = {
                      "the bar hangs, so they stay on the rect FL_BossBar has"),
     "FL_Callouts": (WORDS, "teammates' pings and messages: marks and chips placed from WorldToViewportPoint, or on the "
                     "ring round the crosshair"),
-    "FL_CampaignCard": (WORDS, "the Campaign card: the route of towers, the finale's bar, its stamps"),
+    "FL_CampaignCard": (WORDS, "the Campaign card: what to do next, the route of towers, the finale's bar, its stamps"),
     "FL_ClueTracker": (WORDS, "how many of the vault's clues are found"),
     "FL_Crosshair": (WORDS, "four lines, placed from WorldToViewportPoint"),
     "FL_Event": (WORDS, "the event banner"),
@@ -125,6 +126,7 @@ SCREENS = {
     "FL_ImageCheck": (WORDS, "two labels 2 px across that find out whether an image loads"),
     "FL_InfectedPicker": (WORDS, "the class picker, a panel with no scrim"),
     "FL_LastLight": (WORDS, "the brackets and the team row round the finale's countdown, which is on FL_Wave"),
+    "FL_Lesson": (WORDS, "one tip at a time"),
     "FL_Lifeline": (WORDS, "rescue marks on a ring round the crosshair; WorldToViewportPoint says who is out of sight"),
     "FL_LoadoutPicker": (WORDS, "the loadout card at the start of a round, which has no scrim on purpose"),
     "FL_LobbyClock": (WORDS, "the lobby's countdown"),
@@ -135,6 +137,7 @@ SCREENS = {
     "FL_Subtitles": (WORDS, "the subtitles"),
     "FL_Touch": (WORDS, "the thumb buttons"),
     "FL_Walrus": (WORDS, "a walrus's health, its clock and the key that breathes fire"),
+    "FL_Signpost": (WORDS, "the Campaign's sign, over the next thing to do or beside the crosshair"),
     "FL_Waypoint": (WORDS, "the arrow to the objective, on a ring round the crosshair"),
     "FL_Wheel": (WORDS, "the message wheel, eight plates in the middle while PING is held"),
 }

@@ -187,7 +187,7 @@ picture or a vote backdrop.
 
 A line of HUD text with no plate behind it gets a dark edge, `Widgets.outlined(label)`:
 the wave's number, the clock, the round's modifier, the countdown, a boss's name and
-health. The greys and the orange were picked against a dark room, and in daylight, in
+health, the kill feed, a prompt on a computer, the lines under YOU ARE DOWN. The greys and the orange were picked against a dark room, and in daylight, in
 front of a pale stone wall, two of those lines could not be read at all. The crosshair's
 ticks have the same edge, from `UITheme.Crosshair`. On a dark screen neither shows. The
 edge fades with its text by itself, so a fade needs to touch `TextTransparency` only.
@@ -198,11 +198,71 @@ Everything animates fast. A HUD element that takes 300ms to appear is one the
 player has already stopped looking for. `UITheme.Motion` holds the whole scale
 from `FastIn` (0.08) to `Cinematic` (0.9).
 
+## Shape
+
+What is played and pressed is round: the HUD, the boards of the mini games and every
+panel. The bigger the thing, the rounder its corner, and the numbers are in one place,
+`UITheme.Shape`, in reference pixels: 6 for a key cap or a chip, 8 for a row or a button
+with a word on it, 12 for a tile, a card in a grid or a key of a keypad, 14 for a card
+that stands on the HUD by itself, 22 for a panel or a board. `Widgets.round`, `edge` and
+`glow` draw it.
+
+- The line round a box is 1.5 px, half see-through while it is the resting grey and solid
+  in any other colour, because then it is saying something.
+- A bar, a pip, a dot and a wire have round ends. A fill is never narrower than it is tall
+  (`Widgets.setFill`), or it would stick out of the round end of its bar; with nothing in
+  the bar there is no fill.
+- A colour down the side of a card is a short pill clear of the corners (`Widgets.stripe`).
+  Under a panel's title is a line of light that is gone before it reaches either side.
+- A corner does not clip what is in the box. A fill, a stripe or a picture that reaches one
+  has a corner of its own or stands clear of it.
+- A controller's outline has the corner of what it goes round, and its margin more
+  (`GamepadFocus`).
+- A board is drawn in the screen's own pixels (`UI/BoardPieces.lua`), so that its dots are
+  round and its gaps equal. Nothing on one is turned but a needle and a knob, and those are
+  made of discs: Roblox gives the side of a turned Frame no smooth edge.
+
+The main menu's page, the mode cards, the map vote and the lobby clock stay cut square,
+with their tape and brackets: they are paper on a wall, not something to press in a fight.
+
 ## Scale
 
 `UITheme.Scale` owns the reference-pixel convention with a 0.75 floor on phones,
 so two layers never disagree about how big a stud of interface is. See
 `ScaleLayer`.
+
+## The HUD's cards and bars
+
+Everything drawn over the game is round, by its size (`UITheme.Shape`):
+
+| | |
+|---|---|
+| `Piece`, 6 | a key cap, a ping's sign, the sign over a friend who is down |
+| `Row`, 8 | a team card, the bonus card, a message and the wheel's plates, CLEARED |
+| `Tile`, 12 | a hotbar tile, an ability, the prompt's plate, the card while you watch, SAVED |
+| `Card`, 14 | the ammo panel, the walrus's |
+| `Modal`, 22 | the infected side's picker, and the two brackets round LAST LIGHT, which are one round line faded out in the middle |
+
+- **Two cards never touch.** A line is drawn outside its card, so two cards four apart
+  showed one thick line between them. Tiles and team cards stand 6 apart: two thin lines
+  and air.
+- **A bar is `UI/RoundBar`.** A corner does not clip, so a fill cut to a share of its bar
+  stands out of the bar's round end when it is short. RoundBar's is a dot until it is as
+  long as the bar is tall, and never smaller than half that while there is anything in
+  it: one point of health still shows. Two colours in one bar both start at the left with
+  the longer one underneath, so there is no notch where they meet.
+- **What a line of words does not need, it does not take.** A name gives the word beside
+  it what that word needs and has the rest (`TeamPanel.fit`), so a long name is cut only
+  when the two really do not fit. A dead player's name is struck out by a line as long
+  as the name.
+- **Edges line up.** The balance ends over the last digit of the reserve; an ammo panel's
+  name, digits and warning end on one line; the reload runs along the panel's own foot
+  from one round corner to the other.
+- **Nothing to press got smaller.** What takes the tap is still the whole square of the
+  tile, corners and half the gap beside it included.
+
+The crosshair keeps its square ends: its ticks are a few pixels, and a round one would be
+a blur in the middle of the screen.
 
 ## Item icons
 

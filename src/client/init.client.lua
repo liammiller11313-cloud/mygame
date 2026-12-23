@@ -61,6 +61,9 @@ local CONTROLLERS = {
 	"Input/InputController",
 	-- Only listens, to the same devices: AFK, when nothing has come from them for a while.
 	"Input/IdleController",
+	--[[ CROUCH at a run. It moves the body itself, and the camera, the gun, the
+	     crosshair and the footsteps all ask it whether the player is sliding. ]]
+	"Input/SlideController",
 	"Effects/CameraController",
 	"Weapon/WeaponController",
 	"Weapon/ViewmodelController",
@@ -220,6 +223,10 @@ local CONTROLLERS = {
 	     line, and Campaign's world effects on this screen. Beside the arrow,
 	     which points where its card says to go. Draws nothing outside Campaign. ]]
 	"UI/CampaignController",
+	-- A tip at the moment it matters. After everything it asks: the weapon, the prompt, the strip.
+	"UI/LessonController",
+	-- What a round is, once, at the ready gate. RequisitionController asks it before it opens.
+	"UI/BriefController",
 	--[[ The bar over a deployed turret, and the trigger while you are sitting in
 	     one. After InputController, which it asks whether the fire button is
 	     down — by registry name at tick time rather than at load, so the ordering

@@ -171,8 +171,8 @@ InfectedConfig.Definitions = {
 			ShotgunGibRange it bursts on its score anyway, and from there out no
 			blast may burst a body that can lose a limb (GoreConfig.Scoring).
 
-			gibThreshold is a SUFFICIENT condition rather than an extra gate, and
-			gib() deletes the body outright. So the ordinary kill in this game — a
+			gibThreshold is a SUFFICIENT condition rather than an extra gate, and a
+			burst took the body away with it then. So the ordinary kill in this game — a
 			headshot on a Common, with the gun it starts you with — never left
 			anything behind, and the 35-second protected corpse a headshot is
 			supposed to EARN had never once been created. Two features pointed at

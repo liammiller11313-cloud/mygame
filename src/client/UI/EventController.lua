@@ -52,7 +52,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -77,7 +76,6 @@ local Buses = require(script.Parent.Parent.Audio.Buses)
 
 local COLOR = UITheme.Color
 local FONT = UITheme.Font
-local LAYOUT = UITheme.Layout
 local TEXT = UITheme.TextSize
 local GA = Attributes.Game
 local ID = EventConfig.Id
@@ -92,6 +90,7 @@ local FADE_SECONDS = 0.35
 
 local BANNER_WIDTH = 300
 local BANNER_HEIGHT = TEXT.Body + 14
+local BANNER_ALPHA = 0.15
 -- Either side of the event's name, on a phone too narrow for the whole banner. See wording.
 local BANNER_PAD = 14
 
@@ -159,7 +158,8 @@ local EventController = {}
 local trove = Trove.new()
 
 local gui: ScreenGui
-local banner: CanvasGroup
+local banner: Frame
+local bannerLine: UIStroke
 local bannerLabel: TextLabel
 -- The counter's three pieces, in the same banner. See layCounter.
 local counterWord: TextLabel
@@ -316,8 +316,31 @@ end
      been overtaken does not take down what came after it. ]]
 local turn = 0
 
-local function fade(transparency: number)
-	TweenService:Create(banner, TweenInfo.new(FADE_SECONDS), { GroupTransparency = transparency }):Play()
+--[[ How much of the banner is there, 0 to 1, and the fade it is in the middle of.
+
+     One number over its box, its line and its words, and not a CanvasGroup's: a
+     group's words are drawn soft at low graphics quality, and a bonus has them up
+     for a minute and a half. ]]
+local level = { now = 0, from = 0, to = 0, at = 0 }
+
+local function setLevel(value: number)
+	level.now = value
+	banner.BackgroundTransparency = 1 - (1 - BANNER_ALPHA) * value
+	bannerLine.Transparency = 1 - value
+	for _, piece in { bannerLabel, counterWord, counterCount, counterClock } do
+		piece.TextTransparency = 1 - value
+	end
+end
+
+local function fade(to: number)
+	level.from, level.to, level.at = level.now, to, os.clock()
+end
+
+local function stepFade()
+	if level.now ~= level.to then
+		local along = UiMotion.ease.outQuad(UiMotion.alpha(os.clock() - level.at, FADE_SECONDS))
+		setLevel(if along >= 1 then level.to else UiMotion.lerp(level.from, level.to, along))
+	end
 end
 
 --[[ Puts `what` on the banner and fades it up: from nothing, or from wherever a
@@ -334,9 +357,9 @@ local function raise(what: string)
 	end
 	place()
 	if fresh then
-		banner.GroupTransparency = 1
+		setLevel(0)
 	end
-	fade(0)
+	fade(1)
 end
 
 local function hide()
@@ -346,7 +369,7 @@ local function hide()
 	end
 	turn += 1
 	local mine = turn
-	fade(1)
+	fade(0)
 	task.delay(FADE_SECONDS, function()
 		--[[ Only if nothing has claimed it since. A second event inside the fade
 		     would otherwise be taken down by the first one's timer. ]]
@@ -785,23 +808,12 @@ function EventController:init()
 
 	local layer = ScaleLayer.new(gui, "Scaled")
 
-	banner = Instance.new("CanvasGroup")
-	banner.Name = "Banner"
+	banner = Widgets.frame(layer, "Banner", COLOR.Panel, BANNER_ALPHA)
 	banner.AnchorPoint = Vector2.new(0.5, 0)
 	banner.Position = UDim2.new(0.5, 0, 0, bannerY())
 	banner.Size = UDim2.fromOffset(BANNER_WIDTH, BANNER_HEIGHT)
-	banner.BackgroundColor3 = COLOR.Panel
-	banner.BackgroundTransparency = 0.15
-	banner.BorderSizePixel = 0
 	banner.Visible = false
-	banner.Parent = layer
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, LAYOUT.CornerRadius)
-	corner.Parent = banner
-	--[[ Warning-coloured, and inside the group so the outline fades with the
-	     text rather than outliving it. ]]
-	Widgets.stroke(banner, COLOR.Warning)
+	bannerLine = Widgets.edge(banner, UITheme.Shape.Row, COLOR.Warning)
 
 	bannerLabel = Widgets.label(banner, "Text", FONT.Heading, TEXT.Body, COLOR.Warning)
 	bannerLabel.Size = UDim2.fromScale(1, 1)
@@ -830,6 +842,7 @@ function EventController:init()
 	local scale = Instance.new("UIScale")
 	scale.Parent = counterCount
 	counterPunch = UiMotion.Punch.new(scale)
+	setLevel(0)
 end
 
 function EventController:start()
@@ -871,6 +884,7 @@ function EventController:start()
 			hide()
 		end
 		stepBonus(dt)
+		stepFade()
 		--[[ With the HUD, which goes away for a menu and for a card that takes the
 		     whole screen. Four seconds of a banner under either of those was
 		     nothing; a minute and a half of one is. ]]

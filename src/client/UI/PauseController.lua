@@ -2,8 +2,8 @@
 --[[
 	PauseController — the button in the corner, and what is behind it.
 
-	Six entries: RESUME, BACKPACK, REQUISITIONS, CAREER, SETTINGS and LEAVE
-	MATCH. It is the one place a
+	Seven entries: RESUME, HOW TO PLAY, BACKPACK, REQUISITIONS, CAREER, SETTINGS
+	and LEAVE MATCH. It is the one place a
 	player can reliably get out of whatever they are in, on every platform, and
 	that is the whole reason it exists — a keyboard has Escape (which belongs to
 	Roblox), a pad has a menu button (which also belongs to Roblox), and a phone
@@ -80,6 +80,7 @@ local COLOR = UITheme.Color
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local PANEL = UITheme.Panel
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 local PA = Attributes.Player
 local GA = Attributes.Game
@@ -114,7 +115,9 @@ local ENTRY_GAP = 8
 
 local ENTRIES = {
 	{ id = "Resume", title = "RESUME", line = "Back to it." },
-	--[[ Directly under RESUME, above everything about the account. It is the one
+	-- Where somebody who is lost looks: the first thing there that is not the way out.
+	{ id = "HowTo", title = "HOW TO PLAY", line = "What to do, and your buttons." },
+	--[[ Under those two, above everything about the account. It is the one
 	     entry here that is about the next thirty seconds — what is left in the
 	     sidearm you have not drawn, and which teammate is holding the medkit —
 	     and a player who paused to find that out should not have to read past
@@ -378,6 +381,10 @@ local function activate(id: string)
 	end
 	if id == "Resume" then
 		PauseController:close()
+	elseif id == "HowTo" then
+		-- Closed first, for the same reason SETTINGS is. See below.
+		PauseController:close()
+		callController("BriefController", "openHowTo")
 	elseif id == "Backpack" then
 		-- Closed first, for the same reason SETTINGS is. See below.
 		PauseController:close()
@@ -430,16 +437,14 @@ local function buildButton()
 	pauseButton.BackgroundColor3 = COLOR.Panel
 	pauseButton.BackgroundTransparency = 0.25
 
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.5, 0)
-	corner.Parent = pauseButton
-	Widgets.stroke(pauseButton, COLOR.Border)
+	Widgets.edge(pauseButton)
 
 	for index = 1, 2 do
 		local bar = Widgets.frame(pauseButton, "Bar" .. index, COLOR.TextSecondary, 0)
 		bar.AnchorPoint = Vector2.new(0.5, 0.5)
 		bar.Position = UDim2.new(0.5, (if index == 1 then -1 else 1) * BAR_GAP * 0.5, 0.5, 0)
 		bar.Size = UDim2.fromOffset(BAR_WIDTH, BAR_HEIGHT)
+		Widgets.round(bar)
 	end
 
 	trove:connect(pauseButton.Activated, function()
@@ -453,18 +458,18 @@ local function buildEntry(index: number, definition: any)
 	button.Size = UDim2.new(1, 0, 0, ENTRY_HEIGHT)
 	button.BackgroundColor3 = COLOR.PanelRaised
 	button.BackgroundTransparency = PANEL.RaisedFill
-	local stroke = Widgets.stroke(button, COLOR.Border)
+	local stroke = Widgets.edge(button, SHAPE.Row)
 
-	local bar = Widgets.frame(button, "Bar", COLOR.Accent, 1)
-	bar.Size = UDim2.new(0, 3, 1, 0)
+	local bar = Widgets.stripe(button, "Bar", COLOR.Accent)
+	bar.BackgroundTransparency = 1
 
 	local title = Widgets.label(button, "Title", FONT.Heading, TEXT.Large, COLOR.TextPrimary)
-	title.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 6, 4)
+	title.Position = UDim2.fromOffset(Widgets.StripeText, 4)
 	title.Size = UDim2.new(1, -LAYOUT.PanelPadding, 0, TEXT.Large + 2)
 	title.Text = definition.title
 
 	local line = Widgets.label(button, "Line", FONT.Body, TEXT.Tiny, COLOR.TextDim)
-	line.Position = UDim2.fromOffset(LAYOUT.PanelPadding + 6, TEXT.Large + 6)
+	line.Position = UDim2.fromOffset(Widgets.StripeText, TEXT.Large + 6)
 	line.Size = UDim2.new(1, -LAYOUT.PanelPadding, 0, TEXT.Body)
 	line.Text = definition.line
 
@@ -550,6 +555,7 @@ local function build()
 	     middle of THE ROUND IS STILL RUNNING. ]]
 	local plate = Widgets.frame(layer, "Plate", COLOR.Background, 0.08)
 	plate.AnchorPoint = Vector2.new(0.5, 0)
+	Widgets.round(plate, SHAPE.Tile)
 
 	local function layoutStack()
 		local camera = Workspace.CurrentCamera
@@ -617,7 +623,8 @@ local function build()
 		panel.Position = UDim2.new(0.5, 0, 0, y)
 		plate.Visible = y > top
 		plate.Position = UDim2.new(0.5, 0, 0, top - margin)
-		plate.Size = UDim2.fromOffset(PANEL_WIDTH, y - top + margin)
+		-- As far from the first of the entries as they are from each other.
+		plate.Size = UDim2.fromOffset(PANEL_WIDTH, y - top + margin - ENTRY_GAP)
 	end
 
 	title = Widgets.label(layer, "Title", FONT.Stencil, TEXT.Display, COLOR.TextPrimary)
@@ -786,7 +793,7 @@ function PauseController:start()
 		whether it is a tap or a hold. See the ABILITY LAYER note in
 		InputController for why the view button is the only pad input that can
 		afford this: the pause menu is the one thing on a controller where a
-		fifth of a second is invisible, which MELEE and SHOVE are not.
+		fifth of a second is invisible, which it is not on SHOVE or the next weapon.
 
 		A tap opens the menu. A hold does not, whether or not an ability was
 		chosen — somebody who held it, looked at their cards and let go has

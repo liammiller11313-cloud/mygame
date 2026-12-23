@@ -26,7 +26,9 @@
 	screen across its top that says what is wrong (Copy.Box*), and below the
 	screen the kind's face: an empty fuse socket, a 3 x 4 keypad, a row of
 	switch handles each named underneath, or an open wiring bay. A lamp on its
-	roof is red until the puzzle is done, then green. "Ground" boxes stand on
+	roof is red until the puzzle is done, then green; amber in between, while
+	the fuse is in and its wires are not joined. A fitted fuse stays in its
+	socket, its element dull until the current is in it. "Ground" boxes stand on
 	two posts; "Plate" ones hang where they are, which is only ever a last
 	resort. The box carries no light of its own beyond its lamp's: Blackout only
 	touches the map's own lights, so it stays readable.
@@ -74,6 +76,7 @@ local piece, surface, words = TowerPuzzleModels.piece, TowerPuzzleModels.surface
 -- What setBox writes on the screen for each look.
 local LOOKS = table.freeze({
 	NoFuse = COPY.BoxNoFuse,
+	Connect = COPY.BoxConnect,
 	Locked = COPY.BoxLocked,
 	SwitchFault = COPY.BoxSwitches,
 	WiringFault = COPY.BoxWiring,
@@ -109,6 +112,9 @@ local NAME_TEXT = 19
 -- The fuse: its hit box, and how near its case's floor point one is laid to go in the case.
 local FUSE_HIT = Vector3.new(1.6, 1.0, 1.6)
 local CASE_REACH = 0.5
+-- The fuse in the box once the current is in it: its light, and the sparks it throws as it takes.
+local SEAT_RANGE = 7
+local SPARKS = 18
 -- The fuse at the hip: its light, and how far out from the torso's side and down from its middle it hangs.
 local HIP_RANGE = 6
 local HIP_OUT = 0.22
@@ -141,6 +147,8 @@ local METAL = Color3.fromRGB(176, 179, 184)
 local HANDLE_GREY = Color3.fromRGB(120, 116, 108)
 local NAME_WHITE = Color3.fromRGB(236, 234, 228)
 local AMBER = Color3.fromRGB(255, 170, 60)
+local ELEMENT_COLD = Color3.fromRGB(74, 62, 50)
+local SPARK_HOT = ColorSequence.new(Color3.fromRGB(255, 240, 196), Color3.fromRGB(255, 132, 44))
 local PAPER_WHITE = Color3.fromRGB(236, 230, 214)
 local MANILA = Color3.fromRGB(214, 186, 122)
 local INK = Color3.fromRGB(28, 26, 24)
@@ -190,11 +198,11 @@ end
 
 -- ── the junction box ────────────────────────────────────────────────────────
 
--- The box's lamp, screen and light in one look: `ready` green, else red; `bright` a flash's white-hot lamp.
+-- The box's lamp, screen and light in one look: Ready green, Connect amber, else red; `bright` a flash's white-hot lamp.
 local function paintBox(box: any, bright: boolean)
-	local ready = box.look == "Ready"
+	local ready, halfway = box.look == "Ready", box.look == "Connect"
 	local lamp, light, screen, back, status = box.lamp, box.light, box.screen, box.back, box.status
-	local glow = if bright then FLASH_WHITE elseif ready then LAMP_GREEN else LAMP_RED
+	local glow = if bright then FLASH_WHITE elseif ready then LAMP_GREEN elseif halfway then AMBER else LAMP_RED
 	if lamp and lamp.Parent then
 		lamp.Color = glow
 	end
@@ -207,7 +215,11 @@ local function paintBox(box: any, bright: boolean)
 	end
 	if screen then
 		screen.Text = LOOKS[box.look] or ""
-		screen.TextColor3 = if bright then SCREEN_BACK elseif ready then READY_GREEN else FAULT_RED
+		screen.TextColor3 = if bright
+			then SCREEN_BACK
+			elseif ready then READY_GREEN
+			elseif halfway then AMBER
+			else FAULT_RED
 	end
 	if back then
 		back.BackgroundColor3 = if bright then FAULT_RED else SCREEN_BACK
@@ -219,6 +231,29 @@ local function poseSwitch(switch: any, thrown: boolean)
 	local reach = switch.pivot * CFrame.Angles(math.rad(if thrown then LEAN - 180 else -LEAN), 0, 0)
 	switch.stem.CFrame = reach * CFrame.new(0, LEVER / 2, 0)
 	switch.cap.CFrame = reach * CFrame.new(0, LEVER, 0) * CFrame.Angles(0, 0, math.pi / 2)
+end
+
+--[[ The sparks a fuse throws as the current takes, off its socket (`at`, on the
+     plate): built with the box, so every screen has the emitter before the
+     burst (lightFuse). ]]
+local function socketSparks(plate: BasePart, at: CFrame): ParticleEmitter
+	local seat = Instance.new("Attachment")
+	seat.Name = "Seat"
+	seat.CFrame = at
+	seat.Parent = plate
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Name = "Sparks"
+	sparks.Enabled = false
+	sparks.Color = SPARK_HOT
+	sparks.LightEmission = 1
+	sparks.Size = NumberSequence.new(0.12, 0)
+	sparks.Lifetime = NumberRange.new(0.25, 0.6)
+	sparks.Speed = NumberRange.new(4, 10)
+	sparks.SpreadAngle = Vector2.new(180, 180)
+	sparks.Acceleration = Vector3.new(0, -30, 0)
+	sparks.Drag = 1
+	sparks.Parent = seat
+	return sparks
 end
 
 -- The switches kind's face: SwitchCount handles on their collars, each with its name on a plate under it (setSwitches).
@@ -343,6 +378,8 @@ function TowerPuzzleProps.junction(tower: Tower, plan: PuzzlePlan, trove: any): 
 		switches = nil,
 		status = nil,
 		fitted = nil,
+		sparks = nil,
+		live = false,
 	}
 	-- The kind's face, centred on the plate under the screen (which starts SCREEN_TOP down from its top).
 	local below = frame
@@ -350,6 +387,7 @@ function TowerPuzzleProps.junction(tower: Tower, plan: PuzzlePlan, trove: any): 
 	local look = "WiringFault"
 	if plan.kind == "Fuse" then
 		box.socket, box.outline = TowerPuzzleModels.socket(model, below)
+		box.sparks = socketSparks(plate, plate.CFrame:ToObjectSpace(box.socket))
 		look = "NoFuse"
 	elseif plan.kind == "Code" then
 		box.status = TowerPuzzleModels.keypad(model, below)
@@ -366,7 +404,30 @@ function TowerPuzzleProps.junction(tower: Tower, plan: PuzzlePlan, trove: any): 
 	return box
 end
 
--- The box's screen and lamp. `look`: "NoFuse" | "Locked" | "SwitchFault" | "WiringFault" | "Ready".
+--[[ The current in the fitted fuse, once: its element lit, a light in it and a
+     throw of sparks off the socket. Nothing on a box with no fuse in it. ]]
+local function lightFuse(box: any)
+	local window = box.fitted
+	if box.live or not window or not window.Parent then
+		return
+	end
+	box.live = true
+	window.Material = MATERIAL.Neon
+	window.Color = AMBER
+	local glow = Instance.new("PointLight")
+	glow.Range = SEAT_RANGE
+	glow.Brightness = 1.2
+	glow.Shadows = false
+	glow.Color = AMBER
+	glow.Parent = window
+	if box.sparks and box.sparks.Parent then
+		box.sparks:Emit(SPARKS)
+	end
+end
+
+--[[ The box's screen and lamp. `look`: "NoFuse" | "Connect" | "Locked" |
+     "SwitchFault" | "WiringFault" | "Ready", which also puts the current in a
+     fuse that has been fitted. ]]
 function TowerPuzzleProps.setBox(box: any, look: string)
 	if typeof(box) ~= "table" or LOOKS[look] == nil then
 		return
@@ -374,6 +435,17 @@ function TowerPuzzleProps.setBox(box: any, look: string)
 	box.look = look
 	box.flashes = (box.flashes or 0) + 1 -- a flash still running stops where it is
 	paintBox(box, false)
+	if look == "Ready" then
+		lightFuse(box)
+	end
+end
+
+--[[ A Ready box once its tower is lit, and again when it has gone out: LIT, or
+     READY to be lit again, under the same green lamp. ]]
+function TowerPuzzleProps.showLit(box: any, lit: boolean)
+	if typeof(box) == "table" and box.look == "Ready" and box.screen then
+		box.screen.Text = if lit then COPY.BoxLit else COPY.BoxReady
+	end
 end
 
 --[[ A wrong answer: the lamp and the screen flash, by instant sets (no
@@ -395,12 +467,16 @@ function TowerPuzzleProps.flash(box: any)
 	end
 end
 
--- The fuse seated in the box's socket, over the print that asks for one. Once; nothing on a box with no socket.
+--[[ The fuse seated in the box's socket, over the print that asks for one, its
+     element cold until the box is Ready. Once; nothing on a box with no socket. ]]
 function TowerPuzzleProps.fitFuse(box: any)
 	if typeof(box) ~= "table" or not box.socket or box.fitted or not box.model or not box.model.Parent then
 		return
 	end
-	box.fitted = TowerPuzzleModels.fuse(box.model, box.socket)
+	local window = TowerPuzzleModels.fuse(box.model, box.socket)
+	window.Material = MATERIAL.SmoothPlastic
+	window.Color = ELEMENT_COLD
+	box.fitted = window
 	if box.outline then
 		box.outline.Visible = false
 	end

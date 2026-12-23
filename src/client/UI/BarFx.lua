@@ -111,7 +111,7 @@
 
 	── PHONES ──────────────────────────────────────────────────────────────────
 	All of it happens inside the panel, a few pixels of jolt aside, whichever size
-	the panel is: yours is 214×42 everywhere and a teammate's is 28 tall on a
+	the panel is: yours is 214×40 everywhere and a teammate's is 28 tall on a
 	phone (UI/TouchLayout). None of it is Active: the panels stand right on top of
 	the thumbstick and must never take a touch from it.
 ]]
@@ -129,26 +129,29 @@ local SettingsConfig = require(Shared.Config.SettingsConfig)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local RoundBar = require(script.Parent.RoundBar)
 local UiMotion = require(script.Parent.UiMotion)
 local Widgets = require(script.Parent.Widgets)
 
 local BARFX = UITheme.BarFx
 local COLOR = UITheme.Color
-local LAYOUT = UITheme.Layout
 
 local STATE = Enums.SurvivorState
 local MAX_HEALTH = GameConfig.Survivor.MaxHealth
 
--- The border at rest: the thickness every panel stroke is drawn at.
-local REST_THICKNESS = LAYOUT.BorderThickness
+-- The border at rest: the thickness Widgets.edge draws every panel's at.
+local REST_THICKNESS = UITheme.Shape.Edge
 
---[[ Inside the bar, bottom to top: the chunk, the three fills, the shine. The
-     chunk spans from the bar's left edge to the trail and the opaque fills
-     cover all of it except the slice the fill has just left — so it is one
-     Size write a frame, not a Position and a Size chasing the fill's edge. ]]
+--[[ Inside the bar, bottom to top: the chunk, the pills, the health, the revive
+     clock, the shine. All of the first three start at the bar's left end (see
+     RoundBar), and each covers what is under it but for the piece that reaches
+     further: the pills past the health, and past both the slice a hit took. So
+     each is one Size write a frame, and there is no seam to come apart. ]]
 local CHUNK_Z = 1
-local FILL_Z = 2
-local SHINE_Z = 3
+local PILLS_Z = 2
+local HEALTH_Z = 3
+local CLOCK_Z = 4
+local SHINE_Z = 5
 
 local UP_TEXT = "UP"
 
@@ -242,7 +245,10 @@ export type Panel = {
 	bar: Frame,
 	perm: Frame,
 	temp: Frame,
-	revive: Frame,
+	-- What the revive clock runs in, along the bar's foot.
+	clock: Frame,
+	-- How many times as long as it is tall the bar is, for RoundBar.
+	aspect: number,
 	state: string,
 	--[[ What HudController last MEANT to show, written by relayout and
 	     refreshPanel beside every write of their own. ]]
@@ -343,12 +349,12 @@ end
 
 --[[ The chunk out to `trailValue`. White and solid for the flash after a quiet
      gap; otherwise Danger beside a white fill, pale beside a warm one. ]]
-local function drawChunk(fx: Fx, trailValue: number, now: number)
+local function drawChunk(record: Panel, fx: Fx, trailValue: number, now: number)
 	local drawn = fx.drawn
 	local width = math.clamp(trailValue / MAX_HEALTH, 0, 1)
 	if drawn.chunkWidth ~= width then
 		drawn.chunkWidth = width
-		fx.chunk.Size = UDim2.fromScale(width, 1)
+		fx.chunk.Size = RoundBar.size(width, record.aspect)
 	end
 
 	local color, alpha = COLOR.Danger, BARFX.ChunkAlpha
@@ -588,7 +594,7 @@ local function animate(record: Panel, fx: Fx, dt: number, now: number): boolean
 	if fx.chunking then
 		local trailValue = fx.trail:step(dt, now)
 		if trailValue > fx.pushed then
-			drawChunk(fx, trailValue, now)
+			drawChunk(record, fx, trailValue, now)
 			live = true
 		else
 			fx.chunking = false
@@ -679,14 +685,17 @@ end
 	Nothing is shown and nothing is classified until the first note().
 ]]
 function BarFx.attach(record: Panel)
-	record.perm.ZIndex = FILL_Z
-	record.temp.ZIndex = FILL_Z
-	record.revive.ZIndex = FILL_Z
+	record.temp.ZIndex = PILLS_Z
+	record.perm.ZIndex = HEALTH_Z
+	record.clock.ZIndex = CLOCK_Z
 
-	local chunk = Widgets.frame(record.bar, "Chunk", COLOR.Danger, BARFX.ChunkAlpha)
-	chunk.Size = UDim2.fromScale(0, 1)
-	chunk.ZIndex = CHUNK_Z
+	local chunk = RoundBar.fill(record.bar, "Chunk", COLOR.Danger, CHUNK_Z)
+	chunk.BackgroundTransparency = BARFX.ChunkAlpha
 	chunk.Visible = false
+
+	-- The bar does not clip it, so the shine is round itself.
+	local shine = UiMotion.Sweep.new(record.bar, COLOR.TextPrimary, SHINE_Z)
+	Widgets.round(shine.frame)
 
 	-- The revive punch. Punch.new writes its rest (1), which is a UIScale's own default.
 	local popScale = Instance.new("UIScale")
@@ -696,7 +705,7 @@ function BarFx.attach(record: Panel)
 	record.fx = {
 		chunk = chunk,
 		trail = UiMotion.Trail.new(BARFX.ChunkDelay, BARFX.ChunkChase),
-		shine = UiMotion.Sweep.new(record.bar, COLOR.TextPrimary, SHINE_Z),
+		shine = shine,
 		punch = UiMotion.Punch.new(popScale),
 		shake = UiMotion.Shake.new(),
 		borderRest = borderRest,

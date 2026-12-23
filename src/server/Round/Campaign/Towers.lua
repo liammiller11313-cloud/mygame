@@ -10,11 +10,13 @@
 	  Locked    built and standing down the route from prep, dark, no ring. It
 	            can never be captured.
 	  Sealed    unlocked with a puzzle still to solve (Campaign/TowerPuzzles):
-	            a blue-grey ring that takes no workers, and the thin white beam
+	            a blue-grey ring that takes no workers, and the thin amber beam
 	            while it is the target. `step` never sees it; solved, it goes
 	            Dark (`solve`) and is never Sealed again, relit or not.
 	  Dark      unlocked: a white ring on the ground. A survivor on their feet
-	            inside it is a worker, and the first worker starts it filling.
+	            inside it is a worker, and the first worker starts it filling
+	            (from a little way up, after a clean job at its puzzle:
+	            `headStart`).
 	  Kindling  filling. Progress never decays: a tower left at half is half
 	            done when the team comes back to it.
 	  Lit       lamps blazing, a warm beam into the sky, the generator humming
@@ -111,6 +113,8 @@ local EPSILON = 1e-6
 local QUICK_FACTOR = 4
 -- The progress at which a first lighting of tower 2 or later calls the horde.
 local HALF = 0.5
+-- The most of its bar a tower may start with (headStart): short of HALF, so the horde is still called.
+local HEAD_START_MOST = 0.45
 
 -- How far over the floor a respawned root is put: LevelService's own height
 -- for a survivor spawn, which drops the body onto the floor rather than into it.
@@ -131,10 +135,14 @@ local RING_COLOR = table.freeze({
 	Lit = LightTowerModel.LightColor,
 	Blown = Color3.fromRGB(220, 52, 40),
 })
-local LOCATOR_COLOR = Color3.fromRGB(235, 242, 255)
---[[ How wide the thin beam is drawn. A column's light is gone at its edges, so
-     one no wider than the config asks for looks thinner than that, and from
-     across a map there are only a few pixels of it. ]]
+--[[ The light over the tower to go to: the amber of the sign over it and of the circle
+     round its fuse, note or tag. A lit tower's is LightTowerModel's warm white and twice
+     as wide, so from across the map the one that is lit and the one that is next are
+     never taken for each other. ]]
+local LOCATOR_COLOR = Color3.fromRGB(255, 176, 64)
+--[[ How wide it is drawn. A column's light is gone at its edges, so one no wider than
+     the config asks for looks thinner than that, and from across a map there are only a
+     few pixels of it. ]]
 local LOCATOR_WIDTH = TOWERS.LocatorBeamWidth * 1.4
 
 -- The cache: the first item straight out from the Panel, the rest this many
@@ -932,6 +940,7 @@ function Towers.build(index: number, site: Site, folder: Folder): Tower
 		pads = pads,
 		threat = 0,
 		isTarget = false,
+		isNext = false,
 		clearance = clearance,
 		crown = crown,
 		circle = circle,
@@ -1049,7 +1058,8 @@ end
 
 --[[
 	Writes the tower's attributes, and its look when that has changed: the
-	lenses and lights, the ring's colour, the beam and the hum, and on the
+	lenses and lights, the ring's colour, the beam (over a lit tower, and over
+	the next one to light from before it has power) and the hum, and on the
 	built-in tower its light shafts and exhaust smoke. Attributes are
 	written only when they change (Progress and Threat in ProgressQuantum
 	steps, and always exactly 0 and 1), so ticking five times a second costs
@@ -1082,10 +1092,7 @@ function Towers.apply(tower: Tower)
 		end
 	end
 
-	local beamLook = if state == "Lit"
-		then "Lit"
-		elseif tower.isTarget and (state == "Sealed" or state == "Dark" or state == "Kindling") then "Locator"
-		else "Off"
+	local beamLook = if state == "Lit" then "Lit" elseif tower.isNext then "Locator" else "Off"
 	if beamLook ~= tower.beamLook then
 		tower.beamLook = beamLook
 		local beam = tower.beam
@@ -1160,6 +1167,15 @@ function Towers.solve(tower: Tower)
 		tower.state = "Dark"
 		tower.progress = 0
 		tower.kindled = false
+	end
+end
+
+--[[ A solved tower starts `share` of its first bar full (a clean job at its
+     puzzle). Only while it is Dark and has never been lit: a relight, and a
+     tower somebody has begun to charge, are left as they are. ]]
+function Towers.headStart(tower: Tower, share: number)
+	if tower.state == "Dark" and not tower.everLit and tower.progress == 0 then
+		tower.progress = math.clamp(share, 0, HEAD_START_MOST)
 	end
 end
 

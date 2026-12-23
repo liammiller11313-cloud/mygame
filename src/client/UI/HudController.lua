@@ -92,6 +92,7 @@ local Glyph = require(script.Parent.Glyph)
 local ItemIcon = require(script.Parent.ItemIcon)
 local KillRun = require(script.Parent.KillRun)
 local PadGlyph = require(script.Parent.PadGlyph)
+local RoundBar = require(script.Parent.RoundBar)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TeamPanel = require(script.Parent.TeamPanel)
 local TopStack = require(script.Parent.TopStack)
@@ -105,6 +106,7 @@ local FEEL = UITheme.Feel
 local FONT = UITheme.Font
 local LAYOUT = UITheme.Layout
 local MOTION = UITheme.Motion
+local SHAPE = UITheme.Shape
 local TEXT = UITheme.TextSize
 local ICON = UITheme.ItemIcon
 
@@ -153,10 +155,10 @@ local RESERVE_WIDTH = 62
 
 --[[ The swap button a touchscreen makes of the ammo panel (buildAmmo): how far
      its tab sticks out, the box its two arrows are drawn in, and how soon after
-     FIRE went down or up a finger landing on it is taken for a missed FIRE.
+     FIRE or JUMP went down or up a finger landing on it is taken for a missed one.
      A thumb firing three times a second is off the button for a fifth of one, and
      one that means to swap takes longer than that to get here. ]]
-local SWAP = table.freeze({ Tab = 22, Sign = 26, AfterFire = 0.2 })
+local SWAP = table.freeze({ Tab = 24, Sign = 26, AfterFire = 0.2 })
 
 --[[
 	The feed carried survivor deaths only — a handful in a whole round. It now
@@ -194,15 +196,11 @@ for _, definition in InfectedConfig.all() do
 	INFECTED_BY_NAME[definition.displayName] = definition
 end
 
--- The identity stripe down the left edge of a survivor panel.
-local STRIPE_WIDTH = 3
--- Where a panel's name and bar start, clear of the stripe, and what the bar leaves on its right.
-local PANEL_INSET = STRIPE_WIDTH + LAYOUT.PanelPadding
-
 --[[
 	What is inside a survivor panel, for its two sizes: how far down the name's
 	line starts and how tall it is, its type, the bar's height and what is left
-	under it.
+	under it, how far the colour down its side stands off its top and its foot, and
+	how tall the revive clock in the bar is.
 
 	Full is every panel there was until phones: yours always, and everybody's on
 	a screen with the room. Slim is a teammate's on a short one, 28 tall
@@ -210,14 +208,33 @@ local PANEL_INSET = STRIPE_WIDTH + LAYOUT.PanelPadding
 	because four full panels and the cards above them do not fit over a
 	thumbstick in 520 pixels.
 
-	Word is how wide the word on the right may be on either (TeamPanel), and the
-	name gets the rest: sixteen letters of it. Most guns' names fit in the 96, and
-	the ones that do not are cut.
+	Left is where the name and the bar start on either, eight clear of the colour,
+	and Right is what they and the word leave. Word is how wide the word on the right
+	may be (TeamPanel), and the name gets what it leaves. Most guns' names fit in the
+	96, and the ones that do not are cut.
 ]]
 local PANEL_SHAPE = table.freeze({
+	Left = SHAPE.StripeInset + SHAPE.StripeWidth + 8,
+	Right = 12,
 	Word = 96,
-	Full = table.freeze({ nameY = 3, line = 18, text = TEXT.Body, bar = LAYOUT.HealthBarHeight, foot = 7 }),
-	Slim = table.freeze({ nameY = 2, line = 16, text = TEXT.Small, bar = 6, foot = 3 }),
+	Full = table.freeze({
+		nameY = 3,
+		line = 18,
+		text = TEXT.Body,
+		bar = LAYOUT.HealthBarHeight,
+		foot = 8,
+		stripe = 8,
+		clock = 3,
+	}),
+	Slim = table.freeze({
+		nameY = 2,
+		line = 16,
+		text = TEXT.Small,
+		bar = 6,
+		foot = 4,
+		stripe = 6,
+		clock = 2,
+	}),
 })
 
 --[[
@@ -258,10 +275,12 @@ local COUNT_SLOTS: { [string]: boolean } = { [SLOT.Primary] = true, [SLOT.Second
 -- have to fit.
 -- In the theme, not here: TouchController lays the on-screen pad out above the
 -- hotbar and needs the same numbers. See UITheme.Layout.
---[[ The lit bar under the selected tile. Three pixels: thick enough to read at
-     the edge of vision, thin enough that it is an underline rather than a second
-     panel. ]]
-local HOTBAR_MARKER_HEIGHT = 3
+--[[ The lit line in the foot of the selected tile. Three pixels: thick enough to
+     read at the edge of vision, thin enough that it is an underline rather than a
+     second panel. Its ends stand Inset clear of the tile's sides, past the round
+     corners, and Foot clear of its edge. Held is how much heavier the tile's own
+     line is while it is the one in the player's hands. ]]
+local MARKER = table.freeze({ Height = 3, Inset = 14, Foot = 3, Held = 0.75 })
 
 --[[ A notice sits just above the middle (TouchLayout.NoticeY): high enough not to
      sit on the crosshair, low enough to be inside the cone a player is actually
@@ -360,6 +379,8 @@ local ammo: {
 	reloading: TextLabel,
 	reloadBar: Frame,
 	reloadFill: Frame,
+	-- How many times as long as it is tall the reload's line is, for RoundBar.
+	reloadAspect: number,
 	-- The swap button a touchscreen makes of the panel. See buildAmmo.
 	tap: TextButton,
 	swap: Frame,
@@ -461,24 +482,11 @@ local state = {
 	feedRows = KILLFEED_HARD_MAX,
 	-- PLAYER COLORS is on COLORBLIND: UITheme's second palette, and a number before every name.
 	blindColors = false,
+	-- LB and RB over the gun tiles, for a controller. See buildItems and bindItemKeys.
+	bumpers = nil :: { frame: Frame, before: Widgets.KeySign, after: Widgets.KeySign }?,
 }
 
 -- ── construction helpers ────────────────────────────────────────────────────
-
-local function corner(instance: Instance)
-	local shape = Instance.new("UICorner")
-	shape.CornerRadius = UDim.new(0, LAYOUT.CornerRadius)
-	shape.Parent = instance
-end
-
-local function stroke(instance: Instance, color: Color3?): UIStroke
-	local line = Instance.new("UIStroke")
-	line.Color = color or COLOR.Border
-	line.Thickness = LAYOUT.BorderThickness
-	line.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	line.Parent = instance
-	return line
-end
 
 local function hex(color: Color3): string
 	return string.format(
@@ -542,11 +550,11 @@ local function createPanel(target: Player)
 	local frame = Widgets.frame(panelHolder, "Survivor_" .. target.Name, COLOR.Panel, 0.12)
 	frame.AnchorPoint = Vector2.new(0, 1)
 	frame.Position = UDim2.fromOffset(0, 0)
-	corner(frame)
-	local border = stroke(frame, target == player and COLOR.BorderBright or COLOR.Border)
+	local border = Widgets.edge(frame, SHAPE.Row, target == player and COLOR.BorderBright or COLOR.Border)
 
+	-- Whose it is: a short pill of their colour, clear of the round corners.
 	local stripe = Widgets.frame(frame, "Stripe", identity)
-	stripe.Size = UDim2.new(0, STRIPE_WIDTH, 1, 0)
+	Widgets.round(stripe)
 
 	-- What it says is relayout's, which knows whether their number goes in front.
 	local name = Widgets.label(frame, "Name", FONT.Heading, TEXT.Body, identity)
@@ -558,36 +566,24 @@ local function createPanel(target: Player)
 	-- CLASSIC ROCKET LAUNCHER in a teammate's hands is cut here; no trouble word is this long.
 	status.TextTruncate = Enum.TextTruncate.AtEnd
 
+	-- A dead player's name, struck out. As long as the name is: TeamPanel.fit.
+	local strike = Widgets.frame(name, "Strike", COLOR.Danger)
+	strike.AnchorPoint = Vector2.new(0, 0.5)
+	strike.Visible = false
+	Widgets.round(strike)
+
+	--[[ The health, and the pills under it reaching further: the grey buffer. Both
+	     start at the bar's left end (RoundBar), and BarFx says which is on top. ]]
 	local barBg = Widgets.frame(frame, "Bar", COLOR.Background)
-	barBg.ClipsDescendants = true
-	corner(barBg)
+	local perm = RoundBar.fill(barBg, "Permanent", COLOR.HealthGood)
+	local temp = RoundBar.fill(barBg, "Temp", COLOR.HealthTemp)
 
-	local perm = Widgets.frame(barBg, "Permanent", COLOR.HealthGood)
-	perm.Size = UDim2.new(0, 0, 1, 0)
-
-	-- Drawn after (and therefore over) the permanent fill, starting where it
-	-- ends. This is the white pill buffer.
-	local temp = Widgets.frame(barBg, "Temp", COLOR.HealthTemp)
-	temp.Size = UDim2.new(0, 0, 1, 0)
-
-	-- The revive clock, along the bottom edge of the bar so it cannot be
-	-- mistaken for health returning.
-	local revive = Widgets.frame(barBg, "Revive", COLOR.AccentBright)
-	revive.AnchorPoint = Vector2.new(0, 1)
-	revive.Position = UDim2.new(0, 0, 1, 0)
-	revive.Size = UDim2.new(0, 0, 0, 3)
-
-	local deadX = Widgets.frame(frame, "DeadX", COLOR.Danger, 1)
-	deadX.Size = UDim2.new(1, 0, 1, 0)
-	deadX.Visible = false
-	local slashes: { [number]: Frame } = {}
-	for sign = -1, 1, 2 do
-		local slash = Widgets.frame(deadX, "Slash", COLOR.Danger, 0.25)
-		slash.AnchorPoint = Vector2.new(0.5, 0.5)
-		slash.Position = UDim2.fromScale(0.5, 0.5)
-		slash.Size = UDim2.new(1, -8, 0, 2)
-		slashes[sign] = slash
-	end
+	-- The revive clock, a thin line along the foot of the bar and inside it, so it
+	-- cannot be mistaken for health returning.
+	local clock = Widgets.frame(barBg, "Clock", COLOR.Background, 1)
+	clock.AnchorPoint = Vector2.new(0, 1)
+	clock.Position = UDim2.new(0, 1, 1, -1)
+	local revive = RoundBar.fill(clock, "Revive", COLOR.AccentBright)
 
 	local record = {
 		player = target,
@@ -598,17 +594,20 @@ local function createPanel(target: Player)
 		stripe = stripe,
 		name = name,
 		status = status,
+		strike = strike,
 		bar = barBg,
 		perm = perm,
 		temp = temp,
+		clock = clock,
 		revive = revive,
-		deadX = deadX,
-		slashes = slashes,
 		trove = Trove.new(),
 
-		-- What shapePanel last made it: its height, and the size of the word on its right.
+		-- What shapePanel last made it: its height, the size of the word on its right, and
+		-- how many times as long as they are tall the bar and the clock in it are.
 		height = 0,
 		small = 0,
+		aspect = 0,
+		clockAspect = 0,
 
 		permTarget = 0,
 		permCurrent = 0,
@@ -636,6 +635,14 @@ local function createPanel(target: Player)
 	return record
 end
 
+-- What is in a panel's bar, as long as the frame loop has it now.
+local function fillPanel(record: any)
+	local perm, temp = record.permCurrent, record.tempCurrent
+	record.perm.Size = RoundBar.size(perm, record.aspect)
+	record.temp.Size = RoundBar.size(if temp > 0 then perm + temp else 0, record.aspect)
+	record.revive.Size = RoundBar.size(record.reviveCurrent, record.clockAspect)
+end
+
 --[[ A panel at `height`, with everything in it fitted to that: full, or a
      teammate's slim one on a phone (PANEL_SHAPE). Written only when
      one of the two answers moves, so relayout can ask for it every time. ]]
@@ -646,23 +653,23 @@ local function shapePanel(record: any, height: number, small: number)
 	record.height = height
 	record.small = small
 	local shape = if height < LAYOUT.SurvivorPanelHeight then PANEL_SHAPE.Slim else PANEL_SHAPE.Full
-	local right = PANEL_INSET + LAYOUT.PanelPadding
+	local width = LAYOUT.SurvivorPanelWidth - PANEL_SHAPE.Left - PANEL_SHAPE.Right
 
 	record.frame.Size = UDim2.fromOffset(LAYOUT.SurvivorPanelWidth, height)
+	record.stripe.Position = UDim2.fromOffset(SHAPE.StripeInset, shape.stripe)
+	record.stripe.Size = UDim2.fromOffset(SHAPE.StripeWidth, height - shape.stripe * 2)
 	record.name.TextSize = shape.text
-	record.name.Position = UDim2.fromOffset(PANEL_INSET, shape.nameY)
-	record.name.Size = UDim2.new(1, -(right + PANEL_SHAPE.Word + 2), 0, shape.line)
+	record.name.Position = UDim2.fromOffset(PANEL_SHAPE.Left, shape.nameY)
+	record.name.Size = UDim2.fromOffset(width, shape.line)
 	record.status.TextSize = small
-	record.status.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, shape.nameY + (shape.line - 16) / 2)
+	record.status.Position = UDim2.new(1, -PANEL_SHAPE.Right, 0, shape.nameY + (shape.line - 16) / 2)
 	record.status.Size = UDim2.fromOffset(PANEL_SHAPE.Word, 16)
-	record.bar.Position = UDim2.new(0, PANEL_INSET, 1, -(shape.bar + shape.foot))
-	record.bar.Size = UDim2.new(1, -right, 0, shape.bar)
-	-- The X is rotated to the panel's own diagonal, which is what makes it read
-	-- as "this slot is struck out" rather than as a decorative cross.
-	local slant = math.deg(math.atan2(height, LAYOUT.SurvivorPanelWidth))
-	for sign, slash in record.slashes do
-		slash.Rotation = slant * sign
-	end
+	record.bar.Position = UDim2.new(0, PANEL_SHAPE.Left, 1, -(shape.bar + shape.foot))
+	record.bar.Size = UDim2.fromOffset(width, shape.bar)
+	record.clock.Size = UDim2.new(1, -2, 0, shape.clock)
+	record.aspect = width / shape.bar
+	record.clockAspect = (width - 2) / shape.clock
+	fillPanel(record)
 end
 
 --[[ The local player's panel sits at the bottom of the stack and every teammate
@@ -746,6 +753,7 @@ local function relayout()
 		local record = order[row]
 		local height = TouchLayout.panelHeight(screen, record.player == player)
 		shapePanel(record, height, small)
+		TeamPanel.fit(record)
 		record.basePosition = UDim2.new(0, 0, 1, -up)
 		record.frame.Position = record.basePosition
 		up += height + LAYOUT.SurvivorPanelGap
@@ -789,13 +797,13 @@ local function refreshPanel(record)
 
 	TeamPanel.paint(record)
 	record.frame.BackgroundTransparency = if dead then 0.45 else 0.12
-	record.deadX.Visible = record.state == STATE.Dead
 
 	local text, color = TeamPanel.words(record)
 	record.statusText = text
 	record.statusColor = color
 	record.status.Text = text
 	record.status.TextColor3 = color
+	TeamPanel.fit(record)
 	-- HELP! breathes until somebody comes. The countdown that takes its place holds still to be read.
 	record.pulsing = incapacitated and record.seconds == nil
 
@@ -857,6 +865,15 @@ end
 
 -- ── ammo ────────────────────────────────────────────────────────────────────
 
+--[[ The slot the tiles and the counter are about: the one the player has just asked
+     for, from the press on, and otherwise the one the server says. Lit only when the
+     server had answered, the bar was a round trip behind a thumb going through it. ]]
+function HudController:getSlot(): string
+	local input = Registry.find("InputController")
+	local asked = if input and typeof(input.getAskedSlot) == "function" then input:getAskedSlot() else nil
+	return asked or Attributes.get(player, LA.ActiveSlot, SLOT.Primary)
+end
+
 --[[
 	The held weapon's live magazine and reserve, or nil if WeaponController is
 	not holding this slot.
@@ -901,7 +918,7 @@ end
      attributes. Returns a reserve of -1 for "infinite", which is what a pistol
      carries and what the counter draws as a dash rather than a number. ]]
 local function activeWeapon(): (string, number, number)
-	local slot = Attributes.get(player, LA.ActiveSlot, SLOT.Primary)
+	local slot = HudController:getSlot()
 
 	local liveId, liveMagazine, liveReserve = predictedAmmo(slot)
 	if liveId then
@@ -933,11 +950,13 @@ local function activeWeapon(): (string, number, number)
 end
 
 local function refreshAmmo()
-	local slot = Attributes.get(player, LA.ActiveSlot, SLOT.Primary)
+	local slot = HudController:getSlot()
 	local id, magazine, reserve = activeWeapon()
 	local definition = WeaponConfig.get(id)
 
-	state.reloading = Attributes.get(player, LA.IsReloading, false)
+	-- Not the reload of the gun that is being put away.
+	state.reloading = slot == Attributes.get(player, LA.ActiveSlot, slot)
+		and Attributes.get(player, LA.IsReloading, false)
 	ammo.reloading.Visible = state.reloading
 	ammo.reloading.TextTransparency = 0
 	ammo.word.Text = ""
@@ -1169,7 +1188,7 @@ local function enchantIn(slot: string): EnchantConfig.Enchant?
 end
 
 local function refreshItems()
-	local active = Attributes.get(player, LA.ActiveSlot, SLOT.Primary)
+	local active = HudController:getSlot()
 	local downed = DOWNED_STATES[Attributes.get(player, PA.State, STATE.Spectating)] == true
 
 	-- Before the tiles are drawn, so a refill lights them on this same pass.
@@ -1334,13 +1353,11 @@ local function refreshItems()
 		entry.frame.BackgroundColor3 = COLOR.Panel:Lerp(ICON.Flash, flash * ICON.FlashFill)
 		if flash > 0 then
 			entry.stroke.Color = base:Lerp(ICON.Flash, flash)
-			entry.stroke.Thickness = LAYOUT.BorderThickness + flash * 1.8
+			entry.stroke.Thickness = SHAPE.Edge + flash * 1.8
 			entry.frame.BackgroundTransparency *= 1 - flash * 0.7
 		else
 			entry.stroke.Color = base
-			entry.stroke.Thickness = if selected and filled
-				then LAYOUT.BorderThickness + 1
-				else LAYOUT.BorderThickness
+			entry.stroke.Thickness = if selected and filled then SHAPE.Edge + MARKER.Held else SHAPE.Edge
 		end
 
 		--[[ The picture and the lit plate behind it take the same ladder the
@@ -1476,21 +1493,26 @@ local function placeWallet()
 	local label = wallet.label
 	local panelFoot = LAYOUT.ScreenMargin + HOTBAR_SLOT_HEIGHT + LAYOUT.ElementGap
 	if TouchLayout.now().short then
-		-- The 4 is the reload hairline along the panel's foot (buildAmmo), and air over it.
+		-- On one line with the words at the panel's other end (buildAmmo).
 		label.AnchorPoint = Vector2.new(0, 1)
 		label.Position = UDim2.new(
 			1,
 			LAYOUT.PanelPadding - LAYOUT.ScreenMargin - LAYOUT.AmmoPanelWidth,
 			1,
-			-(panelFoot + 4)
+			-(panelFoot + 3)
 		)
 		label.Size = UDim2.fromOffset(LAYOUT.AmmoPanelWidth / 2, TEXT.Small)
 		label.TextXAlignment = Enum.TextXAlignment.Left
 		label.TextSize = TEXT.Small
 	else
+		-- Its last digit over the last digit of the reserve, not over the panel's edge.
 		label.AnchorPoint = Vector2.new(1, 1)
-		label.Position =
-			UDim2.new(1, -LAYOUT.ScreenMargin, 1, -(panelFoot + LAYOUT.AmmoPanelHeight + LAYOUT.ElementGap))
+		label.Position = UDim2.new(
+			1,
+			-(LAYOUT.ScreenMargin + LAYOUT.PanelPadding),
+			1,
+			-(panelFoot + LAYOUT.AmmoPanelHeight + LAYOUT.ElementGap)
+		)
 		label.Size = UDim2.fromOffset(LAYOUT.AmmoPanelWidth, WALLET_HEIGHT)
 		label.TextXAlignment = Enum.TextXAlignment.Right
 		label.TextSize = TEXT.Body
@@ -1524,10 +1546,11 @@ local HOTBAR_SLOT_MIN_WIDTH = 46
 
 	"Too narrow" depends on the glyph actually printed. KeyCountMinWidth is the
 	width a one-character key needs beside the widest count; a wider glyph
-	needs the difference on top. The one that matters is the gamepad's ◄ on
-	both weapon tiles: the stencil face has no arrows, so it comes from a
-	fallback face and is three pixels wider than the "1" the number was
-	measured with, which on a 75-pixel tile ran it into an LMG's count.
+	needs the difference on top. Nothing wider is on a gun's tile today: a
+	controller's LB and RB stand over the tiles and not on them. The D-pad arrow
+	that used to be there came from a fallback face, the stencil face having
+	none, three pixels wider than the "1" the number was measured with, and on
+	a 75-pixel tile it ran into an LMG's count.
 ]]
 local function layoutTileIcons()
 	for slot, entry in itemSlots do
@@ -1630,21 +1653,19 @@ local function bindItemKeys()
 	state.touch = touch
 	ammo.tap.Active = touch
 	ammo.swap.Visible = touch
+	ammo.panel.Size =
+		UDim2.fromOffset(LAYOUT.AmmoPanelWidth + (if touch then SWAP.Tab else 0), LAYOUT.AmmoPanelHeight)
 	applyTouchLayout()
 
-	--[[ The button that swaps between the two weapon slots. On a controller
-	     neither of them has a D-pad direction of its own — all four are spent on
-	     the consumables, which is what makes the layout complete — so both would
-	     otherwise show a blank glyph and read as unreachable when they are one
-	     press away. ]]
-	local cycleGlyph = ""
-	if scheme == "Gamepad" then
-		for _, binding in bindings do
-			if binding.action == "CycleWeapon" then
-				cycleGlyph = Glyph.forKeys(binding.keys, scheme)
-				break
-			end
-		end
+	--[[ The buttons that go round the three weapons. On a controller none of them has
+	     one of its own, so their tiles have nothing to print and would read as out
+	     of reach. LB and RB stand over the three instead, at the two ends. ]]
+	if state.bumpers then
+		local before = Glyph.forAction("PreviousWeapon", scheme, input)
+		local after = Glyph.forAction("NextWeapon", scheme, input)
+		state.bumpers.frame.Visible = scheme == "Gamepad" and before ~= "" and after ~= ""
+		state.bumpers.before.say(before)
+		state.bumpers.after.say(after)
 	end
 
 	for _, binding in bindings do
@@ -1653,11 +1674,7 @@ local function bindItemKeys()
 			--[[ Nothing to press on a touchscreen, because the slot IS the
 			     button. A key glyph there would be instructions for hardware the
 			     player does not have. ]]
-			local glyph = if touch then "" else Glyph.forKeys(binding.keys, scheme)
-			if glyph == "" and WEAPON_SLOTS[binding.slot] then
-				glyph = cycleGlyph
-			end
-			entry.key.Text = glyph
+			entry.key.Text = if touch then "" else Glyph.forKeys(binding.keys, scheme)
 			-- Inert on desktop and console, so it can never swallow a click.
 			entry.tap.Active = touch
 		end
@@ -1675,6 +1692,7 @@ end
 local OBJECTIVE_HEIGHT = 28
 local OBJECTIVE_WIDTH = 560
 local OBJECTIVE_BAR = 220
+local OBJECTIVE_LINE = 3
 
 --[[ Under whatever is above it right now — the wave block, plus a boss bar when
      one is up. Re-read rather than remembered: a Tank arriving mid-wave moves
@@ -1699,7 +1717,7 @@ local function positionObjective()
 		then TouchLayout.fitText(label.Text, FONT.Heading, room, TEXT.Body, TEXT.Small)
 		else TEXT.Body
 	label.TextSize = size
-	objective.bar.Size = UDim2.fromOffset(math.min(OBJECTIVE_BAR, room), 2)
+	objective.bar.Size = UDim2.fromOffset(math.min(OBJECTIVE_BAR, room), OBJECTIVE_LINE)
 
 	local width = TouchLayout.textWidth(label.Text, size, FONT.Heading)
 	if objective.bar.Visible then
@@ -1795,7 +1813,7 @@ local function setObjective(text: string, progress: number?)
 	     value the other half of the pair just set. ]]
 	if typeof(progress) == "number" then
 		objective.bar.Visible = text ~= ""
-		objective.fill.Size = UDim2.new(math.clamp(progress, 0, 1), 0, 1, 0)
+		objective.fill.Size = RoundBar.size(math.clamp(progress, 0, 1), OBJECTIVE_BAR / OBJECTIVE_LINE)
 	elseif changed then
 		objective.bar.Visible = false
 	end
@@ -2091,6 +2109,14 @@ end
 local function update(dt: number)
 	local now = os.clock()
 
+	--[[ Up or down as it was last told, whatever else has switched it since. Nothing
+	     but this file writes it, so nothing else would put it back, and the ammo, the
+	     health and the hotbar are all on it. The pad does the same (TouchController). ]]
+	local shown = state.visible and not state.cinematic
+	if gui.Enabled ~= shown then
+		gui.Enabled = shown
+	end
+
 	--[[ The item slots are attribute-driven and normally only redraw when
 	     something changes. A flash is the one thing that has to animate, so the
 	     loop drives them for its duration and then stops paying for them again. ]]
@@ -2108,22 +2134,11 @@ local function update(dt: number)
 
 	for _, record in panels do
 		local perm = approach(record.permCurrent, record.permTarget, dt)
-		if perm ~= record.permCurrent then
-			record.permCurrent = perm
-			record.perm.Size = UDim2.new(perm, 0, 1, 0)
-			record.temp.Position = UDim2.new(perm, 0, 0, 0)
-		end
-
 		local temp = approach(record.tempCurrent, record.tempTarget, dt)
-		if temp ~= record.tempCurrent then
-			record.tempCurrent = temp
-			record.temp.Size = UDim2.new(temp, 0, 1, 0)
-		end
-
 		local revive = approach(record.reviveCurrent, record.reviveTarget, dt)
-		if revive ~= record.reviveCurrent then
-			record.reviveCurrent = revive
-			record.revive.Size = UDim2.new(revive, 0, 0, 3)
+		if perm ~= record.permCurrent or temp ~= record.tempCurrent or revive ~= record.reviveCurrent then
+			record.permCurrent, record.tempCurrent, record.reviveCurrent = perm, temp, revive
+			fillPanel(record)
 		end
 
 		-- UP IN 3 is this screen's own count, so nothing arrives to say it is 2 now.
@@ -2135,7 +2150,7 @@ local function update(dt: number)
 			-- A downed teammate's panel breathes. It shares the outline pulse
 			-- rate so the panel and the silhouette through the wall agree.
 			local pulse = 0.5 + 0.5 * math.sin(now * UITheme.Outline.IncapPulseSpeed * math.pi)
-			record.status.TextTransparency = pulse * 0.6
+			record.status.TextTransparency = pulse * 0.45
 		elseif record.status.TextTransparency ~= 0 then
 			record.status.TextTransparency = 0
 		end
@@ -2174,10 +2189,9 @@ local function update(dt: number)
 	end
 	if progress >= 0 then
 		ammo.reloadBar.Visible = true
-		ammo.reloadFill.Size = UDim2.new(progress, 0, 1, 0)
+		ammo.reloadFill.Size = RoundBar.size(progress, ammo.reloadAspect)
 	elseif ammo.reloadBar.Visible then
 		ammo.reloadBar.Visible = false
-		ammo.reloadFill.Size = UDim2.new(0, 0, 1, 0)
 	end
 
 	if state.ammoEmpty then
@@ -2225,17 +2239,19 @@ local function buildAmmo()
 	-- Clear of the hotbar below it, which owns the bottom margin now.
 	panel.Position =
 		UDim2.new(1, -LAYOUT.ScreenMargin, 1, -(LAYOUT.ScreenMargin + HOTBAR_SLOT_HEIGHT + LAYOUT.ElementGap))
+	-- Wider on a touchscreen, to the left, by the swap button's tab (bindItemKeys).
 	panel.Size = UDim2.fromOffset(LAYOUT.AmmoPanelWidth, LAYOUT.AmmoPanelHeight)
-	corner(panel)
-	stroke(panel)
+	Widgets.edge(panel, SHAPE.Card)
 
 	--[[ Sixteen real guns means names like "Kriss Vector .45" where the old
 	     roster had "SMG". Truncation would hide the half of ".357 Magnum" that
 	     identifies it, so the name scales itself down to TextSize.Tiny instead
-	     and every weapon in the roster fits at a glance. ]]
+	     and every weapon in the roster fits at a glance. A long one runs over the
+	     magazine's digits, and stands two pixels clear of their tops. ]]
 	local name = Widgets.label(panel, "Weapon", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
-	name.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 5)
-	name.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, 16)
+	name.AnchorPoint = Vector2.new(1, 0)
+	name.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, 3)
+	name.Size = UDim2.fromOffset(LAYOUT.AmmoPanelWidth - LAYOUT.PanelPadding * 2, 16)
 	name.TextXAlignment = Enum.TextXAlignment.Right
 	name.TextScaled = true
 	name.TextWrapped = false
@@ -2295,20 +2311,18 @@ local function buildAmmo()
 	magazineBounds.MinTextSize = TEXT.Heading
 	magazineBounds.Parent = magazine
 
-	--[[ A hairline across the bottom of the panel that fills over the reload.
-	     For a shell-fed gun it fills once per shell rather than once per reload,
-	     because a shotgun reload can be interrupted after any shell and a single
-	     bar spanning the whole thing would be promising something the gun does
-	     not owe. Hidden entirely when nothing is reloading — a permanently empty
-	     bar is furniture. ]]
-	local reloadBar = Widgets.frame(panel, "ReloadTrack", COLOR.Border, 0.45)
-	reloadBar.AnchorPoint = Vector2.new(0.5, 1)
-	reloadBar.Position = UDim2.new(0.5, 0, 1, -2)
-	reloadBar.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, 2)
+	--[[ The line along the panel's foot lights up from left to right over the
+	     reload: it is drawn on the panel's own edge, from one round corner to the
+	     other, and that edge is what it fills. For a shell-fed gun it fills once per
+	     shell rather than once per reload, because a shotgun reload can be
+	     interrupted after any shell and a single bar spanning the whole thing would
+	     be promising something the gun does not owe. ]]
+	local reloadBar = Widgets.frame(panel, "Reload", COLOR.Accent, 1)
+	reloadBar.AnchorPoint = Vector2.new(0.5, 0.5)
+	reloadBar.Position = UDim2.new(0.5, 0, 1, 1)
+	reloadBar.Size = UDim2.new(1, -SHAPE.Card * 2, 0, 3)
 	reloadBar.Visible = false
-
-	local reloadFill = Widgets.frame(reloadBar, "Fill", COLOR.Accent)
-	reloadFill.Size = UDim2.new(0, 0, 1, 0)
+	local reloadFill = RoundBar.fill(reloadBar, "Fill", COLOR.Accent)
 
 	--[[
 		On a touchscreen this panel is the button that swaps the two guns.
@@ -2316,17 +2330,19 @@ local function buildAmmo()
 		For the reason the hotbar's tiles are buttons (buildItems): it is already
 		on screen, it already names the gun in hand, and it is right under FIRE,
 		where the two gun tiles are the far end of the row and the thumb has to
-		leave the trigger to get to them. A tab with two arrows on it says so, on
-		the panel's left, in the strip the subtitles already keep clear. Like the
-		tiles it is Active under the touch scheme only (bindItemKeys).
+		leave the trigger to get to them. Two arrows say so, at the panel's left
+		end, which reaches out for them into the strip the subtitles already keep
+		clear: one card, and a short line between the arrows and the counter. Like
+		the tiles it is Active under the touch scheme only (bindItemKeys).
 	]]
-	local swap = Widgets.frame(panel, "Swap", COLOR.Panel, 0.12)
-	-- One line between the two: the tab's edge is drawn on the panel's own.
-	swap.AnchorPoint = Vector2.new(1, 0)
-	swap.Position = UDim2.fromOffset(-LAYOUT.BorderThickness, 0)
-	swap.Size = UDim2.new(0, SWAP.Tab - LAYOUT.BorderThickness, 1, 0)
+	local swap = Widgets.frame(panel, "Swap", COLOR.Panel, 1)
+	swap.Size = UDim2.new(0, SWAP.Tab + LAYOUT.PanelPadding / 2, 1, 0)
 	swap.Visible = false
-	stroke(swap)
+	local between = Widgets.frame(swap, "Line", COLOR.Border, SHAPE.EdgeRest)
+	between.AnchorPoint = Vector2.new(1, 0.5)
+	between.Position = UDim2.fromScale(1, 0.5)
+	between.Size = UDim2.new(0, 2, 1, -SHAPE.Card * 2)
+	Widgets.round(between)
 	local sign = Widgets.frame(swap, "Sign", COLOR.Panel, 1)
 	sign.AnchorPoint = Vector2.new(0.5, 0.5)
 	sign.Position = UDim2.fromScale(0.5, 0.5)
@@ -2342,15 +2358,14 @@ local function buildAmmo()
 	tap.BorderSizePixel = 0
 	tap.AutoButtonColor = false
 	tap.Text = ""
-	tap.AnchorPoint = Vector2.new(1, 0)
-	tap.Position = UDim2.fromScale(1, 0)
-	tap.Size = UDim2.new(1, SWAP.Tab, 1, 0)
+	-- Square, and without a corner of its own: a round one would not take a tap in it.
+	tap.Size = UDim2.fromScale(1, 1)
 	tap.ZIndex = panel.ZIndex + 4
 	tap.Active = false
 	tap.Selectable = false
 	tap.Parent = panel
-	--[[ On a phone a few pixels part this from FIRE, and a thumb going down for the
-	     next shot or the next burst sometimes misses. A finger that lands here
+	--[[ On a phone a few pixels part this from FIRE and JUMP, and a thumb going down
+	     for the next shot or the next burst sometimes misses. A finger that lands here
 	     that close behind one is one of those, not a swap. Judged as it lands: by
 	     the time it lifts, which is all Activated says, the length of a burst has
 	     used the time up, or a thumb has come off FIRE beside a finger that meant
@@ -2384,6 +2399,7 @@ local function buildAmmo()
 		reloading = reloading,
 		reloadBar = reloadBar,
 		reloadFill = reloadFill,
+		reloadAspect = (LAYOUT.AmmoPanelWidth - SHAPE.Card * 2) / 3,
 		tap = tap,
 		swap = swap,
 		arrows = arrows,
@@ -2418,11 +2434,7 @@ local function buildItems()
 		local frame = Widgets.frame(holder, slot, COLOR.Panel, 0.55)
 		frame.LayoutOrder = order
 		frame.Size = UDim2.fromOffset(HOTBAR_SLOT_WIDTH, HOTBAR_SLOT_HEIGHT)
-		--[[ No rounded corner, deliberately. Every other panel in this interface
-		     takes UITheme's 2px radius; the hotbar does not, because Left 4 Dead's
-		     item tiles are cut square and the corner is most of what separates a
-		     row of game tiles from a row of app buttons. ]]
-		local line = stroke(frame)
+		local line = Widgets.edge(frame, SHAPE.Tile)
 
 		--[[
 			On a touchscreen the slot IS the button.
@@ -2447,7 +2459,10 @@ local function buildItems()
 		tap.BorderSizePixel = 0
 		tap.AutoButtonColor = false
 		tap.Text = ""
-		tap.Size = UDim2.fromScale(1, 1)
+		-- Square, corners and all, and half the gap on either side: there is no
+		-- spot between two tiles that takes a finger and does nothing.
+		tap.Position = UDim2.fromOffset(-LAYOUT.ItemSlotGap / 2, 0)
+		tap.Size = UDim2.new(1, LAYOUT.ItemSlotGap, 1, 0)
 		tap.ZIndex = frame.ZIndex + 4
 		tap.Active = false
 		tap.Selectable = false
@@ -2467,16 +2482,17 @@ local function buildItems()
 			end
 		end)
 
-		--[[ The selected slot is lit along its whole bottom edge rather than
-		     marked with a hairline down its side. That underline is the L4D
-		     read — the tile the light is under is the one in your hands — and a
-		     full-width bar survives being caught in peripheral vision, which is
-		     the only way this row is ever actually looked at during a fight. ]]
+		--[[ The selected slot is lit along its foot rather than marked with a
+		     hairline down its side. That underline is the L4D read — the tile the
+		     light is in is the one in your hands — and it survives being caught in
+		     peripheral vision, with the tile's own line lit round it, which is the
+		     only way this row is ever actually looked at during a fight. ]]
 		local marker = Widgets.frame(frame, "Marker", COLOR.Accent)
-		marker.AnchorPoint = Vector2.new(0, 1)
-		marker.Position = UDim2.new(0, 0, 1, 0)
-		marker.Size = UDim2.new(1, 0, 0, HOTBAR_MARKER_HEIGHT)
+		marker.AnchorPoint = Vector2.new(0.5, 1)
+		marker.Position = UDim2.new(0.5, 0, 1, -MARKER.Foot)
+		marker.Size = UDim2.new(1, -MARKER.Inset * 2, 0, MARKER.Height)
 		marker.Visible = false
+		Widgets.round(marker)
 
 		--[[ The picture: the item's own model (UI/ItemIcon), across the top of
 		     the tile, or the slot's small dim sign when it is empty. Built here,
@@ -2494,7 +2510,7 @@ local function buildItems()
 		     whole top of the tile. ]]
 		local key = Widgets.label(frame, "Key", FONT.Stencil, TEXT.Small, COLOR.TextDim)
 		key.AnchorPoint = Vector2.new(0, 1)
-		key.Position = UDim2.new(0, 6, 1, -(HOTBAR_MARKER_HEIGHT + 3))
+		key.Position = UDim2.new(0, 7, 1, -(MARKER.Foot + MARKER.Height))
 		key.Size = UDim2.fromOffset(16, 14)
 		key.ZIndex = 2
 
@@ -2527,8 +2543,8 @@ local function buildItems()
 		     keeps the same shape and refreshItems never has to check. ]]
 		local count = Widgets.label(frame, "Count", FONT.Numeric, TEXT.Small, COLOR.TextSecondary)
 		count.AnchorPoint = Vector2.new(1, 1)
-		count.Position = UDim2.new(1, -6, 1, -(HOTBAR_MARKER_HEIGHT + 3))
-		count.Size = UDim2.new(1, -12, 0, 14)
+		count.Position = UDim2.new(1, -7, 1, -(MARKER.Foot + MARKER.Height))
+		count.Size = UDim2.new(1, -14, 0, 14)
 		count.TextXAlignment = Enum.TextXAlignment.Right
 		count.ZIndex = 2
 
@@ -2543,6 +2559,26 @@ local function buildItems()
 			icon = icon,
 		}
 	end
+
+	--[[ What a controller goes through the guns with, as wide as the three tiles it is
+	     for: a sign at either end and a line from one to the other. Hung from the
+	     first tile, so it goes with them when they are made narrower, and because
+	     anything put straight into the row is one more tile to its layout. ]]
+	local over = Widgets.frame(itemSlots[SLOT.Primary].frame, "Bumpers", COLOR.Panel, 1)
+	over.AnchorPoint = Vector2.new(0, 1)
+	over.Position = UDim2.fromOffset(0, -LAYOUT.ElementGap)
+	over.Size = UDim2.new(3, LAYOUT.ItemSlotGap * 2, 0, LAYOUT.KeySignHeight)
+	over.Visible = false
+	local rule = Widgets.rule(over, "Line")
+	rule.AnchorPoint = Vector2.new(0, 0.5)
+	rule.Position = UDim2.fromScale(0, 0.5)
+	rule.BackgroundTransparency = 0.5
+	local before, after = Widgets.keySign(over, "Before"), Widgets.keySign(over, "After")
+	after.box.AnchorPoint = Vector2.new(1, 0)
+	after.box.Position = UDim2.fromScale(1, 0)
+	before.box.BackgroundTransparency = 0
+	after.box.BackgroundTransparency = 0
+	state.bumpers = { frame = over, before = before, after = after }
 end
 
 --[[
@@ -2593,11 +2629,9 @@ local function buildObjective()
 	local bar = Widgets.frame(frame, "Progress", COLOR.Background)
 	bar.AnchorPoint = Vector2.new(0.5, 0)
 	bar.Position = UDim2.new(0.5, 0, 0, 22)
-	bar.Size = UDim2.fromOffset(OBJECTIVE_BAR, 2)
+	bar.Size = UDim2.fromOffset(OBJECTIVE_BAR, OBJECTIVE_LINE)
 	bar.Visible = false
-
-	local fill = Widgets.frame(bar, "Fill", COLOR.Accent)
-	fill.Size = UDim2.new(0, 0, 1, 0)
+	local fill = RoundBar.fill(bar, "Fill", COLOR.Accent)
 
 	objective = { frame = frame, label = label, bar = bar, fill = fill }
 end
@@ -2644,6 +2678,8 @@ local function build()
 		row.Size = UDim2.new(1, 0, 0, KILLFEED_ROW_HEIGHT)
 		row.TextXAlignment = Enum.TextXAlignment.Right
 		row.Visible = false
+		-- No plate behind it, and a grey name on a pale wall is hardly there: see Widgets.outlined.
+		Widgets.outlined(row)
 		table.insert(killFeedPool, row)
 	end
 
@@ -3064,6 +3100,15 @@ function HudController:start()
 	if inputController and inputController.schemeChanged then
 		trove:add(inputController.schemeChanged:connect(bindItemKeys))
 	end
+	-- The tile of what was just asked for, lit on the press: see getSlot.
+	if inputController and inputController.slotAsked then
+		for _, signal in { inputController.slotAsked, inputController.slotDropped } do
+			trove:add(signal:connect(function()
+				refreshAmmo()
+				refreshItems()
+			end))
+		end
+	end
 	-- And the keys themselves, when one is changed in SETTINGS or comes back from last time.
 	local settings = Registry.find("SettingsController")
 	if settings and settings.changed then
@@ -3093,10 +3138,13 @@ function HudController:start()
 	]]
 	bindItemKeys()
 	if inputController and typeof(inputController.onBegan) == "function" then
-		for _, edge in { inputController:onBegan("Fire"), inputController:onEnded("Fire") } do
-			trove:add(edge:connect(function()
-				state.firedAt = os.clock()
-			end))
+		-- The two that stand right over the counter. See missedFire.
+		for _, verb in { "Fire", "Jump" } do
+			for _, edge in { inputController:onBegan(verb), inputController:onEnded(verb) } do
+				trove:add(edge:connect(function()
+					state.firedAt = os.clock()
+				end))
+			end
 		end
 	end
 
