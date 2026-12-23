@@ -17,7 +17,8 @@ Test switches are typed in the command bar with the Test tab on **Server**:
 ## 0. New in alpha 64
 
 - [ ] Shoot zombies with a shotgun from about 8, 12 and 18 studs: the body stays on the
-      floor with an arm or a leg off. Only a shot from arm's length still bursts it.
+      floor with an arm or a leg off, a few steps back at the most. Only a shot from
+      arm's length still bursts it.
 - [ ] Kill ten zombies with body shots from the UMP-45 or a rifle, and ten with
       headshots, and watch each body for ten seconds. Does any of them vanish, sink into
       the floor or slide away? Say which gun, which map, and how long it took.
@@ -33,7 +34,7 @@ Test switches are typed in the command bar with the Test tab on **Server**:
 ## 1. The first ten minutes, one person
 
 - [ ] Pull, connect Rojo, press Play. The Output says `FADING LIGHT — build` with
-      `alpha64` in it and `0 failed`. Send every red or yellow line after that.
+      `alpha64b` in it and `0 failed`. Send every red or yellow line after that.
 - [ ] Command bar on Server, paste `studio-scripts/GunFacingProbe.lua`. The last line
       reads `42 guns AGREE, 0 DIFFER`. Send the whole Output.
 - [ ] Command bar on Client, paste `studio-scripts/IconSheet.lua`, take a picture. Set

@@ -1687,13 +1687,16 @@ end
      the mass of the whole assembly a part belongs to, so on a rig whose joints
      still hold every part reports the full body and the sum came out the body
      times its part count. Ragdoll knockback divides by this, and corpses barely
-     moved. ]]
+     moved.
+
+     Every part, the Massless ones too. A living rig is Massless in all but its root
+     (PlaceholderFactory), so leaving those out weighed a body at a fifth of itself,
+     and every one that lost a limb or its head was thrown five times too fast: out
+     of sight before anybody saw it fall. ]]
 function RigUtil.getMass(model: Model): number
 	local total = 0
 	for _, part in RigUtil.getBodyParts(model) do
-		if not part.Massless then
-			total += part:GetMass()
-		end
+		total += part:GetMass()
 	end
 	return math.max(total, 0.01)
 end

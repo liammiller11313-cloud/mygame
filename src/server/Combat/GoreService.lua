@@ -209,9 +209,10 @@ local SWEEP_INTERVAL = 0.2
 -- in GoreConfig because it describes Roblox's mass units, not the game.
 local REFERENCE_BODY_MASS = 14
 
--- A hard ceiling on launch speed. Without it a light or badly-scaled rig hit by
--- a shotgun leaves the map, and a corpse nobody can find is not gore.
-local MAX_RAGDOLL_SPEED = 140
+-- A hard ceiling on launch speed, in studs a second: a few steps back, and still
+-- in front of whoever fired. Without it a light or badly-scaled rig hit by a
+-- shotgun leaves the map, and a corpse nobody can find is not gore.
+local MAX_RAGDOLL_SPEED = 30
 
 -- Bodies and limbs get a little lift so they tumble instead of sliding. Gibs
 -- have GoreConfig.Gibs.UpwardBias for this; ragdolls need far less of it or a
