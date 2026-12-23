@@ -1917,7 +1917,7 @@ UITheme.ModeCard = table.freeze({
 	     drawing. Upright, about 2:3 (docs/ASSET_WISHLIST.md says what to shoot).
 	     One that will not load leaves the drawing where it was. ]]
 	Pictures = table.freeze({
-		Campaign = "",
+		Campaign = "rbxassetid://118965070373288",
 		Classic = "",
 		Versus = "",
 	}),
