@@ -132,6 +132,15 @@ local function blockedSurface(part: Instance): boolean
 	local stop = Workspace:FindFirstChild(MapConfig.LiveFolder)
 	local node: Instance? = part
 	while node and node ~= stop and node ~= Workspace do
+		-- A folder or model straight under the Backrooms is how the level is filed (its floor is in "Walls"): SpawnPlacement.isFloorSurface.
+		if
+			node.Parent
+			and node.Parent.Parent == stop
+			and not node:IsA("BasePart")
+			and CampaignConfig.wayOut()
+		then
+			return false
+		end
 		if MapConfig.isNeverStandOn(node.Name) then
 			return true
 		end

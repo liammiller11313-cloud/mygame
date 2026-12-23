@@ -49,8 +49,8 @@ local MainMenuLayout = table.freeze({
 	ENTRY_BAR_WIDTH = 3,
 	ENTRY_TEXT_INSET = 20,
 
-	--[[ THE HEADING ROW, over the mode cards: BACK, SELECT A MODE, and PARTY,
-	     JOIN CODE and SERVERS at the right. All of it in reference px. These were
+	--[[ THE HEADING ROW, over the mode cards: BACK, SELECT A MODE, and QUICK MATCH,
+	     PARTY, JOIN CODE and SERVERS at the right. All of it in reference px. These were
 	     a share of the screen while BACK was a line of text in the gap under the
 	     title; it is a button now. On a phone the row is as tall as a thumb. ]]
 	BACK_HEIGHT = 40,
@@ -61,14 +61,17 @@ local MainMenuLayout = table.freeze({
 	-- Between the row's pieces across, and between it and the cards under it.
 	HEADING_GAP = 12,
 	HEADING_LABEL_WIDTH = 210,
-	--[[ The three buttons' widths, each for its word, and the gap between them;
-	     then the same for a row too narrow for those, where JOIN CODE is CODE.
+	--[[ The four buttons' widths, each for its word, and the gap between them;
+	     then the same for a row too narrow for those, where JOIN CODE is CODE and
+	     QUICK MATCH is QUICK.
 	     Which of the two is used is worked out in layoutColumns, from the width
 	     there is. ]]
+	QUICK_WIDTH = 132,
 	PARTY_WIDTH = 84,
 	JOIN_WIDTH = 112,
 	SERVERS_WIDTH = 100,
 	HEADING_BUTTON_GAP = 8,
+	QUICK_WIDTH_SHORT = 74,
 	PARTY_WIDTH_SHORT = 72,
 	JOIN_WIDTH_SHORT = 64,
 	SERVERS_WIDTH_SHORT = 88,
@@ -84,6 +87,8 @@ local MainMenuLayout = table.freeze({
 	ROW_GAP = 20,
 	ROW_GAP_COMPACT = 0.012,
 	CARD_MAX_WIDTH = 320,
+	-- Four cards that would each be narrower than this stand two over two instead.
+	CARD_LEAST_WIDTH = 160,
 	CARD_MAX_HEIGHT = 380,
 	--[[ The least any card or heading button may be on its short side under a
 	     finger: 56 reference pixels is the project's 42 real ones at the phone's

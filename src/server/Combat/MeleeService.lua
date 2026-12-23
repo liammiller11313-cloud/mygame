@@ -62,6 +62,7 @@ local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local RigUtil = require(Shared.Util.RigUtil)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 local Types = require(Shared.Types)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
@@ -798,6 +799,17 @@ function MeleeService:swing(
 	if infectedService then
 		gatherCone(apex, unit, swingRange, SWING_HALF_ANGLE, infectedService:getAlive(), false, candidates)
 	end
+	local survivors = Registry.find("SurvivorService")
+	-- In EVERY MAN FOR THEMSELVES a blade goes for the other players as well.
+	if survivors and Rivals.isOn() then
+		local rivals = {}
+		for _, body in survivors:getSurvivorCharacters() do
+			if body ~= actor.character then
+				table.insert(rivals, body)
+			end
+		end
+		gatherCone(apex, unit, swingRange, SWING_HALF_ANGLE, rivals, true, candidates)
+	end
 
 	-- Nearest first: cleaving is a line of bodies, and the one in your face has
 	-- to be the one that dies.
@@ -807,8 +819,8 @@ function MeleeService:swing(
 	-- Teammates join the ignore list without ever becoming targets. Melee cannot
 	-- hurt them (FriendlyFireMeleeMultiplier is 0) so it must not be stopped by
 	-- them either; a machete that a teammate can body-block is a machete nobody
-	-- swings in the doorway it exists for.
-	local survivors = Registry.find("SurvivorService")
+	-- swings in the doorway it exists for. (A rival is a target above, and bodies never
+	-- shield each other: listed twice does no harm.)
 	local ignore = buildIgnoreList(
 		actor.character,
 		candidates,
@@ -825,7 +837,7 @@ function MeleeService:swing(
 			break
 		end
 		-- Asked before the blow lands: one that dies of it has no brain left to ask.
-		local brain = infectedService:getBrain(candidate.model)
+		local brain = if candidate.isSurvivor then nil else infectedService:getBrain(candidate.model)
 
 		local aimPart, aimedAtHead = chooseAimPart(apex, unit, candidate)
 		if not RaycastUtil.hasLineOfSight(apex, aimPart.Position, ignore) then

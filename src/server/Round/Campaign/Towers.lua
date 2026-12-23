@@ -87,6 +87,7 @@ local Trove = require(Shared.Util.Trove)
 
 local LightMarks = require(script.Parent.Parent.Parent.Assets.LightMarks)
 local LightTowerModel = require(script.Parent.Parent.Parent.Assets.LightTowerModel)
+local WorkLightModel = require(script.Parent.Parent.Parent.Assets.WorkLightModel)
 local ModelKit = require(script.Parent.ModelKit)
 local Types = require(script.Parent.Types)
 
@@ -164,6 +165,10 @@ local FALLBACK_LAMP_DROP = 0.6
 local LAMP_MARGIN = 1.5
 local LAMP_BEARINGS = 8
 local LAMP_BELOW = 2
+-- A work light's column: how far up its ceiling is looked for, how far under it the column ends, and how high it goes with none.
+local CEILING_REACH = 40
+local CEILING_GAP = 0.2
+local OPEN_BEAM = 6
 local OVERHANG_RISE = 40
 
 -- Item spawn pads (ItemPlacer's tag), and how far over the ring's floor one may
@@ -689,6 +694,17 @@ local function addExhaust(cap: BasePart): (ParticleEmitter, ParticleEmitter)
 	return puffs, soot
 end
 
+-- How high the column over a work light's crown goes: up to the ceiling and not out of the roof.
+local function underCeiling(crown: Vector3): number
+	local world = Workspace:FindFirstChild(MODELS.WorldFolder)
+	local hit = Workspace:Raycast(
+		crown,
+		Vector3.yAxis * CEILING_REACH,
+		RaycastUtil.excluding(if world then { world } else {})
+	)
+	return if hit then math.max(hit.Distance - CEILING_GAP, 0.1) else OPEN_BEAM
+end
+
 --[[
 	Builds tower `index` on `site`, Locked, and parents it into `folder`
 	(Workspace.FL_Campaign.Towers). Everything it makes goes in the tower's
@@ -696,7 +712,15 @@ end
 ]]
 function Towers.build(index: number, site: Site, folder: Folder): Tower
 	local trove = Trove.new()
-	local model, supplied = ModelKit.resolve(MODELS.LightTower, LightTowerModel.build)
+	-- On a FIND THE WAY OUT map it is a work light, always ours: a supplied Light Tower goes through the ceiling.
+	local indoors = site.indoors == true
+	local radius = if indoors then CampaignConfig.Maze.Radius else TOWERS.Radius
+	local model, supplied
+	if indoors then
+		model, supplied = WorkLightModel.build(), false
+	else
+		model, supplied = ModelKit.resolve(MODELS.LightTower, LightTowerModel.build)
+	end
 	trove:add(model)
 	if supplied then
 		local factor =
@@ -778,8 +802,11 @@ function Towers.build(index: number, site: Site, folder: Folder): Tower
 		lowest = math.min(lowest, lamp.Position.Y)
 	end
 	local columns = ModelKit.columnsAround(crown, { reach + LAMP_MARGIN }, LAMP_BEARINGS)
-	local measured, covered, over =
-		pcall(ModelKit.overhang, columns, lowest - LAMP_BELOW, crown.Y + OVERHANG_RISE)
+	local measured, covered, over = false, 0, nil
+	if not indoors then -- where there is always something over it
+		measured, covered, over =
+			pcall(ModelKit.overhang, columns, lowest - LAMP_BELOW, crown.Y + OVERHANG_RISE)
+	end
 	if measured and covered > 0 then
 		warnOnce(
 			string.format("overhang:%d:%d:%d", math.round(crown.X), math.round(crown.Y), math.round(crown.Z)),
@@ -802,7 +829,7 @@ function Towers.build(index: number, site: Site, folder: Folder): Tower
 	local holder = holderPart(model.Name .. " Ring", CFrame.new(site.position))
 	trove:add(holder)
 	local circle = LightMarks.ring("Ring", site.position, heading, {
-		radius = TOWERS.Radius,
+		radius = radius,
 		band = RING_WIDTH,
 		color = RING_COLOR.Dark,
 		clear = TOWERS.RingTransparency,
@@ -820,7 +847,7 @@ function Towers.build(index: number, site: Site, folder: Folder): Tower
 	local high = Instance.new("Attachment")
 	high.Name = "Sky"
 	high.Parent = holder
-	high.WorldPosition = crown + Vector3.yAxis * TOWERS.BeamHeight
+	high.WorldPosition = crown + Vector3.yAxis * (if indoors then underCeiling(crown) else TOWERS.BeamHeight)
 
 	local beam = LightMarks.column(low, high, LOCATOR_COLOR, LOCATOR_WIDTH, LOCATOR_WIDTH)
 	LightMarks.showColumn(beam, false)
@@ -845,7 +872,7 @@ function Towers.build(index: number, site: Site, folder: Folder): Tower
 	     goes up plain, rather than throwing out of here with pads held. ]]
 	local shafts = {}
 	local puffs, soot = nil, nil
-	if not supplied then
+	if not supplied and not indoors then
 		local dressed, why = pcall(function()
 			addShafts(lamps, shafts)
 			local strip = builtPiece(model, "Panel Label")
@@ -932,6 +959,7 @@ function Towers.build(index: number, site: Site, folder: Folder): Tower
 		beam = beam,
 		cache = {},
 		trove = trove,
+		radius = radius,
 
 		-- Beyond Types.Tower: the tower's own clock, how close a knock or an
 		-- overrun is, whether it is the arrow's target, the pads it holds, and
@@ -963,7 +991,7 @@ function Towers.build(index: number, site: Site, folder: Folder): Tower
 	     included, because the caller's pcall drops the tower table. ]]
 	local finished, why = pcall(function()
 		setAttribute(model, TA.Index, index)
-		setAttribute(model, TA.Radius, TOWERS.Radius)
+		setAttribute(model, TA.Radius, radius)
 		Towers.apply(tower)
 	end)
 	if not finished then

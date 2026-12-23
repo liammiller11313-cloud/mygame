@@ -154,10 +154,12 @@ export type MapDefinition = {
 	]]
 	replacesMusic: boolean?,
 
-	--[[ Whether Campaign may be played here. Absent means yes. The Backrooms
-	     says no: its maze, its Bacteria Monster finale and its fuse hunt are a
-	     Classic map's whole identity. ]]
+	-- Whether Campaign may be played here. Absent means yes, and no map says no today.
 	campaign: boolean?,
+
+	--[[ Campaign here is FIND THE WAY OUT: work lights instead of light towers, an exit door instead of the
+	     radio mast, no helicopter (Campaign/Maze, Campaign/WayOut; CampaignConfig.wayOut). ]]
+	wayOut: boolean?,
 }
 
 MapConfig.Maps = {
@@ -215,8 +217,7 @@ MapConfig.Maps = {
 		     cues stand down for it. Bosses still get their themes. See the field
 		     for what is kept and what is dropped. ]]
 		replacesMusic = true,
-		-- Never in Campaign: see `campaign` above.
-		campaign = false,
+		wayOut = true,
 	},
 } :: { MapDefinition }
 

@@ -399,6 +399,8 @@ try:
     CLOCK = table_after(CC, "CampaignConfig.Clock = table.freeze({", RESOLVE)
     FINALE = numbers_in(CC, "CampaignConfig.Finale = table.freeze({", "QuickWaveSeconds")
     FINALE_WAVES = table_after(CC, "CampaignConfig.FinaleWaves = table.freeze({", RESOLVE)
+    # FIND THE WAY OUT's three waves, laid over those (Ladder.finale's `over`).
+    DOOR_WAVES = table_after(CC[CC.find("CampaignConfig.Door = table.freeze({") :], "Waves = table.freeze({", RESOLVE)
     CUTSCENE = numbers_in(
         CC,
         "CampaignConfig.Cutscene = table.freeze({",
@@ -489,10 +491,14 @@ LUAU_PORTED = (
     (
         "function Ladder.finale(",
         "finale",
-        "function Ladder.finale(at: number, quick: boolean?, afterRung: number?): {Entry} "
+        "function Ladder.finale(at: number, quick: boolean?, afterRung: number?, over: {any}?): {Entry} "
         "local entries: {Entry} = {} local start = at local rung = afterRung or 0 "
-        "for order, row in CampaignConfig.FinaleWaves do local wave: any = row if quick then "
-        "wave = table.clone(row) wave.duration = CampaignConfig.Finale.QuickWaveSeconds end "
+        "for order, row in CampaignConfig.FinaleWaves do local wave: any = row "
+        "local other = if over then over[order] else nil if other then wave = table.clone(row) "
+        "wave.signalName, wave.signalAnnouncement = nil, nil "
+        "wave.bossTier, wave.bossPool, wave.bossPoolChance = nil, nil, nil "
+        "for field, value in other do wave[field] = value end end if quick then "
+        "wave = table.clone(wave) wave.duration = CampaignConfig.Finale.QuickWaveSeconds end "
         "table.insert(entries, {phase = Ladder.PHASE.Active, index = math.max(row.index, Ladder.stageOf(rung)), "
         "rung = rung + order, "
         "wave = wave, startsAt = start, endsAt = start + wave.duration, finale = order, campaign = true}) "
@@ -577,12 +583,17 @@ def build(prep):
     return schedule
 
 
-def finale(at, quick=False, after_rung=0):
+def finale(at, quick=False, after_rung=0, over=None):
     entries, start = [], at
     for order, row in enumerate(FINALE_WAVES, start=1):
         wave = row
+        other = over[order - 1] if over and order <= len(over) else None
+        if other:
+            gone = ("signalName", "signalAnnouncement", "bossTier", "bossPool", "bossPoolChance")
+            wave = {key: value for key, value in row.items() if key not in gone}
+            wave.update(other)
         if quick:
-            wave = dict(row)
+            wave = dict(wave)
             wave["duration"] = FINALE["QuickWaveSeconds"]
         entries.append(
             entry(
@@ -903,6 +914,18 @@ def contiguity(schedule, what):
 
 
 def finale_checks():
+    # FIND THE WAY OUT's: other words and one boss, at the same seconds and under the same pressure.
+    check(len(DOOR_WAVES) == len(FINALE_WAVES), f"CampaignConfig.Door.Waves has {len(DOOR_WAVES)} rows")
+    for plain, door in zip(finale(0.0, False, 9), finale(0.0, False, 9, DOOR_WAVES)):
+        order = door["finale"]
+        for field in ("startsAt", "endsAt", "index", "rung"):
+            check(plain[field] == door[field], f"Door.Waves[{order}] moves the finale's {field}")
+        for field in ("duration", "populationScale", "spawnRateScale", "maxSpecialsAlive", "specialInterval"):
+            check(plain["wave"][field] == door["wave"][field], f"Door.Waves[{order}] changes {field}")
+        check(
+            len(door["wave"]["bosses"]) == (1 if order == 2 else 0) and "bossPool" not in door["wave"],
+            f"Door.Waves[{order}]: the finale at the exit door has one boss, in its second wave",
+        )
     for quick in (False, True):
         for at, after in ((0.0, 0), (431.5, 9), (2048.25, 31)):
             entries = finale(at, quick, after)
@@ -988,9 +1011,9 @@ CLASSIC_STRINGS = (
 # the published count and the cutscene watchdog).
 ROUND_GUARDS = (
     (
-        "if mode == CAMPAIGN then lastBudget = {populationScale, spawnRateScale, maxSpecials, specialInterval, "
+        "if mode == CAMPAIGN or rivals then lastBudget = {populationScale, spawnRateScale, maxSpecials, specialInterval, "
         "isBreather, roster} end",
-        "setWaveBudget keeps refreshBudget's copy outside a Campaign round",
+        "setWaveBudget keeps refreshBudget's copy outside a Campaign or EVERY MAN round",
     ),
     (
         "setGameAttribute(Attributes.Game.WaveEndsAt, phaseEndsAt) if mode == CAMPAIGN then "
@@ -1005,8 +1028,9 @@ ROUND_GUARDS = (
         "WaveChanged is no longer Classic's five fields with Campaign's three added in Campaign only",
     ),
     (
-        'setObjective("Requisition and ready up — wave 1 waits for the team") if mode == CAMPAIGN then '
-        "say(CampaignConfig.Copy.Radio, CampaignConfig.Copy.PrepSay, SAY_ANNOUNCE) else say(\"\", "
+        'setObjective(if rivals then "Be the last one standing" else "Requisition and ready up — wave 1 waits for '
+        'the team") if mode == CAMPAIGN then '
+        "say(CampaignConfig.Copy.Radio, CampaignConfig.Copy.PrepSay, SAY_ANNOUNCE) elseif not rivals then say(\"\", "
         'string.format("%d minutes until the lights come back on. Spend what you have, then call it.", '
         "math.floor(CLASSIC.TotalDuration / 60)), SAY_ANNOUNCE) end",
         "_enterPrep's opening line is no longer Classic's outside Campaign (and the gate's line in every mode)",
@@ -1019,7 +1043,8 @@ ROUND_GUARDS = (
         "the wave box and the countdown already carry, and HudController would punch it in at every phase edge",
     ),
     (
-        'if mode == CAMPAIGN then lastLine = {"wave", entry} setObjective(campaignLine("wave", entry)) else '
+        'if mode == CAMPAIGN then lastLine = {"wave", entry} setObjective(campaignLine("wave", entry)) elseif '
+        'rivals then setObjective("Be the last one standing") else '
         'setObjective(string.format("Wave %d of %d — %s", entry.index, GameModeConfig.getWaveCount(), '
         "wave.name)) end",
         "_enterWave's objective is no longer `Wave %d of %d — %s` outside Campaign",
@@ -1041,7 +1066,8 @@ ROUND_GUARDS = (
     ),
     (
         "local function takesLateArrivals(): boolean if mode == CAMPAIGN then return "
-        "CampaignConfig.Join.DropInAtBreather == true end return mode == GameModeConfig.Modes.Classic end",
+        "CampaignConfig.Join.DropInAtBreather == true end if mode == EVERYMAN then return waveIndex <= 1 end "
+        "return mode == GameModeConfig.Modes.Classic end",
         "late arrivals are put on the team in Versus, where VersusService puts them on a side, or no longer in "
         "Classic, or in Campaign with Join.DropInAtBreather off",
     ),
@@ -1108,12 +1134,20 @@ ROUND_GUARDS = (
     ),
     (
         "generation += 1 local afterRung = schedule[cursor].rung or 0 local at = math.max(serverNow() - startedAt, 0) "
-        "for index = #schedule, cursor, -1 do table.remove(schedule, index) end for _, entry in "
-        "Ladder.finale(at, CampaignConfig.Debug.QuickTest, afterRung) do table.insert(schedule, entry) end "
+        "for index = #schedule, cursor, -1 do table.remove(schedule, index) end "
+        "local over = if CampaignConfig.wayOut() then CampaignConfig.Door.Waves else nil for _, entry in "
+        "Ladder.finale(at, CampaignConfig.Debug.QuickTest, afterRung, over) do table.insert(schedule, entry) end "
         "campaignFinale = true roundEndsAt = startedAt + schedule[#schedule].endsAt "
         "setGameAttribute(Attributes.Game.RoundEndsAt, roundEndsAt) self:_enter(schedule[cursor]) return true end",
         "beginCampaignFinale no longer splices the finale in the way this script checks it (from now, the "
         "current entry and the rest replaced, the rung carried on, QuickTest honoured, FL_RoundEndsAt published)",
+    ),
+    (
+        "function RoundService:finishCampaignFinale(): boolean if mode ~= CAMPAIGN or not campaignFinale or "
+        "campaignCutsceneAt > 0 or not self:isRunning() then return false end if #schedule == 0 or "
+        "cursor ~= #schedule then return false end self:_campaignScheduleEnd() return true end",
+        "finishCampaignFinale (everybody at the exit door) no longer comes to the very end the finale's clock "
+        "does, once, and only from its last wave",
     ),
     (
         "function RoundService:refreshObjective() if mode ~= CAMPAIGN or not self:isRunning() or not lastLine "
@@ -1121,7 +1155,8 @@ ROUND_GUARDS = (
         "refreshObjective no longer refuses outside a running Campaign round",
     ),
     (
-        "function RoundService:refreshBudget() if mode ~= CAMPAIGN or not self:isRunning() or not lastBudget "
+        "function RoundService:refreshBudget() if everyMan() and lastBudget and phase == PHASE.Active then "
+        "setWaveBudget(table.unpack(lastBudget, 1, 5)) return end if mode ~= CAMPAIGN or not self:isRunning() or not lastBudget "
         "or campaignCutsceneAt > 0 then return end",
         "refreshBudget no longer refuses outside a running Campaign round, or during the cutscene",
     ),
@@ -1179,7 +1214,7 @@ ROUND_GUARDS = (
         "the menu for whoever drops out while the map loads or in the prep)",
     ),
     (
-        "if mode == GameModeConfig.Modes.Versus or not self:isRunning() or "
+        "if mode == GameModeConfig.Modes.Versus or mode == EVERYMAN or not self:isRunning() or "
         "player:GetAttribute(Attributes.Player.LeftMatch) == true then return end local id = player.UserId "
         "local state = player:GetAttribute(Attributes.Player.State) local watching = bodiesOut and "
         "(state == nil or state == Enums.SurvivorState.Spectating)",
@@ -1244,7 +1279,8 @@ WAVE_HUD_GUARDS = (
         "refresh's Campaign label (WAVE n, FINALE k/3) is no longer behind FL_Mode == Campaign, straight after "
         "the prep's, so Classic and Versus would read it",
     ),
-    ("showPips(not campaign) refreshPips() end", "refresh no longer shows the pip row outside Campaign"),
+    ("showPips(not campaign and not rivals) refreshPips() end",
+     "refresh no longer shows the pip row outside Campaign (and EVERY MAN FOR THEMSELVES, which has no waves)"),
     (
         "local function showPips(shown: boolean) if state.pipsShown == shown then return end state.pipsShown = shown "
         "WaveTubes.settle()",
@@ -1452,8 +1488,8 @@ def invariant_checks():
     )
     guarded(
         step,
-        r"if mode ~= CAMPAIGN and not warnedFinal and CLASSIC\.TotalDuration - elapsed <= FINAL_WARNING then",
-        "the 30-second warning is no longer Classic's alone (it must be guarded with `mode ~= CAMPAIGN`)",
+        r"if mode ~= CAMPAIGN and mode ~= EVERYMAN and not warnedFinal and CLASSIC\.TotalDuration - elapsed <= FINAL_WARNING then",
+        "the 30-second warning is no longer Classic's alone (it must be guarded with `mode ~= CAMPAIGN` and `mode ~= EVERYMAN`)",
     )
     guarded(
         step,
@@ -1471,8 +1507,17 @@ def invariant_checks():
     guarded(
         round_code,
         r"local function buildSchedule\(\): \{ any \} if mode == CAMPAIGN then return Ladder\.build\(CLASSIC\.PrepDuration\) "
-        r"end local entries = \{\}.*?for _, wave in GameModeConfig\.Waves do",
-        "buildSchedule is no longer Classic's schedule behind a Campaign early return",
+        r"end local rivals = everyMan\(\) if rivals then return rivals\.schedule\(playersInTheMatch\(\)\) end "
+        r"local entries = \{\}.*?for _, wave in GameModeConfig\.Waves do",
+        "buildSchedule is no longer Classic's schedule behind Campaign's and EVERY MAN's early returns",
+    )
+    # And everyMan() is to the fourth mode what campaignService() is to Campaign.
+    guarded(
+        round_code,
+        r'local EVERYMAN = GameModeConfig\.Modes\.EveryMan .*?local function everyMan\(\): any return if mode == EVERYMAN '
+        r'then Registry\.find\("EveryManService"\) else nil end',
+        "everyMan() must answer nil in every other mode: each line of EVERY MAN FOR THEMSELVES in RoundService "
+        "goes through it, and that nil is what keeps Classic, Versus and Campaign untouched",
     )
     guarded(
         round_code,
@@ -1486,9 +1531,9 @@ def invariant_checks():
     )
     guarded(
         round_code,
-        r"roundEndsAt = startedAt \+ \(if mode == CAMPAIGN then CampaignConfig\.Clock\.NoClockHorizon else "
-        r"CLASSIC\.TotalDuration\)",
-        "startRound's round end is no longer Classic's seventeen minutes outside Campaign",
+        r"roundEndsAt = startedAt \+ \( ?if mode == CAMPAIGN then CampaignConfig\.Clock\.NoClockHorizon elseif "
+        r"mode == EVERYMAN then schedule\[#schedule\]\.endsAt else CLASSIC\.TotalDuration ?\)",
+        "startRound's round end is no longer Classic's seventeen minutes outside Campaign and EVERY MAN",
     )
     # Every Campaign-only call RoundService makes is behind the mode or campaignService().
     for method in ("onPrep", "getClause", "getRespawnCFrame", "getPressureScale", "onFinaleSurvived", "resolve"):
@@ -1517,9 +1562,10 @@ def invariant_checks():
     extraction = code_of(read(*EXTRACTION_PATH))
     guarded(
         extraction,
-        r"if current == GameModeConfig\.Modes\.Versus or current == GameModeConfig\.Modes\.Campaign then return end "
+        r"if current == GameModeConfig\.Modes\.Versus or current == GameModeConfig\.Modes\.Campaign or "
+        r"current == GameModeConfig\.Modes\.EveryMan then return end "
         r"state\.armed = true",
-        "ExtractionService's arming guard must name both Versus and Campaign: a Campaign finale's last wave "
+        "ExtractionService's arming guard must name Versus, Campaign and EVERY MAN: a Campaign finale's last wave "
         "publishes Classic's last wave index, and EVAC would arm on it",
     )
 
@@ -1527,8 +1573,10 @@ def invariant_checks():
     guarded(
         puzzle,
         r'if round and typeof\(round\.getMode\) == "function" and round:getMode\(\) == GameModeConfig\.Modes\.Campaign '
-        r"then if kind == PuzzleConfig\.Kind\.Beacons or not CampaignConfig\.SidePuzzles then return false end end",
-        "PuzzleService.arm's Campaign refusal (Crossroads' beacons, and SidePuzzles) is not behind the mode",
+        r"then if kind == PuzzleConfig\.Kind\.Beacons or not CampaignConfig\.SidePuzzles or CampaignConfig\.wayOut\(\) "
+        r"then return false end end",
+        "PuzzleService.arm's Campaign refusal (Crossroads' beacons, SidePuzzles, and a FIND THE WAY OUT map) is not "
+        "behind the mode",
     )
 
     events = code_of(read(*EVENTS_PATH))

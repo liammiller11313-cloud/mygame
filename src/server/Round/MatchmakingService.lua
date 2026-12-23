@@ -16,6 +16,11 @@
 	     friends, in a party or in a party's own server: they stay together.
 	  3. Nobody's server. This one claims the mode and counts down.
 
+	EVERY MAN FOR THEMSELVES cannot be played alone, so there step 3 is a search
+	instead: this server is listed as waiting, and 1 and 2 are asked again every few
+	seconds until there is somebody (startSearch). QUICK MATCH is the same search in
+	any mode.
+
 	── FILL SERVERS, DO NOT SPREAD THEM ────────────────────────────────────────
 	The browser is sorted so the FULLEST joinable server wins. Spreading eight
 	players across eight servers gives eight people a lonely map and a Director
@@ -51,10 +56,12 @@ local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
+local QuickSearch = require(script.Parent.QuickSearch)
 local Teleport = require(script.Parent.Teleport)
 
 local MM = GameModeConfig.Matchmaking
 local MODES = GameModeConfig.Modes
+local EVERYMAN = MODES.EveryMan
 
 --[[ MemoryStoreService does not exist on every platform this code can be run on
      (and asking for a service that is not there throws), so even the lookup is
@@ -101,6 +108,8 @@ local REQUEST_COOLDOWN = 1
 --[[ How many advertised servers to pull per browse. The map hands them back
      fullest first, so the tail of a longer page is servers we would never pick. ]]
 local BROWSE_COUNT = 24
+-- More than a server can hold: what the sort key of one that waits has on top of its players.
+local LISTED_FIRST = 100
 
 --[[ A state change re-advertises immediately instead of waiting out
      AdvertiseInterval, but never faster than this — player counts churn, and the
@@ -112,6 +121,16 @@ local MIN_ADVERTISE_GAP = 5
      three in a row is an outage, and retrying an outage every thirty seconds
      just fills the log while every player still gets a round here. ]]
 local REMOTE_FAILURE_LIMIT = 3
+
+--[[ What a search allows for: how long a server that could not be reached is left out,
+     how long a move that Roblox took may stay in the air before the search goes on
+     without it, and how long it leaves a browser alone that did not answer. ]]
+local SEARCH = table.freeze({
+	LeaveOut = 30,
+	MovePatience = 25,
+	StoreDown = 15,
+	Words = "Use the menu while you wait.",
+})
 
 -- A headcount as a sentence says it.
 local NUMBER_WORDS = table.freeze({ "one", "two", "three", "four", "five", "six", "seven", "eight" })
@@ -185,11 +204,36 @@ local along = {
 	takenBy = setmetatable({}, { __mode = "k" }) :: any,
 	ownWay = setmetatable({}, { __mode = "k" }) :: any,
 	walkedOut = setmetatable({}, { __mode = "k" }) :: any,
+	-- Who has been told that EVERY MAN FOR THEMSELVES cannot start for one, and cannot be searched for.
+	toldAlone = setmetatable({}, { __mode = "k" }) :: any,
 }
 --[[ Whether a round has begun on this server yet. In a party's own server the
      first one is what START was pressed for, and none after it is: the mode the
      party's code carries counts until then and no longer (seedFromJoinData). ]]
 local begunHere = false
+
+--[[ QUICK MATCH, and EVERY MAN FOR THEMSELVES picked with nobody here to fight: who is
+     looking for other players from this server. `only` is the one mode they want, nil
+     for any. `state` and `told` are what their card was last sent, `since` is what it
+     counts from. `leaveOut` is the servers that could not be reached, until when.
+     `wasLeft` is whether they stood outside the match before they asked: a search called
+     off puts them back there, so that the next round here does not take them along. ]]
+type Search = {
+	since: number,
+	only: string?,
+	nextLook: number,
+	state: string,
+	told: string,
+	wasLeft: boolean,
+	leaveOut: { [string]: number },
+	target: string?,
+	movedAt: number,
+}
+local searching: { [Player]: Search } = {}
+local lookInFlight = false
+--[[ Who has left the round running here, and in which stage. Cleared as each round starts.
+     A search does not send them back into it. Weak-keyed. ]]
+local leftAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
 
 -- ── cross-server state ──────────────────────────────────────────────────────
 local sortedMap: any = nil
@@ -265,6 +309,28 @@ local function playerCount(): number
 	return count
 end
 
+--[[ How many others here have asked for EVERY MAN FOR THEMSELVES. Only they are its
+     players: everybody else here is in the menu, and stays there as it starts. ]]
+local function othersAsking(player: Player?): number
+	local count = 0
+	for _, other in Players:GetPlayers() do
+		if other ~= player and inMatch(other) and desired[other] == EVERYMAN then
+			count += 1
+		end
+	end
+	return count
+end
+
+-- The heads a mode's limits are held against.
+local function headsFor(mode: string): number
+	return if mode == EVERYMAN then othersAsking(nil) else playerCount()
+end
+
+-- What a sentence calls a mode.
+local function named(mode: string): string
+	return if mode == EVERYMAN then GameModeConfig.modeTitle(mode, true) else mode
+end
+
 --[[ Each mode carries its own headcount rules — Versus needs four people to be a
      mode at all. An unknown mode falls back to Classic's, which is the permissive
      pair, so a new mode added to the config without limits still starts.
@@ -274,6 +340,7 @@ local function modeConfig(mode: string): any
 	return if mode == MODES.Versus
 		then GameModeConfig.Versus
 		elseif mode == MODES.Campaign then GameModeConfig.Campaign
+		elseif mode == EVERYMAN then GameModeConfig.EveryMan
 		else GameModeConfig.Classic
 end
 
@@ -304,8 +371,8 @@ local function normalizeMode(value: any): string?
 end
 
 --[[ Whether this server has a map Campaign may be played on: one in
-     ServerStorage > Maps that MapConfig allows it (every map but the
-     Backrooms). Without one RoundService plays a Campaign round as Classic
+     ServerStorage > Maps that MapConfig allows it (none says no today).
+     Without one RoundService plays a Campaign round as Classic
      under a menu that said CAMPAIGN, so it is refused here instead. True
      when MapService cannot be asked: RoundService still has the last word. ]]
 local function campaignHasMap(): boolean
@@ -390,6 +457,10 @@ local function acceptsJoinInProgress(): boolean
 	if running == MODES.Versus then
 		return roundWaveIndex() <= MM.JoinInProgressUntilWave
 	end
+	-- EVERY MAN FOR THEMSELVES takes people in its first stage, and nobody after it.
+	if running == EVERYMAN then
+		return roundWaveIndex() <= 1
+	end
 	-- Classic is open at any wave but its last, which has no breather after it.
 	return roundWaveIndex() < GameModeConfig.getWaveCount()
 end
@@ -430,7 +501,8 @@ end
      And whoever picks ANY mode in the seconds a round takes to set itself up is
      in that round, as they were going to be when the countdown reached zero a
      moment ago. Refused, they were left out of it with nothing on the screen:
-     the menu closes on everybody as the round starts. ]]
+     the menu closes on everybody as the round starts. (On everybody who asked, in EVERY
+     MAN FOR THEMSELVES: there another mode is no way into the fight.) ]]
 local function belongsHere(player: Player, mode: string): boolean
 	local service = round()
 	if not service or not roundIsRunning() then
@@ -439,10 +511,10 @@ local function belongsHere(player: Player, mode: string): boolean
 	if typeof(service.isSettingUp) == "function" then
 		local ok, settingUp = pcall(service.isSettingUp, service)
 		if ok and settingUp == true then
-			return true
+			return mode == EVERYMAN or roundMode() ~= EVERYMAN
 		end
 	end
-	if roundMode() ~= mode or mode == MODES.Versus then
+	if roundMode() ~= mode or mode == MODES.Versus or mode == EVERYMAN then
 		return false
 	end
 	if mode ~= MODES.Campaign or Workspace:GetAttribute(Attributes.Game.CampaignState) ~= "Cutscene" then
@@ -534,6 +606,9 @@ local function isEntryJoinable(entry: any, mode: string): boolean
 		if mode == MODES.Versus then
 			return typeof(entry.waveIndex) == "number" and entry.waveIndex <= MM.JoinInProgressUntilWave
 		end
+		if mode == EVERYMAN then
+			return typeof(entry.waveIndex) == "number" and entry.waveIndex <= 1
+		end
 		return true
 	end
 	-- TeamWipe and Victory are result screens. Sending someone into one lands
@@ -578,7 +653,7 @@ end
 	Writes this server into the cross-server browser, or removes it when the
 	round has closed to joining.
 
-	The sort key is the player count and the browser reads descending, so the
+	The sort key is the player count (but see LISTED_FIRST) and the browser reads descending, so the
 	FULLEST joinable server wins. Filling one server to eight beats scattering
 	eight players across eight empty ones — that is the difference between a
 	horde and a lonely map, and it is decided entirely by this one number.
@@ -597,9 +672,11 @@ function MatchmakingService:advertise()
 
 	local running = roundIsRunning()
 	local mode = if running then roundMode() else claimedMode
-	local players = playerCount()
+	local players = headsFor(mode or GameModeConfig.DefaultMode)
 	local joinable = mode ~= nil
 		and players < maxPlayersFor(mode)
+		-- Whoever only reads the menu here takes up a place as well.
+		and #Players:GetPlayers() < Players.MaxPlayers
 		and (not running or acceptsJoinInProgress())
 
 	if not joinable then
@@ -624,9 +701,14 @@ function MatchmakingService:advertise()
 		waveIndex = roundWaveIndex(),
 	}
 
+	--[[ One page is all anybody reads, and a server where somebody waits for a second player
+	     has the fewest people of all. Those come first, or on a busy day nobody finds them;
+	     whoever reads the page puts it in their own order. ]]
+	local place = if mode == EVERYMAN and not running then LISTED_FIRST + players else players
+
 	local ok, err
 	if sortKeySupported then
-		ok, err = pcall(map.SetAsync, map, game.JobId, entry, MM.MemoryStoreTtl, players)
+		ok, err = pcall(map.SetAsync, map, game.JobId, entry, MM.MemoryStoreTtl, place)
 		if not ok then
 			-- Older MemoryStore builds have no sort-key parameter. Losing the key
 			-- costs ordering across pages, not correctness, so it is a fallback
@@ -668,6 +750,11 @@ end
 	the one who picked. In a party's own server, once it has played, silence is no
 	vote at all: whoever has said nothing there has just come in by the party's
 	code, and goes along with what the others pick.
+
+	EVERY MAN FOR THEMSELVES is asked for and never defaulted into: while it is all that
+	anybody here has picked, silence is no vote against it either, and whoever said
+	nothing stays in the menu (beginRound). One lonely pick for it claims the lobby
+	only while nobody has picked anything else, because it cannot start by itself.
 
 	A mode nobody could start at this headcount is not eligible. Three people who
 	all want Versus (MinPlayersToStart 4) get a Classic round instead of a
@@ -731,10 +818,22 @@ local function tallyPreferredMode(): string?
 		return nil
 	end
 
+	local forEveryMan, forOthers = 0, 0
+	for _, player in players do
+		if desired[player] == EVERYMAN then
+			forEveryMan += 1
+		elseif desired[player] then
+			forOthers += 1
+		end
+	end
+	if forEveryMan > 0 and forOthers == 0 then
+		return EVERYMAN
+	end
+
 	local votes: { [string]: number } = {}
 	local anyEligible = false
 	for _, mode in MODES do
-		if count >= minPlayersFor(mode) then
+		if count >= minPlayersFor(mode) and (mode ~= EVERYMAN or forEveryMan > 1) then
 			votes[mode] = 0
 			anyEligible = true
 		end
@@ -789,8 +888,17 @@ local function tallyPreferredMode(): string?
 	return best
 end
 
+--[[ Whether the lobby has a clock that runs. EVERY MAN FOR THEMSELVES is the one mode that
+     can be claimed by too few to start it: somebody is waiting then, and no number and no
+     map vote is put in front of them for a round nobody can say the time of. ]]
+local function isCounting(): boolean
+	return not roundIsRunning()
+		and claimedMode ~= nil
+		and (claimedMode ~= EVERYMAN or headsFor(EVERYMAN) >= minPlayersFor(EVERYMAN))
+end
+
 local function countdownSeconds(): number
-	if roundIsRunning() or not claimedMode then
+	if not isCounting() then
 		return 0
 	end
 	return math.max(math.ceil(countdownEndsAt - serverNow()), 0)
@@ -818,11 +926,11 @@ end
 local function buildPayload(): { [string]: any }
 	local running = roundIsRunning()
 	local mode = if running then roundMode() else (claimedMode or GameModeConfig.DefaultMode)
-	local players = playerCount()
+	local players = headsFor(mode)
 	return {
 		mode = mode,
 		countdown = countdownSeconds(),
-		endsAt = if running or not claimedMode then 0 else countdownEndsAt,
+		endsAt = if isCounting() then countdownEndsAt else 0,
 		players = players,
 		maxPlayers = maxPlayersFor(mode),
 		canStart = claimedMode ~= nil and players >= minPlayersFor(mode),
@@ -1032,7 +1140,7 @@ local function admit(player: Player, mode: string)
 		if answer == "in" then
 			local words = "You're in."
 			if roundMode() ~= mode then
-				words = string.format("%s round starting.", roundMode())
+				words = string.format("%s round starting.", named(roundMode()))
 			elseif roundState() == Enums.RoundState.Starting then
 				words = "You're in. The first wave has not started."
 			end
@@ -1054,7 +1162,7 @@ local function admit(player: Player, mode: string)
 	end
 
 	refreshClaim()
-	tell(player, string.format("%s round starting.", claimedMode or mode), true)
+	tell(player, string.format("%s round starting.", named(claimedMode or mode)), true)
 end
 
 --[[ Hands the round over to RoundService. Every failure here leaves the lobby
@@ -1085,11 +1193,35 @@ local function beginRound(mode: string)
 		pcall(lobbies.onRoundBegan, lobbies)
 	end
 
+	table.clear(leftAt)
+	for _, player in Players:GetPlayers() do
+		--[[ Nobody is put into this fight for reading a menu. Outside the match they
+		     are not spawned, their menu stays up, and the card there says how the
+		     round stands. ]]
+		if mode == EVERYMAN and inMatch(player) and desired[player] ~= EVERYMAN then
+			player:SetAttribute(Attributes.Player.LeftMatch, true)
+		end
+		-- And whoever was still looking has a round now, if not the one they looked for.
+		if searching[player] and inMatch(player) and not teleporting[player] then
+			searching[player] = nil
+			Remotes.Event.QuickMatchState:FireClient(player, {
+				state = "Off",
+				since = 0,
+				players = 0,
+				text = "",
+			})
+		end
+	end
+
 	local ok, err = pcall(service.startRound, service, mode)
 	if not ok then
 		warnOnce("startfailed", "RoundService:startRound threw: " .. tostring(err))
 		countdownEndsAt = serverNow() + MM.LobbyCountdown
 		return
+	end
+	-- Somebody left as the count hit zero, and one is too few: the lobby goes on.
+	if mode == EVERYMAN and roundState() == Enums.RoundState.Lobby then
+		countdownEndsAt = serverNow() + MM.LobbyCountdown
 	end
 
 	if mode == MODES.Versus then
@@ -1123,7 +1255,12 @@ end
 	same place: the player back at the menu with a sentence. Someone left staring
 	at a loading screen with nothing behind it is the worst outcome in this file.
 ]]
-local function teleportTo(player: Player, candidates: { any }, mode: string): boolean
+local function teleportTo(
+	player: Player,
+	candidates: { any },
+	mode: string,
+	stillWanted: (() -> boolean)?
+): boolean
 	if remoteDisabled or #candidates == 0 then
 		return false
 	end
@@ -1136,6 +1273,10 @@ local function teleportTo(player: Player, candidates: { any }, mode: string): bo
 			-- They left mid-retry. Nothing to return to a menu, and nothing failed.
 			teleporting[player] = nil
 			return true
+		end
+		if stillWanted and not stillWanted() then
+			-- Called off between two attempts (stopSearch, which has let go of them).
+			return false
 		end
 
 		local target = candidates[math.min(attempt, #candidates)]
@@ -1157,6 +1298,9 @@ local function teleportTo(player: Player, candidates: { any }, mode: string): bo
 		task.wait(TELEPORT_BACKOFF * attempt)
 	end
 
+	if stillWanted and not stillWanted() then
+		return false
+	end
 	teleporting[player] = nil
 	warnOnce("teleport", "the teleport failed every attempt: " .. tostring(lastError))
 	return false
@@ -1232,6 +1376,11 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 	     the one place that has to — leaving is a decision the player made, and
 	     asking to play again is the decision that undoes it. See RoundService's
 	     LeaveMatch handler. ]]
+	local wasLeft = not inMatch(player)
+	local search = searching[player]
+	if search then
+		wasLeft = search.wasLeft
+	end
 	player:SetAttribute(Attributes.Player.LeftMatch, false)
 	--[[ And the admission is decided again with it. Clearing LeftMatch is what
 	     lets RoundService's drop-in take a watcher at the next breather, so an
@@ -1255,9 +1404,30 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 		pcall(service.onModePicked, service, player)
 	end
 
+	--[[ EVERY MAN FOR THEMSELVES with nobody here to fight is a search and not a lobby.
+	     Before the pick is made, for the first look to come before this server is listed
+	     as waiting (stepSearches). Not for somebody with friends here, who stays. ]]
+	local alone = mode == EVERYMAN
+		and (
+			if roundIsRunning()
+				then roundMode() ~= EVERYMAN or not self:_takesBack(player)
+				else othersAsking(player) == 0
+		)
+	if alone and self:_whyNotSearch(player) == nil then
+		self:startSearch(player, EVERYMAN, wasLeft)
+		return true
+	end
+	self:stopSearch(player)
+
 	desired[player] = mode
 	pickedFresh[player] = true
 	refreshClaim()
+
+	if alone and not roundIsRunning() and claimedMode == EVERYMAN then
+		along.toldAlone[player] = nil
+		self:_searchForLonely()
+		return true
+	end
 
 	-- 1. Here, if here will have them.
 	if isJoinableHere(mode) or belongsHere(player, mode) then
@@ -1289,14 +1459,19 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 		--[[ A Campaign round promises nobody the next one. Its whole team goes
 		     back to the main menu after the poster, and the picks go with the
 		     round, so a pick made now would not outlast it. ]]
-		local promise = if running == MODES.Campaign
+		local settingUp = service and typeof(service.isSettingUp) == "function" and service:isSettingUp()
+		if running == EVERYMAN and mode ~= EVERYMAN and settingUp == true then
+			-- Its bodies are still being handed out, and this player did not ask for one.
+			player:SetAttribute(Attributes.Player.LeftMatch, true)
+		end
+		local promise = if running == MODES.Campaign or not inMatch(player)
 			then "Pick a mode again when it ends."
 			elseif running == mode then "You are in the next one."
 			else "You are in the next round."
 		if running == mode then
-			tell(player, string.format("This %s round is too far in. %s", mode, promise), false)
+			tell(player, string.format("This %s round is too far in. %s", named(mode), promise), false)
 		else
-			tell(player, string.format("This server is running %s. %s", running, promise), false)
+			tell(player, string.format("This server is running %s. %s", named(running), promise), false)
 		end
 	else
 		--[[ Too few people here for the mode, or too few of them asking for it.
@@ -1308,18 +1483,23 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 			tell(
 				player,
 				string.format(
-					"%s needs %s survivors. There %s here, so this is starting %s.",
-					mode,
+					"%s needs %s %s. There %s here, so this is starting %s.",
+					named(mode),
 					NUMBER_WORDS[needs] or tostring(needs),
+					if mode == EVERYMAN then "players" else "survivors",
 					if here == 1 then "is 1" else "are " .. here,
-					starting
+					named(starting)
 				),
 				false
 			)
 		else
 			tell(
 				player,
-				string.format("Not enough of you picked %s, so this is starting %s.", mode, starting),
+				string.format(
+					"Not enough of you picked %s, so this is starting %s.",
+					named(mode),
+					named(starting)
+				),
 				false
 			)
 		end
@@ -1376,7 +1556,7 @@ function MatchmakingService:_bring(member: Player, host: Player, mode: string)
 	if roundIsRunning() and member.Parent then
 		Remotes.Event.Subtitle:FireClient(member, {
 			speaker = "",
-			text = string.format("%s picked %s for your party.", host.DisplayName, mode),
+			text = string.format("%s picked %s for your party.", host.DisplayName, named(mode)),
 			duration = 3,
 		})
 	end
@@ -1445,6 +1625,10 @@ end
 --[[ LobbyService's word that somebody has just joined this host's party, or is READY
      in it. ]]
 function MatchmakingService:onPartyJoined(member: Player, host: Player)
+	-- What a search has picked for them is no pick of their own, which would keep them from the host's.
+	if searching[member] then
+		self:stopSearch(member, self:_whyNotSearch(member) or "")
+	end
 	self:cameBack(member)
 	self:_catchUp(member, host)
 end
@@ -1493,6 +1677,11 @@ function MatchmakingService:hasPicked(player: Player): boolean
 	return pickedFresh[player] == true
 end
 
+-- Whether this player asked to be in EVERY MAN FOR THEMSELVES, by a pick or a search. EveryManService asks.
+function MatchmakingService:asksForRivals(player: Player): boolean
+	return desired[player] == EVERYMAN or searching[player] ~= nil
+end
+
 --[[ The bootstrap's word that this player's client has booted: it invoked
      RequestInitialState, the one such signal there is, and may again, so
      this is idempotent and cheap. An arrival another server's matchmaker sent
@@ -1513,6 +1702,12 @@ function MatchmakingService:onClientBooted(player: Player)
 		arriving[player] = nil
 		if roundIsRunning() and isJoinableHere(mode) then
 			admit(player, mode)
+		elseif mode == EVERYMAN and not roundIsRunning() and othersAsking(player) > 0 then
+			-- Sent to somebody who waits here: they are in, and their card says so.
+			admit(player, mode)
+		elseif mode == EVERYMAN and roundIsRunning() and self:_whyNotSearch(player) == nil then
+			-- It shut its door while their game loaded. What they asked for was people.
+			self:startSearch(player, mode)
 		end
 		return
 	end
@@ -1526,6 +1721,367 @@ function MatchmakingService:onClientBooted(player: Player)
 		pickedFresh[player] = true
 		admit(player, roundMode())
 	end
+end
+
+-- ════════════════════════════════════════════════════════════════════════════
+--  Looking for other players: QUICK MATCH, and EVERY MAN FOR THEMSELVES alone
+-- ════════════════════════════════════════════════════════════════════════════
+
+--[[ What the card of somebody who is looking says. Nobody is ever left with nothing: a
+     search has a state from the first moment, and every change of it is sent. ]]
+local function say(player: Player, search: Search, state: string, text: string, players: number?)
+	if not player.Parent or (search.state == state and search.told == text) then
+		return
+	end
+	search.state = state
+	search.told = text
+	Remotes.Event.QuickMatchState:FireClient(player, {
+		state = state,
+		since = search.since,
+		players = players or 0,
+		text = text,
+	})
+end
+
+-- The browser hears of it on the next tick, and not up to MIN_ADVERTISE_GAP later: somebody is waiting.
+local function advertiseSoon()
+	lastAdvertiseAt = math.min(lastAdvertiseAt, os.clock() - MIN_ADVERTISE_GAP)
+	requestAdvertise()
+end
+
+--[[ Why this player cannot look for others, nil if they can. Somebody with friends here is
+     never moved away from them, and a private server is not in the browser. ]]
+function MatchmakingService:_whyNotSearch(player: Player): string?
+	local lobbies = Registry.find("LobbyService")
+	if lobbies and lobbies:hasCompany(player) then
+		return "You have a party. Pick a mode to play together."
+	elseif IS_PRIVATE then
+		return "This is a private server. Invite somebody, or pick a mode."
+	elseif inRound(player) then
+		return "You are in a round already."
+	end
+	return nil
+end
+
+--[[ Whether the round running here would have this player, as far as they are concerned:
+     whoever is out of lives, or has left it, is not sent back into it. (Out of the calm at
+     the start of EVERY MAN FOR THEMSELVES nobody has lost anything, and may come back.) ]]
+function MatchmakingService:_takesBack(player: Player): boolean
+	local survivors = Registry.find("SurvivorService")
+	local out = survivors ~= nil
+		and typeof(survivors.isEliminated) == "function"
+		and survivors:isEliminated(player) == true
+	local left = leftAt[player]
+	return hasWayIn() and not out and (left == nil or (roundMode() == EVERYMAN and left < 1))
+end
+
+--[[ Starts looking, or starts over (KEEP LOOKING). `wasLeft` is whether the player stood
+     outside the match before; without it, it is read off them. ]]
+function MatchmakingService:startSearch(player: Player, only: string?, wasLeft: boolean?)
+	local before = searching[player]
+	local search: Search = {
+		since = serverNow(),
+		only = only,
+		nextLook = 0,
+		state = "",
+		told = "",
+		wasLeft = if before then before.wasLeft elseif wasLeft ~= nil then wasLeft else not inMatch(player),
+		leaveOut = if before then before.leaveOut else {},
+		target = nil,
+		movedAt = 0,
+	}
+	searching[player] = search
+	player:SetAttribute(Attributes.Player.LeftMatch, false)
+	admittedMidRound[player] = nil
+	arriving[player] = nil
+	-- What they picked before is not what they want now. What a search claims it claims after its first look.
+	if desired[player] ~= nil and desired[player] ~= EVERYMAN then
+		desired[player] = nil
+		refreshClaim()
+	end
+	say(player, search, "Looking", SEARCH.Words)
+end
+
+--[[ Ends it. With `text`, the player called it off or cannot go on, and their card goes
+     with those words (none, for ""); what the search had claimed goes with it. Without,
+     something else has just answered for them. ]]
+function MatchmakingService:stopSearch(player: Player, text: string?)
+	local search = searching[player]
+	if not search then
+		return
+	end
+	searching[player] = nil
+	if search.state == "Moving" then
+		-- The move may still take them. If it does not, the menu answers again from now on.
+		teleporting[player] = nil
+	end
+	if text ~= nil then
+		if desired[player] == EVERYMAN then
+			desired[player] = nil
+			pickedFresh[player] = nil
+		end
+		-- (Not out of a round that began here while a move of theirs came to nothing.)
+		if search.wasLeft and not inRound(player) then
+			player:SetAttribute(Attributes.Player.LeftMatch, true)
+		end
+		refreshClaim()
+		advertiseSoon()
+	end
+	say(player, search, "Off", text or "")
+end
+
+--[[ QUICK MATCH, pressed. ]]
+function MatchmakingService:quickMatch(player: Player, only: string?)
+	if teleporting[player] then
+		return
+	end
+	local why = self:_whyNotSearch(player)
+	if why then
+		Remotes.Event.QuickMatchState:FireClient(player, {
+			state = "Off",
+			since = 0,
+			players = 0,
+			text = why,
+		})
+		return
+	end
+	local wasLeft = not inMatch(player)
+	self:cameBack(player)
+	local service = round()
+	if service and typeof(service.onModePicked) == "function" then
+		pcall(service.onModePicked, service, player)
+	end
+	self:startSearch(player, only, wasLeft)
+end
+
+--[[ The one player who waits alone in a lobby of EVERY MAN FOR THEMSELVES: they arrived as
+     the other one left, or everybody else went after a round. The lobby's clock is held for
+     them, and this is what tells them why and looks for somebody. Somebody with a party, or
+     on a private server, is not taken anywhere: they are told once what is missing. ]]
+function MatchmakingService:_searchForLonely()
+	for _, player in Players:GetPlayers() do
+		if
+			inMatch(player)
+			and desired[player] == EVERYMAN
+			and booted[player]
+			and not searching[player]
+			and not teleporting[player]
+		then
+			if self:_whyNotSearch(player) == nil then
+				self:startSearch(player, EVERYMAN)
+			elseif not along.toldAlone[player] then
+				along.toldAlone[player] = true
+				tell(player, string.format("%s needs two players. Invite somebody.", named(EVERYMAN)), false)
+			end
+		end
+	end
+end
+
+--[[ Company in this server, if there is any: a mode somebody else has asked for, or a round
+     that still takes people. nil while there is none. ]]
+local function companyHere(self: any, player: Player, only: string?): string?
+	if roundIsRunning() then
+		local running = roundMode()
+		local wanted = only == nil or only == running
+		return if wanted and isJoinableHere(running) and self:_takesBack(player) then running else nil
+	end
+	if othersAsking(player) > 0 and (claimedMode == EVERYMAN or claimedMode == nil) then
+		return EVERYMAN
+	end
+	if only == nil and claimedMode and claimedMode ~= EVERYMAN then
+		for _, other in Players:GetPlayers() do
+			if other ~= player and inMatch(other) and desired[other] == claimedMode then
+				return claimedMode
+			end
+		end
+	end
+	return nil
+end
+
+-- They have found each other, on this server. The lobby's own clock has the word from here.
+local function found(player: Player, search: Search, mode: string)
+	searching[player] = nil
+	local others = math.max(if mode == EVERYMAN then othersAsking(player) else playerCount() - 1, 1)
+	say(
+		player,
+		search,
+		"Found",
+		if mode == EVERYMAN then "" else string.format("They are playing %s.", mode),
+		others
+	)
+	admit(player, mode)
+end
+
+--[[ A move that came to nothing: Roblox refused it, or took it and nothing happened. No
+     message over the menu, the search goes on without that server for a while. ]]
+function MatchmakingService:_moveFailed(player: Player)
+	local search = searching[player]
+	if not search then
+		return
+	end
+	if search.target then
+		search.leaveOut[search.target] = serverNow() + SEARCH.LeaveOut
+	end
+	search.target = nil
+	search.nextLook = 0
+	say(player, search, "Looking", SEARCH.Words)
+end
+
+local function move(self: any, player: Player, search: Search, target: any)
+	search.target = target.jobId
+	search.movedAt = serverNow()
+	say(player, search, "Moving", "", target.players)
+	-- Nobody waits here any more, so nobody is to come: two who go to each other miss each other.
+	if desired[player] == EVERYMAN then
+		desired[player] = nil
+		refreshClaim()
+		advertiseSoon()
+	end
+	local function wanted(): boolean
+		return searching[player] == search
+	end
+	if not teleportTo(player, { target }, target.mode, wanted) and wanted() then
+		self:_moveFailed(player)
+	end
+end
+
+--[[ One look at the other servers, for everybody here whose turn it is. In a thread of its
+     own, and one at a time: the read yields. ]]
+local function look(self: any, due: { Player })
+	local map = memoryMap()
+	local page: { any } = {}
+	if map then
+		local ok, items = pcall(map.GetRangeAsync, map, Enum.SortDirection.Descending, BROWSE_COUNT)
+		if ok and typeof(items) == "table" then
+			for _, item in items do
+				local entry = if typeof(item) == "table" then item.value else nil
+				if typeof(entry) == "table" and typeof(entry.jobId) == "string" then
+					table.insert(page, entry)
+				end
+			end
+		else
+			--[[ Not counted as a failure that ends matchmaking for this server
+			     (noteRemoteFailure): a search asks again and again, and would use up
+			     that count in the first bad half minute. ]]
+			warnOnce("look", "a search could not read the server browser: " .. tostring(items))
+			for _, player in due do
+				local search = searching[player]
+				if search then
+					search.nextLook = serverNow() + SEARCH.StoreDown
+				end
+			end
+		end
+	end
+
+	--[[ This server as the others read it, while somebody waits on it. What the page says of
+	     it comes first; not in it yet, it is what is about to be written. ]]
+	local own: any = nil
+	if not roundIsRunning() and claimedMode == EVERYMAN then
+		own = {
+			jobId = game.JobId,
+			mode = EVERYMAN,
+			state = Enums.RoundState.Lobby,
+			players = headsFor(EVERYMAN),
+		}
+		for _, entry in page do
+			if entry.jobId == game.JobId and entry.mode == EVERYMAN then
+				own = entry
+			end
+		end
+	end
+
+	local now = serverNow()
+	for _, player in due do
+		local search = searching[player]
+		if
+			not search
+			or not player.Parent
+			or teleporting[player]
+			or self:_whyNotSearch(player)
+			-- Somebody came in while the page was read. Whoever has company stays.
+			or companyHere(self, player, search.only)
+		then
+			continue
+		end
+		local target = QuickSearch.pick(page, own, search.only, function(entry: any): boolean
+			local left = search.leaveOut[entry.jobId]
+			if left and now < left then
+				return false
+			end
+			local mode = normalizeMode(entry.mode)
+			return mode ~= nil and isEntryJoinable(entry, mode)
+		end)
+		if target then
+			task.spawn(move, self, player, search, target)
+		elseif not roundIsRunning() and desired[player] ~= EVERYMAN then
+			--[[ Nobody anywhere. So this is the server the next one is sent to: listed as a
+			     lobby of the mode that cannot start without them. ]]
+			desired[player] = EVERYMAN
+			pickedFresh[player] = true
+			refreshClaim()
+			advertiseSoon()
+		end
+	end
+end
+
+local function stepSearches(self: any, now: number)
+	local due: { Player } = {}
+	for player, search in table.clone(searching) do
+		if not player.Parent then
+			searching[player] = nil
+			continue
+		end
+		if search.state == "Moving" then
+			-- Roblox took the move and then nothing came of it, not even a refusal.
+			if now - search.movedAt > SEARCH.MovePatience then
+				teleporting[player] = nil
+				self:_moveFailed(player)
+			end
+			continue
+		end
+		local why = self:_whyNotSearch(player)
+		if why then
+			self:stopSearch(player, why)
+			continue
+		end
+		local company = companyHere(self, player, search.only)
+		if company then
+			found(player, search, company)
+			continue
+		end
+		if now >= search.nextLook and not lookInFlight then
+			search.nextLook = now + MM.SearchBrowseEvery + math.random() * 2
+			table.insert(due, player)
+		end
+		local running = roundIsRunning()
+		if not running and claimedMode ~= nil and claimedMode ~= EVERYMAN then
+			-- They wait for one mode and somebody here has picked another, which can start.
+			say(player, search, "Looking", string.format("%s starts here first. You are in it.", claimedMode))
+		elseif now - search.since >= MM.SearchAloneAfter then
+			say(
+				player,
+				search,
+				"Alone",
+				if running and roundMode() == EVERYMAN
+					then "You are in the next round here."
+					elseif running then "Still looking."
+					else "You can start another mode."
+			)
+		elseif search.state ~= "Looking" or search.told ~= SEARCH.Words then
+			say(player, search, "Looking", SEARCH.Words)
+		end
+	end
+	if #due == 0 then
+		return
+	end
+	lookInFlight = true
+	task.spawn(function()
+		local ok, err = pcall(look, self, due)
+		if not ok then
+			warnOnce("lookthrew", "a search threw: " .. tostring(err))
+		end
+		lookInFlight = false
+	end)
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -1552,13 +2108,18 @@ local function stepLobby()
 		return
 	end
 
-	local players = playerCount()
+	local players = headsFor(mode)
 	if players < minPlayersFor(mode) then
+		-- Somebody is alone with their pick: arrived as the other left, or left behind by a round.
+		if mode == EVERYMAN then
+			MatchmakingService:_searchForLonely()
+		end
 		-- Held at full. A countdown that reaches zero with nobody to play is how a
 		-- server ends up running seventeen minutes of waves for an empty map.
 		countdownEndsAt = now + MM.LobbyCountdown
 		return
 	end
+	table.clear(along.toldAlone)
 
 	-- A full server has nothing left to wait for, so it stops waiting.
 	if players >= maxPlayersFor(mode) then
@@ -1622,6 +2183,7 @@ function MatchmakingService:_step()
 	if not running then
 		stepLobby()
 	end
+	stepSearches(self, serverNow())
 	broadcastLobbyState(false)
 
 	if remoteDisabled or advertiseInFlight then
@@ -1686,9 +2248,29 @@ function MatchmakingService:start()
 		self:pickForParty(player, mode)
 	end)
 
+	--[[ QUICK MATCH. Off is always heard: a search that cannot be called off is a
+	     trap. On shares RequestMode's cooldown, as it costs the same. ]]
+	serviceTrove:connect(Remotes.Event.QuickMatch.OnServerEvent, function(player: Player, on: any, only: any)
+		if on == false then
+			self:stopSearch(player, "")
+			return
+		end
+		local now = os.clock()
+		local last = lastRequestAt[player]
+		if on ~= true or (last and now - last < REQUEST_COOLDOWN) then
+			return
+		end
+		lastRequestAt[player] = now
+		self:quickMatch(player, if only == EVERYMAN then EVERYMAN else nil)
+	end)
+
 	--[[ Who walked out of a round, for pickForParty. `wasRunning` as well, because
 	     the last one out can end the round before this hears of it. ]]
 	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, function(player: Player)
+		self:stopSearch(player, "")
+		if roundIsRunning() then
+			leftAt[player] = roundWaveIndex()
+		end
 		if roundIsRunning() or wasRunning then
 			along.walkedOut[player] = true
 			return
@@ -1750,11 +2332,10 @@ function MatchmakingService:start()
 			     client has booted (arriving, onClientBooted), which is now only
 			     if it already has. A round past its door, or of another mode,
 			     leaves them the menu, and the seeded vote if there is one. ]]
-			if roundIsRunning() and isJoinableHere(mode) then
+			if mode == EVERYMAN or (roundIsRunning() and isJoinableHere(mode)) then
+				arriving[player] = mode
 				if booted[player] then
-					admit(player, mode)
-				else
-					arriving[player] = mode
+					self:onClientBooted(player)
 				end
 			end
 		end
@@ -1779,6 +2360,7 @@ function MatchmakingService:start()
 		arriving[player] = nil
 		booted[player] = nil
 		requestAdvertise()
+		searching[player] = nil
 		--[[ Somebody can be here again before Roblox has taken out the Player their
 		     lost connection left behind, and the round keeps their place only as
 		     that one goes (RoundService's `dropped`). Where their game has loaded
@@ -1861,6 +2443,12 @@ function MatchmakingService:start()
 			end
 			teleporting[player] = nil
 			warnOnce("movefailed", "a move failed after Roblox had taken it: " .. tostring(message))
+			-- (A row of FIND SERVERS pressed during a search is answered like any other.)
+			local search = searching[player]
+			if search and search.state == "Moving" then
+				self:_moveFailed(player)
+				return
+			end
 			tell(
 				player,
 				if result == Enum.TeleportResult.GameFull

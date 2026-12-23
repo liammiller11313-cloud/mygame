@@ -77,6 +77,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
+local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local RecordConfig = require(Shared.Config.RecordConfig)
@@ -777,7 +778,8 @@ local function refresh()
 		     round has not banked was the card claiming more than it knows: a
 		     player who leaves before the end is never paid it. ]]
 		local banked = view.complete and not view.pending
-		row.label = string.upper(quest.card or quest.text)
+		local there = Workspace:GetAttribute(GA.Mode) == "Campaign" and CampaignConfig.wayOut()
+		row.label = string.upper((if there then quest.cardWayOut else nil) or quest.card or quest.text)
 		row.labelColor = if view.complete then COLOR.TextDim else COLOR.TextSecondary
 		if row ~= moments.row then
 			row.text.Text = row.label

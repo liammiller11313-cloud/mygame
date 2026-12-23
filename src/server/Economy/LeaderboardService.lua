@@ -79,6 +79,7 @@ local MapConfig = require(Shared.Config.MapConfig)
 local RecordConfig = require(Shared.Config.RecordConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 
 local GA = Attributes.Game
@@ -370,6 +371,11 @@ end
      them for four players inside the round-ended handler would hold up
      everything else listening to that signal. ]]
 local function onRoundEnded(outcome: string)
+	-- The boards are about surviving together; EVERY MAN FOR THEMSELVES leaves no mark on them.
+	if Rivals.isOn() then
+		table.clear(present)
+		return
+	end
 	local victory = outcome == Enums.RoundState.Victory
 	local waveReached = math.max(math.floor(tonumber(Attributes.get(Workspace, GA.WaveIndex, 0)) or 0), 0)
 

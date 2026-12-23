@@ -753,6 +753,11 @@ A weapon nobody supplied is the plain shape of its class, but for the Glock 18 a
 Sawn-Off. `Assets/WeaponModels.lua` has a whole model of each, and `buildGun` asks it by
 weapon id before it goes by class.
 
+A gun made for this game in Blender comes into the place through Studio's importer, from
+`models/`. `Assets/ImportedModels.lua` finds it at boot, before anybody looks a weapon
+up, works out from where its meshes lie how it was put down, and gives it its Grip,
+Muzzle, Sight and Support. From there on it is a supplied model like any other.
+
 ## Client modules
 
 Root: `src/client/` → `StarterPlayer.StarterPlayerScripts.Client`
@@ -774,6 +779,7 @@ Same Registry pattern, same lifecycle.
 | `Effects/CameraController.lua` | `"CameraController"` | FOV, aim transition, shake, recoil, hit-stop |
 | `UI/HudController.lua` | `"HudController"` | survivor panels, ammo, item slots, objective; steps BLEED BARS (`UI/BarFx.lua`). `getSurvivorColor(player)` and `getSurvivorMark(player)` are who somebody is, for everything else that draws them |
 | `UI/TeamPanel.lua` | *(none — a helper)* | the one word on a survivor panel, in order of what matters most (UP IN 3, HELP!, B&W, AFK, and on a teammate with nothing wrong what is in their hands), and its colours; it gives the name what that word leaves, and strikes out a dead player's |
+| `UI/RivalsKit.lua` | *(none — a helper)* | EVERY MAN FOR THEMSELVES: how many lives somebody has, the dots that say so, and what the clock at the top counts to |
 | `UI/KillTally.lua` | *(none — a helper)* | the number of kills at the end of each survivor panel, off `FL_RoundKills`; yours has a skull and a beat, larger at 25, 50, 100, 150 and every hundred. `skull` is the drawing, which the results use as well. `KILL COUNTER` in SETTINGS |
 | `UI/Identity.lua` | *(none — a helper)* | a player's name as every screen prints it: capitals, in their colour, with their number in front when PLAYER COLORS is on COLORBLIND |
 | `UI/HelpClock.lua` | *(none — a helper)* | the seconds until whoever is helping a survivor is done, and who that is, for the panel, the status card and LIFELINE |
@@ -907,6 +913,64 @@ RoundService.roundEnded: Signal                  -- (outcome)
 - Announces via `DirectorEvent` and `Subtitle` — **`Subtitle` currently has no
   server sender at all; RoundService becomes its producer.**
 
+### Every man for themselves (`Round/EveryManService.lua`, `Round/EveryManSpots.lua`)
+
+```lua
+EveryManService.schedule(count: number): { any }            -- the calm, then the stages; 3 players or fewer skip two
+EveryManService:prepare()                                   -- RoundService, before the bodies: entries, spots, the light's middle. Yields
+EveryManService:onPrep() / :onStage(entry)
+EveryManService:isOver() / :stillIn() / :hasRoom() / :isAway(userId)
+EveryManService:letIn(player: Player, door: boolean): string            -- "in" or "watch"
+EveryManService:resolve(elapsed: number): any               -- everybody ranked; `RoundEnded.everyman`
+EveryManService:stop()
+EveryManService:wonLastRound(player): boolean? / :payFor(player): number / :tookPart(player): boolean
+```
+
+- An ordinary round of `RoundService` with its own list of stages: no ready gate, no breathers, no wipe. It ends as a
+  `Victory` when one is left. Every line of it in `RoundService` asks `everyMan()`, which is nil in every other mode.
+- `Util/Rivals` answers for both sides whether the round is this mode, who may hurt whom, and how wide the light is.
+  `GameConfig.Survivor.FriendlyFireEnabled` stays false.
+- **Exactly one winner, always.** An entry per player, by UserId: In, Waiting (dead, back in 6 s), Away (connection
+  lost, or no body for 20 s), Out. Who is Away has 45 s, and coming back costs a life. In the last stage a death is final and
+  nobody who is Away can return. Two who fall within 0.1 s: more zombies. Someone who left never wins over someone who did not.
+- Lives are `SurvivorService`'s ledger (`FL_Deaths`, `FL_Eliminated`); there is no second count.
+- **Spots** are places with a path to the map's spawn and back, looked for once per map: the map's own places and the
+  pathfinder, or `Campaign/Maze`'s walk on a FIND THE WAY OUT map and wherever the pathfinder finds too little. The Output says how
+  many, and how, at the first round on each map.
+- **The light**: six attributes a step, the radius worked out on both sides (`Rivals.radiusAt`). Outside it
+  `SurvivorService:damage` with `weaponId = "Light"`.
+- **Drops**: `Events/SupplyDrop` with a marker of ours; random events are off.
+- The horde follows `stillIn()`, without the kinds that hold somebody (`EveryManConfig.NoSpecials`), and a boss comes near anybody
+  instead of to the map's boss zone. No pause, no requisitions, no Wally.
+- Pay is by place (`payFor`); out of lives and off to another match, it is paid on the way (`settleEarly` of
+  `EconomyService` and `ProgressionService`). `LeaderboardService` leaves the boards alone.
+- `EveryManConfig.Debug.Solo` in Studio: one player can start it and look around.
+- **Hurting each other** is `DamageService.applyDamage`'s: a hit on another player goes by `EveryManConfig.hitDamage` (kind of
+  gun and pace), never by its damage to zombies, and is refused while `Rivals.canHurt` says no. Rounds, bottles, rockets and
+  blades stop in a player (`playersStopRounds`, `fliesThrough`, `MeleeService.swing`).
+- **Shots at a running rival are rewound** like shots at the horde: `PositionHistory` follows the players too in this mode, and
+  `WeaponController.sightings` names them. `readSightings` never takes the shooter's own body.
+- Nobody goes down: `incapacitate` is `kill`. No revive, medkit or ledge for a rival; pings and messages stay your own
+  (`sameSide`); a paper is only for whoever read it (`NotesService`). The last three slots are left on the floor (`_spill`).
+- **A beaten player's body** goes through `GoreService` like a zombie's: thrown by what did it, always whole, counted in the same
+  budgets, faded and removed the same way. It is the avatar itself, not a copy: `SurvivorService.leaveBody` sets
+  `Player.Character` to nil just before the new one is loaded, so the engine has nothing to take away. Until then it is still
+  their `Character`, and their camera stays on it. Avatars with AnimationConstraints for joints are read by `BodyPieces` too.
+- The Brickbattle Tools hurt a rival through their `creator` tag (`NativeToolService._hitRival`), the rocket launcher by its blast
+  (`_goesOff`), and all four are out of the hand while the fight is not open.
+
+On the screen (all of it reads the attributes; no remote of its own):
+
+- `UI/RivalsController`: the card under the clock (one face at a time: the calm, BACK TO THE LIGHT, what a stage changed, SAFE), the
+  list of who is still in over your own panel (not on a phone), the dark outside the light, and the card of whoever is out.
+- `UI/RivalsKit` *(a helper)*: lives, the dots that say them, and what the clock counts to; for the controller above, `TeamPanel`,
+  `DeathNotice`, `SpectateController` and `WaveController`.
+- `Effects/LightRingController`: the wall of light, on `Rivals.radiusAt` exactly.
+- **Nothing of a team.** `LifelineController:isTeammate` answers no for everybody, and the panels, beacons, lessons and callouts
+  ask it. `OutlineController`, `PromptController`, `BackpackController` and `TeamPanel.isShown` ask `Rivals.isOn` themselves. A name tag is
+  the bare name of a rival in plain sight. Dead with a life left, the camera stays at your own body.
+- `HitConfirmed.rival` is a name on the hit marker and never a zombie: not in THE RUN and not in the counts.
+
 ### `Round/VersusService.lua` → `"VersusService"`
 Splits the server as evenly as possible into survivors and playable special
 infected, per `GameModeConfig.Versus`.
@@ -998,6 +1062,30 @@ MatchmakingService:onClientBooted(player: Player)  -- the bootstrap's RequestIni
 - **Must degrade gracefully.** MemoryStore is unavailable in Studio and throws;
   wrap every call in `pcall` and fall back to "run it on this server". A developer
   pressing Play must always get a round, never a matchmaking error.
+
+### Quick match (`Round/QuickSearch.lua`, `UI/QuickMatchController.lua`)
+
+```lua
+MatchmakingService:quickMatch(player: Player, only: string?)              -- QUICK MATCH, pressed
+MatchmakingService:startSearch(player: Player, only: string?, wasLeft: boolean?)
+MatchmakingService:stopSearch(player: Player, text: string?)
+QuickSearch.pick(page, own, only, canJoin): Entry?                        -- pure: where to go, nil is stay
+QuickMatchController:begin(only: string?)                                 -- client: ask, and show the card
+```
+
+- QUICK MATCH looks for other people in any mode; `only = "EveryMan"` in that one alone. The card of EVERY
+  MAN FOR THEMSELVES, pressed with nobody here to fight, is the same search.
+- In this order, again every `SearchBrowseEvery` seconds: somebody here who has asked for a mode, or a round here
+  that still takes people; then a server in the browser; then this server is listed itself, as an EVERY MAN
+  lobby with one player. After `SearchAloneAfter` seconds the card says that nobody is around, and it goes on.
+- **Two who wait never swap places.** Of two servers where somebody waits the one with more people is better, then
+  the smaller JobId, and only the one on the worse of the two moves. Any other lobby or round is always fair game.
+- Never moved: somebody with a party of two or more, on a private server, or with company here.
+- `QuickMatchState` tells the client every change (`Looking`, `Alone`, `Moving`, `Found`, `Off`); the client says so
+  itself if no answer comes. A failed move goes back to looking, without that server for half a minute.
+- EVERY MAN FOR THEMSELVES counts who asked for it (`headsFor`), not who is here. Whoever has said nothing is no vote
+  against it, and stays in the menu as it starts (`LeftMatch`). Voting for the map is asking. Its lobby shows no
+  clock and opens no vote until there are two.
 
 ### `Round/LobbyService.lua` → `"LobbyService"`
 Playing with people you already know: the party, its code, and the server browser
@@ -1107,6 +1195,14 @@ CampaignService:hasEscaped(player: Player): boolean
   the lamp is lit and the screen that shows it (`UI/FuseBoard`), and both are ported
   and pinned in `scripts/campaign_puzzles.py`. Towers and their puzzles' props are built outside the map, in
   `Workspace.FL_Campaign`.
+- On a map with `wayOut` (the Backrooms) the same state machine plays FIND THE WAY OUT, and four more modules
+  are used: `Maze` (walks the floor on foot from the spawn, once per loaded map, and says where the lights and
+  their fuse, note and tag go; it makes no Instance), `WorkLights` (the cable on the floor and the lamps in the
+  ceilings), `WayOut` (the exit door: which one, when it opens, who is at it, and the way out in the
+  helicopter's place), and the client's `Effects/ExitController` (black, the last shot, white). `ctx.maze` and
+  `ctx.finale.door` are nil everywhere else. Its words are `CampaignConfig.WayOutWords`: `CampaignConfig.Copy`,
+  `.Guide` and `.Nudge` answer by `FL_CurrentMap` at the moment they are asked, so read a word where it is
+  said and never copy one as a file loads.
 - State reaches clients as attributes (`Attributes.Game.Campaign*`,
   `Attributes.LightTower` on each tower model, its puzzle's `FL_TowerPuzzle`,
   `FL_TowerPuzzleStep` and `FL_TowerPuzzleShown` among them,
@@ -1774,7 +1870,7 @@ a long career look like one.
 
 | File | Owns |
 |---|---|
-| `Shared/Config/RecordConfig.lua` | the service record: 20 ladders of 127 marks (three campaigns, the eight lifetime counters, the weekly orders, eight kinds of weapon), 26 earned titles, four personal bests and the seven grades (WICK, CANDLE, TORCH, LANTERN, BONFIRE, LIGHTHOUSE, DAYBREAK). Pure and derived from `lifetime` and `weaponKills`; nothing in it is stored. Audit check 40 guards its ids, rungs, labels and counters |
+| `Shared/Config/RecordConfig.lua` | the service record: 21 ladders of 128 marks (four campaigns, the eight lifetime counters, the weekly orders, eight kinds of weapon), 26 earned titles, four personal bests and the seven grades (WICK, CANDLE, TORCH, LANTERN, BONFIRE, LIGHTHOUSE, DAYBREAK). Pure and derived from `lifetime` and `weaponKills`; nothing in it is stored. Audit check 40 guards its ids, rungs, labels and counters |
 | `Client/UI/ProgressionController.lua` | the mirror, plus `pendingRound()` (what this round has earned so far, by the payout's own arithmetic in `ProgressionConfig.fieldXp`), `takeFeats` / `newMarks` / `clearNewMarks` for the marks a sync newly carries, `takeRecords` for the personal bests it beat, and the menu's one marker (`summaryLine`). `ask()` fetches a fresh sync: CAREER does as it opens, and the controller itself just after midnight UTC |
 | `Client/UI/OrdersController.lua` | the orders card's ledger: `+N XP`, `LEVEL n AT ROUND END`, marks and orders as they land, one cue per batch, held behind wave cards. The day's three orders have rows; the first win of the day and the week's orders do not, and a finished weekly order is said across the header |
 | `Client/UI/Covering.lua` | the one list of screens that draw over the round; LoadoutController's picker and the orders card both read it. A pure module, not registered and not in CONTROLLERS |

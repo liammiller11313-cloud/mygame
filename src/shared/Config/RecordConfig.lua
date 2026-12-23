@@ -103,6 +103,7 @@ RecordConfig.Campaigns = table.freeze({
 	Zombieville = "escZombieville",
 	Clinton = "escClinton",
 	Crossroads = "escCrossroads",
+	Backrooms = "escBackrooms",
 }) :: { [string]: string }
 
 --[[ Which mastery count a kill adds to, by the WeaponConfig class of the gun
@@ -165,6 +166,13 @@ RecordConfig.Ladders = table.freeze({
 		unit = "ESCAPES",
 		rungs = table.freeze({ 1 }),
 		first = "ESCAPED CROSSROADS",
+	}),
+	table.freeze({
+		stat = "escBackrooms",
+		caption = "BACKROOMS CAMPAIGN",
+		unit = "ESCAPES",
+		rungs = table.freeze({ 1 }),
+		first = "ESCAPED THE BACKROOMS",
 	}),
 	table.freeze({
 		stat = "rounds",
@@ -290,6 +298,7 @@ RecordConfig.Significance = table.freeze({
 	"escZombieville",
 	"escClinton",
 	"escCrossroads",
+	"escBackrooms",
 	"weeklies",
 	"victories",
 	"bossKills",
@@ -585,6 +594,7 @@ RecordConfig.Titles = table.freeze({
 	table.freeze({ id = "zombieville", label = "ZOMBIEVILLE", stat = "escZombieville", at = 1, badgeId = 0 }),
 	table.freeze({ id = "clinton", label = "CLINTON", stat = "escClinton", at = 1, badgeId = 0 }),
 	table.freeze({ id = "crossroads", label = "CROSSROADS", stat = "escCrossroads", at = 1, badgeId = 0 }),
+	table.freeze({ id = "backrooms", label = "BACKROOMS", stat = "escBackrooms", at = 1, badgeId = 0 }),
 	table.freeze({ id = "firstlight", label = "FIRST LIGHT", stat = "victories", at = 1, badgeId = 0 }),
 	table.freeze({ id = "biggame", label = "BIG GAME", stat = "bossKills", at = 10, badgeId = 0 }),
 	table.freeze({ id = "lifeline", label = "LIFELINE", stat = "revives", at = 25, badgeId = 0 }),

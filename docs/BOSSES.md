@@ -32,7 +32,8 @@ clip of its own plays that for its ordinary claw instead.
 **Backrooms only.** The first creature in the roster that belongs to one map —
 see `MapConfig.finaleBoss`, which replaces wave 15's boss on that map and
 switches off its 50/50 substitution pool, because a boss exclusive to a map is
-not exclusive if a coin flip can swap it for a Metallic.
+not exclusive if a coin flip can swap it for a Metallic. In that map's Campaign
+it is the second of the finale's three waves, at the exit door (docs/CAMPAIGN.md).
 
 ### The answer it takes away
 

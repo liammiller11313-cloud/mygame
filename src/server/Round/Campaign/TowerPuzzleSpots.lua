@@ -1159,6 +1159,19 @@ local function planInto(
 		return plan
 	end
 
+	-- FIND THE WAY OUT: the places were walked to (Campaign/Maze), and straight lines through a maze find none.
+	if tower.site.indoors then
+		local things = tower.site.things or {}
+		if things[1] then
+			plan.tier, plan.spot = "Covered", things[1]
+			for index = 2, #things do
+				table.insert(plan.spares, things[index])
+			end
+			reserveAround(ctx.root, plan, things[1], nil)
+		end
+		return plan
+	end
+
 	local meter: Meter = { left = math.max(PUZZLES.RayBudget, 0), spent = 0 }
 	local verdicts = search(
 		env,

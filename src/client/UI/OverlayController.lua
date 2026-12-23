@@ -57,6 +57,7 @@ local GameModeConfig = require(Shared.Config.GameModeConfig)
 local GoreConfig = require(Shared.Config.GoreConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
@@ -732,10 +733,17 @@ local function refreshState()
 			they still have a say in the matter.
 		]]
 		local eliminated = Attributes.get(player, PA.Eliminated, false) == true
-		statusTitle.Text = if eliminated then "OUT FOR THE ROUND" else "YOU ARE DEAD"
+		--[[ In EVERY MAN FOR THEMSELVES out is out, and there is a card for it (RivalsController),
+		     which takes this one's place in a moment. ]]
+		local rivals = Rivals.isOn()
+		statusTitle.Text = if eliminated
+			then if rivals then "YOU ARE OUT" else "OUT FOR THE ROUND"
+			else "YOU ARE DEAD"
 		statusTitle.TextColor3 = COLOR.Danger
 		if eliminated or not seconds then
-			line = if eliminated then "SPECTATING UNTIL THE NEXT ROUND" else DeathNotice.wayBack(player)
+			line = if eliminated and not rivals
+				then "SPECTATING UNTIL THE NEXT ROUND"
+				else DeathNotice.wayBack(player)
 			plain = line
 		end
 		statusWarning.Text = DeathNotice.lives(player)
@@ -760,17 +768,29 @@ end
      its teammate, and find another, at any moment of the wait. ]]
 local function updateWatching(now: number)
 	local watching = false
-	if state.survivorState == STATE.Dead and now - state.diedAt >= DEATH_LOOK then
+	-- Once somebody has won EVERY MAN FOR THEMSELVES a death says nothing: it would stand behind the map vote.
+	local won = Rivals.isOn() and Attributes.get(Workspace, GA.WavePhase, "") == "Over"
+	if state.survivorState == STATE.Dead and (won or now - state.diedAt >= DEATH_LOOK) then
 		local spectate = Registry.find("SpectateController")
 		watching = spectate ~= nil
 			and typeof(spectate.hasTarget) == "function"
 			and spectate:hasTarget() == true
+		-- Out of EVERY MAN FOR THEMSELVES: its card is up, or was, whoever is left to watch.
+		watching = watching or won or (Rivals.isOn() and Attributes.get(player, PA.Eliminated, false) == true)
 	end
 	--[[ Or the last of the others has gone down while the card was up, and what it
 	     promises is over (DeathNotice). ]]
 	local broken = statusPanel.Visible
 		and state.survivorState == STATE.Dead
-		and statusWarning.Text ~= DeathNotice.lives(player)
+		and (
+			statusWarning.Text ~= DeathNotice.lives(player)
+			-- BACK IN 4, 3, 2: a second nearer.
+			or (
+				Rivals.isOn()
+				and state.helpSeconds == nil
+				and state.statusPlain ~= DeathNotice.wayBack(player)
+			)
+		)
 	if watching ~= state.watching or broken then
 		state.watching = watching
 		refreshState()
@@ -1297,11 +1317,15 @@ local function resultSubtitle(payload: any): string
 		local total = math.max(math.floor(tonumber(campaign.towersTotal) or 0), 0)
 		if payload.outcome == ROUND.Victory and total > 0 then
 			local lit = math.clamp(math.floor(tonumber(campaign.towersLit) or 0), 0, total)
-			return string.format("LIGHT TOWERS %d/%d — %s", lit, total, clock)
+			-- LIGHT TOWERS, or LIGHTS in the Backrooms.
+			return string.format(require(Shared.Config.CampaignConfig).Copy.ResultTowers, lit, total, clock)
 		end
 		return string.format("WAVE %d — %s", wave, clock)
 	end
 
+	if payload.everyman ~= nil then
+		return "THE LAST ONE STANDING \226\128\148 " .. clock
+	end
 	if payload.outcome == ROUND.Victory then
 		return string.format("ALL %d WAVES — %s", waves, clock)
 	end
@@ -1345,6 +1369,14 @@ local function showResult(outcome: string, subtitle: string)
 		     Required here, the one place this file speaks Campaign. ]]
 		if victory and Attributes.get(Workspace, GA.Mode, "") == GameModeConfig.Modes.Campaign then
 			title = require(Shared.Config.CampaignConfig).Copy.ResultTitle
+		elseif Rivals.isOn() then
+			-- One of them won, and the others did not.
+			local winner = tonumber(Workspace:GetAttribute(GA.RivalsWinner)) or 0
+			local who = Players:GetPlayerByUserId(winner)
+			won = winner == player.UserId
+			title = if won
+				then "YOU WON"
+				else string.upper(if who then who.DisplayName else "SOMEBODY") .. " WINS"
 		end
 	end
 	showCard({

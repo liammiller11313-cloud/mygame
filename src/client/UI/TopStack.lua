@@ -81,10 +81,13 @@ local TopStack = {}
      and above the transient banner. It claims 0 in every other mode, and a
      slot claiming 0 costs nothing, so Classic's strip is the one it was.
 
+     Rivals is EVERY MAN FOR THEMSELVES' own card (RivalsController): what the light is
+     doing, and the way back into it. 0 in every other mode, as Campaign is.
+
      Notice is the HUD's short warning (HudController), and only on a phone: a
      taller screen has room for it by itself over the crosshair, and a phone has
      the countdown there. ]]
-local ORDER = table.freeze({ "Boss", "Spectate", "Objective", "Campaign", "Event", "Notice" })
+local ORDER = table.freeze({ "Boss", "Spectate", "Objective", "Campaign", "Rivals", "Event", "Notice" })
 
 local ALLOWED: { [string]: boolean } = {}
 for _, key in ORDER do
@@ -102,6 +105,7 @@ local WIDTH: { [string]: number } = table.freeze({
 	Spectate = 320,
 	Objective = 560,
 	Campaign = 320,
+	Rivals = 360,
 	Event = 300,
 	Notice = 560,
 })

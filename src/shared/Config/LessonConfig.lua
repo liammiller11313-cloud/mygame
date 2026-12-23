@@ -303,6 +303,7 @@ local LESSONS: { Lesson } = {
 
 -- What the page at the ready gate is written down as (UI/BriefController), and the words on the touch pad's buttons.
 LessonConfig.BriefMark = "brief"
+LessonConfig.WayOutMark = "wayout" -- the Backrooms' own page there: its Campaign is another job
 LessonConfig.PadMark = "pad"
 
 local byId: { [string]: Lesson } = {}
@@ -318,7 +319,10 @@ end
 
 -- Whether a word in a player's list is one of the game's own marks, and not a stranger's.
 function LessonConfig.isMark(word: string): boolean
-	return byId[word] ~= nil or word == LessonConfig.BriefMark or word == LessonConfig.PadMark
+	return byId[word] ~= nil
+		or word == LessonConfig.BriefMark
+		or word == LessonConfig.WayOutMark
+		or word == LessonConfig.PadMark
 end
 
 -- ── the HOW TO PLAY page ────────────────────────────────────────────────────

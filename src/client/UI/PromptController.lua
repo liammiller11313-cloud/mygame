@@ -72,6 +72,7 @@ local PuzzleConfig = require(Shared.Config.PuzzleConfig)
 local GameConfig = require(Shared.Config.GameConfig)
 local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
+local Rivals = require(Shared.Util.Rivals)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
@@ -710,6 +711,9 @@ end
 --[[ What holding the key on this player would mean, mirroring the server's
      classification. Returns nil when the answer is "nothing". ]]
 local function classifyPlayer(other: Player): (string?, boolean)
+	if Rivals.isOn() then
+		return nil, false
+	end
 	local otherState = Attributes.get(other, PA.State, STATE.Spectating)
 	if otherState == STATE.Incapacitated then
 		return "REVIVE", true
@@ -1015,7 +1019,8 @@ end
      a shove. Nil in a turret and as a walrus, when there is none to give. ]]
 local function pinnedFriend(origin: Vector3, look: Vector3): Player?
 	if
-		Attributes.get(player, PA.ManningTurret, false) == true
+		Rivals.isOn()
+		or Attributes.get(player, PA.ManningTurret, false) == true
 		or Attributes.get(player, PA.IsWalrus, false) == true
 	then
 		return nil

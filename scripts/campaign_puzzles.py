@@ -227,6 +227,7 @@ try:
     COPY = luau.table_after(CC, "CampaignConfig.Copy = table.freeze({", RESOLVE)
     GUIDE = luau.table_after(CC, "CampaignConfig.Guide = table.freeze({", RESOLVE)
     NUDGE = luau.table_after(CC, "CampaignConfig.Nudge = table.freeze({", RESOLVE)
+    WAY_OUT = luau.table_after(CC, "CampaignConfig.WayOutWords = table.freeze({", RESOLVE)
     DEBUG = luau.table_after(CC, "CampaignConfig.Debug = table.freeze({", RESOLVE)
     for key in ("SpotRoom", "JunctionSize"):
         PUZZLES[key] = as_vector(PUZZLES[key])
@@ -2431,6 +2432,37 @@ def copy_checks():
             check("beacon" not in text.lower(), f'{where} says "beacon" to a Campaign player: {text!r}')
 
 
+# What there is none of in the Backrooms, whose Campaign is FIND THE WAY OUT.
+NOT_IN_THERE = ("beacon", "tower", "mast", "chopper", "helicopter", "road")
+
+
+def way_out_checks():
+    """CampaignConfig.WayOutWords, said in place of Copy, Guide and Nudge on a wayOut map: every name in it is one of
+    theirs, takes the same fields in the same order (whoever fills the line in does not know which it got), names
+    nothing that is not in there, and is at most six letters longer than the line it stands for or no longer than the
+    longest of that line's kind (Say, Stamp, a row of TONIGHT'S JOB), which is what every screen has room for."""
+
+    def kind(where):
+        return re.sub(r"\d+", "#", re.sub(r"([A-Z][a-z]+)[A-Z]\w*$", r"\1", where))
+
+    for table, name in ((COPY, "Copy"), (GUIDE, "Guide"), (NUDGE, "Nudge")):
+        plain = dict(words_in(table, name))
+        most = {}
+        for where, line in plain.items():
+            most[kind(where)] = max(most.get(kind(where), 0), len(line))
+        for where, text in words_in(WAY_OUT[name], name):
+            if where.endswith(".picture"):
+                continue
+            line = plain.get(where)
+            if not check(line is not None, f"WayOutWords.{where} stands for no line of CampaignConfig.{name}"):
+                continue
+            wanted, found = format_fields(line), format_fields(text)
+            check(found == wanted, f"WayOutWords.{where} takes {found}, and the line it stands for {wanted}: {text!r}")
+            check(len(text) <= max(len(line) + 6, most[kind(where)]), f"WayOutWords.{where} is {len(text) - len(line)} letters longer than {line!r}")
+            for word in NOT_IN_THERE:
+                check(word not in text.lower(), f'WayOutWords.{where} says "{word}" in the Backrooms: {text!r}')
+
+
 FORMAT_FIELD = re.compile(r"%[-+ #0]*\d*(?:\.\d+)?[a-zA-Z]")
 
 
@@ -3840,6 +3872,7 @@ def main():
         junction_checks()
         search_checks()
         copy_checks()
+        way_out_checks()
         name_checks()
         margins = pacing_checks()
         brute = brute_force_checks()

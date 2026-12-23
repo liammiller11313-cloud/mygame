@@ -288,6 +288,7 @@ export type Quest = {
 	     player reads during a round, which has room for about eighteen letters.
 	     CAREER says the whole sentence. ]]
 	card: string?,
+	cardWayOut: string?, -- and in the Backrooms' Campaign, whose light towers are lights
 	--[[ Which field of StatsService's snapshot this counts. `wave`, `victory` and
 	     `cleanEscape` are the three that do not come from there; see
 	     ProgressionService. ]]
@@ -418,6 +419,7 @@ local QUEST_POOL: { Quest } = table.freeze({
 		id = "towers3",
 		text = "Help light 3 light towers",
 		card = "LIGHT 3 TOWERS",
+		cardWayOut = "TURN ON 3 LIGHTS",
 		stat = "lights",
 		target = 3,
 		xp = 300,

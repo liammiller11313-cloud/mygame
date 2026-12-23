@@ -36,6 +36,7 @@ local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local Rivals = require(Shared.Util.Rivals)
 local RequisitionConfig = require(Shared.Config.RequisitionConfig)
 local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
@@ -117,6 +118,8 @@ local DROP_DOWN = 8
 local DROP_PROBE = 60
 -- Where it hangs when there is no floor under them at all.
 local DROP_UP = 1.5
+-- Between the things somebody leaves behind (_spill).
+local SPILL_APART = 2
 
 --[[ The level, and nothing that walks on it or lies about on it: the Debris group
      meets no body, and another pickup does not collide. ProjectileService finds the
@@ -202,13 +205,14 @@ end
 
 --[[
 	Where a dropped item goes: on the floor in front of whoever dropped it, short of
-	any wall, turned the way they face. `half` is half its height.
+	any wall, turned the way they face. `half` is half its height, and `aside` how far to
+	the right of there, for the next thing of several.
 
 	A pickup is anchored, so it stays exactly where it is put. These used to be put
 	at chest height and left there: every gun anybody swapped away hung four studs in
 	the air, with its glow under it.
 ]]
-local function dropPlace(root: BasePart, half: number): CFrame
+local function dropPlace(root: BasePart, half: number, aside: number?): CFrame
 	local from = root.Position
 	-- Level, whatever the body is doing: `half` only lifts it clear standing upright.
 	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
@@ -219,6 +223,11 @@ local function dropPlace(root: BasePart, half: number): CFrame
 		reach = math.max(wall.Distance - DROP_WALL, 0)
 	end
 	local ahead = from + facing * reach
+	if aside then
+		local right = facing:Cross(Vector3.yAxis)
+		local side = Workspace:Raycast(ahead, right * aside, dropParams)
+		ahead += right * (if side then math.max(side.Distance - DROP_WALL, 0) else aside)
+	end
 	local floor = Workspace:Raycast(ahead, Vector3.new(0, -DROP_DOWN, 0), dropParams)
 		or Workspace:Raycast(from, Vector3.new(0, -DROP_PROBE, 0), dropParams)
 	local at = if floor then floor.Position + Vector3.new(0, half, 0) else ahead + Vector3.new(0, DROP_UP, 0)
@@ -931,7 +940,7 @@ function InventoryService:ammoNeed(player: Player): number
 	return need
 end
 
-function InventoryService:dropWeapon(player: Player, slot: string): Model?
+function InventoryService:dropWeapon(player: Player, slot: string, aside: number?): Model?
 	local record = records[player]
 	local entry = record and record.slots[slot]
 	if not entry then
@@ -970,7 +979,7 @@ function InventoryService:dropWeapon(player: Player, slot: string): Model?
 	if root then
 		-- Its pivot is the middle of its box (PlaceholderFactory.finishPickup).
 		local _, size = model:GetBoundingBox()
-		model:PivotTo(dropPlace(root, size.Y * 0.5))
+		model:PivotTo(dropPlace(root, size.Y * 0.5, aside))
 	end
 	model.Parent = Workspace
 	drops[model] = true
@@ -1131,6 +1140,26 @@ function InventoryService:clearAll(player: Player)
 	record.activeSlot = Enums.Slot.Secondary
 	self:_publish(record)
 	self.wiped:fire(player)
+end
+
+--[[ What somebody who has fallen in EVERY MAN FOR THEMSELVES leaves for whoever wants it:
+     the last three slots, side by side. Their guns come back with them. Nothing from a body
+     that fell off the map, where nobody could reach it. ]]
+function InventoryService:_spill(player: Player)
+	local record = records[player]
+	local root = rootOf(player)
+	if not record or not root then
+		return
+	end
+	if not Workspace:Raycast(root.Position, Vector3.new(0, -DROP_PROBE, 0), dropParams) then
+		return
+	end
+	local count = 0
+	for _, slot in { Enums.Slot.Throwable, Enums.Slot.Health, Enums.Slot.Pills } do
+		if record.slots[slot] and self:dropWeapon(player, slot, count * SPILL_APART) then
+			count += 1
+		end
+	end
 end
 
 -- ─── internals ───────────────────────────────────────────────────────────────
@@ -1337,6 +1366,9 @@ function InventoryService:start()
 	local survivors = Registry.get("SurvivorService")
 
 	serviceTrove:add(survivors.died:connect(function(player)
+		if Rivals.isOn() then
+			self:_spill(player)
+		end
 		self:clearAll(player)
 	end))
 

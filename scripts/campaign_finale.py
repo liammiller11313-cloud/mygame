@@ -1237,7 +1237,8 @@ ESCAPE_SCREEN_GUARDS = (
 # every way out, so it never stays.
 ESCAPE_SCREEN_GUARDS += (
     (
-        "if heldBlack or not CUT.Enabled or (run ~= nil and not run.preview) then return end if "
+        "if heldBlack or CampaignConfig.wayOut() or not CUT.Enabled or (run ~= nil and not run.preview) then "
+        "return end if "
         'Attributes.get(Workspace, GA.Mode, "") ~= GameModeConfig.Modes.Campaign or not inRound() then return end '
         "if player:GetAttribute(PA.LeftMatch) == true then return end local menu = "
         'Registry.find("MainMenuController")',

@@ -128,6 +128,7 @@ local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Registry = require(Shared.Util.Registry)
+local Rivals = require(Shared.Util.Rivals)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
@@ -403,6 +404,10 @@ end
 ]]
 local function isTeammate(other: Player): boolean
 	if other == player then
+		return false
+	end
+	-- EVERY MAN FOR THEMSELVES: there is no team, and everything about one asks here.
+	if Rivals.isOn() then
 		return false
 	end
 	if Workspace:GetAttribute(GA.Mode) ~= VERSUS then

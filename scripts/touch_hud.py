@@ -547,7 +547,8 @@ class Strip:
     """TopStack. Whoever listens to it is told the moment something in it changes, in the middle of whatever changed
     it, as `announce` does there: which of two pieces steps aside can come down to that."""
 
-    ORDER = ("Boss", "Spectate", "Objective", "Campaign", "Event", "Notice")
+    # Rivals is EVERY MAN FOR THEMSELVES' own card, and 0 in every mode this draws.
+    ORDER = ("Boss", "Spectate", "Objective", "Campaign", "Rivals", "Event", "Notice")
 
     def __init__(self, base, start):
         self.base, self.start = base, start
@@ -644,6 +645,9 @@ CARD_EDGE = theme("Shape")["Edge"]
 GUIDE, CAMPAIGN_COPY = (dict(re.findall(r'^\t(\w+) = "([^"]+)",', re.search(
     r"^CampaignConfig\.%s = (.*?)^\}\)" % table, source("CampaignConfig"), re.M | re.S).group(1), re.M)) for table in ("Guide", "Copy"))
 STAMPS = {key: text for key, text in CAMPAIGN_COPY.items() if key.startswith("Stamp")}
+# And what it says in place of those in the Backrooms.
+WAY_OUT = dict(re.findall(r'^\t\t(\w+) = "([^"]+)",', re.search(
+    r"^CampaignConfig\.WayOutWords = (.*?)^\}\)", source("CampaignConfig"), re.M | re.S).group(1), re.M))
 EVENT_W, EVENT_H, EVENT_PAD = number("EventController", "BANNER_WIDTH"), BODY + 14, number("EventController", "BANNER_PAD")
 COUNTER_PAD, COUNTER_GAP, COUNTER_POP = (number("EventController", "COUNTER_" + key) for key in ("PAD", "GAP", "POP"))
 OBJECTIVE_H, OBJECTIVE_W = number("HudController", "OBJECTIVE_HEIGHT"), number("HudController", "OBJECTIVE_WIDTH")
@@ -2345,10 +2349,10 @@ def bonus_faults(hud):
 # which are not in here. And the longest thing each %s and %d stands for, where it is no name and no light tower.
 SENTENCES = """TowerGo TowerWait TowerFix FuseFind FuseFit FuseCover FuseConnect FuseGuard CodeFind CodeType SwitchFind
     SwitchSet PanelFix RingStand RingStay RingHelp RingBack RingClear MastGo MastHold SignalGo StartGo SignalHold FinaleMast
-    FinaleTower FinaleHold WaveHold""".split()
+    FinaleTower FinaleHold WaveHold DoorGo DoorWait""".split()
 UNDER = """TowerLook TowerFirst TowerSoon InCircle ByTower BoxFuse FuseCoverSub BoxConnect FuseGuardSub BoxCode BoxPanel BoxAny
     RingFaster RingAlone RingMate RingKept RingClearSub RingAgain MastGoSub MastHoldSub SignalGoSub FinaleSub WaveMast
-    WaveSignal UnderAttack WentOut""".split()
+    WaveSignal DoorGoSub DoorWaitSub UnderAttack WentOut""".split()
 ELSEWHERE = ("Pad", "Switch", "Mark", "Somebody", "Title", "FuseHeld")
 FILLED = {"CodeType": "749", "MastHoldSub": "USE", "WaveHold": 13, "RingKept": 100, "StampCleanFuse": ("$888", "88%"),
           "StampToGo": (5, 4)}
@@ -2361,21 +2365,24 @@ def guide_faults(phones):
         if key not in SENTENCES and key not in UNDER and not key.startswith(ELSEWHERE):
             complain(f"Guide.{key} is a sentence or the line under one, and touch_hud.py does not know which")
     lines = {key: GUIDE.get(key, "") for key in SENTENCES + UNDER} | STAMPS
-    for key, text in lines.items():
+    lines |= {"WayOut." + key: WAY_OUT[key] for key in lines if key in WAY_OUT}
+    for name, text in lines.items():
+        key = name.removeprefix("WayOut.")
         if not text:
             complain(f"CampaignConfig.Guide has no {key}, which touch_hud.py lays out")
         elif "%" in text:
-            lines[key] = text % FILLED.get(key, MATE if "%s" in text else 5)
+            lines[name] = text % FILLED.get(key, MATE if "%s" in text else 5)
     for s in phones:
         room = min(strip_room(s, 0, CARD["Most"]), s.width - (s.chrome + CARD["Clear"]) * 2) - CARD["Side"] * 2
-        for key, text in lines.items():
+        for name, text in lines.items():
+            key = name.removeprefix("WayOut.")
             if key in UNDER:
                 size = fit_text(text, "body", room, CARD_PHONE["subSize"], SMALL)
                 over = text_width(text, size, "body") - room
             else:
                 over = measure_card(CARD_BRIEF, room, says(text, "", stamp=key in STAMPS))["over"]
             if over > 0.5:
-                complain(f"{s.name}: the Campaign card has no room for {text!r} ({key}), by {over:.0f} px")
+                complain(f"{s.name}: the Campaign card has no room for {text!r} ({name}), by {over:.0f} px")
     return len(lines)
 
 
@@ -2410,22 +2417,22 @@ def billboards():
 # The two files copied from top to bottom, and the functions copied out of the others, by the checksum of their code:
 # comments, wrapping and spacing do not count. When one changes, this fails. Copy the change into the function here that
 # does the same job, look at --sheet, and put the new number in; the message says what it is.
-ENTIRE = {"TouchLayout": 2250098507, "TopStack": 265390912}
+ENTIRE = {"TouchLayout": 2250098507, "TopStack": 1768352493}
 WHOLE = {
     "WaveController": (
         ("local function sizeNumber(", 1283347035), ("local function placeCallout(", 380181115),
-        ("local function holdObjective(", 575712352), ("local function relayout(", 2495278487),
-        ("function WaveController:getReservedTopHeight(", 3043984413),
+        ("local function holdObjective(", 575712352), ("local function relayout(", 3297514310),
+        ("function WaveController:getReservedTopHeight(", 3172199178),
     ),
     "HudController": (
-        ("local function shapePanel(", 2345068083), ("local function relayout(", 158964142),
+        ("local function shapePanel(", 2345068083), ("local function relayout(", 1192202524),
         ("local function feedLimit(", 2355855023), ("local function setRow(", 2154035109),
         ("local function layoutFeed(", 3408998236), ("local function placeWallet(", 3679646650),
         ("local function positionObjective(", 2347109540), ("local function placeNotice(", 3486874818),
-        ("local function earnPosition(", 3393782312), ("function HudController:getPanelTop(", 3744624688),
+        ("local function earnPosition(", 3393782312), ("function HudController:getPanelTop(", 2479756392),
     ),
     "TeamPanel": (
-        ("function TeamPanel.fit(", 1846093247),
+        ("function TeamPanel.fit(", 2752199533),
     ),
     "OrdersController": (
         ("local function roomForRows(", 2528588965), ("local function layoutCard(", 665956881),
@@ -2485,7 +2492,7 @@ WHOLE = {
 STATEMENTS = (
     ("UITheme", "Display = Enum.Font.Oswald, Heading = Enum.Font.Oswald, Body = Enum.Font.RobotoCondensed, "
                 "Numeric = Enum.Font.RobotoCondensed,"),
-    ("TopStack", 'local ORDER = table.freeze({ "Boss", "Spectate", "Objective", "Campaign", "Event", "Notice" })'),
+    ("TopStack", 'local ORDER = table.freeze({ "Boss", "Spectate", "Objective", "Campaign", "Rivals", "Event", "Notice" })'),
     ("WaveController", "local PIP_ROW_MAX = BLOCK_WIDTH - 36"),
     ("WaveController", "math.clamp(math.floor((PIP_ROW_MAX - (WAVE_COUNT - 1) * PIP_GAP) / WAVE_COUNT), 8, 26)"),
     ("WaveController", "local LABEL_HEIGHT = TEXT.Small + 4 local CLOCK_HEIGHT = TEXT.Heading + 4"),

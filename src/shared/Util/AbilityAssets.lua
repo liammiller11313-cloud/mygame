@@ -41,9 +41,8 @@ local function lookIn(root: Instance?, id: string): Model?
 	return if found and found:IsA("Model") then found :: Model else nil
 end
 
---[[ The template for an ability, or nil. Never cloned here — callers clone,
-     because a caller that wants two turrets needs two clones and a caller that
-     wants a ghost needs one it is going to mangle. ]]
+--[[ The template for an ability, or nil. The template itself, which nobody may put into the
+     world or change: `copy` is for that, and `ghost` for the look of it alone. ]]
 function AbilityAssets.find(id: string): Model?
 	local found = lookIn(ReplicatedStorage, id)
 	if found then
@@ -56,6 +55,28 @@ function AbilityAssets.find(id: string): Model?
 		return lookIn(ServerStorage, id)
 	end
 	return nil
+end
+
+--[[
+	A clone to put into the world: the model as it was made, without its scripts.
+
+	A turret out of the toolbox came with three of its own. They woke up in ours: one put a
+	copy of itself into whoever sat down, another broke the joints of what it touched, and
+	the Output had two errors from them. What a deployed thing does is its module's business
+	and nobody else's.
+]]
+function AbilityAssets.copy(id: string): Model?
+	local template = AbilityAssets.find(id)
+	if not template then
+		return nil
+	end
+	local clone = template:Clone()
+	for _, descendant in clone:GetDescendants() do
+		if descendant:IsA("LuaSourceContainer") then
+			descendant:Destroy()
+		end
+	end
+	return clone
 end
 
 --[[
@@ -73,11 +94,10 @@ end
 	looking like a turret where the spot was bad as much as where it was good.
 ]]
 function AbilityAssets.ghost(id: string, transparency: number, color: Color3?): Model?
-	local template = AbilityAssets.find(id)
-	if not template then
+	local clone = AbilityAssets.copy(id)
+	if not clone then
 		return nil
 	end
-	local clone = template:Clone()
 	for _, part in clone:GetDescendants() do
 		if part:IsA("BasePart") then
 			part.Anchored = true

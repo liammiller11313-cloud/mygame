@@ -39,15 +39,20 @@
 	convention — which DamageService has never heard of. Without the bridge below
 	every zombie killed with these four counts for nobody: no XP, no stats, no
 	progression. See `_bridgeCredit`.
+
+	And the rocket's blast. What their script leaves behind is Roblox's own Explosion, and
+	that is the one thing of theirs that is not let do what it does. See `_goesOff`.
 ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
 local Registry = require(Shared.Util.Registry)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 local Types = require(Shared.Types)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
@@ -96,6 +101,23 @@ local held: { [Player]: string } = {}
      Cleared when the tag that set it is removed, which every one of these
      scripts does on a Debris timer. ]]
 local _lastTagged: { [Model]: boolean } = {}
+--[[ Each player's last shot with one of these: when, and with which. A rocket can land after
+     its Tool has gone from the hand. ]]
+local lastShot: { [Player]: { at: number, weaponId: string } } = {}
+
+-- The one of the four whose shot goes off.
+local ROCKET: any = nil
+for _, definition in WeaponConfig.all() do
+	if definition.nativeTool and definition.blastDamage and definition.blastRadius then
+		ROCKET = definition
+	end
+end
+-- On an Explosion that has been seen to.
+local SEEN = "FL_Tamed"
+-- The longest a rocket is under way, in seconds, and how far off its blast its own part can be, in studs.
+local FLIGHT = 12
+local BESIDE = 8
+
 --[[ Live only while at least one player holds a native tool. Held outside the
      trove because it is connected and disconnected repeatedly through a round,
      which is not what a trove is for. ]]
@@ -234,6 +256,49 @@ local function clearTools(player: Player)
 	sweepTools(player.Character)
 end
 
+--[[ In EVERY MAN FOR THEMSELVES the tag is the hit as well. What the Tool takes off a player's
+     Humanoid is put back on the next step, because SurvivorService owns their health, so a
+     sword did nothing to a rival at all. The hit is worth what the table says for that weapon,
+     and no more of them than its pace allows: a blade is tagged once for every part it
+     brushes. One that killed outright is theirs. ]]
+local lastHit: { [Player]: number } = {}
+
+function NativeToolService:_hitRival(player: Player, humanoid: Humanoid, model: Model)
+	local victim = Players:GetPlayerFromCharacter(model)
+	local weaponId = _heldWeapon(player)
+	local definition = WeaponConfig.get(weaponId)
+	if not victim or not definition or not Rivals.canHurt(player, victim) then
+		return
+	end
+	if definition.blastDamage then
+		return -- a rocket's tag comes with its blast, and the blast is what hurts (_goesOff)
+	end
+	local root = model:FindFirstChild("HumanoidRootPart")
+	local at = if root and root:IsA("BasePart") then root.Position else Vector3.zero
+	local ctx = Types.newDamageContext({
+		attacker = player,
+		weaponId = weaponId,
+		damageType = if definition.class == "Melee" then Enums.DamageType.Melee else Enums.DamageType.Bullet,
+		hitPosition = at,
+	})
+	if humanoid.Health <= 0 then
+		local survivors = Registry.find("SurvivorService")
+		if survivors then
+			survivors:kill(victim, ctx)
+		end
+		return
+	end
+	local now = os.clock()
+	if now - (lastHit[player] or -math.huge) < 60 / definition.rpm * 0.8 then
+		return
+	end
+	lastHit[player] = now
+	local damage = Registry.find("DamageService")
+	if damage then
+		damage:applyDamage(model, definition.damage, ctx)
+	end
+end
+
 --[[
 	── THE KILL CREDIT BRIDGE ──────────────────────────────────────────────────
 	Classic Roblox weapons claim a kill by parenting an ObjectValue called
@@ -266,6 +331,11 @@ function NativeToolService:_bridgeCredit(humanoid: Humanoid, creator: ObjectValu
 	end
 	local model = humanoid.Parent
 	if not model or not model:IsA("Model") then
+		return
+	end
+
+	if Rivals.isOn() and Players:GetPlayerFromCharacter(model) then
+		self:_hitRival(player, humanoid, model)
 		return
 	end
 
@@ -316,6 +386,78 @@ function NativeToolService:_bridgeCredit(humanoid: Humanoid, creator: ObjectValu
 	end))
 end
 
+--[[ Whose rocket that was. The classic scripts hang their `creator` tag on the rocket itself,
+     which is still there as it goes off. Without one it is whoever fired last. ]]
+local function ownerOf(explosion: Explosion): Player?
+	local function named(holder: Instance?): Player?
+		local tag = holder and holder:FindFirstChild("creator")
+		local value = if tag and tag:IsA("ObjectValue") then tag.Value else nil
+		return if value and value:IsA("Player") then value else nil
+	end
+	local owner = named(explosion)
+	if owner then
+		return owner
+	end
+	for _, part in Workspace:GetPartBoundsInRadius(explosion.Position, BESIDE) do
+		owner = named(part) or named(part.Parent)
+		if owner then
+			return owner
+		end
+	end
+	local latest = os.clock() - FLIGHT
+	for player, shot in lastShot do
+		local definition = WeaponConfig.get(shot.weaponId)
+		if player.Parent and shot.at > latest and definition and definition.blastDamage then
+			owner, latest = player, shot.at
+		end
+	end
+	return owner
+end
+
+--[[
+	── THE EXPLOSION IS ROBLOX'S, AND THE HARM IS OURS ─────────────────────────
+	The launcher's script puts a plain Explosion into the world and leaves the rest to the
+	engine, which breaks every joint in reach, whoever's it is, and pushes what it broke. In a
+	playtest one rocket three studs from a healthy teammate killed them on the spot, tore a
+	Charger and a Jockey into pieces that went on walking, threw three zombies some five
+	hundred studs, and killed none: nothing of ours dies of a broken neck.
+
+	So it keeps its picture and its sound and loses the two things it does. It does them on
+	the step after it is put there, so there is time. What happens instead is this game's own
+	blast, with the numbers WeaponConfig has for the weapon: through DamageService, credited
+	to whoever fired, and by the rules every blast goes by, friends and rivals included.
+
+	One that nobody here fired is only made harmless.
+]]
+function NativeToolService:_goesOff(explosion: Explosion)
+	if explosion:GetAttribute(SEEN) then
+		return -- it is heard of twice while somebody holds one of these
+	end
+	explosion:SetAttribute(SEEN, true)
+	explosion.DestroyJointRadiusPercent = 0
+	explosion.BlastPressure = 0
+	-- Now, while the rocket is still there. Where it is, a moment later: a script may only say that after this.
+	local owner = ownerOf(explosion)
+	task.defer(function()
+		local damage = Registry.find("DamageService")
+		if not owner or not ROCKET or not damage then
+			return
+		end
+		local at = explosion.Position
+		damage:applyExplosion(
+			at,
+			ROCKET.blastRadius,
+			ROCKET.blastDamage,
+			Types.newDamageContext({
+				attacker = owner,
+				weaponId = ROCKET.id,
+				damageType = Enums.DamageType.Explosive,
+				sourcePosition = at,
+			})
+		)
+	end)
+end
+
 --[[
 	── THE CREDIT WATCH, AND WHY IT IS NOT ALWAYS ON ───────────────────────────
 	A `creator` tag is parented onto a Humanoid by somebody else's script at a
@@ -345,6 +487,10 @@ function NativeToolService:_syncCreditWatch()
 		return
 	end
 	creditWatch = workspace.DescendantAdded:Connect(function(instance: Instance)
+		if instance:IsA("Explosion") then
+			self:_goesOff(instance)
+			return
+		end
 		if not instance:IsA("ObjectValue") or instance.Name ~= "creator" then
 			return
 		end
@@ -393,7 +539,10 @@ function NativeToolService:refresh(player: Player)
 	     instead. BallisticsService refuses a hanging survivor's shot; a Tool
 	     never asks it. The State watch in start() gives it back. ]]
 	local hanging = player:GetAttribute(Attributes.Player.State) == Enums.SurvivorState.LedgeHanging
-	if hanging or player:GetAttribute(LA_WALRUS) == true then
+	--[[ Nor before the fight is open in EVERY MAN FOR THEMSELVES, or after it is won. A Tool's
+	     rocket kills whoever it reaches without asking anybody. ]]
+	local waiting = Rivals.isOn() and not Rivals.isOpen()
+	if hanging or waiting or player:GetAttribute(LA_WALRUS) == true then
 		if held[player] then
 			clearTools(player)
 			self:_syncCreditWatch()
@@ -460,6 +609,12 @@ function NativeToolService:refresh(player: Player)
 		sounds like, what it damages. This is the count, and nothing else.
 	]]
 	toolTroveFor(player):connect(tool.Activated, function()
+		lastShot[player] = { at = os.clock(), weaponId = weaponId }
+		-- And in EVERY MAN FOR THEMSELVES whoever shoots can be hurt again.
+		local rivals = Registry.find("EveryManService")
+		if rivals then
+			rivals:attacked(player)
+		end
 		local inv = Registry.find("InventoryService")
 		if inv and typeof(inv.consumeAmmo) == "function" then
 			inv:consumeAmmo(player, 1)
@@ -553,8 +708,22 @@ function NativeToolService:start()
 		watch(player)
 	end
 	serviceTrove:connect(Players.PlayerAdded, watch)
+	-- Always, and not only while somebody holds one: the rocket may outlive its Tool.
+	serviceTrove:connect(Workspace.ChildAdded, function(child: Instance)
+		if child:IsA("Explosion") then
+			self:_goesOff(child)
+		end
+	end)
+	-- Both edges of the fight, which takes the Tools away and gives them back (see refresh).
+	serviceTrove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RivalsOpen), function()
+		for _, player in Players:GetPlayers() do
+			self:refresh(player)
+		end
+	end)
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
 		held[player] = nil
+		lastHit[player] = nil
+		lastShot[player] = nil
 		local trove = toolTroves[player]
 		if trove then
 			trove:destroy()

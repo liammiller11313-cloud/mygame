@@ -141,7 +141,8 @@ local function onSurvivorStateChanged(payload: any)
 end
 
 local function onHitConfirmed(payload: any)
-	if typeof(payload) ~= "table" or payload.killed ~= true then
+	-- Nor another player, in EVERY MAN FOR THEMSELVES: this is the zombies' count.
+	if typeof(payload) ~= "table" or payload.killed ~= true or payload.rival ~= nil then
 		return
 	end
 	localStats.kills += 1

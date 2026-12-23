@@ -71,6 +71,7 @@ local GameModeConfig = require(Shared.Config.GameModeConfig)
 local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 
 local GA = Attributes.Game
@@ -700,6 +701,11 @@ end
 	at half time; nil means it has no opinion, which is every Classic round.
 ]]
 local function wonFor(player: Player, victory: boolean): boolean
+	-- One wins and everybody else has lost; nobody, when it was over too soon to count.
+	if Rivals.isOn() then
+		local rivals = Registry.find("EveryManService")
+		return rivals ~= nil and rivals:wonLastRound(player) == true
+	end
 	local versus = Registry.find("VersusService")
 	if not versus or typeof(versus.wonLastRound) ~= "function" then
 		return victory
@@ -743,11 +749,13 @@ local function onRoundEnded(outcome: string)
 	--[[ Who won it beside a friend, settled for everybody before anybody is paid.
 	     Both of them have to have had a body in it, alive or dead at the end, so
 	     a friend's second account left in the menu is nobody's company. Not in
-	     Versus, where the friend may well be the one who lost. ]]
+	     Versus, where the friend may well be the one who lost, nor in EVERY MAN FOR
+	     THEMSELVES, where they did. ]]
 	local together: { Player } = {}
 	if
 		victory
 		and Attributes.get(Workspace, GA.Mode, GameModeConfig.DefaultMode) ~= GameModeConfig.Modes.Versus
+		and not Rivals.isOn()
 	then
 		for _, player in paid do
 			if not stats or typeof(stats.since) ~= "function" or stats:since(player) ~= nil then
@@ -903,6 +911,18 @@ local function onSetWorn(player: Player, kind: any, id: any)
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
+
+--[[ Out of lives in EVERY MAN FOR THEMSELVES, and off to find another match while this one runs: a
+     lost round, awarded now. Its end skips them, as it does everybody who walked out. ]]
+function ProgressionService:settleEarly(player: Player)
+	if not Rivals.isOn() or not present[player] then
+		return
+	end
+	present[player] = nil
+	local stats = Registry.find("StatsService")
+	local rows = if stats then stats:snapshot() else {}
+	task.spawn(awardRound, player, rows[player.Name], currentWave(), false, false)
+end
 
 function ProgressionService:init() end
 

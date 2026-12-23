@@ -197,8 +197,14 @@ def matchmaking_checks():
         "end and that tick (up to a quarter of a second) would be wiped after its player had been "
         "told their round was starting",
     )
+    # A search for other players has picks of its own to take back (startSearch, stopSearch, a move):
+    # an EVERY MAN one it made itself, or the one its player has just replaced by asking for it.
+    first = code.find("function MatchmakingService:_whyNotSearch")
+    last = code.find("local function stepSearches")
+    check(0 < first < last, "MatchmakingService's search functions have moved: this file sets them apart by name")
+    rest = code[:first] + code[last:]
     check(
-        "table.clear(desired)" not in code and code.count("desired[player] = nil") == 2,
+        "table.clear(desired)" not in code and rest.count("desired[player] = nil") == 2,
         "MatchmakingService should forget a pick in exactly two places, as a round sends its player home "
         "and as they leave the server: "
         "a Classic win keeps them on purpose, so the team that held plays the next map",
@@ -233,7 +239,7 @@ def matchmaking_checks():
                     "the head count, which is lobbyPlayers'",
                 ),
                 (
-                    "if count >= minPlayersFor(mode) then",
+                    "if count >= minPlayersFor(mode) and (mode ~= EVERYMAN or forEveryMan > 1) then",
                     "the test of which modes can start, after that head count (counting the players "
                     "about to be sent home, one player's Versus pick could claim Versus and then lose "
                     "it to Classic when they went)",
@@ -276,7 +282,7 @@ def matchmaking_checks():
                 ),
                 ("desired[player] = mode", "recording the pick"),
                 (
-                    "local promise = if running == MODES.Campaign then \"Pick a mode again when it ends.\" "
+                    "local promise = if running == MODES.Campaign or not inMatch(player) then \"Pick a mode again when it ends.\" "
                     "elseif running == mode then \"You are in the next one.\" "
                     "else \"You are in the next round.\"",
                     "the answer to a pick made while a round runs, which must not promise the next "

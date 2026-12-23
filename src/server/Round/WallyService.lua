@@ -614,7 +614,9 @@ function WallyService:onPrep()
 		return
 	end
 	local round = Registry.find("RoundService")
-	if round and typeof(round.getMode) == "function" and round:getMode() == GameModeConfig.Modes.Versus then
+	local mode = if round and typeof(round.getMode) == "function" then round:getMode() else nil
+	-- And nobody carries a night-light home for everybody in EVERY MAN FOR THEMSELVES.
+	if mode == GameModeConfig.Modes.Versus or mode == GameModeConfig.Modes.EveryMan then
 		return
 	end
 

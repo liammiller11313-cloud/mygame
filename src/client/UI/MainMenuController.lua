@@ -236,6 +236,12 @@ if CampaignConfig.Enabled then
 		line = CampaignConfig.Copy.ModeLine,
 	})
 end
+-- And the fourth. Its title is on two lines everywhere: no card is wide enough for it on one.
+table.insert(MODE_ENTRIES, {
+	id = MODES.EveryMan,
+	title = (string.gsub(GameModeConfig.modeTitle(MODES.EveryMan), "MAN ", "MAN\n")),
+	line = "No team. Three lives. The last one standing wins.",
+})
 
 --[[ The scoreboard's columns, in order. Where they go — and which one a phone
      drops — is UI/ResultsReveal's layout, which lays the poster out. ]]
@@ -876,13 +882,15 @@ end
 --[[ The tag in the corner of a mode card: what would happen if you pressed it,
      or what already did. ]]
 local function entryTag(entry: any): (string, Color3)
-	if state.pending == entry.id then
+	if state.pending == entry.id or (state.searching and entry.id == MODES.EveryMan) then
 		return "SEARCHING", COLOR.Accent
 	end
 	if lobby.mode ~= entry.id then
 		-- The card's own line says it, but a phone's card has no room for that.
 		if compactLayout and entry.id == MODES.Versus then
 			return string.format("NEEDS %d PLAYERS", GameModeConfig.Versus.MinPlayersToStart), COLOR.TextDim
+		elseif compactLayout and entry.id == MODES.EveryMan then
+			return string.format("NEEDS %d PLAYERS", GameModeConfig.EveryMan.MinPlayersToStart), COLOR.TextDim
 		end
 		return "", COLOR.TextDim
 	end
@@ -897,7 +905,7 @@ local function entryTag(entry: any): (string, Color3)
 		     goes home to the menu when it ends, so the tile says what is true. ]]
 		return (if lobby.joinable and (not state.walkedOut or entry.id == MODES.Versus)
 			then "JOIN IN PROGRESS"
-			elseif lobby.mode == MODES.Campaign then "IN PROGRESS"
+			elseif lobby.mode == MODES.Campaign or lobby.mode == MODES.EveryMan then "IN PROGRESS"
 			else "NEXT ROUND"),
 			COLOR.TextSecondary
 	end
@@ -930,13 +938,12 @@ local function refreshMapLine()
 end
 
 local function refreshLobby()
-	lobbyMode.Text = string.upper(lobby.mode)
+	lobbyMode.Text = GameModeConfig.modeTitle(lobby.mode, true)
+	-- Nobody in EVERY MAN FOR THEMSELVES is on a team of survivors.
+	local who = if lobby.mode == MODES.EveryMan then "PLAYERS" else "SURVIVORS"
 	-- A phone's poster has the pips to say what is being counted, and no room for the word.
-	lobbyPlayers.Text = string.format(
-		if compactLayout then "%d / %d" else "%d / %d SURVIVORS",
-		lobby.players,
-		lobby.maxPlayers
-	)
+	lobbyPlayers.Text = string.format("%d / %d", lobby.players, lobby.maxPlayers)
+		.. (if compactLayout then "" else " " .. who)
 
 	if lobby.inProgress then
 		local wave = math.max(lobby.waveIndex, 0)
@@ -950,6 +957,10 @@ local function refreshLobby()
 			else 0
 		if fought > 0 then
 			wave = fought
+		end
+		-- It has stages, and no waves to say.
+		if lobby.mode == MODES.EveryMan then
+			wave = 0
 		end
 		lobbyBig.Text = if wave > 0 then string.format("%d", wave) else "—"
 		lobbyBig.TextColor3 = COLOR.TextPrimary
@@ -990,7 +1001,7 @@ local function refreshLobby()
 	else
 		lobbyBig.Text = "—"
 		lobbyBig.TextColor3 = COLOR.TextDim
-		lobbyCaption.Text = "WAITING FOR SURVIVORS"
+		lobbyCaption.Text = "WAITING FOR " .. who
 		state.countdownShown = -1
 	end
 
@@ -1062,7 +1073,9 @@ local function hideRows()
 	end
 end
 
-local function fillRows(scores: any)
+--[[ `everyman` is that mode's verdict, nil after any other: its rows stand in the order they
+     finished in and say their place (UI/RivalsPoster). ]]
+local function fillRows(scores: any, everyman: any?)
 	hideRows()
 	if typeof(scores) ~= "table" then
 		return
@@ -1071,14 +1084,25 @@ local function fillRows(scores: any)
 	-- What a row says with no survivor in the round behind it: in Versus that is the infected side.
 	local bodiless = if Attributes.get(Workspace, GA.Mode, "") == MODES.Versus then "INFECTED" else "WATCHING"
 
+	local places = require(script.Parent.RivalsPoster).rows(everyman)
 	local order = {}
+	-- Somebody who went before the end is on no scoreboard any more, but has their place.
+	-- (In a copy: the badges are given out from the board as it was sent.)
+	scores = if places then table.clone(scores) else scores
+	for name, finished in places or {} do
+		if scores[name] == nil then
+			scores[name] = { kills = finished.kills }
+		end
+	end
 	for name, record in scores do
 		if typeof(name) == "string" then
 			MainMenuStats.merge(name, record)
 			local fate = ResultsReveal.fate(record)
 			table.insert(order, {
 				name = name,
-				fate = fate or bodiless,
+				fate = if places and places[name] then places[name].word else fate or bodiless,
+				place = if places and places[name] then places[name].place else math.huge,
+				left = places ~= nil and places[name] ~= nil and places[name].left,
 				alive = fate == "STANDING",
 				kills = tonumber(MainMenuStats.text(name, "kills")) or -1,
 			})
@@ -1089,6 +1113,9 @@ local function fillRows(scores: any)
 	     by who survived puts the answer to "did we make it" in the same place
 	     every time. ]]
 	table.sort(order, function(a, b)
+		if a.place ~= b.place then
+			return a.place < b.place
+		end
 		if a.alive ~= b.alive then
 			return a.alive
 		end
@@ -1186,6 +1213,16 @@ local function fillRows(scores: any)
 		for _, cell in row.cells do
 			cell.label.Text = MainMenuStats.text(entry.name, cell.key)
 			cell.label.TextColor3 = if isLocal then COLOR.TextPrimary else COLOR.TextSecondary
+			if cell.key == "revives" and places and places[entry.name] then
+				cell.label.Text = tostring(places[entry.name].beaten)
+			end
+			if entry.left then
+				cell.label.TextColor3 = COLOR.TextDim
+			end
+		end
+		if entry.left then
+			row.name.TextColor3 = COLOR.TextDim
+			row.status.TextColor3 = COLOR.TextDim
 		end
 	end
 end
@@ -1360,6 +1397,15 @@ local function showResults(payload: any)
 			resultWave.Text = string.format(copy.PosterReached, wave)
 		end
 	end
+	-- EVERY MAN FOR THEMSELVES has its own words for all of it, and one winner.
+	local everyman = if typeof(payload) == "table" then payload.everyman else nil
+	local won = require(script.Parent.RivalsPoster).write(everyman, {
+		outcome = resultOutcome,
+		verdict = resultVerdict,
+		wave = resultWave,
+		header = resultsLayer:FindFirstChild("Header"),
+		tracked = tracked,
+	})
 	resultTime.Text = string.format("TIME SURVIVED   %s", clockText(elapsed))
 
 	--[[
@@ -1373,7 +1419,7 @@ local function showResults(payload: any)
 	]]
 	applyPayout(payoutShown)
 
-	fillRows(payload and payload.scores)
+	fillRows(payload and payload.scores, everyman)
 
 	--[[ Between Versus halves this is a scoreboard, not the end of anything. The
 	     server starts the next half itself, and the round state closing this
@@ -1393,11 +1439,12 @@ local function showResults(payload: any)
 		times, rather than on the frame the poster appears.
 	]]
 	state.reveal:play(payload, {
-		victory = survived,
+		victory = if everyman then won else survived,
 		wipe = not survived,
 		extracted = extracted,
 		halfTime = state.halfTime,
-		versus = Attributes.get(Workspace, GA.Mode, "") == MODES.Versus,
+		-- No badges for a team where there is none.
+		versus = everyman ~= nil or Attributes.get(Workspace, GA.Mode, "") == MODES.Versus,
 	})
 
 	--[[ Where this poster goes when its clock runs out, and how long that
@@ -1600,7 +1647,7 @@ function MainMenuController:refreshPlayLine(invitedBy: string?)
 		elseif friend ~= "" then string.format(
 			"%s PICKED %s  ·  PLAY TO GO TOO",
 			friend,
-			string.upper(lobby.mode)
+			GameModeConfig.modeTitle(lobby.mode, true)
 		)
 		else "CHOOSE A MODE AND FIND A ROUND"
 	local word = if not compactLayout
@@ -2275,6 +2322,13 @@ local function buildModes()
 	heading.Position = UDim2.fromOffset(MENU.BACK_WIDTH + MENU.HEADING_GAP, 0)
 	heading.Size = UDim2.new(0, MENU.HEADING_LABEL_WIDTH, 1, 0)
 	heading.Text = tracked("SELECT A MODE")
+	--[[ QUICK MATCH: other people, whatever they play. Lit, because for somebody who is
+	     alone it is the shortest way to them. While it looks, the button calls it off
+	     again. UI/QuickMatchController is all of it. ]]
+	local quick, lightQuick = headingButton("Quick", "QUICK MATCH", MENU.QUICK_WIDTH, function()
+		callController("QuickMatchController", "toggle")
+	end)
+	lightQuick(true)
 	local party, invited = headingButton("Party", "PARTY", MENU.PARTY_WIDTH, opens("Create"))
 	local join = headingButton("Join", "JOIN CODE", MENU.JOIN_WIDTH, opens("Join"))
 	local servers = headingButton("Servers", "SERVERS", MENU.SERVERS_WIDTH, opens("Find"))
@@ -2282,6 +2336,7 @@ local function buildModes()
 		row = row,
 		backLabel = (backButton :: TextButton):FindFirstChild("Label"),
 		label = heading,
+		quick = quick,
 		party = party,
 		join = join,
 		servers = servers,
@@ -3107,33 +3162,50 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
 		nav row's rule, short of the poster, and nowhere too small to press.
 	]]
 	local count = math.max(#modeEntries, 1)
+	-- Side by side, or four of them two over two where they would be too narrow to read.
+	local slim = (MENU.ROW_WIDTH * referenceWidth) / count - MENU.ROW_GAP < MENU.CARD_LEAST_WIDTH
+	local across = if count > 3 and slim then 2 else count
+	local down = math.ceil(count / across)
 	local backHeight = if compact then MENU.BACK_HEIGHT_COMPACT else MENU.BACK_HEIGHT
 	local headingTop = if compact then math.max(top, inset.top + 4) else bandTop
 	local rowTop = headingTop + backHeight + MENU.HEADING_GAP
 	local rowBottom = navTop - LAYOUT.ElementGap
 	local cardGap = if compact then MENU.ROW_GAP_COMPACT * referenceWidth else MENU.ROW_GAP
 	local cardWidth =
-		math.min((MENU.ROW_WIDTH * referenceWidth - (count - 1) * cardGap) / count, MENU.CARD_MAX_WIDTH)
-	local cardHeight = math.min(rowBottom - rowTop, MENU.CARD_MAX_HEIGHT)
+		math.min((MENU.ROW_WIDTH * referenceWidth - (across - 1) * cardGap) / across, MENU.CARD_MAX_WIDTH)
+	local rowGap = math.min(cardGap, MENU.HEADING_GAP)
+	local cardHeight = math.min((rowBottom - rowTop - (down - 1) * rowGap) / down, MENU.CARD_MAX_HEIGHT)
 	for index, entry in modeEntries do
-		entry.button.Position =
-			UDim2.fromOffset(MENU.COLUMN_X * referenceWidth + (index - 1) * (cardWidth + cardGap), rowTop)
+		entry.button.Position = UDim2.fromOffset(
+			MENU.COLUMN_X * referenceWidth + (index - 1) % across * (cardWidth + cardGap),
+			rowTop + (index - 1) // across * (cardHeight + rowGap)
+		)
 		entry.button.Size = UDim2.fromOffset(cardWidth, cardHeight)
 		state.cards:layout(entry.card, cardWidth, cardHeight, compact)
 	end
 
 	--[[ The heading row is as wide as the cards under it, with BACK at its left and
-	     the three buttons at its right, and it is fitted by giving things up in
+	     the four buttons at its right, and it is fitted by giving things up in
 	     turn: the page's name; then width off the buttons, JOIN CODE down to
-	     CODE; then BACK's own word. In a window too narrow even for that the
-	     buttons go, because a row of modes with a way back is still a menu. ]]
+	     CODE and QUICK MATCH to QUICK; then BACK's own word; then SERVERS, which
+	     PARTY and JOIN CODE open the way to as well. In a window too narrow even
+	     for that the buttons go, because a row of modes with a way back is still a
+	     menu. QUICK MATCH is not for somebody with a party, who has their people. ]]
 	local heading = state.heading
-	local rowWidth = count * cardWidth + (count - 1) * cardGap
-	local wide = MENU.PARTY_WIDTH + MENU.JOIN_WIDTH + MENU.SERVERS_WIDTH + 2 * MENU.HEADING_BUTTON_GAP
-	local narrow = MENU.PARTY_WIDTH_SHORT
+	local rowWidth = across * cardWidth + (across - 1) * cardGap
+	local alone = state.company ~= true
+	local wide = MENU.PARTY_WIDTH
+		+ MENU.JOIN_WIDTH
+		+ MENU.SERVERS_WIDTH
+		+ 2 * MENU.HEADING_BUTTON_GAP
+		+ (if alone then MENU.QUICK_WIDTH + MENU.HEADING_BUTTON_GAP else 0)
+	local least = MENU.PARTY_WIDTH_SHORT
 		+ MENU.JOIN_WIDTH_SHORT
-		+ MENU.SERVERS_WIDTH_SHORT
-		+ 2 * MENU.HEADING_BUTTON_GAP_SHORT
+		+ MENU.HEADING_BUTTON_GAP_SHORT
+		+ (if alone then MENU.QUICK_WIDTH_SHORT + MENU.HEADING_BUTTON_GAP_SHORT else 0)
+	local all = least + MENU.SERVERS_WIDTH_SHORT + MENU.HEADING_BUTTON_GAP_SHORT
+	local listed = MENU.BACK_WIDTH_TINY + MENU.HEADING_BUTTON_GAP + all <= rowWidth
+	local narrow = if listed then all else least
 	local full = MENU.BACK_WIDTH + MENU.HEADING_GAP + wide <= rowWidth
 	local tiny = MENU.BACK_WIDTH + MENU.HEADING_GAP + narrow > rowWidth
 	local offered = MENU.BACK_WIDTH_TINY + MENU.HEADING_BUTTON_GAP + narrow <= rowWidth
@@ -3151,6 +3223,10 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
 	if join then
 		join.Text = if full then "JOIN CODE" else "CODE"
 	end
+	local quick = heading.quick:FindFirstChild("Label") :: TextLabel?
+	if quick then
+		quick.Text = if state.searching then "CANCEL" elseif full then "QUICK MATCH" else "QUICK"
+	end
 	local buttonGap = if full then MENU.HEADING_BUTTON_GAP else MENU.HEADING_BUTTON_GAP_SHORT
 	local function place(button: any, left: number, width: number, shown: boolean): number
 		button.Position = UDim2.new(0, left, 0.5, 0)
@@ -3164,19 +3240,32 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
 	end
 	place(backButton, 0, if tiny then MENU.BACK_WIDTH_TINY else MENU.BACK_WIDTH, true)
 	local x = rowWidth - (if full then wide else narrow)
+	if alone then
+		x = place(heading.quick, x, if full then MENU.QUICK_WIDTH else MENU.QUICK_WIDTH_SHORT, offered)
+	end
+	heading.quick.Visible = alone and offered
 	x = place(heading.party, x, if full then MENU.PARTY_WIDTH else MENU.PARTY_WIDTH_SHORT, offered)
 	x = place(heading.join, x, if full then MENU.JOIN_WIDTH else MENU.JOIN_WIDTH_SHORT, offered)
-	place(heading.servers, x, if full then MENU.SERVERS_WIDTH else MENU.SERVERS_WIDTH_SHORT, offered)
+	place(
+		heading.servers,
+		x,
+		if full then MENU.SERVERS_WIDTH else MENU.SERVERS_WIDTH_SHORT,
+		offered and (full or listed)
+	)
 
 	--[[ How a pad walks this page: along the heading row, down from any of it to
 	     the first card, along the cards, up from any of them to BACK, and down to
-	     the nav cell under the card it is on. Written out because the engine's
+	     the nav cell under the card it is on. Two over two, up and down go through
+	     the other row first. Written out because the engine's
 	     own guess goes by distance, and from a tall card the nearest thing up is
 	     whichever button happens to be over its middle. Up from the nav row
 	     changes with the page, so setPage has it. ]]
-	local walk = if offered
-		then { backButton, heading.party, heading.join, heading.servers }
-		else { backButton }
+	local walk = { backButton }
+	for _, button in { heading.quick, heading.party, heading.join, heading.servers } do
+		if button.Visible then
+			table.insert(walk, button)
+		end
+	end
 	for index, button in walk do
 		button.NextSelectionLeft = walk[index - 1]
 		button.NextSelectionRight = walk[index + 1] or (if index == 1 then firstModeButton else nil)
@@ -3186,13 +3275,14 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
 		local before, after = modeEntries[index - 1], modeEntries[index + 1]
 		entry.button.NextSelectionLeft = if before then before.button else nil
 		entry.button.NextSelectionRight = if after then after.button else nil
-		entry.button.NextSelectionUp = backButton
+		local over, below = modeEntries[index - across], modeEntries[index + across]
+		entry.button.NextSelectionUp = if over then over.button else backButton
 		-- The card's middle, as a share of the nav row's width, and the cell nearest it.
-		local middle = ((index - 1) * (cardWidth + cardGap) + cardWidth * 0.5)
+		local middle = ((index - 1) % across * (cardWidth + cardGap) + cardWidth * 0.5)
 			/ ((1 - MENU.COLUMN_X * 2) * referenceWidth)
 		local cell = math.floor((middle - NAV_WIDTH * 0.5) / (NAV_WIDTH + MENU.NAV_GAP) + 0.5) + 1
 		local under = navEntries[math.clamp(cell, 1, #navEntries)]
-		entry.button.NextSelectionDown = if under then under.button else nil
+		entry.button.NextSelectionDown = if below then below.button elseif under then under.button else nil
 	end
 
 	--[[ The nav row narrows with the screen: a cell on the smallest phone is about
@@ -3338,6 +3428,31 @@ function watchViewport()
 		viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshScale)
 	end
 	refreshScale()
+end
+
+--[[ Whether this player has a party of two or more: QUICK MATCH is for those who have none.
+     PlayController's, as the server describes the party. ]]
+function MainMenuController:setCompany(on: boolean)
+	if (state.company == true) ~= on then
+		state.company = on
+		refreshScale()
+	end
+end
+
+--[[ Whether a search is on (UI/QuickMatchController). The card it is for says so, and a pick
+     that turned into a search is not waiting for an answer any more. ]]
+function MainMenuController:setSearching(on: boolean)
+	if on and state.pending == MODES.EveryMan then
+		state.pending = ""
+	end
+	if on then
+		state.committed = false
+	end
+	if (state.searching == true) ~= on then
+		state.searching = on
+		refreshEntries()
+		refreshScale()
+	end
 end
 
 local function build()

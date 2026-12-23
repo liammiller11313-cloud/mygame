@@ -336,13 +336,11 @@ local function dress(walrus: Walrus): Model?
 
 	--[[ Through AbilityAssets, like the turret — it is the one place that knows
 	     an ability model can be in ReplicatedStorage or, on the server's courtesy
-	     pass, in ServerStorage. Cloned here because `find` deliberately does not:
-	     a caller wanting two turrets needs two clones. ]]
-	local template = AbilityAssets.find(MODEL_NAME)
-	if not template then
+	     pass, in ServerStorage, and that no script of the model's own may come along. ]]
+	local model = AbilityAssets.copy(MODEL_NAME)
+	if not model then
 		return nil
 	end
-	local model = template:Clone()
 
 	model.Name = "FL_Walrus"
 	model:PivotTo(walrus.root.CFrame * CFrame.Angles(math.rad(MODEL_PITCH), 0, 0))

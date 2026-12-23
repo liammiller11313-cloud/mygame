@@ -28,6 +28,7 @@ local Enums = require(Shared.Enums)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
@@ -598,6 +599,10 @@ function StatsService:start()
 				return
 			end
 			local dealt = math.floor((result.dealt or 0) + 0.5)
+			-- In EVERY MAN FOR THEMSELVES that is the game, and not a column: EveryManService counts who beat whom.
+			if ctx.isFriendlyFire and Rivals.isOn() then
+				return
+			end
 			if ctx.isFriendlyFire then
 				bump(attacker, "friendlyFire", dealt)
 			else

@@ -1436,6 +1436,23 @@ local function setTracker(label: string, hint: string)
 	Workspace:SetAttribute(GA.TrackerHint, hint)
 end
 
+--[[ What to do next about the Backrooms' fuse boxes, for the line under their count: find the
+     papers, read the rest of them, throw the boxes. It counts pages somebody has opened (each
+     once, whoever it was) and never says what is on one. ]]
+local function trackFuses()
+	local papers, read = #state.definition.clues, 0
+	for _ in state.clueSeen do
+		read += 1
+	end
+	local hint = "THROW THE BOXES IN THAT ORDER"
+	if state.found <= 0 and read <= 0 then
+		hint = string.format("FIND %d PAPERS WITH THE ORDER", papers)
+	elseif state.found <= 0 and read < papers then
+		hint = string.format("PAPERS READ %d/%d", read, papers)
+	end
+	setTracker("FUSE BOXES", hint)
+end
+
 --[[
 	Where the arrow points, or nothing.
 
@@ -2558,7 +2575,7 @@ local function armFuses(definition: any, folder: Instance?, root: Instance, rand
 	     what to do and throwing is the doing, and a card that ticked up when
 	     somebody read a note would be telling the team they had made progress
 	     towards a door that had not moved. ]]
-	setTracker("FUSES", "FIND THE SEQUENCE")
+	trackFuses()
 
 	--[[ Printed last, with every prop already in the maps — see armClues. Every
 	     document is legible from the first second of the round; there is nothing
@@ -2782,8 +2799,10 @@ function PuzzleService:arm(random: Random?)
 		--[[ Campaign has its own light-the-things objective; a second one on
 		     Crossroads reads as the same order twice. The others are only
 		     there when CampaignConfig.SidePuzzles has them: loot rooms are
-		     Classic's. `clear` has already run, so nothing is left half-armed. ]]
-		if kind == PuzzleConfig.Kind.Beacons or not CampaignConfig.SidePuzzles then
+		     Classic's. And never where the map is FIND THE WAY OUT: its lights
+		     ask for a fuse and a note of their own, and two kinds of each is
+		     one too many. `clear` has already run, so nothing is left half-armed. ]]
+		if kind == PuzzleConfig.Kind.Beacons or not CampaignConfig.SidePuzzles or CampaignConfig.wayOut() then
 			return false
 		end
 	end
@@ -3167,6 +3186,10 @@ local function onCollect(player: Player, target: any)
 				total = #state.definition.clues,
 				prompt = clue.prompt,
 			})
+			-- After the four boxes the card is the loot room's.
+			if state.found < state.definition.fuses.count then
+				trackFuses()
+			end
 		end
 		return
 	end
@@ -3757,7 +3780,7 @@ local function onPullFuse(player: Player, target: any)
 	})
 
 	if state.found < total then
-		setTracker("FUSES", "FIND THE SEQUENCE")
+		trackFuses()
 		return
 	end
 

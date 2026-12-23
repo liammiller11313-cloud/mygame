@@ -197,6 +197,7 @@ function LeaderboardConfig.blankLifetime(): { [string]: number }
 		escZombieville = 0,
 		escClinton = 0,
 		escCrossroads = 0,
+		escBackrooms = 0,
 		-- Weeks in which all three weekly orders were finished.
 		weeklies = 0,
 		--[[ Personal bests (RecordConfig.Bests): one round's number each, never a

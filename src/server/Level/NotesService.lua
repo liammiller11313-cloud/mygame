@@ -7,6 +7,9 @@
 	it was, and where a Campaign's belongs. Every screen is sent the whole list
 	whenever it moves, and so is whoever joins later, so all of them have the same.
 
+	In EVERY MAN FOR THEMSELVES a paper is only for whoever has read it: each player is
+	sent their own, and never whose find it was first.
+
 	── IT TELLS NOTHING NEW ────────────────────────────────────────────────────
 	keep() is called by the two services that own the papers, PuzzleService and
 	the Campaign's TowerPuzzles, after they have settled that the player is standing
@@ -30,6 +33,7 @@ local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 
 local GA = Attributes.Game
@@ -61,8 +65,29 @@ local NotesService = {}
 
 -- Oldest first.
 local notes: { Note } = {}
+-- Everybody who has stood in front of a paper, by its key and their UserId. Never sent.
+local readers: { [string]: { [number]: boolean } } = {}
+
+-- What this one player has read, as their own find.
+local function ownNotes(player: Player): { Note }
+	local own: { Note } = {}
+	for _, note in notes do
+		if (readers[note.key] or {})[player.UserId] then
+			local copy = table.clone(note)
+			copy.by, copy.name = player.UserId, player.DisplayName
+			table.insert(own, copy)
+		end
+	end
+	return own
+end
 
 local function send(to: Player?)
+	if Rivals.isOn() then
+		for _, player in if to then { to } else Players:GetPlayers() do
+			Remotes.Event.NotesKept:FireClient(player, { notes = ownNotes(player) })
+		end
+		return
+	end
 	-- A copy, so that nothing a listener does to it is done to the list.
 	local payload = { notes = table.clone(notes) }
 	if to then
@@ -92,9 +117,13 @@ function NotesService:keep(player: Player, key: string, paper: Instance, origin:
 	end
 	for _, note in notes do
 		if note.key == key then
+			local new = not readers[key][player.UserId]
+			readers[key][player.UserId] = true
 			if note.text ~= text then
 				note.text = text
 				send()
+			elseif new and Rivals.isOn() then
+				send(player)
 			end
 			return
 		end
@@ -109,6 +138,7 @@ function NotesService:keep(player: Player, key: string, paper: Instance, origin:
 		name = player.DisplayName,
 		place = origin.place,
 	})
+	readers[key] = { [player.UserId] = true }
 	send()
 end
 
@@ -117,6 +147,7 @@ function NotesService:drop(key: string)
 	for index, note in notes do
 		if note.key == key then
 			table.remove(notes, index)
+			readers[key] = nil
 			send()
 			return
 		end
@@ -126,6 +157,7 @@ end
 function NotesService:clear()
 	if #notes > 0 then
 		table.clear(notes)
+		table.clear(readers)
 		send()
 	end
 end

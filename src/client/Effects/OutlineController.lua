@@ -64,6 +64,7 @@ local EnchantConfig = require(Shared.Config.EnchantConfig)
 local Enums = require(Shared.Enums)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Registry = require(Shared.Util.Registry)
+local Rivals = require(Shared.Util.Rivals)
 local RequisitionConfig = require(Shared.Config.RequisitionConfig)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
@@ -391,6 +392,10 @@ local function forgetPickup(instance: Instance)
 end
 
 local function collectTeammates(eye: Vector3)
+	-- Nobody shows through a wall to somebody who is hunting them.
+	if Rivals.isOn() then
+		return
+	end
 	local maxDistance = OUTLINE.TeammateMaxDistance
 	for _, other in Players:GetPlayers() do
 		if other == player then

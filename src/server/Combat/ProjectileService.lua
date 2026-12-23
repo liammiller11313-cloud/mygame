@@ -75,6 +75,7 @@ local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local RigUtil = require(Shared.Util.RigUtil)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 local Types = require(Shared.Types)
 local UITheme = require(Shared.Config.UITheme)
@@ -215,7 +216,8 @@ local FIRE_HEIGHT = 9 -- vertical reach; fire on the floor below must not burn y
      comment described as quartering the burn on Normal only ever applies to the
      person who threw it, who is deliberately not protected from their own fire.
      So a molotov is a wall to you and to the horde, and a warm inconvenience to
-     your team. Infected are NOT damaged from here: InfectedService:ignite owns burning,
+     your team. In EVERY MAN FOR THEMSELVES it burns everybody (DamageService knows
+     how much). Infected are NOT damaged from here: InfectedService:ignite owns burning,
      including the 150/s that makes fire the answer to a Tank. ]]
 local FIRE_SURVIVOR_DPS = 34
 
@@ -462,14 +464,15 @@ end
      horde stand one behind the other. A molotov thrown past a friend broke on
      their back, burned the thrower where they stood, and never got to the horde.
 
-     A paintball still lands on a friend: covering each other is what it is for. ]]
+     A paintball still lands on a friend: covering each other is what it is for. And in
+     EVERY MAN FOR THEMSELVES there are no friends: a bottle breaks on whoever it hits. ]]
 local function fliesThrough(body: BasePart, character: Model?, paints: boolean): { Instance }
 	local ignore: { Instance } = { body }
 	if character then
 		table.insert(ignore, character)
 	end
 	local survivors = Registry.find("SurvivorService")
-	if survivors and not paints and not GameConfig.Survivor.FriendlyFireEnabled then
+	if survivors and not paints and not GameConfig.Survivor.FriendlyFireEnabled and not Rivals.isOn() then
 		for _, other in survivors:getSurvivorCharacters() do
 			if other ~= character then
 				table.insert(ignore, other)

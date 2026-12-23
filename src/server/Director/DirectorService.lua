@@ -93,6 +93,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local DirectorConfig = require(Shared.Config.DirectorConfig)
+local EveryManConfig = require(Shared.Config.EveryManConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
@@ -100,6 +101,7 @@ local InfectedConfig = require(Shared.Config.InfectedConfig)
 local ModifierConfig = require(Shared.Config.ModifierConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 
 local SpawnPlacement = require(script.Parent.SpawnPlacement)
@@ -1540,6 +1542,10 @@ function DirectorService:_pickSpecial(): string?
 		if not definition or (HOLDS[id] and not holding) then
 			continue
 		end
+		-- One that holds you until a friend comes, where nobody has a friend.
+		if Rivals.isOn() and EveryManConfig.NoSpecials[id] then
+			continue
+		end
 		--[[ The roster's ceiling, or the modifier's. EXPLODER INVASION lets five
 		     Boomers be alive against the config's two, and this is the test that
 		     would otherwise keep picking the third one and having
@@ -1764,6 +1770,11 @@ end
      one, otherwise nothing, which leaves the ordinary team-relative rules — and
      that is still a perfectly legal Tank. ]]
 function DirectorService:_bossAnchor(flow: number): (Vector3?, number?)
+	--[[ With everybody somewhere else somebody nearly always sees the arena, and an announced boss
+	     never came. Near anybody, out of sight, will do: there is no team to put it ahead of. ]]
+	if Rivals.isOn() then
+		return nil, nil
+	end
 	local zone = self:_pickBossZone(flow)
 	if not zone then
 		return nil, nil

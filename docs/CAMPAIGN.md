@@ -4,7 +4,9 @@ Campaign is the third mode, on the main menu beside CLASSIC and VERSUS since
 alpha52. The team lights the **light towers** along the route, one after
 another. Once every tower has been lit, power reaches the **radio mast**. Switch
 it on, hold out for two and a half minutes, and the whole team leaves on a
-helicopter.
+helicopter. In the Backrooms, where there is no sky, the same round is
+**[find the way out](#find-the-way-out-the-backrooms)**: lights, an exit door,
+and out through it.
 
 Nothing has to be built for it to work. The light tower and the helicopter are
 built by the code, and a map with no radio mast sends the signal from its last
@@ -503,7 +505,7 @@ IN 30`, and can be closed before that.)
   mode puts them in that round, and so does voting on its map.
 - **RETURN** on the poster goes to the menu at once.
 - From the menu, picking a mode starts the lobby countdown, and the map vote runs
-  alongside it, as on a fresh server. A Campaign vote never offers the Backrooms.
+  alongside it, as on a fresh server. A Campaign vote offers all four maps.
 - However early somebody picks, that countdown runs out no sooner than 50 seconds
   after the round ended (38 on a full server of eight).
 
@@ -664,6 +666,44 @@ On a map with no radio mast, the words change: `GO BACK TO LIGHT TOWER 3`, then
 missing*). With no room for a light tower either, the card reads
 `HOLD OUT UNTIL WAVE 6`, then `GO BACK TO THE START`.
 
+### Find the way out: the Backrooms
+
+One map has no sky, no mast and nowhere for a helicopter. Its Campaign is the same round
+with three things swapped (`wayOut = true` in its MapConfig row turns it on):
+
+| everywhere else | in the Backrooms |
+|---|---|
+| light towers, `LIGHT TOWER 1` | three work lights that fit under the ceiling, `LIGHT 1` to `LIGHT 3` |
+| the radio mast | the `EXIT DOOR`, with a red EXIT sign and a switch box beside it |
+| the helicopter | the door: it opens, and the team walks out into the light |
+
+1. **Prep.** RADIO: *"The lights are out, and there's a door that needs the power. Follow the
+   orange cable."* A cable on the floor glows orange all the way to light 1. The card says
+   `GO TO LIGHT 1`, `FOLLOW THE ORANGE CABLE`. `TONIGHT'S JOB` is this map's own page, and comes
+   up once even for somebody who has read the other maps' page.
+2. **The lights.** Light 1 is missing its fuse, light 2 wants a code from a note, light 3 its
+   switches in the order on a tag: the light towers' first three puzzles, on the same boards.
+   Then the white circle. As a light comes on, the rooms round it do too, and the cable to the
+   next one starts to glow. `LIGHT 1 IS ON, 2 TO GO`.
+3. **The exit door.** With every light on it has power. `SWITCH ON THE EXIT DOOR`: hold the button
+   at the box, and hold out for two and a half minutes. The three waves are `THEY HEARD THAT`,
+   `HOLD THE DOOR` (the Bacteria Monster walks in) and `IT'S OPENING`.
+4. **Out.** With 20 seconds left the door stands open and the card says `GET TO THE DOOR`, and
+   `WAIT AT THE DOOR` once you are there. The moment everybody on their feet is at it, the team is
+   out; if somebody never comes, the clock ends it 20 seconds later all the same. The downed and
+   the dead are out with the team. Then white, and the poster: `LIGHTS 3/3. YOU FOUND THE WAY OUT.`
+
+Nothing about a light or the door can lose the round: only everybody being down does.
+
+Nothing has to be built or tagged. The server walks the maze on foot from where the team
+starts and puts everything on floor it has reached. It takes the map's own `Exit Door 1` when that
+walk reached it, and builds a door where it did not. It says where in one line of the Output as
+the round starts.
+
+Its words are in `CampaignConfig.WayOutWords`: a word with the same name there is said in place of
+the one every other map has. They never say tower, mast or helicopter
+(`scripts/campaign_puzzles.py` checks).
+
 ### Everything else in a Campaign round
 
 - **Random events** happen, by Campaign's rules. The event clock stops at 830
@@ -696,9 +736,9 @@ missing*). With no room for a light tower either, the card reads
 - **Side puzzles.** Zombieville's generators and Clinton's vault are Classic's. The loot
   room stays shut in Campaign, and its machines and papers are only scenery. With
   `CampaignConfig.SidePuzzles` on they are optional detours for their loot, and never mix
-  with the towers' puzzles: each has its own prompts, screens and locks. Crossroads'
-  beacon puzzle is always off in Campaign, whatever that says: its `Beacon 1` to `Beacon 4`
-  are scenery there. The Backrooms never hosts Campaign, so its fuse hunt never comes up.
+  with the towers' puzzles: each has its own prompts, screens and locks. Always off in
+  Campaign, whatever that says, are Crossroads' beacon puzzle (its `Beacon 1` to `Beacon 4`
+  are scenery there) and the Backrooms' fuse hunt, whose loot room door is the way out.
 - **Last Light**, the EVAC flare, never happens in Campaign: the helicopter is
   the way out.
 - **Round modifiers** are never rolled in Campaign.
@@ -746,7 +786,7 @@ Rules for everything in this section:
 ```
 ServerStorage
 └── Maps
-    └── Clinton                      ← any map but the Backrooms
+    └── Clinton                      ← any map but the Backrooms, which has its own (below)
         ├── Finale Beacon            ← the radio mast: a Model (or a Folder of parts)
         │   ├── Red Beacon Light     ← one or more, up the mast
         │   ├── Red Beacon Light 2
@@ -1166,8 +1206,8 @@ ReplicatedStorage
 
 ### Which maps host Campaign
 
-- Zombieville, Clinton and Crossroads. **Never the Backrooms**: its row in
-  `src/shared/Config/MapConfig.lua` says `campaign = false`.
+- All four. The Backrooms plays it as [find the way out](#find-the-way-out-the-backrooms):
+  its row in `src/shared/Config/MapConfig.lua` says `wayOut = true`.
 - A new map hosts Campaign as soon as it has its MapConfig row (Claude adds it),
   unless that row says `campaign = false`.
 - The map vote for a Campaign round (it runs with the lobby countdown once
@@ -1336,7 +1376,7 @@ line below.
 
 | Output says | What it means | What to do |
 |---|---|---|
-| `[RoundService] Campaign needs a map other than the Backrooms; starting Classic` | no map that hosts Campaign is in `ServerStorage > Maps` | Check that Zombieville, Clinton or Crossroads is there, under its exact name. |
+| `[RoundService] no map that allows Campaign is loaded; starting Classic` | no map that hosts Campaign is in `ServerStorage > Maps` | Check that Zombieville, Clinton, Crossroads or Backrooms is there, under its exact name. |
 | `[RoundService] Campaign is switched off (CampaignConfig.Enabled); starting Classic` | Campaign was asked for while it is switched off | Set `CampaignConfig.Enabled = true`. |
 | `[CampaignService] no map is loaded at prep, so this Campaign round has no light towers` | the map did not load | Read the map lines above it in the Output. |
 | `[Campaign.Finale] no Finale Beacon, no light tower and no survivor spawn: nothing to send the signal from` | the map has no mast, no room for a tower and no start point | Add a `Finale Beacon`, or SpawnLocations and route markup (docs/MAPS_AND_CRATES.md). |
@@ -1562,8 +1602,8 @@ saw.
       PROGRESS tag wraps onto two lines.
 - [ ] CAMPAIGN is in the Play panel's mode row too.
 - [ ] Alone, a Campaign round starts.
-- [ ] It is on Zombieville, Clinton or Crossroads, never the Backrooms, and its map
-      vote never shows BACKROOMS.
+- [ ] Its map vote shows all four maps, BACKROOMS too. (What follows is Zombieville,
+      Clinton or Crossroads; the Backrooms has its own list, *Find the way out*.)
 - [ ] In the prep the dark towers stand down the route, the card reads
       `LIGHT TOWERS 0/3`, the objective reads `Gear up — light tower 1 is up the
       road` once the ready gate lets go (`Requisition and ready up — wave 1
@@ -1939,7 +1979,7 @@ saw.
       `EndRound` or `EndRound:wipe` test switch (docs/RANDOM_EVENTS.md, *Studio
       test switches*); it skips the finale and the film.
 - [ ] PLAY AGAIN on the poster: the menu opens with a CAMPAIGN countdown, the map
-      vote (no BACKROOMS) opens with it once the 30 seconds after the round are
+      vote opens with it once the 30 seconds after the round are
       up, and the next Campaign round starts about 50 seconds after the last one
       ended.
 - [ ] With two players, only one of them presses PLAY AGAIN: the other goes to the
@@ -1950,8 +1990,8 @@ saw.
       without them.
 - [ ] RETURN on the poster: the menu at once, `CHOOSE A MODE`, no countdown at any
       point.
-- [ ] From the menu, pick CAMPAIGN again: the countdown and the map vote (no
-      BACKROOMS), then a new Campaign round.
+- [ ] From the menu, pick CAMPAIGN again: the countdown and the map vote,
+      then a new Campaign round.
 - [ ] The next round's camera is normal first person.
 
 ### Phone and accessibility
@@ -2062,6 +2102,25 @@ With `Debug.PreviewCutscene` off (as committed):
       `workspace:SetAttribute("FL_CampaignCutsceneAt", nil)` in the command bar.
       Every camera comes back, and the round still ends about 31 seconds after the
       escape began.
+
+### Find the way out
+
+On the Backrooms, picked in a Campaign vote.
+
+- [ ] `TONIGHT'S JOB` comes up at the ready gate: TURN ON THE LIGHTS, POWER THE EXIT DOOR,
+      HOLD OUT, THEN GET OUT. Not a second time in the next round there.
+- [ ] The card reads `GO TO LIGHT 1`, `FOLLOW THE ORANGE CABLE`, and the cable leads there.
+- [ ] No fuse box, paper or door of the Classic hunt can be used.
+- [ ] Light 1, 2 and 3 in turn. The boards are titled `LIGHT 2 · PANEL` and `LIGHT 3 · SWITCHES`,
+      and the note and the tag say LIGHT too.
+- [ ] A light knocked out says `LIGHT 1 WENT OUT`, and it can be turned on again.
+- [ ] After light 3: `THE EXIT DOOR HAS POWER`, the last cable glows, the sign says EXIT DOOR.
+- [ ] `SWITCH ON THE EXIT DOOR` starts the 2:30. At 0:20 the door is open and the card says
+      `GET TO THE DOOR`; at the door, `WAIT AT THE DOOR`.
+- [ ] Everybody there: out at once. One of you stays away: out as the clock ends.
+- [ ] The poster: `ESCAPED`, `LIGHTS 3/3. YOU FOUND THE WAY OUT.`
+- [ ] From the start to the poster nothing says tower, mast or chopper. No helicopter comes.
+- [ ] Classic there afterwards: the fuse hunt, the papers and the loot room work as ever.
 
 ### Before you publish
 

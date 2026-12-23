@@ -43,6 +43,7 @@ local AudioConfig = require(Shared.Config.AudioConfig)
 local DirectorConfig = require(Shared.Config.DirectorConfig)
 local EnchantConfig = require(Shared.Config.EnchantConfig)
 local Enums = require(Shared.Enums)
+local EveryManConfig = require(Shared.Config.EveryManConfig)
 local GameConfig = require(Shared.Config.GameConfig)
 local GoreConfig = require(Shared.Config.GoreConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
@@ -51,6 +52,7 @@ local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local RequisitionConfig = require(Shared.Config.RequisitionConfig)
 local RigUtil = require(Shared.Util.RigUtil)
+local Rivals = require(Shared.Util.Rivals)
 local SettingsConfig = require(Shared.Config.SettingsConfig)
 local Signal = require(Shared.Util.Signal)
 local Types = require(Shared.Types)
@@ -302,6 +304,37 @@ local function personalDamageScale(player: Player?): number
 		return 1
 	end
 	return math.clamp(profile.incomingDamage, 0, 1)
+end
+
+--[[
+	What a hit does to a rival, in EVERY MAN FOR THEMSELVES: the table in EveryManConfig,
+	and never the gun's damage to zombies. `reach` is what the distance and the bodies it
+	went through have left of it. What a caller took off the gun's own number (a broken
+	window, a swing that catches a second one) comes off this as well; what it added does not.
+]]
+local function rivalDamage(
+	baseDamage: number,
+	region: string,
+	definition: any,
+	reach: number,
+	ctx: DamageContext
+): number
+	local share = (ctx :: any).blastShare
+	if isFiniteNumber(share) then
+		return EveryManConfig.Blast * share
+	end
+	-- Before the weapon: a pool burns by the second, whatever was thrown.
+	if ctx.damageType == Enums.DamageType.Fire then
+		return baseDamage * EveryManConfig.Fire
+	end
+	if definition and definition.damage > 0 then
+		local perHit, head = EveryManConfig.hitDamage(definition)
+		return perHit
+			* math.clamp(baseDamage / definition.damage, 0, 1)
+			* reach
+			* (if region == Enums.HitRegion.Head then head else 1)
+	end
+	return math.min(baseDamage, EveryManConfig.Unknown)
 end
 
 --[[ `named` is what this body should be CALLED: the kind's display name, with
@@ -609,16 +642,18 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 
 	-- ── 3. distance falloff, then penetration falloff ────────────────────────
 	local definition = if typeof(ctx.weaponId) == "string" then WeaponConfig.get(ctx.weaponId) else nil
+	local reach = 1
 	if definition then
 		local distance = if isFiniteNumber(ctx.distance) then math.max(ctx.distance, 0) else 0
-		damage *= WeaponConfig.getFalloffMultiplier(definition, distance)
+		reach = WeaponConfig.getFalloffMultiplier(definition, distance)
 
 		local pierced = if isFiniteNumber(ctx.piercedCount)
 			then math.max(math.floor(ctx.piercedCount), 0)
 			else 0
 		if pierced > 0 then
-			damage *= definition.penetrationFalloff ^ pierced
+			reach *= definition.penetrationFalloff ^ pierced
 		end
+		damage *= reach
 	end
 
 	--[[
@@ -661,7 +696,18 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 	-- ── 4. resistance, friendly fire, difficulty ─────────────────────────────
 	if isSurvivor then
 		local difficulty = difficultyProfile()
-		if isFriendlyFire then
+		if isFriendlyFire and ctx.attacker ~= player and Rivals.isOn() then
+			--[[ Nobody's friend. Not while either of them has only just come back, nor before
+			     the fight is open or after it is won: then it is refused, and nobody is told
+			     off for it. Your own blast goes by the rules below, as in every mode. ]]
+			if not Rivals.canHurt(ctx.attacker, player :: Player) then
+				return Types.blockedResult(healthBefore)
+			end
+			damage = rivalDamage(baseDamage, region, definition, reach, ctx)
+			local applied: any = ctx
+			-- SurvivorService would scale it down once more.
+			applied.friendlyFireApplied = true
+		elseif isFriendlyFire then
 			--[[
 				Friendly fire, off.
 
@@ -730,7 +776,10 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 				coming IN. A survivor's outgoing damage, their teammates' health and
 				the Director's pacing are all untouched by it.
 			]]
-			damage *= personalDamageScale(player)
+			-- Not against rivals: everybody meets the same zombies there.
+			if not Rivals.isOn() then
+				damage *= personalDamageScale(player)
+			end
 		end
 	else
 		damage *= (infectedDefinition :: any).damageResistance
@@ -781,7 +830,9 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 	-- ── 7. gore ──────────────────────────────────────────────────────────────
 	-- Survivors are excluded on purpose: a dead survivor is still a defib target
 	-- and their body belongs to SurvivorService until the round says otherwise.
-	if result.killed and not isSurvivor then
+	-- Not in EVERY MAN FOR THEMSELVES: nobody comes for them there, and a rival goes
+	-- down like anything else that is shot.
+	if result.killed and (not isSurvivor or Rivals.isOn()) then
 		local maxHealth = math.max(humanoid.MaxHealth, 1)
 		if shot and not shot.settled then
 			--[[ Held until the blast has landed, so the roll can count the
@@ -804,7 +855,9 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 		else
 			rollGore(target, ctx, result, maxHealth, enchant, result.overkill)
 		end
-	elseif not isSurvivor and result.dealt > 0 then
+	elseif
+		result.dealt > 0 and (not isSurvivor or (Rivals.isOn() and isFriendlyFire and ctx.attacker ~= player))
+	then
 		-- Blood on a hit that did not kill. GoreService owns the blood on a kill
 		-- (processKill sprays its own), so this is the only path that would
 		-- otherwise leave a wounded body dry. It is throttled by
@@ -979,6 +1032,8 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 			damage = result.dealt,
 			killed = result.killed,
 			isHeadshot = isHeadshot,
+			-- Who it was, on every hit on another player. Only EVERY MAN FOR THEMSELVES has them.
+			rival = if player and player ~= attacker then player.DisplayName else nil,
 			position = ctx.hitPosition,
 			--[[ What did it, so the client can give a melee connect its own weight.
 			     A bullet's feedback is the recoil and the report; a swing has
@@ -1195,7 +1250,9 @@ function DamageService:applyExplosion(
 				direction = direction,
 				distance = distance,
 				piercedCount = 0,
-			})
+				-- What it is worth against a rival, whoever's blast it is (rivalDamage).
+				blastShare = if damageType == Enums.DamageType.Fire then nil else falloff,
+			} :: any)
 		)
 
 		if not result.blocked then

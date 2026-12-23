@@ -367,7 +367,9 @@ to rename anything inside it.
 **A folder or model straight under the map is the exception.** Its name says how you
 file the level, not what every face in it is. The Backrooms keeps its geometry in one
 called `Walls`, and when that counted, the map had no floor anywhere and not one
-zombie on it. So name the models *inside* a container like that, or the parts.
+zombie on it. So name the models *inside* a container like that, or the parts. The
+Campaign's own search for floor (`ModelKit.blockedSurface`) makes the same exception on
+the Backrooms, or not one light would find a place there.
 
 ```
 Backrooms

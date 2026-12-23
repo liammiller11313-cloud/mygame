@@ -221,11 +221,16 @@ def to_py(expr):
     expr = re.sub(r"\b(MENU|LAYOUT|TEXT|SHEET|TEN)\.(\w+)", r"\1['\2']", expr)
     expr = expr.replace("inset.top", "inset_top")
     expr = expr.replace("math.clamp(", "clamp(").replace("math.max(", "max(").replace("math.min(", "min(")
+    expr = expr.replace("math.ceil(", "ceil(")
     return inline_ifs(expr.replace("~=", "!="))
 
 
 def clamp(value, low, high):
     return min(max(value, low), high)
+
+
+def ceil(value):
+    return int(-(-value // 1))
 
 
 def frange(low, high, step):
@@ -246,9 +251,13 @@ PINS = (
         "local rowTop = headingTop + backHeight + MENU.HEADING_GAP",
         "local rowBottom = navTop - LAYOUT.ElementGap",
         "local cardGap = if compact then MENU.ROW_GAP_COMPACT * referenceWidth else MENU.ROW_GAP",
-        "local cardWidth = math.min((MENU.ROW_WIDTH * referenceWidth - (count - 1) * cardGap) / count, "
+        "local slim = (MENU.ROW_WIDTH * referenceWidth) / count - MENU.ROW_GAP < MENU.CARD_LEAST_WIDTH",
+        "local across = if count > 3 and slim then 2 else count",
+        "local down = math.ceil(count / across)",
+        "local cardWidth = math.min((MENU.ROW_WIDTH * referenceWidth - (across - 1) * cardGap) / across, "
         "MENU.CARD_MAX_WIDTH)",
-        "local cardHeight = math.min(rowBottom - rowTop, MENU.CARD_MAX_HEIGHT)",
+        "local cardHeight = math.min((rowBottom - rowTop - (down - 1) * rowGap) / down, MENU.CARD_MAX_HEIGHT)",
+        "rowTop + (index - 1) // across * (cardHeight + rowGap)",
         "playButton.Position = UDim2.new(MENU.COLUMN_X + playWidth * 0.5, 0, 0, playTop + playHeight * 0.5)",
         "playButton.Size = UDim2.new(playWidth, 0, 0, playHeight)",
         "entry.button.Size = UDim2.fromOffset(cardWidth, cardHeight)",
@@ -276,8 +285,8 @@ PINS = (
 # order the function works it out.
 MENU_READS = (
     "compact", "titleLine", "top", "topBar", "titleBottom", "navTop", "bandTop", "room", "playHeight", "playTop",
-    "backHeight", "headingTop", "rowTop", "rowBottom", "cardGap", "cardWidth", "cardHeight",
-    "rowWidth", "wide", "narrow", "full", "tiny", "offered",
+    "backHeight", "headingTop", "rowTop", "rowBottom", "cardGap", "slim", "across", "down",
+    "cardWidth", "rowGap", "cardHeight", "rowWidth", "wide", "least", "all", "listed", "narrow", "full", "tiny", "offered",
 )
 SHEET_READS = (
     "width", "top", "height", "capped", "pad", "stillHeight", "short", "right", "tall", "gap", "headerRow", "y",
@@ -330,7 +339,7 @@ def menu_checks():
     folded, sheet_folded = tight(columns), tight(poster)
     # The few that are not a `local` of their own.
     single = {
-        "a card's x": grab(folded, r"entry\.button\.Position = UDim2\.fromOffset\((.*?), rowTop\)"),
+        "a card's x": grab(folded, r"entry\.button\.Position = UDim2\.fromOffset\((.*?), rowTop \+ "),
         "PLAY's width": grab(folded, r"local playWidth = (if .*?) playButton\.Position"),
         "the name's row": grab(sheet_folded, r"local nameRow = (if .*?) local size"),
         "the room the optional rows get": grab(sheet_folded, r"local free = (.*?) local function claim"),
@@ -349,17 +358,17 @@ def menu_checks():
     if not check(not missing, f"the menu's model cannot find {', '.join(missing)}") or not menu_code or not sheet_code:
         return
     single = {name: compile(to_py(rule), name, "eval") for name, rule in single.items()}
-    tables = dict(MENU=MENU, TEXT=TEXT, LAYOUT=LAYOUT, CINEMA=CINEMA, SHEET=SHEET, TEN=TEN, clamp=clamp)
+    tables = dict(MENU=MENU, TEXT=TEXT, LAYOUT=LAYOUT, CINEMA=CINEMA, SHEET=SHEET, TEN=TEN, clamp=clamp, ceil=ceil)
     lines = {name: eval(single[name], dict(tables))
              for name in ("TITLE_LINE", "TITLE_LINE_COMPACT", "DIGIT_FOOT", "TAPE_GAP")}
 
-    def lay(R, W, count):
+    def lay(R, W, count, alone=True):
         """The menu at R reference px tall and W wide, with `count` modes: layoutColumns' names,
-        and the sheet's under "sheet"."""
+        and the sheet's under "sheet". `alone` is nobody in the player's party, who has QUICK MATCH too."""
         # The factor is the real height over ReferenceHeight between its two ends, so every screen
         # between them is ReferenceHeight tall; the smaller factor is the taller bar.
         factor = SCALE["Min"] if R <= SCALE["ReferenceHeight"] else SCALE["Max"]
-        env = dict(tables, **lines, referenceHeight=R, referenceWidth=W, count=count, inset_top=TOP_BAR / factor)
+        env = dict(tables, **lines, referenceHeight=R, referenceWidth=W, count=count, alone=alone, inset_top=TOP_BAR / factor)
         for name, code in menu_code:
             env[name] = eval(code, env)
         env["playWidth"] = eval(single["PLAY's width"], env)
@@ -384,19 +393,19 @@ def menu_checks():
     for shape, aspect in aspects.items():
         for R in frange(480, 1600, 0.5):
             W = R * aspect
-            for count in (2, 3):
-                g = lay(R, W, count)
+            for count, alone in ((2, True), (3, True), (4, True), (4, False)):
+                g = lay(R, W, count, alone)
                 sheet, cards, faults = g["sheet"], g["cards"], []
-                last = cards[-1] + g["cardWidth"]
+                last = max(cards) + g["cardWidth"]
                 # A. the cards in their band
                 if g["rowTop"] < g["headingTop"] + g["backHeight"] - 1e-6:
                     faults.append("the cards start inside the heading row")
-                if g["rowTop"] + g["cardHeight"] > g["navTop"] - LAYOUT["ElementGap"] + 1e-6:
+                if g["rowTop"] + g["down"] * g["cardHeight"] + (g["down"] - 1) * g["rowGap"] > g["navTop"] - LAYOUT["ElementGap"] + 1e-6:
                     faults.append("the cards run into the nav row")
                 if min(g["cardWidth"], g["cardHeight"]) < MENU["ENTRY_TAP_MIN"] - 1e-6:
                     faults.append("a card is under MENU.ENTRY_TAP_MIN on its short side")
                 # B. apart, in their share, and clear of the sheet
-                if any(after - before <= g["cardWidth"] for before, after in zip(cards, cards[1:])):
+                if any(after - before <= g["cardWidth"] for before, after in zip(cards, cards[1 : g["across"]])):
                     faults.append("two cards touch")
                 if last > (MENU["COLUMN_X"] + MENU["ROW_WIDTH"]) * W + 1e-6:
                     faults.append("the cards run past their share of the width")
@@ -416,7 +425,7 @@ def menu_checks():
                     faults.append("LAST TEN's tape runs into the countdown's caption")
                 # F. the heading row
                 if not g["offered"]:
-                    faults.append("the heading row has no room for PARTY, JOIN CODE and SERVERS in any tier")
+                    faults.append("the heading row has no room for its buttons in any tier")
                 elif back_width(g) + (g["wide"] if g["full"] else g["narrow"]) >= g["rowWidth"]:
                     faults.append("the heading row's buttons run into BACK")
                 for fault in faults:
@@ -433,11 +442,11 @@ def menu_checks():
     check(MENU["BACK_HEIGHT_COMPACT"] >= MENU["ENTRY_TAP_MIN"],
           f"MENU.BACK_HEIGHT_COMPACT is {MENU['BACK_HEIGHT_COMPACT']:g}, under MENU.ENTRY_TAP_MIN: a phone's heading "
           "row would be too small to tap")
-    for count in (2, 3):
+    for count in (2, 3, 4):
         g = lay(360 / floor, 640 / floor, count)
         suffix = "" if g["full"] else "_SHORT"
         sizes = {"a mode card": min(g["cardWidth"], g["cardHeight"]), "BACK": min(back_width(g), g["backHeight"])}
-        for name in ("PARTY", "JOIN", "SERVERS"):
+        for name in ("QUICK", "PARTY", "JOIN", "SERVERS"):
             sizes[name] = min(MENU[f"{name}_WIDTH{suffix}"], g["backHeight"])
         for name, size in sizes.items():
             check(size * floor >= TAP - 1e-6, f"at 640x360 with {count} modes {name} is {size * floor:.1f} real px on "
@@ -537,7 +546,7 @@ GUARDS = (
      "return nil end return mode",
      "matchmaking no longer refuses Campaign while CampaignConfig.Enabled is off"),
     (MATCHMAKING, "return if mode == MODES.Versus then GameModeConfig.Versus elseif mode == MODES.Campaign then "
-     "GameModeConfig.Campaign else GameModeConfig.Classic",
+     "GameModeConfig.Campaign elseif mode == EVERYMAN then GameModeConfig.EveryMan else GameModeConfig.Classic",
      "modeConfig no longer gives Versus and Classic their own headcounts"),
     # Two doors: what this server advertises to others, and what it offers a player who is already in it.
     (MATCHMAKING, "if running == MODES.Campaign then local state = "
@@ -546,7 +555,7 @@ GUARDS = (
      "a Campaign round no longer stops taking strangers from other servers once every tower has been lit, or "
      "its rule has reached another mode"),
     (MATCHMAKING, "if running == MODES.Versus then return roundWaveIndex() <= MM.JoinInProgressUntilWave end "
-     "return roundWaveIndex() < GameModeConfig.getWaveCount() end",
+     "if running == EVERYMAN then return roundWaveIndex() <= 1 end return roundWaveIndex() < GameModeConfig.getWaveCount() end",
      "strangers are sent into Versus past its early waves, or into Classic's last wave, which has no breather "
      "after it for them to join at"),
     (MATCHMAKING, 'if roundMode() == MODES.Versus or not service or typeof(service.hasWayIn) ~= "function" then '
@@ -559,6 +568,7 @@ GUARDS = (
      "one of two friends to a server full of strangers"),
     (MATCHMAKING, "if state == Enums.RoundState.InProgress then if mode == MODES.Versus then "
      'return typeof(entry.waveIndex) == "number" and entry.waveIndex <= MM.JoinInProgressUntilWave end '
+     'if mode == EVERYMAN then return typeof(entry.waveIndex) == "number" and entry.waveIndex <= 1 end '
      "return true end",
      "the server browser no longer keeps the wave rule for Versus entries, or keeps it for the others (their "
      "servers take an entry down as their own door shuts)"),
@@ -609,8 +619,8 @@ GUARDS = (
      "admittedMidRound[player] == true end",
      "isAdmitted no longer reads the admissions alone"),
     # A teleported arrival is admitted once its client has booted, never at PlayerAdded.
-    (MATCHMAKING, "if roundIsRunning() and isJoinableHere(mode) then if booted[player] then admit(player, mode) "
-     "else arriving[player] = mode end end",
+    (MATCHMAKING, "if mode == EVERYMAN or (roundIsRunning() and isJoinableHere(mode)) then arriving[player] = mode "
+     "if booted[player] then self:onClientBooted(player) end end",
      "seedFromJoinData admits a teleported arrival before its client has booted again (a Campaign breather "
      "would spawn a body standing still on a loading screen into the next wave), or no longer remembers it"),
     # A party's own server: START speaks for its first round alone, and nobody in it is sent to strangers.
@@ -625,7 +635,8 @@ GUARDS = (
      "candidates = if together then {} else browse(mode)",
      "a player who is here with friends is sent to a stranger's server for picking a mode this one is not on"),
     (MATCHMAKING, "booted[player] = true local mode = arriving[player] if mode ~= nil then arriving[player] = nil "
-     "if roundIsRunning() and isJoinableHere(mode) then admit(player, mode) end return end",
+     "if roundIsRunning() and isJoinableHere(mode) then admit(player, mode) elseif mode == EVERYMAN and not "
+     "roundIsRunning() and othersAsking(player) > 0 then admit(player, mode)",
      "onClientBooted no longer lets a remembered arrival in only once, and only into a round still running "
      "that still takes that mode"),
     (MATCHMAKING, "local ok, back = pcall(service.isComingBack, service, player) if ok and back == true then "
@@ -674,10 +685,11 @@ GUARDS = (
      "beginCampaignFinale's wave, so the card would go on promising a breather until the next wave; or not as a "
      "breather starts, and it would call that a wave in progress"),
     (SPECTATE, 'local between = Attributes.get(Workspace, GA.WavePhase, "") == "Breather" text = if '
-     'Attributes.get(Workspace, GA.CampaignPowered, false) == true then "FINALE IN PROGRESS" elseif wave <= 0 then '
+     'Attributes.get(Workspace, GA.CampaignPowered, false) == true then "FINALE IN PROGRESS" elseif Rivals.isOn() then "ROUND IN PROGRESS" elseif wave <= 0 then '
      '"ROUND IN PROGRESS" else string.format(if between then "WAVE %d CLEARED" else "WAVE %d IN PROGRESS", wave)',
      "the late card calls a breather, or the finale, a wave in progress, beside a wave box that says otherwise"),
-    (DEATH, "function DeathNotice.wayBack(player: Player): string if Attributes.get(player, PA.Eliminated, false) == "
+    (DEATH, 'function DeathNotice.wayBack(player: Player): string if Rivals.isOn() then return if RivalsKit.isWaiting(player) '
+     'then string.format("BACK IN %d", RivalsKit.backIn(player)) else "" end if Attributes.get(player, PA.Eliminated, false) == '
      'true or not DeathNotice.othersStand(player) then return "" end',
      "a dead survivor is promised the next breather with nobody left standing: the round is lost in a moment"),
     (SPECTATE, "state.dropIn = payload.dropIn == true",
@@ -738,7 +750,7 @@ def main():
             print(f"  - {problem}", file=sys.stderr)
         return 1
     print(
-        "campaign lobby: with two modes or three, the cards, the heading row, PLAY and the NOW SHOWING sheet fit, "
+        "campaign lobby: with two, three or four modes, the cards, the heading row, PLAY and the NOW SHOWING sheet fit, "
         "stay apart and are thumb-sized on every screen from 480 to 1600 reference px tall and 4:3 to 21:9; "
         f"{sum(len(pins) for _, _, pins in PINS)} layout statements and {len(GUARDS)} menu, vote, matchmaking, arrival, "
         "spectate and pause guards hold"

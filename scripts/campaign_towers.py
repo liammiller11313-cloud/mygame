@@ -1246,10 +1246,14 @@ GATES = (
 TOWER_GUARDS = (
     (
         "local finished, why = pcall(function() setAttribute(model, TA.Index, index) "
-        "setAttribute(model, TA.Radius, TOWERS.Radius) Towers.apply(tower) end) "
+        "setAttribute(model, TA.Radius, radius) Towers.apply(tower) end) "
         "if not finished then Towers.destroy(tower) error(why, 0) end return tower end",
         "Towers.build no longer takes a half-built tower down and rethrows: a throw there would leave its model in "
         "FL_Campaign.Towers and its item pads reserved for every later round, Classic included",
+    ),
+    (
+        "local radius = if indoors then CampaignConfig.Maze.Radius else TOWERS.Radius",
+        "Towers.build gives a light tower some other circle than TOWERS.Radius, or a work light another than Maze.Radius",
     ),
 )
 

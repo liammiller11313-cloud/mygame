@@ -1,6 +1,6 @@
 --!strict
 --[[
-	ModeCards — the three mode one-sheets on the menu's mode page.
+	ModeCards — the four mode one-sheets on the menu's mode page.
 
 	── WHAT IS WHOSE ───────────────────────────────────────────────────────────
 	MainMenuController makes each card's button, places and sizes it, and hears
@@ -18,6 +18,7 @@
 	    CLASSIC    a tube for every wave there is to survive
 	    VERSUS     the survivors and the infected, either side of the tape
 	    CAMPAIGN   the light towers, wired to the mast
+	    EVERY MAN  one who is still standing, and three who are not
 
 	Each motif is laid out in a MotifWidth x MotifHeight box with a UIScale on
 	it and fitted to the room the card leaves; a card too small for one goes
@@ -360,10 +361,47 @@ local function drawTowers(box: Frame): { Light }
 	return lights
 end
 
+--[[ Four of them, and only one in white. Looked at, the others go out one after the
+     other, and the one who is left stands in the menu's orange. ]]
+local function drawLast(box: Frame): { Light }
+	local lights = {}
+	local head, body = CARD.FigureHead, CARD.FigureBody
+	local pitch = body + CARD.FigureGap
+	local tall = head + 3 + CARD.FigureHeight
+	local left = (CARD.MotifWidth - 4 * pitch + CARD.FigureGap) / 2
+	local top = (CARD.MotifHeight - tall) / 2
+	for index = 1, 4 do
+		local last = index == 2
+		local parts = {
+			Widgets.frame(box, "Head", if last then COLOR.TextPrimary else COLOR.TextDim, 0),
+			Widgets.frame(box, "Body", if last then COLOR.TextPrimary else COLOR.TextDim, 0),
+		}
+		local x = left + (index - 1) * pitch
+		put(parts[1], x + (body - head) / 2, top, head, head)
+		put(parts[2], x, top + head + 3, body, CARD.FigureHeight)
+		Widgets.round(parts[1], head / 2)
+		Widgets.round(parts[2], 6)
+		table.insert(lights, {
+			delay = if last then 0.18 else (if index == 1 then 0 else (index - 2) * 0.06),
+			rest = false,
+			lit = false,
+			write = function(lit: boolean)
+				for _, part in parts do
+					part.BackgroundColor3 = if last
+						then (if lit then COLOR.Accent else COLOR.TextPrimary)
+						else (if lit then COLOR.Border else COLOR.TextDim)
+				end
+			end,
+		})
+	end
+	return lights
+end
+
 local MOTIFS: { [string]: (box: Frame) -> { Light } } = {
 	[MODES.Classic] = drawTubes,
 	[MODES.Versus] = drawSides,
 	[MODES.Campaign] = drawTowers,
+	[MODES.EveryMan] = drawLast,
 }
 
 -- ── drawing ─────────────────────────────────────────────────────────────────
@@ -623,9 +661,17 @@ end
 --[[ The card's rows for a button this size, in reference px: the number and the
      tag along the top, the title over the pitch and the facts at the foot, and
      the motif in whatever room is left between. The pitch only on a card tall
-     enough for it, and on a phone neither it nor the facts. ]]
+     enough for it, and on a phone neither it nor the facts.
+
+     A card much wider than it is tall (four modes on a tablet or a phone stand two over
+     two) has its motif at the right, over the words' own line, and none where the title
+     needs the whole width. A title with a line break in it has two rows, the lower one on
+     the line where the other cards' titles stand. ]]
 function ModeCards.layout(_self: ModeCards, card: Card, width: number, height: number, compact: boolean)
 	card.slide = if compact then CARD.SlideFromCompact else CARD.SlideFrom
+	-- Two over two in a low window: the rows of a phone's card, and no number where even they are too many.
+	compact = compact or height < CARD.FactsAt
+	card.number.Visible = height >= CARD.NumberAt
 	local pad = if compact then CARD.PadCompact else CARD.Pad
 	local inner = width - 2 * pad
 	putLine(card.number, pad, pad, inner, CARD.NumberRow)
@@ -659,19 +705,55 @@ function ModeCards.layout(_self: ModeCards, card: Card, width: number, height: n
 		foot -= GAP
 	end
 	local titleRow = if compact then CARD.TitleRowCompact else CARD.TitleRow
-	foot -= titleRow
 	local most = if compact then CARD.TitleSizeCompact else CARD.TitleSize
-	fit(card.title, FONT.Display, inner, nil, most, CARD.TitleMin, BOLD)
-	-- One that had to step down stands on the same line as the cards beside it.
-	putLine(card.title, pad, foot + (most - card.title.TextSize) * LETTER_FOOT, inner, titleRow)
+	local roomTop = pad + (if card.number.Visible then CARD.NumberRow + GAP else 0)
+	local lines = select(2, string.gsub(card.title.Text, "\n", "")) + 1
+	local lying = width > height * CARD.LyingAt
+	if lying then
+		titleRow = math.min(titleRow, (foot - roomTop) / lines)
+		most = math.min(most, CARD.TitleSizeLying)
+	end
+	if lines > 1 then
+		fit(card.title, FONT.Display, inner, nil, math.min(most, titleRow), CARD.TitleMin, BOLD)
+		-- As tall as its lines are, and its last line where a title of one line has it.
+		local size = card.title.TextSize
+		local block = lines * size
+		put(
+			card.title,
+			pad,
+			foot - titleRow / 2 + (most - size) * LETTER_FOOT + size / 2 - block - SPARE / 2,
+			inner,
+			block + SPARE
+		)
+		foot -= math.max(block, titleRow)
+	else
+		foot -= titleRow
+		fit(card.title, FONT.Display, inner, nil, most, CARD.TitleMin, BOLD)
+		-- One that had to step down stands on the same line as the cards beside it.
+		putLine(card.title, pad, foot + (most - card.title.TextSize) * LETTER_FOOT, inner, titleRow)
+	end
 
-	local roomTop = pad + CARD.NumberRow + GAP
 	local room = foot - GAP - roomTop
 	local scale = math.min(inner / CARD.MotifWidth, room / CARD.MotifHeight, CARD.MotifScaleMax)
+	local x, y = width / 2, roomTop + room / 2
+	if lying then
+		local ok, bounds = pcall(
+			TextService.GetTextSize,
+			TextService,
+			card.title.Text,
+			card.title.TextSize,
+			FONT.Display,
+			UNBOUND
+		)
+		local free = inner - GAP * 2 - (if ok then bounds.X * BOLD else inner)
+		local under = height - pad - roomTop
+		scale = math.min(free / CARD.MotifWidth, under / CARD.MotifHeight, CARD.MotifScaleMax)
+		x, y = width - pad - CARD.MotifWidth * scale / 2, roomTop + under / 2
+	end
 	card.motif.Visible = not card.pictured and scale >= CARD.MotifScaleMin
 	if card.motif.Visible then
 		card.motifScale.Scale = scale
-		card.motif.Position = UDim2.fromOffset(width / 2, roomTop + room / 2)
+		card.motif.Position = UDim2.fromOffset(x, y)
 	end
 end
 

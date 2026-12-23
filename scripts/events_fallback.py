@@ -598,7 +598,8 @@ GUARDS = (
         "drop-start-declines",
         SUPPLY,
         "function SupplyDrop.start(",
-        r"^function SupplyDrop\.start\(context: any\) local points = clearPoints\(\) if #points == 0 then return "
+        r"^function SupplyDrop\.start\(context: any\) local points = if context\.marker then \{context\.marker\} "
+        r"else clearPoints\(\) if #points == 0 then return "
         r"false, SupplyDrop\.explain\(\) end" + GAP + r'if not placer or typeof\(placer\.spawnPickup\) ~= "function" '
         r"then return false, " + GAP + r"if #spawned == 0 then return false, ",
         "SupplyDrop.start no longer declines (false, why) with no clear pad, no ItemPlacer, or nothing built",
@@ -998,6 +999,8 @@ def lamps_checks():
                 continue
             code = tight(raw)
             mine = relative == os.path.join(*LAMPS)
+            # Campaign's Maze.survey is another thing: a walk with a limit of its own (Maze.MostSeconds).
+            code = re.sub(r"\bMaze\.survey\b", "", code)
             survey += [relative] * len(re.findall(r"\.survey\b", code.replace("function Lamps.survey(", "") if mine else code))
             build += [relative] * len(re.findall(r"\bLamps\.build\(", code.replace("function Lamps.build(", "") if mine else code))
     check(

@@ -11,6 +11,9 @@
 	wave ends (GameModeConfig's BreatherRespawnsDead), in Classic and in Campaign.
 	It used to say WAITING FOR RESCUE, which is about the closets of a map that has
 	them, and no map in the game does.
+
+	In EVERY MAN FOR THEMSELVES nobody waits for a breather or for anybody: six seconds, by
+	the server's own stamp, for as long as there is a life left.
 ]]
 
 local Players = game:GetService("Players")
@@ -22,6 +25,9 @@ local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
+local Rivals = require(Shared.Util.Rivals)
+
+local RivalsKit = require(script.Parent.RivalsKit)
 
 local GA = Attributes.Game
 local PA = Attributes.Player
@@ -48,6 +54,11 @@ end
      out of lives, nobody left standing, or in Versus, where a dead survivor's
      next body is the other team's. ]]
 function DeathNotice.wayBack(player: Player): string
+	if Rivals.isOn() then
+		return if RivalsKit.isWaiting(player)
+			then string.format("BACK IN %d", RivalsKit.backIn(player))
+			else ""
+	end
 	if Attributes.get(player, PA.Eliminated, false) == true or not DeathNotice.othersStand(player) then
 		return ""
 	end
@@ -68,6 +79,13 @@ end
      DeathsPerRound), so the last one is said in as many words, while the player
      still has a say in the matter. ]]
 function DeathNotice.lives(player: Player): string
+	if Rivals.isOn() then
+		local count = RivalsKit.livesOf(player)
+		return if count <= 0
+			then ""
+			elseif count == 1 then "LAST LIFE"
+			else string.format("%d LIVES LEFT", count)
+	end
 	if Attributes.get(player, PA.Eliminated, false) == true or not DeathNotice.othersStand(player) then
 		return ""
 	end

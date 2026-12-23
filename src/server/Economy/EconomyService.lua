@@ -44,6 +44,7 @@ local EconomyConfig = require(Shared.Config.EconomyConfig)
 local Enums = require(Shared.Enums)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 
 local GA = Attributes.Game
@@ -177,6 +178,64 @@ local function markPresent()
 	end
 end
 
+--[[ What the round was worth to one player, paid and said. `won` is their own result (wonFor,
+     below), `waves` what the round reached. `early` is settleEarly's: they are on their way out,
+     and that they took part is known. ]]
+local function settleOne(player: Player, won: boolean, waves: number, early: boolean?)
+	local profiles = Registry.find("ProfileService")
+	local stats = Registry.find("StatsService")
+	--[[ Not here for the round, not paid for it. See `present`: without this
+	     the biggest single payout in the game goes to anyone who arrives
+	     while the scoreboard is up. ]]
+	if not present[player] then
+		return
+	end
+	--[[ Nor anybody who walked out (LEAVE MATCH) and sat the end out in the
+	     menu: the flag outlives the round they left, so this also skips a
+	     whole round watched from the menu. A wipe sets it for everybody, but
+	     only once the scoreboard has had its seconds, after this. ]]
+	if not early and player:GetAttribute(Attributes.Player.LeftMatch) == true then
+		return
+	end
+	--[[ Nor anybody who was never in it: arrived while it ran, never picked
+	     a mode, and read the menu to the end. That one has walked out of
+	     nothing, so the flag above says nothing about them. Dead on wave
+	     two, or in for the last minute, is still in it. ]]
+	if not early and stats and typeof(stats.tookPart) == "function" and not stats:tookPart(player) then
+		return
+	end
+	local rivals = if Rivals.isOn() then Registry.find("EveryManService") else nil
+	local entry = tallyFor(player)
+	local total = if rivals
+		then rivals:payFor(player) -- by place, and nothing for the stages: everybody who lives sees them
+		else (if won then EconomyConfig.VictoryBonus else EconomyConfig.DefeatBonus)
+			+ EconomyConfig.WaveBonus * waves
+	pay(player, total, "bonus")
+
+	Remotes.Event.RoundPayout:FireClient(player, {
+		kills = entry.kills,
+		bonus = entry.bonus,
+		waves = waves,
+		--[[ THIS player's result, not the round's. In Versus they differ for
+		     half the server — see wonFor above. Nothing on the client reads
+		     it yet; it is sent correct rather than sent wrong and waiting to
+		     be discovered by whatever reads it first. ]]
+		victory = won,
+		total = earnedThisRound(entry),
+		balance = if profiles then profiles:getDollars(player) else 0,
+	})
+
+	--[[ Written out now rather than at the next autosave. A player who
+	     closes the game on the scoreboard has just finished a round, and it
+	     is the one moment where losing a minute of progress would be
+	     obvious and unforgivable. ]]
+	if profiles then
+		task.spawn(function()
+			profiles:flush(player)
+		end)
+	end
+end
+
 --[[
 	The round bonus, and the report.
 
@@ -215,57 +274,16 @@ local function onRoundEnded(outcome: string)
 		else function(_player: Player): boolean
 			return victory
 		end
+	-- And everybody but one has lost in EVERY MAN FOR THEMSELVES.
+	local rivals = if Rivals.isOn() then Registry.find("EveryManService") else nil
+	if rivals then
+		wonFor = function(player: Player): boolean
+			return rivals:wonLastRound(player) == true
+		end
+	end
 
-	local profiles = Registry.find("ProfileService")
-	local stats = Registry.find("StatsService")
 	for _, player in Players:GetPlayers() do
-		--[[ Not here for the round, not paid for it. See `present`: without this
-		     the biggest single payout in the game goes to anyone who arrives
-		     while the scoreboard is up. ]]
-		if not present[player] then
-			continue
-		end
-		--[[ Nor anybody who walked out (LEAVE MATCH) and sat the end out in the
-		     menu: the flag outlives the round they left, so this also skips a
-		     whole round watched from the menu. A wipe sets it for everybody, but
-		     only once the scoreboard has had its seconds, after this. ]]
-		if player:GetAttribute(Attributes.Player.LeftMatch) == true then
-			continue
-		end
-		--[[ Nor anybody who was never in it: arrived while it ran, never picked
-		     a mode, and read the menu to the end. That one has walked out of
-		     nothing, so the flag above says nothing about them. Dead on wave
-		     two, or in for the last minute, is still in it. ]]
-		if stats and typeof(stats.tookPart) == "function" and not stats:tookPart(player) then
-			continue
-		end
-		local entry = tallyFor(player)
-		local base = if wonFor(player) then EconomyConfig.VictoryBonus else EconomyConfig.DefeatBonus
-		local total = base + EconomyConfig.WaveBonus * waves
-		pay(player, total, "bonus")
-
-		Remotes.Event.RoundPayout:FireClient(player, {
-			kills = entry.kills,
-			bonus = entry.bonus,
-			waves = waves,
-			--[[ THIS player's result, not the round's. In Versus they differ for
-			     half the server — see wonFor above. Nothing on the client reads
-			     it yet; it is sent correct rather than sent wrong and waiting to
-			     be discovered by whatever reads it first. ]]
-			victory = wonFor(player),
-			total = earnedThisRound(entry),
-			balance = if profiles then profiles:getDollars(player) else 0,
-		})
-
-		--[[ Written out now rather than at the next autosave. A player who
-		     closes the game on the scoreboard has just finished a round, and it
-		     is the one moment where losing a minute of progress would be
-		     obvious and unforgivable. ]]
-		if profiles then
-			task.spawn(function()
-				profiles:flush(player)
-			end)
-		end
+		settleOne(player, wonFor(player), waves)
 	end
 end
 
@@ -370,6 +388,15 @@ function EconomyService:award(player: Player, amount: number): number
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
+
+--[[ Out of lives in EVERY MAN FOR THEMSELVES, and off to find another match while this one runs:
+     their place is settled, so it is paid now, and not again at the end. ]]
+function EconomyService:settleEarly(player: Player)
+	if Rivals.isOn() and present[player] then
+		settleOne(player, false, Attributes.get(Workspace, GA.WaveIndex, 0), true)
+		present[player] = nil
+	end
+end
 
 function EconomyService:init() end
 

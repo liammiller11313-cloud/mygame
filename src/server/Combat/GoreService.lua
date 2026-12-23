@@ -111,6 +111,7 @@ local InfectedConfig = require(Shared.Config.InfectedConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local RigUtil = require(Shared.Util.RigUtil)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 local Types = require(Shared.Types)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
@@ -603,6 +604,21 @@ function GoreService:start()
 			task.delay(0, function()
 				self:_takeStray(model, ctx)
 			end)
+		end))
+	end
+
+	--[[ And of a player who has fallen in EVERY MAN FOR THEMSELVES, to the dark or to a drop,
+	     which DamageService never hears of either. Everywhere else a survivor's body is
+	     SurvivorService's. ]]
+	local survivors = Registry.find("SurvivorService")
+	if survivors and survivors.died then
+		self._trove:add(survivors.died:connect(function(player: Player, ctx: any)
+			local model = player.Character
+			if model and Rivals.isOn() then
+				task.delay(0, function()
+					self:_takeStray(model, Types.newDamageContext(ctx))
+				end)
+			end
 		end))
 	end
 
@@ -1107,8 +1123,12 @@ function GoreService:processKill(model: Model, ctx, result, stray: boolean?)
 	-- Asked to burst, and staying whole: it is thrown as hard as one that would have.
 	local heavy = GoreConfig.staysWhole() and level == LEVEL.Gib
 	if level == LEVEL.Gib or level == LEVEL.Dismember then
-		local may = archetype == nil
-			or (if level == LEVEL.Gib then archetype.gibbable ~= false else archetype.dismemberable == true)
+		-- A player's never does, whatever the ceiling: it is their own avatar.
+		local may = archetype == nil and not RigUtil.isSurvivor(model)
+			or archetype ~= nil
+				and (if level == LEVEL.Gib
+					then archetype.gibbable ~= false
+					else archetype.dismemberable == true)
 		if not may or self:_staysWhole() then
 			level = LEVEL.None
 			severed = nil
@@ -1425,6 +1445,26 @@ local function replaceMotor(motor: Motor6D, child: BasePart, jointName: string):
 	return socket
 end
 
+--[[ The same for one joint of a newer avatar: its AnimationConstraint lets go, and the socket
+     Roblox put beside it holds the limb. One is built only where there is none. ]]
+local function freeUpgraded(model: Model, joint: AnimationConstraint, child: BasePart): BallSocketConstraint?
+	local a0, a1 = joint.Attachment0, joint.Attachment1
+	if not a0 or not a1 then
+		return nil
+	end
+	joint.Enabled = false
+	for _, other in model:GetDescendants() do
+		if other:IsA("BallSocketConstraint") and other.Attachment0 and other.Attachment1 then
+			local p, q = other.Attachment0.Parent, other.Attachment1.Parent
+			if (p == a0.Parent and q == a1.Parent) or (p == a1.Parent and q == a0.Parent) then
+				other.Enabled = true
+				return other
+			end
+		end
+	end
+	return buildSocket(JOINT_OF[child.Name] or joint.Name, a0, a1, child)
+end
+
 --[[
 	How the shot turns the body: what of its push went in at `at` (FALL.Spot) works on
 	the body round its middle, as it would on anything that heavy and that long.
@@ -1486,7 +1526,10 @@ function GoreService:ragdoll(
 	if not model or not model.Parent then
 		return 0
 	end
-	if RigUtil.isSurvivor(model) then
+	local avatar = RigUtil.isSurvivor(model)
+	-- In EVERY MAN FOR THEMSELVES nobody comes back for a body, and a player's falls, lies
+	-- there and is counted like any other.
+	if avatar and not Rivals.isOn() then
 		return self:_ragdollSurvivor(model, impulse)
 	end
 	local body = self._bodies[model]
@@ -1532,9 +1575,12 @@ function GoreService:ragdoll(
 		end
 	end
 	local limp = not (hit and hit.stiff)
+	BodyPieces.hold(pieces, limp)
 	if limp then
 		BodyPieces.goLimp(pieces, function(motor: Motor6D, bone: BasePart)
-			local socket = replaceMotor(motor, bone, JOINT_OF[bone.Name] or motor.Name)
+			local socket = if motor:IsA("AnimationConstraint")
+				then freeUpgraded(model, motor, bone)
+				else replaceMotor(motor, bone, JOINT_OF[bone.Name] or motor.Name)
 			if socket then
 				table.insert(body.sockets, socket)
 			end
@@ -1598,6 +1644,10 @@ function GoreService:ragdoll(
 	     in a ragdoll needs it, because constraints do the falling. ]]
 	if humanoid then
 		humanoid.EvaluateStateMachine = false
+		if avatar then
+			-- Roblox would go on writing the name over it once it is nobody's.
+			humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		end
 	end
 
 	body.loose = BodyPieces.loosePieces(pieces, limp)
@@ -2370,8 +2420,20 @@ local function freezeCorpse(body: Body)
 	table.clear(body.sockets)
 end
 
+--[[ A fallen player's body is still theirs until they come back, and for somebody who is out
+     that is never: it is taken from them before it goes. True for a body that was a
+     player's, theirs still or not. ]]
+local function disown(model: Model): boolean
+	local owner = Players:GetPlayerFromCharacter(model)
+	if owner then
+		owner.Character = nil
+	end
+	return model:GetAttribute(Attributes.Infected.Kind) == nil
+end
+
 function GoreService:_drop(body: Body)
 	self._bodies[body.model] = nil
+	disown(body.model)
 	body.model:Destroy()
 end
 
@@ -2380,6 +2442,13 @@ end
 function GoreService:_fade(body: Body, now: number)
 	if not body.settled then
 		freezeCorpse(body)
+	end
+	-- Where every screen watches for the ones that are going. A zombie's is there already.
+	if disown(body.model) then
+		local folder = Workspace:FindFirstChild("Infected")
+		if folder and body.model.Parent == Workspace then
+			body.model.Parent = folder
+		end
 	end
 	body.model:SetAttribute(Attributes.Infected.Going, true)
 	table.insert(self._leaving, { body = body, at = now + LEAVING.Gone })
@@ -2486,6 +2555,7 @@ end
 -- Every body at once.
 function GoreService:clear()
 	for model in self._bodies do
+		disown(model)
 		model:Destroy()
 	end
 	table.clear(self._bodies)

@@ -1901,6 +1901,17 @@ UITheme.ModeCard = table.freeze({
 	MastHeight = 60,
 	LampSize = 10,
 	WireThickness = 2,
+	-- One of the four on EVERY MAN's card: the head, and the body under it.
+	FigureHead = 16,
+	FigureBody = 24,
+	FigureHeight = 44,
+	FigureGap = 14,
+	-- A card this many times as wide as it is tall has its motif beside its title.
+	LyingAt = 1.3,
+	-- Lower than these a card goes without the line at its foot, and without its number.
+	FactsAt = 116,
+	NumberAt = 80,
+	TitleSizeLying = 58,
 	SlideFrom = 32,
 	SlideTime = 0.16,
 	Stagger = 0.04,

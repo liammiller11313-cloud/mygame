@@ -253,11 +253,10 @@ end
 	inside it is where the muzzle and the line-of-sight test live.
 ]]
 local function buildSupplied(position: Vector3, facing: Vector3): (Model?, BasePart?, BasePart?, PVInstance?)
-	local template = AbilityAssets.find(TURRET_ASSET)
-	if not template then
+	local clone = AbilityAssets.copy(TURRET_ASSET)
+	if not clone then
 		return nil, nil, nil, nil
 	end
-	local clone = template:Clone()
 
 	--[[ Anchored and non-colliding throughout. A turret that can be walked into
 	     blocks the doorway it is defending, and an unanchored one gets shoved

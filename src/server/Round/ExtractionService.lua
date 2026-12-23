@@ -1009,7 +1009,11 @@ function ExtractionService:debugRun(): (boolean, string)
 		return false, "no round is in progress with a survivor up; start one and wait for wave 1"
 	end
 	local current = if typeof(round.getMode) == "function" then round:getMode() else ""
-	if current == GameModeConfig.Modes.Versus or current == GameModeConfig.Modes.Campaign then
+	if
+		current == GameModeConfig.Modes.Versus
+		or current == GameModeConfig.Modes.Campaign
+		or current == GameModeConfig.Modes.EveryMan
+	then
 		return false, string.format("this is a %s round, and Last Light never runs in %s", current, current)
 	end
 	local wave = if typeof(round.getWaveIndex) == "function" then round:getWaveIndex() else 0
@@ -1147,7 +1151,11 @@ function ExtractionService:start()
 			     publishes this same index as its stage but ends in the
 			     helicopter rather than on the clock. ]]
 			local current = if typeof(round.getMode) == "function" then round:getMode() else ""
-			if current == GameModeConfig.Modes.Versus or current == GameModeConfig.Modes.Campaign then
+			if
+				current == GameModeConfig.Modes.Versus
+				or current == GameModeConfig.Modes.Campaign
+				or current == GameModeConfig.Modes.EveryMan
+			then
 				return
 			end
 			state.armed = true

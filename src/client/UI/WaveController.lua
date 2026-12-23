@@ -90,6 +90,13 @@
 	behind a mode check (isCampaign, or the payload's own `campaign`), so
 	Classic and Versus draw exactly what they always did.
 
+	── EVERY MAN FOR THEMSELVES ────────────────────────────────────────────────
+	No waves there, so nothing on the block says WAVE: the clock counts to the next
+	thing the light does and the line over it says what (UI/RivalsKit), and how many
+	are still in stands where a modifier's name would. No pips, no poster, no
+	number in the middle. In the calm before the fight the block is away
+	altogether: RivalsController's card has its place, and the seconds are on it.
+
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	One RenderStepped. The clock and the countdown reformat their text only when
 	the whole second they are showing actually changes, so a countdown running
@@ -111,9 +118,11 @@ local GameModeConfig = require(Shared.Config.GameModeConfig)
 local ModifierConfig = require(Shared.Config.ModifierConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local RivalsKit = require(script.Parent.RivalsKit)
 local RoundBar = require(script.Parent.RoundBar)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local Stage = require(script.Parent.Stage)
@@ -268,6 +277,8 @@ local state = {
 	active = false, -- a round is running and the block belongs on screen
 	short = false, -- Campaign before POWER ON: the block is its label alone (getReservedTopHeight)
 	clockOnly = false, -- Campaign's finale: its label and clock, never a pip row or a modifier under them
+	rivals = false, -- EVERY MAN FOR THEMSELVES: the light's clock, and who is still in
+	calm = false, -- and the seconds before its fight, when its own card stands here
 	holding = false, -- wave 1 is waiting on the team to ready up (GA.ReadyHold)
 	phaseDuration = 0,
 	activeFill = nil :: Frame?,
@@ -355,6 +366,9 @@ local CLOCK_HEIGHT = TEXT.Heading + 4
      objective line and the boss bar's position, and a block that changed size
      when a round happened to roll a modifier would shuffle both. ]]
 local MODIFIER_HEIGHT = TEXT.Tiny + 4
+-- In EVERY MAN FOR THEMSELVES: the label, the clock, and how many are still in right under it.
+local RIVALS_COUNT = TEXT.Body
+local RIVALS_HEIGHT = LABEL_HEIGHT + LAYOUT.ElementGap + CLOCK_HEIGHT + RIVALS_COUNT + 2
 local BLOCK_HEIGHT = LABEL_HEIGHT + CLOCK_HEIGHT + PIP_HEIGHT + MODIFIER_HEIGHT + LAYOUT.ElementGap * 2
 
 local function buildBlock()
@@ -521,7 +535,7 @@ end
      not. ]]
 local function relayout()
 	local screen = TouchLayout.now()
-	modifierLabel.TextSize = TouchLayout.smallText(screen)
+	modifierLabel.TextSize = if state.rivals then RIVALS_COUNT else TouchLayout.smallText(screen)
 	state.blockTop = TouchLayout.blockTop(screen)
 	block.Position = UDim2.new(0.5, 0, 0, state.blockTop)
 	TopStack.baseChanged()
@@ -660,9 +674,24 @@ local function refresh()
 	     label and moves down once, as the clock comes in for the finale. ]]
 	local short = campaign and not powered
 	local clockOnly = campaign and powered
-	if short ~= state.short or clockOnly ~= state.clockOnly then
+	local rivals = Rivals.isOn()
+	local calm = rivals and state.phase == PHASE.Prep
+	if
+		short ~= state.short
+		or clockOnly ~= state.clockOnly
+		or rivals ~= state.rivals
+		or calm ~= state.calm
+	then
 		state.short = short
 		state.clockOnly = clockOnly
+		state.rivals = rivals
+		state.calm = calm
+		-- Right under the clock there, where the pips are in Classic.
+		modifierLabel.Position = if rivals
+			then UDim2.new(0.5, 0, 0, RIVALS_HEIGHT)
+			else UDim2.new(0.5, 0, 1, 0)
+		modifierLabel.TextColor3 = if rivals then COLOR.TextPrimary else COLOR.Warning
+		modifierLabel.TextSize = if rivals then RIVALS_COUNT else TouchLayout.smallText(TouchLayout.now())
 		TopStack.baseChanged()
 	end
 
@@ -679,8 +708,9 @@ local function refresh()
 		and state.waveIndex >= WAVE_COUNT
 		and Attributes.get(Workspace, GA.Mode, "") ~= GameModeConfig.Modes.Versus
 		and not campaign
+		and not rivals
 
-	block.Visible = state.active
+	block.Visible = state.active and not calm
 	--[[ Campaign's clock shows only once the finale gives it a real end: until
 	     POWER ON, FL_RoundEndsAt is a stamp a day away. Always on otherwise. ]]
 	clockLabel.Visible = not campaign or powered
@@ -689,11 +719,14 @@ local function refresh()
 	     is correct on their first frame. RoundService writes it once at the top
 	     of the round and never again. ]]
 	local modifier = ModifierConfig.active(Workspace)
-	modifierLabel.Text = if modifier then modifier.displayName else ""
+	modifierLabel.Text = if rivals then RivalsKit.stillIn() elseif modifier then modifier.displayName else ""
 
 	state.clockWhole = -1
 
-	if state.phase == PHASE.Prep then
+	if rivals then
+		-- The frame loop's: it moves with the light, and not with the phase.
+		waveLabel.Text = ""
+	elseif state.phase == PHASE.Prep then
 		waveLabel.Text = if holding() then "READY UP" else "PREPARE"
 		waveLabel.TextColor3 = COLOR.TextSecondary
 	elseif campaign then
@@ -732,7 +765,7 @@ local function refresh()
 	state.labelColor = waveLabel.TextColor3
 	state.told = -1
 
-	showPips(not campaign)
+	showPips(not campaign and not rivals)
 	refreshPips()
 end
 
@@ -848,7 +881,10 @@ local function campaignWaveChanged(payload: any, index: number)
 	local announcement = tostring(payload.announcement or "")
 	--[[ With no radio mast (a light tower or the start sent the signal) there
 	     is no mast to hold: a finale row's signal words, where it has them. ]]
-	local row: any = if order then CampaignConfig.FinaleWaves[order] else nil
+	local rows: { any } = if CampaignConfig.wayOut()
+		then CampaignConfig.Door.Waves
+		else CampaignConfig.FinaleWaves
+	local row = if order then rows[order] else nil
 	if
 		row
 		and row.signalName
@@ -896,6 +932,10 @@ local function onWaveChanged(payload: any)
 	-- Campaign's waves are told by their true count (campaignWaveChanged).
 	if payload.campaign == true then
 		campaignWaveChanged(payload, index)
+		return
+	end
+	-- Its stages are RivalsController's to tell.
+	if Rivals.isOn() then
 		return
 	end
 
@@ -1003,6 +1043,7 @@ local function update(dt: number)
 		and state.phase == PHASE.Active
 		and state.waveIndex >= WAVE_COUNT
 		and not isCampaign()
+		and not state.rivals
 	--[[ Campaign's finale (state.clockOnly: powered): this clock is the
 	     chopper's, the finale's one clock, and it turns red for the last call,
 	     the chopper's last CampaignConfig.Finale.LastCallAt seconds, when RADIO
@@ -1023,6 +1064,14 @@ local function update(dt: number)
 		-- Ceil, so "0:01" means there is still time on the clock and 0:00 only
 		-- ever shows at the moment the phase is genuinely over.
 		local whole = math.ceil(roundLeft)
+		if state.rivals then
+			local words, seconds, tone = RivalsKit.clock(now, state.roundEndsAt)
+			whole = math.ceil(seconds)
+			if waveLabel.Text ~= words then
+				waveLabel.Text = words
+				waveLabel.TextColor3 = tone
+			end
+		end
 		if whole ~= state.clockWhole then
 			state.clockWhole = whole
 			clockLabel.Text = string.format("%d:%02d", whole // 60, whole % 60)
@@ -1062,6 +1111,7 @@ local function update(dt: number)
 	     of the frame. ]]
 	local wanted = state.active
 		and state.card == nil
+		and not state.rivals
 		and (state.phase == PHASE.Prep or state.phase == PHASE.Breather or finale)
 
 	local target = if wanted then 1 else 0
@@ -1200,13 +1250,18 @@ function WaveController:getReservedTopHeight(): number
 	if state.clockOnly then
 		return state.blockTop + LABEL_HEIGHT + LAYOUT.ElementGap + CLOCK_HEIGHT
 	end
+	if state.calm then
+		return state.blockTop + RivalsKit.CardHeight
+	elseif state.rivals then
+		return state.blockTop + RIVALS_HEIGHT
+	end
 	return state.blockTop + BLOCK_HEIGHT
 end
 
 --[[ Whether the round block is on screen: TopStack asks before it tells a
      nametag that it is behind the clock. ]]
 function WaveController:isBlockShown(): boolean
-	return gui ~= nil and gui.Enabled and state.active
+	return gui ~= nil and gui.Enabled and state.active and not state.calm
 end
 
 --[[ How far down the screen the middle of the countdown stands, in reference
@@ -1416,6 +1471,9 @@ function WaveController:start()
 	     label would read the previous wave, and the finale would wait for
 	     its next phase edge to say FINALE and show its clock. ]]
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.CampaignWave), refresh)
+	-- EVERY MAN FOR THEMSELVES: somebody is out, and the mode itself, whichever of it lands last.
+	trove:connect(Workspace:GetAttributeChangedSignal(GA.RivalsLeft), refresh)
+	trove:connect(Workspace:GetAttributeChangedSignal(GA.Mode), refresh)
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.CampaignPowered), refresh)
 	trove:connect(RunService.RenderStepped, update)
 end

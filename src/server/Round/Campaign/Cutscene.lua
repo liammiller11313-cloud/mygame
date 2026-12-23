@@ -238,6 +238,13 @@ local function needsBody(player: Player): boolean
 	return ok and back == true
 end
 
+--[[ Whether this player is out with the team when an escape ends: anybody on
+     it, on their feet or not. Campaign/WayOut asks: its film shows a door and
+     nobody is brought back for it. ]]
+function Cutscene.boards(player: Player): boolean
+	return not inMenu(player) and (upright(stateOf(player)) or needsBody(player))
+end
+
 local function rootOf(model: Model?): BasePart?
 	local root = model and model:FindFirstChild("HumanoidRootPart")
 	return if root and root:IsA("BasePart") then root else nil

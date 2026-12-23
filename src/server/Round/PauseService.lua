@@ -58,6 +58,7 @@ local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 
 local GA = Attributes.Game
@@ -142,6 +143,12 @@ local function mayPause(player: Player): boolean
 		if other ~= player and loaded[other] then
 			return false
 		end
+	end
+	--[[ Nor in EVERY MAN FOR THEMSELVES. Alone on the server there means that the others have
+	     lost their connection and have less than a minute to come back; a pause would hold
+	     their round, and the light, for as long as one player liked. ]]
+	if Rivals.isOn() then
+		return false
 	end
 	--[[ Never in Campaign's escape cutscene: it is thirty seconds of film on
 	     the server's clock that ends the round, and there is nothing in it to

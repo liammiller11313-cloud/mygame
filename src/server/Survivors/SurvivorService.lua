@@ -45,6 +45,7 @@ local Registry = require(Shared.Util.Registry)
 local AbilityConfig = require(Shared.Config.AbilityConfig)
 local Remotes = require(Shared.Net.Remotes)
 local RigUtil = require(Shared.Util.RigUtil)
+local Rivals = require(Shared.Util.Rivals)
 local SettingsConfig = require(Shared.Config.SettingsConfig)
 local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
@@ -183,6 +184,30 @@ local function loadCharacter(player: Player, record)
 		player.Character = nil
 		character:Destroy()
 	end
+end
+
+--[[
+	Leaves the body of somebody who has fallen in EVERY MAN FOR THEMSELVES lying where it is,
+	while its owner goes on without it. True when it did.
+
+	The body itself and not a copy of it. LoadCharacter takes away what Player.Character
+	points at, so all it takes is to point it at nothing first: the hat, the layered clothes
+	and the fall it is still in the middle of stay as they are, nothing has to be sent
+	to anybody again, and if the engine should ever take it all the same there is only no body.
+
+	Only one that GoreService has: it is what counts them, and what takes them away.
+]]
+local function leaveBody(player: Player, record): boolean
+	local character = player.Character
+	if not Rivals.isOn() or record.state ~= STATE.Dead or not character or character ~= record.character then
+		return false
+	end
+	local gore = Registry.find("GoreService")
+	if not gore or not gore:has(character) then
+		return false
+	end
+	player.Character = nil
+	return true
 end
 
 --[[ The map the round is on, or "" in the lobby. Read from the attribute rather
@@ -1527,6 +1552,8 @@ function SurvivorService:_onCharacterAdded(player: Player, character: Model)
 
 	humanoid.MaxHealth = S.MaxHealth
 	humanoid.BreakJointsOnDeath = false -- GoreService owns what a body does
+	-- And only this file says when somebody dies. A script that breaks a neck does not.
+	humanoid.RequiresNeck = false
 	local gore = Registry.find("GoreService")
 	if gore then
 		gore:remember(character)
@@ -1820,6 +1847,12 @@ function SurvivorService:leaveRound(player: Player): boolean
 		table.remove(awaitingRescue, queued)
 	end
 
+	if leaveBody(player, record) then
+		record.charTrove:clean()
+		record.character = nil
+		record.humanoid = nil
+		record.root = nil
+	end
 	self:_setState(record, STATE.Spectating)
 
 	--[[ The body goes rather than being left standing. A character with no
@@ -1966,6 +1999,17 @@ function SurvivorService:damage(player: Player, amount: number, ctx): any
 	end
 	-- God (Studio only; see godMode): nothing gets through, downed or standing.
 	if godMode() then
+		return Types.blockedResult(self:_effective(record))
+	end
+	--[[ EVERY MAN FOR THEMSELVES: nothing hurts whoever is only just back, until they have looked
+	     round, nor anybody once the round has its winner. The horde is loose until the next one. ]]
+	if
+		Rivals.isOn()
+		and (
+			player:GetAttribute(PA.Safe) == true
+			or (tonumber(Workspace:GetAttribute(Attributes.Game.RivalsWinner)) or 0) ~= 0
+		)
+	then
 		return Types.blockedResult(self:_effective(record))
 	end
 	--[[ Nobody is hurt while Campaign's escape plays, from the hold that stands
@@ -2354,7 +2398,9 @@ function SurvivorService:incapacitate(player: Player, ctx)
 
 	ctx = ctx or Types.newDamageContext()
 
-	if record.incapCount >= S.MaxIncapsBeforeDeath then
+	--[[ Nobody goes down in EVERY MAN FOR THEMSELVES: there is nobody to pick them up. They
+	     are dead at once, and that is one of their lives. ]]
+	if Rivals.isOn() or record.incapCount >= S.MaxIncapsBeforeDeath then
 		self:kill(player, ctx)
 		return
 	end
@@ -2397,7 +2443,7 @@ end
 ]]
 function SurvivorService:ledgeHang(player: Player, pose: CFrame?, recovery: Vector3?)
 	local record = records[player]
-	if not record or not self:_isUpright(record) then
+	if not record or not self:_isUpright(record) or Rivals.isOn() then
 		return
 	end
 	--[[ God (Studio only; see godMode): stood straight back on the lip, where
@@ -2562,7 +2608,8 @@ function SurvivorService:kill(player: Player, ctx)
 	self:_publish(record)
 
 	local character = record.character
-	if character and character.Parent then
+	-- Not in EVERY MAN FOR THEMSELVES, where nobody brings anybody back.
+	if character and character.Parent and not Rivals.isOn() then
 		bodies[character] = player
 		CollectionService:AddTag(character, BODY_TAG)
 	end
@@ -2582,7 +2629,11 @@ function SurvivorService:kill(player: Player, ctx)
 		finding that out.
 	]]
 	record.deaths += 1
-	if record.deaths >= S.DeathsPerRound then
+	if
+		record.deaths >= S.DeathsPerRound
+		-- Once the light is on its last step a death is final, whoever has lives left.
+		or (Rivals.isOn() and Workspace:GetAttribute(Attributes.Game.LightLast) == true)
+	then
 		record.eliminated = true
 	end
 	--[[ Published again for the ledger. The publish above ran before it, and a
@@ -2594,6 +2645,7 @@ function SurvivorService:kill(player: Player, ctx)
 	if
 		GameConfig.RespawnClosetsEnabled
 		and not record.eliminated
+		and not Rivals.isOn()
 		and not table.find(awaitingRescue, player)
 	then
 		table.insert(awaitingRescue, player)
@@ -2863,6 +2915,7 @@ function SurvivorService:_respawn(player: Player, cframe: CFrame?, health: numbe
 		releaseLedge(record)
 	end
 
+	leaveBody(player, record)
 	record.charTrove:clean()
 	record.character = nil
 	record.humanoid = nil
@@ -2949,6 +3002,10 @@ function SurvivorService:_classify(record, target: Instance)
 	local heldHealthItem = inventory and inventory:getItem(record.player, Enums.Slot.Health) or nil
 
 	local targetPlayer = resolvePlayerTarget(target)
+	-- Nothing is done for a rival in EVERY MAN FOR THEMSELVES.
+	if targetPlayer and targetPlayer ~= record.player and Rivals.isOn() then
+		return nil
+	end
 	if targetPlayer and targetPlayer ~= record.player then
 		local other = records[targetPlayer]
 		if other then
@@ -3566,10 +3623,13 @@ end
 
 -- ─── callouts ────────────────────────────────────────────────────────────────
 
---[[ Whether two players are on one side: everybody is outside Versus. The mode
-     is asked first because the sides outlive a match, and a Classic round
+--[[ Whether two players are on one side: everybody is outside Versus, and nobody in EVERY
+     MAN FOR THEMSELVES. The mode is asked first because the sides outlive a match, and a Classic round
      after one must not split its team by them. ]]
 local function sameSide(player: Player, other: Player): boolean
+	if other ~= player and Rivals.isOn() then
+		return false
+	end
 	if other == player or Workspace:GetAttribute(Attributes.Game.Mode) ~= GameModeConfig.Modes.Versus then
 		return true
 	end

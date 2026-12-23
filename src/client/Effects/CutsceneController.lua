@@ -5256,8 +5256,14 @@ function CutsceneController:play(spec): boolean
 	return true
 end
 
+-- FIND THE WAY OUT's film (ExitController) puts the other screens away and gives them back by these same two.
+CutsceneController.hideScreens = hideOtherScreens
+CutsceneController.returnScreens = returnScreens
+
+-- Either film: whoever stands down for this one stands down for the way out's as well.
 function CutsceneController:isRunning(): boolean
-	return run ~= nil
+	local exit = Registry.find("ExitController")
+	return run ~= nil or (exit ~= nil and exit:isRunning())
 end
 
 -- Exit 3.
@@ -5649,7 +5655,8 @@ function CutsceneController:start()
 		end
 	end
 	local function holdBlack()
-		if heldBlack or not CUT.Enabled or (run ~= nil and not run.preview) then
+		-- FIND THE WAY OUT has a black and a film of its own (ExitController), and no helicopter.
+		if heldBlack or CampaignConfig.wayOut() or not CUT.Enabled or (run ~= nil and not run.preview) then
 			return
 		end
 		if Attributes.get(Workspace, GA.Mode, "") ~= GameModeConfig.Modes.Campaign or not inRound() then

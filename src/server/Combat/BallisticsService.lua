@@ -62,6 +62,7 @@ local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
 local Signal = require(Shared.Util.Signal)
 local Remotes = require(Shared.Net.Remotes)
+local Rivals = require(Shared.Util.Rivals)
 local RigUtil = require(Shared.Util.RigUtil)
 local ShotPattern = require(Shared.Util.ShotPattern)
 local Trove = require(Shared.Util.Trove)
@@ -329,6 +330,13 @@ local function coneFor(
 	return cone
 end
 
+--[[ Whether a round stops in another player: with friendly fire on, and in EVERY MAN FOR
+     THEMSELVES, where nobody is a friend. One who cannot be hurt this moment (just back, or
+     the calm) stops it too, and DamageService refuses the hit. ]]
+local function playersStopRounds(): boolean
+	return GameConfig.Survivor.FriendlyFireEnabled or Rivals.isOn()
+end
+
 --[[
 	What one round does when it meets a surface. No upvalues, so this is created
 	once for the whole server rather than per shot.
@@ -396,7 +404,7 @@ local function isPierceable(result: RaycastResult): boolean
 			body that cannot be hurt should not be able to weaken the shot that
 			passes through it.
 		]]
-		return not GameConfig.Survivor.FriendlyFireEnabled
+		return not playersStopRounds()
 	end
 	return true
 end
@@ -464,7 +472,7 @@ local function passesFree(part: BasePart): boolean
 	if group == "Gib" or group == "Ghost" then
 		return true
 	end
-	if GameConfig.Survivor.FriendlyFireEnabled then
+	if playersStopRounds() then
 		local model, humanoid = RigUtil.getCharacterFromPart(part)
 		if
 			model
@@ -486,7 +494,7 @@ local function passesFree(part: BasePart): boolean
 	if model:GetAttribute(Attributes.Infected.IsDead) == true or humanoid.Health <= 0 then
 		return true
 	end
-	return Players:GetPlayerFromCharacter(model) ~= nil and not GameConfig.Survivor.FriendlyFireEnabled
+	return Players:GetPlayerFromCharacter(model) ~= nil and not playersStopRounds()
 end
 
 local function isFreePass(result: RaycastResult): boolean
@@ -501,7 +509,7 @@ type Sightings = { [Model]: { root: BasePart, where: Vector3 } }
 -- For a line against one body and nothing else. See castPellet.
 local bodyParams = RaycastUtil.including({})
 
-local function readSightings(claimed: any, now: number): Sightings?
+local function readSightings(claimed: any, now: number, shooter: Model): Sightings?
 	if not VALIDATION.LagCompensation or typeof(claimed) ~= "table" then
 		return nil
 	end
@@ -512,7 +520,8 @@ local function readSightings(claimed: any, now: number): Sightings?
 			break
 		end
 		local model, where = claim.model, claim.position
-		if typeof(model) ~= "Instance" or not isFiniteVector(where) then
+		-- Never the shooter's own body: it has a track too where players shoot each other.
+		if typeof(model) ~= "Instance" or model == shooter or not isFiniteVector(where) then
 			continue
 		end
 		local distance = PositionHistory.nearest(model :: Model, where, now)
@@ -599,7 +608,18 @@ function BallisticsService:start()
 			if PositionHistory.isDue(now) then
 				local infected = Registry.find("InfectedService")
 				if infected then
-					PositionHistory.sample(infected:getAlive(), now)
+					local bodies = infected:getAlive()
+					--[[ And the players, where they shoot each other: a rival on the
+					     run is as far behind on the shooter's screen as a zombie is.
+					     A list of our own; the horde's is not ours to add to. ]]
+					local survivors = if Rivals.isOn() then Registry.find("SurvivorService") else nil
+					if survivors then
+						bodies = table.clone(bodies)
+						for _, body in survivors:getSurvivorCharacters() do
+							table.insert(bodies, body)
+						end
+					end
+					PositionHistory.sample(bodies, now)
 				end
 			end
 		end))
@@ -958,7 +978,7 @@ function BallisticsService:resolveShot(
 	     halved an M1911A1's damage to the zombie behind them, used up its
 	     second body, and stopped a no-penetration round such as the flare
 	     gun's dead in their back. ]]
-	if survivors and not GameConfig.Survivor.FriendlyFireEnabled then
+	if survivors and not playersStopRounds() then
 		for _, other in survivors:getSurvivorCharacters() do
 			if other ~= character then
 				table.insert(ignore, other)
@@ -1004,7 +1024,7 @@ function BallisticsService:resolveShot(
 	     to add up and carries no tally. ]]
 	local shot = if definition.pellets > 1 then damageService:newShot() else nil
 
-	local sightings = readSightings(claimed, now)
+	local sightings = readSightings(claimed, now, character)
 	local unseen = ignore
 	if sightings then
 		unseen = table.clone(ignore)
@@ -1057,7 +1077,7 @@ function BallisticsService:resolveShot(
 				isPierceable,
 				isFreePass
 			)
-			--[[ Any infected will do: the round meets whoever is in front of that
+			--[[ Any infected will do, or any rival: the round meets whoever is in front of that
 			     body now. A body an earlier pellet of this same blast has killed
 			     counts too, or the gore roll would hear about the killing pellet
 			     and no other, and the zombie would fall over in one piece (see
@@ -1066,7 +1086,7 @@ function BallisticsService:resolveShot(
 				local model = hit.model
 				if
 					model
-					and RigUtil.isInfected(model)
+					and (RigUtil.isInfected(model) or (Rivals.isOn() and RigUtil.isSurvivor(model)))
 					and (RigUtil.isAlive(model) or (shot and damageService:shotKilled(shot, model)))
 				then
 					return found, again
@@ -1147,7 +1167,7 @@ function BallisticsService:resolveShot(
 					     infected's ghost box sits round its legs, so a leg shot
 					     could meet the ghost first and lose up to half its
 					     damage to a body nobody can see. ]]
-					if not hit.free or GameConfig.Survivor.FriendlyFireEnabled then
+					if not hit.free or playersStopRounds() then
 						local region = RigUtil.getHitRegion(hit.instance)
 						local result = damageService:applyDamage(
 							model,

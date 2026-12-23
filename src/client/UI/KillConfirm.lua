@@ -648,6 +648,21 @@ function KillConfirm.onKill(kind: string, isHeadshot: boolean, x: number, y: num
 	end
 end
 
+--[[ Another player beaten, in EVERY MAN FOR THEMSELVES: the same diamond and their name
+     crossed out, in the pool the zombies' names are in. ]]
+function KillConfirm.onRival(name: string, isHeadshot: boolean, x: number, y: number, now: number)
+	local color = if isHeadshot then MARK.HeadshotKillColor else MARK.KillColor
+	if not UiMotion.isReduced() then
+		startRing(color, now)
+	end
+	tagCursor = tagCursor % CONFIRM.Pool + 1
+	local tag = tags[tagCursor]
+	if tag then
+		local words = string.upper(name)
+		startTag(tag, words, widthOf(words), color, x, y, now)
+	end
+end
+
 -- A kill made in a slide.
 function KillConfirm.onSlideKill(now: number)
 	local tag = tags[CONFIRM.Pool + 1]

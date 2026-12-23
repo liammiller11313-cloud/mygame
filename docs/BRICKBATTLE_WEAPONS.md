@@ -70,6 +70,23 @@ are things a brickbattle tool never had to care about and this game does.
 `CanQuery` and `CanTouch` are deliberately left alone: their scripts raycast and
 use `Touched`, and those are the two flags that would break if guessed at.
 
+### The one thing of theirs that is changed: the rocket's Explosion
+
+`RocketScript` leaves a plain Roblox `Explosion` where the rocket lands, and what that does
+is the engine's: it breaks every joint in reach, whoever's it is, and pushes what it broke.
+In the alpha68 playtest one rocket three studs from a healthy teammate killed them on the
+spot, tore a Charger and a Jockey into pieces that went on walking, threw three zombies some
+five hundred studs, and killed none, because nothing of ours dies of a broken neck.
+
+So `NativeToolService._goesOff` hears of every Explosion as it is put into the world and takes
+those two things out of it (`DestroyJointRadiusPercent` and `BlastPressure` 0; it would do them
+on the next step). The picture and the sound stay. The harm is the game's own blast, with the
+`blastRadius` and `blastDamage` of the weapon's entry in WeaponConfig, through
+`DamageService:applyExplosion`: friends are safe, the horde is not, it counts for whoever
+fired, and your own feet are still the wrong place for it. Whose rocket it was is on the
+rocket (`creator`), and otherwise it is whoever fired last. An Explosion nobody here fired
+is only made harmless.
+
 There is no viewmodel, so what you see in first person is the author's own model
 welded to your own arm — which is what a classic Roblox tool has always looked
 like down the camera.
@@ -157,11 +174,11 @@ read in the file it lives in.
 |---|---|
 | `COOLDOWN = 3` between shots | 30rpm, one in the tube, 3.4s reload, two in reserve |
 | A default Roblox `Explosion` (BlastRadius 4) | `blastRadius = 16`. Four times, because a horde shooter needs a rocket that clears a doorway rather than a rocket that clears a doorframe |
-| `DestroyJointRadiusPercent = 1` — everything in the radius comes apart | `GoreConfig.Scoring.ExplosiveAlwaysGibs`, read by both DamageService and GoreService |
-| Blast pressure throws bodies | `knockback = 70` |
+| `DestroyJointRadiusPercent = 1` — everything in the radius comes apart | taken out of it (see above). What a blast does to a body is GoreService's, and with `GoreConfig.Ceiling = "Teen"` it stays whole |
+| Blast pressure throws bodies | taken out of it as well: it threw living zombies three streets away. The dead are thrown by GoreService, as by any other blast |
 | It hurts whoever fired it | verified in code, not assumed: self-damage passes `applyDamage`'s friendly-fire gate where a teammate's is blocked, so a rocket at your own feet costs about 43 health on Normal |
 | Rocket jump | the `pogo` block, `directional = true` — away from the blast, so shooting the wall behind you is the move |
-| Explosion on contact | the blast is ProjectileService's, at the point the round actually reaches |
+| Explosion on contact | the harm is `DamageService:applyExplosion`'s, at the point their Explosion stands |
 | **A travelling rocket, 10s of flight** | **a travelling rocket, 10s of flight.** This row used to read "hitscan, detonating where the shot lands" and called it a systems choice. It was not — it was a shotgun that made an explosion. A `projectile` block now puts the rocket in the air |
 | The servo: velocity = 7 × how far it has fallen behind a point one stud further along its nose, every frame | **its own.** This was reimplemented here — gain 7, the wind-up off a dead stop, 90% of cruise at 0.32s, all measured — and then deleted, because the launcher is `nativeTool` and its own RocketScript flies the rocket. BallisticsService returns before ProjectileService is ever reached, so the reimplementation was unreachable code describing a round this game no longer spawns |
 | Rocket jump fires on the trigger (the client's `COOLDOWN`) | fires on the DETONATION. A rocket jump is the blast lifting you, and the blast is now a second downrange — firing it on the pull would launch you off a rocket still in the air |

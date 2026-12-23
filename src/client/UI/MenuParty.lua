@@ -47,6 +47,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AudioConfig = require(Shared.Config.AudioConfig)
 local GameConfig = require(Shared.Config.GameConfig)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
@@ -870,7 +871,7 @@ function MenuParty:attach(layer: Frame, play: GuiButton?)
 			string.format(
 				"%s PICKED %s FOR YOUR PARTY.",
 				string.upper(tostring(payload.host or "")),
-				string.upper(tostring(payload.mode or ""))
+				GameModeConfig.modeTitle(tostring(payload.mode or ""), true)
 			),
 			party.host
 		)

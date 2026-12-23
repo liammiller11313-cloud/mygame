@@ -52,6 +52,7 @@ local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
+local EveryManConfig = require(Shared.Config.EveryManConfig)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local MapConfig = require(Shared.Config.MapConfig)
@@ -71,6 +72,9 @@ local CLASSIC = GameModeConfig.Classic
      `mode == CAMPAIGN`, or asks campaignService() below, which answers nil
      in every other mode; Classic and Versus run exactly as they always have. ]]
 local CAMPAIGN = GameModeConfig.Modes.Campaign
+--[[ The fourth. EveryManService knows its rules; every line of it here asks everyMan() below,
+     which answers nil in every other mode. ]]
+local EVERYMAN = GameModeConfig.Modes.EveryMan
 
 --[[ The four values of Attributes.Game.WavePhase. "Over" covers both the lobby
      and the result screen: it answers "what is the wave doing", and
@@ -225,6 +229,11 @@ local function campaignService(): any
 	return if mode == CAMPAIGN then Registry.find("CampaignService") else nil
 end
 
+-- The same for EVERY MAN FOR THEMSELVES.
+local function everyMan(): any
+	return if mode == EVERYMAN then Registry.find("EveryManService") else nil
+end
+
 --[[ Where Campaign puts a survivor coming back at a breather: beside the lit
      light tower nearest the team. Nil when none is lit, or outside Campaign,
      and the map's own spawn is used as before. ]]
@@ -246,6 +255,10 @@ end
 local function takesLateArrivals(): boolean
 	if mode == CAMPAIGN then
 		return CampaignConfig.Join.DropInAtBreather == true
+	end
+	-- Its first stage has cost nobody anything yet, and nobody waits for a breather: there are none.
+	if mode == EVERYMAN then
+		return waveIndex <= 1
 	end
 	return mode == GameModeConfig.Modes.Classic
 end
@@ -521,7 +534,10 @@ local function setWaveBudget(
 	     dead or alive, and not whoever is connected. A player sitting in the
 	     menu used to scale the wave as if they were in it. ]]
 	local survivors = Registry.find("SurvivorService")
+	-- (In EVERY MAN FOR THEMSELVES whoever is still in: SurvivorService counts the ones who are out as well.)
+	local rivals = everyMan()
 	local roster = headcount
+		or (if rivals then rivals:stillIn() else nil)
 		or (
 			if survivors and typeof(survivors.getRosterCount) == "function"
 				then survivors:getRosterCount()
@@ -529,7 +545,7 @@ local function setWaveBudget(
 		)
 	local crew = GameModeConfig.headcountRow(roster)
 	-- Kept for refreshBudget, which re-applies it when Campaign's dark spreads.
-	if mode == CAMPAIGN then
+	if mode == CAMPAIGN or rivals then
 		lastBudget = { populationScale, spawnRateScale, maxSpecials, specialInterval, isBreather, roster }
 	end
 
@@ -697,6 +713,18 @@ end
 --  The schedule
 -- ════════════════════════════════════════════════════════════════════════════
 
+--[[ Whoever in this server has not walked out. The roster a round is actually
+     for, as opposed to everybody connected to it. ]]
+local function playersInTheMatch(): number
+	local count = 0
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute(Attributes.Player.LeftMatch) ~= true then
+			count += 1
+		end
+	end
+	return count
+end
+
 --[[
 	Prep, then every wave and its breather, as offsets from the start of the
 	round. Built from GameModeConfig alone, so the only way to change the shape of
@@ -708,6 +736,10 @@ local function buildSchedule(): { any }
 	     the fifteen waves below, as ever. ]]
 	if mode == CAMPAIGN then
 		return Ladder.build(CLASSIC.PrepDuration)
+	end
+	local rivals = everyMan()
+	if rivals then
+		return rivals.schedule(playersInTheMatch())
 	end
 	local entries = {}
 	local at = 0
@@ -861,13 +893,18 @@ function RoundService:_enterPrep(entry)
 	     for CLASSIC.ReadyCap, whichever comes first — see that constant for why
 	     the cap is what makes waiting safe. ]]
 	clearReady()
+	local rivals = everyMan()
 	holdSince = serverNow()
 	holdUntil = holdSince + CLASSIC.ReadyCap
-	publishReady(true)
+	if rivals then
+		-- Nobody waits for anybody there: fifteen seconds, and it begins.
+		holdSince, holdUntil = 0, 0
+	end
+	publishReady(holdUntil > 0)
 	--[[ The client counts down THIS rather than the prep clock while the hold is
 	     on, so the number on screen is the honest one: how long until the round
 	     stops waiting. _releaseHold puts the prep clock back. ]]
-	setGameAttribute(Attributes.Game.WaveEndsAt, holdUntil)
+	setGameAttribute(Attributes.Game.WaveEndsAt, if rivals then phaseEndsAt else holdUntil)
 
 	-- Nothing spawns during prep. The window exists so a team can find a gun and
 	-- find each other, and a Director trickling commons into it spends it.
@@ -878,12 +915,16 @@ function RoundService:_enterPrep(entry)
 	     15 seconds" is simply untrue — the wave is waiting on the team, and the
 	     clock on screen is counting the cap. _releaseHold puts the prep line
 	     back when the wait is actually over. ]]
-	setObjective("Requisition and ready up — wave 1 waits for the team")
+	setObjective(
+		if rivals
+			then "Be the last one standing"
+			else "Requisition and ready up — wave 1 waits for the team"
+	)
 	--[[ Campaign has no seventeen minutes to promise, so its opener is the
 	     radio's instead: what the towers are for. ]]
 	if mode == CAMPAIGN then
 		say(CampaignConfig.Copy.Radio, CampaignConfig.Copy.PrepSay, SAY_ANNOUNCE)
-	else
+	elseif not rivals then
 		say(
 			"",
 			string.format(
@@ -930,6 +971,9 @@ function RoundService:_enterPrep(entry)
 			warnOnce("campaignprep", "CampaignService:onPrep threw: " .. tostring(err))
 		end
 	end
+	if rivals then
+		rivals:onPrep()
+	end
 	local level = Registry.find("LevelService")
 	if level and typeof(level.restockItems) == "function" then
 		level:restockItems()
@@ -957,6 +1001,16 @@ function RoundService:_enterWave(entry)
 	)
 	setDirectorActive(true)
 
+	--[[ No breathers there either, so each stage tops up what a breather would. ]]
+	local rivals = everyMan()
+	if rivals then
+		rivals:onStage(entry)
+		local level = Registry.find("LevelService")
+		if level and typeof(level.restockItems) == "function" then
+			level:restockItems()
+		end
+	end
+
 	--[[ Campaign's finale has no breathers, so its waves are where somebody who
 	     is watching joins, the first of them at POWER ON. Before the bosses
 	     below, which are rolled for whoever is on their feet. ]]
@@ -977,6 +1031,8 @@ function RoundService:_enterWave(entry)
 		-- There is no "of 15" to count toward; see campaignLine.
 		lastLine = { "wave", entry }
 		setObjective(campaignLine("wave", entry))
+	elseif rivals then
+		setObjective("Be the last one standing")
 	else
 		setObjective(
 			string.format("Wave %d of %d — %s", entry.index, GameModeConfig.getWaveCount(), wave.name)
@@ -1024,7 +1080,7 @@ function RoundService:_enterWave(entry)
 			uprightCount(),
 			bossRng,
 			promotion,
-			finale,
+			if rivals then nil else finale,
 			mode == GameModeConfig.Modes.Versus
 		)
 
@@ -1318,18 +1374,6 @@ end
 --[[ Starts a round. `mode` is a GameModeConfig.Modes key; the wave schedule is
      the same in every mode, which is what makes Versus fair — both teams are
      measured against the same fifteen waves. ]]
---[[ Whoever in this server has not walked out. The roster a round is actually
-     for, as opposed to everybody connected to it. ]]
-local function playersInTheMatch(): number
-	local count = 0
-	for _, player in Players:GetPlayers() do
-		if player:GetAttribute(Attributes.Player.LeftMatch) ~= true then
-			count += 1
-		end
-	end
-	return count
-end
-
 function RoundService:startRound(requestedMode: string?)
 	if roundState == Enums.RoundState.Starting or roundState == Enums.RoundState.InProgress then
 		return
@@ -1346,6 +1390,16 @@ function RoundService:startRound(requestedMode: string?)
 		their own flag and the next tick starts the round properly.
 	]]
 	if playersInTheMatch() == 0 then
+		return
+	end
+
+	--[[ And EVERY MAN FOR THEMSELVES needs two: somebody can leave as the countdown hits zero. The
+	     lobby goes on holding, and whoever is left is told there (MatchmakingService). ]]
+	if
+		requestedMode == EVERYMAN
+		and playersInTheMatch() < GameModeConfig.EveryMan.MinPlayersToStart
+		and not (EveryManConfig.Debug.Solo and RunService:IsStudio())
+	then
 		return
 	end
 
@@ -1374,7 +1428,7 @@ function RoundService:startRound(requestedMode: string?)
 		else GameModeConfig.DefaultMode
 
 	--[[ A Campaign round needs the mode switched on and a map that allows it
-	     (every map but the Backrooms). Matchmaking refuses the first and the
+	     (MapConfig.allowsMode). Matchmaking refuses the first and the
 	     vote never offers the second, so this is the last word rather than the
 	     usual one: without either, the round is played as Classic, and says so
 	     once in the log. ]]
@@ -1387,7 +1441,7 @@ function RoundService:startRound(requestedMode: string?)
 			warnOnce("campaignoff", "Campaign is switched off (CampaignConfig.Enabled); starting Classic")
 			mode = GameModeConfig.Modes.Classic
 		elseif #MapConfig.idsForMode(mode, available) == 0 then
-			warnOnce("nocampaignmap", "Campaign needs a map other than the Backrooms; starting Classic")
+			warnOnce("nocampaignmap", "no map that allows Campaign is loaded; starting Classic")
 			mode = GameModeConfig.Modes.Classic
 		end
 	end
@@ -1407,7 +1461,12 @@ function RoundService:startRound(requestedMode: string?)
 	     far-future stamp nothing displays stands in for one until the finale
 	     sets the real end (beginCampaignFinale). ]]
 	roundEndsAt = startedAt
-		+ (if mode == CAMPAIGN then CampaignConfig.Clock.NoClockHorizon else CLASSIC.TotalDuration)
+		+ (
+			if mode == CAMPAIGN
+				then CampaignConfig.Clock.NoClockHorizon
+				elseif mode == EVERYMAN then schedule[#schedule].endsAt
+				else CLASSIC.TotalDuration
+		)
 	sawLivingSurvivor = false
 	downSince = 0
 	warnedFinal = false
@@ -1505,6 +1564,15 @@ function RoundService:startRound(requestedMode: string?)
 	local level = Registry.find("LevelService")
 	if level and typeof(level.placeSurvivors) == "function" then
 		level:placeSurvivors()
+	end
+	--[[ In EVERY MAN FOR THEMSELVES each of them somewhere else. The first time on a map this waits
+	     for paths, a few seconds of a clock that has not started. ]]
+	local rivals = everyMan()
+	if rivals then
+		rivals:prepare()
+		if mine ~= generation then
+			return
+		end
 	end
 
 	--[[ Everyone starts this round on their feet, including whoever was dead when
@@ -1635,8 +1703,23 @@ function RoundService:endRound(outcome: string)
 		return
 	end
 
+	--[[ EVERY MAN FOR THEMSELVES always has a winner, however it ends. Asked before the state is
+	     published: every screen reads the name as that arrives. ]]
+	local rivals = everyMan()
+	if rivals then
+		outcome = Enums.RoundState.Victory
+	end
 	local victory = outcome == Enums.RoundState.Victory
 	local elapsed = self:getElapsed()
+	local rivalsVerdict = nil
+	if rivals then
+		local ok, answer = pcall(rivals.resolve, rivals, elapsed)
+		if ok then
+			rivalsVerdict = answer
+		else
+			warnOnce("everymanresolve", "EveryManService:resolve threw: " .. tostring(answer))
+		end
+	end
 	generation += 1
 	settleBy = 0
 
@@ -1683,7 +1766,7 @@ function RoundService:endRound(outcome: string)
 	     Asked here, before the result goes out, because the poster is the only
 	     place the answer is shown. ]]
 	local extracted, extraction = {}, false
-	if victory then
+	if victory and not rivals then
 		local extractionService = Registry.find("ExtractionService")
 		if extractionService and typeof(extractionService.resolve) == "function" then
 			local ok, names, happened = pcall(extractionService.resolve, extractionService)
@@ -1697,7 +1780,7 @@ function RoundService:endRound(outcome: string)
 	     here, like the extraction, because the poster and the XP both read it
 	     and the horde is still loose until the lobby. ]]
 	local wallyMadeIt = false
-	if victory then
+	if victory and not rivals then
 		local wallyService = Registry.find("WallyService")
 		if wallyService and typeof(wallyService.resolve) == "function" then
 			local ok, madeIt = pcall(wallyService.resolve, wallyService)
@@ -1738,9 +1821,18 @@ function RoundService:endRound(outcome: string)
 		-- Campaign's verdict (towers lit, the mast, the finale, the waves fought,
 		-- who escaped); nil, and so absent, in every other mode.
 		campaign = campaignVerdict,
+		-- Who won, and everybody's place (EveryManService.resolve); absent in every other mode.
+		everyman = rivalsVerdict,
 	})
 
-	if victory and mode == CAMPAIGN then
+	if rivals then
+		local name = if rivalsVerdict and rivalsVerdict.winnerName ~= ""
+			then rivalsVerdict.winnerName
+			else "Nobody"
+		local line = string.format("%s was the last one standing.", name)
+		setObjective(line)
+		say("", line, SAY_ANNOUNCE)
+	elseif victory and mode == CAMPAIGN then
 		setObjective(CampaignConfig.Copy.VictoryLine)
 		say("", CampaignConfig.Copy.VictorySay, SAY_ANNOUNCE)
 	elseif victory then
@@ -1772,6 +1864,10 @@ function RoundService:endRound(outcome: string)
 	end
 
 	self.roundEnded:fire(outcome)
+	-- After the payouts, which ask it for the places.
+	if rivals then
+		rivals:stop()
+	end
 
 	local mine = generation
 
@@ -1975,6 +2071,11 @@ function RoundService:_buildScores(): { [string]: any }
 end
 
 function RoundService:_returnToLobby()
+	-- An empty server gets here without an end; after one this does nothing.
+	local rivals = everyMan()
+	if rivals then
+		rivals:stop()
+	end
 	generation += 1
 	settleBy = 0
 	cursor = 0
@@ -2102,6 +2203,15 @@ end
 	the moment before the first spawn, and that must not read as a wipe.
 ]]
 function RoundService:_checkWipe(): boolean
+	-- No team, no wipe: it is over when one is left, and that one has won.
+	local rivals = everyMan()
+	if rivals then
+		if rivals:isOver() then
+			self:endRound(Enums.RoundState.Victory)
+			return true
+		end
+		return false
+	end
 	if not CLASSIC.EndOnTeamWipe then
 		return false
 	end
@@ -2325,8 +2435,13 @@ function RoundService:_step()
 
 	local elapsed = serverNow() - startedAt
 
-	-- Classic's and Versus's alone: Campaign has no clock to run out.
-	if mode ~= CAMPAIGN and not warnedFinal and CLASSIC.TotalDuration - elapsed <= FINAL_WARNING then
+	-- Classic's and Versus's alone: Campaign has no clock to run out, and nobody else holds on together.
+	if
+		mode ~= CAMPAIGN
+		and mode ~= EVERYMAN
+		and not warnedFinal
+		and CLASSIC.TotalDuration - elapsed <= FINAL_WARNING
+	then
 		warnedFinal = true
 		say("", string.format("%d seconds! Hold on!", FINAL_WARNING), SAY_ANNOUNCE)
 	end
@@ -2473,6 +2588,10 @@ function RoundService:hasWayIn(): boolean
 	if not self:isRunning() then
 		return false
 	end
+	local rivals = everyMan()
+	if rivals then
+		return takesLateArrivals() and rivals:hasRoom()
+	end
 	return roundState == Enums.RoundState.Starting
 		or (takesLateArrivals() and (phase == PHASE.Breather or nextWayIn() ~= nil))
 end
@@ -2512,6 +2631,10 @@ function RoundService:letIn(player: Player): string
 	end
 	if mode == GameModeConfig.Modes.Versus then
 		return if self:isSettingUp() then "in" else "watch"
+	end
+	local rivals = everyMan()
+	if rivals then
+		return rivals:letIn(player, takesLateArrivals())
 	end
 	local spent = dropped[player.UserId]
 	if
@@ -2560,6 +2683,10 @@ end
      newcomer. And Campaign's escape stands up whoever of them has no body by
      then, as it does the dead (Campaign/Cutscene). ]]
 function RoundService:isComingBack(player: Player): boolean
+	local rivals = everyMan()
+	if rivals then
+		return self:isRunning() and rivals:isAway(player.UserId)
+	end
 	return self:isRunning() and dropped[player.UserId] ~= nil and not leavers[player.UserId]
 end
 
@@ -2648,13 +2775,28 @@ function RoundService:beginCampaignFinale(): boolean
 	for index = #schedule, cursor, -1 do
 		table.remove(schedule, index)
 	end
-	for _, entry in Ladder.finale(at, CampaignConfig.Debug.QuickTest, afterRung) do
+	local over = if CampaignConfig.wayOut() then CampaignConfig.Door.Waves else nil
+	for _, entry in Ladder.finale(at, CampaignConfig.Debug.QuickTest, afterRung, over) do
 		table.insert(schedule, entry)
 	end
 	campaignFinale = true
 	roundEndsAt = startedAt + schedule[#schedule].endsAt
 	setGameAttribute(Attributes.Game.RoundEndsAt, roundEndsAt)
 	self:_enter(schedule[cursor])
+	return true
+end
+
+--[[ FIND THE WAY OUT: everybody on their feet is at the open door, so the finale
+     is over now and not when its clock says (Campaign/WayOut). The same end the
+     clock running out comes to, and only from the finale's last wave. ]]
+function RoundService:finishCampaignFinale(): boolean
+	if mode ~= CAMPAIGN or not campaignFinale or campaignCutsceneAt > 0 or not self:isRunning() then
+		return false
+	end
+	if #schedule == 0 or cursor ~= #schedule then
+		return false
+	end
+	self:_campaignScheduleEnd()
 	return true
 end
 
@@ -2684,6 +2826,11 @@ end
      players as the phase began with: somebody who joins or leaves in the middle
      of a wave counts from the next phase on, here as everywhere. ]]
 function RoundService:refreshBudget()
+	if everyMan() and lastBudget and phase == PHASE.Active then
+		-- Somebody is out, and the horde is for whoever is left: counted again.
+		setWaveBudget(table.unpack(lastBudget, 1, 5))
+		return
+	end
 	if mode ~= CAMPAIGN or not self:isRunning() or not lastBudget or campaignCutsceneAt > 0 then
 		return
 	end
@@ -2910,7 +3057,8 @@ function RoundService:start()
 		end
 		if survivors.died then
 			serviceTrove:add(survivors.died:connect(function(player)
-				if self:isRunning() then
+				-- EVERY MAN FOR THEMSELVES says who is OUT, and only then (EveryManService).
+				if self:isRunning() and mode ~= EVERYMAN then
 					say("", string.format("%s is dead.", player.DisplayName), SAY_CALLOUT)
 				end
 			end))
@@ -2941,6 +3089,7 @@ function RoundService:start()
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
 		if
 			mode == GameModeConfig.Modes.Versus
+			or mode == EVERYMAN -- which keeps their place itself, and says so
 			or not self:isRunning()
 			or player:GetAttribute(Attributes.Player.LeftMatch) == true
 		then

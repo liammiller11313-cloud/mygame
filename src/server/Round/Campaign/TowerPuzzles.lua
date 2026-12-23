@@ -231,17 +231,18 @@ local BOX_LOOK =
 	table.freeze({ Fuse = "NoFuse", Code = "Locked", Switches = "SwitchFault", Panel = "WiringFault" })
 -- What the thing is called in a warning.
 local THING_NAME = table.freeze({ Fuse = "fuse", Code = "note", Switches = "tag" })
+-- By name: what Copy says goes by the map, and this file is read before there is one.
 local SAY_LINE = table.freeze({
-	Fuse = COPY.SayFuse,
-	Code = COPY.SayCode,
-	Switches = COPY.SaySwitches,
-	Panel = COPY.SayPanel,
+	Fuse = "SayFuse",
+	Code = "SayCode",
+	Switches = "SaySwitches",
+	Panel = "SayPanel",
 })
 local CLAUSE_LINE = table.freeze({
-	Fuse = COPY.ClauseFuse,
-	Code = COPY.ClauseCode,
-	Switches = COPY.ClauseSwitches,
-	Panel = COPY.ClausePanel,
+	Fuse = "ClauseFuse",
+	Code = "ClauseCode",
+	Switches = "ClauseSwitches",
+	Panel = "ClausePanel",
 })
 local ARROW_LABEL = table.freeze({ Fuse = COPY.ArrowFuse, Code = COPY.ArrowNote, Switches = COPY.ArrowTag })
 
@@ -1248,6 +1249,10 @@ local function build(ctx: Ctx, tower: Tower, puzzle: TowerPuzzle): (boolean, str
 	if not rolled then
 		return false, printed
 	end
+	-- What it says is the map's own; the code and the order in it are not touched.
+	if typeof(CampaignConfig.paper) == "function" then
+		printed, page = CampaignConfig.paper(printed), CampaignConfig.paper(page)
+	end
 
 	puzzle.box = TowerPuzzleProps.junction(tower, plan, puzzle.props)
 	local plate = plateOf(puzzle)
@@ -1296,9 +1301,18 @@ local function build(ctx: Ctx, tower: Tower, puzzle: TowerPuzzle): (boolean, str
 		end
 		-- Round a point near it, never on it; none at the junction box, where the arrow already is.
 		if spot then
-			local centre =
-				guarded("TowerPuzzleSpots.searchCentre", TowerPuzzleSpots.searchCentre, floor, random)
-			showSearch(puzzle, if typeof(centre) == "Vector3" then centre else floor, PUZZLES.SearchRadius)
+			if tower.site.indoors then
+				-- In a maze a middle a few studs off can be in the next corridor: here it is on the thing itself.
+				showSearch(puzzle, floor, PUZZLES.DroppedRadius + 1)
+			else
+				local centre =
+					guarded("TowerPuzzleSpots.searchCentre", TowerPuzzleSpots.searchCentre, floor, random)
+				showSearch(
+					puzzle,
+					if typeof(centre) == "Vector3" then centre else floor,
+					PUZZLES.SearchRadius
+				)
+			end
 			puzzle.homeSearch = puzzle.search
 		end
 	end
@@ -1790,9 +1804,8 @@ end
 -- The objective's clause while the tower is Sealed ("fit a fuse in light tower 1"), nil without a puzzle.
 function TowerPuzzles.clauseFor(tower: Tower): string?
 	local puzzle = tower.puzzle
-	local line = puzzle
-		and (if puzzle.step == "Connect" then COPY.ClauseConnect else CLAUSE_LINE[puzzle.kind])
-	return if line then string.format(line, tower.index) else nil
+	local key = puzzle and (if puzzle.step == "Connect" then "ClauseConnect" else CLAUSE_LINE[puzzle.kind])
+	return if key then string.format((COPY :: any)[key], tower.index) else nil
 end
 
 -- How far this tower starts charged for a clean job at its puzzle (FuseCharge); nil without one, or before it is done.
@@ -1804,8 +1817,8 @@ end
 -- RADIO as the tower unlocks Sealed: what is wrong with it. SayUnlock without a puzzle.
 function TowerPuzzles.sayFor(tower: Tower): string
 	local puzzle = tower.puzzle
-	local line = puzzle and SAY_LINE[puzzle.kind]
-	return string.format(line or COPY.SayUnlock, tower.index)
+	local key = puzzle and SAY_LINE[puzzle.kind]
+	return string.format(if key then (COPY :: any)[key] else COPY.SayUnlock, tower.index)
 end
 
 -- What the tower's box says from its puzzle on: LIT while the tower is, READY while it is not.

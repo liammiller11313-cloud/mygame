@@ -258,8 +258,8 @@ end
 
 --[[ `mode` is the mode of the round being voted for; nil works it out (see
      upcomingMode), which is what RoundService and the idle vote both pass. The
-     options are only the maps that mode may use: the Backrooms is never on a
-     Campaign vote (MapConfig.allowsMode), and every map is on any other. ]]
+     options are only the maps that mode may use (MapConfig.allowsMode), which
+     today is every map in every mode. ]]
 function MapVoteService:beginVote(mode: string?): string
 	voteMode = mode or upcomingMode()
 	local mapService = Registry.find("MapService")
@@ -323,15 +323,19 @@ end
 	in one by it. On its own thread, because requestMode may yield.
 ]]
 local function joinCountdown(player: Player)
-	if player:GetAttribute(Attributes.Player.LeftMatch) ~= true then
-		return
-	end
 	local matchmaking = Registry.find("MatchmakingService")
 	if not matchmaking or not matchmaking.started then
 		return
 	end
 	local lobby = matchmaking:getLobbyState()
 	if lobby.awaitingChoice or lobby.inProgress then
+		return
+	end
+	-- Everybody here is in the next round but whoever has left. In EVERY MAN FOR THEMSELVES only who asks.
+	if
+		player:GetAttribute(Attributes.Player.LeftMatch) ~= true
+		and (lobby.mode ~= GameModeConfig.Modes.EveryMan or matchmaking:hasPicked(player))
+	then
 		return
 	end
 	task.spawn(matchmaking.requestMode, matchmaking, player, lobby.mode)
@@ -466,8 +470,8 @@ function MapVoteService:_step()
 		return
 	end
 	--[[ The lobby's claim flipped under an open vote, onto Campaign or off it:
-	     the two pools differ by the Backrooms, so the vote opens again on the
-	     new mode's maps. Only the idle vote can meet this (the one after a round
+	     the two pools may differ (MapConfig.allowsMode), so the vote opens again
+	     on the new mode's maps. Only the idle vote can meet this (the one after a round
 	     closes before the lobby returns), and a flip between Classic and Versus
 	     changes no option, so it never throws away a vote. ]]
 	local state = roundState()

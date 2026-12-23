@@ -1860,9 +1860,13 @@ end
      highest-numbered (the one that just lit: each unlocks only once the one
      before it has); the mast end is the POWER ON target, FL_CampaignMast,
      or the beat's own position until it arrives. None with no tower (F9),
-     and none where the signal tower is the mast (F8). ]]
+     and none where the signal tower is the mast (F8). Nor in a maze, where it would go
+     through every wall there is: the cable on its floor says it (Campaign/WorkLights). ]]
 local function startPowerLine(fallback: Vector3?)
 	stopPowerLine()
+	if CampaignConfig.wayOut() then
+		return
+	end
 	local last, lastIndex = nil, 0
 	for model in towers do
 		local index = if model.Parent then tonumber(model:GetAttribute(TA.Index)) or 0 else 0
@@ -2077,6 +2081,7 @@ function CampaignController:start()
 			GA.CampaignTowersEver,
 			GA.CampaignTowersTotal,
 			GA.CampaignTarget,
+			GA.CampaignDoorOpen,
 		}
 	do
 		trove:connect(Workspace:GetAttributeChangedSignal(name), markDirty)

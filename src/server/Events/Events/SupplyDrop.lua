@@ -327,8 +327,10 @@ local function putUpCrate(marker: BasePart): Model
 	return crate
 end
 
+--[[ `context` as the director makes it, or as EveryManService does, with two fields more: `marker`,
+     the part the pile lies on in place of a drop point, and `quiet`, no word on the radio. ]]
 function SupplyDrop.start(context: any)
-	local points = clearPoints()
+	local points = if context.marker then { context.marker } else clearPoints()
 	if #points == 0 then
 		return false, SupplyDrop.explain()
 	end
@@ -380,7 +382,9 @@ function SupplyDrop.start(context: any)
 	     part's own name is the direction, which is why a designer naming these
 	     "Rooftop" and "Back Alley" is doing something useful; a part left as
 	     "Part" gets a distance instead (radioLine). ]]
-	Support.say("RADIO", SupplyDrop.radioLine(marker, Support.teamCentre()))
+	if not context.quiet then
+		Support.say("RADIO", SupplyDrop.radioLine(marker, Support.teamCentre()))
+	end
 	Support.play("Radio", marker.Position)
 end
 

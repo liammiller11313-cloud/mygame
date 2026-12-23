@@ -26,6 +26,7 @@ GameModeConfig.Modes = table.freeze({
 	Classic = "Classic",
 	Versus = "Versus",
 	Campaign = "Campaign",
+	EveryMan = "EveryMan",
 })
 
 GameModeConfig.DefaultMode = GameModeConfig.Modes.Classic
@@ -862,6 +863,23 @@ GameModeConfig.Campaign = table.freeze({
 	MinPlayersToStart = 1,
 })
 
+--[[ EVERY MAN FOR THEMSELVES — everybody against everybody and the horde, the last one
+     standing wins. Only the headcount is here, for matchmaking; everything that tunes it
+     is in Shared/Config/EveryManConfig. ]]
+GameModeConfig.EveryMan = table.freeze({
+	MaxPlayers = 8,
+	MinPlayersToStart = 2,
+})
+
+-- What a mode is called on a screen, and shorter where there is no room.
+local TITLES = table.freeze({
+	EveryMan = table.freeze({ "EVERY MAN FOR THEMSELVES", "EVERY MAN" }),
+})
+function GameModeConfig.modeTitle(mode: string, short: boolean?): string
+	local own = (TITLES :: any)[mode]
+	return if own then own[if short then 2 else 1] else string.upper(mode)
+end
+
 --[[ Matchmaking. One place, one round per server. See MatchmakingService. ]]
 --[[
 	LAST LIGHT — the extraction at the end of the final wave. See
@@ -919,6 +937,10 @@ GameModeConfig.Matchmaking = table.freeze({
 	MemoryStoreMapName = "FL_OpenRounds",
 	MemoryStoreTtl = 90, -- seconds; a server must re-advertise inside this window
 	AdvertiseInterval = 30,
+	-- QUICK MATCH: how often somebody who waits looks at the other servers again, and after
+	-- how long they are told that nobody is around. It goes on looking either way.
+	SearchBrowseEvery = 6,
+	SearchAloneAfter = 45,
 	TeleportRetries = 3,
 
 	--[[

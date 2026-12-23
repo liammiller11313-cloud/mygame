@@ -234,6 +234,12 @@ Attributes.Player = table.freeze({
 		your own box, and the row of teammates under the countdown.
 	]]
 	InLight = "FL_InLight", -- boolean, inside the extraction light
+	--[[ EVERY MAN FOR THEMSELVES, all written by EveryManService and nobody else. Lives are
+	     what DeathsPerRound leaves of Deaths, and out is Eliminated: no second count. ]]
+	Safe = "FL_Safe", -- boolean, only just back: nobody can hurt them, and they nobody
+	BackAt = "FL_BackAt", -- number, absolute server time they come back at, 0 for not waiting
+	Place = "FL_Place", -- number, where they finished, 0 while they are still in
+	Beaten = "FL_Beaten", -- number, players they have beaten this round
 	--[[
 		string, Enums.Team: the role this player is playing in the Versus
 		match right now, Survivor or Infected. Written by VersusService beside
@@ -719,6 +725,9 @@ Attributes.Game = table.freeze({
 	CampaignMastLabel = "FL_CampaignMastLabel", -- string, "RADIO MAST" or "SIGNAL"
 	CampaignPowered = "FL_CampaignPowered", -- boolean, the finale is running
 	CampaignCutsceneAt = "FL_CampaignCutsceneAt", -- number, server time the cutscene began, 0 for none
+	CampaignDoorOpen = "FL_CampaignDoorOpen", -- bool, the Backrooms' exit door is open: get to it
+	CampaignExit = "FL_CampaignExit", -- CFrame, where the last shot starts: in front of the door, looking at it
+	CampaignExitAt = "FL_CampaignExitAt", -- number, server time that shot began, 0 for none
 	--[[ Where the helicopter sets down, written when the finale unlocks. LZ is
 	     the ground point under its pivot (the cutscene frame's `lz`) and Hover
 	     the height above it the pivot stops at, 0 for skids down. Board is the
@@ -731,6 +740,21 @@ Attributes.Game = table.freeze({
 	CampaignLZFacing = "FL_CampaignLZFacing", -- Vector3?, flat unit nose direction when landed
 	CampaignHover = "FL_CampaignHover", -- number, pivot height over the LZ when landed
 	CampaignBoard = "FL_CampaignBoard", -- Vector3?, the centre of the team boarding
+	--[[ EVERY MAN FOR THEMSELVES, all written by EveryManService and read through Util/Rivals.
+	     The light stands at LightFrom until LightMoveAt, is at LightTo from LightMoveEnds on, and
+	     goes in a straight line between: every machine works the width out by itself. ]]
+	RivalsOpen = "FL_RivalsOpen", -- boolean, the fight is on: players can hurt each other
+	RivalsLeft = "FL_RivalsLeft", -- number, how many are still in
+	RivalsWinner = "FL_RivalsWinner", -- number, a UserId, 0 for nobody yet
+	RivalsFightAt = "FL_RivalsFightAt", -- number, absolute server time the calm ends
+	LightAt = "FL_LightAt", -- number, absolute server time the light starts, 0 for not known
+	LightCentre = "FL_LightCentre", -- Vector3?, its middle, on the floor
+	LightFrom = "FL_LightFrom", -- number, studs from the middle
+	LightTo = "FL_LightTo", -- number
+	LightMoveAt = "FL_LightMoveAt", -- number, absolute server time
+	LightMoveEnds = "FL_LightMoveEnds", -- number, absolute server time
+	LightHurt = "FL_LightHurt", -- number, health a second outside it
+	LightLast = "FL_LightLast", -- boolean, a death is final from here
 })
 
 --[[ Written on an ammo crate model. The client reads Spent to grey out a crate

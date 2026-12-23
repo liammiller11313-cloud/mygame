@@ -57,6 +57,7 @@ local AudioConfig = require(Shared.Config.AudioConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local Registry = require(Shared.Util.Registry)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
@@ -412,7 +413,8 @@ local function refreshSquad()
 		- (PANEL.ScrollBarWidth + 2)
 	local order = 0
 	for _, other in Players:GetPlayers() do
-		if other == player or other == leaving then
+		-- Nobody's bag is anybody else's business in EVERY MAN FOR THEMSELVES.
+		if other == player or other == leaving or Rivals.isOn() then
 			continue
 		end
 		--[[ Spectators and the infected half of a Versus match are not carrying
@@ -503,7 +505,7 @@ local function refreshSquad()
 		local alone = Widgets.label(squadList, "Alone", FONT.Body, TEXT.Small, COLOR.TextDim)
 		alone.Size = UDim2.new(1, -PANEL.ScrollBarWidth - 2, 0, 40)
 		alone.TextWrapped = true
-		alone.Text = "NOBODY ELSE IS OUT THERE."
+		alone.Text = if Rivals.isOn() then "NOBODY HERE IS ON YOUR SIDE." else "NOBODY ELSE IS OUT THERE."
 		rowTrove:add(alone)
 	end
 end

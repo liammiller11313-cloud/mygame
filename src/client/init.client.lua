@@ -83,6 +83,7 @@ local CONTROLLERS = {
 	     nothing until this existed. See GameConfig.Flashlight. ]]
 	"Effects/FlashlightController",
 	"Effects/OutlineController",
+	"Effects/LightRingController",
 	-- The horde's walk cycle. Client-side because a continuous gait replicated
 	-- from the server would be a quarter of a million property writes a second.
 	"Effects/InfectedPoseController",
@@ -108,6 +109,7 @@ local CONTROLLERS = {
 	     this order is for whoever reads the list, not for the bootstrap. ]]
 	"UI/MarqueeController",
 	"UI/LastLightController",
+	"UI/RivalsController",
 	"UI/CrosshairController",
 	"UI/HitmarkerController",
 	"UI/PromptController",
@@ -116,6 +118,8 @@ local CONTROLLERS = {
 	--[[ The helicopter cutscene. After the overlay, whose cinematic switch it
 	     borrows to clear the HUD; it hands everything back however it ends. ]]
 	"Effects/CutsceneController",
+	-- The end of FIND THE WAY OUT, in place of the helicopter; after the flight, whose two screen helpers it borrows.
+	"Effects/ExitController",
 	--[[ Beacons for a teammate down out of sight, and the SAVED stamp. Beside the
 	     overlay, whose damage-arrow ring its bearings are measured the same way
 	     as, and whose YOU ARE DOWN slot it credits your rescuer in once you are
@@ -258,6 +262,7 @@ local CONTROLLERS = {
 	"UI/MenuParty",
 	"UI/PauseController",
 	"UI/MainMenuController",
+	"UI/QuickMatchController",
 }
 
 -- How long to wait for a controller module to replicate before giving up on it.

@@ -370,7 +370,7 @@ end
      called Walls, which is how its author files the level and says nothing of
      any one face in it. Asked ModelKit's way that map has no floor anywhere, so
      it would have no pads near its spawn either, and it has none of its own.
-     (ModelKit is Campaign's, and Campaign never plays there.) ]]
+     (On that map ModelKit goes by this rule too.) ]]
 function StartPads.nobodyStands(part: Instance, root: Instance): boolean
 	local node: Instance? = part
 	while node and node ~= root and node ~= Workspace do
@@ -893,6 +893,38 @@ local function pathIn(root: Instance, part: Instance): string
 		node = node.Parent
 	end
 	return table.concat(names, "/")
+end
+
+--[[ A survivor's feet on this map, for whoever has to walk further than the pads do (Campaign/Maze): the floor under the
+     first spawn that has one, one step on foot from a floor to the place beside it (stepTo), and testSpot's word on a cell. ]]
+function StartPads.feet(root: Instance, spawns: { Vector3 }): any
+	local ignore = worldIgnore()
+	local params = solidParams(ignore)
+	local water = RaycastParams.new()
+	water.FilterType = Enum.RaycastFilterType.Include
+	water.FilterDescendantsInstances = { Workspace.Terrain }
+	water.IgnoreWater = false
+	local overlap = OverlapParams.new()
+	overlap.FilterType = Enum.RaycastFilterType.Exclude
+	overlap.FilterDescendantsInstances = ignore
+	for _, spawn in spawns do
+		local start, part = startFloor(spawn, root, params)
+		if start and part then
+			return {
+				start = start,
+				part = part,
+				params = params,
+				-- `over` is beside `from` and level with it.
+				step = function(from: Vector3, over: Vector3): (Vector3?, BasePart?, string?)
+					return stepTo(from, over, nil, root, params)
+				end,
+				spot = function(cell: any): (number?, string?)
+					return testSpot(cell, start, root, params, water, overlap)
+				end,
+			}
+		end
+	end
+	return nil
 end
 
 --[[

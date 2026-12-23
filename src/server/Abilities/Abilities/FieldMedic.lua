@@ -28,6 +28,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Registry = require(Shared.Util.Registry)
 local RigUtil = require(Shared.Util.RigUtil)
+local Rivals = require(Shared.Util.Rivals)
 
 local AbilitySupport = require(script.Parent.Parent.AbilitySupport)
 
@@ -44,6 +45,10 @@ function FieldMedic.activate(context: any): boolean
 	local healed: { Player } = {}
 
 	for _, other in survivors:getAliveSurvivors() do
+		-- In EVERY MAN FOR THEMSELVES the others near you are the ones you are fighting.
+		if other ~= context.player and Rivals.isOn() then
+			continue
+		end
 		local character = other.Character
 		local root = if character then RigUtil.getRoot(character) else nil
 		if not root then

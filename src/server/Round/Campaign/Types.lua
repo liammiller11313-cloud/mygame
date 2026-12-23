@@ -16,10 +16,14 @@
 export type Site = {
 	position: Vector3, -- the ring centre, on the floor
 	heading: Vector3, -- flat unit; the Panel (+Z) faces -heading after seating
-	source: string, -- "Spot" | "SupplyDrop" | "Pad" | "Flow" | "SpawnNode" | "Crate" | "Ring"
+	source: string, -- "Spot" | "SupplyDrop" | "Pad" | "Flow" | "SpawnNode" | "Crate" | "Ring" | "Maze"
 	pad: BasePart?, -- an FL_ItemSpawn pad to reserve
 	along: number, -- flow distance from the survivor spawn (or straight-line)
 	open: string, -- "Strict" | "Relaxed" | "Any"
+	-- FIND THE WAY OUT only (Campaign/Maze):
+	indoors: boolean?, -- a work light under a ceiling, not a tower
+	things: { Vector3 }?, -- floor points for its fuse, note or tag, best first
+	rooms: { Vector3 }?, -- floor points of the rooms round it, whose ceilings get lamps
 }
 
 -- Sealed: unlocked, with its puzzle still to solve. Towers.step never sees a
@@ -127,6 +131,7 @@ export type Tower = {
 	lights: { Light },
 	strobe: BasePart?,
 	panel: BasePart?,
+	radius: number, -- its circle: TOWERS.Radius, or CampaignConfig.Maze.Radius indoors
 	ring: BasePart, -- the sibling holder part "FL Light Tower n Ring" (ring, beam, sparks)
 	beam: any, -- LightMarks.Column: the beam over it
 	cache: { Model },
@@ -189,6 +194,7 @@ export type Ctx = {
 	target: number, -- 0 = none
 	journal: any, -- ModelKit.Journal: every property changed on a map instance, restored at reset
 	trove: any, -- everything built this round
+	maze: any, -- Maze.Survey: nil on the other maps, and when the walk found no floor
 	finale: {
 		beacon: Instance?, -- the Finale Beacon (a Model, a BasePart, or a Folder of parts) in the map
 		redLights: { Instance }, -- each Red Beacon Light (Model or BasePart), or the procedural one
@@ -202,6 +208,7 @@ export type Ctx = {
 		nextLureAt: number,
 		saidClose: boolean,
 		saidLast: boolean,
+		door: any, -- WayOut's record, nil on the other maps
 	},
 	-- startedAt is T0, the cutscene's start; seats is the boarding order
 	cutscene: { running: boolean, startedAt: number, seats: { [Player]: number } },

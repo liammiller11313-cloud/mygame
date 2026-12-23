@@ -65,7 +65,7 @@ export type Pieces = {
 	bones: { [string]: BasePart }, -- by name, the names every rig agrees on
 	order: { BasePart }, -- every bone, the trunk first
 	parent: { [BasePart]: BasePart }, -- bone -> the bone it hangs from
-	motor: { [BasePart]: Motor6D }, -- bone -> the joint that holds it there
+	motor: { [BasePart]: Motor6D }, -- bone -> the joint that holds it there (an AnimationConstraint on the newer avatars)
 	boneOf: { [BasePart]: BasePart }, -- every part, worn ones too -> its bone
 	joints: { Joint }, -- everything that spans two bones
 	off: { string }, -- what had come off before anybody asked
@@ -85,7 +85,9 @@ local function isOnHead(part: BasePart): boolean
 		or (GameConfig.PassThroughParts[part.Name] == true and part.Name ~= "Handle")
 end
 
--- The two parts a joint spans, and whether it is a rigid one. Nil for one that spans nothing.
+--[[ The two parts a joint spans, and whether it is a rigid one. Nil for one that spans nothing.
+     Roblox's newer avatars have an AnimationConstraint where the old ones have a Motor6D, with
+     a socket of its own beside it: only the first of the two holds the limb where it is. ]]
 local function endsOf(joint: any): (BasePart?, BasePart?, boolean)
 	if joint:IsA("JointInstance") or joint:IsA("WeldConstraint") then
 		return joint.Part0, joint.Part1, true
@@ -93,7 +95,7 @@ local function endsOf(joint: any): (BasePart?, BasePart?, boolean)
 		local a0, a1 = joint.Attachment0, joint.Attachment1
 		local p0, p1 = a0 and a0.Parent, a1 and a1.Parent
 		if p0 and p1 and p0:IsA("BasePart") and p1:IsA("BasePart") then
-			return p0, p1, false
+			return p0, p1, joint:IsA("AnimationConstraint")
 		end
 	end
 	return nil, nil, false
@@ -135,10 +137,11 @@ end
 -- ── held together, whatever happens ─────────────────────────────────────────
 
 --[[
-	Roblox's own Explosion breaks every joint it reaches, the living's too, and a Classic
-	rocket is one of those. Where bodies stay whole (GoreConfig.staysWhole) a rig is written
-	down when it is made and put together again when that has happened to it: a joint made
-	anew pulls its two parts back to where they belong.
+	Roblox's own Explosion breaks every joint it reaches, the living's too. A Classic rocket
+	was one of those until NativeToolService took that out of it, and any script in the place
+	can make another. Where bodies stay whole (GoreConfig.staysWhole) a rig is written down
+	when it is made and put together again when that has happened to it: a joint made anew
+	pulls its two parts back to where they belong.
 
 	Parts by their place among the model's own and by name, and never the parts themselves:
 	a weak table whose value holds its key lets go of neither.
@@ -152,6 +155,17 @@ type Held = {
 	motor: boolean,
 	c0: CFrame,
 	c1: CFrame,
+	-- An avatar's newer joint, an AnimationConstraint: its two attachments by name, and its settings.
+	newer: { a: string, b: string, onQ: boolean, set: { [string]: any } }?,
+}
+local SETTINGS = {
+	"IsKinematic",
+	"MaxForce",
+	"MaxTorque",
+	"AngularDamping",
+	"AngularStrength",
+	"LinearDamping",
+	"LinearStrength",
 }
 local remembered: { [Model]: { Held } } = setmetatable({}, { __mode = "k" }) :: any
 
@@ -172,6 +186,28 @@ function BodyPieces.remember(model: Model)
 	end
 	local list: { Held } = {}
 	for _, joint in model:GetDescendants() do
+		if joint:IsA("AnimationConstraint") then
+			local a, b = joint.Attachment0, joint.Attachment1
+			local p, q = a and a.Parent, b and b.Parent
+			if a and b and p and q and index[p] and index[q] then
+				local set = {}
+				for _, name in SETTINGS do
+					set[name] = (joint :: any)[name]
+				end
+				table.insert(list, {
+					p = index[p],
+					pName = p.Name,
+					q = index[q],
+					qName = q.Name,
+					name = joint.Name,
+					motor = false,
+					c0 = a.CFrame,
+					c1 = b.CFrame,
+					newer = { a = a.Name, b = b.Name, onQ = joint.Parent == q, set = set },
+				})
+			end
+			continue
+		end
 		if not (joint:IsA("JointInstance") or joint:IsA("WeldConstraint")) then
 			continue
 		end
@@ -225,9 +261,12 @@ function BodyPieces.mend(model: Model, limp: boolean?): number
 			if p and q then
 				join(p, q)
 			end
-		elseif joint:IsA("BallSocketConstraint") then
+		elseif joint:IsA("BallSocketConstraint") or joint:IsA("AnimationConstraint") then
+			--[[ The newer avatars have both between the same two parts. On a living one the
+			     sockets alone are no joint: it would hang in them like a doll. ]]
 			local a, b = joint.Attachment0, joint.Attachment1
-			if a and b and a.Parent and b.Parent then
+			local holds = if joint:IsA("AnimationConstraint") then joint.Enabled else limp
+			if holds and a and b and a.Parent and b.Parent then
 				join(a.Parent, b.Parent)
 			end
 		end
@@ -243,11 +282,23 @@ function BodyPieces.mend(model: Model, limp: boolean?): number
 		elseif limp and pieceOf(p) == pieceOf(q) then
 			continue
 		end
-		local joint: any = Instance.new(if held.motor then "Motor6D" else "Weld")
+		local newer = if limp then nil else held.newer
+		local a = newer and p:FindFirstChild(newer.a)
+		local b = newer and q:FindFirstChild(newer.b)
+		local joint: any
+		if newer and a and b and a:IsA("Attachment") and b:IsA("Attachment") then
+			joint = Instance.new("AnimationConstraint")
+			for name, value in newer.set do
+				joint[name] = value
+			end
+			joint.Attachment0, joint.Attachment1 = a, b
+		else
+			joint = Instance.new(if held.motor then "Motor6D" else "Weld")
+			joint.C0, joint.C1 = held.c0, held.c1
+			joint.Part0, joint.Part1 = p, q
+		end
 		joint.Name = held.name
-		joint.C0, joint.C1 = held.c0, held.c1
-		joint.Part0, joint.Part1 = p, q
-		joint.Parent = p
+		joint.Parent = if newer and newer.onQ then q else p
 		join(p, q)
 		made += 1
 	end
@@ -314,6 +365,24 @@ function BodyPieces.read(model: Model): Pieces
 			firstOffRoot = child
 		end
 	end
+	-- And of an avatar with the newer joints: Attachment1's part is the one that is moved.
+	for _, span in spans do
+		local child, from = span.q, span.p
+		if child == root then
+			child, from = from, child
+		end
+		if span.joint:IsA("AnimationConstraint") and not pieces.motor[child] and not isWorn(child) then
+			pieces.motor[child] = span.joint
+			boneOf[child] = child
+			hangsFrom[child] = from
+			if RigUtil.isStandardPart(child.Name) then
+				bones[child.Name] = child
+			end
+			if from == root and not firstOffRoot then
+				firstOffRoot = child
+			end
+		end
+	end
 	--[[ The root is a collision box and not a body part. It stays on the trunk for
 	     good: freed, it is a loose brick under every corpse. So the trunk is the
 	     torso the root is jointed to, and any torso when none of them is. ]]
@@ -344,10 +413,15 @@ function BodyPieces.read(model: Model): Pieces
 	local held = reach(linked, { trunk })
 	if root and root ~= trunk then
 		boneOf[root] = trunk
-		if not held[root] then
+		local newer = pieces.motor[trunk] :: any
+		newer = if newer and newer:IsA("AnimationConstraint") then newer else nil
+		if not held[root] or newer then
 			-- The trunk carries it, and not the other way round.
 			root.RootPriority = -1
 			fasten(root, trunk)
+			if newer then
+				newer.Enabled = false
+			end
 		end
 	end
 	for _, part in pieces.parts do
@@ -606,6 +680,23 @@ function BodyPieces.goLimp(pieces: Pieces, bend: (motor: Motor6D, bone: BasePart
 			joint.instance:Destroy()
 		end
 		table.remove(pieces.joints, index)
+	end
+end
+
+--[[ An AnimationConstraint holds two parts together without making one piece of them. What is
+     not going to bend, all of it when the body is not `limp`, is made one here, so that what
+     is thrown takes its hands along. Nothing to do on any other rig. ]]
+function BodyPieces.hold(pieces: Pieces, limp: boolean)
+	for index = #pieces.joints, 1, -1 do
+		local joint = pieces.joints[index]
+		if
+			joint.instance:IsA("AnimationConstraint")
+			and (not limp or BodyPieces.isStiff(pieces, joint.a, joint.b))
+		then
+			fasten(joint.b, joint.a);
+			(joint.instance :: any).Enabled = false
+			table.remove(pieces.joints, index)
+		end
 	end
 end
 

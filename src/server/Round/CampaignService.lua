@@ -80,11 +80,14 @@ local Trove = require(Shared.Util.Trove)
 
 local Cutscene = require(script.Parent.Campaign.Cutscene)
 local Finale = require(script.Parent.Campaign.Finale)
+local Maze = require(script.Parent.Campaign.Maze)
 local ModelKit = require(script.Parent.Campaign.ModelKit)
 local Sites = require(script.Parent.Campaign.Sites)
 local TowerPuzzles = require(script.Parent.Campaign.TowerPuzzles)
 local Towers = require(script.Parent.Campaign.Towers)
 local Types = require(script.Parent.Campaign.Types)
+local WayOut = require(script.Parent.Campaign.WayOut)
+local WorkLights = require(script.Parent.Campaign.WorkLights)
 
 type Ctx = Types.Ctx
 type Tower = Types.Tower
@@ -255,6 +258,7 @@ local function freshFinale()
 		nextLureAt = 0,
 		saidClose = false,
 		saidLast = false,
+		door = nil,
 	}
 end
 
@@ -307,6 +311,14 @@ local function publish()
 	setGame(GA.CampaignTowersEver, ever)
 	setGame(GA.CampaignTowersTotal, #ctx.towers)
 	setGame(GA.CampaignTarget, ctx.target)
+	if ctx.maze then
+		-- The leg to follow: to the first light never lit, and with every one lit to the door.
+		local leg = #ctx.towers + 1
+		for index = #ctx.towers, 1, -1 do
+			leg = if ctx.towers[index].everLit then leg else index
+		end
+		pcall(WorkLights.lead, ctx, leg)
+	end
 end
 
 --[[ The arrow (FL_WaypointPosition and FL_WaypointLabel). Never written over
@@ -417,6 +429,9 @@ local function clearAttributes()
 	clearGame(GA.CampaignLZFacing, nil)
 	clearGame(GA.CampaignHover, 0)
 	clearGame(GA.CampaignBoard, nil)
+	clearGame(GA.CampaignDoorOpen, false)
+	clearGame(GA.CampaignExit, nil)
+	clearGame(GA.CampaignExitAt, 0)
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -456,6 +471,8 @@ local function teardown()
 	pcall(function()
 		ctx.journal:restore()
 	end)
+	WorkLights.reset()
+	ctx.maze = nil
 	ctx.trove:destroy()
 	ctx.trove = Trove.new()
 
@@ -504,27 +521,61 @@ local function hideMarkers(ctx: Ctx, root: Instance)
 	end
 end
 
-local function buildTowers(ctx: Ctx, root: Instance)
-	local ok, input = pcall(Sites.gather, root)
-	if not ok then
-		warnOnce("gather", "Sites.gather threw, so this round has no light towers: " .. tostring(input))
-		return
+--[[ A FIND THE WAY OUT map's work lights: walked to from the spawn (Campaign/Maze), which is also what the cable and the exit
+     door go by. None when the walk finds no floor: the round is then the one a map without room for towers gets. ]]
+local function mazeSites(ctx: Ctx, root: Instance): { Types.Site }
+	local walked, survey = pcall(Maze.survey, root)
+	if not walked or not survey then
+		warnOnce(
+			"maze",
+			"the maze could not be walked, so this round has no lights"
+				.. (if walked then "" else ": " .. tostring(survey))
+		)
+		return {}
 	end
-	local picked, sites = pcall(Sites.pick, input)
-	if not picked then
-		warnOnce("pick", "Sites.pick threw, so this round has no light towers: " .. tostring(sites))
-		return
+	ctx.maze = survey
+	local placed, sites = pcall(Maze.sites, survey, CampaignConfig.Maze.Lights, Random.new())
+	if not placed then
+		warnOnce("mazesites", "Maze.sites threw, so this round has no lights: " .. tostring(sites))
+		sites = {}
+	end
+	print(Maze.told(survey, sites))
+	return sites
+end
+
+local function buildTowers(ctx: Ctx, root: Instance)
+	local input, sites = nil, nil
+	if CampaignConfig.wayOut() then
+		sites = mazeSites(ctx, root)
+	else
+		local ok, gathered = pcall(Sites.gather, root)
+		if not ok then
+			warnOnce(
+				"gather",
+				"Sites.gather threw, so this round has no light towers: " .. tostring(gathered)
+			)
+			return
+		end
+		local picked, chosen = pcall(Sites.pick, gathered)
+		if not picked then
+			warnOnce("pick", "Sites.pick threw, so this round has no light towers: " .. tostring(chosen))
+			return
+		end
+		input, sites = gathered, chosen
 	end
 	local folder = ctx.folder:FindFirstChild("Towers") or ctx.folder
 	for _, site in sites do
 		local built, tower = pcall(Towers.build, #ctx.towers + 1, site, folder)
 		if built then
 			table.insert(ctx.towers, tower)
+			if site.indoors then
+				pcall(WorkLights.rooms, tower, false)
+			end
 		else
 			warnOnce("build", "a light tower could not be built: " .. tostring(tower))
 		end
 	end
-	if CampaignConfig.Debug.DrawSites then
+	if CampaignConfig.Debug.DrawSites and input then
 		local debug = ctx.folder:FindFirstChild("Debug") or ctx.folder
 		local drawn, parts = pcall(Sites.draw, input, sites, debug)
 		if drawn then
@@ -532,6 +583,26 @@ local function buildTowers(ctx: Ctx, root: Instance)
 				ctx.trove:add(part)
 			end
 		end
+	end
+end
+
+--[[ The orange cable: from the spawn to the first light, from each to the next, and on to the exit door. Guarded: a round
+     without it is harder to find a way through, and no worse than that. ]]
+local function layCable(ctx: Ctx)
+	local laid, why = pcall(function()
+		local ways = {}
+		local from = ctx.maze.start.floor
+		for _, tower in ctx.towers do
+			table.insert(ways, Maze.path(ctx.maze, from, tower.site.position))
+			from = tower.site.position
+		end
+		if ctx.finale.door and ctx.finale.site then
+			table.insert(ways, Maze.path(ctx.maze, from, ctx.finale.site))
+		end
+		WorkLights.cable(ctx, ways)
+	end)
+	if not laid then
+		warnOnce("cable", "the cable could not be laid: " .. tostring(why))
 	end
 end
 
@@ -703,6 +774,9 @@ local function onTowerEvent(tower: Tower, event: string, workers: { Player }, ce
 		Towers.refreshBrightness(tower, skyProgress())
 		Towers.apply(tower)
 		TowerPuzzles.showLit(tower, true)
+		if tower.site.indoors then
+			pcall(WorkLights.rooms, tower, true)
+		end
 		playAt(tower, "TowerLit")
 		if not relit then
 			--[[ Credited for the first lighting only. A relight is the same
@@ -734,6 +808,9 @@ local function onTowerEvent(tower: Tower, event: string, workers: { Player }, ce
 	elseif event == "Blown" then
 		Towers.apply(tower)
 		TowerPuzzles.showLit(tower, false)
+		if tower.site.indoors then
+			pcall(WorkLights.rooms, tower, false)
+		end
 		Towers.sparks(tower)
 		playAt(tower, "TowerBlown")
 		beat("TowerBlown", { index = index, position = position })
@@ -744,7 +821,7 @@ end
 local function inRing(tower: Tower, position: Vector3): boolean
 	local offset = position - tower.site.position
 	return math.abs(offset.Y) <= TOWERS.RadiusHeight
-		and offset.X * offset.X + offset.Z * offset.Z <= TOWERS.Radius * TOWERS.Radius
+		and offset.X * offset.X + offset.Z * offset.Z <= tower.radius * tower.radius
 end
 
 --[[ T5: who is a worker in which ring. On their feet (Healthy or Hurt) with
@@ -785,7 +862,7 @@ local function censusOf(tower: Tower, workers: { Player }): Towers.Census
 	local infected = Registry.find("InfectedService")
 	if infected and typeof(infected.countNear) == "function" then
 		local ok, c, s, b =
-			pcall(infected.countNear, infected, tower.site.position, TOWERS.Radius, TOWERS.RadiusHeight)
+			pcall(infected.countNear, infected, tower.site.position, tower.radius, TOWERS.RadiusHeight)
 		if ok then
 			commons, specials, boss =
 				tonumber(c) or 0, tonumber(s) or 0, if typeof(b) == "string" then b else nil
@@ -894,6 +971,17 @@ local function stepCutscene(ctx: Ctx)
 		return
 	end
 	if not ctx.cutscene.running then
+		return
+	end
+	if ctx.finale.door then
+		-- FIND THE WAY OUT's film. One that cannot say when it is over is over.
+		local asked, over = pcall(WayOut.ended, ctx, now)
+		if not asked then
+			warnOnce("wayoutended", "WayOut.ended threw: " .. tostring(over))
+		end
+		if not asked or over == true then
+			endRound()
+		end
 		return
 	end
 	local ok, done = pcall(Cutscene.step, ctx, now)
@@ -1112,6 +1200,9 @@ function CampaignService:onPrep()
 	if not armed then
 		warnOnce("finalearm", "Finale.arm threw: " .. tostring(err))
 	end
+	if ctx.maze then
+		layCable(ctx)
+	end
 	-- After the mast (the spots keep clear of it), before the restock (their pads are reserved first).
 	local puzzled, problem = pcall(TowerPuzzles.prepare, ctx)
 	if not puzzled then
@@ -1257,15 +1348,23 @@ function CampaignService:onFinaleSurvived()
 	arrowKey = nil
 	refreshObjective()
 
-	local okLanding, landing = pcall(Finale.getLanding, ctx)
 	local started = false
-	if okLanding and typeof(landing) == "table" then
-		ctx.finale.landing = landing
-		local ok, result = pcall(Cutscene.start, ctx, landing)
+	if ctx.finale.door then
+		local ok, result = pcall(WayOut.leave, ctx)
 		if not ok then
-			warnOnce("cutscenestart", "Cutscene.start threw: " .. tostring(result))
+			warnOnce("wayoutleave", "WayOut.leave threw: " .. tostring(result))
 		end
 		started = ok and result == true
+	elseif not CampaignConfig.wayOut() then
+		local okLanding, landing = pcall(Finale.getLanding, ctx)
+		if okLanding and typeof(landing) == "table" then
+			ctx.finale.landing = landing
+			local ok, result = pcall(Cutscene.start, ctx, landing)
+			if not ok then
+				warnOnce("cutscenestart", "Cutscene.start threw: " .. tostring(result))
+			end
+			started = ok and result == true
+		end
 	end
 	if started then
 		ctx.cutscene.running = true
@@ -1539,7 +1638,8 @@ function CampaignService:start()
 	     table write. ]]
 	Remotes.Event.CampaignBlack.OnServerEvent:Connect(function(player: Player)
 		if live() and (context :: Ctx).state == "Cutscene" then
-			pcall(Cutscene.noteBlack, context, player)
+			local noted = if (context :: Ctx).finale.door then WayOut.noteBlack else Cutscene.noteBlack
+			pcall(noted, context, player)
 		end
 	end)
 

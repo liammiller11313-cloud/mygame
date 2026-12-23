@@ -1,6 +1,7 @@
 --!nonstrict
 --[[
-	PositionHistory — where every living infected was, for the last half a second.
+	PositionHistory — where every living infected was, for the last half a second, and
+	every player as well in EVERY MAN FOR THEMSELVES, where they shoot each other.
 
 	The server moves the horde, so what a player aims at is old before they pull
 	the trigger: the trip down to their screen, the engine's smoothing, and the
@@ -94,7 +95,7 @@ end
 
 --[[
 	The nearest this body came to `position` at any time in the window, in studs,
-	or nil for a body that is not a living infected.
+	or nil for a body that is not one of those it is following.
 
 	Measured to the path between the samples, and to where it is this instant.
 ]]

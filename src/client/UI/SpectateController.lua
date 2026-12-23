@@ -48,12 +48,14 @@ local Enums = require(Shared.Enums)
 local Registry = require(Shared.Util.Registry)
 local Trove = require(Shared.Util.Trove)
 local Remotes = require(Shared.Net.Remotes)
+local Rivals = require(Shared.Util.Rivals)
 local UITheme = require(Shared.Config.UITheme)
 
 local DeathNotice = require(script.Parent.DeathNotice)
 local FreeCursor = require(script.Parent.FreeCursor)
 local Glyph = require(script.Parent.Glyph)
 local Identity = require(script.Parent.Identity)
+local RivalsKit = require(script.Parent.RivalsKit)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TopStack = require(script.Parent.TopStack)
 local TouchLayout = require(script.Parent.TouchLayout)
@@ -164,6 +166,12 @@ local state = {
 	dropIn = false,
 	countAt = 0, -- when the late card's seconds, or a dead player's way back, are looked at again
 	repickAt = 0,
+	--[[ EVERY MAN FOR THEMSELVES, dead with a life left: the camera stays over their own
+	     body, and not over the shoulder of whoever they will be fighting in six seconds. No card
+	     either: the death card says when they are back. ]]
+	fallen = false,
+	-- And out of it, with that mode's own card up (RivalsController): this one waits.
+	covered = false,
 	--[[ A cutscene owns the camera (setCinematic). Nothing here writes to it,
 	     and the watching label stays down, until the cutscene lets go. ]]
 	cinematic = false,
@@ -176,6 +184,9 @@ local state = {
      people along rather than wherever the table happened to be walked. ]]
 local function candidates(): { Player }
 	local found = {}
+	if state.fallen then
+		return found
+	end
 	for _, other in Players:GetPlayers() do
 		if other == player then
 			continue
@@ -322,6 +333,7 @@ local function redraw()
 		local between = Attributes.get(Workspace, GA.WavePhase, "") == "Breather"
 		text = if Attributes.get(Workspace, GA.CampaignPowered, false) == true
 			then "FINALE IN PROGRESS"
+			elseif Rivals.isOn() then "ROUND IN PROGRESS"
 			elseif wave <= 0 then "ROUND IN PROGRESS"
 			else string.format(if between then "WAVE %d CLEARED" else "WAVE %d IN PROGRESS", wave)
 	elseif target then
@@ -374,7 +386,7 @@ end
      only the card let the objective line and event banner land on the button. ]]
 function claimTop()
 	local height = 0
-	if state.watching then
+	if state.watching and not state.fallen and not state.covered then
 		height = CARD_HEIGHT + if state.shownBack ~= "" then BACK_LINE else 0
 		if leaveButton and leaveButton.Visible then
 			height += LAYOUT.ElementGap + LEAVE_HEIGHT
@@ -388,7 +400,7 @@ local function setWatching(on: boolean)
 		return
 	end
 	state.watching = on
-	gui.Enabled = on
+	gui.Enabled = on and not state.fallen and not state.covered
 	claimTop()
 
 	if on then
@@ -477,9 +489,28 @@ local function refreshWatching()
 	setWatching(own == nil or own.Health <= 0)
 end
 
+-- What RivalsController says about a player who is out of EVERY MAN FOR THEMSELVES.
+local function askRivals(question: string): boolean
+	local rivals = if Rivals.isOn() then Registry.find("RivalsController") else nil
+	return rivals ~= nil and typeof(rivals[question]) == "function" and rivals[question](rivals) == true
+end
+
 local function update()
 	if state.cinematic then
 		return
+	end
+	local fallen = RivalsKit.isWaiting(player) or askRivals("isFalling")
+	local covered = askRivals("isOutCardUp")
+	if fallen ~= state.fallen or covered ~= state.covered then
+		state.fallen, state.covered = fallen, covered
+		state.target = nil
+		if state.watching then
+			step(candidates(), 1)
+			gui.Enabled = not fallen and not covered
+			claimTop()
+			place()
+			redraw()
+		end
 	end
 	refreshWatching()
 	if not state.watching then
@@ -755,7 +786,7 @@ end
      and AIM mean next and back. TouchController asks, so the pad's two
      buttons can show the arrows the touch hint names. ]]
 function SpectateController:isWatching(): boolean
-	return state.watching
+	return state.watching and not state.fallen
 end
 
 --[[ Whether there is a teammate on the screen to watch. OverlayController clears

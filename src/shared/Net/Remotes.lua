@@ -96,8 +96,9 @@ local EVENTS: { string } = {
 	-- hits only: HitmarkerController keys its damage stack on it, so two Tanks are
 	-- two numbers rather than one sum that belongs to neither.
 	-- inSlide is there on a kill made in a slide (SurvivorService:isSlideKill) and on nothing else.
-	-- finisher is the word a melee finisher earned (Combat/MeleeKills), on that kill alone.
-	"HitConfirmed", -- {region, damage, killed, isHeadshot, position, damageType, isBoss, kind?, boss?, inSlide?, finisher?}
+	-- finisher is the word a melee finisher earned (Combat/MeleeKills), on that kill alone. `rival` is
+	-- another player's display name, in EVERY MAN FOR THEMSELVES, on every hit on one.
+	"HitConfirmed", -- {region, damage, killed, isHeadshot, position, damageType, isBoss, kind?, boss?, inSlide?, finisher?, rival?}
 	"DamageTaken", -- {amount, sourcePosition, damageType} — vignette + direction arrow
 	"GoreEvent", -- {model, level, part, direction, force}
 	"ImpactEffect", -- {position, normal, material, damageType}
@@ -166,11 +167,16 @@ local EVENTS: { string } = {
 
 	-- ── Round structure & matchmaking ───────────────────────────────────────
 	"WaveChanged", -- {index, name, announcement, isBreather, endsAt}
-	"RoundEnded", -- {outcome, waveReached, elapsed, scores, extracted, extraction, wally, halfTime}
+	-- `everyman` only after that mode: {winner, winnerName, elapsed, places: {{userId, name, display, place, beaten, kills, left}}}
+	"RoundEnded", -- {outcome, waveReached, elapsed, scores, extracted, extraction, wally, halfTime, everyman?}
 	--[[ `jobId` only from a row of FIND SERVERS, and only good for a row
 	     ServerListUpdated last sent this player: it asks for that server and no
 	     other. Every other pick is a mode alone, and the matchmaker's to place. ]]
 	"RequestMode", -- C->S (mode: string, jobId: string?) — main menu mode selection
+	--[[ QUICK MATCH: look for other players until there are some, and say what is going on
+	     meanwhile. `only` names a mode, nil takes any. ]]
+	"QuickMatch", -- C->S (on: boolean, only: string?)
+	"QuickMatchState", -- S->C {state: "Looking"|"Moving"|"Found"|"Alone"|"Off", since: number, players: number, text: string}
 
 	-- ── Lobbies and the server browser ──────────────────────────────────────
 	--[[ Three ways to end up in a round with other people, and they are genuinely

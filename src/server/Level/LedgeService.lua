@@ -47,6 +47,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Enums = require(Shared.Enums)
 local MapConfig = require(Shared.Config.MapConfig)
 local Registry = require(Shared.Util.Registry)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 
 local LEDGE = MapConfig.Ledges
@@ -367,6 +368,11 @@ function LedgeService:start()
 		end
 		accumulator = 0
 		if #catches == 0 then
+			return
+		end
+		-- Nobody would come to pull you up in EVERY MAN FOR THEMSELVES. You fall.
+		if Rivals.isOn() then
+			table.clear(lastPosition)
 			return
 		end
 

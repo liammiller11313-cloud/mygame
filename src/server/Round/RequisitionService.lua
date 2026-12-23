@@ -45,6 +45,7 @@ local Enums = require(Shared.Enums)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local RequisitionConfig = require(Shared.Config.RequisitionConfig)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 
 local GA = Attributes.Game
@@ -107,6 +108,10 @@ local function inBuyWindow(): boolean
 	]]
 	local state = Workspace:GetAttribute(GA.RoundState)
 	if state ~= Enums.RoundState.InProgress and state ~= Enums.RoundState.Starting then
+		return false
+	end
+	-- What it sells is for the whole team, and EVERY MAN FOR THEMSELVES has none.
+	if Rivals.isOn() then
 		return false
 	end
 	local phase = Workspace:GetAttribute(GA.WavePhase)

@@ -66,6 +66,7 @@ local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local RequisitionConfig = require(Shared.Config.RequisitionConfig)
 local RigUtil = require(Shared.Util.RigUtil)
+local Rivals = require(Shared.Util.Rivals)
 local ShotPattern = require(Shared.Util.ShotPattern)
 local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
@@ -772,7 +773,7 @@ end
      getSurvivorCharacters, which is this rule): the bullet goes through the
      friend in the doorway, and a streak that stopped in their back said it had
      not. A Versus player's infected body is nobody's survivor, so it still
-     stops one. ]]
+     stops one. In EVERY MAN FOR THEMSELVES nobody is left out, on either side. ]]
 local castParams = RaycastUtil.excluding({})
 local castBodies: { Instance } = {}
 local NOT_PLAYING = table.freeze({
@@ -794,7 +795,7 @@ local function tracerParams(): RaycastParams
 	end
 
 	leaveOut(player.Character)
-	if not GameConfig.Survivor.FriendlyFireEnabled then
+	if not GameConfig.Survivor.FriendlyFireEnabled and not Rivals.isOn() then
 		for _, other in Players:GetPlayers() do
 			local survivor = other:GetAttribute(PA.State)
 			if other ~= player and survivor ~= nil and not NOT_PLAYING[survivor] then
@@ -908,7 +909,7 @@ end
 
 --[[
 	The living infected this shot meets on THIS screen, and where each one's root
-	stands on it.
+	stands on it. Rivals too, in EVERY MAN FOR THEMSELVES.
 
 	The server moves the horde, so what is drawn here is a tenth to a fifth of a
 	second behind where it already is, and a zombie running across the screen has
@@ -945,7 +946,12 @@ local function sightings(
 		)
 		for _, hit in hits do
 			local model = hit.model
-			if model and not listed[model] and RigUtil.isInfected(model) and RigUtil.isAlive(model) then
+			if
+				model
+				and not listed[model]
+				and (RigUtil.isInfected(model) or (Rivals.isOn() and RigUtil.isSurvivor(model)))
+				and RigUtil.isAlive(model)
+			then
 				listed[model] = true
 				local root = RigUtil.getRoot(model)
 				if root then

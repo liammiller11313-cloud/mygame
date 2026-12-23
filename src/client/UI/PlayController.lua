@@ -604,7 +604,7 @@ local function drawServers(payload: any, emptyText: string?)
 		local name = Widgets.label(button, "Name", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
 		name.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 0)
 		name.Size = UDim2.new(0.55, 0, 1, 0)
-		name.Text = string.upper(tostring(entry.mode or "ROUND"))
+		name.Text = GameModeConfig.modeTitle(tostring(entry.mode or "ROUND"), true)
 
 		local count = Widgets.label(button, "Count", FONT.Numeric, TEXT.Small, COLOR.TextSecondary)
 		count.AnchorPoint = Vector2.new(1, 0)
@@ -612,8 +612,13 @@ local function drawServers(payload: any, emptyText: string?)
 		count.Size = UDim2.new(0.42, 0, 1, 0)
 		count.TextXAlignment = Enum.TextXAlignment.Right
 		local wave = tonumber(entry.waveIndex) or 0
-		count.Text = if wave > 0
-			then string.format("%d PLAYING  ·  WAVE %d", tonumber(entry.players) or 0, wave)
+		count.Text = if wave > 0 and entry.mode == MODES.EveryMan
+			then string.format("%d PLAYING", tonumber(entry.players) or 0) -- it has no waves
+			elseif wave > 0 then string.format(
+				"%d PLAYING  ·  WAVE %d",
+				tonumber(entry.players) or 0,
+				wave
+			)
 			else string.format("%d WAITING", tonumber(entry.players) or 0)
 
 		raisedHover(button)
@@ -746,6 +751,7 @@ local function onPartyState(payload: any)
 	callController("MenuParty", "show", party)
 	--[[ The menu's PLAY line carries the marker, so an invitation is visible
 	     without this panel being open. Same treatment the daily streak gets. ]]
+	callController("MainMenuController", "setCompany", party.inParty and #members > 1)
 	callController("MainMenuController", "refreshPlayLine", shownName(party.invitedBy))
 end
 
@@ -793,7 +799,7 @@ local function onLobbyResult(payload: any)
 		if reason == "toofew" then
 			local rules = (GameModeConfig :: any)[party.mode]
 			local needs = if rules then rules.MinPlayersToStart else 0
-			words = string.format(words, string.upper(party.mode), needs, #party.members)
+			words = string.format(words, GameModeConfig.modeTitle(party.mode, true), needs, #party.members)
 		elseif reason == "leftbehind" then
 			--[[ The host has gone and START with them. The code is the way after
 			     them, so it is typed in here and one press of JOIN is all that is
@@ -888,6 +894,7 @@ local function buildModeRow(top: number, left: number, width: number)
 	if CampaignConfig.Enabled then
 		table.insert(ids, MODES.Campaign)
 	end
+	table.insert(ids, MODES.EveryMan)
 	for index, id in ids do
 		local button = Widgets.button(modeRow, id)
 		button.Position = UDim2.new((index - 1) / #ids, 0, 0, 0)
@@ -899,7 +906,7 @@ local function buildModeRow(top: number, left: number, width: number)
 		local label = Widgets.label(button, "Label", FONT.Heading, TEXT.Body, COLOR.TextDim)
 		label.Size = UDim2.fromScale(1, 1)
 		label.TextXAlignment = Enum.TextXAlignment.Center
-		label.Text = string.upper(id)
+		label.Text = GameModeConfig.modeTitle(id, true)
 
 		trove:connect(button.Activated, function()
 			if state.choice == "Create" and party.inParty and party.host ~= player.Name then

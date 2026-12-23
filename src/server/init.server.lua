@@ -204,6 +204,7 @@ local MODULES = {
 	     moment they matter, so only the CLEAR has to have happened first. ]]
 	"Round/RequisitionService",
 	"Round/VersusService",
+	"Round/EveryManService",
 	"Round/MatchmakingService",
 	-- After it: LobbyService asks MatchmakingService for the browser rows rather
 	-- than keeping a second copy of the joinability rule.
@@ -508,16 +509,24 @@ end
 --[[ A weapon model whose name is nearly right gets the right one, for as long as
      this server runs, and a line saying so. Before the survey and before any
      module: everything after this looks weapons up by name, and so does every
-     client. See Shared/Util/ModelNames for which models, and why here. ]]
+     client. See Shared/Util/ModelNames for which models, and why here, and
+     Assets/ImportedModels for the ones modeled in Blender for this game. ]]
 local function nameModels()
-	local ok, lines = protect(ModelNames.settle)
-	if not ok then
-		report("asset names", "ModelNames", lines)
-		return
+	local function settle(who: string, step: () -> { string })
+		local ok, lines = protect(step)
+		if not ok then
+			report("asset names", who, lines)
+			return
+		end
+		for _, said in lines do
+			print("[Fading Light] " .. said)
+		end
 	end
-	for _, said in lines do
-		print("[Fading Light] " .. said)
-	end
+	-- The guns this game brings itself go first: one of them that is not used gives up its name.
+	settle("ImportedModels", function()
+		return require(script.Assets.ImportedModels).settle()
+	end)
+	settle("ModelNames", ModelNames.settle)
 end
 
 -- ── asset survey ────────────────────────────────────────────────────────────

@@ -35,6 +35,7 @@ local CampaignConfig = require(Shared.Config.CampaignConfig)
 local Enums = require(Shared.Enums)
 local LessonConfig = require(Shared.Config.LessonConfig)
 local Registry = require(Shared.Util.Registry)
+local Rivals = require(Shared.Util.Rivals)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
@@ -44,6 +45,7 @@ local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local KeyCap = require(script.Parent.KeyCap)
 local PadGlyph = require(script.Parent.PadGlyph)
+local RivalsKit = require(script.Parent.RivalsKit)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TopStack = require(script.Parent.TopStack)
 local TouchLayout = require(script.Parent.TouchLayout)
@@ -58,7 +60,6 @@ local PANEL = UITheme.Panel
 local SHAPE = UITheme.Shape
 local GA = Attributes.Game
 local PA = Attributes.Player
-local JOB = CampaignConfig.Guide.Brief
 
 local TAUGHT = "taught" -- SettingsConfig's row of marks
 
@@ -210,6 +211,12 @@ local function buildButton(name: string, first: boolean, onPress: () -> ())
 	return { frame = button, label = label }
 end
 
+--[[ What this page is written down as. The Backrooms' Campaign is another job than every other map's,
+     so whoever has read the one still gets the other. ]]
+local function markOf(): string
+	return if CampaignConfig.wayOut() then LessonConfig.WayOutMark else LessonConfig.BriefMark
+end
+
 local function build()
 	gui = Instance.new("ScreenGui")
 	gui.Name = "FL_Brief"
@@ -222,7 +229,7 @@ local function build()
 	trove:add(gui)
 	local layer = ScaleLayer.new(gui, "Scaled")
 
-	chrome = Widgets.panel(layer, trove, JOB.Title, function()
+	chrome = Widgets.panel(layer, trove, CampaignConfig.TowersJob.Title, function()
 		BriefController:dismiss()
 	end)
 	panel = chrome.frame
@@ -257,7 +264,7 @@ local function build()
 			UiSound.play(AudioConfig.UI.MenuConfirm)
 		else
 			-- Seen, and not READY yet: that is on the page this opens.
-			ask("SettingsController", "addMark", TAUGHT, LessonConfig.BriefMark)
+			ask("SettingsController", "addMark", TAUGHT, markOf())
 			BriefController:close()
 			ask("RequisitionController", "openAtGate")
 		end
@@ -442,11 +449,15 @@ local function place()
 
 	--[[ Campaign's job, but for somebody who is in a round of the other kind. ]]
 	local round = Workspace:GetAttribute(GA.RoundState)
-	local waves = howTo
-		and Workspace:GetAttribute(GA.Mode) ~= "Campaign"
-		and (round == Enums.RoundState.Starting or round == Enums.RoundState.InProgress)
+	local on = round == Enums.RoundState.Starting or round == Enums.RoundState.InProgress
+	local waves = howTo and on and Workspace:GetAttribute(GA.Mode) ~= "Campaign"
+	-- The job on this map, which between rounds is only the one played last.
+	local job = if on then CampaignConfig.Guide.Brief else CampaignConfig.TowersJob
 	local top = PANEL.HeaderHeight + gap + 2
-	local cards = if waves then LessonConfig.Waves else JOB.Rows
+	local cards = if waves and Rivals.isOn()
+		then RivalsKit.HowTo
+		elseif waves then LessonConfig.Waves
+		else job.Rows
 	top += dressCards(cards, top, wide, howTo, size[state.page]) + gap
 	ui.keys.Visible = howTo
 	if howTo then
@@ -466,7 +477,7 @@ local function place()
 	ui.count.Size = UDim2.fromOffset(wide - PAD * 2 - FIRST_WIDE - GAP * 2 - second, tall)
 
 	chrome.close.Visible = howTo
-	Widgets.fitTitle(chrome.title, if howTo then "HOW TO PLAY" else JOB.Title, wide)
+	Widgets.fitTitle(chrome.title, if howTo then "HOW TO PLAY" else job.Title, wide)
 	-- Never past the edges: `screen` is camera.ViewportSize over ScaleLayer.getFactor(), less the notch.
 	local high = math.min(top + tall + PAD, screen.height - 8)
 	local y = (screen.height - high) / 2
@@ -512,7 +523,7 @@ end
 -- That it was seen, for somebody who was there to see it.
 local function noteSeen()
 	if os.clock() - state.openedAt >= SEEN and Attributes.get(player, PA.Idle, false) ~= true then
-		ask("SettingsController", "addMark", TAUGHT, LessonConfig.BriefMark)
+		ask("SettingsController", "addMark", TAUGHT, markOf())
 	end
 end
 
@@ -528,7 +539,7 @@ function BriefController:takesGate(again: () -> ()): boolean
 		return false
 	end
 	local marks = ask("SettingsController", "getMarks", TAUGHT) or {}
-	if marks[LessonConfig.BriefMark] then
+	if marks[markOf()] then
 		return false
 	end
 	if ask("LessonController", "knows") ~= true then
@@ -608,7 +619,7 @@ function BriefController:dismiss()
 			GamepadFocus.capture(from)
 		end
 	elseif state.page == GATE then
-		ask("SettingsController", "addMark", TAUGHT, LessonConfig.BriefMark)
+		ask("SettingsController", "addMark", TAUGHT, markOf())
 		if holding() and not isReady() then
 			Remotes.Event.SetReady:FireServer(true)
 		end

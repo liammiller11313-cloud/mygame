@@ -73,16 +73,29 @@ local EYE_HEIGHT = 1.5
 local CARRYING = PA.CarryingFuse
 local CONNECTING = (PA :: any).ConnectingFuse or "FL_ConnectingFuse"
 
+-- The light in the Backrooms' exit door (Campaign/WayOut), whose middle is what the server measures from.
+local DOOR_LIGHT = "Way Out"
+
 -- The orange circle's name in the world: the server leaves the tower's number off it (TowerPuzzleProps).
 local CIRCLE = (string.gsub(MODELS.MarkerName, "%s*%%d", ""))
 -- What the team arrow says while the circle's middle is what it points at, and everything it
--- ever says about the Campaign's own next thing (CampaignService's arrowTarget).
+-- ever says about the Campaign's own next thing (CampaignService's arrowTarget), on every map.
 local CIRCLE_ARROWS = { [COPY.ArrowFuse] = true, [COPY.ArrowNote] = true, [COPY.ArrowTag] = true }
 local ARROWS = table.clone(CIRCLE_ARROWS)
-ARROWS[COPY.ArrowMast], ARROWS[COPY.PromptSignal] = true, true
-ARROWS[COPY.ArrowConnect] = true
-for index = 1, TOWERS.MaxTowers do
-	ARROWS[string.format(COPY.ArrowTower, index)] = true
+ARROWS[COPY.PromptSignal], ARROWS[COPY.ArrowConnect] = true, true
+
+-- And its two words that go by the map: the switch at the end, and "LIGHT TOWER 2" or "LIGHT 2".
+local arrowsFor: string? = nil
+local function ownArrows(): { [string]: boolean }
+	local line = COPY.ArrowTower
+	if line ~= arrowsFor then
+		arrowsFor = line
+		ARROWS[COPY.ArrowMast] = true
+		for index = 1, TOWERS.MaxTowers do
+			ARROWS[string.format(line, index)] = true
+		end
+	end
+	return ARROWS
 end
 
 export type Step = {
@@ -411,6 +424,21 @@ local function tower(model: Model?, index: number, first: boolean, eyes: Eyes): 
 	return toTower(step, model or arrowAt({ [string.format(COPY.ArrowTower, index)] = true }), index)
 end
 
+--[[ The Backrooms' exit door stands open: get to it, and then the one thing that is left, which
+     is the others. `switch` is the box beside it, for the moment before its light has arrived. ]]
+local function door(switch: Vector3, eyes: Eyes): Step
+	local world = Workspace:FindFirstChild(MODELS.WorldFolder)
+	local place = placeOf(world and world:FindFirstChild(DOOR_LIGHT, true)) or switch
+	local reach = CampaignConfig.Door.Reach
+	local offset = if eyes.at then eyes.at - place else nil
+	if offset and Vector2.new(offset.X, offset.Z).Magnitude <= reach then
+		return make("door.wait", GUIDE.DoorWait, GUIDE.DoorWaitSub)
+	end
+	local step = make("door.go", GUIDE.DoorGo, GUIDE.DoorGoSub)
+	step.goal, step.mark, step.reach = place, GUIDE.MarkMast, reach
+	return step
+end
+
 --[[ Every light tower is lit: the radio mast's switch, and then the finale round it. A map
      without a mast sends a signal instead, from its last light tower, or from a switch at the
      start where there was no room for a tower either (Campaign/Finale). ]]
@@ -424,7 +452,9 @@ local function mast(finale: boolean, total: number, eyes: Eyes): Step
 		mark = if total > 0 then string.format(GUIDE.MarkTower, total) else GUIDE.MarkSwitch
 	end
 	local step: Step
-	if finale then
+	if finale and Workspace:GetAttribute(GA.CampaignDoorOpen) == true and place then
+		return door(place, eyes)
+	elseif finale then
 		local say = GUIDE.FinaleMast
 		if signal then
 			say = if total > 0 then string.format(GUIDE.FinaleTower, total) else GUIDE.FinaleHold
@@ -542,7 +572,7 @@ end
 --[[ Whether the team arrow, saying `label`, is about the Campaign's own next thing, which has a
      sign over it. A side puzzle's loot room is not. ]]
 function CampaignGuide.owns(label: string): boolean
-	return ARROWS[label] == true
+	return ownArrows()[label] == true
 end
 
 --[[ Which way to a step's goal and how far, as the card and the sign both say it: the turn in

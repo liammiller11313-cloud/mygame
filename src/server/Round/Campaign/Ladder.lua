@@ -194,15 +194,26 @@ end
      entry below). `afterRung` is the rung the finale replaces, so the count of
      waves fought carries on through it. `quick` (Debug.QuickTest) makes each
      wave Finale.QuickWaveSeconds long, on a copy of its row whose duration
-     says so. ]]
-function Ladder.finale(at: number, quick: boolean?, afterRung: number?): { Entry }
+     says so. `over` (FIND THE WAY OUT's CampaignConfig.Door.Waves) is laid
+     over the rows by order: its fields in place of theirs, and nothing left of
+     what a row says for a round without a mast or of the bosses it may roll. ]]
+function Ladder.finale(at: number, quick: boolean?, afterRung: number?, over: { any }?): { Entry }
 	local entries: { Entry } = {}
 	local start = at
 	local rung = afterRung or 0
 	for order, row in CampaignConfig.FinaleWaves do
 		local wave: any = row
-		if quick then
+		local other = if over then over[order] else nil
+		if other then
 			wave = table.clone(row)
+			wave.signalName, wave.signalAnnouncement = nil, nil
+			wave.bossTier, wave.bossPool, wave.bossPoolChance = nil, nil, nil
+			for field, value in other do
+				wave[field] = value
+			end
+		end
+		if quick then
+			wave = table.clone(wave)
 			wave.duration = CampaignConfig.Finale.QuickWaveSeconds
 		end
 		table.insert(entries, {

@@ -67,6 +67,7 @@ local EventConfig = require(Shared.Config.EventConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 
 local Support = require(script.Parent.Support)
@@ -209,6 +210,10 @@ end
 	a cooldown has expired, the map has been swapped.
 ]]
 local function eligible(definition: any, now: number, seconds: number, wave: number): boolean
+	-- EVERY MAN FOR THEMSELVES has drops of its own, and no team to surprise.
+	if Rivals.isOn() then
+		return false
+	end
 	if active then
 		return false
 	end

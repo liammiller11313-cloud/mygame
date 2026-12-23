@@ -928,11 +928,19 @@ function HitmarkerController:mark(
 	isBoss: boolean?,
 	boss: Instance?,
 	inSlide: boolean?,
-	finisher: string?
+	finisher: string?,
+	rival: string?
 )
 	local now = os.clock()
 	local weight = 0
-	if killed then
+	if killed and rival then
+		--[[ Another player, in EVERY MAN FOR THEMSELVES: the mark, the sound and their name, once.
+		     No part of THE RUN and no number, which are the zombies'. ]]
+		punch(if isHeadshot then marks.HeadshotKill else marks.Kill, 1)
+		UiSound.play(if isHeadshot then AudioConfig.UI.HeadshotMarker else AudioConfig.UI.KillMarker)
+		local x, y = screenPointFor(position)
+		KillConfirm.onRival(rival, isHeadshot, x, y, now)
+	elseif killed then
 		weight = killWeight(kind)
 		--[[ isHeadshot was passed all the way down here and then read only in the
 		     branch for hits that DID NOT kill — so the one outcome worth marking
@@ -1074,7 +1082,8 @@ function HitmarkerController:start()
 			payload.isBoss == true,
 			if typeof(payload.boss) == "Instance" then payload.boss else nil,
 			payload.inSlide == true,
-			if typeof(payload.finisher) == "string" then payload.finisher else nil
+			if typeof(payload.finisher) == "string" then payload.finisher else nil,
+			if typeof(payload.rival) == "string" then payload.rival else nil
 		)
 
 		--[[

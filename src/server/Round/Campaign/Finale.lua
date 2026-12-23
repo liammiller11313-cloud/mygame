@@ -85,6 +85,12 @@
 	The pulse itself is the client's (CampaignController), as is the
 	preview's (CutsceneController), both by the same lens rule.
 
+	── FIND THE WAY OUT ───────────────────────────────────────────────────────
+	On a map with MapConfig.wayOut the mast is an exit door (Campaign/WayOut):
+	arm finds or builds it and puts the switch box beside it, unlock lights its
+	sign and looks for no landing zone, and step hands it the clock. The rest of
+	this file is as it is for a mast.
+
 	A plain module its owner requires, not a registered service. Nothing runs
 	at require time.
 ]]
@@ -108,6 +114,7 @@ local PowerSwitchModel = require(Shared.Models.PowerSwitchModel)
 local Landing = require(script.Parent.Landing)
 local ModelKit = require(script.Parent.ModelKit)
 local Types = require(script.Parent.Types)
+local WayOut = require(script.Parent.WayOut)
 
 type Ctx = Types.Ctx
 
@@ -474,8 +481,8 @@ end
      `floor` with its front (the lever, the hazard stripes) toward `front`, the
      side the team comes from. To a body it is a plain box, SWITCH_SIZE, and to a
      ray too until unlock makes every part of the power target answer one. Its
-     pivot is that box's middle. ]]
-local function buildSwitchBox(ctx: Ctx, floor: Vector3, front: Vector3): Model
+     pivot is that box's middle. Campaign/WayOut stands one beside its door. ]]
+function Finale.switchBox(ctx: Ctx, floor: Vector3, front: Vector3): Model
 	local facing = flatUnit(front) or Vector3.xAxis
 	local model = PowerSwitchModel.build(CFrame.lookAt(floor, floor + facing))
 	model.Name = MODELS.PowerSwitch
@@ -860,7 +867,7 @@ local function armSpawnSignal(ctx: Ctx, state: any)
 	local ahead = site + front * SPAWN_SWITCH
 	local spot = floorUnder(ahead + UP * 3) or ahead
 	finale.site = site
-	finale.switch = buildSwitchBox(ctx, spot, -front)
+	finale.switch = Finale.switchBox(ctx, spot, -front)
 	local top = spot.Y + SWITCH_SIZE.Y
 	local pole = prop(
 		"Signal Pole",
@@ -950,6 +957,12 @@ function Finale.arm(ctx: Ctx)
 	finale.nextLureAt = 0
 	finale.saidClose = false
 	finale.saidLast = false
+	finale.door = nil
+
+	-- FIND THE WAY OUT: an exit door and no mast. When it cannot be put up, a light or the start sends the signal.
+	if CampaignConfig.wayOut() and WayOut.arm(ctx, Finale.switchBox) then
+		return
+	end
 
 	local root = ctx.root
 	local beacon, empty = nil, nil
@@ -1061,7 +1074,7 @@ function Finale.arm(ctx: Ctx)
 					else "right beside its foot (no clear room round it)"
 			)
 		)
-		switch = buildSwitchBox(ctx, floor, approach)
+		switch = Finale.switchBox(ctx, floor, approach)
 	else
 		-- Only ever a line in the Output: a fault in it must never cost the round its switch.
 		local checked, why = pcall(checkSwitch, root, switch)
@@ -1091,7 +1104,7 @@ function Finale.unlock(ctx: Ctx)
 		finale.unlockedAt = serverNow()
 	end
 
-	if not finale.beacon then
+	if not finale.beacon and not finale.door then
 		local towers = ctx.towers or {}
 		local last = towers[#towers]
 		if last then
@@ -1122,7 +1135,11 @@ function Finale.unlock(ctx: Ctx)
 	end
 	publish(GA.CampaignMastLabel, finale.label)
 
-	chooseLanding(ctx, state, true)
+	if finale.door then
+		WayOut.power(ctx)
+	elseif not CampaignConfig.wayOut() then
+		chooseLanding(ctx, state, true) -- under a ceiling there is nothing to land on, and nothing that lands
+	end
 end
 
 --[[ Whether holding interact on `target` may power the mast now: the finale
@@ -1243,14 +1260,22 @@ function Finale.step(ctx: Ctx, dt: number)
 	if not left then
 		return
 	end
+	-- On a FIND THE WAY OUT map both lines are about the door: not said in the rare round that got none.
+	local told = finale.door ~= nil or not CampaignConfig.wayOut()
 	if not finale.saidClose and left <= FINALE.ChopperCallAt then
 		finale.saidClose = true
-		say(COPY.SayChopperClose)
+		if told then
+			say(COPY.SayChopperClose)
+		end
 		beat("ChopperClose", { seconds = math.max(math.floor(left + 0.5), 0) })
 	end
-	if not finale.saidLast and left <= FINALE.LastCallAt then
+	local lastCall = if finale.door then CampaignConfig.Door.OpenAt else FINALE.LastCallAt
+	if told and not finale.saidLast and left <= lastCall then
 		finale.saidLast = true
 		say(COPY.SayLastCall)
+	end
+	if finale.door then
+		WayOut.step(ctx, left)
 	end
 end
 
@@ -1305,6 +1330,7 @@ function Finale.reset(ctx: Ctx)
 		pcall(CollectionService.RemoveTag, CollectionService, finale.switch, Attributes.CampaignPowerTag)
 	end
 	forget(ctx)
+	WayOut.reset(ctx)
 	if typeof(finale) == "table" then
 		finale.beacon = nil
 		finale.redLights = {}
@@ -1318,6 +1344,7 @@ function Finale.reset(ctx: Ctx)
 		finale.nextLureAt = 0
 		finale.saidClose = false
 		finale.saidLast = false
+		finale.door = nil
 	end
 	for _, name in PUBLISHED do
 		publish(name, nil)

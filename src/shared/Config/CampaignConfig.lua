@@ -22,6 +22,7 @@
 ]]
 
 local Enums = require(script.Parent.Parent.Enums)
+local MapConfig = require(script.Parent.MapConfig)
 
 local CampaignConfig = {}
 
@@ -281,6 +282,28 @@ CampaignConfig.Sites = table.freeze({
 	FootprintLargest = 2,
 })
 
+--[[ FIND THE WAY OUT (Campaign/Maze, Campaign/WorkLights): the server walks the maze from the spawn on foot, and the work
+     lights, what their puzzles ask for and the cable to them go on floor that walk reached. Distances are on foot
+     unless they say otherwise. ]]
+CampaignConfig.Maze = table.freeze({
+	Lights = 3,
+	Pitch = 6, -- studs between two places the walk looks at: a doorway wide (StartPads' own)
+	MostCells = 2500, -- nearest on foot first, so a cut-off walk is still a whole one
+	MostSeconds = 0.35, -- and no longer than this at a map load
+	LongWalk = 320, -- the lights are laid along at most this many studs of walking
+	At = table.freeze({ 0.28, 0.58, 0.88 }), -- of the longest walk there is, up to LongWalk
+	FirstMin = 48, -- from the spawn: never in the start room
+	Apart = table.freeze({ 60, 44, 30 }), -- in a straight line between two lights; the next when a light finds no place
+	Tests = 60, -- most places measured per light
+	HeadRoom = 8.4, -- the work light is 7.4 high
+	Radius = 9, -- its circle
+	Thing = table.freeze({ 24, 42 }), -- from the light to its fuse, note or tag, and it is outside the circle
+	ThingApart = 14,
+	Rooms = 4, -- ceiling lamps per light
+	RoomReach = 34, -- from the light to the furthest of them
+	Cable = 0.35, -- studs wide
+})
+
 --[[ Each light tower's puzzle: the job a team clears before its ring takes
      workers (docs/CAMPAIGN.md, Lighting a tower). A tower that unlocks with
      one is SEALED, its ring blue-grey, while a junction box bolted beside
@@ -533,6 +556,43 @@ CampaignConfig.FinaleWaves = table.freeze({
 		bossPoolChance = 0.5,
 		itemDropChance = 0,
 		announcement = "CHOPPER INBOUND",
+	}),
+})
+
+--[[ FIND THE WAY OUT's exit door (Campaign/WayOut, on a map with MapConfig.wayOut): where it may be, when it
+     opens, who has to be at it, and the short film through it. ]]
+CampaignConfig.Door = table.freeze({
+	OpenAt = 20, -- seconds left on the finale's clock when it opens
+	Reach = 12, -- studs from the middle of it that count as "at the door"
+	Together = 1, -- everybody has to be there this long
+	WalkMin = 36, -- on foot from the last light
+	WalkBest = 80,
+	Cells = 90, -- most places a wall is looked for from
+	Wide = 6.6, -- of flat wall
+	High = 8.6,
+	Clear = 9, -- studs of open floor in front
+	Film = 4.5, -- seconds, black to white
+	BlackWait = 1, -- as Cutscene.BlackWait: how long the server waits for every screen to be black
+	--[[ Laid over FinaleWaves' three rows, in order (Ladder.finale): the lengths and the pressure stay. The
+	     Monster is second because it walks and never runs, so it needs a minute to matter; the third row sends
+	     no boss, or the map's own finale rule would send a second one. ]]
+	Waves = table.freeze({
+		table.freeze({ name = "They Heard That", announcement = "THEY HEARD THAT" }),
+		table.freeze({
+			name = "Hold The Door",
+			announcement = "HOLD THE DOOR",
+			bosses = table.freeze({ Enums.Infected.BacteriaMonster }),
+			-- And said in place of it, as in FinaleWaves, in a round that got no door.
+			signalName = "Hold The Line",
+			signalAnnouncement = "HOLD THE LINE",
+		}),
+		table.freeze({
+			name = "It's Opening",
+			announcement = "IT'S OPENING",
+			bosses = table.freeze({}),
+			signalName = "One More Minute",
+			signalAnnouncement = "ONE MORE MINUTE",
+		}),
 	}),
 })
 
@@ -1202,6 +1262,11 @@ CampaignConfig.Guide = table.freeze({
 	WaveHold = "HOLD OUT UNTIL WAVE %d",
 	WaveMast = "THEN THE RADIO MAST GETS POWER",
 	WaveSignal = "THEN THE SWITCH AT THE START GETS POWER",
+	-- The Backrooms' exit door, once it is open (WayOutWords; no other map has one).
+	DoorGo = "GET TO THE DOOR",
+	DoorGoSub = "IT'S OPEN",
+	DoorWait = "WAIT AT THE DOOR",
+	DoorWaitSub = "YOU LEAVE WHEN EVERYBODY IS HERE",
 	-- In red, in place of the line under the sentence, while it is so.
 	UnderAttack = "LIGHT TOWER %d IS UNDER ATTACK",
 	WentOut = "LIGHT TOWER %d WENT OUT",
@@ -1263,6 +1328,7 @@ CampaignConfig.Copy = table.freeze({
 	VictorySay = "Chopper's away. We made it.",
 
 	ResultTitle = "YOU MADE IT OUT",
+	ResultTowers = "LIGHT TOWERS %d/%d — %s", -- lit, of how many, and the clock
 	PosterEscaped = "ESCAPED",
 	PosterVerdictWin = "LIGHT TOWERS %d/%d. THE CHOPPER GOT YOU OUT.",
 	PosterVerdictLoss = "THE DARK TOOK YOU ON WAVE %d. LIGHT TOWERS %d/%d.",
@@ -1380,6 +1446,155 @@ CampaignConfig.Copy = table.freeze({
 	ReplyPutDown = "YOU PUT THE FUSE DOWN",
 })
 
+--[[
+	What is said on a FIND THE WAY OUT map (MapConfig.wayOut, the Backrooms) in place of the words
+	above, by the same names. There is no light tower, no radio mast and no helicopter in there: a
+	work light is LIGHT n, the switch is the EXIT DOOR's, and an orange cable on the floor goes from
+	one to the next. A name that is not here says there what it says everywhere.
+	scripts/campaign_puzzles.py holds each to the fields and about the length of the line it stands for.
+]]
+CampaignConfig.WayOutWords = table.freeze({
+	Copy = table.freeze({
+		LobbyTowers = "WAVE · LIGHTS %d/%d",
+		PrepSay = "The lights are out, and there's a door that needs the power. Follow the orange cable.",
+		ClausePrep = "go to light 1",
+		ClauseTower = "stand in the white circle at light %d",
+		ClauseMast = "switch on the exit door",
+		ClauseSignal = "switch on the signal at light %d",
+		ClauseFinaleMast = "hold the exit door",
+		ClauseFinaleSignal = "hold light %d",
+		ClauseCutscene = "get out",
+		ClauseFuse = "put the fuse in light %d",
+		ClauseConnect = "connect the fuse in light %d",
+		ClauseCode = "type the code at light %d",
+		ClauseSwitches = "set light %d's switches",
+		ClausePanel = "fix the wires at light %d",
+
+		SayUnlock = "Light %d's got power. Stand in the white circle to turn it on.",
+		SayLit = "Light %d is on. We can regroup there.",
+		SayThreat = "The %s is on light %d!",
+		SayBlown = "We lost light %d. The dark's spreading!",
+		SayRelit = "Light %d is back on.",
+		SayAllLit = "That's every light. The exit door's got power. Follow the cable and switch it on.",
+		SayAllLitSignal = "That's every light. Go back to light %d and switch on the signal.",
+		SayPowerOn = "The door's starting up. It needs two and a half minutes. Hold them off!",
+		SaySignalOn = "Signal's out! Two and a half minutes. Hold them off!",
+		SayChopperClose = "One minute and that door opens!",
+		SayLastCall = "The door's open! Everybody out!",
+		SayNoSites = "There's no room for lights here. The exit door gets power on wave %d.",
+		SayNoSitesSignal = "There's no room for lights here. The switch at the start gets power on wave %d.",
+		SayFuse = "Light %d is missing its fuse. There's a spare close by. Find it.",
+		SayCode = "Light %d's box is locked. Somebody left the code on a note close by. Find it.",
+		SaySwitches = "Light %d's switches go in a set order. It's on a tag close by. Find it.",
+		SayPanel = "Light %d's wires are shot. Fix them in the box on its stand.",
+		VictorySay = "We're out. We made it.",
+
+		ResultTowers = "LIGHTS %d/%d — %s",
+		PosterVerdictWin = "LIGHTS %d/%d. YOU FOUND THE WAY OUT.",
+		PosterVerdictWally = "LIGHTS %d/%d. YOU AND WALLY GOT OUT.",
+		PosterVerdictWatched = "LIGHTS %d/%d. THEY FOUND THE WAY OUT.",
+		PosterVerdictLoss = "THE DARK TOOK YOU ON WAVE %d. LIGHTS %d/%d.",
+		PosterVerdictFinale = "THE DARK TOOK YOU AT THE DOOR. LIGHTS %d/%d.",
+		PosterVerdictFinaleSignal = "THE DARK TOOK YOU BEFORE YOU GOT OUT. LIGHTS %d/%d.",
+		PosterVerdictWinNoTowers = "YOU FOUND THE WAY OUT.",
+		PosterVerdictWatchedNoTowers = "THEY FOUND THE WAY OUT.",
+		PosterVerdictFinaleNoTowers = "THE DARK TOOK YOU AT THE DOOR.",
+		PosterVerdictFinaleSignalNoTowers = "THE DARK TOOK YOU BEFORE YOU GOT OUT.",
+
+		HudTowers = "LIGHTS",
+		HudNoSites = "NO ROOM FOR LIGHTS",
+		StampLit = "LIGHT %d IS ON",
+		StampToGo = "LIGHT %d IS ON, %d TO GO",
+		StampAllLit = "EVERY LIGHT IS ON",
+		StampLost = "LIGHT %d WENT OUT",
+		StampReady = "LIGHT %d READY",
+		StampPower = "THE EXIT DOOR HAS POWER",
+		StampLive = "THE EXIT DOOR IS STARTING",
+		StampChopper = "ONE MINUTE TO GO",
+		PromptMast = "EXIT DOOR",
+		ArrowMast = "EXIT DOOR",
+		ArrowTower = "LIGHT %d",
+		PadHeading = "LIGHT %d · PANEL",
+		SwitchTitle = "LIGHT %d · SWITCHES",
+		PanelTitle = "LIGHT %d · %s",
+	}),
+	Guide = table.freeze({
+		Brief = table.freeze({
+			Title = "TONIGHT'S JOB",
+			Rows = table.freeze({
+				table.freeze({
+					picture = "LightTower",
+					say = "TURN ON THE LIGHTS",
+					why = "FOLLOW THE ORANGE CABLE",
+				}),
+				table.freeze({
+					picture = "Door",
+					say = "POWER THE EXIT DOOR",
+					why = "WHEN EVERY LIGHT IS ON",
+				}),
+				table.freeze({
+					picture = "Team",
+					say = "HOLD OUT, THEN GET OUT",
+					why = "STAY ALIVE. STAY TOGETHER.",
+				}),
+			}),
+		}),
+		TowerGo = "GO TO LIGHT %d",
+		TowerLook = "FOLLOW THE ORANGE CABLE",
+		TowerFirst = "LIGHT %d GETS POWER WITH WAVE 1",
+		TowerSoon = "LIGHT %d GETS POWER IN A MOMENT",
+		ByTower = "IT'S RIGHT BY THE LIGHT",
+		FuseFit = "PUT THE FUSE IN THE LIGHT",
+		FuseCover = "COVER %s TO THE LIGHT",
+		FuseGuard = "COVER %s AT THE LIGHT",
+		CodeType = "TYPE %s AT THE LIGHT",
+		PanelFix = "FIX THE WIRES AT THE LIGHT",
+		TowerFix = "FIX LIGHT %d",
+		BoxAny = "THE BOX ON ITS STAND",
+		RingHelp = "GO AND HELP AT THE LIGHT",
+		RingAgain = "LIGHT %d WENT OUT. TURN IT ON AGAIN",
+		MastGo = "GO TO THE EXIT DOOR",
+		MastGoSub = "FOLLOW THE ORANGE CABLE",
+		MastHold = "SWITCH ON THE EXIT DOOR",
+		SignalGo = "GO BACK TO LIGHT %d",
+		FinaleMast = "HOLD THE EXIT DOOR",
+		FinaleTower = "HOLD LIGHT %d",
+		WaveMast = "THEN THE EXIT DOOR GETS POWER",
+		WaveSignal = "THEN THE WAY OUT GETS POWER", -- the card cannot know yet whether there is a door
+		UnderAttack = "LIGHT %d IS UNDER ATTACK",
+		WentOut = "LIGHT %d WENT OUT",
+		MarkTower = "LIGHT %d",
+		MarkMast = "EXIT DOOR",
+	}),
+	Nudge = table.freeze({
+		Close = " It's right by the light.",
+		Lines = table.freeze({
+			["Fuse:Find"] = "Light %d won't start without its fuse.",
+			["Fuse:Carry"] = "The fuse goes in light %d. Get it there.",
+			["Fuse:Connect"] = "The fuse is in light %d. Turn the wires in the box to connect it.",
+			["Code:Find"] = "The code for light %d is on a note.",
+			["Code:Enter"] = "You've got the code. Type it in at light %d.",
+			["Switches:Find"] = "The switch order for light %d is on a tag.",
+			["Switches:Throw"] = "You know the order. Set the switches at light %d.",
+			Panel = "Light %d needs fixing first. It's the box on its stand.",
+			Fix = "Light %d needs fixing first. It's the box on its stand.",
+			Ring = "Light %d is ready. Stand in the white circle, all of you.",
+			Back = "Light %d isn't on yet. Get back in the circle.",
+			Blocked = "There are zombies in light %d's circle. Kill them, or it won't turn on.",
+			Mast = "The exit door has power. Follow the cable and switch it on.",
+			Signal = "Go back to light %d and switch on the signal.",
+			SignalStart = "Go back to where you started and switch on the signal.",
+		}),
+	}),
+})
+
+-- Whether the live map's Campaign is FIND THE WAY OUT. By the attribute both sides have (MapService writes it as a map loads).
+function CampaignConfig.wayOut(): boolean
+	local id = game:GetService("Workspace"):GetAttribute("FL_CurrentMap")
+	local map = if typeof(id) == "string" then MapConfig.get(id) else nil
+	return map ~= nil and map.wayOut == true
+end
+
 -- A per-roster table's row for this headcount, clamped into the table.
 function CampaignConfig.perRoster(row: { number }, roster: number?): number
 	local count = math.clamp(math.floor(tonumber(roster) or 1), 1, #row)
@@ -1395,5 +1610,47 @@ function CampaignConfig.crewRate(workers: number): number
 	end
 	return 1 + towers.WorkerStep * (n - 1)
 end
+
+--[[ A light tower's note or tag (TowerPuzzles.Note, .Tag, .Lines) as the live map says it: in a maze there
+     is a light, and no sky for a helicopter. The code, the order and the number are left as they were rolled. ]]
+local PAPER = table.freeze({
+	{ "LIGHT TOWER", "LIGHT" },
+	{ "TOWER", "LIGHT" },
+	{
+		"RADIO SAYS A CHOPPER CAN SEE THESE FROM MILES OUT%.",
+		"THE DOOR DOWN THE HALL IS ON THE SAME CIRCUIT.",
+	},
+})
+function CampaignConfig.paper(text: string): string
+	if CampaignConfig.wayOut() then
+		for _, swap in PAPER do
+			text = string.gsub(text, swap[1], swap[2])
+		end
+	end
+	return text
+end
+
+-- TONIGHT'S JOB as every other map has it, for HOW TO PLAY outside a round, whatever map was played last.
+CampaignConfig.TowersJob = CampaignConfig.Guide.Brief
+
+--[[ On a FIND THE WAY OUT map a word in WayOutWords is said in place of the one above, at the moment it is
+     asked for: this file is read once and the map changes under it. So nobody may copy a word out of these as
+     their own file loads: what they get is whichever map was up that second. ]]
+local function worded<T>(plain: T, there: { [string]: any }): T
+	return (
+		setmetatable({}, {
+			__index = function(_, key)
+				local other = there[key]
+				return if other ~= nil and CampaignConfig.wayOut() then other else (plain :: any)[key]
+			end,
+			__newindex = function()
+				error("CampaignConfig's words are read only", 2)
+			end,
+		}) :: any
+	) :: T
+end
+CampaignConfig.Copy = worded(CampaignConfig.Copy, CampaignConfig.WayOutWords.Copy :: any)
+CampaignConfig.Guide = worded(CampaignConfig.Guide, CampaignConfig.WayOutWords.Guide :: any)
+CampaignConfig.Nudge = worded(CampaignConfig.Nudge, CampaignConfig.WayOutWords.Nudge :: any)
 
 return table.freeze(CampaignConfig)

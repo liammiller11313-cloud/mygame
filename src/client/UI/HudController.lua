@@ -692,6 +692,10 @@ local function relayout()
 	]]
 	local ranked: { any } = {}
 	for _, record in panels do
+		if not TeamPanel.isShown(record.player) then
+			record.frame.Visible = false
+			continue
+		end
 		-- Nobody's number sorts last: 0 is somebody watching, with every colour taken.
 		local number = tonumber(record.player:GetAttribute(PA.Colour)) or 0
 		record.number = if number > 0 then number else math.huge
@@ -1917,6 +1921,10 @@ local function pushKill(payload: any)
 	if victim == "" then
 		return
 	end
+	-- Outside the light in EVERY MAN FOR THEMSELVES (Round/EveryManService's name for it).
+	if killer == "" and payload.weaponId == "Light" then
+		killer = "THE DARK"
+	end
 
 	local definition = WeaponConfig.get(tostring(payload.weaponId or ""))
 	--[[ The server names a player by their account, which is what everybody who reads
@@ -2739,6 +2747,15 @@ function HudController:setPlayerPalette(palette: string)
 	relayout()
 end
 
+--[[ Everything about who has a panel and what it says, asked again: RivalsController, when a
+     round of EVERY MAN FOR THEMSELVES begins or is over, and when a life is lost in one. ]]
+function HudController:refreshRoster()
+	for _, record in panels do
+		refreshPanel(record)
+	end
+	relayout()
+end
+
 function HudController:setVisible(value: boolean)
 	state.visible = value
 	if gui then
@@ -2783,7 +2800,11 @@ function HudController:getPanelTop(): number?
 		return nil
 	end
 	local screen = TouchLayout.now()
-	return screen.height - TouchLayout.panelFoot(screen) - state.panelRise - LAYOUT.BorderThickness
+	return screen.height
+		- TouchLayout.panelFoot(screen)
+		- state.panelRise
+		- TeamPanel.over
+		- LAYOUT.BorderThickness
 end
 
 --[[ How far in from the right edge the hotbar's own left end is, in ScaleLayer pixels.

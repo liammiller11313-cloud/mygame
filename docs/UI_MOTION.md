@@ -16,6 +16,7 @@ all down, and the map of where each moment is allowed to draw.
 | `src/client/UI/KillConfirm.lua` | CRIT & CONFIRM: the kill diamond and the struck-through kill tag — stepped by HitmarkerController |
 | `src/client/UI/BarFx.lua` | BLEED BARS: the survivor panels' damage chunk, border and stripe flashes, jolts, shine and UP — stepped by HudController |
 | `src/client/UI/MarqueeController.lua` | the boss card |
+| `src/client/UI/RivalsController.lua` | EVERY MAN FOR THEMSELVES: its card under the clock fades in, the last five seconds before the fight beat, and the dark edges outside the light breathe; REDUCE MOTION leaves the card, the numbers and the dark, all still |
 | `src/client/UI/LastLightController.lua` | LAST LIGHT's IN THE LIGHT box, beam and team row, from the server's `Attributes.Player.InLight`; the lockup is in WaveFx, the chain and fuse in WaveTubes |
 | `src/client/UI/LifelineController.lua`, `LifelineBeacon.lua`, `LifelineStamp.lua`, `LifelineSaves.lua` | LIFELINE: beacons for teammates in trouble, over them or on a ring while they are off the screen, and for Wally; and the SAVED stamp |
 | `src/client/UI/CalloutController.lua`, `CalloutWheel.lua` | teammates' pings and messages, and the message wheel |
@@ -315,7 +316,7 @@ tablets and three desktops and fails if two pieces of it meet.
 | Moment | Where |
 |---|---|
 | Wave block | 22–106; 10–94 on a phone |
-| TopStack: boss bar, spectate card, objective, Campaign's card, event, notice (phones only) | 112–215; from 100 on a phone, to 203 of 520 at most while you play and 240 while you watch, which is a boss bar over a late joiner's card and its button |
+| TopStack: boss bar, spectate card, objective, Campaign's card, EVERY MAN FOR THEMSELVES' card, event, notice (phones only) | 112–215; from 100 on a phone, to 203 of 520 at most while you play and 240 while you watch, which is a boss bar over a late joiner's card and its button |
 | Bonus counter | the event's banner, 300 × 31, its count in the middle, for as long as the BONUS event lasts; on a phone for 4 s at a time (as it starts, at each quarter, as it is met) and the last 10 s, as narrow as its words where the pad's buttons stand close, and never in a breather or where it would put the objective line away |
 | Boss card (Top) | the band at `TopStack.top("Boss")` (112), 72 tall + a 22 line strip (56 + 18 compact), layer 13; below `Moment.ShareHeight` (860) it takes turns with the Focus band. On touch, an arrival darkens only the top edge |
 | Focus moments | 0.30: wave posters, cleared card (its slab only where its top, 0.30·h − 50, is above `TopStack.bottom()` as it goes up: under about 883 with boss bar, objective and event all up; at a phone's breather the objective line has stepped aside, so only with a boss bar or a banner up), Last Light lockup (slab ≤ 140, about 116 on a 520 phone), countdown, IN THE LIGHT box |

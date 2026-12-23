@@ -22,6 +22,11 @@
 
 	A player never sees their own tag.
 
+	In EVERY MAN FOR THEMSELVES there is no team, and everybody has one, because a name is
+	how you know who has just beaten you: the name alone, in white, at CalmRange, and only
+	while the head under it is in plain sight (SIGHT_EVERY). With NAMETAGS on OFF the tag is
+	held and never shown, which keeps Roblox's own name off as well.
+
 	── WHAT IT SHOWS ───────────────────────────────────────────────────────────
 	Row 1: a ServiceTag chip, Nametag.ChipHeight tall, then the DisplayName in
 	FONT.Heading at TextSize.Small with a dark outline, in the colour that already
@@ -117,7 +122,9 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local Enums = require(Shared.Enums)
+local RaycastUtil = require(Shared.Util.RaycastUtil)
 local Registry = require(Shared.Util.Registry)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
@@ -185,6 +192,9 @@ local FADE_STEP = 0.05
 -- How many ticks a tag takes to go out behind the strip under the wave clock, and to come back.
 local STRIP_TICKS = 3
 
+-- How often a rival's head is looked for, in seconds: one ray each, and only while in range.
+local SIGHT_EVERY = 0.2
+
 -- One line, as wide as it likes. GetTextSize wraps at the bound it is given.
 local MEASURE_BOUND = Vector2.new(9999, 100)
 -- A capital's width in ems if TextService will not answer; Oswald runs under it.
@@ -211,6 +221,11 @@ type Entry = {
 	humanoid: Humanoid?,
 	previous: Enum.HumanoidDisplayDistanceType?,
 	head: BasePart?,
+
+	-- A rival's: no chip and no title, and only in plain sight. When that was last looked at, and the answer.
+	bare: boolean,
+	lookAt: number,
+	seen: boolean,
 
 	-- How far the tag has gone out behind the strip, 0 to 1. See STRIP_TICKS.
 	behind: number,
@@ -260,6 +275,9 @@ end
 --[[ Asked of LifelineController, which owns the rule — see the header. No
      lifeline, or a lifeline that throws, is "no": the safe answer in Versus. ]]
 local function isTeammate(other: Player): boolean
+	if Rivals.isOn() then
+		return true
+	end
 	local lifeline = Registry.find("LifelineController")
 	if lifeline and typeof(lifeline.isTeammate) == "function" then
 		local ok, answer = pcall(lifeline.isTeammate, lifeline, other)
@@ -324,7 +342,7 @@ end
      too long for what is left beside the chip is cut with an ellipsis rather
      than pushed off the tag. Run again whenever the chip's width can change. ]]
 local function layoutRow(entry: Entry)
-	local chipWidth = entry.chip.getWidth()
+	local chipWidth = if entry.bare then -TAG.Gap else entry.chip.getWidth()
 	local room = math.max(NAMETAG.Width - chipWidth - TAG.Gap, 0)
 	local nameWidth = math.min(entry.nameWidth, room)
 	local left = math.floor((NAMETAG.Width - chipWidth - TAG.Gap - nameWidth) / 2)
@@ -343,7 +361,7 @@ local function refreshText(entry: Entry, tag: ServiceTag.Tag?)
 	end
 	entry.chip.set(tag.level)
 	local text = ServiceTag.titleText(tag, TEXT.Tiny, COLOR.TextSecondary)
-	entry.hasTitle = text ~= ""
+	entry.hasTitle = text ~= "" and not entry.bare
 	if entry.title.Text ~= text then
 		entry.title.Text = text
 	end
@@ -481,6 +499,9 @@ local function build(other: Player)
 		humanoid = nil,
 		previous = nil,
 		head = nil,
+		bare = Rivals.isOn(),
+		lookAt = 0,
+		seen = false,
 		behind = 0,
 		alpha = 0,
 		showTitle = false,
@@ -488,6 +509,8 @@ local function build(other: Player)
 		color = nil,
 	}
 	entries[other] = entry
+	plate.Visible = not entry.bare
+	chip.frame.Visible = not entry.bare
 	setName(entry, nameOf(other))
 
 	tagTrove:add(ServiceTag.watch(other, function(tag: ServiceTag.Tag?)
@@ -535,7 +558,7 @@ local function apply(entry: Entry, alpha: number, showTitle: boolean, scale: num
 		entry.title.Visible = showTitle
 	end
 	setName(entry, nameOf(entry.player))
-	local color = Identity.color(entry.player)
+	local color = if entry.bare then COLOR.TextPrimary else Identity.color(entry.player)
 	if entry.color ~= color then
 		entry.color = color
 		entry.name.TextColor3 = color
@@ -557,14 +580,38 @@ local function apply(entry: Entry, alpha: number, showTitle: boolean, scale: num
 	end
 end
 
+--[[ Whether a rival's head is in plain sight of this player's eye. The horde does not count,
+     or a name would blink as they run past it. ]]
+local function inSight(entry: Entry, camera: Camera, head: BasePart): boolean
+	local now = os.clock()
+	if now >= entry.lookAt then
+		entry.lookAt = now + SIGHT_EVERY
+		local ignore: { Instance } = { entry.player.Character :: Instance }
+		if player.Character then
+			table.insert(ignore, player.Character)
+		end
+		local horde = Workspace:FindFirstChild("Infected")
+		if horde then
+			table.insert(ignore, horde)
+		end
+		entry.seen = RaycastUtil.hasLineOfSight(camera.CFrame.Position, head.Position, ignore)
+	end
+	return entry.seen
+end
+
 -- ── the tick ────────────────────────────────────────────────────────────────
 
 local function step()
 	--[[ Who: everybody the lifeline would go and get, unless NAMETAGS is OFF.
 	     Under a cinematic, OFF too: no tag is shown then, but holding one is
 	     what keeps that teammate's Roblox name off the shot (see the header). ]]
+	local rivals = Rivals.isOn()
 	for other in everyone do
-		local wanted = (state.mode ~= MODE.Off or state.cinematic) and isTeammate(other)
+		local wanted = (state.mode ~= MODE.Off or state.cinematic or rivals) and isTeammate(other)
+		-- Made for the other kind of round: again, from nothing.
+		if entries[other] and entries[other].bare ~= rivals then
+			drop(other)
+		end
 		if wanted and not entries[other] then
 			build(other)
 		elseif not wanted and entries[other] then
@@ -576,10 +623,11 @@ local function step()
 	end
 
 	local camera = Workspace.CurrentCamera
-	local shown = not state.cinematic and camera ~= nil and hudVisible()
+	local shown = not state.cinematic and camera ~= nil and hudVisible() and state.mode ~= MODE.Off
 	local active = Workspace:GetAttribute(GA.WavePhase) == PHASE_ACTIVE
-	local range = if active then NAMETAG.ActiveRange else NAMETAG.CalmRange
-	local fadeFrom = if active then NAMETAG.ActiveFadeFrom else NAMETAG.CalmFadeFrom
+	local near = active and not rivals
+	local range = if near then NAMETAG.ActiveRange else NAMETAG.CalmRange
+	local fadeFrom = if near then NAMETAG.ActiveFadeFrom else NAMETAG.CalmFadeFrom
 	local titles = not active and state.mode == MODE.Full
 	local factor = ScaleLayer.getFactor()
 	local scale = math.max(factor, MIN_SCALE)
@@ -591,7 +639,11 @@ local function step()
 		local head = entry.head
 		if shown and camera and head and not HIDDEN[readState(entry.player)] then
 			local distance = (head.Position - eye).Magnitude
-			if distance > NAMETAG.HideWithin and distance < range then
+			if
+				distance > NAMETAG.HideWithin
+				and distance < range
+				and (not entry.bare or inSight(entry, camera, head))
+			then
 				alpha = if distance <= fadeFrom then 1 else (range - distance) / (range - fadeFrom)
 				local at = head.Position + LIFT
 				if active and nearReticle(camera, at, factor) then

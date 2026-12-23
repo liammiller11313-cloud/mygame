@@ -49,6 +49,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CampaignConfig = require(Shared.Config.CampaignConfig)
+local EveryManConfig = require(Shared.Config.EveryManConfig)
+local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
 local MapConfig = require(Shared.Config.MapConfig)
@@ -200,7 +202,7 @@ function MapDossier.map(mapId: string?, modeId: string?): MapLines?
 	if
 		definition
 		and modeId == MODES.Campaign
-		and (not CampaignConfig.SidePuzzles or PuzzleConfig.kindOf(definition) == KIND.Beacons)
+		and (not CampaignConfig.SidePuzzles or map.wayOut or PuzzleConfig.kindOf(definition) == KIND.Beacons)
 	then
 		definition = nil
 	end
@@ -264,6 +266,19 @@ function MapDossier.mode(modeId: string?): ModeLines?
 		add(parts, "THE MAST")
 		local title = text(CampaignConfig.Copy.ModeTitle) or string.upper(modeId)
 		return { id = modeId, title = title, meta = table.concat(parts, JOIN) }
+	elseif modeId == MODES.EveryMan then
+		add(parts, players(GameModeConfig.EveryMan))
+		add(parts, string.format("%d LIVES", GameConfig.Survivor.DeathsPerRound))
+		local seconds = EveryManConfig.CalmSeconds
+		for _, stage in EveryManConfig.Stages do
+			seconds += stage.duration
+		end
+		add(parts, string.format("%d:%02d", seconds // 60, seconds % 60))
+		return {
+			id = modeId,
+			title = GameModeConfig.modeTitle(modeId, true),
+			meta = table.concat(parts, JOIN),
+		}
 	end
 	return nil
 end

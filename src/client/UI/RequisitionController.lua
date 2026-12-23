@@ -40,6 +40,7 @@ local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local RequisitionConfig = require(Shared.Config.RequisitionConfig)
+local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
@@ -379,6 +380,10 @@ local function windowOpen(): boolean
 	if round ~= Enums.RoundState.InProgress and round ~= Enums.RoundState.Starting then
 		return false
 	end
+	-- There is no team to buy for, and the server refuses it.
+	if Rivals.isOn() then
+		return false
+	end
 	local phase = Workspace:GetAttribute(GA.WavePhase)
 	return phase == PHASE_PREP or phase == PHASE_BREATHER
 end
@@ -501,6 +506,8 @@ local function refresh()
 		hint.Text = "SPEND BEFORE WAVE 1. ONE PAYS, EVERYONE GETS IT — THEN READY UP."
 	elseif open then
 		hint.Text = "REQUISITIONS ARE OPEN. ONE PAYS, EVERYONE GETS IT, FOR THE REST OF THE ROUND."
+	elseif Rivals.isOn() then
+		hint.Text = "NO REQUISITIONS IN THIS MODE. THERE IS NO TEAM TO BUY FOR."
 	else
 		hint.Text = "REQUISITIONS OPEN BETWEEN WAVES. READ NOW, BUY IN THE BREATHER."
 	end
