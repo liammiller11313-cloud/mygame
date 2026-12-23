@@ -756,7 +756,8 @@ weapon id before it goes by class.
 A gun made for this game in Blender comes into the place through Studio's importer, from
 `models/`. `Assets/ImportedModels.lua` finds it at boot, before anybody looks a weapon
 up, works out from where its meshes lie how it was put down, and gives it its Grip,
-Muzzle, Sight and Support. From there on it is a supplied model like any other.
+Muzzle, Sight and Support. From there on it is a supplied model like any other, whose
+meshes also say which of them move by themselves and about what.
 
 ## Client modules
 
@@ -776,6 +777,7 @@ Same Registry pattern, same lifecycle.
 | `Weapon/WeaponController.lua` | `"WeaponController"` | fire loop, bloom, reload, ammo prediction, sends `FireWeapon` |
 |  | | *ammo is PREDICTED here. Anything drawing a count reads `getAmmo()`/`getWeaponId()` for the slot `getActiveSlot()` reports, and repaints on `ammoChanged`/`weaponChanged`. Reading `LA.PrimaryAmmo` for the gun in hand puts the counter a round trip behind the muzzle flash — and a local Studio server has no round trip, so it looks perfect while you test it.* |
 | `Weapon/ViewmodelController.lua` | `"ViewmodelController"` | first-person model, sway, bob, recoil kick, muzzle flash |
+| `Weapon/GunMotion.lua` | *(none — a helper)* | the pieces of a gun that move by themselves in first person: hammers, triggers, barrels that open for a reload with the hulls, the shells and the left hand. Only a gun out of Blender has any (`Assets/ImportedModels` marks them, `Shared/Util/GunPieces` names them). It keeps no clock: WeaponController says what is in the gun and how far a reload has got |
 | `Effects/CameraController.lua` | `"CameraController"` | FOV, aim transition, shake, recoil, hit-stop |
 | `UI/HudController.lua` | `"HudController"` | survivor panels, ammo, item slots, objective; steps BLEED BARS (`UI/BarFx.lua`). `getSurvivorColor(player)` and `getSurvivorMark(player)` are who somebody is, for everything else that draws them |
 | `UI/TeamPanel.lua` | *(none — a helper)* | the one word on a survivor panel, in order of what matters most (UP IN 3, HELP!, B&W, AFK, and on a teammate with nothing wrong what is in their hands), and its colours; it gives the name what that word leaves, and strikes out a dead player's |

@@ -21,3 +21,13 @@ build/
 # Python bytecode from running scripts/*.py (economy.py, audit.py and friends).
 __pycache__/
 *.pyc
+
+# What the guns' own scripts put beside themselves. The finished files are in models/.
+/models/source/guns/*/work/
+/models/source/guns/*/tex/
+/models/source/guns/*/pics/
+/models/source/guns/*/*.glb
+/models/source/guns/*/*.fbx
+/models/source/guns/*/*.blend*
+/models/source/guns/*/*.png
+__pycache__/

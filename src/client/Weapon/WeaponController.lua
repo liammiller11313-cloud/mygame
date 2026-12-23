@@ -1588,7 +1588,10 @@ local function stepReload(dt: number)
 			state.ammo += taken
 			state.lastPredictAt = os.clock()
 			WeaponController.ammoChanged:fire(state.ammo, state.reserve)
-			playLocal(cue(definition, "MagIn"))
+			-- A gun that was seen and heard to snap shut has made this sound already.
+			if not reload.shut then
+				playLocal(cue(definition, "MagIn"))
+			end
 			endReload(true)
 			return
 		end
@@ -1729,6 +1732,21 @@ function WeaponController:getReloadProgress(): number
 		return 1
 	end
 	return math.clamp(reload.timer / step, 0, 1)
+end
+
+--[[ What just moved on the gun in hand, for the ear: a gun whose pieces move by themselves
+     (Weapon/GunMotion) is heard when it is seen to do it. ]]
+function WeaponController:onGunMoved(event: string)
+	if event == "Shells" then
+		playLocal(cue(state.definition, "ShellInsert"))
+	elseif event == "Cocked" then
+		playLocal(cue(state.definition, "Cock"))
+	elseif event == "Shut" then
+		playLocal(cue(state.definition, "MagIn"))
+		if state.reload then
+			state.reload.shut = true
+		end
+	end
 end
 
 function WeaponController:isFiring(): boolean

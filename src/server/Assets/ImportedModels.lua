@@ -21,7 +21,9 @@
 	where. That is taken back here, whatever it was. Then the gun has the points the game
 	goes by, each an attachment of that name: Grip, Muzzle, Sight and Support, which
 	WeaponModels explains. From there on it is a supplied model with a Grip, like any
-	other, and nobody after this has to know better.
+	other, and nobody after this has to know better. Its meshes stay apart, and those that
+	move by themselves are told what they are (Shared/Util/GunPieces): in first person the
+	hammers fall and the barrels open.
 
 	── WHEN ────────────────────────────────────────────────────────────────────
 	Once, by the server, before anybody has looked a weapon up: init.server.lua, beside
@@ -35,6 +37,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Enums = require(Shared.Enums)
+local GunPieces = require(Shared.Util.GunPieces)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local WeaponModels = require(script.Parent.WeaponModels)
@@ -55,6 +58,8 @@ end
 	`sides`    the two that lie right and left of each other, the right one first
 	`along`    the two that lie one before the other, the one nearer the muzzle first
 	`bulk`     what a gun on the floor answers the pick-up ray with: see WeaponModels.Detail
+	`moves`    the meshes that move by themselves in first person: what each of them is
+	           (Shared/Util/GunPieces), and the point on the axle it turns about
 	`handle`   the part it is moved by, which nobody sees: its size and its middle
 
 	The other four are the points, in the same space. ]]
@@ -64,6 +69,7 @@ type Recipe = {
 	sides: { string },
 	along: { string },
 	bulk: { [string]: boolean },
+	moves: { [string]: { any } },
 	handle: { Vector3 },
 	muzzle: Vector3,
 	sight: Vector3,
@@ -73,15 +79,23 @@ type Recipe = {
 local RECIPES: { [string]: Recipe } = {
 	[Enums.Weapon.SawnOff] = {
 		file = "Sawn-Off.glb",
+		-- (models/pack.py prints this table and the next.)
 		meshes = {
-			SawnOff_Body = V(0, 0, -0.27),
-			SawnOff_Barrels = V(0, 0.33, -1.75),
-			SawnOff_HammerR = V(0.155, 0.55, -0.48),
-			SawnOff_HammerL = V(-0.155, 0.55, -0.48),
+			SawnOff_Gun = V(0, -0.045, -0.2554),
+			SawnOff_Barrels = V(0, 0.3217, -1.7122),
+			SawnOff_HammerR = V(0.178, 0.484, -0.531),
+			SawnOff_HammerL = V(-0.178, 0.484, -0.531),
+			SawnOff_Triggers = V(0, 0.0255, -0.6722),
+		},
+		moves = {
+			SawnOff_Barrels = { GunPieces.Barrels, V(0, 0.197, -1.032) },
+			SawnOff_HammerR = { GunPieces.HammerR, V(0.2045, 0.318, -0.582) },
+			SawnOff_HammerL = { GunPieces.HammerL, V(-0.2045, 0.318, -0.582) },
+			SawnOff_Triggers = { GunPieces.Triggers, V(0, 0.126, -0.634) },
 		},
 		sides = { "SawnOff_HammerR", "SawnOff_HammerL" },
-		along = { "SawnOff_Barrels", "SawnOff_Body" },
-		bulk = { SawnOff_Body = true, SawnOff_Barrels = true },
+		along = { "SawnOff_Barrels", "SawnOff_Gun" },
+		bulk = { SawnOff_Gun = true, SawnOff_Barrels = true },
 		handle = { V(0.4, 0.4, 0.4), V(0, 0.25, -0.39) },
 		muzzle = V(0, 0.41, -2.69),
 		sight = V(0, 0.72, 0),
@@ -236,6 +250,11 @@ function ImportedModels.dress(entry: Model, weaponId: string): string?
 		part.Locked = true
 		if not recipe.bulk[name] then
 			part:SetAttribute(WeaponModels.Detail, true)
+		end
+		local move = recipe.moves[name]
+		if move then
+			part:SetAttribute(GunPieces.Attribute, move[1])
+			mark(GunPieces.Axle, part, move[2])
 		end
 		part.Parent = entry
 	end

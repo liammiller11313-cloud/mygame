@@ -37,6 +37,23 @@ spot, and the yellow or red lines of the Output.
 - [ ] **Sit down in a turret:** no red line in the Output any more, and nothing called `control`
       in your character.
 
+## The new Sawn-Off, once, in five minutes
+
+- [ ] **Bring it into the place:** Import 3D, `models/Sawn-Off.glb`, change nothing, Import,
+      and drag the model that stands in the Workspace into Assets → Weapons, beside the other
+      guns. Save. The steps with more words are in `docs/WEAPON_MODELS.md`.
+- [ ] Press Play. The Output says `the Sawn-Off is the one out of Sawn-Off.glb.` If it says
+      something else, send that line.
+- [ ] Buy it in the shop and hold it: both hammers stand back. Each shot lets one fall, the
+      right one first. The flash comes out of the barrels, and when you aim the brass bead is
+      on the crosshair.
+- [ ] Reload: the barrels tip open, two hulls fall out behind them and leave two dark holes, the
+      left hand comes round the gun with two shells and pushes them in, the barrels snap shut and
+      the hammers go back. Nothing of the gun covers the crosshair, on the computer and on the
+      iPad. After one shot only one hull falls out, and one new shell comes.
+- [ ] Drop it and look at it on the floor and in a friend's hands. It is not plain gray, and no
+      face of it is missing when you walk round it.
+
 ## 2. Afterwards
 
 The Backrooms:

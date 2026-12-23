@@ -5,7 +5,8 @@ yours. This is the contract for handing it one.
 
 The **Glock 18** and the **Sawn-Off** are the exception: without a model of yours
 they are finished ones the game builds itself (`Assets/WeaponModels`). Yours wins
-over those just the same.
+over those just the same. The Sawn-Off has a better one still, made in Blender, that
+has to be imported once: see [The Sawn-Off out of Blender](#the-sawn-off-out-of-blender).
 
 ## The short version
 
@@ -476,6 +477,40 @@ grey-box is already the right way round.
 **A number belongs to the model it was read off.** Give that model a `Grip` or a
 `Muzzle`, or replace it, and the guess underneath starts from somewhere else. Look at
 its tile again; most likely the `modelRotation` line should simply go.
+
+## The Sawn-Off out of Blender
+
+A gun made for this game in Blender. Roblox only draws a mesh that was uploaded, and
+Studio is what uploads one, so it takes these steps once:
+
+1. In Studio, with the place open: **Import 3D** (on the Home tab, or under File), and
+   pick `models/Sawn-Off.glb` out of the project's folder (`~/Documents/mygame/models`).
+2. Leave every setting as it is, and press **Import**. The textures are in the file.
+3. A model called `Sawn-Off` stands in the **Workspace** now. Drag it into
+   **Assets → Weapons**, beside your other guns, and save the place.
+
+Its size, its turn and its place do not matter, and it needs no `Grip` and no `Muzzle`:
+it is five meshes with names of their own, and by where they lie to each other the game
+knows how the importer put the gun down (`Assets/ImportedModels`). Do not rename the
+meshes, join them or move one of them.
+
+Four of the five move by themselves in first person (`Weapon/GunMotion`): the two hammers
+stand back while their barrel is loaded and fall with the shot, the triggers are pulled,
+and for a reload the barrels tip open, let the hulls out, take two shells and snap shut.
+
+The server's Output answers in one line:
+
+| it says | that means |
+|---|---|
+| `the Sawn-Off is the one out of Sawn-Off.glb.` | it works |
+| `the new Sawn-Off ("Sawn-Off") lies in the Workspace. ...` | it works, but step 3 is still to do |
+| `... came without its textures, so the game draws the old one` | import it again: the gun would be plain gray |
+| `... has 3 of its 5 meshes ...`, `... in other places than the file has ...` | somebody changed it: import it again |
+| `"Sawn-Off" in ... is used for the Sawn-Off, and not the one out of ...` | there is another model of that name in the folder, and yours always wins |
+
+If the meshes come in and the textures do not, `models/textures/` has the four pictures as well:
+upload them in the Asset Manager, put a `SurfaceAppearance` in each mesh, and give it
+the four (`ColorMap`, `NormalMap`, `MetalnessMap`, `RoughnessMap`).
 
 ## Two copies of one gun
 

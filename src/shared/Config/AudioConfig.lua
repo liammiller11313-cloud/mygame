@@ -659,6 +659,8 @@ AudioConfig.WeaponReload = {
 	ShellInsert = sound(ID.ShotgunShell, 0.55, 0.96, 1.06, 60, 2),
 	Pump = sound(ID.ShotgunPump, 0.7, 0.97, 1.03, 90, 3),
 	DryFire = sound(ID.DryFire, 0.6, 0.98, 1.02, 40, 3),
+	-- A hammer that is drawn back until it is caught: the same click, smaller.
+	Cock = sound(ID.DryFire, 0.35, 1.2, 1.28, 40, 3),
 } :: { [string]: SoundDefinition }
 
 --[[

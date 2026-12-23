@@ -59,6 +59,7 @@ local Enums = require(Shared.Enums)
 local AmmoConfig = require(Shared.Config.AmmoConfig)
 local GameConfig = require(Shared.Config.GameConfig)
 local ModelFacing = require(Shared.Util.ModelFacing)
+local GunMotion = require(script.Parent.GunMotion)
 local ViewmodelArms = require(script.Parent.ViewmodelArms)
 local MuzzleFlash = require(script.Parent.Parent.Effects.MuzzleFlash)
 local Registry = require(Shared.Util.Registry)
@@ -1411,6 +1412,7 @@ local function destroyModel()
 		model:Destroy()
 		model = nil
 	end
+	GunMotion.clear()
 	--[[ The loaded round lives INSIDE the model, so destroying it has already
 	     taken the round with it — this only drops the stale reference and the
 	     timer, which would otherwise have the sweep destroying a freed
@@ -1640,6 +1642,7 @@ function ViewmodelController:setWeapon(weaponId: string?, definition: any)
 	     off it too, so adding a forearm before either of them could put the muzzle
 	     flash on the player's elbow. ]]
 	buildArms(built, definition)
+	GunMotion.fit(built, ViewmodelArms.LeftParts)
 
 	local camera = Workspace.CurrentCamera
 	if camera and not current.hidden then
@@ -1843,8 +1846,9 @@ local function buildCasingPool(calibre: string, definition: any): CasingPool
 end
 
 --[[ `beside` is for one that is tipped out of an opened gun and not thrown by a shot:
-     how far to the side of the first, because two leave together. ]]
-local function ejectShell(beside: number?)
+     how far to the side of the first, because two leave together. `mouth` is where the
+     chambers of one that is seen to open are (GunMotion.breech): it falls out behind them. ]]
+local function ejectShell(beside: number?, mouth: CFrame?)
 	if not muzzle then
 		return
 	end
@@ -1871,15 +1875,26 @@ local function ejectShell(beside: number?)
 	--[[ Out of the right of the weapon, back from the muzzle by a fraction of the
 	     weapon's own length rather than by a fixed distance — a constant tuned
 	     for a rifle throws a pistol's brass out of the barrel. ]]
-	local base = muzzle.WorldCFrame * CFrame.new(0.18 + (beside or 0), 0, current.pose.length * 0.45)
+	local base = if mouth
+		then mouth * CFrame.new(beside or 0, 0, 0.12)
+		else muzzle.WorldCFrame * CFrame.new(0.18 + (beside or 0), 0, current.pose.length * 0.45)
 	for _, part in slot.parts do
 		part.Anchored = false
 	end
 	setAmmoVisible(slot.parts, true)
-	-- The root carries the assembly: every other piece is welded to it.
-	shell.CFrame = base * CFrame.Angles(0, math.random() * math.pi * 2, 0)
-	local sideways = if beside then definition.ejectSpeed * 0.25 else definition.ejectSpeed
-	shell.AssemblyLinearVelocity = base.RightVector * sideways + base.UpVector * definition.ejectUp
+	--[[ The root carries the assembly: every other piece is welded to it. Out of an open breech it
+	     comes as it lay in there, brass last, and the ones built here lie along their own X. ]]
+	local turn = if mouth
+		then (if shell.Size.X > shell.Size.Z then math.pi / 2 else 0)
+		else math.random() * math.pi * 2
+	shell.CFrame = base * CFrame.Angles(0, turn, 0)
+	local sideways = if mouth
+		then (beside or 0) * 2
+		elseif beside then definition.ejectSpeed * 0.25
+		else definition.ejectSpeed
+	shell.AssemblyLinearVelocity = base.RightVector * sideways
+		+ base.UpVector * definition.ejectUp
+		- base.LookVector * (if mouth then definition.ejectSpeed * 0.45 else 0)
 	shell.AssemblyAngularVelocity = Vector3.new(
 		(math.random() - 0.5) * definition.spin,
 		(math.random() - 0.5) * definition.spin,
@@ -2213,6 +2228,11 @@ function ViewmodelController:onReloadStarted(definition: any, perShell: boolean)
 
 	dropMagazine()
 	-- A gun that breaks open tips out what it has fired, now. A launcher has no case to tip.
+	if GunMotion.opens() then
+		-- And one that is seen to open does it as it does, with its own two shells: see update.
+		current.reloading = true
+		return
+	end
 	for index = 1, current.spent do
 		ejectShell((index - 1) * 0.12)
 	end
@@ -2819,8 +2839,13 @@ local function update(deltaTime: number)
 	end
 	--[[ Composed on the right like the inspect, so the roll is about the weapon's
 	     own long axis rather than about the camera's. ]]
+	local reloadPlace = RELOAD_DROP * reloadScale
 	if reloadScale > 0 then
-		rotation = rotation * CFrame.Angles(RELOAD_PITCH * reloadScale, 0, RELOAD_ROLL * reloadScale)
+		local turn = CFrame.Angles(RELOAD_PITCH * reloadScale, 0, RELOAD_ROLL * reloadScale)
+		if GunMotion.opens() then
+			turn, reloadPlace = GunMotion.lean(reloadScale)
+		end
+		rotation = rotation * turn
 	end
 	if slideScale > 0 then
 		rotation = rotation * CFrame.Angles(0, 0, SLIDE_ROLL * slideScale)
@@ -2865,11 +2890,32 @@ local function update(deltaTime: number)
 		+ kickOffset
 		+ Vector3.new(bobX, bobY, 0)
 		+ INSPECT_OFFSET * inspectScale
-		+ RELOAD_DROP * reloadScale
+		+ reloadPlace
 		+ SLIDE_OFFSET * slideScale
 	) * Vector3.new(1, 1, hipDepth + (1 - hipDepth) * aimAlpha)
 
 	model:PivotTo(camera.CFrame * CFrame.new(offset) * rotation)
+
+	-- What moves on the gun itself, once the gun is where it is.
+	local weapon = if GunMotion.isOn() then Registry.find("WeaponController") else nil
+	if weapon then
+		local events, fallen = GunMotion.step(model, dt, (weapon:getAmmo()), weapon:getReloadProgress())
+		if fallen then
+			local mouth = GunMotion.breech(model)
+			for _, beside in fallen do
+				ejectShell(beside, mouth)
+			end
+			current.spent = 0
+		end
+		if events then
+			for _, event in events do
+				if event == "Shut" then
+					ViewmodelController:onPump()
+				end
+				weapon:onGunMoved(event)
+			end
+		end
+	end
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────

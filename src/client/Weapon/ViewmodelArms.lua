@@ -408,6 +408,8 @@ ViewmodelArms.RightRun = RIGHT_RUN
 ViewmodelArms.LeftRun = LEFT_RUN
 ViewmodelArms.RightChain = R15_RIGHT
 ViewmodelArms.LeftChain = R15_LEFT
+-- What the parts of a left arm are called in a viewmodel, whichever kind of avatar they came from.
+ViewmodelArms.LeftParts = { "LeftUpperArm", "LeftLowerArm", "LeftHand", "Left Arm" }
 
 ViewmodelArms.HandAcross = HAND_ACROSS
 
