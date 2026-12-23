@@ -675,7 +675,8 @@ missing*). With no room for a light tower either, the card reads
   about 21 studs of a light tower or another Campaign prop, because a tower can
   stand on the same pad.
 - **Wally** is in, exactly as in Classic. Find him and keep him in one piece to
-  the end (carried or set down) and the poster says `YOU AND WALLY GOT OUT.`
+  the end (carried or set down) and the poster says `YOU AND WALLY GOT OUT.`, with his
+  150 XP under its own name on the card.
 - **Side puzzles.** Zombieville's generators and Clinton's vault stay on, as
   optional detours for their loot. They never mix with the towers' puzzles: the
   vault opening never closes tower 2's keypad, and a generator coming on never

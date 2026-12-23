@@ -160,6 +160,12 @@ local TURRET_DAMAGE_SCALE = TURRET_TUNING.AttackDamageScale or 2.5
 local WALLY_AGGRO = WallyConfig.AggroRadius
 local WALLY_HEAR_RADIUS = WallyConfig.HearRadius
 local WALLY_DAMAGE_SCALE = WallyConfig.DamageScale
+--[[ On top of a truck or a shed he is nearer than the survivor and out of every
+     claw's reach, and the bodies under him stood there for good with somebody a
+     few steps away. So one that has come no nearer to him for WALLY_PATIENCE
+     goes back to people for WALLY_SULK. ]]
+local WALLY_PATIENCE = 3
+local WALLY_SULK = 10
 
 -- ── Pathing budget ──────────────────────────────────────────────────────────
 -- Re-path between 0.6s and 1.2s, jittered per entity at construction so 46
@@ -458,6 +464,12 @@ function InfectedBrain.new(model: Model, definition: any)
 		-- "Turret" or "Wally": whose damage call a landed swing makes.
 		emplacementOwner = nil :: string?,
 		emplacementLookAt = 0,
+		-- On this walk to Wally: the last look, how near it has come, when it last came
+		-- nearer; and until when it has given him up. See WALLY_PATIENCE.
+		wallyWalkedAt = 0,
+		wallyNearest = math.huge,
+		wallyNearedAt = 0,
+		wallyGivenUpUntil = 0,
 
 		staggerUntil = 0,
 		rideUntil = 0,
@@ -1456,7 +1468,9 @@ function InfectedBrain:_stepEmplacement(now: number, dt: number, bar: number): b
 		     for a body he would refuse. Asked before the turret so a body that
 		     settles on Wally holds none of the turret's slots either. Commons
 		     only: a special or a boss has better things to do than smash a toy. ]]
-		local wally = if self.definition.isSpecial then nil else Registry.find("WallyService")
+		local wally = if self.definition.isSpecial or now < self.wallyGivenUpUntil
+			then nil
+			else Registry.find("WallyService")
 		local wallyModel: Model? = nil
 		local wallyDistance = math.huge
 		if wally and typeof(wally.nearest) == "function" then
@@ -1518,9 +1532,26 @@ function InfectedBrain:_stepEmplacement(now: number, dt: number, bar: number): b
 	     claw range alone leaves a body standing just outside it, shuffling. ]]
 	local reach =
 		math.min(self.definition.attack.range + BarricadeConfig.ReachBonus, BarricadeConfig.ProbeRange)
-	if (part.Position - self.root.Position).Magnitude <= reach and now >= self.attackReadyAt then
+	local away = (part.Position - self.root.Position).Magnitude
+	if away <= reach and now >= self.attackReadyAt then
 		self:_beginSwing(part, now, dt)
 		return true
+	end
+	if self.emplacementOwner == "Wally" then
+		if now - self.wallyWalkedAt > 1 then
+			self.wallyNearest = math.huge
+		end
+		self.wallyWalkedAt = now
+		if away <= reach or away < self.wallyNearest - 1 then
+			self.wallyNearest = math.min(self.wallyNearest, away)
+			self.wallyNearedAt = now
+		elseif now - self.wallyNearedAt > WALLY_PATIENCE then
+			self.wallyGivenUpUntil = now + WALLY_SULK
+			self.emplacement = nil
+			self.emplacementRoot = nil
+			self.emplacementOwner = nil
+			return false
+		end
 	end
 
 	--[[ At a run, not at a stroll. _travelTo sets neither state nor speed — the

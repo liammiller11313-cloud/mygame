@@ -55,8 +55,9 @@
 
 	── WALLY ───────────────────────────────────────────────────────────────────
 	The fifth beacon in the pool is Wally's. When the night-light on the floor is
-	being clawed (his FL_WallyHealth dropping) and you are not looking at him, a
-	beacon with a bulb in it points at him, with his health under it. The bulb
+	being clawed (his FL_WallyHealth dropping), a beacon with a bulb in it stands
+	over him, or points at him while he is off the screen, with his health under
+	it. The bulb
 	flickers the way the title's LIGHT does — TitleFlicker, run faster and
 	dipping deeper as he weakens — and the beacon goes Lifeline.WallyLinger
 	after the last hit, or the moment somebody picks him up. If he breaks, his
@@ -339,6 +340,9 @@ local wally = {
 	located = false,
 	offscreen = false,
 	distance = 0,
+	-- Where on the screen, as a Track has it.
+	x = 0,
+	y = 0,
 	flicker = TitleFlicker.new(),
 	-- TitleFlicker's clock, run faster as he weakens so the dips come sooner.
 	flickerClock = 0,
@@ -678,8 +682,9 @@ local function sideFor(angle: number, y: number, clamped: boolean): string
 end
 
 --[[ Where a beacon stands over a teammate who is on the screen, and the side its
-     caption goes: above, or below where above would run into the TopStack. ]]
-local function bodyPoint(track: Track): (number, number, string)
+     caption goes: above, or below where above would run into the TopStack. Wally
+     on the floor counts as one. ]]
+local function bodyPoint(track: { x: number, y: number }): (number, number, string)
 	local x = math.clamp(track.x, BODY_MARGIN, math.max(view.width - BODY_MARGIN, BODY_MARGIN))
 	local low = view.top + BLOCK_ABOVE
 	local high = view.bottom - BLOCK_BELOW
@@ -748,8 +753,11 @@ local function layout(dt: number)
 		local beacon = drawn[i]
 		local track: Track? = beacon.owner
 		local x: number, y: number, side: string
-		if track and not track.offscreen then
-			x, y, side = bodyPoint(track)
+		local onScreen = if track
+			then not track.offscreen
+			else beacon.index == WALLY_SLOT and wally.located and not wally.offscreen
+		if onScreen then
+			x, y, side = bodyPoint(track or wally)
 			x, y = slideTo(beacon, "body", x, y, dt)
 		else
 			local angle = beacon.angle
@@ -873,6 +881,12 @@ local function chooseTeammates(camera: Camera)
 	end
 end
 
+-- Out of the way of the crosshair (layout says when), and back again.
+local function stepDim(beacon: Beacon, dt: number)
+	local most = dt / DIM_TIME
+	beacon.dim += math.clamp((if beacon.near then NAMETAG.ReticleAlpha else 1) - beacon.dim, -most, most)
+end
+
 -- One teammate's beacon, one frame.
 local function stepTeammate(beacon: Beacon, dt: number, now: number, camera: Camera)
 	local track: Track? = beacon.owner
@@ -963,14 +977,7 @@ local function stepTeammate(beacon: Beacon, dt: number, now: number, camera: Cam
 		beacon:setFill(0, false)
 	end
 
-	-- Out of the way of the crosshair (layout says when), and back again.
-	local dimStep = dt / DIM_TIME
-	beacon.dim += math.clamp(
-		(if beacon.near then NAMETAG.ReticleAlpha else 1) - beacon.dim,
-		-dimStep,
-		dimStep
-	)
-
+	stepDim(beacon, dt)
 	beacon:stepPunch(rest, dt)
 	beacon:paint(1)
 end
@@ -1009,14 +1016,15 @@ local function stepWally(dt: number, now: number, camera: Camera)
 		return
 	end
 	if wally.located then
-		local off, distance, angle, bearing = measure(wally.position, wally.offscreen, camera)
+		local off, distance, angle, bearing, x, y = measure(wally.position, wally.offscreen, camera)
 		wally.offscreen = off
 		wally.distance = distance
+		wally.x, wally.y = x, y
 		beacon.angle = angle
 		if mode ~= "struck" and mode ~= "gone" then
 			-- The teammates' line, with the same hysteresis: see DISTANCE_HYSTERESIS.
 			local inside = if mode == "idle" then LIFE.HideInside + DISTANCE_HYSTERESIS else LIFE.HideInside
-			local wanted = armed and off and bearing and distance > inside
+			local wanted = armed and (bearing or not off) and distance > inside
 			if mode == "idle" then
 				if wanted then
 					claim(beacon, nil)
@@ -1075,6 +1083,7 @@ local function stepWally(dt: number, now: number, camera: Camera)
 
 	beacon:setFill(1 - damage, true)
 	beacon:writeStatus("Wally", "", wally.distance)
+	stepDim(beacon, dt)
 	beacon:stepPunch(1, dt)
 	beacon:paint(lit)
 end
@@ -1109,6 +1118,12 @@ local function dropWally(instance: Instance)
 	end
 	wally.connection = nil
 	wally.model = nil
+	--[[ Broken, he is gone in the same breath as his last health, and the word of
+	     that can come after him: so it is read off him once more as he goes. ]]
+	if wally.health > 0 and readNumber(instance, WA.Health, 1) <= 0 then
+		wally.health = 0
+		wally.smashed = true
+	end
 end
 
 --[[ A Wally model on the floor: a new one every time he is put down, so the

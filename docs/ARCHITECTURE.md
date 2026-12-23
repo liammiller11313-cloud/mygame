@@ -609,13 +609,20 @@ WallyService:damage(model, amount): number?        -- InfectedBrain, a landed cl
 **Wally the Night-Light**: a small walrus night-light placed at prep on a free
 `FL_ItemSpawn` pad 80-160 studs along the route (reserved from restocks). Taken
 into the THROWABLE slot as `Enums.Throwable.Wally` (whatever was there drops);
-never spent — THROW sets him down ahead. He drops where his carrier goes down,
-is pinned, dies or leaves; a drop with no floor sends him home. On the floor
-Commons with nobody nearer claw at him (300 health, attacker cap, landing
-grace); smashed is gone for the round. His glow fades with
+never spent — THROW sets him down ahead, or at the carrier's feet at the edge of
+something high. He drops where his carrier goes down, is pinned, dies or leaves;
+a drop with no floor sends him home. If what he stands on is broken away he
+comes down with it. On the floor Commons with nobody nearer claw at him (300
+health, attacker cap, landing grace), and one that cannot get at him goes back to
+people after three seconds; smashed is gone for the round. His glow fades with
 `AtmosphereService:getProgress`. In one piece at Victory: `RoundEnded.wally`,
 LIGHTS ON, WALLY MADE IT on the verdict, and `ProgressionConfig.Xp.Wally` for
-everyone. Numbers in `WallyConfig`; off in Versus.
+everyone, named on the award card (`ProgressionConfig.Bonuses.wally`). Numbers
+in `WallyConfig`; off in Versus.
+
+What a player is told of him: the prompt's second line says what he is for, the
+team hears it when he is found, the `wally` tip (`LessonConfig`) says how to set
+him down, and LIFELINE stands a beacon with his health over him while he is hurt.
 
 ### `Director/SleeperService.lua` → `"SleeperService"`
 ```lua
@@ -1407,7 +1414,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/Stage.lua` | *(none — a helper)* | WHEN a transient moment may take the middle of the screen or the top strip; see `docs/UI_MOTION.md` |
 | `UI/MarqueeController.lua` | `"MarqueeController"` | the boss card: the name, tier and counter of a boss as it arrives |
 | `UI/LastLightController.lua` | `"LastLightController"` | the finale's IN THE LIGHT box, the beam over it and the team row, from `Attributes.Player.InLight`; `getLightState()` feeds WaveController's countdown |
-| `UI/LifelineController.lua` | `"LifelineController"` | LIFELINE: a beacon for a teammate down, hanging or pinned, or dead while you carry a defibrillator: over them while they are on the screen, on a ring while they are not; and on the ring for Wally under attack; the SAVED stamp for a revive, a defib (`Remotes.Event.Rescued`) or a pin save. Draws through `UI/LifelineBeacon.lua` and `UI/LifelineStamp.lua`; pin saves are matched in `UI/LifelineSaves.lua` |
+| `UI/LifelineController.lua` | `"LifelineController"` | LIFELINE: a beacon for a teammate down, hanging or pinned, or dead while you carry a defibrillator: over them while they are on the screen, on a ring while they are not; and the same for Wally under attack; the SAVED stamp for a revive, a defib (`Remotes.Event.Rescued`) or a pin save. Draws through `UI/LifelineBeacon.lua` and `UI/LifelineStamp.lua`; pin saves are matched in `UI/LifelineSaves.lua` |
 | `UI/RoundBar.lua` | *(none — a helper)* | what fills a bar with round ends: how long and how tall a fill is at a share of its bar, so that none ever stands out of the ends; health, a boss's, a hold, a reload and the wave's pips are all its |
 | `UI/BarFx.lua` | *(none — a helper)* | BLEED BARS: what a survivor panel does when its health moves — the damage chunk, border and stripe flashes, jolts, the shine and UP; stepped by HudController |
 | `UI/KillConfirm.lua` | *(none — a helper)* | CRIT & CONFIRM's kill diamond and struck-through kill tag; built and stepped by HitmarkerController |

@@ -187,6 +187,19 @@ local LESSONS: { Lesson } = {
 			Gamepad = { why = "PRESS IT, THEN FIRE", action = "Slot3" },
 		},
 	},
+	-- Wally is in the throwable slot, and THROW does not throw him.
+	{
+		id = "wally",
+		rank = 57,
+		say = "KEEP WALLY SAFE",
+		why = "THIS SETS HIM DOWN",
+		action = "Throw",
+		read = true,
+		on = {
+			Touch = { why = "TAP HIM, THEN FIRE, TO SET HIM DOWN", picture = "Throw" },
+			Gamepad = { why = "PRESS IT, THEN FIRE, TO SET HIM DOWN", action = "Slot3" },
+		},
+	},
 	{ id = "ping", rank = 20, say = "POINT THINGS OUT", why = "YOUR TEAM SEES THE MARK", action = "Ping" },
 
 	-- ── a light tower's puzzle, in pictures, the first time each kind is met ────────────

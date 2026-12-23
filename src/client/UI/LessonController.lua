@@ -552,7 +552,20 @@ local MOMENTS: { [string]: Moment } = {
 		end,
 		did = function()
 			return deeds.throwable ~= ""
+				and deeds.throwable ~= Enums.Throwable.Wally
 				and attr(LA.ThrowableId, "") == ""
+				and (justPressed("Throw", 2) or justPressed("Fire", 2) or justPressed("Slot3", 2))
+		end,
+	},
+	wally = {
+		wait = 2,
+		now = function()
+			return able() and attr(LA.ThrowableId, "") == Enums.Throwable.Wally and near.awake > NEAR
+		end,
+		did = function()
+			return deeds.throwable == Enums.Throwable.Wally
+				and attr(LA.ThrowableId, "") == ""
+				and able()
 				and (justPressed("Throw", 2) or justPressed("Fire", 2) or justPressed("Slot3", 2))
 		end,
 	},

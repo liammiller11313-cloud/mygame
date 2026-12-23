@@ -579,9 +579,13 @@ local function awardRound(player: Player, row: any, waveReached: number, victory
 	end
 	--[[ Wally the Night-Light, for everybody, when he made it. Resolved by
 	     RoundService before roundEnded fired, the same way. ]]
-	local wally = Registry.find("WallyService")
-	if victory and wally and typeof(wally.madeIt) == "function" and wally:madeIt() then
-		earned += XP.Wally or 0
+	local wallyService = Registry.find("WallyService")
+	local wally = victory
+		and wallyService
+		and typeof(wallyService.madeIt) == "function"
+		and wallyService:madeIt() == true
+	if wally then
+		earned += XP.Wally
 	end
 	-- Campaign's escape, for everybody who boarded the helicopter.
 	if victory and escaped(player) then
@@ -593,6 +597,9 @@ local function awardRound(player: Player, row: any, waveReached: number, victory
 	if friend then
 		earned += XP.Friend
 		table.insert(bonuses, { id = "friend", xp = XP.Friend })
+	end
+	if wally then
+		table.insert(bonuses, { id = "wally", xp = XP.Wally })
 	end
 	pay(earned, 0)
 

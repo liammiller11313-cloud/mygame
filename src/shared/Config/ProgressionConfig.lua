@@ -142,6 +142,7 @@ export type NamedBonus = { label: string, short: string }
 ProgressionConfig.Bonuses = table.freeze({
 	firstwin = table.freeze({ label = "FIRST WIN", short = "FIRST WIN" }),
 	friend = table.freeze({ label = "WITH A FRIEND", short = "FRIEND" }),
+	wally = table.freeze({ label = "WALLY MADE IT", short = "WALLY" }),
 }) :: { [string]: NamedBonus }
 
 --[[

@@ -97,6 +97,7 @@ local PICKUP = Attributes.Pickup
 local ENCHANT_BOOK = Attributes.EnchantBook
 local ENCHANT_BOOK_TAG = Attributes.EnchantBookTag
 local WALLY_TAG = Attributes.WallyTag
+local WALLY_FOR = "A LAMP TO KEEP SAFE: TEAM BONUS"
 local STATE = Enums.SurvivorState
 
 local INTERACT_RANGE = GameConfig.Interaction.Range
@@ -773,9 +774,10 @@ local function classifyInstance(instance: Instance): (Instance?, string?, string
 		--[[ Wally. He rides the throwable slot, so he displaces what is in it the
 		     way a pipe bomb would, and the prompt says so the same way: one that
 		     quietly hit the floor would be a surprise somebody finds out about
-		     in a horde. ]]
+		     in a horde. With nothing to lose, the line says what he is for. ]]
 		if CollectionService:HasTag(node, WALLY_TAG) then
-			return node, "TAKE", "WALLY", false, COLOR.AccentBright, losesFor(Enums.Slot.Throwable)
+			local loses = losesFor(Enums.Slot.Throwable)
+			return node, "TAKE", "WALLY", false, COLOR.AccentBright, if loses ~= "" then loses else WALLY_FOR
 		end
 		if CollectionService:HasTag(node, ENCHANT_BOOK_TAG) then
 			local enchant = EnchantConfig.get(node:GetAttribute(ENCHANT_BOOK.Id))

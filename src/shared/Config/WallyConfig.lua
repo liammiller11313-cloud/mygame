@@ -22,7 +22,8 @@
 	the survivor; a body with nobody to chase hears the music box from
 	HearRadius. A pipe bomb outranks him. MaxAttackers keeps a whole horde from
 	piling onto one toy, and GraceSeconds is the beat after he lands — a carrier
-	who goes down in a crowd should leave the team a chance to grab him.
+	who goes down in a crowd should leave the team a chance to grab him. A body
+	that cannot get at him gives him up for a while (InfectedBrain, WALLY_PATIENCE).
 
 	── DAMAGE ───────────────────────────────────────────────────────────────────
 	A Common swings for 4 every 0.9 s, times DamageScale. At 1.5 and four on him,

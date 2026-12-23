@@ -88,7 +88,21 @@ The device emulator first, then the real thing.
 - [ ] SHOP, SETTINGS, LOADOUTS, RANKS, CAREER: LB and RB go through the tabs, and the gun in
       your hands does not change behind them.
 
-## 7. The round, soft screens
+## 7. Wally the Night-Light
+
+- [ ] Find him by his tune with your throwable slot empty: under TAKE WALLY it says A LAMP
+      TO KEEP SAFE: TEAM BONUS. Take him: everybody reads what he is for, and in a calm
+      moment a tip says how to set him down.
+- [ ] Set him down on the floor, then at the edge of a roof or a truck: he stays beside you.
+- [ ] Leave him near a few zombies and step back: his name and a health bar stand over him.
+      Turn away: it points to him.
+- [ ] Set him on something taller than the zombies reach and stand close: after a few
+      seconds they come for you. Set him on a crate and break it: he drops to the ground.
+- [ ] Slide, hang from a ledge and sit in a turret with him in hand: he is never lost.
+- [ ] Win with him in one piece: WALLY MADE IT on the results, and +150 by name on the XP
+      card of a computer.
+
+## 8. The round, soft screens
 
 - [ ] The HUD on a computer, an iPad and an iPhone: every tile and card is round, none
       touches the next. Take damage to a few health, then use pills: the bar has no notch.

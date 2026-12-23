@@ -34,7 +34,9 @@
 	at the carrier's last known position instead.
 
 	A drop that finds no floor under it (a carrier who fell off the map) sends
-	him back to his home pad rather than into the void.
+	him back to his home pad rather than into the void. THROW at the edge of
+	something high puts him at the carrier's feet instead of over it, and when
+	what he stands on is broken away he comes down with it.
 
 	── WHY HIS OWN MODEL AND NOT A GENERIC PICKUP ──────────────────────────────
 	A generic pickup (FL_Slot) is swept at round start, refilled by map families
@@ -76,6 +78,11 @@ local CLAIM_TTL = 0.6
 local CLAIM_RANGE = GameConfig.Interaction.PickupRange + 2
 -- How far down a drop looks for a floor before giving up and going home.
 local GROUND_PROBE = 60
+-- THROW never sets him down further than this below the carrier's middle.
+local MAX_STEP_DOWN = 12
+-- How often what he stands on is looked at, and how far it has to be gone.
+local SETTLE_INTERVAL = 1
+local SETTLE_DROP = 0.75
 -- A carrier who went down, was pinned or died drops him where they are.
 --[[ Not LedgeHanging: the root then hangs out over the drop, so he fell to the
      bottom (or went home) while the carrier was pulled up safe a moment later.
@@ -117,6 +124,10 @@ local state = {
 	claims = {} :: { [Model]: number },
 	chimeAt = 0,
 	stepAt = 0,
+	-- When what he stands on is next looked at, and where his underside is (nil
+	-- on his own pad, which may be drawn and not solid: he stays where it is).
+	settleAt = 0,
+	restY = nil :: number?,
 	-- His light right now, on the floor model or on the carrier.
 	glow = nil :: PointLight?,
 	-- The music box loop that is playing, if its start was let through.
@@ -151,8 +162,8 @@ local function roundRunning(): boolean
 	return roundState == Enums.RoundState.Starting or roundState == Enums.RoundState.InProgress
 end
 
-local function say(speaker: string, text: string)
-	Remotes.Event.Subtitle:FireAllClients({ speaker = speaker, text = text, duration = 3.5 })
+local function say(speaker: string, text: string, duration: number?)
+	Remotes.Event.Subtitle:FireAllClients({ speaker = speaker, text = text, duration = duration or 3.5 })
 end
 
 local function play(definition: any, part: BasePart?): Sound?
@@ -233,14 +244,15 @@ end
 
 --[[ Whatever is solid under `point`, looking through bodies (survivors,
      infected, corpses) so a drop in a crowd lands on the floor and not on a
-     head. Nil when there is no floor within GROUND_PROBE — the void. ]]
-local function groundBelow(point: Vector3): Vector3?
+     head. Nil when there is no floor within GROUND_PROBE — the void.
+     `lift` is how far over the point the look begins. ]]
+local function groundBelow(point: Vector3, lift: number?): Vector3?
 	local ignore: { Instance } = {}
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.RespectCanCollide = true
 	params.IgnoreWater = false
-	local from = point + Vector3.new(0, 3, 0)
+	local from = point + Vector3.new(0, lift or 3, 0)
 	for _ = 1, 6 do
 		params.FilterDescendantsInstances = ignore
 		local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_PROBE, 0), params)
@@ -318,6 +330,8 @@ local function placeOnFloor(ground: Vector3): boolean
 	state.model = model
 	state.part = handle
 	state.landedAt = os.clock()
+	state.settleAt = state.landedAt + SETTLE_INTERVAL
+	state.restY = if ground == state.homePosition then nil else ground.Y
 	state.chimeAt = 0
 	state.warnedThisLanding = false
 	table.clear(state.claims)
@@ -339,10 +353,32 @@ local function returnHome(): boolean
 	return false
 end
 
+--[[ The floor under a body. From just over its middle first: three studs up is
+     through the ceiling of a low room, and he used to land on the roof of it. ]]
+local function floorUnder(position: Vector3): Vector3?
+	return groundBelow(position, 0.5) or groundBelow(position)
+end
+
 local function putDownAt(position: Vector3?): Model?
-	local ground = if position then groundBelow(position) else nil
+	local ground = if position then floorUnder(position) else nil
 	local placed = if ground then placeOnFloor(ground) else returnHome()
 	return if placed then state.model else nil
+end
+
+--[[ A crate he was set down on gets smashed like any other, and he was left
+     hanging in the air over it. Down to whatever is there now; with nothing
+     under him at all he stays, where the team can still take him. ]]
+local function settle(model: Model)
+	local restY = state.restY
+	if not restY then
+		return
+	end
+	local at = model:GetPivot()
+	local ground = floorUnder(Vector3.new(at.X, restY, at.Z))
+	if ground and ground.Y < restY - SETTLE_DROP then
+		model:PivotTo(at + Vector3.new(0, ground.Y - restY, 0))
+		state.restY = ground.Y
+	end
 end
 
 -- ── carrying ────────────────────────────────────────────────────────────────
@@ -548,6 +584,10 @@ local function step()
 				state.claims[claimant] = nil
 			end
 		end
+		if now >= state.settleAt then
+			state.settleAt = now + SETTLE_INTERVAL
+			settle(model)
+		end
 		keepMusic(now, state.part)
 		if now >= state.chimeAt and not AudioConfig.isConfigured(AudioConfig.Wally.MusicBox) then
 			state.chimeAt = now + WallyConfig.ChimeInterval
@@ -600,7 +640,7 @@ function WallyService:onPrep()
 	state.homePosition = home
 	state.health = WallyConfig.MaxHealth
 	if placeOnFloor(home) then
-		say("", "Wally's out there somewhere. Listen for him.")
+		say("", "Wally the night-light is out there somewhere. Listen for his tune.")
 	end
 end
 
@@ -664,11 +704,14 @@ function WallyService:claim(player: Player, target: Instance)
 	attachToCarrier(player)
 	play(AudioConfig.UI.Pickup, root)
 	if firstFind then
-		say(string.upper(player.DisplayName), "Got Wally.")
+		-- What he is for, too: it is the one moment the whole team is told.
+		say(string.upper(player.DisplayName), "Got Wally. Keep him safe and we all get a bonus.", 4.5)
 	end
 end
 
---[[ THROW with him in hand: down a few studs ahead, never through a wall.
+--[[ THROW with him in hand: down a few studs ahead, never through a wall and
+     never over an edge. Off a roof he fell to the street, and off the map he
+     went back to his pad, from one press meant to put him down here.
      ProjectileService has already refused everybody who cannot throw. ]]
 function WallyService:setDown(player: Player, aim: Vector3): boolean
 	if state.phase ~= "Carried" or state.carrier ~= player then
@@ -697,6 +740,10 @@ function WallyService:setDown(player: Player, aim: Vector3): boolean
 	local hit = Workspace:Raycast(from, want - from, params)
 	if hit then
 		want = hit.Position - flat * 1.2
+	end
+	local ground = floorUnder(want)
+	if not ground or from.Y - ground.Y > MAX_STEP_DOWN then
+		want = from
 	end
 
 	state.pendingDrop = want
