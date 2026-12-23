@@ -54,7 +54,9 @@ game builds by itself.
       arm's length still bursts it.
 - [ ] Kill ten zombies with body shots from the UMP-45 or a rifle, and ten with
       headshots, and watch each body for ten seconds. Does any of them vanish, sink into
-      the floor or slide away? Say which gun, which map, and how long it took.
+      the floor or slide away? Say which gun, which map, and how long it took. Command
+      bar on Server, paste `studio-scripts/BodyProbe.lua` first and it writes that down by
+      itself: it only reads, follows the next thirty bodies and ends with a RESULT line.
 - [ ] Zombies are a little slower: walking away, one still catches you; sprinting, it
       does not.
 - [ ] A muzzle flash is a flame and not a box; a bullet hole is a dark pit in a chipped
