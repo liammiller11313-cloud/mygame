@@ -329,7 +329,7 @@ game builds by itself.
       go by, then press PLAY and the mode while the first is still buying: in at once.
 - [ ] Between two rounds, before anybody has picked, close the game on the iPad and come
       back by the code: nothing starts until one of you picks.
-- [ ] Both open a party, then one invites the other: ACCEPT works.
+- [ ] Both open a party, then one invites the other: JOIN on the card works.
 - [ ] START before the other has answered: their JOIN page opens with the code typed in.
 - [ ] Leave and come back later: money, weapons, level and settings are as they were.
 - [ ] How fast the iPad runs. Keep keyboards, mice and trackpads off it, vote for

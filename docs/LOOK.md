@@ -163,7 +163,9 @@ grime, a 2 px edge and square corners. The edge says what state a thing is in, o
 step at a time: `Border` at rest, `BorderBright` under a mouse, a pad or a thumb,
 `Accent` for the one that is current. `AccentBright` is for what is lit: a title
 being looked at, the mast's lamp, the last ten seconds. PARTY has both for as long
-as somebody's invitation waits behind it. A mode with a photograph
+as somebody's invitation waits behind it. The party's row over PLAY is round, as
+people are: a colored plate with a letter under each face, a green ring and tick
+for READY (`UITheme.Party`), the one green in the menu. A mode with a photograph
 (`UITheme.ModeCard.Pictures`) has it over the whole card, dimmed until it is looked
 at, with the dark rising under its name. One without draws what its rules come down
 to, out of the configs: a tube for every wave, the two sides of the tape, the light

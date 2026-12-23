@@ -585,6 +585,23 @@ UITheme.Shape = table.freeze({
 	GlowFade = 0.14,
 })
 
+-- ── A party's people (UI/PartyFace) ─────────────────────────────────────────
+UITheme.Party = table.freeze({
+	--[[ READY. The one green in the menu: everything else there that is lit is
+	     orange, and a tick the color of a button is a button. ]]
+	Ready = Color3.fromRGB(104, 190, 108),
+	--[[ Behind a face, one for each person by their UserId. Dark enough for a white
+	     letter, and none of them the menu's orange or READY's green. ]]
+	Plates = table.freeze({
+		Color3.fromRGB(52, 88, 104),
+		Color3.fromRGB(118, 58, 48),
+		Color3.fromRGB(86, 66, 112),
+		Color3.fromRGB(52, 92, 82),
+		Color3.fromRGB(116, 82, 44),
+		Color3.fromRGB(104, 56, 84),
+	}),
+})
+
 -- ── Layout ──────────────────────────────────────────────────────────────────
 UITheme.Layout = table.freeze({
 	ScreenMargin = 22,

@@ -32,7 +32,11 @@
 
 	One party per host, one party per player. Invites are offered to a UserId
 	rather than a code because there is nothing to look up — the invitee is in
-	this server, which is the entire premise.
+	this server, which is the entire premise. An invite from somebody with no
+	party opens one, so nobody has to learn that there is such a thing first.
+
+	START is not the only way in together: a mode the host picks on this server
+	is the whole party's pick (MatchmakingService.pickForParty asks hostPicked).
 
 	── WHY RESERVED SERVERS AND NOT "THIS SERVER, PRIVATELY" ────────────────────
 	A private lobby that is the server you are standing in is not private: whoever
@@ -110,6 +114,11 @@ local LAUNCH_PATIENCE = 45
 
 -- Seconds between two answers to invitations, or two LEAVEs, from one player.
 local WORD_COOLDOWN = 0.2
+
+--[[ Seconds a second NOT NOW holds for whoever asked. One can be a slip of the
+     thumb, and they may be asked again at once. But the invitation comes up over
+     everything the menu has open, so it must not be a way to pester somebody. ]]
+local ASK_AGAIN = 20
 
 local LobbyService = {}
 
@@ -346,6 +355,10 @@ type Party = {
 	     are "is this player invited" and "stop being invited", and both are one
 	     lookup. ]]
 	pending: { [Player]: boolean },
+	--[[ Who has said READY. A word between friends and nothing more: the host may
+	     start without it. Forgotten when the mode changes, somebody leaves or a
+	     round begins. ]]
+	ready: { [Player]: boolean },
 	--[[ When START was last pressed, on os.clock, while it is still under way:
 	     the party stays in the table while the reserved server boots, and a
 	     second press in that window would send everybody again. Nil once a move
@@ -370,6 +383,10 @@ local partyOf = (setmetatable({}, { __mode = "k" }) :: any) :: { [Player]: Party
      answering without the client naming one. Cleared on accept, decline, and on
      the inviter's party ending. ]]
 local invitedBy = (setmetatable({}, { __mode = "k" }) :: any) :: { [Player]: Player }
+
+-- When somebody last said NOT NOW to which host (by UserId), and how often in a row.
+type Refusal = { at: number, times: number }
+local refused = (setmetatable({}, { __mode = "k" }) :: any) :: { [Player]: { [number]: Refusal } }
 
 --[[ Everybody this file has sent somewhere and who has not left yet. The failure
      event says who and where to, not who asked, and the matchmaker moves people
@@ -400,6 +417,16 @@ local function partyNames(party: Party): { string }
 	return names
 end
 
+local function namesIn(set: { [Player]: boolean }): { string }
+	local names = {}
+	for who in set do
+		if who.Parent then
+			table.insert(names, who.Name)
+		end
+	end
+	return names
+end
+
 --[[ Pushes the party's state to one player. Sent to people with no party too —
      an empty state is what closes the panel on somebody who just left, and a
      client that had to infer that from silence would keep a stale roster. ]]
@@ -413,6 +440,8 @@ local function pushParty(player: Player)
 		inParty = party ~= nil,
 		host = if party then party.host.Name else "",
 		members = if party then partyNames(party) else {},
+		ready = if party then namesIn(party.ready) else {},
+		invited = if party then namesIn(party.pending) else {},
 		mode = if party then party.mode else "",
 		--[[ Sent to members, and to nobody else. A party code is a password: the
 		     people in the party may hand it out, and somebody who has merely been
@@ -513,8 +542,104 @@ local function removeFromParty(player: Player)
 		table.remove(party.members, index)
 	end
 	partyOf[player] = nil
+	table.clear(party.ready)
 	pushParty(player)
 	pushToParty(party)
+end
+
+--[[ An offer this player was sitting on, dropped: joining or opening a party is
+     an answer to it. ]]
+local function dropOffer(player: Player)
+	local offer = invitedBy[player]
+	invitedBy[player] = nil
+	local theirs = if offer then parties[offer] else nil
+	if theirs then
+		theirs.pending[player] = nil
+		pushToParty(theirs)
+	end
+end
+
+--[[ One more in a party there is known to be room in, for somebody who is in
+     none. The lobby may be counting down to the host's pick already; that is
+     theirs too then (onPartyJoined). ]]
+local function seat(party: Party, player: Player)
+	table.insert(party.members, player)
+	partyOf[player] = party
+	pushToParty(party)
+	local matchmaking = Registry.find("MatchmakingService")
+	if matchmaking and typeof(matchmaking.onPartyJoined) == "function" then
+		pcall(matchmaking.onPartyJoined, matchmaking, player, party.host)
+	end
+end
+
+-- A new party with nobody but its host in it, for somebody who is in none. Does not yield.
+local function openParty(player: Player, mode: string): Party
+	local party: Party = {
+		host = player,
+		mode = mode,
+		members = { player },
+		pending = {},
+		ready = {},
+		code = "",
+	}
+	parties[player] = party
+	partyOf[player] = party
+	return party
+end
+
+-- A host's choice of mode. Whoever said READY said it to the old one.
+local function setPartyMode(party: Party, mode: string)
+	if party.mode ~= mode then
+		party.mode = mode
+		table.clear(party.ready)
+	end
+	pushToParty(party)
+end
+
+--[[
+		The code, minted now and pointing HERE.
+
+		This is the half the first version was missing: a party you can only be
+		invited into is a party your friend in another server cannot reach at all.
+		The entry carries this server's JobId rather than a reserved server's
+		access code, so joining it brings somebody to where the party is standing
+		— and the host can then invite them like anybody else in the room.
+
+		When START is pressed the SAME code is repointed at the reserved server,
+		so six characters read out during the gathering keep working after it. See
+		repointCode.
+
+		Best effort by design. No MemoryStore, no code, and the party carries on
+		without one — everything that matters about it is same-server.
+
+		None is made in a private server. Nobody can be brought here by a JobId,
+		and the code that does lead here is already known: codeFor hands that
+		one out.
+
+		Yields. A START in the meantime makes a code of its own (launchParty), and
+		that is the one that counts.
+]]
+local function mintFor(party: Party)
+	local map = if IS_LIVE and not IS_PRIVATE then lobbyMap() else nil
+	if not map then
+		return
+	end
+	local entry = {
+		jobId = game.JobId,
+		placeId = game.PlaceId,
+		mode = party.mode,
+		host = party.host.UserId,
+		createdAt = os.time(),
+	}
+	for _ = 1, MM.LobbyCodeAttempts do
+		local candidate = mintCode()
+		if claimCode(map, candidate, entry) then
+			if party.code == "" then
+				party.code = candidate
+			end
+			return
+		end
+	end
 end
 
 --[[
@@ -539,8 +664,7 @@ function LobbyService:createLobby(player: Player, mode: string): boolean
 	local existing = partyOf[player]
 	if existing then
 		if existing.host == player then
-			existing.mode = wanted
-			pushToParty(existing)
+			setPartyMode(existing, wanted)
 			answer(player, "Create", true, "ok")
 			return true
 		end
@@ -548,69 +672,14 @@ function LobbyService:createLobby(player: Player, mode: string): boolean
 		return false
 	end
 
-	local party: Party = {
-		host = player,
-		mode = wanted,
-		members = { player },
-		pending = {},
-		code = "",
-	}
-	parties[player] = party
-	partyOf[player] = party
-
-	--[[
-		The code, minted now and pointing HERE.
-
-		This is the half the first version was missing: a party you can only be
-		invited into is a party your friend in another server cannot reach at all.
-		The entry carries this server's JobId rather than a reserved server's
-		access code, so joining it brings somebody to where the party is standing
-		— and the host can then invite them like anybody else in the room.
-
-		When START is pressed the SAME code is repointed at the reserved server,
-		so six characters read out during the gathering keep working after it. See
-		repointCode.
-
-		Best effort by design. No MemoryStore, no code, and the party carries on
-		without one — everything that matters about it is same-server.
-
-		None is made in a private server. Nobody can be brought here by a JobId,
-		and the code that does lead here is already known: codeFor hands that
-		one out.
-	]]
-	local map = if IS_LIVE and not IS_PRIVATE then lobbyMap() else nil
-	if map then
-		local entry = {
-			jobId = game.JobId,
-			placeId = game.PlaceId,
-			mode = wanted,
-			host = player.UserId,
-			createdAt = os.time(),
-		}
-		for _ = 1, MM.LobbyCodeAttempts do
-			local candidate = mintCode()
-			if claimCode(map, candidate, entry) then
-				party.code = candidate
-				break
-			end
-		end
-	end
-
-	--[[ An offer this player was sitting on is dropped: opening a party of their
-	     own is an answer to it. They can be asked again while nobody has come to
-	     that one, and saying yes then closes it (respondToParty). ]]
-	local offer = invitedBy[player]
-	if offer then
-		invitedBy[player] = nil
-		local theirs = parties[offer]
-		if theirs then
-			theirs.pending[player] = nil
-			pushToParty(theirs)
-		end
-	end
+	local party = openParty(player, wanted)
+	--[[ They can be asked again while nobody has come to this party, and saying
+	     yes then closes it (respondToParty). ]]
+	dropOffer(player)
+	mintFor(party)
 
 	answer(player, "Create", true, "ok")
-	pushParty(player)
+	pushToParty(party)
 	return true
 end
 
@@ -621,19 +690,24 @@ end
 	is the premise of the whole feature: they are standing in the same lobby. A
 	UserId that is not here is not an error worth a message — it is a stale click
 	on a list that has since changed.
+
+	Somebody with no party gets one with the invitation, in `mode`. And two
+	friends who each press INVITE on the other have both said yes: the second
+	press is the answer to the first.
 ]]
-function LobbyService:inviteToParty(player: Player, userId: any): boolean
-	local party = parties[player]
-	if not party or party.host ~= player then
+function LobbyService:inviteToParty(player: Player, userId: any, mode: any): boolean
+	local party = partyOf[player]
+	if party and party.host ~= player then
 		answer(player, "Invite", false, "nothost")
 		return false
 	end
-	if #party.members >= GameConfig.MaxSurvivors then
+	if party and #party.members >= GameConfig.MaxSurvivors then
 		answer(player, "Invite", false, "full")
 		return false
 	end
 
-	local id = tonumber(userId)
+	-- A number and nothing else: a client can put a table here, and NaN.
+	local id = if typeof(userId) == "number" then userId else nil
 	if not id then
 		return false
 	end
@@ -646,6 +720,9 @@ function LobbyService:inviteToParty(player: Player, userId: any): boolean
 	end
 	if not target or target == player then
 		return false
+	end
+	if invitedBy[player] == target and (not party or #party.members == 1) then
+		return self:respondToParty(player, true)
 	end
 	--[[ Somebody already in a party — including this one — is not invitable. The
 	     alternative is an invite that would have to steal them out of a roster
@@ -661,12 +738,29 @@ function LobbyService:inviteToParty(player: Player, userId: any): boolean
 		answer(player, "Invite", false, "pending")
 		return false
 	end
+	local said = refused[target] and refused[target][player.UserId]
+	if said and said.times > 1 and os.clock() - said.at < ASK_AGAIN then
+		answer(player, "Invite", false, "notnow")
+		return false
+	end
 
-	party.pending[target] = true
+	local opened = party == nil
+	local into = party or openParty(player, normalizeMode(mode))
+	if opened then
+		dropOffer(player)
+	end
+	into.pending[target] = true
 	invitedBy[target] = player
 	answer(player, "Invite", true, "ok")
-	pushParty(target)
-	pushToParty(party)
+	-- The one invited is among them, being pending now.
+	pushToParty(into)
+	if opened then
+		-- After the invitation, which must not wait for a store to answer.
+		mintFor(into)
+		if parties[player] == into and into.code ~= "" then
+			pushToParty(into)
+		end
+	end
 	return true
 end
 
@@ -689,6 +783,13 @@ function LobbyService:respondToParty(player: Player, accept: boolean): boolean
 		return false
 	end
 	party.pending[player] = nil
+	if not accept then
+		local said = refused[player] or {}
+		refused[player] = said
+		local last = said[host.UserId]
+		local again = last ~= nil and os.clock() - last.at < ASK_AGAIN
+		said[host.UserId] = { at = os.clock(), times = if again then last.times + 1 else 1 }
+	end
 
 	-- Saying yes closes a party of their own that nobody has come to yet.
 	local own = parties[player]
@@ -697,15 +798,117 @@ function LobbyService:respondToParty(player: Player, accept: boolean): boolean
 	end
 
 	if not accept or partyOf[player] or #party.members >= GameConfig.MaxSurvivors then
+		if accept and #party.members >= GameConfig.MaxSurvivors then
+			-- The place went to somebody quicker.
+			answer(player, "Respond", false, "full")
+		end
 		pushParty(player)
 		pushToParty(party)
 		return false
 	end
 
-	table.insert(party.members, player)
-	partyOf[player] = party
+	seat(party, player)
+	return true
+end
+
+--[[ In by the party's own code, for somebody standing in the same server: typed,
+     or brought along by the invitation Roblox carried (onArrival). The code is
+     what lets anybody in, so there is nobody left to ask. ]]
+local function joinHere(player: Player, party: Party): boolean
+	local own = partyOf[player]
+	if own == party then
+		answer(player, "Join", false, "alreadyhere")
+		return false
+	end
+	if own and #own.members > 1 then
+		answer(player, "Join", false, "inparty")
+		return false
+	end
+	if #party.members >= GameConfig.MaxSurvivors then
+		answer(player, "Join", false, "full")
+		return false
+	end
+	if own then
+		removeFromParty(player)
+	end
+	-- This party's own offer among them.
+	dropOffer(player)
+	seat(party, player)
+	answer(player, "JoinHere", true, "ok")
+	return true
+end
+
+--[[ The party a code belongs to, while it is standing in this server. Not once
+     START is under way: the code leads after them then. ]]
+local function partyHere(code: string): Party?
+	for _, party in parties do
+		if party.code == code and not party.launchedAt and party.host.Parent then
+			return party
+		end
+	end
+	return nil
+end
+
+--[[ One member out, by the host's word. Their own place is not one: a host who
+     wants out leaves, and the party closes with them. ]]
+function LobbyService:removeMember(player: Player, userId: any): boolean
+	local party = parties[player]
+	if not party or typeof(userId) ~= "number" then
+		return false
+	end
+	for _, member in party.members do
+		if member ~= player and member.UserId == userId then
+			removeFromParty(member)
+			answer(member, "Removed", false, "removed", nil, player.DisplayName)
+			return true
+		end
+	end
+	return false
+end
+
+function LobbyService:setReady(player: Player, ready: boolean): boolean
+	local party = partyOf[player]
+	if not party or (party.ready[player] == true) == ready then
+		return false
+	end
+	party.ready[player] = if ready then true else nil
 	pushToParty(party)
 	return true
+end
+
+--[[ MatchmakingService's word that this player has picked a mode here. A host's
+     pick is the party's: what START would launch, and what everybody in it goes
+     along to. Hands back the others, for it to decide who can. ]]
+function LobbyService:hostPicked(player: Player, mode: string): { Player }
+	local party = parties[player]
+	if not party then
+		return {}
+	end
+	if party.mode ~= mode then
+		setPartyMode(party, mode)
+	end
+	local others = {}
+	for _, member in party.members do
+		if member ~= player and member.Parent then
+			table.insert(others, member)
+		end
+	end
+	return others
+end
+
+function LobbyService:hostOf(player: Player): Player?
+	local party = partyOf[player]
+	return if party then party.host else nil
+end
+
+-- A round has begun: what READY was said for is here.
+function LobbyService:onRoundBegan()
+	for _, party in parties do
+		if next(party.ready) ~= nil then
+			table.clear(party.ready)
+			pushToParty(party)
+		end
+	end
 end
 
 function LobbyService:leaveParty(player: Player): boolean
@@ -1002,6 +1205,11 @@ function LobbyService:joinLobby(player: Player, rawCode: string): boolean
 		return false
 	end
 
+	local here = partyHere(code)
+	if here then
+		return joinHere(player, here)
+	end
+
 	if not IS_LIVE then
 		answer(player, "Join", false, "studio")
 		return false
@@ -1065,13 +1273,45 @@ function LobbyService:joinLobby(player: Player, rawCode: string): boolean
 		end
 		--[[ A specific running instance of this place. The party is in it and has
 		     not gone anywhere yet, so this is a join rather than a reservation. ]]
-		return Teleport.toInstance(placeId, entry.jobId, going)
+		return Teleport.toInstance(placeId, entry.jobId, going, { lobbyCode = code })
 	end)
 	if not sent then
 		answer(player, "Join", false, "teleport")
 		return false
 	end
 	return true
+end
+
+--[[
+	Somebody who came by Roblox's own invitation, with a party's code in it
+	(UI/PartyPage puts it there). Into that party if it is standing here, else
+	wherever the code leads, as if they had typed it.
+
+	Or somebody who typed it on another server and was brought here by it
+	(joinLobby sends it along), who has no need to be invited as well.
+
+	It is the client's to forge, like anything it brings, and is cleaned like a
+	typed code. With none of it, or in Studio, nothing is said. And only on the
+	way in from outside: somebody a teleport has already moved is where the code
+	sent them, and following it again would move them for ever.
+]]
+local function onArrival(player: Player)
+	local ok, joinData = pcall(player.GetJoinData, player)
+	if not ok or typeof(joinData) ~= "table" then
+		return
+	end
+	local sent = joinData.TeleportData
+	local code = cleanCode(joinData.LaunchData)
+		or (if typeof(sent) == "table" then cleanCode(sent.lobbyCode) else nil)
+	if not code then
+		return
+	end
+	local here = partyHere(code)
+	if here then
+		joinHere(player, here)
+	elseif IS_LIVE and joinData.SourcePlaceId == nil and sent == nil then
+		LobbyService:joinLobby(player, code)
+	end
 end
 
 -- ── find ────────────────────────────────────────────────────────────────────
@@ -1184,9 +1424,29 @@ function LobbyService:start()
 		end
 	end
 
-	serviceTrove:connect(Remotes.Event.PartyInvite.OnServerEvent, function(player: Player, userId: any)
-		if admit(player) then
-			LobbyService:inviteToParty(player, userId)
+	serviceTrove:connect(Players.PlayerAdded, onArrival)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onArrival, player)
+	end
+
+	serviceTrove:connect(
+		Remotes.Event.PartyInvite.OnServerEvent,
+		function(player: Player, userId: any, mode: any)
+			if admit(player) then
+				LobbyService:inviteToParty(player, userId, mode)
+			end
+		end
+	)
+
+	serviceTrove:connect(Remotes.Event.PartyRemove.OnServerEvent, function(player: Player, userId: any)
+		if paced(player) then
+			LobbyService:removeMember(player, userId)
+		end
+	end)
+
+	serviceTrove:connect(Remotes.Event.PartyReady.OnServerEvent, function(player: Player, ready: any)
+		if paced(player) then
+			LobbyService:setReady(player, ready == true)
 		end
 	end)
 

@@ -45,17 +45,27 @@ An early tester sees a "preview" mark on the screen. That is Roblox's, not a fau
 
 ## Starting a round together
 
-1. One of you presses PLAY and picks a mode. The countdown starts for the whole
-   server.
-2. The other one picks the same mode, or votes on its map when the map card comes up.
-   Either puts you in the round. The mode's card says YOU'RE IN when you are.
-3. After a lost round, and after any Campaign round, you are both back in the menu, so
-   do the same again. PLAY AGAIN on the results screen is the same as picking the mode.
-   After a Classic win the next round starts by itself.
-4. From then on, as soon as one of you has picked, PLAY says so to the other: ANA PICKED
-   CAMPAIGN, PLAY TO GO TOO, or on a phone just ANA IS IN. The map card may lie over it,
-   and a vote on that is as good. The countdown does not wait. Whoever does neither is
-   left out, and can still pick the mode once the round has begun.
+The quick way is a party, and it is on the main menu itself:
+
+1. Beside your face it says INVITE and your friend's name. Press it. They get a card at
+   the top of their screen, whatever they have open: JOIN. Both of you now see both faces,
+   and the one who invited has a small crown.
+2. READY UP is a word between you, a green tick on your face. It starts nothing.
+3. The one with the crown presses PLAY and picks a mode. That is a pick for the whole
+   party: everybody in it who is in the menu goes along, without pressing anything.
+4. After a lost round, and after any Campaign round, you are all back in the menu. The one
+   with the crown picks again, and the others come along again. PLAY AGAIN on the results
+   screen is the same as picking the mode. After a Classic win the next round starts by
+   itself.
+
+A pick takes nobody out of a round, and nobody who has just used LEAVE MATCH. Whoever picks
+something for themselves is let be until the next round. The x on a face, on the PARTY page,
+takes somebody out of the party; LEAVE PARTY is there for everybody else.
+
+Without a party each of you picks for yourself. As soon as one has, PLAY says so to the
+other: ANA PICKED CAMPAIGN, PLAY TO GO TOO, or on a phone just ANA IS IN. The map card may
+lie over it, and a vote on that is as good. The countdown does not wait. Whoever does
+neither is left out, and can still pick the mode once the round has begun.
 
 Versus needs four people. With two it starts Classic instead, and says so.
 
@@ -64,11 +74,13 @@ Versus needs four people. With two it starts Classic instead, and says so.
 A party takes you to a server where nobody else comes in, with a code that works all
 evening.
 
-1. One of you presses PLAY, PARTY and OPEN A PARTY, and picks the mode there.
-2. On the same page, INVITE stands beside everybody who is in the same server. The
-   other one presses PLAY, PARTY and ACCEPT. Somebody in another server types the code
-   first (PLAY, JOIN CODE), which brings them to where the party is.
-3. Whoever opened the party presses START. You both move, and the round starts there by
+1. Press the faces on the main menu: that is the PARTY page. Pick the mode there.
+2. INVITE stands beside everybody who is in the same server, and the other one presses
+   JOIN on the card. Somebody in another server types the code (PLAY, JOIN CODE), which
+   brings them to you and into your party. A Roblox friend who is not in the game at all:
+   INVITE FRIENDS WHO ARE NOT HERE opens Roblox's own window, and whoever comes by it is
+   in your party as they arrive.
+3. Whoever has the crown presses START. You both move, and the round starts there by
    itself. If the move does not work for one of you, START can be pressed again; if the
    other one has already gone, the code is typed in and JOIN takes you after them.
 

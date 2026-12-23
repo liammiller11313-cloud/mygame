@@ -67,8 +67,8 @@ Two clients (Test → Clients and Servers → 2 players) cover most of it.
       Somebody new has no line and a shorter row. To test quickly, set
       `FL_CampaignWins`, `FL_Marks` and `FL_FavouriteWeapon` (a weapon id) on a
       player in the Server view: the row changes while the panel is open.
-- [ ] In the lobby, PLAY → PARTY → OPEN A PARTY: the same line is under everybody
-      in the party and everybody you can invite.
+- [ ] In the lobby, PLAY → PARTY: the chip is before the name of everybody you can
+      invite, and their title behind it.
 
 ## CAREER
 

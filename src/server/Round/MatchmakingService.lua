@@ -113,6 +113,10 @@ local MIN_ADVERTISE_GAP = 5
      just fills the log while every player still gets a round here. ]]
 local REMOTE_FAILURE_LIMIT = 3
 
+--[[ Seconds after LEAVE MATCH in which a friend's pick moves nobody: they wanted
+     out of a round a moment ago, whatever has become of it since. ]]
+local LEFT_ALONE = 10
+
 -- A headcount as a sentence says it.
 local NUMBER_WORDS = table.freeze({ "one", "two", "three", "four", "five", "six", "seven", "eight" })
 
@@ -175,6 +179,17 @@ local booted: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
      move is still going, and that refusal would hand back the admission the
      first one withdrew while it carries the player away. Weak-keyed. ]]
 local findYielding: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+--[[ How far a party's pick reaches (pickForParty). `takenBy` is the host whose
+     pick a member last went along with, `ownWay` the host of a member who has
+     picked for themselves since, and is let be until the next round begins.
+     `walkedAt` is when somebody last pressed LEAVE MATCH in a round, on os.clock,
+     and `walkedOut` holds them for as long as that round goes on. ]]
+local along = {
+	takenBy = setmetatable({}, { __mode = "k" }) :: any,
+	ownWay = setmetatable({}, { __mode = "k" }) :: any,
+	walkedAt = setmetatable({}, { __mode = "k" }) :: any,
+	walkedOut = setmetatable({}, { __mode = "k" }) :: any,
+}
 --[[ Whether a round has begun on this server yet. In a party's own server the
      first one is what START was pressed for, and none after it is: the mode the
      party's code carries counts until then and no longer (seedFromJoinData). ]]
@@ -1067,6 +1082,12 @@ local function beginRound(mode: string)
 	-- a party's START included.
 	table.clear(pickedFresh)
 	begunHere = true
+	table.clear(along.takenBy)
+	table.clear(along.ownWay)
+	local lobbies = Registry.find("LobbyService")
+	if lobbies and typeof(lobbies.onRoundBegan) == "function" then
+		pcall(lobbies.onRoundBegan, lobbies)
+	end
 
 	local ok, err = pcall(service.startRound, service, mode)
 	if not ok then
@@ -1310,6 +1331,132 @@ function MatchmakingService:requestMode(player: Player, requested: string): bool
 	return false
 end
 
+-- Whether this player has a part in the round running now, or is let into it.
+local function inRound(player: Player): boolean
+	if not roundIsRunning() or not inMatch(player) then
+		return false
+	end
+	if admittedMidRound[player] then
+		return true
+	end
+	local survivors = Registry.find("SurvivorService")
+	if
+		survivors
+		and typeof(survivors.getState) == "function"
+		and survivors:getState(player) ~= Enums.SurvivorState.Spectating
+	then
+		return true
+	end
+	local versus = Registry.find("VersusService")
+	return roundMode() == MODES.Versus
+		and versus ~= nil
+		and typeof(versus.getSide) == "function"
+		and versus:getSide(player) ~= nil
+end
+
+--[[ Whether a member goes along with what their host has just picked: somebody
+     who is in the menu, with their game loaded, and has not said otherwise. ]]
+local function goesAlong(member: Player, host: Player): boolean
+	if not booted[member] or teleporting[member] or along.ownWay[member] == host then
+		return false
+	end
+	local left = along.walkedAt[member]
+	if left and os.clock() - left < LEFT_ALONE then
+		return false
+	end
+	if roundIsRunning() and along.walkedOut[member] then
+		return false
+	end
+	return not inRound(member)
+end
+
+--[[ One member brought along: their request made for them, and a line that says
+     whose doing it was. The line goes first, so that it is there to be read
+     when the menu closes on the answer. ]]
+function MatchmakingService:_bring(member: Player, host: Player, mode: string)
+	along.takenBy[member] = host
+	Remotes.Event.PartyPicked:FireClient(member, { host = host.DisplayName, mode = mode })
+	self:requestMode(member, mode)
+	if roundIsRunning() and member.Parent then
+		Remotes.Event.Subtitle:FireClient(member, {
+			speaker = "",
+			text = string.format("%s picked %s for your party.", host.DisplayName, mode),
+			duration = 3,
+		})
+	end
+end
+
+--[[
+	A mode picked on the main menu, and the picker's party with it.
+
+	A host's pick is made for everybody in their party who is in the menu too, so
+	that PLAY means "us" to somebody who has gathered three friends. The rest
+	stay as they are: whoever is in the round, has just walked out of one, is
+	still loading, or has picked for themselves since the last time.
+
+	Their votes are in before the host's request is answered: Versus needs four,
+	and a party of four has them.
+
+	No client can aim this. The party is LobbyService's, everybody in it said yes
+	to being there, and a pick from inside a running round moves nobody.
+]]
+function MatchmakingService:pickForParty(player: Player, requested: any): boolean
+	-- A member who picks for themselves is let be from then on.
+	along.ownWay[player] = along.takenBy[player]
+
+	local mode = normalizeMode(requested)
+	local lobbies = Registry.find("LobbyService")
+	local members: { Player } = {}
+	if
+		mode
+		and lobbies
+		and typeof(lobbies.hostPicked) == "function"
+		and not teleporting[player]
+		and not inRound(player)
+		and (mode ~= MODES.Campaign or campaignHasMap())
+	then
+		for _, member in lobbies:hostPicked(player, mode) do
+			if goesAlong(member, player) then
+				table.insert(members, member)
+			end
+		end
+	end
+	if not mode or #members == 0 then
+		return self:requestMode(player, requested)
+	end
+
+	local going: { [Player]: boolean } = {}
+	for _, member in members do
+		going[member] = desired[member] == mode and pickedFresh[member] == true and inMatch(member)
+		if not roundIsRunning() then
+			member:SetAttribute(Attributes.Player.LeftMatch, false)
+			desired[member] = mode
+			pickedFresh[member] = true
+		end
+	end
+	local taken = self:requestMode(player, mode)
+	for _, member in members do
+		-- Somebody going there already is not told so twice.
+		if member.Parent and not going[member] then
+			self:_bring(member, player, mode)
+		end
+	end
+	return taken
+end
+
+--[[ LobbyService's word that somebody has just joined this host's party. With the
+     lobby counting down to what the host picked, they are in on it: the friend
+     who says yes a moment after PLAY is who it was pressed for. ]]
+function MatchmakingService:onPartyJoined(member: Player, host: Player)
+	local mode = desired[host]
+	if roundIsRunning() or not mode or not pickedFresh[host] or not inMatch(host) then
+		return
+	end
+	if not pickedFresh[member] and goesAlong(member, host) then
+		self:_bring(member, host, mode)
+	end
+end
+
 --[[ What the lobby looks like right now. Safe to call from anywhere: it reads
      state and allocates one table, and never touches the network. ]]
 --[[ The joinable servers this one can see, for a player who would rather choose
@@ -1436,6 +1583,7 @@ function MatchmakingService:_step()
 		if not running then
 			-- The round just ended. Clear the claim so the next one is voted for
 			-- from scratch, and hold the clock through the scoreboard.
+			table.clear(along.walkedOut)
 			claimedMode = nil
 			countdownEndsAt = 0
 			lobbyHoldUntil = serverNow() + MM.PostRoundDuration
@@ -1531,7 +1679,30 @@ function MatchmakingService:start()
 			joinListed(player, id)
 			return
 		end
-		self:requestMode(player, mode)
+		self:pickForParty(player, mode)
+	end)
+
+	--[[ Who walked out of a round, for pickForParty. `wasRunning` as well, because
+	     the last one out can end the round before this hears of it. ]]
+	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, function(player: Player)
+		if roundIsRunning() or wasRunning then
+			along.walkedAt[player] = os.clock()
+			along.walkedOut[player] = true
+			return
+		end
+		--[[ RETURN on the poster, after the host has picked for everybody: it takes the
+		     poster down, and does not undo a pick they were never shown. Deferred, for
+		     RoundService to have heard of it first. ]]
+		local host = along.takenBy[player]
+		if host then
+			task.defer(function()
+				local lobbies = Registry.find("LobbyService")
+				if player.Parent and not inMatch(player) and lobbies and lobbies:hostOf(player) == host then
+					pickedFresh[player] = nil
+					self:onPartyJoined(player, host)
+				end
+			end)
+		end
 	end)
 
 	-- Both of these only mark state dirty. PlayerRemoving fires while the player

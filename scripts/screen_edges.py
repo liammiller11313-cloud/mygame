@@ -131,6 +131,7 @@ SCREENS = {
     "FL_LoadoutPicker": (WORDS, "the loadout card at the start of a round, which has no scrim on purpose"),
     "FL_LobbyClock": (WORDS, "the lobby's countdown"),
     "FL_Orders": (WORDS, "the orders card"),
+    "FL_PartyInvite": (WORDS, "an invitation to a party, and the line that says whose pick it was"),
     "FL_PauseButton": (WORDS, "the pause button"),
     "FL_Prompt": (WORDS, "the use prompt"),
     "FL_Spectate": (WORDS, "who is being watched, and FIND ANOTHER SERVER under it"),

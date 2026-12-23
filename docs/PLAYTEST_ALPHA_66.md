@@ -102,7 +102,25 @@ The device emulator first, then the real thing.
 - [ ] Win with him in one piece: WALLY MADE IT on the results, and +150 by name on the XP
       card of a computer.
 
-## 8. The round, soft screens
+## 8. The lobby and the party, two players
+
+- [ ] Same server, main menu: each sees their own face, three places with a + and INVITE with
+      the other's name. One presses it. The other gets a card with JOIN and NOT NOW, with the
+      shop open as well.
+- [ ] JOIN: both menus show both faces, the host has a small crown. READY UP: a green tick
+      on that face, on both screens.
+- [ ] The host presses PLAY and a mode: the other reads whose pick it was, both get the map
+      vote, and both start in the same round. After the round the same again.
+- [ ] During a round the friend uses LEAVE MATCH, then the host leaves too and picks the same
+      mode: the friend stays in the menu.
+- [ ] Press the faces: the PARTY page. The x on the friend's face asks once, then they are
+      out. On an iPhone, INVITE, your party and START are all there without scrolling.
+- [ ] Controller: get invited while in the shop, press X. The highlight stays where it was.
+- [ ] Published game only: read the code to a friend on another server. They type it under
+      JOIN CODE and land in your party. INVITE FRIENDS WHO ARE NOT HERE opens Roblox's own
+      window, and whoever comes by it is in your party.
+
+## 9. The round, soft screens
 
 - [ ] The HUD on a computer, an iPad and an iPhone: every tile and card is round, none
       touches the next. Take damage to a few health, then use pills: the bar has no notch.

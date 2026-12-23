@@ -748,6 +748,8 @@ local function refreshVisibility()
 	     nobody. Both come back through here as they go, so it starts again
 	     then. ]]
 	callController("MenuCinema", "setActive", lobbyVisible and not state.voteOpen and not state.teleporting)
+	-- And an invitation's card (UI/MenuParty), which must not lie on the vote's buttons.
+	callController("MenuParty", "setActive", lobbyVisible and not state.teleporting, state.voteOpen)
 	resultsRoot.Visible = state.results and not state.teleporting
 	teleportRoot.Visible = state.teleporting
 	setSuppressed(state.open or state.results)
@@ -829,6 +831,7 @@ local function setPage(page: string, back: boolean?)
 	if playButton then
 		playButton.Visible = not modes
 	end
+	callController("MenuParty", "setPage", not modes)
 	if state.heading then
 		state.heading.row.Visible = modes
 	end
@@ -1497,6 +1500,7 @@ function MainMenuController:open()
 	callController("MenuCinema", "step", 0, state.intro:level(), true, state.page, -1)
 	-- And the poster's photograph, which the intro brings up last.
 	callController("MenuTonight", "step", 0, state.intro:level())
+	callController("MenuParty", "step", state.intro:level(), true)
 end
 
 --[[
@@ -1935,6 +1939,7 @@ local function update(dt: number)
 			local level = state.intro:level()
 			callController("MenuCinema", "step", dt, level, state.intro:isPlaying(), state.page, whole)
 			callController("MenuTonight", "step", dt, level)
+			callController("MenuParty", "step", level, state.intro:isPlaying())
 			state.cards:step(dt, level)
 		end
 
@@ -3229,6 +3234,17 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
 	callController("MenuTonight", "layout", referenceHeight, referenceWidth, topBar, navTop, compact)
 	local tonight = Registry.find("MenuTonight")
 	local sheetLeft = if tonight then tonight:getLeft() else (1 - MENU.COLUMN_X) * referenceWidth
+	-- The party's row, in the room that is left between the title's line and PLAY.
+	callController(
+		"MenuParty",
+		"layout",
+		MENU.COLUMN_X * referenceWidth,
+		(if compact then MENU.PLAY_WIDTH_COMPACT else MENU.PLAY_WIDTH) * referenceWidth,
+		sheetLeft - UITheme.Cinema.SubtitleGap - MENU.COLUMN_X * referenceWidth,
+		titleBottom,
+		playTop,
+		compact
+	)
 	callController(
 		"MenuCinema",
 		"placeSubtitle",
@@ -3384,6 +3400,8 @@ local function build()
 	buildModes()
 	buildLobby()
 	buildNav()
+	-- Who they are playing with, between the title and PLAY: UI/MenuParty.
+	callController("MenuParty", "attach", menuLayer, playButton)
 	--[[ Who the player is and what they hold, top right, where the balance
 	     used to be: UI/MenuNameplate. Reached through the Registry, the way the
 	     backdrop is and for the same reason, and placed by layoutColumns. ]]

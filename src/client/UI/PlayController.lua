@@ -12,7 +12,8 @@
 
 	  QUICK PLAY     back to the mode cards, which are the quick way. Still first,
 	                 and still one press from here.
-	  CREATE LOBBY   a private server and a code to hand out.
+	  PARTY          the people you are with, everybody else here to invite, and a
+	                 code to hand out. What is on that page is UI/PartyPage's.
 	  JOIN LOBBY     somebody else's code.
 	  FIND SERVERS   the public browser as a list you choose from, rather than a
 	                 sort somebody else already ran.
@@ -39,7 +40,6 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AudioConfig = require(Shared.Config.AudioConfig)
 local CampaignConfig = require(Shared.Config.CampaignConfig)
-local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
@@ -48,8 +48,8 @@ local UITheme = require(Shared.Config.UITheme)
 
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
+local PartyPage = require(script.Parent.PartyPage)
 local ScaleLayer = require(script.Parent.ScaleLayer)
-local ServiceTag = require(script.Parent.ServiceTag)
 local UiSound = require(script.Parent.UiSound)
 local WayBack = require(script.Parent.WayBack)
 local Widgets = require(script.Parent.Widgets)
@@ -98,14 +98,14 @@ local CONTROL_TOP = HEADER_HEIGHT + LAYOUT.PanelPadding + TEXT.Heading + 8 + 104
 ]]
 local SERVER_ROW_HEIGHT = 34
 local MODE_ROW_HEIGHT = 34
-local CODE_BOX_HEIGHT = 44
 local TOUCH_HEIGHT = PANEL.RowHeightTouch
---[[ Somebody's name with their card under it (UI/ServiceTag), and the row those
-     two lines want with a mouse. Under a thumb a row has the room already.
-     CARD_CLEAR is what the card leaves at the right for HOST or INVITE. ]]
-local CARD_LINES = (TEXT.Body + 2) + (TEXT.Small + 2)
-local CARD_ROW_HEIGHT = CARD_LINES + 9
-local CARD_CLEAR = 60
+--[[ START is what the PARTY page is for, so its button is as wide as the column
+     over it, less READY where there is somebody to be ready for. ]]
+local READY_WIDTH = 170
+local COMMIT_WIDTH = 210
+-- The six boxes a code is typed into on JOIN LOBBY.
+local DIGIT_GAP = 8
+local DIGIT_HEIGHT = 76
 --[[ Tall enough to HOLD a full-size button plus its inset, not merely to
      equal one — an inset button inside a 56-pixel footer is 46, which is 34
      real pixels and still under the standard the footer grew for. ]]
@@ -138,14 +138,14 @@ local ACTIONS = {
 		id = "Create",
 		title = "PARTY",
 		line = "Gather people here, then go together.",
-		detail = "Open a party and invite anyone in this server. Nobody moves until you press START — then the whole party lands in a private round at once.\n\nYou get a code for anybody who is somewhere else.",
+		detail = "",
 		verb = "OPEN A PARTY",
 	},
 	{
 		id = "Join",
 		title = "JOIN LOBBY",
 		line = "Somebody read you a code.",
-		detail = "Type it below. Case does not matter and neither do spaces or dashes — the code is six characters and nothing else in it counts.",
+		detail = "Type the six letters and digits your friend reads you.",
 		verb = "JOIN",
 	},
 	{
@@ -165,12 +165,15 @@ local REASONS: { [string]: string } = {
 	badcode = "THAT IS NOT A CODE. SIX CHARACTERS, LETTERS AND DIGITS.",
 	notfound = "NO LOBBY WITH THAT CODE. IT MAY HAVE EXPIRED.",
 	teleport = "COULD NOT REACH THAT SERVER.",
-	alreadyhere = "THAT PARTY IS IN THIS SERVER. ASK THEM TO INVITE YOU.",
+	alreadyhere = "YOU ARE ALREADY WHERE THAT CODE LEADS.",
 	nothost = "ONLY THE PERSON WHO OPENED THE PARTY CAN DO THAT.",
 	inparty = "YOU ARE ALREADY IN SOMEBODY ELSE'S PARTY.",
 	busy = "THEY ARE ALREADY IN A PARTY.",
 	pending = "THEY HAVE AN INVITE WAITING ALREADY.",
 	full = "THE PARTY IS FULL.",
+	notnow = "THEY SAID NOT NOW. ASK AGAIN IN A LITTLE WHILE.",
+	-- Whose party it was goes in as it is shown.
+	removed = "%s TOOK YOU OUT OF THE PARTY.",
 	launching = "THE PARTY IS ALREADY ON ITS WAY.",
 	-- The mode and the two numbers go in as it is shown.
 	toofew = "%s NEEDS %d PLAYERS. THE PARTY HAS %d.",
@@ -189,7 +192,6 @@ local gui: ScreenGui
 local panel: Frame
 local detailTitle: TextLabel
 local detailBody: TextLabel
-local codeLabel: TextLabel
 --[[ The party as the server last described it. Never written by anything but
      the PartyState handler — every button here asks and redraws when the answer
      comes back, exactly as the rest of this panel already does. ]]
@@ -200,8 +202,15 @@ local party = {
 	mode = "",
 	invitedBy = "",
 	code = "",
+	-- Usernames again: who has said READY, and who has been asked and not answered.
+	ready = {} :: { string },
+	invited = {} :: { string },
 }
+-- UI/PartyPage, once the panel it stands in is built.
+local page: any = nil
 local codeBox: TextBox
+-- One round box for each character of a code, drawn from what is in codeBox.
+local digits: { { frame: Frame, label: TextLabel, edge: UIStroke } } = {}
 local modeRow: Frame
 local serverList: ScrollingFrame
 local footRule: Frame
@@ -248,8 +257,9 @@ local function isTouch(): boolean
 	return ok and touch == true
 end
 
+-- As tall as a finger needs on the PARTY page whatever is in the hand: START is there.
 local function footerHeight(): number
-	return if isTouch() then FOOTER_HEIGHT_TOUCH else FOOTER_HEIGHT
+	return if isTouch() or state.choice == "Create" then FOOTER_HEIGHT_TOUCH else FOOTER_HEIGHT
 end
 
 --[[ What the rest of the game calls somebody in this server. A party's people come
@@ -334,21 +344,15 @@ local function liftForKeyboard(active: boolean)
 end
 
 --[[
-	Where the list starts, which is NOT the same on both pages.
-
-	FIND owns the whole control area. PARTY has the mode row above it — CLASSIC
-	and VERSUS, the thing a host is choosing for everybody — and the list has to
-	begin under it. They used to be mutually exclusive, so both were positioned at
-	CONTROL_TOP and neither knew about the other; making the list visible on the
-	party page put the roster underneath the mode buttons, which is exactly what
-	it looked like.
+	Where the list of servers starts: under the mode row, which picks what it lists.
 
 	One function so the build and the resize pass cannot disagree about it. The
 	mode row's own height already varies by input scheme, so this reads the same
-	number it does rather than a copy of it.
+	number it does rather than a copy of it. (The PARTY page has a list of its own,
+	and says where the mode row goes on it: applyTouchSizing.)
 ]]
 local function listTopFor(): number
-	if state.choice ~= "Create" and state.choice ~= "Find" then
+	if state.choice ~= "Find" then
 		return CONTROL_TOP
 	end
 	local rowHeight = if isTouch() then TOUCH_HEIGHT else MODE_ROW_HEIGHT
@@ -367,13 +371,40 @@ local function applyTouchSizing()
 		-- A gap over the button, which has a line of its own.
 		footRule.Position = UDim2.new(0, 0, 1, -foot - RULE_LIFT)
 	end
+	local people = state.choice == "Create"
+	--[[ The detail column in plain pixels, for the PARTY page, which has sums to do in
+	     it. panel.Size is always an offset (refreshPanelSize). ]]
+	local columnLeft = panel.Size.X.Offset * ACTION_WIDTH + detailLeftOffset()
+	local column = panel.Size.X.Offset - columnLeft - LAYOUT.PanelPadding
 	if hint then
-		hint.Size = UDim2.new(0.6, 0, 0, foot)
+		hint.Size = if people
+			then UDim2.fromOffset(columnLeft - LAYOUT.PanelPadding - 8, foot)
+			else UDim2.new(0.6, 0, 0, foot)
+		hint.TextWrapped = people
 	end
+	local commitHeight = if isTouch() or people then TOUCH_HEIGHT else foot - 10
 	if actionButton then
-		actionButton.Size = UDim2.fromOffset(210, if isTouch() then TOUCH_HEIGHT else foot - 10)
+		local ready = page and page.ready
+		local beside = if people and ready and ready.Visible then READY_WIDTH + 8 else 0
+		actionButton.Size = UDim2.fromOffset(if people then column - beside else COMMIT_WIDTH, commitHeight)
+		if ready then
+			ready.Position = UDim2.new(0, columnLeft, 1, actionButton.Position.Y.Offset)
+			ready.Size = UDim2.fromOffset(READY_WIDTH, commitHeight)
+		end
 	end
 	if modeRow then
+		local modesTop = CONTROL_TOP
+		if people and page and column > 0 then
+			modesTop = page:layout(
+				columnLeft,
+				column,
+				HEADER_HEIGHT + LAYOUT.PanelPadding,
+				if isTouch() then TOUCH_HEIGHT else MODE_ROW_HEIGHT,
+				foot,
+				panel.Size.Y.Offset
+			)
+		end
+		modeRow.Position = UDim2.new(ACTION_WIDTH, detailLeftOffset(), 0, modesTop)
 		modeRow.Size = UDim2.new(
 			1 - ACTION_WIDTH,
 			-(LAYOUT.PanelPadding * 2 + COLUMN_GAP),
@@ -382,12 +413,7 @@ local function applyTouchSizing()
 		)
 	end
 	if codeBox then
-		codeBox.Size = UDim2.new(
-			1 - ACTION_WIDTH,
-			-(LAYOUT.PanelPadding * 2 + COLUMN_GAP),
-			0,
-			if isTouch() then TOUCH_HEIGHT else CODE_BOX_HEIGHT
-		)
+		codeBox.Size = UDim2.new(1 - ACTION_WIDTH, -(LAYOUT.PanelPadding * 2 + COLUMN_GAP), 0, DIGIT_HEIGHT)
 	end
 	if serverList then
 		local listTop = listTopFor()
@@ -397,20 +423,6 @@ local function applyTouchSizing()
 	end
 end
 
---[[
-	The party, drawn into the SAME scroller the server browser uses.
-
-	One list region, two contents, because they are never both wanted: FIND is a
-	list of servers and PARTY is a list of people, and a panel that reserved room
-	for both would be a panel with an empty half whichever page you are on.
-
-	Four sections in one pass, in the order somebody reads them:
-	  * an invitation, if one is waiting — first, because it is the only row here
-	    that expires;
-	  * the code, for whoever is not in this server;
-	  * who is in the party;
-	  * who else is in this server, if you are the host and can invite them.
-]]
 --[[
 	Lobby requests, spaced past the server's cooldown.
 
@@ -457,193 +469,6 @@ local function raisedHover(button: GuiButton)
 	end)
 end
 
-local function refreshParty()
-	rowTrove:clean()
-	for _, child in serverList:GetChildren() do
-		if child:IsA("GuiButton") or child:IsA("TextLabel") then
-			child:Destroy()
-		end
-	end
-
-	local order = 0
-	local function nextOrder(): number
-		order += 1
-		return order
-	end
-	-- How wide a card may be: the list, less its scroll bar, a row's margins and the word at the right.
-	local cardRoom = panel.Size.X.Offset * (1 - ACTION_WIDTH)
-		- (LAYOUT.PanelPadding * 4 + COLUMN_GAP)
-		- (PANEL.ScrollBarWidth + 2 + CARD_CLEAR)
-
-	local function caption(text: string)
-		local label = Widgets.label(serverList, "Caption" .. order, FONT.Heading, TEXT.Tiny, COLOR.TextDim)
-		label.LayoutOrder = nextOrder()
-		label.Size = UDim2.new(1, -PANEL.ScrollBarWidth - 2, 0, 18)
-		label.Text = text
-	end
-
-	--[[ `who` is for a row that is a person in this server: it gets their level and
-	     title beside the name, and their card under it if they have one. ]]
-	local function row(name: string, note: string, accent: Color3?, who: Player?): TextButton
-		local button = Widgets.button(serverList, "Row" .. order)
-		button.LayoutOrder = nextOrder()
-		button.Size =
-			UDim2.new(1, -PANEL.ScrollBarWidth - 2, 0, if isTouch() then TOUCH_HEIGHT else SERVER_ROW_HEIGHT)
-		button.BackgroundColor3 = COLOR.PanelRaised
-		button.BackgroundTransparency = PANEL.RaisedFill
-		Widgets.round(button, SHAPE.Row)
-
-		local label = Widgets.label(button, "Name", FONT.Heading, TEXT.Body, accent or COLOR.TextPrimary)
-		label.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 0)
-		label.Size = UDim2.new(0.6, 0, 1, 0)
-		label.TextTruncate = Enum.TextTruncate.AtEnd
-		label.Text = name
-
-		if who then
-			local tag = ServiceTag.read(who)
-			local card = ServiceTag.card(button, tag, cardRoom)
-			if card and not isTouch() then
-				button.Size = UDim2.new(1, -PANEL.ScrollBarWidth - 2, 0, CARD_ROW_HEIGHT)
-			end
-			if card then
-				label.Position = UDim2.new(0, LAYOUT.PanelPadding, 0.5, -CARD_LINES / 2)
-				label.Size = UDim2.new(0.6, 0, 0, TEXT.Body + 2)
-				card.Position = label.Position + UDim2.fromOffset(0, TEXT.Body + 2)
-			end
-			ServiceTag.wear(label, tag)
-			--[[ Somebody still loading has their level and card in a moment, and a
-			     promotion can land while the page is up. ]]
-			rowTrove:add(ServiceTag.watch(who, function()
-				if state.open and state.choice == "Create" then
-					refreshParty()
-				end
-			end))
-		end
-
-		local right = Widgets.label(button, "Note", FONT.Body, TEXT.Small, COLOR.TextSecondary)
-		right.AnchorPoint = Vector2.new(1, 0)
-		right.Position = UDim2.new(1, -LAYOUT.PanelPadding, 0, 0)
-		right.Size = UDim2.new(0.38, 0, 1, 0)
-		right.TextXAlignment = Enum.TextXAlignment.Right
-		right.Text = note
-		return button
-	end
-
-	if party.invitedBy ~= "" then
-		caption("AN INVITATION")
-		local accept = row(shownName(party.invitedBy) .. " WANTS YOU", "ACCEPT", COLOR.AccentBright)
-		raisedHover(accept)
-		rowTrove:connect(accept.Activated, function()
-			UiSound.play(AudioConfig.UI.MenuConfirm)
-			Remotes.Event.PartyRespond:FireServer(true)
-		end)
-		local decline = row("NO THANKS", "DECLINE", COLOR.TextDim)
-		raisedHover(decline)
-		rowTrove:connect(decline.Activated, function()
-			UiSound.play(AudioConfig.UI.MenuBack)
-			Remotes.Event.PartyRespond:FireServer(false)
-		end)
-	end
-
-	if not party.inParty then
-		--[[ A party's own server has a code with no party open in it: the one
-		     that brought everybody here. Whoever lost their connection, or is
-		     late, needs somebody in here to read it to them. ]]
-		if party.code ~= "" then
-			caption("THIS SERVER'S CODE")
-			row(party.code, "BRINGS A FRIEND HERE", COLOR.AccentBright)
-		end
-		if party.invitedBy == "" then
-			local empty = Widgets.label(serverList, "Empty", FONT.Body, TEXT.Small, COLOR.TextDim)
-			empty.LayoutOrder = nextOrder()
-			empty.Size = UDim2.new(1, -PANEL.ScrollBarWidth - 2, 0, 40)
-			empty.TextWrapped = true
-			empty.Text = "NO PARTY YET. OPEN ONE AND EVERYONE IN THIS SERVER BECOMES INVITABLE."
-		end
-		--[[ Who is here, and their cards, before anybody opens a party: between
-		     two rounds in a party's own server there is none open, and this is the
-		     only page of the menu that has anybody's card on it. The others first:
-		     on a tablet there is room for one row before the list has to be
-		     scrolled. ]]
-		caption("IN THIS SERVER")
-		for _, other in Players:GetPlayers() do
-			if other ~= player then
-				row(other.DisplayName, "", COLOR.TextPrimary, other)
-			end
-		end
-		row(player.DisplayName, "YOU", COLOR.AccentBright, player)
-		return
-	end
-
-	--[[
-		The code, above the roster, for the people who are NOT in this server.
-
-		Everything else on this page is about the room you are standing in —
-		invite the person next to you, watch them accept. This is the one line
-		here that reaches anybody else, and it is the first thing a host wants
-		once the party exists rather than something they discover on the way out.
-
-		The same six characters survive pressing START: the server repoints them
-		at the reserved lobby rather than minting a second code, so a host who
-		read them out during the gathering has not lied. That is worth saying on
-		screen, because the alternative reading — "this code expires when we go" —
-		is the one a player would otherwise assume.
-	]]
-	if party.code ~= "" then
-		caption("CODE  ·  ANYONE, ANYWHERE")
-		row(party.code, "STILL WORKS AFTER START", COLOR.AccentBright)
-	else
-		--[[ Said without guessing why. A client cannot tell Studio from a
-		     MemoryStore that refused, and both answer the player identically:
-		     there is no code, and the party works anyway. ]]
-		caption("CODE")
-		row("NONE", "INVITES STILL WORK", COLOR.TextDim)
-	end
-
-	caption(string.format("PARTY  ·  %d OF %d", #party.members, GameConfig.MaxSurvivors))
-	for _, name in party.members do
-		local isHost = name == party.host
-		local mine = name == player.Name
-		row(
-			shownName(name),
-			if isHost then "HOST" else "",
-			if mine then COLOR.AccentBright else COLOR.TextPrimary,
-			Players:FindFirstChild(name) :: Player?
-		)
-	end
-
-	--[[ Only the host sees anybody to invite. A member pressing a name would be
-	     asking the server for something it refuses, and a button that exists to
-	     be refused is worse than no button. ]]
-	if party.host ~= player.Name then
-		return
-	end
-
-	local invitable = {}
-	for _, other in Players:GetPlayers() do
-		if other ~= player and not table.find(party.members, other.Name) then
-			table.insert(invitable, other)
-		end
-	end
-	if #invitable == 0 then
-		caption("NOBODY ELSE IS HERE YET")
-		return
-	end
-
-	caption("IN THIS SERVER")
-	for _, other in invitable do
-		local button = row(other.DisplayName, "INVITE", COLOR.TextPrimary, other)
-		local id = other.UserId
-		raisedHover(button)
-		rowTrove:connect(button.Activated, function()
-			UiSound.play(AudioConfig.UI.MenuConfirm)
-			lobbySend(function()
-				Remotes.Event.PartyInvite:FireServer(id)
-			end)
-		end)
-	end
-end
-
 local function refresh()
 	if not state.open then
 		return
@@ -659,6 +484,14 @@ local function refresh()
 
 	detailTitle.Text = action.title
 	detailBody.Text = action.detail
+	local people = state.choice == "Create"
+	detailTitle.Visible = not people
+	detailBody.Visible = not people
+	if page.shown ~= people then
+		page:setShown(people, state.firstRow)
+	else
+		page:refresh()
+	end
 
 	--[[ Only one of these three belongs to any given action, and they are
 	     mutually exclusive rather than stacked: a code box under a server list
@@ -667,10 +500,9 @@ local function refresh()
 	     party page FIND only ever showed Classic rounds. ]]
 	modeRow.Visible = state.choice == "Create" or state.choice == "Find"
 	codeBox.Visible = state.choice == "Join"
-	--[[ The one list serves both pages. See refreshParty. ]]
-	serverList.Visible = state.choice == "Find" or state.choice == "Create"
-	-- The roster's own CODE row carries the code; this big label sat on top of it.
-	codeLabel.Visible = false
+	serverList.Visible = state.choice == "Find"
+	-- Which READY is up, and how wide START may be with it, is this same news.
+	applyTouchSizing()
 
 	--[[ The button says what pressing it will actually do, which on the party
 	     page is three different things. A single verb here was fine while CREATE
@@ -681,7 +513,15 @@ local function refresh()
 		verb = if party.host == player.Name then "START" else "LEAVE PARTY"
 	end
 	actionLabel.Text = if state.pending then "…" else verb
-	actionLabel.TextColor3 = if state.pending then COLOR.TextDim else COLOR.TextPrimary
+	--[[ Lit on the one page where it is what everybody is waiting for. A member's is
+	     the way out, and stays as quiet as any other button. ]]
+	local lit = people and party.inParty and party.host == player.Name
+	actionLabel.TextColor3 = if state.pending
+		then COLOR.TextDim
+		elseif lit then COLOR.Background
+		else COLOR.TextPrimary
+	actionLabel.TextSize = if people then TEXT.Large else TEXT.Body
+	actionButton.BackgroundColor3 = if lit and not state.pending then COLOR.Accent else COLOR.PanelRaised
 	actionButton.Active = not state.pending
 
 	for _, child in modeRow:GetChildren() do
@@ -701,8 +541,27 @@ local function refresh()
 	end
 
 	if os.clock() >= state.messageUntil then
-		hint.Text = action.line
-		hint.TextColor3 = COLOR.TextDim
+		local ready = if people then page:readyLine() else ""
+		hint.Text = if ready ~= "" then ready else action.line
+		hint.TextColor3 = if ready ~= "" then COLOR.TextPrimary else COLOR.TextDim
+		hint.TextSize = if ready ~= "" then TEXT.Body else TEXT.Small
+	else
+		hint.TextSize = TEXT.Small
+	end
+end
+
+--[[ The code as it stands in the boxes, and the box the next character goes into
+     lit while the field has the keyboard. ]]
+local function drawDigits()
+	local text = codeBox.Text
+	local typing = codeBox:IsFocused()
+	for index, digit in digits do
+		digit.label.Text = string.sub(text, index, index)
+		local here = typing and index == math.min(#text + 1, #digits)
+		digit.edge.Color = if here
+			then COLOR.AccentBright
+			elseif index <= #text then COLOR.Accent
+			else COLOR.Border
 	end
 end
 
@@ -827,12 +686,12 @@ local function commit()
 			return
 		end
 		if party.inParty then
+			callController("MenuParty", "leaving")
 			Remotes.Event.PartyLeave:FireServer()
 			UiSound.play(AudioConfig.UI.MenuBack)
 			return
 		end
 		beginRequest()
-		codeLabel.Text = ""
 		local mode = state.mode
 		lobbySend(function()
 			Remotes.Event.CreateLobby:FireServer(mode)
@@ -861,14 +720,18 @@ local function onPartyState(payload: any)
 	if typeof(payload) ~= "table" then
 		return
 	end
-	local members = {}
-	if typeof(payload.members) == "table" then
-		for _, name in payload.members do
+	local function names(list: any): { string }
+		local out = {}
+		for _, name in if typeof(list) == "table" then list else {} do
 			if typeof(name) == "string" then
-				table.insert(members, name)
+				table.insert(out, name)
 			end
 		end
+		return out
 	end
+	local members = names(payload.members)
+	party.ready = names(payload.ready)
+	party.invited = names(payload.invited)
 	party.inParty = payload.inParty == true
 	party.host = tostring(payload.host or "")
 	party.members = members
@@ -877,9 +740,10 @@ local function onPartyState(payload: any)
 	party.code = tostring(payload.code or "")
 
 	if state.open and state.choice == "Create" then
-		refreshParty()
 		refresh()
 	end
+	-- And on the menu itself: the row over PLAY, and the card of an invitation.
+	callController("MenuParty", "show", party)
 	--[[ The menu's PLAY line carries the marker, so an invitation is visible
 	     without this panel being open. Same treatment the daily streak gets. ]]
 	callController("MainMenuController", "refreshPlayLine", shownName(party.invitedBy))
@@ -890,6 +754,9 @@ local function onLobbyResult(payload: any)
 		return
 	end
 	state.pending = false
+	if payload.ok ~= true and payload.action == "Invite" then
+		page:forgetAsked()
+	end
 
 	if payload.ok == true then
 		if payload.action == "Create" then
@@ -908,10 +775,15 @@ local function onLobbyResult(payload: any)
 			--[[ The code arrives on the way OUT, not on the way in. Shown because
 			     it is the only thing anybody in another server can use, and this
 			     is the last moment it can be read. ]]
-			codeLabel.Text = payload.code
 			showMessage("TAKING THE PARTY THERE. CODE: " .. payload.code, COLOR.Accent)
 		elseif payload.action == "Invite" then
 			showMessage("INVITED.", COLOR.Accent)
+		elseif payload.action == "JoinHere" then
+			-- A party in this very server: nobody goes anywhere, and there it is.
+			showMessage("YOU ARE IN.", COLOR.Accent)
+			if state.open then
+				PlayController:openAt("Create")
+			end
 		else
 			showMessage("FOUND IT. TAKING YOU THERE.", COLOR.Accent)
 		end
@@ -935,8 +807,15 @@ local function onLobbyResult(payload: any)
 				PlayController:openAt("Join")
 			end
 		end
+		if reason == "removed" then
+			words = string.format(words, string.upper(tostring(payload.host or "THE HOST")))
+		end
 		showMessage(words, COLOR.Danger)
 		UiSound.play(AudioConfig.UI.MenuBack)
+		-- The foot of a panel nobody has open says it to nobody.
+		if not state.open then
+			callController("MenuParty", "notice", words)
+		end
 	end
 	refresh()
 end
@@ -986,19 +865,9 @@ local function buildAction(index: number, definition: any, top: number)
 		state.choice = definition.id
 		state.pending = false
 		UiSound.play(AudioConfig.UI.MenuHover)
-		--[[ The party page's list is built from state this client already holds,
-		     so it is redrawn on arrival rather than requested. FIND asks the
-		     server; this one does not need to. ]]
-		if definition.id == "Create" then
-			refreshParty()
-		elseif definition.id == "Find" then
-			-- The party page's rows (live INVITE/ACCEPT buttons) are not this
-			-- page's; the list is cleared until the servers are asked for.
+		if definition.id == "Find" then
 			drawServers(nil, "PRESS REFRESH TO LIST OPEN ROUNDS.")
 		end
-		--[[ The list's TOP moves between pages — the party page has the mode row
-		     over it — so a page change is a re-layout and not only a refill. ]]
-		applyTouchSizing()
 		refresh()
 	end)
 
@@ -1096,34 +965,34 @@ local function build()
 	local controlTop = CONTROL_TOP
 	buildModeRow(controlTop, detailLeft, detailWidth)
 
-	--[[ The code, set as large as the panel allows. It exists to be read off a
-	     screen by somebody sitting next to you or squinting at a stream, and
-	     every other consideration on this panel is subordinate to that. ]]
-	codeLabel = Widgets.label(panel, "Code", FONT.Display, TEXT.Display, COLOR.Accent)
-	codeLabel.Position = UDim2.new(ACTION_WIDTH, detailLeft, 0, controlTop + 44)
-	codeLabel.Size = UDim2.new(1 - ACTION_WIDTH, detailWidth, 0, TEXT.Display + 6)
-	codeLabel.TextXAlignment = Enum.TextXAlignment.Center
-	codeLabel.Visible = false
-	codeLabel.Text = ""
-
 	codeBox = Instance.new("TextBox")
 	codeBox.Name = "CodeEntry"
-	codeBox.BackgroundColor3 = COLOR.PanelRaised
-	codeBox.BackgroundTransparency = PANEL.RaisedFill
+	codeBox.BackgroundTransparency = 1
 	codeBox.BorderSizePixel = 0
 	codeBox.Font = FONT.Display
 	codeBox.TextSize = TEXT.Heading
-	codeBox.TextColor3 = COLOR.TextPrimary
-	codeBox.PlaceholderText = "ENTER CODE"
-	codeBox.PlaceholderColor3 = COLOR.TextDim
+	--[[ One field for all six, so that pasting, deleting and a phone's keyboard work as
+	     they do anywhere. What it holds is drawn in the boxes on it, and only there. ]]
+	codeBox.TextTransparency = 1
+	codeBox.PlaceholderText = ""
 	codeBox.Text = ""
 	codeBox.ClearTextOnFocus = false
 	codeBox.TextXAlignment = Enum.TextXAlignment.Center
 	codeBox.Position = UDim2.new(ACTION_WIDTH, detailLeft, 0, controlTop)
-	codeBox.Size = UDim2.new(1 - ACTION_WIDTH, detailWidth, 0, 44)
+	codeBox.Size = UDim2.new(1 - ACTION_WIDTH, detailWidth, 0, DIGIT_HEIGHT)
 	codeBox.Visible = false
 	codeBox.Parent = panel
-	Widgets.edge(codeBox, SHAPE.Row)
+	Widgets.round(codeBox, SHAPE.Tile)
+	for index = 1, MM.LobbyCodeLength do
+		local frame = Widgets.frame(codeBox, "Digit" .. index, COLOR.PanelRaised, PANEL.RaisedFill)
+		frame.Position = UDim2.new((index - 1) / MM.LobbyCodeLength, DIGIT_GAP / 2, 0, 0)
+		frame.Size = UDim2.new(1 / MM.LobbyCodeLength, -DIGIT_GAP, 1, 0)
+		local edge = Widgets.edge(frame, SHAPE.Tile)
+		local label = Widgets.label(frame, "Label", FONT.Display, 44, COLOR.AccentBright)
+		label.Size = UDim2.fromScale(1, 1)
+		label.TextXAlignment = Enum.TextXAlignment.Center
+		digits[index] = { frame = frame, label = label, edge = edge }
+	end
 	--[[ Reachable and typeable on a controller. Without it a console player can
 	     see a friend's lobby code, open this panel, and have no control that puts
 	     a cursor in the box — see GamepadFocus.field. ]]
@@ -1147,6 +1016,7 @@ local function build()
 		if codeBox.Text ~= wanted then
 			codeBox.Text = wanted
 		end
+		drawDigits()
 	end)
 
 	serverList = Widgets.scroller(panel, "Servers")
@@ -1190,8 +1060,37 @@ local function build()
 		commit()
 	end)
 
-	applyTouchSizing()
+	page = PartyPage.new(panel, trove, {
+		party = function()
+			return party
+		end,
+		invite = function(other: Player)
+			PlayController:invite(other)
+		end,
+		remove = function(other: Player)
+			Remotes.Event.PartyRemove:FireServer(other.UserId)
+		end,
+		ready = function(on: boolean)
+			Remotes.Event.PartyReady:FireServer(on)
+		end,
+		close = function()
+			callController("MenuParty", "leaving")
+			Remotes.Event.PartyLeave:FireServer()
+		end,
+		open = function()
+			local mode = state.mode
+			lobbySend(function()
+				Remotes.Event.CreateLobby:FireServer(mode)
+			end)
+		end,
+		touch = isTouch,
+		say = function(text: string)
+			showMessage(text, COLOR.Danger)
+		end,
+	})
+
 	refreshPanelSize()
+	applyTouchSizing()
 end
 
 -- ── public API ──────────────────────────────────────────────────────────────
@@ -1207,6 +1106,16 @@ function PlayController:code(): string
 	return party.code
 end
 
+--[[ Asks somebody on this server into this player's party, which is opened for them
+     if there is none (LobbyService:inviteToParty). The menu's own INVITE comes
+     through here as well, to be spaced out with the rest. ]]
+function PlayController:invite(other: Player)
+	local id, mode = other.UserId, state.mode
+	lobbySend(function()
+		Remotes.Event.PartyInvite:FireServer(id, mode)
+	end)
+end
+
 function PlayController:open()
 	if state.open then
 		return
@@ -1214,12 +1123,6 @@ function PlayController:open()
 	state.open = true
 	state.pending = false
 	state.messageUntil = 0
-	--[[ Rebuilt on every open: the roster, and who else is in this server, can
-	     have changed while this panel was closed, and it only follows either
-	     while it is open. ]]
-	if state.choice == "Create" then
-		refreshParty()
-	end
 	gui.Enabled = true
 	refreshPanelSize()
 	applyTouchSizing()
@@ -1234,8 +1137,8 @@ end
 	The panel, open on one of its four actions: the mode page's PARTY, JOIN CODE
 	and SERVERS buttons, which know what the player came for.
 
-	It does what pressing that action's row does, the roster or the empty server
-	list redrawn for the page it lands on, and then opens the panel the ordinary
+	It does what pressing that action's row does, the empty server list redrawn
+	for the page it lands on, and then opens the panel the ordinary
 	way, so the sounds, the cursor and what the panel suppresses are open()'s. The
 	pad is put on the row that was asked for rather than on the first. An action
 	this panel does not have just opens it.
@@ -1254,9 +1157,7 @@ function PlayController:openAt(actionId: string)
 	end
 	state.choice = actionId
 	state.pending = false
-	if actionId == "Create" then
-		refreshParty()
-	elseif actionId == "Find" then
+	if actionId == "Find" then
 		drawServers(nil, "PRESS REFRESH TO LIST OPEN ROUNDS.")
 	end
 	applyTouchSizing()
@@ -1312,7 +1213,7 @@ function PlayController:start()
 	local function onRoster()
 		task.defer(function()
 			if state.open and state.choice == "Create" then
-				refreshParty()
+				refresh()
 			end
 		end)
 	end
@@ -1341,9 +1242,13 @@ function PlayController:start()
 		end
 		local camera = Workspace.CurrentCamera
 		if camera then
-			viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshPanelSize)
+			viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+				refreshPanelSize()
+				applyTouchSizing()
+			end)
 		end
 		refreshPanelSize()
+		applyTouchSizing()
 	end
 	trove:add(function()
 		if viewportConnection then
@@ -1362,6 +1267,7 @@ function PlayController:start()
 	     meaning for a key the player has no reason to press. ]]
 	trove:connect(codeBox.FocusLost, function(enterPressed: boolean)
 		liftForKeyboard(false)
+		drawDigits()
 		if enterPressed and state.open and not state.pending then
 			commit()
 		end
@@ -1382,12 +1288,15 @@ function PlayController:start()
 		that closed some other way.
 	]]
 	trove:connect(codeBox.Focused, function()
+		drawDigits()
 		liftForKeyboard(true)
 	end)
 end
 
 function PlayController:destroy()
 	rowTrove:destroy()
+	page:destroy()
+	table.clear(digits)
 	table.clear(actionRows)
 	trove:destroy()
 end

@@ -251,6 +251,7 @@ local CONTROLLERS = {
 	"UI/MenuBackdrop",
 	"UI/MenuCinema",
 	"UI/MenuTonight",
+	"UI/MenuParty",
 	"UI/PauseController",
 	"UI/MainMenuController",
 }

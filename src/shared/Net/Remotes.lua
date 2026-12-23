@@ -186,16 +186,24 @@ local EVENTS: { string } = {
 	--[[ Four verbs and one state. Everything here is same-server: an invite is
 	     offered to somebody standing in the same lobby, which is why it carries a
 	     UserId rather than a code — there is nothing to look up. ]]
-	"PartyInvite", -- C->S (userId: number)
+	--[[ From somebody with no party yet it opens one first, in `mode`; from
+	     somebody that very person has asked already, it is a yes. ]]
+	"PartyInvite", -- C->S (userId: number, mode: string?)
 	"PartyRespond", -- C->S (accept: boolean)
 	"PartyLeave", -- C->S ()
 	"PartyLaunch", -- C->S () — host only; reserves the server and takes everyone
+	"PartyRemove", -- C->S (userId: number) — host only; one member out
+	"PartyReady", -- C->S (ready: boolean) — a word to the others, it starts nothing
+	--[[ The host has picked a mode on this server and this member goes along
+	     (MatchmakingService.pickForParty). `host` is a display name. ]]
+	"PartyPicked", -- {host: string, mode: string}
 	--[[ One shape for every recipient, because there is one panel drawing it.
 	     `invitedBy` is set only for somebody with an offer waiting, and is the
 	     whole of what makes the prompt appear. `code` goes to members only — a
 	     party's code is a password — except in a private server, where it is the
 	     code everybody there came in by and is sent to them all, party or not. ]]
-	"PartyState", -- {inParty, host, members: {string}, mode, code: string, invitedBy: string?}
+	-- `ready` and `invited` (asked, not answered yet) are usernames, as `members` is.
+	"PartyState", -- {inParty, host, members: {string}, ready, invited, mode, code: string, invitedBy: string?}
 	--[[ The answer to a create, a join, an invite or a launch, and later to a
 	     launch or a join whose teleport failed after all. `code` is set only on
 	     a launch: for the host as the party goes, and for somebody it went

@@ -947,6 +947,12 @@ MatchmakingService:onClientBooted(player: Player)  -- the bootstrap's RequestIni
   server: one press would put one of two friends among strangers. For the same
   reason `RoundInProgress.private` takes FIND ANOTHER SERVER off the late card.
 - If none exists, this server claims the mode and starts a lobby countdown.
+- **A host's pick is the party's** (`pickForParty`). Everybody in it who is in the
+  menu gets the same pick, their votes in before the host's is answered, and
+  reads whose it was (`PartyPicked`). Not somebody who is in the running round,
+  who pressed LEAVE MATCH in it or in the last ten seconds, whose client is still
+  loading, or who has picked for themselves since. Saying yes to an invitation
+  while the lobby counts down to the host's pick is the same (`onPartyJoined`).
 - **Must degrade gracefully.** MemoryStore is unavailable in Studio and throws;
   wrap every call in `pcall` and fall back to "run it on this server". A developer
   pressing Play must always get a round, never a matchmaking error.
@@ -954,14 +960,17 @@ MatchmakingService:onClientBooted(player: Player)  -- the bootstrap's RequestIni
 ### `Round/LobbyService.lua` → `"LobbyService"`
 Playing with people you already know: the party, its code, and the server browser
 as a list to choose from. A party is state on one server, sent as `PartyState`;
-only START and a typed code move anybody. What was refused, and why, comes back on
+only START and a typed code send anybody to another server. What was refused, and why, comes back on
 `LobbyResult` as a short reason, which the PLAY panel (`UI/PlayController`) puts
 into words.
 ```lua
 LobbyService:createLobby(player: Player, mode: string)      -- opens a party here; again, changes its mode
-LobbyService:inviteToParty(player: Player, userId: number)
+LobbyService:inviteToParty(player: Player, userId: number, mode: string?)   -- opens the party too, if there is none
 LobbyService:respondToParty(player: Player, accept: boolean)
-LobbyService:leaveParty(player: Player)
+LobbyService:leaveParty(player: Player)                     -- the host's closes it
+LobbyService:removeMember(player: Player, userId: number)   -- host only
+LobbyService:setReady(player: Player, ready: boolean)       -- a word to the others; starts nothing
+LobbyService:hostPicked(player: Player, mode: string): { Player }   -- for pickForParty: the others in it
 LobbyService:launchParty(player: Player)                    -- START: one reserved server, everybody at once
 LobbyService:joinLobby(player: Player, code: string)
 LobbyService:listServers(player: Player, mode: string)      -- FIND SERVERS, and remembers the rows it sent
@@ -977,7 +986,14 @@ LobbyService:hasCompany(player: Player): boolean            -- somebody else is 
   whose game closed can only come back if a friend in there can read it out.
 - **A party nobody has come to yet is not in the way.** Its host can still be
   invited to another, and saying yes closes it. Two friends who each open one
-  could not get together otherwise.
+  could not get together otherwise. And if each presses INVITE on the other, the
+  second press is a yes. A second NOT NOW in a row holds for twenty seconds against that host.
+- **A code is a way into the party, not only to its server.** Typed here, or
+  brought along (`TeleportData.lobbyCode` from another server,
+  `GetJoinData().LaunchData` from Roblox's own invitation), it seats its owner in
+  the party while it stands here (`joinHere`). LaunchData for a party that is
+  somewhere else is followed like a typed code, once.
+- **READY is forgotten** when a round begins, the mode changes or somebody leaves.
 - **START is refused while the party is too small** for its mode's
   `MinPlayersToStart` (`toofew`; only Versus asks for more than one). A party
   keeps the server it reserved, so pressing START again sends whoever is left
@@ -1429,6 +1445,8 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/MenuNameplate.lua` | `"MenuNameplate"` | the menu's top-right plate: chip, name, XP bar, career line, wallet |
 | `UI/MenuCinema.lua` | `"MenuCinema"` | the menu's letterbox, gate and film grain, and the subtitle line under PLAY; builds, steps and gates `UI/MenuOutside`; stepped by MainMenuController |
 | `UI/MenuTonight.lua` | `"MenuTonight"` | NOW SHOWING: takes over the lobby panel MainMenuController builds (`attach`) and is the only writer of where its lines stand; the map's picture, STARRING and the pips; `getLeft()` for whatever has to stop short of it |
+| `UI/MenuParty.lua` | `"MenuParty"` | who you are playing with, on the menu itself: the row of round places between the title and PLAY, an invitation's card (X and Y on a controller), and one line of news; attached, laid out and stepped by MainMenuController, told the party by PlayController (`show`) |
+| `UI/PartyPage.lua`, `UI/PartyFace.lua` | *(none — helpers)* | the PARTY page of the PLAY panel (places, code, everybody else here, READY, Roblox's invite window), made by PlayController; one round place, used by both and by the card |
 | `UI/ModeCards.lua`, `UI/MenuOutside.lua` | *(none — helpers)* | the faces of the mode cards, stepped by MainMenuController; what is heard outside the safe room, and the dust, stepped by MenuCinema |
 | `UI/SafeArea.lua`, `UI/MapDossier.lua`, `UI/FilmGrain.lua` | *(none — helpers)* | for the menu overhaul: the screen's insets and a television's title-safe margin in reference px, with a `changed` signal, and the calls every scrim, tint and bar in the client reaches the edges of the glass by on a phone with a notch (`cover`, `inner`, `bleed`, `edges`); each map's and mode's case-file lines read from MapConfig, PuzzleConfig, WeaponConfig, InfectedConfig, GameModeConfig and CampaignConfig; the film grain (specks and scratches, 12 fps, owner-stepped, none under Reduce Motion). See `docs/UI_MOTION.md` |
 | `UI/ServiceRecord.lua`, `UI/Covering.lua` | *(none — helpers)* | CAREER's SERVICE RECORD view; the list of screens that draw over the round |
@@ -1715,8 +1733,9 @@ a long career look like one.
 `FL_Marks` and `FL_FavouriteWeapon`, which ProfileService publishes beside the
 level. What there is none of is left out, and somebody new has no line at all.
 `ServiceTag.wear` puts the chip and the title on a name that is already in a
-list and `ServiceTag.card` the line under it: the teammates in BACKPACK and the
-people on the PARTY page. Any other list of players can call the same two.
+list and `ServiceTag.card` the line under it, for the teammates in BACKPACK. Any
+other list of players can call the same two; the PARTY page has faces, and only the
+chip and the title beside a name.
 
 **Nothing in a round is banked until the award.** Everything the round has
 earned so far is drawn in the pending colours (AccentBright figures, the
