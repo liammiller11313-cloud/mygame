@@ -667,6 +667,19 @@ local function readyBox(puzzle: TowerPuzzle)
 	playOn(AudioConfig.Campaign.PuzzleReady, plate)
 end
 
+-- What a tower's note or tag is called among the papers the team keeps (NotesService).
+local function noteKey(tower: Tower): string
+	return "tower" .. tower.index
+end
+
+-- Its puzzle is over, one way or the other: what the paper said opens nothing any more.
+local function dropNote(tower: Tower)
+	local notes = Registry.find("NotesService")
+	if notes then
+		notes:drop(noteKey(tower))
+	end
+end
+
 --[[ Solved, by `player`'s `act`. The state is already flipped when this
      runs; the asker hears it before anything else moves, so their panel says
      so before its tag goes. Then every prop is untagged, the plate stops
@@ -686,6 +699,7 @@ local function solvePuzzle(tower: Tower, puzzle: TowerPuzzle, player: Player, ac
 	freeHands(tower, puzzle)
 	readyBox(puzzle)
 	publishPuzzle(tower, puzzle)
+	dropNote(tower)
 end
 
 -- A wrong answer at the box: its lamp flashes and it buzzes.
@@ -880,7 +894,16 @@ end
 --[[ READ: the page is already open on the reader's screen. The first read
      moves the step on, hides the circle, puts the code or the order on every
      card and has the reader say it; any later one just answers. ]]
-local function onRead(tower: Tower, puzzle: TowerPuzzle, player: Player)
+local function onRead(tower: Tower, puzzle: TowerPuzzle, player: Player, paper: Instance)
+	--[[ And kept for the whole team: the box can be a street away from its note,
+	     with a wave in between. Until the puzzle is solved (dropNote). ]]
+	local notes = Registry.find("NotesService")
+	if notes then
+		notes:keep(player, noteKey(tower), paper, {
+			headline = if puzzle.kind == "Code" then PUZZLES.Note.prompt else PUZZLES.Tag.prompt,
+			place = tower.index,
+		})
+	end
 	if not puzzle.read then
 		puzzle.read = true
 		puzzle.shown = puzzle.spoken
@@ -1557,6 +1580,7 @@ function TowerPuzzles.abandon(_ctx: Ctx?, tower: Tower)
 		puzzle.step = "Done"
 		publishPuzzle(tower, puzzle)
 	end
+	dropNote(tower)
 end
 
 --[[ One tick of a Sealed tower: the puzzle's clock, the fuse's rules, the
@@ -1679,7 +1703,7 @@ function TowerPuzzles.onAct(ctx: Ctx?, player: Player, payload: any)
 	elseif act == "fit" then
 		onFit(tower, puzzle, player)
 	elseif act == "read" then
-		onRead(tower, puzzle, player)
+		onRead(tower, puzzle, player, target)
 	elseif act == "code" then
 		onCode(tower, puzzle, player, payload.code, now)
 	elseif act == "open" then
@@ -1813,6 +1837,7 @@ function TowerPuzzles.reset(ctx: Ctx?)
 						pcall(placer.releasePad, placer, pad)
 					end
 				end
+				pcall(dropNote, tower)
 			end
 		end
 	end

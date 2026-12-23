@@ -423,7 +423,7 @@ local function sliced(rng: Random, shape: Cut, scale: number, detail: number): {
 	if detail > 1 then
 		local bone = row(
 			ROD,
-			Vector3.new((plump + 0.06) * scale, x * 0.24, x * 0.24),
+			Vector3.new((plump + 0.06) * scale, math.min(x, z * 1.3) * 0.24, math.min(x, z * 1.3) * 0.24),
 			CFrame.new(x * 0.08, 0.02, -z * 0.06) * CFrame.Angles(0, 0, math.rad(90)),
 			INK.BoneColor:Lerp(INK.Fat, 0.25),
 			0

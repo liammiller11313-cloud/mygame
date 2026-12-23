@@ -27,8 +27,8 @@
 	── RESTRAINT ───────────────────────────────────────────────────────────────
 	A full red wash at the exact moment the player most needs to read the screen
 	is a failure, not feedback. The vignette lives at the edges, the bile leaves
-	the middle of the frame usable, and the blood is droplets rather than a
-	sheet. Every ceiling here comes from UITheme.Vignette and
+	the middle of the frame usable, and the blood stays on the rim of the glass
+	(LensBlood). Every ceiling here comes from UITheme.Vignette and
 	GoreConfig.ScreenBlood; none of them are decorative.
 
 	── DESATURATION ────────────────────────────────────────────────────────────
@@ -63,10 +63,12 @@ local UITheme = require(Shared.Config.UITheme)
 local DeathNotice = require(script.Parent.DeathNotice)
 local HelpClock = require(script.Parent.HelpClock)
 local Identity = require(script.Parent.Identity)
+local LensBlood = require(script.Parent.LensBlood)
 local RoundBar = require(script.Parent.RoundBar)
 local SafeArea = require(script.Parent.SafeArea)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TouchLayout = require(script.Parent.TouchLayout)
+local UiMotion = require(script.Parent.UiMotion)
 local Widgets = require(script.Parent.Widgets)
 
 local COLOR = UITheme.Color
@@ -88,8 +90,8 @@ local MAX_HEALTH = GameConfig.Survivor.MaxHealth
 --[[ Effect names carried by Remotes.Event.ScreenEffect. SurvivorService sends
      two of them: "Adrenaline" from a shot, and "Bile" from applyBile — which is
      what a Boomer's burst and its vomit both go through. "Blood" has no sender
-     and is kept as the name for a one-off splatter: the droplets a hit throws up
-     are spawned locally off the damage event instead, which is a frame earlier
+     and is GoreController's, for a kill close by: what a hit throws up is drawn
+     locally off the damage event instead, which is a frame earlier
      than a remote could be. Anything else is ignored in silence. ]]
 local EFFECT = table.freeze({
 	Bile = "Bile",
@@ -220,8 +222,6 @@ local overlayGui: ScreenGui
 local overlayRoot: Frame
 local edges: { Frame } = {}
 local scrim: Frame
-local droplets: { any } = {}
-local dropletCursor = 1
 local bileLayer: Frame
 local bileBlobs: { Frame } = {}
 local tintLayer: Frame
@@ -263,6 +263,10 @@ local fadeLayer: Frame
 	how close to dead you are, and it stays whatever this is set to.
 ]]
 local bloodEnabled = true
+
+--[[ What the player's health was when it was last looked at: a jump up is a medkit or
+     pills. Below 0 until there is one to compare with. ]]
+local healthBefore = -1
 
 local state = {
 	survivorState = STATE.Spectating,
@@ -442,23 +446,6 @@ local function updateGrit(now: number)
 	end
 end
 
-local function buildBlood()
-	for index = 1, SCREEN_BLOOD.MaxDroplets do
-		local drop = newFrame(vignetteGui, "Droplet" .. index, COLOR.Blood, 1)
-		drop.AnchorPoint = Vector2.new(0.5, 0.5)
-		drop.Size = UDim2.fromOffset(30, 30)
-		drop.Visible = false
-
-		local shape = Instance.new("UICorner")
-		-- A full-radius corner on a non-square frame gives a lozenge, which is
-		-- what a droplet on glass actually looks like.
-		shape.CornerRadius = UDim.new(1, 0)
-		shape.Parent = drop
-
-		droplets[index] = { frame = drop, age = math.huge, peak = 0 }
-	end
-end
-
 local function buildBile()
 	bileLayer = newFrame(vignetteGui, "Bile", COLOR.Bile, 1)
 	bileLayer.Size = UDim2.fromScale(1, 1)
@@ -635,7 +622,7 @@ local function build()
 		buildGrit()
 	end
 	buildVignette()
-	buildBlood()
+	LensBlood.build(vignetteGui)
 	buildBile()
 
 	tintLayer = newFrame(vignetteGui, "Tint", COLOR.Accent, 1)
@@ -667,6 +654,19 @@ local function refreshHealth()
 	local health = math.max(Attributes.get(player, PA.Health, MAX_HEALTH), 0)
 	local temp = math.max(Attributes.get(player, PA.TempHealth, 0), 0)
 	state.healthFraction = math.clamp((health + temp) / MAX_HEALTH, 0, 1)
+
+	--[[ A medkit or pills, and getting up again: a hand goes over the visor. A little at a
+	     time (a weapon that heals as it hits) wipes nothing, and what somebody on the
+	     floor has instead of health is no medkit. ]]
+	local standing = Attributes.get(player, PA.State, STATE.Spectating)
+	if
+		healthBefore >= 0
+		and health + temp - healthBefore >= SCREEN_BLOOD.WipeHealth
+		and (standing == STATE.Healthy or standing == STATE.Hurt)
+	then
+		LensBlood.wipe()
+	end
+	healthBefore = health + temp
 end
 
 --[[ What a teammate's hold on this player is, by the state it gets them out of.
@@ -786,6 +786,16 @@ local function updateHelp()
 	end
 end
 
+--[[ Where the heart is in its beat, 0 to 1: two quick knocks and a rest, which is what a
+     heart does and a sine is not. REDUCE MOTION has it at rest halfway. ]]
+local function heartAt(now: number): number
+	if UiMotion.isReduced() then
+		return 0.5
+	end
+	local t = (now * VIGNETTE.PulseSpeed * 0.75) % 1
+	return math.max(math.exp(-((t - 0.12) / 0.075) ^ 2), 0.7 * math.exp(-((t - 0.36) / 0.1) ^ 2))
+end
+
 local function updateVignette(dt: number, now: number)
 	local target = 0
 	local downed = state.survivorState == STATE.Incapacitated or state.survivorState == STATE.LedgeHanging
@@ -800,7 +810,8 @@ local function updateVignette(dt: number, now: number)
 		-- Under the hurt line the edges breathe. It is the visual half of the
 		-- heartbeat the audio plays, and it is what makes low health feel like
 		-- a condition rather than a number.
-		target *= 0.82 + 0.18 * math.sin(now * VIGNETTE.PulseSpeed * math.pi * 2)
+		-- Harder the nearer the end is.
+		target *= 1 - (0.2 + 0.25 * hurt * hurt) * (1 - heartAt(now))
 	end
 
 	if now < state.hitFlashUntil then
@@ -942,44 +953,35 @@ end
 
 -- ── blood on the lens ───────────────────────────────────────────────────────
 
--- `color` is whose blood it is: the player's own unless a zombie died on the lens.
-local function spawnDroplets(count: number, color: Color3?)
-	if not SCREEN_BLOOD.Enabled or not bloodEnabled then
-		return
+--[[ Which side of the screen a place in the world is on, X right and Y down, or nil when
+     there is none to tell. Behind is down. ]]
+local function sideOf(position: any): Vector2?
+	local camera = Workspace.CurrentCamera
+	if not camera or typeof(position) ~= "Vector3" then
+		return nil
 	end
-	for _ = 1, count do
-		local entry = droplets[dropletCursor]
-		dropletCursor = (dropletCursor % #droplets) + 1
-
-		--[[ Sized in REFERENCE pixels, like everything else that lays out in
-		     offsets. Raw pixels made a droplet cover three times as much of a
-		     phone as of a desktop — 14% of a handset's height at the top of the
-		     range against 5% at 1080p — so being hit on mobile blacked out the
-		     screen in a way it never did anywhere else. ]]
-		local scale = ScaleLayer.getFactor()
-		local size = random:NextNumber(16, 54) * scale
-		entry.frame.Size = UDim2.fromOffset(size, size * random:NextNumber(0.5, 1.1))
-		entry.frame.Position = UDim2.fromScale(random:NextNumber(0.04, 0.96), random:NextNumber(0.04, 0.96))
-		entry.frame.Rotation = random:NextNumber(0, 180)
-		entry.peak = random:NextNumber(0.25, 0.55)
-		entry.age = 0
-		entry.frame.BackgroundColor3 = color or COLOR.Blood
-		entry.frame.Visible = true
-		entry.frame.BackgroundTransparency = entry.peak
+	local at = camera.CFrame:PointToObjectSpace(position)
+	local flat = Vector2.new(at.X, at.Z)
+	if flat.Magnitude < 0.5 then
+		return nil
 	end
+	-- From straight ahead it is on neither side: that is LensBlood's to pick.
+	if at.Z < 0 and math.abs(at.X) < -at.Z * 0.25 then
+		return nil
+	end
+	return Vector2.new(at.X, math.max(at.Z, 0)).Unit
 end
 
-local function updateDroplets(dt: number)
-	for _, entry in droplets do
-		if entry.age < SCREEN_BLOOD.FadeTime then
-			entry.age += dt
-			local alpha = math.clamp(entry.age / SCREEN_BLOOD.FadeTime, 0, 1)
-			entry.frame.BackgroundTransparency = entry.peak + (1 - entry.peak) * alpha
-			if alpha >= 1 then
-				entry.frame.Visible = false
-			end
-		end
+--[[ What the glass shows between hits: the blood on it, drying, and the veins of somebody
+     nearly dead, in time with the red edge. ]]
+local function updateLens(dt: number, now: number)
+	local hurt = 0
+	local standing = state.survivorState == STATE.Healthy or state.survivorState == STATE.Hurt
+	if standing and bloodEnabled then
+		hurt = (SCREEN_BLOOD.VeinsFrom - state.healthFraction)
+			/ (SCREEN_BLOOD.VeinsFrom - SCREEN_BLOOD.VeinsAll)
 	end
+	LensBlood.step(dt, hurt, heartAt(now))
 end
 
 -- ── damage indicators ───────────────────────────────────────────────────────
@@ -1221,7 +1223,19 @@ local function onDamageTaken(payload: any)
 	if typeof(payload.sourcePosition) == "Vector3" then
 		addIndicator(payload.sourcePosition)
 	end
-	spawnDroplets(SCREEN_BLOOD.DropletsPerHit)
+	--[[ Where bodies stay whole, a bad hit only: every scratch of a Common would keep the rim
+	     red, and the edge and the arrow say those already. ]]
+	local bad = SCREEN_BLOOD.Whole
+	if
+		GoreConfig.staysWhole()
+		and (tonumber(payload.amount) or 0) < bad.BadHit
+		and state.healthFraction > bad.BadHealth
+	then
+		return
+	end
+	if SCREEN_BLOOD.Enabled and bloodEnabled then
+		LensBlood.hit(sideOf(payload.sourcePosition), SCREEN_BLOOD.SplatsPerHit, COLOR.Blood)
+	end
 end
 
 local function onScreenEffect(payload: any)
@@ -1248,7 +1262,13 @@ local function onScreenEffect(payload: any)
 		state.smokeDuration = SMOKE_FADE
 		state.smokeUntil = math.max(state.smokeUntil, os.clock() + (duration or SMOKE_FADE))
 	elseif effect == EFFECT.Blood then
-		spawnDroplets(payload.count or SCREEN_BLOOD.DropletsPerHit, payload.color)
+		if SCREEN_BLOOD.Enabled and bloodEnabled then
+			LensBlood.fan(
+				payload.side,
+				payload.count or SCREEN_BLOOD.OtherSplats,
+				payload.color or COLOR.Blood
+			)
+		end
 	end
 end
 
@@ -1490,7 +1510,7 @@ local function update(dt: number)
 	updateHelp()
 	updateVignette(dt, now)
 	updateGrade(dt, now)
-	updateDroplets(dt)
+	updateLens(dt, now)
 	updateIndicators(dt)
 	updateCard(dt)
 	updateFade(dt)
@@ -1541,9 +1561,10 @@ function OverlayController:addDamageIndicator(position: Vector3)
 end
 
 --[[ Whether blood may be drawn on the lens. Pushed by SettingsController from
-     the gore setting; see `bloodEnabled`. ]]
-function OverlayController:setBloodEnabled(value: boolean)
+     the gore setting; see `bloodEnabled`. `less` is LOW. ]]
+function OverlayController:setBloodEnabled(value: boolean, less: boolean?)
 	bloodEnabled = value ~= false
+	LensBlood.setShare(if not bloodEnabled then 0 elseif less then SCREEN_BLOOD.LowShare else 1)
 end
 
 --[[
@@ -1583,13 +1604,15 @@ function OverlayController:setBrightness(scale: number)
 	personalGrade.Enabled = true
 end
 
--- `color` and `count` are for "Blood" and come from GoreController, on a kill.
+--[[ `color`, `count` and `side` are for "Blood" and come from GoreController, on a kill:
+     whose blood it is, how many splats, and the side of the screen it was thrown to. ]]
 function OverlayController:screenEffect(
 	effect: string,
 	duration: number?,
 	intensity: number?,
 	color: Color3?,
-	count: number?
+	count: number?,
+	side: Vector2?
 )
 	onScreenEffect({
 		effect = effect,
@@ -1597,6 +1620,7 @@ function OverlayController:screenEffect(
 		intensity = intensity,
 		color = color,
 		count = count,
+		side = side,
 	})
 end
 

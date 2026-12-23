@@ -2597,6 +2597,24 @@ if _RECORD_PATH in code:
         _seen_rungs.setdefault(_key, _tid)
 
 
+# ── 41. the published game is one that teens can play ─────────────────────────
+# GoreConfig.Ceiling is what the answers to Roblox's content form rest on: with anything over
+# "Teen" bodies come apart, and that is a game for adults only, which a place cannot take back.
+# Whoever wants the full version on purpose changes this line as well as that one.
+_CEILING = "Teen"
+_gore_path = SRC / "shared/Config/GoreConfig.lua"
+_ceiling = re.findall(r'^GoreConfig\.Ceiling = "(\w+)"', code.get(_gore_path, ""), re.M)
+if _ceiling != [_CEILING]:
+    problems.append(
+        f"{rel(_gore_path)}  GoreConfig.Ceiling is {_ceiling or 'not set where check 41 looks'} and has to be "
+        f"{_CEILING!r}: that is what the game was published as. To change it on purpose, change _CEILING in "
+        f"scripts/audit.py too"
+    )
+for _p, _t in code.items():
+    if _p != _gore_path and re.search(r"GoreConfig\s*(?:::\s*any\s*\))?\.Ceiling\s*=[^=]", _t):
+        problems.append(f"{rel(_p)}  sets GoreConfig.Ceiling, which only its own file may")
+
+
 print(f"audited {len(files)} Luau files\n")
 if problems:
     print(f"── {len(problems)} PROBLEM(S) ──")

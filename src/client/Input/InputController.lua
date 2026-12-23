@@ -93,6 +93,9 @@ local Action = table.freeze({
 	--[[ Opens the requisition panel. Same reasoning as Backpack: a verb rather
 	     than a hard-coded key, so it shows in the controls screen and rebinds. ]]
 	Requisitions = "Requisitions",
+	--[[ The papers the team has read (UI/NotesController). A verb for the same
+	     reasons, and one a controller has as well: see the ability layer. ]]
+	Notes = "Notes",
 	--[[ One per ability slot, named rather than generated because Action is a
 	     frozen literal and a verb somebody rebinds has to have a stable name.
 	     There are four because AbilityConfig.SlotCeiling is four; how many are
@@ -130,7 +133,7 @@ local Action = table.freeze({
 	  X, Y, A, B    use, reload, jump, crouch
 	  L3, R3        sprint, shove
 	  D-pad         ▲ pills, ▼ medkit, ► throwable, ◄ ping
-	  View          the pause menu; held, the abilities; a walrus's SPECIAL
+	  View          the pause menu; held, the abilities and the notes; a walrus's SPECIAL
 
 	The bumpers go round the weapons because that is what they do in Roblox's own
 	hotbar and in other shooters that have one, and because no thumb leaves its stick
@@ -302,6 +305,9 @@ local BINDINGS: { Binding } = {
 	     sit in the pause menu, which is how a controller and a phone reach
 	     them. ]]
 	{ action = Action.Requisitions, keys = { Enum.KeyCode.T } },
+	--[[ N, and nothing on a pad here: there it is the view button held, and ▲
+	     (LAYER_NOTES_KEY). A thumb has the tile beside the hotbar. ]]
+	{ action = Action.Notes, keys = { Enum.KeyCode.N } },
 }
 
 --[[
@@ -319,7 +325,7 @@ local BINDINGS: { Binding } = {
 	which is where that lives and why the view button was the only honest donor.
 	Touch gets real buttons: see `touch`, which TouchController draws.
 ]]
-local ABILITY_KEYS = { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.F, Enum.KeyCode.N }
+local ABILITY_KEYS = { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.F, Enum.KeyCode.J }
 
 for index = 1, math.min(AbilityConfig.MaxSlots, #ABILITY_KEYS) do
 	table.insert(BINDINGS, {
@@ -1037,6 +1043,13 @@ local function forward(action: string)
 			pcall(requisitions.open, requisitions)
 		end
 		return
+	elseif action == Action.Notes then
+		-- Opens only, for the same reason. NotesController hears the key again itself.
+		local notes = Registry.find("NotesController")
+		if notes and typeof(notes.open) == "function" then
+			pcall(notes.open, notes)
+		end
+		return
 	end
 
 	--[[ The ability slots, matched on the verb's NAME rather than with a branch
@@ -1241,6 +1254,13 @@ local LAYER_FACE_KEYS = {
 	Enum.KeyCode.ButtonB,
 }
 
+--[[ And ▲ for the papers the team has read (Action.Notes), by the same rule: pills
+     without the view button, and never both. Not a face button, because all four of
+     those are ability slots the day MaxSlots says so. ]]
+local LAYER_NOTES_KEY = Enum.KeyCode.DPadUp
+-- Its latch in sunkFace, whose other keys are the ability slots.
+local NOTES_LATCH = 0
+
 --[[ Above the ordinary bindings so the face buttons are seen first, and by
      enough that a future layer could sit between them. ]]
 local LAYER_PRIORITY = PRIORITY + 100
@@ -1285,6 +1305,55 @@ function InputController:isAbilityLayerOpen(): boolean
 	return layerOpen()
 end
 
+-- One button of the layer: `action` while the view button is held, and what it always was otherwise.
+local function bindLayered(name: string, latch: number, key: Enum.KeyCode, action: string)
+	ContextActionService:BindActionAtPriority(
+		PREFIX .. name,
+		function(_: string, state: Enum.UserInputState): Enum.ContextActionResult?
+			if state == Enum.UserInputState.Begin then
+				--[[ Pass while the layer is shut, which is almost always. This
+				     is what keeps ButtonX as USE and ButtonY as reload for every
+				     player who never holds the view button. ]]
+				if not layerOpen() then
+					return Enum.ContextActionResult.Pass
+				end
+				--[[ LATCHED, and this is the whole reason the branch is on the
+				     edge rather than on layerOpen() every time.
+
+				     The layer can open or shut between a button going down and
+				     coming back up, and re-asking would then answer the release
+				     differently from the press. Both directions broke
+				     something real: hold ButtonB to crouch, then hold view, and
+				     the release was swallowed by a layer that was shut when the
+				     press went through — leaving the player crouched at nine
+				     studs a second with nothing holding the key. The same on
+				     the USE button left a revive begun and never cancelled.
+
+				     Whatever the press was answered with, the release gets the
+				     same answer. ]]
+				sunkFace[latch] = true
+				layer.consumed = true
+				if enabled and UserInputService:GetFocusedTextBox() == nil then
+					forward(action)
+				end
+				return Enum.ContextActionResult.Sink
+			end
+
+			--[[ End and Cancel both settle the latch, so a button the game
+			     never saw released — focus lost, controller unplugged — does
+			     not leave it set for the next press. ]]
+			if sunkFace[latch] then
+				sunkFace[latch] = nil
+				return Enum.ContextActionResult.Sink
+			end
+			return Enum.ContextActionResult.Pass
+		end,
+		false,
+		LAYER_PRIORITY,
+		key
+	)
+end
+
 local function bindAbilityLayer()
 	ContextActionService:BindActionAtPriority(
 		PREFIX .. "AbilityLayer",
@@ -1313,52 +1382,9 @@ local function bindAbilityLayer()
 	)
 
 	for index = 1, math.min(AbilityConfig.MaxSlots, #LAYER_FACE_KEYS) do
-		ContextActionService:BindActionAtPriority(
-			PREFIX .. "AbilityFace" .. index,
-			function(_name: string, state: Enum.UserInputState): Enum.ContextActionResult?
-				if state == Enum.UserInputState.Begin then
-					--[[ Pass while the layer is shut, which is almost always. This
-					     is what keeps ButtonX as USE and ButtonY as reload for every
-					     player who never holds the view button. ]]
-					if not layerOpen() then
-						return Enum.ContextActionResult.Pass
-					end
-					--[[ LATCHED, and this is the whole reason the branch is on the
-					     edge rather than on layerOpen() every time.
-
-					     The layer can open or shut between a button going down and
-					     coming back up, and re-asking would then answer the release
-					     differently from the press. Both directions broke
-					     something real: hold ButtonB to crouch, then hold view, and
-					     the release was swallowed by a layer that was shut when the
-					     press went through — leaving the player crouched at nine
-					     studs a second with nothing holding the key. The same on
-					     the USE button left a revive begun and never cancelled.
-
-					     Whatever the press was answered with, the release gets the
-					     same answer. ]]
-					sunkFace[index] = true
-					layer.consumed = true
-					if enabled and UserInputService:GetFocusedTextBox() == nil then
-						forward("Ability" .. index)
-					end
-					return Enum.ContextActionResult.Sink
-				end
-
-				--[[ End and Cancel both settle the latch, so a button the game
-				     never saw released — focus lost, controller unplugged — does
-				     not leave it set for the next press. ]]
-				if sunkFace[index] then
-					sunkFace[index] = nil
-					return Enum.ContextActionResult.Sink
-				end
-				return Enum.ContextActionResult.Pass
-			end,
-			false,
-			LAYER_PRIORITY,
-			LAYER_FACE_KEYS[index]
-		)
+		bindLayered("AbilityFace" .. index, index, LAYER_FACE_KEYS[index], "Ability" .. index)
 	end
+	bindLayered("LayerNotes", NOTES_LATCH, LAYER_NOTES_KEY, Action.Notes)
 end
 
 local function unbindAbilityLayer()
@@ -1366,6 +1392,7 @@ local function unbindAbilityLayer()
 	for index = 1, #LAYER_FACE_KEYS do
 		ContextActionService:UnbindAction(PREFIX .. "AbilityFace" .. index)
 	end
+	ContextActionService:UnbindAction(PREFIX .. "LayerNotes")
 	--[[ Unbinding cancels nothing, so a button held through a scheme change
 	     never delivers its release edge. Cleared here or the latch would answer
 	     the NEXT press's release with the last one's decision. ]]

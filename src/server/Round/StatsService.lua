@@ -105,6 +105,17 @@ local function blank(): { [string]: number }
 	}
 end
 
+--[[ This row's kills, for every screen in the round (Attributes.Player.RoundKills).
+     Called wherever the row is made, moved or given back, and only from here, so
+     what the results say at the end is what the screen said all along. ]]
+local function publishKills(player: Player)
+	local record = stats[player]
+	local count = if record then record.kills else 0
+	if player:GetAttribute(Attributes.Player.RoundKills) ~= count then
+		player:SetAttribute(Attributes.Player.RoundKills, count)
+	end
+end
+
 local function recordFor(player: Player): { [string]: number }
 	local record = stats[player]
 	if not record then
@@ -263,6 +274,9 @@ local function bump(player: Player?, key: string, amount: number)
 	local record = recordFor(player)
 	record[key] += amount
 	dirty = true
+	if key == "kills" then
+		publishKills(player)
+	end
 
 	-- Only the two columns the player list shows; every other counter changes
 	-- many times a second and none of them are on it.
@@ -418,6 +432,7 @@ function StatsService:reset()
 	waveNow = 0
 	for _, player in Players:GetPlayers() do
 		recordFor(player)
+		publishKills(player)
 	end
 	dirty = true
 end
@@ -664,6 +679,7 @@ function StatsService:start()
 		for key, value in held.row do
 			row[key] = (row[key] or 0) + value
 		end
+		publishKills(player)
 		local guns = weaponKills[player] or {}
 		for weaponId, kills in held.weapons or {} do
 			guns[weaponId] = (guns[weaponId] or 0) + kills
@@ -677,6 +693,7 @@ function StatsService:start()
 
 	serviceTrove:connect(Players.PlayerAdded, function(player)
 		recordFor(player)
+		publishKills(player)
 		giveBack(player)
 		pushLeaderboard(player)
 		watchWallet(player)

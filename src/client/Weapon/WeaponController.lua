@@ -1072,6 +1072,7 @@ local function swingMelee(fromPress: boolean?)
 		)
 
 	local origin, direction = cameraRay()
+	local viewmodel = Registry.find("ViewmodelController")
 	Remotes.Event.SwingMelee:FireServer({
 		origin = origin,
 		direction = direction,
@@ -1083,9 +1084,10 @@ local function swingMelee(fromPress: boolean?)
 		     server cannot see is whether the trigger was pressed or held, and
 		     that is the only thing this actually carries. ]]
 		lunge = lunging,
+		-- Before the swing below, which turns it round for the next one.
+		side = if viewmodel then viewmodel:getSwingSide() else nil,
 	})
 
-	local viewmodel = Registry.find("ViewmodelController")
 	if viewmodel then
 		viewmodel:onMeleeSwing(definition, lunging)
 	end

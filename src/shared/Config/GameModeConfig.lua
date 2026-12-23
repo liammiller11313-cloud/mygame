@@ -452,16 +452,6 @@ GameModeConfig.RareFinale = table.freeze({
 	}),
 })
 
---[[ humans -> { chance of a second Tank, chance of a third GIVEN a second }.
-     Indices are clamped into range by rollBosses, so a five-player future or a
-     zero-player edge case reads the nearest row rather than nil. ]]
-GameModeConfig.TankPack = table.freeze({
-	table.freeze({ 0.00, 0.00 }),
-	table.freeze({ 0.00, 0.00 }),
-	table.freeze({ 0.25, 0.00 }),
-	table.freeze({ 0.35, 0.20 }),
-})
-
 export type BossRelease = {
 	kind: string,
 	--[[ An EliteTiers id or nil. Carried per release rather than per wave
@@ -614,10 +604,10 @@ function GameModeConfig.rollBosses(
 		--[[ The pack, and only for a plain Tank. An Apex is already this wave's
 		     escalation and two of them is the same wave twice as long. ]]
 		if not fixed and not override and wave.bossPack and kind == Enums.Infected.Tank and tier == nil then
-			local row = GameModeConfig.TankPack[math.clamp(math.floor(humans), 1, #GameModeConfig.TankPack)]
-			if row and rng:NextNumber() < row[1] then
+			local crew = GameModeConfig.headcountRow(humans)
+			if rng:NextNumber() < crew.secondTank then
 				table.insert(releases, { kind = kind, tier = nil })
-				if rng:NextNumber() < row[2] then
+				if rng:NextNumber() < crew.thirdTank then
 					table.insert(releases, { kind = kind, tier = nil })
 				end
 			end
@@ -640,19 +630,37 @@ end
 	the round is the end of the round, and no amount of skill changes that —
 	there is nobody to shoot it off you.
 
-	── SPECIALS FALL HARDEST, AND THAT IS THE POINT ────────────────────────────
-	Population scales sub-linearly: a lone survivor can only fight what fits in
-	front of them, so quartering the horde for one player would leave a corridor
-	empty rather than a fight winnable. Just under half is enough to be a horde
-	and few enough to be a horde one person can hold a door against.
+	── BELOW FOUR IT IS EASIER, ABOVE FOUR IT IS HARDER ────────────────────────
+	Divide a number by the share of a full team's guns that crew has (players / 4)
+	and you get what ONE player carries against one of four, who carries 1.00:
 
-	Specials scale much harder than population, because they are the mechanic
-	that requires a second player to exist. At wave 15 a full team faces five
-	alive; solo that becomes one, which is a threat rather than a sentence.
+	    players   horde   how fast   specials   how often   boss health   2nd Tank
+	       1       1.20     2.00       1.16*       1.80         1.12         never
+	       2       0.92     1.28       0.80        1.12         0.86         never
+	       3       1.03     1.19       0.99        1.15         1.01         15%
+	       4       1.00     1.00       1.00        1.00         1.00         35%
+	       5       1.04     1.04       0.96        1.08         1.00         45%
+	       6       1.07     1.07       0.93        1.10         1.00         55%
+	       7       1.10     1.09       0.91        1.14         0.97         65%
+	       8       1.12     1.10       0.90        1.15         0.95         75%
 
-	And the interval LENGTHENS rather than shortening — it is seconds between
-	specials, so fewer players means dividing it by a number below one, which is
-	why it has its own row instead of sharing the population multiplier.
+	* one alive at a time, which is as few as a wave with specials can send, and
+	  none that hold you before wave 8.
+
+	One alone still carries more than one of four, because a horde that fits in
+	front of one person is already a small one; less would be an empty street. Two
+	carry less than one of four: a special that holds one of them takes half the
+	guns, and the other has to choose between the friend and the horde.
+
+	Above four each player carries MORE than one of four, or a bigger team would
+	only mean an easier night. The horde cannot simply go on growing: no more than
+	sixty Commons are ever alive (InfectedConfig), for the sake of the server and
+	the phones, and four players reach that by the late waves. So past there it is
+	how fast the dead are replaced, how often a special comes, how many of them,
+	how long a boss stands and how many Tanks walk in.
+
+	`specials` is a little under what the guns would allow, because they are the
+	bodies that come on top of the sixty; `specialPace` makes up for it.
 
 	── ON THE ROSTER, NOT ON WHO IS STILL UP ───────────────────────────────────
 	Read from the number of players IN the round rather than the number currently
@@ -662,110 +670,82 @@ end
 	difficulty is a property of who showed up.
 ]]
 export type HeadcountRow = {
+	-- Multiplies how many Commons a wave wants alive, a panic's waves and a nest.
 	population: number,
+	-- Multiplies how fast they come.
 	spawnRate: number,
+	-- Multiplies how many specials may be alive; a wave that has any keeps one.
 	specials: number,
-	--[[ Divides specialInterval, so a value under 1 makes specials arrive LESS
-	     often. Named for what it does rather than for the field it touches. ]]
+	--[[ DIVIDES the seconds between specials, so under 1 they come less often.
+	     Over 1 it shortens the Director's least gap between two of them as well,
+	     which the late waves of a full team already sit on. ]]
 	specialPace: number,
-	--[[ Multiplier on a BOSS's health at spawn. Applied by InfectedService and
-	     nothing else; see the boss note below. ]]
+	--[[ Multiplier on a BOSS's health at spawn, and on what fire does to it.
+	     Applied by InfectedService and nothing else; see the boss note below. ]]
 	bossHealth: number,
+	--[[ Where a wave can send a pack of Tanks: the chance of a second one, and of
+	     a third GIVEN a second. Read with how many are on their feet
+	     (RoundService's uprightCount says why), the only number here that is. ]]
+	secondTank: number,
+	thirdTank: number,
+	--[[ The first wave that may send a special that HOLDS somebody (Hunter,
+	     Jockey, Charger, Tongue). Only a teammate breaks a hold, so alone the
+	     first one ended the round, from full health, as early as wave 3. ]]
+	holdersFrom: number,
 }
 
 --[[
-	── AND THE BOSS BAR, WHICH WAS THE WORST OF IT ─────────────────────────────
-	A boss's health was the one number in the game that did not move at all. Wave
-	5 hands a solo player the same 4,000-health Tank a full team gets, and wave 15
-	hands them the Apex at 12,000.
+	── AND THE BOSS BAR ────────────────────────────────────────────────────────
+	A median primary does about 150 damage a second with perfect uptime. Four
+	survivors put the finale's 12,000 down in twenty seconds of that, which is the
+	ninety-second fight the Apex was made to be once the dodging and the reloading
+	are added back. One survivor needs eighty seconds of PERFECT uptime while the
+	thing chases them, and the finale wave is 144 seconds long: with a full bar it
+	was not a hard fight alone, it could not be won.
 
-	Worked through with the actual roster: a median primary does about 150 damage
-	a second with perfect uptime and no reloading under fire. Four survivors put
-	12,000 down in twenty seconds of that, which is the ninety-second fight the
-	Apex was designed to be once the dodging and the reloading are added back. One
-	survivor needs eighty seconds of PERFECT uptime — realistically well past two
-	minutes — while the thing chases them, and the finale wave is 144 seconds
-	long. It was not a hard fight solo. It was an arithmetic impossibility, and no
-	amount of skill closes a gap the clock closes first.
-
-	These fall harder than population and not quite as hard as specials. A boss
-	fight alone is worse than its health bar suggests for reasons the bar does not
-	show: nobody else is drawing its attention, nobody is picking you up, and
-	every second of the fight is a second you are the only target in the room. 40%
-	of an Apex is 4,800, which is around a minute of real solo shooting inside a
-	144-second wave — hard, and finishable.
+	A boss fight alone is also worse than its bar: nobody else draws its attention
+	and nobody picks you up. 28% of an Apex is 3,360, well under a minute of real
+	solo shooting.
 ]]
+local function row(
+	population: number,
+	spawnRate: number,
+	specials: number,
+	specialPace: number,
+	bossHealth: number,
+	secondTank: number,
+	thirdTank: number,
+	holdersFrom: number
+): HeadcountRow
+	return table.freeze({
+		population = population,
+		spawnRate = spawnRate,
+		specials = specials,
+		specialPace = specialPace,
+		bossHealth = bossHealth,
+		secondTank = secondTank,
+		thirdTank = thirdTank,
+		holdersFrom = holdersFrom,
+	})
+end
+
 GameModeConfig.Headcount = table.freeze({
-	table.freeze({
-		population = 0.46,
-		spawnRate = 0.70,
-		-- 0.29 so the finale's five round to ONE alone (0.34 gave two); a
-		-- solo pin is the end of the round, as the note above says.
-		specials = 0.29,
-		specialPace = 0.60,
-		bossHealth = 0.40,
-	}),
-	--[[
-		── TWO, WHICH WAS THE HARSHEST ROW IN THE TABLE ────────────────────────
-		Reported as "really hard when its just 2 people", and the numbers agree.
-
-		Divide each scale by the share of the firepower that crew has, and you
-		get what one player is actually carrying against a full team's 1.00:
-
-		    crew   population   specials   boss
-		     1        1.84        1.36      1.60
-		     2        1.32        1.10      1.24     <- was
-		     3        1.12        1.07      1.09
-		     4        1.00        1.00      1.00
-
-		The step from 2 to 3 was bigger than the step from 3 to 4, so a duo sat
-		much nearer solo than to the trio it is one player away from. That is the
-		shape being felt.
-
-		── AND A DUO IS MORE FRAGILE THAN ITS HEADCOUNT SAYS ───────────────────
-		Population is only half of it. A pin is the other half, and a pin does
-		not scale linearly at all: a Hunter on one of four survivors costs the
-		team a quarter of its guns and somebody walks over. A Hunter on one of
-		TWO costs half the guns, and the one player left has to choose between
-		breaking the pin and holding the horde — which is the same decision a
-		solo player never gets to make, because there is nobody to break it.
-
-		So specials fall furthest, to slightly BELOW parity at 0.96 per player.
-		That is deliberate and it is the one row where being under 1.00 is
-		correct: the raw count understates what each special costs a duo.
-
-		Population lands at 1.20, between the old 1.32 and the trio's 1.12 rather
-		than level with it — two players should still be harder than three, just
-		not nearly-solo harder.
-	]]
-	table.freeze({
-		population = 0.60,
-		spawnRate = 0.82,
-		specials = 0.48,
-		specialPace = 0.72,
-		bossHealth = 0.56,
-	}),
-	table.freeze({
-		population = 0.84,
-		spawnRate = 0.94,
-		specials = 0.80,
-		specialPace = 0.92,
-		bossHealth = 0.82,
-	}),
+	--  horde  speed  specials  pace  boss   2nd    3rd Tank  holders from
+	row(0.30, 0.50, 0.29, 0.45, 0.28, 0.00, 0.00, 8),
+	row(0.46, 0.64, 0.40, 0.56, 0.43, 0.00, 0.00, 1),
+	row(0.77, 0.89, 0.74, 0.86, 0.76, 0.15, 0.00, 1),
 	--[[ Four is 1.0 across the board by definition: it is the team the wave
 	     table was written against, and a scale that touched it would be a
 	     retune of every wave hiding in a lookup. ]]
-	table.freeze({
-		population = 1.0,
-		spawnRate = 1.0,
-		specials = 1.0,
-		specialPace = 1.0,
-		bossHealth = 1.0,
-	}),
+	row(1.00, 1.00, 1.00, 1.00, 1.00, 0.35, 0.20, 1),
+	row(1.30, 1.30, 1.20, 1.35, 1.25, 0.45, 0.22, 1),
+	row(1.60, 1.60, 1.40, 1.65, 1.50, 0.55, 0.25, 1),
+	row(1.92, 1.90, 1.60, 2.00, 1.70, 0.65, 0.30, 1),
+	row(2.25, 2.20, 1.80, 2.30, 1.90, 0.75, 0.35, 1),
 }) :: { HeadcountRow }
 
---[[ The row for a headcount, clamped into the table. An empty server and a
-     five-player future both get an answer rather than a nil index. ]]
+--[[ The row for a headcount, clamped into the table. The one reader of it: an
+     empty server and a ninth player both get an answer rather than a nil index. ]]
 function GameModeConfig.headcountRow(players: number): HeadcountRow
 	local count = math.clamp(math.floor(tonumber(players) or 1), 1, #GameModeConfig.Headcount)
 	return GameModeConfig.Headcount[count]

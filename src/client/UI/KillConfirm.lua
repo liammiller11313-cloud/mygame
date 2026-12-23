@@ -26,6 +26,10 @@
 	               and with no line through it, because it is not the name of
 	               anything dead. One of them, however many the slide gets:
 	               another kill keeps it up.
+	  A FINISHER   HEAD OFF, CUT IN HALF, SLICED or CRUSHED on the same plate, for a
+	               melee kill from behind or on one that was staggering. It pays
+	               nothing: it names what the player just saw. Where bodies stay
+	               whole (GoreConfig.staysWhole) it is SNEAK KILL, SLASHED or SMASHED.
 
 	── WHAT DOES NOT GET THEM ──────────────────────────────────────────────────
 	The PeakBosses. A Tank going down already has the loudest moment in the
@@ -107,6 +111,8 @@ local STRIKE_OVERHANG = 2
      longer than a name, which only has to be recognised where this is read. ]]
 local SLIDE_WORDS = "SLIDE KILL"
 local SLIDE_HOLD = 0.9
+-- The words a melee finisher can earn (GoreConfig.Melee.Words and WholeWords), on a plate like the slide's.
+local FINISH_HOLD = 1.1
 local PLATE_PAD = 9
 local PLATE_CORNER = 7
 local PLATE_FADE = 0.2
@@ -193,7 +199,7 @@ type Tag = {
 local KillConfirm = {}
 
 local rings: { Ring } = {}
-local tags: { Tag } = {} -- the pool, and after it the slide's
+local tags: { Tag } = {} -- the pool, and after it the slide's and the finisher's
 local ringCursor = 0
 local tagCursor = 0
 
@@ -560,6 +566,37 @@ local function stepTag(tag: Tag, now: number)
 	end
 end
 
+-- One of the two that have a plate and no line through them.
+local function newPlate(parent: Instance, name: string, hold: number): Tag
+	local plate = newTag(parent, name)
+	plate.struck = false
+	plate.hold = hold
+	plate.pad = PLATE_PAD
+	plate.label.TextColor3 = COLOR.Accent
+	plate.label.BackgroundColor3 = COLOR.Panel
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, PLATE_CORNER)
+	corner.Parent = plate.label
+	local edge = Instance.new("UIStroke")
+	edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	edge.Thickness = EDGE_WIDTH
+	edge.Color = COLOR.Accent
+	edge.Transparency = EDGE_FADE
+	edge.Parent = plate.label
+	plate.edge = edge
+	return plate
+end
+
+--[[ In the middle of the screen, which `startTag` then keeps clear of the crosshair like any
+     other: these are about the player and not about the body. ]]
+local function startPlate(tag: Tag, words: string, now: number)
+	local camera = Workspace.CurrentCamera
+	local factor = ScaleLayer.getFactor()
+	local x = (if camera then camera.ViewportSize.X else FALLBACK_WIDTH) / factor * 0.5
+	local y = (if camera then camera.ViewportSize.Y else FALLBACK_HEIGHT) / factor * 0.5
+	startTag(tag, words, widthOf(words), MARK.KillColor, x, y, now)
+end
+
 -- ── the API ─────────────────────────────────────────────────────────────────
 
 --[[ Builds both pools, hidden, inside `parent`: HitmarkerController's scale
@@ -573,23 +610,8 @@ function KillConfirm.build(parent: Instance)
 	for index = 1, CONFIRM.Pool do
 		tags[index] = newTag(parent, index)
 	end
-	local slide = newTag(parent, "Slide")
-	slide.struck = false
-	slide.hold = SLIDE_HOLD
-	slide.pad = PLATE_PAD
-	slide.label.TextColor3 = COLOR.Accent
-	slide.label.BackgroundColor3 = COLOR.Panel
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, PLATE_CORNER)
-	corner.Parent = slide.label
-	local edge = Instance.new("UIStroke")
-	edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	edge.Thickness = EDGE_WIDTH
-	edge.Color = COLOR.Accent
-	edge.Transparency = EDGE_FADE
-	edge.Parent = slide.label
-	slide.edge = edge
-	tags[CONFIRM.Pool + 1] = slide
+	tags[CONFIRM.Pool + 1] = newPlate(parent, "Slide", SLIDE_HOLD)
+	tags[CONFIRM.Pool + 2] = newPlate(parent, "Finisher", FINISH_HOLD)
 end
 
 --[[ Whether a kill of `kind`, weighing `weight` (HitmarkerController's
@@ -626,8 +648,7 @@ function KillConfirm.onKill(kind: string, isHeadshot: boolean, x: number, y: num
 	end
 end
 
---[[ A kill made in a slide. In the middle of the screen, which place then keeps clear of
-     the crosshair like any other: it is about the player and not about the body. ]]
+-- A kill made in a slide.
 function KillConfirm.onSlideKill(now: number)
 	local tag = tags[CONFIRM.Pool + 1]
 	if not tag then
@@ -637,14 +658,19 @@ function KillConfirm.onSlideKill(now: number)
 		tag.startedAt = now
 		return
 	end
-	local camera = Workspace.CurrentCamera
-	local factor = ScaleLayer.getFactor()
-	local x = (if camera then camera.ViewportSize.X else FALLBACK_WIDTH) / factor * 0.5
-	local y = (if camera then camera.ViewportSize.Y else FALLBACK_HEIGHT) / factor * 0.5
-	startTag(tag, SLIDE_WORDS, widthOf(SLIDE_WORDS), MARK.KillColor, x, y, now)
+	startPlate(tag, SLIDE_WORDS, now)
 end
 
---[[ One frame, from HitmarkerController's loop. Costs seven boolean reads when
+--[[ A melee finisher: from behind, or on one that was staggering. The word says what
+     became of it, and the next one takes its place. ]]
+function KillConfirm.onFinisher(word: string, now: number)
+	local tag = tags[CONFIRM.Pool + 2]
+	if tag then
+		startPlate(tag, word, now)
+	end
+end
+
+--[[ One frame, from HitmarkerController's loop. Costs eight boolean reads when
      nothing is showing, which is nearly always. ]]
 function KillConfirm.step(now: number)
 	local still = UiMotion.isReduced()

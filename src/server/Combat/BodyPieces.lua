@@ -46,6 +46,7 @@ local CUT_FROM = table.freeze({
 	["Right Arm"] = "Side",
 	LeftUpperArm = "Side",
 	RightUpperArm = "Side",
+	UpperTorso = "Top",
 })
 
 export type Joint = {
@@ -129,6 +130,128 @@ local function fasten(part: BasePart, to: BasePart)
 	weld.Part0 = to
 	weld.Part1 = part
 	weld.Parent = part
+end
+
+-- ── held together, whatever happens ─────────────────────────────────────────
+
+--[[
+	Roblox's own Explosion breaks every joint it reaches, the living's too, and a Classic
+	rocket is one of those. Where bodies stay whole (GoreConfig.staysWhole) a rig is written
+	down when it is made and put together again when that has happened to it: a joint made
+	anew pulls its two parts back to where they belong.
+
+	Parts by their place among the model's own and by name, and never the parts themselves:
+	a weak table whose value holds its key lets go of neither.
+]]
+type Held = {
+	p: number,
+	pName: string,
+	q: number,
+	qName: string,
+	name: string,
+	motor: boolean,
+	c0: CFrame,
+	c1: CFrame,
+}
+local remembered: { [Model]: { Held } } = setmetatable({}, { __mode = "k" }) :: any
+
+local function ownParts(model: Model): { BasePart }
+	local parts: { BasePart } = {}
+	for _, descendant in model:GetDescendants() do
+		if descendant:IsA("BasePart") and not isWorn(descendant) then
+			table.insert(parts, descendant)
+		end
+	end
+	return parts
+end
+
+function BodyPieces.remember(model: Model)
+	local index: { [Instance]: number } = {}
+	for which, part in ownParts(model) do
+		index[part] = which
+	end
+	local list: { Held } = {}
+	for _, joint in model:GetDescendants() do
+		if not (joint:IsA("JointInstance") or joint:IsA("WeldConstraint")) then
+			continue
+		end
+		local p, q = joint.Part0, joint.Part1
+		if p and q and index[p] and index[q] then
+			local rigid = joint:IsA("JointInstance")
+			table.insert(list, {
+				p = index[p],
+				pName = p.Name,
+				q = index[q],
+				qName = q.Name,
+				name = joint.Name,
+				motor = joint:IsA("Motor6D"),
+				c0 = if rigid then (joint :: any).C0 else p.CFrame:ToObjectSpace(q.CFrame),
+				c1 = if rigid then (joint :: any).C1 else CFrame.identity,
+			})
+		end
+	end
+	remembered[model] = list
+end
+
+--[[ Puts back what is missing, and says how many joints that was. `limp` is a body that has
+     been let go: what bends hangs by its sockets, and only a piece that nothing holds any
+     more is put back, a hand, a foot, hair, or all of one that fell stiff in a crowd. ]]
+function BodyPieces.mend(model: Model, limp: boolean?): number
+	local list = remembered[model]
+	if not list then
+		return 0
+	end
+	local parts = ownParts(model)
+	local joined: { [Instance]: { [Instance]: boolean } } = {}
+	-- For a limp one: any one part of the piece that this part is in.
+	local up: { [Instance]: Instance } = {}
+	local function pieceOf(part: Instance): Instance
+		while up[part] do
+			part = up[part]
+		end
+		return part
+	end
+	local function join(p: Instance, q: Instance)
+		joined[p] = joined[p] or {}
+		joined[p][q] = true
+		local one, other = pieceOf(p), pieceOf(q)
+		if one ~= other then
+			up[one] = other
+		end
+	end
+	for _, joint in model:GetDescendants() do
+		if joint:IsA("JointInstance") or joint:IsA("WeldConstraint") then
+			local p, q = joint.Part0, joint.Part1
+			if p and q then
+				join(p, q)
+			end
+		elseif joint:IsA("BallSocketConstraint") then
+			local a, b = joint.Attachment0, joint.Attachment1
+			if a and b and a.Parent and b.Parent then
+				join(a.Parent, b.Parent)
+			end
+		end
+	end
+	local made = 0
+	for _, held in list do
+		local p, q = parts[held.p], parts[held.q]
+		if not p or not q or p.Name ~= held.pName or q.Name ~= held.qName then
+			continue
+		end
+		if (joined[p] and joined[p][q]) or (joined[q] and joined[q][p]) then
+			continue
+		elseif limp and pieceOf(p) == pieceOf(q) then
+			continue
+		end
+		local joint: any = Instance.new(if held.motor then "Motor6D" else "Weld")
+		joint.Name = held.name
+		joint.C0, joint.C1 = held.c0, held.c1
+		joint.Part0, joint.Part1 = p, q
+		joint.Parent = p
+		join(p, q)
+		made += 1
+	end
+	return made
 end
 
 --[[ Reads a body, once, when it dies: what is worn on the head is fastened to the
@@ -393,6 +516,12 @@ local function markCut(pieces: Pieces, bone: BasePart)
 	     limb hung from, level with the middle of it or with the shoulder. By name and
 	     not by where the joint is: an R6 hip sits on the corner of the torso. ]]
 	local up = bone.Name ~= "Head" and inLimb.Y >= 0
+	-- The two halves of a trunk, whichever of them hangs from the other.
+	if bone.Name == "UpperTorso" then
+		up = false
+	elseif bone.Name == "LowerTorso" then
+		up = true
+	end
 	markFace(bone, bone.Name, Vector3.zero, Vector3.new(0, if up then 1 else -1, 0))
 	local rest = (inBody * inLimb:Inverse()).Position
 	local side = CUT_FROM[bone.Name]
@@ -407,6 +536,27 @@ local function markCut(pieces: Pieces, bone: BasePart)
 		local half = from.Size / 2
 		local spot = Vector3.new(math.clamp(rest.X, -half.X, half.X), 0, math.clamp(rest.Z, -half.Z, half.Z))
 		markFace(from, bone.Name, spot, Vector3.new(0, if side == "Top" then 1 else -1, 0))
+	end
+end
+
+--[[ The bone that comes away when this body is cut in two at the waist: whichever half of
+     the trunk hangs from the other. Nil on a rig whose trunk is one box. ]]
+function BodyPieces.waist(pieces: Pieces): string?
+	for _, name in { "UpperTorso", "LowerTorso" } do
+		local bone = pieces.bones[name]
+		if bone and bone ~= pieces.trunk and pieces.motor[bone] and pieces.parent[bone] then
+			return name
+		end
+	end
+	return nil
+end
+
+--[[ Says where a limb would have come off, and leaves it on: a head that bursts has a neck
+     to bleed from. Before the body falls, like a cut. ]]
+function BodyPieces.mark(pieces: Pieces, name: string)
+	local bone = pieces.bones[name]
+	if bone and bone ~= pieces.trunk and bone.Parent then
+		markCut(pieces, bone)
 	end
 end
 

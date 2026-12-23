@@ -282,6 +282,7 @@ SettingsController for this.
 | LIGHTS ON | the intro is one 0.4 s fade of everything at its final place and scale, with the bulb igniting over the same 0.4 s and no intro sounds; focus and press change colour only; the idle surge brightens the bar in place; the letterbox is closed from frame 0 |
 | LAST TEN | no punch, tape draw or crawl, card shrink, spring, strike or push; the ticks, the Slam, the tape, the chip's flash, the lights going down (a smooth sag), the losers dimming and the winner brightening (a 0.2 s fade) all stay |
 | BLEED BARS | no jolt, punch or shine; the chunk and its flash, the border, the stripe and UP stay |
+| BLOOD ON THE VISOR | it appears where it lands: no push, no jolt, nothing runs down, a medkit fades it in place, and the red edge holds still instead of beating |
 | CRIT & CONFIRM | no diamond and no pops; the kill tag's line is drawn whole and the tag fades where it stands; a boss stack stays where it opened and keeps counting |
 | LAST LIGHT | the lockup's slab, LAST, LIGHT and the word fade in and out, with no strike, flicker, chain or punch; the brackets fade with no snap or drop, a pip fills without popping and ALL IN does not flash; the EVAC arrow fades in on its ring |
 | PINGS AND MESSAGES | a mark fades in rather than popping, and goes between the thing and the ring in one step; the wheel fades in and out, and the lit plate changes fill, words and edge without growing. A mark still follows what it is on |

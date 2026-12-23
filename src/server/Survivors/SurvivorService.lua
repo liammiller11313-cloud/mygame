@@ -1527,6 +1527,10 @@ function SurvivorService:_onCharacterAdded(player: Player, character: Model)
 
 	humanoid.MaxHealth = S.MaxHealth
 	humanoid.BreakJointsOnDeath = false -- GoreService owns what a body does
+	local gore = Registry.find("GoreService")
+	if gore then
+		gore:remember(character)
+	end
 	record.baseJumpPower = humanoid.JumpPower
 	record.baseJumpHeight = humanoid.JumpHeight
 	record.appliedSpeed = -1

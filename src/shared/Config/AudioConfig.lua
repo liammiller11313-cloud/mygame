@@ -22,6 +22,7 @@
 ]]
 
 local Enums = require(script.Parent.Parent.Enums)
+local GoreConfig = require(script.Parent.GoreConfig)
 
 local AudioConfig = {}
 
@@ -792,6 +793,8 @@ AudioConfig.Destruction = {
 AudioConfig.MeleeImpact = {
 	Blunt = sound(ID.BluntFlesh, 0.82, 0.92, 1.08, 140, 5),
 	Blade = sound(ID.BladeFlesh, 0.78, 0.94, 1.06, 140, 5),
+	-- A blade's where bodies stay whole (GoreConfig.staysWhole): a blow, short and light, no cut.
+	Edge = sound(ID.BluntFlesh, 0.7, 1.16, 1.28, 140, 5),
 } :: { [string]: SoundDefinition }
 
 --[[
@@ -842,6 +845,9 @@ local MELEE_IMPACT_KIND: { [string]: string } = {
      above, should sound like rather than nothing. ]]
 function AudioConfig.meleeImpact(weaponId: string?): SoundDefinition
 	local kind = if typeof(weaponId) == "string" then MELEE_IMPACT_KIND[weaponId] else nil
+	if kind == "Blade" and GoreConfig.staysWhole() then
+		kind = "Edge"
+	end
 	return if kind then AudioConfig.MeleeImpact[kind] else AudioConfig.Impact.Flesh
 end
 
@@ -1011,6 +1017,9 @@ AudioConfig.Gore = {
 	Dismember = varied({ ID.BodyShot2, ID.BodyShot3 }, 0.95, 0.66, 0.76, 170, 6),
 	Gib = varied({ ID.BodyShot1, ID.BodyShot3 }, 1.0, 0.55, 0.65, 210, 7),
 	Decapitate = sound(ID.Headshot, 0.95, 0.7, 0.8, 180, 6),
+	-- A melee weapon's own kill: the blade going through, and the bat not.
+	Slice = sound(ID.BladeFlesh, 0.95, 0.72, 0.82, 150, 6),
+	Crush = sound(ID.BluntFlesh, 1.0, 0.62, 0.72, 160, 6),
 	BodyFall = varied({ ID.BodyFall1, ID.BodyFall2, ID.BodyFall3 }, 0.55, 0.94, 1.06, 95, 2),
 	Squelch = varied({ ID.BodyShot1, ID.BodyShot2 }, 0.4, 0.8, 1.0, 60, 1),
 } :: { [string]: SoundDefinition }

@@ -76,6 +76,7 @@ local UITheme = require(Shared.Config.UITheme)
 
 local GamepadFocus = require(script.Parent.GamepadFocus)
 local Glyph = require(script.Parent.Glyph)
+local KillTally = require(script.Parent.KillTally)
 local ScaleLayer = require(script.Parent.ScaleLayer)
 local TabKeys = require(script.Parent.TabKeys)
 local UiMotion = require(script.Parent.UiMotion)
@@ -491,9 +492,9 @@ local function bindingFor(action: string): any
 	return nil
 end
 
---[[ The abilities on a controller: the view button held, and a face button with it.
+--[[ The abilities and the notes on a controller: the view button held, and another with it.
      InputController's ability layer, which is not in the keymap. ]]
-local PAD_LAYER = { Ability1 = "VIEW+X", Ability2 = "VIEW+Y" }
+local PAD_LAYER = { Ability1 = "VIEW+X", Ability2 = "VIEW+Y", Notes = "VIEW+▲" }
 
 --[[ What a keybind row shows: what this player would press. On a controller that is
      its button, as every prompt in the round names it, or a dash for a verb it has
@@ -602,7 +603,8 @@ end
 	does that only when nobody here has gore on.
 
 	What a player picked is then held under GoreConfig.Ceiling, which is this
-	place's and not theirs.
+	place's and not theirs. Under "Teen" the row is called BLOOD and is ON or OFF, bodies
+	stay whole whatever it says, and OFF is no blood at all as ever.
 
 	Debris takes the quality and nothing else. A window breaking is not gore,
 	and a player who turned the blood off has not asked for glass that breaks
@@ -620,7 +622,7 @@ local function applyGoreBudget()
 	     controller — it owns the layer the vignette composites on. Without this
 	     the setting takes the gibs away and leaves the player looking through the
 	     blood. ]]
-	callController("OverlayController", "setBloodEnabled", gore ~= "OFF")
+	callController("OverlayController", "setBloodEnabled", gore ~= "OFF", gore == "LOW")
 	callController("DebrisController", "setQuality", quality)
 end
 
@@ -720,6 +722,8 @@ local function applySetting(key: string, value: any)
 		callController("HitmarkerController", "setDamageNumbersEnabled", value == true)
 	elseif key == "showOrders" then
 		callController("OrdersController", "setEnabled", value == true)
+	elseif key == "killCounter" then
+		KillTally.setEnabled(value == true)
 	elseif key == "nametags" then
 		--[[ FULL, COMPACT or OFF, already coerced to one of the three. Replayed
 		     by start() with every other setting, so a saved OFF is in force

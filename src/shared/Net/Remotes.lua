@@ -46,7 +46,7 @@ local EVENTS: { string } = {
 	"FireWeapon",
 	"ReloadWeapon", -- (weaponId: string)               the gun it is for, as above
 	"SwitchSlot", -- (slot: string)
-	"SwingMelee", -- {origin: Vector3, direction: Vector3, clientTime: number, lunge: boolean?}
+	"SwingMelee", -- {origin: Vector3, direction: Vector3, clientTime: number, lunge: boolean?, side: number?}
 	"Shove", -- {origin: Vector3, direction: Vector3}   the L4D panic button
 	"ThrowItem", -- {origin: Vector3, direction: Vector3, power: number}
 	"UseItem", -- (slot: string)                        medkit / pills / adrenaline
@@ -96,7 +96,8 @@ local EVENTS: { string } = {
 	-- hits only: HitmarkerController keys its damage stack on it, so two Tanks are
 	-- two numbers rather than one sum that belongs to neither.
 	-- inSlide is there on a kill made in a slide (SurvivorService:isSlideKill) and on nothing else.
-	"HitConfirmed", -- {region, damage, killed, isHeadshot, position, damageType, isBoss, kind?, boss?, inSlide?}
+	-- finisher is the word a melee finisher earned (Combat/MeleeKills), on that kill alone.
+	"HitConfirmed", -- {region, damage, killed, isHeadshot, position, damageType, isBoss, kind?, boss?, inSlide?, finisher?}
 	"DamageTaken", -- {amount, sourcePosition, damageType} — vignette + direction arrow
 	"GoreEvent", -- {model, level, part, direction, force}
 	"ImpactEffect", -- {position, normal, material, damageType}
@@ -475,6 +476,11 @@ local EVENTS: { string } = {
 	"CollectClue", -- C->S (clue: Instance)
 	"ClueResult", -- S->asker {ok, order, found, total, text?, headline?, reason?}
 	"ClueFound", -- S->all {player, order, found, total, prompt}
+	--[[ Every paper the team has read this round, oldest first, whole each time: on
+	     every change, and to whoever joins. An empty list is none. There is no
+	     message the other way: a client cannot ask for a paper, so it has exactly
+	     what somebody stood in front of (NotesService). ]]
+	"NotesKept", -- S->C {notes: {{key, headline, text, font, ink?, by, name, place?}}}
 	"ClaimStockpile", -- C->S (stockpile: Instance)
 	"StockpileClaimed", -- S->all {player: Player, dollars: number}
 	"SubmitVaultCode", -- C->S {code: string}

@@ -180,7 +180,7 @@ team, met by fighting where they already are.
   `bonus` for each player. No client is asked anything.
 
 The numbers are `EventConfig.Bonus.Goals`: `full` is what four players are asked
-for, and a smaller team gets its share by the scale the horde itself is sized
+for, and any other number of players gets its share by the scale the horde itself is sized
 with (`GameModeConfig.Headcount`'s `population`). They are first guesses. The
 Output says how each one went, `[RandomEvents] the bonus is done: 36 INFECTED, and
 2 survivor(s) paid` or `the bonus was not met: 21 of 36 INFECTED`, which is what to

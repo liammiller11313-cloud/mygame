@@ -106,11 +106,11 @@ local CHIP_HEIGHT = 46
 local NUMBER_WIDTH = 52
 local TOP_MARGIN = 14
 
---[[ The two menu entries that open a full panel over the poster and are not in
-     Covering.Screens: they only ever open over the menu, so Covering leaves
-     them to its `includeMenu` (see its header). Asked by name, the way
+--[[ The menu entry that opens a full panel over the poster and is not in
+     Covering.Screens: it only ever opens over the menu, so Covering leaves
+     it to its `includeMenu` (see its header). Asked by name, the way
      Covering asks its own list. ]]
-local MENU_PANELS = table.freeze({ "CodesController", "LeaderboardController" })
+local MENU_PANELS = table.freeze({ "CodesController" })
 
 --[[ The fill's flash on a final tick, from PanelRaised back to Panel, as a
      ramp built once: a flash written every frame of its decay is a table
@@ -225,9 +225,9 @@ local function build()
 end
 
 --[[ Whether a full panel is drawn over the poster and the vote: anything in
-     UI/Covering, or one of the two menu entries it leaves out. Each asked by
-     its own isOpen through the Registry, inside a pcall, so a panel that is not
-     registered counts as closed rather than taking the caller down. ]]
+     UI/Covering, or the menu entry it leaves out. Each asked by its own isOpen
+     through the Registry, inside a pcall, so a panel that is not registered
+     counts as closed rather than taking the caller down. ]]
 local function covered(): boolean
 	if Covering.anyOpen(false) then
 		return true

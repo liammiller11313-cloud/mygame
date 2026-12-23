@@ -2,7 +2,7 @@
 --[[
 	PauseController — the button in the corner, and what is behind it.
 
-	Seven entries: RESUME, HOW TO PLAY, BACKPACK, REQUISITIONS, CAREER, SETTINGS
+	Eight entries: RESUME, HOW TO PLAY, BACKPACK, REQUISITIONS, CAREER, RANKS, SETTINGS
 	and LEAVE MATCH. It is the one place a
 	player can reliably get out of whatever they are in, on every platform, and
 	that is the whole reason it exists — a keyboard has Escape (which belongs to
@@ -38,7 +38,7 @@
 	input, free the cursor, dim the world.
 
 	── AND WHAT IT LEADS TO KEEPS IT ────────────────────────────────────────────
-	SETTINGS, HOW TO PLAY, BACKPACK, CAREER and REQUISITIONS each take the place of
+	SETTINGS, HOW TO PLAY, BACKPACK, CAREER, RANKS and REQUISITIONS each take the place of
 	this list, and putting one away brings the list back. The pause used to end with
 	the list, so the horde came while somebody alone was reading SETTINGS. It is held
 	now for as long as anything of this is up (setHold), HOW TO PLAY opened over
@@ -140,7 +140,10 @@ local ENTRIES = {
 	     is a decision you make at wave three, not one you plan in a menu — and
 	     making a player leave the round to find out how close they are is how a
 	     quest system stops being part of the game. ]]
-	{ id = "Career", title = "CAREER", line = "Level, orders, the pass." },
+	{ id = "Career", title = "CAREER", line = "Level, orders, the pass.", side = "Left" },
+	--[[ On one row with CAREER: an eighth row does not fit on a phone held sideways. It opens
+	     on THIS SERVER, which is a question about the round and not about the account. ]]
+	{ id = "Ranks", title = "RANKS", line = "Who has the most kills.", side = "Right" },
 	{ id = "Settings", title = "SETTINGS", line = "Graphics, audio, controls, difficulty." },
 	--[[ A real exit, and the line says the part that matters: this ends YOUR
 	     round, not the server's. See the header. ]]
@@ -155,6 +158,7 @@ local LEADS = {
 	Backpack = { name = "BackpackController", open = "open", up = "isOpen", close = "close" },
 	Requisitions = { name = "RequisitionController", open = "open", up = "isOpen", close = "close" },
 	Career = { name = "CareerController", open = "open", up = "isOpen", close = "close" },
+	Ranks = { name = "LeaderboardController", open = "open", up = "isOpen", close = "close" },
 	Settings = { name = "SettingsController", open = "open", up = "isOpen", close = "close" },
 }
 
@@ -165,6 +169,7 @@ local BEHIND = {
 	BackpackController = "FL_Backpack",
 	RequisitionController = "FL_Requisitions",
 	CareerController = "FL_Career",
+	LeaderboardController = "FL_Leaderboard",
 	AbilityPanelController = "FL_Abilities_Panel",
 	PlayController = "FL_Play",
 	VaultController = "FL_Vault",
@@ -660,10 +665,18 @@ local function buildButton()
 	end)
 end
 
-local function buildEntry(index: number, definition: any)
+local function buildEntry(index: number, definition: any, row: number)
 	local button = Widgets.button(panel, definition.id)
-	button.Position = UDim2.new(0, 0, 0, (index - 1) * (ENTRY_HEIGHT + ENTRY_GAP))
-	button.Size = UDim2.new(1, 0, 0, ENTRY_HEIGHT)
+	local right = definition.side == "Right"
+	button.Position = UDim2.new(
+		if right then 0.5 else 0,
+		if right then ENTRY_GAP * 0.5 else 0,
+		0,
+		(row - 1) * (ENTRY_HEIGHT + ENTRY_GAP)
+	)
+	button.Size = if definition.side
+		then UDim2.new(0.5, -ENTRY_GAP * 0.5, 0, ENTRY_HEIGHT)
+		else UDim2.new(1, 0, 0, ENTRY_HEIGHT)
 	button.BackgroundColor3 = COLOR.PanelRaised
 	button.BackgroundTransparency = PANEL.RaisedFill
 	local stroke = Widgets.edge(button, SHAPE.Row)
@@ -725,7 +738,11 @@ local function build()
 	     into the top of it on anything short. ]]
 	panel.AnchorPoint = Vector2.new(0.5, 0)
 	panel.Position = UDim2.fromScale(0.5, 0)
-	panel.Size = UDim2.fromOffset(PANEL_WIDTH, #ENTRIES * (ENTRY_HEIGHT + ENTRY_GAP) - ENTRY_GAP)
+	local rows = 0
+	for _, definition in ENTRIES do
+		rows += if definition.side == "Right" then 0 else 1
+	end
+	panel.Size = UDim2.fromOffset(PANEL_WIDTH, rows * (ENTRY_HEIGHT + ENTRY_GAP) - ENTRY_GAP)
 
 	--[[
 		Above the panel, stacked, and measured in the units this layer is drawn in.
@@ -854,8 +871,10 @@ local function build()
 		trove:connect(camera:GetPropertyChangedSignal("ViewportSize"), layoutStack)
 	end
 
+	local row = 0
 	for index, definition in ENTRIES do
-		buildEntry(index, definition)
+		row += if definition.side == "Right" then 0 else 1
+		buildEntry(index, definition, row)
 	end
 
 	buildButton()

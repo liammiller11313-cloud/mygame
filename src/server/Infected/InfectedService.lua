@@ -531,15 +531,16 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 		     moment the line above started moving a boss's health the molotov
 		     stopped meaning the same thing at every crew size — and it moved in
 		     the wrong direction, because a smaller team gets a smaller boss AND
-		     keeps the full 150 a second.
+		     keeps the full 150 a second, and a bigger one a bigger boss for the same
+		     bottle.
 
 		     The arithmetic, with a molotov's 22-second burn against a Tank:
 
 		         crew   tank HP   molotov   share of the bar
+		         8         7600      3300               43%
 		         4         4000      3300               82%
-		         3         3280      3300              101%   dies to one
-		         2         2240      3300              147%   dies to one
-		         1         1600      3300              206%   dies to one
+		         2         1720      3300              192%   dies to one
+		         1         1120      3300              295%   dies to one
 
 		     Fire IS the intended answer to a Tank — see the note on the number
 		     itself in InfectedConfig — but "answer" was meant to be "burns off
@@ -641,6 +642,12 @@ function InfectedService:spawn(kind: string, position: Vector3, cframe: CFrame?,
 		playable and honest about where the hitbox is.
 	]]
 	self:_boltTogether(model, kind)
+
+	-- After it, never before: what is put back after a blast is the rig as it was mended here.
+	local gore = Registry.find("GoreService")
+	if gore then
+		gore:remember(model)
+	end
 
 	--[[
 		The server owns every infected body's physics.

@@ -125,6 +125,12 @@ Attributes.Player = table.freeze({
 	     tag, and the ready gate not waiting for somebody who is not there.
 	     Nothing about health, damage, pay or who has lost ever reads it. ]]
 	Idle = "FL_Idle", -- boolean
+	--[[ How many infected this player has killed this round. The `kills` of their
+	     row in StatsService and never a count of its own: written wherever that
+	     moves and nowhere else, so the number beside a health bar and the one on
+	     the results are one number. 0 when a round begins, and what it was for
+	     somebody back from a dropped connection. ]]
+	RoundKills = "FL_RoundKills", -- integer
 	--[[
 		The walrus, published so every client can see one rather than only the
 		player inside it.

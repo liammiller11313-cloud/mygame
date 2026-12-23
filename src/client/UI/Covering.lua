@@ -22,10 +22,9 @@
 	behind it and the orders card stays quiet under it, but a caller that only
 	wants "is a panel up over the play space" leaves it out.
 
-	CodesController and LeaderboardController are left out on purpose. They are
-	entries on the main menu and only open over it, so `includeMenu` already
-	answers for them, and adding them here would change what the picker has
-	always done.
+	CodesController is left out on purpose. It is an entry on the main menu and only
+	opens over it, so `includeMenu` already answers for it, and adding it here would
+	change what the picker has always done. RANKS was the same until PAUSE got it.
 
 	── HOW IT ASKS ──────────────────────────────────────────────────────────────
 	By method, not by flag: each screen's own isOpen, found through the Registry
@@ -66,6 +65,7 @@ Covering.Screens = table.freeze({
 	"BackpackController",
 	"RequisitionController",
 	"CareerController",
+	"LeaderboardController",
 	"AbilityPanelController",
 	"PlayController",
 	"VaultController",

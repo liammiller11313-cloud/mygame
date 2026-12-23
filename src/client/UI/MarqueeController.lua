@@ -136,7 +136,7 @@ local UNDERLINE_GAP = 2
 local NAME_SLACK = 4
 
 --[[ The ×N the name's line is laid out around, before anybody knows whether a
-     second boss is coming. A pack is three at most (GameModeConfig.TankPack);
+     second boss is coming. A pack is three at most (GameModeConfig.Headcount);
      an 8 is as wide as any digit gets. ]]
 local PACK_SAMPLE = "×8"
 

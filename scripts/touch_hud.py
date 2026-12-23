@@ -2432,7 +2432,7 @@ WHOLE = {
         ("function OrdersController:getBottom(", 3342713609),
     ),
     "VaultController": (
-        ("local function trackerTop(", 2389727728), ("local function layoutTracker(", 2860904362),
+        ("local function trackerTop(", 2389727728), ("local function layoutTracker(", 2091212795),
     ),
     "AbilityController": (
         ("local function isBarred(", 3077824425), ("local function layoutCards(", 1724642335),

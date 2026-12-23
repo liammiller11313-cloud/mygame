@@ -467,7 +467,8 @@ local function rollGore(
 
 	-- GoreService implements this too; enforcing it here as well guarantees
 	-- that an explosion is never a tidy ragdoll no matter which side of the
-	-- scoring formula moves next.
+	-- scoring formula moves next. Where bodies stay whole processKill overrules both
+	-- of these, throws the body that much harder instead, and corrects the result.
 	if GoreConfig.Scoring.ExplosiveAlwaysGibs and ctx.damageType == Enums.DamageType.Explosive then
 		result.goreLevel = Enums.GoreLevel.Gib
 		result.severedPart = nil
@@ -997,6 +998,8 @@ function DamageService:applyDamage(target: Model, baseDamage: number, ctx: Damag
 				else nil,
 			-- On a kill made in a slide, and absent from every other: what SLIDE KILL is drawn from.
 			inSlide = if inSlide then true else nil,
+			-- The word a melee finisher earned (MeleeKills), on that kill and no other.
+			finisher = if result.killed and (ctx :: any).melee then (ctx :: any).melee.word else nil,
 			--[[ WHICH boss, on a boss hit and never on anything else. The client
 			     adds a boss's hits into one damage number, and `isBoss` alone
 			     cannot tell it that a Tank pack is two Tanks, or that the Witch

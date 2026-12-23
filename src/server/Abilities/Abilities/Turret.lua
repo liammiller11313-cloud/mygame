@@ -137,6 +137,8 @@ type Emplacement = {
 	     connection to leak and a second path into setDriver that has to agree with
 	     the first. One property read per turret per frame is the cheaper half. ]]
 	seat: Seat?,
+	-- When each player last got out of it, until they have walked off it.
+	gotOut: { [Player]: number },
 	--[[ Who is driving it, and the last thing they asked it to do. `manualAt` is
 	     when that arrived — see MANUAL_INPUT_GRACE. ]]
 	manual: Player?,
@@ -218,6 +220,24 @@ local function findMuzzles(within: Instance): { Attachment }
 end
 
 --[[
+	Shuts every seat in the model to the engine, for good.
+
+	A Roblox seat sits down whatever Humanoid brushes it, and the thing most likely
+	to brush this one is a zombie at the turret. With CanTouch off the engine seats
+	nobody, zombie, boss, body or stand-in, whatever group its parts are in; `board`
+	below seats the players. All of them, because a model may hold a second seat or
+	a VehicleSeat, and a body in that one sits in the gun just the same. Done before
+	the model is in the world.
+]]
+local function shutSeats(model: Model)
+	for _, part in model:GetDescendants() do
+		if part:IsA("Seat") or part:IsA("VehicleSeat") then
+			part.CanTouch = false
+		end
+	end
+end
+
+--[[
 	The supplied model, if there is one.
 
 	ReplicatedStorage/Assets/Abilities/Turret, with `gun` as the part that swings
@@ -262,6 +282,7 @@ local function buildSupplied(position: Vector3, facing: Vector3): (Model?, BaseP
 		return nil, nil, nil, nil
 	end
 	clone.PrimaryPart = root
+	shutSeats(clone)
 	--[[ Renamed to match the grey-box body. Nothing looks a turret up by name,
 	     but a Workspace with three things called "Turret" in it — the deployed
 	     ones and whatever the model was dragged out of — is a Workspace nobody
@@ -349,8 +370,8 @@ end
 	loads and which this game therefore does not use anywhere.
 
 	CanCollide is off. A collidable pad behind the gun is a thing to trip over in
-	a doorway you are trying to defend, and a Seat seats you on TOUCH rather than
-	on collision, so turning it off costs nothing.
+	a doorway you are trying to defend. CanTouch is off as well, so it is `board`
+	that sits a player down and never the engine: see shutSeats.
 
 	Placed BEHIND the gun's facing, because that is where a person stands to fire
 	one, and low, because the alternative is a player floating at barrel height.
@@ -358,31 +379,23 @@ end
 local SEAT_SIZE = Vector3.new(1.9, 0.35, 1.9)
 local SEAT_BACK = 2.2
 
---[[ The collision group only survivors touch. Registered in init.server.lua,
-     where the reasoning lives: a Seat seats any Humanoid, and the thing most
-     likely to walk over a turret's seat is a zombie attacking the turret. ]]
+--[[ Nothing collides with the seat but a survivor. It says nothing about who can
+     SIT there: a touch goes through a collision group unless
+     Workspace.TouchesUseCollisionGroups is on, and it is off. ]]
 local SEAT_GROUP = "TurretSeat"
 
---[[ How long the seat stops answering touches after it has thrown somebody out.
-     Belt and braces behind the collision group: if a body somehow reaches it
-     anyway, this is what stops the eject and the re-seat happening on alternate
-     frames for as long as it stands there. ]]
-local EJECT_COOLDOWN = 1.0
+--[[ How long the one who got out is not sat down again. Standing up puts your legs
+     through the seat, so without it the jump key does nothing. Three seconds is
+     what Roblox gives a seat of its own; it is theirs alone, and the next player
+     can sit down at once. ]]
+local RESEAT_AFTER = 3
 
---[[
-	How long the seat ignores touches after its DRIVER gets out.
+-- How far from the seat a body is looked at, and how near it counts as on it.
+local BOARD_REACH = 8
+local BOARD_SKIN = Vector3.new(0.2, 0.2, 0.2)
 
-	The other half of "you can't jump out of the turret whenever you want", and
-	the half that survives fixing the jump. A Seat seats on touch, the seat is
-	right where you were sitting, and standing up puts your legs through it — so
-	you leave and are seated again in the same breath, forever. From the player's
-	side that is a jump key that does nothing.
-
-	Shorter than the eject cooldown because this one is answering a person who
-	meant it: long enough to step off, short enough that changing your mind and
-	getting back in feels immediate rather than punished.
-]]
-local DISMOUNT_COOLDOWN = 0.6
+local boardParams = OverlapParams.new()
+boardParams.FilterType = Enum.RaycastFilterType.Include
 
 local function buildSeat(model: Model, root: BasePart, facing: Vector3, visible: boolean): Seat
 	--[[ The artist's own, if they built one. Any Seat inside a supplied model is
@@ -401,6 +414,7 @@ local function buildSeat(model: Model, root: BasePart, facing: Vector3, visible:
 	seat.Size = SEAT_SIZE
 	seat.Anchored = true
 	seat.CanCollide = false
+	seat.CanTouch = false
 	seat.CanQuery = false
 	seat.CastShadow = false
 	--[[ Drawn on the grey-box and invisible under a supplied model. The stand-in
@@ -417,44 +431,109 @@ local function buildSeat(model: Model, root: BasePart, facing: Vector3, visible:
 end
 
 --[[
-	The player in a seat, or nil — and it EJECTS whatever it refuses.
+	The living player whose body this is, if they may use a turret, or nil.
 
-	A Roblox Seat seats any Humanoid that touches it, and the thing most likely to
-	touch a turret is a zombie. Without the eject, the first Common to wander into
-	the seat sits down in it, is refused as a driver, and stays there for the rest
-	of the turret's life: welded in place, out of the fight, sitting in the gun.
-	Funny once.
+	Survivors only, and the test is the BODY as well as the player: a Versus player
+	driving a Boomer owns a character too, and would be handed the trigger of the
+	other team's gun. Anything wearing the infected kind is refused, and so is
+	whoever is dead, or not in the round.
+]]
+local function gunnerOf(humanoid: Humanoid): Player?
+	local character = humanoid.Parent
+	if not character or not character:IsA("Model") or character:GetAttribute(IA.Kind) ~= nil then
+		return nil
+	end
+	local player = Players:GetPlayerFromCharacter(character)
+	if not player or humanoid.Health <= 0 then
+		return nil
+	end
+	local survivors = Registry.find("SurvivorService")
+	if survivors and not survivors:isAlive(player) then
+		return nil
+	end
+	return player
+end
 
-	Survivors only, and the test is the BODY rather than the player. RigUtil's
-	isSurvivor asks whether a Player owns this character, which is true of a
-	Versus player driving a Boomer — they would be handed the trigger of the other
-	team's gun. Anything wearing the infected kind attribute is refused instead,
-	which covers the AI horde and a player inside one of it with the same line.
+--[[
+	The player in a seat, or nil, and whatever else is in it is thrown out.
+
+	Nothing should be: the seat is shut to touch. But a player can die or change
+	sides in it, and any script can sit a body down. Asked every frame before the
+	gun does anything, so the turret never turns, fires or counts as manned for it.
+	The weld goes as well as the pose, so the seat is free in the same frame even
+	for a body that another machine moves.
 ]]
 local function occupantOf(seat: Seat): Player?
 	local humanoid = seat.Occupant
 	if not humanoid then
 		return nil
 	end
-	local character = humanoid.Parent
-	if character and character:IsA("Model") and character:GetAttribute(IA.Kind) == nil then
-		local player = Players:GetPlayerFromCharacter(character)
-		if player then
-			return player
-		end
+	local player = gunnerOf(humanoid)
+	if player then
+		return player
 	end
 	humanoid.Sit = false
-	--[[ And shut the seat for a second. Unseating alone leaves the body standing
-	     on a live seat, which re-seats it on the next touch — an eject every
-	     frame, a zombie stuttering in and out of the gun and never attacking
-	     anything. A second is long enough for it to walk off or swing. ]]
-	seat.CanTouch = false
-	task.delay(EJECT_COOLDOWN, function()
-		if seat.Parent then
-			seat.CanTouch = true
-		end
-	end)
+	local weld = seat:FindFirstChild("SeatWeld")
+	if weld then
+		weld:Destroy()
+	end
 	return nil
+end
+
+-- Whether any part of this body is on the seat, by the rule a touch goes by.
+local function isOn(seat: Seat, character: Model): boolean
+	boardParams.FilterDescendantsInstances = { character }
+	for _, part in Workspace:GetPartBoundsInBox(seat.CFrame, seat.Size + BOARD_SKIN, boardParams) do
+		-- Not a hat or a held gun: those hang from the character's own parts.
+		if part.Parent == character then
+			return true
+		end
+	end
+	return false
+end
+
+--[[
+	Sits down the player who has walked onto an empty seat.
+
+	What the engine's own touch did for them, for players and nobody else. Not
+	somebody a special holds, hanging from a ledge or thrown through the air: their
+	body is not theirs to sit down.
+]]
+local function board(turret: Emplacement, seat: Seat, now: number)
+	local survivors = Registry.find("SurvivorService")
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = character and RigUtil.getRoot(character)
+		if not humanoid or not root then
+			continue
+		end
+		if (root.Position - seat.Position).Magnitude > BOARD_REACH + seat.Size.Magnitude * 0.5 then
+			turret.gotOut[player] = nil
+			continue
+		end
+		if gunnerOf(humanoid) ~= player or humanoid.Sit or humanoid.PlatformStand or root.Anchored then
+			continue
+		end
+		local state = if survivors then survivors:getState(player) else nil
+		if state == Enums.SurvivorState.Pinned or state == Enums.SurvivorState.LedgeHanging then
+			continue
+		end
+		local out = turret.gotOut[player]
+		if out and now - out < RESEAT_AFTER then
+			continue
+		end
+		if not isOn(seat, character) then
+			turret.gotOut[player] = nil
+			continue
+		end
+		-- Got out and still standing in it: they stay out until they move.
+		if out and (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude < 1 then
+			continue
+		end
+		seat:Sit(humanoid)
+		return
+	end
 end
 
 --[[ Publishes what the client's health bar reads. One write per change, never
@@ -496,20 +575,9 @@ local function setDriver(turret: Emplacement, player: Player?)
 	turret.manualAt = 0
 	if player then
 		player:SetAttribute(PA.ManningTurret, true)
-	else
-		--[[ Somebody just got OUT. Shut the seat for a moment so standing up does
-		     not put them straight back in it — see DISMOUNT_COOLDOWN. Guarded on
-		     `previous` so a turret that never had a driver does not disable its
-		     own seat on the frame it is built. ]]
-		local seat = turret.seat
-		if previous and seat and seat.Parent then
-			seat.CanTouch = false
-			task.delay(DISMOUNT_COOLDOWN, function()
-				if seat.Parent then
-					seat.CanTouch = true
-				end
-			end)
-		end
+	end
+	if previous then
+		turret.gotOut[previous] = os.clock()
 	end
 	publish(turret)
 end
@@ -821,6 +889,7 @@ function Turret.activate(context: any): boolean
 		target = nil,
 		ignore = { model },
 		seat = nil,
+		gotOut = {},
 		manual = nil,
 		manualDirection = nil,
 		manualFiring = false,
@@ -875,6 +944,12 @@ function Turret.step(_dt: number)
 		]]
 		local seat = turret.seat
 		local occupant = if seat then occupantOf(seat) else nil
+		if seat and not occupant then
+			-- Whoever just got out is written down first, or they are sat straight back in it.
+			setDriver(turret, nil)
+			board(turret, seat, now)
+			occupant = occupantOf(seat)
+		end
 		if occupant and not occupant.Parent then
 			occupant = nil
 		end

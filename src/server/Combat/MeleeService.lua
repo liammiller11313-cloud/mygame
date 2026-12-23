@@ -96,6 +96,8 @@ type AttackerState = {
 	     you still committed to the last one", which decides whether there is a
 	     next swing yet. Folding them would make a lunge shorten its own window. ]]
 	lockedUntil: number,
+	-- Swings that did not say which way they went, which then take turns.
+	swings: number,
 	lastShoveAt: number,
 	shoveTimes: { number },
 	shoveCursor: number,
@@ -224,6 +226,7 @@ local function stateFor(player: Player): AttackerState
 		state = {
 			lastSwingAt = -math.huge,
 			lockedUntil = 0,
+			swings = 0,
 			lastShoveAt = -math.huge,
 			-- Seeded so far in the past that a player's first four shoves can
 			-- never read as fatigued, however few seconds old the server is.
@@ -600,7 +603,13 @@ function MeleeService:start()
 		-- 45 degrees to either side, and the two to four studs a Common has gone
 		-- since the attacker saw it rarely carry it out of that. A gun's line is
 		-- thin, so its shots are what need PositionHistory.
-		MeleeService:swing(player, payload.origin, payload.direction, payload.lunge == true)
+		MeleeService:swing(
+			player,
+			payload.origin,
+			payload.direction,
+			payload.lunge == true,
+			if payload.side == 1 or payload.side == -1 then payload.side else nil
+		)
 	end))
 
 	trove:add(Remotes.Event.Shove.OnServerEvent:Connect(function(player: Player, payload: any)
@@ -636,7 +645,10 @@ function MeleeService:swing(
 	     trusted: the window below is still the gate, so the most a client can win
 	     by always claiming it is the cadence an honest double-tap already gets.
 	     What it carries is the one fact the server has no way to see. ]]
-	claimsLunge: boolean?
+	claimsLunge: boolean?,
+	--[[ Which way the weapon went on the swinger's screen, 1 to the right and -1 to the
+	     left. Only what a kill looks like hangs on it, so it is taken as said. ]]
+	side: number?
 ): { Types.HitRecord }
 	local records: { Types.HitRecord } = {}
 
@@ -803,11 +815,17 @@ function MeleeService:swing(
 		if survivors then survivors:getSurvivorCharacters() else nil
 	)
 	local maxTargets = math.max(math.floor(definition.penetration), 1)
+	if side == nil then
+		state.swings += 1
+		side = if state.swings % 2 == 1 then -1 else 1
+	end
 
 	for _, candidate in candidates do
 		if #records >= maxTargets then
 			break
 		end
+		-- Asked before the blow lands: one that dies of it has no brain left to ask.
+		local brain = infectedService:getBrain(candidate.model)
 
 		local aimPart, aimedAtHead = chooseAimPart(apex, unit, candidate)
 		if not RaycastUtil.hasLineOfSight(apex, aimPart.Position, ignore) then
@@ -835,6 +853,13 @@ function MeleeService:swing(
 				-- the third zombie in a cleave still dies, it just does not get
 				-- the same spectacular overkill as the first.
 				piercedCount = #records,
+				-- What a kill looks like, and nothing else (MeleeKills).
+				swing = {
+					from = apex,
+					unit = unit,
+					side = side,
+					staggered = brain ~= nil and brain:isStaggered(),
+				},
 			})
 		)
 

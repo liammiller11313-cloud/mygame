@@ -2344,6 +2344,12 @@ function ViewmodelController:onMeleeSwing(definition: any, lunging: boolean?)
 	)
 end
 
+--[[ Which way the next swing goes on the screen, 1 to the right and -1 to the left: what
+     it cuts off flies that way (server/Combat/MeleeKills). ]]
+function ViewmodelController:getSwingSide(): number
+	return -current.swingSign
+end
+
 --[[ The shove is a shoulder-and-forearm push. It throws the weapon out of frame
      hard, which is exactly the cost the verb is supposed to have. ]]
 function ViewmodelController:onShove()

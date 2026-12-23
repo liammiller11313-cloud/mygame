@@ -33,6 +33,7 @@ editing it by hand.
 | The tab before, the next tab | click it | LB, RB | tap it |
 | Backpack | B | pause menu | pause menu |
 | Requisitions | T | pause menu | pause menu |
+| Notes (the papers your team has read) | N | hold View, then D-pad ▲ | the paper tile at the hotbar's end |
 
 **On the dashes that are not gaps.** Touch has no sprint button because
 touch *always* sprints — the pad is eight buttons wide on a five-inch screen and
@@ -132,6 +133,23 @@ Your friends see you do it: down on one leg with the gun still up, and the dust.
 view leans and widens, which REDUCE MOTION turns off; it still goes down.
 
 The numbers are all in `GameConfig.Slide`.
+
+## What a melee weapon does to them
+
+What comes off is not luck. It is the weapon, the way you swing, which goes left and
+right by turns, and where the blade meets the body: look at the neck, the chest, the
+waist or the legs.
+
+- **Machete, Fire Axe, Classic Sword**: a clean cut. The head flies the way the blade
+  went, an arm goes on the side it came from, low swings take a leg or cut them in two.
+- **Knife**: a slit throat from in front, a stab in the back from behind.
+- **Baseball Bat, Lead Pipe**: nothing is cut. The head snaps round, or bursts under the
+  pipe, and the body goes where the swing went.
+- **From behind, or while they stagger from a shove, it is a finisher**: always the big
+  one, with HEAD OFF, CUT IN HALF, SLICED or CRUSHED beside the crosshair. It pays
+  nothing extra.
+
+A boss is never cut, and none of this changes how much a hit does.
 
 ## Going back
 
@@ -460,6 +478,8 @@ Fifteen buttons, and every one has its verb:
   the one place for it that costs the aiming thumb nothing. **L3** sprints.
 - The **D-pad** is items and your voice: ► throwable, ▼ health, ▲ pills, and ◄ pings.
   Held, ◄ opens the message wheel, and the right stick chooses.
+- **Notes** are on the view button too: **hold View, then press D-pad ▲.** LB and
+  RB turn the pages and B puts them away.
 - **Abilities** are on the view button: **hold View, then press X or Y.**
   Every other button on the pad is spoken for and Start belongs to Roblox, so the
   pause menu was the only thing that could afford to share — a tap still opens

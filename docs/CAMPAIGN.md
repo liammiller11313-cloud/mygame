@@ -153,7 +153,8 @@ never on it, and glows a little. From 24 studs the sign leaves the circle's midd
 for the thing itself, and stays on it until you can press for it: with the thing
 behind you it stands beside the crosshair with an arrow the way to turn. From 60
 studs the thing has an outline. Once the fuse is taken or the note or tag is read,
-the circle goes and the sign stands over the box. A dropped fuse gets a smaller
+the circle goes and the sign stands over the box. The note or tag is then in
+everybody's NOTES until that box is open, so nobody walks back for it. A dropped fuse gets a smaller
 circle, 5 studs out, centred right on it, and the sign goes to that. So does the
 junction box once the fuse is in it, until it is connected.
 
@@ -594,9 +595,10 @@ then every minute, three times at most; the card and the sign swell twice as it 
 8 seconds after anything else RADIO says, a new wave's line included. The lines and
 the times are `CampaignConfig.Nudge`.
 
-**The map's own side job** (Zombieville's generators, Clinton's clues) is not on the
-screen in a Campaign round until your team has done the first of it, and is in grey
-then, so there is one job and not two.
+**The map's own side job** (Zombieville's generators, Clinton's clues) is Classic's: in a
+Campaign round it is not there at all, so there is one job and not two. With
+`CampaignConfig.SidePuzzles` on it is there, not on the screen until your team has done the
+first of it, and in grey then.
 
 **The wave box** reads `WAVE n`, the true count (never "of 15"), `WAVE n CLEARED`
 in a breather, and `FINALE 1/3` to `FINALE 3/3` once the mast is on. Its row of
@@ -691,12 +693,12 @@ missing*). With no room for a light tower either, the card reads
 - **Wally** is in, exactly as in Classic. Find him and keep him in one piece to
   the end (carried or set down) and the poster says `YOU AND WALLY GOT OUT.`, with his
   150 XP under its own name on the card.
-- **Side puzzles.** Zombieville's generators and Clinton's vault stay on, as
-  optional detours for their loot. They never mix with the towers' puzzles: the
-  vault opening never closes tower 2's keypad, and a generator coming on never
-  closes a tower's switch or wiring panel. Crossroads' beacon puzzle is always
-  off in Campaign: its `Beacon 1` to `Beacon 4` are scenery there. The Backrooms
-  never hosts Campaign, so its fuse hunt never comes up.
+- **Side puzzles.** Zombieville's generators and Clinton's vault are Classic's. The loot
+  room stays shut in Campaign, and its machines and papers are only scenery. With
+  `CampaignConfig.SidePuzzles` on they are optional detours for their loot, and never mix
+  with the towers' puzzles: each has its own prompts, screens and locks. Crossroads'
+  beacon puzzle is always off in Campaign, whatever that says: its `Beacon 1` to `Beacon 4`
+  are scenery there. The Backrooms never hosts Campaign, so its fuse hunt never comes up.
 - **Last Light**, the EVAC flare, never happens in Campaign: the helicopter is
   the way out.
 - **Round modifiers** are never rolled in Campaign.
@@ -1470,7 +1472,7 @@ escape's especially.
 | Setting | As committed | Set to `false` and … |
 |---|---|---|
 | `Enabled` | `true` | **Campaign is hidden again**: off the main menu and the Play panel, refused by matchmaking, and a Campaign round asked for anyway starts as Classic. Nothing else changes. |
-| `SidePuzzles` | `true` | Zombieville's generators and Clinton's vault are off in Campaign (they stay on in Classic). |
+| `SidePuzzles` | `false` | `true` brings Zombieville's generators and Clinton's vault into Campaign as well, as optional detours. Off, loot rooms are Classic's alone. |
 | `Events.Enabled` | `true` | no random events in Campaign. |
 | `Towers.KnockEnabled` | `true` | bosses never put a tower out. |
 | `Towers.OverrunEnabled` | `true` | crowds never put a tower out. |

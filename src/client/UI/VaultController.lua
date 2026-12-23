@@ -341,6 +341,7 @@ local trackerGui: ScreenGui
 local trackerCard: CanvasGroup
 local trackerCount: TextLabel
 local trackerLine: TextLabel
+local trackerNotes: TextLabel
 
 --[[ The panel's OWN restore slot. FreeCursor's contract: these screens nest, so
      a shared one would have an inner panel hand back an outer panel's camera. ]]
@@ -367,6 +368,9 @@ local state = {
 	paper = nil :: PVInstance?,
 	paperAt = 0,
 	paperReach = 0,
+	--[[ What stands under a page that was opened from the notes (openKept), or nil: a
+	     page with one is held in the hand, and walking does not put it away. ]]
+	foot = nil :: GuiObject?,
 	-- This client sent a code and is waiting on the answer; see VaultSolved.
 	submitted = false,
 	-- ACCESS GRANTED is already up; the second of the two signals is a no-op.
@@ -455,16 +459,19 @@ local function callController(name: string, method: string, ...: any)
 	end
 end
 
---[[ Everything the world takes back while a panel is up. The same five calls
-     every other modal in this game makes, in the same order — and setMuted(nil)
-     is not optional on the way out, because setMuted REPLACES the muted set and
-     a panel that closed without clearing it would leave the trigger dead. ]]
+--[[ Everything the world takes back while a panel is up. Not the muted trigger: that is
+     REQUISITIONS' at the ready gate, which stays up under a page out of the notes, and
+     nothing here ever mutes anything. ]]
 local function setSuppressed(value: boolean)
 	if state.suppressed == value then
 		return
 	end
 	state.suppressed = value
-	callController("InputController", "setMuted", nil)
+	-- With PAUSED over this they are off for it as well, and its to give back.
+	local pause: any = Registry.find("PauseController")
+	if not value and pause and pause:isOpen() then
+		return
+	end
 	callController("InputController", "setEnabled", not value)
 	callController("CrosshairController", "setVisible", not value)
 	callController("PromptController", "setEnabled", not value)
@@ -596,6 +603,7 @@ local function layoutTracker()
 
 	local whole = state.refusing and lines < TRACKER_LINES
 	trackerCount.Visible = not whole
+	trackerNotes.Visible = not whole
 	trackerLine.TextSize = size
 	trackerLine.Position = UDim2.fromOffset(LAYOUT.PanelPadding, if whole then TRACKER_FOOT else TRACKER_HEAD)
 	trackerLine.Size = UDim2.new(
@@ -670,6 +678,9 @@ local function refreshTracker()
 		Clinton's own wording is unchanged. It just arrives from somewhere else.
 	]]
 	trackerCount.Text = string.format("%s  %d/%d", label, found, total)
+	-- And that what has been read can be read again, once anything has.
+	local notes = Registry.find("NotesController")
+	trackerNotes.Text = if notes then notes:getInvitation() else ""
 	trackerLine.Text = tostring(Attributes.get(Workspace, GA.TrackerHint, "") or "")
 	if found >= total then
 		trackerCount.TextColor3 = COLOR.HealthGood
@@ -845,13 +856,20 @@ local function buildKeypad(parent: Instance)
 	keyGrid.Size = UDim2.new(1, 0, 1, -GRID_TOP)
 end
 
+-- The page, with `foot` under it or the whole panel to itself.
+local function layoutPage(foot: GuiObject?)
+	local under = if foot then foot.Size.Y.Offset + LAYOUT.ElementGap else 0
+	docBody.Size =
+		UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -(PANEL.HeaderHeight + LAYOUT.PanelPadding * 2 + under))
+end
+
 local function buildDocument(parent: Instance)
 	--[[ White, and coloured entirely by the gradient below. A UIGradient
 	     multiplies the background it sits on, so leaving the body at full
 	     brightness is what lets one assignment repaint the whole sheet. ]]
 	docBody = Widgets.frame(parent, "Document", Color3.new(1, 1, 1), 0)
 	docBody.Position = UDim2.fromOffset(LAYOUT.PanelPadding, PANEL.HeaderHeight + LAYOUT.PanelPadding)
-	docBody.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -(PANEL.HeaderHeight + LAYOUT.PanelPadding * 2))
+	layoutPage(nil)
 	docBody.Visible = false
 	docEdge = Widgets.edge(docBody, SHAPE.Tile, PAPER_SHADE)
 
@@ -929,6 +947,12 @@ local function buildTracker()
 	trackerCount.Position = UDim2.fromOffset(LAYOUT.PanelPadding, 6)
 	trackerCount.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 0, TEXT.Body + 2)
 	trackerCount.TextXAlignment = Enum.TextXAlignment.Left
+
+	-- At the count's other end: how the papers it counts are opened again.
+	trackerNotes = Widgets.label(trackerCard, "Notes", FONT.Body, TEXT.Small, COLOR.TextPrimary)
+	trackerNotes.Position = trackerCount.Position
+	trackerNotes.Size = trackerCount.Size
+	trackerNotes.TextXAlignment = Enum.TextXAlignment.Right
 
 	-- Its size and its type are layoutTracker's, and so are the card's own.
 	trackerLine = Widgets.label(trackerCard, "Line", FONT.Body, TEXT.Tiny, COLOR.TextSecondary)
@@ -1324,6 +1348,52 @@ function VaultController:openDocument(clue: Instance?, opts: any?)
 end
 
 --[[
+	A paper the team has read, from wherever its reader is standing now: the same page
+	as on the wall, with NotesController's `foot` under it. The world stays sharp behind
+	it, because this one is opened in the middle of things.
+
+	Another one while it is up takes its place. Not over a keypad, a page off a wall or
+	the escape: false, and nothing has changed.
+]]
+function VaultController:openKept(page: any, foot: GuiObject): boolean
+	if (state.open and not state.foot) or cutsceneRunning() then
+		return false
+	end
+	docText.Text = page.text
+	docText.Font = fontFrom(page.font)
+	setPage(page.ink)
+	docText.Parent.CanvasPosition = Vector2.zero
+	foot.AnchorPoint = Vector2.new(0.5, 1)
+	foot.Position = UDim2.new(0.5, 0, 1, -LAYOUT.PanelPadding)
+	foot.Parent = panel
+	foot.Visible = true
+	layoutPage(foot)
+	if state.open then
+		Widgets.fitTitle(title, page.headline, panel.Size.X.Offset, true)
+		return true
+	end
+	state.foot = foot
+	state.paperAt = os.clock()
+	show("document", DOC_WIDTH, DOC_HEIGHT, page.headline, false)
+	return true
+end
+
+-- Whether what is up is a page out of the notes.
+function VaultController:isKeptOpen(): boolean
+	return state.open and state.foot ~= nil
+end
+
+-- The ScreenGui of both screens, for what a controller's bumpers do on one (UI/TabKeys).
+function VaultController:getScreen(): ScreenGui
+	return gui
+end
+
+-- The notes have changed, and the counter says how they are opened.
+function VaultController:refreshCounter()
+	refreshTracker()
+end
+
+--[[
 	Puts a refusal on the counter card, and lights it up.
 
 	The counter is where this game says no about a side objective: it is already
@@ -1365,6 +1435,11 @@ function VaultController:close()
 	state.spec = nil
 	state.target = nil
 	state.paper = nil
+	if state.foot then
+		state.foot.Visible = false
+		state.foot = nil
+		layoutPage(nil)
+	end
 	state.submitted = false
 	state.granted = false
 	gui.Enabled = false

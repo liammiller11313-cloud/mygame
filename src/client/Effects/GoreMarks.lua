@@ -32,6 +32,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CampaignConfig = require(Shared.Config.CampaignConfig)
+local Attributes = require(Shared.Net.Attributes)
 local GoreConfig = require(Shared.Config.GoreConfig)
 local MapConfig = require(Shared.Config.MapConfig)
 
@@ -39,6 +40,10 @@ local GorePieces = require(script.Parent.GorePieces)
 local GoreShapes = require(script.Parent.GoreShapes)
 
 local BLOOD = GoreConfig.Blood
+local LITTLE = GoreConfig.Little
+local WHOLE = GoreConfig.staysWhole()
+-- Turns true on a body that is about to leave.
+local GOING = Attributes.Infected.Going
 local INK = GoreShapes.Ink
 
 local GoreMarks = {}
@@ -140,6 +145,7 @@ type Mark = {
 
 	-- The finer half of a splat, borrowed from the Fine ring.
 	trim: Mark?,
+	body: Instance?, -- whose stain it is, where bodies stay whole
 	owner: Mark?,
 }
 
@@ -558,9 +564,11 @@ local function start(mark: Mark, kind: string, hit: { position: Vector3, normal:
 	mark.grownAt = 0
 	mark.growStep = -1
 	mark.step = 0
-	mark.fresh = INK.Fresh
+	-- A small one is dull from the start: nothing on the street is the bright red of a fresh wound.
+	mark.fresh = if WHOLE then INK.Blood else INK.Fresh
 	mark.dries = true
-	mark.life = BLOOD.DecalLifetime
+	mark.life = if WHOLE then LITTLE.SplatLife else BLOOD.DecalLifetime
+	mark.body = nil
 	mark.host = hit.part
 	mark.hostAt = if hit.part then hit.part.CFrame else CFrame.identity
 	mark.unsure = false
@@ -788,6 +796,9 @@ local function land(hit: Landing, size: number, power: number, seed: number, nea
 	local span = spanOf(rows)
 	local ground = groundOf(part, frame, span, span)
 	for index = 1, math.min(#rows, GoreShapes.SplatRows[math.min(detail, 2)]) do
+		if WHOLE then
+			rows[index].color = INK.Blood
+		end
 		if not settle(mark, rows[index], frame, index == 1, ground) and index == 1 then
 			dropMark(mark)
 			return
@@ -856,13 +867,14 @@ function GoreMarks.splat(
 	power: number,
 	seed: number,
 	far: number,
-	again: boolean?
+	again: boolean?,
+	within: number?
 )
 	if not BLOOD.DecalEnabled then
 		return
 	end
 	local hit = GoreMarks.throw(from, velocity)
-	if hit then
+	if hit and (not within or (hit.position - from).Magnitude <= within) then
 		GoreMarks.after(hit.seconds, function()
 			if stillThere(hit) then
 				land(hit, size, power, seed, far < 45)
@@ -902,6 +914,9 @@ end
 	studs at most: a body hung over an edge does not bleed on the street under it.
 
 	On a slope it reaches downhill, and on anything steeper than a ramp there is none.
+
+	`body` is whose it is where bodies stay whole: a small dark stain, none where one lies
+	already, and it goes when the body does.
 ]]
 function GoreMarks.pool(
 	above: Vector3,
@@ -909,10 +924,18 @@ function GoreMarks.pool(
 	seed: number,
 	reach: number,
 	seconds: number?,
-	black: boolean?
+	black: boolean?,
+	body: Instance?
 )
 	if not BLOOD.PoolEnabled then
 		return
+	end
+	if body then
+		for _, slot in pools.slots do
+			if slot.live and slot.body and (slot.at - above).Magnitude < LITTLE.Apart then
+				return
+			end
+		end
 	end
 	refreshWorld()
 	local hit = cast(above + Vector3.new(0, 0.6, 0), Vector3.new(0, -reach - 0.6, 0))
@@ -940,12 +963,17 @@ function GoreMarks.pool(
 	local scorch = GoreConfig.Scorch
 	local rows = if black
 		then GoreShapes.pool(rng, size, detail, scorch.Color, 0)
+		elseif body then GoreShapes.pool(rng, size, detail, LITTLE.StainColor, LITTLE.StainShine)
 		else GoreShapes.pool(rng, size, detail)
 	local span = spanOf(rows) * (1 + steep)
 	local ground = groundOf(mark.host, frame, span, span)
 	if black then
 		mark.fresh = scorch.Color
 		mark.dries = false
+	elseif body then
+		mark.body = body
+		mark.dries = false
+		mark.life = math.huge
 	end
 	for index, row in rows do
 		if steep > 0.05 then
@@ -1216,7 +1244,11 @@ function GoreMarks.sweep(now: number)
 			if mark.dries then
 				dry(mark, now)
 			end
-			if now - mark.bornAt > mark.life then
+			local body = mark.body
+			if body and (body.Parent == nil or body:GetAttribute(GOING) == true) then
+				mark.goingAt = now
+				mark.goingFor = LITTLE.GoTime
+			elseif now - mark.bornAt > mark.life then
 				mark.goingAt = now
 				mark.goingFor = BLOOD.GoTime
 			end

@@ -153,8 +153,8 @@ A turret can be manned — sit in it and you aim and fire it yourself. See
 
 **If your model contains a `Seat` anywhere inside it, that is the seat players
 use.** Model a stool, a saddle, a milk crate; whatever it is, put a Seat where a
-gunner should end up and it is used as-is (anchored and made non-collidable on
-the way in). With no Seat in the model, an invisible one is placed 2.2 studs
+gunner should end up and it is used as-is (anchored, made non-collidable and shut
+to touch on the way in, so only a player gets seated). A second one is not used. With no Seat in the model, an invisible one is placed 2.2 studs
 behind the gun along the direction it faces.
 
 ## The walrus, and why it has to be a rig

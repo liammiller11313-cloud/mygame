@@ -282,14 +282,18 @@ realistically well past two minutes, while it chases them, and the finale wave i
 population, spawn-rate and specials scales, applied by `InfectedService:spawn`
 after the tier and elite multipliers:
 
-| Players | ×health | Tank | Apex Tank | Metallic |
-|---|---|---|---|---|
-| 1 | 0.40 | 1,600 | 4,800 | 2,400 |
-| 2 | 0.62 | 2,480 | 7,440 | 3,720 |
-| 3 | 0.82 | 3,280 | 9,840 | 4,920 |
-| 4 | 1.00 | 4,000 | 12,000 | 6,000 |
+| Players | ×health | Tank | Apex Tank | Metallic | a 2nd Tank, where a pack can come |
+|---|---|---|---|---|---|
+| 1 | 0.28 | 1,120 | 3,360 | 1,680 | never |
+| 2 | 0.43 | 1,720 | 5,160 | 2,580 | never |
+| 3 | 0.76 | 3,040 | 9,120 | 4,560 | 15% |
+| 4 | 1.00 | 4,000 | 12,000 | 6,000 | 35% |
+| 5 | 1.25 | 5,000 | 15,000 | 7,500 | 45% |
+| 6 | 1.50 | 6,000 | 18,000 | 9,000 | 55% |
+| 7 | 1.70 | 6,800 | 20,400 | 10,200 | 65% |
+| 8 | 1.90 | 7,600 | 22,800 | 11,400 | 75% |
 
-Bosses fall harder than population and not as hard as specials. A boss fight
+A boss fight
 alone is worse than its bar suggests for reasons the bar does not show: nobody
 else is drawing its attention, nobody is picking you up, and every second is a
 second you are the only target in the room.

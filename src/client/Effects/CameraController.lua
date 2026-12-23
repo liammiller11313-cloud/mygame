@@ -482,6 +482,10 @@ function CameraController:hitStop(seconds: number, timeScale: number?)
 	if not HITSTOP.Enabled or not seconds or seconds <= 0 then
 		return
 	end
+	-- Where the light of a blow stands in for the rest of it, REDUCE MOTION has no stop either.
+	if GoreConfig.staysWhole() and UiMotion.isReduced() then
+		return
+	end
 	local finish = os.clock() + seconds
 	if finish > state.hitStopUntil then
 		state.hitStopUntil = finish

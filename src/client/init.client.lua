@@ -208,6 +208,8 @@ local CONTROLLERS = {
 	     is what opens both — a world interaction rather than a keybind, so this
 	     has no binding of its own. ]]
 	"UI/VaultController",
+	-- After the reader it opens its pages in.
+	"UI/NotesController",
 	--[[ The generator panel, and the arrow to the room the generators open.
 
 	     Both after VaultController: the panel asks it to put a refusal on the

@@ -27,8 +27,9 @@ refusal is simply the attribute not changing.
 
 ### It lasts as long as anything of it is up
 
-SETTINGS, HOW TO PLAY, BACKPACK, CAREER and REQUISITIONS each take the place of the
-list, and closing one, whichever way, brings the list back. The round stays stopped
+SETTINGS, HOW TO PLAY, BACKPACK, CAREER, RANKS and REQUISITIONS each take the place of
+the list, and closing one, whichever way, brings the list back. CAREER and RANKS share a
+row, because an eighth row does not fit on a phone held sideways. The round stays stopped
 all through that, HOW TO PLAY opened from SETTINGS included; RESUME is what starts
 it. It used to start as the list went, with the horde coming at somebody who was
 reading SETTINGS. In company the list comes back in the same way and nothing is

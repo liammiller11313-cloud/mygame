@@ -989,7 +989,7 @@ CLASSIC_STRINGS = (
 ROUND_GUARDS = (
     (
         "if mode == CAMPAIGN then lastBudget = {populationScale, spawnRateScale, maxSpecials, specialInterval, "
-        "isBreather} end",
+        "isBreather, roster} end",
         "setWaveBudget keeps refreshBudget's copy outside a Campaign round",
     ),
     (

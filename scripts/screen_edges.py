@@ -123,6 +123,7 @@ SCREENS = {
     "FL_Event": (WORDS, "the event banner"),
     "FL_Hitmarkers": (WORDS, "hit marks, and damage numbers placed from WorldToViewportPoint"),
     "FL_Hud": (WORDS, "the HUD"),
+    "FL_Notes": (WORDS, "the tile of papers the team has read, and a new one's name"),
     "FL_ImageCheck": (WORDS, "two labels 2 px across that find out whether an image loads"),
     "FL_InfectedPicker": (WORDS, "the class picker, a panel with no scrim"),
     "FL_LastLight": (WORDS, "the brackets and the team row round the finale's countdown, which is on FL_Wave"),

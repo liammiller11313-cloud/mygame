@@ -9,12 +9,13 @@ Walk into the seat behind the gun. That is the whole interaction — no prompt, 
 key, and the same on all three platforms. Jump (or the touch JUMP button, which says
 GET OUT while you sit there, or A on a pad) to get out.
 
-The seat is on its own collision group so **only survivors can touch it**. A
-Roblox Seat otherwise seats any Humanoid that walks over it, and the thing most
-likely to walk over a turret's seat is a zombie attacking the turret — which
-would then sit down in the gun and stop being part of the fight. Anything that
-somehow reaches it anyway is ejected, and the seat shuts for a second so the two
-cannot alternate every frame.
+**Only players can sit in it.** A Roblox Seat seats any Humanoid that touches it, and
+a collision group does not stop that: touches ignore groups unless
+`Workspace.TouchesUseCollisionGroups` is on. So every seat in the turret has
+`CanTouch` off, and the turret looks each frame for a living player standing on the
+seat and sits them down itself. Anything else found in it is out again in the same
+frame, before the gun does anything, and the seat is free at once. Whoever gets out
+is not sat down again for three seconds; anybody else can take it right away.
 
 While you are in it:
 

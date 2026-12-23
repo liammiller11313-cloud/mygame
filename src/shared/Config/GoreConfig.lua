@@ -18,6 +18,13 @@
 	that earned it: a point-blank shotgun blast should gib, a pistol round to the
 	shin should not, and the player should be able to feel the difference without
 	ever being told the rule.
+
+	── AND IN THE GAME THAT IS PUBLISHED, NO BODY COMES APART AT ALL ───────────
+	GoreConfig.Ceiling is "Teen" there. Everything above is what "Full" gives, and it
+	is all still here; under "Teen" a body falls in one piece whatever killed it, a hit
+	is a small puff of blood, and how it is thrown (GoreConfig.Throw) and the light of
+	the blow (GoreConfig.Blow) say what did it instead. `staysWhole()` is the one
+	question about it, for the server and for every screen.
 ]]
 
 local Enums = require(script.Parent.Parent.Enums)
@@ -314,24 +321,45 @@ end
 
 --[[
 	The most any player may ask for with the GORE setting, whatever they pick:
-	"Full", "Toned" (LOW: bodies come apart, less blood, no meat, wounds or bone) or
-	"Clean" (OFF: no blood at all). For whoever answers the rating questions; the
-	setting's own row stops offering what is over it.
+
+	    "Full"   everything in this file
+	    "Toned"  LOW: bodies come apart, less blood, no meat, wounds or bone
+	    "Teen"   bodies stay whole and there is a little blood, which the setting (its
+	             row is called BLOOD then) can only turn off. What is published
+	    "Clean"  OFF: bodies stay whole and there is no blood at all
+
+	For whoever answers the rating questions; the setting's own row stops offering what
+	is over it. scripts/audit.py holds this line to "Teen": a build with more than that
+	does not belong in a game that teens can play, so whoever changes it on purpose
+	changes the rule there too.
 ]]
-GoreConfig.Ceiling = "Full"
+GoreConfig.Ceiling = "Teen"
 
 local CHOICES = table.freeze({ "OFF", "LOW", "FULL" })
 local CEILINGS = table.freeze({ Clean = 1, Toned = 2, Full = 3 })
 
+--[[ Whether a dead body stays in one piece here, whoever it was and whatever killed it.
+     Everybody asks this and nothing else: the server before a joint goes, every screen
+     before it draws, and whatever puts the promise into words. ]]
+function GoreConfig.staysWhole(): boolean
+	return GoreConfig.Ceiling == "Teen" or GoreConfig.Ceiling == "Clean"
+end
+
 -- What the GORE setting comes to once the ceiling has had its say.
 function GoreConfig.allowed(choice: string): string
+	if GoreConfig.Ceiling == "Teen" then
+		return if choice == "OFF" then "OFF" else "ON"
+	end
 	local most = CEILINGS[GoreConfig.Ceiling] or #CHOICES
 	return CHOICES[math.min(table.find(CHOICES, choice) or most, most)]
 end
 
 -- And the choices its row has left, the most first.
 function GoreConfig.choices(): { string }
-	local list = {}
+	if GoreConfig.Ceiling == "Teen" then
+		return { "ON", "OFF" }
+	end
+	local list: { string } = {}
 	for index = CEILINGS[GoreConfig.Ceiling] or #CHOICES, 1, -1 do
 		table.insert(list, CHOICES[index])
 	end
@@ -478,6 +506,64 @@ GoreConfig.Cause = table.freeze({
 		Pool = 2.6,
 	}),
 }) :: { [string]: Cause }
+
+--[[
+	How a melee weapon kills (server/Combat/MeleeKills decides it, and says why).
+
+	Styles   a long "Blade" cuts, a "Stab" opens a throat or goes in at the back, a "Blunt"
+	         one breaks. A weapon without a row is a Blade if it cuts at all.
+	BurstsHeads  the blunt ones a skull does not survive; under the others it snaps round.
+	Words    a finisher's, for whoever made it. No money comes with them.
+
+	The rest is how the pieces go, in studs a second. A head flies the way the blade went.
+	Of a body in two the upper half slides off that way, and the lower one hardly moves.
+	Aside and Along are how much of a blunt weapon's push goes with the swing and how much
+	straight on; Trail is how far behind the middle of the body its ends start, which is what
+	folds it over the bat.
+]]
+GoreConfig.Melee = table.freeze({
+	Styles = table.freeze({
+		[Enums.Weapon.Machete] = "Blade",
+		[Enums.Weapon.FireAxe] = "Blade",
+		[Enums.Weapon.ClassicSword] = "Blade",
+		[Enums.Weapon.Knife] = "Stab",
+		[Enums.Weapon.BaseballBat] = "Blunt",
+		[Enums.Weapon.LeadPipe] = "Blunt",
+	}) :: { [string]: string },
+	BurstsHeads = table.freeze({ [Enums.Weapon.LeadPipe] = true }) :: { [string]: boolean },
+	Words = table.freeze({
+		Sliced = "SLICED",
+		Halves = "CUT IN HALF",
+		Head = "HEAD OFF",
+		Crushed = "CRUSHED",
+	}),
+	-- And where bodies stay whole: from behind, and on one that staggers, by blade or not.
+	WholeWords = table.freeze({
+		Behind = "SNEAK KILL",
+		Blade = "SLASHED",
+		Blunt = "SMASHED",
+	}),
+	BehindCosine = 0.45,
+
+	-- What a cut body, or a stabbed one, takes of its weapon's push: it drops where it is.
+	EdgePush = 0.4,
+	HeadAcross = 15,
+	HeadUp = 17,
+	HalfAcross = 9,
+	HalfUp = 3,
+	HalfRoll = 3.4, -- radians a second
+	LegsDrag = 2, -- how much of either goes straight on
+	LegsTip = 8, -- radians a second, the legs of a body in two
+	Aside = 0.85,
+	Along = 0.6,
+	Trail = 0.55,
+	SnapSpin = 22, -- radians a second, the head's
+	SnapTwist = 110, -- degrees the neck gives way to
+
+	-- Seconds a blade goes on dripping after a kill, and how often a drop falls.
+	DripSeconds = 4,
+	DripEvery = 0.24,
+})
 
 -- What an explosion leaves on the ground under it, once a blast and not once a body.
 GoreConfig.Scorch = table.freeze({
@@ -686,37 +772,120 @@ function GoreConfig.corpseLifetime(base: number, region: string?): number
 	return base
 end
 
---[[ Screen-space feedback for the player who is being hit, not the one shooting.
-     Kept restrained; a full-screen red wash every time a Common connects makes
-     the game unreadable exactly when reading it matters most. ]]
+--[[
+	Blood on the visor (client/UI/LensBlood draws it, OverlayController says when).
+
+	Restrained, and at the rim: a red wash every time a Common connects makes the game
+	unreadable exactly when reading it matters most. So what is big stays on the edge it
+	came over, nothing big is ever in the middle third or over the ammo, and there is a
+	fixed number of it.
+
+	A hit you take lands on the side the blow came from. A kill close by lands on the side
+	it was thrown to: a fan of it from a shotgun or a blade, a little from anything else
+	that takes a body apart, and nothing at all from further off than SplashDistance.
+	SplashCooldown exists because a horde dies in clumps: three bodies in the same tenth of
+	a second are one event to the eye, and three fans would be a wash.
+
+	Sizes and lengths are pixels on a screen 1080 high.
+]]
 GoreConfig.ScreenBlood = table.freeze({
 	Enabled = true,
-	DropletsPerHit = 3,
-	MaxDroplets = 14,
-	FadeTime = 4.0,
+	SplatsPerHit = 3,
 	BoomerBileFadeTime = 12.0,
 
-	--[[
-		Blood on the lens from a kill you made, not one made on you.
-
-		This layer only ever fired when the PLAYER was hit, which left the most
-		violent thing in the game — putting a shotgun through a Common's chest at
-		contact range — entirely off the camera. Standing inside the spray and
-		catching none of it is the one moment the gore system was not selling.
-
-		Only for a body coming APART (gib or dismember), and only within
-		SplashDistance. Every hit would be a permanently red screen, and a kill
-		across the room is not something you would wear.
-
-		SplashCooldown exists because a horde dies in clumps. Three bodies gibbed
-		in the same tenth of a second is one event to the eye and should be one
-		splash; without the gate it is three, and three lands as a wash that
-		hides the next Common.
-	]]
 	SplashOnKill = true,
 	SplashDistance = 9,
-	SplashDroplets = 2,
 	SplashCooldown = 0.35,
+	FanSplats = 5, -- a shotgun's or a blade's
+	OtherSplats = 1,
+
+	Big = { 230, 310 },
+	Middle = { 80, 150 },
+	Land = 0.13, -- seconds it takes to land, with a push from the side it came from
+	Jolt = 11, -- and how far the whole of it is pushed
+	Life = 6.5,
+	KillLife = 5,
+	FadeFrom = 0.6, -- of its life: it dries until then, and is gone at the end
+
+	-- What runs down: how far, how wide, for how long, and never lower than Floor.
+	ThreadLong = { 90, 330 },
+	ThreadWide = { 5, 10 },
+	ThreadTime = 3.2,
+	ThreadFloor = 0.8,
+
+	-- A medkit or pills: at least this much health at once, and a hand goes over the glass.
+	WipeHealth = 15,
+	WipeTime = 0.34,
+	WipeFade = 0.22,
+
+	--[[ Nearly dead: under VeinsFrom of full health they creep in from the corners, and all
+	     of them are there at VeinsAll. ]]
+	VeinsFrom = 0.3,
+	VeinsAll = 0.1,
+	VeinColor = Color3.fromRGB(96, 8, 10),
+	VeinStrength = 0.72,
+
+	--[[ How many pieces a device has, made once. Shape is what one splat is made of, and
+	     Share and Size how much of a hit it gets. ]]
+	Slots = table.freeze({
+		Desktop = table.freeze({
+			Splats = 10,
+			Threads = 14,
+			Veins = 4,
+			VeinLong = 8,
+			Share = 1,
+			Size = 1,
+			Shape = table.freeze({ Rims = 3, Core = 3, Lobes = 6, Spikes = 6, Drops = 9 }),
+		}),
+		Console = table.freeze({
+			Splats = 9,
+			Threads = 10,
+			Veins = 4,
+			VeinLong = 7,
+			Share = 1,
+			Size = 1,
+			Shape = table.freeze({ Rims = 2, Core = 3, Lobes = 5, Spikes = 5, Drops = 8 }),
+		}),
+		Tablet = table.freeze({
+			Splats = 8,
+			Threads = 7,
+			Veins = 3,
+			VeinLong = 7,
+			Share = 0.8,
+			Size = 0.9,
+			Shape = table.freeze({ Rims = 2, Core = 3, Lobes = 5, Spikes = 4, Drops = 7 }),
+		}),
+		Mobile = table.freeze({
+			Splats = 5,
+			Threads = 4,
+			Veins = 2,
+			VeinLong = 7,
+			Share = 0.6,
+			Size = 0.8,
+			Shape = table.freeze({ Rims = 1, Core = 2, Lobes = 4, Spikes = 3, Drops = 5 }),
+		}),
+	}),
+	LowShare = 0.5, -- of all that, with GORE on LOW
+
+	--[[ Where bodies stay whole: a few small drops at the rim on the side a bad hit came
+	     from, and nothing else. No kill lands on the glass, nothing runs, no veins. A hit is
+	     bad from BadHit health up, or with less than BadHealth of it left. ]]
+	Whole = table.freeze({
+		Slots = table.freeze({
+			Splats = 3,
+			Threads = 0,
+			Veins = 0,
+			VeinLong = 0,
+			Share = 1,
+			Size = 1,
+			Shape = table.freeze({ Rims = 1, Core = 2, Lobes = 2, Spikes = 0, Drops = 1 }),
+		}),
+		Drops = { 2, 3 },
+		Size = { 46, 84 },
+		Life = 1.5,
+		BadHit = 14,
+		BadHealth = 0.5,
+	}),
 })
 
 --[[ Hit-stop: the single cheapest trick in the satisfaction toolbox. Freezing
@@ -795,6 +964,118 @@ GoreConfig.Fall = table.freeze({
 	MaxSettle = 6, -- seconds; a body still rocking after them is stopped
 	-- What pushes a body no weapon killed: the turret's rounds, a blast.
 	Unarmed = table.freeze({ Bullet = 20, Explosive = 45 }),
+})
+
+--[[
+	How a body that stays whole is thrown (`staysWhole`). This is what says what hit it,
+	from across the street, now that nothing comes off.
+
+	Out    studs a second away from the blow
+	Up     and off the floor. 30 lifts it a little over two studs
+	Over   radians a second, backwards over its own heels
+	Round  radians a second about its own height: toward the side a round went in, or
+	       the way a blade went
+	Push   the weapon's own knockback instead of Out, held between these two
+
+	Near is a shotgun inside Scoring.ShotgunGibRange, and SAVAGE's with any weapon; it
+	comes down to Far at Scoring.ContactRange. Head is a headshot: the head snaps and
+	the rest has no strings any more. Finisher and Savage multiply a melee weapon's.
+
+	On the rigid-body model the hardest lands within sixteen studs and its middle never
+	rises more than four. MaxRise holds it to that whatever the numbers say, Overhead is
+	how much air it keeps under a ceiling, and LowWall what Up is where it would else go
+	over a wall.
+]]
+export type Throw = {
+	Out: number?,
+	Push: { number }?,
+	Up: number,
+	Over: number,
+	Round: number,
+}
+
+local function throw(row: Throw): Throw
+	return table.freeze(row)
+end
+
+GoreConfig.Throw = table.freeze({
+	Near = throw({ Out = 27, Up = 31, Over = 10.5, Round = 0 }),
+	Far = throw({ Out = 14, Up = 9, Over = 3.5, Round = 0 }),
+	Small = throw({ Push = { 7, 14 }, Up = 3, Over = 1.6, Round = 3 }),
+	Rifle = throw({ Push = { 12, 22 }, Up = 6, Over = 1.2, Round = 8.5 }),
+	Head = throw({ Out = 3, Up = 0, Over = 0.8, Round = 0 }),
+	Explosion = throw({ Out = 19, Up = 38, Over = 8, Round = 2.5 }),
+	Blade = throw({ Out = 6, Up = 9, Over = 1, Round = 10 }),
+	Stab = throw({ Out = 8, Up = 4, Over = 2, Round = 4 }),
+	Blunt = throw({ Out = 25, Up = 17, Over = 8, Round = 0 }),
+
+	Finisher = 1.3,
+	Savage = 1.8, -- SAVAGE's with a melee weapon, instead of Finisher
+	MaxRise = 4,
+	Overhead = 3.4,
+	LowWall = 7,
+	--[[ A headshot's: how fast the head goes back, how far the neck lets it, in degrees. Any
+	     further and from in front the body looks as if it had none, which is the one thing
+	     it must not look like. ]]
+	Snap = 13,
+	SnapAngle = 34,
+})
+
+--[[
+	The light of a killing blow, where bodies stay whole (client/Effects/KillFlash).
+	Seconds, and studs. White in the middle and Edge at the rim, all of it.
+
+	Pool is how many of each a device has, made once: slashes, rings and pops of light.
+	Lamps is how many of the pops light up what stands round them, which a phone has none
+	of.
+]]
+GoreConfig.Blow = table.freeze({
+	Core = Color3.fromRGB(255, 250, 238),
+	Edge = Color3.fromRGB(255, 138, 36),
+	Dust = Color3.fromRGB(196, 184, 166),
+
+	SlashTime = 0.16,
+	SlashLong = 5,
+	SlashWide = 0.3, -- of the orange; the white is a third of it
+	SlashRise = 0.32, -- how steeply it climbs along the swing
+	SlashBow = 0.9,
+	Finisher = 1.45, -- a finisher's is this much bigger, and crossed by a second one
+
+	RingTime = 0.2,
+	RingWide = 3.4,
+	RingThick = 0.42,
+
+	PopTime = 0.11,
+	PopSize = 3.1,
+	LampRange = 9,
+
+	Within = 170, -- studs off, past which a blow is only the fall
+	DustWithin = 80,
+
+	Pool = table.freeze({ Desktop = 6, Console = 5, Tablet = 4, Mobile = 3 }) :: { [string]: number },
+	Lamps = table.freeze({ Desktop = 2, Console = 1, Tablet = 1, Mobile = 0 }) :: { [string]: number },
+})
+
+--[[
+	And the blood that goes with it, all there is: a puff that is gone in Puff seconds, at
+	most one splat close behind a kill, and one stain at the side of the body, which goes
+	when the body does. A size is the middle's, in studs; with what lies round it a splat
+	is about one stud wide and a stain under two.
+
+	Two stains nearer than Apart are one, so a pile of bodies is not a pool.
+]]
+GoreConfig.Little = table.freeze({
+	Puff = 0.32,
+	PuffHit = 0.5, -- of a kill's
+	SplatSize = 0.75,
+	SplatWithin = 7,
+	SplatLife = 25,
+	StainSize = 1.25,
+	StainMost = 1.3,
+	StainColor = Color3.fromRGB(56, 11, 11),
+	StainShine = 0.05,
+	Apart = 2.2,
+	GoTime = 1.2,
 })
 
 --[[
@@ -978,6 +1259,33 @@ GoreConfig.Slots = table.freeze({
 	}),
 }) :: { [string]: Slots }
 
+--[[ And where bodies stay whole: a handful of small splats and stains, whatever happens at
+     once, and none of the rest. A bomb in a crowd leaves this much and no more. ]]
+local function little(detail: number, splats: number, pools: number, sprays: number, air: number): Slots
+	return table.freeze({
+		Detail = detail,
+		Fine = 0,
+		Splats = splats,
+		Runs = 0,
+		Pools = pools,
+		Drops = 0,
+		PerKill = 0,
+		Meat = 0,
+		Cuts = 0,
+		Wounds = 0,
+		Drips = 0,
+		Sprays = sprays,
+		Air = air,
+	})
+end
+
+GoreConfig.WholeSlots = table.freeze({
+	Desktop = little(2, 6, 12, 14, 420),
+	Console = little(2, 5, 10, 12, 340),
+	Tablet = little(2, 4, 8, 10, 260),
+	Mobile = little(1, 3, 6, 8, 180),
+}) :: { [string]: Slots }
+
 --[[
 	One device's share: its slots, and what its particle COUNTS are multiplied by.
 
@@ -993,8 +1301,9 @@ GoreConfig.Slots = table.freeze({
 ]]
 function GoreConfig.budgetFor(deviceClass: string): { slots: Slots, particles: number }
 	local scale = GoreConfig.BudgetScale[deviceClass] or GoreConfig.BudgetScale.Mobile
+	local all = if GoreConfig.staysWhole() then GoreConfig.WholeSlots else GoreConfig.Slots
 	return {
-		slots = GoreConfig.Slots[deviceClass] or GoreConfig.Slots.Mobile,
+		slots = all[deviceClass] or all.Mobile,
 		particles = math.max(math.sqrt(scale), 0.45),
 	}
 end

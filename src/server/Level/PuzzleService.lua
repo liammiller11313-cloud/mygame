@@ -1982,6 +1982,10 @@ function PuzzleService:clear()
 	Workspace:SetAttribute(GA.CluesFound, 0)
 	Workspace:SetAttribute(GA.CluesTotal, 0)
 	setTracker("", "")
+	local notes = Registry.find("NotesService")
+	if notes then
+		notes:clear()
+	end
 	--[[ And the arrow comes down. A waypoint that outlived its round would point
 	     at a room in a map that may no longer be loaded, which is an arrow into
 	     the skybox on every screen until somebody solves something else. ]]
@@ -2776,9 +2780,9 @@ function PuzzleService:arm(random: Random?)
 	local round = Registry.find("RoundService")
 	if round and typeof(round.getMode) == "function" and round:getMode() == GameModeConfig.Modes.Campaign then
 		--[[ Campaign has its own light-the-things objective; a second one on
-		     Crossroads reads as the same order twice. The others stay on as
-		     optional loot detours, unless CampaignConfig.SidePuzzles says
-		     not. `clear` has already run, so nothing is left half-armed. ]]
+		     Crossroads reads as the same order twice. The others are only
+		     there when CampaignConfig.SidePuzzles has them: loot rooms are
+		     Classic's. `clear` has already run, so nothing is left half-armed. ]]
 		if kind == PuzzleConfig.Kind.Beacons or not CampaignConfig.SidePuzzles then
 			return false
 		end
@@ -3038,6 +3042,16 @@ local function onSubmit(player: Player, payload: any)
 	reply(player, true, "ACCESS GRANTED", 0)
 end
 
+--[[ The paper goes to the team's notes as well: they found it for everybody, and
+     nobody has to walk back to read it again (NotesService). After any
+     reprinting, because what is kept is what the paper says. ]]
+local function keepPaper(player: Player, paper: Instance, clue: any)
+	local notes = Registry.find("NotesService")
+	if notes then
+		notes:keep(player, "clue" .. clue.order, paper, { headline = clue.prompt, ink = clue.ink })
+	end
+end
+
 --[[
 	A player picking a clue up.
 
@@ -3118,6 +3132,7 @@ local function onCollect(player: Player, target: any)
 		end
 		local first = mine[clue.order] ~= true
 		mine[clue.order] = true
+		keepPaper(player, target, clue)
 
 		Remotes.Event.ClueResult:FireClient(player, {
 			ok = true,
@@ -3205,6 +3220,7 @@ local function onCollect(player: Player, target: any)
 		setTracker("CLUES", "HEAD TO THE CODE DOOR AT KFC")
 	end
 	repaint()
+	keepPaper(player, target, clue)
 
 	local template = TEMPLATES[state.definition.template]
 	Remotes.Event.ClueResult:FireClient(player, {

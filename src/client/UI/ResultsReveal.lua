@@ -22,7 +22,8 @@
 	    S + 0.12  impact: UI.Slam, the poster jolts, the confetti goes up
 	    S + 0.30  the verdict types on, silently
 	    S + 0.55  the orange rule draws, left to right
-	    S + 0.70  REACHED, then TIME, slide in from the left
+	    S + 0.70  YOU KILLED 214 ZOMBIES slides in counting, with REACHED and TIME
+	              under it; REACHED, then TIME, for somebody who was only watching
 	    S + 0.90  the payout counts up from $0, ticking, and lands with a punch
 	    S + 1.00  the rows slide in from the right, their numbers counting up
 	    S + 1.70  one badge stamped on each row, BadgeGap apart
@@ -43,6 +44,18 @@
 	are two remotes with no order between them, so the count starts at its beat
 	or when the money arrives, whichever is later — and a payout that never
 	arrives leaves the line blank rather than counting up to an invented zero.
+
+	── THE ZOMBIES ─────────────────────────────────────────────────────────────
+	What this player killed is a line of its own, across from the money and as large:
+	the two things a round is asked about. It is made and written here, off the same
+	row as the KILLS column, which is the number that stood beside their health all
+	round (UI/KillTally). REACHED and TIME share one line under it, as on a phone.
+	Somebody with no body in the round and no kill has no such line, and REACHED and
+	TIME the two they always had.
+
+	In the table KILLS is the largest figure of a row, and the most of them has the
+	skull and the orange. That says who, and MVP, a badge for more than kills, still
+	says what it did.
 
 	── THE LIGHT ───────────────────────────────────────────────────────────────
 	The poster is lit from above by one tube: a full-width wash, LightHeight of
@@ -128,7 +141,9 @@ local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
+local KillTally = require(script.Parent.KillTally)
 local LobbyClock = require(script.Parent.LobbyClock)
+local TouchLayout = require(script.Parent.TouchLayout)
 local MENU = require(script.Parent.MainMenuLayout)
 local UiMotion = require(script.Parent.UiMotion)
 local UiSound = require(script.Parent.UiSound)
@@ -191,6 +206,8 @@ local COMPACT = table.freeze({
 	--[[ Under the facts line rather than between it and the verdict, where the
 	     desktop draws it: at these sizes there is no gap there to draw in. ]]
 	RuleY = 132,
+	-- What this player killed: under the rule, over the names, and short of the award card.
+	KillsY = 137,
 	PayoutY = 22,
 	BreakdownY = 60,
 	HeaderY = 168,
@@ -213,6 +230,10 @@ local COMPACT_DROPS = "damageTaken"
 --[[ REACHED and TIME share one line on a phone. Spaced like the gaps inside
      each of them, so the join reads as a pause rather than as a third fact. ]]
 local FACTS_JOIN = "   ·   "
+
+-- The skull before the most kills, how far from the number, and how much a row's number grows.
+local SKULL = 15
+local SKULL_GAP = 6
 
 -- ── motion the theme does not carry ─────────────────────────────────────────
 
@@ -527,6 +548,9 @@ type Slot = {
 
 type RowFx = {
 	row: Row,
+	-- Before the most kills on the board, and dark on every other row.
+	skull: KillTally.Skull,
+	best: boolean,
 	slot: Slot,
 	shake: UiMotion.Shake,
 	counts: { UiMotion.CountUp },
@@ -562,6 +586,12 @@ type State = {
 	ruleSlot: Slot,
 	factsSlot: Slot,
 	timeSlot: Slot,
+	-- YOU KILLED 214 ZOMBIES, how many, and whether it is counting yet. Nil is no such line.
+	killsLabel: TextLabel,
+	killsSlot: Slot,
+	killsCount: UiMotion.CountUp,
+	killsTotal: number?,
+	killsRun: boolean,
 	againSlot: Slot,
 	continueSlot: Slot,
 	outcomeScale: UIScale,
@@ -649,6 +679,23 @@ end
 local function payoutText(value: number): string
 	-- Exactly what applyPayout writes, so the roll ends on the same characters.
 	return "+" .. EconomyConfig.format(value)
+end
+
+local KILLS_HEX = string.format(
+	"#%02X%02X%02X",
+	math.round(COLOR.AccentBright.R * 255),
+	math.round(COLOR.AccentBright.G * 255),
+	math.round(COLOR.AccentBright.B * 255)
+)
+
+local function killsText(value: number): string
+	local count = math.floor(value + 0.5)
+	return string.format(
+		'YOU KILLED <font color="%s">%d</font> %s',
+		KILLS_HEX,
+		count,
+		if count == 1 then "ZOMBIE" else "ZOMBIES"
+	)
 end
 
 local function countDuration(total: number): number
@@ -943,6 +990,19 @@ end
 local function applyFacts(self: Reveal)
 	local refs = self.refs
 	local ink, dx = lineAt(self, REVEAL.LinesAt)
+	local total = self.killsTotal
+	if total then
+		setText(self, self.killsLabel, ink)
+		place(self.killsSlot, dx, 0)
+		if ink < 1 and not self.killsRun then
+			self.killsRun = true
+			if self.mode == "full" and not self.finished then
+				self.killsCount:run(0, total, countDuration(total))
+			end
+		end
+		-- And under it, what it was done in.
+		ink, dx = lineAt(self, REVEAL.LinesAt + REVEAL.LineGap)
+	end
 	setText(self, refs.wave, ink)
 	place(self.factsSlot, dx, 0)
 	ink, dx = lineAt(self, REVEAL.LinesAt + REVEAL.LineGap)
@@ -1059,6 +1119,12 @@ local function applyRows(self: Reveal)
 		for _, cell in row.cells do
 			setText(self, cell.label, ink)
 		end
+		-- Once the row's numbers have counted, or it would be known before they are.
+		local known = calm or (fx.landed and self.t - fx.landedAt >= REVEAL.CellCount)
+		setVisible(self, fx.skull.frame, fx.best and known)
+		if fx.best and calm then
+			fx.skull.fade(ink)
+		end
 		--[[ The service tag comes in with its row's words. Its fade keeps its
 		     own last value and writes nothing when that has not moved. ]]
 		local rank = row.rank
@@ -1173,6 +1239,10 @@ local function finish(self: Reveal)
 	end
 	self.payShownAt = -math.huge
 	self.payLandAt = -math.huge
+	if self.killsTotal then
+		self.killsRun = true
+		self.killsCount:run(self.killsTotal, self.killsTotal, 0)
+	end
 	for _, fx in self.rowFx do
 		fx.shake:settle()
 		fx.nudge = 0
@@ -1199,7 +1269,7 @@ local function applyFactsText(self: Reveal)
 	if wave == nil or time == nil then
 		return
 	end
-	local text = if self.compact then wave .. FACTS_JOIN .. time else wave
+	local text = if self.compact or self.killsTotal then wave .. FACTS_JOIN .. time else wave
 	local label = self.refs.wave
 	if label.Text ~= text then
 		label.Text = text
@@ -1278,12 +1348,30 @@ end
 local function layoutFacts(self: Reveal)
 	local refs = self.refs
 	local wave = refs.wave
+	local kills = self.killsLabel
+	kills.Visible = self.killsTotal ~= nil
+	if self.compact then
+		-- As large as the thirty pixels between the rule and the names let it be.
+		kills.TextSize = TEXT.Heading - 4
+		kills.Size = UDim2.new(REVEAL.CompactDockX - MENU.COLUMN_X, -COMPACT.DockGap, 0, TEXT.Heading)
+		rebase(self.killsSlot, MENU.COLUMN_X, 0, 0, COMPACT.KillsY)
+	else
+		kills.TextSize = TEXT.Display
+		kills.Size = UDim2.new(0.6, 0, 0, TEXT.Display + 6)
+		rebase(self.killsSlot, MENU.COLUMN_X, 0, FACTS_TOP, -LAYOUT.ElementGap)
+	end
 	if self.compact then
 		rebase(self.factsSlot, MENU.COLUMN_X, 0, 0, COMPACT.FactsY)
 		wave.Size = UDim2.new(REVEAL.CompactDockX - MENU.COLUMN_X, -COMPACT.DockGap, 0, TEXT.Small + 6)
 		wave.TextSize = TEXT.Small
 		wave.TextScaled = true
 		self.factsLimit.Parent = wave
+	elseif self.killsTotal then
+		rebase(self.factsSlot, MENU.COLUMN_X, 0, FACTS_TOP, TEXT.Display + LAYOUT.ElementGap)
+		wave.Size = UDim2.new(0.6, 0, 0, TEXT.Large + 6)
+		wave.TextSize = TEXT.Large
+		wave.TextScaled = false
+		self.factsLimit.Parent = nil
 	else
 		rebase(self.factsSlot, MENU.COLUMN_X, 0, FACTS_TOP, 0)
 		wave.Size = UDim2.new(0.8, 0, 0, TEXT.Heading + 6)
@@ -1291,8 +1379,8 @@ local function layoutFacts(self: Reveal)
 		wave.TextScaled = false
 		self.factsLimit.Parent = nil
 	end
-	-- TIME rides on the facts line on a phone, so its own line goes.
-	refs.time.Visible = not self.compact
+	-- TIME rides on the facts line on a phone, and under a count of kills, so its own line goes.
+	refs.time.Visible = not self.compact and not self.killsTotal
 	rebase(self.timeSlot, MENU.COLUMN_X, 0, FACTS_TOP, TEXT.Heading + LAYOUT.ElementGap)
 	refs.time.Size = UDim2.new(0.8, 0, 0, TEXT.Heading + 6)
 	applyFactsText(self)
@@ -1393,6 +1481,14 @@ local function layoutRows(self: Reveal)
 		row.name.Size = UDim2.new(nameWidth, -(inset + lead), 1, 0)
 		for _, cell in row.cells do
 			placeColumn(cell.label, cell.key)
+			if cell.key == "kills" then
+				cell.label.TextSize = if compact then TEXT.Body else TEXT.Large
+				-- Clear of the number it will be, which is not the one it is counting through.
+				local figure = tostring(math.max(fx.values[1] or 0, 0))
+				local wide = TouchLayout.textWidth(figure, cell.label.TextSize, FONT.Numeric)
+				fx.skull.frame.Position =
+					UDim2.new(nameWidth + columnWidth, -math.ceil(wide) - SKULL_GAP, 0.5, 0)
+			end
 		end
 		row.status.Position = UDim2.fromScale(1 - MENU.STATUS_WIDTH, 0)
 		row.status.Size = UDim2.new(MENU.STATUS_WIDTH, 0, 1, 0)
@@ -1490,6 +1586,11 @@ function ResultsReveal.new(refs: Refs): Reveal
 	local payoutScale = Instance.new("UIScale")
 	payoutScale.Parent = refs.payout
 
+	local kills = Widgets.label(refs.layer, "Kills", FONT.Display, TEXT.Display, COLOR.TextPrimary)
+	kills.RichText = true
+	kills.ZIndex = 2
+	kills.Visible = false
+
 	local headerLabels: { [string]: TextLabel } = {}
 	for _, child in refs.header:GetChildren() do
 		if child:IsA("TextLabel") then
@@ -1542,8 +1643,13 @@ function ResultsReveal.new(refs: Refs): Reveal
 		for _, cell in row.cells do
 			table.insert(counts, UiMotion.CountUp.new(cell.label, "%d"))
 		end
+		local skull = KillTally.skull(row.frame, SKULL, COLOR.AccentBright)
+		skull.frame.AnchorPoint = Vector2.new(1, 0.5)
+		skull.frame.Visible = false
 		table.insert(rowFx, {
 			row = row,
+			skull = skull,
+			best = false,
 			slot = newSlot(row.frame),
 			shake = UiMotion.Shake.new(),
 			counts = counts,
@@ -1575,6 +1681,11 @@ function ResultsReveal.new(refs: Refs): Reveal
 		ruleSlot = newSlot(refs.rule),
 		factsSlot = newSlot(refs.wave),
 		timeSlot = newSlot(refs.time),
+		killsLabel = kills,
+		killsSlot = newSlot(kills),
+		killsCount = UiMotion.CountUp.new(kills, killsText),
+		killsTotal = nil,
+		killsRun = false,
 		againSlot = newSlot(refs.again),
 		continueSlot = newSlot(refs.continue),
 		outcomeScale = outcomeScale,
@@ -1729,11 +1840,27 @@ function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
 
 	self.waveText = refs.wave.Text
 	self.timeText = refs.time.Text
-	applyFactsText(self)
 	local verdictText = refs.verdict.Text
 	self.verdictLength = utf8.len(verdictText) or #verdictText
 
 	local scores = if typeof(payload) == "table" then payload.scores else nil
+	-- This player's own row, and the most anybody killed. One name on the board is nobody to beat.
+	local mine = if typeof(scores) == "table" then scores[player.Name] else nil
+	local killed = if typeof(mine) == "table" then tonumber(mine.kills) else nil
+	self.killsRun = false
+	self.killsTotal = if killed and (killed > 0 or ResultsReveal.fate(mine) ~= nil) then killed else nil
+	if self.killsTotal then
+		self.killsLabel.Text = killsText(if mode == "full" then 0 else self.killsTotal)
+	end
+	applyFactsText(self)
+	layoutFacts(self)
+	local most, names = 0, 0
+	if typeof(scores) == "table" then
+		for _, record in scores do
+			names += 1
+			most = math.max(most, if typeof(record) == "table" then statOf(record, "kills") else 0)
+		end
+	end
 	local waveReached = if typeof(payload) == "table" then tonumber(payload.waveReached) or 0 else 0
 	local badges = NO_BADGES
 	if not flags.halfTime then
@@ -1771,6 +1898,13 @@ function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
 		end
 		if fx.filled then
 			filled += 1
+		end
+		-- Two with as many are both the best. The number is the KILLS column's, which is the first.
+		fx.best = fx.filled and names > 1 and most > 0 and fx.values[1] == most
+		fx.skull.frame.Visible = false
+		fx.skull.fade(0)
+		if fx.best then
+			row.cells[1].label.TextColor3 = COLOR.AccentBright
 		end
 		local title = fx.title
 		if title then
@@ -1818,6 +1952,9 @@ function ResultsReveal.play(self: Reveal, payload: any, flags: Flags)
 			self.shift + REVEAL.SlamTime + REVEAL.SlamJoltTime,
 			self.shift + UiMotion.strikeLength(FEEL.StrikeSafe)
 		)
+	end
+	if mode == "full" and self.killsTotal then
+		last = math.max(last, self.shift + REVEAL.LinesAt + REVEAL.LineTime + countDuration(self.killsTotal))
 	end
 	if flags.wipe and not flags.halfTime then
 		last = math.max(last, REVEAL.LightDieAt + UiMotion.strikeLength(FEEL.StrikeSafe) + FEEL.ReducedFade)
@@ -1906,6 +2043,9 @@ function ResultsReveal.update(self: Reveal, dt: number)
 		self.refs.layer.Position = UDim2.fromOffset(0, offset * factor)
 	end
 	self.punch:step(dt)
+	if self.killsRun and self.mode == "full" and not self.finished then
+		self.killsCount:step(dt)
+	end
 	if self.payPhase == "counting" and not self.count:step(dt) then
 		landPayout(self)
 	end

@@ -488,7 +488,7 @@ DirectorConfig.Skill = table.freeze({
 
 	The numbers are the ones BACKLOG kept from the deleted ambush, at the low end
 	of its range for a first version: groups of 6-10 at full strength (scaled by
-	the same headcount row as the horde, so a solo player meets three or four),
+	the same headcount row as the horde, so a solo player meets three),
 	waking inside 46 studs, giving up after 75 seconds. They sit OUTSIDE the
 	wave's population count while they sleep, so a nest never thins the horde
 	the team is fighting, and inside the Commons ceiling, so the horde always

@@ -927,7 +927,8 @@ function HitmarkerController:mark(
 	kind: string?,
 	isBoss: boolean?,
 	boss: Instance?,
-	inSlide: boolean?
+	inSlide: boolean?,
+	finisher: string?
 )
 	local now = os.clock()
 	local weight = 0
@@ -982,6 +983,9 @@ function HitmarkerController:mark(
 		end
 		if inSlide then
 			KillConfirm.onSlideKill(now)
+		end
+		if finisher then
+			KillConfirm.onFinisher(finisher, now)
 		end
 	else
 		punch(if isHeadshot then marks.Headshot else marks.Hit)
@@ -1069,7 +1073,8 @@ function HitmarkerController:start()
 			if typeof(payload.kind) == "string" then payload.kind else nil,
 			payload.isBoss == true,
 			if typeof(payload.boss) == "Instance" then payload.boss else nil,
-			payload.inSlide == true
+			payload.inSlide == true,
+			if typeof(payload.finisher) == "string" then payload.finisher else nil
 		)
 
 		--[[

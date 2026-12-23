@@ -35,10 +35,12 @@ CampaignConfig.Enabled = true
 -- scripts/campaign_ladder.py fails the build if the three ever disagree.
 CampaignConfig.Mode = "Campaign"
 
---[[ The map's own side objectives (Zombieville's generators, Clinton's vault)
-     stay on as optional loot detours. Crossroads' beacon puzzle is off in
-     Campaign whatever this says: see PuzzleService.arm. ]]
-CampaignConfig.SidePuzzles = true
+--[[ Whether the map's own side objectives (Zombieville's generators, Clinton's
+     vault) are there in Campaign too, as optional detours for their loot. Off by
+     the owner's choice: loot rooms are Classic's, and Campaign is its towers and
+     the way out. Crossroads' beacon puzzle is off in Campaign whatever this says:
+     see PuzzleService.arm. ]]
+CampaignConfig.SidePuzzles = false
 
 --[[ Playtesting only. QuickTest lights towers four times faster and makes each
      finale wave 20 s. DrawSites leaves a small coloured marker at every

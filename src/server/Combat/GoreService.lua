@@ -6,7 +6,8 @@
 	whole, it loses the limb that was struck, or it bursts into its own head, arms,
 	legs and trunk. Two kills never burst one, whatever the score says: a gun's
 	headshot, which takes the head, and a shotgun kill from past ShotgunGibRange (see
-	`evaluate`). Nothing in this file invents a balance number; every threshold, count,
+	`evaluate`). That is with GoreConfig.Ceiling at "Full". The published game has it at
+	"Teen", and there the first is the only one: see NOTHING COMES APART, below. Nothing in this file invents a balance number; every threshold, count,
 	lifetime and ceiling is read from GoreConfig, InfectedConfig or WeaponConfig.
 
 	── NOBODY VANISHES ─────────────────────────────────────────────────────────
@@ -15,6 +16,13 @@
 	disappear. So nothing is taken away any more. What comes off is the body's own: it
 	stays in the body's model with its sleeve on, lies where it fell for as long as the
 	rest does, and all of it goes together, when nobody is looking (`_makeRoom`).
+
+	── NOTHING COMES APART WHERE BODIES STAY WHOLE ─────────────────────────────
+	GoreConfig.staysWhole. It is decided at the root and not by the roll: every death goes
+	through `processKill`, which overrules whoever asked for more (DamageService does, for
+	an explosion and for SAVAGE), and the only two places that let a limb go or hide a
+	part, `ragdoll` and `gib`, will not. What hit the body is told by how it is thrown
+	(`_flingFor`), and the light of the blow is each screen's.
 
 	── WHO OWNS WHAT ───────────────────────────────────────────────────────────
 	The server/client split here is deliberate, and it is the reason forty-six
@@ -54,6 +62,10 @@
 	    kill      boolean   false for an incidental hit
 	    hitStop   number    seconds of freeze, 0 for none
 	    timeScale number    how far the world slows during that freeze
+	    head      boolean?  a headshot
+	    heavy     boolean?  where bodies stay whole: the kind that takes them off their feet
+	    melee     table?    a melee weapon's kill (MeleeKills): kind, across, finisher, and
+	                        gone, the parts of a head that burst: each screen hides those itself
 	    attacker  Player?   ONLY this player freezes — see below
 	})
 
@@ -86,6 +98,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local BodyPieces = require(script.Parent.BodyPieces)
+local MeleeKills = require(script.Parent.MeleeKills)
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 
@@ -113,6 +126,8 @@ local BUDGET = GoreConfig.Budget
 local CORPSE = GoreConfig.Corpse
 local LEAVING = GoreConfig.Leaving
 local DEATH_ANIM = GoreConfig.DeathAnimation
+local MELEE = GoreConfig.Melee
+local THROW = GoreConfig.Throw
 local REGION = Enums.HitRegion
 local LEVEL = Enums.GoreLevel
 local DAMAGE = Enums.DamageType
@@ -448,6 +463,16 @@ type Body = {
 	expiresAt: number,
 }
 
+-- How a body that stays whole goes (see `_flingFor`): studs and radians a second.
+type Fling = {
+	way: Vector3, -- level
+	out: number,
+	up: number,
+	over: number,
+	round: number, -- and which way: counter-clockwise from above is more than 0
+	head: boolean, -- the head snaps back, and the joints hold nothing up
+}
+
 -- Somebody who may be looking. No `look` is somebody who may be looking anywhere.
 type Eye = { at: Vector3, look: Vector3? }
 
@@ -581,6 +606,22 @@ function GoreService:start()
 		end))
 	end
 
+	--[[ Roblox's own Explosion, which a Classic rocket is, breaks the joints of the living and
+	     the dead alike. It does that on the step after it is put there, so they are looked at
+	     once that has been, and once more for whoever was thrown through it. ]]
+	if GoreConfig.staysWhole() then
+		self._trove:add(Workspace.ChildAdded:Connect(function(child: Instance)
+			if child:IsA("Explosion") then
+				local at, reach = child.Position, child.BlastRadius * 1.5 + 8
+				for _, after in { 0, 0.1 } do
+					task.delay(after, function()
+						self:_mendRound(at, reach)
+					end)
+				end
+			end
+		end))
+	end
+
 	-- The floor they lie on goes with the map, and they would hang where it was.
 	local maps = Registry.find("MapService")
 	if maps and maps.mapChanged then
@@ -588,6 +629,24 @@ function GoreService:start()
 			self:clear()
 		end))
 	end
+end
+
+--[[ Which way it was hit. Some of what kills does not say (a Brickbattle tool, a fall),
+     and then it is away from whoever did it, or out of its own back. ]]
+local function wayOf(ctx, root: BasePart?): Vector3
+	local way = unitOr(ctx.direction, Vector3.zero)
+	if way ~= Vector3.zero then
+		return way
+	end
+	local by = ctx.attackerModel or (ctx.attacker and ctx.attacker.Character)
+	local from = if typeof(by) == "Instance" and by:IsA("Model") then RigUtil.getRoot(by) else nil
+	if root and from then
+		way = unitOr(flat(root.Position - from.Position), Vector3.zero)
+	end
+	if way == Vector3.zero and root then
+		way = -root.CFrame.LookVector
+	end
+	return unitOr(way, Vector3.new(0, 0, -1))
 end
 
 -- ── the roll ────────────────────────────────────────────────────────────────
@@ -685,12 +744,25 @@ function GoreService:evaluate(model: Model, ctx, overkill: number, maxHealth: nu
 	-- A survivor's corpse is a defibrillator target and a place their team
 	-- remembers. It ragdolls and it bleeds, but it never comes apart, because a
 	-- gibbed body is a teammate who cannot be brought back.
-	if RigUtil.isSurvivor(model) then
+	local survivor = RigUtil.isSurvivor(model)
+	local definition = InfectedConfig.get(model:GetAttribute(Attributes.Infected.Kind) or "")
+	local weapon = if ctx.weaponId then WeaponConfig.get(ctx.weaponId) else nil
+
+	--[[ Where bodies stay whole there is no roll at all. A melee weapon still has kills of its
+	     own, a player's included; a boss is only pushed, as it always was. ]]
+	if GoreConfig.staysWhole() then
+		if isFire(ctx, weapon) then
+			return (if survivor then LEVEL.None else LEVEL.Incinerate), nil
+		end
+		if weapon and weapon.class == "Melee" and not (definition and definition.isBoss) then
+			ctx.melee = MeleeKills.whole(model, ctx, weapon, wayOf(ctx, RigUtil.getRoot(model)))
+		end
 		return LEVEL.None, nil
 	end
 
-	local definition = InfectedConfig.get(model:GetAttribute(Attributes.Infected.Kind) or "")
-	local weapon = if ctx.weaponId then WeaponConfig.get(ctx.weaponId) else nil
+	if survivor then
+		return LEVEL.None, nil
+	end
 
 	--[[ Capped, and the cap is load-bearing rather than defensive. An uncapped
 	     ratio on a 50-health Common is 0.9 to 6.6 for any headshot at all, which
@@ -755,6 +827,18 @@ function GoreService:evaluate(model: Model, ctx, overkill: number, maxHealth: nu
 
 	if isExplosion(ctx, weapon) and SCORING.ExplosiveAlwaysGibs and mayBurst then
 		return LEVEL.Gib, nil
+	end
+
+	--[[ A melee weapon has kills of its own, and no roll. Not for a boss, which falls whole,
+	     and not for a skin full of something, which bursts whatever it was hit with. ]]
+	if mayCut and weapon and weapon.class == "Melee" then
+		if definition and definition.isBoss then
+			return LEVEL.None, nil
+		end
+		local _, motors = collectRig(model)
+		local plan = MeleeKills.plan(model, ctx, weapon, wayOf(ctx, RigUtil.getRoot(model)), motors)
+		ctx.melee = plan
+		return (if #plan.cuts > 0 then LEVEL.Dismember else LEVEL.None), plan.cuts[1]
 	end
 
 	-- A cutting weapon takes the limb it struck instead of bursting the body,
@@ -861,7 +945,7 @@ function GoreService:_pickSeverablePart(model: Model, ctx): string?
 end
 
 --[[
-	Whether nothing comes apart on this server: GoreConfig.Ceiling is at Clean, or
+	Whether nothing comes apart on this server: GoreConfig.Ceiling says so (Teen, Clean), or
 	everybody here has GORE at OFF.
 
 	Everybody, because it is one body and they all look at it. Somebody with GORE at
@@ -869,7 +953,7 @@ end
 	their own screen's blood away and not other people's.
 ]]
 function GoreService:_staysWhole(): boolean
-	if (GoreConfig :: any).Ceiling == "Clean" then
+	if GoreConfig.staysWhole() then
 		return true
 	end
 	local now = os.clock()
@@ -947,24 +1031,6 @@ local function struckAt(model: Model, ctx): (string?, Vector3?)
 	return part.Name, part.CFrame:PointToObjectSpace(at)
 end
 
---[[ Which way it was hit. Some of what kills does not say (a Brickbattle tool, a fall),
-     and then it is away from whoever did it, or out of its own back. ]]
-local function wayOf(ctx, root: BasePart?): Vector3
-	local way = unitOr(ctx.direction, Vector3.zero)
-	if way ~= Vector3.zero then
-		return way
-	end
-	local by = ctx.attackerModel or (ctx.attacker and ctx.attacker.Character)
-	local from = if typeof(by) == "Instance" and by:IsA("Model") then RigUtil.getRoot(by) else nil
-	if root and from then
-		way = unitOr(flat(root.Position - from.Position), Vector3.zero)
-	end
-	if way == Vector3.zero and root then
-		way = -root.CFrame.LookVector
-	end
-	return unitOr(way, Vector3.new(0, 0, -1))
-end
-
 -- ── the kill ────────────────────────────────────────────────────────────────
 
 local function newBody(model: Model): Body
@@ -1038,6 +1104,8 @@ function GoreService:processKill(model: Model, ctx, result, stray: boolean?)
 	     back into a plain fall here, after evaluate had decided they popped. ]]
 	local kind = model:GetAttribute(Attributes.Infected.Kind)
 	local archetype = InfectedConfig.get(kind or "")
+	-- Asked to burst, and staying whole: it is thrown as hard as one that would have.
+	local heavy = GoreConfig.staysWhole() and level == LEVEL.Gib
 	if level == LEVEL.Gib or level == LEVEL.Dismember then
 		local may = archetype == nil
 			or (if level == LEVEL.Gib then archetype.gibbable ~= false else archetype.dismemberable == true)
@@ -1102,8 +1170,23 @@ function GoreService:processKill(model: Model, ctx, result, stray: boolean?)
 		)
 	end
 
+	--[[ What a melee weapon does to it (MeleeKills), unless something above it has said
+	     otherwise since: SAVAGE bursts a body whatever it was hit with. ]]
+	local plan: MeleeKills.Plan? = if level ~= LEVEL.Gib then ctx.melee else nil
+	if plan == nil then
+		ctx.melee = nil
+	end
+	local gone: { BasePart }? = nil
+
+	local fling: Fling? = nil
+	if GoreConfig.staysWhole() then
+		fling, heavy = self:_flingFor(model, ctx, cause, plan, direction, push, position, heavy)
+	end
+
 	local applied = 0
-	if hold > 0 then
+	if GoreConfig.staysWhole() and hold <= 0 then
+		applied = self:_topple(model, direction * push, ctx.region, position, fling)
+	elseif hold > 0 then
 		--[[ No impulse on a held ragdoll. The knockback is the body's REACTION to
 		     being shot, and the clip is already performing one — applying it a
 		     second later would jerk a corpse that had finished falling. ]]
@@ -1114,6 +1197,16 @@ function GoreService:processKill(model: Model, ctx, result, stray: boolean?)
 		end)
 	elseif level == LEVEL.Gib then
 		applied = self:gib(model, direction, cause, ctx)
+	elseif plan then
+		applied, gone = self:_melee(body, plan, if level == LEVEL.Dismember then plan.cuts else EMPTY_LIST, {
+			at = position,
+			way = direction,
+			push = push,
+			region = ctx.region,
+		})
+		if #body.cuts == 0 then
+			level = LEVEL.None
+		end
 	else
 		if level == LEVEL.Dismember then
 			severed = severed or self:_pickSeverablePart(model, ctx)
@@ -1129,7 +1222,13 @@ function GoreService:processKill(model: Model, ctx, result, stray: boolean?)
 		end
 	end
 
-	self:_sound(body, level, position, hold)
+	-- What became of it, for whoever asked for something else.
+	if result then
+		result.goreLevel = level
+		result.severedPart = if level == LEVEL.Dismember then body.cuts[1] else nil
+	end
+
+	self:_sound(body, level, position, hold, plan)
 
 	-- The one event this death gets.
 	self:_emit({
@@ -1148,7 +1247,12 @@ function GoreService:processKill(model: Model, ctx, result, stray: boolean?)
 		count = if level == LEVEL.Gib then random:NextInteger(GIBS.CountMin, GIBS.CountMax) else nil,
 		decal = self:_rollDecal(BLOOD.DecalChanceOnKill),
 		kill = true,
-		hitStop = if stray then 0 else self:_hitStopFor(level, ctx),
+		hitStop = if stray then 0 else self:_hitStopFor(level, ctx, heavy),
+		head = if ctx.region == REGION.Head then true else nil,
+		heavy = if heavy then true else nil,
+		melee = if plan
+			then { kind = plan.kind, across = plan.across, finisher = plan.finisher, gone = gone }
+			else nil,
 		timeScale = HITSTOP.TimeScale,
 		attacker = ctx.attacker,
 	}, PRIORITY_KILL)
@@ -1170,12 +1274,15 @@ end
 
 --[[ Which freeze this kill earns. Gib beats headshot beats plain kill; the
      numbers themselves are GoreConfig.HitStop's and are not negotiable here. ]]
-function GoreService:_hitStopFor(level: string, ctx): number
+function GoreService:_hitStopFor(level: string, ctx, heavy: boolean): number
 	if not HITSTOP.Enabled then
 		return 0
 	end
-	if level == LEVEL.Gib then
+	if level == LEVEL.Gib or heavy or (ctx.melee and ctx.melee.finisher) then
 		return HITSTOP.GibSeconds
+	end
+	if ctx.melee and (level == LEVEL.Dismember or GoreConfig.staysWhole()) then
+		return HITSTOP.HeadshotKillSeconds
 	end
 	if ctx.region == REGION.Head then
 		return HITSTOP.HeadshotKillSeconds
@@ -1185,13 +1292,29 @@ end
 
 --[[ What it sounds like: the cut or the burst at once where it happens, and the body
      when it reaches the floor, which is a moment later and somewhere else. ]]
-function GoreService:_sound(body: Body, level: string, position: Vector3, hold: number)
+function GoreService:_sound(
+	body: Body,
+	level: string,
+	position: Vector3,
+	hold: number,
+	plan: MeleeKills.Plan?
+)
 	local audio = Registry.find("AudioService")
 	if not audio then
 		return
 	end
-	if level == LEVEL.Gib then
+	if GoreConfig.staysWhole() then
+		-- Nothing is cut and nothing bursts: the blow has been heard, and what is left is the fall.
+	elseif level == LEVEL.Gib then
 		audio:playAt(AudioConfig.Gore.Gib, position)
+	elseif plan and plan.kind ~= "Cut" then
+		if plan.kind == "Snap" or plan.kind == "Burst" or plan.kind == "Fold" then
+			audio:playAt(AudioConfig.Gore.Crush, position)
+		else
+			audio:playAt(AudioConfig.Gore.Slice, position)
+		end
+	elseif plan and level == LEVEL.Dismember and body.cuts[1] ~= "Head" then
+		audio:playAt(AudioConfig.Gore.Slice, position)
 	elseif level == LEVEL.Dismember then
 		audio:playAt(
 			if body.cuts[1] == "Head" then AudioConfig.Gore.Decapitate else AudioConfig.Gore.Dismember,
@@ -1344,14 +1467,21 @@ end
 	the hit region the kill landed on, and the only thing it decides is how long the
 	body stays — see GoreConfig.Corpse. `hit` is the rest of the shot: `at`, where it
 	landed; `cuts`, the limbs it takes off; `stiff`, for a body that is to fall in one
-	piece (see `gib`); and `lies`, for one that is on the floor already. All optional,
+	piece (see `gib`); `lies`, for one that is on the floor already; and `fling`, how one
+	that stays whole is thrown, instead of the push. All optional,
 	because plenty of callers ragdoll a body no shot was responsible for.
 ]]
 function GoreService:ragdoll(
 	model: Model,
 	impulse: Vector3?,
 	region: string?,
-	hit: { at: Vector3?, cuts: { string }?, stiff: boolean?, lies: boolean? }?
+	hit: {
+		at: Vector3?,
+		cuts: { string }?,
+		stiff: boolean?,
+		lies: boolean?,
+		fling: Fling?,
+	}?
 ): number
 	if not model or not model.Parent then
 		return 0
@@ -1368,6 +1498,12 @@ function GoreService:ragdoll(
 	end
 	body.fell = true
 
+	--[[ Here a limb is let go, whoever asks and why, so here it is refused. What a blast of
+	     Roblox's own has broken is put together first: it is read as it is found. ]]
+	local whole = GoreConfig.staysWhole()
+	if whole then
+		BodyPieces.mend(model)
+	end
 	local pieces = piecesOf(body)
 	local trunk = pieces.trunk
 	local root = pieces.root
@@ -1388,7 +1524,7 @@ function GoreService:ragdoll(
 		body.limbs[name] = BodyPieces.below(pieces, pieces.bones[name])
 		table.insert(body.cuts, name)
 	end
-	for _, name in hit and hit.cuts or EMPTY_LIST do
+	for _, name in if whole then EMPTY_LIST else hit and hit.cuts or EMPTY_LIST do
 		local inside = BodyPieces.cut(pieces, name)
 		if inside then
 			body.limbs[name] = inside
@@ -1468,7 +1604,16 @@ function GoreService:ragdoll(
 	local speed = 0
 	local thrown = Vector3.zero
 	local turn = Vector3.zero
-	if impulse and impulse.Magnitude > 0 then
+	local fling = hit and hit.fling
+	if fling then
+		thrown, turn = self:_flung(fling, centre, mass)
+		speed = thrown.Magnitude
+		carried = Vector3.new(
+			carried.X * FALL.Keep,
+			if carried.Y > 0 then carried.Y * FALL.Keep else carried.Y,
+			carried.Z * FALL.Keep
+		)
+	elseif impulse and impulse.Magnitude > 0 then
 		-- Mass decides how much of the weapon's knockback the body actually takes: a
 		-- Common and a Charger have to answer the same shot differently.
 		speed = math.min(impulse.Magnitude * (REFERENCE_BODY_MASS / mass), FALL.MaxSpeed)
@@ -1512,7 +1657,12 @@ function GoreService:ragdoll(
 
 	local stiffness = math.max(mass / REFERENCE_BODY_MASS, 0.2)
 	for _, socket in body.sockets do
-		socket.MaxFrictionTorque = FALL.JointFriction * stiffness
+		-- A headshot cuts the strings: nothing holds it up for that first moment.
+		socket.MaxFrictionTorque = (if fling and fling.head then FALL.JointSlack else FALL.JointFriction)
+			* stiffness
+	end
+	if fling and fling.head then
+		self:_snapHead(body, pieces, fling.way)
 	end
 
 	local definition = InfectedConfig.get(model:GetAttribute(Attributes.Infected.Kind) or "")
@@ -1537,6 +1687,200 @@ function GoreService:ragdoll(
 	Debris:AddItem(model, lifetime + LEAVING.Patience + LEAVING.Gone + DEBRIS_GRACE)
 
 	return speed
+end
+
+-- ── staying whole ───────────────────────────────────────────────────────────
+
+local function mixed(from: number, to: number, share: number): number
+	return from + (to - from) * share
+end
+
+--[[
+	How a body that stays whole is thrown, by what killed it, and whether that is the heavy
+	kind. Nil for a boss and for a death that nothing pushed (fire, a fall, claws): those go
+	down as they always have.
+
+	`heavy` on the way in is a kill that was to burst it, whatever the weapon: SAVAGE's.
+]]
+function GoreService:_flingFor(
+	model: Model,
+	ctx: any,
+	cause: string,
+	plan: MeleeKills.Plan?,
+	direction: Vector3,
+	push: number,
+	at: Vector3,
+	heavy: boolean
+): (Fling?, boolean)
+	local definition = InfectedConfig.get(model:GetAttribute(Attributes.Infected.Kind) or "")
+	if cause == "Fire" or push <= 0 or (definition and definition.isBoss) then
+		return nil, false
+	end
+	local root = RigUtil.getRoot(model)
+	local way = unitOr(flat(direction), unitOr(flat(randomSpin(1)), Vector3.xAxis))
+	local head = ctx.region == REGION.Head
+	local scale = if plan and plan.finisher then THROW.Finisher else 1
+	if plan and heavy then
+		scale = THROW.Savage
+	end
+
+	local row: GoreConfig.Throw
+	-- 1 or -1: which way about its own height.
+	local side = if random:NextNumber() < 0.5 then -1 else 1
+	if plan and plan.kind == "Smash" then
+		row = THROW.Blunt
+		way = unitOr(way * MELEE.Along + plan.across * MELEE.Aside, way)
+		heavy = true
+	elseif plan then
+		row = if plan.kind == "Jab" then THROW.Stab else THROW.Blade
+		-- The near side of it goes with the blade.
+		side = if way:Cross(plan.across).Y > 0 then -1 else 1
+		heavy = heavy or plan.finisher
+	elseif cause == "Explosion" then
+		row = THROW.Explosion
+		heavy = true
+	elseif heavy then
+		row = THROW.Near
+	elseif cause == "Shotgun" and ctx.distance < SCORING.ShotgunGibRange then
+		row = THROW.Near
+		heavy = true
+	elseif head then
+		row = THROW.Head
+	elseif cause == "Shotgun" then
+		row = THROW.Far
+	else
+		row = if cause == "Small" then THROW.Small else THROW.Rifle
+	end
+
+	if root and row.Push then
+		-- The side it went in at is pushed back, and dead center is either.
+		local turns = (at - root.Position):Cross(way).Y
+		if math.abs(turns) > 0.1 then
+			side = math.sign(turns)
+		end
+	end
+	local out = row.Out or math.clamp(push, (row.Push :: { number })[1], (row.Push :: { number })[2])
+	local up, over = row.Up, row.Over
+	if row == THROW.Near and ctx.distance > SCORING.ShotgunGibRange * 0.5 then
+		-- Heels over head at the closest, and less of it with every step back.
+		local share = math.clamp(ctx.distance / SCORING.ShotgunGibRange - 0.5, 0, 0.5)
+		out, up, over =
+			mixed(out, THROW.Far.Out :: number, share),
+			mixed(up, THROW.Far.Up, share),
+			mixed(over, THROW.Far.Over, share)
+	end
+	return {
+		way = way,
+		out = out * scale,
+		up = up * scale,
+		over = over * scale,
+		round = row.Round * side * scale,
+		head = head and not heavy and (plan == nil or plan.kind ~= "Smash"),
+	},
+		heavy
+end
+
+--[[
+	The speed and the turn a fling comes to for a body of that weight, where it stands.
+
+	What it may not do is leave the room: up no further than there is air over it, and not
+	over a wall that it would hit lower down. The rays go by the rules of a dead body, so
+	they stop on what would stop it.
+]]
+local flightRay = RaycastParams.new()
+flightRay.CollisionGroup = "Debris"
+flightRay.IgnoreWater = true
+
+function GoreService:_flung(fling: Fling, centre: Vector3, mass: number): (Vector3, Vector3)
+	local share = math.clamp(REFERENCE_BODY_MASS / mass, 0.1, 1.15)
+	local gravity = math.max(Workspace.Gravity, 1)
+	local out = math.min(fling.out * share, FALL.MaxSpeed)
+	local rise = math.min((fling.up * share) ^ 2 / (2 * gravity), THROW.MaxRise)
+	if rise > 0.5 then
+		local over = Workspace:Raycast(centre, Vector3.yAxis * (rise + THROW.Overhead), flightRay)
+		if over then
+			rise = math.max(over.Distance - THROW.Overhead, 0)
+		end
+	end
+	local up = math.sqrt(2 * gravity * rise)
+	if up > THROW.LowWall then
+		-- As far as it flies, and the length of a body.
+		local far = fling.way * (out * (2 * up / gravity + 0.2) + 2)
+		local low = Workspace:Raycast(centre, far, flightRay)
+		if low and not Workspace:Raycast(centre + Vector3.yAxis * (rise + 2), far, flightRay) then
+			up = THROW.LowWall
+		end
+	end
+	-- A heavy one turns less too, though not as much less.
+	local eased = math.sqrt(share)
+	return fling.way * out + Vector3.yAxis * up,
+		Vector3.yAxis:Cross(fling.way) * (fling.over * eased) + Vector3.yAxis * (fling.round * eased)
+end
+
+--[[ Lets it go, in one piece. In a crowd it does not bend either: the budget for what moves
+     is the same one a burst has (see `gib`), and one that cannot bend has to be tipped. ]]
+function GoreService:_topple(
+	model: Model,
+	impulse: Vector3,
+	region: string?,
+	at: Vector3,
+	fling: Fling?
+): number
+	local crowded = self:_countMoving() >= BUDGET.MaxMovingPieces
+	if crowded and fling then
+		fling.over = math.max(fling.over, TOPPLE)
+		fling.head = false
+	end
+	return self:ragdoll(model, impulse, region, { at = at, stiff = crowded and fling ~= nil, fling = fling })
+end
+
+-- A headshot: the head goes back the way the round went, with nothing in the neck to stop it early.
+function GoreService:_snapHead(body: Body, pieces: BodyPieces.Pieces, way: Vector3)
+	local head = pieces.bones.Head
+	if not head or not table.find(body.loose, head) then
+		return
+	end
+	for _, socket in body.sockets do
+		if socket.Parent == head then
+			socket.UpperAngle = THROW.SnapAngle
+			socket.MaxFrictionTorque = 0
+		end
+	end
+	head.AssemblyAngularVelocity += Vector3.yAxis:Cross(way) * THROW.Snap
+end
+
+-- What a blast of Roblox's own has broken within reach of it, the living and the dead.
+function GoreService:_mendRound(at: Vector3, reach: number)
+	local function mend(model: Model?, limp: boolean)
+		local root = if model then RigUtil.getRoot(model) else nil
+		if model and root and (root.Position - at).Magnitude <= reach then
+			BodyPieces.mend(model, limp)
+		end
+	end
+	local infected = Registry.find("InfectedService")
+	if infected then
+		for _, model in infected:getAlive() do
+			mend(model, false)
+		end
+	end
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		if character and not table.find(self._survivorBodies, character) then
+			mend(character, false)
+		end
+	end
+	for _, body in self._ragdolls do
+		if not body.settled then
+			mend(body.model, true)
+		end
+	end
+end
+
+-- Whoever makes a body says so, for the day a blast takes its joints (BodyPieces.remember).
+function GoreService:remember(model: Model)
+	if GoreConfig.staysWhole() then
+		BodyPieces.remember(model)
+	end
 end
 
 -- ── coming apart ────────────────────────────────────────────────────────────
@@ -1578,15 +1922,16 @@ local function sideOf(limb: BasePart, trunk: BasePart, along: Vector3): Vector3
 end
 
 --[[ One limb leaves a body that stays whole otherwise: down the shot, out to the side,
-     and up, so that it lands beside it and not across the street. ]]
-function GoreService:_throwLimb(body: Body, name: string, direction: Vector3, push: number)
+     and up, so that it lands beside it and not across the street. `toward` is the side, for
+     what a blade took along. ]]
+function GoreService:_throwLimb(body: Body, name: string, direction: Vector3, push: number, toward: Vector3?)
 	local limb = piecesOf(body).bones[name]
 	local trunk = body.trunk
 	if not limb or not trunk then
 		return
 	end
 	local along = unitOr(flat(direction), Vector3.zero)
-	local aside = sideOf(limb, trunk, along)
+	local aside = toward or sideOf(limb, trunk, along)
 	local speed = math.clamp(push, LIMBS.LimbImpulse, LIMBS.LimbImpulseMax)
 	throwPiece(
 		body,
@@ -1595,6 +1940,158 @@ function GoreService:_throwLimb(body: Body, name: string, direction: Vector3, pu
 			+ (along * LIMBS.LimbAlong + aside * LIMBS.LimbAside + Vector3.yAxis * LIMBS.LimbUp) * speed,
 		spinFor(limb, LIMBS.LimbSpin)
 	)
+end
+
+--[[
+	A melee weapon's kill (MeleeKills says which). Returns the launch speed, and the parts a
+	burst head was made of: each screen that shows gore hides those and puts meat in their
+	place, and one with GORE at OFF keeps a head that has only snapped round.
+
+	A crowd's kills are not worth hundreds of loose pieces: past the budget one cut is made
+	and the rest of the body goes over in one, as in `gib`.
+]]
+function GoreService:_melee(
+	body: Body,
+	plan: MeleeKills.Plan,
+	cuts: { string },
+	blow: { at: Vector3, way: Vector3, push: number, region: string }
+): (number, { BasePart }?)
+	local model = body.model
+	if GoreConfig.staysWhole() then
+		return self:ragdoll(model, blow.way * blow.push, blow.region, { at = blow.at }), nil
+	end
+	local pieces = piecesOf(body)
+	local across = plan.across
+	local along = unitOr(flat(blow.way), Vector3.zero)
+	local crowded = self:_countMoving() >= BUDGET.MaxMovingPieces
+
+	local taken: { string } = {}
+	local waist = if plan.halves then BodyPieces.waist(pieces) else nil
+	for _, name in if waist and #cuts > 0 then { waist } else cuts do
+		if #taken == 0 or not crowded then
+			table.insert(taken, name)
+		end
+	end
+
+	local gone: { BasePart }? = nil
+	if plan.kind == "Burst" and pieces.bones.Head and not self:_staysWhole() then
+		BodyPieces.mark(pieces, "Head")
+		gone = BodyPieces.partsOf(pieces, { [pieces.bones.Head] = true })
+	end
+
+	-- A blunt one throws the body the way the swing went; the others only push it over.
+	local way, push = blow.way, blow.push
+	if plan.kind == "Cut" or plan.kind == "Throat" or plan.kind == "Stab" then
+		push *= MELEE.EdgePush
+	else
+		way = unitOr(along * MELEE.Along + across * MELEE.Aside, along)
+	end
+	local speed =
+		self:ragdoll(model, way * push, blow.region, { at = blow.at, cuts = taken, stiff = crowded })
+	local trunk = body.trunk
+	if not trunk then
+		return speed, gone
+	end
+
+	-- Everything that did not come off, as `throwPiece` wants it.
+	local rest: { [BasePart]: boolean } = {}
+	for _, top in body.loose do
+		rest[top] = true
+		for _, inside in body.limbs do
+			if inside[top] then
+				rest[top] = nil
+				break
+			end
+		end
+	end
+
+	if plan.halves and #body.cuts > 0 then
+		--[[ The upper half slides off along the cut and tips over that way; the legs stay about
+		     where they were, and give way. Which of the two is "what came off" is the rig's. ]]
+		local upper, lower = rest, {}
+		for _, name in taken do
+			for bone in body.limbs[name] or {} do
+				lower[bone] = true
+			end
+		end
+		if waist == "UpperTorso" then
+			upper, lower = lower, upper
+		end
+		local carried = body.carried * FALL.Keep
+		local chest = pieces.bones.UpperTorso or trunk
+		local slide = carried
+			+ across * MELEE.HalfAcross
+			+ along * MELEE.LegsDrag
+			+ Vector3.yAxis * MELEE.HalfUp
+		local roll = Vector3.yAxis:Cross(across) * MELEE.HalfRoll
+		local hips = pieces.bones.LowerTorso or trunk
+		local feet = hips.Position - Vector3.yAxis * (HIPS * hips.Size.X / 2)
+		local sink = Vector3.yAxis:Cross(unitOr(-across - along, -across)) * (MELEE.LegsTip * 0.28)
+		for _, top in body.loose do
+			if lower[top] then
+				if waist then
+					-- Hips and legs as one thing, over the feet it still stands on.
+					top.AssemblyLinearVelocity = carried + sink:Cross(top.AssemblyCenterOfMass - feet)
+					top.AssemblyAngularVelocity = sink
+					continue
+				end
+				--[[ A leg that is one box: over the outside of its foot, away from the other leg, since
+				     two that lean on each other stay up. It stands there for good if it is tipped
+				     any slower, or over a corner. ]]
+				local over = unitOr(flat(top.Position - trunk.Position), -across)
+				local tip = Vector3.yAxis:Cross(over) * MELEE.LegsTip
+				top.AssemblyLinearVelocity = carried + tip:Cross(Vector3.yAxis * (top.Size.Y / 2))
+				top.AssemblyAngularVelocity = tip
+			elseif upper[top] then
+				-- As one thing round its own chest, the head and the arms with it.
+				top.AssemblyLinearVelocity = slide + roll:Cross(top.AssemblyCenterOfMass - chest.Position)
+				top.AssemblyAngularVelocity = roll
+			end
+		end
+		return speed, gone
+	end
+
+	for _, name in taken do
+		local limb = pieces.bones[name]
+		if not body.limbs[name] or not limb then
+			continue
+		elseif name == "Head" then
+			throwPiece(
+				body,
+				body.limbs[name],
+				body.carried * FALL.Keep
+					+ across * MELEE.HeadAcross
+					+ along * MELEE.LegsDrag
+					+ Vector3.yAxis * MELEE.HeadUp,
+				spinFor(limb, LIMBS.LimbSpin, Vector3.yAxis:Cross(across))
+			)
+		else
+			self:_throwLimb(body, name, blow.way, push)
+		end
+	end
+
+	if plan.kind == "Snap" or plan.kind == "Burst" then
+		-- Round the neck, the way the bat went on through it.
+		local head = pieces.bones.Head
+		for _, socket in body.sockets do
+			if socket.Parent == head then
+				socket.TwistLowerAngle, socket.TwistUpperAngle = -MELEE.SnapTwist, MELEE.SnapTwist
+				socket.MaxFrictionTorque = 0
+			end
+		end
+		if head and rest[head] then
+			local round = math.sign(along:Cross(across).Y)
+			head.AssemblyAngularVelocity += Vector3.yAxis * (round * MELEE.SnapSpin)
+		end
+	elseif plan.kind == "Fold" and not crowded then
+		-- The middle goes with the bat and its ends come after: that is a body folding over it.
+		local thrown = trunk.AssemblyLinearVelocity - body.carried
+		for _, top in body.loose do
+			local off = math.abs(top.Position.Y - blow.at.Y) / math.max(trunk.Size.Magnitude, 0.5)
+			top.AssemblyLinearVelocity -= thrown * (MELEE.Trail * math.clamp(off, 0, 1))
+		end
+	end
+	return speed, gone
 end
 
 -- How many loose pieces the server is moving, over every body still falling.
@@ -1621,6 +2118,10 @@ function GoreService:gib(model: Model, direction: Vector3, cause: string, ctx: a
 	if not body then
 		body = newBody(model)
 		self._bodies[model] = body
+	end
+	if self:_staysWhole() then
+		-- Whoever asks: `processKill` never does.
+		return self:ragdoll(model, unitOr(direction, Vector3.zero) * TEAR.Other.Out[1], ctx and ctx.region)
 	end
 	local plan = TEAR[cause] or TEAR.Other
 	local pieces = piecesOf(body)
@@ -2002,6 +2503,9 @@ function GoreService:_ragdollSurvivor(model: Model, impulse: Vector3?): number
 		return 0
 	end
 
+	if GoreConfig.staysWhole() then
+		BodyPieces.mend(model)
+	end
 	local parts, motors, children = collectRig(model)
 	-- Mass is read BEFORE makeDebris, which marks parts massless.
 	local mass = RigUtil.getMass(model)

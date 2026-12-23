@@ -405,6 +405,16 @@ function GoreWounds.hit(
 			1
 		)
 		return
+	elseif kind == "Throat" then
+		-- Level, from side to side under the chin.
+		mark(
+			model,
+			part,
+			frame * CFrame.Angles(0, math.rad(90 + rng:NextNumber(-9, 9)), 0),
+			GoreShapes.slash(half.X * 1.5),
+			1
+		)
+		return
 	elseif kind == "Bruise" then
 		mark(model, part, frame, GoreShapes.bruise(rng, size), 1)
 		return
@@ -475,7 +485,11 @@ local function limbEnd(limb: BasePart, joint: Vector3?): (CFrame, number, number
 		return frame, neck, neck
 	end
 	local axis = Vector3.yAxis
-	if half.X > half.Y * 1.15 and half.X >= half.Z then
+	if limb.Name == "UpperTorso" or limb.Name == "LowerTorso" then
+		-- Half a trunk is wider than it is long, and is cut across all the same.
+		axis = if joint and joint.Y < 0 then -axis else axis
+		return faceAlong(axis, axis * half, half * 2)
+	elseif half.X > half.Y * 1.15 and half.X >= half.Z then
 		axis = Vector3.xAxis
 	elseif half.Z > half.Y * 1.15 and half.Z > half.X then
 		axis = Vector3.zAxis
@@ -698,6 +712,8 @@ function GoreWounds.cut(
 	local size = trunkPart.Size
 	if round then
 		x, z = math.min(x * 1.06, size.X * 0.9), math.min(z, size.Z * 0.9)
+	elseif name == "UpperTorso" or name == "LowerTorso" then
+		x, z = math.min(x, size.X * 0.97), math.min(z, size.Z * 0.97)
 	end
 	local frame, shell = socket(trunkPart, name, if onTrunk then onTrunk.CFrame else nil, x, z)
 	newStump(model, trunkPart, frame, {
@@ -709,6 +725,41 @@ function GoreWounds.cut(
 		skin = trunkPart.Color,
 	}, seed + 1, near)
 	return { host = trunkPart, at = frame, size = math.min(x, z) }
+end
+
+--[[ Where a cut throat bleeds from, for `drip` and the jets: under the chin, in front. ]]
+function GoreWounds.throat(model: Instance): Opening?
+	local head = model:FindFirstChild("Head", true)
+	if not head or not head:IsA("BasePart") or head.Transparency >= UNSEEN then
+		return nil
+	end
+	local half = skinOf(head)
+	local at =
+		CFrame.fromMatrix(Vector3.new(0, -half.Y * 0.8, -half.Z), Vector3.xAxis, Vector3.new(0, 0.3, -1).Unit)
+	return { host = head, at = at, size = half.X }
+end
+
+--[[ A skull that did not survive the blow, on this screen: what the head was made of goes,
+     and its neck is open. The meat that takes its place is GoreMeat's. ]]
+function GoreWounds.burstHead(parts: { any })
+	for _, part in parts do
+		if typeof(part) ~= "Instance" or not part:IsA("BasePart") then
+			continue
+		end
+		part.Transparency = 1
+		for _, thing in part:GetDescendants() do
+			if thing:IsA("Decal") then
+				thing.Transparency = 1
+			elseif
+				thing:IsA("ParticleEmitter")
+				or thing:IsA("Light")
+				or thing:IsA("Fire")
+				or thing:IsA("Beam")
+			then
+				thing.Enabled = false
+			end
+		end
+	end
 end
 
 -- ── what drips ──────────────────────────────────────────────────────────────

@@ -33,6 +33,7 @@ local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local HelpClock = require(script.Parent.HelpClock)
+local KillTally = require(script.Parent.KillTally)
 local TouchLayout = require(script.Parent.TouchLayout)
 
 local COLOR = UITheme.Color
@@ -230,6 +231,13 @@ function TeamPanel.paint(record: Panel)
 		then COLOR.TextDim
 		elseif drained then COLOR.TextSecondary
 		else record.identity
+	KillTally.paint(record)
 end
+
+--[[ The number of kills at a panel's end (UI/KillTally): built with it, and stepped
+     with it. From here because it is about whose panel it is, and HudController has
+     no room for another require. ]]
+TeamPanel.attach = KillTally.attach
+TeamPanel.step = KillTally.step
 
 return TeamPanel

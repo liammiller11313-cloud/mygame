@@ -179,7 +179,7 @@ local activeModifier: any = nil
      round and mean nothing in any other mode. ]]
 local campaignFinale = false -- the finale's waves have replaced the ladder
 local campaignCutsceneAt = 0 -- serverNow() the round began holding for the cutscene, 0 none
-local lastBudget: { any }? = nil -- the last setWaveBudget arguments, for refreshBudget
+local lastBudget: { any }? = nil -- the last setWaveBudget arguments and its headcount, for refreshBudget
 local lastLine: { any }? = nil -- { kind, entry, seconds } the objective line was last composed from
 --[[ Who LEAVE MATCH took out of the round running now, with a body or a corpse
      to their name. Leaving is final for the round: they can watch the rest of
@@ -478,13 +478,9 @@ local function setWaveBudget(
 	spawnRateScale: number,
 	maxSpecials: number,
 	specialInterval: number,
-	isBreather: boolean
+	isBreather: boolean,
+	headcount: number? -- refreshBudget's: the one the running phase started with
 )
-	-- Kept for refreshBudget, which re-applies it when Campaign's dark spreads.
-	if mode == CAMPAIGN then
-		lastBudget = { populationScale, spawnRateScale, maxSpecials, specialInterval, isBreather }
-	end
-
 	local director = Registry.find("DirectorService")
 	if not director then
 		return
@@ -512,11 +508,10 @@ local function setWaveBudget(
 		is the one seam a wave's numbers cross on their way to the thing that
 		spends them, so a scale that has to be right has to be right once.
 
-		Every number in the wave table is written against a full team, and until
-		now nothing divided them by anything — a solo player got four players'
-		horde and, far worse, four players' specials. See
-		GameModeConfig.Headcount: a pin needs a teammate to break, so alone the
-		first Hunter of the round ends it.
+		Every number in the wave table is written against a full team of four.
+		GameModeConfig.Headcount says what each other number of players gets of
+		it. Read once at the top of each phase, so somebody joining or leaving
+		moves the next one and never the wave that is running.
 
 		Counted off the ROSTER rather than off who is still upright. Scaling on
 		the living would soften the round the moment somebody went down, which
@@ -526,10 +521,17 @@ local function setWaveBudget(
 	     dead or alive, and not whoever is connected. A player sitting in the
 	     menu used to scale the wave as if they were in it. ]]
 	local survivors = Registry.find("SurvivorService")
-	local roster = if survivors and typeof(survivors.getRosterCount) == "function"
-		then survivors:getRosterCount()
-		else #Players:GetPlayers()
+	local roster = headcount
+		or (
+			if survivors and typeof(survivors.getRosterCount) == "function"
+				then survivors:getRosterCount()
+				else #Players:GetPlayers()
+		)
 	local crew = GameModeConfig.headcountRow(roster)
+	-- Kept for refreshBudget, which re-applies it when Campaign's dark spreads.
+	if mode == CAMPAIGN then
+		lastBudget = { populationScale, spawnRateScale, maxSpecials, specialInterval, isBreather, roster }
+	end
 
 	--[[ And Campaign's dark spreading: every light tower that has been lit and
 	     is out again leans on the horde a little harder (CampaignService
@@ -564,6 +566,7 @@ local function setWaveBudget(
 		specialInterval = specialInterval / math.max(crew.specialPace, 0.05),
 		waveIndex = waveIndex,
 		isBreather = isBreather,
+		headcount = roster,
 	})
 end
 
@@ -2677,7 +2680,9 @@ end
 --[[ Hands the Director the current phase's budget again, so a change in
      CampaignService.getPressureScale (a light tower going out, or coming back)
      reaches the horde now rather than at the next phase. Not once the round is
-     holding for the cutscene, whose budget is nothing. ]]
+     holding for the cutscene, whose budget is nothing. For the same number of
+     players as the phase began with: somebody who joins or leaves in the middle
+     of a wave counts from the next phase on, here as everywhere. ]]
 function RoundService:refreshBudget()
 	if mode ~= CAMPAIGN or not self:isRunning() or not lastBudget or campaignCutsceneAt > 0 then
 		return

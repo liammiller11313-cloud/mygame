@@ -632,6 +632,7 @@ local function createPanel(target: Player)
 	--[[ BLEED BARS. The chunk, the shine and the panel's punch scale are built
 	     here, with the panel, so that a hit never creates anything. ]]
 	BarFx.attach(record)
+	TeamPanel.attach(record)
 	return record
 end
 
@@ -2157,6 +2158,8 @@ local function update(dt: number)
 
 		-- BLEED BARS: the frame's hit or heal, a teammate down, a revive.
 		BarFx.step(record, dt, now)
+		-- And how many they have killed.
+		TeamPanel.step(record, dt)
 	end
 
 	if state.reloading then
@@ -2781,6 +2784,12 @@ function HudController:getPanelTop(): number?
 	end
 	local screen = TouchLayout.now()
 	return screen.height - TouchLayout.panelFoot(screen) - state.panelRise - LAYOUT.BorderThickness
+end
+
+--[[ How far in from the right edge the hotbar's own left end is, in ScaleLayer pixels.
+     The papers the team has read are a tile beside it (UI/NotesController). ]]
+function HudController:getHotbarLeft(): number
+	return LAYOUT.ScreenMargin + (if hotbarHolder then hotbarHolder.Size.X.Offset else 0)
 end
 
 --[[ TouchController calls this when an ability's button comes or goes: the feed

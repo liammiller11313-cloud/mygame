@@ -1,7 +1,7 @@
 # Leaderboards
 
-Three global boards, every server, all time — plus the player tag that goes on a
-row. `RANKS` on the main menu.
+Three global boards, every server, all time — plus one about the server you are in,
+and the player tag that goes on a row. `RANKS` on the main menu and on the PAUSE list.
 
 | Board | What it ranks | Shape |
 |---|---|---|
@@ -16,6 +16,18 @@ first-time player can take a top rank in an afternoon; VICTORIES is persistence,
 which is not the same thing; BODY COUNT rewards nothing but time and everybody
 knows it, which is exactly why it should exist and exactly why it must not be
 the only one.
+
+### THIS SERVER
+
+The first tab: who has killed the most zombies here this round, highest first, live
+(twice a second while somebody looks). It reads `Attributes.Player.RoundKills` of everybody
+in the server, the same number that stands beside each health bar and on the results, so the
+three cannot disagree. Everybody on this server is in it, somebody in the menu too. Two with
+the same number share the place. Between rounds it keeps the last round's numbers and says so.
+
+It is not one of `LeaderboardConfig.Boards`: it has no store, no remote and no season, and it
+works where the global boards are off (Studio). Opened during a round, RANKS starts on it until
+the player has chosen a tab of their own.
 
 ---
 

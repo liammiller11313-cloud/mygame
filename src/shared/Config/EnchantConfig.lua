@@ -64,6 +64,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Enums = require(Shared.Enums)
+local GoreConfig = require(Shared.Config.GoreConfig)
 
 local EnchantConfig = {}
 
@@ -223,7 +224,10 @@ local DEFINITIONS: { [string]: Enchant } = {
 	[Enums.Enchant.Savage] = {
 		id = Enums.Enchant.Savage,
 		displayName = "SAVAGE",
-		blurb = "Hits far harder, and takes bodies apart.",
+		-- It says what this place does: no body comes apart under GoreConfig.Ceiling "Teen".
+		blurb = if GoreConfig.staysWhole()
+			then "Hits far harder, and throws bodies around."
+			else "Hits far harder, and takes bodies apart.",
 		color = Color3.fromRGB(198, 62, 62),
 		damageScale = 1.4,
 		alwaysGibs = true,

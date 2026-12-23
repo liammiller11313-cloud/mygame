@@ -101,14 +101,18 @@ SettingsConfig.Definitions = table.freeze({
 	},
 	{
 		key = "gore",
-		label = "GORE",
+		--[[ Under GoreConfig.Ceiling "Teen" bodies stay whole, so the row is about blood alone and
+		     says so. The key stays, and with it what somebody had: whoever had OFF has OFF. ]]
+		label = if GoreConfig.Ceiling == "Teen" then "BLOOD" else "GORE",
 		category = "GRAPHICS",
 		kind = "choice",
 		-- What GoreConfig.Ceiling leaves of FULL, LOW and OFF, the most first.
 		options = GoreConfig.choices(),
 		default = GoreConfig.choices()[1],
 		-- Honest about its reach: heads and limbs are the server's and still come off.
-		blurb = "LOW: half the blood, no meat or bone. OFF: no blood at all.",
+		blurb = if GoreConfig.Ceiling == "Teen"
+			then "A small puff and a small stain. OFF: no blood at all."
+			else "LOW: half the blood, no meat or bone. OFF: no blood at all.",
 	},
 	--[[ The one setting most likely to be the difference between playing this
 	     game and giving up on it. AtmosphereService ends the round in the dark,
@@ -192,6 +196,16 @@ SettingsConfig.Definitions = table.freeze({
 		kind = "toggle",
 		default = true,
 		blurb = "Level and today's orders, top-left, during a round.",
+	},
+	--[[ How many each of the team has killed this round, beside the health bars
+	     (UI/KillTally). The results say it at the end either way. ]]
+	{
+		key = "killCounter",
+		label = "KILL COUNTER",
+		category = "GRAPHICS",
+		kind = "toggle",
+		default = true,
+		blurb = "Zombies you and your team have killed this round.",
 	},
 	--[[ Teammates' service tags over their heads (NametagController): the chip,
 	     the name and, between waves, the title. COMPACT keeps the chip and the
@@ -493,6 +507,16 @@ SettingsConfig.Definitions = table.freeze({
 		kind = "keybind",
 		default = "",
 		action = "Requisitions",
+	},
+	-- A controller has it on the view button held, like the abilities, and a touch screen on its tile.
+	{
+		key = "bindNotes",
+		label = "NOTES",
+		category = "CONTROLS",
+		kind = "keybind",
+		default = "",
+		action = "Notes",
+		blurb = "The papers your team has read. Opens the last one.",
 	},
 	--[[ One row per ability slot. Written out rather than generated because this
 	     table is a frozen literal read by a panel that walks it. A controller

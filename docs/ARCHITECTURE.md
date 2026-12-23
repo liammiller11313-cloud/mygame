@@ -314,11 +314,14 @@ BallisticsService:resolveShot(shooter: Player, origin: Vector3, direction: Vecto
 ### `Combat/MeleeService.lua` → `"MeleeService"`
 Handles `Remotes.Event.SwingMelee` and `Remotes.Event.Shove`.
 ```lua
-MeleeService:swing(player: Player, origin: Vector3, direction: Vector3)
+MeleeService:swing(player: Player, origin: Vector3, direction: Vector3, claimsLunge: boolean?, side: number?)
 MeleeService:shove(player: Player, origin: Vector3, direction: Vector3)
 ```
-Melee sweeps a cone and damages up to `penetration` targets, with a strong
-dismemberment bias. Shove deals no damage: it staggers everything in
+Melee sweeps a cone and damages up to `penetration` targets. What a kill looks like
+is `Combat/MeleeKills`': the weapon, the way the swing went (`side`, 1 to the right on
+the swinger's screen) and the height it met the body at decide it, and nothing is
+rolled. From behind, or on one that was staggering, it is a finisher: the big version,
+and a word on `HitConfirmed` (`finisher`) that `UI/KillConfirm` shows. Shove deals no damage: it staggers everything in
 `GameConfig.Shove.Arc`, frees a pinned teammate, and applies shove fatigue.
 
 ### `Combat/GoreService.lua` → `"GoreService"`
@@ -326,9 +329,10 @@ dismemberment bias. Shove deals no damage: it staggers everything in
 GoreService:evaluate(model: Model, ctx: DamageContext, overkill: number, maxHealth: number): (string, string?)
     -- returns (Enums.GoreLevel, severedPartName?)
 GoreService:processKill(model: Model, ctx: DamageContext, result: DamageResult)
-GoreService:ragdoll(model: Model, impulse: Vector3?, region: string?, hit: { at, cuts, stiff, lies }?): number
+GoreService:ragdoll(model: Model, impulse: Vector3?, region: string?, hit: { at, cuts, stiff, lies, fling }?): number
 GoreService:spawnBlood(position: Vector3, normal: Vector3, direction: Vector3, scale: number, model: Model?, ctx: DamageContext?)
 GoreService:has(model: Model): boolean              -- is this dead body in its hands
+GoreService:remember(model: Model)                  -- whoever makes a body, for BodyPieces.mend
 GoreService:clear()                                 -- every dead body at once (a new map does it)
 GoreService:getActiveCounts(): { ragdolls: number, leaving: number, moving: number, suppressed: number }
 ```
@@ -338,8 +342,22 @@ head off and never bursts the rest, at any range, and a shotgun blast from
 `ShotgunGibRange` (10 studs) or further bursts nothing that can lose a limb: it takes
 a limb, or the body falls whole. A kind
 that cannot be cut up (the Boomer) goes by the score and its own threshold at any
-range, and an explosion bursts anything that can burst. With `GoreConfig.Ceiling`
-at `Clean`, or GORE at OFF for everybody on the server, nothing comes apart.
+range, and an explosion bursts anything that can burst. With GORE at OFF for
+everybody on the server, nothing comes apart.
+
+**All of that is `GoreConfig.Ceiling = "Full"`. The published game is `"Teen"`, and
+there no body comes apart, whoever it was and whatever killed it.**
+`GoreConfig.staysWhole()` is the one question about it, for the server, every screen
+and every line of text that promises something. It is decided where every death goes
+through (`processKill`; `ragdoll` and `gib` refuse a cut too) and not by the roll.
+What killed a body is told by how it is thrown (`GoreConfig.Throw`): heels over head by
+a shotgun up close, round the side a rifle hit, straight down with the head snapped
+back, up and out by a blast, spun the way a blade went, off its feet along a bat's
+swing. `GoreService:_flung` holds a throw under a ceiling and this side of a low wall.
+`MeleeKills.whole` has the three melee kills and their words (SNEAK KILL, SLASHED,
+SMASHED). A Classic rocket is Roblox's own `Explosion`, which breaks the joints of the
+living too: `BodyPieces.remember` writes a rig down when it is made and `mend` puts it
+together again. `scripts/audit.py` check 41 holds the ceiling where it is.
 
 **No killed zombie vanishes.** What the server does with a body:
 
@@ -355,6 +373,11 @@ at `Clean`, or GORE at OFF for everybody on the server, nothing comes apart.
   part belongs to which piece on any rig, however it was put together. The Boomer
   and the Bacteria Monster lose their trunk instead; the Tank and the Metallic never
   come apart.
+- **A melee weapon has kills of its own** (`GoreConfig.Melee`): a long blade takes a
+  head, an arm, a leg or the body in two (at the waist on R15, through the hips on R6),
+  a knife takes nothing off, a blunt one throws the body or bursts the head. A burst
+  head is hidden by each screen and not by the server (`melee.gone` in the event), so
+  one with GORE at OFF or LOW keeps it. Bosses fall whole and a Boomer still bursts.
 - **It is anchored when every piece has come to rest,** and from then on costs draw
   calls and nothing else.
 - **It goes when nobody is looking** (`GoreConfig.Leaving`): when its time is up, or
@@ -488,6 +511,13 @@ DirectorService.pacingChanged: Signal       -- (newState, oldState)
 Implements the intensity model and pacing machine from `DirectorConfig`
 verbatim. Population is a *target to trickle toward*, never a dump. Broadcasts
 `DirectorEvent` for music cues and writes `Attributes.Game.PacingState`.
+
+How many players the round is for (`SurvivorService:getRosterCount`, the dead counted,
+the menu not) picks one row of `GameModeConfig.Headcount`, one to eight: how many Commons,
+how fast, how many specials and how often, boss health, Tank packs, panics, nests and the
+bonus goal. `RoundService` reads it at the top of each phase and hands it to the Director
+with the wave's budget, so somebody joining or leaving moves the next wave, never the one
+that is running. A new number that depends on the crew is a new column there.
 
 ### `Director/SpawnPlacement.lua`
 ```lua
@@ -744,6 +774,7 @@ Same Registry pattern, same lifecycle.
 | `Effects/CameraController.lua` | `"CameraController"` | FOV, aim transition, shake, recoil, hit-stop |
 | `UI/HudController.lua` | `"HudController"` | survivor panels, ammo, item slots, objective; steps BLEED BARS (`UI/BarFx.lua`). `getSurvivorColor(player)` and `getSurvivorMark(player)` are who somebody is, for everything else that draws them |
 | `UI/TeamPanel.lua` | *(none — a helper)* | the one word on a survivor panel, in order of what matters most (UP IN 3, HELP!, B&W, AFK, and on a teammate with nothing wrong what is in their hands), and its colours; it gives the name what that word leaves, and strikes out a dead player's |
+| `UI/KillTally.lua` | *(none — a helper)* | the number of kills at the end of each survivor panel, off `FL_RoundKills`; yours has a skull and a beat, larger at 25, 50, 100, 150 and every hundred. `skull` is the drawing, which the results use as well. `KILL COUNTER` in SETTINGS |
 | `UI/Identity.lua` | *(none — a helper)* | a player's name as every screen prints it: capitals, in their colour, with their number in front when PLAYER COLORS is on COLORBLIND |
 | `UI/HelpClock.lua` | *(none — a helper)* | the seconds until whoever is helping a survivor is done, and who that is, for the panel, the status card and LIFELINE |
 | `UI/ItemIcon.lua` | *(none — a helper)* | the hotbar tiles' pictures: each item drawn from its own model in a ViewportFrame, in its own colours and textures, on a lighter plate, with its state in the tint and the plate; a gun is turned by `Shared/Util/ModelFacing`, which first person and `PlaceholderFactory` ask as well, so a picture and both hands always agree (`WeaponConfig.modelRotation` corrects all three, and the gun in `UI/WeaponPreview`; `iconRotation`, which only pictures read, is for the four Classic Tools Roblox holds itself); an empty slot's small dim sign is borrowed from `UI/PadGlyph`; built only when a slot's item changes; see `docs/LOOK.md`, and `studio-scripts/IconSheet.lua` to see them all |
@@ -752,7 +783,7 @@ Same Registry pattern, same lifecycle.
 | `UI/PromptController.lua` | `"PromptController"` | interact prompts and hold progress, in the same words on every device; what taking something would drop; SHOVE NICK FREE; on touch the prompt is the button, sized to its own words |
 | `UI/CalloutController.lua` | `"CalloutController"` | pings and messages: a tap on PING asks the server to mark what is under the crosshair, a hold opens `UI/CalloutWheel.lua`, and what comes back (`Remotes.Event.Callout`) is drawn as a mark on the thing or a chip over the speaker. `SurvivorService` decides what was pinged and what it is called, with `Shared/Config/CalloutConfig.lua`, and sends it to the pinger's own side only. Marks keep off LIFELINE's beacons, the waypoint's arrow and the countdown, each of which says where it is (`getBoxes`, `getCountdownRect`) |
 | `UI/SubtitleController.lua` | `"SubtitleController"` | callouts and captions, one line at a time; while nobody is speaking, also what a special infected is heard to do and which side it is on (`InfectedCue`, the INFECTED CAPTIONS setting) |
-| `UI/OverlayController.lua` | `"OverlayController"` | vignette, incap/death screens (and who is getting you up, and in how long), chapter cards, bile |
+| `UI/OverlayController.lua` | `"OverlayController"` | vignette, incap/death screens (and who is getting you up, and in how long), chapter cards, bile, and when `UI/LensBlood.lua` draws |
 | `Effects/ImpactController.lua` | `"ImpactController"` | tracers, impact sparks, and what a round leaves in a surface: a pit in a broken rim, by material, or a splat of paint |
 | `Effects/MuzzleFlash.lua` | *(none — a helper)* | the two frames of fire at the end of a barrel, in your own hands (`ViewmodelController`) and in a teammate's (`ImpactController`): its shape by the weapon's class, its size by `muzzleFlashSize`, its color by `tracerColor`, no two shots alike, and in your own hands never over what is in the sights |
 | `Effects/GoreController.lua` | `"GoreController"` | everything a `GoreEvent` shows: blood, wounds, cut ends, meat; see **Blood, wounds and meat** |
@@ -1446,7 +1477,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/LifelineController.lua` | `"LifelineController"` | LIFELINE: a beacon for a teammate down, hanging or pinned, or dead while you carry a defibrillator: over them while they are on the screen, on a ring while they are not; and the same for Wally under attack; the SAVED stamp for a revive, a defib (`Remotes.Event.Rescued`) or a pin save. Draws through `UI/LifelineBeacon.lua` and `UI/LifelineStamp.lua`; pin saves are matched in `UI/LifelineSaves.lua` |
 | `UI/RoundBar.lua` | *(none — a helper)* | what fills a bar with round ends: how long and how tall a fill is at a share of its bar, so that none ever stands out of the ends; health, a boss's, a hold, a reload and the wave's pips are all its |
 | `UI/BarFx.lua` | *(none — a helper)* | BLEED BARS: what a survivor panel does when its health moves — the damage chunk, border and stripe flashes, jolts, the shine and UP; stepped by HudController |
-| `UI/KillConfirm.lua` | *(none — a helper)* | CRIT & CONFIRM's kill diamond and struck-through kill tag; built and stepped by HitmarkerController |
+| `UI/KillConfirm.lua` | *(none — a helper)* | CRIT & CONFIRM's kill diamond and struck-through kill tag, and the plates SLIDE KILL and a melee finisher get; built and stepped by HitmarkerController |
 | `UI/LifelineBeacon.lua`, `UI/LifelineStamp.lua`, `UI/LifelineSaves.lua` | *(none — helpers)* | LIFELINE's beacon drawing, its SAVED stamp, and the pin-save matching that pairs a kill with a release of the same kind inside `Lifeline.SaveWindow` (0.5 s) and 12 studs of the freed teammate (`SAVE_RADIUS`; the Tongue, which holds from range, on time alone); the pinned player's BY credit comes off the kill feed, which has no position, so it is kind and time alone: given once the window after their release has closed, only if they are still Healthy or Hurt then (down, dead, hanging or pinned again: no stamp, and the answer is spent either way), and not at all when two teammates killed that kind inside it |
 | `UI/MenuIntro.lua`, `UI/MenuFeel.lua` | *(none — helpers)* | LIGHTS ON: the title switching on with the bulb behind the menu — held, dark and silent, while the splash's black lifts and while the map vote's card is up — and the focus, press and pull-chain of PLAY and the nav row, scaled on a face inside each button so its hit rect never moves; stepped by MainMenuController |
 | `UI/LastTen.lua` | *(none — a helper)* | LAST TEN: the lobby countdown's last ten seconds, the chip over the shop (`UI/LobbyClock`) in step with it, and the lights going out on zero — a silent zero with the lights left up while the map vote's card is over the menu; stepped by MainMenuController |
@@ -1472,6 +1503,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/Signpost.lua` | *(none — a helper)* | the sign over that thing, or beside the crosshair with an arrow while it is out of sight; WaypointController builds it, steps it and answers for where it is (`getBoxes`), and draws its own arrow for nothing the guide is on (`CampaignGuide.owns`) |
 | `UI/Arrow.lua` | *(none — a helper)* | the round arrow the card and the sign turn |
 | `UI/TowerPuzzleController.lua` | `"TowerPuzzleController"` | a press on a light tower's puzzle prop (fuse, note, junction box) sent as TowerPuzzleAct, and TowerPuzzleResult routed to VaultController's keypad or GeneratorController's board on their tower route; draws nothing |
+| `UI/NotesController.lua` | `"NotesController"` | the papers the team has read (`NotesKept`, from `Level/NotesService`): the tile at the hotbar's end, the key, and the line under the page. The page itself is VaultController's reader, by `openKept` |
 | `UI/FuseBoard.lua` | *(none — a helper)* | CONNECT THE FUSE: the board GeneratorController draws for a tower's fuse, twelve round tiles of wire between the fuse and the lamp, with the current shown as it runs (`Shared/Util/WireFlow`); laid out in whole pixels, built once for each board, stepped and closed by GeneratorController |
 | `Effects/CutsceneController.lua` | `"CutsceneController"` | Campaign's escape, flown on every client from `FL_CampaignCutsceneAt`, and its Studio preview (`CampaignConfig.Debug`: `PreviewReplayKey`, F8, and the round-start `PreviewCutscene`, off); takes the camera and gives it back by five independent exits |
 | `Effects/CutsceneTimeline.lua` | *(none — a helper)* | the escape's flight, camera and boarding: pure arithmetic on a landing-zone frame and a time |
@@ -1546,6 +1578,8 @@ map, and gets the same splat on the same wall.
 | `Effects/GoreMarks.lua` | splats, what runs down from them, single drops, pools, and the black a blast leaves |
 | `Effects/GoreWounds.lua` | holes, and both ends of what came off, welded to the body |
 | `Effects/GoreMeat.lua` | loose meat |
+| `UI/LensBlood.lua` | blood on the visor: splats at the rim on the side it came from, what runs down from them, the wipe of a medkit, and the veins of somebody nearly dead. OverlayController says when; `GoreConfig.ScreenBlood` how much, by device |
+| `Effects/KillFlash.lua` | where bodies stay whole, the light of the blow: a blade's slash, a bat's ring, a headshot's pop, and dust (`GoreConfig.Blow`) |
 | `Effects/GoreLeaving.lua` | a body that leaves while somebody looks (`Attributes.Infected.Going`), and skin burnt black |
 
 ```lua
@@ -1575,7 +1609,15 @@ GoreController:getActiveCounts(): { [string]: number }
   zombie's blood has a color of its own. A survivor's own is `UITheme.Color.Blood`.
 - **GORE** is FULL, LOW (half the splats; no meat, wounds or bone) or OFF (none of it, and what
   is there goes). `GoreConfig.Ceiling` is the most this place allows whatever a player
-  picks: `"Full"`, `"Toned"` (LOW) or `"Clean"` (OFF, and the server takes nothing apart).
+  picks: `"Full"`, `"Toned"` (LOW), `"Teen"` (below) or `"Clean"` (OFF, and the server takes
+  nothing apart).
+- **Where bodies stay whole** (`"Teen"`, which is what is published) none of the above is
+  drawn but fire. A hit is a puff gone in a third of a second; a kill leaves one splat about
+  a stud wide close behind it and one dark stain beside the body, which goes when the body
+  does (`GoreConfig.Little`). `GoreConfig.WholeSlots` caps what lies about: 6 splats and 12
+  stains on a computer, 3 and 6 on a phone. The lens gets two or three small drops after a
+  bad hit and nothing from a kill. The row in SETTINGS is BLOOD, ON or OFF; OFF keeps the
+  light of the blow, which is not blood.
 
 ### What a survivor is carrying, on the survivor
 
@@ -1780,6 +1822,17 @@ ProgressionService's award flush yields, so the ProgressionSynced after the
 award already carries the round's marks. The ordering note in
 `init.server.lua`'s MODULES says how to keep it that way.
 
+### The papers the team keeps
+
+`Level/NotesService` holds every paper somebody has read this round: PuzzleService's
+clues and a light tower's note or tag. The two owners call `keep` once they have
+settled that the player is standing at it and may have it, and the words are read
+off the paper itself. The whole list goes to every screen on each change
+(`NotesKept`) and to whoever joins. There is no message the other way, so a client
+has only what somebody was in front of. A tower's goes when its puzzle is solved
+(`drop`), all of them when a round ends and when the next begins.
+For a mode with no teams, `send` is the one place that decides who hears of it.
+
 ### What a round is counted for
 
 StatsService keeps one row per player per round, and everything below reads it.
@@ -1788,6 +1841,10 @@ whose player's connection dropped is kept by UserId until the round is over and
 given back to them if they return in time, with their kills by weapon; the money
 line of the results poster (EconomyService) and the player list's two totals are
 kept the same way.
+
+A row's `kills` is also an attribute on the player, `FL_RoundKills`, written wherever
+the row moves and nowhere else. The number beside a health bar is that one, so it
+and the one on the results cannot differ.
 
 | Counted | How |
 |---|---|

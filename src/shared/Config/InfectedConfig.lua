@@ -1066,7 +1066,7 @@ InfectedConfig.EliteTiers = table.freeze({
 		sponge into one.
 
 		These are pre-crew numbers. GameModeConfig's headcount row scales boss
-		health after this, so a duo meets 0.56 of them.
+		health after this, so a duo meets less than half of them.
 
 		SPEED IS 1.0, exactly as the Apex's is, and for the same reason written
 		there: the counter to a Tank is running, and a boss that outruns a

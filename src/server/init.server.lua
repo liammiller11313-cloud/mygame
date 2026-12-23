@@ -79,18 +79,12 @@ local COLLISION_RULES: { { any } } = {
 	{ "Gib", "Gib", false },
 
 	--[[
-		The turret's gunner seat, which only a survivor may touch.
+		The turret's gunner seat, solid to nobody but a survivor.
 
-		A Roblox Seat seats ANY Humanoid that touches it, and the thing most likely
-		to walk over a turret's seat is a zombie attacking the turret. One would
-		sit down in the gun and stop being part of the fight.
-
-		The Turret module ejects anything that is not a survivor, so this is not
-		the only guard — but an eject is a repair and this is a prevention: a body
-		that never generates the touch never has to be thrown back out, and cannot
-		stutter in and out of the seat while it is standing on it.
-
-		Debris and gibs too. A severed arm landing on the seat is not a gunner.
+		This is not what keeps the horde from sitting in it. A Roblox Seat seats
+		any Humanoid that touches it, and touches ignore these groups unless
+		Workspace.TouchesUseCollisionGroups is on, which it is not. The seat is
+		shut to touch altogether and Turret.lua sits the players down itself.
 	]]
 	{ "TurretSeat", "Infected", false },
 	{ "TurretSeat", "Debris", false },
@@ -226,6 +220,8 @@ local MODULES = {
 	"Assets/AmmoFactory",
 	"Level/LevelService",
 	"Level/AmmoCrateService",
+	-- What the team has read off the walls. PuzzleService and the light towers hand it the papers.
+	"Level/NotesService",
 	--[[ After LevelService, whose restock the vault reward calls, and after
 	     MapService, whose loaded map it searches for props. It arms itself off
 	     the round-state attribute rather than being driven by anything here. ]]

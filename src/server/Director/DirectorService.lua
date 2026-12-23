@@ -93,6 +93,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local DirectorConfig = require(Shared.Config.DirectorConfig)
+local GameModeConfig = require(Shared.Config.GameModeConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local InfectedConfig = require(Shared.Config.InfectedConfig)
@@ -129,6 +130,14 @@ for _, id in SPECIAL_IDS do
 		SPECIAL_ALIVE_CEILING += definition.maxAlive
 	end
 end
+
+-- The specials whose hold only a teammate can break. See GameModeConfig.Headcount's holdersFrom.
+local HOLDS = table.freeze({
+	[Enums.Infected.Hunter] = true,
+	[Enums.Infected.Jockey] = true,
+	[Enums.Infected.Charger] = true,
+	[Enums.Infected.Tongue] = true,
+})
 
 --[[ The Director may never ask for more Commons than the roster allows alive.
      Wave 15's 1.7x on SustainPeak's 46 asks for 78 against InfectedConfig's
@@ -259,6 +268,7 @@ export type WaveBudget = {
 	spawnRateScale: number, -- multiplier on how fast they arrive
 	maxSpecialsAlive: number, -- hard cap on live specials, 0 for none
 	specialInterval: number, -- seconds between specials during this wave
+	headcount: number?, -- players the round is for, GameModeConfig.Headcount's row
 	waveIndex: number, -- 1-7, or 0 during prep
 	isBreather: boolean, -- the calm between two waves
 }
@@ -861,6 +871,7 @@ function DirectorService:setWaveBudget(budget: WaveBudget?)
 		specialInterval = positive(budget.specialInterval, previous.specialInterval, 0),
 		waveIndex = waveIndex,
 		isBreather = isBreather,
+		headcount = math.floor(positive(budget.headcount, previous.headcount or 4, 1)),
 	}
 	self._waveMode = true
 
@@ -1523,9 +1534,10 @@ function DirectorService:_pickSpecial(): string?
 
 	local total = 0
 	local weights = {}
+	local holding = not self._waveMode or self._budget.waveIndex >= self:_crew().holdersFrom
 	for _, id in SPECIAL_IDS do
 		local definition = InfectedConfig.get(id)
-		if not definition then
+		if not definition or (HOLDS[id] and not holding) then
 			continue
 		end
 		--[[ The roster's ceiling, or the modifier's. EXPLODER INVASION lets five
@@ -1565,7 +1577,9 @@ function DirectorService:_updateSpecials(now: number)
 	end
 
 	local sinceLast = now - self._lastSpecialAt
-	if sinceLast < SPECIALS.MinIntervalBetweenAny then
+	--[[ The least gap is a full team's, and late waves sit on it: a bigger team
+	     would have got no more specials than four players do. ]]
+	if sinceLast < SPECIALS.MinIntervalBetweenAny / math.max(self:_crew().specialPace, 1) then
 		return
 	end
 	if sinceLast < self._specialRoll * self:_specialIntervalMultiplier() then
@@ -1924,6 +1938,11 @@ function DirectorService:triggerPanicEvent(position: Vector3, waves: number?)
 	broadcast(EVENT.Panic, { position = position, waves = requested })
 end
 
+-- What this many players get of everything a full team would. Four, outside a wave round.
+function DirectorService:_crew(): GameModeConfig.HeadcountRow
+	return GameModeConfig.headcountRow(self._budget.headcount or 4)
+end
+
 function DirectorService:_updatePanic(now: number)
 	local panic = self._panic
 	if not panic.active then
@@ -1940,7 +1959,11 @@ function DirectorService:_updatePanic(now: number)
 	panic.wavesLeft -= 1
 	panic.nextWaveAt = now + PANIC.WaveInterval
 
-	local scaled = math.max(1, math.floor(PANIC.WaveSize * self._profile.populationScale + 0.5))
+	-- By the crew too: twenty-two at once is a wave for four and the end of one alone.
+	local scaled = math.max(
+		1,
+		math.floor(PANIC.WaveSize * self._profile.populationScale * self:_crew().population + 0.5)
+	)
 	for _ = 1, scaled do
 		if not self:_enqueue(SOURCE_PANIC, Enums.Infected.Common, panic.position, PANIC.SpawnRadius) then
 			break

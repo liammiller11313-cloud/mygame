@@ -27,6 +27,12 @@
 	against the same world, so four players see the same splat on the same wall for the
 	price of one packet.
 
+	── WHERE BODIES STAY WHOLE ─────────────────────────────────────────────────
+	GoreConfig.staysWhole, which is how the game is published. Then none of the above is
+	drawn but fire: a hit is one small puff, a kill one splat close behind it and one stain
+	under the body (`stayed`), out of rings made for no more than that. What tells a kill
+	is the light of the blow, KillFlash's, and that is not blood: it stays with BLOOD at OFF.
+
 	── ONE PALETTE ─────────────────────────────────────────────────────────────
 	Every color here comes from GoreConfig.palette(), by way of GoreShapes.Ink. Blood is
 	red or green by one word in that file, and no color of its own hides in this one.
@@ -36,9 +42,8 @@
 	    freeze; doing it here as well would double the effect on every kill
 	  * bodies, limbs, corpse lifetimes — all server-owned
 	  * screen blood, WHEN OverlayController is present. It already spawns
-	    droplets from DamageTaken using the same GoreConfig.ScreenBlood numbers,
-	    so this controller routes through it and only builds its own droplet
-	    layer if that controller is missing. See :screenBlood below.
+	    blood from DamageTaken, so this controller routes through it and only
+	    builds a layer of its own if that controller is missing. See :screenBlood below.
 
 	── PERFORMANCE ─────────────────────────────────────────────────────────────
 	A horde dying to an auto shotgun hammers this file harder than anything else
@@ -69,10 +74,9 @@ local GoreMarks = require(script.Parent.GoreMarks)
 local GoreMeat = require(script.Parent.GoreMeat)
 local GoreShapes = require(script.Parent.GoreShapes)
 local GoreWounds = require(script.Parent.GoreWounds)
+local KillFlash = require(script.Parent.KillFlash)
 
---[[ For the screen-blood droplets: they lay out in offsets, so they have to be
-     sized in the same reference pixels the rest of the interface uses. ]]
-local ScaleLayer = require(script.Parent.Parent.UI.ScaleLayer)
+local LensBlood = require(script.Parent.Parent.UI.LensBlood)
 local SafeArea = require(script.Parent.Parent.UI.SafeArea)
 local UiMotion = require(script.Parent.Parent.UI.UiMotion)
 local Remotes = require(Shared.Net.Remotes)
@@ -85,6 +89,8 @@ local CAUSES = GoreConfig.Cause
 local FIRE = GoreConfig.Fire
 local SCREEN = GoreConfig.ScreenBlood
 local INK = GoreShapes.Ink
+local LITTLE = GoreConfig.Little
+local WHOLE = GoreConfig.staysWhole()
 local LEVEL = Enums.GoreLevel
 
 --[[ What this machine can draw. Read again in init, and whenever Device changes its mind:
@@ -184,7 +190,7 @@ local function thinOut(start: number): NumberSequence
 	})
 end
 
---[[ Two looks, built once. Blood darkens as it travels, and char is the same shape of
+--[[ The looks, built once. Blood darkens as it travels, and char is the same shape of
      burst with the color of a body that stopped being one. ]]
 local STYLES = {
 	Blood = {
@@ -246,6 +252,32 @@ local STYLES = {
 
 		popColor = ColorSequence.new(EMBER_COLOR),
 	},
+
+	--[[ Where bodies stay whole: a puff, gone in a third of a second. It throws no gouts and
+	     has no flash, so those rows are only there to be something. ]]
+	Puff = {
+		sprayColor = ColorSequence.new(INK.Fresh, INK.Blood),
+		spraySize = shrink(0.13, 0.17),
+		spraySpeed = NumberRange.new(4, 13),
+		sprayLifetime = NumberRange.new(LITTLE.Puff * 0.5, LITTLE.Puff),
+		sprayLight = 0,
+		sprayAcceleration = Vector3.new(0, -40, 0),
+
+		mistColor = ColorSequence.new(INK.Mist),
+		mistSize = spreadOut(0.25, 0.95),
+		mistSpeed = NumberRange.new(1, 5),
+		mistLifetime = NumberRange.new(LITTLE.Puff * 0.6, LITTLE.Puff),
+		mistTransparency = thinOut(0.5),
+		mistSpread = 40,
+
+		goutColor = ColorSequence.new(INK.Fresh),
+		goutSize = NumberSequence.new(0),
+		goutSpeed = NumberRange.new(0),
+		goutLifetime = NumberRange.new(0.1),
+		goutAcceleration = Vector3.zero,
+
+		popColor = ColorSequence.new(INK.Pop),
+	},
 }
 
 -- ── state ───────────────────────────────────────────────────────────────────
@@ -298,8 +330,6 @@ local sweepAccumulator = 0
 -- Screen blood. Owned by OverlayController when it exists; this is the fallback.
 local overlayOwnsScreenBlood = false
 local screenGui: ScreenGui? = nil
-local droplets: { { frame: Frame, age: number, peak: number } } = {}
-local dropletCursor = 0
 
 -- ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -518,6 +548,17 @@ local function burst(position: Vector3, way: Vector3, share: number, styleName: 
 	node.mist:Emit(math.max(1, math.floor(BLOOD.MistParticles * math.min(count, 1.6) + 0.5)))
 end
 
+-- The one there is where bodies stay whole, `share` of a kill's.
+local function littlePuff(position: Vector3, way: Vector3, share: number)
+	local node = sprayNode()
+	applyStyle(node, "Puff")
+	node.part.CFrame = faceAlong(position, way)
+	local count = share * particleScale
+	count *= afford(12 * count)
+	node.spray:Emit(math.max(1, math.floor(7 * count + 0.5)))
+	node.mist:Emit(math.max(1, math.floor(4 * count + 0.5)))
+end
+
 local function puff(position: Vector3)
 	local node = sprayNode()
 	applyStyle(node, "Char")
@@ -527,9 +568,8 @@ end
 
 -- ── on the lens ─────────────────────────────────────────────────────────────
 
---[[ Built ONLY when OverlayController is absent. It already owns lens blood,
-     reading the same GoreConfig.ScreenBlood numbers off DamageTaken, and two
-     droplet layers on one screen is twice the blood the config asked for. ]]
+--[[ Built ONLY when OverlayController is absent. It already owns lens blood, and two
+     layers of it on one screen is twice the blood the config asked for. ]]
 local function buildScreenLayer()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "FL_ScreenBlood"
@@ -542,83 +582,24 @@ local function buildScreenLayer()
 	gui.Parent = player:WaitForChild("PlayerGui")
 	trove:add(gui)
 	screenGui = gui
-
-	for index = 1, SCREEN.MaxDroplets do
-		local frame = Instance.new("Frame")
-		frame.Name = "Droplet" .. index
-		frame.AnchorPoint = Vector2.new(0.5, 0.5)
-		frame.BackgroundTransparency = 1
-		frame.BorderSizePixel = 0
-		frame.Visible = false
-		frame.Parent = gui
-
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0.5, 0)
-		corner.Parent = frame
-
-		droplets[index] = { frame = frame, age = SCREEN.FadeTime, peak = 0 }
-	end
-end
-
--- `color` is whose blood it is: a survivor's own is the interface's red, always.
-local function spawnDroplets(count: number, color: Color3?)
-	if not SCREEN.Enabled or #droplets == 0 then
-		return
-	end
-	for _ = 1, count do
-		dropletCursor = (dropletCursor % #droplets) + 1
-		local entry = droplets[dropletCursor]
-		--[[ Sized in REFERENCE pixels, like everything else that lays out in
-		     offsets. Raw pixels made a droplet cover three times as much of a
-		     phone as of a desktop — 14% of a handset's height at the top of the
-		     range against 5% at 1080p — so being hit on mobile blacked out the
-		     screen in a way it never did anywhere else. ]]
-		local scale = ScaleLayer.getFactor()
-		local size = random:NextNumber(18, 56) * scale
-		entry.frame.BackgroundColor3 = color or UITheme.Color.Blood
-		entry.frame.Size = UDim2.fromOffset(size, size * random:NextNumber(0.5, 1.15))
-		entry.frame.Position = UDim2.fromScale(random:NextNumber(0.04, 0.96), random:NextNumber(0.04, 0.96))
-		entry.frame.Rotation = random:NextNumber(0, 180)
-		entry.peak = random:NextNumber(0.25, 0.55)
-		entry.age = 0
-		entry.frame.BackgroundTransparency = entry.peak
-		entry.frame.Visible = true
-	end
-end
-
-local function updateDroplets(deltaTime: number)
-	for _, entry in droplets do
-		if entry.age < SCREEN.FadeTime then
-			entry.age += deltaTime
-			local alpha = math.clamp(entry.age / SCREEN.FadeTime, 0, 1)
-			entry.frame.BackgroundTransparency = entry.peak + (1 - entry.peak) * alpha
-			if alpha >= 1 then
-				entry.frame.Visible = false
-			end
-		end
-	end
+	LensBlood.build(gui)
 end
 
 --[[
-	Blood on the lens from a kill YOU made.
+	Blood on the lens from a kill made right in front of it.
 
-	This layer only ever fired when the player was hit, which left the most
-	violent thing in the game — a shotgun through a Common's chest at contact
-	range — entirely off the camera. Standing inside the spray and catching none
-	of it was the one moment the gore system was not selling.
+	Only a body coming APART, or one a blade opened, and only close: every hit would be a
+	permanently red screen, and a kill across the room is not something you would wear. A
+	shotgun and a blade throw a fan of it, anything else a splat.
 
-	Only a body coming APART, and only close. Every hit would be a permanently
-	red screen, and a kill across the room is not something you would wear.
-
-	── THE COOLDOWN IS NOT POLISH ──────────────────────────────────────────────
-	A horde dies in clumps. Three bodies gibbed inside the same tenth of a second
-	are ONE event to the eye and should be one splash; ungated they are three,
-	and three lands as a wash that hides the next Common walking through it. The
-	gate is what keeps this a punctuation mark rather than a screen effect.
+	The cooldown is not polish. A horde dies in clumps, and three bodies that go in the same
+	tenth of a second are ONE event to the eye; ungated they are three fans, and a wash that
+	hides the next Common walking through it.
 ]]
-local lastSplashAt = 0
+local lastSplashAt = -math.huge
+local FANS = table.freeze({ Shotgun = true, Blade = true })
 
-local function splashLens(position: Vector3)
+local function splashLens(position: Vector3, cause: string, across: Vector3?)
 	if not SCREEN.SplashOnKill then
 		return
 	end
@@ -632,10 +613,23 @@ local function splashLens(position: Vector3)
 	end
 	lastSplashAt = now
 
-	--[[ Through the public method rather than straight to spawnDroplets, because
-	     that is where the gore-off check and the OverlayController hand-off live,
-	     and a player who turned gore off did not ask for a red screen. ]]
-	GoreController:screenBlood(SCREEN.SplashDroplets, INK.Blood)
+	--[[ The side of the screen it goes to: the way the blade went, or else the side the body
+	     is on. Dead in front it is neither, and then either will do. ]]
+	local side: Vector2? = nil
+	local seen = camera.CFrame:VectorToObjectSpace(across or Vector3.zero)
+	if math.abs(seen.X) > 0.1 then
+		side = Vector2.new(seen.X, -0.35).Unit
+	else
+		local at = camera.CFrame:PointToObjectSpace(position)
+		if math.abs(at.X) > 0.8 then
+			side = Vector2.new(math.sign(at.X), -0.2).Unit
+		end
+	end
+
+	--[[ Through the public method, because that is where the gore-off check and the
+	     OverlayController hand-off live, and a player who turned gore off did not ask for a
+	     red screen. ]]
+	GoreController:screenBlood(if FANS[cause] then SCREEN.FanSplats else SCREEN.OtherSplats, INK.Blood, side)
 end
 
 -- ── a kill ──────────────────────────────────────────────────────────────────
@@ -659,6 +653,14 @@ local IN_OPEN = {
 	{ -21, 28 },
 	{ -36, 18 },
 	{ -7, 9 },
+}
+-- A blade's: one line along its swing, rising the way it went (`side` is toward that).
+local ALONG_SWING = {
+	{ -6, 6 },
+	{ 2, 19 },
+	{ -2, -7 },
+	{ 8, 32 },
+	{ 13, 45 },
 }
 local BEHIND = 11
 
@@ -706,9 +708,21 @@ end
 
 --[[ Blood out of an open cut: at once, twice more and weaker from wherever the body has got
      to by then, and then it drips for a few seconds. ]]
-local function pump(opening: any, share: number, near: boolean, seed: number)
+local function pump(opening: any, share: number, near: boolean, seed: number, jet: boolean?)
 	local mouth = opening.host.CFrame * opening.at
 	burst(mouth.Position + mouth.UpVector * 0.2, mouth.UpVector, share, "Blood", false)
+	-- A neck a blade opened: a short jet, in drops that go up and come down round the body.
+	if jet and near then
+		local rng = Random.new(seed + 5)
+		for _ = 1, budget.slots.Detail + 1 do
+			GoreMarks.drop(
+				mouth.Position + mouth.UpVector * 0.25,
+				mouth.UpVector * rng:NextNumber(17, 27)
+					+ Vector3.new(rng:NextNumber(-4, 4), rng:NextNumber(0, 5), rng:NextNumber(-4, 4)),
+				rng:NextNumber(0.13, 0.24)
+			)
+		end
+	end
 	for beat, delay in BLOOD.SpurtDelays do
 		GoreMarks.after(delay, function()
 			-- Gone, or the trunk of something that burst, which is only hidden.
@@ -747,12 +761,13 @@ local function openCuts(
 	scale: number,
 	seed: number,
 	seen: number,
-	tries: number
+	tries: number,
+	jet: boolean?
 )
 	local joints = GoreWounds.jointsOf(model)
 	if tries < MARK_TRIES and next(joints) == nil then
 		GoreMarks.after(MARK_WAIT, function()
-			openCuts(model, cuts, cause, scale, seed, seen, tries + 1)
+			openCuts(model, cuts, cause, scale, seed, seen, tries + 1, jet)
 		end)
 		return
 	end
@@ -761,7 +776,14 @@ local function openCuts(
 			GoreMarks.soon(function()
 				local opening = GoreWounds.cut(model, limb, joints, cause.Torn, seed + index * 13, seen)
 				if opening then
-					pump(opening, scale * 0.36, seen < FINE_WITHIN, seed + index * 29)
+					local neck = jet and limb == "Head"
+					pump(
+						opening,
+						scale * (if neck then 0.6 else 0.36),
+						seen < FINE_WITHIN,
+						seed + index * 29,
+						neck
+					)
 				end
 			end)
 		end
@@ -808,7 +830,8 @@ local function throwBlood(
 	fan: { { number } },
 	decal: boolean,
 	seed: number,
-	seen: number
+	seen: number,
+	across: number? -- 1 or -1 lays the fan to that side of the blow and no other: a blade's
 )
 	local fineness = if seen > FINE_WITHIN then 1 else budget.slots.Detail
 	local rng = Random.new(seed)
@@ -820,7 +843,11 @@ local function throwBlood(
 		local up, wide = fan[index][1] + rng:NextNumber(-4, 4), fan[index][2] * rng:NextNumber(0.6, 1.3)
 		local speed = fast * (if index == 1 then 1 else rng:NextNumber(0.5, 0.9))
 		local small = if index == 1 then 1 else rng:NextNumber(0.4, 0.68)
-		if decal and index <= cause.Splats[fineness] then
+		if across then
+			side, up, wide = across, fan[index][1], fan[index][2]
+			small = 0.62 - 0.07 * index
+		end
+		if decal and index <= cause.Splats[fineness] + (if across then fineness - 1 else 0) then
 			GoreMarks.splat(
 				from,
 				turned(direction, up, wide * side) * speed,
@@ -880,6 +907,67 @@ local function fall(model: Model, cause: any, cuts: { any }, bulk: number, seed:
 	})
 end
 
+--[[
+	Drops run off a blade for some seconds after a kill, from the end of whatever its owner
+	is holding: the one in this player's own hands, or the one in a teammate's. It stops when
+	they put it away.
+]]
+type Wet = { owner: Player, until_: number, nextAt: number }
+local wetBlades: { Wet } = {}
+
+local function wetBlade(owner: any)
+	if typeof(owner) ~= "Instance" or not owner:IsA("Player") then
+		return
+	end
+	local now = os.clock()
+	for _, wet in wetBlades do
+		if wet.owner == owner then
+			wet.until_ = now + GoreConfig.Melee.DripSeconds
+			return
+		end
+	end
+	table.insert(
+		wetBlades,
+		{ owner = owner, until_ = now + GoreConfig.Melee.DripSeconds, nextAt = now + 0.3 }
+	)
+end
+
+local function tipOf(owner: Player): Vector3?
+	if owner == player then
+		local viewmodel = Registry.find("ViewmodelController")
+		local tip = if viewmodel then viewmodel:getMuzzle() else nil
+		if tip then
+			return tip.WorldPosition
+		end
+	end
+	local character = owner.Character
+	local tip = if character then character:FindFirstChild("Muzzle", true) else nil
+	return if tip and tip:IsA("Attachment") then tip.WorldPosition else nil
+end
+
+local function updateWet(now: number)
+	for index = #wetBlades, 1, -1 do
+		local wet = wetBlades[index]
+		local slot = wet.owner:GetAttribute(Attributes.Loadout.ActiveSlot)
+		if now > wet.until_ or wet.owner.Parent == nil or slot ~= Enums.Slot.Melee then
+			table.remove(wetBlades, index)
+		elseif now >= wet.nextAt then
+			-- Slower as it runs dry, and on a phone, which has few drops.
+			local left = (wet.until_ - now) / GoreConfig.Melee.DripSeconds
+			wet.nextAt = now
+				+ GoreConfig.Melee.DripEvery * (2.2 - left) * (if budget.slots.Detail > 1 then 1 else 2)
+			local tip = tipOf(wet.owner)
+			if tip and (seenFrom(tip) or math.huge) < FINE_WITHIN then
+				GoreMarks.drop(
+					tip,
+					Vector3.new(random:NextNumber(-0.6, 0.6), -2, random:NextNumber(-0.6, 0.6)),
+					0.07
+				)
+			end
+		end
+	end
+end
+
 local function killed(payload: any, position: Vector3, normal: Vector3, direction: Vector3, seen: number)
 	local name, cause = causeOf(payload)
 	local model = if typeof(payload.model) == "Instance" and payload.model:IsA("Model")
@@ -891,6 +979,8 @@ local function killed(payload: any, position: Vector3, normal: Vector3, directio
 	-- Named by a server that says what came off. An older one has drawn its own stumps.
 	local cuts = if typeof(payload.cuts) == "table" then payload.cuts else {}
 	local apart = #cuts > 0 or level == LEVEL.Gib or level == LEVEL.Dismember
+	local melee = if typeof(payload.melee) == "table" then payload.melee else nil
+	local across = if melee and typeof(melee.across) == "Vector3" then melee.across else nil
 
 	if name == "Fire" then
 		burnt(model, position, normal, scale)
@@ -910,9 +1000,18 @@ local function killed(payload: any, position: Vector3, normal: Vector3, directio
 	burst(position, normal, share * (1 - BLOOD.FarShare), "Blood", true)
 
 	local fan = if room < BEHIND then AT_WALL else IN_OPEN
+	local toward: number? = nil
+	if melee and across and melee.kind == "Cut" then
+		fan = ALONG_SWING
+		-- `turned` counts to the left.
+		toward = if across:Dot(direction:Cross(Vector3.yAxis)) >= 0 then -1 else 1
+	end
 	GoreMarks.soon(function()
-		throwBlood(near, direction, cause, bulk, fan, payload.decal ~= false, seed, seen)
+		throwBlood(near, direction, cause, bulk, fan, payload.decal ~= false, seed, seen, toward)
 	end)
+	if melee and name == "Blade" and seen < FINE_WITHIN then
+		wetBlade(payload.attacker)
+	end
 	if name == "Explosion" then
 		scorch(position, direction, seed)
 	end
@@ -931,7 +1030,26 @@ local function killed(payload: any, position: Vector3, normal: Vector3, directio
 
 	if model then
 		if seen < CUTS_WITHIN and #cuts > 0 then
-			openCuts(model, cuts, cause, scale, seed, seen, 0)
+			openCuts(model, cuts, cause, scale, seed, seen, 0, melee ~= nil and name == "Blade")
+		end
+		if melee and melee.kind == "Throat" and seen < CUTS_WITHIN then
+			local opening = GoreWounds.throat(model)
+			if opening then
+				pump(opening, scale * 0.8, seen < FINE_WITHIN, seed + 29, true)
+			end
+		elseif
+			melee
+			and melee.kind == "Burst"
+			and full
+			and typeof(melee.gone) == "table"
+			and seen < CUTS_WITHIN
+		then
+			local head = model:FindFirstChild("Head", true)
+			local at = if head and head:IsA("BasePart") then head.Position else position
+			GoreWounds.burstHead(melee.gone)
+			openCuts(model, { "Head" }, cause, scale * 1.4, seed, seen, 0)
+			burst(at, Vector3.yAxis, scale * 1.2, "Blood", true)
+			GoreMeat.throw(at, across or direction, cause.Meat[budget.slots.Detail] + 2, 0.8, seed + 101)
 		end
 		if full and seen < FINE_WITHIN then
 			local struck = if typeof(payload.part) == "string" then payload.part else nil
@@ -940,14 +1058,24 @@ local function killed(payload: any, position: Vector3, normal: Vector3, directio
 			if name == "Explosion" then
 				struck, offset = nil, nil
 			end
+			local wound, size = cause.Wound, cause.WoundSize
+			if melee and melee.kind == "Throat" then
+				local head = model:FindFirstChild("Head", true)
+				if head and head:IsA("BasePart") then
+					wound, struck = "Throat", "Head"
+					offset = Vector3.new(0, -head.Size.Y * 0.34, -head.Size.Z / 2)
+				end
+			elseif melee and melee.kind == "Stab" then
+				wound, size = "Hole", 0.42
+			end
 			GoreMarks.soon(function()
 				GoreWounds.hit(
 					model,
 					struck,
 					offset,
 					direction,
-					cause.Wound,
-					cause.WoundSize,
+					wound,
+					size,
 					cause.Wounds,
 					cause.Exit,
 					seed + 211
@@ -959,8 +1087,8 @@ local function killed(payload: any, position: Vector3, normal: Vector3, directio
 		end
 	end
 
-	if apart then
-		splashLens(position)
+	if apart or (melee and name == "Blade") then
+		splashLens(position, name, across)
 	end
 end
 
@@ -1022,8 +1150,100 @@ local function struck(payload: any, position: Vector3, normal: Vector3, directio
 	end
 end
 
+-- ── a hit and a kill where bodies stay whole ────────────────────────────────
+
+-- When a body that was thrown hard comes down, and the dust it raises then.
+local LANDS = 0.5
+
+--[[ The light of the blow, by what it was. This side of the body, or the body would hide
+     most of it. ]]
+local function blow(
+	payload: any,
+	name: string,
+	model: Model?,
+	position: Vector3,
+	direction: Vector3,
+	seen: number
+)
+	local melee = if typeof(payload.melee) == "table" then payload.melee else nil
+	local across = if melee and typeof(melee.across) == "Vector3"
+		then unitOr(melee.across, Vector3.xAxis)
+		else nil
+	local at = position - direction * 0.5
+	if melee and across then
+		local big = melee.finisher == true
+		if melee.kind == "Smash" then
+			KillFlash.ring(at, direction, big)
+		else
+			KillFlash.slash(at, across, direction, big, melee.kind == "Jab")
+		end
+	elseif payload.head == true and name ~= "Explosion" and name ~= "Fire" then
+		KillFlash.pop(at, -direction)
+	end
+	if payload.heavy ~= true or seen > GoreConfig.Blow.DustWithin then
+		return
+	end
+	if name == "Shotgun" then
+		KillFlash.dust(at, direction, 6)
+	end
+	local trunk = if model then GoreWounds.partOf(model, nil, nil) else nil
+	if trunk then
+		GoreMarks.after(LANDS, function()
+			if trunk.Parent then
+				KillFlash.dust(trunk.Position - Vector3.yAxis * 0.9, Vector3.yAxis, 5)
+			end
+		end)
+	end
+end
+
+local function stayed(payload: any, position: Vector3, normal: Vector3, direction: Vector3, seen: number)
+	local name = causeOf(payload)
+	local model = if typeof(payload.model) == "Instance" and payload.model:IsA("Model")
+		then payload.model
+		else nil
+	local seed = number(payload.seed, 0)
+	if payload.kill ~= true then
+		if enabled and name ~= "Fire" then
+			littlePuff(position, normal, LITTLE.PuffHit)
+		end
+		return
+	end
+	if seen <= GoreConfig.Blow.Within then
+		blow(payload, name, model, position, direction, seen)
+	end
+	if not enabled then
+		return
+	elseif name == "Fire" then
+		burnt(model, position, normal, math.max(number(payload.scale, 1), 0))
+		return
+	end
+	littlePuff(position, normal, 1)
+	if name == "Explosion" then
+		scorch(position, direction, seed)
+	elseif payload.decal ~= false and seen < FINE_WITHIN then
+		GoreMarks.soon(function()
+			-- On into what is close behind the body, or down on the floor a few steps on.
+			local near = position - direction * 0.4
+			local wall = GoreMarks.open(near, direction, LITTLE.SplatWithin - 1) < LITTLE.SplatWithin - 1
+			GoreMarks.splat(
+				near,
+				turned(direction, if wall then -4 else -34, 0) * (if wall then 34 else 26),
+				LITTLE.SplatSize,
+				0.12,
+				seed,
+				seen,
+				nil,
+				LITTLE.SplatWithin
+			)
+		end)
+	end
+	if model and payload.cause ~= nil then
+		fall(model, CAUSES[name], {}, bulkOf(model), seed + 307)
+	end
+end
+
 local function onGoreEvent(payload: any)
-	if not enabled or typeof(payload) ~= "table" then
+	if not (enabled or (WHOLE and GoreConfig.Enabled)) or typeof(payload) ~= "table" then
 		return
 	end
 	local position = payload.position
@@ -1037,6 +1257,11 @@ local function onGoreEvent(payload: any)
 
 	local normal = unitOr(payload.normal, Vector3.yAxis)
 	local direction = unitOr(payload.direction, -normal)
+
+	if WHOLE then
+		stayed(payload, position, normal, direction, seen)
+		return
+	end
 
 	--[[ A settled body, from a server that says so itself. `scale` carries how much it bled,
 	     and `poolLifetime` how long the stain should last. ]]
@@ -1062,24 +1287,25 @@ end
 
 --[[
 	Blood on the lens: the player's own when they are hit, or a zombie's from a kill made
-	right in front of them, in which case `color` is its blood.
+	right in front of them, in which case `color` is its blood. `side` is the side of the
+	screen it lands on, X right and Y down.
 
 	Routed to OverlayController when it exists — it owns the vignette and the
 	bile wash, and lens blood belongs on the same layer as those or it composites
-	wrong. The local droplet pool below exists only so that a client running
-	without that controller still gets the feedback.
+	wrong. A layer of its own exists only so that a client running without that
+	controller still gets the feedback.
 ]]
-function GoreController:screenBlood(count: number?, color: Color3?)
+function GoreController:screenBlood(count: number?, color: Color3?, side: Vector2?)
 	--[[ `enabled` as well as the config flag: a player who turned gore off did
 	     not ask for a clean kill and a red screen. The damage vignette is
 	     OverlayController's and is untouched by the setting — that one is a
 	     health readout, not gore. ]]
-	if not SCREEN.Enabled or not enabled then
+	if not SCREEN.Enabled or not enabled or WHOLE then
 		return
 	end
 	local overlay = Registry.find("OverlayController")
 	if overlay and typeof(overlay.screenEffect) == "function" then
-		local ok = pcall(overlay.screenEffect, overlay, OVERLAY_BLOOD_EFFECT, nil, 1, color, count)
+		local ok = pcall(overlay.screenEffect, overlay, OVERLAY_BLOOD_EFFECT, nil, 1, color, count, side)
 		if ok then
 			return
 		end
@@ -1087,7 +1313,7 @@ function GoreController:screenBlood(count: number?, color: Color3?)
 	if not screenGui then
 		buildScreenLayer()
 	end
-	spawnDroplets(count or SCREEN.DropletsPerHit, color)
+	LensBlood.fan(side, count or SCREEN.OtherSplats, color or UITheme.Color.Blood)
 end
 
 --[[ Blood at a world position, for anything that wants some and has no gore
@@ -1095,6 +1321,9 @@ end
      multiplies GoreConfig.Blood's particle counts. ]]
 function GoreController:spawnBlood(position: Vector3, normal: Vector3?, scale: number?)
 	if not enabled or typeof(position) ~= "Vector3" or not seenFrom(position) then
+		return
+	elseif WHOLE then
+		littlePuff(position, unitOr(normal, Vector3.yAxis), 1)
 		return
 	end
 	burst(position, unitOr(normal, Vector3.yAxis), math.max(scale or 1, 0), "Blood", true)
@@ -1126,6 +1355,7 @@ function GoreController:clearAll()
 	GoreMeat.empty()
 	table.clear(fallen)
 	table.clear(smoking)
+	table.clear(wetBlades)
 end
 
 --[[ How much of each ring is used and how finely it is drawn, from the two settings that
@@ -1138,9 +1368,10 @@ local function applySettings()
 		detail = math.max(detail - 1, 1)
 	end
 	particleScale = budget.particles * qualityScale
-	GoreMarks.setShare(share, if full then 1 else 0.5, detail)
+	GoreMarks.setShare(share, if full or WHOLE then 1 else 0.5, detail)
 	GoreWounds.setShare(share, full, detail)
 	GoreMeat.setShare(share, full, particleScale)
+	KillFlash.setShare(particleScale)
 end
 
 local function fillRings()
@@ -1224,6 +1455,21 @@ end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
+--[[ Where the stain of a body that stayed whole goes: past its shoulder, beside the neck. Under
+     the middle of it nobody would see one, and at its side the arms lie on it. ]]
+local function byTheNeck(trunk: BasePart, seed: number): Vector3
+	local frame, size = trunk.CFrame, trunk.Size
+	local level = Vector3.new(1, 0, 1)
+	local side, reach = frame.RightVector, size.X
+	if math.abs(side.Y) > math.abs(frame.LookVector.Y) then
+		side, reach = frame.LookVector, size.Z
+	end
+	local out = unitOr(side * level, Vector3.xAxis) * (reach * 0.5 + 0.1)
+	return trunk.Position
+		+ frame.UpVector * level * (size.Y * 0.5 + 0.3)
+		+ (if seed % 2 == 0 then out else -out)
+end
+
 local function floorUnder(part: BasePart): number
 	return if part.Transparency >= 0.95 then FLOOR_BURST else part.Size.Magnitude * 0.5 + FLOOR_UNDER
 end
@@ -1240,6 +1486,18 @@ local function updateFallen(now: number)
 		if not entry.pooled and entry.trunk.Anchored then
 			entry.pooled = true
 			GoreMarks.soon(function()
+				if WHOLE then
+					GoreMarks.pool(
+						byTheNeck(entry.trunk, entry.seed),
+						math.min(LITTLE.StainSize * math.sqrt(entry.bulk), LITTLE.StainMost),
+						entry.seed,
+						floorUnder(entry.trunk),
+						nil,
+						nil,
+						entry.model
+					)
+					return
+				end
 				GoreMarks.pool(entry.trunk.Position, entry.size, entry.seed, floorUnder(entry.trunk))
 			end)
 		end
@@ -1287,15 +1545,14 @@ local function meatLanded(position: Vector3)
 end
 
 local function update(deltaTime: number)
-	-- Only ever non-empty when this controller owns the lens, but keyed off the
-	-- pool rather than off the flag so a droplet can never be left frozen on
-	-- screen by a late fallback.
-	if #droplets > 0 then
-		updateDroplets(deltaTime)
+	-- Only where this controller owns the lens.
+	if screenGui then
+		LensBlood.step(deltaTime, 0, 0)
 	end
 
 	local now = os.clock()
 	GoreMarks.step(now)
+	KillFlash.step(now)
 	GoreWounds.step(now)
 	GoreLeaving.step(now)
 
@@ -1311,12 +1568,14 @@ local function update(deltaTime: number)
 	GoreMarks.setStill(still)
 	GoreMeat.setStill(still)
 	GoreLeaving.setStill(still)
+	KillFlash.setStill(still)
 
 	GoreMarks.sweep(now)
 	GoreWounds.sweep(now)
 	GoreMeat.sweep(now, meatLanded)
 	updateFallen(now)
 	updateSmoking(now)
+	updateWet(now)
 end
 
 --[[
@@ -1334,6 +1593,9 @@ local function buildRings()
 	GoreMarks.build(folder, budget.slots)
 	GoreWounds.build(folder, budget.slots)
 	GoreMeat.build(folder, budget.slots)
+	if WHOLE then
+		KillFlash.build(folder, Device.get())
+	end
 	applySettings()
 	fillRings()
 end
@@ -1362,11 +1624,11 @@ function GoreController:start()
 	if not overlayOwnsScreenBlood then
 		buildScreenLayer()
 		--[[ Only connected in the fallback case. OverlayController listens to
-		     this same remote and spawns DropletsPerHit off it, so connecting
-		     here as well would double the blood on every hit taken. ]]
+		     this same remote, so connecting here as well would double the blood
+		     on every hit taken. ]]
 		trove:connect(Remotes.Event.DamageTaken.OnClientEvent, function(payload: any)
-			if typeof(payload) == "table" then
-				spawnDroplets(SCREEN.DropletsPerHit)
+			if enabled and SCREEN.Enabled and typeof(payload) == "table" then
+				LensBlood.hit(nil, SCREEN.SplatsPerHit, UITheme.Color.Blood)
 			end
 		end)
 	end
@@ -1387,7 +1649,6 @@ function GoreController:destroy()
 	trove:destroy()
 	GoreLeaving.stop()
 	table.clear(sprays)
-	table.clear(droplets)
 	screenGui = nil
 end
 
