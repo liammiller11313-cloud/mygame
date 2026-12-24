@@ -104,7 +104,7 @@ local SKIP_KEYS = { [Enum.KeyCode.Space] = true, [Enum.KeyCode.ButtonB] = true }
 local NOT_A_PRESS = {
 	[Enum.KeyCode.Escape] = true,
 	[Enum.KeyCode.Unknown] = true,
-	[Enum.KeyCode.PrintScreen] = true,
+	[Enum.KeyCode.Print] = true,
 	[Enum.KeyCode.LeftSuper] = true,
 	[Enum.KeyCode.RightSuper] = true,
 	[Enum.KeyCode.LeftAlt] = true,

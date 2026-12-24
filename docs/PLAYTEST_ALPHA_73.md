@@ -9,7 +9,10 @@ lines of the Output.
 
 ## 0. Before you start
 
-- [ ] `git pull`, `rojo serve`, **Connect**, Play: the build line ends in **alpha73c**.
+- [ ] `git pull`, `rojo serve`, **Connect**, Play: the build line ends in **alpha73d**.
+- [ ] The client's line in the Output says **90/90 controllers loaded**. (Alpha 72 to 73c said 89/90: the Campaign's film
+      asked for a key that Roblox does not have, and never played.)
+- [ ] Start a **Campaign**: the film on the couch plays before the round.
 - [ ] **Import** what is not in the place yet, each once, changing nothing (Import 3D, pick the file in
       `~/Documents/mygame/models`), then drag what comes out of the Workspace into the folder named here, and save. Your own
       models stay where they are.

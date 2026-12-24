@@ -5349,7 +5349,10 @@ function PlaceholderFactory:ensureAssetFolders()
 		     folderIn would happily create a SECOND child with the same name next
 		     to it. Two children called "Hunter" and a FindFirstChild deciding
 		     between them is not a thing anyone should have to debug. ]]
-		if not infected:FindFirstChild(kind) then
+		-- (Nor is a second one made beside a folder of their own name: "Bacteria Monster" is his.)
+		local definition = InfectedConfig.get(kind)
+		local own = definition and definition.modelFolder
+		if not infected:FindFirstChild(kind) and not (own and infected:FindFirstChild(own)) then
 			folderIn(infected, kind)
 			table.insert(made, kind)
 		end

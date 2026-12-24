@@ -614,9 +614,10 @@ local function surveyAssets(): string
 	end
 
 	local kinds, kindTotal, variants = 0, 0, 0
-	for kind in InfectedConfig.all() do
+	for kind, definition in InfectedConfig.all() do
 		kindTotal += 1
-		local found = suppliedModels("Infected", { kind })
+		-- Their own folder first ("Metallic Boss", "Bacteria Monster"), as the factory looks.
+		local found = suppliedModels("Infected", { definition.modelFolder or kind, kind })
 		if found > 0 then
 			kinds += 1
 			variants += found
