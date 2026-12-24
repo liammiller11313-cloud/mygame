@@ -511,6 +511,20 @@ every shot and stand open when nothing is left, hammers fall, magazines come out
 ones go in. The small lights in the metal say what is left in the gun: they go dark one after
 the other as you shoot, and the reload lights them again.
 
+**The next ones are your own guns, with better details.** The Sawn-Off, the UMP-45 and the
+M1911A1 are designs of this project. From here on each gun is made after the one in your
+folder. Its shape gets out of Studio like this, once for all of them:
+
+1. Do not press Play. Paste `studio-scripts/GunShapes.lua` into the command bar and press
+   Enter. Copies of all your guns stand in rows, and `GunShapes` is selected.
+2. Right-click it in the Explorer, **Export Selection...** (in a newer Studio it can be under
+   Save / Export), and save it into a new folder.
+3. Copy the `[GunShapes]` lines out of the Output: they say which gun stands where.
+4. Paste the script a second time. The rows are gone, and your folder was never touched.
+
+The colors do not always come along in that file. Pictures of `studio-scripts/GunPhotos.lua`
+have them (press Play, command bar on **Server**).
+
 The server's Output answers in one line for each gun:
 
 | it says | that means |
