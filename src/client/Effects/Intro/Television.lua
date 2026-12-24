@@ -3,7 +3,7 @@
 	Television: the TV in the living room of the intro, and all that is on it.
 
 		local tv = Television.build(glass, options, breathe)
-		tv:step(t, dt)               -- from the film's one loop
+		tv:step(t, dt, saying)       -- from the film's one loop; `saying` is Voice:where()
 		tv.brightness, tv.color      -- what it throws on the room, for Intro/Room
 		tv:destroy()
 
@@ -40,6 +40,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IntroConfig = require(Shared.Config.IntroConfig)
 local UITheme = require(Shared.Config.UITheme)
 
+local Lines = require(script.Parent.Lines)
 local TelevisionAdvert = require(script.Parent.TelevisionAdvert)
 local TelevisionCloset = require(script.Parent.TelevisionCloset)
 local TelevisionLive = require(script.Parent.TelevisionLive)
@@ -64,9 +65,12 @@ local NUMBER_FOR = 1.3 -- how long a new channel's number stays
 local DOT_FOR = 1.1 -- the dot on the glass after it is off
 local JUMP = 0.12 -- how long a cut to another channel is broken up
 
---[[ Short breaks in the picture that are not in the programme: from, for how long, how strong. All in the second news and
-     where the closet's picture jumps. ]]
+--[[ Short breaks in the picture that are not in the programme: from, for how long, how strong. In the second news, and with
+     Dana wherever the link to her goes and takes her voice with it. And where the closet's picture jumps. ]]
 local BREAKS = { { 31.9, 0.1, 0.35 }, { 33.55, 0.12, 0.45 }, { 35.4, 0.2, 0.7 } }
+for _, gap in IntroConfig.LinkBreaks do
+	table.insert(BREAKS, { gap.at, gap.long, gap.tear })
+end
 local LOST = { IntroConfig.Lunge - 0.04, 0.16, 1 }
 
 local Television = {}
@@ -350,7 +354,7 @@ function Television.build(glass: BasePart, options: any, breathe: () -> ())
 	-- A hair larger than the glass on every side.
 	local picture = box(tube, "Picture", 0, 0, 0, 0, BLACK, 1)
 	picture.Size = UDim2.fromScale(1.012, 1.012)
-	local lines = TelevisionNews.lines(options.place, options.wayOut)
+	local lines = Lines.of(options.place, options.wayOut)
 	breathe()
 
 	local pictures = {}
@@ -475,8 +479,8 @@ local function rowAt(rows: { any }, t: number): number
 	return on
 end
 
---[[ The film's time, and nothing else, says what is on. ]]
-function Television:step(t: number, _dt: number)
+--[[ The film's time, and nothing else, says what is on. Only a mouth goes by the voice, where there is one. ]]
+function Television:step(t: number, _dt: number, saying: any)
 	local rows, options = self._rows, self._options
 	local index = rowAt(rows, t)
 	local row = rows[index]
@@ -500,7 +504,7 @@ function Television:step(t: number, _dt: number)
 
 	local brightness, color = 0, WHITE
 	if shown then
-		shown.step(t, fallen)
+		shown.step(t, fallen, saying)
 		brightness, color = shown.brightness, shown.color
 	end
 	if isNews then

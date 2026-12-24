@@ -352,6 +352,30 @@ local ID = table.freeze({
 
 AudioConfig.Id = ID
 
+--[[
+	The lines of THE LAST QUIET NIGHT as a person says them, by their ids in IntroConfig. All
+	of them are empty now, and an empty one is said by Roblox's own speech; one with an id is
+	played from it and asks for no speech, through the same small TV speaker. One by one is
+	fine, but a recording of somebody beside the machine's voice for the same person will be
+	heard. docs/AUDIO_NEEDED.md has the words and how to say each.
+
+	The four with WayOut behind them are what those lines are on the Backrooms.
+]]
+AudioConfig.IntroVoice = {
+	advert = "",
+	news = "", -- said without the map's name, and its caption goes with it
+	inside = "",
+	sick = "",
+	back = "",
+	dana = "", -- her name once. It is played twice, the second time lower,
+	danaAgain = "", -- unless there is a recording for that one as well
+	outside = "",
+	insideWayOut = "",
+	sickWayOut = "",
+	backWayOut = "",
+	outsideWayOut = "",
+}
+
 --[[ How much of a new gun's recording one shot is. A pump's own pump comes after its shot
      (WeaponReload.Pump), so whatever the recording has after the blast is let go before it.
      A gun that keeps firing plays one for every bullet. Both of those recordings are one shot,

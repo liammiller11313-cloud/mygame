@@ -15,8 +15,7 @@
 
 	── THE MOUTH ───────────────────────────────────────────────────────────────
 	`mouth(text, u)` reads the line itself: vowels open it, M, B and P shut it, a comma or a
-	full stop rests it. Nothing knows how far the real voice has got, or whether there is one,
-	and at this size nobody can tell.
+	full stop rests it. How far the voice has got, or would have, is TelevisionNews's to say.
 
 	Teens play this: a walker is gray and torn and wrong in how it moves, and nothing on it is
 	a wound.

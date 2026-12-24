@@ -291,69 +291,204 @@ IntroConfig.Lunge = 27.5 -- in the live picture, one of them reaches the camera
 
 -- ── what is said ────────────────────────────────────────────────────────────
 
+--[[ Who says it, by the number Roblox gives each of its voices (AudioTextToSpeech.VoiceId). This is the one place they
+     stand in: the test switch Voices plays them one after another through the film's own TV, and whoever sounds most like
+     a person is written here.
+       1 British man      2 British woman     3 American man       4 American woman     5 American man, the second
+       6 American woman, the second           7 Australian man     8 Australian woman   11 the narrator
+     9 and 10 are robots on purpose, so nobody has one. The advert is the first voice in the film: somebody cheerful, who
+     is not one of the two on the news. ]]
+IntroConfig.Voices = table.freeze({
+	Newsreader = "3",
+	Dana = "4",
+	Advert = "6",
+})
+
 export type Line = {
 	id: string,
 	at: number,
-	to: number, -- the caption goes here, and the voice is hurried to have finished by then
+	to: number, -- the caption goes here, and so does the voice, wherever it has got to
 	who: string,
-	voice: string, -- AudioTextToSpeech's VoiceId
+	voice: string,
+	room: string, -- where the microphone is: "Studio", "Street", or "Tape" for one with no room round it
 	text: string, -- %s is the map's name as it is said (Places)
+	-- What is said when it is a recording of a person (AudioConfig.IntroVoice), who cannot say the name of every map.
+	recorded: string?,
 	cut: boolean?, -- broken off at `to`, in the middle of the word
+	-- What the voice is given in place of `text` where a line is cut: the sentence to its end. A voice that is given only
+	-- half of one comes to the end of it and stops by itself, and that is nobody being cut off.
+	whole: string?,
+	-- Said in one breath with the line of this id, which is right before it: one request, and the voice carries on over
+	-- the full stop as a person's does. Each still has its own caption at its own time.
+	breath: string?,
+	-- The line of this id said again, out of the same request, with an act of its own.
+	same: string?,
+	pitch: number?, -- semitones off the voice's own
+	speed: number?, -- 1 is the voice's own. It is never slower than this, and faster where the time is short.
+	--[[ How it is acted: { share of the line said, how high and fast, how loud }, a line from point to point. A voice that is
+	     at one height from its first word to its last is what a machine sounds like. ]]
+	act: { { number } }?,
 }
 
--- Every line has a caption. The voice is Roblox's own speech, and a film without it is the same film, read.
+--[[ Every line has a caption, and the caption says what the voice says. The voice is Roblox's own speech, or a recording,
+     and a film without either is the same film, read.
+     A voice says about 14.5 letters in a second, and a full stop takes as long as four of them. What does not fit is
+     hurried, so a line that is written longer than its time sounds rushed. ]]
 IntroConfig.Lines = table.freeze({
+	-- The last cheerful thing in the film.
 	{
 		id = "advert",
 		at = 8.6,
 		to = 11.8,
 		who = "TV",
-		voice = "9",
+		voice = IntroConfig.Voices.Advert,
+		room = "Tape",
 		text = "Wally the Night-Light! When it gets dark, he stays on.",
+		pitch = 1.5,
+		act = { { 0, 1.02, 1 }, { 0.4, 1.03, 1 }, { 0.6, 0.99, 0.95 }, { 1, 1.02, 1 } },
 	},
+	-- He has read the news for twenty years, and begins as if this were news: level, and a little lower than usual.
 	{
 		id = "news",
 		at = 13.2,
-		to = 16.7,
+		to = 15.95,
 		who = "NEWSREADER",
-		voice = "3",
-		text = "We're breaking into tonight's programs with news from %s.",
+		voice = IntroConfig.Voices.Newsreader,
+		room = "Studio",
+		text = "Okay... This just came in from %s.",
+		recorded = "Okay... This just came in.",
+		pitch = -0.5,
+		speed = 1.05, -- the last word of the two is her name, and the time has to be long enough for it
+		act = { { 0, 0.985, 0.9 }, { 0.2, 1, 1 }, { 1, 0.995, 1 } },
 	},
+	-- And then it is about somebody he knows: it sinks, and only her name goes up.
 	{
 		id = "inside",
-		at = 16.9,
+		at = 16.05,
 		to = 21.2,
 		who = "NEWSREADER",
-		voice = "3",
-		text = "Police say stay inside, and lock every door. Dana is there. Dana?",
+		voice = IntroConfig.Voices.Newsreader,
+		room = "Studio",
+		breath = "news",
+		text = "Police say stay inside. Lock every door. Dana's out there. Dana?",
+		pitch = -0.5,
+		speed = 1,
+		act = {
+			{ 0, 0.995, 1 },
+			{ 0.35, 0.985, 1 },
+			{ 0.62, 0.965, 0.9 },
+			{ 0.85, 0.955, 0.8 },
+			{ 1, 0.99, 0.9 },
+		},
 	},
+	-- She has been running. Every sentence starts higher than the last, and faster.
 	{
 		id = "sick",
 		at = 21.6,
 		to = 26.2,
 		who = "DANA",
-		voice = "4",
-		text = "Nobody will say what this is. They look sick, and they don't stop.",
+		voice = IntroConfig.Voices.Dana,
+		room = "Street",
+		text = "I don't know what this is. They look sick... and they, they don't stop.",
+		pitch = 0.5,
+		speed = 1.06,
+		act = {
+			{ 0, 0.98, 0.85 },
+			{ 0.35, 1, 0.95 },
+			{ 0.5, 0.985, 0.85 },
+			{ 0.65, 1.02, 1 },
+			{ 1, 1.05, 1.1 },
+		},
 	},
-	{ id = "back", at = 26.4, to = 27.9, who = "DANA", voice = "4", text = "Hey! Stay back!", cut = true },
-	{ id = "dana", at = 30.6, to = 32.5, who = "NEWSREADER", voice = "3", text = "Dana? ... Dana?" },
+	-- Not to us. It jumps, falls to a warning, and is gone in the middle of the next one.
+	{
+		id = "back",
+		at = 26.4,
+		to = 27.9,
+		who = "DANA",
+		voice = IntroConfig.Voices.Dana,
+		room = "Street",
+		text = "Hey! Get back! Get",
+		whole = "Hey! Get back! Get back!",
+		cut = true,
+		pitch = 1,
+		speed = 1.1,
+		act = { { 0, 1.05, 1.2 }, { 0.25, 1.06, 1.25 }, { 0.4, 1.01, 1.05 }, { 1, 1.07, 1.3 } },
+	},
+	-- A question to her. Then he waits, and what answers is not Dana (Intro/Sounds).
+	{
+		id = "dana",
+		at = 30.6,
+		to = 31.35,
+		who = "NEWSREADER",
+		voice = IntroConfig.Voices.Newsreader,
+		room = "Studio",
+		text = "Dana?",
+		pitch = -0.5,
+		speed = 0.9,
+		act = { { 0, 1.02, 0.95 }, { 1, 1.02, 0.95 } },
+	},
+	-- Not a question any more: lower, softer, to himself.
+	{
+		id = "danaAgain",
+		same = "dana",
+		at = 31.9,
+		to = 32.55,
+		who = "NEWSREADER",
+		voice = IntroConfig.Voices.Newsreader,
+		room = "Studio",
+		text = "Dana?",
+		pitch = -0.5,
+		speed = 0.9,
+		act = { { 0, 0.95, 0.6 }, { 1, 0.93, 0.5 } },
+	},
+	-- Close to the microphone, and to you: slow and quiet, and quicker only at the end, when the picture goes.
 	{
 		id = "outside",
 		at = 32.8,
 		to = 35.6,
 		who = "NEWSREADER",
-		voice = "3",
-		text = "If you can hear me, don't go outside. Do not",
+		voice = IntroConfig.Voices.Newsreader,
+		room = "Studio",
+		text = "Listen to me. If it knocks, do not open the",
+		whole = "Listen to me. If it knocks, do not open the door.",
 		cut = true,
+		pitch = -1,
+		speed = 0.96,
+		act = { { 0, 0.975, 0.85 }, { 0.3, 0.97, 0.85 }, { 0.65, 0.99, 1 }, { 1, 1.03, 1.15 } },
 	},
 } :: { Line })
 
--- FIND THE WAY OUT has no street to light and no police: people open a door at home and are gone.
+--[[ FIND THE WAY OUT has no street to light and no police: people open a door at home and are gone. (A recording of one of
+     these goes by its id with WayOut behind it: AudioConfig.IntroVoice.) ]]
 IntroConfig.WayOutLines = table.freeze({
-	inside = "People are going missing in their own homes. Dana is at one now. Dana?",
-	sick = "They opened this door, and they were gone. It should be a closet.",
-	back = "Wait. The lights in there...",
-	outside = "If you can hear me, don't open that door. Do not",
+	inside = "People are going missing in their own homes. Dana's in one now. Dana?",
+	sick = "They opened this door... and they were gone. It should be a closet.",
+	back = "Wait. The lights",
+	outside = "Listen to me. If it knocks, don't open the",
+	-- In place of the news, whose %s is for a town.
+	news = "Okay... It's all over the county now.",
+})
+--[[ And what else is different about them. She is in a quiet house and has not run: she says it low, to the door more than
+     to us, and she is gone in the middle of it. ]]
+IntroConfig.WayOutHow = table.freeze({
+	sick = { pitch = 0, speed = 1, act = { { 0, 0.98, 0.8 }, { 0.5, 0.97, 0.75 }, { 1, 0.98, 0.8 } } },
+	back = {
+		to = IntroConfig.Lunge,
+		whole = "Wait. The lights are going out.",
+		pitch = 0,
+		speed = 1,
+		act = { { 0, 1, 0.8 }, { 0.35, 0.98, 0.75 }, { 1, 1.01, 0.8 } },
+	},
+	outside = { whole = "Listen to me. If it knocks, don't open the door." },
+})
+
+--[[ The link to Dana goes for less than a tenth of a second at each of these: her voice drops out, there is a crackle, and
+     the picture tears (`tear`, how much, 0 to 1). ]]
+IntroConfig.LinkBreaks = table.freeze({
+	{ at = 22.95, long = 0.08, tear = 0.4 },
+	{ at = 24.6, long = 0.07, tear = 0.35 },
+	{ at = 27.15, long = 0.09, tear = 0.6 },
 })
 
 IntroConfig.Words = table.freeze({

@@ -10,7 +10,7 @@ lines of the Output.
 
 ## 0. Before you start
 
-- [ ] `git pull`, `rojo serve`, **Connect**, Play: the build line ends in **alpha74**, and the client's line says
+- [ ] `git pull`, `rojo serve`, **Connect**, Play: the build line ends in **alpha74b**, and the client's line says
       **90/90 controllers loaded**.
 - [ ] **Import** `Guns-5.glb` (Import 3D, `~/Documents/mygame/models`), changing nothing, drag it from the Workspace into
       **Assets → Weapons**, and save. The other files stay as they are: do not import them again. Your own models stay
@@ -47,3 +47,21 @@ anything gray, upside down or floating?
       whole arm across the gun.)
 - [ ] The same with rounds left: the magazine is changed and nothing else is touched.
 - [ ] Reload every new gun twice, half full and empty. Is any arm in the way of what you want to see?
+
+## 3. The people on the TV (alpha74b)
+
+The Campaign's film has new words, new acting and more dread under it. Nobody could hear it before you, so your ear
+decides.
+
+- [ ] **The film once through**, on a computer and on an iPad: start a Campaign round, or in the Command Bar (Current:
+      Server) `workspace:SetAttribute("FL_DebugTest", "Intro")`. Does the newsreader sound like a man on a TV in the room?
+      Can you understand every word of Dana's on the iPad's own speaker?
+- [ ] Only two lines are broken off on purpose: Dana's last "Get back! Get" and his "do not open the". Is any other cut
+      short?
+- [ ] After her camera falls: "Dana?", then something that is not her answers, then "Dana?" again, lower. Is the second
+      one there?
+- [ ] At the window the strings and the heartbeat stop just before the hands hit. Is that hit the loudest thing up to then?
+- [ ] **Choose the voices.** Wait a minute after the film, then `workspace:SetAttribute("FL_DebugTest", "Voices")`. Twelve
+      voices speak one after another with their numbers on the screen (two minutes). Send three numbers: the newsreader,
+      Dana and the advert.
+- [ ] On the Backrooms the news is another one. Dana speaks low there and is gone in the middle of her last line.

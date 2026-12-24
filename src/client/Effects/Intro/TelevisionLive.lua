@@ -3,7 +3,7 @@
 	TelevisionLive: Dana in the street, and what comes up the road behind her.
 
 		21.3   she stands before the barrier; far up the road, in the fog, there are people
-		26.4   "Hey! Stay back!": she turns round
+		26.4   "Hey! Hey, stay back!": she turns round
 		27.5   one of them is at the camera (IntroConfig.Lunge); it goes over
 		28.6   the same street lying on its side: feet, her microphone rolling, the police car's light
 
@@ -317,8 +317,8 @@ function TelevisionLive.build(parent: Instance, options: any, lines: { any }, br
 	local cover = box(root, "Cover", 0, 0, 1300, 736, rgb(6, 6, 9), 1)
 
 	local live = { root = root, brightness = 0.5, color = rgb(140, 160, 220) }
-	--[[ `fallen` is whether the camera lies in the road already. ]]
-	function live.step(t: number, fallen: boolean)
+	--[[ `fallen` is whether the camera lies in the road already, `saying` how far her voice has got. ]]
+	function live.step(t: number, fallen: boolean, saying: any)
 		-- ── the car's light ── 1.2 turns a second.
 		local turn = t * math.pi * 2 * 1.2
 		local red, blue = math.max(math.sin(turn), 0) ^ 1.5, math.max(-math.sin(turn), 0) ^ 1.5
@@ -338,7 +338,6 @@ function TelevisionLive.build(parent: Instance, options: any, lines: { any }, br
 		live.brightness = if fallen then 0.34 else 0.5
 
 		-- ── Dana ──
-		local text, u = TelevisionNews.speech(lines, "DANA", t)
 		local turned = ease(t, TURNS, TURNS + 0.42)
 		local steps = ease(t, LUNGE - 0.12, LUNGE + 0.25)
 		local gone = fallen or t > LUNGE + 0.4
@@ -346,7 +345,7 @@ function TelevisionLive.build(parent: Instance, options: any, lines: { any }, br
 		local over = TelevisionParts.pulse(t, 24.0, 24.75, 0.2)
 		dana.pose(if gone then C(0, 0, -60) else C(0.1 + 6 * steps, 0, 0.1) * A(0, rad(112) * turned, 0), {
 			t = t,
-			mouth = if text then NewsPeople.mouth(text, u) * (1 + 0.3 * turned) else 0,
+			mouth = TelevisionNews.mouth(lines, "DANA", t, saying) * (1 + 0.3 * turned),
 			twist = 0.34 * over + 0.5 * turned,
 			turn = 0.75 * over + 0.3 * turned,
 			look = Vector2.new(0.7 * over, 0),

@@ -163,7 +163,7 @@ local function callController(name: string, method: string, ...): any
 	return nil
 end
 
--- "Round", "Test", or nil: whether this player is to see it, and why.
+-- "Round", "Test", "Voices" (or "Voices:Dana"), or nil: whether this player is to see it, and why.
 local function word(): string?
 	local said = player:GetAttribute(PA.Intro)
 	return if typeof(said) == "string" and said ~= "" then said else nil
@@ -328,20 +328,6 @@ local function placeOf(): (any, string, string)
 	return place, name, line
 end
 
---[[ The lines as they are said here: the map's name in, and the Backrooms' own in place of the
-     ones about a street. ]]
-local function spoken(place: any): { any }
-	local lines = {}
-	local other: any = if CampaignConfig.wayOut() then IntroConfig.WayOutLines else {}
-	for _, line in IntroConfig.Lines do
-		local own = table.clone(line)
-		own.text = string.gsub(other[line.id] or line.text, "%%s", place.said)
-		own.seconds = line.to - line.at
-		table.insert(lines, own)
-	end
-	return lines
-end
-
 --[[ Who is on the couch: everybody of the round. In a test, everybody in the server. ]]
 local function roster(run: any): { Player }
 	local list = {}
@@ -373,7 +359,7 @@ local function build(run: any)
 	end
 	local camera = Workspace.CurrentCamera
 	local place, name, mode = placeOf()
-	run.lines = spoken(place)
+	run.lines = require(PARTS.Lines).of(place, CampaignConfig.wayOut())
 	run.titles:build(name, mode, function()
 		if film == run then
 			out(run, "skipped")
@@ -440,12 +426,11 @@ local function lineAt(run: any): any
 	return nil
 end
 
--- Each line is said once, and one the film has jumped into the middle of is only read.
-local function speak(run: any)
+--[[ Each line is said once, and one the film has jumped into the middle of is only read. When a voice stops, by itself
+     or in the middle of a word, is Intro/Voice's to know. `run.saying` is for the mouths on the TV. ]]
+local function speak(run: any, dt: number)
 	local voice = run.voice
-	if not voice then
-		return
-	end
+	run.saying = nil
 	local ok = guarded("voices", function()
 		for _, line in run.lines do
 			if run.t >= line.at and not run.spoken[line.id] then
@@ -453,18 +438,13 @@ local function speak(run: any)
 				if run.t < line.at + 0.4 then
 					voice:say(line.id)
 				end
-			elseif line.cut and run.t >= line.to and run.spoken[line.id] == true then
-				run.spoken[line.id] = "cut"
-				voice:hush()
 			end
 		end
-		if run.t >= DARK and not run.hushed then
-			run.hushed = true
-			voice:hush()
-		end
+		voice:step(run.t, dt)
+		run.saying = voice:where()
 	end)
 	if not ok then
-		run.voice = nil
+		run.voice, run.saying = nil, nil
 		pcall(voice.destroy, voice)
 	end
 end
@@ -556,12 +536,12 @@ local function step(run: any, dt: number)
 	camera.Focus = CFrame.new(world.Position + world.LookVector * 8)
 
 	if run.voice then
-		speak(run)
+		speak(run, dt)
 	end
 	run.sounds:step(t, dt)
 	if t < DARK + 0.2 then
 		run.night:step(t)
-		run.tv:step(t, dt)
+		run.tv:step(t, dt, run.saying)
 		run.room:step(t, dt, run.tv)
 		run.cast:step(t, index, run.waited, if row.you then world else nil)
 	else
@@ -777,6 +757,14 @@ local function hear()
 		end
 	end
 	answered = turn()
+	-- No film: the voices of its TV one after another, to be chosen from (Studio, FL_DebugTest "Voices").
+	local row = string.match(why, "^Voices:?(%a*)$")
+	if row then
+		guarded("tryout", function()
+			require(PARTS.VoiceTryout).run(row)
+		end)
+		return
+	end
 	if escaping() then
 		return
 	end

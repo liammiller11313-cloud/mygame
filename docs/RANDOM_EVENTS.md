@@ -542,7 +542,9 @@ each looks like can be judged in the real engine without playing to it. **Specia
 the next of the ten special infected 24 studs in front of you, the bosses too, so the way
 each one moves can be watched (`Special:Hunter` for that one).
 **Intro** plays the film a Campaign round opens with, on every screen in the server,
-whatever is going on (a round goes on under it).
+whatever is going on (a round goes on under it). **Voices** says the lines of that film's
+TV in the voices Roblox has, one after another, with the number of each on the screen, to
+choose the ones that sound most like people.
 `Round/TestSwitches.lua` owns all of it (the lineups themselves are
 `Round/PoseLineup.lua` and `Round/ModelLineup.lua`).
 
@@ -575,6 +577,8 @@ workspace:SetAttribute("FL_DebugTest", "Models:off")
 workspace:SetAttribute("FL_DebugTest", "Tour")
 workspace:SetAttribute("FL_DebugTest", "Tour:paid")
 workspace:SetAttribute("FL_DebugTest", "Intro")
+workspace:SetAttribute("FL_DebugTest", "Voices")
+workspace:SetAttribute("FL_DebugTest", "Voices:Dana")
 ```
 
 `Tour` shows everybody in the server WALLY SHOWS YOU AROUND from its first card, and `Tour:paid` the
@@ -968,7 +972,7 @@ Every refusal is `[TestSwitches] FL_DebugTest "<value>" refused: <why>`:
 | Why | What it means |
 |---|---|
 | `no round is in progress with a survivor up; start one and wait for wave 1` | `Book`, `Tank` or `LastLight`. Prep is refused too: wave 1 starting clears every book and resets the Director |
-| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Special, Tank, LastLight, Dark, Restock, God (God:on, God:off), Calm (Calm:on, Calm:off), Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses (Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro and Voice:<moment>` | a typo |
+| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Special, Tank, LastLight, Dark, Restock, God (God:on, God:off), Calm (Calm:on, Calm:off), Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses (Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, Voices (Voices:Dana) and Voice:<moment>` | a typo |
 | `no wave with a wall is on: it takes Classic or Campaign, and a wave that has begun` | `Wall` in prep, in a breather, or in another mode |
 | `no round is running; start one (prep counts) so the map and the team are where a restock would find them` | `Restock` in the lobby or on the scoreboard |
 | `this map has no FL_ItemSpawn pads, so there is nothing to restock ...` | `Restock`: the map has no pads (run TagMap on it) and the game found nowhere near the spawn to lay its own; the map's item folders still refill by themselves |

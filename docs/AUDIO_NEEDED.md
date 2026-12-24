@@ -342,6 +342,46 @@ three far more than the rest:
 | a front door breaking open | 53.4 | a wood impact at half speed |
 | a light bulb's filament dying, a falling hum, 2 s | 47.9 to 50 | a generator, slowed to nothing |
 
+### The people on the TV, said by real people
+
+Roblox's own speech says these lines today. A person says them better, and any phone will do: the game makes it
+sound like a TV. One recording for each line, close to the mouth, in a quiet room, with nothing done to it. Upload
+it, allow it for this experience, and put its id in `AudioConfig.IntroVoice` behind the line's name. A line with an
+id is played from it; the others go on as they are, one by one.
+
+Two people are enough: a man for the newsreader and a woman for Dana. The film stops each line where its time is
+over. Shorter than its time is fine, except for the lines that break off (`back`, `outside`, `backWayOut`,
+`outsideWayOut`). Say those to their end, as if nobody would stop you, and not faster than it says here: they must
+still be going when their time is over, or nothing breaks them off. The captions of those end where the voice does.
+
+A recording that does not load after five seconds (it is not allowed for this experience, or it was taken down) is
+named in the Output, and its line is said by Roblox's speech after all.
+
+| Name | Who | How long | Words | How |
+|---|---|---|---|---|
+| `advert` | an announcer | at most 3.2 s | "Wally the Night-Light! When it gets dark, he stays on." | far too cheerful, smiling |
+| `news` | newsreader | at most 2.7 s | "Okay... This just came in." | level, as he has for twenty years. He has just been handed the paper: a breath, "Okay", then the job. (No town's name: one recording is for every map, and the caption says the same.) |
+| `inside` | newsreader | at most 5 s | "Police say stay inside. Lock every door. Dana's out there. Dana?" | it stops being news in the middle. Lower at "Dana's out there": he knows her. "Dana?" goes up, to the screen beside him |
+| `sick` | Dana | at most 4.6 s | "I don't know what this is. They look sick... and they, they don't stop." | she has just run, and keeps her voice down so that they do not hear. Out of breath, quicker toward the end |
+| `back` | Dana | at least 1.8 s | "Hey! Get back! Get back!" | not to us any more. Shout it, away from the microphone. The film stops her after 1.5 s, at the second "Get" |
+| `dana` | newsreader | at most 0.7 s | "Dana?" | a question to her, and then he waits. The film plays it twice, the second time lower and softer |
+| `danaAgain` | newsreader | at most 0.6 s | "Dana?" | only if you want the second one said by itself: not a question any more, to himself, hardly a voice |
+| `outside` | newsreader | at least 3.2 s | "Listen to me. If it knocks, do not open the door." | close, quiet, slow: to one person. Only the last words hurry. The film stops him after 2.8 s, so "door" has to come later than that |
+
+And four that replace theirs on the Backrooms, where people open a door at home and are gone:
+
+| Name | Who | At most | Words | How |
+|---|---|---|---|---|
+| `insideWayOut` | newsreader | at most 5 s | "People are going missing in their own homes. Dana's in one now. Dana?" | he reads the first sentence and does not believe it |
+| `sickWayOut` | Dana | at most 4.6 s | "They opened this door... and they were gone. It should be a closet." | whispering, looking at it. The last words very plain |
+| `backWayOut` | Dana | at least 1.8 s | "Wait. The lights are going out." | low, and not to us: she has forgotten that she is on TV. She is gone after 1.1 s, at "lights" |
+| `outsideWayOut` | newsreader | at least 3.2 s | "Listen to me. If it knocks, don't open the door." | as `outside` |
+
+**Until then**, the machine's voices can at least be the best of them: while the game plays in Studio,
+`workspace:SetAttribute("FL_DebugTest", "Voices")` in the Command Bar plays the newsreader's line in five voices, Dana's
+in four and the advert in three, as the film would, with the number on the screen. The three that sound most like people go into `IntroConfig.Voices`, a
+different one for each.
+
 ## MUSIC
 
 All looped and cross-faded by the Director, never cut. Each cue gets faded in and

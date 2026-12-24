@@ -241,7 +241,7 @@ function TelevisionStudio.build(parent: Instance, options: any, lines: { any }, 
 
 	local lit, away = nil, false
 	local studio = { root = root, brightness = 0.8, color = rgb(168, 196, 255) }
-	function studio.step(t: number)
+	function studio.step(t: number, _fallen: boolean, saying: any)
 		local second = t > SECOND
 		if lit ~= second then
 			lit = second
@@ -260,18 +260,18 @@ function TelevisionStudio.build(parent: Instance, options: any, lines: { any }, 
 		map(t)
 
 		-- ── how he is ──
-		local text, u = TelevisionNews.speech(lines, "NEWSREADER", t)
-		local mouth = if text then NewsPeople.mouth(text, u) else 0
+		local mouth = TelevisionNews.mouth(lines, "NEWSREADER", t, saying)
 		local state = { t = t, mouth = mouth, look = Vector2.zero, worry = 0, nod = 0, turn = 0 }
 		-- Down at the paper between two thoughts, and when he has nothing to say.
 		local down = 0
 		if not second then
-			down = math.max(pulse(t, 15.1, 15.9, 0.2), pulse(t, 18.75, 19.4, 0.2), pulse(t, 16.6, 17, 0.15))
-			-- "Dana is there. Dana?": over to the screen she is about to be on.
+			down =
+				math.max(pulse(t, 14.5, 15.3, 0.2), pulse(t, 18.75, 19.4, 0.2), pulse(t, 15.75, 16.15, 0.15))
+			-- "Dana's out there. Dana?": over to the screen she is about to be on.
 			local over = ease(t, 20.3, 20.7)
 			state.turn = 0.42 * over
 			state.look = Vector2.new(-0.75 * over, -0.9 * down)
-			state.worry = 0.25 + 0.3 * ease(t, 16.9, 17.4)
+			state.worry = 0.25 + 0.3 * ease(t, 16.05, 16.55)
 		else
 			-- He is looking for her on that screen, then listens, then there is only you.
 			local you = ease(t, 32.45, 32.85)

@@ -1834,7 +1834,10 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `Effects/Intro/Titles.lua` | *(none — a helper)* | the black, the letterbox, the captions, TURN ON THE TV, SKIP and the title |
 | `Effects/Intro/Room*.lua`, `Street.lua` | *(none — helpers)* | the living room and the street outside it, built of parts, and all that moves in them by itself |
 | `Effects/Intro/RoomImported.lua` | *(none — a helper)* | the same furniture as meshes out of `ReplicatedStorage.FL_LivingRoom`, where the place has them: asked for as the film goes black, waited for 3 seconds at most (`MESH_WAIT` in IntroController), and each takes the place of the parts of that name, which `RoomKit` then does not build |
-| `Effects/Intro/Television*.lua`, `News*.lua`, `Voice.lua` | *(none — helpers)* | what is on the TV, who is on the news, and the lines said out loud by Roblox's own speech |
+| `Effects/Intro/Television*.lua`, `News*.lua` | *(none — helpers)* | what is on the TV and who is on the news. A mouth goes by the voice where one is heard (`TelevisionNews.mouth`), and by the letters where none is |
+| `Effects/Intro/Lines.lua` | *(none — a helper)* | `IntroConfig.Lines` as they are said in this round: the map's name or the Backrooms' own, and which of them has a recording (`AudioConfig.IntroVoice`). The captions, the voices and the mouths all read this |
+| `Effects/Intro/Voice.lua` | *(none — a helper)* | the lines said out loud by Roblox's own speech or a recording, through a small TV speaker, acted by each line's curve. At most six requests a film and never one twice, because the whole game may make one a minute and six more a player. A recording that does not load is asked for as speech, and may take the seventh |
+| `Effects/Intro/VoiceTryout.lua` | *(none — a helper)* | Studio only: the switch `FL_DebugTest` `Voices` says the newsreader's, Dana's and the advert's lines in other voices of Roblox's, with their numbers on the screen, to choose `IntroConfig.Voices` by ear |
 | `Effects/LastLightBeams.lua` | *(none — a helper)* | Last Light's camera-facing beams (the pillar, the searchlight's shaft), its fire and its smoke, faded on this screen where its camera stands in or beside them; started by LastLightController |
 
 ### The acid in the air

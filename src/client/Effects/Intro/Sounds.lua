@@ -20,6 +20,15 @@
 	in it, and only the side it comes from changes with the camera. Rain and the clock's room
 	are on the AMBIENCE slider and everything else on SOUND EFFECTS.
 
+	── WHAT TIGHTENS IT ────────────────────────────────────────────────────────
+	Three times something grows under the picture and stops before the thing it was growing for:
+	a low note and a pulse from the first word of the news until Dana's camera falls, and then
+	nothing but rain and static, for "Dana?" to be said into; the pulse again from the last
+	words on the TV to the crash; strings and a heart at the window, gone a third of a second
+	before the hands hit the glass. A bang is as loud as what was there before it is quiet.
+	So nothing before the slam is louder than it is, and nothing is ever over a voice: while
+	somebody speaks, all of this together stays at less than half of them.
+
 	At the end, however it comes, they all go in a fifth of a second.
 ]]
 
@@ -68,6 +77,25 @@ type Bed = { id: string, volume: { Point }, pitch: { Point }?, bus: string?, pla
 
 local GROANS = { ID.ZombieGroan3, ID.ZombieGroan2, ID.ZombieGroan4 }
 
+-- Where everything that grows at the window stops: long enough before the hands to be heard as nothing.
+local HELD = EVENTS.Slam - 0.35
+-- When the camera is down and the news has lost her.
+local GONE = 28.6
+
+--[[ Two thumps, low, the second softer: a heart. Each time sooner after the last, at the window and again in the dark:
+     when, and how loud. ]]
+local HEART = {
+	{ 39.8, 0.12 },
+	{ 40.85, 0.15 },
+	{ 41.7, 0.18 },
+	{ 42.35, 0.2 },
+	{ 50.35, 0.16 },
+	{ 51.15, 0.17 },
+	{ 51.85, 0.18 },
+	{ 52.45, 0.2 },
+	{ 52.95, 0.22 },
+}
+
 local CUES: { Cue } = {
 	-- The remote, and a tube that has been cold all day.
 	{ at = IntroConfig.PressAt + 0.05, id = ID.PanelPress, volume = 0.5, pitch = 1.12 },
@@ -76,14 +104,34 @@ local CUES: { Cue } = {
 	-- Channels going by.
 	{ at = 11.9, id = ID.PanelPress, volume = 0.24, pitch = 1.22 },
 	{ at = 12.4, id = ID.PanelPress, volume = 0.24, pitch = 1.22 },
-	{ at = 12.9, id = ID.PanelPress, volume = 0.24, pitch = 1.22 },
-	-- The news's own few notes, over one low drum.
-	{ at = 12.94, id = ID.KillThump, volume = 0.3, pitch = 0.55, place = TV },
-	{ at = 12.94, id = ID.PanelSolved, volume = 0.24, pitch = 0.67, length = 0.6, fade = 0.4, place = TV },
-	{ at = 13.12, id = ID.PanelSolved, volume = 0.2, pitch = 0.67, length = 0.6, fade = 0.4, place = TV },
-	{ at = 13.3, id = ID.PanelSolved, volume = 0.26, pitch = 0.89, length = 1.2, fade = 0.9, place = TV },
+	{ at = 12.9, id = ID.PanelPress, volume = 0.24, pitch = 1.22, length = 0.25, fade = 0.1 },
+	-- The news's own few notes, over one low drum: quick, because he does not wait for them.
+	{ at = 12.92, id = ID.KillThump, volume = 0.26, pitch = 0.55, length = 0.38, fade = 0.28, place = TV },
+	{ at = 12.92, id = ID.PanelSolved, volume = 0.22, pitch = 0.67, length = 0.35, fade = 0.25, place = TV },
+	{ at = 13.03, id = ID.PanelSolved, volume = 0.18, pitch = 0.67, length = 0.35, fade = 0.25, place = TV },
+	{ at = 13.14, id = ID.PanelSolved, volume = 0.17, pitch = 0.89, length = 0.9, fade = 0.8, place = TV },
+	-- She has run here: a breath, before she has a word.
+	{
+		at = 21.32,
+		id = ID.Gasp,
+		volume = 0.13,
+		pitch = 1.22,
+		length = 0.42,
+		fade = 0.15,
+		place = TV,
+		wayOut = false,
+	},
 	-- The street, live, out of a small speaker.
-	{ at = 21.5, id = ID.ZombieHorde, volume = 0.06, pitch = 0.85, length = 5.6, fade = 1.5, place = TV },
+	{
+		at = 21.5,
+		id = ID.ZombieHorde,
+		volume = 0.06,
+		pitch = 0.85,
+		length = 5.6,
+		fade = 1.5,
+		place = TV,
+		wayOut = false,
+	},
 	{
 		at = IntroConfig.Lunge,
 		id = ID.ZombieSnarl2,
@@ -92,11 +140,23 @@ local CUES: { Cue } = {
 		length = 1,
 		fade = 0.3,
 		place = TV,
+		wayOut = false,
+	},
+	-- (Nothing is there in the closet: a lamp clicks where she was.)
+	{
+		at = IntroConfig.Lunge,
+		id = ID.TeslaEmpty,
+		volume = 0.12,
+		pitch = 0.8,
+		length = 0.2,
+		fade = 0.1,
+		place = TV,
+		wayOut = true,
 	},
 	{ at = 28.5, id = ID.ImpactConcrete, volume = 0.34, pitch = 0.82, place = TV },
 	{ at = 28.62, id = ID.ImpactGlass, volume = 0.1, pitch = 1.5, place = TV },
-	-- The power sinks, and at the end of it comes back for a moment.
-	{ at = EVENTS.Brownout.from, id = ID.KillThump, volume = 0.3, pitch = 0.46, place = BULB },
+	-- The power sinks, softly, into the quiet after her, and at the end of it comes back for a moment.
+	{ at = EVENTS.Brownout.from, id = ID.KillThump, volume = 0.16, pitch = 0.46, place = BULB },
 	{ at = EVENTS.Brownout.from + 0.42, id = ID.PanelPress, volume = 0.12, pitch = 1.5, place = BULB },
 	{
 		at = EVENTS.Brownout.to,
@@ -107,6 +167,31 @@ local CUES: { Cue } = {
 		fade = 0.4,
 		place = BULB,
 	},
+	-- He has said her name and waits, and somebody answers, a long way down the line. It is not Dana. It is over before
+	-- he says her name again.
+	{
+		at = 31.27,
+		id = GROANS[2],
+		volume = 0.08,
+		pitch = 0.7,
+		length = 0.63,
+		fade = 0.33,
+		place = TV,
+		wayOut = false,
+	},
+	-- (In the Backrooms' film nobody has seen anything yet: something breathes.)
+	{
+		at = 31.27,
+		id = ID.HeavyBreathing,
+		volume = 0.09,
+		pitch = 0.62,
+		length = 0.63,
+		fade = 0.33,
+		place = TV,
+		wayOut = true,
+	},
+	-- And he breathes in, before he says it to you.
+	{ at = 32.5, id = ID.Gasp, volume = 0.09, pitch = 0.86, length = 0.34, fade = 0.15, place = TV },
 	-- The crash in your own street.
 	{
 		at = 37.35,
@@ -133,7 +218,7 @@ local CUES: { Cue } = {
 	{ at = EVENTS.Crash + 0.25, id = ID.Gasp, volume = 0.2, pitch = 1.08 },
 	-- Somebody out there.
 	{ at = 40.1, id = GROANS[1], volume = 0.14, pitch = 0.8, length = 1.6, fade = 0.7, place = STREET },
-	{ at = 41.9, id = GROANS[2], volume = 0.26, pitch = 0.78, length = 1.4, fade = 0.5, place = WINDOW },
+	{ at = 41.9, id = GROANS[2], volume = 0.26, pitch = 0.78, length = 1, fade = 0.4, place = WINDOW },
 	-- The one bang of the film: hands on glass, and everybody's breath.
 	{ at = EVENTS.Slam, id = ID.ImpactGlass, volume = 0.85, pitch = 0.74, place = WINDOW },
 	{ at = EVENTS.Slam, id = ID.KillThump, volume = 0.8, pitch = 0.5, place = WINDOW },
@@ -199,6 +284,32 @@ local CUES: { Cue } = {
 	{ at = CUT, id = ID.ExplosionBoom, volume = 0.5, pitch = 0.62, length = 2.4, fade = 2 },
 }
 
+for _, beat in HEART do
+	table.insert(
+		CUES,
+		{ at = beat[1], id = ID.KillThump, volume = beat[2], pitch = 0.5, length = 0.3, fade = 0.15 }
+	)
+	table.insert(CUES, {
+		at = beat[1] + 0.19,
+		id = ID.KillThump,
+		volume = beat[2] * 0.65,
+		pitch = 0.45,
+		length = 0.3,
+		fade = 0.15,
+	})
+end
+-- The link to her goes for a moment, and takes her voice with it (Intro/Voice): a wire touching something.
+for _, gap in IntroConfig.LinkBreaks do
+	table.insert(CUES, {
+		at = gap.at,
+		id = ID.TeslaEmpty,
+		volume = 0.1,
+		pitch = 1.5,
+		length = gap.long + 0.05,
+		fade = 0.05,
+		place = TV,
+	})
+end
 for index, at in EVENTS.Pounds do
 	table.insert(
 		CUES,
@@ -251,7 +362,8 @@ local BEDS: { Bed } = {
 			{ 29.6, 0.1 },
 			{ 39.39, 0.16 },
 			{ 39.4, 0.24 },
-			{ 43.3, 0.34 },
+			{ EVENTS.Slam - 0.01, 0.24 },
+			{ EVENTS.Slam, 0.34 },
 			{ 45.2, 0.2 },
 			{ 53.39, 0.17 },
 			{ 53.4, 0.6 },
@@ -280,8 +392,9 @@ local BEDS: { Bed } = {
 			{ 28.59, 0 },
 			{ 28.6, 0.12 },
 			{ 29.59, 0.2 },
-			{ 29.6, 0.4 },
-			{ 30.09, 0.4 },
+			-- (It only sinks from her camera to his "Dana?", or there would be no quiet to say it into.)
+			{ 29.6, 0.2 },
+			{ 30.09, 0.12 },
 			{ 30.1, 0 },
 		},
 		pitch = { { 0, 1.95 } },
@@ -299,7 +412,9 @@ local BEDS: { Bed } = {
 		id = ID.EventSiren,
 		volume = {
 			{ EVENTS.SirenFar, 0 },
-			{ EVENTS.SirenFar + 1.5, 0.035 },
+			-- (Not before the first "Dana?" has had its quiet.)
+			{ EVENTS.SirenFar + 0.8, 0.004 },
+			{ EVENTS.SirenFar + 1.6, 0.035 },
 			{ EVENTS.SirenNear, 0.1 },
 			{ EVENTS.Crash - 0.4, 0.42 },
 			{ EVENTS.Crash, 0.36 },
@@ -322,21 +437,66 @@ local BEDS: { Bed } = {
 		place = DOOR,
 		wayOut = true,
 	},
-	-- Low and far under all of it from the moment it is not only on TV.
+	-- Low and far under all of it, from the first word of the news. It climbs under all he says, while the rain goes back.
 	{
 		id = ID.HorrorAmbience,
 		volume = {
-			{ 28.6, 0 },
-			{ 33, 0.1 },
-			{ 39.4, 0.2 },
-			{ 43.29, 0.26 },
-			{ 43.3, 0.1 },
+			{ 13.2, 0 },
+			{ 15, 0.07 },
+			{ 21.3, 0.13 },
+			{ GONE - 0.05, 0.15 },
+			{ GONE, 0 },
+			{ 31.6, 0 },
+			{ 33, 0.08 },
+			{ 39.4, 0.18 },
+			{ HELD - 0.05, 0.22 },
+			{ HELD, 0 },
+			{ EVENTS.Slam, 0 },
+			{ EVENTS.Slam + 0.1, 0.1 },
 			{ 47.6, 0.2 },
 			{ 50, 0.05 },
 			{ 53.39, 0.22 },
 			{ CUT, 0 },
 		},
 		pitch = { { 0, 0.86 } },
+	},
+	-- A pulse under her that hurries as she does, and again from his last words to the crash.
+	{
+		id = ID.BuildupPulse,
+		volume = {
+			{ 21.4, 0 },
+			{ 23, 0.05 },
+			{ 26.3, 0.12 },
+			{ GONE - 0.05, 0.2 },
+			{ GONE, 0 },
+			{ 34.2, 0 },
+			{ 35.6, 0.08 },
+			{ EVENTS.Crash - 0.05, 0.24 },
+			{ EVENTS.Crash, 0 },
+		},
+		pitch = { { 21.4, 0.88 }, { 26.3, 1 }, { GONE, 1.2 }, { 34.2, 0.92 }, { EVENTS.Crash, 1.22 } },
+	},
+	-- Her breath, under her words and between them.
+	{
+		id = ID.HeavyBreathing,
+		volume = { { 21.7, 0 }, { 21.9, 0.06 }, { 26.2, 0.09 }, { 27.4, 0.12 }, { 28.4, 0 } },
+		pitch = { { 21.7, 1.22 }, { 28.4, 1.4 } },
+		place = TV,
+		wayOut = false,
+	},
+	-- In the house she has not run, and only breathes once she has looked in. Then she is not there.
+	{
+		id = ID.HeavyBreathing,
+		volume = { { 24.5, 0 }, { 26.3, 0.04 }, { IntroConfig.Lunge - 0.05, 0.05 }, { IntroConfig.Lunge, 0 } },
+		pitch = { { 24.5, 1.15 }, { IntroConfig.Lunge, 1.3 } },
+		place = TV,
+		wayOut = true,
+	},
+	-- At the window: drawn tighter, and let go of before anything has happened.
+	{
+		id = ID.CreepyStrings,
+		volume = { { 39.6, 0 }, { 41.2, 0.06 }, { HELD - 0.05, 0.2 }, { HELD, 0 } },
+		pitch = { { 39.6, 0.94 }, { HELD, 1.12 } },
 	},
 	-- The bulb, sinking.
 	{

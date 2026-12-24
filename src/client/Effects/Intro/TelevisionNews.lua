@@ -7,15 +7,17 @@
 	it is when the picture under it changes, as on a real channel.
 
 		13.2   the red flag slides in, and where the news is from
-		16.9   "Police say": the headline is typed over it
+		16.05  "Police say": the headline is typed over it
 		21.3   LIVE, and the place, over the reporter's picture
 
 	Words are kept off the edges (TelevisionParts.Safe), and the film's own captions run over the
 	lowest part of the picture, higher on a phone than on a monitor. So all of it ends at 558 of
 	720, higher than on a real channel, and what is under that is only picture.
 
-	`speech` answers what a mouth has to do. The lines are IntroConfig's, with the place filled
-	in; how long one takes is guessed at from its length, and a line that is cut runs to its cut.
+	`mouth` answers what a mouth has to do, for the lines as Intro/Lines has them. When a voice
+	really speaks (Voice:where) it goes by that: the letters the voice has got to, and shut
+	whenever it is quiet. Without one, how long a line takes is guessed at from its length, and a
+	line that is cut runs to its cut.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,6 +26,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IntroConfig = require(Shared.Config.IntroConfig)
 local UITheme = require(Shared.Config.UITheme)
 
+local NewsPeople = require(script.Parent.NewsPeople)
 local TelevisionParts = require(script.Parent.TelevisionParts)
 
 local box, words, layer = TelevisionParts.box, TelevisionParts.words, TelevisionParts.layer
@@ -44,33 +47,31 @@ local CREEP = 105 -- px a second, along the foot
 
 local TelevisionNews = {}
 
---[[ The lines as they are said on this screen. ]]
-function TelevisionNews.lines(place: any, wayOut: boolean): { any }
-	local said = {}
-	for _, line in IntroConfig.Lines do
-		local text = if wayOut then IntroConfig.WayOutLines[line.id] or line.text else line.text
-		text = string.gsub(text, "%%s", place.said)
-		-- (A stop has to last as long as it does in speech.)
-		text = string.gsub(text, "%.%.%.", "......")
-		text = string.gsub(text, "([%.%?!,]) ", "%1    ")
-		table.insert(
-			said,
-			{ id = line.id, who = line.who, at = line.at, to = line.to, text = text, cut = line.cut }
-		)
-	end
-	return said
-end
-
---[[ How far through a line of theirs `who` is at `t`: its text and 0 to 1, or nil when they are silent. ]]
-function TelevisionNews.speech(lines: { any }, who: string, t: number): (string?, number)
+--[[ How far through a line of theirs `who` is at `t` by its length: its text and 0 to 1, or nil when they are silent. ]]
+local function guessed(lines: { any }, who: string, t: number): (string?, number)
 	for _, line in lines do
 		if line.who == who and t >= line.at and t < line.to then
 			local long = line.to - line.at
-			local takes = if line.cut then long + 0.2 else math.min(#line.text / PACE, long - 0.15)
-			return line.text, (t - line.at) / takes
+			local takes = if line.cut then long + 0.2 else math.min(#line.paced / PACE, long - 0.15)
+			return line.paced, (t - line.at) / takes
 		end
 	end
 	return nil, 0
+end
+
+--[[ How far open the mouth of `who` is at `t`, 0 to 1. `saying` is what Voice:where answered, or nil. ]]
+function TelevisionNews.mouth(lines: { any }, who: string, t: number, saying: any): number
+	if saying and saying.who == who then
+		for _, line in lines do
+			if line.id == saying.id then
+				local open = NewsPeople.mouth(line.spoken, saying.u)
+				-- A loud letter opens it whatever it is, and nothing does in a pause.
+				return if saying.loud then saying.loud * (0.25 + 0.75 * open) else open
+			end
+		end
+	end
+	local text, u = guessed(lines, who, t)
+	return if text then NewsPeople.mouth(text, u) else 0
 end
 
 function TelevisionNews.build(parent: Instance, options: any)
@@ -140,7 +141,7 @@ function TelevisionNews.build(parent: Instance, options: any)
 	-- The long one has to end before the clock.
 	local headSize = if #HEAD > 30 then 48 else 56
 	headline.TextSize = if #FROM > 28 then 46 else 56
-	local headFrom = 16.9
+	local headFrom = 16.05
 	local shown = ""
 	-- The warning is his face and the map: what lies over the picture goes with the studio's lamps, while nobody looks.
 	local bare = nil

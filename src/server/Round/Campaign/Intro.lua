@@ -209,41 +209,85 @@ end
 
 -- ── the test switch ─────────────────────────────────────────────────────────
 
---[[ FL_DebugTest "Intro": now, on every screen there is, whatever they are doing. Nothing
-     waits for it, and it is not counted as seen. ]]
-function Intro.show(): (string, string)
+--[[ `word` to every screen there is, now, whatever they are doing. Nothing waits for it, and
+     it is not counted as seen. Returns who hears it, or nil and why nobody does. ]]
+local function tell(word: string): (string?, string?)
 	if not IntroConfig.Enabled then
-		return "refused", "IntroConfig.Enabled is false"
+		return nil, "IntroConfig.Enabled is false"
 	end
 	if left > 0 then
-		return "refused", string.format("%d player(s) are watching it now, at the start of the round", left)
+		return nil, string.format("%d player(s) are watching it now, at the start of the round", left)
 	end
 	local everybody = Players:GetPlayers()
 	if #everybody == 0 then
-		return "refused", "nobody is in the server"
+		return nil, "nobody is in the server"
 	end
-	Intro.prepare()
-	Workspace:SetAttribute(GA.IntroAt, Workspace:GetServerTimeNow())
 	local names = {}
 	for _, player in everybody do
-		-- Taken away first, or somebody who never answered the last one would hear nothing new.
+		-- Taken away first, or somebody who never answered the last one would hear nothing new,
+		-- and somebody who did would answer the new time with the old word.
 		player:SetAttribute(PA.Intro, nil)
 		table.insert(names, player.Name)
 	end
+	Workspace:SetAttribute(GA.IntroAt, Workspace:GetServerTimeNow())
 	task.defer(function()
 		for _, player in everybody do
 			if player.Parent == Players then
-				player:SetAttribute(PA.Intro, "Test")
+				player:SetAttribute(PA.Intro, word)
 			end
 		end
 	end)
+	return table.concat(names, ", "), nil
+end
+
+local TRYOUTS = { newsreader = "Newsreader", dana = "Dana", advert = "Advert" }
+
+--[[ FL_DebugTest "Voices" and "Voices:Dana": the TV's voices one after another, to choose
+     from (the client's Effects/Intro/VoiceTryout). ]]
+function Intro.voices(row: string?): (string, string)
+	local one = if row and row ~= "" then TRYOUTS[string.lower(row)] else nil
+	if row and row ~= "" and not one then
+		return "refused", "it is Voices, Voices:Newsreader, Voices:Dana or Voices:Advert"
+	end
+	local names, why = tell(if one then "Voices:" .. one else "Voices")
+	if not names then
+		return "refused", why :: string
+	end
+	-- Heard by then, and gone before the next round's film: a word that is still there would be its answer.
+	task.delay(1, function()
+		for _, player in Players:GetPlayers() do
+			local word = player:GetAttribute(PA.Intro)
+			if typeof(word) == "string" and string.find(word, "^Voices") then
+				player:SetAttribute(PA.Intro, nil)
+			end
+		end
+	end)
+	return "done",
+		string.format(
+			"the voices for %s on the film's TV, one every nine seconds, for %s; the number is on the screen. "
+				.. "The same switch again stops it",
+			if one then one else "the newsreader, Dana and the advert",
+			names
+		)
+end
+
+-- FL_DebugTest "Intro": the film.
+function Intro.show(): (string, string)
+	-- (The bodies first: they have to be on every screen by the time it is built.)
+	if IntroConfig.Enabled and left == 0 and #Players:GetPlayers() > 0 then
+		Intro.prepare()
+	end
+	local names, why = tell("Test")
+	if not names then
+		return "refused", why :: string
+	end
 	local folder = ReplicatedStorage:FindFirstChild(IntroConfig.Bodies)
 	local bodies = if folder then #folder:GetChildren() else 0
 	return "done",
 		string.format(
 			"playing the intro for %s, about %d seconds; %s. A round that is running goes on under it (Calm:on "
 				.. "and God:on make that safe). A screen with CAMPAIGN INTRO switched off in SETTINGS plays it too",
-			table.concat(names, ", "),
+			names,
 			math.ceil(IntroConfig.Length),
 			if bodies > 0
 				then string.format("%d of your own zombies are in it", bodies)

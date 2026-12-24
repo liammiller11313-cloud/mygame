@@ -57,6 +57,15 @@ it is in your own street. After it the round's READY gate is up as always.
   In any mode, and in the lobby too.
 - **Changing it.** `src/shared/Config/IntroConfig.lua` is its script: every shot, line, flicker and place, with
   its time. On the Backrooms the news has lines of its own (`WayOutLines`).
+- **The voices.** `Voices` in the same file says which of Roblox's voices the newsreader, Dana and the advert have.
+  `workspace:SetAttribute("FL_DebugTest", "Voices")` plays them and the others, on the TV, one after another, with their
+  numbers on the screen (`Voices:Newsreader`, `Voices:Dana`, `Voices:Advert` for one of the three). A recording of a
+  person can take the place of any line (`AudioConfig.IntroVoice`, with the words in `docs/AUDIO_NEEDED.md`); one that does not
+  load is named in the Output, and the line is speech again. A line with a dash at its end is broken off there on
+  purpose. In a round somebody plays alone the film uses six of the seven lines Roblox speaks in a minute, so a film
+  that is started again within the minute may be silent in places. Every line is on the screen as well.
+- **On the Backrooms** Dana says her lines low, in a quiet house, and she is gone in the middle of the last one
+  (`WayOutHow`). No zombie is heard on that TV: nothing is seen in the closet, and that is the fright of it.
 
 **Bringing the room in**, once:
 

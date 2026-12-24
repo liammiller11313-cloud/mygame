@@ -4,7 +4,7 @@
 	somebody's home, a closet door standing open, and a hallway behind it that no house has.
 
 		21.3   Dana beside the door; the hallway behind it, yellow, humming with light, too long
-		26.4   "Wait. The lights in there...": far down the hallway they go out, one after another,
+		26.4   "Wait. The lights": far down the hallway they go out, one after another,
 		       nearer each time, and she leans in to see
 		27.5   the picture jumps, every light is on again, and she is not there
 		28.2   nobody holds the camera: it leans, and falls
@@ -228,7 +228,7 @@ function TelevisionCloset.build(parent: Instance, options: any, lines: { any }, 
 	local spill = TelevisionParts.glow(root, "Spill", 0, 0, 330, rgb(255, 226, 120), if phone then 6 else 10)
 
 	local closet = { root = root, brightness = 0.6, color = rgb(255, 226, 150) }
-	function closet.step(t: number, fallen: boolean)
+	function closet.step(t: number, fallen: boolean, saying: any)
 		local alone = t >= JUMPS
 
 		-- ── the lights in there ──
@@ -262,7 +262,6 @@ function TelevisionCloset.build(parent: Instance, options: any, lines: { any }, 
 		closet.color = rgb(190, 180, 170):Lerp(rgb(255, 226, 150), light)
 
 		-- ── Dana ──
-		local text, u = TelevisionNews.speech(lines, "DANA", t)
 		local leans = ease(t, LOOKS + 0.1, LOOKS + 0.95)
 		-- "They opened this door": a look at it over her shoulder.
 		local over = TelevisionParts.pulse(t, 22, 23.1, 0.25)
@@ -272,7 +271,7 @@ function TelevisionCloset.build(parent: Instance, options: any, lines: { any }, 
 				else C(0.5 - 1.5 * leans, 0, 0.3 + 0.75 * leans) * A(0, rad(148) * leans, 0),
 			{
 				t = t,
-				mouth = if text then NewsPeople.mouth(text, u) else 0,
+				mouth = TelevisionNews.mouth(lines, "DANA", t, saying),
 				twist = 0.4 * over,
 				turn = 0.6 * over + 0.12 * leans,
 				look = Vector2.new(0.6 * over, 0),

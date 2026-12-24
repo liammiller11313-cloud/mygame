@@ -92,6 +92,10 @@
 	  Intro         the film a Campaign round opens with, now, on every screen in
 	                the server, in any mode and in the lobby too
 	                (Round/Campaign/Intro). Nothing waits for it
+	  Voices        the voices the TV in that film could have, one after another,
+	                with their numbers on the screen (the client's
+	                Effects/Intro/VoiceTryout); Voices:Newsreader, Voices:Dana
+	                or Voices:Advert one row of them. Again to stop it
 
 	God and Calm are the two that stay set. They are plain booleans in this
 	file, false when every Play session starts, never saved and never
@@ -1226,14 +1230,23 @@ function TestSwitches:debugTest(value: string): string
 		report(value, text)
 		return status
 	end
+	-- The voices of that film's TV, to choose from.
+	if key == "voices" then
+		local status, text = require(script.Parent.Campaign.Intro).voices(argument)
+		if status == "refused" then
+			return refuse(value, text)
+		end
+		report(value, text)
+		return status
+	end
 	return refuse(
 		value,
 		string.format(
 			"not a test switch; the values are Book, Book:<%s>, Special, Special:<%s>, Tank, LastLight, Dark, Restock, God (God:on, "
 				.. "God:off), Calm (Calm:on, Calm:off), Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
-				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro and "
-				.. "Voice:<moment>",
+				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
+				.. "Voices (Voices:Dana) and Voice:<moment>",
 			enchantNames(),
 			listed(specialKinds())
 		)

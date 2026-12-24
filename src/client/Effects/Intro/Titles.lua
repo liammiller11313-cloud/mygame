@@ -414,14 +414,17 @@ function Titles:_line(line: any)
 		return
 	end
 	local who = line.who .. "  "
+	-- Somebody who hears no voice has to see that the speaker is cut off, and that no word is missing.
+	local said = line.text .. (if line.cut then "—" else "")
 	--[[ Beside SKIP and never under it, on both sides, because it stands in the middle. ]]
 	local room = math.min(SAY_ROOM, self.wide - (self.side + self.skipWide + 14) * 2 - PLATE_X * 2)
-	local plain = who .. line.text
+	local plain = who .. said
 	local across = TouchLayout.textWidth(plain, SAY, FONT.Body) + 10
 	local rows = if across > room then math.max(TouchLayout.textRows(plain, SAY, FONT.Body, room), 2) else 1
 	if rows > 1 then
-		-- Two rows of about one length, and no last word by itself.
-		while room > 240 and TouchLayout.textRows(plain, SAY, FONT.Body, room - 12) == rows do
+		-- Two rows of about one length, and no last word by itself. (Words that are a few px too long for one row with
+		-- its margin are still set in one here, and are narrowed until they are two like the others.)
+		while room > 240 and TouchLayout.textRows(plain, SAY, FONT.Body, room - 12) <= rows do
 			room -= 12
 		end
 		-- And a little over: a line is not set on every machine exactly as wide as it was measured.
@@ -432,7 +435,7 @@ function Titles:_line(line: any)
 		'<font color="%s">%s</font>%s',
 		hex(if line.who == "TV" then COLOR.TextSecondary else COLOR.AccentBright),
 		who,
-		line.text
+		said
 	)
 	self.plate.Size = UDim2.fromOffset(across + PLATE_X * 2, rows * (SAY + 5) + PLATE_Y * 2)
 	self.plate.Position = UDim2.new(0.5, 0, 1, -math.max(self.foot - 4, 16))
